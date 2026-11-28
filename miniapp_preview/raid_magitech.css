@@ -1881,10 +1881,17 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .picker-visual-panel input { width:18px; height:18px; accent-color:#c5b57d; }
 .picker-visual-panel p { margin:5px 0 0; color:#b9c8b8; font-size:10px; line-height:1.4; }
 .class-picker:not(.region-mode-open) .picker-main > #picker-resume:not([hidden]) {
-  order:5; flex:none; align-self:center; width:min(88%,420px); min-height:56px; margin:auto 0 2px; padding:8px 24px;
-  border:0; border-radius:0; color:#f3ead0; font:700 14px/1 system-ui,sans-serif; letter-spacing:.06em;
+  order:5; flex:none; align-self:center; width:min(88%,420px); min-height:56px; margin:auto 0 2px; padding:7px 26px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  border:0; border-radius:0; color:#f3ead0; font:700 14px/1 system-ui,sans-serif; letter-spacing:.05em;
   background:var(--raid-continue-texture) center / 100% 100% no-repeat;
   box-shadow:none; filter:drop-shadow(0 5px 8px #000b) drop-shadow(0 0 9px #13b88c66); text-shadow:0 1px 5px #000d;
+}
+#picker-resume .resume-main {
+  font-size:13.5px; font-weight:700; line-height:1.05; letter-spacing:.06em; color:#f6ecd0;
+}
+#picker-resume .resume-meta {
+  font-size:10.5px; font-weight:600; line-height:1.1; letter-spacing:.03em; color:#cde5c9; white-space:nowrap;
 }
 .class-picker:not(.region-mode-open) .picker-main > #picker-resume:not([hidden]):hover,
 .class-picker:not(.region-mode-open) .picker-main > #picker-resume:not([hidden]):focus-visible {
