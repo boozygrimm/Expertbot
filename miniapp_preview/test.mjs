@@ -4581,9 +4581,15 @@ test('magitech source: unchanged combat/resource/generator functions remain byte
     let a = original.match(expression)?.[0], b = fork.match(expression)?.[0];
     assert.ok(a && b, name);
     if (name === 'endEnemyTurn') {
-      const presentationOnly = /const message = `🐺 Калечение [^`]*`;/;
-      a = a.replace(presentationOnly, 'const message = `PRESENTATION_ONLY`;');
-      b = b.replace(presentationOnly, 'const message = `PRESENTATION_ONLY`;');
+      for (const presentationOnly of [
+        /const message = `🐺 Калечение [^`]*`;/,
+        /flash\('🔨 [^']*'\);/,
+        /const message = '🦷 [^']*';/,
+        /else flash\('🦷 [^']*'\);/,
+      ]) {
+        a = a.replace(presentationOnly, 'PRESENTATION_ONLY;');
+        b = b.replace(presentationOnly, 'PRESENTATION_ONLY;');
+      }
     }
     assert.equal(b, a, `Elemental integration must not rebalance ${name}`);
   }
@@ -4606,7 +4612,7 @@ test('magitech player copy explains old runs and the weakening shield modifier i
   assert.match(js, /className = 'mech-garage-hero'/);
   assert.match(js, /event\.target === detail\) closeDetail\(\)/);
   assert.match(js, /requestNewGame\(cls\.id\)/);
-  assert.match(js, /name: 'Снижение атаки врагов'.*desc: 'Если перед атакой врагов у тебя есть броня, после залпа снижает силу атаки тех, кто уже стоял на поле\. Снижение равно бонусу; сила атаки не опускается ниже 1'/);
+  assert.match(js, /name: 'Ослабление'.*desc: 'Если перед атакой врагов у тебя есть броня, после залпа сбивает атаку тех, кто уже стоял на поле\. Снижение равно бонусу; ниже 1 атака не падает'/);
   assert.doesNotMatch(html + js, /старые v1\/v2\/v3|без миграции|текущий залп|токен опыта|токен монеты|к кулдаунам/);
 });
 
@@ -5931,8 +5937,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);
+  assert.match(current, /Большая переработка названий и описаний монстров, умений и улучшений/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);
   assert.match(archive, /Чистый экран Гаража и обновлённые карточки «Продолжить»/);
   assert.match(archive, /Вертикальные карточки «Продолжить» с портретом меха/);
   assert.match(archive, /Отдельные сохранения для каждого режима/);
@@ -6162,9 +6169,9 @@ test('pilot names and enemy descriptions use current player-facing terminology',
   for (const name of ['Биохимик','Проломщик','Снабженец','Выживальщик','Штурмовик','Перехватчик','Термит','Тактик']) {
     assert.ok(js.includes(`пилота «${name}»`) || js.includes(`Пилотом «${name}»`), `current pilot name ${name} is used in enemy/achievement descriptions`);
   }
-  assert.equal((html.match(/череп|Череп/g) || []).length, 1, 'the only remaining user-facing mention explains the terminology update');
-  assert.match(js, /Лич — босс: атака ×3, броня ×3 и HP ×6/);
-  assert.match(js, /Способности Лича одинаковы при любом пилоте/);
+  assert.equal((html.match(/[Чч]ереп(?!ах)/g) || []).length, 1, 'the only remaining user-facing mention explains the terminology update');
+  assert.match(js, /Титан — босс: никаких хитрых фокусов, зато атака ×3, броня ×3 и HP ×6/);
+  assert.match(js, /Титан одинаково суров к любому пилоту/);
   assert.match(html, /История обновлений[\s\S]*?Кабины мехов и выбор пилота/);
 });
 
