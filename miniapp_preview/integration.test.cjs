@@ -3195,7 +3195,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Большая переработка названий и описаний монстров, умений и улучшений/);
+    assert.match(doc.querySelector('#updates-history').textContent, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);
     assert.match(doc.querySelector('#updates-history').textContent, /Чистый экран Гаража и обновлённые карточки «Продолжить»/);
     assert.match(doc.querySelector('#updates-history').textContent, /Вертикальные карточки «Продолжить» с портретом меха/);
     assert.match(doc.querySelector('#updates-history').textContent, /Отдельные сохранения для каждого режима/);
@@ -5926,7 +5927,7 @@ test('magitech combat polish: Meat Shield interception preview, Mage Teleport sc
     s.hero.weaponDamage = 5;
     r.tryExtendChain(0); r.tryExtendChain(1); r.tryExtendChain(2);
     const tipText = doc.querySelector('#chain-tip').textContent;
-    assert.match(tipText, /Желе-Щит перехват/);
+    assert.match(tipText, /Бурдюк перехват/);
     assert.match(tipText, /−13 HP, ост\. 37/);
     assert.equal(doc.querySelector('.cell[data-idx="35"]').classList.contains('meat-intercept'), true);
 
@@ -5934,7 +5935,7 @@ test('magitech combat polish: Meat Shield interception preview, Mage Teleport sc
     s.board[35].skull.hp = 10;
     s.selected = []; s.chainType = null;
     r.tryExtendChain(0); r.tryExtendChain(1); r.tryExtendChain(2);
-    assert.match(doc.querySelector('#chain-tip').textContent, /Желе-Щит перехват: убит!/);
+    assert.match(doc.querySelector('#chain-tip').textContent, /Бурдюк перехват: убит!/);
     assert.equal(doc.querySelector('.cell[data-idx="35"]').classList.contains('lethal'), true);
     s.selected = []; s.chainType = null;
 
@@ -5957,6 +5958,41 @@ test('magitech combat polish: Meat Shield interception preview, Mage Teleport sc
     assert.equal(s.board.some(c => c.type === 'skull'), false, 'Teleport must move to a new room with zero enemies');
     assert.equal(s.board[11].type, 'trophy', 'Teleport preserves existing trophy on board');
     assert.ok(s.board.some(c => c.type === 'sword'), 'Teleport on Mage keeps swords in the new room');
+
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech localization #58: Boss is Titan (not Lich), renamed enemies, skills and modifiers render cleanly', async () => {
+  const b = await openMagitech({ start: true });
+  try {
+    const doc = b.dom.window.document, r = b.raid;
+    // 1. Boss modal shows БОСС · ТИТАН without mentioning Lich
+    const bossSkull = r.makeSkull(true, false, 1);
+    r.showSkullModal(bossSkull);
+    const bossTitle = doc.querySelector('#modal-title').textContent;
+    const bossBody = doc.querySelector('#modal-body').textContent;
+    assert.equal(bossTitle, 'БОСС · ТИТАН');
+    assert.match(bossBody, /Титан — босс: никаких хитрых фокусов, зато атака ×3, броня ×3 и HP ×6/);
+    assert.doesNotMatch(bossBody, /Лич/i);
+    doc.querySelector('#modal-body .btn').click();
+
+    // 2. Renamed special enemy (Devourer -> Пожиратель)
+    const devSkull = r.makeSkull(false, true, 28);
+    r.showSkullModal(devSkull);
+    assert.equal(doc.querySelector('#modal-title').textContent, 'ОСОБЫЙ · ПОЖИРАТЕЛЬ');
+    assert.match(doc.querySelector('#modal-body').textContent, /откусывает один шаг улучшения/);
+    doc.querySelector('#modal-body .btn').click();
+
+    // 3. No leftover legacy awkward names in player-facing source dictionaries
+    const js = require('fs').readFileSync(require('path').join(__dirname, 'raid_magitech.js'), 'utf8');
+    const dicts = js.slice(js.indexOf('  const ENEMY_FEATS = {'), js.indexOf('  const ITEM_SLOTS = ['));
+    for (const bad of ['Съедобный', 'Трамплящий', 'Трамплев', 'Бронебойный', 'Загрязнитель', 'Ка-Ми-Казе', 'Сок (лечение)', "'Сок'", 'Воллей']) {
+      assert.equal(dicts.includes(bad), false, `legacy label ${bad} removed from dictionaries`);
+    }
+    for (const good of ['Пожиратель', 'Хруст', 'Панцирник', 'Бронелом', 'Бурдюк', 'Колючка', 'Знахарь', 'Стужа', 'Подрывник', 'Едкий', 'Антимаг', 'Зеркальник', 'Военный налог', 'Черепаха!', 'Сдать оружие!', 'Хлобысь!', 'Это всё моё!', 'Джекпот', 'Изгнать!', 'Разжаловать!', 'Вампиризм', 'Ослабление', 'Ускорение КД', 'Апгрейд за щит']) {
+      assert.ok(dicts.includes(good), `new label ${good} present in dictionaries`);
+    }
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
