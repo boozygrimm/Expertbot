@@ -8609,10 +8609,7 @@
       const resumeRegion = S && !S.over && Object.hasOwn(RAID_REGIONS, RUN_REGION) ? RUN_REGION
         : info && Object.hasOwn(RAID_REGIONS, info.region) ? info.region : null;
       const loc = resumeRegion ? RAID_REGIONS[resumeRegion] : null;
-      const isLegacy = !(S && !S.over) && info?.combatRules === 'classic-v1';
-      resume.textContent = isLegacy
-        ? (loc ? `Продолжить · ${loc.short} · прежние правила` : 'Продолжить · прежние правила')
-        : (loc ? `Продолжить · ${loc.short}` : 'Продолжить');
+      resume.textContent = loc ? `Продолжить · ${loc.short}` : 'Продолжить';
       resume.title = S && !S.over ? `Вернуться в текущий забег${loc ? ` (${loc.title})` : ''}`
         : info ? `Продолжить рейд меха «${CLASS_BY_ID[info.classId].name}»${loc ? ` · ${loc.title}` : ''}, ход ${info.turn}` : 'Продолжить забег';
     }
