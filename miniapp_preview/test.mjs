@@ -5937,8 +5937,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Большая переработка названий и описаний монстров, умений и улучшений/);
+  assert.match(current, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Большая переработка названий и описаний монстров, умений и улучшений/);
   assert.match(archive, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);
   assert.match(archive, /Чистый экран Гаража и обновлённые карточки «Продолжить»/);
   assert.match(archive, /Вертикальные карточки «Продолжить» с портретом меха/);

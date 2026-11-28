@@ -3195,7 +3195,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Большая переработка названий и описаний монстров, умений и улучшений/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
+    assert.match(doc.querySelector('#updates-history').textContent, /Большая переработка названий и описаний монстров, умений и улучшений/);
     assert.match(doc.querySelector('#updates-history').textContent, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);
     assert.match(doc.querySelector('#updates-history').textContent, /Чистый экран Гаража и обновлённые карточки «Продолжить»/);
     assert.match(doc.querySelector('#updates-history').textContent, /Вертикальные карточки «Продолжить» с портретом меха/);
@@ -5994,6 +5995,84 @@ test('magitech localization #58: Boss is Titan (not Lich), renamed enemies, skil
       assert.ok(dicts.includes(good), `new label ${good} present in dictionaries`);
     }
 
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech history #59: compact icon-rich tabs, mech heads, skill medallions, info toggle and non-scrolling outer card', async () => {
+  const savedHistory = JSON.stringify({
+    format: 'lunapark-raid-magitech-history',
+    version: 1,
+    revision: 1,
+    records: [
+      [],
+      [{
+        id: 'run-demo-1', type: 1, classId: 'adventurer', difficulty: 1, turn: 321,
+        xp: 930, gold: 984, upgrade: 700, score: 3235, kills: 120, won: false,
+        finishedAt: Date.UTC(2026, 10, 24),
+        skills: [{ id: 'dazzle', level: 1 }, { id: 'heal', level: 1 }, { id: 'enchant', level: 1 }],
+        pretzel: null,
+      }],
+      [], [], [], [],
+    ],
+    classes: Object.fromEntries(['adventurer', 'barbarian', 'mage', 'ranger', 'rogue', 'paladin', 'priest', 'raider', 'warrior', 'assassin']
+      .map(id => [id, { games: id === 'adventurer' ? 3 : 0, kills: id === 'adventurer' ? 120 : 0, best: [id === 'adventurer' ? 3235 : 0, 0, 0] }])),
+    completed: ['run-demo-1'],
+    last: { type: 1, index: 0, id: 'run-demo-1' },
+    achievements: { version: 1, progress: { 1: 100, 2: 40 }, runs: [] },
+  });
+  const b = await openMagitech({ start: false, saved: { [magitechKey('raid:history')]: savedHistory } });
+  try {
+    const doc = b.dom.window.document, w = b.dom.window;
+    doc.querySelector('#picker-history').click();
+    assert.equal(doc.querySelector('#history-modal').hidden, false);
+
+    // Outer card never scrolls; only inner .history-body scrolls
+    const cardStyle = w.getComputedStyle(doc.querySelector('.history-card'));
+    const bodyStyle = w.getComputedStyle(doc.querySelector('#history-body'));
+    assert.equal(cardStyle.overflow, 'hidden');
+    assert.equal(bodyStyle.overflowY, 'auto');
+
+    // Status banner is hidden when history is healthy ('saved')
+    assert.equal(doc.querySelector('#history-status').hidden, true);
+
+    // Record card renders rank medal, mech head portrait, metric icons and mini glossy skill medallions
+    const card = doc.querySelector('.history-run-card');
+    assert.ok(card, 'run card rendered');
+    assert.ok(card.querySelector('.hr-rank.rank-1'), 'gold rank 1 badge');
+    assert.match(card.querySelector('.hr-mech-img').getAttribute('src'), /mech_head_adventurer\.webp/);
+    assert.equal(card.querySelectorAll('.hr-skill-chip .module-glyph').length, 3, 'all 3 glossy skill medallions rendered');
+    assert.match(card.textContent, /Военный налог/);
+
+    // Info button toggles rules box cleanly
+    const infoBtn = doc.querySelector('#history-info-btn'), rulesBox = doc.querySelector('#history-rules-box');
+    assert.equal(rulesBox.hidden, true);
+    infoBtn.click();
+    assert.equal(rulesBox.hidden, false);
+    assert.equal(infoBtn.getAttribute('aria-expanded'), 'true');
+
+    // Switching category chips (e.g. Sprint / Pretzel) syncs #history-type
+    doc.querySelector('[data-history-type="4"]').click();
+    assert.equal(doc.querySelector('#history-type').value, '4');
+    assert.ok(doc.querySelector('.history-empty'), 'empty state rendered for Sprint');
+
+    // Switching to Mechs tab shows compact mech rows with portraits
+    doc.querySelector('[data-history-section="classes"]').click();
+    assert.equal(doc.querySelector('#history-section').value, 'classes');
+    assert.equal(doc.querySelectorAll('.history-mech-card').length, 10);
+    assert.equal(doc.querySelector('#history-type-chips').hidden, true);
+
+    // Switching to Achievements tab shows overview progress bar & filter chips
+    doc.querySelector('[data-history-section="achievements"]').click();
+    assert.equal(doc.querySelector('#history-section').value, 'achievements');
+    assert.equal(doc.querySelector('#achievement-filter-chips').hidden, false);
+    assert.ok(doc.querySelector('.ach-overview-bar > span'));
+    doc.querySelector('[data-ach-filter="unlocked"]').click();
+    assert.equal(doc.querySelectorAll('.achievement-record').length, 1);
+
+    // X button closes cleanly
+    doc.querySelector('#history-close').click();
+    assert.equal(doc.querySelector('#history-modal').hidden, true);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

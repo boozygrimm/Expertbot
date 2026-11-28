@@ -2970,29 +2970,82 @@
       progress: data.achievements.progress[index + 1] || 0, unlocked: data.achievements.progress[index + 1] === 100 }));
     return { catalog, unlocked: catalog.filter(entry => entry.unlocked).length, available: 74, total: 77 };
   }
+  const HISTORY_SECTION_META = Object.freeze({
+    records: {
+      title: 'Рекорды',
+      icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Zm-3 1h3v3a3 3 0 0 1-3-3Zm16 0h-3v3a3 3 0 0 0 3-3ZM12 13v4m-4 3h8m-6 0 1-3h2l1 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      rules: '<b>Правила записи:</b> сохраняются по 10 результатов в каждой категории (Лёгкий, Норма, Сложный, Спринт, Крендель). Запись идёт по завершении забега; замена незавершённого забега игрой не считается. Хранится локально в этом браузере.',
+    },
+    classes: {
+      title: 'Статистика мехов',
+      icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6.5V12c0 4.5 3 7.6 7 9 4-1.4 7-4.5 7-9V6.5L12 3Zm-3 7.5h6M9.5 14h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      rules: '<b>Статистика мехов:</b> учитываются только завершённые забеги (включая Лёгкий). Убийства — прямые атаки мечами и стрелами (без Руны, яда и Калечения). Лучшие рекорды показаны для «Нормы» и «Сложного».',
+    },
+    achievements: {
+      title: 'Достижения',
+      icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.4 5 5.6.7-4.1 3.8 1 5.5L12 15.8l-4.9 2.7 1-5.5L4 9.2l5.6-.7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+      rules: '<b>Достижения:</b> 74 доступных из 77 каталога (включая Спринт и Крендель; на Лёгком — только «Миссия завершена»). Прогресс копится между забегами до 100% и сохраняется локально.',
+    },
+  });
+  const HISTORY_METRIC_ICONS = Object.freeze({
+    xp: '<svg class="hr-ico hr-ico-xp" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.9 5.6 14.3 6.2 11 9.2 11.9 13.6 8 11.4 4.1 13.6 5 9.2 1.7 6.2 6.1 5.6Z" fill="currentColor"/></svg>',
+    gp: '<svg class="hr-ico hr-ico-gp" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="2.4" fill="currentColor"/></svg>',
+    up: '<svg class="hr-ico hr-ico-up" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13.2 4v4c0 3.1-2.1 5.3-5.2 6.3C4.9 13.3 2.8 11.1 2.8 8V4Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 5.2v5.4M5.8 7.5 8 5.2l2.2 2.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    cross: '<svg class="hr-ico hr-ico-cross" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5 12.5 12.5M12.5 3.5 3.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    sword: '<svg class="hr-ico hr-ico-sword" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.8 2.4 6 9.2M4.3 7.7l4 4M3.2 12.8l2.2-2.2M10.4 2.4h2.4v2.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    runs: '<svg class="hr-ico hr-ico-runs" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 13V3.4h7.4l-1.6 2.8 1.6 2.8H3.2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  });
+
   function renderAchievements(body, progress) {
-    appendHistoryHint(body, 'Правила и совместимость', 'Унаследованы 77 записей. В этой версии 74 доступных (включая Спринт и Крендель): недоступны только условия 4-й сложности «Очень сложный» (70, 71) и неподтверждённый триггер 45. На Лёгком — только «Миссия завершена». Прогресс событий начинается с этой сборки; прошлые боевые события не восстанавливаются. Уже открытые мехи и их родные бойцы распознаются при следующем старте или продолжении не на Лёгком. Проценты копятся между забегами до 100, не дают очков и не зависят от окончательной смерти: спасение Последним рубежом не отменяет уже сработавшее событие.');
-    const summary = document.createElement('p'); summary.className = 'achievement-summary';
-    summary.textContent = `Открыто ${Object.values(progress).filter(amount => amount === 100).length} из 74 доступных · 77 в исходном каталоге`;
-    body.appendChild(summary);
+    const unlockedCount = Object.values(progress).filter(amount => amount === 100).length;
+    const totalAvail = 74;
+    const pct = Math.round((unlockedCount / totalAvail) * 100);
+    const overview = document.createElement('div');
+    overview.className = 'ach-overview';
+    overview.innerHTML = `<div class="ach-overview-row"><span class="ach-overview-label">Открыто <strong>${unlockedCount}</strong> из ${totalAvail}</span><span class="ach-overview-pct">${pct}%</span></div><div class="ach-overview-bar" aria-hidden="true"><span style="width:${pct}%"></span></div>`;
+    body.appendChild(overview);
     const filter = el('achievement-filter')?.value || 'all';
     let shown = 0;
     ACHIEVEMENTS.forEach((entry, id) => {
       if (!entry) return;
       const amount = progress[id] || 0, available = raidAchievementAvailable(id);
       if (filter === 'unlocked' && amount !== 100 || filter === 'pending' && (!available || amount === 100) || filter === 'unavailable' && available) return;
-      const card = document.createElement('article'); card.className = 'history-record achievement-record' + (amount === 100 ? ' unlocked' : '') + (!available ? ' unavailable' : '');
+      const card = document.createElement('article');
+      card.className = 'history-record achievement-record' + (amount === 100 ? ' unlocked' : '') + (!available ? ' unavailable' : '');
       card.dataset.achievementId = String(id);
-      const title = document.createElement('h4'); title.textContent = `${amount === 100 ? '✓' : available ? '◇' : '?'} ${entry.title}`; card.appendChild(title);
-      const description = document.createElement('p'); description.textContent = entry.description; card.appendChild(description);
-      const status = document.createElement('p'); status.className = 'achievement-progress'; status.textContent = !available ? id === 45 ? 'Недоступно: условие не подтверждено' : 'Недоступно: условие требует режима или сложности классического теста' : amount === 100 ? 'Открыто · 100%' : `Прогресс: ${amount}%`; card.appendChild(status);
+      const badge = document.createElement('span');
+      badge.className = 'ach-badge';
+      badge.setAttribute('aria-hidden', 'true');
+      badge.textContent = amount === 100 ? '✓' : available ? '◇' : '×';
+      const content = document.createElement('div');
+      content.className = 'ach-content';
+      const head = document.createElement('div');
+      head.className = 'ach-head';
+      const title = document.createElement('h4');
+      title.textContent = entry.title;
+      const status = document.createElement('span');
+      status.className = 'achievement-progress';
+      status.textContent = !available ? 'Скрыто' : amount === 100 ? '100%' : `${amount}%`;
+      head.append(title, status);
+      const description = document.createElement('p');
+      description.className = 'ach-desc';
+      description.textContent = !available
+        ? (id === 45 ? 'Условие не подтверждено в этой сборке.' : entry.description + ' (требуется 4-я сложность)')
+        : entry.description;
+      content.append(head, description);
       if (available) {
         const bar = document.createElement('progress'); bar.max = 100; bar.value = amount;
-        bar.setAttribute('aria-label', entry.title + ': ' + amount + '%'); card.appendChild(bar);
+        bar.setAttribute('aria-label', entry.title + ': ' + amount + '%');
+        content.appendChild(bar);
       }
+      card.append(badge, content);
       body.appendChild(card); shown++;
     });
-    if (!shown) { const empty = document.createElement('p'); empty.className = 'save-note'; empty.textContent = 'В этом фильтре пока нет достижений.'; body.appendChild(empty); }
+    if (!shown) {
+      const empty = document.createElement('div'); empty.className = 'history-empty';
+      empty.innerHTML = '<span class="history-empty-ico" aria-hidden="true">◇</span><p>В этом фильтре пока нет достижений.</p>';
+      body.appendChild(empty);
+    }
   }
   function openHistorySection(value) {
     if (S?.resolving || S?.pendingModal && S.pendingModal !== 'gameover') { flash('Сначала заверши ход и выбор наград'); return false; }
@@ -3096,7 +3149,7 @@
       const short = achievements ? { saved: 'Прогресс сохранён.', empty: 'Пока ничего не открыто.', unavailable: 'Прогресс пока не записан. Разреши хранилище и повтори запись.', conflict: 'История изменилась в другой вкладке. Повтори запись или обнови страницу.', invalid: 'История повреждена или несовместима. Она не перезаписана.' }[state]
         : { saved: 'История сохранена.', empty: 'Рекордов пока нет.' }[state];
       node.textContent = id === 'history-status' && short ? short : message;
-      if (['picker-history-status', 'progress-status'].includes(id)) node.hidden = !['invalid', 'unavailable', 'conflict'].includes(state);
+      if (['picker-history-status', 'progress-status', 'history-status'].includes(id)) node.hidden = !['invalid', 'unavailable', 'conflict'].includes(state);
     }
     const retry = el('history-retry'); if (retry) retry.hidden = !hasPendingProgress();
   }
@@ -3154,36 +3207,113 @@
     const note = document.createElement('p'); note.textContent = text + ' Старые завершённые забеги до этой сборки восстановить нельзя. Только отдельный локальный профиль RAID, без лаборатории, сервера и наград парка.';
     hint.appendChild(note); body.appendChild(hint);
   }
+  function syncHistoryControlsUi() {
+    const sectionVal = el('history-section')?.value || 'records';
+    const typeVal = el('history-type')?.value || '1';
+    const filterVal = el('achievement-filter')?.value || 'all';
+    const meta = HISTORY_SECTION_META[sectionVal] || HISTORY_SECTION_META.records;
+    const title = el('history-title'); if (title) title.textContent = meta.title;
+    const headIcon = el('history-head-icon'); if (headIcon) headIcon.innerHTML = meta.icon;
+    const rulesBox = el('history-rules-box'); if (rulesBox) rulesBox.innerHTML = meta.rules;
+    const tabs = el('history-section-tabs');
+    if (tabs) tabs.querySelectorAll('[data-history-section]').forEach(btn => {
+      const on = btn.dataset.historySection === sectionVal;
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    const typeChips = el('history-type-chips');
+    if (typeChips) {
+      typeChips.hidden = sectionVal !== 'records';
+      typeChips.querySelectorAll('[data-history-type]').forEach(btn => {
+        btn.classList.toggle('is-active', btn.dataset.historyType === String(typeVal));
+      });
+    }
+    const achChips = el('achievement-filter-chips');
+    if (achChips) {
+      achChips.hidden = sectionVal !== 'achievements';
+      achChips.querySelectorAll('[data-ach-filter]').forEach(btn => {
+        btn.classList.toggle('is-active', btn.dataset.achFilter === String(filterVal));
+      });
+    }
+  }
+  function formatHistoryDate(ts) {
+    try {
+      return new Date(ts).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' });
+    } catch (e) { return ''; }
+  }
   function renderRunHistory() {
     const body = el('history-body'), typeSelect = el('history-type'), section = el('history-section');
     if (!body || !typeSelect || !section) return;
-    const stored = readRunHistory(); body.innerHTML = '';
+    const stored = readRunHistory(); body.innerHTML = ''; body.scrollTop = 0;
     typeSelect.parentElement.hidden = section.value !== 'records';
     const achievementFilter = el('achievement-filter');
     if (achievementFilter) achievementFilter.parentElement.hidden = section.value !== 'achievements';
-    const title = el('history-title'); if (title) title.textContent = section.value === 'achievements' ? 'Достижения' : 'Рекорды и статистика';
+    syncHistoryControlsUi();
     if (!stored) return;
     const data = stored.data;
     if (section.value === 'achievements') { renderAchievements(body, data.achievements.progress); }
     else if (section.value === 'classes') {
-      appendHistoryHint(body, 'Что считается игрой и убийством', 'Учитываются только завершённые забеги RAID, включая Лёгкий. Убийства — счётчик атак (AttackSkull), не сбор Руной, ядом или Калечением. Лучшие счёта — на Обычном и Сложном, без Лёгкого. Уровни и настройки мехов не меняются.');
       for (const cls of CLASSES) {
-        const stats = data.classes[cls.id], card = document.createElement('article'); card.className = 'history-record'; card.dataset.classId = cls.id;
-        card.innerHTML = `<h4>${cls.name}</h4><p>Завершено: <strong>${stats.games}</strong> · Убийств атаками: <strong>${stats.kills}</strong></p><dl class="history-bests">${stats.best.slice(0, 2).map((best, i) => `<div><dt>${['Обычный', 'Сложный', 'Очень сложный'][i]}</dt><dd>${best}</dd></div>`).join('')}</dl>`;
+        const stats = data.classes[cls.id], card = document.createElement('article');
+        card.className = 'history-record history-mech-card'; card.dataset.classId = cls.id;
+        const headSrc = CLASS_HEAD_ART[cls.id] || CLASS_HEAD_ART.adventurer;
+        card.innerHTML = `
+          <img class="hr-mech-img hr-mech-img-lg" src="${headSrc}" alt="" loading="lazy">
+          <div class="hm-main">
+            <h4>${cls.name}</h4>
+            <div class="hm-sub">
+              <span class="hr-pill">${HISTORY_METRIC_ICONS.runs}<span>${stats.games}</span></span>
+              <span class="hr-pill">${HISTORY_METRIC_ICONS.sword}<span>${stats.kills}</span></span>
+            </div>
+          </div>
+          <dl class="history-bests">
+            <div><dt>Норма</dt><dd>${stats.best[0].toLocaleString('ru-RU')}</dd></div>
+            <div><dt>Сложн.</dt><dd>${stats.best[1].toLocaleString('ru-RU')}</dd></div>
+          </dl>`;
         body.appendChild(card);
       }
     } else {
       const type = Math.max(0, Math.min(5, Number(typeSelect.value) || 0)), rows = data.records[type];
-      appendHistoryHint(body, '3 сложности · правила записи', 'Запись при смерти; замена незавершённого забега не считается игрой. По 10 результатов на каждой из трёх сложностей. Равные очки идут после прежних. Классическое правило: новый минимальный результат всё равно заменяет 10-е место.');
-      if (!rows.length) { const empty = document.createElement('p'); empty.textContent = 'В этой категории пока нет завершённых забегов.'; body.appendChild(empty); }
+      if (!rows.length) {
+        const empty = document.createElement('div'); empty.className = 'history-empty';
+        empty.innerHTML = '<span class="history-empty-ico" aria-hidden="true">🏆</span><p>В этой категории пока нет рекордов.<br>Заверши забег, и он появится здесь!</p>';
+        body.appendChild(empty);
+      }
       rows.forEach((row, i) => {
         const card = document.createElement('article'), cls = CLASS_BY_ID[row.classId];
-        card.className = 'history-record' + (data.last?.id === row.id ? ' latest' : ''); card.dataset.recordId = row.id;
+        const isLatest = data.last?.id === row.id;
+        card.className = 'history-record history-run-card' + (isLatest ? ' latest' : '');
+        card.dataset.recordId = row.id;
+        const headSrc = CLASS_HEAD_ART[row.classId] || CLASS_HEAD_ART.adventurer;
+        const rankClass = i < 3 ? ` rank-${i + 1}` : '';
+        const diffTag = type > 3 ? ` · ${['Лёгк.', 'Норма', 'Сложн.', 'Оч. сл.'][row.difficulty] || ''}` : '';
+        const badges = [
+          row.won ? '<span class="hr-tag hr-tag-win">Победа</span>' : '',
+          isLatest ? '<span class="hr-tag hr-tag-new">Новый</span>' : '',
+        ].filter(Boolean).join('');
         const stats = row.pretzel;
-        const details = type === 5 ? stats ? `Пересечения: среднее ${(stats.avgTimes10 / 10).toFixed(1).replace('.', ',')} · максимум ${stats.maxCross} · цепочек с очками ${stats.scoringChains}` : 'Статистика пересечений недоступна: забег из сохранения до её добавления.'
-          : `XP ${row.xp} · GP ${row.gold} · UP ${row.upgrade}${type === 4 ? ' (каждый ресурс ÷4)' : ''}`;
-        card.innerHTML = `<h4><span>${i + 1}. ${cls.name}</span><strong>${row.score} очк.</strong></h4><p>Ход ${row.turn} · ${row.won ? 'Победа' : 'Поражение'} · ${new Date(row.finishedAt).toLocaleDateString('ru-RU')}${type > 3 ? ' · ' + ['Лёгкий', 'Обычный', 'Сложный', 'Очень сложный'][row.difficulty] : ''}</p><p>${details}</p><p class="history-skills">${row.skills.length ? row.skills.map(skill => `${SKILL_BY_ID[skill.id].name} ур.${skill.level}`).join(' · ') : 'Без навыков'}</p>`;
-        if (data.last?.id === row.id) { const last = document.createElement('p'); last.className = 'history-latest'; last.textContent = 'Последний записанный результат'; card.appendChild(last); }
+        const metricsHtml = type === 5
+          ? (stats
+            ? `<span class="hr-pill">${HISTORY_METRIC_ICONS.cross}<span>ср. ${(stats.avgTimes10 / 10).toFixed(1).replace('.', ',')}</span></span><span class="hr-pill"><span>макс. ${stats.maxCross}</span></span><span class="hr-pill"><span>цепей ${stats.scoringChains}</span></span>`
+            : '<span class="hr-pill"><span>Нет данных пересечений</span></span>')
+          : `<span class="hr-pill" title="Опыт">${HISTORY_METRIC_ICONS.xp}<span>${row.xp}</span></span><span class="hr-pill" title="Золото">${HISTORY_METRIC_ICONS.gp}<span>${row.gold}</span></span><span class="hr-pill" title="Апгрейд">${HISTORY_METRIC_ICONS.up}<span>${row.upgrade}</span></span>${type === 4 ? '<span class="hr-pill hr-pill-dim">÷4</span>' : ''}`;
+        const skillsHtml = row.skills.length
+          ? `<div class="hr-skills">${row.skills.map(skill => {
+              const sk = SKILL_BY_ID[skill.id];
+              return `<span class="hr-skill-chip">${raidModuleIcon(skill.id)}<span class="hr-skill-name">${sk ? sk.name : skill.id}</span><b class="hr-skill-lv">ур.${skill.level}</b></span>`;
+            }).join('')}</div>`
+          : '';
+        card.innerHTML = `
+          <div class="hr-top">
+            <span class="hr-rank${rankClass}">${i + 1}</span>
+            <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy">
+            <div class="hr-title-col">
+              <div class="hr-name-row"><h4>${cls.name}</h4>${badges}</div>
+              <div class="hr-meta">Ход ${row.turn} · ${formatHistoryDate(row.finishedAt)}${diffTag}</div>
+            </div>
+            <div class="hr-score"><strong>${row.score.toLocaleString('ru-RU')}</strong><span>очк.</span></div>
+          </div>
+          <div class="hr-metrics">${metricsHtml}</div>
+          ${skillsHtml}`;
         body.appendChild(card);
       });
     }
@@ -3195,6 +3325,9 @@
     const wrap = el('history-modal'); if (!wrap) return false;
     closeGameSettings(false);
     HISTORY_FOCUS = document.activeElement; HISTORY_OPEN = true;
+    const rulesBox = el('history-rules-box'), infoBtn = el('history-info-btn');
+    if (rulesBox) rulesBox.hidden = true;
+    if (infoBtn) infoBtn.setAttribute('aria-expanded', 'false');
     renderRunHistory(); wrap.hidden = false; wrap.classList.add('show'); el('history-title')?.focus(); return true;
   }
   function closeRunHistory() {
@@ -9444,6 +9577,42 @@
       if (event.target === el('history-modal') && HISTORY_OPEN) closeRunHistory();
     });
     for (const id of ['history-section', 'history-type', 'achievement-filter']) el(id)?.addEventListener('change', renderRunHistory);
+    el('history-section-tabs')?.addEventListener('click', event => {
+      const btn = event.target.closest('[data-history-section]');
+      if (!btn) return;
+      const sel = el('history-section');
+      if (sel && sel.value !== btn.dataset.historySection) {
+        sel.value = btn.dataset.historySection;
+        const rulesBox = el('history-rules-box'), infoBtn = el('history-info-btn');
+        if (rulesBox) rulesBox.hidden = true;
+        if (infoBtn) infoBtn.setAttribute('aria-expanded', 'false');
+        renderRunHistory();
+      }
+    });
+    el('history-type-chips')?.addEventListener('click', event => {
+      const btn = event.target.closest('[data-history-type]');
+      if (!btn) return;
+      const sel = el('history-type');
+      if (sel && sel.value !== btn.dataset.historyType) {
+        sel.value = btn.dataset.historyType;
+        renderRunHistory();
+      }
+    });
+    el('achievement-filter-chips')?.addEventListener('click', event => {
+      const btn = event.target.closest('[data-ach-filter]');
+      if (!btn) return;
+      const sel = el('achievement-filter');
+      if (sel && sel.value !== btn.dataset.achFilter) {
+        sel.value = btn.dataset.achFilter;
+        renderRunHistory();
+      }
+    });
+    el('history-info-btn')?.addEventListener('click', () => {
+      const box = el('history-rules-box'), btn = el('history-info-btn');
+      if (!box || !btn) return;
+      box.hidden = !box.hidden;
+      btn.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+    });
     el('history-retry')?.addEventListener('click', () => { retryRunHistory(); renderRunHistory(); });
     el('history-modal')?.addEventListener('keydown', event => {
       if (!HISTORY_OPEN) return;
