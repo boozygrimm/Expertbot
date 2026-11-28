@@ -3656,11 +3656,17 @@
 
   const hasCls = (node, cls) => typeof node?.classList?.contains === 'function' && node.classList.contains(cls);
   const nowMs = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
+  let PENDING_MODAL_OPEN_AUDIO = null;
   function revealDeferredModalNow() {
     if (MODAL_REVEAL_TIMER) { clearTimeout(MODAL_REVEAL_TIMER); MODAL_REVEAL_TIMER = 0; }
     MODAL_REVEAL_AT = 0;
     const wrap = el('modal');
     if (wrap) wrap.classList.remove('modal-deferred');
+    if (PENDING_MODAL_OPEN_AUDIO) {
+      const kind = PENDING_MODAL_OPEN_AUDIO;
+      PENDING_MODAL_OPEN_AUDIO = null;
+      playRewardModalAudio(kind);
+    }
   }
   function scheduleDeferredModalReveal(delayMs) {
     if (MODAL_REVEAL_TIMER) { clearTimeout(MODAL_REVEAL_TIMER); MODAL_REVEAL_TIMER = 0; }
@@ -6303,7 +6309,7 @@
       AUDIO_VOICES.delete(voice);
     }
     AUDIO_LAST.clear();
-    for (const id of ['raid-sword-taken', 'raid-sword-blade', 'raid-coin-taken', 'raid-coin-drop', 'raid-bottle-clink', 'raid-bottle-open', 'raid-shield-first', 'raid-shield-collect']) {
+    for (const id of ['raid-sword-taken', 'raid-sword-blade', 'raid-coin-taken', 'raid-coin-drop', 'raid-bottle-clink', 'raid-bottle-open', 'raid-shield-first', 'raid-shield-collect', 'raid-check', 'raid-shop-open', 'raid-level-up', 'raid-upgrade']) {
       const clip = el(id); if (clip) { clip.ontimeupdate = null; clip.pause(); try { clip.currentTime = 0; } catch (ignored) {} }
     }
   }
@@ -6477,6 +6483,15 @@
   function audioPotionChain() { playAudioClip('raid-bottle-clink'); }
   function audioShieldSelect() { playAudioClip('raid-shield-first'); }
   function audioShieldChain() { playAudioClip('raid-shield-collect'); }
+  function audioCheck() { playAudioClip('raid-check'); }
+  function audioShopOpen() { playAudioClip('raid-shop-open'); }
+  function audioLevelUp() { playAudioClip('raid-level-up'); }
+  function audioUpgradeOpen() { playAudioClip('raid-upgrade'); }
+  function playRewardModalAudio(kind) {
+    if (kind === 'level') audioLevelUp();
+    else if (kind === 'gold') audioShopOpen();
+    else if (kind === 'armor') audioUpgradeOpen();
+  }
   function audioKill() { materialSound('impact'); }
   function audioHeal() { materialSound('water'); }
   function audioArmor() { materialSound('armour'); }
@@ -6970,7 +6985,11 @@
       const cssKind = kind === 'gold' ? 'shop' : kind;
       wrap.classList.add(cssKind);
       title.classList.add(cssKind);
-      if (!restoredChoices) queueCombatHaptic('rewardReady');
+      if (!restoredChoices) {
+        queueCombatHaptic('rewardReady');
+        if (deferNow) PENDING_MODAL_OPEN_AUDIO = kind;
+        else { PENDING_MODAL_OPEN_AUDIO = null; playRewardModalAudio(kind); }
+      }
     }
 
     if (kind === 'level') {
@@ -7087,6 +7106,7 @@
 
   function closeModal() {
     if (MODAL_REVEAL_TIMER) { clearTimeout(MODAL_REVEAL_TIMER); MODAL_REVEAL_TIMER = 0; }
+    PENDING_MODAL_OPEN_AUDIO = null;
     const wrap = el('modal');
     if (wrap) wrap.classList.remove('show', 'modal-deferred');
     S.pendingModal = null;
@@ -7373,7 +7393,7 @@
         else installSkillOption(option);
       });
       S.hero.xpNext = 100;
-      closeModal(); renderBoard(); renderHUD(); audioLevel(); saveRun();
+      closeModal(); renderBoard(); renderHUD(); audioCheck(); saveRun();
     });
 
     options.forEach((opt, i) => {
@@ -7577,7 +7597,7 @@
     equipItem(item); // Recompute BEFORE scroll activation.
     closeModal();   // Remove the shop BEFORE Enchant can open another menu.
     if (item.scroll) castPurchasedScroll(item.scroll);
-    renderBoard(); renderHUD(); audioLevel(); saveRun();
+    renderBoard(); renderHUD(); audioCheck(); saveRun();
     return true;
   }
   function appendEquipmentChoices(body, grid) {
@@ -7676,7 +7696,7 @@
       btn.addEventListener('click', () => {
         if (S.pendingModal !== 'armor' || S.menuCandidates !== options || !ownsRunSlot()) return;
         applyUpgradeOffer(opt);
-        closeModal(); renderBoard(); renderHUD(); audioLevel(); saveRun();
+        closeModal(); renderBoard(); renderHUD(); audioCheck(); saveRun();
       });
       grid.appendChild(btn);
     });
@@ -8361,6 +8381,7 @@
               next.addEventListener('click', () => stepPilot(1));
               const accept = document.createElement('button'); accept.type = 'button'; accept.className = 'mech-pilot-accept';
               accept.textContent = 'Принять'; accept.addEventListener('click', () => {
+                audioCheck();
                 if (pendingPilotRace === pilotRace) { openGarage(); return; }
                 if (!saveClassConfig(cls.id, { ...config, race: pendingPilotRace })) {
                   accept.textContent = 'Ошибка сохранения'; accept.disabled = true; return;

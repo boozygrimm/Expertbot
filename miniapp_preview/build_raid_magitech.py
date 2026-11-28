@@ -21,6 +21,10 @@ BOTTLE_CLINK = 'assets/clinkbottle.mp3'
 BOTTLE_OPEN = 'assets/openbottle.mp3'
 SHIELD_FIRST = 'assets/firstshield.mp3'
 SHIELD_COLLECT = 'assets/sborshield.mp3'
+CHECK_SFX = 'assets/check.mp3'
+SHOP_OPEN_SFX = 'assets/shopopen.mp3'
+LEVEL_UP_SFX = 'assets/levelup.mp3'
+UPGRADE_SFX = 'assets/upgrade.mp3'
 PHYLACTERY_ART = 'assets/lich_phylactery.webp'
 TROPHY_ART = 'assets/raid_trophy.webp'
 MONSTER_ART_DIR = 'assets/monsters'
@@ -35,6 +39,7 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            'raid_magitech.js', 'raid_monsters.json', GARAGE_BACKGROUND, LAUNCH_TEXTURE,
            ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, SWORD_TAKEN, SWORD_BLADE,
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
+           CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,
            PHYLACTERY_ART, TROPHY_ART,
            'assets/back_button_ornament.png', 'assets/pilot_arrow_button.webp',
            'assets/pilot_accept_button.webp', *PILOT_ASSETS, *MECH_HEAD_ASSETS, *SCENES.values())
@@ -98,6 +103,10 @@ def main():
     html = html.replace('__RAID_OPENBOTTLE__', _asset_url(BOTTLE_OPEN, build_id))
     html = html.replace('__RAID_FIRSTSHIELD__', _asset_url(SHIELD_FIRST, build_id))
     html = html.replace('__RAID_SBORSHIELD__', _asset_url(SHIELD_COLLECT, build_id))
+    html = html.replace('__RAID_CHECK__', _asset_url(CHECK_SFX, build_id))
+    html = html.replace('__RAID_SHOPOPEN__', _asset_url(SHOP_OPEN_SFX, build_id))
+    html = html.replace('__RAID_LEVELUP__', _asset_url(LEVEL_UP_SFX, build_id))
+    html = html.replace('__RAID_UPGRADE__', _asset_url(UPGRADE_SFX, build_id))
     js = js.replace("'assets/lich_phylactery.png'", "'" + _asset_url(PHYLACTERY_ART, build_id) + "'")
     js = js.replace("'assets/raid_trophy.png'", "'" + _asset_url(TROPHY_ART, build_id) + "'")
     art_js = ('window.RAID_MONSTER_CATALOG = ' + json.dumps(catalog, separators=(',', ':')) + ';\n'
