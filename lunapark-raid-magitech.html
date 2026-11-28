@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#091c1c">
-<meta name="raid-build" content="e7ff9267fb85">
+<meta name="raid-build" content="fb96a08d8f59">
 <title>RAID · Магия стали</title>
 <style>
 /* RAID standalone visual fork. Classical flow first; independent skin below. */
@@ -834,14 +834,14 @@ html[data-raid-motion="off"] .potion-bubble { animation: none !important; }
   --gold: #dfc38d; --gold-2: #a78e5c; --amber: #c9a665;
   --teal: #83ddc2; --ink: #edf0dc; --muted: #9baea5; --line: #344e47;
   --raid-accent: #8cdbc1;
-  --raid-scene-earth: url('miniapp_preview/assets/raid_magitech_earth.jpg?v=e7ff9267fb85');
-  --raid-scene-fire: url('miniapp_preview/assets/raid_magitech_fire.jpg?v=e7ff9267fb85');
-  --raid-scene-air: url('miniapp_preview/assets/raid_magitech_air.jpg?v=e7ff9267fb85');
-  --raid-scene-water: url('miniapp_preview/assets/raid_magitech_water.jpg?v=e7ff9267fb85');
-  --raid-garage-background: url('miniapp_preview/assets/mech_garage_bg.webp?v=e7ff9267fb85');
-  --raid-launch-texture: url('miniapp_preview/assets/raid_launch_texture.webp?v=e7ff9267fb85');
-  --raid-round-button-texture: url('miniapp_preview/assets/raid_round_button_texture.webp?v=e7ff9267fb85');
-  --raid-continue-texture: url('miniapp_preview/assets/raid_continue_texture.webp?v=e7ff9267fb85');
+  --raid-scene-earth: url('miniapp_preview/assets/raid_magitech_earth.jpg?v=fb96a08d8f59');
+  --raid-scene-fire: url('miniapp_preview/assets/raid_magitech_fire.jpg?v=fb96a08d8f59');
+  --raid-scene-air: url('miniapp_preview/assets/raid_magitech_air.jpg?v=fb96a08d8f59');
+  --raid-scene-water: url('miniapp_preview/assets/raid_magitech_water.jpg?v=fb96a08d8f59');
+  --raid-garage-background: url('miniapp_preview/assets/mech_garage_bg.webp?v=fb96a08d8f59');
+  --raid-launch-texture: url('miniapp_preview/assets/raid_launch_texture.webp?v=fb96a08d8f59');
+  --raid-round-button-texture: url('miniapp_preview/assets/raid_round_button_texture.webp?v=fb96a08d8f59');
+  --raid-continue-texture: url('miniapp_preview/assets/raid_continue_texture.webp?v=fb96a08d8f59');
   --raid-scene: var(--raid-scene-earth);
   --raid-view-height: var(--raid-tg-visible-height, 100dvh);
 }
@@ -1851,8 +1851,8 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .class-picker:not(.region-mode-open) .picker-main > .picker-title { order:1; flex:none; margin:0; padding:2px 3px; text-align:left; color:#f1e7c7; font:400 clamp(27px,7vw,38px)/1.1 Georgia,serif; text-shadow:0 2px 16px #000d; }
 .class-picker:not(.region-mode-open) .picker-main > .telegram-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-profile-status,
-.class-picker:not(.region-mode-open) .picker-main > #picker-save-status { order:2; flex:none; max-height:2.7em; margin:0; overflow:hidden; color:#d0d9cb; font:500 11px/1.32 system-ui,sans-serif; text-shadow:0 1px 5px #000; }
-.class-picker:not(.region-mode-open) .picker-main > #picker-save-status { max-height:1.4em; white-space:nowrap; text-overflow:ellipsis; }
+.class-picker:not(.region-mode-open) .picker-main > #picker-save-status:not([data-save-alert="1"]) { display:none !important; }
+.class-picker:not(.region-mode-open) .picker-main > #picker-save-status[data-save-alert="1"] { order:2; flex:none; max-height:2.7em; margin:0; overflow:hidden; color:#ffd79a; font:600 11px/1.32 system-ui,sans-serif; text-shadow:0 1px 5px #000; }
 .class-picker:not(.region-mode-open) .picker-tools {
   order:3; flex:none; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:start; gap:4px;
   margin:2px 0 1px; padding:4px 0; background:transparent;
@@ -1889,46 +1889,80 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .picker-visual-panel label { min-height:40px; display:flex; align-items:center; gap:9px; color:#e1e7d8; font-size:12px; }
 .picker-visual-panel input { width:18px; height:18px; accent-color:#c5b57d; }
 .picker-visual-panel p { margin:5px 0 0; color:#b9c8b8; font-size:10px; line-height:1.4; }
-.class-picker:not(.region-mode-open) .picker-main > #picker-resume-bar:not([hidden]) {
-  --resume-card-h: clamp(136px, 21.5vh, 182px);
-  order:5; flex:none; align-self:center; width:min(98%,440px); margin:auto 0 2px;
-  display:flex; align-items:center; justify-content:center; gap:clamp(6px, 2vw, 12px);
+.class-picker:not(.region-mode-open) .picker-main > #picker-resume-section:not([hidden]) {
+  order:5; flex:1 1 auto; min-height:0; width:100%;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+  padding:2px 0 4px;
+}
+.picker-resume-heading {
+  display:flex; align-items:center; justify-content:center; gap:11px;
+  width:min(88%, 340px); margin:0 auto; flex:none;
+}
+.picker-resume-heading::before,
+.picker-resume-heading::after {
+  content:''; flex:1; height:1px;
+  background:linear-gradient(90deg, transparent, rgba(214,189,122,.58) 68%, rgba(246,227,168,.92));
+}
+.picker-resume-heading::after {
+  background:linear-gradient(270deg, transparent, rgba(214,189,122,.58) 68%, rgba(246,227,168,.92));
+}
+.picker-resume-heading span {
+  flex:none; color:#f3e3b4; font:400 clamp(17px, 4.6vw, 22px)/1.1 Georgia,serif;
+  letter-spacing:.05em; text-shadow:0 2px 12px #000e, 0 0 14px rgba(235,200,110,.34);
+}
+.class-picker:not(.region-mode-open) #picker-resume-bar:not([hidden]) {
+  --resume-card-h: clamp(144px, 23vh, 206px);
+  flex:none; width:min(98%,448px); margin:0 auto;
+  display:flex; align-items:flex-end; justify-content:center; gap:clamp(8px, 2.6vw, 18px);
 }
 .class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:not([hidden]) {
   position:relative; flex:0 0 auto;
-  width:min(114px, calc(var(--resume-card-h) * 318 / 520), calc((100% - (var(--resume-cols, 1) - 1) * 8px) / var(--resume-cols, 1)));
-  aspect-ratio:318 / 520; min-width:0; min-height:0; height:auto;
+  width:min(126px, calc(var(--resume-card-h) * 318 / 520), calc((100% - (var(--resume-cols, 1) - 1) * 10px) / var(--resume-cols, 1)));
+  min-width:0; min-height:0; height:auto;
   margin:0; padding:0; border:0; border-radius:0; background:none; box-shadow:none;
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:4px;
   color:#f5ebd0; text-shadow:0 1px 4px #000e; overflow:visible;
   transition:transform .14s ease, opacity .14s ease;
 }
-.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:not([hidden])::before {
+.picker-resume-btn .resume-mode-caption {
+  flex:none; width:100%; display:flex; align-items:flex-end; justify-content:center; text-align:center;
+  font:700 clamp(9.5px, 2.7vw, 12px)/1.15 system-ui,sans-serif; letter-spacing:.02em;
+  color:#e9f1d8; text-shadow:0 1px 6px #000, 0 0 8px rgba(19,184,140,.32);
+  white-space:normal; overflow-wrap:break-word;
+}
+#picker-resume-bar:not([data-count="1"]) .picker-resume-btn .resume-mode-caption {
+  min-height:2.35em;
+}
+.picker-resume-btn .resume-plate {
+  position:relative; display:block; width:100%; aspect-ratio:318 / 520; flex:none;
+}
+.picker-resume-btn .resume-plate::before {
   content:''; position:absolute; inset:0; z-index:0; pointer-events:none;
   background:var(--raid-continue-texture) center / 100% 100% no-repeat;
-  filter:drop-shadow(0 6px 10px #000c) drop-shadow(0 0 9px #13b88c66);
+  filter:drop-shadow(0 7px 12px #000d) drop-shadow(0 0 10px #13b88c66);
   transition:filter .16s ease;
 }
-.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="sprint"]:not([hidden])::before {
-  filter:hue-rotate(-118deg) saturate(1.24) drop-shadow(0 6px 10px #000c) drop-shadow(0 0 10px #f0b64677);
+.picker-resume-btn[data-resume-mode="sprint"] .resume-plate::before {
+  filter:hue-rotate(-118deg) saturate(1.24) drop-shadow(0 7px 12px #000d) drop-shadow(0 0 11px #f0b64677);
 }
-.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="pretzel"]:not([hidden])::before {
-  filter:hue-rotate(112deg) saturate(1.18) drop-shadow(0 6px 10px #000c) drop-shadow(0 0 10px #b478f077);
+.picker-resume-btn[data-resume-mode="pretzel"] .resume-plate::before {
+  filter:hue-rotate(112deg) saturate(1.18) drop-shadow(0 7px 12px #000d) drop-shadow(0 0 11px #b478f077);
 }
 .class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:not([hidden]):hover,
 .class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:not([hidden]):focus-visible {
   transform:translateY(-2px); color:#fff6dd; outline:none;
 }
-.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:not([hidden]):hover::before,
-.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:not([hidden]):focus-visible::before {
-  filter:brightness(1.11) drop-shadow(0 8px 12px #000d) drop-shadow(0 0 13px #13d8a688);
+.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:not([hidden]):hover .resume-plate::before,
+.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:not([hidden]):focus-visible .resume-plate::before {
+  filter:brightness(1.12) drop-shadow(0 9px 14px #000e) drop-shadow(0 0 14px #13d8a688);
 }
-.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="sprint"]:not([hidden]):hover::before,
-.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="sprint"]:not([hidden]):focus-visible::before {
-  filter:hue-rotate(-118deg) saturate(1.3) brightness(1.11) drop-shadow(0 8px 12px #000d) drop-shadow(0 0 13px #f5c25599);
+.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="sprint"]:not([hidden]):hover .resume-plate::before,
+.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="sprint"]:not([hidden]):focus-visible .resume-plate::before {
+  filter:hue-rotate(-118deg) saturate(1.3) brightness(1.12) drop-shadow(0 9px 14px #000e) drop-shadow(0 0 14px #f5c25599);
 }
-.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="pretzel"]:not([hidden]):hover::before,
-.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="pretzel"]:not([hidden]):focus-visible::before {
-  filter:hue-rotate(112deg) saturate(1.24) brightness(1.11) drop-shadow(0 8px 12px #000d) drop-shadow(0 0 13px #c28ef899);
+.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="pretzel"]:not([hidden]):hover .resume-plate::before,
+.class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="pretzel"]:not([hidden]):focus-visible .resume-plate::before {
+  filter:hue-rotate(112deg) saturate(1.24) brightness(1.12) drop-shadow(0 9px 14px #000e) drop-shadow(0 0 14px #c28ef899);
 }
 .class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:not([hidden]):active {
   transform:translateY(1px) scale(.98);
@@ -1936,37 +1970,34 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:disabled { opacity:.55; }
 .picker-resume-btn .resume-card-inner {
   position:relative; z-index:1; width:100%; height:100%; box-sizing:border-box;
-  padding:25% 15% 24%;
-  display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:2px;
+  padding:20% 14% 19%;
+  display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:3px;
   overflow:hidden;
-}
-.picker-resume-btn .resume-mode {
-  flex:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  font:800 clamp(7.5px, 2.2vw, 9.5px)/1.1 system-ui,sans-serif; letter-spacing:.03em;
-  color:#f4e6be; text-shadow:0 1px 4px #000;
 }
 .picker-resume-btn .resume-mech {
   flex:1 1 auto; min-height:0; width:100%;
-  display:flex; align-items:center; justify-content:center; padding:1px 0;
+  display:flex; align-items:center; justify-content:center;
 }
 .picker-resume-btn .resume-mech-img {
   max-width:100%; max-height:100%; width:auto; height:100%; object-fit:contain; display:block;
-  filter:drop-shadow(0 3px 6px rgba(0,0,0,.88)) drop-shadow(0 0 6px rgba(255,232,165,.22));
+  filter:drop-shadow(0 4px 7px rgba(0,0,0,.88)) drop-shadow(0 0 7px rgba(255,232,165,.24));
 }
-.picker-resume-btn .resume-meta {
+.picker-resume-btn .resume-turn {
   flex:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  padding:1px 5px; border-radius:6px; background:rgba(5,14,12,.74);
-  font:600 clamp(7.2px, 2vw, 8.8px)/1.15 system-ui,sans-serif; letter-spacing:.01em; color:#cde8cd;
+  padding:2px 7px; border-radius:7px; background:rgba(4,13,11,.78);
+  border:1px solid rgba(235,212,148,.28);
+  font:800 clamp(9.5px, 2.7vw, 12px)/1.15 system-ui,sans-serif; letter-spacing:.02em;
+  color:#fff2cc; text-shadow:0 1px 4px #000;
 }
-.picker-resume-btn .resume-main {
+.picker-resume-btn .resume-loc {
   flex:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  font:800 clamp(7.5px, 2.2vw, 9.5px)/1.05 system-ui,sans-serif; letter-spacing:.02em;
-  color:#ffefbe; text-shadow:0 1px 4px #000;
+  font:600 clamp(9px, 2.4vw, 10.5px)/1.1 system-ui,sans-serif; letter-spacing:.02em;
+  color:rgba(214,230,208,.8); text-shadow:0 1px 4px #000;
 }
-#picker-resume-bar .picker-resume-btn[data-resume-mode="sprint"] .resume-mode { color:#fce3a4; }
-#picker-resume-bar .picker-resume-btn[data-resume-mode="sprint"] .resume-meta { color:#fae0a8; }
-#picker-resume-bar .picker-resume-btn[data-resume-mode="pretzel"] .resume-mode { color:#e9d1ff; }
-#picker-resume-bar .picker-resume-btn[data-resume-mode="pretzel"] .resume-meta { color:#e2c8fa; }
+#picker-resume-bar .picker-resume-btn[data-resume-mode="sprint"] .resume-mode-caption { color:#fde2a2; text-shadow:0 1px 6px #000, 0 0 8px rgba(240,182,70,.35); }
+#picker-resume-bar .picker-resume-btn[data-resume-mode="sprint"] .resume-turn { color:#ffe8b0; border-color:rgba(245,194,85,.35); }
+#picker-resume-bar .picker-resume-btn[data-resume-mode="pretzel"] .resume-mode-caption { color:#e9d1ff; text-shadow:0 1px 6px #000, 0 0 8px rgba(180,120,240,.35); }
+#picker-resume-bar .picker-resume-btn[data-resume-mode="pretzel"] .resume-turn { color:#f0dcff; border-color:rgba(194,142,248,.35); }
 .mode-pill.has-save::after {
   content: attr(data-save-tag);
   display: inline-block;
@@ -1980,7 +2011,7 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
   vertical-align: middle;
 }
 .class-picker:not(.region-mode-open) .picker-main > #picker-grid {
-  order:4; flex:none; min-height:0; height:clamp(220px,38vh,390px); max-height:44vh; overflow:hidden;
+  order:4; flex:none; min-height:0; height:clamp(228px,41vh,410px); max-height:46vh; overflow:hidden;
   display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); align-content:stretch; gap:7px; padding:2px;
 }
 .class-picker:not(.region-mode-open) .picker-class { min-width:0; min-height:0; }
@@ -2001,8 +2032,9 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 @media (max-height:650px) {
   .class-picker:not(.region-mode-open) .picker-main { gap:4px; padding-top:7px; padding-bottom:7px; }
   .class-picker:not(.region-mode-open) .picker-tool-icon { width:42px; height:42px; padding:10px; }
-  .class-picker:not(.region-mode-open) .picker-main > #picker-grid { height:33vh; min-height:184px; }
-  .class-picker:not(.region-mode-open) .picker-main > #picker-resume-bar:not([hidden]) { --resume-card-h: clamp(112px, 19vh, 144px); }
+  .class-picker:not(.region-mode-open) .picker-main > #picker-grid { height:35vh; min-height:184px; }
+  .class-picker:not(.region-mode-open) #picker-resume-bar:not([hidden]) { --resume-card-h: clamp(114px, 19.5vh, 148px); }
+  .picker-resume-heading span { font-size:15px; }
 }
 @media (max-width:380px) {
   .class-picker:not(.region-mode-open) .picker-main { padding-left:9px; padding-right:9px; }
@@ -5188,19 +5220,19 @@ html[data-raid-motion="off"] .guide-tile {
 </style>
 </head>
 <body>
-<audio id="raid-intro-music" src="miniapp_preview/intro_music.mp3?v=e7ff9267fb85" preload="none" loop aria-hidden="true"></audio>
-<audio id="raid-sword-taken" src="miniapp_preview/assets/swordtaken.mp3?v=e7ff9267fb85" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-sword-blade" src="miniapp_preview/assets/swordblade.mp3?v=e7ff9267fb85" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-coin-taken" src="miniapp_preview/assets/cointaken.mp3?v=e7ff9267fb85" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-coin-drop" src="miniapp_preview/assets/coinsdrop.mp3?v=e7ff9267fb85" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-bottle-clink" src="miniapp_preview/assets/clinkbottle.mp3?v=e7ff9267fb85" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-bottle-open" src="miniapp_preview/assets/openbottle.mp3?v=e7ff9267fb85" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shield-first" src="miniapp_preview/assets/firstshield.mp3?v=e7ff9267fb85" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shield-collect" src="miniapp_preview/assets/sborshield.mp3?v=e7ff9267fb85" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-check" src="miniapp_preview/assets/check.mp3?v=e7ff9267fb85" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shop-open" src="miniapp_preview/assets/shopopen.mp3?v=e7ff9267fb85" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-level-up" src="miniapp_preview/assets/levelup.mp3?v=e7ff9267fb85" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-upgrade" src="miniapp_preview/assets/upgrade.mp3?v=e7ff9267fb85" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-intro-music" src="miniapp_preview/intro_music.mp3?v=fb96a08d8f59" preload="none" loop aria-hidden="true"></audio>
+<audio id="raid-sword-taken" src="miniapp_preview/assets/swordtaken.mp3?v=fb96a08d8f59" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-sword-blade" src="miniapp_preview/assets/swordblade.mp3?v=fb96a08d8f59" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-coin-taken" src="miniapp_preview/assets/cointaken.mp3?v=fb96a08d8f59" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-coin-drop" src="miniapp_preview/assets/coinsdrop.mp3?v=fb96a08d8f59" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-bottle-clink" src="miniapp_preview/assets/clinkbottle.mp3?v=fb96a08d8f59" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-bottle-open" src="miniapp_preview/assets/openbottle.mp3?v=fb96a08d8f59" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shield-first" src="miniapp_preview/assets/firstshield.mp3?v=fb96a08d8f59" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shield-collect" src="miniapp_preview/assets/sborshield.mp3?v=fb96a08d8f59" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-check" src="miniapp_preview/assets/check.mp3?v=fb96a08d8f59" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shop-open" src="miniapp_preview/assets/shopopen.mp3?v=fb96a08d8f59" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-level-up" src="miniapp_preview/assets/levelup.mp3?v=fb96a08d8f59" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-upgrade" src="miniapp_preview/assets/upgrade.mp3?v=fb96a08d8f59" preload="metadata" aria-hidden="true"></audio>
 <!-- class picker (стартовый экран) -->
 <div class="class-picker show" id="class-picker" role="dialog" aria-modal="true" aria-label="Подготовка к рейду">
   <button class="raid-music-toggle" id="raid-music-toggle" type="button" aria-label="Выключить музыку в меню" aria-pressed="true" title="Выключить музыку в меню">
@@ -5228,14 +5260,17 @@ html[data-raid-motion="off"] .guide-tile {
     <div class="picker-main" id="class-picker-main">
     <div class="raid-section-kicker"><span>01 / ПОДГОТОВКА</span><span>ЛОКАЛЬНЫЙ ПРОТОТИП</span></div>
     <h3 class="picker-title" id="picker-title" tabindex="-1"><em>Гараж</em></h3>
-    <p class="build-label">Сборка e7ff9267fb85</p>
+    <p class="build-label">Сборка fb96a08d8f59</p>
     <p class="telegram-status" id="picker-telegram-status" role="status" aria-live="polite" hidden></p>
     <p class="save-note" id="picker-profile-status" role="status" aria-live="polite" hidden></p>
     <p class="picker-hint">Мех задаёт специализацию, пары пассив/изъян и пул модулей. Пилот сохраняет особенность и смертного врага.</p>
     <p class="raid-prototype-note" id="raid-prototype-note"><b>Классический бой без стихийных множителей.</b> Урон мечей, стрел и навыков рассчитывается по чистым правилам Dungeon Raid; локация задаёт атмосферу и облик врагов.</p>
-    <div class="picker-resume-bar" id="picker-resume-bar" hidden>
-      <button class="btn picker-resume-btn" id="picker-resume" type="button" hidden>Продолжить</button>
-    </div>
+    <section class="picker-resume-section" id="picker-resume-section" hidden>
+      <div class="picker-resume-heading" id="picker-resume-heading" aria-hidden="true"><span>Продолжить</span></div>
+      <div class="picker-resume-bar" id="picker-resume-bar" hidden>
+        <button class="btn picker-resume-btn" id="picker-resume" type="button" hidden>Продолжить</button>
+      </div>
+    </section>
     <p class="save-note" id="picker-save-status" role="status" aria-live="polite"></p>
     <div class="picker-tools" aria-label="Инструменты гаража">
       <button class="picker-tool" id="picker-guide" type="button" title="Как дожить до первого босса"><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M5.5 6.5c4.1-.9 7.6-.2 10.5 2.1v17c-2.9-2.3-6.4-3-10.5-2.1zM26.5 6.5c-4.1-.9-7.6-.2-10.5 2.1v17c2.9-2.3 6.4-3 10.5-2.1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 11c2.3-.3 4.2.1 5.6 1.1m-5.6 2c2.3-.3 4.2.1 5.6 1.1m8.9-4.2c-2.3-.3-4.2.1-5.6 1.1m5.6 2c-2.3-.3-4.2.1-5.6 1.1" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg><span>Как играть</span></button>
@@ -5543,7 +5578,7 @@ html[data-raid-motion="off"] .guide-tile {
         <div class="menu-info-body">
           <p class="raid-theme-hint">Локация закреплена при старте — не меняется до конца этого рейда. Другое место выбирается в «Гараже» перед новым забегом.</p>
           <p class="raid-combat-note" data-raid-combat-note>Классический бой · локация задаёт атмосферу и облик врагов.</p>
-          <p class="build-label">Сборка e7ff9267fb85</p>
+          <p class="build-label">Сборка fb96a08d8f59</p>
           <p class="telegram-status" id="menu-telegram-status" role="status" aria-live="polite" hidden></p>
           <p class="save-note" id="menu-profile-status" role="status" aria-live="polite" hidden></p>
           <p class="save-note" id="menu-save-status" role="status" aria-live="polite"></p>
@@ -5561,16 +5596,17 @@ html[data-raid-motion="off"] .guide-tile {
     <header class="updates-heading">
       <p class="raid-eyebrow">ДЛЯ ТЕСТЕРОВ</p>
       <h3 id="updates-title" tabindex="-1">Что нового в RAID</h3>
-      <p class="build-label" id="updates-build">Сборка e7ff9267fb85</p>
+      <p class="build-label" id="updates-build">Сборка fb96a08d8f59</p>
     </header>
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="55"><b>Вертикальные карточки «Продолжить» с портретом меха в Гараже.</b> Кнопка продолжения заменена на вертикальные магитех-таблички (2:3), которые аккуратно выстраиваются рядом и пропорционально масштабируются для любого числа режимов; внутри каждой карточки теперь показан сам мех сохранённого забега, режим (изумруд — «Не оглядываясь», янтарь — «Спринт», аметист — «Крендель»), локация и текущий ход.</li>
+        <li data-release="56"><b>Чистый экран Гаража и обновлённые карточки «Продолжить».</b> Служебные строки профиля и браузера убраны с главного экрана Гаража (они остались в «Меню → О рейде и сохранении»), карточки мехов сдвинуты выше, а под ними появился заголовок «Продолжить» и чистые карточки сохранений: над каждой рамкой указано точное название режима («Не оглядываясь», «Спринт», «Крендель»), внутри — крупный мех и номер хода, без обрезанных подписей.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="55"><b>Вертикальные карточки «Продолжить» с портретом меха в Гараже.</b> Кнопка продолжения заменена на вертикальные магитех-таблички (2:3), которые аккуратно выстраиваются рядом и пропорционально масштабируются для любого числа режимов; внутри каждой карточки теперь показан сам мех сохранённого забега, режим (изумруд — «Не оглядываясь», янтарь — «Спринт», аметист — «Крендель»), локация и текущий ход.</li>
           <li data-release="54"><b>Отдельные сохранения для каждого режима и цветные кнопки «Продолжить» в Гараже.</b> «Не оглядываясь», «Спринт» и «Крендель» теперь сохраняются в независимых слотах: можно быстро сыграть Спринт или Крендель, не теряя длинный классический забег. Внизу Гаража появляются 1–3 цветные кнопки для всех активных сохранений (изумруд — классика, янтарь — Спринт, аметист — Крендель), а в выборе режима виден текущий ход сохранённых забегов.</li>
           <li data-release="53"><b>Три режима игры, живая шпаргалка «?», новые «Свойства» без скролла, вибро-помощник и звуки наград.</b> Открыты режимы «Не оглядываясь», «Спринт» (100 ходов) и «Крендель» (диагональные кресты X) с понятной справкой, а экран выбора локации и режима разнесён без наложений; вместо шестерёнки в бою появилась полупрозрачная шпаргалка «?» с разбором режима, меха, пилота и особых врагов прямо на поле; окно «Свойства» переделано в две компактные вкладки (Параметры и Снаряжение) без дублей HUD и прокрутки, а тап по значку трофеев теперь открывает расшифровку символов; вибро-система переработана в тихий режим «Помощник» (сигналит об откате навыка, выходе особого врага/босса, трофее, награде и опасном уроне); добавлены отдельные звуки открытия уровня, магазина, апгрейда и подтверждения выбора.</li>
           <li data-release="52"><b>Чистый визуал кнопки запуска, хрустальный блеск зелий, новое компактное меню и закрытие всех попапов тапом снаружи.</b> Убрана прямоугольная тень-рамка вокруг кнопки «Поехали!» в гараже; с зелий сняты выступающие цветные полосы-обёртки и заменены на лёгкий хрустальный блеск с искрами на гранях колбы; меню «Пауза рейда» переделано из длинного списка в компактную панель с быстрыми тумблерами (кружки, анимации, звук, музыка, вибрация) и плитками-иконками; все информационные окна и попапы по всей игре теперь закрываются тапом вне их границ.</li>
@@ -5752,7 +5788,7 @@ html[data-raid-motion="off"] .guide-tile {
     <h3>RAID / Как играть</h3>
     <p><b>После поражения.</b> Вверху итогов нажми «К выбору меха», чтобы вернуться к подготовке без нового забега. Escape и Telegram «Назад» ведут туда же; из рекордов сначала возвращают к итогам. В подключённом Telegram есть «Закрыть Mini App», в браузере — обычное закрытие вкладки. «Ещё раз» остаётся отдельным действием. Результат и достижения записываются по прежним правилам, без дублей; при ошибке остаётся резервная запись и «Повторить запись» в рекордах. Если не удаётся сохранить и резервную запись, не закрывай страницу до исправления либо явно подтверди риск потери. Это не сдача живого героя.</p>
     <p><b>История обновлений.</b> При первом входе в новую сборку открывается окно «Что нового»; после закрытия прочтение запоминается в своём локальном профиле. История всегда доступна на подготовке и в меню. Окно ничего не начинает и не меняет активный рейд; при недоступном хранилище может появиться снова. Интеграция в Луна-парк ещё не начиналась.</p>
-    <p><b>Самостоятельная копия для редизайна.</b> Классический тестовый Рейд, его ссылка и сохранения не менялись. Сборка e7ff9267fb85.</p>
+    <p><b>Самостоятельная копия для редизайна.</b> Классический тестовый Рейд, его ссылка и сохранения не менялись. Сборка fb96a08d8f59.</p>
     <p><b>Взрыв подтверждённой цепочки — проба восприятия.</b> Реально исчезнувшие плитки взрываются от первой выбранной к последней. Эффекты перекрываются, а на длинной цепи идут плотнее: ожидание хода врагов не растёт. Выживший враг или пропущенная стрелой клетка не взрываются; вторичный взрыв и сбор Руной не получают выдуманный порядок выбора. После исчезновения плиток всё поле падает одним плавным движением. Это только оформление: урон и награды рассчитываются в прежнем порядке. «Продолжить» не переигрывает законченные эффекты, а уменьшение движения отключает их.</p>
     <p><b>Настройки прямо на поле.</b> Шестерёнка в игровой шапке открывает небольшую округлую полупрозрачную панель: кружки / стеклянная оболочка, анимации, звук и режим вибрации. Вибрация настраивается трёхпозиционным тумблером, одинаковым в гараже, меню и бою. Выбор вибрации синхронизируется и сохраняется отдельно от рейда. Крестик, тап снаружи, Escape или Telegram «Назад» закрывают только её, без нажатия на поле под ней. Во время незавершённого жеста панель не открывается, обязательная награда её закрывает. Это не пауза боя. Звук действует в этом окне, как раньше: выключение сразу гасит хвосты, включение ничего не воспроизводит повторно. Вибрация опциональна и зависит от поддержки устройства или клиента Telegram.</p>
     <p><b>Вид и движение.</b> В панели на поле и в одноимённом резервном разделе на подготовке и в меню — ровно два независимых переключателя вида: кружки / стеклянная оболочка и анимации. Их четыре сочетания используют то же поле и те же картинки. Без оболочки скрыты декоративные ободок, блики и материал; выбор цепи, Руна, числа, босс/особый, лёд, трещины и огонь остаются. Без анимаций CSS-движение, падение, взрывы и частицы выключены; цифры результата показываются статично у получателя. Отключение посреди эффекта показывает итог, но не продолжает бой раньше: паузы 420/550 мс прежние. Системное уменьшение движения важнее ручного включения. По умолчанию прежний вид. Выбор хранится локально для своего профиля, отдельно от рейда и отметки обновления; при ошибке записи действует только в этом окне.</p>
@@ -5826,7 +5862,7 @@ html[data-raid-motion="off"] .guide-tile {
 
 <script>
 window.RAID_MONSTER_CATALOG = {"expected_types":[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],"ready_types":[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],"complete":true,"note":"All 31 unique special silhouettes (types 2-32) prepared in four elemental-v1 palettes; Lich32 now has its own portrait. Original crops, previous special artwork and mechanics preserved. Art catalogue coverage complete; not a claim of final visual acceptance or full original-game parity."};
-window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_spark.webp?v=e7ff9267fb85","fire_crab":"miniapp_preview/assets/monsters/fire_crab.webp?v=e7ff9267fb85","fire_demon":"miniapp_preview/assets/monsters/fire_demon.webp?v=e7ff9267fb85","fire_dragon":"miniapp_preview/assets/monsters/fire_dragon.webp?v=e7ff9267fb85","air_spirit":"miniapp_preview/assets/monsters/air_spirit.webp?v=e7ff9267fb85","air_storm":"miniapp_preview/assets/monsters/air_storm.webp?v=e7ff9267fb85","air_griffin":"miniapp_preview/assets/monsters/air_griffin.webp?v=e7ff9267fb85","air_dragon":"miniapp_preview/assets/monsters/air_dragon.webp?v=e7ff9267fb85","earth_golem":"miniapp_preview/assets/monsters/earth_golem.webp?v=e7ff9267fb85","earth_ent":"miniapp_preview/assets/monsters/earth_ent.webp?v=e7ff9267fb85","earth_worm":"miniapp_preview/assets/monsters/earth_worm.webp?v=e7ff9267fb85","earth_crystal":"miniapp_preview/assets/monsters/earth_crystal.webp?v=e7ff9267fb85","water_elemental":"miniapp_preview/assets/monsters/water_elemental.webp?v=e7ff9267fb85","water_octopus":"miniapp_preview/assets/monsters/water_octopus.webp?v=e7ff9267fb85","water_angler":"miniapp_preview/assets/monsters/water_angler.webp?v=e7ff9267fb85","water_dragon":"miniapp_preview/assets/monsters/water_dragon.webp?v=e7ff9267fb85","fire_special_02":"miniapp_preview/assets/monsters/fire_special_02.webp?v=e7ff9267fb85","air_special_02":"miniapp_preview/assets/monsters/air_special_02.webp?v=e7ff9267fb85","earth_special_02":"miniapp_preview/assets/monsters/earth_special_02.webp?v=e7ff9267fb85","water_special_02":"miniapp_preview/assets/monsters/water_special_02.webp?v=e7ff9267fb85","fire_special_03":"miniapp_preview/assets/monsters/fire_special_03.webp?v=e7ff9267fb85","air_special_03":"miniapp_preview/assets/monsters/air_special_03.webp?v=e7ff9267fb85","earth_special_03":"miniapp_preview/assets/monsters/earth_special_03.webp?v=e7ff9267fb85","water_special_03":"miniapp_preview/assets/monsters/water_special_03.webp?v=e7ff9267fb85","fire_special_04":"miniapp_preview/assets/monsters/fire_special_04.webp?v=e7ff9267fb85","air_special_04":"miniapp_preview/assets/monsters/air_special_04.webp?v=e7ff9267fb85","earth_special_04":"miniapp_preview/assets/monsters/earth_special_04.webp?v=e7ff9267fb85","water_special_04":"miniapp_preview/assets/monsters/water_special_04.webp?v=e7ff9267fb85","fire_special_05":"miniapp_preview/assets/monsters/fire_special_05.webp?v=e7ff9267fb85","air_special_05":"miniapp_preview/assets/monsters/air_special_05.webp?v=e7ff9267fb85","earth_special_05":"miniapp_preview/assets/monsters/earth_special_05.webp?v=e7ff9267fb85","water_special_05":"miniapp_preview/assets/monsters/water_special_05.webp?v=e7ff9267fb85","fire_special_06":"miniapp_preview/assets/monsters/fire_special_06.webp?v=e7ff9267fb85","air_special_06":"miniapp_preview/assets/monsters/air_special_06.webp?v=e7ff9267fb85","earth_special_06":"miniapp_preview/assets/monsters/earth_special_06.webp?v=e7ff9267fb85","water_special_06":"miniapp_preview/assets/monsters/water_special_06.webp?v=e7ff9267fb85","fire_special_07":"miniapp_preview/assets/monsters/fire_special_07.webp?v=e7ff9267fb85","air_special_07":"miniapp_preview/assets/monsters/air_special_07.webp?v=e7ff9267fb85","earth_special_07":"miniapp_preview/assets/monsters/earth_special_07.webp?v=e7ff9267fb85","water_special_07":"miniapp_preview/assets/monsters/water_special_07.webp?v=e7ff9267fb85","fire_special_08":"miniapp_preview/assets/monsters/fire_special_08.webp?v=e7ff9267fb85","air_special_08":"miniapp_preview/assets/monsters/air_special_08.webp?v=e7ff9267fb85","earth_special_08":"miniapp_preview/assets/monsters/earth_special_08.webp?v=e7ff9267fb85","water_special_08":"miniapp_preview/assets/monsters/water_special_08.webp?v=e7ff9267fb85","fire_special_09":"miniapp_preview/assets/monsters/fire_special_09.webp?v=e7ff9267fb85","air_special_09":"miniapp_preview/assets/monsters/air_special_09.webp?v=e7ff9267fb85","earth_special_09":"miniapp_preview/assets/monsters/earth_special_09.webp?v=e7ff9267fb85","water_special_09":"miniapp_preview/assets/monsters/water_special_09.webp?v=e7ff9267fb85","fire_special_10":"miniapp_preview/assets/monsters/fire_special_10.webp?v=e7ff9267fb85","air_special_10":"miniapp_preview/assets/monsters/air_special_10.webp?v=e7ff9267fb85","earth_special_10":"miniapp_preview/assets/monsters/earth_special_10.webp?v=e7ff9267fb85","water_special_10":"miniapp_preview/assets/monsters/water_special_10.webp?v=e7ff9267fb85","fire_special_11":"miniapp_preview/assets/monsters/fire_special_11.webp?v=e7ff9267fb85","air_special_11":"miniapp_preview/assets/monsters/air_special_11.webp?v=e7ff9267fb85","earth_special_11":"miniapp_preview/assets/monsters/earth_special_11.webp?v=e7ff9267fb85","water_special_11":"miniapp_preview/assets/monsters/water_special_11.webp?v=e7ff9267fb85","fire_special_12":"miniapp_preview/assets/monsters/fire_special_12.webp?v=e7ff9267fb85","air_special_12":"miniapp_preview/assets/monsters/air_special_12.webp?v=e7ff9267fb85","earth_special_12":"miniapp_preview/assets/monsters/earth_special_12.webp?v=e7ff9267fb85","water_special_12":"miniapp_preview/assets/monsters/water_special_12.webp?v=e7ff9267fb85","fire_special_13":"miniapp_preview/assets/monsters/fire_special_13.webp?v=e7ff9267fb85","air_special_13":"miniapp_preview/assets/monsters/air_special_13.webp?v=e7ff9267fb85","earth_special_13":"miniapp_preview/assets/monsters/earth_special_13.webp?v=e7ff9267fb85","water_special_13":"miniapp_preview/assets/monsters/water_special_13.webp?v=e7ff9267fb85","fire_special_14":"miniapp_preview/assets/monsters/fire_special_14.webp?v=e7ff9267fb85","air_special_14":"miniapp_preview/assets/monsters/air_special_14.webp?v=e7ff9267fb85","earth_special_14":"miniapp_preview/assets/monsters/earth_special_14.webp?v=e7ff9267fb85","water_special_14":"miniapp_preview/assets/monsters/water_special_14.webp?v=e7ff9267fb85","fire_special_15":"miniapp_preview/assets/monsters/fire_special_15.webp?v=e7ff9267fb85","air_special_15":"miniapp_preview/assets/monsters/air_special_15.webp?v=e7ff9267fb85","earth_special_15":"miniapp_preview/assets/monsters/earth_special_15.webp?v=e7ff9267fb85","water_special_15":"miniapp_preview/assets/monsters/water_special_15.webp?v=e7ff9267fb85","fire_special_16":"miniapp_preview/assets/monsters/fire_special_16.webp?v=e7ff9267fb85","air_special_16":"miniapp_preview/assets/monsters/air_special_16.webp?v=e7ff9267fb85","earth_special_16":"miniapp_preview/assets/monsters/earth_special_16.webp?v=e7ff9267fb85","water_special_16":"miniapp_preview/assets/monsters/water_special_16.webp?v=e7ff9267fb85","fire_special_17":"miniapp_preview/assets/monsters/fire_special_17.webp?v=e7ff9267fb85","air_special_17":"miniapp_preview/assets/monsters/air_special_17.webp?v=e7ff9267fb85","earth_special_17":"miniapp_preview/assets/monsters/earth_special_17.webp?v=e7ff9267fb85","water_special_17":"miniapp_preview/assets/monsters/water_special_17.webp?v=e7ff9267fb85","fire_special_18":"miniapp_preview/assets/monsters/fire_special_18.webp?v=e7ff9267fb85","air_special_18":"miniapp_preview/assets/monsters/air_special_18.webp?v=e7ff9267fb85","earth_special_18":"miniapp_preview/assets/monsters/earth_special_18.webp?v=e7ff9267fb85","water_special_18":"miniapp_preview/assets/monsters/water_special_18.webp?v=e7ff9267fb85","fire_special_19":"miniapp_preview/assets/monsters/fire_special_19.webp?v=e7ff9267fb85","air_special_19":"miniapp_preview/assets/monsters/air_special_19.webp?v=e7ff9267fb85","earth_special_19":"miniapp_preview/assets/monsters/earth_special_19.webp?v=e7ff9267fb85","water_special_19":"miniapp_preview/assets/monsters/water_special_19.webp?v=e7ff9267fb85","fire_special_20":"miniapp_preview/assets/monsters/fire_special_20.webp?v=e7ff9267fb85","air_special_20":"miniapp_preview/assets/monsters/air_special_20.webp?v=e7ff9267fb85","earth_special_20":"miniapp_preview/assets/monsters/earth_special_20.webp?v=e7ff9267fb85","water_special_20":"miniapp_preview/assets/monsters/water_special_20.webp?v=e7ff9267fb85","fire_special_21":"miniapp_preview/assets/monsters/fire_special_21.webp?v=e7ff9267fb85","air_special_21":"miniapp_preview/assets/monsters/air_special_21.webp?v=e7ff9267fb85","earth_special_21":"miniapp_preview/assets/monsters/earth_special_21.webp?v=e7ff9267fb85","water_special_21":"miniapp_preview/assets/monsters/water_special_21.webp?v=e7ff9267fb85","fire_special_22":"miniapp_preview/assets/monsters/fire_special_22.webp?v=e7ff9267fb85","air_special_22":"miniapp_preview/assets/monsters/air_special_22.webp?v=e7ff9267fb85","earth_special_22":"miniapp_preview/assets/monsters/earth_special_22.webp?v=e7ff9267fb85","water_special_22":"miniapp_preview/assets/monsters/water_special_22.webp?v=e7ff9267fb85","fire_special_23":"miniapp_preview/assets/monsters/fire_special_23.webp?v=e7ff9267fb85","air_special_23":"miniapp_preview/assets/monsters/air_special_23.webp?v=e7ff9267fb85","earth_special_23":"miniapp_preview/assets/monsters/earth_special_23.webp?v=e7ff9267fb85","water_special_23":"miniapp_preview/assets/monsters/water_special_23.webp?v=e7ff9267fb85","fire_special_24":"miniapp_preview/assets/monsters/fire_special_24.webp?v=e7ff9267fb85","air_special_24":"miniapp_preview/assets/monsters/air_special_24.webp?v=e7ff9267fb85","earth_special_24":"miniapp_preview/assets/monsters/earth_special_24.webp?v=e7ff9267fb85","water_special_24":"miniapp_preview/assets/monsters/water_special_24.webp?v=e7ff9267fb85","fire_special_25":"miniapp_preview/assets/monsters/fire_special_25.webp?v=e7ff9267fb85","air_special_25":"miniapp_preview/assets/monsters/air_special_25.webp?v=e7ff9267fb85","earth_special_25":"miniapp_preview/assets/monsters/earth_special_25.webp?v=e7ff9267fb85","water_special_25":"miniapp_preview/assets/monsters/water_special_25.webp?v=e7ff9267fb85","fire_special_26":"miniapp_preview/assets/monsters/fire_special_26.webp?v=e7ff9267fb85","air_special_26":"miniapp_preview/assets/monsters/air_special_26.webp?v=e7ff9267fb85","earth_special_26":"miniapp_preview/assets/monsters/earth_special_26.webp?v=e7ff9267fb85","water_special_26":"miniapp_preview/assets/monsters/water_special_26.webp?v=e7ff9267fb85","fire_special_27":"miniapp_preview/assets/monsters/fire_special_27.webp?v=e7ff9267fb85","air_special_27":"miniapp_preview/assets/monsters/air_special_27.webp?v=e7ff9267fb85","earth_special_27":"miniapp_preview/assets/monsters/earth_special_27.webp?v=e7ff9267fb85","water_special_27":"miniapp_preview/assets/monsters/water_special_27.webp?v=e7ff9267fb85","fire_special_28":"miniapp_preview/assets/monsters/fire_special_28.webp?v=e7ff9267fb85","air_special_28":"miniapp_preview/assets/monsters/air_special_28.webp?v=e7ff9267fb85","earth_special_28":"miniapp_preview/assets/monsters/earth_special_28.webp?v=e7ff9267fb85","water_special_28":"miniapp_preview/assets/monsters/water_special_28.webp?v=e7ff9267fb85","fire_special_29":"miniapp_preview/assets/monsters/fire_special_29.webp?v=e7ff9267fb85","air_special_29":"miniapp_preview/assets/monsters/air_special_29.webp?v=e7ff9267fb85","earth_special_29":"miniapp_preview/assets/monsters/earth_special_29.webp?v=e7ff9267fb85","water_special_29":"miniapp_preview/assets/monsters/water_special_29.webp?v=e7ff9267fb85","fire_special_30":"miniapp_preview/assets/monsters/fire_special_30.webp?v=e7ff9267fb85","air_special_30":"miniapp_preview/assets/monsters/air_special_30.webp?v=e7ff9267fb85","earth_special_30":"miniapp_preview/assets/monsters/earth_special_30.webp?v=e7ff9267fb85","water_special_30":"miniapp_preview/assets/monsters/water_special_30.webp?v=e7ff9267fb85","fire_special_31":"miniapp_preview/assets/monsters/fire_special_31.webp?v=e7ff9267fb85","air_special_31":"miniapp_preview/assets/monsters/air_special_31.webp?v=e7ff9267fb85","earth_special_31":"miniapp_preview/assets/monsters/earth_special_31.webp?v=e7ff9267fb85","water_special_31":"miniapp_preview/assets/monsters/water_special_31.webp?v=e7ff9267fb85","fire_special_32":"miniapp_preview/assets/monsters/fire_special_32.webp?v=e7ff9267fb85","air_special_32":"miniapp_preview/assets/monsters/air_special_32.webp?v=e7ff9267fb85","earth_special_32":"miniapp_preview/assets/monsters/earth_special_32.webp?v=e7ff9267fb85","water_special_32":"miniapp_preview/assets/monsters/water_special_32.webp?v=e7ff9267fb85"};
+window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_spark.webp?v=fb96a08d8f59","fire_crab":"miniapp_preview/assets/monsters/fire_crab.webp?v=fb96a08d8f59","fire_demon":"miniapp_preview/assets/monsters/fire_demon.webp?v=fb96a08d8f59","fire_dragon":"miniapp_preview/assets/monsters/fire_dragon.webp?v=fb96a08d8f59","air_spirit":"miniapp_preview/assets/monsters/air_spirit.webp?v=fb96a08d8f59","air_storm":"miniapp_preview/assets/monsters/air_storm.webp?v=fb96a08d8f59","air_griffin":"miniapp_preview/assets/monsters/air_griffin.webp?v=fb96a08d8f59","air_dragon":"miniapp_preview/assets/monsters/air_dragon.webp?v=fb96a08d8f59","earth_golem":"miniapp_preview/assets/monsters/earth_golem.webp?v=fb96a08d8f59","earth_ent":"miniapp_preview/assets/monsters/earth_ent.webp?v=fb96a08d8f59","earth_worm":"miniapp_preview/assets/monsters/earth_worm.webp?v=fb96a08d8f59","earth_crystal":"miniapp_preview/assets/monsters/earth_crystal.webp?v=fb96a08d8f59","water_elemental":"miniapp_preview/assets/monsters/water_elemental.webp?v=fb96a08d8f59","water_octopus":"miniapp_preview/assets/monsters/water_octopus.webp?v=fb96a08d8f59","water_angler":"miniapp_preview/assets/monsters/water_angler.webp?v=fb96a08d8f59","water_dragon":"miniapp_preview/assets/monsters/water_dragon.webp?v=fb96a08d8f59","fire_special_02":"miniapp_preview/assets/monsters/fire_special_02.webp?v=fb96a08d8f59","air_special_02":"miniapp_preview/assets/monsters/air_special_02.webp?v=fb96a08d8f59","earth_special_02":"miniapp_preview/assets/monsters/earth_special_02.webp?v=fb96a08d8f59","water_special_02":"miniapp_preview/assets/monsters/water_special_02.webp?v=fb96a08d8f59","fire_special_03":"miniapp_preview/assets/monsters/fire_special_03.webp?v=fb96a08d8f59","air_special_03":"miniapp_preview/assets/monsters/air_special_03.webp?v=fb96a08d8f59","earth_special_03":"miniapp_preview/assets/monsters/earth_special_03.webp?v=fb96a08d8f59","water_special_03":"miniapp_preview/assets/monsters/water_special_03.webp?v=fb96a08d8f59","fire_special_04":"miniapp_preview/assets/monsters/fire_special_04.webp?v=fb96a08d8f59","air_special_04":"miniapp_preview/assets/monsters/air_special_04.webp?v=fb96a08d8f59","earth_special_04":"miniapp_preview/assets/monsters/earth_special_04.webp?v=fb96a08d8f59","water_special_04":"miniapp_preview/assets/monsters/water_special_04.webp?v=fb96a08d8f59","fire_special_05":"miniapp_preview/assets/monsters/fire_special_05.webp?v=fb96a08d8f59","air_special_05":"miniapp_preview/assets/monsters/air_special_05.webp?v=fb96a08d8f59","earth_special_05":"miniapp_preview/assets/monsters/earth_special_05.webp?v=fb96a08d8f59","water_special_05":"miniapp_preview/assets/monsters/water_special_05.webp?v=fb96a08d8f59","fire_special_06":"miniapp_preview/assets/monsters/fire_special_06.webp?v=fb96a08d8f59","air_special_06":"miniapp_preview/assets/monsters/air_special_06.webp?v=fb96a08d8f59","earth_special_06":"miniapp_preview/assets/monsters/earth_special_06.webp?v=fb96a08d8f59","water_special_06":"miniapp_preview/assets/monsters/water_special_06.webp?v=fb96a08d8f59","fire_special_07":"miniapp_preview/assets/monsters/fire_special_07.webp?v=fb96a08d8f59","air_special_07":"miniapp_preview/assets/monsters/air_special_07.webp?v=fb96a08d8f59","earth_special_07":"miniapp_preview/assets/monsters/earth_special_07.webp?v=fb96a08d8f59","water_special_07":"miniapp_preview/assets/monsters/water_special_07.webp?v=fb96a08d8f59","fire_special_08":"miniapp_preview/assets/monsters/fire_special_08.webp?v=fb96a08d8f59","air_special_08":"miniapp_preview/assets/monsters/air_special_08.webp?v=fb96a08d8f59","earth_special_08":"miniapp_preview/assets/monsters/earth_special_08.webp?v=fb96a08d8f59","water_special_08":"miniapp_preview/assets/monsters/water_special_08.webp?v=fb96a08d8f59","fire_special_09":"miniapp_preview/assets/monsters/fire_special_09.webp?v=fb96a08d8f59","air_special_09":"miniapp_preview/assets/monsters/air_special_09.webp?v=fb96a08d8f59","earth_special_09":"miniapp_preview/assets/monsters/earth_special_09.webp?v=fb96a08d8f59","water_special_09":"miniapp_preview/assets/monsters/water_special_09.webp?v=fb96a08d8f59","fire_special_10":"miniapp_preview/assets/monsters/fire_special_10.webp?v=fb96a08d8f59","air_special_10":"miniapp_preview/assets/monsters/air_special_10.webp?v=fb96a08d8f59","earth_special_10":"miniapp_preview/assets/monsters/earth_special_10.webp?v=fb96a08d8f59","water_special_10":"miniapp_preview/assets/monsters/water_special_10.webp?v=fb96a08d8f59","fire_special_11":"miniapp_preview/assets/monsters/fire_special_11.webp?v=fb96a08d8f59","air_special_11":"miniapp_preview/assets/monsters/air_special_11.webp?v=fb96a08d8f59","earth_special_11":"miniapp_preview/assets/monsters/earth_special_11.webp?v=fb96a08d8f59","water_special_11":"miniapp_preview/assets/monsters/water_special_11.webp?v=fb96a08d8f59","fire_special_12":"miniapp_preview/assets/monsters/fire_special_12.webp?v=fb96a08d8f59","air_special_12":"miniapp_preview/assets/monsters/air_special_12.webp?v=fb96a08d8f59","earth_special_12":"miniapp_preview/assets/monsters/earth_special_12.webp?v=fb96a08d8f59","water_special_12":"miniapp_preview/assets/monsters/water_special_12.webp?v=fb96a08d8f59","fire_special_13":"miniapp_preview/assets/monsters/fire_special_13.webp?v=fb96a08d8f59","air_special_13":"miniapp_preview/assets/monsters/air_special_13.webp?v=fb96a08d8f59","earth_special_13":"miniapp_preview/assets/monsters/earth_special_13.webp?v=fb96a08d8f59","water_special_13":"miniapp_preview/assets/monsters/water_special_13.webp?v=fb96a08d8f59","fire_special_14":"miniapp_preview/assets/monsters/fire_special_14.webp?v=fb96a08d8f59","air_special_14":"miniapp_preview/assets/monsters/air_special_14.webp?v=fb96a08d8f59","earth_special_14":"miniapp_preview/assets/monsters/earth_special_14.webp?v=fb96a08d8f59","water_special_14":"miniapp_preview/assets/monsters/water_special_14.webp?v=fb96a08d8f59","fire_special_15":"miniapp_preview/assets/monsters/fire_special_15.webp?v=fb96a08d8f59","air_special_15":"miniapp_preview/assets/monsters/air_special_15.webp?v=fb96a08d8f59","earth_special_15":"miniapp_preview/assets/monsters/earth_special_15.webp?v=fb96a08d8f59","water_special_15":"miniapp_preview/assets/monsters/water_special_15.webp?v=fb96a08d8f59","fire_special_16":"miniapp_preview/assets/monsters/fire_special_16.webp?v=fb96a08d8f59","air_special_16":"miniapp_preview/assets/monsters/air_special_16.webp?v=fb96a08d8f59","earth_special_16":"miniapp_preview/assets/monsters/earth_special_16.webp?v=fb96a08d8f59","water_special_16":"miniapp_preview/assets/monsters/water_special_16.webp?v=fb96a08d8f59","fire_special_17":"miniapp_preview/assets/monsters/fire_special_17.webp?v=fb96a08d8f59","air_special_17":"miniapp_preview/assets/monsters/air_special_17.webp?v=fb96a08d8f59","earth_special_17":"miniapp_preview/assets/monsters/earth_special_17.webp?v=fb96a08d8f59","water_special_17":"miniapp_preview/assets/monsters/water_special_17.webp?v=fb96a08d8f59","fire_special_18":"miniapp_preview/assets/monsters/fire_special_18.webp?v=fb96a08d8f59","air_special_18":"miniapp_preview/assets/monsters/air_special_18.webp?v=fb96a08d8f59","earth_special_18":"miniapp_preview/assets/monsters/earth_special_18.webp?v=fb96a08d8f59","water_special_18":"miniapp_preview/assets/monsters/water_special_18.webp?v=fb96a08d8f59","fire_special_19":"miniapp_preview/assets/monsters/fire_special_19.webp?v=fb96a08d8f59","air_special_19":"miniapp_preview/assets/monsters/air_special_19.webp?v=fb96a08d8f59","earth_special_19":"miniapp_preview/assets/monsters/earth_special_19.webp?v=fb96a08d8f59","water_special_19":"miniapp_preview/assets/monsters/water_special_19.webp?v=fb96a08d8f59","fire_special_20":"miniapp_preview/assets/monsters/fire_special_20.webp?v=fb96a08d8f59","air_special_20":"miniapp_preview/assets/monsters/air_special_20.webp?v=fb96a08d8f59","earth_special_20":"miniapp_preview/assets/monsters/earth_special_20.webp?v=fb96a08d8f59","water_special_20":"miniapp_preview/assets/monsters/water_special_20.webp?v=fb96a08d8f59","fire_special_21":"miniapp_preview/assets/monsters/fire_special_21.webp?v=fb96a08d8f59","air_special_21":"miniapp_preview/assets/monsters/air_special_21.webp?v=fb96a08d8f59","earth_special_21":"miniapp_preview/assets/monsters/earth_special_21.webp?v=fb96a08d8f59","water_special_21":"miniapp_preview/assets/monsters/water_special_21.webp?v=fb96a08d8f59","fire_special_22":"miniapp_preview/assets/monsters/fire_special_22.webp?v=fb96a08d8f59","air_special_22":"miniapp_preview/assets/monsters/air_special_22.webp?v=fb96a08d8f59","earth_special_22":"miniapp_preview/assets/monsters/earth_special_22.webp?v=fb96a08d8f59","water_special_22":"miniapp_preview/assets/monsters/water_special_22.webp?v=fb96a08d8f59","fire_special_23":"miniapp_preview/assets/monsters/fire_special_23.webp?v=fb96a08d8f59","air_special_23":"miniapp_preview/assets/monsters/air_special_23.webp?v=fb96a08d8f59","earth_special_23":"miniapp_preview/assets/monsters/earth_special_23.webp?v=fb96a08d8f59","water_special_23":"miniapp_preview/assets/monsters/water_special_23.webp?v=fb96a08d8f59","fire_special_24":"miniapp_preview/assets/monsters/fire_special_24.webp?v=fb96a08d8f59","air_special_24":"miniapp_preview/assets/monsters/air_special_24.webp?v=fb96a08d8f59","earth_special_24":"miniapp_preview/assets/monsters/earth_special_24.webp?v=fb96a08d8f59","water_special_24":"miniapp_preview/assets/monsters/water_special_24.webp?v=fb96a08d8f59","fire_special_25":"miniapp_preview/assets/monsters/fire_special_25.webp?v=fb96a08d8f59","air_special_25":"miniapp_preview/assets/monsters/air_special_25.webp?v=fb96a08d8f59","earth_special_25":"miniapp_preview/assets/monsters/earth_special_25.webp?v=fb96a08d8f59","water_special_25":"miniapp_preview/assets/monsters/water_special_25.webp?v=fb96a08d8f59","fire_special_26":"miniapp_preview/assets/monsters/fire_special_26.webp?v=fb96a08d8f59","air_special_26":"miniapp_preview/assets/monsters/air_special_26.webp?v=fb96a08d8f59","earth_special_26":"miniapp_preview/assets/monsters/earth_special_26.webp?v=fb96a08d8f59","water_special_26":"miniapp_preview/assets/monsters/water_special_26.webp?v=fb96a08d8f59","fire_special_27":"miniapp_preview/assets/monsters/fire_special_27.webp?v=fb96a08d8f59","air_special_27":"miniapp_preview/assets/monsters/air_special_27.webp?v=fb96a08d8f59","earth_special_27":"miniapp_preview/assets/monsters/earth_special_27.webp?v=fb96a08d8f59","water_special_27":"miniapp_preview/assets/monsters/water_special_27.webp?v=fb96a08d8f59","fire_special_28":"miniapp_preview/assets/monsters/fire_special_28.webp?v=fb96a08d8f59","air_special_28":"miniapp_preview/assets/monsters/air_special_28.webp?v=fb96a08d8f59","earth_special_28":"miniapp_preview/assets/monsters/earth_special_28.webp?v=fb96a08d8f59","water_special_28":"miniapp_preview/assets/monsters/water_special_28.webp?v=fb96a08d8f59","fire_special_29":"miniapp_preview/assets/monsters/fire_special_29.webp?v=fb96a08d8f59","air_special_29":"miniapp_preview/assets/monsters/air_special_29.webp?v=fb96a08d8f59","earth_special_29":"miniapp_preview/assets/monsters/earth_special_29.webp?v=fb96a08d8f59","water_special_29":"miniapp_preview/assets/monsters/water_special_29.webp?v=fb96a08d8f59","fire_special_30":"miniapp_preview/assets/monsters/fire_special_30.webp?v=fb96a08d8f59","air_special_30":"miniapp_preview/assets/monsters/air_special_30.webp?v=fb96a08d8f59","earth_special_30":"miniapp_preview/assets/monsters/earth_special_30.webp?v=fb96a08d8f59","water_special_30":"miniapp_preview/assets/monsters/water_special_30.webp?v=fb96a08d8f59","fire_special_31":"miniapp_preview/assets/monsters/fire_special_31.webp?v=fb96a08d8f59","air_special_31":"miniapp_preview/assets/monsters/air_special_31.webp?v=fb96a08d8f59","earth_special_31":"miniapp_preview/assets/monsters/earth_special_31.webp?v=fb96a08d8f59","water_special_31":"miniapp_preview/assets/monsters/water_special_31.webp?v=fb96a08d8f59","fire_special_32":"miniapp_preview/assets/monsters/fire_special_32.webp?v=fb96a08d8f59","air_special_32":"miniapp_preview/assets/monsters/air_special_32.webp?v=fb96a08d8f59","earth_special_32":"miniapp_preview/assets/monsters/earth_special_32.webp?v=fb96a08d8f59","water_special_32":"miniapp_preview/assets/monsters/water_special_32.webp?v=fb96a08d8f59"};
 (function(){
       if (new URLSearchParams(location.search).get('pilot-demo') !== '1') return;
       try {
@@ -8368,10 +8404,15 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
   }
   function saveStatus(state, message) {
     RUN_SAVE_STATUS = { state, message };
+    const isAlert = ['unavailable', 'invalid', 'conflict'].includes(state);
     for (const id of ['picker-save-status', 'menu-save-status', 'save-status', 'run-save-status']) {
       const node = el(id); if (!node) continue;
       node.textContent = message;
-      if (id === 'save-status' || id === 'run-save-status') node.hidden = !['unavailable', 'invalid', 'conflict'].includes(state);
+      if (id === 'picker-save-status') {
+        if (isAlert) node.dataset.saveAlert = '1';
+        else delete node.dataset.saveAlert;
+      }
+      if (id === 'save-status' || id === 'run-save-status') node.hidden = !isAlert;
     }
   }
   function formatRunProgressShort(mode, turn) {
@@ -9533,8 +9574,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
   // (37a857da), consolidated in PR87. Six resource/enemy materials plus the
   // weapon selection haze display assignments; legacy v1 palettes stay cosmetic.
   const ORB_ELEMENT_ORDER = RAID_ELEMENTS;
-  const PHYLACTERY_IMAGE = 'miniapp_preview/assets/lich_phylactery.webp?v=e7ff9267fb85';
-  const TROPHY_IMAGE = 'miniapp_preview/assets/raid_trophy.webp?v=e7ff9267fb85';
+  const PHYLACTERY_IMAGE = 'miniapp_preview/assets/lich_phylactery.webp?v=fb96a08d8f59';
+  const TROPHY_IMAGE = 'miniapp_preview/assets/raid_trophy.webp?v=fb96a08d8f59';
   const ORB_ELEMENT_LOOKS = [
     { state: 'fire', rgb: '249 111 65', light: '#ffd9a4', mid: '#a4492c', dark: '#361b22' },
     { state: 'gas', rgb: '177 222 241', light: '#e8faff', mid: '#537c91', dark: '#172b42' },
@@ -14567,6 +14608,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     refresh(); return true;
   }
   function renderPickerResumeBar() {
+    const section = el('picker-resume-section');
     const bar = el('picker-resume-bar');
     const primary = el('picker-resume');
     if (!primary) return;
@@ -14576,10 +14618,12 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       primary.hidden = true;
       delete primary.dataset.resumeMode;
       delete primary.dataset.resumeClass;
+      if (section) section.hidden = true;
       if (bar) { bar.hidden = true; bar.dataset.count = '0'; bar.style.removeProperty('--resume-cols'); }
       return;
     }
     const count = runs.length;
+    if (section) section.hidden = false;
     if (bar) {
       bar.hidden = false;
       bar.dataset.count = String(count);
@@ -14588,21 +14632,21 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     const fillBtn = (btn, run) => {
       const meta = MODE_RESUME_META[run.mode] || MODE_RESUME_META.classic;
       const loc = Object.hasOwn(RAID_REGIONS, run.region) ? RAID_REGIONS[run.region] : null;
-      const prog = formatRunProgressShort(run.mode, run.turn);
+      const turnText = run.mode === 'sprint' ? `Ход ${run.turn}/100` : `Ход ${run.turn}`;
       const mechId = CLASS_BY_ID[run.classId] ? run.classId : 'adventurer';
       const mechName = CLASS_BY_ID[mechId]?.name || 'Мех';
-      const sub = loc ? `${loc.short} · ${prog}` : prog;
-      const actionLabel = count >= 4 ? '▶ В бой' : '▶ Продолжить';
       btn.dataset.resumeMode = run.mode;
       btn.dataset.resumeClass = mechId;
       btn.innerHTML =
-        `<span class="resume-card-inner">` +
-          `<span class="resume-mode">${meta.icon} ${meta.short}<\/span>` +
-          `<span class="resume-mech"><img class="resume-mech-img" src="miniapp_preview/assets/mech_${mechId}.png" alt="" draggable="false"><\/span>` +
-          `<span class="resume-meta">${sub}<\/span>` +
-          `<span class="resume-main">${actionLabel}<\/span>` +
-        `<\/span>`;
-      btn.title = `Продолжить: ${meta.icon} ${meta.name} · «${mechName}»${loc ? ` · ${loc.title}` : ''}, ход ${run.turn}`;
+        `<span class="resume-mode-caption">${meta.icon} ${meta.name}<\/span>` +
+        `<span class="resume-plate">` +
+          `<span class="resume-card-inner">` +
+            `<span class="resume-mech"><img class="resume-mech-img" src="miniapp_preview/assets/mech_${mechId}.png" alt="" draggable="false"><\/span>` +
+            `<span class="resume-turn">${turnText}<\/span>` +
+          `<\/span>` +
+        `<\/span>` +
+        (loc ? `<span class="resume-loc">${loc.short}<\/span>` : '');
+      btn.title = `Продолжить: ${meta.icon} ${meta.name} · «${mechName}»${loc ? ` · ${loc.title}` : ''}, ${turnText.toLowerCase()}`;
       btn.setAttribute('aria-label', btn.title);
     };
     primary.hidden = false;

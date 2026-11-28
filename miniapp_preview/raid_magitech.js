@@ -2526,10 +2526,15 @@
   }
   function saveStatus(state, message) {
     RUN_SAVE_STATUS = { state, message };
+    const isAlert = ['unavailable', 'invalid', 'conflict'].includes(state);
     for (const id of ['picker-save-status', 'menu-save-status', 'save-status', 'run-save-status']) {
       const node = el(id); if (!node) continue;
       node.textContent = message;
-      if (id === 'save-status' || id === 'run-save-status') node.hidden = !['unavailable', 'invalid', 'conflict'].includes(state);
+      if (id === 'picker-save-status') {
+        if (isAlert) node.dataset.saveAlert = '1';
+        else delete node.dataset.saveAlert;
+      }
+      if (id === 'save-status' || id === 'run-save-status') node.hidden = !isAlert;
     }
   }
   function formatRunProgressShort(mode, turn) {
@@ -8725,6 +8730,7 @@
     refresh(); return true;
   }
   function renderPickerResumeBar() {
+    const section = el('picker-resume-section');
     const bar = el('picker-resume-bar');
     const primary = el('picker-resume');
     if (!primary) return;
@@ -8734,10 +8740,12 @@
       primary.hidden = true;
       delete primary.dataset.resumeMode;
       delete primary.dataset.resumeClass;
+      if (section) section.hidden = true;
       if (bar) { bar.hidden = true; bar.dataset.count = '0'; bar.style.removeProperty('--resume-cols'); }
       return;
     }
     const count = runs.length;
+    if (section) section.hidden = false;
     if (bar) {
       bar.hidden = false;
       bar.dataset.count = String(count);
@@ -8746,21 +8754,21 @@
     const fillBtn = (btn, run) => {
       const meta = MODE_RESUME_META[run.mode] || MODE_RESUME_META.classic;
       const loc = Object.hasOwn(RAID_REGIONS, run.region) ? RAID_REGIONS[run.region] : null;
-      const prog = formatRunProgressShort(run.mode, run.turn);
+      const turnText = run.mode === 'sprint' ? `Ход ${run.turn}/100` : `Ход ${run.turn}`;
       const mechId = CLASS_BY_ID[run.classId] ? run.classId : 'adventurer';
       const mechName = CLASS_BY_ID[mechId]?.name || 'Мех';
-      const sub = loc ? `${loc.short} · ${prog}` : prog;
-      const actionLabel = count >= 4 ? '▶ В бой' : '▶ Продолжить';
       btn.dataset.resumeMode = run.mode;
       btn.dataset.resumeClass = mechId;
       btn.innerHTML =
-        `<span class="resume-card-inner">` +
-          `<span class="resume-mode">${meta.icon} ${meta.short}</span>` +
-          `<span class="resume-mech"><img class="resume-mech-img" src="miniapp_preview/assets/mech_${mechId}.png" alt="" draggable="false"></span>` +
-          `<span class="resume-meta">${sub}</span>` +
-          `<span class="resume-main">${actionLabel}</span>` +
-        `</span>`;
-      btn.title = `Продолжить: ${meta.icon} ${meta.name} · «${mechName}»${loc ? ` · ${loc.title}` : ''}, ход ${run.turn}`;
+        `<span class="resume-mode-caption">${meta.icon} ${meta.name}</span>` +
+        `<span class="resume-plate">` +
+          `<span class="resume-card-inner">` +
+            `<span class="resume-mech"><img class="resume-mech-img" src="miniapp_preview/assets/mech_${mechId}.png" alt="" draggable="false"></span>` +
+            `<span class="resume-turn">${turnText}</span>` +
+          `</span>` +
+        `</span>` +
+        (loc ? `<span class="resume-loc">${loc.short}</span>` : '');
+      btn.title = `Продолжить: ${meta.icon} ${meta.name} · «${mechName}»${loc ? ` · ${loc.title}` : ''}, ${turnText.toLowerCase()}`;
       btn.setAttribute('aria-label', btn.title);
     };
     primary.hidden = false;
