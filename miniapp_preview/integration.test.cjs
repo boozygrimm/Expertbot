@@ -3195,7 +3195,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Отдельные сохранения для каждого режима/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Вертикальные карточки «Продолжить» с портретом меха/);
+    assert.match(doc.querySelector('#updates-history').textContent, /Отдельные сохранения для каждого режима/);
     assert.match(doc.querySelector('#updates-history').textContent, /Понятное открытие закрытых мехов/);
     assert.match(doc.querySelector('#updates-history').textContent, /Стабильные 60 FPS в долгих забегах/);
     assert.match(doc.querySelector('#updates-history').textContent, /Объёмное 3D-покачивание монет/);
@@ -5845,13 +5846,22 @@ test('magitech per-mode saves: Classic, Sprint and Pretzel keep independent save
     b.raid.state.turn = 3;
     assert.equal(b.raid.saveRun(), true);
 
-    // 4. Open garage: 3 colored resume buttons in #picker-resume-bar!
+    // 4. Open garage: 3 vertical portrait resume cards with mech art in #picker-resume-bar!
     b.raid.showClassPicker();
     const bar = doc.querySelector('#picker-resume-bar');
     assert.equal(bar.hidden, false);
     assert.equal(bar.dataset.count, '3');
+    assert.equal(bar.style.getPropertyValue('--resume-cols'), '3');
     const btns = [...bar.querySelectorAll('.picker-resume-btn')];
     assert.deepEqual(btns.map(n => n.dataset.resumeMode), ['classic', 'sprint', 'pretzel']);
+    assert.deepEqual(btns.map(n => n.dataset.resumeClass), ['adventurer', 'adventurer', 'adventurer']);
+    for (const btn of btns) {
+      const img = btn.querySelector('.resume-mech-img');
+      assert.ok(img, 'every vertical resume card renders its mech portrait');
+      assert.match(img.getAttribute('src'), /miniapp_preview\/assets\/mech_adventurer\.png$/);
+      assert.ok(btn.querySelector('.resume-mode')?.textContent.trim().length > 0);
+      assert.ok(btn.querySelector('.resume-main')?.textContent.includes('Продолжить'));
+    }
     assert.match(btns[0].textContent, /х\.14/);
     assert.match(btns[1].textContent, /7\/100/);
     assert.match(btns[2].textContent, /х\.3/);
