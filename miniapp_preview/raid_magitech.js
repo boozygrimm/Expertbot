@@ -8733,30 +8733,40 @@
     if (!runs.length) {
       primary.hidden = true;
       delete primary.dataset.resumeMode;
-      if (bar) { bar.hidden = true; bar.dataset.count = '0'; }
+      delete primary.dataset.resumeClass;
+      if (bar) { bar.hidden = true; bar.dataset.count = '0'; bar.style.removeProperty('--resume-cols'); }
       return;
     }
-    const multi = runs.length > 1;
-    if (bar) { bar.hidden = false; bar.dataset.count = String(runs.length); }
+    const count = runs.length;
+    if (bar) {
+      bar.hidden = false;
+      bar.dataset.count = String(count);
+      bar.style.setProperty('--resume-cols', String(count));
+    }
     const fillBtn = (btn, run) => {
       const meta = MODE_RESUME_META[run.mode] || MODE_RESUME_META.classic;
       const loc = Object.hasOwn(RAID_REGIONS, run.region) ? RAID_REGIONS[run.region] : null;
       const prog = formatRunProgressShort(run.mode, run.turn);
+      const mechId = CLASS_BY_ID[run.classId] ? run.classId : 'adventurer';
+      const mechName = CLASS_BY_ID[mechId]?.name || 'Мех';
+      const sub = loc ? `${loc.short} · ${prog}` : prog;
+      const actionLabel = count >= 4 ? '▶ В бой' : '▶ Продолжить';
       btn.dataset.resumeMode = run.mode;
-      if (multi) {
-        const sub = loc ? `${loc.short} · ${prog}` : prog;
-        btn.innerHTML = `<span class="resume-main">${meta.icon} ${meta.short}</span><span class="resume-meta">${sub}</span>`;
-      } else {
-        const sub = loc ? `${loc.short} · ${meta.icon} ${meta.name}` : `${meta.icon} ${meta.name}`;
-        btn.innerHTML = `<span class="resume-main">Продолжить</span><span class="resume-meta">${sub}</span>`;
-      }
-      const mechName = CLASS_BY_ID[run.classId]?.name || 'Мех';
+      btn.dataset.resumeClass = mechId;
+      btn.innerHTML =
+        `<span class="resume-card-inner">` +
+          `<span class="resume-mode">${meta.icon} ${meta.short}</span>` +
+          `<span class="resume-mech"><img class="resume-mech-img" src="miniapp_preview/assets/mech_${mechId}.png" alt="" draggable="false"></span>` +
+          `<span class="resume-meta">${sub}</span>` +
+          `<span class="resume-main">${actionLabel}</span>` +
+        `</span>`;
       btn.title = `Продолжить: ${meta.icon} ${meta.name} · «${mechName}»${loc ? ` · ${loc.title}` : ''}, ход ${run.turn}`;
+      btn.setAttribute('aria-label', btn.title);
     };
     primary.hidden = false;
     fillBtn(primary, runs[0]);
-    if (bar && multi) {
-      for (let i = 1; i < runs.length; i++) {
+    if (bar && count > 1) {
+      for (let i = 1; i < count; i++) {
         const run = runs[i];
         const alt = document.createElement('button');
         alt.type = 'button';
