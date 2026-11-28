@@ -3195,7 +3195,7 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Чистый визуал кнопки запуска/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Три режима игры, живая шпаргалка/);
     assert.match(doc.querySelector('#updates-history').textContent, /Понятное открытие закрытых мехов/);
     assert.match(doc.querySelector('#updates-history').textContent, /Стабильные 60 FPS в долгих забегах/);
     assert.match(doc.querySelector('#updates-history').textContent, /Объёмное 3D-покачивание монет/);

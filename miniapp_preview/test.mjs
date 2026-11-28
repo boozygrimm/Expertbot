@@ -5930,8 +5930,11 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Стабильные 60 FPS в долгих забегах/);
+  assert.match(current, /Три режима игры, живая шпаргалка/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Чистый визуал кнопки запуска/);
+  assert.match(archive, /Понятное открытие закрытых мехов/);
+  assert.match(archive, /Стабильные 60 FPS в долгих забегах/);
   assert.match(archive, /Объёмное 3D-покачивание монет/);
   assert.match(archive, /Ускорение загрузки и плавность на телефонах/);
   assert.match(archive, /Чистый классический бой без стихий/);
