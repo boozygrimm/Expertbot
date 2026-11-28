@@ -158,16 +158,47 @@ body { display: flex; align-items: stretch; justify-content: center; }
 .cell.type-potion .potion-bubble { fill: #fff8df; fill-opacity: .9; animation: potion-bubble-rise 1.9s ease-in-out infinite; }
 .cell.type-potion .potion-bubble-delay { animation-delay: -.95s; }
 .cell.type-potion.acid .potion-bubble { fill: #efffa6; }
+.cell.type-potion .potion-vessel[data-potion="explosive"] {
+  transform-origin: 24px 30px;
+  animation: explosive-pulse 1.65s ease-in-out var(--potion-delay, 0s) infinite;
+}
+.cell.type-potion .explosive-core-glow {
+  opacity: .18;
+  animation: explosive-core-breathe 1.65s ease-in-out var(--potion-delay, 0s) infinite;
+}
+.cell.type-potion .potion-vessel[data-potion="explosive"] .potion-sparkle {
+  animation: explosive-fuse-flicker .82s ease-in-out var(--potion-delay, 0s) infinite;
+}
+.cell.type-potion .explosive-ember {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: explosive-ember-fly 1.1s ease-out var(--potion-delay, 0s) infinite;
+}
+.cell.type-potion .explosive-ember-delay {
+  animation-delay: calc(var(--potion-delay, 0s) - .55s);
+  animation-name: explosive-ember-fly-alt;
+}
 .cell.type-potion.frozen .potion-glass-sheen,
 .cell.type-potion.frozen .potion-sparkle,
-.cell.type-potion.frozen .potion-bubble { animation-play-state: paused; }
+.cell.type-potion.frozen .potion-bubble,
+.cell.type-potion.frozen .potion-vessel[data-potion="explosive"],
+.cell.type-potion.frozen .explosive-core-glow,
+.cell.type-potion.frozen .explosive-ember { animation-play-state: paused; }
 html[data-raid-idle="1"] .potion-glass-sheen,
 html[data-raid-idle="1"] .potion-sparkle,
 html[data-raid-idle="1"] .potion-bubble,
-html[data-raid-perf="lite"] .potion-sparkle-delay { animation-play-state: paused !important; }
+html[data-raid-idle="1"] .potion-vessel[data-potion="explosive"],
+html[data-raid-idle="1"] .explosive-core-glow,
+html[data-raid-idle="1"] .explosive-ember,
+html[data-raid-perf="lite"] .potion-sparkle-delay,
+html[data-raid-perf="lite"] .potion-vessel[data-potion="explosive"],
+html[data-raid-perf="lite"] .explosive-ember-delay { animation-play-state: paused !important; }
 html[data-raid-motion="off"] .potion-glass-sheen,
 html[data-raid-motion="off"] .potion-sparkle,
-html[data-raid-motion="off"] .potion-bubble { animation: none !important; }
+html[data-raid-motion="off"] .potion-bubble,
+html[data-raid-motion="off"] .potion-vessel[data-potion="explosive"],
+html[data-raid-motion="off"] .explosive-core-glow,
+html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
 @keyframes potion-sheen-breathe {
   0%, 100% { opacity: .22; }
   45% { opacity: .72; }
@@ -179,6 +210,30 @@ html[data-raid-motion="off"] .potion-bubble { animation: none !important; }
   92% { opacity: .45; transform: scale(.85) rotate(8deg); }
 }
 @keyframes potion-bubble-rise { 0%,100% { transform: translateY(1px); opacity: .45; } 50% { transform: translateY(-2.2px); opacity: 1; } }
+@keyframes explosive-pulse {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(1.045); }
+  70% { transform: scale(.99); }
+}
+@keyframes explosive-core-breathe {
+  0%, 100% { opacity: .14; }
+  45% { opacity: .46; }
+}
+@keyframes explosive-fuse-flicker {
+  0%, 100% { opacity: .7; transform: scale(.78) rotate(0deg); }
+  38% { opacity: 1; transform: scale(1.24) rotate(18deg); }
+  70% { opacity: .82; transform: scale(.92) rotate(-10deg); }
+}
+@keyframes explosive-ember-fly {
+  0% { opacity: .95; transform: translate3d(0, 0, 0) scale(1); }
+  75% { opacity: .45; transform: translate3d(2.6px, -4.4px, 0) scale(.6); }
+  100% { opacity: 0; transform: translate3d(3.4px, -5.6px, 0) scale(.35); }
+}
+@keyframes explosive-ember-fly-alt {
+  0% { opacity: .9; transform: translate3d(0, 0, 0) scale(.95); }
+  75% { opacity: .4; transform: translate3d(-2.2px, -4.2px, 0) scale(.55); }
+  100% { opacity: 0; transform: translate3d(-3px, -5.4px, 0) scale(.3); }
+}
 .cell.type-skull .ic { color: #d6c8e0; }
 .cell.type-arrow .ic { color: #f5d28a; }
 /* concept-art skull sprites (from the catalog) */
@@ -1496,6 +1551,7 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
 #board .cell.rune-inside .raid-orb { outline: 2px solid #d7b2ff; outline-offset: -2px; }
 #board .cell.rune-protected .raid-orb { outline-style: dashed; outline-color: #ffd3a1; }
 #board .cell.lethal .raid-orb { border-color: #ffa090; box-shadow: 0 0 12px #ff5a4ab3,inset 0 0 8px #ff5a4a80; }
+#board .cell.meat-intercept .raid-orb { border-color: #ffd36e; box-shadow: 0 0 14px rgba(255, 198, 72, 0.85), inset 0 0 9px rgba(255, 200, 80, 0.45); outline: 2px dashed #ffda7a; outline-offset: 1px; }
 #board .cell.phylactery-ready .raid-orb { border-color: #ffe28a; box-shadow: 0 0 14px rgba(244, 198, 72, 0.85), inset 0 0 10px rgba(255, 224, 128, 0.62); }
 .cell.phylactery-ready { border-color: #f4c648; box-shadow: 0 0 18px rgba(244, 198, 72, 0.72), inset 0 0 12px rgba(255, 224, 128, 0.42); z-index: 6; }
 #board .cell.cripple-target .raid-orb { outline: 2px solid #f69b7f; outline-offset: -2px; }
@@ -1672,21 +1728,13 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
    Hide only decorative shell/material; semantic selection/status layers stay.
    Transparent borders retain the exact box metrics (no content/hitbox jump). */
 html[data-raid-shell="off"] .raid-orb:not(.special):not(.boss):not(.burned) { border-color: transparent; box-shadow: none; }
-html[data-raid-shell="off"] .raid-orb:not(.explosive)::before,
+html[data-raid-shell="off"] .raid-orb::before,
 html[data-raid-shell="off"] .raid-orb:not(.boss)::after { display: none; }
 html[data-raid-shell="off"] .orb-material { visibility: hidden; }
 html[data-raid-shell="off"] .orb-material,
 html[data-raid-shell="off"] .orb-material *,
 html[data-raid-shell="off"] .orb-material::before,
 html[data-raid-shell="off"] .orb-material::after { animation: none !important; }
-/* Explosive is gameplay, unlike the hidden decorative material that carried
-   its old glow. A static spark remains even without the glass/material. */
-html[data-raid-shell="off"] .raid-orb.explosive::before {
-  content: '✦'; display: grid; place-items: center; z-index: 8;
-  left: auto; right: 4%; top: 4%; width: 24%; height: 24%;
-  transform: none; border: 1px solid #ffc56c; border-radius: 3px;
-  color: #ffe2a0; background: #412a1be6; font: 700 16cqw/1 system-ui,sans-serif;
-}
 /* CSS + WAAPI share the SAME effective policy. JS cancels live visual handles;
    CSS returns coin/weapon/UI to their readable static base, never an edge-on
    paused frame. OS reduce also wins before JS or on an older media API. */
@@ -1934,7 +1982,7 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
   transition:filter .16s ease;
 }
 .picker-resume-btn[data-resume-mode="sprint"] .resume-plate::before {
-  filter:hue-rotate(-118deg) saturate(1.24) drop-shadow(0 7px 12px #000d) drop-shadow(0 0 11px #f0b64677);
+  filter:sepia(.62) hue-rotate(-14deg) saturate(2.05) brightness(1.03) drop-shadow(0 7px 12px #000d) drop-shadow(0 0 11px #f0b64677);
 }
 .picker-resume-btn[data-resume-mode="pretzel"] .resume-plate::before {
   filter:hue-rotate(112deg) saturate(1.18) drop-shadow(0 7px 12px #000d) drop-shadow(0 0 11px #b478f077);
@@ -1949,7 +1997,7 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 }
 .class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="sprint"]:not([hidden]):hover .resume-plate::before,
 .class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="sprint"]:not([hidden]):focus-visible .resume-plate::before {
-  filter:hue-rotate(-118deg) saturate(1.3) brightness(1.12) drop-shadow(0 9px 14px #000e) drop-shadow(0 0 14px #f5c25599);
+  filter:sepia(.62) hue-rotate(-14deg) saturate(2.15) brightness(1.12) drop-shadow(0 9px 14px #000e) drop-shadow(0 0 14px #f5c25599);
 }
 .class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="pretzel"]:not([hidden]):hover .resume-plate::before,
 .class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn[data-resume-mode="pretzel"]:not([hidden]):focus-visible .resume-plate::before {
@@ -1961,8 +2009,8 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:disabled { opacity:.55; }
 .picker-resume-btn .resume-card-inner {
   position:relative; z-index:1; width:100%; height:100%; box-sizing:border-box;
-  padding:20% 14% 19%;
-  display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:3px;
+  padding:19% 13% 24%;
+  display:flex; flex-direction:column; align-items:center; justify-content:space-between; gap:2px;
   overflow:hidden;
 }
 .picker-resume-btn .resume-mech {
@@ -1975,10 +2023,10 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 }
 .picker-resume-btn .resume-turn {
   flex:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  padding:2px 7px; border-radius:7px; background:rgba(4,13,11,.78);
-  border:1px solid rgba(235,212,148,.28);
-  font:800 clamp(9.5px, 2.7vw, 12px)/1.15 system-ui,sans-serif; letter-spacing:.02em;
-  color:#fff2cc; text-shadow:0 1px 4px #000;
+  padding:1.5px 5px; border-radius:5px; background:rgba(4,13,11,.62);
+  border:1px solid rgba(235,212,148,.22);
+  font:700 clamp(8px, 2.15vw, 10px)/1.12 system-ui,sans-serif; letter-spacing:.01em;
+  color:#f8ebc6; text-shadow:0 1px 3px #000;
 }
 .picker-resume-btn .resume-loc {
   flex:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;

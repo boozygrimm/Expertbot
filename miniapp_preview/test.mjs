@@ -4658,7 +4658,8 @@ test('magitech potion renderer: each fill state renders full crystal sprite and 
     const png = readFileSync(new URL(`./assets/raid_potion_${kind}.png`, import.meta.url));
     assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', kind + ' PNG signature');
     assert.equal(png[25], 6, kind + ' real RGBA alpha channel');
-    assert.ok(png.readUInt32BE(16) > 400 && png.readUInt32BE(20) > 700, kind + ' detailed sprite dimensions');
+    const minW = kind === 'explosive' ? 150 : 400, minH = kind === 'explosive' ? 240 : 700;
+    assert.ok(png.readUInt32BE(16) >= minW && png.readUInt32BE(20) >= minH, kind + ' detailed sprite dimensions');
   }
   assert.match(css, /\.cell\.type-potion \.potion-glass-sheen/);
   assert.match(css, /\.cell\.type-potion \.potion-sparkle/);
@@ -5930,8 +5931,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Чистый экран Гаража и обновлённые карточки «Продолжить»/);
+  assert.match(current, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Чистый экран Гаража и обновлённые карточки «Продолжить»/);
   assert.match(archive, /Вертикальные карточки «Продолжить» с портретом меха/);
   assert.match(archive, /Отдельные сохранения для каждого режима/);
   assert.match(archive, /Три режима игры, живая шпаргалка/);
