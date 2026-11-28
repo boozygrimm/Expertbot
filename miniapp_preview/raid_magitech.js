@@ -274,7 +274,7 @@
     { id: 'counter', name: 'Контратака', icon: '↩', cooldown: 18, native: 4, desc: 'Вместо атаки враги наносят урон сами себе' },
     { id: 'shatter', name: 'Раскол', icon: '💥', cooldown: 18, native: 5, desc: 'У обычных врагов броня 0, атака не выше 1' },
     { id: 'goldtouch', name: 'Золотое касание', icon: '🪙', cooldown: 15, native: 6, desc: 'Все мечи → монеты' },
-    { id: 'teleport', name: 'Телепорт', icon: '✦', cooldown: 20, native: 7, desc: 'Все клетки без врагов → новые' },
+    { id: 'teleport', name: 'Телепорт', icon: '✦', cooldown: 20, native: 7, desc: 'Переносит в новую комнату: обновляет всё поле без врагов' },
     { id: 'explosive', name: 'Взрывное зелье', icon: '🧨', cooldown: 18, native: 8, desc: 'Все зелья становятся взрывными' },
     { id: 'elixir', name: 'Эликсир', icon: '⚗', cooldown: 18, native: 9, desc: 'Все зелья дают опыт вместо лечения' },
     { id: 'enchant', name: 'Апгрейд', icon: '🛠', cooldown: 35, native: 10, desc: 'Бесплатно усилить снаряжение (1 из 4)' },
@@ -3670,14 +3670,24 @@
     if (cell.type === 'potion') {
       const kind = cell.acid ? 'acid' : cell.mana ? 'mana' : cell.explosive ? 'explosive' : 'health';
       const sparkleColor = { health: '#fff2f6', acid: '#f4ffb8', mana: '#e8f8ff', explosive: '#fff0c8' }[kind];
+      const delay = (((Number(cellIdx) || 0) * 7) % 19) / 10;
+      if (kind === 'explosive') {
+        return start
+          + `<g class="potion-vessel" data-potion="explosive" style="--potion-delay:-${delay.toFixed(1)}s">`
+          + `<image class="potion-art" href="miniapp_preview/assets/raid_potion_explosive.png" x="0" y="0" width="48" height="48" preserveAspectRatio="xMidYMid meet"/>`
+          + `<circle class="explosive-core-glow" cx="24" cy="31" r="6.2" fill="#ffb84d"/>`
+          + `<path class="potion-glass-sheen" d="M16.2 26.2q-1.8 4.4 0.5 8.8" fill="none" stroke="${sparkleColor}" stroke-width="1.15" stroke-linecap="round"/>`
+          + `<path class="potion-sparkle" d="M33.2 1.6 34 4.3 36.7 5.1 34 5.9 33.2 8.6 32.4 5.9 29.7 5.1 32.4 4.3Z" fill="${sparkleColor}"/>`
+          + `<circle class="explosive-ember" cx="33.5" cy="4.6" r="1.25" fill="#ffd97d"/>`
+          + `<circle class="explosive-ember explosive-ember-delay" cx="32.4" cy="5.2" r="0.95" fill="#ff9238"/>`
+          + `</g>`
+          + end;
+      }
       const mark = kind === 'mana'
         ? '<path class="potion-mark" d="m24 25 4 6-4 7-4-7Z" fill="#f4fbff" stroke="#bfe8ff" stroke-width=".8"/>'
         : kind === 'acid'
           ? '<circle class="potion-mark potion-bubble" cx="20.5" cy="31.5" r="1.5"/><circle class="potion-mark potion-bubble potion-bubble-delay" cx="27.5" cy="34.5" r="1.1"/>'
-          : kind === 'explosive'
-            ? '<path class="potion-mark" d="m24 27 1.7 4.1 4.3.4-3.3 2.8 1 4.2-3.7-2.3-3.8 2.3 1-4.2-3.2-2.8 4.2-.4Z" fill="#fff0bc" stroke="#ffbd70" stroke-width=".7"/>'
-            : '<path class="potion-mark" d="M24 28v10m-5-5h10" stroke="#fff1e5" stroke-width="2.2" stroke-linecap="round"/>';
-      const delay = (((Number(cellIdx) || 0) * 7) % 19) / 10;
+          : '<path class="potion-mark" d="M24 28v10m-5-5h10" stroke="#fff1e5" stroke-width="2.2" stroke-linecap="round"/>';
       return start
         + `<g class="potion-vessel" data-potion="${kind}" style="--potion-delay:-${delay.toFixed(1)}s">`
         + `<image class="potion-art" href="miniapp_preview/assets/raid_potion_${kind}.png" x="0" y="0" width="48" height="48" preserveAspectRatio="xMidYMid meet"/>`
@@ -4615,6 +4625,17 @@
     const targetLethal = target => (ELEMENTAL_COMBAT ? Math.round(target.damage) : target.damage) >= target.skull.hp + Math.max(0, target.skull.def || 0);
     const lethals = skulls.filter(target => target.skull.type !== 32 && targetLethal(target));
     const phylacteries = skulls.filter(target => target.skull.type === 32 && targetLethal(target));
+    // Meat Shield (Желе-Щит, type 30) outside the chain intercepts full chain damage!
+    const meatShields = damage > 0
+      ? columnSlots()
+        .filter(idx => S.board[idx]?.type === 'skull' && !isPhylacteryCell(S.board[idx]) && S.board[idx].skull.type === 30 && !chain.includes(idx))
+        .map(idx => {
+          const skull = S.board[idx].skull;
+          const dealt = Math.max(0, (ELEMENTAL_COMBAT ? Math.round(damage) : damage) - Math.max(0, skull.def || 0));
+          return { idx, skull, damage, dealt, remHp: Math.max(0, skull.hp - dealt), lethal: dealt >= skull.hp };
+        })
+      : [];
+    const meatShieldLethals = meatShields.filter(target => target.lethal);
     const interior = S.runeActive ? interiorCells(chain) : [];
     // Base-resource projection only: no RNG, no menu selection assumptions.
     // Extra tokens, special rewards and new Corrosive spawns are not predicted.
@@ -4648,6 +4669,7 @@
         if (S.stealActive > 0) tokens.push({ type: 'coin', variant: 0 });
       } else if (!cocky) collect(slot, true);
     }
+    for (const target of meatShieldLethals) collect(target.idx, true);
     for (const slot of removed) projected.board[slot] = { type: 'empty' };
     for (const token of tokens) {
       const before = projected.hero.hp;
@@ -4656,7 +4678,7 @@
       for (const key of ['xpGained', 'goldGained', 'upGained', 'armorGained', 'healGained']) resources[key] += delta[key];
     }
     return { kind: S.chainType, count: chain.length, effectiveLength: effective.length, damage,
-      swordCount, skulls, lethals, phylacteries, interior, resources, specialRewards, acid, mana };
+      swordCount, skulls, lethals, phylacteries, meatShields, meatShieldLethals, interior, resources, specialRewards, acid, mana };
   }
 
   let COMBAT_SWORD_HINT_RUN_ID = -1;
@@ -4679,9 +4701,23 @@
       parts.push(`Урон ${preview.damage}${runPilotAffinity()?.element ? ' (до стихий и склонности)' : ELEMENTAL_COMBAT ? ' (нейтр.)' : ''}`);
       const phylacteryCount = preview.phylacteries?.length || 0;
       const killableCount = preview.skulls.length - phylacteryCount;
-      if (killableCount > 0 || !phylacteryCount) parts.push(`Убито ${preview.lethals.length}/${killableCount}`);
+      if (killableCount > 0 || (!phylacteryCount && !(preview.meatShields?.length))) parts.push(`Убито ${preview.lethals.length}/${killableCount}`);
       if (phylacteryCount > 0) parts.push(phylacteryCount === 1 ? 'Лич → филактерий' : `Лич → филактерий ×${phylacteryCount}`);
-      if (preview.skulls.length > 0 && preview.swordCount === 0 && preview.lethals.length === 0 && !phylacteryCount) {
+      if (preview.meatShields?.length) {
+        const ms = preview.meatShields;
+        const msKills = preview.meatShieldLethals?.length || 0;
+        if (ms.length === 1) {
+          const m = ms[0];
+          parts.push(m.lethal
+            ? '🛡 Желе-Щит перехват: убит!'
+            : m.dealt > 0
+              ? `🛡 Желе-Щит перехват (−${m.dealt} HP, ост. ${m.remHp})`
+              : `🛡 Желе-Щит перехват (броня ${m.skull.def || 0}, урон 0)`);
+        } else {
+          parts.push(`🛡 Желе-Щит ×${ms.length} перехват (убито ${msKills}/${ms.length})`);
+        }
+      }
+      if (preview.skulls.length > 0 && preview.swordCount === 0 && preview.lethals.length === 0 && !phylacteryCount && !(preview.meatShields?.length)) {
         parts.push('<span class="chain-tip-hint">💡 Добавь меч в цепь — урон вырастет!</span>');
       }
     }
@@ -4712,7 +4748,7 @@
 
   function renderSelection() {
     qsa('.cell').forEach(c => c.classList.remove('selected'));
-    qsa('.cell').forEach(c => c.classList.remove('lethal', 'phylactery-ready', 'rune-inside', 'rune-protected'));
+    qsa('.cell').forEach(c => c.classList.remove('lethal', 'phylactery-ready', 'meat-intercept', 'rune-inside', 'rune-protected'));
     S.selected.forEach(idx => {
       const cellEl = qs(`.cell[data-idx="${idx}"]`);
       if (cellEl) cellEl.classList.add('selected');
@@ -4723,17 +4759,24 @@
       node.classList.add('rune-inside');
       node.classList.toggle('rune-protected', cell.type === 'skull' && (cell.skull.special || cell.skull.boss));
     }
-    // lethal skulls in the chain: highlight + cross out; Lich at lethal damage: gold phylactery highlight
+    // lethal skulls in the chain: highlight + cross out; Lich at lethal damage: gold phylactery highlight;
+    // Meat Shield outside the chain: highlight interception (red lethal or amber target ring).
     if (S.selected.length >= 3) {
       const p = chainPreview();
-      if (p && p.skulls && p.skulls.length > 0) {
-        p.lethals.forEach(x => {
+      if (p) {
+        if (p.skulls && p.skulls.length > 0) {
+          p.lethals.forEach(x => {
+            const cellEl = qs(`.cell[data-idx="${x.idx}"]`);
+            if (cellEl) cellEl.classList.add('lethal');
+          });
+          (p.phylacteries || []).forEach(x => {
+            const cellEl = qs(`.cell[data-idx="${x.idx}"]`);
+            if (cellEl) cellEl.classList.add('phylactery-ready');
+          });
+        }
+        (p.meatShields || []).forEach(x => {
           const cellEl = qs(`.cell[data-idx="${x.idx}"]`);
-          if (cellEl) cellEl.classList.add('lethal');
-        });
-        (p.phylacteries || []).forEach(x => {
-          const cellEl = qs(`.cell[data-idx="${x.idx}"]`);
-          if (cellEl) cellEl.classList.add('phylactery-ready');
+          if (cellEl) cellEl.classList.add(x.lethal ? 'lethal' : 'meat-intercept');
         });
       }
     }
@@ -5541,10 +5584,11 @@
       if (S.board.some(cell => cell.type === 'skull' && (cell.skull.special || cell.skull.boss))) queueAchievement(65, 1);
       for (let i = 0; i < CELL_COUNT; i++) {
         const c = S.board[i];
-        if (c && c.type !== 'skull') S.board[i] = rndTile();
+        if (c && c.type === 'trophy') continue;
+        S.board[i] = S.forceCoins > 0 ? { type: 'coin' } : createNewTile({ exclude: 'skull' });
       }
       fillAfterConversion();
-      flash('✦ Телепорт: клетки без врагов обновлены');
+      flash('✦ Телепорт: новая комната без врагов');
     } else if (id === 'explosive') {
       let n = 0;
       for (let i = 0; i < CELL_COUNT; i++) {
@@ -7919,8 +7963,8 @@
     for (let c = 0; c < COLS; c++) for (let r = ROWS - 1; r >= 0; r--) {
       S.board[r * COLS + c] = createNewTile({ exclude });
     }
-    flash('🌀 НЕСТАБИЛЬНЫЙ: поле обновлено');
-    log('🌀 Нестабильный: поле обновлено');
+    flash(exclude === 'sword' ? '🌀 НЕСТАБИЛЬНЫЙ (смертный враг): поле без мечей!' : '🌀 НЕСТАБИЛЬНЫЙ: поле обновлено');
+    log(exclude === 'sword' ? '🌀 Нестабильный (смертный враг): поле без мечей!' : '🌀 Нестабильный: поле обновлено');
   }
 
   function enemyGetAttack(skull) {

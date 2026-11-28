@@ -3195,7 +3195,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Чистый экран Гаража и обновлённые карточки «Продолжить»/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);
+    assert.match(doc.querySelector('#updates-history').textContent, /Чистый экран Гаража и обновлённые карточки «Продолжить»/);
     assert.match(doc.querySelector('#updates-history').textContent, /Вертикальные карточки «Продолжить» с портретом меха/);
     assert.match(doc.querySelector('#updates-history').textContent, /Отдельные сохранения для каждого режима/);
     assert.match(doc.querySelector('#updates-history').textContent, /Понятное открытие закрытых мехов/);
@@ -5900,6 +5901,62 @@ test('magitech per-mode saves: Classic, Sprint and Pretzel keep independent save
     doc.querySelector('#region-emblem-launch').click();
     assert.equal(doc.querySelector('#restart-modal').classList.contains('show'), true);
     assert.match(doc.querySelector('#restart-confirm-text').textContent, /Остальные режимы сохранятся/);
+
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech combat polish: Meat Shield interception preview, Mage Teleport scroll clears Unstable without removing swords, explosive bomb art', async () => {
+  let b = await openMagitech({ start: false, seed: 7171, saved: { [magitechKey('raid:classLevels')]: JSON.stringify({ mage: 1 }), [magitechKey('raid:guideSeen')]: '1' } });
+  try {
+    const win = b.dom.window, doc = win.document;
+    const r = b.raid;
+    doc.querySelector('.picker-card-btn[data-class-id="mage"]').click();
+    doc.querySelector('.mech-go-button').click();
+    doc.querySelector('#region-emblem-launch').click();
+    const s = r.state;
+    assert.equal(s.classId, 'mage');
+
+    // 1. Meat Shield (type 30) outside chain intercepts damage and shows accurate preview + board highlight.
+    for (let i = 0; i < 36; i++) s.board[i] = { type: 'coin' };
+    s.board[0] = { type: 'sword' };
+    s.board[1] = { type: 'sword' };
+    s.board[2] = { type: 'sword' };
+    s.board[35] = { type: 'skull', skull: Object.assign(r.makeSkull(true), { type: 30, special: true, hp: 50, maxHp: 50, def: 2, atk: 1 }) };
+    s.hero.weaponDamage = 5;
+    r.tryExtendChain(0); r.tryExtendChain(1); r.tryExtendChain(2);
+    const tipText = doc.querySelector('#chain-tip').textContent;
+    assert.match(tipText, /Желе-Щит перехват/);
+    assert.match(tipText, /−13 HP, ост\. 37/);
+    assert.equal(doc.querySelector('.cell[data-idx="35"]').classList.contains('meat-intercept'), true);
+
+    // Lethal interception highlights Meat Shield as lethal!
+    s.board[35].skull.hp = 10;
+    s.selected = []; s.chainType = null;
+    r.tryExtendChain(0); r.tryExtendChain(1); r.tryExtendChain(2);
+    assert.match(doc.querySelector('#chain-tip').textContent, /Желе-Щит перехват: убит!/);
+    assert.equal(doc.querySelector('.cell[data-idx="35"]').classList.contains('lethal'), true);
+    s.selected = []; s.chainType = null;
+
+    // 2. Explosive potion uses bomb art with fuse spark/embers and no corner ::before badge.
+    s.board[4] = { type: 'potion' };
+    r.installSkillOption(r.prepareSkillOption('explosive'));
+    s.skillCooldowns.explosive = 0;
+    r.activateSkill('explosive');
+    const expCell = doc.querySelector('.cell[data-idx="4"]');
+    assert.ok(expCell.querySelector('image[href*="raid_potion_explosive.png"]'));
+    assert.ok(expCell.querySelector('[data-potion="explosive"] .potion-sparkle'));
+    assert.ok(expCell.querySelector('.explosive-ember'));
+
+    // 3. Teleport (skill & purchased scroll) on Mage clears Unstable enemy and never strips swords!
+    s.board[10] = { type: 'skull', skull: Object.assign(r.makeSkull(true), { type: 19, special: true, countdown: 1, hp: 99, maxHp: 99 }) };
+    s.board[11] = { type: 'trophy' };
+    r.installSkillOption(r.prepareSkillOption('teleport'));
+    s.skillCooldowns.teleport = 0;
+    r.activateSkill('teleport');
+    assert.equal(s.board.some(c => c.type === 'skull'), false, 'Teleport must move to a new room with zero enemies');
+    assert.equal(s.board[11].type, 'trophy', 'Teleport preserves existing trophy on board');
+    assert.ok(s.board.some(c => c.type === 'sword'), 'Teleport on Mage keeps swords in the new room');
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
