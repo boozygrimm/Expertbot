@@ -3195,7 +3195,7 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Три режима игры, живая шпаргалка/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Отдельные сохранения для каждого режима/);
     assert.match(doc.querySelector('#updates-history').textContent, /Понятное открытие закрытых мехов/);
     assert.match(doc.querySelector('#updates-history').textContent, /Стабильные 60 FPS в долгих забегах/);
     assert.match(doc.querySelector('#updates-history').textContent, /Объёмное 3D-покачивание монет/);
@@ -5618,13 +5618,14 @@ test('magitech modes: Classic, Sprint (100 turns) and Pretzel (diagonal X crossi
     assert.match(doc.querySelector('#mode-badge').textContent, /Спринт · 0\/100/);
     assert.match(doc.querySelector('#status-line').textContent, /0\/100/);
 
-    // Returning to garage shows location + active mode on #picker-resume (never obsolete "прежние правила").
+    // Returning to garage shows colored per-mode resume buttons (Sprint + Pretzel both preserved, never "прежние правила").
     b.raid.showClassPicker();
-    const resumeBtn = doc.querySelector('#picker-resume');
-    assert.equal(resumeBtn.hidden, false);
-    assert.match(resumeBtn.textContent, /Продолжить/);
-    assert.match(resumeBtn.textContent, /⚡ Спринт/);
-    assert.doesNotMatch(resumeBtn.textContent, /прежние правила/);
+    const bar = doc.querySelector('#picker-resume-bar');
+    assert.equal(bar.hidden, false);
+    assert.equal(bar.dataset.count, '2');
+    assert.match(bar.textContent, /⚡ Спринт/);
+    assert.match(bar.textContent, /🥨 Крендель/);
+    assert.doesNotMatch(bar.textContent, /прежние правила/);
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
@@ -5805,6 +5806,84 @@ test('magitech reward audio: levelup, shopopen, upgrade on modal open and check 
     b.raid.state.hero.gold = 100;
     b.raid.checkGoldBox();
     assert.equal(played.length, 6);
+
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech per-mode saves: Classic, Sprint and Pretzel keep independent save slots and colored resume buttons in garage', async () => {
+  let b = await openMagitech({ start: false, seed: 6061 });
+  try {
+    let win = b.dom.window, doc = win.document;
+    win.localStorage.setItem(magitechKey('raid:guideSeen'), '1');
+
+    // 1. Start Classic, advance to turn 14, save.
+    doc.querySelector('#mode-select').value = 'classic';
+    b.raid.newGame(6061);
+    b.raid.state.turn = 14;
+    assert.equal(b.raid.saveRun(), true);
+
+    // 2. Switch to garage & launch Sprint via region screen — empty Sprint slot starts immediately WITHOUT overwrite confirmation!
+    b.raid.showClassPicker();
+    doc.querySelector('.picker-card-btn[data-class-id="adventurer"]').click();
+    doc.querySelector('.mech-go-button').click();
+    doc.querySelector('.mode-pill[data-raid-mode="sprint"]').click();
+    doc.querySelector('#region-emblem-launch').click();
+    assert.equal(doc.querySelector('#restart-modal').classList.contains('show'), false, 'starting Sprint must not ask to overwrite Classic');
+    assert.equal(b.raid.state.mode, 'sprint');
+    b.raid.state.turn = 7;
+    assert.equal(b.raid.saveRun(), true);
+
+    // 3. Launch Pretzel — also starts without overwrite confirmation!
+    b.raid.showClassPicker();
+    doc.querySelector('.picker-card-btn[data-class-id="adventurer"]').click();
+    doc.querySelector('.mech-go-button').click();
+    doc.querySelector('.mode-pill[data-raid-mode="pretzel"]').click();
+    doc.querySelector('#region-emblem-launch').click();
+    assert.equal(doc.querySelector('#restart-modal').classList.contains('show'), false);
+    assert.equal(b.raid.state.mode, 'pretzel');
+    b.raid.state.turn = 3;
+    assert.equal(b.raid.saveRun(), true);
+
+    // 4. Open garage: 3 colored resume buttons in #picker-resume-bar!
+    b.raid.showClassPicker();
+    const bar = doc.querySelector('#picker-resume-bar');
+    assert.equal(bar.hidden, false);
+    assert.equal(bar.dataset.count, '3');
+    const btns = [...bar.querySelectorAll('.picker-resume-btn')];
+    assert.deepEqual(btns.map(n => n.dataset.resumeMode), ['classic', 'sprint', 'pretzel']);
+    assert.match(btns[0].textContent, /х\.14/);
+    assert.match(btns[1].textContent, /7\/100/);
+    assert.match(btns[2].textContent, /х\.3/);
+
+    // 5. Clicking Sprint button resumes Sprint at turn 7 without losing Classic or Pretzel!
+    btns[1].click();
+    assert.equal(b.raid.state.mode, 'sprint');
+    assert.equal(b.raid.state.turn, 7);
+
+    // 6. Clicking Classic button from garage resumes Classic at turn 14!
+    b.raid.showClassPicker();
+    doc.querySelector('#picker-resume-bar .picker-resume-btn[data-resume-mode="classic"]').click();
+    assert.equal(b.raid.state.mode, 'classic');
+    assert.equal(b.raid.state.turn, 14);
+
+    // 7. Reopening the app preserves all 3 independent slots and renders 3 resume buttons.
+    b = await reopenMagitech(b);
+    win = b.dom.window; doc = win.document;
+    const barAfter = doc.querySelector('#picker-resume-bar');
+    assert.equal(barAfter.hidden, false);
+    assert.equal(barAfter.dataset.count, '3');
+    assert.equal(b.raid.savedRunInfo('classic').turn, 14);
+    assert.equal(b.raid.savedRunInfo('sprint').turn, 7);
+    assert.equal(b.raid.savedRunInfo('pretzel').turn, 3);
+
+    // 8. Requesting a new Classic run DOES ask confirmation and clarifies other modes stay intact.
+    doc.querySelector('.picker-card-btn[data-class-id="adventurer"]').click();
+    doc.querySelector('.mech-go-button').click();
+    doc.querySelector('.mode-pill[data-raid-mode="classic"]').click();
+    doc.querySelector('#region-emblem-launch').click();
+    assert.equal(doc.querySelector('#restart-modal').classList.contains('show'), true);
+    assert.match(doc.querySelector('#restart-confirm-text').textContent, /Остальные режимы сохранятся/);
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }

@@ -58,6 +58,7 @@
       classLevels = loadClassLevels(); classConfigs = loadClassConfigs(); selectedClassId = loadStoredClassId();
       loadRaidAppearance(); loadVisualPreferences();
       RUN_SAVE_BASE = undefined;
+      for (const m of RUN_SAVE_MODES) { MODE_BASES[m] = undefined; MODE_SLOTS[m] = null; LEGACY_SLOT_SOURCE[m] = null; }
       readRunSlot(); readRunHistory();
       if (HISTORY_OPEN) renderRunHistory();
       else if (pickerOpen) showClassPicker();
@@ -1883,7 +1884,13 @@
     const sel = qs('#mode-select');
     if (sel && sel.value !== next) sel.value = next;
     for (const btn of qsa('.mode-pill[data-raid-mode]')) {
-      btn.setAttribute('aria-pressed', String(btn.dataset.raidMode === next));
+      const m = btn.dataset.raidMode;
+      btn.setAttribute('aria-pressed', String(m === next));
+      const hasLive = !!(S && !S.over && normalizeRunMode(S.mode) === m);
+      const slot = hasLive ? { mode: m, turn: S.turn } : savedRunInfo(m);
+      btn.classList.toggle('has-save', !!slot);
+      if (slot) btn.dataset.saveTag = formatRunProgressShort(m, slot.turn);
+      else delete btn.dataset.saveTag;
     }
     const desc = el('region-mode-desc');
     if (desc) desc.innerHTML = RAID_MODE_INFO[next].desc;
@@ -2209,12 +2216,27 @@
   // Only complete JS task boundaries are written. Timed actions and reward
   // continuations have named steps; choices and result identities are data.
   const RUN_SAVE_KEY = 'raid:activeRun';
+  const RUN_SAVE_MODES = ['classic', 'sprint', 'pretzel'];
+  const MODE_RESUME_META = {
+    classic: { icon: '⚔', name: 'Не оглядываясь', short: 'Классика' },
+    sprint:  { icon: '⚡', name: 'Спринт',         short: 'Спринт' },
+    pretzel: { icon: '🥨', name: 'Крендель',       short: 'Крендель' },
+  };
+  function normalizeRunMode(mode) { return RUN_SAVE_MODES.includes(mode) ? mode : 'classic'; }
+  function runSaveKeyForMode(mode) {
+    const m = normalizeRunMode(mode);
+    return m === 'classic' ? RUN_SAVE_KEY : `${RUN_SAVE_KEY}:${m}`;
+  }
   const RUN_SAVE_LIMIT = 512 * 1024;
   const REWARD_KINDS = ['level', 'gold', 'armor'];
   const RUN_SAVE_SKIP = new Set(['selected', 'chainType', 'pendingModal', 'menuCandidates', 'levelDraft',
     'arrivals', 'rngSeeds', '_runePathSet', '_chainOrder', '_lastChainCells']);
   let RUN_SAVE_BASE;
   let SAVED_RUN = null;
+  let ACTIVE_SAVE_MODE = 'classic';
+  const MODE_BASES = { classic: undefined, sprint: undefined, pretzel: undefined };
+  const MODE_SLOTS = { classic: null, sprint: null, pretzel: null };
+  const LEGACY_SLOT_SOURCE = { classic: null, sprint: null, pretzel: null };
   let LEGACY_RUN_REGION = false;
   let FINISHED_RECORD = null;
   let SAVE_TIMER = null;
@@ -2359,8 +2381,6 @@
       state[key] = value;
     }
     saveCheck(!!classDefinition(state.classId) && ['classic', 'sprint', 'pretzel'].includes(state.mode));
-    // This fork exposes the three identically named original curves only.
-    saveCheck(state.mode === 'classic');
     saveNumber(state.difficulty, 0, 2, true); saveNumber(state.seed, 0, 0xffffffff, true);
     saveNumber(state.turn, 0, 1e12, true); saveNumber(state.trophyRemaining, 0, 30, true);
     saveCheck(!state.over && !state.won && state.scrollPolicy === 'classic-memory-v1');
@@ -2512,45 +2532,103 @@
       if (id === 'save-status' || id === 'run-save-status') node.hidden = !['unavailable', 'invalid', 'conflict'].includes(state);
     }
   }
-  function readRunSlot() {
-    let raw;
-    try { raw = profileStorage.getItem(RUN_SAVE_KEY); }
-    catch (e) { saveStatus('unavailable', 'Хранилище браузера недоступно. Продолжить после закрытия страницы не получится.'); return false; }
-    RUN_SAVE_BASE = raw;
-    try {
-      const decoded = raw === null ? null : decodeRunSave(raw);
-      LEGACY_RUN_REGION = decoded?.status === 'active' && !Object.hasOwn(decoded, 'region');
-      if (LEGACY_RUN_REGION) decoded.region = SAVED_RUN?.state.historyId === decoded.state.historyId ? SAVED_RUN.region : RAID_REGION;
-      SAVED_RUN = decoded?.status === 'active' ? decoded : null;
-      if (decoded?.status === 'finished') recordFinishedRun(decoded.record);
-      if (SAVED_RUN) {
-        SAVE_REVISION = SAVED_RUN.revision;
+  function formatRunProgressShort(mode, turn) {
+    return mode === 'sprint' ? `${turn}/100` : `х.${turn}`;
+  }
+  function formatSavedSummaryText() {
+    const active = RUN_SAVE_MODES.map(m => MODE_SLOTS[m]).filter(Boolean);
+    if (!active.length) return 'Сохранённого забега пока нет.';
+    if (active.length === 1) return `Забег сохранён в этом браузере · ход ${active[0].state.turn}.`;
+    const parts = active.map(d => `${MODE_RESUME_META[normalizeRunMode(d.state.mode)].icon} ${formatRunProgressShort(d.state.mode, d.state.turn)}`);
+    return `Сохранено забегов: ${active.length} (${parts.join(' · ')}).`;
+  }
+  function syncPrimarySavedRun(preferredMode = null) {
+    let pickMode = null;
+    if (preferredMode && MODE_SLOTS[normalizeRunMode(preferredMode)]) {
+      pickMode = normalizeRunMode(preferredMode);
+    } else if (S && !S.over && MODE_SLOTS[normalizeRunMode(S.mode)]) {
+      pickMode = normalizeRunMode(S.mode);
+    } else {
+      let bestAt = -1;
+      for (const m of RUN_SAVE_MODES) {
+        const slot = MODE_SLOTS[m];
+        if (slot && (slot.savedAt || 0) >= bestAt) { bestAt = slot.savedAt || 0; pickMode = m; }
+      }
+    }
+    ACTIVE_SAVE_MODE = pickMode || (S ? normalizeRunMode(S.mode) : 'classic');
+    SAVED_RUN = pickMode ? MODE_SLOTS[pickMode] : null;
+    RUN_SAVE_BASE = MODE_BASES[ACTIVE_SAVE_MODE];
+  }
+  function readRunSlot(mode = null) {
+    const rawByMode = {};
+    for (const m of RUN_SAVE_MODES) {
+      try { rawByMode[m] = profileStorage.getItem(runSaveKeyForMode(m)); }
+      catch (e) { saveStatus('unavailable', 'Хранилище браузера недоступно. Продолжить после закрытия страницы не получится.'); return false; }
+    }
+    const prevSlots = { ...MODE_SLOTS };
+    for (const m of RUN_SAVE_MODES) {
+      MODE_BASES[m] = rawByMode[m];
+      MODE_SLOTS[m] = null;
+      LEGACY_SLOT_SOURCE[m] = null;
+    }
+    let hadInvalid = false, invalidRequested = false;
+    const reqMode = mode ? normalizeRunMode(mode) : null;
+    for (const m of RUN_SAVE_MODES) {
+      const raw = rawByMode[m];
+      if (raw === null) continue;
+      try {
+        const decoded = decodeRunSave(raw);
+        if (decoded?.status === 'finished') { recordFinishedRun(decoded.record); continue; }
+        if (decoded?.status !== 'active') continue;
+        const actualMode = normalizeRunMode(decoded.state.mode);
+        const legacyRegion = !Object.hasOwn(decoded, 'region');
+        if (legacyRegion) {
+          const prev = prevSlots[actualMode];
+          decoded.region = prev?.state.historyId === decoded.state.historyId ? prev.region : RAID_REGION;
+        }
+        decoded._legacyRegion = legacyRegion;
+        if (m === actualMode || !MODE_SLOTS[actualMode]) {
+          MODE_SLOTS[actualMode] = decoded;
+          LEGACY_SLOT_SOURCE[actualMode] = m !== actualMode ? m : null;
+        }
+        SAVE_REVISION = Math.max(SAVE_REVISION, decoded.revision || 0);
         // Reconcile only already-earned events from a fully validated backup;
         // this does not resume gameplay or infer events from its board/score.
-        const earned = SAVED_RUN.state.achievementRun.earned;
+        const earned = decoded.state.achievementRun.earned;
         if (Object.keys(earned).length) {
-          ACHIEVEMENT_PENDING.set(SAVED_RUN.state.historyId, { ...earned });
+          ACHIEVEMENT_PENDING.set(decoded.state.historyId, { ...earned });
           flushAchievementProgress();
         }
+      } catch (e) {
+        hadInvalid = true;
+        if (!reqMode || reqMode === m) invalidRequested = true;
       }
-      saveStatus(SAVED_RUN ? 'saved' : 'empty', SAVED_RUN ? `Забег сохранён в этом браузере · ход ${SAVED_RUN.state.turn}.` : 'Сохранённого забега пока нет.');
-      return true;
-    } catch (e) {
-      SAVED_RUN = null;
+    }
+    syncPrimarySavedRun(reqMode);
+    LEGACY_RUN_REGION = !!SAVED_RUN?._legacyRegion;
+    if (invalidRequested && !SAVED_RUN) {
       saveStatus('invalid', 'Сохранение повреждено или создано несовместимой версией. Оно не загружено; можно начать новый забег.');
       return false;
     }
+    const anyActive = RUN_SAVE_MODES.some(m => !!MODE_SLOTS[m]);
+    saveStatus(anyActive ? 'saved' : (hadInvalid ? 'invalid' : 'empty'),
+      anyActive ? formatSavedSummaryText()
+        : (hadInvalid ? 'Сохранение повреждено или создано несовместимой версией. Оно не загружено; можно начать новый забег.' : 'Сохранённого забега пока нет.'));
+    return !invalidRequested || !!SAVED_RUN;
   }
-  function ownsRunSlot() {
+  function ownsRunSlot(mode = S?.mode || ACTIVE_SAVE_MODE) {
     if (SAVE_CONFLICT) return false;
+    const m = normalizeRunMode(mode);
+    const key = runSaveKeyForMode(m);
     try {
-      const current = profileStorage.getItem(RUN_SAVE_KEY);
-      if (RUN_SAVE_BASE !== undefined && current !== RUN_SAVE_BASE) {
+      const current = profileStorage.getItem(key);
+      if (MODE_BASES[m] !== undefined && current !== MODE_BASES[m]) {
         SAVE_CONFLICT = true;
         saveStatus('conflict', 'Сохранение изменено в другой вкладке. Эта вкладка приостановлена: обнови страницу, чтобы продолжить актуальный забег.');
         return false;
       }
-      if (RUN_SAVE_BASE === undefined) RUN_SAVE_BASE = current;
+      if (MODE_BASES[m] === undefined) MODE_BASES[m] = current;
+      if (m === ACTIVE_SAVE_MODE) RUN_SAVE_BASE = MODE_BASES[m];
     } catch (e) { /* saveRun reports blocked storage; offline play still works. */ }
     return true;
   }
@@ -2560,7 +2638,9 @@
   }
   function saveRun() {
     if (!S || RESOURCE_BATCH || DRAINING_ARRIVALS || S.resolving && !AFTER_ARRIVALS && !SCHEDULED_STEP && !S.over) return false;
-    if (!ownsRunSlot()) return false;
+    const m = normalizeRunMode(S.mode);
+    const key = runSaveKeyForMode(m);
+    if (!ownsRunSlot(m)) return false;
     let raw, decoded;
     try {
       if (!S.over && S.equipment.some(item => ITEM_KEYS.filter(key => itemValue(item, key) !== 0).length >= 8)) queueAchievement(72);
@@ -2572,31 +2652,69 @@
       return false;
     }
     try {
-      profileStorage.setItem(RUN_SAVE_KEY, raw);
-      RUN_SAVE_BASE = raw; SAVED_RUN = decoded?.status === 'active' ? decoded : null;
+      profileStorage.setItem(key, raw);
+      // If this non-classic run was originally resumed from the legacy single-slot key,
+      // clear the old duplicate only when it still holds this exact run.
+      if (m !== 'classic' && LEGACY_SLOT_SOURCE[m] === 'classic') {
+        try {
+          const oldRaw = profileStorage.getItem(RUN_SAVE_KEY);
+          const oldDecoded = oldRaw ? decodeRunSave(oldRaw) : null;
+          if (oldDecoded?.status === 'active' && oldDecoded.state.historyId === S.historyId) {
+            profileStorage.removeItem(RUN_SAVE_KEY);
+            MODE_BASES.classic = null;
+          }
+        } catch (ignored) {}
+        LEGACY_SLOT_SOURCE[m] = null;
+      }
+      MODE_BASES[m] = raw;
+      MODE_SLOTS[m] = decoded?.status === 'active' ? decoded : null;
       LEGACY_RUN_REGION = false;
-      if (SAVED_RUN) SAVE_REVISION = SAVED_RUN.revision;
-      saveStatus(SAVED_RUN ? 'saved' : 'empty', SAVED_RUN ? `Забег сохранён в этом браузере · ход ${S.turn}.` : 'Забег завершён. Активного сохранения нет.');
+      syncPrimarySavedRun(m);
+      if (MODE_SLOTS[m]) SAVE_REVISION = Math.max(SAVE_REVISION, MODE_SLOTS[m].revision || 0);
+      const anyActive = RUN_SAVE_MODES.some(modeKey => !!MODE_SLOTS[modeKey]);
+      saveStatus(anyActive ? 'saved' : 'empty',
+        MODE_SLOTS[m] ? formatSavedSummaryText()
+          : (anyActive ? formatSavedSummaryText() : 'Забег завершён. Активного сохранения нет.'));
       if (S.over) recordFinishedRun(FINISHED_RECORD);
       else { rememberAchievementProgress(); flushAchievementProgress(); }
       return true;
     } catch (e) {
       // Small tombstones/removal usually still work when a large write hits the
       // quota. Never leave a pre-death or pre-trophy checkpoint looking current.
-      try { profileStorage.removeItem(RUN_SAVE_KEY); RUN_SAVE_BASE = null; SAVED_RUN = null; } catch (ignored) {}
+      try { profileStorage.removeItem(key); MODE_BASES[m] = null; MODE_SLOTS[m] = null; syncPrimarySavedRun(); } catch (ignored) {}
       saveStatus('unavailable', 'Не удалось сохранить забег. Разреши локальное хранилище и освободи место; до успешной записи не закрывай страницу.');
       if (S.over) recordFinishedRun(FINISHED_RECORD);
       else { rememberAchievementProgress(); flushAchievementProgress(); }
       return false;
     }
   }
-  function savedRunInfo() {
-    if (RUN_SAVE_BASE === undefined) readRunSlot();
-    if (!SAVED_RUN) return null;
-    const { state, savedAt } = SAVED_RUN;
-    return { classId: state.classId, mode: state.mode, difficulty: state.difficulty, turn: state.turn, hp: state.hero.hp, level: state.hero.level,
-      region: Object.hasOwn(RAID_REGIONS, SAVED_RUN.region) ? SAVED_RUN.region : RAID_REGION,
-      pendingModal: SAVED_RUN.menu?.kind || null, combatRules: SAVED_RUN.combat?.rules || 'classic-v1', savedAt };
+  function formatSlotInfo(slot) {
+    if (!slot) return null;
+    const { state, savedAt } = slot;
+    return { classId: state.classId, mode: normalizeRunMode(state.mode), difficulty: state.difficulty, turn: state.turn, hp: state.hero.hp, level: state.hero.level,
+      region: Object.hasOwn(RAID_REGIONS, slot.region) ? slot.region : RAID_REGION,
+      pendingModal: slot.menu?.kind || null, combatRules: slot.combat?.rules || 'classic-v1', savedAt };
+  }
+  function savedRunInfo(mode = null) {
+    if (MODE_BASES.classic === undefined) readRunSlot();
+    if (mode) return formatSlotInfo(MODE_SLOTS[normalizeRunMode(mode)]);
+    return formatSlotInfo(SAVED_RUN);
+  }
+  function savedRunsList() {
+    if (MODE_BASES.classic === undefined) readRunSlot();
+    const list = [];
+    for (const m of RUN_SAVE_MODES) {
+      if (S && !S.over && normalizeRunMode(S.mode) === m) {
+        list.push({
+          mode: m, classId: S.classId, difficulty: S.difficulty, turn: S.turn, hp: S.hero.hp, level: S.hero.level,
+          region: Object.hasOwn(RAID_REGIONS, RUN_REGION) ? RUN_REGION : RAID_REGION,
+          live: true, savedAt: Date.now(),
+        });
+      } else if (MODE_SLOTS[m]) {
+        list.push({ ...formatSlotInfo(MODE_SLOTS[m]), live: false });
+      }
+    }
+    return list;
   }
   function restoreMenuChoices(menu) {
     const skill = value => ({ ...SKILL_BY_ID[value.id], skill: SKILL_BY_ID[value.id],
@@ -2606,12 +2724,18 @@
     return menu.choices.map(value => ({ ...value, slotName: itemSlotById(value.slot).name, icon: itemSlotById(value.slot).icon,
       ...(value.scroll ? { scroll: skill(value.scroll) } : {}) }));
   }
-  function resumeSavedRun() {
+  function resumeSavedRun(mode = null) {
     if (UPDATES_OPEN) return false;
     closeGameSettings(false);
     closeRetune(false);
-    if (!readRunSlot() || !SAVED_RUN) return false;
-    const data = SAVED_RUN;
+    const reqMode = mode ? normalizeRunMode(mode) : null;
+    if (!readRunSlot(reqMode)) return false;
+    const data = reqMode ? MODE_SLOTS[reqMode] : SAVED_RUN;
+    if (!data) return false;
+    ACTIVE_SAVE_MODE = normalizeRunMode(data.state.mode);
+    SAVED_RUN = data;
+    RUN_SAVE_BASE = MODE_BASES[ACTIVE_SAVE_MODE];
+    LEGACY_RUN_REGION = !!data._legacyRegion;
     RUN_ID++; SAVE_CONFLICT = false; NEW_RUN_REQUEST = null; FINISHED_RECORD = null;
     resetOrbPresentation();
     clearFloatEffects();
@@ -4884,6 +5008,8 @@
     for (const input of qsa('select.picker-affinity')) input.value = '';
     closeGameSettings(false);
     closeRetune(false);
+    const nextMode = normalizeRunMode(el('mode-select')?.value || 'classic');
+    if (S && !S.over && normalizeRunMode(S.mode) !== nextMode) saveRun();
     const runSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : (Math.floor(Date.now() / 1000) >>> 0);
     if (hasPendingProgress()) retryRunHistory();
     RUN_ID++;
@@ -4892,7 +5018,9 @@
     stopMaterialAudio();
     SAVE_CONFLICT = false; NEW_RUN_REQUEST = null; FINISHED_RECORD = null;
     cancelTelegramExit(false);
-    try { RUN_SAVE_BASE = profileStorage.getItem(RUN_SAVE_KEY); } catch (e) { RUN_SAVE_BASE = undefined; }
+    ACTIVE_SAVE_MODE = nextMode;
+    try { MODE_BASES[nextMode] = profileStorage.getItem(runSaveKeyForMode(nextMode)); } catch (e) { MODE_BASES[nextMode] = undefined; }
+    RUN_SAVE_BASE = MODE_BASES[nextMode];
     clearTimeout(SAVE_TIMER); SAVE_TIMER = null;
     closeRunHistory();
     stopGuideLoop();
@@ -8596,6 +8724,49 @@
     };
     refresh(); return true;
   }
+  function renderPickerResumeBar() {
+    const bar = el('picker-resume-bar');
+    const primary = el('picker-resume');
+    if (!primary) return;
+    if (bar) bar.querySelectorAll('.picker-resume-alt').forEach(node => node.remove());
+    const runs = savedRunsList();
+    if (!runs.length) {
+      primary.hidden = true;
+      delete primary.dataset.resumeMode;
+      if (bar) { bar.hidden = true; bar.dataset.count = '0'; }
+      return;
+    }
+    const multi = runs.length > 1;
+    if (bar) { bar.hidden = false; bar.dataset.count = String(runs.length); }
+    const fillBtn = (btn, run) => {
+      const meta = MODE_RESUME_META[run.mode] || MODE_RESUME_META.classic;
+      const loc = Object.hasOwn(RAID_REGIONS, run.region) ? RAID_REGIONS[run.region] : null;
+      const prog = formatRunProgressShort(run.mode, run.turn);
+      btn.dataset.resumeMode = run.mode;
+      if (multi) {
+        const sub = loc ? `${loc.short} · ${prog}` : prog;
+        btn.innerHTML = `<span class="resume-main">${meta.icon} ${meta.short}</span><span class="resume-meta">${sub}</span>`;
+      } else {
+        const sub = loc ? `${loc.short} · ${meta.icon} ${meta.name}` : `${meta.icon} ${meta.name}`;
+        btn.innerHTML = `<span class="resume-main">Продолжить</span><span class="resume-meta">${sub}</span>`;
+      }
+      const mechName = CLASS_BY_ID[run.classId]?.name || 'Мех';
+      btn.title = `Продолжить: ${meta.icon} ${meta.name} · «${mechName}»${loc ? ` · ${loc.title}` : ''}, ход ${run.turn}`;
+    };
+    primary.hidden = false;
+    fillBtn(primary, runs[0]);
+    if (bar && multi) {
+      for (let i = 1; i < runs.length; i++) {
+        const run = runs[i];
+        const alt = document.createElement('button');
+        alt.type = 'button';
+        alt.className = 'btn picker-resume-btn picker-resume-alt';
+        fillBtn(alt, run);
+        alt.addEventListener('click', () => resumeFromClassPicker(run.mode));
+        bar.appendChild(alt);
+      }
+    }
+  }
   function showClassPicker() {
     closeGameSettings(false);
     closeRetune(false);
@@ -8603,28 +8774,23 @@
     const picker = el('class-picker');
     if (!picker) { newGame(); return true; }
     closeClassEditor(false); pickerAffinities.clear(); renderClassPicker(); pickerOpen = true;
-    const resume = el('picker-resume'), info = savedRunInfo();
-    if (resume) {
-      resume.hidden = !(S && !S.over || info);
-      const resumeRegion = S && !S.over && Object.hasOwn(RAID_REGIONS, RUN_REGION) ? RUN_REGION
-        : info && Object.hasOwn(RAID_REGIONS, info.region) ? info.region : null;
-      const loc = resumeRegion ? RAID_REGIONS[resumeRegion] : null;
-      const resumeModeKey = (S && !S.over ? S.mode : info?.mode) || 'classic';
-      const resumeModeLabels = { classic: '⚔ Не оглядываясь', sprint: '⚡ Спринт', pretzel: '🥨 Крендель' };
-      const modeLabel = resumeModeLabels[resumeModeKey] || resumeModeLabels.classic;
-      const sub = loc ? `${loc.short} · ${modeLabel}` : modeLabel;
-      resume.innerHTML = `<span class="resume-main">Продолжить</span><span class="resume-meta">${sub}</span>`;
-      resume.title = S && !S.over ? `Вернуться в текущий забег${loc ? ` (${loc.title})` : ''} · ${modeLabel}`
-        : info ? `Продолжить рейд меха «${CLASS_BY_ID[info.classId].name}»${loc ? ` · ${loc.title}` : ''} · ${modeLabel}, ход ${info.turn}` : 'Продолжить забег';
-    }
+    renderPickerResumeBar();
+    syncRaidModeUi(readSavedRaidMode(), false);
     picker.classList.add('show');
     const card = el('picker-card'); if (card) card.scrollTop = 0;
     syncIntroMusic();
     return true;
   }
-  function resumeFromClassPicker() {
+  function resumeFromClassPicker(mode = null) {
     if (!pickerOpen) return;
-    if (!S || S.over) { resumeSavedRun(); return; }
+    const targetMode = mode ? normalizeRunMode(mode) : (el('picker-resume')?.dataset?.resumeMode || null);
+    if (!S || S.over) { resumeSavedRun(targetMode); return; }
+    if (targetMode && normalizeRunMode(S.mode) !== targetMode) {
+      if (SAVE_CONFLICT) { flash('Обнови страницу: сохранение изменено в другой вкладке'); return; }
+      saveRun();
+      resumeSavedRun(targetMode);
+      return;
+    }
     if (SAVE_CONFLICT) { flash('Обнови страницу: сохранение изменено в другой вкладке'); return; }
     closeClassEditor(false); pickerOpen = false; el('class-picker').classList.remove('show');
     syncIntroMusic();
@@ -8634,12 +8800,19 @@
   function requestNewGame(classId = getSelectedClassId()) {
     if (UPDATES_OPEN) return false;
     if (!isClassUnlocked(classId)) return false;
-    if ((!S || S.over) && !savedRunInfo() && !hasPendingProgress()) { setSelectedClassId(classId); newGame(); return true; }
+    const targetMode = normalizeRunMode(el('mode-select')?.value || 'classic');
+    const liveSameMode = !!(S && !S.over && normalizeRunMode(S.mode) === targetMode);
+    const savedSameMode = savedRunInfo(targetMode);
+    if (!liveSameMode && !savedSameMode && !hasPendingProgress()) {
+      setSelectedClassId(classId); newGame(); return true;
+    }
     const wrap = el('restart-modal');
     if (!wrap) return false;
     NEW_RUN_REQUEST = { classId, runId: RUN_ID, focus: document.activeElement, affinity: preparedPilotAffinity(classId) };
+    const meta = MODE_RESUME_META[targetMode] || MODE_RESUME_META.classic;
     const text = el('restart-confirm-text');
-    if (text) text.textContent = (hasPendingProgress() ? 'Результат или достижения ещё не записаны в историю. Новый может удалить их резервную запись. ' : '') + `Текущий забег будет заменён новым: «${CLASS_BY_ID[classId].name}». Вернуть его после этого не получится. Настройки и уровни мехов сохранятся.`;
+    if (text) text.textContent = (hasPendingProgress() ? 'Результат или достижения ещё не записаны в историю. Новый может удалить их резервную запись. ' : '')
+      + `Забег в режиме «${meta.icon} ${meta.name}» будет заменён новым: «${CLASS_BY_ID[classId].name}». Остальные режимы сохранятся. Настройки и уровни мехов не пропадут.`;
     wrap.classList.add('show'); el('restart-cancel')?.focus();
     return false;
   }
@@ -9194,7 +9367,8 @@
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { closeGameSettings(false); closeRetune(false); cancelPointerGesture(); saveRun(); } });
     window.addEventListener?.('storage', event => {
       if (event.key === profileStorage.key(RUN_HISTORY_KEY) || event.key === null) { if (HISTORY_OPEN) renderRunHistory(); else readRunHistory(); }
-      if (event.key !== profileStorage.key(RUN_SAVE_KEY) && event.key !== null) return;
+      const saveKeys = RUN_SAVE_MODES.map(m => profileStorage.key(runSaveKeyForMode(m)));
+      if (!saveKeys.includes(event.key) && event.key !== null) return;
       // Finished pages still own timers/pagehide callbacks: never adopt a new
       // tab's baseline and then overwrite it with our old terminal checkpoint.
       if (S) { if (!ownsRunSlot()) closeRetune(false); }
@@ -9262,7 +9436,7 @@
         if (pickerVisual.open && !pickerVisual.contains(event.target)) pickerVisual.open = false;
       }, true);
     }
-    const pickerResume = el('picker-resume'); if (pickerResume) pickerResume.addEventListener('click', resumeFromClassPicker);
+    const pickerResume = el('picker-resume'); if (pickerResume) pickerResume.addEventListener('click', () => resumeFromClassPicker(pickerResume.dataset.resumeMode || null));
     const picker = el('class-picker');
     if (picker) picker.addEventListener('keydown', event => {
       if (!pickerOpen || NEW_RUN_REQUEST) return;
@@ -9654,8 +9828,9 @@
     get state() { return S; },
     newGame,
     saveRun,
-    resumeSavedRun,
-    savedRunInfo,
+        resumeSavedRun,
+        savedRunInfo,
+        savedRunsList,
     get saveStatus() { return { ...RUN_SAVE_STATUS }; },
     getLocalHistory() { return readRunHistory()?.data || null; },
     retryRunHistory,
