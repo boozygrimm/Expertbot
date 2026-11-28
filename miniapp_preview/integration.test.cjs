@@ -5618,6 +5618,14 @@ test('magitech modes: Classic, Sprint (100 turns) and Pretzel (diagonal X crossi
     assert.match(doc.querySelector('#mode-badge').textContent, /Спринт · 0\/100/);
     assert.match(doc.querySelector('#status-line').textContent, /0\/100/);
 
+    // Returning to garage shows location + active mode on #picker-resume (never obsolete "прежние правила").
+    b.raid.showClassPicker();
+    const resumeBtn = doc.querySelector('#picker-resume');
+    assert.equal(resumeBtn.hidden, false);
+    assert.match(resumeBtn.textContent, /Продолжить/);
+    assert.match(resumeBtn.textContent, /⚡ Спринт/);
+    assert.doesNotMatch(resumeBtn.textContent, /прежние правила/);
+
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

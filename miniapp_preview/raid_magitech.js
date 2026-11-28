@@ -8609,9 +8609,13 @@
       const resumeRegion = S && !S.over && Object.hasOwn(RAID_REGIONS, RUN_REGION) ? RUN_REGION
         : info && Object.hasOwn(RAID_REGIONS, info.region) ? info.region : null;
       const loc = resumeRegion ? RAID_REGIONS[resumeRegion] : null;
-      resume.textContent = loc ? `Продолжить · ${loc.short}` : 'Продолжить';
-      resume.title = S && !S.over ? `Вернуться в текущий забег${loc ? ` (${loc.title})` : ''}`
-        : info ? `Продолжить рейд меха «${CLASS_BY_ID[info.classId].name}»${loc ? ` · ${loc.title}` : ''}, ход ${info.turn}` : 'Продолжить забег';
+      const resumeModeKey = (S && !S.over ? S.mode : info?.mode) || 'classic';
+      const resumeModeLabels = { classic: '⚔ Не оглядываясь', sprint: '⚡ Спринт', pretzel: '🥨 Крендель' };
+      const modeLabel = resumeModeLabels[resumeModeKey] || resumeModeLabels.classic;
+      const sub = loc ? `${loc.short} · ${modeLabel}` : modeLabel;
+      resume.innerHTML = `<span class="resume-main">Продолжить</span><span class="resume-meta">${sub}</span>`;
+      resume.title = S && !S.over ? `Вернуться в текущий забег${loc ? ` (${loc.title})` : ''} · ${modeLabel}`
+        : info ? `Продолжить рейд меха «${CLASS_BY_ID[info.classId].name}»${loc ? ` · ${loc.title}` : ''} · ${modeLabel}, ход ${info.turn}` : 'Продолжить забег';
     }
     picker.classList.add('show');
     const card = el('picker-card'); if (card) card.scrollTop = 0;
