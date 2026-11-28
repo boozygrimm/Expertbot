@@ -5736,4 +5736,70 @@ test('magitech stats modal: compact 2-tab layout without combat-HUD duplicates, 
   } finally { b.dom.window.close(); }
 });
 
+test('magitech reward audio: levelup, shopopen, upgrade on modal open and check on confirmation', async () => {
+  const played = [], paused = [];
+  let unlock = null;
+  const b = await openMagitech({ seed: 5055, setup(w) {
+    const origAdd = w.document.addEventListener.bind(w.document);
+    w.document.addEventListener = function (name, fn, opts) {
+      if (name === 'pointerdown' && fn.name === 'unlockMaterialAudio') unlock = () => fn({ isTrusted: true });
+      return origAdd(name, fn, opts);
+    };
+  } });
+  try {
+    const win = b.dom.window, doc = win.document;
+    // Verify versioned asset URLs for all 4 clips.
+    const expected = {
+      'raid-check': /^miniapp_preview\/assets\/check\.mp3\?v=[0-9a-f]{12}$/,
+      'raid-shop-open': /^miniapp_preview\/assets\/shopopen\.mp3\?v=[0-9a-f]{12}$/,
+      'raid-level-up': /^miniapp_preview\/assets\/levelup\.mp3\?v=[0-9a-f]{12}$/,
+      'raid-upgrade': /^miniapp_preview\/assets\/upgrade\.mp3\?v=[0-9a-f]{12}$/,
+    };
+    for (const [id, re] of Object.entries(expected)) {
+      const clip = doc.getElementById(id);
+      assert.ok(clip, `missing audio element #${id}`);
+      assert.match(clip.getAttribute('src') || '', re);
+      clip.play = () => { played.push(id); return Promise.resolve(); };
+      clip.pause = () => { paused.push(id); };
+    }
+    assert.ok(unlock, 'captured unlockMaterialAudio listener');
+    unlock();
+
+    // 1. Level up modal open -> levelup.mp3; confirm 2 picks -> check.mp3.
+    b.raid.state.hero.xp = 100;
+    b.raid.checkLevelUp();
+    assert.deepEqual(played, ['raid-level-up']);
+    const lvCards = [...doc.querySelectorAll('#modal-body .lv-card')];
+    lvCards[0].click(); lvCards[1].click();
+    doc.querySelector('#modal-body .lv-confirm').click();
+    assert.deepEqual(played, ['raid-level-up', 'raid-check']);
+
+    // 2. Shop open at 100 coins -> shopopen.mp3; buy item -> check.mp3.
+    b.raid.state.hero.gold = 100;
+    b.raid.checkGoldBox();
+    assert.deepEqual(played, ['raid-level-up', 'raid-check', 'raid-shop-open']);
+    doc.querySelector('#modal-body .shop-item').click();
+    assert.deepEqual(played, ['raid-level-up', 'raid-check', 'raid-shop-open', 'raid-check']);
+
+    // 3. Upgrade open -> upgrade.mp3; pick upgrade -> check.mp3.
+    b.raid.state.upgradeBar = 100;
+    b.raid.checkUpgradeBar();
+    assert.deepEqual(played, ['raid-level-up', 'raid-check', 'raid-shop-open', 'raid-check', 'raid-upgrade']);
+    doc.querySelector('#modal-body .lv-card').click();
+    assert.deepEqual(played, ['raid-level-up', 'raid-check', 'raid-shop-open', 'raid-check', 'raid-upgrade', 'raid-check']);
+
+    // 4. Sound muted -> stops clips and stays silent.
+    paused.length = 0;
+    const soundOn = doc.getElementById('sound-on');
+    soundOn.checked = false;
+    soundOn.dispatchEvent(new win.Event('change'));
+    for (const id of Object.keys(expected)) assert.ok(paused.includes(id), `mute stops #${id}`);
+    b.raid.state.hero.gold = 100;
+    b.raid.checkGoldBox();
+    assert.equal(played.length, 6);
+
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 
