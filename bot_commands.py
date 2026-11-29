@@ -3,11 +3,15 @@ from aiogram.types import BotCommand
 
 USER_PRIVATE_COMMAND_SPECS = [
     ("help", "Справка по боту"),
+    ("raid", "⚔️ Играть в RAID: Магия стали (бета)"),
+    ("raid_top", "🏆 Общий топ игроков RAID"),
     ("support", "Связаться с владельцем"),
 ]
 
 ADMIN_PRIVATE_COMMAND_SPECS = [
     ("help", "Справка"),
+    ("raid", "⚔️ Играть в RAID: Магия стали (бета)"),
+    ("raid_top", "🏆 Общий топ игроков RAID"),
     ("img", "Генерация ИИ"),
     ("cron", "⏱ Настройка отчетов"),
     ("chats", "🔐 Управление чатами"),
@@ -18,6 +22,8 @@ ADMIN_PRIVATE_COMMAND_SPECS = [
 
 GROUP_COMMAND_SPECS = [
     ("help", "Справка"),
+    ("raid", "⚔️ Играть в RAID: Магия стали (бета)"),
+    ("raid_top", "🏆 Общий топ игроков RAID"),
     ("img", "Нарисовать картинку (2 беспл/день, далее 250 очков)"),
     ("gossip", "Сплетни чата"),
     ("song", "Найти музыку"),

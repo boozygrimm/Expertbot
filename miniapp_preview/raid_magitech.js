@@ -63,8 +63,9 @@
       if (HISTORY_OPEN) renderRunHistory();
       else if (pickerOpen) showClassPicker();
     }
-    profileNotice(`Профиль Telegram ${PROFILE_ID} · свой прогресс на этом устройстве. Между устройствами не синхронизируется.`);
+    profileNotice(`Профиль Telegram ${PROFILE_ID} · облачная синхронизация подключена.`);
     maybeShowUpdateNotice();
+    scheduleCloudInitialSync();
   }
 
   // V0: two independent LOCAL presentation choices, outside the active run,
@@ -832,6 +833,7 @@
   }
   function saveClassLevels() {
     try { profileStorage.setItem(CLASS_LEVELS_KEY, JSON.stringify(classLevels)); } catch (e) {}
+    scheduleCloudProfileSync();
   }
   function classLevelOf(id) { return (classLevels && classLevels[id]) || 0; }
   function isClassUnlocked(id) { return classLevelOf(id) >= 1; }
@@ -968,6 +970,7 @@
     try { profileStorage.setItem(CLASS_CONFIG_KEY, JSON.stringify({ version: 1, classes: next })); }
     catch (e) { return false; }
     classConfigs = next;
+    scheduleCloudProfileSync();
     return true;
   }
   function runClassConfig(state = S) {
@@ -2832,7 +2835,7 @@
   function formatSavedSummaryText() {
     const active = RUN_SAVE_MODES.map(m => MODE_SLOTS[m]).filter(Boolean);
     if (!active.length) return 'Сохранённого забега пока нет.';
-    if (active.length === 1) return `Забег сохранён в этом браузере · ход ${active[0].state.turn}.`;
+    if (active.length === 1) return `Забег сохранён на устройстве · ход ${active[0].state.turn}.`;
     const parts = active.map(d => `${MODE_RESUME_META[normalizeRunMode(d.state.mode)].icon} ${formatRunProgressShort(d.state.mode, d.state.turn)}`);
     return `Сохранено забегов: ${active.length} (${parts.join(' · ')}).`;
   }
@@ -3263,7 +3266,12 @@
     records: {
       title: 'Рекорды',
       icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Zm-3 1h3v3a3 3 0 0 1-3-3Zm16 0h-3v3a3 3 0 0 0 3-3ZM12 13v4m-4 3h8m-6 0 1-3h2l1 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-      rules: '<b>Правила записи:</b> сохраняются по 10 результатов в каждой категории (4 сложности классики, Спринт и Крендель). Запись идёт по завершении забега; замена незавершённого забега игрой не считается. Хранится локально в этом браузере.',
+      rules: '<b>Правила записи:</b> сохраняются до 10 лучших результатов в каждой категории (4 сложности классики, Спринт и Крендель). Запись идёт по завершении забега, а лучшие рекорды автоматически отправляются в общий топ.',
+    },
+    leaderboard: {
+      title: 'Общий топ',
+      icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.8 12h16.4M12 3.5c2.5 2.4 3.8 5.2 3.8 8.5s-1.3 6.1-3.8 8.5c-2.5-2.4-3.8-5.2-3.8-8.5s1.3-6.1 3.8-8.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+      rules: '<b>Общий топ игроков:</b> по одному лучшему результату от каждого игрока в каждой из 6 категорий. Рекорды автоматически загружаются из Telegram после завершения забега (а при потере сети — при следующем входе).',
     },
     classes: {
       title: 'Статистика мехов',
@@ -3273,7 +3281,7 @@
     achievements: {
       title: 'Достижения',
       icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.4 5 5.6.7-4.1 3.8 1 5.5L12 15.8l-4.9 2.7 1-5.5L4 9.2l5.6-.7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
-      rules: '<b>Достижения:</b> доступны все 77 достижений каталога (все 4 сложности, Спринт и Крендель; на Лёгком — только «Миссия завершена»). Прогресс копится между забегами до 100% и сохраняется локально.',
+      rules: '<b>Достижения:</b> доступны все 77 достижений каталога (все 4 сложности, Спринт и Крендель; на Лёгком — только «Миссия завершена»). Прогресс копится между забегами до 100% и сохраняется в облаке.',
     },
   });
   const HISTORY_METRIC_ICONS = Object.freeze({
@@ -3448,7 +3456,7 @@
     catch (e) { historyStatus('unavailable', 'Рекорды и статистика недоступны: браузер запретил чтение хранилища.'); return null; }
     try {
       const data = raw === null ? emptyRunHistory() : decodeRunHistory(raw);
-      if (!hasPendingProgress()) historyStatus(raw === null ? 'empty' : 'saved', raw === null ? 'Рекордов пока нет. Они появятся после завершённого забега.' : 'Рекорды и статистика хранятся только в этом браузере.');
+      if (!hasPendingProgress()) historyStatus(raw === null ? 'empty' : 'saved', raw === null ? 'Рекордов пока нет. Они появятся после завершённого забега.' : 'Рекорды и статистика сохраняются локально и синхронизируются в облаке.');
       return { raw, data };
     } catch (e) { historyStatus('invalid', 'История повреждена или несовместима. Она не перезаписана; настройки мехов и активный забег не затронуты.'); return null; }
   }
@@ -3482,7 +3490,10 @@
       profileStorage.setItem(RUN_HISTORY_KEY, raw);
       ACHIEVEMENT_PENDING.delete(record.id);
       announceAchievements(before, data.achievements.progress);
-      HISTORY_PENDING = null; historyStatus('saved', 'Результат записан в локальные рекорды и статистику меха.'); return true;
+      HISTORY_PENDING = null; historyStatus('saved', 'Результат записан в рекорды и статистику меха.');
+      enqueueCloudRun(record);
+      scheduleCloudProfileSync(300);
+      return true;
     } catch (e) { historyStatus('unavailable', 'Результат пока не записан. Разреши хранилище, освободи место и нажми «Повторить запись» в рекордах.'); return false; }
   }
   function retryRunHistory() {
@@ -3493,7 +3504,7 @@
   function appendHistoryHint(body, title, text) {
     const hint = document.createElement('details'); hint.className = 'history-hint';
     const summary = document.createElement('summary'); summary.textContent = title; hint.appendChild(summary);
-    const note = document.createElement('p'); note.textContent = text + ' Старые завершённые забеги до этой сборки восстановить нельзя. Только отдельный локальный профиль RAID, без лаборатории, сервера и наград парка.';
+    const note = document.createElement('p'); note.textContent = text + ' Прогресс и рекорды автоматически синхронизируются в облаке для аккаунта Telegram.';
     hint.appendChild(note); body.appendChild(hint);
   }
   function syncHistoryControlsUi() {
@@ -3511,7 +3522,7 @@
     });
     const typeChips = el('history-type-chips');
     if (typeChips) {
-      typeChips.hidden = sectionVal !== 'records';
+      typeChips.hidden = sectionVal !== 'records' && sectionVal !== 'leaderboard';
       typeChips.querySelectorAll('[data-history-type]').forEach(btn => {
         btn.classList.toggle('is-active', btn.dataset.historyType === String(typeVal));
       });
@@ -3529,14 +3540,399 @@
       return new Date(ts).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' });
     } catch (e) { return ''; }
   }
+
+  // --- Cloud Profile Sync & Global Leaderboard (Open Beta) -------------------
+  const CLOUD_API_DEFAULT = 'https://expertbot-mgiw.onrender.com';
+  const CLOUD_QUEUE_KEY = 'raid:cloudQueue';
+  const CLOUD_LEADERBOARD_TTL_MS = 30_000;
+  let CLOUD_SYNC_TIMER = null;
+  let CLOUD_INITIAL_SYNCED = false;
+  let CLOUD_IN_FLIGHT = false;
+  let CLOUD_STATUS_TEXT = '';
+  const LEADERBOARD_CACHE = new Map();
+  let LEADERBOARD_REQ_SEQ = 0;
+
+  function resolveCloudApiUrl() {
+    try {
+      const params = typeof URLSearchParams === 'function' ? new URLSearchParams(window.location?.search || '') : null;
+      const raw = (params?.get('api') || '').trim();
+      if (raw === 'off' || raw === '0' || raw === 'none') return '';
+      if (raw && /^https?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s?#]*)?$/i.test(raw)) return raw.replace(/\/+$/, '');
+      if (window.location?.hostname === 'raid.test') return '';
+      return CLOUD_API_DEFAULT;
+    } catch (e) { return ''; }
+  }
+  function getTelegramInitData() {
+    try {
+      const raw = window.Telegram?.WebApp?.initData;
+      return typeof raw === 'string' && raw.trim() ? raw.trim() : '';
+    } catch (e) { return ''; }
+  }
+  function escapeCloudHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+  function readCloudQueue() {
+    try {
+      const raw = profileStorage.getItem(CLOUD_QUEUE_KEY);
+      if (!raw) return { pendingRuns: [], backfilled: false, profileDirty: false };
+      const parsed = JSON.parse(raw);
+      return {
+        pendingRuns: Array.isArray(parsed?.pendingRuns) ? parsed.pendingRuns.slice(0, 60) : [],
+        backfilled: !!parsed?.backfilled,
+        profileDirty: !!parsed?.profileDirty,
+      };
+    } catch (e) { return { pendingRuns: [], backfilled: false, profileDirty: false }; }
+  }
+  function writeCloudQueue(queue) {
+    try {
+      profileStorage.setItem(CLOUD_QUEUE_KEY, JSON.stringify({
+        pendingRuns: Array.isArray(queue.pendingRuns) ? queue.pendingRuns.slice(-60) : [],
+        backfilled: !!queue.backfilled,
+        profileDirty: !!queue.profileDirty,
+      }));
+    } catch (e) {}
+  }
+  async function cloudFetchJson(path, { method = 'GET', body = null, authRequired = false } = {}) {
+    const base = resolveCloudApiUrl();
+    if (!base || typeof fetch !== 'function') return { ok: false, error: 'disabled' };
+    const initData = getTelegramInitData();
+    if (authRequired && !initData) return { ok: false, error: 'no_auth' };
+    const headers = { Accept: 'application/json' };
+    if (initData) headers.Authorization = 'tma ' + initData;
+    if (body !== null) headers['Content-Type'] = 'application/json';
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 9000) : null;
+    try {
+      const resp = await fetch(base + path, {
+        method,
+        headers,
+        body: body !== null ? JSON.stringify(body) : undefined,
+        signal: controller?.signal,
+      });
+      const json = await resp.json().catch(() => null);
+      if (!resp.ok || !json || json.ok === false) {
+        return { ok: false, status: resp.status, error: json?.error || `http_${resp.status}` };
+      }
+      return json;
+    } catch (e) {
+      return { ok: false, error: 'network' };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  function buildCloudRunPayload(record) {
+    if (!record || typeof record !== 'object' || !record.id) return null;
+    return {
+      history_id: String(record.id),
+      category: Number(record.type) || 0,
+      class_id: String(record.classId || 'adventurer'),
+      difficulty: Number(record.difficulty) || 0,
+      score: Math.max(0, Math.trunc(Number(record.score) || 0)),
+      turn: Math.max(1, Math.trunc(Number(record.turn) || 1)),
+      kills: Math.max(0, Math.trunc(Number(record.kills) || 0)),
+      xp: Math.max(0, Math.trunc(Number(record.xp) || 0)),
+      gold: Math.max(0, Math.trunc(Number(record.gold) || 0)),
+      upgrade: Math.max(0, Math.trunc(Number(record.upgrade) || 0)),
+      won: !!record.won,
+      skills: Array.isArray(record.skills) ? record.skills.slice(0, 8) : [],
+      pretzel: record.pretzel || null,
+      finished_at: Number(record.finishedAt) || Date.now(),
+    };
+  }
+  function buildCloudProfileSnapshot(includeBackfill) {
+    const stored = readRunHistory();
+    const data = stored?.data || emptyRunHistory();
+    const backfillRuns = [];
+    if (includeBackfill) {
+      const seen = new Set();
+      for (const bucket of data.records || []) {
+        for (const row of bucket || []) {
+          if (!row?.id || seen.has(row.id)) continue;
+          seen.add(row.id);
+          const payload = buildCloudRunPayload(row);
+          if (payload) backfillRuns.push(payload);
+        }
+      }
+    }
+    const payload = {
+      class_levels: { ...classLevels },
+      class_configs: { ...classConfigs },
+      trophy_remaining: readTrophyRemaining(),
+      achievements_progress: { ...(data.achievements?.progress || {}) },
+      classes_stats: data.classes || {},
+      client_updated_at: Date.now(),
+    };
+    if (backfillRuns.length) payload.backfill_runs = backfillRuns.slice(0, 60);
+    return payload;
+  }
+  function mergeCloudProfileIntoLocal(profile) {
+    if (!profile || typeof profile !== 'object') return false;
+    let changed = false;
+    if (profile.class_levels && typeof profile.class_levels === 'object') {
+      const nextLevels = { ...classLevels };
+      for (const cls of CLASSES) {
+        const remoteLv = Math.max(0, Math.min(10, Math.trunc(Number(profile.class_levels[cls.id]) || 0)));
+        const localLv = nextLevels[cls.id] || (cls.id === 'adventurer' ? 1 : 0);
+        if (remoteLv > localLv) { nextLevels[cls.id] = remoteLv; changed = true; }
+      }
+      if (changed) {
+        classLevels = nextLevels;
+        try { profileStorage.setItem(CLASS_LEVELS_KEY, JSON.stringify(classLevels)); } catch (e) {}
+      }
+    }
+    if (profile.class_configs && typeof profile.class_configs === 'object') {
+      let cfgChanged = false;
+      const nextConfigs = { ...classConfigs };
+      for (const cls of CLASSES) {
+        if (!Object.hasOwn(nextConfigs, cls.id) && Object.hasOwn(profile.class_configs, cls.id)) {
+          nextConfigs[cls.id] = normaliseClassConfig(cls.id, profile.class_configs[cls.id]);
+          cfgChanged = true;
+        }
+      }
+      if (cfgChanged) {
+        classConfigs = nextConfigs;
+        try { profileStorage.setItem(CLASS_CONFIG_KEY, JSON.stringify({ version: 1, classes: classConfigs })); } catch (e) {}
+        changed = true;
+      }
+    }
+    const remoteTrophy = Math.max(0, Math.min(30, Math.trunc(Number(profile.trophy_remaining) || 0)));
+    if (readTrophyRemaining() === 0 && remoteTrophy > 0) {
+      try { profileStorage.setItem('raid:trophyRemaining', String(remoteTrophy)); } catch (e) {}
+      changed = true;
+    }
+    const stored = readRunHistory();
+    if (stored?.data) {
+      let histChanged = false;
+      const data = stored.data;
+      if (profile.achievements_progress && typeof profile.achievements_progress === 'object') {
+        for (const [k, rawVal] of Object.entries(profile.achievements_progress)) {
+          const id = Number(k);
+          const val = Math.max(0, Math.trunc(Number(rawVal) || 0));
+          if (Number.isInteger(id) && id >= 1 && id <= 77 && val > (data.achievements.progress[id] || 0)) {
+            data.achievements.progress[id] = val;
+            histChanged = true;
+          }
+        }
+      }
+      if (profile.classes_stats && typeof profile.classes_stats === 'object') {
+        for (const cls of CLASSES) {
+          const remote = profile.classes_stats[cls.id];
+          const local = data.classes[cls.id];
+          if (!remote || !local) continue;
+          const rg = Math.max(0, Math.trunc(Number(remote.games) || 0));
+          const rk = Math.max(0, Math.trunc(Number(remote.kills) || 0));
+          if (rg > local.games) { local.games = rg; histChanged = true; }
+          if (rk > local.kills) { local.kills = rk; histChanged = true; }
+          if (Array.isArray(remote.best)) {
+            for (let i = 0; i < 3; i++) {
+              const rb = Math.max(0, Math.trunc(Number(remote.best[i]) || 0));
+              if (rb > local.best[i]) { local.best[i] = rb; histChanged = true; }
+            }
+          }
+        }
+      }
+      if (histChanged) {
+        data.revision = (data.revision || 0) + 1;
+        try {
+          const raw = JSON.stringify(data);
+          decodeRunHistory(raw);
+          profileStorage.setItem(RUN_HISTORY_KEY, raw);
+          changed = true;
+        } catch (e) {}
+      }
+    }
+    if (changed) {
+      if (HISTORY_OPEN) renderRunHistory();
+      else if (pickerOpen && !classEditor) showClassPicker();
+    }
+    return changed;
+  }
+  function enqueueCloudRun(record) {
+    const payload = buildCloudRunPayload(record);
+    if (!payload) return;
+    const queue = readCloudQueue();
+    if (!queue.pendingRuns.some(item => item.history_id === payload.history_id)) {
+      queue.pendingRuns.push(payload);
+      writeCloudQueue(queue);
+    }
+    if (resolveCloudApiUrl() && getTelegramInitData()) {
+      void flushCloudQueue();
+    }
+  }
+  async function flushCloudQueue() {
+    if (CLOUD_IN_FLIGHT) return false;
+    if (!resolveCloudApiUrl() || !getTelegramInitData()) return false;
+    CLOUD_IN_FLIGHT = true;
+    try {
+      const queue = readCloudQueue();
+      const remaining = [];
+      for (const item of queue.pendingRuns) {
+        const res = await cloudFetchJson('/api/raid/runs', { method: 'POST', body: item, authRequired: true });
+        if (!res.ok) {
+          if (res.status && res.status >= 400 && res.status < 500 && res.status !== 429) continue;
+          remaining.push(item);
+        } else {
+          LEADERBOARD_CACHE.delete(item.category);
+        }
+      }
+      queue.pendingRuns = remaining;
+      writeCloudQueue(queue);
+      return remaining.length === 0;
+    } finally {
+      CLOUD_IN_FLIGHT = false;
+    }
+  }
+  async function syncCloudProfileNow({ forceBackfill = false } = {}) {
+    if (!resolveCloudApiUrl() || !getTelegramInitData()) return null;
+    const queue = readCloudQueue();
+    const needBackfill = forceBackfill || !queue.backfilled;
+    const snapshot = buildCloudProfileSnapshot(needBackfill);
+    const res = await cloudFetchJson('/api/raid/profile/sync', {
+      method: 'POST',
+      body: snapshot,
+      authRequired: true,
+    });
+    if (!res.ok) {
+      queue.profileDirty = true;
+      writeCloudQueue(queue);
+      CLOUD_STATUS_TEXT = 'Облако временно недоступно — прогресс сохранён локально и синхронизируется позже.';
+      return null;
+    }
+    CLOUD_INITIAL_SYNCED = true;
+    queue.backfilled = true;
+    queue.profileDirty = false;
+    writeCloudQueue(queue);
+    if (res.profile) mergeCloudProfileIntoLocal(res.profile);
+    if (res.backfill_imported > 0) LEADERBOARD_CACHE.clear();
+    CLOUD_STATUS_TEXT = 'Облако синхронизировано.';
+    await flushCloudQueue();
+    return res;
+  }
+  function scheduleCloudProfileSync(delayMs = 2500) {
+    if (!resolveCloudApiUrl() || !getTelegramInitData()) return;
+    const queue = readCloudQueue();
+    queue.profileDirty = true;
+    writeCloudQueue(queue);
+    if (CLOUD_SYNC_TIMER) clearTimeout(CLOUD_SYNC_TIMER);
+    CLOUD_SYNC_TIMER = setTimeout(() => {
+      CLOUD_SYNC_TIMER = null;
+      void syncCloudProfileNow();
+    }, delayMs);
+  }
+  function scheduleCloudInitialSync() {
+    if (CLOUD_INITIAL_SYNCED || !resolveCloudApiUrl() || !getTelegramInitData()) return;
+    void syncCloudProfileNow();
+  }
+  async function fetchLeaderboard(category, { force = false } = {}) {
+    const cat = Math.max(0, Math.min(5, Number(category) || 0));
+    const cached = LEADERBOARD_CACHE.get(cat);
+    if (!force && cached && (Date.now() - cached.fetchedAt) < CLOUD_LEADERBOARD_TTL_MS) {
+      return cached.data;
+    }
+    const res = await cloudFetchJson(`/api/raid/leaderboard?category=${cat}&limit=50`, { method: 'GET', authRequired: false });
+    if (res.ok) {
+      LEADERBOARD_CACHE.set(cat, { data: res, fetchedAt: Date.now() });
+      return res;
+    }
+    return res;
+  }
+  function renderLeaderboardPayload(body, cat, data) {
+    if (!body) return;
+    body.innerHTML = '';
+    const bar = document.createElement('div');
+    bar.className = 'lb-header-bar';
+    const total = Number(data?.total_players || 0);
+    bar.innerHTML = `<span>Игроков в категории: <strong>${total}</strong></span><button class="lb-refresh-btn" type="button" id="lb-refresh-btn">Обновить</button>`;
+    body.appendChild(bar);
+    bar.querySelector('#lb-refresh-btn')?.addEventListener('click', () => {
+      renderLeaderboardSection(body, cat, { force: true });
+    });
+
+    if (data?.me) {
+      const me = data.me;
+      const cls = CLASS_BY_ID[me.class_id] || CLASS_BY_ID.adventurer;
+      const banner = document.createElement('div');
+      banner.className = 'lb-me-banner';
+      banner.innerHTML = `<span>Твоё место: <strong>#${me.rank}</strong> <small>из ${total}</small></span><span><strong>${Number(me.score || 0).toLocaleString('ru-RU')}</strong> очк. · <small>${escapeCloudHtml(cls.name)}</small></span>`;
+      body.appendChild(banner);
+    }
+
+    const entries = Array.isArray(data?.entries) ? data.entries : [];
+    if (!entries.length) {
+      const empty = document.createElement('div');
+      empty.className = 'history-empty';
+      empty.innerHTML = '<span class="history-empty-ico" aria-hidden="true">🌍</span><p>В этой категории пока нет рекордов.<br>Заверши забег в Telegram — и займи первую строчку!</p>';
+      body.appendChild(empty);
+      return;
+    }
+
+    entries.forEach(entry => {
+      const card = document.createElement('article');
+      const rank = Number(entry.rank || 0);
+      const cls = CLASS_BY_ID[entry.class_id] || CLASS_BY_ID.adventurer;
+      const headSrc = CLASS_HEAD_ART[entry.class_id] || CLASS_HEAD_ART.adventurer;
+      const rankClass = rank >= 1 && rank <= 3 ? ` rank-${rank}` : '';
+      const diffTag = cat > 3 ? ` · ${['Лёгкий', 'Норма', 'Сложный', 'Кошмар'][entry.difficulty] || ''}` : '';
+      const badges = [
+        entry.is_me ? '<span class="lb-you-tag">Ты</span>' : '',
+        entry.won ? '<span class="hr-tag hr-tag-win">Победа</span>' : '',
+      ].filter(Boolean).join('');
+      card.className = 'history-record history-run-card lb-row' + (entry.is_me ? ' is-me' : '');
+      card.dataset.rank = String(rank);
+      card.innerHTML = `
+        <div class="hr-top">
+          <span class="hr-rank${rankClass}">${rank}</span>
+          <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy">
+          <div class="hr-title-col">
+            <div class="hr-name-row"><h4>${escapeCloudHtml(entry.display_name || 'Пилот')}</h4>${badges}</div>
+            <div class="hr-meta">${escapeCloudHtml(cls.name)} · Ход ${Number(entry.turn || 1)}${diffTag}</div>
+          </div>
+          <div class="hr-score"><strong>${Number(entry.score || 0).toLocaleString('ru-RU')}</strong><span>очк.</span></div>
+        </div>`;
+      body.appendChild(card);
+    });
+  }
+  function renderLeaderboardSection(body, cat, { force = false } = {}) {
+    if (!body) return;
+    if (!resolveCloudApiUrl()) {
+      body.innerHTML = '<div class="lb-state"><p>Общий рейтинг доступен при запуске в Telegram с подключением к серверу.</p></div>';
+      return;
+    }
+    const cached = !force ? LEADERBOARD_CACHE.get(cat) : null;
+    if (cached && (Date.now() - cached.fetchedAt) < CLOUD_LEADERBOARD_TTL_MS) {
+      renderLeaderboardPayload(body, cat, cached.data);
+      return;
+    }
+    body.innerHTML = '<div class="lb-state"><p>Загружаем общий рейтинг…</p></div>';
+    const reqId = ++LEADERBOARD_REQ_SEQ;
+    void fetchLeaderboard(cat, { force }).then(res => {
+      if (reqId !== LEADERBOARD_REQ_SEQ) return;
+      if (!HISTORY_OPEN || el('history-section')?.value !== 'leaderboard') return;
+      if (res && res.ok) {
+        renderLeaderboardPayload(body, cat, res);
+      } else {
+        body.innerHTML = '<div class="lb-state"><p>Не удалось загрузить общий рейтинг. Проверь подключение к сети.</p><button class="lb-refresh-btn" type="button" id="lb-retry-btn">Повторить</button></div>';
+        body.querySelector('#lb-retry-btn')?.addEventListener('click', () => {
+          renderLeaderboardSection(body, cat, { force: true });
+        });
+      }
+    });
+  }
+
   function renderRunHistory() {
     const body = el('history-body'), typeSelect = el('history-type'), section = el('history-section');
     if (!body || !typeSelect || !section) return;
-    const stored = readRunHistory(); body.innerHTML = ''; body.scrollTop = 0;
-    typeSelect.parentElement.hidden = section.value !== 'records';
+    body.innerHTML = ''; body.scrollTop = 0;
+    typeSelect.parentElement.hidden = section.value !== 'records' && section.value !== 'leaderboard';
     const achievementFilter = el('achievement-filter');
     if (achievementFilter) achievementFilter.parentElement.hidden = section.value !== 'achievements';
     syncHistoryControlsUi();
+    if (section.value === 'leaderboard') {
+      const type = Math.max(0, Math.min(5, Number(typeSelect.value) || 0));
+      renderLeaderboardSection(body, type);
+      return;
+    }
+    const stored = readRunHistory();
     if (!stored) return;
     const data = stored.data;
     if (section.value === 'achievements') { renderAchievements(body, data.achievements.progress); }
@@ -7856,6 +8252,7 @@
   }
   function saveTrophyRemaining() {
     try { profileStorage.setItem('raid:trophyRemaining', String(S.trophyRemaining)); } catch (e) {}
+    scheduleCloudProfileSync();
   }
   function advanceTrophyAt(slot) {
     let created = false;
@@ -10007,7 +10404,7 @@
         }
       }
       syncTelegramChrome();
-      telegramNotice('Telegram · ' + String(tg.platform || 'клиент').slice(0, 24) + ' · локальный пробник' + (protectedSwipes ? '' : ' · свайпы Telegram не отключены: нужен более новый клиент.'));
+      telegramNotice('Telegram · ' + String(tg.platform || 'клиент').slice(0, 24) + ' · облачный профиль' + (protectedSwipes ? '' : ' · свайпы Telegram не отключены: нужен более новый клиент.'));
     }
     if (window.Telegram?.WebApp) { connect(); return; }
     const sdk = document.createElement('script');
@@ -11016,7 +11413,17 @@
     raidModuleIcon,
     raidEmptyModuleIcon,
     skillIconIds: () => Object.keys(RAID_SKILL_ICONS),
+    syncCloudProfileNow,
+    flushCloudQueue,
+    fetchLeaderboard,
+    getCloudQueue: readCloudQueue,
   };
+
+  window.addEventListener('online', () => {
+    if (resolveCloudApiUrl() && getTelegramInitData()) {
+      void syncCloudProfileNow();
+    }
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

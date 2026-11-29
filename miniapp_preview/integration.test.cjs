@@ -3195,7 +3195,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Большая сушка графики: ещё не легендарный DOOM/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Открытая бета, облачный сейф и общий Топ/);
+    assert.match(doc.querySelector('#updates-history').textContent, /Большая сушка графики: ещё не легендарный DOOM/);
     assert.match(doc.querySelector('#updates-history').textContent, /77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде»/);
     assert.match(doc.querySelector('#updates-history').textContent, /Дорогие плитки и глянцевые значки пассивов\/изъянов/);
     assert.match(doc.querySelector('#updates-history').textContent, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
@@ -3246,7 +3247,7 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.match(doc.querySelector('#updates-history').textContent, /Лич/);
     assert.ok(doc.querySelectorAll('#updates-history li').length >= 3);
     assert.match(doc.querySelector('#updates-history').textContent, /Стихи|стихи/);
-    assert.match(doc.querySelector('#updates-boundary').textContent, /интеграция.*не начиналась/i);
+    assert.match(doc.querySelector('#updates-boundary').textContent, /Открытая бета.*облаке/i);
     doc.querySelector('.picker-card-btn:not(.locked)').click();
     assert.equal(b.raid.state, null, 'a synthetic background click cannot start a hidden run');
     assert.equal(b.raid.newGame(10), false); assert.equal(b.raid.resumeSavedRun(), false);
@@ -6297,5 +6298,113 @@ test('magitech achievement #63: #45 "Я всё вижу" unlocked on killing Inv
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
+
+test('magitech open beta #65: cloud profile sync, monotonic merge, offline queue, and global leaderboard tab', async () => {
+  const calls = [];
+  const savedHistory = JSON.stringify({
+    format: 'lunapark-raid-magitech-history',
+    version: 1,
+    revision: 1,
+    records: [
+      [],
+      [{
+        id: 'local-hist-1', type: 1, classId: 'adventurer', difficulty: 1, turn: 150,
+        xp: 400, gold: 500, upgrade: 300, score: 2400, kills: 55, won: false,
+        finishedAt: Date.UTC(2026, 10, 26),
+        skills: [{ id: 'heal', level: 2 }],
+        pretzel: null,
+      }],
+      [], [], [], [],
+    ],
+    classes: Object.fromEntries(['adventurer', 'barbarian', 'mage', 'ranger', 'rogue', 'paladin', 'priest', 'raider', 'warrior', 'assassin']
+      .map(id => [id, { games: id === 'adventurer' ? 1 : 0, kills: id === 'adventurer' ? 55 : 0, best: [id === 'adventurer' ? 2400 : 0, 0, 0] }])),
+    completed: ['local-hist-1'],
+    last: { type: 1, index: 0, id: 'local-hist-1' },
+    achievements: { version: 1, progress: { 1: 100 }, runs: [] },
+  });
+  const stub = raidTelegramStub({ overrides: { initDataUnsafe: { user: { id: 88001, first_name: 'Кира' } } } });
+  const tgKey = key => `raid:magitech:tg:88001:${key.slice(5)}`;
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/lunapark-raid-magitech.html?telegram=1&api=https://api.raid.test',
+    saved: { [tgKey('raid:history')]: savedHistory },
+    setup(window) {
+      window.Telegram = { WebApp: stub.tg };
+      window.fetch = async (url, opts = {}) => {
+        const body = opts.body ? JSON.parse(opts.body) : null;
+        calls.push({ url, method: opts.method || 'GET', auth: opts.headers?.Authorization || '', body });
+        if (url.endsWith('/api/raid/profile/sync')) {
+          return {
+            ok: true,
+            status: 200,
+            async json() {
+              return {
+                ok: true,
+                backfill_imported: 1,
+                profile: {
+                  class_levels: { adventurer: 2, mage: 4 },
+                  achievements_progress: { 1: 100, 12: 100 },
+                  classes_stats: { mage: { games: 3, kills: 99, best: [4100, 0, 0] } },
+                  class_configs: {},
+                  trophy_remaining: 15,
+                },
+              };
+            },
+          };
+        }
+        if (url.includes('/api/raid/leaderboard?category=1')) {
+          return {
+            ok: true,
+            status: 200,
+            async json() {
+              return {
+                ok: true,
+                category: 1,
+                total_players: 2,
+                entries: [
+                  { rank: 1, tg_id: 999, display_name: 'Архимаг <X>', class_id: 'mage', difficulty: 1, score: 6100, turn: 240, won: true, is_me: false },
+                  { rank: 2, tg_id: 88001, display_name: 'Кира', class_id: 'adventurer', difficulty: 1, score: 2400, turn: 150, won: false, is_me: true },
+                ],
+                me: { rank: 2, tg_id: 88001, display_name: 'Кира', class_id: 'adventurer', difficulty: 1, score: 2400, turn: 150, won: false, is_me: true },
+              };
+            },
+          };
+        }
+        return { ok: false, status: 404, async json() { return { ok: false, error: 'not_found' }; } };
+      };
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    // Wait for initial cloud sync triggered by connectLocalProfile()
+    await b.raid.syncCloudProfileNow();
+    const syncCall = calls.find(c => c.url.endsWith('/api/raid/profile/sync'));
+    assert.ok(syncCall, 'cloud sync called on Telegram launch');
+    assert.match(syncCall.auth, /^tma /);
+    assert.equal(syncCall.body.backfill_runs?.length, 1, 'existing local record backfilled');
+    // Monotonic cloud merge unlocked Mage level 4 locally without wiping Adventurer
+    assert.equal(b.raid.classLevelOf('mage'), 4);
+    assert.equal(b.raid.classLevelOf('adventurer'), 2);
+
+    // Clean Open Beta copy — no dev prototype labels in visible hero/footer
+    assert.match(doc.querySelector('.raid-edition').textContent, /ОТКРЫТАЯ БЕТА/);
+    assert.doesNotMatch(doc.querySelector('.picker-foot').textContent, /тестовой классики/i);
+
+    // Open Records modal -> switch to "Топ" (global leaderboard) tab
+    doc.querySelector('#picker-history').click();
+    doc.querySelector('[data-history-section="leaderboard"]').click();
+    await new Promise(r => setTimeout(r, 20));
+    assert.equal(doc.querySelector('#history-section').value, 'leaderboard');
+    assert.equal(doc.querySelector('#history-type-chips').hidden, false, '6 category chips remain visible on Топ tab');
+    assert.match(doc.querySelector('.lb-me-banner').textContent, /Твоё место: #2/);
+    const rows = doc.querySelectorAll('.lb-row');
+    assert.equal(rows.length, 2);
+    assert.ok(rows[1].classList.contains('is-me'));
+    assert.ok(rows[0].textContent.includes('Архимаг <X>'), 'HTML escaped safely in display_name');
+    assert.equal(doc.querySelector('#history-body x'), null, 'no raw HTML injection');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 
 
