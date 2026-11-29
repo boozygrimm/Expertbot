@@ -1,0 +1,344 @@
+"""Tests for RAID: Магия стали cloud API (raid_api.py) and public bot handlers (handlers/raid_public.py)."""
+import hashlib
+import hmac
+import json
+import os
+import time
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, patch
+from urllib.parse import urlencode
+
+os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
+os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN_RAID')
+
+from aiohttp import web
+from aiohttp.test_utils import AioHTTPTestCase
+from mongomock_motor import AsyncMongoMockClient
+
+import raid_api
+from handlers import raid_public
+
+TEST_BOT_TOKEN = '123456:TESTTOKEN_RAID'
+
+
+def build_init_data(
+    user_id: int,
+    *,
+    first_name: str = 'Тест',
+    last_name: str = 'Пилот',
+    username: str = 'pilot',
+    auth_date: int | None = None,
+    bot_token: str = TEST_BOT_TOKEN,
+    tamper_hash: bool = False,
+) -> str:
+    user_json = json.dumps(
+        {
+            'id': user_id,
+            'first_name': first_name,
+            'last_name': last_name,
+            'username': username,
+        },
+        separators=(',', ':'),
+        ensure_ascii=False,
+    )
+    fields = {
+        'auth_date': str(int(time.time()) if auth_date is None else auth_date),
+        'query_id': 'AAHdF6IQAAAAAN0XohDhrOrc',
+        'user': user_json,
+    }
+    check_string = '\n'.join(f'{k}={fields[k]}' for k in sorted(fields))
+    secret = hmac.new(b'WebAppData', bot_token.encode('utf-8'), hashlib.sha256).digest()
+    digest = hmac.new(secret, check_string.encode('utf-8'), hashlib.sha256).hexdigest()
+    if tamper_hash:
+        digest = ('0' if digest[0] != '0' else '1') + digest[1:]
+    fields['hash'] = digest
+    return urlencode(fields)
+
+
+def make_fake_db():
+    client = AsyncMongoMockClient()
+    base = client['raid_test_db']
+    return SimpleNamespace(
+        raid_profiles=base['raid_profiles'],
+        raid_runs=base['raid_runs'],
+    )
+
+
+class RaidUnitTests(unittest.TestCase):
+    def test_verify_init_data_valid_and_rejections(self):
+        good = build_init_data(42, first_name='Алекс', last_name='Шторм', username='astorm')
+        parsed = raid_api.verify_telegram_init_data(good, bot_token=TEST_BOT_TOKEN)
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed['tg_id'], 42)
+        self.assertEqual(parsed['display_name'], 'Алекс Шторм')
+        self.assertEqual(parsed['username'], 'astorm')
+
+        tampered = build_init_data(42, tamper_hash=True)
+        self.assertIsNone(raid_api.verify_telegram_init_data(tampered, bot_token=TEST_BOT_TOKEN))
+
+        wrong_token = build_init_data(42, bot_token='999999:OTHER')
+        self.assertIsNone(raid_api.verify_telegram_init_data(wrong_token, bot_token=TEST_BOT_TOKEN))
+
+        expired = build_init_data(42, auth_date=int(time.time()) - 20 * 24 * 3600)
+        self.assertIsNone(raid_api.verify_telegram_init_data(expired, bot_token=TEST_BOT_TOKEN))
+
+    def test_validate_run_payload_and_anticheat(self):
+        good, err = raid_api.validate_run_payload({
+            'id': 'run-1234',
+            'type': 1,
+            'classId': 'mage',
+            'difficulty': 1,
+            'score': 4200,
+            'turn': 210,
+            'kills': 88,
+            'xp': 700,
+            'gold': 900,
+            'upgrade': 600,
+            'won': False,
+            'skills': [{'id': 'heal', 'level': 3}],
+        })
+        self.assertIsNone(err)
+        self.assertEqual(good['category'], 1)
+        self.assertEqual(good['class_id'], 'mage')
+
+        # Category/difficulty mismatch rejected
+        _, err = raid_api.validate_run_payload({
+            'id': 'run-bad-diff', 'type': 2, 'classId': 'mage', 'difficulty': 1, 'score': 1000, 'turn': 50,
+        })
+        self.assertEqual(err, 'difficulty_category_mismatch')
+
+        # Absurd forged score rejected
+        _, err = raid_api.validate_run_payload({
+            'id': 'run-cheat', 'type': 1, 'classId': 'mage', 'difficulty': 1,
+            'score': 200_000, 'turn': 2, 'xp': 0, 'gold': 0, 'upgrade': 0,
+        })
+        self.assertEqual(err, 'score_out_of_bounds')
+
+        # Unknown class rejected
+        _, err = raid_api.validate_run_payload({
+            'id': 'run-cls', 'type': 1, 'classId': 'godmode', 'difficulty': 1, 'score': 100, 'turn': 5,
+        })
+        self.assertEqual(err, 'invalid_class_id')
+
+    def test_merge_profile_is_monotonic(self):
+        user = {'tg_id': 77, 'display_name': 'Игрок', 'username': 'player'}
+        existing = {
+            '_id': 77,
+            'tg_id': 77,
+            'class_levels': {'adventurer': 3, 'mage': 5, 'rogue': 2},
+            'achievements_progress': {'1': 100, '10': 50},
+            'classes_stats': {'mage': {'games': 4, 'kills': 120, 'best': [3200, 1500, 0]}},
+            'class_configs': {'mage': {'race': 'Elf'}},
+            'trophy_remaining': 12,
+            'client_updated_at': 2000,
+        }
+        incoming = {
+            'class_levels': {'adventurer': 1, 'mage': 2, 'paladin': 4},
+            'achievements_progress': {'1': 20, '10': 100, '76': 100},
+            'classes_stats': {'mage': {'games': 2, 'kills': 200, 'best': [1000, 4100, 900]}},
+            'class_configs': {'paladin': {'race': 'Human'}},
+            'trophy_remaining': 8,
+            'client_updated_at': 3000,
+        }
+        merged = raid_api.merge_raid_profile(existing, incoming, user, now_ms=4000)
+        self.assertEqual(merged['class_levels']['adventurer'], 3)
+        self.assertEqual(merged['class_levels']['mage'], 5)
+        self.assertEqual(merged['class_levels']['rogue'], 2)
+        self.assertEqual(merged['class_levels']['paladin'], 4)
+        self.assertEqual(merged['achievements_progress']['1'], 100)
+        self.assertEqual(merged['achievements_progress']['10'], 100)
+        self.assertEqual(merged['achievements_progress']['76'], 100)
+        self.assertEqual(merged['classes_stats']['mage'], {'games': 4, 'kills': 200, 'best': [3200, 4100, 900]})
+        self.assertEqual(merged['trophy_remaining'], 8)
+        self.assertIn('mage', merged['class_configs'])
+        self.assertIn('paladin', merged['class_configs'])
+
+
+class RaidHttpApiTests(AioHTTPTestCase):
+    async def get_application(self):
+        self.fake_db = make_fake_db()
+        app = web.Application()
+        raid_api.register_raid_routes(app, self.fake_db, bot_token=TEST_BOT_TOKEN)
+        return app
+
+    async def test_health_and_cors(self):
+        resp = await self.client.get(
+            '/api/raid/health',
+            headers={'Origin': 'https://boozygrimm.github.io'},
+        )
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(resp.headers.get('Access-Control-Allow-Origin'), 'https://boozygrimm.github.io')
+        data = await resp.json()
+        self.assertTrue(data['ok'])
+
+        # Disallowed origin gets no ACAO header
+        bad_resp = await self.client.get(
+            '/api/raid/health',
+            headers={'Origin': 'https://evil.example'},
+        )
+        self.assertIsNone(bad_resp.headers.get('Access-Control-Allow-Origin'))
+
+        # Preflight OPTIONS
+        opt = await self.client.options(
+            '/api/raid/runs',
+            headers={'Origin': 'https://boozygrimm.github.io'},
+        )
+        self.assertEqual(opt.status, 204)
+        self.assertEqual(opt.headers.get('Access-Control-Allow-Origin'), 'https://boozygrimm.github.io')
+
+    async def test_profile_sync_backfill_runs_and_leaderboard_end_to_end(self):
+        # Unauthorized requests fail cleanly
+        unauth = await self.client.get('/api/raid/profile')
+        self.assertEqual(unauth.status, 401)
+
+        auth1 = {'Authorization': f'tma {build_init_data(101, first_name="Алиса", last_name="", username="alice")}'}
+        auth2 = {'Authorization': f'tma {build_init_data(202, first_name="Боб", last_name="", username="bob")}'}
+
+        # Initial empty profile
+        p0 = await (await self.client.get('/api/raid/profile', headers=auth1)).json()
+        self.assertTrue(p0['ok'])
+        self.assertIsNone(p0['profile'])
+
+        # Sync profile + backfill one historical run
+        sync_resp = await self.client.post(
+            '/api/raid/profile/sync',
+            headers=auth1,
+            json={
+                'class_levels': {'adventurer': 2, 'mage': 3},
+                'achievements_progress': {'1': 100, '76': 100},
+                'trophy_remaining': 14,
+                'client_updated_at': 1000,
+                'backfill_runs': [
+                    {
+                        'id': 'alice-run-1', 'type': 1, 'classId': 'mage', 'difficulty': 1,
+                        'score': 3500, 'turn': 180, 'kills': 60, 'xp': 600, 'gold': 700, 'upgrade': 500,
+                    }
+                ],
+            },
+        )
+        self.assertEqual(sync_resp.status, 200)
+        sync_data = await sync_resp.json()
+        self.assertEqual(sync_data['backfill_imported'], 1)
+        self.assertEqual(sync_data['profile']['class_levels']['mage'], 3)
+
+        # Duplicate run submission is idempotent
+        dup = await self.client.post(
+            '/api/raid/runs',
+            headers=auth1,
+            json={
+                'id': 'alice-run-1', 'type': 1, 'classId': 'mage', 'difficulty': 1,
+                'score': 3500, 'turn': 180, 'kills': 60, 'xp': 600, 'gold': 700, 'upgrade': 500,
+            },
+        )
+        dup_data = await dup.json()
+        self.assertTrue(dup_data['duplicate'])
+        self.assertEqual(dup_data['rank'], 1)
+
+        # Second player posts a higher score
+        bob_run = await self.client.post(
+            '/api/raid/runs',
+            headers=auth2,
+            json={
+                'id': 'bob-run-1', 'type': 1, 'classId': 'paladin', 'difficulty': 1,
+                'score': 5200, 'turn': 250, 'kills': 110, 'xp': 900, 'gold': 1100, 'upgrade': 800, 'won': True,
+            },
+        )
+        bob_data = await bob_run.json()
+        self.assertEqual(bob_run.status, 200)
+        self.assertFalse(bob_data['duplicate'])
+        self.assertTrue(bob_data['is_new_best'])
+        self.assertEqual(bob_data['rank'], 1)
+        self.assertEqual(bob_data['total_players'], 2)
+
+        # Bob posts a lower run — leaderboard keeps only Bob's best single run
+        await self.client.post(
+            '/api/raid/runs',
+            headers=auth2,
+            json={
+                'id': 'bob-run-2', 'type': 1, 'classId': 'rogue', 'difficulty': 1,
+                'score': 1200, 'turn': 70, 'kills': 20, 'xp': 200, 'gold': 300, 'upgrade': 200,
+            },
+        )
+
+        # Public leaderboard with Alice's auth returns both entries and Alice as `me` at rank 2
+        lb = await (await self.client.get('/api/raid/leaderboard?category=1&limit=50', headers=auth1)).json()
+        self.assertEqual(lb['total_players'], 2)
+        self.assertEqual(len(lb['entries']), 2)
+        self.assertEqual(lb['entries'][0]['display_name'], 'Боб')
+        self.assertEqual(lb['entries'][0]['score'], 5200)
+        self.assertEqual(lb['entries'][1]['display_name'], 'Алиса')
+        self.assertTrue(lb['entries'][1]['is_me'])
+        self.assertEqual(lb['me']['rank'], 2)
+        self.assertEqual(lb['me']['score'], 3500)
+
+
+class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_raid_command_private_and_group(self):
+        private_msg = SimpleNamespace(
+            chat=SimpleNamespace(type='private', id=555),
+            from_user=SimpleNamespace(id=555),
+            bot=None,
+            answer=AsyncMock(),
+        )
+        await raid_public.cmd_raid(private_msg)
+        self.assertTrue(private_msg.answer.await_count == 1)
+        text = private_msg.answer.await_args.args[0]
+        markup = private_msg.answer.await_args.kwargs['reply_markup']
+        self.assertIn('открытой бете', text)
+        self.assertIn('облаке', text)
+        self.assertIsNotNone(markup.inline_keyboard[0][0].web_app)
+        self.assertIn('telegram=1', markup.inline_keyboard[0][0].web_app.url)
+
+        group_msg = SimpleNamespace(
+            chat=SimpleNamespace(type='supergroup', id=-100123),
+            from_user=SimpleNamespace(id=555),
+            bot=SimpleNamespace(get_me=AsyncMock(return_value=SimpleNamespace(username='expert_test_bot'))),
+            answer=AsyncMock(),
+        )
+        await raid_public.cmd_raid(group_msg)
+        group_markup = group_msg.answer.await_args.kwargs['reply_markup']
+        self.assertEqual(group_markup.inline_keyboard[0][0].url, 'https://t.me/expert_test_bot?start=raid')
+
+    async def test_raid_top_command_and_callback(self):
+        fake_db = make_fake_db()
+        await raid_api.upsert_raid_run(
+            fake_db,
+            {'tg_id': 10, 'display_name': 'Чемпион', 'username': 'champ'},
+            {
+                'history_id': 'c1', 'category': 1, 'class_id': 'paladin', 'difficulty': 1,
+                'score': 6400, 'turn': 300, 'kills': 130, 'xp': 1200, 'gold': 1100,
+                'upgrade': 900, 'won': True, 'skills': [], 'pretzel': None, 'finished_at': 1_700_000_000_000,
+            },
+        )
+        msg = SimpleNamespace(
+            text='/raid_top',
+            from_user=SimpleNamespace(id=10),
+            answer=AsyncMock(),
+        )
+        with patch.object(raid_public, 'db', fake_db):
+            await raid_public.cmd_raid_top(msg)
+        out = msg.answer.await_args.args[0]
+        self.assertIn('Чемпион', out)
+        self.assertIn('6 400', out)
+        self.assertIn('Паладин', out)
+        self.assertIn('(ты)', out)
+        markup = msg.answer.await_args.kwargs['reply_markup']
+        self.assertEqual(len(markup.inline_keyboard), 2)
+        self.assertEqual(len(markup.inline_keyboard[0]) + len(markup.inline_keyboard[1]), 6)
+
+        cb_msg = SimpleNamespace(edit_text=AsyncMock(), answer=AsyncMock())
+        cb = SimpleNamespace(
+            data='raid_top:4',
+            from_user=SimpleNamespace(id=10),
+            message=cb_msg,
+            answer=AsyncMock(),
+        )
+        with patch.object(raid_public, 'db', fake_db):
+            await raid_public.cb_raid_top(cb)
+        self.assertIn('Спринт', cb_msg.edit_text.await_args.args[0])
+        self.assertTrue(cb.answer.await_count == 1)
+
+
+if __name__ == '__main__':
+    unittest.main()
