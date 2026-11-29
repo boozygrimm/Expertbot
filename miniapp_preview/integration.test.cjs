@@ -3195,7 +3195,7 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Оптимизация всей графики: WebP/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Большая сушка графики: ещё не легендарный DOOM/);
     assert.match(doc.querySelector('#updates-history').textContent, /77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде»/);
     assert.match(doc.querySelector('#updates-history').textContent, /Дорогие плитки и глянцевые значки пассивов\/изъянов/);
     assert.match(doc.querySelector('#updates-history').textContent, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
