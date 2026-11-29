@@ -83,6 +83,7 @@ def bundle_js() -> str:
             '--target=es2020',
             '--charset=utf8',
         ],
+        cwd=str(ROOT),
         check=True,
         capture_output=True,
         text=True,

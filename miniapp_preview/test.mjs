@@ -9,6 +9,7 @@ import { buildSync } from 'esbuild';
 const RAID_RAW_SOURCES = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort().map(f => readFileSync(new URL('./src/' + f, import.meta.url), 'utf8')).join('\n');
 const RAID_BUNDLED_JS = buildSync({
   entryPoints: [fileURLToPath(new URL('./src/main.js', import.meta.url))],
+  absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
   bundle: true,
   format: 'iife',
   target: 'es2020',

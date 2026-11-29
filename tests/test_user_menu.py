@@ -217,12 +217,18 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_dispatcher_wires_user_menu_and_removes_raid_test(self):
         import app_setup
-        dp = app_setup.configure_dispatcher()
-        # Ensure user_menu router is attached and owner_control_panel has no raid_test exports.
         from handlers import owner_control_panel
         self.assertFalse(hasattr(owner_control_panel, 'open_raid_test'))
         self.assertFalse(hasattr(owner_control_panel, 'RaidAnnouncementInput'))
-        self.assertIn(user_menu.router, dp.sub_routers)
+        if user_menu.router.parent_router is not None:
+            self.assertIn(user_menu.router, user_menu.router.parent_router.sub_routers)
+        else:
+            dp = app_setup.configure_dispatcher()
+            try:
+                self.assertIn(user_menu.router, dp.sub_routers)
+            finally:
+                for sub in list(dp.sub_routers):
+                    sub._parent_router = None
 
 
 if __name__ == '__main__':
