@@ -314,10 +314,15 @@ async def receive_video(message: types.Message, state: FSMContext, data: dict) -
     token = secrets.token_hex(16)
     now = datetime.now(timezone.utc)
     await db.db.owner_video_confirmations.delete_many({'expires_at': {'$lt': now}})
+    reply_to_id = data.get('reply_to_message_id')
+    if type(reply_to_id) is not int or reply_to_id <= 0:
+        reply_to_id = None
     confirmation = {'_id': token, 'owner_id': message.from_user.id,
         'chat_id': data['chat_id'], 'title': title, 'mode': mode, 'file_id': file_id,
         'caption': caption, 'stage': 'ready', 'expires_at': now + timedelta(minutes=15),
         'cleanup_ids': cleanup_ids}
+    if reply_to_id:
+        confirmation['reply_to_message_id'] = reply_to_id
     if converted_info:
         confirmation.update(converted_info)
     await db.db.owner_video_confirmations.insert_one(confirmation)
@@ -325,12 +330,13 @@ async def receive_video(message: types.Message, state: FSMContext, data: dict) -
     b.button(text='✅ Отправить в этот чат', callback_data=f'ovideo:send:{token}')
     b.button(text='❌ Отмена', callback_data=f'ovideo:cancel:{token}')
     label = 'кружком' if mode == 'note' else 'обычным видео'
+    reply_note = f'\n↩️ Ответом на сообщение #{reply_to_id}' if reply_to_id else ''
     warning = '\nПодпись в кружок не добавляется.' if mode == 'note' and message.caption else ''
     if converted_info:
         warning += '\nПредпросмотр выше — обычное видео; в группе оно будет кружком.'
     shown_caption = ('\nПодпись: ' + caption if caption else '\nБез подписи.') if mode == 'video' else ''
     await message.answer(f'Отправить {label} от имени бота в группу «{title}» (ID {data["chat_id"]})?'
-                         + shown_caption + warning + '\nПроверь видео и чат. Это увидят участники группы.',
+                         + reply_note + shown_caption + warning + '\nПроверь видео и чат. Это увидят участники группы.',
                          reply_markup=_buttons(b), parse_mode=None)
 
 
@@ -363,7 +369,7 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
             title = await _group(bot, chat_id)
             if op == 'chat':
                 b = InlineKeyboardBuilder()
-                b.button(text='📝 Текст / Фото / GIF', callback_data=f'opost:compose:{chat_id}')
+                b.button(text='📝 Текст / Фото / Видео / GIF', callback_data=f'opost:compose:{chat_id}')
                 b.button(text='↩️ Ответом на сообщение', callback_data=f'opost:reply:{chat_id}')
                 b.button(text='🎬 Обычное видео', callback_data=f'ovideo:format:{chat_id}:video')
                 b.button(text='⭕ Кружок', callback_data=f'ovideo:format:{chat_id}:note')
@@ -374,8 +380,8 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
                     f'✉️ Сообщение в группу «{title}» (ID {chat_id})\n'
                     'Пульт › Сообщение в чат › Выбор формата\n\n'
                     'Выбери, что отправить от имени бота:\n'
-                    '• 📝 Текст / Фото / GIF — текст (с форматированием), картинка, GIF, стикер или голосовое\n'
-                    '• ↩️ Ответом на сообщение — ответить по ссылке на конкретное сообщение в группе\n'
+                    '• 📝 Текст / Фото / Видео / GIF — текст (с форматированием), картинка, видео, кружок, GIF, стикер или голосовое\n'
+                    '• ↩️ Ответом на сообщение — ответить по ссылке на конкретное сообщение в группе (любой формат, включая видео и кружок)\n'
                     '• 🎬 Обычное видео — видео с подписью или без\n'
                     '• ⭕ Кружок — готовый кружок или автоконвертация из видео',
                     reply_markup=_buttons(b), parse_mode=None,
@@ -391,6 +397,28 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
                       + 'Публикация — только после отдельного подтверждения.')
             await tools.ask(callback, state, 'owner_send_video', prompt, chat_id=chat_id, mode=mode)
             return await cleanup_bot_messages(bot, callback.message.chat.id, [callback.message.message_id])
+        if op in ('reply_note', 'reply_video') and len(parts) == 4 and parts[3].isascii() and parts[3].isdigit():
+            chat_id = int(parts[2])
+            reply_msg_id = int(parts[3])
+            if not 1 <= reply_msg_id <= 2**31 - 1:
+                raise ValueError('Некорректный ID сообщения')
+            title = await _group(bot, chat_id)
+            mode = 'note' if op == 'reply_note' else 'video'
+            async with tools._input_lock:
+                previous = await state.get_data()
+            prev_post_msgs = list(previous.get('post_bot_messages') or []) if isinstance(previous, dict) else []
+            prompt = (
+                f'Группа «{title}» (ID {chat_id}).\n'
+                f'↩️ Ответом на сообщение #{reply_msg_id}\n\n'
+                + ('Пришли видео, кружок или MP4-файл — бот обрежет и отправит его кружком ответом на выбранное сообщение. '
+                   'До 60 секунд и до 20 МБ при преобразовании; подписи у кружка нет. ' if mode == 'note' else
+                   'Пришли видео или MP4-файл — бот отправит его ответом на выбранное сообщение. ')
+                + 'Публикация — только после отдельного подтверждения.'
+            )
+            await tools.ask(callback, state, 'owner_send_video', prompt,
+                            chat_id=chat_id, mode=mode, reply_to_message_id=reply_msg_id)
+            return await cleanup_bot_messages(bot, callback.message.chat.id,
+                                              prev_post_msgs + [callback.message.message_id])
         if op not in ('send', 'cancel') or len(parts) != 3 or len(parts[2]) != 32 or any(c not in '0123456789abcdef' for c in parts[2]):
             raise ValueError('Неверная кнопка')
         token = parts[2]
@@ -451,21 +479,30 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
                     list(claimed.get('cleanup_ids') or []) + [callback.message.message_id])
                 return await callback.message.answer('Не удалось получить предпросмотр или проверить группу. '
                     'В группу ничего не отправлено. Начни отправку заново.', parse_mode=None)
+        reply_to_id = claimed.get('reply_to_message_id')
+        reply_kwargs = (
+            {'reply_to_message_id': int(reply_to_id)}
+            if isinstance(reply_to_id, int) and not isinstance(reply_to_id, bool) and reply_to_id > 0
+            else {}
+        )
         try:
             if note_payload is not None:
                 sent = await bot.send_video_note(chat_id=chat_id,
                     video_note=types.BufferedInputFile(note_payload, filename='note.mp4'),
-                    length=owner_video_media.SIZE, duration=claimed['duration'])
+                    length=owner_video_media.SIZE, duration=claimed['duration'],
+                    **reply_kwargs)
             elif claimed['mode'] == 'note':
-                sent = await bot.send_video_note(chat_id=chat_id, video_note=claimed['file_id'])
+                sent = await bot.send_video_note(chat_id=chat_id, video_note=claimed['file_id'], **reply_kwargs)
             else:
                 sent = await bot.send_video(chat_id=chat_id, video=claimed['file_id'],
-                                            caption=claimed.get('caption') or None, parse_mode=None)
+                                            caption=claimed.get('caption') or None, parse_mode=None,
+                                            **reply_kwargs)
         except (TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter):
             await db.db.owner_video_confirmations.update_one({'_id': token, 'stage': 'sending'}, {'$set': {'stage': 'failed'}, '$unset': {'file_id': '', 'caption': '', 'sha256': '', 'size': '', 'duration': '', 'delivery': ''}})
             await cleanup_bot_messages(bot, callback.message.chat.id,
                 list(claimed.get('cleanup_ids') or []) + [callback.message.message_id])
-            return await callback.message.answer('Telegram не принял видео. Проверь права бота, формат и ограничения Telegram; повтор возможен только через новую отправку.', parse_mode=None)
+            hint = ' (возможно, исходное сообщение удалено или не хватает прав бота)' if reply_kwargs else ''
+            return await callback.message.answer(f'Telegram не принял видео{hint}. Проверь права бота, формат и ограничения Telegram; повтор возможен только через новую отправку.', parse_mode=None)
         except Exception as exc:
             logger.warning('Результат отправки видео неизвестен: %s', type(exc).__name__)
             await db.db.owner_video_confirmations.update_one({'_id': token, 'stage': 'sending'}, {'$set': {'stage': 'uncertain'}, '$unset': {'file_id': '', 'caption': '', 'sha256': '', 'size': '', 'duration': '', 'delivery': ''}})
