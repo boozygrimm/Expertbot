@@ -121,6 +121,18 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
             await user_menu.cmd_start_private_hub(start_msg, self.state)
             self.assertIn('Главное меню', start_msg.answer.await_args.args[0])
 
+    async def test_private_menu_respects_saved_raid_language(self):
+        await self.fake_db.settings.insert_one({'setting': 'raid_lang', 'user_id': 777, 'value': 'en'})
+        with patch('handlers.raid_public.db', self.fake_db), \
+                patch('handlers.feedback.maybe_send_feedback_nudge', AsyncMock(return_value=False)):
+            msg = self._private_message('/menu', user_id=777)
+            await user_menu.cmd_menu(msg, self.state)
+            markup = msg.answer.await_args.kwargs['reply_markup']
+            web_apps = [b for b in _all_buttons(markup) if b.web_app is not None]
+            self.assertEqual(len(web_apps), 1)
+            self.assertEqual(web_apps[0].text, '⚔️ Play RAID: Magic of Steel')
+            self.assertIn('lang=en', web_apps[0].web_app.url)
+
     async def test_group_menu_renders_raid_deeplink_and_top(self):
         msg = SimpleNamespace(
             text='/menu',
