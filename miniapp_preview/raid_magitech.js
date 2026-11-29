@@ -1855,7 +1855,7 @@
     if (slot === 'shield') return raidShieldTexture('equipment-glyph', item);
     return `<svg class="equipment-glyph" viewBox="0 0 32 34" fill="none" stroke="#c7b57e" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">${RAID_EQUIPMENT_SHAPES[slot] || RAID_EQUIPMENT_SHAPES.shield}</svg>`;
   }
-  function raidAchievementAvailable(id) { return ![45, 70, 71].includes(id); }
+  function raidAchievementAvailable(id) { return id !== 45; }
 
   const RAID_MODE_INFO = Object.freeze({
     classic: {
@@ -2381,7 +2381,7 @@
       state[key] = value;
     }
     saveCheck(!!classDefinition(state.classId) && ['classic', 'sprint', 'pretzel'].includes(state.mode));
-    saveNumber(state.difficulty, 0, 2, true); saveNumber(state.seed, 0, 0xffffffff, true);
+    saveNumber(state.difficulty, 0, 3, true); saveNumber(state.seed, 0, 0xffffffff, true);
     saveNumber(state.turn, 0, 1e12, true); saveNumber(state.trophyRemaining, 0, 30, true);
     saveCheck(!state.over && !state.won && state.scrollPolicy === 'classic-memory-v1');
     saveConfig(state.classConfig, state.classId, retuning); readHistoryId(state.historyId); readPretzelStats(state.pretzelStats);
@@ -2786,7 +2786,7 @@
   // terminal checkpoint idempotent; they are not a cross-tab transaction/lock.
   const RUN_HISTORY_KEY = 'raid:history';
   const RUN_HISTORY_LIMIT = 256 * 1024;
-  const SCORE_TYPES = ['Классика · Лёгкий', 'Классика · Обычный', 'Классика · Сложный', 'Классика · Очень сложный', 'Спринт', 'Крендель'];
+  const SCORE_TYPES = ['Классика · Лёгкий', 'Классика · Обычный', 'Классика · Сложный', 'Классика · Кошмар', 'Спринт', 'Крендель'];
   let HISTORY_NONCE = 0;
   let HISTORY_PENDING = null;
   let HISTORY_FOCUS = null;
@@ -2851,8 +2851,8 @@
     ['Миссия завершена', 'Завершить забег смертью или победой в Спринте. Доступно и на Лёгком; рестарт не считается.'],
     ['Вокруг света', 'Провести цепочку из всех 20 клеток по границе поля.'],
     ['Золотоискатель', 'Одной цепочкой собрать поле из 36 монет без пропущенных стрелой узлов.'],
-    ['Трагический герой', 'На Очень сложном достичь уровня героя 10 с одним пассивом и четырьмя изъянами в замороженной конфигурации забега.'],
-    ['Проще простого', 'На Очень сложном достичь уровня героя 5, не имея ни одного надетого навыка в этот момент.'],
+    ['Трагический герой', 'На «Кошмаре» достичь уровня героя 10 с одним пассивом и четырьмя изъянами в замороженной конфигурации забега.'],
+    ['Проще простого', 'На «Кошмаре» достичь уровня героя 5, не имея ни одного надетого навыка в этот момент.'],
     ['Вооружён и опасен', 'При записи активного забега иметь на одной надетой вещи не менее восьми ненулевых параметров. Предложения магазина не считаются.'],
     ['Собиратель обломков', 'Собрать 100 сломанных клеток. За каждую — 1%; награда ресурсом не нужна.'],
     ['Просто шучу', 'После подтверждённой цепи заполнить более девяти клеток, причём все новые клетки должны занять враги.'],
@@ -2968,23 +2968,23 @@
     const data = readRunHistory()?.data; if (!data) return null;
     const catalog = ACHIEVEMENTS.slice(1).map((entry, index) => ({ id: index + 1, ...entry, available: raidAchievementAvailable(index + 1),
       progress: data.achievements.progress[index + 1] || 0, unlocked: data.achievements.progress[index + 1] === 100 }));
-    return { catalog, unlocked: catalog.filter(entry => entry.unlocked).length, available: 74, total: 77 };
+    return { catalog, unlocked: catalog.filter(entry => entry.unlocked).length, available: 76, total: 77 };
   }
   const HISTORY_SECTION_META = Object.freeze({
     records: {
       title: 'Рекорды',
       icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0V4Zm-3 1h3v3a3 3 0 0 1-3-3Zm16 0h-3v3a3 3 0 0 0 3-3ZM12 13v4m-4 3h8m-6 0 1-3h2l1 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-      rules: '<b>Правила записи:</b> сохраняются по 10 результатов в каждой категории (Лёгкий, Норма, Сложный, Спринт, Крендель). Запись идёт по завершении забега; замена незавершённого забега игрой не считается. Хранится локально в этом браузере.',
+      rules: '<b>Правила записи:</b> сохраняются по 10 результатов в каждой категории (4 сложности классики, Спринт и Крендель). Запись идёт по завершении забега; замена незавершённого забега игрой не считается. Хранится локально в этом браузере.',
     },
     classes: {
       title: 'Статистика мехов',
       icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6.5V12c0 4.5 3 7.6 7 9 4-1.4 7-4.5 7-9V6.5L12 3Zm-3 7.5h6M9.5 14h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-      rules: '<b>Статистика мехов:</b> учитываются только завершённые забеги (включая Лёгкий). Убийства — прямые атаки мечами и стрелами (без Руны, яда и Калечения). Лучшие рекорды показаны для «Нормы» и «Сложного».',
+      rules: '<b>Статистика мехов:</b> учитываются только завершённые забеги (включая Лёгкий). Убийства — прямые атаки мечами и стрелами (без Руны, яда и Калечения). Лучшие рекорды показаны для «Нормы», «Сложного» и «Кошмара».',
     },
     achievements: {
       title: 'Достижения',
       icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.4 5 5.6.7-4.1 3.8 1 5.5L12 15.8l-4.9 2.7 1-5.5L4 9.2l5.6-.7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
-      rules: '<b>Достижения:</b> 74 доступных из 77 каталога (включая Спринт и Крендель; на Лёгком — только «Миссия завершена»). Прогресс копится между забегами до 100% и сохраняется локально.',
+      rules: '<b>Достижения:</b> 76 доступных из 77 каталога (все 4 сложности, Спринт и Крендель; на Лёгком — только «Миссия завершена»). Прогресс копится между забегами до 100% и сохраняется локально.',
     },
   });
   const HISTORY_METRIC_ICONS = Object.freeze({
@@ -2998,7 +2998,7 @@
 
   function renderAchievements(body, progress) {
     const unlockedCount = Object.values(progress).filter(amount => amount === 100).length;
-    const totalAvail = 74;
+    const totalAvail = 76;
     const pct = Math.round((unlockedCount / totalAvail) * 100);
     const overview = document.createElement('div');
     overview.className = 'ach-overview';
@@ -3267,7 +3267,8 @@
           </div>
           <dl class="history-bests">
             <div><dt>Норма</dt><dd>${stats.best[0].toLocaleString('ru-RU')}</dd></div>
-            <div><dt>Сложн.</dt><dd>${stats.best[1].toLocaleString('ru-RU')}</dd></div>
+            <div><dt>Сложный</dt><dd>${stats.best[1].toLocaleString('ru-RU')}</dd></div>
+            <div><dt>Кошмар</dt><dd>${stats.best[2].toLocaleString('ru-RU')}</dd></div>
           </dl>`;
         body.appendChild(card);
       }
@@ -3285,7 +3286,7 @@
         card.dataset.recordId = row.id;
         const headSrc = CLASS_HEAD_ART[row.classId] || CLASS_HEAD_ART.adventurer;
         const rankClass = i < 3 ? ` rank-${i + 1}` : '';
-        const diffTag = type > 3 ? ` · ${['Лёгк.', 'Норма', 'Сложн.', 'Оч. сл.'][row.difficulty] || ''}` : '';
+        const diffTag = type > 3 ? ` · ${['Лёгкий', 'Норма', 'Сложный', 'Кошмар'][row.difficulty] || ''}` : '';
         const badges = [
           row.won ? '<span class="hr-tag hr-tag-win">Победа</span>' : '',
           isLatest ? '<span class="hr-tag hr-tag-new">Новый</span>' : '',
@@ -5102,7 +5103,7 @@
           : `Ход ${S.turn} · Уровень ${h.level} · Очки ${score}`;
     }
     if (el('mode-badge')) {
-      const diffName = ['Лёгкий', 'Обычный', 'Сложный', 'Очень сложный'][S.difficulty || 0];
+      const diffName = ['Лёгкий', 'Обычный', 'Сложный', 'Кошмар'][S.difficulty || 0];
       el('mode-badge').textContent = S.mode === 'sprint'
         ? `⚡ Спринт · ${Math.min(100, S.turn)}/100`
         : S.mode === 'pretzel'
@@ -5245,7 +5246,7 @@
     S.difficulty = S.mode === 'pretzel'
       ? 1
       : Number((diffEl && diffEl.value) || (() => { try { return profileStorage.getItem('raid:difficulty') || '1'; } catch (e) { return '1'; } })());
-    S.difficulty = Math.max(0, Math.min(2, Number.isFinite(S.difficulty) ? S.difficulty : 1));
+    S.difficulty = Math.max(0, Math.min(3, Number.isFinite(S.difficulty) ? S.difficulty : 1));
     try { profileStorage.setItem('raid:mode', S.mode); if (S.mode !== 'pretzel') profileStorage.setItem('raid:difficulty', String(S.difficulty)); } catch (e) {}
     S.classId = getSelectedClassId();
     S.classConfig = getClassConfig(S.classId);
@@ -9212,7 +9213,7 @@
         + `</div>`
       );
     } else {
-      const diffName = ['Лёгкий', 'Нормальный', 'Сложный', 'Очень сложный'][S.difficulty || 0];
+      const diffName = ['Лёгкий', 'Нормальный', 'Сложный', 'Кошмар'][S.difficulty || 0];
       sections.push(
         `<div class="cs-block cs-mode">`
         + `<div class="cs-title"><span>⚔ Не оглядываясь</span><b>${esc(diffName)} · ход ${S.turn}</b></div>`
