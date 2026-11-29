@@ -1,6 +1,7 @@
 // miniapp_preview/src/state_storage.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { profileStorage } from './profile_visuals.js';
+import { langLocale, tData, tx } from './i18n.js';
 import { AFFINITY_RULES, BASE_DURABILITY, BASE_PIERCING, BOSS_EVERY_TURNS, BOSS_KEY, CELL_COUNT, CLASSES, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ELEMENTAL_RULES, GOLD_PER_COIN, HP_PER_SHIELD_ARMOR, ITEM_KEYS, ITEM_SLOTS, RACE_INFO, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_RULES, RUN_REGION, SHIELD_UPGRADE_POINTS, SKILL_BY_ID, SPECIAL_SKULL_KEYS, START_HP, START_MAX_ARMOR, STATS, XP_PER_SKULL, activeSkillDefinitions, applyRaidRegion, classDefinition, classLevelOf, defaultClassConfig, describeUpgradeOffer, itemSlotById, itemValue, raidAchievementAvailable, rollWeaponElement, runPilotAffinity, runSaveVersion, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RUN_REGION } from './config_data.js';
 import { closeRunHistory, enqueueCloudRun, openRunHistory, renderRunHistory, scheduleCloudProfileSync } from './cloud_api.js';
 import { ORB_ELEMENTS, canChainSelect, interiorCells, orbElementIndex, renderBoard, renderChainTip, resetOrbPresentation, runScore } from './board_combat.js';
@@ -518,14 +519,14 @@ export function saveStatus(state, message) {
   }
 }
 export function formatRunProgressShort(mode, turn) {
-  return mode === 'sprint' ? `${turn}/100` : `х.${turn}`;
+  return mode === 'sprint' ? `${turn}/100` : tx('х.{turn}', 'saveShortTurn', { turn });
 }
 export function formatSavedSummaryText() {
   const active = RUN_SAVE_MODES.map(m => MODE_SLOTS[m]).filter(Boolean);
-  if (!active.length) return 'Сохранённого забега пока нет.';
-  if (active.length === 1) return `Забег сохранён на устройстве · ход ${active[0].state.turn}.`;
+  if (!active.length) return tx('Сохранённого забега пока нет.', 'saveEmpty');
+  if (active.length === 1) return tx('Забег сохранён на устройстве · ход {turn}.', 'saveOne', { turn: active[0].state.turn });
   const parts = active.map(d => `${MODE_RESUME_META[normalizeRunMode(d.state.mode)].icon} ${formatRunProgressShort(d.state.mode, d.state.turn)}`);
-  return `Сохранено забегов: ${active.length} (${parts.join(' · ')}).`;
+  return tx('Сохранено забегов: {n} ({parts}).', 'saveMany', { n: active.length, parts: parts.join(' · ') });
 }
 export function syncPrimarySavedRun(preferredMode = null) {
   let pickMode = null;
@@ -548,7 +549,7 @@ export function readRunSlot(mode = null) {
   const rawByMode = {};
   for (const m of RUN_SAVE_MODES) {
     try { rawByMode[m] = profileStorage.getItem(runSaveKeyForMode(m)); }
-    catch (e) { saveStatus('unavailable', 'Хранилище браузера недоступно. Продолжить после закрытия страницы не получится.'); return false; }
+    catch (e) { saveStatus('unavailable', tx('Хранилище браузера недоступно. Продолжить после закрытия страницы не получится.', 'saveUnavailable')); return false; }
   }
   const prevSlots = { ...MODE_SLOTS };
   for (const m of RUN_SAVE_MODES) {
@@ -592,13 +593,13 @@ export function readRunSlot(mode = null) {
   syncPrimarySavedRun(reqMode);
   LEGACY_RUN_REGION = !!SAVED_RUN?._legacyRegion;
   if (invalidRequested && !SAVED_RUN) {
-    saveStatus('invalid', 'Сохранение повреждено или создано несовместимой версией. Оно не загружено; можно начать новый забег.');
+    saveStatus('invalid', tx('Сохранение повреждено или создано несовместимой версией. Оно не загружено; можно начать новый забег.', 'saveInvalid'));
     return false;
   }
   const anyActive = RUN_SAVE_MODES.some(m => !!MODE_SLOTS[m]);
   saveStatus(anyActive ? 'saved' : (hadInvalid ? 'invalid' : 'empty'),
     anyActive ? formatSavedSummaryText()
-      : (hadInvalid ? 'Сохранение повреждено или создано несовместимой версией. Оно не загружено; можно начать новый забег.' : 'Сохранённого забега пока нет.'));
+      : (hadInvalid ? tx('Сохранение повреждено или создано несовместимой версией. Оно не загружено; можно начать новый забег.', 'saveInvalid') : tx('Сохранённого забега пока нет.', 'saveEmpty')));
   return !invalidRequested || !!SAVED_RUN;
 }
 export function ownsRunSlot(mode = S?.mode || ACTIVE_SAVE_MODE) {
@@ -609,7 +610,7 @@ export function ownsRunSlot(mode = S?.mode || ACTIVE_SAVE_MODE) {
     const current = profileStorage.getItem(key);
     if (MODE_BASES[m] !== undefined && current !== MODE_BASES[m]) {
       SAVE_CONFLICT = true;
-      saveStatus('conflict', 'Сохранение изменено в другой вкладке. Эта вкладка приостановлена: обнови страницу, чтобы продолжить актуальный забег.');
+      saveStatus('conflict', tx('Сохранение изменено в другой вкладке. Эта вкладка приостановлена: обнови страницу, чтобы продолжить актуальный забег.', 'saveConflict'));
       return false;
     }
     if (MODE_BASES[m] === undefined) MODE_BASES[m] = current;
@@ -633,7 +634,7 @@ export function saveRun() {
     raw = S.over ? JSON.stringify({ format: 'lunapark-raid-magitech-run', version: runSaveVersion(), status: 'finished', record: FINISHED_RECORD }) : encodeRunSave();
     decoded = decodeRunSave(raw);
   } catch (e) {
-    saveStatus('invalid', 'Текущая точка не записана: состояние не прошло проверку. Предыдущее корректное сохранение не изменено.');
+    saveStatus('invalid', tx('Текущая точка не записана: состояние не прошло проверку. Предыдущее корректное сохранение не изменено.', 'saveInvalidPoint'));
     return false;
   }
   try {
@@ -659,7 +660,7 @@ export function saveRun() {
     const anyActive = RUN_SAVE_MODES.some(modeKey => !!MODE_SLOTS[modeKey]);
     saveStatus(anyActive ? 'saved' : 'empty',
       MODE_SLOTS[m] ? formatSavedSummaryText()
-        : (anyActive ? formatSavedSummaryText() : 'Забег завершён. Активного сохранения нет.'));
+        : (anyActive ? formatSavedSummaryText() : tx('Забег завершён. Активного сохранения нет.', 'saveRunFinished')));
     if (S.over) recordFinishedRun(FINISHED_RECORD);
     else { rememberAchievementProgress(); flushAchievementProgress(); }
     return true;
@@ -667,7 +668,7 @@ export function saveRun() {
     // Small tombstones/removal usually still work when a large write hits the
     // quota. Never leave a pre-death or pre-trophy checkpoint looking current.
     try { profileStorage.removeItem(key); MODE_BASES[m] = null; MODE_SLOTS[m] = null; syncPrimarySavedRun(); } catch (ignored) {}
-    saveStatus('unavailable', 'Не удалось сохранить забег. Разреши локальное хранилище и освободи место; до успешной записи не закрывай страницу.');
+    saveStatus('unavailable', tx('Не удалось сохранить забег. Разреши локальное хранилище и освободи место; до успешной записи не закрывай страницу.', 'saveWriteFail'));
     if (S.over) recordFinishedRun(FINISHED_RECORD);
     else { rememberAchievementProgress(); flushAchievementProgress(); }
     return false;
@@ -919,7 +920,7 @@ export function mergeAchievementProgress(data, id, earned) {
 }
 export function flushAchievementProgress() {
   if (!ACHIEVEMENT_PENDING.size) return true;
-  if (!ownsRunSlot()) { historyStatus('conflict', 'Достижения не записаны: сохранение изменилось в другой вкладке. Обнови страницу.'); return false; }
+  if (!ownsRunSlot()) { historyStatus('conflict', tx('Достижения не записаны: сохранение изменилось в другой вкладке. Обнови страницу.', 'achConflictTab')); return false; }
   const stored = readRunHistory(); if (!stored) return false;
   const data = stored.data, before = { ...data.achievements.progress };
   let changed = false;
@@ -929,20 +930,22 @@ export function flushAchievementProgress() {
       data.revision++;
       const raw = JSON.stringify(data); decodeRunHistory(raw);
       if (profileStorage.getItem(RUN_HISTORY_KEY) !== stored.raw) {
-        historyStatus('conflict', 'История изменилась в другой вкладке. Нажми «Повторить запись»; прогресс пока остаётся в сохранении забега.'); return false;
+        historyStatus('conflict', tx('История изменилась в другой вкладке. Нажми «Повторить запись»; прогресс пока остаётся в сохранении забега.', 'achConflictRetry')); return false;
       }
       profileStorage.setItem(RUN_HISTORY_KEY, raw);
     }
     ACHIEVEMENT_PENDING.clear(); announceAchievements(before, data.achievements.progress);
-    if (!HISTORY_PENDING) historyStatus('saved', 'Достижения сохранены в этом браузере.');
+    if (!HISTORY_PENDING) historyStatus('saved', tx('Достижения сохранены в этом браузере.', 'achSaved'));
     return true;
-  } catch (e) { historyStatus('unavailable', 'Достижения пока не записаны в профиль. Разреши хранилище и нажми «Повторить запись». До этого не заменяй сохранённый забег.'); return false; }
+  } catch (e) { historyStatus('unavailable', tx('Достижения пока не записаны в профиль. Разреши хранилище и нажми «Повторить запись». До этого не заменяй сохранённый забег.', 'achUnavailable')); return false; }
 }
 export function announceAchievements(before, after) {
   const unlocked = Object.keys(after).filter(id => after[id] === 100 && before[id] !== 100);
   const node = el('achievement-notice'); if (!unlocked.length || !node) return;
   clearTimeout(ACHIEVEMENT_TIMER);
-  node.textContent = 'Достижение: ' + unlocked.slice(0, 2).map(id => ACHIEVEMENTS[id].title).join(' · ') + (unlocked.length > 2 ? ` · ещё ${unlocked.length - 2}` : '');
+  const list = unlocked.slice(0, 2).map(id => ACHIEVEMENTS[id].title).join(' · ');
+  const more = unlocked.length > 2 ? tx(' · ещё {n}', 'achToastMore', { n: unlocked.length - 2 }) : '';
+  node.textContent = tx('Достижение: {list}{more}', 'achToast', { list, more });
   node.hidden = false;
   ACHIEVEMENT_TIMER = setTimeout(() => { node.hidden = true; }, 5000);
 }
@@ -989,7 +992,7 @@ export function renderAchievements(body, progress) {
   const pct = Math.round((unlockedCount / totalAvail) * 100);
   const overview = document.createElement('div');
   overview.className = 'ach-overview';
-  overview.innerHTML = `<div class="ach-overview-row"><span class="ach-overview-label">Открыто <strong>${unlockedCount}</strong> из ${totalAvail}</span><span class="ach-overview-pct">${pct}%</span></div><div class="ach-overview-bar" aria-hidden="true"><span style="width:${pct}%"></span></div>`;
+  overview.innerHTML = `<div class="ach-overview-row"><span class="ach-overview-label">${tx('Открыто <strong>{unlocked}</strong> из {total}', 'achOverview', { unlocked: unlockedCount, total: totalAvail })}</span><span class="ach-overview-pct">${pct}%</span></div><div class="ach-overview-bar" aria-hidden="true"><span style="width:${pct}%"></span></div>`;
   body.appendChild(overview);
   const filter = el('achievement-filter')?.value || 'all';
   let shown = 0;
@@ -1012,12 +1015,12 @@ export function renderAchievements(body, progress) {
     title.textContent = entry.title;
     const status = document.createElement('span');
     status.className = 'achievement-progress';
-    status.textContent = !available ? 'Скрыто' : amount === 100 ? '100%' : `${amount}%`;
+    status.textContent = !available ? tx('Скрыто', 'achHidden') : amount === 100 ? '100%' : `${amount}%`;
     head.append(title, status);
     const description = document.createElement('p');
     description.className = 'ach-desc';
     description.textContent = !available
-      ? (id === 45 ? 'Условие не подтверждено в этой сборке.' : entry.description + ' (требуется 4-я сложность)')
+      ? (id === 45 ? tx('Условие не подтверждено в этой сборке.', 'achUnconfirmed') : tx('{desc} (требуется 4-я сложность)', 'achNeedsNightmare', { desc: entry.description }))
       : entry.description;
     content.append(head, description);
     if (available) {
@@ -1030,12 +1033,12 @@ export function renderAchievements(body, progress) {
   });
   if (!shown) {
     const empty = document.createElement('div'); empty.className = 'history-empty';
-    empty.innerHTML = '<span class="history-empty-ico" aria-hidden="true">◇</span><p>В этом фильтре пока нет достижений.</p>';
+    empty.innerHTML = `<span class="history-empty-ico" aria-hidden="true">◇</span><p>${tx('В этом фильтре пока нет достижений.', 'achFilterEmpty')}</p>`;
     body.appendChild(empty);
   }
 }
 export function openHistorySection(value) {
-  if (S?.resolving || S?.pendingModal && S.pendingModal !== 'gameover') { flash('Сначала заверши ход и выбор наград'); return false; }
+  if (S?.resolving || S?.pendingModal && S.pendingModal !== 'gameover') { flash(tx('Сначала заверши ход и выбор наград', 'finishTurnFirst')); return false; }
   const section = el('history-section'); if (!section) return false;
   section.value = value;
   if (HISTORY_OPEN) { renderRunHistory(); return true; }
@@ -1133,8 +1136,17 @@ export function historyStatus(state, message) {
   for (const id of ['picker-history-status', 'history-status', 'run-history-status', 'progress-status']) {
     const node = el(id); if (!node) continue;
     const achievements = el('history-section')?.value === 'achievements';
-    const short = achievements ? { saved: 'Прогресс сохранён.', empty: 'Пока ничего не открыто.', unavailable: 'Прогресс пока не записан. Разреши хранилище и повтори запись.', conflict: 'История изменилась в другой вкладке. Повтори запись или обнови страницу.', invalid: 'История повреждена или несовместима. Она не перезаписана.' }[state]
-      : { saved: 'История сохранена.', empty: 'Рекордов пока нет.' }[state];
+    const short = achievements ? {
+      saved: tx('Прогресс сохранён.', 'histShortAchSaved'),
+      empty: tx('Пока ничего не открыто.', 'histShortAchEmpty'),
+      unavailable: tx('Прогресс пока не записан. Разреши хранилище и повтори запись.', 'histShortAchUnavail'),
+      conflict: tx('История изменилась в другой вкладке. Повтори запись или обнови страницу.', 'histShortAchConflict'),
+      invalid: tx('История повреждена или несовместима. Она не перезаписана.', 'histShortAchInvalid'),
+    }[state]
+      : {
+        saved: tx('История сохранена.', 'histShortSaved'),
+        empty: tx('Рекордов пока нет.', 'histShortEmpty'),
+      }[state];
     node.textContent = id === 'history-status' && short ? short : message;
     if (['picker-history-status', 'progress-status', 'history-status'].includes(id)) node.hidden = !['invalid', 'unavailable', 'conflict'].includes(state);
   }
@@ -1143,21 +1155,26 @@ export function historyStatus(state, message) {
 export function readRunHistory() {
   let raw;
   try { raw = profileStorage.getItem(RUN_HISTORY_KEY); }
-  catch (e) { historyStatus('unavailable', 'Рекорды и статистика недоступны: браузер запретил чтение хранилища.'); return null; }
+  catch (e) { historyStatus('unavailable', tx('Рекорды и статистика недоступны: браузер запретил чтение хранилища.', 'histReadFail')); return null; }
   try {
     const data = raw === null ? emptyRunHistory() : decodeRunHistory(raw);
-    if (!hasPendingProgress()) historyStatus(raw === null ? 'empty' : 'saved', raw === null ? 'Рекордов пока нет. Они появятся после завершённого забега.' : 'Рекорды и статистика сохраняются локально и синхронизируются в облаке.');
+    if (!hasPendingProgress()) historyStatus(
+      raw === null ? 'empty' : 'saved',
+      raw === null
+        ? tx('Рекордов пока нет. Они появятся после завершённого забега.', 'histEmptyDefault')
+        : tx('Рекорды и статистика сохраняются локально и синхронизируются в облаке.', 'histSavedBrowser'),
+    );
     return { raw, data };
-  } catch (e) { historyStatus('invalid', 'История повреждена или несовместима. Она не перезаписана; настройки мехов и активный забег не затронуты.'); return null; }
+  } catch (e) { historyStatus('invalid', tx('История повреждена или несовместима. Она не перезаписана; настройки мехов и активный забег не затронуты.', 'histCorrupt')); return null; }
 }
 export function recordFinishedRun(record) {
   HISTORY_PENDING = record;
-  if (!ownsRunSlot()) { historyStatus('conflict', 'Результат не записан: сохранение изменилось в другой вкладке. Обнови страницу.'); return false; }
+  if (!ownsRunSlot()) { historyStatus('conflict', tx('Результат не записан: сохранение изменилось в другой вкладке. Обнови страницу.', 'histConflictResult')); return false; }
   const stored = readRunHistory(); if (!stored) return false;
   const data = stored.data;
   if (data.completed.includes(record.id) || data.records.some(rows => rows.some(row => row.id === record.id))) {
     ACHIEVEMENT_PENDING.delete(record.id);
-    HISTORY_PENDING = null; historyStatus('saved', 'Результат уже записан. Рекорды и статистика не дублируются.'); return true;
+    HISTORY_PENDING = null; historyStatus('saved', tx('Результат уже записан. Рекорды и статистика не дублируются.', 'histAlreadySaved')); return true;
   }
   try {
     readHistoryRecord(record);
@@ -1175,16 +1192,16 @@ export function recordFinishedRun(record) {
     data.last = { type: record.type, index, id: record.id }; data.revision++;
     const raw = JSON.stringify(data); decodeRunHistory(raw);
     if (profileStorage.getItem(RUN_HISTORY_KEY) !== stored.raw) {
-      historyStatus('conflict', 'История изменилась в другой вкладке. Нажми «Повторить запись», не запускай два забега одновременно.'); return false;
+      historyStatus('conflict', tx('История изменилась в другой вкладке. Нажми «Повторить запись», не запускай два забега одновременно.', 'histConflictTwoRuns')); return false;
     }
     profileStorage.setItem(RUN_HISTORY_KEY, raw);
     ACHIEVEMENT_PENDING.delete(record.id);
     announceAchievements(before, data.achievements.progress);
-    HISTORY_PENDING = null; historyStatus('saved', 'Результат записан в рекорды и статистику меха.');
+    HISTORY_PENDING = null; historyStatus('saved', tx('Результат записан в рекорды и статистику меха.', 'histRecorded'));
     enqueueCloudRun(record);
     scheduleCloudProfileSync(300);
     return true;
-  } catch (e) { historyStatus('unavailable', 'Результат пока не записан. Разреши хранилище, освободи место и нажми «Повторить запись» в рекордах.'); return false; }
+  } catch (e) { historyStatus('unavailable', tx('Результат пока не записан. Разреши хранилище, освободи место и нажми «Повторить запись» в рекордах.', 'histWriteFail')); return false; }
 }
 export function retryRunHistory() {
   if (HISTORY_PENDING && !recordFinishedRun(HISTORY_PENDING)) return false;
@@ -1194,17 +1211,18 @@ export function retryRunHistory() {
 export function appendHistoryHint(body, title, text) {
   const hint = document.createElement('details'); hint.className = 'history-hint';
   const summary = document.createElement('summary'); summary.textContent = title; hint.appendChild(summary);
-  const note = document.createElement('p'); note.textContent = text + ' Прогресс и рекорды автоматически синхронизируются в облаке для аккаунта Telegram.';
+  const note = document.createElement('p'); note.textContent = text + tx(' Прогресс и рекорды автоматически синхронизируются в облаке для аккаунта Telegram.', 'histCloudNote');
   hint.appendChild(note); body.appendChild(hint);
 }
 export function syncHistoryControlsUi() {
   const sectionVal = el('history-section')?.value || 'records';
   const typeVal = el('history-type')?.value || '1';
   const filterVal = el('achievement-filter')?.value || 'all';
-  const meta = HISTORY_SECTION_META[sectionVal] || HISTORY_SECTION_META.records;
-  const title = el('history-title'); if (title) title.textContent = meta.title;
-  const headIcon = el('history-head-icon'); if (headIcon) headIcon.innerHTML = meta.icon;
-  const rulesBox = el('history-rules-box'); if (rulesBox) rulesBox.innerHTML = meta.rules;
+  const baseMeta = HISTORY_SECTION_META[sectionVal] || HISTORY_SECTION_META.records;
+  const locMeta = tData(null, 'HISTORY_META')?.[sectionVal];
+  const title = el('history-title'); if (title) title.textContent = locMeta?.title || baseMeta.title;
+  const headIcon = el('history-head-icon'); if (headIcon) headIcon.innerHTML = baseMeta.icon;
+  const rulesBox = el('history-rules-box'); if (rulesBox) rulesBox.innerHTML = locMeta?.rules || baseMeta.rules;
   const tabs = el('history-section-tabs');
   if (tabs) tabs.querySelectorAll('[data-history-section]').forEach(btn => {
     const on = btn.dataset.historySection === sectionVal;
@@ -1227,7 +1245,7 @@ export function syncHistoryControlsUi() {
 }
 export function formatHistoryDate(ts) {
   try {
-    return new Date(ts).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' });
+    return new Date(ts).toLocaleDateString(langLocale(), { day: '2-digit', month: '2-digit', year: '2-digit' });
   } catch (e) { return ''; }
 }
 

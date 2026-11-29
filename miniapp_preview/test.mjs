@@ -4589,8 +4589,8 @@ test('magitech player copy explains old runs and the weakening shield modifier i
     '<b>Выбор стихии — отдельный шаг после выбора меха.</b> На втором экране четыре стихии занимают четверти экрана. Выбери Огонь, Воздух, Землю или Воду: центральная эмблема меняет оттенок; нажми её, чтобы начать рейд. Здесь же виден текущий формат «До гибели», выбирается сложность; кнопка «Назад» возвращает в гараж.</li>',
     '<b>Мечи в бою — без полного вращения.</b> На поле клинок едва покачивается; теперь по его силуэту заметно проходит короткий холодный металлический блик. При сборе меча для атаки появляется отдельный росчерк с послесвечением; длительность хода и урон не меняются.</li>',
   ]) assert.ok(html.includes(note));
-  assert.match(js, /textContent = 'Поехали!'/);
-  assert.match(js, /\['pilot', 'Пилот', 'О пилоте'\], \['mech', 'Мех', 'О мехе'\]/);
+  assert.match(js, /textContent = (?:tx\()?'Поехали!'/);
+  assert.match(js, /\['pilot', (?:tx\()?'Пилот'[\s\S]*?'О пилоте'[\s\S]*?\['mech', (?:tx\()?'Мех'[\s\S]*?'О мехе'/);
   assert.match(js, /className = 'mech-garage-hero'/);
   assert.match(js, /event\.target === detail\) closeDetail\(\)/);
   assert.match(js, /requestNewGame\(cls\.id\)/);
@@ -4893,12 +4893,12 @@ test('magitech mech gallery: every mech has its own transparent portrait, compac
   assert.match(js, /mech_\$\{cls\.id\}\.webp/);
   assert.match(js, /className = 'picker-card-btn'/);
   assert.match(js, /className = `mech-detail-topic mech-garage-icon-button \$\{kind\}`/);
-  assert.match(js, /textContent = 'Поехали!'/);
+  assert.match(js, /textContent = (?:tx\()?'Поехали!'/);
   assert.match(js, /event\.target === detail\) closeDetail\(\)/);
   assert.match(js, /role', 'dialog'/);
-  assert.match(js, /line\('Модуль · ', cls\.uniqueSkillDesc\)/);
-  assert.match(js, /line\('Пассивы · '/);
-  assert.match(js, /line\('Изъяны · '/);
+  assert.match(js, /line\((?:tx\()?'Модуль · '[^,]*,?\s*(?:'[^']*'\)?,\s*)?cls\.uniqueSkillDesc\)/);
+  assert.match(js, /line\((?:tx\()?'Пассивы · '/);
+  assert.match(js, /line\((?:tx\()?'Изъяны · '/);
   assert.match(css, /grid-template-columns: repeat\(5,minmax\(0,1fr\)\)/);
   assert.match(css, /\.mech-detail-body[^]*border-radius: 50%/);
   assert.match(css, /data-raid-motion="off"[^]*animation: none/);
@@ -5399,8 +5399,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Плашка расчёта цепочки переехала наверх/);
+  assert.match(current, /RAID выучил английский/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Плашка расчёта цепочки переехала наверх/);
   assert.match(archive, /Открытая бета, облачный сейф и общий Топ/);
   assert.match(archive, /Большая сушка графики: ещё не легендарный DOOM/);
   assert.match(archive, /77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде»/);
@@ -5741,13 +5742,95 @@ test('release #66: chain-tip sits in .status-bar-slot above .board-wrap so it ne
   assert.ok(built.includes('<div class="status-bar-slot">'));
 });
 
-test('modular ES source tree: all 11 modules exist under miniapp_preview/src and bundle cleanly via esbuild', () => {
+test('modular ES source tree: all 13 modules exist under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
-    'board_combat.js', 'cloud_api.js', 'config_data.js', 'init_onboarding.js',
-    'main.js', 'media_haptics.js', 'modals_garage.js', 'profile_visuals.js',
+    'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js', 'init_onboarding.js',
+    'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js', 'profile_visuals.js',
     'skills_flow.js', 'state_storage.js', 'turn_resolution.js',
   ];
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
   assert.ok(RAID_BUNDLED_JS.length > 200000);
+});
+
+test('i18n release #67: LOCALE_EN covers every catalog, HTML selector, release note and tx()/tData() key with zero Cyrillic', async () => {
+  const { LOCALE_EN } = await import('./src/locale_en.js');
+  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  const hasCyrillic = str => /[А-Яа-яЁё]/.test(String(str));
+
+  // 1. HTML selectors must never use jsdom-incompatible :has() and text/html values must have zero Cyrillic
+  for (const [sel, spec] of Object.entries(LOCALE_EN.HTML)) {
+    assert.ok(!sel.includes(':has('), `selector must not use :has(): ${sel}`);
+    for (const [prop, val] of Object.entries(spec)) {
+      if (typeof val === 'string') assert.ok(!hasCyrillic(val), `HTML[${sel}].${prop} has Cyrillic: ${val}`);
+    }
+  }
+
+  // 2. Catalog completeness and zero Cyrillic across all game catalogs
+  assert.equal(Object.keys(LOCALE_EN.ENEMY_FEATS).length, 31, 'all 31 special enemies translated');
+  for (const [id, feat] of Object.entries(LOCALE_EN.ENEMY_FEATS)) {
+    assert.ok(feat.name && !hasCyrillic(feat.name), `ENEMY_FEATS[${id}].name`);
+    assert.equal(feat.feats.length, 3, `ENEMY_FEATS[${id}] has 3 feat lines`);
+    for (const line of feat.feats) assert.ok(line && !hasCyrillic(line), `ENEMY_FEATS[${id}] feat line`);
+  }
+  assert.equal(Object.keys(LOCALE_EN.SKILLS).length, 43, 'all 42 skills + retune translated');
+  assert.equal(Object.keys(LOCALE_EN.CLASSES).length, 10, 'all 10 mechs translated');
+  assert.equal(Object.keys(LOCALE_EN.RACE_INFO).length, 10, 'all 10 pilots translated');
+  for (const [race, info] of Object.entries(LOCALE_EN.RACE_INFO)) {
+    if (race !== 'Human') assert.ok(info.desc.includes(LOCALE_EN.UI.pilotNemesisMarker), `pilot ${race} uses pilotNemesisMarker`);
+    assert.ok(!hasCyrillic(info.name) && !hasCyrillic(info.desc), `pilot ${race} has no Cyrillic`);
+  }
+  assert.ok(LOCALE_EN.CLASS_TRAITS.perks.Unexpected && LOCALE_EN.CLASS_TRAITS.flaws.Confused);
+  for (const [id, cls] of Object.entries(LOCALE_EN.CLASSES)) {
+    if (id !== 'adventurer') {
+      assert.ok(cls.perkName && cls.perkDesc && cls.flawName && cls.flawDesc, `class ${id} has perk/flaw translations`);
+    }
+  }
+  assert.equal(Object.keys(LOCALE_EN.RAID_REGIONS).length, 4);
+  assert.equal(Object.keys(LOCALE_EN.RAID_MODE_INFO).length, 3);
+  assert.equal(Object.keys(LOCALE_EN.RUN_MODE_META).length, 3);
+  assert.equal(LOCALE_EN.SCORE_TYPES.length, 6);
+  assert.equal(LOCALE_EN.GUIDE_SCENES.length, 3);
+
+  // All release numbers present in raid_magitech.html must exist in LOCALE_EN.UPDATES
+  const htmlReleases = [...html.matchAll(/<li data-release="(\d+)">/g)].map(m => Number(m[1]));
+  assert.ok(htmlReleases.length >= 67);
+  for (const rel of htmlReleases) {
+    assert.ok(LOCALE_EN.UPDATES[rel], `UPDATES[${rel}] exists in LOCALE_EN`);
+    assert.ok(!hasCyrillic(LOCALE_EN.UPDATES[rel]), `UPDATES[${rel}] has no Cyrillic`);
+  }
+
+  // Deep check: zero Cyrillic anywhere inside LOCALE_EN (except explicit RU language switcher labels if any)
+  const walk = (val, pathKey) => {
+    if (typeof val === 'string') {
+      assert.ok(!hasCyrillic(val), `Cyrillic leak in LOCALE_EN.${pathKey}: ${val}`);
+    } else if (Array.isArray(val)) {
+      val.forEach((item, idx) => walk(item, `${pathKey}[${idx}]`));
+    } else if (val && typeof val === 'object') {
+      for (const [k, v] of Object.entries(val)) walk(v, `${pathKey}.${k}`);
+    }
+  };
+  walk(LOCALE_EN, 'LOCALE_EN');
+
+  // 3. Every tx() and tData() key used in src/*.js must exist in LOCALE_EN with matching placeholders
+  const srcFiles = readdirSync(new URL('./src', import.meta.url))
+    .filter(f => f.endsWith('.js') && f !== 'locale_en.js' && f !== 'i18n.js');
+  for (const file of srcFiles) {
+    const src = readFileSync(new URL(`./src/${file}`, import.meta.url), 'utf8');
+    for (const m of src.matchAll(/\btx\(\s*(\x27(?:\\.|[^\x27])*\x27|"(?:\\.|[^"])*"|`[^`]*`)\s*,\s*\x27([A-Za-z0-9_]+)\x27/g)) {
+      const ruRaw = m[1].slice(1, -1);
+      const key = m[2];
+      assert.ok(key in LOCALE_EN.UI, `missing LOCALE_EN.UI.${key} (from ${file})`);
+      const enVal = LOCALE_EN.UI[key];
+      if (typeof enVal === 'string') {
+        const ruVars = [...new Set([...ruRaw.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map(x => x[1]))].sort().join(',');
+        const enVars = [...new Set([...enVal.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map(x => x[1]))].sort().join(',');
+        assert.equal(enVars, ruVars, `placeholder mismatch for ${key} in ${file}: RU={${ruVars}} vs EN={${enVars}}`);
+      }
+    }
+    for (const m of src.matchAll(/\btData\([\s\S]*?,\s*\x27([A-Za-z0-9_]+)\x27\s*\)/g)) {
+      const key = m[1];
+      assert.ok(key in LOCALE_EN.UI || key in LOCALE_EN, `missing tData key ${key} (from ${file})`);
+    }
+  }
 });

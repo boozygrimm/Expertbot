@@ -1661,7 +1661,7 @@ test('magitech build: standalone contains modular ES bundle, cache-busted assets
   const html = BUILT_HTML;
   const buildId = html.match(/<meta name="raid-build" content="([a-f0-9]+)">/)?.[1] || '';
   assert.ok(buildId.length === 12, 'built page declares a 12-char build fingerprint');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 1200 * 1024, 'externalized standalone bundle stays under 1.2 MB');
+  assert.ok(Buffer.byteLength(html, 'utf8') < 1500 * 1024, 'externalized standalone bundle stays under 1.5 MB');
   const js = buildSync({ entryPoints: [path.join(root, 'miniapp_preview/src/main.js')], bundle: true, format: 'iife', target: 'es2020', charset: 'utf8', write: false }).outputFiles[0].text;
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
   assert.ok(js.length > 200000 && html.includes('function bootRaidApp()'));
@@ -2844,7 +2844,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Плашка расчёта цепочки переехала наверх/);
+    assert.match(doc.querySelector('#updates-current').textContent, /RAID выучил английский/);
+    assert.match(doc.querySelector('#updates-history').textContent, /Плашка расчёта цепочки переехала наверх/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая сушка графики: ещё не легендарный DOOM/);
     assert.match(doc.querySelector('#updates-history').textContent, /77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде»/);
     assert.match(doc.querySelector('#updates-history').textContent, /Дорогие плитки и глянцевые значки пассивов\/изъянов/);
@@ -4353,7 +4354,7 @@ test('magitech mobile performance #48: externalized cache-busted assets, zero ba
   const fs = require('node:fs'), path = require('node:path');
   const html = fs.readFileSync(path.join(root, 'lunapark-raid-magitech.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 1200 * 1024, 'bundle stays under 1.2 MB');
+  assert.ok(Buffer.byteLength(html, 'utf8') < 1500 * 1024, 'bundle stays under 1.5 MB');
   assert.doesNotMatch(html, /data:audio\/mpeg;base64,/);
   assert.doesNotMatch(css, /backdrop-filter:/);
   assert.doesNotMatch(css, /\.coin-reverse|\.coin-edge-belt/, '2-layer 3D coin sway replaces the old 4-layer full rotation');
@@ -5483,3 +5484,219 @@ test('magitech release #66: chain-tip renders inside .status-bar-slot above .boa
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
+
+test('magitech i18n #67: language toggle, persistence, ?lang=en override, and RU/EN round-trip', async () => {
+  const assertNoCyrillic = (text, label) => {
+    const clean = String(text || '').replace(/Русский/g, '');
+    const match = clean.match(/[А-Яа-яЁё][А-Яа-яЁё\s.,:;!?«»—–-]{0,40}/);
+    assert.equal(match, null, `Unexpected Cyrillic in ${label}: ${match?.[0]}`);
+  };
+
+  // 1. Default boots in RU, clicking #raid-lang-toggle switches to EN and persists
+  let b = await openMagitech({ start: false, dismissUpdates: false });
+  try {
+    const doc = b.dom.window.document;
+    assert.equal(doc.documentElement.lang, 'ru');
+    assert.equal(b.raid.getLang(), 'ru');
+    const toggle = doc.querySelector('#raid-lang-toggle');
+    assert.ok(toggle, 'floating language toggle exists');
+    assert.equal(toggle.querySelector('.raid-lang-code').textContent.trim(), 'RU');
+
+    // Close initial RU updates modal, then click floating #raid-lang-toggle in Garage
+    doc.querySelector('#updates-close').click();
+    toggle.click();
+    assert.equal(doc.documentElement.lang, 'en');
+    assert.equal(b.raid.getLang(), 'en');
+    assert.equal(b.dom.window.localStorage.getItem('raid:magitech:lang'), 'en');
+    assert.equal(toggle.querySelector('.raid-lang-code').textContent.trim(), 'EN');
+
+    // Re-open updates modal in EN — current & archived release notes must all be in English!
+    doc.querySelector('#picker-updates').click();
+    assert.match(doc.querySelector('#updates-title').textContent, /What’s New|What's New/);
+    assert.match(doc.querySelector('#updates-history').textContent, /RAID now speaks English/);
+    assertNoCyrillic(doc.querySelector('#updates-modal').textContent, 'updates modal in EN');
+    doc.querySelector('#updates-close').click();
+
+    // Check Garage + segmented language buttons
+    assert.equal(doc.querySelector('#picker-lang-fieldset [data-raid-lang="en"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(doc.querySelector('#picker-lang-fieldset [data-raid-lang="ru"]').getAttribute('aria-pressed'), 'false');
+    assertNoCyrillic(doc.querySelector('#class-picker-main').textContent, 'garage main in EN');
+
+    // Open a mech detail card (Adventurer) + Pilot & Mech tabs, and locked mech Unlock tab
+    doc.querySelector('.picker-card-btn[data-class-id="adventurer"]').click();
+    assertNoCyrillic(doc.querySelector('.mech-detail-popover').textContent, 'mech detail home in EN');
+    doc.querySelector('.mech-detail-topic.pilot').click();
+    assertNoCyrillic(doc.querySelector('.mech-detail-popover').textContent, 'mech detail pilot tab in EN');
+    doc.querySelector('.mech-detail-back').click();
+    doc.querySelector('.mech-detail-topic.mech').click();
+    assertNoCyrillic(doc.querySelector('.mech-detail-popover').textContent, 'mech detail mech tab in EN');
+    // Open class editor from mech tab
+    doc.querySelector('.class-config-btn[data-class-id="adventurer"]').click();
+    assert.equal(doc.querySelector('#class-editor').hidden, false);
+    assertNoCyrillic(doc.querySelector('#class-editor').textContent, 'class editor in EN');
+    doc.querySelector('#class-editor-back').click();
+
+    // Locked mech unlock tab
+    doc.querySelector('.picker-card-btn[data-class-id="barbarian"]').click();
+    doc.querySelector('.mech-unlock-button').click();
+    assertNoCyrillic(doc.querySelector('.mech-detail-popover').textContent, 'locked mech unlock tab in EN');
+    doc.querySelector('.mech-detail-back').click();
+    doc.querySelector('.mech-detail-popover').click(); // close backdrop
+
+    // Open Records / Stats / Achievements modal across all 4 tabs — all 77 achievements must be in English
+    doc.querySelector('#picker-history').click();
+    for (const sec of ['records', 'leaderboard', 'classes', 'achievements']) {
+      doc.querySelector(`[data-history-section="${sec}"]`).click();
+      assertNoCyrillic(doc.querySelector('#history-modal').textContent, `history modal (${sec}) in EN`);
+    }
+    assert.equal(doc.querySelectorAll('.achievement-record').length, 77, 'all 77 achievements rendered in EN');
+    doc.querySelector('#history-close').click();
+
+    // Open Beginner Guide across all 3 scenes
+    doc.querySelector('#picker-guide').click();
+    for (let s = 0; s < 3; s++) {
+      assertNoCyrillic(doc.querySelector('#beginner-guide').textContent, `beginner guide scene ${s} in EN`);
+      if (s < 2) doc.querySelector('#guide-next').click();
+    }
+    doc.querySelector('#guide-close').click();
+
+    // Region screen
+    doc.querySelector('.picker-card-btn[data-class-id="adventurer"]').click();
+    doc.querySelector('.mech-go-button').click();
+    assertNoCyrillic(doc.querySelector('#raid-region-screen').textContent, 'region screen in EN');
+
+    // Switch back to Russian via segmented button and verify clean restoration
+    doc.querySelector('#picker-lang-fieldset [data-raid-lang="ru"]').click();
+    assert.equal(doc.documentElement.lang, 'ru');
+    assert.equal(b.dom.window.localStorage.getItem('raid:magitech:lang'), 'ru');
+    assert.match(doc.querySelector('#region-back-button').textContent, /Назад/);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+
+  // 2. Reload with persisted EN boots directly into English without needing a click
+  const b2 = await openMagitech({ start: false, saved: { 'raid:magitech:lang': 'en' } });
+  try {
+    const doc = b2.dom.window.document;
+    assert.equal(doc.documentElement.lang, 'en');
+    assert.equal(b2.raid.getLang(), 'en');
+    assert.equal(doc.querySelector('#raid-lang-toggle .raid-lang-code').textContent.trim(), 'EN');
+    assertNoCyrillic(doc.querySelector('#class-picker-main').textContent, 'persisted EN boot garage');
+    assert.deepEqual(b2.errors, []);
+  } finally { b2.dom.window.close(); }
+
+  // 3. ?lang=en URL parameter forces English on fresh profile
+  const b3 = await openMagitech({ start: false, url: 'https://example.test/lunapark-raid-magitech.html?lang=en' });
+  try {
+    assert.equal(b3.dom.window.document.documentElement.lang, 'en');
+    assert.equal(b3.raid.getLang(), 'en');
+    assert.deepEqual(b3.errors, []);
+  } finally { b3.dom.window.close(); }
+});
+
+test('magitech i18n #67: mid-run language switch preserves game state and translates HUD, chain-tip and all combat modals with zero Cyrillic', async () => {
+  const assertNoCyrillic = (text, label) => {
+    const clean = String(text || '').replace(/Русский/g, '');
+    const match = clean.match(/[А-Яа-яЁё][А-Яа-яЁё\s.,:;!?«»—–-]{0,40}/);
+    assert.equal(match, null, `Unexpected Cyrillic in ${label}: ${match?.[0]}`);
+  };
+
+  const b = await openMagitech({ start: true });
+  try {
+    const doc = b.dom.window.document;
+    const r = b.raid;
+    // Snapshot state invariants before switching language mid-run
+    const snapBefore = {
+      turn: r.state.turn,
+      hp: r.state.hero.hp,
+      armor: r.state.hero.armor,
+      gold: r.state.hero.gold,
+      boardLen: r.state.board.length,
+      rng: r.state.rngSeeds ? [...r.state.rngSeeds] : null,
+    };
+
+    // Switch to EN mid-run via combat settings segmented button
+    doc.querySelector('#settings-btn').click();
+    doc.querySelector('#combat-lang-fieldset [data-raid-lang="en"]').click();
+    assert.equal(r.getLang(), 'en');
+    assertNoCyrillic(doc.querySelector('#game-settings').textContent, 'combat settings popover in EN');
+    doc.querySelector('#settings-close').click();
+
+    // State must be 100% untouched
+    assert.equal(r.state.turn, snapBefore.turn);
+    assert.equal(r.state.hero.hp, snapBefore.hp);
+    assert.equal(r.state.hero.armor, snapBefore.armor);
+    assert.equal(r.state.hero.gold, snapBefore.gold);
+    assert.equal(r.state.board.length, snapBefore.boardLen);
+    if (snapBefore.rng) assert.deepEqual([...r.state.rngSeeds], snapBefore.rng);
+
+    // HUD, status bar, skills row, chain-tip
+    assertNoCyrillic(doc.querySelector('.hud').textContent, 'HUD in EN');
+    assertNoCyrillic(doc.querySelector('#status-line').textContent, 'status line in EN');
+    assertNoCyrillic(doc.querySelector('#skills').textContent, 'skills row in EN');
+
+    // Live chain preview in EN
+    r.state.board[0] = { type: 'sword' };
+    r.state.board[1] = { type: 'sword' };
+    r.state.board[2] = { type: 'skull', skull: { uid: 999, type: 0, atk: 2, def: 0, hp: 5, maxHp: 5, age: 1 } };
+    for (const idx of [0, 1, 2]) r.tryExtendChain(idx);
+    assert.match(doc.querySelector('#chain-tip').textContent, /Damage/i);
+    assertNoCyrillic(doc.querySelector('#chain-tip').textContent, 'chain-tip in EN');
+    r.clearChain();
+
+    // Help modal and Pause menu (combat cheatsheet already audited in #game-settings above)
+    doc.querySelector('#menu-btn').click();
+    assertNoCyrillic(doc.querySelector('#menu-modal').textContent, 'pause menu in EN');
+    doc.querySelector('#menu-help').click();
+    assertNoCyrillic(doc.querySelector('#help-modal').textContent, 'help modal in EN');
+    doc.querySelector('#help-close').click();
+
+    // Stats modal via real #stats-btn click (both Parameters and Gear tabs — including translated starter items!)
+    doc.querySelector('#stats-btn').click();
+    assertNoCyrillic(doc.querySelector('#modal').textContent, 'stats modal (parameters) in EN');
+    const gearTab = doc.querySelector('#modal .stats-tab[data-tab="gear"]');
+    if (gearTab) {
+      gearTab.click();
+      assert.match(doc.querySelector('#modal').textContent, /Starter Weapon|Starter Shield/i);
+      assertNoCyrillic(doc.querySelector('#modal').textContent, 'stats modal (gear) in EN');
+    }
+    doc.querySelector('#modal .btn').click();
+
+    // Trophy info modal via real #hud-trophy click
+    doc.querySelector('#hud-trophy').click();
+    assertNoCyrillic(doc.querySelector('#modal').textContent, 'trophy-info modal in EN');
+    doc.querySelector('#modal .btn').click();
+
+    // Level-Up modal via real XP threshold
+    r.state.hero.xp = r.state.hero.xpNext;
+    r.checkLevelUp();
+    assert.match(doc.querySelector('#modal-title').textContent, /LEVEL UP/i);
+    assertNoCyrillic(doc.querySelector('#modal').textContent, 'level modal in EN');
+    doc.querySelectorAll('#modal .lv-card')[0].click();
+    doc.querySelectorAll('#modal .lv-card')[1].click();
+    doc.querySelector('#modal .lv-confirm').click();
+
+    // Shop modal via real gold threshold
+    r.state.hero.gold = 100;
+    r.checkGoldBox();
+    assert.match(doc.querySelector('#modal-title').textContent, /SHOP/i);
+    assertNoCyrillic(doc.querySelector('#modal').textContent, 'shop modal in EN');
+    doc.querySelector('#modal .shop-item').click();
+
+    // Upgrade modal via real upgrade bar threshold
+    r.state.upgradeBar = 100;
+    r.checkUpgradeBar();
+    assert.match(doc.querySelector('#modal-title').textContent, /UPGRADE/i);
+    assertNoCyrillic(doc.querySelector('#modal').textContent, 'upgrade modal in EN');
+    doc.querySelector('#modal .lv-card').click();
+
+    // Switch back to RU mid-run and confirm starter/worn HUD & modals cleanly revert
+    r.setLanguage('ru');
+    assert.equal(doc.documentElement.lang, 'ru');
+    assert.match(doc.querySelector('#status-line').textContent, /Ход/);
+    doc.querySelector('#stats-btn').click();
+    assert.match(doc.querySelector('#modal-title').textContent, /СВОЙСТВА/);
+    doc.querySelector('#modal .btn').click();
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+

@@ -1,6 +1,7 @@
 // miniapp_preview/src/turn_resolution.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { CELL_COUNT, COLS, MORTAL_BY_RACE, RETUNE_DRAFT, clsRace, hasPerk, updateEquipmentStats } from './config_data.js';
+import { tx } from './i18n.js';
 import { HISTORY_OPEN, RUN_ID, S, addPretzelStats, el, isEdgeSlot, ownsRunSlot, queueAchievement, randInt, saveRun, set_AFTER_ARRIVALS, set_CHAIN_REFILL, set_SCHEDULED_STEP } from './state_storage.js';
 import { COMBAT_SWORD_HINT_RUN_ID, LAST_BURST_END, baseDamage, chainPreview, clearChain, compactBoardAndRefill, effectiveChain, hasCls, hasMortalEnemy, interiorCells, isEarlyGame, isPhylacteryCell, orbIdentity, orbReducedMotion, placeNewTiles, renderBoard, renderChainLine, renderChainTip, renderSelection, revealDeferredModalNow, set_COMBAT_SWORD_HINT_RUN_ID, set_DEFER_MODAL_REVEAL } from './board_combat.js';
 import { columnSlots, continueAfterRewards, flash, flashOn, floatOn, heal, hitSkullAt, log, markExistingSkullsOld, matchCell, renderHUD, resetCollectionCounts, rotateTurnFlags, scheduleRunStep, swordWeight, withResourceBatch } from './skills_flow.js';
@@ -54,13 +55,13 @@ export function resolveChain() {
   const snapshot = chainSnapshot(chain), { committed, rune, skulls, swords } = snapshot;
   if (!committed && !rune.length) {
     if (chain.length === 2 && chain.every(idx => S.board[idx]?.type === 'skull')) {
-      flash('💡 Врагов бьют в одной цепи с мечами! Соедини от 3 клеток (мечи + враги).');
+      flash(tx('💡 Врагов бьют в одной цепи с мечами! Соедини от 3 клеток (мечи + враги).', 'tipChainWithSwords'));
     }
     clearChain(); return;
   }
   if (committed && skulls.length >= 3 && swords.length === 0 && previewBefore && previewBefore.lethals.length === 0 && !(previewBefore.phylacteries?.length) && COMBAT_SWORD_HINT_RUN_ID !== RUN_ID) {
     set_COMBAT_SWORD_HINT_RUN_ID(RUN_ID);
-    flash('💡 Совет: веди цепь через мечи и врагов вместе — каждый меч прибавляет урон!');
+    flash(tx('💡 Совет: веди цепь через мечи и врагов вместе — каждый меч прибавляет урон!', 'tipDragSwordsAndEnemies'));
   }
   if (committed && S.chainType === 'sword') audioSwordChain();
   else if (committed && S.chainType === 'coin') audioCoinChain();
@@ -129,7 +130,7 @@ export function settleChain(snapshot) {
       updateEquipmentStats();
       queueAchievement(52, 10);
       if (S.achievementRun.masochism) queueAchievement(57);
-      flash('🍀 Храбрость: 15+ убийств за цепочку — +1 макс. брони!');
+      flash(tx('🍀 Храбрость: 15+ убийств за цепочку — +1 макс. брони!', 'gutsProc'));
     }
     if (S.berserkActive > 0 && batch.berserkHealing > 0) heal(batch.berserkHealing);
     return batch.result;
@@ -168,7 +169,7 @@ export function blockVolley(attack) {
   let armourLoss = 0;
   for (let n = 0; n < blocked; n++) if (defiler || randInt(0, 100, 5) < threshold) armourLoss++;
   S.hero.armor -= armourLoss;
-  floatOn(-armourLoss, 'armor', '#hud-armor', 'брони');
+  floatOn(-armourLoss, 'armor', '#hud-armor', tx('брони', 'floatArmor'));
   return { attack, blocked, damage: Math.max(0, attack - armour), armourLoss, hadArmour: armour > 0 };
 }
 
@@ -277,7 +278,7 @@ export function endEnemyTurn() {
     if (S.regen > 0) heal(S.regen);
     if (S.poison > 0) {
       damageHero(S.poison, false, true, 36);
-      log('☠ Яд: −' + S.poison + ' HP');
+      log(tx('☠ Яд: −{val} HP', 'logPoison', { val: S.poison }));
     }
     if (enemyPhaseDeathCheck()) return;
     // Enemy poison is direct collection on a lethal tick: no kill counter,
@@ -300,7 +301,7 @@ export function endEnemyTurn() {
         if (cell && cell.type === 'skull' && isCrippleTarget(cell.skull)) { matchCell(idx); crippled++; queueAchievement(53, 2); }
       }
       if (crippled > 0) {
-        const message = `🐺 Калечение пилота «Перехватчик»: уничтожено врагов с HP ниже их защиты — ${crippled}`;
+        const message = tx('🐺 Калечение пилота «Перехватчик»: уничтожено врагов с HP ниже их защиты — {count}', 'crippleMsg', { count: crippled });
         log(message); flash(message);
       }
     }
@@ -357,7 +358,7 @@ export function lastStandTriggerIfNeeded() {
     S.hero.hp = S.hero.maxHp;
     floatOn(S.hero.hp - before, 'heal', '#hud-hp', 'HP');
     S.lastStand = S.nextTurnFlags.lastStand = 0;
-    flash('🛡 Последний рубеж: полное лечение!');
+    flash(tx('🛡 Последний рубеж: полное лечение!', 'lastStandProc'));
     return true;
   }
   return false;

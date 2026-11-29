@@ -26,6 +26,9 @@
 <audio id="raid-upgrade" src="__RAID_UPGRADE__" preload="metadata" aria-hidden="true"></audio>
 <!-- class picker (стартовый экран) -->
 <div class="class-picker show" id="class-picker" role="dialog" aria-modal="true" aria-label="Подготовка к рейду">
+  <button class="raid-lang-toggle" id="raid-lang-toggle" type="button" data-lang="ru" aria-label="Язык: Русский. Переключить на EN" title="Язык: RU (нажми для смены)">
+    <span class="raid-lang-code" aria-hidden="true">RU</span>
+  </button>
   <button class="raid-music-toggle" id="raid-music-toggle" type="button" aria-label="Выключить музыку в меню" aria-pressed="true" title="Выключить музыку в меню">
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 12v8h5l7 5V7l-7 5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path class="music-wave" d="M21 12q5 4 0 8m3-12q9 8 0 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path class="music-mute" d="m21 12 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
   </button>
@@ -71,7 +74,16 @@
       <details class="visual-settings picker-visual-tool" id="picker-visual">
         <summary><svg class="picker-tool-icon picker-eye-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 16c3.5-5.7 8-8.5 13-8.5s9.5 2.8 13 8.5c-3.5 5.7-8 8.5-13 8.5S6.5 21.7 3 16Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m8 9-2-4m7 2-1-5m7 5 2-5m4 8 3-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><ellipse cx="16" cy="16" rx="4" ry="6" fill="#e85c36" stroke="currentColor" stroke-width="1.1"/><path d="M16 11.8v8.4" stroke="#2b100e" stroke-width="2.2" stroke-linecap="round"/><path d="m11 22-2 3m12-3 2 3" fill="none" stroke="#e85c36" stroke-width="1.2" stroke-linecap="round"/></svg><span>Настройки</span></summary>
         <div class="picker-visual-panel">
-          <fieldset><legend>Отображение · только этот профиль</legend>
+          <fieldset class="lang-preference" id="picker-lang-fieldset"><legend>Язык интерфейса</legend>
+            <div class="lang-row">
+              <span class="lang-title" aria-hidden="true">Язык</span>
+              <div class="lang-segments" role="group" aria-label="Выбор языка">
+                <button type="button" class="lang-seg-btn is-active" data-raid-lang="ru" aria-pressed="true">Русский</button>
+                <button type="button" class="lang-seg-btn" data-raid-lang="en" aria-pressed="false">English</button>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset id="picker-display-fieldset"><legend>Отображение · только этот профиль</legend>
             <label class="settings-row"><span>Кружки<small>Стеклянная оболочка</small></span><input type="checkbox" data-raid-visual="shells" checked role="switch"></label>
             <label class="settings-row"><span>Анимации</span><input type="checkbox" data-raid-visual="animations" checked role="switch"></label>
           </fieldset>
@@ -106,7 +118,7 @@
         </div>
         <p class="region-mode-desc" id="region-mode-desc" role="button" tabindex="0" title="Нажми для подробного объяснения режимов"><b>Не оглядываясь:</b> классический бесконечный рейд — качайся, собирай снаряжение и заходи так далеко, как сможешь!</p>
         <div class="region-screen-settings">
-          <label class="raid-difficulty" id="difficulty-wrap">СЛОЖНОСТЬ
+          <label class="raid-difficulty" id="difficulty-wrap"><span class="difficulty-label">СЛОЖНОСТЬ</span>
             <select id="difficulty-select"><option value="0">Лёгкий</option><option value="1" selected>Нормальный</option><option value="2">Сложный</option><option value="3">Кошмар</option></select>
           </label>
           <span class="region-difficulty-lock" id="difficulty-lock-note" hidden>Сложность · <b>Нормальный</b> (правила Кренделя)</span>
@@ -297,6 +309,15 @@
     <button class="cheatsheet-guide-btn" id="cheatsheet-guide-btn" type="button">📘 Анимированный гайд</button>
     <details class="cheatsheet-settings-details">
       <summary>⚙ Быстрые настройки</summary>
+      <fieldset class="lang-preference" id="combat-lang-fieldset"><legend>Язык интерфейса</legend>
+        <div class="lang-row">
+          <span class="lang-title" aria-hidden="true">Язык</span>
+          <div class="lang-segments" role="group" aria-label="Выбор языка">
+            <button type="button" class="lang-seg-btn is-active" data-raid-lang="ru" aria-pressed="true">Русский</button>
+            <button type="button" class="lang-seg-btn" data-raid-lang="en" aria-pressed="false">English</button>
+          </div>
+        </div>
+      </fieldset>
       <fieldset id="game-visual"><legend>Вид и движение</legend>
         <label class="settings-row"><span>Кружки<small>Стеклянная оболочка</small></span><input type="checkbox" data-raid-visual="shells" checked role="switch"></label>
         <label class="settings-row"><span>Анимации</span><input type="checkbox" data-raid-visual="animations" checked role="switch"></label>
@@ -346,6 +367,15 @@
         <label title="Режим помощника: мягко сигналит об откате навыка, появлении особого врага, босса, трофея, награде и опасном уроне — без шума при ведении цепи"><input type="radio" name="haptics-menu" value="important" data-raid-haptics aria-label="Важные события"><span>Помощник</span></label>
         <label title="Помощник + мягкие отклики на выделение врагов, удары и убийства"><input type="radio" name="haptics-menu" value="all" data-raid-haptics aria-label="Все боевые события"><span>Бой</span></label>
       </div></div></fieldset>
+      <fieldset class="lang-preference menu-lang" id="menu-lang-fieldset"><legend>Язык интерфейса</legend>
+        <div class="lang-row">
+          <span class="lang-title" aria-hidden="true">Язык</span>
+          <div class="lang-segments" role="group" aria-label="Выбор языка">
+            <button type="button" class="lang-seg-btn is-active" data-raid-lang="ru" aria-pressed="true">Русский</button>
+            <button type="button" class="lang-seg-btn" data-raid-lang="en" aria-pressed="false">English</button>
+          </div>
+        </div>
+      </fieldset>
       <p class="settings-note" data-raid-motion-note hidden></p>
       <p class="settings-note" data-raid-visual-status role="status" aria-live="polite" hidden></p>
     </section>
@@ -409,11 +439,12 @@
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="66"><b>Плашка расчёта цепочки переехала наверх — верхний ряд поля больше не перекрывается.</b> Вынесли живой подсчёт урона, убийств и ресурсов прямо на полосу статуса над полем, чтобы все 36 клеток были полностью видны во время проведения цепочки (даже если подсказка переносится на две строки — она растёт вверх и не залезает на поле). Спасибо тестерам за скриншоты!</li>
+        <li data-release="67"><b>RAID выучил английский — с переключателем языка прямо в Гараже, паузе и боевой шпаргалке!</b> Пилоты, мехи, 42 навыка, 31 особый враг, 77 достижений, анимированный гайд, все режимы и даже вся летопись обновлений теперь умеют мгновенно переключаться между русским и английским — прямо посреди забега, не теряя ни хода (и да, кнопка RU/EN в углу Гаража уже ждёт твоего тапа). Языковая база заложена на вырост, так что при желании мехи смогут освоить и другие языки.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="66"><b>Плашка расчёта цепочки переехала наверх — верхний ряд поля больше не перекрывается.</b> Вынесли живой подсчёт урона, убийств и ресурсов прямо на полосу статуса над полем, чтобы все 36 клеток были полностью видны во время проведения цепочки (даже если подсказка переносится на две строки — она растёт вверх и не залезает на поле). Спасибо тестерам за скриншоты!</li>
           <li data-release="65"><b>Открытая бета, облачный сейф и общий Топ: теперь рекорды видит не только твой телефон.</b> Выпустили RAID из секретного бункера на волю — заходить можно по <code>/raid</code> без прошения к владельцу. Все открытые мехи, уровни, 77 достижений и настройки пилотов теперь бережно живут в облаке (даже если телефон сбежит с новым браузером), прежние рекорды сами подтянутся на доску почёта, а в «Рекордах» появилась вкладка «Топ» на все 6 категорий — плюс <code>/raid_top</code> прямо в чате, чтобы было чем похвастаться друзьям. Игра ещё в бете, но прогресс уже в сейфе!</li>
           <li data-release="64"><b>Большая сушка графики: ещё не легендарный DOOM на тесте на беременность, но уже легендарный RAID.</b> Посадили всю графику на строгую WebP-диету: 10 мехов, 4 зелья, 5 щитов, эмблема, фоны локаций и кнопка «Поехали!» (которая втихую весила как баннер на Таймс-сквер — 3414×983!) сбросили 5.5 МБ трафика и почти 30 МБ видеопамяти без потери ни одного пикселя харизмы. Гараж и первый бой теперь открываются шустрее — на микроволновке пока не запускали, но телефон точно скажет спасибо.</li>
           <li data-release="63"><b>77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде» и ровные кнопки в меню паузы.</b> Достижение #45 («Я всё вижу») теперь выдаётся за уничтожение Невидимого с наградой особого врага — открыты все 77 из 77; в окне «Свойства» и при выборе апгрейда теперь сразу видны потолки и золотые метки «МАКС» (опыт/золото/апгрейд до 4.00, пробитие до 95%, стойкость до 90%, вампиризм до 25%, ускорение КД −1), а «Ускорение КД» больше не выпадает в апгрейд на вторую вещь, если уже активно; в «Паузе рейда» выровнена верхняя тройка кнопок «Гараж / Новый рейд / Рекорды».</li>
@@ -538,9 +569,9 @@
       <button class="history-chip" type="button" data-ach-filter="unavailable" hidden>Скрытые</button>
     </div>
     <div class="history-controls history-sr-controls" aria-hidden="true">
-      <label>Раздел<select id="history-section" tabindex="-1"><option value="records">Рекорды</option><option value="leaderboard">Общий топ</option><option value="classes">Статистика мехов</option><option value="achievements">Достижения</option></select></label>
-      <label>Категория<select id="history-type" tabindex="-1"><option value="0">Лёгкий</option><option value="1" selected>Нормальный</option><option value="2">Сложный</option><option value="3">Кошмар</option><option value="4">Спринт</option><option value="5">Крендель</option></select></label>
-      <label hidden>Показать<select id="achievement-filter" tabindex="-1"><option value="all">Все достижения</option><option value="unlocked">Открытые</option><option value="pending">Не завершённые</option><option value="unavailable">Недоступные</option></select></label>
+      <label><span class="history-sr-label-section">Раздел</span><select id="history-section" tabindex="-1"><option value="records">Рекорды</option><option value="leaderboard">Общий топ</option><option value="classes">Статистика мехов</option><option value="achievements">Достижения</option></select></label>
+      <label><span class="history-sr-label-type">Категория</span><select id="history-type" tabindex="-1"><option value="0">Лёгкий</option><option value="1" selected>Нормальный</option><option value="2">Сложный</option><option value="3">Кошмар</option><option value="4">Спринт</option><option value="5">Крендель</option></select></label>
+      <label hidden><span class="history-sr-label-filter">Показать</span><select id="achievement-filter" tabindex="-1"><option value="all">Все достижения</option><option value="unlocked">Открытые</option><option value="pending">Не завершённые</option><option value="unavailable">Недоступные</option></select></label>
     </div>
     <div class="history-rules-box" id="history-rules-box" hidden></div>
     <p class="save-note history-status-banner" id="history-status" role="status" aria-live="polite" hidden></p>
@@ -642,6 +673,7 @@
 <!-- help -->
 <div class="help-modal" id="help-modal" role="dialog" aria-modal="true">
   <div class="help-card">
+    <div id="help-content">
     <h3>RAID: Магия стали / Справка</h3>
     <p><b>Открытая бета и облако.</b> Игра находится в открытой бете и активно развивается, но весь твой прогресс — открытые мехи, их уровни, настройки пилотов, 77 достижений и лучшие результаты — автоматически сохраняется в облаке и привязан к твоему аккаунту Telegram. Завершённые забеги попадают в общий рейтинг игроков (вкладка «Топ» в «Рекордах» и команда <code>/raid_top</code> в боте).</p>
     <p><b>После поражения.</b> Кнопка «К выбору меха» возвращает в гараж без нового старта; Escape и кнопка «Назад» в Telegram работают так же. «Ещё раз» сразу запускает новый забег тем же мехом. Все результаты и достижения записываются без дублей; если во время завершения пропал интернет, забег встанет в очередь и отправится в облако, как только связь вернётся.</p>
@@ -658,6 +690,7 @@
       <li>Свиток при покупке разово применяет навык, не занимая слот. Автосохранение запоминает каждый из трёх режимов отдельно: кнопка «Продолжить» восстанавливает локацию, доску, героя, предложения и отметки наград.</li>
       <li>Запуск игры из бота — команда <code>/raid</code>, общий рейтинг игроков — <code>/raid_top</code>. «Закрыть Mini App» сохраняет текущий рейд, а не заканчивает его. Сборка __RAID_BUILD__.</li>
     </ul>
+    </div>
     <button class="btn" id="help-close" type="button">Понятно</button>
   </div>
 </div>

@@ -43,6 +43,8 @@ POTION_ASSETS = tuple(f'assets/raid_potion_{kind}.webp'
 SHIELD_ASSETS = tuple(f'assets/raid_shield_{index}.webp' for index in range(5))
 JS_SOURCES = (
     'src/main.js',
+    'src/i18n.js',
+    'src/locale_en.js',
     'src/profile_visuals.js',
     'src/config_data.js',
     'src/state_storage.js',

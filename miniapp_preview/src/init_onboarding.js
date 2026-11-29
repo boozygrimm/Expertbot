@@ -1,14 +1,15 @@
 // miniapp_preview/src/init_onboarding.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
-import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, initVisualPreferences, profileStorage, telegramProfileId } from './profile_visuals.js';
-import { CLASSES, CLASS_BY_ID, CLASS_TRAITS, ENEMY_FEATS, RACE_INFO, RAID_SKILL_ICONS, RETUNE_DRAFT, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, equipItem, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, initRaidAppearance, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemModsText, itemStep, itemUpgradeAllowed, levelUpClass, makeItem, makeUpgradeOffer, normaliseRaidMode, raidEmptyModuleIcon, raidModuleIcon, randomItemUpgrade, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass, updateEquipmentStats } from './config_data.js';
+import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, applyVisualPreferences, initVisualPreferences, profileStorage, telegramProfileId } from './profile_visuals.js';
+import { CLASSES, CLASS_BY_ID, CLASS_TRAITS, ENEMY_FEATS, RACE_INFO, RAID_REGION, RAID_SKILL_ICONS, RETUNE_DRAFT, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, equipItem, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, initRaidAppearance, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemModsText, itemStep, itemUpgradeAllowed, levelUpClass, makeItem, makeUpgradeOffer, normaliseRaidMode, raidEmptyModuleIcon, raidModuleIcon, randomItemUpgrade, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass, updateEquipmentStats } from './config_data.js';
 import { HISTORY_OPEN, HISTORY_STATUS, NEW_RUN_REQUEST, RUN_HISTORY_KEY, RUN_ID, RUN_SAVE_MODES, RUN_SAVE_STATUS, S, SAVE_CONFLICT, el, getLocalAchievements, historyStatus, openAchievements, openRunRecords, ownsRunSlot, qs, qsa, readRunHistory, readRunSlot, resumeSavedRun, retryRunHistory, runSaveKeyForMode, saveRun, saveStatus, savedRunInfo, savedRunsList } from './state_storage.js';
 import { closeRunHistory, fetchLeaderboard, flushCloudQueue, getTelegramInitData, openRunHistory, readCloudQueue, renderRunHistory, resolveCloudApiUrl, syncCloudProfileNow } from './cloud_api.js';
-import { TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, chainTypeForCell, clearChain, createNewTile, createTile, effectiveChain, finishOrbAnimations, hasLegalChain, initIdleCoolDown, interiorCells, isAdjacentArrow, isPhylacteryCell, makeSkull, orbReducedMotion, placeNewTiles, runScore, specialSpawnCount, swordDamage, tryExtendChain } from './board_combat.js';
-import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, skillDuration, specialRewardTypes } from './skills_flow.js';
+import { TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, chainTypeForCell, clearChain, createNewTile, createTile, effectiveChain, finishOrbAnimations, hasLegalChain, initIdleCoolDown, interiorCells, isAdjacentArrow, isPhylacteryCell, makeSkull, orbReducedMotion, placeNewTiles, renderBoard, renderChainTip, runScore, specialSpawnCount, swordDamage, tryExtendChain } from './board_combat.js';
+import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
 import { applyChainEffects, initHaptics, initMaterialAudio, updateIntroMusicToggle } from './media_haptics.js';
 import { damageHero, endEnemyTurn, enemyPhase, pretzelCrossings, pretzelPoints, processEnemyAttack, resolveChain } from './turn_resolution.js';
 import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
+import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
 export function positionGameSettings() {
@@ -30,9 +31,10 @@ export function renderCombatCheatsheet() {
   // 1. Current mode card
   if (S.mode === 'pretzel') {
     const best = S.pretzelStats?.maxCross || 0;
+    const bestText = best ? tx(' · макс. {best}✕', 'csPretzelBest', { best }) : '';
     sections.push(
       `<div class="cs-block cs-mode">`
-      + `<div class="cs-title"><span>🥨 Крендель</span><b>${runScore()} оч.${best ? ` · макс. ${best}✕` : ''}</b></div>`
+      + `<div class="cs-title"><span>${esc(tx('🥨 Крендель', 'csPretzelTitle'))}</span><b>${esc(tx('{score} оч.{best}', 'csPretzelMeta', { score: runScore(), best: bestText }))}</b></div>`
       + `<svg class="cs-pretzel-svg" viewBox="0 0 180 74" aria-hidden="true">`
       + `<rect x="4" y="3" width="172" height="68" rx="9" fill="#061717" stroke="#d4bc7c44"/>`
       + `<line x1="30" y1="18" x2="86" y2="56" stroke="#7fe3c8" stroke-width="2.6" stroke-linecap="round"/>`
@@ -45,29 +47,33 @@ export function renderCombatCheatsheet() {
       + `<circle cx="86" cy="18" r="8" fill="#173b35" stroke="#d4bc7c"/><text x="86" y="21" text-anchor="middle" fill="#fff2c9" font-size="9" font-weight="700">3</text>`
       + `<circle cx="30" cy="56" r="8" fill="#173b35" stroke="#f5d57e"/><text x="30" y="59" text-anchor="middle" fill="#fff2c9" font-size="9" font-weight="700">4</text>`
       + `<text x="104" y="28" fill="#ffe18c" font-size="9" font-weight="700">1 → 2 → 3 → 4</text>`
-      + `<text x="104" y="42" fill="#d7e4d8" font-size="8.2">Перекрести ✕</text>`
-      + `<text x="104" y="53" fill="#d7e4d8" font-size="8.2">по диагонали</text>`
+      + `<text x="104" y="42" fill="#d7e4d8" font-size="8.2">${esc(tx('Перекрести ✕', 'csPretzelSvg1'))}</text>`
+      + `<text x="104" y="53" fill="#d7e4d8" font-size="8.2">${esc(tx('по диагонали', 'csPretzelSvg2'))}</text>`
       + `</svg>`
-      + `<p class="cs-line"><b>Очки за ✕ в 1 цепи:</b> 1–4 (×1) · 5–9 (×2) · 10–14 (×3) · 15+ (<b>+100!</b>). HP всегда 100.</p>`
+      + `<p class="cs-line">${tx('<b>Очки за ✕ в 1 цепи:</b> 1–4 (×1) · 5–9 (×2) · 10–14 (×3) · 15+ (<b>+100!</b>). HP всегда 100.', 'csPretzelLine')}</p>`
       + `</div>`
     );
   } else if (S.mode === 'sprint') {
     const left = Math.max(0, 100 - (S.turn || 0));
     sections.push(
       `<div class="cs-block cs-mode">`
-      + `<div class="cs-title"><span>⚡ Спринт</span><b>Ход ${S.turn}/100 (ост. ${left})</b></div>`
-      + `<p class="cs-line">Переживи 100-й ход — <b>победа и ×2 к очкам</b>! Ресурсы ×2, навыки сразу 5 ур., враги крепнут быстрее.</p>`
+      + `<div class="cs-title"><span>${esc(tx('⚡ Спринт', 'csSprintTitle'))}</span><b>${esc(tx('Ход {turn}/100 (ост. {left})', 'csSprintMeta', { turn: S.turn, left }))}</b></div>`
+      + `<p class="cs-line">${tx('Переживи 100-й ход — <b>победа и ×2 к очкам</b>! Ресурсы ×2, навыки сразу 5 ур., враги крепнут быстрее.', 'csSprintLine')}</p>`
       + `</div>`
     );
   } else {
-    const diffName = ['Лёгкий', 'Нормальный', 'Сложный', 'Кошмар'][S.difficulty || 0];
+    const diffNames = tData(['Лёгкий', 'Нормальный', 'Сложный', 'Кошмар'], 'diffNames');
+    const diffName = diffNames[S.difficulty || 0];
     sections.push(
       `<div class="cs-block cs-mode">`
-      + `<div class="cs-title"><span>⚔ Не оглядываясь</span><b>${esc(diffName)} · ход ${S.turn}</b></div>`
+      + `<div class="cs-title"><span>${esc(tx('⚔ Не оглядываясь', 'csClassicTitle'))}</span><b>${esc(tx('{diff} · ход {turn}', 'csClassicMeta', { diff: diffName, turn: S.turn }))}</b></div>`
       + `<ul class="cs-list">`
-      + `<li><b>Бой:</b> соединяй мечи и врагов (3+) в одной цепи.</li>`
-      + `<li><b>Ресурсы:</b> 🛡 чинит броню (при полной — +UP), 🪙 100 = магазин.</li>`
-      + `<li><b>Трофей:</b> тап по золотому трофею без хода врагов.</li>`
+      + tx(
+        '<li><b>Бой:</b> соединяй мечи и врагов (3+) в одной цепи.</li>'
+        + '<li><b>Ресурсы:</b> 🛡 чинит броню (при полной — +UP), 🪙 100 = магазин.</li>'
+        + '<li><b>Трофей:</b> тап по золотому трофею без хода врагов.</li>',
+        'csClassicRules',
+      )
       + `</ul></div>`
     );
   }
@@ -83,7 +89,7 @@ export function renderCombatCheatsheet() {
     : '';
   sections.push(
     `<div class="cs-block">`
-    + `<div class="cs-title"><span>🤖 ${esc(cls.name)}</span><b>Пилот: ${esc(pilot.name)}</b></div>`
+    + `<div class="cs-title"><span>🤖 ${esc(cls.name)}</span><b>${esc(tx('Пилот: {pilot}', 'csMechPilot', { pilot: pilot.name }))}</b></div>`
     + traitLine
     + `<p class="cs-line">${esc(pilot.desc)}</p>`
     + `</div>`
@@ -101,7 +107,7 @@ export function renderCombatCheatsheet() {
   if (hasPhylactery || specialsMap.size > 0) {
     const items = [];
     if (hasPhylactery) {
-      items.push(`<li class="cs-alert"><b>⚱ Филактерий Лича:</b> собери цепью из 3+ монет в этот ход, иначе Лич воскреснет!</li>`);
+      items.push(`<li class="cs-alert">${tx('<b>⚱ Филактерий Лича:</b> собери цепью из 3+ монет в этот ход, иначе Лич воскреснет!', 'csPhylacteryAlert')}</li>`);
     }
     for (const [type, isBoss] of [...specialsMap.entries()].slice(0, 4)) {
       const info = ENEMY_FEATS[type];
@@ -109,14 +115,14 @@ export function renderCombatCheatsheet() {
     }
     sections.push(
       `<div class="cs-block cs-enemies">`
-      + `<div class="cs-title"><span>👁 Сейчас на поле</span><b>${specialsMap.size + (hasPhylactery ? 1 : 0)}</b></div>`
+      + `<div class="cs-title"><span>${esc(tx('👁 Сейчас на поле', 'csOnBoardTitle'))}</span><b>${specialsMap.size + (hasPhylactery ? 1 : 0)}</b></div>`
       + `<ul class="cs-list">${items.join('')}</ul>`
       + `</div>`
     );
   } else if (S.mode !== 'classic') {
     sections.push(
       `<div class="cs-block">`
-      + `<p class="cs-line"><b>Памятка:</b> ⚔ мечи + враги (3+) · 🛡 броня/UP · 🪙 100 = магазин · 🏆 тап по трофею без хода врагов.</p>`
+      + `<p class="cs-line">${tx('<b>Памятка:</b> ⚔ мечи + враги (3+) · 🛡 броня/UP · 🪙 100 = магазин · 🏆 тап по трофею без хода врагов.', 'csFooterNote')}</p>`
       + `</div>`
     );
   }
@@ -252,23 +258,28 @@ export function renderUpdateNotice(seenBuild, seenRelease) {
   const recentList = history.querySelector('.updates-archive-previous');
   const legacyList = history.querySelector('ol');
   const { unread, read } = partitionUpdates(seenBuild, seenRelease);
+  const cloneUpdateItem = item => {
+    const li = item.template.cloneNode(true);
+    li.innerHTML = localizedUpdateHtml(item.release, li.innerHTML);
+    return li;
+  };
   current.innerHTML = '';
-  for (const item of unread) current.appendChild(item.template.cloneNode(true));
+  for (const item of unread) current.appendChild(cloneUpdateItem(item));
   current.hidden = unread.length === 0;
   if (recentList) {
     recentList.innerHTML = '';
-    for (const item of read) if (item.bucket === 'recent') recentList.appendChild(item.template.cloneNode(true));
+    for (const item of read) if (item.bucket === 'recent') recentList.appendChild(cloneUpdateItem(item));
     recentList.hidden = recentList.children.length === 0;
   }
   if (legacyList) {
     legacyList.innerHTML = '';
-    for (const item of read) if (item.bucket === 'legacy') legacyList.appendChild(item.template.cloneNode(true));
+    for (const item of read) if (item.bucket === 'legacy') legacyList.appendChild(cloneUpdateItem(item));
     legacyList.hidden = legacyList.children.length === 0;
   }
   if (desc) {
-    if (unread.length === 0) desc.textContent = 'Все обновления прочитаны. Полный список изменений — в истории ниже.';
-    else if (unread.length === 1) desc.textContent = 'Непрочитанное обновление. Предыдущие выпуски — в истории ниже.';
-    else desc.textContent = `Непрочитанные обновления (${unread.length}). Предыдущие выпуски — в истории ниже.`;
+    if (unread.length === 0) desc.textContent = tx('Все обновления прочитаны. Полный список изменений — в истории ниже.', 'updatesAllRead');
+    else if (unread.length === 1) desc.textContent = tx('Непрочитанное обновление. Предыдущие выпуски — в истории ниже.', 'updatesOneUnread');
+    else desc.textContent = tx('Непрочитанные обновления ({n}). Предыдущие выпуски — в истории ниже.', 'updatesManyUnread', { n: unread.length });
   }
   history.open = unread.length === 0;
 }
@@ -284,7 +295,7 @@ export function openUpdateNotice(automatic = false, readFailed = false, opener =
   // idle view, not a chain/mandatory reward or its asynchronous continuation.
   if (automatic && S) return false;
   if (S && (RETUNE_DRAFT || S.resolving || S.pendingModal || S.selected.length)) {
-    flash('Сначала заверши цепочку и выбор наград'); return false;
+    flash(tx('Сначала заверши цепочку и выбор наград', 'finishChainFirst')); return false;
   }
   closeGameSettings(false);
   const state = progress || (PROFILE_PREFIX === null ? { readFailed: false, seenBuild: null, seenRelease: null } : readUpdateProgress());
@@ -292,7 +303,7 @@ export function openUpdateNotice(automatic = false, readFailed = false, opener =
   renderUpdateNotice(state.seenBuild, state.seenRelease);
   UPDATES_SESSION = { prefix: PROFILE_PREFIX, focus: opener || document.activeElement, background: [] };
   UPDATES_OPEN = true; UPDATES_SHOWN.add(`${PROFILE_PREFIX}:${UPDATES_BUILD}`);
-  el('updates-build').textContent = 'Сборка ' + UPDATES_BUILD;
+  el('updates-build').textContent = tx('Сборка {build}', 'updatesBuild', { build: UPDATES_BUILD });
   el('updates-storage-note').hidden = !(failed || PROFILE_PREFIX === null);
   wrap.hidden = false; wrap.classList.add('show');
   el('updates-body').scrollTop = 0; el('updates-title').focus();
@@ -323,7 +334,7 @@ export function closeUpdateNotice() {
     if (UPDATES_LATEST_RELEASE > 0) profileStorage.setItem(UPDATES_RELEASE_KEY, String(UPDATES_LATEST_RELEASE));
     updateNoticeStatus('');
   } catch (ignored) {
-    updateNoticeStatus('Не удалось запомнить прочтение. При следующем входе окно может появиться снова. Сохранение рейда это окно не меняет.');
+    updateNoticeStatus(tx('Не удалось запомнить прочтение. При следующем входе окно может появиться снова. Сохранение рейда это окно не меняет.', 'updatesSaveFail'));
   }
   UPDATES_OPEN = false; UPDATES_SESSION = null;
   const wrap = el('updates-modal'); wrap.classList.remove('show'); wrap.hidden = true;
@@ -393,8 +404,48 @@ export function initUpdateNotice() {
   UPDATES_READY = true; maybeShowUpdateNotice();
 }
 
+// --- live UI refresh on language switch -----------------------------------
+export function refreshUiForLanguage() {
+  updateIntroMusicToggle();
+  applyVisualPreferences();
+  applyRaidRegion(RAID_REGION);
+  syncRaidModeUi(readSavedRaidMode());
+  if (!S) readRunSlot();
+  readRunHistory();
+  if (pickerOpen) {
+    if (classEditor) openClassEditor(classEditor.id);
+    else showClassPicker();
+  }
+  if (S) {
+    renderHUD();
+    renderBoard();
+    renderChainTip();
+    if (GAME_SETTINGS) renderCombatCheatsheet();
+    if (S.pendingModal && isReadOnlyModal(S.pendingModal)) {
+      if (S.pendingModal === 'stats') {
+        const panel = qs('#modal-body .stats-panel');
+        if (panel) renderCharacterSummary(panel);
+      } else if (S.pendingModal === 'trophy-info') {
+        openModal('trophy-info');
+      }
+    }
+  }
+  if (HISTORY_OPEN) renderRunHistory();
+  if (UPDATES_OPEN) {
+    const state = PROFILE_PREFIX === null ? { seenBuild: null, seenRelease: null } : readUpdateProgress();
+    renderUpdateNotice(state.seenBuild, state.seenRelease);
+    const buildEl = el('updates-build');
+    if (buildEl) buildEl.textContent = tx('Сборка {build}', 'updatesBuild', { build: UPDATES_BUILD });
+  }
+  if (el('beginner-guide')?.classList.contains('show')) {
+    renderGuideFrame(GUIDE_SCENE, GUIDE_STEP);
+  }
+  syncTelegramChrome();
+}
+
 // --- init -----------------------------------------------------------------
 export function init() {
+  initI18n(refreshUiForLanguage);
   initRaidAppearance();
   initVisualPreferences();
   initIdleCoolDown();
@@ -555,7 +606,7 @@ export function init() {
     });
     const close = qs('#menu-close'); if (close) close.addEventListener('click', () => { if (TELEGRAM_APP) requestTelegramClose(); else hide(); });
     const classes = el('menu-classes'); if (classes) classes.addEventListener('click', () => {
-      if (S?.resolving || S?.pendingModal) { flash('Сначала заверши ход и выбор наград'); return; }
+      if (S?.resolving || S?.pendingModal) { flash(tx('Сначала заверши ход и выбор наград', 'finishTurnFirst')); return; }
       hide(); showClassPicker();
     });
     const restart = qs('#menu-restart'); if (restart) restart.addEventListener('click', () => requestNewGame());
@@ -740,6 +791,8 @@ export function renderGuideIcon(kind) {
 
 export function renderGuideFrame(sceneIdx, stepIdx) {
   const scene = GUIDE_SCENES[sceneIdx] || GUIDE_SCENES[0];
+  const locScenes = tData(null, 'GUIDE_SCENES');
+  const locScene = Array.isArray(locScenes) ? locScenes[sceneIdx] : null;
   const step = scene.steps[stepIdx] || scene.steps[0];
   const player = el('guide-player');
   const tilesWrap = el('guide-tiles');
@@ -760,8 +813,11 @@ export function renderGuideFrame(sceneIdx, stepIdx) {
   const dots = qsa('#guide-dots i');
   dots.forEach((dot, idx) => dot.classList.toggle('on', idx === sceneIdx));
 
-  if (caption) caption.innerHTML = `<h4>${scene.title}</h4><p>${scene.desc}</p>`;
-  if (previewBar) previewBar.textContent = step.bar || '';
+  const title = locScene?.title || scene.title;
+  const desc = locScene?.desc || scene.desc;
+  const barText = (locScene?.steps && locScene.steps[stepIdx]) || step.bar || '';
+  if (caption) caption.innerHTML = `<h4>${title}</h4><p>${desc}</p>`;
+  if (previewBar) previewBar.textContent = barText;
 
   const selectedSet = new Set(step.path || []);
   const lethalSet = new Set(step.lethal || []);
@@ -778,7 +834,12 @@ export function renderGuideFrame(sceneIdx, stepIdx) {
     if (selectedSet.has(i)) cell.classList.add('is-selected');
     if (lethalSet.has(i)) cell.classList.add('is-lethal');
     if (poppedSet.has(i)) cell.classList.add('is-popped');
-    cell.innerHTML = renderGuideIcon(data.kind) + (data.tag ? `<span class="guide-tile-tag">${data.tag}</span>` : '');
+    let tag = data.tag;
+    if (tag && locScene) {
+      if (data.kind === 'special' && locScene.specialTag) tag = locScene.specialTag;
+      else if (data.kind === 'trophy' && locScene.tapTag) tag = locScene.tapTag;
+    }
+    cell.innerHTML = renderGuideIcon(data.kind) + (tag ? `<span class="guide-tile-tag">${tag}</span>` : '');
     tilesWrap.appendChild(cell);
   }
 
@@ -804,7 +865,12 @@ export function renderGuideFrame(sceneIdx, stepIdx) {
   }
 
   if (toast) {
-    if (step.toast) { toast.textContent = step.toast; toast.hidden = false; }
+    let toastText = step.toast;
+    if (toastText && locScene) {
+      if (locScene.toast) toastText = locScene.toast;
+      else if (locScene.toasts) toastText = stepIdx <= 3 ? locScene.toasts.heal : locScene.toasts.shield;
+    }
+    if (toastText) { toast.textContent = toastText; toast.hidden = false; }
     else { toast.hidden = true; toast.textContent = ''; }
   }
 }
@@ -1012,6 +1078,9 @@ const _RAID_PUBLIC_API = {
   flushCloudQueue,
   fetchLeaderboard,
   getCloudQueue: readCloudQueue,
+  getLang,
+  setLanguage,
+  SUPPORTED_LANGS,
 };
 
 export function bootRaidApp() {

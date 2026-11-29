@@ -6025,7 +6025,8 @@ html[data-raid-motion="off"] .guide-tile {
    #61: Redesigned Mech & Pilot Editor — 3 accordion cards
    with live preview, portraits, glossy medallions, no outer scroll.
    ============================================================ */
-.class-picker.editor-mode-open > #raid-music-toggle {
+.class-picker.editor-mode-open > #raid-music-toggle,
+.class-picker.editor-mode-open > #raid-lang-toggle {
   display: none !important;
 }
 .picker-card.editor-open,
@@ -6904,6 +6905,77 @@ button.ce-trait-tile:active {
     grid-column: auto;
   }
 }
+
+/* ============================================================
+   #67: Language toggle medallion & segmented language switchers
+   ============================================================ */
+.raid-lang-toggle {
+  position: absolute; z-index: 12; top: max(12px, env(safe-area-inset-top)); right: 66px;
+  width: 44px; height: 44px; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 50%; color: #f6e2b4; cursor: pointer;
+  background: var(--raid-round-button-texture) center / 100% 100% no-repeat;
+  box-shadow: 0 0 15px #f0522d55, 0 4px 12px #0009;
+  filter: drop-shadow(0 0 6px #ef592b66);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.raid-lang-toggle:active { transform: scale(0.94); }
+.raid-lang-toggle:focus-visible { outline: 2px solid #fff0bd; outline-offset: 3px; }
+.raid-lang-code {
+  font: 800 12.5px/1 system-ui, -apple-system, sans-serif;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 4px #000d, 0 0 8px #f5c66b55;
+  pointer-events: none;
+}
+@media (max-width: 380px) {
+  .raid-lang-toggle {
+    top: max(8px, env(safe-area-inset-top));
+    right: 56px;
+    width: 40px;
+    height: 40px;
+  }
+  .raid-lang-code { font-size: 11.5px; }
+}
+
+.lang-preference {
+  min-width: 0; margin: 0; padding: 0; border: 0;
+  color: #e8ebd9; font-size: 12px;
+}
+.lang-preference legend {
+  position: absolute; width: 1px; height: 1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%);
+}
+.lang-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; min-height: 42px; padding: 6px 0;
+  border-bottom: 1px solid #b6c1a31f;
+}
+.menu-lang .lang-row {
+  border-bottom: 0;
+  padding: 4px 0 0;
+  min-height: 36px;
+}
+.lang-title {
+  color: #e8ebd9; font-size: 12px; font-weight: 500;
+}
+.lang-segments {
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  border: 1px solid #91aa8f80; border-radius: 999px;
+  background: #071f20; padding: 2px; gap: 2px;
+}
+.lang-seg-btn {
+  min-width: 68px; min-height: 28px; padding: 4px 10px;
+  border: 0; border-radius: 999px; background: transparent;
+  color: #d9e4d1; font: 600 11px/1 system-ui, sans-serif;
+  cursor: pointer; white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.lang-seg-btn.is-active,
+.lang-seg-btn[aria-pressed="true"] {
+  background: #c5ba86;
+  color: #17241a;
+  font-weight: 700;
+}
+.lang-seg-btn:focus-visible { outline: 2px solid #eed18f; outline-offset: 1px; }
 
 /* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */
 [hidden] { display: none !important; }
