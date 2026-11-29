@@ -104,9 +104,8 @@
 
 ## 5. Правила работы с RAID (инварианты)
 
-- Все правки ведутся в `miniapp_preview/raid_magitech.{html,css,js}` с обязательной пересборкой `lunapark-raid-magitech.html` через `python3 miniapp_preview/build_raid_magitech.py`.
+- Все правки ведутся в `miniapp_preview/raid_magitech.{html,css}` и `miniapp_preview/src/*.js` с обязательной пересборкой `lunapark-raid-magitech.html` через `python3 miniapp_preview/build_raid_magitech.py`.
 - Перед коммитом/PR обязательно прогонять:
   1. `python3 miniapp_preview/check_build.py`
-  2. `python3 -m unittest tests/test_raid_duplication.py`
-  3. релевантные тесты `miniapp_preview/integration.test.cjs` и `miniapp_preview/test.mjs`
+  2. `node --test miniapp_preview/test.mjs` и `node --test miniapp_preview/integration.test.cjs` (или `npm test --prefix miniapp_preview`)
 - Обычный процесс: коммит → PR в `main` → мерж только после явного одобрения владельца.
