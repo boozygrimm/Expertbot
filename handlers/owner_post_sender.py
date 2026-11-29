@@ -5,7 +5,9 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 import io
 import logging
+import re
 import secrets
+from urllib.parse import urlsplit
 
 from aiogram import F, Router, types
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
@@ -42,7 +44,7 @@ def _chat_id(value: object) -> int:
     return int(value)
 
 
-async def _group(bot, chat_id: int) -> str:
+async def _group_info(bot, chat_id: int) -> tuple[str, str | None]:
     """Verify approved group status in DB and the bot's current membership."""
     chat_id = _chat_id(chat_id)
     if not await db.auth_chats.find_one({'chat_id': chat_id, 'status': 'approved'}):
@@ -56,7 +58,82 @@ async def _group(bot, chat_id: int) -> str:
     if status not in ('creator', 'administrator', 'member', 'restricted') or (
             status == 'restricted' and not getattr(member, 'is_member', False)):
         raise ValueError('Бот больше не состоит в группе')
-    return str(chat.title or 'Без названия')[:100]
+    title = str(chat.title or 'Без названия')[:100]
+    username = getattr(chat, 'username', None)
+    return title, (str(username).strip().lstrip('@') if username else None)
+
+
+async def _group(bot, chat_id: int) -> str:
+    title, _ = await _group_info(bot, chat_id)
+    return title
+
+
+_PRIVATE_LINK_RE = re.compile(r'^/c/(\d+)/(?:(\d+)/)?(\d+)/?$')
+_PUBLIC_LINK_RE = re.compile(r'^/([A-Za-z][A-Za-z0-9_]{3,31})/(?:(\d+)/)?(\d+)/?$')
+
+
+def parse_reply_target(raw_text: str, target_chat_id: int, target_username: str | None = None) -> tuple[int | None, str | None]:
+    """Parse a Telegram message link (or plain message ID) for the selected group.
+
+    Returns (message_id, error_text).
+    """
+    raw = (raw_text or '').strip()
+    if not raw:
+        return None, 'Пришли ссылку на сообщение из этой группы или его числовой ID.'
+
+    if raw.isascii() and raw.isdigit():
+        msg_id = int(raw)
+        if 1 <= msg_id <= 2**31 - 1:
+            return msg_id, None
+        return None, 'Некорректный ID сообщения.'
+
+    # Extract URL if user pasted extra text around the link
+    candidate = raw
+    url_match = re.search(r'(?:https?://)?(?:t\.me|telegram\.me)/\S+', raw, re.IGNORECASE)
+    if url_match:
+        candidate = url_match.group(0)
+    if not candidate.lower().startswith(('http://', 'https://')):
+        candidate = 'https://' + candidate
+
+    parts = urlsplit(candidate)
+    host = (parts.hostname or '').lower()
+    if host not in ('t.me', 'telegram.me', 'www.t.me', 'www.telegram.me'):
+        return None, (
+            'Не похоже на ссылку Telegram. Скопируй ссылку прямо на сообщение в группе '
+            '(вида https://t.me/c/.../123 или https://t.me/chat_name/123) либо пришли числовой ID.'
+        )
+
+    path = parts.path or ''
+    m_priv = _PRIVATE_LINK_RE.match(path)
+    if m_priv:
+        link_chat_id = int(f'-100{m_priv.group(1)}')
+        msg_id = int(m_priv.group(3))
+        if link_chat_id != target_chat_id:
+            return None, (
+                f'Эта ссылка ведёт в другую группу (ID {link_chat_id}), '
+                f'а выбрана группа ID {target_chat_id}. Пришли ссылку из нужного чата.'
+            )
+        if not 1 <= msg_id <= 2**31 - 1:
+            return None, 'Некорректный номер сообщения в ссылке.'
+        return msg_id, None
+
+    m_pub = _PUBLIC_LINK_RE.match(path)
+    if m_pub:
+        link_user = m_pub.group(1)
+        msg_id = int(m_pub.group(3))
+        if target_username and link_user.lower() != target_username.lower():
+            return None, (
+                f'Эта ссылка ведёт в другой чат (@{link_user}), '
+                f'а выбрана группа @{target_username}. Пришли ссылку из нужного чата.'
+            )
+        if not 1 <= msg_id <= 2**31 - 1:
+            return None, 'Некорректный номер сообщения в ссылке.'
+        return msg_id, None
+
+    return None, (
+        'Не удалось распознать номер сообщения в ссылке. '
+        'Нужна ссылка на конкретное сообщение (например, https://t.me/c/123456/789).'
+    )
 
 
 def _serialize_entities(entities) -> list[dict]:
@@ -107,7 +184,7 @@ async def track_bot_message(state: FSMContext, token: str | None, sent, bot, cha
         current = await state.get_data()
         active = (
             isinstance(current, dict)
-            and current.get('action') == 'owner_send_post'
+            and current.get('action') in ('owner_send_post', 'owner_send_post_reply_link')
             and current.get('input_token') == token
         )
         if active:
@@ -169,9 +246,22 @@ async def _list(callback: types.CallbackQuery, page: int, *, bot=None, replace: 
         await cleanup_bot_messages(bot, callback.message.chat.id, [callback.message.message_id])
 
 
-async def _open_post_prompt(callback: types.CallbackQuery, state: FSMContext, chat_id: int, title: str, *, replace_ids=None) -> None:
+async def _open_post_prompt(
+    callback: types.CallbackQuery,
+    state: FSMContext,
+    chat_id: int,
+    title: str,
+    *,
+    reply_to_message_id: int | None = None,
+    replace_ids=None,
+) -> None:
+    reply_line = (
+        f'↩️ Ответом на сообщение #{reply_to_message_id}\n\n'
+        if reply_to_message_id else ''
+    )
     prompt = (
-        f'📝 Сообщение в группу «{title}» (ID {chat_id})\n\n'
+        f'📝 Сообщение в группу «{title}» (ID {chat_id})\n'
+        f'{reply_line}'
         'Пришли то, что нужно отправить от имени бота:\n'
         '• текст (жирный, курсив, ссылки, спойлеры и эмодзи сохранятся),\n'
         '• картинку (фото или файл PNG/JPG/WebP до 10 МБ) — с подписью или без,\n'
@@ -179,9 +269,81 @@ async def _open_post_prompt(callback: types.CallbackQuery, state: FSMContext, ch
         '• стикер или голосовое сообщение.\n\n'
         'Публикация — только после отдельного подтверждения.'
     )
-    await tools.ask(callback, state, 'owner_send_post', prompt, chat_id=chat_id, title=title)
+    await tools.ask(
+        callback,
+        state,
+        'owner_send_post',
+        prompt,
+        chat_id=chat_id,
+        title=title,
+        reply_to_message_id=reply_to_message_id,
+    )
     if replace_ids:
         await cleanup_bot_messages(callback.message.bot, callback.message.chat.id, replace_ids)
+
+
+async def _open_reply_link_prompt(
+    callback: types.CallbackQuery,
+    state: FSMContext,
+    chat_id: int,
+    title: str,
+    *,
+    replace_ids=None,
+) -> None:
+    prompt = (
+        f'↩️ Ответ на сообщение в группе «{title}» (ID {chat_id})\n\n'
+        'Пришли ссылку на сообщение, на которое должен ответить бот '
+        '(в группе нажми на сообщение → «Копировать ссылку»):\n'
+        '• вида https://t.me/c/1234567890/456\n'
+        '• или вида https://t.me/имя_чата/456\n'
+        '• или просто числовой ID сообщения (например, 456).\n\n'
+        'После этого пришлёшь сам ответ (текст, фото, GIF, стикер или голосовое).'
+    )
+    await tools.ask(callback, state, 'owner_send_post_reply_link', prompt, chat_id=chat_id, title=title)
+    if replace_ids:
+        await cleanup_bot_messages(callback.message.bot, callback.message.chat.id, replace_ids)
+
+
+async def receive_reply_link(message: types.Message, state: FSMContext, data: dict) -> None:
+    if not _owner(message.from_user, message.chat):
+        return
+    try:
+        title, username = await _group_info(message.bot, data['chat_id'])
+    except Exception:
+        return await input_notice(message, state, data, 'Группа больше недоступна или бот из неё вышел. В группу ничего не отправлено.')
+
+    msg_id, err = parse_reply_target(message.text or '', data['chat_id'], target_username=username)
+    if err or not msg_id:
+        return await input_notice(message, state, data, err or 'Не удалось распознать ссылку.')
+
+    new_token = secrets.token_hex(8)
+    async with tools._input_lock:
+        current = await state.get_data()
+        if (current.get('action') != 'owner_send_post_reply_link'
+                or current.get('input_token') != data.get('input_token')):
+            return
+        prev_bot_msgs = list(current.get('post_bot_messages') or [])
+        await state.set_state(tools.OwnerInput.waiting)
+        await state.update_data(
+            action='owner_send_post',
+            input_token=new_token,
+            chat_id=data['chat_id'],
+            title=title,
+            reply_to_message_id=msg_id,
+            post_bot_messages=prev_bot_msgs,
+        )
+
+    builder = InlineKeyboardBuilder()
+    builder.button(text='❌ Отменить ввод', callback_data=f'owner_tools:cancel_input:{new_token}')
+    sent = await message.answer(
+        f'↩️ Выбран ответ на сообщение #{msg_id} в группе «{title}».\n\n'
+        'Теперь пришли сам ответ от имени бота: текст (с форматированием), картинку, GIF, стикер или голосовое.\n'
+        'Публикация — только после отдельного подтверждения.',
+        reply_markup=builder.as_markup(),
+        parse_mode=None,
+        disable_web_page_preview=True,
+    )
+    await track_bot_message(state, new_token, sent, message.bot, message.chat.id)
 
 
 async def _create_confirmation(
@@ -244,6 +406,10 @@ async def _create_confirmation(
     except Exception as exc:
         logger.debug('Не удалось отправить предпросмотр (%s): %s', kind, type(exc).__name__)
 
+    reply_to_id = data.get('reply_to_message_id')
+    if type(reply_to_id) is not int or reply_to_id <= 0:
+        reply_to_id = None
+
     confirmation = {
         '_id': token,
         'owner_id': message.from_user.id,
@@ -255,6 +421,7 @@ async def _create_confirmation(
         'photo_source': photo_source,
         'caption': caption,
         'entities': entities or [],
+        'reply_to_message_id': reply_to_id,
         'stage': 'ready',
         'expires_at': now + timedelta(minutes=15),
         'cleanup_ids': cleanup_ids,
@@ -266,11 +433,13 @@ async def _create_confirmation(
     b.button(text='🔄 Изменить сообщение', callback_data=f'opost:retry:{token}')
     b.button(text='❌ Отмена', callback_data=f'opost:cancel:{token}')
 
+    reply_note = f'\n↩️ Ответом на сообщение #{reply_to_id}' if reply_to_id else ''
+
     if kind == 'text':
         preview_excerpt = (text or '')[:3200]
         ellipsis = '…' if text and len(text) > 3200 else ''
         summary = (
-            f'Отправить текстовое сообщение от имени бота в группу «{title}» (ID {data["chat_id"]})?\n\n'
+            f'Отправить текстовое сообщение от имени бота в группу «{title}» (ID {data["chat_id"]})?{reply_note}\n\n'
             f'———\n{preview_excerpt}{ellipsis}\n———\n\n'
             'Проверь текст и чат. Это увидят участники группы.'
         )
@@ -278,26 +447,26 @@ async def _create_confirmation(
         caption_note = f'\nПодпись: {caption}' if caption else '\nБез подписи.'
         file_note = '\nФайл будет отправлен как картинка.' if photo_source == 'document' else ''
         summary = (
-            f'Отправить картинку от имени бота в группу «{title}» (ID {data["chat_id"]})?'
+            f'Отправить картинку от имени бота в группу «{title}» (ID {data["chat_id"]})?{reply_note}'
             f'{caption_note}{file_note}\n'
             'Проверь картинку и чат. Это увидят участники группы.'
         )
     elif kind == 'animation':
         caption_note = f'\nПодпись: {caption}' if caption else '\nБез подписи.'
         summary = (
-            f'Отправить GIF от имени бота в группу «{title}» (ID {data["chat_id"]})?'
+            f'Отправить GIF от имени бота в группу «{title}» (ID {data["chat_id"]})?{reply_note}'
             f'{caption_note}\n'
             'Проверь GIF и чат. Это увидят участники группы.'
         )
     elif kind == 'sticker':
         summary = (
-            f'Отправить стикер от имени бота в группу «{title}» (ID {data["chat_id"]})?\n'
+            f'Отправить стикер от имени бота в группу «{title}» (ID {data["chat_id"]})?{reply_note}\n'
             'Проверь стикер и чат. Это увидят участники группы.'
         )
     else:
         caption_note = f'\nПодпись: {caption}' if caption else ''
         summary = (
-            f'Отправить голосовое сообщение от имени бота в группу «{title}» (ID {data["chat_id"]})?'
+            f'Отправить голосовое сообщение от имени бота в группу «{title}» (ID {data["chat_id"]})?{reply_note}'
             f'{caption_note}\n'
             'Проверь голосовое и чат. Это увидят участники группы.'
         )
@@ -481,6 +650,14 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
                 replace_ids=[callback.message.message_id],
             )
 
+        if op == 'reply' and len(parts) == 3:
+            chat_id = int(parts[2])
+            title = await _group(bot, chat_id)
+            return await _open_reply_link_prompt(
+                callback, state, chat_id, title,
+                replace_ids=[callback.message.message_id],
+            )
+
         if op not in ('send', 'cancel', 'retry') or len(parts) != 3 or len(parts[2]) != 32 or any(c not in '0123456789abcdef' for c in parts[2]):
             raise ValueError('Неверная кнопка')
 
@@ -518,7 +695,14 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
             if not res.modified_count:
                 return await callback.answer('Действие уже обрабатывается. Проверь чат.', show_alert=True)
             replace_ids = list(record.get('cleanup_ids') or []) + [callback.message.message_id]
-            return await _open_post_prompt(callback, state, chat_id, title, replace_ids=replace_ids)
+            return await _open_post_prompt(
+                callback,
+                state,
+                chat_id,
+                title,
+                reply_to_message_id=record.get('reply_to_message_id'),
+                replace_ids=replace_ids,
+            )
 
         # op == 'send'
         chat_id = _chat_id(record['chat_id'])
@@ -540,6 +724,8 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
             logger.debug('Не удалось подтвердить нажатие: %s', type(exc).__name__)
 
         entities = _deserialize_entities(claimed.get('entities'))
+        reply_to_id = claimed.get('reply_to_message_id')
+        reply_kwargs = {'reply_to_message_id': int(reply_to_id)} if isinstance(reply_to_id, int) and not isinstance(reply_to_id, bool) and reply_to_id > 0 else {}
         try:
             if claimed['kind'] == 'text':
                 sent = await bot.send_message(
@@ -547,6 +733,7 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
                     text=claimed['text'],
                     entities=entities,
                     parse_mode=None,
+                    **reply_kwargs,
                 )
             elif claimed['kind'] == 'animation':
                 sent = await bot.send_animation(
@@ -555,11 +742,13 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
                     caption=claimed.get('caption') or None,
                     caption_entities=entities,
                     parse_mode=None,
+                    **reply_kwargs,
                 )
             elif claimed['kind'] == 'sticker':
                 sent = await bot.send_sticker(
                     chat_id=chat_id,
                     sticker=claimed['file_id'],
+                    **reply_kwargs,
                 )
             elif claimed['kind'] == 'voice':
                 sent = await bot.send_voice(
@@ -568,6 +757,7 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
                     caption=claimed.get('caption') or None,
                     caption_entities=entities,
                     parse_mode=None,
+                    **reply_kwargs,
                 )
             elif claimed.get('photo_source') == 'document':
                 buf = io.BytesIO()
@@ -581,6 +771,7 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
                     caption=claimed.get('caption') or None,
                     caption_entities=entities,
                     parse_mode=None,
+                    **reply_kwargs,
                 )
             else:
                 sent = await bot.send_photo(
@@ -589,6 +780,7 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
                     caption=claimed.get('caption') or None,
                     caption_entities=entities,
                     parse_mode=None,
+                    **reply_kwargs,
                 )
         except (TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter, ValueError):
             await db.db.owner_post_confirmations.update_one(
@@ -597,8 +789,9 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
             )
             await cleanup_bot_messages(bot, callback.message.chat.id,
                                        list(claimed.get('cleanup_ids') or []) + [callback.message.message_id])
+            hint = ' (возможно, исходное сообщение удалено или не хватает прав бота)' if reply_kwargs else ''
             return await callback.message.answer(
-                'Telegram не принял сообщение. Проверь права бота в группе и попробуй снова через «Пост в чат».',
+                f'Telegram не принял сообщение{hint}. Проверь права бота в группе и попробуй снова через «Сообщение в чат».',
                 parse_mode=None,
             )
         except Exception as exc:

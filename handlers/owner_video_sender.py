@@ -364,6 +364,7 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
             if op == 'chat':
                 b = InlineKeyboardBuilder()
                 b.button(text='📝 Текст / Фото / GIF', callback_data=f'opost:compose:{chat_id}')
+                b.button(text='↩️ Ответом на сообщение', callback_data=f'opost:reply:{chat_id}')
                 b.button(text='🎬 Обычное видео', callback_data=f'ovideo:format:{chat_id}:video')
                 b.button(text='⭕ Кружок', callback_data=f'ovideo:format:{chat_id}:note')
                 b.adjust(1)
@@ -374,6 +375,7 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
                     'Пульт › Сообщение в чат › Выбор формата\n\n'
                     'Выбери, что отправить от имени бота:\n'
                     '• 📝 Текст / Фото / GIF — текст (с форматированием), картинка, GIF, стикер или голосовое\n'
+                    '• ↩️ Ответом на сообщение — ответить по ссылке на конкретное сообщение в группе\n'
                     '• 🎬 Обычное видео — видео с подписью или без\n'
                     '• ⭕ Кружок — готовый кружок или автоконвертация из видео',
                     reply_markup=_buttons(b), parse_mode=None,

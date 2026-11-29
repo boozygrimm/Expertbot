@@ -258,6 +258,7 @@ class OwnerPostSenderTests(unittest.IsolatedAsyncioTestCase):
             await v_sender.action(cb_chat, self.state, self.bot)
             fmt_cbs = [b.callback_data for row in cb_chat.message.answer.await_args.kwargs['reply_markup'].inline_keyboard for b in row]
             self.assertIn('opost:compose:-100555', fmt_cbs)
+            self.assertIn('opost:reply:-100555', fmt_cbs)
             self.assertIn('ovideo:format:-100555:video', fmt_cbs)
             self.assertIn('ovideo:format:-100555:note', fmt_cbs)
 
@@ -372,6 +373,50 @@ class OwnerPostSenderTests(unittest.IsolatedAsyncioTestCase):
             event = SimpleNamespace(chat=SimpleNamespace(id=-777))
             await auth.bot_removed_from_chat(event)
             self.assertIsNone(await self.fake_db.auth_chats.find_one({'chat_id': -777}))
+
+    async def test_reply_to_message_link_parsing_and_delivery(self):
+        # Unit checks for parse_reply_target
+        self.assertEqual(sender.parse_reply_target('https://t.me/c/555/789', -100555), (789, None))
+        self.assertEqual(sender.parse_reply_target('https://t.me/c/555/12/789?single', -100555), (789, None))
+        self.assertEqual(sender.parse_reply_target('456', -100555), (456, None))
+        self.assertEqual(sender.parse_reply_target('https://t.me/my_chat/42', -100555, 'my_chat'), (42, None))
+        mid, err = sender.parse_reply_target('https://t.me/c/999/789', -100555)
+        self.assertIsNone(mid)
+        self.assertIn('другую группу', err)
+        mid2, err2 = sender.parse_reply_target('https://t.me/other_chat/42', -100555, 'my_chat')
+        self.assertIsNone(mid2)
+        self.assertIn('другой чат', err2)
+        mid3, err3 = sender.parse_reply_target('https://example.com/123', -100555)
+        self.assertIsNone(mid3)
+        self.assertIn('Не похоже на ссылку Telegram', err3)
+
+        # End-to-end flow: opost:reply:-100555 -> paste wrong link -> paste valid link -> send reply text -> confirm
+        with patch.object(sender, 'db', self.fake_db), patch.object(tools, 'db', self.fake_db):
+            await sender.action(self._make_callback('opost:reply:-100555'), self.state, self.bot)
+            self.assertEqual((await self.state.get_data()).get('action'), 'owner_send_post_reply_link')
+
+            bad_link_msg = self._make_message(text='https://t.me/c/999/321')
+            await tools.receive_input(bad_link_msg, self.state)
+            self.assertIn('другую группу', bad_link_msg.answer.await_args.args[0])
+            self.assertEqual((await self.state.get_data()).get('action'), 'owner_send_post_reply_link')
+
+            good_link_msg = self._make_message(text='https://t.me/c/555/321')
+            await tools.receive_input(good_link_msg, self.state)
+            st_data = await self.state.get_data()
+            self.assertEqual(st_data.get('action'), 'owner_send_post')
+            self.assertEqual(st_data.get('reply_to_message_id'), 321)
+
+            reply_msg = self._make_message(text='Отвечаю прямо сюда!')
+            await tools.receive_input(reply_msg, self.state)
+            conf_text = reply_msg.answer.await_args.args[0]
+            self.assertIn('#321', conf_text)
+            send_cb = reply_msg.answer.await_args.kwargs['reply_markup'].inline_keyboard[0][0].callback_data
+
+            await sender.action(self._make_callback(send_cb), self.state, self.bot)
+            self.bot.send_message.assert_awaited_once()
+            self.assertEqual(self.bot.send_message.await_args.kwargs['chat_id'], -100555)
+            self.assertEqual(self.bot.send_message.await_args.kwargs['reply_to_message_id'], 321)
+            self.assertEqual(self.bot.send_message.await_args.kwargs['text'], 'Отвечаю прямо сюда!')
 
 
 if __name__ == '__main__':

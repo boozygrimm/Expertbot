@@ -97,7 +97,7 @@ async def ask(callback, state: FSMContext, action: str, prompt: str, *, answer_t
     if action == 'owner_send_video':
         from handlers import owner_video_sender
         await owner_video_sender.track_bot_message(state, token, sent, callback.message.bot, callback.message.chat.id)
-    elif action == 'owner_send_post':
+    elif action in ('owner_send_post', 'owner_send_post_reply_link'):
         from handlers import owner_post_sender
         await owner_post_sender.track_bot_message(state, token, sent, callback.message.bot, callback.message.chat.id)
 
@@ -284,6 +284,9 @@ async def receive_input(message: types.Message, state: FSMContext):
     if action == 'owner_send_post':
         from handlers import owner_post_sender
         return await owner_post_sender.receive_text(message, state, data)
+    if action == 'owner_send_post_reply_link':
+        from handlers import owner_post_sender
+        return await owner_post_sender.receive_reply_link(message, state, data)
     text = (message.text or '').strip()
     if not text:
         return await message.answer('Нужно текстовое сообщение. Можно отменить ввод кнопкой.', parse_mode=None)
@@ -526,7 +529,7 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
                 from handlers import owner_video_sender
                 await owner_video_sender.cleanup_bot_messages(bot, callback.message.chat.id,
                     data.get('video_bot_messages'), keep=[callback.message.message_id])
-            elif matches and data.get('action') == 'owner_send_post':
+            elif matches and data.get('action') in ('owner_send_post', 'owner_send_post_reply_link'):
                 from handlers import owner_post_sender
                 await owner_post_sender.cleanup_bot_messages(bot, callback.message.chat.id,
                     data.get('post_bot_messages'), keep=[callback.message.message_id])
