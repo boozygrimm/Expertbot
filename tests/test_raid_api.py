@@ -388,7 +388,11 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('открытой бете', text)
         self.assertIn('облаке', text)
         self.assertIsNotNone(markup.inline_keyboard[0][0].web_app)
-        self.assertIn('telegram=1', markup.inline_keyboard[0][0].web_app.url)
+        launch_url = markup.inline_keyboard[0][0].web_app.url
+        self.assertIn('telegram=1', launch_url)
+        build_id = raid_public.raid_current_build_id()
+        self.assertRegex(build_id, r'^[0-9a-f]{8,16}$')
+        self.assertIn(f'v={build_id}', launch_url)
 
         group_msg = SimpleNamespace(
             chat=SimpleNamespace(type='supergroup', id=-100123),
