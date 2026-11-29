@@ -54,21 +54,25 @@
 ## 3. Технические грабли и рабочие правила (чтобы не наступить повторно)
 
 1. **Процесс работы:** все изменения через коммит и PR в `main`; **не мержить без явного подтверждения владельца**. После мержа — проверять зелёный CI.
-2. **Запуск Python-тестов локально:**
+2. **Запись в «Что нового в RAID» на каждый заметный релиз игры:**
+   - Файл: `miniapp_preview/raid_magitech.html`, блок `#updates-modal`.
+   - Механика: прошлый `<li data-release="N">` переносится наверх в `<ul class="updates-archive-previous">`, а новый `<li data-release="N+1">` (следующий — **`67`**) ставится в `<ul id="updates-current">`.
+   - **Вайб и стиль (обязательно сохранять!):** живой, дружеский, с лёгкой самоиронией и тёплым юмором для тестеров — как в релизах `#64` («ещё не легендарный DOOM на тесте на беременность, но уже легендарный RAID»), `#65` («выпустили RAID из секретного бункера на волю») и `#66` («Спасибо тестерам за скриншоты!»). Формат: `<b>Цепляющий живой заголовок.</b>` + понятная суть изменений языком игрока, **без** сухого канцелярита и внутренних имён функций/переменных.
+3. **Запуск Python-тестов локально:**
    ```bash
    TELEGRAM_TOKEN=123456:TESTTOKEN ADMIN_ID=12345 MONGO_URI=mongodb://localhost:27017/test \
      .venv/bin/pytest -q -k "not test_env_example" tests/
    ```
    (`test_env_example_lists_every_variable_the_code_reads` сканирует `ROOT.rglob('*.py')` и локально цепляет `.venv/`; в CI без `.venv/` в корне он проходит.)
-3. **`esbuild` в RAID:**
+4. **`esbuild` в RAID:**
    - Переписывает одинарные кавычки в двойные — поэтому `build_raid_magitech.py` заменяет оба варианта URL для `lich_phylactery.webp` и `raid_trophy.webp`, а `test.mjs` при проверке сырых исходников использует `RAID_RAW_SOURCES`.
    - `build_raid_magitech.py` (`cwd=str(ROOT)`) и `test.mjs` (`absWorkingDir` = корень репо) обязаны фиксировать корень репозитория, иначе пути в комментариях бандла расходятся при `npm test --prefix miniapp_preview`.
    - Из-за циклических ESM-импортов между модулями в `miniapp_preview/src/` нельзя инициализировать top-level `const` значением импортированного `const` из другого модуля (нужны литералы или явный вызов `init*()` в `src/main.js`).
-4. **CSS + `jsdom`:** правило `[hidden] { display: none !important; }` должно оставаться **в самом конце** `miniapp_preview/raid_magitech.css`, иначе `cssstyle` в `jsdom` перебивает его более поздними `display: flex`.
-5. **Telegram GIF:** Telegram присылает GIF одновременно с полями `animation` и `document` (`video/mp4`) — всегда проверять `animation` раньше `document` и регистрировать `F.animation` выше `F.document`.
-6. **Список групп владельца:** не делать авто-удаление мёртвых групп внутри `ovideo:open` `_list()` — чистка только по кнопке `cleanup` (`tests/test_owner_video_sender.py::test_group_list_has_pagination` мокает лишь часть `bot.get_chat`).
-7. **Повторный `configure_dispatcher()` в `pytest`:** роутеры aiogram — синглтоны; тесты, вызывающие `configure_dispatcher()`, должны проверять `parent_router` и отцеплять саб-роутеры в `finally` (см. `tests/test_user_menu.py`).
-8. **CI-логи в GitHub Actions:** скачивание сырых логов джобов редиректит на `*.blob.core.windows.net` (не в allowlist песочницы); в `.github/workflows/checks.yml` настроены `::error::`-аннотации, смотреть ошибки можно через `gh api repos/boozygrimm/Expertbot/check-runs/<job_id>/annotations`.
+5. **CSS + `jsdom`:** правило `[hidden] { display: none !important; }` должно оставаться **в самом конце** `miniapp_preview/raid_magitech.css`, иначе `cssstyle` в `jsdom` перебивает его более поздними `display: flex`.
+6. **Telegram GIF:** Telegram присылает GIF одновременно с полями `animation` и `document` (`video/mp4`) — всегда проверять `animation` раньше `document` и регистрировать `F.animation` выше `F.document`.
+7. **Список групп владельца:** не делать авто-удаление мёртвых групп внутри `ovideo:open` `_list()` — чистка только по кнопке `cleanup` (`tests/test_owner_video_sender.py::test_group_list_has_pagination` мокает лишь часть `bot.get_chat`).
+8. **Повторный `configure_dispatcher()` в `pytest`:** роутеры aiogram — синглтоны; тесты, вызывающие `configure_dispatcher()`, должны проверять `parent_router` и отцеплять саб-роутеры в `finally` (см. `tests/test_user_menu.py`).
+9. **CI-логи в GitHub Actions:** скачивание сырых логов джобов редиректит на `*.blob.core.windows.net` (не в allowlist песочницы); в `.github/workflows/checks.yml` настроены `::error::`-аннотации, смотреть ошибки можно через `gh api repos/boozygrimm/Expertbot/check-runs/<job_id>/annotations`.
 
 ---
 
