@@ -2129,7 +2129,7 @@
     if (slot === 'shield') return raidShieldTexture('equipment-glyph', item);
     return `<svg class="equipment-glyph" viewBox="0 0 32 34" fill="none" stroke="#c7b57e" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">${RAID_EQUIPMENT_SHAPES[slot] || RAID_EQUIPMENT_SHAPES.shield}</svg>`;
   }
-  function raidAchievementAvailable(id) { return id !== 45; }
+  function raidAchievementAvailable(id) { return !!ACHIEVEMENTS[id]; }
 
   const RAID_MODE_INFO = Object.freeze({
     classic: {
@@ -3100,7 +3100,7 @@
     ['Не дотронешься', 'Пилотом «Проломщик» собрать Хаотического — смертного врага этого пилота — с наградой особого.'],
     ['Ответный укол', 'Убить Острого врага шипами при блокировании. Контратака не считается.'],
     ['Джекпот', 'Собрать Золотого с наградой особого, не дать ему уйти по таймеру.'],
-    ['Я всё вижу', 'Триггер этого достижения в проверенной версии не найден. Пока недоступно; обнаружение Невидимого не считается.'],
+    ['Я всё вижу', 'Убить Невидимого с наградой особого врага (на сложности Нормальный и выше).'],
     ['Жажда битвы', 'Получить награду за 100 особых врагов. За каждого — 1%.'],
     ['Всего лишь царапина', 'Пилотом «Биохимик» добить ядом 50 врагов в конце хода. За каждого — 2%.'],
     ['Удар снизу', 'Пилотом «Проломщик» убить 50 врагов прямым апперкотом снизу вверх по вертикали. За каждого — 2%.'],
@@ -3140,7 +3140,7 @@
   function readAchievementMap(value, difficulty = 1) {
     saveObject(value, Array.from({ length: 77 }, (_, i) => String(i + 1)), []);
     for (const [key, amount] of Object.entries(value)) {
-      saveCheck(key !== '45' && (difficulty !== 0 || key === '67'));
+      saveCheck(difficulty !== 0 || key === '67');
       saveNumber(amount, 1, 100, true);
     }
   }
@@ -3158,7 +3158,7 @@
     saveCheck(new Set(ids).size === ids.length);
   }
   function queueAchievement(id, amount = 100) {
-    if (!S?.classConfig || S.over || id === 45 || !ACHIEVEMENTS[id] || !Number.isInteger(amount) || amount <= 0 || S.difficulty === 0 && id !== 67) return;
+    if (!S?.classConfig || S.over || !ACHIEVEMENTS[id] || !Number.isInteger(amount) || amount <= 0 || S.difficulty === 0 && id !== 67) return;
     const earned = S.achievementRun.earned;
     earned[id] = Math.min(100, (earned[id] || 0) + amount);
   }
@@ -3242,7 +3242,7 @@
     const data = readRunHistory()?.data; if (!data) return null;
     const catalog = ACHIEVEMENTS.slice(1).map((entry, index) => ({ id: index + 1, ...entry, available: raidAchievementAvailable(index + 1),
       progress: data.achievements.progress[index + 1] || 0, unlocked: data.achievements.progress[index + 1] === 100 }));
-    return { catalog, unlocked: catalog.filter(entry => entry.unlocked).length, available: 76, total: 77 };
+    return { catalog, unlocked: catalog.filter(entry => entry.unlocked).length, available: catalog.filter(entry => entry.available).length, total: 77 };
   }
   const HISTORY_SECTION_META = Object.freeze({
     records: {
@@ -3258,7 +3258,7 @@
     achievements: {
       title: 'Достижения',
       icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.4 5 5.6.7-4.1 3.8 1 5.5L12 15.8l-4.9 2.7 1-5.5L4 9.2l5.6-.7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
-      rules: '<b>Достижения:</b> 76 доступных из 77 каталога (все 4 сложности, Спринт и Крендель; на Лёгком — только «Миссия завершена»). Прогресс копится между забегами до 100% и сохраняется локально.',
+      rules: '<b>Достижения:</b> доступны все 77 достижений каталога (все 4 сложности, Спринт и Крендель; на Лёгком — только «Миссия завершена»). Прогресс копится между забегами до 100% и сохраняется локально.',
     },
   });
   const HISTORY_METRIC_ICONS = Object.freeze({
@@ -3272,7 +3272,7 @@
 
   function renderAchievements(body, progress) {
     const unlockedCount = Object.values(progress).filter(amount => amount === 100).length;
-    const totalAvail = 76;
+    const totalAvail = 77;
     const pct = Math.round((unlockedCount / totalAvail) * 100);
     const overview = document.createElement('div');
     overview.className = 'ach-overview';
@@ -6337,6 +6337,7 @@
     queueAchievement(46, 1);
     if (s.type === 14 && clsRace() === 'Dwarf') queueAchievement(42);
     if (s.type === 3) queueAchievement(44);
+    if (s.type === 5) queueAchievement(45);
     if (advanceTrophyAt(slot) && s.promotedByBigGame) queueAchievement(66);
     // Native charge=cooldown means ZERO turns remaining in our representation.
     // Shapeshift may hit a ready slot (unlike mana) and applies to every special
