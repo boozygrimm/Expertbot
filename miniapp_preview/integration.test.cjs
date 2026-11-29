@@ -3195,8 +3195,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Новое окно настройки меха и пилота — 3 карточки-аккордеона/);
-    assert.match(doc.querySelector('#updates-history').textContent, /Возвращена 4-я сложность «Кошмар» и убран дубль кнопок/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Исправлена подпись «Помощник» в переключателе вибрации/);
+    assert.match(doc.querySelector('#updates-history').textContent, /Новое окно настройки меха и пилота — 3 карточки-аккордеона/);
     assert.match(doc.querySelector('#updates-history').textContent, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая переработка названий и описаний монстров, умений и улучшений/);
     assert.match(doc.querySelector('#updates-history').textContent, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);

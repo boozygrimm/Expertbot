@@ -1920,7 +1920,7 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .picker-visual-tool > summary::-webkit-details-marker { display:none; }
 .picker-visual-tool > summary > span { display:block; }
 .picker-visual-panel {
-  position:absolute; z-index:30; top:calc(100% + 8px); right:0; width:min(270px,calc(100vw - 28px));
+  position:absolute; z-index:30; top:calc(100% + 8px); right:0; width:min(284px,calc(100vw - 24px));
   padding:12px; border:1px solid #c5b47a9c; border-radius:16px; color:#e9eadb; background:linear-gradient(165deg,#0f2623f7,#081715fa);
   box-shadow:0 16px 40px #000b;
 }
@@ -2436,11 +2436,12 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .visual-settings .haptics-preference, .game-settings-card .haptics-combat-settings { margin:0; padding:0; border:0; }
 .visual-settings .haptics-preference legend, .game-settings-card .haptics-combat-settings legend { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); }
 .haptics-row { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:62px; padding:5px 0; border-bottom:1px solid #b6c1a31f; }
-.haptics-title { color:#e8ebd9; font-size:14px; }
-.haptics-segments, .haptics-combat-settings .haptics-segments { flex:none; display:grid; grid-template-columns:repeat(3,1fr); position:relative; width:132px; max-width:none; margin:0; overflow:visible; border:0; background:transparent; }
-.haptics-segments::before { content:''; position:absolute; top:10px; left:3px; right:3px; height:24px; border:1px solid #91aa8f80; border-radius:999px; background:#071f20; pointer-events:none; }
+.haptics-title { color:#e8ebd9; font-size:14px; white-space:nowrap; }
+.haptics-segments, .haptics-combat-settings .haptics-segments { flex:none; display:grid; grid-template-columns:1fr 1.45fr 1fr; position:relative; width:168px; max-width:none; margin:0; overflow:visible; border:0; background:transparent; }
+.haptics-segments::before { content:''; position:absolute; top:10px; left:6px; right:6px; height:24px; border:1px solid #91aa8f80; border-radius:999px; background:#071f20; pointer-events:none; }
 .haptics-segments:has(input[value="important"]:checked)::before, .haptics-segments:has(input[value="all"]:checked)::before { background:#c5ba86; border-color:#e0d19e; }
-.visual-settings .haptics-segments label, .game-settings-card .haptics-segments label { position:relative; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:0; min-width:0; min-height:54px; padding:0; border:0; background:transparent; color:#d9e4d1; font-size:9px; font-weight:400; cursor:pointer; }
+.visual-settings .haptics-segments label, .game-settings-card .haptics-segments label { position:relative; display:flex; flex-direction:column; justify-content:flex-start; align-items:center; gap:0; min-width:0; min-height:56px; padding:38px 0 2px; border:0; background:transparent; color:#d9e4d1; font-size:9.5px; line-height:1.15; font-weight:400; overflow-wrap:normal; word-break:normal; cursor:pointer; }
+.haptics-segments label span { white-space:nowrap; line-height:1.15; }
 .haptics-segments label:has(input[value="off"]) { order:0; }
 .haptics-segments label:has(input[value="important"]) { order:1; }
 .haptics-segments label:has(input[value="all"]) { order:2; }
@@ -4291,9 +4292,9 @@ html[data-raid-motion="off"] .guide-tile {
 .menu-haptics .haptics-segments {
   flex: none;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr 1.45fr 1fr;
   position: relative;
-  width: 150px;
+  width: 168px;
   max-width: none;
   margin: 0;
   overflow: visible;
@@ -4304,8 +4305,8 @@ html[data-raid-motion="off"] .guide-tile {
   content: '';
   position: absolute;
   top: 4px;
-  left: 3px;
-  right: 3px;
+  left: 6px;
+  right: 6px;
   height: 22px;
   border: 1px solid #91aa8f80;
   border-radius: 999px;
@@ -4321,18 +4322,21 @@ html[data-raid-motion="off"] .guide-tile {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: center;
   gap: 0;
   min-width: 0;
-  min-height: 44px;
-  padding: 0;
+  min-height: 46px;
+  padding: 30px 0 2px;
   border: 0;
   border-left: 0;
   background: transparent;
   color: #d9e4d1;
   font-size: 9.5px;
+  line-height: 1.15;
   font-weight: 400;
+  overflow-wrap: normal;
+  word-break: normal;
   cursor: pointer;
 }
 .menu-haptics .haptics-segments label + label {
