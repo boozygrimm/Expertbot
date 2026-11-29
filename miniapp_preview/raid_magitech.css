@@ -1109,6 +1109,8 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .save-note, .telegram-status { color: #b3c5ad; }
 .save-warning { color: #f0d1a2; background: #302c1f; border-color: #ad9254; }
 .skull-feat-line { border-color: #596e50; background: #19342b; color: #d3dcc5; border-radius: 3px; }
+.skull-feat-line.is-nemesis { border-color: #c9584a; background: rgba(94, 24, 24, 0.72); color: #ffd9d2; }
+.skull-feat-line.is-nemesis::before { content: '☠ '; color: #ff8e7a; }
 .achievement-notice, .flash { background: #14372c; color: #e4d8ac; border-color: #b4a16e; border-radius: 4px; }
 @media (max-width: 900px) and (min-width: 721px) {
   .class-picker { padding: 22px 18px; }
