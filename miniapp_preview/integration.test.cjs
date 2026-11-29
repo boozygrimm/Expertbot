@@ -5650,15 +5650,29 @@ test('magitech i18n #67: mid-run language switch preserves game state and transl
     assertNoCyrillic(doc.querySelector('#help-modal').textContent, 'help modal in EN');
     doc.querySelector('#help-close').click();
 
-    // Stats modal via real #stats-btn click (both Parameters and Gear tabs — including translated starter items!)
+    // Give the hero Russian-named shop-bought items (as in a resumed RU save) before checking Gear, Shop & Upgrade in EN
+    r.state.equipment[0].name = 'Ржавый клинок «Сумрак»';
+    r.state.equipment[0].displayPrefix = 20;
+    r.state.equipment[0].suffixIndex = 0;
+    r.state.equipment[3].name = 'Круглый щит «Искра»';
+    r.state.equipment[3].displayPrefix = 2;
+    r.state.equipment[3].suffixIndex = 1;
+    r.state.equipment[4].name = 'Талисман героя «Искра»';
+    r.state.equipment[4].displayPrefix = 4;
+    r.state.equipment[4].suffixIndex = 4;
+
+    // Stats modal via real #stats-btn click (both Parameters and Gear tabs — including RU-saved items & starter items!)
     doc.querySelector('#stats-btn').click();
     assertNoCyrillic(doc.querySelector('#modal').textContent, 'stats modal (parameters) in EN');
-    const gearTab = doc.querySelector('#modal .stats-tab[data-tab="gear"]');
-    if (gearTab) {
-      gearTab.click();
-      assert.match(doc.querySelector('#modal').textContent, /Starter Weapon|Starter Shield/i);
-      assertNoCyrillic(doc.querySelector('#modal').textContent, 'stats modal (gear) in EN');
-    }
+    const gearTab = doc.querySelector('#modal .stats-tab[data-stats-tab="gear"]');
+    assert.ok(gearTab, 'gear tab exists');
+    gearTab.click();
+    const gearText = doc.querySelector('#modal').textContent;
+    assert.match(gearText, /Rusty Blade "Dusk"/);
+    assert.match(gearText, /Round Shield "Spark"/);
+    assert.match(gearText, /Hero Talisman "Spark"/);
+    assert.match(gearText, /Starter Helmet/);
+    assertNoCyrillic(gearText, 'stats modal (gear) in EN');
     doc.querySelector('#modal .btn').click();
 
     // Trophy info modal via real #hud-trophy click
@@ -5675,18 +5689,26 @@ test('magitech i18n #67: mid-run language switch preserves game state and transl
     doc.querySelectorAll('#modal .lv-card')[1].click();
     doc.querySelector('#modal .lv-confirm').click();
 
-    // Shop modal via real gold threshold
+    // Shop modal via real gold threshold (with RU-saved worn gear)
     r.state.hero.gold = 100;
     r.checkGoldBox();
     assert.match(doc.querySelector('#modal-title').textContent, /SHOP/i);
     assertNoCyrillic(doc.querySelector('#modal').textContent, 'shop modal in EN');
     doc.querySelector('#modal .shop-item').click();
 
-    // Upgrade modal via real upgrade bar threshold
+    // Upgrade modal via real upgrade bar threshold — verify RU-saved gear names translate cleanly AND live RU↔EN switch re-renders modal in place
     r.state.upgradeBar = 100;
     r.checkUpgradeBar();
     assert.match(doc.querySelector('#modal-title').textContent, /UPGRADE/i);
     assertNoCyrillic(doc.querySelector('#modal').textContent, 'upgrade modal in EN');
+    const seedsDuringUpgrade = [...r.state.rngSeeds];
+    r.setLanguage('ru');
+    assert.match(doc.querySelector('#modal-title').textContent, /УЛУЧШЕНИЕ/);
+    assert.match(doc.querySelector('#modal').textContent, /«Сумрак»|«Искра»/);
+    r.setLanguage('en');
+    assert.match(doc.querySelector('#modal-title').textContent, /UPGRADE/i);
+    assertNoCyrillic(doc.querySelector('#modal').textContent, 'upgrade modal after live RU->EN switch');
+    assert.deepEqual([...r.state.rngSeeds], seedsDuringUpgrade, 'live modal language switch never consumes RNG');
     doc.querySelector('#modal .lv-card').click();
 
     // Switch back to RU mid-run and confirm starter/worn HUD & modals cleanly revert

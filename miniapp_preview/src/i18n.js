@@ -549,6 +549,11 @@ export function localizedSlotName(slotId, fallback = '') {
   return found ? found.name : (fallback || slotId || '');
 }
 
+export function formatItemName(base, epithet, lang = currentLang) {
+  if (!epithet) return base || '';
+  return lang === 'en' ? `${base} "${epithet}"` : `${base} «${epithet}»`;
+}
+
 export function localizedItemName(itemOrName) {
   const isObj = itemOrName && typeof itemOrName === 'object';
   const raw = typeof itemOrName === 'string' ? itemOrName : (isObj ? itemOrName.name : '');
@@ -572,6 +577,29 @@ export function localizedItemName(itemOrName) {
   const baseMap = currentLang === 'en' ? ruToEnItemBase : enToRuItemBase;
   const prefMap = currentLang === 'en' ? ruToEnPrefix : enToRuPrefix;
   if (!baseMap || !prefMap) return raw;
+
+  // Primary item format: "<Base Name> «<Epithet>»" (RU) or "<Base Name> \"<Epithet>\"" (EN)
+  const quoted = raw.match(/^(.+?)\s*[«"“]([^»"”]+)[»"”]$/);
+  if (quoted) {
+    const rawBase = quoted[1].trim();
+    const rawEp = quoted[2].trim();
+    const nextBase = baseMap.get(rawBase) || rawBase;
+    const nextEp = prefMap.get(rawEp) || rawEp;
+    if (baseMap.has(rawBase) || prefMap.has(rawEp) || enToRuItemBase?.has(rawBase) || ruToEnItemBase?.has(rawBase)) {
+      return formatItemName(nextBase, nextEp, currentLang);
+    }
+  }
+
+  // Fallback for item objects with catalog indices (e.g. future locales or custom saves)
+  if (isObj && itemOrName.slot && Number.isInteger(itemOrName.suffixIndex)
+      && Number.isFinite(itemOrName.displayPrefix) && itemOrName.displayPrefix >= 0) {
+    const names = ITEM_NAMES[itemOrName.slot];
+    if (names && names.length && ITEM_PREFIXES.length) {
+      const base = names[itemOrName.suffixIndex % names.length];
+      const ep = ITEM_PREFIXES[Math.min(ITEM_PREFIXES.length - 1, Math.floor(itemOrName.displayPrefix / 18))];
+      if (base && ep) return formatItemName(base, ep, currentLang);
+    }
+  }
 
   if (baseMap.has(raw)) return baseMap.get(raw);
   const spaceIdx = raw.indexOf(' ');
