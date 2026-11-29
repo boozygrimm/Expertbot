@@ -3195,7 +3195,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Возвращена 4-я сложность «Кошмар» и убран дубль кнопок/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Новое окно настройки меха и пилота — 3 карточки-аккордеона/);
+    assert.match(doc.querySelector('#updates-history').textContent, /Возвращена 4-я сложность «Кошмар» и убран дубль кнопок/);
     assert.match(doc.querySelector('#updates-history').textContent, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая переработка названий и описаний монстров, умений и улучшений/);
     assert.match(doc.querySelector('#updates-history').textContent, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);
@@ -6119,6 +6120,76 @@ test('magitech difficulty #60: Harder (difficulty 3) unlocked end-to-end (76/77 
     assert.deepEqual(dtLabels, ['Норма', 'Сложный', 'Кошмар']);
     assert.equal(doc.querySelector('[data-history-type="3"]').textContent, 'Кошмар');
 
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech class editor #61: 3 accordion cards with portraits, full trait descriptions, 20 glossy skill medallions, growth (i) and hidden music toggle', async () => {
+  const b = await openMagitech({
+    start: false,
+    saved: { [magitechKey('raid:classLevels')]: JSON.stringify({ adventurer: 1, mage: 5, barbarian: 5 }) },
+  });
+  try {
+    const doc = b.dom.window.document, r = b.raid;
+
+    assert.equal(r.openClassEditor('mage'), true);
+    assert.equal(doc.querySelector('#class-editor').hidden, false);
+    assert.equal(doc.querySelector('#class-picker').classList.contains('editor-mode-open'), true, 'music toggle hidden while editor is open');
+    assert.equal(doc.querySelector('#class-editor-title').textContent, 'Маг');
+    assert.equal(doc.querySelector('#class-editor-level').textContent, 'Ур. 5/10');
+    assert.match(doc.querySelector('#class-editor-avatar').getAttribute('src'), /mech_head_mage\.webp/);
+
+    // Growth milestones toggle (i)
+    const infoBtn = doc.querySelector('#class-editor-info-btn'), growth = doc.querySelector('#class-editor-growth');
+    assert.equal(growth.hidden, true);
+    infoBtn.click();
+    assert.equal(growth.hidden, false);
+    assert.equal(growth.querySelectorAll('li.is-done').length, 4, 'levels 1, 2, 3 and 5 marked done');
+
+    // 3 accordion cards rendered
+    const accs = doc.querySelectorAll('#class-editor-fields > details.ce-acc');
+    assert.equal(accs.length, 3);
+
+    // 1. Pilot card: clicking Barbarian's pilot (Orc / Штурмовик) updates draft and synced select
+    const orcBtn = doc.querySelector('.ce-pilot-option[data-race="Orc"]');
+    assert.ok(orcBtn && !orcBtn.disabled, 'unlocked donor pilot clickable');
+    orcBtn.click();
+    assert.equal(doc.querySelector('#class-editor select[data-kind="race"]').value, 'Orc');
+    assert.equal(doc.querySelector('#ce-pilot-sum-name').textContent, 'Штурмовик');
+    assert.match(doc.querySelector('.ce-pilot-nemesis').textContent, /Едкий/);
+
+    // 2. Perks & Flaws card: open pair 2 uses short select labels and shows full descriptions below
+    const perkSel = doc.querySelector('#class-editor select[data-kind="perks"][data-slot="1"]');
+    const flawSel = doc.querySelector('#class-editor select[data-kind="flaws"][data-slot="1"]');
+    assert.equal(perkSel.disabled, false);
+    perkSel.value = 'Strong';
+    perkSel.dispatchEvent(new b.dom.window.Event('change'));
+    assert.equal(doc.querySelector('#class-editor-save').disabled, true, 'unpaired perk disables save');
+    assert.match(doc.querySelector('#ce-traits-sum-badge').textContent, /Нужен изъян/);
+    flawSel.value = 'Reckless';
+    flawSel.dispatchEvent(new b.dom.window.Event('change'));
+    assert.equal(doc.querySelector('#class-editor-save').disabled, false);
+
+    // 3. Skills card: 20 glossy medallions + inline replacement picker
+    const tiles = doc.querySelectorAll('.ce-skill-tile');
+    assert.equal(tiles.length, 20);
+    assert.equal(tiles[0].disabled, true, 'native slot 0 is fixed');
+    tiles[1].click();
+    const picker = doc.querySelector('.ce-skill-picker');
+    assert.equal(picker.hidden, false);
+    const pickable = [...picker.querySelectorAll('.ce-sp-item:not(:disabled)')].find(el => !el.classList.contains('is-selected'));
+    assert.ok(pickable, 'can pick a replacement skill');
+    pickable.click();
+    assert.match(doc.querySelector('#class-replacement-count').textContent, /Заменено 1 из 4/);
+    assert.equal(tiles[1].classList.contains('is-replaced'), true);
+
+    // Save persists changes and closes editor cleanly (restoring music toggle)
+    doc.querySelector('#class-editor-save').click();
+    assert.equal(doc.querySelector('#class-editor').hidden, true);
+    assert.equal(doc.querySelector('#class-picker').classList.contains('editor-mode-open'), false);
+    assert.equal(r.getClassConfig('mage').race, 'Orc');
+    assert.equal(r.getClassConfig('mage').perks[1], 'Strong');
+    assert.equal(r.getClassConfig('mage').flaws[1], 'Reckless');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

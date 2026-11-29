@@ -8795,46 +8795,89 @@
   function closeClassEditor(focus = true) {
     const id = classEditor?.id;
     classEditor = null;
-    const main = el('class-picker-main'), editor = el('class-editor'), card = el('picker-card');
+    const main = el('class-picker-main'), editor = el('class-editor'), card = el('picker-card'), picker = el('class-picker');
     if (main) main.hidden = false;
     if (editor) editor.hidden = true;
     if (card) card.classList.remove('editor-open');
+    if (picker) picker.classList.remove('editor-mode-open');
     if (focus && id) document.querySelector(`.class-config-btn[data-class-id="${id}"]`)?.focus();
+  }
+  function splitPilotDesc(desc) {
+    const marker = ' Смертный враг пилота — ';
+    const idx = desc.indexOf(marker);
+    if (idx < 0) return { bonus: desc, nemesis: '' };
+    return { bonus: desc.slice(0, idx), nemesis: desc.slice(idx + marker.length) };
   }
   function openClassEditor(id, reset = false) {
     const info = classEditorInfo(id), fields = el('class-editor-fields');
     if (!pickerOpen || !info || !fields) return false;
-    const session = { id, runId: RUN_ID, draft: reset ? defaultClassConfig(id) : getClassConfig(id) };
+    const initial = getClassConfig(id);
+    const session = { id, runId: RUN_ID, draft: reset ? defaultClassConfig(id) : getClassConfig(id), initial, activeSkillSlot: null };
     classEditor = session;
     const current = () => pickerOpen && classEditor === session && RUN_ID === session.runId;
     el('class-picker-main').hidden = true; el('class-editor').hidden = false;
     el('picker-card').classList.add('editor-open');
-    const title = el('class-editor-title'); title.textContent = 'Мех «' + info.name + '» и пилот'; title.focus();
+    el('class-picker')?.classList.add('editor-mode-open');
+
+    const avatar = el('class-editor-avatar');
+    if (avatar) {
+      avatar.src = CLASS_HEAD_ART[id] || CLASS_HEAD_ART.adventurer;
+      avatar.hidden = false;
+    }
+    const title = el('class-editor-title');
+    title.textContent = info.name;
+    title.focus();
+    const lvlBadge = el('class-editor-level');
+    if (lvlBadge) {
+      lvlBadge.textContent = id === 'adventurer' ? 'Стартовый' : info.level > 0 ? `Ур. ${info.level}/10` : 'Закрыт';
+      lvlBadge.classList.toggle('is-locked', info.level === 0 && id !== 'adventurer');
+    }
     el('class-editor-hint').textContent = !info.editable
-      ? id === 'adventurer' ? 'Авантюрист не настраивается: пилот Наёмник, без пассивов и изъянов меха; пул — все открытые навыки.'
-        : 'Мех закрыт. Можно посмотреть правила; настройка откроется после трофея.'
-      : `Уровень меха: ${info.level}. Это не уровень героя в забеге. Сохранение действует только на следующие забеги.`;
+      ? (id === 'adventurer' ? 'Стартовый мех · без ручной настройки' : 'Откроется после трофея')
+      : 'Настройки действуют на новые забеги';
+
+    const growthBox = el('class-editor-growth'), infoBtn = el('class-editor-info-btn');
+    if (growthBox) {
+      const lvl = info.level || 0;
+      const milestones = [
+        [1, 'Ур. 1', 'Основная пара открывается другим мехам'],
+        [2, 'Ур. 2·4·6·8·10', 'Замена 2 / 4 / 6 / 8 / 10 навыков в пуле'],
+        [3, 'Ур. 3·7·9', 'Новые пары «Пассив + Изъян»'],
+        [5, 'Ур. 5', 'Свободный выбор пилота и открытие своего другим'],
+        [10, 'Ур. 10', 'Уникальный навык открыт для всех мехов'],
+      ];
+      growthBox.innerHTML = `<div class="ce-growth-title">Развитие меха (рост — за трофеи)</div><ul class="ce-growth-list">${milestones.map(([req, tag, txt]) =>
+        `<li class="${lvl >= req ? 'is-done' : ''}"><span class="ce-growth-tag">${lvl >= req ? '✓ ' : ''}${tag}</span><span>${txt}</span></li>`
+      ).join('')}</ul>`;
+      growthBox.hidden = true;
+    }
+    if (infoBtn) {
+      infoBtn.setAttribute('aria-expanded', 'false');
+      infoBtn.onclick = () => {
+        if (!current() || !growthBox) return;
+        growthBox.hidden = !growthBox.hidden;
+        infoBtn.setAttribute('aria-expanded', growthBox.hidden ? 'false' : 'true');
+      };
+    }
+    const xBtn = el('class-editor-x');
+    if (xBtn) xBtn.onclick = () => { if (current()) closeClassEditor(); };
+
     fields.innerHTML = '';
     const controls = [], draft = session.draft;
-    function block(label) {
-      const section = document.createElement('fieldset'); section.className = 'class-config-section';
-      const legend = document.createElement('legend'); legend.textContent = label; section.appendChild(legend); fields.appendChild(section);
-      return section;
-    }
-    function note(parent, text) {
-      const p = document.createElement('p'); p.className = 'class-config-note'; p.textContent = text; parent.appendChild(p); return p;
-    }
-    function select(parent, labelText, key, index, options, disabled) {
-      const label = document.createElement('label'); label.className = 'class-config-label';
-      const caption = document.createElement('span'); caption.textContent = labelText; label.appendChild(caption);
-      const input = document.createElement('select'); input.dataset.kind = key;
+    function makeSelect(key, index, options, disabled, visible = false) {
+      const input = document.createElement('select');
+      input.dataset.kind = key;
       if (index != null) input.dataset.slot = String(index);
+      if (!visible) { input.className = 'ce-sr-select'; input.tabIndex = -1; }
       for (const entry of options) {
-        const option = document.createElement('option'); option.value = entry.value || ''; option.textContent = entry.label;
-        option.disabled = !!entry.locked; input.appendChild(option);
+        const option = document.createElement('option');
+        option.value = entry.value || '';
+        option.textContent = entry.label;
+        option.disabled = !!entry.locked;
+        input.appendChild(option);
       }
       input.value = (index == null ? draft[key] : draft[key][index]) || '';
-      input.disabled = disabled; label.appendChild(input); parent.appendChild(label);
+      input.disabled = disabled;
       controls.push({ input, key, index, options });
       input.addEventListener('change', () => {
         if (!current() || input.disabled || input.selectedOptions[0]?.disabled) return;
@@ -8844,65 +8887,405 @@
       });
       return input;
     }
-    const raceSection = block('Пилот · особенность и смертный враг'); raceSection.dataset.configSource = 'pilot';
-    note(raceSection, 'Один пакет целиком: особенность и взаимодействие со смертным врагом. Он заменяет прежнюю расу, а не добавляет третий слой бонусов.');
-    select(raceSection, 'Пилот следующего забега', 'race', null,
+
+    // ---- ACCORDION 1: PILOT ----
+    const pilotAcc = document.createElement('details');
+    pilotAcc.className = 'ce-acc';
+    pilotAcc.dataset.configSource = 'pilot';
+    pilotAcc.open = true;
+    const pilotSum = document.createElement('summary');
+    pilotSum.className = 'ce-acc-sum';
+    pilotSum.innerHTML = `<img class="ce-sum-avatar" id="ce-pilot-sum-img" src="" alt=""><div class="ce-sum-text"><span class="ce-sum-kicker">Пилот</span><strong class="ce-sum-val" id="ce-pilot-sum-name"></strong></div><span class="ce-sum-badge" id="ce-pilot-sum-badge"></span><span class="ce-chevron" aria-hidden="true">▾</span>`;
+    pilotAcc.appendChild(pilotSum);
+    const pilotBody = document.createElement('div');
+    pilotBody.className = 'ce-acc-body';
+
+    const raceSelect = makeSelect('race', null,
       Object.entries(RACE_INFO).map(([race, data]) => {
         const donor = CLASSES.find(c => c.race === race);
         const locked = !isRaceUnlocked(race);
         return { value: race, label: data.name + (locked ? ` · ${donor.name}, ур. 5` : ''), locked };
-      }), !info.canChangeRace);
-    note(raceSection, id === 'adventurer' ? 'У Авантюриста всегда пилот Наёмник.' : info.canChangeRace ? 'Доступны Наёмник и родные пилоты мехов-доноров, достигших уровня 5.' : 'Независимый выбор пилота — с уровня меха 5; пилот другого меха открывается при уровне меха-донора 5.');
-    const raceDesc = note(raceSection, RACE_INFO[draft.race].desc);
-    const traits = block('Мех · пассивы и изъяны'); traits.dataset.configSource = 'mech';
-    note(traits, 'Первая пара фиксирована. Новые пары — на уровнях меха 3, 7 и 9. Пассиву нужен изъян в той же паре; повторы не складываются.');
+      }), !info.canChangeRace, false);
+    pilotBody.appendChild(raceSelect);
+
+    const pilotActiveCard = document.createElement('div');
+    pilotActiveCard.className = 'ce-pilot-card';
+    pilotBody.appendChild(pilotActiveCard);
+
+    let pilotGrid = null;
+    if (info.canChangeRace) {
+      pilotGrid = document.createElement('div');
+      pilotGrid.className = 'ce-pilot-grid';
+      for (const [race, data] of Object.entries(RACE_INFO)) {
+        const donor = CLASSES.find(c => c.race === race);
+        const locked = !isRaceUnlocked(race);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ce-pilot-option' + (locked ? ' is-locked' : '');
+        btn.dataset.race = race;
+        btn.disabled = locked;
+        btn.innerHTML = `<img src="${pilotArtPath(race, 'portrait')}" alt="" loading="lazy"><span class="ce-po-meta"><b>${data.name}</b><small>${locked ? `🔒 ${donor.name} ур. 5` : donor.id === 'adventurer' ? 'Базовый' : donor.name}</small></span>`;
+        btn.addEventListener('click', () => {
+          if (!current() || locked) return;
+          draft.race = race;
+          raceSelect.value = race;
+          refresh();
+        });
+        pilotGrid.appendChild(btn);
+      }
+      pilotBody.appendChild(pilotGrid);
+    } else {
+      const lockNote = document.createElement('div');
+      lockNote.className = 'ce-lock-banner';
+      lockNote.innerHTML = `<span aria-hidden="true">🔒</span><span>${id === 'adventurer' ? 'У Авантюриста всегда пилот Наёмник.' : 'Смена пилота откроется на уровне меха 5 (пилоты других мехов — при их уровне 5).'}</span>`;
+      pilotBody.appendChild(lockNote);
+    }
+    pilotAcc.appendChild(pilotBody);
+    fields.appendChild(pilotAcc);
+
+    // ---- ACCORDION 2: PERKS & FLAWS ----
+    const traitsAcc = document.createElement('details');
+    traitsAcc.className = 'ce-acc';
+    traitsAcc.dataset.configSource = 'mech';
+    const traitsSum = document.createElement('summary');
+    traitsSum.className = 'ce-acc-sum';
+    traitsSum.innerHTML = `<span class="ce-sum-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 7h14M7 7 4 13a3 3 0 0 0 6 0L7 7Zm10 0-3 6a3 3 0 0 0 6 0l-3-6ZM8 21h8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="ce-sum-text"><span class="ce-sum-kicker">Пассивы и изъяны</span><strong class="ce-sum-val" id="ce-traits-sum-val"></strong></div><span class="ce-sum-badge" id="ce-traits-sum-badge"></span><span class="ce-chevron" aria-hidden="true">▾</span>`;
+    traitsAcc.appendChild(traitsSum);
+    const traitsBody = document.createElement('div');
+    traitsBody.className = 'ce-acc-body';
+    const traitsNote = document.createElement('p');
+    traitsNote.className = 'ce-mini-note';
+    traitsNote.textContent = 'Пассив работает только в паре с изъяном; повторы не складываются.';
+    traitsBody.appendChild(traitsNote);
+
+    const pairDescNodes = [];
     for (let i = 0; i < 4; i++) {
-      const pair = document.createElement('div'); pair.className = 'class-config-pair'; traits.appendChild(pair);
-      note(pair, `Пара ${i + 1}` + (i === 0 ? ' · основная' : ` · с уровня ${CLASS_PAIR_LEVELS[i]}`));
-      for (const kind of ['perks', 'flaws']) select(pair, kind === 'perks' ? 'Пассив' : 'Изъян', kind, i,
-        [{ value: '', label: 'Нет' }, ...Object.entries(CLASS_TRAITS[kind]).map(([name, data]) => ({
-          value: name, label: data.name + ' — ' + data.desc + (isTraitUnlocked(kind, name) ? '' : ' · мех ещё закрыт'), locked: !isTraitUnlocked(kind, name),
-        }))], !info.editable || i === 0 || !info.pairSlots[i]);
+      const isFixed = i === 0;
+      const isOpenSlot = info.editable && !isFixed && info.pairSlots[i];
+      const pairCard = document.createElement('div');
+      pairCard.className = 'ce-pair-card' + (isFixed ? ' is-fixed' : !isOpenSlot ? ' is-locked' : '');
+
+      const perkOpts = [{ value: '', label: 'Нет' }, ...Object.entries(CLASS_TRAITS.perks).map(([name, data]) => ({
+        value: name, label: data.name + (isTraitUnlocked('perks', name) ? '' : ' 🔒'), locked: !isTraitUnlocked('perks', name),
+      }))];
+      const flawOpts = [{ value: '', label: 'Нет' }, ...Object.entries(CLASS_TRAITS.flaws).map(([name, data]) => ({
+        value: name, label: data.name + (isTraitUnlocked('flaws', name) ? '' : ' 🔒'), locked: !isTraitUnlocked('flaws', name),
+      }))];
+
+      if (isFixed) {
+        const perkSel = makeSelect('perks', i, perkOpts, true, false);
+        const flawSel = makeSelect('flaws', i, flawOpts, true, false);
+        pairCard.append(perkSel, flawSel);
+        const pData = draft.perks[0] ? CLASS_TRAITS.perks[draft.perks[0]] : null;
+        const fData = draft.flaws[0] ? CLASS_TRAITS.flaws[draft.flaws[0]] : null;
+        pairCard.innerHTML += `
+          <div class="ce-pair-head"><span>Пара 1 · встроенная</span><span class="ce-pair-lock">Фикс</span></div>
+          ${pData || fData ? `<div class="ce-fixed-grid">
+            <div class="ce-trait-pill is-perk"><b>+ ${pData ? pData.name : 'Нет'}</b><span>${pData ? pData.desc : 'Без пассива'}</span></div>
+            <div class="ce-trait-pill is-flaw"><b>− ${fData ? fData.name : 'Нет'}</b><span>${fData ? fData.desc : 'Без изъяна'}</span></div>
+          </div>` : '<p class="ce-mini-note">У Авантюриста нет пассивов и изъянов.</p>'}`;
+        pairDescNodes.push(null);
+      } else if (!isOpenSlot) {
+        const perkSel = makeSelect('perks', i, perkOpts, true, false);
+        const flawSel = makeSelect('flaws', i, flawOpts, true, false);
+        pairCard.append(perkSel, flawSel);
+        const row = document.createElement('div');
+        row.className = 'ce-pair-locked-row';
+        row.innerHTML = `<span>🔒 Пара ${i + 1}</span><span>Откроется на уровне меха ${CLASS_PAIR_LEVELS[i]}</span>`;
+        pairCard.appendChild(row);
+        pairDescNodes.push(null);
+      } else {
+        const head = document.createElement('div');
+        head.className = 'ce-pair-head';
+        head.innerHTML = `<span>Пара ${i + 1}</span><span class="ce-pair-open">С ур. ${CLASS_PAIR_LEVELS[i]}</span>`;
+        pairCard.appendChild(head);
+        const grid = document.createElement('div');
+        grid.className = 'ce-pair-selects';
+
+        const perkBox = document.createElement('label');
+        perkBox.className = 'ce-trait-box is-perk';
+        const perkCap = document.createElement('span'); perkCap.textContent = '+ Пассив';
+        const perkSel = makeSelect('perks', i, perkOpts, false, true);
+        const perkDesc = document.createElement('small'); perkDesc.className = 'ce-trait-desc';
+        perkBox.append(perkCap, perkSel, perkDesc);
+
+        const flawBox = document.createElement('label');
+        flawBox.className = 'ce-trait-box is-flaw';
+        const flawCap = document.createElement('span'); flawCap.textContent = '− Изъян';
+        const flawSel = makeSelect('flaws', i, flawOpts, false, true);
+        const flawDesc = document.createElement('small'); flawDesc.className = 'ce-trait-desc';
+        flawBox.append(flawCap, flawSel, flawDesc);
+
+        grid.append(perkBox, flawBox);
+        pairCard.appendChild(grid);
+        pairDescNodes.push({ perkDesc, flawDesc, pairCard });
+      }
+      traitsBody.appendChild(pairCard);
     }
-    const skillSection = block(id === 'adventurer' ? 'Мех · все открытые модули' : 'Мех · пул модулей: 20 позиций'); skillSection.dataset.configSource = 'mech';
-    const count = note(skillSection, ''); count.id = 'class-replacement-count'; count.setAttribute('role', 'status');
-    note(skillSection, 'Это возможные награды уровня, не стартовые умения. Первый навык меха фиксирован. Повторы не увеличивают шанс выпадения.');
-    if (id === 'adventurer') note(skillSection, activeSkillDefinitions(false).filter(s => isSkillUnlocked(s.id)).sort((a,b) => a.native-b.native).map(s => s.name).join(' · '));
-    else for (let i = 0; i < 20; i++) {
-      const base = SKILL_BY_ID[info.baseSkills[i]];
-      select(skillSection, `${i + 1}. ${base.name}` + (i === 0 ? ' · меховый' : ''), 'replacements', i,
-        [{ value: '', label: base.name + ' · по умолчанию' }, ...activeSkillDefinitions(false).filter(s => !s.nativeOnly && s.id !== base.id).sort((a,b) => a.native-b.native).map(skill => ({
-          value: skill.id, label: skill.name + (isSkillUnlocked(skill.id) ? '' : ' · мех-источник: ур. 10'), locked: !isSkillUnlocked(skill.id),
-        }))], !info.editable || i === 0 || info.replacementLimit === 0);
+    traitsAcc.appendChild(traitsBody);
+    fields.appendChild(traitsAcc);
+
+    // ---- ACCORDION 3: SKILLS (20 MEDALLIONS) ----
+    const skillsAcc = document.createElement('details');
+    skillsAcc.className = 'ce-acc';
+    skillsAcc.dataset.configSource = 'mech';
+    const skillsSum = document.createElement('summary');
+    skillsSum.className = 'ce-acc-sum';
+    skillsSum.innerHTML = `<span class="ce-sum-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 3 6 6 3-6 3-3 6-3-6-6-3 6-3 3-6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span><div class="ce-sum-text"><span class="ce-sum-kicker">Навыки меха</span><strong class="ce-sum-val" id="class-replacement-count" role="status"></strong></div><span class="ce-sum-badge" id="ce-skills-sum-badge"></span><span class="ce-chevron" aria-hidden="true">▾</span>`;
+    skillsAcc.appendChild(skillsSum);
+    const skillsBody = document.createElement('div');
+    skillsBody.className = 'ce-acc-body';
+
+    const count = skillsSum.querySelector('#class-replacement-count');
+    const skillNote = document.createElement('p');
+    skillNote.className = 'ce-mini-note';
+    skillNote.textContent = id === 'adventurer'
+      ? 'Пул наград при повышении уровня — все открытые навыки.'
+      : info.editable && info.replacementLimit > 0
+        ? 'Пул наград при повышении уровня. Тапни по медальону, чтобы заменить навык.'
+        : 'Пул наград при повышении уровня. Замены открываются с уровня меха 2.';
+    skillsBody.appendChild(skillNote);
+
+    const skillSlotButtons = [];
+    const skillSelects = [];
+    let skillPickerPanel = null;
+
+    if (id === 'adventurer') {
+      const advGrid = document.createElement('div');
+      advGrid.className = 'ce-skill-grid ce-skill-grid-readonly';
+      const unlockedSkills = activeSkillDefinitions(false).filter(s => isSkillUnlocked(s.id)).sort((a, b) => a.native - b.native);
+      for (const sk of unlockedSkills) {
+        const tile = document.createElement('div');
+        tile.className = 'ce-skill-tile is-readonly';
+        tile.innerHTML = `${raidModuleIcon(sk.id)}<span>${sk.name}</span>`;
+        advGrid.appendChild(tile);
+      }
+      skillsBody.appendChild(advGrid);
+    } else {
+      const skillGrid = document.createElement('div');
+      skillGrid.className = 'ce-skill-grid';
+      const hiddenSelectWrap = document.createElement('div');
+      hiddenSelectWrap.className = 'ce-sr-wrap';
+      hiddenSelectWrap.setAttribute('aria-hidden', 'true');
+      const allSorted = activeSkillDefinitions(false).filter(s => !s.nativeOnly).sort((a, b) => a.native - b.native);
+
+      for (let i = 0; i < 20; i++) {
+        const base = SKILL_BY_ID[info.baseSkills[i]];
+        const opts = [{ value: '', label: base.name + ' · по умолчанию' },
+          ...allSorted.filter(s => s.id !== base.id).map(skill => ({
+            value: skill.id, label: skill.name + (isSkillUnlocked(skill.id) ? '' : ' · мех-источник: ур. 10'), locked: !isSkillUnlocked(skill.id),
+          }))];
+        const sel = makeSelect('replacements', i, opts, !info.editable || i === 0 || info.replacementLimit === 0, false);
+        hiddenSelectWrap.appendChild(sel);
+        skillSelects.push(sel);
+
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'ce-skill-tile' + (i === 0 ? ' is-native' : '');
+        tile.dataset.skillSlot = String(i);
+        tile.disabled = !info.editable || i === 0 || info.replacementLimit === 0;
+        tile.addEventListener('click', () => {
+          if (!current() || tile.disabled) return;
+          session.activeSkillSlot = session.activeSkillSlot === i ? null : i;
+          renderSkillPicker();
+        });
+        skillGrid.appendChild(tile);
+        skillSlotButtons.push(tile);
+      }
+      skillsBody.append(hiddenSelectWrap, skillGrid);
+
+      skillPickerPanel = document.createElement('div');
+      skillPickerPanel.className = 'ce-skill-picker';
+      skillPickerPanel.hidden = true;
+      skillsBody.appendChild(skillPickerPanel);
     }
-    const growth = block('Развитие меха');
-    note(growth, '1 — основная пара доступна другим мехам; 2/4/6/8/10 — можно заменить 2/4/6/8/10 навыков; 3/7/9 — новая пара; 5 — независимый выбор пилота и открытие родного пилота другим; 10 — уникальный навык доступен другим мехам. Рост — за трофеи, не за опыт героя.');
+    skillsAcc.appendChild(skillsBody);
+    fields.appendChild(skillsAcc);
+
+    function renderSkillPicker() {
+      if (!skillPickerPanel) return;
+      const slot = session.activeSkillSlot;
+      skillSlotButtons.forEach((btn, idx) => btn.classList.toggle('is-picking', idx === slot));
+      if (slot == null) { skillPickerPanel.hidden = true; skillPickerPanel.innerHTML = ''; return; }
+      const base = SKILL_BY_ID[info.baseSkills[slot]];
+      const currentRep = draft.replacements[slot] || '';
+      const used = draft.replacements.filter(Boolean).length;
+      const canAddNew = !!currentRep || used < info.replacementLimit;
+      const allSorted = activeSkillDefinitions(false).filter(s => !s.nativeOnly && s.id !== base.id).sort((a, b) => a.native - b.native);
+
+      skillPickerPanel.hidden = false;
+      skillPickerPanel.innerHTML = '';
+      const header = document.createElement('div');
+      header.className = 'ce-sp-head';
+      header.innerHTML = `<span>Слот #${slot + 1} · база: <b>${base.name}</b></span><button type="button" class="ce-sp-close" aria-label="Закрыть выбор">✕</button>`;
+      header.querySelector('.ce-sp-close').addEventListener('click', () => { session.activeSkillSlot = null; renderSkillPicker(); });
+      skillPickerPanel.appendChild(header);
+
+      if (!canAddNew) {
+        const limitMsg = document.createElement('p');
+        limitMsg.className = 'ce-mini-note ce-warn-note';
+        limitMsg.textContent = `Лимит замен исчерпан (${used} из ${info.replacementLimit}). Сначала верни любой заменённый слот к базовому.`;
+        skillPickerPanel.appendChild(limitMsg);
+        return;
+      }
+
+      const list = document.createElement('div');
+      list.className = 'ce-sp-list';
+
+      const defBtn = document.createElement('button');
+      defBtn.type = 'button';
+      defBtn.className = 'ce-sp-item' + (!currentRep ? ' is-selected' : '');
+      defBtn.innerHTML = `${raidModuleIcon(base.id)}<span class="ce-sp-meta"><b>↺ ${base.name} (по умолчанию)</b><small>${base.desc}</small></span>`;
+      defBtn.addEventListener('click', () => {
+        if (!current()) return;
+        draft.replacements[slot] = null;
+        skillSelects[slot].value = '';
+        session.activeSkillSlot = null;
+        refresh();
+      });
+      list.appendChild(defBtn);
+
+      for (const sk of allSorted) {
+        const unlocked = isSkillUnlocked(sk.id);
+        const ownerCls = CLASSES.find(c => c.uniqueSkill === sk.id);
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'ce-sp-item' + (currentRep === sk.id ? ' is-selected' : '') + (!unlocked ? ' is-locked' : '');
+        item.disabled = !unlocked;
+        item.innerHTML = `${raidModuleIcon(sk.id)}<span class="ce-sp-meta"><b>${sk.name}${unlocked ? '' : ` 🔒`}</b><small>${unlocked ? sk.desc : `Откроется на ур. 10 меха «${ownerCls ? ownerCls.name : 'донора'}»`}</small></span>`;
+        item.addEventListener('click', () => {
+          if (!current() || !unlocked) return;
+          draft.replacements[slot] = sk.id;
+          skillSelects[slot].value = sk.id;
+          session.activeSkillSlot = null;
+          refresh();
+        });
+        list.appendChild(item);
+      }
+      skillPickerPanel.appendChild(list);
+      skillPickerPanel.scrollIntoView?.({ block: 'nearest' });
+    }
+
     const status = el('class-editor-status'), save = el('class-editor-save');
     const back = el('class-editor-back'), defaults = el('class-editor-reset');
     save.hidden = !info.editable; defaults.hidden = !info.editable;
-    status.textContent = '';
+    status.textContent = ''; status.hidden = true;
+
     function refresh() {
       if (!current()) return;
       const used = draft.replacements.filter(Boolean).length;
-      count.textContent = `Заменено ${used} из ${info.replacementLimit}`;
-      raceDesc.textContent = RACE_INFO[draft.race].desc;
+      count.textContent = id === 'adventurer' ? 'Все открытые' : `Заменено ${used} из ${info.replacementLimit}`;
+      const skillsBadge = skillsSum.querySelector('#ce-skills-sum-badge');
+      if (skillsBadge) {
+        skillsBadge.textContent = id === 'adventurer' ? 'Пул' : info.replacementLimit > 0 ? `${used}/${info.replacementLimit}` : 'Ур. 2 🔒';
+        skillsBadge.classList.toggle('is-accent', used > 0);
+      }
+
+      // Update Pilot summary & active card
+      const raceData = RACE_INFO[draft.race] || RACE_INFO.Human;
+      const parts = splitPilotDesc(raceData.desc);
+      const sumImg = pilotSum.querySelector('#ce-pilot-sum-img');
+      if (sumImg) sumImg.src = pilotArtPath(draft.race, 'portrait');
+      const sumName = pilotSum.querySelector('#ce-pilot-sum-name');
+      if (sumName) sumName.textContent = raceData.name;
+      const sumBadge = pilotSum.querySelector('#ce-pilot-sum-badge');
+      if (sumBadge) {
+        sumBadge.textContent = info.canChangeRace ? 'Сменить' : id === 'adventurer' ? 'Фикс' : 'Ур. 5 🔒';
+        sumBadge.classList.toggle('is-accent', info.canChangeRace);
+      }
+      pilotActiveCard.innerHTML = `
+        <img class="ce-pilot-img" src="${pilotArtPath(draft.race, 'portrait')}" alt="">
+        <div class="ce-pilot-info">
+          <div class="ce-pilot-name">${raceData.name}</div>
+          <p class="ce-pilot-bonus"><b>✦</b> ${parts.bonus}</p>
+          ${parts.nemesis ? `<p class="ce-pilot-nemesis"><b>💀 Смертный враг:</b> ${parts.nemesis}</p>` : ''}
+        </div>`;
+      if (pilotGrid) {
+        pilotGrid.querySelectorAll('.ce-pilot-option').forEach(btn => {
+          btn.classList.toggle('is-selected', btn.dataset.race === draft.race);
+        });
+      }
+
+      // Sync select constraints & disabled options
       for (const { input, key, index, options } of controls) for (let n = 0; n < options.length; n++) {
         const option = options[n], value = option.value;
-        const duplicate = ['perks','flaws'].includes(key) && value && draft[key].some((other, i) => i !== index && other === value);
+        const duplicate = ['perks', 'flaws'].includes(key) && value && draft[key].some((other, i) => i !== index && other === value);
         const exhausted = key === 'replacements' && value && !draft.replacements[index] && used >= info.replacementLimit;
         input.options[n].disabled = !!(option.locked || duplicate || exhausted);
       }
+
+      // Update Traits summary & full descriptions
       const unpaired = draft.perks.findIndex((perk, i) => perk && !draft.flaws[i]);
+      const activePairsCount = draft.perks.filter((p, i) => p || draft.flaws[i]).length;
+      const maxOpenPairs = info.pairSlots.filter(Boolean).length;
+      const traitsVal = traitsSum.querySelector('#ce-traits-sum-val');
+      const activeTags = [];
+      for (let i = 0; i < 4; i++) {
+        if (draft.perks[i] && CLASS_TRAITS.perks[draft.perks[i]]) activeTags.push(CLASS_TRAITS.perks[draft.perks[i]].name);
+      }
+      if (traitsVal) traitsVal.textContent = activeTags.length ? activeTags.join(' · ') : 'Без пассивов';
+      const traitsBadge = traitsSum.querySelector('#ce-traits-sum-badge');
+      if (traitsBadge) {
+        if (unpaired >= 0) {
+          traitsBadge.textContent = '⚠ Нужен изъян';
+          traitsBadge.className = 'ce-sum-badge is-warn';
+        } else {
+          traitsBadge.textContent = id === 'adventurer' ? 'Нет' : `${activePairsCount}/${maxOpenPairs} пар`;
+          traitsBadge.className = 'ce-sum-badge' + (maxOpenPairs > 1 ? ' is-accent' : '');
+        }
+      }
+      for (let i = 0; i < 4; i++) {
+        const nodes = pairDescNodes[i];
+        if (!nodes) continue;
+        const pKey = draft.perks[i], fKey = draft.flaws[i];
+        nodes.perkDesc.textContent = pKey && CLASS_TRAITS.perks[pKey] ? CLASS_TRAITS.perks[pKey].desc : 'Не выбран';
+        nodes.flawDesc.textContent = fKey && CLASS_TRAITS.flaws[fKey]
+          ? CLASS_TRAITS.flaws[fKey].desc
+          : pKey ? '⚠ Выбери изъян для этого пассива' : 'Не выбран';
+        nodes.pairCard.classList.toggle('is-invalid', !!(pKey && !fKey));
+      }
+
+      // Update 20 skill medallion tiles
+      skillSlotButtons.forEach((tile, i) => {
+        const baseId = info.baseSkills[i];
+        const repId = draft.replacements[i];
+        const activeId = repId || baseId;
+        const sk = SKILL_BY_ID[activeId] || SKILL_BY_ID[baseId];
+        tile.classList.toggle('is-replaced', !!repId);
+        tile.innerHTML = `${raidModuleIcon(activeId)}<span>${sk.name}</span>${i === 0 ? '<em class="ce-sk-tag">Род.</em>' : repId ? '<em class="ce-sk-tag is-rep">⇄</em>' : ''}`;
+      });
+      renderSkillPicker();
+
+      // Status & Save button
+      const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
       save.disabled = !info.editable || unpaired >= 0 || used > info.replacementLimit;
-      status.textContent = unpaired >= 0 ? `Выбери изъян для пары ${unpaired + 1} или убери её пассив.` : 'Изменения ещё не сохранены.';
+      if (unpaired >= 0) {
+        status.textContent = `Выбери изъян для пары ${unpaired + 1} или убери её пассив.`;
+        status.className = 'class-editor-status is-warn';
+        status.hidden = false;
+      } else if (info.editable && dirty) {
+        status.textContent = 'Изменения ещё не сохранены.';
+        status.className = 'class-editor-status';
+        status.hidden = false;
+      } else {
+        status.textContent = '';
+        status.className = 'class-editor-status';
+        status.hidden = true;
+      }
     }
+
     // on* is replaced on every opening; the session identity also guards detached
     // controls and queued events after cancel/reset/newGame or switching classes.
     back.onclick = () => { if (current()) closeClassEditor(); };
     defaults.onclick = () => { if (current()) openClassEditor(id, true); };
     save.onclick = () => {
       if (!current() || save.disabled || !info.editable) return;
-      if (!saveClassConfig(id, draft)) { status.textContent = 'Не удалось сохранить настройки в браузере. Освободи место или разреши локальное хранилище.'; return; }
+      if (!saveClassConfig(id, draft)) {
+        status.textContent = 'Не удалось сохранить настройки в браузере. Освободи место или разреши локальное хранилище.';
+        status.className = 'class-editor-status is-warn';
+        status.hidden = false;
+        return;
+      }
       renderClassPicker(); closeClassEditor();
     };
     refresh(); return true;
