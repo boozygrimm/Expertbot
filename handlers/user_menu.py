@@ -16,6 +16,7 @@ from handlers.raid_public import (
     format_leaderboard_html,
     get_user_raid_lang,
     raid_public_launch_url,
+    replace_private_card_message,
 )
 from raid_api import CATEGORY_META, fetch_leaderboard_data
 
@@ -182,7 +183,14 @@ async def cmd_menu(message: types.Message, state: FSMContext | None = None) -> N
         user_id = message.from_user.id if getattr(message, 'from_user', None) else None
         raid_lang = await get_user_raid_lang(user_id)
         text, markup = private_hub_content(raid_lang=raid_lang)
-        await message.answer(text, parse_mode='HTML', reply_markup=markup)
+        sent = await message.answer(text, parse_mode='HTML', reply_markup=markup)
+        await replace_private_card_message(
+            getattr(message, 'bot', None),
+            getattr(message.chat, 'id', None),
+            'user_menu_msg_id',
+            getattr(sent, 'message_id', None),
+            db_inst=db,
+        )
         from handlers.feedback import maybe_send_feedback_nudge
         await maybe_send_feedback_nudge(message)
         return

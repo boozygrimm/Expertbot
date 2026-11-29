@@ -124,14 +124,25 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
     async def test_private_menu_respects_saved_raid_language(self):
         await self.fake_db.settings.insert_one({'setting': 'raid_lang', 'user_id': 777, 'value': 'en'})
         with patch('handlers.raid_public.db', self.fake_db), \
+                patch.object(user_menu, 'db', self.fake_db), \
                 patch('handlers.feedback.maybe_send_feedback_nudge', AsyncMock(return_value=False)):
             msg = self._private_message('/menu', user_id=777)
+            msg.bot.delete_message = AsyncMock()
+            msg.answer.return_value = SimpleNamespace(message_id=501)
             await user_menu.cmd_menu(msg, self.state)
             markup = msg.answer.await_args.kwargs['reply_markup']
             web_apps = [b for b in _all_buttons(markup) if b.web_app is not None]
             self.assertEqual(len(web_apps), 1)
             self.assertEqual(web_apps[0].text, '⚔️ Play RAID: Magic of Steel')
             self.assertIn('lang=en', web_apps[0].web_app.url)
+            msg.bot.delete_message.assert_not_awaited()
+
+            # Second /menu deletes the previous menu card cleanly
+            msg2 = self._private_message('/menu', user_id=777)
+            msg2.bot.delete_message = AsyncMock()
+            msg2.answer.return_value = SimpleNamespace(message_id=502)
+            await user_menu.cmd_menu(msg2, self.state)
+            msg2.bot.delete_message.assert_awaited_once_with(chat_id=777, message_id=501)
 
     async def test_group_menu_renders_raid_deeplink_and_top(self):
         msg = SimpleNamespace(
