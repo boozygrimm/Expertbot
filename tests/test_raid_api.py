@@ -62,6 +62,7 @@ def make_fake_db():
     return SimpleNamespace(
         raid_profiles=base['raid_profiles'],
         raid_runs=base['raid_runs'],
+        settings=base['settings'],
     )
 
 
@@ -338,6 +339,92 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             await raid_public.cb_raid_top(cb)
         self.assertIn('Спринт', cb_msg.edit_text.await_args.args[0])
         self.assertTrue(cb.answer.await_count == 1)
+
+    async def test_raid_launch_language_toggle_and_persistence(self):
+        fake_db = make_fake_db()
+        await raid_api.upsert_raid_run(
+            fake_db,
+            {'tg_id': 77, 'display_name': 'Ace', 'username': 'ace'},
+            {
+                'history_id': 'e1', 'category': 1, 'class_id': 'paladin', 'difficulty': 1,
+                'score': 6400, 'turn': 300, 'kills': 130, 'xp': 1200, 'gold': 1100,
+                'upgrade': 900, 'won': True, 'skills': [], 'pretzel': None, 'finished_at': 1_700_000_000_000,
+            },
+        )
+
+        with patch.object(raid_public, 'db', fake_db), \
+                patch('handlers.feedback.maybe_send_feedback_nudge', AsyncMock(return_value=False)):
+            # 1. Default /raid opens in Russian with the RU/EN language toggle row
+            msg = SimpleNamespace(
+                chat=SimpleNamespace(type='private', id=77),
+                from_user=SimpleNamespace(id=77),
+                bot=None,
+                answer=AsyncMock(),
+            )
+            await raid_public.cmd_raid(msg)
+            markup = msg.answer.await_args.kwargs['reply_markup']
+            self.assertEqual(len(markup.inline_keyboard), 3)
+            self.assertEqual(
+                [b.callback_data for b in markup.inline_keyboard[2]],
+                ['raid_lang:ru', 'raid_lang:en'],
+            )
+            self.assertIn('• 🇷🇺 Русский •', markup.inline_keyboard[2][0].text)
+            self.assertNotIn('lang=', markup.inline_keyboard[0][0].web_app.url)
+
+            # 2. Tapping EN translates the launcher in place, sets lang=en, and persists in DB
+            cb_msg = SimpleNamespace(edit_text=AsyncMock(), answer=AsyncMock())
+            cb_en = SimpleNamespace(
+                data='raid_lang:en',
+                from_user=SimpleNamespace(id=77),
+                message=cb_msg,
+                answer=AsyncMock(),
+            )
+            await raid_public.cb_raid_lang(cb_en)
+            en_text = cb_msg.edit_text.await_args.args[0]
+            en_markup = cb_msg.edit_text.await_args.kwargs['reply_markup']
+            self.assertIn('RAID: Magic of Steel', en_text)
+            self.assertIn('open beta', en_text)
+            self.assertEqual(en_markup.inline_keyboard[0][0].text, '⚔️ Play RAID: Magic of Steel')
+            self.assertIn('lang=en', en_markup.inline_keyboard[0][0].web_app.url)
+            self.assertEqual(en_markup.inline_keyboard[1][0].text, '🏆 Global Leaderboard')
+            self.assertIn('• 🇬🇧 English •', en_markup.inline_keyboard[2][1].text)
+
+            # 3. Subsequent /raid and /raid_top remember EN
+            msg2 = SimpleNamespace(
+                chat=SimpleNamespace(type='private', id=77),
+                from_user=SimpleNamespace(id=77),
+                bot=None,
+                answer=AsyncMock(),
+            )
+            await raid_public.cmd_raid(msg2)
+            self.assertIn('RAID: Magic of Steel', msg2.answer.await_args.args[0])
+            self.assertIn('lang=en', msg2.answer.await_args.kwargs['reply_markup'].inline_keyboard[0][0].web_app.url)
+
+            top_msg = SimpleNamespace(
+                text='/raid_top',
+                from_user=SimpleNamespace(id=77),
+                answer=AsyncMock(),
+            )
+            await raid_public.cmd_raid_top(top_msg)
+            top_out = top_msg.answer.await_args.args[0]
+            self.assertIn('Global Leaderboard', top_out)
+            self.assertIn('Paladin', top_out)
+            self.assertIn('(you)', top_out)
+            self.assertIn('6,400', top_out)
+
+            # 4. Switching back to RU persists 'ru' and passes explicit lang=ru
+            cb_ru = SimpleNamespace(
+                data='raid_lang:ru',
+                from_user=SimpleNamespace(id=77),
+                message=cb_msg,
+                answer=AsyncMock(),
+            )
+            await raid_public.cb_raid_lang(cb_ru)
+            ru_text = cb_msg.edit_text.await_args.args[0]
+            ru_markup = cb_msg.edit_text.await_args.kwargs['reply_markup']
+            self.assertIn('RAID: Магия стали', ru_text)
+            self.assertIn('lang=ru', ru_markup.inline_keyboard[0][0].web_app.url)
+            self.assertIn('• 🇷🇺 Русский •', ru_markup.inline_keyboard[2][0].text)
 
 
 if __name__ == '__main__':

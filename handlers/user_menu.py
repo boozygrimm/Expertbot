@@ -12,7 +12,9 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from database import db
 from handlers.raid_public import (
+    CATEGORY_META_EN,
     format_leaderboard_html,
+    get_user_raid_lang,
     raid_public_launch_url,
 )
 from raid_api import CATEGORY_META, fetch_leaderboard_data
@@ -27,7 +29,7 @@ class UserMenuInput(StatesGroup):
     waiting = State()
 
 
-def private_hub_content() -> tuple[str, types.InlineKeyboardMarkup]:
+def private_hub_content(raid_lang: str | None = None) -> tuple[str, types.InlineKeyboardMarkup]:
     text = (
         '📱 <b>Эксперт · Главное меню</b>\n\n'
         'Всё нужное — по кнопкам ниже, без запоминания команд:\n'
@@ -36,10 +38,11 @@ def private_hub_content() -> tuple[str, types.InlineKeyboardMarkup]:
         '🎵 <b>Музыка</b> — поиск и скачивание треков\n'
         '🎙️ <b>Голосовые</b> — настройка расшифровки голосовых в этом чате'
     )
+    play_label = '⚔️ Play RAID: Magic of Steel' if raid_lang == 'en' else '⚔️ Играть в RAID: Магия стали'
     b = InlineKeyboardBuilder()
     b.row(types.InlineKeyboardButton(
-        text='⚔️ Играть в RAID: Магия стали',
-        web_app=types.WebAppInfo(url=raid_public_launch_url()),
+        text=play_label,
+        web_app=types.WebAppInfo(url=raid_public_launch_url(lang=raid_lang)),
     ))
     b.row(types.InlineKeyboardButton(
         text='🏆 Общий топ RAID',
@@ -85,10 +88,11 @@ def _group_menu_content(bot_username: str | None) -> tuple[str, types.InlineKeyb
     return text, types.InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _raid_top_markup(active_category: int) -> types.InlineKeyboardMarkup:
+def _raid_top_markup(active_category: int, lang: str = 'ru') -> types.InlineKeyboardMarkup:
+    meta = CATEGORY_META_EN if lang == 'en' else CATEGORY_META
     row1 = []
     row2 = []
-    for cid, short_label, _ in CATEGORY_META:
+    for cid, short_label, _ in meta:
         label = f'• {short_label} •' if cid == active_category else short_label
         btn = types.InlineKeyboardButton(text=label, callback_data=f'{USER_MENU_PREFIX}raid_top:{cid}')
         if cid < 3:
@@ -175,7 +179,9 @@ async def cmd_menu(message: types.Message, state: FSMContext | None = None) -> N
         await state.clear()
     chat_type = getattr(getattr(message, 'chat', None), 'type', None)
     if chat_type == 'private':
-        text, markup = private_hub_content()
+        user_id = message.from_user.id if getattr(message, 'from_user', None) else None
+        raid_lang = await get_user_raid_lang(user_id)
+        text, markup = private_hub_content(raid_lang=raid_lang)
         await message.answer(text, parse_mode='HTML', reply_markup=markup)
         from handlers.feedback import maybe_send_feedback_nudge
         await maybe_send_feedback_nudge(message)
@@ -220,13 +226,17 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
 
     if op == 'home':
         await state.clear()
-        text, markup = private_hub_content()
+        user_id = callback.from_user.id if callback.from_user else None
+        raid_lang = await get_user_raid_lang(user_id)
+        text, markup = private_hub_content(raid_lang=raid_lang)
         await _edit_or_send(callback.message, text, markup)
         return await callback.answer()
 
     if op == 'cancel_input':
         await state.clear()
-        text, markup = private_hub_content()
+        user_id = callback.from_user.id if callback.from_user else None
+        raid_lang = await get_user_raid_lang(user_id)
+        text, markup = private_hub_content(raid_lang=raid_lang)
         await _edit_or_send(callback.message, text, markup)
         return await callback.answer('Отменено')
 
@@ -237,12 +247,17 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
         except ValueError:
             cat = 1
         tg_id = callback.from_user.id if callback.from_user else None
+        raid_lang = (await get_user_raid_lang(tg_id)) or 'ru'
         try:
             board = await fetch_leaderboard_data(db, cat, limit=10, tg_id=tg_id)
         except Exception:
             logger.exception('Не удалось загрузить общий топ RAID в /menu')
             return await callback.answer('Не удалось загрузить рейтинг. Попробуй позже.', show_alert=False)
-        await _edit_or_send(callback.message, format_leaderboard_html(board), _raid_top_markup(cat))
+        await _edit_or_send(
+            callback.message,
+            format_leaderboard_html(board, lang=raid_lang),
+            _raid_top_markup(cat, lang=raid_lang),
+        )
         return await callback.answer()
 
     if op == 'voice':
