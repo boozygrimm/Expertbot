@@ -2206,12 +2206,12 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 /* Generated antique-bronze back plaque artwork; the arrow is part of the image. */
 .mech-detail-body .mech-detail-back {
   width:132px; min-height:44px; padding:0 14px 0 39px; border:0; border-radius:0;
-  background: url("miniapp_preview/assets/back_button_ornament.png") center / 100% 100% no-repeat;
+  background: url("miniapp_preview/assets/back_button_ornament.webp") center / 100% 100% no-repeat;
   color:#f4e4b9; text-shadow:0 1px 4px #000e;
   box-shadow:none; text-transform:none; letter-spacing:.03em;
 }
 .mech-detail-body .mech-detail-back::before,.mech-detail-body .mech-detail-back::after { content:none; }
-.mech-detail-body .mech-detail-back:hover { border:0; background: url("miniapp_preview/assets/back_button_ornament.png") center / 100% 100% no-repeat; filter:brightness(1.15); }
+.mech-detail-body .mech-detail-back:hover { border:0; background: url("miniapp_preview/assets/back_button_ornament.webp") center / 100% 100% no-repeat; filter:brightness(1.15); }
 /* Refined garage layout from the latest screenshot review. */
 .mech-garage-hero { top:9%; left:31%; }
 .mech-cockpit-art { left:27%; bottom:34%; width:30%; }
