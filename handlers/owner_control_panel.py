@@ -33,18 +33,21 @@ async def home_content():
     daily = await owner_daily.enabled(db.db)
     drafts = await owner_trial.drafts_enabled(db.db)
     ready = await db.db.news_owner_drafts.count_documents({'owner_id': ADMIN_ID, 'stage': 'draft_ready'})
+    unread_fb = await db.db.user_feedback.count_documents({'reviewed': {'$ne': True}})
     image = 'Cloudflare + OVHcloud' if prefs['image_provider'] == 'cloudflare' else 'Pollinations'
     search = 'включены' if prefs['search_images'] else 'выключены'
     text = ('🎛 Пульт владельца\nПульт › Главная\n\n'
             'Состояние\n'
             f'· Сбор Crypto Sensei и RSS · {"включён" if daily else "выключен"}\n'
             f'· Сценарии · {"включены" if drafts else "выключены"} · готово к проверке: {ready}\n'
+            f'· Отзывы пользователей · новых: {unread_fb}\n'
             f'· Рисование · {image}\n'
             f'· Картинки в поиске · {search}\n\n'
             'Разделы\n'
             '📰 Новости — сбор, сценарии и выпуски\n'
             '✉️ Сообщение в чат — текст, фото, GIF, видео или кружок от имени бота\n'
             '👥 Группы — доступ, расписания и очки\n'
+            '💬 Отзывы и тестеры — сводка для копирования и статистика тестеров\n'
             '🎨 Картинки и поиск — общие настройки всех чатов\n\n'
             'Настройки картинок и поиска действуют во всех чатах. '
             'Модули группы — через /panel в этой группе.\n'
@@ -60,6 +63,8 @@ async def home_content():
     builder.button(text='🎨 Картинки и поиск', callback_data='owner_panel:media')
     builder.button(text='❓ Справка', callback_data='owner_panel:help')
     builder.adjust(1, 2, 2, 2, 2)
+    fb_label = f'💬 Отзывы и тестеры ({unread_fb})' if unread_fb else '💬 Отзывы и тестеры'
+    builder.row(types.InlineKeyboardButton(text=fb_label, callback_data='fb_owner:home'))
     add_nav(builder, refresh='owner_panel:home')
     return text, builder.as_markup()
 
@@ -102,7 +107,13 @@ def section_content(section):
 # One screen with every reserved text command, grouped the same way as the
 # panels. Buttons stay the primary way; this is the printable map for them.
 COMMAND_GROUPS = (
-    ('Игры и меню', [('/menu', 'интерактивное меню пользователя'), ('/raid', 'открыть RAID: Магия стали'), ('/raid_top', 'общий рейтинг RAID')]),
+    ('Игры и меню', [
+        ('/menu', 'интерактивное меню пользователя'),
+        ('/raid', 'открыть RAID: Магия стали'),
+        ('/raid_top', 'общий рейтинг RAID'),
+        ('/feedback', 'оставить отзыв, баг или идею'),
+        ('/feedback_summary', 'сводка отзывов и статистика тестеров (только ЛС владельца)'),
+    ]),
     ('Новости и сценарии', [
         ('/news_prepare ССЫЛКА', 'подготовить сценарий по ссылке, акцент — следующей строкой'),
         ('/news_prepare_many', 'то же для двух-четырёх ссылок'),

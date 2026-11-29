@@ -90,34 +90,36 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_private_menu_and_start_render_full_user_hub(self):
-        msg = self._private_message('/menu')
-        await user_menu.cmd_menu(msg, self.state)
+        with patch('handlers.feedback.maybe_send_feedback_nudge', AsyncMock(return_value=False)):
+            msg = self._private_message('/menu')
+            await user_menu.cmd_menu(msg, self.state)
 
-        text = msg.answer.await_args.args[0]
-        markup = msg.answer.await_args.kwargs['reply_markup']
-        self.assertIn('Главное меню', text)
-        buttons = _all_buttons(markup)
-        web_apps = [b for b in buttons if b.web_app is not None]
-        self.assertEqual(len(web_apps), 1)
-        self.assertIn('lunapark-raid-magitech.html', web_apps[0].web_app.url)
-        self.assertEqual(
-            _callbacks(markup),
-            {
-                'umenu:raid_top:1',
-                'umenu:ask:img',
-                'umenu:ask:song',
-                'umenu:voice',
-                'umenu:help',
-                'umenu:support',
-                'umenu:home',
-                'umenu:close',
-            },
-        )
+            text = msg.answer.await_args.args[0]
+            markup = msg.answer.await_args.kwargs['reply_markup']
+            self.assertIn('Главное меню', text)
+            buttons = _all_buttons(markup)
+            web_apps = [b for b in buttons if b.web_app is not None]
+            self.assertEqual(len(web_apps), 1)
+            self.assertIn('lunapark-raid-magitech.html', web_apps[0].web_app.url)
+            self.assertEqual(
+                _callbacks(markup),
+                {
+                    'umenu:raid_top:1',
+                    'umenu:ask:img',
+                    'umenu:ask:song',
+                    'umenu:voice',
+                    'umenu:help',
+                    'fb:open',
+                    'umenu:support',
+                    'umenu:home',
+                    'umenu:close',
+                },
+            )
 
-        # Bare /start in private chat opens the same hub.
-        start_msg = self._private_message('/start')
-        await user_menu.cmd_start_private_hub(start_msg, self.state)
-        self.assertIn('Главное меню', start_msg.answer.await_args.args[0])
+            # Bare /start in private chat opens the same hub.
+            start_msg = self._private_message('/start')
+            await user_menu.cmd_start_private_hub(start_msg, self.state)
+            self.assertIn('Главное меню', start_msg.answer.await_args.args[0])
 
     async def test_group_menu_renders_raid_deeplink_and_top(self):
         msg = SimpleNamespace(
