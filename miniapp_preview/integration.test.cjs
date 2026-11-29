@@ -3195,7 +3195,7 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Исправлена подпись «Помощник» в переключателе вибрации/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Дорогие плитки и глянцевые значки пассивов\/изъянов, автосворачивание аккордеона и фикс «Помощник»/);
     assert.match(doc.querySelector('#updates-history').textContent, /Новое окно настройки меха и пилота — 3 карточки-аккордеона/);
     assert.match(doc.querySelector('#updates-history').textContent, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая переработка названий и описаний монстров, умений и улучшений/);
@@ -6146,9 +6146,12 @@ test('magitech class editor #61: 3 accordion cards with portraits, full trait de
     assert.equal(growth.hidden, false);
     assert.equal(growth.querySelectorAll('li.is-done').length, 4, 'levels 1, 2, 3 and 5 marked done');
 
-    // 3 accordion cards rendered
+    // 3 accordion cards rendered — mutually exclusive on toggle
     const accs = doc.querySelectorAll('#class-editor-fields > details.ce-acc');
     assert.equal(accs.length, 3);
+    assert.equal(accs[0].open, true);
+    assert.equal(accs[1].open, false);
+    assert.equal(accs[2].open, false);
 
     // 1. Pilot card: clicking Barbarian's pilot (Orc / Штурмовик) updates draft and synced select
     const orcBtn = doc.querySelector('.ce-pilot-option[data-race="Orc"]');
@@ -6158,17 +6161,40 @@ test('magitech class editor #61: 3 accordion cards with portraits, full trait de
     assert.equal(doc.querySelector('#ce-pilot-sum-name').textContent, 'Штурмовик');
     assert.match(doc.querySelector('.ce-pilot-nemesis').textContent, /Едкий/);
 
-    // 2. Perks & Flaws card: open pair 2 uses short select labels and shows full descriptions below
-    const perkSel = doc.querySelector('#class-editor select[data-kind="perks"][data-slot="1"]');
-    const flawSel = doc.querySelector('#class-editor select[data-kind="flaws"][data-slot="1"]');
-    assert.equal(perkSel.disabled, false);
-    perkSel.value = 'Strong';
-    perkSel.dispatchEvent(new b.dom.window.Event('change'));
+    // Opening accordion 2 collapses accordion 1 automatically
+    accs[1].open = true;
+    accs[1].dispatchEvent(new b.dom.window.Event('toggle'));
+    assert.equal(accs[0].open, false, 'opening traits collapses pilot');
+    assert.equal(accs[1].open, true);
+
+    // 2. Perks & Flaws card: luxury medallion tiles + inline medallion picker (no visible dropdowns)
+    assert.ok(doc.querySelector('.ce-trait-tile.is-fixed [data-trait-art="Gifted"]'), 'fixed perk renders Gifted medallion');
+    assert.ok(doc.querySelector('.ce-trait-tile.is-fixed [data-trait-art="Frail"]'), 'fixed flaw renders Frail medallion');
+    const perkTile = doc.querySelector('button.ce-trait-tile[data-trait-kind="perks"][data-trait-slot="1"]');
+    const flawTile = doc.querySelector('button.ce-trait-tile[data-trait-kind="flaws"][data-trait-slot="1"]');
+    assert.ok(perkTile && flawTile, 'open pair 2 has interactive medallion tiles');
+    perkTile.click();
+    const perkCards = doc.querySelectorAll('.ce-trait-picker .ce-tp-card');
+    assert.equal(perkCards.length, 10, 'inline picker shows all 10 perks with medallions');
+    assert.equal(doc.querySelectorAll('.ce-trait-picker [data-trait-art]').length, 10);
+    doc.querySelector('.ce-trait-picker .ce-tp-card[data-trait-pick="Strong"]').click();
+    assert.equal(doc.querySelector('#class-editor select[data-kind="perks"][data-slot="1"]').value, 'Strong');
     assert.equal(doc.querySelector('#class-editor-save').disabled, true, 'unpaired perk disables save');
     assert.match(doc.querySelector('#ce-traits-sum-badge').textContent, /Нужен изъян/);
-    flawSel.value = 'Reckless';
-    flawSel.dispatchEvent(new b.dom.window.Event('change'));
+    assert.equal(flawTile.classList.contains('is-needs-flaw'), true);
+    flawTile.click();
+    assert.equal(doc.querySelectorAll('.ce-trait-picker .ce-tp-card').length, 10, 'inline picker shows all 10 flaws with medallions');
+    doc.querySelector('.ce-trait-picker .ce-tp-card[data-trait-pick="Reckless"]').click();
+    assert.equal(doc.querySelector('#class-editor select[data-kind="flaws"][data-slot="1"]').value, 'Reckless');
     assert.equal(doc.querySelector('#class-editor-save').disabled, false);
+    assert.ok(perkTile.querySelector('[data-trait-art="Strong"]'));
+    assert.ok(flawTile.querySelector('[data-trait-art="Reckless"]'));
+
+    // Opening accordion 3 collapses accordion 2 automatically
+    accs[2].open = true;
+    accs[2].dispatchEvent(new b.dom.window.Event('toggle'));
+    assert.equal(accs[1].open, false, 'opening skills collapses traits');
+    assert.equal(accs[2].open, true);
 
     // 3. Skills card: 20 glossy medallions + inline replacement picker
     const tiles = doc.querySelectorAll('.ce-skill-tile');
