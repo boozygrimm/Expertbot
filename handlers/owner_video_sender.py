@@ -133,8 +133,8 @@ async def _list(callback, page: int, *, bot=None, replace: bool = False, answere
     add_nav(b, back='owner_panel:home', back_label='‹ Пульт', refresh=f'ovideo:page:{page}')
     if not answered:
         await callback.answer()
-    text = ('🎬 Видео в чат\nПульт › Видео в чат\n\n'
-            'Выбери разрешённую группу. Состав бота в ней будет проверен перед отправкой.' if displayed else
+    text = ('✉️ Сообщение в чат\nПульт › Сообщение в чат\n\n'
+            'Выбери разрешённую группу. Затем сможешь отправить от имени бота текст, фото, GIF, стикер, голосовое, видео или кружок.' if displayed else
             'На этой странице нет доступных групп. Проверь другие страницы или доступ к группам в пульте.' if rows else
                 'Разрешённых групп не найдено. Проверь доступ к группам в пульте. '
             'Публикация всегда требует отдельного подтверждения.')
@@ -363,13 +363,21 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
             title = await _group(bot, chat_id)
             if op == 'chat':
                 b = InlineKeyboardBuilder()
+                b.button(text='📝 Текст / Фото / GIF', callback_data=f'opost:compose:{chat_id}')
                 b.button(text='🎬 Обычное видео', callback_data=f'ovideo:format:{chat_id}:video')
                 b.button(text='⭕ Кружок', callback_data=f'ovideo:format:{chat_id}:note')
                 b.adjust(1)
                 add_nav(b, back='ovideo:back', back_label='‹ К списку чатов', refresh=f'ovideo:chat:{chat_id}')
                 await callback.answer()
-                await callback.message.answer(f'Группа «{title}» (ID {chat_id}). Выбери формат:',
-                                              reply_markup=_buttons(b), parse_mode=None)
+                await callback.message.answer(
+                    f'✉️ Сообщение в группу «{title}» (ID {chat_id})\n'
+                    'Пульт › Сообщение в чат › Выбор формата\n\n'
+                    'Выбери, что отправить от имени бота:\n'
+                    '• 📝 Текст / Фото / GIF — текст (с форматированием), картинка, GIF, стикер или голосовое\n'
+                    '• 🎬 Обычное видео — видео с подписью или без\n'
+                    '• ⭕ Кружок — готовый кружок или автоконвертация из видео',
+                    reply_markup=_buttons(b), parse_mode=None,
+                )
                 return await cleanup_bot_messages(bot, callback.message.chat.id, [callback.message.message_id])
             mode = parts[3]
             if mode not in ('video', 'note'):

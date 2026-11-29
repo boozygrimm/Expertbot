@@ -110,6 +110,17 @@ class _LimitedVideoBuffer(io.BytesIO):
         return super().write(data)
 
 
+@router.message(OwnerInput.waiting, F.animation | F.sticker | F.voice)
+async def receive_post_extra_media(message: types.Message, state: FSMContext):
+    if not authorized(message.from_user, message.chat):
+        return
+    data = await state.get_data()
+    if data.get('action') == 'owner_send_post':
+        from handlers import owner_post_sender
+        return await owner_post_sender.receive_extra_media(message, state, data)
+    return await message.answer('Сейчас ожидается другой ввод. Отмени его или пришли нужные данные.', parse_mode=None)
+
+
 @router.message(OwnerInput.waiting, F.video | F.document | F.video_note)
 async def receive_bulletin_video(message: types.Message, state: FSMContext):
     if not authorized(message.from_user, message.chat):

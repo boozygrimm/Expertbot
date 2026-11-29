@@ -37,6 +37,9 @@ def make_bot(chat_title='Тестовый чат', chat_id=-100555, member_statu
         get_chat_member=AsyncMock(return_value=SimpleNamespace(status=member_status, is_member=True)),
         send_message=AsyncMock(side_effect=lambda **kw: _next_msg(**kw)),
         send_photo=AsyncMock(side_effect=lambda **kw: _next_msg(**kw)),
+        send_animation=AsyncMock(side_effect=lambda **kw: _next_msg(**kw)),
+        send_sticker=AsyncMock(side_effect=lambda **kw: _next_msg(**kw)),
+        send_voice=AsyncMock(side_effect=lambda **kw: _next_msg(**kw)),
         delete_message=AsyncMock(return_value=True),
         download=AsyncMock(side_effect=lambda file_id, destination: destination.write(b'\x89PNG\r\n\x1a\nFAKEPNG')),
     )
@@ -61,7 +64,7 @@ class OwnerPostSenderTests(unittest.IsolatedAsyncioTestCase):
         self.owner_chat = SimpleNamespace(id=ADMIN_ID, type='private')
         self.msg_seq = 500
 
-    def _make_message(self, *, text=None, entities=None, photo=None, caption=None, caption_entities=None, document=None):
+    def _make_message(self, *, text=None, entities=None, photo=None, caption=None, caption_entities=None, document=None, animation=None, sticker=None, voice=None):
         self.msg_seq += 1
         counter = self.msg_seq
 
@@ -80,6 +83,9 @@ class OwnerPostSenderTests(unittest.IsolatedAsyncioTestCase):
             caption=caption,
             caption_entities=caption_entities,
             document=document,
+            animation=animation,
+            sticker=sticker,
+            voice=voice,
             answer=AsyncMock(side_effect=_answer),
             edit_text=AsyncMock(),
         )
@@ -185,7 +191,7 @@ class OwnerPostSenderTests(unittest.IsolatedAsyncioTestCase):
             # Video dropped into post flow is politely rejected without leaving input
             vid_msg = self._make_message(document=None)
             await tools.receive_bulletin_video(vid_msg, self.state)
-            self.assertIn('Видео в чат', vid_msg.answer.await_args.args[0])
+            self.assertIn('Обычное видео', vid_msg.answer.await_args.args[0])
             self.assertEqual(await self.state.get_state(), tools.OwnerInput.waiting.state)
 
             # Image document accepted
@@ -236,11 +242,55 @@ class OwnerPostSenderTests(unittest.IsolatedAsyncioTestCase):
             self.bot.send_message.assert_not_awaited()
             self.assertTrue(cb_send.answer.await_args.kwargs.get('show_alert'))
 
-    async def test_home_panel_exposes_post_button(self):
+    async def test_home_panel_exposes_unified_message_button_and_gif_sticker_voice(self):
+        from handlers import owner_video_sender as v_sender
+
         with patch.object(panel, 'db', self.fake_db):
             text, markup = await panel.home_content()
-        self.assertIn('Пост в чат', text)
-        self.assertTrue(any(b.callback_data == 'opost:open' for row in markup.inline_keyboard for b in row))
+        self.assertIn('Сообщение в чат', text)
+        buttons = [b for row in markup.inline_keyboard for b in row]
+        self.assertTrue(any(b.callback_data == 'ovideo:open' and 'Сообщение в чат' in b.text for b in buttons))
+        self.assertFalse(any(b.callback_data == 'opost:open' for b in buttons))
+
+        # Selecting a chat in unified flow shows Text/Photo/GIF, Video, and Circle
+        with patch.object(v_sender, 'db', self.fake_db), patch.object(sender, 'db', self.fake_db), patch.object(tools, 'db', self.fake_db):
+            cb_chat = self._make_callback('ovideo:chat:-100555')
+            await v_sender.action(cb_chat, self.state, self.bot)
+            fmt_cbs = [b.callback_data for row in cb_chat.message.answer.await_args.kwargs['reply_markup'].inline_keyboard for b in row]
+            self.assertIn('opost:compose:-100555', fmt_cbs)
+            self.assertIn('ovideo:format:-100555:video', fmt_cbs)
+            self.assertIn('ovideo:format:-100555:note', fmt_cbs)
+
+            # GIF (animation + document, as Telegram sends GIFs)
+            await sender.action(self._make_callback('opost:compose:-100555'), self.state, self.bot)
+            gif_msg = self._make_message(
+                animation=SimpleNamespace(file_id='gif_42'),
+                document=SimpleNamespace(file_id='gif_42', mime_type='video/mp4'),
+                caption='Лови гифку',
+            )
+            await tools.receive_post_extra_media(gif_msg, self.state)
+            send_cb = gif_msg.answer.await_args.kwargs['reply_markup'].inline_keyboard[0][0].callback_data
+            await sender.action(self._make_callback(send_cb), self.state, self.bot)
+            self.assertEqual(self.bot.send_animation.await_args.kwargs['chat_id'], -100555)
+            self.assertEqual(self.bot.send_animation.await_args.kwargs['animation'], 'gif_42')
+
+            # Sticker
+            await sender.action(self._make_callback('opost:compose:-100555'), self.state, self.bot)
+            st_msg = self._make_message(sticker=SimpleNamespace(file_id='stk_99'))
+            await tools.receive_post_extra_media(st_msg, self.state)
+            send_st = st_msg.answer.await_args.kwargs['reply_markup'].inline_keyboard[0][0].callback_data
+            await sender.action(self._make_callback(send_st), self.state, self.bot)
+            self.assertEqual(self.bot.send_sticker.await_args.kwargs['chat_id'], -100555)
+            self.assertEqual(self.bot.send_sticker.await_args.kwargs['sticker'], 'stk_99')
+
+            # Voice
+            await sender.action(self._make_callback('opost:compose:-100555'), self.state, self.bot)
+            vc_msg = self._make_message(voice=SimpleNamespace(file_id='vc_77'), caption='Важно')
+            await tools.receive_post_extra_media(vc_msg, self.state)
+            send_vc = vc_msg.answer.await_args.kwargs['reply_markup'].inline_keyboard[0][0].callback_data
+            await sender.action(self._make_callback(send_vc), self.state, self.bot)
+            self.assertEqual(self.bot.send_voice.await_args.kwargs['chat_id'], -100555)
+            self.assertEqual(self.bot.send_voice.await_args.kwargs['voice'], 'vc_77')
 
     async def test_prune_stale_groups_and_cleanup_button(self):
         from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError

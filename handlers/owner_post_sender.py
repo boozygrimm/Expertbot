@@ -171,10 +171,12 @@ async def _list(callback: types.CallbackQuery, page: int, *, bot=None, replace: 
 
 async def _open_post_prompt(callback: types.CallbackQuery, state: FSMContext, chat_id: int, title: str, *, replace_ids=None) -> None:
     prompt = (
-        f'✉️ Пост в группу «{title}» (ID {chat_id})\n\n'
-        'Пришли сообщение, которое нужно отправить от имени бота:\n'
-        '• обычный текст (жирный, курсив, ссылки и эмодзи сохранятся), или\n'
-        '• картинку (фото или файл PNG/JPG/WebP до 10 МБ) — с подписью или без.\n\n'
+        f'📝 Сообщение в группу «{title}» (ID {chat_id})\n\n'
+        'Пришли то, что нужно отправить от имени бота:\n'
+        '• текст (жирный, курсив, ссылки, спойлеры и эмодзи сохранятся),\n'
+        '• картинку (фото или файл PNG/JPG/WebP до 10 МБ) — с подписью или без,\n'
+        '• GIF (анимацию) — с подписью или без,\n'
+        '• стикер или голосовое сообщение.\n\n'
         'Публикация — только после отдельного подтверждения.'
     )
     await tools.ask(callback, state, 'owner_send_post', prompt, chat_id=chat_id, title=title)
@@ -207,8 +209,8 @@ async def _create_confirmation(
     await db.db.owner_post_confirmations.delete_many({'expires_at': {'$lt': now}})
 
     preview_msg = None
-    if kind == 'photo' and photo_source == 'photo' and file_id:
-        try:
+    try:
+        if kind == 'photo' and photo_source == 'photo' and file_id:
             preview_msg = await message.bot.send_photo(
                 chat_id=message.chat.id,
                 photo=file_id,
@@ -216,10 +218,31 @@ async def _create_confirmation(
                 caption_entities=_deserialize_entities(entities),
                 parse_mode=None,
             )
-            if getattr(preview_msg, 'message_id', None):
-                cleanup_ids.append(preview_msg.message_id)
-        except Exception as exc:
-            logger.debug('Не удалось отправить предпросмотр фото: %s', type(exc).__name__)
+        elif kind == 'animation' and file_id:
+            preview_msg = await message.bot.send_animation(
+                chat_id=message.chat.id,
+                animation=file_id,
+                caption=caption or None,
+                caption_entities=_deserialize_entities(entities),
+                parse_mode=None,
+            )
+        elif kind == 'sticker' and file_id:
+            preview_msg = await message.bot.send_sticker(
+                chat_id=message.chat.id,
+                sticker=file_id,
+            )
+        elif kind == 'voice' and file_id:
+            preview_msg = await message.bot.send_voice(
+                chat_id=message.chat.id,
+                voice=file_id,
+                caption=caption or None,
+                caption_entities=_deserialize_entities(entities),
+                parse_mode=None,
+            )
+        if getattr(preview_msg, 'message_id', None):
+            cleanup_ids.append(preview_msg.message_id)
+    except Exception as exc:
+        logger.debug('Не удалось отправить предпросмотр (%s): %s', kind, type(exc).__name__)
 
     confirmation = {
         '_id': token,
@@ -251,13 +274,32 @@ async def _create_confirmation(
             f'———\n{preview_excerpt}{ellipsis}\n———\n\n'
             'Проверь текст и чат. Это увидят участники группы.'
         )
-    else:
+    elif kind == 'photo':
         caption_note = f'\nПодпись: {caption}' if caption else '\nБез подписи.'
         file_note = '\nФайл будет отправлен как картинка.' if photo_source == 'document' else ''
         summary = (
             f'Отправить картинку от имени бота в группу «{title}» (ID {data["chat_id"]})?'
             f'{caption_note}{file_note}\n'
             'Проверь картинку и чат. Это увидят участники группы.'
+        )
+    elif kind == 'animation':
+        caption_note = f'\nПодпись: {caption}' if caption else '\nБез подписи.'
+        summary = (
+            f'Отправить GIF от имени бота в группу «{title}» (ID {data["chat_id"]})?'
+            f'{caption_note}\n'
+            'Проверь GIF и чат. Это увидят участники группы.'
+        )
+    elif kind == 'sticker':
+        summary = (
+            f'Отправить стикер от имени бота в группу «{title}» (ID {data["chat_id"]})?\n'
+            'Проверь стикер и чат. Это увидят участники группы.'
+        )
+    else:
+        caption_note = f'\nПодпись: {caption}' if caption else ''
+        summary = (
+            f'Отправить голосовое сообщение от имени бота в группу «{title}» (ID {data["chat_id"]})?'
+            f'{caption_note}\n'
+            'Проверь голосовое и чат. Это увидят участники группы.'
         )
     await message.answer(summary, reply_markup=_buttons(b), parse_mode=None, disable_web_page_preview=True)
 
@@ -317,14 +359,57 @@ async def receive_photo(message: types.Message, state: FSMContext, data: dict) -
     )
 
 
+async def receive_extra_media(message: types.Message, state: FSMContext, data: dict) -> None:
+    if not _owner(message.from_user, message.chat):
+        return
+    anim = getattr(message, 'animation', None)
+    sticker = getattr(message, 'sticker', None)
+    voice = getattr(message, 'voice', None)
+    if anim is not None:
+        kind, file_id = 'animation', anim.file_id
+        caption = message.caption or ''
+        entities = _serialize_entities(getattr(message, 'caption_entities', None))
+    elif sticker is not None:
+        kind, file_id = 'sticker', sticker.file_id
+        caption, entities = '', []
+    elif voice is not None:
+        kind, file_id = 'voice', voice.file_id
+        caption = message.caption or ''
+        entities = _serialize_entities(getattr(message, 'caption_entities', None))
+    else:
+        return await input_notice(message, state, data, 'Не удалось распознать вложение. Пришли текст, фото, GIF, стикер или голосовое.')
+
+    if len(caption) > MAX_CAPTION_LEN:
+        return await input_notice(
+            message, state, data,
+            f'Подпись слишком длинная ({len(caption)} симв., максимум {MAX_CAPTION_LEN}). Сократи и пришли снова.',
+        )
+    try:
+        title = await _group(message.bot, data['chat_id'])
+    except Exception:
+        return await input_notice(message, state, data, 'Группа больше недоступна или бот из неё вышел. В группу ничего не отправлено.')
+
+    await _create_confirmation(
+        message, state, data,
+        title=title,
+        kind=kind,
+        file_id=file_id,
+        caption=caption or None,
+        entities=entities,
+    )
+
+
 async def receive_media_or_doc(message: types.Message, state: FSMContext, data: dict) -> None:
     if not _owner(message.from_user, message.chat):
         return
+    if getattr(message, 'animation', None) is not None:
+        return await receive_extra_media(message, state, data)
     doc = getattr(message, 'document', None)
     if doc is None:
         return await input_notice(
             message, state, data,
-            'Для видео и кружков используй раздел «🎬 Видео в чат». Здесь пришли текст или картинку (фото / PNG / JPG / WebP).',
+            'Для видео и кружков выбери «🎬 Обычное видео» или «⭕ Кружок» в меню формата. '
+            'Здесь пришли текст, фото, картинку PNG/JPG/WebP, GIF, стикер или голосовое.',
         )
     mime = (getattr(doc, 'mime_type', '') or '').lower()
     size = getattr(doc, 'file_size', None)
@@ -388,7 +473,7 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
             )
             return await _list(callback, 0, bot=bot, replace=True, answered=True)
 
-        if op == 'chat' and len(parts) == 3:
+        if op in ('chat', 'compose') and len(parts) == 3:
             chat_id = int(parts[2])
             title = await _group(bot, chat_id)
             return await _open_post_prompt(
@@ -419,7 +504,7 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
             await cleanup_bot_messages(bot, callback.message.chat.id, record.get('cleanup_ids'),
                                        keep=[callback.message.message_id])
             back_home = InlineKeyboardBuilder()
-            add_nav(back_home, back='opost:open', back_label='‹ К списку чатов')
+            add_nav(back_home, back=f"ovideo:chat:{record['chat_id']}", back_label='‹ К форматам чата')
             return await callback.message.edit_text('Отменено. В группу ничего не отправлено.',
                                                     reply_markup=back_home.as_markup(), parse_mode=None)
 
@@ -461,6 +546,27 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
                     chat_id=chat_id,
                     text=claimed['text'],
                     entities=entities,
+                    parse_mode=None,
+                )
+            elif claimed['kind'] == 'animation':
+                sent = await bot.send_animation(
+                    chat_id=chat_id,
+                    animation=claimed['file_id'],
+                    caption=claimed.get('caption') or None,
+                    caption_entities=entities,
+                    parse_mode=None,
+                )
+            elif claimed['kind'] == 'sticker':
+                sent = await bot.send_sticker(
+                    chat_id=chat_id,
+                    sticker=claimed['file_id'],
+                )
+            elif claimed['kind'] == 'voice':
+                sent = await bot.send_voice(
+                    chat_id=chat_id,
+                    voice=claimed['file_id'],
+                    caption=claimed.get('caption') or None,
+                    caption_entities=entities,
                     parse_mode=None,
                 )
             elif claimed.get('photo_source') == 'document':
@@ -521,9 +627,16 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
 
         await cleanup_bot_messages(bot, callback.message.chat.id,
                                    list(claimed.get('cleanup_ids') or []) + [callback.message.message_id])
-        done_kind = 'Картинка отправлена' if claimed['kind'] == 'photo' else 'Сообщение отправлено'
+        done_labels = {
+            'text': 'Сообщение отправлено',
+            'photo': 'Картинка отправлена',
+            'animation': 'GIF отправлен',
+            'sticker': 'Стикер отправлен',
+            'voice': 'Голосовое отправлено',
+        }
+        done_kind = done_labels.get(claimed['kind'], 'Сообщение отправлено')
         again = InlineKeyboardBuilder()
-        again.button(text='✉️ Отправить ещё в этот чат', callback_data=f'opost:chat:{chat_id}')
+        again.button(text='✉️ Отправить ещё в этот чат', callback_data=f'ovideo:chat:{chat_id}')
         again.adjust(1)
         add_nav(again, back='owner_panel:home', back_label='‹ Пульт')
         await callback.message.answer(

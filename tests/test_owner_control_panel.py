@@ -262,8 +262,8 @@ class OwnerNavigationTests(unittest.IsolatedAsyncioTestCase):
     async def test_main_sections_and_backward_compatibility(self):
         markup = (await panel.home_content())[1]
         # Every private screen ends with refresh + close, so the panel must too.
-        self.assertEqual([len(row) for row in markup.inline_keyboard], [1, 2, 2, 2, 2, 2, 1, 1])
-        self.assertEqual(callbacks(markup), {'owner_panel:news', 'opost:open', 'ovideo:open', 'owner_panel:group_menu',
+        self.assertEqual([len(row) for row in markup.inline_keyboard], [1, 2, 2, 2, 2, 1, 1, 1])
+        self.assertEqual(callbacks(markup), {'owner_panel:news', 'ovideo:open', 'owner_panel:group_menu',
                          'owner_panel:media', 'owner_panel:help',
                          'owner_panel:home', 'owner_panel:close', 'owner_panel:status', 'owner_panel:raid_test',
                          'gnews:home', 'news_panel:scripts', 'news_panel:editions'})
@@ -271,7 +271,7 @@ class OwnerNavigationTests(unittest.IsolatedAsyncioTestCase):
             ('group_menu', {'owner_panel:groups', 'owner_tools:reports', 'owner_tools:points'}, 'owner_panel:home'),
             ('media', {'owner_panel:images', 'owner_panel:search'}, 'owner_panel:home'),
             ('help', {'owner_tools:help', 'owner_panel:commands'}, 'owner_panel:home'),
-            ('tools', {'opost:open', 'ovideo:open', 'owner_panel:group_menu'}, 'owner_panel:home'),
+            ('tools', {'ovideo:open', 'owner_panel:group_menu'}, 'owner_panel:home'),
         ]:
             markup = await self.click('owner_panel:' + route)
             self.assertEqual(callbacks(markup), expected | {back, 'owner_panel:close',
