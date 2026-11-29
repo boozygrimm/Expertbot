@@ -2,7 +2,7 @@
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { connectLocalProfile, profileStorage } from './profile_visuals.js';
 import { isEn, localizedItemName, localizedSlotName, tData, tx } from './i18n.js';
-import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, pilotArtPath, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass } from './config_data.js';
+import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, pilotArtPath, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
 import { closeRunHistory, flushActiveRunOnExit, scheduleCloudProfileSync } from './cloud_api.js';
 import { DEFER_MODAL_REVEAL, MODAL_REVEAL_AT, MODAL_REVEAL_TIMER, ORB_VIEWS, TROPHY_IMAGE, baseDamage, clearChain, compactBoardAndRefill, createNewTile, effectiveChain, ensureChainable, hasLegalChain, isPhylacteryCell, makeSkull, nowMs, orbReducedMotion, renderBoard, scheduleDeferredModalReveal, set_MODAL_REVEAL_TIMER, set_PENDING_MODAL_OPEN_AUDIO, shuffle, tileSymbol, tryExtendChain } from './board_combat.js';
@@ -291,7 +291,21 @@ export function showSkullModal(skull) {
     'Титан одинаково суров к любому пилоту — никому поблажек не делает.',
     'Портрет Титана не назначает ему стихию или скрытую способность.',
   ], 'titanFeats');
-  const items = skull.phylactery
+  const nemesisRuMap = {
+    Elf: 'Смертный враг твоего пилота («Биохимик»): пока он на поле, зелья не снимают яд героя.',
+    Dwarf: 'Смертный враг твоего пилота («Проломщик»): обычные цепочки мечей не пробивают его — бей вертикально снизу вверх (апперкотом) или навыками.',
+    Sauren: 'Смертный враг твоего пилота («Снабженец»): каждая украденная монета ещё и бьёт тебя по HP (×2 атаки за монету).',
+    Faun: 'Смертный враг твоего пилота («Выживальщик»): каждый ход сносит обычную клетку прямо под собой, быстрее пробираясь к нижнему ряду.',
+    Orc: 'Смертный враг твоего пилота («Штурмовик»): одним своим появлением обнуляет всю твою броню.',
+    Halfling: 'Смертный враг твоего пилота («Бронник»): пока он на поле, все новые враги выходят с удвоенной защитой.',
+    Werewolf: 'Смертный враг твоего пилота («Перехватчик»): когда залп ранит тебя, может отлечиваться выше своего прежнего максимума HP.',
+    Dragonkin: 'Смертный враг твоего пилота («Термит»): пока он на поле, базовая часть урона твоей цепочки режется вдвое.',
+    Changeling: 'Смертный враг твоего пилота («Тактик»): его телепорт обновит поле БЕЗ МЕЧЕЙ — враги останутся, а все заготовленные монеты и зелья улетят!',
+  };
+  const activeRace = S ? clsRace() : 'Human';
+  const isNemesis = !boss && !skull.phylactery && activeRace !== 'Human' && skull.type && MORTAL_BY_RACE[activeRace] === skull.type;
+  const nemesisText = isNemesis ? tData(nemesisRuMap, 'NEMESIS_FEATS')?.[activeRace] : null;
+  const rawItems = skull.phylactery
     ? tData([
       'Филактерий притворяется монетой и спокойно входит в цепочку монет.',
       'В следующем ходу собери цепочку из 3 или более монет вместе с филактерием.',
@@ -299,10 +313,20 @@ export function showSkullModal(skull) {
     ], 'phylacteryFeats')
     : boss
     ? [titanList[0], titanList[1], ELEMENTAL_COMBAT ? titanList[2] : titanList[3]]
-    : (skull.type && ENEMY_FEATS[skull.type] ? ENEMY_FEATS[skull.type].feats : tData(['Особенность особого врага.', 'Броня не ниже 1.', 'Убийства особых врагов приближают трофей.'], 'defaultSpecialFeats'));
-  items.forEach(text => {
+    : (skull.type && ENEMY_FEATS[skull.type] ? [...ENEMY_FEATS[skull.type].feats] : tData(['Особенность особого врага.', 'Броня не ниже 1.', 'Убийства особых врагов приближают трофей.'], 'defaultSpecialFeats'));
+  const featEntries = rawItems.map(text => ({ text, nemesis: false }));
+  if (nemesisText) {
+    if ([9, 12, 13, 19, 20].includes(skull.type) && featEntries.length >= 2) {
+      featEntries[1] = { text: nemesisText, nemesis: true };
+    } else if (featEntries.length >= 2) {
+      featEntries.splice(featEntries.length - 1, 0, { text: nemesisText, nemesis: true });
+    } else {
+      featEntries.push({ text: nemesisText, nemesis: true });
+    }
+  }
+  featEntries.forEach(({ text, nemesis }) => {
     const li = document.createElement('div');
-    li.className = 'skull-feat-line';
+    li.className = nemesis ? 'skull-feat-line is-nemesis' : 'skull-feat-line';
     li.textContent = text;
     feats.appendChild(li);
   });

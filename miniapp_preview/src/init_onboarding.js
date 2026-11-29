@@ -1,7 +1,7 @@
 // miniapp_preview/src/init_onboarding.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, applyVisualPreferences, initVisualPreferences, profileStorage, telegramProfileId } from './profile_visuals.js';
-import { CLASSES, CLASS_BY_ID, CLASS_TRAITS, ENEMY_FEATS, RACE_INFO, RAID_REGION, RAID_SKILL_ICONS, RETUNE_DRAFT, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, equipItem, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, initRaidAppearance, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemModsText, itemStep, itemUpgradeAllowed, levelUpClass, makeItem, makeUpgradeOffer, normaliseRaidMode, raidEmptyModuleIcon, raidModuleIcon, randomItemUpgrade, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass, updateEquipmentStats } from './config_data.js';
+import { CLASSES, CLASS_BY_ID, CLASS_TRAITS, ENEMY_FEATS, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_SKILL_ICONS, RETUNE_DRAFT, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, equipItem, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, initRaidAppearance, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemModsText, itemStep, itemUpgradeAllowed, levelUpClass, makeItem, makeUpgradeOffer, normaliseRaidMode, raidEmptyModuleIcon, raidModuleIcon, randomItemUpgrade, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass, updateEquipmentStats } from './config_data.js';
 import { HISTORY_OPEN, HISTORY_STATUS, NEW_RUN_REQUEST, RUN_HISTORY_KEY, RUN_ID, RUN_SAVE_MODES, RUN_SAVE_STATUS, S, SAVE_CONFLICT, el, getLocalAchievements, historyStatus, openAchievements, openRunRecords, ownsRunSlot, qs, qsa, readRunHistory, readRunSlot, resumeSavedRun, retryRunHistory, runSaveKeyForMode, saveRun, saveStatus, savedRunInfo, savedRunsList } from './state_storage.js';
 import { closeRunHistory, collectLocalActiveRuns, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, getTelegramInitData, openRunHistory, readCloudQueue, refreshCloudOnForeground, renderRunHistory, resolveCloudApiUrl, syncCloudProfileNow } from './cloud_api.js';
 import { TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, chainTypeForCell, clearChain, createNewTile, createTile, effectiveChain, finishOrbAnimations, hasLegalChain, initIdleCoolDown, interiorCells, isAdjacentArrow, isPhylacteryCell, makeSkull, orbReducedMotion, placeNewTiles, renderBoard, renderChainTip, runScore, specialSpawnCount, swordDamage, tryExtendChain } from './board_combat.js';
@@ -111,7 +111,9 @@ export function renderCombatCheatsheet() {
     }
     for (const [type, isBoss] of [...specialsMap.entries()].slice(0, 4)) {
       const info = ENEMY_FEATS[type];
-      items.push(`<li><b>${isBoss ? '👑 ' : '★ '}${esc(info.name)}:</b> ${esc(info.feats[0])}</li>`);
+      const isNem = !isBoss && race !== 'Human' && MORTAL_BY_RACE[race] === type;
+      const nemTag = isNem ? ` (${tx('смертный враг', 'csNemesisTag')})` : '';
+      items.push(`<li${isNem ? ' class="cs-alert"' : ''}><b>${isBoss ? '👑 ' : isNem ? '☠ ' : '★ '}${esc(info.name)}${esc(nemTag)}:</b> ${esc(info.feats[0])}</li>`);
     }
     sections.push(
       `<div class="cs-block cs-enemies">`

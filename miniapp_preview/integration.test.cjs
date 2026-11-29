@@ -2844,7 +2844,7 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Твои забеги теперь путешествуют между устройствами/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Смертные враги больше не скрываются за общими описаниями/);
     assert.match(doc.querySelector('#updates-history').textContent, /RAID выучил английский/);
     assert.match(doc.querySelector('#updates-history').textContent, /Плашка расчёта цепочки переехала наверх/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая сушка графики: ещё не легендарный DOOM/);
@@ -5830,5 +5830,46 @@ test('magitech cloud active runs: exit flush (keepalive), cross-device resume, a
     assert.deepEqual(devA2.errors, []);
   } finally { devA2.dom.window.close(); }
 });
+
+test('magitech #69: mortal-enemy modal warns Mage/Tactician about Unstable no-swords teleport in RU & EN', async () => {
+  // 1. Mage (pilot Changeling / Тактик) in RU
+  const bMage = await openMagitech({ start: true });
+  try {
+    const doc = bMage.dom.window.document, r = bMage.raid;
+    r.state.classId = 'mage';
+    r.state.classConfig = { race: 'Changeling', perks: [], flaws: [] };
+    const unstable = r.makeSkull(false, true, 19);
+    r.showSkullModal(unstable);
+    const bodyText = doc.querySelector('#modal-body').textContent;
+    const nemLine = doc.querySelector('#modal-body .skull-feat-line.is-nemesis');
+    assert.ok(nemLine, 'Unstable modal highlights nemesis line for Mage / Tactician');
+    assert.match(nemLine.textContent, /Тактик/);
+    assert.match(nemLine.textContent, /БЕЗ МЕЧЕЙ/);
+    assert.doesNotMatch(bodyText, /в новой комнате нет врагов/, 'false "no enemies" promise must not appear for Tactician');
+    doc.querySelector('#modal-body .btn').click();
+
+    // 2. Same Mage + Unstable in EN
+    r.setLanguage('en');
+    r.showSkullModal(unstable);
+    const bodyEn = doc.querySelector('#modal-body').textContent;
+    const nemEn = doc.querySelector('#modal-body .skull-feat-line.is-nemesis');
+    assert.ok(nemEn, 'EN Unstable modal highlights nemesis line for Mage / Tactician');
+    assert.match(nemEn.textContent, /NO SWORDS/);
+    assert.doesNotMatch(bodyEn, /new room has no enemies/i, 'false EN "no enemies" promise must not appear for Tactician');
+    doc.querySelector('#modal-body .btn').click();
+
+    // 3. Adventurer (pilot Human) still sees normal Unstable description without nemesis banner
+    r.setLanguage('ru');
+    r.state.classId = 'adventurer';
+    r.state.classConfig = { race: 'Human', perks: [], flaws: [] };
+    r.showSkullModal(unstable);
+    assert.equal(doc.querySelector('#modal-body .skull-feat-line.is-nemesis'), null, 'non-Tactician has no nemesis banner on Unstable');
+    assert.match(doc.querySelector('#modal-body').textContent, /в новой комнате нет врагов/);
+    doc.querySelector('#modal-body .btn').click();
+
+    assert.deepEqual(bMage.errors, []);
+  } finally { bMage.dom.window.close(); }
+});
+
 
 

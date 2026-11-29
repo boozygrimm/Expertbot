@@ -703,7 +703,20 @@ export const LOCALE_EN = {
   ],
 
   // Release notes ("What's New") — #67 down to #1
+  NEMESIS_FEATS: {
+    Elf: 'Your pilot’s nemesis ("Biochemist"): while it is on the board, potions do not cure your poison.',
+    Dwarf: 'Your pilot’s nemesis ("Breacher"): regular sword chains deal 0 damage — hit vertically bottom-to-top (uppercut) or use skills.',
+    Sauren: 'Your pilot’s nemesis ("Quartermaster"): every stolen coin also hits your HP (2× attack per coin).',
+    Faun: 'Your pilot’s nemesis ("Survivalist"): destroys the ordinary tile directly beneath it each turn, racing to the bottom row.',
+    Orc: 'Your pilot’s nemesis ("Assault"): strips all of your armor to zero the moment it spawns.',
+    Halfling: 'Your pilot’s nemesis ("Armorer"): while it is on the board, all newly spawned enemies arrive with doubled defense.',
+    Werewolf: 'Your pilot’s nemesis ("Interceptor"): when the enemy volley wounds you, it can overheal beyond its previous max HP.',
+    Dragonkin: 'Your pilot’s nemesis ("Thermite"): while it is on the board, the base damage of your chains is cut in half.',
+    Changeling: 'Your pilot’s nemesis ("Tactician"): its teleport refreshes the board with NO SWORDS — enemies stay, while your stockpiled coins and potions vanish!',
+  },
+
   UPDATES: {
+    69: '<b>Mortal enemies now warn you directly on their card!</b> If a special enemy is your current pilot’s nemesis (like Unstable against Mage / Tactician), tapping it now highlights the real penalty in red — e.g. Mage’s Unstable honestly warns that its teleport leaves a room with NO SWORDS instead of claiming "no enemies". Your pilot’s nemesis is also flagged in the live combat cheatsheet.',
     68: '<b>Your active runs now travel across devices!</b> Start a raid in Telegram on your phone and pick up the exact same turn in AyuGram or on desktop — active saves for all three modes now sync through the cloud automatically (and if you lose signal on the subway, you can keep playing offline and everything catches up the moment you reconnect). Plus, we added a language toggle right to the /raid launch card and fixed English translation for shop gear carried over from older Russian saves.',
     67: '<b>RAID now speaks English too!</b> Added a crisp language switcher right next to the music medallion in the Garage (plus inside Settings and the Pause menu) so you can flip between Russian and English on the fly — even mid-battle, without losing your run. Every mech, pilot, skill, monster, achievement, guide, and joke got a proper hand-crafted translation — zero robot-speak, maximum steel charisma.',
     66: '<b>Chain preview bar moved upstairs — the top row of the board is finally free!</b> Moved the live damage, kill, and resource preview onto the status strip above the board so all 36 tiles stay visible while dragging chains (even two-line previews grow upward and never cover the top row). Huge thanks to our testers for the screenshots!',
@@ -1384,6 +1397,7 @@ export const LOCALE_EN = {
     csMechPilot: 'Pilot: {pilot}',
     csPhylacteryAlert: '<b>⚱ Lich Phylactery:</b> collect in a 3+ coin chain this turn or the Lich resurrects!',
     csOnBoardTitle: '👁 On Board Now',
+    csNemesisTag: 'nemesis',
     csFooterNote: '<b>Quick key:</b> ⚔ swords + enemies (3+) · 🛡 armor/UP · 🪙 100 = shop · 🏆 tap trophy (free turn).',
     updatesAllRead: 'All updates read. Full changelog is in Update History below.',
     updatesOneUnread: 'Unread update. Earlier releases are in Update History below.',

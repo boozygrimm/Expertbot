@@ -5399,8 +5399,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Твои забеги теперь путешествуют между устройствами/);
+  assert.match(current, /Смертные враги больше не скрываются за общими описаниями/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Твои забеги теперь путешествуют между устройствами/);
   assert.match(archive, /RAID выучил английский/);
   assert.match(archive, /Плашка расчёта цепочки переехала наверх/);
   assert.match(archive, /Открытая бета, облачный сейф и общий Топ/);
@@ -5777,6 +5778,10 @@ test('i18n release #67: LOCALE_EN covers every catalog, HTML selector, release n
   assert.equal(Object.keys(LOCALE_EN.SKILLS).length, 43, 'all 42 skills + retune translated');
   assert.equal(Object.keys(LOCALE_EN.CLASSES).length, 10, 'all 10 mechs translated');
   assert.equal(Object.keys(LOCALE_EN.RACE_INFO).length, 10, 'all 10 pilots translated');
+  assert.equal(Object.keys(LOCALE_EN.NEMESIS_FEATS).length, 9, 'all 9 mortal-enemy alerts translated');
+  for (const [race, text] of Object.entries(LOCALE_EN.NEMESIS_FEATS)) {
+    assert.ok(text && !hasCyrillic(text), `NEMESIS_FEATS[${race}] has no Cyrillic`);
+  }
   for (const [race, info] of Object.entries(LOCALE_EN.RACE_INFO)) {
     if (race !== 'Human') assert.ok(info.desc.includes(LOCALE_EN.UI.pilotNemesisMarker), `pilot ${race} uses pilotNemesisMarker`);
     assert.ok(!hasCyrillic(info.name) && !hasCyrillic(info.desc), `pilot ${race} has no Cyrillic`);
