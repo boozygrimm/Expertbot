@@ -1,8 +1,11 @@
 """Public Open Beta entry points for RAID: Магия стали (/raid, /raid_top, /start raid)."""
 import asyncio
+from functools import lru_cache
 from html import escape as html_escape
 import logging
 import os
+from pathlib import Path
+import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from aiogram import F, Router
@@ -22,6 +25,8 @@ logger = logging.getLogger(__name__)
 router = Router()
 
 DEFAULT_RAID_PUBLIC_URL = 'https://boozygrimm.github.io/Expertbot/lunapark-raid-magitech.html'
+RAID_BUNDLE_PATH = Path(__file__).resolve().parent.parent / 'lunapark-raid-magitech.html'
+RAID_BUILD_RE = re.compile(r'id="updates-build">Сборка\s+([0-9a-f]{8,16})<')
 RAID_TOP_CB_PREFIX = 'raid_top:'
 RAID_LANG_CB_PREFIX = 'raid_lang:'
 MEDALS = {1: '🥇', 2: '🥈', 3: '🥉'}
@@ -103,6 +108,17 @@ async def set_user_raid_lang(user_id: int | None, lang: str) -> str:
     return norm
 
 
+@lru_cache(maxsize=1)
+def raid_current_build_id() -> str:
+    """Read the current Mini App build hash once from the built HTML (cached in RAM)."""
+    try:
+        text = RAID_BUNDLE_PATH.read_text(encoding='utf-8', errors='ignore')
+    except OSError:
+        return ''
+    match = RAID_BUILD_RE.search(text)
+    return match.group(1) if match else ''
+
+
 def raid_public_launch_url(lang: str | None = None) -> str:
     """Build the Mini App launch URL for Open Beta players."""
     raw = (
@@ -114,6 +130,10 @@ def raid_public_launch_url(lang: str | None = None) -> str:
     parts = urlsplit(raw)
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
     query['telegram'] = '1'
+    if 'v' not in query:
+        build_id = raid_current_build_id()
+        if build_id:
+            query['v'] = build_id
     norm_lang = normalize_raid_lang(lang)
     if norm_lang:
         query['lang'] = norm_lang
