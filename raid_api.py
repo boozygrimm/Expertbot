@@ -61,10 +61,12 @@ CLASS_LABELS = {
 
 DEFAULT_CORS_ORIGINS = frozenset({'https://boozygrimm.github.io'})
 INIT_DATA_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
-MAX_JSON_BODY_BYTES = 128 * 1024
+MAX_JSON_BODY_BYTES = 192 * 1024
+MAX_ACTIVE_RUN_RAW_BYTES = 32 * 1024
 MAX_BACKFILL_RUNS = 60
 MAX_LEADERBOARD_LIMIT = 50
 MAX_ACHIEVEMENT_ID = 77
+VALID_RUN_MODES = ('classic', 'sprint', 'pretzel')
 HISTORY_ID_RE = re.compile(r'^[A-Za-z0-9._:-]{1,96}$')
 SKILL_ID_RE = re.compile(r'^[a-z0-9_-]{1,32}$')
 
@@ -367,6 +369,86 @@ def sanitize_classes_stats(raw: Any) -> dict[str, dict[str, Any]]:
     return result
 
 
+def sanitize_active_runs(raw: Any, now_ms: int | None = None) -> dict[str, dict[str, Any]]:
+    """Sanitize per-mode active run checkpoints ('classic', 'sprint', 'pretzel').
+
+    Each slot holds either:
+      - status='active' with a validated-size JSON snapshot string `raw`, or
+      - status='finished' tombstone (empty `raw`) so other devices clear stale runs.
+    """
+    if not isinstance(raw, dict):
+        return {}
+    ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    clean: dict[str, dict[str, Any]] = {}
+    for mode in VALID_RUN_MODES:
+        entry = raw.get(mode)
+        if not isinstance(entry, dict):
+            continue
+        status = entry.get('status')
+        if status not in ('active', 'finished'):
+            continue
+        saved_at = _clamp_int(entry.get('saved_at', 0), 0, ts + 300_000, 0)
+        if saved_at <= 0:
+            continue
+        raw_hid = entry.get('history_id')
+        history_id = str(raw_hid).strip()[:80] if isinstance(raw_hid, str) else ''
+        turn = _clamp_int(entry.get('turn', 0), 0, 15_000, 0)
+        if status == 'active':
+            blob = entry.get('raw')
+            if not isinstance(blob, str) or not blob or len(blob.encode('utf-8')) > MAX_ACTIVE_RUN_RAW_BYTES:
+                continue
+            clean[mode] = {
+                'status': 'active',
+                'saved_at': saved_at,
+                'history_id': history_id,
+                'turn': turn,
+                'raw': blob,
+            }
+        else:
+            clean[mode] = {
+                'status': 'finished',
+                'saved_at': saved_at,
+                'history_id': history_id,
+                'turn': turn,
+                'raw': '',
+            }
+    return clean
+
+
+def _pick_newer_active_run(prev: dict[str, Any], inc: dict[str, Any]) -> dict[str, Any]:
+    """Choose the fresher checkpoint between two valid slots for the same mode."""
+    same_run = bool(prev.get('history_id') and prev.get('history_id') == inc.get('history_id'))
+    if same_run:
+        if prev['status'] == 'finished' and inc['status'] != 'finished':
+            return prev
+        if inc['status'] == 'finished' and prev['status'] != 'finished':
+            return inc
+        if inc['turn'] != prev['turn']:
+            return inc if inc['turn'] > prev['turn'] else prev
+        return inc if inc['saved_at'] >= prev['saved_at'] else prev
+    return inc if inc['saved_at'] >= prev['saved_at'] else prev
+
+
+def merge_active_runs(
+    prev_raw: Any,
+    inc_raw: Any,
+    now_ms: int | None = None,
+) -> dict[str, dict[str, Any]]:
+    prev_runs = sanitize_active_runs(prev_raw, now_ms=now_ms)
+    inc_runs = sanitize_active_runs(inc_raw, now_ms=now_ms)
+    merged: dict[str, dict[str, Any]] = {}
+    for mode in VALID_RUN_MODES:
+        p = prev_runs.get(mode)
+        c = inc_runs.get(mode)
+        if p and c:
+            merged[mode] = _pick_newer_active_run(p, c)
+        elif c:
+            merged[mode] = c
+        elif p:
+            merged[mode] = p
+    return merged
+
+
 def merge_raid_profile(
     existing: dict[str, Any] | None,
     incoming: dict[str, Any],
@@ -422,6 +504,8 @@ def merge_raid_profile(
     else:
         merged_trophy = prev_trophy
 
+    merged_active_runs = merge_active_runs(prev.get('active_runs'), incoming.get('active_runs'), now_ms=ts)
+
     return {
         '_id': user['tg_id'],
         'tg_id': user['tg_id'],
@@ -432,6 +516,7 @@ def merge_raid_profile(
         'trophy_remaining': merged_trophy,
         'achievements_progress': merged_ach,
         'classes_stats': merged_stats,
+        'active_runs': merged_active_runs,
         'client_updated_at': max(prev_client_ts, inc_client_ts),
         'updated_at': ts,
         'schema_version': 1,
@@ -450,6 +535,7 @@ def _public_profile_view(doc: dict[str, Any] | None) -> dict[str, Any] | None:
         'trophy_remaining': _clamp_int(doc.get('trophy_remaining', 0), 0, 30, 0),
         'achievements_progress': sanitize_achievements(doc.get('achievements_progress')),
         'classes_stats': sanitize_classes_stats(doc.get('classes_stats')),
+        'active_runs': sanitize_active_runs(doc.get('active_runs')),
         'client_updated_at': _clamp_int(doc.get('client_updated_at', 0), 0, 9_999_999_999_999, 0),
         'updated_at': _clamp_int(doc.get('updated_at', 0), 0, 9_999_999_999_999, 0),
     }

@@ -3,7 +3,7 @@
 import { profileStorage } from './profile_visuals.js';
 import { langLocale, tData, tx } from './i18n.js';
 import { AFFINITY_RULES, BASE_DURABILITY, BASE_PIERCING, BOSS_EVERY_TURNS, BOSS_KEY, CELL_COUNT, CLASSES, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ELEMENTAL_RULES, GOLD_PER_COIN, HP_PER_SHIELD_ARMOR, ITEM_KEYS, ITEM_SLOTS, RACE_INFO, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_RULES, RUN_REGION, SHIELD_UPGRADE_POINTS, SKILL_BY_ID, SPECIAL_SKULL_KEYS, START_HP, START_MAX_ARMOR, STATS, XP_PER_SKULL, activeSkillDefinitions, applyRaidRegion, classDefinition, classLevelOf, defaultClassConfig, describeUpgradeOffer, itemSlotById, itemValue, raidAchievementAvailable, rollWeaponElement, runPilotAffinity, runSaveVersion, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RUN_REGION } from './config_data.js';
-import { closeRunHistory, enqueueCloudRun, openRunHistory, renderRunHistory, scheduleCloudProfileSync } from './cloud_api.js';
+import { closeRunHistory, enqueueCloudRun, openRunHistory, renderRunHistory, scheduleActiveRunCloudSync, scheduleCloudProfileSync } from './cloud_api.js';
 import { ORB_ELEMENTS, canChainSelect, interiorCells, orbElementIndex, renderBoard, renderChainTip, resetOrbPresentation, runScore } from './board_combat.js';
 import { clearFloatEffects, closeRetune, collectionResult, flash, hint, log, newGame, renderHUD, scheduleRunStep } from './skills_flow.js';
 import { stopMaterialAudio, syncIntroMusic } from './media_haptics.js';
@@ -662,7 +662,7 @@ export function saveRun() {
       MODE_SLOTS[m] ? formatSavedSummaryText()
         : (anyActive ? formatSavedSummaryText() : tx('Забег завершён. Активного сохранения нет.', 'saveRunFinished')));
     if (S.over) recordFinishedRun(FINISHED_RECORD);
-    else { rememberAchievementProgress(); flushAchievementProgress(); }
+    else { rememberAchievementProgress(); flushAchievementProgress(); scheduleActiveRunCloudSync(); }
     return true;
   } catch (e) {
     // Small tombstones/removal usually still work when a large write hits the

@@ -3,7 +3,7 @@
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, applyVisualPreferences, initVisualPreferences, profileStorage, telegramProfileId } from './profile_visuals.js';
 import { CLASSES, CLASS_BY_ID, CLASS_TRAITS, ENEMY_FEATS, RACE_INFO, RAID_REGION, RAID_SKILL_ICONS, RETUNE_DRAFT, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, equipItem, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, initRaidAppearance, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemModsText, itemStep, itemUpgradeAllowed, levelUpClass, makeItem, makeUpgradeOffer, normaliseRaidMode, raidEmptyModuleIcon, raidModuleIcon, randomItemUpgrade, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass, updateEquipmentStats } from './config_data.js';
 import { HISTORY_OPEN, HISTORY_STATUS, NEW_RUN_REQUEST, RUN_HISTORY_KEY, RUN_ID, RUN_SAVE_MODES, RUN_SAVE_STATUS, S, SAVE_CONFLICT, el, getLocalAchievements, historyStatus, openAchievements, openRunRecords, ownsRunSlot, qs, qsa, readRunHistory, readRunSlot, resumeSavedRun, retryRunHistory, runSaveKeyForMode, saveRun, saveStatus, savedRunInfo, savedRunsList } from './state_storage.js';
-import { closeRunHistory, fetchLeaderboard, flushCloudQueue, getTelegramInitData, openRunHistory, readCloudQueue, renderRunHistory, resolveCloudApiUrl, syncCloudProfileNow } from './cloud_api.js';
+import { closeRunHistory, collectLocalActiveRuns, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, getTelegramInitData, openRunHistory, readCloudQueue, refreshCloudOnForeground, renderRunHistory, resolveCloudApiUrl, syncCloudProfileNow } from './cloud_api.js';
 import { TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, chainTypeForCell, clearChain, createNewTile, createTile, effectiveChain, finishOrbAnimations, hasLegalChain, initIdleCoolDown, interiorCells, isAdjacentArrow, isPhylacteryCell, makeSkull, orbReducedMotion, placeNewTiles, renderBoard, renderChainTip, runScore, specialSpawnCount, swordDamage, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
 import { applyChainEffects, initHaptics, initMaterialAudio, updateIntroMusicToggle } from './media_haptics.js';
@@ -474,8 +474,15 @@ export function init() {
   initTelegramPreview();
   readRunSlot(); readRunHistory();
   initInput(); initRetune(); initFinishedRunNavigation();
-  window.addEventListener?.('pagehide', () => { closeGameSettings(false); closeRetune(false); cancelPointerGesture(); saveRun(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { closeGameSettings(false); closeRetune(false); cancelPointerGesture(); saveRun(); } });
+  window.addEventListener?.('pagehide', () => { closeGameSettings(false); closeRetune(false); cancelPointerGesture(); saveRun(); flushActiveRunOnExit({ keepalive: true }); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      closeGameSettings(false); closeRetune(false); cancelPointerGesture(); saveRun();
+      flushActiveRunOnExit({ keepalive: true });
+    } else if (document.visibilityState === 'visible') {
+      refreshCloudOnForeground();
+    }
+  });
   window.addEventListener?.('storage', event => {
     if (event.key === profileStorage.key(RUN_HISTORY_KEY) || event.key === null) { if (HISTORY_OPEN) renderRunHistory(); else readRunHistory(); }
     const saveKeys = RUN_SAVE_MODES.map(m => profileStorage.key(runSaveKeyForMode(m)));
@@ -624,6 +631,7 @@ export function init() {
     const close = qs('#menu-close'); if (close) close.addEventListener('click', () => { if (TELEGRAM_APP) requestTelegramClose(); else hide(); });
     const classes = el('menu-classes'); if (classes) classes.addEventListener('click', () => {
       if (S?.resolving || S?.pendingModal) { flash(tx('Сначала заверши ход и выбор наград', 'finishTurnFirst')); return; }
+      if (S) { saveRun(); flushActiveRunOnExit({ keepalive: false }); }
       hide(); showClassPicker();
     });
     const restart = qs('#menu-restart'); if (restart) restart.addEventListener('click', () => requestNewGame());
@@ -1093,6 +1101,8 @@ const _RAID_PUBLIC_API = {
   skillIconIds: () => Object.keys(RAID_SKILL_ICONS),
   syncCloudProfileNow,
   flushCloudQueue,
+  flushActiveRunOnExit,
+  collectLocalActiveRuns,
   fetchLeaderboard,
   getCloudQueue: readCloudQueue,
   getLang,
