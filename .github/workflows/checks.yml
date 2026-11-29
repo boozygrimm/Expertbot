@@ -69,4 +69,15 @@ jobs:
         run: python miniapp_preview/check_build.py
 
       - name: Прогнать тесты
-        run: npm test --prefix miniapp_preview
+        # Имена упавших тестов дублируются в аннотации, как в Python-джобе.
+        run: |
+          set +e
+          npm test --prefix miniapp_preview > js_tests.log 2>&1
+          status=$?
+          tail -30 js_tests.log
+          if [ "$status" -ne 0 ]; then
+            grep -E '^(not ok |  error:|  location:)' js_tests.log | head -30 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit "$status"
