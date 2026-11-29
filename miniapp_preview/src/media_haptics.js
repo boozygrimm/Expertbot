@@ -1,0 +1,463 @@
+// miniapp_preview/src/media_haptics.js
+// Modular ES source for RAID: Магия стали (bundled via esbuild).
+import { COLS, ELEMENTAL_COMBAT, RAID_ELEMENTS, clsRace, hasFlaw, pilotWeaponMultiplier } from './config_data.js';
+import { RUN_ID, S, el, queueAchievement } from './state_storage.js';
+import { ORB_ELEMENTS, baseDamage, damageBlockedEarly, hasMortalEnemy, nowMs } from './board_combat.js';
+import { columnSlots, damageSkull, hitSkullAt, matchCell, queueArrival, swordWeight, withResourceBatch } from './skills_flow.js';
+import { fadeScrollLeechLabel, showScrollLeechLabel } from './modals_garage.js';
+// --- haptics --------------------------------------------------------------
+// Tactile assistant: silent during ordinary swiping/hits by default ('important'
+// mode = Помощник), signaling only actionable events (skill ready, special/boss
+// spawn, trophy on board, reward ready, boss kill, heavy/critical damage).
+// 'all' mode (Бой) adds soft combat taps on enemy selection, hits and kills.
+export const HAPTICS_KEY = 'raid.magitech.haptics.v1';
+export let hapticsMode = 'important';
+export let lastCombatHapticAt = -1e9, lastCombatHapticRank = 0;
+export let lastSelectionHapticAt = -1e9;
+export let lastHapticRunId = -1, lastHapticSkillCd = Object.create(null);
+export const HAPTIC_ASSISTANT_KINDS = new Set([
+  'confirmation', 'skillReady', 'rewardReady', 'specialSpawn', 'trophySpawn', 'boss', 'bossSpawn', 'damage',
+]);
+export const HAPTIC_COMBAT_RANK = {
+  hit: 1, skillReady: 1, rewardReady: 1,
+  kill: 2, specialSpawn: 3,
+  trophySpawn: 4, boss: 4,
+  bossSpawn: 5, damage: 5,
+};
+export const HAPTIC_PROFILES = {
+  confirmation: { tg: ['impact', 'soft'],       web: 10 },
+  selection:    { tg: ['selection'],            web: 8 },
+  hit:          { tg: ['impact', 'soft'],       web: 8 },
+  skillReady:   { tg: ['impact', 'light'],      web: 10 },
+  rewardReady:  { tg: ['impact', 'soft'],       web: 10 },
+  kill:         { tg: ['impact', 'light'],      web: 14 },
+  specialSpawn: { tg: ['impact', 'medium'],     web: 16 },
+  trophySpawn:  { tg: ['notify', 'success'],    web: [12, 28, 16] },
+  boss:         { tg: ['notify', 'success'],    web: [14, 28, 18] },
+  bossSpawn:    { tg: ['notify', 'warning'],    web: [18, 32, 22] },
+  damage:       { tg: ['notify', 'warning'],    web: [20, 32, 20] },
+};
+export function hapticsEnabled() { return hapticsMode !== 'off' && document.visibilityState !== 'hidden'; }
+export function emitHaptic(kind) {
+  if (!hapticsEnabled()) return;
+  if (hapticsMode === 'important' && !HAPTIC_ASSISTANT_KINDS.has(kind)) return;
+  const now = nowMs();
+  if (kind === 'selection') {
+    if (now - lastSelectionHapticAt < 40) return;
+    lastSelectionHapticAt = now;
+  }
+  const rank = HAPTIC_COMBAT_RANK[kind] || 0;
+  if (rank) {
+    if (now - lastCombatHapticAt < 110 && rank <= lastCombatHapticRank) return;
+    lastCombatHapticAt = now; lastCombatHapticRank = rank;
+  }
+  const profile = HAPTIC_PROFILES[kind] || HAPTIC_PROFILES.confirmation;
+  let delivered = false;
+  try {
+    const feedback = window.Telegram?.WebApp?.HapticFeedback;
+    if (feedback) {
+      const [api, arg] = profile.tg;
+      if (api === 'selection' && typeof feedback.selectionChanged === 'function') {
+        feedback.selectionChanged(); delivered = true;
+      } else if (api === 'notify' && typeof feedback.notificationOccurred === 'function') {
+        feedback.notificationOccurred(arg); delivered = true;
+      } else if (api === 'impact' && typeof feedback.impactOccurred === 'function') {
+        feedback.impactOccurred(arg); delivered = true;
+      } else if (typeof feedback.impactOccurred === 'function') {
+        feedback.impactOccurred(api === 'notify' ? 'medium' : 'light'); delivered = true;
+      } else if (typeof feedback.selectionChanged === 'function') {
+        feedback.selectionChanged(); delivered = true;
+      }
+    }
+  } catch (ignored) { /* Try the browser API if the host bridge rejects this call. */ }
+  if (delivered) return;
+  // Browser fallback is optional; iOS and some embedded WebViews do not
+  // expose it. Never make gameplay depend on vibration support.
+  try {
+    if (typeof navigator.vibrate === 'function') navigator.vibrate(profile.web);
+  } catch (ignored) {}
+}
+export function queueCombatHaptic(kind, boss = false) {
+  if (!hapticsEnabled()) return;
+  if (kind === 'selection') emitHaptic('selection');
+  else if (kind === 'kill') emitHaptic(boss ? 'boss' : 'kill');
+  else if (kind === 'hit') emitHaptic('hit');
+  else if (HAPTIC_PROFILES[kind]) emitHaptic(kind);
+}
+export function trackSkillReadyHaptic() {
+  if (!S) return;
+  const prevRun = lastHapticRunId;
+  const prevMap = prevRun === RUN_ID ? lastHapticSkillCd : Object.create(null);
+  const nextMap = Object.create(null);
+  let becameReady = false;
+  for (const id of (S.skills || [])) {
+    if (!id) continue;
+    const cur = S.skillCooldowns[id] || 0;
+    nextMap[id] = cur;
+    if (prevRun === RUN_ID && S.turn > 0 && (prevMap[id] || 0) > 0 && cur === 0) becameReady = true;
+  }
+  lastHapticRunId = RUN_ID;
+  lastHapticSkillCd = nextMap;
+  if (becameReady) queueCombatHaptic('skillReady');
+}
+export function checkDamageHaptic(prevHp, damage) {
+  if (!S || S.over) return;
+  const heavy = damage >= Math.max(3, Math.ceil(S.hero.maxHp * .25));
+  const lowThr = Math.max(1, Math.ceil(S.hero.maxHp * .3));
+  const enteredLowHp = prevHp > lowThr && S.hero.hp > 0 && S.hero.hp <= lowThr;
+  if (heavy || enteredLowHp) queueCombatHaptic('damage');
+}
+export function initHaptics() {
+  const controls = [...document.querySelectorAll('[data-raid-haptics]')]; if (!controls.length) return;
+  try {
+    const saved = localStorage.getItem(HAPTICS_KEY);
+    if (['important', 'all', 'off'].includes(saved)) hapticsMode = saved;
+  } catch (ignored) {}
+  const syncControls = () => controls.forEach(control => { control.checked = control.value === hapticsMode; });
+  syncControls();
+  controls.forEach(control => control.addEventListener('change', event => {
+    const value = event.target.value;
+    hapticsMode = ['important', 'all', 'off'].includes(value) ? value : 'important';
+    try { localStorage.setItem(HAPTICS_KEY, hapticsMode); } catch (ignored) {}
+    syncControls();
+    // Confirm a manual selection synchronously within the user's gesture.
+    // This is also a practical capability check for browser Vibration API.
+    if (hapticsMode !== 'off') emitHaptic('confirmation');
+  }));
+}
+
+// --- audio ----------------------------------------------------------------
+// Quiet, locally synthesized material SFX. They are separate from the
+// persistent intro track and use no samples, network or gameplay RNG. A
+// trusted gesture unlocks effects; suspended events are dropped, never queued.
+export let audioCtx = null, audioMaster = null, audioNoise = null, audioGesture = false, audioPageActive = true, audioHostActive = true;
+export let menuMusicEnabled = true, battleMusicEnabled = true, introMusicGesture = false;
+export const INTRO_MUSIC_KEY = 'raid.magitech.introMusic.v1'; // legacy preference for migration
+export const MENU_MUSIC_KEY = 'raid.magitech.menuMusic.v1';
+export const BATTLE_MUSIC_KEY = 'raid.magitech.battleMusic.v1';
+export const AUDIO_VOICES = new Set(), AUDIO_LAST = new Map();
+export const MATERIAL_SOUNDS = {
+  gold: [[1180, 1050, .25, .052], [2360, 2310, .19, .016, .012], [1720, 1680, .32, .018, .035]],
+  water: [[560, 270, .17, .038], [760, 430, .13, .023, .045], [1400, 800, .17, .018, 0, 'noise']],
+  air: [[1250, 1850, .24, .027, 0, 'noise'], [690, 660, .19, .012, .025]],
+  metal: [[820, 740, .19, .036], [1970, 1870, .14, .012, .008], [2300, 1700, .08, .016, 0, 'noise']],
+  armour: [[470, 390, .20, .038], [1130, 1080, .18, .016, .012]],
+  impact: [[190, 85, .20, .055], [950, 380, .12, .026, 0, 'noise']],
+  enemy: [[130, 75, .18, .043], [420, 230, .10, .018, 0, 'noise']],
+  boss: [[105, 68, .43, .048], [310, 180, .28, .018, .025, 'noise']],
+  level: [[740, 735, .30, .038], [1110, 1100, .36, .025, .065], [1480, 1470, .38, .012, .10]],
+  over: [[260, 165, .38, .032], [170, 110, .48, .025, .08]],
+  ui: [[920, 850, .10, .022]],
+};
+export function audioAllowed() {
+  return audioGesture && audioPageActive && audioHostActive && !!el('sound-on')?.checked && document.visibilityState !== 'hidden';
+}
+export function audio() {
+  if (!audioAllowed()) return null;
+  const Constructor = window.AudioContext || window.webkitAudioContext;
+  if (!audioCtx && Constructor) {
+    try {
+      audioCtx = new Constructor({ latencyHint: 'interactive' });
+      audioMaster = audioCtx.createGain(); audioMaster.gain.value = .45;
+      audioMaster.connect(audioCtx.destination);
+    } catch (ignored) { audioCtx = audioMaster = null; }
+  }
+  return audioCtx;
+}
+export function stopMaterialAudio() {
+  // Silence even delayed sources immediately, not just the next pick.
+  try { audioMaster?.gain.cancelScheduledValues(audioCtx.currentTime); if (audioMaster) audioMaster.gain.value = 0; } catch (ignored) {}
+  for (const voice of [...AUDIO_VOICES]) {
+    voice.source.onended = null;
+    try { voice.source.stop(); } catch (ignored) {}
+    for (const node of voice.nodes) { try { node.disconnect(); } catch (ignored) {} }
+    AUDIO_VOICES.delete(voice);
+  }
+  AUDIO_LAST.clear();
+  for (const id of ['raid-sword-taken', 'raid-sword-blade', 'raid-coin-taken', 'raid-coin-drop', 'raid-bottle-clink', 'raid-bottle-open', 'raid-shield-first', 'raid-shield-collect', 'raid-check', 'raid-shop-open', 'raid-level-up', 'raid-upgrade']) {
+    const clip = el(id); if (clip) { clip.ontimeupdate = null; clip.pause(); try { clip.currentTime = 0; } catch (ignored) {} }
+  }
+}
+export function playAudioClip(id) {
+  if (!audioAllowed()) return;
+  const clip = el(id); if (!clip) return;
+  clip.volume = .65;
+  try {
+    clip.pause();
+    clip.currentTime = 0;
+    const playing = clip.play(); playing?.catch?.(() => {});
+  } catch (ignored) {}
+}
+export function introMusicAppVisible() {
+  return audioPageActive && audioHostActive && document.visibilityState !== 'hidden';
+}
+export function isMenuMusicContext() { return !!el('class-picker')?.classList.contains('show'); }
+export function activeMusicEnabled() { return isMenuMusicContext() ? menuMusicEnabled : battleMusicEnabled; }
+export function updateIntroMusicToggle() {
+  const toggle = el('raid-music-toggle');
+  const enabled = activeMusicEnabled(), context = isMenuMusicContext() ? 'меню' : 'бою';
+  if (toggle) {
+    toggle.classList.toggle('is-muted', !enabled);
+    toggle.setAttribute('aria-pressed', String(enabled));
+    toggle.setAttribute('aria-label', `${enabled ? 'Выключить' : 'Включить'} музыку в ${context}`);
+    toggle.title = `${enabled ? 'Выключить' : 'Включить'} музыку в ${context}`;
+  }
+  const setting = el('music-on'); if (setting) setting.checked = battleMusicEnabled;
+  const menuSetting = el('menu-music-on'); if (menuSetting) menuSetting.checked = battleMusicEnabled;
+}
+export function syncIntroMusic(allowAutoplayAttempt = false) {
+  const track = el('raid-intro-music'); if (!track) return;
+  updateIntroMusicToggle();
+  if (!activeMusicEnabled() || (!introMusicGesture && !allowAutoplayAttempt) || !introMusicAppVisible()) {
+    track.pause(); return;
+  }
+  track.volume = .28;
+  try { const playing = track.play(); playing?.catch?.(() => {}); } catch (ignored) {}
+}
+export function stopIntroMusic(reset = false) {
+  const track = el('raid-intro-music'); if (!track) return;
+  track.pause(); if (reset) { try { track.currentTime = 0; } catch (ignored) {} }
+}
+export function setMusicPreference(enabled, menuContext = isMenuMusicContext()) {
+  if (menuContext) {
+    menuMusicEnabled = !!enabled;
+    try { localStorage.setItem(MENU_MUSIC_KEY, menuMusicEnabled ? 'on' : 'off'); } catch (ignored) {}
+  } else {
+    battleMusicEnabled = !!enabled;
+    try { localStorage.setItem(BATTLE_MUSIC_KEY, battleMusicEnabled ? 'on' : 'off'); } catch (ignored) {}
+  }
+  updateIntroMusicToggle();
+  if (activeMusicEnabled()) { introMusicGesture = true; syncIntroMusic(); }
+  else stopIntroMusic();
+}
+export function initIntroMusic() {
+  const track = el('raid-intro-music'), toggle = el('raid-music-toggle');
+  if (!track || !toggle) return;
+  track.volume = .28;
+  try {
+    const legacy = localStorage.getItem(INTRO_MUSIC_KEY);
+    const menuSaved = localStorage.getItem(MENU_MUSIC_KEY), battleSaved = localStorage.getItem(BATTLE_MUSIC_KEY);
+    menuMusicEnabled = menuSaved === null ? legacy !== 'off' : menuSaved !== 'off';
+    battleMusicEnabled = battleSaved === null ? legacy !== 'off' : battleSaved !== 'off';
+  } catch (ignored) {}
+  updateIntroMusicToggle();
+  toggle.addEventListener('click', () => setMusicPreference(!activeMusicEnabled()));
+  el('music-on')?.addEventListener('change', event => setMusicPreference(event.target.checked, false));
+  el('menu-music-on')?.addEventListener('change', event => setMusicPreference(event.target.checked, false));
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') stopIntroMusic(); else syncIntroMusic();
+  });
+  window.addEventListener?.('pagehide', () => stopIntroMusic());
+  window.addEventListener?.('pageshow', () => syncIntroMusic());
+  syncIntroMusic(true);
+}
+export function unlockMaterialAudio(event) {
+  if (!event.isTrusted) return;
+  audioGesture = true; introMusicGesture = true;
+  if (event.target?.closest?.('#raid-music-toggle')) return;
+  syncIntroMusic();
+  const ctx = audio();
+  if (ctx?.state === 'suspended') {
+    try { ctx.resume()?.catch?.(() => {}); } catch (ignored) {}
+  }
+}
+export function materialNoise(ctx) {
+  if (!audioNoise) {
+    audioNoise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .6), ctx.sampleRate);
+    const data = audioNoise.getChannelData(0); let seed = 0x51f15e;
+    for (let i = 0; i < data.length; i++) {
+      seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+      data[i] = (seed >>> 0) / 2147483648 - 1;
+    }
+  }
+  return audioNoise;
+}
+export function materialVoice(ctx, spec, now) {
+  const [from, to, duration, volume, delay = 0, type = 'sine'] = spec;
+  const nodes = []; let voice;
+  try {
+    const source = type === 'noise' ? ctx.createBufferSource() : ctx.createOscillator(); nodes.push(source);
+    const filter = ctx.createBiquadFilter(); nodes.push(filter);
+    const gain = ctx.createGain(); nodes.push(gain);
+    const start = now + delay;
+    filter.type = type === 'noise' ? 'bandpass' : 'lowpass';
+    filter.Q.value = type === 'noise' ? .65 : .5;
+    if (type === 'noise') source.buffer = materialNoise(ctx);
+    else {
+      source.type = 'sine'; source.frequency.setValueAtTime(from, start);
+      source.frequency.exponentialRampToValueAtTime(to, start + duration);
+    }
+    filter.frequency.setValueAtTime(type === 'noise' ? from : 4200, start);
+    if (type === 'noise') filter.frequency.exponentialRampToValueAtTime(to, start + duration);
+    gain.gain.setValueAtTime(.0001, now);
+    gain.gain.setValueAtTime(.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + .008);
+    gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
+    source.connect(filter); filter.connect(gain); gain.connect(audioMaster);
+    voice = { source, nodes }; AUDIO_VOICES.add(voice);
+    source.onended = () => {
+      for (const node of nodes) { try { node.disconnect(); } catch (ignored) {} }
+      AUDIO_VOICES.delete(voice);
+    };
+    source.start(start); source.stop(start + duration + .015);
+  } catch (ignored) {
+    if (voice) { try { voice.source.stop(); } catch (ignored) {} AUDIO_VOICES.delete(voice); }
+    for (const node of nodes) { try { node.disconnect(); } catch (ignored) {} }
+  }
+}
+export function materialSound(kind) {
+  if (!audioAllowed()) return;
+  const ctx = audio(), voices = MATERIAL_SOUNDS[kind];
+  if (!ctx || ctx.state !== 'running' || !voices) return;
+  const now = ctx.currentTime;
+  // Dense drags/combat cannot turn a quiet set into a loud wall of notes.
+  if (now - (AUDIO_LAST.get(kind) ?? -1) < .085 || AUDIO_VOICES.size + voices.length > 18) return;
+  AUDIO_LAST.set(kind, now); audioMaster.gain.setValueAtTime(.45, now);
+  for (const spec of voices) materialVoice(ctx, spec, now);
+}
+export function initMaterialAudio() {
+  initIntroMusic();
+  document.addEventListener('pointerdown', unlockMaterialAudio, { capture: true, passive: true });
+  document.addEventListener('keydown', unlockMaterialAudio, { capture: true });
+  el('sound-on')?.addEventListener('change', event => {
+    if (!event.target.checked) stopMaterialAudio();
+    // Re-enabling stays silent. The next actual pointer/key gesture may
+    // resume audio; a programmatic checkbox click is not an activation.
+  });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stopMaterialAudio(); });
+  window.addEventListener?.('pagehide', () => { audioPageActive = false; stopMaterialAudio(); });
+  window.addEventListener?.('pageshow', () => { audioPageActive = true; });
+}
+export function audioPick(kind) {
+  if (kind === 'coin') return audioGold();
+  if (kind === 'potion') return audioHeal();
+  if (kind === 'shield') return audioArmor();
+  if (kind === 'sword') {
+    const cell = S.board[S.selected.at(-1)];
+    // Read an already rendered palette; sound must not assign/save colours.
+    const element = cell && ['sword', 'arrow'].includes(cell.type) ? ORB_ELEMENTS.get(cell) : -1;
+    return materialSound(element === 1 ? 'air' : element === 3 ? 'water' : 'metal');
+  }
+  materialSound('ui');
+}
+export function audioSwordSelect() { playAudioClip('raid-sword-taken'); }
+export function audioSwordChain() { playAudioClip('raid-sword-blade'); }
+export function audioCoinSelect() { playAudioClip('raid-coin-taken'); }
+export function audioCoinChain() { playAudioClip('raid-coin-drop'); }
+export function audioPotionSelect() { playAudioClip('raid-bottle-open'); }
+export function audioPotionChain() { playAudioClip('raid-bottle-clink'); }
+export function audioShieldSelect() { playAudioClip('raid-shield-first'); }
+export function audioShieldChain() { playAudioClip('raid-shield-collect'); }
+export function audioCheck() { playAudioClip('raid-check'); }
+export function audioShopOpen() { playAudioClip('raid-shop-open'); }
+export function audioLevelUp() { playAudioClip('raid-level-up'); }
+export function audioUpgradeOpen() { playAudioClip('raid-upgrade'); }
+export function playRewardModalAudio(kind) {
+  if (kind === 'level') audioLevelUp();
+  else if (kind === 'gold') audioShopOpen();
+  else if (kind === 'armor') audioUpgradeOpen();
+}
+export function audioKill() { materialSound('impact'); }
+export function audioHeal() { materialSound('water'); }
+export function audioArmor() { materialSound('armour'); }
+export function audioGold() { materialSound('gold'); }
+export function audioLevel() { materialSound('level'); }
+export function audioGameOver() { materialSound('over'); }
+export function audioEnemy() { materialSound('enemy'); }
+export function audioBoss() { materialSound('boss'); }
+
+export function isChainUppercut(idx, chain) {
+  const position = chain.indexOf(idx), previous = chain[position - 1], next = chain[position + 1];
+  return !damageBlockedEarly() && S.board[idx]?.skull?.type !== 27 && clsRace() === 'Dwarf' && previous != null && next != null
+    && previous % COLS === idx % COLS && next % COLS === idx % COLS
+    && Math.floor(previous / COLS) > Math.floor(idx / COLS) && Math.floor(next / COLS) < Math.floor(idx / COLS);
+}
+
+export function chainDamageFor(idx, chain, damage) {
+  const skull = S.board[idx].skull;
+  if (damageBlockedEarly()) return 0;
+  const next = chain[chain.indexOf(idx) + 1];
+  if (skull.type === 27) return next != null && Math.floor(next / COLS) < Math.floor(idx / COLS) ? damage : 0;
+  const uppercut = isChainUppercut(idx, chain);
+  if (uppercut) return damage + S.hero.weaponDamage;
+  if (skull.type === 14 && clsRace() === 'Dwarf') return 0;
+  return skull.type === 30 || !hasMortalEnemy(30) ? damage : 0;
+}
+
+export function primaryChainDamage(idx, chain, effective, neutralDamage) {
+  let damage = neutralDamage;
+  if (ELEMENTAL_COMBAT) {
+    const skull = S.board[idx].skull;
+    const multiplier = (weapon, target) => {
+      const from = RAID_ELEMENTS.indexOf(weapon), to = RAID_ELEMENTS.indexOf(target);
+      if (from < 0 || to < 0) return 1; // Invalid debug fixtures never roll from rendering/combat.
+      return (from + 1) % 4 === to ? 1.25 : (to + 1) % 4 === from ? .75 : 1;
+    };
+    let delta = 0;
+    for (const slot of effective) {
+      const cell = S.board[slot], weight = cell.broken ? 0 : swordWeight(cell);
+      if (!weight) continue;
+      const primary = multiplier(cell.element, skull.element);
+      const k = skull.boss ? (primary + multiplier(cell.element, skull.secondaryElement)) / 2 : primary;
+      delta += weight * (k * pilotWeaponMultiplier(cell.element) - 1);
+    }
+    // B is already in D0 and stays neutral. q/Boost apply ONLY to weapons.
+    damage += S.hero.weaponDamage * (S.swordBoost > 0 ? 2 : 1) * delta;
+  }
+  // Preserve Confused -> Armoured exit -> Uppercut +unboosted W -> Dwarf/
+  // Chaotic -> Meat Shield gate priority, then damageSkull's round/armour.
+  return chainDamageFor(idx, chain, damage);
+}
+
+// Compatibility/debug entrypoint; real collections use physical cells so
+// nested blasts, Rune and broken tiles cannot duplicate or lose rewards.
+export function applyChainEffects(swordCount, shieldCount, coinCount, potionCount, skullIdxs, snapshot) {
+  return withResourceBatch(batch => {
+    const chain = snapshot?.chain || (S._chainOrder && S._chainOrder.length ? S._chainOrder : skullIdxs);
+    const effective = snapshot?.effective || chain;
+    const hasSkull = snapshot?.hasSkull ?? skullIdxs.some(idx => S.board[idx] && S.board[idx].skull && !S.board[idx].skull.phylactery);
+    const damage = snapshot?.damage ?? ((hasSkull ? baseDamage() : 0) + S.hero.weaponDamage * swordCount * (S.swordBoost > 0 ? 2 : 1));
+    const spiky = snapshot?.spiky ?? skullIdxs.some(idx => S.board[idx] && S.board[idx].skull && S.board[idx].skull.type === 2);
+    const targetDamage = snapshot?.targetDamage || new Map(skullIdxs.map(idx => [idx, primaryChainDamage(idx, chain, effective, damage)]));
+    const burning = snapshot?.burning ?? effective.reduce((sum, idx) => {
+      const cell = S.board[idx];
+      if (!cell) return sum;
+      const target = cell.type === 'skull' ? cell.skull : cell;
+      return sum + (!target.fireSafe && target.burn ? (target.fireDamage || (typeof target.burn === 'number' ? target.burn : 0)) : 0);
+    }, 0);
+    const uppercuts = new Set(snapshot?.uppercuts || skullIdxs.filter(idx => isChainUppercut(idx, chain)));
+    const tail = chain[chain.length - 1], arrow = chain[chain.length - 3];
+    const sniper = chain.length >= 3 && !effective.includes(chain[chain.length - 2]) && S.board[arrow]?.type === 'arrow'
+      && (Math.abs(arrow % COLS - tail % COLS) > 1 || Math.abs(Math.floor(arrow / COLS) - Math.floor(tail / COLS)) > 1);
+    const meatShields = columnSlots().filter(idx => S.board[idx] && S.board[idx].type === 'skull' && S.board[idx].skull.type === 30 && !chain.includes(idx));
+    for (const idx of effective) {
+      const cell = S.board[idx];
+      if (!cell || cell.type === 'empty') continue;
+      if (cell.type === 'skull' && !cell.skull.phylactery) {
+        const special = cell.skull.type > 0;
+        if (hitSkullAt(idx, targetDamage.get(idx) ?? 0, { direct: true })) {
+          if (uppercuts.has(idx)) queueAchievement(48, 2);
+          // Native trophy conversion clears the killed tile's enemy identity.
+          if (sniper && idx === tail && special && S.board[idx]?.type !== 'trophy') queueAchievement(56);
+        }
+      } else matchCell(idx, { reward: !(hasFlaw('Cocky') && chain.length <= 3) });
+    }
+    for (const idx of meatShields) hitSkullAt(idx, damage, { direct: false });
+    batch.result.dmgShown = hasSkull ? damage : 0;
+    S.swordsHits += hasSkull ? damage : 0;
+    // Choose a deterministic creation-order arrival policy, not animation
+    // timing. These labels pause behind any resource menu in the same queue.
+    if (S.leech > 0 && hasSkull) {
+      const amount = Math.floor(Math.fround(damage * Math.fround(S.leech)));
+      showScrollLeechLabel(amount, true);
+      queueArrival({ kind: 'healing', amount, leech: true });
+    } else fadeScrollLeechLabel();
+    if (burning > 0) queueArrival({ kind: 'damage', amount: burning, cause: 35 });
+    if (spiky && damage > 0) queueArrival({ kind: 'damage', amount: damage, cause: 34 });
+    return batch.result;
+  });
+}
+
+// Cross-module state setters
+export function set_audioHostActive(v) { audioHostActive = v; return audioHostActive; }
+export function inc_audioHostActive() { return audioHostActive++; }

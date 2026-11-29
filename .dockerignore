@@ -22,10 +22,9 @@ __pycache__
 tests
 requirements-test.txt
 
-# Исходники RAID и node_modules. Сами собранные страницы нужны боту: пульт
-# читает из lunapark-raid-magitech.html номер сборки для /raid_test.
+# Исходники RAID и node_modules (собранная страница отдаётся с GitHub Pages).
 miniapp_preview
-lunapark-raid.html
+lunapark-raid-magitech.html
 
 # Документация: бот её не читает, все тексты для чата живут в коде
 *.md

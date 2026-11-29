@@ -7,8 +7,8 @@
 
 ## 1. Текущее состояние (точка отсчёта)
 
-- **Активная версия:** `miniapp_preview/raid_magitech.{html,css,js}` → собирается скриптом `miniapp_preview/build_raid_magitech.py` в standalone-файл `lunapark-raid-magitech.html` (публикуется на GitHub Pages: `https://boozygrimm.github.io/Expertbot/lunapark-raid-magitech.html?telegram=1`, точка входа в боте — `handlers/owner_control_panel.py`).
-- **Классическая копия** (`lunapark-raid.html`) сохраняется нетронутой.
+- **Активная версия:** модульные ES-исходники `miniapp_preview/src/*.js` + `miniapp_preview/raid_magitech.{html,css}` → собирается скриптом `miniapp_preview/build_raid_magitech.py` (через `esbuild`) в standalone-файл `lunapark-raid-magitech.html` (публикуется на GitHub Pages: `https://boozygrimm.github.io/Expertbot/lunapark-raid-magitech.html?telegram=1`, точка входа в боте — `handlers/raid_public.py` и `handlers/user_menu.py`).
+- **Классическая копия** (`lunapark-raid.html` / `raid.js`) полностью удалена после переноса всей механики и тестов.
 - **Уже сделано и смержено в `main` (по релиз `#51` / PR `#247`):**
   - `#47`: чистый классический бой без боевых стихий, единый стальной стиль оружия, 4 визуальные локации.
   - `#48`: мобильная оптимизация Telegram WebView (внешние кэшируемые ассеты и 140 WebP-портретов врагов, без `backdrop-filter`, авто-режим `lite` на слабых телефонах).

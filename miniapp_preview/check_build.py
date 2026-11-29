@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Fail the build when a committed RAID page is older than its sources.
+"""Fail the build when the committed RAID page is older than its ES/CSS/HTML sources.
 
-`lunapark-raid*.html` is a generated artifact: both build scripts hash their
-inputs and stamp the result into the page as `raid-build`. If the page in git
-is stale, GitHub Pages keeps serving the old game while the sources claim the
-fix is in — the failure is silent and shows up only on a phone.
+`lunapark-raid-magitech.html` is a generated artifact: `build_raid_magitech.py`
+hashes all inputs (including modular ES sources under `src/` and assets) and
+stamps the result into the page as `raid-build`. If the page in git is stale,
+GitHub Pages keeps serving the old game while the sources claim the fix is in.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
 
-def expected_build_id(script: str, names: tuple[str, ...]) -> str:
+def expected_build_id(names: tuple[str, ...]) -> str:
     digest = hashlib.sha256()
     for name in names:
         source = HERE / name
@@ -24,14 +24,7 @@ def expected_build_id(script: str, names: tuple[str, ...]) -> str:
     return digest.hexdigest()[:12]
 
 
-def classic_sources() -> tuple[str, ...]:
-    names = ['build_raid.py', 'raid.html', 'raid.css', 'raid.js', 'skull_sprites.json']
-    return tuple(name for name in names if (HERE / name).exists())
-
-
 def magitech_sources() -> tuple[str, ...]:
-    # Импортируем сам сборщик: список входов (включая ассеты) живёт там, и
-    # копия здесь разошлась бы с ним при первом же добавлении картинки.
     sys.path.insert(0, str(HERE))
     import build_raid_magitech
     return tuple(build_raid_magitech.SOURCES)
@@ -48,25 +41,20 @@ def stamped(target: Path) -> str:
 
 
 def main() -> int:
-    targets = [
-        (ROOT / 'lunapark-raid.html', 'build_raid.py', classic_sources()),
-        (ROOT / 'lunapark-raid-magitech.html', 'build_raid_magitech.py', magitech_sources()),
-    ]
-    stale = []
-    for target, script, sources in targets:
-        if not target.exists():
-            stale.append(f'{target.name}: файла нет — запусти `npm run build --prefix miniapp_preview`')
-            continue
-        want, have = expected_build_id(script, sources), stamped(target)
-        if have != want:
-            stale.append(f'{target.name}: сборка {have or "?"}, по исходникам {want} — '
-                         f'запусти `npm run build --prefix miniapp_preview`')
-    for line in stale:
-        print(line, file=sys.stderr)
-    if stale:
+    target = ROOT / 'lunapark-raid-magitech.html'
+    if not target.exists():
+        print(f'{target.name}: файла нет — запусти `npm run build --prefix miniapp_preview`', file=sys.stderr)
+        return 1
+    want, have = expected_build_id(magitech_sources()), stamped(target)
+    if have != want:
+        print(
+            f'{target.name}: сборка {have or "?"}, по исходникам {want} — '
+            f'запусти `npm run build --prefix miniapp_preview`',
+            file=sys.stderr,
+        )
         print('Страница RAID устарела: Pages отдавал бы старую игру.', file=sys.stderr)
         return 1
-    print('Страницы RAID соответствуют исходникам.')
+    print('Страница RAID соответствует исходникам.')
     return 0
 
 
