@@ -106,7 +106,7 @@ async def input_notice(message, state, data, text):
     return sent
 
 
-async def _list(callback, page: int, *, bot=None, replace: bool = False) -> None:
+async def _list(callback, page: int, *, bot=None, replace: bool = False, answered: bool = False) -> None:
     if page < 0 or page > 10000:
         raise ValueError('Неверная страница')
     rows = await db.auth_chats.find({'status': 'approved', 'chat_id': {'$lt': 0}},
@@ -127,11 +127,14 @@ async def _list(callback, page: int, *, bot=None, replace: bool = False) -> None
         b.button(text='⬅️ Предыдущая страница', callback_data=f'ovideo:page:{page - 1}')
     if len(rows) > PAGE_SIZE:
         b.button(text='➡️ Следующая страница', callback_data=f'ovideo:page:{page + 1}')
+    if displayed:
+        b.button(text='🧹 Почистить старые группы', callback_data='ovideo:cleanup')
     b.adjust(1)
     add_nav(b, back='owner_panel:home', back_label='‹ Пульт', refresh=f'ovideo:page:{page}')
-    await callback.answer()
-    text = ('🎬 Видео в чат\nПульт › Видео в чат\n\n'
-            'Выбери разрешённую группу. Состав бота в ней будет проверен перед отправкой.' if displayed else
+    if not answered:
+        await callback.answer()
+    text = ('✉️ Сообщение в чат\nПульт › Сообщение в чат\n\n'
+            'Выбери разрешённую группу. Затем сможешь отправить от имени бота текст, фото, GIF, стикер, голосовое, видео или кружок.' if displayed else
             'На этой странице нет доступных групп. Проверь другие страницы или доступ к группам в пульте.' if rows else
                 'Разрешённых групп не найдено. Проверь доступ к группам в пульте. '
             'Публикация всегда требует отдельного подтверждения.')
@@ -347,18 +350,36 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
             return await _list(callback, 0, bot=bot, replace=(op == 'back'))
         if op == 'page' and len(parts) == 3 and parts[2].isascii() and parts[2].isdigit():
             return await _list(callback, int(parts[2]), bot=bot, replace=True)
+        if op == 'cleanup' and len(parts) == 2:
+            from handlers.auth import prune_stale_groups
+            stats = await prune_stale_groups(bot, approved_only=False)
+            await callback.answer(
+                f"Удалено старых: {stats['removed']}, осталось: {stats['kept']}",
+                show_alert=True,
+            )
+            return await _list(callback, 0, bot=bot, replace=True, answered=True)
         if op in ('chat', 'format') and len(parts) == (3 if op == 'chat' else 4):
             chat_id = int(parts[2])
             title = await _group(bot, chat_id)
             if op == 'chat':
                 b = InlineKeyboardBuilder()
+                b.button(text='📝 Текст / Фото / GIF', callback_data=f'opost:compose:{chat_id}')
+                b.button(text='↩️ Ответом на сообщение', callback_data=f'opost:reply:{chat_id}')
                 b.button(text='🎬 Обычное видео', callback_data=f'ovideo:format:{chat_id}:video')
                 b.button(text='⭕ Кружок', callback_data=f'ovideo:format:{chat_id}:note')
                 b.adjust(1)
                 add_nav(b, back='ovideo:back', back_label='‹ К списку чатов', refresh=f'ovideo:chat:{chat_id}')
                 await callback.answer()
-                await callback.message.answer(f'Группа «{title}» (ID {chat_id}). Выбери формат:',
-                                              reply_markup=_buttons(b), parse_mode=None)
+                await callback.message.answer(
+                    f'✉️ Сообщение в группу «{title}» (ID {chat_id})\n'
+                    'Пульт › Сообщение в чат › Выбор формата\n\n'
+                    'Выбери, что отправить от имени бота:\n'
+                    '• 📝 Текст / Фото / GIF — текст (с форматированием), картинка, GIF, стикер или голосовое\n'
+                    '• ↩️ Ответом на сообщение — ответить по ссылке на конкретное сообщение в группе\n'
+                    '• 🎬 Обычное видео — видео с подписью или без\n'
+                    '• ⭕ Кружок — готовый кружок или автоконвертация из видео',
+                    reply_markup=_buttons(b), parse_mode=None,
+                )
                 return await cleanup_bot_messages(bot, callback.message.chat.id, [callback.message.message_id])
             mode = parts[3]
             if mode not in ('video', 'note'):

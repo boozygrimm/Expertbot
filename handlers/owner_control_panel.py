@@ -550,7 +550,7 @@ async def home_content():
             f'· Картинки в поиске · {search}\n\n'
             'Разделы\n'
             '📰 Новости — сбор, сценарии и выпуски\n'
-            '🎬 Видео в чат — отправить своё видео в группу\n'
+            '✉️ Сообщение в чат — текст, фото, GIF, видео или кружок от имени бота\n'
             '👥 Группы — доступ, расписания и очки\n'
             '🎨 Картинки и поиск — общие настройки всех чатов\n\n'
             'Настройки картинок и поиска действуют во всех чатах. '
@@ -561,7 +561,7 @@ async def home_content():
     builder.button(text='🌍 Общая подборка', callback_data='gnews:home')
     builder.button(text='📝 Сценарии', callback_data='news_panel:scripts')
     builder.button(text='🎞 Вестники и выпуски', callback_data='news_panel:editions')
-    builder.button(text='🎬 Видео в чат', callback_data='ovideo:open')
+    builder.button(text='✉️ Сообщение в чат', callback_data='ovideo:open')
     builder.button(text='📊 Статус', callback_data='owner_panel:status')
     builder.button(text='👥 Группы', callback_data='owner_panel:group_menu')
     builder.button(text='🎨 Картинки и поиск', callback_data='owner_panel:media')
@@ -591,7 +591,7 @@ def section_content(section):
         ], 'owner_panel:home'),
         # Keep the old route usable from already-sent keyboards and video flow.
         'tools': ('🧰 Инструменты\nПульт › Инструменты', 'Выбери раздел.', [
-            ('🎬 Видео в чат', 'ovideo:open'),
+            ('✉️ Сообщение в чат', 'ovideo:open'),
             ('👥 Группы', 'owner_panel:group_menu'),
         ], 'owner_panel:home'),
     }

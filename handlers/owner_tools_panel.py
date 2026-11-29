@@ -97,6 +97,9 @@ async def ask(callback, state: FSMContext, action: str, prompt: str, *, answer_t
     if action == 'owner_send_video':
         from handlers import owner_video_sender
         await owner_video_sender.track_bot_message(state, token, sent, callback.message.bot, callback.message.chat.id)
+    elif action in ('owner_send_post', 'owner_send_post_reply_link'):
+        from handlers import owner_post_sender
+        await owner_post_sender.track_bot_message(state, token, sent, callback.message.bot, callback.message.chat.id)
 
 
 class _LimitedVideoBuffer(io.BytesIO):
@@ -107,6 +110,17 @@ class _LimitedVideoBuffer(io.BytesIO):
         return super().write(data)
 
 
+@router.message(OwnerInput.waiting, F.animation | F.sticker | F.voice)
+async def receive_post_extra_media(message: types.Message, state: FSMContext):
+    if not authorized(message.from_user, message.chat):
+        return
+    data = await state.get_data()
+    if data.get('action') == 'owner_send_post':
+        from handlers import owner_post_sender
+        return await owner_post_sender.receive_extra_media(message, state, data)
+    return await message.answer('Сейчас ожидается другой ввод. Отмени его или пришли нужные данные.', parse_mode=None)
+
+
 @router.message(OwnerInput.waiting, F.video | F.document | F.video_note)
 async def receive_bulletin_video(message: types.Message, state: FSMContext):
     if not authorized(message.from_user, message.chat):
@@ -115,6 +129,9 @@ async def receive_bulletin_video(message: types.Message, state: FSMContext):
     if data.get('action') == 'owner_send_video':
         from handlers import owner_video_sender
         return await owner_video_sender.receive_video(message, state, data)
+    if data.get('action') == 'owner_send_post':
+        from handlers import owner_post_sender
+        return await owner_post_sender.receive_media_or_doc(message, state, data)
     if data.get('action') == 'news_video':
         # This router entry is registered first, so the story fragment is
         # handed to its own handler explicitly.
@@ -171,6 +188,9 @@ async def receive_draft_image(message: types.Message, state: FSMContext):
     if not authorized(message.from_user, message.chat):
         return
     data = await state.get_data()
+    if data.get('action') == 'owner_send_post':
+        from handlers import owner_post_sender
+        return await owner_post_sender.receive_photo(message, state, data)
     if data.get('action') != 'news_picture':
         return await message.answer('Сейчас ожидается другой ввод. Отмени его или пришли нужные данные.', parse_mode=None)
     media = message.photo[-1] if message.photo else None
@@ -261,6 +281,12 @@ async def receive_input(message: types.Message, state: FSMContext):
         from handlers import owner_video_sender
         return await owner_video_sender.input_notice(message, state, data,
             'Пришли видео, кружок или MP4-файл, либо отмени ввод кнопкой.')
+    if action == 'owner_send_post':
+        from handlers import owner_post_sender
+        return await owner_post_sender.receive_text(message, state, data)
+    if action == 'owner_send_post_reply_link':
+        from handlers import owner_post_sender
+        return await owner_post_sender.receive_reply_link(message, state, data)
     text = (message.text or '').strip()
     if not text:
         return await message.answer('Нужно текстовое сообщение. Можно отменить ввод кнопкой.', parse_mode=None)
@@ -503,6 +529,10 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
                 from handlers import owner_video_sender
                 await owner_video_sender.cleanup_bot_messages(bot, callback.message.chat.id,
                     data.get('video_bot_messages'), keep=[callback.message.message_id])
+            elif matches and data.get('action') in ('owner_send_post', 'owner_send_post_reply_link'):
+                from handlers import owner_post_sender
+                await owner_post_sender.cleanup_bot_messages(bot, callback.message.chat.id,
+                    data.get('post_bot_messages'), keep=[callback.message.message_id])
             back_home = InlineKeyboardBuilder()
             add_nav(back_home, back='owner_panel:home', back_label='‹ Пульт')
             await callback.message.edit_text('Ввод отменён. Ничего не изменилось.' if matches else
