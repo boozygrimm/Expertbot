@@ -2844,7 +2844,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /RAID выучил английский/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Твои забеги теперь путешествуют между устройствами/);
+    assert.match(doc.querySelector('#updates-history').textContent, /RAID выучил английский/);
     assert.match(doc.querySelector('#updates-history').textContent, /Плашка расчёта цепочки переехала наверх/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая сушка графики: ещё не легендарный DOOM/);
     assert.match(doc.querySelector('#updates-history').textContent, /77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде»/);

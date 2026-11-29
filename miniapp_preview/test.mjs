@@ -5399,8 +5399,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /RAID выучил английский/);
+  assert.match(current, /Твои забеги теперь путешествуют между устройствами/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /RAID выучил английский/);
   assert.match(archive, /Плашка расчёта цепочки переехала наверх/);
   assert.match(archive, /Открытая бета, облачный сейф и общий Топ/);
   assert.match(archive, /Большая сушка графики: ещё не легендарный DOOM/);
