@@ -65,8 +65,8 @@
     <p class="save-note" id="picker-save-status" role="status" aria-live="polite"></p>
     <div class="picker-tools" aria-label="Инструменты гаража">
       <button class="picker-tool" id="picker-guide" type="button" title="Как дожить до первого босса"><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M5.5 6.5c4.1-.9 7.6-.2 10.5 2.1v17c-2.9-2.3-6.4-3-10.5-2.1zM26.5 6.5c-4.1-.9-7.6-.2-10.5 2.1v17c2.9-2.3 6.4-3 10.5-2.1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 11c2.3-.3 4.2.1 5.6 1.1m-5.6 2c2.3-.3 4.2.1 5.6 1.1m8.9-4.2c-2.3-.3-4.2.1-5.6 1.1m5.6 2c-2.3-.3-4.2.1-5.6 1.1" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg><span>Как играть</span></button>
-      <button class="picker-tool" id="picker-history" type="button" title="Рекорды и статистика"><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M6 25h20M9 22V16h4v6m3 0V9h4v13m3 0v-9h4v9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 8h4M9 6v4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>Рекорды</span></button>
-      <button class="picker-tool" id="picker-achievements" type="button" title="Достижения"><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="m16 4 3.2 7 7.6.8-5.7 5 1.6 7.5L16 20.5l-6.7 3.8 1.6-7.5-5.7-5 7.6-.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-opacity=".45"/></svg><span>Достижения</span></button>
+      <button class="picker-tool" id="picker-history" type="button" title="Рекорды, статистика мехов и достижения"><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M9.5 6h13v5.5a6.5 6.5 0 0 1-13 0V6ZM5.5 7.5h4v4a4 4 0 0 1-4-4Zm21 0h-4v4a4 4 0 0 0 4-4ZM16 18v5m-5 3h10m-7.5 0 1.2-3h2.6l1.2 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Рекорды</span></button>
+      <button class="picker-tool" id="picker-achievements" type="button" title="Достижения" hidden><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="m16 4 3.2 7 7.6.8-5.7 5 1.6 7.5L16 20.5l-6.7 3.8 1.6-7.5-5.7-5 7.6-.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-opacity=".45"/></svg><span>Достижения</span></button>
       <button class="picker-tool" id="picker-updates" type="button" title="Что нового и история обновлений"><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 24V9.5A2.5 2.5 0 0 1 9.5 7H25v17H9.5A2.5 2.5 0 0 0 7 26m0-3a2.5 2.5 0 0 1 2.5-2.5H25M12 12h8m-8 4h9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="m23 3 .8 2.2L26 6l-2.2.8L23 9l-.8-2.2L20 6l2.2-.8Z" fill="currentColor"/></svg><span>Что нового</span></button>
       <details class="visual-settings picker-visual-tool" id="picker-visual">
         <summary><svg class="picker-tool-icon picker-eye-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 16c3.5-5.7 8-8.5 13-8.5s9.5 2.8 13 8.5c-3.5 5.7-8 8.5-13 8.5S6.5 21.7 3 16Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m8 9-2-4m7 2-1-5m7 5 2-5m4 8 3-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><ellipse cx="16" cy="16" rx="4" ry="6" fill="#e85c36" stroke="currentColor" stroke-width="1.1"/><path d="M16 11.8v8.4" stroke="#2b100e" stroke-width="2.2" stroke-linecap="round"/><path d="m11 22-2 3m12-3 2 3" fill="none" stroke="#e85c36" stroke-width="1.2" stroke-linecap="round"/></svg><span>Настройки</span></summary>
@@ -107,7 +107,7 @@
         <p class="region-mode-desc" id="region-mode-desc" role="button" tabindex="0" title="Нажми для подробного объяснения режимов"><b>Не оглядываясь:</b> классический бесконечный рейд — качайся, собирай снаряжение и заходи так далеко, как сможешь!</p>
         <div class="region-screen-settings">
           <label class="raid-difficulty" id="difficulty-wrap">СЛОЖНОСТЬ
-            <select id="difficulty-select"><option value="0">Лёгкий</option><option value="1" selected>Нормальный</option><option value="2">Сложный</option></select>
+            <select id="difficulty-select"><option value="0">Лёгкий</option><option value="1" selected>Нормальный</option><option value="2">Сложный</option><option value="3">Очень сложный</option></select>
           </label>
           <span class="region-difficulty-lock" id="difficulty-lock-note" hidden>Сложность · <b>Нормальный</b> (правила Кренделя)</span>
           <select id="mode-select" aria-label="Режим игры" hidden>
@@ -342,11 +342,11 @@
         <span class="menu-tile-badge" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M24 16a8 8 0 1 1-2.3-5.7M24 7v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <span class="menu-tile-label">Новый рейд</span>
       </button>
-      <button class="menu-tile" id="menu-history" type="button" title="Рекорды и статистика">
-        <span class="menu-tile-badge" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M6 25h20M9 22V16h4v6m3 0V9h4v13m3 0v-9h4v9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <button class="menu-tile" id="menu-history" type="button" title="Рекорды, статистика мехов и достижения">
+        <span class="menu-tile-badge" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9.5 6h13v5.5a6.5 6.5 0 0 1-13 0V6ZM5.5 7.5h4v4a4 4 0 0 1-4-4Zm21 0h-4v4a4 4 0 0 0 4-4ZM16 18v5m-5 3h10m-7.5 0 1.2-3h2.6l1.2 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <span class="menu-tile-label">Рекорды</span>
       </button>
-      <button class="menu-tile" id="menu-achievements" type="button" title="Достижения">
+      <button class="menu-tile" id="menu-achievements" type="button" title="Достижения" hidden>
         <span class="menu-tile-badge" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="m16 5 3.1 6.6 7.3.8-5.4 4.8 1.5 7.2L16 20.8l-6.5 3.6 1.5-7.2-5.4-4.8 7.3-.8Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
         <span class="menu-tile-label">Достижения</span>
       </button>
@@ -392,11 +392,12 @@
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="59"><b>Новое окно «Рекорды и статистика» с иконками и без скролла всего окна.</b> Громоздкие выпадающие списки, служебные строки и нижняя кнопка «Назад» заменены на компактную шапку с крестиком ✕ и подсказкой ⓘ, три вкладки с иконками («Рекорды», «Мехи», «Достижения») и быстрые фильтры категорий (включая «Спринт» и «Крендель»); общее окно теперь не прокручивается (скроллится только список карточек); в карточках рекордов появились золотые/серебряные/бронзовые ранги, портреты мехов, иконки опыта/золота/апгрейда и глянцевые мини-медальоны навыков; в «Мехах» — компактные строки с портретами, а в «Достижениях» — общая шкала прогресса.</li>
+        <li data-release="60"><b>Возвращена 4-я сложность «Очень сложный» и убран дубль кнопок «Рекорды / Достижения».</b> В выборе сложности вернулась оригинальная 4-я ступень «Очень сложный» (усиленная прогрессия врагов, своя таблица рекордов, 3-я колонка лучших счетов у каждого меха и разблокированные достижения #70 и #71 — теперь 76 из 77 доступны); а в Гараже и меню паузы вместо двух кнопок, открывающих одно окно, осталась одна аккуратная кнопка «Рекорды» (с вкладками Рекорды, Мехи и Достижения внутри).</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="59"><b>Новое окно «Рекорды и статистика» с иконками и без скролла всего окна.</b> Громоздкие выпадающие списки, служебные строки и нижняя кнопка «Назад» заменены на компактную шапку с крестиком ✕ и подсказкой ⓘ, три вкладки с иконками («Рекорды», «Мехи», «Достижения») и быстрые фильтры категорий (включая «Спринт» и «Крендель»); общее окно теперь не прокручивается (скроллится только список карточек); в карточках рекордов появились золотые/серебряные/бронзовые ранги, портреты мехов, иконки опыта/золота/апгрейда и глянцевые мини-медальоны навыков; в «Мехах» — компактные строки с портретами, а в «Достижениях» — общая шкала прогресса.</li>
           <li data-release="58"><b>Большая переработка названий и описаний монстров, умений и улучшений.</b> Исправлена путаница с Боссом: теперь это настоящий «Титан» (мощный босс с атакой ×3, бронёй ×3 и HP ×6 без чужого описания Лича); все 31 особый враг получили живые имена и остроумные описания механик («Пожиратель» вместо «Съедобного», «Хруст» вместо «Трамплящего», «Панцирник», «Бронелом», «Бурдюк», «Колючка», «Знахарь», «Стужа», «Подрывник», «Едкий», «Антимаг», «Зеркальник»); переименованы и переписаны все умения («Военный налог», «Черепаха!», «Сдать оружие!», «Хлобысь!», «Навесом!», «Изгнать!», «Разжаловать!», «Это всё моё!», «Джекпот»); а характеристики и улучшения снаряжения стали понятнее и без дублей («Вампиризм» вместо «Сока», «Ослабление», «Ускорение КД», «Апгрейд за щит», стат «Защита»).</li>
           <li data-release="57"><b>Подсказка Желе-Щита, новое взрывное зелье-бомба, исправленный Телепорт и аккуратные ходы в Гараже.</b> Подсказка и подсветка цепочки теперь просчитывают перехват урона Желе-Щитом вне цепи (показывает остаток HP или смертельный удар прямо на Желе-Щите); взрывное зелье получило новый узнаваемый облик алхимической бомбы с горящим фитилём и лёгкой искрой без обрезанного значка в углу; навык и свиток «Телепорт» теперь честно переносят в новую комнату без врагов (убирая в том числе Нестабильного босса до конца хода); а надпись хода в карточках Гаража поднята и уменьшена, чтобы «Ход 93/100» полностью помещался в рамку.</li>
           <li data-release="56"><b>Чистый экран Гаража и обновлённые карточки «Продолжить».</b> Служебные строки профиля и браузера убраны с главного экрана Гаража (они остались в «Меню → О рейде и сохранении»), карточки мехов сдвинуты выше, а под ними появился заголовок «Продолжить» и чистые карточки сохранений: над каждой рамкой указано точное название режима («Не оглядываясь», «Спринт», «Крендель»), внутри — крупный мех и номер хода, без обрезанных подписей.</li>
@@ -495,10 +496,11 @@
         <span>Достижения</span>
       </button>
     </div>
-    <div class="history-subbar" id="history-type-chips" role="group" aria-label="Категория рекордов">
+    <div class="history-subbar history-type-grid" id="history-type-chips" role="group" aria-label="Категория рекордов">
       <button class="history-chip" type="button" data-history-type="0">Лёгкий</button>
       <button class="history-chip is-active" type="button" data-history-type="1">Норма</button>
       <button class="history-chip" type="button" data-history-type="2">Сложный</button>
+      <button class="history-chip" type="button" data-history-type="3">Очень сл.</button>
       <button class="history-chip" type="button" data-history-type="4">Спринт</button>
       <button class="history-chip" type="button" data-history-type="5">Крендель</button>
     </div>
@@ -510,7 +512,7 @@
     </div>
     <div class="history-controls history-sr-controls" aria-hidden="true">
       <label>Раздел<select id="history-section" tabindex="-1"><option value="records">Рекорды</option><option value="classes">Статистика мехов</option><option value="achievements">Достижения</option></select></label>
-      <label>Категория<select id="history-type" tabindex="-1"><option value="0">Лёгкий</option><option value="1" selected>Нормальный</option><option value="2">Сложный</option><option value="4">Спринт</option><option value="5">Крендель</option></select></label>
+      <label>Категория<select id="history-type" tabindex="-1"><option value="0">Лёгкий</option><option value="1" selected>Нормальный</option><option value="2">Сложный</option><option value="3">Очень сложный</option><option value="4">Спринт</option><option value="5">Крендель</option></select></label>
       <label hidden>Показать<select id="achievement-filter" tabindex="-1"><option value="all">Все достижения</option><option value="unlocked">Открытые</option><option value="pending">Не завершённые</option><option value="unavailable">Недоступные</option></select></label>
     </div>
     <div class="history-rules-box" id="history-rules-box" hidden></div>

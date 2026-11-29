@@ -3195,7 +3195,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Возвращена 4-я сложность «Очень сложный» и убран дубль кнопок/);
+    assert.match(doc.querySelector('#updates-history').textContent, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая переработка названий и описаний монстров, умений и улучшений/);
     assert.match(doc.querySelector('#updates-history').textContent, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);
     assert.match(doc.querySelector('#updates-history').textContent, /Чистый экран Гаража и обновлённые карточки «Продолжить»/);
@@ -6073,6 +6074,49 @@ test('magitech history #59: compact icon-rich tabs, mech heads, skill medallions
     // X button closes cleanly
     doc.querySelector('#history-close').click();
     assert.equal(doc.querySelector('#history-modal').hidden, true);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech difficulty #60: Harder (difficulty 3) unlocked end-to-end (76/77 achievements, 6 history categories) and garage/menu drop duplicate Achievements button', async () => {
+  const b = await openMagitech({ start: false });
+  try {
+    const doc = b.dom.window.document, r = b.raid;
+
+    // 1. Garage & pause menu hide duplicate Achievements button
+    assert.equal(doc.querySelector('#picker-achievements').hidden, true);
+    assert.equal(doc.querySelector('#menu-achievements').hidden, true);
+    const visibleGarageTools = [...doc.querySelectorAll('.picker-tools > *')].filter(n => !n.hidden);
+    assert.equal(visibleGarageTools.length, 4);
+
+    // 2. All 4 difficulties exist in #difficulty-select and 6 categories in #history-type
+    const diffOpts = [...doc.querySelector('#difficulty-select').options].map(o => o.value);
+    assert.deepEqual(diffOpts, ['0', '1', '2', '3']);
+    const histOpts = [...doc.querySelector('#history-type').options].map(o => o.value);
+    assert.deepEqual(histOpts, ['0', '1', '2', '3', '4', '5']);
+    assert.equal(doc.querySelectorAll('#history-type-chips .history-chip').length, 6);
+
+    // 3. Achievements #70 and #71 are now available (76 of 77)
+    const ach = r.getLocalAchievements();
+    assert.equal(ach.available, 76);
+    assert.equal(ach.total, 77);
+    assert.equal(ach.catalog.find(a => a.id === 70).available, true);
+    assert.equal(ach.catalog.find(a => a.id === 71).available, true);
+
+    // 4. Starting and persisting a Harder (difficulty 3) run succeeds and restores difficulty 3
+    doc.querySelector('#difficulty-select').value = '3';
+    r.newGame('adventurer');
+    assert.equal(r.state.difficulty, 3);
+    assert.equal(r.saveRun(), true);
+    assert.equal(r.resumeSavedRun('classic'), true);
+    assert.equal(r.state.difficulty, 3);
+
+    // 5. Mechs tab renders 3 best-score columns (Норма / Сложн. / Оч.сл.)
+    doc.querySelector('#menu-btn').click();
+    doc.querySelector('#menu-history').click();
+    doc.querySelector('[data-history-section="classes"]').click();
+    assert.equal(doc.querySelector('.history-mech-card .history-bests').querySelectorAll('dt').length, 3);
+
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

@@ -1893,9 +1893,10 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status:not([data-save-alert="1"]) { display:none !important; }
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status[data-save-alert="1"] { order:2; flex:none; max-height:2.7em; margin:0; overflow:hidden; color:#ffd79a; font:600 11px/1.32 system-ui,sans-serif; text-shadow:0 1px 5px #000; }
 .class-picker:not(.region-mode-open) .picker-tools {
-  order:3; flex:none; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:start; gap:4px;
+  order:3; flex:none; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:start; gap:6px;
   margin:2px 0 1px; padding:4px 0; background:transparent;
 }
+.class-picker:not(.region-mode-open) .picker-tools > [hidden] { display:none !important; }
 /* Legacy page rules must not offset or span the compact garage tool row. */
 .class-picker:not(.region-mode-open) .picker-main > .picker-tools > #picker-updates,
 .class-picker:not(.region-mode-open) .picker-main > .picker-tools > #picker-visual { grid-column:auto; }
@@ -4365,8 +4366,20 @@ html[data-raid-motion="off"] .guide-tile {
 }
 .menu-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 7px;
+}
+.menu-grid > .menu-tile[hidden] {
+  display: none !important;
+}
+.menu-grid > #menu-garage,
+.menu-grid > #menu-restart,
+.menu-grid > #menu-history {
+  grid-column: span 2;
+}
+.menu-grid > #menu-help,
+.menu-grid > #menu-updates {
+  grid-column: span 3;
 }
 .menu-tile {
   display: flex;
@@ -5414,6 +5427,11 @@ html[data-raid-motion="off"] .guide-tile {
   gap: 4px;
   padding: 0;
 }
+.history-subbar.history-type-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
 .history-subbar[hidden] {
   display: none !important;
 }
@@ -5710,24 +5728,24 @@ html[data-raid-motion="off"] .guide-tile {
 .history-mech-card .history-bests {
   flex: none;
   display: flex;
-  gap: 6px;
+  gap: 4px;
   margin: 0;
 }
 .history-mech-card .history-bests > div {
-  min-width: 54px;
-  padding: 4px 6px;
-  border-radius: 8px;
+  min-width: 44px;
+  padding: 3px 4px;
+  border-radius: 7px;
   border: 1px solid rgba(212, 188, 124, 0.22);
   background: rgba(6, 19, 20, 0.65);
   text-align: center;
 }
 .history-mech-card .history-bests dt {
-  font: 500 9.5px/1.1 system-ui, sans-serif;
+  font: 500 9px/1.1 system-ui, sans-serif;
   color: #9cb3a4;
 }
 .history-mech-card .history-bests dd {
   margin: 2px 0 0;
-  font: 700 12.5px/1.1 system-ui, sans-serif;
+  font: 700 11.5px/1.1 system-ui, sans-serif;
   color: #f5de9a;
   font-variant-numeric: tabular-nums;
 }
