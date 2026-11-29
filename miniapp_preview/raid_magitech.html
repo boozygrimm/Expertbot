@@ -107,7 +107,7 @@
         <p class="region-mode-desc" id="region-mode-desc" role="button" tabindex="0" title="Нажми для подробного объяснения режимов"><b>Не оглядываясь:</b> классический бесконечный рейд — качайся, собирай снаряжение и заходи так далеко, как сможешь!</p>
         <div class="region-screen-settings">
           <label class="raid-difficulty" id="difficulty-wrap">СЛОЖНОСТЬ
-            <select id="difficulty-select"><option value="0">Лёгкий</option><option value="1" selected>Нормальный</option><option value="2">Сложный</option><option value="3">Очень сложный</option></select>
+            <select id="difficulty-select"><option value="0">Лёгкий</option><option value="1" selected>Нормальный</option><option value="2">Сложный</option><option value="3">Кошмар</option></select>
           </label>
           <span class="region-difficulty-lock" id="difficulty-lock-note" hidden>Сложность · <b>Нормальный</b> (правила Кренделя)</span>
           <select id="mode-select" aria-label="Режим игры" hidden>
@@ -392,7 +392,7 @@
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="60"><b>Возвращена 4-я сложность «Очень сложный» и убран дубль кнопок «Рекорды / Достижения».</b> В выборе сложности вернулась оригинальная 4-я ступень «Очень сложный» (усиленная прогрессия врагов, своя таблица рекордов, 3-я колонка лучших счетов у каждого меха и разблокированные достижения #70 и #71 — теперь 76 из 77 доступны); а в Гараже и меню паузы вместо двух кнопок, открывающих одно окно, осталась одна аккуратная кнопка «Рекорды» (с вкладками Рекорды, Мехи и Достижения внутри).</li>
+        <li data-release="60"><b>Возвращена 4-я сложность «Кошмар» и убран дубль кнопок «Рекорды / Достижения».</b> В выборе сложности вернулась оригинальная 4-я ступень — «Кошмар» (усиленная прогрессия врагов, своя таблица рекордов, 3-я колонка лучших счетов у каждого меха и разблокированные достижения #70 и #71 — теперь 76 из 77 доступны); а в Гараже и меню паузы вместо двух кнопок, открывающих одно окно, осталась одна аккуратная кнопка «Рекорды» (с вкладками Рекорды, Мехи и Достижения внутри).</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
@@ -500,7 +500,7 @@
       <button class="history-chip" type="button" data-history-type="0">Лёгкий</button>
       <button class="history-chip is-active" type="button" data-history-type="1">Норма</button>
       <button class="history-chip" type="button" data-history-type="2">Сложный</button>
-      <button class="history-chip" type="button" data-history-type="3">Очень сл.</button>
+      <button class="history-chip" type="button" data-history-type="3">Кошмар</button>
       <button class="history-chip" type="button" data-history-type="4">Спринт</button>
       <button class="history-chip" type="button" data-history-type="5">Крендель</button>
     </div>
@@ -512,7 +512,7 @@
     </div>
     <div class="history-controls history-sr-controls" aria-hidden="true">
       <label>Раздел<select id="history-section" tabindex="-1"><option value="records">Рекорды</option><option value="classes">Статистика мехов</option><option value="achievements">Достижения</option></select></label>
-      <label>Категория<select id="history-type" tabindex="-1"><option value="0">Лёгкий</option><option value="1" selected>Нормальный</option><option value="2">Сложный</option><option value="3">Очень сложный</option><option value="4">Спринт</option><option value="5">Крендель</option></select></label>
+      <label>Категория<select id="history-type" tabindex="-1"><option value="0">Лёгкий</option><option value="1" selected>Нормальный</option><option value="2">Сложный</option><option value="3">Кошмар</option><option value="4">Спринт</option><option value="5">Крендель</option></select></label>
       <label hidden>Показать<select id="achievement-filter" tabindex="-1"><option value="all">Все достижения</option><option value="unlocked">Открытые</option><option value="pending">Не завершённые</option><option value="unavailable">Недоступные</option></select></label>
     </div>
     <div class="history-rules-box" id="history-rules-box" hidden></div>

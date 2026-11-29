@@ -3195,7 +3195,7 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Возвращена 4-я сложность «Очень сложный» и убран дубль кнопок/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Возвращена 4-я сложность «Кошмар» и убран дубль кнопок/);
     assert.match(doc.querySelector('#updates-history').textContent, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая переработка названий и описаний монстров, умений и улучшений/);
     assert.match(doc.querySelector('#updates-history').textContent, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);
@@ -6111,11 +6111,13 @@ test('magitech difficulty #60: Harder (difficulty 3) unlocked end-to-end (76/77 
     assert.equal(r.resumeSavedRun('classic'), true);
     assert.equal(r.state.difficulty, 3);
 
-    // 5. Mechs tab renders 3 best-score columns (Норма / Сложн. / Оч.сл.)
+    // 5. Mechs tab renders 3 best-score columns (Норма / Сложный / Кошмар) without abbreviations
     doc.querySelector('#menu-btn').click();
     doc.querySelector('#menu-history').click();
     doc.querySelector('[data-history-section="classes"]').click();
-    assert.equal(doc.querySelector('.history-mech-card .history-bests').querySelectorAll('dt').length, 3);
+    const dtLabels = [...doc.querySelector('.history-mech-card .history-bests').querySelectorAll('dt')].map(n => n.textContent);
+    assert.deepEqual(dtLabels, ['Норма', 'Сложный', 'Кошмар']);
+    assert.equal(doc.querySelector('[data-history-type="3"]').textContent, 'Кошмар');
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
