@@ -50,11 +50,11 @@ class FrozenClassicTests(unittest.TestCase):
         """Если классика вдруг сравняется по размеру — копирование вернулось."""
         self.assertGreater(lines(MAGITECH_JS) - lines(CLASSIC_JS), 1000)
 
-    def test_raid_test_preview_points_at_magitech(self):
-        """Заморозка имеет смысл только пока /raid_test ведёт в магитех."""
-        panel = (ROOT / 'handlers' / 'owner_control_panel.py').read_text(encoding='utf-8')
-        self.assertIn("RAID_PREVIEW_URL = 'https://boozygrimm.github.io/Expertbot/"
-                      "lunapark-raid-magitech.html?telegram=1'", panel)
+    def test_raid_public_points_at_magitech(self):
+        """Заморозка имеет смысл только пока /raid ведёт в магитех."""
+        raid_public = (ROOT / 'handlers' / 'raid_public.py').read_text(encoding='utf-8')
+        self.assertIn("DEFAULT_RAID_PUBLIC_URL = 'https://boozygrimm.github.io/Expertbot/"
+                      "lunapark-raid-magitech.html'", raid_public)
 
 
 if __name__ == '__main__':

@@ -54,7 +54,7 @@ def configure_dispatcher() -> Dispatcher:
     dp.callback_query.middleware(FeatureAccessMiddleware())
 
     @dp.message(Command("help", "хелп", "хэлп", "справка", ignore_case=True))
-    @dp.message(Command("start", ignore_case=True), F.text.regexp(r"(?i)^/start(?:@[a-z0-9_]+)?\s*$"))
+    @dp.message(Command("start", ignore_case=True), F.chat.type != "private", F.text.regexp(r"(?i)^/start(?:@[a-z0-9_]+)?\s*$"))
     @dp.message(Command("экс", ignore_case=True), F.text.regexp(r"(?i)^/экс(?:@[a-z0-9_]+)?\s+помощь\s*$"))
     async def cmd_help(message: types.Message):
         await message.answer(HELP_TEXT, parse_mode="Markdown")
@@ -62,14 +62,6 @@ def configure_dispatcher() -> Dispatcher:
     @dp.message(Command("support"))
     async def cmd_support(message: types.Message):
         await message.answer("👨‍💻 **Связь с владельцем:**\nПо всем вопросам пишите: @boozygrimm", parse_mode="Markdown")
-
-    # Raid admission/launcher must precede broad FSM input handlers.
-    from handlers.owner_control_panel import open_raid_test, receive_raid_announcement, RaidAnnouncementInput
-    dp.message.register(open_raid_test, Command('raid_test'))
-    # This owner's dedicated form must not reach a generic text/media handler.
-    # Commands still navigate normally (/raid_test above always escapes input).
-    dp.message.register(receive_raid_announcement, RaidAnnouncementInput.description,
-                        lambda message: not (message.text or '').startswith('/'))
 
     dp.include_router(admin_panel.router)
     dp.include_router(auth.router)
@@ -91,12 +83,13 @@ def configure_dispatcher() -> Dispatcher:
     # Явный запрос кружка должен перехватываться до общего обработчика Экса.
     # Owner-only handlers are always registered; persistent settings gate their
     # actions so the owner can change modes without restarting the bot.
-    from handlers import news_owner_trial, news_owner_drafts, news_owner_panel, owner_control_panel, owner_news_actions, owner_bulletin_panel, owner_legacy_news, owner_video_sender, owner_post_sender, general_news_panel, raid_public
+    from handlers import news_owner_trial, news_owner_drafts, news_owner_panel, owner_control_panel, owner_news_actions, owner_bulletin_panel, owner_legacy_news, owner_video_sender, owner_post_sender, general_news_panel, raid_public, user_menu
     dp.include_router(news_owner_trial.router)
     dp.include_router(news_owner_drafts.router)
     dp.include_router(news_owner_panel.router)
     dp.include_router(general_news_panel.router)
     dp.include_router(raid_public.router)
+    dp.include_router(user_menu.router)
     dp.include_router(owner_control_panel.router)
     dp.include_router(owner_post_sender.router)
     dp.include_router(owner_video_sender.router)

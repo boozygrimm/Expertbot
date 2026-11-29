@@ -1,0 +1,227 @@
+"""Tests for the interactive user hub (/menu, /start in DM) and clean command menus."""
+from __future__ import annotations
+
+import os
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
+os.environ.setdefault('BOT_TOKEN', '123456:TESTTOKEN')
+os.environ.setdefault('ADMIN_ID', '12345')
+os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017/test')
+
+from mongomock_motor import AsyncMongoMockClient
+
+import bot_commands
+from handlers import user_menu
+
+
+def _all_buttons(markup):
+    return [btn for row in markup.inline_keyboard for btn in row]
+
+
+def _callbacks(markup):
+    return {btn.callback_data for btn in _all_buttons(markup) if btn.callback_data}
+
+
+class _FakeState:
+    def __init__(self):
+        self.state = None
+        self.data = {}
+
+    async def set_state(self, state):
+        self.state = state
+
+    async def update_data(self, **kwargs):
+        self.data.update(kwargs)
+
+    async def get_data(self):
+        return dict(self.data)
+
+    async def clear(self):
+        self.state = None
+        self.data.clear()
+
+
+class CommandMenuCleanupTests(unittest.TestCase):
+    def test_private_menus_are_compact_and_raid_test_is_removed(self):
+        user_cmds = [cmd for cmd, _ in bot_commands.USER_PRIVATE_COMMAND_SPECS]
+        admin_cmds = [cmd for cmd, _ in bot_commands.ADMIN_PRIVATE_COMMAND_SPECS]
+        group_cmds = [cmd for cmd, _ in bot_commands.GROUP_COMMAND_SPECS]
+
+        self.assertEqual(user_cmds, ['menu', 'raid'])
+        self.assertEqual(admin_cmds, ['panel', 'menu', 'raid'])
+        self.assertIn('menu', group_cmds)
+        self.assertIn('raid', group_cmds)
+        for cmds in (user_cmds, admin_cmds, group_cmds):
+            self.assertNotIn('raid_test', cmds)
+
+
+class UserMenuTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.client = AsyncMongoMockClient()
+        self.fake_db = SimpleNamespace(settings=self.client.user_menu_test.settings)
+        self.state = _FakeState()
+
+    def _private_message(self, text='/menu', user_id=777):
+        return SimpleNamespace(
+            text=text,
+            from_user=SimpleNamespace(id=user_id, first_name='Player'),
+            chat=SimpleNamespace(type='private', id=user_id),
+            bot=SimpleNamespace(get_me=AsyncMock(return_value=SimpleNamespace(username='expert_bot'))),
+            answer=AsyncMock(),
+            edit_text=AsyncMock(),
+            delete=AsyncMock(),
+        )
+
+    def _callback(self, data, user_id=777, chat_type='private'):
+        msg = SimpleNamespace(
+            chat=SimpleNamespace(type=chat_type, id=user_id),
+            edit_text=AsyncMock(),
+            answer=AsyncMock(),
+            delete=AsyncMock(),
+        )
+        return SimpleNamespace(
+            from_user=SimpleNamespace(id=user_id, first_name='Player'),
+            message=msg,
+            data=data,
+            answer=AsyncMock(),
+        )
+
+    async def test_private_menu_and_start_render_full_user_hub(self):
+        msg = self._private_message('/menu')
+        await user_menu.cmd_menu(msg, self.state)
+
+        text = msg.answer.await_args.args[0]
+        markup = msg.answer.await_args.kwargs['reply_markup']
+        self.assertIn('Главное меню', text)
+        buttons = _all_buttons(markup)
+        web_apps = [b for b in buttons if b.web_app is not None]
+        self.assertEqual(len(web_apps), 1)
+        self.assertIn('lunapark-raid-magitech.html', web_apps[0].web_app.url)
+        self.assertEqual(
+            _callbacks(markup),
+            {
+                'umenu:raid_top:1',
+                'umenu:ask:img',
+                'umenu:ask:song',
+                'umenu:voice',
+                'umenu:help',
+                'umenu:support',
+                'umenu:home',
+                'umenu:close',
+            },
+        )
+
+        # Bare /start in private chat opens the same hub.
+        start_msg = self._private_message('/start')
+        await user_menu.cmd_start_private_hub(start_msg, self.state)
+        self.assertIn('Главное меню', start_msg.answer.await_args.args[0])
+
+    async def test_group_menu_renders_raid_deeplink_and_top(self):
+        msg = SimpleNamespace(
+            text='/menu',
+            from_user=SimpleNamespace(id=777),
+            chat=SimpleNamespace(type='supergroup', id=-100999),
+            bot=SimpleNamespace(get_me=AsyncMock(return_value=SimpleNamespace(username='expert_bot'))),
+            answer=AsyncMock(),
+        )
+        await user_menu.cmd_menu(msg, self.state)
+        markup = msg.answer.await_args.kwargs['reply_markup']
+        buttons = _all_buttons(markup)
+        self.assertTrue(any(b.url == 'https://t.me/expert_bot?start=raid' for b in buttons))
+        self.assertIn('raid_top:1', _callbacks(markup))
+
+    async def test_raid_top_screen_loads_leaderboard_with_back_navigation(self):
+        fake_board = {
+            'category': 2,
+            'category_name': 'Сложный',
+            'entries': [],
+            'my_entry': None,
+            'total': 0,
+        }
+        cb = self._callback('umenu:raid_top:2')
+        with patch.object(user_menu, 'fetch_leaderboard_data', AsyncMock(return_value=fake_board)):
+            await user_menu.user_menu_callback(cb, self.state)
+
+        text = cb.message.edit_text.await_args.args[0]
+        markup = cb.message.edit_text.await_args.kwargs['reply_markup']
+        self.assertIn('Сложный', text)
+        self.assertIn('umenu:home', _callbacks(markup))
+        self.assertIn('umenu:close', _callbacks(markup))
+
+    async def test_voice_screen_toggles_auto_voice_in_settings(self):
+        with patch.object(user_menu, 'db', self.fake_db):
+            cb_open = self._callback('umenu:voice')
+            await user_menu.user_menu_callback(cb_open, self.state)
+            self.assertIn('ВЫКЛЮЧЕНА', cb_open.message.edit_text.await_args.args[0])
+
+            cb_on = self._callback('umenu:voice_toggle:on')
+            await user_menu.user_menu_callback(cb_on, self.state)
+            self.assertIn('ВКЛЮЧЕНА', cb_on.message.edit_text.await_args.args[0])
+            doc = await self.fake_db.settings.find_one({'setting': 'auto_voice', 'chat_id': 777})
+            self.assertTrue(doc['value'])
+
+            cb_off = self._callback('umenu:voice_toggle:off')
+            await user_menu.user_menu_callback(cb_off, self.state)
+            doc = await self.fake_db.settings.find_one({'setting': 'auto_voice', 'chat_id': 777})
+            self.assertFalse(doc['value'])
+
+    async def test_ask_image_and_music_dispatch_to_real_handlers(self):
+        cb_img = self._callback('umenu:ask:img')
+        await user_menu.user_menu_callback(cb_img, self.state)
+        self.assertEqual(self.state.state, user_menu.UserMenuInput.waiting)
+        self.assertEqual(self.state.data.get('action'), 'img')
+
+        with patch('handlers.image_gen.process_image_request', AsyncMock()) as gen_mock:
+            msg = self._private_message('киберпанк кот на крыше')
+            await user_menu.receive_user_menu_input(msg, self.state)
+            gen_mock.assert_awaited_once_with(msg, 'киберпанк кот на крыше')
+        self.assertIsNone(self.state.state)
+
+        cb_song = self._callback('umenu:ask:song')
+        await user_menu.user_menu_callback(cb_song, self.state)
+        self.assertEqual(self.state.data.get('action'), 'song')
+
+        with patch('handlers.music.handle_music_request', AsyncMock()) as music_mock:
+            msg = self._private_message('Daft Punk Harder Better')
+            await user_menu.receive_user_menu_input(msg, self.state)
+            music_mock.assert_awaited_once_with(msg, 'Daft Punk Harder Better')
+        self.assertIsNone(self.state.state)
+
+    async def test_cancel_help_support_and_close_callbacks(self):
+        cb_ask = self._callback('umenu:ask:img')
+        await user_menu.user_menu_callback(cb_ask, self.state)
+        self.assertIsNotNone(self.state.state)
+
+        cb_cancel = self._callback('umenu:cancel_input')
+        await user_menu.user_menu_callback(cb_cancel, self.state)
+        self.assertIsNone(self.state.state)
+        self.assertIn('Главное меню', cb_cancel.message.edit_text.await_args.args[0])
+
+        cb_help = self._callback('umenu:help')
+        await user_menu.user_menu_callback(cb_help, self.state)
+        self.assertIn('Краткая справка', cb_help.message.edit_text.await_args.args[0])
+
+        cb_support = self._callback('umenu:support')
+        await user_menu.user_menu_callback(cb_support, self.state)
+        markup = cb_support.message.edit_text.await_args.kwargs['reply_markup']
+        self.assertTrue(any(b.url == 'https://t.me/boozygrimm' for b in _all_buttons(markup)))
+
+        cb_close = self._callback('umenu:close')
+        await user_menu.user_menu_callback(cb_close, self.state)
+        cb_close.message.delete.assert_awaited_once()
+
+    async def test_dispatcher_wires_user_menu_and_removes_raid_test(self):
+        import app_setup
+        dp = app_setup.configure_dispatcher()
+        # Ensure user_menu router is attached and owner_control_panel has no raid_test exports.
+        from handlers import owner_control_panel
+        self.assertFalse(hasattr(owner_control_panel, 'open_raid_test'))
+        self.assertFalse(hasattr(owner_control_panel, 'RaidAnnouncementInput'))
+        self.assertIn(user_menu.router, dp.sub_routers)
+
+
+if __name__ == '__main__':
+    unittest.main()

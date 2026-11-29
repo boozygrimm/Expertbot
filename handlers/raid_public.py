@@ -29,7 +29,6 @@ def raid_public_launch_url() -> str:
     """Build the Mini App launch URL for Open Beta players."""
     raw = (
         os.getenv('RAID_PUBLIC_URL')
-        or os.getenv('RAID_MAGITECH_TEST_URL')
         or DEFAULT_RAID_PUBLIC_URL
     ).strip()
     if not raw:
