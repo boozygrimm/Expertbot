@@ -1,7 +1,7 @@
 // miniapp_preview/src/config_data.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { profileStorage } from './profile_visuals.js';
-import { localizedItemName, localizedSlotName, tx } from './i18n.js';
+import { formatItemName, localizedItemName, localizedSlotName, tx } from './i18n.js';
 import { ACHIEVEMENTS, HISTORY_OPEN, LEGACY_RUN_REGION, NEW_RUN_REQUEST, S, chance, el, elementRandom, formatRunProgressShort, normalizeRunMode, qs, qsa, randInt, random, savedRunInfo, syncClassAchievements } from './state_storage.js';
 import { scheduleCloudProfileSync } from './cloud_api.js';
 import { baseDamage, makeSkull } from './board_combat.js';
@@ -553,7 +553,7 @@ export function makeItem(slotId) {
   const names = ITEM_NAMES[slotId];
   const item = { slot: slotId, slotName: slot.name, icon: slot.icon, appearance,
     prefixAnchor: previous < 136 ? displayPrefix : previous, displayPrefix, suffixIndex,
-    name: names[suffixIndex % names.length] + ' «' + ITEM_PREFIXES[Math.min(ITEM_PREFIXES.length - 1, Math.floor(displayPrefix / 18))] + '»', mods: {} };
+    name: formatItemName(names[suffixIndex % names.length], ITEM_PREFIXES[Math.min(ITEM_PREFIXES.length - 1, Math.floor(displayPrefix / 18))]), mods: {} };
   const roll = probability => random(2) < Math.fround(probability);
   const doubleArmour = slotId === 'armour' && roll(.2);
   item.mods[slot.main] = itemValue(old, slot.main) + (slotId === 'accessory' ? itemStep('maxHp') / 2 : doubleArmour ? 2 : 1);

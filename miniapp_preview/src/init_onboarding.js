@@ -8,7 +8,7 @@ import { TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, ch
 import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
 import { applyChainEffects, initHaptics, initMaterialAudio, updateIntroMusicToggle } from './media_haptics.js';
 import { damageHero, endEnemyTurn, enemyPhase, pretzelCrossings, pretzelPoints, processEnemyAttack, resolveChain } from './turn_resolution.js';
-import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
+import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, renderEquipChoices, renderLevelChoices, renderUpgradeChoices, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
@@ -421,12 +421,29 @@ export function refreshUiForLanguage() {
     renderBoard();
     renderChainTip();
     if (GAME_SETTINGS) renderCombatCheatsheet();
-    if (S.pendingModal && isReadOnlyModal(S.pendingModal)) {
-      if (S.pendingModal === 'stats') {
-        const panel = qs('#modal-body .stats-panel');
+    if (S.pendingModal) {
+      const mTitle = el('modal-title');
+      const mBody = el('modal-body');
+      if (S.pendingModal === 'stats' && mBody) {
+        if (mTitle) mTitle.textContent = tx('СВОЙСТВА', 'modalStatsTitle');
+        const panel = qs('#modal-body .character-summary');
         if (panel) renderCharacterSummary(panel);
-      } else if (S.pendingModal === 'trophy-info') {
+        const closeBtn = qs('#modal-body > .btn');
+        if (closeBtn) closeBtn.textContent = tx('Закрыть', 'btnClose');
+      } else if (S.pendingModal === 'trophy-info' && !GAME_SETTINGS) {
         openModal('trophy-info');
+      } else if (S.pendingModal === 'gold' && mBody && Array.isArray(S.menuCandidates)) {
+        if (mTitle) mTitle.textContent = tx('МАГАЗИН', 'modalShopTitle');
+        mBody.innerHTML = `<p class="modal-hint">${tx('Выбери 1 из 3 замен. Бонусы старой вещи снимаются, а не складываются с новой.', 'modalShopHint')}</p>`;
+        renderEquipChoices(mBody, S.menuCandidates);
+      } else if (S.pendingModal === 'armor' && mBody && Array.isArray(S.menuCandidates)) {
+        if (mTitle) mTitle.textContent = tx('УЛУЧШЕНИЕ', 'modalUpgradeTitle');
+        mBody.innerHTML = `<p class="modal-hint">${tx('Добавь бонус к надетой вещи. Остальное не меняется; полное сравнение — «Подробнее».', 'modalUpgradeHint')}</p>`;
+        renderUpgradeChoices(mBody, S.menuCandidates);
+      } else if (S.pendingModal === 'level' && mBody && Array.isArray(S.menuCandidates)) {
+        if (mTitle) mTitle.textContent = tx('УРОВЕНЬ!', 'modalLevelTitle');
+        mBody.innerHTML = `<p class="modal-hint">${tx('Выбери 2 из 4 и подтверди. Повторный тап снимает выбор.', 'modalLevelHint')}</p>`;
+        renderLevelChoices(S.menuCandidates, mBody);
       }
     }
   }
