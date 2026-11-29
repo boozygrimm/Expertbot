@@ -1,0 +1,529 @@
+"""Owner-only, explicitly confirmed text & photo posting to an approved group from /panel."""
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+import io
+import logging
+import secrets
+
+from aiogram import F, Router, types
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
+from aiogram.fsm.context import FSMContext
+from aiogram.utils.keyboard import InlineKeyboardBuilder
+from pymongo import ReturnDocument
+
+from database import db
+from handlers import owner_tools_panel as tools
+from handlers.owner_nav import add_nav
+
+router = Router()
+logger = logging.getLogger(__name__)
+
+PAGE_SIZE = 8
+MAX_TEXT_LEN = 4096
+MAX_CAPTION_LEN = 1024
+MAX_IMAGE_DOC_BYTES = 10 * 1024 * 1024
+IMAGE_MIME_TYPES = frozenset({'image/jpeg', 'image/png', 'image/webp', 'image/jpg'})
+
+
+def _owner(user, chat) -> bool:
+    return tools.authorized(user, chat)
+
+
+def _buttons(builder: InlineKeyboardBuilder) -> types.InlineKeyboardMarkup:
+    builder.adjust(1)
+    return builder.as_markup()
+
+
+def _chat_id(value: object) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or not -(2**63) <= value < 0:
+        raise ValueError('Группа недоступна')
+    return int(value)
+
+
+async def _group(bot, chat_id: int) -> str:
+    """Verify approved group status in DB and the bot's current membership."""
+    chat_id = _chat_id(chat_id)
+    if not await db.auth_chats.find_one({'chat_id': chat_id, 'status': 'approved'}):
+        raise ValueError('Группа больше не разрешена')
+    chat = await bot.get_chat(chat_id)
+    if chat.id != chat_id or chat.type not in ('group', 'supergroup'):
+        raise ValueError('Это не разрешённая группа')
+    me = await bot.get_me()
+    member = await bot.get_chat_member(chat_id, me.id)
+    status = getattr(member, 'status', None)
+    if status not in ('creator', 'administrator', 'member', 'restricted') or (
+            status == 'restricted' and not getattr(member, 'is_member', False)):
+        raise ValueError('Бот больше не состоит в группе')
+    return str(chat.title or 'Без названия')[:100]
+
+
+def _serialize_entities(entities) -> list[dict]:
+    result: list[dict] = []
+    for item in entities or []:
+        if hasattr(item, 'model_dump'):
+            result.append(item.model_dump(exclude_none=True))
+        elif isinstance(item, dict):
+            result.append(dict(item))
+    return result
+
+
+def _deserialize_entities(raw) -> list[types.MessageEntity] | None:
+    if not raw:
+        return None
+    result: list[types.MessageEntity] = []
+    for item in raw:
+        if isinstance(item, types.MessageEntity):
+            result.append(item)
+        elif isinstance(item, dict):
+            try:
+                result.append(types.MessageEntity.model_validate(item))
+            except Exception:
+                continue
+    return result or None
+
+
+async def cleanup_bot_messages(bot, chat_id: int, message_ids, *, keep=()) -> None:
+    """Best-effort deletion of service messages created by this bot during the flow."""
+    if bot is None:
+        return
+    kept = set(keep)
+    for message_id in dict.fromkeys(message_ids or []):
+        if type(message_id) is not int or message_id <= 0 or message_id in kept:
+            continue
+        try:
+            await bot.delete_message(chat_id=chat_id, message_id=message_id)
+        except Exception as exc:
+            logger.debug('Не удалось удалить служебное сообщение поста: %s', type(exc).__name__)
+
+
+async def track_bot_message(state: FSMContext, token: str | None, sent, bot, chat_id: int) -> None:
+    """Track bot-created service messages for the current post-input session."""
+    message_id = getattr(sent, 'message_id', None)
+    if type(message_id) is not int or message_id <= 0:
+        return
+    async with tools._input_lock:
+        current = await state.get_data()
+        active = (
+            isinstance(current, dict)
+            and current.get('action') == 'owner_send_post'
+            and current.get('input_token') == token
+        )
+        if active:
+            ids = list(current.get('post_bot_messages') or [])
+            if message_id not in ids:
+                ids.append(message_id)
+                await state.update_data(post_bot_messages=ids)
+    if not active:
+        await cleanup_bot_messages(bot, chat_id, [message_id])
+
+
+async def input_notice(message: types.Message, state: FSMContext, data: dict, text: str):
+    sent = await message.answer(text, parse_mode=None)
+    await track_bot_message(state, data.get('input_token'), sent, message.bot, message.chat.id)
+    return sent
+
+
+async def _list(callback: types.CallbackQuery, page: int, *, bot=None, replace: bool = False) -> None:
+    if page < 0 or page > 10000:
+        raise ValueError('Неверная страница')
+    rows = await db.auth_chats.find(
+        {'status': 'approved', 'chat_id': {'$lt': 0}},
+        {'chat_id': 1, 'title': 1},
+    ).sort('chat_id', 1).skip(page * PAGE_SIZE).limit(PAGE_SIZE + 1).to_list(length=PAGE_SIZE + 1)
+    if page and not rows:
+        return await callback.answer('Страница пуста. Открой список заново.', show_alert=True)
+    b = InlineKeyboardBuilder()
+    displayed = 0
+    for row in rows[:PAGE_SIZE]:
+        try:
+            cid = _chat_id(row.get('chat_id'))
+        except ValueError:
+            continue
+        title = str(row.get('title') or 'Группа')[:55]
+        b.button(text=f'{title} · {cid}', callback_data=f'opost:chat:{cid}')
+        displayed += 1
+    if page:
+        b.button(text='⬅️ Предыдущая страница', callback_data=f'opost:page:{page - 1}')
+    if len(rows) > PAGE_SIZE:
+        b.button(text='➡️ Следующая страница', callback_data=f'opost:page:{page + 1}')
+    b.adjust(1)
+    add_nav(b, back='owner_panel:home', back_label='‹ Пульт', refresh=f'opost:page:{page}')
+    await callback.answer()
+    text = (
+        '✉️ Пост в чат\nПульт › Пост в чат\n\n'
+        'Выбери разрешённую группу. После выбора сможешь прислать текст или картинку '
+        '(с подписью или без) — отправка произойдёт только после подтверждения.'
+        if displayed else
+        'На этой странице нет доступных групп. Проверь другие страницы или доступ к группам в пульте.'
+        if rows else
+        'Разрешённых групп не найдено. Проверь доступ к группам в пульте. '
+        'Публикация всегда требует отдельного подтверждения.'
+    )
+    await callback.message.answer(text, reply_markup=_buttons(b), parse_mode=None)
+    if replace:
+        await cleanup_bot_messages(bot, callback.message.chat.id, [callback.message.message_id])
+
+
+async def _open_post_prompt(callback: types.CallbackQuery, state: FSMContext, chat_id: int, title: str, *, replace_ids=None) -> None:
+    prompt = (
+        f'✉️ Пост в группу «{title}» (ID {chat_id})\n\n'
+        'Пришли сообщение, которое нужно отправить от имени бота:\n'
+        '• обычный текст (жирный, курсив, ссылки и эмодзи сохранятся), или\n'
+        '• картинку (фото или файл PNG/JPG/WebP до 10 МБ) — с подписью или без.\n\n'
+        'Публикация — только после отдельного подтверждения.'
+    )
+    await tools.ask(callback, state, 'owner_send_post', prompt, chat_id=chat_id, title=title)
+    if replace_ids:
+        await cleanup_bot_messages(callback.message.bot, callback.message.chat.id, replace_ids)
+
+
+async def _create_confirmation(
+    message: types.Message,
+    state: FSMContext,
+    data: dict,
+    *,
+    title: str,
+    kind: str,
+    text: str | None = None,
+    file_id: str | None = None,
+    photo_source: str = 'photo',
+    caption: str | None = None,
+    entities: list[dict] | None = None,
+) -> None:
+    async with tools._input_lock:
+        current = await state.get_data()
+        if current.get('action') != 'owner_send_post' or current.get('input_token') != data.get('input_token'):
+            return
+        cleanup_ids = list(current.get('post_bot_messages') or [])
+        await state.clear()
+
+    token = secrets.token_hex(16)
+    now = datetime.now(timezone.utc)
+    await db.db.owner_post_confirmations.delete_many({'expires_at': {'$lt': now}})
+
+    preview_msg = None
+    if kind == 'photo' and photo_source == 'photo' and file_id:
+        try:
+            preview_msg = await message.bot.send_photo(
+                chat_id=message.chat.id,
+                photo=file_id,
+                caption=caption or None,
+                caption_entities=_deserialize_entities(entities),
+                parse_mode=None,
+            )
+            if getattr(preview_msg, 'message_id', None):
+                cleanup_ids.append(preview_msg.message_id)
+        except Exception as exc:
+            logger.debug('Не удалось отправить предпросмотр фото: %s', type(exc).__name__)
+
+    confirmation = {
+        '_id': token,
+        'owner_id': message.from_user.id,
+        'chat_id': data['chat_id'],
+        'title': title,
+        'kind': kind,
+        'text': text,
+        'file_id': file_id,
+        'photo_source': photo_source,
+        'caption': caption,
+        'entities': entities or [],
+        'stage': 'ready',
+        'expires_at': now + timedelta(minutes=15),
+        'cleanup_ids': cleanup_ids,
+    }
+    await db.db.owner_post_confirmations.insert_one(confirmation)
+
+    b = InlineKeyboardBuilder()
+    b.button(text='✅ Отправить в этот чат', callback_data=f'opost:send:{token}')
+    b.button(text='🔄 Изменить сообщение', callback_data=f'opost:retry:{token}')
+    b.button(text='❌ Отмена', callback_data=f'opost:cancel:{token}')
+
+    if kind == 'text':
+        preview_excerpt = (text or '')[:3200]
+        ellipsis = '…' if text and len(text) > 3200 else ''
+        summary = (
+            f'Отправить текстовое сообщение от имени бота в группу «{title}» (ID {data["chat_id"]})?\n\n'
+            f'———\n{preview_excerpt}{ellipsis}\n———\n\n'
+            'Проверь текст и чат. Это увидят участники группы.'
+        )
+    else:
+        caption_note = f'\nПодпись: {caption}' if caption else '\nБез подписи.'
+        file_note = '\nФайл будет отправлен как картинка.' if photo_source == 'document' else ''
+        summary = (
+            f'Отправить картинку от имени бота в группу «{title}» (ID {data["chat_id"]})?'
+            f'{caption_note}{file_note}\n'
+            'Проверь картинку и чат. Это увидят участники группы.'
+        )
+    await message.answer(summary, reply_markup=_buttons(b), parse_mode=None, disable_web_page_preview=True)
+
+
+async def receive_text(message: types.Message, state: FSMContext, data: dict) -> None:
+    if not _owner(message.from_user, message.chat):
+        return
+    raw_text = message.text or ''
+    if not raw_text.strip():
+        return await input_notice(message, state, data, 'Сообщение пустое. Пришли текст или картинку, либо отмени ввод.')
+    if len(raw_text) > MAX_TEXT_LEN:
+        return await input_notice(
+            message, state, data,
+            f'Текст слишком длинный ({len(raw_text)} симв., максимум {MAX_TEXT_LEN}). Сократи и пришли снова.',
+        )
+    try:
+        title = await _group(message.bot, data['chat_id'])
+    except Exception:
+        return await input_notice(message, state, data, 'Группа больше недоступна или бот из неё вышел. В группу ничего не отправлено.')
+
+    entities = _serialize_entities(getattr(message, 'entities', None))
+    await _create_confirmation(
+        message, state, data,
+        title=title,
+        kind='text',
+        text=raw_text,
+        entities=entities,
+    )
+
+
+async def receive_photo(message: types.Message, state: FSMContext, data: dict) -> None:
+    if not _owner(message.from_user, message.chat):
+        return
+    if not message.photo:
+        return await input_notice(message, state, data, 'Не удалось распознать фото. Пришли картинку ещё раз или отмени ввод.')
+    caption = message.caption or ''
+    if len(caption) > MAX_CAPTION_LEN:
+        return await input_notice(
+            message, state, data,
+            f'Подпись к картинке слишком длинная ({len(caption)} симв., максимум {MAX_CAPTION_LEN}). Сократи и пришли снова.',
+        )
+    try:
+        title = await _group(message.bot, data['chat_id'])
+    except Exception:
+        return await input_notice(message, state, data, 'Группа больше недоступна или бот из неё вышел. В группу ничего не отправлено.')
+
+    best = message.photo[-1]
+    entities = _serialize_entities(getattr(message, 'caption_entities', None))
+    await _create_confirmation(
+        message, state, data,
+        title=title,
+        kind='photo',
+        file_id=best.file_id,
+        photo_source='photo',
+        caption=caption or None,
+        entities=entities,
+    )
+
+
+async def receive_media_or_doc(message: types.Message, state: FSMContext, data: dict) -> None:
+    if not _owner(message.from_user, message.chat):
+        return
+    doc = getattr(message, 'document', None)
+    if doc is None:
+        return await input_notice(
+            message, state, data,
+            'Для видео и кружков используй раздел «🎬 Видео в чат». Здесь пришли текст или картинку (фото / PNG / JPG / WebP).',
+        )
+    mime = (getattr(doc, 'mime_type', '') or '').lower()
+    size = getattr(doc, 'file_size', None)
+    if mime not in IMAGE_MIME_TYPES:
+        return await input_notice(
+            message, state, data,
+            'Этот тип файла не поддерживается здесь. Пришли текст, обычное фото или картинку PNG/JPG/WebP до 10 МБ.',
+        )
+    if type(size) is int and size > MAX_IMAGE_DOC_BYTES:
+        return await input_notice(
+            message, state, data,
+            'Картинка слишком большая (максимум 10 МБ). Сожми её или пришли как обычное фото.',
+        )
+    caption = message.caption or ''
+    if len(caption) > MAX_CAPTION_LEN:
+        return await input_notice(
+            message, state, data,
+            f'Подпись к картинке слишком длинная ({len(caption)} симв., максимум {MAX_CAPTION_LEN}). Сократи и пришли снова.',
+        )
+    try:
+        title = await _group(message.bot, data['chat_id'])
+    except Exception:
+        return await input_notice(message, state, data, 'Группа больше недоступна или бот из неё вышел. В группу ничего не отправлено.')
+
+    entities = _serialize_entities(getattr(message, 'caption_entities', None))
+    await _create_confirmation(
+        message, state, data,
+        title=title,
+        kind='photo',
+        file_id=doc.file_id,
+        photo_source='document',
+        caption=caption or None,
+        entities=entities,
+    )
+
+
+@router.callback_query(F.data.startswith('opost:'))
+async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
+    if not _owner(callback.from_user, callback.message.chat if callback.message else None):
+        return await callback.answer('Доступно только владельцу в личке.', show_alert=True)
+    parts = (callback.data or '').split(':')
+    op = parts[1] if len(parts) > 1 else ''
+    try:
+        if op in ('open', 'back') and len(parts) == 2:
+            async with tools._input_lock:
+                previous = await state.get_data()
+                await state.clear()
+            if isinstance(previous, dict) and previous.get('action') == 'owner_send_post':
+                await cleanup_bot_messages(bot, callback.message.chat.id, previous.get('post_bot_messages'))
+            return await _list(callback, 0, bot=bot, replace=(op == 'back'))
+
+        if op == 'page' and len(parts) == 3 and parts[2].isascii() and parts[2].isdigit():
+            return await _list(callback, int(parts[2]), bot=bot, replace=True)
+
+        if op == 'chat' and len(parts) == 3:
+            chat_id = int(parts[2])
+            title = await _group(bot, chat_id)
+            return await _open_post_prompt(
+                callback, state, chat_id, title,
+                replace_ids=[callback.message.message_id],
+            )
+
+        if op not in ('send', 'cancel', 'retry') or len(parts) != 3 or len(parts[2]) != 32 or any(c not in '0123456789abcdef' for c in parts[2]):
+            raise ValueError('Неверная кнопка')
+
+        token = parts[2]
+        query: dict = {'_id': token, 'owner_id': callback.from_user.id, 'stage': 'ready'}
+        if op == 'send':
+            query['expires_at'] = {'$gt': datetime.now(timezone.utc)}
+
+        record = await db.db.owner_post_confirmations.find_one(query)
+        if not record:
+            return await callback.answer('Подтверждение уже использовано или устарело. Открой отправку заново.', show_alert=True)
+
+        if op == 'cancel':
+            res = await db.db.owner_post_confirmations.update_one(
+                query,
+                {'$set': {'stage': 'cancelled'}, '$unset': {'text': '', 'file_id': '', 'caption': '', 'entities': ''}},
+            )
+            if not res.modified_count:
+                return await callback.answer('Действие уже обрабатывается. Проверь чат.', show_alert=True)
+            await callback.answer('Отменено')
+            await cleanup_bot_messages(bot, callback.message.chat.id, record.get('cleanup_ids'),
+                                       keep=[callback.message.message_id])
+            back_home = InlineKeyboardBuilder()
+            add_nav(back_home, back='opost:open', back_label='‹ К списку чатов')
+            return await callback.message.edit_text('Отменено. В группу ничего не отправлено.',
+                                                    reply_markup=back_home.as_markup(), parse_mode=None)
+
+        if op == 'retry':
+            chat_id = _chat_id(record['chat_id'])
+            title = await _group(bot, chat_id)
+            res = await db.db.owner_post_confirmations.update_one(
+                query,
+                {'$set': {'stage': 'cancelled'}, '$unset': {'text': '', 'file_id': '', 'caption': '', 'entities': ''}},
+            )
+            if not res.modified_count:
+                return await callback.answer('Действие уже обрабатывается. Проверь чат.', show_alert=True)
+            replace_ids = list(record.get('cleanup_ids') or []) + [callback.message.message_id]
+            return await _open_post_prompt(callback, state, chat_id, title, replace_ids=replace_ids)
+
+        # op == 'send'
+        chat_id = _chat_id(record['chat_id'])
+        title = await _group(bot, chat_id)
+        if title != record['title']:
+            return await callback.answer('Название группы изменилось. Открой отправку заново.', show_alert=True)
+
+        claimed = await db.db.owner_post_confirmations.find_one_and_update(
+            query,
+            {'$set': {'stage': 'sending'}},
+            return_document=ReturnDocument.AFTER,
+        )
+        if not claimed:
+            return await callback.answer('Действие уже обрабатывается. Проверь чат.', show_alert=True)
+
+        try:
+            await callback.answer('Отправляю')
+        except Exception as exc:
+            logger.debug('Не удалось подтвердить нажатие: %s', type(exc).__name__)
+
+        entities = _deserialize_entities(claimed.get('entities'))
+        try:
+            if claimed['kind'] == 'text':
+                sent = await bot.send_message(
+                    chat_id=chat_id,
+                    text=claimed['text'],
+                    entities=entities,
+                    parse_mode=None,
+                )
+            elif claimed.get('photo_source') == 'document':
+                buf = io.BytesIO()
+                await asyncio.wait_for(bot.download(claimed['file_id'], destination=buf), timeout=120)
+                payload = buf.getvalue()
+                if not payload or len(payload) > MAX_IMAGE_DOC_BYTES:
+                    raise ValueError('Некорректный файл картинки')
+                sent = await bot.send_photo(
+                    chat_id=chat_id,
+                    photo=types.BufferedInputFile(payload, filename='image.jpg'),
+                    caption=claimed.get('caption') or None,
+                    caption_entities=entities,
+                    parse_mode=None,
+                )
+            else:
+                sent = await bot.send_photo(
+                    chat_id=chat_id,
+                    photo=claimed['file_id'],
+                    caption=claimed.get('caption') or None,
+                    caption_entities=entities,
+                    parse_mode=None,
+                )
+        except (TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter, ValueError):
+            await db.db.owner_post_confirmations.update_one(
+                {'_id': token, 'stage': 'sending'},
+                {'$set': {'stage': 'failed'}, '$unset': {'text': '', 'file_id': '', 'caption': '', 'entities': ''}},
+            )
+            await cleanup_bot_messages(bot, callback.message.chat.id,
+                                       list(claimed.get('cleanup_ids') or []) + [callback.message.message_id])
+            return await callback.message.answer(
+                'Telegram не принял сообщение. Проверь права бота в группе и попробуй снова через «Пост в чат».',
+                parse_mode=None,
+            )
+        except Exception as exc:
+            logger.warning('Результат отправки поста неизвестен: %s', type(exc).__name__)
+            await db.db.owner_post_confirmations.update_one(
+                {'_id': token, 'stage': 'sending'},
+                {'$set': {'stage': 'uncertain'}, '$unset': {'text': '', 'file_id': '', 'caption': '', 'entities': ''}},
+            )
+            await cleanup_bot_messages(bot, callback.message.chat.id,
+                                       list(claimed.get('cleanup_ids') or []) + [callback.message.message_id])
+            return await callback.message.answer(
+                'Не удалось подтвердить результат. Проверь группу: сообщение могло быть отправлено. Автоматического повтора нет.',
+                parse_mode=None,
+            )
+
+        try:
+            await db.db.owner_post_confirmations.update_one(
+                {'_id': token, 'stage': 'sending'},
+                {
+                    '$set': {'stage': 'sent', 'message_id': getattr(sent, 'message_id', None)},
+                    '$unset': {'text': '', 'file_id': '', 'caption': '', 'entities': ''},
+                },
+            )
+        except Exception as exc:
+            logger.warning('Не удалось сохранить результат отправки поста: %s', type(exc).__name__)
+
+        await cleanup_bot_messages(bot, callback.message.chat.id,
+                                   list(claimed.get('cleanup_ids') or []) + [callback.message.message_id])
+        done_kind = 'Картинка отправлена' if claimed['kind'] == 'photo' else 'Сообщение отправлено'
+        again = InlineKeyboardBuilder()
+        again.button(text='✉️ Отправить ещё в этот чат', callback_data=f'opost:chat:{chat_id}')
+        again.adjust(1)
+        add_nav(again, back='owner_panel:home', back_label='‹ Пульт')
+        await callback.message.answer(
+            f'✅ {done_kind} в группу «{title}» (ID {chat_id}).',
+            reply_markup=again.as_markup(),
+            parse_mode=None,
+        )
+    except ValueError:
+        await callback.answer('Группа недоступна или кнопка устарела. Открой отправку заново.', show_alert=True)
+    except Exception as exc:
+        logger.warning('Не удалось открыть отправку поста: %s', type(exc).__name__)
+        try:
+            await callback.answer('Не удалось проверить группу или выполнить действие. Проверь состояние.', show_alert=True)
+        except Exception as answer_error:
+            logger.debug('Не удалось показать предупреждение: %s', type(answer_error).__name__)

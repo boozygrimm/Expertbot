@@ -91,13 +91,14 @@ def configure_dispatcher() -> Dispatcher:
     # Явный запрос кружка должен перехватываться до общего обработчика Экса.
     # Owner-only handlers are always registered; persistent settings gate their
     # actions so the owner can change modes without restarting the bot.
-    from handlers import news_owner_trial, news_owner_drafts, news_owner_panel, owner_control_panel, owner_news_actions, owner_bulletin_panel, owner_legacy_news, owner_video_sender, general_news_panel, raid_public
+    from handlers import news_owner_trial, news_owner_drafts, news_owner_panel, owner_control_panel, owner_news_actions, owner_bulletin_panel, owner_legacy_news, owner_video_sender, owner_post_sender, general_news_panel, raid_public
     dp.include_router(news_owner_trial.router)
     dp.include_router(news_owner_drafts.router)
     dp.include_router(news_owner_panel.router)
     dp.include_router(general_news_panel.router)
     dp.include_router(raid_public.router)
     dp.include_router(owner_control_panel.router)
+    dp.include_router(owner_post_sender.router)
     dp.include_router(owner_video_sender.router)
     dp.include_router(owner_news_actions.router)
     dp.include_router(owner_bulletin_panel.router)
