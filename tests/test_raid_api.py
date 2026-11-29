@@ -529,6 +529,40 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('lang=ru', ru_markup.inline_keyboard[0][0].web_app.url)
             self.assertIn('• 🇷🇺 Русский •', ru_markup.inline_keyboard[2][0].text)
 
+    async def test_raid_launcher_deletes_previous_bot_card_in_private_chat(self):
+        fake_db = make_fake_db()
+        bot = SimpleNamespace(delete_message=AsyncMock())
+        with patch.object(raid_public, 'db', fake_db), \
+                patch('handlers.feedback.maybe_send_feedback_nudge', AsyncMock(return_value=False)):
+            msg1 = SimpleNamespace(
+                chat=SimpleNamespace(type='private', id=88),
+                from_user=SimpleNamespace(id=88),
+                bot=bot,
+                answer=AsyncMock(return_value=SimpleNamespace(message_id=101)),
+            )
+            await raid_public.cmd_raid(msg1)
+            bot.delete_message.assert_not_awaited()
+
+            msg2 = SimpleNamespace(
+                chat=SimpleNamespace(type='private', id=88),
+                from_user=SimpleNamespace(id=88),
+                bot=bot,
+                answer=AsyncMock(return_value=SimpleNamespace(message_id=202)),
+            )
+            await raid_public.cmd_raid(msg2)
+            bot.delete_message.assert_awaited_once_with(chat_id=88, message_id=101)
+
+            # Even if Telegram refuses to delete an already-deleted/old message, /raid still succeeds
+            bot.delete_message.side_effect = RuntimeError('message to delete not found')
+            msg3 = SimpleNamespace(
+                chat=SimpleNamespace(type='private', id=88),
+                from_user=SimpleNamespace(id=88),
+                bot=bot,
+                answer=AsyncMock(return_value=SimpleNamespace(message_id=303)),
+            )
+            await raid_public.cmd_raid(msg3)
+            self.assertEqual(msg3.answer.await_count, 1)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -264,19 +264,69 @@ def format_leaderboard_html(board: dict, lang: str = 'ru') -> str:
     return '\n'.join(lines)
 
 
+async def replace_private_card_message(
+    bot,
+    chat_id: int | None,
+    setting_key: str,
+    new_message_id: int | None,
+    *,
+    db_inst=None,
+) -> None:
+    """Remember the latest private card message_id and delete the previous one."""
+    if not chat_id or not isinstance(new_message_id, int) or new_message_id <= 0:
+        return
+    target_db = db if db_inst is None else db_inst
+    settings_col = getattr(target_db, 'settings', None)
+    if settings_col is None:
+        return
+    prev_id = None
+    try:
+        doc = await asyncio.wait_for(
+            settings_col.find_one({'setting': setting_key, 'chat_id': int(chat_id)}),
+            timeout=1.5,
+        )
+        raw_prev = doc.get('value') if isinstance(doc, dict) else None
+        if isinstance(raw_prev, int) and raw_prev > 0:
+            prev_id = raw_prev
+    except Exception as exc:
+        logger.debug('Не удалось прочитать предыдущий %s: %s', setting_key, type(exc).__name__)
+    try:
+        await asyncio.wait_for(
+            settings_col.update_one(
+                {'setting': setting_key, 'chat_id': int(chat_id)},
+                {'$set': {'value': new_message_id}},
+                upsert=True,
+            ),
+            timeout=1.5,
+        )
+    except Exception as exc:
+        logger.debug('Не удалось сохранить %s: %s', setting_key, type(exc).__name__)
+    if prev_id and prev_id != new_message_id and bot is not None:
+        try:
+            await bot.delete_message(chat_id=int(chat_id), message_id=prev_id)
+        except Exception:
+            pass
+
+
 async def _send_raid_launcher(message: Message) -> None:
     chat_type = getattr(message.chat, 'type', None)
     if chat_type == 'private':
         user_id = message.from_user.id if getattr(message, 'from_user', None) else None
         saved_lang = await get_user_raid_lang(user_id)
         display_lang = saved_lang or 'ru'
-        await message.answer(
+        sent = await message.answer(
             _private_launch_text(display_lang),
             parse_mode='HTML',
             reply_markup=_private_launch_keyboard(
                 raid_public_launch_url(lang=saved_lang),
                 lang=display_lang,
             ),
+        )
+        await replace_private_card_message(
+            getattr(message, 'bot', None),
+            getattr(message.chat, 'id', None),
+            'raid_launcher_msg_id',
+            getattr(sent, 'message_id', None),
         )
         from handlers.feedback import maybe_send_feedback_nudge
         await maybe_send_feedback_nudge(message)
