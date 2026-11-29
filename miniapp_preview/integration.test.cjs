@@ -3195,7 +3195,7 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Оживлено 77-е достижение «Я всё вижу»/);
+    assert.match(doc.querySelector('#updates-current').textContent, /77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде»/);
     assert.match(doc.querySelector('#updates-history').textContent, /Дорогие плитки и глянцевые значки пассивов\/изъянов/);
     assert.match(doc.querySelector('#updates-history').textContent, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая переработка названий и описаний монстров, умений и улучшений/);
@@ -6264,6 +6264,35 @@ test('magitech achievement #63: #45 "Я всё вижу" unlocked on killing Inv
     r.resolveChain();
     await until(() => !r.state.resolving);
     assert.equal(r.state.achievementRun.earned[45], undefined, 'Easy does not award #45');
+
+    // 4. Equipment bonus caps: quicken disappears from upgrades once S.quicken >= 1, and Stats modal shows МАКС badges
+    doc.querySelector('#difficulty-select').value = '1';
+    r.newGame(2028);
+    const acc = r.state.equipment.find(it => it.slot === 'accessory');
+    const wpn = r.state.equipment.find(it => it.slot === 'weapon');
+    acc.mods.quicken = 1;
+    wpn.mods.xpPerSkull = 2;
+    wpn.mods.pierce = 0.45;
+    wpn.mods.leech = 0.25;
+    r.updateEquipmentStats();
+    assert.equal(r.state.quicken, 1);
+    for (let i = 0; i < 60; i++) {
+      assert.notEqual(r.makeUpgradeOffer('weapon').key, 'quicken', 'quicken excluded globally once active');
+      assert.notEqual(r.makeUpgradeOffer('weapon').key, 'leech', 'leech excluded at 25%');
+      assert.notEqual(r.makeUpgradeOffer('weapon').key, 'pierce', 'pierce excluded at 95%');
+    }
+    doc.querySelector('#stats-btn').click();
+    const paramsText = doc.querySelector('.stats-pane[data-stats-pane="params"]').textContent;
+    assert.match(paramsText, /4\.00.*МАКС/);
+    assert.match(paramsText, /95%.*МАКС/);
+    assert.match(paramsText, /Вампиризм 25% · МАКС/);
+    assert.match(paramsText, /−1 КД · МАКС/);
+    doc.querySelector('#modal-x-close').click();
+
+    // 5. Pause menu grid CSS maps #menu-classes (not nonexistent #menu-garage) to span 2
+    const styles = [...doc.querySelectorAll('style')].map(s => s.textContent).join('\n');
+    assert.match(styles, /\.menu-grid > #menu-classes,/);
+    assert.equal(styles.includes('#menu-garage'), false);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

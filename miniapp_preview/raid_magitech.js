@@ -393,15 +393,29 @@
     const flawsText = runClassConfig().flaws.filter(Boolean).map(id => CLASS_TRAITS.flaws[id].name).join(', ') || 'нет';
     const gear = S.equipment || [];
 
+    const upYield = resourceYield(S.upgradePerShield);
+    const goldYield = resourceYield(S.goldPerCoin);
+    const xpYield = resourceYield(S.xpPerSkull);
+    const piercePct = Math.round(S.pierce * 100);
+    const durPct = Math.round(S.durability * 100);
+    const leechPct = Math.round(S.leech * 100);
+    const upMax = upYield >= 4;
+    const goldMax = goldYield >= 4;
+    const xpMax = xpYield >= 4;
+    const pierceMax = piercePct >= 95;
+    const durMax = durPct >= 90;
+    const leechMax = leechPct >= 25;
+    const capBadge = '<span class="stats-cap-badge">МАКС</span>';
+
     const activeEffects = [];
-    if (S.leech > 0) activeEffects.push(`🩸 Вампиризм ${Math.round(S.leech * 100)}%`);
-    if (S.weaponPoison > 0) activeEffects.push(`☠ Яд +${fmt(S.weaponPoison)}`);
-    if (S.blunt > 0) activeEffects.push(`🚫 −${fmt(S.blunt)} атк.`);
-    if (S.quicken > 0) activeEffects.push(`⏱ −${fmt(S.quicken)} КД`);
-    if (S.spikes > 0) activeEffects.push(`🗡 Шипы ${fmt(S.spikes)}`);
+    if (S.leech > 0) activeEffects.push({ text: leechMax ? `🩸 Вампиризм ${leechPct}% · МАКС` : `🩸 Вампиризм ${leechPct}%/25%`, capped: leechMax });
+    if (S.weaponPoison > 0) activeEffects.push({ text: `☠ Яд +${fmt(S.weaponPoison)}`, capped: false });
+    if (S.blunt > 0) activeEffects.push({ text: `🚫 −${fmt(S.blunt)} атк.`, capped: false });
+    if (S.quicken > 0) activeEffects.push({ text: `⏱ −${fmt(S.quicken)} КД · МАКС`, capped: true });
+    if (S.spikes > 0) activeEffects.push({ text: `🗡 Шипы ${fmt(S.spikes)}`, capped: false });
 
     const effectsHtml = activeEffects.length
-      ? activeEffects.map(text => `<span class="stats-fx-chip">${esc(text)}</span>`).join('')
+      ? activeEffects.map(fx => `<span class="stats-fx-chip${fx.capped ? ' is-capped' : ''}">${esc(fx.text)}</span>`).join('')
       : '<span class="stats-fx-empty">Пока нет</span>';
 
     const gearHtml = gear.map(it => {
@@ -439,15 +453,15 @@
       + `</div></div></div>`
       + `<div class="stats-section-label">Отдача 1 плитки</div>`
       + `<div class="stats-grid-2">`
-      + `<div class="stats-tile"><span>🛡 Щит</span><b>+${fmt(perShield())} бр.</b><small>полн. → ${resourceYield(S.upgradePerShield).toFixed(2)} UP</small></div>`
+      + `<div class="stats-tile${upMax ? ' is-capped' : ''}"><span>🛡 Щит</span><b>+${fmt(perShield())} бр.</b><small>полн. → ${upYield.toFixed(2)}/4 UP${upMax ? ' · МАКС' : ''}</small></div>`
       + `<div class="stats-tile"><span>🧪 Зелье</span><b>+${fmt(HEAL_PER_POTION + st.luck)} HP</b><small>реген +${fmt(S.regen)}/ход</small></div>`
-      + `<div class="stats-tile"><span>🪙 Монета</span><b>+${resourceYield(S.goldPerCoin).toFixed(2)}</b><small>золота в казну</small></div>`
-      + `<div class="stats-tile"><span>⭐ Враг</span><b>+${resourceYield(S.xpPerSkull).toFixed(2)}</b><small>опыта за убийство</small></div>`
+      + `<div class="stats-tile${goldMax ? ' is-capped' : ''}"><span>🪙 Монета</span><div class="stats-val-row"><b>+${goldYield.toFixed(2)}</b>${goldMax ? capBadge : ''}</div><small>${goldMax ? 'лимит золота достигнут' : 'из 4.00 · золото в казну'}</small></div>`
+      + `<div class="stats-tile${xpMax ? ' is-capped' : ''}"><span>⭐ Враг</span><div class="stats-val-row"><b>+${xpYield.toFixed(2)}</b>${xpMax ? capBadge : ''}</div><small>${xpMax ? 'лимит опыта достигнут' : 'из 4.00 · опыт за убийство'}</small></div>`
       + `</div>`
       + `<div class="stats-section-label">Защита и эффекты</div>`
       + `<div class="stats-defense-row">`
-      + `<div class="stats-mini"><span>🎯 Пробитие</span><b>${Math.round(S.pierce * 100)}%</b></div>`
-      + `<div class="stats-mini"><span>🧱 Стойкость</span><b>${Math.round(S.durability * 100)}%</b></div>`
+      + `<div class="stats-mini${pierceMax ? ' is-capped' : ''}"><span>🎯 Пробитие</span><div class="stats-val-row"><b>${piercePct}%</b>${pierceMax ? capBadge : ''}</div><small>${pierceMax ? 'лимит 95%' : 'макс. 95%'}</small></div>`
+      + `<div class="stats-mini${durMax ? ' is-capped' : ''}"><span>🧱 Стойкость</span><div class="stats-val-row"><b>${durPct}%</b>${durMax ? capBadge : ''}</div><small>${durMax ? 'лимит апгр.' : 'макс. 90%'}</small></div>`
       + `<div class="stats-mini stats-mini-fx"><span>✨ Эффекты</span><div class="stats-fx-list">${effectsHtml}</div></div>`
       + `</div>`
       + `<div class="stats-core-bar" aria-label="Базовые характеристики">`
@@ -614,6 +628,7 @@
     return ITEM_STAT[key]?.unit === .25 ? .25 : 1;
   }
   function itemUpgradeAllowed(key) {
+    if (key === 'quicken') return S.quicken < 1;
     if (key === 'leech') return Math.round(S.leech * 100) < 25;
     if (key === 'pierce') return Math.round(S.pierce * 100) < 95;
     if (key === 'durability') return Math.round(S.durability * 100) < 90;
@@ -8258,6 +8273,27 @@
     appendEquipmentChoices(body, grid);
   }
 
+  function upgradeCapNote(key, delta) {
+    if (key === 'quicken') return ' · МАКС (−1 КД)';
+    if (key === 'leech') {
+      const after = Math.min(25, Math.round((S.leech + delta) * 100));
+      return after >= 25 ? ' · всего 25%/25% (МАКС)' : ` · всего ${after}%/25%`;
+    }
+    if (key === 'pierce') {
+      const after = Math.min(95, Math.round((S.pierce + delta) * 100));
+      return after >= 95 ? ' · всего 95%/95% (МАКС)' : ` · всего ${after}%/95%`;
+    }
+    if (key === 'durability') {
+      const after = Math.min(95, Math.round((S.durability + delta) * 100));
+      return after >= 90 ? ` · всего ${after}%/90% (МАКС)` : ` · всего ${after}%/90%`;
+    }
+    if (['goldPerCoin', 'xpPerSkull', 'upgradePerShield'].includes(key)) {
+      const after = resourceYield(S[key] + delta);
+      return after >= 4 ? ' · всего 4.00/4 (МАКС)' : ` · всего ${after.toFixed(2)}/4`;
+    }
+    return '';
+  }
+
   function renderUpgradeChoices(body, restoredChoices = null) {
     const options = restoredChoices || drawItemSlots(4, 4, makeUpgradeOffer);
     S.menuCandidates = options;
@@ -8267,6 +8303,7 @@
       const item = S.equipment.find(entry => entry.slot === opt.slot);
       const upgraded = { ...item, mods: { ...item.mods } };
       addItemModifier(upgraded, opt.key, opt.value); // Preview only; never mutate worn gear.
+      const capHint = upgradeCapNote(opt.key, opt.value);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'lv-card lv-stat';
@@ -8277,7 +8314,7 @@
           <span class="lv-name">${opt.slotName} · ${item.name}</span>
           <span class="item-state item-before" hidden><span class="item-state-title">Сейчас на предмете:</span><span class="item-mods">${itemModsText(item)}</span></span>
           <span class="item-state item-after" hidden><span class="item-state-title">После улучшения:</span><span class="item-mods">${itemModsText(upgraded)}</span></span>
-          <span class="lv-effs"><span class="lv-line item-change better">${opt.name}: ${opt.comparison} (+${itemNumber(opt.key, opt.value)})</span><span class="lv-line">${opt.desc}</span></span>
+          <span class="lv-effs"><span class="lv-line item-change better">${opt.name}: ${opt.comparison} (+${itemNumber(opt.key, opt.value)})${capHint}</span><span class="lv-line">${opt.desc}</span></span>
         </span>`;
       btn.addEventListener('click', () => {
         if (S.pendingModal !== 'armor' || S.menuCandidates !== options || !ownsRunSlot()) return;
