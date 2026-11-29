@@ -53,10 +53,10 @@ def private_hub_content() -> tuple[str, types.InlineKeyboardMarkup]:
         types.InlineKeyboardButton(text='🎙️ Голосовые', callback_data=f'{USER_MENU_PREFIX}voice'),
         types.InlineKeyboardButton(text='ℹ️ Справка', callback_data=f'{USER_MENU_PREFIX}help'),
     )
-    b.row(types.InlineKeyboardButton(
-        text='✉️ Связь с владельцем',
-        callback_data=f'{USER_MENU_PREFIX}support',
-    ))
+    b.row(
+        types.InlineKeyboardButton(text='💬 Оставить отзыв', callback_data='fb:open'),
+        types.InlineKeyboardButton(text='✉️ Владелец', callback_data=f'{USER_MENU_PREFIX}support'),
+    )
     b.row(
         types.InlineKeyboardButton(text='🔄 Обновить', callback_data=f'{USER_MENU_PREFIX}home'),
         types.InlineKeyboardButton(text='❌ Закрыть', callback_data=f'{USER_MENU_PREFIX}close'),
@@ -177,6 +177,8 @@ async def cmd_menu(message: types.Message, state: FSMContext | None = None) -> N
     if chat_type == 'private':
         text, markup = private_hub_content()
         await message.answer(text, parse_mode='HTML', reply_markup=markup)
+        from handlers.feedback import maybe_send_feedback_nudge
+        await maybe_send_feedback_nudge(message)
         return
 
     bot_username = None

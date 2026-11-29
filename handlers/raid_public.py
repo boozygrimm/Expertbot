@@ -128,6 +128,8 @@ async def _send_raid_launcher(message: Message) -> None:
             parse_mode='HTML',
             reply_markup=_private_launch_keyboard(raid_public_launch_url()),
         )
+        from handlers.feedback import maybe_send_feedback_nudge
+        await maybe_send_feedback_nudge(message)
         return
 
     bot_username = None
