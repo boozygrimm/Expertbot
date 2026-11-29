@@ -1,0 +1,309 @@
+"""Interactive user hub (/menu and /start in private chat) for all players."""
+from __future__ import annotations
+
+import logging
+
+from aiogram import F, Router, types
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.utils.keyboard import InlineKeyboardBuilder
+
+from database import db
+from handlers.raid_public import (
+    format_leaderboard_html,
+    raid_public_launch_url,
+)
+from raid_api import CATEGORY_META, fetch_leaderboard_data
+
+router = Router()
+logger = logging.getLogger(__name__)
+
+USER_MENU_PREFIX = 'umenu:'
+
+
+class UserMenuInput(StatesGroup):
+    waiting = State()
+
+
+def private_hub_content() -> tuple[str, types.InlineKeyboardMarkup]:
+    text = (
+        '📱 <b>Эксперт · Главное меню</b>\n\n'
+        'Всё нужное — по кнопкам ниже, без запоминания команд:\n'
+        '⚔️ <b>RAID: Магия стали</b> — игра с облачным сохранением и общим топом\n'
+        '🎨 <b>Картинка</b> — генерация изображения по твоему описанию\n'
+        '🎵 <b>Музыка</b> — поиск и скачивание треков\n'
+        '🎙️ <b>Голосовые</b> — настройка расшифровки голосовых в этом чате'
+    )
+    b = InlineKeyboardBuilder()
+    b.row(types.InlineKeyboardButton(
+        text='⚔️ Играть в RAID: Магия стали',
+        web_app=types.WebAppInfo(url=raid_public_launch_url()),
+    ))
+    b.row(types.InlineKeyboardButton(
+        text='🏆 Общий топ RAID',
+        callback_data=f'{USER_MENU_PREFIX}raid_top:1',
+    ))
+    b.row(
+        types.InlineKeyboardButton(text='🎨 Нарисовать картинку', callback_data=f'{USER_MENU_PREFIX}ask:img'),
+        types.InlineKeyboardButton(text='🎵 Найти музыку', callback_data=f'{USER_MENU_PREFIX}ask:song'),
+    )
+    b.row(
+        types.InlineKeyboardButton(text='🎙️ Голосовые', callback_data=f'{USER_MENU_PREFIX}voice'),
+        types.InlineKeyboardButton(text='ℹ️ Справка', callback_data=f'{USER_MENU_PREFIX}help'),
+    )
+    b.row(types.InlineKeyboardButton(
+        text='✉️ Связь с владельцем',
+        callback_data=f'{USER_MENU_PREFIX}support',
+    ))
+    b.row(
+        types.InlineKeyboardButton(text='🔄 Обновить', callback_data=f'{USER_MENU_PREFIX}home'),
+        types.InlineKeyboardButton(text='❌ Закрыть', callback_data=f'{USER_MENU_PREFIX}close'),
+    )
+    return text, b.as_markup()
+
+
+def _group_menu_content(bot_username: str | None) -> tuple[str, types.InlineKeyboardMarkup]:
+    text = (
+        '📱 <b>Эксперт · Меню чата</b>\n\n'
+        '• <code>/raid</code> и <code>/raid_top</code> — RAID: Магия стали и общий рейтинг\n'
+        '• <code>/pole</code>, <code>/vis</code>, <code>/anachronism</code>, <code>/topgame</code> — игры чата\n'
+        '• <code>/img запрос</code>, <code>/song трек</code>, <code>/gossip</code> — картинки, музыка, сплетни\n'
+        '• <code>Экс, вопрос</code> — пообщаться с Экспертом'
+    )
+    rows: list[list[types.InlineKeyboardButton]] = []
+    if bot_username:
+        rows.append([types.InlineKeyboardButton(
+            text='⚔️ Открыть RAID в личке бота',
+            url=f'https://t.me/{bot_username}?start=raid',
+        )])
+    rows.append([types.InlineKeyboardButton(
+        text='🏆 Общий топ RAID',
+        callback_data='raid_top:1',
+    )])
+    return text, types.InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def _raid_top_markup(active_category: int) -> types.InlineKeyboardMarkup:
+    row1 = []
+    row2 = []
+    for cid, short_label, _ in CATEGORY_META:
+        label = f'• {short_label} •' if cid == active_category else short_label
+        btn = types.InlineKeyboardButton(text=label, callback_data=f'{USER_MENU_PREFIX}raid_top:{cid}')
+        if cid < 3:
+            row1.append(btn)
+        else:
+            row2.append(btn)
+    row3 = [
+        types.InlineKeyboardButton(text='‹ Главное меню', callback_data=f'{USER_MENU_PREFIX}home'),
+        types.InlineKeyboardButton(text='❌ Закрыть', callback_data=f'{USER_MENU_PREFIX}close'),
+    ]
+    return types.InlineKeyboardMarkup(inline_keyboard=[row1, row2, row3])
+
+
+async def _voice_screen_content(chat_id: int) -> tuple[str, types.InlineKeyboardMarkup]:
+    doc = await db.settings.find_one({'setting': 'auto_voice', 'chat_id': chat_id})
+    enabled = bool(doc and doc.get('value'))
+    status = 'ВКЛЮЧЕНА ✅' if enabled else 'ВЫКЛЮЧЕНА ❌'
+    text = (
+        f'🎙️ <b>Расшифровка голосовых</b>\n\n'
+        f'Сейчас публикация расшифровок в этом чате: <b>{status}</b>\n\n'
+        'Когда включено — бот автоматически присылает текстом содержание '
+        'голосовых сообщений и видеокружков.'
+    )
+    b = InlineKeyboardBuilder()
+    b.row(types.InlineKeyboardButton(
+        text='🔴 Выключить' if enabled else '🟢 Включить',
+        callback_data=f'{USER_MENU_PREFIX}voice_toggle:{"off" if enabled else "on"}',
+    ))
+    b.row(
+        types.InlineKeyboardButton(text='‹ Главное меню', callback_data=f'{USER_MENU_PREFIX}home'),
+        types.InlineKeyboardButton(text='❌ Закрыть', callback_data=f'{USER_MENU_PREFIX}close'),
+    )
+    return text, b.as_markup()
+
+
+def _help_screen_content() -> tuple[str, types.InlineKeyboardMarkup]:
+    text = (
+        'ℹ️ <b>Краткая справка</b>\n\n'
+        '<b>В личке бота:</b>\n'
+        '• Открой <code>/menu</code> — здесь все функции по кнопкам\n'
+        '• Напиши <code>Экс, вопрос</code> (или ответь на сообщение бота) — диалог с ИИ\n'
+        '• <code>/raid</code> — запуск игры RAID: Магия стали\n'
+        '• <code>/raid_top</code> — общий рейтинг игроков\n\n'
+        '<b>В группах:</b>\n'
+        '• <code>/pole</code>, <code>/vis</code>, <code>/anachronism</code> — игры чата\n'
+        '• <code>/gossip</code> — краткая сводка последних сообщений\n'
+        '• <code>/img запрос</code> — генерация картинки (2 бесплатно в день)\n'
+        '• <code>/song трек</code> — поиск музыки'
+    )
+    b = InlineKeyboardBuilder()
+    b.row(
+        types.InlineKeyboardButton(text='‹ Главное меню', callback_data=f'{USER_MENU_PREFIX}home'),
+        types.InlineKeyboardButton(text='❌ Закрыть', callback_data=f'{USER_MENU_PREFIX}close'),
+    )
+    return text, b.as_markup()
+
+
+def _support_screen_content() -> tuple[str, types.InlineKeyboardMarkup]:
+    text = (
+        '✉️ <b>Связь с владельцем</b>\n\n'
+        'Если нашёл баг, хочешь предложить идею для бота или подключить '
+        'Эксперта в свою группу — напиши владельцу напрямую.'
+    )
+    b = InlineKeyboardBuilder()
+    b.row(types.InlineKeyboardButton(text='💬 Написать @boozygrimm', url='https://t.me/boozygrimm'))
+    b.row(
+        types.InlineKeyboardButton(text='‹ Главное меню', callback_data=f'{USER_MENU_PREFIX}home'),
+        types.InlineKeyboardButton(text='❌ Закрыть', callback_data=f'{USER_MENU_PREFIX}close'),
+    )
+    return text, b.as_markup()
+
+
+async def _edit_or_send(message: types.Message, text: str, reply_markup: types.InlineKeyboardMarkup) -> None:
+    try:
+        await message.edit_text(text, parse_mode='HTML', reply_markup=reply_markup)
+    except TelegramBadRequest as exc:
+        if 'message is not modified' not in str(exc).lower():
+            await message.answer(text, parse_mode='HTML', reply_markup=reply_markup)
+
+
+@router.message(Command('menu', ignore_case=True))
+async def cmd_menu(message: types.Message, state: FSMContext | None = None) -> None:
+    if state is not None:
+        await state.clear()
+    chat_type = getattr(getattr(message, 'chat', None), 'type', None)
+    if chat_type == 'private':
+        text, markup = private_hub_content()
+        await message.answer(text, parse_mode='HTML', reply_markup=markup)
+        return
+
+    bot_username = None
+    if message.bot is not None:
+        try:
+            me = await message.bot.get_me()
+            bot_username = getattr(me, 'username', None)
+        except Exception:
+            bot_username = None
+    text, markup = _group_menu_content(bot_username)
+    await message.answer(text, parse_mode='HTML', reply_markup=markup)
+
+
+@router.message(
+    Command('start', ignore_case=True),
+    F.chat.type == 'private',
+    F.text.regexp(r'(?i)^/start(?:@[a-z0-9_]+)?\s*$'),
+)
+async def cmd_start_private_hub(message: types.Message, state: FSMContext | None = None) -> None:
+    await cmd_menu(message, state)
+
+
+@router.callback_query(F.data.startswith(USER_MENU_PREFIX))
+async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -> None:
+    if not callback.message or getattr(callback.message.chat, 'type', None) != 'private':
+        return await callback.answer('Меню доступно в личном чате с ботом.', show_alert=True)
+
+    parts = (callback.data or '').split(':')
+    op = parts[1] if len(parts) > 1 else ''
+
+    if op == 'close':
+        await state.clear()
+        await callback.answer()
+        try:
+            await callback.message.delete()
+        except Exception:
+            pass
+        return
+
+    if op == 'home':
+        await state.clear()
+        text, markup = private_hub_content()
+        await _edit_or_send(callback.message, text, markup)
+        return await callback.answer()
+
+    if op == 'cancel_input':
+        await state.clear()
+        text, markup = private_hub_content()
+        await _edit_or_send(callback.message, text, markup)
+        return await callback.answer('Отменено')
+
+    if op == 'raid_top':
+        await state.clear()
+        try:
+            cat = max(0, min(5, int(parts[2]))) if len(parts) > 2 else 1
+        except ValueError:
+            cat = 1
+        tg_id = callback.from_user.id if callback.from_user else None
+        try:
+            board = await fetch_leaderboard_data(db, cat, limit=10, tg_id=tg_id)
+        except Exception:
+            logger.exception('Не удалось загрузить общий топ RAID в /menu')
+            return await callback.answer('Не удалось загрузить рейтинг. Попробуй позже.', show_alert=False)
+        await _edit_or_send(callback.message, format_leaderboard_html(board), _raid_top_markup(cat))
+        return await callback.answer()
+
+    if op == 'voice':
+        await state.clear()
+        text, markup = await _voice_screen_content(callback.message.chat.id)
+        await _edit_or_send(callback.message, text, markup)
+        return await callback.answer()
+
+    if op == 'voice_toggle' and len(parts) == 3 and parts[2] in ('on', 'off'):
+        await state.clear()
+        new_val = parts[2] == 'on'
+        await db.settings.update_one(
+            {'setting': 'auto_voice', 'chat_id': callback.message.chat.id},
+            {'$set': {'value': new_val}},
+            upsert=True,
+        )
+        text, markup = await _voice_screen_content(callback.message.chat.id)
+        await _edit_or_send(callback.message, text, markup)
+        return await callback.answer('Включено ✅' if new_val else 'Выключено ❌')
+
+    if op == 'help':
+        await state.clear()
+        text, markup = _help_screen_content()
+        await _edit_or_send(callback.message, text, markup)
+        return await callback.answer()
+
+    if op == 'support':
+        await state.clear()
+        text, markup = _support_screen_content()
+        await _edit_or_send(callback.message, text, markup)
+        return await callback.answer()
+
+    if op == 'ask' and len(parts) == 3 and parts[2] in ('img', 'song'):
+        kind = parts[2]
+        await state.set_state(UserMenuInput.waiting)
+        await state.update_data(action=kind)
+        prompt = (
+            '🎨 <b>Генерация картинки</b>\n\n'
+            'Напиши, что нарисовать — просто обычным сообщением в ответ.\n'
+            '<i>2 бесплатные генерации в день, далее 250 очков.</i>'
+            if kind == 'img' else
+            '🎵 <b>Поиск музыки</b>\n\n'
+            'Напиши название песни или исполнителя — просто обычным сообщением в ответ.'
+        )
+        b = InlineKeyboardBuilder()
+        b.row(types.InlineKeyboardButton(text='❌ Отмена', callback_data=f'{USER_MENU_PREFIX}cancel_input'))
+        await _edit_or_send(callback.message, prompt, b.as_markup())
+        return await callback.answer()
+
+    await callback.answer('Неизвестная кнопка.', show_alert=False)
+
+
+@router.message(UserMenuInput.waiting, F.chat.type == 'private', F.text, ~F.text.startswith('/'))
+async def receive_user_menu_input(message: types.Message, state: FSMContext) -> None:
+    data = await state.get_data()
+    action = data.get('action')
+    query = (message.text or '').strip()
+    await state.clear()
+    if not query:
+        return
+    if action == 'img':
+        from handlers.image_gen import process_image_request
+        await process_image_request(message, query)
+    elif action == 'song':
+        from handlers.music import handle_music_request
+        await handle_music_request(message, query)
