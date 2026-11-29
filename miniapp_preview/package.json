@@ -3,9 +3,10 @@
   "private": true,
   "scripts": {
     "test": "node --test test.mjs integration.test.cjs",
-    "build": "python build_raid.py && python build_raid_magitech.py"
+    "build": "python build_raid_magitech.py"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "jsdom": "26.1.0"
   }
 }

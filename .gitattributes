@@ -1,5 +1,4 @@
-# Собранные страницы RAID: их не ревьюят построчно, диффы бесполезны.
-lunapark-raid.html          linguist-generated=true -diff
+# Собранная страница RAID: её не ревьюят построчно, диффы бесполезны.
 lunapark-raid-magitech.html linguist-generated=true -diff
 
 # Ассеты и медиа — бинарники, git не должен пытаться их сливать.

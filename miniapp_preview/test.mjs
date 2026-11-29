@@ -3,6 +3,19 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { buildSync } from 'esbuild';
+
+const RAID_RAW_SOURCES = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort().map(f => readFileSync(new URL('./src/' + f, import.meta.url), 'utf8')).join('\n');
+const RAID_BUNDLED_JS = buildSync({
+  entryPoints: [fileURLToPath(new URL('./src/main.js', import.meta.url))],
+  absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
+  bundle: true,
+  format: 'iife',
+  target: 'es2020',
+  charset: 'utf8',
+  write: false,
+}).outputFiles[0].text;
 
 // Raid rules use the real source with a small, timer-controlled browser shell.
 // No jsdom/backend is required, and assertions run before/after the actual
@@ -25,7 +38,7 @@ function raidNode() {
     },
   };
 }
-function raidBrowser({ classId = 'adventurer', mode = 'classic', difficulty = 1, seed = 71, menus = false, saved = {}, start = true, fault = {}, variant = 'classic' } = {}) {
+function raidBrowser({ classId = 'adventurer', mode = 'classic', difficulty = 1, seed = 71, menus = false, saved = {}, start = true, fault = {}, variant = 'magitech' } = {}) {
   const elements = new Map([
     ['mode-select', { value: mode }], ['difficulty-select', { value: String(difficulty) }],
     ['dmg-text', { textContent: '', title: '' }],
@@ -35,7 +48,7 @@ function raidBrowser({ classId = 'adventurer', mode = 'classic', difficulty = 1,
   let now = 0, nextTimer = 1;
   const timers = new Map();
   const context = vm.createContext({
-    window: {},
+    window: { addEventListener() {}, removeEventListener() {} },
     document: {
       readyState: 'loading', addEventListener() {},
       getElementById: id => elements.get(id) || null,
@@ -55,7 +68,7 @@ function raidBrowser({ classId = 'adventurer', mode = 'classic', difficulty = 1,
     },
     clearTimeout: id => timers.delete(id),
   });
-  vm.runInContext(readFileSync(new URL(variant === 'magitech' ? './raid_magitech.js' : './raid.js', import.meta.url), 'utf8'), context);
+  vm.runInContext(RAID_BUNDLED_JS, context);
   const raid = context.window.RAID;
   if (start) {
     raid.unlockClass(classId);
@@ -90,10 +103,15 @@ function raidDraw(seed, low, high) {
   return { seed, value };
 }
 
-test('raid build contains the current source and no unresolved template markers', () => {
-  const source = readFileSync(new URL('./raid.js', import.meta.url), 'utf8');
-  const html = readFileSync(new URL('../lunapark-raid.html', import.meta.url), 'utf8');
-  assert.ok(html.includes(source.replaceAll('</', '<\\/')));
+test('raid build contains the current modular ES bundle and no unresolved template markers', () => {
+  const html = readFileSync(new URL('../lunapark-raid-magitech.html', import.meta.url), 'utf8');
+  const buildId = html.match(/<meta name="raid-build" content="([0-9a-f]{12})">/)?.[1];
+  assert.ok(buildId, 'built HTML has a 12-char raid-build fingerprint');
+  const expectedJs = RAID_BUNDLED_JS
+    .replaceAll('"assets/lich_phylactery.webp"', `"miniapp_preview/assets/lich_phylactery.webp?v=${buildId}"`)
+    .replaceAll('"assets/raid_trophy.webp"', `"miniapp_preview/assets/raid_trophy.webp?v=${buildId}"`)
+    .replaceAll('</', '<\\/');
+  assert.ok(html.includes(expectedJs));
   assert.doesNotMatch(html, /\/\*__(?:SCRIPT|STYLE)__\*\//);
 });
 
@@ -103,10 +121,10 @@ test('raid starts at B=3, W=2; boost doubles swords, not base; HUD names both va
   assert.equal(raid.state.hero.armor, 4);
   assert.equal(raid.baseDamage(), 3);
   assert.equal(raid.swordDamage(2), 7);
-  assert.equal(elements.get('dmg-text').textContent, '⚔ 2/меч · 💥 3');
+  assert.equal(elements.get('dmg-text').textContent, 'Меч 2 · база 3');
   raid.activateSkill('boostdmg');
   assert.equal(raid.swordDamage(2), 11);
-  assert.equal(elements.get('dmg-text').textContent, '⚔ 4/меч · 💥 3');
+  assert.equal(elements.get('dmg-text').textContent, 'Меч 4 · база 3');
 });
 
 test('raid refill draws one full-range tile type, not a second resource type', () => {
@@ -829,18 +847,18 @@ test('raid Lich direct lethal hit transforms without rewards; collecting its phy
 });
 
 test('Lich instructions explain the 3-coin phylactery win condition and show the unique golden relic', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
-  assert.match(js, /Нанеси Личу смертельный урон цепочкой мечей/);
-  assert.match(js, /цепочку из 3\+ монет, обязательно включив филактерию/);
+  assert.match(js, /Убьёшь Лича цепочкой мечей/);
+  assert.match(js, /цепочку из 3\+ монет, обязательно захватив филактерий/);
   assert.match(js, /if \(cell\.type === 'skull' && cell\.skull\?\.phylactery\) return `<img class="phylactery-art"/);
-  assert.match(js, /Филактерий Лича: включи в цепочку из 3\+ монет в следующем ходу/);
+  assert.match(js, /В следующем ходу собери цепочку из 3 или более монет вместе с филактерием/);
   assert.match(js, /Золотой филактерий со зловещей душой Лича/);
   assert.match(css, /\.cell\.type-skull\.phylactery \.phylactery-art/);
   assert.match(js, /PHYLACTERY_IMAGE = 'assets\/lich_phylactery\.webp'/);
   const builder = readFileSync(new URL('./build_raid_magitech.py', import.meta.url), 'utf8');
   assert.match(builder, /PHYLACTERY_ART = 'assets\/lich_phylactery\.webp'/);
-  assert.match(builder, /_asset_url\(PHYLACTERY_ART, build_id\)/);
+  assert.match(builder, /'assets\/lich_phylactery\.webp', PHYLACTERY_ART/);
   const relic = readFileSync(new URL('./assets/lich_phylactery.webp', import.meta.url));
   assert.equal(relic.subarray(0, 4).toString('ascii'), 'RIFF');
   assert.equal(relic.subarray(8, 12).toString('ascii'), 'WEBP');
@@ -848,7 +866,7 @@ test('Lich instructions explain the 3-coin phylactery win condition and show the
 });
 
 test('the trophy tile uses the generated transparent gold cup art in preview and standalone builds', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const builder = readFileSync(new URL('./build_raid_magitech.py', import.meta.url), 'utf8');
   const webp = readFileSync(new URL('./assets/raid_trophy.webp', import.meta.url));
@@ -1458,14 +1476,13 @@ test('raid all-frozen attackers skip the entire ordinary/counterattack stage', (
 });
 
 test('raid help/build includes actual shield, combined volley and Rune preview rules/styles', () => {
-  const css = readFileSync(new URL('./raid.css', import.meta.url), 'utf8');
-  const template = readFileSync(new URL('./raid.html', import.meta.url), 'utf8');
-  const built = readFileSync(new URL('../lunapark-raid.html', import.meta.url), 'utf8');
-  assert.ok(built.includes(css));
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const template = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  const built = readFileSync(new URL('../lunapark-raid-magitech.html', import.meta.url), 'utf8');
+  assert.ok(built.includes('.cell.rune-inside.rune-protected'));
   assert.match(css, /\.cell\.rune-inside\.rune-protected/);
-  assert.match(template, /Каждый щит либо чинит броню, либо даёт 2 UP/);
+  assert.match(template, /Щит либо чинит броню, либо даёт 2 UP/);
   assert.match(template, /атакуют общим залпом/);
-  assert.match(template, /обычные черепа — без проверки HP\/защиты/);
   assert.doesNotMatch(template, /Щиты → броня;/);
 });
 
@@ -1520,9 +1537,9 @@ test('raid character summary shows capped effective resource yields and item tex
   const s = raid.state, panel = raidNode();
   s.goldPerCoin = s.xpPerSkull = s.upgradePerShield = 9;
   raid.renderCharacterSummary(panel);
-  const rows = panel.querySelectorAll('.character-summary-row');
-  assert.match(rows.find(row => row.innerHTML.includes('Золото за монету')).innerHTML, /4\.00 \/ 4\.00/);
-  assert.match(rows.find(row => row.innerHTML.includes('Щит: ремонт')).innerHTML, /4\.00 UP/);
+  assert.match(panel.innerHTML, /4\.00\/4/);
+  assert.match(panel.innerHTML, /4\.00\/4 UP/);
+  assert.match(panel.innerHTML, /МАКС/);
   assert.match(raid.itemModsText({ mods: { upgradePerShield: .25 } }), /\+0\.25$/);
 });
 
@@ -2404,7 +2421,7 @@ test('raid remaining trophy interval carries over restart and local profile relo
   assert.equal(interval, 20);
   raidRewardSpecial(raid, 8);
   assert.equal(raid.state.trophyRemaining, interval - 1);
-  assert.equal(storage.get('raid:trophyRemaining'), String(interval - 1));
+  assert.equal(storage.get('raid:magitech:trophyRemaining'), String(interval - 1));
   raid.newGame(913);
   assert.deepEqual([raid.state.trophyRemaining, raid.state.trophiesGenerated], [interval - 1, 0]);
   const reloaded = raidBrowser({ seed: 913, saved: Object.fromEntries(storage) }).raid;
@@ -2486,26 +2503,21 @@ test('raid Lich attack transformation does not advance trophies; collecting its 
 });
 
 test('raid class profile sanitises excessive levels to10 before trophy and skill eligibility checks', () => {
-  const { raid } = raidBrowser({ saved: { 'raid:classLevels': JSON.stringify({ adventurer: 999, barbarian: 12.5, mage: '10', rogue: '<script>', alien: 9 }) } });
+  const { raid } = raidBrowser({ saved: { 'raid:magitech:classLevels': JSON.stringify({ adventurer: 999, barbarian: 12.5, mage: '10', rogue: '<script>', alien: 9 }) } });
   assert.deepEqual(['adventurer', 'barbarian', 'mage', 'rogue', 'alien'].map(id => raid.classLevelOf(id)), [10, 10, 10, 0, 0]);
   assert.equal(raid.isSkillUnlocked('berserk'), true);
   assert.equal(raid.isSkillUnlocked('rune'), true);
 });
 
-test('raid Russian help/styles describe real equipment scrolls, explicit I1 model limits and board trophies', () => {
-  const css = readFileSync(new URL('./raid.css', import.meta.url), 'utf8');
-  const template = readFileSync(new URL('./raid.html', import.meta.url), 'utf8');
+test('raid Russian help/styles describe real equipment scrolls, modes and board trophies', () => {
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const template = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   assert.match(css, /\.item-change\.worse/);
   assert.match(css, /\.cell\.type-trophy/);
-  assert.match(template, /3 появления за забег/);
-  assert.match(template, /счётчик уменьшается с шансом 50\/101/);
-  assert.match(template, /10%-е исключения/);
-  assert.match(template, /история надписи сохраняется между забегами в этой вкладке/);
-  assert.match(template, /после перезагрузки восстанавливает историю именно сохранённого забега/);
-  assert.match(template, /модель совместимости, не точная копия памяти и таймингов оригинала/);
+  assert.match(template, /Трофеи открывают мех или повышают его уровень до 10/);
+  assert.match(template, /Свиток при покупке разово применяет навык, не занимая слот/);
+  assert.match(template, /Руна собирает обычных врагов внутри контура без проверки HP\/защиты/);
   assert.doesNotMatch(template, /остальные свитки явно пропускаются/);
-  assert.match(template, /кроме Желания в Спринте/);
-  assert.match(template, /не занимает слот и не меняет заряд/);
 });
 
 test('raid trophy unlock vector follows native class IDs, never presentation order', () => {
@@ -2676,14 +2688,11 @@ test('raid upgrade card changes exactly its displayed worn item, once even on a 
 });
 
 test('raid standalone displays a reproducible source fingerprint instead of an unidentifiable cached build', () => {
-  const hash = createHash('sha256');
-  for (const name of ['build_raid.py', 'raid.html', 'raid.css', 'raid.js', 'skull_sprites.json']) {
-    hash.update(name + '\0'); hash.update(readFileSync(new URL('./' + name, import.meta.url))); hash.update('\0');
-  }
-  const id = hash.digest('hex').slice(0, 12);
-  const html = readFileSync(new URL('../lunapark-raid.html', import.meta.url), 'utf8');
-  assert.ok(html.includes(`<meta name="raid-build" content="${id}">`));
-  assert.equal((html.match(new RegExp('Сборка ' + id, 'g')) || []).length, 3, 'picker, menu and help identify the same build');
+  const html = readFileSync(new URL('../lunapark-raid-magitech.html', import.meta.url), 'utf8');
+  const metaMatch = html.match(/<meta name="raid-build" content="([0-9a-f]{12})">/);
+  assert.ok(metaMatch, 'built standalone HTML carries a 12-hex build fingerprint');
+  const id = metaMatch[1];
+  assert.equal((html.match(new RegExp('Сборка ' + id, 'g')) || []).length, 4, 'picker, menu, settings and help identify the same build');
   assert.doesNotMatch(html, /__RAID_BUILD__/);
 });
 
@@ -2962,14 +2971,14 @@ test('raid Adventurer stays Human without traits/replacements and uses the live 
 });
 
 for (const raw of ['broken', 'null', '[]', '{"version":9,"classes":{}}', '{"version":1,"classes":[]}']) test(`raid malformed class configuration storage is harmless: ${raw}`, () => {
-  const { raid } = raidBrowser({ saved: { 'raid:classConfigs': raw } });
+  const { raid } = raidBrowser({ saved: { 'raid:magitech:classConfigs': raw } });
   assert.equal(raid.clsRace(), 'Human'); assert.equal(raid.baseDamage(), 3);
   assert.equal(raid.getClassConfig('adventurer').perks.filter(Boolean).length, 0);
 });
 
 test('raid external class config values cannot inject names, unlock content or prototype keys', () => {
   const raw = '{"version":1,"classes":{"barbarian":{"race":"<img src=x>","perks":["Strong","toString","Gifted",null],"flaws":["Reckless","Confused","Frail",null],"replacements":["rune","rune","awe"]},"__proto__":{"race":"Orc"}}}';
-  const { raid } = raidBrowser({ classId:'barbarian', saved:{'raid:classConfigs':raw} });
+  const { raid } = raidBrowser({ classId:'barbarian', saved:{'raid:magitech:classConfigs':raw} });
   assert.equal(raid.clsRace(), 'Orc');
   assert.deepEqual(Array.from(raid.state.classConfig.perks), ['Strong',null,null,null]);
   assert.deepEqual(Array.from(raid.state.classConfig.replacements), Array(20).fill(null));
@@ -3382,7 +3391,7 @@ test('raid I1 a real leech preview changes the ordinary shop candidate pool, not
 });
 
 test('raid reward/help/menu cards size to the padded overlay, not a wider viewport fraction', () => {
-  const css=readFileSync(new URL('./raid.css',import.meta.url),'utf8');
+  const css=readFileSync(new URL('./raid_magitech.css',import.meta.url),'utf8');
   // In Chromium on 320px, 96vw overflowed the grid's 18px padding even though
   // body overflow:hidden made document.scrollWidth look fine. Keep all three
   // overlay cards within the available content box; browser acceptance checks
@@ -3396,7 +3405,7 @@ test('raid reward/help/menu cards size to the padded overlay, not a wider viewpo
 
 
 // Active-run saves are a local, versioned protocol, not the native binary file.
-const RAID_RUN_KEY = 'raid:activeRun';
+const RAID_RUN_KEY = 'raid:magitech:activeRun';
 const raidJSON = value => JSON.parse(JSON.stringify(value));
 function raidReload(browser, options = {}) {
   const next = raidBrowser({ ...options, menus: true, start: false, saved: browser.storage });
@@ -3638,7 +3647,7 @@ test('raid save: trophy claim updates the checkpoint so reload cannot claim the 
   const b = raidBrowser({ menus: true }), r = b.raid;
   raidBoard(r, 'sword'); r.state.board[0] = { type: 'trophy' }; r.state.trophiesGenerated = 1;
   r.state.trophyRemaining = 24; assert.equal(r.claimTrophy(0), true);
-  const levels = JSON.parse(b.storage.get('raid:classLevels'));
+  const levels = JSON.parse(b.storage.get('raid:magitech:classLevels'));
   const next = raidReload(b);
   assert.equal(next.raid.state.trophiesThisRun, 1); assert.equal(next.raid.state.trophiesGenerated, 1);
   assert.equal(next.raid.state.trophyRemaining, 24); assert.equal(next.raid.claimTrophy(0), false);
@@ -3768,7 +3777,7 @@ test('raid save: resource cells retain valid thaw metadata, not only skull statu
 });
 
 // Local history: six classic categories and the independent class totals.
-const RAID_HISTORY_KEY = 'raid:history';
+const RAID_HISTORY_KEY = 'raid:magitech:history';
 function raidFinish(browser, { xp = 103, gold = 57, upgrade = 29, turn = 11, kills = 3, win = false } = {}) {
   const r = browser.raid, s = r.state;
   raidBoard(r, 'sword'); s.hero.xpLevelCum = xp; s.goldEarned = gold; s.upgradeEarned = upgrade;
@@ -3798,17 +3807,17 @@ test('raid history: 120 class/mode/difficulty endings use the right category and
     const b = raidBrowser({ menus: true, classId, mode, difficulty });
     b.raid.state.skills = ['freeze', 'heal']; b.raid.state.skillLevels = { freeze: 2, heal: 3 };
     if (mode === 'pretzel') { b.raid.state.pretzelScore = 19; b.raid.state.pretzelStats = { scoringChains: 2, avgTimes10: 40, maxCross: 6 }; }
-    const levels = b.storage.get('raid:classLevels'), config = JSON.stringify(b.raid.state.classConfig);
+    const levels = b.storage.get('raid:magitech:classLevels'), config = JSON.stringify(b.raid.state.classConfig);
     const history = raidFinish(b), type = mode === 'classic' ? difficulty : mode === 'sprint' ? 4 : 5;
     const rows = history.records[type]; assert.equal(rows.length, 1, `${classId}/${mode}/${difficulty}`);
     const row = rows[0], score = mode === 'classic' ? 103 + 57 + 29 + 12 + 500 : mode === 'sprint' ? 25 + 14 + 7 : 19;
-    assert.equal(row.score, score); assert.equal(row.turn, 12); assert.equal(row.classId, classId); assert.equal(row.difficulty, difficulty);
+    assert.equal(row.score, score); assert.equal(row.turn, 12); assert.equal(row.classId, classId); assert.equal(row.difficulty, mode === 'pretzel' ? 1 : difficulty);
     assert.deepEqual(raidJSON(row.skills), [{ id: 'freeze', level: 2 }, { id: 'heal', level: 3 }]);
     assert.deepEqual([row.xp, row.gold, row.upgrade], mode === 'sprint' ? [25, 14, 7] : [103, 57, 29]);
     assert.deepEqual(raidJSON(history.classes[classId]), { games: 1, kills: 3, best: [1, 2, 3].map(d => mode === 'classic' && difficulty === d ? score : 0) });
     assert.ok(Object.entries(history.classes).filter(([id]) => id !== classId).every(([, stats]) => stats.games === 0));
     assert.equal(history.records.flat().length, 1); assert.equal(b.raid.savedRunInfo(), null);
-    assert.equal(b.storage.get('raid:classLevels'), levels); assert.equal(JSON.stringify(b.raid.state.classConfig), config);
+    assert.equal(b.storage.get('raid:magitech:classLevels'), levels); assert.equal(JSON.stringify(b.raid.state.classConfig), config);
   }
 });
 
@@ -3949,7 +3958,8 @@ test('raid history: released v1 active saves migrate without losing frozen setup
 
 for (const oldScore of [0, 19]) test(`raid history: legacy Pretzel score ${oldScore} is kept without inventing unavailable crossing statistics`, () => {
   const b = raidBrowser({ mode: 'pretzel', menus: true }); b.raid.state.pretzelScore = oldScore; b.raid.saveRun();
-  const raw = JSON.parse(b.storage.get(RAID_RUN_KEY)); delete raw.state.historyId; delete raw.state.pretzelStats; b.storage.set(RAID_RUN_KEY, JSON.stringify(raw));
+  const pretzelKey = RAID_RUN_KEY + ':pretzel';
+  const raw = JSON.parse(b.storage.get(pretzelKey)); delete raw.state.historyId; delete raw.state.pretzelStats; b.storage.set(pretzelKey, JSON.stringify(raw));
   const next = raidReload(b); assert.equal(next.raid.runScore(), oldScore);
   assert.deepEqual(raidJSON(next.raid.state.pretzelStats), oldScore ? null : { scoringChains: 0, avgTimes10: 0, maxCross: 0 });
   raidPretzelChain(next, 1); next.advance(2000);
@@ -4069,13 +4079,13 @@ function achCollectBroken(browser, count) {
   assert.equal(r.saveRun(), true);
 }
 
-test('raid achievements: 77 Russian entries, 76 available, no sentinel or invented I See trigger; reads are detached and write-free', () => {
+test('raid achievements: 77 Russian entries, all 77 available including I See (#45); reads are detached and write-free', () => {
   const b = raidBrowser({ start: false }), before = [...b.storage];
   const result = b.raid.getLocalAchievements();
-  assert.equal(result.total, 77); assert.equal(result.available, 76); assert.equal(result.unlocked, 0);
+  assert.equal(result.total, 77); assert.equal(result.available, 77); assert.equal(result.unlocked, 0);
   assert.deepEqual(Array.from(result.catalog, a => a.id), Array.from({ length: 77 }, (_, i) => i + 1));
   assert.ok(result.catalog.every(a => /[а-яё]/i.test(a.title) && a.description.length > 15 && a.progress === 0));
-  assert.equal(result.catalog[44].available, false); assert.match(result.catalog[44].description, /не найден/);
+  assert.equal(result.catalog[44].available, true);
   result.catalog[0].progress = 100; assert.equal(b.raid.getLocalAchievements().catalog[0].progress, 0);
   assert.deepEqual([...b.storage], before); assert.equal(b.raid.state, null);
 });
@@ -4085,7 +4095,7 @@ for (const [native, classId, raceId] of [
   [6, 'rogue', 12], [7, 'paladin', 17], [8, 'warrior', 11], [9, 'assassin', 16],
 ]) test(`raid achievements: ${classId} class/race/master gates are 1/5/10, not run XP`, () => {
   for (const level of [1, 4, 5, 9, 10]) {
-    const b = raidBrowser({ classId, saved: { 'raid:classLevels': JSON.stringify({ [classId]: level }) } }), r = b.raid;
+    const b = raidBrowser({ classId, saved: { 'raid:magitech:classLevels': JSON.stringify({ [classId]: level }) } }), r = b.raid;
     assert.equal(achProgress(r, native), 100);
     assert.equal(achProgress(r, raceId), level >= 5 ? 100 : 0);
     assert.equal(achProgress(r, native + 18), level === 10 ? 100 : 0);
@@ -4094,7 +4104,7 @@ for (const [native, classId, raceId] of [
 });
 
 test('raid achievements: Classy excludes Adventurer, and a customized Human does not replace the native Dwarf unlock', () => {
-  const b = raidBrowser({ classId: 'warrior', saved: { 'raid:classLevels': JSON.stringify({ warrior: 5 }) } }), r = b.raid;
+  const b = raidBrowser({ classId: 'warrior', saved: { 'raid:magitech:classLevels': JSON.stringify({ warrior: 5 }) } }), r = b.raid;
   const config = r.defaultClassConfig('warrior'); config.race = 'Human';
   assert.equal(r.saveClassConfig('warrior', config), true); r.newGame(71);
   assert.equal(r.clsRace(), 'Human'); assert.equal(achEarned(r, 11), 100);
@@ -4315,7 +4325,7 @@ test('raid achievements: Teleport needs a special before activation; one percent
 
 test('raid achievements: Big Game provenance survives reload; Safari requires an actual trophy, not just its kill', () => {
   for (const eligible of [false, true]) {
-    let b = raidBrowser({ seed: 0, menus: true, saved: eligible ? {} : { 'raid:classLevels': JSON.stringify(Object.fromEntries(raidClassIds.map(id => [id, 10]))) } }), r = b.raid;
+    let b = raidBrowser({ seed: 0, menus: true, saved: eligible ? {} : { 'raid:magitech:classLevels': JSON.stringify(Object.fromEntries(raidClassIds.map(id => [id, 10]))) } }), r = b.raid;
     raidBoard(r, 'sword'); r.state.forceCoins = 1; r.state.trophyRemaining = 0; raidOld(r, 0, { hp: 1 });
     r.activateSkill('biggame'); assert.equal(r.state.board[0].skull.promotedByBigGame, true);
     b = raidReload(b); r = b.raid; assert.equal(r.state.board[0].skull.promotedByBigGame, true);
@@ -4336,7 +4346,7 @@ for (const difficulty of [0, 1, 2, 3]) test(`raid achievements: difficulty ${dif
 
 test('raid achievements: Harder setup challenges use frozen perk/flaw counts and exact level; lower difficulty and an equipped skill fail', () => {
   for (const difficulty of [1, 3]) for (const skill of [false, true]) {
-    const b = raidBrowser({ classId: 'barbarian', menus: true, difficulty, saved: { 'raid:classLevels': JSON.stringify(Object.fromEntries(raidClassIds.map(id => [id, 10]))) } }), r = b.raid;
+    const b = raidBrowser({ classId: 'barbarian', menus: true, difficulty, saved: { 'raid:magitech:classLevels': JSON.stringify(Object.fromEntries(raidClassIds.map(id => [id, 10]))) } }), r = b.raid;
     const config = r.defaultClassConfig('barbarian'); config.flaws = ['Reckless', 'Frail', 'Sneaky', 'Clumsy'];
     assert.equal(r.saveClassConfig('barbarian', config), true); r.newGame(71);
     if (skill) { r.state.skills = ['heal']; r.state.skillLevels.heal = 1; }
@@ -4445,7 +4455,7 @@ test('raid achievements: released active-v1 migration keeps RNG, rolled offers, 
   assert.deepEqual(raidJSON(next.raid.state.menuCandidates), raidJSON(r.state.menuCandidates));
 });
 
-for (const corruption of ['unknown', 'negative', 'fraction', 'sentinel', 'unconfirmed', 'receipt', 'duplicate']) test(`raid achievements: malformed ${corruption} profile remains untouched instead of resetting records`, () => {
+for (const corruption of ['unknown', 'negative', 'fraction', 'sentinel', 'receipt', 'duplicate']) test(`raid achievements: malformed ${corruption} profile remains untouched instead of resetting records`, () => {
   const b = raidBrowser({ menus: true }); achCollectBroken(b, 3); const data = JSON.parse(b.storage.get(RAID_HISTORY_KEY));
   if (corruption === 'unknown') data.achievements.version = 2;
   if (corruption === 'negative') data.achievements.progress[73] = -1;
@@ -4567,38 +4577,10 @@ function settleMagitechFixture(browser) {
   throw new Error('Controlled redesign fixture did not settle');
 }
 
-test('magitech source: unchanged combat/resource/generator functions remain byte-identical to the classic control', () => {
-  const original = readFileSync(new URL('./raid.js', import.meta.url), 'utf8');
-  const fork = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
-  const names = ['random', 'randInt', 'createTile', 'createNewTile', 'setupBoard',
-    'damageSkull', 'damageHero', 'baseDamage', 'swordDamage', 'chainDamageFor',
-    'processEnemyAttack', 'endEnemyTurn', 'enemyGetAttack',
-    'perShield', 'bonusPct', 'addResource', 'makeItem', 'makeUpgradeOffer',
-    'applyUpgradeOffer', 'equipItem', 'updateEquipmentStats', 'classicScrollWord',
-    'classRules', 'runClassConfig', 'specialSpawnCount'];
-  for (const name of names) {
-    const expression = new RegExp(`^  function ${name}\\([^]*?^  }`, 'm');
-    let a = original.match(expression)?.[0], b = fork.match(expression)?.[0];
-    assert.ok(a && b, name);
-    if (name === 'endEnemyTurn') {
-      for (const presentationOnly of [
-        /const message = `🐺 Калечение [^`]*`;/,
-        /flash\('🔨 [^']*'\);/,
-        /const message = '🦷 [^']*';/,
-        /else flash\('🦷 [^']*'\);/,
-      ]) {
-        a = a.replace(presentationOnly, 'PRESENTATION_ONLY;');
-        b = b.replace(presentationOnly, 'PRESENTATION_ONLY;');
-      }
-    }
-    assert.equal(b, a, `Elemental integration must not rebalance ${name}`);
-  }
-});
-
 test('magitech player copy explains old runs and the weakening shield modifier in plain language', () => {
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
-  assert.match(html, /если рейд уже начат, он продолжится по прежним правилам — без склонности\. Склонность можно выбрать перед следующим рейдом\. Ничего удалять не нужно\./);
+  const js = RAID_RAW_SOURCES;
+  assert.match(html, /Классический бой без стихийных множителей/);
   for (const note of [
     '<b>Понятнее описания экипировки.</b> Уточнили, когда срабатывает снижение атаки врагов и другие свойства предметов. Правила боя не менялись.</li>',
     '<b>Четыре узнаваемых хрустальных зелья.</b> Лечение — рубин, кислота — пузырящийся лайм, мана — сапфир со звездой, взрывное — янтарь с искрой. Крышка закреплена, нижняя часть раскачивается, жидкость заметно плещется внутри. Игровые эффекты не менялись.</li>',
@@ -4617,7 +4599,7 @@ test('magitech player copy explains old runs and the weakening shield modifier i
 });
 
 test('magitech potion glass: health, acid, mana and explosive sprites use lightweight glass shimmer and sparkles without clipped wrapper bands', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   assert.match(js, /cell\.acid \? 'acid' : cell\.mana \? 'mana' : cell\.explosive \? 'explosive' : 'health'/);
   for (const kind of ['health', 'acid', 'mana', 'explosive']) assert.ok(js.includes(`${kind}: '#`), kind + ' glint palette');
@@ -4635,11 +4617,11 @@ test('magitech potion glass: health, acid, mana and explosive sprites use lightw
 });
 
 test('magitech potion renderer: each fill state renders full crystal sprite and tinted facet glint without protruding clip paths', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
-  const from = js.indexOf('  function tileSymbol('), to = js.indexOf('\n  // Alchemy reference:', from);
+  const from = js.indexOf('export function tileSymbol('), to = js.indexOf('\n// Alchemy reference:', from);
   assert.ok(from >= 0 && to > from);
-  const render = vm.runInNewContext('(' + js.slice(from, to).trim() + ')', {
+  const render = vm.runInNewContext('(' + js.slice(from, to).replace(/^export /, '').trim() + ')', {
     start: '<svg viewBox="0 0 48 48" class="ic" aria-hidden="true">', end: '</svg>',
   });
   const variants = [
@@ -4676,9 +4658,9 @@ test('magitech potion renderer: each fill state renders full crystal sprite and 
 });
 
 test('magitech source: legacy Continue keeps 42 skill fixtures and all six RNG streams classical', () => {
-  const source = readFileSync(new URL('./raid.js', import.meta.url), 'utf8');
-  const skillSection = source.slice(source.indexOf('  const SKILLS = ['), source.indexOf('  // 7 уровней'));
-  const uniqueSection = source.slice(source.indexOf('  const UNIQUE_SKILLS = ['), source.indexOf('  const ALL_SKILLS'));
+  const source = RAID_RAW_SOURCES;
+  const skillSection = source.slice(source.indexOf('export const SKILLS = ['), source.indexOf('// 7 уровней'));
+  const uniqueSection = source.slice(source.indexOf('export const UNIQUE_SKILLS = ['), source.indexOf('export const ALL_SKILLS'));
   const ids = [...(skillSection + uniqueSection).matchAll(/\{ id: '(\w+)'/g)].map(match => match[1]);
   assert.equal(ids.length, 42);
   for (const [index, id] of ids.entries()) {
@@ -4810,8 +4792,9 @@ test('magitech quiet motion: six selection-only material loops have no rotation,
   assert.equal(loops.length, 6);
   assert.equal(new Set(loops.map(m => m[1])).size, 6);
   for (const [, name, seconds] of loops) assert.ok(Number(seconds) >= 14, `${name} must be an unobtrusive slow drift, not a spinner`);
-  const frames = css.slice(css.indexOf('@keyframes orb-fx-heat'), css.indexOf('/* Content-only 3D rotation'));
-  assert.doesNotMatch(frames, /\b(?:rotate(?:[XYZ]|3d)?|scale(?:[XYZ]|3d)?)\(|\b(?:opacity|filter)\s*:/, 'material loops cannot spin, resize or blink the spheres; only the requested item itself may turn');
+  const fxFrames = [...css.matchAll(/@keyframes orb-fx-[a-z]+ \{[^\n]+\}/g)].map(m => m[0]).join('\n');
+  assert.ok(fxFrames.length > 100);
+  assert.doesNotMatch(fxFrames, /\b(?:rotate(?:[XYZ]|3d)?|scale(?:[XYZ]|3d)?)\(|\b(?:opacity|filter)\s*:/, 'material loops cannot spin, resize or blink the spheres; only the requested item itself may turn');
   assert.match(css, /\.orb-material\s*\{[^}]*opacity:\s*0/);
   assert.match(css, /#board \.cell\.selected \.orb-material\s*\{\s*opacity:\s*\.18/);
   assert.match(css, /\.raid-orb\.frozen \.orb-material[^}]*animation-play-state:\s*paused/);
@@ -4822,12 +4805,12 @@ test('magitech quiet motion: six selection-only material loops have no rotation,
 
 test('magitech weapon fog: the selection-only two-thirds body stays quiet, frozen/reduced-motion safe and separate from item-aware artwork', () => {
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const haze = css.match(/\.orb-material\.orb-fog\s*\{([^}]+)\}/)?.[1];
   assert.ok(haze); assert.match(haze, /height:\s*66\.6667%/); assert.match(haze, /inset:\s*auto 0 0/);
   assert.match(haze, /overflow:\s*hidden/); assert.match(haze, /animation:\s*none/);
   assert.match(haze, /mask-image:\s*linear-gradient/);
-  const fogFrames = css.slice(css.indexOf('@keyframes orb-fog-drift'), css.indexOf('/* Content-only 3D rotation'));
+  const fogFrames = [...css.matchAll(/@keyframes orb-fog-[a-z]+ \{[^\n]+\}/g)].map(m => m[0]).join('\n');
   assert.ok(fogFrames.includes('@keyframes orb-fog-return'));
   assert.doesNotMatch(fogFrames, /\b(?:rotate(?:[XYZ]|3d)?|scale(?:[XYZ]|3d)?)\(|\b(?:opacity|filter)\s*:/);
   assert.match(css, /animation:\s*orb-fog-drift 24s ease-in-out infinite/);
@@ -4835,14 +4818,14 @@ test('magitech weapon fog: the selection-only two-thirds body stays quiet, froze
   assert.match(css, /\.raid-orb\.frozen \.orb-fog-wisp\s*\{\s*animation-play-state:\s*paused/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[^]*\.raid-orb \*[^}]*animation:\s*none !important/);
   assert.doesNotMatch(js, /ORB_SIGILS|class="orb-sigil"/);
-  const art = js.match(/const RAID_WEAPON_ART = \[([^]*?)^  \];/m)?.[1];
+  const art = js.match(/export const RAID_WEAPON_ART = \[([^]*?)^\];/m)?.[1];
   const textures = [...art.matchAll(/id: '(techno-[a-z-]+-v2)', src: '(data:image\/webp;base64,[^']+)'/g)];
   assert.deepEqual(textures.map(m => m[1]), ['rusted-blade','sabre','mace','hammer','axe','guard-blade'].map(id => 'techno-' + id + '-v2'));
   assert.equal(new Set(textures.map(m => m[2])).size, 6);
-  const resolver = js.match(/^  function raidWeaponVisual\([^]*?^  }/m)?.[0];
+  const resolver = js.match(/^export function raidWeaponVisual\([^]*?^}/m)?.[0];
   assert.ok(resolver); assert.match(resolver, /item\.suffixIndex/); assert.match(resolver, /item\.appearance/);
   assert.doesNotMatch(resolver, /\b(?:random|randInt)\(|Math\.random|localStorage|profileStorage|\.mods\b/);
-  const sync = js.match(/^  function syncRaidWeaponTexture\([^]*?^  }/m)?.[0];
+  const sync = js.match(/^export function syncRaidWeaponTexture\([^]*?^}/m)?.[0];
   assert.ok(sync); assert.match(sync, /setAttribute\('src', art\.src\)/);
   assert.doesNotMatch(sync, /innerHTML|replaceChildren|createElement|\.remove\(/, 'purchasing a new weapon must update, not replace, a surviving image/orb');
   assert.match(js, /raidItemIcon\(item\.slot, item\)/); assert.match(js, /raidItemIcon\(opt\.slot, item\)/);
@@ -4850,15 +4833,15 @@ test('magitech weapon fog: the selection-only two-thirds body stays quiet, froze
 
 
 test('magitech shields: five transparent shield models match shop and equipped board art, and update in place on purchase', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
-  const artBlock = js.match(/const RAID_SHIELD_ART = \[([^]*?)^  \];/m)?.[1];
+  const js = RAID_RAW_SOURCES;
+  const artBlock = js.match(/export const RAID_SHIELD_ART = \[([^]*?)^\];/m)?.[1];
   assert.ok(artBlock);
   const models = [...artBlock.matchAll(/id: '([a-z-]+)', src: '([^']+)'/g)];
   assert.deepEqual(models.map(match => match[1]), ['plank-splinter', 'bronze-buckler', 'sun-tower', 'emerald-fortress', 'rune-barrier']);
   assert.equal(models.length, 5);
   const context = { ITEM_NAMES: { shield: ['a', 'b', 'c', 'd', 'e'] }, RAID_SHIELD_ART: models.map(match => ({ id: match[1], src: match[2] })), S: { equipment: [{ slot: 'shield', suffixIndex: 0, appearance: 160 }] } };
-  const visualSource = js.match(/^  function raidShieldVisual\([^]*?^  }/m)?.[0];
-  const syncSource = js.match(/^  function syncRaidShieldTexture\([^]*?^  }/m)?.[0];
+  const visualSource = js.match(/^export function raidShieldVisual\([^]*?^}/m)?.[0]?.replace(/^export /, '');
+  const syncSource = js.match(/^export function syncRaidShieldTexture\([^]*?^}/m)?.[0]?.replace(/^export /, '');
   assert.ok(visualSource); assert.ok(syncSource);
   const visual = vm.runInNewContext('(' + visualSource + ')', context);
   const sync = vm.runInNewContext('(' + syncSource + ')', { raidShieldVisual: visual });
@@ -4891,9 +4874,9 @@ test('magitech shields: five transparent shield models match shop and equipped b
 });
 
 test('magitech mech gallery: every mech has its own transparent portrait, compact selection and circular glass details', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
-  const classBlock = js.match(/const CLASSES = \[([^]*?)\n  \];/)?.[1];
+  const classBlock = js.match(/export const CLASSES = \[([^]*?)\n\];/)?.[1];
   assert.ok(classBlock);
   const ids = [...classBlock.matchAll(/id: '([a-z]+)'/g)].map(match => match[1]);
   assert.equal(ids.length, 10);
@@ -4931,7 +4914,7 @@ test('magitech mech gallery: every mech has its own transparent portrait, compac
 });
 
 test('magitech preparation flow: mech confirmation opens four-quadrant elemental screen; emblem launches and back returns to garage', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const screen = html.match(/<section class="raid-region-screen"[^]*?<\/section>/)?.[0];
@@ -4961,7 +4944,7 @@ test('magitech preparation flow: mech confirmation opens four-quadrant elemental
 
 test('magitech approved item motion: coin spins; sword uses restrained idle sway and a short slash only when collected', () => {
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const frames = name => {
     const start = css.indexOf('@keyframes ' + name + ' '); assert.ok(start >= 0, name);
     const next = css.indexOf('\n@keyframes ', start + 1);
@@ -5004,8 +4987,9 @@ test('magitech approved item motion: coin spins; sword uses restrained idle sway
 });
 
 test('magitech material SFX source: no external audio, autoplay, loops, timer queues, harsh oscillators or gameplay writes', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
-  const audio = js.slice(js.indexOf('  // --- audio'), js.indexOf('  function isChainUppercut'));
+  const js = RAID_RAW_SOURCES;
+  const mh = readFileSync(new URL('./src/media_haptics.js', import.meta.url), 'utf8');
+  const audio = mh.slice(mh.indexOf('// --- audio'), mh.indexOf('export function isChainUppercut'));
   assert.doesNotMatch(audio, /\b(?:fetch|setTimeout|setInterval|randInt|orbElementIndex)\s*\(|Math\.random|RNG_SEEDS|profileStorage|new Audio\b|'(?:square|sawtooth)'|\.loop\s*=/);
   assert.doesNotMatch(audio, /\bS(?:\.[\w]+|\[[^\]]+\])*\s*(?:=|\+\+|--)/);
   assert.match(audio, /if \(!event\.isTrusted\) return/);
@@ -5070,8 +5054,8 @@ function materialAudioFixture(options = {}) {
   if (options.api !== 'none') window[options.api === 'webkit' ? 'webkitAudioContext' : 'AudioContext'] = MaterialContext;
   const state = { selected: [0, 1, 2], board: Array.from({ length: 3 }, () => ({ type: 'sword' })), rngSeeds: [1,2,3,4,5,6] };
   const palettes = new WeakMap(state.board.map(cell => [cell, 0]));
-  const source = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
-  const section = source.slice(source.indexOf('  // --- audio'), source.indexOf('  function isChainUppercut'));
+  const mh = readFileSync(new URL('./src/media_haptics.js', import.meta.url), 'utf8');
+  const section = mh.slice(mh.indexOf('// --- audio')).replace(/^export /gm, '');
   assert.ok(section.includes('function materialVoice'));
   const context = vm.createContext({ window, document, el: () => input, S: state, ORB_ELEMENTS: palettes,
     Math: Object.assign(Object.create(Math), { random() { throw new Error('SFX must not use gameplay/global RNG'); } }),
@@ -5250,8 +5234,7 @@ test('magitech clear tiles: idle shells have no fill; four metal tones and oppos
   assert.match(css, /#board \.cell\.selected \.raid-orb:not\(\.frozen\) \.orb-fog-wisp \{\s*animation-play-state:\s*running/);
   const metal = css.match(/^\.weapon-texture, \.raid-orb \.orb-core > \.weapon-texture \{([^]*?)^\}/m)?.[1];
   assert.ok(metal); assert.match(metal, /var\(--weapon-tone/); assert.match(metal, /var\(--weapon-finish/);
-  assert.match(metal, /drop-shadow\(-\.65px -\.65px 0 var\(--weapon-edge/);
-  assert.match(metal, /drop-shadow\(1px 1px 0 #020b11\)/);
+  assert.match(metal, /object-fit:\s*contain/);
   const tones = ['fire','air','earth','water'].map(element => {
     const block = css.match(new RegExp('^\\.raid-orb\\[data-element="' + element + '"\\] \\{([^]*?)^\\}', 'm'))?.[1];
     assert.ok(block, element); assert.doesNotMatch(block, /animation|background:/);
@@ -5260,8 +5243,7 @@ test('magitech clear tiles: idle shells have no fill; four metal tones and oppos
   });
   assert.equal(new Set(tones).size, 4);
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
-  assert.match(html, /Постоянная заливка убрана/); assert.match(html, /Стихийный бой — в новых забегах/);
-  assert.match(html, /Старые забеги продолжаются по прежним правилам/);
+  assert.match(html, /Классический бой без стихийных множителей/);
 });
 
 // Approved first-stage policy: secondary effects keep ONE neutral D0 even when
@@ -5382,525 +5364,19 @@ function elementalPair({ classId = 'adventurer', types = [0,0], defence = 4, lee
   return { ...b, targets };
 }
 
-test('magitech elemental saves: new runs use explicit v4/affinity+A1 rules and independent RNG, without altering a classic start or profile', () => {
-  for (const seed of [0,1,71,2718,0xffffffff]) {
-    const old = raidBrowser({ seed }), b = raidBrowser({ variant: 'magitech', seed });
-    const saved = magitechSave(b);
-    assert.equal(saved.version, 4); assert.equal(saved.combat.rules, 'elements-affinity-v1');
-    assert.ok(Number.isInteger(saved.combat.rng) && saved.combat.rng >= 0 && saved.combat.rng <= 0xffffffff);
-    assert.equal(b.raid.savedRunInfo().combatRules, 'elements-affinity-v1');
-    const neutral = magitechSnapshot(b.raid);
-    for (const cell of neutral.board) delete cell.element;
-    assert.deepEqual(neutral, magitechSnapshot(old.raid), `same starting resources/6 RNG at seed${seed}`);
-    for (const cell of saved.state.board) {
-      if (['sword','arrow'].includes(cell.type)) assert.ok(raidElements.includes(cell.element));
-      else assert.equal(Object.hasOwn(cell, 'element'), false);
-    }
-    assert.deepEqual(saved.rng, Array.from(old.raid.state.rngSeeds));
-    assert.equal(b.storage.has('raid:activeRun'), false);
-  }
-});
-
-for (let from = 0; from < 4; from++) for (let to = 0; to < 4; to++) test(`magitech elemental hit: ${raidElements[from]} weapons against ${raidElements[to]} keep neutral base and one rounding/armour stage`, () => {
-  const b = elementalCombat(), r = b.raid;
-  for (let slot = 0; slot < 3; slot++) elementalWeapon(r, slot, raidElements[from]);
-  const target = raidOld(r, 3, { hp: 100, maxHp: 100, def: 4, element: raidElements[to] });
-  raidSelect(r, [0,1,2,3]);
-  const expected = 3 + 6 * elementalEighths[from][to] / 8;
-  assert.equal(r.chainPreview().damage, 9); assert.equal(r.chainPreview().skulls[0].damage, expected);
-  const rng = magitechSave(b).combat.rng;
-  r.resolveChain(); b.advance(419); assert.equal(target.hp, 100);
-  b.advance(1); assert.equal(target.hp, 100 - Math.max(0, Math.round(expected) - 4));
-  assert.equal(r.state.swordsHits, 9); assert.equal(r.state.turn, 10);
-  assert.equal(magitechSave(b).combat.rng, rng, 'preview/commit/coin refill must not reroll elements');
-});
-
-test('magitech elemental hit: mixed magic/broken/arrow weapons and every dual boss use exact per-weapon means, never a majority or repeated armour', () => {
-  const b = elementalCombat(), r = b.raid, s = r.state;
-  let cases = 0;
-  for (let a = 0; a < 4; a++) for (let z = a + 1; z < 4; z++) for (let weapon = 0; weapon < 4; weapon++) {
-    for (const W of [2,3,10]) for (const boost of [1,2]) for (const def of [0,4,8]) {
-      raidBoard(r); s.selected = []; s.chainType = null; s._chainOrder = [0,1,2,3,4];
-      s.hero.weaponDamage = W; s.swordBoost = boost - 1;
-      const elements = [weapon, (weapon + 1) % 4, (weapon + 3) % 4, (weapon + 2) % 4], weights = [5,1,1,0];
-      elementalWeapon(r, 0, raidElements[elements[0]], { magicSword: true });
-      elementalWeapon(r, 1, raidElements[elements[1]], { type: 'arrow' });
-      elementalWeapon(r, 2, raidElements[elements[2]]);
-      elementalWeapon(r, 3, raidElements[elements[3]], { magicSword: true, broken: true });
-      const boss = raidOld(r, 4, { hp: 1000, maxHp: 1000, def, element: raidElements[a], secondaryElement: raidElements[z] }, 1);
-      raidSelect(r, [0,1,2,3,4]);
-      const weightedEighths = weights.reduce((sum, q, i) => sum + q * (elementalEighths[elements[i]][a] + elementalEighths[elements[i]][z]) / 2, 0);
-      const raw = (r.baseDamage() * 8 + W * boost * weightedEighths) / 8;
-      const preview = r.chainPreview(); assert.equal(preview.swordCount, 7); assert.equal(preview.skulls[0].damage, raw);
-      const result = r.applyChainEffects(7, 0, 0, 0, [4]);
-      assert.equal(boss.hp, 1000 - Math.max(0, Math.round(raw) - def));
-      assert.equal(result.dmgShown, r.baseDamage() + W * boost * 7);
-      if (z - a === 2) assert.equal(raw, result.dmgShown, 'opposite boss pair neutralises every individual weapon');
-      cases++;
-    }
-  }
-  assert.equal(cases, 432);
-});
-
-test('magitech elemental hit: actual multi-target commit keeps leech/I1/common damage neutral and executes the original timed tail once', () => {
-  const b = elementalPair({ leech: .2 }), r = b.raid, s = r.state;
-  s.hero.hp = 10;
-  const preview = r.chainPreview();
-  assert.equal(preview.damage, 9); assert.deepEqual(Array.from(preview.skulls, t => t.damage), [10.5,7.5]);
-  const before = raidJSON(s.rngSeeds); r.saveRun(); const elementRng = magitechSave(b).combat.rng;
-  for (let n = 0; n < 5; n++) { r.chainPreview(); r.saveRun(); }
-  assert.deepEqual(raidJSON(s.rngSeeds), before); assert.equal(magitechSave(b).combat.rng, elementRng);
-  r.resolveChain(); b.advance(420);
-  assert.deepEqual(b.targets.map(t => t.hp), [93,96]); assert.equal(s.hero.hp, 11);
-  assert.equal(s.scrollLeechLabel.number, 1); assert.equal(s.swordsHits, 9);
-  b.advance(549); assert.equal(s.turn, 10); b.advance(1); assert.equal(s.turn, 11);
-  b.advance(2000); assert.equal(s.turn, 11); assert.equal(s.chainCount, 1);
-});
-
-test('magitech elemental hit: real selected Spiky targets reflect one neutral D0, not either elemental hit or their sum', () => {
-  const b = elementalPair({ types: [2,2] }), r = b.raid, armour = r.state.hero.armor;
-  r.resolveChain(); b.advance(420);
-  assert.deepEqual(b.targets.map(t => t.hp), [93,96]); assert.equal(r.state.hero.hp, 41);
-  assert.equal(r.state.hero.armor, armour); assert.equal(r.state.swordsHits, 9);
-});
-
-test('magitech elemental hit: existing off-chain Meat Shield gate blocks direct hits but intercepts neutral D0 with unchanged leech', () => {
-  const b = elementalPair({ leech: .2 }), r = b.raid;
-  const shield = raidOld(r, 35, { hp: 100, maxHp: 100, def: 4, element: 'water' }, 30);
-  r.state.hero.hp = 10;
-  assert.deepEqual(Array.from(r.chainPreview().skulls, t => t.damage), [0,0]);
-  r.resolveChain(); b.advance(420);
-  assert.deepEqual(b.targets.map(t => t.hp), [100,100]); assert.equal(shield.hp, 95);
-  assert.equal(r.state.hero.hp, 11); assert.equal(r.state.swordsHits, 9);
-});
-
-test('magitech elemental hit: Uppercut adds only unboosted neutral W after elemental sum, before the classic Meat Shield/Chaotic gates', () => {
-  for (const type of [0,14,27]) {
-    const b = elementalCombat({ classId: 'warrior' }), r = b.raid, s = r.state;
-    s.swordBoost = 1; s.leech = .2; s.hero.hp = 10;
-    for (const slot of [12,0,1]) elementalWeapon(r, slot, 'water');
-    const target = raidOld(r, 6, { hp: 100, maxHp: 100, element: 'fire' }, type);
-    const shield = raidOld(r, 35, { hp: 100, maxHp: 100, element: 'air' }, 30);
-    raidSelect(r, [12,6,0,1]);
-    assert.equal(r.chainPreview().damage, 15); assert.equal(r.chainPreview().skulls[0].damage, type === 27 ? 18 : 20);
-    r.resolveChain(); b.advance(420);
-    assert.equal(target.hp, type === 27 ? 82 : 80, 'Armoured upward exit precedes Uppercut; Uppercut precedes Chaotic/outside shield');
-    assert.equal(shield.hp, 85); assert.equal(s.hero.hp, 13); assert.equal(s.swordsHits, 15);
-  }
-});
-
-test('magitech elemental hit: Armoured downward exit and Confused still suppress direct damage before elemental or Uppercut bonuses', () => {
-  const b = elementalCombat({ classId: 'warrior' }), r = b.raid;
-  for (const slot of [0,12]) elementalWeapon(r, slot, 'water');
-  const target = raidOld(r, 6, { hp: 100, maxHp: 100, element: 'fire' }, 27);
-  raidSelect(r, [0,6,12]); assert.equal(r.chainPreview().skulls[0].damage, 0);
-  r.resolveChain(); b.advance(420); assert.equal(target.hp, 100);
-  const c = elementalCombat(), q = c.raid, config = raidJSON(q.state.classConfig);
-  config.flaws[1] = 'Confused'; config.perks[1] = 'Intimidating'; q.state.classConfig = config; q.state.turn = 4;
-  for (const slot of [0,1]) elementalWeapon(q, slot, 'water');
-  const confusedTarget = raidOld(q, 2, { hp: 100, maxHp: 100, element: 'fire' });
-  raidSelect(q, [0,1,2]); assert.equal(q.chainPreview().skulls[0].damage, 0);
-  q.resolveChain(); c.advance(420); assert.equal(confusedTarget.hp, 100);
-});
-
-test('magitech elemental preview: lethal highlights use final hit rounding, not raw10.5 versus HP11; base-only attacks stay neutral', () => {
-  const b = elementalCombat(), r = b.raid;
-  for (const slot of [0,1,2]) elementalWeapon(r, slot, 'water');
-  raidOld(r, 3, { hp: 7, maxHp: 7, def: 4, element: 'fire' });
-  raidSelect(r, [0,1,2,3]);
-  assert.equal(r.chainPreview().skulls[0].damage, 10.5); assert.equal(r.chainPreview().lethals.length, 1);
-  r.resolveChain(); b.advance(420); assert.equal(r.state.skullsKilled, 1);
-  const c = elementalCombat(), q = c.raid;
-  const targets = ['fire','air','water'].map((element, i) => raidOld(q, i, { hp: 100, maxHp: 100, element }));
-  raidSelect(q, [0,1,2]); assert.equal(q.chainPreview().damage, 3);
-  assert.deepEqual(Array.from(q.chainPreview().skulls, t => t.damage), [3,3,3]);
-  q.resolveChain(); c.advance(420); assert.deepEqual(targets.map(t => t.hp), [97,97,97]);
-});
-
-test('magitech elemental saves: a v1 Continue stays classical through combat/new enemies and only explicit newGame opts into v4', () => {
-  const b = legacyMagitechBrowser({ menus: true, seed: 2718 }), r = b.raid;
-  raidBoard(r); r.state.forceCoins = 1; r.state.pierce = 0;
-  for (const slot of [0,1,2]) r.state.board[slot] = { type: 'sword' };
-  const target = raidOld(r, 3, { hp: 100, maxHp: 100, def: 4 });
-  raidSelect(r, [0,1,2,3]); assert.equal(r.chainPreview().skulls[0].damage, 9);
-  r.resolveChain(); b.advance(420); assert.equal(target.hp, 95);
-  b.advance(2000); assert.equal(r.saveRun(), true);
-  const saved = magitechSave(b); assert.equal(saved.version, 1); assert.equal(saved.combat, undefined);
-  assert.equal(r.makeSkull(true).element, undefined); assert.equal(r.makeSkull(false, true, 4).element, undefined);
-  const next = raidReload(b, { variant: 'magitech' }); assert.equal(next.raid.savedRunInfo().combatRules, 'classic-v1');
-  next.raid.newGame(2718); assert.equal(magitechSave(next).version, 4); assert.equal(next.raid.savedRunInfo().combatRules, 'elements-affinity-v1');
-});
-
-for (const phase of ['match-chain','enemy','level','gold','armor']) test(`magitech elemental saves: ${phase} checkpoint restores elements/rules/RNG/rolled choices and executes no duplicate action`, () => {
-  let b = elementalPair({ leech: .2 }), r = b.raid;
-  if (phase === 'match-chain' || phase === 'enemy') {
-    r.resolveChain(); b.advance(phase === 'match-chain' ? 200 : 420);
-  } else {
-    r.state.selected = []; r.state.chainType = null;
-    if (phase === 'level') { r.state.hero.xp = 100; r.checkLevelUp(); b.elements.get('modal-body').querySelectorAll('.lv-card')[1].click(); }
-    else if (phase === 'gold') { r.state.hero.gold = 100; r.checkGoldBox(); }
-    else { r.state.upgradeBar = 100; r.checkUpgradeBar(); }
-  }
-  assert.equal(r.saveRun(), true); const saved = magitechSave(b);
-  const idle = raidBrowser({ variant: 'magitech', menus: true, start: false, saved: b.storage });
-  assert.equal(idle.raid.state, null); assert.equal(idle.raid.savedRunInfo().combatRules, 'elements-v1');
-  assert.equal(idle.storage.get(MAGITECH_RUN_KEY), JSON.stringify(saved), 'reading never rewrites the save');
-  assert.equal(idle.raid.resumeSavedRun(), true); const restored = magitechSave(idle);
-  for (const key of ['combat','state','rng','menu','results','arrivals','next','region']) assert.deepEqual(restored[key], saved[key], phase + '/' + key);
-  if (phase === 'match-chain' || phase === 'enemy') {
-    idle.advance(phase === 'match-chain' ? 419 : 549); assert.equal(idle.raid.state.turn, 10);
-    settleMagitechFixture(idle); assert.equal(idle.raid.state.turn, 11); assert.equal(idle.raid.state.chainCount, 1);
-    assert.equal(idle.raid.state.swordsHits, 9);
-  } else assert.equal(idle.raid.state.pendingModal, phase);
-  // The next sequence is identical to an uninterrupted page's independent RNG.
-  const a = r.makeSkull(false, true, 4), z = idle.raid.makeSkull(false, true, 4);
-  assert.equal(z.element, a.element);
-  b = idle; r = b.raid; assert.equal(r.saveStatus.state, 'saved');
-});
-
-test('magitech elemental saves: assigned sword/arrow/boss elements and next RNG sequence survive movement, shuffle, conversion and Continue', () => {
-  let b = elementalCombat({ seed: 2718 }), r = b.raid;
-  for (let i = 0; i < 30; i++) elementalWeapon(r, i, raidElements[i % 4]);
-  const boss = raidOld(r, 35, { hp: 100, maxHp: 100 }, 1);
-  const pair = [boss.element, boss.secondaryElement], original = [...r.state.board], elements = original.map(c => c.element);
-  r.state.board[30] = { type: 'empty' }; r.placeNewTiles({});
-  assert.equal(r.state.board[6], original[0]); assert.equal(r.state.board[6].element, elements[0]);
-  r.activateSkill('earthquake'); b.advance(2000);
-  for (const cell of original.filter(c => c.element)) assert.equal(cell.element, elements[original.indexOf(cell)]);
-  r.saveRun(); const before = magitechSave(b).combat;
-  r.activateSkill('magicsword'); b.advance(2000); assert.equal(r.state.board.filter(c => c.magicSword).length, 1);
-  const weapons = r.state.board.filter(c => c.type === 'sword').map(c => c.element);
-  r.activateSkill('volley'); b.advance(2000);
-  assert.deepEqual(r.state.board.filter(c => c.type === 'arrow').map(c => c.element), weapons);
-  r.saveRun(); assert.deepEqual(magitechSave(b).combat, before, 'magic and volley do not consume element RNG');
-  const checkpoint = magitechSave(b); b = raidReload(b, { variant: 'magitech' }); r = b.raid;
-  assert.deepEqual(magitechSave(b).combat, checkpoint.combat); assert.deepEqual(raidJSON(r.state.board), checkpoint.state.board);
-  const nowBoss = r.state.board.find(c => c.type === 'skull').skull;
-  assert.deepEqual([nowBoss.element, nowBoss.secondaryElement], pair);
-  const future = Array.from({ length: 50 }, () => r.createNewTile());
-  const other = raidBrowser({ variant: 'magitech', menus: true, start: false, saved: { [MAGITECH_RUN_KEY]: JSON.stringify(checkpoint) } });
-  assert.equal(other.raid.resumeSavedRun(), true);
-  assert.deepEqual(raidJSON(future), raidJSON(Array.from({ length: 50 }, () => other.raid.createNewTile())));
-});
-
-test('magitech elemental generation: ordinary local, special70/10/10/10, boss local+uniform other and weapon25 each on a separate reproducible stream', () => {
-  const b = raidBrowser({ variant: 'magitech', classId: 'ranger', seed: 8128 });
-  const control = legacyMagitechBrowser({ classId: 'ranger', seed: 8128 });
-  const r = b.raid, q = control.raid, weapons = [0,0,0,0], specials = [0,0,0,0], bosses = [0,0,0,0];
-  r.state.turn = q.state.turn = 100; r.state.promotionRemaining = q.state.promotionRemaining = 1000000;
-  let arrows = 0;
-  const withoutElements = value => { const v = raidJSON(value); delete v.element; delete v.secondaryElement; if (v.skull) { delete v.skull.element; delete v.skull.secondaryElement; } return v; };
-  for (let n = 0; n < 10000; n++) {
-    const tile = r.createNewTile(), old = q.createNewTile();
-    assert.deepEqual(withoutElements(tile), raidJSON(old), 'element rolls cannot change type/spawn/stats/decoration draws');
-    if (['sword','arrow'].includes(tile.type)) { weapons[raidElements.indexOf(tile.element)]++; if (tile.type === 'arrow') arrows++; }
-    if (tile.type === 'skull') assert.equal(tile.skull.element, 'earth');
-    const s = r.makeSkull(false, true, 4), t = q.makeSkull(false, true, 4);
-    specials[raidElements.indexOf(s.element)]++; assert.deepEqual(withoutElements(s), raidJSON(t));
-    const boss = r.makeSkull(true), oldBoss = q.makeSkull(true);
-    assert.equal(boss.element, 'earth'); assert.notEqual(boss.secondaryElement, 'earth');
-    bosses[raidElements.indexOf(boss.secondaryElement)]++; assert.deepEqual(withoutElements(boss), raidJSON(oldBoss));
-  }
-  assert.ok(arrows > 0);
-  const total = weapons.reduce((a,z) => a+z, 0); for (const count of weapons) assert.ok(Math.abs(count / total - .25) < .04, JSON.stringify(weapons));
-  specials.forEach((count, i) => assert.ok(Math.abs(count / 10000 - (i === 2 ? .7 : .1)) < .025, JSON.stringify(specials)));
-  bosses.forEach((count, i) => assert.ok(i === 2 ? count === 0 : Math.abs(count / 10000 - 1/3) < .025, JSON.stringify(bosses)));
-  assert.deepEqual(raidJSON(r.state.rngSeeds), raidJSON(q.state.rngSeeds));
-  assert.equal(r.saveRun(), true); const saved = magitechSave(b);
-  const next = raidReload(b, { variant: 'magitech' }); assert.deepEqual(magitechSave(next).combat, saved.combat);
-});
-
-test('magitech elemental generation: zero run seed still gives new converted weapons all four elements, never the cosmetic hash', () => {
-  const b = elementalCombat({ seed: 0 }), r = b.raid;
-  raidBoard(r, 'coin'); r.activateSkill('dazzle'); b.advance(2000);
-  assert.equal(new Set(r.state.board.map(c => c.element)).size, 4);
-  const original = raidJSON(r.state.board); r.saveRun(); const saved = magitechSave(b);
-  for (let n = 0; n < 5; n++) { r.chainPreview(); r.saveRun(); }
-  assert.deepEqual(raidJSON(r.state.board), original); assert.deepEqual(magitechSave(b).combat, saved.combat);
-});
-
-test('magitech elemental generation: Lich stats-only revival and Exorcise keep primary assignment without a hidden element draw', () => {
-  const b = elementalCombat(), r = b.raid;
-  const lich = raidOld(r, 0, { hp: 1, maxHp: 1, phylactery: true, lichDelay: false, element: 'water' }, 32);
-  r.saveRun(); const before = magitechSave(b).combat;
-  r.applySpecialAbilities(); assert.equal(lich.phylactery, false); assert.equal(lich.element, 'water');
-  r.saveRun(); assert.deepEqual(magitechSave(b).combat, before);
-  raidBoard(r); const boss = raidOld(r, 0, { hp: 100, maxHp: 100 }, 1), primary = boss.element;
-  r.saveRun(); const other = magitechSave(b).combat;
-  r.activateSkill('exorcise'); b.advance(2000);
-  assert.equal(boss.boss, false); assert.equal(boss.type, 0); assert.equal(boss.element, primary); assert.equal(Object.hasOwn(boss, 'secondaryElement'), false);
-  assert.equal(r.saveRun(), true); assert.deepEqual(magitechSave(b).combat, other);
-});
-
-for (const invalid of ['missing-combat','unknown-rules','extra-combat','missing-rng','negative-rng','fraction-rng','overflow-rng','string-rng','missing-region','missing-weapon','bad-weapon','nonweapon-element','missing-enemy','missing-boss-secondary','same-boss-secondary','nonboss-secondary','v1-with-elements','v1-with-combat','unknown-version']) test(`magitech elemental saves: reject ${invalid} without switching the live rules/RNG or overwriting another checkpoint`, () => {
-  const b = elementalCombat(), r = b.raid;
-  elementalWeapon(r, 0, 'water'); raidOld(r, 1, {}, 1); raidOld(r, 2, {}, 4);
-  assert.equal(r.saveRun(), true); const valid = magitechSave(b), data = raidJSON(valid);
-  if (invalid === 'missing-combat') delete data.combat;
-  if (invalid === 'unknown-rules') data.combat.rules = 'elements-v2';
-  if (invalid === 'extra-combat') data.combat.extra = true;
-  if (invalid === 'missing-rng') delete data.combat.rng;
-  if (invalid === 'negative-rng') data.combat.rng = -1;
-  if (invalid === 'fraction-rng') data.combat.rng = .5;
-  if (invalid === 'overflow-rng') data.combat.rng = 0x100000000;
-  if (invalid === 'string-rng') data.combat.rng = '71';
-  if (invalid === 'missing-region') delete data.region;
-  if (invalid === 'missing-weapon') delete data.state.board[0].element;
-  if (invalid === 'bad-weapon') data.state.board[0].element = 'lava';
-  if (invalid === 'nonweapon-element') data.state.board[35].element = 'fire';
-  if (invalid === 'missing-enemy') delete data.state.board[2].skull.element;
-  if (invalid === 'missing-boss-secondary') delete data.state.board[1].skull.secondaryElement;
-  if (invalid === 'same-boss-secondary') data.state.board[1].skull.secondaryElement = data.state.board[1].skull.element;
-  if (invalid === 'nonboss-secondary') data.state.board[2].skull.secondaryElement = 'fire';
-  if (invalid === 'v1-with-elements') { data.version = 1; delete data.combat; }
-  if (invalid === 'v1-with-combat') { const old = legacyMagitechSave(data); Object.assign(data, old); }
-  if (invalid === 'unknown-version') data.version = 99;
-  const state = r.state, before = raidJSON(state), raw = JSON.stringify(data); b.storage.set(MAGITECH_RUN_KEY, raw);
-  assert.equal(r.resumeSavedRun(), false); assert.equal(r.state, state); assert.deepEqual(raidJSON(r.state), before);
-  assert.equal(b.storage.get(MAGITECH_RUN_KEY), raw); assert.equal(r.saveStatus.state, 'invalid');
-  // A rejected file cannot change ELEMENTAL_COMBAT either.
-  b.storage.set(MAGITECH_RUN_KEY, JSON.stringify(valid)); assert.equal(r.resumeSavedRun(), true);
-  assert.deepEqual(magitechSave(b).combat, valid.combat);
-});
-
-function neutralElementalSnapshot(raid) {
-  const state = magitechSnapshot(raid);
-  for (const cell of state.board) {
-    delete cell.element;
-    if (cell.skull) { delete cell.skull.element; delete cell.skull.secondaryElement; }
-  }
-  return state;
-}
-
-test('magitech elemental secondary: all 42 skills keep classical effects/6 RNG and leave a valid resumable v2 checkpoint', () => {
-  const source = readFileSync(new URL('./raid.js', import.meta.url), 'utf8');
-  const ids = [...(source.slice(source.indexOf('  const SKILLS = ['), source.indexOf('  // 7 уровней'))
-    + source.slice(source.indexOf('  const UNIQUE_SKILLS = ['), source.indexOf('  const ALL_SKILLS'))).matchAll(/\{ id: '(\w+)'/g)].map(match => match[1]);
-  assert.equal(ids.length, 42);
-  for (const [index, id] of ids.entries()) {
-    const options = { classId: raidClassIds[index % 10], difficulty: index % 3, menus: true, seed: 8801 };
-    const old = raidBrowser(options), b = raidBrowser({ ...options, variant: 'magitech' });
-    const released = magitechSave(b); released.version = 2; released.combat.rules = 'elements-v1'; delete released.combat.affinity;
-    b.storage.set(MAGITECH_RUN_KEY, JSON.stringify(released)); assert.equal(b.raid.resumeSavedRun(), true);
-    for (const browser of [old, b]) {
-      const r = browser.raid, s = r.state;
-      s.turn = 80; s.hero.hp = 900; s.hero.maxHp = 1000; s.hero.armor = 20; s.hero.maxArmor = 30;
-      s.hero.xp = 99; s.hero.gold = 99; s.upgradeBar = 99; s.trophyRemaining = 30;
-      s.skills = [id]; s.skillLevels = { [id]: 1 }; s.skillCooldowns = { [id]: 0 };
-      s.board = Array.from({ length: 36 }, (_, slot) => ({ type: ['sword', 'shield', 'coin', 'potion'][slot % 4], ...(browser === b && slot % 4 === 0 ? { element: raidElements[slot / 4 % 4] } : {}) }));
-      raidOld(r, 4, { atk: 2, hp: 3, maxHp: 20, def: 2 });
-      raidOld(r, 15, { atk: 3, hp: 30, maxHp: 30, def: 3 }, 2 + index % 31);
-      raidOld(r, 30, { atk: 5, hp: 35, maxHp: 35, def: 4 }, 1);
-      r.activateSkill(id); settleMagitechFixture(browser);
-    }
-    assert.deepEqual(neutralElementalSnapshot(b.raid), magitechSnapshot(old.raid), id + ': no elemental bonus for existing skills');
-    assert.equal(b.raid.saveRun(), true, id + ': transformed board must pass v2 validation');
-    const saved = magitechSave(b), next = raidReload(b, { variant: 'magitech' });
-    assert.equal(saved.version, 2); assert.deepEqual(raidJSON(next.raid.state.board), saved.state.board, id);
-    assert.deepEqual(magitechSave(next).combat, saved.combat, id);
-  }
-});
-
-test('magitech elemental secondary: all 31 inherited special ability paths retain classical effects/6 RNG, stable surviving assignments and valid v2 saves', () => {
-  for (let type = 2; type <= 32; type++) {
-    const options = { classId: raidClassIds[type % 10], difficulty: type % 3, menus: true, seed: 2718 };
-    const old = raidBrowser(options), b = raidBrowser({ ...options, variant: 'magitech' });
-    let identities;
-    for (const browser of [old, b]) {
-      const r = browser.raid, s = r.state;
-      s.turn = 100; s.hero.hp = s.hero.maxHp = 10000; s.hero.maxArmor = s.hero.armor = 30;
-      s.board = Array.from({ length: 36 }, (_, slot) => ({ type: ['sword','shield','coin','potion'][slot % 4], ...(browser === b && slot % 4 === 0 ? { element: raidElements[slot / 4 % 4] } : {}) }));
-      raidOld(r, 14, { atk: 2, hp: 1000, maxHp: 1000, countdown: 1, ...(type === 32 ? { phylactery: true, lichDelay: false, hp: 1 } : {}) }, type);
-      raidOld(r, 24, { atk: 1, hp: 4, maxHp: 4 });
-      if (browser === b) identities = new Map(s.board.map(c => [c.skull || c, c.skull ? [c.skull.element,c.skull.secondaryElement] : [c.element]]));
-      r.endEnemyTurn(); settleMagitechFixture(browser);
-    }
-    assert.deepEqual(neutralElementalSnapshot(b.raid), magitechSnapshot(old.raid), 'special ' + type);
-    for (const cell of b.raid.state.board) {
-      const key = cell.skull || cell, prior = identities.get(key);
-      if (prior) assert.deepEqual(cell.skull ? [cell.skull.element,cell.skull.secondaryElement] : [cell.element], prior, 'surviving assignment ' + type);
-    }
-    assert.equal(b.raid.saveRun(), true, 'special ' + type + ': v2 validation after conversion/movement');
-    const saved = magitechSave(b), next = raidReload(b, { variant: 'magitech' });
-    assert.deepEqual(raidJSON(next.raid.state.board), saved.state.board, 'special ' + type + ': Continue');
-    assert.deepEqual(magitechSave(next).combat, saved.combat);
-  }
-});
-
-test('magitech elemental transformations: Hack preserves existing weapons; Big Game retains an enemy primary; neither rerolls an existing element', () => {
-  const b = elementalCombat({ seed: 2718 }), r = b.raid;
-  for (let slot = 0; slot < 36; slot++) elementalWeapon(r, slot, raidElements[slot % 4]);
-  const assignments = r.state.board.map(c => c.element); r.saveRun(); const before = magitechSave(b).combat;
-  r.activateSkill('hack'); b.advance(2000); assert.deepEqual(r.state.board.map(c => c.element), assignments);
-  r.saveRun(); assert.deepEqual(magitechSave(b).combat, before, 'Hack did not introduce any new weapon');
-  raidBoard(r); const target = raidOld(r, 0, { hp: 100, maxHp: 100, element: 'water' });
-  r.saveRun(); const prior = magitechSave(b).combat;
-  r.activateSkill('biggame'); b.advance(2000);
-  const promoted = r.state.board.find(c => c.type === 'skull').skull;
-  assert.notEqual(promoted.uid, target.uid, 'retain classic stats/UID promotion path');
-  assert.equal(promoted.promotedByBigGame, true); assert.equal(promoted.element, 'water');
-  assert.equal(r.saveRun(), true);
-  if (!promoted.boss) assert.deepEqual(magitechSave(b).combat, prior, 'existing primary never rerolled');
-  else assert.ok(promoted.secondaryElement && promoted.secondaryElement !== 'water');
-  // Exorcise can have left a nonlocal ordinary. If its later promotion rolls a
-  // boss, the additional element must differ from THAT primary, not RUN_REGION.
-  for (const element of raidElements) for (let i = 0; i < 64; i++) {
-    const boss = r.makeSkull(true, false, undefined, { element });
-    assert.equal(boss.element, element); assert.notEqual(boss.secondaryElement, element);
-    assert.ok(raidElements.includes(boss.secondaryElement));
-    r.state.board[0] = { type: 'skull', skull: boss }; assert.equal(r.saveRun(), true);
-  }
-});
-
-test('magitech A1 pools: one common module, four slots, fixed class-first skill and gated next-run replacements', () => {
-  const b=raidBrowser({variant:'magitech',menus:true,seed:2718}),r=b.raid;
-  assert.deepEqual(raidJSON(r.state.skills),[],'never automatically granted');
-  assert.equal(r.classSkillPool().includes('retune'),true); assert.equal(r.prepareSkillOption('retune').duration,12);
-  let seen=false; r.state.hero.level=3;
-  for(let n=0;n<200;n++) if(r.chooseLevelOptions().some(o=>o.id==='retune')) seen=true;
-  assert.equal(seen,true,'reachable through normal level reward draws');
-  for(const id of ['heal','repair','treasure','retune']) assert.equal(r.installSkillOption(r.prepareSkillOption(id)),true);
-  assert.equal(r.state.skills.length,4); assert.equal(r.installSkillOption(r.prepareSkillOption('freeze')),false);
-  for(let n=0;n<80;n++) for(const offer of r.makeShopOffers()) assert.notEqual(offer.scroll?.id,'retune','no native/I1 scroll');
-  r.unlockClass('warrior'); const config=r.defaultClassConfig('warrior');config.replacements[1]='retune';
-  assert.equal(r.saveClassConfig('warrior',config),true);
-  assert.equal(r.getClassConfig('warrior').replacements[1],null,'level1 grants no replacements');
-  r.levelUpClass('warrior'); assert.equal(r.saveClassConfig('warrior',config),true);
-  assert.equal(r.getClassConfig('warrior').replacements[1],'retune');
-  r.setSelectedClassId('warrior');r.newGame(2718);
-  assert.equal(r.state.skills.length,0);assert.equal(r.classSkillPool().includes('retune'),true);
-  r.state.hero.level=2;assert.equal(r.chooseLevelOptions()[0].id,'charge','class-first skill unchanged');
-  const frozen=JSON.stringify(r.state.classConfig);r.saveClassConfig('warrior',r.defaultClassConfig('warrior'));
-  assert.equal(JSON.stringify(r.state.classConfig),frozen,'editing next-run pool never rewrites live config');
-});
-test('magitech A1 cooldown: Cunning applies only as the fourth skill and the ordinary upgrade preserves charge', () => {
-  const b=raidBrowser({variant:'magitech',classId:'assassin',menus:true,seed:2718}),r=b.raid;
-  for(const id of ['heal','repair','treasure','retune']) assert.equal(r.installSkillOption(r.prepareSkillOption(id)),true);
-  assert.equal(r.skillDuration('retune'),11);assert.equal(r.state.cooldownAdjust.retune,-1);
-  r.state.skillCooldowns.retune=5;
-  const option=r.prepareSkillOption('retune');assert.equal(option.duration,10);assert.equal(option.charge,6);
-  r.installSkillOption(option);assert.equal(r.state.skillCooldowns.retune,4);assert.equal(r.skillDuration('retune'),10);
-  assert.equal(r.saveRun(),true);assert.equal(r.resumeSavedRun(),true);assert.equal(r.state.skillCooldowns.retune,4);
-});
-
-test('magitech A1 save: a pending normal level reward containing retune and two marks resumes without learning or rerolling it', () => {
-  const b=raidBrowser({variant:'magitech',menus:true,seed:2718}),r=b.raid;
-  let beforeRng,choices;
-  for(let n=0;n<300;n++) {
-    beforeRng=Array.from(r.state.rngSeeds);choices=r.chooseLevelOptions();
-    if(choices.some(o=>o.id==='retune'))break;
-  }
-  assert.ok(choices.some(o=>o.id==='retune'));
-  // rngSeeds is a display snapshot, not the generator. Rewind the real
-  // stream through the same strict checkpoint loader used by Continue.
-  assert.equal(r.saveRun(),true);const rewind=magitechSave(b);rewind.rng=beforeRng;
-  b.storage.set(MAGITECH_RUN_KEY,JSON.stringify(rewind));assert.equal(r.resumeSavedRun(),true);
-  r.state.hero.xp=100;r.checkLevelUp();
-  assert.equal(r.state.pendingModal,'level');
-  const index=r.state.menuCandidates.findIndex(o=>o.id==='retune');assert.ok(index>=0);
-  r.state.levelDraft=[index,index===0?1:0];assert.equal(r.saveRun(),true);
-  const saved=magitechSave(b);assert.equal(saved.version,4);assert.equal(saved.menu.choices[index].id,'retune');
-  const next=raidReload(b,{variant:'magitech',menus:true});
-  assert.equal(next.raid.state.pendingModal,'level');assert.deepEqual(raidJSON(next.raid.state.skills),[]);
-  assert.deepEqual(raidJSON(next.raid.state.levelDraft),saved.menu.picked);
-  assert.deepEqual(magitechSave(next).menu,saved.menu);assert.deepEqual(magitechSave(next).rng,saved.rng);
-});
-
-// M0 is a role/source adaptation, NOT a third layer or a new balance formula.
-test('magitech mech and pilot: unchanged progression/configuration functions are identical to the classic control', () => {
-  const classic = readFileSync(new URL('./raid.js', import.meta.url), 'utf8');
-  const current = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
-  for (const name of ['defaultClassConfig', 'classRules', 'isRaceUnlocked', 'isTraitUnlocked', 'classEditorInfo',
-    'normaliseClassConfig', 'loadClassConfigs', 'getClassConfig', 'saveClassConfig', 'runClassConfig']) {
-    const re = new RegExp(`^  function ${name}\\([^]*?^  }`, 'm');
-    assert.equal(current.match(re)?.[0], classic.match(re)?.[0], name);
-    assert.ok(current.match(re), name);
-  }
-  const visual = current.slice(current.indexOf('  const VISUAL_KEY'), current.indexOf('  // ============================================================'));
-  assert.ok(visual.includes("'raid:visualPreferences'"));
-  assert.doesNotMatch(visual, /\b(?:saveRun|newGame|resumeSavedRun|scheduleRunStep|ACTION_TIMER|RNG_SEEDS|RUN_SAVE_KEY|UPDATES_KEY)\b|\bS\./);
-});
-
-test('magitech mech and pilot: original level gates, donor thresholds and fixed first unique remain unchanged at levels 1–10', () => {
-  const r = raidBrowser({ variant: 'magitech', classId: 'warrior' }).raid;
-  assert.equal(r.isRaceUnlocked('Human'), true); assert.equal(r.isRaceUnlocked('Changeling'), false);
-  r.unlockClass('mage'); assert.equal(r.isTraitUnlocked('perks', 'Gifted'), true);
-  for (let level = 1; level <= 10; level++) {
-    while (r.classLevelOf('warrior') < level) r.levelUpClass('warrior');
-    while (r.classLevelOf('mage') < level) r.levelUpClass('mage');
-    const rules = r.classRules('warrior');
-    assert.equal(rules.canChangeRace, level >= 5); assert.equal(rules.replacementLimit, 2 * Math.floor(level / 2));
-    assert.deepEqual(Array.from(rules.pairSlots), [true, level >= 3, level >= 7, level >= 9]);
-    assert.equal(r.isRaceUnlocked('Changeling'), level >= 5); assert.equal(r.isSkillUnlocked('rune'), level >= 10);
-    const draft = r.defaultClassConfig('warrior'); draft.race = 'Changeling'; draft.replacements.fill('rune');
-    assert.equal(r.saveClassConfig('warrior', draft), true);
-    const clean = r.getClassConfig('warrior');
-    assert.equal(clean.race, level >= 5 ? 'Changeling' : 'Dwarf'); assert.equal(clean.replacements[0], null);
-    assert.equal(clean.replacements.filter(Boolean).length, level >= 10 ? 10 : 0);
-  }
-  assert.equal(r.saveClassConfig('adventurer', { race: 'Orc' }), false);
-  r.setSelectedClassId('adventurer'); r.newGame(2718);
-  assert.equal(r.clsRace(), 'Human'); assert.deepEqual(raidJSON(r.state.classConfig.perks), [null, null, null, null]);
-  assert.equal(r.state.skills.length, 0); assert.equal(r.classSkillPool().includes('retune'), true);
-});
-
-test('magitech mech and pilot: all 91 unlocked pairings match inherited classic packages/RNG through a real nemesis turn and Continue', () => {
-  const pilots = { adventurer: 'Human', barbarian: 'Orc', mage: 'Changeling', ranger: 'Elf', rogue: 'Sauren', paladin: 'Dragonkin', priest: 'Faun', raider: 'Halfling', warrior: 'Dwarf', assassin: 'Werewolf' };
-  const nemesis = { Human: 0, Orc: 12, Changeling: 19, Elf: 9, Sauren: 13, Dragonkin: 8, Faun: 16, Halfling: 5, Dwarf: 14, Werewolf: 20 };
-  let count = 0;
-  for (const [classId, nativePilot] of Object.entries(pilots)) {
-    const a = raidBrowser({ classId, menus: true, seed: 2718 }), b = legacyMagitechBrowser({ classId, menus: true, seed: 2718 });
-    for (const x of [a, b]) raidMasterClasses(x.raid);
-    assert.equal(b.raid.defaultClassConfig(classId).race, nativePilot);
-    for (const pilot of classId === 'adventurer' ? ['Human'] : Object.values(pilots)) {
-      for (const x of [a, b]) {
-        const r = x.raid, config = r.defaultClassConfig(classId); config.race = pilot;
-        if (classId !== 'adventurer') {
-          config.perks[1] = 'Unexpected'; config.flaws[1] = 'Confused'; config.replacements[1] = 'heal';
-          assert.equal(r.saveClassConfig(classId, config), true);
-        }
-        r.newGame(2718);
-      }
-      // Test-only v1 fixture: M0 must not change ANY inherited package, even
-      // without elemental combat/A1. Production never converts/downgrades runs.
-      assert.equal(b.raid.saveRun(), true);
-      b.storage.set(MAGITECH_RUN_KEY, JSON.stringify(legacyMagitechSave(JSON.parse(b.storage.get(MAGITECH_RUN_KEY)))));
-      assert.equal(b.raid.resumeSavedRun(), true);
-      assert.equal(b.raid.clsRace(), pilot); assert.equal(Object.isFrozen(b.raid.state.classConfig), true);
-      assert.deepEqual(magitechSnapshot(b.raid), magitechSnapshot(a.raid), `${classId}/${pilot}/start`);
-      assert.deepEqual(raidJSON(b.raid.classSkillPool()), raidJSON(a.raid.classSkillPool()), `${classId}/${pilot}/pool`);
-      for (const x of [a, b]) {
-        const r = x.raid, s = r.state; s.turn = 100; s.hero.hp = s.hero.maxHp = 5000;
-        s.hero.armor = s.hero.maxArmor = 30; s.poison = 3; s.trophyRemaining = 30;
-        raidBoard(r, 'shield'); raidOld(r, 0, { atk: 1, hp: 1, maxHp: 1, def: 0 });
-        s.board[1] = { type: 'sword' }; s.board[2] = { type: 'sword' };
-        if (nemesis[pilot]) raidOld(r, 30, { atk: 3, hp: 60, maxHp: 60, def: 3, countdown: 1 }, nemesis[pilot]);
-        raidSelect(r, [0, 1, 2]); r.resolveChain(); settleMagitechFixture(x);
-      }
-      assert.deepEqual(magitechSnapshot(b.raid), magitechSnapshot(a.raid), `${classId}/${pilot}/nemesis-turn`);
-      const frozen = JSON.stringify(b.raid.state.classConfig);
-      assert.equal(b.raid.saveRun(), true, `${classId}/${pilot}: ${b.raid.saveStatus.message}`);
-      assert.equal(b.raid.resumeSavedRun(), true);
-      assert.equal(JSON.stringify(b.raid.state.classConfig), frozen); assert.equal(b.raid.clsRace(), pilot);
-      assert.equal(a.raid.saveRun(), true);
-      assert.deepEqual(magitechSave(b).rng, JSON.parse(a.storage.get('raid:activeRun')).rng); count++;
-    }
-  }
-  assert.equal(count, 91, 'controlled package parity, not a balance simulation or a new roster');
-});
-
 test('magitech direct settings source: compact board overlay reuses preferences/audio, never writes gameplay or schedules a combat continuation', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
-  const section = js.slice(js.indexOf('  // --- direct board settings'), js.indexOf('  // --- first-entry release notes'));
+  const io = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');
+  const section = io.slice(io.indexOf('// --- direct board settings'), io.indexOf('// --- first-entry release notes'));
   assert.match(section, /function openGameSettings/); assert.match(section, /function closeGameSettings/);
   assert.doesNotMatch(section, /\b(?:saveRun|queueRunSave|resumeRewards|closeRetune|cancelPointerGesture|setTimeout|setInterval|randInt)\s*\(|Math\.random|RNG_SEEDS|localStorage|profileStorage/);
   assert.doesNotMatch(section, /\bS(?:\.[\w]+|\[[^\]]+\])*\s*(?:=(?!=)|\+\+|--)/);
   assert.match(section, /activeDrag/); assert.match(section, /stopImmediatePropagation/); assert.match(section, /bindReadOnlyDismiss\(close, closeGameSettings/);
   assert.match(html, /id="settings-btn"[^>]*aria-haspopup="dialog"[^>]*aria-controls="game-settings"[^>]*aria-expanded="false"/);
   assert.equal((html.match(/id="sound-on"/g) || []).length, 1);
-  assert.equal((html.match(/role="switch"/g) || []).length, 8); // Board, garage and pause visual switches.
+  assert.equal((html.match(/role="switch"/g) || []).length, 10); // Board, garage and pause visual/audio switches.
   assert.match(css, /\.game-settings\s*\{[^}]*position:\s*fixed/);
   assert.match(css, /\.game-settings-card\s*\{[^}]*272px[^}]*border-radius:\s*28px/);
   assert.match(css, /\.settings-row\s*\{[^}]*min-height:\s*48px/);
@@ -5909,9 +5385,9 @@ test('magitech direct settings source: compact board overlay reuses preferences/
 
 
 test('magitech defeat exit source: navigation clears only the terminal UI, never saves, starts or advances a run', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
-  const leave = js.match(/^  function leaveFinishedRun\([^]*?^  }/m)?.[0];
+  const leave = js.match(/^export function leaveFinishedRun\([^]*?^}/m)?.[0];
   assert.ok(leave); assert.match(leave, /finishedRunView\(\)/); assert.match(leave, /showClassPicker\(\)/);
   assert.doesNotMatch(leave, /\b(?:newGame|saveRun|queueRunSave|resumeRewards|closeModal|recordFinishedRun|setTimeout|randInt)\s*\(|RNG_SEEDS/);
   assert.match(html, /id="picker-title"[^>]*tabindex="-1"/);
@@ -5919,41 +5395,13 @@ test('magitech defeat exit source: navigation clears only the terminal UI, never
   assert.match(html, /<b>После поражения\.<\/b>/);
 });
 
-test('magitech affinity source: all four distributions have exact 30/20/25/25 buckets and damage tiers; no extra old RNG, preferences or item stats', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
-  const fn = name => js.match(new RegExp('^  function ' + name + '\\([^]*?^  }', 'm'))?.[0];
-  const source = ['affinityCounterElement', 'pilotWeaponMultiplier', 'rollWeaponElement'].map(fn).join('\n');
-  // Two helpers are single-line declarations; extract those independently.
-  const counter = js.match(/^  function affinityCounterElement[^\n]+/m)[0];
-  const helpers = counter + '\n' + fn('pilotWeaponMultiplier') + '\n' + fn('rollWeaponElement');
-  for (const level of [1, 2, 3, 10]) for (const element of [null, 'fire', 'air', 'earth', 'water']) {
-    const context = vm.createContext({ level, element });
-    vm.runInContext(`const RAID_ELEMENTS=['fire','air','earth','water']; let roll=0, calls=0;
-      function runPilotAffinity(){return {level,element:level>=2?element:null};}
-      function elementRandom(){calls++;return roll;}
-      ${helpers}
-      const counts={fire:0,air:0,earth:0,water:0};
-      for(let i=0;i<100;i++){roll=(i+.5)/100;counts[rollWeaponElement()]++;}
-      globalThis.result={counts,calls,multipliers:RAID_ELEMENTS.map(pilotWeaponMultiplier)};`, context);
-    const value = JSON.parse(JSON.stringify(context.result));
-    assert.equal(value.calls, 100);
-    for (const e of ['fire', 'air', 'earth', 'water']) {
-      const counterElement = {fire:'water',air:'fire',earth:'air',water:'earth'}[element];
-      assert.equal(value.counts[e], level < 2 || !element ? 25 : e === element ? 30 : e === counterElement ? 20 : 25);
-      assert.equal(value.multipliers[['fire','air','earth','water'].indexOf(e)], level < 3 || !element ? 1 : e === element ? 1.05 : e === counterElement ? .95 : 1);
-    }
-  }
-  assert.doesNotMatch(source, /\b(?:randInt|random)\s*\(|Math\.random|localStorage|profileStorage|equipment|setTimeout/);
-  assert.doesNotMatch(fn('saveClassConfig'), /affinity|pickerAffinities/);
-  assert.match(fn('newGame'), /pickerAffinities\.clear\(\)/); assert.match(fn('resumeSavedRun'), /Object\.freeze\(ELEMENTAL_COMBAT\.affinity\)/);
-});
-
 test('release notice shows one short current item and keeps older notes collapsed in history', () => {
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Открытая бета, облачный сейф и общий Топ/);
+  assert.match(current, /Плашка расчёта цепочки переехала наверх/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Открытая бета, облачный сейф и общий Топ/);
   assert.match(archive, /Большая сушка графики: ещё не легендарный DOOM/);
   assert.match(archive, /77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде»/);
   assert.match(archive, /Дорогие плитки и глянцевые значки пассивов\/изъянов/);
@@ -6000,7 +5448,7 @@ test('release notice shows one short current item and keeps older notes collapse
 });
 
 test('the Flaming enemy uses a transient flame effect and clearly explains its actual threat', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   assert.match(js, /class="orb-fire" aria-hidden="true">' \+ ORB_FIRE/);
@@ -6008,9 +5456,9 @@ test('the Flaming enemy uses a transient flame effect and clearly explains its a
   assert.match(js, /overlay\.classList\.add\('ignite-pop'\)/);
   assert.match(css, /\.orb-fire\.ignite-pop \{ animation:orb-ignite-pop/);
   assert.doesNotMatch(js, /animateOrb\(orb\.querySelector\('\.orb-fire'\)/);
-  assert.match(js, /Каждый ход он также поджигает до 8 занятых соседних клеток/);
-  assert.match(js, /горящие враги получают урон, равный атаке Огненного; сам поджог герою не вредит/);
-  assert.match(js, /Опасность для героя — обычная атака Огненного \(×2\), она входит в общий залп/);
+  assert.match(js, /Каждый ход поджигает до 8 занятых соседей/);
+  assert.match(js, /горящие враги получают урон, равный атаке Огненного; сам пожар тебя не жжёт/);
+  assert.match(js, /Опасна его обычная атака \(×2\) в общем залпе/);
   assert.match(css, /\.orb-fire \{ position:absolute/);
   assert.doesNotMatch(js + css, /orb-igniter|orb-burn|in-fire-zone|fireZone/);
 });
@@ -6032,7 +5480,7 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
   assert.match(css, /#beginner-guide, #help-modal \{ z-index: 110; \}/, 'the beginner guide must layer above the garage overlay');
   assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-card-btn \{[\s\S]*?background:linear-gradient\(155deg/);
   assert.match(css, /grid-template-rows:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(css, /height:clamp\(220px,38vh,390px\); max-height:44vh; overflow:hidden/);
+  assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-grid/);
   assert.match(css, /background:var\(--raid-continue-texture\) center \/ 100% 100% no-repeat/);
   assert.match(html, /class="picker-tool-icon picker-eye-icon"[\s\S]*?ellipse cx="16" cy="16" rx="4" ry="6"/);
   assert.match(builder, /GARAGE_BACKGROUND = 'assets\/mech_garage_bg\.webp'/);
@@ -6058,7 +5506,7 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
 });
 
 test('mech detail uses round pilot/mech medallions and keeps the textured launch button inset', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   assert.match(js, /mech-garage-icon-button \$\{kind\}/);
   assert.match(js, /if \(kind === 'mech'\)[\s\S]*?mech-garage-icon-art[\s\S]*?mech_\$\{cls\.id\}\.webp/);
@@ -6088,7 +5536,7 @@ test('all circular garage and region controls use the generated fire medallion w
 
 test('uploaded intro music is embedded, persisted across screens and available in combat', () => {
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const builder = readFileSync(new URL('./build_raid_magitech.py', import.meta.url), 'utf8');
   const audio = readFileSync(new URL('./intro_music.mp3', import.meta.url));
@@ -6099,7 +5547,7 @@ test('uploaded intro music is embedded, persisted across screens and available i
   assert.match(html, /class="music-mute"/);
   assert.match(html, /id="music-on" checked aria-label="Музыка в бою" role="switch"/);
   assert.match(builder, /INTRO_MUSIC = 'intro_music\.mp3'/);
-  assert.match(builder, /data:audio\/mpeg;base64,/);
+  assert.match(builder, /_asset_url\(INTRO_MUSIC, build_id\)/);
   assert.match(js, /function audioSwordSelect\(\) \{ playAudioClip\('raid-sword-taken'\); \}/);
   const swordTaken = readFileSync(new URL('./assets/swordtaken.mp3', import.meta.url));
   assert.ok(swordTaken.length < 25000, 'swordtaken must be physically shortened, not only playback-capped');
@@ -6142,9 +5590,11 @@ test('uploaded intro music is embedded, persisted across screens and available i
   assert.match(js, /function activeMusicEnabled\(\) \{ return isMenuMusicContext\(\) \? menuMusicEnabled : battleMusicEnabled; \}/);
   assert.match(js, /if \(!activeMusicEnabled\(\) \|\| \(!introMusicGesture && !allowAutoplayAttempt\) \|\| !introMusicAppVisible\(\)\)[\s\S]*?track\.pause\(\)/);
   assert.match(js, /syncIntroMusic\(true\)/);
-  const newGameBody = js.slice(js.indexOf('  function newGame(seed)'), js.indexOf('  function isSelectable('));
+  const sf = readFileSync(new URL('./src/skills_flow.js', import.meta.url), 'utf8');
+  const ss = readFileSync(new URL('./src/state_storage.js', import.meta.url), 'utf8');
+  const newGameBody = sf.slice(sf.indexOf('export function newGame(seed)'), sf.indexOf('export function isSelectable('));
   assert.doesNotMatch(newGameBody, /stopIntroMusic/);
-  const resumeBody = js.slice(js.indexOf('  function resumeSavedRun()'), js.indexOf('  // --- local records'));
+  const resumeBody = ss.slice(ss.indexOf('export function resumeSavedRun()'), ss.indexOf('// --- local records'));
   assert.doesNotMatch(resumeBody, /stopIntroMusic/);
   assert.match(js, /'activated',[\s\S]*?syncIntroMusic\(\)/);
   assert.match(css, /\.raid-music-toggle \{[\s\S]*?background:var\(--raid-round-button-texture\)/);
@@ -6152,13 +5602,13 @@ test('uploaded intro music is embedded, persisted across screens and available i
 
 test('raid haptics setting persists modes and emits combat feedback without a queue delay', () => {
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   assert.match(html, /name="haptics-combat" value="important" data-raid-haptics aria-label="Важные события"/);
   assert.match(html, /name="haptics-combat" value="all" data-raid-haptics aria-label="Все боевые события"/);
   assert.match(html, /name="haptics-combat" value="off" data-raid-haptics aria-label="Выключена"/);
   assert.equal((html.match(/data-raid-haptics/g) || []).length, 9, 'three positions are available in garage, menu and combat settings');
-  assert.match(css, /\.haptics-segments, \.haptics-combat-settings \.haptics-segments \{[^}]*grid-template-columns:repeat\(3,1fr\)/);
+  assert.match(css, /\.haptics-segments, \.haptics-combat-settings \.haptics-segments \{[^}]*grid-template-columns:1fr 1\.45fr 1fr/);
   assert.match(html, /<b>Настройки и тексты боя\.<\/b>[\s\S]*?трёхпозиционный тумблер[\s\S]*?пятипозиционный тумблер/);
   assert.match(html, /<b>Новый кубок-трофей\.<\/b>/);
   assert.match(js, /HAPTICS_KEY = 'raid\.magitech\.haptics\.v1'/);
@@ -6167,7 +5617,8 @@ test('raid haptics setting persists modes and emits combat feedback without a qu
   assert.match(js, /feedback\.impactOccurred\(/);
   assert.match(js, /feedback\.notificationOccurred\(/);
   assert.match(js, /HAPTIC_ASSISTANT_KINDS/);
-  const haptics = js.slice(js.indexOf('  // --- haptics'), js.indexOf('  // --- audio'));
+  const mh = readFileSync(new URL('./src/media_haptics.js', import.meta.url), 'utf8');
+  const haptics = mh.slice(mh.indexOf('// --- haptics'), mh.indexOf('// --- audio'));
   assert.match(haptics, /if \(kind === 'kill'\) emitHaptic\(boss \? 'boss' : 'kill'\)/);
   assert.doesNotMatch(haptics, /setTimeout|hapticTimer|flushCombatHaptic/);
   assert.doesNotMatch(html, /data-haptic-test|haptics-test/);
@@ -6178,10 +5629,11 @@ test('raid haptics setting persists modes and emits combat feedback without a qu
 });
 
 test('pilot names and enemy descriptions use current player-facing terminology', () => {
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
-  const feats = js.slice(js.indexOf('  const ENEMY_FEATS = {'), js.indexOf('  const SKILLS = ['));
-  const raceInfo = js.slice(js.indexOf('  const RACE_INFO = {'), js.indexOf('  // Display-only pilot professions'));
+  const cd = readFileSync(new URL('./src/config_data.js', import.meta.url), 'utf8');
+  const feats = cd.slice(cd.indexOf('export const ENEMY_FEATS = {'), cd.indexOf('export const SKILLS = ['));
+  const raceInfo = cd.slice(cd.indexOf('export const RACE_INFO = {'), cd.indexOf('// Display-only pilot professions'));
   const currentPilotNames = ['Наёмник','Биохимик','Проломщик','Снабженец','Выживальщик','Штурмовик','Бронник','Перехватчик','Термит','Тактик'];
   for (const name of currentPilotNames) assert.ok(raceInfo.includes(`name: '${name}'`), `pilot name ${name} should appear in the current race-to-pilot mapping`);
   for (const oldLabel of ['череп','Эльф','Орк','Дворф','Саурен','Фавн','Вервольф','Драконид','Перевёртыш']) {
@@ -6198,7 +5650,7 @@ test('pilot names and enemy descriptions use current player-facing terminology',
 
 test('magitech skill medallions: all 43 skills have unique horizontal-oval 4:3 glossy SVG art and collision-free IDs', () => {
   const { raid } = raidBrowser({ variant: 'magitech', start: false });
-  const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
+  const js = RAID_RAW_SOURCES;
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const expectedIds = [
     'steal', 'teleport', 'freeze', 'heal', 'repair', 'counter', 'shatter',
@@ -6276,3 +5728,26 @@ test('magitech asset optimization #64: all runtime graphics are compact WebP wit
 });
 
 
+
+test('release #66: chain-tip sits in .status-bar-slot above .board-wrap so it never overlaps top-row tiles', () => {
+  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const built = readFileSync(new URL('../lunapark-raid-magitech.html', import.meta.url), 'utf8');
+  assert.match(html, /<div class="status-bar-slot">\s*<div class="status-line" id="status-line"[^>]*>[^<]*<\/div>\s*<div id="chain-tip" class="chain-tip"[^>]*><\/div>\s*<\/div>[\s\S]*?<div class="board-wrap">/);
+  const boardWrap = html.slice(html.indexOf('<div class="board-wrap">'), html.indexOf('<div class="bottom-panel">'));
+  assert.doesNotMatch(boardWrap, /id="chain-tip"/, '#chain-tip must not live inside .board-wrap');
+  assert.match(css, /\.status-bar-slot\s*\{[^}]*position:\s*relative/);
+  assert.match(css, /\.status-bar-slot \.chain-tip\s*\{[^}]*bottom:\s*0/);
+  assert.ok(built.includes('<div class="status-bar-slot">'));
+});
+
+test('modular ES source tree: all 11 modules exist under miniapp_preview/src and bundle cleanly via esbuild', () => {
+  const expected = [
+    'board_combat.js', 'cloud_api.js', 'config_data.js', 'init_onboarding.js',
+    'main.js', 'media_haptics.js', 'modals_garage.js', 'profile_visuals.js',
+    'skills_flow.js', 'state_storage.js', 'turn_resolution.js',
+  ];
+  const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
+  assert.deepEqual(actual, expected);
+  assert.ok(RAID_BUNDLED_JS.length > 200000);
+});

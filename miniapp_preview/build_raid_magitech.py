@@ -1,7 +1,9 @@
-"""Build the separate RAID design prototype. Never writes the classic trial."""
+"""Build RAID: Магия стали standalone HTML page from modular ES sources."""
 import base64
 import hashlib
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -39,8 +41,21 @@ MECH_HEAD_ASSETS = tuple(f'assets/mech_head_{mech}.webp' for mech in MECH_SLUGS)
 POTION_ASSETS = tuple(f'assets/raid_potion_{kind}.webp'
                       for kind in ('health', 'mana', 'acid', 'explosive'))
 SHIELD_ASSETS = tuple(f'assets/raid_shield_{index}.webp' for index in range(5))
+JS_SOURCES = (
+    'src/main.js',
+    'src/profile_visuals.js',
+    'src/config_data.js',
+    'src/state_storage.js',
+    'src/cloud_api.js',
+    'src/board_combat.js',
+    'src/skills_flow.js',
+    'src/media_haptics.js',
+    'src/turn_resolution.js',
+    'src/modals_garage.js',
+    'src/init_onboarding.js',
+)
 SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
-           'raid_magitech.js', 'raid_monsters.json', GARAGE_BACKGROUND, LAUNCH_TEXTURE,
+           *JS_SOURCES, 'raid_monsters.json', GARAGE_BACKGROUND, LAUNCH_TEXTURE,
            ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, SWORD_TAKEN, SWORD_BLADE,
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
            CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,
@@ -49,6 +64,32 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
            *PILOT_ASSETS, *MECH_ASSETS, *MECH_HEAD_ASSETS, *POTION_ASSETS, *SHIELD_ASSETS,
            *SCENES.values())
+
+
+def bundle_js() -> str:
+    """Bundle ES modules under miniapp_preview/src/ into a single IIFE via esbuild."""
+    local_bin = HERE / 'node_modules' / '.bin' / 'esbuild'
+    exe = str(local_bin) if local_bin.exists() else (shutil.which('esbuild') or '')
+    if not exe:
+        raise RuntimeError(
+            'esbuild not found. Run `npm install --prefix miniapp_preview` first.'
+        )
+    proc = subprocess.run(
+        [
+            exe,
+            str(HERE / 'src' / 'main.js'),
+            '--bundle',
+            '--format=iife',
+            '--target=es2020',
+            '--charset=utf8',
+        ],
+        cwd=str(ROOT),
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+    )
+    return proc.stdout
 
 
 def _asset_url(rel: str, build_id: str) -> str:
@@ -79,7 +120,7 @@ def main():
     build_id = fingerprint.hexdigest()[:12]
     html = (HERE / 'raid_magitech.html').read_text(encoding='utf-8')
     css = (HERE / 'raid_magitech.css').read_text(encoding='utf-8')
-    js = (HERE / 'raid_magitech.js').read_text(encoding='utf-8')
+    js = bundle_js()
     art = json.loads((HERE / 'raid_monsters.json').read_text(encoding='utf-8'))
     catalog = art['special_catalog']
     expected, ready = list(range(2, 33)), catalog['ready_types']
@@ -113,8 +154,12 @@ def main():
     html = html.replace('__RAID_SHOPOPEN__', _asset_url(SHOP_OPEN_SFX, build_id))
     html = html.replace('__RAID_LEVELUP__', _asset_url(LEVEL_UP_SFX, build_id))
     html = html.replace('__RAID_UPGRADE__', _asset_url(UPGRADE_SFX, build_id))
-    js = js.replace("'assets/lich_phylactery.webp'", "'" + _asset_url(PHYLACTERY_ART, build_id) + "'")
-    js = js.replace("'assets/raid_trophy.webp'", "'" + _asset_url(TROPHY_ART, build_id) + "'")
+    for src_rel, asset_rel in (('assets/lich_phylactery.webp', PHYLACTERY_ART), ('assets/raid_trophy.webp', TROPHY_ART)):
+        asset_url = _asset_url(asset_rel, build_id)
+        replaced = js.replace(f"'{src_rel}'", f"'{asset_url}'").replace(f'"{src_rel}"', f'"{asset_url}"')
+        if replaced == js:
+            raise ValueError(f'Expected bundled JS to contain {src_rel!r}')
+        js = replaced
     art_js = ('window.RAID_MONSTER_CATALOG = ' + json.dumps(catalog, separators=(',', ':')) + ';\n'
               + 'window.RAID_MONSTER_ART = ' + json.dumps(monster_urls, separators=(',', ':')) + ';\n')
     # Explicit visual-test switch: preview with every mech at least level 5 to inspect
