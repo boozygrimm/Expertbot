@@ -242,6 +242,87 @@ class OwnerPostSenderTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Пост в чат', text)
         self.assertTrue(any(b.callback_data == 'opost:open' for row in markup.inline_keyboard for b in row))
 
+    async def test_prune_stale_groups_and_cleanup_button(self):
+        from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
+        from aiogram.methods import GetChat
+        from handlers import auth
+
+        await self.fake_db.auth_chats.insert_many([
+            {'chat_id': -1001, 'title': 'Старое имя', 'status': 'approved'},     # alive, renamed
+            {'chat_id': -1002, 'title': 'Кикнули', 'status': 'approved'},        # left/kicked
+            {'chat_id': -1003, 'title': 'Удалён', 'status': 'approved'},         # TelegramBadRequest
+            {'chat_id': -1004, 'title': 'Забанен', 'status': 'pending'},         # TelegramForbiddenError
+            {'chat_id': -1005, 'title': 'Сбой сети', 'status': 'approved'},      # TimeoutError -> keep!
+            {'chat_id': 12345, 'title': 'Личка по ошибке', 'status': 'approved'}, # invalid positive id -> delete
+        ])
+
+        async def _get_chat(cid):
+            if cid == -1001:
+                return SimpleNamespace(id=-1001, type='supergroup', title='Новое имя')
+            if cid == -1002:
+                return SimpleNamespace(id=-1002, type='supergroup', title='Кикнули')
+            if cid == -1003:
+                raise TelegramBadRequest(method=GetChat(chat_id=cid), message='Bad Request: chat not found')
+            if cid == -1004:
+                raise TelegramForbiddenError(method=GetChat(chat_id=cid), message='Forbidden: bot was kicked')
+            if cid == -1005:
+                raise TimeoutError('temporary network glitch')
+            if cid == -100555:
+                return SimpleNamespace(id=-100555, type='supergroup', title='Тестовый чат')
+            raise AssertionError(f'Unexpected chat_id {cid}')
+
+        async def _get_member(cid, uid):
+            if cid == -1002:
+                return SimpleNamespace(status='kicked', is_member=False)
+            return SimpleNamespace(status='administrator', is_member=True)
+
+        self.bot.get_chat = AsyncMock(side_effect=_get_chat)
+        self.bot.get_chat_member = AsyncMock(side_effect=_get_member)
+
+        with patch.object(auth, 'db', self.fake_db), patch.object(sender, 'db', self.fake_db):
+            cb_clean = self._make_callback('opost:cleanup')
+            await sender.action(cb_clean, self.state, self.bot)
+
+        # Single callback answer with alert summary
+        cb_clean.answer.assert_awaited_once()
+        self.assertIn('Удалено старых: 4', cb_clean.answer.await_args.args[0])
+
+        remaining = await self.fake_db.auth_chats.find().to_list(length=50)
+        remaining_map = {r['chat_id']: r['title'] for r in remaining}
+        self.assertEqual(remaining_map, {
+            -100555: 'Тестовый чат',
+            -1001: 'Новое имя',
+            -1005: 'Сбой сети',
+        })
+
+    async def test_auth_delete_and_bot_removed_and_no_message_resurrection(self):
+        from handlers import auth
+
+        # Even if old messages exist in db.messages, admin_chats_menu does NOT resurrect them
+        fake_db_with_msgs = SimpleNamespace(
+            db=self.fake_db.db,
+            auth_chats=self.fake_db.auth_chats,
+            messages=self.fake_db.db['messages'],
+        )
+        await fake_db_with_msgs.messages.insert_one({'chat_id': -999999, 'text': 'ancient'})
+
+        with patch.object(auth, 'db', fake_db_with_msgs):
+            msg = self._make_message(text='/chats')
+            await auth.admin_chats_menu(msg)
+            self.assertIsNone(await self.fake_db.auth_chats.find_one({'chat_id': -999999}))
+
+            # Manual delete via auth_delete:<chat_id>
+            cb_del = self._make_callback('auth_delete:-100555')
+            cb_del.message.delete = AsyncMock()
+            await auth.delete_chat_from_list(cb_del)
+            self.assertIsNone(await self.fake_db.auth_chats.find_one({'chat_id': -100555}))
+
+            # Bot removed event cleans up auth_chats automatically
+            await self.fake_db.auth_chats.insert_one({'chat_id': -777, 'title': 'Ушли', 'status': 'approved'})
+            event = SimpleNamespace(chat=SimpleNamespace(id=-777))
+            await auth.bot_removed_from_chat(event)
+            self.assertIsNone(await self.fake_db.auth_chats.find_one({'chat_id': -777}))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,6 +1,8 @@
+import asyncio
 import logging
 from types import SimpleNamespace
 from aiogram import Router, types, F, Bot, BaseMiddleware
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.filters import Command, or_f
 from aiogram.filters.chat_member_updated import ChatMemberUpdatedFilter, IS_NOT_MEMBER, MEMBER, ADMINISTRATOR
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -69,22 +71,84 @@ async def bot_added_to_chat(event: types.ChatMemberUpdated):
     except Exception as e:
         logger.debug("Failed to send initial auth message to chat %s: %s", chat_id, e)
 
+# --- СОБЫТИЕ: УДАЛЕНИЕ/ВЫХОД БОТА ИЗ ЧАТА ---
+@router.my_chat_member(
+    or_f(
+        ChatMemberUpdatedFilter(member_status_changed=MEMBER >> IS_NOT_MEMBER),
+        ChatMemberUpdatedFilter(member_status_changed=ADMINISTRATOR >> IS_NOT_MEMBER),
+    )
+)
+async def bot_removed_from_chat(event: types.ChatMemberUpdated):
+    chat_id = event.chat.id
+    await db.auth_chats.delete_one({"chat_id": chat_id})
+    logger.info("Удалён чат %s из auth_chats после выхода/кика бота", chat_id)
+
+
+async def prune_stale_groups(bot: Bot, *, approved_only: bool = False) -> dict[str, int]:
+    """Check auth_chats against Telegram and remove deleted/kicked/invalid groups.
+
+    Transient network or rate-limit errors leave the entry untouched.
+    Live groups also get their stored title refreshed.
+    """
+    query = {"status": "approved"} if approved_only else {}
+    rows = await db.auth_chats.find(query).to_list(length=500)
+    checked = 0
+    removed = 0
+    updated = 0
+    kept = 0
+
+    if not rows:
+        return {"checked": 0, "removed": 0, "updated": 0, "kept": 0}
+
+    me = await bot.get_me()
+    bot_id = me.id
+
+    for doc in rows:
+        checked += 1
+        raw_cid = doc.get("chat_id")
+        if not isinstance(raw_cid, int) or isinstance(raw_cid, bool) or not -(2**63) <= raw_cid < 0:
+            await db.auth_chats.delete_one({"_id": doc["_id"]})
+            removed += 1
+            continue
+        cid = int(raw_cid)
+        try:
+            chat = await bot.get_chat(cid)
+            if getattr(chat, "type", None) not in ("group", "supergroup"):
+                await db.auth_chats.delete_one({"_id": doc["_id"]})
+                removed += 1
+                continue
+            member = await bot.get_chat_member(cid, bot_id)
+            status = getattr(member, "status", None)
+            in_chat = (
+                status in ("creator", "administrator", "member")
+                or (status == "restricted" and bool(getattr(member, "is_member", False)))
+            )
+            if not in_chat:
+                await db.auth_chats.delete_one({"_id": doc["_id"]})
+                removed += 1
+                continue
+            live_title = str(getattr(chat, "title", None) or "").strip()[:100]
+            if live_title and live_title != doc.get("title"):
+                await db.auth_chats.update_one({"_id": doc["_id"]}, {"$set": {"title": live_title}})
+                updated += 1
+            kept += 1
+        except (TelegramForbiddenError, TelegramBadRequest):
+            await db.auth_chats.delete_one({"_id": doc["_id"]})
+            removed += 1
+        except Exception as exc:
+            logger.debug("Пропущен чат %s при проверке (временная ошибка %s)", cid, type(exc).__name__)
+            kept += 1
+        await asyncio.sleep(0)
+
+    return {"checked": checked, "removed": removed, "updated": updated, "kept": kept}
+
+
 # --- АДМИН-МЕНЮ /chats ---
 @router.message(Command("chats"))
 async def admin_chats_menu(message: types.Message):
     if message.from_user.id != ADMIN_ID: return
 
-    # ВАЖНО: Восстановлена подтяжка старых чатов, чтобы они не отвалились!
-    old_ids = await db.messages.distinct("chat_id")
-    for cid in old_ids:
-        if cid < 0:
-            await db.auth_chats.update_one(
-                {"chat_id": cid},
-                {"$setOnInsert": {"status": "pending", "title": f"Старый чат {cid}"}},
-                upsert=True
-            )
-
-    chats = await db.auth_chats.find().to_list(length=100)
+    chats = await db.auth_chats.find().sort("chat_id", 1).to_list(length=100)
     private_owner = (getattr(getattr(message, 'chat', None), 'type', None) == 'private'
                      and message.chat.id == ADMIN_ID)
     if not chats and not private_owner:
@@ -98,6 +162,8 @@ async def admin_chats_menu(message: types.Message):
         builder.button(text=f"{status} {display_name}", callback_data=f"manage_chat:{c['chat_id']}")
     
     builder.adjust(1)
+    if chats:
+        builder.row(types.InlineKeyboardButton(text="🧹 Почистить старые группы", callback_data="auth_cleanup_stale"))
     if private_owner:
         builder.row(types.InlineKeyboardButton(text='‹ Группы', callback_data='owner_panel:group_menu'),
                     types.InlineKeyboardButton(text='Закрыть', callback_data='owner_panel:close'))
@@ -136,8 +202,9 @@ async def manage_chat_item(callback: types.CallbackQuery):
     builder = InlineKeyboardBuilder()
     builder.button(text="✅ Разрешить", callback_data=f"auth_allow:{chat_id}")
     builder.button(text="❌ Отключить", callback_data=f"auth_deny:{chat_id}")
+    builder.button(text="🗑 Удалить из списка", callback_data=f"auth_delete:{chat_id}")
     builder.button(text="🔙 Назад", callback_data="back_to_list")
-    builder.adjust(2, 1)
+    builder.adjust(2, 1, 1)
     if callback.message.chat.type == 'private' and callback.message.chat.id == ADMIN_ID:
         builder.row(types.InlineKeyboardButton(text='Закрыть', callback_data='owner_panel:close'))
 
@@ -178,6 +245,47 @@ async def deny_access(callback: types.CallbackQuery, bot: Bot):
     chat_id = int(callback.data.split(":")[1])
     await db.auth_chats.update_one({"chat_id": chat_id}, {"$set": {"status": "denied"}})
     await callback.answer("Заблокировано.")
+
+
+@router.callback_query(F.data.startswith("auth_delete:"))
+async def delete_chat_from_list(callback: types.CallbackQuery):
+    if not callback.from_user or callback.from_user.id != ADMIN_ID:
+        await callback.answer("Только для владельца.", show_alert=True)
+        return
+    chat_id = int(callback.data.split(":")[1])
+    await db.auth_chats.delete_one({"chat_id": chat_id})
+    await callback.answer("Группа удалена из списка.")
+    message = SimpleNamespace(from_user=callback.from_user, chat=callback.message.chat,
+                              answer=callback.message.answer)
+    await admin_chats_menu(message)
+    try:
+        await callback.message.delete()
+    except Exception:
+        pass
+
+
+@router.callback_query(F.data == "auth_cleanup_stale")
+async def cleanup_stale_chats_cb(callback: types.CallbackQuery, bot: Bot):
+    if not callback.from_user or callback.from_user.id != ADMIN_ID:
+        await callback.answer("Только для владельца.", show_alert=True)
+        return
+    try:
+        stats = await prune_stale_groups(bot)
+    except Exception as exc:
+        logger.warning("Не удалось почистить старые группы: %s", type(exc).__name__)
+        await callback.answer("Не удалось проверить группы. Попробуй позже.", show_alert=True)
+        return
+    await callback.answer(
+        f"Удалено старых: {stats['removed']}, осталось: {stats['kept']}",
+        show_alert=True,
+    )
+    message = SimpleNamespace(from_user=callback.from_user, chat=callback.message.chat,
+                              answer=callback.message.answer)
+    await admin_chats_menu(message)
+    try:
+        await callback.message.delete()
+    except Exception:
+        pass
     await callback.message.edit_text(f"🔴 Чат `{chat_id}` заблокирован. Бот выйдет из него.")
     try: 
         await bot.send_message(chat_id, "❌ Владелец отклонил доступ. Прощайте!")

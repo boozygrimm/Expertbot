@@ -125,7 +125,7 @@ async def input_notice(message: types.Message, state: FSMContext, data: dict, te
     return sent
 
 
-async def _list(callback: types.CallbackQuery, page: int, *, bot=None, replace: bool = False) -> None:
+async def _list(callback: types.CallbackQuery, page: int, *, bot=None, replace: bool = False, answered: bool = False) -> None:
     if page < 0 or page > 10000:
         raise ValueError('Неверная страница')
     rows = await db.auth_chats.find(
@@ -148,9 +148,12 @@ async def _list(callback: types.CallbackQuery, page: int, *, bot=None, replace: 
         b.button(text='⬅️ Предыдущая страница', callback_data=f'opost:page:{page - 1}')
     if len(rows) > PAGE_SIZE:
         b.button(text='➡️ Следующая страница', callback_data=f'opost:page:{page + 1}')
+    if displayed:
+        b.button(text='🧹 Почистить старые группы', callback_data='opost:cleanup')
     b.adjust(1)
     add_nav(b, back='owner_panel:home', back_label='‹ Пульт', refresh=f'opost:page:{page}')
-    await callback.answer()
+    if not answered:
+        await callback.answer()
     text = (
         '✉️ Пост в чат\nПульт › Пост в чат\n\n'
         'Выбери разрешённую группу. После выбора сможешь прислать текст или картинку '
@@ -375,6 +378,15 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
 
         if op == 'page' and len(parts) == 3 and parts[2].isascii() and parts[2].isdigit():
             return await _list(callback, int(parts[2]), bot=bot, replace=True)
+
+        if op == 'cleanup' and len(parts) == 2:
+            from handlers.auth import prune_stale_groups
+            stats = await prune_stale_groups(bot, approved_only=False)
+            await callback.answer(
+                f"Удалено старых: {stats['removed']}, осталось: {stats['kept']}",
+                show_alert=True,
+            )
+            return await _list(callback, 0, bot=bot, replace=True, answered=True)
 
         if op == 'chat' and len(parts) == 3:
             chat_id = int(parts[2])

@@ -34,6 +34,16 @@ async def main():
     await migrate_politics_preference(db.db)
     await init_personas()
     await set_commands(bot)
+    try:
+        from handlers.auth import prune_stale_groups
+        stats = await asyncio.wait_for(prune_stale_groups(bot), timeout=20)
+        if stats["removed"] or stats["updated"]:
+            logging.info(
+                "Очистка списка групп при старте: удалено %s, обновлено %s, активных %s",
+                stats["removed"], stats["updated"], stats["kept"],
+            )
+    except Exception as exc:
+        logging.warning("Не удалось почистить старые группы при старте: %s", type(exc).__name__)
 
     dp = configure_dispatcher()
     scheduler = create_scheduler()
