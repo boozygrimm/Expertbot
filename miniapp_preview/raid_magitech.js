@@ -393,15 +393,29 @@
     const flawsText = runClassConfig().flaws.filter(Boolean).map(id => CLASS_TRAITS.flaws[id].name).join(', ') || 'нет';
     const gear = S.equipment || [];
 
+    const upYield = resourceYield(S.upgradePerShield);
+    const goldYield = resourceYield(S.goldPerCoin);
+    const xpYield = resourceYield(S.xpPerSkull);
+    const piercePct = Math.round(S.pierce * 100);
+    const durPct = Math.round(S.durability * 100);
+    const leechPct = Math.round(S.leech * 100);
+    const upMax = upYield >= 4;
+    const goldMax = goldYield >= 4;
+    const xpMax = xpYield >= 4;
+    const pierceMax = piercePct >= 95;
+    const durMax = durPct >= 90;
+    const leechMax = leechPct >= 25;
+    const capBadge = '<span class="stats-cap-badge">МАКС</span>';
+
     const activeEffects = [];
-    if (S.leech > 0) activeEffects.push(`🩸 Вампиризм ${Math.round(S.leech * 100)}%`);
-    if (S.weaponPoison > 0) activeEffects.push(`☠ Яд +${fmt(S.weaponPoison)}`);
-    if (S.blunt > 0) activeEffects.push(`🚫 −${fmt(S.blunt)} атк.`);
-    if (S.quicken > 0) activeEffects.push(`⏱ −${fmt(S.quicken)} КД`);
-    if (S.spikes > 0) activeEffects.push(`🗡 Шипы ${fmt(S.spikes)}`);
+    if (S.leech > 0) activeEffects.push({ text: leechMax ? `🩸 Вампиризм ${leechPct}% · МАКС` : `🩸 Вампиризм ${leechPct}%/25%`, capped: leechMax });
+    if (S.weaponPoison > 0) activeEffects.push({ text: `☠ Яд +${fmt(S.weaponPoison)}`, capped: false });
+    if (S.blunt > 0) activeEffects.push({ text: `🚫 −${fmt(S.blunt)} атк.`, capped: false });
+    if (S.quicken > 0) activeEffects.push({ text: `⏱ −${fmt(S.quicken)} КД · МАКС`, capped: true });
+    if (S.spikes > 0) activeEffects.push({ text: `🗡 Шипы ${fmt(S.spikes)}`, capped: false });
 
     const effectsHtml = activeEffects.length
-      ? activeEffects.map(text => `<span class="stats-fx-chip">${esc(text)}</span>`).join('')
+      ? activeEffects.map(fx => `<span class="stats-fx-chip${fx.capped ? ' is-capped' : ''}">${esc(fx.text)}</span>`).join('')
       : '<span class="stats-fx-empty">Пока нет</span>';
 
     const gearHtml = gear.map(it => {
@@ -439,15 +453,15 @@
       + `</div></div></div>`
       + `<div class="stats-section-label">Отдача 1 плитки</div>`
       + `<div class="stats-grid-2">`
-      + `<div class="stats-tile"><span>🛡 Щит</span><b>+${fmt(perShield())} бр.</b><small>полн. → ${resourceYield(S.upgradePerShield).toFixed(2)} UP</small></div>`
+      + `<div class="stats-tile${upMax ? ' is-capped' : ''}"><span>🛡 Щит</span><b>+${fmt(perShield())} бр.</b><small>полн. → ${upYield.toFixed(2)}/4 UP${upMax ? ' · МАКС' : ''}</small></div>`
       + `<div class="stats-tile"><span>🧪 Зелье</span><b>+${fmt(HEAL_PER_POTION + st.luck)} HP</b><small>реген +${fmt(S.regen)}/ход</small></div>`
-      + `<div class="stats-tile"><span>🪙 Монета</span><b>+${resourceYield(S.goldPerCoin).toFixed(2)}</b><small>золота в казну</small></div>`
-      + `<div class="stats-tile"><span>⭐ Враг</span><b>+${resourceYield(S.xpPerSkull).toFixed(2)}</b><small>опыта за убийство</small></div>`
+      + `<div class="stats-tile${goldMax ? ' is-capped' : ''}"><span>🪙 Монета</span><div class="stats-val-row"><b>+${goldYield.toFixed(2)}</b>${goldMax ? capBadge : ''}</div><small>${goldMax ? 'лимит золота достигнут' : 'из 4.00 · золото в казну'}</small></div>`
+      + `<div class="stats-tile${xpMax ? ' is-capped' : ''}"><span>⭐ Враг</span><div class="stats-val-row"><b>+${xpYield.toFixed(2)}</b>${xpMax ? capBadge : ''}</div><small>${xpMax ? 'лимит опыта достигнут' : 'из 4.00 · опыт за убийство'}</small></div>`
       + `</div>`
       + `<div class="stats-section-label">Защита и эффекты</div>`
       + `<div class="stats-defense-row">`
-      + `<div class="stats-mini"><span>🎯 Пробитие</span><b>${Math.round(S.pierce * 100)}%</b></div>`
-      + `<div class="stats-mini"><span>🧱 Стойкость</span><b>${Math.round(S.durability * 100)}%</b></div>`
+      + `<div class="stats-mini${pierceMax ? ' is-capped' : ''}"><span>🎯 Пробитие</span><div class="stats-val-row"><b>${piercePct}%</b>${pierceMax ? capBadge : ''}</div><small>${pierceMax ? 'лимит 95%' : 'макс. 95%'}</small></div>`
+      + `<div class="stats-mini${durMax ? ' is-capped' : ''}"><span>🧱 Стойкость</span><div class="stats-val-row"><b>${durPct}%</b>${durMax ? capBadge : ''}</div><small>${durMax ? 'лимит апгр.' : 'макс. 90%'}</small></div>`
       + `<div class="stats-mini stats-mini-fx"><span>✨ Эффекты</span><div class="stats-fx-list">${effectsHtml}</div></div>`
       + `</div>`
       + `<div class="stats-core-bar" aria-label="Базовые характеристики">`
@@ -478,19 +492,19 @@
   const ITEM_STAT = {
     weaponDamage: { name: 'Урон оружия', icon: '⚔', unit: 1, desc: 'Добавляет урон за каждый меч в цепочке — чем длиннее серия, тем громче хруст' },
     baseDamage: { name: 'Базовый урон', icon: '💥', unit: 1, desc: 'Добавляет постоянный урон к каждой твоей атаке — срабатывает даже на коротких цепях' },
-    leech: { name: 'Вампиризм', icon: '🩸', unit: .01, percent: true, desc: 'После атаки подлечивает тебя на эту долю нанесённого урона (дробная часть отбрасывается — без мелочи)' },
+    leech: { name: 'Вампиризм', icon: '🩸', unit: .01, percent: true, desc: 'После атаки подлечивает тебя на эту долю нанесённого урона (дробная часть отбрасывается — без мелочи; суммарно до 25%)' },
     weaponPoison: { name: 'Яд оружия', icon: '☠', unit: 1, desc: 'Удар мечом отравляет выжившего врага на 3 хода; повторно травить уже зелёного нельзя' },
     pierce: { name: 'Пробитие брони', icon: '🎯', unit: .01, percent: true, desc: 'За каждый пункт урона, увязший в броне врага, даёт шанс расколоть этот пункт брони (до 95%)' },
     quicken: { name: 'Ускорение КД', icon: '⏱', unit: 1, desc: 'Срезает перезарядку всех навыков на 1 ход — у нескольких таких вещей эффект не складывается' },
-    xpPerSkull: { name: 'Опыт за врага', icon: '⭐', unit: .25, desc: 'Каждый собранный опыт приносит больше очков (суммарный бонус от вещей — до +2)' },
-    goldPerCoin: { name: 'Золото за монету', icon: '🪙', unit: .25, desc: 'Каждая монета весомее звякает в кошельке (суммарный бонус от вещей — до +2)' },
+    xpPerSkull: { name: 'Опыт за врага', icon: '⭐', unit: .25, desc: 'Каждый собранный опыт приносит больше очков (база 2 + бонус от вещей до +2, итого макс. 4)' },
+    goldPerCoin: { name: 'Золото за монету', icon: '🪙', unit: .25, desc: 'Каждая монета весомее звякает в кошельке (база 2 + бонус от вещей до +2, итого макс. 4)' },
     strength: { name: 'Сила', icon: '💪', unit: 1, desc: 'За каждую единицу: +1 к базовому урону и +5% к шансу бонусного опыта' },
     luck: { name: 'Удача', icon: '🍀', unit: 1, desc: 'За каждую единицу: +1 HP от каждого зелья и +5% к шансу бонусной монеты' },
     maxHp: { name: 'Макс. HP', icon: '❤', unit: 1, desc: 'Увеличивает максимальный запас здоровья (в испытании «Крендель» не действует — там строго 100)' },
     maxArmor: { name: 'Макс. броня', icon: '🛡', unit: 1, desc: 'Поднимает потолок брони — но новую толщину ещё придётся залатать щитами' },
     spikes: { name: 'Шипы', icon: '🗡', unit: 1, desc: 'Если перед атакой у тебя есть броня, возвращает колючий привет врагам, уже стоявшим на поле (их броня гасит часть урона)' },
-    upgradePerShield: { name: 'Апгрейд за щит', icon: '⬆', unit: .25, desc: 'Когда броня уже полная, лишние щиты быстрее качают полоску апгрейда (бонус от вещей — до +2)' },
-    durability: { name: 'Стойкость брони', icon: '🪨', unit: .01, percent: true, desc: 'Снижает шанс потерять броню за каждый поглощённый пункт урона (ниже 5% шанс не падает — вечных лат не бывает)' },
+    upgradePerShield: { name: 'Апгрейд за щит', icon: '⬆', unit: .25, desc: 'Когда броня уже полная, лишние щиты быстрее качают полоску апгрейда (база 2 + бонус от вещей до +2, итого макс. 4)' },
+    durability: { name: 'Стойкость брони', icon: '🪨', unit: .01, percent: true, desc: 'Снижает шанс потерять броню за каждый поглощённый пункт урона (апгрейдом до 90%, новыми вещами до 95% — вечных лат не бывает)' },
     blunt: { name: 'Ослабление', icon: '🚫', unit: 1, desc: 'Если перед атакой врагов у тебя есть броня, после залпа сбивает атаку тех, кто уже стоял на поле. Снижение равно бонусу; ниже 1 атака не падает' },
     armorPerShield: { name: 'Броня за щит', icon: '🔰', unit: 1, desc: 'Каждый собранный щит чинит больше брони (но выше максимума не нальёт)' },
     regen: { name: 'Регенерация', icon: '♻', unit: 1, desc: 'Тихо подлечивает тебя в конце хода — успевает сработать прямо перед ядом' },
@@ -614,6 +628,7 @@
     return ITEM_STAT[key]?.unit === .25 ? .25 : 1;
   }
   function itemUpgradeAllowed(key) {
+    if (key === 'quicken') return S.quicken < 1;
     if (key === 'leech') return Math.round(S.leech * 100) < 25;
     if (key === 'pierce') return Math.round(S.pierce * 100) < 95;
     if (key === 'durability') return Math.round(S.durability * 100) < 90;
@@ -2129,7 +2144,7 @@
     if (slot === 'shield') return raidShieldTexture('equipment-glyph', item);
     return `<svg class="equipment-glyph" viewBox="0 0 32 34" fill="none" stroke="#c7b57e" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">${RAID_EQUIPMENT_SHAPES[slot] || RAID_EQUIPMENT_SHAPES.shield}</svg>`;
   }
-  function raidAchievementAvailable(id) { return id !== 45; }
+  function raidAchievementAvailable(id) { return !!ACHIEVEMENTS[id]; }
 
   const RAID_MODE_INFO = Object.freeze({
     classic: {
@@ -3100,7 +3115,7 @@
     ['Не дотронешься', 'Пилотом «Проломщик» собрать Хаотического — смертного врага этого пилота — с наградой особого.'],
     ['Ответный укол', 'Убить Острого врага шипами при блокировании. Контратака не считается.'],
     ['Джекпот', 'Собрать Золотого с наградой особого, не дать ему уйти по таймеру.'],
-    ['Я всё вижу', 'Триггер этого достижения в проверенной версии не найден. Пока недоступно; обнаружение Невидимого не считается.'],
+    ['Я всё вижу', 'Убить Невидимого с наградой особого врага (на сложности Нормальный и выше).'],
     ['Жажда битвы', 'Получить награду за 100 особых врагов. За каждого — 1%.'],
     ['Всего лишь царапина', 'Пилотом «Биохимик» добить ядом 50 врагов в конце хода. За каждого — 2%.'],
     ['Удар снизу', 'Пилотом «Проломщик» убить 50 врагов прямым апперкотом снизу вверх по вертикали. За каждого — 2%.'],
@@ -3140,7 +3155,7 @@
   function readAchievementMap(value, difficulty = 1) {
     saveObject(value, Array.from({ length: 77 }, (_, i) => String(i + 1)), []);
     for (const [key, amount] of Object.entries(value)) {
-      saveCheck(key !== '45' && (difficulty !== 0 || key === '67'));
+      saveCheck(difficulty !== 0 || key === '67');
       saveNumber(amount, 1, 100, true);
     }
   }
@@ -3158,7 +3173,7 @@
     saveCheck(new Set(ids).size === ids.length);
   }
   function queueAchievement(id, amount = 100) {
-    if (!S?.classConfig || S.over || id === 45 || !ACHIEVEMENTS[id] || !Number.isInteger(amount) || amount <= 0 || S.difficulty === 0 && id !== 67) return;
+    if (!S?.classConfig || S.over || !ACHIEVEMENTS[id] || !Number.isInteger(amount) || amount <= 0 || S.difficulty === 0 && id !== 67) return;
     const earned = S.achievementRun.earned;
     earned[id] = Math.min(100, (earned[id] || 0) + amount);
   }
@@ -3242,7 +3257,7 @@
     const data = readRunHistory()?.data; if (!data) return null;
     const catalog = ACHIEVEMENTS.slice(1).map((entry, index) => ({ id: index + 1, ...entry, available: raidAchievementAvailable(index + 1),
       progress: data.achievements.progress[index + 1] || 0, unlocked: data.achievements.progress[index + 1] === 100 }));
-    return { catalog, unlocked: catalog.filter(entry => entry.unlocked).length, available: 76, total: 77 };
+    return { catalog, unlocked: catalog.filter(entry => entry.unlocked).length, available: catalog.filter(entry => entry.available).length, total: 77 };
   }
   const HISTORY_SECTION_META = Object.freeze({
     records: {
@@ -3258,7 +3273,7 @@
     achievements: {
       title: 'Достижения',
       icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.4 5 5.6.7-4.1 3.8 1 5.5L12 15.8l-4.9 2.7 1-5.5L4 9.2l5.6-.7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
-      rules: '<b>Достижения:</b> 76 доступных из 77 каталога (все 4 сложности, Спринт и Крендель; на Лёгком — только «Миссия завершена»). Прогресс копится между забегами до 100% и сохраняется локально.',
+      rules: '<b>Достижения:</b> доступны все 77 достижений каталога (все 4 сложности, Спринт и Крендель; на Лёгком — только «Миссия завершена»). Прогресс копится между забегами до 100% и сохраняется локально.',
     },
   });
   const HISTORY_METRIC_ICONS = Object.freeze({
@@ -3272,7 +3287,7 @@
 
   function renderAchievements(body, progress) {
     const unlockedCount = Object.values(progress).filter(amount => amount === 100).length;
-    const totalAvail = 76;
+    const totalAvail = 77;
     const pct = Math.round((unlockedCount / totalAvail) * 100);
     const overview = document.createElement('div');
     overview.className = 'ach-overview';
@@ -6337,6 +6352,7 @@
     queueAchievement(46, 1);
     if (s.type === 14 && clsRace() === 'Dwarf') queueAchievement(42);
     if (s.type === 3) queueAchievement(44);
+    if (s.type === 5) queueAchievement(45);
     if (advanceTrophyAt(slot) && s.promotedByBigGame) queueAchievement(66);
     // Native charge=cooldown means ZERO turns remaining in our representation.
     // Shapeshift may hit a ready slot (unlike mana) and applies to every special
@@ -8257,6 +8273,27 @@
     appendEquipmentChoices(body, grid);
   }
 
+  function upgradeCapNote(key, delta) {
+    if (key === 'quicken') return ' · МАКС (−1 КД)';
+    if (key === 'leech') {
+      const after = Math.min(25, Math.round((S.leech + delta) * 100));
+      return after >= 25 ? ' · всего 25%/25% (МАКС)' : ` · всего ${after}%/25%`;
+    }
+    if (key === 'pierce') {
+      const after = Math.min(95, Math.round((S.pierce + delta) * 100));
+      return after >= 95 ? ' · всего 95%/95% (МАКС)' : ` · всего ${after}%/95%`;
+    }
+    if (key === 'durability') {
+      const after = Math.min(95, Math.round((S.durability + delta) * 100));
+      return after >= 90 ? ` · всего ${after}%/90% (МАКС)` : ` · всего ${after}%/90%`;
+    }
+    if (['goldPerCoin', 'xpPerSkull', 'upgradePerShield'].includes(key)) {
+      const after = resourceYield(S[key] + delta);
+      return after >= 4 ? ' · всего 4.00/4 (МАКС)' : ` · всего ${after.toFixed(2)}/4`;
+    }
+    return '';
+  }
+
   function renderUpgradeChoices(body, restoredChoices = null) {
     const options = restoredChoices || drawItemSlots(4, 4, makeUpgradeOffer);
     S.menuCandidates = options;
@@ -8266,6 +8303,7 @@
       const item = S.equipment.find(entry => entry.slot === opt.slot);
       const upgraded = { ...item, mods: { ...item.mods } };
       addItemModifier(upgraded, opt.key, opt.value); // Preview only; never mutate worn gear.
+      const capHint = upgradeCapNote(opt.key, opt.value);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'lv-card lv-stat';
@@ -8276,7 +8314,7 @@
           <span class="lv-name">${opt.slotName} · ${item.name}</span>
           <span class="item-state item-before" hidden><span class="item-state-title">Сейчас на предмете:</span><span class="item-mods">${itemModsText(item)}</span></span>
           <span class="item-state item-after" hidden><span class="item-state-title">После улучшения:</span><span class="item-mods">${itemModsText(upgraded)}</span></span>
-          <span class="lv-effs"><span class="lv-line item-change better">${opt.name}: ${opt.comparison} (+${itemNumber(opt.key, opt.value)})</span><span class="lv-line">${opt.desc}</span></span>
+          <span class="lv-effs"><span class="lv-line item-change better">${opt.name}: ${opt.comparison} (+${itemNumber(opt.key, opt.value)})${capHint}</span><span class="lv-line">${opt.desc}</span></span>
         </span>`;
       btn.addEventListener('click', () => {
         if (S.pendingModal !== 'armor' || S.menuCandidates !== options || !ownsRunSlot()) return;

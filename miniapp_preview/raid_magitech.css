@@ -4376,7 +4376,7 @@ html[data-raid-motion="off"] .guide-tile {
 .menu-grid > .menu-tile[hidden] {
   display: none !important;
 }
-.menu-grid > #menu-garage,
+.menu-grid > #menu-classes,
 .menu-grid > #menu-restart,
 .menu-grid > #menu-history {
   grid-column: span 2;
@@ -5057,6 +5057,42 @@ html[data-raid-motion="off"] .guide-tile {
 .stats-tile small {
   font: 400 9.5px/1.15 system-ui, sans-serif;
   color: #96b0a2;
+}
+.stats-tile.is-capped,
+.stats-mini.is-capped {
+  border-color: rgba(240, 208, 124, 0.56);
+  background: linear-gradient(160deg, rgba(36, 56, 40, 0.78), rgba(14, 30, 26, 0.84));
+}
+.stats-val-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.stats-cap-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 214, 126, 0.7);
+  background: rgba(242, 206, 114, 0.18);
+  color: #ffe9a8 !important;
+  font: 700 8.5px/1.25 system-ui, sans-serif !important;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.stats-mini small {
+  font: 400 9px/1.15 system-ui, sans-serif;
+  color: #90aa9c;
+}
+.stats-mini.is-capped small,
+.stats-tile.is-capped small {
+  color: #dfd09e;
+}
+.stats-fx-chip.is-capped {
+  border-color: rgba(246, 214, 126, 0.65);
+  background: rgba(242, 206, 114, 0.16);
+  color: #ffe9a8;
 }
 .stats-defense-row {
   display: grid;

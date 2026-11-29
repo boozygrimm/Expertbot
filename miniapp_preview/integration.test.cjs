@@ -3195,8 +3195,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Дорогие плитки и глянцевые значки пассивов\/изъянов, автосворачивание аккордеона и фикс «Помощник»/);
-    assert.match(doc.querySelector('#updates-history').textContent, /Новое окно настройки меха и пилота — 3 карточки-аккордеона/);
+    assert.match(doc.querySelector('#updates-current').textContent, /77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде»/);
+    assert.match(doc.querySelector('#updates-history').textContent, /Дорогие плитки и глянцевые значки пассивов\/изъянов/);
     assert.match(doc.querySelector('#updates-history').textContent, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая переработка названий и описаний монстров, умений и улучшений/);
     assert.match(doc.querySelector('#updates-history').textContent, /Подсказка Желе-Щита, новое взрывное зелье-бомба/);
@@ -6097,10 +6097,11 @@ test('magitech difficulty #60: Harder (difficulty 3) unlocked end-to-end (76/77 
     assert.deepEqual(histOpts, ['0', '1', '2', '3', '4', '5']);
     assert.equal(doc.querySelectorAll('#history-type-chips .history-chip').length, 6);
 
-    // 3. Achievements #70 and #71 are now available (76 of 77)
+    // 3. Achievements #70 and #71 are now available (all 77 of 77 since #63)
     const ach = r.getLocalAchievements();
-    assert.equal(ach.available, 76);
+    assert.equal(ach.available, 77);
     assert.equal(ach.total, 77);
+    assert.equal(ach.catalog.find(a => a.id === 45).available, true);
     assert.equal(ach.catalog.find(a => a.id === 70).available, true);
     assert.equal(ach.catalog.find(a => a.id === 71).available, true);
 
@@ -6216,6 +6217,82 @@ test('magitech class editor #61: 3 accordion cards with portraits, full trait de
     assert.equal(r.getClassConfig('mage').race, 'Orc');
     assert.equal(r.getClassConfig('mage').perks[1], 'Strong');
     assert.equal(r.getClassConfig('mage').flaws[1], 'Reckless');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech achievement #63: #45 "Я всё вижу" unlocked on killing Invisible (type 5), persists cleanly and all 77/77 are available', async () => {
+  const b = await openMagitech({ start: false });
+  try {
+    const doc = b.dom.window.document, r = b.raid;
+
+    // 1. All 77 achievements are available; empty "Скрытые" chip is hidden
+    const ach = r.getLocalAchievements();
+    assert.equal(ach.total, 77);
+    assert.equal(ach.available, 77);
+    const a45 = ach.catalog.find(a => a.id === 45);
+    assert.equal(a45.title, 'Я всё вижу');
+    assert.equal(a45.available, true);
+    assert.match(a45.description, /Невидимого/);
+    assert.equal(doc.querySelector('[data-ach-filter="unavailable"]').hidden, true);
+
+    // 2. Killing Invisible (type 5) on Normal (difficulty 1) awards #45 and saves cleanly
+    doc.querySelector('#difficulty-select').value = '1';
+    r.newGame(2026);
+    const inv = r.makeSkull(false, true, 5);
+    inv.hp = 1; inv.def = 0;
+    r.state.board[0] = { type: 'sword', uid: 9901 };
+    r.state.board[1] = { type: 'sword', uid: 9902 };
+    r.state.board[2] = { type: 'skull', skull: inv, uid: 9903 };
+    [0, 1, 2].forEach(idx => r.tryExtendChain(idx));
+    r.resolveChain();
+    await until(() => !r.state.resolving);
+    assert.equal(r.state.achievementRun.earned[45], 100, 'killing Invisible grants #45');
+    assert.equal(r.saveRun(), true, 'run save accepts #45 without schema error');
+    assert.equal(r.resumeSavedRun('classic'), true, 'resuming saved run preserves #45');
+    assert.equal(r.state.achievementRun.earned[45], 100);
+
+    // 3. On Easy (difficulty 0) #45 is NOT awarded (consistent with all non-#67 achievements)
+    doc.querySelector('#difficulty-select').value = '0';
+    r.newGame(2027);
+    const invEasy = r.makeSkull(false, true, 5);
+    invEasy.hp = 1; invEasy.def = 0;
+    r.state.board[0] = { type: 'sword', uid: 9911 };
+    r.state.board[1] = { type: 'sword', uid: 9912 };
+    r.state.board[2] = { type: 'skull', skull: invEasy, uid: 9913 };
+    [0, 1, 2].forEach(idx => r.tryExtendChain(idx));
+    r.resolveChain();
+    await until(() => !r.state.resolving);
+    assert.equal(r.state.achievementRun.earned[45], undefined, 'Easy does not award #45');
+
+    // 4. Equipment bonus caps: quicken disappears from upgrades once S.quicken >= 1, and Stats modal shows МАКС badges
+    doc.querySelector('#difficulty-select').value = '1';
+    r.newGame(2028);
+    const acc = r.state.equipment.find(it => it.slot === 'accessory');
+    const wpn = r.state.equipment.find(it => it.slot === 'weapon');
+    acc.mods.quicken = 1;
+    wpn.mods.xpPerSkull = 2;
+    wpn.mods.pierce = 0.45;
+    wpn.mods.leech = 0.25;
+    r.updateEquipmentStats();
+    assert.equal(r.state.quicken, 1);
+    for (let i = 0; i < 60; i++) {
+      assert.notEqual(r.makeUpgradeOffer('weapon').key, 'quicken', 'quicken excluded globally once active');
+      assert.notEqual(r.makeUpgradeOffer('weapon').key, 'leech', 'leech excluded at 25%');
+      assert.notEqual(r.makeUpgradeOffer('weapon').key, 'pierce', 'pierce excluded at 95%');
+    }
+    doc.querySelector('#stats-btn').click();
+    const paramsText = doc.querySelector('.stats-pane[data-stats-pane="params"]').textContent;
+    assert.match(paramsText, /4\.00.*МАКС/);
+    assert.match(paramsText, /95%.*МАКС/);
+    assert.match(paramsText, /Вампиризм 25% · МАКС/);
+    assert.match(paramsText, /−1 КД · МАКС/);
+    doc.querySelector('#modal-x-close').click();
+
+    // 5. Pause menu grid CSS maps #menu-classes (not nonexistent #menu-garage) to span 2
+    const styles = [...doc.querySelectorAll('style')].map(s => s.textContent).join('\n');
+    assert.match(styles, /\.menu-grid > #menu-classes,/);
+    assert.equal(styles.includes('#menu-garage'), false);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
