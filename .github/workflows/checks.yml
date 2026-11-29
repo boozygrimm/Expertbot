@@ -10,8 +10,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Определить затронутые части
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.filter.outputs.python }}
+      miniapp: ${{ steps.filter.outputs.miniapp }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Проверить изменённые файлы
+        id: filter
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "python=true" >> "$GITHUB_OUTPUT"
+            echo "miniapp=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BASE_REF="${{ github.base_ref }}"
+          git fetch --no-tags --depth=1 origin "$BASE_REF" || true
+          FILES=$(git diff --name-only "origin/$BASE_REF...HEAD" || git diff --name-only HEAD~1 HEAD)
+          echo "Changed files:"
+          echo "$FILES"
+
+          if echo "$FILES" | grep -qE '^(miniapp_preview/|lunapark-raid-magitech\.html$|\.github/workflows/checks\.yml$)'; then
+            echo "miniapp=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "miniapp=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if echo "$FILES" | grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|[^/]+\.md$|docs/|tests/README\.md$)'; then
+            echo "python=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "python=false" >> "$GITHUB_OUTPUT"
+          fi
+
   pytest:
     name: Python-тесты
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -52,13 +92,15 @@ jobs:
 
   miniapp:
     name: Тесты мини-приложения RAID
+    needs: changes
+    if: needs.changes.outputs.miniapp == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
           cache-dependency-path: miniapp_preview/package-lock.json
 
@@ -68,16 +110,40 @@ jobs:
       - name: Проверить, что страницы RAID собраны из текущих исходников
         run: python miniapp_preview/check_build.py
 
-      - name: Прогнать тесты
+      - name: Прогнать тесты (параллельно по шардам)
         # Имена упавших тестов дублируются в аннотации, как в Python-джобе.
         run: |
           set +e
-          npm test --prefix miniapp_preview > js_tests.log 2>&1
-          status=$?
-          tail -30 js_tests.log
-          if [ "$status" -ne 0 ]; then
-            grep -E '^(not ok |  error:|  location:)' js_tests.log | head -30 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
-          fi
+          cd miniapp_preview
+          node --test test.mjs > unit.log 2>&1 &
+          p0=$!
+          node --test --test-shard=1/3 integration.test.cjs > int1.log 2>&1 &
+          p1=$!
+          node --test --test-shard=2/3 integration.test.cjs > int2.log 2>&1 &
+          p2=$!
+          node --test --test-shard=3/3 integration.test.cjs > int3.log 2>&1 &
+          p3=$!
+
+          wait "$p0"; s0=$?
+          wait "$p1"; s1=$?
+          wait "$p2"; s2=$?
+          wait "$p3"; s3=$?
+
+          status=0
+          for idx in 0 1 2 3; do
+            case "$idx" in
+              0) log=unit.log; rc=$s0; label="unit (test.mjs)" ;;
+              1) log=int1.log; rc=$s1; label="integration shard 1/3" ;;
+              2) log=int2.log; rc=$s2; label="integration shard 2/3" ;;
+              3) log=int3.log; rc=$s3; label="integration shard 3/3" ;;
+            esac
+            echo "=== $label (exit $rc) ==="
+            tail -15 "$log"
+            if [ "$rc" -ne 0 ]; then
+              status=1
+              grep -E '^(not ok |  error:|  location:)' "$log" | head -20 | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+            fi
+          done
           exit "$status"

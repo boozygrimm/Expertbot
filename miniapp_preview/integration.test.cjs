@@ -5722,3 +5722,112 @@ test('magitech i18n #67: mid-run language switch preserves game state and transl
   } finally { b.dom.window.close(); }
 });
 
+test('magitech cloud active runs: exit flush (keepalive), cross-device resume, and finished tombstone cleanup', async () => {
+  const cloudState = { active_runs: {} };
+  const fetchLog = [];
+  const makeCloudSetup = (deviceLabel) => (w) => {
+    w.Telegram = {
+      WebApp: {
+        initData: 'user=%7B%22id%22%3A88042%2C%22first_name%22%3A%22Pilot%22%7D&auth_date=1700000000&hash=ok',
+        initDataUnsafe: { user: { id: 88042, first_name: 'Pilot' } },
+      },
+    };
+    w.fetch = async (url, init = {}) => {
+      const body = init.body ? JSON.parse(init.body) : null;
+      fetchLog.push({ device: deviceLabel, url, keepalive: !!init.keepalive, body });
+      if (String(url).endsWith('/api/raid/profile/sync')) {
+        const inc = body?.active_runs || {};
+        for (const [mode, slot] of Object.entries(inc)) {
+          const prev = cloudState.active_runs[mode];
+          if (!prev) cloudState.active_runs[mode] = slot;
+          else if (prev.history_id === slot.history_id) {
+            if (slot.status === 'finished' || (prev.status !== 'finished' && (slot.turn > prev.turn || (slot.turn === prev.turn && slot.saved_at >= prev.saved_at)))) {
+              cloudState.active_runs[mode] = slot;
+            }
+          } else if (slot.saved_at >= prev.saved_at) {
+            cloudState.active_runs[mode] = slot;
+          }
+        }
+        return {
+          ok: true,
+          status: 200,
+          async json() {
+            return {
+              ok: true,
+              profile: {
+                class_levels: { adventurer: 1 },
+                achievements_progress: {},
+                classes_stats: {},
+                class_configs: {},
+                trophy_remaining: 0,
+                active_runs: cloudState.active_runs,
+              },
+            };
+          },
+        };
+      }
+      return { ok: false, status: 404, async json() { return { ok: false }; } };
+    };
+  };
+
+  // 1. Device A (Telegram): start a Classic run, advance to turn 7, trigger pagehide -> keepalive sync uploads active run
+  const devA = await openMagitech({
+    url: 'https://raid.test/?telegram=1&api=https://cloud.example',
+    setup: makeCloudSetup('tg'),
+  });
+  let runHistoryId = '';
+  try {
+    devA.raid.state.turn = 7;
+    devA.raid.saveRun();
+    runHistoryId = devA.raid.state.historyId;
+    devA.dom.window.dispatchEvent(new devA.dom.window.Event('pagehide'));
+    await until(() => cloudState.active_runs.classic?.turn === 7);
+    const keepaliveCall = fetchLog.find(c => c.device === 'tg' && c.keepalive && c.body?.active_runs?.classic?.turn === 7);
+    assert.ok(keepaliveCall, 'pagehide flushes active run with keepalive: true');
+    assert.equal(cloudState.active_runs.classic.status, 'active');
+    assert.equal(cloudState.active_runs.classic.history_id, runHistoryId);
+  } finally { devA.dom.window.close(); }
+
+  // 2. Device B (AyuGram): boots with empty localStorage, syncs cloud profile -> adopts Classic turn 7 and resumes it!
+  const devB = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?telegram=1&api=https://cloud.example',
+    setup: makeCloudSetup('ayugram'),
+  });
+  try {
+    await devB.raid.syncCloudProfileNow();
+    const docB = devB.dom.window.document;
+    const resumeBtn = docB.querySelector('#picker-resume');
+    assert.ok(resumeBtn && !resumeBtn.hidden, 'Device B shows Continue button pulled from cloud');
+    assert.match(resumeBtn.textContent, /7/);
+    resumeBtn.click();
+    assert.equal(devB.raid.state.turn, 7, 'Device B resumed exact turn 7 from Device A');
+    assert.equal(devB.raid.state.historyId, runHistoryId);
+
+    // 3. Simulate the run finishing on Device B -> cloud receives finished tombstone
+    cloudState.active_runs.classic = {
+      status: 'finished',
+      saved_at: Date.now() + 10_000,
+      history_id: runHistoryId,
+      turn: 9,
+      raw: '',
+    };
+  } finally { devB.dom.window.close(); }
+
+  // 4. Device A re-opens in garage with its old turn-7 save -> cloud tombstone clears the stale active save!
+  const staleKey = magitechAccountKey(88042, 'raid:activeRun');
+  const devA2 = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?telegram=1&api=https://cloud.example',
+    saved: { [staleKey]: fetchLog.find(c => c.body?.active_runs?.classic?.raw)?.body.active_runs.classic.raw },
+    setup: makeCloudSetup('tg-reopen'),
+  });
+  try {
+    await devA2.raid.syncCloudProfileNow();
+    assert.equal(devA2.dom.window.localStorage.getItem(staleKey), null, 'finished tombstone cleared stale local active save');
+    assert.equal(devA2.raid.savedRunInfo('classic'), null);
+    assert.deepEqual(devA2.errors, []);
+  } finally { devA2.dom.window.close(); }
+});
+
+

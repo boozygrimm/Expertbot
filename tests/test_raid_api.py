@@ -155,6 +155,53 @@ class RaidUnitTests(unittest.TestCase):
         self.assertIn('mage', merged['class_configs'])
         self.assertIn('paladin', merged['class_configs'])
 
+    def test_merge_active_runs_conflict_resolution_and_sanitization(self):
+        user = {'tg_id': 77, 'display_name': 'Игрок', 'username': 'player'}
+        existing = {
+            '_id': 77,
+            'tg_id': 77,
+            'active_runs': {
+                'classic': {'status': 'active', 'saved_at': 1000, 'history_id': 'run-1', 'turn': 45, 'raw': '{"t":45}'},
+                'sprint': {'status': 'active', 'saved_at': 1500, 'history_id': 'spr-1', 'turn': 20, 'raw': '{"t":20}'},
+                'pretzel': {'status': 'active', 'saved_at': 1000, 'history_id': 'prz-old', 'turn': 80, 'raw': '{"t":80}'},
+            },
+        }
+        incoming = {
+            'active_runs': {
+                # Same run, higher turn wins
+                'classic': {'status': 'active', 'saved_at': 900, 'history_id': 'run-1', 'turn': 70, 'raw': '{"t":70}'},
+                # Same run, finished tombstone beats active
+                'sprint': {'status': 'finished', 'saved_at': 1600, 'history_id': 'spr-1', 'turn': 25, 'raw': ''},
+                # Different run, newer saved_at wins
+                'pretzel': {'status': 'active', 'saved_at': 2000, 'history_id': 'prz-new', 'turn': 5, 'raw': '{"t":5}'},
+                # Unknown mode and oversized blob are dropped cleanly
+                'hacked': {'status': 'active', 'saved_at': 9999, 'history_id': 'x', 'turn': 1, 'raw': '{}'},
+            },
+        }
+        merged = raid_api.merge_raid_profile(existing, incoming, user, now_ms=5000)
+        ar = merged['active_runs']
+        self.assertEqual(ar['classic']['turn'], 70)
+        self.assertEqual(ar['classic']['raw'], '{"t":70}')
+        self.assertEqual(ar['sprint']['status'], 'finished')
+        self.assertEqual(ar['sprint']['raw'], '')
+        self.assertEqual(ar['pretzel']['history_id'], 'prz-new')
+        self.assertNotIn('hacked', ar)
+
+        # Older active upload cannot resurrect an already-finished run with the same history_id
+        merged2 = raid_api.merge_raid_profile(
+            merged,
+            {'active_runs': {'sprint': {'status': 'active', 'saved_at': 1700, 'history_id': 'spr-1', 'turn': 24, 'raw': '{"t":24}'}}},
+            user,
+            now_ms=5000,
+        )
+        self.assertEqual(merged2['active_runs']['sprint']['status'], 'finished')
+
+        # Oversized raw payload (> 32 KB) is rejected
+        oversized = raid_api.sanitize_active_runs({
+            'classic': {'status': 'active', 'saved_at': 1000, 'history_id': 'big', 'turn': 1, 'raw': 'x' * (40 * 1024)},
+        }, now_ms=5000)
+        self.assertEqual(oversized, {})
+
 
 class RaidHttpApiTests(AioHTTPTestCase):
     async def get_application(self):
@@ -272,6 +319,58 @@ class RaidHttpApiTests(AioHTTPTestCase):
         self.assertTrue(lb['entries'][1]['is_me'])
         self.assertEqual(lb['me']['rank'], 2)
         self.assertEqual(lb['me']['score'], 3500)
+
+    async def test_active_runs_sync_round_trip_between_devices(self):
+        auth = {'Authorization': 'tma ' + build_init_data(301, first_name='Пилот')}
+        now_ms = int(time.time() * 1000)
+
+        # Device 1 (Telegram) uploads an active Classic run
+        r1 = await self.client.post(
+            '/api/raid/profile/sync',
+            headers=auth,
+            json={
+                'active_runs': {
+                    'classic': {
+                        'status': 'active',
+                        'saved_at': now_ms,
+                        'history_id': 'run-tg-1',
+                        'turn': 42,
+                        'raw': '{"format":"lunapark-raid-magitech-run","turn":42}',
+                    },
+                },
+            },
+        )
+        self.assertEqual(r1.status, 200)
+
+        # Device 2 (AyuGram) boots with empty active_runs and receives Device 1's Classic save
+        r2 = await self.client.post('/api/raid/profile/sync', headers=auth, json={'active_runs': {}})
+        d2 = await r2.json()
+        self.assertEqual(r2.status, 200)
+        self.assertEqual(d2['profile']['active_runs']['classic']['history_id'], 'run-tg-1')
+        self.assertEqual(d2['profile']['active_runs']['classic']['turn'], 42)
+
+        # Device 2 finishes the run and sends a finished tombstone
+        r3 = await self.client.post(
+            '/api/raid/profile/sync',
+            headers=auth,
+            json={
+                'active_runs': {
+                    'classic': {
+                        'status': 'finished',
+                        'saved_at': now_ms + 5000,
+                        'history_id': 'run-tg-1',
+                        'turn': 55,
+                        'raw': '',
+                    },
+                },
+            },
+        )
+        self.assertEqual(r3.status, 200)
+
+        # Device 1 fetches profile and sees the finished tombstone
+        r4 = await self.client.get('/api/raid/profile', headers=auth)
+        d4 = await r4.json()
+        self.assertEqual(d4['profile']['active_runs']['classic']['status'], 'finished')
 
 
 class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):

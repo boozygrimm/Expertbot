@@ -3,7 +3,7 @@
 import { profileStorage } from './profile_visuals.js';
 import { isEn, langLocale, tData, tx } from './i18n.js';
 import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KEY, RETUNE_DRAFT, SKILL_BY_ID, classConfigs, classLevels, normaliseClassConfig, raidModuleIcon, set_classConfigs, set_classLevels } from './config_data.js';
-import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, S, decodeRunHistory, el, emptyRunHistory, formatHistoryDate, readRunHistory, renderAchievements, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
+import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, el, emptyRunHistory, formatHistoryDate, normalizeRunMode, readRunHistory, readRunSlot, renderAchievements, runSaveKeyForMode, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
 import { flash } from './skills_flow.js';
 import { classEditor, pickerOpen, readTrophyRemaining, showClassPicker } from './modals_garage.js';
 import { closeGameSettings } from './init_onboarding.js';
@@ -11,9 +11,15 @@ import { closeGameSettings } from './init_onboarding.js';
 export const CLOUD_API_DEFAULT = 'https://expertbot-mgiw.onrender.com';
 export const CLOUD_QUEUE_KEY = 'raid:cloudQueue';
 export const CLOUD_LEADERBOARD_TTL_MS = 30_000;
+export const CLOUD_ACTIVE_RUN_INTERVAL_MS = 60_000;
+export const CLOUD_FOREGROUND_REFRESH_MS = 15_000;
+export const CLOUD_KEEPALIVE_MAX_BYTES = 56_000;
 export let CLOUD_SYNC_TIMER = null;
+export let CLOUD_ACTIVE_RUN_TIMER = null;
 export let CLOUD_INITIAL_SYNCED = false;
 export let CLOUD_IN_FLIGHT = false;
+export let CLOUD_RUN_DIRTY = false;
+export let CLOUD_LAST_RUN_SYNC_AT = 0;
 export let CLOUD_STATUS_TEXT = '';
 export const LEADERBOARD_CACHE = new Map();
 export let LEADERBOARD_REQ_SEQ = 0;
@@ -58,7 +64,7 @@ export function writeCloudQueue(queue) {
     }));
   } catch (e) {}
 }
-export async function cloudFetchJson(path, { method = 'GET', body = null, authRequired = false } = {}) {
+export async function cloudFetchJson(path, { method = 'GET', body = null, authRequired = false, keepalive = false } = {}) {
   const base = resolveCloudApiUrl();
   if (!base || typeof fetch !== 'function') return { ok: false, error: 'disabled' };
   const initData = getTelegramInitData();
@@ -66,15 +72,17 @@ export async function cloudFetchJson(path, { method = 'GET', body = null, authRe
   const headers = { Accept: 'application/json' };
   if (initData) headers.Authorization = 'tma ' + initData;
   if (body !== null) headers['Content-Type'] = 'application/json';
-  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const controller = !keepalive && typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), 9000) : null;
   try {
-    const resp = await fetch(base + path, {
+    const reqInit = {
       method,
       headers,
       body: body !== null ? JSON.stringify(body) : undefined,
       signal: controller?.signal,
-    });
+    };
+    if (keepalive) reqInit.keepalive = true;
+    const resp = await fetch(base + path, reqInit);
     const json = await resp.json().catch(() => null);
     if (!resp.ok || !json || json.ok === false) {
       return { ok: false, status: resp.status, error: json?.error || `http_${resp.status}` };
@@ -105,7 +113,37 @@ export function buildCloudRunPayload(record) {
     finished_at: Number(record.finishedAt) || Date.now(),
   };
 }
-export function buildCloudProfileSnapshot(includeBackfill) {
+export function collectLocalActiveRuns(onlyMode = null) {
+  const runs = {};
+  const modes = onlyMode ? [normalizeRunMode(onlyMode)] : RUN_SAVE_MODES;
+  for (const mode of modes) {
+    let raw = null;
+    try { raw = profileStorage.getItem(runSaveKeyForMode(mode)); } catch (e) { continue; }
+    if (!raw || raw.length > 32 * 1024) continue;
+    try {
+      const decoded = decodeRunSave(raw);
+      if (decoded?.status === 'active' && decoded.state) {
+        runs[mode] = {
+          status: 'active',
+          saved_at: Number(decoded.savedAt) || Date.now(),
+          history_id: String(decoded.state.historyId || ''),
+          turn: Math.max(0, Math.trunc(Number(decoded.state.turn) || 0)),
+          raw,
+        };
+      } else if (decoded?.status === 'finished' && decoded.record) {
+        runs[mode] = {
+          status: 'finished',
+          saved_at: Number(decoded.record.finishedAt) || Date.now(),
+          history_id: String(decoded.record.id || ''),
+          turn: Math.max(0, Math.trunc(Number(decoded.record.turn) || 0)),
+          raw: '',
+        };
+      }
+    } catch (e) {}
+  }
+  return runs;
+}
+export function buildCloudProfileSnapshot(includeBackfill, { activeRunsOnlyMode = null } = {}) {
   const stored = readRunHistory();
   const data = stored?.data || emptyRunHistory();
   const backfillRuns = [];
@@ -126,10 +164,78 @@ export function buildCloudProfileSnapshot(includeBackfill) {
     trophy_remaining: readTrophyRemaining(),
     achievements_progress: { ...(data.achievements?.progress || {}) },
     classes_stats: data.classes || {},
+    active_runs: collectLocalActiveRuns(activeRunsOnlyMode),
     client_updated_at: Date.now(),
   };
   if (backfillRuns.length) payload.backfill_runs = backfillRuns.slice(0, 60);
   return payload;
+}
+export function mergeCloudActiveRunsIntoLocal(activeRuns) {
+  if (!activeRuns || typeof activeRuns !== 'object') return false;
+  let changed = false;
+  for (const mode of RUN_SAVE_MODES) {
+    const remote = activeRuns[mode];
+    if (!remote || typeof remote !== 'object') continue;
+    if (remote.status !== 'active' && remote.status !== 'finished') continue;
+    // Never overwrite a mode while the player is actively playing that exact mode here.
+    if (S && !S.over && !pickerOpen && normalizeRunMode(S.mode) === mode) continue;
+
+    const key = runSaveKeyForMode(mode);
+    let localDecoded = null;
+    try {
+      const localRaw = profileStorage.getItem(key);
+      if (localRaw) localDecoded = decodeRunSave(localRaw);
+    } catch (e) { localDecoded = null; }
+
+    const remoteSavedAt = Number(remote.saved_at) || 0;
+    const remoteTurn = Math.max(0, Math.trunc(Number(remote.turn) || 0));
+    const remoteHid = String(remote.history_id || '');
+    if (remoteSavedAt <= 0) continue;
+
+    let remoteIsNewer = false;
+    if (!localDecoded) {
+      remoteIsNewer = remote.status === 'active';
+    } else {
+      const localStatus = localDecoded.status;
+      const localHid = localStatus === 'active'
+        ? String(localDecoded.state?.historyId || '')
+        : String(localDecoded.record?.id || '');
+      const localSavedAt = localStatus === 'active'
+        ? (Number(localDecoded.savedAt) || 0)
+        : (Number(localDecoded.record?.finishedAt) || 0);
+      const localTurn = localStatus === 'active'
+        ? Math.max(0, Math.trunc(Number(localDecoded.state?.turn) || 0))
+        : Math.max(0, Math.trunc(Number(localDecoded.record?.turn) || 0));
+
+      if (remoteHid && localHid && remoteHid === localHid) {
+        if (remote.status === 'finished' && localStatus === 'active') remoteIsNewer = true;
+        else if (remote.status === 'active' && localStatus === 'active') {
+          remoteIsNewer = remoteTurn > localTurn || (remoteTurn === localTurn && remoteSavedAt > localSavedAt);
+        }
+      } else {
+        remoteIsNewer = remoteSavedAt > localSavedAt
+          && (remote.status === 'active' || localStatus === 'active');
+      }
+    }
+
+    if (!remoteIsNewer) continue;
+    if (remote.status === 'active') {
+      if (typeof remote.raw !== 'string' || !remote.raw) continue;
+      try {
+        const check = decodeRunSave(remote.raw);
+        if (check?.status !== 'active') continue;
+        profileStorage.setItem(key, remote.raw);
+        changed = true;
+      } catch (e) {}
+    } else if (remote.status === 'finished') {
+      try {
+        profileStorage.removeItem(key);
+        changed = true;
+      } catch (e) {}
+    }
+  }
+  if (changed) readRunSlot();
+  return changed;
 }
 export function mergeCloudProfileIntoLocal(profile) {
   if (!profile || typeof profile !== 'object') return false;
@@ -207,6 +313,9 @@ export function mergeCloudProfileIntoLocal(profile) {
       } catch (e) {}
     }
   }
+  if (profile.active_runs && mergeCloudActiveRunsIntoLocal(profile.active_runs)) {
+    changed = true;
+  }
   if (changed) {
     if (HISTORY_OPEN) renderRunHistory();
     else if (pickerOpen && !classEditor) showClassPicker();
@@ -248,15 +357,20 @@ export async function flushCloudQueue() {
     CLOUD_IN_FLIGHT = false;
   }
 }
-export async function syncCloudProfileNow({ forceBackfill = false } = {}) {
+export async function syncCloudProfileNow({ forceBackfill = false, keepalive = false } = {}) {
   if (!resolveCloudApiUrl() || !getTelegramInitData()) return null;
+  if (CLOUD_ACTIVE_RUN_TIMER) { clearTimeout(CLOUD_ACTIVE_RUN_TIMER); CLOUD_ACTIVE_RUN_TIMER = null; }
   const queue = readCloudQueue();
-  const needBackfill = forceBackfill || !queue.backfilled;
-  const snapshot = buildCloudProfileSnapshot(needBackfill);
+  const needBackfill = !keepalive && (forceBackfill || !queue.backfilled);
+  let snapshot = buildCloudProfileSnapshot(needBackfill);
+  if (keepalive && JSON.stringify(snapshot).length > CLOUD_KEEPALIVE_MAX_BYTES && S?.mode) {
+    snapshot = buildCloudProfileSnapshot(false, { activeRunsOnlyMode: S.mode });
+  }
   const res = await cloudFetchJson('/api/raid/profile/sync', {
     method: 'POST',
     body: snapshot,
     authRequired: true,
+    keepalive,
   });
   if (!res.ok) {
     queue.profileDirty = true;
@@ -265,13 +379,15 @@ export async function syncCloudProfileNow({ forceBackfill = false } = {}) {
     return null;
   }
   CLOUD_INITIAL_SYNCED = true;
-  queue.backfilled = true;
+  CLOUD_RUN_DIRTY = false;
+  CLOUD_LAST_RUN_SYNC_AT = Date.now();
+  if (needBackfill) queue.backfilled = true;
   queue.profileDirty = false;
   writeCloudQueue(queue);
-  if (res.profile) mergeCloudProfileIntoLocal(res.profile);
+  if (!keepalive && res.profile && typeof document !== 'undefined') mergeCloudProfileIntoLocal(res.profile);
   if (res.backfill_imported > 0) LEADERBOARD_CACHE.clear();
   CLOUD_STATUS_TEXT = tx('Облако синхронизировано.', 'cloudSynced');
-  await flushCloudQueue();
+  if (!keepalive) await flushCloudQueue();
   return res;
 }
 export function scheduleCloudProfileSync(delayMs = 2500) {
@@ -284,6 +400,34 @@ export function scheduleCloudProfileSync(delayMs = 2500) {
     CLOUD_SYNC_TIMER = null;
     void syncCloudProfileNow();
   }, delayMs);
+}
+export function scheduleActiveRunCloudSync() {
+  CLOUD_RUN_DIRTY = true;
+  if (!resolveCloudApiUrl() || !getTelegramInitData()) return;
+  if (CLOUD_ACTIVE_RUN_TIMER) return;
+  const elapsed = Date.now() - CLOUD_LAST_RUN_SYNC_AT;
+  const delay = Math.max(5000, CLOUD_ACTIVE_RUN_INTERVAL_MS - elapsed);
+  CLOUD_ACTIVE_RUN_TIMER = setTimeout(() => {
+    CLOUD_ACTIVE_RUN_TIMER = null;
+    if (CLOUD_RUN_DIRTY) void syncCloudProfileNow();
+  }, delay);
+}
+export function flushActiveRunOnExit({ keepalive = true } = {}) {
+  if (!resolveCloudApiUrl() || !getTelegramInitData()) return false;
+  const queue = readCloudQueue();
+  if (!CLOUD_RUN_DIRTY && !queue.profileDirty) return false;
+  if (CLOUD_SYNC_TIMER) { clearTimeout(CLOUD_SYNC_TIMER); CLOUD_SYNC_TIMER = null; }
+  if (CLOUD_ACTIVE_RUN_TIMER) { clearTimeout(CLOUD_ACTIVE_RUN_TIMER); CLOUD_ACTIVE_RUN_TIMER = null; }
+  CLOUD_RUN_DIRTY = false;
+  CLOUD_LAST_RUN_SYNC_AT = Date.now();
+  void syncCloudProfileNow({ keepalive });
+  return true;
+}
+export function refreshCloudOnForeground() {
+  if (!resolveCloudApiUrl() || !getTelegramInitData()) return;
+  if (!pickerOpen && S && !S.over) return;
+  if (Date.now() - CLOUD_LAST_RUN_SYNC_AT < CLOUD_FOREGROUND_REFRESH_MS) return;
+  void syncCloudProfileNow();
 }
 export function scheduleCloudInitialSync() {
   if (CLOUD_INITIAL_SYNCED || !resolveCloudApiUrl() || !getTelegramInitData()) return;
