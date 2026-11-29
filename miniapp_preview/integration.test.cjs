@@ -1664,8 +1664,8 @@ test('magitech fork: classic artifact stays pinned and the new standalone contai
   assert.ok(Buffer.byteLength(html, 'utf8') < 1200 * 1024, 'externalized standalone bundle stays under 1.2 MB');
   let js = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.js'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
-  js = js.replace("'assets/lich_phylactery.png'", `'miniapp_preview/assets/lich_phylactery.webp?v=${buildId}'`);
-  js = js.replace("'assets/raid_trophy.png'", `'miniapp_preview/assets/raid_trophy.webp?v=${buildId}'`);
+  js = js.replace("'assets/lich_phylactery.webp'", `'miniapp_preview/assets/lich_phylactery.webp?v=${buildId}'`);
+  js = js.replace("'assets/raid_trophy.webp'", `'miniapp_preview/assets/raid_trophy.webp?v=${buildId}'`);
   assert.ok(html.includes(js.replaceAll('</', '<\\/')));
   assert.doesNotMatch(html, /__(?:RAID_BUILD|RAID_SCENE_\w+)__|\/\*__(?:SCRIPT|STYLE)__\*\//);
   assert.match(css, /\[hidden\]\s*\{\s*display:\s*none\s*!important/);
@@ -2714,12 +2714,12 @@ test('magitech battle console HUD: shows full mech, synced weapon/shield art wit
     assert.ok(doc.querySelector('.board-foot #hud-trophy'), 'trophy badge lives in board-foot without overlapping HUD tubes');
     assert.ok(doc.querySelector('#hud-gold .hud-coin-3d'), 'spinning 3D coin sits directly above the gold stack column');
     assert.ok(doc.querySelector('#hud-upgrade-icon svg[data-skill-art="enchant"]'), 'upgrade tube uses the enchant skill medallion icon');
-    assert.equal(doc.querySelector('#hud-mech-art').getAttribute('src'), `miniapp_preview/assets/mech_${r.state.classId}.png`);
+    assert.equal(doc.querySelector('#hud-mech-art').getAttribute('src'), `miniapp_preview/assets/mech_${r.state.classId}.webp`);
     assert.match(doc.querySelector('#hud-mech-name').textContent, /Ур\. 1/);
     assert.ok(doc.querySelector('#hud-weapon-art').getAttribute('src').startsWith('data:image/webp;base64,'));
     assert.equal(doc.querySelector('#hud-weapon-glint').dataset.weaponArt, doc.querySelector('#hud-weapon-art').dataset.weaponArt, 'GPU weapon glint mask matches equipped weapon art');
     assert.ok(doc.querySelector('#hud-weapon-glint').getAttribute('style').includes('--weapon-mask:url('), 'GPU weapon glint receives silhouette mask');
-    assert.match(doc.querySelector('#hud-shield-art').getAttribute('src'), /miniapp_preview\/assets\/raid_shield_\d\.png/);
+    assert.match(doc.querySelector('#hud-shield-art').getAttribute('src'), /miniapp_preview\/assets\/raid_shield_\d\.webp/);
     assert.equal(doc.querySelector('#hud-weapon-val').textContent, String(r.state.hero.weaponDamage));
     assert.match(doc.querySelector('#hud-weapon-base').textContent, /\+\d+ база/);
     assert.match(doc.querySelector('#armor-text').textContent, /\d+ \/ \d+/);
@@ -2737,7 +2737,7 @@ test('magitech battle console HUD: shows full mech, synced weapon/shield art wit
     r.activateSkill('enchant');
     assert.equal(doc.querySelector('#hud-weapon-stage').dataset.weaponWide, '1', 'hammer/axe/mace flagged as wide weapon');
     assert.equal(doc.querySelector('#hud-weapon-glint').dataset.weaponArt, 'techno-hammer-v2');
-    assert.equal(doc.querySelector('#hud-shield-art').getAttribute('src'), 'miniapp_preview/assets/raid_shield_2.png');
+    assert.equal(doc.querySelector('#hud-shield-art').getAttribute('src'), 'miniapp_preview/assets/raid_shield_2.webp');
     assert.equal(doc.querySelector('[data-skill-id="enchant"] .skill-name').textContent, 'Апгрейд');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
@@ -3195,7 +3195,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде»/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Большая сушка графики: ещё не легендарный DOOM/);
+    assert.match(doc.querySelector('#updates-history').textContent, /77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде»/);
     assert.match(doc.querySelector('#updates-history').textContent, /Дорогие плитки и глянцевые значки пассивов\/изъянов/);
     assert.match(doc.querySelector('#updates-history').textContent, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая переработка названий и описаний монстров, умений и улучшений/);
@@ -5871,7 +5872,7 @@ test('magitech per-mode saves: Classic, Sprint and Pretzel keep independent save
     for (const btn of btns) {
       const img = btn.querySelector('.resume-plate .resume-mech-img');
       assert.ok(img, 'every vertical resume card renders its mech portrait inside the plate');
-      assert.match(img.getAttribute('src'), /miniapp_preview\/assets\/mech_adventurer\.png$/);
+      assert.match(img.getAttribute('src'), /miniapp_preview\/assets\/mech_adventurer\.webp$/);
     }
     assert.equal(btns[0].querySelector('.resume-turn').textContent, 'Ход 14');
     assert.equal(btns[1].querySelector('.resume-turn').textContent, 'Ход 7/100');
@@ -5948,7 +5949,7 @@ test('magitech combat polish: Meat Shield interception preview, Mage Teleport sc
     s.skillCooldowns.explosive = 0;
     r.activateSkill('explosive');
     const expCell = doc.querySelector('.cell[data-idx="4"]');
-    assert.ok(expCell.querySelector('image[href*="raid_potion_explosive.png"]'));
+    assert.ok(expCell.querySelector('image[href*="raid_potion_explosive.webp"]'));
     assert.ok(expCell.querySelector('[data-potion="explosive"] .potion-sparkle'));
     assert.ok(expCell.querySelector('.explosive-ember'));
 

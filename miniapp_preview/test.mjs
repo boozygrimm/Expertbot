@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 
@@ -837,7 +837,7 @@ test('Lich instructions explain the 3-coin phylactery win condition and show the
   assert.match(js, /Филактерий Лича: включи в цепочку из 3\+ монет в следующем ходу/);
   assert.match(js, /Золотой филактерий со зловещей душой Лича/);
   assert.match(css, /\.cell\.type-skull\.phylactery \.phylactery-art/);
-  assert.match(js, /PHYLACTERY_IMAGE = 'assets\/lich_phylactery\.png'/);
+  assert.match(js, /PHYLACTERY_IMAGE = 'assets\/lich_phylactery\.webp'/);
   const builder = readFileSync(new URL('./build_raid_magitech.py', import.meta.url), 'utf8');
   assert.match(builder, /PHYLACTERY_ART = 'assets\/lich_phylactery\.webp'/);
   assert.match(builder, /_asset_url\(PHYLACTERY_ART, build_id\)/);
@@ -853,7 +853,7 @@ test('the trophy tile uses the generated transparent gold cup art in preview and
   const builder = readFileSync(new URL('./build_raid_magitech.py', import.meta.url), 'utf8');
   const webp = readFileSync(new URL('./assets/raid_trophy.webp', import.meta.url));
   assert.match(js, /cell\.type === 'trophy'\) return `<img class="trophy-art"/);
-  assert.match(js, /TROPHY_IMAGE = 'assets\/raid_trophy\.png'/);
+  assert.match(js, /TROPHY_IMAGE = 'assets\/raid_trophy\.webp'/);
   assert.match(css, /\.cell\.type-trophy \.trophy-art/);
   assert.match(builder, /TROPHY_ART = 'assets\/raid_trophy\.webp'/);
   assert.equal(webp.subarray(0, 4).toString('ascii'), 'RIFF');
@@ -4660,12 +4660,16 @@ test('magitech potion renderer: each fill state renders full crystal sprite and 
   assert.notEqual(render(variants[0][0], 0), render(variants[3][0], 3));
   for (const [cell, kind] of variants) {
     const svg = render(cell, variants.findIndex(item => item[1] === kind));
-    assert.ok(svg.includes(`href="miniapp_preview/assets/raid_potion_${kind}.png"`), kind + ' unique sprite');
-    const png = readFileSync(new URL(`./assets/raid_potion_${kind}.png`, import.meta.url));
-    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', kind + ' PNG signature');
-    assert.equal(png[25], 6, kind + ' real RGBA alpha channel');
-    const minW = kind === 'explosive' ? 150 : 400, minH = kind === 'explosive' ? 240 : 700;
-    assert.ok(png.readUInt32BE(16) >= minW && png.readUInt32BE(20) >= minH, kind + ' detailed sprite dimensions');
+    assert.ok(svg.includes(`href="miniapp_preview/assets/raid_potion_${kind}.webp"`), kind + ' unique sprite');
+    const webp = readFileSync(new URL(`./assets/raid_potion_${kind}.webp`, import.meta.url));
+    assert.equal(webp.subarray(0, 4).toString('ascii'), 'RIFF', kind + ' WebP RIFF signature');
+    assert.equal(webp.subarray(8, 12).toString('ascii'), 'WEBP', kind + ' WebP signature');
+    assert.equal(webp.subarray(12, 16).toString('ascii'), 'VP8X', kind + ' WebP extended header');
+    assert.ok(Boolean(webp[20] & 0x10), kind + ' real WebP alpha channel');
+    const w = 1 + (webp[24] | (webp[25] << 8) | (webp[26] << 16));
+    const h = 1 + (webp[27] | (webp[28] << 8) | (webp[29] << 16));
+    assert.ok(w >= 150 && h >= 240, kind + ' detailed sprite dimensions');
+    assert.ok(webp.length < 30 * 1024, kind + ' optimized WebP stays under 30 KB');
   }
   assert.match(css, /\.cell\.type-potion \.potion-glass-sheen/);
   assert.match(css, /\.cell\.type-potion \.potion-sparkle/);
@@ -4875,10 +4879,14 @@ test('magitech shields: five transparent shield models match shop and equipped b
   assert.equal(image.getAttribute('src'), bySuffix[4].src);
   assert.equal(image.dataset.shieldKey, visual({ suffixIndex: 4, appearance: 228 }).key);
   for (let index = 0; index < 5; index++) {
-    const png = readFileSync(new URL(`./assets/raid_shield_${index}.png`, import.meta.url));
-    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-    assert.equal(png[25], 6, `shield ${index} has true RGBA alpha`);
-    assert.equal(png.readUInt32BE(16), 256);
+    const webp = readFileSync(new URL(`./assets/raid_shield_${index}.webp`, import.meta.url));
+    assert.equal(webp.subarray(0, 4).toString('ascii'), 'RIFF');
+    assert.equal(webp.subarray(8, 12).toString('ascii'), 'WEBP');
+    assert.equal(webp.subarray(12, 16).toString('ascii'), 'VP8X');
+    assert.ok(Boolean(webp[20] & 0x10), `shield ${index} has true WebP alpha`);
+    const w = 1 + (webp[24] | (webp[25] << 8) | (webp[26] << 16));
+    assert.equal(w, 256);
+    assert.ok(webp.length < 30 * 1024, `shield ${index} optimized WebP stays under 30 KB`);
   }
 });
 
@@ -4890,13 +4898,16 @@ test('magitech mech gallery: every mech has its own transparent portrait, compac
   const ids = [...classBlock.matchAll(/id: '([a-z]+)'/g)].map(match => match[1]);
   assert.equal(ids.length, 10);
   for (const id of ids) {
-    const png = readFileSync(new URL(`./assets/mech_${id}.png`, import.meta.url));
-    assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-    assert.equal(png[25], 6, `${id} portrait has alpha transparency`);
-    assert.equal(png.readUInt32BE(16), 512);
-    assert.ok(png.length < 500_000, `${id} portrait is a trimmed transparent asset without a full-size checkerboard matte`);
+    const webp = readFileSync(new URL(`./assets/mech_${id}.webp`, import.meta.url));
+    assert.equal(webp.subarray(0, 4).toString('ascii'), 'RIFF');
+    assert.equal(webp.subarray(8, 12).toString('ascii'), 'WEBP');
+    assert.equal(webp.subarray(12, 16).toString('ascii'), 'VP8X');
+    assert.ok(Boolean(webp[20] & 0x10), `${id} portrait has alpha transparency`);
+    const w = 1 + (webp[24] | (webp[25] << 8) | (webp[26] << 16));
+    assert.equal(w, 512);
+    assert.ok(webp.length < 110_000, `${id} portrait is a compact WebP asset`);
   }
-  assert.match(js, /mech_\$\{cls\.id\}\.png/);
+  assert.match(js, /mech_\$\{cls\.id\}\.webp/);
   assert.match(js, /className = 'picker-card-btn'/);
   assert.match(js, /className = `mech-detail-topic mech-garage-icon-button \$\{kind\}`/);
   assert.match(js, /textContent = 'Поехали!'/);
@@ -4930,9 +4941,13 @@ test('magitech preparation flow: mech confirmation opens four-quadrant elemental
   assert.match(screen, /Не оглядываясь/);
   assert.match(screen, /id="region-emblem-launch"/);
   assert.match(screen, /id="region-back-button"/);
-  const logo = readFileSync(new URL('./assets/raid_emblem.png', import.meta.url));
-  assert.equal(logo.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-  assert.equal(logo[25], 6); assert.equal(logo.readUInt32BE(16), 512);
+  const logo = readFileSync(new URL('./assets/raid_emblem.webp', import.meta.url));
+  assert.equal(logo.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(logo.subarray(8, 12).toString('ascii'), 'WEBP');
+  assert.equal(logo.subarray(12, 16).toString('ascii'), 'VP8X');
+  assert.ok(Boolean(logo[20] & 0x10));
+  assert.equal(1 + (logo[24] | (logo[25] << 8) | (logo[26] << 16)), 512);
+  assert.ok(logo.length < 60 * 1024, 'optimized emblem WebP stays under 60 KB');
   assert.match(js, /PREPARED_MECH_ID = cls\.id/);
   assert.match(js, /screen\.hidden = false; card\.classList\.add\('region-screen-open'\)/);
   assert.match(js, /requestNewGame\(PREPARED_MECH_ID\)/);
@@ -5937,8 +5952,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде»/);
+  assert.match(current, /Большая сушка графики: ещё не легендарный DOOM/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /77-е достижение «Я всё вижу», лимиты снаряжения в «Свойствах» и «Апгрейде»/);
   assert.match(archive, /Дорогие плитки и глянцевые значки пассивов\/изъянов/);
   assert.match(archive, /Новое окно «Рекорды и статистика» с иконками и без скролла всего окна/);
   assert.match(archive, /Большая переработка названий и описаний монстров, умений и улучшений/);
@@ -6035,6 +6051,7 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
   const launch = readFileSync(new URL('./assets/raid_launch_texture.webp', import.meta.url));
   assert.equal(launch.subarray(0, 4).toString('ascii'), 'RIFF');
   assert.equal(launch.subarray(8, 12).toString('ascii'), 'WEBP');
+  assert.ok(launch.length < 60 * 1024, 'resized launch texture WebP stays compact and GPU-friendly');
   assert.match(css, /--raid-launch-texture: url\('__RAID_LAUNCH_TEXTURE__'\)/);
   assert.match(css, /--raid-round-button-texture: url\('__RAID_ROUND_BUTTON_TEXTURE__'\)/);
 });
@@ -6043,7 +6060,7 @@ test('mech detail uses round pilot/mech medallions and keeps the textured launch
   const js = readFileSync(new URL('./raid_magitech.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   assert.match(js, /mech-garage-icon-button \$\{kind\}/);
-  assert.match(js, /if \(kind === 'mech'\)[\s\S]*?mech-garage-icon-art[\s\S]*?mech_\$\{cls\.id\}\.png/);
+  assert.match(js, /if \(kind === 'mech'\)[\s\S]*?mech-garage-icon-art[\s\S]*?mech_\$\{cls\.id\}\.webp/);
   assert.match(js, /caption\.textContent = text/);
   assert.match(css, /\.mech-garage-side-actions \.mech-garage-icon-button[\s\S]*?border-radius:50%/);
   assert.match(css, /\.mech-garage-icon-button\.pilot \{ background:/);
@@ -6216,4 +6233,45 @@ test('magitech skill medallions: all 43 skills have unique horizontal-oval 4:3 g
   assert.match(css, /\.skill \.skill-icon \{[^}]*aspect-ratio:\s*4\s*\/\s*3/);
   assert.match(js, /raidEmptyModuleIcon\(\)/);
 });
+
+test('magitech asset optimization #64: all runtime graphics are compact WebP with zero leftover PNG/JPG assets', () => {
+  const assetsRoot = new URL('./assets/', import.meta.url);
+  const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
+    entry.isDirectory() ? walk(new URL(entry.name + '/', dir)) : [new URL(entry.name, dir)]);
+  const allFiles = walk(assetsRoot);
+  const legacyImages = allFiles.filter(u => /\.(?:png|jpe?g)$/i.test(u.pathname));
+  assert.deepEqual(legacyImages.map(u => u.pathname), [], 'no legacy PNG or JPG files remain under miniapp_preview/assets/');
+
+  const assertWebp = (rel, maxBytes, requireAlpha = true) => {
+    const buf = readFileSync(new URL('./assets/' + rel, import.meta.url));
+    assert.equal(buf.subarray(0, 4).toString('ascii'), 'RIFF', rel + ' RIFF');
+    assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP', rel + ' WEBP');
+    assert.ok(buf.length <= maxBytes, `${rel} (${buf.length} B) stays within ${maxBytes} B budget`);
+    if (requireAlpha) {
+      assert.equal(buf.subarray(12, 16).toString('ascii'), 'VP8X', rel + ' VP8X alpha container');
+      assert.ok(Boolean(buf[20] & 0x10), rel + ' preserves alpha channel');
+    }
+    return buf;
+  };
+
+  for (const id of ['adventurer', 'barbarian', 'mage', 'ranger', 'rogue', 'priest', 'paladin', 'raider', 'warrior', 'assassin']) {
+    assertWebp(`mech_${id}.webp`, 105 * 1024, true);
+    const head = assertWebp(`mech_head_${id}.webp`, 30 * 1024, true);
+    const w = 1 + (head[24] | (head[25] << 8) | (head[26] << 16));
+    const h = 1 + (head[27] | (head[28] << 8) | (head[29] << 16));
+    assert.ok(w <= 256 && h <= 256, `mech_head_${id}.webp (${w}x${h}) fits <=256px GPU texture budget`);
+  }
+  for (const kind of ['health', 'mana', 'acid', 'explosive']) assertWebp(`raid_potion_${kind}.webp`, 25 * 1024, true);
+  for (let i = 0; i < 5; i++) assertWebp(`raid_shield_${i}.webp`, 25 * 1024, true);
+  assertWebp('raid_emblem.webp', 50 * 1024, true);
+  assertWebp('back_button_ornament.webp', 30 * 1024, true);
+  const launch = assertWebp('raid_launch_texture.webp', 40 * 1024, true);
+  const lw = 1 + (launch[24] | (launch[25] << 8) | (launch[26] << 16));
+  assert.ok(lw <= 800, `raid_launch_texture.webp width (${lw}px) stays <=800px`);
+  for (const el of ['fire', 'air', 'earth', 'water']) assertWebp(`raid_magitech_${el}.webp`, 115 * 1024, false);
+
+  const built = readFileSync(new URL('../lunapark-raid-magitech.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(built, /miniapp_preview\/assets\/[^"'()\s]+\.(?:png|jpe?g)/i, 'built bundle references zero PNG/JPG runtime assets');
+});
+
 
