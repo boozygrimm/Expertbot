@@ -37,6 +37,8 @@ def make_bot(chat_title='Тестовый чат', chat_id=-100555, member_statu
         get_chat_member=AsyncMock(return_value=SimpleNamespace(status=member_status, is_member=True)),
         send_message=AsyncMock(side_effect=lambda **kw: _next_msg(**kw)),
         send_photo=AsyncMock(side_effect=lambda **kw: _next_msg(**kw)),
+        send_video=AsyncMock(side_effect=lambda **kw: _next_msg(**kw)),
+        send_video_note=AsyncMock(side_effect=lambda **kw: _next_msg(**kw)),
         send_animation=AsyncMock(side_effect=lambda **kw: _next_msg(**kw)),
         send_sticker=AsyncMock(side_effect=lambda **kw: _next_msg(**kw)),
         send_voice=AsyncMock(side_effect=lambda **kw: _next_msg(**kw)),
@@ -64,7 +66,7 @@ class OwnerPostSenderTests(unittest.IsolatedAsyncioTestCase):
         self.owner_chat = SimpleNamespace(id=ADMIN_ID, type='private')
         self.msg_seq = 500
 
-    def _make_message(self, *, text=None, entities=None, photo=None, caption=None, caption_entities=None, document=None, animation=None, sticker=None, voice=None):
+    def _make_message(self, *, text=None, entities=None, photo=None, caption=None, caption_entities=None, document=None, animation=None, sticker=None, voice=None, video=None, video_note=None):
         self.msg_seq += 1
         counter = self.msg_seq
 
@@ -86,6 +88,8 @@ class OwnerPostSenderTests(unittest.IsolatedAsyncioTestCase):
             animation=animation,
             sticker=sticker,
             voice=voice,
+            video=video,
+            video_note=video_note,
             answer=AsyncMock(side_effect=_answer),
             edit_text=AsyncMock(),
         )
@@ -188,10 +192,12 @@ class OwnerPostSenderTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(sender, 'db', self.fake_db), patch.object(tools, 'db', self.fake_db):
             await sender.action(self._make_callback('opost:chat:-100555'), self.state, self.bot)
 
-            # Video dropped into post flow is politely rejected without leaving input
-            vid_msg = self._make_message(document=None)
-            await tools.receive_bulletin_video(vid_msg, self.state)
-            self.assertIn('Обычное видео', vid_msg.answer.await_args.args[0])
+            # Unsupported document dropped into post flow is politely rejected without leaving input
+            bad_doc_msg = self._make_message(
+                document=SimpleNamespace(file_id='doc_pdf_1', mime_type='application/pdf', file_size=2048),
+            )
+            await tools.receive_bulletin_video(bad_doc_msg, self.state)
+            self.assertIn('не поддерживается', bad_doc_msg.answer.await_args.args[0])
             self.assertEqual(await self.state.get_state(), tools.OwnerInput.waiting.state)
 
             # Image document accepted
@@ -417,6 +423,89 @@ class OwnerPostSenderTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.bot.send_message.await_args.kwargs['chat_id'], -100555)
             self.assertEqual(self.bot.send_message.await_args.kwargs['reply_to_message_id'], 321)
             self.assertEqual(self.bot.send_message.await_args.kwargs['text'], 'Отвечаю прямо сюда!')
+
+    async def test_reply_to_message_with_video_circle_and_mp4(self):
+        from handlers import owner_video_sender as v_sender
+
+        with patch.object(sender, 'db', self.fake_db), patch.object(v_sender, 'db', self.fake_db), patch.object(tools, 'db', self.fake_db):
+            # 1. Reply with a regular video + formatted caption
+            await sender.action(self._make_callback('opost:reply:-100555'), self.state, self.bot)
+            link_msg = self._make_message(text='https://t.me/c/555/777')
+            await tools.receive_input(link_msg, self.state)
+
+            # Reply prompt also offers circle-conversion shortcut
+            reply_cbs = [b.callback_data for row in link_msg.answer.await_args.kwargs['reply_markup'].inline_keyboard for b in row]
+            self.assertIn('ovideo:reply_note:-100555:777', reply_cbs)
+
+            bold = types.MessageEntity(type='bold', offset=0, length=5)
+            vid_msg = self._make_message(
+                video=SimpleNamespace(file_id='vid_reply_1'),
+                caption='Видео ответ!',
+                caption_entities=[bold],
+            )
+            await tools.receive_bulletin_video(vid_msg, self.state)
+            self.assertIn('#777', vid_msg.answer.await_args.args[0])
+            self.assertIn('Отправить видео', vid_msg.answer.await_args.args[0])
+            send_cb = vid_msg.answer.await_args.kwargs['reply_markup'].inline_keyboard[0][0].callback_data
+
+            await sender.action(self._make_callback(send_cb), self.state, self.bot)
+            sent_kw = self.bot.send_video.await_args.kwargs
+            self.assertEqual(sent_kw['chat_id'], -100555)
+            self.assertEqual(sent_kw['video'], 'vid_reply_1')
+            self.assertEqual(sent_kw['caption'], 'Видео ответ!')
+            self.assertEqual(sent_kw['caption_entities'][0].type, 'bold')
+            self.assertEqual(sent_kw['reply_to_message_id'], 777)
+
+            # 2. Reply with a video_note (circle)
+            await sender.action(self._make_callback('opost:reply:-100555'), self.state, self.bot)
+            await tools.receive_input(self._make_message(text='https://t.me/c/555/778'), self.state)
+            note_msg = self._make_message(video_note=SimpleNamespace(file_id='note_reply_2'))
+            await tools.receive_bulletin_video(note_msg, self.state)
+            self.assertIn('#778', note_msg.answer.await_args.args[0])
+            send_note_cb = note_msg.answer.await_args.kwargs['reply_markup'].inline_keyboard[0][0].callback_data
+
+            await sender.action(self._make_callback(send_note_cb), self.state, self.bot)
+            note_kw = self.bot.send_video_note.await_args.kwargs
+            self.assertEqual(note_kw['chat_id'], -100555)
+            self.assertEqual(note_kw['video_note'], 'note_reply_2')
+            self.assertEqual(note_kw['reply_to_message_id'], 778)
+
+            # 3. Reply with an MP4 document
+            self.bot.download = AsyncMock(
+                side_effect=lambda file_id, destination: destination.write(b'\x00\x00\x00\x18ftypmp42FAKEVIDEO')
+            )
+            await sender.action(self._make_callback('opost:reply:-100555'), self.state, self.bot)
+            await tools.receive_input(self._make_message(text='779'), self.state)
+            mp4_msg = self._make_message(
+                document=SimpleNamespace(file_id='mp4_doc_3', mime_type='video/mp4', file_size=4096, file_name='clip.mp4'),
+                caption='MP4 файлом',
+            )
+            await tools.receive_bulletin_video(mp4_msg, self.state)
+            send_mp4_cb = mp4_msg.answer.await_args.kwargs['reply_markup'].inline_keyboard[0][0].callback_data
+
+            await sender.action(self._make_callback(send_mp4_cb), self.state, self.bot)
+            mp4_kw = self.bot.send_video.await_args.kwargs
+            self.assertEqual(mp4_kw['chat_id'], -100555)
+            self.assertIsInstance(mp4_kw['video'], types.BufferedInputFile)
+            self.assertEqual(mp4_kw['caption'], 'MP4 файлом')
+            self.assertEqual(mp4_kw['reply_to_message_id'], 779)
+
+            # 4. Convert-to-circle reply shortcut via owner_video_sender (ovideo:reply_note:<chat>:<msg>)
+            await v_sender.action(self._make_callback('ovideo:reply_note:-100555:780'), self.state, self.bot)
+            st_data = await self.state.get_data()
+            self.assertEqual(st_data.get('action'), 'owner_send_video')
+            self.assertEqual(st_data.get('mode'), 'note')
+            self.assertEqual(st_data.get('reply_to_message_id'), 780)
+
+            direct_note = self._make_message(video_note=SimpleNamespace(file_id='v_note_780', duration=12))
+            await tools.receive_bulletin_video(direct_note, self.state)
+            self.assertIn('#780', direct_note.answer.await_args.args[0])
+            send_v_cb = direct_note.answer.await_args.kwargs['reply_markup'].inline_keyboard[0][0].callback_data
+            await v_sender.action(self._make_callback(send_v_cb), self.state, self.bot)
+            v_note_kw = self.bot.send_video_note.await_args.kwargs
+            self.assertEqual(v_note_kw['chat_id'], -100555)
+            self.assertEqual(v_note_kw['video_note'], 'v_note_780')
+            self.assertEqual(v_note_kw['reply_to_message_id'], 780)
 
 
 if __name__ == '__main__':

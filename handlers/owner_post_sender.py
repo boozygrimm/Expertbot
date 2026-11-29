@@ -26,7 +26,20 @@ PAGE_SIZE = 8
 MAX_TEXT_LEN = 4096
 MAX_CAPTION_LEN = 1024
 MAX_IMAGE_DOC_BYTES = 10 * 1024 * 1024
+MAX_VIDEO_DOC_BYTES = 20 * 1024 * 1024
 IMAGE_MIME_TYPES = frozenset({'image/jpeg', 'image/png', 'image/webp', 'image/jpg'})
+VIDEO_MIME_TYPES = frozenset({'video/mp4'})
+
+
+class _LimitedPostBuffer(io.BytesIO):
+    def __init__(self, max_bytes: int):
+        super().__init__()
+        self._max_bytes = max_bytes
+
+    def write(self, data):
+        if self.tell() + len(data) > self._max_bytes:
+            raise ValueError('Файл слишком большой')
+        return super().write(data)
 
 
 def _owner(user, chat) -> bool:
@@ -265,6 +278,8 @@ async def _open_post_prompt(
         'Пришли то, что нужно отправить от имени бота:\n'
         '• текст (жирный, курсив, ссылки, спойлеры и эмодзи сохранятся),\n'
         '• картинку (фото или файл PNG/JPG/WebP до 10 МБ) — с подписью или без,\n'
+        '• видео (обычное видео или MP4-файл до 20 МБ) — с подписью или без,\n'
+        '• кружок (видеосообщение),\n'
         '• GIF (анимацию) — с подписью или без,\n'
         '• стикер или голосовое сообщение.\n\n'
         'Публикация — только после отдельного подтверждения.'
@@ -297,7 +312,7 @@ async def _open_reply_link_prompt(
         '• вида https://t.me/c/1234567890/456\n'
         '• или вида https://t.me/имя_чата/456\n'
         '• или просто числовой ID сообщения (например, 456).\n\n'
-        'После этого пришлёшь сам ответ (текст, фото, GIF, стикер или голосовое).'
+        'После этого пришлёшь сам ответ (текст, фото, видео, кружок, GIF, стикер или голосовое).'
     )
     await tools.ask(callback, state, 'owner_send_post_reply_link', prompt, chat_id=chat_id, title=title)
     if replace_ids:
@@ -334,10 +349,13 @@ async def receive_reply_link(message: types.Message, state: FSMContext, data: di
         )
 
     builder = InlineKeyboardBuilder()
+    builder.button(text='⭕ Сделать кружок из видео', callback_data=f'ovideo:reply_note:{data["chat_id"]}:{msg_id}')
     builder.button(text='❌ Отменить ввод', callback_data=f'owner_tools:cancel_input:{new_token}')
+    builder.adjust(1)
     sent = await message.answer(
         f'↩️ Выбран ответ на сообщение #{msg_id} в группе «{title}».\n\n'
-        'Теперь пришли сам ответ от имени бота: текст (с форматированием), картинку, GIF, стикер или голосовое.\n'
+        'Теперь пришли сам ответ от имени бота: текст (с форматированием), фото, видео (или MP4), кружок, GIF, стикер или голосовое.\n'
+        'Если нужно превратить обычное видео в кружок — нажми кнопку ниже.\n'
         'Публикация — только после отдельного подтверждения.',
         reply_markup=builder.as_markup(),
         parse_mode=None,
@@ -356,6 +374,7 @@ async def _create_confirmation(
     text: str | None = None,
     file_id: str | None = None,
     photo_source: str = 'photo',
+    video_source: str = 'video',
     caption: str | None = None,
     entities: list[dict] | None = None,
 ) -> None:
@@ -379,6 +398,19 @@ async def _create_confirmation(
                 caption=caption or None,
                 caption_entities=_deserialize_entities(entities),
                 parse_mode=None,
+            )
+        elif kind == 'video' and video_source == 'video' and file_id:
+            preview_msg = await message.bot.send_video(
+                chat_id=message.chat.id,
+                video=file_id,
+                caption=caption or None,
+                caption_entities=_deserialize_entities(entities),
+                parse_mode=None,
+            )
+        elif kind == 'video_note' and file_id:
+            preview_msg = await message.bot.send_video_note(
+                chat_id=message.chat.id,
+                video_note=file_id,
             )
         elif kind == 'animation' and file_id:
             preview_msg = await message.bot.send_animation(
@@ -419,6 +451,7 @@ async def _create_confirmation(
         'text': text,
         'file_id': file_id,
         'photo_source': photo_source,
+        'video_source': video_source,
         'caption': caption,
         'entities': entities or [],
         'reply_to_message_id': reply_to_id,
@@ -450,6 +483,19 @@ async def _create_confirmation(
             f'Отправить картинку от имени бота в группу «{title}» (ID {data["chat_id"]})?{reply_note}'
             f'{caption_note}{file_note}\n'
             'Проверь картинку и чат. Это увидят участники группы.'
+        )
+    elif kind == 'video':
+        caption_note = f'\nПодпись: {caption}' if caption else '\nБез подписи.'
+        file_note = '\nФайл будет отправлен как обычное видео.' if video_source == 'document' else ''
+        summary = (
+            f'Отправить видео от имени бота в группу «{title}» (ID {data["chat_id"]})?{reply_note}'
+            f'{caption_note}{file_note}\n'
+            'Проверь видео и чат. Это увидят участники группы.'
+        )
+    elif kind == 'video_note':
+        summary = (
+            f'Отправить кружок от имени бота в группу «{title}» (ID {data["chat_id"]})?{reply_note}\n'
+            'Проверь кружок и чат. Это увидят участники группы.'
         )
     elif kind == 'animation':
         caption_note = f'\nПодпись: {caption}' if caption else '\nБез подписи.'
@@ -573,30 +619,78 @@ async def receive_media_or_doc(message: types.Message, state: FSMContext, data: 
         return
     if getattr(message, 'animation', None) is not None:
         return await receive_extra_media(message, state, data)
+
+    video = getattr(message, 'video', None)
+    if video is not None:
+        caption = message.caption or ''
+        if len(caption) > MAX_CAPTION_LEN:
+            return await input_notice(
+                message, state, data,
+                f'Подпись к видео слишком длинная ({len(caption)} симв., максимум {MAX_CAPTION_LEN}). Сократи и пришли снова.',
+            )
+        try:
+            title = await _group(message.bot, data['chat_id'])
+        except Exception:
+            return await input_notice(message, state, data, 'Группа больше недоступна или бот из неё вышел. В группу ничего не отправлено.')
+        entities = _serialize_entities(getattr(message, 'caption_entities', None))
+        return await _create_confirmation(
+            message, state, data,
+            title=title,
+            kind='video',
+            file_id=video.file_id,
+            video_source='video',
+            caption=caption or None,
+            entities=entities,
+        )
+
+    video_note = getattr(message, 'video_note', None)
+    if video_note is not None:
+        try:
+            title = await _group(message.bot, data['chat_id'])
+        except Exception:
+            return await input_notice(message, state, data, 'Группа больше недоступна или бот из неё вышел. В группу ничего не отправлено.')
+        return await _create_confirmation(
+            message, state, data,
+            title=title,
+            kind='video_note',
+            file_id=video_note.file_id,
+        )
+
     doc = getattr(message, 'document', None)
     if doc is None:
         return await input_notice(
             message, state, data,
-            'Для видео и кружков выбери «🎬 Обычное видео» или «⭕ Кружок» в меню формата. '
-            'Здесь пришли текст, фото, картинку PNG/JPG/WebP, GIF, стикер или голосовое.',
+            'Не удалось распознать вложение. Пришли текст, фото, картинку PNG/JPG/WebP, '
+            'видео (или MP4-файл), кружок, GIF, стикер или голосовое.',
         )
     mime = (getattr(doc, 'mime_type', '') or '').lower()
+    file_name = (getattr(doc, 'file_name', '') or '').lower()
     size = getattr(doc, 'file_size', None)
-    if mime not in IMAGE_MIME_TYPES:
+    is_image_doc = mime in IMAGE_MIME_TYPES
+    is_video_doc = mime in VIDEO_MIME_TYPES or (mime == 'application/octet-stream' and file_name.endswith('.mp4'))
+    if not is_image_doc and not is_video_doc:
         return await input_notice(
             message, state, data,
-            'Этот тип файла не поддерживается здесь. Пришли текст, обычное фото или картинку PNG/JPG/WebP до 10 МБ.',
+            'Этот тип файла не поддерживается здесь. Пришли текст, фото, картинку PNG/JPG/WebP до 10 МБ, '
+            'видео/MP4 до 20 МБ, кружок, GIF, стикер или голосовое.',
         )
-    if type(size) is int and size > MAX_IMAGE_DOC_BYTES:
-        return await input_notice(
-            message, state, data,
-            'Картинка слишком большая (максимум 10 МБ). Сожми её или пришли как обычное фото.',
-        )
+    if is_image_doc:
+        if type(size) is int and size > MAX_IMAGE_DOC_BYTES:
+            return await input_notice(
+                message, state, data,
+                'Картинка слишком большая (максимум 10 МБ). Сожми её или пришли как обычное фото.',
+            )
+    else:
+        if type(size) is int and size > MAX_VIDEO_DOC_BYTES:
+            return await input_notice(
+                message, state, data,
+                'Видеофайл слишком большой (максимум 20 МБ для документа). Пришли его как обычное видео в Telegram.',
+            )
     caption = message.caption or ''
     if len(caption) > MAX_CAPTION_LEN:
         return await input_notice(
             message, state, data,
-            f'Подпись к картинке слишком длинная ({len(caption)} симв., максимум {MAX_CAPTION_LEN}). Сократи и пришли снова.',
+            f'Подпись слишком длинная ({len(caption)} симв., максимум {MAX_CAPTION_LEN}). Сократи и пришли снова.',
         )
     try:
         title = await _group(message.bot, data['chat_id'])
@@ -604,12 +698,22 @@ async def receive_media_or_doc(message: types.Message, state: FSMContext, data: 
         return await input_notice(message, state, data, 'Группа больше недоступна или бот из неё вышел. В группу ничего не отправлено.')
 
     entities = _serialize_entities(getattr(message, 'caption_entities', None))
+    if is_image_doc:
+        return await _create_confirmation(
+            message, state, data,
+            title=title,
+            kind='photo',
+            file_id=doc.file_id,
+            photo_source='document',
+            caption=caption or None,
+            entities=entities,
+        )
     await _create_confirmation(
         message, state, data,
         title=title,
-        kind='photo',
+        kind='video',
         file_id=doc.file_id,
-        photo_source='document',
+        video_source='document',
         caption=caption or None,
         entities=entities,
     )
@@ -735,6 +839,36 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
                     parse_mode=None,
                     **reply_kwargs,
                 )
+            elif claimed['kind'] == 'video':
+                if claimed.get('video_source') == 'document':
+                    buf = _LimitedPostBuffer(MAX_VIDEO_DOC_BYTES)
+                    await asyncio.wait_for(bot.download(claimed['file_id'], destination=buf), timeout=120)
+                    payload = buf.getvalue()
+                    if not payload or len(payload) > MAX_VIDEO_DOC_BYTES or payload[4:8] != b'ftyp':
+                        raise ValueError('Некорректный MP4-файл')
+                    sent = await bot.send_video(
+                        chat_id=chat_id,
+                        video=types.BufferedInputFile(payload, filename='video.mp4'),
+                        caption=claimed.get('caption') or None,
+                        caption_entities=entities,
+                        parse_mode=None,
+                        **reply_kwargs,
+                    )
+                else:
+                    sent = await bot.send_video(
+                        chat_id=chat_id,
+                        video=claimed['file_id'],
+                        caption=claimed.get('caption') or None,
+                        caption_entities=entities,
+                        parse_mode=None,
+                        **reply_kwargs,
+                    )
+            elif claimed['kind'] == 'video_note':
+                sent = await bot.send_video_note(
+                    chat_id=chat_id,
+                    video_note=claimed['file_id'],
+                    **reply_kwargs,
+                )
             elif claimed['kind'] == 'animation':
                 sent = await bot.send_animation(
                     chat_id=chat_id,
@@ -760,7 +894,7 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
                     **reply_kwargs,
                 )
             elif claimed.get('photo_source') == 'document':
-                buf = io.BytesIO()
+                buf = _LimitedPostBuffer(MAX_IMAGE_DOC_BYTES)
                 await asyncio.wait_for(bot.download(claimed['file_id'], destination=buf), timeout=120)
                 payload = buf.getvalue()
                 if not payload or len(payload) > MAX_IMAGE_DOC_BYTES:
@@ -823,6 +957,8 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot) -> None:
         done_labels = {
             'text': 'Сообщение отправлено',
             'photo': 'Картинка отправлена',
+            'video': 'Видео отправлено',
+            'video_note': 'Кружок отправлен',
             'animation': 'GIF отправлен',
             'sticker': 'Стикер отправлен',
             'voice': 'Голосовое отправлено',
