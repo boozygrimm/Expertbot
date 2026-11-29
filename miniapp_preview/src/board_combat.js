@@ -1,6 +1,7 @@
 // miniapp_preview/src/board_combat.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { VISUAL_PREFERENCES, systemReducedMotion } from './profile_visuals.js';
+import { localizedItemName, tx } from './i18n.js';
 import { BASE_DAMAGE, BOSS_EVERY_TURNS, BOSS_KEY, BOSS_STATS, CELL_COUNT, CLASS_BY_ID, COLS, COUNTDOWN_TYPES, EARLY_TURNS, ELEMENTAL_COMBAT, ENEMY_FEATS, ENEMY_STAT_OVERRIDES, MORTAL_BY_RACE, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_DRAFT, ROWS, RUN_REGION, SPAWN_EVERY_TURNS, SPECIAL_EVERY_TURNS, SPECIAL_SKULL_KEYS, clsRace, hasFlaw, hasPerk, raidPortrait, raidPortraitKey, raidShieldTexture, raidWeaponTexture, runPilotAffinity, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
 import { HISTORY_OPEN, RESOURCE_BATCH, RUN_ID, S, SAVE_CONFLICT, SKULL_IMAGES, checkPromotionAchievement, combatElementLabel, el, inc_SKULL_UID, isAdjacent, noteChainRefill, qs, qsa, queueAchievement, queueRunSave, randInt, random, withSkullElement, withWeaponElement } from './state_storage.js';
 import { addResource, collectionResult, columnSlots, damageSkull, flash, floatOn, hint, log, swordWeight } from './skills_flow.js';
@@ -135,9 +136,9 @@ export function makeSkull(boss, special, typeId, elementsFrom) {
   if (special && effType !== 3 && effType !== 30) atk = Math.max(1, atk); // Golden (3): A=0; Meat Shield (30): trunc(A/2)
   // Orc's mortal enemy (Corrosive): its appearance drops the hero's armour to 0.
   if (special && effType === 12 && clsRace() === 'Orc' && S && S.hero) {
-    floatOn(-S.hero.armor, 'armor', '#hud-armor', 'брони');
+    floatOn(-S.hero.armor, 'armor', '#hud-armor', tx('брони', 'floatArmor'));
     S.hero.armor = 0;
-    log('☣️ Едкий появился: броня героя обнулена!');
+    log(tx('☣️ Едкий появился: броня героя обнулена!', 'corrosiveSpawnLog'));
   }
   if (S.oneHealthSkulls > 0) hp = 1;
   return withSkullElement({
@@ -1141,20 +1142,31 @@ export function renderCell(cell, idx, view) {
     countdown.textContent = s.countdown > 0 ? String(s.countdown) : ''; countdown.hidden = !(s.countdown > 0);
     const cripple = clsRace() === 'Werewolf' && isCrippleTarget(s);
     cellEl.classList.toggle('cripple-target', cripple);
-    label = `${boss ? 'Титан' : special ? ENEMY_FEATS[s.type]?.name || 'Особый враг' : 'Враг'}: атака ${s.atk}, защита ${s.def}, HP ${s.hp}`
-      + (s.countdown > 0 ? `, таймер ${s.countdown}` : '') + (cripple ? '. Калечение: HP ниже защиты; сбор в конце хода' : '')
-      + (ELEMENTAL_COMBAT ? ' · ' + combatElementLabel(s) + (boss ? ' (среднее двух стихий)' : '') : ' · ' + RAID_REGIONS[RUN_REGION || RAID_REGION].title);
-    if (s.type === 7) label += ' · Опасность для героя — обычная атака Огненного (×2), она входит в общий залп. Каждый ход он также поджигает до 8 занятых соседних клеток: после залпа горящие соседи-враги получают урон, равный его атаке, но сам поджог герою не вредит. Убей Огненного, чтобы прекратить будущие поджоги.';
+    const kind = boss ? tx('Титан', 'enemyTitan') : special ? ENEMY_FEATS[s.type]?.name || tx('Особый враг', 'enemySpecial') : tx('Враг', 'enemyRegular');
+    label = tx('{kind}: атака {atk}, защита {def}, HP {hp}', 'tileEnemyAria', { kind, atk: s.atk, def: s.def, hp: s.hp })
+      + (s.countdown > 0 ? tx(', таймер {n}', 'tileTimer', { n: s.countdown }) : '')
+      + (cripple ? tx('. Калечение: HP ниже защиты; сбор в конце хода', 'tileCripple') : '')
+      + (ELEMENTAL_COMBAT ? ' · ' + combatElementLabel(s) + (boss ? tx(' (среднее двух стихий)', 'tileBossAvg') : '') : ' · ' + RAID_REGIONS[RUN_REGION || RAID_REGION].title);
+    if (s.type === 7) label += tx(' · Опасность для героя — обычная атака Огненного (×2), она входит в общий залп. Каждый ход он также поджигает до 8 занятых соседних клеток: после залпа горящие соседи-враги получают урон, равный его атаке, но сам поджог герою не вредит. Убей Огненного, чтобы прекратить будущие поджоги.', 'tileFlamingNote');
   } else {
-    label = phylactery ? 'Филактерий Лича: включи в цепочку из 3+ монет в следующем ходу, иначе Лич воскреснет'
-      : { sword: 'Оружие: ' + S.equipment.find(item => item.slot === 'weapon').name, arrow: 'Стрела', shield: 'Щит', potion: cell.acid ? 'Кислотное зелье' : cell.mana ? 'Зелье маны' : 'Зелье', coin: 'Монета', chain: 'Цепь', trophy: 'Трофей: рост или открытие меха без хода врагов' }[cell.type] || '';
-    if (ELEMENTAL_COMBAT && ['sword', 'arrow'].includes(cell.type)) label += ' · ' + RAID_REGIONS[element].element + ' (×1,25 / ×1 / ×0,75 по цели)';
-    if (cell.magicSword) label += ', сила 5 мечей';
-    if (cell.explosive) label += ', взрывное';
-    if (cell.broken) label += ', сломано: без награды';
+    const wep = S.equipment.find(item => item.slot === 'weapon');
+    label = phylactery ? tx('Филактерий Лича: включи в цепочку из 3+ монет в следующем ходу, иначе Лич воскреснет', 'tilePhylacteryAria')
+      : {
+          sword: tx('Оружие: {name}', 'tileWeaponPrefix', { name: localizedItemName(wep) }),
+          arrow: tx('Стрела', 'tileArrow'),
+          shield: tx('Щит', 'tileShield'),
+          potion: cell.acid ? tx('Кислотное зелье', 'tilePotionAcid') : cell.mana ? tx('Зелье маны', 'tilePotionMana') : tx('Зелье', 'tilePotionHealth'),
+          coin: tx('Монета', 'tileCoin'),
+          chain: tx('Цепь', 'tileChainWild'),
+          trophy: tx('Трофей: рост или открытие меха без хода врагов', 'tileTrophy'),
+        }[cell.type] || '';
+    if (ELEMENTAL_COMBAT && ['sword', 'arrow'].includes(cell.type)) label += ' · ' + RAID_REGIONS[element].element + tx(' (×1,25 / ×1 / ×0,75 по цели)', 'tileElementMult');
+    if (cell.magicSword) label += tx(', сила 5 мечей', 'tileMagicSword');
+    if (cell.explosive) label += tx(', взрывное', 'tileExplosive');
+    if (cell.broken) label += tx(', сломано: без награды', 'tileBroken');
   }
-  if (frozen) label += ', заморожено';
-  if (burned) label += `, горит: ${isSkull ? (s.fireDamage ?? (typeof s.burn === 'number' ? s.burn : baseDamage())) : (cell.fireDamage ?? (typeof cell.burn === 'number' ? cell.burn : baseDamage()))} огненного урона в конце хода${frozen ? ', после оттаивания' : ''}`;
+  if (frozen) label += tx(', заморожено', 'tileFrozen');
+  if (burned) label += tx(', горит: {dmg} огненного урона в конце хода', 'tileBurning', { dmg: isSkull ? (s.fireDamage ?? (typeof s.burn === 'number' ? s.burn : baseDamage())) : (cell.fireDamage ?? (typeof cell.burn === 'number' ? cell.burn : baseDamage())) });
   cellEl.title = label; cellEl.setAttribute('aria-label', label);
   if (orb.parentNode !== cellEl) cellEl.appendChild(orb);
   // Remove an orb vacating this socket, never rebuild the incoming object.
@@ -1492,63 +1504,64 @@ export function renderChainTip() {
   const tip = el('chain-tip');
   if (!tip) return;
   const preview = chainPreview();
-  if (el('chain-count')) el('chain-count').textContent = 'Цепь ' + (preview ? preview.effectiveLength : 0);
+  if (el('chain-count')) el('chain-count').textContent = tx('Цепь {n}', 'chainCount', { n: preview ? preview.effectiveLength : 0 });
   if (!preview || (preview.effectiveLength < 3 && !preview.interior.length)) {
     if (preview && preview.effectiveLength === 2 && preview.skulls.length === 2 && preview.swordCount === 0 && S.turn <= 6) {
       tip.classList.add('show');
-      tip.innerHTML = '<b>2</b> врага · <span class="chain-tip-hint">💡 Веди к мечу! Мечи и враги соединяются в одну цепь (3+)</span>';
+      tip.innerHTML = tx('<b>2</b> врага · <span class="chain-tip-hint">💡 Веди к мечу! Мечи и враги соединяются в одну цепь (3+)</span>', 'chainTip2Enemies');
       return;
     }
     tip.classList.remove('show'); tip.textContent = ''; return;
   }
   const parts = [], res = preview.resources;
   if (preview.swordCount || preview.skulls.length) {
-    parts.push(`Урон ${preview.damage}${runPilotAffinity()?.element ? ' (до стихий и склонности)' : ELEMENTAL_COMBAT ? ' (нейтр.)' : ''}`);
+    const dmgSuffix = runPilotAffinity()?.element ? tx(' (до стихий и склонности)', 'chainDmgBeforeElem') : ELEMENTAL_COMBAT ? tx(' (нейтр.)', 'chainDmgNeutral') : '';
+    parts.push(tx('Урон {dmg}{suffix}', 'chainDamage', { dmg: preview.damage, suffix: dmgSuffix }));
     const phylacteryCount = preview.phylacteries?.length || 0;
     const killableCount = preview.skulls.length - phylacteryCount;
-    if (killableCount > 0 || (!phylacteryCount && !(preview.meatShields?.length))) parts.push(`Убито ${preview.lethals.length}/${killableCount}`);
-    if (phylacteryCount > 0) parts.push(phylacteryCount === 1 ? 'Лич → филактерий' : `Лич → филактерий ×${phylacteryCount}`);
+    if (killableCount > 0 || (!phylacteryCount && !(preview.meatShields?.length))) parts.push(tx('Убито {kills}/{total}', 'chainKills', { kills: preview.lethals.length, total: killableCount }));
+    if (phylacteryCount > 0) parts.push(phylacteryCount === 1 ? tx('Лич → филактерий', 'chainLichOne') : tx('Лич → филактерий ×{n}', 'chainLichMany', { n: phylacteryCount }));
     if (preview.meatShields?.length) {
       const ms = preview.meatShields;
       const msKills = preview.meatShieldLethals?.length || 0;
       if (ms.length === 1) {
         const m = ms[0];
         parts.push(m.lethal
-          ? '🛡 Бурдюк перехват: убит!'
+          ? tx('🛡 Бурдюк перехват: убит!', 'chainMeatKill')
           : m.dealt > 0
-            ? `🛡 Бурдюк перехват (−${m.dealt} HP, ост. ${m.remHp})`
-            : `🛡 Бурдюк перехват (броня ${m.skull.def || 0}, урон 0)`);
+            ? tx('🛡 Бурдюк перехват (−{dealt} HP, ост. {rem})', 'chainMeatHit', { dealt: m.dealt, rem: m.remHp })
+            : tx('🛡 Бурдюк перехват (броня {def}, урон 0)', 'chainMeatBlocked', { def: m.skull.def || 0 }));
       } else {
-        parts.push(`🛡 Бурдюк ×${ms.length} перехват (убито ${msKills}/${ms.length})`);
+        parts.push(tx('🛡 Бурдюк ×{n} перехват (убито {kills}/{n})', 'chainMeatMulti', { n: ms.length, kills: msKills }));
       }
     }
     if (preview.skulls.length > 0 && preview.swordCount === 0 && preview.lethals.length === 0 && !phylacteryCount && !(preview.meatShields?.length)) {
-      parts.push('<span class="chain-tip-hint">💡 Добавь меч в цепь — урон вырастет!</span>');
+      parts.push(tx('<span class="chain-tip-hint">💡 Добавь меч в цепь — урон вырастет!</span>', 'chainAddSwordHint'));
     }
   }
-  if (res.armorGained) parts.push(`+${res.armorGained} брони`);
+  if (res.armorGained) parts.push(tx('+{n} брони', 'chainArmorGain', { n: res.armorGained }));
   if (res.upGained) parts.push(`+${res.upGained} UP`);
-  if (res.goldGained) parts.push(`+${res.goldGained} золота`);
+  if (res.goldGained) parts.push(tx('+{n} золота', 'chainGoldGain', { n: res.goldGained }));
   if (res.xpGained) parts.push(`+${res.xpGained} XP`);
   if (res.healGained) parts.push(`+${res.healGained} HP`);
   if (preview.acid) parts.push(`−${preview.acid} HP`);
-  if (preview.mana) parts.push(`${preview.mana} маны`);
-  if (preview.specialRewards) parts.push('награда особых — случайная');
-  if (preview.interior.length) parts.push(`Руна внутри: ${preview.interior.length} (особые остаются)`);
+  if (preview.mana) parts.push(tx('{n} маны', 'chainManaGain', { n: preview.mana }));
+  if (preview.specialRewards) parts.push(tx('награда особых — случайная', 'chainSpecialReward'));
+  if (preview.interior.length) parts.push(tx('Руна внутри: {n} (особые остаются)', 'chainRuneInterior', { n: preview.interior.length }));
   if (S.mode === 'pretzel' && preview.effectiveLength >= 3) {
     const crosses = pretzelCrossings(S.selected);
     const p = pretzelPoints(crosses);
     if (crosses > 0) {
-      const mult = p.rating >= 3 ? ' · ЛЕГЕНДА!' : p.rating === 2 ? ' · ×3' : p.rating === 1 ? ' · ×2' : '';
-      parts.unshift(`<span class="chain-tip-pretzel">🥨 ${crosses} перекр. (+${p.points} оч.${mult})</span>`);
+      const mult = p.rating >= 3 ? tx(' · ЛЕГЕНДА!', 'chainPretzelLegend') : p.rating === 2 ? ' · ×3' : p.rating === 1 ? ' · ×2' : '';
+      parts.unshift(tx('<span class="chain-tip-pretzel">🥨 {n} перекр. (+{pts} оч.{mult})</span>', 'chainPretzelCross', { n: crosses, pts: p.points, mult }));
     } else {
-      parts.push('<span class="chain-tip-hint">🥨 сделай перекрёсток ✕ по диагонали для очков</span>');
+      parts.push(tx('<span class="chain-tip-hint">🥨 сделай перекрёсток ✕ по диагонали для очков</span>', 'chainPretzelHint'));
     }
   }
-  if (preview.effectiveLength < 3) parts.push('без хода врагов');
+  if (preview.effectiveLength < 3) parts.push(tx('без хода врагов', 'chainNoEnemyTurn'));
   tip.classList.add('show');
-  tip.innerHTML = `<b>${preview.effectiveLength}</b> клеток · ${parts.join(' · ') || 'сбор без награды'}`;
-  tip.title = 'Базовые эффекты без случайных бонусов и наград особых; новое поле и выбор в меню могут изменить итог.';
+  tip.innerHTML = tx('<b>{n}</b> клеток · {parts}', 'chainSummary', { n: preview.effectiveLength, parts: parts.join(' · ') || tx('сбор без награды', 'chainNoReward') });
+  tip.title = tx('Базовые эффекты без случайных бонусов и наград особых; новое поле и выбор в меню могут изменить итог.', 'chainTipTitle');
 }
 
 export function renderSelection() {

@@ -1,6 +1,7 @@
 // miniapp_preview/src/cloud_api.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { profileStorage } from './profile_visuals.js';
+import { isEn, langLocale, tData, tx } from './i18n.js';
 import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KEY, RETUNE_DRAFT, SKILL_BY_ID, classConfigs, classLevels, normaliseClassConfig, raidModuleIcon, set_classConfigs, set_classLevels } from './config_data.js';
 import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, S, decodeRunHistory, el, emptyRunHistory, formatHistoryDate, readRunHistory, renderAchievements, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
 import { flash } from './skills_flow.js';
@@ -260,7 +261,7 @@ export async function syncCloudProfileNow({ forceBackfill = false } = {}) {
   if (!res.ok) {
     queue.profileDirty = true;
     writeCloudQueue(queue);
-    CLOUD_STATUS_TEXT = 'Облако временно недоступно — прогресс сохранён локально и синхронизируется позже.';
+    CLOUD_STATUS_TEXT = tx('Облако временно недоступно — прогресс сохранён локально и синхронизируется позже.', 'cloudOffline');
     return null;
   }
   CLOUD_INITIAL_SYNCED = true;
@@ -269,7 +270,7 @@ export async function syncCloudProfileNow({ forceBackfill = false } = {}) {
   writeCloudQueue(queue);
   if (res.profile) mergeCloudProfileIntoLocal(res.profile);
   if (res.backfill_imported > 0) LEADERBOARD_CACHE.clear();
-  CLOUD_STATUS_TEXT = 'Облако синхронизировано.';
+  CLOUD_STATUS_TEXT = tx('Облако синхронизировано.', 'cloudSynced');
   await flushCloudQueue();
   return res;
 }
@@ -307,18 +308,21 @@ export function renderLeaderboardPayload(body, cat, data) {
   const bar = document.createElement('div');
   bar.className = 'lb-header-bar';
   const total = Number(data?.total_players || 0);
-  bar.innerHTML = `<span>Игроков в категории: <strong>${total}</strong></span><button class="lb-refresh-btn" type="button" id="lb-refresh-btn">Обновить</button>`;
+  bar.innerHTML = `<span>${tx('Игроков в категории: <strong>{total}</strong>', 'lbPlayersInCat', { total })}</span><button class="lb-refresh-btn" type="button" id="lb-refresh-btn">${tx('Обновить', 'lbRefresh')}</button>`;
   body.appendChild(bar);
   bar.querySelector('#lb-refresh-btn')?.addEventListener('click', () => {
     renderLeaderboardSection(body, cat, { force: true });
   });
 
+  const loc = langLocale();
+  const ptsWord = tx('очк.', 'lbPts');
+  const diffShort = tData(['Лёгкий', 'Норма', 'Сложный', 'Кошмар'], 'diffShortNames');
   if (data?.me) {
     const me = data.me;
     const cls = CLASS_BY_ID[me.class_id] || CLASS_BY_ID.adventurer;
     const banner = document.createElement('div');
     banner.className = 'lb-me-banner';
-    banner.innerHTML = `<span>Твоё место: <strong>#${me.rank}</strong> <small>из ${total}</small></span><span><strong>${Number(me.score || 0).toLocaleString('ru-RU')}</strong> очк. · <small>${escapeCloudHtml(cls.name)}</small></span>`;
+    banner.innerHTML = `<span>${tx('Твоё место: <strong>#{rank}</strong> <small>из {total}</small>', 'lbYourRank', { rank: me.rank, total })}</span><span><strong>${Number(me.score || 0).toLocaleString(loc)}</strong> ${ptsWord} · <small>${escapeCloudHtml(cls.name)}</small></span>`;
     body.appendChild(banner);
   }
 
@@ -326,7 +330,7 @@ export function renderLeaderboardPayload(body, cat, data) {
   if (!entries.length) {
     const empty = document.createElement('div');
     empty.className = 'history-empty';
-    empty.innerHTML = '<span class="history-empty-ico" aria-hidden="true">🌍</span><p>В этой категории пока нет рекордов.<br>Заверши забег в Telegram — и займи первую строчку!</p>';
+    empty.innerHTML = `<span class="history-empty-ico" aria-hidden="true">🌍</span><p>${tx('В этой категории пока нет рекордов.<br>Заверши забег в Telegram — и займи первую строчку!', 'lbEmpty')}</p>`;
     body.appendChild(empty);
     return;
   }
@@ -337,10 +341,10 @@ export function renderLeaderboardPayload(body, cat, data) {
     const cls = CLASS_BY_ID[entry.class_id] || CLASS_BY_ID.adventurer;
     const headSrc = CLASS_HEAD_ART[entry.class_id] || CLASS_HEAD_ART.adventurer;
     const rankClass = rank >= 1 && rank <= 3 ? ` rank-${rank}` : '';
-    const diffTag = cat > 3 ? ` · ${['Лёгкий', 'Норма', 'Сложный', 'Кошмар'][entry.difficulty] || ''}` : '';
+    const diffTag = cat > 3 ? ` · ${diffShort[entry.difficulty] || ''}` : '';
     const badges = [
-      entry.is_me ? '<span class="lb-you-tag">Ты</span>' : '',
-      entry.won ? '<span class="hr-tag hr-tag-win">Победа</span>' : '',
+      entry.is_me ? `<span class="lb-you-tag">${tx('Ты', 'lbYou')}</span>` : '',
+      entry.won ? `<span class="hr-tag hr-tag-win">${tx('Победа', 'lbWin')}</span>` : '',
     ].filter(Boolean).join('');
     card.className = 'history-record history-run-card lb-row' + (entry.is_me ? ' is-me' : '');
     card.dataset.rank = String(rank);
@@ -349,10 +353,10 @@ export function renderLeaderboardPayload(body, cat, data) {
         <span class="hr-rank${rankClass}">${rank}</span>
         <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy">
         <div class="hr-title-col">
-          <div class="hr-name-row"><h4>${escapeCloudHtml(entry.display_name || 'Пилот')}</h4>${badges}</div>
-          <div class="hr-meta">${escapeCloudHtml(cls.name)} · Ход ${Number(entry.turn || 1)}${diffTag}</div>
+          <div class="hr-name-row"><h4>${escapeCloudHtml(entry.display_name || tx('Пилот', 'lbDefaultPilot'))}</h4>${badges}</div>
+          <div class="hr-meta">${tx('{cls} · Ход {turn}{diff}', 'lbMetaTurn', { cls: escapeCloudHtml(cls.name), turn: Number(entry.turn || 1), diff: diffTag })}</div>
         </div>
-        <div class="hr-score"><strong>${Number(entry.score || 0).toLocaleString('ru-RU')}</strong><span>очк.</span></div>
+        <div class="hr-score"><strong>${Number(entry.score || 0).toLocaleString(loc)}</strong><span>${ptsWord}</span></div>
       </div>`;
     body.appendChild(card);
   });
@@ -360,7 +364,7 @@ export function renderLeaderboardPayload(body, cat, data) {
 export function renderLeaderboardSection(body, cat, { force = false } = {}) {
   if (!body) return;
   if (!resolveCloudApiUrl()) {
-    body.innerHTML = '<div class="lb-state"><p>Общий рейтинг доступен при запуске в Telegram с подключением к серверу.</p></div>';
+    body.innerHTML = `<div class="lb-state"><p>${tx('Общий рейтинг доступен при запуске в Telegram с подключением к серверу.', 'lbNeedTelegram')}</p></div>`;
     return;
   }
   const cached = !force ? LEADERBOARD_CACHE.get(cat) : null;
@@ -368,7 +372,7 @@ export function renderLeaderboardSection(body, cat, { force = false } = {}) {
     renderLeaderboardPayload(body, cat, cached.data);
     return;
   }
-  body.innerHTML = '<div class="lb-state"><p>Загружаем общий рейтинг…</p></div>';
+  body.innerHTML = `<div class="lb-state"><p>${tx('Загружаем общий рейтинг…', 'lbLoading')}</p></div>`;
   const reqId = ++LEADERBOARD_REQ_SEQ;
   void fetchLeaderboard(cat, { force }).then(res => {
     if (reqId !== LEADERBOARD_REQ_SEQ) return;
@@ -376,7 +380,7 @@ export function renderLeaderboardSection(body, cat, { force = false } = {}) {
     if (res && res.ok) {
       renderLeaderboardPayload(body, cat, res);
     } else {
-      body.innerHTML = '<div class="lb-state"><p>Не удалось загрузить общий рейтинг. Проверь подключение к сети.</p><button class="lb-refresh-btn" type="button" id="lb-retry-btn">Повторить</button></div>';
+      body.innerHTML = `<div class="lb-state"><p>${tx('Не удалось загрузить общий рейтинг. Проверь подключение к сети.', 'lbLoadError')}</p><button class="lb-refresh-btn" type="button" id="lb-retry-btn">${tx('Повторить', 'lbRetry')}</button></div>`;
       body.querySelector('#lb-retry-btn')?.addEventListener('click', () => {
         renderLeaderboardSection(body, cat, { force: true });
       });
@@ -400,6 +404,9 @@ export function renderRunHistory() {
   const stored = readRunHistory();
   if (!stored) return;
   const data = stored.data;
+  const loc = langLocale();
+  const ptsWord = tx('очк.', 'lbPts');
+  const diffShort = tData(['Лёгкий', 'Норма', 'Сложный', 'Кошмар'], 'diffShortNames');
   if (section.value === 'achievements') { renderAchievements(body, data.achievements.progress); }
   else if (section.value === 'classes') {
     for (const cls of CLASSES) {
@@ -416,9 +423,9 @@ export function renderRunHistory() {
           </div>
         </div>
         <dl class="history-bests">
-          <div><dt>Норма</dt><dd>${stats.best[0].toLocaleString('ru-RU')}</dd></div>
-          <div><dt>Сложный</dt><dd>${stats.best[1].toLocaleString('ru-RU')}</dd></div>
-          <div><dt>Кошмар</dt><dd>${stats.best[2].toLocaleString('ru-RU')}</dd></div>
+          <div><dt>${tx('Норма', 'histNorm')}</dt><dd>${stats.best[0].toLocaleString(loc)}</dd></div>
+          <div><dt>${tx('Сложный', 'histHard')}</dt><dd>${stats.best[1].toLocaleString(loc)}</dd></div>
+          <div><dt>${tx('Кошмар', 'histNightmare')}</dt><dd>${stats.best[2].toLocaleString(loc)}</dd></div>
         </dl>`;
       body.appendChild(card);
     }
@@ -426,7 +433,7 @@ export function renderRunHistory() {
     const type = Math.max(0, Math.min(5, Number(typeSelect.value) || 0)), rows = data.records[type];
     if (!rows.length) {
       const empty = document.createElement('div'); empty.className = 'history-empty';
-      empty.innerHTML = '<span class="history-empty-ico" aria-hidden="true">🏆</span><p>В этой категории пока нет рекордов.<br>Заверши забег, и он появится здесь!</p>';
+      empty.innerHTML = `<span class="history-empty-ico" aria-hidden="true">🏆</span><p>${tx('В этой категории пока нет рекордов.<br>Заверши забег, и он появится здесь!', 'histEmpty')}</p>`;
       body.appendChild(empty);
     }
     rows.forEach((row, i) => {
@@ -436,21 +443,22 @@ export function renderRunHistory() {
       card.dataset.recordId = row.id;
       const headSrc = CLASS_HEAD_ART[row.classId] || CLASS_HEAD_ART.adventurer;
       const rankClass = i < 3 ? ` rank-${i + 1}` : '';
-      const diffTag = type > 3 ? ` · ${['Лёгкий', 'Норма', 'Сложный', 'Кошмар'][row.difficulty] || ''}` : '';
+      const diffTag = type > 3 ? ` · ${diffShort[row.difficulty] || ''}` : '';
       const badges = [
-        row.won ? '<span class="hr-tag hr-tag-win">Победа</span>' : '',
-        isLatest ? '<span class="hr-tag hr-tag-new">Новый</span>' : '',
+        row.won ? `<span class="hr-tag hr-tag-win">${tx('Победа', 'lbWin')}</span>` : '',
+        isLatest ? `<span class="hr-tag hr-tag-new">${tx('Новый', 'lbNew')}</span>` : '',
       ].filter(Boolean).join('');
       const stats = row.pretzel;
+      const avgStr = stats ? (isEn() ? (stats.avgTimes10 / 10).toFixed(1) : (stats.avgTimes10 / 10).toFixed(1).replace('.', ',')) : '';
       const metricsHtml = type === 5
         ? (stats
-          ? `<span class="hr-pill">${HISTORY_METRIC_ICONS.cross}<span>ср. ${(stats.avgTimes10 / 10).toFixed(1).replace('.', ',')}</span></span><span class="hr-pill"><span>макс. ${stats.maxCross}</span></span><span class="hr-pill"><span>цепей ${stats.scoringChains}</span></span>`
-          : '<span class="hr-pill"><span>Нет данных пересечений</span></span>')
-        : `<span class="hr-pill" title="Опыт">${HISTORY_METRIC_ICONS.xp}<span>${row.xp}</span></span><span class="hr-pill" title="Золото">${HISTORY_METRIC_ICONS.gp}<span>${row.gold}</span></span><span class="hr-pill" title="Апгрейд">${HISTORY_METRIC_ICONS.up}<span>${row.upgrade}</span></span>${type === 4 ? '<span class="hr-pill hr-pill-dim">÷4</span>' : ''}`;
+          ? `<span class="hr-pill">${HISTORY_METRIC_ICONS.cross}<span>${tx('ср. {avg}', 'histPretzelAvg', { avg: avgStr })}</span></span><span class="hr-pill"><span>${tx('макс. {max}', 'histPretzelMax', { max: stats.maxCross })}</span></span><span class="hr-pill"><span>${tx('цепей {n}', 'histPretzelChains', { n: stats.scoringChains })}</span></span>`
+          : `<span class="hr-pill"><span>${tx('Нет данных пересечений', 'histPretzelNoData')}</span></span>`)
+        : `<span class="hr-pill" title="${tx('Опыт', 'histXpTitle')}">${HISTORY_METRIC_ICONS.xp}<span>${row.xp}</span></span><span class="hr-pill" title="${tx('Золото', 'histGoldTitle')}">${HISTORY_METRIC_ICONS.gp}<span>${row.gold}</span></span><span class="hr-pill" title="${tx('Апгрейд', 'histUpTitle')}">${HISTORY_METRIC_ICONS.up}<span>${row.upgrade}</span></span>${type === 4 ? '<span class="hr-pill hr-pill-dim">÷4</span>' : ''}`;
       const skillsHtml = row.skills.length
         ? `<div class="hr-skills">${row.skills.map(skill => {
             const sk = SKILL_BY_ID[skill.id];
-            return `<span class="hr-skill-chip">${raidModuleIcon(skill.id)}<span class="hr-skill-name">${sk ? sk.name : skill.id}</span><b class="hr-skill-lv">ур.${skill.level}</b></span>`;
+            return `<span class="hr-skill-chip">${raidModuleIcon(skill.id)}<span class="hr-skill-name">${sk ? sk.name : skill.id}</span><b class="hr-skill-lv">${tx('ур.{lv}', 'histSkillLv', { lv: skill.level })}</b></span>`;
           }).join('')}</div>`
         : '';
       card.innerHTML = `
@@ -459,9 +467,9 @@ export function renderRunHistory() {
           <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy">
           <div class="hr-title-col">
             <div class="hr-name-row"><h4>${cls.name}</h4>${badges}</div>
-            <div class="hr-meta">Ход ${row.turn} · ${formatHistoryDate(row.finishedAt)}${diffTag}</div>
+            <div class="hr-meta">${tx('Ход {turn} · {date}{diff}', 'histTurnMeta', { turn: row.turn, date: formatHistoryDate(row.finishedAt), diff: diffTag })}</div>
           </div>
-          <div class="hr-score"><strong>${row.score.toLocaleString('ru-RU')}</strong><span>очк.</span></div>
+          <div class="hr-score"><strong>${row.score.toLocaleString(loc)}</strong><span>${ptsWord}</span></div>
         </div>
         <div class="hr-metrics">${metricsHtml}</div>
         ${skillsHtml}`;
@@ -472,7 +480,7 @@ export function renderRunHistory() {
 export function openRunHistory() {
   if (HISTORY_OPEN) return true;
   if (RETUNE_DRAFT) return false;
-  if (S?.resolving || S?.pendingModal && S.pendingModal !== 'gameover') { flash('Сначала заверши ход и выбор наград'); return false; }
+  if (S?.resolving || S?.pendingModal && S.pendingModal !== 'gameover') { flash(tx('Сначала заверши ход и выбор наград', 'finishTurnFirst')); return false; }
   const wrap = el('history-modal'); if (!wrap) return false;
   closeGameSettings(false);
   set_HISTORY_FOCUS(document.activeElement); set_HISTORY_OPEN(true);

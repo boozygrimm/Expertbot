@@ -1,6 +1,7 @@
 // miniapp_preview/src/profile_visuals.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { loadClassConfigs, loadClassLevels, loadRaidAppearance, loadStoredClassId, set_classConfigs, set_classLevels, set_selectedClassId } from './config_data.js';
+import { tx } from './i18n.js';
 import { HISTORY_OPEN, LEGACY_SLOT_SOURCE, MODE_BASES, MODE_SLOTS, RUN_SAVE_MODES, S, readRunHistory, readRunSlot, set_RUN_SAVE_BASE } from './state_storage.js';
 import { renderRunHistory, scheduleCloudInitialSync } from './cloud_api.js';
 import { finishOrbAnimations, orbReducedMotion } from './board_combat.js';
@@ -33,11 +34,11 @@ export function profileNotice(text) {
 }
 export function profileStorageCheck() {
   if (PROFILE_PREFIX === null) {
-    profileNotice('Профиль Telegram не определён. Общие данные не загружаются; без профиля сохранение недоступно. Открой Mini App заново.');
+    profileNotice(tx('Профиль Telegram не определён. Общие данные не загружаются; без профиля сохранение недоступно. Открой Mini App заново.', 'profileUnknown'));
     throw new Error('Telegram profile unavailable');
   }
   if (TELEGRAM_PROFILE && telegramProfileId() !== PROFILE_ID) {
-    profileNotice('Аккаунт Telegram сменился или недоступен. Запись остановлена: закрой Mini App и открой заново для своего аккаунта.');
+    profileNotice(tx('Аккаунт Telegram сменился или недоступен. Запись остановлена: закрой Mini App и открой заново для своего аккаунта.', 'profileSwitched'));
     throw new Error('Telegram profile changed');
   }
 }
@@ -51,7 +52,7 @@ export function connectLocalProfile() {
   if (!TELEGRAM_PROFILE) return;
   const id = telegramProfileId();
   if (!id || PROFILE_ID && PROFILE_ID !== id || PROFILE_ID === null && S) {
-    profileNotice('Профиль Telegram не определён или игра начата до его загрузки. Чтобы не затереть свой прогресс, открой Mini App заново; текущая игра не сохраняется.');
+    profileNotice(tx('Профиль Telegram не определён или игра начата до его загрузки. Чтобы не затереть свой прогресс, открой Mini App заново; текущая игра не сохраняется.', 'profileNotReady'));
     return;
   }
   if (PROFILE_ID === null) {
@@ -66,7 +67,7 @@ export function connectLocalProfile() {
     if (HISTORY_OPEN) renderRunHistory();
     else if (pickerOpen) showClassPicker();
   }
-  profileNotice(`Профиль Telegram ${PROFILE_ID} · облачная синхронизация подключена.`);
+  profileNotice(tx('Профиль Telegram {id} · облачная синхронизация подключена.', 'profileCloudConnected', { id: PROFILE_ID }));
   maybeShowUpdateNotice();
   scheduleCloudInitialSync();
 }
@@ -89,7 +90,7 @@ export function applyVisualPreferences() {
     input.checked = VISUAL_PREFERENCES[input.dataset.raidVisual];
   }
   for (const node of document.querySelectorAll('[data-raid-motion-note]')) {
-    node.textContent = 'В устройстве включено уменьшение движения: анимации отключены независимо от переключателя.';
+    node.textContent = tx('В устройстве включено уменьшение движения: анимации отключены независимо от переключателя.', 'motionReducedNote');
     node.hidden = !reduced;
   }
   for (const node of document.querySelectorAll('[data-raid-visual-status]')) {
@@ -115,7 +116,7 @@ export function loadVisualPreferences() {
       for (const key of ['shells', 'animations']) if (Object.hasOwn(data, key) && typeof data[key] === 'boolean') defaults[key] = data[key];
     }
   } catch (ignored) {
-    VISUAL_STATUS = 'Не удалось прочитать настройки вида этого профиля. Используется обычный вид; сохранение рейда не меняется.';
+    VISUAL_STATUS = tx('Не удалось прочитать настройки вида этого профиля. Используется обычный вид; сохранение рейда не меняется.', 'visualReadFail');
   }
   // Reading even malformed preferences is read-only. No eager repair/write.
   applyVisualPreferences();
@@ -130,7 +131,7 @@ export function initVisualPreferences() {
       profileStorage.setItem(VISUAL_KEY, JSON.stringify({ version: 1, ...VISUAL_PREFERENCES }));
       VISUAL_STATUS = '';
     } catch (ignored) {
-      VISUAL_STATUS = 'Не удалось сохранить настройки вида этого профиля. Выбор действует только в этом окне; прогресс не меняется.';
+      VISUAL_STATUS = tx('Не удалось сохранить настройки вида этого профиля. Выбор действует только в этом окне; прогресс не меняется.', 'visualSaveFail');
     }
     applyVisualPreferences();
   });

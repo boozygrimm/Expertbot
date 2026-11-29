@@ -1,6 +1,7 @@
 // miniapp_preview/src/media_haptics.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { COLS, ELEMENTAL_COMBAT, RAID_ELEMENTS, clsRace, hasFlaw, pilotWeaponMultiplier } from './config_data.js';
+import { tx } from './i18n.js';
 import { RUN_ID, S, el, queueAchievement } from './state_storage.js';
 import { ORB_ELEMENTS, baseDamage, damageBlockedEarly, hasMortalEnemy, nowMs } from './board_combat.js';
 import { columnSlots, damageSkull, hitSkullAt, matchCell, queueArrival, swordWeight, withResourceBatch } from './skills_flow.js';
@@ -195,12 +196,16 @@ export function isMenuMusicContext() { return !!el('class-picker')?.classList.co
 export function activeMusicEnabled() { return isMenuMusicContext() ? menuMusicEnabled : battleMusicEnabled; }
 export function updateIntroMusicToggle() {
   const toggle = el('raid-music-toggle');
-  const enabled = activeMusicEnabled(), context = isMenuMusicContext() ? 'меню' : 'бою';
+  const enabled = activeMusicEnabled(), inMenu = isMenuMusicContext();
+  const loc = typeof tx === 'function' ? tx : (s) => s;
+  const label = inMenu
+    ? (enabled ? loc('Выключить музыку в меню', 'musicDisableMenu') : loc('Включить музыку в меню', 'musicEnableMenu'))
+    : (enabled ? loc('Выключить музыку в бою', 'musicDisableBattle') : loc('Включить музыку в бою', 'musicEnableBattle'));
   if (toggle) {
     toggle.classList.toggle('is-muted', !enabled);
     toggle.setAttribute('aria-pressed', String(enabled));
-    toggle.setAttribute('aria-label', `${enabled ? 'Выключить' : 'Включить'} музыку в ${context}`);
-    toggle.title = `${enabled ? 'Выключить' : 'Включить'} музыку в ${context}`;
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
   }
   const setting = el('music-on'); if (setting) setting.checked = battleMusicEnabled;
   const menuSetting = el('menu-music-on'); if (menuSetting) menuSetting.checked = battleMusicEnabled;

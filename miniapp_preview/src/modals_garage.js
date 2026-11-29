@@ -1,6 +1,7 @@
 // miniapp_preview/src/modals_garage.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { connectLocalProfile, profileStorage } from './profile_visuals.js';
+import { isEn, localizedItemName, localizedSlotName, tData, tx } from './i18n.js';
 import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, pilotArtPath, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
 import { closeRunHistory, scheduleCloudProfileSync } from './cloud_api.js';
@@ -54,20 +55,20 @@ export function openModal(kind, restoredChoices = null) {
   }
 
   if (kind === 'level') {
-    title.textContent = 'УРОВЕНЬ!';
-    body.innerHTML = '<p class="modal-hint">Выбери 2 из 4 и подтверди. Повторный тап снимает выбор.</p>';
+    title.textContent = tx('УРОВЕНЬ!', 'modalLevelTitle');
+    body.innerHTML = `<p class="modal-hint">${tx('Выбери 2 из 4 и подтверди. Повторный тап снимает выбор.', 'modalLevelHint')}</p>`;
     const options = restoredChoices || chooseLevelOptions();
     renderLevelChoices(options, body);
   } else if (kind === 'gold') {
-    title.textContent = 'МАГАЗИН';
-    body.innerHTML = '<p class="modal-hint">Выбери 1 из 3 замен. Бонусы старой вещи снимаются, а не складываются с новой.</p>';
+    title.textContent = tx('МАГАЗИН', 'modalShopTitle');
+    body.innerHTML = `<p class="modal-hint">${tx('Выбери 1 из 3 замен. Бонусы старой вещи снимаются, а не складываются с новой.', 'modalShopHint')}</p>`;
     renderEquipChoices(body, restoredChoices);
   } else if (kind === 'armor') {
-    title.textContent = 'УЛУЧШЕНИЕ';
-    body.innerHTML = '<p class="modal-hint">Добавь бонус к надетой вещи. Остальное не меняется; полное сравнение — «Подробнее».</p>';
+    title.textContent = tx('УЛУЧШЕНИЕ', 'modalUpgradeTitle');
+    body.innerHTML = `<p class="modal-hint">${tx('Добавь бонус к надетой вещи. Остальное не меняется; полное сравнение — «Подробнее».', 'modalUpgradeHint')}</p>`;
     renderUpgradeChoices(body, restoredChoices);
   } else if (kind === 'stats') {
-    title.textContent = 'СВОЙСТВА';
+    title.textContent = tx('СВОЙСТВА', 'modalStatsTitle');
     body.innerHTML = '';
     const summary = document.createElement('div');
     summary.className = 'character-summary';
@@ -76,62 +77,62 @@ export function openModal(kind, restoredChoices = null) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn';
-    btn.textContent = 'Закрыть';
+    btn.textContent = tx('Закрыть', 'btnClose');
     btn.addEventListener('click', () => { if (runId === RUN_ID && S.pendingModal === 'stats') closeModal(); });
     body.appendChild(btn);
   } else if (kind === 'trophy-info') {
-    title.textContent = 'ТРОФЕИ';
+    title.textContent = tx('ТРОФЕИ', 'modalTrophyTitle');
     const onBoard = S.board.filter(cell => cell.type === 'trophy').length;
     const rem = Math.max(1, S.trophyRemaining);
     let statusTitle = '', statusDesc = '';
     if (onBoard > 0) {
-      statusTitle = `Трофей уже на поле (${onBoard})`;
-      statusDesc = 'Тапни прямо по трофею на поле — мех вырастет или откроется новый, а враги при этом не походят.';
+      statusTitle = tx('Трофей уже на поле ({n})', 'trophyStatusOnBoard', { n: onBoard });
+      statusDesc = tx('Тапни прямо по трофею на поле — мех вырастет или откроется новый, а враги при этом не походят.', 'trophyDescOnBoard');
     } else if (S.difficulty === 0) {
-      statusTitle = 'На Лёгкой сложности не появляются';
-      statusDesc = 'Выбери «Нормальный» или выше перед рейдом, чтобы получать трофеи и качать мехов.';
+      statusTitle = tx('На Лёгкой сложности не появляются', 'trophyStatusEasy');
+      statusDesc = tx('Выбери «Нормальный» или выше перед рейдом, чтобы получать трофеи и качать мехов.', 'trophyDescEasy');
     } else if (S.trophiesGenerated >= MAX_TROPHIES_PER_RUN) {
-      statusTitle = `Лимит забега исчерпан (${MAX_TROPHIES_PER_RUN}/${MAX_TROPHIES_PER_RUN})`;
-      statusDesc = 'За один рейд появляется максимум 3 трофея. Следующие ждут в новом забеге.';
+      statusTitle = tx('Лимит забега исчерпан ({max}/{max})', 'trophyStatusLimit', { max: MAX_TROPHIES_PER_RUN });
+      statusDesc = tx('За один рейд появляется максимум 3 трофея. Следующие ждут в новом забеге.', 'trophyDescLimit');
     } else if (!trophyEligible()) {
-      statusTitle = 'Все доступные мехи максимальны';
-      statusDesc = 'Открывать и повышать больше некого — все мехи достигли предела уровня.';
+      statusTitle = tx('Все доступные мехи максимальны', 'trophyStatusMaxed');
+      statusDesc = tx('Открывать и повышать больше некого — все мехи достигли предела уровня.', 'trophyDescMaxed');
     } else {
       const prefix = S.mode === 'sprint' && S.trophyRemaining > 0 ? '≥' : '';
-      statusTitle = `До следующего трофея: ${prefix}${rem}`;
-      statusDesc = `Столько особых врагов нужно одолеть. Забрано в этом рейде: ${S.trophiesThisRun || 0} (появлений: ${S.trophiesGenerated}/${MAX_TROPHIES_PER_RUN}). Интервал 20–30 переносится между забегами.`;
+      statusTitle = tx('До следующего трофея: {prefix}{rem}', 'trophyStatusNext', { prefix, rem });
+      statusDesc = tx('Столько особых врагов нужно одолеть. Забрано в этом рейде: {got} (появлений: {gen}/{max}). Интервал 20–30 переносится между забегами.', 'trophyDescNext', { got: S.trophiesThisRun || 0, gen: S.trophiesGenerated, max: MAX_TROPHIES_PER_RUN });
     }
     body.innerHTML =
       `<div class="trophy-info-hero">`
       + `<img class="trophy-info-img" src="${TROPHY_IMAGE}" alt="" draggable="false">`
       + `<div class="trophy-info-copy"><b>${statusTitle}</b><p>${statusDesc}</p></div>`
       + `</div>`
-      + `<div class="stats-section-label">Что значат символы на значке</div>`
+      + `<div class="stats-section-label">${tx('Что значат символы на значке', 'trophySymbolsHeading')}</div>`
       + `<div class="stats-grid-2 trophy-legend-grid">`
-      + `<div class="stats-tile"><span><b>15</b> / <b>≥15</b></span><small>Особых врагов до трофея</small></div>`
-      + `<div class="stats-tile"><span><b>★</b></span><small>Трофей на поле — тапни его!</small></div>`
-      + `<div class="stats-tile"><span><b>3/3</b></span><small>Лимит появлений за забег</small></div>`
-      + `<div class="stats-tile"><span><b>—</b> / <b>✕</b></span><small>Лёгкий режим / макс. рост</small></div>`
+      + `<div class="stats-tile"><span><b>15</b> / <b>≥15</b></span><small>${tx('Особых врагов до трофея', 'trophySym1')}</small></div>`
+      + `<div class="stats-tile"><span><b>★</b></span><small>${tx('Трофей на поле — тапни его!', 'trophySym2')}</small></div>`
+      + `<div class="stats-tile"><span><b>3/3</b></span><small>${tx('Лимит появлений за забег', 'trophySym3')}</small></div>`
+      + `<div class="stats-tile"><span><b>—</b> / <b>✕</b></span><small>${tx('Лёгкий режим / макс. рост', 'trophySym4')}</small></div>`
       + `</div>`
       + `<div class="trophy-info-note">`
-      + `<p><b>Зачем нужны:</b> открывают новых мехов и повышают их уровень до 10 (новые пассивы, слоты модулей и пересадка пилотов с 5 ур.).</p>`
-      + `<p><b>Как забрать:</b> одиночный тап по трофею на поле — враги при этом <b>не ходят</b>.</p>`
+      + `<p>${tx('<b>Зачем нужны:</b> открывают новых мехов и повышают их уровень до 10 (новые пассивы, слоты модулей и пересадка пилотов с 5 ур.).', 'trophyWhy')}</p>`
+      + `<p>${tx('<b>Как забрать:</b> одиночный тап по трофею на поле — враги при этом <b>не ходят</b>.', 'trophyHow')}</p>`
       + `</div>`;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn';
-    btn.textContent = 'Понятно';
+    btn.textContent = tx('Понятно', 'btnGotIt');
     btn.addEventListener('click', () => { if (runId === RUN_ID && S.pendingModal === 'trophy-info') closeModal(); });
     body.appendChild(btn);
   } else if (kind === 'gameover') {
-    title.textContent = S.won ? 'ПОБЕДА!' : 'РЕЙД ОКОНЧЕН';
+    title.textContent = S.won ? tx('ПОБЕДА!', 'modalVictoryTitle') : tx('РЕЙД ОКОНЧЕН', 'modalGameoverTitle');
     wrap.classList.add('gameover');
-    body.innerHTML = `<p class="modal-hint">${S.won ? 'Спринт пройден: 100 ходов!' : 'Герой погиб на ходу <strong>' + S.turn + '</strong>'}</p>`;
+    body.innerHTML = `<p class="modal-hint">${S.won ? tx('Спринт пройден: 100 ходов!', 'gameoverSprintWin') : tx('Герой погиб на ходу <strong>{turn}</strong>', 'gameoverDiedTurn', { turn: S.turn })}</p>`;
     const actions = document.createElement('div'); actions.className = 'gameover-actions';
-    const picker = document.createElement('button'); picker.type = 'button'; picker.id = 'gameover-picker'; picker.className = 'btn'; picker.textContent = 'К выбору меха';
+    const picker = document.createElement('button'); picker.type = 'button'; picker.id = 'gameover-picker'; picker.className = 'btn'; picker.textContent = tx('К выбору меха', 'gameoverToGarage');
     const current = () => runId === RUN_ID && finishedRunView() && el('gameover-picker') === picker;
     bindReadOnlyDismiss(picker, () => { if (current()) leaveFinishedRun(); });
-    const exit = document.createElement('button'); exit.type = 'button'; exit.id = 'gameover-close'; exit.className = 'btn secondary'; exit.textContent = 'Закрыть Mini App'; exit.hidden = !TELEGRAM_APP;
+    const exit = document.createElement('button'); exit.type = 'button'; exit.id = 'gameover-close'; exit.className = 'btn secondary'; exit.textContent = tx('Закрыть Mini App', 'gameoverCloseMiniApp'); exit.hidden = !TELEGRAM_APP;
     bindReadOnlyDismiss(exit, () => { if (current() && !exit.hidden && !exit.disabled) requestTelegramClose(); });
     actions.appendChild(picker); actions.appendChild(exit); body.appendChild(actions);
     const saveNote = document.createElement('p'); saveNote.id = 'run-save-status'; saveNote.className = 'save-note';
@@ -143,16 +144,16 @@ export function openModal(kind, restoredChoices = null) {
     const telegramNote = document.createElement('p'); telegramNote.id = 'run-telegram-status'; telegramNote.className = 'telegram-status';
     telegramNote.setAttribute('role', 'status'); telegramNote.setAttribute('aria-live', 'polite'); telegramNote.hidden = true; body.appendChild(telegramNote);
     const stats = document.createElement('div'); stats.className = 'stats-grid';
-    stats.innerHTML = `<div><span class="result-glyph">${raidModuleIcon('slash')}</span><small>убито врагов</small><strong>${S.skullsKilled}</strong></div>
-        <div><span class="result-glyph">${raidModuleIcon('enchant')}</span><small>максимальный уровень</small><strong>${S.maxLevel}</strong></div>
-        <div><span class="result-glyph">${raidModuleIcon('goldtouch')}</span><small>золота собрано</small><strong>${S.goldEarned}</strong></div>
-        <div><span class="result-glyph">${raidItemIcon('accessory')}</span><small>трофеев забрано</small><strong>${S.trophiesThisRun || 0}</strong></div>`;
+    stats.innerHTML = `<div><span class="result-glyph">${raidModuleIcon('slash')}</span><small>${tx('убито врагов', 'gameoverKilled')}</small><strong>${S.skullsKilled}</strong></div>
+        <div><span class="result-glyph">${raidModuleIcon('enchant')}</span><small>${tx('максимальный уровень', 'gameoverMaxLv')}</small><strong>${S.maxLevel}</strong></div>
+        <div><span class="result-glyph">${raidModuleIcon('goldtouch')}</span><small>${tx('золота собрано', 'gameoverGold')}</small><strong>${S.goldEarned}</strong></div>
+        <div><span class="result-glyph">${raidItemIcon('accessory')}</span><small>${tx('трофеев забрано', 'gameoverTrophies')}</small><strong>${S.trophiesThisRun || 0}</strong></div>`;
     body.appendChild(stats);
-    const history = document.createElement('button'); history.type = 'button'; history.className = 'btn secondary'; history.textContent = 'Рекорды и статистика';
+    const history = document.createElement('button'); history.type = 'button'; history.className = 'btn secondary'; history.textContent = tx('Рекорды и статистика', 'gameoverRecords');
     bindReadOnlyDismiss(history, () => { if (current()) openRunRecords(); });
-    const achievements = document.createElement('button'); achievements.type = 'button'; achievements.className = 'btn secondary'; achievements.textContent = 'Достижения';
+    const achievements = document.createElement('button'); achievements.type = 'button'; achievements.className = 'btn secondary'; achievements.textContent = tx('Достижения', 'gameoverBadges');
     bindReadOnlyDismiss(achievements, () => { if (current()) openAchievements(); });
-    const restart = document.createElement('button'); restart.type = 'button'; restart.id = 'gameover-restart'; restart.className = 'btn secondary'; restart.textContent = '↻ Ещё раз';
+    const restart = document.createElement('button'); restart.type = 'button'; restart.id = 'gameover-restart'; restart.className = 'btn secondary'; restart.textContent = tx('↻ Ещё раз', 'gameoverAgain');
     bindReadOnlyDismiss(restart, () => { if (current()) requestNewGame(); });
     body.appendChild(history); body.appendChild(achievements); body.appendChild(restart);
     // The default action leaves the result; Enter must never auto-restart.
@@ -228,9 +229,9 @@ export function initFinishedRunNavigation() {
 // Особенности спец/босс черепа: тап по нему (без драга).
 export function specialTypeName(skull) {
   const t = skull && skull.type;
-  if (skull && skull.boss) return 'Титан';
+  if (skull && skull.boss) return tx('Титан', 'enemyTitan');
   if (t && ENEMY_FEATS[t]) return ENEMY_FEATS[t].name;
-  return 'Особый враг';
+  return tx('Особый враг', 'enemySpecial');
 }
 
 export function showSkullModal(skull) {
@@ -246,19 +247,23 @@ export function showSkullModal(skull) {
   resetModalScroll();
   wrap.className = 'modal show skull';
   title.className = 'modal-title skull';
-  title.textContent = skull.phylactery ? 'ФИЛАКТЕРИЙ ЛИЧА' : boss ? 'БОСС · ТИТАН' : ('ОСОБЫЙ · ' + specialTypeName(skull).toUpperCase());
+  title.textContent = skull.phylactery
+    ? tx('ФИЛАКТЕРИЙ ЛИЧА', 'modalPhylacteryTitle')
+    : boss
+    ? tx('БОСС · ТИТАН', 'modalBossTitle')
+    : tx('ОСОБЫЙ · {name}', 'modalSpecialTitle', { name: specialTypeName(skull).toUpperCase() });
   body.innerHTML = '';
 
   if (skull.phylactery) {
     const art = document.createElement('div');
-    art.className = 'phylactery-modal-art'; art.setAttribute('role', 'img'); art.setAttribute('aria-label', 'Золотой филактерий со зловещей душой Лича');
+    art.className = 'phylactery-modal-art'; art.setAttribute('role', 'img'); art.setAttribute('aria-label', tx('Золотой филактерий со зловещей душой Лича', 'phylacteryArtAria'));
     art.innerHTML = tileSymbol({ type: 'skull', skull: { phylactery: true } }); body.appendChild(art);
   } else {
     const img = document.createElement('img');
     img.className = 'skull-feat-art';
     img.src = raidPortrait(skull);
     img.dataset.portrait = raidPortraitKey(skull);
-    img.alt = boss ? 'Босс: Титан' : ('Особый противник: ' + specialTypeName(skull));
+    img.alt = boss ? tx('Босс: Титан', 'bossArtAlt') : tx('Особый противник: {name}', 'specialArtAlt', { name: specialTypeName(skull) });
     body.appendChild(img);
   }
 
@@ -266,25 +271,35 @@ export function showSkullModal(skull) {
   stats.className = 'skull-feat-stats';
   const cd = skull.countdown > 0 ? ` · ⏱ ${skull.countdown}` : '';
   stats.innerHTML = skull.phylactery
-    ? '<b>Возродится в конце следующего хода, если не собрать</b>'
-    : `<b>Атака ${skull.atk}</b> · <b>Броня ${skull.def}</b> · <b>HP ${skull.hp}</b>${cd}`;
+    ? tx('<b>Возродится в конце следующего хода, если не собрать</b>', 'phylacteryWarn')
+    : tx('<b>Атака {atk}</b> · <b>Броня {def}</b> · <b>HP {hp}</b>{cd}', 'enemyStatsLine', { atk: skull.atk, def: skull.def, hp: skull.hp, cd });
   body.appendChild(stats);
   if (ELEMENTAL_COMBAT) {
     const elements = document.createElement('p');
     elements.className = 'save-note';
-    elements.textContent = 'Стихия: ' + combatElementLabel(skull) + (boss ? '. Множитель каждого меча — среднее по двум стихиям.' : '. Вклад каждого меча/стрелы: ×1,25 / ×1 / ×0,75.');
+    elements.textContent = boss
+      ? tx('Стихия: {elem}. Множитель каждого меча — среднее по двум стихиям.', 'enemyElemBoss', { elem: combatElementLabel(skull) })
+      : tx('Стихия: {elem}. Вклад каждого меча/стрелы: ×1,25 / ×1 / ×0,75.', 'enemyElemSpecial', { elem: combatElementLabel(skull) });
     body.appendChild(elements);
   }
 
   const feats = document.createElement('div');
   feats.className = 'skull-feat-list';
+  const titanList = tData([
+    'Титан — босс: никаких хитрых фокусов, зато атака ×3, броня ×3 и HP ×6 от обычных врагов.',
+    'Голая мощь и толстенная броня (минимум 1); изъян меха «Громкий» накидывает ему ещё +5% HP.',
+    'Титан одинаково суров к любому пилоту — никому поблажек не делает.',
+    'Портрет Титана не назначает ему стихию или скрытую способность.',
+  ], 'titanFeats');
   const items = skull.phylactery
-    ? ['Филактерий притворяется монетой и спокойно входит в цепочку монет.', 'В следующем ходу собери цепочку из 3 или более монет вместе с филактерием.', 'Не успеешь до конца хода — Лич воскреснет. Соберёшь филактерий — Лич побеждён окончательно и принесёт награду особого.']
+    ? tData([
+      'Филактерий притворяется монетой и спокойно входит в цепочку монет.',
+      'В следующем ходу собери цепочку из 3 или более монет вместе с филактерием.',
+      'Не успеешь до конца хода — Лич воскреснет. Соберёшь филактерий — Лич побеждён окончательно и принесёт награду особого.',
+    ], 'phylacteryFeats')
     : boss
-    ? ['Титан — босс: никаких хитрых фокусов, зато атака ×3, броня ×3 и HP ×6 от обычных врагов.',
-       'Голая мощь и толстенная броня (минимум 1); изъян меха «Громкий» накидывает ему ещё +5% HP.',
-       ELEMENTAL_COMBAT ? 'Титан одинаково суров к любому пилоту — никому поблажек не делает.' : 'Портрет Титана не назначает ему стихию или скрытую способность.']
-    : (skull.type && ENEMY_FEATS[skull.type] ? ENEMY_FEATS[skull.type].feats : ['Особенность особого врага.', 'Броня не ниже 1.', 'Убийства особых врагов приближают трофей.']);
+    ? [titanList[0], titanList[1], ELEMENTAL_COMBAT ? titanList[2] : titanList[3]]
+    : (skull.type && ENEMY_FEATS[skull.type] ? ENEMY_FEATS[skull.type].feats : tData(['Особенность особого врага.', 'Броня не ниже 1.', 'Убийства особых врагов приближают трофей.'], 'defaultSpecialFeats'));
   items.forEach(text => {
     const li = document.createElement('div');
     li.className = 'skull-feat-line';
@@ -296,7 +311,7 @@ export function showSkullModal(skull) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'btn';
-  btn.textContent = 'Понятно';
+  btn.textContent = tx('Понятно', 'btnGotIt');
   bindReadOnlyDismiss(btn, () => { if (runId === RUN_ID && S.pendingModal === 'skull') closeModal(); });
   body.appendChild(btn);
 }
@@ -341,15 +356,15 @@ export function computeTrophyOutcome() {
   const locked = CLASSES.filter(cls => !isClassUnlocked(cls.id)).sort((a, b) => a.native - b.native);
   if (locked.length) {
     const cls = locked[randInt(0, locked.length - 1, 5)];
-    return { kind: 'unlock', clsId: cls.id, text: '✨ Мех «' + cls.name + '» разблокирован! (ур. 1)' };
+    return { kind: 'unlock', clsId: cls.id, text: tx('✨ Мех «{name}» разблокирован! (ур. 1)', 'trophyUnlockText', { name: cls.name }) };
   }
   if (level < 10) return levelOutcome(id, level);
   // Never level a different, already unlocked class as a fallback.
-  return { kind: 'none', clsId: null, text: '🏆 Трофей собран; текущий мех уже на уровне 10.' };
+  return { kind: 'none', clsId: null, text: tx('🏆 Трофей собран; текущий мех уже на уровне 10.', 'trophyMaxText') };
 }
 export function levelOutcome(id, level) {
   return { kind: 'levelup', clsId: id,
-    text: '⬆ Мех «' + CLASS_BY_ID[id].name + '» поднялся на ур. ' + Math.min(10, level + 1) + '!' };
+    text: tx('⬆ Мех «{name}» поднялся на ур. {lv}!', 'trophyLevelUpText', { name: CLASS_BY_ID[id].name, lv: Math.min(10, level + 1) }) };
 }
 export function checkTrophy() {
   return S.board.flatMap((cell, slot) => cell.type === 'trophy' && !cell.frozen && !cell.matched ? [slot] : []);
@@ -413,7 +428,7 @@ export function renderLevelChoices(options, body) {
   const grid = document.createElement('div');
   grid.className = 'lv-grid';
   grid.setAttribute('role', 'group');
-  grid.setAttribute('aria-label', 'Два улучшения уровня');
+  grid.setAttribute('aria-label', tx('Два улучшения уровня', 'levelGridAria'));
   const picked = new Set(S.levelDraft);
   let committed = false;
   const actions = document.createElement('div');
@@ -426,7 +441,7 @@ export function renderLevelChoices(options, body) {
   const confirm = document.createElement('button');
   confirm.type = 'button';
   confirm.className = 'btn lv-confirm';
-  confirm.textContent = 'Подтвердить';
+  confirm.textContent = tx('Подтвердить', 'btnConfirm');
   confirm.setAttribute('aria-describedby', 'level-choice-status');
 
   function isCurrent() {
@@ -434,7 +449,7 @@ export function renderLevelChoices(options, body) {
       && S.pendingModal === 'level' && S.menuCandidates === options;
   }
   function mark() {
-    choiceRow.textContent = `Выбрано ${picked.size} из 2`;
+    choiceRow.textContent = tx('Выбрано {n} из 2', 'levelPickedCount', { n: picked.size });
     confirm.disabled = picked.size !== 2;
     S.levelDraft = [...picked];
     grid.querySelectorAll('.lv-card').forEach((node, i) => {
@@ -465,12 +480,12 @@ export function renderLevelChoices(options, body) {
     btn.type = 'button';
     btn.className = 'lv-card ' + (isStat ? 'lv-stat' : 'lv-skill');
     if (isUpgrade) {
-      const sk = opt.skill || SKILL_BY_ID[opt.id] || {};
+      const sk = SKILL_BY_ID[opt.id] || opt.skill || {};
       const lvl = (S.skillLevels && S.skillLevels[opt.id]) || 1;
       btn.innerHTML = `<span class="lv-icon-box"><span class="lv-icon">${raidModuleIcon(opt.id)}</span><span class="lv-corner">${lvl}→${lvl + 1}</span></span>
         <span class="lv-body">
-          <span class="lv-row"><span class="lv-name">${sk.name || opt.id} +</span><span class="lv-cool">Улучшение</span></span>
-          <span class="lv-desc">Уровень ${lvl} → ${Math.min(10, lvl + 1)}, кулдаун −1</span>
+          <span class="lv-row"><span class="lv-name">${sk.name || opt.id} +</span><span class="lv-cool">${tx('Улучшение', 'levelSkillUpgrade')}</span></span>
+          <span class="lv-desc">${tx('Уровень {from} → {to}, кулдаун −1', 'levelSkillUpgradeDesc', { from: lvl, to: Math.min(10, lvl + 1) })}</span>
         </span>`;
     } else if (isStat) {
       const lines = (opt.effects ? opt.effects() : []).map(e => `<span class="lv-line">${e}</span>`).join('');
@@ -481,10 +496,12 @@ export function renderLevelChoices(options, body) {
           <span class="lv-effs">${lines}</span>
         </span>`;
     } else {
+      const sk = SKILL_BY_ID[opt.id] || opt;
+      const cdNum = opt.duration - S.quicken - (S.skills.length === 3 && hasPerk('Cunning') ? 1 : 0);
       btn.innerHTML = `<span class="lv-icon-box"><span class="lv-icon">${raidModuleIcon(opt.id)}</span><span class="lv-corner">${opt.level}</span></span>
         <span class="lv-body">
-          <span class="lv-row"><span class="lv-name">${opt.name}</span><span class="lv-cool">${opt.duration > 0 ? 'Кулдаун: ' + (opt.duration - S.quicken - (S.skills.length === 3 && hasPerk('Cunning') ? 1 : 0)) : 'Одноразовый'}</span></span>
-          <span class="lv-desc">${opt.desc}</span>
+          <span class="lv-row"><span class="lv-name">${sk.name}</span><span class="lv-cool">${opt.duration > 0 ? tx('Кулдаун: {n}', 'levelCooldown', { n: cdNum }) : tx('Одноразовый', 'levelOneShot')}</span></span>
+          <span class="lv-desc">${sk.desc}</span>
         </span>`;
     }
     btn.addEventListener('click', () => {
@@ -666,20 +683,20 @@ export function appendEquipmentChoices(body, grid) {
   const summaryBtn = document.createElement('button');
   summaryBtn.type = 'button';
   summaryBtn.className = 'btn secondary shop-summary-toggle';
-  summaryBtn.textContent = 'Персонаж';
+  summaryBtn.textContent = tx('Персонаж', 'shopCharBtn');
   summaryBtn.setAttribute('aria-controls', 'equipment-summary');
   summaryBtn.setAttribute('aria-expanded', 'false');
   const detailsBtn = document.createElement('button');
   detailsBtn.type = 'button'; detailsBtn.className = 'btn secondary reward-details-toggle';
-  detailsBtn.textContent = 'Подробнее'; detailsBtn.setAttribute('aria-label', 'Полные параметры до и после');
+  detailsBtn.textContent = tx('Подробнее', 'shopDetailsBtn'); detailsBtn.setAttribute('aria-label', tx('Полные параметры до и после', 'shopDetailsAria'));
   detailsBtn.setAttribute('aria-controls', 'equipment-choices'); detailsBtn.setAttribute('aria-expanded', 'false');
   grid.id = 'equipment-choices';
   detailsBtn.addEventListener('click', () => {
     const show = detailsBtn.getAttribute('aria-expanded') !== 'true';
     grid.querySelectorAll('.item-state').forEach(node => { node.hidden = !show; });
     detailsBtn.setAttribute('aria-expanded', String(show));
-    detailsBtn.setAttribute('aria-label', show ? 'Свернуть полное сравнение' : 'Полные параметры до и после');
-    detailsBtn.textContent = show ? 'Свернуть' : 'Подробнее';
+    detailsBtn.setAttribute('aria-label', show ? tx('Свернуть полное сравнение', 'shopCollapseAria') : tx('Полные параметры до и после', 'shopDetailsAria'));
+    detailsBtn.textContent = show ? tx('Свернуть', 'shopCollapseBtn') : tx('Подробнее', 'shopDetailsBtn');
   });
   const toolbar = document.createElement('div'); toolbar.className = 'reward-toolbar';
   toolbar.appendChild(summaryBtn); toolbar.appendChild(detailsBtn);
@@ -694,7 +711,7 @@ export function appendEquipmentChoices(body, grid) {
     grid.hidden = show;
     detailsBtn.hidden = show;
     summaryBtn.setAttribute('aria-expanded', String(show));
-    summaryBtn.textContent = show ? 'К выбору' : 'Персонаж';
+    summaryBtn.textContent = show ? tx('К выбору', 'shopBackToOffers') : tx('Персонаж', 'shopCharBtn');
   });
   body.appendChild(toolbar);
   body.appendChild(grid);
@@ -709,18 +726,21 @@ export function renderEquipChoices(body, restoredChoices = null) {
     const equipped = S.equipment.find(entry => entry.slot === item.slot);
     const changes = itemChanges(equipped, item).map(change =>
       `<span class="item-change ${change.after > change.before ? 'better' : 'worse'}">${change.text}</span>`).join('');
-    const scroll = item.scroll
-      ? `<span class="shop-scroll">Свиток: ${item.scroll.name} — разово при покупке</span><span class="shop-preview">${item.scroll.desc}</span>`
-      : item.scrollBlocked ? '<span class="shop-compatibility">Свиток пропущен: нет подходящего навыка или полных данных фильтра (I1).</span>' : '';
+    const scrollSk = item.scroll ? (SKILL_BY_ID[item.scroll.id] || item.scroll) : null;
+    const scroll = scrollSk
+      ? tx('<span class="shop-scroll">Свиток: {name} — разово при покупке</span><span class="shop-preview">{desc}</span>', 'shopScrollOffer', { name: scrollSk.name, desc: scrollSk.desc })
+      : item.scrollBlocked ? tx('<span class="shop-compatibility">Свиток пропущен: нет подходящего навыка или полных данных фильтра (I1).</span>', 'shopScrollBlocked') : '';
+    const itemName = localizedItemName(item);
+    const eqName = localizedItemName(equipped);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'shop-item';
     btn.dataset.slot = item.slot;
     btn.innerHTML = `<span class="shop-icon">${raidItemIcon(item.slot, item)}</span><span class="shop-body">
-      <span class="shop-slot">${item.slotName} · замена</span><span class="shop-name">${item.name}</span>
-      <span class="shop-current">Вместо: ${equipped.name}</span>
-      <span class="item-state item-before" hidden><span class="item-state-title">Сейчас: ${equipped.name}</span><span class="item-mods">${itemModsText(equipped)}</span></span>
-      <span class="item-state item-after" hidden><span class="item-state-title">После замены:</span><span class="item-mods">${itemModsText(item)}</span></span>
+      <span class="shop-slot">${tx('{slot} · замена', 'shopSlotReplace', { slot: localizedSlotName(item.slot) })}</span><span class="shop-name">${itemName}</span>
+      <span class="shop-current">${tx('Вместо: {name}', 'shopInsteadOf', { name: eqName })}</span>
+      <span class="item-state item-before" hidden><span class="item-state-title">${tx('Сейчас: {name}', 'shopBeforeTitle', { name: eqName })}</span><span class="item-mods">${itemModsText(equipped)}</span></span>
+      <span class="item-state item-after" hidden><span class="item-state-title">${tx('После замены:', 'shopAfterTitle')}</span><span class="item-mods">${itemModsText(item)}</span></span>
       ${changes}${scroll}</span>`;
     btn.addEventListener('click', () => { if (S.menuCandidates === options) purchaseShopItem(index); });
     grid.appendChild(btn);
@@ -735,22 +755,22 @@ export function renderEquipChoices(body, restoredChoices = null) {
 }
 
 export function upgradeCapNote(key, delta) {
-  if (key === 'quicken') return ' · МАКС (−1 КД)';
+  if (key === 'quicken') return tx(' · МАКС (−1 КД)', 'upgradeCapQuicken');
   if (key === 'leech') {
     const after = Math.min(25, Math.round((S.leech + delta) * 100));
-    return after >= 25 ? ' · всего 25%/25% (МАКС)' : ` · всего ${after}%/25%`;
+    return after >= 25 ? tx(' · всего 25%/25% (МАКС)', 'upgradeCapVampMax') : tx(' · всего {after}%/25%', 'upgradeCapVamp', { after });
   }
   if (key === 'pierce') {
     const after = Math.min(95, Math.round((S.pierce + delta) * 100));
-    return after >= 95 ? ' · всего 95%/95% (МАКС)' : ` · всего ${after}%/95%`;
+    return after >= 95 ? tx(' · всего 95%/95% (МАКС)', 'upgradeCapPierceMax') : tx(' · всего {after}%/95%', 'upgradeCapPierce', { after });
   }
   if (key === 'durability') {
     const after = Math.min(95, Math.round((S.durability + delta) * 100));
-    return after >= 90 ? ` · всего ${after}%/90% (МАКС)` : ` · всего ${after}%/90%`;
+    return after >= 90 ? tx(' · всего {after}%/90% (МАКС)', 'upgradeCapDurMax', { after }) : tx(' · всего {after}%/90%', 'upgradeCapDur', { after });
   }
   if (['goldPerCoin', 'xpPerSkull', 'upgradePerShield'].includes(key)) {
     const after = resourceYield(S[key] + delta);
-    return after >= 4 ? ' · всего 4.00/4 (МАКС)' : ` · всего ${after.toFixed(2)}/4`;
+    return after >= 4 ? tx(' · всего 4.00/4 (МАКС)', 'upgradeCapYieldMax') : tx(' · всего {after}/4', 'upgradeCapYield', { after: after.toFixed(2) });
   }
   return '';
 }
@@ -765,6 +785,7 @@ export function renderUpgradeChoices(body, restoredChoices = null) {
     const upgraded = { ...item, mods: { ...item.mods } };
     addItemModifier(upgraded, opt.key, opt.value); // Preview only; never mutate worn gear.
     const capHint = upgradeCapNote(opt.key, opt.value);
+    const statDef = ITEM_STAT[opt.key];
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'lv-card lv-stat';
@@ -772,10 +793,10 @@ export function renderUpgradeChoices(body, restoredChoices = null) {
     btn.dataset.modifier = opt.key;
     btn.innerHTML = `<span class="lv-chip">${raidItemIcon(opt.slot, item)}</span>
       <span class="lv-body">
-        <span class="lv-name">${opt.slotName} · ${item.name}</span>
-        <span class="item-state item-before" hidden><span class="item-state-title">Сейчас на предмете:</span><span class="item-mods">${itemModsText(item)}</span></span>
-        <span class="item-state item-after" hidden><span class="item-state-title">После улучшения:</span><span class="item-mods">${itemModsText(upgraded)}</span></span>
-        <span class="lv-effs"><span class="lv-line item-change better">${opt.name}: ${opt.comparison} (+${itemNumber(opt.key, opt.value)})${capHint}</span><span class="lv-line">${opt.desc}</span></span>
+        <span class="lv-name">${localizedSlotName(opt.slot)} · ${localizedItemName(item)}</span>
+        <span class="item-state item-before" hidden><span class="item-state-title">${tx('Сейчас на предмете:', 'upgradeBeforeTitle')}</span><span class="item-mods">${itemModsText(item)}</span></span>
+        <span class="item-state item-after" hidden><span class="item-state-title">${tx('После улучшения:', 'upgradeAfterTitle')}</span><span class="item-mods">${itemModsText(upgraded)}</span></span>
+        <span class="lv-effs"><span class="lv-line item-change better">${statDef ? statDef.name : opt.name}: ${opt.comparison} (+${itemNumber(opt.key, opt.value)})${capHint}</span><span class="lv-line">${statDef ? statDef.desc : opt.desc}</span></span>
       </span>`;
     btn.addEventListener('click', () => {
       if (S.pendingModal !== 'armor' || S.menuCandidates !== options || !ownsRunSlot()) return;
@@ -848,7 +869,7 @@ export function explodeKamikazeCell(idx, hurtHero) {
       const before = S.hero.hp;
       S.hero.hp = Math.max(1, Math.floor(S.hero.hp / 2));
       floatOn(S.hero.hp - before, 'hurt', '#hud-hp', 'HP');
-      log('💠 КА-МИ-КАЗЕ: пол-HP → ' + S.hero.hp);
+      log(tx('💠 КА-МИ-КАЗЕ: пол-HP → {hp}', 'logKamikaze', { hp: S.hero.hp }));
     }
     audioKill();
   });
@@ -870,8 +891,12 @@ export function unstableTeleport(idx) {
   for (let c = 0; c < COLS; c++) for (let r = ROWS - 1; r >= 0; r--) {
     S.board[r * COLS + c] = createNewTile({ exclude });
   }
-  flash(exclude === 'sword' ? '🌀 НЕСТАБИЛЬНЫЙ (смертный враг): поле без мечей!' : '🌀 НЕСТАБИЛЬНЫЙ: поле обновлено');
-  log(exclude === 'sword' ? '🌀 Нестабильный (смертный враг): поле без мечей!' : '🌀 Нестабильный: поле обновлено');
+  flash(exclude === 'sword'
+    ? tx('🌀 НЕСТАБИЛЬНЫЙ (смертный враг): поле без мечей!', 'flashUnstableNemesis')
+    : tx('🌀 НЕСТАБИЛЬНЫЙ: поле обновлено', 'flashUnstable'));
+  log(exclude === 'sword'
+    ? tx('🌀 Нестабильный (смертный враг): поле без мечей!', 'logUnstableNemesis')
+    : tx('🌀 Нестабильный: поле обновлено', 'logUnstable'));
 }
 
 export function enemyGetAttack(skull) {
@@ -914,7 +939,7 @@ export function runSpecialAbilities() {
       if (s.countdown <= 0) {
         S.board[i] = { type: 'empty' };
         compactBoardAndRefill(); markExistingSkullsOld();
-        log('🏆 Золотой исчез');
+        log(tx('🏆 Золотой исчез', 'logGoldenGone'));
       }
     } else if (t === 4) { // Healer — 2 раненых (до maxHp) или +1 атака
       const wounded = [];
@@ -998,7 +1023,7 @@ export function runSpecialAbilities() {
         const created = makeSkull(false, false);
         created.hp = 1; created.enteredTurn = S.turn;
         S.board[pick] = { type: 'skull', skull: created };
-        log('🔭 Наблюдатель превратил меч во врага');
+        log(tx('🔭 Наблюдатель превратил меч во врага', 'logOverseer'));
       }
     } else if (t === 13) { // Thief — ворует до 2 монет; без них — золото
       const coins = [];
@@ -1020,11 +1045,11 @@ export function runSpecialAbilities() {
           S.hero.hp = Math.max(0, S.hero.hp - hpLoss);
           floatOn(S.hero.hp - before, 'hurt', '#hud-hp', 'HP');
         }
-        log('🏴‍☠️ Вор украл ' + stolen + ' монет' + (hpLoss > 0 ? ': −' + hpLoss + ' HP' : ''));
+        log(tx('🏴‍☠️ Вор украл {n} монет{hp}', 'logThiefCoins', { n: stolen, hp: hpLoss > 0 ? ': −' + hpLoss + ' HP' : '' }));
       } else {
         const stolen = Math.min(2, S.hero.gold);
         S.hero.gold -= stolen;
-        floatOn(-stolen, 'gold', '#hud-gold', 'золота');
+        floatOn(-stolen, 'gold', '#hud-gold', tx('золота', 'floatGold'));
         if (stolen > 0) {
           const hpLoss = clsRace() === 'Sauren' ? stolen * enemyGetAttack(s) * 2 : 0;
           if (hpLoss > 0) {
@@ -1032,7 +1057,7 @@ export function runSpecialAbilities() {
             S.hero.hp = Math.max(0, S.hero.hp - hpLoss);
             floatOn(S.hero.hp - before, 'hurt', '#hud-hp', 'HP');
           }
-          log('🏴‍☠️ Вор украл золото: −' + stolen + (hpLoss > 0 ? ', HP −' + hpLoss : ''));
+          log(tx('🏴‍☠️ Вор украл золото: −{n}{hp}', 'logThiefGold', { n: stolen, hp: hpLoss > 0 ? ', HP −' + hpLoss : '' }));
         }
       }
     } else if (t === 14) { // Chaotic — перелет на соседнюю клетку (спец-черепов не трогаем)
@@ -1048,7 +1073,7 @@ export function runSpecialAbilities() {
         const pick = targets[randInt(0, targets.length - 1, 5)];
         const tj = S.board[pick];
         if (tj.type === 'skull') {
-          log('🌪️ Хаотический поглотил обычного врага без награды');
+          log(tx('🌪️ Хаотический поглотил обычного врага без награды', 'logChaotic'));
         }
         S.board[i] = { type: 'empty' };
         S.board[pick] = { type: 'skull', skull: s };
@@ -1057,7 +1082,7 @@ export function runSpecialAbilities() {
       if (roundOrCol === ROWS - 1) {
         const bonusDmg = 2 * enemyGetAttack(s);
         damageHeroWithHaptics(bonusDmg, false, true);
-        log('🗡️ Ассасин: прямой урон −' + bonusDmg + ' HP');
+        log(tx('🗡️ Ассасин: прямой урон −{dmg} HP', 'logAssassinHit', { dmg: bonusDmg }));
       } else if (clsRace() === 'Faun') {
         // Original StabAttack: only as the Faun's mortal enemy does it match
         // (destroy) the ordinary tile directly below, without a reward.
@@ -1065,7 +1090,7 @@ export function runSpecialAbilities() {
         const below = S.board[belowIdx];
         if (below && below.type !== 'empty' && !(below.type === 'skull' && below.skull && (below.skull.special || below.skull.boss))) {
           S.board[belowIdx] = { type: 'empty' };
-          log('🗡️ Ассасин удалил клетку снизу');
+          log(tx('🗡️ Ассасин удалил клетку снизу', 'logAssassinEat'));
         }
       }
     } else if (t === 17) { // Doppelganger — defence is exactly hero armor
@@ -1082,7 +1107,7 @@ export function runSpecialAbilities() {
       shuffle(candidates).slice(0, 2).forEach(j => {
         S.board[j] = createAlchemistTile();
       });
-      if (candidates.length > 0) flash('⚗️ Алхимик перетасовал клетки');
+      if (candidates.length > 0) flash(tx('⚗️ Алхимик перетасовал клетки', 'flashAlchemist'));
     } else if (t === 19) { // Unstable — таймер → телепорт
       s.countdown = (s.countdown || 0) - 1;
       if (s.countdown <= 0) {
@@ -1106,7 +1131,7 @@ export function runSpecialAbilities() {
       if (candidates.length > 0) {
         const pick = candidates[randInt(0, candidates.length - 1, 5)];
         S.board[pick].broken = true;
-        flash('🔨 Хруст: меч или щит сломан');
+        flash(tx('🔨 Хруст: меч или щит сломан', 'flashTrampler'));
       }
     } else if (t === 23) { // Greasy — removes the non-skull tile below the first eligible skull per column
       for (let col = 0; col < COLS; col++) {
@@ -1119,7 +1144,7 @@ export function runSpecialAbilities() {
           if (below && below.type === 'skull') continue;
           if (below && below.type !== 'empty') {
             S.board[belowIdx] = { type: 'empty' };
-            flash('🧎 Скользкий удалил клетку снизу');
+            flash(tx('🧎 Скользкий удалил клетку снизу', 'flashSlithering'));
           }
           break;
         }
@@ -1196,7 +1221,7 @@ export function runSpecialAbilities() {
         const before = S.hero.hp;
         S.hero.hp = Math.max(0, S.hero.hp - hp);
         floatOn(S.hero.hp - before, 'hurt', '#hud-hp', 'HP');
-        log('🪓 Брутал: −' + hp + ' HP');
+        log(tx('🪓 Брутал: −{hp} HP', 'logBrute', { hp }));
       }
     } else if (t === 28) { // Devourer — таймер → уничтожать апгрейд
       s.countdown = (s.countdown || 0) - 1;
@@ -1209,9 +1234,11 @@ export function runSpecialAbilities() {
           const key = keys[randInt(0, keys.length - 1, 5)];
           const amount = reduceItemModifier(item, key);
           queueAchievement(39);
-          const message = '🦷 Пожиратель: −' + itemNumber(key, amount) + ' «' + ITEM_STAT[key].name + '» (' + item.name + ')';
+          const message = tx('🦷 Пожиратель: −{amt} «{stat}» ({item})', 'flashDevourer', {
+            amt: itemNumber(key, amount), stat: ITEM_STAT[key].name, item: localizedItemName(item),
+          });
           flash(message); log(message);
-        } else flash('🦷 Пожиратель: выбранный предмет без улучшений');
+        } else flash(tx('🦷 Пожиратель: выбранный предмет без улучшений', 'flashDevourerNone'));
         s.countdown = 5;
       }
     } else if (t === 29) { // Defiler — armor loss per block handled in damageHero
@@ -1224,12 +1251,12 @@ export function runSpecialAbilities() {
         s.atk = fresh.atk; s.def = fresh.def; s.hp = fresh.hp; s.maxHp = fresh.hp;
         s.phylactery = false; s.countdown = 0;
         s.poison = [0, 0, 0];
-        log('💀 Лич возродился из филактерия');
+        log(tx('💀 Лич возродился из филактерия', 'logLichRevive'));
       }
     } else if (t === 31) { // Fleeing — уходит вверх, верхний ряд — исчезает без награды
       if (roundOrCol <= 0) {
         S.board[i] = { type: 'empty' };
-        log('🏃 Бегун исчез');
+        log(tx('🏃 Бегун исчез', 'logFleeingGone'));
       } else {
         const aboveIdx = (roundOrCol - 1) * COLS + col0;
         const above = S.board[aboveIdx];
@@ -1331,7 +1358,7 @@ export function renderClassPicker() {
   const detail = document.createElement('section');
   let detailOwner = null;
   detail.className = 'mech-detail-popover'; detail.hidden = true;
-  detail.setAttribute('role', 'dialog'); detail.setAttribute('aria-modal', 'true'); detail.setAttribute('aria-label', 'Сведения о мехе');
+  detail.setAttribute('role', 'dialog'); detail.setAttribute('aria-modal', 'true'); detail.setAttribute('aria-label', tx('Сведения о мехе', 'mechDetailAria'));
   const detailBody = document.createElement('div'); detailBody.className = 'mech-detail-body';
   detail.appendChild(detailBody); el('picker-card')?.appendChild(detail);
   const restoreDetailControls = () => {
@@ -1354,16 +1381,21 @@ export function renderClassPicker() {
     const btn = document.createElement('button');
     btn.type = 'button'; btn.dataset.classId = cls.id;
     btn.className = 'picker-card-btn' + (unlocked ? '' : ' locked') + (getSelectedClassId() === cls.id ? ' selected' : '');
-    btn.setAttribute('aria-label', (unlocked ? 'Новый забег: ' : 'Закрытый мех: ') + cls.name + (unlocked ? '' : ' — нажми, чтобы узнать как открыть'));
+    btn.setAttribute('aria-label', unlocked
+      ? tx('Новый забег: {name}', 'mechCardAriaOpen', { name: cls.name })
+      : tx('Закрытый мех: {name} — нажми, чтобы узнать как открыть', 'mechCardAriaLocked', { name: cls.name }));
     const desc = [];
     for (const kind of ['perks', 'flaws']) {
       const names = config[kind].filter(Boolean).map(name => CLASS_TRAITS[kind][name].name), positive = kind === 'perks';
-      if (names.length) desc.push(`<span class="${positive ? 'pick-perk' : 'pick-flaw'}">Мех · ${positive ? '+' : '−'} ${names.join(' · ')}</span>`);
+      if (names.length) desc.push(`<span class="${positive ? 'pick-perk' : 'pick-flaw'}">${tx('Мех · {sign} {names}', 'mechCardTrait', { sign: positive ? '+' : '−', names: names.join(' · ') })}</span>`);
     }
-    const status = unlocked ? `<span class="pick-lvl">Уровень меха ${classLevelOf(cls.id)} · начать новый забег</span>`
-      : '<span class="pick-locked">Закрыт · нужен трофей на поле</span>';
-    btn.innerHTML = `<span class="mech-portrait"><img src="miniapp_preview/assets/mech_${cls.id}.webp" alt="" draggable="false" decoding="async"><span class="mech-portrait-ring"></span></span><span class="pick-name">${cls.name}</span><span class="mech-card-status">${unlocked ? `УР. ${classLevelOf(cls.id)}` : '🔒 ТРОФЕЙ'}</span>`;
-    btn.title = unlocked ? `Открыть карточку меха «${cls.name}»` : `Закрытый мех «${cls.name}» — нажми, чтобы узнать как открыть`;
+    const status = unlocked
+      ? `<span class="pick-lvl">${tx('Уровень меха {lv} · начать новый забег', 'mechCardLvStatus', { lv: classLevelOf(cls.id) })}</span>`
+      : `<span class="pick-locked">${tx('Закрыт · нужен трофей на поле', 'mechCardLockedStatus')}</span>`;
+    btn.innerHTML = `<span class="mech-portrait"><img src="miniapp_preview/assets/mech_${cls.id}.webp" alt="" draggable="false" decoding="async"><span class="mech-portrait-ring"></span></span><span class="pick-name">${cls.name}</span><span class="mech-card-status">${unlocked ? tx('УР. {lv}', 'mechCardLvPill', { lv: classLevelOf(cls.id) }) : tx('🔒 ТРОФЕЙ', 'mechCardLockedPill')}</span>`;
+    btn.title = unlocked
+      ? tx('Открыть карточку меха «{name}»', 'mechCardTitleOpen', { name: cls.name })
+      : tx('Закрытый мех «{name}» — нажми, чтобы узнать как открыть', 'mechCardTitleLocked', { name: cls.name });
     btn.setAttribute('aria-haspopup', 'dialog');
     const line = (label, text) => {
       const p = document.createElement('p'); p.className = 'mech-detail-line';
@@ -1381,26 +1413,30 @@ export function renderClassPicker() {
       const image = document.createElement('img'); image.src = `miniapp_preview/assets/mech_${cls.id}.webp`; image.alt = ''; image.draggable = false; image.decoding = 'async'; portrait.appendChild(image);
       const heading = document.createElement('h3'); heading.textContent = cls.name;
       const hero = document.createElement('div'); hero.className = 'mech-garage-hero'; hero.classList.add('mech-garage-mech-button');
-      hero.setAttribute('role', 'button'); hero.tabIndex = 0; hero.setAttribute('aria-label', `О мехе: ${cls.name}`);
+      hero.setAttribute('role', 'button'); hero.tabIndex = 0; hero.setAttribute('aria-label', tx('О мехе: {name}', 'mechHeroAria', { name: cls.name }));
       hero.append(portrait, heading);
       const cockpit = document.createElement('div'); cockpit.className = 'mech-cockpit-art';
       cockpit.setAttribute('role', 'button'); cockpit.tabIndex = 0;
-      cockpit.setAttribute('aria-label', `Пилот: ${RACE_INFO[pilotRace].name}`);
+      cockpit.setAttribute('aria-label', tx('Пилот: {name}', 'mechPilotCaption', { name: RACE_INFO[pilotRace].name }));
       cockpit.dataset.mechId = cls.id; cockpit.dataset.pilotRace = pilotRace;
       const headArt = document.createElement('img'); headArt.className = 'mech-cockpit-head';
       const artRevision = document.querySelector('meta[name="raid-build"]')?.content || 'dev';
       headArt.src = `${CLASS_HEAD_ART[cls.id] || CLASS_HEAD_ART.adventurer}?v=${encodeURIComponent(artRevision)}`;
       headArt.alt = ''; headArt.draggable = false;
       const cockpitCaption = document.createElement('span'); cockpitCaption.className = 'mech-cockpit-caption';
-      cockpitCaption.textContent = `Пилот: ${RACE_INFO[pilotRace].name}`;
+      cockpitCaption.textContent = tx('Пилот: {name}', 'mechPilotCaption', { name: RACE_INFO[pilotRace].name });
       cockpit.append(headArt, cockpitCaption);
       const actions = document.createElement('div'); actions.className = 'mech-detail-actions mech-garage-side-actions';
       const detailsView = (kind) => {
         restoreDetailControls(); detailBody.classList.remove('mech-garage-home'); detailBody.classList.add('mech-info-view'); detailBody.replaceChildren();
-        const back = document.createElement('button'); back.type = 'button'; back.className = 'mech-detail-back'; back.textContent = 'Назад'; back.addEventListener('click', openGarage);
+        const back = document.createElement('button'); back.type = 'button'; back.className = 'mech-detail-back'; back.textContent = tx('Назад', 'mechBack'); back.addEventListener('click', openGarage);
         const footer = document.createElement('div'); footer.className = 'mech-detail-footer';
         const tabTitle = document.createElement('h3'); tabTitle.className = 'mech-tab-title';
-        tabTitle.textContent = kind === 'pilot' ? RACE_INFO[pilotRace].name : kind === 'unlock' ? `Как открыть «${cls.name}»` : 'О мехе';
+        tabTitle.textContent = kind === 'pilot'
+          ? RACE_INFO[pilotRace].name
+          : kind === 'unlock'
+            ? tx('Как открыть «{name}»', 'mechTabUnlock', { name: cls.name })
+            : tx('О мехе', 'mechTabAbout');
         detailBody.append(tabTitle);
         if (kind === 'unlock') {
           const unlockedCount = CLASSES.filter(c => isClassUnlocked(c.id)).length;
@@ -1410,17 +1446,19 @@ export function renderClassPicker() {
           const trophyIcon = document.createElement('img');
           trophyIcon.className = 'mech-unlock-view-trophy';
           trophyIcon.src = TROPHY_IMAGE; trophyIcon.alt = ''; trophyIcon.draggable = false;
-          const wordForm = remaining === 1 ? 'особ. враг' : (remaining >= 2 && remaining <= 4 ? 'особ. врага' : 'особ. врагов');
+          const wordForm = isEn()
+            ? (remaining === 1 ? tx('особ. враг', 'mechUnlockWord1') : tx('особ. врагов', 'mechUnlockWordMany'))
+            : (remaining === 1 ? 'особ. враг' : (remaining >= 2 && remaining <= 4 ? 'особ. врага' : 'особ. врагов'));
           const meta = document.createElement('div');
           meta.className = 'mech-unlock-view-meta';
-          meta.innerHTML = `<span>Открыто: ${unlockedCount} / ${CLASSES.length}</span>`
+          meta.innerHTML = `<span>${tx('Открыто: {got} / {total}', 'mechUnlockCount', { got: unlockedCount, total: CLASSES.length })}</span>`
             + (diffVal === 0
-              ? '<span class="mech-unlock-warn">«Лёгкий» — трофеи не падают</span>'
-              : `<span>До трофея: ${remaining} ${wordForm}</span>`);
+              ? `<span class="mech-unlock-warn">${tx('«Лёгкий» — трофеи не падают', 'mechUnlockEasyWarn')}</span>`
+              : `<span>${tx('До трофея: {n} {word}', 'mechUnlockRemaining', { n: remaining, word: wordForm })}</span>`);
           const guideBtn = document.createElement('button');
           guideBtn.type = 'button';
           guideBtn.className = 'mech-unlock-guide-btn';
-          guideBtn.textContent = 'Показать в гайде →';
+          guideBtn.textContent = tx('Показать в гайде →', 'mechShowInGuide');
           guideBtn.addEventListener('click', () => {
             closeDetail();
             openBeginnerGuide({ scene: 2, autoFirstRun: false });
@@ -1429,9 +1467,9 @@ export function renderClassPicker() {
           detailBody.append(
             trophyIcon,
             meta,
-            line('Трофей на поле · ', 'побеждай особых врагов и боссов на Нормальном или Сложном уровне — на их месте выпадет золотой трофей.'),
-            line('Открытие · ', 'просто нажми на трофей прямо на поле (враги при этом не ходят). За Авантюриста трофей всегда открывает нового меха!'),
-            line('Важно · ', 'на Лёгком уровне трофеи не выпадают.')
+            line(tx('Трофей на поле · ', 'mechUnlockLine1Head'), tx('побеждай особых врагов и боссов на Нормальном или Сложном уровне — на их месте выпадет золотой трофей.', 'mechUnlockLine1Body')),
+            line(tx('Открытие · ', 'mechUnlockLine2Head'), tx('просто нажми на трофей прямо на поле (враги при этом не ходят). За Авантюриста трофей всегда открывает нового меха!', 'mechUnlockLine2Body')),
+            line(tx('Важно · ', 'mechUnlockLine3Head'), tx('на Лёгком уровне трофеи не выпадают.', 'mechUnlockLine3Body'))
           );
         } else if (kind === 'pilot') {
           const selectablePilots = Object.keys(RACE_INFO).filter(isRaceUnlocked);
@@ -1440,16 +1478,16 @@ export function renderClassPicker() {
           const detailPortrait = document.createElement('div'); detailPortrait.className = 'mech-detail-portrait mech-pilot-small-portrait';
           const pilotImage = document.createElement('img'); pilotImage.src = pilotArtPath(pendingPilotRace); pilotImage.alt = RACE_INFO[pendingPilotRace].name; pilotImage.draggable = false;
           detailPortrait.appendChild(pilotImage);
-          const pilotDescription = line('Пилот · ', `${RACE_INFO[pendingPilotRace].name} — ${RACE_INFO[pendingPilotRace].desc}`);
+          const pilotDescription = line(tx('Пилот · ', 'mechPilotLineHead'), `${RACE_INFO[pendingPilotRace].name} — ${RACE_INFO[pendingPilotRace].desc}`);
           if (canSelectPilot) {
             const selection = document.createElement('div'); selection.className = 'mech-pilot-selection';
             const arrow = (direction, glyph, label) => {
               const button = document.createElement('button'); button.type = 'button'; button.className = `mech-pilot-arrow ${direction}`;
               button.textContent = glyph; button.setAttribute('aria-label', label); selection.appendChild(button); return button;
             };
-            const previous = arrow('previous', '', 'Предыдущий пилот');
+            const previous = arrow('previous', '', tx('Предыдущий пилот', 'mechPilotPrev'));
             selection.appendChild(detailPortrait);
-            const next = arrow('next', '', 'Следующий пилот');
+            const next = arrow('next', '', tx('Следующий пилот', 'mechPilotNext'));
             detailBody.appendChild(selection);
             const refreshPilot = () => {
               pilotImage.src = pilotArtPath(pendingPilotRace); pilotImage.alt = RACE_INFO[pendingPilotRace].name;
@@ -1464,16 +1502,16 @@ export function renderClassPicker() {
             previous.addEventListener('click', () => stepPilot(-1));
             next.addEventListener('click', () => stepPilot(1));
             const accept = document.createElement('button'); accept.type = 'button'; accept.className = 'mech-pilot-accept';
-            accept.textContent = 'Принять'; accept.addEventListener('click', () => {
+            accept.textContent = tx('Принять', 'mechPilotAccept'); accept.addEventListener('click', () => {
               audioCheck();
               if (pendingPilotRace === pilotRace) { openGarage(); return; }
               if (!saveClassConfig(cls.id, { ...config, race: pendingPilotRace })) {
-                accept.textContent = 'Ошибка сохранения'; accept.disabled = true; return;
+                accept.textContent = tx('Ошибка сохранения', 'mechPilotSaveErr'); accept.disabled = true; return;
               }
               pilotRace = config.race = pendingPilotRace;
               cockpit.dataset.pilotRace = pilotRace;
-              cockpit.setAttribute('aria-label', `Пилот: ${RACE_INFO[pilotRace].name}`);
-              cockpitCaption.textContent = `Пилот: ${RACE_INFO[pilotRace].name}`;
+              cockpit.setAttribute('aria-label', tx('Пилот: {name}', 'mechPilotCaption', { name: RACE_INFO[pilotRace].name }));
+              cockpitCaption.textContent = tx('Пилот: {name}', 'mechPilotCaption', { name: RACE_INFO[pilotRace].name });
               openGarage();
             });
             footer.append(back, accept);
@@ -1485,13 +1523,13 @@ export function renderClassPicker() {
         } else {
           detailBody.appendChild(portrait.cloneNode(true));
           const unlockedCount = CLASSES.filter(c => isClassUnlocked(c.id)).length;
-          detailBody.append(line('Специализация · ', cls.clsDesc || 'Особенности задаются настройками этого меха.'),
-            line('Модуль · ', cls.uniqueSkillDesc),
-            line('Пассивы · ', config.perks.filter(Boolean).map(name => CLASS_TRAITS.perks[name].name).join(' · ') || 'нет'),
-            line('Изъяны · ', config.flaws.filter(Boolean).map(name => CLASS_TRAITS.flaws[name].name).join(' · ') || 'нет'),
-            line('Доступ · ', isClassUnlocked(cls.id)
-              ? `уровень меха ${classLevelOf(cls.id)} · можно начать новый рейд`
-              : `закрыт · побеждай особых врагов и боссов на Нормальном или Сложном уровне, затем нажми на выпавший трофей на поле (открыто ${unlockedCount}/${CLASSES.length}; за Авантюриста трофей всегда открывает нового меха). На Лёгком трофеи не выпадают.`));
+          detailBody.append(line(tx('Специализация · ', 'mechSpecHead'), cls.clsDesc || tx('Особенности задаются настройками этого меха.', 'mechSpecFallback')),
+            line(tx('Модуль · ', 'mechModHead'), cls.uniqueSkillDesc),
+            line(tx('Пассивы · ', 'mechPerksHead'), config.perks.filter(Boolean).map(name => CLASS_TRAITS.perks[name].name).join(' · ') || tx('нет', 'none')),
+            line(tx('Изъяны · ', 'mechFlawsHead'), config.flaws.filter(Boolean).map(name => CLASS_TRAITS.flaws[name].name).join(' · ') || tx('нет', 'none')),
+            line(tx('Доступ · ', 'mechAccessHead'), isClassUnlocked(cls.id)
+              ? tx('уровень меха {lv} · можно начать новый рейд', 'mechAccessOpen', { lv: classLevelOf(cls.id) })
+              : tx('закрыт · побеждай особых врагов и боссов на Нормальном или Сложном уровне, затем нажми на выпавший трофей на поле (открыто {got}/{total}; за Авантюриста трофей всегда открывает нового меха). На Лёгком трофеи не выпадают.', 'mechAccessLocked', { got: unlockedCount, total: CLASSES.length })));
           const configButton = row.querySelector('.class-config-btn');
           if (configButton) detailBody.appendChild(configButton);
           footer.appendChild(back);
@@ -1506,7 +1544,10 @@ export function renderClassPicker() {
       cockpit.addEventListener('keydown', event => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); detailsView('pilot'); }
       });
-      for (const [kind, text, label] of [['pilot', 'Пилот', 'О пилоте'], ['mech', 'Мех', 'О мехе']]) {
+      for (const [kind, text, label] of [
+        ['pilot', tx('Пилот', 'mechTabPilot'), tx('О пилоте', 'mechTabPilotAria')],
+        ['mech', tx('Мех', 'mechTabMech'), tx('О мехе', 'mechTabMechAria')],
+      ]) {
         const control = document.createElement('div'); control.className = 'mech-garage-action';
         const action = document.createElement('button'); action.type = 'button'; action.className = `mech-detail-topic mech-garage-icon-button ${kind}`;
         action.setAttribute('aria-label', label);
@@ -1521,7 +1562,7 @@ export function renderClassPicker() {
         const caption = document.createElement('span'); caption.className = 'mech-garage-icon-label'; caption.textContent = text;
         action.addEventListener('click', () => detailsView(kind)); control.append(action, caption); actions.appendChild(control);
       }
-      const go = document.createElement('button'); go.type = 'button'; go.className = 'mech-go-button'; go.textContent = 'Поехали!';
+      const go = document.createElement('button'); go.type = 'button'; go.className = 'mech-go-button'; go.textContent = tx('Поехали!', 'mechGoBtn');
       go.disabled = !mechUnlocked;
       go.addEventListener('click', () => {
         if (!current() || !isClassUnlocked(cls.id)) return;
@@ -1544,8 +1585,8 @@ export function renderClassPicker() {
         const howToUnlock = document.createElement('button');
         howToUnlock.type = 'button';
         howToUnlock.className = 'mech-unlock-button';
-        howToUnlock.textContent = '🔒 Как открыть?';
-        howToUnlock.setAttribute('aria-label', `Как открыть меха «${cls.name}»`);
+        howToUnlock.textContent = tx('🔒 Как открыть?', 'mechHowUnlockBtn');
+        howToUnlock.setAttribute('aria-label', tx('Как открыть меха «{name}»', 'mechHowUnlockAria', { name: cls.name }));
         howToUnlock.addEventListener('click', () => detailsView('unlock'));
         detailBody.append(hero, cockpit, actions, howToUnlock);
         focusTarget = howToUnlock;
@@ -1557,7 +1598,7 @@ export function renderClassPicker() {
     row.appendChild(btn);
     const edit = document.createElement('button');
     edit.type = 'button'; edit.className = 'class-config-btn'; edit.dataset.classId = cls.id;
-    edit.textContent = classRules(cls.id).editable ? 'Настроить мех и пилота' : 'О мехе и пилоте';
+    edit.textContent = classRules(cls.id).editable ? tx('Настроить мех и пилота', 'mechCustomizeBtn') : tx('О мехе и пилоте', 'mechAboutBtn');
     edit.setAttribute('aria-label', edit.textContent + ': ' + cls.name);
     edit.addEventListener('click', () => { if (current()) { closeDetail(); openClassEditor(cls.id); } });
     row.appendChild(edit); grid.appendChild(row);
@@ -1576,10 +1617,12 @@ export function closeClassEditor(focus = true) {
   if (focus && id) document.querySelector(`.class-config-btn[data-class-id="${id}"]`)?.focus();
 }
 export function splitPilotDesc(desc) {
-  const marker = ' Смертный враг пилота — ';
-  const idx = desc.indexOf(marker);
-  if (idx < 0) return { bonus: desc, nemesis: '' };
-  return { bonus: desc.slice(0, idx), nemesis: desc.slice(idx + marker.length) };
+  const markers = [tx(' Смертный враг пилота — ', 'pilotNemesisMarker'), ' Смертный враг пилота — '];
+  for (const marker of markers) {
+    const idx = desc.indexOf(marker);
+    if (idx >= 0) return { bonus: desc.slice(0, idx), nemesis: desc.slice(idx + marker.length) };
+  }
+  return { bonus: desc, nemesis: '' };
 }
 export function openClassEditor(id, reset = false) {
   const info = classEditorInfo(id), fields = el('class-editor-fields');
@@ -1602,24 +1645,28 @@ export function openClassEditor(id, reset = false) {
   title.focus();
   const lvlBadge = el('class-editor-level');
   if (lvlBadge) {
-    lvlBadge.textContent = id === 'adventurer' ? 'Стартовый' : info.level > 0 ? `Ур. ${info.level}/10` : 'Закрыт';
+    lvlBadge.textContent = id === 'adventurer'
+      ? tx('Стартовый', 'ceLvStarter')
+      : info.level > 0
+        ? tx('Ур. {lv}/10', 'ceLvBadge', { lv: info.level })
+        : tx('Закрыт', 'ceLvLocked');
     lvlBadge.classList.toggle('is-locked', info.level === 0 && id !== 'adventurer');
   }
   el('class-editor-hint').textContent = !info.editable
-    ? (id === 'adventurer' ? 'Стартовый мех · без ручной настройки' : 'Откроется после трофея')
-    : 'Настройки действуют на новые забеги';
+    ? (id === 'adventurer' ? tx('Стартовый мех · без ручной настройки', 'ceHintStarter') : tx('Откроется после трофея', 'ceHintLocked'))
+    : tx('Настройки действуют на новые забеги', 'ceHintLive');
 
   const growthBox = el('class-editor-growth'), infoBtn = el('class-editor-info-btn');
   if (growthBox) {
     const lvl = info.level || 0;
-    const milestones = [
+    const milestones = tData([
       [1, 'Ур. 1', 'Основная пара открывается другим мехам'],
       [2, 'Ур. 2·4·6·8·10', 'Замена 2 / 4 / 6 / 8 / 10 навыков в пуле'],
       [3, 'Ур. 3·7·9', 'Новые пары «Пассив + Изъян»'],
       [5, 'Ур. 5', 'Свободный выбор пилота и открытие своего другим'],
       [10, 'Ур. 10', 'Уникальный навык открыт для всех мехов'],
-    ];
-    growthBox.innerHTML = `<div class="ce-growth-title">Развитие меха (рост — за трофеи)</div><ul class="ce-growth-list">${milestones.map(([req, tag, txt]) =>
+    ], 'ceGrowthMilestones');
+    growthBox.innerHTML = `<div class="ce-growth-title">${tx('Развитие меха (рост — за трофеи)', 'ceGrowthTitle')}</div><ul class="ce-growth-list">${milestones.map(([req, tag, txt]) =>
       `<li class="${lvl >= req ? 'is-done' : ''}"><span class="ce-growth-tag">${lvl >= req ? '✓ ' : ''}${tag}</span><span>${txt}</span></li>`
     ).join('')}</ul>`;
     growthBox.hidden = true;
@@ -1668,7 +1715,7 @@ export function openClassEditor(id, reset = false) {
   pilotAcc.open = true;
   const pilotSum = document.createElement('summary');
   pilotSum.className = 'ce-acc-sum';
-  pilotSum.innerHTML = `<img class="ce-sum-avatar" id="ce-pilot-sum-img" src="" alt=""><div class="ce-sum-text"><span class="ce-sum-kicker">Пилот</span><strong class="ce-sum-val" id="ce-pilot-sum-name"></strong></div><span class="ce-sum-badge" id="ce-pilot-sum-badge"></span><span class="ce-chevron" aria-hidden="true">▾</span>`;
+  pilotSum.innerHTML = `<img class="ce-sum-avatar" id="ce-pilot-sum-img" src="" alt=""><div class="ce-sum-text"><span class="ce-sum-kicker">${tx('Пилот', 'cePilotKicker')}</span><strong class="ce-sum-val" id="ce-pilot-sum-name"></strong></div><span class="ce-sum-badge" id="ce-pilot-sum-badge"></span><span class="ce-chevron" aria-hidden="true">▾</span>`;
   pilotAcc.appendChild(pilotSum);
   const pilotBody = document.createElement('div');
   pilotBody.className = 'ce-acc-body';
@@ -1677,7 +1724,7 @@ export function openClassEditor(id, reset = false) {
     Object.entries(RACE_INFO).map(([race, data]) => {
       const donor = CLASSES.find(c => c.race === race);
       const locked = !isRaceUnlocked(race);
-      return { value: race, label: data.name + (locked ? ` · ${donor.name}, ур. 5` : ''), locked };
+      return { value: race, label: locked ? tx('{name} · {donor}, ур. 5', 'cePilotLockedOpt', { name: data.name, donor: donor.name }) : data.name, locked };
     }), !info.canChangeRace, false);
   pilotBody.appendChild(raceSelect);
 
@@ -1697,7 +1744,7 @@ export function openClassEditor(id, reset = false) {
       btn.className = 'ce-pilot-option' + (locked ? ' is-locked' : '');
       btn.dataset.race = race;
       btn.disabled = locked;
-      btn.innerHTML = `<img src="${pilotArtPath(race, 'portrait')}" alt="" loading="lazy"><span class="ce-po-meta"><b>${data.name}</b><small>${locked ? `🔒 ${donor.name} ур. 5` : donor.id === 'adventurer' ? 'Базовый' : donor.name}</small></span>`;
+      btn.innerHTML = `<img src="${pilotArtPath(race, 'portrait')}" alt="" loading="lazy"><span class="ce-po-meta"><b>${data.name}</b><small>${locked ? tx('🔒 {donor} ур. 5', 'cePilotLockedShort', { donor: donor.name }) : donor.id === 'adventurer' ? tx('Базовый', 'cePilotBaseTag') : donor.name}</small></span>`;
       btn.addEventListener('click', () => {
         if (!current() || locked) return;
         draft.race = race;
@@ -1710,7 +1757,7 @@ export function openClassEditor(id, reset = false) {
   } else {
     const lockNote = document.createElement('div');
     lockNote.className = 'ce-lock-banner';
-    lockNote.innerHTML = `<span aria-hidden="true">🔒</span><span>${id === 'adventurer' ? 'У Авантюриста всегда пилот Наёмник.' : 'Смена пилота откроется на уровне меха 5 (пилоты других мехов — при их уровне 5).'}</span>`;
+    lockNote.innerHTML = `<span aria-hidden="true">🔒</span><span>${id === 'adventurer' ? tx('У Авантюриста всегда пилот Наёмник.', 'cePilotAdvLock') : tx('Смена пилота откроется на уровне меха 5 (пилоты других мехов — при их уровне 5).', 'cePilotLv5Lock')}</span>`;
     pilotBody.appendChild(lockNote);
   }
   pilotAcc.appendChild(pilotBody);
@@ -1722,15 +1769,15 @@ export function openClassEditor(id, reset = false) {
   traitsAcc.dataset.configSource = 'mech';
   const traitsSum = document.createElement('summary');
   traitsSum.className = 'ce-acc-sum';
-  traitsSum.innerHTML = `<span class="ce-sum-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 7h14M7 7 4 13a3 3 0 0 0 6 0L7 7Zm10 0-3 6a3 3 0 0 0 6 0l-3-6ZM8 21h8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="ce-sum-text"><span class="ce-sum-kicker">Пассивы и изъяны</span><strong class="ce-sum-val" id="ce-traits-sum-val"></strong></div><span class="ce-sum-badge" id="ce-traits-sum-badge"></span><span class="ce-chevron" aria-hidden="true">▾</span>`;
+  traitsSum.innerHTML = `<span class="ce-sum-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 7h14M7 7 4 13a3 3 0 0 0 6 0L7 7Zm10 0-3 6a3 3 0 0 0 6 0l-3-6ZM8 21h8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="ce-sum-text"><span class="ce-sum-kicker">${tx('Пассивы и изъяны', 'ceTraitsKicker')}</span><strong class="ce-sum-val" id="ce-traits-sum-val"></strong></div><span class="ce-sum-badge" id="ce-traits-sum-badge"></span><span class="ce-chevron" aria-hidden="true">▾</span>`;
   traitsAcc.appendChild(traitsSum);
   const traitsBody = document.createElement('div');
   traitsBody.className = 'ce-acc-body';
   const traitsNote = document.createElement('p');
   traitsNote.className = 'ce-mini-note';
   traitsNote.textContent = info.editable
-    ? 'Пассив работает только в паре с изъяном. Тапни по плитке открытой пары, чтобы выбрать.'
-    : 'Пассив работает только в паре с изъяном; повторы не складываются.';
+    ? tx('Пассив работает только в паре с изъяном. Тапни по плитке открытой пары, чтобы выбрать.', 'ceTraitsHintEdit')
+    : tx('Пассив работает только в паре с изъяном; повторы не складываются.', 'ceTraitsHintView');
   traitsBody.appendChild(traitsNote);
 
   const traitsHiddenWrap = document.createElement('div');
@@ -1748,10 +1795,11 @@ export function openClassEditor(id, reset = false) {
     const pairCard = document.createElement('div');
     pairCard.className = 'ce-pair-card' + (isFixed ? ' is-fixed' : !isOpenSlot ? ' is-locked' : '');
 
-    const perkOpts = [{ value: '', label: 'Нет' }, ...Object.entries(CLASS_TRAITS.perks).map(([name, data]) => ({
+    const noneOptLabel = tx('Нет', 'ceOptNone');
+    const perkOpts = [{ value: '', label: noneOptLabel }, ...Object.entries(CLASS_TRAITS.perks).map(([name, data]) => ({
       value: name, label: data.name + (isTraitUnlocked('perks', name) ? '' : ' 🔒'), locked: !isTraitUnlocked('perks', name),
     }))];
-    const flawOpts = [{ value: '', label: 'Нет' }, ...Object.entries(CLASS_TRAITS.flaws).map(([name, data]) => ({
+    const flawOpts = [{ value: '', label: noneOptLabel }, ...Object.entries(CLASS_TRAITS.flaws).map(([name, data]) => ({
       value: name, label: data.name + (isTraitUnlocked('flaws', name) ? '' : ' 🔒'), locked: !isTraitUnlocked('flaws', name),
     }))];
 
@@ -1766,28 +1814,28 @@ export function openClassEditor(id, reset = false) {
       const pData = pKey ? CLASS_TRAITS.perks[pKey] : null;
       const fData = fKey ? CLASS_TRAITS.flaws[fKey] : null;
       pairCard.innerHTML = `
-        <div class="ce-pair-head"><span>Пара 1 · встроенная</span><span class="ce-pair-lock">Фикс</span></div>
+        <div class="ce-pair-head"><span>${tx('Пара 1 · встроенная', 'cePair1Head')}</span><span class="ce-pair-lock">${tx('Фикс', 'cePairFixed')}</span></div>
         ${pData || fData ? `<div class="ce-trait-tiles">
           <div class="ce-trait-tile is-perk is-fixed">
-            <div class="ce-tt-top">${raidTraitIcon('perks', pKey)}<div class="ce-tt-head"><span class="ce-tt-role">+ Пассив</span><strong class="ce-tt-name">${pData ? pData.name : 'Нет'}</strong></div></div>
-            <p class="ce-tt-desc">${pData ? pData.desc : 'Без пассива'}</p>
+            <div class="ce-tt-top">${raidTraitIcon('perks', pKey)}<div class="ce-tt-head"><span class="ce-tt-role">${tx('+ Пассив', 'ceRolePerk')}</span><strong class="ce-tt-name">${pData ? pData.name : noneOptLabel}</strong></div></div>
+            <p class="ce-tt-desc">${pData ? pData.desc : tx('Без пассива', 'ceNoPerk')}</p>
           </div>
           <div class="ce-trait-tile is-flaw is-fixed">
-            <div class="ce-tt-top">${raidTraitIcon('flaws', fKey)}<div class="ce-tt-head"><span class="ce-tt-role">− Изъян</span><strong class="ce-tt-name">${fData ? fData.name : 'Нет'}</strong></div></div>
-            <p class="ce-tt-desc">${fData ? fData.desc : 'Без изъяна'}</p>
+            <div class="ce-tt-top">${raidTraitIcon('flaws', fKey)}<div class="ce-tt-head"><span class="ce-tt-role">${tx('− Изъян', 'ceRoleFlaw')}</span><strong class="ce-tt-name">${fData ? fData.name : noneOptLabel}</strong></div></div>
+            <p class="ce-tt-desc">${fData ? fData.desc : tx('Без изъяна', 'ceNoFlaw')}</p>
           </div>
-        </div>` : '<p class="ce-mini-note">У Авантюриста нет пассивов и изъянов.</p>'}`;
+        </div>` : `<p class="ce-mini-note">${tx('У Авантюриста нет пассивов и изъянов.', 'ceAdvNoTraits')}</p>`}`;
       pairUi.push(null);
     } else if (!isOpenSlot) {
       const row = document.createElement('div');
       row.className = 'ce-pair-locked-row';
-      row.innerHTML = `<span>🔒 Пара ${i + 1}</span><span>Откроется на уровне меха ${CLASS_PAIR_LEVELS[i]}</span>`;
+      row.innerHTML = `<span>${tx('🔒 Пара {n}', 'cePairLocked', { n: i + 1 })}</span><span>${tx('Откроется на уровне меха {lv}', 'cePairUnlockAt', { lv: CLASS_PAIR_LEVELS[i] })}</span>`;
       pairCard.appendChild(row);
       pairUi.push(null);
     } else {
       const head = document.createElement('div');
       head.className = 'ce-pair-head';
-      head.innerHTML = `<span>Пара ${i + 1}</span><span class="ce-pair-open">С ур. ${CLASS_PAIR_LEVELS[i]}</span>`;
+      head.innerHTML = `<span>${tx('Пара {n}', 'cePairTitle', { n: i + 1 })}</span><span class="ce-pair-open">${tx('С ур. {lv}', 'cePairFromLv', { lv: CLASS_PAIR_LEVELS[i] })}</span>`;
       pairCard.appendChild(head);
 
       const tilesRow = document.createElement('div');
@@ -1853,7 +1901,8 @@ export function openClassEditor(id, reset = false) {
 
       const header = document.createElement('div');
       header.className = 'ce-sp-head';
-      header.innerHTML = `<span>Пара ${i + 1} · <b>${isFlaw ? '− Выбор изъяна' : '+ Выбор пассива'}</b></span><button type="button" class="ce-sp-close" aria-label="Закрыть выбор">✕</button>`;
+      const actionLabel = isFlaw ? tx('− Выбор изъяна', 'cePickFlawTitle') : tx('+ Выбор пассива', 'cePickPerkTitle');
+      header.innerHTML = `<span>${tx('Пара {n} · <b>{action}</b>', 'cePickPairHeader', { n: i + 1, action: actionLabel })}</span><button type="button" class="ce-sp-close" aria-label="${tx('Закрыть выбор', 'ceClosePicker')}">✕</button>`;
       header.querySelector('.ce-sp-close').addEventListener('click', () => { session.activeTraitSlot = null; renderTraitPicker(); });
       panel.appendChild(header);
 
@@ -1864,7 +1913,7 @@ export function openClassEditor(id, reset = false) {
         const clearBtn = document.createElement('button');
         clearBtn.type = 'button';
         clearBtn.className = 'ce-tp-clear';
-        clearBtn.textContent = isFlaw ? '↺ Убрать изъян из этой пары' : '↺ Убрать пассив из этой пары';
+        clearBtn.textContent = isFlaw ? tx('↺ Убрать изъян из этой пары', 'ceClearFlaw') : tx('↺ Убрать пассив из этой пары', 'ceClearPerk');
         clearBtn.addEventListener('click', () => {
           if (!current()) return;
           draft[kind][i] = null;
@@ -1889,16 +1938,16 @@ export function openClassEditor(id, reset = false) {
         card.dataset.traitPick = key;
         card.disabled = !unlocked || usedElsewhere;
         const subText = !unlocked
-          ? `Откроет мех «${ownerCls ? ownerCls.name : 'донор'}»`
+          ? tx('Откроет мех «{donor}»', 'ceTraitDonorLock', { donor: ownerCls ? ownerCls.name : tx('донор', 'ceTraitDonorFallback') })
           : usedElsewhere
-            ? 'Уже стоит в другой паре'
+            ? tx('Уже стоит в другой паре', 'ceTraitUsedElsewhere')
             : data.desc;
         card.innerHTML = `
           <div class="ce-tp-top">
             ${raidTraitIcon(kind, key)}
             <div class="ce-tp-meta">
               <b>${data.name}${!unlocked ? ' 🔒' : ''}</b>
-              ${isSelected ? '<em class="ce-tp-tag">Выбран</em>' : usedElsewhere ? '<em class="ce-tp-tag is-dim">Занят</em>' : ''}
+              ${isSelected ? `<em class="ce-tp-tag">${tx('Выбран', 'ceTagSelected')}</em>` : usedElsewhere ? `<em class="ce-tp-tag is-dim">${tx('Занят', 'ceTagUsed')}</em>` : ''}
             </div>
           </div>
           <small>${subText}</small>`;
@@ -1922,7 +1971,7 @@ export function openClassEditor(id, reset = false) {
   skillsAcc.dataset.configSource = 'mech';
   const skillsSum = document.createElement('summary');
   skillsSum.className = 'ce-acc-sum';
-  skillsSum.innerHTML = `<span class="ce-sum-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 3 6 6 3-6 3-3 6-3-6-6-3 6-3 3-6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span><div class="ce-sum-text"><span class="ce-sum-kicker">Навыки меха</span><strong class="ce-sum-val" id="class-replacement-count" role="status"></strong></div><span class="ce-sum-badge" id="ce-skills-sum-badge"></span><span class="ce-chevron" aria-hidden="true">▾</span>`;
+  skillsSum.innerHTML = `<span class="ce-sum-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 3 6 6 3-6 3-3 6-3-6-6-3 6-3 3-6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span><div class="ce-sum-text"><span class="ce-sum-kicker">${tx('Навыки меха', 'ceSkillsKicker')}</span><strong class="ce-sum-val" id="class-replacement-count" role="status"></strong></div><span class="ce-sum-badge" id="ce-skills-sum-badge"></span><span class="ce-chevron" aria-hidden="true">▾</span>`;
   skillsAcc.appendChild(skillsSum);
   const skillsBody = document.createElement('div');
   skillsBody.className = 'ce-acc-body';
@@ -1931,10 +1980,10 @@ export function openClassEditor(id, reset = false) {
   const skillNote = document.createElement('p');
   skillNote.className = 'ce-mini-note';
   skillNote.textContent = id === 'adventurer'
-    ? 'Пул наград при повышении уровня — все открытые навыки.'
+    ? tx('Пул наград при повышении уровня — все открытые навыки.', 'ceSkillsHintAdv')
     : info.editable && info.replacementLimit > 0
-      ? 'Пул наград при повышении уровня. Тапни по медальону, чтобы заменить навык.'
-      : 'Пул наград при повышении уровня. Замены открываются с уровня меха 2.';
+      ? tx('Пул наград при повышении уровня. Тапни по медальону, чтобы заменить навык.', 'ceSkillsHintEdit')
+      : tx('Пул наград при повышении уровня. Замены открываются с уровня меха 2.', 'ceSkillsHintLock');
   skillsBody.appendChild(skillNote);
 
   const skillSlotButtons = [];
@@ -1962,9 +2011,11 @@ export function openClassEditor(id, reset = false) {
 
     for (let i = 0; i < 20; i++) {
       const base = SKILL_BY_ID[info.baseSkills[i]];
-      const opts = [{ value: '', label: base.name + ' · по умолчанию' },
+      const opts = [{ value: '', label: tx('{name} · по умолчанию', 'ceSkillDefaultOpt', { name: base.name }) },
         ...allSorted.filter(s => s.id !== base.id).map(skill => ({
-          value: skill.id, label: skill.name + (isSkillUnlocked(skill.id) ? '' : ' · мех-источник: ур. 10'), locked: !isSkillUnlocked(skill.id),
+          value: skill.id,
+          label: isSkillUnlocked(skill.id) ? skill.name : tx('{name} · мех-источник: ур. 10', 'ceSkillDonorOpt', { name: skill.name }),
+          locked: !isSkillUnlocked(skill.id),
         }))];
       const sel = makeSelect('replacements', i, opts, !info.editable || i === 0 || info.replacementLimit === 0, false);
       hiddenSelectWrap.appendChild(sel);
@@ -2027,14 +2078,14 @@ export function openClassEditor(id, reset = false) {
     skillPickerPanel.innerHTML = '';
     const header = document.createElement('div');
     header.className = 'ce-sp-head';
-    header.innerHTML = `<span>Слот #${slot + 1} · база: <b>${base.name}</b></span><button type="button" class="ce-sp-close" aria-label="Закрыть выбор">✕</button>`;
+    header.innerHTML = `<span>${tx('Слот #{slot} · база: <b>{name}</b>', 'ceSlotHeader', { slot: slot + 1, name: base.name })}</span><button type="button" class="ce-sp-close" aria-label="${tx('Закрыть выбор', 'ceClosePicker')}">✕</button>`;
     header.querySelector('.ce-sp-close').addEventListener('click', () => { session.activeSkillSlot = null; renderSkillPicker(); });
     skillPickerPanel.appendChild(header);
 
     if (!canAddNew) {
       const limitMsg = document.createElement('p');
       limitMsg.className = 'ce-mini-note ce-warn-note';
-      limitMsg.textContent = `Лимит замен исчерпан (${used} из ${info.replacementLimit}). Сначала верни любой заменённый слот к базовому.`;
+      limitMsg.textContent = tx('Лимит замен исчерпан ({used} из {limit}). Сначала верни любой заменённый слот к базовому.', 'ceSlotLimitMsg', { used, limit: info.replacementLimit });
       skillPickerPanel.appendChild(limitMsg);
       return;
     }
@@ -2045,7 +2096,7 @@ export function openClassEditor(id, reset = false) {
     const defBtn = document.createElement('button');
     defBtn.type = 'button';
     defBtn.className = 'ce-sp-item' + (!currentRep ? ' is-selected' : '');
-    defBtn.innerHTML = `${raidModuleIcon(base.id)}<span class="ce-sp-meta"><b>↺ ${base.name} (по умолчанию)</b><small>${base.desc}</small></span>`;
+    defBtn.innerHTML = `${raidModuleIcon(base.id)}<span class="ce-sp-meta"><b>${tx('↺ {name} (по умолчанию)', 'ceSlotDefaultBtn', { name: base.name })}</b><small>${base.desc}</small></span>`;
     defBtn.addEventListener('click', () => {
       if (!current()) return;
       draft.replacements[slot] = null;
@@ -2062,7 +2113,7 @@ export function openClassEditor(id, reset = false) {
       item.type = 'button';
       item.className = 'ce-sp-item' + (currentRep === sk.id ? ' is-selected' : '') + (!unlocked ? ' is-locked' : '');
       item.disabled = !unlocked;
-      item.innerHTML = `${raidModuleIcon(sk.id)}<span class="ce-sp-meta"><b>${sk.name}${unlocked ? '' : ` 🔒`}</b><small>${unlocked ? sk.desc : `Откроется на ур. 10 меха «${ownerCls ? ownerCls.name : 'донора'}»`}</small></span>`;
+      item.innerHTML = `${raidModuleIcon(sk.id)}<span class="ce-sp-meta"><b>${sk.name}${unlocked ? '' : ` 🔒`}</b><small>${unlocked ? sk.desc : tx('Откроется на ур. 10 меха «{donor}»', 'ceSlotLockedSmall', { donor: ownerCls ? ownerCls.name : tx('донора', 'ceTraitDonorFallback') })}</small></span>`;
       item.addEventListener('click', () => {
         if (!current() || !unlocked) return;
         draft.replacements[slot] = sk.id;
@@ -2084,10 +2135,14 @@ export function openClassEditor(id, reset = false) {
   function refresh() {
     if (!current()) return;
     const used = draft.replacements.filter(Boolean).length;
-    count.textContent = id === 'adventurer' ? 'Все открытые' : `Заменено ${used} из ${info.replacementLimit}`;
+    count.textContent = id === 'adventurer'
+      ? tx('Все открытые', 'ceSkillsAllOpen')
+      : tx('Заменено {used} из {limit}', 'ceSkillsSwappedCount', { used, limit: info.replacementLimit });
     const skillsBadge = skillsSum.querySelector('#ce-skills-sum-badge');
     if (skillsBadge) {
-      skillsBadge.textContent = id === 'adventurer' ? 'Пул' : info.replacementLimit > 0 ? `${used}/${info.replacementLimit}` : 'Ур. 2 🔒';
+      skillsBadge.textContent = id === 'adventurer'
+        ? tx('Пул', 'ceSkillsPoolBadge')
+        : info.replacementLimit > 0 ? `${used}/${info.replacementLimit}` : tx('Ур. 2 🔒', 'ceLv2Lock');
       skillsBadge.classList.toggle('is-accent', used > 0);
     }
 
@@ -2100,7 +2155,9 @@ export function openClassEditor(id, reset = false) {
     if (sumName) sumName.textContent = raceData.name;
     const sumBadge = pilotSum.querySelector('#ce-pilot-sum-badge');
     if (sumBadge) {
-      sumBadge.textContent = info.canChangeRace ? 'Сменить' : id === 'adventurer' ? 'Фикс' : 'Ур. 5 🔒';
+      sumBadge.textContent = info.canChangeRace
+        ? tx('Сменить', 'cePilotChange')
+        : id === 'adventurer' ? tx('Фикс', 'cePairFixed') : tx('Ур. 5 🔒', 'ceLv5Lock');
       sumBadge.classList.toggle('is-accent', info.canChangeRace);
     }
     pilotActiveCard.innerHTML = `
@@ -2108,7 +2165,7 @@ export function openClassEditor(id, reset = false) {
       <div class="ce-pilot-info">
         <div class="ce-pilot-name">${raceData.name}</div>
         <p class="ce-pilot-bonus"><b>✦</b> ${parts.bonus}</p>
-        ${parts.nemesis ? `<p class="ce-pilot-nemesis"><b>💀 Смертный враг:</b> ${parts.nemesis}</p>` : ''}
+        ${parts.nemesis ? `<p class="ce-pilot-nemesis"><b>${tx('💀 Смертный враг:', 'cePilotNemesisHead')}</b> ${parts.nemesis}</p>` : ''}
       </div>`;
     if (pilotGrid) {
       pilotGrid.querySelectorAll('.ce-pilot-option').forEach(btn => {
@@ -2133,14 +2190,16 @@ export function openClassEditor(id, reset = false) {
     for (let i = 0; i < 4; i++) {
       if (draft.perks[i] && CLASS_TRAITS.perks[draft.perks[i]]) activeTags.push(CLASS_TRAITS.perks[draft.perks[i]].name);
     }
-    if (traitsVal) traitsVal.textContent = activeTags.length ? activeTags.join(' · ') : 'Без пассивов';
+    if (traitsVal) traitsVal.textContent = activeTags.length ? activeTags.join(' · ') : tx('Без пассивов', 'ceNoPassivesShort');
     const traitsBadge = traitsSum.querySelector('#ce-traits-sum-badge');
     if (traitsBadge) {
       if (unpaired >= 0) {
-        traitsBadge.textContent = '⚠ Нужен изъян';
+        traitsBadge.textContent = tx('⚠ Нужен изъян', 'ceNeedsFlawBadge');
         traitsBadge.className = 'ce-sum-badge is-warn';
       } else {
-        traitsBadge.textContent = id === 'adventurer' ? 'Нет' : `${activePairsCount}/${maxOpenPairs} пар`;
+        traitsBadge.textContent = id === 'adventurer'
+          ? tx('Нет', 'ceOptNone')
+          : tx('{active}/{max} пар', 'cePairsCount', { active: activePairsCount, max: maxOpenPairs });
         traitsBadge.className = 'ce-sum-badge' + (maxOpenPairs > 1 ? ' is-accent' : '');
       }
     }
@@ -2159,22 +2218,22 @@ export function openClassEditor(id, reset = false) {
         <div class="ce-tt-top">
           ${raidTraitIcon('perks', pKey)}
           <div class="ce-tt-head">
-            <span class="ce-tt-role">+ Пассив</span>
-            <strong class="ce-tt-name">${pData ? pData.name : 'Выбрать'}</strong>
+            <span class="ce-tt-role">${tx('+ Пассив', 'ceRolePerk')}</span>
+            <strong class="ce-tt-name">${pData ? pData.name : tx('Выбрать', 'cePickPrompt')}</strong>
           </div>
           <em class="ce-tt-action" aria-hidden="true">${pData ? '⇄' : '+'}</em>
         </div>
-        <p class="ce-tt-desc">${pData ? pData.desc : 'Нажми, чтобы добавить пассив'}</p>`;
+        <p class="ce-tt-desc">${pData ? pData.desc : tx('Нажми, чтобы добавить пассив', 'ceTapAddPerk')}</p>`;
       ui.flawBtn.innerHTML = `
         <div class="ce-tt-top">
           ${raidTraitIcon('flaws', fKey)}
           <div class="ce-tt-head">
-            <span class="ce-tt-role">− Изъян</span>
-            <strong class="ce-tt-name">${fData ? fData.name : needsFlaw ? 'Выбери!' : 'Выбрать'}</strong>
+            <span class="ce-tt-role">${tx('− Изъян', 'ceRoleFlaw')}</span>
+            <strong class="ce-tt-name">${fData ? fData.name : needsFlaw ? tx('Выбери!', 'cePickRequired') : tx('Выбрать', 'cePickPrompt')}</strong>
           </div>
           <em class="ce-tt-action" aria-hidden="true">${fData ? '⇄' : '+'}</em>
         </div>
-        <p class="ce-tt-desc">${fData ? fData.desc : needsFlaw ? '⚠ Обязателен в пару к пассиву' : 'Нажми, чтобы добавить изъян'}</p>`;
+        <p class="ce-tt-desc">${fData ? fData.desc : needsFlaw ? tx('⚠ Обязателен в пару к пассиву', 'ceFlawRequiredDesc') : tx('Нажми, чтобы добавить изъян', 'ceTapAddFlaw')}</p>`;
     }
     renderTraitPicker();
 
@@ -2185,7 +2244,7 @@ export function openClassEditor(id, reset = false) {
       const activeId = repId || baseId;
       const sk = SKILL_BY_ID[activeId] || SKILL_BY_ID[baseId];
       tile.classList.toggle('is-replaced', !!repId);
-      tile.innerHTML = `${raidModuleIcon(activeId)}<span>${sk.name}</span>${i === 0 ? '<em class="ce-sk-tag">Род.</em>' : repId ? '<em class="ce-sk-tag is-rep">⇄</em>' : ''}`;
+      tile.innerHTML = `${raidModuleIcon(activeId)}<span>${sk.name}</span>${i === 0 ? `<em class="ce-sk-tag">${tx('Род.', 'ceTagNative')}</em>` : repId ? '<em class="ce-sk-tag is-rep">⇄</em>' : ''}`;
     });
     renderSkillPicker();
 
@@ -2193,11 +2252,11 @@ export function openClassEditor(id, reset = false) {
     const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
     save.disabled = !info.editable || unpaired >= 0 || used > info.replacementLimit;
     if (unpaired >= 0) {
-      status.textContent = `Выбери изъян для пары ${unpaired + 1} или убери её пассив.`;
+      status.textContent = tx('Выбери изъян для пары {n} или убери её пассив.', 'ceStatusUnpaired', { n: unpaired + 1 });
       status.className = 'class-editor-status is-warn';
       status.hidden = false;
     } else if (info.editable && dirty) {
-      status.textContent = 'Изменения ещё не сохранены.';
+      status.textContent = tx('Изменения ещё не сохранены.', 'ceStatusUnsaved');
       status.className = 'class-editor-status';
       status.hidden = false;
     } else {
@@ -2214,7 +2273,7 @@ export function openClassEditor(id, reset = false) {
   save.onclick = () => {
     if (!current() || save.disabled || !info.editable) return;
     if (!saveClassConfig(id, draft)) {
-      status.textContent = 'Не удалось сохранить настройки в браузере. Освободи место или разреши локальное хранилище.';
+      status.textContent = tx('Не удалось сохранить настройки в браузере. Освободи место или разреши локальное хранилище.', 'ceStatusSaveErr');
       status.className = 'class-editor-status is-warn';
       status.hidden = false;
       return;
@@ -2248,9 +2307,11 @@ export function renderPickerResumeBar() {
   const fillBtn = (btn, run) => {
     const meta = MODE_RESUME_META[run.mode] || MODE_RESUME_META.classic;
     const loc = Object.hasOwn(RAID_REGIONS, run.region) ? RAID_REGIONS[run.region] : null;
-    const turnText = run.mode === 'sprint' ? `Ход ${run.turn}/100` : `Ход ${run.turn}`;
+    const turnText = run.mode === 'sprint'
+      ? tx('Ход {turn}/100', 'continueTurnSprint', { turn: run.turn })
+      : tx('Ход {turn}', 'continueTurnClassic', { turn: run.turn });
     const mechId = CLASS_BY_ID[run.classId] ? run.classId : 'adventurer';
-    const mechName = CLASS_BY_ID[mechId]?.name || 'Мех';
+    const mechName = CLASS_BY_ID[mechId]?.name || tx('Мех', 'continueMechFallback');
     btn.dataset.resumeMode = run.mode;
     btn.dataset.resumeClass = mechId;
     btn.innerHTML =
@@ -2262,7 +2323,9 @@ export function renderPickerResumeBar() {
         `</span>` +
       `</span>` +
       (loc ? `<span class="resume-loc">${loc.short}</span>` : '');
-    btn.title = `Продолжить: ${meta.icon} ${meta.name} · «${mechName}»${loc ? ` · ${loc.title}` : ''}, ${turnText.toLowerCase()}`;
+    btn.title = tx('Продолжить: {icon} {mode} · «{mech}»{loc}, {turn}', 'continueTitle', {
+      icon: meta.icon, mode: meta.name, mech: mechName, loc: loc ? ` · ${loc.title}` : '', turn: turnText.toLowerCase(),
+    });
     btn.setAttribute('aria-label', btn.title);
   };
   primary.hidden = false;
@@ -2298,12 +2361,12 @@ export function resumeFromClassPicker(mode = null) {
   const targetMode = mode ? normalizeRunMode(mode) : (el('picker-resume')?.dataset?.resumeMode || null);
   if (!S || S.over) { resumeSavedRun(targetMode); return; }
   if (targetMode && normalizeRunMode(S.mode) !== targetMode) {
-    if (SAVE_CONFLICT) { flash('Обнови страницу: сохранение изменено в другой вкладке'); return; }
+    if (SAVE_CONFLICT) { flash(tx('Обнови страницу: сохранение изменено в другой вкладке', 'tabConflictReload')); return; }
     saveRun();
     resumeSavedRun(targetMode);
     return;
   }
-  if (SAVE_CONFLICT) { flash('Обнови страницу: сохранение изменено в другой вкладке'); return; }
+  if (SAVE_CONFLICT) { flash(tx('Обнови страницу: сохранение изменено в другой вкладке', 'tabConflictReload')); return; }
   closeClassEditor(false); pickerOpen = false; el('class-picker').classList.remove('show');
   syncIntroMusic();
   el('menu-btn')?.focus();
@@ -2323,8 +2386,10 @@ export function requestNewGame(classId = getSelectedClassId()) {
   set_NEW_RUN_REQUEST({ classId, runId: RUN_ID, focus: document.activeElement, affinity: preparedPilotAffinity(classId) });
   const meta = MODE_RESUME_META[targetMode] || MODE_RESUME_META.classic;
   const text = el('restart-confirm-text');
-  if (text) text.textContent = (hasPendingProgress() ? 'Результат или достижения ещё не записаны в историю. Новый может удалить их резервную запись. ' : '')
-    + `Забег в режиме «${meta.icon} ${meta.name}» будет заменён новым: «${CLASS_BY_ID[classId].name}». Остальные режимы сохранятся. Настройки и уровни мехов не пропадут.`;
+  if (text) text.textContent = (hasPendingProgress() ? tx('Результат или достижения ещё не записаны в историю. Новый может удалить их резервную запись. ', 'restartPendingWarn') : '')
+    + tx('Забег в режиме «{icon} {mode}» будет заменён новым: «{mech}». Остальные режимы сохранятся. Настройки и уровни мехов не пропадут.', 'restartBody', {
+      icon: meta.icon, mode: meta.name, mech: CLASS_BY_ID[classId].name,
+    });
   wrap.classList.add('show'); el('restart-cancel')?.focus();
   return false;
 }
@@ -2381,8 +2446,8 @@ export function requestTelegramClose(discard = false) {
     if (!wrap) return false;
     TELEGRAM_EXIT = { runId: RUN_ID, focus: document.activeElement };
     el('exit-confirm-text').textContent = S?.over
-      ? 'Результат завершённого забега не удалось надёжно сохранить. После закрытия результат или достижения могут потеряться. Остаться и повторить запись или всё равно закрыть?'
-      : 'Текущий момент не удалось сохранить. После закрытия последние действия могут потеряться; продолжение не гарантируется. Остаться и повторить запись или всё равно закрыть?';
+      ? tx('Результат завершённого забега не удалось надёжно сохранить. После закрытия результат или достижения могут потеряться. Остаться и повторить запись или всё равно закрыть?', 'exitPendingWarn')
+      : tx('Текущий момент не удалось сохранить. После закрытия последние действия могут потеряться; продолжение не гарантируется. Остаться и повторить запись или всё равно закрыть?', 'exitRunWarn');
     wrap.hidden = false; wrap.classList.add('show'); el('exit-cancel')?.focus();
     syncTelegramChrome();
     return false;
@@ -2392,8 +2457,8 @@ export function requestTelegramClose(discard = false) {
     const exit = el('gameover-close'); if (exit) exit.disabled = true;
     return true;
   }
-  telegramNotice('Команда закрытия недоступна. Вернись в игру и используй кнопку закрытия Telegram в шапке.');
-  flash('Для выхода используй кнопку закрытия Telegram в шапке');
+  telegramNotice(tx('Команда закрытия недоступна. Вернись в игру и используй кнопку закрытия Telegram в шапке.', 'tgCloseUnavailable'));
+  flash(tx('Для выхода используй кнопку закрытия Telegram в шапке', 'tgUseTopClose'));
   syncTelegramChrome();
   return false;
 }
@@ -2413,23 +2478,23 @@ export function telegramBack() {
   else if (telegramLayer('menu-modal')) { el('menu-modal').classList.remove('show'); el('menu-btn')?.focus(); }
   else if (isReadOnlyModal(S?.pendingModal)) closeModal();
   else if (finishedRunView()) leaveFinishedRun();
-  else if (S?.pendingModal || S?.resolving) flash('Сначала заверши ход и выбор наград');
+  else if (S?.pendingModal || S?.resolving) flash(tx('Сначала заверши ход и выбор наград', 'finishTurnFirst'));
   syncTelegramChrome();
 }
 export function initTelegramPreview() {
   if (new URLSearchParams(window.location.search).get('telegram') !== '1') return;
-  telegramNotice('Подключение Telegram… Сохранения здесь могут отличаться от браузерных.');
-  const timeout = setTimeout(() => telegramNotice('Telegram SDK не загрузился. Без профиля сохранение недоступно, жесты Telegram не защищены. Открой Mini App заново.'), 8000);
+  telegramNotice(tx('Подключение Telegram… Сохранения здесь могут отличаться от браузерных.', 'tgConnecting'));
+  const timeout = setTimeout(() => telegramNotice(tx('Telegram SDK не загрузился. Без профиля сохранение недоступно, жесты Telegram не защищены. Открой Mini App заново.', 'tgSdkTimeout')), 8000);
   function connect() {
     clearTimeout(timeout);
     const tg = window.Telegram?.WebApp;
     // Presence is only a UI hint, never a trusted identity/permission check.
-    if (!tg?.initData) { telegramNotice('Профиль Telegram не определён: открой Рейд кнопкой в своей личке бота. Игра без профиля не сохраняется.'); return; }
+    if (!tg?.initData) { telegramNotice(tx('Профиль Telegram не определён: открой Рейд кнопкой в своей личке бота. Игра без профиля не сохраняется.', 'tgNoProfile')); return; }
     if (TELEGRAM_APP) return;
     connectLocalProfile();
     TELEGRAM_APP = tg;
     document.documentElement.classList.add('telegram-preview');
-    const close = el('menu-close'); if (close) close.textContent = 'Закрыть Mini App';
+    const close = el('menu-close'); if (close) close.textContent = tx('Закрыть Mini App', 'tgCloseBtn');
     const root = document.documentElement.style;
     const validHeight = value => Number.isFinite(value) && value >= 160 && value <= 10000;
     const inset = value => Number.isFinite(value) && value >= 0 && value <= 160 ? value : 0;
@@ -2468,13 +2533,16 @@ export function initTelegramPreview() {
       }
     }
     syncTelegramChrome();
-    telegramNotice('Telegram · ' + String(tg.platform || 'клиент').slice(0, 24) + ' · облачный профиль' + (protectedSwipes ? '' : ' · свайпы Telegram не отключены: нужен более новый клиент.'));
+    telegramNotice(tx('Telegram · {platform} · облачный профиль{swipes}', 'tgConnected', {
+      platform: String(tg.platform || tx('клиент', 'tgClientFallback')).slice(0, 24),
+      swipes: protectedSwipes ? '' : tx(' · свайпы Telegram не отключены: нужен более новый клиент.', 'tgSwipesHint'),
+    }));
   }
   if (window.Telegram?.WebApp) { connect(); return; }
   const sdk = document.createElement('script');
   sdk.src = 'https://telegram.org/js/telegram-web-app.js'; sdk.async = true;
   sdk.onload = connect;
-  sdk.onerror = () => { clearTimeout(timeout); telegramNotice('Telegram SDK недоступен. Без профиля игра не сохраняется, жесты Telegram не защищены.'); };
+  sdk.onerror = () => { clearTimeout(timeout); telegramNotice(tx('Telegram SDK недоступен. Без профиля игра не сохраняется, жесты Telegram не защищены.', 'tgSdkError')); };
   document.head.appendChild(sdk);
 }
 

@@ -1,6 +1,7 @@
 // miniapp_preview/src/config_data.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { profileStorage } from './profile_visuals.js';
+import { localizedItemName, localizedSlotName, tx } from './i18n.js';
 import { ACHIEVEMENTS, HISTORY_OPEN, LEGACY_RUN_REGION, NEW_RUN_REQUEST, S, chance, el, elementRandom, formatRunProgressShort, normalizeRunMode, qs, qsa, randInt, random, savedRunInfo, syncClassAchievements } from './state_storage.js';
 import { scheduleCloudProfileSync } from './cloud_api.js';
 import { baseDamage, makeSkull } from './board_combat.js';
@@ -178,8 +179,8 @@ export const STATS = [
     id: 'strength', name: 'Сила', icon: '💪', chip: '+СИЛ', color: '#ffd97a',
     desc: '+1 к базовому урону и +5% к шансу бонусного опыта — сила есть, и опыт подтянется',
     effects: () => [
-      `Базовый урон: ${fmt(baseDamage())} >> ${fmt(baseDamage() + 1)}`,
-      `Шанс бонуса опыта: ${bonusPct('xp')}% >> ${bonusPct('xp', 5)}%`,
+      tx('Базовый урон: {from} >> {to}', 'statEffectBaseDmg', { from: fmt(baseDamage()), to: fmt(baseDamage() + 1) }),
+      tx('Шанс бонуса опыта: {from}% >> {to}%', 'statEffectBonusXp', { from: bonusPct('xp'), to: bonusPct('xp', 5) }),
     ],
     apply: () => S.hero.stats.strength++
   },
@@ -187,8 +188,8 @@ export const STATS = [
     id: 'dexterity', name: 'Точность', icon: '🎯', chip: '+ТОЧ', color: '#b8a8ff',
     desc: '+1 к броне за щит и +5% к шансу бонусного щита — ловишь удары как профи',
     effects: () => [
-      `Броня за щит: ${fmt(perShield())} >> ${fmt(perShield() + 1)}`,
-      `Шанс бонуса щита: ${bonusPct('shield')}% >> ${bonusPct('shield', 5)}%`,
+      tx('Броня за щит: {from} >> {to}', 'statEffectArmorShield', { from: fmt(perShield()), to: fmt(perShield() + 1) }),
+      tx('Шанс бонуса щита: {from}% >> {to}%', 'statEffectBonusShield', { from: bonusPct('shield'), to: bonusPct('shield', 5) }),
     ],
     apply: () => S.hero.stats.dexterity++
   },
@@ -196,8 +197,8 @@ export const STATS = [
     id: 'vitality', name: 'Живучесть', icon: '❤', chip: '+ЖИВ', color: '#ff9d9d',
     get desc() { return S.mode === 'pretzel' ? '+5% к шансу бонусных зелий (в «Кренделе» HP держится на 100)' : '+5 к макс. HP и +5% к шансу бонусных зелий — крепче нервы, толще шкура'; },
     effects: () => [
-      `Макс. HP: ${fmt(S.hero.maxHp)} >> ${fmt(S.hero.maxHp + (S.mode === 'pretzel' ? 0 : 5))}`,
-      `Шанс бонуса зелья: ${bonusPct('potion')}% >> ${bonusPct('potion', 5)}%`,
+      tx('Макс. HP: {from} >> {to}', 'statEffectMaxHp', { from: fmt(S.hero.maxHp), to: fmt(S.hero.maxHp + (S.mode === 'pretzel' ? 0 : 5)) }),
+      tx('Шанс бонуса зелья: {from}% >> {to}%', 'statEffectBonusPotion', { from: bonusPct('potion'), to: bonusPct('potion', 5) }),
     ],
     apply: () => { S.hero.stats.vitality++; if (S.mode !== 'pretzel') { S.hero.hp += 5; S.hero.maxHp += 5; } }
   },
@@ -205,8 +206,8 @@ export const STATS = [
     id: 'luck', name: 'Удача', icon: '🍀', chip: '+УДА', color: '#ffd94a',
     desc: '+1 к лечению за зелье и +5% к шансу бонусных монет — звон в кармане и бодрость в теле',
     effects: () => [
-      `Лечение за зелье: ${fmt(HEAL_PER_POTION + S.hero.stats.luck)} >> ${fmt(HEAL_PER_POTION + S.hero.stats.luck + 1)}`,
-      `Шанс бонусной монеты: ${bonusPct('coin')}% >> ${bonusPct('coin', 5)}%`,
+      tx('Лечение за зелье: {from} >> {to}', 'statEffectHealPotion', { from: fmt(HEAL_PER_POTION + S.hero.stats.luck), to: fmt(HEAL_PER_POTION + S.hero.stats.luck + 1) }),
+      tx('Шанс бонусной монеты: {from}% >> {to}%', 'statEffectBonusCoin', { from: bonusPct('coin'), to: bonusPct('coin', 5) }),
     ],
     apply: () => S.hero.stats.luck++
   },
@@ -215,7 +216,7 @@ export const STATS = [
     id: 'charisma', name: 'Все бонусы', icon: '💎', chip: '+БОН', color: '#8fd0ff',
     desc: '+5% к шансу всех бонусных клеток сразу — тебе тут явно рады',
     effects: () => [
-      `Монеты/зелья/опыт/щиты: ${bonusPct('coin')}% >> ${bonusPct('coin', 5)}%`,
+      tx('Монеты/зелья/опыт/щиты: {from}% >> {to}%', 'statEffectAllBonus', { from: bonusPct('coin'), to: bonusPct('coin', 5) }),
     ],
     apply: () => S.hero.stats.charisma++
   },
@@ -223,7 +224,7 @@ export const STATS = [
     // Native stat 6: hp(2 * statIncrements.vitality) = +2×живучесть макс. HP.
     id: 'health', name: 'Здоровье', icon: '🩹', chip: '+ЗДР', color: '#ffb0b0',
     desc: '+10 к макс. HP (двойная порция Живучести, без лишних разговоров)',
-    effects: () => [`Макс. HP: ${fmt(S.hero.maxHp)} >> ${fmt(S.hero.maxHp + 10)}`],
+    effects: () => [tx('Макс. HP: {from} >> {to}', 'statEffectMaxHp', { from: fmt(S.hero.maxHp), to: fmt(S.hero.maxHp + 10) })],
     apply: () => {
       if (S.mode === 'pretzel') return;   // Pretzel: рост HP отключён
       S.hero.maxHp += 10; S.hero.hp += 10;
@@ -233,7 +234,7 @@ export const STATS = [
     id: 'damage', name: 'Урон', icon: '⚔', chip: '+УРН', color: '#ff8a7a',
     desc: '+2 к базовому урону — бьёшь заметно весомее',
     effects: () => [
-      `Базовый урон: ${fmt(baseDamage())} >> ${fmt(baseDamage() + 2)}`,
+      tx('Базовый урон: {from} >> {to}', 'statEffectBaseDmg', { from: fmt(baseDamage()), to: fmt(baseDamage() + 2) }),
     ],
     apply: () => S.hero.stats.damage++
   },
@@ -242,25 +243,25 @@ export const STATS = [
     id: 'defense', name: 'Защита', icon: '🛡', chip: '+ЗАЩ', color: '#a8c8ff',
     desc: '+2 к броне за каждый щит — латы чинятся вдвое бодрее',
     effects: () => [
-      `Броня за щит: ${fmt(perShield())} >> ${fmt(perShield() + 2)}`,
+      tx('Броня за щит: {from} >> {to}', 'statEffectArmorShield', { from: fmt(perShield()), to: fmt(perShield() + 2) }),
     ],
     apply: () => S.hero.stats.defense++
   },
 ];
-export const ITEM_STAT_SHORT = Object.freeze({
+export const ITEM_STAT_SHORT = {
   weaponDamage: 'Урон', baseDamage: 'База', leech: 'Вамп.', weaponPoison: 'Яд',
   pierce: 'Пробит.', quicken: '−КД', xpPerSkull: 'Опыт', goldPerCoin: 'Золото',
   strength: 'Сила', luck: 'Удача', maxHp: 'HP', maxArmor: 'Броня',
   spikes: 'Шипы', upgradePerShield: 'Апгр.', durability: 'Стойк.', blunt: '−Атк.',
   armorPerShield: 'Защ.', regen: 'Реген', dexterity: 'Точн.', vitality: 'Живуч.',
-});
+};
 export function renderCharacterSummary(panel) {
   const h = S.hero, st = h.stats;
   const race = clsRace();
   const pilot = RACE_INFO[race] || RACE_INFO.Human;
   const esc = str => String(str || '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-  const perksText = runClassConfig().perks.filter(Boolean).map(id => CLASS_TRAITS.perks[id].name).join(', ') || 'нет';
-  const flawsText = runClassConfig().flaws.filter(Boolean).map(id => CLASS_TRAITS.flaws[id].name).join(', ') || 'нет';
+  const perksText = runClassConfig().perks.filter(Boolean).map(id => CLASS_TRAITS.perks[id].name).join(', ') || tx('нет', 'none');
+  const flawsText = runClassConfig().flaws.filter(Boolean).map(id => CLASS_TRAITS.flaws[id].name).join(', ') || tx('нет', 'none');
   const gear = S.equipment || [];
 
   const upYield = resourceYield(S.upgradePerShield);
@@ -275,18 +276,22 @@ export function renderCharacterSummary(panel) {
   const pierceMax = piercePct >= 95;
   const durMax = durPct >= 90;
   const leechMax = leechPct >= 25;
-  const capBadge = '<span class="stats-cap-badge">МАКС</span>';
+  const capWord = tx('МАКС', 'capMax');
+  const capBadge = `<span class="stats-cap-badge">${esc(capWord)}</span>`;
 
   const activeEffects = [];
-  if (S.leech > 0) activeEffects.push({ text: leechMax ? `🩸 Вампиризм ${leechPct}% · МАКС` : `🩸 Вампиризм ${leechPct}%/25%`, capped: leechMax });
-  if (S.weaponPoison > 0) activeEffects.push({ text: `☠ Яд +${fmt(S.weaponPoison)}`, capped: false });
-  if (S.blunt > 0) activeEffects.push({ text: `🚫 −${fmt(S.blunt)} атк.`, capped: false });
-  if (S.quicken > 0) activeEffects.push({ text: `⏱ −${fmt(S.quicken)} КД · МАКС`, capped: true });
-  if (S.spikes > 0) activeEffects.push({ text: `🗡 Шипы ${fmt(S.spikes)}`, capped: false });
+  if (S.leech > 0) activeEffects.push({
+    text: leechMax ? tx('🩸 Вампиризм {pct}% · МАКС', 'fxVampMax', { pct: leechPct }) : tx('🩸 Вампиризм {pct}%/25%', 'fxVamp', { pct: leechPct }),
+    capped: leechMax,
+  });
+  if (S.weaponPoison > 0) activeEffects.push({ text: tx('☠ Яд +{val}', 'fxPoison', { val: fmt(S.weaponPoison) }), capped: false });
+  if (S.blunt > 0) activeEffects.push({ text: tx('🚫 −{val} атк.', 'fxBlunt', { val: fmt(S.blunt) }), capped: false });
+  if (S.quicken > 0) activeEffects.push({ text: tx('⏱ −{val} КД · МАКС', 'fxQuicken', { val: fmt(S.quicken) }), capped: true });
+  if (S.spikes > 0) activeEffects.push({ text: tx('🗡 Шипы {val}', 'fxSpikes', { val: fmt(S.spikes) }), capped: false });
 
   const effectsHtml = activeEffects.length
     ? activeEffects.map(fx => `<span class="stats-fx-chip${fx.capped ? ' is-capped' : ''}">${esc(fx.text)}</span>`).join('')
-    : '<span class="stats-fx-empty">Пока нет</span>';
+    : `<span class="stats-fx-empty">${esc(tx('Пока нет', 'fxEmpty'))}</span>`;
 
   const gearHtml = gear.map(it => {
     const keys = ITEM_KEYS.filter(key => itemValue(it, key) > 0);
@@ -296,49 +301,49 @@ export function renderCharacterSummary(panel) {
           const label = ITEM_STAT_SHORT[key] || def.name;
           return `<span class="gear-chip" title="${esc(def.desc)}">${def.icon} ${esc(label)} +${esc(itemNumber(key, itemValue(it, key)))}</span>`;
         }).join('')
-      : '<span class="gear-chip is-empty">без бонусов</span>';
+      : `<span class="gear-chip is-empty">${esc(tx('без бонусов', 'noBonuses'))}</span>`;
     return `<article class="gear-card">`
       + `<div class="gear-icon">${raidItemIcon(it.slot, it)}</div>`
       + `<div class="gear-main">`
-      + `<div class="gear-head"><span class="gear-slot">${esc(it.slotName)}</span><b class="gear-name">${esc(it.name)}</b></div>`
+      + `<div class="gear-head"><span class="gear-slot">${esc(localizedSlotName(it.slot, it.slotName))}</span><b class="gear-name">${esc(localizedItemName(it))}</b></div>`
       + `<div class="gear-chips">${chips}</div>`
       + `</div></article>`;
   }).join('');
 
   panel.innerHTML =
-    `<div class="stats-tabs" role="tablist" aria-label="Разделы свойств">`
-    + `<button type="button" class="stats-tab" role="tab" data-stats-tab="params" aria-selected="true">📊 Параметры</button>`
-    + `<button type="button" class="stats-tab" role="tab" data-stats-tab="gear" aria-selected="false">🛡 Снаряжение (${gear.length})</button>`
+    `<div class="stats-tabs" role="tablist" aria-label="${esc(tx('Разделы свойств', 'statsTabsAria'))}">`
+    + `<button type="button" class="stats-tab" role="tab" data-stats-tab="params" aria-selected="true">${esc(tx('📊 Параметры', 'statsTabParams'))}</button>`
+    + `<button type="button" class="stats-tab" role="tab" data-stats-tab="gear" aria-selected="false">${esc(tx('🛡 Снаряжение ({n})', 'statsTabGear', { n: gear.length }))}</button>`
     + `</div>`
     + `<div class="stats-pane" data-stats-pane="params">`
     + `<div class="stats-pilot-card">`
     + `<img class="stats-pilot-img" src="${pilotArtPath(race)}" alt="" draggable="false">`
     + `<div class="stats-pilot-info">`
-    + `<div class="stats-pilot-row"><span class="stats-pilot-label">Пилот</span><b>${esc(pilot.name)}</b></div>`
+    + `<div class="stats-pilot-row"><span class="stats-pilot-label">${esc(tx('Пилот', 'statsPilotLabel'))}</span><b>${esc(pilot.name)}</b></div>`
     + `<p class="stats-pilot-desc">${esc(pilot.desc)}</p>`
     + `<div class="stats-traits">`
-    + `<span class="stats-trait-chip is-perk"><b>Пассивы меха:</b> ${esc(perksText)}</span>`
-    + `<span class="stats-trait-chip is-flaw"><b>Изъяны меха:</b> ${esc(flawsText)}</span>`
-    + (runPilotAffinity() ? `<span class="stats-trait-chip"><b>Склонность:</b> ${esc(pilotAffinityDescription())}</span>` : '')
+    + `<span class="stats-trait-chip is-perk"><b>${esc(tx('Пассивы меха:', 'statsPerksLabel'))}</b> ${esc(perksText)}</span>`
+    + `<span class="stats-trait-chip is-flaw"><b>${esc(tx('Изъяны меха:', 'statsFlawsLabel'))}</b> ${esc(flawsText)}</span>`
+    + (runPilotAffinity() ? `<span class="stats-trait-chip"><b>${esc(tx('Склонность:', 'statsAffinityLabel'))}</b> ${esc(pilotAffinityDescription())}</span>` : '')
     + `</div></div></div>`
-    + `<div class="stats-section-label">Отдача 1 плитки</div>`
+    + `<div class="stats-section-label">${esc(tx('Отдача 1 плитки', 'statsYieldHeading'))}</div>`
     + `<div class="stats-grid-2">`
-    + `<div class="stats-tile${upMax ? ' is-capped' : ''}"><span>🛡 Щит</span><b>+${fmt(perShield())} бр.</b><small>полн. → ${upYield.toFixed(2)}/4 UP${upMax ? ' · МАКС' : ''}</small></div>`
-    + `<div class="stats-tile"><span>🧪 Зелье</span><b>+${fmt(HEAL_PER_POTION + st.luck)} HP</b><small>реген +${fmt(S.regen)}/ход</small></div>`
-    + `<div class="stats-tile${goldMax ? ' is-capped' : ''}"><span>🪙 Монета</span><div class="stats-val-row"><b>+${goldYield.toFixed(2)}</b>${goldMax ? capBadge : ''}</div><small>${goldMax ? 'лимит золота достигнут' : 'из 4.00 · золото в казну'}</small></div>`
-    + `<div class="stats-tile${xpMax ? ' is-capped' : ''}"><span>⭐ Враг</span><div class="stats-val-row"><b>+${xpYield.toFixed(2)}</b>${xpMax ? capBadge : ''}</div><small>${xpMax ? 'лимит опыта достигнут' : 'из 4.00 · опыт за убийство'}</small></div>`
+    + `<div class="stats-tile${upMax ? ' is-capped' : ''}"><span>${esc(tx('🛡 Щит', 'statsShieldLabel'))}</span><b>${esc(tx('+{val} бр.', 'statsShieldVal', { val: fmt(perShield()) }))}</b><small>${esc(tx('полн. → {yield}/4 UP{max}', 'statsShieldSub', { yield: upYield.toFixed(2), max: upMax ? ` · ${capWord}` : '' }))}</small></div>`
+    + `<div class="stats-tile"><span>${esc(tx('🧪 Зелье', 'statsPotionLabel'))}</span><b>${esc(tx('+{val} HP', 'statsPotionVal', { val: fmt(HEAL_PER_POTION + st.luck) }))}</b><small>${esc(tx('реген +{val}/ход', 'statsPotionSub', { val: fmt(S.regen) }))}</small></div>`
+    + `<div class="stats-tile${goldMax ? ' is-capped' : ''}"><span>${esc(tx('🪙 Монета', 'statsCoinLabel'))}</span><div class="stats-val-row"><b>+${goldYield.toFixed(2)}</b>${goldMax ? capBadge : ''}</div><small>${esc(goldMax ? tx('лимит золота достигнут', 'statsCoinSubMax') : tx('из 4.00 · золото в казну', 'statsCoinSub'))}</small></div>`
+    + `<div class="stats-tile${xpMax ? ' is-capped' : ''}"><span>${esc(tx('⭐ Враг', 'statsEnemyLabel'))}</span><div class="stats-val-row"><b>+${xpYield.toFixed(2)}</b>${xpMax ? capBadge : ''}</div><small>${esc(xpMax ? tx('лимит опыта достигнут', 'statsEnemySubMax') : tx('из 4.00 · опыт за убийство', 'statsEnemySub'))}</small></div>`
     + `</div>`
-    + `<div class="stats-section-label">Защита и эффекты</div>`
+    + `<div class="stats-section-label">${esc(tx('Защита и эффекты', 'statsDefenseHeading'))}</div>`
     + `<div class="stats-defense-row">`
-    + `<div class="stats-mini${pierceMax ? ' is-capped' : ''}"><span>🎯 Пробитие</span><div class="stats-val-row"><b>${piercePct}%</b>${pierceMax ? capBadge : ''}</div><small>${pierceMax ? 'лимит 95%' : 'макс. 95%'}</small></div>`
-    + `<div class="stats-mini${durMax ? ' is-capped' : ''}"><span>🧱 Стойкость</span><div class="stats-val-row"><b>${durPct}%</b>${durMax ? capBadge : ''}</div><small>${durMax ? 'лимит апгр.' : 'макс. 90%'}</small></div>`
-    + `<div class="stats-mini stats-mini-fx"><span>✨ Эффекты</span><div class="stats-fx-list">${effectsHtml}</div></div>`
+    + `<div class="stats-mini${pierceMax ? ' is-capped' : ''}"><span>${esc(tx('🎯 Пробитие', 'statsPierceLabel'))}</span><div class="stats-val-row"><b>${piercePct}%</b>${pierceMax ? capBadge : ''}</div><small>${esc(pierceMax ? tx('лимит 95%', 'statsPierceMax') : tx('макс. 95%', 'statsPierceSub'))}</small></div>`
+    + `<div class="stats-mini${durMax ? ' is-capped' : ''}"><span>${esc(tx('🧱 Стойкость', 'statsDurLabel'))}</span><div class="stats-val-row"><b>${durPct}%</b>${durMax ? capBadge : ''}</div><small>${esc(durMax ? tx('лимит апгр.', 'statsDurMax') : tx('макс. 90%', 'statsDurSub'))}</small></div>`
+    + `<div class="stats-mini stats-mini-fx"><span>${esc(tx('✨ Эффекты', 'statsFxLabel'))}</span><div class="stats-fx-list">${effectsHtml}</div></div>`
     + `</div>`
-    + `<div class="stats-core-bar" aria-label="Базовые характеристики">`
-    + `<div class="stats-core-cell"><span>Сила</span><b>${fmt(st.strength)}</b><small>ур. ${fmt(st.damage)}</small></div>`
-    + `<div class="stats-core-cell"><span>Точность</span><b>${fmt(st.dexterity)}</b><small>защ. ${fmt(st.defense)}</small></div>`
-    + `<div class="stats-core-cell"><span>Живучесть</span><b>${fmt(st.vitality)}</b><small>HP/зел.</small></div>`
-    + `<div class="stats-core-cell"><span>Удача</span><b>${fmt(st.luck)}</b><small>бон. ${fmt(st.charisma)}</small></div>`
+    + `<div class="stats-core-bar" aria-label="${esc(tx('Базовые характеристики', 'statsCoreAria'))}">`
+    + `<div class="stats-core-cell"><span>${esc(tx('Сила', 'statsCoreStr'))}</span><b>${fmt(st.strength)}</b><small>${esc(tx('ур. {val}', 'statsCoreDmgSub', { val: fmt(st.damage) }))}</small></div>`
+    + `<div class="stats-core-cell"><span>${esc(tx('Точность', 'statsCoreDex'))}</span><b>${fmt(st.dexterity)}</b><small>${esc(tx('защ. {val}', 'statsCoreDefSub', { val: fmt(st.defense) }))}</small></div>`
+    + `<div class="stats-core-cell"><span>${esc(tx('Живучесть', 'statsCoreVit'))}</span><b>${fmt(st.vitality)}</b><small>${esc(tx('HP/зел.', 'statsCoreVitSub'))}</small></div>`
+    + `<div class="stats-core-cell"><span>${esc(tx('Удача', 'statsCoreLck'))}</span><b>${fmt(st.luck)}</b><small>${esc(tx('бон. {val}', 'statsCoreBonSub', { val: fmt(st.charisma) }))}</small></div>`
     + `</div>`
     + `</div>`
     + `<div class="stats-pane" data-stats-pane="gear" hidden>`
@@ -412,7 +417,7 @@ export function itemModText(key, value) {
 }
 export function itemModsText(item) {
   const keys = ITEM_KEYS.filter(key => itemValue(item, key) > 0);
-  return keys.length ? keys.map(key => `${ITEM_STAT[key].name} +${itemNumber(key, itemValue(item, key))}`).join(' · ') : 'без бонусов';
+  return keys.length ? keys.map(key => `${ITEM_STAT[key].name} +${itemNumber(key, itemValue(item, key))}`).join(' · ') : tx('без бонусов', 'noBonuses');
 }
 export function itemChanges(old, next) {
   return ITEM_KEYS.filter(key => itemValue(old, key) !== itemValue(next, key)).map(key => {
@@ -426,7 +431,7 @@ export function resourceYield(total) { return 2 + Math.max(0, Math.min(2, total 
 export function initialEquipment() {
   return ITEM_SLOTS.map(slot => ({ slot: slot.id, slotName: slot.name, icon: slot.icon,
     appearance: slot.appearance[0], prefixAnchor: -1, displayPrefix: -1, suffixIndex: 0,
-    name: 'Стартовое: ' + slot.name.toLowerCase(),
+    name: tx('Стартовое: {slot}', 'starterItem', { slot: slot.name.toLowerCase() }),
     mods: slot.id === 'weapon' ? { weaponDamage: 2 } : slot.id === 'accessory'
       ? { maxHp: S.mode === 'pretzel' ? 0 : 10 }
       : { maxArmor: slot.id === 'armour' ? (hasFlaw('Slim') ? 1 : 2) : 1 } }));
@@ -2023,7 +2028,7 @@ export function raidItemIcon(slot, item) {
 }
 export function raidAchievementAvailable(id) { return !!ACHIEVEMENTS[id]; }
 
-export const RAID_MODE_INFO = Object.freeze({
+export const RAID_MODE_INFO = {
   classic: {
     short: 'Не оглядываясь',
     desc: '<b>Не оглядываясь:</b> классический бесконечный рейд — качайся, собирай снаряжение и заходи так далеко, как сможешь!',
@@ -2036,7 +2041,7 @@ export const RAID_MODE_INFO = Object.freeze({
     short: 'Крендель',
     desc: '<b>Крендель:</b> закручивай цепочку крест-накрест ✕ по диагонали — очки дают только за перекрёстки (100 HP).',
   },
-});
+};
 export function normaliseRaidMode(value) {
   return value === 'sprint' || value === 'pretzel' ? value : 'classic';
 }
@@ -2094,12 +2099,13 @@ export function preparedPilotAffinity(classId) {
   return Object.freeze({ element: level >= 2 && RAID_ELEMENTS.includes(choice) ? choice : null, level });
 }
 export function pilotAffinityDescription(affinity = runPilotAffinity()) {
-  if (!affinity) return 'Прежние правила: склонности нет; сохранённый рейд не меняется.';
-  if (!affinity.element) return 'Без склонности: по 25% каждой стихии, без бонуса и штрафа урона. Только этот рейд.';
+  if (!affinity) return tx('Прежние правила: склонности нет; сохранённый рейд не меняется.', 'affinityOldRules');
+  if (!affinity.element) return tx('Без склонности: по 25% каждой стихии, без бонуса и штрафа урона. Только этот рейд.', 'affinityNone');
   const own = RAID_REGIONS[affinity.element].element, counter = RAID_REGIONS[affinityCounterElement(affinity.element)].element;
-  return `${own}: 30%; ${counter}: 20%; остальные по 25%. `
-    + (affinity.level >= 3 ? `Урон плитками: ${own} +5%, ${counter} −5%.` : 'Урон без изменений; бонус и штраф открываются с уровня меха 3.')
-    + ' Только этот рейд; следующий выбор заново.';
+  const dmg = affinity.level >= 3
+    ? tx('Урон плитками: {own} +5%, {counter} −5%.', 'affinityDmgActive', { own, counter })
+    : tx('Урон без изменений; бонус и штраф открываются с уровня меха 3.', 'affinityDmgLocked');
+  return tx('{own}: 30%; {counter}: 20%; остальные по 25%. {dmg} Только этот рейд; следующий выбор заново.', 'affinityDesc', { own, counter, dmg });
 }
 export function pilotWeaponMultiplier(element) {
   const affinity = runPilotAffinity();
@@ -2144,7 +2150,7 @@ export function applyRaidRegion(region) {
   const regionScreen = document.getElementById('raid-region-screen');
   if (regionScreen) regionScreen.dataset.selectedRegion = region;
   const launchLabel = document.getElementById('region-launch-label');
-  if (launchLabel) launchLabel.textContent = 'В бой · ' + RAID_REGIONS[region].short;
+  if (launchLabel) launchLabel.textContent = tx('В бой · {short}', 'launchPrefix', { short: RAID_REGIONS[region].short });
   for (const node of document.querySelectorAll('[data-raid-region-title], [data-raid-region-caption]')) {
     const data = RAID_REGIONS[node.closest('#class-picker') ? region : current];
     node.textContent = node.hasAttribute('data-raid-region-title') ? data.title : data.index + ' / ' + data.short;

@@ -1,6 +1,7 @@
 // miniapp_preview/src/skills_flow.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, profileStorage, profileStorageCheck, telegramProfileId } from './profile_visuals.js';
+import { isEn, localizedItemName, tData, tx } from './i18n.js';
 import { BONUS_BASE_CHANCE, CELL_COUNT, CLASSES, CLASS_BY_ID, COLS, ELEMENTAL_COMBAT, GOLD_BOX_MAX, HEAL_PER_POTION, MAX_TROPHIES_PER_RUN, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILL_BY_ID, UPGRADE_BAR_MAX, applyRaidRegion, classLevelOf, clsRace, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, hasRetuneRules, initialEquipment, normaliseRaidMode, pilotAffinityDescription, preparedPilotAffinity, raidEmptyModuleIcon, raidModuleIcon, resourceYield, runPilotAffinity, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RETUNE_DRAFT, set_RUN_REGION, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, DRAINING_ARRIVALS, HISTORY_OPEN, MODE_BASES, NEW_RUN_REQUEST, RESOURCE_BATCH, RNG_SEEDS, RUN_ID, S, SAVE_CONFLICT, SAVE_TIMER, SCROLL_LABEL_TIMER, SKULL_IMAGES, achievementCombo, checkPromotionAchievement, el, hasPendingProgress, inc_RUN_ID, newGameState, newHistoryId, normalizeRunMode, ownsRunSlot, qs, qsa, queueAchievement, randInt, random, retryRunHistory, runSaveKeyForMode, saveRun, seedRandom, set_ACTION_TIMER, set_ACTIVE_SAVE_MODE, set_AFTER_ARRIVALS, set_DRAINING_ARRIVALS, set_FINISHED_RECORD, set_NEW_RUN_REQUEST, set_RESOURCE_BATCH, set_RUN_SAVE_BASE, set_S, set_SAVE_CONFLICT, set_SAVE_TIMER, set_SCHEDULED_STEP, set_SCROLL_LABEL_TIMER, set_SKULL_UID, syncClassAchievements, withWeaponElement } from './state_storage.js';
 import { closeRunHistory } from './cloud_api.js';
@@ -56,10 +57,10 @@ export function triggerHudPulse(node, cls, ms = 420) {
 }
 
 export function renderHUD() {
-  for (const node of qsa('[data-raid-combat-title]')) node.textContent = ELEMENTAL_COMBAT ? 'RAID / СТИХИИ' : 'RAID · МАГИЯ СТАЛИ';
+  for (const node of qsa('[data-raid-combat-title]')) node.textContent = ELEMENTAL_COMBAT ? tx('RAID / СТИХИИ', 'combatTitleElem') : tx('RAID · МАГИЯ СТАЛИ', 'combatTitleClassic');
   for (const node of qsa('[data-raid-combat-note]')) node.textContent = ELEMENTAL_COMBAT
-    ? 'Стихийный бой · ±25% каждого меча/стрелы; вторичные эффекты — как прежде.' + (runPilotAffinity()?.element ? ' ' + pilotAffinityDescription() : '')
-    : 'Классический бой · локация задаёт атмосферу и облик врагов.';
+    ? tx('Стихийный бой · ±25% каждого меча/стрелы; вторичные эффекты — как прежде.', 'combatNoteElem') + (runPilotAffinity()?.element ? ' ' + pilotAffinityDescription() : '')
+    : tx('Классический бой · локация задаёт атмосферу и облик врагов.', 'combatNoteClassic');
   const h = S.hero;
   const hpPct = Math.max(0, Math.min(100, h.hp / h.maxHp * 100));
   const armorPct = Math.max(0, Math.min(100, h.maxArmor > 0 ? h.armor / h.maxArmor * 100 : 0));
@@ -87,7 +88,7 @@ export function renderHUD() {
     if (mechArt.getAttribute('src') !== nextSrc) mechArt.setAttribute('src', nextSrc);
     mechArt.dataset.mechId = cls.id;
   }
-  if (el('hud-mech-name') && cls) el('hud-mech-name').textContent = `${cls.name} · Ур. ${h.level}`;
+  if (el('hud-mech-name') && cls) el('hud-mech-name').textContent = tx('{name} · Ур. {lv}', 'hudMechName', { name: cls.name, lv: h.level });
   const weaponImg = el('hud-weapon-art');
   if (weaponImg) syncRaidWeaponTexture(weaponImg);
   const weaponGlint = el('hud-weapon-glint');
@@ -102,7 +103,11 @@ export function renderHUD() {
   if (armorSlot) {
     armorSlot.dataset.empty = h.armor <= 0 ? '1' : '0';
     const shieldItem = S.equipment?.find(entry => entry.slot === 'shield');
-    armorSlot.title = `${shieldItem ? shieldItem.name : 'Щит'} · броня ${fmt(h.armor)} / ${fmt(h.maxArmor)}`;
+    armorSlot.title = tx('{name} · броня {cur} / {max}', 'hudArmorTitle', {
+      name: shieldItem ? localizedItemName(shieldItem) : tx('Щит', 'hudArmorDefault'),
+      cur: fmt(h.armor),
+      max: fmt(h.maxArmor),
+    });
   }
   const weapon = h.weaponDamage * (S.swordBoost > 0 ? 2 : 1);
   const baseDmg = baseDamage();
@@ -111,15 +116,18 @@ export function renderHUD() {
     weaponVal.textContent = fmt(weapon);
     weaponVal.classList.toggle('boosted', S.swordBoost > 0);
   }
-  if (el('hud-weapon-base')) el('hud-weapon-base').textContent = `+${fmt(baseDmg)} база`;
-  const dmgTitle = `Урон цепочки: база ${fmt(baseDmg)} + ${fmt(weapon)} за каждый меч; защита врага поглощает урон до HP.`
-    + (ELEMENTAL_COMBAT ? ' База нейтральна; вклад каждого меча/стрелы ×1,25 / ×1 / ×0,75 по стихии цели. Для босса — среднее двух множителей; округление один раз перед бронёй.' : ' Прежний забег: стихийных множителей нет.')
+  if (el('hud-weapon-base')) el('hud-weapon-base').textContent = tx('+{val} база', 'hudWeaponBase', { val: fmt(baseDmg) });
+  const weaponItem = S.equipment?.find(entry => entry.slot === 'weapon');
+  const dmgTitle = tx('{name} · Урон цепочки: база {base} + {weapon} за каждый меч; защита врага поглощает урон до HP.', 'hudWeaponTitle', {
+    name: weaponItem ? localizedItemName(weaponItem) : tx('Оружие', 'hudWeaponDefault'),
+    base: fmt(baseDmg),
+    weapon: fmt(weapon),
+  }) + (ELEMENTAL_COMBAT ? tx(' База нейтральна; вклад каждого меча/стрелы ×1,25 / ×1 / ×0,75 по стихии цели.', 'hudWeaponTitleElem') : '')
     + (runPilotAffinity()?.element ? ' ' + pilotAffinityDescription() : '');
   const weaponSlot = el('hud-weapon');
   if (weaponSlot) {
     weaponSlot.dataset.boosted = S.swordBoost > 0 ? '1' : '0';
-    const weaponItem = S.equipment?.find(entry => entry.slot === 'weapon');
-    weaponSlot.title = `${weaponItem ? weaponItem.name : 'Оружие'} · ${dmgTitle}`;
+    weaponSlot.title = dmgTitle;
   }
   const weaponKey = weaponImg ? weaponImg.dataset.weaponKey || '' : '';
   const shieldKey = shieldImg ? shieldImg.dataset.shieldKey || '' : '';
@@ -155,47 +163,52 @@ export function renderHUD() {
   };
   const damageLabel = el('dmg-text');
   if (damageLabel) {
-    damageLabel.textContent = `Меч ${fmt(weapon)} · база ${fmt(baseDmg)}`;
+    damageLabel.textContent = tx('Меч {weapon} · база {base}', 'hudDmgSr', { weapon: fmt(weapon), base: fmt(baseDmg) });
     damageLabel.title = dmgTitle;
   }
-  if (el('turn-text')) el('turn-text').textContent = S.mode === 'sprint' ? `ХОД ${S.turn}/100` : `ХОД ${S.turn}`;
+  if (el('turn-text')) el('turn-text').textContent = S.mode === 'sprint'
+    ? tx('ХОД {turn}/100', 'hudTurnSprint', { turn: S.turn })
+    : tx('ХОД {turn}', 'hudTurnClassic', { turn: S.turn });
   if (el('status-line')) {
     const score = runScore();
     S.score = score;
     el('status-line').textContent = S.mode === 'sprint'
-      ? `Спринт · Ход ${S.turn}/100 · Ур. ${h.level} · Очки ${score}`
+      ? tx('Спринт · Ход {turn}/100 · Ур. {lv} · Очки {score}', 'statusSprint', { turn: S.turn, lv: h.level, score })
       : S.mode === 'pretzel'
-        ? `Крендель · Ход ${S.turn} · Ур. ${h.level} · 🥨 ${score} оч.`
-        : `Ход ${S.turn} · Уровень ${h.level} · Очки ${score}`;
+        ? tx('Крендель · Ход {turn} · Ур. {lv} · 🥨 {score} оч.', 'statusPretzel', { turn: S.turn, lv: h.level, score })
+        : tx('Ход {turn} · Уровень {lv} · Очки {score}', 'statusClassic', { turn: S.turn, lv: h.level, score });
   }
   if (el('mode-badge')) {
-    const diffName = ['Лёгкий', 'Обычный', 'Сложный', 'Кошмар'][S.difficulty || 0];
+    const diffNames = tData(['Лёгкий', 'Обычный', 'Сложный', 'Кошмар'], 'diffNames');
+    const diffName = diffNames[S.difficulty || 0];
     el('mode-badge').textContent = S.mode === 'sprint'
-      ? `⚡ Спринт · ${Math.min(100, S.turn)}/100`
+      ? tx('⚡ Спринт · {turn}/100', 'modeBadgeSprint', { turn: Math.min(100, S.turn) })
       : S.mode === 'pretzel'
-        ? `🥨 Крендель · ${runScore()} оч.`
+        ? tx('🥨 Крендель · {score} оч.', 'modeBadgePretzel', { score: runScore() })
         : `RAID · ${diffName}`;
   }
-  if (el('chain-count')) el('chain-count').textContent = 'Цепь ' + (S.selected ? S.selected.length : 0);
+  if (el('chain-count')) el('chain-count').textContent = tx('Цепь {n}', 'chainCount', { n: S.selected ? S.selected.length : 0 });
   const trophyImg = el('hud-trophy-img');
   if (trophyImg && trophyImg.getAttribute('src') !== TROPHY_IMAGE) trophyImg.setAttribute('src', TROPHY_IMAGE);
   if (el('trophy-text')) {
     const onBoard = S.board.filter(cell => cell.type === 'trophy').length;
-    const fullText = onBoard ? 'на поле: ' + onBoard : S.difficulty === 0 ? 'не на лёгком'
-      : S.trophiesGenerated >= MAX_TROPHIES_PER_RUN ? 'лимит 3/3'
-      : !trophyEligible() ? 'рост закрыт'
-      : 'через ' + (S.mode === 'sprint' && S.trophyRemaining > 0 ? '≥' : '') + Math.max(1, S.trophyRemaining);
+    const prefix = S.mode === 'sprint' && S.trophyRemaining > 0 ? '≥' : '';
+    const fullText = onBoard ? tx('на поле: {n}', 'trophyOnBoard', { n: onBoard })
+      : S.difficulty === 0 ? tx('не на лёгком', 'trophyNotEasy')
+      : S.trophiesGenerated >= MAX_TROPHIES_PER_RUN ? tx('лимит 3/3', 'trophyLimit')
+      : !trophyEligible() ? tx('рост закрыт', 'trophyCapped')
+      : tx('через {prefix}{n}', 'trophyIn', { prefix, n: Math.max(1, S.trophyRemaining) });
     const compactText = onBoard ? '★' : S.difficulty === 0 ? '—'
       : S.trophiesGenerated >= MAX_TROPHIES_PER_RUN ? '3/3'
       : !trophyEligible() ? '✕'
-      : (S.mode === 'sprint' && S.trophyRemaining > 0 ? '≥' : '') + Math.max(1, S.trophyRemaining);
+      : prefix + Math.max(1, S.trophyRemaining);
     el('trophy-text').textContent = compactText;
-    const trophyTitle = `Трофей ${fullText}. Тап по трофею на поле — рост меха без хода врагов. Не больше 3 появлений за забег; интервал 20–30 переносится между забегами. На Лёгком трофеи не появляются.`;
+    const trophyTitle = tx('Трофей {status}. Тап по трофею на поле — рост меха без хода врагов. Не больше 3 появлений за забег; интервал 20–30 переносится между забегами. На Лёгком трофеи не появляются.', 'trophyTitle', { status: fullText });
     el('trophy-text').title = trophyTitle;
     const trophyBadge = el('hud-trophy');
     if (trophyBadge) {
       trophyBadge.title = trophyTitle;
-      trophyBadge.setAttribute('aria-label', `Трофей ${fullText}`);
+      trophyBadge.setAttribute('aria-label', tx('Трофей {status}', 'trophyAria', { status: fullText }));
       trophyBadge.classList.toggle('is-on-board', onBoard > 0);
     }
   }
@@ -219,8 +232,8 @@ export function renderSkills() {
       empty.className = 'skill empty';
       empty.dataset.slot = String(i);
       empty.disabled = true;
-      empty.innerHTML = `<span class="skill-icon skill-slot-empty" aria-hidden="true">${raidEmptyModuleIcon()}</span><span class="skill-name">пусто</span>`;
-      empty.title = 'Слот навыка откроется на уровне 2';
+      empty.innerHTML = `<span class="skill-icon skill-slot-empty" aria-hidden="true">${raidEmptyModuleIcon()}</span><span class="skill-name">${tx('пусто', 'skillEmpty')}</span>`;
+      empty.title = tx('Слот навыка откроется на уровне 2', 'skillEmptyTitle');
       row.appendChild(empty);
       continue;
     }
@@ -231,9 +244,12 @@ export function renderSkills() {
     btn.className = 'skill' + (left > 0 ? ' on-cd' : '');
     btn.dataset.slot = String(i); btn.dataset.skillId = skillId;
     if (skillId === 'retune') btn.disabled = !canActivateSkill(skillId) || left > 0;
-    btn.innerHTML = `<span class="skill-icon">${raidModuleIcon(skill.id)}</span><span class="skill-name">${skillId === 'retune' ? 'Перена<wbr>стройка' : skill.name}</span>${left > 0 ? `<span class="cd">${left}</span>` : (level > 1 ? `<span class="cd">ур.${level}</span>` : '')}`;
+    const displayName = skillId === 'retune' && !isEn() ? 'Перена<wbr>стройка' : skill.name;
+    btn.innerHTML = `<span class="skill-icon">${raidModuleIcon(skill.id)}</span><span class="skill-name">${displayName}</span>${left > 0 ? `<span class="cd">${left}</span>` : (level > 1 ? `<span class="cd">${tx('ур.{lv}', 'histSkillLv', { lv: level })}</span>` : '')}`;
     const duration = skillDuration(skillId);
-    btn.title = skill.desc + (duration > 0 ? ' · готовность: ' + (duration - left) + '/' + duration : ' · одноразовый') + (level > 1 ? ', уровень ' + level : '');
+    btn.title = skill.desc
+      + (duration > 0 ? tx(' · готовность: {cur}/{dur}', 'skillReady', { cur: duration - left, dur: duration }) : tx(' · одноразовый', 'skillOneShot'))
+      + (level > 1 ? tx(', уровень {lv}', 'skillLevelSuffix', { lv: level }) : '');
     btn.addEventListener('click', () => activateSkill(skillId));
     row.appendChild(btn);
   }
@@ -352,15 +368,15 @@ export function newGame(seed) {
   renderBoard();
   renderHUD();
   renderChainTip();
-  log('✦ Новый забег: ' + cls.name + ' спускается в рейд');
+  log(tx('✦ Новый забег: {name} спускается в рейд', 'logNewRun', { name: cls.name }));
   syncIntroMusic();
   if (saveRun()) saveRaidAppearance();
   if (seed === undefined && shouldAutoShowBeginnerGuide()) {
     openBeginnerGuide({ scene: 0, autoFirstRun: true });
   } else if (S.mode === 'sprint') {
-    flash('⚡ Спринт: продержись 100 ходов до победы! Ресурсы ×2, навыки сразу 5 ур.');
+    flash(tx('⚡ Спринт: продержись 100 ходов до победы! Ресурсы ×2, навыки сразу 5 ур.', 'flashSprintStart'));
   } else if (S.mode === 'pretzel') {
-    flash('🥨 Крендель: закручивай цепь крест-накрест ✕ по диагонали — очки дают за перекрёстки!');
+    flash(tx('🥨 Крендель: закручивай цепь крест-накрест ✕ по диагонали — очки дают за перекрёстки!', 'flashPretzelStart'));
   }
 }
 
@@ -500,8 +516,8 @@ export function renderRetuneTargets() {
   if (!draft) return;
   for (const node of qsa('[data-retune-element]')) node.setAttribute('aria-pressed', String(node.dataset.retuneElement === draft.element));
   el('retune-status').textContent = draft.element
-    ? RAID_REGIONS[draft.element].element + ' · выбрано ' + draft.selected.size + ' из 3. Отметь оружие на поле.'
-    : 'Выбери стихию, затем 1–3 целых незамороженных меча/стрелы.';
+    ? tx('{elem} · выбрано {n} из 3. Отметь оружие на поле.', 'retuneSelected', { elem: RAID_REGIONS[draft.element].element, n: draft.selected.size })
+    : tx('Выбери стихию, затем 1–3 целых незамороженных меча/стрелы.', 'retunePrompt');
   el('retune-apply').disabled = !draft.selected.size;
 }
 export function closeRetune(focus = true) {
@@ -599,12 +615,12 @@ export function fireBreathOnSkill() {
       target.stunned = false;
       target.fireDamage = (target.burn ? target.fireDamage || 0 : 0) + baseDamage();
       target.burn = true; target.fireSafe = true;
-      flash('🔥 Дыхание дракона: «' + targetArtName(target) + '» подожжен');
+      flash(tx('🔥 Дыхание дракона: «{target}» подожжен', 'flashDragonBreath', { target: targetArtName(target) }));
     }
   }
 }
 
-export function targetArtName(s) { return s && s.boss ? 'босс' : 'враг'; }
+export function targetArtName(s) { return s && s.boss ? tx('босс', 'targetBoss') : tx('враг', 'targetEnemy'); }
 
 // --- helpers for native skills -------------------------------------------
 export function swordWeight(cell) {
@@ -664,7 +680,7 @@ export function hitSkullAt(idx, amount, opts) {
     const defence = skull.def;
     const dmg = damageSkull(skull, amount, opts);
     flashOn(idx, -dmg, 'hurt', 'HP');
-    flashOn(idx, skull.def - defence, 'armor', 'брони');
+    flashOn(idx, skull.def - defence, 'armor', tx('брони', 'floatArmor'));
     if (skull.hp > 0) { queueCombatHaptic('hit'); return false; }
     if (skull.type === 32) {
       // AttackSkull transforms Lich; collection/poison are different paths.
@@ -725,7 +741,7 @@ export function applySkill(id) {
 
   if (id === 'steal') {
     activateTurnFlag('stealActive');
-    flash('🦊 Воровство: атаки врагов в этом ходу приносят золото');
+    flash(tx('🦊 Воровство: атаки врагов в этом ходу приносят золото', 'flashSteal'));
   } else if (id === 'freeze') {
     let frozen = 0;
     for (let i = 0; i < CELL_COUNT; i++) {
@@ -737,7 +753,7 @@ export function applySkill(id) {
         frozen++;
       }
     }
-    flash('❄ Заморожено врагов: ' + frozen);
+    flash(tx('❄ Заморожено врагов: {n}', 'flashFreeze', { n: frozen }));
   } else if (id === 'heal') {
     const idxs = [];
     for (let i = 0; i < CELL_COUNT; i++) {
@@ -746,7 +762,7 @@ export function applySkill(id) {
     }
     collectIndices(idxs, { noSkulls: true, skipAcid: true, skipMana: true });
     if (idxs.length) audioPotionChain();
-    flash('❤ Собрано обычных зелий: ' + idxs.length);
+    flash(tx('❤ Собрано обычных зелий: {n}', 'flashHeal', { n: idxs.length }));
   } else if (id === 'repair') {
     const idxs = [];
     for (let i = 0; i < CELL_COUNT; i++) {
@@ -755,23 +771,23 @@ export function applySkill(id) {
     }
     collectIndices(idxs, { noSkulls: true });
     if (idxs.length) audioShieldChain();
-    flash('⚒ Собрано щитов: ' + idxs.length + ' — ремонт или UP');
+    flash(tx('⚒ Собрано щитов: {n} — ремонт или UP', 'flashRepair', { n: idxs.length }));
   } else if (id === 'counter') {
     S.counterattack = 1;
-    flash('↩ Контратака: враги бьют себя вместо героя');
+    flash(tx('↩ Контратака: враги бьют себя вместо героя', 'flashCounter'));
   } else if (id === 'shatter') {
     let n = 0;
     for (let i = 0; i < CELL_COUNT; i++) {
       const c = S.board[i];
       if (c && c.type === 'skull' && c.skull && !c.skull.special && !c.skull.boss) {
-        flashOn(i, -c.skull.def, 'armor', 'брони');
+        flashOn(i, -c.skull.def, 'armor', tx('брони', 'floatArmor'));
         flashOn(i, Math.min(c.skull.atk, 1) - c.skull.atk, 'buff', '⚔');
         c.skull.def = 0;
         c.skull.atk = Math.min(c.skull.atk, 1);
         n++;
       }
     }
-    flash('💥 Раскол: ослаблено обычных врагов — ' + n);
+    flash(tx('💥 Раскол: ослаблено обычных врагов — {n}', 'flashShatter', { n }));
   } else if (id === 'goldtouch') {
     let n = 0;
     for (let i = 0; i < CELL_COUNT; i++) {
@@ -779,7 +795,7 @@ export function applySkill(id) {
       // Original ConvertTiles skips arrows and special/boss skulls.
       if (c && c.type === 'sword' && !c.arrow) { S.board[i] = { type: 'coin' }; n++; }
     }
-    flash('🪙 Золотое касание: мечей → монет ' + n);
+    flash(tx('🪙 Золотое касание: мечей → монет {n}', 'flashGoldtouch', { n }));
   } else if (id === 'teleport') {
     if (S.board.some(cell => cell.type === 'skull' && (cell.skull.special || cell.skull.boss))) queueAchievement(65, 1);
     for (let i = 0; i < CELL_COUNT; i++) {
@@ -788,14 +804,14 @@ export function applySkill(id) {
       S.board[i] = S.forceCoins > 0 ? { type: 'coin' } : createNewTile({ exclude: 'skull' });
     }
     fillAfterConversion();
-    flash('✦ Телепорт: новая комната без врагов');
+    flash(tx('✦ Телепорт: новая комната без врагов', 'flashTeleport'));
   } else if (id === 'explosive') {
     let n = 0;
     for (let i = 0; i < CELL_COUNT; i++) {
       const c = S.board[i];
       if (c && c.type === 'potion' && !c.acid && !c.mana) { c.explosive = true; n++; }
     }
-    flash('🧨 Взрывных зелий: ' + n);
+    flash(tx('🧨 Взрывных зелий: {n}', 'flashExplosive', { n }));
   } else if (id === 'elixir') {
     const idxs = columnSlots().filter(i => {
       const cell = S.board[i];
@@ -803,10 +819,10 @@ export function applySkill(id) {
     });
     collectIndices(idxs, { noSkulls: true, rewardType: 'xp' });
     if (idxs.length) audioPotionChain();
-    flash('⚗ Эликсир: ' + idxs.length + ' обычных зелий → токены XP');
+    flash(tx('⚗ Эликсир: {n} обычных зелий → токены XP', 'flashElixir', { n: idxs.length }));
   } else if (id === 'enchant') {
     requestRewardMenu('armor');
-    flash('🛠 Апгрейд: выбери улучшение');
+    flash(tx('🛠 Апгрейд: выбери улучшение', 'flashEnchant'));
   } else if (id === 'slash') {
     achievementCombo(1);
     S.slashCombo = 1;
@@ -818,7 +834,7 @@ export function applySkill(id) {
         if (c && c.type !== 'skull') idxs.push(i);
       }
       achievementCombo(8);
-      flash('🗡 Рассечение + Хлобысь!: собрана вся доска');
+      flash(tx('🗡 Рассечение + Хлобысь!: собрана вся доска', 'flashSlashCombo'));
     } else {
       const r = randInt(0, ROWS - 1, 5);
       idxs = [];
@@ -826,7 +842,7 @@ export function applySkill(id) {
         const i = r * COLS + c;
         if (S.board[i]) idxs.push(i);
       }
-      flash('🗡 Рассечение: строка ' + (r + 1));
+      flash(tx('🗡 Рассечение: строка {row}', 'flashSlashRow', { row: r + 1 }));
     }
     if (!S.hackCombo && idxs.filter(i => S.board[i]?.type === 'skull' && !S.board[i].skull.special && !S.board[i].skull.boss).length === 6) queueAchievement(60);
     collectIndices(idxs, { skipAcid: true });
@@ -838,14 +854,14 @@ export function applySkill(id) {
     }
     collectIndices(idxs, { noSkulls: true });
     if (idxs.length) audioCoinChain();
-    flash('💎 Это всё моё!: собрано монет ' + idxs.length);
+    flash(tx('💎 Это всё моё!: собрано монет {n}', 'flashTreasure', { n: idxs.length }));
   } else if (id === 'scavenge') {
     let n = 0;
     for (let i = 0; i < CELL_COUNT; i++) {
       const c = S.board[i];
       if (c && c.type === 'sword' && !c.arrow) { S.board[i] = { type: 'shield' }; n++; }
     }
-    flash('🛡 Черепаха!: мечей → щитов ' + n);
+    flash(tx('🛡 Черепаха!: мечей → щитов {n}', 'flashScavenge', { n }));
   } else if (id === 'disarm') {
     let n = 0;
     for (let i = 0; i < CELL_COUNT; i++) {
@@ -855,7 +871,7 @@ export function applySkill(id) {
         n++;
       }
     }
-    flash('⚔ Сдать оружие!: врагов → мечи ' + n);
+    flash(tx('⚔ Сдать оружие!: врагов → мечи {n}', 'flashDisarm', { n }));
   } else if (id === 'dazzle') {
     let n = 0;
     // Original ConvertTiles: skipping special tiles only; coins are not special.
@@ -863,22 +879,22 @@ export function applySkill(id) {
       const c = S.board[i];
       if (c && c.type === 'coin') { S.board[i] = withWeaponElement({ type: 'sword' }); n++; }
     }
-    flash('✦ Военный налог: монет → мечей ' + n);
+    flash(tx('✦ Военный налог: монет → мечей {n}', 'flashDazzle', { n }));
   } else if (id === 'boostdmg') {
     activateTurnFlag('swordBoost');
-    flash('⚔ Усиление урона: оружие ×2 в этом ходу');
+    flash(tx('⚔ Усиление урона: оружие ×2 в этом ходу', 'flashBoostDmg'));
   } else if (id === 'boostgold') {
     activateTurnFlag('coinBoost');
-    flash('🪙 Усиление золота: золото ×2 в этом ходу');
+    flash(tx('🪙 Усиление золота: золото ×2 в этом ходу', 'flashBoostGold'));
   } else if (id === 'boosthealth') {
     activateTurnFlag('potionBoost');
-    flash('❤ Усиление лечения: зелья ×2 в этом ходу');
+    flash(tx('❤ Усиление лечения: зелья ×2 в этом ходу', 'flashBoostHealth'));
   } else if (id === 'boostarmour') {
     activateTurnFlag('shieldBoost');
-    flash('🛡 Усиление брони: щиты и апгрейд ×2 в этом ходу');
+    flash(tx('🛡 Усиление брони: щиты и апгрейд ×2 в этом ходу', 'flashBoostArmour'));
   } else if (id === 'exorcise') {
     const idxs = liveSkullIndices(true).filter(i => S.board[i].skull.special || S.board[i].skull.boss);
-    if (idxs.length === 0) { flash('✝ Нет особых врагов'); return; }
+    if (idxs.length === 0) { flash(tx('{icon} Нет особых врагов', 'flashNoSpecials', { icon: '✝' })); return; }
     const i = idxs[randInt(0, idxs.length - 1, 5)];
     const s = S.board[i].skull;
     s.special = false;
@@ -887,20 +903,20 @@ export function applySkill(id) {
     // Same enemy keeps its primary assignment; only a boss has two elements.
     if (ELEMENTAL_COMBAT) delete s.secondaryElement;
     s.maxHp = Math.max(1, s.maxHp);
-    flash('✝ Разжаловать!: особый враг стал обычным');
+    flash(tx('✝ Разжаловать!: особый враг стал обычным', 'flashExorcise'));
   } else if (id === 'banish') {
     const idxs = liveSkullIndices(true).filter(i => S.board[i].skull.special || S.board[i].skull.boss);
-    if (idxs.length === 0) { flash('☄ Нет особых врагов'); return; }
+    if (idxs.length === 0) { flash(tx('{icon} Нет особых врагов', 'flashNoSpecials', { icon: '☄' })); return; }
     const i = idxs[randInt(0, idxs.length - 1, 5)];
     S.board[i] = { type: 'empty' };
-    flash('☄ Изгнать!: особый враг вышвырнут без награды');
+    flash(tx('☄ Изгнать!: особый враг вышвырнут без награды', 'flashBanish'));
     compactBoardAndRefill();
   } else if (id === 'trap') {
     activateTurnFlag('oneHealthSkulls');
-    flash('🕸 Ловушка: новые враги появятся с 1 HP');
+    flash(tx('🕸 Ловушка: новые враги появятся с 1 HP', 'flashTrap'));
   } else if (id === 'biggame') {
     const idxs = liveSkullIndices(false).filter(i => !S.board[i].skull.special && !S.board[i].skull.boss);
-    if (idxs.length === 0) { flash('👹 Нет обычных врагов'); return; }
+    if (idxs.length === 0) { flash(tx('👹 Нет обычных врагов', 'flashNoRegulars')); return; }
     const i = idxs[randInt(0, idxs.length - 1, 5)];
     const cell = S.board[i];
     const old = cell.skull;
@@ -912,20 +928,20 @@ export function applySkill(id) {
     fresh.enteredTurn = old && old.enteredTurn != null ? old.enteredTurn : S.turn;
     S.board[i] = { type: 'skull', skull: fresh };
     checkPromotionAchievement();
-    flash('👹 Крупная дичь: обычный враг стал особым');
+    flash(tx('👹 Крупная дичь: обычный враг стал особым', 'flashBigGame'));
   } else if (id === 'chamber') {
     activateTurnFlag('forceCoins');
-    flash('🪙 Джекпот: новые клетки станут монетами');
+    flash(tx('🪙 Джекпот: новые клетки станут монетами', 'flashChamber'));
   } else if (id === 'magicsword') {
     const idxs = [];
     for (let i = 0; i < CELL_COUNT; i++) {
       const c = S.board[i];
       if (c && c.type === 'sword' && !c.magicSword) idxs.push(i);
     }
-    if (idxs.length === 0) { flash('✨ Нет подходящих мечей'); return; }
+    if (idxs.length === 0) { flash(tx('✨ Нет подходящих мечей', 'flashNoSwords')); return; }
     const i = idxs[randInt(0, idxs.length - 1, 5)];
     S.board[i].magicSword = true;
-    flash('✨ Магический меч: случайный меч бьёт как 5');
+    flash(tx('✨ Магический меч: случайный меч бьёт как 5', 'flashMagicSword'));
   } else if (id === 'earthquake') {
     for (let k = 0; k < 36; k++) {
       const a = randInt(0, CELL_COUNT - 1, 5), b = randInt(0, CELL_COUNT - 1, 5);
@@ -933,13 +949,13 @@ export function applySkill(id) {
       const tmp = S.board[a]; S.board[a] = S.board[b]; S.board[b] = tmp;
     }
     fillAfterConversion();
-    flash('🌋 Землетрясение: поле перемешано');
+    flash(tx('🌋 Землетрясение: поле перемешано', 'flashEarthquake'));
   } else if (id === 'explosivearmour') {
     const amount = Math.max(0, S.hero.armor) * 2;
     let hit = 0;
     // Original Explosive Armour: AttackSkull(armour × 2) — defence still applies.
     liveSkullIndices(true).forEach(i => { if (hitSkullAt(i, amount)) hit++; });
-    flash('🛡 Взрывная броня: ' + amount + ' урона по всем врагам');
+    flash(tx('🛡 Взрывная броня: {n} урона по всем врагам', 'flashExplosiveArmour', { n: amount }));
   } else if (id === 'fireball') {
     achievementCombo(2);
     // Original Fireball draws both coordinates in 1..4 and collects the whole
@@ -954,14 +970,14 @@ export function applySkill(id) {
       }
     }
     collectIndices(idxs, { skipAcid: true });
-    flash('🔥 Огненный шар: область 3×3');
+    flash(tx('🔥 Огненный шар: область 3×3', 'flashFireball'));
   } else if (id === 'mana') {
     let n = 0;
     for (let i = 0; i < CELL_COUNT; i++) {
       const c = S.board[i];
       if (c && c.type === 'potion' && !c.acid) { c.mana = true; n++; }
     }
-    flash('🔹 Зелья маны: ' + n);
+    flash(tx('🔹 Зелья маны: {n}', 'flashMana', { n }));
   } else if (id === 'hack') {
     let idxs;
     if (S.slashCombo > 0) {
@@ -971,7 +987,7 @@ export function applySkill(id) {
         if (c && c.type !== 'skull') idxs.push(i);
       }
       achievementCombo(8);
-      flash('🪓 Хлобысь! + Рассечение: собрана вся доска');
+      flash(tx('🪓 Хлобысь! + Рассечение: собрана вся доска', 'flashHackCombo'));
     } else {
       S.hackCombo = 1;
       const col = randInt(0, COLS - 1, 5);
@@ -980,7 +996,7 @@ export function applySkill(id) {
         const i = r * COLS + col;
         if (S.board[i] && S.board[i].type !== 'skull') idxs.push(i);
       }
-      flash('🪓 Хлобысь!: столбец ' + (col + 1) + ' → мечи');
+      flash(tx('🪓 Хлобысь!: столбец {col} → мечи', 'flashHackCol', { col: col + 1 }));
       idxs.forEach(i => { S.board[i] = withWeaponElement({ type: 'sword' }, S.board[i]); });
       return;
     }
@@ -997,7 +1013,7 @@ export function applySkill(id) {
       if (idxs.length > 0) {
         const pick = idxs[randInt(0, idxs.length - 1, 5)];
         S.board[pick] = { type: 'chain' };
-        flash('⚡🌀 Шок + Благоговение: создана цепная клетка');
+        flash(tx('⚡🌀 Шок + Благоговение: создана цепная клетка', 'flashShockAweCombo'));
       }
       return;
     }
@@ -1016,14 +1032,14 @@ export function applySkill(id) {
     if (collectedTypes.has('shield')) audioShieldChain();
     if (collectedTypes.has('coin')) audioCoinChain();
     if (collectedTypes.has('potion')) audioPotionChain();
-    flash((id === 'shock' ? '⚡ Шок' : '🌀 Благоговение') + ': собрано клеток ' + idxs.length);
+    flash(id === 'shock' ? tx('⚡ Шок: собрано клеток {n}', 'flashShockCollect', { n: idxs.length }) : tx('🌀 Благоговение: собрано клеток {n}', 'flashAweCollect', { n: idxs.length }));
   } else if (id === 'berserk') {
     activateTurnFlag('berserkActive');
-    flash('🪓 БЕРСЕРК: HP за убийства этого хода');
+    flash(tx('🪓 БЕРСЕРК: HP за убийства этого хода', 'flashBerserk'));
   } else if (id === 'rune') {
     activateTurnFlag('runeActive');
     S.runeUsedThisTurn = 0;
-    flash('🔮 РУНА: замкни 4+ узла — соберутся ресурсы и обычные враги внутри');
+    flash(tx('🔮 РУНА: замкни 4+ узла — соберутся ресурсы и обычные враги внутри', 'flashRune'));
   } else if (id === 'haste') {
     // Original Haste (skill 39) = CreateChain: up to 10 tries to turn a
     // random non-special cell into a wildcard chain tile.
@@ -1038,7 +1054,7 @@ export function applySkill(id) {
       S.board[idx] = { type: 'chain' };
       placed = true;
     }
-    flash(placed ? '🗡 СПЕШКА: создана цепная клетка (подходит к любому типу)' : '🗡 СПЕШКА: некуда поставить цепную клетку');
+    flash(placed ? tx('🗡 СПЕШКА: создана цепная клетка (подходит к любому типу)', 'flashHastePlaced') : tx('🗡 СПЕШКА: некуда поставить цепную клетку', 'flashHasteNoRoom'));
   } else if (id === 'greed') {
     let killed = 0;
     const coinCells = [];
@@ -1060,10 +1076,10 @@ export function applySkill(id) {
         }
       }
     });
-    flash('🗡 Жадность: убрано ' + killed + ' обычных врагов без награды');
+    flash(tx('🗡 Жадность: убрано {n} обычных врагов без награды', 'flashGreed', { n: killed }));
   } else if (id === 'laststand') {
     activateTurnFlag('lastStand');
-    flash('🛡 Последний рубеж готов: смерть → полное HP');
+    flash(tx('🛡 Последний рубеж готов: смерть → полное HP', 'flashLastStand'));
   } else if (id === 'wish') {
     achievementCombo(8);
     if (liveSkullIndices(false).length >= 20) queueAchievement(64);
@@ -1077,7 +1093,7 @@ export function applySkill(id) {
     if (!S.usedSkillIds) S.usedSkillIds = {};
     S.usedSkillIds.wish = true;
     S.skills = S.skills.filter(sid => sid !== 'wish');
-    flash('✨ ЖЕЛАНИЕ: собрана доска, кроме особых и боссов');
+    flash(tx('✨ ЖЕЛАНИЕ: собрана доска, кроме особых и боссов', 'flashWish'));
   } else if (id === 'masochism') {
     S.achievementRun.masochism = true;
     let skullCount = 0;
@@ -1090,14 +1106,14 @@ export function applySkill(id) {
         skullCount++;
       }
     }
-    flash('🏴 Мазохизм: ' + skullCount + ' монет → враги');
+    flash(tx('🏴 Мазохизм: {n} монет → враги', 'flashMasochism', { n: skullCount }));
   } else if (id === 'volley') {
     let converted = 0;
     for (let i = 0; i < CELL_COUNT; i++) {
       const cell = S.board[i];
       if (cell && cell.type === 'sword') { S.board[i] = withWeaponElement({ type: 'arrow' }, cell); converted++; }
     }
-    flash('🏹 Навесом!: ' + converted + ' мечей → стрелы');
+    flash(tx('🏹 Навесом!: {n} мечей → стрелы', 'flashVolley', { n: converted }));
   } else if (id === 'charge') {
     achievementCombo(4);
     const idxs = [];
@@ -1109,7 +1125,7 @@ export function applySkill(id) {
       }
     }
     collectIndices(idxs, { skipAcid: true });
-    flash('⚔ Рывок: собран край поля');
+    flash(tx('⚔ Рывок: собран край поля', 'flashCharge'));
   }
 }
 
@@ -1138,7 +1154,7 @@ export function registerSkullEnd(s, slot) {
   if (clsRace() === 'Changeling' && S.skills.length > 0) {
     const pick = S.skills[randInt(0, S.skills.length - 1, 5)];
     S.skillCooldowns[pick] = 0;
-    flash('🔮 Хоть шерсти клок...: навык «' + (SKILL_BY_ID[pick] ? SKILL_BY_ID[pick].name : pick) + '» заряжен!');
+    flash(tx('🔮 Хоть шерсти клок...: навык «{skill}» заряжен!', 'flashTacticianProc', { skill: SKILL_BY_ID[pick] ? SKILL_BY_ID[pick].name : pick }));
   }
 }
 
@@ -1215,7 +1231,7 @@ export function runContinuation(next) {
   if (next.phase === 'end-turn') { endEnemyTurn(); return; }
   if (next.phase === 'chain') {
     const result = next.result;
-    if (result.xpGained > 0 || result.goldGained > 0) log(`⚔ +${result.xpGained} XP · +${result.goldGained} золота · убийств ${result.kills}`);
+    if (result.xpGained > 0 || result.goldGained > 0) log(tx('⚔ +{xp} XP · +{gold} золота · убийств {kills}', 'logChainGain', { xp: result.xpGained, gold: result.goldGained, kills: result.kills }));
     if (next.committed) {
       const enemyDelay = LAST_BOARD_ANIM_END > 0 ? Math.max(550, Math.round(LAST_BOARD_ANIM_END + 90)) : 550;
       set_LAST_BOARD_ANIM_END(0);
@@ -1223,7 +1239,7 @@ export function runContinuation(next) {
       return;
     }
   } else if (next.phase === 'ready' && !hasLegalChain(S.board)) {
-    ensureChainable(); log('♻ Нет ходов — поле перемешано');
+    ensureChainable(); log(tx('♻ Нет ходов — поле перемешано', 'logShuffle'));
   }
   S.resolving = false;
   renderBoard(); renderHUD();
@@ -1351,7 +1367,7 @@ export function addResource(token, state) {
       const before = state.skillCooldowns[skillId] || 0;
       state.skillCooldowns[skillId] = Math.max(0, before - 1);
       result.manaCollected = before - state.skillCooldowns[skillId];
-      if (state === S) floatOn(-result.manaCollected, 'mana', `.skill[data-slot="${token.skillSlot}"]`, 'КД');
+      if (state === S) floatOn(-result.manaCollected, 'mana', `.skill[data-slot="${token.skillSlot}"]`, tx('КД', 'floatCd'));
       return result;
     }
     const amount = HEAL_PER_POTION + hero.stats.luck;
@@ -1394,9 +1410,9 @@ export function addResource(token, state) {
   }
   if (state === S) {
     if (token.type === 'potion') floatOn(result.healGained, 'heal', '#hud-hp', 'HP');
-    floatOn(result.armorGained, 'armor', '#hud-armor', 'брони');
+    floatOn(result.armorGained, 'armor', '#hud-armor', tx('брони', 'floatArmor'));
     floatOn(result.xpGained, 'xp', '#hud-xp', 'XP');
-    floatOn(result.goldGained, 'gold', '#hud-gold', 'золота');
+    floatOn(result.goldGained, 'gold', '#hud-gold', tx('золота', 'floatGold'));
     floatOn(result.upGained, 'upgrade', '#hud-upgrade', 'UP');
   }
   return result;
@@ -1417,7 +1433,7 @@ export function heal(amount) {
 export function repair(amount) {
   const before = S.hero.armor;
   S.hero.armor = Math.min(S.hero.maxArmor, S.hero.armor + amount);
-  floatOn(S.hero.armor - before, 'armor', '#hud-armor', 'брони');
+  floatOn(S.hero.armor - before, 'armor', '#hud-armor', tx('брони', 'floatArmor'));
 }
 
 export function flash(msg) {
