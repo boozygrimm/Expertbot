@@ -1920,7 +1920,7 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .picker-visual-tool > summary::-webkit-details-marker { display:none; }
 .picker-visual-tool > summary > span { display:block; }
 .picker-visual-panel {
-  position:absolute; z-index:30; top:calc(100% + 8px); right:0; width:min(270px,calc(100vw - 28px));
+  position:absolute; z-index:30; top:calc(100% + 8px); right:0; width:min(284px,calc(100vw - 24px));
   padding:12px; border:1px solid #c5b47a9c; border-radius:16px; color:#e9eadb; background:linear-gradient(165deg,#0f2623f7,#081715fa);
   box-shadow:0 16px 40px #000b;
 }
@@ -2436,11 +2436,12 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .visual-settings .haptics-preference, .game-settings-card .haptics-combat-settings { margin:0; padding:0; border:0; }
 .visual-settings .haptics-preference legend, .game-settings-card .haptics-combat-settings legend { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); }
 .haptics-row { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:62px; padding:5px 0; border-bottom:1px solid #b6c1a31f; }
-.haptics-title { color:#e8ebd9; font-size:14px; }
-.haptics-segments, .haptics-combat-settings .haptics-segments { flex:none; display:grid; grid-template-columns:repeat(3,1fr); position:relative; width:132px; max-width:none; margin:0; overflow:visible; border:0; background:transparent; }
-.haptics-segments::before { content:''; position:absolute; top:10px; left:3px; right:3px; height:24px; border:1px solid #91aa8f80; border-radius:999px; background:#071f20; pointer-events:none; }
+.haptics-title { color:#e8ebd9; font-size:14px; white-space:nowrap; }
+.haptics-segments, .haptics-combat-settings .haptics-segments { flex:none; display:grid; grid-template-columns:1fr 1.45fr 1fr; position:relative; width:168px; max-width:none; margin:0; overflow:visible; border:0; background:transparent; }
+.haptics-segments::before { content:''; position:absolute; top:10px; left:6px; right:6px; height:24px; border:1px solid #91aa8f80; border-radius:999px; background:#071f20; pointer-events:none; }
 .haptics-segments:has(input[value="important"]:checked)::before, .haptics-segments:has(input[value="all"]:checked)::before { background:#c5ba86; border-color:#e0d19e; }
-.visual-settings .haptics-segments label, .game-settings-card .haptics-segments label { position:relative; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:0; min-width:0; min-height:54px; padding:0; border:0; background:transparent; color:#d9e4d1; font-size:9px; font-weight:400; cursor:pointer; }
+.visual-settings .haptics-segments label, .game-settings-card .haptics-segments label { position:relative; display:flex; flex-direction:column; justify-content:flex-start; align-items:center; gap:0; min-width:0; min-height:56px; padding:38px 0 2px; border:0; background:transparent; color:#d9e4d1; font-size:9.5px; line-height:1.15; font-weight:400; overflow-wrap:normal; word-break:normal; cursor:pointer; }
+.haptics-segments label span { white-space:nowrap; line-height:1.15; }
 .haptics-segments label:has(input[value="off"]) { order:0; }
 .haptics-segments label:has(input[value="important"]) { order:1; }
 .haptics-segments label:has(input[value="all"]) { order:2; }
@@ -4291,9 +4292,9 @@ html[data-raid-motion="off"] .guide-tile {
 .menu-haptics .haptics-segments {
   flex: none;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: 1fr 1.45fr 1fr;
   position: relative;
-  width: 150px;
+  width: 168px;
   max-width: none;
   margin: 0;
   overflow: visible;
@@ -4304,8 +4305,8 @@ html[data-raid-motion="off"] .guide-tile {
   content: '';
   position: absolute;
   top: 4px;
-  left: 3px;
-  right: 3px;
+  left: 6px;
+  right: 6px;
   height: 22px;
   border: 1px solid #91aa8f80;
   border-radius: 999px;
@@ -4321,18 +4322,21 @@ html[data-raid-motion="off"] .guide-tile {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: center;
   gap: 0;
   min-width: 0;
-  min-height: 44px;
-  padding: 0;
+  min-height: 46px;
+  padding: 30px 0 2px;
   border: 0;
   border-left: 0;
   background: transparent;
   color: #d9e4d1;
   font-size: 9.5px;
+  line-height: 1.15;
   font-weight: 400;
+  overflow-wrap: normal;
+  word-break: normal;
   cursor: pointer;
 }
 .menu-haptics .haptics-segments label + label {
@@ -6081,6 +6085,7 @@ html[data-raid-motion="off"] .guide-tile {
 
 /* Accordion cards */
 .ce-acc {
+  flex: 0 0 auto;
   border-radius: 13px;
   border: 1px solid rgba(114, 152, 130, 0.36);
   background: linear-gradient(160deg, rgba(20, 47, 43, 0.88), rgba(10, 27, 28, 0.94));
@@ -6340,60 +6345,238 @@ html[data-raid-motion="off"] .guide-tile {
   font: 500 11px/1.25 system-ui, sans-serif;
   color: #93aba0;
 }
-.ce-fixed-grid,
-.ce-pair-selects {
+.ce-trait-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.ce-trait-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 8px 9px;
+  border-radius: 11px;
+  border: 1px solid rgba(140, 178, 156, 0.32);
+  background: linear-gradient(165deg, rgba(18, 44, 40, 0.94), rgba(7, 22, 23, 0.96));
+  box-shadow: inset 0 1px 0 rgba(255, 245, 206, 0.09), 0 4px 12px rgba(0, 0, 0, 0.32);
+  color: #e2eee5;
+  text-align: left;
+  transition: border-color 140ms ease, transform 110ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+button.ce-trait-tile {
+  cursor: pointer;
+}
+button.ce-trait-tile:hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 216, 0.16), 0 6px 16px rgba(0, 0, 0, 0.42);
+}
+button.ce-trait-tile:active {
+  transform: translateY(0);
+}
+.ce-trait-tile.is-perk {
+  border-color: rgba(212, 188, 124, 0.44);
+  background: linear-gradient(160deg, rgba(19, 52, 42, 0.92), rgba(8, 25, 22, 0.96));
+}
+.ce-trait-tile.is-flaw {
+  border-color: rgba(214, 110, 98, 0.44);
+  background: linear-gradient(160deg, rgba(52, 20, 23, 0.92), rgba(22, 9, 12, 0.96));
+}
+.ce-trait-tile.is-empty {
+  border-style: dashed;
+  background: linear-gradient(160deg, rgba(14, 34, 32, 0.72), rgba(7, 19, 20, 0.8));
+}
+.ce-trait-tile.is-flaw.is-empty {
+  background: linear-gradient(160deg, rgba(36, 16, 18, 0.72), rgba(16, 7, 9, 0.8));
+}
+.ce-trait-tile.is-picking {
+  border-style: solid;
+  border-color: #f6dc8e;
+  box-shadow: 0 0 0 2px rgba(246, 220, 142, 0.28), 0 8px 18px rgba(0, 0, 0, 0.44);
+}
+.ce-trait-tile.is-flaw.is-picking {
+  border-color: #ff9c8a;
+  box-shadow: 0 0 0 2px rgba(255, 134, 114, 0.3), 0 8px 18px rgba(0, 0, 0, 0.44);
+}
+.ce-trait-tile.is-needs-flaw {
+  border-style: solid;
+  border-color: #ff7c68;
+  box-shadow: 0 0 0 1.5px rgba(255, 112, 92, 0.34);
+}
+.ce-tt-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ce-trait-tile .ce-trait-svg {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 33px;
+  display: block;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.52));
+}
+.ce-tt-head {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.ce-tt-role {
+  font: 700 9px/1.1 system-ui, sans-serif;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.ce-trait-tile.is-perk .ce-tt-role { color: #8fe8b3; }
+.ce-trait-tile.is-flaw .ce-tt-role { color: #f69d8e; }
+.ce-tt-name {
+  font: 700 12px/1.18 system-ui, sans-serif;
+  color: #fae6ad;
+  overflow-wrap: break-word;
+}
+.ce-trait-tile.is-flaw .ce-tt-name { color: #ffd0c6; }
+.ce-trait-tile.is-empty .ce-tt-name { color: #b7c8bc; }
+.ce-tt-action {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font: 700 11px/1 system-ui, sans-serif;
+  border: 1px solid rgba(212, 188, 124, 0.36);
+  background: rgba(212, 188, 124, 0.14);
+  color: #f6df9d;
+}
+.ce-trait-tile.is-flaw .ce-tt-action {
+  border-color: rgba(232, 124, 108, 0.38);
+  background: rgba(232, 124, 108, 0.14);
+  color: #ffb8aa;
+}
+.ce-tt-desc {
+  margin: 0;
+  font: 400 10.5px/1.34 system-ui, sans-serif;
+  color: #c7dad0;
+}
+.ce-trait-tile.is-flaw .ce-tt-desc { color: #dec4be; }
+.ce-trait-tile.is-needs-flaw .ce-tt-desc { color: #ffb9a8; font-weight: 600; }
+
+/* Inline medallion picker for Perks & Flaws */
+.ce-trait-picker {
+  margin-top: 4px;
+  padding: 8px;
+  border-radius: 11px;
+  border: 1px solid rgba(226, 198, 122, 0.48);
+  background: linear-gradient(170deg, rgba(9, 28, 26, 0.98), rgba(5, 16, 17, 0.99));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+}
+.ce-trait-picker.is-flaw {
+  border-color: rgba(228, 116, 102, 0.5);
+  background: linear-gradient(170deg, rgba(30, 12, 15, 0.98), rgba(14, 6, 8, 0.99));
+}
+.ce-tp-clear {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px dashed rgba(212, 188, 124, 0.42);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e6d5a3;
+  font: 600 11px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+  text-align: center;
+}
+.ce-trait-picker.is-flaw .ce-tp-clear {
+  border-color: rgba(232, 124, 108, 0.45);
+  color: #ffc2b6;
+}
+.ce-tp-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
-.ce-trait-pill,
-.ce-trait-box {
-  padding: 6px 7px;
-  border-radius: 8px;
-  border: 1px solid rgba(124, 162, 142, 0.24);
-  background: rgba(11, 29, 30, 0.85);
+.ce-tp-card {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
+  min-width: 0;
+  padding: 7px;
+  border-radius: 10px;
+  border: 1px solid rgba(132, 168, 150, 0.26);
+  background: linear-gradient(160deg, rgba(16, 40, 36, 0.9), rgba(8, 22, 22, 0.95));
+  color: #d6e4da;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, transform 100ms ease;
+}
+.ce-tp-card.is-flaw {
+  border-color: rgba(204, 106, 94, 0.28);
+  background: linear-gradient(160deg, rgba(44, 17, 20, 0.9), rgba(20, 8, 10, 0.95));
+}
+.ce-tp-card:not(:disabled):hover {
+  border-color: rgba(240, 212, 134, 0.72);
+  transform: translateY(-1px);
+}
+.ce-tp-card.is-flaw:not(:disabled):hover {
+  border-color: rgba(250, 146, 130, 0.74);
+}
+.ce-tp-card.is-selected {
+  border-color: #f6dc8e;
+  background: linear-gradient(160deg, rgba(46, 74, 52, 0.95), rgba(18, 36, 28, 0.96));
+  box-shadow: inset 0 0 0 1px rgba(246, 220, 142, 0.35);
+}
+.ce-tp-card.is-flaw.is-selected {
+  border-color: #ff9c8a;
+  background: linear-gradient(160deg, rgba(78, 28, 30, 0.95), rgba(34, 12, 14, 0.96));
+  box-shadow: inset 0 0 0 1px rgba(255, 156, 138, 0.35);
+}
+.ce-tp-card.is-used,
+.ce-tp-card.is-locked {
+  opacity: 0.48;
+  cursor: default;
+}
+.ce-tp-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
-.ce-trait-pill.is-perk,
-.ce-trait-box.is-perk {
-  border-color: rgba(104, 208, 144, 0.34);
-  background: rgba(12, 38, 30, 0.72);
+.ce-tp-card .ce-trait-svg {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 29px;
+  display: block;
 }
-.ce-trait-pill.is-flaw,
-.ce-trait-box.is-flaw {
-  border-color: rgba(236, 126, 108, 0.34);
-  background: rgba(42, 18, 20, 0.62);
-}
-.ce-trait-pill b {
-  font: 700 11.5px/1.2 system-ui, sans-serif;
-}
-.ce-trait-pill.is-perk b,
-.ce-trait-box.is-perk > span { color: #96efba; }
-.ce-trait-pill.is-flaw b,
-.ce-trait-box.is-flaw > span { color: #ffb4a4; }
-.ce-trait-pill span,
-.ce-trait-desc {
-  font: 400 10.5px/1.32 system-ui, sans-serif;
-  color: #c8dad0;
-  overflow-wrap: anywhere;
-}
-.ce-trait-box > span {
-  font: 700 10.5px/1.15 system-ui, sans-serif;
-}
-.ce-trait-box select {
-  width: 100%;
+.ce-tp-meta {
+  flex: 1 1 auto;
   min-width: 0;
-  min-height: 32px;
-  padding: 4px 6px;
-  border-radius: 7px;
-  border: 1px solid rgba(212, 188, 124, 0.36);
-  background: #0d2625;
-  color: #f7e4ae;
-  font: 600 11.5px/1.2 system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
+.ce-tp-meta b {
+  font: 700 11.5px/1.15 system-ui, sans-serif;
+  color: #fae6ad;
+  overflow-wrap: break-word;
+}
+.ce-tp-card.is-flaw .ce-tp-meta b { color: #ffd0c6; }
+.ce-tp-tag {
+  font-style: normal;
+  font: 700 9px/1.1 system-ui, sans-serif;
+  color: #93efb8;
+}
+.ce-tp-card.is-flaw .ce-tp-tag { color: #ffa696; }
+.ce-tp-tag.is-dim { color: #9ab2a6; }
+.ce-tp-card small {
+  font: 400 10px/1.3 system-ui, sans-serif;
+  color: #bed2c6;
+}
+.ce-tp-card.is-flaw small { color: #d6bdb8; }
 
 /* 20-skill medallion grid + inline picker */
 .ce-skill-grid {

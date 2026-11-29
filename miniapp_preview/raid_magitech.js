@@ -1780,6 +1780,280 @@
     <circle cx="105" cy="42" r="1.4" fill="#c9ba89" opacity="0.55"/>
   </svg>`;
   }
+
+  // Handcrafted luxury magitech trait medallions for all 10 perks and 10 flaws.
+  const RAID_TRAIT_ICONS = {
+    // ---- 10 PERKS ----
+    Unexpected: {
+      p: 'prism',
+      art: (u) => `
+        <path d="M58 17 L35 44 L51 44 L45 67 L77 37 L59 37 Z" fill="url(#${u}eg)" stroke="#241304" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M29 27 C23 35, 23 49, 29 57" fill="none" stroke="#9bf8e6" stroke-width="2.4" stroke-linecap="round" opacity="0.8"/>
+        <path d="M83 27 C89 35, 89 49, 83 57" fill="none" stroke="#9bf8e6" stroke-width="2.4" stroke-linecap="round" opacity="0.8"/>
+        ${raidSkillGlint(69, 25, 5.2)}
+      `,
+    },
+    Strong: {
+      p: 'crimson',
+      art: (u) => `
+        <path d="M36 59 L36 39 C36 35, 41 34, 43 37 L43 31 C43 27, 49 27, 50 31 L50 28 C50 24, 57 24, 58 29 L58 31 C58 27, 65 27, 66 32 L66 35 C68 33, 74 35, 73 41 L71 53 C70 60, 64 64, 56 64 L44 64 C39 64, 36 62, 36 59 Z" fill="url(#${u}eg)" stroke="#2b1204" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M43 44 H67 M43 52 H63" stroke="#5a2407" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M26 30 L32 34 M86 30 L80 34 M56 17 V22" stroke="#ffe484" stroke-width="2.2" stroke-linecap="round"/>
+        ${raidSkillGlint(74, 24, 4.8)}
+      `,
+    },
+    Gifted: {
+      p: 'frost',
+      art: (u) => `
+        <rect x="49" y="18" width="14" height="6" rx="2" fill="url(#${u}eg)" stroke="#231204" stroke-width="1.6"/>
+        <path d="M51 24 V32 L36 54 C33 59, 36 66, 43 66 H69 C76 66, 79 59, 76 54 L61 32 V24 Z" fill="#114678" stroke="url(#${u}sv)" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M41 51 C47 47, 65 53, 71 49 L74 55 C76 59, 73 63, 68 63 H44 C39 63, 36 59, 38 55 Z" fill="#46dcff" opacity="0.92"/>
+        <circle cx="51" cy="56" r="2.6" fill="#d8fbff"/>
+        <circle cx="61" cy="52" r="2" fill="#ffffff"/>
+        ${raidSkillGlint(35, 34, 5.2, '#b8f7ff')}
+        ${raidSkillGlint(75, 31, 4.4, '#fff8c8')}
+      `,
+    },
+    Agile: {
+      p: 'emerald',
+      art: (u) => `
+        <path d="M25 57 L79 25" stroke="url(#${u}eg)" stroke-width="3.4" stroke-linecap="round"/>
+        <polygon points="86,21 71,22 77,33" fill="url(#${u}sv)" stroke="#142b1c" stroke-width="1.6" stroke-linejoin="round"/>
+        <path d="M25 57 L21 47 L31 50 Z M25 57 L35 61 L31 51 Z" fill="#8effc8" stroke="#0d3822" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M26 36 C38 28, 49 26, 60 24 M45 61 C58 56, 70 50, 81 40" fill="none" stroke="#a6ffd6" stroke-width="2" stroke-linecap="round" opacity="0.75"/>
+        ${raidSkillGlint(81, 23, 5)}
+      `,
+    },
+    Frugal: {
+      p: 'gold',
+      art: (u) => `
+        <ellipse cx="44" cy="55" rx="16" ry="7.5" fill="url(#${u}eg)" stroke="#3e2105" stroke-width="1.7"/>
+        <ellipse cx="44" cy="48" rx="16" ry="7.5" fill="url(#${u}eg)" stroke="#3e2105" stroke-width="1.7"/>
+        <ellipse cx="44" cy="41" rx="16" ry="7.5" fill="#ffe68a" stroke="#4a2806" stroke-width="1.7"/>
+        <circle cx="67" cy="44" r="14" fill="url(#${u}eg)" stroke="#3e2105" stroke-width="1.9"/>
+        <circle cx="67" cy="44" r="9.5" fill="none" stroke="#fff7cf" stroke-width="1.2" opacity="0.85"/>
+        <polygon points="67,37 72,44 67,51 62,44" fill="#fff9db" stroke="#7d4708" stroke-width="1"/>
+        ${raidSkillGlint(77, 30, 5.4)}
+      `,
+    },
+    Intimidating: {
+      p: 'blade',
+      art: (u) => `
+        <path d="M56 17 C41 17, 31 28, 31 44 L36 62 L56 68 L76 62 L81 44 C81 28, 71 17, 56 17 Z" fill="url(#${u}sv)" stroke="#240b09" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M35 37 L56 44 L77 37 L74 47 L56 52 L38 47 Z" fill="#1c0809"/>
+        <path d="M40 40 L51 44 L42 46 Z M72 40 L61 44 L70 46 Z" fill="#ff9640"/>
+        <path d="M56 17 V68" stroke="url(#${u}eg)" stroke-width="2.2"/>
+        <path d="M34 25 L26 17 M78 25 L86 17" stroke="url(#${u}eg)" stroke-width="3" stroke-linecap="round"/>
+        ${raidSkillGlint(56, 25, 4.4)}
+      `,
+    },
+    Faithful: {
+      p: 'holy',
+      art: (u) => `
+        <path d="M56 16 V68 M37 35 H75" stroke="url(#${u}eg)" stroke-width="8.5" stroke-linecap="round"/>
+        <path d="M56 18 V66 M39 35 H73" stroke="#fffbe0" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="56" cy="35" r="7" fill="#ffe782" stroke="#6b3e06" stroke-width="1.6"/>
+        <path d="M37 22 L43 27 M75 22 L69 27 M37 52 L43 47 M75 52 L69 47" stroke="#fff5bd" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+        ${raidSkillGlint(56, 35, 5.5)}
+      `,
+    },
+    Daring: {
+      p: 'amethyst',
+      art: (u) => `
+        <polygon points="56,16 62.5,31 79,32.5 66,43 70,59 56,50.5 42,59 46,43 33,32.5 49.5,31" fill="url(#${u}eg)" stroke="#2b1206" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="56,23 60,33 70,34 62,41 64.5,51 56,45.5 47.5,51 50,41 42,34 52,33" fill="#fff6c7" opacity="0.72"/>
+        <circle cx="56" cy="40" r="4.8" fill="#d982ff" stroke="#421266" stroke-width="1.4"/>
+        ${raidSkillGlint(78, 22, 4.8)}
+      `,
+    },
+    Tough: {
+      p: 'emerald',
+      art: (u) => `
+        <path d="M56 17 L79 25 V44 C79 56, 68 64, 56 68 C44 64, 33 56, 33 44 V25 Z" fill="url(#${u}sv)" stroke="#14291b" stroke-width="2.2" stroke-linejoin="round"/>
+        <path d="M56 23 L73 29 V43 C73 52, 64 58, 56 62 C48 58, 39 52, 39 43 V29 Z" fill="#124a2e" stroke="url(#${u}eg)" stroke-width="1.6"/>
+        <path d="M56 52 C48 46, 44 41, 44 36 C44 32, 47.5 29.5, 51 29.5 C53.4 29.5, 55.2 31, 56 32.8 C56.8 31, 58.6 29.5, 61 29.5 C64.5 29.5, 68 32, 68 36 C68 41, 64 46, 56 52 Z" fill="#5ff2a5" stroke="#08301a" stroke-width="1.4"/>
+        ${raidSkillGlint(66, 32, 4.6)}
+      `,
+    },
+    Cunning: {
+      p: 'amethyst',
+      art: (u) => `
+        <circle cx="56" cy="43" r="18" fill="none" stroke="url(#${u}eg)" stroke-width="4.2"/>
+        <circle cx="56" cy="43" r="13.5" fill="#1e0b38" stroke="#d89eff" stroke-width="1.2"/>
+        <path d="M56 21 V26 M56 60 V65 M34 43 H39 M73 43 H78" stroke="url(#${u}eg)" stroke-width="3" stroke-linecap="round"/>
+        <path d="M56 43 L56 32 M56 43 L65 46" stroke="#fff3b5" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M74 28 A22 22 0 0 1 78 52" fill="none" stroke="#9bf8ff" stroke-width="2.4" stroke-linecap="round"/>
+        <polygon points="82,53 74,52 79,45" fill="#9bf8ff"/>
+        ${raidSkillGlint(40, 27, 4.6)}
+      `,
+    },
+    // ---- 10 FLAWS ----
+    Confused: {
+      p: 'amethyst',
+      art: (u) => `
+        <path d="M56 42 C56 36, 64 36, 64 42 C64 51, 46 52, 46 41 C46 28, 69 27, 71 42 C72 56, 54 65, 41 58" fill="none" stroke="#ff9ee8" stroke-width="3.2" stroke-linecap="round"/>
+        <circle cx="35" cy="30" r="3" fill="#ffd4f5"/>
+        <circle cx="78" cy="54" r="2.6" fill="#ffd4f5"/>
+        <path d="M36 53 L42 47 M72 26 L77 32" stroke="#f578b4" stroke-width="2.2" stroke-linecap="round"/>
+      `,
+    },
+    Reckless: {
+      p: 'crimson',
+      art: (u) => `
+        <path d="M35 24 L53 19 L49 41 L55 50 L49 65 C40 60, 34 52, 34 42 Z" fill="url(#${u}sv)" stroke="#240908" stroke-width="1.9" stroke-linejoin="round"/>
+        <path d="M59 19 L77 24 L78 42 C78 52, 72 60, 62 65 L65 49 L58 40 Z" fill="url(#${u}sv)" stroke="#240908" stroke-width="1.9" stroke-linejoin="round"/>
+        <path d="M57 16 L49 39 L60 44 L51 68" fill="none" stroke="#ff6b4a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      `,
+    },
+    Frail: {
+      p: 'crimson',
+      art: (u) => `
+        <path d="M54 64 C37 53, 30 43, 30 34 C30 25, 37 20, 44 20 C49 20, 52.5 22.8, 54.5 26.5 L50 38 L56 46 L51 56 Z" fill="#c92836" stroke="#290609" stroke-width="1.9" stroke-linejoin="round"/>
+        <path d="M58 64 C75 53, 82 43, 82 34 C82 25, 75 20, 68 20 C63 20, 59.5 22.8, 57.5 26.5 L54 37 L61 45 L56 56 Z" fill="#991a26" stroke="#290609" stroke-width="1.9" stroke-linejoin="round"/>
+        <path d="M56 24 L51 38 L59 46 L53 64" fill="none" stroke="#ffd8b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      `,
+    },
+    Slim: {
+      p: 'steel',
+      art: (u) => `
+        <path d="M37 22 H75 L70 62 L56 67 L42 62 Z" fill="#3a4c5e" stroke="#121820" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M44 22 L47 64 M68 22 L65 64" stroke="#859eb5" stroke-width="1.4" opacity="0.6"/>
+        <path d="M36 40 L52 44 L59 38 L76 42" fill="none" stroke="#ff7c6e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <polygon points="55,34 61,44 51,47" fill="#180a0c"/>
+      `,
+    },
+    Clumsy: {
+      p: 'earth',
+      art: (u) => `
+        <path d="M32 30 L52 24 L48 56 L36 59 Z" fill="url(#${u}eg)" stroke="#291206" stroke-width="1.9" stroke-linejoin="round" transform="rotate(-12 42 42)"/>
+        <path d="M60 25 L80 31 L76 60 L63 56 Z" fill="url(#${u}eg)" stroke="#291206" stroke-width="1.9" stroke-linejoin="round" transform="rotate(14 70 42)"/>
+        <path d="M54 20 L57 64" stroke="#ff8266" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round"/>
+      `,
+    },
+    Zealous: {
+      p: 'blade',
+      art: (u) => `
+        <path d="M40 20 H72 L60 42 L72 64 H40 L52 42 Z" fill="#2a0d0e" stroke="url(#${u}eg)" stroke-width="2.2" stroke-linejoin="round"/>
+        <polygon points="45,24 67,24 56,39" fill="#ff7c3a"/>
+        <polygon points="56,46 66,61 46,61" fill="#ff3e30"/>
+        <path d="M77 27 L85 27 M79 34 L87 34 M77 41 L84 41" stroke="#ff9a62" stroke-width="2.2" stroke-linecap="round"/>
+      `,
+    },
+    Cautious: {
+      p: 'steel',
+      art: (u) => `
+        <path d="M29 58 L59 34 L67 27 L72 32 L64 40 L35 63 Z" fill="url(#${u}sv)" stroke="#171f26" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M62 24 L81 44" stroke="#ff7c66" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M71 21 L76 26 M78 30 L84 32" stroke="#ffd28a" stroke-width="2" stroke-linecap="round"/>
+        <rect x="26" y="54" width="12" height="5" rx="1.5" transform="rotate(42 32 56)" fill="url(#${u}eg)" stroke="#2b1405" stroke-width="1.4"/>
+      `,
+    },
+    Cocky: {
+      p: 'amethyst',
+      art: (u) => `
+        <path d="M32 54 L37 30 L48 41 L56 24 L64 41 L75 30 L80 54 Z" fill="url(#${u}eg)" stroke="#2a1106" stroke-width="2" stroke-linejoin="round" transform="rotate(14 56 42)"/>
+        <path d="M30 27 L82 59" stroke="#ff5c66" stroke-width="3.2" stroke-linecap="round"/>
+      `,
+    },
+    Noisy: {
+      p: 'crimson',
+      art: (u) => `
+        <path d="M56 20 C45 20, 39 29, 39 42 L34 55 H78 L73 42 C73 29, 67 20, 56 20 Z" fill="url(#${u}eg)" stroke="#2b1106" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="56" cy="59" r="4.5" fill="#ff7b54" stroke="#2b1106" stroke-width="1.5"/>
+        <path d="M27 32 C22 39, 22 47, 27 54 M85 32 C90 39, 90 47, 85 54" fill="none" stroke="#ff9678" stroke-width="2.4" stroke-linecap="round"/>
+      `,
+    },
+    Sneaky: {
+      p: 'blade',
+      art: (u) => `
+        <path d="M24 41 C31 31, 44 31, 51 41 C44 48, 31 48, 24 41 Z M61 41 C68 31, 81 31, 88 41 C81 48, 68 48, 61 41 Z" fill="#1a0609" stroke="#d4625a" stroke-width="1.8"/>
+        <ellipse cx="38" cy="40" rx="5.5" ry="4" fill="#ff6648"/>
+        <ellipse cx="74" cy="40" rx="5.5" ry="4" fill="#ff6648"/>
+        <rect x="37" y="36.5" width="2" height="7" rx="1" fill="#1a0609"/>
+        <rect x="73" y="36.5" width="2" height="7" rx="1" fill="#1a0609"/>
+        <path d="M47 56 H65" stroke="#ff927a" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>
+      `,
+    },
+  };
+
+  function raidTraitIcon(kind, id) {
+    const isFlaw = kind === 'flaws';
+    const u = 'rt' + (++raidSkillIconUid) + '_';
+    if (!id || !RAID_TRAIT_ICONS[id]) {
+      const accent = isFlaw ? '#d87a72' : '#d8c27c';
+      const ring = isFlaw ? '#8c3f3d' : '#7b6c46';
+      const bg0 = isFlaw ? '#2b1316' : '#142c28';
+      const bg1 = isFlaw ? '#15080a' : '#0a1816';
+      return `<svg class="module-glyph ce-trait-svg is-empty" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 84" aria-hidden="true">
+        <defs>
+          <radialGradient id="${u}bg" cx="50%" cy="42%" r="58%">
+            <stop offset="0%" stop-color="${bg0}"/><stop offset="100%" stop-color="${bg1}"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="56" cy="42" rx="50" ry="36" fill="none" stroke="${ring}" stroke-width="2.4" opacity="0.7"/>
+        <ellipse cx="56" cy="42" rx="44.8" ry="31.2" fill="url(#${u}bg)" stroke="${ring}" stroke-width="1.1"/>
+        <ellipse cx="56" cy="42" rx="38.5" ry="25.5" fill="none" stroke="${accent}" stroke-width="1" stroke-dasharray="4 5" opacity="0.38"/>
+        ${isFlaw
+          ? `<path d="M43 42 H69" stroke="${accent}" stroke-width="3.4" stroke-linecap="round" opacity="0.72"/>`
+          : `<path d="M56 29 V55 M43 42 H69" stroke="${accent}" stroke-width="3.4" stroke-linecap="round" opacity="0.72"/>`}
+      </svg>`;
+    }
+    const spec = RAID_TRAIT_ICONS[id];
+    const pal = RAID_SKILL_PALETTES[spec.p] || RAID_SKILL_PALETTES.gold;
+    const art = spec.art(u);
+    const shadow = art.replace(/fill="(?!none")[^"]*"/g, 'fill="#040709"').replace(/stroke="(?!none")[^"]*"/g, 'stroke="#040709"');
+    const rimStops = isFlaw
+      ? `<stop offset="0%" stop-color="#ffd9cc"/><stop offset="18%" stop-color="#d67363"/><stop offset="46%" stop-color="#872b28"/><stop offset="68%" stop-color="#360c0e"/><stop offset="86%" stop-color="#b85046"/><stop offset="100%" stop-color="#f7beae"/>`
+      : `<stop offset="0%" stop-color="#fffbe0"/><stop offset="16%" stop-color="#f5cf76"/><stop offset="42%" stop-color="#b8822b"/><stop offset="62%" stop-color="#57350e"/><stop offset="82%" stop-color="#d4a348"/><stop offset="100%" stop-color="#ffefb8"/>`;
+    const innerStops = isFlaw
+      ? `<stop offset="0%" stop-color="#f2a090"/><stop offset="36%" stop-color="#7c2524"/><stop offset="72%" stop-color="#1e0607"/><stop offset="100%" stop-color="#4d1616"/>`
+      : `<stop offset="0%" stop-color="#ffeda8"/><stop offset="32%" stop-color="#a87526"/><stop offset="68%" stop-color="#281606"/><stop offset="100%" stop-color="#613e14"/>`;
+    const studFill = isFlaw ? '#ffd8cc' : '#fffce8';
+    return `<svg class="module-glyph ce-trait-svg" data-trait-art="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 84" aria-hidden="true">
+    <defs>
+      <linearGradient id="${u}gd" x1="10%" y1="4%" x2="90%" y2="96%">${rimStops}</linearGradient>
+      <linearGradient id="${u}gi" x1="88%" y1="94%" x2="12%" y2="6%">${innerStops}</linearGradient>
+      <linearGradient id="${u}eg" x1="14%" y1="4%" x2="86%" y2="96%">
+        <stop offset="0%" stop-color="#fffbdc"/><stop offset="28%" stop-color="#ffd866"/><stop offset="62%" stop-color="#d68c1c"/><stop offset="88%" stop-color="#8c4e0a"/><stop offset="100%" stop-color="#f9cc5c"/>
+      </linearGradient>
+      <linearGradient id="${u}sv" x1="10%" y1="4%" x2="90%" y2="96%">
+        <stop offset="0%" stop-color="#ffffff"/><stop offset="26%" stop-color="#dff0fa"/><stop offset="58%" stop-color="#8da9bf"/><stop offset="85%" stop-color="#4c6478"/><stop offset="100%" stop-color="#d6e8f5"/>
+      </linearGradient>
+      <radialGradient id="${u}bg" cx="50%" cy="38%" r="58%">
+        <stop offset="0%" stop-color="${pal.c0}"/><stop offset="34%" stop-color="${pal.c1}"/><stop offset="76%" stop-color="${pal.c2}"/><stop offset="100%" stop-color="${pal.c3}"/>
+      </radialGradient>
+      <linearGradient id="${u}gl" x1="48%" y1="0%" x2="52%" y2="100%">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.58"/><stop offset="46%" stop-color="#fff9eb" stop-opacity="0.16"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+      </linearGradient>
+      <clipPath id="${u}cl"><ellipse cx="56" cy="42" rx="43.8" ry="30.4"/></clipPath>
+    </defs>
+    <ellipse cx="56" cy="44.2" rx="52.5" ry="38" fill="#000000" opacity="0.48"/>
+    <ellipse cx="56" cy="42" rx="51.2" ry="37" fill="url(#${u}gd)" stroke="#170e04" stroke-width="1.8"/>
+    <ellipse cx="56" cy="42" rx="47.2" ry="33.4" fill="#160f08" stroke="#36220a" stroke-width="0.9"/>
+    <ellipse cx="56" cy="42" rx="45.8" ry="32.2" fill="url(#${u}gi)"/>
+    <g clip-path="url(#${u}cl)">
+      <ellipse cx="56" cy="42" rx="44.2" ry="30.8" fill="url(#${u}bg)"/>
+      <path d="M10 17 L56 9 L36 75 L8 66 Z" fill="#ffffff" opacity="0.07"/>
+      <ellipse cx="56" cy="42" rx="39.8" ry="26.8" fill="none" stroke="${pal.acc}" stroke-width="0.8" stroke-dasharray="3 4" opacity="0.28"/>
+      <g transform="translate(0, 2.2)" opacity="0.46">${shadow}</g>
+      <g>${art}</g>
+      <path d="M14 34.5 C20 10.5, 92 10.5, 98 34.5 C83 23.5, 29 23.5, 14 34.5 Z" fill="url(#${u}gl)"/>
+      <path d="M22 19 C37 11, 75 11, 90 19" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" opacity="0.62"/>
+      <path d="M26 65.8 C41 72.5, 71 72.5, 86 65.8" fill="none" stroke="${pal.rim}" stroke-width="1.6" stroke-linecap="round" opacity="0.56"/>
+    </g>
+    <ellipse cx="56" cy="42" rx="44.1" ry="30.7" fill="none" stroke="${studFill}" stroke-width="0.9" opacity="0.45"/>
+    <g fill="url(#${u}gd)" stroke="#241506" stroke-width="1.1" stroke-linejoin="round">
+      <polygon points="56,2 60.8,6.8 56,11.4 51.2,6.8"/>
+      <polygon points="56,72.6 60.8,77.2 56,82 51.2,77.2"/>
+      <polygon points="2,42 7,37.5 11.8,42 7,46.5"/>
+      <polygon points="110,42 105,37.5 100.2,42 105,46.5"/>
+    </g>
+    <circle cx="56" cy="6.8" r="1.4" fill="${studFill}"/>
+    <circle cx="56" cy="77.2" r="1.25" fill="${studFill}"/>
+    <circle cx="7" cy="42" r="1.35" fill="${studFill}"/>
+    <circle cx="105" cy="42" r="1.35" fill="${studFill}"/>
+  </svg>`;
+  }
   // The six silhouettes correspond to the existing weapon name pool, NOT
   // new item types. A shop card resolves its OWN item; a tile resolves the worn
   // item. Existing suffixIndex/appearance already survive save-v1. No new roll,
@@ -8943,7 +9217,7 @@
     pilotAcc.appendChild(pilotBody);
     fields.appendChild(pilotAcc);
 
-    // ---- ACCORDION 2: PERKS & FLAWS ----
+    // ---- ACCORDION 2: PERKS & FLAWS (LUXURY MEDALLION TILES + INLINE PICKER) ----
     const traitsAcc = document.createElement('details');
     traitsAcc.className = 'ce-acc';
     traitsAcc.dataset.configSource = 'mech';
@@ -8955,10 +9229,20 @@
     traitsBody.className = 'ce-acc-body';
     const traitsNote = document.createElement('p');
     traitsNote.className = 'ce-mini-note';
-    traitsNote.textContent = 'Пассив работает только в паре с изъяном; повторы не складываются.';
+    traitsNote.textContent = info.editable
+      ? 'Пассив работает только в паре с изъяном. Тапни по плитке открытой пары, чтобы выбрать.'
+      : 'Пассив работает только в паре с изъяном; повторы не складываются.';
     traitsBody.appendChild(traitsNote);
 
-    const pairDescNodes = [];
+    const traitsHiddenWrap = document.createElement('div');
+    traitsHiddenWrap.className = 'ce-sr-wrap';
+    traitsHiddenWrap.setAttribute('aria-hidden', 'true');
+    traitsBody.appendChild(traitsHiddenWrap);
+
+    const traitSelects = { perks: [], flaws: [] };
+    const pairUi = [];
+    session.activeTraitSlot = null; // { kind: 'perks'|'flaws', slot: 1..3 }
+
     for (let i = 0; i < 4; i++) {
       const isFixed = i === 0;
       const isOpenSlot = info.editable && !isFixed && info.pairSlots[i];
@@ -8972,58 +9256,166 @@
         value: name, label: data.name + (isTraitUnlocked('flaws', name) ? '' : ' 🔒'), locked: !isTraitUnlocked('flaws', name),
       }))];
 
+      const perkSel = makeSelect('perks', i, perkOpts, !isOpenSlot, false);
+      const flawSel = makeSelect('flaws', i, flawOpts, !isOpenSlot, false);
+      traitsHiddenWrap.append(perkSel, flawSel);
+      traitSelects.perks.push(perkSel);
+      traitSelects.flaws.push(flawSel);
+
       if (isFixed) {
-        const perkSel = makeSelect('perks', i, perkOpts, true, false);
-        const flawSel = makeSelect('flaws', i, flawOpts, true, false);
-        pairCard.append(perkSel, flawSel);
-        const pData = draft.perks[0] ? CLASS_TRAITS.perks[draft.perks[0]] : null;
-        const fData = draft.flaws[0] ? CLASS_TRAITS.flaws[draft.flaws[0]] : null;
-        pairCard.innerHTML += `
+        const pKey = draft.perks[0], fKey = draft.flaws[0];
+        const pData = pKey ? CLASS_TRAITS.perks[pKey] : null;
+        const fData = fKey ? CLASS_TRAITS.flaws[fKey] : null;
+        pairCard.innerHTML = `
           <div class="ce-pair-head"><span>Пара 1 · встроенная</span><span class="ce-pair-lock">Фикс</span></div>
-          ${pData || fData ? `<div class="ce-fixed-grid">
-            <div class="ce-trait-pill is-perk"><b>+ ${pData ? pData.name : 'Нет'}</b><span>${pData ? pData.desc : 'Без пассива'}</span></div>
-            <div class="ce-trait-pill is-flaw"><b>− ${fData ? fData.name : 'Нет'}</b><span>${fData ? fData.desc : 'Без изъяна'}</span></div>
+          ${pData || fData ? `<div class="ce-trait-tiles">
+            <div class="ce-trait-tile is-perk is-fixed">
+              <div class="ce-tt-top">${raidTraitIcon('perks', pKey)}<div class="ce-tt-head"><span class="ce-tt-role">+ Пассив</span><strong class="ce-tt-name">${pData ? pData.name : 'Нет'}</strong></div></div>
+              <p class="ce-tt-desc">${pData ? pData.desc : 'Без пассива'}</p>
+            </div>
+            <div class="ce-trait-tile is-flaw is-fixed">
+              <div class="ce-tt-top">${raidTraitIcon('flaws', fKey)}<div class="ce-tt-head"><span class="ce-tt-role">− Изъян</span><strong class="ce-tt-name">${fData ? fData.name : 'Нет'}</strong></div></div>
+              <p class="ce-tt-desc">${fData ? fData.desc : 'Без изъяна'}</p>
+            </div>
           </div>` : '<p class="ce-mini-note">У Авантюриста нет пассивов и изъянов.</p>'}`;
-        pairDescNodes.push(null);
+        pairUi.push(null);
       } else if (!isOpenSlot) {
-        const perkSel = makeSelect('perks', i, perkOpts, true, false);
-        const flawSel = makeSelect('flaws', i, flawOpts, true, false);
-        pairCard.append(perkSel, flawSel);
         const row = document.createElement('div');
         row.className = 'ce-pair-locked-row';
         row.innerHTML = `<span>🔒 Пара ${i + 1}</span><span>Откроется на уровне меха ${CLASS_PAIR_LEVELS[i]}</span>`;
         pairCard.appendChild(row);
-        pairDescNodes.push(null);
+        pairUi.push(null);
       } else {
         const head = document.createElement('div');
         head.className = 'ce-pair-head';
         head.innerHTML = `<span>Пара ${i + 1}</span><span class="ce-pair-open">С ур. ${CLASS_PAIR_LEVELS[i]}</span>`;
         pairCard.appendChild(head);
-        const grid = document.createElement('div');
-        grid.className = 'ce-pair-selects';
 
-        const perkBox = document.createElement('label');
-        perkBox.className = 'ce-trait-box is-perk';
-        const perkCap = document.createElement('span'); perkCap.textContent = '+ Пассив';
-        const perkSel = makeSelect('perks', i, perkOpts, false, true);
-        const perkDesc = document.createElement('small'); perkDesc.className = 'ce-trait-desc';
-        perkBox.append(perkCap, perkSel, perkDesc);
+        const tilesRow = document.createElement('div');
+        tilesRow.className = 'ce-trait-tiles';
 
-        const flawBox = document.createElement('label');
-        flawBox.className = 'ce-trait-box is-flaw';
-        const flawCap = document.createElement('span'); flawCap.textContent = '− Изъян';
-        const flawSel = makeSelect('flaws', i, flawOpts, false, true);
-        const flawDesc = document.createElement('small'); flawDesc.className = 'ce-trait-desc';
-        flawBox.append(flawCap, flawSel, flawDesc);
+        const perkBtn = document.createElement('button');
+        perkBtn.type = 'button';
+        perkBtn.className = 'ce-trait-tile is-perk';
+        perkBtn.dataset.traitKind = 'perks';
+        perkBtn.dataset.traitSlot = String(i);
+        perkBtn.addEventListener('click', () => {
+          if (!current()) return;
+          const active = session.activeTraitSlot;
+          session.activeTraitSlot = active && active.kind === 'perks' && active.slot === i ? null : { kind: 'perks', slot: i };
+          renderTraitPicker();
+        });
 
-        grid.append(perkBox, flawBox);
-        pairCard.appendChild(grid);
-        pairDescNodes.push({ perkDesc, flawDesc, pairCard });
+        const flawBtn = document.createElement('button');
+        flawBtn.type = 'button';
+        flawBtn.className = 'ce-trait-tile is-flaw';
+        flawBtn.dataset.traitKind = 'flaws';
+        flawBtn.dataset.traitSlot = String(i);
+        flawBtn.addEventListener('click', () => {
+          if (!current()) return;
+          const active = session.activeTraitSlot;
+          session.activeTraitSlot = active && active.kind === 'flaws' && active.slot === i ? null : { kind: 'flaws', slot: i };
+          renderTraitPicker();
+        });
+
+        tilesRow.append(perkBtn, flawBtn);
+        const pickerPanel = document.createElement('div');
+        pickerPanel.className = 'ce-trait-picker';
+        pickerPanel.hidden = true;
+        pairCard.append(tilesRow, pickerPanel);
+        pairUi.push({ pairCard, perkBtn, flawBtn, pickerPanel });
       }
       traitsBody.appendChild(pairCard);
     }
     traitsAcc.appendChild(traitsBody);
     fields.appendChild(traitsAcc);
+
+    function renderTraitPicker() {
+      const active = session.activeTraitSlot;
+      for (let i = 0; i < 4; i++) {
+        const ui = pairUi[i];
+        if (!ui) continue;
+        const isPerkOpen = !!(active && active.kind === 'perks' && active.slot === i);
+        const isFlawOpen = !!(active && active.kind === 'flaws' && active.slot === i);
+        ui.perkBtn.classList.toggle('is-picking', isPerkOpen);
+        ui.flawBtn.classList.toggle('is-picking', isFlawOpen);
+        if (!isPerkOpen && !isFlawOpen) {
+          ui.pickerPanel.hidden = true;
+          ui.pickerPanel.innerHTML = '';
+          continue;
+        }
+        const kind = active.kind;
+        const isFlaw = kind === 'flaws';
+        const curVal = draft[kind][i] || '';
+        const panel = ui.pickerPanel;
+        panel.hidden = false;
+        panel.className = 'ce-trait-picker ' + (isFlaw ? 'is-flaw' : 'is-perk');
+        panel.innerHTML = '';
+
+        const header = document.createElement('div');
+        header.className = 'ce-sp-head';
+        header.innerHTML = `<span>Пара ${i + 1} · <b>${isFlaw ? '− Выбор изъяна' : '+ Выбор пассива'}</b></span><button type="button" class="ce-sp-close" aria-label="Закрыть выбор">✕</button>`;
+        header.querySelector('.ce-sp-close').addEventListener('click', () => { session.activeTraitSlot = null; renderTraitPicker(); });
+        panel.appendChild(header);
+
+        const grid = document.createElement('div');
+        grid.className = 'ce-tp-grid';
+
+        if (curVal) {
+          const clearBtn = document.createElement('button');
+          clearBtn.type = 'button';
+          clearBtn.className = 'ce-tp-clear';
+          clearBtn.textContent = isFlaw ? '↺ Убрать изъян из этой пары' : '↺ Убрать пассив из этой пары';
+          clearBtn.addEventListener('click', () => {
+            if (!current()) return;
+            draft[kind][i] = null;
+            traitSelects[kind][i].value = '';
+            session.activeTraitSlot = null;
+            refresh();
+          });
+          panel.appendChild(clearBtn);
+        }
+
+        for (const [key, data] of Object.entries(CLASS_TRAITS[kind])) {
+          const unlocked = isTraitUnlocked(kind, key);
+          const usedElsewhere = draft[kind].some((other, idx) => idx !== i && other === key);
+          const ownerCls = CLASSES.find(c => (isFlaw ? c.flaw : c.perk) === key);
+          const isSelected = curVal === key;
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'ce-tp-card ' + (isFlaw ? 'is-flaw' : 'is-perk')
+            + (isSelected ? ' is-selected' : '')
+            + (usedElsewhere ? ' is-used' : '')
+            + (!unlocked ? ' is-locked' : '');
+          card.dataset.traitPick = key;
+          card.disabled = !unlocked || usedElsewhere;
+          const subText = !unlocked
+            ? `Откроет мех «${ownerCls ? ownerCls.name : 'донор'}»`
+            : usedElsewhere
+              ? 'Уже стоит в другой паре'
+              : data.desc;
+          card.innerHTML = `
+            <div class="ce-tp-top">
+              ${raidTraitIcon(kind, key)}
+              <div class="ce-tp-meta">
+                <b>${data.name}${!unlocked ? ' 🔒' : ''}</b>
+                ${isSelected ? '<em class="ce-tp-tag">Выбран</em>' : usedElsewhere ? '<em class="ce-tp-tag is-dim">Занят</em>' : ''}
+              </div>
+            </div>
+            <small>${subText}</small>`;
+          card.addEventListener('click', () => {
+            if (!current() || card.disabled) return;
+            draft[kind][i] = key;
+            traitSelects[kind][i].value = key;
+            session.activeTraitSlot = null;
+            refresh();
+          });
+          grid.appendChild(card);
+        }
+        panel.appendChild(grid);
+        panel.scrollIntoView?.({ block: 'nearest' });
+      }
+    }
 
     // ---- ACCORDION 3: SKILLS (20 MEDALLIONS) ----
     const skillsAcc = document.createElement('details');
@@ -9101,6 +9493,25 @@
     }
     skillsAcc.appendChild(skillsBody);
     fields.appendChild(skillsAcc);
+
+    // Mutually exclusive accordion: opening any section collapses the other two
+    const editorAccordions = [pilotAcc, traitsAcc, skillsAcc];
+    for (const acc of editorAccordions) {
+      acc.addEventListener('toggle', () => {
+        if (!current() || !acc.open) return;
+        for (const other of editorAccordions) {
+          if (other !== acc && other.open) other.open = false;
+        }
+        if (acc !== skillsAcc && session.activeSkillSlot != null) {
+          session.activeSkillSlot = null;
+          renderSkillPicker();
+        }
+        if (acc !== traitsAcc && session.activeTraitSlot != null) {
+          session.activeTraitSlot = null;
+          renderTraitPicker();
+        }
+      });
+    }
 
     function renderSkillPicker() {
       if (!skillPickerPanel) return;
@@ -9235,15 +9646,38 @@
         }
       }
       for (let i = 0; i < 4; i++) {
-        const nodes = pairDescNodes[i];
-        if (!nodes) continue;
+        const ui = pairUi[i];
+        if (!ui) continue;
         const pKey = draft.perks[i], fKey = draft.flaws[i];
-        nodes.perkDesc.textContent = pKey && CLASS_TRAITS.perks[pKey] ? CLASS_TRAITS.perks[pKey].desc : 'Не выбран';
-        nodes.flawDesc.textContent = fKey && CLASS_TRAITS.flaws[fKey]
-          ? CLASS_TRAITS.flaws[fKey].desc
-          : pKey ? '⚠ Выбери изъян для этого пассива' : 'Не выбран';
-        nodes.pairCard.classList.toggle('is-invalid', !!(pKey && !fKey));
+        const pData = pKey ? CLASS_TRAITS.perks[pKey] : null;
+        const fData = fKey ? CLASS_TRAITS.flaws[fKey] : null;
+        const needsFlaw = !!(pKey && !fKey);
+        ui.pairCard.classList.toggle('is-invalid', needsFlaw);
+        ui.perkBtn.classList.toggle('is-empty', !pData);
+        ui.flawBtn.classList.toggle('is-empty', !fData);
+        ui.flawBtn.classList.toggle('is-needs-flaw', needsFlaw);
+        ui.perkBtn.innerHTML = `
+          <div class="ce-tt-top">
+            ${raidTraitIcon('perks', pKey)}
+            <div class="ce-tt-head">
+              <span class="ce-tt-role">+ Пассив</span>
+              <strong class="ce-tt-name">${pData ? pData.name : 'Выбрать'}</strong>
+            </div>
+            <em class="ce-tt-action" aria-hidden="true">${pData ? '⇄' : '+'}</em>
+          </div>
+          <p class="ce-tt-desc">${pData ? pData.desc : 'Нажми, чтобы добавить пассив'}</p>`;
+        ui.flawBtn.innerHTML = `
+          <div class="ce-tt-top">
+            ${raidTraitIcon('flaws', fKey)}
+            <div class="ce-tt-head">
+              <span class="ce-tt-role">− Изъян</span>
+              <strong class="ce-tt-name">${fData ? fData.name : needsFlaw ? 'Выбери!' : 'Выбрать'}</strong>
+            </div>
+            <em class="ce-tt-action" aria-hidden="true">${fData ? '⇄' : '+'}</em>
+          </div>
+          <p class="ce-tt-desc">${fData ? fData.desc : needsFlaw ? '⚠ Обязателен в пару к пассиву' : 'Нажми, чтобы добавить изъян'}</p>`;
       }
+      renderTraitPicker();
 
       // Update 20 skill medallion tiles
       skillSlotButtons.forEach((tile, i) => {
