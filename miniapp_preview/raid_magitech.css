@@ -1044,8 +1044,6 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .cell.selected { transform: scale(1.06); border-color: #e2cd94; box-shadow: 0 0 12px #d7d5a380,inset 0 0 14px #bbd5a14d; }
 .cell.type-trophy { background: radial-gradient(ellipse,#777142,#19382c); border-color: #cbb16c; }
 .cell.type-chain { background: radial-gradient(ellipse,#355a5b,#19322e); }
-#chain-line path.line { stroke: #f4dfa1; filter: drop-shadow(0 0 5px #d7e8ad80); }
-#chain-line path.line-glow { stroke: #b3d99e66; }
 .chain-tip { border-radius: 4px; background: #08211df5; border-color: #bca870; color: #e5e4be; font-size: 11px; padding: 6px 9px; }
 .board-foot { background: transparent; border: 0; padding: 2px 0; color: #adc5aa; font-size: 9px; letter-spacing: .04em; }
 .board-wrap {
@@ -7055,9 +7053,10 @@ button, [role="button"], summary, .btn, .picker-tool, .menu-tile,
 .picker-card-btn {
   contain: layout style;
 }
-/* Android WebView: disable heavy per-tile infinite filters/blend-modes that tank
-   GPU FPS on mid-range devices while keeping gameplay motion, bursts, coin 3D spin,
-   fire & ice intact (coins pause automatically via #board.board-animating during drops). */
+/* Mobile WebView (Android APK & Telegram Mini App on Android/iOS): disable heavy
+   per-tile infinite filters/blend-modes that tank GPU FPS on mobile devices while
+   keeping gameplay motion, bursts, multi-color energy ribbons, coin 3D spin, fire &
+   ice intact (coins pause automatically via #board.board-animating during drops). */
 html.android-app .orb-material,
 html.android-app .orb-material::before,
 html.android-app .orb-fog-wisp,
@@ -7072,10 +7071,26 @@ html.android-app .mech-portrait-ring,
 html.android-app .mech-detail-portrait img,
 html.android-app .hud-tube-fill::after,
 html.android-app .hud-aura-ring,
-html.android-app .hud-mech-img {
+html.android-app .hud-mech-img,
+html.mobile-webview .orb-material,
+html.mobile-webview .orb-material::before,
+html.mobile-webview .orb-fog-wisp,
+html.mobile-webview .weapon-art,
+html.mobile-webview .weapon-glint,
+html.mobile-webview .weapon-tip-sparkle,
+html.mobile-webview .potion-glass-sheen,
+html.mobile-webview .potion-sparkle,
+html.mobile-webview .potion-bubble,
+html.mobile-webview .mech-portrait,
+html.mobile-webview .mech-portrait-ring,
+html.mobile-webview .mech-detail-portrait img,
+html.mobile-webview .hud-tube-fill::after,
+html.mobile-webview .hud-aura-ring,
+html.mobile-webview .hud-mech-img {
   animation: none !important;
 }
-html.android-app .orb-fog-wisp {
+html.android-app .orb-fog-wisp,
+html.mobile-webview .orb-fog-wisp {
   mix-blend-mode: normal;
   opacity: 0.22;
   -webkit-mask-image: none;
@@ -7085,7 +7100,12 @@ html.android-app #board .cell:not(.selected) .orb-fog,
 html.android-app .raid-orb:not(.burned) .orb-fire:not(.ignite-pop),
 html.android-app .raid-orb:not(.broken) .orb-crack,
 html.android-app .weapon-glint,
-html.android-app .weapon-tip-sparkle {
+html.android-app .weapon-tip-sparkle,
+html.mobile-webview #board .cell:not(.selected) .orb-fog,
+html.mobile-webview .raid-orb:not(.burned) .orb-fire:not(.ignite-pop),
+html.mobile-webview .raid-orb:not(.broken) .orb-crack,
+html.mobile-webview .weapon-glint,
+html.mobile-webview .weapon-tip-sparkle {
   display: none !important;
 }
 html.android-app .cell .ic,
@@ -7094,14 +7114,31 @@ html.android-app #board .cell .skull-art,
 html.android-app .raid-orb .skull-art,
 html.android-app .shield-texture,
 html.android-app .coin-face svg,
-html.android-app #chain-line path.line {
+html.android-app #chain-line path.line,
+html.android-app #chain-line path.line-close,
+html.mobile-webview .cell .ic,
+html.mobile-webview .raid-orb .orb-core > .ic,
+html.mobile-webview #board .cell .skull-art,
+html.mobile-webview .raid-orb .skull-art,
+html.mobile-webview .cell.type-skull.phylactery .phylactery-art,
+html.mobile-webview .cell.type-trophy .trophy-art,
+html.mobile-webview .cell.type-potion.acid .ic,
+html.mobile-webview .cell.type-potion.mana .ic,
+html.mobile-webview .cell.type-chain .ic,
+html.mobile-webview .shield-texture,
+html.mobile-webview .coin-face svg,
+html.mobile-webview #chain-line path.line,
+html.mobile-webview #chain-line path.line-close {
   filter: none;
 }
 html.android-app .weapon-texture,
-html.android-app .raid-orb .orb-core > .weapon-texture {
+html.android-app .raid-orb .orb-core > .weapon-texture,
+html.mobile-webview .weapon-texture,
+html.mobile-webview .raid-orb .orb-core > .weapon-texture {
   filter: var(--weapon-tone, none) var(--weapon-finish, none);
 }
-html.android-app .raid-orb {
+html.android-app .raid-orb,
+html.mobile-webview .raid-orb {
   transform: translateZ(0);
   backface-visibility: hidden;
   contain: layout style;

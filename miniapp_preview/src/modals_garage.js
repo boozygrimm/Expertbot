@@ -1,6 +1,6 @@
 // miniapp_preview/src/modals_garage.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
-import { connectLocalProfile, isAndroidApp, profileStorage } from './profile_visuals.js';
+import { connectLocalProfile, isAndroidApp, isMobileWebView, profileStorage } from './profile_visuals.js';
 import { isEn, localizedItemName, localizedSlotName, tData, tx } from './i18n.js';
 import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, pilotArtPath, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
@@ -2581,6 +2581,7 @@ export function initTelegramPreview() {
     connectLocalProfile();
     TELEGRAM_APP = tg;
     document.documentElement.classList.add('telegram-preview');
+    if (isMobileWebView()) document.documentElement.classList.add('mobile-webview');
     const close = el('menu-close'); if (close) close.textContent = tx('Закрыть Mini App', 'tgCloseBtn');
     const root = document.documentElement.style;
     const validHeight = value => Number.isFinite(value) && value >= 160 && value <= 10000;

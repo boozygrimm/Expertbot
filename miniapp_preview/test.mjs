@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Ускоренный и зрелищный взрыв цепочки с разноцветной энергией/);
+  assert.match(current, /Та же 60fps плавность в Telegram Mini App/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Ускоренный и зрелищный взрыв цепочки с разноцветной энергией/);
   assert.match(archive, /Чёткое гравитационное падение фишек и возвращение 3D-анимации монетки на Android/);
   assert.match(archive, /Убрали микрофриз перед началом падения большого числа фишек/);
   assert.match(archive, /Плавное падение новых плиток без микролагов/);
@@ -5909,7 +5910,21 @@ test('snappy multi-color chain detonation & energy ribbon invariants (#79)', () 
   assert.match(js, /wave\.setAttribute\('class', 'line-wave'\)/, 'renderChainLine renders a wavy energy ribbon');
   assert.match(css, /#chain-line path\.line\s*\{[\s\S]*?stroke:\s*url\(#chain-energy-grad\)/, 'CSS binds main chain path to multi-color energy gradient');
   assert.match(css, /#chain-line path\.line-wave\s*\{/, 'CSS styles wavy energy filament over chain line');
+  assert.doesNotMatch(css, /#chain-line path\.line\s*\{\s*stroke:\s*#f4dfa1/, 'no legacy monochrome override masking #chain-energy-grad');
 });
+
+test('Telegram mobile WebView shares the Android 60fps GPU & audio profile (#80)', () => {
+  const js = RAID_RAW_SOURCES;
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.match(js, /export function isMobileWebView\(\)/, 'shared mobile WebView detector covers Android APK and mobile Telegram');
+  assert.match(js, /const maxDpr = \(RAID_LOW_END \|\| isMobileWebView\(\)\) \? 1\.5 : 2;/, 'FX canvas DPR capped at 1.5x in mobile Telegram WebView');
+  assert.match(js, /if \(typeof isMobileWebView === 'function' && isMobileWebView\(\) && typeof playAndroidDecodedClip === 'function'\)/, 'mobile Telegram WebView uses decoded WebAudio SFX buffers');
+  assert.match(css, /html\.mobile-webview \.orb-fog-wisp[\s\S]*?mask-image:\s*none;/, 'mobile Telegram WebView strips fog mask and blend mode');
+  assert.match(css, /html\.mobile-webview #chain-line path\.line[\s\S]*?filter:\s*none;/, 'mobile Telegram WebView removes SVG drop-shadow filter on chain line');
+  assert.match(css, /html\.mobile-webview \.raid-orb\s*\{[\s\S]*?transform:\s*translateZ\(0\)/, 'mobile Telegram WebView GPU-promotes orbs cleanly');
+  assert.doesNotMatch(css, /html\.mobile-webview\s+\.coin-3d/, 'mobile Telegram WebView keeps 3D coin spin alive');
+});
+
 
 
 
