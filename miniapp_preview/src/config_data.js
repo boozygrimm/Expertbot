@@ -1979,7 +1979,7 @@ export function raidShieldVisual(item = S?.equipment?.find(entry => entry.slot =
 }
 export function raidShieldTexture(className, item) {
   const art = raidShieldVisual(item);
-  return `<img class="${className} shield-texture" data-shield-art="${art.id}" data-shield-key="${art.key}" src="${art.src}" style="${art.style}" alt="" aria-hidden="true" draggable="false">`;
+  return `<img class="${className} shield-texture" data-shield-art="${art.id}" data-shield-key="${art.key}" src="${art.src}" style="${art.style}" alt="" aria-hidden="true" draggable="false" decoding="async">`;
 }
 export function syncRaidShieldTexture(image) {
   if (!image) return;
@@ -2003,7 +2003,7 @@ export function raidWeaponTexture(className, item) {
   if (className === 'weapon-glint') {
     return `<span class="weapon-glint" data-weapon-art="${art.id}" data-weapon-key="${art.key}" style="${art.style}" aria-hidden="true"></span>`;
   }
-  return `<img class="${className} weapon-texture" data-weapon-art="${art.id}" data-weapon-key="${art.key}" src="${art.src}" style="${art.style}" alt="" aria-hidden="true" draggable="false">`;
+  return `<img class="${className} weapon-texture" data-weapon-art="${art.id}" data-weapon-key="${art.key}" src="${art.src}" style="${art.style}" alt="" aria-hidden="true" draggable="false" decoding="async">`;
 }
 export function syncRaidWeaponTexture(node) {
   if (!node) return;
