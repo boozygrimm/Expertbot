@@ -630,6 +630,99 @@ export function triggerAndroidOtaAction() {
     }
   } catch (e) {}
 }
+
+// --- In-game Feedback Modal (works with OR without Telegram) ---------------
+let FEEDBACK_CATEGORY = 'bug';
+export function isFeedbackModalOpen() {
+  const m = el('feedback-modal');
+  return !!(m && !m.hidden && m.classList.contains('show'));
+}
+export function syncFeedbackPlaceholders() {
+  const ta = el('feedback-text');
+  const contact = el('feedback-contact');
+  if (ta) ta.placeholder = tx('Опиши баг, идею или впечатление (от 5 символов)…', 'fbPlaceholderText');
+  if (contact) {
+    contact.placeholder = tx('Контакт для ответа (необязательно: почта или ник 4PDA)', 'fbPlaceholderContact');
+    contact.hidden = hasCloudAuth();
+  }
+}
+export function openFeedbackModal() {
+  const m = el('feedback-modal');
+  if (!m) return false;
+  const vis = el('picker-visual');
+  if (vis?.open) vis.open = false;
+  const status = el('feedback-status');
+  if (status) { status.textContent = ''; status.hidden = true; }
+  syncFeedbackPlaceholders();
+  m.hidden = false;
+  m.classList.add('show');
+  el('feedback-text')?.focus();
+  return true;
+}
+export function closeFeedbackModal() {
+  const m = el('feedback-modal');
+  if (!m) return;
+  m.classList.remove('show');
+  m.hidden = true;
+}
+export function setFeedbackCategory(cat) {
+  FEEDBACK_CATEGORY = ['bug', 'idea', 'review', 'other'].includes(cat) ? cat : 'other';
+  document.querySelectorAll('#feedback-cats [data-fb-cat]').forEach(btn => {
+    const active = btn.dataset.fbCat === FEEDBACK_CATEGORY;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+}
+export async function submitInAppFeedback() {
+  const ta = el('feedback-text');
+  const contactEl = el('feedback-contact');
+  const statusEl = el('feedback-status');
+  const sendBtn = el('feedback-send-btn');
+  const text = String(ta?.value || '').trim();
+  const showStatus = msg => { if (statusEl) { statusEl.textContent = msg; statusEl.hidden = !msg; } };
+  if (text.length < 5) {
+    showStatus(tx('Напиши хотя бы 5 символов.', 'fbTooShort'));
+    return { ok: false, error: 'too_short' };
+  }
+  const buildId = document.querySelector('meta[name="raid-build"]')?.content || '';
+  const deviceLabel = (() => {
+    try { return String(window.RaidAndroid?.getDeviceLabel?.() || '').slice(0, 64); } catch (e) { return ''; }
+  })();
+  const flavor = (() => {
+    try { return String(window.RaidAndroid?.getFlavor?.() || '').slice(0, 16); } catch (e) { return ''; }
+  })();
+  const platform = isAndroidApp() ? (flavor ? `android-${flavor}` : 'android') : (getTelegramInitData() ? 'telegram' : 'web');
+  if (sendBtn) sendBtn.disabled = true;
+  showStatus(tx('Отправляем…', 'fbSending'));
+  try {
+    const res = await cloudFetchJson('/api/raid/feedback', {
+      method: 'POST',
+      authRequired: false,
+      body: {
+        category: FEEDBACK_CATEGORY,
+        text,
+        contact: String(contactEl?.value || '').trim().slice(0, 80),
+        build_id: buildId,
+        device_label: deviceLabel,
+        platform,
+      },
+    });
+    if (res.ok) {
+      if (ta) ta.value = '';
+      showStatus(tx('Спасибо! Отзыв #{id} отправлен разработчику.', 'fbSentOk', { id: res.feedback_id || '' }));
+      flash(tx('Спасибо! Отзыв #{id} отправлен разработчику.', 'fbSentOk', { id: res.feedback_id || '' }));
+      return res;
+    }
+    if (res.status === 429) {
+      showStatus(tx('Слишком частая отправка — подожди пару минут.', 'fbRateLimit'));
+    } else {
+      showStatus(tx('Не удалось отправить отзыв. Проверь подключение к интернету.', 'fbSendFail'));
+    }
+    return res;
+  } finally {
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
 export async function fetchLeaderboard(category, { force = false } = {}) {
   const cat = Math.max(0, Math.min(5, Number(category) || 0));
   const cached = LEADERBOARD_CACHE.get(cat);

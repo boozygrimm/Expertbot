@@ -2844,7 +2844,7 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Смертные враги больше не скрываются за общими описаниями/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Подготовка к выходу Android APK и встроенная обратная связь/);
     assert.match(doc.querySelector('#updates-history').textContent, /RAID выучил английский/);
     assert.match(doc.querySelector('#updates-history').textContent, /Плашка расчёта цепочки переехала наверх/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая сушка графики: ещё не легендарный DOOM/);
@@ -5960,6 +5960,9 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
         if (path === '/api/raid/auth/logout') {
           return { ok: true, status: 200, json: async () => ({ ok: true, revoked: true }) };
         }
+        if (path === '/api/raid/feedback') {
+          return { ok: true, status: 200, json: async () => ({ ok: true, feedback_id: 42 }) };
+        }
         return { ok: false, status: 404, json: async () => ({ ok: false, error: 'not_found' }) };
       };
     },
@@ -6011,6 +6014,21 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
     assert.equal(storedToken, '');
     assert.ok(fetchCalls.some(c => c.path === '/api/raid/auth/logout' && c.auth.startsWith('Bearer ')));
     assert.match(doc.querySelector('#android-account-status').textContent, /гостевой режим/i);
+
+    // 6. Guest without Telegram can submit in-app feedback (and Android Back closes the modal)
+    r.openFeedbackModal();
+    assert.equal(doc.querySelector('#feedback-modal').hidden, false);
+    assert.equal(doc.querySelector('#feedback-contact').hidden, false, 'guest sees optional contact field');
+    doc.querySelector('#feedback-text').value = 'Отличная игра, работает оффлайн без проблем!';
+    doc.querySelector('#feedback-contact').value = '4pda:guest_test';
+    const fbRes = await r.submitInAppFeedback();
+    assert.equal(fbRes.ok, true);
+    const fbCall = fetchCalls.find(c => c.path === '/api/raid/feedback');
+    assert.ok(fbCall);
+    assert.equal(fbCall.auth, '', 'guest feedback requires no Telegram auth');
+    assert.equal(fbCall.body.contact, '4pda:guest_test');
+    assert.equal(win.__RAID_ANDROID_BACK__(), true, 'Android Back closes feedback modal');
+    assert.equal(doc.querySelector('#feedback-modal').hidden, true);
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }

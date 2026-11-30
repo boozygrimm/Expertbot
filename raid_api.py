@@ -21,6 +21,7 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 
 from config import TELEGRAM_TOKEN
+import feedback_store
 
 logger = logging.getLogger(__name__)
 
@@ -1028,6 +1029,7 @@ def register_raid_routes(
     cors_origins: set[str] | None = None,
     bot_username: str | None = None,
     bot_username_resolver: Callable[[], Awaitable[str | None]] | None = None,
+    feedback_notifier: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> None:
     """Attach RAID API CORS middleware and endpoints to an aiohttp Application."""
     app.middlewares.append(create_raid_cors_middleware(cors_origins))
@@ -1238,10 +1240,83 @@ def register_raid_routes(
         )
         return web.json_response(data)
 
+    async def handle_feedback(request: web.Request) -> web.Response:
+        user = await _auth_user(request)
+        rate_key = f"fb:u:{user['tg_id']}" if user else f"fb:ip:{_client_ip(request)}"
+        if not limiter.allow(rate_key, limit=3, window_seconds=600.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        mongo_db = getattr(db_inst, 'db', None)
+        if mongo_db is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        payload, err_resp = await _read_json_body(request)
+        if err_resp is not None:
+            return err_resp
+
+        raw_text = str((payload or {}).get('text') or '').strip()
+        if len(raw_text) < 5:
+            return web.json_response({'ok': False, 'error': 'feedback_too_short'}, status=400)
+        if len(raw_text) > 1500:
+            raw_text = raw_text[:1500]
+
+        category = str((payload or {}).get('category') or 'other').strip().lower()
+        if category not in feedback_store.CATEGORIES:
+            category = 'other'
+
+        contact = _clean_text((payload or {}).get('contact'), 80)
+        build_id = _clean_text((payload or {}).get('build_id'), 24)
+        device_label = _clean_text((payload or {}).get('device_label'), 64)
+        platform = _clean_text((payload or {}).get('platform'), 24) or 'web'
+
+        meta_parts: list[str] = []
+        if platform:
+            meta_parts.append(platform)
+        if build_id:
+            meta_parts.append(f'build {build_id}')
+        if device_label:
+            meta_parts.append(device_label)
+        if contact and not user:
+            meta_parts.append(f'контакт: {contact}')
+        body = raw_text
+        if meta_parts:
+            body = f"{raw_text}\n\n[{' · '.join(meta_parts)}]"
+
+        if user:
+            user_id = int(user['tg_id'])
+            username = user.get('username') or ''
+            display_name = user.get('display_name') or f'Пилот #{user_id}'
+            source = 'raid_apk' if user.get('auth_source') == 'apk' else 'raid_tma'
+        else:
+            user_id = 0
+            username = ''
+            display_name = f'Гость ({contact})' if contact else 'Гость APK'
+            source = 'raid_apk_guest' if platform.startswith('android') else 'raid_web_guest'
+
+        doc = await feedback_store.save_feedback(
+            mongo_db,
+            user_id=user_id,
+            username=username,
+            display_name=display_name,
+            category=category,
+            text=body,
+            source=source,
+        )
+        if feedback_notifier is not None:
+            try:
+                await feedback_notifier(doc)
+            except Exception:
+                logger.warning('Не удалось уведомить владельца о фидбеке #%s из RAID', doc.get('feedback_id'))
+
+        return web.json_response({
+            'ok': True,
+            'feedback_id': doc['feedback_id'],
+        })
+
     app.router.add_get('/api/raid/health', handle_health)
     app.router.add_post('/api/raid/auth/start', handle_auth_start)
     app.router.add_post('/api/raid/auth/poll', handle_auth_poll)
     app.router.add_post('/api/raid/auth/logout', handle_auth_logout)
+    app.router.add_post('/api/raid/feedback', handle_feedback)
     app.router.add_get('/api/raid/profile', handle_get_profile)
     app.router.add_post('/api/raid/profile/sync', handle_sync_profile)
     app.router.add_post('/api/raid/runs', handle_submit_run)

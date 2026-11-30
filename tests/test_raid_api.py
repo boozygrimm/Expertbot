@@ -60,6 +60,7 @@ def make_fake_db():
     client = AsyncMongoMockClient()
     base = client['raid_test_db']
     return SimpleNamespace(
+        db=base,
         raid_profiles=base['raid_profiles'],
         raid_runs=base['raid_runs'],
         raid_auth_nonces=base['raid_auth_nonces'],
@@ -208,12 +209,18 @@ class RaidUnitTests(unittest.TestCase):
 class RaidHttpApiTests(AioHTTPTestCase):
     async def get_application(self):
         self.fake_db = make_fake_db()
+        self.notified_feedback = []
+
+        async def _notify(doc):
+            self.notified_feedback.append(doc)
+
         app = web.Application()
         raid_api.register_raid_routes(
             app,
             self.fake_db,
             bot_token=TEST_BOT_TOKEN,
             bot_username='ExpertRaidTestBot',
+            feedback_notifier=_notify,
         )
         return app
 
@@ -370,6 +377,52 @@ class RaidHttpApiTests(AioHTTPTestCase):
 
         after_logout = await self.client.get('/api/raid/profile', headers=apk_headers)
         self.assertEqual(after_logout.status, 401)
+
+    async def test_in_app_feedback_works_for_guests_without_telegram_and_notifies_owner(self):
+        # 1. Too short text is rejected with 400
+        short_resp = await self.client.post(
+            '/api/raid/feedback',
+            json={'category': 'bug', 'text': 'hi'},
+            headers={'Origin': 'https://appassets.androidplatform.net'},
+        )
+        self.assertEqual(short_resp.status, 400)
+
+        # 2. Guest without Telegram submits bug report with optional 4PDA contact
+        guest_resp = await self.client.post(
+            '/api/raid/feedback',
+            json={
+                'category': 'bug',
+                'text': 'На Pixel 8 не скрывается верхняя панель после сворачивания.',
+                'contact': '4pda:ivan_raid',
+                'build_id': '233b3b389099',
+                'device_label': 'Pixel 8 · Android 14',
+                'platform': 'android-direct',
+            },
+            headers={'Origin': 'https://appassets.androidplatform.net'},
+        )
+        self.assertEqual(guest_resp.status, 200)
+        gdata = await guest_resp.json()
+        self.assertTrue(gdata['ok'])
+        self.assertEqual(gdata['feedback_id'], 1)
+        self.assertEqual(len(self.notified_feedback), 1)
+        doc = self.notified_feedback[0]
+        self.assertEqual(doc['user_id'], 0)
+        self.assertEqual(doc['source'], 'raid_apk_guest')
+        self.assertIn('4pda:ivan_raid', doc['display_name'])
+        self.assertIn('Pixel 8', doc['text'])
+        self.assertIn('233b3b389099', doc['text'])
+
+        # 3. Signed-in TMA user submits idea -> stored under real tg_id
+        tma_headers = {'Authorization': 'tma ' + build_init_data(555, first_name='Ольга', last_name='', username='olga')}
+        tma_resp = await self.client.post(
+            '/api/raid/feedback',
+            headers=tma_headers,
+            json={'category': 'idea', 'text': 'Добавьте ещё один скин для Мага!', 'platform': 'telegram'},
+        )
+        self.assertEqual(tma_resp.status, 200)
+        self.assertEqual(len(self.notified_feedback), 2)
+        self.assertEqual(self.notified_feedback[1]['user_id'], 555)
+        self.assertEqual(self.notified_feedback[1]['source'], 'raid_tma')
 
         # Preflight OPTIONS
         opt = await self.client.options(

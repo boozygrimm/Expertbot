@@ -1,0 +1,142 @@
+name: Сборка Android APK (RAID)
+
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-apk.yml'
+  push:
+    tags:
+      - 'apk-v*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Версия приложения (например 1.0.0)'
+        required: true
+        default: '1.0.0'
+      version_code:
+        description: 'Числовой versionCode (целое число, растёт с каждым релизом)'
+        required: true
+        default: '1'
+      publish_release:
+        description: 'Опубликовать GitHub Release с APK'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Собрать Direct и RuStore APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Проверить веб-бандл и скопировать в assets/web
+        run: |
+          python3 miniapp_preview/check_build.py
+          python3 android/sync_web_assets.py
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Определить версию и режим подписи
+        id: meta
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/apk-v* ]]; then
+            VER="${GITHUB_REF#refs/tags/apk-v}"
+            CODE="${GITHUB_RUN_NUMBER}"
+            PUBLISH="true"
+            TAG="${GITHUB_REF_NAME}"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VER="${{ inputs.version_name }}"
+            CODE="${{ inputs.version_code }}"
+            PUBLISH="${{ inputs.publish_release }}"
+            TAG="apk-v${VER}"
+          else
+            VER="1.0.0-pr"
+            CODE="1"
+            PUBLISH="false"
+            TAG=""
+          fi
+          echo "version_name=${VER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${CODE}" >> "$GITHUB_OUTPUT"
+          echo "publish=${PUBLISH}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/raid-release.jks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=$RUNNER_TEMP/raid-release.jks" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Собрать Direct и Store APK
+        working-directory: android
+        env:
+          RAID_VERSION_NAME: ${{ steps.meta.outputs.version_name }}
+          RAID_VERSION_CODE: ${{ steps.meta.outputs.version_code }}
+          ANDROID_KEYSTORE_PATH: ${{ steps.meta.outputs.keystore_path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "${{ steps.meta.outputs.signed }}" = "true" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
+            gradle assembleDirectRelease assembleStoreRelease --no-daemon --stacktrace
+          else
+            gradle assembleDirectDebug assembleStoreDebug --no-daemon --stacktrace
+          fi
+
+      - name: Подготовить артефакты и SHA256SUMS.txt
+        run: |
+          mkdir -p dist_apk
+          VER="${{ steps.meta.outputs.version_name }}"
+          if [ "${{ steps.meta.outputs.signed }}" = "true" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
+            cp android/app/build/outputs/apk/direct/release/app-direct-release.apk "dist_apk/raid-${VER}-direct-release.apk"
+            cp android/app/build/outputs/apk/store/release/app-store-release.apk "dist_apk/raid-${VER}-store-release.apk"
+          else
+            cp android/app/build/outputs/apk/direct/debug/app-direct-debug.apk "dist_apk/raid-${VER}-direct-debug.apk"
+            cp android/app/build/outputs/apk/store/debug/app-store-debug.apk "dist_apk/raid-${VER}-store-debug.apk"
+          fi
+          (cd dist_apk && sha256sum *.apk > SHA256SUMS.txt)
+          ls -lh dist_apk/
+          cat dist_apk/SHA256SUMS.txt
+
+      - name: Загрузить APK в артефакты запуска
+        uses: actions/upload-artifact@v4
+        with:
+          name: raid-android-apk-${{ steps.meta.outputs.version_name }}
+          path: dist_apk/*
+
+      - name: Опубликовать GitHub Release
+        if: steps.meta.outputs.publish == 'true' && steps.meta.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER="${{ steps.meta.outputs.version_name }}"
+          gh release create "$TAG" dist_apk/* \
+            --title "RAID: Магия стали — Android v${VER}" \
+            --notes "Две сборки Android:
+          - **\`raid-${VER}-direct-release.apk\`** — для прямой установки (4PDA / друзьям): Web-OTA + встроенное автообновление APK.
+          - **\`raid-${VER}-store-release.apk\`** — чистая сборка под RuStore (без разрешения на установку APK, с Web-OTA).
+
+          Полностью оффлайн-гостевой режим + вход через Telegram для облачной синхронизации и общего Топа + встроенная обратная связь без Telegram." \
+            || gh release upload "$TAG" dist_apk/* --clobber
