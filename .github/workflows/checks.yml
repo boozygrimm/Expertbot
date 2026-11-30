@@ -44,9 +44,9 @@ jobs:
             echo "miniapp=false" >> "$GITHUB_OUTPUT"
           fi
 
-          # Мелкие правки CSS/HTML/текста/ассетов прогоняют быстрые unit + UI-тесты (~45с),
-          # а правки игровой логики JS или тестовых файлов — полный интеграционный прогон.
-          if echo "$FILES" | grep -qE '^miniapp_preview/(src/(board_combat|skills_flow|turn_resolution|config_data|state_storage|cloud_api|modals_garage|init_onboarding|main)\.js|build_raid_magitech\.py|test\.mjs|integration\.test\.cjs)$'; then
+          # Мелкие правки CSS/HTML/текста/ассетов/unit-тестов прогоняют быстрые unit + целевые UI-тесты (~35с),
+          # а правки игровой логики JS или integration.test.cjs — полный 4-поточный прогон (~2 мин).
+          if echo "$FILES" | grep -qE '^miniapp_preview/(src/(board_combat|skills_flow|turn_resolution|config_data|state_storage|cloud_api|modals_garage|init_onboarding|main)\.js|build_raid_magitech\.py|integration\.test\.cjs)$'; then
             echo "miniapp_mode=full" >> "$GITHUB_OUTPUT"
           else
             echo "miniapp_mode=fast" >> "$GITHUB_OUTPUT"
@@ -120,45 +120,77 @@ jobs:
       - name: Проверить, что страницы RAID собраны из текущих исходников
         run: python miniapp_preview/check_build.py
 
-      - name: Прогнать тесты (${{ needs.changes.outputs.miniapp_mode }})
-        # Имена упавших тестов дублируются в аннотации, как в Python-джобе.
+      - name: Прогнать unit-тесты и быструю UI-проверку
         run: |
           set +e
           cd miniapp_preview
-          MODE="${{ needs.changes.outputs.miniapp_mode }}"
           node --test test.mjs > unit.log 2>&1 &
           p0=$!
-          if [ "$MODE" = "fast" ]; then
-            node --test --test-name-pattern="magitech (i18n|Android bridge|update notice: first entry|polish #52)" integration.test.cjs > int1.log 2>&1 &
+          if [ "${{ needs.changes.outputs.miniapp_mode }}" = "fast" ]; then
+            node --test --test-name-pattern="magitech (i18n|Android bridge|update notice: first entry|polish #52)" integration.test.cjs > int.log 2>&1 &
             p1=$!
             wait "$p0"; s0=$?
             wait "$p1"; s1=$?
-            s2=0
           else
-            # Реально делим integration.test.cjs на 2 параллельных потока по префиксу имени
-            node --test --test-name-pattern="^magitech " integration.test.cjs > int1.log 2>&1 &
-            p1=$!
-            node --test --test-name-pattern="^(?!magitech )" integration.test.cjs > int2.log 2>&1 &
-            p2=$!
             wait "$p0"; s0=$?
-            wait "$p1"; s1=$?
-            wait "$p2"; s2=$?
+            s1=0
           fi
-
           status=0
-          for idx in 0 1 2; do
-            case "$idx" in
-              0) log=unit.log; rc=$s0; label="unit (test.mjs)" ;;
-              1) log=int1.log; rc=$s1; label="integration (${MODE} #1)" ;;
-              2) [ "$MODE" = "fast" ] && continue; log=int2.log; rc=$s2; label="integration (full #2)" ;;
-            esac
-            echo "=== $label (exit $rc) ==="
-            tail -15 "$log"
-            if [ "$rc" -ne 0 ]; then
+          echo "=== unit (test.mjs, exit $s0) ==="
+          tail -15 unit.log
+          if [ "$s0" -ne 0 ]; then
+            status=1
+            grep -E '^(not ok |  error:|  location:)' unit.log | head -20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          if [ "${{ needs.changes.outputs.miniapp_mode }}" = "fast" ]; then
+            echo "=== integration (fast, exit $s1) ==="
+            tail -15 int.log
+            if [ "$s1" -ne 0 ]; then
               status=1
-              grep -E '^(not ok |  error:|  location:)' "$log" | head -20 | while IFS= read -r line; do
+              grep -E '^(not ok |  error:|  location:)' int.log | head -20 | while IFS= read -r line; do
                 echo "::error::$line"
               done
             fi
-          done
+          fi
           exit "$status"
+
+  miniapp-integration:
+    name: Интеграция RAID (${{ matrix.shard.name }})
+    needs: changes
+    if: needs.changes.outputs.miniapp == 'true' && needs.changes.outputs.miniapp_mode == 'full'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - { name: '1/4', pattern: '^(?!magitech )' }
+          - { name: '2/4', pattern: '^magitech [a-gA-G0-9#]' }
+          - { name: '3/4', pattern: '^magitech [h-pH-P]' }
+          - { name: '4/4', pattern: '^magitech [^a-pA-P0-9#]' }
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: miniapp_preview/package-lock.json
+
+      - name: Установить зависимости
+        run: npm ci --prefix miniapp_preview
+
+      - name: Прогнать integration.test.cjs (${{ matrix.shard.name }})
+        run: |
+          set +e
+          cd miniapp_preview
+          node --test --test-name-pattern="${{ matrix.shard.pattern }}" integration.test.cjs > int.log 2>&1
+          rc=$?
+          tail -20 int.log
+          if [ "$rc" -ne 0 ]; then
+            grep -E '^(not ok |  error:|  location:)' int.log | head -20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit "$rc"

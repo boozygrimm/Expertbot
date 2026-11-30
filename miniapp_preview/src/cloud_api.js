@@ -463,9 +463,16 @@ let ANDROID_LOGIN_STATE = null; // { nonce, pollSecret, expiresAt, timer, inFlig
 let ANDROID_OTA_STATE = null;   // { ready, build, apkUpdate, apkVersion }
 
 export function refreshAndroidAccountUi(statusOverride = null) {
+  const android = isAndroidApp();
+  const exitToggle = el('raid-exit-toggle');
+  if (exitToggle) {
+    exitToggle.hidden = !android;
+    const label = tx('Закрыть приложение', 'androidCloseBtn');
+    exitToggle.setAttribute('aria-label', label);
+    exitToggle.title = label;
+  }
   const box = el('picker-android-account');
   if (!box) return;
-  const android = isAndroidApp();
   box.hidden = !android;
   if (!android) return;
   const statusEl = el('android-account-status');

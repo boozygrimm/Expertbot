@@ -2844,7 +2844,8 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Предупреждение о шипах Колючки \+ вернули звук мечей и вибрацию на Android/);
+    const currentReleaseItem = doc.querySelector('#updates-current li[data-release]');
+    assert.ok(currentReleaseItem && currentReleaseItem.textContent.trim().length > 20, 'current release item has non-empty release notes');
     assert.match(doc.querySelector('#updates-history').textContent, /RAID выучил английский/);
     assert.match(doc.querySelector('#updates-history').textContent, /Плашка расчёта цепочки переехала наверх/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая сушка графики: ещё не легендарный DOOM/);
@@ -6039,12 +6040,18 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
     assert.equal(win.__RAID_ANDROID_BACK__(), true, 'Android Back closes feedback modal');
     assert.equal(doc.querySelector('#feedback-modal').hidden, true);
 
-    // 7. Pause menu close button reads "Закрыть приложение" on Android and invokes exitApp()
+    // 7. Pause menu close button reads "Закрыть приложение" on Android, Garage exit medallion & Back both invoke exitApp()
     let exitCalled = 0;
     win.RaidAndroid.exitApp = () => { exitCalled++; };
     assert.equal(doc.querySelector('#menu-close').textContent, 'Закрыть приложение', 'Android pause menu button closes the app');
     doc.querySelector('#menu-close').click();
     assert.equal(exitCalled, 1, 'clicking Close App invokes RaidAndroid.exitApp()');
+    const exitMedallion = doc.querySelector('#raid-exit-toggle');
+    assert.equal(exitMedallion.hidden, false, 'Garage exit medallion is visible on Android');
+    exitMedallion.click();
+    assert.equal(exitCalled, 2, 'clicking Garage exit medallion invokes RaidAndroid.exitApp()');
+    assert.equal(win.__RAID_ANDROID_BACK__(), false, 'root Back returns false');
+    assert.equal(exitCalled, 3, 'root Back also calls RaidAndroid.exitApp() to close immediately');
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }

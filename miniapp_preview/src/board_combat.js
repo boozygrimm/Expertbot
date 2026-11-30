@@ -1495,10 +1495,18 @@ export function chainPreview() {
     for (const key of ['xpGained', 'goldGained', 'upGained', 'armorGained', 'healGained']) resources[key] += delta[key];
   }
   const spikyDamage = damage > 0 && skulls.some(target => target.skull.type === 2) ? damage : 0;
+  const burnDamage = effective.reduce((sum, idx) => {
+    const cell = S.board[idx];
+    if (!cell) return sum;
+    const target = cell.type === 'skull' ? cell.skull : cell;
+    return sum + (target.burn && !target.fireSafe ? (target.fireDamage ?? (typeof target.burn === 'number' ? target.burn : 0)) : 0);
+  }, 0);
   const leechGain = S.leech > 0 && skulls.length > 0 ? Math.floor(Math.fround(damage * Math.fround(S.leech))) : 0;
-  const spikyLethal = spikyDamage > 0 && spikyDamage >= Math.min(S.hero.maxHp, projected.hero.hp + leechGain);
+  const hpAfterChainHeal = Math.min(S.hero.maxHp, projected.hero.hp + leechGain);
+  const burnLethal = burnDamage > 0 && burnDamage >= hpAfterChainHeal;
+  const spikyLethal = spikyDamage > 0 && (spikyDamage + burnDamage) >= hpAfterChainHeal;
   return { kind: S.chainType, count: chain.length, effectiveLength: effective.length, damage,
-    swordCount, skulls, lethals, phylacteries, meatShields, meatShieldLethals, spikyDamage, spikyLethal, interior, resources, specialRewards, acid, mana };
+    swordCount, skulls, lethals, phylacteries, meatShields, meatShieldLethals, spikyDamage, spikyLethal, burnDamage, burnLethal, interior, resources, specialRewards, acid, mana };
 }
 
 export let COMBAT_SWORD_HINT_RUN_ID = -1;
@@ -1552,6 +1560,11 @@ export function renderChainTip() {
   if (res.goldGained) parts.push(tx('+{n} золота', 'chainGoldGain', { n: res.goldGained }));
   if (res.xpGained) parts.push(`+${res.xpGained} XP`);
   if (res.healGained) parts.push(`+${res.healGained} HP`);
+  if (preview.burnDamage > 0) {
+    parts.push(preview.burnLethal
+      ? tx('<span class="chain-tip-spiky-lethal">☠️ Ожог: −{dmg} HP (убьёт!)</span>', 'chainBurnLethal', { dmg: preview.burnDamage })
+      : tx('<span class="chain-tip-spiky">🔥 Ожог: −{dmg} HP (мимо брони)</span>', 'chainBurnWarn', { dmg: preview.burnDamage }));
+  }
   if (preview.acid) parts.push(`−${preview.acid} HP`);
   if (preview.mana) parts.push(tx('{n} маны', 'chainManaGain', { n: preview.mana }));
   if (preview.specialRewards) parts.push(tx('награда особых — случайная', 'chainSpecialReward'));

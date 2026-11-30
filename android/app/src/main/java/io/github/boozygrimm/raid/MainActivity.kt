@@ -208,9 +208,7 @@ class MainActivity : AppCompatActivity() {
                     "(function(){ return typeof window.__RAID_ANDROID_BACK__ === 'function' ? !!window.__RAID_ANDROID_BACK__() : false; })()",
                 ) { result ->
                     if (result != "true") {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                        isEnabled = true
+                        finish()
                     }
                 }
             }
