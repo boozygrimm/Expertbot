@@ -1300,7 +1300,7 @@ export function runSpecialAbilities() {
 export let activeDrag = false, activePointerId = null;
 let dragBoardRect = null, dragLastIdx = -1;
 function resolveDragCellIndex(e) {
-  if (dragBoardRect && dragBoardRect.width > 0 && dragBoardRect.height > 0) {
+  if (e.isTrusted && dragBoardRect && dragBoardRect.width > 0 && dragBoardRect.height > 0) {
     const relX = (e.clientX - dragBoardRect.left) / dragBoardRect.width;
     const relY = (e.clientY - dragBoardRect.top) / dragBoardRect.height;
     if (relX < 0 || relX >= 1 || relY < 0 || relY >= 1) return -1;
