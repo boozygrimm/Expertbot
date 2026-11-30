@@ -15,10 +15,14 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 from database import db
 from raid_api import (
+    APK_NONCE_RE,
     CATEGORY_FULL_LABELS,
     CATEGORY_META,
     CLASS_LABELS,
+    approve_apk_auth_nonce,
+    deny_apk_auth_nonce,
     fetch_leaderboard_data,
+    get_apk_auth_nonce,
 )
 
 logger = logging.getLogger(__name__)
@@ -29,6 +33,9 @@ RAID_BUNDLE_PATH = Path(__file__).resolve().parent.parent / 'lunapark-raid-magit
 RAID_BUILD_RE = re.compile(r'id="updates-build">Сборка\s+([0-9a-f]{8,16})<')
 RAID_TOP_CB_PREFIX = 'raid_top:'
 RAID_LANG_CB_PREFIX = 'raid_lang:'
+RAID_APK_OK_CB_PREFIX = 'raid_apk_ok:'
+RAID_APK_NO_CB_PREFIX = 'raid_apk_no:'
+RAID_APK_START_RE = re.compile(r'(?i)^/start(?:@[a-z0-9_]+)?\s+raid_apk_([A-Za-z0-9_-]{16,64})\s*$')
 MEDALS = {1: '🥇', 2: '🥈', 3: '🥉'}
 
 SUPPORTED_RAID_LANGS: tuple[tuple[str, str], ...] = (
@@ -356,6 +363,140 @@ async def _send_raid_launcher(message: Message) -> None:
 @router.message(Command('raid', ignore_case=True))
 async def cmd_raid(message: Message) -> None:
     await _send_raid_launcher(message)
+
+
+def _apk_user_payload(from_user) -> dict | None:
+    if from_user is None or not getattr(from_user, 'id', None):
+        return None
+    first = (getattr(from_user, 'first_name', None) or '').strip()
+    last = (getattr(from_user, 'last_name', None) or '').strip()
+    username = (getattr(from_user, 'username', None) or '').strip().lstrip('@')
+    full_name = f'{first} {last}'.strip()
+    display_name = (full_name or (f'@{username}' if username else f'Пилот #{from_user.id}'))[:48]
+    return {
+        'tg_id': int(from_user.id),
+        'display_name': display_name,
+        'username': username,
+    }
+
+
+def _apk_confirm_keyboard(nonce: str, lang: str = 'ru') -> InlineKeyboardMarkup:
+    if lang == 'en':
+        ok_label, no_label = '✅ Confirm login', '❌ Cancel'
+    else:
+        ok_label, no_label = '✅ Подтвердить вход', '❌ Отменить'
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[
+            InlineKeyboardButton(text=ok_label, callback_data=f'{RAID_APK_OK_CB_PREFIX}{nonce}'),
+            InlineKeyboardButton(text=no_label, callback_data=f'{RAID_APK_NO_CB_PREFIX}{nonce}'),
+        ]]
+    )
+
+
+@router.message(
+    Command('start', ignore_case=True),
+    F.text.regexp(RAID_APK_START_RE),
+)
+async def cmd_start_raid_apk_deeplink(message: Message) -> None:
+    if message.chat.type != 'private':
+        return
+    match = RAID_APK_START_RE.match(message.text or '')
+    nonce = match.group(1) if match else ''
+    user_id = message.from_user.id if message.from_user else None
+    lang = (await get_user_raid_lang(user_id)) or 'ru'
+
+    doc = await get_apk_auth_nonce(db, nonce)
+    if not doc or doc.get('status') != 'pending':
+        text = (
+            '⏳ <b>This Android login link has expired or was already used.</b>\n\n'
+            'Open the <b>RAID: Magic of Steel</b> Android app and tap «Sign in with Telegram» again.'
+            if lang == 'en' else
+            '⏳ <b>Ссылка для входа в Android-приложение устарела или уже использована.</b>\n\n'
+            'Открой приложение <b>RAID: Магия стали</b> и нажми «Войти через Telegram» ещё раз.'
+        )
+        await message.answer(text, parse_mode='HTML')
+        return
+
+    device = html_escape(str(doc.get('device_label') or 'Android'))
+    if lang == 'en':
+        text = (
+            '📱 <b>Android App Login — RAID: Magic of Steel</b>\n\n'
+            f'Device: <b>{device}</b>\n\n'
+            'Confirm linking this device to your Telegram account? Your mechs, achievements, '
+            'active runs and leaderboard records will sync automatically.\n\n'
+            '<i>If you did not request this login, tap Cancel.</i>'
+        )
+    else:
+        text = (
+            '📱 <b>Вход в Android-приложение — RAID: Магия стали</b>\n\n'
+            f'Устройство: <b>{device}</b>\n\n'
+            'Подтвердить привязку этого устройства к твоему Telegram? Мехи, достижения, '
+            'активные забеги и рекорды в общем топе начнут синхронизироваться автоматически.\n\n'
+            '<i>Если это был не ты — нажми «Отменить».</i>'
+        )
+    await message.answer(text, parse_mode='HTML', reply_markup=_apk_confirm_keyboard(nonce, lang=lang))
+
+
+@router.callback_query(F.data.startswith(RAID_APK_OK_CB_PREFIX))
+async def cb_raid_apk_approve(callback: CallbackQuery) -> None:
+    nonce = (callback.data or '')[len(RAID_APK_OK_CB_PREFIX):].strip()
+    user_payload = _apk_user_payload(callback.from_user)
+    lang = (await get_user_raid_lang(user_payload['tg_id'] if user_payload else None)) or 'ru'
+
+    if not user_payload or not APK_NONCE_RE.match(nonce):
+        await callback.answer('Invalid request' if lang == 'en' else 'Некорректный запрос', show_alert=True)
+        return
+
+    approved = await approve_apk_auth_nonce(db, nonce, user_payload)
+    if not approved:
+        expired_text = (
+            '⏳ This login link has expired or was already handled.'
+            if lang == 'en' else
+            '⏳ Ссылка для входа уже устарела или была обработана.'
+        )
+        if callback.message is not None:
+            try:
+                await callback.message.edit_text(expired_text, parse_mode='HTML')
+            except TelegramBadRequest:
+                pass
+        await callback.answer(expired_text, show_alert=False)
+        return
+
+    done_text = (
+        '✅ <b>Login confirmed!</b>\n\n'
+        'Return to the <b>RAID: Magic of Steel</b> app — cloud sync will connect automatically.'
+        if lang == 'en' else
+        '✅ <b>Вход подтверждён!</b>\n\n'
+        'Вернись в приложение <b>RAID: Магия стали</b> — облачная синхронизация подключится автоматически.'
+    )
+    if callback.message is not None:
+        try:
+            await callback.message.edit_text(done_text, parse_mode='HTML')
+        except TelegramBadRequest:
+            pass
+    await callback.answer('Confirmed!' if lang == 'en' else 'Подтверждено!', show_alert=False)
+
+
+@router.callback_query(F.data.startswith(RAID_APK_NO_CB_PREFIX))
+async def cb_raid_apk_deny(callback: CallbackQuery) -> None:
+    nonce = (callback.data or '')[len(RAID_APK_NO_CB_PREFIX):].strip()
+    tg_id = callback.from_user.id if callback.from_user else None
+    lang = (await get_user_raid_lang(tg_id)) or 'ru'
+
+    if APK_NONCE_RE.match(nonce):
+        await deny_apk_auth_nonce(db, nonce, tg_id=tg_id)
+
+    cancelled_text = (
+        '❌ <b>Android login cancelled.</b>'
+        if lang == 'en' else
+        '❌ <b>Вход в Android-приложение отменён.</b>'
+    )
+    if callback.message is not None:
+        try:
+            await callback.message.edit_text(cancelled_text, parse_mode='HTML')
+        except TelegramBadRequest:
+            pass
+    await callback.answer('Cancelled' if lang == 'en' else 'Отменено', show_alert=False)
 
 
 @router.message(

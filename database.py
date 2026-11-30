@@ -32,6 +32,8 @@ class Database:
         # КОЛЛЕКЦИИ ДЛЯ ОБЛАЧНОГО ПРОФИЛЯ И ЛИДЕРБОРДА RAID
         self.raid_profiles = self.db.raid_profiles
         self.raid_runs = self.db.raid_runs
+        self.raid_auth_nonces = self.db.raid_auth_nonces
+        self.raid_app_sessions = self.db.raid_app_sessions
         
     async def ensure_message_retention(self):
         """Extend the existing message TTL without rebuilding its index.
@@ -82,11 +84,14 @@ class Database:
         await self.ex_response_choices.create_index("cleanup_at", sparse=True)
         # Индекс для авторизованных чатов
         await self.auth_chats.create_index("chat_id", unique=True)
-        # Индексы для RAID (облако + общий лидерборд) — не блокируют старт бота
+        # Индексы для RAID (облако + общий лидерборд + APK-сессии) — не блокируют старт бота
         try:
             await self.raid_runs.create_index([("tg_id", 1), ("history_id", 1)], unique=True)
             await self.raid_runs.create_index([("category", 1), ("score", -1), ("created_at", 1)])
             await self.raid_runs.create_index([("category", 1), ("tg_id", 1), ("score", -1)])
+            await self.raid_auth_nonces.create_index("expires_at", expireAfterSeconds=0)
+            await self.raid_app_sessions.create_index("expires_at", expireAfterSeconds=0)
+            await self.raid_app_sessions.create_index("tg_id")
         except Exception as exc:
             logger.warning('Не удалось создать индексы RAID: %s', type(exc).__name__)
 

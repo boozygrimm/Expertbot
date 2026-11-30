@@ -5,12 +5,15 @@ Completely isolated from Telegram bot handlers: any failure returns JSON
 errors without affecting the bot process.
 """
 from collections import defaultdict, deque
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
 import logging
 import os
 import re
+import secrets
 import time
 from typing import Any
 from urllib.parse import parse_qsl
@@ -59,8 +62,17 @@ CLASS_LABELS = {
     'assassin': 'Фантом',
 }
 
-DEFAULT_CORS_ORIGINS = frozenset({'https://boozygrimm.github.io'})
+DEFAULT_CORS_ORIGINS = frozenset({
+    'https://boozygrimm.github.io',
+    'https://appassets.androidplatform.net',
+})
 INIT_DATA_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
+APK_AUTH_NONCE_TTL_SECONDS = 10 * 60
+APK_SESSION_TTL_SECONDS = 90 * 24 * 60 * 60
+APK_SESSION_TOUCH_INTERVAL_SECONDS = 24 * 60 * 60
+APK_NONCE_RE = re.compile(r'^[A-Za-z0-9_-]{16,64}$')
+APK_TOKEN_PREFIX = 'raid_app_'
+APK_TOKEN_RE = re.compile(r'^raid_app_[A-Za-z0-9_-]{32,96}$')
 MAX_JSON_BODY_BYTES = 192 * 1024
 MAX_ACTIVE_RUN_RAW_BYTES = 32 * 1024
 MAX_BACKFILL_RUNS = 60
@@ -209,6 +221,292 @@ def extract_init_data_from_request(request: web.Request) -> str:
     if auth.lower().startswith('tma '):
         return auth[4:].strip()
     return request.headers.get('X-Telegram-Init-Data', '').strip()
+
+
+def extract_bearer_token_from_request(request: web.Request) -> str:
+    auth = request.headers.get('Authorization', '').strip()
+    if auth.lower().startswith('bearer '):
+        return auth[7:].strip()
+    return ''
+
+
+def _sha256_hex(value: str) -> str:
+    return hashlib.sha256(value.encode('utf-8')).hexdigest()
+
+
+def _as_utc(value: Any) -> datetime | None:
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _utc_now(now_dt: datetime | None = None) -> datetime:
+    if now_dt is None:
+        return datetime.now(timezone.utc)
+    return _as_utc(now_dt) or datetime.now(timezone.utc)
+
+
+async def create_apk_auth_nonce(
+    db_inst: Any,
+    *,
+    device_label: str = '',
+    now_dt: datetime | None = None,
+) -> dict[str, Any]:
+    """Create a short-lived one-time login nonce for Android APK deep-link auth."""
+    now = _utc_now(now_dt)
+    nonce = secrets.token_urlsafe(24)
+    poll_secret = secrets.token_urlsafe(24)
+    clean_device = _clean_text(device_label, 64) or 'Android'
+    expires_at = now + timedelta(seconds=APK_AUTH_NONCE_TTL_SECONDS)
+
+    await db_inst.raid_auth_nonces.insert_one({
+        '_id': nonce,
+        'poll_secret_hash': _sha256_hex(poll_secret),
+        'status': 'pending',
+        'device_label': clean_device,
+        'created_at': now,
+        'expires_at': expires_at,
+    })
+    return {
+        'nonce': nonce,
+        'poll_secret': poll_secret,
+        'device_label': clean_device,
+        'expires_in': APK_AUTH_NONCE_TTL_SECONDS,
+    }
+
+
+async def get_apk_auth_nonce(
+    db_inst: Any,
+    nonce: str,
+    *,
+    now_dt: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Return an active (non-expired) APK auth nonce document, or None."""
+    if not isinstance(nonce, str) or not APK_NONCE_RE.match(nonce):
+        return None
+    coll = getattr(db_inst, 'raid_auth_nonces', None)
+    if coll is None:
+        return None
+    doc = await coll.find_one({'_id': nonce})
+    if not doc:
+        return None
+    exp = _as_utc(doc.get('expires_at'))
+    if exp is None or exp <= _utc_now(now_dt):
+        return None
+    return doc
+
+
+async def approve_apk_auth_nonce(
+    db_inst: Any,
+    nonce: str,
+    user: dict[str, Any],
+    *,
+    now_dt: datetime | None = None,
+) -> bool:
+    """Mark a pending non-expired APK auth nonce as approved by a Telegram user."""
+    if not isinstance(nonce, str) or not APK_NONCE_RE.match(nonce):
+        return False
+    coll = getattr(db_inst, 'raid_auth_nonces', None)
+    if coll is None:
+        return False
+    tg_id = user.get('tg_id')
+    if isinstance(tg_id, bool) or not isinstance(tg_id, int) or tg_id <= 0:
+        return False
+    now = _utc_now(now_dt)
+    doc = await coll.find_one({'_id': nonce})
+    if not doc or doc.get('status') != 'pending':
+        return False
+    exp = _as_utc(doc.get('expires_at'))
+    if exp is None or exp <= now:
+        return False
+
+    display_name = _clean_text(user.get('display_name'), 48) or f'Пилот #{tg_id}'
+    username = _clean_text(user.get('username'), 32).lstrip('@')
+    res = await coll.update_one(
+        {'_id': nonce, 'status': 'pending'},
+        {
+            '$set': {
+                'status': 'approved',
+                'approved_at': now,
+                'tg_id': tg_id,
+                'display_name': display_name,
+                'username': username,
+            },
+        },
+    )
+    return bool(getattr(res, 'modified_count', 0))
+
+
+async def deny_apk_auth_nonce(
+    db_inst: Any,
+    nonce: str,
+    tg_id: int | None = None,
+    *,
+    now_dt: datetime | None = None,
+) -> bool:
+    """Mark a pending APK auth nonce as denied by the user."""
+    if not isinstance(nonce, str) or not APK_NONCE_RE.match(nonce):
+        return False
+    coll = getattr(db_inst, 'raid_auth_nonces', None)
+    if coll is None:
+        return False
+    now = _utc_now(now_dt)
+    doc = await coll.find_one({'_id': nonce})
+    if not doc or doc.get('status') != 'pending':
+        return False
+    exp = _as_utc(doc.get('expires_at'))
+    if exp is None or exp <= now:
+        return False
+    update_fields: dict[str, Any] = {'status': 'denied', 'denied_at': now}
+    if isinstance(tg_id, int) and not isinstance(tg_id, bool) and tg_id > 0:
+        update_fields['denied_by_tg_id'] = tg_id
+    res = await coll.update_one({'_id': nonce, 'status': 'pending'}, {'$set': update_fields})
+    return bool(getattr(res, 'modified_count', 0))
+
+
+async def poll_apk_auth_nonce(
+    db_inst: Any,
+    nonce: str,
+    poll_secret: str,
+    *,
+    now_dt: datetime | None = None,
+) -> tuple[dict[str, Any], int]:
+    """Poll APK auth status; atomically mint a Bearer session token once approved."""
+    if not isinstance(nonce, str) or not APK_NONCE_RE.match(nonce):
+        return {'ok': False, 'error': 'invalid_nonce'}, 400
+    if not isinstance(poll_secret, str) or not (16 <= len(poll_secret) <= 128):
+        return {'ok': False, 'error': 'invalid_poll_secret'}, 400
+
+    nonces_coll = getattr(db_inst, 'raid_auth_nonces', None)
+    sessions_coll = getattr(db_inst, 'raid_app_sessions', None)
+    if nonces_coll is None or sessions_coll is None:
+        return {'ok': False, 'error': 'storage_unavailable'}, 503
+
+    now = _utc_now(now_dt)
+    secret_hash = _sha256_hex(poll_secret)
+    doc = await nonces_coll.find_one({'_id': nonce})
+    if not doc:
+        return {'ok': False, 'error': 'nonce_expired'}, 404
+    exp = _as_utc(doc.get('expires_at'))
+    if exp is None or exp <= now:
+        return {'ok': False, 'error': 'nonce_expired'}, 404
+    stored_hash = doc.get('poll_secret_hash')
+    if not isinstance(stored_hash, str) or not hmac.compare_digest(stored_hash, secret_hash):
+        return {'ok': False, 'error': 'invalid_poll_secret'}, 403
+
+    status = doc.get('status')
+    if status == 'pending':
+        return {'ok': True, 'status': 'pending'}, 200
+    if status == 'denied':
+        return {'ok': True, 'status': 'denied'}, 200
+    if status == 'claimed':
+        return {'ok': False, 'error': 'nonce_already_claimed'}, 410
+    if status != 'approved':
+        return {'ok': False, 'error': 'invalid_nonce_state'}, 409
+
+    # Atomically claim the approved nonce so concurrent polls cannot mint two tokens.
+    claim_res = await nonces_coll.update_one(
+        {'_id': nonce, 'status': 'approved', 'poll_secret_hash': secret_hash},
+        {'$set': {'status': 'claimed', 'claimed_at': now}},
+    )
+    if not getattr(claim_res, 'modified_count', 0):
+        return {'ok': False, 'error': 'nonce_already_claimed'}, 410
+
+    tg_id = int(doc['tg_id'])
+    display_name = _clean_text(doc.get('display_name'), 48) or f'Пилот #{tg_id}'
+    username = _clean_text(doc.get('username'), 32).lstrip('@')
+    device_label = _clean_text(doc.get('device_label'), 64) or 'Android'
+
+    raw_token = APK_TOKEN_PREFIX + secrets.token_urlsafe(32)
+    token_hash = _sha256_hex(raw_token)
+    session_expires = now + timedelta(seconds=APK_SESSION_TTL_SECONDS)
+    await sessions_coll.insert_one({
+        '_id': token_hash,
+        'tg_id': tg_id,
+        'display_name': display_name,
+        'username': username,
+        'device_label': device_label,
+        'created_at': now,
+        'last_used_at': now,
+        'expires_at': session_expires,
+    })
+
+    return {
+        'ok': True,
+        'status': 'approved',
+        'token': raw_token,
+        'expires_in': APK_SESSION_TTL_SECONDS,
+        'user': {
+            'tg_id': tg_id,
+            'display_name': display_name,
+            'username': username,
+        },
+    }, 200
+
+
+async def verify_app_session_token(
+    db_inst: Any,
+    raw_token: str,
+    *,
+    now_dt: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Validate an Android APK Bearer session token against MongoDB."""
+    if not isinstance(raw_token, str) or not APK_TOKEN_RE.match(raw_token):
+        return None
+    sessions_coll = getattr(db_inst, 'raid_app_sessions', None)
+    if sessions_coll is None:
+        return None
+
+    now = _utc_now(now_dt)
+    token_hash = _sha256_hex(raw_token)
+    doc = await sessions_coll.find_one({'_id': token_hash})
+    if not doc:
+        return None
+    exp = _as_utc(doc.get('expires_at'))
+    if exp is None or exp <= now:
+        return None
+
+    tg_id = doc.get('tg_id')
+    if isinstance(tg_id, bool) or not isinstance(tg_id, int) or tg_id <= 0:
+        return None
+
+    # Sliding expiration: extend at most once per 24 hours to minimize DB writes.
+    last_used = _as_utc(doc.get('last_used_at'))
+    if last_used is None or (now - last_used).total_seconds() >= APK_SESSION_TOUCH_INTERVAL_SECONDS:
+        try:
+            await sessions_coll.update_one(
+                {'_id': token_hash},
+                {
+                    '$set': {
+                        'last_used_at': now,
+                        'expires_at': now + timedelta(seconds=APK_SESSION_TTL_SECONDS),
+                    },
+                },
+            )
+        except Exception:
+            logger.debug('Не удалось обновить last_used_at для APK-сессии %s', tg_id)
+
+    display_name = _clean_text(doc.get('display_name'), 48) or f'Пилот #{tg_id}'
+    username = _clean_text(doc.get('username'), 32).lstrip('@')
+    return {
+        'tg_id': tg_id,
+        'display_name': display_name,
+        'username': username,
+        'auth_source': 'apk',
+    }
+
+
+async def revoke_app_session_token(db_inst: Any, raw_token: str) -> bool:
+    """Delete an Android APK Bearer session token on logout."""
+    if not isinstance(raw_token, str) or not APK_TOKEN_RE.match(raw_token):
+        return False
+    sessions_coll = getattr(db_inst, 'raid_app_sessions', None)
+    if sessions_coll is None:
+        return False
+    res = await sessions_coll.delete_one({'_id': _sha256_hex(raw_token)})
+    return bool(getattr(res, 'deleted_count', 0))
 
 
 def validate_run_payload(payload: Any) -> tuple[dict[str, Any] | None, str | None]:
@@ -728,14 +1026,38 @@ def register_raid_routes(
     *,
     bot_token: str | None = None,
     cors_origins: set[str] | None = None,
+    bot_username: str | None = None,
+    bot_username_resolver: Callable[[], Awaitable[str | None]] | None = None,
 ) -> None:
     """Attach RAID API CORS middleware and endpoints to an aiohttp Application."""
     app.middlewares.append(create_raid_cors_middleware(cors_origins))
     limiter = SlidingWindowLimiter()
+    cached_bot_username: dict[str, str | None] = {
+        'value': (bot_username or os.getenv('RAID_BOT_USERNAME', '')).strip().lstrip('@') or None,
+    }
 
-    def _auth_user(request: web.Request) -> dict[str, Any] | None:
-        raw = extract_init_data_from_request(request)
-        return verify_telegram_init_data(raw, bot_token=bot_token)
+    async def _resolve_bot_username() -> str | None:
+        if cached_bot_username['value']:
+            return cached_bot_username['value']
+        if bot_username_resolver is not None:
+            try:
+                resolved = await bot_username_resolver()
+            except Exception:
+                resolved = None
+            cleaned = (resolved or '').strip().lstrip('@')
+            if cleaned:
+                cached_bot_username['value'] = cleaned
+                return cleaned
+        return None
+
+    async def _auth_user(request: web.Request) -> dict[str, Any] | None:
+        raw_tma = extract_init_data_from_request(request)
+        if raw_tma:
+            return verify_telegram_init_data(raw_tma, bot_token=bot_token)
+        raw_bearer = extract_bearer_token_from_request(request)
+        if raw_bearer and db_inst is not None:
+            return await verify_app_session_token(db_inst, raw_bearer)
+        return None
 
     async def handle_health(_request: web.Request) -> web.Response:
         return web.json_response({
@@ -744,8 +1066,63 @@ def register_raid_routes(
             'db': db_inst is not None,
         })
 
+    async def handle_auth_start(request: web.Request) -> web.Response:
+        ip = _client_ip(request)
+        if not limiter.allow(f'auth:start:{ip}', limit=15, window_seconds=60.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        if db_inst is None or getattr(db_inst, 'raid_auth_nonces', None) is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        payload, err_resp = await _read_json_body(request)
+        if err_resp is not None:
+            return err_resp
+
+        uname = await _resolve_bot_username()
+        if not uname:
+            return web.json_response({'ok': False, 'error': 'bot_username_unavailable'}, status=503)
+
+        device_label = (payload or {}).get('device_label') or (payload or {}).get('device') or 'Android'
+        created = await create_apk_auth_nonce(db_inst, device_label=str(device_label))
+        return web.json_response({
+            'ok': True,
+            'nonce': created['nonce'],
+            'poll_secret': created['poll_secret'],
+            'expires_in': created['expires_in'],
+            'bot_username': uname,
+            'bot_url': f"https://t.me/{uname}?start=raid_apk_{created['nonce']}",
+        })
+
+    async def handle_auth_poll(request: web.Request) -> web.Response:
+        ip = _client_ip(request)
+        if not limiter.allow(f'auth:poll:{ip}', limit=60, window_seconds=60.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        if db_inst is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        payload, err_resp = await _read_json_body(request)
+        if err_resp is not None:
+            return err_resp
+
+        nonce = (payload or {}).get('nonce', '')
+        poll_secret = (payload or {}).get('poll_secret', '')
+        body, status = await poll_apk_auth_nonce(db_inst, nonce, poll_secret)
+        return web.json_response(body, status=status)
+
+    async def handle_auth_logout(request: web.Request) -> web.Response:
+        ip = _client_ip(request)
+        if not limiter.allow(f'auth:logout:{ip}', limit=30, window_seconds=60.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        if db_inst is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        raw_bearer = extract_bearer_token_from_request(request)
+        if not raw_bearer:
+            return web.json_response({'ok': False, 'error': 'unauthorized'}, status=401)
+        revoked = await revoke_app_session_token(db_inst, raw_bearer)
+        return web.json_response({'ok': True, 'revoked': revoked})
+
     async def handle_get_profile(request: web.Request) -> web.Response:
-        user = _auth_user(request)
+        user = await _auth_user(request)
         if not user:
             return web.json_response({'ok': False, 'error': 'unauthorized'}, status=401)
         if not limiter.allow(f"profile:get:{user['tg_id']}", limit=60, window_seconds=60.0):
@@ -765,7 +1142,7 @@ def register_raid_routes(
         })
 
     async def handle_sync_profile(request: web.Request) -> web.Response:
-        user = _auth_user(request)
+        user = await _auth_user(request)
         if not user:
             return web.json_response({'ok': False, 'error': 'unauthorized'}, status=401)
         if not limiter.allow(f"profile:sync:{user['tg_id']}", limit=30, window_seconds=60.0):
@@ -813,7 +1190,7 @@ def register_raid_routes(
         })
 
     async def handle_submit_run(request: web.Request) -> web.Response:
-        user = _auth_user(request)
+        user = await _auth_user(request)
         if not user:
             return web.json_response({'ok': False, 'error': 'unauthorized'}, status=401)
         if not limiter.allow(f"runs:post:{user['tg_id']}", limit=15, window_seconds=60.0):
@@ -842,7 +1219,7 @@ def register_raid_routes(
         })
 
     async def handle_leaderboard(request: web.Request) -> web.Response:
-        user = _auth_user(request)
+        user = await _auth_user(request)
         rate_key = f"lb:u:{user['tg_id']}" if user else f"lb:ip:{_client_ip(request)}"
         if not limiter.allow(rate_key, limit=60, window_seconds=60.0):
             return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
@@ -862,6 +1239,9 @@ def register_raid_routes(
         return web.json_response(data)
 
     app.router.add_get('/api/raid/health', handle_health)
+    app.router.add_post('/api/raid/auth/start', handle_auth_start)
+    app.router.add_post('/api/raid/auth/poll', handle_auth_poll)
+    app.router.add_post('/api/raid/auth/logout', handle_auth_logout)
     app.router.add_get('/api/raid/profile', handle_get_profile)
     app.router.add_post('/api/raid/profile/sync', handle_sync_profile)
     app.router.add_post('/api/raid/runs', handle_submit_run)
