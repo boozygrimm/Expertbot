@@ -7085,6 +7085,11 @@ html.android-app .coin-face svg,
 html.android-app #chain-line path.line {
   filter: none;
 }
+html.android-app .raid-orb {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  contain: layout style;
+}
 
 /* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */
 [hidden] { display: none !important; }

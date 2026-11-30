@@ -467,7 +467,7 @@ export function cellCenter(idx) {
 
 export function tileSymbol(cell, cellIdx = 0) {
   if (!cell || cell.type === 'empty') return '';
-  if (cell.type === 'skull' && cell.skull?.phylactery) return `<img class="phylactery-art" src="${PHYLACTERY_IMAGE}" alt="">`;
+  if (cell.type === 'skull' && cell.skull?.phylactery) return `<img class="phylactery-art" src="${PHYLACTERY_IMAGE}" alt="" decoding="async">`;
   const start = '<svg viewBox="0 0 48 48" class="ic" aria-hidden="true">', end = '</svg>';
   if (cell.type === 'sword') return '<span class="weapon-art">' + raidWeaponTexture('ic') + raidWeaponTexture('weapon-glint') + '<span class="weapon-tip-sparkle" aria-hidden="true"></span></span>';
   if (cell.type === 'arrow') return start + '<path d="m35 4 8 1 1 8-9 8-2-6L12 36l-3-3 21-21-5-1Z" fill="var(--weapon-colour,#d5e9e4)"/><path d="m7 29 12 12-10 3-5-5Z" fill="#c9a769"/><path d="m14 34 20-20" stroke="var(--weapon-edge,#7fe5d2)" stroke-width="2"/>' + end;
@@ -711,7 +711,8 @@ export function ensureBoardFxCanvas(boardRect) {
     }
   }
   if (!BOARD_FX.ctx) return null;
-  const dpr = Math.min(window.devicePixelRatio || 1, RAID_LOW_END ? 1.5 : 2);
+  const maxDpr = (RAID_LOW_END || (typeof window !== 'undefined' && window.RaidAndroid)) ? 1.5 : 2;
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   const w = Math.round(boardRect.width), h = Math.round(boardRect.height);
   if (BOARD_FX.w !== w || BOARD_FX.h !== h || BOARD_FX.dpr !== dpr) {
     BOARD_FX.w = w; BOARD_FX.h = h; BOARD_FX.dpr = dpr;
@@ -1105,13 +1106,21 @@ export function renderCell(cell, idx, view) {
   const status = (cell.broken ? ' broken' : '') + (cell.acid ? ' acid' : '') + (cell.mana ? ' mana' : '')
     + (burned ? ' burned' : '') + (frozen ? ' frozen' : '') + (boss ? ' boss' : special ? ' special' : '')
     + (cell.explosive ? ' explosive' : '') + (cell.magicSword ? ' magic-sword' : '') + (s?.phylactery ? ' phylactery' : '');
-  cellEl.className = 'cell tile type-' + cell.type + status;
-  orb.className = 'raid-orb fx state-' + look.state + status;
-  orb.dataset.type = cell.type; orb.dataset.state = look.state;
-  if (cell.type === 'skull' || (ELEMENTAL_COMBAT && ['sword', 'arrow'].includes(cell.type))) orb.dataset.element = element;
-  else delete orb.dataset.element;
-  orb.style.setProperty('--orb-rgb', look.rgb); orb.style.setProperty('--orb-light', look.light);
-  orb.style.setProperty('--orb-mid', look.mid); orb.style.setProperty('--orb-dark', look.dark);
+  const cellClass = 'cell tile type-' + cell.type + status;
+  if (cellEl.className !== cellClass) cellEl.className = cellClass;
+  const orbClass = 'raid-orb fx state-' + look.state + status;
+  if (orb.className !== orbClass) orb.className = orbClass;
+  if (orb.dataset.type !== cell.type) orb.dataset.type = cell.type;
+  if (orb.dataset.state !== look.state) orb.dataset.state = look.state;
+  const elemVal = (cell.type === 'skull' || (ELEMENTAL_COMBAT && ['sword', 'arrow'].includes(cell.type))) ? element : '';
+  if (elemVal) { if (orb.dataset.element !== elemVal) orb.dataset.element = elemVal; }
+  else if (orb.dataset.element !== undefined) delete orb.dataset.element;
+  const lookKey = `${look.rgb}|${look.light}|${look.mid}|${look.dark}`;
+  if (view.lookKey !== lookKey) {
+    orb.style.setProperty('--orb-rgb', look.rgb); orb.style.setProperty('--orb-light', look.light);
+    orb.style.setProperty('--orb-mid', look.mid); orb.style.setProperty('--orb-dark', look.dark);
+    view.lookKey = lookKey;
+  }
   const key = `${cell.type}:${!!cell.acid}:${!!cell.mana}:${!!cell.explosive}:${!!cell.magicSword}:${isSkull ? s.uid : ''}`;
   if (view.key !== key) {
     const weapon = ['sword', 'arrow'].includes(cell.type);
@@ -1125,7 +1134,7 @@ export function renderCell(cell, idx, view) {
     if (isSkull) {
       let img = SKULL_IMAGES.get(s.uid);
       if (!img) { img = document.createElement('img'); SKULL_IMAGES.set(s.uid, img); }
-      img.className = 'skull-art'; img.alt = ''; img.draggable = false;
+      img.className = 'skull-art'; img.alt = ''; img.draggable = false; img.decoding = 'async';
       core.appendChild(img);
     } else core.innerHTML = tileSymbol(cell, idx);
   }
@@ -1134,14 +1143,20 @@ export function renderCell(cell, idx, view) {
   let label;
   if (isSkull) {
     const img = orb.querySelector('img'), portrait = raidPortraitKey(s);
-    if (img.dataset.portrait !== portrait) { img.src = raidPortrait(s); img.dataset.portrait = portrait; }
+    if (img.dataset.portrait !== portrait) { img.decoding = 'async'; img.src = raidPortrait(s); img.dataset.portrait = portrait; }
     const badge = orb.querySelector('.skull-badge');
-    badge.className = 'skull-badge' + (boss ? ' boss' : special ? ' special' : '');
+    const badgeClass = 'skull-badge' + (boss ? ' boss' : special ? ' special' : '');
+    if (badge.className !== badgeClass) badge.className = badgeClass;
     const text = `${s.atk}·${s.def}·${s.hp}`;
-    if (badge.textContent !== text) badge.textContent = text;
-    badge.style.setProperty('--badge-font', Math.min(19, 160 / text.length) + 'cqw');
+    if (badge.textContent !== text) {
+      badge.textContent = text;
+      badge.style.setProperty('--badge-font', Math.min(19, 160 / text.length) + 'cqw');
+    }
     const countdown = orb.querySelector('.orb-countdown');
-    countdown.textContent = s.countdown > 0 ? String(s.countdown) : ''; countdown.hidden = !(s.countdown > 0);
+    const cdText = s.countdown > 0 ? String(s.countdown) : '';
+    if (countdown.textContent !== cdText) countdown.textContent = cdText;
+    const cdHidden = !(s.countdown > 0);
+    if (countdown.hidden !== cdHidden) countdown.hidden = cdHidden;
     const cripple = clsRace() === 'Werewolf' && isCrippleTarget(s);
     cellEl.classList.toggle('cripple-target', cripple);
     const kind = boss ? tx('Титан', 'enemyTitan') : special ? ENEMY_FEATS[s.type]?.name || tx('Особый враг', 'enemySpecial') : tx('Враг', 'enemyRegular');
@@ -1169,10 +1184,14 @@ export function renderCell(cell, idx, view) {
   }
   if (frozen) label += tx(', заморожено', 'tileFrozen');
   if (burned) label += tx(', горит: {dmg} огненного урона в конце хода', 'tileBurning', { dmg: isSkull ? (s.fireDamage ?? (typeof s.burn === 'number' ? s.burn : baseDamage())) : (cell.fireDamage ?? (typeof cell.burn === 'number' ? cell.burn : baseDamage())) });
-  cellEl.title = label; cellEl.setAttribute('aria-label', label);
+  if (cellEl.title !== label) {
+    cellEl.title = label; cellEl.setAttribute('aria-label', label);
+  }
   if (orb.parentNode !== cellEl) cellEl.appendChild(orb);
   // Remove an orb vacating this socket, never rebuild the incoming object.
-  for (const child of [...cellEl.children]) if (child !== orb) child.remove();
+  if (cellEl.childElementCount > 1) {
+    for (const child of [...cellEl.children]) if (child !== orb) child.remove();
+  }
   view.burned = burned;
   if (view.initialized && view.frozen !== frozen) {
     animateOrb(orb.querySelector('.orb-ice'), frozen
@@ -1199,10 +1218,20 @@ export function renderBoard(chainOrder = []) {
   sweepStaleOrbAnimations();
   const previous = ORB_VIEWS, next = new Map(), rects = new Map(), boardRect = board.getBoundingClientRect();
   const keys = S.board.map(cell => cell && cell.type !== 'empty' ? orbIdentity(cell) : null);
+  const nextSlotByKey = new Map();
+  for (let i = 0; i < keys.length; i++) if (keys[i]) nextSlotByKey.set(keys[i], i);
   // FIRST: capture the actual, possibly interrupted on-screen positions before
-  // touching the DOM. A same-type neighbour is NOT the same orb.
-  for (const [key, view] of previous) rects.set(key, view.node.getBoundingClientRect());
-  const removed = [...previous].filter(([key]) => !keys.includes(key));
+  // touching the DOM — only for orbs that are removed or actually changing slot.
+  const removed = [];
+  for (const [key, view] of previous) {
+    const newSlot = nextSlotByKey.get(key);
+    if (newSlot === undefined) {
+      rects.set(key, view.node.getBoundingClientRect());
+      removed.push([key, view]);
+    } else if (newSlot !== view.slot) {
+      rects.set(key, view.node.getBoundingClientRect());
+    }
+  }
   el('board-fx')?.querySelectorAll('.reduced-chain-hint').forEach(n => n.remove());
   clearFreshCells();
   if (removed.length) BOARD_FX.items = BOARD_FX.items.filter(item => item.kind !== 'surge');
@@ -1272,10 +1301,10 @@ export function renderBoard(chainOrder = []) {
     if (moved || !previous.has(key)) plans.push({ view, idx, old: rects.get(key), moved });
     view.slot = idx;
   }
-  if (previous.size && !orbReducedMotion()) {
+  if (previous.size && !orbReducedMotion() && plans.length) {
     for (const plan of plans) plan.rect = plan.view.node.getBoundingClientRect();
-    const first = qs('.cell[data-idx="0"]').getBoundingClientRect();
-    const pitch = qs('.cell[data-idx="6"]').getBoundingClientRect().top - first.top;
+    const first = (cellNode(0) || qs('.cell[data-idx="0"]')).getBoundingClientRect();
+    const pitch = (cellNode(6) || qs('.cell[data-idx="6"]')).getBoundingClientRect().top - first.top;
     // Rank falling orbs bottom-up inside each column for a natural cascade.
     const colRanks = Array.from({ length: COLS }, () => []);
     for (const plan of plans) if (plan.rect.width) colRanks[plan.idx % COLS].push(plan);
