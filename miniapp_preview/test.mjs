@@ -5399,8 +5399,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Смертные враги больше не скрываются за общими описаниями/);
+  assert.match(current, /Подготовка к выходу Android APK и встроенная обратная связь/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Смертные враги больше не скрываются за общими описаниями/);
   assert.match(archive, /Твои забеги теперь путешествуют между устройствами/);
   assert.match(archive, /RAID выучил английский/);
   assert.match(archive, /Плашка расчёта цепочки переехала наверх/);

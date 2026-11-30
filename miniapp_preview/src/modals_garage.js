@@ -4,7 +4,7 @@ import { connectLocalProfile, isAndroidApp, profileStorage } from './profile_vis
 import { isEn, localizedItemName, localizedSlotName, tData, tx } from './i18n.js';
 import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, pilotArtPath, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
-import { closeRunHistory, flushActiveRunOnExit, scheduleCloudProfileSync } from './cloud_api.js';
+import { closeFeedbackModal, closeRunHistory, flushActiveRunOnExit, isFeedbackModalOpen, scheduleCloudProfileSync } from './cloud_api.js';
 import { DEFER_MODAL_REVEAL, MODAL_REVEAL_AT, MODAL_REVEAL_TIMER, ORB_VIEWS, TROPHY_IMAGE, baseDamage, clearChain, compactBoardAndRefill, createNewTile, effectiveChain, ensureChainable, hasLegalChain, isPhylacteryCell, makeSkull, nowMs, orbReducedMotion, renderBoard, scheduleDeferredModalReveal, set_MODAL_REVEAL_TIMER, set_PENDING_MODAL_OPEN_AUDIO, shuffle, tileSymbol, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, applySkill, bonusPct, canActivateSkill, closeRetune, continueAfterRewards, drainArrivals, flash, flashOn, floatOn, heal, hint, installSkillOption, isSkillUnlocked, levelReached, log, markExistingSkullsOld, matchCell, newGame, prepareSkillOption, renderHUD, requestRewardMenu, resetCollectionCounts, swordWeight, withResourceBatch } from './skills_flow.js';
 import { audioCheck, audioGameOver, audioKill, audioLevel, audioPick, playRewardModalAudio, queueCombatHaptic, set_audioHostActive, stopIntroMusic, stopMaterialAudio, syncIntroMusic } from './media_haptics.js';
@@ -2510,6 +2510,7 @@ export function telegramBack() {
   syncTelegramChrome();
 }
 export function handleAndroidBack() {
+  if (isFeedbackModalOpen()) { closeFeedbackModal(); return true; }
   if (UPDATES_OPEN || GAME_SETTINGS || RETUNE_DRAFT
       || telegramLayer('exit-modal') || telegramLayer('restart-modal')
       || telegramLayer('beginner-guide') || telegramLayer('help-modal')

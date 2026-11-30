@@ -262,6 +262,7 @@ async def handle_healthcheck(request):
 async def start_healthcheck_server(port: int) -> web.AppRunner:
     from bot_instance import bot
     from database import db
+    from handlers.feedback import _notify_owner_new_feedback
     from raid_api import register_raid_routes
 
     async def _resolve_bot_username() -> str | None:
@@ -271,9 +272,17 @@ async def start_healthcheck_server(port: int) -> web.AppRunner:
         except Exception:
             return None
 
+    async def _notify_feedback(doc: dict) -> None:
+        await _notify_owner_new_feedback(bot, doc)
+
     app = web.Application()
     app.router.add_get("/", handle_healthcheck)
-    register_raid_routes(app, db, bot_username_resolver=_resolve_bot_username)
+    register_raid_routes(
+        app,
+        db,
+        bot_username_resolver=_resolve_bot_username,
+        feedback_notifier=_notify_feedback,
+    )
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", port)
