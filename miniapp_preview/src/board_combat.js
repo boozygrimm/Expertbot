@@ -1067,14 +1067,16 @@ export function moveOrb(view, dx, dy, incoming, delay, pitch = 0) {
   if (falling) {
     const cellPitch = pitch > 1 ? pitch : Math.max(44, Math.abs(dy));
     const rows = Math.max(1, Math.abs(dy) / cellPitch);
-    // Natural per-orb fall duration determined strictly by its own drop distance —
-    // never compressed by chain length (1 row ~335ms, 3 rows ~441ms, 6 rows ~545ms).
-    duration = Math.round(190 + Math.sqrt(rows) * 145);
+    // Natural Newtonian gravity (t ∝ √rows): continuous acceleration straight into
+    // the landing socket with no mid-air (~0.5 tile) deceleration tail
+    // (1 row ~195ms, 2 rows ~276ms, 3 rows ~338ms, 6 rows ~478ms).
+    duration = Math.round(195 * Math.sqrt(rows));
     frames = [
       { transform: `translate3d(0,${dy}px,0)`, opacity: 1 },
       { transform: 'translate3d(0,0,0)', opacity: 1 },
     ];
-    easing = 'cubic-bezier(.30,.08,.42,1)';
+    // y(t) = 0.2t + 0.8t²: immediate lift-off, monotonically accelerating to landing.
+    easing = 'cubic-bezier(.33,.07,.67,.40)';
   } else {
     duration = 340;
     frames = [
@@ -1352,14 +1354,14 @@ export function renderBoard(chainOrder = []) {
     // Never force startTime to document.timeline.currentTime here: during a
     // long input/layout task it is the PREVIOUS frame's timestamp and would
     // skip the beginning (or all) of a fall on a slow device.
-    // Each orb drops individually at its own natural pace (+52ms per orb bottom-up
+    // Each orb drops individually at its own natural pace (+36ms per orb bottom-up
     // in the column), never squeezed into a fixed global time cap.
     for (const plan of plans) {
       const { view, idx, old, moved, rect } = plan;
       if (!rect.width) continue;
       const col = idx % COLS, baseColDelay = colFallDelay[col] ?? fallDelay;
       const rank = rankOf.get(plan) || 0;
-      const orbDelay = baseColDelay + rank * 52;
+      const orbDelay = baseColDelay + rank * 36;
       if (moved && old?.width) animEndMs = Math.max(animEndMs, moveOrb(view, old.left - rect.left, old.top - rect.top, false, orbDelay, pitch));
       else if (!old) {
         const row = Math.floor(idx / COLS), count = incoming[col];

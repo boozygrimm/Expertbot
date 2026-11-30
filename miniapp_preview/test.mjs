@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Убрали микрофриз перед началом падения большого числа фишек/);
+  assert.match(current, /Чёткое гравитационное падение фишек и возвращение 3D-анимации монетки на Android/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Убрали микрофриз перед началом падения большого числа фишек/);
   assert.match(archive, /Плавное падение новых плиток без микролагов/);
   assert.match(archive, /Ускорили отзывчивость и убрали лаги интерфейса/);
   assert.match(archive, /Выход по кнопке «Назад» и медальон выхода в Гараже на Android \+ предупреждение об ожоге/);
@@ -5883,4 +5884,17 @@ test('pre-fall performance invariants: pure read-before-write renderBoard, cache
   assert.match(css, /html\.android-app \.orb-fog-wisp[\s\S]*?mask-image:\s*none;/, 'Android WebView strips 15KB base64 fog mask');
   assert.match(css, /html\.android-app \.weapon-texture,\s*html\.android-app \.raid-orb \.orb-core > \.weapon-texture/, 'Android WebView removes weapon drop-shadow so [data-motion] never swaps filters');
 });
+
+test('gravity fall curve & Android coin animation invariants', () => {
+  const js = RAID_RAW_SOURCES;
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.match(js, /duration = Math\.round\(195 \* Math\.sqrt\(rows\)\);/, 'falling duration follows Newtonian gravity t ∝ √rows');
+  assert.match(js, /easing = 'cubic-bezier\(\.33,\.07,\.67,\.40\)';/, 'falling curve accelerates monotonically to landing without mid-air braking');
+  assert.doesNotMatch(js, /cubic-bezier\(\.30,\.08,\.42,1\)/, 'old ease-out braking tail removed from moveOrb');
+  assert.doesNotMatch(css, /html\.android-app\s+\.coin-3d/, 'Android WebView keeps .coin-3d axial spin animation alive');
+  assert.doesNotMatch(css, /html\.android-app\s+\.coin-face::after/, 'Android WebView keeps .coin-face::after sheen animation alive');
+  assert.doesNotMatch(css, /html\.android-app\s+\.coin-axial-turn/, 'Android WebView does not kill .coin-axial-turn');
+  assert.match(css, /#board\.board-animating\s+\.coin-3d,[\s\S]*?animation-play-state:\s*paused\s*!important/, 'coin animations still pause during active board drops');
+});
+
 

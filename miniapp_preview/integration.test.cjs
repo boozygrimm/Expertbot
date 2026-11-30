@@ -3335,16 +3335,17 @@ test('magitech smooth fall: a mass removal batches all final geometry reads befo
     Object.defineProperty(b.dom.window.document,'timeline',{value:{currentTime:-10000}});
     const operations=[], proto=b.dom.window.Element.prototype, rect=proto.getBoundingClientRect, animate=proto.animate;
     proto.getBoundingClientRect=function(){operations.push('rect');return rect.call(this);};
-    proto.animate=function(frames,options){if(options?.duration>=330)operations.push('drop');return animate.call(this,frames,options);};
+    proto.animate=function(frames,options){if(this.dataset?.motion&&options?.duration>=180)operations.push('drop');return animate.call(this,frames,options);};
     h.created.length=0; r.activateSkill('treasure');
     const first=operations.indexOf('drop'),last=operations.lastIndexOf('drop');
     assert.ok(first>=0 && last>first);
     assert.ok(operations.filter(kind => kind === 'drop').length >= 18, 'mass removal animates all falling cells');
-    const drops=h.created.filter(a => a.target.dataset.motion && a.options.duration>=330);
+    const drops=h.created.filter(a => a.target.dataset.motion && a.options.duration>=180);
     assert.ok(drops.length>=18);
     for (const a of drops) {
       assert.equal(a.startTime,null,'do not backdate to the previous document.timeline frame');
       assert.equal(a.frames.length,2,'no stop/overshoot/squash restart before landing');
+      assert.equal(a.options.easing,'cubic-bezier(.33,.07,.67,.40)','continuous gravity acceleration without mid-air braking');
       assert.match(a.frames.at(-1).transform,/^translate(?:3d)?\(0,0(?:,0)?\)$/);
     }
     const state=orbGameplay(b); h.finish(); assert.equal(orbGameplay(b),state);
@@ -3386,7 +3387,7 @@ test('magitech chain wave: collateral Kamikaze victims retain un-ordered bursts 
     for(const a of b.dom.window.__orbTest.created.filter(a=>a.target.dataset.motion)){
       const cellIdx = Number(a.target.closest('.cell')?.dataset.idx);
       const minStart = cellIdx % 6 === 3 ? 270 : cellIdx % 6 === 0 ? 416 : cellIdx % 6 === 1 ? 298 : 180;
-      assert.ok(a.options.delay>=minStart-0.01);assert.ok(a.options.duration>=330);
+      assert.ok(a.options.delay>=minStart-0.01);assert.ok(a.options.duration>=180);
     }
     assert.deepEqual(b.errors,[]);
   }finally{b.dom.window.close();}
@@ -3529,7 +3530,7 @@ for(const removed of [0,1])test(`magitech chain wave: ${removed} actual disappea
     const bursts=chainWaveAnimations(b);assert.equal(bursts.length,removed);
     if(removed){assert.equal(bursts[0].target,original[0]);assert.equal(bursts[0].options.delay,0);assert.equal(bursts[0].options.duration,150);}
     for(const n of original.slice(removed))assert.ok(n.isConnected&&!bursts.some(a=>a.target===n));
-    for(const a of b.dom.window.__orbTest.created.filter(a=>a.target.dataset.motion))assert.ok(Number.isFinite(a.options.delay)&&Number.isFinite(a.options.duration)&&a.options.duration>=330);
+    for(const a of b.dom.window.__orbTest.created.filter(a=>a.target.dataset.motion))assert.ok(Number.isFinite(a.options.delay)&&Number.isFinite(a.options.duration)&&a.options.duration>=180);
     assert.deepEqual(b.errors,[]);
   }finally{b.dom.window.close();}
 });
