@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Чёткое гравитационное падение фишек и возвращение 3D-анимации монетки на Android/);
+  assert.match(current, /Ускоренный и зрелищный взрыв цепочки с разноцветной энергией/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Чёткое гравитационное падение фишек и возвращение 3D-анимации монетки на Android/);
   assert.match(archive, /Убрали микрофриз перед началом падения большого числа фишек/);
   assert.match(archive, /Плавное падение новых плиток без микролагов/);
   assert.match(archive, /Ускорили отзывчивость и убрали лаги интерфейса/);
@@ -5896,5 +5897,19 @@ test('gravity fall curve & Android coin animation invariants', () => {
   assert.doesNotMatch(css, /html\.android-app\s+\.coin-axial-turn/, 'Android WebView does not kill .coin-axial-turn');
   assert.match(css, /#board\.board-animating\s+\.coin-3d,[\s\S]*?animation-play-state:\s*paused\s*!important/, 'coin animations still pause during active board drops');
 });
+
+test('snappy multi-color chain detonation & energy ribbon invariants (#79)', () => {
+  const js = RAID_RAW_SOURCES;
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.match(js, /export const CHAIN_ENERGY_PALETTES = \{[\s\S]*?combat:[\s\S]*?coin:[\s\S]*?shield:[\s\S]*?potion:[\s\S]*?acid:[\s\S]*?mana:[\s\S]*?prism:/, 'multi-color energy palettes defined per chain type');
+  assert.match(js, /export function drawChainDetonateFx\(/, 'live multi-color detonation arc links popping orbs');
+  assert.match(js, /const step = ordered\.length > 1 \? Math\.max\(36, 58 - Math\.max\(0, ordered\.length - 5\) \* 3\) : 0;/, 'chain pop-pop-pop cadence accelerated to 58..36ms');
+  assert.match(js, /const corePopDur = 115;/, 'crisp 115ms orb pop collapse');
+  assert.match(js, /grad\.setAttribute\('id', 'chain-energy-grad'\)/, 'renderChainLine applies a multi-stop SVG energy gradient');
+  assert.match(js, /wave\.setAttribute\('class', 'line-wave'\)/, 'renderChainLine renders a wavy energy ribbon');
+  assert.match(css, /#chain-line path\.line\s*\{[\s\S]*?stroke:\s*url\(#chain-energy-grad\)/, 'CSS binds main chain path to multi-color energy gradient');
+  assert.match(css, /#chain-line path\.line-wave\s*\{/, 'CSS styles wavy energy filament over chain line');
+});
+
 
 

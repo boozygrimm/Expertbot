@@ -98,13 +98,18 @@ body { display: flex; align-items: stretch; justify-content: center; }
   overflow: visible;
 }
 #chain-line path.line-glow {
-  stroke: rgba(255, 217, 122, 0.35); stroke-width: 14; fill: none;
+  stroke: url(#chain-energy-grad); stroke-opacity: 0.36; stroke-width: 14; fill: none;
   stroke-linecap: round; stroke-linejoin: round;
 }
 #chain-line path.line {
-  stroke: var(--gold); stroke-width: 5; fill: none;
+  stroke: url(#chain-energy-grad); stroke-width: 5.2; fill: none;
   stroke-linecap: round; stroke-linejoin: round;
-  filter: drop-shadow(0 0 8px rgba(255,217,122,0.6));
+  filter: drop-shadow(0 0 8px rgba(255,217,122,0.55));
+}
+#chain-line path.line-wave {
+  stroke: rgba(255, 252, 240, 0.88); stroke-width: 2.1; fill: none;
+  stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 10 8;
 }
 /* rune: closed chain — dashed line back to the first cell */
 #chain-line path.line-close {

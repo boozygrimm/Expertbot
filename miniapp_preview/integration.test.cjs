@@ -3365,7 +3365,7 @@ test('magitech chain wave: arrow-skipped resource, surviving enemy and backtrack
     await until(()=>chainWaveAnimations(b).length>0);
     const bursts=chainWaveAnimations(b);assert.equal(bursts.length,2);
     assert.equal(bursts.find(a=>a.target===originals[0]).options.delay,0);
-    assert.equal(bursts.find(a=>a.target===originals[2]).options.delay,118);
+    assert.equal(bursts.find(a=>a.target===originals[2]).options.delay,58);
     for(const n of [originals[1],originals[3],orbAt(b,8)])assert.ok(!bursts.some(a=>a.target===n));
     assert.equal(originals[3].querySelector('img'),img);assert.ok(originals[3].isConnected);
     assert.equal(r.state.hero.gold,0);assert.deepEqual(b.errors,[]);
@@ -3381,12 +3381,12 @@ test('magitech chain wave: collateral Kamikaze victims retain un-ordered bursts 
     for(const i of path)r.tryExtendChain(i);r.resolveChain();
     await until(()=>r.state.skullsKilled===1);
     const bursts=chainWaveAnimations(b);
-    assert.deepEqual(ordered.map(n=>bursts.find(a=>a.target===n).options.delay),[0,118,236]);
+    assert.deepEqual(ordered.map(n=>bursts.find(a=>a.target===n).options.delay),[0,58,116]);
     const collateral=bursts.find(a=>a.target===extra);assert.ok(collateral);assert.equal(collateral.options.delay,0);
     assert.equal(collateral.options.duration,240,'do not invent a selection order for area effects');
     for(const a of b.dom.window.__orbTest.created.filter(a=>a.target.dataset.motion)){
       const cellIdx = Number(a.target.closest('.cell')?.dataset.idx);
-      const minStart = cellIdx % 6 === 3 ? 270 : cellIdx % 6 === 0 ? 416 : cellIdx % 6 === 1 ? 298 : 180;
+      const minStart = cellIdx % 6 === 3 ? 256 : cellIdx % 6 === 0 ? 247 : cellIdx % 6 === 1 ? 189 : 131;
       assert.ok(a.options.delay>=minStart-0.01);assert.ok(a.options.duration>=180);
     }
     assert.deepEqual(b.errors,[]);
@@ -3462,14 +3462,14 @@ test('magitech chain wave: Rune interior has no invented gesture index; magic we
     for(const i of path)r.tryExtendChain(i);r.resolveChain();
     await until(()=>chainWaveAnimations(b).length===9);
     const bursts=chainWaveAnimations(b);
-    assert.deepEqual(nodes.map(n=>bursts.find(a=>a.target===n).options.delay),path.map((_,i)=>i*110));
+    assert.deepEqual(nodes.map(n=>bursts.find(a=>a.target===n).options.delay),path.map((_,i)=>i*49));
     const interior=bursts.find(a=>a.target===inside);assert.equal(interior.options.delay,0);assert.equal(interior.options.duration,240);
     b.dom.window.__orbTest.finish();await until(()=>!r.state.resolving);
     r.newGame(2718);showOrbFixture(b,i=>({type:'sword',...(i===0?{magicSword:true}:{})}));
     const magic=[0,1,2].map(i=>orbAt(b,i));b.dom.window.__orbTest.created.length=0;
     for(const i of [0,1,2])r.tryExtendChain(i);r.resolveChain();
     await until(()=>chainWaveAnimations(b).length>0);
-    assert.deepEqual(magic.map(n=>chainWaveAnimations(b).find(a=>a.target===n).options.delay),[0,118,236],'magic ×5 is not five animation entries');
+    assert.deepEqual(magic.map(n=>chainWaveAnimations(b).find(a=>a.target===n).options.delay),[0,58,116],'magic ×5 is not five animation entries');
     assert.deepEqual(b.errors,[]);
   }finally{b.dom.window.close();}
 });
@@ -3487,7 +3487,7 @@ test('magitech chain wave: a lethal Lich transforms on the same UID rather than 
     assert.notEqual(alive.querySelector('img'), img, 'the same orb UID receives the phylactery sprite when its visual state changes');
     assert.ok(!chainWaveAnimations(b).some(a=>a.target===alive));
     assert.equal(chainWaveAnimations(b).find(a=>a.target===weapons[1]).options.delay,0);
-    assert.equal(chainWaveAnimations(b).find(a=>a.target===weapons[0]).options.delay,118);
+    assert.equal(chainWaveAnimations(b).find(a=>a.target===weapons[0]).options.delay,58);
     assert.deepEqual(b.errors,[]);
   }finally{b.dom.window.close();}
 });
@@ -3528,7 +3528,7 @@ for(const removed of [0,1])test(`magitech chain wave: ${removed} actual disappea
     for(const i of [0,1,2])r.tryExtendChain(i);r.resolveChain();
     await until(()=>JSON.parse(retuneRaw(b)).next?.phase==='enemy');
     const bursts=chainWaveAnimations(b);assert.equal(bursts.length,removed);
-    if(removed){assert.equal(bursts[0].target,original[0]);assert.equal(bursts[0].options.delay,0);assert.equal(bursts[0].options.duration,150);}
+    if(removed){assert.equal(bursts[0].target,original[0]);assert.equal(bursts[0].options.delay,0);assert.equal(bursts[0].options.duration,115);}
     for(const n of original.slice(removed))assert.ok(n.isConnected&&!bursts.some(a=>a.target===n));
     for(const a of b.dom.window.__orbTest.created.filter(a=>a.target.dataset.motion))assert.ok(Number.isFinite(a.options.delay)&&Number.isFinite(a.options.duration)&&a.options.duration>=180);
     assert.deepEqual(b.errors,[]);

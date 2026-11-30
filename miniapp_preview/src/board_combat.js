@@ -725,6 +725,52 @@ export function parseOrbRgb(rgbStr) {
   const m = String(rgbStr || '').match(/(\d+)\D+(\d+)\D+(\d+)/);
   return m ? `${m[1]},${m[2]},${m[3]}` : '244,223,161';
 }
+export const CHAIN_ENERGY_PALETTES = {
+  combat: [[110, 236, 255], [255, 184, 78], [255, 82, 120], [212, 130, 255]],
+  sword:  [[118, 238, 255], [172, 216, 255], [255, 214, 122], [210, 146, 255]],
+  coin:   [[255, 236, 116], [255, 168, 54], [120, 255, 214], [255, 244, 186]],
+  shield: [[106, 242, 255], [86, 164, 255], [192, 144, 255], [156, 255, 232]],
+  potion: [[255, 108, 162], [255, 176, 98], [220, 118, 255], [255, 222, 168]],
+  acid:   [[184, 255, 78],  [54, 238, 162], [255, 236, 102], [126, 255, 234]],
+  mana:   [[198, 126, 255], [102, 152, 255], [104, 244, 255], [246, 164, 255]],
+  prism:  [[255, 214, 96],  [104, 242, 255], [214, 126, 255], [255, 106, 154]],
+};
+export function chainPaletteKey(cells, runeActive = false) {
+  if (!cells?.length) return 'prism';
+  if (runeActive || cells.length >= 9) return 'prism';
+  let hasSkull = false, hasSword = false, hasCoin = false, hasShield = false;
+  let hasPotion = false, hasAcid = false, hasMana = false, hasChain = false;
+  for (const c of cells) {
+    if (!c) continue;
+    const t = typeof c === 'string' ? c : c.type;
+    if (t === 'chain') hasChain = true;
+    else if (t === 'skull') { if (typeof c === 'object' && (c.phylactery || (c.skull && isPhylacteryCell(c)))) hasCoin = true; else hasSkull = true; }
+    else if (t === 'sword' || t === 'arrow') hasSword = true;
+    else if (t === 'coin' || t === 'trophy') hasCoin = true;
+    else if (t === 'shield') hasShield = true;
+    else if (t === 'potion') { hasPotion = true; if (c.acid) hasAcid = true; if (c.mana) hasMana = true; }
+  }
+  const groups = (hasSkull || hasSword ? 1 : 0) + (hasCoin ? 1 : 0) + (hasShield ? 1 : 0) + (hasPotion ? 1 : 0);
+  if (hasChain || groups > 1) return 'prism';
+  if (hasSkull) return 'combat';
+  if (hasSword) return 'sword';
+  if (hasCoin) return 'coin';
+  if (hasShield) return 'shield';
+  if (hasAcid) return 'acid';
+  if (hasMana) return 'mana';
+  if (hasPotion) return 'potion';
+  return 'prism';
+}
+export function samplePaletteRgb(colors, u) {
+  const arr = colors && colors.length ? colors : CHAIN_ENERGY_PALETTES.prism;
+  if (arr.length === 1) return `${arr[0][0]},${arr[0][1]},${arr[0][2]}`;
+  const clamped = Math.max(0, Math.min(1, u));
+  const scaled = clamped * (arr.length - 1);
+  const idx = Math.min(arr.length - 2, Math.floor(scaled));
+  const f = scaled - idx;
+  const a = arr[idx], b = arr[idx + 1];
+  return `${Math.round(a[0] + (b[0] - a[0]) * f)},${Math.round(a[1] + (b[1] - a[1]) * f)},${Math.round(a[2] + (b[2] - a[2]) * f)}`;
+}
 export function startBoardFxLoop() {
   if (BOARD_FX.raf || !BOARD_FX.ctx || !BOARD_FX.items.length) return;
   syncBoardAnimating();
@@ -752,6 +798,7 @@ export function startBoardFxLoop() {
       if (t >= 1) continue;
       alive.push(fx);
       if (fx.kind === 'surge') drawChainSurgeFx(ctx, fx, t);
+      else if (fx.kind === 'detonate') drawChainDetonateFx(ctx, fx, t);
       else drawOrbBurstFx(ctx, fx, t);
     }
     BOARD_FX.items = alive;
@@ -760,26 +807,52 @@ export function startBoardFxLoop() {
   };
   BOARD_FX.raf = requestAnimationFrame(tick);
 }
+function traceEnergyStrand(ctx, seg, amp, freq, phase, steps = 4) {
+  const dx = seg.x1 - seg.x0, dy = seg.y1 - seg.y0;
+  const inv = seg.len > 0.01 ? 1 / seg.len : 0;
+  const nx = -dy * inv, ny = dx * inv;
+  ctx.moveTo(seg.x0, seg.y0);
+  for (let k = 1; k < steps; k++) {
+    const u = k / steps;
+    const env = Math.sin(u * Math.PI);
+    const wave = Math.sin((seg.start + u * seg.len) * freq - phase) * amp * env;
+    ctx.lineTo(seg.x0 + dx * u + nx * wave, seg.y0 + dy * u + ny * wave);
+  }
+  ctx.lineTo(seg.x1, seg.y1);
+}
 export function drawChainSurgeFx(ctx, fx, t) {
   const pts = fx.pts, segs = fx.segs, total = fx.total;
+  const colors = fx.colors || CHAIN_ENERGY_PALETTES.prism;
   if (pts.length < 2 || total < 1) return;
-  const fade = t < .16 ? t / .16 : t > .78 ? (1 - t) / .22 : 1;
+  const fade = t < .12 ? t / .12 : t > .82 ? (1 - t) / .18 : 1;
+  const phase = t * 24;
   ctx.save();
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-  ctx.strokeStyle = `rgba(${fx.rgb},${(0.26 * fade).toFixed(3)})`;
-  ctx.lineWidth = 11; ctx.stroke();
-  ctx.strokeStyle = `rgba(255,246,214,${(0.7 * fade).toFixed(3)})`;
-  ctx.lineWidth = 2.8; ctx.stroke();
-  // Moving energy pulse along the chain polyline.
+  // 1. Multi-color energy ribbon glow & intertwined dual plasma strands per segment.
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    const uMid = (s.start + s.len * 0.5) / total;
+    const c1 = samplePaletteRgb(colors, uMid);
+    const c2 = samplePaletteRgb(colors, (uMid + 0.36) % 1);
+    ctx.beginPath();
+    ctx.moveTo(s.x0, s.y0); ctx.lineTo(s.x1, s.y1);
+    ctx.strokeStyle = `rgba(${c1},${(0.32 * fade).toFixed(3)})`;
+    ctx.lineWidth = 12; ctx.stroke();
+    ctx.beginPath();
+    traceEnergyStrand(ctx, s, 5.4, 0.13, phase, 4);
+    ctx.strokeStyle = `rgba(${c1},${(0.86 * fade).toFixed(3)})`;
+    ctx.lineWidth = 3.2; ctx.stroke();
+    ctx.beginPath();
+    traceEnergyStrand(ctx, s, -4.8, 0.17, phase * 1.25 + 1.9, 4);
+    ctx.strokeStyle = `rgba(${c2},${(0.76 * fade).toFixed(3)})`;
+    ctx.lineWidth = 2.2; ctx.stroke();
+  }
+  // 2. High-energy comet head racing along the chain with multi-color tail & sparks.
   const prog = Math.min(1, t / .86);
   const eased = prog < .5 ? 2 * prog * prog : 1 - Math.pow(-2 * prog + 2, 2) / 2;
   const headDist = eased * total;
-  const tailDist = Math.max(0, headDist - Math.min(82, total * .36));
-  ctx.beginPath();
-  let started = false, headX = pts[0].x, headY = pts[0].y;
+  const tailDist = Math.max(0, headDist - Math.min(96, total * .42));
+  let headX = pts[0].x, headY = pts[0].y, tailStarted = false;
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i];
     if (s.end < tailDist) continue;
@@ -788,61 +861,137 @@ export function drawChainSurgeFx(ctx, fx, t) {
     const u1 = Math.min(1, (headDist - s.start) / s.len);
     const x0 = s.x0 + (s.x1 - s.x0) * u0, y0 = s.y0 + (s.y1 - s.y0) * u0;
     const x1 = s.x0 + (s.x1 - s.x0) * u1, y1 = s.y0 + (s.y1 - s.y0) * u1;
-    if (!started) { ctx.moveTo(x0, y0); started = true; }
-    ctx.lineTo(x1, y1);
-    headX = x1; headY = y1;
-  }
-  if (started) {
+    const cSeg = samplePaletteRgb(colors, (s.start + s.len * u1) / total);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    ctx.strokeStyle = `rgba(${cSeg},${(0.92 * fade).toFixed(3)})`;
+    ctx.lineWidth = 6.8; ctx.stroke();
     ctx.strokeStyle = `rgba(255,255,255,${(0.95 * fade).toFixed(3)})`;
-    ctx.lineWidth = 5.4; ctx.stroke();
-    const r = 10 + 4 * fade;
+    ctx.lineWidth = 2.6; ctx.stroke();
+    headX = x1; headY = y1; tailStarted = true;
+  }
+  // 3. Node flare pulses as the energy wave passes each tile center.
+  let acc = 0;
+  for (let i = 0; i < pts.length; i++) {
+    if (i > 0) acc += segs[i - 1]?.len || 0;
+    const delta = headDist - acc;
+    if (delta > -14 && delta < 56) {
+      const nf = Math.max(0, 1 - Math.abs(delta - 12) / 42) * fade;
+      const nc = samplePaletteRgb(colors, total > 0 ? acc / total : 0);
+      ctx.strokeStyle = `rgba(${nc},${(0.85 * nf).toFixed(3)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(pts[i].x, pts[i].y, 6 + (1 - nf) * 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  if (tailStarted) {
+    const headRgb = samplePaletteRgb(colors, eased);
+    const r = 13 + 4 * fade;
     const g = ctx.createRadialGradient(headX, headY, 0, headX, headY, r);
-    g.addColorStop(0, `rgba(255,255,255,${(0.95 * fade).toFixed(3)})`);
-    g.addColorStop(0.45, `rgba(${fx.rgb},${(0.65 * fade).toFixed(3)})`);
-    g.addColorStop(1, `rgba(${fx.rgb},0)`);
+    g.addColorStop(0, `rgba(255,255,255,${(0.98 * fade).toFixed(3)})`);
+    g.addColorStop(0.42, `rgba(${headRgb},${(0.82 * fade).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${headRgb},0)`);
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(headX, headY, r, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
-export function drawOrbBurstFx(ctx, fx, t) {
-  const { cx, cy, r, rgb, type, climax, boss, explosive, particles } = fx;
-  const scale = climax || boss || explosive ? 1.24 : 1;
+export function drawChainDetonateFx(ctx, fx, t) {
+  const segs = fx.segs, colors = fx.colors || CHAIN_ENERGY_PALETTES.prism;
+  const elapsed = t * fx.dur;
+  if (!segs?.length) return;
   ctx.save();
-  // 1. Core bloom flash
-  if (t < .62) {
-    const ft = t / .62;
-    const alpha = (ft < .22 ? ft / .22 : 1 - (ft - .22) / .78) * .88;
-    const fr = r * (.42 + ft * 1.05) * scale;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const total = fx.total || 1;
+  const phase = elapsed * 0.055;
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    const t0 = s.t0, t1 = s.t1;
+    // Segment glows ahead of detonation, arcs violently during hand-off, and burns out in 95ms.
+    if (elapsed > t1 + 95) continue;
+    const uMid = (s.start + s.len * 0.5) / total;
+    const c1 = samplePaletteRgb(colors, uMid);
+    const c2 = samplePaletteRgb(colors, (uMid + 0.35) % 1);
+    if (elapsed < t0) {
+      // Waiting segment: humming multi-color plasma ready to pop.
+      ctx.beginPath();
+      traceEnergyStrand(ctx, s, 3.6, 0.14, phase + i, 3);
+      ctx.strokeStyle = `rgba(${c1},0.52)`;
+      ctx.lineWidth = 3.2; ctx.stroke();
+    } else if (elapsed <= t1) {
+      // Active hand-off arc between two popping orbs!
+      const p = t1 > t0 ? (elapsed - t0) / (t1 - t0) : 1;
+      ctx.beginPath();
+      traceEnergyStrand(ctx, s, 7.2, 0.18, phase * 1.7 + i * 2.1, 4);
+      ctx.strokeStyle = `rgba(${c1},0.55)`;
+      ctx.lineWidth = 10; ctx.stroke();
+      ctx.strokeStyle = `rgba(${c2},0.95)`;
+      ctx.lineWidth = 4; ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.96)';
+      ctx.lineWidth = 1.9; ctx.stroke();
+      const sx = s.x0 + (s.x1 - s.x0) * p, sy = s.y0 + (s.y1 - s.y0) * p;
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 12);
+      g.addColorStop(0, 'rgba(255,255,255,0.98)');
+      g.addColorStop(0.5, `rgba(${c2},0.78)`);
+      g.addColorStop(1, `rgba(${c1},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // Rapid burnout trail behind the pop.
+      const fade = 1 - (elapsed - t1) / 95;
+      ctx.beginPath();
+      ctx.moveTo(s.x0, s.y0); ctx.lineTo(s.x1, s.y1);
+      ctx.strokeStyle = `rgba(${c2},${(0.7 * fade).toFixed(3)})`;
+      ctx.lineWidth = 5.5 * fade; ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,255,${(0.8 * fade).toFixed(3)})`;
+      ctx.lineWidth = 2 * fade; ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+export function drawOrbBurstFx(ctx, fx, t) {
+  const { cx, cy, r, rgb, rgb2, type, climax, boss, explosive, particles, popBoost } = fx;
+  const alt = rgb2 || rgb;
+  const scale = (climax || boss || explosive ? 1.28 : 1.04) + (popBoost || 0) * 0.16;
+  ctx.save();
+  // 1. Vivid dual-tone core bloom flash
+  if (t < .58) {
+    const ft = t / .58;
+    const alpha = (ft < .2 ? ft / .2 : 1 - (ft - .2) / .8) * .94;
+    const fr = r * (.46 + ft * 1.12) * scale;
     const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, fr);
     grad.addColorStop(0, `rgba(255,255,255,${alpha.toFixed(3)})`);
-    grad.addColorStop(.42, `rgba(${rgb},${(alpha * .78).toFixed(3)})`);
-    grad.addColorStop(1, `rgba(${rgb},0)`);
+    grad.addColorStop(.36, `rgba(${rgb},${(alpha * .88).toFixed(3)})`);
+    grad.addColorStop(.72, `rgba(${alt},${(alpha * .48).toFixed(3)})`);
+    grad.addColorStop(1, `rgba(${alt},0)`);
     ctx.fillStyle = grad;
     ctx.beginPath(); ctx.arc(cx, cy, fr, 0, Math.PI * 2); ctx.fill();
   }
-  // 2. Expanding shockwave ring
-  if (t < .86) {
-    const rt = t / .86, ease = 1 - Math.pow(1 - rt, 2.2);
-    const rr = r * (.36 + ease * 1.18) * scale;
-    ctx.strokeStyle = `rgba(${rgb},${((1 - rt) * .9).toFixed(3)})`;
-    ctx.lineWidth = Math.max(1, (2.4 - rt * 1.4) * scale);
+  // 2. Primary expanding shockwave ring
+  if (t < .84) {
+    const rt = t / .84, ease = 1 - Math.pow(1 - rt, 2.3);
+    const rr = r * (.36 + ease * 1.24) * scale;
+    ctx.strokeStyle = `rgba(${rgb},${((1 - rt) * .94).toFixed(3)})`;
+    ctx.lineWidth = Math.max(1.1, (2.9 - rt * 1.7) * scale);
     ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
   }
-  // 3. Echo ring for shields, enemies, bosses & climax
-  if ((climax || boss || explosive || type === 'shield' || type === 'skull') && t > .11 && t < .95) {
-    const et = (t - .11) / .84, ease = 1 - Math.pow(1 - et, 2);
-    const er = r * (.3 + ease * 1.38) * scale;
-    ctx.strokeStyle = `rgba(255,255,255,${((1 - et) * .68).toFixed(3)})`;
-    ctx.lineWidth = Math.max(.8, 1.6 - et);
+  // 3. Secondary contrasting energy ring (crisp pop-pop echo!)
+  if (t > .08 && t < .92) {
+    const et = (t - .08) / .84, ease = 1 - Math.pow(1 - et, 2.1);
+    const er = r * (.28 + ease * (climax || boss || explosive ? 1.48 : 1.16)) * scale;
+    ctx.strokeStyle = climax || boss || explosive
+      ? `rgba(255,255,255,${((1 - et) * .78).toFixed(3)})`
+      : `rgba(${alt},${((1 - et) * .72).toFixed(3)})`;
+    ctx.lineWidth = Math.max(.9, 2.0 - et * 1.2);
     ctx.beginPath(); ctx.arc(cx, cy, er, 0, Math.PI * 2); ctx.stroke();
   }
-  // 4. 4-point star flare for coins, trophy, climax & bosses
-  if ((type === 'coin' || type === 'trophy' || climax || boss || explosive) && t < .68) {
-    const st = t / .68, alpha = st < .25 ? st / .25 : 1 - (st - .25) / .75;
-    const len = r * (.55 + st * .82) * scale, wid = Math.max(1.6, r * .13 * (1 - st * .55));
-    ctx.save(); ctx.translate(cx, cy); ctx.rotate(.24 * st);
-    ctx.fillStyle = `rgba(255,252,232,${(alpha * .92).toFixed(3)})`;
+  // 4. 4-point star flare for coins, trophy, climax, bosses & surging chains
+  if ((type === 'coin' || type === 'trophy' || climax || boss || explosive || (popBoost || 0) >= 0.4) && t < .64) {
+    const st = t / .64, alpha = st < .22 ? st / .22 : 1 - (st - .22) / .78;
+    const len = r * (.58 + st * .92) * scale, wid = Math.max(1.7, r * .14 * (1 - st * .55));
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(.32 * st);
+    ctx.fillStyle = `rgba(255,252,232,${(alpha * .95).toFixed(3)})`;
     for (let a = 0; a < 2; a++) {
       ctx.beginPath();
       ctx.moveTo(-len, 0); ctx.lineTo(0, -wid); ctx.lineTo(len, 0); ctx.lineTo(0, wid);
@@ -853,48 +1002,52 @@ export function drawOrbBurstFx(ctx, fx, t) {
   }
   // 5. Crisp diagonal slash for swords
   if (type === 'sword' && t < .58) {
-    const st = t / .58, alpha = st < .22 ? st / .22 : 1 - (st - .22) / .78;
-    const half = r * (0.4 + st * 1.05);
+    const st = t / .58, alpha = st < .2 ? st / .2 : 1 - (st - .2) / .8;
+    const half = r * (0.45 + st * 1.15);
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(-0.73);
-    ctx.strokeStyle = `rgba(235,252,255,${(alpha * .95).toFixed(3)})`;
-    ctx.lineWidth = Math.max(1.2, 2.8 * (1 - st * .5));
+    ctx.strokeStyle = `rgba(${alt},${(alpha * .82).toFixed(3)})`;
+    ctx.lineWidth = Math.max(2, 5.2 * (1 - st * .5));
     ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-half, 0); ctx.lineTo(half, 0); ctx.stroke();
+    ctx.strokeStyle = `rgba(245,254,255,${(alpha * .98).toFixed(3)})`;
+    ctx.lineWidth = Math.max(1.2, 2.4 * (1 - st * .5));
+    ctx.beginPath(); ctx.moveTo(-half * .85, 0); ctx.lineTo(half * .85, 0); ctx.stroke();
     ctx.restore();
   }
-  // 6. Ballistic sparks, droplets, star-glints & shards
-  const easeP = 1 - Math.pow(1 - t, 1.85);
-  const alphaP = t < .12 ? t / .12 : Math.max(0, 1 - (t - .12) / .88);
+  // 6. Ballistic dual-color sparks, droplets, star-glints & shards
+  const easeP = 1 - Math.pow(1 - t, 1.9);
+  const alphaP = t < .1 ? t / .1 : Math.max(0, 1 - (t - .1) / .9);
   for (const p of particles) {
     const px = cx + p.dx * easeP;
     const py = cy + p.dy * easeP + p.grav * t * t;
-    const sz = p.sz * (1 - t * .68);
+    const sz = p.sz * (1 - t * .66);
     if (sz < .4 || alphaP <= .01) continue;
+    const pRgb = p.alt ? alt : rgb;
     if (p.shape === 'spark') {
-      const prevEase = Math.max(0, 1 - Math.pow(1 - Math.max(0, t - .09), 1.85));
+      const prevEase = Math.max(0, 1 - Math.pow(1 - Math.max(0, t - .1), 1.9));
       const tx = cx + p.dx * prevEase;
-      const ty = cy + p.dy * prevEase + p.grav * Math.max(0, t - .09) * Math.max(0, t - .09);
-      ctx.strokeStyle = p.bright ? `rgba(255,255,255,${alphaP.toFixed(3)})` : `rgba(${rgb},${alphaP.toFixed(3)})`;
-      ctx.lineWidth = Math.max(1.1, sz * .58);
+      const ty = cy + p.dy * prevEase + p.grav * Math.max(0, t - .1) * Math.max(0, t - .1);
+      ctx.strokeStyle = p.bright ? `rgba(255,255,255,${alphaP.toFixed(3)})` : `rgba(${pRgb},${alphaP.toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.2, sz * .62);
       ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(px, py); ctx.stroke();
     } else if (p.shape === 'droplet') {
-      ctx.fillStyle = `rgba(${rgb},${(alphaP * .92).toFixed(3)})`;
+      ctx.fillStyle = `rgba(${pRgb},${(alphaP * .92).toFixed(3)})`;
       ctx.beginPath(); ctx.arc(px, py, sz, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = `rgba(255,255,255,${(alphaP * .75).toFixed(3)})`;
+      ctx.fillStyle = `rgba(255,255,255,${(alphaP * .78).toFixed(3)})`;
       ctx.beginPath(); ctx.arc(px - sz * .28, py - sz * .28, sz * .34, 0, Math.PI * 2); ctx.fill();
     } else if (p.shape === 'glint') {
       ctx.save(); ctx.translate(px, py); ctx.rotate(p.rot * t);
-      ctx.fillStyle = `rgba(255,248,214,${alphaP.toFixed(3)})`;
+      ctx.fillStyle = p.alt ? `rgba(${alt},${alphaP.toFixed(3)})` : `rgba(255,248,214,${alphaP.toFixed(3)})`;
       ctx.beginPath();
-      ctx.moveTo(0, -sz * 1.45); ctx.lineTo(sz * .45, 0); ctx.lineTo(0, sz * 1.45); ctx.lineTo(-sz * .45, 0);
+      ctx.moveTo(0, -sz * 1.5); ctx.lineTo(sz * .46, 0); ctx.lineTo(0, sz * 1.5); ctx.lineTo(-sz * .46, 0);
       ctx.closePath(); ctx.fill();
       ctx.rotate(Math.PI / 2); ctx.fill();
       ctx.restore();
     } else {
       ctx.save(); ctx.translate(px, py); ctx.rotate(p.rot * t);
-      ctx.fillStyle = p.bright ? `rgba(255,255,255,${alphaP.toFixed(3)})` : `rgba(${rgb},${(alphaP * .95).toFixed(3)})`;
-      ctx.fillRect(-sz * .7, -sz * .55, sz * 1.4, sz * 1.1);
+      ctx.fillStyle = p.bright ? `rgba(255,255,255,${alphaP.toFixed(3)})` : `rgba(${pRgb},${(alphaP * .95).toFixed(3)})`;
+      ctx.fillRect(-sz * .72, -sz * .56, sz * 1.44, sz * 1.12);
       ctx.restore();
     }
   }
@@ -985,8 +1138,10 @@ export function primeOrbChain(indices) {
     }
   }
   if (total < 2) return;
+  const cells = indices.map(i => S.board[i]).filter(Boolean);
+  const colors = CHAIN_ENERGY_PALETTES[chainPaletteKey(cells, !!S.runeActive)] || CHAIN_ENERGY_PALETTES.prism;
   BOARD_FX.items = BOARD_FX.items.filter(item => item.kind !== 'surge');
-  BOARD_FX.items.push({ kind: 'surge', pts, segs, total, rgb: parseOrbRgb(surgeRgb), start: performance.now(), dur: 405 });
+  BOARD_FX.items.push({ kind: 'surge', pts, segs, total, colors, rgb: parseOrbRgb(surgeRgb), start: performance.now(), dur: 405 });
   startBoardFxLoop();
 }
 export function addOrbBurstFx(boardRect, cx, cy, size, rgbStr, type, delay, orbId, opts = {}) {
@@ -994,15 +1149,15 @@ export function addOrbBurstFx(boardRect, cx, cy, size, rgbStr, type, delay, orbI
   const climax = !!opts.climax, boss = !!opts.boss, explosive = !!opts.explosive;
   const intensity = Math.max(.9, Math.min(1.4, opts.intensity ?? 1));
   const seed = Math.imul(Number(orbId) || 1, 2654435761) >>> 0;
-  const baseCount = boss || explosive ? 12 : climax ? 10 : opts.dense ? 7 : 9;
+  const baseCount = boss || explosive ? 13 : climax ? 11 : opts.dense ? 7 : 10;
   const count = RAID_LOW_END ? Math.max(4, Math.round(baseCount * .65)) : baseCount;
-  const radius = size * (.68 + intensity * .2);
+  const radius = size * (.72 + intensity * .22);
   const particles = [];
   for (let i = 0; i < count; i++) {
     const h1 = (Math.imul(seed ^ (i + 1) * 2246822519, 3266489917) >>> 0) / 4294967296;
     const h2 = (Math.imul(seed ^ (i + 7) * 3266489917, 668265263) >>> 0) / 4294967296;
     const angle = (i / count) * Math.PI * 2 + (h1 - .5) * .55;
-    const dist = radius * (.58 + h2 * .56);
+    const dist = radius * (.58 + h2 * .58);
     const shape = type === 'potion' ? 'droplet'
       : type === 'coin' || type === 'trophy' ? (i % 2 ? 'glint' : 'spark')
       : type === 'sword' || type === 'arrow' || type === 'chain' ? 'spark'
@@ -1011,16 +1166,19 @@ export function addOrbBurstFx(boardRect, cx, cy, size, rgbStr, type, delay, orbI
       dx: Math.cos(angle) * dist,
       dy: Math.sin(angle) * dist - size * .08,
       grav: 10 + h1 * 16,
-      sz: 2.2 + h2 * 2.8,
+      sz: 2.3 + h2 * 2.9,
       rot: (h2 - .5) * 6.5,
       bright: i % 3 === 0,
+      alt: i % 2 === 1,
       shape,
     });
   }
   BOARD_FX.items.push({
-    kind: 'burst', cx, cy, r: size * .52, rgb: parseOrbRgb(rgbStr), type,
-    climax, boss, explosive, particles,
-    start: performance.now() + delay, dur: 380,
+    kind: 'burst', cx, cy, r: size * .54, rgb: parseOrbRgb(rgbStr),
+    rgb2: opts.rgb2 ? parseOrbRgb(opts.rgb2) : '',
+    popBoost: opts.progress || 0,
+    type, climax, boss, explosive, particles,
+    start: performance.now() + delay, dur: 300,
   });
   startBoardFxLoop();
 }
@@ -1041,6 +1199,7 @@ export function burstOrb(view, rect, boardRect, delay = 0, duration = 240, opts 
   const rgb = view.node.style.getPropertyValue('--orb-rgb');
   addOrbBurstFx(boardRect, left + rect.width / 2, top + rect.height / 2, rect.width, rgb, type, delay, view.node.dataset.orbId, {
     intensity: opts.intensity, climax, boss, explosive, dense: opts.dense,
+    rgb2: opts.rgb2, progress: opts.progress,
   });
   // Minimal 1-node DOM ghost for the collapsing orb; all sparks/rings/flashes render on the single canvas.
   const burst = document.createElement('div');
@@ -1052,9 +1211,10 @@ export function burstOrb(view, rect, boardRect, delay = 0, duration = 240, opts 
   burst.style.cssText = `left:${left}px;top:${top}px;width:${rect.width}px;height:${rect.height}px;--orb-rgb:${rgb};--burst-delay:${delay}ms`;
   view.node.classList.add('orb-ghost'); burst.appendChild(view.node);
   (opts.fragment || layer).appendChild(burst);
+  const popScale = climax || boss ? 1.26 : +(1.15 + Math.min(0.08, (opts.progress || 0) * 0.08)).toFixed(2);
   animateOrb(view.node, [
     { transform: 'scale(1)', opacity: 1 },
-    { transform: `scale(${climax || boss ? 1.18 : 1.13})`, opacity: .96, offset: .24 },
+    { transform: `scale(${popScale})`, opacity: .98, offset: .24 },
     { transform: 'scale(.08)', opacity: 0 },
   ], { duration, delay, easing: 'ease-out', fill: 'both' }, () => burst.remove());
 }
@@ -1252,42 +1412,77 @@ export function renderBoard(chainOrder = []) {
   }
   el('board-fx')?.querySelectorAll('.reduced-chain-hint').forEach(n => n.remove());
   clearFreshCells();
-  if (removed.length) BOARD_FX.items = BOARD_FX.items.filter(item => item.kind !== 'surge');
+  if (removed.length) BOARD_FX.items = BOARD_FX.items.filter(item => item.kind !== 'surge' && item.kind !== 'detonate');
   // Gesture order is local presentation data captured before settlement.
   // Only actual disappearances participate: never burst a surviving target
   // or an arrow-skipped resource. Area/Rune victims have no gesture order.
   const ordered = chainOrder.filter(key => previous.has(key) && !keys.includes(key));
-  // Clear, distinct sequential pop cadence: each orb nearly finishes bursting
-  // before the next pops (118ms/orb for 1-6, tapering smoothly to 85ms on huge snakes).
-  const step = ordered.length > 1 ? Math.max(85, 118 - Math.max(0, ordered.length - 6) * 4) : 0;
-  const corePopDur = 150;
+  // Snappy sequential pop-pop-pop cadence: 58ms/orb for short chains, tightening
+  // smoothly down to 36ms on long snakes with a crisp 115ms collapse.
+  const step = ordered.length > 1 ? Math.max(36, 58 - Math.max(0, ordered.length - 5) * 3) : 0;
+  const corePopDur = 115;
   const delays = new Map(ordered.map((key, index) => [key, index * step]));
   const orderIdx = new Map(ordered.map((key, index) => [key, index]));
+  const chainColors = ordered.length
+    ? (CHAIN_ENERGY_PALETTES[chainPaletteKey(ordered.map(k => {
+        const node = previous.get(k)?.node;
+        return node ? { type: node.dataset.type, acid: node.classList.contains('acid'), mana: node.classList.contains('mana'), phylactery: node.classList.contains('phylactery') } : null;
+      }).filter(Boolean), !!S.runeActive)] || CHAIN_ENERGY_PALETTES.prism)
+    : CHAIN_ENERGY_PALETTES.prism;
   // Per-column readiness: each column starts dropping right after all its own
-  // disappearing orbs finish popping (+30ms breather), never waiting on the far side.
+  // disappearing orbs finish popping (+16ms breather), never waiting on the far side.
   const colFallDelay = Array(COLS).fill(null);
-  const chainIntensity = ordered.length >= 8 ? 1.35 : ordered.length >= 5 ? 1.18 : 1;
+  const chainIntensity = ordered.length >= 8 ? 1.38 : ordered.length >= 5 ? 1.2 : 1.04;
   const dense = removed.length >= 12;
   let animEndMs = 0, burstEndMs = 0;
   const canAnimate = previous.size > 0 && !reducedMotion && typeof board.animate === 'function';
+  if (canAnimate && ordered.length >= 2 && ensureBoardFxCanvas(boardRect)) {
+    const detSegs = [];
+    let detTotal = 0;
+    for (let i = 1; i < ordered.length; i++) {
+      const r0 = rects.get(ordered[i - 1]), r1 = rects.get(ordered[i]);
+      if (!r0?.width || !r1?.width) continue;
+      const x0 = r0.left - boardRect.left - boardClientLeft + r0.width / 2;
+      const y0 = r0.top - boardRect.top - boardClientTop + r0.height / 2;
+      const x1 = r1.left - boardRect.left - boardClientLeft + r1.width / 2;
+      const y1 = r1.top - boardRect.top - boardClientTop + r1.height / 2;
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      if (len > .5) {
+        detSegs.push({
+          x0, y0, x1, y1, start: detTotal, end: detTotal + len, len,
+          t0: (i - 1) * step, t1: i * step,
+        });
+        detTotal += len;
+      }
+    }
+    if (detSegs.length) {
+      BOARD_FX.items.push({
+        kind: 'detonate', segs: detSegs, total: detTotal, colors: chainColors,
+        start: performance.now(), dur: (ordered.length - 1) * step + 130,
+      });
+      startBoardFxLoop();
+    }
+  }
   const burstFrag = removed.length && canAnimate ? document.createDocumentFragment() : null;
   for (const [key, view] of removed) {
     const col = typeof view.slot === 'number' ? view.slot % COLS : -1;
     const d = delays.get(key) || 0, coreDur = delays.has(key) ? corePopDur : 240;
     const doneAt = d + coreDur;
-    if (col >= 0 && col < COLS) colFallDelay[col] = Math.max(colFallDelay[col] ?? 0, doneAt + 30);
+    if (col >= 0 && col < COLS) colFallDelay[col] = Math.max(colFallDelay[col] ?? 0, doneAt + 16);
     const isBoss = view.node.classList.contains('boss'), isExplosive = view.node.classList.contains('explosive');
     const idxInChain = orderIdx.get(key);
     const climax = isBoss || isExplosive || (ordered.length >= 5 && idxInChain === ordered.length - 1);
     const progress = ordered.length > 1 && idxInChain !== undefined ? idxInChain / (ordered.length - 1) : 0;
+    const rgb2 = idxInChain !== undefined ? samplePaletteRgb(chainColors, (progress + 0.38) % 1) : '';
     const r = rects.get(key);
     if (canAnimate && r?.width) {
       burstEndMs = Math.max(burstEndMs, doneAt);
       animEndMs = Math.max(animEndMs, doneAt);
     }
     burstOrb(view, r, boardRect, d, coreDur, {
-      intensity: chainIntensity + progress * .2,
+      intensity: chainIntensity + progress * .24,
       climax, boss: isBoss, explosive: isExplosive, dense,
+      rgb2, progress,
       clientLeft: boardClientLeft, clientTop: boardClientTop, fragment: burstFrag,
     });
     if (typeof key === 'string' && key.startsWith('skull:')) SKULL_IMAGES.delete(Number(key.slice(6)));
@@ -1296,7 +1491,7 @@ export function renderBoard(chainOrder = []) {
     const layer = ensureBoardFx();
     if (layer) layer.appendChild(burstFrag);
   }
-  const fallDelay = ordered.length ? Math.max(...removed.map(([key]) => (delays.has(key) ? delays.get(key) + corePopDur : 240) + 30)) : 65;
+  const fallDelay = ordered.length ? Math.max(...removed.map(([key]) => (delays.has(key) ? delays.get(key) + corePopDur : 240) + 16)) : 55;
   const incoming = Array(COLS).fill(0);
   for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) {
     const key = keys[r * COLS + c];
@@ -1696,6 +1891,7 @@ export function renderChainLine() {
   if (!svg) return;
   if (S.selected.length < 2) {
     if (svg.firstChild) svg.replaceChildren();
+    svg._gradKind = '';
     return;
   }
   const board = el('board');
@@ -1711,27 +1907,80 @@ export function renderChainLine() {
     return { x: rect.left - (bRect ? bRect.left : 0) + rect.width / 2, y: rect.top - (bRect ? bRect.top : 0) + rect.height / 2 };
   });
   const d = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ');
+  // Build a gentle alternating quadratic wave along segments so the energy ribbon
+  // looks alive instead of a plain flat stick.
+  let waveD = 'M' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) {
+      const sign = i % 2 ? 1 : -1;
+      const amp = Math.min(8, len * 0.14) * sign;
+      const cx = (a.x + b.x) / 2 - (dy / len) * amp;
+      const cy = (a.y + b.y) / 2 + (dx / len) * amp;
+      waveD += ' Q' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ' ' + b.x.toFixed(1) + ' ' + b.y.toFixed(1);
+    } else {
+      waveD += ' L' + b.x.toFixed(1) + ' ' + b.y.toFixed(1);
+    }
+  }
+  const ns = 'http://www.w3.org/2000/svg';
+  const kind = chainPaletteKey(S.selected.map(idx => S.board[idx]).filter(Boolean), !!S.runeActive);
+  let grad = svg.querySelector('#chain-energy-grad');
   let glow = svg.querySelector('path.line-glow');
   let path = svg.querySelector('path.line');
-  if (!glow || !path) {
+  let wave = svg.querySelector('path.line-wave');
+  if (!grad || !glow || !path || !wave) {
     svg.replaceChildren();
-    glow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    svg._gradKind = '';
+    const defs = document.createElementNS(ns, 'defs');
+    grad = document.createElementNS(ns, 'linearGradient');
+    grad.setAttribute('id', 'chain-energy-grad');
+    grad.setAttribute('gradientUnits', 'userSpaceOnUse');
+    for (const off of ['0%', '36%', '72%', '100%']) {
+      const stop = document.createElementNS(ns, 'stop');
+      stop.setAttribute('offset', off);
+      grad.appendChild(stop);
+    }
+    defs.appendChild(grad);
+    svg.appendChild(defs);
+    glow = document.createElementNS(ns, 'path');
     glow.setAttribute('class', 'line-glow');
-    path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path = document.createElementNS(ns, 'path');
     path.setAttribute('class', 'line');
+    wave = document.createElementNS(ns, 'path');
+    wave.setAttribute('class', 'line-wave');
     svg.appendChild(glow);
     svg.appendChild(path);
+    svg.appendChild(wave);
+  }
+  const p0 = pts[0], pn = pts[pts.length - 1];
+  let gx1 = p0.x, gy1 = p0.y, gx2 = pn.x, gy2 = pn.y;
+  if (Math.hypot(gx2 - gx1, gy2 - gy1) < 20) {
+    gx1 = Math.min(...pts.map(p => p.x)); gy1 = Math.min(...pts.map(p => p.y));
+    gx2 = Math.max(...pts.map(p => p.x)) + 1; gy2 = Math.max(...pts.map(p => p.y)) + 1;
+  }
+  grad.setAttribute('x1', gx1.toFixed(1)); grad.setAttribute('y1', gy1.toFixed(1));
+  grad.setAttribute('x2', gx2.toFixed(1)); grad.setAttribute('y2', gy2.toFixed(1));
+  if (svg._gradKind !== kind) {
+    svg._gradKind = kind;
+    const palette = CHAIN_ENERGY_PALETTES[kind] || CHAIN_ENERGY_PALETTES.prism;
+    const stops = grad.children;
+    for (let i = 0; i < stops.length; i++) {
+      const c = palette[Math.min(palette.length - 1, i)];
+      stops[i].setAttribute('stop-color', `rgb(${c[0]},${c[1]},${c[2]})`);
+    }
+    svg.dataset.chainKind = kind;
   }
   glow.setAttribute('d', d);
   path.setAttribute('d', d);
+  wave.setAttribute('d', waveD);
   // rune: closed chain → dashed line back to the first cell
   const first = S.selected[0], last = S.selected[S.selected.length - 1];
   const needsClose = S.runeActive && S.selected.length > 3 && isAdjacent(first, last);
   let closing = svg.querySelector('path.line-close');
   if (needsClose) {
-    const p0 = pts[0], pn = pts[pts.length - 1];
     if (!closing) {
-      closing = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      closing = document.createElementNS(ns, 'path');
       closing.setAttribute('class', 'line-close');
       svg.appendChild(closing);
     }
