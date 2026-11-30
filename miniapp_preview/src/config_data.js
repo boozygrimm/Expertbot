@@ -1989,21 +1989,43 @@ export function syncRaidShieldTexture(image) {
   image.dataset.shieldArt = art.id; image.dataset.shieldKey = art.key;
   image.setAttribute('style', art.style);
 }
+export const RAID_WEAPON_BLOB_URLS = new Map();
+export function raidWeaponSrc(art) {
+  if (!art || typeof art.src !== 'string' || !art.src.startsWith('data:image/webp;base64,')) return art?.src || '';
+  const cached = RAID_WEAPON_BLOB_URLS.get(art.id);
+  if (cached) return cached;
+  const ua = typeof navigator !== 'undefined' && typeof navigator.userAgent === 'string' ? navigator.userAgent : '';
+  if (/jsdom/i.test(ua) || typeof URL !== 'function' || typeof URL.createObjectURL !== 'function' || typeof Blob !== 'function' || typeof atob !== 'function') {
+    return art.src;
+  }
+  try {
+    const bin = atob(art.src.slice('data:image/webp;base64,'.length));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/webp' }));
+    RAID_WEAPON_BLOB_URLS.set(art.id, url);
+    return url;
+  } catch (e) {
+    return art.src;
+  }
+}
 export function raidWeaponVisual(item = S?.equipment?.find(entry => entry.slot === 'weapon')) {
   const appearance = Number.isInteger(item?.appearance) && item.appearance >= 0 && item.appearance < 80 ? item.appearance : 0;
   const suffix = Number.isInteger(item?.suffixIndex) && item.suffixIndex >= 0 ? item.suffixIndex : 0;
   const art = RAID_WEAPON_ART[suffix % RAID_WEAPON_ART.length]; // same order as ITEM_NAMES.weapon
+  const src = raidWeaponSrc(art);
   // A stable metal finish, not an elemental tint or a quality/stat promise.
   // Upgrading mods cannot repaint a weapon. Equal appearances may look alike.
   const finish = `hue-rotate(${(appearance % 20 - 10) * 1.5}deg) saturate(.9) brightness(${(.94 + Math.floor(appearance / 20) * .04).toFixed(2)})`;
-  return { src: art.src, id: art.id, key: art.id + ':' + appearance, style: '--weapon-finish:' + finish + ';--weapon-mask:url(' + art.src + ')' };
+  const finishStyle = '--weapon-finish:' + finish;
+  return { src, id: art.id, key: art.id + ':' + appearance, finishStyle, style: finishStyle + ';--weapon-mask:url(' + src + ')' };
 }
 export function raidWeaponTexture(className, item) {
   const art = raidWeaponVisual(item);
   if (className === 'weapon-glint') {
     return `<span class="weapon-glint" data-weapon-art="${art.id}" data-weapon-key="${art.key}" style="${art.style}" aria-hidden="true"></span>`;
   }
-  return `<img class="${className} weapon-texture" data-weapon-art="${art.id}" data-weapon-key="${art.key}" src="${art.src}" style="${art.style}" alt="" aria-hidden="true" draggable="false" decoding="async">`;
+  return `<img class="${className} weapon-texture" data-weapon-art="${art.id}" data-weapon-key="${art.key}" src="${art.src}" style="${art.finishStyle}" alt="" aria-hidden="true" draggable="false" decoding="async">`;
 }
 export function syncRaidWeaponTexture(node) {
   if (!node) return;
@@ -2013,7 +2035,7 @@ export function syncRaidWeaponTexture(node) {
   // material, ice or image node. A purchase is not a fall/destruction event.
   if (node.tagName === 'IMG' && node.getAttribute('src') !== art.src) node.setAttribute('src', art.src);
   node.dataset.weaponArt = art.id; node.dataset.weaponKey = art.key;
-  node.setAttribute('style', art.style);
+  node.setAttribute('style', node.tagName === 'IMG' ? art.finishStyle : art.style);
 }
 export const RAID_EQUIPMENT_SHAPES = {
   helmet: '<path d="M5 27V14C5-2 27-2 27 14v13l-8 3v-9h-6v9Z" fill="#758e83"/><path d="m7 12 9 4 9-4-3 8H10Z" fill="#102c2c"/><path d="M16 3v8m-7 16 2-4m12 4-2-4"/>',

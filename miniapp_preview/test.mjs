@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Плавное падение новых плиток без микролагов/);
+  assert.match(current, /Убрали микрофриз перед началом падения большого числа фишек/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Плавное падение новых плиток без микролагов/);
   assert.match(archive, /Ускорили отзывчивость и убрали лаги интерфейса/);
   assert.match(archive, /Выход по кнопке «Назад» и медальон выхода в Гараже на Android \+ предупреждение об ожоге/);
   assert.match(archive, /Предупреждение о шипах Колючки \+ вернули звук мечей и вибрацию на Android/);
@@ -5868,3 +5869,18 @@ test('android OTA manifest: raid-manifest.json matches lunapark-raid-magitech.ht
     assert.ok(item.size > 0);
   }
 });
+
+test('pre-fall performance invariants: pure read-before-write renderBoard, cached weapon URLs, memoized skills & single save per continuation', () => {
+  const js = RAID_RAW_SOURCES;
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.match(js, /export function raidWeaponSrc\(/, 'weapon art converts base64 data URIs once to cached Blob URLs in real browsers');
+  assert.match(js, /style="\$\{art\.finishStyle\}"/, 'weapon <img> avoids redundant inline --weapon-mask data URI');
+  assert.match(js, /const boardClientLeft = board\.clientLeft, boardClientTop = board\.clientTop;/, 'renderBoard reads board border offsets once before DOM writes');
+  assert.match(js, /const burstFrag = removed\.length && canAnimate \? document\.createDocumentFragment\(\) : null;/, 'burst ghosts batch into a DocumentFragment');
+  assert.doesNotMatch(js, /for \(const plan of plans\) plan\.rect = plan\.view\.node\.getBoundingClientRect\(\)/, 'no post-write getBoundingClientRect reflow in renderBoard');
+  assert.match(js, /if \(row\._skillsSig === sig && row\.childElementCount === 4\) return;/, 'renderSkills skips innerHTML rebuild when skill bar is unchanged');
+  assert.match(js, /const revBefore = SAVE_REVISION;\s*drainArrivals\(\);\s*if \(SAVE_REVISION === revBefore\) saveRun\(\);/, 'continueAfterRewards avoids duplicate synchronous saveRun');
+  assert.match(css, /html\.android-app \.orb-fog-wisp[\s\S]*?mask-image:\s*none;/, 'Android WebView strips 15KB base64 fog mask');
+  assert.match(css, /html\.android-app \.weapon-texture,\s*html\.android-app \.raid-orb \.orb-core > \.weapon-texture/, 'Android WebView removes weapon drop-shadow so [data-motion] never swaps filters');
+});
+
