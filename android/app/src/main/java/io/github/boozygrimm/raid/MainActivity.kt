@@ -1,14 +1,21 @@
 package io.github.boozygrimm.raid
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.view.ViewGroup
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -26,6 +33,7 @@ import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
+    private lateinit var rootContainer: FrameLayout
     private lateinit var webView: WebView
     private lateinit var sessionStore: SessionStore
     private lateinit var otaUpdater: OtaUpdater
@@ -33,14 +41,38 @@ class MainActivity : AppCompatActivity() {
     private lateinit var jsBridge: RaidJsBridge
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var webViewReady = false
+    private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val callback = pendingFilePathCallback
+        pendingFilePathCallback = null
+        if (callback == null) return@registerForActivityResult
+        if (result.resultCode != Activity.RESULT_OK) {
+            callback.onReceiveValue(null)
+            return@registerForActivityResult
+        }
+        val data = result.data
+        val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
+            ?: data?.data?.let { arrayOf(it) }
+        callback.onReceiveValue(uris)
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = Color.parseColor("#140E22")
-        window.navigationBarColor = Color.parseColor("#140E22")
+        val bgColor = Color.parseColor(APP_BG_HEX)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = bgColor
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = bgColor
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
 
         sessionStore = SessionStore(this)
         otaUpdater = OtaUpdater(this)
@@ -49,19 +81,44 @@ class MainActivity : AppCompatActivity() {
         // Activate any already-downloaded & SHA-256 verified Web-OTA build before loading WebView.
         otaUpdater.activatePendingIfPresent()
 
+        rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(bgColor)
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+
         webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#140E22"))
+            setBackgroundColor(bgColor)
             overScrollMode = WebView.OVER_SCROLL_NEVER
             isHorizontalScrollBarEnabled = false
             isVerticalScrollBarEnabled = false
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
         }
-        setContentView(webView)
+        rootContainer.addView(webView)
+        setContentView(rootContainer)
 
-        ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        // Apply system bar, display cutout & IME insets to the outer FrameLayout.
+        // WebView ignores its own padding, so padding the container keeps the game
+        // cleanly below the status bar/notch and above navigation bars & keyboard.
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            view.setPadding(
+                bars.left,
+                bars.top,
+                bars.right,
+                maxOf(bars.bottom, ime.bottom),
+            )
             insets
         }
+        ViewCompat.requestApplyInsets(rootContainer)
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/", OtaFirstPathHandler(this, otaUpdater))
@@ -75,7 +132,8 @@ class MainActivity : AppCompatActivity() {
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
             allowFileAccess = false
-            allowContentAccess = false
+            // Needed so WebView can read content:// URIs picked via the system media chooser.
+            allowContentAccess = true
             cacheMode = WebSettings.LOAD_DEFAULT
             builtInZoomControls = false
             displayZoomControls = false
@@ -83,6 +141,31 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.addJavascriptInterface(jsBridge, "RaidAndroid")
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?,
+            ): Boolean {
+                pendingFilePathCallback?.onReceiveValue(null)
+                pendingFilePathCallback = filePathCallback
+                return try {
+                    val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+                    }
+                    fileChooserLauncher.launch(
+                        Intent.createChooser(intent, getString(R.string.choose_media_title)),
+                    )
+                    true
+                } catch (_: Exception) {
+                    pendingFilePathCallback?.onReceiveValue(null)
+                    pendingFilePathCallback = null
+                    false
+                }
+            }
+        }
         webView.webViewClient = object : WebViewClientCompat() {
             override fun shouldInterceptRequest(
                 view: WebView,
@@ -176,6 +259,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        pendingFilePathCallback?.onReceiveValue(null)
+        pendingFilePathCallback = null
         scope.cancel()
         webView.destroy()
         super.onDestroy()
@@ -228,5 +313,6 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val LOCAL_ORIGIN = "https://appassets.androidplatform.net/"
+        private const val APP_BG_HEX = "#071718"
     }
 }

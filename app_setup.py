@@ -272,10 +272,10 @@ async def start_healthcheck_server(port: int) -> web.AppRunner:
         except Exception:
             return None
 
-    async def _notify_feedback(doc: dict) -> None:
-        await _notify_owner_new_feedback(bot, doc)
+    async def _notify_feedback(doc: dict, attachment: dict | None = None) -> None:
+        await _notify_owner_new_feedback(bot, doc, attachment=attachment)
 
-    app = web.Application()
+    app = web.Application(client_max_size=25 * 1024 * 1024)
     app.router.add_get("/", handle_healthcheck)
     register_raid_routes(
         app,

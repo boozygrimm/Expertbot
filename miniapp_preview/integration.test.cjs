@@ -2844,7 +2844,7 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Подготовка к выходу Android APK и встроенная обратная связь/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Скриншоты и видео в обратной связи \+ ровные отступы на Android/);
     assert.match(doc.querySelector('#updates-history').textContent, /RAID выучил английский/);
     assert.match(doc.querySelector('#updates-history').textContent, /Плашка расчёта цепочки переехала наверх/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая сушка графики: ещё не легендарный DOOM/);
@@ -5901,8 +5901,9 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
       };
       win.fetch = async (url, init = {}) => {
         const path = new URL(url).pathname;
-        const body = init.body ? JSON.parse(init.body) : null;
-        fetchCalls.push({ path, method: init.method || 'GET', auth: init.headers?.Authorization || '', body });
+        const isForm = typeof win.FormData === 'function' && init.body instanceof win.FormData;
+        const body = !init.body ? null : (isForm ? Object.fromEntries(init.body.entries()) : JSON.parse(init.body));
+        fetchCalls.push({ path, method: init.method || 'GET', auth: init.headers?.Authorization || '', body, isForm });
         if (path === '/api/raid/auth/start') {
           return {
             ok: true,
@@ -6015,10 +6016,16 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
     assert.ok(fetchCalls.some(c => c.path === '/api/raid/auth/logout' && c.auth.startsWith('Bearer ')));
     assert.match(doc.querySelector('#android-account-status').textContent, /гостевой режим/i);
 
-    // 6. Guest without Telegram can submit in-app feedback (and Android Back closes the modal)
+    // 6. Guest without Telegram can submit in-app feedback with screenshot attachment (and Android Back closes modal)
     r.openFeedbackModal();
     assert.equal(doc.querySelector('#feedback-modal').hidden, false);
     assert.equal(doc.querySelector('#feedback-contact').hidden, false, 'guest sees optional contact field');
+    const badAttach = r.setFeedbackAttachmentFile(new win.File(['bad'], 'evil.exe', { type: 'application/octet-stream' }));
+    assert.equal(badAttach.ok, false, 'unsupported file types are rejected client-side');
+    const okAttach = r.setFeedbackAttachmentFile(new win.File(['pngdata'], 'bug.png', { type: 'image/png' }));
+    assert.equal(okAttach.ok, true);
+    assert.equal(doc.querySelector('#feedback-file-chip').hidden, false);
+    assert.match(doc.querySelector('#feedback-file-name').textContent, /bug\.png/);
     doc.querySelector('#feedback-text').value = 'Отличная игра, работает оффлайн без проблем!';
     doc.querySelector('#feedback-contact').value = '4pda:guest_test';
     const fbRes = await r.submitInAppFeedback();
@@ -6026,7 +6033,9 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
     const fbCall = fetchCalls.find(c => c.path === '/api/raid/feedback');
     assert.ok(fbCall);
     assert.equal(fbCall.auth, '', 'guest feedback requires no Telegram auth');
+    assert.equal(fbCall.isForm, true, 'attached screenshot is submitted as multipart FormData');
     assert.equal(fbCall.body.contact, '4pda:guest_test');
+    assert.equal(doc.querySelector('#feedback-file-chip').hidden, true, 'attachment chip clears after send');
     assert.equal(win.__RAID_ANDROID_BACK__(), true, 'Android Back closes feedback modal');
     assert.equal(doc.querySelector('#feedback-modal').hidden, true);
 

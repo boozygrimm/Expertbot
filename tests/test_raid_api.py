@@ -210,11 +210,13 @@ class RaidHttpApiTests(AioHTTPTestCase):
     async def get_application(self):
         self.fake_db = make_fake_db()
         self.notified_feedback = []
+        self.notified_attachments = []
 
-        async def _notify(doc):
+        async def _notify(doc, attachment=None):
             self.notified_feedback.append(doc)
+            self.notified_attachments.append(attachment)
 
-        app = web.Application()
+        app = web.Application(client_max_size=25 * 1024 * 1024)
         raid_api.register_raid_routes(
             app,
             self.fake_db,
@@ -423,6 +425,65 @@ class RaidHttpApiTests(AioHTTPTestCase):
         self.assertEqual(len(self.notified_feedback), 2)
         self.assertEqual(self.notified_feedback[1]['user_id'], 555)
         self.assertEqual(self.notified_feedback[1]['source'], 'raid_tma')
+
+    async def test_in_app_feedback_supports_screenshot_and_video_attachments(self):
+        from aiohttp import FormData
+        from handlers import feedback as fb_handler
+
+        # 1. Multipart screenshot (PNG) succeeds and delivers photo bytes to notifier
+        form_img = FormData()
+        form_img.add_field('category', 'bug')
+        form_img.add_field('text', 'Верхние кнопки накладываются на статус-бар.')
+        form_img.add_field('platform', 'android-direct')
+        form_img.add_field('file', b'\x89PNG\r\n\x1a\nfake-png-bytes', filename='screen.png', content_type='image/png')
+        resp_img = await self.client.post('/api/raid/feedback', data=form_img)
+        self.assertEqual(resp_img.status, 200)
+        img_json = await resp_img.json()
+        self.assertTrue(img_json['ok'])
+        self.assertTrue(img_json['has_attachment'])
+        self.assertEqual(self.notified_attachments[-1]['kind'], 'photo')
+        self.assertEqual(self.notified_attachments[-1]['filename'], 'screen.png')
+        self.assertIn('screen.png', self.notified_feedback[-1]['text'])
+
+        # 2. Multipart video (MP4) succeeds and marks kind='video'
+        form_vid = FormData()
+        form_vid.add_field('category', 'bug')
+        form_vid.add_field('text', 'Записал видео с багом анимации цепи.')
+        form_vid.add_field('platform', 'android-direct')
+        form_vid.add_field('file', b'\x00\x00\x00\x18ftypmp42fake-mp4', filename='clip.mp4', content_type='video/mp4')
+        resp_vid = await self.client.post('/api/raid/feedback', data=form_vid)
+        self.assertEqual(resp_vid.status, 200)
+        self.assertEqual(self.notified_attachments[-1]['kind'], 'video')
+        self.assertIn('clip.mp4', self.notified_feedback[-1]['text'])
+
+        # 3. Unsupported attachment (.exe) is rejected with 400
+        form_bad = FormData()
+        form_bad.add_field('category', 'other')
+        form_bad.add_field('text', 'Пытаюсь загрузить неподдерживаемый файл.')
+        form_bad.add_field('file', b'MZfake-exe', filename='bad.exe', content_type='application/octet-stream')
+        resp_bad = await self.client.post('/api/raid/feedback', data=form_bad)
+        self.assertEqual(resp_bad.status, 400)
+        self.assertEqual((await resp_bad.json())['error'], 'unsupported_attachment_type')
+
+        # 4. Owner notification sends photo/video directly via Telegram Bot API
+        fake_bot = SimpleNamespace(
+            send_photo=AsyncMock(),
+            send_video=AsyncMock(),
+            send_document=AsyncMock(),
+            send_message=AsyncMock(),
+        )
+        await fb_handler._notify_owner_new_feedback(
+            fake_bot,
+            self.notified_feedback[0],
+            attachment=self.notified_attachments[0],
+        )
+        self.assertEqual(fake_bot.send_photo.await_count, 1)
+        await fb_handler._notify_owner_new_feedback(
+            fake_bot,
+            self.notified_feedback[1],
+            attachment=self.notified_attachments[1],
+        )
+        self.assertEqual(fake_bot.send_video.await_count, 1)
 
         # Preflight OPTIONS
         opt = await self.client.options(

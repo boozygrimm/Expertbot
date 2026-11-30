@@ -1129,6 +1129,11 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .feedback-cat-btn.is-active { border-color: #e2b362; background: rgba(226, 179, 98, 0.2); color: #fff5dd; font-weight: 600; }
 .feedback-textarea, .feedback-contact { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid rgba(226, 179, 98, 0.32); background: rgba(12, 8, 22, 0.85); color: #f3eefc; font: inherit; font-size: 13px; }
 .feedback-textarea { resize: vertical; min-height: 92px; }
+.feedback-attach-row { display: flex; flex-direction: column; gap: 6px; }
+.feedback-attach-btn { width: 100%; }
+.feedback-file-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(111, 224, 192, 0.35); background: rgba(16, 40, 38, 0.72); color: #e4f7f0; font-size: 12px; }
+.feedback-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feedback-file-clear { flex: none; width: 24px; height: 24px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(0, 0, 0, 0.28); color: #f4ead0; font-size: 12px; cursor: pointer; }
 .feedback-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .achievement-notice, .flash { background: #14372c; color: #e4d8ac; border-color: #b4a16e; border-radius: 4px; }
 @media (max-width: 900px) and (min-width: 721px) {
@@ -4430,12 +4435,11 @@ html[data-raid-motion="off"] .guide-tile {
 }
 .menu-grid > #menu-classes,
 .menu-grid > #menu-restart,
-.menu-grid > #menu-history {
-  grid-column: span 2;
-}
+.menu-grid > #menu-history,
 .menu-grid > #menu-help,
-.menu-grid > #menu-updates {
-  grid-column: span 3;
+.menu-grid > #menu-updates,
+.menu-grid > #menu-feedback {
+  grid-column: span 2;
 }
 .menu-tile {
   display: flex;
