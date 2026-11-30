@@ -351,7 +351,7 @@ export const LOCALE_EN = {
 
   // All 31 special enemies (types 2..32)
   ENEMY_FEATS: {
-    2:  { name: 'Spiky',       feats: ['Include it in your chain and it reflects the entire chain’s damage right back in your face (once per chain)', 'Spikes bypass armor straight into HP — hugging strictly not advised', 'Stats: ×2 ⚔ / armor / ×3 ❤️'] },
+    2:  { name: 'Spiky',       feats: ['Include it in your chain and it reflects the entire chain’s damage right back in your face (once per chain, even if slain)', 'Spikes bypass armor straight into HP — finish it with a small chain or a skill', 'Stats: ×2 ⚔ / armor / ×3 ❤️'] },
     3:  { name: 'Golden',      feats: ['Walking piggy bank: squash it before the timer hits zero for a 15–25 coin payout', 'Miss the deadline and it storms off with the cash register, leaving nothing', 'Stats: 0 ⚔ / ×6 🛡 / ×6 ❤️ · timer 5'] },
     4:  { name: 'Healer',      feats: ['Heals up to 2 injured enemies back to full HP every turn', 'If everyone’s already healthy, hands out +1 attack to up to 2 enemies "for morale"', 'Stats: ×2 ⚔ / ×2 🛡 / ×4 ❤️'] },
     5:  { name: 'Invisible',   feats: ['Half the usual HP, but ×10 armor — good luck landing a solid hit on what you can’t see', 'No fancy tricks, just loves hiding behind thick armor and stressing out the Armorer', 'Stats: ×2 ⚔ / ×10 🛡 / ½ ❤️'] },
@@ -914,6 +914,8 @@ export const LOCALE_EN = {
     chainMeatHit: '🛡 Meat Shield intercept (−{dealt} HP, {rem} left)',
     chainMeatBlocked: '🛡 Meat Shield intercept (armor {def}, 0 dmg)',
     chainMeatMulti: '🛡 Meat Shield ×{n} intercept ({kills}/{n} slain)',
+    chainSpikyWarn: '<span class="chain-tip-spiky">⚠️ Spikes: −{dmg} HP (bypasses armor)</span>',
+    chainSpikyLethal: '<span class="chain-tip-spiky-lethal">☠️ Spikes: −{dmg} HP (lethal!)</span>',
     chainAddSwordHint: '<span class="chain-tip-hint">💡 Add a sword to the chain for more damage!</span>',
     chainArmorGain: '+{n} armor',
     chainGoldGain: '+{n} gold',
