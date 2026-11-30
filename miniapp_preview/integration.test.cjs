@@ -4542,7 +4542,7 @@ test('magitech polish #52: clean launch button, crystal potion shimmer, compact 
     const menuModal = doc.querySelector('#menu-modal');
     doc.querySelector('#menu-btn').click();
     assert.ok(menuModal.classList.contains('show'));
-    assert.equal(menuModal.querySelectorAll('.menu-grid .menu-tile').length, 6, 'menu has 6 icon tiles');
+    assert.equal(menuModal.querySelectorAll('.menu-grid .menu-tile:not([hidden])').length, 6, 'menu has 6 visible icon tiles');
     assert.ok(menuModal.querySelector('#menu-visual input[data-raid-visual="shells"]'));
     assert.ok(menuModal.querySelector('#menu-visual input[data-raid-visual="animations"]'));
     assert.ok(menuModal.querySelector('#menu-sound-on'));
