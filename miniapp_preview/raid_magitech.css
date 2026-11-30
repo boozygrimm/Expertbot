@@ -1111,6 +1111,15 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .skull-feat-line { border-color: #596e50; background: #19342b; color: #d3dcc5; border-radius: 3px; }
 .skull-feat-line.is-nemesis { border-color: #c9584a; background: rgba(94, 24, 24, 0.72); color: #ffd9d2; }
 .skull-feat-line.is-nemesis::before { content: '☠ '; color: #ff8e7a; }
+.android-account-box { margin: 8px 0 10px; padding: 10px 12px; border: 1px solid rgba(226, 179, 98, 0.36); border-radius: 10px; background: rgba(18, 12, 30, 0.62); }
+.android-account-box legend { padding: 0 6px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #e2b362; }
+.android-account-status { margin: 0 0 8px; font-size: 12px; line-height: 1.35; color: #dcd4ea; }
+.android-account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.android-ota-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 8px; padding: 8px 12px; border: 1px solid rgba(124, 214, 152, 0.45); border-radius: 10px; background: rgba(20, 48, 36, 0.85); color: #dff7e7; font-size: 12px; }
+.android-ota-banner[hidden] { display: none; }
+.android-ota-text { flex: 1 1 auto; line-height: 1.3; }
+.android-ota-btn { flex: 0 0 auto; white-space: nowrap; }
+.lb-guest-banner { margin: 0 0 10px; padding: 8px 10px; border: 1px solid rgba(226, 179, 98, 0.35); border-radius: 8px; background: rgba(34, 24, 52, 0.72); color: #e9ddb8; font-size: 12px; line-height: 1.35; }
 .achievement-notice, .flash { background: #14372c; color: #e4d8ac; border-color: #b4a16e; border-radius: 4px; }
 @media (max-width: 900px) and (min-width: 721px) {
   .class-picker { padding: 22px 18px; }

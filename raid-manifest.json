@@ -1,0 +1,1092 @@
+{
+  "schema": 1,
+  "build_id": "6c6f7c521545",
+  "min_apk_version_code": 1,
+  "entry": {
+    "path": "lunapark-raid-magitech.html",
+    "sha256": "05ee7025de9a628f52df09a67ab9642511d2da0fd7d72e2bd8de0b35ccb11f0c",
+    "size": 1379688
+  },
+  "files": [
+    {
+      "path": "miniapp_preview/assets/back_button_ornament.webp",
+      "sha256": "582873b2a3c8e75bca48dde06569847b83b6780ec432507737a86a9523a4f132",
+      "size": 19662
+    },
+    {
+      "path": "miniapp_preview/assets/check.mp3",
+      "sha256": "a31d39b596c9177930097e2146ad7753ae49ca930d6537a8e814f18fda3ece25",
+      "size": 10448
+    },
+    {
+      "path": "miniapp_preview/assets/clinkbottle.mp3",
+      "sha256": "2c06f19058d163eb4d92b0ce83e68ab40243f2ed25af28a9a36f3349e1540345",
+      "size": 20497
+    },
+    {
+      "path": "miniapp_preview/assets/coinsdrop.mp3",
+      "sha256": "09fc199a413db11022b76b2acb92e6f75c2fdfab5eecaf90179875cc496c6786",
+      "size": 31431
+    },
+    {
+      "path": "miniapp_preview/assets/cointaken.mp3",
+      "sha256": "521c633ce5a183c262015af313fe20dda445262ab32a56168b10c3ca71873712",
+      "size": 10656
+    },
+    {
+      "path": "miniapp_preview/assets/firstshield.mp3",
+      "sha256": "cced7c42cf677dd3518a47bc3475c69e57887f58b31ab4d2bb33e93cc9601df4",
+      "size": 11493
+    },
+    {
+      "path": "miniapp_preview/assets/levelup.mp3",
+      "sha256": "af16694b14f4907387cf46132a3cc01db0360492801dc010f3c449da4aefdcc7",
+      "size": 48735
+    },
+    {
+      "path": "miniapp_preview/assets/lich_phylactery.webp",
+      "sha256": "2c9616cb17513343767304bbfa72cce09c0925622b146364ec4b86aa9394bccb",
+      "size": 13016
+    },
+    {
+      "path": "miniapp_preview/assets/mech_adventurer.webp",
+      "sha256": "f5bcba4150f291b201e77dd504ef4d10de31a84a2615a4051ba8e337680e6232",
+      "size": 66710
+    },
+    {
+      "path": "miniapp_preview/assets/mech_assassin.webp",
+      "sha256": "4a972ffd37fbbfbd10184c4b03c5944a272d8aa7d529751a82a286ebcf7e5b65",
+      "size": 52092
+    },
+    {
+      "path": "miniapp_preview/assets/mech_barbarian.webp",
+      "sha256": "d48d9302342df29626205a1b085a7c549e177795e67ad4b0d773e22c19fcba28",
+      "size": 90386
+    },
+    {
+      "path": "miniapp_preview/assets/mech_garage_bg.webp",
+      "sha256": "58d4cefacfbe6c3c0309bb4e0010886e7c351151dcf18aacd937eba2332daa37",
+      "size": 88124
+    },
+    {
+      "path": "miniapp_preview/assets/mech_head_adventurer.webp",
+      "sha256": "5bc2e2ec312ad0c1d5737d5e99ca5783d9a35d47fc36edb483ff9998250f8690",
+      "size": 18048
+    },
+    {
+      "path": "miniapp_preview/assets/mech_head_assassin.webp",
+      "sha256": "d9b56a057d659afbf79ce3999704dedb5d5e628fb2e88cf8d1e34ed714e134f7",
+      "size": 13520
+    },
+    {
+      "path": "miniapp_preview/assets/mech_head_barbarian.webp",
+      "sha256": "553b7bd038422f7f0c3da678c60eb812cd5150337b70968cd7b8663b291c1599",
+      "size": 17500
+    },
+    {
+      "path": "miniapp_preview/assets/mech_head_mage.webp",
+      "sha256": "99ab272b6b48cb68407b4794276a312c4d7c1fb4d83df7e25e1cd7c6e878b974",
+      "size": 20186
+    },
+    {
+      "path": "miniapp_preview/assets/mech_head_paladin.webp",
+      "sha256": "d79caf1605c1c3d98a4a6ba1e6892e2d957d2a4e4dc94155ad66bc077e0733db",
+      "size": 17808
+    },
+    {
+      "path": "miniapp_preview/assets/mech_head_priest.webp",
+      "sha256": "7d6e7e619da8bdd908b3fba55c321d720935829e5209989a277d14c2d7e34e5d",
+      "size": 20832
+    },
+    {
+      "path": "miniapp_preview/assets/mech_head_raider.webp",
+      "sha256": "6e9f59e18e3631e5c282c847ade9ea3150a50681ad3291404d7c3c0cc86fbf7b",
+      "size": 16782
+    },
+    {
+      "path": "miniapp_preview/assets/mech_head_ranger.webp",
+      "sha256": "99d670f453ed052dea9ebb0acc200548b665361a5a1237a31bced6936814dd78",
+      "size": 15202
+    },
+    {
+      "path": "miniapp_preview/assets/mech_head_rogue.webp",
+      "sha256": "20708e5bbcffe59e049412666a7d58f8e7a35940032b35764f34ee2b53303013",
+      "size": 16702
+    },
+    {
+      "path": "miniapp_preview/assets/mech_head_warrior.webp",
+      "sha256": "5d979df1bc372ce76f3dc5de21a04bf46338c10ecd7f7d944fa76e76b05a966a",
+      "size": 15246
+    },
+    {
+      "path": "miniapp_preview/assets/mech_mage.webp",
+      "sha256": "4af78fb91693bc3bab2f777420df4e3d708b07f8a9ad3f57da379e53aa7a4d7c",
+      "size": 61194
+    },
+    {
+      "path": "miniapp_preview/assets/mech_paladin.webp",
+      "sha256": "6fc61c3e9846134667618e98b9ea48cfe31f794209ade23ae4d55ec9820ac1a4",
+      "size": 66946
+    },
+    {
+      "path": "miniapp_preview/assets/mech_priest.webp",
+      "sha256": "05b11a2fb7247b80d6c0ac581a770c750d94dfa32d3b84f6b3b4c6bff2e63b7e",
+      "size": 70228
+    },
+    {
+      "path": "miniapp_preview/assets/mech_raider.webp",
+      "sha256": "d04de84f9f274632259c28bdb8148059213bc4f66b5c68fa65eb1fcf557c7a46",
+      "size": 59718
+    },
+    {
+      "path": "miniapp_preview/assets/mech_ranger.webp",
+      "sha256": "6425a4f54e19fc795f22f6442a290d5313dcd4091195180a4a6eef571a709a69",
+      "size": 71792
+    },
+    {
+      "path": "miniapp_preview/assets/mech_rogue.webp",
+      "sha256": "4c1df2fa7044b0df538d988714e2f95c552365cce0428f648c523455479dbdcf",
+      "size": 46778
+    },
+    {
+      "path": "miniapp_preview/assets/mech_warrior.webp",
+      "sha256": "830afbbeb63649e49cbeb4dd7bb2343ea825000921c711b812417766c310b607",
+      "size": 58920
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_dragon.webp",
+      "sha256": "d88ff3841475a18f01190aafa993fcfe55112eff67b900e60660232d6295d8af",
+      "size": 14078
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_griffin.webp",
+      "sha256": "923b7f98ceca577729df75bbe5c51df1b9051ffc27e38afa7526f51eb3cef587",
+      "size": 14036
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_02.webp",
+      "sha256": "07e9c526a054f684900f98ff783974b1f7504661e3d497170e4a30cfe24a9d5d",
+      "size": 12144
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_03.webp",
+      "sha256": "0e2f0b6b7dd170dec6d8ddbad05a2df9f8f00b8fe6d940e67fbcc6b880181ee9",
+      "size": 9000
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_04.webp",
+      "sha256": "f6c19653f83e69229e9743ab0ea32857b21d936b007a2d216a197c05e8468aa0",
+      "size": 13190
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_05.webp",
+      "sha256": "1fc93eee5d495f316291dc305da13e01f8725282946d89120eceba6e8cd81c37",
+      "size": 6592
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_06.webp",
+      "sha256": "b4535e5bb4b6bbb146297b35f6d69a059bcbbef069e0c057b635064ff57dbe1a",
+      "size": 9396
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_07.webp",
+      "sha256": "11605c7ffadb5539e792c3b3375a9ffb053decfc66676a642176b177b1f305ef",
+      "size": 8350
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_08.webp",
+      "sha256": "aec65a5b2c250646e358bedf2166f135aecdcbfe5b5797b835fff450d97791da",
+      "size": 12106
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_09.webp",
+      "sha256": "481c91b6a8c43575f0b4e11d4a8cbb660d2fce625bffd7e6dc70f659a9ab86e6",
+      "size": 9608
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_10.webp",
+      "sha256": "f8a05a2291acf1664cd5eea5c987b2c0ea977ee05529733d3c35236371104808",
+      "size": 10230
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_11.webp",
+      "sha256": "3e12b8a8e3da7efcf7da4097e2f972bc1eca64037eff94ed5d83e4456354eaaf",
+      "size": 14172
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_12.webp",
+      "sha256": "3933cd78558478e5beb904f7f21c97aa2c77d1d6086048787bfda25eb51a002d",
+      "size": 16138
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_13.webp",
+      "sha256": "9ec7b6d9f3339d8ed763db61a29ffdb59d4979a0be28b36f7e5fe674cfc2b129",
+      "size": 14194
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_14.webp",
+      "sha256": "891e6e786db1d6d2525b053d4ef30659bcf3c388c224d16d61907bf81692ec0f",
+      "size": 13648
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_15.webp",
+      "sha256": "d68dd867e4dc9d4403911d1e09e14060e5eaf0dd1059f0aceecc597cf713760c",
+      "size": 8862
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_16.webp",
+      "sha256": "e6ecf27836bab1dd0ac36aa82e89d7840d42f36043f7d3bb8bd9b0d94a063aee",
+      "size": 12696
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_17.webp",
+      "sha256": "5adb121746707078ce4d10adf9eceafefeed7cf2c990f23ab79987ef93067ba9",
+      "size": 15380
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_18.webp",
+      "sha256": "024c0813988c64fd1fc46119969529e42743e570acbf1aec9431142a29662b95",
+      "size": 14982
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_19.webp",
+      "sha256": "e67b6df00c35af3c9c3bd6e949aca11bc4c0267b99c63aadde5bae606a9bac8a",
+      "size": 10072
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_20.webp",
+      "sha256": "048e88dfa7b089cda5a960c4e7497d37ec140fb8ff889eaea7647c010ca9e9de",
+      "size": 13134
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_21.webp",
+      "sha256": "c04331a4527aba749a081ed31084d8be6667f30c1e97cb05dc0f9a4fb75c3974",
+      "size": 14898
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_22.webp",
+      "sha256": "dcce4eb5a0ee170c05b464a4ca56182e11dc7b307fc7fbc8b3fb57e1494cc86d",
+      "size": 14600
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_23.webp",
+      "sha256": "bc67599278a26ee7b57044ff1d995f165fd30d1310b4d37b0b78495787a17c8c",
+      "size": 13790
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_24.webp",
+      "sha256": "c0b4e39af286f3aaec6be144b3e5a9d02c705be000ccda6ea2328ab4eef08722",
+      "size": 17008
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_25.webp",
+      "sha256": "6cbf8a65a7b4321a82a430a39fc521b279d80abd9f8435e484c507208a9e1e26",
+      "size": 11268
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_26.webp",
+      "sha256": "0cb9d6bcbd7dd1e6a71e5cd4ba9845cebd33d9f9d2da7e4c6411028ab3972285",
+      "size": 15018
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_27.webp",
+      "sha256": "05fd4810b32091254326d193efdb274ecf7fd3e7b4e5e80f2061de539146f364",
+      "size": 11608
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_28.webp",
+      "sha256": "098e1bd39b79fd22cfbaf239a7e9804531d14fda1bb39f89af28961fb6e04733",
+      "size": 15406
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_29.webp",
+      "sha256": "7be47b09695d14aee5ac1aaabf77152edaaf076709e79a6ec7838ef1c7128338",
+      "size": 15116
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_30.webp",
+      "sha256": "3bb6b79156707af76304e1c513c53906ba1a2820d247f39c1a5de4221b883475",
+      "size": 14762
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_31.webp",
+      "sha256": "05462670c4f7f9b1cce36b8939120a8154b018abb793b4064cd2161ac28341d2",
+      "size": 8826
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_special_32.webp",
+      "sha256": "54292f76f2971342a07cab8b41c8d49c01398d965cc100091793b7425e7b66cf",
+      "size": 14912
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_spirit.webp",
+      "sha256": "1678ede8a392a70d339e37407400267bbec903c3dea2c3d4aef5f8072cffd36d",
+      "size": 13184
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/air_storm.webp",
+      "sha256": "a082e179b5e120d9777accf9308d6e26ceeed4dd3d4435ccf784acb924d75b81",
+      "size": 13596
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_crystal.webp",
+      "sha256": "689ee6bbe4995c698c94e3612c6504ea8a8b1baac776edcd5d4cde1c6f229878",
+      "size": 13440
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_ent.webp",
+      "sha256": "4252eabffdb3c6067012902db0dc8a1cc3534ca1c5fcd5e4841f94da91782e8d",
+      "size": 13792
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_golem.webp",
+      "sha256": "1eee0b274a1ed3b0dcbcf256c805cfe5a409ec96f4916c4b83515e1a7b17117c",
+      "size": 13098
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_02.webp",
+      "sha256": "9bd8e18f4d6edadfa074c918c7e92317cb7ff6bfc911fa39352150b6cfcb7b92",
+      "size": 12382
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_03.webp",
+      "sha256": "0e8398bbc79bb55627c558aa6629d7375af31862a42296091579cc6ed973f4b3",
+      "size": 9126
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_04.webp",
+      "sha256": "5c39bd5361596243aa8224f42000359058441f5d86acaca98ef46e7d2bb42918",
+      "size": 13478
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_05.webp",
+      "sha256": "92331578bd0694223d4cbde088a184b700cacc1b8f898973b3a1fb1aae03bf7b",
+      "size": 6604
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_06.webp",
+      "sha256": "adadec71aa234ee6c2dcf0f5e140823249f30d208cd74cd5306ac4f6a6628543",
+      "size": 9428
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_07.webp",
+      "sha256": "75000167a1b0535c7bd0bdfc9b41e7d4d85e4675b8e13e6fccf932cbb87e7605",
+      "size": 8544
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_08.webp",
+      "sha256": "0f2897db27881339206e9e2186f9457f1e1769a63d65488479d043f40e70ca5f",
+      "size": 12324
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_09.webp",
+      "sha256": "de3204a002984cfa1a61229e4da119484c1fced9c34ea37652c8926a49169c45",
+      "size": 9804
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_10.webp",
+      "sha256": "f299aed861a2ac83e288bf53c06fe30c6061f1959198c81f26b0db3f69097275",
+      "size": 10492
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_11.webp",
+      "sha256": "093f5f9e72a7f05a30edeae1ed544b7a5760f5f5e450d6dba9e20a93d41c74ba",
+      "size": 14366
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_12.webp",
+      "sha256": "3cbd2f5afa9f96cfab55dd7f4bffcc795bd3ab6ff87c1e5726918e906fb75ec4",
+      "size": 16276
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_13.webp",
+      "sha256": "15ace8a106f7d76aaef7587ffa0d07d78435dea75227ea1d379bbb75b1a97fec",
+      "size": 14108
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_14.webp",
+      "sha256": "adc671b6ae46f48ff36707dcfa05aed0cec198be14c884d53f6a59854bbe5406",
+      "size": 13624
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_15.webp",
+      "sha256": "abdafc9717c4e8a5bea28383628109984ad8c602171628a3cf1b9514389195b0",
+      "size": 8960
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_16.webp",
+      "sha256": "59aefaa37d4e70d13385a0702f4d095d8b97433522cb84d74efdba1d2312c6e3",
+      "size": 12852
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_17.webp",
+      "sha256": "6638d849b0e9fa0fb5160ab1dd4c8945889a7d12c439e8e6f255ff813e8cde7c",
+      "size": 15434
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_18.webp",
+      "sha256": "a5cd9bda30449e859b22c4a01514af01584f22e032fa0b5c61de31e298ac7b4c",
+      "size": 14548
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_19.webp",
+      "sha256": "1ff9af26c731cae0b19e1d232a19b1202cbf2e82f50aeab1aefaf3d2137e32ee",
+      "size": 10354
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_20.webp",
+      "sha256": "5efe533b0bc57afceef818affb85967c6e74883e8b48088b03265851e2111392",
+      "size": 13250
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_21.webp",
+      "sha256": "25fa4f883f816015c48ba8cfc3cc457b6ec07933b9c8da176adcbaa158758945",
+      "size": 15132
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_22.webp",
+      "sha256": "869165d4393e26fec0c881bc247b7110da4257e11b485046ef48c5626b3c91c5",
+      "size": 14928
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_23.webp",
+      "sha256": "0f8d663ff4653878764294b8171567912a8500dcbb32b1517e3e02ce15ba5dbc",
+      "size": 13972
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_24.webp",
+      "sha256": "546e206ba0871b29cf456ac7fbaec5162a6f394329ce77450aa2102bf37bb05f",
+      "size": 17224
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_25.webp",
+      "sha256": "0c4e6492b887e2167878818683d21f0cdf8c0bc3964d241f018bdf13e606c3bb",
+      "size": 11332
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_26.webp",
+      "sha256": "a9dc7671d7d5b4b366ede49306ac1fa75031df2564063d56b9e6c475603931a9",
+      "size": 15242
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_27.webp",
+      "sha256": "5304e633c75f76975e2d30fab936aee161ac9370c7900d7f5e3d9a8698da1669",
+      "size": 11694
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_28.webp",
+      "sha256": "3c03fc8e8913e36b32e2026207307f365f0b4179a7c28cd6ce727ac7b9154afd",
+      "size": 15650
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_29.webp",
+      "sha256": "77f9a0a959c1de72ddfa44d70d5fe98151eabb5102c10066dbc16e0fe99cf82b",
+      "size": 15178
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_30.webp",
+      "sha256": "dcd2a87d31d29641eec7417e94d67b62a6352fab6204fdfa1e9a00ce2485f6fa",
+      "size": 14978
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_31.webp",
+      "sha256": "e6319cac58a04fe109ce144c81392bf15daddd2fec4224325d43123716636b50",
+      "size": 8930
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_special_32.webp",
+      "sha256": "ea5244a769ca90537d0774b5281b93e845bed91e49de9e3ac2b725c58d52bf6f",
+      "size": 15170
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/earth_worm.webp",
+      "sha256": "e845017a76cdafe69b296df3af094dff92bb6fb6744468cb82fb692c72efdc7c",
+      "size": 13194
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_crab.webp",
+      "sha256": "23336ac165e222b5f2c796fba1106d4791f4502285e0fd5868153e7819e440c4",
+      "size": 14038
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_demon.webp",
+      "sha256": "7550af30ab5bb5afa8ebe9020735a4d42c6e55421e3cfa5cfe18c2d7cacc99a8",
+      "size": 13610
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_dragon.webp",
+      "sha256": "3ec629f970600ad0a49093122bf2360af281cba2318424b09584e8981f2e3126",
+      "size": 13824
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_spark.webp",
+      "sha256": "d57e6d561ee292f4ec6b4fec9452bf1db3cca4c7a4b00a49443cc04d9d66a9d7",
+      "size": 13242
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_02.webp",
+      "sha256": "fa18f345a0bff56e54511c89a8974a0b491547944cf3d63880f9f3ef677a969d",
+      "size": 13022
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_03.webp",
+      "sha256": "0d9d7699d337a567849f00da90e9b2b4f9a014d94e697f4be0c96b66916e5c01",
+      "size": 9956
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_04.webp",
+      "sha256": "fda28e624f85e2c6160fccab072e3e5e686d30af37abfad5b51f53269ed03b59",
+      "size": 14978
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_05.webp",
+      "sha256": "2330510acbc24552eef74466fd642a1aa154737bd037bde40647c413cccac920",
+      "size": 7334
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_06.webp",
+      "sha256": "3c32bfcf8546c4810aa66f6a449061e73b0d7c22f52950491654d5f0a4693693",
+      "size": 10102
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_07.webp",
+      "sha256": "7029f849d3b858d333d677373cb0c3a808859ee870cc1396b13ba50691239fc8",
+      "size": 9274
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_08.webp",
+      "sha256": "59e441db18f2084a3b24d2bca1a79e85f742b937ea551e3cd96211684a89988d",
+      "size": 13262
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_09.webp",
+      "sha256": "b6b8cda654366e11e7a095598bd3606dbb0fd7a8c4ef518fb9a18698dc369f3b",
+      "size": 10586
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_10.webp",
+      "sha256": "7980296d1384006dbfcc3083e6ed28a143b0afac0a52b3da60a461df40a16340",
+      "size": 11186
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_11.webp",
+      "sha256": "3f8dbd56047159e6ff72f38ce24c98f86b8e3edf484d7e3019206ce2de7c4e7a",
+      "size": 16030
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_12.webp",
+      "sha256": "a7fc368a780e9e83eb1facc16e1d1d3f26396c33d9e6342f9f3dcce33967da4a",
+      "size": 17784
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_13.webp",
+      "sha256": "64f4307d9020d35b427157788cd91b038f4ffc4c36fb3f995a83cd5eff0a6a25",
+      "size": 15288
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_14.webp",
+      "sha256": "0784d3476f04d13931e3e45fbaf42b62d8e9976af8b847079608a960f56c32dc",
+      "size": 15394
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_15.webp",
+      "sha256": "e05f9b51d1ee04f419ff24a13b91e7513707e2028b8a87ae8020710156dfa7b8",
+      "size": 9930
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_16.webp",
+      "sha256": "6ece5c2f3e6ad7130b6658a292c5d87064f858a4d1f59a39fa120ffb10fb3f3b",
+      "size": 14086
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_17.webp",
+      "sha256": "6917199eaae7f34aa66a6db64846c24e3e82092eb2df223d2fd4cce14b3bd2bb",
+      "size": 17300
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_18.webp",
+      "sha256": "7a34cee2ccd4b202005f054b2a5d79cfec1f3dd2d8551987c22674ecb8bcd76d",
+      "size": 16236
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_19.webp",
+      "sha256": "af6cf187d5e8372eca95db51aad395b412288cc072da5a9929c9f4bfc5d3a85d",
+      "size": 11734
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_20.webp",
+      "sha256": "201c33d5ba1cb01a5243e7b9faa22595b5756ed65ededb4852747d92bc5292ab",
+      "size": 14234
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_21.webp",
+      "sha256": "8f0b969414ffa0d24f5acb9fec3fd9873308957bb44b261f39fb5ac59aa01210",
+      "size": 16592
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_22.webp",
+      "sha256": "5e10c513db89177f6ca723e9977d4b5290b5eee8f15f155abee905a2d68000f2",
+      "size": 16320
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_23.webp",
+      "sha256": "35af23d77948966e133c49d4ab108cf08bdd9686d0d5dbeda3439fbddfb3f343",
+      "size": 15418
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_24.webp",
+      "sha256": "6ea6b1bd5a2fd930e9184851f5da523e83cd70723b924562dcd51ddbad8ba733",
+      "size": 19424
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_25.webp",
+      "sha256": "cdf8109bf9e741b9735e8e5757c7a8efd4b2047f6277cd301bdf2fbfd666c9ee",
+      "size": 12672
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_26.webp",
+      "sha256": "f1a3270d4fb36e6637e340092fba93fced011307cd9df67f653857b25da36325",
+      "size": 16776
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_27.webp",
+      "sha256": "06a5d838442bb375a4390d997ebc430357e0895a71a62248c90374e5ec2b3c51",
+      "size": 13236
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_28.webp",
+      "sha256": "ee81d44c8c5644c80ca182b1f59cd0301c7b2c5618d772184215af284e86e63e",
+      "size": 17300
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_29.webp",
+      "sha256": "d4723a0374d3b731874c763cd8ea7e594aa5700bc0cfe7c9f910caf374c5283b",
+      "size": 17250
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_30.webp",
+      "sha256": "a378fa4ef51b6e5696df6efe3306ec5b8b4144c298f5386d0d45618751241e33",
+      "size": 16402
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_31.webp",
+      "sha256": "b405cce68f3ebf8eda448c56274254bd43d00cad4c2595d807cb14885c01cb5a",
+      "size": 10130
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/fire_special_32.webp",
+      "sha256": "2070c811c69e8377c4f011f6f3cac9d2fa9583826296f2411aed437f04bc823c",
+      "size": 16510
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_angler.webp",
+      "sha256": "0e66d7ce6ba834932435ddac82f7d23e236d132ca6c1e0955335e07c3f3c1bd7",
+      "size": 13720
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_dragon.webp",
+      "sha256": "70bd9c0264a1022414d0534c3ff97872ba8e386b0e5d3215845a048e9d181000",
+      "size": 14018
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_elemental.webp",
+      "sha256": "9d8e0937c3113cdeefd4cfbc92871bbe0e780faec4422aa32f4d6636ab52056c",
+      "size": 13664
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_octopus.webp",
+      "sha256": "0c0702f473cc004a4193cd6d7685ed4c58229a994eea2ba26c8641a497413fde",
+      "size": 13464
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_02.webp",
+      "sha256": "886ad4e391f9dbfa3a85d684f7e729e63d1cec4c11e0b7e2bdc795f817897e0d",
+      "size": 13166
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_03.webp",
+      "sha256": "501067039dec4ad09f283296eddc358d2e143f0c9032184ecc8e07a0c7985970",
+      "size": 9670
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_04.webp",
+      "sha256": "894c3445387e65e476fb9244cbcd8acab064fb81f257ce398b6e433f8dd4c2c4",
+      "size": 14400
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_05.webp",
+      "sha256": "bfee5866033f3b54f79ff678c0eb48fa70fa2cb4748b9c86ad49b45e50bc17ac",
+      "size": 7054
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_06.webp",
+      "sha256": "fe9cfcb6ad26e96128e0557243ccba63bc7f42b119b1fd460dd2e0d98de2e20b",
+      "size": 9922
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_07.webp",
+      "sha256": "12c864a7194528a83e224727dec7937c211e6cc2a60b44e2e43093292e5f7131",
+      "size": 9096
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_08.webp",
+      "sha256": "29e0aa6e4bb65fe71c4ddd3f6449948992fc7e1a491bc26655f170059ae4d846",
+      "size": 13192
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_09.webp",
+      "sha256": "c620327485e0caba2fd003f014ddda429be7c36d7ace995eeb9a075fb65a47ee",
+      "size": 10416
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_10.webp",
+      "sha256": "f6ca6dd20a091eb9e275ffa961df58b916c8beced7099e9567c06377e74ab9f8",
+      "size": 11158
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_11.webp",
+      "sha256": "35e661b8b017fbd9ae953f435b281c1bbe3a41fa8db660bc26c2e57bfec46912",
+      "size": 15452
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_12.webp",
+      "sha256": "0b5fd743fe8627638e97bbaff84f5f55816e7d22fe5f7c0594ec21f77fb2dd14",
+      "size": 17736
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_13.webp",
+      "sha256": "c5cef3f73cf5a2c557a2f6dc42994095fe8a9a6999342ff9f7683f379b6c4d2b",
+      "size": 15220
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_14.webp",
+      "sha256": "19ee23291dbfb6b2d31ff9d153cc8bd94169c81023ffd7580601939ff7b8527a",
+      "size": 14816
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_15.webp",
+      "sha256": "12f61a27cf600eb03bfbb41f05c7ef3ae30bf6ef600e88a71b7df12ea699d378",
+      "size": 9752
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_16.webp",
+      "sha256": "dbca8b368a726e3061ea90248572d3fe120e78fedb7cfaa2ab23ee6b70ab4598",
+      "size": 13898
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_17.webp",
+      "sha256": "e4eb77a688df8e6be1c0106451bc28f388fb3e63d2d097e46ac233a9c7ec34fd",
+      "size": 16748
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_18.webp",
+      "sha256": "40dba86601998a7739e9a56a9dc13505dd9952b665343cfdadfc0cd867dcc140",
+      "size": 15674
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_19.webp",
+      "sha256": "87ba23c1ff997efc740d131d3623610a6840ee70dd7333fb2628796c8fd22147",
+      "size": 11228
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_20.webp",
+      "sha256": "c733957c572b88bd647d50db01bc1a24017cd6beeb64100064629ead835a3e8c",
+      "size": 14286
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_21.webp",
+      "sha256": "30926e176b815af672f383e8f4449d004b19c1f02b715697935e17a5b34b7790",
+      "size": 16250
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_22.webp",
+      "sha256": "532930935d654f38fc0e28e9fa5e27dcbd634de0ff03e7511e329d2d1ca91d4d",
+      "size": 16116
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_23.webp",
+      "sha256": "dfb784a6c88df3989bc369e0d1c0f3d4302ec3046dd3919ba4ec2df5ba659ccd",
+      "size": 14976
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_24.webp",
+      "sha256": "4837b1f58735194365c479176f740e7b536f523c4cb89821deba2ed518dd3478",
+      "size": 18648
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_25.webp",
+      "sha256": "3069d3130f1122fb462f6f5663f1902cc7cd888a09b1798232837a4ed4b62621",
+      "size": 12324
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_26.webp",
+      "sha256": "a901bf564f4d24995912b5cd215e207c7ef40fe3fcfd3327395ae10f49b52805",
+      "size": 16646
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_27.webp",
+      "sha256": "46af7ece12020dc15dafb772e16f736b41940df89a3660e382af414367f1bc36",
+      "size": 12722
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_28.webp",
+      "sha256": "9cbb84def9902d1ad93afd17d302754d759babd7eb63c09b482f965684515deb",
+      "size": 16866
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_29.webp",
+      "sha256": "76f4e7b2ede45b0accd49655f472983599cae8e704e0cfdf7d44349d726d94bc",
+      "size": 16452
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_30.webp",
+      "sha256": "12de29c3c07657f35b6c175a8a3065453a8674032f635ace6bb7a49c95c40009",
+      "size": 16290
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_31.webp",
+      "sha256": "0223560fd45f26a98e9e1a49016ca31151160e3c8d9f29a96168061c0a459435",
+      "size": 9634
+    },
+    {
+      "path": "miniapp_preview/assets/monsters/water_special_32.webp",
+      "sha256": "c2f1965247067b967f556dc258bd4fd9b2e19f044af01034d6c2b72a7de26703",
+      "size": 16344
+    },
+    {
+      "path": "miniapp_preview/assets/openbottle.mp3",
+      "sha256": "b9fdf44dab6430adfe10fa746c9c017f116fa376049e453ec693115fa5ddd921",
+      "size": 19062
+    },
+    {
+      "path": "miniapp_preview/assets/pilot_accept_button.webp",
+      "sha256": "10a819e0f46e6e2ffcc8ecaf86bb18a6e061734d8470cb8456198d84e145357a",
+      "size": 21054
+    },
+    {
+      "path": "miniapp_preview/assets/pilot_arrow_button.webp",
+      "sha256": "8afd0b8e19f361850ba3beab6cc3a75a7c816ac4af99d42114c2c94ce26c2400",
+      "size": 18850
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/armorer_portrait.webp",
+      "sha256": "a965261a19cf574e0fa678ae98e377e4ae6a52d0aa49db1e0c686b5e9f48b30f",
+      "size": 42492
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/armorer_seated.webp",
+      "sha256": "843b63327997e0d27885b00bed83221a4198e421dff98134471f4017364ccd0e",
+      "size": 26886
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/assault_portrait.webp",
+      "sha256": "4db9f91355db53b88761c7544dd0cc6add316c8fb10e90208ca405b6cc386d53",
+      "size": 30648
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/assault_seated.webp",
+      "sha256": "755aeb4ca1e0c01e061ec324492844d0dd91225d1e7936fa9c9df3f12ee8c795",
+      "size": 26422
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/biochemist_portrait.webp",
+      "sha256": "1585dfc6fd532eec3a6e55f91a84cb104856a13b5cb4d2c86454d5b6e53e5b4f",
+      "size": 47966
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/biochemist_seated.webp",
+      "sha256": "20b52cc140eb41ed97c3d15e74e84ebf084663fc6d413e9268d3d5605a9fc68c",
+      "size": 27972
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/breacher_portrait.webp",
+      "sha256": "e84dd0cdcb9e3e136dccfd9d830c19e5d7e83ce328019973865b5fdc5e4dc243",
+      "size": 30760
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/breacher_seated.webp",
+      "sha256": "e9cadccb673d0228581c91019c2204ac166204ca4e57fbd1545c4d9e35b73a8a",
+      "size": 27346
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/interceptor_portrait.webp",
+      "sha256": "92d3796409ab8e16a483667f6de78c6f12038a0f63a783f31e58c7ed2430f261",
+      "size": 54296
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/interceptor_seated.webp",
+      "sha256": "235973222999b00c290a230368a0471344f51090e3c85d1f7a84b7c2e9db264b",
+      "size": 26900
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/mercenary_portrait.webp",
+      "sha256": "0c2b2f4edbe39d831b4a012416017b6f1348dc70357802ad7c99f0f0f4f28498",
+      "size": 45178
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/mercenary_seated.webp",
+      "sha256": "ca6b451593b993f4d41033be3cd05a4880459c18356f0dded37c61a8b0327397",
+      "size": 37938
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/quartermaster_portrait.webp",
+      "sha256": "910dfea1f6187a5991b7ceb123308977fcef59a1a8c5d6494cbcac7f22bd8075",
+      "size": 31338
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/quartermaster_seated.webp",
+      "sha256": "bb78c70a6d98ec5a43ec478a3fa589fbffbcb32a62e81e8ba255ceb5b675c096",
+      "size": 26404
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/survivalist_portrait.webp",
+      "sha256": "bfa121c94e1aff9baa5712d4f36b1efb3867f8181c128d76276b4e1db6ab6c12",
+      "size": 43628
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/survivalist_seated.webp",
+      "sha256": "b6f5d1e272da15dd575618e0fe8f8487f269748f61fb47df02f3eab1637b43da",
+      "size": 29242
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/tactician_portrait.webp",
+      "sha256": "5936b279abfb61aac963a9f39fe85d6681fb2575bd662014f86bb3e5bab0ce1b",
+      "size": 40348
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/tactician_seated.webp",
+      "sha256": "e4640fdcbd48ed2ee40f4018262158875c5943c2f09db86fb14e778e2828b458",
+      "size": 26006
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/thermite_portrait.webp",
+      "sha256": "4a3a02392514d42fcb9251b7c30b479bdd60956946614f578c381f155fa89ff2",
+      "size": 26674
+    },
+    {
+      "path": "miniapp_preview/assets/pilots/thermite_seated.webp",
+      "sha256": "a722c83742fc073f6b1bb3a1f6bfaeefa874532329e8cdba6a3cdd87e138799a",
+      "size": 25532
+    },
+    {
+      "path": "miniapp_preview/assets/raid_continue_texture.webp",
+      "sha256": "f027ca7d87526166de76d76da6c39640bdd968f5ba5dcfcaf69e6a782205f652",
+      "size": 37268
+    },
+    {
+      "path": "miniapp_preview/assets/raid_emblem.webp",
+      "sha256": "a193e577a3000d3dee497f7c21a194ac0e1360c3e857856470a3133ea3814c2a",
+      "size": 36138
+    },
+    {
+      "path": "miniapp_preview/assets/raid_launch_texture.webp",
+      "sha256": "a4073a7160842a24de84f1b7e8e60150254e6ac3509056c6dc81eaea14e4b236",
+      "size": 26538
+    },
+    {
+      "path": "miniapp_preview/assets/raid_magitech_air.webp",
+      "sha256": "d4e5b4d2b91dda16fdffb2fdf4602b2871dd09e39641cb23f892a14e1278ba7d",
+      "size": 97232
+    },
+    {
+      "path": "miniapp_preview/assets/raid_magitech_earth.webp",
+      "sha256": "dc2d6f1932f74cdd3354fdb49de933775c701721585dfe0639d3cd03ab45dbff",
+      "size": 98032
+    },
+    {
+      "path": "miniapp_preview/assets/raid_magitech_fire.webp",
+      "sha256": "7146c7ba07c859f70a219c200a84735a45ba4c39d07941d5b3766a7abcdbf816",
+      "size": 94856
+    },
+    {
+      "path": "miniapp_preview/assets/raid_magitech_water.webp",
+      "sha256": "41400413461769a67bbe5ec153bdd8864e729d66c1a9b9c47e7ca04a11232f55",
+      "size": 70248
+    },
+    {
+      "path": "miniapp_preview/assets/raid_potion_acid.webp",
+      "sha256": "14f5ddcca0217d16d9a489da3ed2f717172cad620b56fc4abd7f5cc4ed1b61c4",
+      "size": 14880
+    },
+    {
+      "path": "miniapp_preview/assets/raid_potion_explosive.webp",
+      "sha256": "5beccb86f7ea94c196824fc4ccf850d2d97d00d65094183461f3c81bbb62a293",
+      "size": 11006
+    },
+    {
+      "path": "miniapp_preview/assets/raid_potion_health.webp",
+      "sha256": "c0631bf45bc7bbb6954c486387ac6f41aa79e0f2fc31062cdd5f90d259d227d0",
+      "size": 11440
+    },
+    {
+      "path": "miniapp_preview/assets/raid_potion_mana.webp",
+      "sha256": "5d6b9a31afad31249f786a63f8ea9e2f4464ed7a5fd897ed53d450c3515dddd6",
+      "size": 16234
+    },
+    {
+      "path": "miniapp_preview/assets/raid_round_button_texture.webp",
+      "sha256": "8596488af0b0b3b2a0bd5d71db682f68d993431ce17977e7dc97950514781a4d",
+      "size": 59716
+    },
+    {
+      "path": "miniapp_preview/assets/raid_shield_0.webp",
+      "sha256": "efa8dd81f7602884e2fe02d76e823d9b38fa94cabc19afc817910424c58804a7",
+      "size": 11394
+    },
+    {
+      "path": "miniapp_preview/assets/raid_shield_1.webp",
+      "sha256": "ebea8699fe872bc5d11e272350d03933991bd2fbae79753c3dadbcc36288825a",
+      "size": 18888
+    },
+    {
+      "path": "miniapp_preview/assets/raid_shield_2.webp",
+      "sha256": "5fca3fc752a486e86d19fc3ae74805efb811a3d2d854d363577c1453e5fd7a71",
+      "size": 9748
+    },
+    {
+      "path": "miniapp_preview/assets/raid_shield_3.webp",
+      "sha256": "5bffff3f98d30667e452cce1fbd5b38e4645be06adf31bd470b299a8840427fb",
+      "size": 11192
+    },
+    {
+      "path": "miniapp_preview/assets/raid_shield_4.webp",
+      "sha256": "eaa615beb666b792dc82dc7d5876635a56050e172396c7be2b4655082a25401f",
+      "size": 13286
+    },
+    {
+      "path": "miniapp_preview/assets/raid_trophy.webp",
+      "sha256": "a99bd59e69221d62ddd9b349b4a4d5b554eb627a638d411e895b5bcf4b2be8e4",
+      "size": 25540
+    },
+    {
+      "path": "miniapp_preview/assets/sborshield.mp3",
+      "sha256": "4fead6c3ca2ce4bf132ab104b5c244a58e0b7395a2cbdd8cd2d87fa91dd0df7d",
+      "size": 8149
+    },
+    {
+      "path": "miniapp_preview/assets/shopopen.mp3",
+      "sha256": "3ac69fea3303c368df838973c373fbc0458193b86ca1a4b354e34dd4f4f4f6a9",
+      "size": 48945
+    },
+    {
+      "path": "miniapp_preview/assets/swordblade.mp3",
+      "sha256": "ce27d168fd2df419221ee486573474a10aea3f172b3887ff81ea3bb6e4ea153d",
+      "size": 96256
+    },
+    {
+      "path": "miniapp_preview/assets/swordtaken.mp3",
+      "sha256": "da8d39eb6e86fe26c56d42062da7a41ccfedf5064e0d7dcea91bcc7c5202c914",
+      "size": 20062
+    },
+    {
+      "path": "miniapp_preview/assets/upgrade.mp3",
+      "sha256": "2e0111da72c4fbfa0b1b501a9fa190b65cd5cc6e21072ee4af4fa9e11b550640",
+      "size": 21523
+    },
+    {
+      "path": "miniapp_preview/intro_music.mp3",
+      "sha256": "d4239cb2cb9d7d7c6dd27f2f6bae2cdb2d1c47a58c86c24326a766420630d2b0",
+      "size": 1663807
+    }
+  ]
+}

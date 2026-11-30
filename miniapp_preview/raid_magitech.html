@@ -83,6 +83,15 @@
               </div>
             </div>
           </fieldset>
+          <fieldset class="android-account-box" id="picker-android-account" hidden>
+            <legend id="android-account-legend">Telegram · облако и Топ</legend>
+            <p class="android-account-status" id="android-account-status">Гостевой режим · сохранения на устройстве · Топ на чтение</p>
+            <div class="android-account-actions">
+              <button type="button" class="btn small" id="android-login-btn">Войти через Telegram</button>
+              <button type="button" class="btn secondary small" id="android-login-cancel-btn" hidden>Отменить</button>
+              <button type="button" class="btn secondary small" id="android-logout-btn" hidden>Выйти (гость)</button>
+            </div>
+          </fieldset>
           <fieldset id="picker-display-fieldset"><legend>Отображение · только этот профиль</legend>
             <label class="settings-row"><span>Кружки<small>Стеклянная оболочка</small></span><input type="checkbox" data-raid-visual="shells" checked role="switch"></label>
             <label class="settings-row"><span>Анимации</span><input type="checkbox" data-raid-visual="animations" checked role="switch"></label>
@@ -98,6 +107,10 @@
           <p data-raid-visual-status role="status" aria-live="polite" hidden></p>
         </div>
       </details>
+    </div>
+    <div class="android-ota-banner" id="android-ota-banner" role="status" aria-live="polite" hidden>
+      <span class="android-ota-text" id="android-ota-text">Доступно обновление игры</span>
+      <button type="button" class="btn small android-ota-btn" id="android-ota-apply-btn">Обновить сейчас</button>
     </div>
     <p class="save-note" id="picker-updates-status" role="status" aria-live="polite" hidden></p>
     <p class="save-note" id="picker-history-status" role="status" aria-live="polite" hidden></p>

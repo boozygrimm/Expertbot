@@ -9,6 +9,7 @@ GitHub Pages keeps serving the old game while the sources claim the fix is in.
 from __future__ import annotations
 
 import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -53,6 +54,25 @@ def main() -> int:
             file=sys.stderr,
         )
         print('Страница RAID устарела: Pages отдавал бы старую игру.', file=sys.stderr)
+        return 1
+    manifest_path = ROOT / 'raid-manifest.json'
+    if not manifest_path.exists():
+        print('raid-manifest.json отсутствует — запусти сборку RAID', file=sys.stderr)
+        return 1
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    except Exception as exc:
+        print(f'raid-manifest.json повреждён: {exc}', file=sys.stderr)
+        return 1
+    if manifest.get('build_id') != want:
+        print(
+            f'raid-manifest.json: сборка {manifest.get("build_id") or "?"}, ожидается {want}',
+            file=sys.stderr,
+        )
+        return 1
+    entry_sha = hashlib.sha256(target.read_bytes()).hexdigest()
+    if manifest.get('entry', {}).get('sha256') != entry_sha:
+        print('raid-manifest.json: sha256 entry не совпадает с lunapark-raid-magitech.html', file=sys.stderr)
         return 1
     print('Страница RAID соответствует исходникам.')
     return 0
