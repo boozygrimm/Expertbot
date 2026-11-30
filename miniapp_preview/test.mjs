@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Та же 60fps плавность в Telegram Mini App/);
+  assert.match(current, /Исправили внезапный обрыв фоновой музыки/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Та же 60fps плавность в Telegram Mini App/);
   assert.match(archive, /Ускоренный и зрелищный взрыв цепочки с разноцветной энергией/);
   assert.match(archive, /Чёткое гравитационное падение фишек и возвращение 3D-анимации монетки на Android/);
   assert.match(archive, /Убрали микрофриз перед началом падения большого числа фишек/);
@@ -5924,6 +5925,16 @@ test('Telegram mobile WebView shares the Android 60fps GPU & audio profile (#80)
   assert.match(css, /html\.mobile-webview \.raid-orb\s*\{[\s\S]*?transform:\s*translateZ\(0\)/, 'mobile Telegram WebView GPU-promotes orbs cleanly');
   assert.doesNotMatch(css, /html\.mobile-webview\s+\.coin-3d/, 'mobile Telegram WebView keeps 3D coin spin alive');
 });
+
+test('background music auto-recovers from ended, stalled/error, unexpected pause and missed Telegram activated (#81)', () => {
+  const js = readFileSync(new URL('./src/media_haptics.js', import.meta.url), 'utf8');
+  assert.match(js, /track\.addEventListener\('ended'/, 'manual loop fallback restarts track when WebView drops HTML loop');
+  assert.match(js, /for \(const ev of \['stalled', 'error', 'abort'\]\)/, 'network stalls and errors trigger bounded recovery');
+  assert.match(js, /track\.addEventListener\('pause'/, 'unexpected OS/iOS pause schedules automatic resume while wanted');
+  assert.match(js, /window\.addEventListener\?\.\('online'/, 'returning online resumes stalled background music');
+  assert.match(js, /if \(document\.visibilityState !== 'hidden'\) \{ audioPageActive = true; audioHostActive = true; \}/, 'trusted tap in visible document recovers stuck deactivated host flag');
+});
+
 
 
 

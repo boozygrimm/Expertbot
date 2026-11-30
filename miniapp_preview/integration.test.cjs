@@ -6058,6 +6058,65 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
   } finally { b.dom.window.close(); }
 });
 
+test('magitech music resilience #81: recovers from ended, unexpected pause, and missed Telegram activated without restarting after manual mute', async () => {
+  const stub = raidTelegramStub();
+  let playCalls = 0, pauseCalls = 0, unlock;
+  const b = await openMagitech({
+    url: testerRaidUrl,
+    setup(w) {
+      w.Telegram = { WebApp: stub.tg };
+      const listen = w.document.addEventListener.bind(w.document);
+      w.document.addEventListener = (name, fn, options) => {
+        if (name === 'pointerdown' && fn.name === 'unlockMaterialAudio') unlock = () => fn({ isTrusted: true });
+        return listen(name, fn, options);
+      };
+      w.HTMLMediaElement.prototype.play = function () {
+        if (this.id === 'raid-intro-music') playCalls++;
+        return Promise.resolve();
+      };
+      w.HTMLMediaElement.prototype.pause = function () {
+        if (this.id === 'raid-intro-music') pauseCalls++;
+      };
+    },
+  });
+  try {
+    const w = b.dom.window, doc = w.document;
+    const track = doc.querySelector('#raid-intro-music');
+    assert.ok(track && typeof unlock === 'function');
+    unlock();
+    const afterUnlock = playCalls;
+    assert.ok(afterUnlock >= 1, 'trusted tap starts intro music');
+
+    // 1. Broken HTML loop on mobile WebView: ended restarts from 0
+    track.currentTime = 123;
+    track.dispatchEvent(new w.Event('ended'));
+    assert.equal(track.currentTime, 0, 'ended resets currentTime to 0');
+    assert.ok(playCalls > afterUnlock, 'ended immediately restarts playback');
+
+    // 2. Unexpected OS/iOS pause while music is wanted recovers automatically
+    const beforeUnexpectedPause = playCalls;
+    track.dispatchEvent(new w.Event('pause'));
+    await until(() => playCalls > beforeUnexpectedPause, 800);
+    assert.ok(playCalls > beforeUnexpectedPause, 'unexpected pause auto-resumes soundtrack');
+
+    // 3. Missed Telegram 'activated' after transient 'deactivated' recovers on trusted tap
+    stub.fire('deactivated');
+    const afterDeactPlays = playCalls;
+    assert.ok(pauseCalls >= 1, 'deactivated pauses music');
+    unlock();
+    assert.ok(playCalls > afterDeactPlays, 'trusted tap in visible document recovers stuck audioHostActive');
+
+    // 4. Manual mute must NOT auto-resume on pause
+    doc.querySelector('#raid-music-toggle').click();
+    const afterMutePlays = playCalls;
+    track.dispatchEvent(new w.Event('pause'));
+    await new Promise(r => setTimeout(r, 350));
+    assert.equal(playCalls, afterMutePlays, 'manually muted music stays muted');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+
 
 
 
