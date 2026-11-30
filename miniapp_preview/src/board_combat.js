@@ -1494,8 +1494,11 @@ export function chainPreview() {
     if (token.variant === 2) acid += before - projected.hero.hp;
     for (const key of ['xpGained', 'goldGained', 'upGained', 'armorGained', 'healGained']) resources[key] += delta[key];
   }
+  const spikyDamage = damage > 0 && skulls.some(target => target.skull.type === 2) ? damage : 0;
+  const leechGain = S.leech > 0 && skulls.length > 0 ? Math.floor(Math.fround(damage * Math.fround(S.leech))) : 0;
+  const spikyLethal = spikyDamage > 0 && spikyDamage >= Math.min(S.hero.maxHp, projected.hero.hp + leechGain);
   return { kind: S.chainType, count: chain.length, effectiveLength: effective.length, damage,
-    swordCount, skulls, lethals, phylacteries, meatShields, meatShieldLethals, interior, resources, specialRewards, acid, mana };
+    swordCount, skulls, lethals, phylacteries, meatShields, meatShieldLethals, spikyDamage, spikyLethal, interior, resources, specialRewards, acid, mana };
 }
 
 export let COMBAT_SWORD_HINT_RUN_ID = -1;
@@ -1534,6 +1537,11 @@ export function renderChainTip() {
       } else {
         parts.push(tx('🛡 Бурдюк ×{n} перехват (убито {kills}/{n})', 'chainMeatMulti', { n: ms.length, kills: msKills }));
       }
+    }
+    if (preview.spikyDamage > 0) {
+      parts.push(preview.spikyLethal
+        ? tx('<span class="chain-tip-spiky-lethal">☠️ Шипы: −{dmg} HP (убьёт!)</span>', 'chainSpikyLethal', { dmg: preview.spikyDamage })
+        : tx('<span class="chain-tip-spiky">⚠️ Шипы: −{dmg} HP (мимо брони)</span>', 'chainSpikyWarn', { dmg: preview.spikyDamage }));
     }
     if (preview.skulls.length > 0 && preview.swordCount === 0 && preview.lethals.length === 0 && !phylacteryCount && !(preview.meatShields?.length)) {
       parts.push(tx('<span class="chain-tip-hint">💡 Добавь меч в цепь — урон вырастет!</span>', 'chainAddSwordHint'));

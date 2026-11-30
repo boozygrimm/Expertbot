@@ -1626,7 +1626,14 @@ test('raid two selected Spiky skulls reflect one chain damage total, not once pe
   s.forceCoins = 1;
   s.board[0] = { type: 'sword' };
   for (const slot of [1, 2]) raidOld(raid, slot, { hp: 100, def: 100 }, 2);
-  raidSelect(raid, [0, 1, 2]); raid.resolveChain(); advance(420);
+  raidSelect(raid, [0, 1, 2]);
+  const preview = raid.chainPreview();
+  assert.equal(preview.spikyDamage, 5);
+  assert.equal(preview.spikyLethal, false);
+  s.hero.hp = 5;
+  assert.equal(raid.chainPreview().spikyLethal, true);
+  s.hero.hp = 50;
+  raid.resolveChain(); advance(420);
   assert.equal(s.hero.hp, 45, 'D=3+2 once, not 2×D');
   assert.equal(s.hero.armor, 4, 'Spiky reflection bypasses armour');
 });

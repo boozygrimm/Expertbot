@@ -4721,6 +4721,14 @@ html[data-raid-motion="off"] .guide-tile {
   color: #ffe395;
   font-weight: 700;
 }
+.chain-tip-spiky {
+  color: #ffb36b;
+  font-weight: 700;
+}
+.chain-tip-spiky-lethal {
+  color: #ff6b6b;
+  font-weight: 800;
+}
 
 /* --- Translucent live combat cheatsheet (? button in HUD) --- */
 .combat-cheatsheet {
