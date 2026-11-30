@@ -1298,19 +1298,42 @@ export function runSpecialAbilities() {
 
 // --- pointer input -------------------------------------------------------- --------------------------------------------------------
 export let activeDrag = false, activePointerId = null;
+let dragBoardRect = null, dragLastIdx = -1;
+function resolveDragCellIndex(e) {
+  if (dragBoardRect && dragBoardRect.width > 0 && dragBoardRect.height > 0) {
+    const relX = (e.clientX - dragBoardRect.left) / dragBoardRect.width;
+    const relY = (e.clientY - dragBoardRect.top) / dragBoardRect.height;
+    if (relX < 0 || relX >= 1 || relY < 0 || relY >= 1) return -1;
+    const colF = relX * COLS;
+    const rowF = relY * ROWS;
+    const col = Math.floor(colF);
+    const row = Math.floor(rowF);
+    const idx = row * COLS + col;
+    if (idx === dragLastIdx) return idx;
+    // Soft circular hit zone inside a new tile so diagonal drags do not
+    // accidentally clip orthogonal neighbors at cell corners.
+    const dx = colF - (col + 0.5);
+    const dy = rowF - (row + 0.5);
+    if (dx * dx + dy * dy > 0.21) return -1;
+    return idx;
+  }
+  const hit = document.elementFromPoint(e.clientX, e.clientY);
+  const cell = hit ? hit.closest('.cell') : null;
+  if (!cell) return -1;
+  const idx = parseInt(cell.dataset.idx, 10);
+  return isNaN(idx) ? -1 : idx;
+}
 export function onPointerMove(e) {
   if (!activeDrag || activePointerId != null && e.pointerId != null && e.pointerId !== activePointerId) return;
-  const el = document.elementFromPoint(e.clientX, e.clientY);
-  const cell = el ? el.closest('.cell') : null;
-  if (!cell) return;
-  const idx = parseInt(cell.dataset.idx, 10);
-  if (isNaN(idx)) return;
-  tryExtendChain(idx);
+  const idx = resolveDragCellIndex(e);
+  if (idx < 0 || (idx === dragLastIdx && S?.selected?.[S.selected.length - 1] === idx)) return;
+  dragLastIdx = idx;
+  tryExtendChain(idx, { dragging: true });
 }
 
 export function cancelPointerGesture() {
   if (!activeDrag) return;
-  activeDrag = false; activePointerId = null;
+  activeDrag = false; activePointerId = null; dragBoardRect = null; dragLastIdx = -1;
   window.removeEventListener('pointermove', onPointerMove);
   window.removeEventListener('pointerup', onPointerEnd);
   window.removeEventListener('pointercancel', onPointerEnd);
@@ -1321,7 +1344,7 @@ export function onPointerEnd(event) {
   if (activePointerId != null && event?.pointerId != null && event.pointerId !== activePointerId) return;
   if (event?.type === 'pointercancel') { cancelPointerGesture(); return; }
   if (!activeDrag) return;
-  activeDrag = false; activePointerId = null;
+  activeDrag = false; activePointerId = null; dragBoardRect = null; dragLastIdx = -1;
   window.removeEventListener('pointermove', onPointerMove);
   window.removeEventListener('pointerup', onPointerEnd);
   window.removeEventListener('pointercancel', onPointerEnd);
@@ -1350,11 +1373,14 @@ export function initInput() {
     if (!cell) return;
     const idx = parseInt(cell.dataset.idx, 10);
     if (isNaN(idx)) return;
+    const rect = board.getBoundingClientRect();
+    dragBoardRect = rect && rect.width > 0 && rect.height > 0 ? rect : null;
+    dragLastIdx = idx;
     activeDrag = true; activePointerId = e.pointerId;
-    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerup', onPointerEnd);
     window.addEventListener('pointercancel', onPointerEnd);
-    tryExtendChain(idx);
+    tryExtendChain(idx, { dragging: true });
   });
 }
 

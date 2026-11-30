@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Выход по кнопке «Назад» и медальон выхода в Гараже на Android \+ предупреждение об ожоге/);
+  assert.match(current, /Ускорили отзывчивость и убрали лаги интерфейса/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Выход по кнопке «Назад» и медальон выхода в Гараже на Android \+ предупреждение об ожоге/);
   assert.match(archive, /Предупреждение о шипах Колючки \+ вернули звук мечей и вибрацию на Android/);
   assert.match(archive, /Полировка Android-версии: обратная связь поверх Гаража/);
   assert.match(archive, /Смертные враги больше не скрываются за общими описаниями/);

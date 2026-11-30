@@ -415,7 +415,7 @@ export function effectiveChain(path) {
     || ['sword', 'arrow', 'skull'].includes(S.board[slot].type));
 }
 
-export function tryExtendChain(cellIdx) {
+export function tryExtendChain(cellIdx, opts = null) {
   // Пока пользователь в хосте (Telegram-пауза), ввод не наш: иначе первое
   // же нажатие после возврата «доклеивалось» к цепочке, начатой до паузы.
   if (!audioHostActive) return;
@@ -423,8 +423,9 @@ export function tryExtendChain(cellIdx) {
   const chain = S.selected;
   const repeated = chain.indexOf(cellIdx);
   if (repeated >= 0) {
+    if (repeated === chain.length - 1) return;
     chain.splice(repeated + 1);
-    onChainChanged();
+    onChainChanged(!!opts?.dragging);
     return;
   }
   if (!canChainSelect(cellIdx, chain) || (chain.length && !isAdjacent(chain[chain.length - 1], cellIdx))) return;
@@ -436,21 +437,22 @@ export function tryExtendChain(cellIdx) {
   else if (firstSelection && S.board[cellIdx].type === 'coin') audioCoinSelect();
   else if (firstSelection && S.board[cellIdx].type === 'potion') audioPotionSelect();
   else if (firstSelection && S.board[cellIdx].type === 'shield') audioShieldSelect();
-  onChainChanged();
+  onChainChanged(!!opts?.dragging);
 }
 
 export function clearChain() {
   S.selected = [];
   S.chainType = null;
-  onChainChanged();
+  onChainChanged(false);
 }
 
-export function onChainChanged() {
+export function onChainChanged(skipSave = false) {
   updateScrollLeechPreview();
-  queueRunSave();
-  renderSelection();
+  if (!skipSave) queueRunSave();
+  const preview = chainPreview();
+  renderSelection(preview);
   renderChainLine();
-  renderChainTip();
+  renderChainTip(preview);
 }
 
 // --- board rendering ------------------------------------------------------
@@ -1511,10 +1513,10 @@ export function chainPreview() {
 
 export let COMBAT_SWORD_HINT_RUN_ID = -1;
 
-export function renderChainTip() {
+export function renderChainTip(precomputedPreview = undefined) {
   const tip = el('chain-tip');
   if (!tip) return;
-  const preview = chainPreview();
+  const preview = precomputedPreview === undefined ? chainPreview() : precomputedPreview;
   if (el('chain-count')) el('chain-count').textContent = tx('Цепь {n}', 'chainCount', { n: preview ? preview.effectiveLength : 0 });
   if (!preview || (preview.effectiveLength < 3 && !preview.interior.length)) {
     if (preview && preview.effectiveLength === 2 && preview.skulls.length === 2 && preview.swordCount === 0 && S.turn <= 6) {
@@ -1585,66 +1587,91 @@ export function renderChainTip() {
   tip.title = tx('Базовые эффекты без случайных бонусов и наград особых; новое поле и выбор в меню могут изменить итог.', 'chainTipTitle');
 }
 
-export function renderSelection() {
-  qsa('.cell').forEach(c => c.classList.remove('selected'));
-  qsa('.cell').forEach(c => c.classList.remove('lethal', 'phylactery-ready', 'meat-intercept', 'rune-inside', 'rune-protected'));
-  S.selected.forEach(idx => {
-    const cellEl = qs(`.cell[data-idx="${idx}"]`);
-    if (cellEl) cellEl.classList.add('selected');
-  });
-  if (S.runeActive) for (const idx of interiorCells(S.selected)) {
-    const node = qs(`.cell[data-idx="${idx}"]`), cell = S.board[idx];
-    if (!node) continue;
-    node.classList.add('rune-inside');
-    node.classList.toggle('rune-protected', cell.type === 'skull' && (cell.skull.special || cell.skull.boss));
-  }
-  // lethal skulls in the chain: highlight + cross out; Lich at lethal damage: gold phylactery highlight;
-  // Meat Shield outside the chain: highlight interception (red lethal or amber target ring).
+export function renderSelection(precomputedPreview = undefined) {
+  const selectedSet = new Set(S.selected);
+  const interiorSet = S.runeActive && S.selected.length >= 3 ? new Set(interiorCells(S.selected)) : null;
+  let lethalSet = null, phylacterySet = null, meatLethalSet = null, meatInterceptSet = null;
   if (S.selected.length >= 3) {
-    const p = chainPreview();
+    const p = precomputedPreview === undefined ? chainPreview() : precomputedPreview;
     if (p) {
       if (p.skulls && p.skulls.length > 0) {
-        p.lethals.forEach(x => {
-          const cellEl = qs(`.cell[data-idx="${x.idx}"]`);
-          if (cellEl) cellEl.classList.add('lethal');
-        });
-        (p.phylacteries || []).forEach(x => {
-          const cellEl = qs(`.cell[data-idx="${x.idx}"]`);
-          if (cellEl) cellEl.classList.add('phylactery-ready');
-        });
+        if (p.lethals?.length) lethalSet = new Set(p.lethals.map(x => x.idx));
+        if (p.phylacteries?.length) phylacterySet = new Set(p.phylacteries.map(x => x.idx));
       }
-      (p.meatShields || []).forEach(x => {
-        const cellEl = qs(`.cell[data-idx="${x.idx}"]`);
-        if (cellEl) cellEl.classList.add(x.lethal ? 'lethal' : 'meat-intercept');
-      });
+      if (p.meatShields?.length) {
+        for (const x of p.meatShields) {
+          if (x.lethal) (meatLethalSet ||= new Set()).add(x.idx);
+          else (meatInterceptSet ||= new Set()).add(x.idx);
+        }
+      }
     }
+  }
+  for (let i = 0; i < CELL_COUNT; i++) {
+    const node = cellNode(i);
+    if (!node) continue;
+    const cl = node.classList;
+    cl.toggle('selected', selectedSet.has(i));
+    const inRune = !!(interiorSet && interiorSet.has(i));
+    cl.toggle('rune-inside', inRune);
+    if (inRune) {
+      const cell = S.board[i];
+      cl.toggle('rune-protected', !!(cell && cell.type === 'skull' && (cell.skull.special || cell.skull.boss)));
+    } else {
+      cl.remove('rune-protected');
+    }
+    cl.toggle('lethal', !!((lethalSet && lethalSet.has(i)) || (meatLethalSet && meatLethalSet.has(i))));
+    cl.toggle('phylactery-ready', !!(phylacterySet && phylacterySet.has(i)));
+    cl.toggle('meat-intercept', !!(meatInterceptSet && meatInterceptSet.has(i)));
   }
 }
 
 export function renderChainLine() {
   const svg = qs('#chain-line');
   if (!svg) return;
-  svg.innerHTML = '';
-  if (S.selected.length < 2) { svg.innerHTML = ''; return; }
-  const pts = S.selected.map(cellCenter);
+  if (S.selected.length < 2) {
+    if (svg.firstChild) svg.replaceChildren();
+    return;
+  }
+  const board = el('board');
+  let bRect = null;
+  const pts = S.selected.map(idx => {
+    const node = cellNode(idx);
+    if (!node) return { x: 0, y: 0 };
+    if (node.offsetWidth > 0 && node.offsetHeight > 0 && node.offsetParent === board) {
+      return { x: node.offsetLeft + node.offsetWidth / 2, y: node.offsetTop + node.offsetHeight / 2 };
+    }
+    if (!bRect && board) bRect = board.getBoundingClientRect();
+    const rect = node.getBoundingClientRect();
+    return { x: rect.left - (bRect ? bRect.left : 0) + rect.width / 2, y: rect.top - (bRect ? bRect.top : 0) + rect.height / 2 };
+  });
   const d = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ');
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('d', d);
-  path.setAttribute('class', 'line');
-  svg.appendChild(path);
-  // glow under layer
-  const glow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  let glow = svg.querySelector('path.line-glow');
+  let path = svg.querySelector('path.line');
+  if (!glow || !path) {
+    svg.replaceChildren();
+    glow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    glow.setAttribute('class', 'line-glow');
+    path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('class', 'line');
+    svg.appendChild(glow);
+    svg.appendChild(path);
+  }
   glow.setAttribute('d', d);
-  glow.setAttribute('class', 'line-glow');
-  svg.insertBefore(glow, path);
+  path.setAttribute('d', d);
   // rune: closed chain → dashed line back to the first cell
   const first = S.selected[0], last = S.selected[S.selected.length - 1];
-  if (S.runeActive && S.selected.length > 3 && isAdjacent(first, last)) {
+  const needsClose = S.runeActive && S.selected.length > 3 && isAdjacent(first, last);
+  let closing = svg.querySelector('path.line-close');
+  if (needsClose) {
     const p0 = pts[0], pn = pts[pts.length - 1];
-    const closing = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    if (!closing) {
+      closing = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      closing.setAttribute('class', 'line-close');
+      svg.appendChild(closing);
+    }
     closing.setAttribute('d', 'M' + pn.x.toFixed(1) + ' ' + pn.y.toFixed(1) + ' L' + p0.x.toFixed(1) + ' ' + p0.y.toFixed(1));
-    closing.setAttribute('class', 'line-close');
-    svg.appendChild(closing);
+  } else if (closing) {
+    closing.remove();
   }
 }
 
