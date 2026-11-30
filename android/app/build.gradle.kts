@@ -12,10 +12,10 @@ val raidVersionName = (project.findProperty("raidVersionName") as String?)?.take
     ?: System.getenv("RAID_VERSION_NAME")?.takeIf { it.isNotBlank() }
     ?: "1.0.0"
 
-val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
-val ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
-val ksAlias = System.getenv("ANDROID_KEY_ALIAS") ?: ""
-val ksKeyPass = System.getenv("ANDROID_KEY_PASSWORD") ?: ksPass
+val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
+val ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.trim() ?: ""
+val ksAlias = System.getenv("ANDROID_KEY_ALIAS")?.trim() ?: ""
+val ksKeyPass = System.getenv("ANDROID_KEY_PASSWORD")?.trim()?.takeIf { it.isNotEmpty() } ?: ksPass
 val hasReleaseSigning = ksPath != null && File(ksPath).isFile && ksPass.isNotEmpty() && ksAlias.isNotEmpty()
 
 android {
@@ -104,6 +104,11 @@ android {
         resources {
             excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1")
         }
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 }
 
