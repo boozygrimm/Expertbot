@@ -42,6 +42,7 @@ export const LOCALE_EN = {
     '#picker-updates span': { text: "What's New" },
     '#picker-visual > summary span': { text: 'Settings' },
     '#android-account-legend': { text: 'Telegram · Cloud & Leaderboard' },
+    '#android-account-status': { text: 'Guest mode · saves on device · Leaderboard read-only' },
     '#android-login-btn': { text: 'Sign in with Telegram' },
     '#android-login-cancel-btn': { text: 'Cancel' },
     '#android-logout-btn': { text: 'Sign out (guest)' },
