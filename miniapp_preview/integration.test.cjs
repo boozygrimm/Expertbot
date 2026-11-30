@@ -2844,7 +2844,7 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Полировка Android-версии: обратная связь поверх Гаража/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Предупреждение о шипах Колючки \+ вернули звук мечей и вибрацию на Android/);
     assert.match(doc.querySelector('#updates-history').textContent, /RAID выучил английский/);
     assert.match(doc.querySelector('#updates-history').textContent, /Плашка расчёта цепочки переехала наверх/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая сушка графики: ещё не легендарный DOOM/);
