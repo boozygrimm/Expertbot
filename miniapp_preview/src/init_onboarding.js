@@ -496,6 +496,13 @@ export function initAndroidBridge() {
   el('android-login-cancel-btn')?.addEventListener('click', () => { cancelAndroidTelegramLogin(); });
   el('android-logout-btn')?.addEventListener('click', () => { void logoutAndroidTelegram(); });
   el('android-ota-apply-btn')?.addEventListener('click', () => { triggerAndroidOtaAction(); });
+  el('raid-exit-toggle')?.addEventListener('click', () => {
+    saveRun();
+    flushActiveRunOnExit({ keepalive: true });
+    if (typeof window.RaidAndroid?.exitApp === 'function') {
+      try { window.RaidAndroid.exitApp(); } catch (e) {}
+    }
+  });
   window.__RAID_ANDROID_BACK__ = handleAndroidBack;
   window.__RAID_ANDROID_OTA_READY__ = raw => { applyAndroidOtaState(raw); };
   window.__RAID_ANDROID_APP_RESUMED__ = () => {

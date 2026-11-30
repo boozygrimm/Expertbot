@@ -44,9 +44,9 @@ jobs:
             echo "miniapp=false" >> "$GITHUB_OUTPUT"
           fi
 
-          # Мелкие правки CSS/HTML/текста/ассетов прогоняют быстрые unit + UI-тесты (~45с),
-          # а правки игровой логики JS или тестовых файлов — полный интеграционный прогон.
-          if echo "$FILES" | grep -qE '^miniapp_preview/(src/(board_combat|skills_flow|turn_resolution|config_data|state_storage|cloud_api|modals_garage|init_onboarding|main)\.js|build_raid_magitech\.py|test\.mjs|integration\.test\.cjs)$'; then
+          # Мелкие правки CSS/HTML/текста/ассетов/unit-тестов прогоняют быстрые unit + целевые UI-тесты (~35с),
+          # а правки игровой логики JS или integration.test.cjs — полный 4-поточный прогон (~2 мин).
+          if echo "$FILES" | grep -qE '^miniapp_preview/(src/(board_combat|skills_flow|turn_resolution|config_data|state_storage|cloud_api|modals_garage|init_onboarding|main)\.js|build_raid_magitech\.py|integration\.test\.cjs)$'; then
             echo "miniapp_mode=full" >> "$GITHUB_OUTPUT"
           else
             echo "miniapp_mode=fast" >> "$GITHUB_OUTPUT"
@@ -133,24 +133,32 @@ jobs:
             p1=$!
             wait "$p0"; s0=$?
             wait "$p1"; s1=$?
-            s2=0
+            s2=0; s3=0; s4=0
           else
-            # Реально делим integration.test.cjs на 2 параллельных потока по префиксу имени
-            node --test --test-name-pattern="^magitech " integration.test.cjs > int1.log 2>&1 &
+            # Делим 188 тестов integration.test.cjs на 4 сбалансированных параллельных потока (65/53/35/35)
+            node --test --test-name-pattern="^(?!magitech )" integration.test.cjs > int1.log 2>&1 &
             p1=$!
-            node --test --test-name-pattern="^(?!magitech )" integration.test.cjs > int2.log 2>&1 &
+            node --test --test-name-pattern="^magitech [a-gA-G0-9#]" integration.test.cjs > int2.log 2>&1 &
             p2=$!
+            node --test --test-name-pattern="^magitech [h-pH-P]" integration.test.cjs > int3.log 2>&1 &
+            p3=$!
+            node --test --test-name-pattern="^magitech [^a-pA-P0-9#]" integration.test.cjs > int4.log 2>&1 &
+            p4=$!
             wait "$p0"; s0=$?
             wait "$p1"; s1=$?
             wait "$p2"; s2=$?
+            wait "$p3"; s3=$?
+            wait "$p4"; s4=$?
           fi
 
           status=0
-          for idx in 0 1 2; do
+          for idx in 0 1 2 3 4; do
             case "$idx" in
               0) log=unit.log; rc=$s0; label="unit (test.mjs)" ;;
               1) log=int1.log; rc=$s1; label="integration (${MODE} #1)" ;;
               2) [ "$MODE" = "fast" ] && continue; log=int2.log; rc=$s2; label="integration (full #2)" ;;
+              3) [ "$MODE" = "fast" ] && continue; log=int3.log; rc=$s3; label="integration (full #3)" ;;
+              4) [ "$MODE" = "fast" ] && continue; log=int4.log; rc=$s4; label="integration (full #4)" ;;
             esac
             echo "=== $label (exit $rc) ==="
             tail -15 "$log"

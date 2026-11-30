@@ -356,7 +356,7 @@ export const LOCALE_EN = {
     4:  { name: 'Healer',      feats: ['Heals up to 2 injured enemies back to full HP every turn', 'If everyone’s already healthy, hands out +1 attack to up to 2 enemies "for morale"', 'Stats: ×2 ⚔ / ×2 🛡 / ×4 ❤️'] },
     5:  { name: 'Invisible',   feats: ['Half the usual HP, but ×10 armor — good luck landing a solid hit on what you can’t see', 'No fancy tricks, just loves hiding behind thick armor and stressing out the Armorer', 'Stats: ×2 ⚔ / ×10 🛡 / ½ ❤️'] },
     6:  { name: 'Acidic',      feats: ['Spoils one regular potion every turn, turning it into corrosive acid', 'Acid potions burn instead of healing — reportedly tastes like lemon and nails', 'Stats: ×2 ⚔ / ×2 🛡 / ×4 ❤️'] },
-    7:  { name: 'Flaming',     feats: ['Ignites up to 8 occupied neighbors every turn (skipping other Flaming foes — they’re already hotheads)', 'After the enemy volley, burning enemies take damage equal to Flaming’s attack; the fire doesn’t burn you directly', 'Its regular attack (×2) in the volley is the real threat, and neighbors strike before burning. Put it out first. Stats: ×2 ⚔ / ×2 🛡 / ×4 ❤️'] },
+    7:  { name: 'Flaming',     feats: ['Ignites up to 8 occupied neighbors every turn — both enemies and your resource tiles (skipping other Flaming foes)', 'Include a Flaming-ignited tile in your chain and it burns your HP directly for Flaming’s attack (bypasses armor). Your own Fireball is safe for you', 'After the enemy volley, burning enemies take burn damage too (though they strike first). Put it out first. Stats: ×2 ⚔ / ×2 🛡 / ×4 ❤️'] },
     8:  { name: 'Freezing',    feats: ['Freezes up to 2 tiles every turn — icy calm that gets in everyone’s way', 'Frozen resources can’t be chained; frozen enemies can still be hit and skip attacking while iced', 'Stats: ×2 ⚔ / ×2 🛡 / ×4 ❤️'] },
     9:  { name: 'Poisonous',   feats: ['If the enemy volley pierces your armor, inflicts poison equal to its attack', 'While Poisonous is on the board, potions won’t cleanse poison for the Biochemist — rival chemists never agree', 'Stats: ⚔ / ×2 🛡 / ×4 ❤️'] },
     10: { name: 'Bomber',      feats: ['Timer 5 → 0: loud kaboom for half of your current HP', 'Kill it early and it still pops on the way out, clearing only non-enemy neighbors', 'Stats: ⚔ / ×2 🛡 / ×6 ❤️ · timer 5'] },
@@ -737,6 +737,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    74: '<b>Android Back exits cleanly, Garage exit medallion & Flaming burn preview!</b> Pressing system Back on Android now saves your run and exits the app (after dismissing open dialogs), and a matching round exit medallion now sits next to Music & Language in the Garage. Fixed Flaming’s enemy description and added a live <code>🔥 Burn: −N HP</code> (and <code>☠️ lethal!</code>) chain warning whenever you drag through Flaming-ignited tiles.',
     73: '<b>Spiky chain warning + Android sword-chain SFX & vibration restored!</b> Dragging a chain through a Spiky foe now warns you upfront in the preview bar about armor-piercing reflected damage (<code>⚠️ Spikes: −N HP</code>) and flashes <code>☠️ lethal!</code> if it would finish you off. On Android, restored the sword-chain hit sound and native haptic vibration on Android 13–15 / HyperOS, plus polished the Achievements tab, Garage "Continue" card, and "How to Play" layout.',
     72: '<b>Android polish: Feedback on top of Garage, "Close App" button & extra breathing room below the status bar!</b> Fixed the Feedback modal appearing behind the Garage overlay, added extra top padding in Android battle and Garage views so buttons sit comfortably away from the notification shade, and replaced "Close Menu" with "Close App" (with automatic run saving) in the Android Pause menu.',
     71: '<b>Screenshots & videos in Feedback + clean Android status-bar spacing!</b> You can now attach a screenshot (up to 10 MB) or video (up to 20 MB) to any in-game bug report or review, and a quick "Feedback" tile was added right inside the Pause menu during battle. On Android APK, system bar and notch insets now cleanly keep the top skill slots and controls below the status bar.',
@@ -917,6 +918,8 @@ export const LOCALE_EN = {
     chainMeatMulti: '🛡 Meat Shield ×{n} intercept ({kills}/{n} slain)',
     chainSpikyWarn: '<span class="chain-tip-spiky">⚠️ Spikes: −{dmg} HP (bypasses armor)</span>',
     chainSpikyLethal: '<span class="chain-tip-spiky-lethal">☠️ Spikes: −{dmg} HP (lethal!)</span>',
+    chainBurnWarn: '<span class="chain-tip-spiky">🔥 Burn: −{dmg} HP (bypasses armor)</span>',
+    chainBurnLethal: '<span class="chain-tip-spiky-lethal">☠️ Burn: −{dmg} HP (lethal!)</span>',
     chainAddSwordHint: '<span class="chain-tip-hint">💡 Add a sword to the chain for more damage!</span>',
     chainArmorGain: '+{n} armor',
     chainGoldGain: '+{n} gold',

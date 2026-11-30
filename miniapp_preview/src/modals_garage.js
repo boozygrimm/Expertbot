@@ -2531,20 +2531,15 @@ export function handleAndroidBack() {
     el('region-back-btn')?.click();
     return true;
   }
-  if (pickerOpen && S && !S.over) {
-    resumeFromClassPicker();
+  if (!pickerOpen && S && !S.over && (S.pendingModal || S.resolving)) {
+    flash(tx('Сначала заверши ход и выбор наград', 'finishTurnFirst'));
     return true;
-  }
-  if (!pickerOpen && S && !S.over) {
-    if (S.pendingModal || S.resolving) {
-      flash(tx('Сначала заверши ход и выбор наград', 'finishTurnFirst'));
-      return true;
-    }
-    const menu = el('menu-modal');
-    if (menu) { menu.classList.add('show'); return true; }
   }
   saveRun();
   flushActiveRunOnExit({ keepalive: true });
+  if (typeof window.RaidAndroid?.exitApp === 'function') {
+    try { window.RaidAndroid.exitApp(); } catch (e) {}
+  }
   return false;
 }
 export function initTelegramPreview() {
