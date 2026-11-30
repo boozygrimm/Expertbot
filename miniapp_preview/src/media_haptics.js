@@ -144,6 +144,7 @@ export function initHaptics() {
 // trusted gesture unlocks effects; suspended events are dropped, never queued.
 export let audioCtx = null, audioMaster = null, audioNoise = null, audioGesture = false, audioPageActive = true, audioHostActive = true;
 export let menuMusicEnabled = true, battleMusicEnabled = true, introMusicGesture = false;
+let introMusicWanted = false, introMusicLastTime = 0, introMusicRecoverTimer = 0, introMusicRetryCount = 0;
 export const INTRO_MUSIC_KEY = 'raid.magitech.introMusic.v1'; // legacy preference for migration
 export const MENU_MUSIC_KEY = 'raid.magitech.menuMusic.v1';
 export const BATTLE_MUSIC_KEY = 'raid.magitech.battleMusic.v1';
@@ -232,14 +233,35 @@ export function syncIntroMusic(allowAutoplayAttempt = false) {
   const track = el('raid-intro-music'); if (!track) return;
   updateIntroMusicToggle();
   if (!activeMusicEnabled() || (!introMusicGesture && !allowAutoplayAttempt) || !introMusicAppVisible()) {
-    track.pause(); return;
+    introMusicWanted = false;
+    if (typeof clearIntroMusicRecovery === 'function') clearIntroMusicRecovery();
+    track.pause();
+    return;
   }
+  introMusicWanted = true;
   track.volume = .28;
-  try { const playing = track.play(); playing?.catch?.(() => {}); } catch (ignored) {}
+  if (!track.paused && !track.ended && !track.error && track.readyState >= 2) {
+    introMusicRetryCount = 0;
+    return;
+  }
+  if ((track.error || track.ended || track.networkState === 3) && typeof recoverIntroMusic === 'function') {
+    recoverIntroMusic(track, !!track.ended);
+    return;
+  }
+  try {
+    const playing = track.play();
+    playing?.catch?.(err => {
+      if (err?.name === 'NotAllowedError') return;
+      if (typeof scheduleIntroMusicRecover === 'function') scheduleIntroMusicRecover(track);
+    });
+  } catch (ignored) {}
 }
 export function stopIntroMusic(reset = false) {
   const track = el('raid-intro-music'); if (!track) return;
-  track.pause(); if (reset) { try { track.currentTime = 0; } catch (ignored) {} }
+  introMusicWanted = false;
+  if (typeof clearIntroMusicRecovery === 'function') clearIntroMusicRecovery();
+  track.pause();
+  if (reset) { introMusicLastTime = 0; try { track.currentTime = 0; } catch (ignored) {} }
 }
 export function setMusicPreference(enabled, menuContext = isMenuMusicContext()) {
   if (menuContext) {
@@ -250,7 +272,7 @@ export function setMusicPreference(enabled, menuContext = isMenuMusicContext()) 
     try { localStorage.setItem(BATTLE_MUSIC_KEY, battleMusicEnabled ? 'on' : 'off'); } catch (ignored) {}
   }
   updateIntroMusicToggle();
-  if (activeMusicEnabled()) { introMusicGesture = true; syncIntroMusic(); }
+  if (activeMusicEnabled()) { introMusicGesture = true; introMusicRetryCount = 0; syncIntroMusic(); }
   else stopIntroMusic();
 }
 export function initIntroMusic() {
@@ -267,16 +289,58 @@ export function initIntroMusic() {
   toggle.addEventListener('click', () => setMusicPreference(!activeMusicEnabled()));
   el('music-on')?.addEventListener('change', event => setMusicPreference(event.target.checked, false));
   el('menu-music-on')?.addEventListener('change', event => setMusicPreference(event.target.checked, false));
+  track.addEventListener('timeupdate', () => {
+    if (Number.isFinite(track.currentTime) && track.currentTime > 0.5) introMusicLastTime = track.currentTime;
+  });
+  track.addEventListener('playing', () => {
+    introMusicRetryCount = 0;
+    if (typeof clearIntroMusicRecovery === 'function') clearIntroMusicRecovery();
+  });
+  // Some mobile WebViews drop HTMLAudioElement.loop on HTTP Range streams;
+  // restart cleanly from 0 whenever ended fires while music is still wanted.
+  track.addEventListener('ended', () => {
+    if (!introMusicWanted || !activeMusicEnabled() || !introMusicAppVisible()) return;
+    introMusicLastTime = 0;
+    try { track.currentTime = 0; } catch (ignored) {}
+    try {
+      const playing = track.play();
+      playing?.catch?.(() => { if (typeof scheduleIntroMusicRecover === 'function') scheduleIntroMusicRecover(track, 250, true); });
+    } catch (ignored) { if (typeof scheduleIntroMusicRecover === 'function') scheduleIntroMusicRecover(track, 250, true); }
+  });
+  // Recover seamlessly if a network hiccup, mobile audio-focus interruption or
+  // iOS single-HTMLAudioElement eviction unexpectedly pauses/stalls the track.
+  for (const ev of ['stalled', 'error', 'abort']) {
+    track.addEventListener(ev, () => {
+      if (introMusicWanted && activeMusicEnabled() && introMusicAppVisible() && typeof scheduleIntroMusicRecover === 'function') {
+        scheduleIntroMusicRecover(track, undefined, false, true);
+      }
+    });
+  }
+  track.addEventListener('pause', () => {
+    if (introMusicWanted && !track.ended && activeMusicEnabled() && introMusicAppVisible() && typeof scheduleIntroMusicRecover === 'function') {
+      scheduleIntroMusicRecover(track, 260, false, false);
+    }
+  });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') stopIntroMusic(); else syncIntroMusic();
+    if (document.visibilityState === 'hidden') stopIntroMusic();
+    else { audioPageActive = true; introMusicRetryCount = 0; syncIntroMusic(); }
+  });
+  window.addEventListener?.('focus', () => {
+    if (document.visibilityState !== 'hidden') { audioPageActive = true; introMusicRetryCount = 0; syncIntroMusic(); }
+  });
+  window.addEventListener?.('online', () => {
+    if (introMusicWanted && activeMusicEnabled() && introMusicAppVisible()) { introMusicRetryCount = 0; syncIntroMusic(); }
   });
   window.addEventListener?.('pagehide', () => stopIntroMusic());
-  window.addEventListener?.('pageshow', () => syncIntroMusic());
+  window.addEventListener?.('pageshow', () => { audioPageActive = true; introMusicRetryCount = 0; syncIntroMusic(); });
   syncIntroMusic(true);
 }
 export function unlockMaterialAudio(event) {
   if (!event.isTrusted) return;
-  audioGesture = true; introMusicGesture = true;
+  audioGesture = true; introMusicGesture = true; introMusicRetryCount = 0;
+  // If Telegram emitted a transient 'deactivated' (notification/gesture) without a
+  // follow-up 'activated', a trusted tap inside a visible document proves the host is active.
+  if (document.visibilityState !== 'hidden') { audioPageActive = true; audioHostActive = true; }
   if (event.target?.closest?.('#raid-music-toggle')) return;
   syncIntroMusic();
   const ctx = audio();
@@ -512,12 +576,12 @@ export function preloadAndroidAudioClips() {
     if (!queue.length || !audioAllowed()) return;
     const id = queue.shift();
     if (!AUDIO_CLIP_BUFFERS.has(id) && !AUDIO_CLIP_LOADING.has(id)) {
-      void loadAudioClipBuffer(id).finally(() => { setTimeout(next, 35); });
+      void loadAudioClipBuffer(id).finally(() => { setTimeout(next, 20); });
     } else {
       setTimeout(next, 10);
     }
   };
-  setTimeout(next, 60);
+  setTimeout(next, 15);
 }
 function startDecodedClip(ctx, buf) {
   if (!ctx || !buf || !audioAllowed()) return false;
@@ -548,6 +612,50 @@ function playAndroidDecodedClip(id) {
   if (cached && startDecodedClip(ctx, cached)) return true;
   void loadAudioClipBuffer(id);
   return false;
+}
+
+function clearIntroMusicRecovery() {
+  if (introMusicRecoverTimer) { clearTimeout(introMusicRecoverTimer); introMusicRecoverTimer = 0; }
+}
+function recoverIntroMusic(track, fromStart = false, forceReload = false) {
+  if (!track || !introMusicWanted || !activeMusicEnabled() || !introMusicAppVisible()) return;
+  if (fromStart) introMusicLastTime = 0;
+  const resumeAt = fromStart ? 0 : introMusicLastTime;
+  const needsReload = forceReload || !!track.error || track.networkState === 3;
+  track.loop = true;
+  track.volume = .28;
+  if (needsReload && typeof track.load === 'function') {
+    const startAfterLoad = () => {
+      if (!introMusicWanted || !activeMusicEnabled() || !introMusicAppVisible()) return;
+      if (resumeAt > 1 && Number.isFinite(track.duration) && resumeAt < track.duration - 1) {
+        try { track.currentTime = resumeAt; } catch (ignored) {}
+      }
+      try {
+        const playing = track.play();
+        playing?.catch?.(() => scheduleIntroMusicRecover(track, undefined, fromStart, true));
+      } catch (ignored) {}
+    };
+    track.addEventListener('canplay', startAfterLoad, { once: true });
+    try { track.load(); } catch (ignored) {}
+    return;
+  }
+  if (fromStart || track.ended) {
+    try { track.currentTime = 0; } catch (ignored) {}
+  }
+  try {
+    const playing = track.play();
+    playing?.catch?.(() => scheduleIntroMusicRecover(track, undefined, fromStart, true));
+  } catch (ignored) {}
+}
+function scheduleIntroMusicRecover(track, delayMs, fromStart = false, forceReload = false) {
+  if (!track || !introMusicWanted || !introMusicGesture || !activeMusicEnabled() || !introMusicAppVisible()) return;
+  if (introMusicRecoverTimer || introMusicRetryCount >= 6) return;
+  const wait = Number.isFinite(delayMs) ? delayMs : Math.min(4000, 350 * (2 ** Math.min(introMusicRetryCount, 3)));
+  introMusicRetryCount++;
+  introMusicRecoverTimer = setTimeout(() => {
+    introMusicRecoverTimer = 0;
+    recoverIntroMusic(track, fromStart, forceReload);
+  }, wait);
 }
 
 // Cross-module state setters
