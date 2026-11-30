@@ -467,7 +467,7 @@ export function refreshAndroidAccountUi(statusOverride = null) {
   const exitToggle = el('raid-exit-toggle');
   if (exitToggle) {
     exitToggle.hidden = !android;
-    const label = tx('Закрыть приложение', 'menuCloseApp');
+    const label = tx('Закрыть приложение', 'androidCloseBtn');
     exitToggle.setAttribute('aria-label', label);
     exitToggle.title = label;
   }

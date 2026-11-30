@@ -5470,8 +5470,8 @@ test('the Flaming enemy uses a transient flame effect and clearly explains its a
   assert.match(css, /\.orb-fire\.ignite-pop \{ animation:orb-ignite-pop/);
   assert.doesNotMatch(js, /animateOrb\(orb\.querySelector\('\.orb-fire'\)/);
   assert.match(js, /Каждый ход поджигает до 8 занятых соседей/);
-  assert.match(js, /горящие враги получают урон, равный атаке Огненного; сам пожар тебя не жжёт/);
-  assert.match(js, /Опасна его обычная атака \(×2\) в общем залпе/);
+  assert.match(js, /Включишь горящую от Огненного клетку в свою цепочку — обожжёшься/);
+  assert.match(js, /В конце хода горящие враги тоже получают ожог/);
   assert.match(css, /\.orb-fire \{ position:absolute/);
   assert.doesNotMatch(js + css, /orb-igniter|orb-burn|in-fire-zone|fireZone/);
 });
