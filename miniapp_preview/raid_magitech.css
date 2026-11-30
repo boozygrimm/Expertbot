@@ -7051,13 +7051,11 @@ button, [role="button"], summary, .btn, .picker-tool, .menu-tile,
   contain: layout style;
 }
 /* Android WebView: disable heavy per-tile infinite filters/blend-modes that tank
-   GPU FPS on mid-range devices while keeping gameplay motion, bursts, fire & ice intact. */
+   GPU FPS on mid-range devices while keeping gameplay motion, bursts, coin 3D spin,
+   fire & ice intact (coins pause automatically via #board.board-animating during drops). */
 html.android-app .orb-material,
 html.android-app .orb-material::before,
 html.android-app .orb-fog-wisp,
-html.android-app .coin-axial-turn,
-html.android-app .coin-3d,
-html.android-app .coin-face::after,
 html.android-app .weapon-art,
 html.android-app .weapon-glint,
 html.android-app .weapon-tip-sparkle,
