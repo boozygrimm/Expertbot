@@ -77,6 +77,10 @@ APK_TOKEN_RE = re.compile(r'^raid_app_[A-Za-z0-9_-]{32,96}$')
 MAX_JSON_BODY_BYTES = 192 * 1024
 MAX_ACTIVE_RUN_RAW_BYTES = 32 * 1024
 MAX_BACKFILL_RUNS = 60
+MAX_FEEDBACK_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_FEEDBACK_VIDEO_BYTES = 20 * 1024 * 1024
+_FEEDBACK_IMAGE_EXTS = frozenset({'.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'})
+_FEEDBACK_VIDEO_EXTS = frozenset({'.mp4', '.webm', '.mov', '.m4v', '.3gp', '.mkv'})
 MAX_LEADERBOARD_LIMIT = 50
 MAX_ACHIEVEMENT_ID = 77
 VALID_RUN_MODES = ('classic', 'sprint', 'pretzel')
@@ -1240,6 +1244,81 @@ def register_raid_routes(
         )
         return web.json_response(data)
 
+    def _classify_feedback_attachment(content_type: str, filename: str) -> str | None:
+        ct = (content_type or '').split(';', 1)[0].strip().lower()
+        _, ext = os.path.splitext((filename or '').strip().lower())
+        if ct.startswith('image/') or ext in _FEEDBACK_IMAGE_EXTS:
+            return 'photo'
+        if ct.startswith('video/') or ext in _FEEDBACK_VIDEO_EXTS:
+            return 'video'
+        return None
+
+    def _format_bytes(size: int) -> str:
+        if size >= 1024 * 1024:
+            return f'{size / (1024 * 1024):.1f} МБ'
+        return f'{max(1, round(size / 1024))} КБ'
+
+    async def _read_feedback_request(
+        request: web.Request,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, web.Response | None]:
+        ct = (request.content_type or '').lower()
+        if ct != 'multipart/form-data':
+            payload, err_resp = await _read_json_body(request)
+            return payload, None, err_resp
+
+        fields: dict[str, str] = {}
+        attachment: dict[str, Any] | None = None
+        allowed_fields = {'category', 'text', 'contact', 'build_id', 'device_label', 'platform'}
+        try:
+            reader = await request.multipart()
+            while True:
+                part = await reader.next()
+                if part is None:
+                    break
+                name = (part.name or '').strip()
+                if name in allowed_fields:
+                    raw_val = await part.read(decode=False)
+                    if len(raw_val) > 8192:
+                        raw_val = raw_val[:8192]
+                    fields[name] = raw_val.decode('utf-8', errors='replace')
+                elif name == 'file' and attachment is None:
+                    raw_filename = os.path.basename((part.filename or '').strip())[:120]
+                    part_ct = part.headers.get('Content-Type', '')
+                    kind = _classify_feedback_attachment(part_ct, raw_filename)
+                    if kind is None:
+                        return None, None, web.json_response(
+                            {'ok': False, 'error': 'unsupported_attachment_type'},
+                            status=400,
+                        )
+                    max_bytes = MAX_FEEDBACK_IMAGE_BYTES if kind == 'photo' else MAX_FEEDBACK_VIDEO_BYTES
+                    buf = bytearray()
+                    while True:
+                        chunk = await part.read_chunk(65536)
+                        if not chunk:
+                            break
+                        if len(buf) + len(chunk) > max_bytes:
+                            return None, None, web.json_response(
+                                {'ok': False, 'error': 'attachment_too_large'},
+                                status=413,
+                            )
+                        buf.extend(chunk)
+                    if buf:
+                        safe_name = raw_filename or ('screenshot.png' if kind == 'photo' else 'video.mp4')
+                        attachment = {
+                            'kind': kind,
+                            'filename': safe_name,
+                            'content_type': part_ct or ('image/png' if kind == 'photo' else 'video/mp4'),
+                            'size': len(buf),
+                            'data': bytes(buf),
+                        }
+                else:
+                    await part.release()
+        except web.HTTPRequestEntityTooLarge:
+            return None, None, web.json_response({'ok': False, 'error': 'attachment_too_large'}, status=413)
+        except Exception:
+            return None, None, web.json_response({'ok': False, 'error': 'invalid_multipart'}, status=400)
+        return fields, attachment, None
+
     async def handle_feedback(request: web.Request) -> web.Response:
         user = await _auth_user(request)
         rate_key = f"fb:u:{user['tg_id']}" if user else f"fb:ip:{_client_ip(request)}"
@@ -1249,7 +1328,7 @@ def register_raid_routes(
         if mongo_db is None:
             return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
 
-        payload, err_resp = await _read_json_body(request)
+        payload, attachment, err_resp = await _read_feedback_request(request)
         if err_resp is not None:
             return err_resp
 
@@ -1277,6 +1356,9 @@ def register_raid_routes(
             meta_parts.append(device_label)
         if contact and not user:
             meta_parts.append(f'контакт: {contact}')
+        if attachment:
+            att_icon = '🖼 скриншот' if attachment['kind'] == 'photo' else '🎬 видео'
+            meta_parts.append(f"{att_icon}: {attachment['filename']} ({_format_bytes(attachment['size'])})")
         body = raw_text
         if meta_parts:
             body = f"{raw_text}\n\n[{' · '.join(meta_parts)}]"
@@ -1303,13 +1385,17 @@ def register_raid_routes(
         )
         if feedback_notifier is not None:
             try:
-                await feedback_notifier(doc)
+                try:
+                    await feedback_notifier(doc, attachment)
+                except TypeError:
+                    await feedback_notifier(doc)
             except Exception:
                 logger.warning('Не удалось уведомить владельца о фидбеке #%s из RAID', doc.get('feedback_id'))
 
         return web.json_response({
             'ok': True,
             'feedback_id': doc['feedback_id'],
+            'has_attachment': bool(attachment),
         })
 
     app.router.add_get('/api/raid/health', handle_health)

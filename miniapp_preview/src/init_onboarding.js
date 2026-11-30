@@ -3,7 +3,7 @@
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, applyVisualPreferences, initVisualPreferences, isAndroidApp, profileStorage, telegramProfileId } from './profile_visuals.js';
 import { CLASSES, CLASS_BY_ID, CLASS_TRAITS, ENEMY_FEATS, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_SKILL_ICONS, RETUNE_DRAFT, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, equipItem, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, initRaidAppearance, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemModsText, itemStep, itemUpgradeAllowed, levelUpClass, makeItem, makeUpgradeOffer, normaliseRaidMode, raidEmptyModuleIcon, raidModuleIcon, randomItemUpgrade, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass, updateEquipmentStats } from './config_data.js';
 import { HISTORY_OPEN, HISTORY_STATUS, NEW_RUN_REQUEST, RUN_HISTORY_KEY, RUN_ID, RUN_SAVE_MODES, RUN_SAVE_STATUS, S, SAVE_CONFLICT, el, getLocalAchievements, historyStatus, openAchievements, openRunRecords, ownsRunSlot, qs, qsa, readRunHistory, readRunSlot, resumeSavedRun, retryRunHistory, runSaveKeyForMode, saveRun, saveStatus, savedRunInfo, savedRunsList } from './state_storage.js';
-import { applyAndroidOtaState, cancelAndroidTelegramLogin, closeFeedbackModal, closeRunHistory, collectLocalActiveRuns, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, hasCloudAuth, isFeedbackModalOpen, logoutAndroidTelegram, openFeedbackModal, openRunHistory, pollAndroidLoginOnce, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, setFeedbackCategory, startAndroidTelegramLogin, submitInAppFeedback, syncCloudProfileNow, syncFeedbackPlaceholders, triggerAndroidOtaAction } from './cloud_api.js';
+import { applyAndroidOtaState, cancelAndroidTelegramLogin, clearFeedbackAttachment, closeFeedbackModal, closeRunHistory, collectLocalActiveRuns, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, hasCloudAuth, isFeedbackModalOpen, logoutAndroidTelegram, openFeedbackModal, openRunHistory, pollAndroidLoginOnce, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, setFeedbackAttachmentFile, setFeedbackCategory, startAndroidTelegramLogin, submitInAppFeedback, syncCloudProfileNow, syncFeedbackPlaceholders, triggerAndroidOtaAction } from './cloud_api.js';
 import { TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, chainTypeForCell, clearChain, createNewTile, createTile, effectiveChain, finishOrbAnimations, hasLegalChain, initIdleCoolDown, interiorCells, isAdjacentArrow, isPhylacteryCell, makeSkull, orbReducedMotion, placeNewTiles, renderBoard, renderChainTip, runScore, specialSpawnCount, swordDamage, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
 import { applyChainEffects, initHaptics, initMaterialAudio, updateIntroMusicToggle } from './media_haptics.js';
@@ -467,6 +467,16 @@ export function refreshUiForLanguage() {
 
 export function initFeedbackModal() {
   el('picker-feedback-btn')?.addEventListener('click', () => { openFeedbackModal(); });
+  el('menu-feedback')?.addEventListener('click', () => {
+    el('menu-modal')?.classList.remove('show');
+    openFeedbackModal();
+  });
+  el('feedback-attach-btn')?.addEventListener('click', () => { el('feedback-file-input')?.click(); });
+  el('feedback-file-input')?.addEventListener('change', e => {
+    const file = e.target?.files?.[0] || null;
+    setFeedbackAttachmentFile(file);
+  });
+  el('feedback-file-clear')?.addEventListener('click', () => { clearFeedbackAttachment(); });
   el('feedback-close-btn')?.addEventListener('click', () => { closeFeedbackModal(); });
   el('feedback-send-btn')?.addEventListener('click', () => { void submitInAppFeedback(); });
   el('feedback-modal')?.addEventListener('click', e => { if (e.target === el('feedback-modal')) closeFeedbackModal(); });
@@ -1151,6 +1161,8 @@ const _RAID_PUBLIC_API = {
   handleAndroidBack,
   openFeedbackModal,
   closeFeedbackModal,
+  setFeedbackAttachmentFile,
+  clearFeedbackAttachment,
   submitInAppFeedback,
   getLang,
   setLanguage,

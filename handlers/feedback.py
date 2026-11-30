@@ -123,7 +123,7 @@ async def maybe_send_feedback_nudge(message: types.Message) -> bool:
         return False
 
 
-async def _notify_owner_new_feedback(bot, doc: dict) -> None:
+async def _notify_owner_new_feedback(bot, doc: dict, attachment: dict | None = None) -> None:
     if bot is None or not ADMIN_ID:
         return
     emoji, label = feedback_store.CATEGORIES.get(doc['category'], ('💬', 'Другое'))
@@ -140,12 +140,70 @@ async def _notify_owner_new_feedback(bot, doc: dict) -> None:
         types.InlineKeyboardButton(text='⭐ Полезный', callback_data=f'{FB_OWNER_PREFIX}useful:{fid}:1'),
         types.InlineKeyboardButton(text='📋 Сводка', callback_data=f'{FB_OWNER_PREFIX}digest:new'),
     )
+    markup = b.as_markup()
+
+    if attachment and attachment.get('data'):
+        kind = attachment.get('kind') or 'photo'
+        filename = attachment.get('filename') or ('screenshot.png' if kind == 'photo' else 'video.mp4')
+        media = types.BufferedInputFile(attachment['data'], filename=filename)
+        caption_fits = len(text) <= 1024
+        sent_text = False
+        if not caption_fits:
+            try:
+                await bot.send_message(
+                    ADMIN_ID,
+                    text,
+                    parse_mode='HTML',
+                    reply_markup=markup,
+                    disable_notification=True,
+                )
+                sent_text = True
+            except Exception as exc:
+                logger.warning('Не удалось отправить текст отзыва #%s: %s', fid, type(exc).__name__)
+        caption = text if caption_fits else f'📎 Вложение к отзыву #{fid}'
+        media_markup = markup if caption_fits else None
+        try:
+            if kind == 'photo':
+                await bot.send_photo(
+                    ADMIN_ID,
+                    media,
+                    caption=caption,
+                    parse_mode='HTML',
+                    reply_markup=media_markup,
+                    disable_notification=True,
+                )
+                return
+            try:
+                await bot.send_video(
+                    ADMIN_ID,
+                    media,
+                    caption=caption,
+                    parse_mode='HTML',
+                    reply_markup=media_markup,
+                    disable_notification=True,
+                )
+                return
+            except Exception:
+                await bot.send_document(
+                    ADMIN_ID,
+                    types.BufferedInputFile(attachment['data'], filename=filename),
+                    caption=caption,
+                    parse_mode='HTML',
+                    reply_markup=media_markup,
+                    disable_notification=True,
+                )
+                return
+        except Exception as exc:
+            logger.warning('Не удалось отправить медиа к отзыву #%s: %s', fid, type(exc).__name__)
+            if sent_text:
+                return
+
     try:
         await bot.send_message(
             ADMIN_ID,
             text,
             parse_mode='HTML',
-            reply_markup=b.as_markup(),
+            reply_markup=markup,
             disable_notification=True,
         )
     except Exception as exc:

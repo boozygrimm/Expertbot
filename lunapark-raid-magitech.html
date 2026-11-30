@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#091c1c">
-<meta name="raid-build" content="2f5e8f813586">
+<meta name="raid-build" content="bd05757c8036">
 <title>RAID · Магия стали</title>
 <style>
 /* RAID standalone visual fork. Classical flow first; independent skin below. */
@@ -889,14 +889,14 @@ html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
   --gold: #dfc38d; --gold-2: #a78e5c; --amber: #c9a665;
   --teal: #83ddc2; --ink: #edf0dc; --muted: #9baea5; --line: #344e47;
   --raid-accent: #8cdbc1;
-  --raid-scene-earth: url('miniapp_preview/assets/raid_magitech_earth.webp?v=2f5e8f813586');
-  --raid-scene-fire: url('miniapp_preview/assets/raid_magitech_fire.webp?v=2f5e8f813586');
-  --raid-scene-air: url('miniapp_preview/assets/raid_magitech_air.webp?v=2f5e8f813586');
-  --raid-scene-water: url('miniapp_preview/assets/raid_magitech_water.webp?v=2f5e8f813586');
-  --raid-garage-background: url('miniapp_preview/assets/mech_garage_bg.webp?v=2f5e8f813586');
-  --raid-launch-texture: url('miniapp_preview/assets/raid_launch_texture.webp?v=2f5e8f813586');
-  --raid-round-button-texture: url('miniapp_preview/assets/raid_round_button_texture.webp?v=2f5e8f813586');
-  --raid-continue-texture: url('miniapp_preview/assets/raid_continue_texture.webp?v=2f5e8f813586');
+  --raid-scene-earth: url('miniapp_preview/assets/raid_magitech_earth.webp?v=bd05757c8036');
+  --raid-scene-fire: url('miniapp_preview/assets/raid_magitech_fire.webp?v=bd05757c8036');
+  --raid-scene-air: url('miniapp_preview/assets/raid_magitech_air.webp?v=bd05757c8036');
+  --raid-scene-water: url('miniapp_preview/assets/raid_magitech_water.webp?v=bd05757c8036');
+  --raid-garage-background: url('miniapp_preview/assets/mech_garage_bg.webp?v=bd05757c8036');
+  --raid-launch-texture: url('miniapp_preview/assets/raid_launch_texture.webp?v=bd05757c8036');
+  --raid-round-button-texture: url('miniapp_preview/assets/raid_round_button_texture.webp?v=bd05757c8036');
+  --raid-continue-texture: url('miniapp_preview/assets/raid_continue_texture.webp?v=bd05757c8036');
   --raid-scene: var(--raid-scene-earth);
   --raid-view-height: var(--raid-tg-visible-height, 100dvh);
 }
@@ -1138,6 +1138,11 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .feedback-cat-btn.is-active { border-color: #e2b362; background: rgba(226, 179, 98, 0.2); color: #fff5dd; font-weight: 600; }
 .feedback-textarea, .feedback-contact { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 1px solid rgba(226, 179, 98, 0.32); background: rgba(12, 8, 22, 0.85); color: #f3eefc; font: inherit; font-size: 13px; }
 .feedback-textarea { resize: vertical; min-height: 92px; }
+.feedback-attach-row { display: flex; flex-direction: column; gap: 6px; }
+.feedback-attach-btn { width: 100%; }
+.feedback-file-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 8px; border: 1px solid rgba(111, 224, 192, 0.35); background: rgba(16, 40, 38, 0.72); color: #e4f7f0; font-size: 12px; }
+.feedback-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feedback-file-clear { flex: none; width: 24px; height: 24px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(0, 0, 0, 0.28); color: #f4ead0; font-size: 12px; cursor: pointer; }
 .feedback-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .achievement-notice, .flash { background: #14372c; color: #e4d8ac; border-color: #b4a16e; border-radius: 4px; }
 @media (max-width: 900px) and (min-width: 721px) {
@@ -4439,12 +4444,11 @@ html[data-raid-motion="off"] .guide-tile {
 }
 .menu-grid > #menu-classes,
 .menu-grid > #menu-restart,
-.menu-grid > #menu-history {
-  grid-column: span 2;
-}
+.menu-grid > #menu-history,
 .menu-grid > #menu-help,
-.menu-grid > #menu-updates {
-  grid-column: span 3;
+.menu-grid > #menu-updates,
+.menu-grid > #menu-feedback {
+  grid-column: span 2;
 }
 .menu-tile {
   display: flex;
@@ -7013,19 +7017,19 @@ button.ce-trait-tile:active {
 </style>
 </head>
 <body>
-<audio id="raid-intro-music" src="miniapp_preview/intro_music.mp3?v=2f5e8f813586" preload="none" loop aria-hidden="true"></audio>
-<audio id="raid-sword-taken" src="miniapp_preview/assets/swordtaken.mp3?v=2f5e8f813586" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-sword-blade" src="miniapp_preview/assets/swordblade.mp3?v=2f5e8f813586" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-coin-taken" src="miniapp_preview/assets/cointaken.mp3?v=2f5e8f813586" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-coin-drop" src="miniapp_preview/assets/coinsdrop.mp3?v=2f5e8f813586" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-bottle-clink" src="miniapp_preview/assets/clinkbottle.mp3?v=2f5e8f813586" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-bottle-open" src="miniapp_preview/assets/openbottle.mp3?v=2f5e8f813586" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shield-first" src="miniapp_preview/assets/firstshield.mp3?v=2f5e8f813586" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shield-collect" src="miniapp_preview/assets/sborshield.mp3?v=2f5e8f813586" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-check" src="miniapp_preview/assets/check.mp3?v=2f5e8f813586" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shop-open" src="miniapp_preview/assets/shopopen.mp3?v=2f5e8f813586" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-level-up" src="miniapp_preview/assets/levelup.mp3?v=2f5e8f813586" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-upgrade" src="miniapp_preview/assets/upgrade.mp3?v=2f5e8f813586" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-intro-music" src="miniapp_preview/intro_music.mp3?v=bd05757c8036" preload="none" loop aria-hidden="true"></audio>
+<audio id="raid-sword-taken" src="miniapp_preview/assets/swordtaken.mp3?v=bd05757c8036" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-sword-blade" src="miniapp_preview/assets/swordblade.mp3?v=bd05757c8036" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-coin-taken" src="miniapp_preview/assets/cointaken.mp3?v=bd05757c8036" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-coin-drop" src="miniapp_preview/assets/coinsdrop.mp3?v=bd05757c8036" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-bottle-clink" src="miniapp_preview/assets/clinkbottle.mp3?v=bd05757c8036" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-bottle-open" src="miniapp_preview/assets/openbottle.mp3?v=bd05757c8036" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shield-first" src="miniapp_preview/assets/firstshield.mp3?v=bd05757c8036" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shield-collect" src="miniapp_preview/assets/sborshield.mp3?v=bd05757c8036" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-check" src="miniapp_preview/assets/check.mp3?v=bd05757c8036" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shop-open" src="miniapp_preview/assets/shopopen.mp3?v=bd05757c8036" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-level-up" src="miniapp_preview/assets/levelup.mp3?v=bd05757c8036" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-upgrade" src="miniapp_preview/assets/upgrade.mp3?v=bd05757c8036" preload="metadata" aria-hidden="true"></audio>
 <!-- class picker (стартовый экран) -->
 <div class="class-picker show" id="class-picker" role="dialog" aria-modal="true" aria-label="Подготовка к рейду">
   <button class="raid-lang-toggle" id="raid-lang-toggle" type="button" data-lang="ru" aria-label="Язык: Русский. Переключить на EN" title="Язык: RU (нажми для смены)">
@@ -7056,7 +7060,7 @@ button.ce-trait-tile:active {
     <div class="picker-main" id="class-picker-main">
     <div class="raid-section-kicker"><span>01 / ПОДГОТОВКА</span><span>ОТКРЫТАЯ БЕТА · ОБЛАКО</span></div>
     <h3 class="picker-title" id="picker-title" tabindex="-1"><em>Гараж</em></h3>
-    <p class="build-label">Сборка 2f5e8f813586</p>
+    <p class="build-label">Сборка bd05757c8036</p>
     <p class="telegram-status" id="picker-telegram-status" role="status" aria-live="polite" hidden></p>
     <p class="save-note" id="picker-profile-status" role="status" aria-live="polite" hidden></p>
     <p class="picker-hint">Мех задаёт специализацию, пары пассив/изъян и пул модулей. Пилот сохраняет особенность и смертного врага.</p>
@@ -7423,6 +7427,10 @@ button.ce-trait-tile:active {
         <span class="menu-tile-badge" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 24V9.5A2.5 2.5 0 0 1 10.5 7H24v17H10.5A2.5 2.5 0 0 0 8 26m4-13h8m-8 4h8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="m24 4 .8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z" fill="currentColor"/></svg></span>
         <span class="menu-tile-label">Что нового</span>
       </button>
+      <button class="menu-tile" id="menu-feedback" type="button" title="Отправить отзыв, скриншот или видео">
+        <span class="menu-tile-badge" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M6.5 8.5A2.5 2.5 0 0 1 9 6h14a2.5 2.5 0 0 1 2.5 2.5v10A2.5 2.5 0 0 1 23 21H13l-5 4.5V21H9a2.5 2.5 0 0 1-2.5-2.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M11 12h10M11 16h6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
+        <span class="menu-tile-label">Отзыв</span>
+      </button>
     </nav>
 
     <p class="save-note" id="menu-updates-status" role="status" aria-live="polite" hidden></p>
@@ -7434,7 +7442,7 @@ button.ce-trait-tile:active {
         <div class="menu-info-body">
           <p class="raid-theme-hint">Локация закреплена при старте — не меняется до конца этого рейда. Другое место выбирается в «Гараже» перед новым забегом.</p>
           <p class="raid-combat-note" data-raid-combat-note>Классический бой · локация задаёт атмосферу и облик врагов.</p>
-          <p class="build-label">Сборка 2f5e8f813586</p>
+          <p class="build-label">Сборка bd05757c8036</p>
           <p class="telegram-status" id="menu-telegram-status" role="status" aria-live="polite" hidden></p>
           <p class="save-note" id="menu-profile-status" role="status" aria-live="polite" hidden></p>
           <p class="save-note" id="menu-save-status" role="status" aria-live="polite"></p>
@@ -7452,16 +7460,17 @@ button.ce-trait-tile:active {
     <header class="updates-heading">
       <p class="raid-eyebrow">ДЛЯ ТЕСТЕРОВ</p>
       <h3 id="updates-title" tabindex="-1">Что нового в RAID</h3>
-      <p class="build-label" id="updates-build">Сборка 2f5e8f813586</p>
+      <p class="build-label" id="updates-build">Сборка bd05757c8036</p>
     </header>
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="70"><b>Подготовка к выходу Android APK и встроенная обратная связь!</b> Теперь в Настройках Гаража можно отправить отзыв, идею или баг-репорт прямо из игры (даже без Telegram — в гостевом режиме Android). Также добавлен нативный Android-проект с двумя сборками (прямой APK с автообновлением и сборка под RuStore), фоновым Web-OTA обновлением и автослиянием гостевого прогресса при входе через Telegram.</li>
+        <li data-release="71"><b>Скриншоты и видео в обратной связи + ровные отступы на Android!</b> Теперь к любому отзыву или баг-репорту можно прикрепить скриншот (до 10 МБ) или видео (до 20 МБ), а саму кнопку «Отзыв» добавили ещё и в меню Паузы прямо во время боя. В Android APK также исправлены системные отступы: верхние навыки и кнопки больше не залезают под статус-бар и вырез камеры.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="70"><b>Подготовка к выходу Android APK и встроенная обратная связь!</b> Теперь в Настройках Гаража можно отправить отзыв, идею или баг-репорт прямо из игры (даже без Telegram — в гостевом режиме Android). Также добавлен нативный Android-проект с двумя сборками (прямой APK с автообновлением и сборка под RuStore), фоновым Web-OTA обновлением и автослиянием гостевого прогресса при входе через Telegram.</li>
           <li data-release="69"><b>Смертные враги больше не скрываются за общими описаниями!</b> Если особый враг на поле — смертный враг твоего текущего пилота (как Нестабильный для Мага с «Тактиком»), при тапе на него карточка теперь сразу подсветит настоящую угрозу красным — например, Магу честно предупредит, что телепорт оставит поле <b>без мечей</b>, а не «без врагов». В боевой шпаргалке смертный враг тоже помечается знаком ☠.</li>
           <li data-release="68"><b>Твои забеги теперь путешествуют между устройствами!</b> Начал рейд на телефоне в Telegram, а продолжить решил в AyuGram или на компьютере — активные партии во всех трёх режимах теперь сами переезжают через облако (и тихо ждут, если пропал интернет в метро: доиграешь оффлайн, а при появлении сети всё долетит само). Заодно добавили тумблер языка прямо в запуск <code>/raid</code> и перевели купленную экипировку из старых сохранений — больше никаких «Ржавых клинков» посреди английского интерфейса.</li>
           <li data-release="67"><b>RAID выучил английский — с переключателем языка прямо в Гараже, паузе и боевой шпаргалке!</b> Пилоты, мехи, 42 навыка, 31 особый враг, 77 достижений, анимированный гайд, все режимы и даже вся летопись обновлений теперь умеют мгновенно переключаться между русским и английским — прямо посреди забега, не теряя ни хода (и да, кнопка RU/EN в углу Гаража уже ждёт твоего тапа). Языковая база заложена на вырост, так что при желании мехи смогут освоить и другие языки.</li>
@@ -7560,6 +7569,14 @@ button.ce-trait-tile:active {
       </div>
       <textarea class="feedback-textarea" id="feedback-text" rows="4" maxlength="1500" placeholder="Опиши баг, идею или впечатление (от 5 символов)…"></textarea>
       <input class="feedback-contact" id="feedback-contact" type="text" maxlength="80" placeholder="Контакт для ответа (необязательно: почта или ник 4PDA)">
+      <div class="feedback-attach-row">
+        <input id="feedback-file-input" type="file" accept="image/*,video/*" hidden>
+        <button type="button" class="btn secondary small feedback-attach-btn" id="feedback-attach-btn">📎 Прикрепить скриншот или видео</button>
+        <div class="feedback-file-chip" id="feedback-file-chip" hidden>
+          <span class="feedback-file-name" id="feedback-file-name"></span>
+          <button type="button" class="feedback-file-clear" id="feedback-file-clear" aria-label="Удалить вложение">✕</button>
+        </div>
+      </div>
       <p class="save-note" id="feedback-status" role="status" aria-live="polite" hidden></p>
     </div>
     <footer class="feedback-actions">
@@ -7733,7 +7750,7 @@ button.ce-trait-tile:active {
       <li>Мех задаёт класс: специализацию, пары пассив/изъян, пул модулей и уникальное умение. Пилот задаёт особенность и смертного врага. Трофеи открывают мех или повышают его уровень до 10. Первая пара фиксирована, следующие — на уровнях меха 3/7/9; замены модулей — 2 × floor(уровень меха / 2), первый уникальный фиксирован. Независимый выбор пилота — с уровня меха 5: Наёмник всегда доступен, другие родные пилоты — при уровне меха-донора 5. Чужой уникальный модуль — от донора уровня 10. Авантюрист всегда с Наёмником, без пар и с общим открытым пулом.</li>
       <li>42 навыка и 31 особый тип врагов сохраняют свои уникальные механики. Под портретом показаны числа: атака · броня · HP; число сверху — отсчёт способности. Тап по особому врагу или боссу показывает текущие параметры и способности. Руна собирает обычных врагов внутри контура без проверки HP/защиты и не считает это прямыми убийствами.</li>
       <li>Свиток при покупке разово применяет навык, не занимая слот. Автосохранение запоминает каждый из трёх режимов отдельно: кнопка «Продолжить» восстанавливает локацию, доску, героя, предложения и отметки наград.</li>
-      <li>Запуск игры из бота — команда <code>/raid</code>, общий рейтинг игроков — <code>/raid_top</code>. «Закрыть Mini App» сохраняет текущий рейд, а не заканчивает его. Сборка 2f5e8f813586.</li>
+      <li>Запуск игры из бота — команда <code>/raid</code>, общий рейтинг игроков — <code>/raid_top</code>. «Закрыть Mini App» сохраняет текущий рейд, а не заканчивает его. Сборка bd05757c8036.</li>
     </ul>
     </div>
     <button class="btn" id="help-close" type="button">Понятно</button>
@@ -7793,7 +7810,7 @@ button.ce-trait-tile:active {
 
 <script>
 window.RAID_MONSTER_CATALOG = {"expected_types":[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],"ready_types":[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],"complete":true,"note":"All 31 unique special silhouettes (types 2-32) prepared in four elemental-v1 palettes; Lich32 now has its own portrait. Original crops, previous special artwork and mechanics preserved. Art catalogue coverage complete; not a claim of final visual acceptance or full original-game parity."};
-window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_spark.webp?v=2f5e8f813586","fire_crab":"miniapp_preview/assets/monsters/fire_crab.webp?v=2f5e8f813586","fire_demon":"miniapp_preview/assets/monsters/fire_demon.webp?v=2f5e8f813586","fire_dragon":"miniapp_preview/assets/monsters/fire_dragon.webp?v=2f5e8f813586","air_spirit":"miniapp_preview/assets/monsters/air_spirit.webp?v=2f5e8f813586","air_storm":"miniapp_preview/assets/monsters/air_storm.webp?v=2f5e8f813586","air_griffin":"miniapp_preview/assets/monsters/air_griffin.webp?v=2f5e8f813586","air_dragon":"miniapp_preview/assets/monsters/air_dragon.webp?v=2f5e8f813586","earth_golem":"miniapp_preview/assets/monsters/earth_golem.webp?v=2f5e8f813586","earth_ent":"miniapp_preview/assets/monsters/earth_ent.webp?v=2f5e8f813586","earth_worm":"miniapp_preview/assets/monsters/earth_worm.webp?v=2f5e8f813586","earth_crystal":"miniapp_preview/assets/monsters/earth_crystal.webp?v=2f5e8f813586","water_elemental":"miniapp_preview/assets/monsters/water_elemental.webp?v=2f5e8f813586","water_octopus":"miniapp_preview/assets/monsters/water_octopus.webp?v=2f5e8f813586","water_angler":"miniapp_preview/assets/monsters/water_angler.webp?v=2f5e8f813586","water_dragon":"miniapp_preview/assets/monsters/water_dragon.webp?v=2f5e8f813586","fire_special_02":"miniapp_preview/assets/monsters/fire_special_02.webp?v=2f5e8f813586","air_special_02":"miniapp_preview/assets/monsters/air_special_02.webp?v=2f5e8f813586","earth_special_02":"miniapp_preview/assets/monsters/earth_special_02.webp?v=2f5e8f813586","water_special_02":"miniapp_preview/assets/monsters/water_special_02.webp?v=2f5e8f813586","fire_special_03":"miniapp_preview/assets/monsters/fire_special_03.webp?v=2f5e8f813586","air_special_03":"miniapp_preview/assets/monsters/air_special_03.webp?v=2f5e8f813586","earth_special_03":"miniapp_preview/assets/monsters/earth_special_03.webp?v=2f5e8f813586","water_special_03":"miniapp_preview/assets/monsters/water_special_03.webp?v=2f5e8f813586","fire_special_04":"miniapp_preview/assets/monsters/fire_special_04.webp?v=2f5e8f813586","air_special_04":"miniapp_preview/assets/monsters/air_special_04.webp?v=2f5e8f813586","earth_special_04":"miniapp_preview/assets/monsters/earth_special_04.webp?v=2f5e8f813586","water_special_04":"miniapp_preview/assets/monsters/water_special_04.webp?v=2f5e8f813586","fire_special_05":"miniapp_preview/assets/monsters/fire_special_05.webp?v=2f5e8f813586","air_special_05":"miniapp_preview/assets/monsters/air_special_05.webp?v=2f5e8f813586","earth_special_05":"miniapp_preview/assets/monsters/earth_special_05.webp?v=2f5e8f813586","water_special_05":"miniapp_preview/assets/monsters/water_special_05.webp?v=2f5e8f813586","fire_special_06":"miniapp_preview/assets/monsters/fire_special_06.webp?v=2f5e8f813586","air_special_06":"miniapp_preview/assets/monsters/air_special_06.webp?v=2f5e8f813586","earth_special_06":"miniapp_preview/assets/monsters/earth_special_06.webp?v=2f5e8f813586","water_special_06":"miniapp_preview/assets/monsters/water_special_06.webp?v=2f5e8f813586","fire_special_07":"miniapp_preview/assets/monsters/fire_special_07.webp?v=2f5e8f813586","air_special_07":"miniapp_preview/assets/monsters/air_special_07.webp?v=2f5e8f813586","earth_special_07":"miniapp_preview/assets/monsters/earth_special_07.webp?v=2f5e8f813586","water_special_07":"miniapp_preview/assets/monsters/water_special_07.webp?v=2f5e8f813586","fire_special_08":"miniapp_preview/assets/monsters/fire_special_08.webp?v=2f5e8f813586","air_special_08":"miniapp_preview/assets/monsters/air_special_08.webp?v=2f5e8f813586","earth_special_08":"miniapp_preview/assets/monsters/earth_special_08.webp?v=2f5e8f813586","water_special_08":"miniapp_preview/assets/monsters/water_special_08.webp?v=2f5e8f813586","fire_special_09":"miniapp_preview/assets/monsters/fire_special_09.webp?v=2f5e8f813586","air_special_09":"miniapp_preview/assets/monsters/air_special_09.webp?v=2f5e8f813586","earth_special_09":"miniapp_preview/assets/monsters/earth_special_09.webp?v=2f5e8f813586","water_special_09":"miniapp_preview/assets/monsters/water_special_09.webp?v=2f5e8f813586","fire_special_10":"miniapp_preview/assets/monsters/fire_special_10.webp?v=2f5e8f813586","air_special_10":"miniapp_preview/assets/monsters/air_special_10.webp?v=2f5e8f813586","earth_special_10":"miniapp_preview/assets/monsters/earth_special_10.webp?v=2f5e8f813586","water_special_10":"miniapp_preview/assets/monsters/water_special_10.webp?v=2f5e8f813586","fire_special_11":"miniapp_preview/assets/monsters/fire_special_11.webp?v=2f5e8f813586","air_special_11":"miniapp_preview/assets/monsters/air_special_11.webp?v=2f5e8f813586","earth_special_11":"miniapp_preview/assets/monsters/earth_special_11.webp?v=2f5e8f813586","water_special_11":"miniapp_preview/assets/monsters/water_special_11.webp?v=2f5e8f813586","fire_special_12":"miniapp_preview/assets/monsters/fire_special_12.webp?v=2f5e8f813586","air_special_12":"miniapp_preview/assets/monsters/air_special_12.webp?v=2f5e8f813586","earth_special_12":"miniapp_preview/assets/monsters/earth_special_12.webp?v=2f5e8f813586","water_special_12":"miniapp_preview/assets/monsters/water_special_12.webp?v=2f5e8f813586","fire_special_13":"miniapp_preview/assets/monsters/fire_special_13.webp?v=2f5e8f813586","air_special_13":"miniapp_preview/assets/monsters/air_special_13.webp?v=2f5e8f813586","earth_special_13":"miniapp_preview/assets/monsters/earth_special_13.webp?v=2f5e8f813586","water_special_13":"miniapp_preview/assets/monsters/water_special_13.webp?v=2f5e8f813586","fire_special_14":"miniapp_preview/assets/monsters/fire_special_14.webp?v=2f5e8f813586","air_special_14":"miniapp_preview/assets/monsters/air_special_14.webp?v=2f5e8f813586","earth_special_14":"miniapp_preview/assets/monsters/earth_special_14.webp?v=2f5e8f813586","water_special_14":"miniapp_preview/assets/monsters/water_special_14.webp?v=2f5e8f813586","fire_special_15":"miniapp_preview/assets/monsters/fire_special_15.webp?v=2f5e8f813586","air_special_15":"miniapp_preview/assets/monsters/air_special_15.webp?v=2f5e8f813586","earth_special_15":"miniapp_preview/assets/monsters/earth_special_15.webp?v=2f5e8f813586","water_special_15":"miniapp_preview/assets/monsters/water_special_15.webp?v=2f5e8f813586","fire_special_16":"miniapp_preview/assets/monsters/fire_special_16.webp?v=2f5e8f813586","air_special_16":"miniapp_preview/assets/monsters/air_special_16.webp?v=2f5e8f813586","earth_special_16":"miniapp_preview/assets/monsters/earth_special_16.webp?v=2f5e8f813586","water_special_16":"miniapp_preview/assets/monsters/water_special_16.webp?v=2f5e8f813586","fire_special_17":"miniapp_preview/assets/monsters/fire_special_17.webp?v=2f5e8f813586","air_special_17":"miniapp_preview/assets/monsters/air_special_17.webp?v=2f5e8f813586","earth_special_17":"miniapp_preview/assets/monsters/earth_special_17.webp?v=2f5e8f813586","water_special_17":"miniapp_preview/assets/monsters/water_special_17.webp?v=2f5e8f813586","fire_special_18":"miniapp_preview/assets/monsters/fire_special_18.webp?v=2f5e8f813586","air_special_18":"miniapp_preview/assets/monsters/air_special_18.webp?v=2f5e8f813586","earth_special_18":"miniapp_preview/assets/monsters/earth_special_18.webp?v=2f5e8f813586","water_special_18":"miniapp_preview/assets/monsters/water_special_18.webp?v=2f5e8f813586","fire_special_19":"miniapp_preview/assets/monsters/fire_special_19.webp?v=2f5e8f813586","air_special_19":"miniapp_preview/assets/monsters/air_special_19.webp?v=2f5e8f813586","earth_special_19":"miniapp_preview/assets/monsters/earth_special_19.webp?v=2f5e8f813586","water_special_19":"miniapp_preview/assets/monsters/water_special_19.webp?v=2f5e8f813586","fire_special_20":"miniapp_preview/assets/monsters/fire_special_20.webp?v=2f5e8f813586","air_special_20":"miniapp_preview/assets/monsters/air_special_20.webp?v=2f5e8f813586","earth_special_20":"miniapp_preview/assets/monsters/earth_special_20.webp?v=2f5e8f813586","water_special_20":"miniapp_preview/assets/monsters/water_special_20.webp?v=2f5e8f813586","fire_special_21":"miniapp_preview/assets/monsters/fire_special_21.webp?v=2f5e8f813586","air_special_21":"miniapp_preview/assets/monsters/air_special_21.webp?v=2f5e8f813586","earth_special_21":"miniapp_preview/assets/monsters/earth_special_21.webp?v=2f5e8f813586","water_special_21":"miniapp_preview/assets/monsters/water_special_21.webp?v=2f5e8f813586","fire_special_22":"miniapp_preview/assets/monsters/fire_special_22.webp?v=2f5e8f813586","air_special_22":"miniapp_preview/assets/monsters/air_special_22.webp?v=2f5e8f813586","earth_special_22":"miniapp_preview/assets/monsters/earth_special_22.webp?v=2f5e8f813586","water_special_22":"miniapp_preview/assets/monsters/water_special_22.webp?v=2f5e8f813586","fire_special_23":"miniapp_preview/assets/monsters/fire_special_23.webp?v=2f5e8f813586","air_special_23":"miniapp_preview/assets/monsters/air_special_23.webp?v=2f5e8f813586","earth_special_23":"miniapp_preview/assets/monsters/earth_special_23.webp?v=2f5e8f813586","water_special_23":"miniapp_preview/assets/monsters/water_special_23.webp?v=2f5e8f813586","fire_special_24":"miniapp_preview/assets/monsters/fire_special_24.webp?v=2f5e8f813586","air_special_24":"miniapp_preview/assets/monsters/air_special_24.webp?v=2f5e8f813586","earth_special_24":"miniapp_preview/assets/monsters/earth_special_24.webp?v=2f5e8f813586","water_special_24":"miniapp_preview/assets/monsters/water_special_24.webp?v=2f5e8f813586","fire_special_25":"miniapp_preview/assets/monsters/fire_special_25.webp?v=2f5e8f813586","air_special_25":"miniapp_preview/assets/monsters/air_special_25.webp?v=2f5e8f813586","earth_special_25":"miniapp_preview/assets/monsters/earth_special_25.webp?v=2f5e8f813586","water_special_25":"miniapp_preview/assets/monsters/water_special_25.webp?v=2f5e8f813586","fire_special_26":"miniapp_preview/assets/monsters/fire_special_26.webp?v=2f5e8f813586","air_special_26":"miniapp_preview/assets/monsters/air_special_26.webp?v=2f5e8f813586","earth_special_26":"miniapp_preview/assets/monsters/earth_special_26.webp?v=2f5e8f813586","water_special_26":"miniapp_preview/assets/monsters/water_special_26.webp?v=2f5e8f813586","fire_special_27":"miniapp_preview/assets/monsters/fire_special_27.webp?v=2f5e8f813586","air_special_27":"miniapp_preview/assets/monsters/air_special_27.webp?v=2f5e8f813586","earth_special_27":"miniapp_preview/assets/monsters/earth_special_27.webp?v=2f5e8f813586","water_special_27":"miniapp_preview/assets/monsters/water_special_27.webp?v=2f5e8f813586","fire_special_28":"miniapp_preview/assets/monsters/fire_special_28.webp?v=2f5e8f813586","air_special_28":"miniapp_preview/assets/monsters/air_special_28.webp?v=2f5e8f813586","earth_special_28":"miniapp_preview/assets/monsters/earth_special_28.webp?v=2f5e8f813586","water_special_28":"miniapp_preview/assets/monsters/water_special_28.webp?v=2f5e8f813586","fire_special_29":"miniapp_preview/assets/monsters/fire_special_29.webp?v=2f5e8f813586","air_special_29":"miniapp_preview/assets/monsters/air_special_29.webp?v=2f5e8f813586","earth_special_29":"miniapp_preview/assets/monsters/earth_special_29.webp?v=2f5e8f813586","water_special_29":"miniapp_preview/assets/monsters/water_special_29.webp?v=2f5e8f813586","fire_special_30":"miniapp_preview/assets/monsters/fire_special_30.webp?v=2f5e8f813586","air_special_30":"miniapp_preview/assets/monsters/air_special_30.webp?v=2f5e8f813586","earth_special_30":"miniapp_preview/assets/monsters/earth_special_30.webp?v=2f5e8f813586","water_special_30":"miniapp_preview/assets/monsters/water_special_30.webp?v=2f5e8f813586","fire_special_31":"miniapp_preview/assets/monsters/fire_special_31.webp?v=2f5e8f813586","air_special_31":"miniapp_preview/assets/monsters/air_special_31.webp?v=2f5e8f813586","earth_special_31":"miniapp_preview/assets/monsters/earth_special_31.webp?v=2f5e8f813586","water_special_31":"miniapp_preview/assets/monsters/water_special_31.webp?v=2f5e8f813586","fire_special_32":"miniapp_preview/assets/monsters/fire_special_32.webp?v=2f5e8f813586","air_special_32":"miniapp_preview/assets/monsters/air_special_32.webp?v=2f5e8f813586","earth_special_32":"miniapp_preview/assets/monsters/earth_special_32.webp?v=2f5e8f813586","water_special_32":"miniapp_preview/assets/monsters/water_special_32.webp?v=2f5e8f813586"};
+window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_spark.webp?v=bd05757c8036","fire_crab":"miniapp_preview/assets/monsters/fire_crab.webp?v=bd05757c8036","fire_demon":"miniapp_preview/assets/monsters/fire_demon.webp?v=bd05757c8036","fire_dragon":"miniapp_preview/assets/monsters/fire_dragon.webp?v=bd05757c8036","air_spirit":"miniapp_preview/assets/monsters/air_spirit.webp?v=bd05757c8036","air_storm":"miniapp_preview/assets/monsters/air_storm.webp?v=bd05757c8036","air_griffin":"miniapp_preview/assets/monsters/air_griffin.webp?v=bd05757c8036","air_dragon":"miniapp_preview/assets/monsters/air_dragon.webp?v=bd05757c8036","earth_golem":"miniapp_preview/assets/monsters/earth_golem.webp?v=bd05757c8036","earth_ent":"miniapp_preview/assets/monsters/earth_ent.webp?v=bd05757c8036","earth_worm":"miniapp_preview/assets/monsters/earth_worm.webp?v=bd05757c8036","earth_crystal":"miniapp_preview/assets/monsters/earth_crystal.webp?v=bd05757c8036","water_elemental":"miniapp_preview/assets/monsters/water_elemental.webp?v=bd05757c8036","water_octopus":"miniapp_preview/assets/monsters/water_octopus.webp?v=bd05757c8036","water_angler":"miniapp_preview/assets/monsters/water_angler.webp?v=bd05757c8036","water_dragon":"miniapp_preview/assets/monsters/water_dragon.webp?v=bd05757c8036","fire_special_02":"miniapp_preview/assets/monsters/fire_special_02.webp?v=bd05757c8036","air_special_02":"miniapp_preview/assets/monsters/air_special_02.webp?v=bd05757c8036","earth_special_02":"miniapp_preview/assets/monsters/earth_special_02.webp?v=bd05757c8036","water_special_02":"miniapp_preview/assets/monsters/water_special_02.webp?v=bd05757c8036","fire_special_03":"miniapp_preview/assets/monsters/fire_special_03.webp?v=bd05757c8036","air_special_03":"miniapp_preview/assets/monsters/air_special_03.webp?v=bd05757c8036","earth_special_03":"miniapp_preview/assets/monsters/earth_special_03.webp?v=bd05757c8036","water_special_03":"miniapp_preview/assets/monsters/water_special_03.webp?v=bd05757c8036","fire_special_04":"miniapp_preview/assets/monsters/fire_special_04.webp?v=bd05757c8036","air_special_04":"miniapp_preview/assets/monsters/air_special_04.webp?v=bd05757c8036","earth_special_04":"miniapp_preview/assets/monsters/earth_special_04.webp?v=bd05757c8036","water_special_04":"miniapp_preview/assets/monsters/water_special_04.webp?v=bd05757c8036","fire_special_05":"miniapp_preview/assets/monsters/fire_special_05.webp?v=bd05757c8036","air_special_05":"miniapp_preview/assets/monsters/air_special_05.webp?v=bd05757c8036","earth_special_05":"miniapp_preview/assets/monsters/earth_special_05.webp?v=bd05757c8036","water_special_05":"miniapp_preview/assets/monsters/water_special_05.webp?v=bd05757c8036","fire_special_06":"miniapp_preview/assets/monsters/fire_special_06.webp?v=bd05757c8036","air_special_06":"miniapp_preview/assets/monsters/air_special_06.webp?v=bd05757c8036","earth_special_06":"miniapp_preview/assets/monsters/earth_special_06.webp?v=bd05757c8036","water_special_06":"miniapp_preview/assets/monsters/water_special_06.webp?v=bd05757c8036","fire_special_07":"miniapp_preview/assets/monsters/fire_special_07.webp?v=bd05757c8036","air_special_07":"miniapp_preview/assets/monsters/air_special_07.webp?v=bd05757c8036","earth_special_07":"miniapp_preview/assets/monsters/earth_special_07.webp?v=bd05757c8036","water_special_07":"miniapp_preview/assets/monsters/water_special_07.webp?v=bd05757c8036","fire_special_08":"miniapp_preview/assets/monsters/fire_special_08.webp?v=bd05757c8036","air_special_08":"miniapp_preview/assets/monsters/air_special_08.webp?v=bd05757c8036","earth_special_08":"miniapp_preview/assets/monsters/earth_special_08.webp?v=bd05757c8036","water_special_08":"miniapp_preview/assets/monsters/water_special_08.webp?v=bd05757c8036","fire_special_09":"miniapp_preview/assets/monsters/fire_special_09.webp?v=bd05757c8036","air_special_09":"miniapp_preview/assets/monsters/air_special_09.webp?v=bd05757c8036","earth_special_09":"miniapp_preview/assets/monsters/earth_special_09.webp?v=bd05757c8036","water_special_09":"miniapp_preview/assets/monsters/water_special_09.webp?v=bd05757c8036","fire_special_10":"miniapp_preview/assets/monsters/fire_special_10.webp?v=bd05757c8036","air_special_10":"miniapp_preview/assets/monsters/air_special_10.webp?v=bd05757c8036","earth_special_10":"miniapp_preview/assets/monsters/earth_special_10.webp?v=bd05757c8036","water_special_10":"miniapp_preview/assets/monsters/water_special_10.webp?v=bd05757c8036","fire_special_11":"miniapp_preview/assets/monsters/fire_special_11.webp?v=bd05757c8036","air_special_11":"miniapp_preview/assets/monsters/air_special_11.webp?v=bd05757c8036","earth_special_11":"miniapp_preview/assets/monsters/earth_special_11.webp?v=bd05757c8036","water_special_11":"miniapp_preview/assets/monsters/water_special_11.webp?v=bd05757c8036","fire_special_12":"miniapp_preview/assets/monsters/fire_special_12.webp?v=bd05757c8036","air_special_12":"miniapp_preview/assets/monsters/air_special_12.webp?v=bd05757c8036","earth_special_12":"miniapp_preview/assets/monsters/earth_special_12.webp?v=bd05757c8036","water_special_12":"miniapp_preview/assets/monsters/water_special_12.webp?v=bd05757c8036","fire_special_13":"miniapp_preview/assets/monsters/fire_special_13.webp?v=bd05757c8036","air_special_13":"miniapp_preview/assets/monsters/air_special_13.webp?v=bd05757c8036","earth_special_13":"miniapp_preview/assets/monsters/earth_special_13.webp?v=bd05757c8036","water_special_13":"miniapp_preview/assets/monsters/water_special_13.webp?v=bd05757c8036","fire_special_14":"miniapp_preview/assets/monsters/fire_special_14.webp?v=bd05757c8036","air_special_14":"miniapp_preview/assets/monsters/air_special_14.webp?v=bd05757c8036","earth_special_14":"miniapp_preview/assets/monsters/earth_special_14.webp?v=bd05757c8036","water_special_14":"miniapp_preview/assets/monsters/water_special_14.webp?v=bd05757c8036","fire_special_15":"miniapp_preview/assets/monsters/fire_special_15.webp?v=bd05757c8036","air_special_15":"miniapp_preview/assets/monsters/air_special_15.webp?v=bd05757c8036","earth_special_15":"miniapp_preview/assets/monsters/earth_special_15.webp?v=bd05757c8036","water_special_15":"miniapp_preview/assets/monsters/water_special_15.webp?v=bd05757c8036","fire_special_16":"miniapp_preview/assets/monsters/fire_special_16.webp?v=bd05757c8036","air_special_16":"miniapp_preview/assets/monsters/air_special_16.webp?v=bd05757c8036","earth_special_16":"miniapp_preview/assets/monsters/earth_special_16.webp?v=bd05757c8036","water_special_16":"miniapp_preview/assets/monsters/water_special_16.webp?v=bd05757c8036","fire_special_17":"miniapp_preview/assets/monsters/fire_special_17.webp?v=bd05757c8036","air_special_17":"miniapp_preview/assets/monsters/air_special_17.webp?v=bd05757c8036","earth_special_17":"miniapp_preview/assets/monsters/earth_special_17.webp?v=bd05757c8036","water_special_17":"miniapp_preview/assets/monsters/water_special_17.webp?v=bd05757c8036","fire_special_18":"miniapp_preview/assets/monsters/fire_special_18.webp?v=bd05757c8036","air_special_18":"miniapp_preview/assets/monsters/air_special_18.webp?v=bd05757c8036","earth_special_18":"miniapp_preview/assets/monsters/earth_special_18.webp?v=bd05757c8036","water_special_18":"miniapp_preview/assets/monsters/water_special_18.webp?v=bd05757c8036","fire_special_19":"miniapp_preview/assets/monsters/fire_special_19.webp?v=bd05757c8036","air_special_19":"miniapp_preview/assets/monsters/air_special_19.webp?v=bd05757c8036","earth_special_19":"miniapp_preview/assets/monsters/earth_special_19.webp?v=bd05757c8036","water_special_19":"miniapp_preview/assets/monsters/water_special_19.webp?v=bd05757c8036","fire_special_20":"miniapp_preview/assets/monsters/fire_special_20.webp?v=bd05757c8036","air_special_20":"miniapp_preview/assets/monsters/air_special_20.webp?v=bd05757c8036","earth_special_20":"miniapp_preview/assets/monsters/earth_special_20.webp?v=bd05757c8036","water_special_20":"miniapp_preview/assets/monsters/water_special_20.webp?v=bd05757c8036","fire_special_21":"miniapp_preview/assets/monsters/fire_special_21.webp?v=bd05757c8036","air_special_21":"miniapp_preview/assets/monsters/air_special_21.webp?v=bd05757c8036","earth_special_21":"miniapp_preview/assets/monsters/earth_special_21.webp?v=bd05757c8036","water_special_21":"miniapp_preview/assets/monsters/water_special_21.webp?v=bd05757c8036","fire_special_22":"miniapp_preview/assets/monsters/fire_special_22.webp?v=bd05757c8036","air_special_22":"miniapp_preview/assets/monsters/air_special_22.webp?v=bd05757c8036","earth_special_22":"miniapp_preview/assets/monsters/earth_special_22.webp?v=bd05757c8036","water_special_22":"miniapp_preview/assets/monsters/water_special_22.webp?v=bd05757c8036","fire_special_23":"miniapp_preview/assets/monsters/fire_special_23.webp?v=bd05757c8036","air_special_23":"miniapp_preview/assets/monsters/air_special_23.webp?v=bd05757c8036","earth_special_23":"miniapp_preview/assets/monsters/earth_special_23.webp?v=bd05757c8036","water_special_23":"miniapp_preview/assets/monsters/water_special_23.webp?v=bd05757c8036","fire_special_24":"miniapp_preview/assets/monsters/fire_special_24.webp?v=bd05757c8036","air_special_24":"miniapp_preview/assets/monsters/air_special_24.webp?v=bd05757c8036","earth_special_24":"miniapp_preview/assets/monsters/earth_special_24.webp?v=bd05757c8036","water_special_24":"miniapp_preview/assets/monsters/water_special_24.webp?v=bd05757c8036","fire_special_25":"miniapp_preview/assets/monsters/fire_special_25.webp?v=bd05757c8036","air_special_25":"miniapp_preview/assets/monsters/air_special_25.webp?v=bd05757c8036","earth_special_25":"miniapp_preview/assets/monsters/earth_special_25.webp?v=bd05757c8036","water_special_25":"miniapp_preview/assets/monsters/water_special_25.webp?v=bd05757c8036","fire_special_26":"miniapp_preview/assets/monsters/fire_special_26.webp?v=bd05757c8036","air_special_26":"miniapp_preview/assets/monsters/air_special_26.webp?v=bd05757c8036","earth_special_26":"miniapp_preview/assets/monsters/earth_special_26.webp?v=bd05757c8036","water_special_26":"miniapp_preview/assets/monsters/water_special_26.webp?v=bd05757c8036","fire_special_27":"miniapp_preview/assets/monsters/fire_special_27.webp?v=bd05757c8036","air_special_27":"miniapp_preview/assets/monsters/air_special_27.webp?v=bd05757c8036","earth_special_27":"miniapp_preview/assets/monsters/earth_special_27.webp?v=bd05757c8036","water_special_27":"miniapp_preview/assets/monsters/water_special_27.webp?v=bd05757c8036","fire_special_28":"miniapp_preview/assets/monsters/fire_special_28.webp?v=bd05757c8036","air_special_28":"miniapp_preview/assets/monsters/air_special_28.webp?v=bd05757c8036","earth_special_28":"miniapp_preview/assets/monsters/earth_special_28.webp?v=bd05757c8036","water_special_28":"miniapp_preview/assets/monsters/water_special_28.webp?v=bd05757c8036","fire_special_29":"miniapp_preview/assets/monsters/fire_special_29.webp?v=bd05757c8036","air_special_29":"miniapp_preview/assets/monsters/air_special_29.webp?v=bd05757c8036","earth_special_29":"miniapp_preview/assets/monsters/earth_special_29.webp?v=bd05757c8036","water_special_29":"miniapp_preview/assets/monsters/water_special_29.webp?v=bd05757c8036","fire_special_30":"miniapp_preview/assets/monsters/fire_special_30.webp?v=bd05757c8036","air_special_30":"miniapp_preview/assets/monsters/air_special_30.webp?v=bd05757c8036","earth_special_30":"miniapp_preview/assets/monsters/earth_special_30.webp?v=bd05757c8036","water_special_30":"miniapp_preview/assets/monsters/water_special_30.webp?v=bd05757c8036","fire_special_31":"miniapp_preview/assets/monsters/fire_special_31.webp?v=bd05757c8036","air_special_31":"miniapp_preview/assets/monsters/air_special_31.webp?v=bd05757c8036","earth_special_31":"miniapp_preview/assets/monsters/earth_special_31.webp?v=bd05757c8036","water_special_31":"miniapp_preview/assets/monsters/water_special_31.webp?v=bd05757c8036","fire_special_32":"miniapp_preview/assets/monsters/fire_special_32.webp?v=bd05757c8036","air_special_32":"miniapp_preview/assets/monsters/air_special_32.webp?v=bd05757c8036","earth_special_32":"miniapp_preview/assets/monsters/earth_special_32.webp?v=bd05757c8036","water_special_32":"miniapp_preview/assets/monsters/water_special_32.webp?v=bd05757c8036"};
 (function(){
       if (new URLSearchParams(location.search).get('pilot-demo') !== '1') return;
       try {
@@ -7862,6 +7879,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       '#feedback-cats [data-fb-cat="idea"]': { text: "💡 Idea" },
       '#feedback-cats [data-fb-cat="review"]': { text: "⭐ Review" },
       '#feedback-cats [data-fb-cat="other"]': { text: "💬 Other" },
+      "#feedback-attach-btn": { text: "📎 Attach screenshot or video" },
+      "#feedback-file-clear": { aria: "Remove attachment" },
       "#feedback-close-btn": { text: "Close" },
       "#feedback-send-btn": { text: "Send" },
       "#picker-display-fieldset legend": { text: "Display · this profile only" },
@@ -7987,6 +8006,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       "#menu-help .menu-tile-label": { text: "Guide" },
       "#menu-updates": { title: "What's new & update history" },
       "#menu-updates .menu-tile-label": { text: "What's New" },
+      "#menu-feedback": { title: "Send feedback, screenshot, or video" },
+      "#menu-feedback .menu-tile-label": { text: "Feedback" },
       "#menu-close": { text: "Close Menu" },
       ".menu-info-details > summary": { text: "About Raid & Saves" },
       ".menu-info-body .raid-theme-hint": { text: "Location is locked at run start — it stays fixed until this raid ends. Pick another in the Garage before a new run." },
@@ -8518,6 +8539,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       Changeling: 'Your pilot’s nemesis ("Tactician"): its teleport refreshes the board with NO SWORDS — enemies stay, while your stockpiled coins and potions vanish!'
     },
     UPDATES: {
+      71: '<b>Screenshots & videos in Feedback + clean Android status-bar spacing!<\/b> You can now attach a screenshot (up to 10 MB) or video (up to 20 MB) to any in-game bug report or review, and a quick "Feedback" tile was added right inside the Pause menu during battle. On Android APK, system bar and notch insets now cleanly keep the top skill slots and controls below the status bar.',
       70: "<b>Android APK foundation & in-game Feedback!<\/b> You can now send bug reports, ideas, or reviews straight from Garage Settings — even without Telegram in Android guest mode. This release also adds the native Android app project with two build flavors (direct APK with auto-updates & RuStore-ready build), incremental Web-OTA updates, and automatic guest-to-Telegram progress merging.",
       69: '<b>Mortal enemies now warn you directly on their card!<\/b> If a special enemy is your current pilot’s nemesis (like Unstable against Mage / Tactician), tapping it now highlights the real penalty in red — e.g. Mage’s Unstable honestly warns that its teleport leaves a room with NO SWORDS instead of claiming "no enemies". Your pilot’s nemesis is also flagged in the live combat cheatsheet.',
       68: "<b>Your active runs now travel across devices!<\/b> Start a raid in Telegram on your phone and pick up the exact same turn in AyuGram or on desktop — active saves for all three modes now sync through the cloud automatically (and if you lose signal on the subway, you can keep playing offline and everything catches up the moment you reconnect). Plus, we added a language toggle right to the /raid launch card and fixed English translation for shop gear carried over from older Russian saves.",
@@ -9211,9 +9233,16 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       fbPlaceholderContact: "Contact for reply (optional: email or forum nickname)",
       fbTooShort: "Please write at least 5 characters.",
       fbSending: "Sending…",
+      fbSendingMedia: "Uploading attachment & sending…",
       fbSentOk: "Thank you! Report #{id} sent to the developer.",
       fbRateLimit: "Too many messages — please wait a few minutes.",
-      fbSendFail: "Could not send feedback. Check your internet connection."
+      fbSendFail: "Could not send feedback. Check your internet connection.",
+      fbFileUnsupported: "Only images (screenshots) and videos are supported.",
+      fbPhotoTooLarge: "Screenshot is too large (max 10 MB).",
+      fbVideoTooLarge: "Video is too large (max 20 MB).",
+      fbFileTooLarge: "File is too large (photos up to 10 MB, videos up to 20 MB).",
+      fbUnitMb: "MB",
+      fbUnitKb: "KB"
     }
   };
 
@@ -9660,6 +9689,20 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
   function initFeedbackModal() {
     el("picker-feedback-btn")?.addEventListener("click", () => {
       openFeedbackModal();
+    });
+    el("menu-feedback")?.addEventListener("click", () => {
+      el("menu-modal")?.classList.remove("show");
+      openFeedbackModal();
+    });
+    el("feedback-attach-btn")?.addEventListener("click", () => {
+      el("feedback-file-input")?.click();
+    });
+    el("feedback-file-input")?.addEventListener("change", (e) => {
+      const file = e.target?.files?.[0] || null;
+      setFeedbackAttachmentFile(file);
+    });
+    el("feedback-file-clear")?.addEventListener("click", () => {
+      clearFeedbackAttachment();
     });
     el("feedback-close-btn")?.addEventListener("click", () => {
       closeFeedbackModal();
@@ -10471,6 +10514,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     handleAndroidBack,
     openFeedbackModal,
     closeFeedbackModal,
+    setFeedbackAttachmentFile,
+    clearFeedbackAttachment,
     submitInAppFeedback,
     getLang,
     setLanguage,
@@ -14585,8 +14630,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     return start + '<circle cx="24" cy="24" r="17" fill="#607c73"/><path d="m14 19 7 2-3 7-6-2m22-7-7 2 3 7 6-2M20 34h8" stroke="#142826" stroke-width="3" fill="none"/>' + end;
   }
   var ORB_ELEMENT_ORDER = ["fire", "air", "earth", "water"];
-  var PHYLACTERY_IMAGE = "miniapp_preview/assets/lich_phylactery.webp?v=2f5e8f813586";
-  var TROPHY_IMAGE = "miniapp_preview/assets/raid_trophy.webp?v=2f5e8f813586";
+  var PHYLACTERY_IMAGE = "miniapp_preview/assets/lich_phylactery.webp?v=bd05757c8036";
+  var TROPHY_IMAGE = "miniapp_preview/assets/raid_trophy.webp?v=bd05757c8036";
   var ORB_ELEMENT_LOOKS = [
     { state: "fire", rgb: "249 111 65", light: "#ffd9a4", mid: "#a4492c", dark: "#361b22" },
     { state: "gas", rgb: "177 222 241", light: "#e8faff", mid: "#537c91", dark: "#172b42" },
@@ -17427,21 +17472,23 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     } catch (e) {
     }
   }
-  async function cloudFetchJson(path, { method = "GET", body = null, authRequired = false, keepalive = false } = {}) {
+  async function cloudFetchJson(path, { method = "GET", body = null, authRequired = false, keepalive = false, timeoutMs = 0 } = {}) {
     const base = resolveCloudApiUrl();
     if (!base || typeof fetch !== "function") return { ok: false, error: "disabled" };
     const authHeader = getCloudAuthHeader();
     if (authRequired && !authHeader) return { ok: false, error: "no_auth" };
+    const isFormData = typeof FormData === "function" && body instanceof FormData;
     const headers = { Accept: "application/json" };
     if (authHeader) headers.Authorization = authHeader;
-    if (body !== null) headers["Content-Type"] = "application/json";
+    if (body !== null && !isFormData) headers["Content-Type"] = "application/json";
     const controller = !keepalive && typeof AbortController === "function" ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), 9e3) : null;
+    const effectiveTimeout = timeoutMs || (isFormData ? 45e3 : 9e3);
+    const timer = controller ? setTimeout(() => controller.abort(), effectiveTimeout) : null;
     try {
       const reqInit = {
         method,
         headers,
-        body: body !== null ? JSON.stringify(body) : void 0,
+        body: body !== null ? isFormData ? body : JSON.stringify(body) : void 0,
         signal: controller?.signal
       };
       if (keepalive) reqInit.keepalive = true;
@@ -18020,6 +18067,77 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     }
   }
   var FEEDBACK_CATEGORY = "bug";
+  var FEEDBACK_ATTACHMENT_FILE = null;
+  var MAX_FEEDBACK_IMAGE_BYTES = 10 * 1024 * 1024;
+  var MAX_FEEDBACK_VIDEO_BYTES = 20 * 1024 * 1024;
+  var FEEDBACK_IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|heic|heif)$/i;
+  var FEEDBACK_VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|3gp|mkv)$/i;
+  function classifyFeedbackFile(file) {
+    if (!file) return null;
+    const type = String(file.type || "").toLowerCase();
+    const name = String(file.name || "");
+    if (type.startsWith("image/") || FEEDBACK_IMAGE_EXT_RE.test(name)) return "photo";
+    if (type.startsWith("video/") || FEEDBACK_VIDEO_EXT_RE.test(name)) return "video";
+    return null;
+  }
+  function formatAttachmentSize(bytes) {
+    const n = Math.max(0, Number(bytes) || 0);
+    if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} ${tx("МБ", "fbUnitMb")}`;
+    return `${Math.max(1, Math.round(n / 1024))} ${tx("КБ", "fbUnitKb")}`;
+  }
+  function refreshFeedbackAttachmentUi() {
+    const chip = el("feedback-file-chip");
+    const nameEl = el("feedback-file-name");
+    if (!chip || !nameEl) return;
+    if (!FEEDBACK_ATTACHMENT_FILE) {
+      chip.hidden = true;
+      nameEl.textContent = "";
+      return;
+    }
+    const kind = classifyFeedbackFile(FEEDBACK_ATTACHMENT_FILE);
+    const icon = kind === "video" ? "🎬" : "🖼";
+    const fname = String(FEEDBACK_ATTACHMENT_FILE.name || (kind === "video" ? "video.mp4" : "screenshot.png"));
+    nameEl.textContent = `${icon} ${fname} · ${formatAttachmentSize(FEEDBACK_ATTACHMENT_FILE.size)}`;
+    chip.hidden = false;
+  }
+  function clearFeedbackAttachment() {
+    FEEDBACK_ATTACHMENT_FILE = null;
+    const input = el("feedback-file-input");
+    if (input) try {
+      input.value = "";
+    } catch (e) {
+    }
+    refreshFeedbackAttachmentUi();
+  }
+  function setFeedbackAttachmentFile(file) {
+    const statusEl = el("feedback-status");
+    const showStatus = (msg) => {
+      if (statusEl) {
+        statusEl.textContent = msg;
+        statusEl.hidden = !msg;
+      }
+    };
+    if (!file) {
+      clearFeedbackAttachment();
+      return { ok: true };
+    }
+    const kind = classifyFeedbackFile(file);
+    if (!kind) {
+      clearFeedbackAttachment();
+      showStatus(tx("Поддерживаются только изображения (скриншоты) и видео.", "fbFileUnsupported"));
+      return { ok: false, error: "unsupported_attachment_type" };
+    }
+    const maxBytes = kind === "photo" ? MAX_FEEDBACK_IMAGE_BYTES : MAX_FEEDBACK_VIDEO_BYTES;
+    if ((Number(file.size) || 0) > maxBytes) {
+      clearFeedbackAttachment();
+      showStatus(kind === "photo" ? tx("Скриншот слишком большой (максимум 10 МБ).", "fbPhotoTooLarge") : tx("Видео слишком большое (максимум 20 МБ).", "fbVideoTooLarge"));
+      return { ok: false, error: "attachment_too_large" };
+    }
+    FEEDBACK_ATTACHMENT_FILE = file;
+    showStatus("");
+    refreshFeedbackAttachmentUi();
+    return { ok: true, kind };
+  }
   function isFeedbackModalOpen() {
     const m = el("feedback-modal");
     return !!(m && !m.hidden && m.classList.contains("show"));
@@ -18032,6 +18150,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       contact.placeholder = tx("Контакт для ответа (необязательно: почта или ник 4PDA)", "fbPlaceholderContact");
       contact.hidden = hasCloudAuth();
     }
+    refreshFeedbackAttachmentUi();
   }
   function openFeedbackModal() {
     const m = el("feedback-modal");
@@ -18095,29 +18214,49 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       }
     })();
     const platform = isAndroidApp() ? flavor ? `android-${flavor}` : "android" : getTelegramInitData() ? "telegram" : "web";
+    const contactVal = String(contactEl?.value || "").trim().slice(0, 80);
     if (sendBtn) sendBtn.disabled = true;
-    showStatus(tx("Отправляем…", "fbSending"));
+    showStatus(FEEDBACK_ATTACHMENT_FILE ? tx("Загружаем вложение и отправляем…", "fbSendingMedia") : tx("Отправляем…", "fbSending"));
     try {
-      const res = await cloudFetchJson("/api/raid/feedback", {
-        method: "POST",
-        authRequired: false,
-        body: {
+      let bodyPayload;
+      if (FEEDBACK_ATTACHMENT_FILE && typeof FormData === "function") {
+        const fd = new FormData();
+        fd.append("category", FEEDBACK_CATEGORY);
+        fd.append("text", text);
+        fd.append("contact", contactVal);
+        fd.append("build_id", buildId);
+        fd.append("device_label", deviceLabel);
+        fd.append("platform", platform);
+        fd.append("file", FEEDBACK_ATTACHMENT_FILE, FEEDBACK_ATTACHMENT_FILE.name || "attachment");
+        bodyPayload = fd;
+      } else {
+        bodyPayload = {
           category: FEEDBACK_CATEGORY,
           text,
-          contact: String(contactEl?.value || "").trim().slice(0, 80),
+          contact: contactVal,
           build_id: buildId,
           device_label: deviceLabel,
           platform
-        }
+        };
+      }
+      const res = await cloudFetchJson("/api/raid/feedback", {
+        method: "POST",
+        authRequired: false,
+        body: bodyPayload
       });
       if (res.ok) {
         if (ta) ta.value = "";
+        clearFeedbackAttachment();
         showStatus(tx("Спасибо! Отзыв #{id} отправлен разработчику.", "fbSentOk", { id: res.feedback_id || "" }));
         flash(tx("Спасибо! Отзыв #{id} отправлен разработчику.", "fbSentOk", { id: res.feedback_id || "" }));
         return res;
       }
       if (res.status === 429) {
         showStatus(tx("Слишком частая отправка — подожди пару минут.", "fbRateLimit"));
+      } else if (res.status === 413 || res.error === "attachment_too_large") {
+        showStatus(tx("Файл слишком большой (фото до 10 МБ, видео до 20 МБ).", "fbFileTooLarge"));
+      } else if (res.error === "unsupported_attachment_type") {
+        showStatus(tx("Поддерживаются только изображения (скриншоты) и видео.", "fbFileUnsupported"));
       } else {
         showStatus(tx("Не удалось отправить отзыв. Проверь подключение к интернету.", "fbSendFail"));
       }

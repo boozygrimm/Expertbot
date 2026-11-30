@@ -80,21 +80,23 @@ export function writeCloudQueue(queue) {
     }));
   } catch (e) {}
 }
-export async function cloudFetchJson(path, { method = 'GET', body = null, authRequired = false, keepalive = false } = {}) {
+export async function cloudFetchJson(path, { method = 'GET', body = null, authRequired = false, keepalive = false, timeoutMs = 0 } = {}) {
   const base = resolveCloudApiUrl();
   if (!base || typeof fetch !== 'function') return { ok: false, error: 'disabled' };
   const authHeader = getCloudAuthHeader();
   if (authRequired && !authHeader) return { ok: false, error: 'no_auth' };
+  const isFormData = typeof FormData === 'function' && body instanceof FormData;
   const headers = { Accept: 'application/json' };
   if (authHeader) headers.Authorization = authHeader;
-  if (body !== null) headers['Content-Type'] = 'application/json';
+  if (body !== null && !isFormData) headers['Content-Type'] = 'application/json';
   const controller = !keepalive && typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), 9000) : null;
+  const effectiveTimeout = timeoutMs || (isFormData ? 45000 : 9000);
+  const timer = controller ? setTimeout(() => controller.abort(), effectiveTimeout) : null;
   try {
     const reqInit = {
       method,
       headers,
-      body: body !== null ? JSON.stringify(body) : undefined,
+      body: body !== null ? (isFormData ? body : JSON.stringify(body)) : undefined,
       signal: controller?.signal,
     };
     if (keepalive) reqInit.keepalive = true;
@@ -633,6 +635,69 @@ export function triggerAndroidOtaAction() {
 
 // --- In-game Feedback Modal (works with OR without Telegram) ---------------
 let FEEDBACK_CATEGORY = 'bug';
+let FEEDBACK_ATTACHMENT_FILE = null;
+const MAX_FEEDBACK_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_FEEDBACK_VIDEO_BYTES = 20 * 1024 * 1024;
+const FEEDBACK_IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif|heic|heif)$/i;
+const FEEDBACK_VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|3gp|mkv)$/i;
+
+function classifyFeedbackFile(file) {
+  if (!file) return null;
+  const type = String(file.type || '').toLowerCase();
+  const name = String(file.name || '');
+  if (type.startsWith('image/') || FEEDBACK_IMAGE_EXT_RE.test(name)) return 'photo';
+  if (type.startsWith('video/') || FEEDBACK_VIDEO_EXT_RE.test(name)) return 'video';
+  return null;
+}
+function formatAttachmentSize(bytes) {
+  const n = Math.max(0, Number(bytes) || 0);
+  if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} ${tx('МБ', 'fbUnitMb')}`;
+  return `${Math.max(1, Math.round(n / 1024))} ${tx('КБ', 'fbUnitKb')}`;
+}
+export function refreshFeedbackAttachmentUi() {
+  const chip = el('feedback-file-chip');
+  const nameEl = el('feedback-file-name');
+  if (!chip || !nameEl) return;
+  if (!FEEDBACK_ATTACHMENT_FILE) {
+    chip.hidden = true;
+    nameEl.textContent = '';
+    return;
+  }
+  const kind = classifyFeedbackFile(FEEDBACK_ATTACHMENT_FILE);
+  const icon = kind === 'video' ? '🎬' : '🖼';
+  const fname = String(FEEDBACK_ATTACHMENT_FILE.name || (kind === 'video' ? 'video.mp4' : 'screenshot.png'));
+  nameEl.textContent = `${icon} ${fname} · ${formatAttachmentSize(FEEDBACK_ATTACHMENT_FILE.size)}`;
+  chip.hidden = false;
+}
+export function clearFeedbackAttachment() {
+  FEEDBACK_ATTACHMENT_FILE = null;
+  const input = el('feedback-file-input');
+  if (input) try { input.value = ''; } catch (e) {}
+  refreshFeedbackAttachmentUi();
+}
+export function setFeedbackAttachmentFile(file) {
+  const statusEl = el('feedback-status');
+  const showStatus = msg => { if (statusEl) { statusEl.textContent = msg; statusEl.hidden = !msg; } };
+  if (!file) { clearFeedbackAttachment(); return { ok: true }; }
+  const kind = classifyFeedbackFile(file);
+  if (!kind) {
+    clearFeedbackAttachment();
+    showStatus(tx('Поддерживаются только изображения (скриншоты) и видео.', 'fbFileUnsupported'));
+    return { ok: false, error: 'unsupported_attachment_type' };
+  }
+  const maxBytes = kind === 'photo' ? MAX_FEEDBACK_IMAGE_BYTES : MAX_FEEDBACK_VIDEO_BYTES;
+  if ((Number(file.size) || 0) > maxBytes) {
+    clearFeedbackAttachment();
+    showStatus(kind === 'photo'
+      ? tx('Скриншот слишком большой (максимум 10 МБ).', 'fbPhotoTooLarge')
+      : tx('Видео слишком большое (максимум 20 МБ).', 'fbVideoTooLarge'));
+    return { ok: false, error: 'attachment_too_large' };
+  }
+  FEEDBACK_ATTACHMENT_FILE = file;
+  showStatus('');
+  refreshFeedbackAttachmentUi();
+  return { ok: true, kind };
+}
 export function isFeedbackModalOpen() {
   const m = el('feedback-modal');
   return !!(m && !m.hidden && m.classList.contains('show'));
@@ -645,6 +710,7 @@ export function syncFeedbackPlaceholders() {
     contact.placeholder = tx('Контакт для ответа (необязательно: почта или ник 4PDA)', 'fbPlaceholderContact');
     contact.hidden = hasCloudAuth();
   }
+  refreshFeedbackAttachmentUi();
 }
 export function openFeedbackModal() {
   const m = el('feedback-modal');
@@ -692,29 +758,51 @@ export async function submitInAppFeedback() {
     try { return String(window.RaidAndroid?.getFlavor?.() || '').slice(0, 16); } catch (e) { return ''; }
   })();
   const platform = isAndroidApp() ? (flavor ? `android-${flavor}` : 'android') : (getTelegramInitData() ? 'telegram' : 'web');
+  const contactVal = String(contactEl?.value || '').trim().slice(0, 80);
   if (sendBtn) sendBtn.disabled = true;
-  showStatus(tx('Отправляем…', 'fbSending'));
+  showStatus(FEEDBACK_ATTACHMENT_FILE
+    ? tx('Загружаем вложение и отправляем…', 'fbSendingMedia')
+    : tx('Отправляем…', 'fbSending'));
   try {
-    const res = await cloudFetchJson('/api/raid/feedback', {
-      method: 'POST',
-      authRequired: false,
-      body: {
+    let bodyPayload;
+    if (FEEDBACK_ATTACHMENT_FILE && typeof FormData === 'function') {
+      const fd = new FormData();
+      fd.append('category', FEEDBACK_CATEGORY);
+      fd.append('text', text);
+      fd.append('contact', contactVal);
+      fd.append('build_id', buildId);
+      fd.append('device_label', deviceLabel);
+      fd.append('platform', platform);
+      fd.append('file', FEEDBACK_ATTACHMENT_FILE, FEEDBACK_ATTACHMENT_FILE.name || 'attachment');
+      bodyPayload = fd;
+    } else {
+      bodyPayload = {
         category: FEEDBACK_CATEGORY,
         text,
-        contact: String(contactEl?.value || '').trim().slice(0, 80),
+        contact: contactVal,
         build_id: buildId,
         device_label: deviceLabel,
         platform,
-      },
+      };
+    }
+    const res = await cloudFetchJson('/api/raid/feedback', {
+      method: 'POST',
+      authRequired: false,
+      body: bodyPayload,
     });
     if (res.ok) {
       if (ta) ta.value = '';
+      clearFeedbackAttachment();
       showStatus(tx('Спасибо! Отзыв #{id} отправлен разработчику.', 'fbSentOk', { id: res.feedback_id || '' }));
       flash(tx('Спасибо! Отзыв #{id} отправлен разработчику.', 'fbSentOk', { id: res.feedback_id || '' }));
       return res;
     }
     if (res.status === 429) {
       showStatus(tx('Слишком частая отправка — подожди пару минут.', 'fbRateLimit'));
+    } else if (res.status === 413 || res.error === 'attachment_too_large') {
+      showStatus(tx('Файл слишком большой (фото до 10 МБ, видео до 20 МБ).', 'fbFileTooLarge'));
+    } else if (res.error === 'unsupported_attachment_type') {
+      showStatus(tx('Поддерживаются только изображения (скриншоты) и видео.', 'fbFileUnsupported'));
     } else {
       showStatus(tx('Не удалось отправить отзыв. Проверь подключение к интернету.', 'fbSendFail'));
     }
