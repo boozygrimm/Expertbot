@@ -2439,6 +2439,11 @@ export function telegramNotice(text) {
 }
 export function telegramLayer(id) { return !!el(id)?.classList.contains('show'); }
 export function syncTelegramChrome() {
+  const close = el('menu-close');
+  if (close) {
+    if (TELEGRAM_APP) close.textContent = tx('Закрыть Mini App', 'tgCloseBtn');
+    else if (isAndroidApp()) close.textContent = tx('Закрыть приложение', 'androidCloseBtn');
+  }
   if (!TELEGRAM_APP) return;
   const exit = el('gameover-close'); if (exit) exit.hidden = false; // also a late SDK connection
   const live = !!S && !S.over;
@@ -2457,7 +2462,7 @@ export function cancelTelegramExit(focus = true) {
   if (focus) previous?.focus?.focus();
 }
 export function requestTelegramClose(discard = false) {
-  if (!TELEGRAM_APP) return false;
+  if (!TELEGRAM_APP && !isAndroidApp()) return false;
   closeGameSettings(false);
   closeRetune(false);
   cancelPointerGesture();

@@ -504,6 +504,7 @@ export function initAndroidBridge() {
   };
   refreshAndroidAccountUi();
   applyAndroidOtaState();
+  syncTelegramChrome();
   if (hasCloudAuth()) scheduleCloudInitialSync();
 }
 
@@ -677,7 +678,7 @@ export function init() {
     menuModal.addEventListener('keydown', event => {
       if (event.key === 'Escape' && menuModal.classList.contains('show')) { event.preventDefault(); hide(); el('menu-btn')?.focus(); }
     });
-    const close = qs('#menu-close'); if (close) close.addEventListener('click', () => { if (TELEGRAM_APP) requestTelegramClose(); else hide(); });
+    const close = qs('#menu-close'); if (close) close.addEventListener('click', () => { if (TELEGRAM_APP || isAndroidApp()) requestTelegramClose(); else hide(); });
     const classes = el('menu-classes'); if (classes) classes.addEventListener('click', () => {
       if (S?.resolving || S?.pendingModal) { flash(tx('Сначала заверши ход и выбор наград', 'finishTurnFirst')); return; }
       if (S) { saveRun(); flushActiveRunOnExit({ keepalive: false }); }

@@ -737,6 +737,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    72: '<b>Android polish: Feedback on top of Garage, "Close App" button & extra breathing room below the status bar!</b> Fixed the Feedback modal appearing behind the Garage overlay, added extra top padding in Android battle and Garage views so buttons sit comfortably away from the notification shade, and replaced "Close Menu" with "Close App" (with automatic run saving) in the Android Pause menu.',
     71: '<b>Screenshots & videos in Feedback + clean Android status-bar spacing!</b> You can now attach a screenshot (up to 10 MB) or video (up to 20 MB) to any in-game bug report or review, and a quick "Feedback" tile was added right inside the Pause menu during battle. On Android APK, system bar and notch insets now cleanly keep the top skill slots and controls below the status bar.',
     70: '<b>Android APK foundation & in-game Feedback!</b> You can now send bug reports, ideas, or reviews straight from Garage Settings — even without Telegram in Android guest mode. This release also adds the native Android app project with two build flavors (direct APK with auto-updates & RuStore-ready build), incremental Web-OTA updates, and automatic guest-to-Telegram progress merging.',
     69: '<b>Mortal enemies now warn you directly on their card!</b> If a special enemy is your current pilot’s nemesis (like Unstable against Mage / Tactician), tapping it now highlights the real penalty in red — e.g. Mage’s Unstable honestly warns that its teleport leaves a room with NO SWORDS instead of claiming "no enemies". Your pilot’s nemesis is also flagged in the live combat cheatsheet.',
@@ -1442,6 +1443,7 @@ export const LOCALE_EN = {
     androidOtaWebBtn: 'Update now',
     androidOtaApkReady: 'New Android app version ({version}) is available',
     androidOtaApkBtn: 'Install APK',
+    androidCloseBtn: 'Close App',
     lbGuestNotice: 'Guest mode (read-only). Sign in with Telegram in Settings to submit your scores to the global leaderboard.',
     fbPlaceholderText: 'Describe a bug, idea, or impression (at least 5 characters)…',
     fbPlaceholderContact: 'Contact for reply (optional: email or forum nickname)',

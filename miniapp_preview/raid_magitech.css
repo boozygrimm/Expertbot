@@ -1122,6 +1122,7 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .lb-guest-banner { margin: 0 0 10px; padding: 8px 10px; border: 1px solid rgba(226, 179, 98, 0.35); border-radius: 8px; background: rgba(34, 24, 52, 0.72); color: #e9ddb8; font-size: 12px; line-height: 1.35; }
 .feedback-entry-row { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.1); display: flex; justify-content: flex-start; }
 .feedback-open-btn { width: 100%; }
+.feedback-modal { z-index: 170; }
 .feedback-card { max-width: 420px; width: min(92vw, 420px); }
 .feedback-body { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 12px; }
 .feedback-cats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
@@ -1957,8 +1958,8 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .picker-visual-panel p { margin:5px 0 0; color:#b9c8b8; font-size:10px; line-height:1.4; }
 .class-picker:not(.region-mode-open) .picker-main > #picker-resume-section:not([hidden]) {
   order:5; flex:1 1 auto; min-height:0; width:100%;
-  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
-  padding:2px 0 4px;
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:6px;
+  padding:8px 0 4px;
 }
 .picker-resume-heading {
   display:flex; align-items:center; justify-content:center; gap:11px;
@@ -1977,7 +1978,7 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
   letter-spacing:.05em; text-shadow:0 2px 12px #000e, 0 0 14px rgba(235,200,110,.34);
 }
 .class-picker:not(.region-mode-open) #picker-resume-bar:not([hidden]) {
-  --resume-card-h: clamp(144px, 23vh, 206px);
+  --resume-card-h: clamp(134px, 20.5vh, 190px);
   flex:none; width:min(98%,448px); margin:0 auto;
   display:flex; align-items:flex-end; justify-content:center; gap:clamp(8px, 2.6vw, 18px);
 }
@@ -2077,7 +2078,7 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
   vertical-align: middle;
 }
 .class-picker:not(.region-mode-open) .picker-main > #picker-grid {
-  order:4; flex:none; min-height:0; height:clamp(228px,41vh,410px); max-height:46vh; overflow:hidden;
+  order:4; flex:none; min-height:0; height:clamp(216px,37vh,372px); max-height:42vh; overflow:hidden;
   display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); align-content:stretch; gap:7px; padding:2px;
 }
 .class-picker:not(.region-mode-open) .picker-class { min-width:0; min-height:0; }
@@ -2679,6 +2680,12 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 /* Compact unified combat top bar: 4 skill slots in place of removed titles + 3 styled round medallions */
 .shell {
   padding-top: 8px;
+}
+html.android-app .shell {
+  padding-top: 28px;
+}
+html.android-app .class-picker {
+  padding-top: 24px;
 }
 .brand {
   display: flex;
@@ -3878,13 +3885,13 @@ html[data-raid-idle="1"] .mech-portrait-ring {
 }
 .guide-preview-bar {
   width: 100%;
-  min-height: 26px;
-  padding: 4px 10px;
-  border-radius: 999px;
+  min-height: 44px;
+  padding: 5px 10px;
+  border-radius: 14px;
   background: rgba(8, 16, 24, 0.78);
   border: 1px solid rgba(244, 208, 120, 0.34);
   color: #ffe39c;
-  font: 700 11.5px/1.25 system-ui, sans-serif;
+  font: 700 11.5px/1.28 system-ui, sans-serif;
   text-align: center;
   display: flex;
   align-items: center;
@@ -4048,6 +4055,7 @@ html[data-raid-idle="1"] .mech-portrait-ring {
 }
 .guide-caption {
   width: 100%;
+  min-height: 82px;
   text-align: center;
 }
 .guide-caption h4 {
@@ -5479,8 +5487,8 @@ html[data-raid-motion="off"] .guide-tile {
 
 /* Primary 3-tab switcher */
 .history-tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  align-items: stretch;
   gap: 3px;
   padding: 3px;
   border-radius: 12px;
@@ -5488,8 +5496,9 @@ html[data-raid-motion="off"] .guide-tile {
   background: rgba(5, 16, 17, 0.88);
 }
 .history-tab {
+  flex: 1 0 auto;
   min-height: 32px;
-  padding: 5px 3px;
+  padding: 5px 6px;
   border: 1px solid transparent;
   border-radius: 9px;
   background: transparent;
@@ -5501,7 +5510,6 @@ html[data-raid-motion="off"] .guide-tile {
   justify-content: center;
   gap: 3px;
   white-space: nowrap;
-  overflow: hidden;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 .history-tab-ico {
