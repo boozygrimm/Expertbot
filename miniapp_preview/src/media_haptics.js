@@ -55,6 +55,15 @@ export function emitHaptic(kind) {
   const profile = HAPTIC_PROFILES[kind] || HAPTIC_PROFILES.confirmation;
   let delivered = false;
   try {
+    if (window.RaidAndroid && typeof window.RaidAndroid.haptic === 'function') {
+      const [api, arg] = profile.tg;
+      const androidKind = api === 'selection' ? 'selection' : `${api}_${arg || 'light'}`;
+      window.RaidAndroid.haptic(androidKind);
+      delivered = true;
+    }
+  } catch (ignored) {}
+  if (delivered) return;
+  try {
     const feedback = window.Telegram?.WebApp?.HapticFeedback;
     if (feedback) {
       const [api, arg] = profile.tg;

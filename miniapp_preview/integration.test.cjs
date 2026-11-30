@@ -5871,5 +5871,151 @@ test('magitech #69: mortal-enemy modal warns Mage/Tactician about Unstable no-sw
   } finally { bMage.dom.window.close(); }
 });
 
+test('magitech Android bridge: guest mode, Telegram deep-link login with auto-merge, Web-OTA banner, Back and logout', async () => {
+  let storedToken = '';
+  let storedUserJson = '';
+  let openedUrl = '';
+  let otaApplied = 0;
+  const haptics = [];
+  const fetchCalls = [];
+  let pollApproved = false;
+
+  const b = await openMagitech({
+    start: false,
+    url: 'https://appassets.androidplatform.net/lunapark-raid-magitech.html?android=1&api=https://cloud.example',
+    saved: {
+      'raid:magitech:classLevels': JSON.stringify({ mage: 3 }),
+    },
+    setup: win => {
+      win.RaidAndroid = {
+        getAuthToken: () => storedToken,
+        getUserJson: () => storedUserJson,
+        getDeviceLabel: () => 'Pixel 8 · Android 14',
+        getOtaStatusJson: () => '',
+        setAuthSession: (tok, userJson) => { storedToken = tok; storedUserJson = userJson; },
+        clearAuthSession: () => { storedToken = ''; storedUserJson = ''; },
+        openExternalUrl: url => { openedUrl = url; },
+        applyOtaUpdate: () => { otaApplied += 1; },
+        haptic: kind => { haptics.push(kind); },
+        exitApp: () => {},
+      };
+      win.fetch = async (url, init = {}) => {
+        const path = new URL(url).pathname;
+        const body = init.body ? JSON.parse(init.body) : null;
+        fetchCalls.push({ path, method: init.method || 'GET', auth: init.headers?.Authorization || '', body });
+        if (path === '/api/raid/auth/start') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              nonce: 'nonce_test_1234567890abcdef',
+              poll_secret: 'secret_test_1234567890abcdef',
+              expires_in: 600,
+              bot_url: 'https://t.me/ExpertRaidBot?start=raid_apk_nonce_test_1234567890abcdef',
+            }),
+          };
+        }
+        if (path === '/api/raid/auth/poll') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => pollApproved
+              ? {
+                ok: true,
+                status: 'approved',
+                token: 'raid_app_test_token_1234567890abcdefghij',
+                user: { tg_id: 777, display_name: 'Андроид Герой', username: 'android_hero' },
+              }
+              : { ok: true, status: 'pending' },
+          };
+        }
+        if (path === '/api/raid/profile/sync') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              profile: {
+                class_levels: { mage: Math.max(3, body?.class_levels?.mage || 0), paladin: 5 },
+                achievements_progress: { '1': 100 },
+              },
+              backfill_imported: 0,
+            }),
+          };
+        }
+        if (path === '/api/raid/leaderboard') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              category: 1,
+              total_players: 1,
+              entries: [{ rank: 1, display_name: 'Лидер', class_id: 'mage', score: 9000, turn: 150, difficulty: 1, won: false, is_me: false }],
+              me: null,
+            }),
+          };
+        }
+        if (path === '/api/raid/auth/logout') {
+          return { ok: true, status: 200, json: async () => ({ ok: true, revoked: true }) };
+        }
+        return { ok: false, status: 404, json: async () => ({ ok: false, error: 'not_found' }) };
+      };
+    },
+  });
+  try {
+    const win = b.dom.window, doc = win.document, r = b.raid;
+
+    // 1. Guest mode shows account box & guest status
+    const box = doc.querySelector('#picker-android-account');
+    assert.equal(box.hidden, false, 'Android account box is visible in Android APK');
+    assert.match(doc.querySelector('#android-account-status').textContent, /Гостевой режим/);
+    assert.equal(doc.querySelector('#android-login-btn').hidden, false);
+    assert.equal(doc.querySelector('#android-logout-btn').hidden, true);
+    assert.equal(r.classLevelOf('mage'), 3, 'guest local mage level loaded');
+
+    // 2. Start Telegram login -> opens bot deep-link -> approve -> resume polls & auto-merges guest into tg:777
+    await r.startAndroidTelegramLogin();
+    assert.equal(openedUrl, 'https://t.me/ExpertRaidBot?start=raid_apk_nonce_test_1234567890abcdef');
+    pollApproved = true;
+    await r.pollAndroidLoginOnce();
+
+    assert.equal(storedToken, 'raid_app_test_token_1234567890abcdefghij');
+    const syncCall = fetchCalls.find(c => c.path === '/api/raid/profile/sync');
+    assert.ok(syncCall, 'auto-sync triggered after Android Telegram login');
+    assert.equal(syncCall.auth, 'Bearer raid_app_test_token_1234567890abcdefghij');
+    assert.equal(syncCall.body.class_levels.mage, 3, 'guest mage level merged and uploaded to Telegram cloud');
+    assert.equal(r.classLevelOf('mage'), 3, 'guest mage level preserved locally in tg:777');
+    assert.equal(r.classLevelOf('paladin'), 5, 'cloud paladin level merged down into tg:777');
+    assert.match(doc.querySelector('#android-account-status').textContent, /Андроид Герой/);
+    assert.equal(doc.querySelector('#android-logout-btn').hidden, false);
+
+    // 3. Web-OTA ready banner appears in garage and invokes applyOtaUpdate()
+    win.__RAID_ANDROID_OTA_READY__(JSON.stringify({ ready: true, build: 'deadbeef1234' }));
+    const otaBanner = doc.querySelector('#android-ota-banner');
+    assert.equal(otaBanner.hidden, false);
+    assert.match(otaBanner.textContent, /deadbeef1234/);
+    doc.querySelector('#android-ota-apply-btn').click();
+    assert.equal(otaApplied, 1);
+
+    // 4. Android Back button closes open settings panel first, then returns false at garage root
+    const vis = doc.querySelector('#picker-visual');
+    vis.open = true;
+    assert.equal(win.__RAID_ANDROID_BACK__(), true);
+    assert.equal(vis.open, false);
+    assert.equal(win.__RAID_ANDROID_BACK__(), false, 'root garage returns false so Android exits/minimizes');
+
+    // 5. Logout revokes Bearer token on server and switches back to guest
+    await r.logoutAndroidTelegram();
+    assert.equal(storedToken, '');
+    assert.ok(fetchCalls.some(c => c.path === '/api/raid/auth/logout' && c.auth.startsWith('Bearer ')));
+    assert.match(doc.querySelector('#android-account-status').textContent, /гостевой режим/i);
+
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+
 
 

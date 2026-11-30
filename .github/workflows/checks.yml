@@ -36,13 +36,13 @@ jobs:
           echo "Changed files:"
           echo "$FILES"
 
-          if echo "$FILES" | grep -qE '^(miniapp_preview/|lunapark-raid-magitech\.html$|\.github/workflows/checks\.yml$)'; then
+          if echo "$FILES" | grep -qE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|\.github/workflows/checks\.yml$)'; then
             echo "miniapp=true" >> "$GITHUB_OUTPUT"
           else
             echo "miniapp=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if echo "$FILES" | grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|[^/]+\.md$|docs/|tests/README\.md$)'; then
+          if echo "$FILES" | grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|[^/]+\.md$|docs/|tests/README\.md$)'; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"

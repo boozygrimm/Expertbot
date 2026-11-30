@@ -1,6 +1,6 @@
 // miniapp_preview/src/cloud_api.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
-import { profileStorage } from './profile_visuals.js';
+import { androidAuthUser, isAndroidApp, profileStorage, switchAndroidAccount } from './profile_visuals.js';
 import { isEn, langLocale, tData, tx } from './i18n.js';
 import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KEY, RETUNE_DRAFT, SKILL_BY_ID, classConfigs, classLevels, normaliseClassConfig, raidModuleIcon, set_classConfigs, set_classLevels } from './config_data.js';
 import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, el, emptyRunHistory, formatHistoryDate, normalizeRunMode, readRunHistory, readRunSlot, renderAchievements, runSaveKeyForMode, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
@@ -40,6 +40,22 @@ export function getTelegramInitData() {
     return typeof raw === 'string' && raw.trim() ? raw.trim() : '';
   } catch (e) { return ''; }
 }
+export function getAndroidAuthToken() {
+  try {
+    const raw = window.RaidAndroid?.getAuthToken?.();
+    return typeof raw === 'string' && raw.trim() ? raw.trim() : '';
+  } catch (e) { return ''; }
+}
+export function getCloudAuthHeader() {
+  const initData = getTelegramInitData();
+  if (initData) return 'tma ' + initData;
+  const androidToken = getAndroidAuthToken();
+  if (androidToken) return 'Bearer ' + androidToken;
+  return '';
+}
+export function hasCloudAuth() {
+  return !!getCloudAuthHeader();
+}
 export function escapeCloudHtml(str) {
   return String(str ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
@@ -67,10 +83,10 @@ export function writeCloudQueue(queue) {
 export async function cloudFetchJson(path, { method = 'GET', body = null, authRequired = false, keepalive = false } = {}) {
   const base = resolveCloudApiUrl();
   if (!base || typeof fetch !== 'function') return { ok: false, error: 'disabled' };
-  const initData = getTelegramInitData();
-  if (authRequired && !initData) return { ok: false, error: 'no_auth' };
+  const authHeader = getCloudAuthHeader();
+  if (authRequired && !authHeader) return { ok: false, error: 'no_auth' };
   const headers = { Accept: 'application/json' };
-  if (initData) headers.Authorization = 'tma ' + initData;
+  if (authHeader) headers.Authorization = authHeader;
   if (body !== null) headers['Content-Type'] = 'application/json';
   const controller = !keepalive && typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), 9000) : null;
@@ -84,6 +100,12 @@ export async function cloudFetchJson(path, { method = 'GET', body = null, authRe
     if (keepalive) reqInit.keepalive = true;
     const resp = await fetch(base + path, reqInit);
     const json = await resp.json().catch(() => null);
+    if (resp.status === 401 && authHeader.startsWith('Bearer ') && isAndroidApp()) {
+      try { window.RaidAndroid?.clearAuthSession?.(); } catch (e) {}
+      CLOUD_INITIAL_SYNCED = false;
+      switchAndroidAccount(null);
+      refreshAndroidAccountUi(tx('Сессия Telegram истекла — переключено в гостевой режим. Войди снова для синхронизации.', 'androidSessionExpired'));
+    }
     if (!resp.ok || !json || json.ok === false) {
       return { ok: false, status: resp.status, error: json?.error || `http_${resp.status}` };
     }
@@ -330,13 +352,13 @@ export function enqueueCloudRun(record) {
     queue.pendingRuns.push(payload);
     writeCloudQueue(queue);
   }
-  if (resolveCloudApiUrl() && getTelegramInitData()) {
+  if (resolveCloudApiUrl() && hasCloudAuth()) {
     void flushCloudQueue();
   }
 }
 export async function flushCloudQueue() {
   if (CLOUD_IN_FLIGHT) return false;
-  if (!resolveCloudApiUrl() || !getTelegramInitData()) return false;
+  if (!resolveCloudApiUrl() || !hasCloudAuth()) return false;
   CLOUD_IN_FLIGHT = true;
   try {
     const queue = readCloudQueue();
@@ -358,7 +380,7 @@ export async function flushCloudQueue() {
   }
 }
 export async function syncCloudProfileNow({ forceBackfill = false, keepalive = false } = {}) {
-  if (!resolveCloudApiUrl() || !getTelegramInitData()) return null;
+  if (!resolveCloudApiUrl() || !hasCloudAuth()) return null;
   if (CLOUD_ACTIVE_RUN_TIMER) { clearTimeout(CLOUD_ACTIVE_RUN_TIMER); CLOUD_ACTIVE_RUN_TIMER = null; }
   const queue = readCloudQueue();
   const needBackfill = !keepalive && (forceBackfill || !queue.backfilled);
@@ -391,7 +413,7 @@ export async function syncCloudProfileNow({ forceBackfill = false, keepalive = f
   return res;
 }
 export function scheduleCloudProfileSync(delayMs = 2500) {
-  if (!resolveCloudApiUrl() || !getTelegramInitData()) return;
+  if (!resolveCloudApiUrl() || !hasCloudAuth()) return;
   const queue = readCloudQueue();
   queue.profileDirty = true;
   writeCloudQueue(queue);
@@ -403,7 +425,7 @@ export function scheduleCloudProfileSync(delayMs = 2500) {
 }
 export function scheduleActiveRunCloudSync() {
   CLOUD_RUN_DIRTY = true;
-  if (!resolveCloudApiUrl() || !getTelegramInitData()) return;
+  if (!resolveCloudApiUrl() || !hasCloudAuth()) return;
   if (CLOUD_ACTIVE_RUN_TIMER) return;
   const elapsed = Date.now() - CLOUD_LAST_RUN_SYNC_AT;
   const delay = Math.max(5000, CLOUD_ACTIVE_RUN_INTERVAL_MS - elapsed);
@@ -413,7 +435,7 @@ export function scheduleActiveRunCloudSync() {
   }, delay);
 }
 export function flushActiveRunOnExit({ keepalive = true } = {}) {
-  if (!resolveCloudApiUrl() || !getTelegramInitData()) return false;
+  if (!resolveCloudApiUrl() || !hasCloudAuth()) return false;
   const queue = readCloudQueue();
   if (!CLOUD_RUN_DIRTY && !queue.profileDirty) return false;
   if (CLOUD_SYNC_TIMER) { clearTimeout(CLOUD_SYNC_TIMER); CLOUD_SYNC_TIMER = null; }
@@ -424,14 +446,189 @@ export function flushActiveRunOnExit({ keepalive = true } = {}) {
   return true;
 }
 export function refreshCloudOnForeground() {
-  if (!resolveCloudApiUrl() || !getTelegramInitData()) return;
+  if (!resolveCloudApiUrl() || !hasCloudAuth()) return;
   if (!pickerOpen && S && !S.over) return;
   if (Date.now() - CLOUD_LAST_RUN_SYNC_AT < CLOUD_FOREGROUND_REFRESH_MS) return;
   void syncCloudProfileNow();
 }
 export function scheduleCloudInitialSync() {
-  if (CLOUD_INITIAL_SYNCED || !resolveCloudApiUrl() || !getTelegramInitData()) return;
+  if (CLOUD_INITIAL_SYNCED || !resolveCloudApiUrl() || !hasCloudAuth()) return;
   void syncCloudProfileNow();
+}
+
+// --- Android APK Telegram Deep-Link Login & Web-OTA UI ---------------------
+let ANDROID_LOGIN_STATE = null; // { nonce, pollSecret, expiresAt, timer, inFlight }
+let ANDROID_OTA_STATE = null;   // { ready, build, apkUpdate, apkVersion }
+
+export function refreshAndroidAccountUi(statusOverride = null) {
+  const box = el('picker-android-account');
+  if (!box) return;
+  const android = isAndroidApp();
+  box.hidden = !android;
+  if (!android) return;
+  const statusEl = el('android-account-status');
+  const loginBtn = el('android-login-btn');
+  const cancelBtn = el('android-login-cancel-btn');
+  const logoutBtn = el('android-logout-btn');
+  const token = getAndroidAuthToken();
+  const user = token ? androidAuthUser() : null;
+  const waiting = !!ANDROID_LOGIN_STATE;
+
+  if (statusEl) {
+    if (statusOverride) {
+      statusEl.textContent = statusOverride;
+    } else if (waiting) {
+      statusEl.textContent = tx('Подтверди вход в Telegram-боте, затем вернись в приложение…', 'androidLoginWaiting');
+    } else if (user) {
+      const label = user.display_name || (user.username ? '@' + user.username : '#' + user.tg_id);
+      statusEl.textContent = tx('Telegram привязан: {name} · облако активно', 'androidLinkedStatus', { name: label });
+    } else {
+      statusEl.textContent = tx('Гостевой режим · сохранения на устройстве · Топ на чтение', 'androidGuestStatus');
+    }
+  }
+  if (loginBtn) {
+    loginBtn.hidden = !!user || waiting;
+    loginBtn.disabled = waiting;
+  }
+  if (cancelBtn) cancelBtn.hidden = !waiting;
+  if (logoutBtn) logoutBtn.hidden = !user || waiting;
+}
+
+export function cancelAndroidTelegramLogin(reasonText = null) {
+  if (ANDROID_LOGIN_STATE?.timer) clearInterval(ANDROID_LOGIN_STATE.timer);
+  ANDROID_LOGIN_STATE = null;
+  refreshAndroidAccountUi(reasonText);
+}
+
+export async function pollAndroidLoginOnce() {
+  const st = ANDROID_LOGIN_STATE;
+  if (!st || st.inFlight) return null;
+  if (Date.now() > st.expiresAt) {
+    cancelAndroidTelegramLogin(tx('Ссылка для входа устарела. Нажми «Войти через Telegram» снова.', 'androidLoginExpired'));
+    return { ok: false, error: 'expired' };
+  }
+  st.inFlight = true;
+  try {
+    const res = await cloudFetchJson('/api/raid/auth/poll', {
+      method: 'POST',
+      body: { nonce: st.nonce, poll_secret: st.pollSecret },
+      authRequired: false,
+    });
+    if (!ANDROID_LOGIN_STATE || ANDROID_LOGIN_STATE.nonce !== st.nonce) return res;
+    if (res.ok && res.status === 'pending') return res;
+    if (res.ok && res.status === 'denied') {
+      cancelAndroidTelegramLogin(tx('Вход через Telegram отменён.', 'androidLoginDenied'));
+      return res;
+    }
+    if (res.ok && res.status === 'approved' && res.token && res.user?.tg_id) {
+      cancelAndroidTelegramLogin();
+      try { window.RaidAndroid?.setAuthSession?.(res.token, JSON.stringify(res.user)); } catch (e) {}
+      CLOUD_INITIAL_SYNCED = false;
+      switchAndroidAccount(res.user.tg_id, { mergeGuest: true });
+      LEADERBOARD_CACHE.clear();
+      const label = res.user.display_name || (res.user.username ? '@' + res.user.username : '#' + res.user.tg_id);
+      refreshAndroidAccountUi();
+      flash(tx('Telegram привязан ({name}) — прогресс объединён с облаком!', 'androidLoginLinkedFlash', { name: label }));
+      await syncCloudProfileNow({ forceBackfill: true });
+      return res;
+    }
+    if (res.status === 404 || res.status === 410) {
+      cancelAndroidTelegramLogin(tx('Ссылка для входа устарела. Нажми «Войти через Telegram» снова.', 'androidLoginExpired'));
+    }
+    return res;
+  } finally {
+    if (st) st.inFlight = false;
+  }
+}
+
+export async function startAndroidTelegramLogin() {
+  if (!isAndroidApp()) return null;
+  if (ANDROID_LOGIN_STATE) return null;
+  refreshAndroidAccountUi(tx('Подключаемся к серверу…', 'androidLoginStarting'));
+  const deviceLabel = (() => {
+    try { return String(window.RaidAndroid?.getDeviceLabel?.() || 'Android').slice(0, 64); }
+    catch (e) { return 'Android'; }
+  })();
+  const res = await cloudFetchJson('/api/raid/auth/start', {
+    method: 'POST',
+    body: { device_label: deviceLabel },
+    authRequired: false,
+  });
+  if (!res.ok || !res.nonce || !res.poll_secret || !res.bot_url) {
+    refreshAndroidAccountUi(tx('Не удалось начать вход через Telegram. Проверь интернет.', 'androidLoginStartFail'));
+    return res;
+  }
+  ANDROID_LOGIN_STATE = {
+    nonce: res.nonce,
+    pollSecret: res.poll_secret,
+    expiresAt: Date.now() + Math.max(60, Number(res.expires_in) || 600) * 1000,
+    inFlight: false,
+    timer: setInterval(() => { void pollAndroidLoginOnce(); }, 2500),
+  };
+  refreshAndroidAccountUi();
+  try {
+    if (typeof window.RaidAndroid?.openExternalUrl === 'function') {
+      window.RaidAndroid.openExternalUrl(res.bot_url);
+    } else if (typeof window.open === 'function') {
+      window.open(res.bot_url, '_blank', 'noopener');
+    }
+  } catch (e) {}
+  return res;
+}
+
+export async function logoutAndroidTelegram() {
+  if (!isAndroidApp()) return false;
+  cancelAndroidTelegramLogin();
+  if (getAndroidAuthToken()) {
+    await cloudFetchJson('/api/raid/auth/logout', { method: 'POST', body: {}, authRequired: true });
+  }
+  try { window.RaidAndroid?.clearAuthSession?.(); } catch (e) {}
+  CLOUD_INITIAL_SYNCED = false;
+  LEADERBOARD_CACHE.clear();
+  switchAndroidAccount(null);
+  refreshAndroidAccountUi(tx('Выход выполнен — гостевой режим (локальные сохранения).', 'androidLogoutDone'));
+  return true;
+}
+
+export function applyAndroidOtaState(rawOrObj = null) {
+  const banner = el('android-ota-banner');
+  if (!banner) return;
+  if (!isAndroidApp()) { banner.hidden = true; return; }
+  let state = rawOrObj;
+  if (state === null) {
+    try {
+      const raw = window.RaidAndroid?.getOtaStatusJson?.();
+      state = raw ? JSON.parse(raw) : ANDROID_OTA_STATE;
+    } catch (e) { state = ANDROID_OTA_STATE; }
+  } else if (typeof state === 'string') {
+    try { state = JSON.parse(state); } catch (e) { state = null; }
+  }
+  ANDROID_OTA_STATE = state && typeof state === 'object' ? state : null;
+  const textEl = el('android-ota-text');
+  const btnEl = el('android-ota-apply-btn');
+  if (!ANDROID_OTA_STATE || (!ANDROID_OTA_STATE.ready && !ANDROID_OTA_STATE.apkUpdate)) {
+    banner.hidden = true;
+    return;
+  }
+  if (ANDROID_OTA_STATE.ready) {
+    if (textEl) textEl.textContent = tx('Доступна новая сборка игры ({build})', 'androidOtaWebReady', { build: String(ANDROID_OTA_STATE.build || '').slice(0, 12) });
+    if (btnEl) btnEl.textContent = tx('Обновить сейчас', 'androidOtaWebBtn');
+  } else if (ANDROID_OTA_STATE.apkUpdate) {
+    if (textEl) textEl.textContent = tx('Доступна новая версия приложения ({version})', 'androidOtaApkReady', { version: String(ANDROID_OTA_STATE.apkVersion || '') });
+    if (btnEl) btnEl.textContent = tx('Установить APK', 'androidOtaApkBtn');
+  }
+  banner.hidden = false;
+}
+
+export function triggerAndroidOtaAction() {
+  if (!isAndroidApp() || !ANDROID_OTA_STATE) return;
+  try {
+    if (ANDROID_OTA_STATE.ready && typeof window.RaidAndroid?.applyOtaUpdate === 'function') {
+      window.RaidAndroid.applyOtaUpdate();
+    } else if (ANDROID_OTA_STATE.apkUpdate && typeof window.RaidAndroid?.installApkUpdate === 'function') {
+      window.RaidAndroid.installApkUpdate();
+    }
+  } catch (e) {}
 }
 export async function fetchLeaderboard(category, { force = false } = {}) {
   const cat = Math.max(0, Math.min(5, Number(category) || 0));
@@ -468,6 +665,11 @@ export function renderLeaderboardPayload(body, cat, data) {
     banner.className = 'lb-me-banner';
     banner.innerHTML = `<span>${tx('Твоё место: <strong>#{rank}</strong> <small>из {total}</small>', 'lbYourRank', { rank: me.rank, total })}</span><span><strong>${Number(me.score || 0).toLocaleString(loc)}</strong> ${ptsWord} · <small>${escapeCloudHtml(cls.name)}</small></span>`;
     body.appendChild(banner);
+  } else if (isAndroidApp() && !hasCloudAuth()) {
+    const guestBanner = document.createElement('div');
+    guestBanner.className = 'lb-guest-banner';
+    guestBanner.textContent = tx('Гостевой режим (только чтение). Войди через Telegram в Настройках, чтобы попадать в общий Топ.', 'lbGuestNotice');
+    body.appendChild(guestBanner);
   }
 
   const entries = Array.isArray(data?.entries) ? data.entries : [];

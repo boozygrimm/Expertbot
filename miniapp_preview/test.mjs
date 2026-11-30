@@ -5840,3 +5840,19 @@ test('i18n release #67: LOCALE_EN covers every catalog, HTML selector, release n
     }
   }
 });
+
+test('android OTA manifest: raid-manifest.json matches lunapark-raid-magitech.html and lists hashed runtime assets', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../raid-manifest.json', import.meta.url), 'utf8'));
+  const html = readFileSync(new URL('../lunapark-raid-magitech.html', import.meta.url), 'utf8');
+  assert.equal(manifest.schema, 1);
+  assert.match(manifest.build_id, /^[0-9a-f]{12}$/);
+  assert.ok(html.includes(`<meta name="raid-build" content="${manifest.build_id}">`));
+  assert.equal(manifest.entry.path, 'lunapark-raid-magitech.html');
+  assert.match(manifest.entry.sha256, /^[0-9a-f]{64}$/);
+  assert.ok(manifest.files.length >= 100, 'manifest covers runtime webp/mp3 assets');
+  for (const item of manifest.files) {
+    assert.ok(item.path.startsWith('miniapp_preview/'), `manifest asset path: ${item.path}`);
+    assert.match(item.sha256, /^[0-9a-f]{64}$/);
+    assert.ok(item.size > 0);
+  }
+});

@@ -1,14 +1,14 @@
 // miniapp_preview/src/init_onboarding.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
-import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, applyVisualPreferences, initVisualPreferences, profileStorage, telegramProfileId } from './profile_visuals.js';
+import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, applyVisualPreferences, initVisualPreferences, isAndroidApp, profileStorage, telegramProfileId } from './profile_visuals.js';
 import { CLASSES, CLASS_BY_ID, CLASS_TRAITS, ENEMY_FEATS, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_SKILL_ICONS, RETUNE_DRAFT, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, equipItem, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, initRaidAppearance, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemModsText, itemStep, itemUpgradeAllowed, levelUpClass, makeItem, makeUpgradeOffer, normaliseRaidMode, raidEmptyModuleIcon, raidModuleIcon, randomItemUpgrade, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass, updateEquipmentStats } from './config_data.js';
 import { HISTORY_OPEN, HISTORY_STATUS, NEW_RUN_REQUEST, RUN_HISTORY_KEY, RUN_ID, RUN_SAVE_MODES, RUN_SAVE_STATUS, S, SAVE_CONFLICT, el, getLocalAchievements, historyStatus, openAchievements, openRunRecords, ownsRunSlot, qs, qsa, readRunHistory, readRunSlot, resumeSavedRun, retryRunHistory, runSaveKeyForMode, saveRun, saveStatus, savedRunInfo, savedRunsList } from './state_storage.js';
-import { closeRunHistory, collectLocalActiveRuns, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, getTelegramInitData, openRunHistory, readCloudQueue, refreshCloudOnForeground, renderRunHistory, resolveCloudApiUrl, syncCloudProfileNow } from './cloud_api.js';
+import { applyAndroidOtaState, cancelAndroidTelegramLogin, closeRunHistory, collectLocalActiveRuns, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, hasCloudAuth, logoutAndroidTelegram, openRunHistory, pollAndroidLoginOnce, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, startAndroidTelegramLogin, syncCloudProfileNow, triggerAndroidOtaAction } from './cloud_api.js';
 import { TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, chainTypeForCell, clearChain, createNewTile, createTile, effectiveChain, finishOrbAnimations, hasLegalChain, initIdleCoolDown, interiorCells, isAdjacentArrow, isPhylacteryCell, makeSkull, orbReducedMotion, placeNewTiles, renderBoard, renderChainTip, runScore, specialSpawnCount, swordDamage, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
 import { applyChainEffects, initHaptics, initMaterialAudio, updateIntroMusicToggle } from './media_haptics.js';
 import { damageHero, endEnemyTurn, enemyPhase, pretzelCrossings, pretzelPoints, processEnemyAttack, resolveChain } from './turn_resolution.js';
-import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, renderEquipChoices, renderLevelChoices, renderUpgradeChoices, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
+import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, handleAndroidBack, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, renderEquipChoices, renderLevelChoices, renderUpgradeChoices, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
@@ -459,7 +459,27 @@ export function refreshUiForLanguage() {
   if (el('beginner-guide')?.classList.contains('show')) {
     renderGuideFrame(GUIDE_SCENE, GUIDE_STEP);
   }
+  refreshAndroidAccountUi();
+  applyAndroidOtaState();
   syncTelegramChrome();
+}
+
+export function initAndroidBridge() {
+  if (!isAndroidApp()) return;
+  document.documentElement?.classList.add('android-app');
+  el('android-login-btn')?.addEventListener('click', () => { void startAndroidTelegramLogin(); });
+  el('android-login-cancel-btn')?.addEventListener('click', () => { cancelAndroidTelegramLogin(); });
+  el('android-logout-btn')?.addEventListener('click', () => { void logoutAndroidTelegram(); });
+  el('android-ota-apply-btn')?.addEventListener('click', () => { triggerAndroidOtaAction(); });
+  window.__RAID_ANDROID_BACK__ = handleAndroidBack;
+  window.__RAID_ANDROID_OTA_READY__ = raw => { applyAndroidOtaState(raw); };
+  window.__RAID_ANDROID_APP_RESUMED__ = () => {
+    void pollAndroidLoginOnce();
+    refreshCloudOnForeground();
+  };
+  refreshAndroidAccountUi();
+  applyAndroidOtaState();
+  if (hasCloudAuth()) scheduleCloudInitialSync();
 }
 
 // --- init -----------------------------------------------------------------
@@ -474,6 +494,7 @@ export function init() {
   window.addEventListener?.('resize', finishOrbAnimations);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') finishOrbAnimations(); });
   initTelegramPreview();
+  initAndroidBridge();
   readRunSlot(); readRunHistory();
   initInput(); initRetune(); initFinishedRunNavigation();
   window.addEventListener?.('pagehide', () => { closeGameSettings(false); closeRetune(false); cancelPointerGesture(); saveRun(); flushActiveRunOnExit({ keepalive: true }); });
@@ -1107,6 +1128,11 @@ const _RAID_PUBLIC_API = {
   collectLocalActiveRuns,
   fetchLeaderboard,
   getCloudQueue: readCloudQueue,
+  startAndroidTelegramLogin,
+  pollAndroidLoginOnce,
+  logoutAndroidTelegram,
+  applyAndroidOtaState,
+  handleAndroidBack,
   getLang,
   setLanguage,
   SUPPORTED_LANGS,
@@ -1116,7 +1142,7 @@ export function bootRaidApp() {
   window.RAID = _RAID_PUBLIC_API;
   if (typeof window.addEventListener === 'function') {
     window.addEventListener('online', () => {
-      if (resolveCloudApiUrl() && getTelegramInitData()) {
+      if (resolveCloudApiUrl() && hasCloudAuth()) {
         void syncCloudProfileNow();
       }
     });

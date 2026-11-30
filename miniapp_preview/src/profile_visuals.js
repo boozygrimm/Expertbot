@@ -1,8 +1,8 @@
 // miniapp_preview/src/profile_visuals.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
-import { loadClassConfigs, loadClassLevels, loadRaidAppearance, loadStoredClassId, set_classConfigs, set_classLevels, set_selectedClassId } from './config_data.js';
+import { CLASSES, CLASS_CONFIG_KEY, CLASS_LEVELS_KEY, loadClassConfigs, loadClassLevels, loadRaidAppearance, loadStoredClassId, normaliseClassConfig, set_classConfigs, set_classLevels, set_selectedClassId } from './config_data.js';
 import { tx } from './i18n.js';
-import { HISTORY_OPEN, LEGACY_SLOT_SOURCE, MODE_BASES, MODE_SLOTS, RUN_SAVE_MODES, S, readRunHistory, readRunSlot, set_RUN_SAVE_BASE } from './state_storage.js';
+import { HISTORY_OPEN, LEGACY_SLOT_SOURCE, MODE_BASES, MODE_SLOTS, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, readRunHistory, readRunSlot, runSaveKeyForMode, set_RUN_SAVE_BASE } from './state_storage.js';
 import { renderRunHistory, scheduleCloudInitialSync } from './cloud_api.js';
 import { finishOrbAnimations, orbReducedMotion } from './board_combat.js';
 import { FLOAT_EFFECTS, FLOAT_FRAME, renderFloatEffects, repair, set_FLOAT_FRAME } from './skills_flow.js';
@@ -13,6 +13,30 @@ import { maybeShowUpdateNotice, positionGameSettings } from './init_onboarding.j
 // identities must not silently read/write the old shared browser profile.
 export const TELEGRAM_PROFILE = typeof URLSearchParams === 'function'
   && new URLSearchParams(window.location?.search || '').get('telegram') === '1';
+export function isAndroidApp() {
+  try {
+    if (typeof window.RaidAndroid === 'object' && window.RaidAndroid !== null) return true;
+    return typeof URLSearchParams === 'function'
+      && new URLSearchParams(window.location?.search || '').get('android') === '1';
+  } catch (ignored) { return false; }
+}
+export function androidAuthUser() {
+  try {
+    const raw = window.RaidAndroid?.getUserJson?.();
+    if (typeof raw !== 'string' || !raw.trim()) return null;
+    const parsed = JSON.parse(raw);
+    const id = Number(parsed?.tg_id);
+    if (!Number.isSafeInteger(id) || id <= 0 || id >= 2 ** 52) return null;
+    return {
+      tg_id: id,
+      display_name: typeof parsed?.display_name === 'string' ? parsed.display_name.trim() : '',
+      username: typeof parsed?.username === 'string' ? parsed.username.trim() : '',
+    };
+  } catch (ignored) { return null; }
+}
+export function androidProfileId() {
+  return androidAuthUser()?.tg_id || null;
+}
 export function telegramProfileId() {
   try {
     const app = window.Telegram?.WebApp, id = app?.initData && app.initDataUnsafe?.user?.id;
@@ -24,8 +48,11 @@ export function localProfilePrefix(id) {
   // The redesign never reads, copies or writes classic raid:* / raid:tg:*.
   return `raid:magitech:tg:${id}:`;
 }
-export let PROFILE_ID = TELEGRAM_PROFILE ? telegramProfileId() : null;
-export let PROFILE_PREFIX = TELEGRAM_PROFILE ? (PROFILE_ID ? localProfilePrefix(PROFILE_ID) : null) : 'raid:magitech:';
+const INITIAL_ANDROID_ID = !TELEGRAM_PROFILE && isAndroidApp() ? androidProfileId() : null;
+export let PROFILE_ID = TELEGRAM_PROFILE ? telegramProfileId() : INITIAL_ANDROID_ID;
+export let PROFILE_PREFIX = TELEGRAM_PROFILE
+  ? (PROFILE_ID ? localProfilePrefix(PROFILE_ID) : null)
+  : (PROFILE_ID ? localProfilePrefix(PROFILE_ID) : 'raid:magitech:');
 export function profileNotice(text) {
   for (const id of ['picker-profile-status', 'menu-profile-status']) {
     const node = document.getElementById(id);
@@ -70,6 +97,160 @@ export function connectLocalProfile() {
   profileNotice(tx('Профиль Telegram {id} · облачная синхронизация подключена.', 'profileCloudConnected', { id: PROFILE_ID }));
   maybeShowUpdateNotice();
   scheduleCloudInitialSync();
+}
+
+function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
+  if (!guestPrefix || !targetPrefix || guestPrefix === targetPrefix) return;
+  const readRaw = (prefix, key) => {
+    try { return localStorage.getItem(prefix + key.slice(5)); } catch (e) { return null; }
+  };
+  const writeRaw = (prefix, key, val) => {
+    try { localStorage.setItem(prefix + key.slice(5), val); } catch (e) {}
+  };
+
+  // 1. Class levels (monotonic max)
+  try {
+    const gLv = JSON.parse(readRaw(guestPrefix, CLASS_LEVELS_KEY) || '{}');
+    const tLv = JSON.parse(readRaw(targetPrefix, CLASS_LEVELS_KEY) || '{}');
+    const mergedLv = { ...(tLv && typeof tLv === 'object' ? tLv : {}) };
+    let lvChanged = false;
+    for (const cls of CLASSES) {
+      const gv = Math.max(0, Math.min(20, Math.trunc(Number(gLv?.[cls.id]) || 0)));
+      const tv = Math.max(0, Math.min(20, Math.trunc(Number(mergedLv[cls.id]) || 0)));
+      if (gv > tv) { mergedLv[cls.id] = gv; lvChanged = true; }
+    }
+    if (lvChanged) writeRaw(targetPrefix, CLASS_LEVELS_KEY, JSON.stringify(mergedLv));
+  } catch (e) {}
+
+  // 2. Class configs (adopt guest config when target has none yet)
+  try {
+    const gCfgRaw = JSON.parse(readRaw(guestPrefix, CLASS_CONFIG_KEY) || 'null');
+    const tCfgRaw = JSON.parse(readRaw(targetPrefix, CLASS_CONFIG_KEY) || 'null');
+    const gClasses = gCfgRaw?.classes || {};
+    const tClasses = { ...(tCfgRaw?.classes || {}) };
+    let cfgChanged = false;
+    for (const cls of CLASSES) {
+      if (gClasses[cls.id] && !tClasses[cls.id]) {
+        tClasses[cls.id] = normaliseClassConfig(cls.id, gClasses[cls.id]);
+        cfgChanged = true;
+      }
+    }
+    if (cfgChanged) writeRaw(targetPrefix, CLASS_CONFIG_KEY, JSON.stringify({ version: 1, classes: tClasses }));
+  } catch (e) {}
+
+  // 3. Trophy remaining
+  try {
+    const gt = Math.max(0, Math.min(30, Math.trunc(Number(readRaw(guestPrefix, 'raid:trophyRemaining')) || 0)));
+    const tt = Math.max(0, Math.min(30, Math.trunc(Number(readRaw(targetPrefix, 'raid:trophyRemaining')) || 0)));
+    if (gt > 0 && tt === 0) writeRaw(targetPrefix, 'raid:trophyRemaining', String(gt));
+  } catch (e) {}
+
+  // 4. Run history, achievements and class stats (monotonic merge)
+  try {
+    const gHistRaw = readRaw(guestPrefix, RUN_HISTORY_KEY);
+    if (gHistRaw) {
+      const gHist = decodeRunHistory(gHistRaw);
+      const tHistRaw = readRaw(targetPrefix, RUN_HISTORY_KEY);
+      if (!tHistRaw) {
+        writeRaw(targetPrefix, RUN_HISTORY_KEY, gHistRaw);
+      } else {
+        const tHist = decodeRunHistory(tHistRaw);
+        let histChanged = false;
+        for (const [k, rawVal] of Object.entries(gHist.achievements?.progress || {})) {
+          const id = Number(k);
+          const val = Math.max(0, Math.trunc(Number(rawVal) || 0));
+          if (Number.isInteger(id) && id >= 1 && id <= 77 && val > (tHist.achievements.progress[id] || 0)) {
+            tHist.achievements.progress[id] = val;
+            histChanged = true;
+          }
+        }
+        for (const cls of CLASSES) {
+          const gc = gHist.classes?.[cls.id];
+          const tc = tHist.classes?.[cls.id];
+          if (!gc || !tc) continue;
+          if (gc.games > tc.games) { tc.games = gc.games; histChanged = true; }
+          if (gc.kills > tc.kills) { tc.kills = gc.kills; histChanged = true; }
+          for (let i = 0; i < 3; i++) {
+            if ((gc.best?.[i] || 0) > (tc.best?.[i] || 0)) { tc.best[i] = gc.best[i]; histChanged = true; }
+          }
+        }
+        for (let cat = 0; cat <= 5; cat++) {
+          const gRows = Array.isArray(gHist.records?.[cat]) ? gHist.records[cat] : [];
+          const tRows = Array.isArray(tHist.records?.[cat]) ? tHist.records[cat] : [];
+          if (!gRows.length) continue;
+          const byId = new Map(tRows.map(r => [r.id, r]));
+          let catChanged = false;
+          for (const row of gRows) {
+            if (row?.id && !byId.has(row.id)) { byId.set(row.id, row); catChanged = true; }
+          }
+          if (catChanged) {
+            tHist.records[cat] = [...byId.values()]
+              .sort((a, b) => (b.score - a.score) || (a.finishedAt - b.finishedAt))
+              .slice(0, 20);
+            histChanged = true;
+          }
+        }
+        if (histChanged) {
+          tHist.revision = (tHist.revision || 0) + 1;
+          const encoded = JSON.stringify(tHist);
+          decodeRunHistory(encoded);
+          writeRaw(targetPrefix, RUN_HISTORY_KEY, encoded);
+        }
+      }
+    }
+  } catch (e) {}
+
+  // 5. Active runs per mode (keep fresher / higher turn / finished tombstone)
+  for (const mode of RUN_SAVE_MODES) {
+    try {
+      const key = runSaveKeyForMode(mode);
+      const gRaw = readRaw(guestPrefix, key);
+      if (!gRaw) continue;
+      const gDec = decodeRunSave(gRaw);
+      if (!gDec) continue;
+      const tRaw = readRaw(targetPrefix, key);
+      if (!tRaw) { writeRaw(targetPrefix, key, gRaw); continue; }
+      const tDec = decodeRunSave(tRaw);
+      if (!tDec) { writeRaw(targetPrefix, key, gRaw); continue; }
+      const gId = gDec.status === 'active' ? String(gDec.state?.historyId || '') : String(gDec.record?.id || '');
+      const tId = tDec.status === 'active' ? String(tDec.state?.historyId || '') : String(tDec.record?.id || '');
+      const gTurn = gDec.status === 'active' ? Number(gDec.state?.turn || 0) : Number(gDec.record?.turn || 0);
+      const tTurn = tDec.status === 'active' ? Number(tDec.state?.turn || 0) : Number(tDec.record?.turn || 0);
+      const gAt = gDec.status === 'active' ? Number(gDec.savedAt || 0) : Number(gDec.record?.finishedAt || 0);
+      const tAt = tDec.status === 'active' ? Number(tDec.savedAt || 0) : Number(tDec.record?.finishedAt || 0);
+      let takeGuest = false;
+      if (gId && tId && gId === tId) {
+        if (gDec.status === 'finished' && tDec.status !== 'finished') takeGuest = true;
+        else if (gDec.status === tDec.status && (gTurn > tTurn || (gTurn === tTurn && gAt > tAt))) takeGuest = true;
+      } else if (gAt > tAt) {
+        takeGuest = true;
+      }
+      if (takeGuest) writeRaw(targetPrefix, key, gRaw);
+    } catch (e) {}
+  }
+}
+
+export function switchAndroidAccount(nextTgId, { mergeGuest = false } = {}) {
+  if (TELEGRAM_PROFILE || !isAndroidApp()) return false;
+  const validId = Number.isSafeInteger(nextTgId) && nextTgId > 0 && nextTgId < 2 ** 52 ? nextTgId : null;
+  const targetPrefix = validId ? localProfilePrefix(validId) : 'raid:magitech:';
+  if (validId && mergeGuest) {
+    mergeGuestStorageIntoTarget('raid:magitech:', targetPrefix);
+  }
+  PROFILE_ID = validId;
+  PROFILE_PREFIX = targetPrefix;
+  set_classLevels(loadClassLevels());
+  set_classConfigs(loadClassConfigs());
+  set_selectedClassId(loadStoredClassId());
+  loadRaidAppearance();
+  loadVisualPreferences();
+  set_RUN_SAVE_BASE(undefined);
+  for (const m of RUN_SAVE_MODES) { MODE_BASES[m] = undefined; MODE_SLOTS[m] = null; LEGACY_SLOT_SOURCE[m] = null; }
+  readRunSlot();
+  readRunHistory();
+  if (HISTORY_OPEN) renderRunHistory();
+  else if (pickerOpen) showClassPicker();
+  return true;
 }
 
 // V0: two independent LOCAL presentation choices, outside the active run,

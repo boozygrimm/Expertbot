@@ -183,7 +183,53 @@ def main():
     html = html.replace('/*__STYLE__*/', css).replace('/*__SCRIPT__*/', art_js + pilot_demo + js.replace('</', '<\\/'))
     target = ROOT / 'lunapark-raid-magitech.html'
     target.write_text(html, encoding='utf-8')
-    print(f'Built {target} ({target.stat().st_size} bytes, build {build_id})')
+    manifest = _write_ota_manifest(target, build_id)
+    print(
+        f'Built {target} ({target.stat().st_size} bytes, build {build_id}, '
+        f'manifest {len(manifest["files"])} assets)'
+    )
+
+
+def _file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _write_ota_manifest(entry_path: Path, build_id: str) -> dict:
+    """Emit raid-manifest.json for Android Web-OTA incremental SHA-256 updates."""
+    runtime_assets: set[str] = set()
+    for name in SOURCES:
+        if name.startswith('assets/') or name == INTRO_MUSIC:
+            runtime_assets.add(f'miniapp_preview/{name}')
+    monsters_dir = HERE / MONSTER_ART_DIR
+    if monsters_dir.is_dir():
+        for p in monsters_dir.glob('*.webp'):
+            runtime_assets.add(f'miniapp_preview/{MONSTER_ART_DIR}/{p.name}')
+
+    files = []
+    for rel in sorted(runtime_assets):
+        full = ROOT / rel
+        if not full.is_file():
+            continue
+        files.append({
+            'path': rel,
+            'sha256': _file_sha256(full),
+            'size': full.stat().st_size,
+        })
+
+    manifest = {
+        'schema': 1,
+        'build_id': build_id,
+        'min_apk_version_code': 1,
+        'entry': {
+            'path': entry_path.name,
+            'sha256': _file_sha256(entry_path),
+            'size': entry_path.stat().st_size,
+        },
+        'files': files,
+    }
+    manifest_path = ROOT / 'raid-manifest.json'
+    manifest_path.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+    return manifest
 
 
 if __name__ == '__main__':
