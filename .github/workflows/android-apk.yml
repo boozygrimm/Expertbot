@@ -82,15 +82,16 @@ jobs:
           PASS_CLEAN="$(printf '%s' "$KEYSTORE_PASS" | tr -d '\r\n')"
           ALIAS_CLEAN="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')"
 
-          if [ -n "$KEYSTORE_B64" ] && [ -n "$PASS_CLEAN" ] && [ -n "$ALIAS_CLEAN" ]; then
+          if [ "${{ github.event_name }}" != "pull_request" ] && [ -n "$KEYSTORE_B64" ] && [ -n "$PASS_CLEAN" ] && [ -n "$ALIAS_CLEAN" ]; then
             if ! printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/raid-release.jks"; then
               echo "::error::ANDROID_KEYSTORE_BASE64 не является корректной строкой Base64 — проверь, что скопирована только строка BASE64 без заголовков."
               exit 1
             fi
-            if ! keytool -list -keystore "$RUNNER_TEMP/raid-release.jks" -storepass "$PASS_CLEAN" -alias "$ALIAS_CLEAN" >/dev/null 2>&1; then
-              echo "::error::Не удалось открыть keystore (проверь ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS='raid' и ANDROID_KEYSTORE_BASE64)."
+            KT_OUT="$(keytool -list -keystore "$RUNNER_TEMP/raid-release.jks" -storepass "$PASS_CLEAN" -alias "$ALIAS_CLEAN" 2>&1)" || {
+              KT_REASON="$(printf '%s' "$KT_OUT" | tr '\n' ' ' | head -c 260)"
+              echo "::error::Не удалось открыть keystore: ${KT_REASON}"
               exit 1
-            fi
+            }
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "keystore_path=$RUNNER_TEMP/raid-release.jks" >> "$GITHUB_OUTPUT"
           else
