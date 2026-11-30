@@ -500,11 +500,22 @@ export function loadAudioClipBuffer(id) {
   AUDIO_CLIP_LOADING.set(id, task);
   return task;
 }
+let androidAudioPreloadStarted = false;
 export function preloadAndroidAudioClips() {
-  if (typeof window === 'undefined' || !window.RaidAndroid || !audioAllowed()) return;
-  for (const id of AUDIO_CLIP_IDS) {
-    if (!AUDIO_CLIP_BUFFERS.has(id) && !AUDIO_CLIP_LOADING.has(id)) void loadAudioClipBuffer(id);
-  }
+  if (androidAudioPreloadStarted || typeof window === 'undefined' || !window.RaidAndroid || !audioAllowed()) return;
+  androidAudioPreloadStarted = true;
+  // Stagger clip decoding one-by-one so the very first tap never stalls the UI thread.
+  const queue = AUDIO_CLIP_IDS.slice();
+  const next = () => {
+    if (!queue.length || !audioAllowed()) return;
+    const id = queue.shift();
+    if (!AUDIO_CLIP_BUFFERS.has(id) && !AUDIO_CLIP_LOADING.has(id)) {
+      void loadAudioClipBuffer(id).finally(() => { setTimeout(next, 35); });
+    } else {
+      setTimeout(next, 10);
+    }
+  };
+  setTimeout(next, 60);
 }
 function startDecodedClip(ctx, buf) {
   if (!ctx || !buf || !audioAllowed()) return false;

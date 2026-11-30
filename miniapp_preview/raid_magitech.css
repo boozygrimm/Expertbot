@@ -7038,5 +7038,53 @@ html.android-app .raid-lang-toggle { top: 28px; right: 118px; }
 }
 .lang-seg-btn:focus-visible { outline: 2px solid #eed18f; outline-offset: 1px; }
 
+/* --- Touch responsiveness & Android WebView GPU performance --- */
+button, [role="button"], summary, .btn, .picker-tool, .menu-tile,
+.skill, .history-tab, .history-chip, .mode-pill, .guide-tab, .picker-card-btn {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+#board .cell {
+  contain: layout style;
+}
+.picker-card-btn {
+  contain: layout style;
+}
+/* Android WebView: disable heavy per-tile infinite filters/blend-modes that tank
+   GPU FPS on mid-range devices while keeping gameplay motion, bursts, fire & ice intact. */
+html.android-app .orb-material,
+html.android-app .orb-material::before,
+html.android-app .orb-fog-wisp,
+html.android-app .coin-axial-turn,
+html.android-app .coin-3d,
+html.android-app .coin-face::after,
+html.android-app .weapon-art,
+html.android-app .weapon-glint,
+html.android-app .weapon-tip-sparkle,
+html.android-app .potion-glass-sheen,
+html.android-app .potion-sparkle,
+html.android-app .potion-bubble,
+html.android-app .mech-portrait,
+html.android-app .mech-portrait-ring,
+html.android-app .mech-detail-portrait img,
+html.android-app .hud-tube-fill::after,
+html.android-app .hud-aura-ring,
+html.android-app .hud-mech-img {
+  animation: none !important;
+}
+html.android-app .orb-fog-wisp {
+  mix-blend-mode: normal;
+  opacity: 0.22;
+}
+html.android-app .cell .ic,
+html.android-app .raid-orb .orb-core > .ic,
+html.android-app #board .cell .skull-art,
+html.android-app .raid-orb .skull-art,
+html.android-app .shield-texture,
+html.android-app .coin-face svg,
+html.android-app #chain-line path.line {
+  filter: none;
+}
+
 /* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */
 [hidden] { display: none !important; }

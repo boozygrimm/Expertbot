@@ -165,10 +165,11 @@ jobs:
       fail-fast: false
       matrix:
         shard:
-          - { name: '1/4', pattern: '^(?!magitech )' }
-          - { name: '2/4', pattern: '^magitech [a-gA-G0-9#]' }
-          - { name: '3/4', pattern: '^magitech [h-pH-P]' }
-          - { name: '4/4', pattern: '^magitech [^a-pA-P0-9#]' }
+          - { name: '1/5', pattern: '^built raid [a-mA-M]' }
+          - { name: '2/5', pattern: '^(?!magitech )(?!built raid [a-mA-M])' }
+          - { name: '3/5', pattern: '^magitech [a-gA-G0-9#]' }
+          - { name: '4/5', pattern: '^magitech [h-pH-P]' }
+          - { name: '5/5', pattern: '^magitech [^a-pA-P0-9#]' }
     steps:
       - uses: actions/checkout@v5
 
