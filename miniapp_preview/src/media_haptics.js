@@ -58,8 +58,9 @@ export function emitHaptic(kind) {
     if (window.RaidAndroid && typeof window.RaidAndroid.haptic === 'function') {
       const [api, arg] = profile.tg;
       const androidKind = api === 'selection' ? 'selection' : `${api}_${arg || 'light'}`;
-      window.RaidAndroid.haptic(androidKind);
-      delivered = true;
+      // Native bridge returns true on v1.0.2+ (VibrationAttributes.USAGE_TOUCH).
+      // Older APK builds returned undefined; fall through to navigator.vibrate for them.
+      if (window.RaidAndroid.haptic(androidKind) === true) delivered = true;
     }
   } catch (ignored) {}
   if (delivered) return;
@@ -174,6 +175,7 @@ export function audio() {
   }
   return audioCtx;
 }
+export const AUDIO_CLIP_IDS = ['raid-sword-taken', 'raid-sword-blade', 'raid-coin-taken', 'raid-coin-drop', 'raid-bottle-clink', 'raid-bottle-open', 'raid-shield-first', 'raid-shield-collect', 'raid-check', 'raid-shop-open', 'raid-level-up', 'raid-upgrade'];
 export function stopMaterialAudio() {
   // Silence even delayed sources immediately, not just the next pick.
   try { audioMaster?.gain.cancelScheduledValues(audioCtx.currentTime); if (audioMaster) audioMaster.gain.value = 0; } catch (ignored) {}
@@ -184,13 +186,18 @@ export function stopMaterialAudio() {
     AUDIO_VOICES.delete(voice);
   }
   AUDIO_LAST.clear();
-  for (const id of ['raid-sword-taken', 'raid-sword-blade', 'raid-coin-taken', 'raid-coin-drop', 'raid-bottle-clink', 'raid-bottle-open', 'raid-shield-first', 'raid-shield-collect', 'raid-check', 'raid-shop-open', 'raid-level-up', 'raid-upgrade']) {
+  for (const id of AUDIO_CLIP_IDS) {
     const clip = el(id); if (clip) { clip.ontimeupdate = null; clip.pause(); try { clip.currentTime = 0; } catch (ignored) {} }
   }
 }
 export function playAudioClip(id) {
   if (!audioAllowed()) return;
   const clip = el(id); if (!clip) return;
+  // On Android WebView, decode SFX into Web Audio buffers so larger MP3 clips
+  // (e.g. swordblade.mp3 ~96 KB) play with 0ms latency and never stall on seek.
+  if (typeof window !== 'undefined' && window.RaidAndroid && typeof playAndroidDecodedClip === 'function') {
+    if (playAndroidDecodedClip(id)) return;
+  }
   clip.volume = .65;
   try {
     clip.pause();
@@ -274,6 +281,7 @@ export function unlockMaterialAudio(event) {
   if (ctx?.state === 'suspended') {
     try { ctx.resume()?.catch?.(() => {}); } catch (ignored) {}
   }
+  if (typeof preloadAndroidAudioClips === 'function') preloadAndroidAudioClips();
 }
 export function materialNoise(ctx) {
   if (!audioNoise) {
@@ -470,6 +478,63 @@ export function applyChainEffects(swordCount, shieldCount, coinCount, potionCoun
     if (spiky && damage > 0) queueArrival({ kind: 'damage', amount: damage, cause: 34 });
     return batch.result;
   });
+}
+
+// Android WebView local SFX Web Audio buffer cache (avoids HTMLAudio seek stalls on >64 KB MP3s like swordblade.mp3).
+export const AUDIO_CLIP_BUFFERS = new Map();
+export const AUDIO_CLIP_LOADING = new Map();
+export function loadAudioClipBuffer(id) {
+  if (AUDIO_CLIP_BUFFERS.has(id)) return Promise.resolve(AUDIO_CLIP_BUFFERS.get(id));
+  if (AUDIO_CLIP_LOADING.has(id)) return AUDIO_CLIP_LOADING.get(id);
+  const clip = el(id);
+  const src = clip?.getAttribute?.('src') || clip?.src || '';
+  if (!src || typeof fetch !== 'function') return Promise.resolve(null);
+  const ctx = audio();
+  if (!ctx || typeof ctx.decodeAudioData !== 'function') return Promise.resolve(null);
+  const task = fetch(src)
+    .then(resp => (resp && resp.ok ? resp.arrayBuffer() : null))
+    .then(arr => (arr ? ctx.decodeAudioData(arr.slice(0)) : null))
+    .then(buf => { if (buf) AUDIO_CLIP_BUFFERS.set(id, buf); return buf; })
+    .catch(() => null)
+    .finally(() => { AUDIO_CLIP_LOADING.delete(id); });
+  AUDIO_CLIP_LOADING.set(id, task);
+  return task;
+}
+export function preloadAndroidAudioClips() {
+  if (typeof window === 'undefined' || !window.RaidAndroid || !audioAllowed()) return;
+  for (const id of AUDIO_CLIP_IDS) {
+    if (!AUDIO_CLIP_BUFFERS.has(id) && !AUDIO_CLIP_LOADING.has(id)) void loadAudioClipBuffer(id);
+  }
+}
+function startDecodedClip(ctx, buf) {
+  if (!ctx || !buf || !audioAllowed()) return false;
+  try {
+    if (ctx.state === 'suspended') { try { ctx.resume()?.catch?.(() => {}); } catch (ignored) {} }
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buf;
+    gain.gain.value = .65;
+    source.connect(gain);
+    gain.connect(ctx.destination);
+    const voice = { source, nodes: [source, gain] };
+    AUDIO_VOICES.add(voice);
+    source.onended = () => {
+      for (const node of voice.nodes) { try { node.disconnect(); } catch (ignored) {} }
+      AUDIO_VOICES.delete(voice);
+    };
+    source.start(0);
+    return true;
+  } catch (ignored) {
+    return false;
+  }
+}
+function playAndroidDecodedClip(id) {
+  const ctx = audio();
+  if (!ctx || typeof ctx.decodeAudioData !== 'function') return false;
+  const cached = AUDIO_CLIP_BUFFERS.get(id);
+  if (cached && startDecodedClip(ctx, cached)) return true;
+  void loadAudioClipBuffer(id).then(buf => { if (buf) startDecodedClip(audio(), buf); });
+  return true;
 }
 
 // Cross-module state setters

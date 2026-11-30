@@ -2,11 +2,14 @@ package io.github.boozygrimm.raid
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.HapticFeedbackConstants
 import android.webkit.JavascriptInterface
 import org.json.JSONObject
 
@@ -70,23 +73,88 @@ class RaidJsBridge(
     }
 
     @JavascriptInterface
-    fun haptic(kind: String?) {
-        try {
-            val vibrator = getVibrator(activity) ?: return
-            if (!vibrator.hasVibrator()) return
-            val effect = when (kind) {
-                "selection" -> VibrationEffect.createOneShot(12, 70)
-                "impact_light" -> VibrationEffect.createOneShot(18, 110)
-                "impact_medium" -> VibrationEffect.createOneShot(28, 175)
-                "impact_heavy" -> VibrationEffect.createOneShot(42, 235)
-                "notify_success" -> VibrationEffect.createWaveform(longArrayOf(0, 18, 40, 26), intArrayOf(0, 120, 0, 210), -1)
-                "notify_warning" -> VibrationEffect.createWaveform(longArrayOf(0, 26, 45, 26), intArrayOf(0, 170, 0, 170), -1)
-                "notify_error" -> VibrationEffect.createWaveform(longArrayOf(0, 35, 35, 50), intArrayOf(0, 220, 0, 240), -1)
-                else -> VibrationEffect.createOneShot(16, 100)
+    fun haptic(kind: String?): Boolean {
+        val vibrator = getVibrator(activity)
+        val canVibrate = vibrator != null && vibrator.hasVibrator()
+        activity.runOnUiThread {
+            var performed = false
+            if (canVibrate && vibrator != null) {
+                try {
+                    val effect = buildVibrationEffect(kind, vibrator.hasAmplitudeControl())
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val attrs = VibrationAttributes.Builder()
+                            .setUsage(VibrationAttributes.USAGE_TOUCH)
+                            .build()
+                        vibrator.vibrate(effect, attrs)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        val attrs = AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                        @Suppress("DEPRECATION")
+                        vibrator.vibrate(effect, attrs)
+                    }
+                    performed = true
+                } catch (_: Exception) {
+                    // Fall through to View haptic feedback
+                }
             }
-            vibrator.vibrate(effect)
-        } catch (_: Exception) {
-            // Haptics are optional
+            if (!performed) {
+                val constant = when (kind) {
+                    "selection", "impact_soft" -> HapticFeedbackConstants.CLOCK_TICK
+                    "impact_heavy", "notify_warning", "notify_error" -> HapticFeedbackConstants.LONG_PRESS
+                    else -> HapticFeedbackConstants.CONTEXT_CLICK
+                }
+                activity.performWebViewHaptic(constant)
+            }
+        }
+        return true
+    }
+
+    private fun buildVibrationEffect(kind: String?, hasAmp: Boolean): VibrationEffect {
+        fun amp(value: Int): Int = if (hasAmp) value else VibrationEffect.DEFAULT_AMPLITUDE
+        return when (kind) {
+            "selection", "impact_soft" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+                } else {
+                    VibrationEffect.createOneShot(16, amp(140))
+                }
+            }
+            "impact_light" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+                } else {
+                    VibrationEffect.createOneShot(22, amp(180))
+                }
+            }
+            "impact_medium" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
+                } else {
+                    VibrationEffect.createOneShot(32, amp(220))
+                }
+            }
+            "impact_heavy" -> VibrationEffect.createOneShot(46, amp(255))
+            "notify_success" -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)
+                } else {
+                    VibrationEffect.createWaveform(longArrayOf(0, 22, 42, 32), intArrayOf(0, amp(170), 0, amp(240)), -1)
+                }
+            }
+            "notify_warning" -> VibrationEffect.createWaveform(
+                longArrayOf(0, 30, 48, 34),
+                intArrayOf(0, amp(220), 0, amp(230)),
+                -1,
+            )
+            "notify_error" -> VibrationEffect.createWaveform(
+                longArrayOf(0, 40, 40, 56),
+                intArrayOf(0, amp(240), 0, amp(255)),
+                -1,
+            )
+            else -> VibrationEffect.createOneShot(20, amp(165))
         }
     }
 

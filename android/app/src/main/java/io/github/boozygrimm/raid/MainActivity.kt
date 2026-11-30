@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -28,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.FileInputStream
 import java.util.Locale
 
@@ -120,8 +122,9 @@ class MainActivity : AppCompatActivity() {
         }
         ViewCompat.requestApplyInsets(rootContainer)
 
+        val pathHandler = OtaFirstPathHandler(this, otaUpdater)
         val assetLoader = WebViewAssetLoader.Builder()
-            .addPathHandler("/", OtaFirstPathHandler(this, otaUpdater))
+            .addPathHandler("/", pathHandler)
             .build()
 
         jsBridge = RaidJsBridge(this, sessionStore, otaUpdater, apkUpdater)
@@ -171,7 +174,15 @@ class MainActivity : AppCompatActivity() {
                 view: WebView,
                 request: WebResourceRequest,
             ): WebResourceResponse? {
-                return assetLoader.shouldInterceptRequest(request.url)
+                val url = request.url
+                if (url.host == "appassets.androidplatform.net") {
+                    val rangeHeader = request.requestHeaders["Range"] ?: request.requestHeaders["range"]
+                    if (!rangeHeader.isNullOrBlank()) {
+                        val ranged = pathHandler.handleRange(url.path.orEmpty(), rangeHeader)
+                        if (ranged != null) return ranged
+                    }
+                }
+                return assetLoader.shouldInterceptRequest(url)
             }
 
             override fun shouldOverrideUrlLoading(
@@ -218,6 +229,15 @@ class MainActivity : AppCompatActivity() {
             .build()
             .toString()
         webView.loadUrl(url)
+    }
+
+    fun performWebViewHaptic(constant: Int) {
+        try {
+            @Suppress("DEPRECATION")
+            webView.performHapticFeedback(constant, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+        } catch (_: Exception) {
+            // Ignore if view is detached
+        }
     }
 
     private fun runBackgroundUpdateChecks() {
@@ -270,6 +290,47 @@ class MainActivity : AppCompatActivity() {
         private val context: MainActivity,
         private val otaUpdater: OtaUpdater,
     ) : WebViewAssetLoader.PathHandler {
+
+        fun handleRange(rawPath: String, rangeHeader: String): WebResourceResponse? {
+            val clean = OtaUpdater.sanitizeRelativePath(rawPath) ?: return null
+            val mime = guessMimeType(clean)
+            if (!mime.startsWith("audio/")) return null
+            val bytes = readBytes(clean) ?: return null
+            val total = bytes.size
+            if (total == 0) return null
+
+            val match = Regex("bytes=(\\d*)-(\\d*)").find(rangeHeader)
+            val start = match?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+            val endRaw = match?.groupValues?.getOrNull(2)?.toIntOrNull()
+            val safeStart = start.coerceIn(0, total - 1)
+            val safeEnd = (endRaw ?: (total - 1)).coerceIn(safeStart, total - 1)
+            val length = safeEnd - safeStart + 1
+            val headers = mapOf(
+                "Accept-Ranges" to "bytes",
+                "Content-Range" to "bytes $safeStart-$safeEnd/$total",
+                "Content-Length" to length.toString(),
+            )
+            return WebResourceResponse(
+                mime,
+                null,
+                206,
+                "Partial Content",
+                headers,
+                ByteArrayInputStream(bytes, safeStart, length),
+            )
+        }
+
+        private fun readBytes(clean: String): ByteArray? {
+            val otaFile = otaUpdater.resolveActiveFile(clean)
+            if (otaFile != null && otaFile.isFile) {
+                return try { otaFile.readBytes() } catch (_: Exception) { null }
+            }
+            return try {
+                context.assets.open("web/$clean").use { it.readBytes() }
+            } catch (_: Exception) {
+                null
+            }
+        }
 
         override fun handle(path: String): WebResourceResponse? {
             val clean = OtaUpdater.sanitizeRelativePath(path) ?: return null
