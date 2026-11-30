@@ -1,6 +1,7 @@
 // miniapp_preview/src/media_haptics.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { COLS, ELEMENTAL_COMBAT, RAID_ELEMENTS, clsRace, hasFlaw, pilotWeaponMultiplier } from './config_data.js';
+import { isMobileWebView } from './profile_visuals.js';
 import { tx } from './i18n.js';
 import { RUN_ID, S, el, queueAchievement } from './state_storage.js';
 import { ORB_ELEMENTS, baseDamage, damageBlockedEarly, hasMortalEnemy, nowMs } from './board_combat.js';
@@ -193,9 +194,10 @@ export function stopMaterialAudio() {
 export function playAudioClip(id) {
   if (!audioAllowed()) return;
   const clip = el(id); if (!clip) return;
-  // On Android WebView, decode SFX into Web Audio buffers so larger MP3 clips
-  // (e.g. swordblade.mp3 ~96 KB) play with 0ms latency and never stall on seek.
-  if (typeof window !== 'undefined' && window.RaidAndroid && typeof playAndroidDecodedClip === 'function') {
+  // On mobile WebViews (Android APK & Telegram Mini App), decode SFX into Web Audio
+  // buffers so larger MP3 clips (e.g. swordblade.mp3 ~96 KB) play with 0ms latency
+  // and never stall the UI thread on HTMLAudioElement seek/play IPC.
+  if (typeof isMobileWebView === 'function' && isMobileWebView() && typeof playAndroidDecodedClip === 'function') {
     if (playAndroidDecodedClip(id)) return;
   }
   clip.volume = .65;
@@ -502,7 +504,7 @@ export function loadAudioClipBuffer(id) {
 }
 let androidAudioPreloadStarted = false;
 export function preloadAndroidAudioClips() {
-  if (androidAudioPreloadStarted || typeof window === 'undefined' || !window.RaidAndroid || !audioAllowed()) return;
+  if (androidAudioPreloadStarted || typeof isMobileWebView !== 'function' || !isMobileWebView() || !audioAllowed()) return;
   androidAudioPreloadStarted = true;
   // Stagger clip decoding one-by-one so the very first tap never stalls the UI thread.
   const queue = AUDIO_CLIP_IDS.slice();
@@ -544,8 +546,8 @@ function playAndroidDecodedClip(id) {
   if (!ctx || typeof ctx.decodeAudioData !== 'function') return false;
   const cached = AUDIO_CLIP_BUFFERS.get(id);
   if (cached && startDecodedClip(ctx, cached)) return true;
-  void loadAudioClipBuffer(id).then(buf => { if (buf) startDecodedClip(audio(), buf); });
-  return true;
+  void loadAudioClipBuffer(id);
+  return false;
 }
 
 // Cross-module state setters

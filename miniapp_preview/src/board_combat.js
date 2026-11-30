@@ -1,6 +1,6 @@
 // miniapp_preview/src/board_combat.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
-import { VISUAL_PREFERENCES, systemReducedMotion } from './profile_visuals.js';
+import { VISUAL_PREFERENCES, isMobileWebView, systemReducedMotion } from './profile_visuals.js';
 import { localizedItemName, tx } from './i18n.js';
 import { BASE_DAMAGE, BOSS_EVERY_TURNS, BOSS_KEY, BOSS_STATS, CELL_COUNT, CLASS_BY_ID, COLS, COUNTDOWN_TYPES, EARLY_TURNS, ELEMENTAL_COMBAT, ENEMY_FEATS, ENEMY_STAT_OVERRIDES, MORTAL_BY_RACE, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_DRAFT, ROWS, RUN_REGION, SPAWN_EVERY_TURNS, SPECIAL_EVERY_TURNS, SPECIAL_SKULL_KEYS, clsRace, hasFlaw, hasPerk, raidPortrait, raidPortraitKey, raidShieldTexture, raidWeaponTexture, runPilotAffinity, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
 import { HISTORY_OPEN, RESOURCE_BATCH, RUN_ID, S, SAVE_CONFLICT, SKULL_IMAGES, checkPromotionAchievement, combatElementLabel, el, inc_SKULL_UID, isAdjacent, noteChainRefill, qs, qsa, queueAchievement, queueRunSave, randInt, random, withSkullElement, withWeaponElement } from './state_storage.js';
@@ -711,7 +711,7 @@ export function ensureBoardFxCanvas(boardRect) {
     }
   }
   if (!BOARD_FX.ctx) return null;
-  const maxDpr = (RAID_LOW_END || (typeof window !== 'undefined' && window.RaidAndroid)) ? 1.5 : 2;
+  const maxDpr = (RAID_LOW_END || isMobileWebView()) ? 1.5 : 2;
   const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   const w = Math.round(boardRect.width), h = Math.round(boardRect.height);
   if (BOARD_FX.w !== w || BOARD_FX.h !== h || BOARD_FX.dpr !== dpr) {

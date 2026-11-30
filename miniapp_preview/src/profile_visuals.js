@@ -20,6 +20,16 @@ export function isAndroidApp() {
       && new URLSearchParams(window.location?.search || '').get('android') === '1';
   } catch (ignored) { return false; }
 }
+export function isMobileWebView() {
+  try {
+    if (isAndroidApp()) return true;
+    const plat = String(window.Telegram?.WebApp?.platform || '').toLowerCase();
+    if (plat === 'android' || plat === 'android_x' || plat === 'ios') return true;
+    const ua = typeof navigator === 'object' ? String(navigator.userAgent || '') : '';
+    if (/jsdom/i.test(ua)) return false;
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+  } catch (ignored) { return false; }
+}
 export function androidAuthUser() {
   try {
     const raw = window.RaidAndroid?.getUserJson?.();
