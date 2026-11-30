@@ -62,6 +62,8 @@ def make_fake_db():
     return SimpleNamespace(
         raid_profiles=base['raid_profiles'],
         raid_runs=base['raid_runs'],
+        raid_auth_nonces=base['raid_auth_nonces'],
+        raid_app_sessions=base['raid_app_sessions'],
         settings=base['settings'],
     )
 
@@ -207,7 +209,12 @@ class RaidHttpApiTests(AioHTTPTestCase):
     async def get_application(self):
         self.fake_db = make_fake_db()
         app = web.Application()
-        raid_api.register_raid_routes(app, self.fake_db, bot_token=TEST_BOT_TOKEN)
+        raid_api.register_raid_routes(
+            app,
+            self.fake_db,
+            bot_token=TEST_BOT_TOKEN,
+            bot_username='ExpertRaidTestBot',
+        )
         return app
 
     async def test_health_and_cors(self):
@@ -220,12 +227,149 @@ class RaidHttpApiTests(AioHTTPTestCase):
         data = await resp.json()
         self.assertTrue(data['ok'])
 
+        # Android WebViewAssetLoader origin is also allowed
+        apk_resp = await self.client.get(
+            '/api/raid/health',
+            headers={'Origin': 'https://appassets.androidplatform.net'},
+        )
+        self.assertEqual(apk_resp.status, 200)
+        self.assertEqual(
+            apk_resp.headers.get('Access-Control-Allow-Origin'),
+            'https://appassets.androidplatform.net',
+        )
+
         # Disallowed origin gets no ACAO header
         bad_resp = await self.client.get(
             '/api/raid/health',
             headers={'Origin': 'https://evil.example'},
         )
         self.assertIsNone(bad_resp.headers.get('Access-Control-Allow-Origin'))
+
+    async def test_apk_auth_full_lifecycle_and_shared_profile(self):
+        # 1. Android APK starts auth flow
+        start_resp = await self.client.post(
+            '/api/raid/auth/start',
+            json={'device_label': 'Pixel 8'},
+            headers={'Origin': 'https://appassets.androidplatform.net'},
+        )
+        self.assertEqual(start_resp.status, 200)
+        start_data = await start_resp.json()
+        self.assertTrue(start_data['ok'])
+        nonce = start_data['nonce']
+        poll_secret = start_data['poll_secret']
+        self.assertEqual(
+            start_data['bot_url'],
+            f'https://t.me/ExpertRaidTestBot?start=raid_apk_{nonce}',
+        )
+
+        # 2. Poll before approval -> pending; wrong poll_secret -> 403
+        bad_poll = await self.client.post(
+            '/api/raid/auth/poll',
+            json={'nonce': nonce, 'poll_secret': 'wrong_secret_1234567890'},
+        )
+        self.assertEqual(bad_poll.status, 403)
+
+        pend_poll = await self.client.post(
+            '/api/raid/auth/poll',
+            json={'nonce': nonce, 'poll_secret': poll_secret},
+        )
+        self.assertEqual(pend_poll.status, 200)
+        self.assertEqual((await pend_poll.json())['status'], 'pending')
+
+        # 3. User approves in Telegram bot
+        approved = await raid_api.approve_apk_auth_nonce(
+            self.fake_db,
+            nonce,
+            {'tg_id': 901, 'display_name': 'Андроид Пилот', 'username': 'apk_pilot'},
+        )
+        self.assertTrue(approved)
+
+        # Attacker with wrong poll_secret still gets 403 and cannot consume the approved nonce
+        bad_poll2 = await self.client.post(
+            '/api/raid/auth/poll',
+            json={'nonce': nonce, 'poll_secret': 'wrong_secret_1234567890'},
+        )
+        self.assertEqual(bad_poll2.status, 403)
+
+        # 4. Real APK polls and atomically claims Bearer token
+        ok_poll = await self.client.post(
+            '/api/raid/auth/poll',
+            json={'nonce': nonce, 'poll_secret': poll_secret},
+        )
+        self.assertEqual(ok_poll.status, 200)
+        ok_data = await ok_poll.json()
+        self.assertEqual(ok_data['status'], 'approved')
+        token = ok_data['token']
+        self.assertTrue(token.startswith('raid_app_'))
+        self.assertEqual(ok_data['user']['tg_id'], 901)
+
+        # Second poll on the same nonce is rejected (one-time exchange)
+        replay_poll = await self.client.post(
+            '/api/raid/auth/poll',
+            json={'nonce': nonce, 'poll_secret': poll_secret},
+        )
+        self.assertEqual(replay_poll.status, 410)
+
+        # 5. Raw token is NEVER stored in MongoDB (only SHA-256 hash)
+        raw_session = await self.fake_db.raid_app_sessions.find_one({'_id': token})
+        self.assertIsNone(raw_session)
+
+        # 6. Sync profile via Android Bearer token and verify Telegram TMA sees the exact same profile!
+        apk_headers = {'Authorization': f'Bearer {token}'}
+        sync_resp = await self.client.post(
+            '/api/raid/profile/sync',
+            headers=apk_headers,
+            json={
+                'class_levels': {'mage': 4},
+                'achievements_progress': {'1': 100},
+                'active_runs': {
+                    'classic': {
+                        'status': 'active',
+                        'saved_at': 5000,
+                        'history_id': 'apk-run-1',
+                        'turn': 12,
+                        'raw': '{"turn":12}',
+                    },
+                },
+            },
+        )
+        self.assertEqual(sync_resp.status, 200)
+
+        tma_headers = {'Authorization': 'tma ' + build_init_data(901, first_name='Андроид', last_name='Пилот', username='apk_pilot')}
+        tg_prof_resp = await self.client.get('/api/raid/profile', headers=tma_headers)
+        self.assertEqual(tg_prof_resp.status, 200)
+        tg_prof = (await tg_prof_resp.json())['profile']
+        self.assertEqual(tg_prof['class_levels']['mage'], 4)
+        self.assertEqual(tg_prof['active_runs']['classic']['history_id'], 'apk-run-1')
+
+        # 7. Submit run via Android Bearer token -> appears in global leaderboard
+        run_resp = await self.client.post(
+            '/api/raid/runs',
+            headers=apk_headers,
+            json={
+                'history_id': 'apk-lb-1',
+                'category': 1,
+                'class_id': 'mage',
+                'difficulty': 1,
+                'score': 5500,
+                'turn': 180,
+                'kills': 90,
+                'xp': 800,
+                'gold': 900,
+                'upgrade': 700,
+                'won': False,
+            },
+        )
+        self.assertEqual(run_resp.status, 200)
+        self.assertEqual((await run_resp.json())['rank'], 1)
+
+        # 8. Logout revokes Bearer token immediately
+        logout_resp = await self.client.post('/api/raid/auth/logout', headers=apk_headers)
+        self.assertEqual(logout_resp.status, 200)
+        self.assertTrue((await logout_resp.json())['revoked'])
+
+        after_logout = await self.client.get('/api/raid/profile', headers=apk_headers)
+        self.assertEqual(after_logout.status, 401)
 
         # Preflight OPTIONS
         opt = await self.client.options(
@@ -562,6 +706,75 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             )
             await raid_public.cmd_raid(msg3)
             self.assertEqual(msg3.answer.await_count, 1)
+
+    async def test_apk_bot_deeplink_approve_and_deny(self):
+        fake_db = make_fake_db()
+        with patch.object(raid_public, 'db', fake_db):
+            # 1. Approve flow in RU
+            c1 = await raid_api.create_apk_auth_nonce(fake_db, device_label='Samsung S24')
+            msg1 = SimpleNamespace(
+                chat=SimpleNamespace(type='private', id=501),
+                from_user=SimpleNamespace(id=501, first_name='Макс', last_name='', username='max_raid'),
+                text=f"/start raid_apk_{c1['nonce']}",
+                answer=AsyncMock(),
+            )
+            await raid_public.cmd_start_raid_apk_deeplink(msg1)
+            prompt_text = msg1.answer.await_args.args[0]
+            prompt_markup = msg1.answer.await_args.kwargs['reply_markup']
+            self.assertIn('Samsung S24', prompt_text)
+            self.assertEqual(prompt_markup.inline_keyboard[0][0].callback_data, f"raid_apk_ok:{c1['nonce']}")
+            self.assertEqual(prompt_markup.inline_keyboard[0][1].callback_data, f"raid_apk_no:{c1['nonce']}")
+
+            cb_msg = SimpleNamespace(edit_text=AsyncMock())
+            cb_ok = SimpleNamespace(
+                data=f"raid_apk_ok:{c1['nonce']}",
+                from_user=SimpleNamespace(id=501, first_name='Макс', last_name='', username='max_raid'),
+                message=cb_msg,
+                answer=AsyncMock(),
+            )
+            await raid_public.cb_raid_apk_approve(cb_ok)
+            self.assertIn('Вход подтверждён', cb_msg.edit_text.await_args.args[0])
+
+            poll_body, poll_status = await raid_api.poll_apk_auth_nonce(fake_db, c1['nonce'], c1['poll_secret'])
+            self.assertEqual(poll_status, 200)
+            self.assertEqual(poll_body['status'], 'approved')
+            self.assertEqual(poll_body['user']['tg_id'], 501)
+
+            # 2. Deny flow in EN
+            await raid_public.set_user_raid_lang(502, 'en')
+            c2 = await raid_api.create_apk_auth_nonce(fake_db, device_label='Xiaomi 14')
+            msg2 = SimpleNamespace(
+                chat=SimpleNamespace(type='private', id=502),
+                from_user=SimpleNamespace(id=502, first_name='Jane', last_name='', username='jane'),
+                text=f"/start raid_apk_{c2['nonce']}",
+                answer=AsyncMock(),
+            )
+            await raid_public.cmd_start_raid_apk_deeplink(msg2)
+            self.assertIn('Android App Login', msg2.answer.await_args.args[0])
+
+            cb_msg2 = SimpleNamespace(edit_text=AsyncMock())
+            cb_no = SimpleNamespace(
+                data=f"raid_apk_no:{c2['nonce']}",
+                from_user=SimpleNamespace(id=502, first_name='Jane', last_name='', username='jane'),
+                message=cb_msg2,
+                answer=AsyncMock(),
+            )
+            await raid_public.cb_raid_apk_deny(cb_no)
+            self.assertIn('cancelled', cb_msg2.edit_text.await_args.args[0].lower())
+
+            deny_body, deny_status = await raid_api.poll_apk_auth_nonce(fake_db, c2['nonce'], c2['poll_secret'])
+            self.assertEqual(deny_status, 200)
+            self.assertEqual(deny_body['status'], 'denied')
+
+            # 3. Unknown / expired nonce shows clear message without crashing
+            msg_bad = SimpleNamespace(
+                chat=SimpleNamespace(type='private', id=501),
+                from_user=SimpleNamespace(id=501),
+                text='/start raid_apk_nonexistent_nonce_123456',
+                answer=AsyncMock(),
+            )
+            await raid_public.cmd_start_raid_apk_deeplink(msg_bad)
+            self.assertIn('устарела', msg_bad.answer.await_args.args[0])
 
 
 if __name__ == '__main__':

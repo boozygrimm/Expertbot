@@ -260,12 +260,20 @@ async def handle_healthcheck(request):
 
 
 async def start_healthcheck_server(port: int) -> web.AppRunner:
+    from bot_instance import bot
     from database import db
     from raid_api import register_raid_routes
 
+    async def _resolve_bot_username() -> str | None:
+        try:
+            me = await bot.get_me()
+            return getattr(me, 'username', None)
+        except Exception:
+            return None
+
     app = web.Application()
     app.router.add_get("/", handle_healthcheck)
-    register_raid_routes(app, db)
+    register_raid_routes(app, db, bot_username_resolver=_resolve_bot_username)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", port)
