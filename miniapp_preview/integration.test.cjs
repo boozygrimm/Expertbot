@@ -2844,7 +2844,7 @@ test('magitech update notice: first entry explains this release/history, never s
     assert.equal(b.dom.window.localStorage.getItem(magitechKey('raid:activeRun')), null);
     assert.match(doc.querySelector('#updates-build').textContent, new RegExp(build));
     assert.equal(doc.querySelectorAll('#updates-current li').length, 1, 'shows only the latest unread release above the fold');
-    assert.match(doc.querySelector('#updates-current').textContent, /Скриншоты и видео в обратной связи \+ ровные отступы на Android/);
+    assert.match(doc.querySelector('#updates-current').textContent, /Полировка Android-версии: обратная связь поверх Гаража/);
     assert.match(doc.querySelector('#updates-history').textContent, /RAID выучил английский/);
     assert.match(doc.querySelector('#updates-history').textContent, /Плашка расчёта цепочки переехала наверх/);
     assert.match(doc.querySelector('#updates-history').textContent, /Большая сушка графики: ещё не легендарный DOOM/);
@@ -6038,6 +6038,13 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
     assert.equal(doc.querySelector('#feedback-file-chip').hidden, true, 'attachment chip clears after send');
     assert.equal(win.__RAID_ANDROID_BACK__(), true, 'Android Back closes feedback modal');
     assert.equal(doc.querySelector('#feedback-modal').hidden, true);
+
+    // 7. Pause menu close button reads "Закрыть приложение" on Android and invokes exitApp()
+    let exitCalled = 0;
+    win.RaidAndroid.exitApp = () => { exitCalled++; };
+    assert.equal(doc.querySelector('#menu-close').textContent, 'Закрыть приложение', 'Android pause menu button closes the app');
+    doc.querySelector('#menu-close').click();
+    assert.equal(exitCalled, 1, 'clicking Close App invokes RaidAndroid.exitApp()');
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }

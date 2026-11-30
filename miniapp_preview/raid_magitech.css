@@ -1122,6 +1122,7 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .lb-guest-banner { margin: 0 0 10px; padding: 8px 10px; border: 1px solid rgba(226, 179, 98, 0.35); border-radius: 8px; background: rgba(34, 24, 52, 0.72); color: #e9ddb8; font-size: 12px; line-height: 1.35; }
 .feedback-entry-row { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.1); display: flex; justify-content: flex-start; }
 .feedback-open-btn { width: 100%; }
+.feedback-modal { z-index: 170; }
 .feedback-card { max-width: 420px; width: min(92vw, 420px); }
 .feedback-body { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 12px; }
 .feedback-cats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
@@ -2679,6 +2680,12 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 /* Compact unified combat top bar: 4 skill slots in place of removed titles + 3 styled round medallions */
 .shell {
   padding-top: 8px;
+}
+html.android-app .shell {
+  padding-top: 28px;
+}
+html.android-app .class-picker {
+  padding-top: 24px;
 }
 .brand {
   display: flex;
