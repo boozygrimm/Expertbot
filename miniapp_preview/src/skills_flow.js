@@ -3,7 +3,7 @@
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, profileStorage, profileStorageCheck, telegramProfileId } from './profile_visuals.js';
 import { isEn, localizedItemName, tData, tx } from './i18n.js';
 import { BONUS_BASE_CHANCE, CELL_COUNT, CLASSES, CLASS_BY_ID, COLS, ELEMENTAL_COMBAT, GOLD_BOX_MAX, HEAL_PER_POTION, MAX_TROPHIES_PER_RUN, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILL_BY_ID, UPGRADE_BAR_MAX, applyRaidRegion, classLevelOf, clsRace, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, hasRetuneRules, initialEquipment, normaliseRaidMode, pilotAffinityDescription, preparedPilotAffinity, raidEmptyModuleIcon, raidModuleIcon, resourceYield, runPilotAffinity, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RETUNE_DRAFT, set_RUN_REGION, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
-import { ACTION_TIMER, AFTER_ARRIVALS, DRAINING_ARRIVALS, HISTORY_OPEN, MODE_BASES, NEW_RUN_REQUEST, RESOURCE_BATCH, RNG_SEEDS, RUN_ID, S, SAVE_CONFLICT, SAVE_TIMER, SCROLL_LABEL_TIMER, SKULL_IMAGES, achievementCombo, checkPromotionAchievement, el, hasPendingProgress, inc_RUN_ID, newGameState, newHistoryId, normalizeRunMode, ownsRunSlot, qs, qsa, queueAchievement, randInt, random, retryRunHistory, runSaveKeyForMode, saveRun, seedRandom, set_ACTION_TIMER, set_ACTIVE_SAVE_MODE, set_AFTER_ARRIVALS, set_DRAINING_ARRIVALS, set_FINISHED_RECORD, set_NEW_RUN_REQUEST, set_RESOURCE_BATCH, set_RUN_SAVE_BASE, set_S, set_SAVE_CONFLICT, set_SAVE_TIMER, set_SCHEDULED_STEP, set_SCROLL_LABEL_TIMER, set_SKULL_UID, syncClassAchievements, withWeaponElement } from './state_storage.js';
+import { ACTION_TIMER, AFTER_ARRIVALS, DRAINING_ARRIVALS, HISTORY_OPEN, MODE_BASES, NEW_RUN_REQUEST, RESOURCE_BATCH, RNG_SEEDS, RUN_ID, S, SAVE_CONFLICT, SAVE_REVISION, SAVE_TIMER, SCROLL_LABEL_TIMER, SKULL_IMAGES, achievementCombo, checkPromotionAchievement, el, hasPendingProgress, inc_RUN_ID, newGameState, newHistoryId, normalizeRunMode, ownsRunSlot, qs, qsa, queueAchievement, randInt, random, retryRunHistory, runSaveKeyForMode, saveRun, seedRandom, set_ACTION_TIMER, set_ACTIVE_SAVE_MODE, set_AFTER_ARRIVALS, set_DRAINING_ARRIVALS, set_FINISHED_RECORD, set_NEW_RUN_REQUEST, set_RESOURCE_BATCH, set_RUN_SAVE_BASE, set_S, set_SAVE_CONFLICT, set_SAVE_TIMER, set_SCHEDULED_STEP, set_SCROLL_LABEL_TIMER, set_SKULL_UID, syncClassAchievements, withWeaponElement } from './state_storage.js';
 import { closeRunHistory } from './cloud_api.js';
 import { LAST_BOARD_ANIM_END, ORB_VIEWS, TROPHY_IMAGE, baseDamage, compactBoardAndRefill, createNewTile, effectiveChain, ensureChainable, hasCls, hasLegalChain, makeSkull, orbReducedMotion, primeOrbChain, renderBoard, renderChainTip, resetOrbPresentation, runScore, set_LAST_BOARD_ANIM_END, setupBoard, shuffle } from './board_combat.js';
 import { audioCoinChain, audioKill, audioPotionChain, audioShieldChain, queueCombatHaptic, stopMaterialAudio, syncIntroMusic, trackSkillReadyHaptic } from './media_haptics.js';
@@ -221,6 +221,19 @@ export function renderSkills() {
   trackSkillReadyHaptic();
   const row = el('skills');
   if (!row) return;
+  let sig = isEn() ? 'en' : 'ru';
+  for (let i = 0; i < 4; i++) {
+    const skillId = S.skills[i];
+    const skill = skillId ? SKILL_BY_ID[skillId] : null;
+    if (!skill) { sig += '|'; continue; }
+    const left = S.skillCooldowns[skillId] || 0;
+    const level = (S.skillLevels && S.skillLevels[skillId]) || 1;
+    const duration = skillDuration(skillId);
+    const dis = skillId === 'retune' ? (canActivateSkill(skillId) && left <= 0 ? '0' : '1') : '0';
+    sig += `|${skillId}:${left}:${level}:${duration}:${dis}`;
+  }
+  if (row._skillsSig === sig && row.childElementCount === 4) return;
+  row._skillsSig = sig;
   row.innerHTML = '';
   // Always show four slots, like the original interface.
   for (let i = 0; i < 4; i++) {
@@ -1191,8 +1204,10 @@ export function queueArrival(event) {
 export function drainArrivals() {
   if (DRAINING_ARRIVALS || RESOURCE_BATCH || S.pendingModal || S.over || SAVE_CONFLICT) return;
   set_DRAINING_ARRIVALS(true);
+  let drained = false;
   try {
     while (S.arrivals.length && !S.pendingModal && !S.over) {
+      drained = true;
       const event = S.arrivals.shift();
       if (event.kind === 'resource') {
         const delta = addResource(event.token);
@@ -1209,7 +1224,7 @@ export function drainArrivals() {
       }
     }
   } finally { set_DRAINING_ARRIVALS(false); }
-  renderHUD();
+  if (drained) renderHUD();
   if (!S.pendingModal && !S.over && !S.arrivals.length && AFTER_ARRIVALS) {
     const next = AFTER_ARRIVALS;
     set_AFTER_ARRIVALS(null);
@@ -1220,8 +1235,9 @@ export function drainArrivals() {
 export function continueAfterRewards(next) {
   if (S.over) { S.resolving = false; saveRun(); return; }
   set_AFTER_ARRIVALS(next);
+  const revBefore = SAVE_REVISION;
   drainArrivals();
-  saveRun();
+  if (SAVE_REVISION === revBefore) saveRun();
 }
 
 // These named steps are also the save/resume boundary. An interrupted menu

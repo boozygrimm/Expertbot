@@ -1034,8 +1034,10 @@ export function burstOrb(view, rect, boardRect, delay = 0, duration = 240, opts 
   const type = view.node.dataset.type || '';
   const climax = !!opts.climax, boss = !!opts.boss || view.node.classList.contains('boss');
   const explosive = !!opts.explosive || view.node.classList.contains('explosive');
-  const left = rect.left - boardRect.left - board.clientLeft;
-  const top = rect.top - boardRect.top - board.clientTop;
+  const clientLeft = opts.clientLeft ?? board.clientLeft;
+  const clientTop = opts.clientTop ?? board.clientTop;
+  const left = rect.left - boardRect.left - clientLeft;
+  const top = rect.top - boardRect.top - clientTop;
   const rgb = view.node.style.getPropertyValue('--orb-rgb');
   addOrbBurstFx(boardRect, left + rect.width / 2, top + rect.height / 2, rect.width, rgb, type, delay, view.node.dataset.orbId, {
     intensity: opts.intensity, climax, boss, explosive, dense: opts.dense,
@@ -1049,13 +1051,12 @@ export function burstOrb(view, rect, boardRect, delay = 0, duration = 240, opts 
   if (view.node.dataset.element) burst.dataset.element = view.node.dataset.element;
   burst.style.cssText = `left:${left}px;top:${top}px;width:${rect.width}px;height:${rect.height}px;--orb-rgb:${rgb};--burst-delay:${delay}ms`;
   view.node.classList.add('orb-ghost'); burst.appendChild(view.node);
-  layer.appendChild(burst);
+  (opts.fragment || layer).appendChild(burst);
   animateOrb(view.node, [
     { transform: 'scale(1)', opacity: 1 },
     { transform: `scale(${climax || boss ? 1.18 : 1.13})`, opacity: .96, offset: .24 },
     { transform: 'scale(.08)', opacity: 0 },
-  ], { duration, delay, easing: 'ease-out', fill: 'both' }, () => view.node.remove());
-  animateOrb(burst, [{ opacity: 1 }, { opacity: 1, offset: .64 }, { opacity: 0 }], { duration: Math.max(360, duration + 200), delay }, () => burst.remove());
+  ], { duration, delay, easing: 'ease-out', fill: 'both' }, () => burst.remove());
 }
 export function moveOrb(view, dx, dy, incoming, delay, pitch = 0) {
   if (Math.abs(dx) + Math.abs(dy) < 1) return 0;
@@ -1216,12 +1217,15 @@ export function renderBoard(chainOrder = []) {
     board.dataset.cellsReady = '1';
   }
   sweepStaleOrbAnimations();
-  const previous = ORB_VIEWS, next = new Map(), rects = new Map(), boardRect = board.getBoundingClientRect();
+  const previous = ORB_VIEWS, next = new Map(), rects = new Map();
+  const boardRect = board.getBoundingClientRect();
+  const boardClientLeft = board.clientLeft, boardClientTop = board.clientTop;
   const keys = S.board.map(cell => cell && cell.type !== 'empty' ? orbIdentity(cell) : null);
   const nextSlotByKey = new Map();
   for (let i = 0; i < keys.length; i++) if (keys[i]) nextSlotByKey.set(keys[i], i);
-  // FIRST: capture the actual, possibly interrupted on-screen positions before
-  // touching the DOM — only for orbs that are removed or actually changing slot.
+  // FIRST: capture ALL layout geometry before touching a single DOM node.
+  // Reading layout after inserting burst ghosts or new orbs forces Blink to
+  // synchronously recalculate styles & layout right before the fall begins.
   const removed = [];
   for (const [key, view] of previous) {
     const newSlot = nextSlotByKey.get(key);
@@ -1230,6 +1234,18 @@ export function renderBoard(chainOrder = []) {
       removed.push([key, view]);
     } else if (newSlot !== view.slot) {
       rects.set(key, view.node.getBoundingClientRect());
+    }
+  }
+  const reducedMotion = orbReducedMotion();
+  let gridFirst = null, gridColPitch = 0, gridRowPitch = 0;
+  if (previous.size && !reducedMotion) {
+    const c0 = cellNode(0) || qs('.cell[data-idx="0"]');
+    const c1 = cellNode(1) || qs('.cell[data-idx="1"]');
+    const c6 = cellNode(6) || qs('.cell[data-idx="6"]');
+    if (c0 && c1 && c6) {
+      gridFirst = c0.getBoundingClientRect();
+      gridColPitch = c1.getBoundingClientRect().left - gridFirst.left;
+      gridRowPitch = c6.getBoundingClientRect().top - gridFirst.top;
     }
   }
   el('board-fx')?.querySelectorAll('.reduced-chain-hint').forEach(n => n.remove());
@@ -1251,7 +1267,8 @@ export function renderBoard(chainOrder = []) {
   const chainIntensity = ordered.length >= 8 ? 1.35 : ordered.length >= 5 ? 1.18 : 1;
   const dense = removed.length >= 12;
   let animEndMs = 0, burstEndMs = 0;
-  const canAnimate = previous.size > 0 && !orbReducedMotion() && typeof board.animate === 'function';
+  const canAnimate = previous.size > 0 && !reducedMotion && typeof board.animate === 'function';
+  const burstFrag = removed.length && canAnimate ? document.createDocumentFragment() : null;
   for (const [key, view] of removed) {
     const col = typeof view.slot === 'number' ? view.slot % COLS : -1;
     const d = delays.get(key) || 0, coreDur = delays.has(key) ? corePopDur : 240;
@@ -1269,8 +1286,13 @@ export function renderBoard(chainOrder = []) {
     burstOrb(view, r, boardRect, d, coreDur, {
       intensity: chainIntensity + progress * .2,
       climax, boss: isBoss, explosive: isExplosive, dense,
+      clientLeft: boardClientLeft, clientTop: boardClientTop, fragment: burstFrag,
     });
     if (typeof key === 'string' && key.startsWith('skull:')) SKULL_IMAGES.delete(Number(key.slice(6)));
+  }
+  if (burstFrag && burstFrag.childNodes.length) {
+    const layer = ensureBoardFx();
+    if (layer) layer.appendChild(burstFrag);
   }
   const fallDelay = ordered.length ? Math.max(...removed.map(([key]) => (delays.has(key) ? delays.get(key) + corePopDur : 240) + 30)) : 65;
   const incoming = Array(COLS).fill(0);
@@ -1279,9 +1301,9 @@ export function renderBoard(chainOrder = []) {
     if (!key || previous.has(key)) break;
     incoming[c]++;
   }
-  // LAST: batch ALL writes before ALL final geometry reads. Measuring and
-  // starting each orb in one loop forced 36 layouts and staggered animation
-  // clocks on phones. Interrupted moves still start at their on-screen rect.
+  // LAST: pure DOM write phase with zero post-write layout reads.
+  // Target orb rects come from the pre-measured uniform 6x6 cell grid (inset 2%),
+  // while interrupted moves still start at their pre-measured on-screen rect.
   const plans = [], firePulses = [];
   for (let idx = 0; idx < CELL_COUNT; idx++) {
     const key = keys[idx]; let view = key && previous.get(key);
@@ -1301,10 +1323,23 @@ export function renderBoard(chainOrder = []) {
     if (moved || !previous.has(key)) plans.push({ view, idx, old: rects.get(key), moved });
     view.slot = idx;
   }
-  if (previous.size && !orbReducedMotion() && plans.length) {
-    for (const plan of plans) plan.rect = plan.view.node.getBoundingClientRect();
-    const first = (cellNode(0) || qs('.cell[data-idx="0"]')).getBoundingClientRect();
-    const pitch = (cellNode(6) || qs('.cell[data-idx="6"]')).getBoundingClientRect().top - first.top;
+  if (previous.size && !reducedMotion && plans.length) {
+    const pitch = gridRowPitch;
+    if (gridFirst && gridFirst.width) {
+      const insetX = gridFirst.width * 0.02, insetY = gridFirst.height * 0.02;
+      const orbW = gridFirst.width * 0.96, orbH = gridFirst.height * 0.96;
+      for (const plan of plans) {
+        const col = plan.idx % COLS, row = Math.floor(plan.idx / COLS);
+        plan.rect = {
+          left: gridFirst.left + col * gridColPitch + insetX,
+          top: gridFirst.top + row * gridRowPitch + insetY,
+          width: orbW,
+          height: orbH,
+        };
+      }
+    } else {
+      for (const plan of plans) plan.rect = { left: 0, top: 0, width: 0, height: 0 };
+    }
     // Rank falling orbs bottom-up inside each column for a natural cascade.
     const colRanks = Array.from({ length: COLS }, () => []);
     for (const plan of plans) if (plan.rect.width) colRanks[plan.idx % COLS].push(plan);

@@ -898,8 +898,13 @@ export function noteChainRefill(cell) {
 }
 export function isEdgeSlot(idx) { return idx % COLS === 0 || idx % COLS === COLS - 1 || idx < COLS || idx >= CELL_COUNT - COLS; }
 export function hasPendingProgress() { return !!HISTORY_PENDING || ACHIEVEMENT_PENDING.size > 0; }
-export function rememberAchievementProgress() {
-  if (S && !S.over && Object.keys(S.achievementRun.earned).length) ACHIEVEMENT_PENDING.set(S.historyId, { ...S.achievementRun.earned });
+export let ACHIEVEMENT_FLUSHED_ID = '', ACHIEVEMENT_FLUSHED_SIG = '';
+export function rememberAchievementProgress(force = false) {
+  if (!S || S.over) return;
+  if (!Object.keys(S.achievementRun.earned).length) return;
+  const sig = JSON.stringify(S.achievementRun.earned);
+  if (!force && S.historyId === ACHIEVEMENT_FLUSHED_ID && sig === ACHIEVEMENT_FLUSHED_SIG) return;
+  ACHIEVEMENT_PENDING.set(S.historyId, { ...S.achievementRun.earned });
 }
 export function isCompletedHistory(data, id) { return data.completed.includes(id) || data.records.some(rows => rows.some(row => row.id === id)); }
 export function mergeAchievementProgress(data, id, earned) {
@@ -933,6 +938,10 @@ export function flushAchievementProgress() {
         historyStatus('conflict', tx('История изменилась в другой вкладке. Нажми «Повторить запись»; прогресс пока остаётся в сохранении забега.', 'achConflictRetry')); return false;
       }
       profileStorage.setItem(RUN_HISTORY_KEY, raw);
+    }
+    if (S && !S.over && ACHIEVEMENT_PENDING.has(S.historyId)) {
+      ACHIEVEMENT_FLUSHED_ID = S.historyId;
+      ACHIEVEMENT_FLUSHED_SIG = JSON.stringify(ACHIEVEMENT_PENDING.get(S.historyId));
     }
     ACHIEVEMENT_PENDING.clear(); announceAchievements(before, data.achievements.progress);
     if (!HISTORY_PENDING) historyStatus('saved', tx('Достижения сохранены в этом браузере.', 'achSaved'));
@@ -1205,7 +1214,7 @@ export function recordFinishedRun(record) {
 }
 export function retryRunHistory() {
   if (HISTORY_PENDING && !recordFinishedRun(HISTORY_PENDING)) return false;
-  rememberAchievementProgress();
+  rememberAchievementProgress(true);
   return flushAchievementProgress() && !!readRunHistory();
 }
 export function appendHistoryHint(body, title, text) {

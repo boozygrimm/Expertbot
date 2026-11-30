@@ -7075,6 +7075,15 @@ html.android-app .hud-mech-img {
 html.android-app .orb-fog-wisp {
   mix-blend-mode: normal;
   opacity: 0.22;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html.android-app #board .cell:not(.selected) .orb-fog,
+html.android-app .raid-orb:not(.burned) .orb-fire:not(.ignite-pop),
+html.android-app .raid-orb:not(.broken) .orb-crack,
+html.android-app .weapon-glint,
+html.android-app .weapon-tip-sparkle {
+  display: none !important;
 }
 html.android-app .cell .ic,
 html.android-app .raid-orb .orb-core > .ic,
@@ -7084,6 +7093,10 @@ html.android-app .shield-texture,
 html.android-app .coin-face svg,
 html.android-app #chain-line path.line {
   filter: none;
+}
+html.android-app .weapon-texture,
+html.android-app .raid-orb .orb-core > .weapon-texture {
+  filter: var(--weapon-tone, none) var(--weapon-finish, none);
 }
 html.android-app .raid-orb {
   transform: translateZ(0);
