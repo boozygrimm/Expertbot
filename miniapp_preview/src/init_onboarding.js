@@ -649,6 +649,17 @@ export function init() {
   });
   const pickerVisual = el('picker-visual');
   if (pickerVisual && typeof document.addEventListener === 'function') {
+    const pickerVisualBackdrop = el('picker-visual-backdrop');
+    const pickerVisualClose = el('picker-visual-close');
+    const closePickerVisual = event => {
+      if (!pickerVisual.open) return;
+      event?.preventDefault?.();
+      event?.stopPropagation?.();
+      pickerVisual.open = false;
+    };
+    pickerVisualBackdrop?.addEventListener('pointerdown', closePickerVisual);
+    pickerVisualBackdrop?.addEventListener('click', closePickerVisual);
+    pickerVisualClose?.addEventListener('click', closePickerVisual);
     document.addEventListener('pointerdown', event => {
       if (pickerVisual.open && !pickerVisual.contains(event.target)) pickerVisual.open = false;
     }, true);
@@ -657,7 +668,12 @@ export function init() {
   const picker = el('class-picker');
   if (picker) picker.addEventListener('keydown', event => {
     if (!pickerOpen || NEW_RUN_REQUEST) return;
-    if (event.key === 'Escape') { event.preventDefault(); if (classEditor) closeClassEditor(); else resumeFromClassPicker(); }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (pickerVisual?.open) pickerVisual.open = false;
+      else if (classEditor) closeClassEditor();
+      else resumeFromClassPicker();
+    }
     if (event.key !== 'Tab') return;
     const controls = [...picker.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled), summary, [tabindex="0"]')].filter(node => node.getClientRects().length);
     const target = event.shiftKey ? controls[controls.length - 1] : controls[0];

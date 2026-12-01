@@ -6016,7 +6016,9 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.match(css, /html\.android-app\s+\.weapon-art[\s\S]*?html\.android-app\s+\.potion-glass-sheen[\s\S]*?animation:\s*none\s*!important/, 'Android WebView disables heavy sword/SVG-potion idle loops for 60fps drops');
   assert.match(css, /#board\.board-animating\s+\.shield-texture[\s\S]*?#board\.board-animating\s+\.potion-glass-sheen[\s\S]*?#board\.board-animating\s+\.potion-sparkle[\s\S]*?animation-play-state:\s*paused\s*!important/, 'all tile idle animations pause during active board drops');
   assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/, 'all 5 garage toolbar buttons stay in a single row');
-  assert.match(css, /\.picker-visual-panel\s*\{[^}]*max-height:calc\(100dvh - 170px\);[^}]*overflow-y:auto/, 'garage settings popover uses full available viewport height without premature 520px scroll');
+  assert.match(css, /\.picker-visual-backdrop\s*\{[^}]*position:fixed;[^}]*inset:0;/, 'garage settings popup has full-screen backdrop for outside tap dismissal');
+  assert.match(css, /\.picker-visual-panel\s*\{[^}]*position:fixed;[^}]*top:50%;[^}]*left:50%;[^}]*transform:translate\(-50%,-50%\);[^}]*max-height:calc\(100dvh - 28px[^;]*\);[^}]*overflow-y:auto/, 'garage settings renders as centered viewport-safe popup with internal scroll fallback');
+  assert.match(html, /id="picker-visual-backdrop"[\s\S]*?id="picker-visual-close"/, 'garage settings popup includes backdrop and close button');
   assert.doesNotMatch(css, /html\.(?:android-app|mobile-webview)\s+\.(?:mech-portrait|mech-portrait-ring|mech-detail-portrait\s+img)\b/, 'Android/mobile WebView keeps Garage and card mech portrait float animations alive');
   const mh = readFileSync(new URL('./src/media_haptics.js', import.meta.url), 'utf8');
   assert.match(mh, /if \(musicTheme === 'winter' && introMusicOrigSrc\)[\s\S]*?track\.load\(\)/, 'winter theme calls track.load() on boot');
