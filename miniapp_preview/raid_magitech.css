@@ -7115,14 +7115,19 @@ button, [role="button"], summary, .btn, .picker-tool, .menu-tile,
   contain: layout style;
 }
 /* Mobile WebView (Android APK & Telegram Mini App on Android/iOS): disable heavy
-   per-tile infinite filters/masks/blend-modes that tank GPU FPS on mobile devices while
-   keeping gameplay motion, bursts, multi-color energy ribbons, coin 3D spin, lightweight
-   weapon sway/tip-sparkle, shield float, potion shimmer/sparkles, fire & ice intact
-   (all tile idle loops pause automatically via #board.board-animating during drops). */
+   per-tile infinite filters/masks/blend-modes and high-count sword/SVG-potion idle
+   loops that tank GPU FPS during tile drops, while keeping gameplay motion, bursts,
+   multi-color energy ribbons, coin 3D spin, shield 3D float, fire & ice intact
+   (coins & shields pause automatically via #board.board-animating during drops). */
 html.android-app .orb-material,
 html.android-app .orb-material::before,
 html.android-app .orb-fog-wisp,
+html.android-app .weapon-art,
 html.android-app .weapon-glint,
+html.android-app .weapon-tip-sparkle,
+html.android-app .potion-glass-sheen,
+html.android-app .potion-sparkle,
+html.android-app .potion-bubble,
 html.android-app .mech-portrait,
 html.android-app .mech-portrait-ring,
 html.android-app .mech-detail-portrait img,
@@ -7132,7 +7137,12 @@ html.android-app .hud-mech-img,
 html.mobile-webview .orb-material,
 html.mobile-webview .orb-material::before,
 html.mobile-webview .orb-fog-wisp,
+html.mobile-webview .weapon-art,
 html.mobile-webview .weapon-glint,
+html.mobile-webview .weapon-tip-sparkle,
+html.mobile-webview .potion-glass-sheen,
+html.mobile-webview .potion-sparkle,
+html.mobile-webview .potion-bubble,
 html.mobile-webview .mech-portrait,
 html.mobile-webview .mech-portrait-ring,
 html.mobile-webview .mech-detail-portrait img,
@@ -7152,10 +7162,12 @@ html.android-app #board .cell:not(.selected) .orb-fog,
 html.android-app .raid-orb:not(.burned) .orb-fire:not(.ignite-pop),
 html.android-app .raid-orb:not(.broken) .orb-crack,
 html.android-app .weapon-glint,
+html.android-app .weapon-tip-sparkle,
 html.mobile-webview #board .cell:not(.selected) .orb-fog,
 html.mobile-webview .raid-orb:not(.burned) .orb-fire:not(.ignite-pop),
 html.mobile-webview .raid-orb:not(.broken) .orb-crack,
-html.mobile-webview .weapon-glint {
+html.mobile-webview .weapon-glint,
+html.mobile-webview .weapon-tip-sparkle {
   display: none !important;
 }
 html.android-app .cell .ic,
@@ -8069,7 +8081,7 @@ html[data-cosmetic-frame="frame_solstice_crown"] .hud-mech-btn {
   box-shadow: 0 0 0 2px rgba(255, 224, 122, .92), 0 0 18px rgba(255, 118, 146, .56) !important;
 }
 
-/* --- #87: Vivid tiles mode (60fps Android safe: clean glass + larger vivid icons via fast ColorMatrix) --- */
+/* --- #87: Vivid tiles mode (60fps Android safe: baked vivid WebP art + larger clean icons, zero CSS filters on Android) --- */
 html[data-raid-vivid="on"] .raid-orb[data-type="shield"] > .orb-core {
   inset: 5% 4%;
 }
@@ -8080,32 +8092,17 @@ html[data-raid-vivid="on"] .raid-orb[data-type="shield"] .orb-core > .shield-tex
 html[data-raid-vivid="on"] .raid-orb[data-type="potion"] > .orb-core {
   inset: 6% 5%;
 }
-html[data-raid-vivid="on"] .raid-orb:is([data-type="sword"],[data-type="arrow"]) > .orb-core {
-  inset: 10%;
-}
-html[data-raid-vivid="on"] .raid-orb[data-type="shield"] .shield-texture,
-html.android-app[data-raid-vivid="on"] .raid-orb[data-type="shield"] .shield-texture,
-html.mobile-webview[data-raid-vivid="on"] .raid-orb[data-type="shield"] .shield-texture {
-  filter: var(--shield-finish, brightness(1)) brightness(1.32) saturate(1.48) contrast(1.12);
-}
-html[data-raid-vivid="on"] .raid-orb[data-type="potion"] .potion-art,
-html.android-app[data-raid-vivid="on"] .raid-orb[data-type="potion"] .potion-art,
-html.mobile-webview[data-raid-vivid="on"] .raid-orb[data-type="potion"] .potion-art {
-  filter: brightness(1.28) saturate(1.44) contrast(1.10);
-}
 html[data-raid-vivid="on"] .raid-orb[data-type="potion"]:not(.mana):not(.acid):not(.explosive) .potion-mark {
   stroke: #ffffff;
   stroke-width: 2.55;
 }
-html[data-raid-vivid="on"] .raid-orb[data-type="sword"]:not([data-element]) .weapon-texture,
-html.android-app[data-raid-vivid="on"] .raid-orb[data-type="sword"]:not([data-element]) .weapon-texture,
-html.mobile-webview[data-raid-vivid="on"] .raid-orb[data-type="sword"]:not([data-element]) .weapon-texture {
-  filter: var(--weapon-finish, brightness(1)) sepia(.18) saturate(1.42) brightness(1.34) contrast(1.18);
+html[data-raid-vivid="on"] .raid-orb:is([data-type="sword"],[data-type="arrow"]) > .orb-core {
+  inset: 10%;
 }
-html[data-raid-vivid="on"] .raid-orb[data-type="sword"][data-element] .weapon-texture,
-html.android-app[data-raid-vivid="on"] .raid-orb[data-type="sword"][data-element] .weapon-texture,
-html.mobile-webview[data-raid-vivid="on"] .raid-orb[data-type="sword"][data-element] .weapon-texture {
-  filter: var(--weapon-tone, none) var(--weapon-finish, brightness(1)) brightness(1.14) saturate(1.18) contrast(1.06);
+html[data-raid-vivid="off"] .raid-orb[data-type="shield"] .shield-texture,
+html[data-raid-vivid="off"] .raid-orb[data-type="potion"] .potion-art,
+html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .weapon-texture {
+  opacity: .84;
 }
 
 /* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */

@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "87da2ac9643e",
+  "build_id": "d8f14ddc7b86",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "e16450e837d180faa08841d1f974ab761dbac6fbd9c20f457a4172ea0525b501",
-    "size": 1656927
+    "sha256": "8831dfd82e425bb4912b1307bab12366c3a2b753803a9423d7702116f6714f63",
+    "size": 1639728
   },
   "files": [
     {
@@ -1005,23 +1005,23 @@
     },
     {
       "path": "miniapp_preview/assets/raid_potion_acid.webp",
-      "sha256": "14f5ddcca0217d16d9a489da3ed2f717172cad620b56fc4abd7f5cc4ed1b61c4",
-      "size": 14880
+      "sha256": "e74dcd65175f802158011a4413313ffe64ebf28579eb1fd66c73108d9b7e1d02",
+      "size": 14584
     },
     {
       "path": "miniapp_preview/assets/raid_potion_explosive.webp",
-      "sha256": "5beccb86f7ea94c196824fc4ccf850d2d97d00d65094183461f3c81bbb62a293",
-      "size": 11006
+      "sha256": "28ece11c91ee72502c2072901f34dc6886bc0a35319751bc9e46f907f28b9a21",
+      "size": 11300
     },
     {
       "path": "miniapp_preview/assets/raid_potion_health.webp",
-      "sha256": "c0631bf45bc7bbb6954c486387ac6f41aa79e0f2fc31062cdd5f90d259d227d0",
-      "size": 11440
+      "sha256": "75d928271748a8c87ed5fc98f899e7a57542ad174b3d2eaff7194771f2901f7d",
+      "size": 11988
     },
     {
       "path": "miniapp_preview/assets/raid_potion_mana.webp",
-      "sha256": "5d6b9a31afad31249f786a63f8ea9e2f4464ed7a5fd897ed53d450c3515dddd6",
-      "size": 16234
+      "sha256": "0ee1efc266158b9534c4611d797df45f82824fa7ee30459c4ae46c701f1e556c",
+      "size": 17244
     },
     {
       "path": "miniapp_preview/assets/raid_round_button_texture.webp",
@@ -1030,28 +1030,28 @@
     },
     {
       "path": "miniapp_preview/assets/raid_shield_0.webp",
-      "sha256": "efa8dd81f7602884e2fe02d76e823d9b38fa94cabc19afc817910424c58804a7",
-      "size": 11394
+      "sha256": "4dbc26c10154c8e1bf79484d319064480c6beaa5ce9e3fae0e14c7721de91d27",
+      "size": 12218
     },
     {
       "path": "miniapp_preview/assets/raid_shield_1.webp",
-      "sha256": "ebea8699fe872bc5d11e272350d03933991bd2fbae79753c3dadbcc36288825a",
-      "size": 18888
+      "sha256": "0cf1f9f4876fdd9a41a24974e2a3380d7e8cad7b0d7902a46cc64cd1f7ebd4f8",
+      "size": 19562
     },
     {
       "path": "miniapp_preview/assets/raid_shield_2.webp",
-      "sha256": "5fca3fc752a486e86d19fc3ae74805efb811a3d2d854d363577c1453e5fd7a71",
-      "size": 9748
+      "sha256": "adef67300d4ef4c8a778595181150ad69784197080a4c416f1a9374ff8bfb32a",
+      "size": 10264
     },
     {
       "path": "miniapp_preview/assets/raid_shield_3.webp",
-      "sha256": "5bffff3f98d30667e452cce1fbd5b38e4645be06adf31bd470b299a8840427fb",
-      "size": 11192
+      "sha256": "74264d99cd357a9c202cccb422bc3b8a8ea0d10aa37b212d04a9005f02631432",
+      "size": 11830
     },
     {
       "path": "miniapp_preview/assets/raid_shield_4.webp",
-      "sha256": "eaa615beb666b792dc82dc7d5876635a56050e172396c7be2b4655082a25401f",
-      "size": 13286
+      "sha256": "a4997a09d325a58e6e51b505791c41b56d92f6303e03625d6f91b06ea873f6a1",
+      "size": 13892
     },
     {
       "path": "miniapp_preview/assets/raid_trophy.webp",
