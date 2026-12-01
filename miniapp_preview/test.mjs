@@ -5383,7 +5383,7 @@ test('magitech direct settings source: compact board overlay reuses preferences/
   assert.match(section, /activeDrag/); assert.match(section, /stopImmediatePropagation/); assert.match(section, /bindReadOnlyDismiss\(close, closeGameSettings/);
   assert.match(html, /id="settings-btn"[^>]*aria-haspopup="dialog"[^>]*aria-controls="game-settings"[^>]*aria-expanded="false"/);
   assert.equal((html.match(/id="sound-on"/g) || []).length, 1);
-  assert.equal((html.match(/role="switch"/g) || []).length, 10); // Board, garage and pause visual/audio switches.
+  assert.equal((html.match(/role="switch"/g) || []).length, 13); // Board, garage and pause visual/audio/vivid switches.
   assert.match(css, /\.game-settings\s*\{[^}]*position:\s*fixed/);
   assert.match(css, /\.game-settings-card\s*\{[^}]*272px[^}]*border-radius:\s*28px/);
   assert.match(css, /\.settings-row\s*\{[^}]*min-height:\s*48px/);
@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Зимняя музыкальная тема в Адвенте/);
+  assert.match(current, /Переключатель «Сочные тайлы»/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Зимняя музыкальная тема в Адвенте/);
   assert.match(archive, /Компактная плашка обновления на Android/);
   assert.match(archive, /Зимний Адвент, Контракт дня и Облик/);
   assert.match(archive, /Исправили заикание и обрыв фоновой музыки \+ подправили верстку Гаража/);
@@ -5996,6 +5997,20 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
   assert.match(html, /id="advent-winter-music-btn"/);
   assert.match(html, /data-winter-src="__RAID_WINTER_MUSIC__"/);
   assert.ok(en.winterMusicBtnLabel && en.winterMusicOn && en.winterMusicOff, 'winter music toggle strings localized in EN');
+});
+
+test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-filter, localized in EN', async () => {
+  const { LOCALE_EN } = await import('./src/locale_en.js');
+  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const toggles = html.match(/data-raid-vivid-toggle/g) || [];
+  assert.equal(toggles.length, 3, 'vivid tiles switch present in Garage, Cheatsheet, and Pause menu');
+  const vividBlock = css.slice(css.indexOf('#87: Vivid tiles mode'));
+  assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="shield"]'));
+  assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="potion"]'));
+  assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="sword"]'));
+  assert.doesNotMatch(vividBlock, /drop-shadow|backdrop-filter/, 'vivid tiles CSS must stay 60fps-safe without blur/drop-shadow');
+  assert.ok(LOCALE_EN.UPDATES[87], 'release #87 translated in EN');
 });
 
 

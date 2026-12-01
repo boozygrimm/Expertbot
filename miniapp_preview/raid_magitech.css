@@ -4334,6 +4334,9 @@ html[data-raid-motion="off"] .guide-tile {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
+.menu-switch-tile.menu-switch-wide {
+  grid-column: 1 / -1;
+}
 .menu-switch-tile {
   display: flex;
   align-items: center;
@@ -8063,6 +8066,63 @@ html[data-cosmetic-frame="frame_solstice_crown"] .picker-card-btn {
 }
 html[data-cosmetic-frame="frame_solstice_crown"] .hud-mech-btn {
   box-shadow: 0 0 0 2px rgba(255, 224, 122, .92), 0 0 18px rgba(255, 118, 146, .56) !important;
+}
+
+/* --- #87: Vivid tiles mode (60fps Android safe: pure radial tint + fast ColorMatrix) --- */
+html[data-raid-vivid="on"] .raid-orb[data-type="shield"]:not(.burned) {
+  background: radial-gradient(circle at 50% 45%, rgba(112, 214, 255, .48) 0%, rgba(44, 134, 206, .30) 56%, rgba(12, 42, 78, .14) 100%);
+  border-color: rgba(146, 230, 255, .8);
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="potion"]:not(.mana):not(.acid):not(.explosive):not(.burned) {
+  background: radial-gradient(circle at 50% 48%, rgba(255, 84, 124, .54) 0%, rgba(214, 30, 74, .34) 56%, rgba(86, 10, 30, .14) 100%);
+  border-color: rgba(255, 138, 168, .84);
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="potion"].mana:not(.burned) {
+  background: radial-gradient(circle at 50% 48%, rgba(86, 202, 255, .52) 0%, rgba(30, 126, 214, .32) 56%, rgba(12, 42, 86, .14) 100%);
+  border-color: rgba(140, 228, 255, .86);
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="potion"].acid:not(.burned) {
+  background: radial-gradient(circle at 50% 48%, rgba(132, 248, 96, .48) 0%, rgba(56, 178, 42, .30) 56%, rgba(16, 62, 16, .14) 100%);
+  border-color: rgba(166, 255, 132, .84);
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="potion"].explosive:not(.burned) {
+  background: radial-gradient(circle at 50% 48%, rgba(255, 156, 48, .54) 0%, rgba(214, 86, 18, .34) 56%, rgba(82, 26, 8, .14) 100%);
+  border-color: rgba(255, 200, 110, .86);
+}
+html[data-raid-vivid="on"] .raid-orb:is([data-type="sword"],[data-type="arrow"]):not([data-element]):not(.burned) {
+  background: radial-gradient(circle at 50% 45%, rgba(224, 244, 255, .44) 0%, rgba(126, 182, 214, .26) 56%, rgba(24, 52, 72, .14) 100%);
+  border-color: rgba(210, 240, 255, .76);
+}
+html[data-raid-vivid="on"] .raid-orb:is([data-type="sword"],[data-type="arrow"])[data-element]:not(.burned) {
+  background: radial-gradient(circle at 50% 45%, rgb(var(--orb-rgb, 188 228 244) / .48) 0%, rgb(var(--orb-rgb, 188 228 244) / .24) 58%, transparent 100%);
+  border-color: rgb(var(--orb-rgb, 188 228 244) / .84);
+}
+html[data-raid-vivid="on"][data-raid-shell="off"] .raid-orb:not(.special):not(.boss):not(.burned) {
+  border-color: transparent;
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="shield"] .shield-texture,
+html.android-app[data-raid-vivid="on"] .raid-orb[data-type="shield"] .shield-texture,
+html.mobile-webview[data-raid-vivid="on"] .raid-orb[data-type="shield"] .shield-texture {
+  filter: brightness(1.24) saturate(1.32) contrast(1.08);
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="potion"] .potion-art,
+html.android-app[data-raid-vivid="on"] .raid-orb[data-type="potion"] .potion-art,
+html.mobile-webview[data-raid-vivid="on"] .raid-orb[data-type="potion"] .potion-art {
+  filter: brightness(1.26) saturate(1.38) contrast(1.08);
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="potion"]:not(.mana):not(.acid):not(.explosive) .potion-mark {
+  stroke: #ffffff;
+  stroke-width: 2.55;
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="sword"]:not([data-element]) .weapon-texture,
+html.android-app[data-raid-vivid="on"] .raid-orb[data-type="sword"]:not([data-element]) .weapon-texture,
+html.mobile-webview[data-raid-vivid="on"] .raid-orb[data-type="sword"]:not([data-element]) .weapon-texture {
+  filter: brightness(1.28) contrast(1.16) saturate(1.22);
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="sword"][data-element] .weapon-texture,
+html.android-app[data-raid-vivid="on"] .raid-orb[data-type="sword"][data-element] .weapon-texture,
+html.mobile-webview[data-raid-vivid="on"] .raid-orb[data-type="sword"][data-element] .weapon-texture {
+  filter: var(--weapon-tone, none) brightness(1.14) saturate(1.15);
 }
 
 /* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */

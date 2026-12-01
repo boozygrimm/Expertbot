@@ -100,6 +100,7 @@
           <fieldset id="picker-display-fieldset"><legend>Отображение · только этот профиль</legend>
             <label class="settings-row"><span>Кружки<small>Стеклянная оболочка</small></span><input type="checkbox" data-raid-visual="shells" checked role="switch"></label>
             <label class="settings-row"><span>Анимации</span><input type="checkbox" data-raid-visual="animations" checked role="switch"></label>
+            <label class="settings-row"><span>Сочные тайлы<small>Яркие щит, аптечка и меч</small></span><input type="checkbox" data-raid-vivid-toggle checked role="switch"></label>
           </fieldset>
           <fieldset class="haptics-preference"><legend>Вибрация боя</legend><div class="haptics-row"><span class="haptics-title" aria-hidden="true">Вибрация</span><div class="haptics-segments" role="radiogroup" aria-label="Режим вибрации">
             <label title="Отключить тактильные отклики"><input type="radio" name="haptics-garage" value="off" data-raid-haptics aria-label="Выключена"><span>Выкл.</span></label>
@@ -362,6 +363,7 @@
       <fieldset id="game-visual"><legend>Вид и движение</legend>
         <label class="settings-row"><span>Кружки<small>Стеклянная оболочка</small></span><input type="checkbox" data-raid-visual="shells" checked role="switch"></label>
         <label class="settings-row"><span>Анимации</span><input type="checkbox" data-raid-visual="animations" checked role="switch"></label>
+        <label class="settings-row"><span>Сочные тайлы<small>Яркие щит, аптечка и меч</small></span><input type="checkbox" data-raid-vivid-toggle checked role="switch"></label>
       </fieldset>
       <label class="settings-row"><span>Звуковые эффекты</span><input type="checkbox" id="sound-on" checked aria-label="Звуковые эффекты" role="switch"></label>
       <fieldset class="haptics-combat-settings"><legend>Вибрация боя</legend><div class="haptics-row"><span class="haptics-title" aria-hidden="true">Вибрация</span><div class="haptics-segments" role="radiogroup" aria-label="Режим вибрации">
@@ -402,6 +404,7 @@
         <label class="menu-switch-tile"><span>Анимации</span><input type="checkbox" data-raid-visual="animations" checked role="switch" aria-label="Анимации"></label>
         <label class="menu-switch-tile"><span>Звук</span><input type="checkbox" id="menu-sound-on" checked role="switch" aria-label="Звуковые эффекты"></label>
         <label class="menu-switch-tile"><span>Музыка</span><input type="checkbox" id="menu-music-on" checked role="switch" aria-label="Музыка в бою"></label>
+        <label class="menu-switch-tile menu-switch-wide"><span>Сочные тайлы</span><input type="checkbox" data-raid-vivid-toggle checked role="switch" aria-label="Сочные тайлы: яркие щит, аптечка и меч"></label>
       </div>
       <fieldset class="haptics-preference menu-haptics"><legend>Вибрация боя</legend><div class="haptics-row"><span class="haptics-title" aria-hidden="true">Вибрация</span><div class="haptics-segments" role="radiogroup" aria-label="Режим вибрации">
         <label title="Отключить тактильные отклики"><input type="radio" name="haptics-menu" value="off" data-raid-haptics aria-label="Выключена"><span>Выкл.</span></label>
@@ -484,11 +487,12 @@
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="86"><b>Зимняя музыкальная тема в Адвенте!</b> Прямо в окне <b>❄️ Адвента</b> (и во вкладке «Облик») появилась кнопка <b>🎵 Зимняя музыка</b> — включает праздничный саундтрек <code>winter_theme.mp3</code> как основную музыку в Гараже и в бою, а переключить обратно можно в один клик.</li>
+        <li data-release="87"><b>Переключатель «Сочные тайлы»!</b> По вашим отзывам сделали <b>щит, аптечку и меч</b> заметно ярче, контрастнее и сочнее на поле — с цветной подсветкой внутри фишек и без потери 60 FPS на Android. Режим включён по умолчанию, а вернуть прежний спокойный стиль можно в любой момент в Настройках Гаража, Паузе рейда или Шпаргалке боя.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="86"><b>Зимняя музыкальная тема в Адвенте!</b> Прямо в окне <b>❄️ Адвента</b> (и во вкладке «Облик») появилась кнопка <b>🎵 Зимняя музыка</b> — включает праздничный саундтрек <code>winter_theme.mp3</code> как основную музыку в Гараже и в бою, а переключить обратно можно в один клик.</li>
           <li data-release="85"><b>Компактная плашка обновления на Android!</b> Перенесли уведомление о новом обновлении в аккуратный квадратик в нижнем левом углу Гаража поверх интерфейса — больше не прячется под верхними кнопками и не сдвигает экран.</li>
           <li data-release="84"><b>Зимний Адвент, Контракт дня и Облик (сезонная косметика)!</b> В Гараже появилась кнопка <b>❄️ Адвент</b>: каждый день открывается единый <b>Контракт дня</b> в формате Спринта (100 ходов, общий сид и мех для всех — даже если он ещё закрыт) с отдельным <b>Дневным Топом</b>. Дойди до 50-го хода, чтобы забрать подарок (или пройди 100 ходов за ★): среди 25 наград — отключаемый <b>снегопад в Гараже</b> (День 1!), <b>6 скинов дуги цепочки</b>, <b>4 рамки HUD/Гаража</b>, <b>значки и позывные в общем Топе</b>, <b>3 стазис-капсулы</b> и новогодние байки Деда. Пропущенные дни можно пройти по их сиду.</li>
           <li data-release="83"><b>Исправили заикание и обрыв фоновой музыки + подправили верстку Гаража!</b> Убрали цикл самоперезагрузки саундтрека на Android-смартфонах и перевели музыку на кэширование в памяти без обрывов при долгой игре. Реплики в <b>Рации гаража</b> теперь видны целиком без обрезки, заголовок «Гараж» вернулся в верхнюю строку, а карточки <b>«Продолжить»</b> больше не уползают за край экрана.</li>

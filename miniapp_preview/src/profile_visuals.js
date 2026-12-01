@@ -97,7 +97,7 @@ export function connectLocalProfile() {
     // relabel an anonymous live run or copy it into an existing account.
     PROFILE_ID = id; PROFILE_PREFIX = localProfilePrefix(id);
     set_classLevels(loadClassLevels()); set_classConfigs(loadClassConfigs()); set_selectedClassId(loadStoredClassId());
-    loadRaidAppearance(); loadVisualPreferences();
+    loadRaidAppearance(); loadVisualPreferences(); loadVividTiles();
     set_RUN_SAVE_BASE(undefined);
     for (const m of RUN_SAVE_MODES) { MODE_BASES[m] = undefined; MODE_SLOTS[m] = null; LEGACY_SLOT_SOURCE[m] = null; }
     readRunSlot(); readRunHistory();
@@ -254,6 +254,7 @@ export function switchAndroidAccount(nextTgId, { mergeGuest = false } = {}) {
   set_selectedClassId(loadStoredClassId());
   loadRaidAppearance();
   loadVisualPreferences();
+  loadVividTiles();
   set_RUN_SAVE_BASE(undefined);
   for (const m of RUN_SAVE_MODES) { MODE_BASES[m] = undefined; MODE_SLOTS[m] = null; LEGACY_SLOT_SOURCE[m] = null; }
   readRunSlot();
@@ -330,6 +331,43 @@ export function initVisualPreferences() {
   catch (ignored) { /* CSS still honours OS reduced motion on older clients. */ }
   window.addEventListener?.('storage', event => {
     if (event.key === null || event.key === profileStorage.key(VISUAL_KEY)) loadVisualPreferences();
+    if (event.key === null || event.key === profileStorage.key(VIVID_TILES_KEY)) loadVividTiles();
   });
+  initVividTiles();
+}
+
+// #87: Vivid tiles toggle — zero-FPS-cost bright palette for shield, potion & sword
+// (pure radial cabochon tint + fast single-pass ColorMatrix, zero drop-shadow/backdrop-filter).
+export const VIVID_TILES_KEY = 'raid:vividTiles';
+export let VIVID_TILES = true;
+export function getVividTiles() { return VIVID_TILES; }
+export function applyVividTiles() {
+  document.documentElement?.setAttribute('data-raid-vivid', VIVID_TILES ? 'on' : 'off');
+  for (const input of document.querySelectorAll('[data-raid-vivid-toggle]')) {
+    input.checked = VIVID_TILES;
+  }
+}
+export function setVividTiles(enabled) {
+  VIVID_TILES = Boolean(enabled);
+  try { profileStorage.setItem(VIVID_TILES_KEY, VIVID_TILES ? 'on' : 'off'); }
+  catch (ignored) {}
+  applyVividTiles();
+  return VIVID_TILES;
+}
+export function loadVividTiles() {
+  let next = true;
+  try {
+    const raw = profileStorage.getItem(VIVID_TILES_KEY);
+    if (raw === 'off') next = false;
+    else if (raw === 'on') next = true;
+  } catch (ignored) {}
+  VIVID_TILES = next;
+  applyVividTiles();
+}
+export function initVividTiles() {
+  loadVividTiles();
+  for (const input of document.querySelectorAll('[data-raid-vivid-toggle]')) {
+    input.addEventListener('change', () => setVividTiles(!!input.checked));
+  }
 }
 
