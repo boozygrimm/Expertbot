@@ -115,18 +115,20 @@
       </details>
     </div>
     <div class="garage-comms-bar" id="garage-comms-bar" aria-label="Рация гаража">
-      <button type="button" class="garage-comms-msg" id="garage-comms-msg" title="Нажми для новой реплики">
+      <div class="garage-comms-head">
         <img class="garage-comms-avatar" id="garage-comms-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
-        <span class="garage-comms-copy">
-          <strong class="garage-comms-speaker" id="garage-comms-speaker">Дед</strong>
-          <span class="garage-comms-text" id="garage-comms-text">«Авантюрист» прогрет, портал гудит.</span>
-        </span>
-      </button>
-      <button type="button" class="garage-comms-next" id="garage-comms-next" title="Следующая реплика" aria-label="Следующая реплика">↻</button>
-      <button type="button" class="garage-journal-btn" id="garage-journal-btn" title="Бортовой журнал: Хроника и Досье пилотов" aria-label="Бортовой журнал">
-        <span class="garage-journal-ic" aria-hidden="true">📟</span>
-        <span id="garage-journal-label">Журнал</span>
-        <span class="garage-journal-badge" id="garage-journal-badge" hidden></span>
+        <strong class="garage-comms-speaker" id="garage-comms-speaker">Дед</strong>
+        <div class="garage-comms-actions">
+          <button type="button" class="garage-comms-next" id="garage-comms-next" title="Следующая реплика" aria-label="Следующая реплика">↻</button>
+          <button type="button" class="garage-journal-btn" id="garage-journal-btn" title="Бортовой журнал: Хроника и Досье пилотов" aria-label="Бортовой журнал">
+            <span class="garage-journal-ic" aria-hidden="true">📟</span>
+            <span id="garage-journal-label">Журнал</span>
+            <span class="garage-journal-badge" id="garage-journal-badge" hidden></span>
+          </button>
+        </div>
+      </div>
+      <button type="button" class="garage-comms-msg" id="garage-comms-msg" title="Нажми для новой реплики">
+        <span class="garage-comms-text" id="garage-comms-text">«Авантюрист» прогрет, портал гудит.</span>
       </button>
     </div>
     <div class="android-ota-banner" id="android-ota-banner" role="status" aria-live="polite" hidden>

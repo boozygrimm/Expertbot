@@ -5940,6 +5940,7 @@ test('story & lore system (#82): RU and EN catalogs cover intro, 10 dossiers, 8 
   const { LOCALE_EN } = await import('./src/locale_en.js');
   const loreSrc = readFileSync(new URL('./src/story_lore.js', import.meta.url), 'utf8');
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const en = LOCALE_EN.STORY;
   assert.ok(en, 'LOCALE_EN.STORY exists');
   assert.equal(en.introSteps.length, 7, '7 intro dialog steps');
@@ -5952,6 +5953,8 @@ test('story & lore system (#82): RU and EN catalogs cover intro, 10 dossiers, 8 
   assert.match(loreSrc, /Старый пердун/, 'Old Man allows affectionate callsign');
   assert.match(loreSrc, /симулятор-тренажёр/, 'Easy difficulty explained as training simulator');
   assert.match(html, /id="garage-comms-bar"/);
+  assert.match(html, /class="garage-comms-head"/);
+  assert.doesNotMatch(css, /\.garage-comms-text\s*\{[^}]*-webkit-line-clamp/, 'garage comms text renders in full without ellipsis clamping');
   assert.match(html, /id="story-intro-modal"/);
   assert.match(html, /id="story-capsule-modal"/);
   assert.match(html, /id="story-journal-modal"/);
