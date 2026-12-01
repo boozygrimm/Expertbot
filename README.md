@@ -6,42 +6,47 @@ Telegram-бот на `aiogram` с несколькими режимами раб
 - генерация изображений
 - поиск и сводки по чату
 - музыка и расшифровка голосовых
-- мини-игры
+- мини-игры в чате
+- игра **RAID: Магия стали** (Telegram Mini App + Android APK с Web-OTA, облачными сохранениями и общим лидербордом)
 
-Проект работает как long polling бот и одновременно поднимает HTTP healthcheck через `aiohttp`.
+Проект работает как long polling бот и одновременно поднимает HTTP-сервер через `aiohttp` (healthcheck + облачное API RAID в `raid_api.py`).
 
 ## Правила для агентов
 
 Коротко — в [`AGENTS.md`](AGENTS.md): обычный коммит с внятным сообщением и PR.
 
-## Алхимия и «Луна-парк»
-
-От алхимии в репозитории не осталось ничего: ни игровых обработчиков
-`handlers/alc_*`, ни таблицы рецептов, ни черновика мини-аппа
-(`miniapp_backend/`, страницы лаборатории и офлайн-демо), ни документов
-`LUNAPARK_*` / `ALCHEMY_*`. Команды `/base`, `/pohod`, `/грабить`,
-`Экс, шпора …` и алхимический раздел пульта владельца удалены вместе с ней.
+## RAID: Магия стали
 
 Единственное мини-приложение проекта — **RAID: Магия стали** (`/raid`, `/raid_top`,
-`miniapp_preview/`, `lunapark-raid-magitech.html`, облачное API в `raid_api.py`).
+исходники `miniapp_preview/`, собранная страница `lunapark-raid-magitech.html`,
+манифест обновлений `raid-manifest.json`, Android-оболочка `android/`, облачное API
+и синхронизация в `raid_api.py`). Поддерживаются русский и английский интерфейсы,
+6 категорий общего рейтинга (4 сложности + «Спринт» и «Крендель»), локальный и
+облачный прогресс, а также отдельное офлайн-способное Android-приложение с
+автообновлением ассетов (Web-OTA) и входом через Telegram.
+
+*(Историческая справка: алхимия, «Луна-парк», `/raid_test` и старая классическая
+копия `lunapark-raid.html` / `raid.js` полностью удалены из репозитория.)*
 
 ### Пересборка страницы RAID
 
-`lunapark-raid-magitech.html` в корне — **собранный** файл, а не источник.
-Исходники: модульный ES-код в `miniapp_preview/src/*.js` (собирается через `esbuild`),
-`miniapp_preview/raid_magitech.{html,css}`, `raid_monsters.json` и ассеты в
-`miniapp_preview/assets/`. Старая замороженная копия (`lunapark-raid.html` / `raid.js`)
-полностью удалена после переноса всей механики и тестов в основную ветку.
+`lunapark-raid-magitech.html` и `raid-manifest.json` в корне — **собранные**
+артефакты, а не источники. Исходники: 13 ES-модулей в `miniapp_preview/src/*.js`
+(бандлятся через `esbuild`), `miniapp_preview/raid_magitech.{html,css}`,
+`raid_monsters.json` и оптимизированные WebP/MP3 ассеты в `miniapp_preview/assets/`.
 
 ```bash
 npm install --prefix miniapp_preview      # один раз, нужен Node.js 20+ (ставит jsdom и esbuild)
-npm run build --prefix miniapp_preview    # сборка lunapark-raid-magitech.html
-npm test --prefix miniapp_preview         # автотесты RAID
+npm run build --prefix miniapp_preview    # сборка lunapark-raid-magitech.html и raid-manifest.json
+npm test --prefix miniapp_preview         # автотесты RAID (unit + jsdom-интеграция)
 ```
 
-Каждая сборка вписывает в страницу `<meta name="raid-build">` — хеш всех входов.
-Если он не совпадает с исходниками, Pages отдаст старую игру, поэтому проверка
-`python miniapp_preview/check_build.py` (она же в CI) падает на устаревшей странице.
+Каждая сборка вписывает в страницу `<meta name="raid-build">` и обновляет
+`raid-manifest.json` (SHA-256 всех 216 runtime-ассетов для Web-OTA Android).
+Проверка `python3 miniapp_preview/check_build.py` (она же в CI) падает, если
+собранные файлы расходятся с исходниками. Подробнее про Android APK — в
+[`android/README.md`](android/README.md), про дорожную карту — в
+[`RAID_PLAN.md`](RAID_PLAN.md).
 
 ## Текущее состояние
 
@@ -57,10 +62,17 @@ npm test --prefix miniapp_preview         # автотесты RAID
 Данные переписки и результаты распознавания могут использоваться для сводок
 и контекста; до включения функций уведомите участников чата.
 
-## Отправка видео в группу от имени бота
+## Отправка сообщений и видео в группу от имени бота
 
-Только владелец в личке: `/panel` → «Инструменты владельца» → «Отправить видео в чат».
-Выберите одну из разрешённых групп, формат и пришлите видео, кружок или MP4-файл.
+Только владелец в личке: `/panel` → **«✉️ Сообщение в чат»** (включает также
+кнопку ручной очистки неактивных групп «🧹 Почистить старые группы»).
+Выберите одну из разрешённых групп и режим:
+- **📝 Текст / Фото / Видео / GIF / стикер / голосовое** — обычная публикация;
+- **↩️ Ответом на сообщение** — принимает ссылку на сообщение или его ID и
+  отправляет любой поддерживаемый формат ответом (`reply_to_message_id`), включая
+  конвертацию обычного видео в кружок;
+- **🎬 Обычное видео / ⭕ Кружок** — отправка видео или преобразование MP4 в кружок.
+
 Доступ бота к группе проверяется перед подтверждением и перед отправкой. После
 предпросмотра нужно отдельно подтвердить публикацию; отмена ничего не отправляет.
 Обычное видео сохраняет текст подписи; кружок без подписи. Каналы и отдельные
@@ -386,36 +398,43 @@ docker run --env-file .env -p 7860:7860 expertbot
 Образ работает не от root (UID 10001) и объявляет `HEALTHCHECK` на
 `http://127.0.0.1:7860/`: бот работает по long polling, поэтому «жив» — это
 ответ локального healthcheck-сервера. В образ не попадают история git, тесты,
-`miniapp_preview` и дизайн-макеты — состав ограничивает `.dockerignore`;
-`lunapark-raid-magitech.html` остаётся, потому что пульт владельца читает из
-него номер сборки для `/raid_test`.
+`miniapp_preview`, `android/` и дизайн-макеты — состав ограничивает `.dockerignore`;
+`lunapark-raid-magitech.html` остаётся, потому что `handlers/raid_public.py`
+читает из него номер актуальной сборки для `/raid`.
 
 ## Структура проекта
 
 ```text
-main.py               Точка входа и orchestration запуска
-app_setup.py          Сборка dispatcher, scheduler и healthcheck-сервера
-bot_commands.py       Команды Telegram по scope и их порядок
-config.py             Чтение env и время по МСК
-models.py             Реестр идентификаторов моделей всех AI-провайдеров
-database.py           MongoDB client и коллекции
-bot_instance.py       Singleton Bot
-ai_logic.py           LLM/vision/audio utility layer и fallback-логика
-personas.py           Базовые личности для Экса
-handlers/             Telegram-обработчики, голосовой контекст, меню и игровые модули
-bender_queue.py       Общая FIFO-очередь студии на MongoDB
-bender_worker_client.py  Клиент воркера студии
-video_prototype/      Воркер, рендер, TTS и инструкции по студии
-tests/                Unit- и локальные интеграционные тесты
-COMMANDS.md           Справочник команд и известных ограничений
+main.py                    Точка входа и orchestration запуска
+app_setup.py               Сборка dispatcher, scheduler и aiohttp-сервера (healthcheck + RAID API)
+bot_commands.py            Команды Telegram по scope и их порядок
+config.py                  Чтение env и время по МСК
+models.py                  Реестр идентификаторов моделей всех AI-провайдеров
+database.py                MongoDB client, коллекции и индексы
+bot_instance.py            Singleton Bot
+ai_logic.py                LLM/vision/audio utility layer и fallback-логика
+personas.py                Базовые личности для Экса
+raid_api.py                Облачное HTTP API RAID (профиль, синхронизация, лидерборд, вход из APK, фидбек)
+feedback_store.py          Хранение и аналитика обратной связи (/feedback и форма внутри APK)
+handlers/                  Telegram-обработчики, меню, RAID, фидбек, голосовой контекст и мини-игры
+miniapp_preview/           Исходники RAID: 13 ES-модулей (src/*.js), HTML/CSS, WebP/MP3 ассеты, сборщик и JS-тесты
+lunapark-raid-magitech.html  Собранная standalone-страница RAID для GitHub Pages и Android APK
+raid-manifest.json         SHA-256 манифест сборки RAID для Web-OTA обновлений Android
+android/                   Нативная Android-оболочка (Kotlin + WebViewAssetLoader, flavors direct/store)
+bender_queue.py            Общая FIFO-очередь студии на MongoDB
+bender_worker_client.py    Клиент воркера студии
+video_prototype/           Воркер, рендер, TTS и инструкции по студии
+tests/                     Unit- и локальные интеграционные Python-тесты
+COMMANDS.md                Справочник команд и известных ограничений
 ```
 
 Ключевые группы модулей в `handlers/`:
 
 - `ex_logic.py` — основной интеллект и маршрутизация запросов к Эксу
-- `admin_panel.py`, `admin_cron.py`, `auth.py` — админка, доступ в чаты, расписания
+- `user_menu.py`, `raid_public.py`, `feedback.py` — главное меню, публичный вход в RAID (`/raid`, `/raid_top`, deep-link авторизация из APK) и сбор отзывов
+- `admin_panel.py`, `owner_control_panel.py`, `owner_video_sender.py`, `admin_cron.py`, `auth.py` — админка, пульт владельца, отправка сообщений/видео в чаты, расписания
 - `reports.py`, `web_search.py`, `image_gen.py`, `music.py`, `voice_rec.py` — сервисные пользовательские функции
-- `pole_chudes.py`, `viselitsa.py`, `anachronism.py`, `game_stats.py` — мини-игры
+- `pole_chudes.py`, `viselitsa.py`, `anachronism.py`, `game_stats.py` — мини-игры в чате
 
 ## База данных
 
@@ -425,8 +444,10 @@ COMMANDS.md           Справочник команд и известных о
 - `settings` — настройки чатов и модулей
 - `personas` — личности ассистента
 - `auth_chats` — авторизация групп
-- `game_data`, `economy`, `pole_history`, `pole_stats`
+- `game_data`, `economy`, `pole_history`, `pole_stats` — мини-игры чата
 - `profiles` — Social RP
+- `raid_profiles`, `raid_runs`, `raid_auth_nonces`, `raid_app_sessions` — облачные профили, активные/завершённые забеги, лидерборд и Telegram-сессии Android-приложения RAID
+- `user_feedback`, `user_feedback_prompts`, `user_feedback_counters` — отзывы пользователей и статистика тестеров
 - `ex_response_choices` — временный выбор формата и отдельные задания очистки меню
 - `bender_video_queue` — общая очередь ответов студии
 
@@ -503,6 +524,10 @@ python -m unittest discover -s tests -v
 ## Документация
 
 - [Команды и обращения](COMMANDS.md)
+- [Правила работы с репозиторием](AGENTS.md)
+- [Текущий контекст и история последних релизов](SESSION_NOTES.md)
+- [Дорожная карта RAID: Магия стали](RAID_PLAN.md)
+- [Android APK для RAID: сборка и выпуск](android/README.md)
 - [Студия кружков и голосовых: архитектура и эксплуатация](video_prototype/README.md)
 - [Тесты](tests/README.md)
 - [Исторический план и журнал проб видеокружков](VIDEO_NOTES_PLAN.md)

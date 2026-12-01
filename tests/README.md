@@ -21,10 +21,10 @@ python -m pytest -q
 
 ## Что проверяется
 
-- Рейд («Луна-парк»): правила RAID в `miniapp_preview/test.mjs` (запускается
-  отдельно через `npm test --prefix miniapp_preview`, нужен Node.js и
-  `npm install` в этой папке) и браузерные сценарии в
-  `integration.test.cjs`. Python-тесты бота рейд не проверяют.
+- **RAID: Магия стали:**
+  - клиентские правила, сборка, i18n и инварианты рендера в `miniapp_preview/test.mjs` и браузерные jsdom-сценарии в `miniapp_preview/integration.test.cjs` (запускаются отдельно через `npm test --prefix miniapp_preview`, нужен Node.js 20+ и `npm install --prefix miniapp_preview`, плюс `python3 miniapp_preview/check_build.py`);
+  - серверное облачное API RAID, авторизация, синхронизация, лидерборд и сбор отзывов проверяются в Python-тестах (`tests/test_raid_api.py`, `tests/test_feedback.py` и `tests/test_user_menu.py`).
+- Соответствие документации, команд и `.env.example` коду (`tests/test_documentation.py`).
 - Social RP, профиль, склонение и ограничения частоты.
 - Права, настройки панели, меню и выбор формата, включая истечение и очистку.
 - Поиск, изображения, контекст фото, история и расшифровка голосовых/кружков.
