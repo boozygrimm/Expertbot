@@ -6016,11 +6016,14 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.match(css, /html\.android-app\s+\.weapon-art[\s\S]*?html\.android-app\s+\.potion-glass-sheen[\s\S]*?animation:\s*none\s*!important/, 'Android WebView disables heavy sword/SVG-potion idle loops for 60fps drops');
   assert.match(css, /#board\.board-animating\s+\.shield-texture[\s\S]*?#board\.board-animating\s+\.potion-glass-sheen[\s\S]*?#board\.board-animating\s+\.potion-sparkle[\s\S]*?animation-play-state:\s*paused\s*!important/, 'all tile idle animations pause during active board drops');
   assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/, 'all 5 garage toolbar buttons stay in a single row');
-  assert.match(css, /\.picker-visual-panel\s*\{[^}]*max-height:[^;]+;[^}]*overflow-y:auto/, 'garage settings popover stays inside viewport and scrolls cleanly');
+  assert.match(css, /\.picker-visual-panel\s*\{[^}]*max-height:calc\(100dvh - 170px\);[^}]*overflow-y:auto/, 'garage settings popover uses full available viewport height without premature 520px scroll');
+  assert.doesNotMatch(css, /html\.(?:android-app|mobile-webview)\s+\.(?:mech-portrait|mech-portrait-ring|mech-detail-portrait\s+img)\b/, 'Android/mobile WebView keeps Garage and card mech portrait float animations alive');
   const mh = readFileSync(new URL('./src/media_haptics.js', import.meta.url), 'utf8');
   assert.match(mh, /if \(musicTheme === 'winter' && introMusicOrigSrc\)[\s\S]*?track\.load\(\)/, 'winter theme calls track.load() on boot');
   assert.match(mh, /\(!track\.paused && !track\.ended && !track\.error\) \|\| \(!!window\.RaidAndroid && introMusicWanted\)/, 'showClassPicker sync does not clobber Android startup music');
   assert.match(mh, /if \(!\(autoplay \|\| introMusicWanted\)/, 'blob swap honors live introMusicWanted across taps');
+  assert.match(mh, /if \(window\.RaidAndroid && introMusicBlobPromise && !introMusicBlobUrl && track\.paused && track\.currentTime === 0\)/, 'Android waits for local blob fetch before starting playback to avoid 30s HTTP 206 stalls');
+  assert.match(mh, /if \(resumeAt <= 1 && \(autoplay \|\| introMusicWanted\)/, 'applyIntroMusicBlobSrc never restarts at 0:00 when resuming past 1s');
   assert.ok(LOCALE_EN.UPDATES[87], 'release #87 translated in EN');
 });
 

@@ -2006,15 +2006,20 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .picker-visual-tool > summary::-webkit-details-marker { display:none; }
 .picker-visual-panel {
   position:absolute; z-index:30; top:calc(100% + 8px); right:0; width:min(312px,calc(100vw - 28px));
-  max-height:min(68dvh,520px); overflow-y:auto; overscroll-behavior:contain;
-  padding:13px 14px; border:1px solid #c5b47a9c; border-radius:16px; color:#e9eadb; background:linear-gradient(165deg,#0f2623fa,#081715fc);
+  max-height:calc(100dvh - 170px); overflow-y:auto; overscroll-behavior:contain;
+  padding:10px 13px; border:1px solid #c5b47a9c; border-radius:16px; color:#e9eadb; background:linear-gradient(165deg,#0f2623fa,#081715fc);
   box-shadow:0 18px 44px #000d;
 }
 .picker-visual-panel fieldset { min-width:0; margin:0; padding:0; border:0; }
-.picker-visual-panel legend { margin-bottom:4px; color:#d7c691; font-size:10px; }
-.picker-visual-panel label { min-height:40px; display:flex; align-items:center; gap:9px; color:#e1e7d8; font-size:12px; }
+.picker-visual-panel legend { margin-bottom:3px; color:#d7c691; font-size:10px; }
+.picker-visual-panel label { min-height:36px; display:flex; align-items:center; gap:9px; color:#e1e7d8; font-size:12px; }
+.picker-visual-panel .settings-row { min-height:38px; padding:2px 0; }
+.picker-visual-panel .android-account-box { margin:4px 0 6px; padding:7px 10px; }
+.picker-visual-panel .android-account-status { margin:0 0 5px; font-size:11px; line-height:1.28; }
+.picker-visual-panel .haptics-row { min-height:50px; padding:2px 0; }
+.picker-visual-panel .feedback-entry-row { margin-top:7px; padding-top:6px; }
 .picker-visual-panel input { width:18px; height:18px; accent-color:#c5b57d; }
-.picker-visual-panel p { margin:5px 0 0; color:#b9c8b8; font-size:10px; line-height:1.4; }
+.picker-visual-panel p { margin:4px 0 0; color:#b9c8b8; font-size:9.5px; line-height:1.32; }
 .class-picker:not(.region-mode-open) .picker-main > #picker-resume-section:not([hidden]) {
   order:5; flex:1 1 auto; min-height:0; width:100%;
   display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:4px;
@@ -7128,9 +7133,6 @@ html.android-app .weapon-tip-sparkle,
 html.android-app .potion-glass-sheen,
 html.android-app .potion-sparkle,
 html.android-app .potion-bubble,
-html.android-app .mech-portrait,
-html.android-app .mech-portrait-ring,
-html.android-app .mech-detail-portrait img,
 html.android-app .hud-tube-fill::after,
 html.android-app .hud-aura-ring,
 html.android-app .hud-mech-img,
@@ -7143,9 +7145,6 @@ html.mobile-webview .weapon-tip-sparkle,
 html.mobile-webview .potion-glass-sheen,
 html.mobile-webview .potion-sparkle,
 html.mobile-webview .potion-bubble,
-html.mobile-webview .mech-portrait,
-html.mobile-webview .mech-portrait-ring,
-html.mobile-webview .mech-detail-portrait img,
 html.mobile-webview .hud-tube-fill::after,
 html.mobile-webview .hud-aura-ring,
 html.mobile-webview .hud-mech-img {
