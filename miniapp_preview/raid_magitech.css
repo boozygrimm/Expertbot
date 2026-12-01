@@ -1976,7 +1976,7 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status:not([data-save-alert="1"]) { display:none !important; }
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status[data-save-alert="1"] { order:2; flex:none; max-height:2.7em; margin:0; overflow:hidden; color:#ffd79a; font:600 11px/1.32 system-ui,sans-serif; text-shadow:0 1px 5px #000; }
 .class-picker:not(.region-mode-open) .picker-tools {
-  order:3; flex:none; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:start; gap:6px;
+  order:3; flex:none; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:start; gap:4px;
   margin:0; padding:2px 0; background:transparent;
 }
 .class-picker:not(.region-mode-open) .picker-tools > [hidden] { display:none !important; }
@@ -1985,14 +1985,17 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .class-picker:not(.region-mode-open) .picker-main > .picker-tools > #picker-visual { grid-column:auto; }
 .class-picker:not(.region-mode-open) .picker-main > .picker-tools > #picker-history { margin:0; }
 .picker-tool,.picker-visual-tool > summary {
-  min-width:0; min-height:0; margin:0; padding:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:5px;
-  border:0; border-radius:0; background:transparent; box-shadow:none; color:#dfe5d5; font:500 9px/1.15 system-ui,sans-serif; text-align:center; cursor:pointer;
+  min-width:0; min-height:0; margin:0; padding:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:4px;
+  border:0; border-radius:0; background:transparent; box-shadow:none; color:#dfe5d5; font:500 8.5px/1.12 system-ui,sans-serif; text-align:center; cursor:pointer;
+}
+.picker-tool > span:not(.advent-dot),.picker-visual-tool > summary > span {
+  display:block; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .picker-tool:hover,.picker-visual-tool > summary:hover { background:transparent; color:#fff1c8; transform:none; }
 #picker-guide { color:#ffe8b0; font-weight:700; }
 #picker-guide .picker-tool-icon { background:var(--raid-round-button-texture) center / 100% 100% no-repeat; filter:drop-shadow(0 0 8px #ff9a42aa); }
 .picker-tool-icon {
-  box-sizing:border-box; flex:none; width:50px; height:50px; padding:12px; display:block;
+  box-sizing:border-box; flex:none; width:46px; height:46px; padding:10px; display:block;
   border:0; border-radius:50%; color:#f2dfad;
   background:var(--raid-round-button-texture) center / 100% 100% no-repeat;
   box-shadow:0 0 16px #f0522d55,0 4px 12px #0009; filter:drop-shadow(0 0 6px #ef592b66);
@@ -2001,11 +2004,11 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .picker-visual-tool { position:relative; min-width:0; margin:0; padding:0; border:0; border-radius:0; background:transparent; color:inherit; }
 .picker-visual-tool > summary { list-style:none; }
 .picker-visual-tool > summary::-webkit-details-marker { display:none; }
-.picker-visual-tool > summary > span { display:block; }
 .picker-visual-panel {
-  position:absolute; z-index:30; top:calc(100% + 8px); right:0; width:min(284px,calc(100vw - 24px));
-  padding:12px; border:1px solid #c5b47a9c; border-radius:16px; color:#e9eadb; background:linear-gradient(165deg,#0f2623f7,#081715fa);
-  box-shadow:0 16px 40px #000b;
+  position:absolute; z-index:30; top:calc(100% + 8px); right:0; width:min(312px,calc(100vw - 28px));
+  max-height:min(68dvh,520px); overflow-y:auto; overscroll-behavior:contain;
+  padding:13px 14px; border:1px solid #c5b47a9c; border-radius:16px; color:#e9eadb; background:linear-gradient(165deg,#0f2623fa,#081715fc);
+  box-shadow:0 18px 44px #000d;
 }
 .picker-visual-panel fieldset { min-width:0; margin:0; padding:0; border:0; }
 .picker-visual-panel legend { margin-bottom:4px; color:#d7c691; font-size:10px; }
@@ -2154,16 +2157,16 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .class-picker:not(.region-mode-open) #picker-save-status { text-align:left; color:#e1d8b6; }
 @media (max-height:700px) {
   .class-picker:not(.region-mode-open) .picker-main { gap:4px; padding-top:7px; padding-bottom:7px; }
-  .class-picker:not(.region-mode-open) .picker-tool-icon { width:42px; height:42px; padding:10px; }
+  .class-picker:not(.region-mode-open) .picker-tool-icon { width:40px; height:40px; padding:9px; }
   .class-picker:not(.region-mode-open) .picker-main > #picker-grid { height:26vh; min-height:166px; }
   .class-picker:not(.region-mode-open) #picker-resume-bar:not([hidden]) { --resume-card-h: clamp(106px, 17.5vh, 142px); }
   .picker-resume-heading span { font-size:15px; }
 }
 @media (max-width:380px) {
   .class-picker:not(.region-mode-open) .picker-main { padding-left:9px; padding-right:9px; }
-  .class-picker:not(.region-mode-open) .picker-tools { gap:1px; }
-  .picker-tool,.picker-visual-tool > summary { font-size:8px; }
-  .picker-tool-icon { width:44px; height:44px; padding:10px; }
+  .class-picker:not(.region-mode-open) .picker-tools { gap:2px; }
+  .picker-tool,.picker-visual-tool > summary { font-size:7.6px; }
+  .picker-tool-icon { width:40px; height:40px; padding:9px; }
   .class-picker:not(.region-mode-open) .picker-main > #picker-grid { gap:5px; }
   .class-picker:not(.region-mode-open) .picker-card-btn { padding-inline:2px; }
 }
