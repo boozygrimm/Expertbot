@@ -6100,18 +6100,31 @@ test('magitech music resilience #81: recovers from ended, unexpected pause, and 
     await until(() => playCalls > beforeUnexpectedPause, 800);
     assert.ok(playCalls > beforeUnexpectedPause, 'unexpected pause auto-resumes soundtrack');
 
-    // 3. Missed Telegram 'activated' after transient 'deactivated' recovers on trusted tap
+    // 3. Transient 'stalled' during healthy playback and 'abort' never trigger stutter/reload loops
+    let loadCalls = 0;
+    const origLoad = track.load?.bind(track);
+    track.load = () => { loadCalls++; track.dispatchEvent(new w.Event('abort')); return origLoad?.(); };
+    Object.defineProperty(track, 'paused', { configurable: true, get: () => false });
+    track.currentTime = 12;
+    track.dispatchEvent(new w.Event('stalled'));
+    track.currentTime = 14.5;
+    track.dispatchEvent(new w.Event('abort'));
+    await new Promise(r => setTimeout(r, 2200));
+    assert.equal(loadCalls, 0, 'transient stalled while currentTime advances and abort never call track.load()');
+    delete track.paused;
+
+    // 4. Missed Telegram 'activated' after transient 'deactivated' recovers on trusted tap
     stub.fire('deactivated');
     const afterDeactPlays = playCalls;
     assert.ok(pauseCalls >= 1, 'deactivated pauses music');
     unlock();
     assert.ok(playCalls > afterDeactPlays, 'trusted tap in visible document recovers stuck audioHostActive');
 
-    // 4. Manual mute must NOT auto-resume on pause
+    // 5. Manual mute must NOT auto-resume on pause
     doc.querySelector('#raid-music-toggle').click();
     const afterMutePlays = playCalls;
     track.dispatchEvent(new w.Event('pause'));
-    await new Promise(r => setTimeout(r, 350));
+    await new Promise(r => setTimeout(r, 400));
     assert.equal(playCalls, afterMutePlays, 'manually muted music stays muted');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
