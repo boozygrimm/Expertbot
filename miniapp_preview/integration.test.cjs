@@ -5143,7 +5143,7 @@ test('magitech difficulty #60: Harder (difficulty 3) unlocked end-to-end (76/77 
     assert.equal(doc.querySelector('#picker-achievements').hidden, true);
     assert.equal(doc.querySelector('#menu-achievements').hidden, true);
     const visibleGarageTools = [...doc.querySelectorAll('.picker-tools > *')].filter(n => !n.hidden);
-    assert.equal(visibleGarageTools.length, 4);
+    assert.equal(visibleGarageTools.length, 5);
 
     // 2. All 4 difficulties exist in #difficulty-select and 6 categories in #history-type
     const diffOpts = [...doc.querySelector('#difficulty-select').options].map(o => o.value);
