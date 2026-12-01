@@ -6144,15 +6144,16 @@ test('magitech story #82: intro briefing, garage comms banter, stasis capsule un
     assert.ok(!doc.querySelector('#story-intro-modal.show'), 'final intro click enters garage');
     assert.equal(b.raid.getStoryState().introSeen, true);
 
-    // 2. Garage Comms shows text and cycles random banter on click
+    // 2. Garage Comms shows text, has no manual cycle button, and rotates varied random banter
+    assert.equal(doc.querySelector('#garage-comms-next'), null, 'manual comms cycle button is removed');
     const commsText = doc.querySelector('#garage-comms-text');
     assert.ok(commsText.textContent.length > 10, 'garage comms shows initial line');
     const seenLines = new Set([commsText.textContent]);
     for (let i = 0; i < 6; i++) {
-      doc.querySelector('#garage-comms-next').click();
+      b.raid.cycleGarageComms();
       seenLines.add(commsText.textContent);
     }
-    assert.ok(seenLines.size >= 3, 'garage comms cycles varied random banter lines');
+    assert.ok(seenLines.size >= 5, 'garage comms cycles varied random banter lines without immediate repeats');
 
     // 3. Ship Log opens Chronicle & Pilot Dossiers and supports replaying intro
     doc.querySelector('#garage-journal-btn').click();
