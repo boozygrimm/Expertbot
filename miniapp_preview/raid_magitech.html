@@ -82,7 +82,15 @@
         <div class="picker-visual-panel" role="dialog" aria-modal="true" aria-labelledby="picker-visual-title">
           <div class="picker-visual-head">
             <strong id="picker-visual-title">Настройки</strong>
-            <button type="button" class="picker-visual-close" id="picker-visual-close" aria-label="Закрыть настройки">✕</button>
+            <div class="picker-visual-head-actions">
+              <button type="button" class="picker-visual-help-btn" id="picker-visual-help-btn" aria-expanded="false" aria-controls="picker-visual-help" aria-label="Справка по настройкам" title="Справка по настройкам">?</button>
+              <button type="button" class="picker-visual-close" id="picker-visual-close" aria-label="Закрыть настройки">✕</button>
+            </div>
+          </div>
+          <div class="picker-visual-help" id="picker-visual-help" hidden>
+            <p><b>Помощник</b> не шумит при ведении цепи — мягко подсказывает об откате навыка, выходе особого врага или босса, появлении трофея и опасном уроне.</p>
+            <p>Без кружков остаются картинки, числа и игровые метки. Без анимаций длительность хода прежняя.</p>
+            <p><b>Сочные тайлы</b> — яркие щит, аптечка и меч. Настройки отображения действуют только для этого профиля.</p>
           </div>
           <fieldset class="lang-preference" id="picker-lang-fieldset"><legend>Язык интерфейса</legend>
             <div class="lang-row">
@@ -112,8 +120,6 @@
             <label title="Режим помощника: мягко сигналит об откате навыка, появлении особого врага, босса, трофея, награде и опасном уроне — без шума при ведении цепи"><input type="radio" name="haptics-garage" value="important" data-raid-haptics aria-label="Важные события"><span>Помощник</span></label>
             <label title="Помощник + мягкие отклики на выделение врагов, удары и убийства"><input type="radio" name="haptics-garage" value="all" data-raid-haptics aria-label="Все боевые события"><span>Бой</span></label>
           </div></div></fieldset>
-          <p><b>Помощник</b> не шумит при ведении цепи — мягко подсказывает об откате навыка, выходе особого врага или босса, появлении трофея и опасном уроне.</p>
-          <p>Без кружков остаются картинки, числа и игровые метки. Без анимаций длительность хода прежняя.</p>
           <p data-raid-motion-note hidden></p>
           <p data-raid-visual-status role="status" aria-live="polite" hidden></p>
           <div class="feedback-entry-row">

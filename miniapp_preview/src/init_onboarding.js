@@ -651,17 +651,35 @@ export function init() {
   if (pickerVisual && typeof document.addEventListener === 'function') {
     const pickerVisualBackdrop = el('picker-visual-backdrop');
     const pickerVisualClose = el('picker-visual-close');
+    const pickerVisualHelpBtn = el('picker-visual-help-btn');
+    const pickerVisualHelp = el('picker-visual-help');
+    const setPickerVisualHelpOpen = open => {
+      if (!pickerVisualHelp || !pickerVisualHelpBtn) return;
+      pickerVisualHelp.hidden = !open;
+      pickerVisualHelpBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
     const closePickerVisual = event => {
       if (!pickerVisual.open) return;
       event?.preventDefault?.();
       event?.stopPropagation?.();
+      setPickerVisualHelpOpen(false);
       pickerVisual.open = false;
     };
+    pickerVisualHelpBtn?.addEventListener('click', event => {
+      event?.stopPropagation?.();
+      setPickerVisualHelpOpen(pickerVisualHelp?.hidden !== false);
+    });
+    pickerVisual.addEventListener('toggle', () => {
+      if (!pickerVisual.open) setPickerVisualHelpOpen(false);
+    });
     pickerVisualBackdrop?.addEventListener('pointerdown', closePickerVisual);
     pickerVisualBackdrop?.addEventListener('click', closePickerVisual);
     pickerVisualClose?.addEventListener('click', closePickerVisual);
     document.addEventListener('pointerdown', event => {
-      if (pickerVisual.open && !pickerVisual.contains(event.target)) pickerVisual.open = false;
+      if (pickerVisual.open && !pickerVisual.contains(event.target)) {
+        setPickerVisualHelpOpen(false);
+        pickerVisual.open = false;
+      }
     }, true);
   }
   const pickerResume = el('picker-resume'); if (pickerResume) pickerResume.addEventListener('click', () => resumeFromClassPicker(pickerResume.dataset.resumeMode || null));

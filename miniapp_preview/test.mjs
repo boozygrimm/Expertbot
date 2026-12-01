@@ -6018,7 +6018,7 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/, 'all 5 garage toolbar buttons stay in a single row');
   assert.match(css, /\.picker-visual-backdrop\s*\{[^}]*position:fixed;[^}]*inset:0;/, 'garage settings popup has full-screen backdrop for outside tap dismissal');
   assert.match(css, /\.picker-visual-panel\s*\{[^}]*position:fixed;[^}]*top:50%;[^}]*left:50%;[^}]*transform:translate\(-50%,-50%\);[^}]*max-height:calc\(100dvh - 28px[^;]*\);[^}]*overflow-y:auto/, 'garage settings renders as centered viewport-safe popup with internal scroll fallback');
-  assert.match(html, /id="picker-visual-backdrop"[\s\S]*?id="picker-visual-close"/, 'garage settings popup includes backdrop and close button');
+  assert.match(html, /id="picker-visual-backdrop"[\s\S]*?id="picker-visual-help-btn"[\s\S]*?id="picker-visual-close"[\s\S]*?id="picker-visual-help"[^>]*hidden/, 'garage settings popup includes backdrop, help toggle with hidden help panel, and close button');
   assert.doesNotMatch(css, /html\.(?:android-app|mobile-webview)\s+\.(?:mech-portrait|mech-portrait-ring|mech-detail-portrait\s+img)\b/, 'Android/mobile WebView keeps Garage and card mech portrait float animations alive');
   const mh = readFileSync(new URL('./src/media_haptics.js', import.meta.url), 'utf8');
   assert.match(mh, /if \(musicTheme === 'winter' && introMusicOrigSrc\)[\s\S]*?track\.load\(\)/, 'winter theme calls track.load() on boot');
