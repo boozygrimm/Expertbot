@@ -9,6 +9,7 @@ import { audioBoss, audioCoinSelect, audioHostActive, audioPotionSelect, audioSh
 import { isCrippleTarget, pretzelCrossings, pretzelPoints } from './turn_resolution.js';
 import { isReadOnlyModal, updateScrollLeechPreview } from './modals_garage.js';
 import { UPDATES_OPEN } from './init_onboarding.js';
+import { getEquippedRibbonPalette } from './advent_cosmetics.js';
 // Original TileType order is POTION(0), SKULL(1), COIN(2), SHIELD(3), SWORD(4),
 // so a refill tile is a skull 1 time in 5 — the "20% of new tiles" rule.
 export function rollTileType() {
@@ -761,6 +762,11 @@ export function chainPaletteKey(cells, runeActive = false) {
   if (hasPotion) return 'potion';
   return 'prism';
 }
+export function resolveChainEnergyPalette(cells, runeActive = false) {
+  const custom = typeof getEquippedRibbonPalette === 'function' ? getEquippedRibbonPalette() : null;
+  if (custom && custom.length) return custom;
+  return CHAIN_ENERGY_PALETTES[chainPaletteKey(cells, runeActive)] || CHAIN_ENERGY_PALETTES.prism;
+}
 export function samplePaletteRgb(colors, u) {
   const arr = colors && colors.length ? colors : CHAIN_ENERGY_PALETTES.prism;
   if (arr.length === 1) return `${arr[0][0]},${arr[0][1]},${arr[0][2]}`;
@@ -1139,7 +1145,7 @@ export function primeOrbChain(indices) {
   }
   if (total < 2) return;
   const cells = indices.map(i => S.board[i]).filter(Boolean);
-  const colors = CHAIN_ENERGY_PALETTES[chainPaletteKey(cells, !!S.runeActive)] || CHAIN_ENERGY_PALETTES.prism;
+  const colors = resolveChainEnergyPalette(cells, !!S.runeActive);
   BOARD_FX.items = BOARD_FX.items.filter(item => item.kind !== 'surge');
   BOARD_FX.items.push({ kind: 'surge', pts, segs, total, colors, rgb: parseOrbRgb(surgeRgb), start: performance.now(), dur: 405 });
   startBoardFxLoop();
@@ -1424,11 +1430,11 @@ export function renderBoard(chainOrder = []) {
   const delays = new Map(ordered.map((key, index) => [key, index * step]));
   const orderIdx = new Map(ordered.map((key, index) => [key, index]));
   const chainColors = ordered.length
-    ? (CHAIN_ENERGY_PALETTES[chainPaletteKey(ordered.map(k => {
+    ? resolveChainEnergyPalette(ordered.map(k => {
         const node = previous.get(k)?.node;
         return node ? { type: node.dataset.type, acid: node.classList.contains('acid'), mana: node.classList.contains('mana'), phylactery: node.classList.contains('phylactery') } : null;
-      }).filter(Boolean), !!S.runeActive)] || CHAIN_ENERGY_PALETTES.prism)
-    : CHAIN_ENERGY_PALETTES.prism;
+      }).filter(Boolean), !!S.runeActive)
+    : (getEquippedRibbonPalette() || CHAIN_ENERGY_PALETTES.prism);
   // Per-column readiness: each column starts dropping right after all its own
   // disappearing orbs finish popping (+16ms breather), never waiting on the far side.
   const colFallDelay = Array(COLS).fill(null);
@@ -1961,9 +1967,11 @@ export function renderChainLine() {
   }
   grad.setAttribute('x1', gx1.toFixed(1)); grad.setAttribute('y1', gy1.toFixed(1));
   grad.setAttribute('x2', gx2.toFixed(1)); grad.setAttribute('y2', gy2.toFixed(1));
-  if (svg._gradKind !== kind) {
-    svg._gradKind = kind;
-    const palette = CHAIN_ENERGY_PALETTES[kind] || CHAIN_ENERGY_PALETTES.prism;
+  const customPalette = typeof getEquippedRibbonPalette === 'function' ? getEquippedRibbonPalette() : null;
+  const gradSig = customPalette ? `custom:${customPalette[0].join(',')}:${customPalette[1]?.join(',') || ''}` : kind;
+  if (svg._gradKind !== gradSig) {
+    svg._gradKind = gradSig;
+    const palette = customPalette || CHAIN_ENERGY_PALETTES[kind] || CHAIN_ENERGY_PALETTES.prism;
     const stops = grad.children;
     for (let i = 0; i < stops.length; i++) {
       const c = palette[Math.min(palette.length - 1, i)];

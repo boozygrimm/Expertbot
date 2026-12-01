@@ -11,6 +11,7 @@ import { audioCheck, audioGameOver, audioKill, audioLevel, audioPick, playReward
 import { damageHero, damageHeroWithHaptics, resolveChain } from './turn_resolution.js';
 import { GAME_SETTINGS, UPDATES_OPEN, bindReadOnlyDismiss, closeBeginnerGuide, closeGameSettings, closeUpdateNotice, openBeginnerGuide, positionGameSettings } from './init_onboarding.js';
 import { STORY_CAPSULE_OPEN, STORY_INTRO_OPEN, STORY_JOURNAL_OPEN, closeCapsuleReveal, closeStoryIntro, closeStoryJournal, getGameoverStoryRemark, maybeShowCapsuleReveal, maybeShowStoryIntro, noteRunFinishedStory, queueCapsuleReveal, renderGarageComms, setStoryEvent } from './story_lore.js';
+import { buildGameoverDailyCard, closeAdventModal, isAdventModalOpen, onDailyRunFinished, stopGarageSnow, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
 // --- modals ---------------------------------------------------------------
 export function resetModalScroll() {
   const card = qs('#modal .modal-card'), body = el('modal-body');
@@ -142,6 +143,11 @@ export function openModal(kind, restoredChoices = null) {
     storyNote.appendChild(storyImg);
     storyNote.appendChild(storyText);
     body.appendChild(storyNote);
+    if (S.dailyContract) {
+      const dailyRes = onDailyRunFinished(S);
+      const dailyCard = buildGameoverDailyCard(dailyRes);
+      if (dailyCard) body.appendChild(dailyCard);
+    }
     const actions = document.createElement('div'); actions.className = 'gameover-actions';
     const picker = document.createElement('button'); picker.type = 'button'; picker.id = 'gameover-picker'; picker.className = 'btn'; picker.textContent = tx('К выбору меха', 'gameoverToGarage');
     const current = () => runId === RUN_ID && finishedRunView() && el('gameover-picker') === picker;
@@ -168,7 +174,12 @@ export function openModal(kind, restoredChoices = null) {
     const achievements = document.createElement('button'); achievements.type = 'button'; achievements.className = 'btn secondary'; achievements.textContent = tx('Достижения', 'gameoverBadges');
     bindReadOnlyDismiss(achievements, () => { if (current()) openAchievements(); });
     const restart = document.createElement('button'); restart.type = 'button'; restart.id = 'gameover-restart'; restart.className = 'btn secondary'; restart.textContent = tx('↻ Ещё раз', 'gameoverAgain');
-    bindReadOnlyDismiss(restart, () => { if (current()) requestNewGame(); });
+    const dailyRetry = S.dailyContract ? { ...S.dailyContract } : null;
+    bindReadOnlyDismiss(restart, () => {
+      if (!current()) return;
+      if (dailyRetry) newGame(dailyRetry.seed, dailyRetry);
+      else requestNewGame();
+    });
     body.appendChild(history); body.appendChild(achievements); body.appendChild(restart);
     // The default action leaves the result; Enter must never auto-restart.
     picker.focus?.({ preventScroll: true });
@@ -2425,6 +2436,8 @@ export function showClassPicker() {
   const card = el('picker-card'); if (card) card.scrollTop = 0;
   syncIntroMusic();
   renderGarageComms();
+  updateAdventGarageBadge();
+  syncGarageSnow();
   maybeShowCapsuleReveal();
   maybeShowStoryIntro();
   return true;
@@ -2432,15 +2445,17 @@ export function showClassPicker() {
 export function resumeFromClassPicker(mode = null) {
   if (!pickerOpen) return;
   const targetMode = mode ? normalizeRunMode(mode) : (el('picker-resume')?.dataset?.resumeMode || null);
-  if (!S || S.over) { resumeSavedRun(targetMode); return; }
+  if (!S || S.over) { stopGarageSnow(); resumeSavedRun(targetMode); return; }
   if (targetMode && normalizeRunMode(S.mode) !== targetMode) {
     if (SAVE_CONFLICT) { flash(tx('Обнови страницу: сохранение изменено в другой вкладке', 'tabConflictReload')); return; }
     saveRun();
+    stopGarageSnow();
     resumeSavedRun(targetMode);
     return;
   }
   if (SAVE_CONFLICT) { flash(tx('Обнови страницу: сохранение изменено в другой вкладке', 'tabConflictReload')); return; }
   closeClassEditor(false); pickerOpen = false; el('class-picker').classList.remove('show');
+  stopGarageSnow();
   syncIntroMusic();
   el('menu-btn')?.focus();
 }
@@ -2547,6 +2562,7 @@ export function requestTelegramClose(discard = false) {
 export function telegramBack() {
   // A read-only notice has no gesture/reward to cancel underneath it.
   if (UPDATES_OPEN) { closeUpdateNotice(); return; }
+  if (isAdventModalOpen()) { closeAdventModal(); return; }
   if (STORY_JOURNAL_OPEN) { closeStoryJournal(); return; }
   if (STORY_CAPSULE_OPEN) { closeCapsuleReveal(); return; }
   if (STORY_INTRO_OPEN) { closeStoryIntro(); return; }
@@ -2568,6 +2584,7 @@ export function telegramBack() {
 }
 export function handleAndroidBack() {
   if (isFeedbackModalOpen()) { closeFeedbackModal(); return true; }
+  if (isAdventModalOpen()) { closeAdventModal(); return true; }
   if (UPDATES_OPEN || STORY_JOURNAL_OPEN || STORY_CAPSULE_OPEN || STORY_INTRO_OPEN
       || GAME_SETTINGS || RETUNE_DRAFT
       || telegramLayer('exit-modal') || telegramLayer('restart-modal')

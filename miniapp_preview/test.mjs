@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Исправили заикание и обрыв фоновой музыки \+ подправили верстку Гаража/);
+  assert.match(current, /Зимний Адвент, Контракт дня и Облик/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Исправили заикание и обрыв фоновой музыки \+ подправили верстку Гаража/);
   assert.match(archive, /Сюжетное обновление — ИИ-координатор, Рация гаража и Бортовой журнал/);
   assert.match(archive, /Исправили внезапный обрыв фоновой музыки/);
   assert.match(archive, /Та же 60fps плавность в Telegram Mini App/);
@@ -5489,8 +5490,9 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const builder = readFileSync(new URL('./build_raid_magitech.py', import.meta.url), 'utf8');
+  assert.match(html, /id="picker-advent"[^>]*>[\s\S]*?picker-tool-icon/);
   assert.match(html, /id="picker-history"[^>]*>[\s\S]*?picker-tool-icon/);
-  assert.equal((html.match(/class="picker-tool-icon(?:\s|\")/g) || []).length, 5);
+  assert.equal((html.match(/class="picker-tool-icon(?:\s|\")/g) || []).length, 6);
   assert.match(html, /id="picker-guide"[^>]*>[\s\S]*?Как играть/);
   assert.match(css, /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   assert.match(html, /id="picker-visual"[\s\S]*?<span>Настройки<\/span>/);
@@ -5763,11 +5765,11 @@ test('release #66: chain-tip sits in .status-bar-slot above .board-wrap so it ne
   assert.ok(built.includes('<div class="status-bar-slot">'));
 });
 
-test('modular ES source tree: all 14 modules exist under miniapp_preview/src and bundle cleanly via esbuild', () => {
+test('modular ES source tree: all 15 modules exist under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
-    'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js', 'init_onboarding.js',
-    'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js', 'profile_visuals.js',
-    'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
+    'advent_cosmetics.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
+    'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
+    'profile_visuals.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
   ];
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
@@ -5962,6 +5964,33 @@ test('story & lore system (#82): RU and EN catalogs cover intro, 10 dossiers, 8 
   assert.match(html, /id="story-intro-modal"/);
   assert.match(html, /id="story-capsule-modal"/);
   assert.match(html, /id="story-journal-modal"/);
+});
+
+test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts, deterministic daily seed, ribbon/frame/badge/title catalogs in RU & EN', async () => {
+  const { LOCALE_EN } = await import('./src/locale_en.js');
+  const advSrc = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  const combatSrc = readFileSync(new URL('./src/board_combat.js', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const en = LOCALE_EN.ADVENT;
+
+  assert.ok(en, 'LOCALE_EN.ADVENT exists');
+  assert.equal(Object.keys(en.days).length, 25, 'all 25 Advent days translated in EN');
+  assert.equal(Object.keys(en.ribbons).length, 6, 'all 6 chain energy ribbons translated');
+  assert.equal(Object.keys(en.frames).length, 4, 'all 4 CSS frames translated');
+  assert.equal(Object.keys(en.badges).length, 4, 'all 4 leaderboard badges translated');
+  assert.equal(Object.keys(en.titles).length, 6, 'all 6 leaderboard callsigns translated');
+  assert.match(advSrc, /DAILY_SPRINT_TARGET_TURN = 50/);
+  assert.match(advSrc, /DAILY_SPRINT_GOLD_TURN = 100/);
+  assert.match(advSrc, /day: 7, icon: '🎁', unlocks: \[\], kind: 'trophy'/);
+  assert.match(advSrc, /day: 15, icon: '🎁', unlocks: \[\], kind: 'trophy'/);
+  assert.match(advSrc, /day: 22, icon: '🎁', unlocks: \[\], kind: 'trophy'/);
+  assert.match(combatSrc, /resolveChainEnergyPalette/);
+  assert.match(html, /id="picker-advent"/);
+  assert.match(html, /id="garage-snow-canvas"/);
+  assert.match(html, /id="advent-modal"/);
+  assert.match(css, /data-cosmetic-frame="frame_frost"/);
+  assert.match(css, /data-cosmetic-frame="frame_solstice_crown"/);
 });
 
 

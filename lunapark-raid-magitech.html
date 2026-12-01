@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#091c1c">
-<meta name="raid-build" content="7502e1740c12">
+<meta name="raid-build" content="07edc6327972">
 <title>RAID · Магия стали</title>
 <style>
 /* RAID standalone visual fork. Classical flow first; independent skin below. */
@@ -894,14 +894,14 @@ html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
   --gold: #dfc38d; --gold-2: #a78e5c; --amber: #c9a665;
   --teal: #83ddc2; --ink: #edf0dc; --muted: #9baea5; --line: #344e47;
   --raid-accent: #8cdbc1;
-  --raid-scene-earth: url('miniapp_preview/assets/raid_magitech_earth.webp?v=7502e1740c12');
-  --raid-scene-fire: url('miniapp_preview/assets/raid_magitech_fire.webp?v=7502e1740c12');
-  --raid-scene-air: url('miniapp_preview/assets/raid_magitech_air.webp?v=7502e1740c12');
-  --raid-scene-water: url('miniapp_preview/assets/raid_magitech_water.webp?v=7502e1740c12');
-  --raid-garage-background: url('miniapp_preview/assets/mech_garage_bg.webp?v=7502e1740c12');
-  --raid-launch-texture: url('miniapp_preview/assets/raid_launch_texture.webp?v=7502e1740c12');
-  --raid-round-button-texture: url('miniapp_preview/assets/raid_round_button_texture.webp?v=7502e1740c12');
-  --raid-continue-texture: url('miniapp_preview/assets/raid_continue_texture.webp?v=7502e1740c12');
+  --raid-scene-earth: url('miniapp_preview/assets/raid_magitech_earth.webp?v=07edc6327972');
+  --raid-scene-fire: url('miniapp_preview/assets/raid_magitech_fire.webp?v=07edc6327972');
+  --raid-scene-air: url('miniapp_preview/assets/raid_magitech_air.webp?v=07edc6327972');
+  --raid-scene-water: url('miniapp_preview/assets/raid_magitech_water.webp?v=07edc6327972');
+  --raid-garage-background: url('miniapp_preview/assets/mech_garage_bg.webp?v=07edc6327972');
+  --raid-launch-texture: url('miniapp_preview/assets/raid_launch_texture.webp?v=07edc6327972');
+  --raid-round-button-texture: url('miniapp_preview/assets/raid_round_button_texture.webp?v=07edc6327972');
+  --raid-continue-texture: url('miniapp_preview/assets/raid_continue_texture.webp?v=07edc6327972');
   --raid-scene: var(--raid-scene-earth);
   --raid-view-height: var(--raid-tg-visible-height, 100dvh);
 }
@@ -7602,25 +7602,412 @@ html.mobile-webview .raid-orb {
   .class-picker:not(.region-mode-open) .garage-comms-text { font-size: 11px; line-height: 1.26; }
 }
 
+/* --- #84: Winter Advent, Daily Raid Contract & Cosmetics Wardrobe --- */
+.garage-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+.picker-advent-tool { position: relative; }
+.picker-advent-tool .picker-tool-icon {
+  color: #b8f1ff;
+  filter: drop-shadow(0 0 8px rgba(120, 224, 255, .65));
+}
+.picker-advent-tool.has-attention .picker-tool-icon {
+  filter: drop-shadow(0 0 11px rgba(130, 236, 255, .92));
+}
+.advent-dot {
+  position: absolute;
+  top: 2px;
+  right: calc(50% - 21px);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ff5b74;
+  border: 1.5px solid #0b1c1f;
+  box-shadow: 0 0 8px rgba(255, 91, 116, .85);
+}
+
+.advent-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 124;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  background: rgba(5, 13, 18, .86);
+}
+.advent-modal.show { display: flex; }
+.advent-card {
+  width: min(460px, 100%);
+  max-height: min(90vh, 760px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(140, 224, 255, .36);
+  background: linear-gradient(180deg, #102431 0%, #0b1822 100%);
+  color: #e6f4f8;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .62), 0 0 24px rgba(112, 214, 255, .14);
+}
+.advent-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.advent-kicker {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .09em;
+  color: #8ee8ff;
+}
+.advent-title-wrap h3 {
+  margin: 2px 0 0;
+  font-size: 16.5px;
+  line-height: 1.2;
+  color: #fff2cc;
+}
+.advent-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.advent-tab {
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(140, 224, 255, .24);
+  background: rgba(15, 34, 46, .75);
+  color: #b8d8e6;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.advent-tab.is-active {
+  background: linear-gradient(180deg, rgba(66, 152, 198, .42), rgba(29, 86, 122, .62));
+  border-color: rgba(158, 236, 255, .75);
+  color: #ffffff;
+}
+.advent-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+.advent-reward-banner {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 218, 122, .55);
+  background: linear-gradient(180deg, rgba(64, 48, 20, .86), rgba(32, 26, 14, .92));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.arb-head { font-size: 13px; color: #ffe7a3; }
+.arb-note { margin: 0; font-size: 12px; line-height: 1.38; color: #e9f2f0; font-style: italic; }
+.arb-extra { margin: 0; font-size: 12px; font-weight: 700; color: #9cf5da; }
+.arb-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.arb-actions .btn { flex: 1 1 auto; min-height: 34px; padding: 6px 10px; font-size: 12px; }
+
+.advent-hero-card {
+  padding: 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(140, 224, 255, .28);
+  background: linear-gradient(180deg, rgba(20, 44, 60, .85), rgba(11, 26, 38, .92));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ahc-top { display: flex; align-items: center; gap: 10px; }
+.ahc-mech-img {
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1.5px solid rgba(154, 234, 255, .5);
+  background: #08151d;
+  flex: 0 0 auto;
+}
+.ahc-meta { min-width: 0; flex: 1 1 auto; }
+.ahc-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  color: #9be8ff;
+}
+.ahc-meta h4 { margin: 2px 0 3px; font-size: 14.5px; color: #fff2c6; }
+.ahc-specs { display: flex; flex-wrap: wrap; gap: 5px; font-size: 11.5px; color: #c7e0ec; }
+.ahc-loan {
+  margin-top: 3px;
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(98, 226, 198, .18);
+  border: 1px solid rgba(114, 238, 208, .38);
+  color: #98f6de;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.ahc-reward-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: rgba(7, 19, 28, .68);
+  border: 1px solid rgba(140, 224, 255, .18);
+}
+.ahc-rew-ico { font-size: 20px; line-height: 1.1; flex: 0 0 auto; }
+.ahc-reward-preview strong { display: block; font-size: 12.5px; color: #ffe7a1; margin-bottom: 2px; }
+.ahc-rule, .ahc-lore-read { margin: 0; font-size: 11.4px; line-height: 1.34; color: #c6dce6; }
+.ahc-lore-read { font-style: italic; color: #d9efe8; }
+.ahc-best { margin: 0; font-size: 11.5px; color: #9de8d4; font-weight: 600; }
+.ahc-btn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ahc-btn-row .btn { flex: 1 1 130px; min-height: 38px; margin: 0; font-size: 12.5px; }
+.ahc-claimed-pill {
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(78, 196, 144, .18);
+  border: 1px solid rgba(102, 224, 168, .42);
+  color: #a6f7cf;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.ahc-future-lock {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(14, 28, 38, .85);
+  border: 1px dashed rgba(154, 194, 214, .32);
+  color: #9cb8c8;
+  font-size: 12px;
+  text-align: center;
+}
+
+.advent-grid-head h4 { margin: 2px 0 2px; font-size: 13px; color: #ffe8a8; }
+.advent-grid-head p { margin: 0; font-size: 11px; color: #a7c4d2; line-height: 1.3; }
+.advent-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.advent-cell {
+  position: relative;
+  min-height: 50px;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid rgba(140, 224, 255, .24);
+  background: rgba(14, 33, 46, .78);
+  color: #e4f3fa;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+}
+.advent-cell .ac-num { font-size: 10px; font-weight: 700; color: #9fc7da; }
+.advent-cell .ac-ico { font-size: 16px; line-height: 1.1; }
+.advent-cell .ac-star,
+.advent-cell .ac-check {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 10px;
+  font-weight: 800;
+}
+.advent-cell .ac-star { color: #ffd966; }
+.advent-cell .ac-check { color: #7ef2ba; }
+.advent-cell.is-today { border-color: rgba(132, 236, 255, .78); box-shadow: 0 0 10px rgba(112, 222, 255, .25); }
+.advent-cell.is-selected {
+  outline: 2px solid #ffe08a;
+  outline-offset: -1px;
+  background: rgba(34, 72, 96, .92);
+}
+.advent-cell.is-claimable {
+  border-color: rgba(255, 212, 102, .85);
+  background: linear-gradient(180deg, rgba(84, 62, 24, .82), rgba(44, 34, 16, .9));
+  box-shadow: 0 0 12px rgba(255, 206, 92, .32);
+}
+.advent-cell.is-claimed {
+  background: rgba(18, 52, 46, .78);
+  border-color: rgba(112, 232, 184, .44);
+}
+.advent-cell.is-future {
+  opacity: .5;
+  background: rgba(10, 20, 28, .66);
+}
+
+.daily-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dtb-switch { display: flex; gap: 6px; }
+.dtb-btn { min-height: 30px; padding: 4px 10px; font-size: 11.5px; margin: 0; }
+.dtb-btn.is-active {
+  border-color: rgba(154, 234, 255, .78);
+  background: rgba(44, 114, 152, .52);
+  color: #fff;
+}
+.dtb-meta { font-size: 11.5px; color: #9ec8dc; font-weight: 600; }
+.daily-top-list { display: flex; flex-direction: column; gap: 7px; }
+
+.wardrobe-intro { margin: 0; font-size: 11.5px; line-height: 1.35; color: #bdd8e4; }
+.wardrobe-section {
+  padding: 9px 10px;
+  border-radius: 11px;
+  background: rgba(12, 28, 40, .74);
+  border: 1px solid rgba(140, 224, 255, .18);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.wardrobe-section h4 { margin: 0; font-size: 12.5px; color: #ffe8a8; }
+.wardrobe-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.wardrobe-toggle-row.is-locked { opacity: .65; cursor: not-allowed; }
+.wardrobe-toggle-row input { width: 18px; height: 18px; accent-color: #7ee8ff; flex: 0 0 auto; }
+.wardrobe-toggle-row strong { display: block; font-size: 12.5px; color: #eef8fc; }
+.wardrobe-toggle-row small { display: block; font-size: 11px; color: #a9c7d6; line-height: 1.28; }
+.wardrobe-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.wardrobe-item {
+  padding: 7px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(140, 224, 255, .22);
+  background: rgba(15, 36, 50, .82);
+  color: #e4f3fa;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  cursor: pointer;
+}
+.wardrobe-item.is-equipped {
+  border-color: #ffe084;
+  background: rgba(46, 86, 108, .82);
+  box-shadow: 0 0 10px rgba(255, 222, 122, .22);
+}
+.wardrobe-item.is-locked { opacity: .52; cursor: not-allowed; }
+.wi-swatch {
+  width: 100%;
+  height: 7px;
+  border-radius: 4px;
+  display: block;
+}
+.wi-glyph { font-size: 16px; line-height: 1; }
+.wi-name { font-size: 11.8px; font-weight: 700; color: #f2f9fc; }
+.wi-state { font-size: 10px; color: #9ad8ec; }
+.wardrobe-item.is-equipped .wi-state { color: #ffe28a; font-weight: 700; }
+
+/* Leaderboard cosmetics (badge + callsign title) */
+.lb-cos-badge { font-size: 14px; line-height: 1; flex: 0 0 auto; }
+.lb-cos-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #9fe7ff;
+  line-height: 1.2;
+  margin-top: 1px;
+}
+
+/* Gameover Daily Contract summary card */
+.gameover-daily-card {
+  margin: 4px 0 8px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid rgba(132, 224, 255, .42);
+  background: rgba(14, 38, 52, .85);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.gameover-daily-card.is-done {
+  border-color: rgba(114, 238, 184, .58);
+  background: rgba(16, 48, 44, .88);
+}
+.gameover-daily-card.is-gold {
+  border-color: rgba(255, 218, 108, .72);
+  background: rgba(54, 42, 18, .88);
+}
+.gdc-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12.5px; color: #ffe7a2; }
+.gdc-rank { font-size: 11px; font-weight: 700; color: #9cf2ff; }
+.gdc-text { margin: 0; font-size: 11.8px; line-height: 1.32; color: #e2f2f6; }
+.gdc-open-btn { min-height: 32px; padding: 5px 10px; font-size: 12px; margin: 2px 0 0; }
+
+/* --- 4 Cosmetic Frames (pure CSS, zero runtime 60fps overhead) --- */
+html[data-cosmetic-frame="frame_frost"] .board-wrap,
+html[data-cosmetic-frame="frame_frost"] .picker-card-btn {
+  border-color: rgba(146, 232, 255, .62) !important;
+  box-shadow: 0 0 14px rgba(112, 216, 255, .24) !important;
+}
+html[data-cosmetic-frame="frame_frost"] .hud-mech-btn {
+  box-shadow: 0 0 0 2px rgba(150, 236, 255, .82), 0 0 14px rgba(112, 216, 255, .45) !important;
+}
+html[data-cosmetic-frame="frame_bronze_pine"] .board-wrap,
+html[data-cosmetic-frame="frame_bronze_pine"] .picker-card-btn {
+  border-color: rgba(226, 178, 92, .68) !important;
+  box-shadow: 0 0 14px rgba(64, 176, 114, .26) !important;
+}
+html[data-cosmetic-frame="frame_bronze_pine"] .hud-mech-btn {
+  box-shadow: 0 0 0 2px rgba(232, 182, 96, .88), 0 0 14px rgba(68, 190, 124, .48) !important;
+}
+html[data-cosmetic-frame="frame_polar_crystal"] .board-wrap,
+html[data-cosmetic-frame="frame_polar_crystal"] .picker-card-btn {
+  border-color: rgba(162, 198, 255, .72) !important;
+  box-shadow: 0 0 16px rgba(154, 126, 255, .3) !important;
+}
+html[data-cosmetic-frame="frame_polar_crystal"] .hud-mech-btn {
+  box-shadow: 0 0 0 2px rgba(162, 236, 255, .88), 0 0 16px rgba(164, 124, 255, .52) !important;
+}
+html[data-cosmetic-frame="frame_solstice_crown"] .board-wrap,
+html[data-cosmetic-frame="frame_solstice_crown"] .picker-card-btn {
+  border-color: rgba(255, 216, 108, .78) !important;
+  box-shadow: 0 0 18px rgba(255, 134, 126, .32) !important;
+}
+html[data-cosmetic-frame="frame_solstice_crown"] .hud-mech-btn {
+  box-shadow: 0 0 0 2px rgba(255, 224, 122, .92), 0 0 18px rgba(255, 118, 146, .56) !important;
+}
+
 /* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */
 [hidden] { display: none !important; }
 
 </style>
 </head>
 <body>
-<audio id="raid-intro-music" src="miniapp_preview/intro_music.mp3?v=7502e1740c12" preload="none" loop aria-hidden="true"></audio>
-<audio id="raid-sword-taken" src="miniapp_preview/assets/swordtaken.mp3?v=7502e1740c12" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-sword-blade" src="miniapp_preview/assets/swordblade.mp3?v=7502e1740c12" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-coin-taken" src="miniapp_preview/assets/cointaken.mp3?v=7502e1740c12" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-coin-drop" src="miniapp_preview/assets/coinsdrop.mp3?v=7502e1740c12" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-bottle-clink" src="miniapp_preview/assets/clinkbottle.mp3?v=7502e1740c12" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-bottle-open" src="miniapp_preview/assets/openbottle.mp3?v=7502e1740c12" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shield-first" src="miniapp_preview/assets/firstshield.mp3?v=7502e1740c12" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shield-collect" src="miniapp_preview/assets/sborshield.mp3?v=7502e1740c12" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-check" src="miniapp_preview/assets/check.mp3?v=7502e1740c12" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shop-open" src="miniapp_preview/assets/shopopen.mp3?v=7502e1740c12" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-level-up" src="miniapp_preview/assets/levelup.mp3?v=7502e1740c12" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-upgrade" src="miniapp_preview/assets/upgrade.mp3?v=7502e1740c12" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-intro-music" src="miniapp_preview/intro_music.mp3?v=07edc6327972" preload="none" loop aria-hidden="true"></audio>
+<audio id="raid-sword-taken" src="miniapp_preview/assets/swordtaken.mp3?v=07edc6327972" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-sword-blade" src="miniapp_preview/assets/swordblade.mp3?v=07edc6327972" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-coin-taken" src="miniapp_preview/assets/cointaken.mp3?v=07edc6327972" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-coin-drop" src="miniapp_preview/assets/coinsdrop.mp3?v=07edc6327972" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-bottle-clink" src="miniapp_preview/assets/clinkbottle.mp3?v=07edc6327972" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-bottle-open" src="miniapp_preview/assets/openbottle.mp3?v=07edc6327972" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shield-first" src="miniapp_preview/assets/firstshield.mp3?v=07edc6327972" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shield-collect" src="miniapp_preview/assets/sborshield.mp3?v=07edc6327972" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-check" src="miniapp_preview/assets/check.mp3?v=07edc6327972" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shop-open" src="miniapp_preview/assets/shopopen.mp3?v=07edc6327972" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-level-up" src="miniapp_preview/assets/levelup.mp3?v=07edc6327972" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-upgrade" src="miniapp_preview/assets/upgrade.mp3?v=07edc6327972" preload="metadata" aria-hidden="true"></audio>
 <!-- class picker (стартовый экран) -->
 <div class="class-picker show" id="class-picker" role="dialog" aria-modal="true" aria-label="Подготовка к рейду">
   <button class="raid-lang-toggle" id="raid-lang-toggle" type="button" data-lang="ru" aria-label="Язык: Русский. Переключить на EN" title="Язык: RU (нажми для смены)">
@@ -7652,9 +8039,10 @@ html.mobile-webview .raid-orb {
     </aside>
 
     <div class="picker-main" id="class-picker-main">
+    <canvas id="garage-snow-canvas" class="garage-snow-canvas" aria-hidden="true" hidden></canvas>
     <div class="raid-section-kicker"><span>01 / ПОДГОТОВКА</span><span>ОТКРЫТАЯ БЕТА · ОБЛАКО</span></div>
     <h3 class="picker-title" id="picker-title" tabindex="-1"><em>Гараж</em></h3>
-    <p class="build-label">Сборка 7502e1740c12</p>
+    <p class="build-label">Сборка 07edc6327972</p>
     <p class="telegram-status" id="picker-telegram-status" role="status" aria-live="polite" hidden></p>
     <p class="save-note" id="picker-profile-status" role="status" aria-live="polite" hidden></p>
     <p class="picker-hint">Мех задаёт специализацию, пары пассив/изъян и пул модулей. Пилот сохраняет особенность и смертного врага.</p>
@@ -7667,6 +8055,7 @@ html.mobile-webview .raid-orb {
     </section>
     <p class="save-note" id="picker-save-status" role="status" aria-live="polite"></p>
     <div class="picker-tools" aria-label="Инструменты гаража">
+      <button class="picker-tool picker-advent-tool" id="picker-advent" type="button" title="Зимний Адвент, Контракт дня и Облик"><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11M13.5 7.5 16 10l2.5-2.5M13.5 24.5 16 22l2.5 2.5M7.5 14l2.8-.7-.7-2.8M24.5 18l-2.8.7.7 2.8M24.5 14l-2.8-.7.7-2.8M7.5 18l2.8.7-.7 2.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="advent-dot" aria-hidden="true" hidden></span><span class="picker-advent-label">Адвент</span></button>
       <button class="picker-tool" id="picker-guide" type="button" title="Как дожить до первого босса"><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M5.5 6.5c4.1-.9 7.6-.2 10.5 2.1v17c-2.9-2.3-6.4-3-10.5-2.1zM26.5 6.5c-4.1-.9-7.6-.2-10.5 2.1v17c2.9-2.3 6.4-3 10.5-2.1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 11c2.3-.3 4.2.1 5.6 1.1m-5.6 2c2.3-.3 4.2.1 5.6 1.1m8.9-4.2c-2.3-.3-4.2.1-5.6 1.1m5.6 2c-2.3-.3-4.2.1-5.6 1.1" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg><span>Как играть</span></button>
       <button class="picker-tool" id="picker-history" type="button" title="Рекорды, статистика мехов и достижения"><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M9.5 6h13v5.5a6.5 6.5 0 0 1-13 0V6ZM5.5 7.5h4v4a4 4 0 0 1-4-4Zm21 0h-4v4a4 4 0 0 0 4-4ZM16 18v5m-5 3h10m-7.5 0 1.2-3h2.6l1.2 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Рекорды</span></button>
       <button class="picker-tool" id="picker-achievements" type="button" title="Достижения" hidden><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="m16 4 3.2 7 7.6.8-5.7 5 1.6 7.5L16 20.5l-6.7 3.8 1.6-7.5-5.7-5 7.6-.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-opacity=".45"/></svg><span>Достижения</span></button>
@@ -8055,7 +8444,7 @@ html.mobile-webview .raid-orb {
         <div class="menu-info-body">
           <p class="raid-theme-hint">Локация закреплена при старте — не меняется до конца этого рейда. Другое место выбирается в «Гараже» перед новым забегом.</p>
           <p class="raid-combat-note" data-raid-combat-note>Классический бой · локация задаёт атмосферу и облик врагов.</p>
-          <p class="build-label">Сборка 7502e1740c12</p>
+          <p class="build-label">Сборка 07edc6327972</p>
           <p class="telegram-status" id="menu-telegram-status" role="status" aria-live="polite" hidden></p>
           <p class="save-note" id="menu-profile-status" role="status" aria-live="polite" hidden></p>
           <p class="save-note" id="menu-save-status" role="status" aria-live="polite"></p>
@@ -8073,16 +8462,17 @@ html.mobile-webview .raid-orb {
     <header class="updates-heading">
       <p class="raid-eyebrow">ДЛЯ ТЕСТЕРОВ</p>
       <h3 id="updates-title" tabindex="-1">Что нового в RAID</h3>
-      <p class="build-label" id="updates-build">Сборка 7502e1740c12</p>
+      <p class="build-label" id="updates-build">Сборка 07edc6327972</p>
     </header>
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="83"><b>Исправили заикание и обрыв фоновой музыки + подправили верстку Гаража!</b> Убрали цикл самоперезагрузки саундтрека на Android-смартфонах и перевели музыку на кэширование в памяти без обрывов при долгой игре. Реплики в <b>Рации гаража</b> теперь видны целиком без обрезки, заголовок «Гараж» вернулся в верхнюю строку, а карточки <b>«Продолжить»</b> больше не уползают за край экрана.</li>
+        <li data-release="84"><b>Зимний Адвент, Контракт дня и Облик (сезонная косметика)!</b> В Гараже появилась кнопка <b>❄️ Адвент</b>: каждый день открывается единый <b>Контракт дня</b> в формате Спринта (100 ходов, общий сид и мех для всех — даже если он ещё закрыт) с отдельным <b>Дневным Топом</b>. Дойди до 50-го хода, чтобы забрать подарок (или пройди 100 ходов за ★): среди 25 наград — отключаемый <b>снегопад в Гараже</b> (День 1!), <b>6 скинов дуги цепочки</b>, <b>4 рамки HUD/Гаража</b>, <b>значки и позывные в общем Топе</b>, <b>3 стазис-капсулы</b> и новогодние байки Деда. Пропущенные дни можно пройти по их сиду.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="83"><b>Исправили заикание и обрыв фоновой музыки + подправили верстку Гаража!</b> Убрали цикл самоперезагрузки саундтрека на Android-смартфонах и перевели музыку на кэширование в памяти без обрывов при долгой игре. Реплики в <b>Рации гаража</b> теперь видны целиком без обрезки, заголовок «Гараж» вернулся в верхнюю строку, а карточки <b>«Продолжить»</b> больше не уползают за край экрана.</li>
           <li data-release="82"><b>Сюжетное обновление — ИИ-координатор, Рация гаража и Бортовой журнал!</b> Добавили вводный брифинг с отставным Наёмником («Дедом»), уникальные сцены вскрытия <b>стазис-капсул</b> для всех 9 спасённых пилотов, живую <b>Рацию гаража</b> с контекстными реакциями и 40+ ироничными байками Деда и пилотов, <b>Бортовой журнал</b> (8 глав Хроники + 10 Досье пилотов), пояснение про симулятор-тренажёр на «Лёгкой» и атмосферные реплики для 4 планов и итогов рейда.</li>
           <li data-release="81"><b>Исправили внезапный обрыв фоновой музыки!</b> Добавили автовосстановление саундтрека при сбоях сети (<code>stalled</code>/<code>error</code>), пропущенном <code>loop</code> на мобильных WebView (<code>ended</code>), перехвате аудиофокуса уведомлениями или конкуренции с короткими звуками на iOS, а также при пропущенном событии <code>activated</code> в Telegram.</li>
           <li data-release="80"><b>Та же 60fps плавность в Telegram Mini App, что и в Android-приложении!</b> Перенесли полный GPU-профиль (<code>mobile-webview</code>) на мобильный Telegram WebView: убрали лишние per-tile фильтры, бесконечные фоновые анимации, урезали Canvas DPR до <code>1.5×</code> и включили предзагрузку звуков в WebAudio-буферы. Также починили старое CSS-правило, которое перебивало новый разноцветный градиент полосы цепочки.</li>
@@ -8375,7 +8765,7 @@ html.mobile-webview .raid-orb {
       <li>Мех задаёт класс: специализацию, пары пассив/изъян, пул модулей и уникальное умение. Пилот задаёт особенность и смертного врага. Трофеи открывают мех или повышают его уровень до 10. Первая пара фиксирована, следующие — на уровнях меха 3/7/9; замены модулей — 2 × floor(уровень меха / 2), первый уникальный фиксирован. Независимый выбор пилота — с уровня меха 5: Наёмник всегда доступен, другие родные пилоты — при уровне меха-донора 5. Чужой уникальный модуль — от донора уровня 10. Авантюрист всегда с Наёмником, без пар и с общим открытым пулом.</li>
       <li>42 навыка и 31 особый тип врагов сохраняют свои уникальные механики. Под портретом показаны числа: атака · броня · HP; число сверху — отсчёт способности. Тап по особому врагу или боссу показывает текущие параметры и способности. Руна собирает обычных врагов внутри контура без проверки HP/защиты и не считает это прямыми убийствами.</li>
       <li>Свиток при покупке разово применяет навык, не занимая слот. Автосохранение запоминает каждый из трёх режимов отдельно: кнопка «Продолжить» восстанавливает локацию, доску, героя, предложения и отметки наград.</li>
-      <li>Запуск игры из бота — команда <code>/raid</code>, общий рейтинг игроков — <code>/raid_top</code>. «Закрыть Mini App» сохраняет текущий рейд, а не заканчивает его. Сборка 7502e1740c12.</li>
+      <li>Запуск игры из бота — команда <code>/raid</code>, общий рейтинг игроков — <code>/raid_top</code>. «Закрыть Mini App» сохраняет текущий рейд, а не заканчивает его. Сборка 07edc6327972.</li>
     </ul>
     </div>
     <button class="btn" id="help-close" type="button">Понятно</button>
@@ -8503,9 +8893,31 @@ html.mobile-webview .raid-orb {
   </div>
 </div>
 
+<!-- winter advent, daily raid contract & cosmetics wardrobe (#84) -->
+<div class="advent-modal" id="advent-modal" role="dialog" aria-modal="true" aria-labelledby="advent-modal-title">
+  <div class="advent-card">
+    <header class="advent-header">
+      <div class="advent-title-wrap">
+        <span class="advent-kicker">❄️ ДЕКАБРЬ · DAILY RAID</span>
+        <h3 id="advent-modal-title">Зимний Адвент и Контракт дня</h3>
+      </div>
+      <button class="menu-x-close" id="advent-close" type="button" aria-label="Закрыть Адвент">
+        <svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <div class="advent-tabs" role="tablist">
+      <button type="button" class="advent-tab is-active" data-tab="contract" role="tab" aria-selected="true">Адвент</button>
+      <button type="button" class="advent-tab" data-tab="daily_top" role="tab" aria-selected="false">Дневной Топ</button>
+      <button type="button" class="advent-tab" data-tab="wardrobe" role="tab" aria-selected="false">Облик</button>
+    </div>
+    <div class="advent-reward-banner" id="advent-reward-banner" hidden></div>
+    <div class="advent-body" id="advent-body"></div>
+  </div>
+</div>
+
 <script>
 window.RAID_MONSTER_CATALOG = {"expected_types":[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],"ready_types":[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],"complete":true,"note":"All 31 unique special silhouettes (types 2-32) prepared in four elemental-v1 palettes; Lich32 now has its own portrait. Original crops, previous special artwork and mechanics preserved. Art catalogue coverage complete; not a claim of final visual acceptance or full original-game parity."};
-window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_spark.webp?v=7502e1740c12","fire_crab":"miniapp_preview/assets/monsters/fire_crab.webp?v=7502e1740c12","fire_demon":"miniapp_preview/assets/monsters/fire_demon.webp?v=7502e1740c12","fire_dragon":"miniapp_preview/assets/monsters/fire_dragon.webp?v=7502e1740c12","air_spirit":"miniapp_preview/assets/monsters/air_spirit.webp?v=7502e1740c12","air_storm":"miniapp_preview/assets/monsters/air_storm.webp?v=7502e1740c12","air_griffin":"miniapp_preview/assets/monsters/air_griffin.webp?v=7502e1740c12","air_dragon":"miniapp_preview/assets/monsters/air_dragon.webp?v=7502e1740c12","earth_golem":"miniapp_preview/assets/monsters/earth_golem.webp?v=7502e1740c12","earth_ent":"miniapp_preview/assets/monsters/earth_ent.webp?v=7502e1740c12","earth_worm":"miniapp_preview/assets/monsters/earth_worm.webp?v=7502e1740c12","earth_crystal":"miniapp_preview/assets/monsters/earth_crystal.webp?v=7502e1740c12","water_elemental":"miniapp_preview/assets/monsters/water_elemental.webp?v=7502e1740c12","water_octopus":"miniapp_preview/assets/monsters/water_octopus.webp?v=7502e1740c12","water_angler":"miniapp_preview/assets/monsters/water_angler.webp?v=7502e1740c12","water_dragon":"miniapp_preview/assets/monsters/water_dragon.webp?v=7502e1740c12","fire_special_02":"miniapp_preview/assets/monsters/fire_special_02.webp?v=7502e1740c12","air_special_02":"miniapp_preview/assets/monsters/air_special_02.webp?v=7502e1740c12","earth_special_02":"miniapp_preview/assets/monsters/earth_special_02.webp?v=7502e1740c12","water_special_02":"miniapp_preview/assets/monsters/water_special_02.webp?v=7502e1740c12","fire_special_03":"miniapp_preview/assets/monsters/fire_special_03.webp?v=7502e1740c12","air_special_03":"miniapp_preview/assets/monsters/air_special_03.webp?v=7502e1740c12","earth_special_03":"miniapp_preview/assets/monsters/earth_special_03.webp?v=7502e1740c12","water_special_03":"miniapp_preview/assets/monsters/water_special_03.webp?v=7502e1740c12","fire_special_04":"miniapp_preview/assets/monsters/fire_special_04.webp?v=7502e1740c12","air_special_04":"miniapp_preview/assets/monsters/air_special_04.webp?v=7502e1740c12","earth_special_04":"miniapp_preview/assets/monsters/earth_special_04.webp?v=7502e1740c12","water_special_04":"miniapp_preview/assets/monsters/water_special_04.webp?v=7502e1740c12","fire_special_05":"miniapp_preview/assets/monsters/fire_special_05.webp?v=7502e1740c12","air_special_05":"miniapp_preview/assets/monsters/air_special_05.webp?v=7502e1740c12","earth_special_05":"miniapp_preview/assets/monsters/earth_special_05.webp?v=7502e1740c12","water_special_05":"miniapp_preview/assets/monsters/water_special_05.webp?v=7502e1740c12","fire_special_06":"miniapp_preview/assets/monsters/fire_special_06.webp?v=7502e1740c12","air_special_06":"miniapp_preview/assets/monsters/air_special_06.webp?v=7502e1740c12","earth_special_06":"miniapp_preview/assets/monsters/earth_special_06.webp?v=7502e1740c12","water_special_06":"miniapp_preview/assets/monsters/water_special_06.webp?v=7502e1740c12","fire_special_07":"miniapp_preview/assets/monsters/fire_special_07.webp?v=7502e1740c12","air_special_07":"miniapp_preview/assets/monsters/air_special_07.webp?v=7502e1740c12","earth_special_07":"miniapp_preview/assets/monsters/earth_special_07.webp?v=7502e1740c12","water_special_07":"miniapp_preview/assets/monsters/water_special_07.webp?v=7502e1740c12","fire_special_08":"miniapp_preview/assets/monsters/fire_special_08.webp?v=7502e1740c12","air_special_08":"miniapp_preview/assets/monsters/air_special_08.webp?v=7502e1740c12","earth_special_08":"miniapp_preview/assets/monsters/earth_special_08.webp?v=7502e1740c12","water_special_08":"miniapp_preview/assets/monsters/water_special_08.webp?v=7502e1740c12","fire_special_09":"miniapp_preview/assets/monsters/fire_special_09.webp?v=7502e1740c12","air_special_09":"miniapp_preview/assets/monsters/air_special_09.webp?v=7502e1740c12","earth_special_09":"miniapp_preview/assets/monsters/earth_special_09.webp?v=7502e1740c12","water_special_09":"miniapp_preview/assets/monsters/water_special_09.webp?v=7502e1740c12","fire_special_10":"miniapp_preview/assets/monsters/fire_special_10.webp?v=7502e1740c12","air_special_10":"miniapp_preview/assets/monsters/air_special_10.webp?v=7502e1740c12","earth_special_10":"miniapp_preview/assets/monsters/earth_special_10.webp?v=7502e1740c12","water_special_10":"miniapp_preview/assets/monsters/water_special_10.webp?v=7502e1740c12","fire_special_11":"miniapp_preview/assets/monsters/fire_special_11.webp?v=7502e1740c12","air_special_11":"miniapp_preview/assets/monsters/air_special_11.webp?v=7502e1740c12","earth_special_11":"miniapp_preview/assets/monsters/earth_special_11.webp?v=7502e1740c12","water_special_11":"miniapp_preview/assets/monsters/water_special_11.webp?v=7502e1740c12","fire_special_12":"miniapp_preview/assets/monsters/fire_special_12.webp?v=7502e1740c12","air_special_12":"miniapp_preview/assets/monsters/air_special_12.webp?v=7502e1740c12","earth_special_12":"miniapp_preview/assets/monsters/earth_special_12.webp?v=7502e1740c12","water_special_12":"miniapp_preview/assets/monsters/water_special_12.webp?v=7502e1740c12","fire_special_13":"miniapp_preview/assets/monsters/fire_special_13.webp?v=7502e1740c12","air_special_13":"miniapp_preview/assets/monsters/air_special_13.webp?v=7502e1740c12","earth_special_13":"miniapp_preview/assets/monsters/earth_special_13.webp?v=7502e1740c12","water_special_13":"miniapp_preview/assets/monsters/water_special_13.webp?v=7502e1740c12","fire_special_14":"miniapp_preview/assets/monsters/fire_special_14.webp?v=7502e1740c12","air_special_14":"miniapp_preview/assets/monsters/air_special_14.webp?v=7502e1740c12","earth_special_14":"miniapp_preview/assets/monsters/earth_special_14.webp?v=7502e1740c12","water_special_14":"miniapp_preview/assets/monsters/water_special_14.webp?v=7502e1740c12","fire_special_15":"miniapp_preview/assets/monsters/fire_special_15.webp?v=7502e1740c12","air_special_15":"miniapp_preview/assets/monsters/air_special_15.webp?v=7502e1740c12","earth_special_15":"miniapp_preview/assets/monsters/earth_special_15.webp?v=7502e1740c12","water_special_15":"miniapp_preview/assets/monsters/water_special_15.webp?v=7502e1740c12","fire_special_16":"miniapp_preview/assets/monsters/fire_special_16.webp?v=7502e1740c12","air_special_16":"miniapp_preview/assets/monsters/air_special_16.webp?v=7502e1740c12","earth_special_16":"miniapp_preview/assets/monsters/earth_special_16.webp?v=7502e1740c12","water_special_16":"miniapp_preview/assets/monsters/water_special_16.webp?v=7502e1740c12","fire_special_17":"miniapp_preview/assets/monsters/fire_special_17.webp?v=7502e1740c12","air_special_17":"miniapp_preview/assets/monsters/air_special_17.webp?v=7502e1740c12","earth_special_17":"miniapp_preview/assets/monsters/earth_special_17.webp?v=7502e1740c12","water_special_17":"miniapp_preview/assets/monsters/water_special_17.webp?v=7502e1740c12","fire_special_18":"miniapp_preview/assets/monsters/fire_special_18.webp?v=7502e1740c12","air_special_18":"miniapp_preview/assets/monsters/air_special_18.webp?v=7502e1740c12","earth_special_18":"miniapp_preview/assets/monsters/earth_special_18.webp?v=7502e1740c12","water_special_18":"miniapp_preview/assets/monsters/water_special_18.webp?v=7502e1740c12","fire_special_19":"miniapp_preview/assets/monsters/fire_special_19.webp?v=7502e1740c12","air_special_19":"miniapp_preview/assets/monsters/air_special_19.webp?v=7502e1740c12","earth_special_19":"miniapp_preview/assets/monsters/earth_special_19.webp?v=7502e1740c12","water_special_19":"miniapp_preview/assets/monsters/water_special_19.webp?v=7502e1740c12","fire_special_20":"miniapp_preview/assets/monsters/fire_special_20.webp?v=7502e1740c12","air_special_20":"miniapp_preview/assets/monsters/air_special_20.webp?v=7502e1740c12","earth_special_20":"miniapp_preview/assets/monsters/earth_special_20.webp?v=7502e1740c12","water_special_20":"miniapp_preview/assets/monsters/water_special_20.webp?v=7502e1740c12","fire_special_21":"miniapp_preview/assets/monsters/fire_special_21.webp?v=7502e1740c12","air_special_21":"miniapp_preview/assets/monsters/air_special_21.webp?v=7502e1740c12","earth_special_21":"miniapp_preview/assets/monsters/earth_special_21.webp?v=7502e1740c12","water_special_21":"miniapp_preview/assets/monsters/water_special_21.webp?v=7502e1740c12","fire_special_22":"miniapp_preview/assets/monsters/fire_special_22.webp?v=7502e1740c12","air_special_22":"miniapp_preview/assets/monsters/air_special_22.webp?v=7502e1740c12","earth_special_22":"miniapp_preview/assets/monsters/earth_special_22.webp?v=7502e1740c12","water_special_22":"miniapp_preview/assets/monsters/water_special_22.webp?v=7502e1740c12","fire_special_23":"miniapp_preview/assets/monsters/fire_special_23.webp?v=7502e1740c12","air_special_23":"miniapp_preview/assets/monsters/air_special_23.webp?v=7502e1740c12","earth_special_23":"miniapp_preview/assets/monsters/earth_special_23.webp?v=7502e1740c12","water_special_23":"miniapp_preview/assets/monsters/water_special_23.webp?v=7502e1740c12","fire_special_24":"miniapp_preview/assets/monsters/fire_special_24.webp?v=7502e1740c12","air_special_24":"miniapp_preview/assets/monsters/air_special_24.webp?v=7502e1740c12","earth_special_24":"miniapp_preview/assets/monsters/earth_special_24.webp?v=7502e1740c12","water_special_24":"miniapp_preview/assets/monsters/water_special_24.webp?v=7502e1740c12","fire_special_25":"miniapp_preview/assets/monsters/fire_special_25.webp?v=7502e1740c12","air_special_25":"miniapp_preview/assets/monsters/air_special_25.webp?v=7502e1740c12","earth_special_25":"miniapp_preview/assets/monsters/earth_special_25.webp?v=7502e1740c12","water_special_25":"miniapp_preview/assets/monsters/water_special_25.webp?v=7502e1740c12","fire_special_26":"miniapp_preview/assets/monsters/fire_special_26.webp?v=7502e1740c12","air_special_26":"miniapp_preview/assets/monsters/air_special_26.webp?v=7502e1740c12","earth_special_26":"miniapp_preview/assets/monsters/earth_special_26.webp?v=7502e1740c12","water_special_26":"miniapp_preview/assets/monsters/water_special_26.webp?v=7502e1740c12","fire_special_27":"miniapp_preview/assets/monsters/fire_special_27.webp?v=7502e1740c12","air_special_27":"miniapp_preview/assets/monsters/air_special_27.webp?v=7502e1740c12","earth_special_27":"miniapp_preview/assets/monsters/earth_special_27.webp?v=7502e1740c12","water_special_27":"miniapp_preview/assets/monsters/water_special_27.webp?v=7502e1740c12","fire_special_28":"miniapp_preview/assets/monsters/fire_special_28.webp?v=7502e1740c12","air_special_28":"miniapp_preview/assets/monsters/air_special_28.webp?v=7502e1740c12","earth_special_28":"miniapp_preview/assets/monsters/earth_special_28.webp?v=7502e1740c12","water_special_28":"miniapp_preview/assets/monsters/water_special_28.webp?v=7502e1740c12","fire_special_29":"miniapp_preview/assets/monsters/fire_special_29.webp?v=7502e1740c12","air_special_29":"miniapp_preview/assets/monsters/air_special_29.webp?v=7502e1740c12","earth_special_29":"miniapp_preview/assets/monsters/earth_special_29.webp?v=7502e1740c12","water_special_29":"miniapp_preview/assets/monsters/water_special_29.webp?v=7502e1740c12","fire_special_30":"miniapp_preview/assets/monsters/fire_special_30.webp?v=7502e1740c12","air_special_30":"miniapp_preview/assets/monsters/air_special_30.webp?v=7502e1740c12","earth_special_30":"miniapp_preview/assets/monsters/earth_special_30.webp?v=7502e1740c12","water_special_30":"miniapp_preview/assets/monsters/water_special_30.webp?v=7502e1740c12","fire_special_31":"miniapp_preview/assets/monsters/fire_special_31.webp?v=7502e1740c12","air_special_31":"miniapp_preview/assets/monsters/air_special_31.webp?v=7502e1740c12","earth_special_31":"miniapp_preview/assets/monsters/earth_special_31.webp?v=7502e1740c12","water_special_31":"miniapp_preview/assets/monsters/water_special_31.webp?v=7502e1740c12","fire_special_32":"miniapp_preview/assets/monsters/fire_special_32.webp?v=7502e1740c12","air_special_32":"miniapp_preview/assets/monsters/air_special_32.webp?v=7502e1740c12","earth_special_32":"miniapp_preview/assets/monsters/earth_special_32.webp?v=7502e1740c12","water_special_32":"miniapp_preview/assets/monsters/water_special_32.webp?v=7502e1740c12"};
+window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_spark.webp?v=07edc6327972","fire_crab":"miniapp_preview/assets/monsters/fire_crab.webp?v=07edc6327972","fire_demon":"miniapp_preview/assets/monsters/fire_demon.webp?v=07edc6327972","fire_dragon":"miniapp_preview/assets/monsters/fire_dragon.webp?v=07edc6327972","air_spirit":"miniapp_preview/assets/monsters/air_spirit.webp?v=07edc6327972","air_storm":"miniapp_preview/assets/monsters/air_storm.webp?v=07edc6327972","air_griffin":"miniapp_preview/assets/monsters/air_griffin.webp?v=07edc6327972","air_dragon":"miniapp_preview/assets/monsters/air_dragon.webp?v=07edc6327972","earth_golem":"miniapp_preview/assets/monsters/earth_golem.webp?v=07edc6327972","earth_ent":"miniapp_preview/assets/monsters/earth_ent.webp?v=07edc6327972","earth_worm":"miniapp_preview/assets/monsters/earth_worm.webp?v=07edc6327972","earth_crystal":"miniapp_preview/assets/monsters/earth_crystal.webp?v=07edc6327972","water_elemental":"miniapp_preview/assets/monsters/water_elemental.webp?v=07edc6327972","water_octopus":"miniapp_preview/assets/monsters/water_octopus.webp?v=07edc6327972","water_angler":"miniapp_preview/assets/monsters/water_angler.webp?v=07edc6327972","water_dragon":"miniapp_preview/assets/monsters/water_dragon.webp?v=07edc6327972","fire_special_02":"miniapp_preview/assets/monsters/fire_special_02.webp?v=07edc6327972","air_special_02":"miniapp_preview/assets/monsters/air_special_02.webp?v=07edc6327972","earth_special_02":"miniapp_preview/assets/monsters/earth_special_02.webp?v=07edc6327972","water_special_02":"miniapp_preview/assets/monsters/water_special_02.webp?v=07edc6327972","fire_special_03":"miniapp_preview/assets/monsters/fire_special_03.webp?v=07edc6327972","air_special_03":"miniapp_preview/assets/monsters/air_special_03.webp?v=07edc6327972","earth_special_03":"miniapp_preview/assets/monsters/earth_special_03.webp?v=07edc6327972","water_special_03":"miniapp_preview/assets/monsters/water_special_03.webp?v=07edc6327972","fire_special_04":"miniapp_preview/assets/monsters/fire_special_04.webp?v=07edc6327972","air_special_04":"miniapp_preview/assets/monsters/air_special_04.webp?v=07edc6327972","earth_special_04":"miniapp_preview/assets/monsters/earth_special_04.webp?v=07edc6327972","water_special_04":"miniapp_preview/assets/monsters/water_special_04.webp?v=07edc6327972","fire_special_05":"miniapp_preview/assets/monsters/fire_special_05.webp?v=07edc6327972","air_special_05":"miniapp_preview/assets/monsters/air_special_05.webp?v=07edc6327972","earth_special_05":"miniapp_preview/assets/monsters/earth_special_05.webp?v=07edc6327972","water_special_05":"miniapp_preview/assets/monsters/water_special_05.webp?v=07edc6327972","fire_special_06":"miniapp_preview/assets/monsters/fire_special_06.webp?v=07edc6327972","air_special_06":"miniapp_preview/assets/monsters/air_special_06.webp?v=07edc6327972","earth_special_06":"miniapp_preview/assets/monsters/earth_special_06.webp?v=07edc6327972","water_special_06":"miniapp_preview/assets/monsters/water_special_06.webp?v=07edc6327972","fire_special_07":"miniapp_preview/assets/monsters/fire_special_07.webp?v=07edc6327972","air_special_07":"miniapp_preview/assets/monsters/air_special_07.webp?v=07edc6327972","earth_special_07":"miniapp_preview/assets/monsters/earth_special_07.webp?v=07edc6327972","water_special_07":"miniapp_preview/assets/monsters/water_special_07.webp?v=07edc6327972","fire_special_08":"miniapp_preview/assets/monsters/fire_special_08.webp?v=07edc6327972","air_special_08":"miniapp_preview/assets/monsters/air_special_08.webp?v=07edc6327972","earth_special_08":"miniapp_preview/assets/monsters/earth_special_08.webp?v=07edc6327972","water_special_08":"miniapp_preview/assets/monsters/water_special_08.webp?v=07edc6327972","fire_special_09":"miniapp_preview/assets/monsters/fire_special_09.webp?v=07edc6327972","air_special_09":"miniapp_preview/assets/monsters/air_special_09.webp?v=07edc6327972","earth_special_09":"miniapp_preview/assets/monsters/earth_special_09.webp?v=07edc6327972","water_special_09":"miniapp_preview/assets/monsters/water_special_09.webp?v=07edc6327972","fire_special_10":"miniapp_preview/assets/monsters/fire_special_10.webp?v=07edc6327972","air_special_10":"miniapp_preview/assets/monsters/air_special_10.webp?v=07edc6327972","earth_special_10":"miniapp_preview/assets/monsters/earth_special_10.webp?v=07edc6327972","water_special_10":"miniapp_preview/assets/monsters/water_special_10.webp?v=07edc6327972","fire_special_11":"miniapp_preview/assets/monsters/fire_special_11.webp?v=07edc6327972","air_special_11":"miniapp_preview/assets/monsters/air_special_11.webp?v=07edc6327972","earth_special_11":"miniapp_preview/assets/monsters/earth_special_11.webp?v=07edc6327972","water_special_11":"miniapp_preview/assets/monsters/water_special_11.webp?v=07edc6327972","fire_special_12":"miniapp_preview/assets/monsters/fire_special_12.webp?v=07edc6327972","air_special_12":"miniapp_preview/assets/monsters/air_special_12.webp?v=07edc6327972","earth_special_12":"miniapp_preview/assets/monsters/earth_special_12.webp?v=07edc6327972","water_special_12":"miniapp_preview/assets/monsters/water_special_12.webp?v=07edc6327972","fire_special_13":"miniapp_preview/assets/monsters/fire_special_13.webp?v=07edc6327972","air_special_13":"miniapp_preview/assets/monsters/air_special_13.webp?v=07edc6327972","earth_special_13":"miniapp_preview/assets/monsters/earth_special_13.webp?v=07edc6327972","water_special_13":"miniapp_preview/assets/monsters/water_special_13.webp?v=07edc6327972","fire_special_14":"miniapp_preview/assets/monsters/fire_special_14.webp?v=07edc6327972","air_special_14":"miniapp_preview/assets/monsters/air_special_14.webp?v=07edc6327972","earth_special_14":"miniapp_preview/assets/monsters/earth_special_14.webp?v=07edc6327972","water_special_14":"miniapp_preview/assets/monsters/water_special_14.webp?v=07edc6327972","fire_special_15":"miniapp_preview/assets/monsters/fire_special_15.webp?v=07edc6327972","air_special_15":"miniapp_preview/assets/monsters/air_special_15.webp?v=07edc6327972","earth_special_15":"miniapp_preview/assets/monsters/earth_special_15.webp?v=07edc6327972","water_special_15":"miniapp_preview/assets/monsters/water_special_15.webp?v=07edc6327972","fire_special_16":"miniapp_preview/assets/monsters/fire_special_16.webp?v=07edc6327972","air_special_16":"miniapp_preview/assets/monsters/air_special_16.webp?v=07edc6327972","earth_special_16":"miniapp_preview/assets/monsters/earth_special_16.webp?v=07edc6327972","water_special_16":"miniapp_preview/assets/monsters/water_special_16.webp?v=07edc6327972","fire_special_17":"miniapp_preview/assets/monsters/fire_special_17.webp?v=07edc6327972","air_special_17":"miniapp_preview/assets/monsters/air_special_17.webp?v=07edc6327972","earth_special_17":"miniapp_preview/assets/monsters/earth_special_17.webp?v=07edc6327972","water_special_17":"miniapp_preview/assets/monsters/water_special_17.webp?v=07edc6327972","fire_special_18":"miniapp_preview/assets/monsters/fire_special_18.webp?v=07edc6327972","air_special_18":"miniapp_preview/assets/monsters/air_special_18.webp?v=07edc6327972","earth_special_18":"miniapp_preview/assets/monsters/earth_special_18.webp?v=07edc6327972","water_special_18":"miniapp_preview/assets/monsters/water_special_18.webp?v=07edc6327972","fire_special_19":"miniapp_preview/assets/monsters/fire_special_19.webp?v=07edc6327972","air_special_19":"miniapp_preview/assets/monsters/air_special_19.webp?v=07edc6327972","earth_special_19":"miniapp_preview/assets/monsters/earth_special_19.webp?v=07edc6327972","water_special_19":"miniapp_preview/assets/monsters/water_special_19.webp?v=07edc6327972","fire_special_20":"miniapp_preview/assets/monsters/fire_special_20.webp?v=07edc6327972","air_special_20":"miniapp_preview/assets/monsters/air_special_20.webp?v=07edc6327972","earth_special_20":"miniapp_preview/assets/monsters/earth_special_20.webp?v=07edc6327972","water_special_20":"miniapp_preview/assets/monsters/water_special_20.webp?v=07edc6327972","fire_special_21":"miniapp_preview/assets/monsters/fire_special_21.webp?v=07edc6327972","air_special_21":"miniapp_preview/assets/monsters/air_special_21.webp?v=07edc6327972","earth_special_21":"miniapp_preview/assets/monsters/earth_special_21.webp?v=07edc6327972","water_special_21":"miniapp_preview/assets/monsters/water_special_21.webp?v=07edc6327972","fire_special_22":"miniapp_preview/assets/monsters/fire_special_22.webp?v=07edc6327972","air_special_22":"miniapp_preview/assets/monsters/air_special_22.webp?v=07edc6327972","earth_special_22":"miniapp_preview/assets/monsters/earth_special_22.webp?v=07edc6327972","water_special_22":"miniapp_preview/assets/monsters/water_special_22.webp?v=07edc6327972","fire_special_23":"miniapp_preview/assets/monsters/fire_special_23.webp?v=07edc6327972","air_special_23":"miniapp_preview/assets/monsters/air_special_23.webp?v=07edc6327972","earth_special_23":"miniapp_preview/assets/monsters/earth_special_23.webp?v=07edc6327972","water_special_23":"miniapp_preview/assets/monsters/water_special_23.webp?v=07edc6327972","fire_special_24":"miniapp_preview/assets/monsters/fire_special_24.webp?v=07edc6327972","air_special_24":"miniapp_preview/assets/monsters/air_special_24.webp?v=07edc6327972","earth_special_24":"miniapp_preview/assets/monsters/earth_special_24.webp?v=07edc6327972","water_special_24":"miniapp_preview/assets/monsters/water_special_24.webp?v=07edc6327972","fire_special_25":"miniapp_preview/assets/monsters/fire_special_25.webp?v=07edc6327972","air_special_25":"miniapp_preview/assets/monsters/air_special_25.webp?v=07edc6327972","earth_special_25":"miniapp_preview/assets/monsters/earth_special_25.webp?v=07edc6327972","water_special_25":"miniapp_preview/assets/monsters/water_special_25.webp?v=07edc6327972","fire_special_26":"miniapp_preview/assets/monsters/fire_special_26.webp?v=07edc6327972","air_special_26":"miniapp_preview/assets/monsters/air_special_26.webp?v=07edc6327972","earth_special_26":"miniapp_preview/assets/monsters/earth_special_26.webp?v=07edc6327972","water_special_26":"miniapp_preview/assets/monsters/water_special_26.webp?v=07edc6327972","fire_special_27":"miniapp_preview/assets/monsters/fire_special_27.webp?v=07edc6327972","air_special_27":"miniapp_preview/assets/monsters/air_special_27.webp?v=07edc6327972","earth_special_27":"miniapp_preview/assets/monsters/earth_special_27.webp?v=07edc6327972","water_special_27":"miniapp_preview/assets/monsters/water_special_27.webp?v=07edc6327972","fire_special_28":"miniapp_preview/assets/monsters/fire_special_28.webp?v=07edc6327972","air_special_28":"miniapp_preview/assets/monsters/air_special_28.webp?v=07edc6327972","earth_special_28":"miniapp_preview/assets/monsters/earth_special_28.webp?v=07edc6327972","water_special_28":"miniapp_preview/assets/monsters/water_special_28.webp?v=07edc6327972","fire_special_29":"miniapp_preview/assets/monsters/fire_special_29.webp?v=07edc6327972","air_special_29":"miniapp_preview/assets/monsters/air_special_29.webp?v=07edc6327972","earth_special_29":"miniapp_preview/assets/monsters/earth_special_29.webp?v=07edc6327972","water_special_29":"miniapp_preview/assets/monsters/water_special_29.webp?v=07edc6327972","fire_special_30":"miniapp_preview/assets/monsters/fire_special_30.webp?v=07edc6327972","air_special_30":"miniapp_preview/assets/monsters/air_special_30.webp?v=07edc6327972","earth_special_30":"miniapp_preview/assets/monsters/earth_special_30.webp?v=07edc6327972","water_special_30":"miniapp_preview/assets/monsters/water_special_30.webp?v=07edc6327972","fire_special_31":"miniapp_preview/assets/monsters/fire_special_31.webp?v=07edc6327972","air_special_31":"miniapp_preview/assets/monsters/air_special_31.webp?v=07edc6327972","earth_special_31":"miniapp_preview/assets/monsters/earth_special_31.webp?v=07edc6327972","water_special_31":"miniapp_preview/assets/monsters/water_special_31.webp?v=07edc6327972","fire_special_32":"miniapp_preview/assets/monsters/fire_special_32.webp?v=07edc6327972","air_special_32":"miniapp_preview/assets/monsters/air_special_32.webp?v=07edc6327972","earth_special_32":"miniapp_preview/assets/monsters/earth_special_32.webp?v=07edc6327972","water_special_32":"miniapp_preview/assets/monsters/water_special_32.webp?v=07edc6327972"};
 (function(){
       if (new URLSearchParams(location.search).get('pilot-demo') !== '1') return;
       try {
@@ -8550,6 +8962,14 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       "#picker-resume-heading span": { text: "Continue" },
       "#picker-resume": { text: "Continue" },
       ".picker-tools": { aria: "Garage tools" },
+      "#picker-advent": { title: "Winter Advent, Daily Contract & Cosmetics Wardrobe" },
+      "#picker-advent .picker-advent-label": { text: "Advent" },
+      ".advent-kicker": { text: "❄️ DECEMBER · DAILY RAID" },
+      "#advent-modal-title": { text: "Winter Advent & Daily Contract" },
+      "#advent-close": { ariaLabel: "Close Advent" },
+      '.advent-tab[data-tab="contract"]': { text: "Advent" },
+      '.advent-tab[data-tab="daily_top"]': { text: "Daily Top" },
+      '.advent-tab[data-tab="wardrobe"]': { text: "Wardrobe" },
       "#picker-guide": { title: "How to survive to your first boss" },
       "#picker-guide span": { text: "How to Play" },
       "#picker-history": { title: "Records, mech stats & achievements" },
@@ -9240,6 +9660,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       Changeling: 'Your pilot’s nemesis ("Tactician"): its teleport refreshes the board with NO SWORDS — enemies stay, while your stockpiled coins and potions vanish!'
     },
     UPDATES: {
+      84: "<b>Winter Advent, Daily Contract &amp; Cosmetics Wardrobe!<\/b> Tap the new <b>❄️ Advent<\/b> button in the Garage: every day brings a shared-seed <b>Daily Contract<\/b> in Sprint format (100 turns, same mech &amp; plane for everyone — even if locked!) with its own <b>Daily Leaderboard<\/b>. Reach turn 50 to unlock that day's gift (or clear all 100 turns for a gold ★): 25 rewards include toggleable <b>Garage Snowfall<\/b> (Day 1!), <b>6 chain energy ribbon skins<\/b>, <b>4 HUD/Garage frames<\/b>, <b>leaderboard badges &amp; callsigns<\/b>, <b>3 stasis capsules<\/b>, and festive Old Man stories. Missed days can be replayed via their seed.",
       83: "<b>Fixed background music stutter/dropouts and tightened the Garage layout!<\/b> Eliminated the self-reloading audio loop on Android devices and cached the soundtrack in memory for smooth looping during long runs. <b>Garage Comms<\/b> lines now display in full without clipping, the Garage header sits cleanly alongside the top controls again, and <b>Continue<\/b> save cards stay fully visible above the bottom edge.",
       82: '<b>Full Story &amp; World Update — AI Coordinator, Garage Comms &amp; Ship Log!<\/b> Meet the retired Mercenary ("Old Man") in the AI activation intro, uncover all 9 rescued pilots through unique <b>Stasis Capsule<\/b> scenes, tap the new <b>Garage Comms<\/b> terminal for contextual reactions and 40+ wry lines from the Old Man &amp; pilots, browse the <b>Ship Log<\/b> (8 progressive Chronicle chapters + 10 Pilot Dossiers), and check out new flavor remarks for the 4 elemental planes, the Easy-mode <b>Training Simulator<\/b>, and post-raid debriefings.',
       81: "<b>Fixed sudden background music drop-outs!<\/b> Added automatic soundtrack recovery on network stalls/errors (<code>stalled<\/code>/<code>error<\/code>), broken mobile WebView <code>loop<\/code> endings (<code>ended<\/code>), OS notification / iOS single-audio-slot interruptions (unexpected <code>pause<\/code>), and missed Telegram <code>activated<\/code> events.",
@@ -9474,6 +9895,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       skillOneShot: " · one-time",
       skillLevelSuffix: ", level {lv}",
       logNewRun: "✦ New run: {name} enters the raid",
+      flashDailyStart: "❄️ Daily Contract ({date}): reach turn 50+ for the Advent gift or clear 100 turns for ★ & Top!",
+      dailyTopTurn: "Turn {turn}",
       flashSprintStart: "⚡ Sprint: survive 100 turns to win! 2× resources, skills start at Lv. 5.",
       flashPretzelStart: "🥨 Pretzel: twist your chain criss-cross ✕ diagonally — points come from crossings!",
       retuneSelected: "{elem} · selected {n} of 3. Tap weapons on the board.",
@@ -10210,6 +10633,113 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
         pretzel: 'Old Man: "Fancy knot work! In Pretzel, keep twisting those diagonals and do not tangle yourself."',
         deep: 'Old Man: "Proper marathon! Portal nearly overheated dragging you back through."',
         empty: 'Old Man: "Temporary boosts dissolved on the doorstep again. Keep hunting those special foes — they cannot hide forever."'
+      }
+    },
+    ADVENT: {
+      modalTitle: "Winter Advent & Daily Contract",
+      tabContract: "Advent",
+      tabDailyTop: "Daily Top",
+      tabWardrobe: "Wardrobe",
+      contractBadge: "Sprint · 100 turns · Shared seed",
+      contractTodayTitle: "Daily Contract · {date}",
+      contractDayTitle: "Day {day} of 25 · {date}",
+      contractRule: "Reach turn 50 to open this Advent window. Clearing all 100 turns earns a gold star ★ and top score on the Daily Leaderboard!",
+      contractLoanTag: "Free loaner mech for this contract",
+      contractLaunchBtn: "Deploy (Sprint)",
+      contractReplayBtn: "Replay for high score",
+      contractClaimBtn: "Claim Day #{day} Gift",
+      contractClaimedTag: "Gift claimed",
+      contractBestLine: "Your best: {score} pts · Turn {turn}",
+      contractNoAttempts: "No attempts yet today — same seed & mech for every pilot.",
+      adventGridTitle: "Winter Advent Calendar · {claimed}/{total}",
+      adventGridHint: "Tap any unlocked day to run its contract or claim its gift. Missed days can be replayed via their seed.",
+      adventFutureLocked: "Opens on December {day}.",
+      adventDayShort: "Dec {day}",
+      dailyTopTodayBtn: "Today",
+      dailyTopYesterdayBtn: "Yesterday",
+      dailyTopEmpty: "No scores recorded for this date yet. Finish today's Daily Contract to claim #1!",
+      dailyTopOffline: "Daily Leaderboard requires a server connection (Telegram or sign in via Settings).",
+      dailyTopLoading: "Loading Daily Leaderboard…",
+      dailyTopError: "Could not load Daily Leaderboard.",
+      wardrobeIntro: "Unlocked cosmetics are yours forever. Ribbons shine every turn in combat, frames style your Garage & HUD, and badges/callsigns show up on global & daily leaderboards!",
+      wardrobeSnowSection: "Garage Atmosphere",
+      wardrobeSnowLabel: "Garage Snowfall",
+      wardrobeSnowLocked: "Unlocks on Advent Day 1 (can be toggled on/off anytime).",
+      wardrobeSnowHint: "Gentle snowfall in the Garage only — pauses automatically in combat.",
+      wardrobeRibbonSection: "Chain Energy Ribbon",
+      wardrobeFrameSection: "Garage & HUD Frame",
+      wardrobeBadgeSection: "Leaderboard Badge",
+      wardrobeTitleSection: "Leaderboard Callsign",
+      wardrobeDefault: "Default",
+      wardrobeEquipped: "Equipped",
+      wardrobeEquip: "Equip",
+      wardrobeLockedDay: "Day {day}",
+      rewardPopupTitle: "Day #{day} Gift",
+      rewardPopupEquip: "Equip Now",
+      rewardPopupOk: "Awesome!",
+      trophyUnlockMsg: 'Stasis capsule opened! Mech "{name}" unlocked!',
+      trophyLevelMsg: 'Stasis capsule upgraded mech "{name}" to Lv. {lv}!',
+      trophyMaxedMsg: 'All mechs are already Lv. 10! Old Man salutes a veteran — "Full Hangar" honors are yours.',
+      gameoverDailyTitle: "Daily Contract ({date})",
+      gameoverDailyDone: "Day #{day} completed! Open Advent to claim your gift.",
+      gameoverDailyGold: "Sprint Victory! Gold star ★ for Day #{day} is yours!",
+      gameoverDailyNeedMore: "{left} turn(s) short of unlocking the gift (need turn 50). Try again — same seed!",
+      gameoverDailyOpenBtn: "Open Advent",
+      gameoverDailyRank: "Daily Top: #{rank} of {total}",
+      ribbons: {
+        ribbon_frost: "Frost Crystal",
+        ribbon_garland: "Festive Garland",
+        ribbon_aurora: "Northern Aurora",
+        ribbon_ginger_gold: "Gingerbread Gold",
+        ribbon_midnight_neon: "Midnight Neon",
+        ribbon_snap_star: "Star of the Snap"
+      },
+      frames: {
+        frame_frost: "Hoarfrost",
+        frame_bronze_pine: "Pine & Bronze",
+        frame_polar_crystal: "Polar Crystal",
+        frame_solstice_crown: "Solstice Crown"
+      },
+      badges: {
+        badge_snowflake: "Snowflake",
+        badge_pine: "Evergreen",
+        badge_bell: "Winter Bell",
+        badge_snap_star: "Snap Star"
+      },
+      titles: {
+        title_frost_scout: "Frost Scout",
+        title_snow_catcher: "Snow Catcher",
+        title_garland_keeper: "Garland Keeper",
+        title_polar_tactician: "Polar Tactician",
+        title_december_vet: "December Veteran",
+        title_snap_lord: "Lord of the Snap"
+      },
+      days: {
+        1: { title: "Garage Snowfall", note: '"Hangar climate control is acting up again — light snow right under the rafters. Looks cozy though! Toggle it off anytime in Wardrobe."' },
+        2: { title: 'Callsign "Frost Scout"', note: '"The portal hates early frost almost as much as I hate mornings. Take this patch — let the leaderboard see who opened December."' },
+        3: { title: 'Ribbon "Frost Crystal"', note: '"Rewound the chain coil on an ice circuit. Every link crackles like fresh snow underfoot."' },
+        4: { title: "Leaderboard Badge ❄️ Snowflake", note: '"Slapped a snowflake onto your transponder. Small touch, yet everyone spots our crew on the board."' },
+        5: { title: 'Frame "Hoarfrost"', note: '"Frosted trim around your cockpit and Garage. Mechanic swore sensors would freeze, but they run on prayers anyway."' },
+        6: { title: 'Callsign "Snow Catcher"', note: '"Rumor says catching a snowflake during a Snap makes the next boss miss. Tested it — total myth, still sounds cool."' },
+        7: { title: "Stasis Capsule #1", note: '"Dug a sealed capsule out of a snowdrift by the west airlock! Crack it open — either a new pilot or a hangar upgrade."' },
+        8: { title: 'Ribbon "Festive Garland"', note: '"Wrapped old holiday string lights around the energy arc. Blinds monsters and lifts my spirits. Energy-saving too!"' },
+        9: { title: "Leaderboard Badge 🎄 Evergreen", note: '"They banned real pine trees near the portal, so wear a holographic one next to your name instead."' },
+        10: { title: 'Callsign "Garland Keeper"', note: '"Ten days of December down! Take the callsign — you have better endurance than our backup generator."' },
+        11: { title: 'Frame "Pine & Bronze"', note: '"Warm brass and evergreen trim for your HUD and Garage. Parade-ready steel."' },
+        12: { title: 'Ribbon "Northern Aurora"', note: '"Halfway through Advent! Bottled a ribbon of polar aurora straight into your chain FX."' },
+        13: { title: "Old Man's Tale: The Heater", note: `"Back in '24 we installed an oil heater in the bay. Lasted four minutes before a Goblin stole it thinking it was a mythic relic. We warm up by the reactors now."` },
+        14: { title: 'Callsign "Polar Tactician"', note: '"Cool head, clean chains 100 turns ahead. You earned every letter of this callsign."' },
+        15: { title: "Stasis Capsule #2", note: '"Second parcel from the snowbank! Pilots joke Santa missed the chimney and dropped gifts straight into the rift."' },
+        16: { title: 'Ribbon "Gingerbread Gold"', note: '"Warm amber-gold arc with cinnamon sparks. Hangar almost smells like cookies... or is that the wiring again?"' },
+        17: { title: "Leaderboard Badge 🔔 Winter Bell", note: '"A winter bell for the rankings! Rivals will practically hear you chime past them."' },
+        18: { title: 'Frame "Polar Crystal"', note: '"Cut ice and lilac aether lining the interface. Looks priceless, weighs zero grams."' },
+        19: { title: "Old Man's Tale: Portal Audit", note: '"Before New Year the AI proposed optimizing morale by cancelling tangerines for +0.4% output. The whole bay voted to put it in toaster mode for five minutes. No complaints since."' },
+        20: { title: 'Ribbon "Midnight Neon"', note: '"Sapphire and neon strands — built for late-night runs right before New Year."' },
+        21: { title: 'Callsign "December Veteran"', note: '"Twenty-one contracts in the bag. You have survived more winter rifts than half of command."' },
+        22: { title: "Stasis Capsule #3", note: '"Last holiday capsule from hangar reserves! Grab your upgrade before the final stretch."' },
+        23: { title: "Leaderboard Badge ⭐ Snap Star", note: `"A golden star for December's toughest pilots. Two steps left to the grand prize!"` },
+        24: { title: 'Frame "Solstice Crown"', note: '"Ceremonial gold-and-ruby finish for HUD and Garage. Tomorrow is the Advent finale!"' },
+        25: { title: 'Set "Star of the Snap"', note: '"Happy New Year, commander! You cleared the entire Advent. The legendary Star of the Snap ribbon and Lord of the Snap callsign are yours forever. Daily Contracts keep coming all year!"' }
       }
     }
   };
@@ -11096,6 +11626,1187 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     };
   }
 
+  // miniapp_preview/src/advent_cosmetics.js
+  var COSMETICS_STORAGE_KEY = "raid:cosmetics:v1";
+  var ADVENT_STORAGE_KEY = "raid:advent:v1";
+  var ADVENT_TOTAL_DAYS = 25;
+  var DAILY_SPRINT_TARGET_TURN = 50;
+  var DAILY_SPRINT_GOLD_TURN = 100;
+  var COSMETIC_RIBBONS = Object.freeze({
+    ribbon_frost: {
+      id: "ribbon_frost",
+      colors: [[168, 244, 255], [116, 206, 255], [228, 250, 255], [136, 178, 255]],
+      swatch: "linear-gradient(90deg,#a8f4ff,#74ceff,#e4faff,#88b2ff)"
+    },
+    ribbon_garland: {
+      id: "ribbon_garland",
+      colors: [[255, 214, 92], [255, 84, 108], [86, 236, 152], [255, 236, 148]],
+      swatch: "linear-gradient(90deg,#ffd65c,#ff546c,#56ec98,#ffec94)"
+    },
+    ribbon_aurora: {
+      id: "ribbon_aurora",
+      colors: [[88, 248, 204], [98, 212, 255], [176, 118, 255], [122, 255, 224]],
+      swatch: "linear-gradient(90deg,#58f8cc,#62d4ff,#b076ff,#7affe0)"
+    },
+    ribbon_ginger_gold: {
+      id: "ribbon_ginger_gold",
+      colors: [[255, 226, 128], [244, 154, 72], [255, 198, 108], [255, 242, 196]],
+      swatch: "linear-gradient(90deg,#ffe280,#f49a48,#ffc66c,#fff2c4)"
+    },
+    ribbon_midnight_neon: {
+      id: "ribbon_midnight_neon",
+      colors: [[96, 168, 255], [154, 114, 255], [102, 242, 255], [220, 170, 255]],
+      swatch: "linear-gradient(90deg,#60a8ff,#9a72ff,#66f2ff,#dcaaff)"
+    },
+    ribbon_snap_star: {
+      id: "ribbon_snap_star",
+      colors: [[255, 242, 166], [126, 248, 255], [255, 152, 228], [255, 216, 98]],
+      swatch: "linear-gradient(90deg,#fff2a6,#7ef8ff,#ff98e4,#ffd862)"
+    }
+  });
+  var COSMETIC_FRAMES = Object.freeze({
+    frame_frost: { id: "frame_frost", swatch: "linear-gradient(135deg,#8ee8ff,#3577b8)" },
+    frame_bronze_pine: { id: "frame_bronze_pine", swatch: "linear-gradient(135deg,#e0a958,#2d7d52)" },
+    frame_polar_crystal: { id: "frame_polar_crystal", swatch: "linear-gradient(135deg,#9af5ff,#947bff)" },
+    frame_solstice_crown: { id: "frame_solstice_crown", swatch: "linear-gradient(135deg,#ffe280,#ff6f8c)" }
+  });
+  var COSMETIC_BADGES = Object.freeze({
+    badge_snowflake: { id: "badge_snowflake", glyph: "❄️" },
+    badge_pine: { id: "badge_pine", glyph: "🎄" },
+    badge_bell: { id: "badge_bell", glyph: "🔔" },
+    badge_snap_star: { id: "badge_snap_star", glyph: "⭐" }
+  });
+  var COSMETIC_TITLES = Object.freeze([
+    "title_frost_scout",
+    "title_snow_catcher",
+    "title_garland_keeper",
+    "title_polar_tactician",
+    "title_december_vet",
+    "title_snap_lord"
+  ]);
+  var ADVENT_DAYS_CONFIG = Object.freeze([
+    { day: 1, icon: "❄️", unlocks: ["snow_garage"], kind: "snow" },
+    { day: 2, icon: "🏷️", unlocks: ["title_frost_scout"], kind: "title" },
+    { day: 3, icon: "✨", unlocks: ["ribbon_frost"], kind: "ribbon" },
+    { day: 4, icon: "❄️", unlocks: ["badge_snowflake"], kind: "badge" },
+    { day: 5, icon: "🖼️", unlocks: ["frame_frost"], kind: "frame" },
+    { day: 6, icon: "🏷️", unlocks: ["title_snow_catcher"], kind: "title" },
+    { day: 7, icon: "🎁", unlocks: [], kind: "trophy" },
+    { day: 8, icon: "✨", unlocks: ["ribbon_garland"], kind: "ribbon" },
+    { day: 9, icon: "🎄", unlocks: ["badge_pine"], kind: "badge" },
+    { day: 10, icon: "🏷️", unlocks: ["title_garland_keeper"], kind: "title" },
+    { day: 11, icon: "🖼️", unlocks: ["frame_bronze_pine"], kind: "frame" },
+    { day: 12, icon: "✨", unlocks: ["ribbon_aurora"], kind: "ribbon" },
+    { day: 13, icon: "📻", unlocks: [], kind: "lore" },
+    { day: 14, icon: "🏷️", unlocks: ["title_polar_tactician"], kind: "title" },
+    { day: 15, icon: "🎁", unlocks: [], kind: "trophy" },
+    { day: 16, icon: "✨", unlocks: ["ribbon_ginger_gold"], kind: "ribbon" },
+    { day: 17, icon: "🔔", unlocks: ["badge_bell"], kind: "badge" },
+    { day: 18, icon: "🖼️", unlocks: ["frame_polar_crystal"], kind: "frame" },
+    { day: 19, icon: "📻", unlocks: [], kind: "lore" },
+    { day: 20, icon: "✨", unlocks: ["ribbon_midnight_neon"], kind: "ribbon" },
+    { day: 21, icon: "🏷️", unlocks: ["title_december_vet"], kind: "title" },
+    { day: 22, icon: "🎁", unlocks: [], kind: "trophy" },
+    { day: 23, icon: "⭐", unlocks: ["badge_snap_star"], kind: "badge" },
+    { day: 24, icon: "🖼️", unlocks: ["frame_solstice_crown"], kind: "frame" },
+    { day: 25, icon: "🌟", unlocks: ["ribbon_snap_star", "title_snap_lord"], kind: "legendary" }
+  ]);
+  var ADVENT_RU = Object.freeze({
+    modalTitle: "Зимний Адвент и Контракт дня",
+    tabContract: "Адвент",
+    tabDailyTop: "Дневной Топ",
+    tabWardrobe: "Облик",
+    contractBadge: "Спринт · 100 ходов · Общий сид",
+    contractTodayTitle: "Контракт дня · {date}",
+    contractDayTitle: "День {day} из 25 · {date}",
+    contractRule: "Дойди до 50-го хода, чтобы открыть окошко Адвента. Победа на 100-м ходу даёт золотую звезду ★ и максимум очков в Дневном Топе!",
+    contractLoanTag: "Мех выдан на контракт бесплатно",
+    contractLaunchBtn: "В бой (Спринт)",
+    contractReplayBtn: "Повторить за рекорд",
+    contractClaimBtn: "Забрать подарок дня #{day}",
+    contractClaimedTag: "Подарок получен",
+    contractBestLine: "Твой лучший результат: {score} очк. · Ход {turn}",
+    contractNoAttempts: "Сегодня попыток ещё не было — сид одинаковый для всех пилотов.",
+    adventGridTitle: "Новогодний календарь · {claimed}/{total}",
+    adventGridHint: "Нажми на доступный день, чтобы сыграть его контракт или забрать награду. Пропущенные дни можно пройти по их сиду.",
+    adventFutureLocked: "Откроется {day} декабря.",
+    adventDayShort: "{day} дек",
+    dailyTopTodayBtn: "Сегодня",
+    dailyTopYesterdayBtn: "Вчера",
+    dailyTopEmpty: "За эту дату в Дневном Топе пока пусто. Заверши сегодняшний Контракт дня — и займи первое место!",
+    dailyTopOffline: "Дневной Топ доступен при подключении к серверу (Telegram или вход в Настройках).",
+    dailyTopLoading: "Загружаем Дневной Топ…",
+    dailyTopError: "Не удалось загрузить Дневной Топ.",
+    wardrobeIntro: "Открытая косметика остаётся навсегда. Дуга видна каждый ход в бою, рамка украшает Гараж и HUD, а значок и позывной видны другим пилотам в Топе!",
+    wardrobeSnowSection: "Атмосфера Гаража",
+    wardrobeSnowLabel: "Снегопад в Гараже",
+    wardrobeSnowLocked: "Откроется за День 1 Адвента (можно включать и выключать в любой момент).",
+    wardrobeSnowHint: "Лёгкий снег только на экране Гаража — в бою автоматически отключается.",
+    wardrobeRibbonSection: "Энергетическая дуга цепочки",
+    wardrobeFrameSection: "Рамка Гаража и HUD",
+    wardrobeBadgeSection: "Значок в Топе",
+    wardrobeTitleSection: "Позывной в Топе",
+    wardrobeDefault: "Стандарт",
+    wardrobeEquipped: "Надето",
+    wardrobeEquip: "Надеть",
+    wardrobeLockedDay: "День {day}",
+    rewardPopupTitle: "Подарок дня #{day}",
+    rewardPopupEquip: "Надеть сразу",
+    rewardPopupOk: "Отлично!",
+    trophyUnlockMsg: "Стазис-капсула вскрыта! Открыт мех «{name}»!",
+    trophyLevelMsg: "Стазис-капсула усилила мех «{name}» до ур. {lv}!",
+    trophyMaxedMsg: "Все мехи уже на 10 уровне! Дед салютует ветерану — почётная отметка «Полный ангар» твоя.",
+    gameoverDailyTitle: "Контракт дня ({date})",
+    gameoverDailyDone: "Окошко дня #{day} выполнено! Забери подарок в Адвенте.",
+    gameoverDailyGold: "Победа в Спринте! Золотая звезда ★ за День #{day} твоя!",
+    gameoverDailyNeedMore: "До открытия окошка не хватило {left} ход. (нужен 50-й ход). Попробуй ещё раз — сид тот же!",
+    gameoverDailyOpenBtn: "Открыть Адвент",
+    gameoverDailyRank: "Дневной Топ: #{rank} из {total}",
+    ribbons: {
+      ribbon_frost: "Морозный кристалл",
+      ribbon_garland: "Праздничная гирлянда",
+      ribbon_aurora: "Северное сияние",
+      ribbon_ginger_gold: "Имбирное золото",
+      ribbon_midnight_neon: "Полуночный неон",
+      ribbon_snap_star: "Звезда Щелчка"
+    },
+    frames: {
+      frame_frost: "Иней",
+      frame_bronze_pine: "Ёлочная бронза",
+      frame_polar_crystal: "Полярный кристалл",
+      frame_solstice_crown: "Корона Солнцестояния"
+    },
+    badges: {
+      badge_snowflake: "Снежинка",
+      badge_pine: "Ель",
+      badge_bell: "Звон",
+      badge_snap_star: "Звезда Щелчка"
+    },
+    titles: {
+      title_frost_scout: "Морозный разведчик",
+      title_snow_catcher: "Ловец снежинок",
+      title_garland_keeper: "Хранитель гирлянды",
+      title_polar_tactician: "Полярный тактик",
+      title_december_vet: "Ветеран декабря",
+      title_snap_lord: "Повелитель Щелчка"
+    },
+    days: {
+      1: { title: "Снегопад в Гараже", note: "«Опять климат-контроль в ангаре чудит — пошёл мелкий снег прямо под потолком. Зато красиво! Если надоест — выключишь тумблером в Облике.»" },
+      2: { title: "Позывной «Морозный разведчик»", note: "«Первые морозы портал переносит хуже, чем я по утрам. Держи нашивку на шлем — пусть в Топе знают, кто открывал декабрь.»" },
+      3: { title: "Дуга «Морозный кристалл»", note: "«Перемотал катушку цепочки на ледяной контур. Теперь каждая связка фишек трещит, как свежий наст под ногами.»" },
+      4: { title: "Значок Топа ❄️ Снежинка", note: "«Приклеил тебе снежинку на транспондер. Вроде мелочь, а в общем рейтинге сразу заметно своих.»" },
+      5: { title: "Рамка «Иней»", note: "«Морозный узор по контуру кабины. Механик ругался, что датчики обледенеют, но они и так на добром слове держатся.»" },
+      6: { title: "Позывной «Ловец снежинок»", note: "«Говорят, если поймать снежинку прямо во время Щелчка, следующий босс промажет. Проверил на себе — врёт народ, но звучит красиво.»" },
+      7: { title: "Стазис-капсула #1", note: "«Под сугробом у западного шлюза откопал запечатанную капсулу! Открывай — там или новый пилот, или усиление для ангара.»" },
+      8: { title: "Дуга «Праздничная гирлянда»", note: "«Намотал на энергодугу старую ёлочную гирлянду. Врагов слепит, а мне настроение поднимает. Энергосберегающая, между прочим!»" },
+      9: { title: "Значок Топа 🎄 Ель", note: "«Живую ёлку в портал тащить запретили, так что держи хотя бы голографическую напротив своего имени в рейтинге.»" },
+      10: { title: "Позывной «Хранитель гирлянды»", note: "«Десять дней декабря позади! Забирай позывной — у тебя уже больше выдержки, чем у нашего блока питания.»" },
+      11: { title: "Рамка «Ёлочная бронза»", note: "«Тёплая латунь и хвоя для HUD и Гаража. В таком мехе не стыдно и на новогодний парад выкатиться.»" },
+      12: { title: "Дуга «Северное сияние»", note: "«Экватор календаря! Поймал в ловушку кусок полярной авроры и вшил в дугу цепочек — переливается, аж глаз не оторвать.»" },
+      13: { title: "Байка Деда: Обогреватель", note: "«В 2024-м мы поставили в ангаре масляный обогреватель. Он работал ровно 4 минуты, потом его утащил Гоблин, решив, что это редкий артефакт. С тех пор греемся от реакторов.»" },
+      14: { title: "Позывной «Полярный тактик»", note: "«Холодная голова, точный расчёт цепочек на 100 ходов вперёд. Этот позывной ты честно заслужил.»" },
+      15: { title: "Стазис-капсула #2", note: "«Вторая посылка из-под завала! Пилоты шутят, что Дед Мороз просто промахнулся трубой и скинул подарки прямо в разлом.»" },
+      16: { title: "Дуга «Имбирное золото»", note: "«Тёплая янтарно-золотая дуга с искрами корицы. В ангаре от неё даже как будто пряниками запахло... или это опять проводка?»" },
+      17: { title: "Значок Топа 🔔 Звон", note: "«Колокольчик в рейтинг! Когда поднимешься на строчку выше, соперники буквально услышат, как ты их обходишь.»" },
+      18: { title: "Рамка «Полярный кристалл»", note: "«Огранённый лёд и сиреневый эфир по краям интерфейса. Выглядит дорого, весит ноль граммов.»" },
+      19: { title: "Байка Деда: Тест портала", note: "«Перед Новым годом ИИ предложил “оптимизировать праздник” и отменить мандарины ради +0,4% КПД. Мы всей базой единогласно перевели его на 5 минут в режим тостера. Больше не спорит.»" },
+      20: { title: "Дуга «Полуночный неон»", note: "«Сапфировые и неоновые нити — идеально для ночных забегов, когда до Нового года остаётся всего ничего.»" },
+      21: { title: "Позывной «Ветеран декабря»", note: "«Двадцать один контракт в кармане. Ты официально пережил больше зимних разломов, чем половина штаба.»" },
+      22: { title: "Стазис-капсула #3", note: "«Последняя праздничная капсула из запасников ангара! Забирай заслуженное усиление перед финальным рывком.»" },
+      23: { title: "Значок Топа ⭐ Звезда Щелчка", note: "«Золотая звезда для самых упорных пилотов декабря. Осталось всего два шага до главного приза!»" },
+      24: { title: "Рамка «Корона Солнцестояния»", note: "«Парадная золотисто-рубиновая отделка кабины и Гаража. Завтра финал Адвента — встречаем во всеоружии!»" },
+      25: { title: "Сет «Звезда Щелчка»", note: "«С Новым годом, командир! Ты прошёл весь Адвент. Легендарная дуга “Звезда Щелчка” и позывной “Повелитель Щелчка” — твои навсегда. Контракты дня продолжат приходить каждый день, заглядывай!»" }
+    }
+  });
+  var REGION_ROTATION = ["fire", "water", "air", "earth"];
+  var ALL_VALID_COSMETIC_IDS = /* @__PURE__ */ new Set([
+    "snow_garage",
+    ...Object.keys(COSMETIC_RIBBONS),
+    ...Object.keys(COSMETIC_FRAMES),
+    ...Object.keys(COSMETIC_BADGES),
+    ...COSMETIC_TITLES
+  ]);
+  var ADVENT_OPEN = false;
+  var ADVENT_TAB = "contract";
+  var ADVENT_SELECTED_DAY = 1;
+  var DAILY_TOP_DATE_MODE = "today";
+  var DAILY_TOP_REQ_SEQ = 0;
+  var HOOKS = {
+    startDailyGame: null,
+    syncCloud: null,
+    submitDailyCloud: null,
+    fetchDailyLeaderboard: null,
+    refreshGarageCards: null,
+    flash: null,
+    onClose: null
+  };
+  function registerAdventHooks(hooks) {
+    Object.assign(HOOKS, hooks || {});
+  }
+  function isAdventModalOpen() {
+    return ADVENT_OPEN;
+  }
+  function adventDict() {
+    return tData(ADVENT_RU, "ADVENT");
+  }
+  function fmt(template, vars) {
+    let out = String(template || "");
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) {
+        out = out.replaceAll(`{${k}}`, String(v));
+      }
+    }
+    return out;
+  }
+  function escapeHtml(value) {
+    return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  }
+  function getTodayUtcDateStr(nowDate = /* @__PURE__ */ new Date()) {
+    const y = nowDate.getUTCFullYear();
+    const m = String(nowDate.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(nowDate.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  function getYesterdayUtcDateStr(nowDate = /* @__PURE__ */ new Date()) {
+    const prev = new Date(nowDate.getTime() - 864e5);
+    return getTodayUtcDateStr(prev);
+  }
+  function getAdventYear(nowDate = /* @__PURE__ */ new Date()) {
+    return nowDate.getUTCFullYear();
+  }
+  function getAdventDayDateStr(dayNum, year = getAdventYear()) {
+    const d = Math.max(1, Math.min(ADVENT_TOTAL_DAYS, Math.trunc(Number(dayNum) || 1)));
+    return `${year}-12-${String(d).padStart(2, "0")}`;
+  }
+  function getMaxUnlockableAdventDay(nowDate = /* @__PURE__ */ new Date()) {
+    const month = nowDate.getUTCMonth() + 1;
+    if (month === 12) {
+      return Math.max(1, Math.min(ADVENT_TOTAL_DAYS, nowDate.getUTCDate()));
+    }
+    return ADVENT_TOTAL_DAYS;
+  }
+  function getTodayAdventDayNum(nowDate = /* @__PURE__ */ new Date()) {
+    const month = nowDate.getUTCMonth() + 1;
+    const dom = nowDate.getUTCDate();
+    if (month === 12 && dom >= 1 && dom <= ADVENT_TOTAL_DAYS) return dom;
+    return null;
+  }
+  function hashDateSeed(dateStr) {
+    let h = 2166136261 >>> 0;
+    const str = `RAID-DAILY-${dateStr}`;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return (h === 0 ? 133791 : h) >>> 0;
+  }
+  function getDailyContract(dateStr = getTodayUtcDateStr(), dayNumOverride = null) {
+    const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || "")) ? String(dateStr) : getTodayUtcDateStr();
+    const seed = hashDateSeed(cleanDate);
+    const [yr, mo, da] = cleanDate.split("-").map(Number);
+    const dayOrdinal = Math.floor(Date.UTC(yr, mo - 1, da) / 864e5);
+    const classIndex = (dayOrdinal % CLASSES.length + CLASSES.length) % CLASSES.length;
+    const regionIndex = ((dayOrdinal * 3 + (seed & 3)) % REGION_ROTATION.length + REGION_ROTATION.length) % REGION_ROTATION.length;
+    const cls = CLASSES[classIndex] || CLASSES[0];
+    const region = REGION_ROTATION[regionIndex] || "earth";
+    const todayStr = getTodayUtcDateStr();
+    const derivedDay = dayNumOverride != null ? Math.max(1, Math.min(ADVENT_TOTAL_DAYS, Number(dayNumOverride))) : mo === 12 && da >= 1 && da <= ADVENT_TOTAL_DAYS ? da : null;
+    return {
+      date: cleanDate,
+      dayNum: derivedDay,
+      seed,
+      classId: cls.id,
+      region,
+      mode: "sprint",
+      difficulty: 1,
+      targetTurn: DAILY_SPRINT_TARGET_TURN,
+      goldTurn: DAILY_SPRINT_GOLD_TURN,
+      isToday: cleanDate === todayStr
+    };
+  }
+  function defaultCosmeticsState() {
+    return {
+      unlocked: [],
+      equipped: {
+        ribbon: "",
+        frame: "",
+        badge: "",
+        title: "",
+        snow: false
+      }
+    };
+  }
+  function defaultAdventState() {
+    return {
+      days: {},
+      dailyBest: {}
+    };
+  }
+  function sanitizeCosmeticsState(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const unlocked = [];
+    const seen = /* @__PURE__ */ new Set();
+    if (Array.isArray(src.unlocked)) {
+      for (const id of src.unlocked) {
+        if (typeof id === "string" && ALL_VALID_COSMETIC_IDS.has(id) && !seen.has(id)) {
+          seen.add(id);
+          unlocked.push(id);
+        }
+      }
+    }
+    const eq = src.equipped && typeof src.equipped === "object" ? src.equipped : {};
+    const equipped = {
+      ribbon: typeof eq.ribbon === "string" && seen.has(eq.ribbon) && COSMETIC_RIBBONS[eq.ribbon] ? eq.ribbon : "",
+      frame: typeof eq.frame === "string" && seen.has(eq.frame) && COSMETIC_FRAMES[eq.frame] ? eq.frame : "",
+      badge: typeof eq.badge === "string" && seen.has(eq.badge) && COSMETIC_BADGES[eq.badge] ? eq.badge : "",
+      title: typeof eq.title === "string" && seen.has(eq.title) && COSMETIC_TITLES.includes(eq.title) ? eq.title : "",
+      snow: Boolean(eq.snow && seen.has("snow_garage"))
+    };
+    return { unlocked, equipped };
+  }
+  function sanitizeAdventState(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const days = {};
+    const rawDays = src.days && typeof src.days === "object" ? src.days : {};
+    for (let d = 1; d <= ADVENT_TOTAL_DAYS; d++) {
+      const k = String(d);
+      const e = rawDays[k];
+      if (!e || typeof e !== "object") continue;
+      const bestScore = Math.max(0, Math.min(25e4, Math.trunc(Number(e.bestScore) || 0)));
+      const bestTurn = Math.max(0, Math.min(500, Math.trunc(Number(e.bestTurn) || 0)));
+      const won = Boolean(e.won);
+      const completed = Boolean(e.completed || won || bestTurn >= DAILY_SPRINT_TARGET_TURN);
+      const claimed = Boolean(e.claimed);
+      const claimedAt = claimed ? Math.max(0, Math.trunc(Number(e.claimedAt) || 0)) : 0;
+      const trophyClaimed = Boolean(e.trophyClaimed);
+      if (bestScore || bestTurn || won || completed || claimed || trophyClaimed) {
+        days[k] = { bestScore, bestTurn, won, completed, claimed, claimedAt, trophyClaimed };
+      }
+    }
+    const dailyBest = {};
+    const rawBest = src.dailyBest && typeof src.dailyBest === "object" ? src.dailyBest : {};
+    for (const [dateKey, val] of Object.entries(rawBest).slice(0, 45)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !val || typeof val !== "object") continue;
+      dailyBest[dateKey] = {
+        score: Math.max(0, Math.min(25e4, Math.trunc(Number(val.score) || 0))),
+        turn: Math.max(0, Math.min(500, Math.trunc(Number(val.turn) || 0))),
+        won: Boolean(val.won)
+      };
+    }
+    return { days, dailyBest };
+  }
+  function readCosmeticsState() {
+    try {
+      const raw = profileStorage.getItem(COSMETICS_STORAGE_KEY);
+      return raw ? sanitizeCosmeticsState(JSON.parse(raw)) : defaultCosmeticsState();
+    } catch (e) {
+      return defaultCosmeticsState();
+    }
+  }
+  function writeCosmeticsState(state, { sync = true } = {}) {
+    const clean = sanitizeCosmeticsState(state);
+    try {
+      profileStorage.setItem(COSMETICS_STORAGE_KEY, JSON.stringify(clean));
+    } catch (e) {
+    }
+    applyCosmeticsToDom(clean);
+    if (sync) HOOKS.syncCloud?.();
+    return clean;
+  }
+  function readAdventState() {
+    try {
+      const raw = profileStorage.getItem(ADVENT_STORAGE_KEY);
+      return raw ? sanitizeAdventState(JSON.parse(raw)) : defaultAdventState();
+    } catch (e) {
+      return defaultAdventState();
+    }
+  }
+  function writeAdventState(state, { sync = true } = {}) {
+    const clean = sanitizeAdventState(state);
+    try {
+      profileStorage.setItem(ADVENT_STORAGE_KEY, JSON.stringify(clean));
+    } catch (e) {
+    }
+    updateAdventGarageBadge();
+    if (sync) HOOKS.syncCloud?.();
+    return clean;
+  }
+  function mergeCloudCosmeticsAndAdvent(remoteCosmetics, remoteAdvent) {
+    let changed = false;
+    if (remoteCosmetics && typeof remoteCosmetics === "object") {
+      const local = readCosmeticsState();
+      const remote = sanitizeCosmeticsState(remoteCosmetics);
+      const mergedUnlocked = Array.from(/* @__PURE__ */ new Set([...local.unlocked, ...remote.unlocked]));
+      if (mergedUnlocked.length > local.unlocked.length) changed = true;
+      const mergedEq = { ...local.equipped };
+      for (const slot of ["ribbon", "frame", "badge", "title"]) {
+        if (!mergedEq[slot] && remote.equipped[slot]) {
+          mergedEq[slot] = remote.equipped[slot];
+          changed = true;
+        }
+      }
+      if (!mergedEq.snow && remote.equipped.snow && mergedUnlocked.includes("snow_garage")) {
+        mergedEq.snow = true;
+        changed = true;
+      }
+      if (changed) writeCosmeticsState({ unlocked: mergedUnlocked, equipped: mergedEq }, { sync: false });
+    }
+    if (remoteAdvent && typeof remoteAdvent === "object") {
+      const local = readAdventState();
+      const remote = sanitizeAdventState(remoteAdvent);
+      let advChanged = false;
+      const days = { ...local.days };
+      for (let d = 1; d <= ADVENT_TOTAL_DAYS; d++) {
+        const k = String(d);
+        const r = remote.days[k];
+        if (!r) continue;
+        const l = days[k] || { bestScore: 0, bestTurn: 0, won: false, completed: false, claimed: false, claimedAt: 0, trophyClaimed: false };
+        const next = {
+          bestScore: Math.max(l.bestScore, r.bestScore),
+          bestTurn: Math.max(l.bestTurn, r.bestTurn),
+          won: Boolean(l.won || r.won),
+          completed: Boolean(l.completed || r.completed || l.won || r.won),
+          claimed: Boolean(l.claimed || r.claimed),
+          claimedAt: l.claimedAt && r.claimedAt ? Math.min(l.claimedAt, r.claimedAt) : l.claimedAt || r.claimedAt || 0,
+          trophyClaimed: Boolean(l.trophyClaimed || r.trophyClaimed)
+        };
+        if (JSON.stringify(next) !== JSON.stringify(l)) {
+          days[k] = next;
+          advChanged = true;
+        }
+      }
+      const dailyBest = { ...local.dailyBest };
+      for (const [dk, rv] of Object.entries(remote.dailyBest)) {
+        const lv = dailyBest[dk];
+        if (!lv || rv.score > lv.score || rv.score === lv.score && rv.turn > lv.turn || rv.won && !lv.won) {
+          dailyBest[dk] = {
+            score: Math.max(rv.score, lv ? lv.score : 0),
+            turn: Math.max(rv.turn, lv ? lv.turn : 0),
+            won: Boolean(rv.won || (lv ? lv.won : false))
+          };
+          advChanged = true;
+        }
+      }
+      if (advChanged) {
+        writeAdventState({ days, dailyBest }, { sync: false });
+        changed = true;
+      }
+    }
+    return changed;
+  }
+  function getEquippedRibbonPalette() {
+    const cos = readCosmeticsState();
+    const id = cos.equipped.ribbon;
+    return id && COSMETIC_RIBBONS[id] ? COSMETIC_RIBBONS[id].colors : null;
+  }
+  function getCosmeticBadgeGlyph(badgeId) {
+    return badgeId && COSMETIC_BADGES[badgeId] ? COSMETIC_BADGES[badgeId].glyph : "";
+  }
+  function getCosmeticTitleLabel(titleId) {
+    if (!titleId || !COSMETIC_TITLES.includes(titleId)) return "";
+    const dict = adventDict();
+    return dict?.titles?.[titleId] || ADVENT_RU.titles[titleId] || "";
+  }
+  function isGarageSnowEnabled() {
+    const cos = readCosmeticsState();
+    return Boolean(cos.equipped.snow && cos.unlocked.includes("snow_garage"));
+  }
+  function applyCosmeticsToDom(state = readCosmeticsState()) {
+    const root = document.documentElement;
+    if (!root) return;
+    if (state.equipped.frame && COSMETIC_FRAMES[state.equipped.frame]) {
+      root.dataset.cosmeticFrame = state.equipped.frame;
+    } else {
+      delete root.dataset.cosmeticFrame;
+    }
+    syncGarageSnow();
+  }
+  function equipCosmetic(slot, id) {
+    const cos = readCosmeticsState();
+    if (slot === "snow") {
+      if (!cos.unlocked.includes("snow_garage")) return false;
+      cos.equipped.snow = Boolean(id);
+      writeCosmeticsState(cos);
+      return true;
+    }
+    if (!["ribbon", "frame", "badge", "title"].includes(slot)) return false;
+    if (id && !cos.unlocked.includes(id)) return false;
+    cos.equipped[slot] = id || "";
+    writeCosmeticsState(cos);
+    return true;
+  }
+  var SNOW = { raf: 0, flakes: [], w: 0, h: 0, lastTs: 0, running: false };
+  function stopGarageSnow() {
+    const wasDrawn = SNOW.running || SNOW.w > 0;
+    SNOW.running = false;
+    if (SNOW.raf) {
+      cancelAnimationFrame(SNOW.raf);
+      SNOW.raf = 0;
+    }
+    const canvas = el("garage-snow-canvas");
+    if (canvas) {
+      canvas.hidden = true;
+      if (wasDrawn) {
+        const ctx = canvas.getContext?.("2d");
+        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+  }
+  function syncGarageSnow() {
+    const picker = el("class-picker");
+    const canvas = el("garage-snow-canvas");
+    const active = Boolean(
+      canvas && picker && picker.classList.contains("show") && !picker.classList.contains("region-mode-open") && !document.hidden && isGarageSnowEnabled()
+    );
+    if (!active) {
+      if (SNOW.running || SNOW.w > 0 || canvas && !canvas.hidden) stopGarageSnow();
+      return;
+    }
+    canvas.hidden = false;
+    if (SNOW.running) return;
+    const ctx = canvas.getContext?.("2d");
+    if (!ctx) return;
+    SNOW.running = true;
+    SNOW.lastTs = 0;
+    const ensureSize = () => {
+      const rect = picker.getBoundingClientRect?.();
+      const w = Math.max(1, Math.round(rect?.width || window.innerWidth || 360));
+      const h = Math.max(1, Math.round(rect?.height || window.innerHeight || 640));
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+      if (SNOW.w !== w || SNOW.h !== h) {
+        SNOW.w = w;
+        SNOW.h = h;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        SNOW.flakes = Array.from({ length: 28 }, (_, i) => ({
+          x: (i * 73.1 + 19) % 100 * 0.01 * w,
+          y: (i * 41.7 + 7) % 100 * 0.01 * h,
+          r: 1.1 + i % 4 * 0.55,
+          vy: 14 + i % 5 * 6.5,
+          vx: -6 + i % 7 * 2.1,
+          a: 0.28 + i % 4 * 0.14,
+          phase: i * 0.9
+        }));
+      }
+    };
+    const step = (now) => {
+      SNOW.raf = 0;
+      if (!SNOW.running || document.hidden || !picker.classList.contains("show") || !isGarageSnowEnabled()) {
+        stopGarageSnow();
+        return;
+      }
+      ensureSize();
+      const dt = SNOW.lastTs ? Math.min(0.06, Math.max(8e-3, (now - SNOW.lastTs) / 1e3)) : 0.016;
+      SNOW.lastTs = now;
+      ctx.clearRect(0, 0, SNOW.w, SNOW.h);
+      for (const f of SNOW.flakes) {
+        f.y += f.vy * dt;
+        f.x += (f.vx + Math.sin(now * 1e-3 + f.phase) * 7) * dt;
+        if (f.y > SNOW.h + 6) {
+          f.y = -6;
+          f.x = (f.x + SNOW.w * 0.37) % SNOW.w;
+        }
+        if (f.x < -8) f.x = SNOW.w + 6;
+        if (f.x > SNOW.w + 8) f.x = -6;
+        ctx.fillStyle = `rgba(226,246,255,${f.a.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      SNOW.raf = requestAnimationFrame(step);
+    };
+    SNOW.raf = requestAnimationFrame(step);
+  }
+  function grantAdventTrophyReward() {
+    const dict = adventDict();
+    const locked = CLASSES.filter((c) => c.id !== "adventurer" && !isClassUnlocked(c.id));
+    if (locked.length) {
+      const pick = locked[Math.floor(Math.random() * locked.length)];
+      unlockClass(pick.id);
+      syncClassAchievements();
+      queueCapsuleReveal(pick.id);
+      HOOKS.refreshGarageCards?.();
+      return fmt(dict.trophyUnlockMsg, { name: pick.name });
+    }
+    const upgradable = CLASSES.filter((c) => classLevelOf(c.id) < 10);
+    if (upgradable.length) {
+      const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
+      levelUpClass(pick.id);
+      syncClassAchievements();
+      if (classLevelOf(pick.id) === 5) setStoryEvent("after_lv5");
+      HOOKS.refreshGarageCards?.();
+      return fmt(dict.trophyLevelMsg, { name: pick.name, lv: classLevelOf(pick.id) });
+    }
+    return dict.trophyMaxedMsg;
+  }
+  function claimAdventDay(dayNum) {
+    const d = Math.trunc(Number(dayNum) || 0);
+    const cfg = ADVENT_DAYS_CONFIG.find((item) => item.day === d);
+    if (!cfg) return { ok: false, reason: "invalid_day" };
+    const adv = readAdventState();
+    const rec = adv.days[String(d)];
+    if (!rec || !rec.completed) return { ok: false, reason: "not_completed" };
+    if (rec.claimed) return { ok: false, reason: "already_claimed", cfg };
+    const cos = readCosmeticsState();
+    const newlyUnlocked = [];
+    for (const cid of cfg.unlocks) {
+      if (!cos.unlocked.includes(cid)) {
+        cos.unlocked.push(cid);
+        newlyUnlocked.push(cid);
+      }
+    }
+    if (d === 1 && cos.unlocked.includes("snow_garage")) {
+      cos.equipped.snow = true;
+    }
+    writeCosmeticsState(cos, { sync: false });
+    let extraMessage = "";
+    if (cfg.kind === "trophy" && !rec.trophyClaimed) {
+      extraMessage = grantAdventTrophyReward();
+      rec.trophyClaimed = true;
+    }
+    rec.claimed = true;
+    rec.claimedAt = Date.now();
+    adv.days[String(d)] = rec;
+    writeAdventState(adv, { sync: true });
+    return {
+      ok: true,
+      day: d,
+      cfg,
+      newlyUnlocked,
+      extraMessage
+    };
+  }
+  function onDailyRunFinished(runState) {
+    const contract = runState?.dailyContract;
+    if (!contract) return null;
+    const score = Math.max(0, Math.trunc(Number(runState.score) || 0));
+    const turn = Math.max(1, Math.trunc(Number(runState.turn) || 1));
+    const kills = Math.max(0, Math.trunc(Number(runState.skullsKilled) || 0));
+    const won = Boolean(runState.won);
+    const completed = Boolean(won || turn >= DAILY_SPRINT_TARGET_TURN);
+    const adv = readAdventState();
+    const prevBest = adv.dailyBest[contract.date] || { score: 0, turn: 0, won: false };
+    const isNewLocalBest = score > prevBest.score || score === prevBest.score && turn > prevBest.turn;
+    adv.dailyBest[contract.date] = {
+      score: Math.max(prevBest.score, score),
+      turn: Math.max(prevBest.turn, turn),
+      won: Boolean(prevBest.won || won)
+    };
+    let dayNum = contract.dayNum;
+    let becameClaimable = false;
+    if (dayNum && dayNum >= 1 && dayNum <= ADVENT_TOTAL_DAYS) {
+      const dk = String(dayNum);
+      const prev = adv.days[dk] || { bestScore: 0, bestTurn: 0, won: false, completed: false, claimed: false, claimedAt: 0, trophyClaimed: false };
+      const wasCompleted = Boolean(prev.completed);
+      adv.days[dk] = {
+        bestScore: Math.max(prev.bestScore, score),
+        bestTurn: Math.max(prev.bestTurn, turn),
+        won: Boolean(prev.won || won),
+        completed: Boolean(prev.completed || completed),
+        claimed: Boolean(prev.claimed),
+        claimedAt: prev.claimedAt || 0,
+        trophyClaimed: Boolean(prev.trophyClaimed)
+      };
+      becameClaimable = !wasCompleted && completed && !prev.claimed;
+    }
+    writeAdventState(adv, { sync: true });
+    let cloudPromise = null;
+    if (contract.isToday && typeof HOOKS.submitDailyCloud === "function") {
+      cloudPromise = HOOKS.submitDailyCloud({
+        daily_date: contract.date,
+        class_id: contract.classId,
+        score,
+        turn,
+        kills,
+        won,
+        finished_at: Date.now()
+      });
+    }
+    return {
+      contract,
+      score,
+      turn,
+      won,
+      completed,
+      becameClaimable,
+      isNewLocalBest,
+      remainingTurns: Math.max(0, DAILY_SPRINT_TARGET_TURN - turn),
+      cloudPromise
+    };
+  }
+  function buildGameoverDailyCard(dailyResult) {
+    if (!dailyResult) return null;
+    const dict = adventDict();
+    const { contract, completed, won, remainingTurns, cloudPromise } = dailyResult;
+    const card = document.createElement("div");
+    card.className = "gameover-daily-card" + (won ? " is-gold" : completed ? " is-done" : "");
+    const statusText = won && contract.dayNum ? fmt(dict.gameoverDailyGold, { day: contract.dayNum }) : completed && contract.dayNum ? fmt(dict.gameoverDailyDone, { day: contract.dayNum }) : fmt(dict.gameoverDailyNeedMore, { left: remainingTurns });
+    card.innerHTML = `
+    <div class="gdc-head"><strong>❄️ ${escapeHtml(fmt(dict.gameoverDailyTitle, { date: contract.date }))}<\/strong><span class="gdc-rank" hidden><\/span><\/div>
+    <p class="gdc-text">${escapeHtml(statusText)}<\/p>
+    <button type="button" class="btn secondary gdc-open-btn">${escapeHtml(dict.gameoverDailyOpenBtn)}<\/button>
+  `;
+    card.querySelector(".gdc-open-btn")?.addEventListener("click", () => {
+      openAdventModal("contract", contract.dayNum || void 0);
+    });
+    if (cloudPromise && typeof cloudPromise.then === "function") {
+      void cloudPromise.then((res) => {
+        if (res && res.ok && res.rank) {
+          const badge = card.querySelector(".gdc-rank");
+          if (badge) {
+            badge.hidden = false;
+            badge.textContent = fmt(dict.gameoverDailyRank, { rank: res.rank, total: res.total_players || res.rank });
+          }
+        }
+      }).catch(() => {
+      });
+    }
+    return card;
+  }
+  function hasAdventAttention() {
+    const adv = readAdventState();
+    const maxDay = getMaxUnlockableAdventDay();
+    for (let d = 1; d <= maxDay; d++) {
+      const rec = adv.days[String(d)];
+      if (rec && rec.completed && !rec.claimed) return true;
+    }
+    const todayDay = getTodayAdventDayNum();
+    if (todayDay) {
+      const rec = adv.days[String(todayDay)];
+      if (!rec || !rec.completed) return true;
+    } else {
+      const today = getTodayUtcDateStr();
+      if (!adv.dailyBest[today]) return true;
+    }
+    return false;
+  }
+  function updateAdventGarageBadge() {
+    const btn = el("picker-advent");
+    if (!btn) return;
+    const dot = btn.querySelector(".advent-dot");
+    const attention = hasAdventAttention();
+    btn.classList.toggle("has-attention", attention);
+    if (dot) dot.hidden = !attention;
+  }
+  function renderRewardBanner(claimRes) {
+    const banner = el("advent-reward-banner");
+    if (!banner) return;
+    if (!claimRes || !claimRes.ok) {
+      banner.hidden = true;
+      banner.innerHTML = "";
+      return;
+    }
+    const dict = adventDict();
+    const dayInfo = dict.days?.[claimRes.day] || ADVENT_RU.days[claimRes.day];
+    const equippable = claimRes.cfg.unlocks.find(
+      (id) => COSMETIC_RIBBONS[id] || COSMETIC_FRAMES[id] || COSMETIC_BADGES[id] || COSMETIC_TITLES.includes(id)
+    );
+    banner.hidden = false;
+    banner.innerHTML = `
+    <div class="arb-head">
+      <span>${claimRes.cfg.icon} <strong>${escapeHtml(fmt(dict.rewardPopupTitle, { day: claimRes.day }))}: ${escapeHtml(dayInfo?.title || "")}<\/strong><\/span>
+    <\/div>
+    <p class="arb-note">${escapeHtml(dayInfo?.note || "")}<\/p>
+    ${claimRes.extraMessage ? `<p class="arb-extra">🎁 ${escapeHtml(claimRes.extraMessage)}<\/p>` : ""}
+    <div class="arb-actions">
+      ${equippable ? `<button type="button" class="btn arb-equip-btn">${escapeHtml(dict.rewardPopupEquip)}<\/button>` : ""}
+      <button type="button" class="btn secondary arb-ok-btn">${escapeHtml(dict.rewardPopupOk)}<\/button>
+    <\/div>
+  `;
+    banner.querySelector(".arb-equip-btn")?.addEventListener("click", () => {
+      for (const cid of claimRes.cfg.unlocks) {
+        if (COSMETIC_RIBBONS[cid]) equipCosmetic("ribbon", cid);
+        else if (COSMETIC_FRAMES[cid]) equipCosmetic("frame", cid);
+        else if (COSMETIC_BADGES[cid]) equipCosmetic("badge", cid);
+        else if (COSMETIC_TITLES.includes(cid)) equipCosmetic("title", cid);
+      }
+      banner.hidden = true;
+      renderAdventModal();
+      if (claimRes.cfg.kind === "trophy") maybeShowCapsuleReveal();
+    });
+    banner.querySelector(".arb-ok-btn")?.addEventListener("click", () => {
+      banner.hidden = true;
+      if (claimRes.cfg.kind === "trophy") {
+        closeAdventModal();
+        maybeShowCapsuleReveal();
+      }
+    });
+  }
+  function renderContractTab(body) {
+    const dict = adventDict();
+    const adv = readAdventState();
+    const maxDay = getMaxUnlockableAdventDay();
+    const todayDay = getTodayAdventDayNum();
+    const selDay = Math.max(1, Math.min(ADVENT_TOTAL_DAYS, ADVENT_SELECTED_DAY || todayDay || 1));
+    ADVENT_SELECTED_DAY = selDay;
+    const isSelectedTodayContract = todayDay === selDay;
+    const contractDate = isSelectedTodayContract ? getTodayUtcDateStr() : getAdventDayDateStr(selDay, getAdventYear());
+    const contract = getDailyContract(contractDate, selDay);
+    const cls = CLASS_BY_ID[contract.classId] || CLASS_BY_ID.adventurer;
+    const headSrc = CLASS_HEAD_ART[contract.classId] || CLASS_HEAD_ART.adventurer;
+    const regName = RAID_REGIONS[contract.region]?.name || contract.region;
+    const dayRec = adv.days[String(selDay)] || null;
+    const dayCfg = ADVENT_DAYS_CONFIG[selDay - 1];
+    const dayInfo = dict.days?.[selDay] || ADVENT_RU.days[selDay];
+    const isFuture = selDay > maxDay;
+    const isLoaned = !isClassUnlocked(contract.classId);
+    const loc = langLocale();
+    const card = document.createElement("section");
+    card.className = "advent-hero-card";
+    const titleStr = isSelectedTodayContract ? fmt(dict.contractTodayTitle, { date: contract.date }) : fmt(dict.contractDayTitle, { day: selDay, date: contract.date });
+    let bestLineHtml = `<p class="ahc-best">${escapeHtml(dict.contractNoAttempts)}<\/p>`;
+    if (dayRec && dayRec.bestTurn > 0) {
+      bestLineHtml = `<p class="ahc-best">${escapeHtml(fmt(dict.contractBestLine, {
+        score: Number(dayRec.bestScore || 0).toLocaleString(loc),
+        turn: dayRec.bestTurn
+      }))}${dayRec.won ? " ★" : ""}<\/p>`;
+    }
+    let ctaHtml = "";
+    if (isFuture) {
+      ctaHtml = `<div class="ahc-future-lock">🔒 ${escapeHtml(fmt(dict.adventFutureLocked, { day: selDay }))}<\/div>`;
+    } else if (dayRec && dayRec.completed && !dayRec.claimed) {
+      ctaHtml = `
+      <div class="ahc-btn-row">
+        <button type="button" class="btn ahc-claim-btn" id="advent-claim-btn">🎁 ${escapeHtml(fmt(dict.contractClaimBtn, { day: selDay }))}<\/button>
+        <button type="button" class="btn secondary ahc-play-btn" id="advent-play-btn">${escapeHtml(dict.contractReplayBtn)}<\/button>
+      <\/div>`;
+    } else {
+      ctaHtml = `
+      <div class="ahc-btn-row">
+        <button type="button" class="btn ahc-play-btn" id="advent-play-btn">⚔️ ${escapeHtml(dayRec?.claimed ? dict.contractReplayBtn : dict.contractLaunchBtn)}<\/button>
+        ${dayRec?.claimed ? `<span class="ahc-claimed-pill">✓ ${escapeHtml(dict.contractClaimedTag)}<\/span>` : ""}
+      <\/div>`;
+    }
+    card.innerHTML = `
+    <div class="ahc-top">
+      <img class="ahc-mech-img" src="${headSrc}" alt="">
+      <div class="ahc-meta">
+        <span class="ahc-badge">❄️ ${escapeHtml(dict.contractBadge)}<\/span>
+        <h4>${escapeHtml(titleStr)}<\/h4>
+        <div class="ahc-specs">
+          <span>${escapeHtml(cls.name)}<\/span>
+          <span>·<\/span>
+          <span>${escapeHtml(regName)}<\/span>
+          <span>·<\/span>
+          <span>#${contract.seed.toString(16).slice(0, 6).toUpperCase()}<\/span>
+        <\/div>
+        ${isLoaned ? `<div class="ahc-loan">✨ ${escapeHtml(dict.contractLoanTag)}<\/div>` : ""}
+      <\/div>
+    <\/div>
+    <div class="ahc-reward-preview">
+      <span class="ahc-rew-ico">${dayCfg.icon}<\/span>
+      <div>
+        <strong>${escapeHtml(dayInfo?.title || "")}<\/strong>
+        ${dayRec?.claimed ? `<p class="ahc-lore-read">${escapeHtml(dayInfo?.note || "")}<\/p>` : `<p class="ahc-rule">${escapeHtml(dict.contractRule)}<\/p>`}
+      <\/div>
+    <\/div>
+    ${bestLineHtml}
+    ${ctaHtml}
+  `;
+    body.appendChild(card);
+    card.querySelector("#advent-play-btn")?.addEventListener("click", () => {
+      closeAdventModal();
+      HOOKS.startDailyGame?.(contract);
+    });
+    card.querySelector("#advent-claim-btn")?.addEventListener("click", () => {
+      const res = claimAdventDay(selDay);
+      if (res.ok) {
+        renderRewardBanner(res);
+        renderAdventModal();
+      }
+    });
+    const claimedCount = Object.values(adv.days).filter((r) => r && r.claimed).length;
+    const gridHead = document.createElement("div");
+    gridHead.className = "advent-grid-head";
+    gridHead.innerHTML = `<h4>${escapeHtml(fmt(dict.adventGridTitle, { claimed: claimedCount, total: ADVENT_TOTAL_DAYS }))}<\/h4><p>${escapeHtml(dict.adventGridHint)}<\/p>`;
+    body.appendChild(gridHead);
+    const grid = document.createElement("div");
+    grid.className = "advent-grid";
+    for (const cfg of ADVENT_DAYS_CONFIG) {
+      const rec = adv.days[String(cfg.day)];
+      const future = cfg.day > maxDay;
+      const claimed = Boolean(rec && rec.claimed);
+      const claimable = Boolean(rec && rec.completed && !rec.claimed);
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "advent-cell" + (cfg.day === selDay ? " is-selected" : "") + (future ? " is-future" : "") + (claimed ? " is-claimed" : "") + (claimable ? " is-claimable" : "") + (rec?.won ? " is-gold" : "") + (cfg.day === todayDay ? " is-today" : "");
+      cell.dataset.day = String(cfg.day);
+      cell.innerHTML = `
+      <span class="ac-num">${cfg.day}<\/span>
+      <span class="ac-ico">${future ? "🔒" : claimable ? "🎁" : cfg.icon}<\/span>
+      ${rec?.won ? '<span class="ac-star" aria-hidden="true">★<\/span>' : claimed ? '<span class="ac-check" aria-hidden="true">✓<\/span>' : ""}
+    `;
+      cell.addEventListener("click", () => {
+        ADVENT_SELECTED_DAY = cfg.day;
+        renderAdventModal();
+      });
+      grid.appendChild(cell);
+    }
+    body.appendChild(grid);
+  }
+  function renderDailyTopTab(body) {
+    const dict = adventDict();
+    const targetDate = DAILY_TOP_DATE_MODE === "yesterday" ? getYesterdayUtcDateStr() : getTodayUtcDateStr();
+    const contract = getDailyContract(targetDate);
+    const cls = CLASS_BY_ID[contract.classId] || CLASS_BY_ID.adventurer;
+    const bar = document.createElement("div");
+    bar.className = "daily-top-bar";
+    bar.innerHTML = `
+    <div class="dtb-switch">
+      <button type="button" class="btn secondary dtb-btn${DAILY_TOP_DATE_MODE === "today" ? " is-active" : ""}" data-mode="today">${escapeHtml(dict.dailyTopTodayBtn)}<\/button>
+      <button type="button" class="btn secondary dtb-btn${DAILY_TOP_DATE_MODE === "yesterday" ? " is-active" : ""}" data-mode="yesterday">${escapeHtml(dict.dailyTopYesterdayBtn)}<\/button>
+    <\/div>
+    <span class="dtb-meta">${escapeHtml(targetDate)} · ${escapeHtml(cls.name)}<\/span>
+  `;
+    bar.querySelectorAll(".dtb-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        DAILY_TOP_DATE_MODE = btn.dataset.mode === "yesterday" ? "yesterday" : "today";
+        renderAdventModal();
+      });
+    });
+    body.appendChild(bar);
+    const listWrap = document.createElement("div");
+    listWrap.className = "daily-top-list";
+    body.appendChild(listWrap);
+    if (typeof HOOKS.fetchDailyLeaderboard !== "function") {
+      listWrap.innerHTML = `<div class="lb-state"><p>${escapeHtml(dict.dailyTopOffline)}<\/p><\/div>`;
+      return;
+    }
+    listWrap.innerHTML = `<div class="lb-state"><p>${escapeHtml(dict.dailyTopLoading)}<\/p><\/div>`;
+    const seq = ++DAILY_TOP_REQ_SEQ;
+    void HOOKS.fetchDailyLeaderboard(targetDate).then((res) => {
+      if (seq !== DAILY_TOP_REQ_SEQ || !ADVENT_OPEN || ADVENT_TAB !== "daily_top") return;
+      if (!res || !res.ok) {
+        listWrap.innerHTML = `<div class="lb-state"><p>${escapeHtml(res?.error === "no_cloud" ? dict.dailyTopOffline : dict.dailyTopError)}<\/p><\/div>`;
+        return;
+      }
+      const entries = Array.isArray(res.entries) ? res.entries : [];
+      const loc = langLocale();
+      const ptsWord = tx("очк.", "lbPts");
+      listWrap.innerHTML = "";
+      if (res.me) {
+        const meBanner = document.createElement("div");
+        meBanner.className = "lb-me-banner";
+        meBanner.innerHTML = `<span>${tx("Твоё место: <strong>#{rank}<\/strong> <small>из {total}<\/small>", "lbYourRank", { rank: res.me.rank, total: res.total_players })}<\/span><span><strong>${Number(res.me.score || 0).toLocaleString(loc)}<\/strong> ${ptsWord}<\/span>`;
+        listWrap.appendChild(meBanner);
+      }
+      if (!entries.length) {
+        listWrap.innerHTML += `<div class="history-empty"><span class="history-empty-ico" aria-hidden="true">❄️<\/span><p>${escapeHtml(dict.dailyTopEmpty)}<\/p><\/div>`;
+        return;
+      }
+      for (const entry of entries) {
+        const rank = Number(entry.rank || 0);
+        const rowCls = CLASS_BY_ID[entry.class_id] || CLASS_BY_ID.adventurer;
+        const headSrc = CLASS_HEAD_ART[entry.class_id] || CLASS_HEAD_ART.adventurer;
+        const badgeGlyph = getCosmeticBadgeGlyph(entry.badge);
+        const titleLbl = getCosmeticTitleLabel(entry.title);
+        const card = document.createElement("article");
+        card.className = "history-record history-run-card lb-row" + (entry.is_me ? " is-me" : "");
+        card.innerHTML = `
+        <div class="hr-top">
+          <span class="hr-rank${rank >= 1 && rank <= 3 ? ` rank-${rank}` : ""}">${rank}<\/span>
+          <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy">
+          <div class="hr-title-col">
+            <div class="hr-name-row">
+              ${badgeGlyph ? `<span class="lb-cos-badge" aria-hidden="true">${badgeGlyph}<\/span>` : ""}
+              <h4>${escapeHtml(entry.display_name || tx("Пилот", "lbDefaultPilot"))}<\/h4>
+              ${entry.is_me ? `<span class="lb-you-tag">${tx("Ты", "lbYou")}<\/span>` : ""}
+              ${entry.won ? `<span class="hr-tag hr-tag-win">★ 100<\/span>` : ""}
+            <\/div>
+            ${titleLbl ? `<div class="lb-cos-title">«${escapeHtml(titleLbl)}»<\/div>` : ""}
+            <div class="hr-meta">${escapeHtml(rowCls.name)} · ${tx("Ход {turn}", "dailyTopTurn", { turn: Number(entry.turn || 1) })}<\/div>
+          <\/div>
+          <div class="hr-score"><strong>${Number(entry.score || 0).toLocaleString(loc)}<\/strong><span>${ptsWord}<\/span><\/div>
+        <\/div>
+      `;
+        listWrap.appendChild(card);
+      }
+    });
+  }
+  function findDayForCosmetic(cid) {
+    const cfg = ADVENT_DAYS_CONFIG.find((d) => d.unlocks.includes(cid));
+    return cfg ? cfg.day : 1;
+  }
+  function renderWardrobeTab(body) {
+    const dict = adventDict();
+    const cos = readCosmeticsState();
+    const unlockedSet = new Set(cos.unlocked);
+    const intro = document.createElement("p");
+    intro.className = "wardrobe-intro";
+    intro.textContent = dict.wardrobeIntro;
+    body.appendChild(intro);
+    const snowUnlocked = unlockedSet.has("snow_garage");
+    const snowCard = document.createElement("div");
+    snowCard.className = "wardrobe-section wardrobe-snow-card";
+    snowCard.innerHTML = `
+    <h4>❄️ ${escapeHtml(dict.wardrobeSnowSection)}<\/h4>
+    <label class="wardrobe-toggle-row${snowUnlocked ? "" : " is-locked"}">
+      <input type="checkbox" id="wardrobe-snow-toggle" ${cos.equipped.snow ? "checked" : ""} ${snowUnlocked ? "" : "disabled"}>
+      <div>
+        <strong>${escapeHtml(dict.wardrobeSnowLabel)}<\/strong>
+        <small>${escapeHtml(snowUnlocked ? dict.wardrobeSnowHint : dict.wardrobeSnowLocked)}<\/small>
+      <\/div>
+    <\/label>
+  `;
+    snowCard.querySelector("#wardrobe-snow-toggle")?.addEventListener("change", (e) => {
+      equipCosmetic("snow", Boolean(e.target.checked));
+    });
+    body.appendChild(snowCard);
+    const renderSlotSection = (title, slot, items) => {
+      const sec = document.createElement("div");
+      sec.className = "wardrobe-section";
+      sec.innerHTML = `<h4>${escapeHtml(title)}<\/h4><div class="wardrobe-grid"><\/div>`;
+      const grid = sec.querySelector(".wardrobe-grid");
+      const addOption = ({ id, label, swatch, glyph, locked, dayNum }) => {
+        const active = cos.equipped[slot] === id;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "wardrobe-item" + (active ? " is-equipped" : "") + (locked ? " is-locked" : "");
+        btn.disabled = locked;
+        btn.innerHTML = `
+        ${swatch ? `<span class="wi-swatch" style="background:${swatch}"><\/span>` : ""}
+        ${glyph ? `<span class="wi-glyph">${glyph}<\/span>` : ""}
+        <span class="wi-name">${escapeHtml(label)}<\/span>
+        <span class="wi-state">${escapeHtml(locked ? fmt(dict.wardrobeLockedDay, { day: dayNum }) : active ? dict.wardrobeEquipped : dict.wardrobeEquip)}<\/span>
+      `;
+        if (!locked) {
+          btn.addEventListener("click", () => {
+            equipCosmetic(slot, id);
+            renderAdventModal();
+          });
+        }
+        grid.appendChild(btn);
+      };
+      addOption({
+        id: "",
+        label: dict.wardrobeDefault,
+        swatch: slot === "ribbon" ? "linear-gradient(90deg,#6eeaff,#ffd660,#d482ff)" : slot === "frame" ? "linear-gradient(135deg,#7d8259,#2b4144)" : "",
+        glyph: slot === "badge" ? "—" : "",
+        locked: false,
+        dayNum: 0
+      });
+      for (const item of items) addOption(item);
+      body.appendChild(sec);
+    };
+    renderSlotSection(`✨ ${dict.wardrobeRibbonSection}`, "ribbon", Object.values(COSMETIC_RIBBONS).map((r) => ({
+      id: r.id,
+      label: dict.ribbons?.[r.id] || r.id,
+      swatch: r.swatch,
+      locked: !unlockedSet.has(r.id),
+      dayNum: findDayForCosmetic(r.id)
+    })));
+    renderSlotSection(`🖼️ ${dict.wardrobeFrameSection}`, "frame", Object.values(COSMETIC_FRAMES).map((f) => ({
+      id: f.id,
+      label: dict.frames?.[f.id] || f.id,
+      swatch: f.swatch,
+      locked: !unlockedSet.has(f.id),
+      dayNum: findDayForCosmetic(f.id)
+    })));
+    renderSlotSection(`🏅 ${dict.wardrobeBadgeSection}`, "badge", Object.values(COSMETIC_BADGES).map((b) => ({
+      id: b.id,
+      label: dict.badges?.[b.id] || b.id,
+      glyph: b.glyph,
+      locked: !unlockedSet.has(b.id),
+      dayNum: findDayForCosmetic(b.id)
+    })));
+    renderSlotSection(`🏷️ ${dict.wardrobeTitleSection}`, "title", COSMETIC_TITLES.map((tid) => ({
+      id: tid,
+      label: dict.titles?.[tid] || tid,
+      locked: !unlockedSet.has(tid),
+      dayNum: findDayForCosmetic(tid)
+    })));
+  }
+  function renderAdventModal() {
+    const modal = el("advent-modal");
+    const body = el("advent-body");
+    if (!modal || !body) return;
+    const dict = adventDict();
+    const titleEl = el("advent-modal-title");
+    if (titleEl) titleEl.textContent = dict.modalTitle;
+    const tabs = [
+      ["contract", dict.tabContract],
+      ["daily_top", dict.tabDailyTop],
+      ["wardrobe", dict.tabWardrobe]
+    ];
+    modal.querySelectorAll(".advent-tab").forEach((btn) => {
+      const id = btn.dataset.tab;
+      const pair = tabs.find((t) => t[0] === id);
+      if (pair) btn.textContent = pair[1];
+      btn.classList.toggle("is-active", id === ADVENT_TAB);
+      btn.setAttribute("aria-selected", id === ADVENT_TAB ? "true" : "false");
+    });
+    body.innerHTML = "";
+    if (ADVENT_TAB === "daily_top") renderDailyTopTab(body);
+    else if (ADVENT_TAB === "wardrobe") renderWardrobeTab(body);
+    else renderContractTab(body);
+  }
+  function openAdventModal(tab = "contract", dayNum = void 0) {
+    const modal = el("advent-modal");
+    if (!modal) return false;
+    ADVENT_TAB = ["contract", "daily_top", "wardrobe"].includes(tab) ? tab : "contract";
+    if (dayNum != null) {
+      ADVENT_SELECTED_DAY = Math.max(1, Math.min(ADVENT_TOTAL_DAYS, Number(dayNum) || 1));
+    } else {
+      const adv = readAdventState();
+      const maxDay = getMaxUnlockableAdventDay();
+      let pick = getTodayAdventDayNum() || maxDay;
+      for (let d = 1; d <= maxDay; d++) {
+        const rec = adv.days[String(d)];
+        if (rec && rec.completed && !rec.claimed) {
+          pick = d;
+          break;
+        }
+      }
+      ADVENT_SELECTED_DAY = pick;
+    }
+    const banner = el("advent-reward-banner");
+    if (banner) {
+      banner.hidden = true;
+      banner.innerHTML = "";
+    }
+    ADVENT_OPEN = true;
+    modal.classList.add("show");
+    renderAdventModal();
+    el("advent-close")?.focus?.({ preventScroll: true });
+    return true;
+  }
+  function closeAdventModal() {
+    const modal = el("advent-modal");
+    if (!ADVENT_OPEN && !modal?.classList.contains("show")) return false;
+    ADVENT_OPEN = false;
+    modal?.classList.remove("show");
+    updateAdventGarageBadge();
+    HOOKS.onClose?.();
+    return true;
+  }
+  function refreshAdventUiForLanguage() {
+    updateAdventGarageBadge();
+    if (ADVENT_OPEN) renderAdventModal();
+  }
+  function initAdventCosmetics() {
+    applyCosmeticsToDom();
+    updateAdventGarageBadge();
+    el("picker-advent")?.addEventListener("click", () => openAdventModal("contract"));
+    el("advent-close")?.addEventListener("click", () => closeAdventModal());
+    el("advent-modal")?.addEventListener("click", (e) => {
+      if (e.target === el("advent-modal")) closeAdventModal();
+    });
+    el("advent-modal")?.querySelectorAll(".advent-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ADVENT_TAB = btn.dataset.tab || "contract";
+        renderAdventModal();
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && ADVENT_OPEN) {
+        e.preventDefault();
+        closeAdventModal();
+      }
+    });
+    document.addEventListener("visibilitychange", () => syncGarageSnow());
+  }
+
   // miniapp_preview/src/init_onboarding.js
   var GAME_SETTINGS = null;
   var SETTINGS_OUTSIDE = null;
@@ -11536,6 +13247,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     applyAndroidOtaState();
     syncFeedbackPlaceholders();
     refreshStoryUiForLanguage();
+    refreshAdventUiForLanguage();
     syncTelegramChrome();
   }
   function initFeedbackModal() {
@@ -11975,6 +13687,18 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
         }
       });
     }
+    registerAdventHooks({
+      startDailyGame: (contract) => newGame(contract.seed, contract),
+      syncCloud: () => scheduleCloudProfileSync(),
+      submitDailyCloud: (payload) => submitDailyRunToCloud(payload),
+      fetchDailyLeaderboard: (dateStr) => fetchDailyLeaderboard(dateStr),
+      refreshGarageCards: () => {
+        if (pickerOpen) renderClassPicker();
+      },
+      flash,
+      onClose: () => syncGarageSnow()
+    });
+    initAdventCosmetics();
     showClassPicker();
     initUpdateNotice();
     initStoryLore();
@@ -12390,7 +14114,14 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     showCapsuleReveal,
     cycleGarageComms: () => renderGarageComms({ forceRandom: true }),
     getStoryState: getStoryStateSnapshot,
-    suppressAutoStoryIntro
+    suppressAutoStoryIntro,
+    openAdventModal,
+    closeAdventModal,
+    getDailyContract,
+    readCosmeticsState,
+    readAdventState,
+    claimAdventDay,
+    equipCosmetic
   };
   function bootRaidApp() {
     window.RAID = _RAID_PUBLIC_API;
@@ -12894,6 +14625,11 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       storyNote.appendChild(storyImg);
       storyNote.appendChild(storyText);
       body.appendChild(storyNote);
+      if (S.dailyContract) {
+        const dailyRes = onDailyRunFinished(S);
+        const dailyCard = buildGameoverDailyCard(dailyRes);
+        if (dailyCard) body.appendChild(dailyCard);
+      }
       const actions = document.createElement("div");
       actions.className = "gameover-actions";
       const picker = document.createElement("button");
@@ -12965,8 +14701,11 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       restart.id = "gameover-restart";
       restart.className = "btn secondary";
       restart.textContent = tx("↻ Ещё раз", "gameoverAgain");
+      const dailyRetry = S.dailyContract ? { ...S.dailyContract } : null;
       bindReadOnlyDismiss(restart, () => {
-        if (current()) requestNewGame();
+        if (!current()) return;
+        if (dailyRetry) newGame(dailyRetry.seed, dailyRetry);
+        else requestNewGame();
       });
       body.appendChild(history);
       body.appendChild(achievements);
@@ -15229,6 +16968,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     if (card) card.scrollTop = 0;
     syncIntroMusic();
     renderGarageComms();
+    updateAdventGarageBadge();
+    syncGarageSnow();
     maybeShowCapsuleReveal();
     maybeShowStoryIntro();
     return true;
@@ -15237,6 +16978,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     if (!pickerOpen) return;
     const targetMode = mode ? normalizeRunMode(mode) : el("picker-resume")?.dataset?.resumeMode || null;
     if (!S || S.over) {
+      stopGarageSnow();
       resumeSavedRun(targetMode);
       return;
     }
@@ -15246,6 +16988,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
         return;
       }
       saveRun();
+      stopGarageSnow();
       resumeSavedRun(targetMode);
       return;
     }
@@ -15256,6 +16999,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     closeClassEditor(false);
     pickerOpen = false;
     el("class-picker").classList.remove("show");
+    stopGarageSnow();
     syncIntroMusic();
     el("menu-btn")?.focus();
   }
@@ -15387,6 +17131,10 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       closeUpdateNotice();
       return;
     }
+    if (isAdventModalOpen()) {
+      closeAdventModal();
+      return;
+    }
     if (STORY_JOURNAL_OPEN) {
       closeStoryJournal();
       return;
@@ -15429,6 +17177,10 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
   function handleAndroidBack() {
     if (isFeedbackModalOpen()) {
       closeFeedbackModal();
+      return true;
+    }
+    if (isAdventModalOpen()) {
+      closeAdventModal();
       return true;
     }
     if (UPDATES_OPEN || STORY_JOURNAL_OPEN || STORY_CAPSULE_OPEN || STORY_INTRO_OPEN || GAME_SETTINGS || RETUNE_DRAFT || telegramLayer("exit-modal") || telegramLayer("restart-modal") || telegramLayer("beginner-guide") || telegramLayer("help-modal") || HISTORY_OPEN || classEditor || telegramLayer("menu-modal") || isReadOnlyModal(S?.pendingModal) || finishedRunView()) {
@@ -16962,8 +18714,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     return start + '<circle cx="24" cy="24" r="17" fill="#607c73"/><path d="m14 19 7 2-3 7-6-2m22-7-7 2 3 7 6-2M20 34h8" stroke="#142826" stroke-width="3" fill="none"/>' + end;
   }
   var ORB_ELEMENT_ORDER = ["fire", "air", "earth", "water"];
-  var PHYLACTERY_IMAGE = "miniapp_preview/assets/lich_phylactery.webp?v=7502e1740c12";
-  var TROPHY_IMAGE = "miniapp_preview/assets/raid_trophy.webp?v=7502e1740c12";
+  var PHYLACTERY_IMAGE = "miniapp_preview/assets/lich_phylactery.webp?v=07edc6327972";
+  var TROPHY_IMAGE = "miniapp_preview/assets/raid_trophy.webp?v=07edc6327972";
   var ORB_ELEMENT_LOOKS = [
     { state: "fire", rgb: "249 111 65", light: "#ffd9a4", mid: "#a4492c", dark: "#361b22" },
     { state: "gas", rgb: "177 222 241", light: "#e8faff", mid: "#537c91", dark: "#172b42" },
@@ -17243,6 +18995,11 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     if (hasMana) return "mana";
     if (hasPotion) return "potion";
     return "prism";
+  }
+  function resolveChainEnergyPalette(cells, runeActive = false) {
+    const custom = typeof getEquippedRibbonPalette === "function" ? getEquippedRibbonPalette() : null;
+    if (custom && custom.length) return custom;
+    return CHAIN_ENERGY_PALETTES[chainPaletteKey(cells, runeActive)] || CHAIN_ENERGY_PALETTES.prism;
   }
   function samplePaletteRgb(colors, u) {
     const arr = colors && colors.length ? colors : CHAIN_ENERGY_PALETTES.prism;
@@ -17685,7 +19442,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     }
     if (total < 2) return;
     const cells = indices.map((i) => S.board[i]).filter(Boolean);
-    const colors = CHAIN_ENERGY_PALETTES[chainPaletteKey(cells, !!S.runeActive)] || CHAIN_ENERGY_PALETTES.prism;
+    const colors = resolveChainEnergyPalette(cells, !!S.runeActive);
     BOARD_FX.items = BOARD_FX.items.filter((item) => item.kind !== "surge");
     BOARD_FX.items.push({ kind: "surge", pts, segs, total, colors, rgb: parseOrbRgb(surgeRgb), start: performance.now(), dur: 405 });
     startBoardFxLoop();
@@ -17988,10 +19745,10 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     const corePopDur = 115;
     const delays = new Map(ordered.map((key, index) => [key, index * step]));
     const orderIdx = new Map(ordered.map((key, index) => [key, index]));
-    const chainColors = ordered.length ? CHAIN_ENERGY_PALETTES[chainPaletteKey(ordered.map((k) => {
+    const chainColors = ordered.length ? resolveChainEnergyPalette(ordered.map((k) => {
       const node = previous.get(k)?.node;
       return node ? { type: node.dataset.type, acid: node.classList.contains("acid"), mana: node.classList.contains("mana"), phylactery: node.classList.contains("phylactery") } : null;
-    }).filter(Boolean), !!S.runeActive)] || CHAIN_ENERGY_PALETTES.prism : CHAIN_ENERGY_PALETTES.prism;
+    }).filter(Boolean), !!S.runeActive) : getEquippedRibbonPalette() || CHAIN_ENERGY_PALETTES.prism;
     const colFallDelay = Array(COLS).fill(null);
     const chainIntensity = ordered.length >= 8 ? 1.38 : ordered.length >= 5 ? 1.2 : 1.04;
     const dense = removed.length >= 12;
@@ -18527,9 +20284,11 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     grad.setAttribute("y1", gy1.toFixed(1));
     grad.setAttribute("x2", gx2.toFixed(1));
     grad.setAttribute("y2", gy2.toFixed(1));
-    if (svg._gradKind !== kind) {
-      svg._gradKind = kind;
-      const palette = CHAIN_ENERGY_PALETTES[kind] || CHAIN_ENERGY_PALETTES.prism;
+    const customPalette = typeof getEquippedRibbonPalette === "function" ? getEquippedRibbonPalette() : null;
+    const gradSig = customPalette ? `custom:${customPalette[0].join(",")}:${customPalette[1]?.join(",") || ""}` : kind;
+    if (svg._gradKind !== gradSig) {
+      svg._gradKind = gradSig;
+      const palette = customPalette || CHAIN_ENERGY_PALETTES[kind] || CHAIN_ENERGY_PALETTES.prism;
       const stops = grad.children;
       for (let i = 0; i < stops.length; i++) {
         const c = palette[Math.min(palette.length - 1, i)];
@@ -18576,7 +20335,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
   }
 
   // miniapp_preview/src/skills_flow.js
-  function fmt(n) {
+  function fmt2(n) {
     return String(Math.max(0, Math.round(n)));
   }
   function perShield() {
@@ -18637,11 +20396,11 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     if (g) g.style.height = goldPct + "%";
     const u = el("upgrade-bar");
     if (u) u.style.height = upPct + "%";
-    if (el("hp-text")) el("hp-text").textContent = `${fmt(h.hp)} / ${fmt(h.maxHp)}`;
-    if (el("armor-text")) el("armor-text").textContent = `${fmt(h.armor)} / ${fmt(h.maxArmor)}`;
-    if (el("xp-text")) el("xp-text").textContent = `${fmt(h.xp)}/${fmt(h.xpNext)}`;
-    if (el("gold-text")) el("gold-text").textContent = `${fmt(h.gold)}/${GOLD_BOX_MAX}`;
-    if (el("upgrade-text")) el("upgrade-text").textContent = `${fmt(S.upgradeBar)}/${UPGRADE_BAR_MAX}`;
+    if (el("hp-text")) el("hp-text").textContent = `${fmt2(h.hp)} / ${fmt2(h.maxHp)}`;
+    if (el("armor-text")) el("armor-text").textContent = `${fmt2(h.armor)} / ${fmt2(h.maxArmor)}`;
+    if (el("xp-text")) el("xp-text").textContent = `${fmt2(h.xp)}/${fmt2(h.xpNext)}`;
+    if (el("gold-text")) el("gold-text").textContent = `${fmt2(h.gold)}/${GOLD_BOX_MAX}`;
+    if (el("upgrade-text")) el("upgrade-text").textContent = `${fmt2(S.upgradeBar)}/${UPGRADE_BAR_MAX}`;
     const upIconHost = el("hud-upgrade-icon");
     if (upIconHost && !upIconHost.firstElementChild) upIconHost.innerHTML = raidModuleIcon("enchant");
     const hpSlot = el("hud-hp");
@@ -18670,23 +20429,23 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       const shieldItem = S.equipment?.find((entry) => entry.slot === "shield");
       armorSlot.title = tx("{name} · броня {cur} / {max}", "hudArmorTitle", {
         name: shieldItem ? localizedItemName(shieldItem) : tx("Щит", "hudArmorDefault"),
-        cur: fmt(h.armor),
-        max: fmt(h.maxArmor)
+        cur: fmt2(h.armor),
+        max: fmt2(h.maxArmor)
       });
     }
     const weapon = h.weaponDamage * (S.swordBoost > 0 ? 2 : 1);
     const baseDmg = baseDamage();
     const weaponVal = el("hud-weapon-val");
     if (weaponVal) {
-      weaponVal.textContent = fmt(weapon);
+      weaponVal.textContent = fmt2(weapon);
       weaponVal.classList.toggle("boosted", S.swordBoost > 0);
     }
-    if (el("hud-weapon-base")) el("hud-weapon-base").textContent = tx("+{val} база", "hudWeaponBase", { val: fmt(baseDmg) });
+    if (el("hud-weapon-base")) el("hud-weapon-base").textContent = tx("+{val} база", "hudWeaponBase", { val: fmt2(baseDmg) });
     const weaponItem = S.equipment?.find((entry) => entry.slot === "weapon");
     const dmgTitle = tx("{name} · Урон цепочки: база {base} + {weapon} за каждый меч; защита врага поглощает урон до HP.", "hudWeaponTitle", {
       name: weaponItem ? localizedItemName(weaponItem) : tx("Оружие", "hudWeaponDefault"),
-      base: fmt(baseDmg),
-      weapon: fmt(weapon)
+      base: fmt2(baseDmg),
+      weapon: fmt2(weapon)
     }) + (ELEMENTAL_COMBAT ? tx(" База нейтральна; вклад каждого меча/стрелы ×1,25 / ×1 / ×0,75 по стихии цели.", "hudWeaponTitleElem") : "") + (runPilotAffinity()?.element ? " " + pilotAffinityDescription() : "");
     const weaponSlot = el("hud-weapon");
     if (weaponSlot) {
@@ -18727,7 +20486,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     };
     const damageLabel = el("dmg-text");
     if (damageLabel) {
-      damageLabel.textContent = tx("Меч {weapon} · база {base}", "hudDmgSr", { weapon: fmt(weapon), base: fmt(baseDmg) });
+      damageLabel.textContent = tx("Меч {weapon} · база {base}", "hudDmgSr", { weapon: fmt2(weapon), base: fmt2(baseDmg) });
       damageLabel.title = dmgTitle;
     }
     if (el("turn-text")) el("turn-text").textContent = S.mode === "sprint" ? tx("ХОД {turn}/100", "hudTurnSprint", { turn: S.turn }) : tx("ХОД {turn}", "hudTurnClassic", { turn: S.turn });
@@ -18819,37 +20578,42 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     const wrap = el("log");
     if (wrap && !wrap.hidden) wrap.innerHTML = S.log.map((m) => `<div>${m}<\/div>`).join("");
   }
-  function newGame(seed) {
+  function newGame(seed, dailyContract = null) {
     if (UPDATES_OPEN) return false;
-    const affinity = NEW_RUN_REQUEST?.classId === getSelectedClassId() ? NEW_RUN_REQUEST.affinity : preparedPilotAffinity(getSelectedClassId());
+    const isDaily = !!(dailyContract && typeof dailyContract === "object" && dailyContract.date);
+    const affinity = isDaily ? null : NEW_RUN_REQUEST?.classId === getSelectedClassId() ? NEW_RUN_REQUEST.affinity : preparedPilotAffinity(getSelectedClassId());
     pickerAffinities.clear();
     for (const input of qsa("select.picker-affinity")) input.value = "";
     closeGameSettings(false);
     closeRetune(false);
-    const nextMode = normalizeRunMode(el("mode-select")?.value || "classic");
-    if (S && !S.over && normalizeRunMode(S.mode) !== nextMode) saveRun();
-    const runSeed = Number.isFinite(Number(seed)) ? Number(seed) >>> 0 : Math.floor(Date.now() / 1e3) >>> 0;
+    const nextMode = isDaily ? "sprint" : normalizeRunMode(el("mode-select")?.value || "classic");
+    if (S && !S.over && !S.dailyContract && normalizeRunMode(S.mode) !== nextMode) saveRun();
+    const effectiveSeed = isDaily ? dailyContract.seed : seed;
+    const runSeed = Number.isFinite(Number(effectiveSeed)) ? Number(effectiveSeed) >>> 0 : Math.floor(Date.now() / 1e3) >>> 0;
     if (hasPendingProgress()) retryRunHistory();
     inc_RUN_ID();
     resetOrbPresentation();
     clearFloatEffects();
     stopMaterialAudio();
+    stopGarageSnow();
     set_SAVE_CONFLICT(false);
     set_NEW_RUN_REQUEST(null);
     set_FINISHED_RECORD(null);
     cancelTelegramExit(false);
-    set_ACTIVE_SAVE_MODE(nextMode);
-    try {
-      MODE_BASES[nextMode] = profileStorage.getItem(runSaveKeyForMode(nextMode));
-    } catch (e) {
-      MODE_BASES[nextMode] = void 0;
+    if (!isDaily) {
+      set_ACTIVE_SAVE_MODE(nextMode);
+      try {
+        MODE_BASES[nextMode] = profileStorage.getItem(runSaveKeyForMode(nextMode));
+      } catch (e) {
+        MODE_BASES[nextMode] = void 0;
+      }
+      set_RUN_SAVE_BASE(MODE_BASES[nextMode]);
     }
-    set_RUN_SAVE_BASE(MODE_BASES[nextMode]);
     clearTimeout(SAVE_TIMER);
     set_SAVE_TIMER(null);
     closeRunHistory();
     stopGuideLoop();
-    for (const id of ["restart-modal", "menu-modal", "help-modal", "beginner-guide"]) el(id)?.classList.remove("show");
+    for (const id of ["restart-modal", "menu-modal", "help-modal", "beginner-guide", "advent-modal"]) el(id)?.classList.remove("show");
     set_activeDrag(false);
     window.removeEventListener?.("pointermove", onPointerMove);
     closeClassEditor(false);
@@ -18869,10 +20633,12 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     set_SCROLL_LABEL_TIMER(null);
     set_S(newGameState());
     S.historyId = newHistoryId();
+    if (isDaily) S.dailyContract = Object.freeze({ ...dailyContract });
     set_ELEMENTAL_COMBAT(null);
     if (S.classConfig?.replacements) S.classConfig.replacements = S.classConfig.replacements.map((id) => id === "retune" ? null : id);
-    set_RUN_REGION(RAID_REGION);
-    applyRaidRegion(RAID_REGION);
+    const activeRegion = isDaily && RAID_REGIONS[dailyContract.region] ? dailyContract.region : RAID_REGION;
+    set_RUN_REGION(activeRegion);
+    applyRaidRegion(activeRegion);
     if (previousLabel) S.scrollLeechLabel = { ...previousLabel, active: false, inFlight: false };
     S.trophyRemaining = remaining;
     saveTrophyRemaining();
@@ -18882,31 +20648,38 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     S.rngSeeds = Array.from(RNG_SEEDS);
     set_SKULL_UID(1);
     SKULL_IMAGES.clear();
-    const diffEl = qs("#difficulty-select");
-    const modeEl = qs("#mode-select");
-    const rawMode = modeEl && modeEl.value || (() => {
+    if (isDaily) {
+      S.mode = "sprint";
+      S.difficulty = 1;
+      S.classId = CLASS_BY_ID[dailyContract.classId] ? dailyContract.classId : "adventurer";
+      S.classConfig = defaultClassConfig(S.classId);
+    } else {
+      const diffEl = qs("#difficulty-select");
+      const modeEl = qs("#mode-select");
+      const rawMode = modeEl && modeEl.value || (() => {
+        try {
+          return profileStorage.getItem("raid:mode") || "classic";
+        } catch (e) {
+          return "classic";
+        }
+      })();
+      S.mode = normaliseRaidMode(rawMode);
+      S.difficulty = S.mode === "pretzel" ? 1 : Number(diffEl && diffEl.value || (() => {
+        try {
+          return profileStorage.getItem("raid:difficulty") || "1";
+        } catch (e) {
+          return "1";
+        }
+      })());
+      S.difficulty = Math.max(0, Math.min(3, Number.isFinite(S.difficulty) ? S.difficulty : 1));
       try {
-        return profileStorage.getItem("raid:mode") || "classic";
+        profileStorage.setItem("raid:mode", S.mode);
+        if (S.mode !== "pretzel") profileStorage.setItem("raid:difficulty", String(S.difficulty));
       } catch (e) {
-        return "classic";
       }
-    })();
-    S.mode = normaliseRaidMode(rawMode);
-    S.difficulty = S.mode === "pretzel" ? 1 : Number(diffEl && diffEl.value || (() => {
-      try {
-        return profileStorage.getItem("raid:difficulty") || "1";
-      } catch (e) {
-        return "1";
-      }
-    })());
-    S.difficulty = Math.max(0, Math.min(3, Number.isFinite(S.difficulty) ? S.difficulty : 1));
-    try {
-      profileStorage.setItem("raid:mode", S.mode);
-      if (S.mode !== "pretzel") profileStorage.setItem("raid:difficulty", String(S.difficulty));
-    } catch (e) {
+      S.classId = getSelectedClassId();
+      S.classConfig = getClassConfig(S.classId);
     }
-    S.classId = getSelectedClassId();
-    S.classConfig = getClassConfig(S.classId);
     for (const key of ["perks", "flaws", "replacements"]) Object.freeze(S.classConfig[key]);
     Object.freeze(S.classConfig);
     syncClassAchievements();
@@ -18948,8 +20721,10 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     recordStoryRegionVisited(RAID_REGION, S.difficulty);
     syncIntroMusic();
     if (saveRun()) saveRaidAppearance();
-    if (seed === void 0 && shouldAutoShowBeginnerGuide()) {
+    if (!isDaily && seed === void 0 && shouldAutoShowBeginnerGuide()) {
       openBeginnerGuide({ scene: 0, autoFirstRun: true });
+    } else if (isDaily) {
+      flash(tx("❄️ Контракт дня ({date}): продержись 50+ ходов ради подарка Адвента или пройди 100 ходов за ★ и Топ!", "flashDailyStart", { date: dailyContract.date }));
     } else if (S.mode === "sprint") {
       flash(tx("⚡ Спринт: продержись 100 ходов до победы! Ресурсы ×2, навыки сразу 5 ур.", "flashSprintStart"));
     } else if (S.mode === "pretzel") {
@@ -20328,6 +22103,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       achievements_progress: { ...data.achievements?.progress || {} },
       classes_stats: data.classes || {},
       active_runs: collectLocalActiveRuns(activeRunsOnlyMode),
+      cosmetics: readCosmeticsState(),
+      advent: readAdventState(),
       client_updated_at: Date.now()
     };
     if (backfillRuns.length) payload.backfill_runs = backfillRuns.slice(0, 60);
@@ -20490,6 +22267,9 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       }
     }
     if (profile.active_runs && mergeCloudActiveRunsIntoLocal(profile.active_runs)) {
+      changed = true;
+    }
+    if ((profile.cosmetics || profile.advent) && mergeCloudCosmeticsAndAdvent(profile.cosmetics, profile.advent)) {
       changed = true;
     }
     if (changed) {
@@ -21024,6 +22804,25 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     }
     return res;
   }
+  var DAILY_LEADERBOARD_CACHE = /* @__PURE__ */ new Map();
+  async function submitDailyRunToCloud(payload) {
+    if (!resolveCloudApiUrl() || !hasCloudAuth()) return { ok: false, error: "no_cloud" };
+    const res = await cloudFetchJson("/api/raid/daily/submit", { method: "POST", body: payload });
+    if (res.ok && payload?.daily_date) DAILY_LEADERBOARD_CACHE.delete(payload.daily_date);
+    return res;
+  }
+  async function fetchDailyLeaderboard(dateStr, { force = false } = {}) {
+    if (!resolveCloudApiUrl()) return { ok: false, error: "no_cloud" };
+    const key = String(dateStr || "");
+    const cached = !force ? DAILY_LEADERBOARD_CACHE.get(key) : null;
+    if (cached && Date.now() - cached.fetchedAt < CLOUD_LEADERBOARD_TTL_MS) return cached.data;
+    const res = await cloudFetchJson(`/api/raid/daily/leaderboard?date=${encodeURIComponent(key)}&limit=50`, {
+      method: "GET",
+      authRequired: false
+    });
+    if (res.ok) DAILY_LEADERBOARD_CACHE.set(key, { data: res, fetchedAt: Date.now() });
+    return res;
+  }
   function renderLeaderboardPayload(body, cat, data) {
     if (!body) return;
     body.innerHTML = "";
@@ -21070,6 +22869,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
         entry.is_me ? `<span class="lb-you-tag">${tx("Ты", "lbYou")}<\/span>` : "",
         entry.won ? `<span class="hr-tag hr-tag-win">${tx("Победа", "lbWin")}<\/span>` : ""
       ].filter(Boolean).join("");
+      const cosBadge = getCosmeticBadgeGlyph(entry.badge);
+      const cosTitle = getCosmeticTitleLabel(entry.title);
       card.className = "history-record history-run-card lb-row" + (entry.is_me ? " is-me" : "");
       card.dataset.rank = String(rank);
       card.innerHTML = `
@@ -21077,7 +22878,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
         <span class="hr-rank${rankClass}">${rank}<\/span>
         <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy">
         <div class="hr-title-col">
-          <div class="hr-name-row"><h4>${escapeCloudHtml(entry.display_name || tx("Пилот", "lbDefaultPilot"))}<\/h4>${badges}<\/div>
+          <div class="hr-name-row">${cosBadge ? `<span class="lb-cos-badge" aria-hidden="true">${cosBadge}<\/span>` : ""}<h4>${escapeCloudHtml(entry.display_name || tx("Пилот", "lbDefaultPilot"))}<\/h4>${badges}<\/div>
+          ${cosTitle ? `<div class="lb-cos-title">«${escapeCloudHtml(cosTitle)}»<\/div>` : ""}
           <div class="hr-meta">${tx("{cls} · Ход {turn}{diff}", "lbMetaTurn", { cls: escapeCloudHtml(cls.name), turn: Number(entry.turn || 1), diff: diffTag })}<\/div>
         <\/div>
         <div class="hr-score"><strong>${Number(entry.score || 0).toLocaleString(loc)}<\/strong><span>${ptsWord}<\/span><\/div>
@@ -21941,6 +23743,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     return !invalidRequested || !!SAVED_RUN;
   }
   function ownsRunSlot(mode = S?.mode || ACTIVE_SAVE_MODE) {
+    if (S?.dailyContract) return true;
     if (SAVE_CONFLICT) return false;
     const m = normalizeRunMode(mode);
     const key = runSaveKeyForMode(m);
@@ -21965,7 +23768,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     }, 0);
   }
   function saveRun() {
-    if (!S || RESOURCE_BATCH || DRAINING_ARRIVALS || S.resolving && !AFTER_ARRIVALS && !SCHEDULED_STEP && !S.over) return false;
+    if (!S || S.dailyContract || RESOURCE_BATCH || DRAINING_ARRIVALS || S.resolving && !AFTER_ARRIVALS && !SCHEDULED_STEP && !S.over) return false;
     const m = normalizeRunMode(S.mode);
     const key = runSaveKeyForMode(m);
     if (!ownsRunSlot(m)) return false;
@@ -24054,7 +25857,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       color: "#ffd97a",
       desc: "+1 к базовому урону и +5% к шансу бонусного опыта — сила есть, и опыт подтянется",
       effects: () => [
-        tx("Базовый урон: {from} >> {to}", "statEffectBaseDmg", { from: fmt(baseDamage()), to: fmt(baseDamage() + 1) }),
+        tx("Базовый урон: {from} >> {to}", "statEffectBaseDmg", { from: fmt2(baseDamage()), to: fmt2(baseDamage() + 1) }),
         tx("Шанс бонуса опыта: {from}% >> {to}%", "statEffectBonusXp", { from: bonusPct("xp"), to: bonusPct("xp", 5) })
       ],
       apply: () => S.hero.stats.strength++
@@ -24067,7 +25870,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       color: "#b8a8ff",
       desc: "+1 к броне за щит и +5% к шансу бонусного щита — ловишь удары как профи",
       effects: () => [
-        tx("Броня за щит: {from} >> {to}", "statEffectArmorShield", { from: fmt(perShield()), to: fmt(perShield() + 1) }),
+        tx("Броня за щит: {from} >> {to}", "statEffectArmorShield", { from: fmt2(perShield()), to: fmt2(perShield() + 1) }),
         tx("Шанс бонуса щита: {from}% >> {to}%", "statEffectBonusShield", { from: bonusPct("shield"), to: bonusPct("shield", 5) })
       ],
       apply: () => S.hero.stats.dexterity++
@@ -24082,7 +25885,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
         return S.mode === "pretzel" ? "+5% к шансу бонусных зелий (в «Кренделе» HP держится на 100)" : "+5 к макс. HP и +5% к шансу бонусных зелий — крепче нервы, толще шкура";
       },
       effects: () => [
-        tx("Макс. HP: {from} >> {to}", "statEffectMaxHp", { from: fmt(S.hero.maxHp), to: fmt(S.hero.maxHp + (S.mode === "pretzel" ? 0 : 5)) }),
+        tx("Макс. HP: {from} >> {to}", "statEffectMaxHp", { from: fmt2(S.hero.maxHp), to: fmt2(S.hero.maxHp + (S.mode === "pretzel" ? 0 : 5)) }),
         tx("Шанс бонуса зелья: {from}% >> {to}%", "statEffectBonusPotion", { from: bonusPct("potion"), to: bonusPct("potion", 5) })
       ],
       apply: () => {
@@ -24101,7 +25904,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       color: "#ffd94a",
       desc: "+1 к лечению за зелье и +5% к шансу бонусных монет — звон в кармане и бодрость в теле",
       effects: () => [
-        tx("Лечение за зелье: {from} >> {to}", "statEffectHealPotion", { from: fmt(HEAL_PER_POTION + S.hero.stats.luck), to: fmt(HEAL_PER_POTION + S.hero.stats.luck + 1) }),
+        tx("Лечение за зелье: {from} >> {to}", "statEffectHealPotion", { from: fmt2(HEAL_PER_POTION + S.hero.stats.luck), to: fmt2(HEAL_PER_POTION + S.hero.stats.luck + 1) }),
         tx("Шанс бонусной монеты: {from}% >> {to}%", "statEffectBonusCoin", { from: bonusPct("coin"), to: bonusPct("coin", 5) })
       ],
       apply: () => S.hero.stats.luck++
@@ -24127,7 +25930,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       chip: "+ЗДР",
       color: "#ffb0b0",
       desc: "+10 к макс. HP (двойная порция Живучести, без лишних разговоров)",
-      effects: () => [tx("Макс. HP: {from} >> {to}", "statEffectMaxHp", { from: fmt(S.hero.maxHp), to: fmt(S.hero.maxHp + 10) })],
+      effects: () => [tx("Макс. HP: {from} >> {to}", "statEffectMaxHp", { from: fmt2(S.hero.maxHp), to: fmt2(S.hero.maxHp + 10) })],
       apply: () => {
         if (S.mode === "pretzel") return;
         S.hero.maxHp += 10;
@@ -24142,7 +25945,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       color: "#ff8a7a",
       desc: "+2 к базовому урону — бьёшь заметно весомее",
       effects: () => [
-        tx("Базовый урон: {from} >> {to}", "statEffectBaseDmg", { from: fmt(baseDamage()), to: fmt(baseDamage() + 2) })
+        tx("Базовый урон: {from} >> {to}", "statEffectBaseDmg", { from: fmt2(baseDamage()), to: fmt2(baseDamage() + 2) })
       ],
       apply: () => S.hero.stats.damage++
     },
@@ -24155,7 +25958,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       color: "#a8c8ff",
       desc: "+2 к броне за каждый щит — латы чинятся вдвое бодрее",
       effects: () => [
-        tx("Броня за щит: {from} >> {to}", "statEffectArmorShield", { from: fmt(perShield()), to: fmt(perShield() + 2) })
+        tx("Броня за щит: {from} >> {to}", "statEffectArmorShield", { from: fmt2(perShield()), to: fmt2(perShield() + 2) })
       ],
       apply: () => S.hero.stats.defense++
     }
@@ -24209,10 +26012,10 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       text: leechMax ? tx("🩸 Вампиризм {pct}% · МАКС", "fxVampMax", { pct: leechPct }) : tx("🩸 Вампиризм {pct}%/25%", "fxVamp", { pct: leechPct }),
       capped: leechMax
     });
-    if (S.weaponPoison > 0) activeEffects.push({ text: tx("☠ Яд +{val}", "fxPoison", { val: fmt(S.weaponPoison) }), capped: false });
-    if (S.blunt > 0) activeEffects.push({ text: tx("🚫 −{val} атк.", "fxBlunt", { val: fmt(S.blunt) }), capped: false });
-    if (S.quicken > 0) activeEffects.push({ text: tx("⏱ −{val} КД · МАКС", "fxQuicken", { val: fmt(S.quicken) }), capped: true });
-    if (S.spikes > 0) activeEffects.push({ text: tx("🗡 Шипы {val}", "fxSpikes", { val: fmt(S.spikes) }), capped: false });
+    if (S.weaponPoison > 0) activeEffects.push({ text: tx("☠ Яд +{val}", "fxPoison", { val: fmt2(S.weaponPoison) }), capped: false });
+    if (S.blunt > 0) activeEffects.push({ text: tx("🚫 −{val} атк.", "fxBlunt", { val: fmt2(S.blunt) }), capped: false });
+    if (S.quicken > 0) activeEffects.push({ text: tx("⏱ −{val} КД · МАКС", "fxQuicken", { val: fmt2(S.quicken) }), capped: true });
+    if (S.spikes > 0) activeEffects.push({ text: tx("🗡 Шипы {val}", "fxSpikes", { val: fmt2(S.spikes) }), capped: false });
     const effectsHtml = activeEffects.length ? activeEffects.map((fx) => `<span class="stats-fx-chip${fx.capped ? " is-capped" : ""}">${esc(fx.text)}<\/span>`).join("") : `<span class="stats-fx-empty">${esc(tx("Пока нет", "fxEmpty"))}<\/span>`;
     const gearHtml = gear.map((it) => {
       const keys = ITEM_KEYS.filter((key) => itemValue(it, key) > 0);
@@ -24223,7 +26026,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       }).join("") : `<span class="gear-chip is-empty">${esc(tx("без бонусов", "noBonuses"))}<\/span>`;
       return `<article class="gear-card"><div class="gear-icon">${raidItemIcon(it.slot, it)}<\/div><div class="gear-main"><div class="gear-head"><span class="gear-slot">${esc(localizedSlotName(it.slot, it.slotName))}<\/span><b class="gear-name">${esc(localizedItemName(it))}<\/b><\/div><div class="gear-chips">${chips}<\/div><\/div><\/article>`;
     }).join("");
-    panel.innerHTML = `<div class="stats-tabs" role="tablist" aria-label="${esc(tx("Разделы свойств", "statsTabsAria"))}"><button type="button" class="stats-tab" role="tab" data-stats-tab="params" aria-selected="true">${esc(tx("📊 Параметры", "statsTabParams"))}<\/button><button type="button" class="stats-tab" role="tab" data-stats-tab="gear" aria-selected="false">${esc(tx("🛡 Снаряжение ({n})", "statsTabGear", { n: gear.length }))}<\/button><\/div><div class="stats-pane" data-stats-pane="params"><div class="stats-pilot-card"><img class="stats-pilot-img" src="${pilotArtPath(race)}" alt="" draggable="false"><div class="stats-pilot-info"><div class="stats-pilot-row"><span class="stats-pilot-label">${esc(tx("Пилот", "statsPilotLabel"))}<\/span><b>${esc(pilot.name)}<\/b><\/div><p class="stats-pilot-desc">${esc(pilot.desc)}<\/p><div class="stats-traits"><span class="stats-trait-chip is-perk"><b>${esc(tx("Пассивы меха:", "statsPerksLabel"))}<\/b> ${esc(perksText)}<\/span><span class="stats-trait-chip is-flaw"><b>${esc(tx("Изъяны меха:", "statsFlawsLabel"))}<\/b> ${esc(flawsText)}<\/span>` + (runPilotAffinity() ? `<span class="stats-trait-chip"><b>${esc(tx("Склонность:", "statsAffinityLabel"))}<\/b> ${esc(pilotAffinityDescription())}<\/span>` : "") + `<\/div><\/div><\/div><div class="stats-section-label">${esc(tx("Отдача 1 плитки", "statsYieldHeading"))}<\/div><div class="stats-grid-2"><div class="stats-tile${upMax ? " is-capped" : ""}"><span>${esc(tx("🛡 Щит", "statsShieldLabel"))}<\/span><b>${esc(tx("+{val} бр.", "statsShieldVal", { val: fmt(perShield()) }))}<\/b><small>${esc(tx("полн. → {yield}/4 UP{max}", "statsShieldSub", { yield: upYield.toFixed(2), max: upMax ? ` · ${capWord}` : "" }))}<\/small><\/div><div class="stats-tile"><span>${esc(tx("🧪 Зелье", "statsPotionLabel"))}<\/span><b>${esc(tx("+{val} HP", "statsPotionVal", { val: fmt(HEAL_PER_POTION + st.luck) }))}<\/b><small>${esc(tx("реген +{val}/ход", "statsPotionSub", { val: fmt(S.regen) }))}<\/small><\/div><div class="stats-tile${goldMax ? " is-capped" : ""}"><span>${esc(tx("🪙 Монета", "statsCoinLabel"))}<\/span><div class="stats-val-row"><b>+${goldYield.toFixed(2)}<\/b>${goldMax ? capBadge : ""}<\/div><small>${esc(goldMax ? tx("лимит золота достигнут", "statsCoinSubMax") : tx("из 4.00 · золото в казну", "statsCoinSub"))}<\/small><\/div><div class="stats-tile${xpMax ? " is-capped" : ""}"><span>${esc(tx("⭐ Враг", "statsEnemyLabel"))}<\/span><div class="stats-val-row"><b>+${xpYield.toFixed(2)}<\/b>${xpMax ? capBadge : ""}<\/div><small>${esc(xpMax ? tx("лимит опыта достигнут", "statsEnemySubMax") : tx("из 4.00 · опыт за убийство", "statsEnemySub"))}<\/small><\/div><\/div><div class="stats-section-label">${esc(tx("Защита и эффекты", "statsDefenseHeading"))}<\/div><div class="stats-defense-row"><div class="stats-mini${pierceMax ? " is-capped" : ""}"><span>${esc(tx("🎯 Пробитие", "statsPierceLabel"))}<\/span><div class="stats-val-row"><b>${piercePct}%<\/b>${pierceMax ? capBadge : ""}<\/div><small>${esc(pierceMax ? tx("лимит 95%", "statsPierceMax") : tx("макс. 95%", "statsPierceSub"))}<\/small><\/div><div class="stats-mini${durMax ? " is-capped" : ""}"><span>${esc(tx("🧱 Стойкость", "statsDurLabel"))}<\/span><div class="stats-val-row"><b>${durPct}%<\/b>${durMax ? capBadge : ""}<\/div><small>${esc(durMax ? tx("лимит апгр.", "statsDurMax") : tx("макс. 90%", "statsDurSub"))}<\/small><\/div><div class="stats-mini stats-mini-fx"><span>${esc(tx("✨ Эффекты", "statsFxLabel"))}<\/span><div class="stats-fx-list">${effectsHtml}<\/div><\/div><\/div><div class="stats-core-bar" aria-label="${esc(tx("Базовые характеристики", "statsCoreAria"))}"><div class="stats-core-cell"><span>${esc(tx("Сила", "statsCoreStr"))}<\/span><b>${fmt(st.strength)}<\/b><small>${esc(tx("ур. {val}", "statsCoreDmgSub", { val: fmt(st.damage) }))}<\/small><\/div><div class="stats-core-cell"><span>${esc(tx("Точность", "statsCoreDex"))}<\/span><b>${fmt(st.dexterity)}<\/b><small>${esc(tx("защ. {val}", "statsCoreDefSub", { val: fmt(st.defense) }))}<\/small><\/div><div class="stats-core-cell"><span>${esc(tx("Живучесть", "statsCoreVit"))}<\/span><b>${fmt(st.vitality)}<\/b><small>${esc(tx("HP/зел.", "statsCoreVitSub"))}<\/small><\/div><div class="stats-core-cell"><span>${esc(tx("Удача", "statsCoreLck"))}<\/span><b>${fmt(st.luck)}<\/b><small>${esc(tx("бон. {val}", "statsCoreBonSub", { val: fmt(st.charisma) }))}<\/small><\/div><\/div><\/div><div class="stats-pane" data-stats-pane="gear" hidden><div class="gear-list">${gearHtml}<\/div><\/div>`;
+    panel.innerHTML = `<div class="stats-tabs" role="tablist" aria-label="${esc(tx("Разделы свойств", "statsTabsAria"))}"><button type="button" class="stats-tab" role="tab" data-stats-tab="params" aria-selected="true">${esc(tx("📊 Параметры", "statsTabParams"))}<\/button><button type="button" class="stats-tab" role="tab" data-stats-tab="gear" aria-selected="false">${esc(tx("🛡 Снаряжение ({n})", "statsTabGear", { n: gear.length }))}<\/button><\/div><div class="stats-pane" data-stats-pane="params"><div class="stats-pilot-card"><img class="stats-pilot-img" src="${pilotArtPath(race)}" alt="" draggable="false"><div class="stats-pilot-info"><div class="stats-pilot-row"><span class="stats-pilot-label">${esc(tx("Пилот", "statsPilotLabel"))}<\/span><b>${esc(pilot.name)}<\/b><\/div><p class="stats-pilot-desc">${esc(pilot.desc)}<\/p><div class="stats-traits"><span class="stats-trait-chip is-perk"><b>${esc(tx("Пассивы меха:", "statsPerksLabel"))}<\/b> ${esc(perksText)}<\/span><span class="stats-trait-chip is-flaw"><b>${esc(tx("Изъяны меха:", "statsFlawsLabel"))}<\/b> ${esc(flawsText)}<\/span>` + (runPilotAffinity() ? `<span class="stats-trait-chip"><b>${esc(tx("Склонность:", "statsAffinityLabel"))}<\/b> ${esc(pilotAffinityDescription())}<\/span>` : "") + `<\/div><\/div><\/div><div class="stats-section-label">${esc(tx("Отдача 1 плитки", "statsYieldHeading"))}<\/div><div class="stats-grid-2"><div class="stats-tile${upMax ? " is-capped" : ""}"><span>${esc(tx("🛡 Щит", "statsShieldLabel"))}<\/span><b>${esc(tx("+{val} бр.", "statsShieldVal", { val: fmt2(perShield()) }))}<\/b><small>${esc(tx("полн. → {yield}/4 UP{max}", "statsShieldSub", { yield: upYield.toFixed(2), max: upMax ? ` · ${capWord}` : "" }))}<\/small><\/div><div class="stats-tile"><span>${esc(tx("🧪 Зелье", "statsPotionLabel"))}<\/span><b>${esc(tx("+{val} HP", "statsPotionVal", { val: fmt2(HEAL_PER_POTION + st.luck) }))}<\/b><small>${esc(tx("реген +{val}/ход", "statsPotionSub", { val: fmt2(S.regen) }))}<\/small><\/div><div class="stats-tile${goldMax ? " is-capped" : ""}"><span>${esc(tx("🪙 Монета", "statsCoinLabel"))}<\/span><div class="stats-val-row"><b>+${goldYield.toFixed(2)}<\/b>${goldMax ? capBadge : ""}<\/div><small>${esc(goldMax ? tx("лимит золота достигнут", "statsCoinSubMax") : tx("из 4.00 · золото в казну", "statsCoinSub"))}<\/small><\/div><div class="stats-tile${xpMax ? " is-capped" : ""}"><span>${esc(tx("⭐ Враг", "statsEnemyLabel"))}<\/span><div class="stats-val-row"><b>+${xpYield.toFixed(2)}<\/b>${xpMax ? capBadge : ""}<\/div><small>${esc(xpMax ? tx("лимит опыта достигнут", "statsEnemySubMax") : tx("из 4.00 · опыт за убийство", "statsEnemySub"))}<\/small><\/div><\/div><div class="stats-section-label">${esc(tx("Защита и эффекты", "statsDefenseHeading"))}<\/div><div class="stats-defense-row"><div class="stats-mini${pierceMax ? " is-capped" : ""}"><span>${esc(tx("🎯 Пробитие", "statsPierceLabel"))}<\/span><div class="stats-val-row"><b>${piercePct}%<\/b>${pierceMax ? capBadge : ""}<\/div><small>${esc(pierceMax ? tx("лимит 95%", "statsPierceMax") : tx("макс. 95%", "statsPierceSub"))}<\/small><\/div><div class="stats-mini${durMax ? " is-capped" : ""}"><span>${esc(tx("🧱 Стойкость", "statsDurLabel"))}<\/span><div class="stats-val-row"><b>${durPct}%<\/b>${durMax ? capBadge : ""}<\/div><small>${esc(durMax ? tx("лимит апгр.", "statsDurMax") : tx("макс. 90%", "statsDurSub"))}<\/small><\/div><div class="stats-mini stats-mini-fx"><span>${esc(tx("✨ Эффекты", "statsFxLabel"))}<\/span><div class="stats-fx-list">${effectsHtml}<\/div><\/div><\/div><div class="stats-core-bar" aria-label="${esc(tx("Базовые характеристики", "statsCoreAria"))}"><div class="stats-core-cell"><span>${esc(tx("Сила", "statsCoreStr"))}<\/span><b>${fmt2(st.strength)}<\/b><small>${esc(tx("ур. {val}", "statsCoreDmgSub", { val: fmt2(st.damage) }))}<\/small><\/div><div class="stats-core-cell"><span>${esc(tx("Точность", "statsCoreDex"))}<\/span><b>${fmt2(st.dexterity)}<\/b><small>${esc(tx("защ. {val}", "statsCoreDefSub", { val: fmt2(st.defense) }))}<\/small><\/div><div class="stats-core-cell"><span>${esc(tx("Живучесть", "statsCoreVit"))}<\/span><b>${fmt2(st.vitality)}<\/b><small>${esc(tx("HP/зел.", "statsCoreVitSub"))}<\/small><\/div><div class="stats-core-cell"><span>${esc(tx("Удача", "statsCoreLck"))}<\/span><b>${fmt2(st.luck)}<\/b><small>${esc(tx("бон. {val}", "statsCoreBonSub", { val: fmt2(st.charisma) }))}<\/small><\/div><\/div><\/div><div class="stats-pane" data-stats-pane="gear" hidden><div class="gear-list">${gearHtml}<\/div><\/div>`;
     const tabs = [...panel.querySelectorAll(".stats-tab")];
     const panes = [...panel.querySelectorAll(".stats-pane")];
     const selectTab = (name) => {
