@@ -10,6 +10,7 @@ import { activateSkill, addResource, applySkill, bonusPct, canActivateSkill, clo
 import { audioCheck, audioGameOver, audioKill, audioLevel, audioPick, playRewardModalAudio, queueCombatHaptic, set_audioHostActive, stopIntroMusic, stopMaterialAudio, syncIntroMusic } from './media_haptics.js';
 import { damageHero, damageHeroWithHaptics, resolveChain } from './turn_resolution.js';
 import { GAME_SETTINGS, UPDATES_OPEN, bindReadOnlyDismiss, closeBeginnerGuide, closeGameSettings, closeUpdateNotice, openBeginnerGuide, positionGameSettings } from './init_onboarding.js';
+import { STORY_CAPSULE_OPEN, STORY_INTRO_OPEN, STORY_JOURNAL_OPEN, closeCapsuleReveal, closeStoryIntro, closeStoryJournal, getGameoverStoryRemark, maybeShowCapsuleReveal, maybeShowStoryIntro, noteRunFinishedStory, queueCapsuleReveal, renderGarageComms, setStoryEvent } from './story_lore.js';
 // --- modals ---------------------------------------------------------------
 export function resetModalScroll() {
   const card = qs('#modal .modal-card'), body = el('modal-body');
@@ -127,7 +128,20 @@ export function openModal(kind, restoredChoices = null) {
   } else if (kind === 'gameover') {
     title.textContent = S.won ? tx('ПОБЕДА!', 'modalVictoryTitle') : tx('РЕЙД ОКОНЧЕН', 'modalGameoverTitle');
     wrap.classList.add('gameover');
+    noteRunFinishedStory(S);
     body.innerHTML = `<p class="modal-hint">${S.won ? tx('Спринт пройден: 100 ходов!', 'gameoverSprintWin') : tx('Герой погиб на ходу <strong>{turn}</strong>', 'gameoverDiedTurn', { turn: S.turn })}</p>`;
+    const storyNote = document.createElement('div');
+    storyNote.className = 'gameover-story-note';
+    storyNote.id = 'gameover-story-note';
+    const storyImg = document.createElement('img');
+    storyImg.src = pilotArtPath('Human', 'portrait');
+    storyImg.alt = '';
+    storyImg.decoding = 'async';
+    const storyText = document.createElement('span');
+    storyText.textContent = getGameoverStoryRemark(S);
+    storyNote.appendChild(storyImg);
+    storyNote.appendChild(storyText);
+    body.appendChild(storyNote);
     const actions = document.createElement('div'); actions.className = 'gameover-actions';
     const picker = document.createElement('button'); picker.type = 'button'; picker.id = 'gameover-picker'; picker.className = 'btn'; picker.textContent = tx('К выбору меха', 'gameoverToGarage');
     const current = () => runId === RUN_ID && finishedRunView() && el('gameover-picker') === picker;
@@ -399,8 +413,14 @@ export function claimTrophy(slot) {
   if (!cell || cell.type !== 'trophy' || cell.frozen || cell.matched) return false;
   // Outcome draws happen on the tap, so class state may change between drops.
   const outcome = computeTrophyOutcome();
-  if (outcome.kind === 'unlock') { unlockClass(outcome.clsId); S.unlocksThisRun++; }
-  else if (outcome.kind === 'levelup') levelUpClass(outcome.clsId);
+  if (outcome.kind === 'unlock') {
+    unlockClass(outcome.clsId);
+    S.unlocksThisRun++;
+    queueCapsuleReveal(outcome.clsId);
+  } else if (outcome.kind === 'levelup') {
+    levelUpClass(outcome.clsId);
+    if (classLevelOf(outcome.clsId) === 5) setStoryEvent('after_lv5');
+  }
   S.trophiesThisRun++;
   clearChain();
   withResourceBatch(() => {
@@ -2404,6 +2424,9 @@ export function showClassPicker() {
   picker.classList.add('show');
   const card = el('picker-card'); if (card) card.scrollTop = 0;
   syncIntroMusic();
+  renderGarageComms();
+  maybeShowCapsuleReveal();
+  maybeShowStoryIntro();
   return true;
 }
 export function resumeFromClassPicker(mode = null) {
@@ -2524,6 +2547,9 @@ export function requestTelegramClose(discard = false) {
 export function telegramBack() {
   // A read-only notice has no gesture/reward to cancel underneath it.
   if (UPDATES_OPEN) { closeUpdateNotice(); return; }
+  if (STORY_JOURNAL_OPEN) { closeStoryJournal(); return; }
+  if (STORY_CAPSULE_OPEN) { closeCapsuleReveal(); return; }
+  if (STORY_INTRO_OPEN) { closeStoryIntro(); return; }
   if (GAME_SETTINGS) { closeGameSettings(); return; }
   if (RETUNE_DRAFT) { closeRetune(); return; }
   cancelPointerGesture();
@@ -2542,7 +2568,8 @@ export function telegramBack() {
 }
 export function handleAndroidBack() {
   if (isFeedbackModalOpen()) { closeFeedbackModal(); return true; }
-  if (UPDATES_OPEN || GAME_SETTINGS || RETUNE_DRAFT
+  if (UPDATES_OPEN || STORY_JOURNAL_OPEN || STORY_CAPSULE_OPEN || STORY_INTRO_OPEN
+      || GAME_SETTINGS || RETUNE_DRAFT
       || telegramLayer('exit-modal') || telegramLayer('restart-modal')
       || telegramLayer('beginner-guide') || telegramLayer('help-modal')
       || HISTORY_OPEN || classEditor || telegramLayer('menu-modal')

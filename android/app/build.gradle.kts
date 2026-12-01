@@ -7,10 +7,10 @@ plugins {
 
 val raidVersionCode = (project.findProperty("raidVersionCode") as String?)?.toIntOrNull()
     ?: System.getenv("RAID_VERSION_CODE")?.toIntOrNull()
-    ?: 1
+    ?: 110
 val raidVersionName = (project.findProperty("raidVersionName") as String?)?.takeIf { it.isNotBlank() }
     ?: System.getenv("RAID_VERSION_NAME")?.takeIf { it.isNotBlank() }
-    ?: "1.0.0"
+    ?: "1.1.0"
 
 val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
 val ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.trim() ?: ""
