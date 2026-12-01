@@ -10,6 +10,7 @@ import { audioCoinChain, audioKill, audioPotionChain, audioShieldChain, queueCom
 import { chainSnapshot, damageHeroWithHaptics, endEnemyTurn, enemyPhase, lastStandTriggerIfNeeded, settleChain } from './turn_resolution.js';
 import { activeDrag, advanceTrophyAt, cancelTelegramExit, checkTrophy, chooseLevelOptions, closeClassEditor, collectBlastResources, enemyGetAttack, fadeScrollLeechLabel, gameOver, inc_pickerGeneration, onPointerMove, openModal, pickerAffinities, pickerOpen, readTrophyRemaining, saveTrophyRemaining, set_activeDrag, set_pickerOpen, syncTelegramChrome, telegramLayer, trophyEligible } from './modals_garage.js';
 import { GAME_SETTINGS, UPDATES_OPEN, closeGameSettings, openBeginnerGuide, shouldAutoShowBeginnerGuide, stopGuideLoop } from './init_onboarding.js';
+import { recordStoryRegionVisited } from './story_lore.js';
 // --- HUD ------------------------------------------------------------------
 export function fmt(n) { return String(Math.max(0, Math.round(n))); }
 
@@ -382,6 +383,7 @@ export function newGame(seed) {
   renderHUD();
   renderChainTip();
   log(tx('✦ Новый забег: {name} спускается в рейд', 'logNewRun', { name: cls.name }));
+  recordStoryRegionVisited(RAID_REGION, S.difficulty);
   syncIntroMusic();
   if (saveRun()) saveRaidAppearance();
   if (seed === undefined && shouldAutoShowBeginnerGuide()) {

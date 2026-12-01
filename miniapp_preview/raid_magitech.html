@@ -114,6 +114,21 @@
         </div>
       </details>
     </div>
+    <div class="garage-comms-bar" id="garage-comms-bar" aria-label="Рация гаража">
+      <button type="button" class="garage-comms-msg" id="garage-comms-msg" title="Нажми для новой реплики">
+        <img class="garage-comms-avatar" id="garage-comms-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+        <span class="garage-comms-copy">
+          <strong class="garage-comms-speaker" id="garage-comms-speaker">Дед</strong>
+          <span class="garage-comms-text" id="garage-comms-text">«Авантюрист» прогрет, портал гудит.</span>
+        </span>
+      </button>
+      <button type="button" class="garage-comms-next" id="garage-comms-next" title="Следующая реплика" aria-label="Следующая реплика">↻</button>
+      <button type="button" class="garage-journal-btn" id="garage-journal-btn" title="Бортовой журнал: Хроника и Досье пилотов" aria-label="Бортовой журнал">
+        <span class="garage-journal-ic" aria-hidden="true">📟</span>
+        <span id="garage-journal-label">Журнал</span>
+        <span class="garage-journal-badge" id="garage-journal-badge" hidden></span>
+      </button>
+    </div>
     <div class="android-ota-banner" id="android-ota-banner" role="status" aria-live="polite" hidden>
       <span class="android-ota-text" id="android-ota-text">Доступно обновление игры</span>
       <button type="button" class="btn small android-ota-btn" id="android-ota-apply-btn">Обновить сейчас</button>
@@ -147,6 +162,8 @@
             <option value="pretzel">Крендель</option>
           </select>
         </div>
+        <p class="difficulty-sim-note" id="difficulty-sim-note" hidden>Симулятор-тренажёр · учебный контур без трофеев</p>
+        <p class="region-lore-line" id="region-lore-line"></p>
       </div>
       <div class="region-stage-area">
         <div class="region-quadrants" role="group" aria-label="Локации">
@@ -462,11 +479,12 @@
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="81"><b>Исправили внезапный обрыв фоновой музыки!</b> Добавили автовосстановление саундтрека при сбоях сети (<code>stalled</code>/<code>error</code>), пропущенном <code>loop</code> на мобильных WebView (<code>ended</code>), перехвате аудиофокуса уведомлениями или конкуренции с короткими звуками на iOS, а также при пропущенном событии <code>activated</code> в Telegram.</li>
+        <li data-release="82"><b>Сюжетное обновление — ИИ-координатор, Рация гаража и Бортовой журнал!</b> Добавили вводный брифинг с отставным Наёмником («Дедом»), уникальные сцены вскрытия <b>стазис-капсул</b> для всех 9 спасённых пилотов, живую <b>Рацию гаража</b> с контекстными реакциями и 40+ ироничными байками Деда и пилотов, <b>Бортовой журнал</b> (8 глав Хроники + 10 Досье пилотов), пояснение про симулятор-тренажёр на «Лёгкой» и атмосферные реплики для 4 планов и итогов рейда.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="81"><b>Исправили внезапный обрыв фоновой музыки!</b> Добавили автовосстановление саундтрека при сбоях сети (<code>stalled</code>/<code>error</code>), пропущенном <code>loop</code> на мобильных WebView (<code>ended</code>), перехвате аудиофокуса уведомлениями или конкуренции с короткими звуками на iOS, а также при пропущенном событии <code>activated</code> в Telegram.</li>
           <li data-release="80"><b>Та же 60fps плавность в Telegram Mini App, что и в Android-приложении!</b> Перенесли полный GPU-профиль (<code>mobile-webview</code>) на мобильный Telegram WebView: убрали лишние per-tile фильтры, бесконечные фоновые анимации, урезали Canvas DPR до <code>1.5×</code> и включили предзагрузку звуков в WebAudio-буферы. Также починили старое CSS-правило, которое перебивало новый разноцветный градиент полосы цепочки.</li>
           <li data-release="79"><b>Ускоренный и зрелищный взрыв цепочки с разноцветной энергией!</b> Ускорили каскад хлопков «чпоньк-чпоньк-чпоньк» в 2 раза (<code>58–36 мс</code> между фишками и хлёсткий <code>115 мс</code> взрыв), заменили прямую одноцветную полосу на живую разноцветную энергетическую дугу по типу цепочки (мечи, монеты, щиты, зелья, кислота, мана и радужный импульс на длинных цепях и Рунах), добавили переплетающиеся плазменные нити, бегущую искру детонации между хлопками и двухцветные ударные кольца — всё на одном 60fps Canvas без просадок на Android.</li>
           <li data-release="78"><b>Чёткое гравитационное падение фишек и возвращение 3D-анимации монетки на Android!</b> Заменили вязкую кривую торможения в конце падения на честное гравитационное ускорение (<code>t ∝ √h</code>) — фишки больше не замедляются за полкорпуса до клетки и не создают ощущения лага при приземлении. На Android также вернули плавное 3D-вращение и перелив золотых монет на поле и в HUD.</li>
@@ -812,6 +830,76 @@
     </article>
 
     <button class="btn" id="modes-help-close" type="button">Понятно, погнали!</button>
+  </div>
+</div>
+
+<!-- story intro briefing (#82) -->
+<div class="story-modal" id="story-intro-modal" role="dialog" aria-modal="true" aria-labelledby="story-intro-speaker" hidden>
+  <div class="story-card story-intro-card">
+    <div class="story-kicker-row">
+      <span class="story-kicker" id="story-intro-kicker">КАНАЛ ГАРАЖА · АКТИВАЦИЯ ИИ</span>
+      <button type="button" class="story-skip-btn" id="story-intro-skip">Пропустить</button>
+    </div>
+    <div class="story-dialog-stage">
+      <div class="story-portrait-frame">
+        <img class="story-avatar" id="story-intro-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+        <div class="story-ai-glyph" id="story-intro-ai-glyph" hidden aria-hidden="true">
+          <svg viewBox="0 0 48 48"><polygon points="24,4 44,24 24,44 4,24" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="24,12 36,24 24,36 12,24" fill="currentColor" opacity=".25" stroke="currentColor" stroke-width="1.4"/><circle cx="24" cy="24" r="4" fill="currentColor"/></svg>
+        </div>
+      </div>
+      <div class="story-dialog-copy">
+        <h3 class="story-speaker" id="story-intro-speaker">Дед (Наёмник)</h3>
+        <p class="story-text" id="story-intro-text"></p>
+      </div>
+    </div>
+    <div class="story-intro-footer">
+      <span class="story-dots" id="story-intro-dots" aria-hidden="true"></span>
+      <button type="button" class="btn story-next-btn" id="story-intro-next">Дальше →</button>
+    </div>
+  </div>
+</div>
+
+<!-- stasis capsule unsealing (#82) -->
+<div class="story-modal" id="story-capsule-modal" role="dialog" aria-modal="true" aria-labelledby="story-capsule-title" hidden>
+  <div class="story-card story-capsule-card">
+    <span class="story-kicker" id="story-capsule-kicker">СТАЗИС-КАПСУЛА ВСКРЫТА</span>
+    <div class="story-capsule-hero">
+      <div class="story-capsule-visuals">
+        <img class="story-capsule-avatar" id="story-capsule-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+        <img class="story-capsule-mech" id="story-capsule-mech" src="miniapp_preview/assets/mech_adventurer.webp" alt="" decoding="async">
+      </div>
+      <div class="story-capsule-meta">
+        <h3 id="story-capsule-title"></h3>
+        <p class="story-capsule-sub" id="story-capsule-sub"></p>
+      </div>
+    </div>
+    <blockquote class="story-capsule-quote" id="story-capsule-pilot-quote"></blockquote>
+    <div class="story-capsule-ded-row">
+      <img class="story-ded-mini" id="story-capsule-ded-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+      <p id="story-capsule-ded-reply"></p>
+    </div>
+    <button type="button" class="btn" id="story-capsule-close">Принять в ангар</button>
+  </div>
+</div>
+
+<!-- ship log: chronicle & pilot dossiers (#82) -->
+<div class="story-modal" id="story-journal-modal" role="dialog" aria-modal="true" aria-labelledby="story-journal-title" hidden>
+  <div class="story-card story-journal-card">
+    <header class="story-journal-header">
+      <div>
+        <h3 id="story-journal-title">Бортовой журнал</h3>
+        <p class="story-journal-sub" id="story-journal-sub">Мехопарк: 1 / 10</p>
+      </div>
+      <button class="menu-x-close" id="story-journal-x" type="button" aria-label="Закрыть бортовой журнал">
+        <svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <div class="story-journal-tabs" role="tablist">
+      <button type="button" class="story-tab is-active" id="story-tab-chronicle" role="tab" aria-selected="true">Хроника</button>
+      <button type="button" class="story-tab" id="story-tab-dossiers" role="tab" aria-selected="false">Досье пилотов</button>
+    </div>
+    <div class="story-journal-body" id="story-journal-body"></div>
+    <button type="button" class="btn secondary" id="story-journal-close">Закрыть</button>
   </div>
 </div>
 

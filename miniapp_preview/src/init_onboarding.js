@@ -10,6 +10,7 @@ import { applyChainEffects, initHaptics, initMaterialAudio, updateIntroMusicTogg
 import { damageHero, endEnemyTurn, enemyPhase, pretzelCrossings, pretzelPoints, processEnemyAttack, resolveChain } from './turn_resolution.js';
 import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, handleAndroidBack, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, renderEquipChoices, renderLevelChoices, renderUpgradeChoices, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
+import { getStoryStateSnapshot, initStoryLore, openStoryIntro, openStoryJournal, refreshStoryUiForLanguage, renderGarageComms, scheduleStoryIntro, showCapsuleReveal, suppressAutoStoryIntro } from './story_lore.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
 export function positionGameSettings() {
@@ -348,6 +349,7 @@ export function closeUpdateNotice() {
   if (previous?.isConnected && previous !== document.body && !previous.closest('[inert]')) previous.focus();
   else (pickerOpen ? el('picker-updates') : el('menu-updates') || el('menu-btn'))?.focus();
   syncTelegramChrome();
+  scheduleStoryIntro();
 }
 export function bindReadOnlyDismiss(button, dismiss, session = () => button) {
   // Touch synthesizes click AFTER pointerup. If pointerup opened a new
@@ -462,6 +464,7 @@ export function refreshUiForLanguage() {
   refreshAndroidAccountUi();
   applyAndroidOtaState();
   syncFeedbackPlaceholders();
+  refreshStoryUiForLanguage();
   syncTelegramChrome();
 }
 
@@ -787,6 +790,7 @@ export function init() {
   }
   showClassPicker();
   initUpdateNotice();
+  initStoryLore();
 }
 
 // --- #51: Interactive animated beginner guide & first-run onboarding -------
@@ -1176,6 +1180,12 @@ const _RAID_PUBLIC_API = {
   getLang,
   setLanguage,
   SUPPORTED_LANGS,
+  openStoryIntro,
+  openStoryJournal,
+  showCapsuleReveal,
+  cycleGarageComms: () => renderGarageComms({ forceRandom: true }),
+  getStoryState: getStoryStateSnapshot,
+  suppressAutoStoryIntro,
 };
 
 export function bootRaidApp() {

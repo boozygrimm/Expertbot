@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Исправили внезапный обрыв фоновой музыки/);
+  assert.match(current, /Сюжетное обновление — ИИ-координатор, Рация гаража и Бортовой журнал/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Исправили внезапный обрыв фоновой музыки/);
   assert.match(archive, /Та же 60fps плавность в Telegram Mini App/);
   assert.match(archive, /Ускоренный и зрелищный взрыв цепочки с разноцветной энергией/);
   assert.match(archive, /Чёткое гравитационное падение фишек и возвращение 3D-анимации монетки на Android/);
@@ -5761,11 +5762,11 @@ test('release #66: chain-tip sits in .status-bar-slot above .board-wrap so it ne
   assert.ok(built.includes('<div class="status-bar-slot">'));
 });
 
-test('modular ES source tree: all 13 modules exist under miniapp_preview/src and bundle cleanly via esbuild', () => {
+test('modular ES source tree: all 14 modules exist under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
     'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js', 'init_onboarding.js',
     'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js', 'profile_visuals.js',
-    'skills_flow.js', 'state_storage.js', 'turn_resolution.js',
+    'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
   ];
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
@@ -5933,6 +5934,27 @@ test('background music auto-recovers from ended, stalled/error, unexpected pause
   assert.match(js, /track\.addEventListener\('pause'/, 'unexpected OS/iOS pause schedules automatic resume while wanted');
   assert.match(js, /window\.addEventListener\?\.\('online'/, 'returning online resumes stalled background music');
   assert.match(js, /if \(document\.visibilityState !== 'hidden'\) \{ audioPageActive = true; audioHostActive = true; \}/, 'trusted tap in visible document recovers stuck deactivated host flag');
+});
+
+test('story & lore system (#82): RU and EN catalogs cover intro, 10 dossiers, 8 chronicle chapters, banter & simulator notes', async () => {
+  const { LOCALE_EN } = await import('./src/locale_en.js');
+  const loreSrc = readFileSync(new URL('./src/story_lore.js', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  const en = LOCALE_EN.STORY;
+  assert.ok(en, 'LOCALE_EN.STORY exists');
+  assert.equal(en.introSteps.length, 7, '7 intro dialog steps');
+  assert.equal(Object.keys(en.regionRemarks).length, 4, 'all 4 planes have remarks');
+  assert.equal(Object.keys(en.dossiers).length, 10, 'all 10 pilots have dossiers');
+  assert.equal(en.chronicle.length, 8, '8 progressive chronicle chapters');
+  assert.ok(en.dedBanter.length >= 20, 'rich pool of random Old Man banter');
+  assert.equal(Object.keys(en.pilotBanter).length, 9, 'all 9 unlockable pilots have garage banter');
+  assert.equal(Object.keys(en.gameoverRemarks).length, 8, 'all gameover outcomes have remarks');
+  assert.match(loreSrc, /Старый пердун/, 'Old Man allows affectionate callsign');
+  assert.match(loreSrc, /симулятор-тренажёр/, 'Easy difficulty explained as training simulator');
+  assert.match(html, /id="garage-comms-bar"/);
+  assert.match(html, /id="story-intro-modal"/);
+  assert.match(html, /id="story-capsule-modal"/);
+  assert.match(html, /id="story-journal-modal"/);
 });
 
 

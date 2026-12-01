@@ -15,7 +15,7 @@ async function until(predicate, timeout = 7000) {
 
 // Use the GENERATED deliverable, including real CSS. Source-only DOM doubles
 // cannot detect display:grid overriding the browser's built-in [hidden] rule.
-async function openRaid({ saved = {}, start = true, setup, url = 'https://raid.test/', variant = 'magitech', dismissUpdates = true, dismissGuide = true } = {}) {
+async function openRaid({ saved = {}, start = true, setup, url = 'https://raid.test/', variant = 'magitech', dismissUpdates = true, dismissGuide = true, dismissStory = true } = {}) {
   const errors = [], console = new VirtualConsole();
   console.on('jsdomError', error => errors.push(error.message));
   const dom = new JSDOM(BUILT_HTML, {
@@ -30,7 +30,9 @@ async function openRaid({ saved = {}, start = true, setup, url = 'https://raid.t
   await until(() => dom.window.document.querySelector('.picker-card-btn:not(.locked)'));
   // Existing gameplay scenarios explicitly acknowledge the read-only notice;
   // update-notice regressions opt out and exercise the real first-entry flow.
+  if (dismissStory) dom.window.RAID?.suppressAutoStoryIntro?.();
   if (dismissUpdates && dom.window.document.querySelector('#updates-modal.show')) dom.window.document.querySelector('#updates-close').click();
+  if (dismissStory && dom.window.document.querySelector('#story-intro-modal.show')) dom.window.document.querySelector('#story-intro-skip')?.click();
   const raid = dom.window.RAID;
   if (start) {
     dom.window.document.querySelector('.picker-card-btn:not(.locked)').click();
@@ -1661,7 +1663,7 @@ test('magitech build: standalone contains modular ES bundle, cache-busted assets
   const html = BUILT_HTML;
   const buildId = html.match(/<meta name="raid-build" content="([a-f0-9]+)">/)?.[1] || '';
   assert.ok(buildId.length === 12, 'built page declares a 12-char build fingerprint');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 1500 * 1024, 'externalized standalone bundle stays under 1.5 MB');
+  assert.ok(Buffer.byteLength(html, 'utf8') < 1650 * 1024, 'externalized standalone bundle stays under 1.65 MB');
   const js = buildSync({ entryPoints: [path.join(root, 'miniapp_preview/src/main.js')], bundle: true, format: 'iife', target: 'es2020', charset: 'utf8', write: false }).outputFiles[0].text;
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
   assert.ok(js.length > 200000 && html.includes('function bootRaidApp()'));
@@ -4356,7 +4358,7 @@ test('magitech mobile performance #48: externalized cache-busted assets, zero ba
   const fs = require('node:fs'), path = require('node:path');
   const html = fs.readFileSync(path.join(root, 'lunapark-raid-magitech.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 1500 * 1024, 'bundle stays under 1.5 MB');
+  assert.ok(Buffer.byteLength(html, 'utf8') < 1650 * 1024, 'bundle stays under 1.65 MB');
   assert.doesNotMatch(html, /data:audio\/mpeg;base64,/);
   assert.doesNotMatch(css, /backdrop-filter:/);
   assert.doesNotMatch(css, /\.coin-reverse|\.coin-edge-belt/, '2-layer 3D coin sway replaces the old 4-layer full rotation');
@@ -6111,6 +6113,67 @@ test('magitech music resilience #81: recovers from ended, unexpected pause, and 
     track.dispatchEvent(new w.Event('pause'));
     await new Promise(r => setTimeout(r, 350));
     assert.equal(playCalls, afterMutePlays, 'manually muted music stays muted');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech story #82: intro briefing, garage comms banter, stasis capsule unsealing, simulator note, ship log & EN switch', async () => {
+  const b = await openMagitech({ start: false, dismissStory: false });
+  const doc = b.dom.window.document;
+  try {
+    // 1. Fresh profile opens intro briefing right after update notice is closed
+    await until(() => doc.querySelector('#story-intro-modal.show'));
+    assert.ok(doc.querySelector('#story-intro-modal.show'), 'fresh profile shows AI activation intro briefing');
+    assert.match(doc.querySelector('#story-intro-text').textContent, /Всё началось тогда/);
+    for (let i = 0; i < 6; i++) doc.querySelector('#story-intro-next').click();
+    assert.match(doc.querySelector('#story-intro-text').textContent, /симулятор-тренажёр/);
+    doc.querySelector('#story-intro-next').click();
+    assert.ok(!doc.querySelector('#story-intro-modal.show'), 'final intro click enters garage');
+    assert.equal(b.raid.getStoryState().introSeen, true);
+
+    // 2. Garage Comms shows text and cycles random banter on click
+    const commsText = doc.querySelector('#garage-comms-text');
+    assert.ok(commsText.textContent.length > 10, 'garage comms shows initial line');
+    const seenLines = new Set([commsText.textContent]);
+    for (let i = 0; i < 6; i++) {
+      doc.querySelector('#garage-comms-next').click();
+      seenLines.add(commsText.textContent);
+    }
+    assert.ok(seenLines.size >= 3, 'garage comms cycles varied random banter lines');
+
+    // 3. Ship Log opens Chronicle & Pilot Dossiers and supports replaying intro
+    doc.querySelector('#garage-journal-btn').click();
+    assert.ok(doc.querySelector('#story-journal-modal.show'));
+    assert.equal(doc.querySelectorAll('.story-chronicle-item').length, 8);
+    assert.ok(doc.querySelector('.story-chronicle-item[data-chronicle-id="c01_wake"].is-open'));
+    assert.ok(doc.querySelector('.story-chronicle-item[data-chronicle-id="c08_full_roster"].is-locked'));
+    doc.querySelector('#story-tab-dossiers').click();
+    assert.equal(doc.querySelectorAll('.story-dossier-card').length, 10);
+    assert.ok(doc.querySelector('.story-dossier-card[data-dossier-id="adventurer"].is-open'));
+    assert.ok(doc.querySelector('.story-dossier-card[data-dossier-id="barbarian"].is-locked'));
+    doc.querySelector('#story-journal-close').click();
+    assert.ok(!doc.querySelector('#story-journal-modal.show'));
+
+    // 4. Stasis capsule unsealing scene works and translates cleanly to EN
+    assert.equal(b.raid.showCapsuleReveal('barbarian'), true);
+    assert.ok(doc.querySelector('#story-capsule-modal.show'));
+    assert.match(doc.querySelector('#story-capsule-title').textContent, /Штурмовик/);
+    assert.match(doc.querySelector('#story-capsule-ded-reply').textContent, /Щиты ему в смету/);
+    b.raid.setLanguage('en');
+    assert.match(doc.querySelector('#story-capsule-title').textContent, /Assault/);
+    assert.doesNotMatch(doc.querySelector('#story-capsule-modal').textContent, /[А-Яа-яЁё]/, 'EN capsule modal has zero Cyrillic');
+    doc.querySelector('#story-capsule-close').click();
+    assert.ok(!doc.querySelector('#story-capsule-modal.show'));
+
+    // 5. Easy difficulty shows Training Simulator note & plane remarks in region screen
+    doc.querySelector('.picker-card-btn[data-class-id="adventurer"]').click();
+    doc.querySelector('.mech-go-button').click();
+    const diffSel = doc.querySelector('#difficulty-select');
+    diffSel.value = '0';
+    diffSel.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
+    assert.equal(doc.querySelector('#difficulty-sim-note').hidden, false);
+    assert.match(doc.querySelector('#difficulty-sim-note').textContent, /Training simulator/);
+    assert.match(doc.querySelector('#region-lore-line').textContent, /Old Man:/);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

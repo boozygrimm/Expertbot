@@ -57,6 +57,7 @@ JS_SOURCES = (
     'src/turn_resolution.js',
     'src/modals_garage.js',
     'src/init_onboarding.js',
+    'src/story_lore.js',
 )
 SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            *JS_SOURCES, 'raid_monsters.json', GARAGE_BACKGROUND, LAUNCH_TEXTURE,

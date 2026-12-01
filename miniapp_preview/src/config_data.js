@@ -8,6 +8,7 @@ import { baseDamage, makeSkull } from './board_combat.js';
 import { bonusPct, fmt, heal, isSkillUnlocked, perShield, repair, skillDuration } from './skills_flow.js';
 import { PREPARED_MECH_ID, classEditor, pickerAffinities, pickerOpen, requestNewGame, set_PREPARED_MECH_ID } from './modals_garage.js';
 import { UPDATES_OPEN } from './init_onboarding.js';
+import { setStoryEvent, updateRegionLoreUi, updateSimulatorNoteUi } from './story_lore.js';
 // ============================================================
 // КЛАССИЧЕСКИЕ ПАРАМЕТРЫ: Dungeon Raid, сложность «Нормaл»
 //
@@ -2095,7 +2096,12 @@ export function syncRaidModeUi(mode, persist = false) {
   for (const card of qsa('#modes-help-modal .mode-guide-item')) {
     card.classList.toggle('is-active', card.dataset.guideMode === next);
   }
-  if (persist) { try { profileStorage.setItem('raid:mode', next); } catch (e) {} }
+  if (persist) {
+    try { profileStorage.setItem('raid:mode', next); } catch (e) {}
+    if (next === 'sprint') setStoryEvent('mode_sprint');
+    else if (next === 'pretzel') setStoryEvent('mode_pretzel');
+  }
+  updateSimulatorNoteUi();
 }
 
 export let RAID_REGION = 'earth'; // Preference / preview for the NEXT run.
@@ -2178,6 +2184,7 @@ export function applyRaidRegion(region) {
     node.textContent = node.hasAttribute('data-raid-region-title') ? data.title : data.index + ' / ' + data.short;
   }
   for (const button of document.querySelectorAll('button[data-raid-region]')) button.setAttribute('aria-pressed', String(button.dataset.raidRegion === region));
+  updateRegionLoreUi(region);
   return true;
 }
 export function loadRaidAppearance() {

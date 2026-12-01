@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#091c1c">
-<meta name="raid-build" content="2e6f5a626b99">
+<meta name="raid-build" content="7fff66b42c46">
 <title>RAID · Магия стали</title>
 <style>
 /* RAID standalone visual fork. Classical flow first; independent skin below. */
@@ -894,14 +894,14 @@ html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
   --gold: #dfc38d; --gold-2: #a78e5c; --amber: #c9a665;
   --teal: #83ddc2; --ink: #edf0dc; --muted: #9baea5; --line: #344e47;
   --raid-accent: #8cdbc1;
-  --raid-scene-earth: url('miniapp_preview/assets/raid_magitech_earth.webp?v=2e6f5a626b99');
-  --raid-scene-fire: url('miniapp_preview/assets/raid_magitech_fire.webp?v=2e6f5a626b99');
-  --raid-scene-air: url('miniapp_preview/assets/raid_magitech_air.webp?v=2e6f5a626b99');
-  --raid-scene-water: url('miniapp_preview/assets/raid_magitech_water.webp?v=2e6f5a626b99');
-  --raid-garage-background: url('miniapp_preview/assets/mech_garage_bg.webp?v=2e6f5a626b99');
-  --raid-launch-texture: url('miniapp_preview/assets/raid_launch_texture.webp?v=2e6f5a626b99');
-  --raid-round-button-texture: url('miniapp_preview/assets/raid_round_button_texture.webp?v=2e6f5a626b99');
-  --raid-continue-texture: url('miniapp_preview/assets/raid_continue_texture.webp?v=2e6f5a626b99');
+  --raid-scene-earth: url('miniapp_preview/assets/raid_magitech_earth.webp?v=7fff66b42c46');
+  --raid-scene-fire: url('miniapp_preview/assets/raid_magitech_fire.webp?v=7fff66b42c46');
+  --raid-scene-air: url('miniapp_preview/assets/raid_magitech_air.webp?v=7fff66b42c46');
+  --raid-scene-water: url('miniapp_preview/assets/raid_magitech_water.webp?v=7fff66b42c46');
+  --raid-garage-background: url('miniapp_preview/assets/mech_garage_bg.webp?v=7fff66b42c46');
+  --raid-launch-texture: url('miniapp_preview/assets/raid_launch_texture.webp?v=7fff66b42c46');
+  --raid-round-button-texture: url('miniapp_preview/assets/raid_round_button_texture.webp?v=7fff66b42c46');
+  --raid-continue-texture: url('miniapp_preview/assets/raid_continue_texture.webp?v=7fff66b42c46');
   --raid-scene: var(--raid-scene-earth);
   --raid-view-height: var(--raid-tg-visible-height, 100dvh);
 }
@@ -7153,25 +7153,464 @@ html.mobile-webview .raid-orb {
   contain: layout style;
 }
 
+/* --- #82: Story & Lore UI (Garage Comms, Intro, Stasis Capsule, Ship Log) --- */
+.garage-comms-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 6px;
+  padding: 5px 7px;
+  border-radius: 12px;
+  background: linear-gradient(155deg, rgba(16, 26, 28, .92), rgba(10, 17, 20, .95));
+  border: 1px solid rgba(212, 188, 124, .34);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 176, .08), 0 4px 12px rgba(0, 0, 0, .34);
+  flex: 0 0 auto;
+}
+.garage-comms-msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.garage-comms-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+  border: 1.5px solid rgba(232, 196, 118, .68);
+  flex: 0 0 auto;
+  background: #101d1f;
+}
+.garage-comms-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.garage-comms-speaker {
+  font-size: 10px;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: #f4d27d;
+  line-height: 1.1;
+}
+.garage-comms-text {
+  font-size: 11.5px;
+  line-height: 1.24;
+  color: #e4eee8;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.garage-comms-next {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(139, 224, 200, .28);
+  background: rgba(20, 44, 44, .75);
+  color: #9fe8d4;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.garage-comms-next:hover { border-color: rgba(159, 232, 212, .62); color: #e2fff7; }
+.garage-journal-btn {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(226, 193, 118, .48);
+  background: linear-gradient(180deg, rgba(54, 43, 24, .9), rgba(32, 24, 14, .94));
+  color: #ffe7ad;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.garage-journal-btn:hover { border-color: #ffe39c; }
+.garage-journal-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #e24e3b;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 1.5px #111b1e;
+}
+.difficulty-sim-note {
+  margin: 4px 0 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(122, 218, 195, .12);
+  border: 1px solid rgba(122, 218, 195, .32);
+  color: #a9f0de;
+  font-size: 11px;
+  line-height: 1.25;
+}
+.region-lore-line {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.28;
+  color: #dfd4b2;
+  font-style: italic;
+}
+.gameover-story-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(16, 28, 30, .86);
+  border: 1px solid rgba(212, 188, 124, .32);
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #e6ebd9;
+}
+.gameover-story-note img {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+  border: 1px solid rgba(232, 196, 118, .6);
+  flex: 0 0 auto;
+}
+
+.story-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 125;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(5, 10, 12, .84);
+}
+.story-modal.show { display: flex; }
+.story-card {
+  width: min(440px, 100%);
+  max-height: min(88vh, 660px);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 15px 16px;
+  border-radius: 16px;
+  background: linear-gradient(165deg, #132124 0%, #0d1619 100%);
+  border: 1px solid rgba(224, 194, 122, .42);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .65);
+  color: #e9f0ea;
+  overflow: hidden;
+}
+.story-kicker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.story-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: #8ee5cd;
+}
+.story-skip-btn {
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  background: rgba(255, 255, 255, .05);
+  color: #c2d4cd;
+  font-size: 11px;
+  cursor: pointer;
+}
+.story-dialog-stage {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(6, 13, 15, .66);
+  border: 1px solid rgba(142, 229, 205, .2);
+  min-height: 114px;
+}
+.story-portrait-frame {
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid rgba(235, 198, 118, .7);
+  background: #0d1d21;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.story-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+}
+.story-ai-glyph {
+  width: 44px;
+  height: 44px;
+  color: #7eead0;
+}
+.story-dialog-copy { flex: 1 1 auto; min-width: 0; }
+.story-speaker {
+  margin: 0 0 5px;
+  font-size: 13px;
+  letter-spacing: .04em;
+  color: #f6d583;
+}
+.story-speaker.is-ai { color: #83eed2; }
+.story-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.42;
+  color: #eef5f0;
+}
+.story-intro-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.story-dots {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+.story-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .2);
+}
+.story-dots i.done { background: rgba(142, 229, 205, .55); }
+.story-dots i.on { width: 18px; border-radius: 99px; background: #f3ce74; }
+.story-next-btn { flex: 0 0 auto; min-width: 130px; }
+
+.story-capsule-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.story-capsule-visuals {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  flex: 0 0 76px;
+}
+.story-capsule-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 18%;
+  border: 2px solid #f2cc73;
+  box-shadow: 0 0 18px rgba(126, 234, 208, .35);
+}
+.story-capsule-mech {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #83eed2;
+  background: #0b1719;
+}
+.story-capsule-meta h3 { margin: 0 0 3px; font-size: 18px; color: #ffe59e; }
+.story-capsule-sub { margin: 0; font-size: 12.5px; color: #9eead5; }
+.story-capsule-quote {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border-left: 3px solid #83eed2;
+  background: rgba(11, 27, 29, .78);
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: #f2f9f5;
+}
+.story-capsule-ded-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(45, 34, 18, .48);
+  border: 1px solid rgba(235, 198, 118, .28);
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: #f3e4be;
+}
+.story-capsule-ded-row p { margin: 0; }
+.story-ded-mini {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 20%;
+  border: 1px solid rgba(235, 198, 118, .6);
+  flex: 0 0 auto;
+}
+
+.story-journal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.story-journal-header h3 { margin: 0; font-size: 17px; color: #ffe399; }
+.story-journal-sub { margin: 2px 0 0; font-size: 11.5px; color: #9ce6d1; }
+.story-journal-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.story-tab {
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 188, 124, .28);
+  background: rgba(12, 23, 25, .82);
+  color: #bfd1ca;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.story-tab.is-active {
+  background: linear-gradient(180deg, rgba(64, 51, 27, .92), rgba(38, 29, 15, .95));
+  border-color: #f4d078;
+  color: #fff0c2;
+}
+.story-journal-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+.story-chronicle-item {
+  padding: 10px 11px;
+  border-radius: 11px;
+  background: rgba(9, 19, 22, .78);
+  border: 1px solid rgba(142, 229, 205, .24);
+}
+.story-chronicle-item.is-locked {
+  opacity: .62;
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, .18);
+}
+.story-chronicle-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+.story-chronicle-num {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(244, 208, 120, .18);
+  color: #f6d583;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.story-chronicle-head h4 { margin: 0; font-size: 13.5px; color: #f6efe0; }
+.story-chronicle-item p { margin: 0; font-size: 12px; line-height: 1.4; color: #d1e0da; }
+.story-replay-intro-btn { margin-top: 8px; }
+.story-dossier-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 10px;
+  border-radius: 11px;
+  background: rgba(9, 19, 22, .8);
+  border: 1px solid rgba(224, 194, 122, .25);
+}
+.story-dossier-card.is-locked { opacity: .66; border-style: dashed; }
+.story-dossier-card.is-locked .story-dossier-avatar { filter: brightness(.18) saturate(.2); }
+.story-dossier-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center 18%;
+  border: 1.5px solid rgba(232, 196, 118, .65);
+  flex: 0 0 48px;
+}
+.story-dossier-info { flex: 1 1 auto; min-width: 0; }
+.story-dossier-info h4 { margin: 0 0 3px; font-size: 13px; color: #ffe59e; }
+.story-dossier-bio { margin: 0; font-size: 11.8px; line-height: 1.35; color: #d3e2dc; }
+.story-dossier-quote {
+  margin: 5px 0 0;
+  padding: 4px 8px;
+  border-left: 2px solid #83eed2;
+  font-size: 11.5px;
+  font-style: italic;
+  color: #b7efe0;
+}
+.story-capsule-replay-link {
+  margin-top: 5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(142, 229, 205, .32);
+  background: rgba(16, 40, 42, .65);
+  color: #9ae9d4;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+@media (max-width: 720px) {
+  .class-picker:not(.region-mode-open) .garage-comms-bar {
+    margin: 2px 0 4px;
+    padding: 4px 6px;
+  }
+  .class-picker:not(.region-mode-open) .garage-comms-avatar { width: 28px; height: 28px; }
+  .class-picker:not(.region-mode-open) .garage-comms-text { font-size: 10.5px; line-height: 1.18; }
+}
+
 /* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */
 [hidden] { display: none !important; }
 
 </style>
 </head>
 <body>
-<audio id="raid-intro-music" src="miniapp_preview/intro_music.mp3?v=2e6f5a626b99" preload="none" loop aria-hidden="true"></audio>
-<audio id="raid-sword-taken" src="miniapp_preview/assets/swordtaken.mp3?v=2e6f5a626b99" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-sword-blade" src="miniapp_preview/assets/swordblade.mp3?v=2e6f5a626b99" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-coin-taken" src="miniapp_preview/assets/cointaken.mp3?v=2e6f5a626b99" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-coin-drop" src="miniapp_preview/assets/coinsdrop.mp3?v=2e6f5a626b99" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-bottle-clink" src="miniapp_preview/assets/clinkbottle.mp3?v=2e6f5a626b99" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-bottle-open" src="miniapp_preview/assets/openbottle.mp3?v=2e6f5a626b99" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shield-first" src="miniapp_preview/assets/firstshield.mp3?v=2e6f5a626b99" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shield-collect" src="miniapp_preview/assets/sborshield.mp3?v=2e6f5a626b99" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-check" src="miniapp_preview/assets/check.mp3?v=2e6f5a626b99" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shop-open" src="miniapp_preview/assets/shopopen.mp3?v=2e6f5a626b99" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-level-up" src="miniapp_preview/assets/levelup.mp3?v=2e6f5a626b99" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-upgrade" src="miniapp_preview/assets/upgrade.mp3?v=2e6f5a626b99" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-intro-music" src="miniapp_preview/intro_music.mp3?v=7fff66b42c46" preload="none" loop aria-hidden="true"></audio>
+<audio id="raid-sword-taken" src="miniapp_preview/assets/swordtaken.mp3?v=7fff66b42c46" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-sword-blade" src="miniapp_preview/assets/swordblade.mp3?v=7fff66b42c46" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-coin-taken" src="miniapp_preview/assets/cointaken.mp3?v=7fff66b42c46" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-coin-drop" src="miniapp_preview/assets/coinsdrop.mp3?v=7fff66b42c46" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-bottle-clink" src="miniapp_preview/assets/clinkbottle.mp3?v=7fff66b42c46" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-bottle-open" src="miniapp_preview/assets/openbottle.mp3?v=7fff66b42c46" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shield-first" src="miniapp_preview/assets/firstshield.mp3?v=7fff66b42c46" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shield-collect" src="miniapp_preview/assets/sborshield.mp3?v=7fff66b42c46" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-check" src="miniapp_preview/assets/check.mp3?v=7fff66b42c46" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shop-open" src="miniapp_preview/assets/shopopen.mp3?v=7fff66b42c46" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-level-up" src="miniapp_preview/assets/levelup.mp3?v=7fff66b42c46" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-upgrade" src="miniapp_preview/assets/upgrade.mp3?v=7fff66b42c46" preload="metadata" aria-hidden="true"></audio>
 <!-- class picker (стартовый экран) -->
 <div class="class-picker show" id="class-picker" role="dialog" aria-modal="true" aria-label="Подготовка к рейду">
   <button class="raid-lang-toggle" id="raid-lang-toggle" type="button" data-lang="ru" aria-label="Язык: Русский. Переключить на EN" title="Язык: RU (нажми для смены)">
@@ -7205,7 +7644,7 @@ html.mobile-webview .raid-orb {
     <div class="picker-main" id="class-picker-main">
     <div class="raid-section-kicker"><span>01 / ПОДГОТОВКА</span><span>ОТКРЫТАЯ БЕТА · ОБЛАКО</span></div>
     <h3 class="picker-title" id="picker-title" tabindex="-1"><em>Гараж</em></h3>
-    <p class="build-label">Сборка 2e6f5a626b99</p>
+    <p class="build-label">Сборка 7fff66b42c46</p>
     <p class="telegram-status" id="picker-telegram-status" role="status" aria-live="polite" hidden></p>
     <p class="save-note" id="picker-profile-status" role="status" aria-live="polite" hidden></p>
     <p class="picker-hint">Мех задаёт специализацию, пары пассив/изъян и пул модулей. Пилот сохраняет особенность и смертного врага.</p>
@@ -7262,6 +7701,21 @@ html.mobile-webview .raid-orb {
         </div>
       </details>
     </div>
+    <div class="garage-comms-bar" id="garage-comms-bar" aria-label="Рация гаража">
+      <button type="button" class="garage-comms-msg" id="garage-comms-msg" title="Нажми для новой реплики">
+        <img class="garage-comms-avatar" id="garage-comms-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+        <span class="garage-comms-copy">
+          <strong class="garage-comms-speaker" id="garage-comms-speaker">Дед</strong>
+          <span class="garage-comms-text" id="garage-comms-text">«Авантюрист» прогрет, портал гудит.</span>
+        </span>
+      </button>
+      <button type="button" class="garage-comms-next" id="garage-comms-next" title="Следующая реплика" aria-label="Следующая реплика">↻</button>
+      <button type="button" class="garage-journal-btn" id="garage-journal-btn" title="Бортовой журнал: Хроника и Досье пилотов" aria-label="Бортовой журнал">
+        <span class="garage-journal-ic" aria-hidden="true">📟</span>
+        <span id="garage-journal-label">Журнал</span>
+        <span class="garage-journal-badge" id="garage-journal-badge" hidden></span>
+      </button>
+    </div>
     <div class="android-ota-banner" id="android-ota-banner" role="status" aria-live="polite" hidden>
       <span class="android-ota-text" id="android-ota-text">Доступно обновление игры</span>
       <button type="button" class="btn small android-ota-btn" id="android-ota-apply-btn">Обновить сейчас</button>
@@ -7295,6 +7749,8 @@ html.mobile-webview .raid-orb {
             <option value="pretzel">Крендель</option>
           </select>
         </div>
+        <p class="difficulty-sim-note" id="difficulty-sim-note" hidden>Симулятор-тренажёр · учебный контур без трофеев</p>
+        <p class="region-lore-line" id="region-lore-line"></p>
       </div>
       <div class="region-stage-area">
         <div class="region-quadrants" role="group" aria-label="Локации">
@@ -7587,7 +8043,7 @@ html.mobile-webview .raid-orb {
         <div class="menu-info-body">
           <p class="raid-theme-hint">Локация закреплена при старте — не меняется до конца этого рейда. Другое место выбирается в «Гараже» перед новым забегом.</p>
           <p class="raid-combat-note" data-raid-combat-note>Классический бой · локация задаёт атмосферу и облик врагов.</p>
-          <p class="build-label">Сборка 2e6f5a626b99</p>
+          <p class="build-label">Сборка 7fff66b42c46</p>
           <p class="telegram-status" id="menu-telegram-status" role="status" aria-live="polite" hidden></p>
           <p class="save-note" id="menu-profile-status" role="status" aria-live="polite" hidden></p>
           <p class="save-note" id="menu-save-status" role="status" aria-live="polite"></p>
@@ -7605,16 +8061,17 @@ html.mobile-webview .raid-orb {
     <header class="updates-heading">
       <p class="raid-eyebrow">ДЛЯ ТЕСТЕРОВ</p>
       <h3 id="updates-title" tabindex="-1">Что нового в RAID</h3>
-      <p class="build-label" id="updates-build">Сборка 2e6f5a626b99</p>
+      <p class="build-label" id="updates-build">Сборка 7fff66b42c46</p>
     </header>
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="81"><b>Исправили внезапный обрыв фоновой музыки!</b> Добавили автовосстановление саундтрека при сбоях сети (<code>stalled</code>/<code>error</code>), пропущенном <code>loop</code> на мобильных WebView (<code>ended</code>), перехвате аудиофокуса уведомлениями или конкуренции с короткими звуками на iOS, а также при пропущенном событии <code>activated</code> в Telegram.</li>
+        <li data-release="82"><b>Сюжетное обновление — ИИ-координатор, Рация гаража и Бортовой журнал!</b> Добавили вводный брифинг с отставным Наёмником («Дедом»), уникальные сцены вскрытия <b>стазис-капсул</b> для всех 9 спасённых пилотов, живую <b>Рацию гаража</b> с контекстными реакциями и 40+ ироничными байками Деда и пилотов, <b>Бортовой журнал</b> (8 глав Хроники + 10 Досье пилотов), пояснение про симулятор-тренажёр на «Лёгкой» и атмосферные реплики для 4 планов и итогов рейда.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="81"><b>Исправили внезапный обрыв фоновой музыки!</b> Добавили автовосстановление саундтрека при сбоях сети (<code>stalled</code>/<code>error</code>), пропущенном <code>loop</code> на мобильных WebView (<code>ended</code>), перехвате аудиофокуса уведомлениями или конкуренции с короткими звуками на iOS, а также при пропущенном событии <code>activated</code> в Telegram.</li>
           <li data-release="80"><b>Та же 60fps плавность в Telegram Mini App, что и в Android-приложении!</b> Перенесли полный GPU-профиль (<code>mobile-webview</code>) на мобильный Telegram WebView: убрали лишние per-tile фильтры, бесконечные фоновые анимации, урезали Canvas DPR до <code>1.5×</code> и включили предзагрузку звуков в WebAudio-буферы. Также починили старое CSS-правило, которое перебивало новый разноцветный градиент полосы цепочки.</li>
           <li data-release="79"><b>Ускоренный и зрелищный взрыв цепочки с разноцветной энергией!</b> Ускорили каскад хлопков «чпоньк-чпоньк-чпоньк» в 2 раза (<code>58–36 мс</code> между фишками и хлёсткий <code>115 мс</code> взрыв), заменили прямую одноцветную полосу на живую разноцветную энергетическую дугу по типу цепочки (мечи, монеты, щиты, зелья, кислота, мана и радужный импульс на длинных цепях и Рунах), добавили переплетающиеся плазменные нити, бегущую искру детонации между хлопками и двухцветные ударные кольца — всё на одном 60fps Canvas без просадок на Android.</li>
           <li data-release="78"><b>Чёткое гравитационное падение фишек и возвращение 3D-анимации монетки на Android!</b> Заменили вязкую кривую торможения в конце падения на честное гравитационное ускорение (<code>t ∝ √h</code>) — фишки больше не замедляются за полкорпуса до клетки и не создают ощущения лага при приземлении. На Android также вернули плавное 3D-вращение и перелив золотых монет на поле и в HUD.</li>
@@ -7905,7 +8362,7 @@ html.mobile-webview .raid-orb {
       <li>Мех задаёт класс: специализацию, пары пассив/изъян, пул модулей и уникальное умение. Пилот задаёт особенность и смертного врага. Трофеи открывают мех или повышают его уровень до 10. Первая пара фиксирована, следующие — на уровнях меха 3/7/9; замены модулей — 2 × floor(уровень меха / 2), первый уникальный фиксирован. Независимый выбор пилота — с уровня меха 5: Наёмник всегда доступен, другие родные пилоты — при уровне меха-донора 5. Чужой уникальный модуль — от донора уровня 10. Авантюрист всегда с Наёмником, без пар и с общим открытым пулом.</li>
       <li>42 навыка и 31 особый тип врагов сохраняют свои уникальные механики. Под портретом показаны числа: атака · броня · HP; число сверху — отсчёт способности. Тап по особому врагу или боссу показывает текущие параметры и способности. Руна собирает обычных врагов внутри контура без проверки HP/защиты и не считает это прямыми убийствами.</li>
       <li>Свиток при покупке разово применяет навык, не занимая слот. Автосохранение запоминает каждый из трёх режимов отдельно: кнопка «Продолжить» восстанавливает локацию, доску, героя, предложения и отметки наград.</li>
-      <li>Запуск игры из бота — команда <code>/raid</code>, общий рейтинг игроков — <code>/raid_top</code>. «Закрыть Mini App» сохраняет текущий рейд, а не заканчивает его. Сборка 2e6f5a626b99.</li>
+      <li>Запуск игры из бота — команда <code>/raid</code>, общий рейтинг игроков — <code>/raid_top</code>. «Закрыть Mini App» сохраняет текущий рейд, а не заканчивает его. Сборка 7fff66b42c46.</li>
     </ul>
     </div>
     <button class="btn" id="help-close" type="button">Понятно</button>
@@ -7963,9 +8420,79 @@ html.mobile-webview .raid-orb {
   </div>
 </div>
 
+<!-- story intro briefing (#82) -->
+<div class="story-modal" id="story-intro-modal" role="dialog" aria-modal="true" aria-labelledby="story-intro-speaker" hidden>
+  <div class="story-card story-intro-card">
+    <div class="story-kicker-row">
+      <span class="story-kicker" id="story-intro-kicker">КАНАЛ ГАРАЖА · АКТИВАЦИЯ ИИ</span>
+      <button type="button" class="story-skip-btn" id="story-intro-skip">Пропустить</button>
+    </div>
+    <div class="story-dialog-stage">
+      <div class="story-portrait-frame">
+        <img class="story-avatar" id="story-intro-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+        <div class="story-ai-glyph" id="story-intro-ai-glyph" hidden aria-hidden="true">
+          <svg viewBox="0 0 48 48"><polygon points="24,4 44,24 24,44 4,24" fill="none" stroke="currentColor" stroke-width="2"/><polygon points="24,12 36,24 24,36 12,24" fill="currentColor" opacity=".25" stroke="currentColor" stroke-width="1.4"/><circle cx="24" cy="24" r="4" fill="currentColor"/></svg>
+        </div>
+      </div>
+      <div class="story-dialog-copy">
+        <h3 class="story-speaker" id="story-intro-speaker">Дед (Наёмник)</h3>
+        <p class="story-text" id="story-intro-text"></p>
+      </div>
+    </div>
+    <div class="story-intro-footer">
+      <span class="story-dots" id="story-intro-dots" aria-hidden="true"></span>
+      <button type="button" class="btn story-next-btn" id="story-intro-next">Дальше →</button>
+    </div>
+  </div>
+</div>
+
+<!-- stasis capsule unsealing (#82) -->
+<div class="story-modal" id="story-capsule-modal" role="dialog" aria-modal="true" aria-labelledby="story-capsule-title" hidden>
+  <div class="story-card story-capsule-card">
+    <span class="story-kicker" id="story-capsule-kicker">СТАЗИС-КАПСУЛА ВСКРЫТА</span>
+    <div class="story-capsule-hero">
+      <div class="story-capsule-visuals">
+        <img class="story-capsule-avatar" id="story-capsule-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+        <img class="story-capsule-mech" id="story-capsule-mech" src="miniapp_preview/assets/mech_adventurer.webp" alt="" decoding="async">
+      </div>
+      <div class="story-capsule-meta">
+        <h3 id="story-capsule-title"></h3>
+        <p class="story-capsule-sub" id="story-capsule-sub"></p>
+      </div>
+    </div>
+    <blockquote class="story-capsule-quote" id="story-capsule-pilot-quote"></blockquote>
+    <div class="story-capsule-ded-row">
+      <img class="story-ded-mini" id="story-capsule-ded-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+      <p id="story-capsule-ded-reply"></p>
+    </div>
+    <button type="button" class="btn" id="story-capsule-close">Принять в ангар</button>
+  </div>
+</div>
+
+<!-- ship log: chronicle & pilot dossiers (#82) -->
+<div class="story-modal" id="story-journal-modal" role="dialog" aria-modal="true" aria-labelledby="story-journal-title" hidden>
+  <div class="story-card story-journal-card">
+    <header class="story-journal-header">
+      <div>
+        <h3 id="story-journal-title">Бортовой журнал</h3>
+        <p class="story-journal-sub" id="story-journal-sub">Мехопарк: 1 / 10</p>
+      </div>
+      <button class="menu-x-close" id="story-journal-x" type="button" aria-label="Закрыть бортовой журнал">
+        <svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <div class="story-journal-tabs" role="tablist">
+      <button type="button" class="story-tab is-active" id="story-tab-chronicle" role="tab" aria-selected="true">Хроника</button>
+      <button type="button" class="story-tab" id="story-tab-dossiers" role="tab" aria-selected="false">Досье пилотов</button>
+    </div>
+    <div class="story-journal-body" id="story-journal-body"></div>
+    <button type="button" class="btn secondary" id="story-journal-close">Закрыть</button>
+  </div>
+</div>
+
 <script>
 window.RAID_MONSTER_CATALOG = {"expected_types":[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],"ready_types":[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],"complete":true,"note":"All 31 unique special silhouettes (types 2-32) prepared in four elemental-v1 palettes; Lich32 now has its own portrait. Original crops, previous special artwork and mechanics preserved. Art catalogue coverage complete; not a claim of final visual acceptance or full original-game parity."};
-window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_spark.webp?v=2e6f5a626b99","fire_crab":"miniapp_preview/assets/monsters/fire_crab.webp?v=2e6f5a626b99","fire_demon":"miniapp_preview/assets/monsters/fire_demon.webp?v=2e6f5a626b99","fire_dragon":"miniapp_preview/assets/monsters/fire_dragon.webp?v=2e6f5a626b99","air_spirit":"miniapp_preview/assets/monsters/air_spirit.webp?v=2e6f5a626b99","air_storm":"miniapp_preview/assets/monsters/air_storm.webp?v=2e6f5a626b99","air_griffin":"miniapp_preview/assets/monsters/air_griffin.webp?v=2e6f5a626b99","air_dragon":"miniapp_preview/assets/monsters/air_dragon.webp?v=2e6f5a626b99","earth_golem":"miniapp_preview/assets/monsters/earth_golem.webp?v=2e6f5a626b99","earth_ent":"miniapp_preview/assets/monsters/earth_ent.webp?v=2e6f5a626b99","earth_worm":"miniapp_preview/assets/monsters/earth_worm.webp?v=2e6f5a626b99","earth_crystal":"miniapp_preview/assets/monsters/earth_crystal.webp?v=2e6f5a626b99","water_elemental":"miniapp_preview/assets/monsters/water_elemental.webp?v=2e6f5a626b99","water_octopus":"miniapp_preview/assets/monsters/water_octopus.webp?v=2e6f5a626b99","water_angler":"miniapp_preview/assets/monsters/water_angler.webp?v=2e6f5a626b99","water_dragon":"miniapp_preview/assets/monsters/water_dragon.webp?v=2e6f5a626b99","fire_special_02":"miniapp_preview/assets/monsters/fire_special_02.webp?v=2e6f5a626b99","air_special_02":"miniapp_preview/assets/monsters/air_special_02.webp?v=2e6f5a626b99","earth_special_02":"miniapp_preview/assets/monsters/earth_special_02.webp?v=2e6f5a626b99","water_special_02":"miniapp_preview/assets/monsters/water_special_02.webp?v=2e6f5a626b99","fire_special_03":"miniapp_preview/assets/monsters/fire_special_03.webp?v=2e6f5a626b99","air_special_03":"miniapp_preview/assets/monsters/air_special_03.webp?v=2e6f5a626b99","earth_special_03":"miniapp_preview/assets/monsters/earth_special_03.webp?v=2e6f5a626b99","water_special_03":"miniapp_preview/assets/monsters/water_special_03.webp?v=2e6f5a626b99","fire_special_04":"miniapp_preview/assets/monsters/fire_special_04.webp?v=2e6f5a626b99","air_special_04":"miniapp_preview/assets/monsters/air_special_04.webp?v=2e6f5a626b99","earth_special_04":"miniapp_preview/assets/monsters/earth_special_04.webp?v=2e6f5a626b99","water_special_04":"miniapp_preview/assets/monsters/water_special_04.webp?v=2e6f5a626b99","fire_special_05":"miniapp_preview/assets/monsters/fire_special_05.webp?v=2e6f5a626b99","air_special_05":"miniapp_preview/assets/monsters/air_special_05.webp?v=2e6f5a626b99","earth_special_05":"miniapp_preview/assets/monsters/earth_special_05.webp?v=2e6f5a626b99","water_special_05":"miniapp_preview/assets/monsters/water_special_05.webp?v=2e6f5a626b99","fire_special_06":"miniapp_preview/assets/monsters/fire_special_06.webp?v=2e6f5a626b99","air_special_06":"miniapp_preview/assets/monsters/air_special_06.webp?v=2e6f5a626b99","earth_special_06":"miniapp_preview/assets/monsters/earth_special_06.webp?v=2e6f5a626b99","water_special_06":"miniapp_preview/assets/monsters/water_special_06.webp?v=2e6f5a626b99","fire_special_07":"miniapp_preview/assets/monsters/fire_special_07.webp?v=2e6f5a626b99","air_special_07":"miniapp_preview/assets/monsters/air_special_07.webp?v=2e6f5a626b99","earth_special_07":"miniapp_preview/assets/monsters/earth_special_07.webp?v=2e6f5a626b99","water_special_07":"miniapp_preview/assets/monsters/water_special_07.webp?v=2e6f5a626b99","fire_special_08":"miniapp_preview/assets/monsters/fire_special_08.webp?v=2e6f5a626b99","air_special_08":"miniapp_preview/assets/monsters/air_special_08.webp?v=2e6f5a626b99","earth_special_08":"miniapp_preview/assets/monsters/earth_special_08.webp?v=2e6f5a626b99","water_special_08":"miniapp_preview/assets/monsters/water_special_08.webp?v=2e6f5a626b99","fire_special_09":"miniapp_preview/assets/monsters/fire_special_09.webp?v=2e6f5a626b99","air_special_09":"miniapp_preview/assets/monsters/air_special_09.webp?v=2e6f5a626b99","earth_special_09":"miniapp_preview/assets/monsters/earth_special_09.webp?v=2e6f5a626b99","water_special_09":"miniapp_preview/assets/monsters/water_special_09.webp?v=2e6f5a626b99","fire_special_10":"miniapp_preview/assets/monsters/fire_special_10.webp?v=2e6f5a626b99","air_special_10":"miniapp_preview/assets/monsters/air_special_10.webp?v=2e6f5a626b99","earth_special_10":"miniapp_preview/assets/monsters/earth_special_10.webp?v=2e6f5a626b99","water_special_10":"miniapp_preview/assets/monsters/water_special_10.webp?v=2e6f5a626b99","fire_special_11":"miniapp_preview/assets/monsters/fire_special_11.webp?v=2e6f5a626b99","air_special_11":"miniapp_preview/assets/monsters/air_special_11.webp?v=2e6f5a626b99","earth_special_11":"miniapp_preview/assets/monsters/earth_special_11.webp?v=2e6f5a626b99","water_special_11":"miniapp_preview/assets/monsters/water_special_11.webp?v=2e6f5a626b99","fire_special_12":"miniapp_preview/assets/monsters/fire_special_12.webp?v=2e6f5a626b99","air_special_12":"miniapp_preview/assets/monsters/air_special_12.webp?v=2e6f5a626b99","earth_special_12":"miniapp_preview/assets/monsters/earth_special_12.webp?v=2e6f5a626b99","water_special_12":"miniapp_preview/assets/monsters/water_special_12.webp?v=2e6f5a626b99","fire_special_13":"miniapp_preview/assets/monsters/fire_special_13.webp?v=2e6f5a626b99","air_special_13":"miniapp_preview/assets/monsters/air_special_13.webp?v=2e6f5a626b99","earth_special_13":"miniapp_preview/assets/monsters/earth_special_13.webp?v=2e6f5a626b99","water_special_13":"miniapp_preview/assets/monsters/water_special_13.webp?v=2e6f5a626b99","fire_special_14":"miniapp_preview/assets/monsters/fire_special_14.webp?v=2e6f5a626b99","air_special_14":"miniapp_preview/assets/monsters/air_special_14.webp?v=2e6f5a626b99","earth_special_14":"miniapp_preview/assets/monsters/earth_special_14.webp?v=2e6f5a626b99","water_special_14":"miniapp_preview/assets/monsters/water_special_14.webp?v=2e6f5a626b99","fire_special_15":"miniapp_preview/assets/monsters/fire_special_15.webp?v=2e6f5a626b99","air_special_15":"miniapp_preview/assets/monsters/air_special_15.webp?v=2e6f5a626b99","earth_special_15":"miniapp_preview/assets/monsters/earth_special_15.webp?v=2e6f5a626b99","water_special_15":"miniapp_preview/assets/monsters/water_special_15.webp?v=2e6f5a626b99","fire_special_16":"miniapp_preview/assets/monsters/fire_special_16.webp?v=2e6f5a626b99","air_special_16":"miniapp_preview/assets/monsters/air_special_16.webp?v=2e6f5a626b99","earth_special_16":"miniapp_preview/assets/monsters/earth_special_16.webp?v=2e6f5a626b99","water_special_16":"miniapp_preview/assets/monsters/water_special_16.webp?v=2e6f5a626b99","fire_special_17":"miniapp_preview/assets/monsters/fire_special_17.webp?v=2e6f5a626b99","air_special_17":"miniapp_preview/assets/monsters/air_special_17.webp?v=2e6f5a626b99","earth_special_17":"miniapp_preview/assets/monsters/earth_special_17.webp?v=2e6f5a626b99","water_special_17":"miniapp_preview/assets/monsters/water_special_17.webp?v=2e6f5a626b99","fire_special_18":"miniapp_preview/assets/monsters/fire_special_18.webp?v=2e6f5a626b99","air_special_18":"miniapp_preview/assets/monsters/air_special_18.webp?v=2e6f5a626b99","earth_special_18":"miniapp_preview/assets/monsters/earth_special_18.webp?v=2e6f5a626b99","water_special_18":"miniapp_preview/assets/monsters/water_special_18.webp?v=2e6f5a626b99","fire_special_19":"miniapp_preview/assets/monsters/fire_special_19.webp?v=2e6f5a626b99","air_special_19":"miniapp_preview/assets/monsters/air_special_19.webp?v=2e6f5a626b99","earth_special_19":"miniapp_preview/assets/monsters/earth_special_19.webp?v=2e6f5a626b99","water_special_19":"miniapp_preview/assets/monsters/water_special_19.webp?v=2e6f5a626b99","fire_special_20":"miniapp_preview/assets/monsters/fire_special_20.webp?v=2e6f5a626b99","air_special_20":"miniapp_preview/assets/monsters/air_special_20.webp?v=2e6f5a626b99","earth_special_20":"miniapp_preview/assets/monsters/earth_special_20.webp?v=2e6f5a626b99","water_special_20":"miniapp_preview/assets/monsters/water_special_20.webp?v=2e6f5a626b99","fire_special_21":"miniapp_preview/assets/monsters/fire_special_21.webp?v=2e6f5a626b99","air_special_21":"miniapp_preview/assets/monsters/air_special_21.webp?v=2e6f5a626b99","earth_special_21":"miniapp_preview/assets/monsters/earth_special_21.webp?v=2e6f5a626b99","water_special_21":"miniapp_preview/assets/monsters/water_special_21.webp?v=2e6f5a626b99","fire_special_22":"miniapp_preview/assets/monsters/fire_special_22.webp?v=2e6f5a626b99","air_special_22":"miniapp_preview/assets/monsters/air_special_22.webp?v=2e6f5a626b99","earth_special_22":"miniapp_preview/assets/monsters/earth_special_22.webp?v=2e6f5a626b99","water_special_22":"miniapp_preview/assets/monsters/water_special_22.webp?v=2e6f5a626b99","fire_special_23":"miniapp_preview/assets/monsters/fire_special_23.webp?v=2e6f5a626b99","air_special_23":"miniapp_preview/assets/monsters/air_special_23.webp?v=2e6f5a626b99","earth_special_23":"miniapp_preview/assets/monsters/earth_special_23.webp?v=2e6f5a626b99","water_special_23":"miniapp_preview/assets/monsters/water_special_23.webp?v=2e6f5a626b99","fire_special_24":"miniapp_preview/assets/monsters/fire_special_24.webp?v=2e6f5a626b99","air_special_24":"miniapp_preview/assets/monsters/air_special_24.webp?v=2e6f5a626b99","earth_special_24":"miniapp_preview/assets/monsters/earth_special_24.webp?v=2e6f5a626b99","water_special_24":"miniapp_preview/assets/monsters/water_special_24.webp?v=2e6f5a626b99","fire_special_25":"miniapp_preview/assets/monsters/fire_special_25.webp?v=2e6f5a626b99","air_special_25":"miniapp_preview/assets/monsters/air_special_25.webp?v=2e6f5a626b99","earth_special_25":"miniapp_preview/assets/monsters/earth_special_25.webp?v=2e6f5a626b99","water_special_25":"miniapp_preview/assets/monsters/water_special_25.webp?v=2e6f5a626b99","fire_special_26":"miniapp_preview/assets/monsters/fire_special_26.webp?v=2e6f5a626b99","air_special_26":"miniapp_preview/assets/monsters/air_special_26.webp?v=2e6f5a626b99","earth_special_26":"miniapp_preview/assets/monsters/earth_special_26.webp?v=2e6f5a626b99","water_special_26":"miniapp_preview/assets/monsters/water_special_26.webp?v=2e6f5a626b99","fire_special_27":"miniapp_preview/assets/monsters/fire_special_27.webp?v=2e6f5a626b99","air_special_27":"miniapp_preview/assets/monsters/air_special_27.webp?v=2e6f5a626b99","earth_special_27":"miniapp_preview/assets/monsters/earth_special_27.webp?v=2e6f5a626b99","water_special_27":"miniapp_preview/assets/monsters/water_special_27.webp?v=2e6f5a626b99","fire_special_28":"miniapp_preview/assets/monsters/fire_special_28.webp?v=2e6f5a626b99","air_special_28":"miniapp_preview/assets/monsters/air_special_28.webp?v=2e6f5a626b99","earth_special_28":"miniapp_preview/assets/monsters/earth_special_28.webp?v=2e6f5a626b99","water_special_28":"miniapp_preview/assets/monsters/water_special_28.webp?v=2e6f5a626b99","fire_special_29":"miniapp_preview/assets/monsters/fire_special_29.webp?v=2e6f5a626b99","air_special_29":"miniapp_preview/assets/monsters/air_special_29.webp?v=2e6f5a626b99","earth_special_29":"miniapp_preview/assets/monsters/earth_special_29.webp?v=2e6f5a626b99","water_special_29":"miniapp_preview/assets/monsters/water_special_29.webp?v=2e6f5a626b99","fire_special_30":"miniapp_preview/assets/monsters/fire_special_30.webp?v=2e6f5a626b99","air_special_30":"miniapp_preview/assets/monsters/air_special_30.webp?v=2e6f5a626b99","earth_special_30":"miniapp_preview/assets/monsters/earth_special_30.webp?v=2e6f5a626b99","water_special_30":"miniapp_preview/assets/monsters/water_special_30.webp?v=2e6f5a626b99","fire_special_31":"miniapp_preview/assets/monsters/fire_special_31.webp?v=2e6f5a626b99","air_special_31":"miniapp_preview/assets/monsters/air_special_31.webp?v=2e6f5a626b99","earth_special_31":"miniapp_preview/assets/monsters/earth_special_31.webp?v=2e6f5a626b99","water_special_31":"miniapp_preview/assets/monsters/water_special_31.webp?v=2e6f5a626b99","fire_special_32":"miniapp_preview/assets/monsters/fire_special_32.webp?v=2e6f5a626b99","air_special_32":"miniapp_preview/assets/monsters/air_special_32.webp?v=2e6f5a626b99","earth_special_32":"miniapp_preview/assets/monsters/earth_special_32.webp?v=2e6f5a626b99","water_special_32":"miniapp_preview/assets/monsters/water_special_32.webp?v=2e6f5a626b99"};
+window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_spark.webp?v=7fff66b42c46","fire_crab":"miniapp_preview/assets/monsters/fire_crab.webp?v=7fff66b42c46","fire_demon":"miniapp_preview/assets/monsters/fire_demon.webp?v=7fff66b42c46","fire_dragon":"miniapp_preview/assets/monsters/fire_dragon.webp?v=7fff66b42c46","air_spirit":"miniapp_preview/assets/monsters/air_spirit.webp?v=7fff66b42c46","air_storm":"miniapp_preview/assets/monsters/air_storm.webp?v=7fff66b42c46","air_griffin":"miniapp_preview/assets/monsters/air_griffin.webp?v=7fff66b42c46","air_dragon":"miniapp_preview/assets/monsters/air_dragon.webp?v=7fff66b42c46","earth_golem":"miniapp_preview/assets/monsters/earth_golem.webp?v=7fff66b42c46","earth_ent":"miniapp_preview/assets/monsters/earth_ent.webp?v=7fff66b42c46","earth_worm":"miniapp_preview/assets/monsters/earth_worm.webp?v=7fff66b42c46","earth_crystal":"miniapp_preview/assets/monsters/earth_crystal.webp?v=7fff66b42c46","water_elemental":"miniapp_preview/assets/monsters/water_elemental.webp?v=7fff66b42c46","water_octopus":"miniapp_preview/assets/monsters/water_octopus.webp?v=7fff66b42c46","water_angler":"miniapp_preview/assets/monsters/water_angler.webp?v=7fff66b42c46","water_dragon":"miniapp_preview/assets/monsters/water_dragon.webp?v=7fff66b42c46","fire_special_02":"miniapp_preview/assets/monsters/fire_special_02.webp?v=7fff66b42c46","air_special_02":"miniapp_preview/assets/monsters/air_special_02.webp?v=7fff66b42c46","earth_special_02":"miniapp_preview/assets/monsters/earth_special_02.webp?v=7fff66b42c46","water_special_02":"miniapp_preview/assets/monsters/water_special_02.webp?v=7fff66b42c46","fire_special_03":"miniapp_preview/assets/monsters/fire_special_03.webp?v=7fff66b42c46","air_special_03":"miniapp_preview/assets/monsters/air_special_03.webp?v=7fff66b42c46","earth_special_03":"miniapp_preview/assets/monsters/earth_special_03.webp?v=7fff66b42c46","water_special_03":"miniapp_preview/assets/monsters/water_special_03.webp?v=7fff66b42c46","fire_special_04":"miniapp_preview/assets/monsters/fire_special_04.webp?v=7fff66b42c46","air_special_04":"miniapp_preview/assets/monsters/air_special_04.webp?v=7fff66b42c46","earth_special_04":"miniapp_preview/assets/monsters/earth_special_04.webp?v=7fff66b42c46","water_special_04":"miniapp_preview/assets/monsters/water_special_04.webp?v=7fff66b42c46","fire_special_05":"miniapp_preview/assets/monsters/fire_special_05.webp?v=7fff66b42c46","air_special_05":"miniapp_preview/assets/monsters/air_special_05.webp?v=7fff66b42c46","earth_special_05":"miniapp_preview/assets/monsters/earth_special_05.webp?v=7fff66b42c46","water_special_05":"miniapp_preview/assets/monsters/water_special_05.webp?v=7fff66b42c46","fire_special_06":"miniapp_preview/assets/monsters/fire_special_06.webp?v=7fff66b42c46","air_special_06":"miniapp_preview/assets/monsters/air_special_06.webp?v=7fff66b42c46","earth_special_06":"miniapp_preview/assets/monsters/earth_special_06.webp?v=7fff66b42c46","water_special_06":"miniapp_preview/assets/monsters/water_special_06.webp?v=7fff66b42c46","fire_special_07":"miniapp_preview/assets/monsters/fire_special_07.webp?v=7fff66b42c46","air_special_07":"miniapp_preview/assets/monsters/air_special_07.webp?v=7fff66b42c46","earth_special_07":"miniapp_preview/assets/monsters/earth_special_07.webp?v=7fff66b42c46","water_special_07":"miniapp_preview/assets/monsters/water_special_07.webp?v=7fff66b42c46","fire_special_08":"miniapp_preview/assets/monsters/fire_special_08.webp?v=7fff66b42c46","air_special_08":"miniapp_preview/assets/monsters/air_special_08.webp?v=7fff66b42c46","earth_special_08":"miniapp_preview/assets/monsters/earth_special_08.webp?v=7fff66b42c46","water_special_08":"miniapp_preview/assets/monsters/water_special_08.webp?v=7fff66b42c46","fire_special_09":"miniapp_preview/assets/monsters/fire_special_09.webp?v=7fff66b42c46","air_special_09":"miniapp_preview/assets/monsters/air_special_09.webp?v=7fff66b42c46","earth_special_09":"miniapp_preview/assets/monsters/earth_special_09.webp?v=7fff66b42c46","water_special_09":"miniapp_preview/assets/monsters/water_special_09.webp?v=7fff66b42c46","fire_special_10":"miniapp_preview/assets/monsters/fire_special_10.webp?v=7fff66b42c46","air_special_10":"miniapp_preview/assets/monsters/air_special_10.webp?v=7fff66b42c46","earth_special_10":"miniapp_preview/assets/monsters/earth_special_10.webp?v=7fff66b42c46","water_special_10":"miniapp_preview/assets/monsters/water_special_10.webp?v=7fff66b42c46","fire_special_11":"miniapp_preview/assets/monsters/fire_special_11.webp?v=7fff66b42c46","air_special_11":"miniapp_preview/assets/monsters/air_special_11.webp?v=7fff66b42c46","earth_special_11":"miniapp_preview/assets/monsters/earth_special_11.webp?v=7fff66b42c46","water_special_11":"miniapp_preview/assets/monsters/water_special_11.webp?v=7fff66b42c46","fire_special_12":"miniapp_preview/assets/monsters/fire_special_12.webp?v=7fff66b42c46","air_special_12":"miniapp_preview/assets/monsters/air_special_12.webp?v=7fff66b42c46","earth_special_12":"miniapp_preview/assets/monsters/earth_special_12.webp?v=7fff66b42c46","water_special_12":"miniapp_preview/assets/monsters/water_special_12.webp?v=7fff66b42c46","fire_special_13":"miniapp_preview/assets/monsters/fire_special_13.webp?v=7fff66b42c46","air_special_13":"miniapp_preview/assets/monsters/air_special_13.webp?v=7fff66b42c46","earth_special_13":"miniapp_preview/assets/monsters/earth_special_13.webp?v=7fff66b42c46","water_special_13":"miniapp_preview/assets/monsters/water_special_13.webp?v=7fff66b42c46","fire_special_14":"miniapp_preview/assets/monsters/fire_special_14.webp?v=7fff66b42c46","air_special_14":"miniapp_preview/assets/monsters/air_special_14.webp?v=7fff66b42c46","earth_special_14":"miniapp_preview/assets/monsters/earth_special_14.webp?v=7fff66b42c46","water_special_14":"miniapp_preview/assets/monsters/water_special_14.webp?v=7fff66b42c46","fire_special_15":"miniapp_preview/assets/monsters/fire_special_15.webp?v=7fff66b42c46","air_special_15":"miniapp_preview/assets/monsters/air_special_15.webp?v=7fff66b42c46","earth_special_15":"miniapp_preview/assets/monsters/earth_special_15.webp?v=7fff66b42c46","water_special_15":"miniapp_preview/assets/monsters/water_special_15.webp?v=7fff66b42c46","fire_special_16":"miniapp_preview/assets/monsters/fire_special_16.webp?v=7fff66b42c46","air_special_16":"miniapp_preview/assets/monsters/air_special_16.webp?v=7fff66b42c46","earth_special_16":"miniapp_preview/assets/monsters/earth_special_16.webp?v=7fff66b42c46","water_special_16":"miniapp_preview/assets/monsters/water_special_16.webp?v=7fff66b42c46","fire_special_17":"miniapp_preview/assets/monsters/fire_special_17.webp?v=7fff66b42c46","air_special_17":"miniapp_preview/assets/monsters/air_special_17.webp?v=7fff66b42c46","earth_special_17":"miniapp_preview/assets/monsters/earth_special_17.webp?v=7fff66b42c46","water_special_17":"miniapp_preview/assets/monsters/water_special_17.webp?v=7fff66b42c46","fire_special_18":"miniapp_preview/assets/monsters/fire_special_18.webp?v=7fff66b42c46","air_special_18":"miniapp_preview/assets/monsters/air_special_18.webp?v=7fff66b42c46","earth_special_18":"miniapp_preview/assets/monsters/earth_special_18.webp?v=7fff66b42c46","water_special_18":"miniapp_preview/assets/monsters/water_special_18.webp?v=7fff66b42c46","fire_special_19":"miniapp_preview/assets/monsters/fire_special_19.webp?v=7fff66b42c46","air_special_19":"miniapp_preview/assets/monsters/air_special_19.webp?v=7fff66b42c46","earth_special_19":"miniapp_preview/assets/monsters/earth_special_19.webp?v=7fff66b42c46","water_special_19":"miniapp_preview/assets/monsters/water_special_19.webp?v=7fff66b42c46","fire_special_20":"miniapp_preview/assets/monsters/fire_special_20.webp?v=7fff66b42c46","air_special_20":"miniapp_preview/assets/monsters/air_special_20.webp?v=7fff66b42c46","earth_special_20":"miniapp_preview/assets/monsters/earth_special_20.webp?v=7fff66b42c46","water_special_20":"miniapp_preview/assets/monsters/water_special_20.webp?v=7fff66b42c46","fire_special_21":"miniapp_preview/assets/monsters/fire_special_21.webp?v=7fff66b42c46","air_special_21":"miniapp_preview/assets/monsters/air_special_21.webp?v=7fff66b42c46","earth_special_21":"miniapp_preview/assets/monsters/earth_special_21.webp?v=7fff66b42c46","water_special_21":"miniapp_preview/assets/monsters/water_special_21.webp?v=7fff66b42c46","fire_special_22":"miniapp_preview/assets/monsters/fire_special_22.webp?v=7fff66b42c46","air_special_22":"miniapp_preview/assets/monsters/air_special_22.webp?v=7fff66b42c46","earth_special_22":"miniapp_preview/assets/monsters/earth_special_22.webp?v=7fff66b42c46","water_special_22":"miniapp_preview/assets/monsters/water_special_22.webp?v=7fff66b42c46","fire_special_23":"miniapp_preview/assets/monsters/fire_special_23.webp?v=7fff66b42c46","air_special_23":"miniapp_preview/assets/monsters/air_special_23.webp?v=7fff66b42c46","earth_special_23":"miniapp_preview/assets/monsters/earth_special_23.webp?v=7fff66b42c46","water_special_23":"miniapp_preview/assets/monsters/water_special_23.webp?v=7fff66b42c46","fire_special_24":"miniapp_preview/assets/monsters/fire_special_24.webp?v=7fff66b42c46","air_special_24":"miniapp_preview/assets/monsters/air_special_24.webp?v=7fff66b42c46","earth_special_24":"miniapp_preview/assets/monsters/earth_special_24.webp?v=7fff66b42c46","water_special_24":"miniapp_preview/assets/monsters/water_special_24.webp?v=7fff66b42c46","fire_special_25":"miniapp_preview/assets/monsters/fire_special_25.webp?v=7fff66b42c46","air_special_25":"miniapp_preview/assets/monsters/air_special_25.webp?v=7fff66b42c46","earth_special_25":"miniapp_preview/assets/monsters/earth_special_25.webp?v=7fff66b42c46","water_special_25":"miniapp_preview/assets/monsters/water_special_25.webp?v=7fff66b42c46","fire_special_26":"miniapp_preview/assets/monsters/fire_special_26.webp?v=7fff66b42c46","air_special_26":"miniapp_preview/assets/monsters/air_special_26.webp?v=7fff66b42c46","earth_special_26":"miniapp_preview/assets/monsters/earth_special_26.webp?v=7fff66b42c46","water_special_26":"miniapp_preview/assets/monsters/water_special_26.webp?v=7fff66b42c46","fire_special_27":"miniapp_preview/assets/monsters/fire_special_27.webp?v=7fff66b42c46","air_special_27":"miniapp_preview/assets/monsters/air_special_27.webp?v=7fff66b42c46","earth_special_27":"miniapp_preview/assets/monsters/earth_special_27.webp?v=7fff66b42c46","water_special_27":"miniapp_preview/assets/monsters/water_special_27.webp?v=7fff66b42c46","fire_special_28":"miniapp_preview/assets/monsters/fire_special_28.webp?v=7fff66b42c46","air_special_28":"miniapp_preview/assets/monsters/air_special_28.webp?v=7fff66b42c46","earth_special_28":"miniapp_preview/assets/monsters/earth_special_28.webp?v=7fff66b42c46","water_special_28":"miniapp_preview/assets/monsters/water_special_28.webp?v=7fff66b42c46","fire_special_29":"miniapp_preview/assets/monsters/fire_special_29.webp?v=7fff66b42c46","air_special_29":"miniapp_preview/assets/monsters/air_special_29.webp?v=7fff66b42c46","earth_special_29":"miniapp_preview/assets/monsters/earth_special_29.webp?v=7fff66b42c46","water_special_29":"miniapp_preview/assets/monsters/water_special_29.webp?v=7fff66b42c46","fire_special_30":"miniapp_preview/assets/monsters/fire_special_30.webp?v=7fff66b42c46","air_special_30":"miniapp_preview/assets/monsters/air_special_30.webp?v=7fff66b42c46","earth_special_30":"miniapp_preview/assets/monsters/earth_special_30.webp?v=7fff66b42c46","water_special_30":"miniapp_preview/assets/monsters/water_special_30.webp?v=7fff66b42c46","fire_special_31":"miniapp_preview/assets/monsters/fire_special_31.webp?v=7fff66b42c46","air_special_31":"miniapp_preview/assets/monsters/air_special_31.webp?v=7fff66b42c46","earth_special_31":"miniapp_preview/assets/monsters/earth_special_31.webp?v=7fff66b42c46","water_special_31":"miniapp_preview/assets/monsters/water_special_31.webp?v=7fff66b42c46","fire_special_32":"miniapp_preview/assets/monsters/fire_special_32.webp?v=7fff66b42c46","air_special_32":"miniapp_preview/assets/monsters/air_special_32.webp?v=7fff66b42c46","earth_special_32":"miniapp_preview/assets/monsters/earth_special_32.webp?v=7fff66b42c46","water_special_32":"miniapp_preview/assets/monsters/water_special_32.webp?v=7fff66b42c46"};
 (function(){
       if (new URLSearchParams(location.search).get('pilot-demo') !== '1') return;
       try {
@@ -8080,6 +8607,12 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       '.region-quadrant[data-raid-region="water"] small': { text: "Sunken Temple" },
       "#region-emblem-launch": { aria: "Start raid in selected location" },
       "#region-back-button": { text: "Back" },
+      // Garage Comms & Ship Log static controls
+      "#garage-comms-bar": { aria: "Garage comms" },
+      "#garage-comms-next": { title: "Next radio line", aria: "Next radio line" },
+      "#garage-journal-btn": { title: "Ship Log: Chronicle & Pilot Dossiers", aria: "Ship Log" },
+      "#garage-journal-label": { text: "Log" },
+      "#story-journal-x": { aria: "Close Ship Log" },
       // Class editor static controls
       "#class-editor-info-btn": { title: "Mech progression (Lv. 1–10)", aria: "Mech progression" },
       "#class-editor-x": { aria: "Close" },
@@ -8694,6 +9227,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       Changeling: 'Your pilot’s nemesis ("Tactician"): its teleport refreshes the board with NO SWORDS — enemies stay, while your stockpiled coins and potions vanish!'
     },
     UPDATES: {
+      82: '<b>Full Story &amp; World Update — AI Coordinator, Garage Comms &amp; Ship Log!<\/b> Meet the retired Mercenary ("Old Man") in the AI activation intro, uncover all 9 rescued pilots through unique <b>Stasis Capsule<\/b> scenes, tap the new <b>Garage Comms<\/b> terminal for contextual reactions and 40+ wry lines from the Old Man &amp; pilots, browse the <b>Ship Log<\/b> (8 progressive Chronicle chapters + 10 Pilot Dossiers), and check out new flavor remarks for the 4 elemental planes, the Easy-mode <b>Training Simulator<\/b>, and post-raid debriefings.',
       81: "<b>Fixed sudden background music drop-outs!<\/b> Added automatic soundtrack recovery on network stalls/errors (<code>stalled<\/code>/<code>error<\/code>), broken mobile WebView <code>loop<\/code> endings (<code>ended<\/code>), OS notification / iOS single-audio-slot interruptions (unexpected <code>pause<\/code>), and missed Telegram <code>activated<\/code> events.",
       80: "<b>Full 60fps smoothness in Telegram Mini App matching the Android app!<\/b> Extended the mobile GPU optimization profile (<code>mobile-webview<\/code>) to Telegram mobile WebViews — stripping per-tile drop-shadow filters and idle decorative loops, capping FX Canvas DPR at <code>1.5×<\/code>, and enabling zero-latency WebAudio SFX buffers. Also removed a legacy CSS override that had been masking the new multi-color chain energy gradient.",
       79: "<b>Faster, punchier chain explosions with multi-color energy ribbons!<\/b> Doubled the pop-pop-pop detonation tempo (<code>58–36 ms<\/code> per tile with crisp <code>115 ms<\/code> pops), upgraded the plain straight line into a living multi-color energy arc tailored to each chain type (combat, steel, gold, shield, potion, acid, mana, and prismatic rainbow for long chains &amp; Runes), and added intertwined plasma strands, a live detonation spark jumping between pops, and dual-tone shockwave rings — all rendered smoothly on a single 60fps Canvas.",
@@ -9412,9 +9946,1141 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       fbVideoTooLarge: "Video is too large (max 20 MB).",
       fbFileTooLarge: "File is too large (photos up to 10 MB, videos up to 20 MB).",
       fbUnitMb: "MB",
-      fbUnitKb: "KB"
+      fbUnitKb: "KB",
+      storyIntroKicker: "GARAGE CHANNEL · AI ACTIVATION",
+      storyIntroNext: "Next →",
+      storyIntroFinish: "Activate protocol → To Garage",
+      storyIntroSkip: "Skip",
+      storyCapsuleKicker: "STASIS CAPSULE UNSEALED",
+      storyCapsuleSub: 'Mech "{mech}" returned to the garage',
+      storyCapsuleAccept: "Welcome to Hangar",
+      storyJournalTitle: "Ship Log",
+      storyJournalProgress: "Mech Roster: {have} / {total}",
+      storyTabChronicle: "Chronicle",
+      storyTabDossiers: "Pilot Dossiers",
+      storyChronicleLockedTitle: "Encrypted Signal",
+      storyReplayIntro: "📡 Replay Intro Briefing",
+      storyDossierMissing: "Stasis capsule missing",
+      storyDossierLockedHint: "Signal lost in the elemental planes. Hunt special enemies on Normal difficulty or higher.",
+      storyReplayCapsule: "Replay unsealing ↻"
+    },
+    STORY: {
+      dedName: "Old Man (Mercenary)",
+      dedShort: "Old Man",
+      aiName: "AI Coordinator",
+      introSteps: [
+        { speaker: "ded", text: "It all began when everything ended... Air, water, earth, and fire. One snap — and the old world was gone. All that is left are four unhinged elemental planes." },
+        { speaker: "ai", text: "Status query. What survived in this sector?" },
+        { speaker: "ded", text: "Nothing much. Just this dusty garage where all the pilots ran off in their giant walking mechs, and a glitchy portal into those planes." },
+        { speaker: "ai", text: "Truly nothing at all?" },
+        { speaker: "ded", text: 'Well, I am still here — a retired mercenary. Call me Old Man, Gramps... or even Old Fart if we are friendly. Plus my antique "Adventurer". You cannot even upgrade it — too old a frame.' },
+        { speaker: "ai", text: "Why are you relaying this data to me?" },
+        { speaker: "ded", text: "Because you are the experimental AI Coordinator of this garage now! Haul the pilots back in their stasis capsules. If the portal looks scary, Easy mode runs our garage training simulator — though no real trophies come out of a sim." }
+      ],
+      regionRemarks: {
+        fire: 'Old Man: "Blazing Forge — a walking oven. Armor heats up, coffee boils itself, and you can spot beasts a mile away."',
+        air: 'Old Man: "Sky Rift. Draft so fierce Adventurer’s hatch whistles — hang on to the rails."',
+        earth: 'Old Man: "Forgotten Forest. Dust, roots, and boulders the size of this garage. I am not vacuuming the legs later."',
+        water: 'Old Man: "Sunken Temple. Damp, slippery, sparks flying off the joints. Ideal playground for a giant robot."'
+      },
+      simNote: "Training simulator · practice loop with no trophies (mech capsules drop from Normal up)",
+      dossiers: {
+        adventurer: {
+          callsign: "Mercenary (Old Man)",
+          bio: "The only pilot who skipped the portal on Snap Day — simply got stuck in the garage with a lukewarm mug of tea. Runs the antique Adventurer: zero upgrades, zero flaws, pure stubbornness.",
+          quote: '"Call me Old Man, Gramps, or Old Fart — I do not mind. Just oil my knee joints on time."',
+          dedReply: '"Yeah, put it in the file: infinite seniority, pension vanished along with the old world."'
+        },
+        barbarian: {
+          callsign: "Assault",
+          bio: "Recognizes exactly two tactics: hitting hard and hitting harder. Considers shields decorative dead weight for people who miss first.",
+          quote: '"Cramped pod, stiff back... Where is the nearest wall? I need to punch something."',
+          dedReply: '"Do not budget shields for him, Coordinator. He loses them on the way out anyway."'
+        },
+        mage: {
+          callsign: "Tactician",
+          bio: "Maps combat seven turns ahead and refuels skills from mana potions. Only downside: the chassis rattles apart in a brisk breeze.",
+          quote: '"Probability of my extraction was 4.7%. Statistically, I am still asleep."',
+          dedReply: '"Golden brain, glass hull. Do not breathe near him — he will catch a cold."'
+        },
+        ranger: {
+          callsign: "Biochemist",
+          bio: "Prefers sniping beasts from afar with arrows while fussing over vials. Unbolted his own armor plates so they would not clink against the flasks.",
+          quote: '"Hands off the left pouch! That culture does not appreciate sudden movements."',
+          dedReply: '"Keep him out of melee — he ditched his armor before the Snap so his vials stay quiet."'
+        },
+        rogue: {
+          callsign: "Quartermaster",
+          bio: 'Former hangar supply chief. Extracts coins out of thin air, though a suspicious fraction of his shields turn out "written off on paper".',
+          quote: '"Hey, the garage is still standing! Nobody touched the spare-parts crate behind pillar three, right?"',
+          dedReply: '"Hauls gold like a magnet. Just check his shields — half were written off before the Snap."'
+        },
+        paladin: {
+          callsign: "Thermite",
+          bio: "Grim anomaly sweeper. Nemesis elites dodge him twice as often, while rank-and-file monsters panic and rush in ahead of schedule.",
+          quote: '"Smell anything burning? No? Weird. Usually there is at least a faint scorch after I arrive."',
+          dedReply: '"Elites hide from him, and the small fry stampede early. Honestly, kind of convenient."'
+        },
+        priest: {
+          callsign: "Survivalist",
+          bio: "Preparedness nut packing three medkits and boosted regeneration. Can outlive a meteor strike, though chipping enemy armor is not his strong suit.",
+          quote: '"Three months in stasis and the canned stew in my pouch is still fresh. Told you it pays off!"',
+          dedReply: '"Impossible to kill. Shame he pokes enemy armor with a pocket knife."'
+        },
+        raider: {
+          callsign: "Armorer",
+          bio: "Heavy-chain perfectionist: refuses to bother with tiny three-tile pickups, yet squeezes guaranteed bonuses out of every tenth tile.",
+          quote: '"Three tiles? Beneath my dignity. Go big or leave me in the bay."',
+          dedReply: '"Proud rascal. Feed him long chains — he literally pouts over three-tile scraps."'
+        },
+        warrior: {
+          callsign: "Breacher",
+          bio: "Thickest hull in the whole hangar with extra health to spare. Mind you, local monsters grow thicker hides just from seeing him walk in.",
+          quote: '"Did the critters outside get beefier, or is it just me? Good — more to grab onto."',
+          dedReply: '"Goodbye, garage walls. On the bright side, he can tank a collapsing ceiling."'
+        },
+        assassin: {
+          callsign: "Interceptor",
+          bio: "Always-rushing infiltrator with a faster fourth module. Moves so fast that regular monsters routinely survive with a spiteful 1 HP.",
+          quote: '"Took you long enough. I could have recharged twice and flown out three times by now."',
+          dedReply: '"Fastest trigger in the hangar — and somehow leaves every critter with 1 HP left."'
+        }
+      },
+      chronicle: [
+        {
+          id: "c01_wake",
+          num: "01",
+          title: "Coordinator Activation",
+          hint: "Unlocked from the start",
+          body: 'After the mysterious "Snap", the known world shattered into four unstable elemental planes. All that remained in the surviving garage was a retired Mercenary ("Old Man"), his antique Adventurer mech, and an experimental AI Coordinator booted by emergency protocol.',
+          hasReplay: true
+        },
+        {
+          id: "c02_simulator",
+          num: "02",
+          title: "Training Loop (Simulator)",
+          hint: "Unlocks after your first raid or simulator run",
+          body: "Easy difficulty is not a real trip through the portal — it is the garage training simulator. Great for testing modules and practicing chains safely, but real stasis capsules and trophies only exist beyond the portal from Normal upward."
+        },
+        {
+          id: "c03_decay",
+          num: "03",
+          title: "Portal Threshold Decay",
+          hint: "Unlocks after your first live raid (Normal or higher)",
+          body: "Inside the elemental planes, mechs absorb anomalous energy: blades sharpen, armor thickens, skills evolve. Yet crossing back through the unstable portal dissolves every temporary boost back to factory spec. Only solid trophies survive the trip."
+        },
+        {
+          id: "c04_capsules",
+          num: "04",
+          title: "Stasis Capsules & Special Foes",
+          hint: "Unlocks after rescuing your first lost mech",
+          body: "Special foes are rare, and they hoard the surviving stasis capsules holding lost pilots and calibration cores. Adventurer cannot be upgraded itself, yet reliably hauls other mechs home. Rescued mechs can both save teammates and grow stronger."
+        },
+        {
+          id: "c05_half_hangar",
+          num: "05",
+          title: "Half the Hangar Standing",
+          hint: "Unlocks once 5 or more mechs are back in the garage",
+          body: "Old Man admitted the garage was never a scrapyard — it was a rapid-response bay anchored between the elements. With half the roster humming again, even the cranky portal stopped sparking every second turn."
+        },
+        {
+          id: "c06_neurolink",
+          num: "06",
+          title: "Unlocked Neurolink",
+          hint: "Unlocks when any mech reaches Level 5",
+          body: "At calibration Level 5, a mech releases its pilot-lock. The Coordinator can now cross-assign rescued pilots across frames — pairing one pilot’s quirk with another mech’s arsenal."
+        },
+        {
+          id: "c07_four_planes",
+          num: "07",
+          title: "Chart of the Four Planes",
+          hint: "Unlocks after raiding all 4 planes (Forge, Rift, Forest, Temple)",
+          body: "Blazing Forge, Sky Rift, Forgotten Forest, and Sunken Temple — four shards of one world. AI sensors log a curious constant: the portal reshapes enemy forms to fit each plane, yet the laws of steel remain pure."
+        },
+        {
+          id: "c08_full_roster",
+          num: "08",
+          title: "Full Roster... and One Big Question",
+          hint: "Unlocks when all 10 mechs are back in the garage",
+          body: 'All ten mechs and pilots are home. Old Man cracked open his emergency thermos while the AI terminal printed its first static-free diagnostic: "Fleet restored. External source of the Snap event remains active beyond the planar horizon." Looks like we are just getting started.'
+        }
+      ],
+      contextLines: {
+        first_entry: "Adventurer is warmed up and the portal is humming. Try the Easy simulator first — or dive straight in for capsules.",
+        after_sim: "Simulator run logged! Frame spotless, tea still warm. Head to Normal or higher for real pilot capsules.",
+        after_capsule: "Welcome home, Coordinator! Another stasis capsule back in the bay — the hangar feels less echoey already.",
+        after_lv5: "Calibration Level 5! Neurolink unlocked — you can now seat other rescued pilots inside this frame.",
+        after_empty_raid: "Temporary upgrades dissolved at the portal threshold again. No worries — we will corner a special foe next time.",
+        after_early_death: "Quick and painful. Do not get greedy early — clear monsters and top up shields before showing off.",
+        after_sprint_win: "One hundred Sprint turns survived — and the mech is still standing! Hat tip, tin brain.",
+        after_record: "New high score logged! Even the portal blinked in respect.",
+        mode_sprint: "100-turn Sprint: double resource pace, beefier skills, and impatient foes. Do not blink.",
+        mode_pretzel: "Pretzel mode! Criss-cross your diagonals into X-loops — plain lines score zero here.",
+        diff_nightmare: "Heading into Nightmare? Sure — not like any insurance company survived the Snap anyway.",
+        diff_sim: "Easy is our garage training simulator. Great for practice, but every trophy in there is a prop.",
+        roster_half: "Half the old fleet is back on its feet. Portal hums steadier, and the hangar is noisy again.",
+        roster_full: "All ten machines accounted for! Never thought I would live to see it, tin brain."
+      },
+      dedBanter: [
+        "Call me Old Man, Gramps... or Old Fart among friends. Just do not skimp on repair bills.",
+        'Told Quartermaster to label the crates before the Snap. Now I hunt wrenches in a box marked "Important".',
+        "Temporary portal upgrades evaporate like a paycheck on Friday. Haul out trophies — the rest is dust.",
+        "In the Easy simulator even the kettle stays warm. Shame the mech capsules are painted on.",
+        "If Adventurer’s left knee starts squeaking — leave it. Helps me keep rhythm.",
+        "Sometimes I swear the portal is not unstable, just petty.",
+        "Why cannot Adventurer be upgraded? You do not mess with antique steel perfection! Also, zero ports.",
+        "Technically I am retired. Sadly, the pension fund snapped away along with the four planes.",
+        "Special beasts haul our stasis capsules around like shiny souvenirs. Taking them back is personal.",
+        "Do not leave half a board of monsters at turn end. Makes the cockpit smell like toasted wiring.",
+        "Nice being an AI Coordinator: no back pain, no coffee bills, and RNG takes all the blame.",
+        "Wondering who actually triggered the Snap? Rescue the whole crew first, then we go ask.",
+        "Portal smells like ozone and burnt potatoes again. Good omen — means it will hold one more run.",
+        "Spot a Spiky foe? Do not chest-bump it — reflected damage walks right past your armor.",
+        "Flaming beasts set the board ablaze. Pretty lights, terrible for cleaning soot off the boots.",
+        "Clever plans survive right up until the first boss. After that it is shields, potions, and a long sword.",
+        "Between us, Coordinator: you beat our old dispatcher. That guy held the sector maps upside down.",
+        "Old mechanic proverb: if a bolt is left over after a raid, blame portal decay.",
+        "Four planes to pick from: scorching, drafty, dusty, and soggy. Never a dull commute.",
+        "I would never step into Nightmare myself. Good thing you are the one pressing Launch.",
+        "Hit Level 5 on any mech and try swapping pilots around. Wild combos pop out of that.",
+        "Think I am old? I remember when the hangar espresso machine still had pressure.",
+        "Every rescued capsule means one less dusty bay — and one more grumpy pilot.",
+        "Boss on the board? Tap it and read its tricks first. Improvising against a Lich rarely ends well.",
+        "In Pretzel mode, avoid tying yourself in knots. I once laced my own boots like that.",
+        "In Sprint, do not hoard skills for a rainy day — burn bright all the way to turn 100."
+      ],
+      pilotBanter: {
+        barbarian: [
+          'Assault: "Shields are for folks who miss. Drop me through the portal — my knuckles are itching."',
+          'Assault: "Old Man hid my axe again. Says I scratched the bay door. Barely a dent."'
+        ],
+        mage: [
+          'Tactician: "Analysis confirms one extra mana potion beats ten speeches. Check my skill slots."',
+          'Tactician: "Yes, my max HP is low. I compensate with elegant evasion... in theory."'
+        ],
+        ranger: [
+          'Biochemist: "Armor is heavy, arrows are light. Keep our distance and nobody breaks my flasks."',
+          'Biochemist: "Old Man mistook my tonic for tea. Now he wrenches Adventurer twice as fast."'
+        ],
+        rogue: [
+          'Quartermaster: "Broken shields? That is not defective, that is weight-reduced! Look at all these coins."',
+          'Quartermaster: "Spot a gold crate out there, drag the whole thing back — we will sort it in bay three."'
+        ],
+        paladin: [
+          'Thermite: "Earlier the beasts show up, earlier we clock out. Warm up the portal."',
+          'Thermite: "Nemesis elites? Word is they call in sick whenever they see my hull number."'
+        ],
+        priest: [
+          'Survivalist: "Checked my medkit, my backup medkit, and my emergency backup medkit. Ready to roll."',
+          'Survivalist: "Enemy armor wears down eventually. Staying in one piece comes first."'
+        ],
+        raider: [
+          'Armorer: "Three tiles? Please. String ten together and watch real craftsmanship."',
+          'Armorer: "Tiny chains ruin morale and metrics. Give me room to swing."'
+        ],
+        warrior: [
+          'Breacher: "Let the monsters grow thicker hides. Makes a nicer clang when I hit them."',
+          'Breacher: "Old Man told me not to lean on the portal. The portal scooted over by itself."'
+        ],
+        assassin: [
+          'Interceptor: "Fourth skill already cooled down while you read this line. Let us fly!"',
+          'Interceptor: "That extra 1 HP on regular monsters feels personal. Keeps me sharp, though."'
+        ]
+      },
+      gameoverRemarks: {
+        sim: 'Old Man: "Simulator powered down, drill logged. Ready for the real portal — capsules and high scores await."',
+        sprintWin: 'Old Man: "One hundred Sprint turns and still upright! The old hangar gives a standing ovation, tin brain."',
+        withUnlock: 'Old Man: "Temp modules burned up in the portal, yet we hauled a stasis capsule home! New face in the bay."',
+        withUpgrade: 'Old Man: "Solid run! Field boosts faded, but that trophy went straight into mech calibration."',
+        early: 'Old Man: "Short trip! No sweat — hull is intact, grab shields earlier and dive right back in."',
+        pretzel: 'Old Man: "Fancy knot work! In Pretzel, keep twisting those diagonals and do not tangle yourself."',
+        deep: 'Old Man: "Proper marathon! Portal nearly overheated dragging you back through."',
+        empty: 'Old Man: "Temporary boosts dissolved on the doorstep again. Keep hunting those special foes — they cannot hide forever."'
+      }
     }
   };
+
+  // miniapp_preview/src/story_lore.js
+  var STORY_INTRO_KEY = "raid:storyIntroSeen";
+  var STORY_REGIONS_KEY = "raid:storyVisitedRegions";
+  var STORY_READ_KEY = "raid:storyReadChronicle";
+  var STORY_CAPSULES_KEY = "raid:storySeenCapsules";
+  var STORY_INTRO_OPEN = false;
+  var STORY_CAPSULE_OPEN = false;
+  var STORY_JOURNAL_OPEN = false;
+  var introStep = 0;
+  var journalTab = "chronicle";
+  var pendingCapsules = [];
+  var lastEvent = null;
+  var lastBanterKey = "";
+  var currentComms = null;
+  var storyBooted = false;
+  var introShownForProfile = /* @__PURE__ */ new Set();
+  var STORY_RU = {
+    dedName: "Дед (Наёмник)",
+    dedShort: "Дед",
+    aiName: "ИИ-Координатор",
+    introSteps: [
+      { speaker: "ded", text: "Всё началось тогда, когда всё закончилось… Воздух, вода, земля и огонь. Просто щёлк — и старого мира нет. Остались четыре свихнувшихся элементальных плана." },
+      { speaker: "ai", text: "Запрос статуса. Что уцелело в секторе?" },
+      { speaker: "ded", text: "Ничего не осталось. Только старый гараж, из которого разбежались все пилоты на своих больших шагающих роботах-мехах, да нестабильный портал в эти планы." },
+      { speaker: "ai", text: "Совсем-совсем ничего?" },
+      { speaker: "ded", text: "Ну, я остался — старый наёмник на пенсии. Можешь звать Дедом или Стариком… да хоть Старым пердуном, если по-дружески. И мой древний «Авантюрист». Его даже улучшать нельзя — слишком старая железяка." },
+      { speaker: "ai", text: "Зачем вы сообщаете мне эти сведения?" },
+      { speaker: "ded", text: "Так ты теперь экспериментальный ИИ-координатор этого гаража! Вытаскивай пилотов из стазис-капсул обратно. Если с ходу страшновато — на «Лёгкой» стоит симулятор-тренажёр. Правда, реальных трофеев из него не вынесешь." }
+    ],
+    regionRemarks: {
+      fire: "Дед: «Пылающая кузня — чистая печка. Броня греется, кофе закипает сам, тварей видно за версту.»",
+      air: "Дед: «Небесный разлом. Сквозняк такой, что у „Авантюриста“ люк свистит — держись за поручни.»",
+      earth: "Дед: «Забытый лес. Пыль, корни и булыжники размером с гараж. Пылесосить ходовую потом не мне.»",
+      water: "Дед: «Затопленный храм. Сыро, скользко, контакты искрят. Идеальное место для гигантского робота.»"
+    },
+    simNote: "Симулятор-тренажёр · учебный контур без трофеев (капсулы с мехами — от «Нормальной»)",
+    dossiers: {
+      adventurer: {
+        callsign: "Наёмник (Дед)",
+        bio: "Единственный пилот, который не полез за портал в день Щелчка — просто застрял в гараже с кружкой остывшего чая. Пилотирует древнего «Авантюриста»: без апгрейдов, без изъянов, на чистом упрямстве.",
+        quote: "«Можешь звать Дедом, Стариком или Старым пердуном — я не обидчивый. Просто чини мне колени вовремя.»",
+        dedReply: "«Да-да, запиши в личное дело: стаж бесконечный, пенсия пропала вместе со старым миром.»"
+      },
+      barbarian: {
+        callsign: "Штурмовик",
+        bio: "Признаёт ровно два тактических приёма: удар с разбегу и удар потяжелее. Щиты считает декоративным мусором для тех, кто не умеет бить первым.",
+        quote: "«Капсула тесная, спина затекла… Где ближайшая стена? Надо вмазать.»",
+        dedReply: "«Щиты ему в смету не закладывай, Координатор. Всё равно потеряет по дороге.»"
+      },
+      mage: {
+        callsign: "Тактик",
+        bio: "Способен просчитать траекторию боя на семь ходов вперёд и зарядить навыки из мана-зелий. Единственный минус — его мех рассыпается от резкого сквозняка.",
+        quote: "«Вероятность моей эвакуации составляла 4,7%. Статистически я всё ещё сплю.»",
+        dedReply: "«Мозги золотые, корпус хрустальный. Не давай на него дышать — простудится.»"
+      },
+      ranger: {
+        callsign: "Биохимик",
+        bio: "Предпочитает расстреливать тварей издали стрелками и возиться со склянками. Бронелисты снял добровольно — «чтобы не мешали тонкой работе».",
+        quote: "«Не трогайте левый подсумок! Там культура, которая не любит резких движений.»",
+        dedReply: "«В ближний его не пихай — броню он снял ещё до Щелчка, чтобы колбы не звенели.»"
+      },
+      rogue: {
+        callsign: "Снабженец",
+        bio: "Главный завхоз прежнего мехопарка. Вынесет золото даже из пустого кармана, но щиты у него подозрительно часто оказываются «списанными со склада».",
+        quote: "«О, гараж на месте! А ящик с запчастями за третьей колонной никто не трогал?»",
+        dedReply: "«Золото тащит исправно. Только щиты проверяй — часть он ещё до Щелчка на бумаге списал.»"
+      },
+      paladin: {
+        callsign: "Термит",
+        bio: "Хмурый специалист по зачистке аномалий. Смертные враги обходят его стороной вдвое чаще, зато обычная нечисть в панике вылезает раньше срока.",
+        quote: "«Запах гари есть? Нет? Странно. Обычно после меня хотя бы пахнет.»",
+        dedReply: "«Элита от него прячется, зато мелочь лезет толпой раньше графика. Работать можно.»"
+      },
+      priest: {
+        callsign: "Выживальщик",
+        bio: "Запасливый параноик с тремя аптечками и усиленной регенерацией. Переживёт падение метеорита, но вражескую броню ковыряет крайне неохотно.",
+        quote: "«Три месяца в стазисе, а тушёнка в подсумке свежая. Я говорил, что пригодится!»",
+        dedReply: "«Убить его невозможно. Правда, и чужую броню он ковыряет перочинным ножиком.»"
+      },
+      raider: {
+        callsign: "Бронник",
+        bio: "Перфекционист тяжёлых комбинаций: брезгует короткими связками из трёх клеток, зато на десятой клетке выжимает гарантированный максимум.",
+        quote: "«Мелочиться на три шага? Не мой профиль. Либо по-крупному, либо вообще не встаю.»",
+        dedReply: "«Гордый чертяка. Давай ему длинные связки — на мелочёвке просто обижается и не собирает.»"
+      },
+      warrior: {
+        callsign: "Проломщик",
+        bio: "Самый толстокожий боец гаража с запасом прочности. Правда, глядя на него, даже местные твари в планах на всякий случай отращивают лишнюю шкуру.",
+        quote: "«Твари снаружи стали толще или мне кажется? Отлично, хоть есть за что ухватиться.»",
+        dedReply: "«Стены гаража, прощайте. Зато в бою выдержит даже падение потолка.»"
+      },
+      assassin: {
+        callsign: "Перехватчик",
+        bio: "Вечно спешащий диверсант с ускоренным четвёртым модулем. Работает так быстро, что обычным врагам стабильно остаётся ровно единица здоровья на вредность.",
+        quote: "«Долго возились. Я бы уже дважды перезарядился и трижды вылетел обратно.»",
+        dedReply: "«Кнопки жмёт быстрее всех — оттого вечно оставляет твари ровно единичку HP.»"
+      }
+    },
+    chronicle: [
+      {
+        id: "c01_wake",
+        num: "01",
+        title: "Пробуждение координатора",
+        hint: "Доступна с начала работы",
+        body: "После загадочного «Щелчка» привычный мир распался на четыре нестабильных элементальных плана. В уцелевшем гараже остались только отставной Наёмник («Дед»), его древний «Авантюрист» и экспериментальный ИИ-координатор, активированный по аварийному протоколу.",
+        hasReplay: true
+      },
+      {
+        id: "c02_simulator",
+        num: "02",
+        title: "Учебный контур (Тренажёр)",
+        hint: "Откроется после первого запуска рейда или тренажёра",
+        body: "«Лёгкая» сложность — это не настоящий выход за портал, а локальный симулятор-тренажёр внутри гаража. На нём удобно проверять модули и отрабатывать связки без риска, но настоящих стазис-капсул и трофеев там нет — они ждут за порталом, начиная с «Нормальной»."
+      },
+      {
+        id: "c03_decay",
+        num: "03",
+        title: "Распад на пороге портала",
+        hint: "Откроется после первого боевого рейда (от «Нормальной»)",
+        body: "Внутри элементальных планов машины впитывают аномальную энергию: усиливается оружие, растут броня и навыки. Но при возвращении через нестабильный портал все временные усиления распадаются — мех возвращается в базовой конфигурации. Проходят только материальные трофеи."
+      },
+      {
+        id: "c04_capsules",
+        num: "04",
+        title: "Стазис-капсулы у особых врагов",
+        hint: "Откроется после спасения первого потерянного меха",
+        body: "Особые твари планов редкость, но именно они таскают уцелевшие стазис-капсулы с пропавшими пилотами и модули калибровки. «Авантюрист» не умеет улучшаться сам, зато исправно вытаскивает из планов чужие машины. Остальные мехи могут и спасать коллег, и расти в уровне."
+      },
+      {
+        id: "c05_half_hangar",
+        num: "05",
+        title: "Половина ангара в строю",
+        hint: "Откроется, когда в гараже будет 5 и более мехов",
+        body: "Дед признался: до Щелчка гараж был не просто свалкой, а базой быстрого реагирования на стыке стихий. Когда половина машин снова загудела в боксах, даже старый портал перестал искрить через раз. Похоже, система помнит прежний порядок."
+      },
+      {
+        id: "c06_neurolink",
+        num: "06",
+        title: "Свободный нейролинк",
+        hint: "Откроется, когда любой мех достигнет 5-го уровня",
+        body: "К пятому уровню калибровки защитная привязка меха к родному пилоту снимается. Координатор получает право пересаживать размороженных пилотов между машинами — комбинируя плюсы одного пилота с арсеналом другого меха."
+      },
+      {
+        id: "c07_four_planes",
+        num: "07",
+        title: "Карта четырёх планов",
+        hint: "Откроется после вылазок во все 4 плана (Кузня, Разлом, Лес, Храм)",
+        body: "Пылающая кузня, Небесный разлом, Забытый лес и Затопленный храм — четыре осколка одного мира. Датчики ИИ фиксируют странную закономерность: портал перестраивает облик врагов под стихию плана, но законы стали внутри остаются едиными."
+      },
+      {
+        id: "c08_full_roster",
+        num: "08",
+        title: "Полный строй… и главный вопрос",
+        hint: "Откроется, когда все 10 мехов вернутся в гараж",
+        body: "Все десять мехов и пилотов снова дома. Дед достал припрятанный термос, а терминал ИИ впервые выдал чистое диагностическое сообщение без помех: «Мехопарк восстановлен. Внешний источник события „Щелчок“ всё ещё активен за горизонтом планов». Значит, это только начало."
+      }
+    ],
+    contextLines: {
+      first_entry: "«Авантюрист» прогрет, портал гудит. Можешь сначала крутануть тренажёр на «Лёгкой» — или сразу в бой за капсулами.",
+      after_sim: "Тренировка в симуляторе засчитана! Железо цело, чай не остыл. За настоящими капсулами пилотов лезь от «Нормальной».",
+      after_capsule: "С пополнением, Координатор! Ещё одна стазис-капсула дома — ангар уже не такой пустой.",
+      after_lv5: "Пятый уровень калибровки! Нейролинк отвязан — теперь можешь пересаживать сюда других открытых пилотов.",
+      after_empty_raid: "Временные апгрейды снова рассыпались на выходе из портала. Ничего, в следующий раз зажмём особого врага.",
+      after_early_death: "Больно, но быстро. На первых ходах не жадничай — сначала подчищай врагов и щиты, потом геройствуй.",
+      after_sprint_win: "Сто ходов Спринта позади — и мех ещё шевелится! Моё почтение, железная голова.",
+      after_record: "Новый рекорд в бортовом журнале! Портал аж уважительно мигнул.",
+      mode_sprint: "Спринт на 100 ходов: всё вдвое быстрее, навыки жирнее, а враги злятся без раскачки. Не моргай.",
+      mode_pretzel: "Крендель! Завязывай цепочки крест-накрест по диагонали — обычные линии тут очков не дают.",
+      diff_nightmare: "На «Кошмар» собрался? Ладно, страховку всё равно оформлять уже некому.",
+      diff_sim: "«Лёгкий» — это наш гаражный симулятор-тренажёр. Отработать связки можно, а трофеи там бутафорские.",
+      roster_half: "Половина старого парка уже на ногах. Портал гудит ровнее, да и в ангаре стало шумнее.",
+      roster_full: "Все десять машин в сборе! Не думал, что доживу до этого, железная голова."
+    },
+    dedBanter: [
+      "Зови меня Дед, Старик… ну или Старый пердун, если по-дружески. Главное, на ремонт не скупись.",
+      "Просил же Снабженца перед Щелчком подписать ящики. Теперь ищу гаечный ключ в коробке с «важным».",
+      "Все временные апгрейды в портале сгорают, как зарплата в пятницу. Выноси трофеи — остальное пыль.",
+      "В тренажёре на «Лёгкой» даже чайник не остывает. Зато и капсулы с мехами там нарисованные.",
+      "Если «Авантюрист» начнёт скрипеть левым коленом — не чини. Он так ритм держит.",
+      "Иногда мне кажется, что портал не нестабильный, а просто вредный.",
+      "Знаешь, почему «Авантюриста» нельзя улучшить? Потому что совершенство из старой стали не трогают! Ну и разъёмов нет.",
+      "Я на пенсии вообще-то. Но пенсионный фонд тоже щёлкнул вместе с четырьмя планами.",
+      "Особые твари вечно таскают наши стазис-капсулы как блестящие сувениры. Отобрать — дело принципа.",
+      "Не оставляй пол-поля врагов на конец хода. У меня потом кабина пахнет палёной проводкой.",
+      "Хорошо быть ИИ-координатором: спина не болит, кофе не нужен, а виноват всегда рандом.",
+      "Спросишь, кто вообще нажал этот «Щёлк»? Вот соберём всех пилотов — тогда и сходим спросить.",
+      "Портал опять пахнет озоном и горелой картошкой. Хорошая примета — значит, выдержит ещё один заход.",
+      "Если видишь Колючего врага — не бей его голой грудью, он сдачи даёт прямо мимо брони.",
+      "Пылающие твари поджигают поле. Красиво, но потом сапоги от сажи оттирать неделю.",
+      "Слишком умные планы хороши до первого босса. А там уже по классике — щиты, зелья и длинный меч.",
+      "Между нами, Координатор: ты командуешь получше прежнего диспетчера. Тот вообще карты вверх ногами держал.",
+      "Старая поговорка механиков: если деталь осталась лишней после рейда — значит, она рассыпалась в портале.",
+      "У нас тут четыре плана: жарко, дует, пыльно и мокро. Зато не скучно.",
+      "На «Кошмаре» я бы сам в портал не полез. Хорошо, что кнопку «В бой» жмёшь ты.",
+      "Когда откроешь 5-й уровень меха — попробуй пересадить туда другого пилота. Весёлые сочетания выходят.",
+      "Думаешь, я старый? Да я ещё помню времена, когда в гараже работала кофемашина.",
+      "Каждая спасённая капсула — минус одна пыльная дыра в ангаре. И плюс один ворчливый пилот.",
+      "Босс на поле? Тапни по нему, почитай гадости заранее. Импровизация с Личом плохо кончается.",
+      "В «Кренделе» главное — не запутаться в собственных диагоналях. Я один раз так шнурки завязал.",
+      "На Спринте не береги навыки на чёрный день — до сотого хода долететь надо бодро."
+    ],
+    pilotBanter: {
+      barbarian: [
+        "Штурмовик: «Щиты придумали те, кто промахивается. Загружай меня в портал — кулаки чешутся.»",
+        "Штурмовик: «Дед опять прячет мой топор. Говорит, я им ворота гаража поцарапал. Ну, чуть-чуть.»"
+      ],
+      mage: [
+        "Тактик: «Расчёт показывает: лишнее мана-зелье эффективнее лишнего пафоса. Проверь мои слоты.»",
+        "Тактик: «Да, у меня мало HP. Зато я красиво уклоняюсь… теоретически.»"
+      ],
+      ranger: [
+        "Биохимик: «Броня тяжёлая, а стрелы лёгкие. Держим дистанцию — и никто не поцарапает мои колбы.»",
+        "Биохимик: «Дед попробовал мой эликсир вместо чая. Теперь чинит „Авантюриста“ вдвое быстрее.»"
+      ],
+      rogue: [
+        "Снабженец: «Сломанные щиты? Это не брак, это облегчённая комплектация! Зато монеты сами липнут.»",
+        "Снабженец: «Если найдёшь в плане золотой ящик — тащи всё, в гараже разберёмся.»"
+      ],
+      paladin: [
+        "Термит: «Чем раньше вылезут твари, тем раньше закончим смену. Разогревай портал.»",
+        "Термит: «Смертные враги? Слышал, они берут выходной, когда видят мой бортовой номер.»"
+      ],
+      priest: [
+        "Выживальщик: «Проверил аптечку, запасную аптечку и аптечку для аптечки. Можем выходить.»",
+        "Выживальщик: «Чужая броня — дело наживное. Главное — самому не развалиться.»"
+      ],
+      raider: [
+        "Бронник: «Три клетки? Не смеши. Собери мне десятку — вот тогда посмотришь, как надо.»",
+        "Бронник: «Короткие цепочки портят карму и статистику. Даёшь размах!»"
+      ],
+      warrior: [
+        "Проломщик: «Пусть враги будут толще. Дольше звенят, когда по ним бьёшь.»",
+        "Проломщик: «Дед сказал не облокачиваться на портал. Портал подвинулся сам, я не виноват.»"
+      ],
+      assassin: [
+        "Перехватчик: «Четвёртый навык уже остыл, пока ты читал это сообщение. Полетели!»",
+        "Перехватчик: «Эта лишняя единица HP у врагов — личное оскорбление. Зато держит в тонусе.»"
+      ]
+    },
+    gameoverRemarks: {
+      sim: "Дед: «Тренажёр выключен, симуляция засчитана. Теперь можно и в настоящий портал — за капсулами и рекордами.»",
+      sprintWin: "Дед: «Сто ходов Спринта — и ты ещё на ногах! Старый гараж аплодирует стоя, железная голова.»",
+      withUnlock: "Дед: «Временные модули сгорели в портале, но стазис-капсулу мы вынесли! В гараже ждёт пополнение.»",
+      withUpgrade: "Дед: «Хороший заход! Апгрейды рейда осыпались, зато трофей пошёл прямо в калибровку меха.»",
+      early: "Дед: «Быстро тебя развернули. Ничего — железо цело, собирай щиты раньше и лезь обратно.»",
+      pretzel: "Дед: «Неплохой узел завязал! В Кренделе главное — крутить перекрёстки и не завязать себя самого.»",
+      deep: "Дед: «Достойный пробег! Портал аж перегрелся, пока тебя обратно вытаскивал.»",
+      empty: "Дед: «Эх, все временные усиления рассыпались на пороге портала. Ничего — особые твари от нас не уйдут.»"
+    }
+  };
+  function L() {
+    return isEn() && LOCALE_EN.STORY ? LOCALE_EN.STORY : STORY_RU;
+  }
+  function readJsonArray(key) {
+    try {
+      const raw = profileStorage.getItem(key);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  function writeJsonArray(key, arr) {
+    try {
+      profileStorage.setItem(key, JSON.stringify([...new Set(arr)]));
+    } catch (e) {
+    }
+  }
+  function totalUnlockedMechs() {
+    return CLASSES.filter((c) => isClassUnlocked(c.id)).length;
+  }
+  function hasAnyLevel5Mech() {
+    return CLASSES.some((c) => c.id !== "adventurer" && classLevelOf(c.id) >= 5);
+  }
+  function readHistoryDataPure() {
+    try {
+      const raw = profileStorage.getItem(RUN_HISTORY_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function totalRecordedRuns() {
+    const data = readHistoryDataPure();
+    const classes = data.classes || {};
+    let sum = 0;
+    for (const row of Object.values(classes)) sum += Number(row?.runs) || 0;
+    if (sum > 0) return sum;
+    for (const bucket of data.records || []) sum += bucket?.length || 0;
+    return sum;
+  }
+  function hasRealCombatRun() {
+    const data = readHistoryDataPure();
+    for (let i = 1; i < (data.records || []).length; i++) {
+      if ((data.records[i]?.length || 0) > 0) return true;
+    }
+    return totalUnlockedMechs() > 1 || readJsonArray(STORY_REGIONS_KEY).length > 0;
+  }
+  function isChronicleUnlocked(id) {
+    switch (id) {
+      case "c01_wake":
+        return true;
+      case "c02_simulator":
+        return totalRecordedRuns() > 0 || readJsonArray(STORY_REGIONS_KEY).length > 0 || (S?.turn || 0) > 0;
+      case "c03_decay":
+        return hasRealCombatRun();
+      case "c04_capsules":
+        return totalUnlockedMechs() >= 2;
+      case "c05_half_hangar":
+        return totalUnlockedMechs() >= 5;
+      case "c06_neurolink":
+        return hasAnyLevel5Mech();
+      case "c07_four_planes": {
+        const visited = new Set(readJsonArray(STORY_REGIONS_KEY));
+        return ["fire", "air", "earth", "water"].every((r) => visited.has(r));
+      }
+      case "c08_full_roster":
+        return totalUnlockedMechs() >= CLASSES.length;
+      default:
+        return false;
+    }
+  }
+  function unreadChronicleCount() {
+    const read = new Set(readJsonArray(STORY_READ_KEY));
+    let count = 0;
+    for (const ch of STORY_RU.chronicle) {
+      if (ch.id === "c01_wake") continue;
+      if (isChronicleUnlocked(ch.id) && !read.has(ch.id)) count++;
+    }
+    return count;
+  }
+  function markUnlockedChronicleRead() {
+    const read = new Set(readJsonArray(STORY_READ_KEY));
+    for (const ch of STORY_RU.chronicle) {
+      if (isChronicleUnlocked(ch.id)) read.add(ch.id);
+    }
+    writeJsonArray(STORY_READ_KEY, [...read]);
+    updateJournalBadge();
+  }
+  function recordStoryRegionVisited(region, difficulty = 1) {
+    if (!["fire", "air", "earth", "water"].includes(region)) return;
+    if (Number(difficulty) > 0) {
+      const visited = readJsonArray(STORY_REGIONS_KEY);
+      if (!visited.includes(region)) {
+        visited.push(region);
+        writeJsonArray(STORY_REGIONS_KEY, visited);
+      }
+    }
+    updateJournalBadge();
+  }
+  function setStoryEvent(evt) {
+    lastEvent = evt;
+  }
+  function queueCapsuleReveal(clsId) {
+    if (!clsId || clsId === "adventurer" || !CLASS_BY_ID[clsId]) return;
+    const seen = new Set(readJsonArray(STORY_CAPSULES_KEY));
+    if (seen.has(clsId) || pendingCapsules.includes(clsId)) return;
+    pendingCapsules.push(clsId);
+    lastEvent = "after_capsule";
+  }
+  function noteRunFinishedStory(runState) {
+    if (!runState) return;
+    if (runState.mode === "classic" && Number(runState.difficulty) === 0) {
+      lastEvent = "after_sim";
+    } else if (runState.won && runState.mode === "sprint") {
+      lastEvent = "after_sprint_win";
+    } else if ((runState.unlocksThisRun || 0) > 0) {
+      lastEvent = "after_capsule";
+    } else if ((runState.turn || 0) <= 15 && !runState.won) {
+      lastEvent = "after_early_death";
+    } else if ((runState.trophiesThisRun || 0) === 0) {
+      lastEvent = "after_empty_raid";
+    }
+    updateJournalBadge();
+  }
+  function getGameoverStoryRemark(runState) {
+    const pack = L().gameoverRemarks;
+    if (!runState) return pack.empty;
+    if (runState.mode === "classic" && Number(runState.difficulty) === 0) return pack.sim;
+    if (runState.won && runState.mode === "sprint") return pack.sprintWin;
+    if ((runState.unlocksThisRun || 0) > 0) return pack.withUnlock;
+    if ((runState.trophiesThisRun || 0) > 0) return pack.withUpgrade;
+    if (runState.mode === "pretzel") return pack.pretzel;
+    if ((runState.turn || 0) <= 15) return pack.early;
+    if ((runState.turn || 0) >= 80) return pack.deep;
+    return pack.empty;
+  }
+  function getRegionStoryRemark(region) {
+    const pack = L().regionRemarks;
+    return pack[region] || pack.earth;
+  }
+  function updateRegionLoreUi(region = RAID_REGION) {
+    const line = el("region-lore-line");
+    if (line) line.textContent = getRegionStoryRemark(region);
+    updateSimulatorNoteUi();
+  }
+  function updateSimulatorNoteUi() {
+    const note = el("difficulty-sim-note");
+    if (!note) return;
+    const mode = el("mode-select")?.value || "classic";
+    const diff = Number(qs("#difficulty-select")?.value ?? 1);
+    const showSim = mode === "classic" && diff === 0;
+    note.textContent = L().simNote;
+    note.hidden = !showSim;
+  }
+  function pickRandomBanter() {
+    const pack = L();
+    const selId = getSelectedClassId?.() || "adventurer";
+    const pilotLines = selId !== "adventurer" && isClassUnlocked(selId) && pack.pilotBanter?.[selId] || [];
+    const pool = [];
+    const dedFace = pilotArtPath("Human", "portrait");
+    pack.dedBanter.forEach((text, i) => {
+      pool.push({ key: `ded:${i}`, speaker: pack.dedShort, avatar: dedFace, text });
+    });
+    if (pilotLines.length) {
+      const cls = CLASS_BY_ID[selId];
+      const pFace = pilotArtPath(cls.race, "portrait");
+      const pName = pack.dossiers?.[selId]?.callsign || cls.raceName;
+      for (let w = 0; w < 4; w++) {
+        pilotLines.forEach((text, i) => {
+          pool.push({ key: `pilot:${selId}:${i}`, speaker: pName, avatar: pFace, text });
+        });
+      }
+    }
+    const filtered = pool.filter((item) => item.key !== lastBanterKey);
+    const list = filtered.length ? filtered : pool;
+    const pick = list[Math.floor(Math.random() * list.length)] || pool[0];
+    lastBanterKey = pick.key;
+    return pick;
+  }
+  function pickContextualComms() {
+    const pack = L();
+    const dedFace = pilotArtPath("Human", "portrait");
+    if (lastEvent && pack.contextLines?.[lastEvent]) {
+      const ev = lastEvent;
+      lastEvent = null;
+      return { key: `ctx:${ev}`, speaker: pack.dedShort, avatar: dedFace, text: pack.contextLines[ev], isContext: true };
+    }
+    if (!currentComms && totalRecordedRuns() === 0 && totalUnlockedMechs() === 1) {
+      return { key: "ctx:first_entry", speaker: pack.dedShort, avatar: dedFace, text: pack.contextLines.first_entry, isContext: true };
+    }
+    return pickRandomBanter();
+  }
+  function renderGarageComms({ forceRandom = false, refreshSame = false } = {}) {
+    const bar = el("garage-comms-bar");
+    if (!bar) return;
+    const pack = L();
+    if (refreshSame && currentComms) {
+      const key = currentComms.key || "";
+      if (key.startsWith("ctx:")) {
+        const ev = key.slice(4);
+        currentComms = {
+          ...currentComms,
+          speaker: pack.dedShort,
+          text: pack.contextLines[ev] || pack.dedBanter[0]
+        };
+      } else if (key.startsWith("ded:")) {
+        const idx = Number(key.slice(4)) || 0;
+        currentComms = {
+          ...currentComms,
+          speaker: pack.dedShort,
+          text: pack.dedBanter[idx] || pack.dedBanter[0]
+        };
+      } else if (key.startsWith("pilot:")) {
+        const [, cid, idxStr] = key.split(":");
+        const idx = Number(idxStr) || 0;
+        const cls = CLASS_BY_ID[cid];
+        currentComms = {
+          ...currentComms,
+          speaker: pack.dossiers?.[cid]?.callsign || cls?.raceName || pack.dedShort,
+          text: pack.pilotBanter?.[cid]?.[idx] || pack.dedBanter[0]
+        };
+      }
+    } else if (forceRandom) {
+      currentComms = pickRandomBanter();
+    } else if (lastEvent || !currentComms) {
+      currentComms = pickContextualComms();
+    }
+    const avatar = el("garage-comms-avatar");
+    const speaker = el("garage-comms-speaker");
+    const text = el("garage-comms-text");
+    if (avatar && currentComms.avatar) avatar.src = currentComms.avatar;
+    if (speaker) speaker.textContent = currentComms.speaker;
+    if (text) text.textContent = currentComms.text;
+    updateJournalBadge();
+  }
+  function updateJournalBadge() {
+    const badge = el("garage-journal-badge");
+    if (!badge) return;
+    const unread = unreadChronicleCount();
+    badge.hidden = unread === 0;
+    badge.textContent = unread > 0 ? String(unread) : "";
+  }
+  function renderStoryIntroStep() {
+    const pack = L();
+    const steps = pack.introSteps;
+    const idx = Math.max(0, Math.min(steps.length - 1, introStep));
+    const step = steps[idx];
+    const isDed = step.speaker === "ded";
+    const portrait = el("story-intro-avatar");
+    const aiGlyph = el("story-intro-ai-glyph");
+    const speakerEl = el("story-intro-speaker");
+    const textEl = el("story-intro-text");
+    const nextBtn = el("story-intro-next");
+    const skipBtn = el("story-intro-skip");
+    const dots = el("story-intro-dots");
+    const kicker = el("story-intro-kicker");
+    if (kicker) kicker.textContent = tx("КАНАЛ ГАРАЖА · АКТИВАЦИЯ ИИ", "storyIntroKicker");
+    if (portrait) {
+      portrait.src = pilotArtPath("Human", "portrait");
+      portrait.hidden = !isDed;
+    }
+    if (aiGlyph) aiGlyph.hidden = isDed;
+    if (speakerEl) {
+      speakerEl.textContent = isDed ? pack.dedName : pack.aiName;
+      speakerEl.classList.toggle("is-ai", !isDed);
+    }
+    if (textEl) textEl.textContent = step.text;
+    if (nextBtn) {
+      nextBtn.textContent = idx === steps.length - 1 ? tx("Активировать протокол → В гараж", "storyIntroFinish") : tx("Дальше →", "storyIntroNext");
+    }
+    if (skipBtn) skipBtn.textContent = tx("Пропустить", "storyIntroSkip");
+    if (dots) {
+      dots.innerHTML = steps.map((_, i) => `<i class="${i === idx ? "on" : i < idx ? "done" : ""}"><\/i>`).join("");
+    }
+  }
+  function openStoryIntro(auto = false) {
+    const modal = el("story-intro-modal");
+    if (!modal) return false;
+    if (auto) {
+      if (STORY_INTRO_OPEN || S || PROFILE_PREFIX === null) return false;
+      if (TELEGRAM_PROFILE && telegramProfileId() !== PROFILE_ID) return false;
+      if (introShownForProfile.has(PROFILE_PREFIX)) return false;
+      introShownForProfile.add(PROFILE_PREFIX);
+    }
+    introStep = 0;
+    STORY_INTRO_OPEN = true;
+    renderStoryIntroStep();
+    modal.hidden = false;
+    modal.classList.add("show");
+    el("story-intro-next")?.focus?.({ preventScroll: true });
+    return true;
+  }
+  function closeStoryIntro() {
+    if (!STORY_INTRO_OPEN) return;
+    STORY_INTRO_OPEN = false;
+    try {
+      profileStorage.setItem(STORY_INTRO_KEY, "1");
+    } catch (e) {
+    }
+    const modal = el("story-intro-modal");
+    if (modal) {
+      modal.classList.remove("show");
+      modal.hidden = true;
+    }
+    renderGarageComms();
+    maybeShowCapsuleReveal();
+  }
+  var storyIntroTimer = 0;
+  var autoIntroSuppressed = false;
+  function suppressAutoStoryIntro() {
+    autoIntroSuppressed = true;
+    if (storyIntroTimer) {
+      clearTimeout(storyIntroTimer);
+      storyIntroTimer = 0;
+    }
+  }
+  function scheduleStoryIntro(delayMs = 80) {
+    if (autoIntroSuppressed) return;
+    if (storyIntroTimer) clearTimeout(storyIntroTimer);
+    storyIntroTimer = setTimeout(() => {
+      storyIntroTimer = 0;
+      if (!autoIntroSuppressed) maybeShowStoryIntro();
+    }, delayMs);
+  }
+  function maybeShowStoryIntro() {
+    if (autoIntroSuppressed || !storyBooted || STORY_INTRO_OPEN || STORY_CAPSULE_OPEN || STORY_JOURNAL_OPEN || S || PROFILE_PREFIX === null) return false;
+    if (TELEGRAM_PROFILE && telegramProfileId() !== PROFILE_ID) return false;
+    if (el("updates-modal")?.classList.contains("show")) return false;
+    if (el("class-editor") && !el("class-editor").hidden) return false;
+    try {
+      if (profileStorage.getItem(STORY_INTRO_KEY) === "1") return false;
+    } catch (e) {
+      return false;
+    }
+    if (totalRecordedRuns() > 0 || totalUnlockedMechs() > 1) {
+      try {
+        profileStorage.setItem(STORY_INTRO_KEY, "1");
+      } catch (e) {
+      }
+      return false;
+    }
+    return openStoryIntro(true);
+  }
+  var activeCapsuleClsId = null;
+  function renderCapsuleModal(clsId) {
+    const cls = CLASS_BY_ID[clsId];
+    if (!cls) return;
+    const pack = L();
+    const dossier = pack.dossiers?.[clsId] || STORY_RU.dossiers[clsId];
+    const mechName = isEn() ? LOCALE_EN.CLASSES?.[clsId]?.name || cls.name : cls.name;
+    const kicker = el("story-capsule-kicker");
+    const title = el("story-capsule-title");
+    const sub = el("story-capsule-sub");
+    const avatar = el("story-capsule-avatar");
+    const mechImg = el("story-capsule-mech");
+    const pilotQuote = el("story-capsule-pilot-quote");
+    const dedAvatar = el("story-capsule-ded-avatar");
+    const dedReply = el("story-capsule-ded-reply");
+    const okBtn = el("story-capsule-close");
+    if (kicker) kicker.textContent = tx("СТАЗИС-КАПСУЛА ВСКРЫТА", "storyCapsuleKicker");
+    if (title) title.textContent = dossier?.callsign || cls.raceName;
+    if (sub) sub.textContent = tx("Мех «{mech}» возвращён в гараж", "storyCapsuleSub", { mech: mechName });
+    if (avatar) avatar.src = pilotArtPath(cls.race, "portrait");
+    if (mechImg) mechImg.src = `miniapp_preview/assets/mech_${cls.id}.webp`;
+    if (pilotQuote) pilotQuote.textContent = dossier?.quote || "";
+    if (dedAvatar) dedAvatar.src = pilotArtPath("Human", "portrait");
+    if (dedReply) dedReply.textContent = `${pack.dedShort}: ${dossier?.dedReply || ""}`;
+    if (okBtn) okBtn.textContent = tx("Принять в ангар", "storyCapsuleAccept");
+  }
+  function showCapsuleReveal(clsId, { markSeen = true } = {}) {
+    const modal = el("story-capsule-modal");
+    if (!modal || !CLASS_BY_ID[clsId]) return false;
+    activeCapsuleClsId = clsId;
+    STORY_CAPSULE_OPEN = true;
+    if (markSeen) {
+      const seen = readJsonArray(STORY_CAPSULES_KEY);
+      if (!seen.includes(clsId)) {
+        seen.push(clsId);
+        writeJsonArray(STORY_CAPSULES_KEY, seen);
+      }
+    }
+    renderCapsuleModal(clsId);
+    modal.hidden = false;
+    modal.classList.add("show");
+    el("story-capsule-close")?.focus?.({ preventScroll: true });
+    return true;
+  }
+  function closeCapsuleReveal() {
+    if (!STORY_CAPSULE_OPEN) return;
+    STORY_CAPSULE_OPEN = false;
+    activeCapsuleClsId = null;
+    const modal = el("story-capsule-modal");
+    if (modal) {
+      modal.classList.remove("show");
+      modal.hidden = true;
+    }
+    if (pendingCapsules.length) {
+      const next = pendingCapsules.shift();
+      showCapsuleReveal(next);
+    }
+  }
+  function maybeShowCapsuleReveal() {
+    if (STORY_INTRO_OPEN || STORY_CAPSULE_OPEN || STORY_JOURNAL_OPEN || !pendingCapsules.length) return false;
+    if (el("updates-modal")?.classList.contains("show")) return false;
+    const next = pendingCapsules.shift();
+    return showCapsuleReveal(next);
+  }
+  function renderStoryJournal() {
+    const pack = L();
+    const titleEl = el("story-journal-title");
+    const subEl = el("story-journal-sub");
+    const tabChron = el("story-tab-chronicle");
+    const tabDoss = el("story-tab-dossiers");
+    const closeBtn = el("story-journal-close");
+    const body = el("story-journal-body");
+    if (titleEl) titleEl.textContent = tx("Бортовой журнал", "storyJournalTitle");
+    if (subEl) {
+      subEl.textContent = tx("Мехопарк: {have} / {total}", "storyJournalProgress", {
+        have: totalUnlockedMechs(),
+        total: CLASSES.length
+      });
+    }
+    if (tabChron) {
+      tabChron.textContent = tx("Хроника", "storyTabChronicle");
+      tabChron.classList.toggle("is-active", journalTab === "chronicle");
+      tabChron.setAttribute("aria-selected", String(journalTab === "chronicle"));
+    }
+    if (tabDoss) {
+      tabDoss.textContent = tx("Досье пилотов", "storyTabDossiers");
+      tabDoss.classList.toggle("is-active", journalTab === "dossiers");
+      tabDoss.setAttribute("aria-selected", String(journalTab === "dossiers"));
+    }
+    if (closeBtn) closeBtn.textContent = tx("Закрыть", "btnClose");
+    if (!body) return;
+    body.innerHTML = "";
+    if (journalTab === "chronicle") {
+      for (const ch of pack.chronicle) {
+        const unlocked = isChronicleUnlocked(ch.id);
+        const card = document.createElement("article");
+        card.className = `story-chronicle-item${unlocked ? " is-open" : " is-locked"}`;
+        card.dataset.chronicleId = ch.id;
+        const head = document.createElement("div");
+        head.className = "story-chronicle-head";
+        head.innerHTML = `<span class="story-chronicle-num">#${ch.num}<\/span><h4>${unlocked ? ch.title : tx("Сигнал зашифрован", "storyChronicleLockedTitle")}<\/h4>`;
+        card.appendChild(head);
+        const p = document.createElement("p");
+        p.textContent = unlocked ? ch.body : ch.hint;
+        card.appendChild(p);
+        if (unlocked && ch.hasReplay) {
+          const replay = document.createElement("button");
+          replay.type = "button";
+          replay.className = "btn secondary small story-replay-intro-btn";
+          replay.id = "story-replay-intro-btn";
+          replay.textContent = tx("📡 Пересмотреть вводный брифинг", "storyReplayIntro");
+          replay.addEventListener("click", () => {
+            closeStoryJournal();
+            openStoryIntro(false);
+          });
+          card.appendChild(replay);
+        }
+        body.appendChild(card);
+      }
+      markUnlockedChronicleRead();
+    } else {
+      for (const cls of CLASSES) {
+        const unlocked = isClassUnlocked(cls.id);
+        const dossier = pack.dossiers?.[cls.id] || STORY_RU.dossiers[cls.id];
+        const mechName = isEn() ? LOCALE_EN.CLASSES?.[cls.id]?.name || cls.name : cls.name;
+        const card = document.createElement("article");
+        card.className = `story-dossier-card${unlocked ? " is-open" : " is-locked"}`;
+        card.dataset.dossierId = cls.id;
+        const img = document.createElement("img");
+        img.className = "story-dossier-avatar";
+        img.src = pilotArtPath(cls.race, "portrait");
+        img.alt = unlocked ? dossier?.callsign || cls.raceName : "";
+        img.decoding = "async";
+        card.appendChild(img);
+        const info = document.createElement("div");
+        info.className = "story-dossier-info";
+        const h4 = document.createElement("h4");
+        h4.textContent = unlocked ? `${dossier?.callsign || cls.raceName} · ${mechName}` : `${mechName} · ${tx("Стазис-капсула потеряна", "storyDossierMissing")}`;
+        info.appendChild(h4);
+        const bio = document.createElement("p");
+        bio.className = "story-dossier-bio";
+        bio.textContent = unlocked ? dossier?.bio || "" : tx("Сигнал потерян в элементальных планах. Ищи особых врагов со сложности «Нормальная» и выше.", "storyDossierLockedHint");
+        info.appendChild(bio);
+        if (unlocked && dossier?.quote) {
+          const q = document.createElement("blockquote");
+          q.className = "story-dossier-quote";
+          q.textContent = dossier.quote;
+          info.appendChild(q);
+        }
+        if (unlocked && cls.id !== "adventurer") {
+          const replay = document.createElement("button");
+          replay.type = "button";
+          replay.className = "story-capsule-replay-link";
+          replay.textContent = tx("Сцена разморозки ↻", "storyReplayCapsule");
+          replay.addEventListener("click", () => {
+            closeStoryJournal();
+            showCapsuleReveal(cls.id, { markSeen: false });
+          });
+          info.appendChild(replay);
+        }
+        card.appendChild(info);
+        body.appendChild(card);
+      }
+    }
+  }
+  function openStoryJournal(tab = "chronicle") {
+    const modal = el("story-journal-modal");
+    if (!modal) return false;
+    journalTab = tab === "dossiers" ? "dossiers" : "chronicle";
+    STORY_JOURNAL_OPEN = true;
+    renderStoryJournal();
+    modal.hidden = false;
+    modal.classList.add("show");
+    el("story-journal-close")?.focus?.({ preventScroll: true });
+    return true;
+  }
+  function closeStoryJournal() {
+    if (!STORY_JOURNAL_OPEN) return;
+    STORY_JOURNAL_OPEN = false;
+    const modal = el("story-journal-modal");
+    if (modal) {
+      modal.classList.remove("show");
+      modal.hidden = true;
+    }
+    updateJournalBadge();
+  }
+  function refreshStoryUiForLanguage() {
+    renderGarageComms({ refreshSame: true });
+    updateRegionLoreUi(RAID_REGION);
+    if (STORY_INTRO_OPEN) renderStoryIntroStep();
+    if (STORY_CAPSULE_OPEN && activeCapsuleClsId) renderCapsuleModal(activeCapsuleClsId);
+    if (STORY_JOURNAL_OPEN) renderStoryJournal();
+  }
+  function initStoryLore() {
+    el("garage-comms-next")?.addEventListener("click", () => {
+      renderGarageComms({ forceRandom: true });
+    });
+    el("garage-comms-msg")?.addEventListener("click", () => {
+      renderGarageComms({ forceRandom: true });
+    });
+    el("garage-journal-btn")?.addEventListener("click", () => {
+      openStoryJournal("chronicle");
+    });
+    el("story-intro-next")?.addEventListener("click", () => {
+      const total = L().introSteps.length;
+      if (introStep + 1 < total) {
+        introStep++;
+        renderStoryIntroStep();
+      } else {
+        closeStoryIntro();
+      }
+    });
+    el("story-intro-skip")?.addEventListener("click", () => {
+      closeStoryIntro();
+    });
+    el("story-intro-modal")?.addEventListener("keydown", (event) => {
+      if (!STORY_INTRO_OPEN) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeStoryIntro();
+      }
+    });
+    el("story-capsule-close")?.addEventListener("click", () => {
+      closeCapsuleReveal();
+    });
+    el("story-capsule-modal")?.addEventListener("click", (event) => {
+      if (event.target === el("story-capsule-modal")) closeCapsuleReveal();
+    });
+    el("story-capsule-modal")?.addEventListener("keydown", (event) => {
+      if (!STORY_CAPSULE_OPEN) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeCapsuleReveal();
+      }
+    });
+    el("story-tab-chronicle")?.addEventListener("click", () => {
+      journalTab = "chronicle";
+      renderStoryJournal();
+    });
+    el("story-tab-dossiers")?.addEventListener("click", () => {
+      journalTab = "dossiers";
+      renderStoryJournal();
+    });
+    el("story-journal-close")?.addEventListener("click", () => {
+      closeStoryJournal();
+    });
+    el("story-journal-x")?.addEventListener("click", () => {
+      closeStoryJournal();
+    });
+    el("story-journal-modal")?.addEventListener("click", (event) => {
+      if (event.target === el("story-journal-modal")) closeStoryJournal();
+    });
+    el("story-journal-modal")?.addEventListener("keydown", (event) => {
+      if (!STORY_JOURNAL_OPEN) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeStoryJournal();
+      }
+    });
+    qs("#difficulty-select")?.addEventListener("change", () => {
+      updateSimulatorNoteUi();
+      const diff = Number(qs("#difficulty-select")?.value ?? 1);
+      if (diff === 3) setStoryEvent("diff_nightmare");
+      else if (diff === 0) setStoryEvent("diff_sim");
+    });
+    storyBooted = true;
+    renderGarageComms();
+    updateRegionLoreUi(RAID_REGION);
+    maybeShowStoryIntro();
+  }
+  function getStoryStateSnapshot() {
+    return {
+      introOpen: STORY_INTRO_OPEN,
+      capsuleOpen: STORY_CAPSULE_OPEN,
+      journalOpen: STORY_JOURNAL_OPEN,
+      introSeen: profileStorage.getItem(STORY_INTRO_KEY) === "1",
+      pendingCapsules: [...pendingCapsules],
+      unreadChronicle: unreadChronicleCount(),
+      unlockedChronicle: STORY_RU.chronicle.filter((c) => isChronicleUnlocked(c.id)).map((c) => c.id),
+      currentComms
+    };
+  }
 
   // miniapp_preview/src/init_onboarding.js
   var GAME_SETTINGS = null;
@@ -9732,6 +11398,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     if (previous?.isConnected && previous !== document.body && !previous.closest("[inert]")) previous.focus();
     else (pickerOpen ? el("picker-updates") : el("menu-updates") || el("menu-btn"))?.focus();
     syncTelegramChrome();
+    scheduleStoryIntro();
   }
   function bindReadOnlyDismiss(button, dismiss, session = () => button) {
     let armed = null;
@@ -9854,6 +11521,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     refreshAndroidAccountUi();
     applyAndroidOtaState();
     syncFeedbackPlaceholders();
+    refreshStoryUiForLanguage();
     syncTelegramChrome();
   }
   function initFeedbackModal() {
@@ -10295,6 +11963,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     }
     showClassPicker();
     initUpdateNotice();
+    initStoryLore();
   }
   var GUIDE_SEEN_KEY = "raid:guideSeen";
   var GUIDE_CENTERS = [38, 108, 178];
@@ -10701,7 +12370,13 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     submitInAppFeedback,
     getLang,
     setLanguage,
-    SUPPORTED_LANGS
+    SUPPORTED_LANGS,
+    openStoryIntro,
+    openStoryJournal,
+    showCapsuleReveal,
+    cycleGarageComms: () => renderGarageComms({ forceRandom: true }),
+    getStoryState: getStoryStateSnapshot,
+    suppressAutoStoryIntro
   };
   function bootRaidApp() {
     window.RAID = _RAID_PUBLIC_API;
@@ -11191,7 +12866,20 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     } else if (kind === "gameover") {
       title.textContent = S.won ? tx("ПОБЕДА!", "modalVictoryTitle") : tx("РЕЙД ОКОНЧЕН", "modalGameoverTitle");
       wrap.classList.add("gameover");
+      noteRunFinishedStory(S);
       body.innerHTML = `<p class="modal-hint">${S.won ? tx("Спринт пройден: 100 ходов!", "gameoverSprintWin") : tx("Герой погиб на ходу <strong>{turn}<\/strong>", "gameoverDiedTurn", { turn: S.turn })}<\/p>`;
+      const storyNote = document.createElement("div");
+      storyNote.className = "gameover-story-note";
+      storyNote.id = "gameover-story-note";
+      const storyImg = document.createElement("img");
+      storyImg.src = pilotArtPath("Human", "portrait");
+      storyImg.alt = "";
+      storyImg.decoding = "async";
+      const storyText = document.createElement("span");
+      storyText.textContent = getGameoverStoryRemark(S);
+      storyNote.appendChild(storyImg);
+      storyNote.appendChild(storyText);
+      body.appendChild(storyNote);
       const actions = document.createElement("div");
       actions.className = "gameover-actions";
       const picker = document.createElement("button");
@@ -11510,7 +13198,11 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     if (outcome.kind === "unlock") {
       unlockClass(outcome.clsId);
       S.unlocksThisRun++;
-    } else if (outcome.kind === "levelup") levelUpClass(outcome.clsId);
+      queueCapsuleReveal(outcome.clsId);
+    } else if (outcome.kind === "levelup") {
+      levelUpClass(outcome.clsId);
+      if (classLevelOf(outcome.clsId) === 5) setStoryEvent("after_lv5");
+    }
     S.trophiesThisRun++;
     clearChain();
     withResourceBatch(() => {
@@ -13522,6 +15214,9 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     const card = el("picker-card");
     if (card) card.scrollTop = 0;
     syncIntroMusic();
+    renderGarageComms();
+    maybeShowCapsuleReveal();
+    maybeShowStoryIntro();
     return true;
   }
   function resumeFromClassPicker(mode = null) {
@@ -13678,6 +15373,18 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       closeUpdateNotice();
       return;
     }
+    if (STORY_JOURNAL_OPEN) {
+      closeStoryJournal();
+      return;
+    }
+    if (STORY_CAPSULE_OPEN) {
+      closeCapsuleReveal();
+      return;
+    }
+    if (STORY_INTRO_OPEN) {
+      closeStoryIntro();
+      return;
+    }
     if (GAME_SETTINGS) {
       closeGameSettings();
       return;
@@ -13710,7 +15417,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       closeFeedbackModal();
       return true;
     }
-    if (UPDATES_OPEN || GAME_SETTINGS || RETUNE_DRAFT || telegramLayer("exit-modal") || telegramLayer("restart-modal") || telegramLayer("beginner-guide") || telegramLayer("help-modal") || HISTORY_OPEN || classEditor || telegramLayer("menu-modal") || isReadOnlyModal(S?.pendingModal) || finishedRunView()) {
+    if (UPDATES_OPEN || STORY_JOURNAL_OPEN || STORY_CAPSULE_OPEN || STORY_INTRO_OPEN || GAME_SETTINGS || RETUNE_DRAFT || telegramLayer("exit-modal") || telegramLayer("restart-modal") || telegramLayer("beginner-guide") || telegramLayer("help-modal") || HISTORY_OPEN || classEditor || telegramLayer("menu-modal") || isReadOnlyModal(S?.pendingModal) || finishedRunView()) {
       telegramBack();
       return true;
     }
@@ -15065,8 +16772,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     return start + '<circle cx="24" cy="24" r="17" fill="#607c73"/><path d="m14 19 7 2-3 7-6-2m22-7-7 2 3 7 6-2M20 34h8" stroke="#142826" stroke-width="3" fill="none"/>' + end;
   }
   var ORB_ELEMENT_ORDER = ["fire", "air", "earth", "water"];
-  var PHYLACTERY_IMAGE = "miniapp_preview/assets/lich_phylactery.webp?v=2e6f5a626b99";
-  var TROPHY_IMAGE = "miniapp_preview/assets/raid_trophy.webp?v=2e6f5a626b99";
+  var PHYLACTERY_IMAGE = "miniapp_preview/assets/lich_phylactery.webp?v=7fff66b42c46";
+  var TROPHY_IMAGE = "miniapp_preview/assets/raid_trophy.webp?v=7fff66b42c46";
   var ORB_ELEMENT_LOOKS = [
     { state: "fire", rgb: "249 111 65", light: "#ffd9a4", mid: "#a4492c", dark: "#361b22" },
     { state: "gas", rgb: "177 222 241", light: "#e8faff", mid: "#537c91", dark: "#172b42" },
@@ -17048,6 +18755,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     renderHUD();
     renderChainTip();
     log(tx("✦ Новый забег: {name} спускается в рейд", "logNewRun", { name: cls.name }));
+    recordStoryRegionVisited(RAID_REGION, S.difficulty);
     syncIntroMusic();
     if (saveRun()) saveRaidAppearance();
     if (seed === void 0 && shouldAutoShowBeginnerGuide()) {
@@ -24243,7 +25951,10 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
         profileStorage.setItem("raid:mode", next);
       } catch (e) {
       }
+      if (next === "sprint") setStoryEvent("mode_sprint");
+      else if (next === "pretzel") setStoryEvent("mode_pretzel");
     }
+    updateSimulatorNoteUi();
   }
   var RAID_REGION = "earth";
   var RUN_REGION = null;
@@ -24324,6 +26035,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       node.textContent = node.hasAttribute("data-raid-region-title") ? data.title : data.index + " / " + data.short;
     }
     for (const button of document.querySelectorAll("button[data-raid-region]")) button.setAttribute("aria-pressed", String(button.dataset.raidRegion === region));
+    updateRegionLoreUi(region);
     return true;
   }
   function loadRaidAppearance() {

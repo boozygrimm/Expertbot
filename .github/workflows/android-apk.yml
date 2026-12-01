@@ -12,13 +12,13 @@ on:
   workflow_dispatch:
     inputs:
       version_name:
-        description: 'Версия приложения (например 1.0.0)'
+        description: 'Версия приложения (например 1.1.0)'
         required: true
-        default: '1.0.0'
+        default: '1.1.0'
       version_code:
         description: 'Числовой versionCode (целое число, растёт с каждым релизом)'
         required: true
-        default: '1'
+        default: '110'
       publish_release:
         description: 'Опубликовать GitHub Release с APK'
         type: boolean
