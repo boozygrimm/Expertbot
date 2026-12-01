@@ -14,6 +14,7 @@ LAUNCH_TEXTURE = 'assets/raid_launch_texture.webp'
 ROUND_BUTTON_TEXTURE = 'assets/raid_round_button_texture.webp'
 CONTINUE_TEXTURE = 'assets/raid_continue_texture.webp'
 INTRO_MUSIC = 'intro_music.mp3'
+WINTER_MUSIC = 'assets/winter_theme.mp3'
 SWORD_TAKEN = 'assets/swordtaken.mp3'
 SWORD_BLADE = 'assets/swordblade.mp3'
 COIN_TAKEN = 'assets/cointaken.mp3'
@@ -58,10 +59,11 @@ JS_SOURCES = (
     'src/modals_garage.js',
     'src/init_onboarding.js',
     'src/story_lore.js',
+    'src/advent_cosmetics.js',
 )
 SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            *JS_SOURCES, 'raid_monsters.json', GARAGE_BACKGROUND, LAUNCH_TEXTURE,
-           ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, SWORD_TAKEN, SWORD_BLADE,
+           ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, WINTER_MUSIC, SWORD_TAKEN, SWORD_BLADE,
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
            CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,
            PHYLACTERY_ART, TROPHY_ART,
@@ -147,6 +149,7 @@ def main():
     css = css.replace('__RAID_ROUND_BUTTON_TEXTURE__', _asset_url(ROUND_BUTTON_TEXTURE, build_id))
     css = css.replace('__RAID_CONTINUE_TEXTURE__', _asset_url(CONTINUE_TEXTURE, build_id))
     html = html.replace('__RAID_INTRO_MUSIC__', _asset_url(INTRO_MUSIC, build_id))
+    html = html.replace('__RAID_WINTER_MUSIC__', _asset_url(WINTER_MUSIC, build_id))
     html = html.replace('__RAID_SWORDTAKEN__', _asset_url(SWORD_TAKEN, build_id))
     html = html.replace('__RAID_SWORDBLADE__', _asset_url(SWORD_BLADE, build_id))
     html = html.replace('__RAID_COINTAKEN__', _asset_url(COIN_TAKEN, build_id))

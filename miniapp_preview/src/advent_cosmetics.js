@@ -126,6 +126,12 @@ export const ADVENT_RU = Object.freeze({
   wardrobeSnowLabel: 'Снегопад в Гараже',
   wardrobeSnowLocked: 'Откроется за День 1 Адвента (можно включать и выключать в любой момент).',
   wardrobeSnowHint: 'Лёгкий снег только на экране Гаража — в бою автоматически отключается.',
+  winterMusicBtnLabel: 'Зимняя музыка (основная)',
+  winterMusicOn: 'Вкл · Зимняя',
+  winterMusicOff: 'Выкл · Обычная',
+  winterMusicWardrobeHint: 'Делает зимнюю тему основной музыкой в Гараже и в бою.',
+  winterMusicToastOn: '🎵 Зимняя тема установлена как основная музыка!',
+  winterMusicToastOff: '🎵 Возвращена стандартная музыка RAID',
   wardrobeRibbonSection: 'Энергетическая дуга цепочки',
   wardrobeFrameSection: 'Рамка Гаража и HUD',
   wardrobeBadgeSection: 'Значок в Топе',
@@ -227,6 +233,9 @@ const HOOKS = {
   refreshGarageCards: null,
   flash: null,
   onClose: null,
+  getMusicTheme: null,
+  setMusicTheme: null,
+  hasWinterMusicTrack: null,
 };
 
 export function registerAdventHooks(hooks) {
@@ -1138,6 +1147,27 @@ function renderWardrobeTab(body) {
   });
   body.appendChild(snowCard);
 
+  // Winter soundtrack toggle inside Wardrobe (synced with header button)
+  const hasWinterTrack = typeof HOOKS.hasWinterMusicTrack === 'function' ? HOOKS.hasWinterMusicTrack() : true;
+  if (hasWinterTrack) {
+    const winterActive = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'winter';
+    const musicCard = document.createElement('div');
+    musicCard.className = 'wardrobe-snow-card';
+    musicCard.innerHTML = `
+      <label class="wardrobe-toggle-row">
+        <input type="checkbox" id="wardrobe-winter-music-toggle" ${winterActive ? 'checked' : ''}>
+        <div>
+          <strong>🎵 ${escapeHtml(dict.winterMusicBtnLabel)}</strong>
+          <small>${escapeHtml(dict.winterMusicWardrobeHint)}</small>
+        </div>
+      </label>
+    `;
+    musicCard.querySelector('#wardrobe-winter-music-toggle')?.addEventListener('change', e => {
+      toggleWinterMusicTheme(Boolean(e.target.checked));
+    });
+    body.appendChild(musicCard);
+  }
+
   // Helper to render slot chips
   const renderSlotSection = (title, slot, items) => {
     const sec = document.createElement('div');
@@ -1210,6 +1240,36 @@ function renderWardrobeTab(body) {
   })));
 }
 
+export function syncAdventWinterMusicButton() {
+  const btn = el('advent-winter-music-btn');
+  if (!btn) return;
+  const hasTrack = typeof HOOKS.hasWinterMusicTrack === 'function' ? HOOKS.hasWinterMusicTrack() : true;
+  btn.hidden = !hasTrack;
+  if (!hasTrack) return;
+  const active = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'winter';
+  const dict = adventDict();
+  btn.classList.toggle('is-active', active);
+  btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  const lbl = el('advent-winter-music-label');
+  const pill = el('advent-winter-music-pill');
+  if (lbl) lbl.textContent = dict.winterMusicBtnLabel;
+  if (pill) pill.textContent = active ? dict.winterMusicOn : dict.winterMusicOff;
+  const wardrobeToggle = el('wardrobe-winter-music-toggle');
+  if (wardrobeToggle) wardrobeToggle.checked = active;
+}
+
+export function toggleWinterMusicTheme(forceWinter = null) {
+  const cur = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'winter';
+  const next = forceWinter === null ? !cur : Boolean(forceWinter);
+  if (typeof HOOKS.setMusicTheme === 'function') {
+    HOOKS.setMusicTheme(next ? 'winter' : 'default', { autoplay: true, enableIfMuted: next });
+  }
+  syncAdventWinterMusicButton();
+  const dict = adventDict();
+  HOOKS.flash?.(next ? dict.winterMusicToastOn : dict.winterMusicToastOff);
+  return next;
+}
+
 export function renderAdventModal() {
   const modal = el('advent-modal');
   const body = el('advent-body');
@@ -1217,6 +1277,7 @@ export function renderAdventModal() {
   const dict = adventDict();
   const titleEl = el('advent-modal-title');
   if (titleEl) titleEl.textContent = dict.modalTitle;
+  syncAdventWinterMusicButton();
 
   const tabs = [
     ['contract', dict.tabContract],
@@ -1284,6 +1345,8 @@ export function initAdventCosmetics() {
 
   el('picker-advent')?.addEventListener('click', () => openAdventModal('contract'));
   el('advent-close')?.addEventListener('click', () => closeAdventModal());
+  el('advent-winter-music-btn')?.addEventListener('click', () => toggleWinterMusicTheme());
+  syncAdventWinterMusicButton();
   el('advent-modal')?.addEventListener('click', e => {
     if (e.target === el('advent-modal')) closeAdventModal();
   });

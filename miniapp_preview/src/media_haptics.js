@@ -148,9 +148,13 @@ let introMusicWanted = false, introMusicLastTime = 0, introMusicRecoverTimer = 0
 let introMusicReloading = false, introMusicCanPlayHandler = null, introMusicStallTimer = 0;
 let introMusicWatchdogTimer = 0, introMusicWatchdogTime = -1;
 let introMusicBlobUrl = null, introMusicBlobPromise = null, introMusicOrigSrc = '';
+let introMusicDefaultSrc = '', introMusicWinterSrc = '';
+const introMusicBlobCache = new Map();
+export let musicTheme = 'default';
 export const INTRO_MUSIC_KEY = 'raid.magitech.introMusic.v1'; // legacy preference for migration
 export const MENU_MUSIC_KEY = 'raid.magitech.menuMusic.v1';
 export const BATTLE_MUSIC_KEY = 'raid.magitech.battleMusic.v1';
+export const MUSIC_THEME_KEY = 'raid.magitech.musicTheme.v1';
 export const AUDIO_VOICES = new Set(), AUDIO_LAST = new Map();
 export const MATERIAL_SOUNDS = {
   gold: [[1180, 1050, .25, .052], [2360, 2310, .19, .016, .012], [1720, 1680, .32, .018, .035]],
@@ -291,7 +295,18 @@ export function setMusicPreference(enabled, menuContext = isMenuMusicContext()) 
 export function initIntroMusic() {
   const track = el('raid-intro-music'), toggle = el('raid-music-toggle');
   if (!track || !toggle) return;
-  introMusicOrigSrc = track.getAttribute?.('src') || track.src || '';
+  introMusicDefaultSrc = track.getAttribute?.('src') || track.src || '';
+  introMusicWinterSrc = track.getAttribute?.('data-winter-src') || '';
+  try {
+    const savedTheme = localStorage.getItem(MUSIC_THEME_KEY);
+    const hasWinter = !!introMusicWinterSrc && !introMusicWinterSrc.includes('__RAID_WINTER_MUSIC__');
+    musicTheme = savedTheme === 'winter' && hasWinter ? 'winter' : 'default';
+  } catch (ignored) { musicTheme = 'default'; }
+  introMusicOrigSrc = musicTheme === 'winter' ? introMusicWinterSrc : introMusicDefaultSrc;
+  if (musicTheme === 'winter' && introMusicOrigSrc) {
+    try { track.src = introMusicOrigSrc; } catch (ignored) {}
+  }
+  introMusicBlobUrl = introMusicBlobCache.get(introMusicOrigSrc) || null;
   track.volume = .28;
   try {
     const legacy = localStorage.getItem(INTRO_MUSIC_KEY);
@@ -653,17 +668,112 @@ function playAndroidDecodedClip(id) {
   return false;
 }
 
+export function getMusicTheme() { return musicTheme; }
+export function hasWinterMusicTrack() {
+  const src = introMusicWinterSrc || el('raid-intro-music')?.getAttribute?.('data-winter-src') || '';
+  return !!src && !src.includes('__RAID_WINTER_MUSIC__');
+}
+export function setMusicTheme(theme, { autoplay = true, enableIfMuted = true } = {}) {
+  const track = el('raid-intro-music');
+  if (track && !introMusicDefaultSrc) {
+    introMusicDefaultSrc = track.getAttribute?.('src') || track.src || '';
+  }
+  if (track && !introMusicWinterSrc) {
+    introMusicWinterSrc = track.getAttribute?.('data-winter-src') || '';
+  }
+  const wantWinter = theme === 'winter' && hasWinterMusicTrack();
+  musicTheme = wantWinter ? 'winter' : 'default';
+  try { localStorage.setItem(MUSIC_THEME_KEY, musicTheme); } catch (ignored) {}
+  const targetSrc = wantWinter ? introMusicWinterSrc : introMusicDefaultSrc;
+  if (!track || !targetSrc) return musicTheme;
+  if (introMusicOrigSrc === targetSrc && (!wantWinter || !enableIfMuted || activeMusicEnabled())) {
+    return musicTheme;
+  }
+  introMusicOrigSrc = targetSrc;
+  introMusicBlobUrl = introMusicBlobCache.get(targetSrc) || null;
+  introMusicBlobPromise = null;
+  introMusicLastTime = 0;
+  introMusicRetryCount = 0;
+  clearIntroMusicRecovery();
+  if (wantWinter && enableIfMuted && !activeMusicEnabled()) {
+    menuMusicEnabled = true;
+    battleMusicEnabled = true;
+    try {
+      localStorage.setItem(MENU_MUSIC_KEY, 'on');
+      localStorage.setItem(BATTLE_MUSIC_KEY, 'on');
+    } catch (ignored) {}
+    updateIntroMusicToggle();
+  }
+  const shouldPlay = autoplay && activeMusicEnabled() && introMusicAppVisible();
+  if (shouldPlay) {
+    introMusicGesture = true;
+    introMusicWanted = true;
+  }
+  const nextUrl = introMusicBlobUrl || targetSrc;
+  clearIntroMusicCanPlay(track);
+  introMusicReloading = true;
+  track.loop = true;
+  track.volume = .28;
+  const startNewTrack = () => {
+    clearIntroMusicCanPlay(track);
+    introMusicReloading = false;
+    if (!shouldPlay || !introMusicWanted || !activeMusicEnabled() || !introMusicAppVisible()) return;
+    if (!track.paused) return;
+    try {
+      const playing = track.play();
+      playing?.catch?.(err => {
+        if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') return;
+        scheduleIntroMusicRecover(track, 450, true, false);
+      });
+    } catch (ignored) {}
+  };
+  introMusicCanPlayHandler = startNewTrack;
+  track.addEventListener?.('canplay', startNewTrack, { once: true });
+  try {
+    track.pause();
+    track.src = nextUrl;
+    if (typeof track.load === 'function') track.load();
+    if (shouldPlay) {
+      const immediate = track.play();
+      immediate?.then?.(() => {
+        introMusicReloading = false;
+        clearIntroMusicCanPlay(track);
+      })?.catch?.(err => {
+        if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') return;
+      });
+    }
+  } catch (ignored) {
+    introMusicReloading = false;
+    clearIntroMusicCanPlay(track);
+  }
+  setTimeout(() => { if (introMusicReloading && introMusicCanPlayHandler === startNewTrack) introMusicReloading = false; }, 4000);
+  if (shouldPlay) {
+    ensureIntroMusicBlob(track);
+    startIntroMusicWatchdog(track);
+  }
+  return musicTheme;
+}
+
 function ensureIntroMusicBlob(track) {
+  const src = introMusicOrigSrc || track?.getAttribute?.('src') || track?.src || '';
+  if (!src || src.startsWith('blob:') || src.startsWith('data:')) return null;
+  if (introMusicBlobCache.has(src)) {
+    introMusicBlobUrl = introMusicBlobCache.get(src);
+    return Promise.resolve(introMusicBlobUrl);
+  }
   if (introMusicBlobUrl || introMusicBlobPromise) return introMusicBlobPromise;
   if (typeof isMobileWebView !== 'function' || !isMobileWebView()) return null;
   if (typeof fetch !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
-  const src = introMusicOrigSrc || track?.getAttribute?.('src') || track?.src || '';
-  if (!src || src.startsWith('blob:') || src.startsWith('data:')) return null;
-  introMusicBlobPromise = fetch(src)
+  const reqSrc = src;
+  introMusicBlobPromise = fetch(reqSrc)
     .then(resp => (resp && resp.ok ? resp.blob() : null))
     .then(blob => {
       if (!blob || !blob.size) return null;
-      introMusicBlobUrl = URL.createObjectURL(blob);
+      const blobUrl = URL.createObjectURL(blob);
+      introMusicBlobCache.set(reqSrc, blobUrl);
+      // Only bind as active Blob URL if the player did not switch music themes mid-fetch.
+      if (introMusicOrigSrc !== reqSrc) return blobUrl;
+      introMusicBlobUrl = blobUrl;
       // Swap immediately only if the track has not started playing yet,
       // so an actively playing soundtrack never glitches mid-phrase.
       const liveTrack = el('raid-intro-music');

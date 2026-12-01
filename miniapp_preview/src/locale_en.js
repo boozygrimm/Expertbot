@@ -752,6 +752,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    86: '<b>Winter soundtrack toggle in Advent!</b> Added a <b>🎵 Winter music</b> button right inside the <b>❄️ Advent</b> window (and Wardrobe) — switches the festive <code>winter_theme.mp3</code> track on as your main soundtrack in both Garage and combat, and toggles back in one tap.',
     85: '<b>Compact bottom-left update tile on Android!</b> Moved the game update prompt into a tidy floating square tile in the bottom-left corner of the Garage above all controls — it no longer hides behind top buttons or shifts the layout.',
     84: '<b>Winter Advent, Daily Contract &amp; Cosmetics Wardrobe!</b> Tap the new <b>❄️ Advent</b> button in the Garage: every day brings a shared-seed <b>Daily Contract</b> in Sprint format (100 turns, same mech &amp; plane for everyone — even if locked!) with its own <b>Daily Leaderboard</b>. Reach turn 50 to unlock that day\'s gift (or clear all 100 turns for a gold ★): 25 rewards include toggleable <b>Garage Snowfall</b> (Day 1!), <b>6 chain energy ribbon skins</b>, <b>4 HUD/Garage frames</b>, <b>leaderboard badges &amp; callsigns</b>, <b>3 stasis capsules</b>, and festive Old Man stories. Missed days can be replayed via their seed.',
     83: '<b>Fixed background music stutter/dropouts and tightened the Garage layout!</b> Eliminated the self-reloading audio loop on Android devices and cached the soundtrack in memory for smooth looping during long runs. <b>Garage Comms</b> lines now display in full without clipping, the Garage header sits cleanly alongside the top controls again, and <b>Continue</b> save cards stay fully visible above the bottom edge.',
@@ -1777,6 +1778,12 @@ export const LOCALE_EN = {
     wardrobeSnowLabel: 'Garage Snowfall',
     wardrobeSnowLocked: 'Unlocks on Advent Day 1 (can be toggled on/off anytime).',
     wardrobeSnowHint: 'Gentle snowfall in the Garage only — pauses automatically in combat.',
+    winterMusicBtnLabel: 'Winter music (main theme)',
+    winterMusicOn: 'On · Winter',
+    winterMusicOff: 'Off · Classic',
+    winterMusicWardrobeHint: 'Sets the winter theme as the main soundtrack in both Garage and combat.',
+    winterMusicToastOn: '🎵 Winter theme set as the main soundtrack!',
+    winterMusicToastOff: '🎵 Switched back to the standard RAID soundtrack',
     wardrobeRibbonSection: 'Chain Energy Ribbon',
     wardrobeFrameSection: 'Garage & HUD Frame',
     wardrobeBadgeSection: 'Leaderboard Badge',
