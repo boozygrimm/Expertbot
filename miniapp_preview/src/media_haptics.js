@@ -257,6 +257,9 @@ export function syncIntroMusic(allowAutoplayAttempt = false) {
     ensureIntroMusicBlob(track);
   }
   if (introMusicReloading) return;
+  if (window.RaidAndroid && introMusicBlobPromise && !introMusicBlobUrl && track.paused && track.currentTime === 0) {
+    return;
+  }
   if (!track.paused && !track.ended && !track.error) {
     return;
   }
@@ -386,8 +389,8 @@ export function initIntroMusic() {
   window.addEventListener?.('pagehide', () => stopIntroMusic());
   window.addEventListener?.('pageshow', () => { audioPageActive = true; introMusicRetryCount = 0; syncIntroMusic(); });
   // On Android APK the 1.6 MB MP3 is local inside WebViewAssetLoader/OTA;
-  // prefetching it into an in-memory Blob URL eliminates HTTP 206 Range stalls
-  // on MIUI/Android 13 WebView without bloating RAM like decoded PCM would.
+  // loading it into an in-memory Blob URL before play() eliminates HTTP 206 Range
+  // stalls at ~30s on MIUI/Android 13 WebView without bloating RAM like PCM would.
   if (window.RaidAndroid && (menuMusicEnabled || battleMusicEnabled) && typeof ensureIntroMusicBlob === 'function') {
     ensureIntroMusicBlob(track);
   }
@@ -724,9 +727,21 @@ export function setMusicTheme(theme, { autoplay = true, enableIfMuted = true } =
   }
   const nextUrl = introMusicBlobUrl || targetSrc;
   clearIntroMusicCanPlay(track);
-  introMusicReloading = true;
   track.loop = true;
   track.volume = .28;
+  // On Android APK, load local MP3 into a Blob URL before playing (~30ms) so
+  // WebViewAssetLoader never hits HTTP 206 Range stalls at ~30s into the track.
+  if (window.RaidAndroid && shouldPlay && !introMusicBlobUrl) {
+    try {
+      track.pause();
+      track.src = targetSrc;
+      try { track.currentTime = 0; } catch (ignored) {}
+    } catch (ignored) {}
+    ensureIntroMusicBlob(track);
+    startIntroMusicWatchdog(track);
+    return musicTheme;
+  }
+  introMusicReloading = true;
   const startNewTrack = () => {
     clearIntroMusicCanPlay(track);
     introMusicReloading = false;
@@ -781,7 +796,13 @@ function ensureIntroMusicBlob(track) {
   introMusicBlobPromise = fetch(reqSrc)
     .then(resp => (resp && resp.ok ? resp.blob() : null))
     .then(blob => {
-      if (!blob || !blob.size) return null;
+      introMusicBlobPromise = null;
+      if (!blob || !blob.size) {
+        if (window.RaidAndroid && introMusicOrigSrc === reqSrc && introMusicWanted && activeMusicEnabled() && introMusicAppVisible()) {
+          syncIntroMusic(true);
+        }
+        return null;
+      }
       const blobUrl = URL.createObjectURL(blob);
       introMusicBlobCache.set(reqSrc, blobUrl);
       // Only bind as active Blob URL if the player did not switch music themes mid-fetch.
@@ -795,8 +816,13 @@ function ensureIntroMusicBlob(track) {
       }
       return introMusicBlobUrl;
     })
-    .catch(() => null)
-    .finally(() => { introMusicBlobPromise = null; });
+    .catch(() => {
+      introMusicBlobPromise = null;
+      if (window.RaidAndroid && introMusicOrigSrc === reqSrc && introMusicWanted && activeMusicEnabled() && introMusicAppVisible()) {
+        syncIntroMusic(true);
+      }
+      return null;
+    });
   return introMusicBlobPromise;
 }
 
@@ -834,7 +860,7 @@ function applyIntroMusicBlobSrc(track, resumeAt = 0, autoplay = true) {
   try {
     track.src = introMusicBlobUrl;
     if (typeof track.load === 'function') track.load();
-    if ((autoplay || introMusicWanted) && (introMusicGesture || window.RaidAndroid) && activeMusicEnabled() && introMusicAppVisible()) {
+    if (resumeAt <= 1 && (autoplay || introMusicWanted) && (introMusicGesture || window.RaidAndroid) && activeMusicEnabled() && introMusicAppVisible()) {
       const immediate = track.play();
       immediate?.then?.(() => {
         introMusicReloading = false;
