@@ -5927,10 +5927,13 @@ test('Telegram mobile WebView shares the Android 60fps GPU & audio profile (#80)
   assert.doesNotMatch(css, /html\.mobile-webview\s+\.coin-3d/, 'mobile Telegram WebView keeps 3D coin spin alive');
 });
 
-test('background music auto-recovers from ended, stalled/error, unexpected pause and missed Telegram activated (#81)', () => {
+test('background music auto-recovers from ended, real stalls/error, unexpected pause and missed Telegram activated without self-reloading on abort/stalled (#81/#83)', () => {
   const js = readFileSync(new URL('./src/media_haptics.js', import.meta.url), 'utf8');
   assert.match(js, /track\.addEventListener\('ended'/, 'manual loop fallback restarts track when WebView drops HTML loop');
-  assert.match(js, /for \(const ev of \['stalled', 'error', 'abort'\]\)/, 'network stalls and errors trigger bounded recovery');
+  assert.match(js, /for \(const ev of \['stalled', 'waiting'\]\)/, 'transient stalled/waiting runs non-disruptive progress check');
+  assert.doesNotMatch(js, /for \(const ev of \['stalled', 'error', 'abort'\]\)/, 'abort from own load() must never trigger recursive reload loop');
+  assert.match(js, /track\.addEventListener\('error'/, 'real media errors trigger guarded recovery');
+  assert.match(js, /function ensureIntroMusicBlob\(/, 'mobile WebViews cache 1.6MB soundtrack into an in-memory Blob URL to avoid Range stalls');
   assert.match(js, /track\.addEventListener\('pause'/, 'unexpected OS/iOS pause schedules automatic resume while wanted');
   assert.match(js, /window\.addEventListener\?\.\('online'/, 'returning online resumes stalled background music');
   assert.match(js, /if \(document\.visibilityState !== 'hidden'\) \{ audioPageActive = true; audioHostActive = true; \}/, 'trusted tap in visible document recovers stuck deactivated host flag');
