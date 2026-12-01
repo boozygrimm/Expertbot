@@ -50,6 +50,7 @@ export const LOCALE_EN = {
     '#picker-updates span': { text: "What's New" },
     '#picker-visual > summary span': { text: 'Settings' },
     '#picker-visual-title': { text: 'Settings' },
+    '#picker-visual-help-btn': { title: 'Settings help', aria: 'Settings help' },
     '#picker-visual-close': { aria: 'Close settings' },
     '#android-account-legend': { text: 'Telegram · Cloud & Leaderboard' },
     '#android-account-status': { text: 'Guest mode · saves on device · Leaderboard read-only' },
@@ -80,8 +81,9 @@ export const LOCALE_EN = {
     '#picker-visual .lang-preference legend': { text: 'Language' },
     '#picker-visual .lang-title': { text: 'Language' },
     '#picker-visual .lang-segments': { aria: 'App language' },
-    '#picker-visual .picker-visual-panel > p:nth-of-type(1)': { html: '<b>Helper</b> stays quiet while dragging chains — gently tapping for skill ready, special/boss spawns, trophies, and danger.' },
-    '#picker-visual .picker-visual-panel > p:nth-of-type(2)': { text: 'With Orbs off, icons, numbers, and badges remain clear. With Animations off, turn pacing stays identical.' },
+    '#picker-visual-help > p:nth-of-type(1)': { html: '<b>Helper</b> stays quiet while dragging chains — gently tapping for skill ready, special/boss spawns, trophies, and danger.' },
+    '#picker-visual-help > p:nth-of-type(2)': { text: 'With Orbs off, icons, numbers, and badges remain clear. With Animations off, turn pacing stays identical.' },
+    '#picker-visual-help > p:nth-of-type(3)': { html: '<b>Vivid tiles</b> — brighter shield, potion &amp; sword. Display settings apply to this profile only.' },
     '.picker-foot': { text: 'The Adventurer mech is ready right away; others unlock via trophies. Open beta — all progress, achievements, and records sync to the cloud.' },
 
     // Region & Mode screen
