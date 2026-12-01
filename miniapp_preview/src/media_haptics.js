@@ -239,6 +239,10 @@ export function updateIntroMusicToggle() {
 export function syncIntroMusic(allowAutoplayAttempt = false) {
   const track = el('raid-intro-music'); if (!track) return;
   updateIntroMusicToggle();
+  if (!allowAutoplayAttempt && activeMusicEnabled() && introMusicAppVisible()
+      && ((!track.paused && !track.ended && !track.error) || (!!window.RaidAndroid && introMusicWanted))) {
+    allowAutoplayAttempt = true;
+  }
   if (!activeMusicEnabled() || (!introMusicGesture && !allowAutoplayAttempt) || !introMusicAppVisible()) {
     introMusicWanted = false;
     if (typeof clearIntroMusicRecovery === 'function') clearIntroMusicRecovery();
@@ -304,7 +308,11 @@ export function initIntroMusic() {
   } catch (ignored) { musicTheme = 'default'; }
   introMusicOrigSrc = musicTheme === 'winter' ? introMusicWinterSrc : introMusicDefaultSrc;
   if (musicTheme === 'winter' && introMusicOrigSrc) {
-    try { track.src = introMusicOrigSrc; } catch (ignored) {}
+    try {
+      track.setAttribute?.('src', introMusicOrigSrc);
+      track.src = introMusicOrigSrc;
+      if (typeof track.load === 'function') track.load();
+    } catch (ignored) {}
   }
   introMusicBlobUrl = introMusicBlobCache.get(introMusicOrigSrc) || null;
   track.volume = .28;
@@ -687,6 +695,11 @@ export function setMusicTheme(theme, { autoplay = true, enableIfMuted = true } =
   const targetSrc = wantWinter ? introMusicWinterSrc : introMusicDefaultSrc;
   if (!track || !targetSrc) return musicTheme;
   if (introMusicOrigSrc === targetSrc && (!wantWinter || !enableIfMuted || activeMusicEnabled())) {
+    if (autoplay && activeMusicEnabled() && introMusicAppVisible() && track.paused) {
+      introMusicGesture = true;
+      introMusicRetryCount = 0;
+      syncIntroMusic(true);
+    }
     return musicTheme;
   }
   introMusicOrigSrc = targetSrc;
@@ -803,7 +816,8 @@ function applyIntroMusicBlobSrc(track, resumeAt = 0, autoplay = true) {
   const finishLoad = () => {
     clearIntroMusicCanPlay(track);
     introMusicReloading = false;
-    if (!autoplay || !introMusicWanted || !activeMusicEnabled() || !introMusicAppVisible()) return;
+    if (!(autoplay || introMusicWanted) || !activeMusicEnabled() || !introMusicAppVisible()) return;
+    if (!track.paused && !track.ended) return;
     if (resumeAt > 1 && Number.isFinite(track.duration) && resumeAt < track.duration - 1) {
       try { track.currentTime = resumeAt; } catch (ignored) {}
     }
@@ -820,6 +834,13 @@ function applyIntroMusicBlobSrc(track, resumeAt = 0, autoplay = true) {
   try {
     track.src = introMusicBlobUrl;
     if (typeof track.load === 'function') track.load();
+    if ((autoplay || introMusicWanted) && (introMusicGesture || window.RaidAndroid) && activeMusicEnabled() && introMusicAppVisible()) {
+      const immediate = track.play();
+      immediate?.then?.(() => {
+        introMusicReloading = false;
+        clearIntroMusicCanPlay(track);
+      })?.catch?.(() => {});
+    }
   } catch (ignored) {
     introMusicReloading = false;
     clearIntroMusicCanPlay(track);

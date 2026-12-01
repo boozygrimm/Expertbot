@@ -6014,6 +6014,12 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.match(css, /@keyframes shield-idle-float/, 'shield tile has lightweight GPU float animation');
   assert.doesNotMatch(css, /html\.(?:android-app|mobile-webview)\s+\.(?:weapon-art|weapon-tip-sparkle|potion-glass-sheen|potion-sparkle|potion-bubble)\b/, 'Android/mobile WebView keeps lightweight GPU tile idle animations alive');
   assert.match(css, /#board\.board-animating\s+\.shield-texture[\s\S]*?#board\.board-animating\s+\.potion-glass-sheen[\s\S]*?#board\.board-animating\s+\.potion-sparkle[\s\S]*?animation-play-state:\s*paused\s*!important/, 'all tile idle animations pause during active board drops');
+  assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/, 'all 5 garage toolbar buttons stay in a single row');
+  assert.match(css, /\.picker-visual-panel\s*\{[^}]*max-height:[^;]+;[^}]*overflow-y:auto/, 'garage settings popover stays inside viewport and scrolls cleanly');
+  const mh = readFileSync(new URL('./src/media_haptics.js', import.meta.url), 'utf8');
+  assert.match(mh, /if \(musicTheme === 'winter' && introMusicOrigSrc\)[\s\S]*?track\.load\(\)/, 'winter theme calls track.load() on boot');
+  assert.match(mh, /\(!track\.paused && !track\.ended && !track\.error\) \|\| \(!!window\.RaidAndroid && introMusicWanted\)/, 'showClassPicker sync does not clobber Android startup music');
+  assert.match(mh, /if \(!\(autoplay \|\| introMusicWanted\)/, 'blob swap honors live introMusicWanted across taps');
   assert.ok(LOCALE_EN.UPDATES[87], 'release #87 translated in EN');
 });
 
