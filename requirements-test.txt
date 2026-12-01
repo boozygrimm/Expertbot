@@ -5,6 +5,7 @@
 # в образе, который запускает main.py.
 pytest>=7.0,<10
 pytest-asyncio>=0.21,<2
+pytest-xdist>=3.5,<4
 
 # Optional MongoDB simulator for persistent video queue tests.
 mongomock-motor>=0.0.36
