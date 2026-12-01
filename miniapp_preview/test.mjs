@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Сюжетное обновление — ИИ-координатор, Рация гаража и Бортовой журнал/);
+  assert.match(current, /Исправили заикание и обрыв фоновой музыки \+ подправили верстку Гаража/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Сюжетное обновление — ИИ-координатор, Рация гаража и Бортовой журнал/);
   assert.match(archive, /Исправили внезапный обрыв фоновой музыки/);
   assert.match(archive, /Та же 60fps плавность в Telegram Mini App/);
   assert.match(archive, /Ускоренный и зрелищный взрыв цепочки с разноцветной энергией/);
