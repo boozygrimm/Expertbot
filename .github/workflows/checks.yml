@@ -14,7 +14,8 @@ jobs:
     name: Определить затронутые части
     runs-on: ubuntu-latest
     outputs:
-      python: ${{ steps.filter.outputs.python }}
+      python_core: ${{ steps.filter.outputs.python_core }}
+      python_studio: ${{ steps.filter.outputs.python_studio }}
       miniapp: ${{ steps.filter.outputs.miniapp }}
       miniapp_mode: ${{ steps.filter.outputs.miniapp_mode }}
     steps:
@@ -26,7 +27,8 @@ jobs:
         id: filter
         run: |
           if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "python=true" >> "$GITHUB_OUTPUT"
+            echo "python_core=true" >> "$GITHUB_OUTPUT"
+            echo "python_studio=true" >> "$GITHUB_OUTPUT"
             echo "miniapp=true" >> "$GITHUB_OUTPUT"
             echo "miniapp_mode=full" >> "$GITHUB_OUTPUT"
             exit 0
@@ -45,23 +47,49 @@ jobs:
           fi
 
           # Мелкие правки CSS/HTML/текста/ассетов/unit-тестов прогоняют быстрые unit + целевые UI-тесты (~35с),
-          # а правки игровой логики JS или integration.test.cjs — полный 4-поточный прогон (~2 мин).
+          # а правки игровой логики JS или integration.test.cjs — полный 5-поточный прогон (~2 мин).
           if echo "$FILES" | grep -qE '^miniapp_preview/(src/(board_combat|skills_flow|turn_resolution|config_data|state_storage|cloud_api|modals_garage|init_onboarding|main)\.js|build_raid_magitech\.py|integration\.test\.cjs)$'; then
             echo "miniapp_mode=full" >> "$GITHUB_OUTPUT"
           else
             echo "miniapp_mode=fast" >> "$GITHUB_OUTPUT"
           fi
 
-          if echo "$FILES" | grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/checks\.yml$|[^/]+\.md$|docs/|tests/README\.md$)'; then
-            echo "python=true" >> "$GITHUB_OUTPUT"
+          # Быстрые Python-тесты ядра бота и RAID (~30с): пропускаем только на чисто фронтовых/Android/doc-only PR.
+          if echo "$FILES" | grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/android-apk\.yml$|[^/]+\.md$|docs/|tests/README\.md$)'; then
+            echo "python_core=true" >> "$GITHUB_OUTPUT"
           else
-            echo "python=false" >> "$GITHUB_OUTPUT"
+            echo "python_core=false" >> "$GITHUB_OUTPUT"
           fi
 
-  pytest:
-    name: Python-тесты
+          # Тяжёлые тесты видео/новостной студии (Pillow + ffmpeg) запускаем только когда
+          # затронута сама студия, общие зависимости/настройка запуска или push в main.
+          if echo "$FILES" | grep -qE '^(news_prototype/|video_prototype/|design/|bender_.*\.py$|handlers/(.*news.*|.*bulletin.*|owner_control_panel|owner_tools_panel|general_news_panel)\.py$|app_setup\.py$|main\.py$|requirements.*\.txt$|\.github/workflows/checks\.yml$)'; then
+            echo "python_studio=true" >> "$GITHUB_OUTPUT"
+          elif echo "$FILES" | grep -qE '^tests/test_.*\.py$'; then
+            STUDIO_TEST_TOUCHED=$(python3 -c '
+          import re, sys
+          from pathlib import Path
+          studio_re = re.compile(r"\b(news_prototype|video_prototype|bender_queue|bender_worker_client|bulletin_|design/)")
+          for line in sys.stdin.read().splitlines():
+              p = Path(line.strip())
+              if p.parts[:1] == ("tests",) and p.name.startswith("test_") and p.name != "test_documentation.py":
+                  if not p.exists() or studio_re.search(p.read_text(encoding="utf-8", errors="ignore")):
+                      print("yes")
+                      break
+          ' <<< "$FILES")
+            if [ "$STUDIO_TEST_TOUCHED" = "yes" ]; then
+              echo "python_studio=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "python_studio=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "python_studio=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  pytest-core:
+    name: Python-тесты (бот и RAID)
     needs: changes
-    if: needs.changes.outputs.python == 'true'
+    if: needs.changes.outputs.python_core == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -80,17 +108,70 @@ jobs:
       - name: Проверить синтаксис и импорты
         run: python -m compileall -q .
 
-      - name: Прогнать тесты
+      - name: Прогнать тесты ядра бота и RAID
         env:
           MONGO_URI: mongodb://localhost:27017
           TELEGRAM_TOKEN: 123456:TESTTOKEN
           PYTHON_DOTENV_DISABLED: '1'
           PYTHONPATH: .
-        # Имена упавших тестов дублируются в аннотации: полный лог Actions
-        # лежит в отдельном хранилище и не всегда доступен инструментам.
         run: |
           set +e
-          python -m pytest tests/ -q > pytest.log 2>&1
+          mapfile -t CORE_TESTS < <(python3 -c '
+          import re
+          from pathlib import Path
+          studio_re = re.compile(r"\b(news_prototype|video_prototype|bender_queue|bender_worker_client|bulletin_|design/)")
+          for p in sorted(Path("tests").glob("test_*.py")):
+              if p.name == "test_documentation.py" or not studio_re.search(p.read_text(encoding="utf-8", errors="ignore")):
+                  print(p)
+          ')
+          echo "Running ${#CORE_TESTS[@]} core test files..."
+          python -m pytest -n auto "${CORE_TESTS[@]}" -q > pytest.log 2>&1
+          status=$?
+          tail -25 pytest.log
+          if [ "$status" -ne 0 ]; then
+            grep -E '^(FAILED|ERROR)' pytest.log | head -25 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          fi
+          exit "$status"
+
+  pytest-studio:
+    name: Python-тесты (студия)
+    needs: changes
+    if: needs.changes.outputs.python_studio == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-test.txt
+
+      - name: Установить зависимости
+        run: python -m pip install --upgrade pip -r requirements.txt -r requirements-test.txt
+
+      - name: Прогнать тесты студии параллельно
+        env:
+          MONGO_URI: mongodb://localhost:27017
+          TELEGRAM_TOKEN: 123456:TESTTOKEN
+          PYTHON_DOTENV_DISABLED: '1'
+          PYTHONPATH: .
+        run: |
+          set +e
+          mapfile -t STUDIO_TESTS < <(python3 -c '
+          import re
+          from pathlib import Path
+          studio_re = re.compile(r"\b(news_prototype|video_prototype|bender_queue|bender_worker_client|bulletin_|design/)")
+          for p in sorted(Path("tests").glob("test_*.py")):
+              if p.name != "test_documentation.py" and studio_re.search(p.read_text(encoding="utf-8", errors="ignore")):
+                  print(p)
+          ')
+          echo "Running ${#STUDIO_TESTS[@]} studio test files with xdist..."
+          python -m pytest -n auto "${STUDIO_TESTS[@]}" -q > pytest.log 2>&1
           status=$?
           tail -25 pytest.log
           if [ "$status" -ne 0 ]; then

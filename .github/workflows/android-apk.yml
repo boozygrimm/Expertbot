@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'android/**'
+      - '!android/**/*.md'
       - '.github/workflows/android-apk.yml'
   push:
     tags:
