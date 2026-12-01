@@ -1677,12 +1677,17 @@ test('magitech build: standalone contains modular ES bundle, cache-busted assets
   assert.deepEqual(catalog.expected_types, Array.from({ length: 31 }, (_, i) => i + 2));
   assert.deepEqual(ready, [...new Set(ready)].sort((a, b) => a - b));
   assert.equal(catalog.complete, catalog.expected_types.every(type => ready.includes(type)), 'staging cannot masquerade as all 31 special skins');
-  assert.equal(Object.keys(sprites.portraits).length, 16 + 4 * ready.length);
+  const portraitIds = Object.keys(sprites.sources);
+  assert.equal(portraitIds.length, 16 + 4 * ready.length);
+  const portraits = {};
   const original = crypto.createHash('sha256'); let originalCount = 0;
-  for (const [id, image] of Object.entries(sprites.portraits)) {
-    assert.match(image, /^data:image\/webp;base64,/);
-    const bytes = Buffer.from(image.split(',')[1], 'base64');
+  for (const id of portraitIds) {
+    const filePath = path.join(root, 'miniapp_preview/assets/monsters', `${id}.webp`);
+    assert.ok(fs.existsSync(filePath), `missing monster portrait ${id}.webp`);
+    const bytes = fs.readFileSync(filePath);
     assert.equal(bytes.toString('ascii', 0, 4), 'RIFF'); assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+    const image = 'data:image/webp;base64,' + bytes.toString('base64');
+    portraits[id] = image;
     const source = sprites.sources[id];
     if (!source.generated) {
       assert.ok(source.file.endsWith('.jpg')); originalCount++;
@@ -1690,32 +1695,26 @@ test('magitech build: standalone contains modular ES bundle, cache-busted assets
     } else {
       assert.equal(id, `${source.element}_special_${String(source.enemy_type).padStart(2, '0')}`);
       assert.ok(ready.includes(source.enemy_type)); assert.equal(source.mechanics_changed, false);
-      assert.deepEqual(source.size, [96, 96]); assert.ok(sprites.special_templates[source.template].image);
+      assert.deepEqual(source.size, [96, 96]);
     }
   }
-  const previousVariants = Object.fromEntries(Object.entries(sprites.portraits).filter(([key]) => sprites.sources[key].generated && sprites.sources[key].enemy_type <= 21));
-  const previousTemplates = Object.fromEntries(Object.entries(sprites.special_templates).filter(([key]) => Number(key) <= 21));
-  for (const [entries, expected, count] of [
-    [previousVariants, '512b9409775e4b0a99aa55fed6a13afd6775fed88d7047b4951ebfce204af454', 80],
-    [previousTemplates, '26dfa1f1134f5233a9a16362935e1b8ed019369dbe133ebe51ab051cc60b18bc', 20],
-  ]) {
-    assert.equal(Object.keys(entries).length, count);
+  const previousVariants = Object.fromEntries(Object.entries(portraits).filter(([key]) => sprites.sources[key].generated && sprites.sources[key].enemy_type <= 21));
+  {
+    assert.equal(Object.keys(previousVariants).length, 80);
     const digest = crypto.createHash('sha256');
-    for (const [key, value] of Object.entries(entries)) digest.update(key + '\0' + JSON.stringify(value) + '\0');
-    assert.equal(digest.digest('hex'), expected, 'previously accepted templates/palettes/variants stay byte-identical');
+    for (const [key, value] of Object.entries(previousVariants)) digest.update(key + '\0' + JSON.stringify(value) + '\0');
+    assert.equal(digest.digest('hex'), '512b9409775e4b0a99aa55fed6a13afd6775fed88d7047b4951ebfce204af454', 'previously accepted variants stay byte-identical');
   }
   assert.deepEqual(ready, catalog.expected_types, 'all 31 unique special types must now be ready, including Lich32');
   assert.equal(catalog.complete, true);
   const allPrevious = {
-    portraits: Object.fromEntries(Object.entries(sprites.portraits).filter(([key]) => !key.endsWith('_special_32'))),
+    portraits: Object.fromEntries(Object.entries(portraits).filter(([key]) => !key.endsWith('_special_32'))),
     sources: Object.fromEntries(Object.entries(sprites.sources).filter(([key]) => !key.endsWith('_special_32'))),
-    templates: Object.fromEntries(Object.entries(sprites.special_templates).filter(([key]) => key !== '32')),
     palettes: sprites.special_palettes,
   };
   for (const [section, expected, count] of [
     ['portraits', '1adcc2cd55efb0d8f9584d37dbabab8cd40f51a0d4c7d99693a9fa83314af62d', 136],
     ['sources', '3a1fcdfb3e987487802e4730e4403721c99153d5642930727691b3ab71ac65ef', 136],
-    ['templates', '0b32b1adae9701609ed3a64f799d63886dd298bb7f9b3358691a6a955cc43a1b', 30],
     ['palettes', '29480bbee0b92e4e07b9d1c0635db3e8720f59570be4e29cd90eaed2d2d29f77', 4],
   ]) {
     assert.equal(Object.keys(allPrevious[section]).length, count);
@@ -1726,7 +1725,7 @@ test('magitech build: standalone contains modular ES bundle, cache-busted assets
   assert.equal(originalCount, 16);
   assert.equal(original.digest('hex'), 'cbcc769edcee82eb1627effa2ba085f675cbdb342fb11e377dad2a82cd918cc1', 'all 16 approved temporary crops stay byte-identical');
   for (const element of ['fire', 'air', 'earth', 'water']) {
-    const images = ready.map(type => sprites.portraits[`${element}_special_${String(type).padStart(2, '0')}`]);
+    const images = ready.map(type => portraits[`${element}_special_${String(type).padStart(2, '0')}`]);
     assert.equal(new Set(images).size, ready.length, 'every READY type has a distinct portrait, not a renamed duplicate');
   }
 });

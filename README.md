@@ -398,8 +398,9 @@ docker run --env-file .env -p 7860:7860 expertbot
 Образ работает не от root (UID 10001) и объявляет `HEALTHCHECK` на
 `http://127.0.0.1:7860/`: бот работает по long polling, поэтому «жив» — это
 ответ локального healthcheck-сервера. В образ не попадают история git, тесты,
-`miniapp_preview`, `android/` и дизайн-макеты — состав ограничивает `.dockerignore`;
-`lunapark-raid-magitech.html` остаётся, потому что `handlers/raid_public.py`
+`miniapp_preview`, `lunapark-raid-magitech.html`, `android/`, `design/` и тяжёлые
+PNG-макеты `news_prototype/*.png` — состав ограничивает `.dockerignore`;
+`raid-manifest.json` (39 КБ) остаётся, потому что `handlers/raid_public.py`
 читает из него номер актуальной сборки для `/raid`.
 
 ## Структура проекта

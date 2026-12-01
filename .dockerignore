@@ -22,17 +22,20 @@ __pycache__
 tests
 requirements-test.txt
 
-# Исходники RAID и node_modules (собранная страница отдаётся с GitHub Pages).
+# Исходники RAID, Android APK и node_modules (собранная страница отдаётся с GitHub Pages;
+# raid-manifest.json остаётся, чтобы /raid читал актуальный build_id).
 miniapp_preview
 lunapark-raid-magitech.html
+android
 
 # Документация: бот её не читает, все тексты для чата живут в коде
 *.md
 
 # Медиа-заготовки. Префикс / — только корневой assets:
-# video_prototype/assets нужны студии кружков.
+# video_prototype/assets нужны студии кружков; PNG-макеты news_prototype — только локальному воркеру.
 design
 /assets
+news_prototype/*.png
 video_prototype/out
 *.mp4
 *.mp3
