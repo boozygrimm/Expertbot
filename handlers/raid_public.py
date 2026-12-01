@@ -2,6 +2,7 @@
 import asyncio
 from functools import lru_cache
 from html import escape as html_escape
+import json
 import logging
 import os
 from pathlib import Path
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 router = Router()
 
 DEFAULT_RAID_PUBLIC_URL = 'https://boozygrimm.github.io/Expertbot/lunapark-raid-magitech.html'
+RAID_MANIFEST_PATH = Path(__file__).resolve().parent.parent / 'raid-manifest.json'
 RAID_BUNDLE_PATH = Path(__file__).resolve().parent.parent / 'lunapark-raid-magitech.html'
 RAID_BUILD_RE = re.compile(r'id="updates-build">Сборка\s+([0-9a-f]{8,16})<')
 RAID_TOP_CB_PREFIX = 'raid_top:'
@@ -117,7 +119,14 @@ async def set_user_raid_lang(user_id: int | None, lang: str) -> str:
 
 @lru_cache(maxsize=1)
 def raid_current_build_id() -> str:
-    """Read the current Mini App build hash once from the built HTML (cached in RAM)."""
+    """Read the current Mini App build hash once from raid-manifest.json (fallback: built HTML)."""
+    try:
+        manifest = json.loads(RAID_MANIFEST_PATH.read_text(encoding='utf-8'))
+        build_id = str(manifest.get('build_id') or '').strip()
+        if re.fullmatch(r'[0-9a-f]{8,16}', build_id):
+            return build_id
+    except (OSError, ValueError, TypeError):
+        pass
     try:
         text = RAID_BUNDLE_PATH.read_text(encoding='utf-8', errors='ignore')
     except OSError:

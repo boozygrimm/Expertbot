@@ -1,5 +1,4 @@
 """Build RAID: Магия стали standalone HTML page from modular ES sources."""
-import base64
 import hashlib
 import json
 import shutil
@@ -30,6 +29,9 @@ UPGRADE_SFX = 'assets/upgrade.mp3'
 PHYLACTERY_ART = 'assets/lich_phylactery.webp'
 TROPHY_ART = 'assets/raid_trophy.webp'
 MONSTER_ART_DIR = 'assets/monsters'
+_MONSTER_META = json.loads((HERE / 'raid_monsters.json').read_text(encoding='utf-8'))
+MONSTER_PORTRAIT_IDS = tuple(_MONSTER_META['sources'].keys())
+MONSTER_ASSETS = tuple(f'{MONSTER_ART_DIR}/{key}.webp' for key in MONSTER_PORTRAIT_IDS)
 PILOT_ASSETS = tuple(f'assets/pilots/{slug}_{kind}.webp'
                      for slug in ('mercenary', 'biochemist', 'breacher', 'quartermaster', 'survivalist',
                                   'assault', 'armorer', 'interceptor', 'thermite', 'tactician')
@@ -64,8 +66,8 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            PHYLACTERY_ART, TROPHY_ART,
            'assets/raid_emblem.webp', 'assets/back_button_ornament.webp',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
-           *PILOT_ASSETS, *MECH_ASSETS, *MECH_HEAD_ASSETS, *POTION_ASSETS, *SHIELD_ASSETS,
-           *SCENES.values())
+           *MONSTER_ASSETS, *PILOT_ASSETS, *MECH_ASSETS, *MECH_HEAD_ASSETS,
+           *POTION_ASSETS, *SHIELD_ASSETS, *SCENES.values())
 
 
 def bundle_js() -> str:
@@ -98,21 +100,20 @@ def _asset_url(rel: str, build_id: str) -> str:
     return f'miniapp_preview/{rel}?v={build_id}'
 
 
-def _unpack_monster_portraits(portraits: dict, build_id: str) -> dict:
-    out_dir = HERE / MONSTER_ART_DIR
-    out_dir.mkdir(parents=True, exist_ok=True)
+def _resolve_monster_portraits(portrait_ids: tuple[str, ...], build_id: str) -> tuple[dict, dict]:
     urls = {}
-    prefix = 'data:image/webp;base64,'
-    for key, value in portraits.items():
-        if not value.startswith(prefix):
-            raise ValueError(f'Unexpected monster portrait format for {key}')
-        raw = base64.b64decode(value[len(prefix):])
+    digests = {}
+    for key in portrait_ids:
         rel = f'{MONSTER_ART_DIR}/{key}.webp'
         dest = HERE / rel
-        if not dest.exists() or dest.read_bytes() != raw:
-            dest.write_bytes(raw)
+        if not dest.is_file():
+            raise FileNotFoundError(f'Missing monster portrait file: {rel}')
+        raw = dest.read_bytes()
+        if raw[:4] != b'RIFF' or raw[8:12] != b'WEBP':
+            raise ValueError(f'Unexpected monster portrait format for {rel}')
         urls[key] = _asset_url(rel, build_id)
-    return urls
+        digests[key] = hashlib.sha256(raw).hexdigest()
+    return urls, digests
 
 
 def main():
@@ -130,13 +131,14 @@ def main():
             or any(type(enemy) is not int or enemy not in expected for enemy in ready)
             or type(catalog['complete']) is not bool or catalog['complete'] != (ready == expected)):
         raise ValueError('Invalid special portrait coverage; never label an unfinished set complete')
+    portrait_ids = tuple(art['sources'].keys())
+    monster_urls, portrait_digests = _resolve_monster_portraits(portrait_ids, build_id)
     for element in SCENES:
         keys = [f'{element}_special_{enemy:02d}' for enemy in ready]
-        if any(key not in art['portraits'] for key in keys) or len({art['portraits'][key] for key in keys}) != len(keys):
+        if any(key not in portrait_digests for key in keys) or len({portrait_digests[key] for key in keys}) != len(keys):
             raise ValueError(f'Missing or duplicate special portraits for {element}')
     if not catalog['complete']:
         print(f'WORK IN PROGRESS: unique special portraits {len(ready)}/31 per element; not a complete catalogue')
-    monster_urls = _unpack_monster_portraits(art['portraits'], build_id)
     for element, name in SCENES.items():
         css = css.replace(f'__RAID_SCENE_{element.upper()}__', _asset_url(name, build_id))
     css = css.replace('__RAID_GARAGE_BACKGROUND__', _asset_url(GARAGE_BACKGROUND, build_id))
