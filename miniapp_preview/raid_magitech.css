@@ -8069,36 +8069,61 @@ html[data-cosmetic-frame="frame_solstice_crown"] .hud-mech-btn {
 }
 
 /* --- #87: Vivid tiles mode (60fps Android safe: pure radial tint + fast ColorMatrix) --- */
+html[data-raid-vivid="on"] .raid-orb:is([data-type="shield"],[data-type="potion"],[data-type="sword"],[data-type="arrow"]):not(.burned) > .orb-core {
+  border-radius: 50%;
+}
 html[data-raid-vivid="on"] .raid-orb[data-type="shield"]:not(.burned) {
-  background: radial-gradient(circle at 50% 45%, rgba(112, 214, 255, .48) 0%, rgba(44, 134, 206, .30) 56%, rgba(12, 42, 78, .14) 100%);
-  border-color: rgba(146, 230, 255, .8);
+  border-color: rgba(146, 230, 255, .82);
+  box-shadow: inset 0 1px 1px rgba(235, 252, 248, .28), inset 0 0 14px rgba(82, 198, 255, .42), 0 1px 2px #0005;
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="shield"]:not(.burned) > .orb-core {
+  background: radial-gradient(circle at 50% 45%, rgba(112, 214, 255, .52) 0%, rgba(44, 134, 206, .30) 60%, transparent 100%);
 }
 html[data-raid-vivid="on"] .raid-orb[data-type="potion"]:not(.mana):not(.acid):not(.explosive):not(.burned) {
-  background: radial-gradient(circle at 50% 48%, rgba(255, 84, 124, .54) 0%, rgba(214, 30, 74, .34) 56%, rgba(86, 10, 30, .14) 100%);
-  border-color: rgba(255, 138, 168, .84);
+  border-color: rgba(255, 138, 168, .86);
+  box-shadow: inset 0 1px 1px rgba(255, 238, 244, .28), inset 0 0 14px rgba(255, 74, 118, .46), 0 1px 2px #0005;
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="potion"]:not(.mana):not(.acid):not(.explosive):not(.burned) > .orb-core {
+  background: radial-gradient(circle at 50% 48%, rgba(255, 84, 124, .56) 0%, rgba(214, 30, 74, .32) 60%, transparent 100%);
 }
 html[data-raid-vivid="on"] .raid-orb[data-type="potion"].mana:not(.burned) {
-  background: radial-gradient(circle at 50% 48%, rgba(86, 202, 255, .52) 0%, rgba(30, 126, 214, .32) 56%, rgba(12, 42, 86, .14) 100%);
   border-color: rgba(140, 228, 255, .86);
+  box-shadow: inset 0 1px 1px rgba(235, 252, 255, .28), inset 0 0 14px rgba(72, 194, 255, .44), 0 1px 2px #0005;
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="potion"].mana:not(.burned) > .orb-core {
+  background: radial-gradient(circle at 50% 48%, rgba(86, 202, 255, .54) 0%, rgba(30, 126, 214, .30) 60%, transparent 100%);
 }
 html[data-raid-vivid="on"] .raid-orb[data-type="potion"].acid:not(.burned) {
-  background: radial-gradient(circle at 50% 48%, rgba(132, 248, 96, .48) 0%, rgba(56, 178, 42, .30) 56%, rgba(16, 62, 16, .14) 100%);
   border-color: rgba(166, 255, 132, .84);
+  box-shadow: inset 0 1px 1px rgba(242, 255, 232, .28), inset 0 0 14px rgba(124, 242, 86, .42), 0 1px 2px #0005;
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="potion"].acid:not(.burned) > .orb-core {
+  background: radial-gradient(circle at 50% 48%, rgba(132, 248, 96, .52) 0%, rgba(56, 178, 42, .28) 60%, transparent 100%);
 }
 html[data-raid-vivid="on"] .raid-orb[data-type="potion"].explosive:not(.burned) {
-  background: radial-gradient(circle at 50% 48%, rgba(255, 156, 48, .54) 0%, rgba(214, 86, 18, .34) 56%, rgba(82, 26, 8, .14) 100%);
   border-color: rgba(255, 200, 110, .86);
+  box-shadow: inset 0 1px 1px rgba(255, 248, 230, .28), inset 0 0 14px rgba(255, 148, 42, .46), 0 1px 2px #0005;
+}
+html[data-raid-vivid="on"] .raid-orb[data-type="potion"].explosive:not(.burned) > .orb-core {
+  background: radial-gradient(circle at 50% 48%, rgba(255, 156, 48, .56) 0%, rgba(214, 86, 18, .32) 60%, transparent 100%);
 }
 html[data-raid-vivid="on"] .raid-orb:is([data-type="sword"],[data-type="arrow"]):not([data-element]):not(.burned) {
-  background: radial-gradient(circle at 50% 45%, rgba(224, 244, 255, .44) 0%, rgba(126, 182, 214, .26) 56%, rgba(24, 52, 72, .14) 100%);
-  border-color: rgba(210, 240, 255, .76);
+  border-color: rgba(210, 240, 255, .78);
+  box-shadow: inset 0 1px 1px rgba(242, 252, 255, .28), inset 0 0 13px rgba(180, 224, 255, .36), 0 1px 2px #0005;
+}
+html[data-raid-vivid="on"] .raid-orb:is([data-type="sword"],[data-type="arrow"]):not([data-element]):not(.burned) > .orb-core {
+  background: radial-gradient(circle at 50% 45%, rgba(224, 244, 255, .48) 0%, rgba(126, 182, 214, .26) 60%, transparent 100%);
 }
 html[data-raid-vivid="on"] .raid-orb:is([data-type="sword"],[data-type="arrow"])[data-element]:not(.burned) {
-  background: radial-gradient(circle at 50% 45%, rgb(var(--orb-rgb, 188 228 244) / .48) 0%, rgb(var(--orb-rgb, 188 228 244) / .24) 58%, transparent 100%);
   border-color: rgb(var(--orb-rgb, 188 228 244) / .84);
+  box-shadow: inset 0 1px 1px rgba(242, 252, 255, .28), inset 0 0 13px rgb(var(--orb-rgb, 188 228 244) / .42), 0 1px 2px #0005;
+}
+html[data-raid-vivid="on"] .raid-orb:is([data-type="sword"],[data-type="arrow"])[data-element]:not(.burned) > .orb-core {
+  background: radial-gradient(circle at 50% 45%, rgb(var(--orb-rgb, 188 228 244) / .52) 0%, rgb(var(--orb-rgb, 188 228 244) / .24) 60%, transparent 100%);
 }
 html[data-raid-vivid="on"][data-raid-shell="off"] .raid-orb:not(.special):not(.boss):not(.burned) {
   border-color: transparent;
+  box-shadow: none;
 }
 html[data-raid-vivid="on"] .raid-orb[data-type="shield"] .shield-texture,
 html.android-app[data-raid-vivid="on"] .raid-orb[data-type="shield"] .shield-texture,
