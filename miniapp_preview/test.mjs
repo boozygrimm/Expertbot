@@ -6011,6 +6011,9 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="sword"]'));
   assert.doesNotMatch(vividBlock, /drop-shadow|backdrop-filter/, 'vivid tiles CSS must stay 60fps-safe without blur/drop-shadow');
   assert.doesNotMatch(vividBlock, /background:|border-color:|box-shadow:/, 'vivid tiles CSS keeps clean glass orbs without colored haze or borders');
+  assert.match(css, /@keyframes shield-idle-float/, 'shield tile has lightweight GPU float animation');
+  assert.doesNotMatch(css, /html\.(?:android-app|mobile-webview)\s+\.(?:weapon-art|weapon-tip-sparkle|potion-glass-sheen|potion-sparkle|potion-bubble)\b/, 'Android/mobile WebView keeps lightweight GPU tile idle animations alive');
+  assert.match(css, /#board\.board-animating\s+\.shield-texture[\s\S]*?#board\.board-animating\s+\.potion-glass-sheen[\s\S]*?#board\.board-animating\s+\.potion-sparkle[\s\S]*?animation-play-state:\s*paused\s*!important/, 'all tile idle animations pause during active board drops');
   assert.ok(LOCALE_EN.UPDATES[87], 'release #87 translated in EN');
 });
 
