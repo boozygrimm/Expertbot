@@ -6010,6 +6010,7 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="potion"]'));
   assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="sword"]'));
   assert.doesNotMatch(vividBlock, /drop-shadow|backdrop-filter/, 'vivid tiles CSS must stay 60fps-safe without blur/drop-shadow');
+  assert.doesNotMatch(vividBlock, /background:|border-color:|box-shadow:/, 'vivid tiles CSS keeps clean glass orbs without colored haze or borders');
   assert.ok(LOCALE_EN.UPDATES[87], 'release #87 translated in EN');
 });
 
