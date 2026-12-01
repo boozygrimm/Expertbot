@@ -1273,7 +1273,7 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .shield-texture { object-fit: contain; filter: var(--shield-finish,brightness(1)) drop-shadow(0 1px 1.5px #020b11b3); }
 .lv-chip .shield-texture, .shop-icon .shield-texture { width: 94%; height: 94%; }
 .cell.type-shield .shield-texture { width: 78%; height: 78%; align-self: center; object-fit: contain; }
-.raid-orb[data-type="shield"] .orb-core > .shield-texture { width: 92%; height: 92%; }
+.raid-orb[data-type="shield"] .orb-core > .shield-texture { width: 92%; height: 92%; transform-origin: 50% 52%; animation: shield-idle-float 6.4s ease-in-out infinite; animation-delay: var(--orb-phase, 0ms); }
 .result-glyph { width: 24px; height: 26px; margin: 0 auto; }
 .result-glyph .equipment-glyph { width: 100%; height: 100%; }
 #hud-hp .hud-label > span:first-child::before { content: ''; display: inline-block; width: 6px; height: 6px; background: #d59176; margin-right: 5px; transform: rotate(45deg); }
@@ -1572,6 +1572,7 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
 .weapon-impact-slash,.weapon-impact-echo { position:absolute; z-index:8; left:-35%; top:49%; width:170%; height:2px; border-radius:99px; opacity:0; pointer-events:none; background:linear-gradient(90deg,transparent 0%,#dffaff88 24%,#fff 50%,#c6f4ff 68%,transparent 100%); box-shadow:0 0 7px #8ee8ffb3; transform:rotate(-42deg) scaleX(.05); animation:weapon-impact-slash .23s cubic-bezier(.15,.75,.25,1) both; animation-delay:var(--burst-delay,0ms); }
 .weapon-impact-echo { top:54%; width:140%; height:1px; opacity:0; filter:blur(.4px); animation-delay:calc(var(--burst-delay,0ms) + 36ms); }
 .raid-orb.frozen :is(.weapon-texture,.coin-3d) { animation-play-state: paused; }
+.raid-orb.frozen[data-type="shield"] .shield-texture { animation-play-state: paused; }
 .raid-orb.frozen .coin-face::after { animation-play-state: paused; }
 .raid-orb.frozen[data-type="sword"] .weapon-art,
 .raid-orb.frozen[data-type="sword"] .weapon-glint::before,
@@ -1676,10 +1677,14 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
 #board.board-animating .weapon-tip-sparkle,
 #board.board-animating .coin-3d,
 #board.board-animating .coin-face::after,
+#board.board-animating .shield-texture,
 #board.board-animating .orb-fog-wisp,
 #board.board-animating .orb-water-layer,
 #board.board-animating .orb-material::before,
 #board.board-animating .orb-material::after,
+#board.board-animating .potion-glass-sheen,
+#board.board-animating .potion-sparkle,
+#board.board-animating .potion-vessel[data-potion="explosive"],
 #board.board-animating .potion-lower-motion,
 #board.board-animating .potion-wave,
 #board.board-animating .potion-surface-glint,
@@ -1713,6 +1718,7 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
   50% { transform: translate3d(65%,0,0); opacity: .92; }
 }
 @keyframes weapon-idle-sway { 0%,100% { transform: rotate(-1.3deg) translateY(0); } 50% { transform: rotate(1.3deg) translateY(-1.1%); } }
+@keyframes shield-idle-float { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-1.4%) scale(1.024); } }
 @keyframes weapon-natural-glint {
   0%,48%,100% { opacity:0; transform:translate3d(-115%,-115%,0); }
   51% { opacity:.35; transform:translate3d(-55%,-55%,0); }
@@ -3741,6 +3747,7 @@ html[data-raid-perf="lite"] .coin-face::after,
 html[data-raid-perf="lite"] .cell.type-potion .potion-bubble,
 html[data-raid-perf="lite"] .cell.type-potion .potion-surface-glint { display: none; }
 html[data-raid-perf="lite"] .raid-orb[data-type="sword"] .weapon-art,
+html[data-raid-perf="lite"] .raid-orb[data-type="shield"] .shield-texture,
 html[data-raid-perf="lite"] .cell.type-potion .potion-lower-motion,
 html[data-raid-perf="lite"] .cell.type-potion .potion-wave-back,
 html[data-raid-perf="lite"] .cell.type-potion .potion-wave-front,
@@ -3760,6 +3767,7 @@ html[data-raid-perf="lite"] .raid-orb .orb-core > .coin-3d { animation-duration:
    instantly on the next touch/key event. */
 html[data-raid-idle="1"] .coin-3d,
 html[data-raid-idle="1"] .coin-face::after,
+html[data-raid-idle="1"] .shield-texture,
 html[data-raid-idle="1"] .weapon-art,
 html[data-raid-idle="1"] .weapon-glint::before,
 html[data-raid-idle="1"] .weapon-tip-sparkle,
@@ -7103,18 +7111,14 @@ button, [role="button"], summary, .btn, .picker-tool, .menu-tile,
   contain: layout style;
 }
 /* Mobile WebView (Android APK & Telegram Mini App on Android/iOS): disable heavy
-   per-tile infinite filters/blend-modes that tank GPU FPS on mobile devices while
-   keeping gameplay motion, bursts, multi-color energy ribbons, coin 3D spin, fire &
-   ice intact (coins pause automatically via #board.board-animating during drops). */
+   per-tile infinite filters/masks/blend-modes that tank GPU FPS on mobile devices while
+   keeping gameplay motion, bursts, multi-color energy ribbons, coin 3D spin, lightweight
+   weapon sway/tip-sparkle, shield float, potion shimmer/sparkles, fire & ice intact
+   (all tile idle loops pause automatically via #board.board-animating during drops). */
 html.android-app .orb-material,
 html.android-app .orb-material::before,
 html.android-app .orb-fog-wisp,
-html.android-app .weapon-art,
 html.android-app .weapon-glint,
-html.android-app .weapon-tip-sparkle,
-html.android-app .potion-glass-sheen,
-html.android-app .potion-sparkle,
-html.android-app .potion-bubble,
 html.android-app .mech-portrait,
 html.android-app .mech-portrait-ring,
 html.android-app .mech-detail-portrait img,
@@ -7124,12 +7128,7 @@ html.android-app .hud-mech-img,
 html.mobile-webview .orb-material,
 html.mobile-webview .orb-material::before,
 html.mobile-webview .orb-fog-wisp,
-html.mobile-webview .weapon-art,
 html.mobile-webview .weapon-glint,
-html.mobile-webview .weapon-tip-sparkle,
-html.mobile-webview .potion-glass-sheen,
-html.mobile-webview .potion-sparkle,
-html.mobile-webview .potion-bubble,
 html.mobile-webview .mech-portrait,
 html.mobile-webview .mech-portrait-ring,
 html.mobile-webview .mech-detail-portrait img,
@@ -7149,12 +7148,10 @@ html.android-app #board .cell:not(.selected) .orb-fog,
 html.android-app .raid-orb:not(.burned) .orb-fire:not(.ignite-pop),
 html.android-app .raid-orb:not(.broken) .orb-crack,
 html.android-app .weapon-glint,
-html.android-app .weapon-tip-sparkle,
 html.mobile-webview #board .cell:not(.selected) .orb-fog,
 html.mobile-webview .raid-orb:not(.burned) .orb-fire:not(.ignite-pop),
 html.mobile-webview .raid-orb:not(.broken) .orb-crack,
-html.mobile-webview .weapon-glint,
-html.mobile-webview .weapon-tip-sparkle {
+html.mobile-webview .weapon-glint {
   display: none !important;
 }
 html.android-app .cell .ic,
