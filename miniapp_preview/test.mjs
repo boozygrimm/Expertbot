@@ -6008,11 +6008,12 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   const vividBlock = css.slice(css.indexOf('#87: Vivid tiles mode'));
   assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="shield"]'));
   assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="potion"]'));
-  assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="sword"]'));
-  assert.doesNotMatch(vividBlock, /drop-shadow|backdrop-filter/, 'vivid tiles CSS must stay 60fps-safe without blur/drop-shadow');
+  assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb:is([data-type="sword"],[data-type="arrow"])'));
+  assert.doesNotMatch(vividBlock, /filter:|drop-shadow|backdrop-filter/, 'vivid tiles CSS must stay 60fps-safe with zero CSS filters (colors baked into WebP)');
   assert.doesNotMatch(vividBlock, /background:|border-color:|box-shadow:/, 'vivid tiles CSS keeps clean glass orbs without colored haze or borders');
   assert.match(css, /@keyframes shield-idle-float/, 'shield tile has lightweight GPU float animation');
-  assert.doesNotMatch(css, /html\.(?:android-app|mobile-webview)\s+\.(?:weapon-art|weapon-tip-sparkle|potion-glass-sheen|potion-sparkle|potion-bubble)\b/, 'Android/mobile WebView keeps lightweight GPU tile idle animations alive');
+  assert.doesNotMatch(css, /html\.(?:android-app|mobile-webview)\s+\.(?:coin-3d|shield-texture)\b[^}]*animation:\s*none/, 'Android/mobile WebView keeps coin & shield 3D animations alive');
+  assert.match(css, /html\.android-app\s+\.weapon-art[\s\S]*?html\.android-app\s+\.potion-glass-sheen[\s\S]*?animation:\s*none\s*!important/, 'Android WebView disables heavy sword/SVG-potion idle loops for 60fps drops');
   assert.match(css, /#board\.board-animating\s+\.shield-texture[\s\S]*?#board\.board-animating\s+\.potion-glass-sheen[\s\S]*?#board\.board-animating\s+\.potion-sparkle[\s\S]*?animation-play-state:\s*paused\s*!important/, 'all tile idle animations pause during active board drops');
   assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/, 'all 5 garage toolbar buttons stay in a single row');
   assert.match(css, /\.picker-visual-panel\s*\{[^}]*max-height:[^;]+;[^}]*overflow-y:auto/, 'garage settings popover stays inside viewport and scrolls cleanly');
