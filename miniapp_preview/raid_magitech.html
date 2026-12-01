@@ -55,6 +55,7 @@
     </aside>
 
     <div class="picker-main" id="class-picker-main">
+    <canvas id="garage-snow-canvas" class="garage-snow-canvas" aria-hidden="true" hidden></canvas>
     <div class="raid-section-kicker"><span>01 / ПОДГОТОВКА</span><span>ОТКРЫТАЯ БЕТА · ОБЛАКО</span></div>
     <h3 class="picker-title" id="picker-title" tabindex="-1"><em>Гараж</em></h3>
     <p class="build-label">Сборка __RAID_BUILD__</p>
@@ -70,6 +71,7 @@
     </section>
     <p class="save-note" id="picker-save-status" role="status" aria-live="polite"></p>
     <div class="picker-tools" aria-label="Инструменты гаража">
+      <button class="picker-tool picker-advent-tool" id="picker-advent" type="button" title="Зимний Адвент, Контракт дня и Облик"><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5v22M6.5 10.5l19 11M25.5 10.5l-19 11M13.5 7.5 16 10l2.5-2.5M13.5 24.5 16 22l2.5 2.5M7.5 14l2.8-.7-.7-2.8M24.5 18l-2.8.7.7 2.8M24.5 14l-2.8-.7.7-2.8M7.5 18l2.8.7-.7 2.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="advent-dot" aria-hidden="true" hidden></span><span class="picker-advent-label">Адвент</span></button>
       <button class="picker-tool" id="picker-guide" type="button" title="Как дожить до первого босса"><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M5.5 6.5c4.1-.9 7.6-.2 10.5 2.1v17c-2.9-2.3-6.4-3-10.5-2.1zM26.5 6.5c-4.1-.9-7.6-.2-10.5 2.1v17c2.9-2.3 6.4-3 10.5-2.1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 11c2.3-.3 4.2.1 5.6 1.1m-5.6 2c2.3-.3 4.2.1 5.6 1.1m8.9-4.2c-2.3-.3-4.2.1-5.6 1.1m5.6 2c-2.3-.3-4.2.1-5.6 1.1" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg><span>Как играть</span></button>
       <button class="picker-tool" id="picker-history" type="button" title="Рекорды, статистика мехов и достижения"><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M9.5 6h13v5.5a6.5 6.5 0 0 1-13 0V6ZM5.5 7.5h4v4a4 4 0 0 1-4-4Zm21 0h-4v4a4 4 0 0 0 4-4ZM16 18v5m-5 3h10m-7.5 0 1.2-3h2.6l1.2 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Рекорды</span></button>
       <button class="picker-tool" id="picker-achievements" type="button" title="Достижения" hidden><svg class="picker-tool-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="m16 4 3.2 7 7.6.8-5.7 5 1.6 7.5L16 20.5l-6.7 3.8 1.6-7.5-5.7-5 7.6-.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-opacity=".45"/></svg><span>Достижения</span></button>
@@ -481,11 +483,12 @@
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="83"><b>Исправили заикание и обрыв фоновой музыки + подправили верстку Гаража!</b> Убрали цикл самоперезагрузки саундтрека на Android-смартфонах и перевели музыку на кэширование в памяти без обрывов при долгой игре. Реплики в <b>Рации гаража</b> теперь видны целиком без обрезки, заголовок «Гараж» вернулся в верхнюю строку, а карточки <b>«Продолжить»</b> больше не уползают за край экрана.</li>
+        <li data-release="84"><b>Зимний Адвент, Контракт дня и Облик (сезонная косметика)!</b> В Гараже появилась кнопка <b>❄️ Адвент</b>: каждый день открывается единый <b>Контракт дня</b> в формате Спринта (100 ходов, общий сид и мех для всех — даже если он ещё закрыт) с отдельным <b>Дневным Топом</b>. Дойди до 50-го хода, чтобы забрать подарок (или пройди 100 ходов за ★): среди 25 наград — отключаемый <b>снегопад в Гараже</b> (День 1!), <b>6 скинов дуги цепочки</b>, <b>4 рамки HUD/Гаража</b>, <b>значки и позывные в общем Топе</b>, <b>3 стазис-капсулы</b> и новогодние байки Деда. Пропущенные дни можно пройти по их сиду.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="83"><b>Исправили заикание и обрыв фоновой музыки + подправили верстку Гаража!</b> Убрали цикл самоперезагрузки саундтрека на Android-смартфонах и перевели музыку на кэширование в памяти без обрывов при долгой игре. Реплики в <b>Рации гаража</b> теперь видны целиком без обрезки, заголовок «Гараж» вернулся в верхнюю строку, а карточки <b>«Продолжить»</b> больше не уползают за край экрана.</li>
           <li data-release="82"><b>Сюжетное обновление — ИИ-координатор, Рация гаража и Бортовой журнал!</b> Добавили вводный брифинг с отставным Наёмником («Дедом»), уникальные сцены вскрытия <b>стазис-капсул</b> для всех 9 спасённых пилотов, живую <b>Рацию гаража</b> с контекстными реакциями и 40+ ироничными байками Деда и пилотов, <b>Бортовой журнал</b> (8 глав Хроники + 10 Досье пилотов), пояснение про симулятор-тренажёр на «Лёгкой» и атмосферные реплики для 4 планов и итогов рейда.</li>
           <li data-release="81"><b>Исправили внезапный обрыв фоновой музыки!</b> Добавили автовосстановление саундтрека при сбоях сети (<code>stalled</code>/<code>error</code>), пропущенном <code>loop</code> на мобильных WebView (<code>ended</code>), перехвате аудиофокуса уведомлениями или конкуренции с короткими звуками на iOS, а также при пропущенном событии <code>activated</code> в Telegram.</li>
           <li data-release="80"><b>Та же 60fps плавность в Telegram Mini App, что и в Android-приложении!</b> Перенесли полный GPU-профиль (<code>mobile-webview</code>) на мобильный Telegram WebView: убрали лишние per-tile фильтры, бесконечные фоновые анимации, урезали Canvas DPR до <code>1.5×</code> и включили предзагрузку звуков в WebAudio-буферы. Также починили старое CSS-правило, которое перебивало новый разноцветный градиент полосы цепочки.</li>
@@ -903,6 +906,28 @@
     </div>
     <div class="story-journal-body" id="story-journal-body"></div>
     <button type="button" class="btn secondary" id="story-journal-close">Закрыть</button>
+  </div>
+</div>
+
+<!-- winter advent, daily raid contract & cosmetics wardrobe (#84) -->
+<div class="advent-modal" id="advent-modal" role="dialog" aria-modal="true" aria-labelledby="advent-modal-title">
+  <div class="advent-card">
+    <header class="advent-header">
+      <div class="advent-title-wrap">
+        <span class="advent-kicker">❄️ ДЕКАБРЬ · DAILY RAID</span>
+        <h3 id="advent-modal-title">Зимний Адвент и Контракт дня</h3>
+      </div>
+      <button class="menu-x-close" id="advent-close" type="button" aria-label="Закрыть Адвент">
+        <svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <div class="advent-tabs" role="tablist">
+      <button type="button" class="advent-tab is-active" data-tab="contract" role="tab" aria-selected="true">Адвент</button>
+      <button type="button" class="advent-tab" data-tab="daily_top" role="tab" aria-selected="false">Дневной Топ</button>
+      <button type="button" class="advent-tab" data-tab="wardrobe" role="tab" aria-selected="false">Облик</button>
+    </div>
+    <div class="advent-reward-banner" id="advent-reward-banner" hidden></div>
+    <div class="advent-body" id="advent-body"></div>
   </div>
 </div>
 

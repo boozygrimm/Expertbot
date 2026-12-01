@@ -2,7 +2,7 @@
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, profileStorage, profileStorageCheck, telegramProfileId } from './profile_visuals.js';
 import { isEn, localizedItemName, tData, tx } from './i18n.js';
-import { BONUS_BASE_CHANCE, CELL_COUNT, CLASSES, CLASS_BY_ID, COLS, ELEMENTAL_COMBAT, GOLD_BOX_MAX, HEAL_PER_POTION, MAX_TROPHIES_PER_RUN, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILL_BY_ID, UPGRADE_BAR_MAX, applyRaidRegion, classLevelOf, clsRace, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, hasRetuneRules, initialEquipment, normaliseRaidMode, pilotAffinityDescription, preparedPilotAffinity, raidEmptyModuleIcon, raidModuleIcon, resourceYield, runPilotAffinity, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RETUNE_DRAFT, set_RUN_REGION, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
+import { BONUS_BASE_CHANCE, CELL_COUNT, CLASSES, CLASS_BY_ID, COLS, ELEMENTAL_COMBAT, GOLD_BOX_MAX, HEAL_PER_POTION, MAX_TROPHIES_PER_RUN, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILL_BY_ID, UPGRADE_BAR_MAX, applyRaidRegion, classLevelOf, clsRace, defaultClassConfig, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, hasRetuneRules, initialEquipment, normaliseRaidMode, pilotAffinityDescription, preparedPilotAffinity, raidEmptyModuleIcon, raidModuleIcon, resourceYield, runPilotAffinity, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RETUNE_DRAFT, set_RUN_REGION, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, DRAINING_ARRIVALS, HISTORY_OPEN, MODE_BASES, NEW_RUN_REQUEST, RESOURCE_BATCH, RNG_SEEDS, RUN_ID, S, SAVE_CONFLICT, SAVE_REVISION, SAVE_TIMER, SCROLL_LABEL_TIMER, SKULL_IMAGES, achievementCombo, checkPromotionAchievement, el, hasPendingProgress, inc_RUN_ID, newGameState, newHistoryId, normalizeRunMode, ownsRunSlot, qs, qsa, queueAchievement, randInt, random, retryRunHistory, runSaveKeyForMode, saveRun, seedRandom, set_ACTION_TIMER, set_ACTIVE_SAVE_MODE, set_AFTER_ARRIVALS, set_DRAINING_ARRIVALS, set_FINISHED_RECORD, set_NEW_RUN_REQUEST, set_RESOURCE_BATCH, set_RUN_SAVE_BASE, set_S, set_SAVE_CONFLICT, set_SAVE_TIMER, set_SCHEDULED_STEP, set_SCROLL_LABEL_TIMER, set_SKULL_UID, syncClassAchievements, withWeaponElement } from './state_storage.js';
 import { closeRunHistory } from './cloud_api.js';
 import { LAST_BOARD_ANIM_END, ORB_VIEWS, TROPHY_IMAGE, baseDamage, compactBoardAndRefill, createNewTile, effectiveChain, ensureChainable, hasCls, hasLegalChain, makeSkull, orbReducedMotion, primeOrbChain, renderBoard, renderChainTip, resetOrbPresentation, runScore, set_LAST_BOARD_ANIM_END, setupBoard, shuffle } from './board_combat.js';
@@ -11,6 +11,7 @@ import { chainSnapshot, damageHeroWithHaptics, endEnemyTurn, enemyPhase, lastSta
 import { activeDrag, advanceTrophyAt, cancelTelegramExit, checkTrophy, chooseLevelOptions, closeClassEditor, collectBlastResources, enemyGetAttack, fadeScrollLeechLabel, gameOver, inc_pickerGeneration, onPointerMove, openModal, pickerAffinities, pickerOpen, readTrophyRemaining, saveTrophyRemaining, set_activeDrag, set_pickerOpen, syncTelegramChrome, telegramLayer, trophyEligible } from './modals_garage.js';
 import { GAME_SETTINGS, UPDATES_OPEN, closeGameSettings, openBeginnerGuide, shouldAutoShowBeginnerGuide, stopGuideLoop } from './init_onboarding.js';
 import { recordStoryRegionVisited } from './story_lore.js';
+import { stopGarageSnow } from './advent_cosmetics.js';
 // --- HUD ------------------------------------------------------------------
 export function fmt(n) { return String(Math.max(0, Math.round(n))); }
 
@@ -278,31 +279,36 @@ export function log(msg) {
 }
 
 // --- main flow -----------------------------------------------------------
-export function newGame(seed) {
+export function newGame(seed, dailyContract = null) {
   if (UPDATES_OPEN) return false;
-  const affinity = NEW_RUN_REQUEST?.classId === getSelectedClassId()
-    ? NEW_RUN_REQUEST.affinity : preparedPilotAffinity(getSelectedClassId());
+  const isDaily = !!(dailyContract && typeof dailyContract === 'object' && dailyContract.date);
+  const affinity = isDaily ? null : (NEW_RUN_REQUEST?.classId === getSelectedClassId()
+    ? NEW_RUN_REQUEST.affinity : preparedPilotAffinity(getSelectedClassId()));
   pickerAffinities.clear();
   for (const input of qsa('select.picker-affinity')) input.value = '';
   closeGameSettings(false);
   closeRetune(false);
-  const nextMode = normalizeRunMode(el('mode-select')?.value || 'classic');
-  if (S && !S.over && normalizeRunMode(S.mode) !== nextMode) saveRun();
-  const runSeed = Number.isFinite(Number(seed)) ? (Number(seed) >>> 0) : (Math.floor(Date.now() / 1000) >>> 0);
+  const nextMode = isDaily ? 'sprint' : normalizeRunMode(el('mode-select')?.value || 'classic');
+  if (S && !S.over && !S.dailyContract && normalizeRunMode(S.mode) !== nextMode) saveRun();
+  const effectiveSeed = isDaily ? dailyContract.seed : seed;
+  const runSeed = Number.isFinite(Number(effectiveSeed)) ? (Number(effectiveSeed) >>> 0) : (Math.floor(Date.now() / 1000) >>> 0);
   if (hasPendingProgress()) retryRunHistory();
   inc_RUN_ID();
   resetOrbPresentation();
   clearFloatEffects();
   stopMaterialAudio();
+  stopGarageSnow();
   set_SAVE_CONFLICT(false); set_NEW_RUN_REQUEST(null); set_FINISHED_RECORD(null);
   cancelTelegramExit(false);
-  set_ACTIVE_SAVE_MODE(nextMode);
-  try { MODE_BASES[nextMode] = profileStorage.getItem(runSaveKeyForMode(nextMode)); } catch (e) { MODE_BASES[nextMode] = undefined; }
-  set_RUN_SAVE_BASE(MODE_BASES[nextMode]);
+  if (!isDaily) {
+    set_ACTIVE_SAVE_MODE(nextMode);
+    try { MODE_BASES[nextMode] = profileStorage.getItem(runSaveKeyForMode(nextMode)); } catch (e) { MODE_BASES[nextMode] = undefined; }
+    set_RUN_SAVE_BASE(MODE_BASES[nextMode]);
+  }
   clearTimeout(SAVE_TIMER); set_SAVE_TIMER(null);
   closeRunHistory();
   stopGuideLoop();
-  for (const id of ['restart-modal', 'menu-modal', 'help-modal', 'beginner-guide']) el(id)?.classList.remove('show');
+  for (const id of ['restart-modal', 'menu-modal', 'help-modal', 'beginner-guide', 'advent-modal']) el(id)?.classList.remove('show');
   set_activeDrag(false); window.removeEventListener?.('pointermove', onPointerMove);
   closeClassEditor(false);
   set_pickerOpen(false); inc_pickerGeneration();
@@ -315,10 +321,12 @@ export function newGame(seed) {
   const previousLabel = S?.scrollLeechLabel;
   clearTimeout(SCROLL_LABEL_TIMER); set_SCROLL_LABEL_TIMER(null);
   set_S(newGameState()); S.historyId = newHistoryId();
+  if (isDaily) S.dailyContract = Object.freeze({ ...dailyContract });
   set_ELEMENTAL_COMBAT(null);
   if (S.classConfig?.replacements) S.classConfig.replacements = S.classConfig.replacements.map(id => (id === 'retune' ? null : id));
-  set_RUN_REGION(RAID_REGION);
-  applyRaidRegion(RAID_REGION);
+  const activeRegion = isDaily && RAID_REGIONS[dailyContract.region] ? dailyContract.region : RAID_REGION;
+  set_RUN_REGION(activeRegion);
+  applyRaidRegion(activeRegion);
   // InitNewGame clears active, not the adjacent label's type/vertices. A page
   // starts fresh unless explicitly resuming a saved run (including history).
   if (previousLabel) S.scrollLeechLabel = { ...previousLabel, active: false, inFlight: false };
@@ -335,17 +343,24 @@ export function newGame(seed) {
   // Mode / difficulty choose the original rule set independently.
   // RAID's endless structure uses the original Classic rules; the trial
   // retains Sprint/Pretzel/Harder unchanged. No new difficulty curve/gate.
-  const diffEl = qs('#difficulty-select');
-  const modeEl = qs('#mode-select');
-  const rawMode = (modeEl && modeEl.value) || (() => { try { return profileStorage.getItem('raid:mode') || 'classic'; } catch (e) { return 'classic'; } })();
-  S.mode = normaliseRaidMode(rawMode);
-  S.difficulty = S.mode === 'pretzel'
-    ? 1
-    : Number((diffEl && diffEl.value) || (() => { try { return profileStorage.getItem('raid:difficulty') || '1'; } catch (e) { return '1'; } })());
-  S.difficulty = Math.max(0, Math.min(3, Number.isFinite(S.difficulty) ? S.difficulty : 1));
-  try { profileStorage.setItem('raid:mode', S.mode); if (S.mode !== 'pretzel') profileStorage.setItem('raid:difficulty', String(S.difficulty)); } catch (e) {}
-  S.classId = getSelectedClassId();
-  S.classConfig = getClassConfig(S.classId);
+  if (isDaily) {
+    S.mode = 'sprint';
+    S.difficulty = 1;
+    S.classId = CLASS_BY_ID[dailyContract.classId] ? dailyContract.classId : 'adventurer';
+    S.classConfig = defaultClassConfig(S.classId);
+  } else {
+    const diffEl = qs('#difficulty-select');
+    const modeEl = qs('#mode-select');
+    const rawMode = (modeEl && modeEl.value) || (() => { try { return profileStorage.getItem('raid:mode') || 'classic'; } catch (e) { return 'classic'; } })();
+    S.mode = normaliseRaidMode(rawMode);
+    S.difficulty = S.mode === 'pretzel'
+      ? 1
+      : Number((diffEl && diffEl.value) || (() => { try { return profileStorage.getItem('raid:difficulty') || '1'; } catch (e) { return '1'; } })());
+    S.difficulty = Math.max(0, Math.min(3, Number.isFinite(S.difficulty) ? S.difficulty : 1));
+    try { profileStorage.setItem('raid:mode', S.mode); if (S.mode !== 'pretzel') profileStorage.setItem('raid:difficulty', String(S.difficulty)); } catch (e) {}
+    S.classId = getSelectedClassId();
+    S.classConfig = getClassConfig(S.classId);
+  }
   for (const key of ['perks', 'flaws', 'replacements']) Object.freeze(S.classConfig[key]);
   Object.freeze(S.classConfig);
   syncClassAchievements();
@@ -386,8 +401,10 @@ export function newGame(seed) {
   recordStoryRegionVisited(RAID_REGION, S.difficulty);
   syncIntroMusic();
   if (saveRun()) saveRaidAppearance();
-  if (seed === undefined && shouldAutoShowBeginnerGuide()) {
+  if (!isDaily && seed === undefined && shouldAutoShowBeginnerGuide()) {
     openBeginnerGuide({ scene: 0, autoFirstRun: true });
+  } else if (isDaily) {
+    flash(tx('❄️ Контракт дня ({date}): продержись 50+ ходов ради подарка Адвента или пройди 100 ходов за ★ и Топ!', 'flashDailyStart', { date: dailyContract.date }));
   } else if (S.mode === 'sprint') {
     flash(tx('⚡ Спринт: продержись 100 ходов до победы! Ресурсы ×2, навыки сразу 5 ур.', 'flashSprintStart'));
   } else if (S.mode === 'pretzel') {

@@ -63,6 +63,7 @@ def make_fake_db():
         db=base,
         raid_profiles=base['raid_profiles'],
         raid_runs=base['raid_runs'],
+        raid_daily_runs=base['raid_daily_runs'],
         raid_auth_nonces=base['raid_auth_nonces'],
         raid_app_sessions=base['raid_app_sessions'],
         settings=base['settings'],
@@ -889,6 +890,146 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             )
             await raid_public.cmd_start_raid_apk_deeplink(msg_bad)
             self.assertIn('устарела', msg_bad.answer.await_args.args[0])
+
+
+class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
+    async def get_application(self):
+        self.fake_db = make_fake_db()
+        app = web.Application()
+        raid_api.register_raid_routes(app, db_inst=self.fake_db, bot_token=TEST_BOT_TOKEN)
+        return app
+
+    async def test_cosmetics_and_advent_monotonic_merge_and_leaderboard_badges(self):
+        u1 = build_init_data(901, first_name='Снег', last_name='Пилот', username='snowp')
+        u2 = build_init_data(902, first_name='Мороз', last_name='Ас', username='frostace')
+
+        # 1. User 901 syncs cosmetics & advent day 1 + 4
+        r1 = await self.client.post(
+            '/api/raid/profile/sync',
+            headers={'X-Telegram-Init-Data': u1},
+            json={
+                'cosmetics': {
+                    'unlocked': ['snow_garage', 'badge_snowflake', 'title_frost_scout'],
+                    'equipped': {
+                        'badge': 'badge_snowflake',
+                        'title': 'title_frost_scout',
+                        'snow': True,
+                    },
+                },
+                'advent': {
+                    'days': {
+                        '1': {'bestScore': 3200, 'bestTurn': 65, 'won': False, 'completed': True, 'claimed': True, 'claimedAt': 1000},
+                    },
+                },
+                'client_updated_at': 5000,
+            },
+        )
+        self.assertEqual(r1.status, 200)
+        d1 = await r1.json()
+        self.assertIn('badge_snowflake', d1['profile']['cosmetics']['unlocked'])
+        self.assertEqual(d1['profile']['cosmetics']['equipped']['badge'], 'badge_snowflake')
+        self.assertTrue(d1['profile']['cosmetics']['equipped']['snow'])
+
+        # 2. Second device with older state cannot erase unlocked cosmetics or day 1 claimed
+        r2 = await self.client.post(
+            '/api/raid/profile/sync',
+            headers={'X-Telegram-Init-Data': u1},
+            json={
+                'cosmetics': {
+                    'unlocked': ['ribbon_frost'],
+                    'equipped': {'ribbon': 'ribbon_frost'},
+                },
+                'advent': {
+                    'days': {
+                        '1': {'bestScore': 1000, 'bestTurn': 52, 'claimed': False},
+                        '3': {'bestScore': 9500, 'bestTurn': 100, 'won': True, 'claimed': True, 'claimedAt': 2000},
+                    },
+                },
+                'client_updated_at': 4000,
+            },
+        )
+        self.assertEqual(r2.status, 200)
+        d2 = await r2.json()
+        self.assertEqual(
+            set(d2['profile']['cosmetics']['unlocked']),
+            {'snow_garage', 'badge_snowflake', 'title_frost_scout', 'ribbon_frost'},
+        )
+        self.assertEqual(d2['profile']['cosmetics']['equipped']['badge'], 'badge_snowflake')
+        self.assertEqual(d2['profile']['advent']['days']['1']['bestScore'], 3200)
+        self.assertTrue(d2['profile']['advent']['days']['1']['claimed'])
+        self.assertTrue(d2['profile']['advent']['days']['3']['won'])
+
+        # 3. Daily Raid submit keeps BEST score per date and exposes badges in daily leaderboard
+        today = raid_api.datetime.now(raid_api.timezone.utc).strftime('%Y-%m-%d')
+        s1 = await self.client.post(
+            '/api/raid/daily/submit',
+            headers={'X-Telegram-Init-Data': u1},
+            json={'daily_date': today, 'class_id': 'mage', 'score': 4200, 'turn': 78, 'kills': 24, 'won': False},
+        )
+        self.assertEqual(s1.status, 200)
+        sd1 = await s1.json()
+        self.assertTrue(sd1['is_new_best'])
+        self.assertEqual(sd1['rank'], 1)
+
+        # Lower score does NOT overwrite best
+        s1_low = await self.client.post(
+            '/api/raid/daily/submit',
+            headers={'X-Telegram-Init-Data': u1},
+            json={'daily_date': today, 'class_id': 'mage', 'score': 2100, 'turn': 55, 'kills': 12, 'won': False},
+        )
+        sd1_low = await s1_low.json()
+        self.assertFalse(sd1_low['is_new_best'])
+        self.assertEqual(sd1_low['best_score'], 4200)
+
+        # User 902 beats 901 with a Sprint victory
+        s2 = await self.client.post(
+            '/api/raid/daily/submit',
+            headers={'X-Telegram-Init-Data': u2},
+            json={'daily_date': today, 'class_id': 'mage', 'score': 8900, 'turn': 100, 'kills': 61, 'won': True},
+        )
+        sd2 = await s2.json()
+        self.assertEqual(sd2['rank'], 1)
+        self.assertEqual(sd2['total_players'], 2)
+
+        # Daily leaderboard shows 902 at #1, 901 at #2 WITH badge + title
+        lb = await self.client.get(
+            f'/api/raid/daily/leaderboard?date={today}',
+            headers={'X-Telegram-Init-Data': u1},
+        )
+        self.assertEqual(lb.status, 200)
+        lbd = await lb.json()
+        self.assertEqual(len(lbd['entries']), 2)
+        self.assertEqual(lbd['entries'][0]['tg_id'], 902)
+        self.assertTrue(lbd['entries'][0]['won'])
+        self.assertEqual(lbd['entries'][1]['tg_id'], 901)
+        self.assertEqual(lbd['entries'][1]['badge'], 'badge_snowflake')
+        self.assertEqual(lbd['entries'][1]['title'], 'title_frost_scout')
+        self.assertEqual(lbd['me']['rank'], 2)
+
+        # Global leaderboard also attaches badge + title
+        await self.client.post(
+            '/api/raid/runs',
+            headers={'X-Telegram-Init-Data': u1},
+            json={
+                'history_id': 'badge-run-1',
+                'category': 1,
+                'class_id': 'mage',
+                'difficulty': 1,
+                'score': 5500,
+                'turn': 90,
+                'kills': 30,
+                'xp': 120,
+                'gold': 80,
+                'upgrade': 10,
+                'won': False,
+                'skills': ['slash'],
+                'finished_at': int(time.time() * 1000),
+            },
+        )
+        glb = await self.client.get('/api/raid/leaderboard?category=1', headers={'X-Telegram-Init-Data': u1})
+        glbd = await glb.json()
+        self.assertEqual(glbd['entries'][0]['badge'], 'badge_snowflake')
+        self.assertEqual(glbd['entries'][0]['title'], 'title_frost_scout')
 
 
 if __name__ == '__main__':

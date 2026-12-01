@@ -7,6 +7,7 @@ import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, RUN
 import { flash } from './skills_flow.js';
 import { classEditor, pickerOpen, readTrophyRemaining, showClassPicker } from './modals_garage.js';
 import { closeGameSettings } from './init_onboarding.js';
+import { getCosmeticBadgeGlyph, getCosmeticTitleLabel, mergeCloudCosmeticsAndAdvent, readAdventState, readCosmeticsState } from './advent_cosmetics.js';
 // --- Cloud Profile Sync & Global Leaderboard (Open Beta) -------------------
 export const CLOUD_API_DEFAULT = 'https://expertbot-mgiw.onrender.com';
 export const CLOUD_QUEUE_KEY = 'raid:cloudQueue';
@@ -189,6 +190,8 @@ export function buildCloudProfileSnapshot(includeBackfill, { activeRunsOnlyMode 
     achievements_progress: { ...(data.achievements?.progress || {}) },
     classes_stats: data.classes || {},
     active_runs: collectLocalActiveRuns(activeRunsOnlyMode),
+    cosmetics: readCosmeticsState(),
+    advent: readAdventState(),
     client_updated_at: Date.now(),
   };
   if (backfillRuns.length) payload.backfill_runs = backfillRuns.slice(0, 60);
@@ -338,6 +341,9 @@ export function mergeCloudProfileIntoLocal(profile) {
     }
   }
   if (profile.active_runs && mergeCloudActiveRunsIntoLocal(profile.active_runs)) {
+    changed = true;
+  }
+  if ((profile.cosmetics || profile.advent) && mergeCloudCosmeticsAndAdvent(profile.cosmetics, profile.advent)) {
     changed = true;
   }
   if (changed) {
@@ -831,6 +837,28 @@ export async function fetchLeaderboard(category, { force = false } = {}) {
   }
   return res;
 }
+
+const DAILY_LEADERBOARD_CACHE = new Map();
+
+export async function submitDailyRunToCloud(payload) {
+  if (!resolveCloudApiUrl() || !hasCloudAuth()) return { ok: false, error: 'no_cloud' };
+  const res = await cloudFetchJson('/api/raid/daily/submit', { method: 'POST', body: payload });
+  if (res.ok && payload?.daily_date) DAILY_LEADERBOARD_CACHE.delete(payload.daily_date);
+  return res;
+}
+
+export async function fetchDailyLeaderboard(dateStr, { force = false } = {}) {
+  if (!resolveCloudApiUrl()) return { ok: false, error: 'no_cloud' };
+  const key = String(dateStr || '');
+  const cached = !force ? DAILY_LEADERBOARD_CACHE.get(key) : null;
+  if (cached && (Date.now() - cached.fetchedAt) < CLOUD_LEADERBOARD_TTL_MS) return cached.data;
+  const res = await cloudFetchJson(`/api/raid/daily/leaderboard?date=${encodeURIComponent(key)}&limit=50`, {
+    method: 'GET',
+    authRequired: false,
+  });
+  if (res.ok) DAILY_LEADERBOARD_CACHE.set(key, { data: res, fetchedAt: Date.now() });
+  return res;
+}
 export function renderLeaderboardPayload(body, cat, data) {
   if (!body) return;
   body.innerHTML = '';
@@ -880,6 +908,8 @@ export function renderLeaderboardPayload(body, cat, data) {
       entry.is_me ? `<span class="lb-you-tag">${tx('Ты', 'lbYou')}</span>` : '',
       entry.won ? `<span class="hr-tag hr-tag-win">${tx('Победа', 'lbWin')}</span>` : '',
     ].filter(Boolean).join('');
+    const cosBadge = getCosmeticBadgeGlyph(entry.badge);
+    const cosTitle = getCosmeticTitleLabel(entry.title);
     card.className = 'history-record history-run-card lb-row' + (entry.is_me ? ' is-me' : '');
     card.dataset.rank = String(rank);
     card.innerHTML = `
@@ -887,7 +917,8 @@ export function renderLeaderboardPayload(body, cat, data) {
         <span class="hr-rank${rankClass}">${rank}</span>
         <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy">
         <div class="hr-title-col">
-          <div class="hr-name-row"><h4>${escapeCloudHtml(entry.display_name || tx('Пилот', 'lbDefaultPilot'))}</h4>${badges}</div>
+          <div class="hr-name-row">${cosBadge ? `<span class="lb-cos-badge" aria-hidden="true">${cosBadge}</span>` : ''}<h4>${escapeCloudHtml(entry.display_name || tx('Пилот', 'lbDefaultPilot'))}</h4>${badges}</div>
+          ${cosTitle ? `<div class="lb-cos-title">«${escapeCloudHtml(cosTitle)}»</div>` : ''}
           <div class="hr-meta">${tx('{cls} · Ход {turn}{diff}', 'lbMetaTurn', { cls: escapeCloudHtml(cls.name), turn: Number(entry.turn || 1), diff: diffTag })}</div>
         </div>
         <div class="hr-score"><strong>${Number(entry.score || 0).toLocaleString(loc)}</strong><span>${ptsWord}</span></div>

@@ -86,6 +86,10 @@ MAX_ACHIEVEMENT_ID = 77
 VALID_RUN_MODES = ('classic', 'sprint', 'pretzel')
 HISTORY_ID_RE = re.compile(r'^[A-Za-z0-9._:-]{1,96}$')
 SKILL_ID_RE = re.compile(r'^[a-z0-9_-]{1,32}$')
+DAILY_DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+COSMETIC_ID_RE = re.compile(r'^[a-z0-9_]{1,40}$')
+MAX_UNLOCKED_COSMETICS = 64
+ADVENT_DAYS_MAX = 25
 
 
 class SlidingWindowLimiter:
@@ -752,6 +756,91 @@ def merge_active_runs(
     return merged
 
 
+def _clean_cosmetic_id(value: Any) -> str:
+    if not isinstance(value, str):
+        return ''
+    s = value.strip()
+    return s if COSMETIC_ID_RE.match(s) else ''
+
+
+def sanitize_cosmetics(raw: Any) -> dict[str, Any]:
+    """Sanitize player cosmetics (unlocked list + equipped slots)."""
+    src = raw if isinstance(raw, dict) else {}
+    raw_unlocked = src.get('unlocked')
+    unlocked: list[str] = []
+    seen: set[str] = set()
+    if isinstance(raw_unlocked, list):
+        for item in raw_unlocked:
+            cid = _clean_cosmetic_id(item)
+            if cid and cid not in seen:
+                seen.add(cid)
+                unlocked.append(cid)
+                if len(unlocked) >= MAX_UNLOCKED_COSMETICS:
+                    break
+    raw_eq = src.get('equipped') if isinstance(src.get('equipped'), dict) else {}
+    equipped = {
+        'ribbon': _clean_cosmetic_id(raw_eq.get('ribbon', '')),
+        'frame': _clean_cosmetic_id(raw_eq.get('frame', '')),
+        'badge': _clean_cosmetic_id(raw_eq.get('badge', '')),
+        'title': _clean_cosmetic_id(raw_eq.get('title', '')),
+        'snow': bool(raw_eq.get('snow', False)),
+    }
+    # Ensure equipped IDs belong to unlocked (empty string means default/none)
+    unlocked_set = set(unlocked)
+    for slot in ('ribbon', 'frame', 'badge', 'title'):
+        if equipped[slot] and equipped[slot] not in unlocked_set:
+            equipped[slot] = ''
+    if equipped['snow'] and 'snow_garage' not in unlocked_set:
+        equipped['snow'] = False
+    return {
+        'unlocked': unlocked,
+        'equipped': equipped,
+    }
+
+
+def sanitize_advent(raw: Any) -> dict[str, Any]:
+    """Sanitize 25-day Winter Advent & Daily Raid local/cloud progress."""
+    src = raw if isinstance(raw, dict) else {}
+    raw_days = src.get('days') if isinstance(src.get('days'), dict) else {}
+    days: dict[str, dict[str, Any]] = {}
+    for day_num in range(1, ADVENT_DAYS_MAX + 1):
+        key = str(day_num)
+        entry = raw_days.get(key)
+        if not isinstance(entry, dict):
+            continue
+        best_score = _clamp_int(entry.get('bestScore', 0), 0, 250_000, 0)
+        best_turn = _clamp_int(entry.get('bestTurn', 0), 0, 500, 0)
+        won = bool(entry.get('won', False))
+        completed = bool(entry.get('completed', False)) or won or best_turn >= 50
+        claimed = bool(entry.get('claimed', False))
+        claimed_at = _clamp_int(entry.get('claimedAt', 0), 0, 9_999_999_999_999, 0) if claimed else 0
+        trophy_claimed = bool(entry.get('trophyClaimed', False))
+        if best_score or best_turn or won or completed or claimed or trophy_claimed:
+            days[key] = {
+                'bestScore': best_score,
+                'bestTurn': best_turn,
+                'won': won,
+                'completed': completed,
+                'claimed': claimed,
+                'claimedAt': claimed_at,
+                'trophyClaimed': trophy_claimed,
+            }
+    raw_daily_best = src.get('dailyBest') if isinstance(src.get('dailyBest'), dict) else {}
+    daily_best: dict[str, dict[str, Any]] = {}
+    for dkey, dval in list(raw_daily_best.items())[:45]:
+        if not isinstance(dkey, str) or not DAILY_DATE_RE.match(dkey) or not isinstance(dval, dict):
+            continue
+        daily_best[dkey] = {
+            'score': _clamp_int(dval.get('score', 0), 0, 250_000, 0),
+            'turn': _clamp_int(dval.get('turn', 0), 0, 500, 0),
+            'won': bool(dval.get('won', False)),
+        }
+    return {
+        'days': days,
+        'dailyBest': daily_best,
+    }
+
+
 def merge_raid_profile(
     existing: dict[str, Any] | None,
     incoming: dict[str, Any],
@@ -760,7 +849,7 @@ def merge_raid_profile(
 ) -> dict[str, Any]:
     """Monotonically merge client profile with stored cloud profile.
 
-    Never loses unlocked mechs, class levels, achievements, or best stats.
+    Never loses unlocked mechs, class levels, achievements, cosmetics, advent progress, or best stats.
     """
     ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
     prev = existing if isinstance(existing, dict) else {}
@@ -809,6 +898,54 @@ def merge_raid_profile(
 
     merged_active_runs = merge_active_runs(prev.get('active_runs'), incoming.get('active_runs'), now_ms=ts)
 
+    # Monotonic merge for cosmetics (union of unlocked, latest equipped)
+    prev_cos = sanitize_cosmetics(prev.get('cosmetics'))
+    inc_cos = sanitize_cosmetics(incoming.get('cosmetics'))
+    merged_unlocked = list(dict.fromkeys(prev_cos['unlocked'] + inc_cos['unlocked']))[:MAX_UNLOCKED_COSMETICS]
+    has_inc_cos = isinstance(incoming.get('cosmetics'), dict)
+    raw_merged_eq = inc_cos['equipped'] if (has_inc_cos and (inc_client_ts >= prev_client_ts or not prev)) else prev_cos['equipped']
+    merged_cos = sanitize_cosmetics({'unlocked': merged_unlocked, 'equipped': raw_merged_eq})
+
+    # Monotonic merge for Advent & daily progress
+    prev_adv = sanitize_advent(prev.get('advent'))
+    inc_adv = sanitize_advent(incoming.get('advent'))
+    merged_adv_days: dict[str, dict[str, Any]] = {}
+    for day_num in range(1, ADVENT_DAYS_MAX + 1):
+        dk = str(day_num)
+        pd = prev_adv['days'].get(dk)
+        cd = inc_adv['days'].get(dk)
+        if not pd and not cd:
+            continue
+        p = pd or {}
+        c = cd or {}
+        claimed = bool(p.get('claimed') or c.get('claimed'))
+        claimed_ts_candidates = [x for x in (p.get('claimedAt', 0), c.get('claimedAt', 0)) if x > 0]
+        merged_adv_days[dk] = {
+            'bestScore': max(int(p.get('bestScore', 0)), int(c.get('bestScore', 0))),
+            'bestTurn': max(int(p.get('bestTurn', 0)), int(c.get('bestTurn', 0))),
+            'won': bool(p.get('won') or c.get('won')),
+            'completed': bool(p.get('completed') or c.get('completed') or p.get('won') or c.get('won')),
+            'claimed': claimed,
+            'claimedAt': min(claimed_ts_candidates) if (claimed and claimed_ts_candidates) else 0,
+            'trophyClaimed': bool(p.get('trophyClaimed') or c.get('trophyClaimed')),
+        }
+    merged_daily_best: dict[str, dict[str, Any]] = dict(prev_adv['dailyBest'])
+    for dkey, cval in inc_adv['dailyBest'].items():
+        pval = merged_daily_best.get(dkey)
+        if not pval or cval['score'] > pval['score'] or (cval['score'] == pval['score'] and cval['turn'] > pval['turn']):
+            merged_daily_best[dkey] = {
+                'score': max(cval['score'], pval['score'] if pval else 0),
+                'turn': max(cval['turn'], pval['turn'] if pval else 0),
+                'won': bool(cval['won'] or (pval['won'] if pval else False)),
+            }
+        elif pval and cval['won'] and not pval['won']:
+            merged_daily_best[dkey] = {**pval, 'won': True}
+    # Keep most recent 45 dates
+    if len(merged_daily_best) > 45:
+        keep_keys = sorted(merged_daily_best.keys(), reverse=True)[:45]
+        merged_daily_best = {k: merged_daily_best[k] for k in keep_keys}
+    merged_advent = {'days': merged_adv_days, 'dailyBest': merged_daily_best}
+
     return {
         '_id': user['tg_id'],
         'tg_id': user['tg_id'],
@@ -820,6 +957,8 @@ def merge_raid_profile(
         'achievements_progress': merged_ach,
         'classes_stats': merged_stats,
         'active_runs': merged_active_runs,
+        'cosmetics': merged_cos,
+        'advent': merged_advent,
         'client_updated_at': max(prev_client_ts, inc_client_ts),
         'updated_at': ts,
         'schema_version': 1,
@@ -839,6 +978,8 @@ def _public_profile_view(doc: dict[str, Any] | None) -> dict[str, Any] | None:
         'achievements_progress': sanitize_achievements(doc.get('achievements_progress')),
         'classes_stats': sanitize_classes_stats(doc.get('classes_stats')),
         'active_runs': sanitize_active_runs(doc.get('active_runs')),
+        'cosmetics': sanitize_cosmetics(doc.get('cosmetics')),
+        'advent': sanitize_advent(doc.get('advent')),
         'client_updated_at': _clamp_int(doc.get('client_updated_at', 0), 0, 9_999_999_999_999, 0),
         'updated_at': _clamp_int(doc.get('updated_at', 0), 0, 9_999_999_999_999, 0),
     }
@@ -896,6 +1037,202 @@ async def upsert_raid_run(
     return True, run['score'] > prev_best
 
 
+def _daily_runs_collection(db_inst: Any) -> Any:
+    coll = getattr(db_inst, 'raid_daily_runs', None)
+    if coll is not None:
+        return coll
+    mongo_db = getattr(db_inst, 'db', None)
+    return mongo_db['raid_daily_runs'] if mongo_db is not None else None
+
+
+async def _load_profile_cosmetics_map(
+    db_inst: Any,
+    tg_ids: list[Any],
+) -> dict[Any, dict[str, str]]:
+    """Batch-load equipped badge & title for leaderboard entries."""
+    unique_ids = list(dict.fromkeys(tid for tid in tg_ids if tid is not None))
+    if not unique_ids or getattr(db_inst, 'raid_profiles', None) is None:
+        return {}
+    out: dict[Any, dict[str, str]] = {}
+    try:
+        cursor = db_inst.raid_profiles.find(
+            {'_id': {'$in': unique_ids}},
+            {'_id': 1, 'cosmetics': 1},
+        )
+        docs = await cursor.to_list(length=len(unique_ids) + 10)
+        for doc in docs:
+            cos = sanitize_cosmetics(doc.get('cosmetics'))
+            eq = cos.get('equipped') or {}
+            out[doc.get('_id')] = {
+                'badge': eq.get('badge', ''),
+                'title': eq.get('title', ''),
+            }
+    except Exception:
+        logger.warning('Не удалось подгрузить косметику игроков для лидерборда')
+    return out
+
+
+def validate_daily_run_payload(payload: Any) -> tuple[dict[str, Any] | None, str | None]:
+    """Validate a Daily Raid Sprint submission payload."""
+    if not isinstance(payload, dict):
+        return None, 'invalid_payload'
+    raw_date = payload.get('daily_date')
+    if not isinstance(raw_date, str) or not DAILY_DATE_RE.match(raw_date.strip()):
+        return None, 'invalid_daily_date'
+    daily_date = raw_date.strip()
+    try:
+        parsed_dt = datetime.strptime(daily_date, '%Y-%m-%d').replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None, 'invalid_daily_date'
+    # Allow submitting today or within ±1 day (timezone grace window), reject far future/past dates
+    today_utc = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    if abs((parsed_dt - today_utc).days) > 2:
+        return None, 'daily_date_out_of_window'
+
+    class_id = payload.get('class_id')
+    if not isinstance(class_id, str) or class_id not in VALID_CLASS_IDS:
+        return None, 'invalid_class_id'
+
+    score = _clamp_int(payload.get('score', -1), -1, 250_000, -1)
+    if score < 0:
+        return None, 'invalid_score'
+
+    turn = _clamp_int(payload.get('turn', 0), 0, 150, 0)
+    if turn < 1:
+        return None, 'invalid_turn'
+
+    kills = _clamp_int(payload.get('kills', 0), 0, 50_000, 0)
+    won = bool(payload.get('won', False))
+    if won and turn < 100:
+        won = False
+
+    finished_at = _clamp_int(payload.get('finished_at', int(time.time() * 1000)), 0, 9_999_999_999_999, 0)
+    return {
+        'daily_date': daily_date,
+        'class_id': class_id,
+        'score': score,
+        'turn': turn,
+        'kills': kills,
+        'won': won,
+        'finished_at': finished_at or int(time.time() * 1000),
+    }, None
+
+
+async def upsert_daily_run(
+    db_inst: Any,
+    user: dict[str, Any],
+    run: dict[str, Any],
+    now_ms: int | None = None,
+) -> tuple[bool, int]:
+    """Keep the player's best Daily Raid score for `daily_date`.
+
+    Returns (is_new_best, best_score).
+    """
+    coll = _daily_runs_collection(db_inst)
+    ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    tg_id = user['tg_id']
+    daily_date = run['daily_date']
+    existing = await coll.find_one({'daily_date': daily_date, 'tg_id': tg_id})
+    if existing is not None:
+        prev_score = int(existing.get('score', 0))
+        prev_turn = int(existing.get('turn', 0))
+        prev_won = bool(existing.get('won', False))
+        better = (
+            run['score'] > prev_score
+            or (run['score'] == prev_score and run['won'] and not prev_won)
+            or (run['score'] == prev_score and run['turn'] > prev_turn)
+        )
+        if not better:
+            return False, prev_score
+        await coll.replace_one(
+            {'daily_date': daily_date, 'tg_id': tg_id},
+            {
+                'daily_date': daily_date,
+                'tg_id': tg_id,
+                'display_name': user['display_name'],
+                'username': user['username'],
+                'class_id': run['class_id'],
+                'score': run['score'],
+                'turn': run['turn'],
+                'kills': run['kills'],
+                'won': run['won'],
+                'finished_at': run['finished_at'],
+                'updated_at': ts,
+            },
+            upsert=True,
+        )
+        return True, run['score']
+
+    await coll.insert_one({
+        'daily_date': daily_date,
+        'tg_id': tg_id,
+        'display_name': user['display_name'],
+        'username': user['username'],
+        'class_id': run['class_id'],
+        'score': run['score'],
+        'turn': run['turn'],
+        'kills': run['kills'],
+        'won': run['won'],
+        'finished_at': run['finished_at'],
+        'updated_at': ts,
+    })
+    return True, run['score']
+
+
+async def fetch_daily_leaderboard_data(
+    db_inst: Any,
+    daily_date: str,
+    limit: int = 50,
+    tg_id: int | None = None,
+) -> dict[str, Any]:
+    """Return per-player best Daily Raid leaderboard for `daily_date`."""
+    lim = _clamp_int(limit, 1, MAX_LEADERBOARD_LIMIT, 50)
+    coll = _daily_runs_collection(db_inst)
+    cursor = coll.find({'daily_date': daily_date}).sort([('score', -1), ('updated_at', 1)])
+    all_rows = await cursor.to_list(length=5000)
+    total_players = len(all_rows)
+
+    visible_ids = [r.get('tg_id') for r in all_rows[:lim]]
+    if tg_id is not None:
+        visible_ids.append(tg_id)
+    cos_map = await _load_profile_cosmetics_map(db_inst, visible_ids)
+
+    def _serialize(row: dict[str, Any], rank: int) -> dict[str, Any]:
+        uid = row.get('tg_id')
+        cos = cos_map.get(uid) or {}
+        return {
+            'rank': rank,
+            'tg_id': uid,
+            'display_name': row.get('display_name') or f"Пилот #{uid or ''}",
+            'username': row.get('username') or '',
+            'class_id': row.get('class_id') or 'adventurer',
+            'score': _clamp_int(row.get('score', 0), 0, 250_000, 0),
+            'turn': _clamp_int(row.get('turn', 1), 1, 150, 1),
+            'kills': _clamp_int(row.get('kills', 0), 0, 50_000, 0),
+            'won': bool(row.get('won', False)),
+            'finished_at': _clamp_int(row.get('finished_at', 0), 0, 9_999_999_999_999, 0),
+            'badge': cos.get('badge', ''),
+            'title': cos.get('title', ''),
+            'is_me': bool(tg_id is not None and uid == tg_id),
+        }
+
+    entries = [_serialize(row, idx + 1) for idx, row in enumerate(all_rows[:lim])]
+    me = None
+    if tg_id is not None:
+        for idx, row in enumerate(all_rows):
+            if row.get('tg_id') == tg_id:
+                me = _serialize(row, idx + 1)
+                break
+
+    return {
+        'ok': True,
+        'daily_date': daily_date,
+        'total_players': total_players,
+        'entries': entries,
+        'me': me,
+    }
+
+
 async def fetch_leaderboard_data(
     db_inst: Any,
     category: int,
@@ -933,11 +1270,18 @@ async def fetch_leaderboard_data(
     all_rows = await cursor.to_list(length=5000)
     total_players = len(all_rows)
 
+    visible_ids = [r.get('tg_id', r.get('_id')) for r in all_rows[:lim]]
+    if tg_id is not None:
+        visible_ids.append(tg_id)
+    cos_map = await _load_profile_cosmetics_map(db_inst, visible_ids)
+
     def _serialize(row: dict[str, Any], rank: int) -> dict[str, Any]:
+        uid = row.get('tg_id', row.get('_id'))
+        cos = cos_map.get(uid) or {}
         return {
             'rank': rank,
-            'tg_id': row.get('tg_id', row.get('_id')),
-            'display_name': row.get('display_name') or f"Пилот #{row.get('tg_id', '')}",
+            'tg_id': uid,
+            'display_name': row.get('display_name') or f"Пилот #{uid or ''}",
             'username': row.get('username') or '',
             'class_id': row.get('class_id') or 'adventurer',
             'difficulty': _clamp_int(row.get('difficulty', cat if cat <= 3 else 1), 0, 3, 1),
@@ -947,7 +1291,9 @@ async def fetch_leaderboard_data(
             'won': bool(row.get('won', False)),
             'finished_at': _clamp_int(row.get('finished_at', 0), 0, 9_999_999_999_999, 0),
             'pretzel': row.get('pretzel'),
-            'is_me': bool(tg_id is not None and row.get('tg_id', row.get('_id')) == tg_id),
+            'badge': cos.get('badge', ''),
+            'title': cos.get('title', ''),
+            'is_me': bool(tg_id is not None and uid == tg_id),
         }
 
     entries = [_serialize(row, idx + 1) for idx, row in enumerate(all_rows[:lim])]
@@ -1244,6 +1590,63 @@ def register_raid_routes(
         )
         return web.json_response(data)
 
+    async def handle_submit_daily_run(request: web.Request) -> web.Response:
+        user = await _auth_user(request)
+        if not user:
+            return web.json_response({'ok': False, 'error': 'unauthorized'}, status=401)
+        if not limiter.allow(f"daily:post:{user['tg_id']}", limit=20, window_seconds=60.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        if db_inst is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        payload, err_resp = await _read_json_body(request)
+        if err_resp is not None:
+            return err_resp
+
+        daily_run, err_code = validate_daily_run_payload(payload)
+        if err_code or daily_run is None:
+            return web.json_response({'ok': False, 'error': err_code or 'invalid_daily_run'}, status=400)
+
+        is_new_best, best_score = await upsert_daily_run(db_inst, user, daily_run)
+        board = await fetch_daily_leaderboard_data(
+            db_inst,
+            daily_run['daily_date'],
+            limit=10,
+            tg_id=user['tg_id'],
+        )
+        me = board.get('me')
+        return web.json_response({
+            'ok': True,
+            'daily_date': daily_run['daily_date'],
+            'is_new_best': is_new_best,
+            'rank': me['rank'] if me else None,
+            'best_score': best_score,
+            'total_players': board['total_players'],
+        })
+
+    async def handle_daily_leaderboard(request: web.Request) -> web.Response:
+        user = await _auth_user(request)
+        rate_key = f"dlb:u:{user['tg_id']}" if user else f"dlb:ip:{_client_ip(request)}"
+        if not limiter.allow(rate_key, limit=60, window_seconds=60.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        if db_inst is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        raw_date = (request.query.get('date') or '').strip()
+        if not raw_date:
+            raw_date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+        if not DAILY_DATE_RE.match(raw_date):
+            return web.json_response({'ok': False, 'error': 'invalid_daily_date'}, status=400)
+        raw_lim = request.query.get('limit', '50')
+        lim = _clamp_int(raw_lim, 1, MAX_LEADERBOARD_LIMIT, 50)
+        data = await fetch_daily_leaderboard_data(
+            db_inst,
+            raw_date,
+            limit=lim,
+            tg_id=user['tg_id'] if user else None,
+        )
+        return web.json_response(data)
+
     def _classify_feedback_attachment(content_type: str, filename: str) -> str | None:
         ct = (content_type or '').split(';', 1)[0].strip().lower()
         _, ext = os.path.splitext((filename or '').strip().lower())
@@ -1407,3 +1810,5 @@ def register_raid_routes(
     app.router.add_post('/api/raid/profile/sync', handle_sync_profile)
     app.router.add_post('/api/raid/runs', handle_submit_run)
     app.router.add_get('/api/raid/leaderboard', handle_leaderboard)
+    app.router.add_post('/api/raid/daily/submit', handle_submit_daily_run)
+    app.router.add_get('/api/raid/daily/leaderboard', handle_daily_leaderboard)

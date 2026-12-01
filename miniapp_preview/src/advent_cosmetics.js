@@ -1,0 +1,1303 @@
+import { CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, RAID_REGIONS, classLevelOf, isClassUnlocked, levelUpClass, unlockClass } from './config_data.js';
+import { langLocale, tData, tx } from './i18n.js';
+import { profileStorage } from './profile_visuals.js';
+import { S, el, syncClassAchievements } from './state_storage.js';
+import { queueCapsuleReveal, setStoryEvent, maybeShowCapsuleReveal } from './story_lore.js';
+
+export const COSMETICS_STORAGE_KEY = 'raid:cosmetics:v1';
+export const ADVENT_STORAGE_KEY = 'raid:advent:v1';
+export const ADVENT_TOTAL_DAYS = 25;
+export const DAILY_SPRINT_TARGET_TURN = 50;
+export const DAILY_SPRINT_GOLD_TURN = 100;
+
+export const COSMETIC_RIBBONS = Object.freeze({
+  ribbon_frost: {
+    id: 'ribbon_frost',
+    colors: [[168, 244, 255], [116, 206, 255], [228, 250, 255], [136, 178, 255]],
+    swatch: 'linear-gradient(90deg,#a8f4ff,#74ceff,#e4faff,#88b2ff)',
+  },
+  ribbon_garland: {
+    id: 'ribbon_garland',
+    colors: [[255, 214, 92], [255, 84, 108], [86, 236, 152], [255, 236, 148]],
+    swatch: 'linear-gradient(90deg,#ffd65c,#ff546c,#56ec98,#ffec94)',
+  },
+  ribbon_aurora: {
+    id: 'ribbon_aurora',
+    colors: [[88, 248, 204], [98, 212, 255], [176, 118, 255], [122, 255, 224]],
+    swatch: 'linear-gradient(90deg,#58f8cc,#62d4ff,#b076ff,#7affe0)',
+  },
+  ribbon_ginger_gold: {
+    id: 'ribbon_ginger_gold',
+    colors: [[255, 226, 128], [244, 154, 72], [255, 198, 108], [255, 242, 196]],
+    swatch: 'linear-gradient(90deg,#ffe280,#f49a48,#ffc66c,#fff2c4)',
+  },
+  ribbon_midnight_neon: {
+    id: 'ribbon_midnight_neon',
+    colors: [[96, 168, 255], [154, 114, 255], [102, 242, 255], [220, 170, 255]],
+    swatch: 'linear-gradient(90deg,#60a8ff,#9a72ff,#66f2ff,#dcaaff)',
+  },
+  ribbon_snap_star: {
+    id: 'ribbon_snap_star',
+    colors: [[255, 242, 166], [126, 248, 255], [255, 152, 228], [255, 216, 98]],
+    swatch: 'linear-gradient(90deg,#fff2a6,#7ef8ff,#ff98e4,#ffd862)',
+  },
+});
+
+export const COSMETIC_FRAMES = Object.freeze({
+  frame_frost: { id: 'frame_frost', swatch: 'linear-gradient(135deg,#8ee8ff,#3577b8)' },
+  frame_bronze_pine: { id: 'frame_bronze_pine', swatch: 'linear-gradient(135deg,#e0a958,#2d7d52)' },
+  frame_polar_crystal: { id: 'frame_polar_crystal', swatch: 'linear-gradient(135deg,#9af5ff,#947bff)' },
+  frame_solstice_crown: { id: 'frame_solstice_crown', swatch: 'linear-gradient(135deg,#ffe280,#ff6f8c)' },
+});
+
+export const COSMETIC_BADGES = Object.freeze({
+  badge_snowflake: { id: 'badge_snowflake', glyph: '❄️' },
+  badge_pine: { id: 'badge_pine', glyph: '🎄' },
+  badge_bell: { id: 'badge_bell', glyph: '🔔' },
+  badge_snap_star: { id: 'badge_snap_star', glyph: '⭐' },
+});
+
+export const COSMETIC_TITLES = Object.freeze([
+  'title_frost_scout',
+  'title_snow_catcher',
+  'title_garland_keeper',
+  'title_polar_tactician',
+  'title_december_vet',
+  'title_snap_lord',
+]);
+
+// 25-day Winter Advent reward schedule (all cosmetic IDs are permanent once claimed).
+export const ADVENT_DAYS_CONFIG = Object.freeze([
+  { day: 1, icon: '❄️', unlocks: ['snow_garage'], kind: 'snow' },
+  { day: 2, icon: '🏷️', unlocks: ['title_frost_scout'], kind: 'title' },
+  { day: 3, icon: '✨', unlocks: ['ribbon_frost'], kind: 'ribbon' },
+  { day: 4, icon: '❄️', unlocks: ['badge_snowflake'], kind: 'badge' },
+  { day: 5, icon: '🖼️', unlocks: ['frame_frost'], kind: 'frame' },
+  { day: 6, icon: '🏷️', unlocks: ['title_snow_catcher'], kind: 'title' },
+  { day: 7, icon: '🎁', unlocks: [], kind: 'trophy' },
+  { day: 8, icon: '✨', unlocks: ['ribbon_garland'], kind: 'ribbon' },
+  { day: 9, icon: '🎄', unlocks: ['badge_pine'], kind: 'badge' },
+  { day: 10, icon: '🏷️', unlocks: ['title_garland_keeper'], kind: 'title' },
+  { day: 11, icon: '🖼️', unlocks: ['frame_bronze_pine'], kind: 'frame' },
+  { day: 12, icon: '✨', unlocks: ['ribbon_aurora'], kind: 'ribbon' },
+  { day: 13, icon: '📻', unlocks: [], kind: 'lore' },
+  { day: 14, icon: '🏷️', unlocks: ['title_polar_tactician'], kind: 'title' },
+  { day: 15, icon: '🎁', unlocks: [], kind: 'trophy' },
+  { day: 16, icon: '✨', unlocks: ['ribbon_ginger_gold'], kind: 'ribbon' },
+  { day: 17, icon: '🔔', unlocks: ['badge_bell'], kind: 'badge' },
+  { day: 18, icon: '🖼️', unlocks: ['frame_polar_crystal'], kind: 'frame' },
+  { day: 19, icon: '📻', unlocks: [], kind: 'lore' },
+  { day: 20, icon: '✨', unlocks: ['ribbon_midnight_neon'], kind: 'ribbon' },
+  { day: 21, icon: '🏷️', unlocks: ['title_december_vet'], kind: 'title' },
+  { day: 22, icon: '🎁', unlocks: [], kind: 'trophy' },
+  { day: 23, icon: '⭐', unlocks: ['badge_snap_star'], kind: 'badge' },
+  { day: 24, icon: '🖼️', unlocks: ['frame_solstice_crown'], kind: 'frame' },
+  { day: 25, icon: '🌟', unlocks: ['ribbon_snap_star', 'title_snap_lord'], kind: 'legendary' },
+]);
+
+export const ADVENT_RU = Object.freeze({
+  modalTitle: 'Зимний Адвент и Контракт дня',
+  tabContract: 'Адвент',
+  tabDailyTop: 'Дневной Топ',
+  tabWardrobe: 'Облик',
+  contractBadge: 'Спринт · 100 ходов · Общий сид',
+  contractTodayTitle: 'Контракт дня · {date}',
+  contractDayTitle: 'День {day} из 25 · {date}',
+  contractRule: 'Дойди до 50-го хода, чтобы открыть окошко Адвента. Победа на 100-м ходу даёт золотую звезду ★ и максимум очков в Дневном Топе!',
+  contractLoanTag: 'Мех выдан на контракт бесплатно',
+  contractLaunchBtn: 'В бой (Спринт)',
+  contractReplayBtn: 'Повторить за рекорд',
+  contractClaimBtn: 'Забрать подарок дня #{day}',
+  contractClaimedTag: 'Подарок получен',
+  contractBestLine: 'Твой лучший результат: {score} очк. · Ход {turn}',
+  contractNoAttempts: 'Сегодня попыток ещё не было — сид одинаковый для всех пилотов.',
+  adventGridTitle: 'Новогодний календарь · {claimed}/{total}',
+  adventGridHint: 'Нажми на доступный день, чтобы сыграть его контракт или забрать награду. Пропущенные дни можно пройти по их сиду.',
+  adventFutureLocked: 'Откроется {day} декабря.',
+  adventDayShort: '{day} дек',
+  dailyTopTodayBtn: 'Сегодня',
+  dailyTopYesterdayBtn: 'Вчера',
+  dailyTopEmpty: 'За эту дату в Дневном Топе пока пусто. Заверши сегодняшний Контракт дня — и займи первое место!',
+  dailyTopOffline: 'Дневной Топ доступен при подключении к серверу (Telegram или вход в Настройках).',
+  dailyTopLoading: 'Загружаем Дневной Топ…',
+  dailyTopError: 'Не удалось загрузить Дневной Топ.',
+  wardrobeIntro: 'Открытая косметика остаётся навсегда. Дуга видна каждый ход в бою, рамка украшает Гараж и HUD, а значок и позывной видны другим пилотам в Топе!',
+  wardrobeSnowSection: 'Атмосфера Гаража',
+  wardrobeSnowLabel: 'Снегопад в Гараже',
+  wardrobeSnowLocked: 'Откроется за День 1 Адвента (можно включать и выключать в любой момент).',
+  wardrobeSnowHint: 'Лёгкий снег только на экране Гаража — в бою автоматически отключается.',
+  wardrobeRibbonSection: 'Энергетическая дуга цепочки',
+  wardrobeFrameSection: 'Рамка Гаража и HUD',
+  wardrobeBadgeSection: 'Значок в Топе',
+  wardrobeTitleSection: 'Позывной в Топе',
+  wardrobeDefault: 'Стандарт',
+  wardrobeEquipped: 'Надето',
+  wardrobeEquip: 'Надеть',
+  wardrobeLockedDay: 'День {day}',
+  rewardPopupTitle: 'Подарок дня #{day}',
+  rewardPopupEquip: 'Надеть сразу',
+  rewardPopupOk: 'Отлично!',
+  trophyUnlockMsg: 'Стазис-капсула вскрыта! Открыт мех «{name}»!',
+  trophyLevelMsg: 'Стазис-капсула усилила мех «{name}» до ур. {lv}!',
+  trophyMaxedMsg: 'Все мехи уже на 10 уровне! Дед салютует ветерану — почётная отметка «Полный ангар» твоя.',
+  gameoverDailyTitle: 'Контракт дня ({date})',
+  gameoverDailyDone: 'Окошко дня #{day} выполнено! Забери подарок в Адвенте.',
+  gameoverDailyGold: 'Победа в Спринте! Золотая звезда ★ за День #{day} твоя!',
+  gameoverDailyNeedMore: 'До открытия окошка не хватило {left} ход. (нужен 50-й ход). Попробуй ещё раз — сид тот же!',
+  gameoverDailyOpenBtn: 'Открыть Адвент',
+  gameoverDailyRank: 'Дневной Топ: #{rank} из {total}',
+  ribbons: {
+    ribbon_frost: 'Морозный кристалл',
+    ribbon_garland: 'Праздничная гирлянда',
+    ribbon_aurora: 'Северное сияние',
+    ribbon_ginger_gold: 'Имбирное золото',
+    ribbon_midnight_neon: 'Полуночный неон',
+    ribbon_snap_star: 'Звезда Щелчка',
+  },
+  frames: {
+    frame_frost: 'Иней',
+    frame_bronze_pine: 'Ёлочная бронза',
+    frame_polar_crystal: 'Полярный кристалл',
+    frame_solstice_crown: 'Корона Солнцестояния',
+  },
+  badges: {
+    badge_snowflake: 'Снежинка',
+    badge_pine: 'Ель',
+    badge_bell: 'Звон',
+    badge_snap_star: 'Звезда Щелчка',
+  },
+  titles: {
+    title_frost_scout: 'Морозный разведчик',
+    title_snow_catcher: 'Ловец снежинок',
+    title_garland_keeper: 'Хранитель гирлянды',
+    title_polar_tactician: 'Полярный тактик',
+    title_december_vet: 'Ветеран декабря',
+    title_snap_lord: 'Повелитель Щелчка',
+  },
+  days: {
+    1: { title: 'Снегопад в Гараже', note: '«Опять климат-контроль в ангаре чудит — пошёл мелкий снег прямо под потолком. Зато красиво! Если надоест — выключишь тумблером в Облике.»' },
+    2: { title: 'Позывной «Морозный разведчик»', note: '«Первые морозы портал переносит хуже, чем я по утрам. Держи нашивку на шлем — пусть в Топе знают, кто открывал декабрь.»' },
+    3: { title: 'Дуга «Морозный кристалл»', note: '«Перемотал катушку цепочки на ледяной контур. Теперь каждая связка фишек трещит, как свежий наст под ногами.»' },
+    4: { title: 'Значок Топа ❄️ Снежинка', note: '«Приклеил тебе снежинку на транспондер. Вроде мелочь, а в общем рейтинге сразу заметно своих.»' },
+    5: { title: 'Рамка «Иней»', note: '«Морозный узор по контуру кабины. Механик ругался, что датчики обледенеют, но они и так на добром слове держатся.»' },
+    6: { title: 'Позывной «Ловец снежинок»', note: '«Говорят, если поймать снежинку прямо во время Щелчка, следующий босс промажет. Проверил на себе — врёт народ, но звучит красиво.»' },
+    7: { title: 'Стазис-капсула #1', note: '«Под сугробом у западного шлюза откопал запечатанную капсулу! Открывай — там или новый пилот, или усиление для ангара.»' },
+    8: { title: 'Дуга «Праздничная гирлянда»', note: '«Намотал на энергодугу старую ёлочную гирлянду. Врагов слепит, а мне настроение поднимает. Энергосберегающая, между прочим!»' },
+    9: { title: 'Значок Топа 🎄 Ель', note: '«Живую ёлку в портал тащить запретили, так что держи хотя бы голографическую напротив своего имени в рейтинге.»' },
+    10: { title: 'Позывной «Хранитель гирлянды»', note: '«Десять дней декабря позади! Забирай позывной — у тебя уже больше выдержки, чем у нашего блока питания.»' },
+    11: { title: 'Рамка «Ёлочная бронза»', note: '«Тёплая латунь и хвоя для HUD и Гаража. В таком мехе не стыдно и на новогодний парад выкатиться.»' },
+    12: { title: 'Дуга «Северное сияние»', note: '«Экватор календаря! Поймал в ловушку кусок полярной авроры и вшил в дугу цепочек — переливается, аж глаз не оторвать.»' },
+    13: { title: 'Байка Деда: Обогреватель', note: '«В 2024-м мы поставили в ангаре масляный обогреватель. Он работал ровно 4 минуты, потом его утащил Гоблин, решив, что это редкий артефакт. С тех пор греемся от реакторов.»' },
+    14: { title: 'Позывной «Полярный тактик»', note: '«Холодная голова, точный расчёт цепочек на 100 ходов вперёд. Этот позывной ты честно заслужил.»' },
+    15: { title: 'Стазис-капсула #2', note: '«Вторая посылка из-под завала! Пилоты шутят, что Дед Мороз просто промахнулся трубой и скинул подарки прямо в разлом.»' },
+    16: { title: 'Дуга «Имбирное золото»', note: '«Тёплая янтарно-золотая дуга с искрами корицы. В ангаре от неё даже как будто пряниками запахло... или это опять проводка?»' },
+    17: { title: 'Значок Топа 🔔 Звон', note: '«Колокольчик в рейтинг! Когда поднимешься на строчку выше, соперники буквально услышат, как ты их обходишь.»' },
+    18: { title: 'Рамка «Полярный кристалл»', note: '«Огранённый лёд и сиреневый эфир по краям интерфейса. Выглядит дорого, весит ноль граммов.»' },
+    19: { title: 'Байка Деда: Тест портала', note: '«Перед Новым годом ИИ предложил “оптимизировать праздник” и отменить мандарины ради +0,4% КПД. Мы всей базой единогласно перевели его на 5 минут в режим тостера. Больше не спорит.»' },
+    20: { title: 'Дуга «Полуночный неон»', note: '«Сапфировые и неоновые нити — идеально для ночных забегов, когда до Нового года остаётся всего ничего.»' },
+    21: { title: 'Позывной «Ветеран декабря»', note: '«Двадцать один контракт в кармане. Ты официально пережил больше зимних разломов, чем половина штаба.»' },
+    22: { title: 'Стазис-капсула #3', note: '«Последняя праздничная капсула из запасников ангара! Забирай заслуженное усиление перед финальным рывком.»' },
+    23: { title: 'Значок Топа ⭐ Звезда Щелчка', note: '«Золотая звезда для самых упорных пилотов декабря. Осталось всего два шага до главного приза!»' },
+    24: { title: 'Рамка «Корона Солнцестояния»', note: '«Парадная золотисто-рубиновая отделка кабины и Гаража. Завтра финал Адвента — встречаем во всеоружии!»' },
+    25: { title: 'Сет «Звезда Щелчка»', note: '«С Новым годом, командир! Ты прошёл весь Адвент. Легендарная дуга “Звезда Щелчка” и позывной “Повелитель Щелчка” — твои навсегда. Контракты дня продолжат приходить каждый день, заглядывай!»' },
+  },
+});
+
+const REGION_ROTATION = ['fire', 'water', 'air', 'earth'];
+const ALL_VALID_COSMETIC_IDS = new Set([
+  'snow_garage',
+  ...Object.keys(COSMETIC_RIBBONS),
+  ...Object.keys(COSMETIC_FRAMES),
+  ...Object.keys(COSMETIC_BADGES),
+  ...COSMETIC_TITLES,
+]);
+
+let ADVENT_OPEN = false;
+let ADVENT_TAB = 'contract'; // 'contract' | 'daily_top' | 'wardrobe'
+let ADVENT_SELECTED_DAY = 1;
+let DAILY_TOP_DATE_MODE = 'today'; // 'today' | 'yesterday'
+let DAILY_TOP_REQ_SEQ = 0;
+
+// Callbacks registered during init to avoid circular imports with skills_flow/cloud_api/modals_garage.
+const HOOKS = {
+  startDailyGame: null,
+  syncCloud: null,
+  submitDailyCloud: null,
+  fetchDailyLeaderboard: null,
+  refreshGarageCards: null,
+  flash: null,
+  onClose: null,
+};
+
+export function registerAdventHooks(hooks) {
+  Object.assign(HOOKS, hooks || {});
+}
+
+export function isAdventModalOpen() {
+  return ADVENT_OPEN;
+}
+
+function adventDict() {
+  return tData(ADVENT_RU, 'ADVENT');
+}
+
+function fmt(template, vars) {
+  let out = String(template || '');
+  if (vars) {
+    for (const [k, v] of Object.entries(vars)) {
+      out = out.replaceAll(`{${k}}`, String(v));
+    }
+  }
+  return out;
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+// --- Date & deterministic Daily Contract generator --------------------------
+export function getTodayUtcDateStr(nowDate = new Date()) {
+  const y = nowDate.getUTCFullYear();
+  const m = String(nowDate.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(nowDate.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getYesterdayUtcDateStr(nowDate = new Date()) {
+  const prev = new Date(nowDate.getTime() - 86_400_000);
+  return getTodayUtcDateStr(prev);
+}
+
+export function getAdventYear(nowDate = new Date()) {
+  return nowDate.getUTCFullYear();
+}
+
+export function getAdventDayDateStr(dayNum, year = getAdventYear()) {
+  const d = Math.max(1, Math.min(ADVENT_TOTAL_DAYS, Math.trunc(Number(dayNum) || 1)));
+  return `${year}-12-${String(d).padStart(2, '0')}`;
+}
+
+export function getMaxUnlockableAdventDay(nowDate = new Date()) {
+  const month = nowDate.getUTCMonth() + 1;
+  if (month === 12) {
+    return Math.max(1, Math.min(ADVENT_TOTAL_DAYS, nowDate.getUTCDate()));
+  }
+  // Outside December (e.g., January catch-up or winter archive): all 25 days playable.
+  return ADVENT_TOTAL_DAYS;
+}
+
+export function getTodayAdventDayNum(nowDate = new Date()) {
+  const month = nowDate.getUTCMonth() + 1;
+  const dom = nowDate.getUTCDate();
+  if (month === 12 && dom >= 1 && dom <= ADVENT_TOTAL_DAYS) return dom;
+  return null;
+}
+
+export function hashDateSeed(dateStr) {
+  let h = 2166136261 >>> 0;
+  const str = `RAID-DAILY-${dateStr}`;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return (h === 0 ? 133791 : h) >>> 0;
+}
+
+export function getDailyContract(dateStr = getTodayUtcDateStr(), dayNumOverride = null) {
+  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || '')) ? String(dateStr) : getTodayUtcDateStr();
+  const seed = hashDateSeed(cleanDate);
+  // Deterministic non-repeating class index per day of year
+  const [yr, mo, da] = cleanDate.split('-').map(Number);
+  const dayOrdinal = Math.floor(Date.UTC(yr, mo - 1, da) / 86_400_000);
+  const classIndex = ((dayOrdinal % CLASSES.length) + CLASSES.length) % CLASSES.length;
+  const regionIndex = (((dayOrdinal * 3 + (seed & 3)) % REGION_ROTATION.length) + REGION_ROTATION.length) % REGION_ROTATION.length;
+  const cls = CLASSES[classIndex] || CLASSES[0];
+  const region = REGION_ROTATION[regionIndex] || 'earth';
+  const todayStr = getTodayUtcDateStr();
+  const derivedDay = dayNumOverride != null
+    ? Math.max(1, Math.min(ADVENT_TOTAL_DAYS, Number(dayNumOverride)))
+    : (mo === 12 && da >= 1 && da <= ADVENT_TOTAL_DAYS ? da : null);
+  return {
+    date: cleanDate,
+    dayNum: derivedDay,
+    seed,
+    classId: cls.id,
+    region,
+    mode: 'sprint',
+    difficulty: 1,
+    targetTurn: DAILY_SPRINT_TARGET_TURN,
+    goldTurn: DAILY_SPRINT_GOLD_TURN,
+    isToday: cleanDate === todayStr,
+  };
+}
+
+// --- Persistent State: Cosmetics & Advent -----------------------------------
+function defaultCosmeticsState() {
+  return {
+    unlocked: [],
+    equipped: {
+      ribbon: '',
+      frame: '',
+      badge: '',
+      title: '',
+      snow: false,
+    },
+  };
+}
+
+function defaultAdventState() {
+  return {
+    days: {},
+    dailyBest: {},
+  };
+}
+
+export function sanitizeCosmeticsState(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const unlocked = [];
+  const seen = new Set();
+  if (Array.isArray(src.unlocked)) {
+    for (const id of src.unlocked) {
+      if (typeof id === 'string' && ALL_VALID_COSMETIC_IDS.has(id) && !seen.has(id)) {
+        seen.add(id);
+        unlocked.push(id);
+      }
+    }
+  }
+  const eq = src.equipped && typeof src.equipped === 'object' ? src.equipped : {};
+  const equipped = {
+    ribbon: typeof eq.ribbon === 'string' && seen.has(eq.ribbon) && COSMETIC_RIBBONS[eq.ribbon] ? eq.ribbon : '',
+    frame: typeof eq.frame === 'string' && seen.has(eq.frame) && COSMETIC_FRAMES[eq.frame] ? eq.frame : '',
+    badge: typeof eq.badge === 'string' && seen.has(eq.badge) && COSMETIC_BADGES[eq.badge] ? eq.badge : '',
+    title: typeof eq.title === 'string' && seen.has(eq.title) && COSMETIC_TITLES.includes(eq.title) ? eq.title : '',
+    snow: Boolean(eq.snow && seen.has('snow_garage')),
+  };
+  return { unlocked, equipped };
+}
+
+export function sanitizeAdventState(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const days = {};
+  const rawDays = src.days && typeof src.days === 'object' ? src.days : {};
+  for (let d = 1; d <= ADVENT_TOTAL_DAYS; d++) {
+    const k = String(d);
+    const e = rawDays[k];
+    if (!e || typeof e !== 'object') continue;
+    const bestScore = Math.max(0, Math.min(250_000, Math.trunc(Number(e.bestScore) || 0)));
+    const bestTurn = Math.max(0, Math.min(500, Math.trunc(Number(e.bestTurn) || 0)));
+    const won = Boolean(e.won);
+    const completed = Boolean(e.completed || won || bestTurn >= DAILY_SPRINT_TARGET_TURN);
+    const claimed = Boolean(e.claimed);
+    const claimedAt = claimed ? Math.max(0, Math.trunc(Number(e.claimedAt) || 0)) : 0;
+    const trophyClaimed = Boolean(e.trophyClaimed);
+    if (bestScore || bestTurn || won || completed || claimed || trophyClaimed) {
+      days[k] = { bestScore, bestTurn, won, completed, claimed, claimedAt, trophyClaimed };
+    }
+  }
+  const dailyBest = {};
+  const rawBest = src.dailyBest && typeof src.dailyBest === 'object' ? src.dailyBest : {};
+  for (const [dateKey, val] of Object.entries(rawBest).slice(0, 45)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !val || typeof val !== 'object') continue;
+    dailyBest[dateKey] = {
+      score: Math.max(0, Math.min(250_000, Math.trunc(Number(val.score) || 0))),
+      turn: Math.max(0, Math.min(500, Math.trunc(Number(val.turn) || 0))),
+      won: Boolean(val.won),
+    };
+  }
+  return { days, dailyBest };
+}
+
+export function readCosmeticsState() {
+  try {
+    const raw = profileStorage.getItem(COSMETICS_STORAGE_KEY);
+    return raw ? sanitizeCosmeticsState(JSON.parse(raw)) : defaultCosmeticsState();
+  } catch (e) {
+    return defaultCosmeticsState();
+  }
+}
+
+export function writeCosmeticsState(state, { sync = true } = {}) {
+  const clean = sanitizeCosmeticsState(state);
+  try { profileStorage.setItem(COSMETICS_STORAGE_KEY, JSON.stringify(clean)); } catch (e) {}
+  applyCosmeticsToDom(clean);
+  if (sync) HOOKS.syncCloud?.();
+  return clean;
+}
+
+export function readAdventState() {
+  try {
+    const raw = profileStorage.getItem(ADVENT_STORAGE_KEY);
+    return raw ? sanitizeAdventState(JSON.parse(raw)) : defaultAdventState();
+  } catch (e) {
+    return defaultAdventState();
+  }
+}
+
+export function writeAdventState(state, { sync = true } = {}) {
+  const clean = sanitizeAdventState(state);
+  try { profileStorage.setItem(ADVENT_STORAGE_KEY, JSON.stringify(clean)); } catch (e) {}
+  updateAdventGarageBadge();
+  if (sync) HOOKS.syncCloud?.();
+  return clean;
+}
+
+export function mergeCloudCosmeticsAndAdvent(remoteCosmetics, remoteAdvent) {
+  let changed = false;
+  if (remoteCosmetics && typeof remoteCosmetics === 'object') {
+    const local = readCosmeticsState();
+    const remote = sanitizeCosmeticsState(remoteCosmetics);
+    const mergedUnlocked = Array.from(new Set([...local.unlocked, ...remote.unlocked]));
+    if (mergedUnlocked.length > local.unlocked.length) changed = true;
+    const mergedEq = { ...local.equipped };
+    for (const slot of ['ribbon', 'frame', 'badge', 'title']) {
+      if (!mergedEq[slot] && remote.equipped[slot]) {
+        mergedEq[slot] = remote.equipped[slot];
+        changed = true;
+      }
+    }
+    if (!mergedEq.snow && remote.equipped.snow && mergedUnlocked.includes('snow_garage')) {
+      mergedEq.snow = true;
+      changed = true;
+    }
+    if (changed) writeCosmeticsState({ unlocked: mergedUnlocked, equipped: mergedEq }, { sync: false });
+  }
+  if (remoteAdvent && typeof remoteAdvent === 'object') {
+    const local = readAdventState();
+    const remote = sanitizeAdventState(remoteAdvent);
+    let advChanged = false;
+    const days = { ...local.days };
+    for (let d = 1; d <= ADVENT_TOTAL_DAYS; d++) {
+      const k = String(d);
+      const r = remote.days[k];
+      if (!r) continue;
+      const l = days[k] || { bestScore: 0, bestTurn: 0, won: false, completed: false, claimed: false, claimedAt: 0, trophyClaimed: false };
+      const next = {
+        bestScore: Math.max(l.bestScore, r.bestScore),
+        bestTurn: Math.max(l.bestTurn, r.bestTurn),
+        won: Boolean(l.won || r.won),
+        completed: Boolean(l.completed || r.completed || l.won || r.won),
+        claimed: Boolean(l.claimed || r.claimed),
+        claimedAt: l.claimedAt && r.claimedAt ? Math.min(l.claimedAt, r.claimedAt) : (l.claimedAt || r.claimedAt || 0),
+        trophyClaimed: Boolean(l.trophyClaimed || r.trophyClaimed),
+      };
+      if (JSON.stringify(next) !== JSON.stringify(l)) {
+        days[k] = next;
+        advChanged = true;
+      }
+    }
+    const dailyBest = { ...local.dailyBest };
+    for (const [dk, rv] of Object.entries(remote.dailyBest)) {
+      const lv = dailyBest[dk];
+      if (!lv || rv.score > lv.score || (rv.score === lv.score && rv.turn > lv.turn) || (rv.won && !lv.won)) {
+        dailyBest[dk] = {
+          score: Math.max(rv.score, lv ? lv.score : 0),
+          turn: Math.max(rv.turn, lv ? lv.turn : 0),
+          won: Boolean(rv.won || (lv ? lv.won : false)),
+        };
+        advChanged = true;
+      }
+    }
+    if (advChanged) {
+      writeAdventState({ days, dailyBest }, { sync: false });
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+// --- Cosmetic Accessors for Combat Canvas, CSS, Leaderboards & Radio --------
+export function getEquippedRibbonPalette() {
+  const cos = readCosmeticsState();
+  const id = cos.equipped.ribbon;
+  return id && COSMETIC_RIBBONS[id] ? COSMETIC_RIBBONS[id].colors : null;
+}
+
+export function getCosmeticBadgeGlyph(badgeId) {
+  return badgeId && COSMETIC_BADGES[badgeId] ? COSMETIC_BADGES[badgeId].glyph : '';
+}
+
+export function getCosmeticTitleLabel(titleId) {
+  if (!titleId || !COSMETIC_TITLES.includes(titleId)) return '';
+  const dict = adventDict();
+  return dict?.titles?.[titleId] || ADVENT_RU.titles[titleId] || '';
+}
+
+export function getEquippedTitleLabel() {
+  return getCosmeticTitleLabel(readCosmeticsState().equipped.title);
+}
+
+export function isGarageSnowEnabled() {
+  const cos = readCosmeticsState();
+  return Boolean(cos.equipped.snow && cos.unlocked.includes('snow_garage'));
+}
+
+export function applyCosmeticsToDom(state = readCosmeticsState()) {
+  const root = document.documentElement;
+  if (!root) return;
+  if (state.equipped.frame && COSMETIC_FRAMES[state.equipped.frame]) {
+    root.dataset.cosmeticFrame = state.equipped.frame;
+  } else {
+    delete root.dataset.cosmeticFrame;
+  }
+  syncGarageSnow();
+}
+
+export function equipCosmetic(slot, id) {
+  const cos = readCosmeticsState();
+  if (slot === 'snow') {
+    if (!cos.unlocked.includes('snow_garage')) return false;
+    cos.equipped.snow = Boolean(id);
+    writeCosmeticsState(cos);
+    return true;
+  }
+  if (!['ribbon', 'frame', 'badge', 'title'].includes(slot)) return false;
+  if (id && !cos.unlocked.includes(id)) return false;
+  cos.equipped[slot] = id || '';
+  writeCosmeticsState(cos);
+  return true;
+}
+
+// --- Lightweight Garage Snowfall (only on Garage screen, auto-pauses in combat) -
+const SNOW = { raf: 0, flakes: [], w: 0, h: 0, lastTs: 0, running: false };
+
+export function stopGarageSnow() {
+  const wasDrawn = SNOW.running || SNOW.w > 0;
+  SNOW.running = false;
+  if (SNOW.raf) {
+    cancelAnimationFrame(SNOW.raf);
+    SNOW.raf = 0;
+  }
+  const canvas = el('garage-snow-canvas');
+  if (canvas) {
+    canvas.hidden = true;
+    if (wasDrawn) {
+      const ctx = canvas.getContext?.('2d');
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+}
+
+export function syncGarageSnow() {
+  const picker = el('class-picker');
+  const canvas = el('garage-snow-canvas');
+  const active = Boolean(
+    canvas && picker && picker.classList.contains('show')
+    && !picker.classList.contains('region-mode-open')
+    && !document.hidden
+    && isGarageSnowEnabled()
+  );
+  if (!active) {
+    if (SNOW.running || SNOW.w > 0 || (canvas && !canvas.hidden)) stopGarageSnow();
+    return;
+  }
+  canvas.hidden = false;
+  if (SNOW.running) return;
+  const ctx = canvas.getContext?.('2d');
+  if (!ctx) return;
+  SNOW.running = true;
+  SNOW.lastTs = 0;
+
+  const ensureSize = () => {
+    const rect = picker.getBoundingClientRect?.();
+    const w = Math.max(1, Math.round(rect?.width || window.innerWidth || 360));
+    const h = Math.max(1, Math.round(rect?.height || window.innerHeight || 640));
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    if (SNOW.w !== w || SNOW.h !== h) {
+      SNOW.w = w; SNOW.h = h;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      SNOW.flakes = Array.from({ length: 28 }, (_, i) => ({
+        x: ((i * 73.1 + 19) % 100) * 0.01 * w,
+        y: ((i * 41.7 + 7) % 100) * 0.01 * h,
+        r: 1.1 + (i % 4) * 0.55,
+        vy: 14 + (i % 5) * 6.5,
+        vx: -6 + (i % 7) * 2.1,
+        a: 0.28 + (i % 4) * 0.14,
+        phase: i * 0.9,
+      }));
+    }
+  };
+
+  const step = now => {
+    SNOW.raf = 0;
+    if (!SNOW.running || document.hidden || !picker.classList.contains('show') || !isGarageSnowEnabled()) {
+      stopGarageSnow();
+      return;
+    }
+    ensureSize();
+    const dt = SNOW.lastTs ? Math.min(0.06, Math.max(0.008, (now - SNOW.lastTs) / 1000)) : 0.016;
+    SNOW.lastTs = now;
+    ctx.clearRect(0, 0, SNOW.w, SNOW.h);
+    for (const f of SNOW.flakes) {
+      f.y += f.vy * dt;
+      f.x += (f.vx + Math.sin(now * 0.001 + f.phase) * 7) * dt;
+      if (f.y > SNOW.h + 6) { f.y = -6; f.x = (f.x + SNOW.w * 0.37) % SNOW.w; }
+      if (f.x < -8) f.x = SNOW.w + 6;
+      if (f.x > SNOW.w + 8) f.x = -6;
+      ctx.fillStyle = `rgba(226,246,255,${f.a.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    SNOW.raf = requestAnimationFrame(step);
+  };
+  SNOW.raf = requestAnimationFrame(step);
+}
+
+// --- Reward Granting & Daily Run Completion ---------------------------------
+function grantAdventTrophyReward() {
+  const dict = adventDict();
+  const locked = CLASSES.filter(c => c.id !== 'adventurer' && !isClassUnlocked(c.id));
+  if (locked.length) {
+    const pick = locked[Math.floor(Math.random() * locked.length)];
+    unlockClass(pick.id);
+    syncClassAchievements();
+    queueCapsuleReveal(pick.id);
+    HOOKS.refreshGarageCards?.();
+    return fmt(dict.trophyUnlockMsg, { name: pick.name });
+  }
+  const upgradable = CLASSES.filter(c => classLevelOf(c.id) < 10);
+  if (upgradable.length) {
+    const pick = upgradable[Math.floor(Math.random() * upgradable.length)];
+    levelUpClass(pick.id);
+    syncClassAchievements();
+    if (classLevelOf(pick.id) === 5) setStoryEvent('after_lv5');
+    HOOKS.refreshGarageCards?.();
+    return fmt(dict.trophyLevelMsg, { name: pick.name, lv: classLevelOf(pick.id) });
+  }
+  return dict.trophyMaxedMsg;
+}
+
+export function claimAdventDay(dayNum) {
+  const d = Math.trunc(Number(dayNum) || 0);
+  const cfg = ADVENT_DAYS_CONFIG.find(item => item.day === d);
+  if (!cfg) return { ok: false, reason: 'invalid_day' };
+  const adv = readAdventState();
+  const rec = adv.days[String(d)];
+  if (!rec || !rec.completed) return { ok: false, reason: 'not_completed' };
+  if (rec.claimed) return { ok: false, reason: 'already_claimed', cfg };
+
+  const cos = readCosmeticsState();
+  const newlyUnlocked = [];
+  for (const cid of cfg.unlocks) {
+    if (!cos.unlocked.includes(cid)) {
+      cos.unlocked.push(cid);
+      newlyUnlocked.push(cid);
+    }
+  }
+  // Auto-enable snowfall when Day 1 is claimed for the first time (toggleable anytime).
+  if (d === 1 && cos.unlocked.includes('snow_garage')) {
+    cos.equipped.snow = true;
+  }
+  writeCosmeticsState(cos, { sync: false });
+
+  let extraMessage = '';
+  if (cfg.kind === 'trophy' && !rec.trophyClaimed) {
+    extraMessage = grantAdventTrophyReward();
+    rec.trophyClaimed = true;
+  }
+
+  rec.claimed = true;
+  rec.claimedAt = Date.now();
+  adv.days[String(d)] = rec;
+  writeAdventState(adv, { sync: true });
+
+  return {
+    ok: true,
+    day: d,
+    cfg,
+    newlyUnlocked,
+    extraMessage,
+  };
+}
+
+export function onDailyRunFinished(runState) {
+  const contract = runState?.dailyContract;
+  if (!contract) return null;
+  const score = Math.max(0, Math.trunc(Number(runState.score) || 0));
+  const turn = Math.max(1, Math.trunc(Number(runState.turn) || 1));
+  const kills = Math.max(0, Math.trunc(Number(runState.skullsKilled) || 0));
+  const won = Boolean(runState.won);
+  const completed = Boolean(won || turn >= DAILY_SPRINT_TARGET_TURN);
+
+  const adv = readAdventState();
+  const prevBest = adv.dailyBest[contract.date] || { score: 0, turn: 0, won: false };
+  const isNewLocalBest = score > prevBest.score || (score === prevBest.score && turn > prevBest.turn);
+  adv.dailyBest[contract.date] = {
+    score: Math.max(prevBest.score, score),
+    turn: Math.max(prevBest.turn, turn),
+    won: Boolean(prevBest.won || won),
+  };
+
+  let dayNum = contract.dayNum;
+  let becameClaimable = false;
+  if (dayNum && dayNum >= 1 && dayNum <= ADVENT_TOTAL_DAYS) {
+    const dk = String(dayNum);
+    const prev = adv.days[dk] || { bestScore: 0, bestTurn: 0, won: false, completed: false, claimed: false, claimedAt: 0, trophyClaimed: false };
+    const wasCompleted = Boolean(prev.completed);
+    adv.days[dk] = {
+      bestScore: Math.max(prev.bestScore, score),
+      bestTurn: Math.max(prev.bestTurn, turn),
+      won: Boolean(prev.won || won),
+      completed: Boolean(prev.completed || completed),
+      claimed: Boolean(prev.claimed),
+      claimedAt: prev.claimedAt || 0,
+      trophyClaimed: Boolean(prev.trophyClaimed),
+    };
+    becameClaimable = !wasCompleted && completed && !prev.claimed;
+  }
+  writeAdventState(adv, { sync: true });
+
+  // Submit to cloud Daily Leaderboard ONLY for today's contract
+  let cloudPromise = null;
+  if (contract.isToday && typeof HOOKS.submitDailyCloud === 'function') {
+    cloudPromise = HOOKS.submitDailyCloud({
+      daily_date: contract.date,
+      class_id: contract.classId,
+      score,
+      turn,
+      kills,
+      won,
+      finished_at: Date.now(),
+    });
+  }
+
+  return {
+    contract,
+    score,
+    turn,
+    won,
+    completed,
+    becameClaimable,
+    isNewLocalBest,
+    remainingTurns: Math.max(0, DAILY_SPRINT_TARGET_TURN - turn),
+    cloudPromise,
+  };
+}
+
+export function buildGameoverDailyCard(dailyResult) {
+  if (!dailyResult) return null;
+  const dict = adventDict();
+  const { contract, completed, won, remainingTurns, cloudPromise } = dailyResult;
+  const card = document.createElement('div');
+  card.className = 'gameover-daily-card' + (won ? ' is-gold' : completed ? ' is-done' : '');
+  const statusText = won && contract.dayNum
+    ? fmt(dict.gameoverDailyGold, { day: contract.dayNum })
+    : completed && contract.dayNum
+      ? fmt(dict.gameoverDailyDone, { day: contract.dayNum })
+      : fmt(dict.gameoverDailyNeedMore, { left: remainingTurns });
+
+  card.innerHTML = `
+    <div class="gdc-head"><strong>❄️ ${escapeHtml(fmt(dict.gameoverDailyTitle, { date: contract.date }))}</strong><span class="gdc-rank" hidden></span></div>
+    <p class="gdc-text">${escapeHtml(statusText)}</p>
+    <button type="button" class="btn secondary gdc-open-btn">${escapeHtml(dict.gameoverDailyOpenBtn)}</button>
+  `;
+  card.querySelector('.gdc-open-btn')?.addEventListener('click', () => {
+    openAdventModal('contract', contract.dayNum || undefined);
+  });
+  if (cloudPromise && typeof cloudPromise.then === 'function') {
+    void cloudPromise.then(res => {
+      if (res && res.ok && res.rank) {
+        const badge = card.querySelector('.gdc-rank');
+        if (badge) {
+          badge.hidden = false;
+          badge.textContent = fmt(dict.gameoverDailyRank, { rank: res.rank, total: res.total_players || res.rank });
+        }
+      }
+    }).catch(() => {});
+  }
+  return card;
+}
+
+// --- Garage Badge Dot -------------------------------------------------------
+export function hasAdventAttention() {
+  const adv = readAdventState();
+  const maxDay = getMaxUnlockableAdventDay();
+  for (let d = 1; d <= maxDay; d++) {
+    const rec = adv.days[String(d)];
+    if (rec && rec.completed && !rec.claimed) return true;
+  }
+  const todayDay = getTodayAdventDayNum();
+  if (todayDay) {
+    const rec = adv.days[String(todayDay)];
+    if (!rec || !rec.completed) return true;
+  } else {
+    const today = getTodayUtcDateStr();
+    if (!adv.dailyBest[today]) return true;
+  }
+  return false;
+}
+
+export function updateAdventGarageBadge() {
+  const btn = el('picker-advent');
+  if (!btn) return;
+  const dot = btn.querySelector('.advent-dot');
+  const attention = hasAdventAttention();
+  btn.classList.toggle('has-attention', attention);
+  if (dot) dot.hidden = !attention;
+}
+
+// --- Modal UI: Tabs (Advent + Contract / Daily Top / Wardrobe) --------------
+function renderRewardBanner(claimRes) {
+  const banner = el('advent-reward-banner');
+  if (!banner) return;
+  if (!claimRes || !claimRes.ok) {
+    banner.hidden = true;
+    banner.innerHTML = '';
+    return;
+  }
+  const dict = adventDict();
+  const dayInfo = dict.days?.[claimRes.day] || ADVENT_RU.days[claimRes.day];
+  const equippable = claimRes.cfg.unlocks.find(id =>
+    COSMETIC_RIBBONS[id] || COSMETIC_FRAMES[id] || COSMETIC_BADGES[id] || COSMETIC_TITLES.includes(id)
+  );
+  banner.hidden = false;
+  banner.innerHTML = `
+    <div class="arb-head">
+      <span>${claimRes.cfg.icon} <strong>${escapeHtml(fmt(dict.rewardPopupTitle, { day: claimRes.day }))}: ${escapeHtml(dayInfo?.title || '')}</strong></span>
+    </div>
+    <p class="arb-note">${escapeHtml(dayInfo?.note || '')}</p>
+    ${claimRes.extraMessage ? `<p class="arb-extra">🎁 ${escapeHtml(claimRes.extraMessage)}</p>` : ''}
+    <div class="arb-actions">
+      ${equippable ? `<button type="button" class="btn arb-equip-btn">${escapeHtml(dict.rewardPopupEquip)}</button>` : ''}
+      <button type="button" class="btn secondary arb-ok-btn">${escapeHtml(dict.rewardPopupOk)}</button>
+    </div>
+  `;
+  banner.querySelector('.arb-equip-btn')?.addEventListener('click', () => {
+    for (const cid of claimRes.cfg.unlocks) {
+      if (COSMETIC_RIBBONS[cid]) equipCosmetic('ribbon', cid);
+      else if (COSMETIC_FRAMES[cid]) equipCosmetic('frame', cid);
+      else if (COSMETIC_BADGES[cid]) equipCosmetic('badge', cid);
+      else if (COSMETIC_TITLES.includes(cid)) equipCosmetic('title', cid);
+    }
+    banner.hidden = true;
+    renderAdventModal();
+    if (claimRes.cfg.kind === 'trophy') maybeShowCapsuleReveal();
+  });
+  banner.querySelector('.arb-ok-btn')?.addEventListener('click', () => {
+    banner.hidden = true;
+    if (claimRes.cfg.kind === 'trophy') {
+      closeAdventModal();
+      maybeShowCapsuleReveal();
+    }
+  });
+}
+
+function renderContractTab(body) {
+  const dict = adventDict();
+  const adv = readAdventState();
+  const maxDay = getMaxUnlockableAdventDay();
+  const todayDay = getTodayAdventDayNum();
+  const selDay = Math.max(1, Math.min(ADVENT_TOTAL_DAYS, ADVENT_SELECTED_DAY || todayDay || 1));
+  ADVENT_SELECTED_DAY = selDay;
+
+  const isSelectedTodayContract = todayDay === selDay;
+  const contractDate = isSelectedTodayContract
+    ? getTodayUtcDateStr()
+    : getAdventDayDateStr(selDay, getAdventYear());
+  const contract = getDailyContract(contractDate, selDay);
+  const cls = CLASS_BY_ID[contract.classId] || CLASS_BY_ID.adventurer;
+  const headSrc = CLASS_HEAD_ART[contract.classId] || CLASS_HEAD_ART.adventurer;
+  const regName = RAID_REGIONS[contract.region]?.name || contract.region;
+  const dayRec = adv.days[String(selDay)] || null;
+  const dayCfg = ADVENT_DAYS_CONFIG[selDay - 1];
+  const dayInfo = dict.days?.[selDay] || ADVENT_RU.days[selDay];
+  const isFuture = selDay > maxDay;
+  const isLoaned = !isClassUnlocked(contract.classId);
+  const loc = langLocale();
+
+  const card = document.createElement('section');
+  card.className = 'advent-hero-card';
+  const titleStr = isSelectedTodayContract
+    ? fmt(dict.contractTodayTitle, { date: contract.date })
+    : fmt(dict.contractDayTitle, { day: selDay, date: contract.date });
+
+  let bestLineHtml = `<p class="ahc-best">${escapeHtml(dict.contractNoAttempts)}</p>`;
+  if (dayRec && dayRec.bestTurn > 0) {
+    bestLineHtml = `<p class="ahc-best">${escapeHtml(fmt(dict.contractBestLine, {
+      score: Number(dayRec.bestScore || 0).toLocaleString(loc),
+      turn: dayRec.bestTurn,
+    }))}${dayRec.won ? ' ★' : ''}</p>`;
+  }
+
+  let ctaHtml = '';
+  if (isFuture) {
+    ctaHtml = `<div class="ahc-future-lock">🔒 ${escapeHtml(fmt(dict.adventFutureLocked, { day: selDay }))}</div>`;
+  } else if (dayRec && dayRec.completed && !dayRec.claimed) {
+    ctaHtml = `
+      <div class="ahc-btn-row">
+        <button type="button" class="btn ahc-claim-btn" id="advent-claim-btn">🎁 ${escapeHtml(fmt(dict.contractClaimBtn, { day: selDay }))}</button>
+        <button type="button" class="btn secondary ahc-play-btn" id="advent-play-btn">${escapeHtml(dict.contractReplayBtn)}</button>
+      </div>`;
+  } else {
+    ctaHtml = `
+      <div class="ahc-btn-row">
+        <button type="button" class="btn ahc-play-btn" id="advent-play-btn">⚔️ ${escapeHtml(dayRec?.claimed ? dict.contractReplayBtn : dict.contractLaunchBtn)}</button>
+        ${dayRec?.claimed ? `<span class="ahc-claimed-pill">✓ ${escapeHtml(dict.contractClaimedTag)}</span>` : ''}
+      </div>`;
+  }
+
+  card.innerHTML = `
+    <div class="ahc-top">
+      <img class="ahc-mech-img" src="${headSrc}" alt="">
+      <div class="ahc-meta">
+        <span class="ahc-badge">❄️ ${escapeHtml(dict.contractBadge)}</span>
+        <h4>${escapeHtml(titleStr)}</h4>
+        <div class="ahc-specs">
+          <span>${escapeHtml(cls.name)}</span>
+          <span>·</span>
+          <span>${escapeHtml(regName)}</span>
+          <span>·</span>
+          <span>#${contract.seed.toString(16).slice(0, 6).toUpperCase()}</span>
+        </div>
+        ${isLoaned ? `<div class="ahc-loan">✨ ${escapeHtml(dict.contractLoanTag)}</div>` : ''}
+      </div>
+    </div>
+    <div class="ahc-reward-preview">
+      <span class="ahc-rew-ico">${dayCfg.icon}</span>
+      <div>
+        <strong>${escapeHtml(dayInfo?.title || '')}</strong>
+        ${dayRec?.claimed ? `<p class="ahc-lore-read">${escapeHtml(dayInfo?.note || '')}</p>` : `<p class="ahc-rule">${escapeHtml(dict.contractRule)}</p>`}
+      </div>
+    </div>
+    ${bestLineHtml}
+    ${ctaHtml}
+  `;
+  body.appendChild(card);
+
+  card.querySelector('#advent-play-btn')?.addEventListener('click', () => {
+    closeAdventModal();
+    HOOKS.startDailyGame?.(contract);
+  });
+  card.querySelector('#advent-claim-btn')?.addEventListener('click', () => {
+    const res = claimAdventDay(selDay);
+    if (res.ok) {
+      renderRewardBanner(res);
+      renderAdventModal();
+    }
+  });
+
+  // 25-day Advent Calendar grid
+  const claimedCount = Object.values(adv.days).filter(r => r && r.claimed).length;
+  const gridHead = document.createElement('div');
+  gridHead.className = 'advent-grid-head';
+  gridHead.innerHTML = `<h4>${escapeHtml(fmt(dict.adventGridTitle, { claimed: claimedCount, total: ADVENT_TOTAL_DAYS }))}</h4><p>${escapeHtml(dict.adventGridHint)}</p>`;
+  body.appendChild(gridHead);
+
+  const grid = document.createElement('div');
+  grid.className = 'advent-grid';
+  for (const cfg of ADVENT_DAYS_CONFIG) {
+    const rec = adv.days[String(cfg.day)];
+    const future = cfg.day > maxDay;
+    const claimed = Boolean(rec && rec.claimed);
+    const claimable = Boolean(rec && rec.completed && !rec.claimed);
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = 'advent-cell'
+      + (cfg.day === selDay ? ' is-selected' : '')
+      + (future ? ' is-future' : '')
+      + (claimed ? ' is-claimed' : '')
+      + (claimable ? ' is-claimable' : '')
+      + (rec?.won ? ' is-gold' : '')
+      + (cfg.day === todayDay ? ' is-today' : '');
+    cell.dataset.day = String(cfg.day);
+    cell.innerHTML = `
+      <span class="ac-num">${cfg.day}</span>
+      <span class="ac-ico">${future ? '🔒' : claimable ? '🎁' : cfg.icon}</span>
+      ${rec?.won ? '<span class="ac-star" aria-hidden="true">★</span>' : claimed ? '<span class="ac-check" aria-hidden="true">✓</span>' : ''}
+    `;
+    cell.addEventListener('click', () => {
+      ADVENT_SELECTED_DAY = cfg.day;
+      renderAdventModal();
+    });
+    grid.appendChild(cell);
+  }
+  body.appendChild(grid);
+}
+
+function renderDailyTopTab(body) {
+  const dict = adventDict();
+  const targetDate = DAILY_TOP_DATE_MODE === 'yesterday' ? getYesterdayUtcDateStr() : getTodayUtcDateStr();
+  const contract = getDailyContract(targetDate);
+  const cls = CLASS_BY_ID[contract.classId] || CLASS_BY_ID.adventurer;
+
+  const bar = document.createElement('div');
+  bar.className = 'daily-top-bar';
+  bar.innerHTML = `
+    <div class="dtb-switch">
+      <button type="button" class="btn secondary dtb-btn${DAILY_TOP_DATE_MODE === 'today' ? ' is-active' : ''}" data-mode="today">${escapeHtml(dict.dailyTopTodayBtn)}</button>
+      <button type="button" class="btn secondary dtb-btn${DAILY_TOP_DATE_MODE === 'yesterday' ? ' is-active' : ''}" data-mode="yesterday">${escapeHtml(dict.dailyTopYesterdayBtn)}</button>
+    </div>
+    <span class="dtb-meta">${escapeHtml(targetDate)} · ${escapeHtml(cls.name)}</span>
+  `;
+  bar.querySelectorAll('.dtb-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      DAILY_TOP_DATE_MODE = btn.dataset.mode === 'yesterday' ? 'yesterday' : 'today';
+      renderAdventModal();
+    });
+  });
+  body.appendChild(bar);
+
+  const listWrap = document.createElement('div');
+  listWrap.className = 'daily-top-list';
+  body.appendChild(listWrap);
+
+  if (typeof HOOKS.fetchDailyLeaderboard !== 'function') {
+    listWrap.innerHTML = `<div class="lb-state"><p>${escapeHtml(dict.dailyTopOffline)}</p></div>`;
+    return;
+  }
+
+  listWrap.innerHTML = `<div class="lb-state"><p>${escapeHtml(dict.dailyTopLoading)}</p></div>`;
+  const seq = ++DAILY_TOP_REQ_SEQ;
+  void HOOKS.fetchDailyLeaderboard(targetDate).then(res => {
+    if (seq !== DAILY_TOP_REQ_SEQ || !ADVENT_OPEN || ADVENT_TAB !== 'daily_top') return;
+    if (!res || !res.ok) {
+      listWrap.innerHTML = `<div class="lb-state"><p>${escapeHtml(res?.error === 'no_cloud' ? dict.dailyTopOffline : dict.dailyTopError)}</p></div>`;
+      return;
+    }
+    const entries = Array.isArray(res.entries) ? res.entries : [];
+    const loc = langLocale();
+    const ptsWord = tx('очк.', 'lbPts');
+    listWrap.innerHTML = '';
+    if (res.me) {
+      const meBanner = document.createElement('div');
+      meBanner.className = 'lb-me-banner';
+      meBanner.innerHTML = `<span>${tx('Твоё место: <strong>#{rank}</strong> <small>из {total}</small>', 'lbYourRank', { rank: res.me.rank, total: res.total_players })}</span><span><strong>${Number(res.me.score || 0).toLocaleString(loc)}</strong> ${ptsWord}</span>`;
+      listWrap.appendChild(meBanner);
+    }
+    if (!entries.length) {
+      listWrap.innerHTML += `<div class="history-empty"><span class="history-empty-ico" aria-hidden="true">❄️</span><p>${escapeHtml(dict.dailyTopEmpty)}</p></div>`;
+      return;
+    }
+    for (const entry of entries) {
+      const rank = Number(entry.rank || 0);
+      const rowCls = CLASS_BY_ID[entry.class_id] || CLASS_BY_ID.adventurer;
+      const headSrc = CLASS_HEAD_ART[entry.class_id] || CLASS_HEAD_ART.adventurer;
+      const badgeGlyph = getCosmeticBadgeGlyph(entry.badge);
+      const titleLbl = getCosmeticTitleLabel(entry.title);
+      const card = document.createElement('article');
+      card.className = 'history-record history-run-card lb-row' + (entry.is_me ? ' is-me' : '');
+      card.innerHTML = `
+        <div class="hr-top">
+          <span class="hr-rank${rank >= 1 && rank <= 3 ? ` rank-${rank}` : ''}">${rank}</span>
+          <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy">
+          <div class="hr-title-col">
+            <div class="hr-name-row">
+              ${badgeGlyph ? `<span class="lb-cos-badge" aria-hidden="true">${badgeGlyph}</span>` : ''}
+              <h4>${escapeHtml(entry.display_name || tx('Пилот', 'lbDefaultPilot'))}</h4>
+              ${entry.is_me ? `<span class="lb-you-tag">${tx('Ты', 'lbYou')}</span>` : ''}
+              ${entry.won ? `<span class="hr-tag hr-tag-win">★ 100</span>` : ''}
+            </div>
+            ${titleLbl ? `<div class="lb-cos-title">«${escapeHtml(titleLbl)}»</div>` : ''}
+            <div class="hr-meta">${escapeHtml(rowCls.name)} · ${tx('Ход {turn}', 'dailyTopTurn', { turn: Number(entry.turn || 1) })}</div>
+          </div>
+          <div class="hr-score"><strong>${Number(entry.score || 0).toLocaleString(loc)}</strong><span>${ptsWord}</span></div>
+        </div>
+      `;
+      listWrap.appendChild(card);
+    }
+  });
+}
+
+function findDayForCosmetic(cid) {
+  const cfg = ADVENT_DAYS_CONFIG.find(d => d.unlocks.includes(cid));
+  return cfg ? cfg.day : 1;
+}
+
+function renderWardrobeTab(body) {
+  const dict = adventDict();
+  const cos = readCosmeticsState();
+  const unlockedSet = new Set(cos.unlocked);
+
+  const intro = document.createElement('p');
+  intro.className = 'wardrobe-intro';
+  intro.textContent = dict.wardrobeIntro;
+  body.appendChild(intro);
+
+  // 1. Garage Snow toggle
+  const snowUnlocked = unlockedSet.has('snow_garage');
+  const snowCard = document.createElement('div');
+  snowCard.className = 'wardrobe-section wardrobe-snow-card';
+  snowCard.innerHTML = `
+    <h4>❄️ ${escapeHtml(dict.wardrobeSnowSection)}</h4>
+    <label class="wardrobe-toggle-row${snowUnlocked ? '' : ' is-locked'}">
+      <input type="checkbox" id="wardrobe-snow-toggle" ${cos.equipped.snow ? 'checked' : ''} ${snowUnlocked ? '' : 'disabled'}>
+      <div>
+        <strong>${escapeHtml(dict.wardrobeSnowLabel)}</strong>
+        <small>${escapeHtml(snowUnlocked ? dict.wardrobeSnowHint : dict.wardrobeSnowLocked)}</small>
+      </div>
+    </label>
+  `;
+  snowCard.querySelector('#wardrobe-snow-toggle')?.addEventListener('change', e => {
+    equipCosmetic('snow', Boolean(e.target.checked));
+  });
+  body.appendChild(snowCard);
+
+  // Helper to render slot chips
+  const renderSlotSection = (title, slot, items) => {
+    const sec = document.createElement('div');
+    sec.className = 'wardrobe-section';
+    sec.innerHTML = `<h4>${escapeHtml(title)}</h4><div class="wardrobe-grid"></div>`;
+    const grid = sec.querySelector('.wardrobe-grid');
+
+    const addOption = ({ id, label, swatch, glyph, locked, dayNum }) => {
+      const active = cos.equipped[slot] === id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'wardrobe-item' + (active ? ' is-equipped' : '') + (locked ? ' is-locked' : '');
+      btn.disabled = locked;
+      btn.innerHTML = `
+        ${swatch ? `<span class="wi-swatch" style="background:${swatch}"></span>` : ''}
+        ${glyph ? `<span class="wi-glyph">${glyph}</span>` : ''}
+        <span class="wi-name">${escapeHtml(label)}</span>
+        <span class="wi-state">${escapeHtml(locked ? fmt(dict.wardrobeLockedDay, { day: dayNum }) : active ? dict.wardrobeEquipped : dict.wardrobeEquip)}</span>
+      `;
+      if (!locked) {
+        btn.addEventListener('click', () => {
+          equipCosmetic(slot, id);
+          renderAdventModal();
+        });
+      }
+      grid.appendChild(btn);
+    };
+
+    addOption({
+      id: '',
+      label: dict.wardrobeDefault,
+      swatch: slot === 'ribbon' ? 'linear-gradient(90deg,#6eeaff,#ffd660,#d482ff)' : slot === 'frame' ? 'linear-gradient(135deg,#7d8259,#2b4144)' : '',
+      glyph: slot === 'badge' ? '—' : '',
+      locked: false,
+      dayNum: 0,
+    });
+    for (const item of items) addOption(item);
+    body.appendChild(sec);
+  };
+
+  renderSlotSection(`✨ ${dict.wardrobeRibbonSection}`, 'ribbon', Object.values(COSMETIC_RIBBONS).map(r => ({
+    id: r.id,
+    label: dict.ribbons?.[r.id] || r.id,
+    swatch: r.swatch,
+    locked: !unlockedSet.has(r.id),
+    dayNum: findDayForCosmetic(r.id),
+  })));
+
+  renderSlotSection(`🖼️ ${dict.wardrobeFrameSection}`, 'frame', Object.values(COSMETIC_FRAMES).map(f => ({
+    id: f.id,
+    label: dict.frames?.[f.id] || f.id,
+    swatch: f.swatch,
+    locked: !unlockedSet.has(f.id),
+    dayNum: findDayForCosmetic(f.id),
+  })));
+
+  renderSlotSection(`🏅 ${dict.wardrobeBadgeSection}`, 'badge', Object.values(COSMETIC_BADGES).map(b => ({
+    id: b.id,
+    label: dict.badges?.[b.id] || b.id,
+    glyph: b.glyph,
+    locked: !unlockedSet.has(b.id),
+    dayNum: findDayForCosmetic(b.id),
+  })));
+
+  renderSlotSection(`🏷️ ${dict.wardrobeTitleSection}`, 'title', COSMETIC_TITLES.map(tid => ({
+    id: tid,
+    label: dict.titles?.[tid] || tid,
+    locked: !unlockedSet.has(tid),
+    dayNum: findDayForCosmetic(tid),
+  })));
+}
+
+export function renderAdventModal() {
+  const modal = el('advent-modal');
+  const body = el('advent-body');
+  if (!modal || !body) return;
+  const dict = adventDict();
+  const titleEl = el('advent-modal-title');
+  if (titleEl) titleEl.textContent = dict.modalTitle;
+
+  const tabs = [
+    ['contract', dict.tabContract],
+    ['daily_top', dict.tabDailyTop],
+    ['wardrobe', dict.tabWardrobe],
+  ];
+  modal.querySelectorAll('.advent-tab').forEach(btn => {
+    const id = btn.dataset.tab;
+    const pair = tabs.find(t => t[0] === id);
+    if (pair) btn.textContent = pair[1];
+    btn.classList.toggle('is-active', id === ADVENT_TAB);
+    btn.setAttribute('aria-selected', id === ADVENT_TAB ? 'true' : 'false');
+  });
+
+  body.innerHTML = '';
+  if (ADVENT_TAB === 'daily_top') renderDailyTopTab(body);
+  else if (ADVENT_TAB === 'wardrobe') renderWardrobeTab(body);
+  else renderContractTab(body);
+}
+
+export function openAdventModal(tab = 'contract', dayNum = undefined) {
+  const modal = el('advent-modal');
+  if (!modal) return false;
+  ADVENT_TAB = ['contract', 'daily_top', 'wardrobe'].includes(tab) ? tab : 'contract';
+  if (dayNum != null) {
+    ADVENT_SELECTED_DAY = Math.max(1, Math.min(ADVENT_TOTAL_DAYS, Number(dayNum) || 1));
+  } else {
+    const adv = readAdventState();
+    const maxDay = getMaxUnlockableAdventDay();
+    // Prefer first claimable day, else today's day, else maxDay
+    let pick = getTodayAdventDayNum() || maxDay;
+    for (let d = 1; d <= maxDay; d++) {
+      const rec = adv.days[String(d)];
+      if (rec && rec.completed && !rec.claimed) { pick = d; break; }
+    }
+    ADVENT_SELECTED_DAY = pick;
+  }
+  const banner = el('advent-reward-banner');
+  if (banner) { banner.hidden = true; banner.innerHTML = ''; }
+  ADVENT_OPEN = true;
+  modal.classList.add('show');
+  renderAdventModal();
+  el('advent-close')?.focus?.({ preventScroll: true });
+  return true;
+}
+
+export function closeAdventModal() {
+  const modal = el('advent-modal');
+  if (!ADVENT_OPEN && !modal?.classList.contains('show')) return false;
+  ADVENT_OPEN = false;
+  modal?.classList.remove('show');
+  updateAdventGarageBadge();
+  HOOKS.onClose?.();
+  return true;
+}
+
+export function refreshAdventUiForLanguage() {
+  updateAdventGarageBadge();
+  if (ADVENT_OPEN) renderAdventModal();
+}
+
+export function initAdventCosmetics() {
+  applyCosmeticsToDom();
+  updateAdventGarageBadge();
+
+  el('picker-advent')?.addEventListener('click', () => openAdventModal('contract'));
+  el('advent-close')?.addEventListener('click', () => closeAdventModal());
+  el('advent-modal')?.addEventListener('click', e => {
+    if (e.target === el('advent-modal')) closeAdventModal();
+  });
+  el('advent-modal')?.querySelectorAll('.advent-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      ADVENT_TAB = btn.dataset.tab || 'contract';
+      renderAdventModal();
+    });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && ADVENT_OPEN) {
+      e.preventDefault();
+      closeAdventModal();
+    }
+  });
+  document.addEventListener('visibilitychange', () => syncGarageSnow());
+}

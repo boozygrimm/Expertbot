@@ -603,6 +603,7 @@ export function readRunSlot(mode = null) {
   return !invalidRequested || !!SAVED_RUN;
 }
 export function ownsRunSlot(mode = S?.mode || ACTIVE_SAVE_MODE) {
+  if (S?.dailyContract) return true;
   if (SAVE_CONFLICT) return false;
   const m = normalizeRunMode(mode);
   const key = runSaveKeyForMode(m);
@@ -623,7 +624,7 @@ export function queueRunSave() {
   SAVE_TIMER = setTimeout(() => { SAVE_TIMER = null; saveRun(); }, 0);
 }
 export function saveRun() {
-  if (!S || RESOURCE_BATCH || DRAINING_ARRIVALS || S.resolving && !AFTER_ARRIVALS && !SCHEDULED_STEP && !S.over) return false;
+  if (!S || S.dailyContract || RESOURCE_BATCH || DRAINING_ARRIVALS || S.resolving && !AFTER_ARRIVALS && !SCHEDULED_STEP && !S.over) return false;
   const m = normalizeRunMode(S.mode);
   const key = runSaveKeyForMode(m);
   if (!ownsRunSlot(m)) return false;
