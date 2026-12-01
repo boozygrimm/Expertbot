@@ -2,31 +2,35 @@
 
 Тонкая нативная Android-оболочка (`Kotlin` + `WebViewAssetLoader`) вокруг единой сборки игры (`lunapark-raid-magitech.html` + `raid-manifest.json`).
 
+## Что умеет приложение
+
+- **Полная работа офлайн:** игра, все 216 WebP/MP3 ассетов (включая `intro_music.mp3`) вшиты в APK и хранятся локально. В `MainActivity.kt` реализована поддержка HTTP `Range`-запросов поверх локальных файлов, поэтому музыка и звуки работают без интернета.
+- **Web-OTA без переустановки APK:** `OtaUpdater.kt` в фоне сверяет `raid-manifest.json` по SHA-256 с GitHub Pages, докачивает только изменившиеся файлы и атомарно переключает активную сборку при перезапуске или по баннеру внутри игры. Перевыпуск APK нужен только при правках нативного Kotlin-кода.
+- **Облако и вход через Telegram:** по умолчанию работает гостевой режим (локальный прогресс + чтение общего топа). Кнопка «Войти через Telegram» в настройках запускает deep-link авторизацию через бота (`/api/raid/auth/*`), сохраняет сессию в `SessionStore.kt` и объединяет локальный прогресс с облаком.
+- **Нативная интеграция (`RaidJsBridge.kt`):** аппаратная хаптика (`performWebViewHaptic`), кнопка «Назад» / выход из гаража, встроенная отправка отзывов с вложением (`POST /api/raid/feedback`).
+
 ## Два варианта сборки (flavors)
 
 | Flavor | Назначение | Web-OTA (автоапдейт игры) | Self-update APK | `REQUEST_INSTALL_PACKAGES` |
 |---|---|---|---|---|
-| `direct` | Прямая раздача (4PDA, друзьям) | Да (SHA-256) | Да (GitHub Releases) | Да |
+| `direct` | Прямая раздача (GitHub Releases, 4PDA, друзьям) | Да (SHA-256) | Да (GitHub Releases) | Да |
 | `store` | RuStore | Да (SHA-256) | Нет | Нет |
 
-## Как выпустить подписанный релизный APK (один раз настроить ключ)
+## Структура модулей (`android/app/src/`)
 
-1. На любом компьютере с Java (`keytool`) сгенерируй постоянный релизный ключ (и сохрани резервную копию `.jks` файла — без него Android не разрешит обновлять APK поверх старой версии):
+- `MainActivity.kt` — `WebView` + `WebViewAssetLoader` (с поддержкой `Range`), системный Back, жизненный цикл (`onResume` / `onPause`) и фоновый запуск проверок обновлений.
+- `OtaUpdater.kt` — загрузка и SHA-256 верификация инкрементальных Web-OTA обновлений из `raid-manifest.json`.
+- `SessionStore.kt` — локальное хранение Telegram-сессии и профиля пользователя.
+- `RaidJsBridge.kt` — JS-мост `window.RaidAndroid` (авторизация, хаптика, статус OTA, выход).
+- `direct/.../ApkSelfUpdater.kt` и `store/.../ApkSelfUpdater.kt` — проверка релизов APK на GitHub для `direct` и заглушка для `store`.
+- `android/sync_web_assets.py` — копирует актуальную сборку и ассеты из `raid-manifest.json` в `android/app/src/main/assets/web/`.
 
-```bash
-keytool -genkeypair -v -keystore raid-release.jks -alias raid \
-  -keyalg RSA -keysize 2048 -validity 10000
-base64 -w 0 raid-release.jks > raid-release.jks.b64
-```
+## Выпуск подписанного релизного APK
 
-2. Добавь 4 секрета в **GitHub → Settings → Secrets and variables → Actions**:
-   - `ANDROID_KEYSTORE_BASE64` — содержимое `raid-release.jks.b64`
-   - `ANDROID_KEYSTORE_PASSWORD` — пароль хранилища
-   - `ANDROID_KEY_ALIAS` — `raid`
-   - `ANDROID_KEY_PASSWORD` — пароль ключа (обычно тот же)
+Релизный ключ подписи настроен в секретах GitHub Actions (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Подписанные релизы публикуются в **GitHub Releases** (последний выпуск — `apk-v1.0.2`).
 
-3. Запусти сборку в GitHub Actions:
-   - либо вручную через **Actions → Сборка Android APK (RAID) → Run workflow** (с галочкой `publish_release`),
-   - либо пушем тега `git tag apk-v1.0.0 && git push origin apk-v1.0.0`.
+Чтобы выпустить новую версию APK (после изменений в `android/` и поднятия `versionCode`/`versionName` в `android/app/build.gradle.kts`):
+- либо запусти workflow вручную: **Actions → Сборка Android APK (RAID) → Run workflow** (с флагом `publish_release`),
+- либо запушь тег: `git tag apk-v1.0.X && git push origin apk-v1.0.X`.
 
-Если секреты ещё не заданы, workflow всё равно соберёт оба тестовых `debug` APK и приложит их в артефакты запуска (можно скачать и проверить на телефоне сразу!).
+Если секреты подписи не заданы (например, в форке), workflow соберёт оба тестовых `debug` APK и приложит их в артефакты запуска.
