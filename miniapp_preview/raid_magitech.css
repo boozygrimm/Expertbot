@@ -7730,6 +7730,47 @@ html.mobile-webview .raid-orb {
   border-color: rgba(158, 236, 255, .75);
   color: #ffffff;
 }
+.advent-music-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(140, 224, 255, .28);
+  background: linear-gradient(180deg, rgba(16, 40, 56, .84), rgba(10, 24, 36, .9));
+  color: #d7eef8;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
+}
+.advent-music-bar:active { transform: scale(.985); }
+.advent-music-bar .amb-ico { font-size: 15px; line-height: 1; flex: 0 0 auto; }
+.advent-music-bar .amb-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.advent-music-bar .amb-pill {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid rgba(140, 224, 255, .3);
+  background: rgba(8, 22, 32, .85);
+  color: #a9cbe0;
+}
+.advent-music-bar.is-active {
+  border-color: rgba(255, 222, 134, .75);
+  background: linear-gradient(180deg, rgba(28, 72, 92, .9), rgba(20, 46, 62, .94));
+  box-shadow: 0 0 14px rgba(142, 230, 255, .2);
+  color: #fff6d9;
+}
+.advent-music-bar.is-active .amb-pill {
+  border-color: rgba(255, 226, 146, .75);
+  background: linear-gradient(180deg, rgba(255, 214, 114, .28), rgba(214, 152, 54, .34));
+  color: #fff2be;
+}
 .advent-body {
   flex: 1 1 auto;
   min-height: 0;

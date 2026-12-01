@@ -6,7 +6,7 @@ import { HISTORY_OPEN, HISTORY_STATUS, NEW_RUN_REQUEST, RUN_HISTORY_KEY, RUN_ID,
 import { applyAndroidOtaState, cancelAndroidTelegramLogin, clearFeedbackAttachment, closeFeedbackModal, closeRunHistory, collectLocalActiveRuns, fetchDailyLeaderboard, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, hasCloudAuth, isFeedbackModalOpen, logoutAndroidTelegram, openFeedbackModal, openRunHistory, pollAndroidLoginOnce, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, scheduleCloudProfileSync, setFeedbackAttachmentFile, setFeedbackCategory, startAndroidTelegramLogin, submitDailyRunToCloud, submitInAppFeedback, syncCloudProfileNow, syncFeedbackPlaceholders, triggerAndroidOtaAction } from './cloud_api.js';
 import { TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, chainTypeForCell, clearChain, createNewTile, createTile, effectiveChain, finishOrbAnimations, hasLegalChain, initIdleCoolDown, interiorCells, isAdjacentArrow, isPhylacteryCell, makeSkull, orbReducedMotion, placeNewTiles, renderBoard, renderChainTip, runScore, specialSpawnCount, swordDamage, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
-import { applyChainEffects, initHaptics, initMaterialAudio, updateIntroMusicToggle } from './media_haptics.js';
+import { applyChainEffects, getMusicTheme, hasWinterMusicTrack, initHaptics, initMaterialAudio, setMusicTheme, updateIntroMusicToggle } from './media_haptics.js';
 import { damageHero, endEnemyTurn, enemyPhase, pretzelCrossings, pretzelPoints, processEnemyAttack, resolveChain } from './turn_resolution.js';
 import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, handleAndroidBack, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, renderClassPicker, renderEquipChoices, renderLevelChoices, renderUpgradeChoices, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
@@ -798,6 +798,9 @@ export function init() {
     refreshGarageCards: () => { if (pickerOpen) renderClassPicker(); },
     flash,
     onClose: () => syncGarageSnow(),
+    getMusicTheme,
+    setMusicTheme,
+    hasWinterMusicTrack,
   });
   initAdventCosmetics();
   showClassPicker();
@@ -1205,6 +1208,9 @@ const _RAID_PUBLIC_API = {
   readAdventState,
   claimAdventDay,
   equipCosmetic,
+  getMusicTheme,
+  setMusicTheme,
+  hasWinterMusicTrack,
 };
 
 export function bootRaidApp() {

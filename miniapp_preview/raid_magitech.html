@@ -11,7 +11,7 @@
 </style>
 </head>
 <body>
-<audio id="raid-intro-music" src="__RAID_INTRO_MUSIC__" preload="none" loop aria-hidden="true"></audio>
+<audio id="raid-intro-music" src="__RAID_INTRO_MUSIC__" preload="none" loop data-winter-src="__RAID_WINTER_MUSIC__" aria-hidden="true"></audio>
 <audio id="raid-sword-taken" src="__RAID_SWORDTAKEN__" preload="metadata" aria-hidden="true"></audio>
 <audio id="raid-sword-blade" src="__RAID_SWORDBLADE__" preload="metadata" aria-hidden="true"></audio>
 <audio id="raid-coin-taken" src="__RAID_COINTAKEN__" preload="metadata" aria-hidden="true"></audio>
@@ -484,11 +484,12 @@
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="85"><b>Компактная плашка обновления на Android!</b> Перенесли уведомление о новом обновлении в аккуратный квадратик в нижнем левом углу Гаража поверх интерфейса — больше не прячется под верхними кнопками и не сдвигает экран.</li>
+        <li data-release="86"><b>Зимняя музыкальная тема в Адвенте!</b> Прямо в окне <b>❄️ Адвента</b> (и во вкладке «Облик») появилась кнопка <b>🎵 Зимняя музыка</b> — включает праздничный саундтрек <code>winter_theme.mp3</code> как основную музыку в Гараже и в бою, а переключить обратно можно в один клик.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="85"><b>Компактная плашка обновления на Android!</b> Перенесли уведомление о новом обновлении в аккуратный квадратик в нижнем левом углу Гаража поверх интерфейса — больше не прячется под верхними кнопками и не сдвигает экран.</li>
           <li data-release="84"><b>Зимний Адвент, Контракт дня и Облик (сезонная косметика)!</b> В Гараже появилась кнопка <b>❄️ Адвент</b>: каждый день открывается единый <b>Контракт дня</b> в формате Спринта (100 ходов, общий сид и мех для всех — даже если он ещё закрыт) с отдельным <b>Дневным Топом</b>. Дойди до 50-го хода, чтобы забрать подарок (или пройди 100 ходов за ★): среди 25 наград — отключаемый <b>снегопад в Гараже</b> (День 1!), <b>6 скинов дуги цепочки</b>, <b>4 рамки HUD/Гаража</b>, <b>значки и позывные в общем Топе</b>, <b>3 стазис-капсулы</b> и новогодние байки Деда. Пропущенные дни можно пройти по их сиду.</li>
           <li data-release="83"><b>Исправили заикание и обрыв фоновой музыки + подправили верстку Гаража!</b> Убрали цикл самоперезагрузки саундтрека на Android-смартфонах и перевели музыку на кэширование в памяти без обрывов при долгой игре. Реплики в <b>Рации гаража</b> теперь видны целиком без обрезки, заголовок «Гараж» вернулся в верхнюю строку, а карточки <b>«Продолжить»</b> больше не уползают за край экрана.</li>
           <li data-release="82"><b>Сюжетное обновление — ИИ-координатор, Рация гаража и Бортовой журнал!</b> Добавили вводный брифинг с отставным Наёмником («Дедом»), уникальные сцены вскрытия <b>стазис-капсул</b> для всех 9 спасённых пилотов, живую <b>Рацию гаража</b> с контекстными реакциями и 40+ ироничными байками Деда и пилотов, <b>Бортовой журнал</b> (8 глав Хроники + 10 Досье пилотов), пояснение про симулятор-тренажёр на «Лёгкой» и атмосферные реплики для 4 планов и итогов рейда.</li>
@@ -928,6 +929,11 @@
       <button type="button" class="advent-tab" data-tab="daily_top" role="tab" aria-selected="false">Дневной Топ</button>
       <button type="button" class="advent-tab" data-tab="wardrobe" role="tab" aria-selected="false">Облик</button>
     </div>
+    <button type="button" class="advent-music-bar" id="advent-winter-music-btn" aria-pressed="false">
+      <span class="amb-ico" aria-hidden="true">🎵</span>
+      <span class="amb-label" id="advent-winter-music-label">Зимняя музыка как основная</span>
+      <span class="amb-pill" id="advent-winter-music-pill">Выкл</span>
+    </button>
     <div class="advent-reward-banner" id="advent-reward-banner" hidden></div>
     <div class="advent-body" id="advent-body"></div>
   </div>

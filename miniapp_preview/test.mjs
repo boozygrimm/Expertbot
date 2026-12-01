@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Компактная плашка обновления на Android/);
+  assert.match(current, /Зимняя музыкальная тема в Адвенте/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Компактная плашка обновления на Android/);
   assert.match(archive, /Зимний Адвент, Контракт дня и Облик/);
   assert.match(archive, /Исправили заикание и обрыв фоновой музыки \+ подправили верстку Гаража/);
   assert.match(archive, /Сюжетное обновление — ИИ-координатор, Рация гаража и Бортовой журнал/);
@@ -5992,6 +5993,9 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
   assert.match(html, /id="advent-modal"/);
   assert.match(css, /data-cosmetic-frame="frame_frost"/);
   assert.match(css, /data-cosmetic-frame="frame_solstice_crown"/);
+  assert.match(html, /id="advent-winter-music-btn"/);
+  assert.match(html, /data-winter-src="__RAID_WINTER_MUSIC__"/);
+  assert.ok(en.winterMusicBtnLabel && en.winterMusicOn && en.winterMusicOff, 'winter music toggle strings localized in EN');
 });
 
 
