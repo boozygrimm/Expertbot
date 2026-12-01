@@ -23,6 +23,8 @@ let journalTab = 'chronicle';
 let pendingCapsules = [];
 let lastEvent = null;
 let lastBanterKey = '';
+const recentBanterKeys = [];
+let commsAutoTimer = 0;
 let currentComms = null;
 let storyBooted = false;
 const introShownForProfile = new Set();
@@ -213,43 +215,100 @@ export const STORY_RU = {
     'Босс на поле? Тапни по нему, почитай гадости заранее. Импровизация с Личом плохо кончается.',
     'В «Кренделе» главное — не запутаться в собственных диагоналях. Я один раз так шнурки завязал.',
     'На Спринте не береги навыки на чёрный день — до сотого хода долететь надо бодро.',
+    'Если мех дымится, но едет — это не поломка, это режим повышенной харизмы.',
+    'Замотал левый сервопривод синей изолентой. Теперь держится крепче, чем заводская сварка.',
+    'Попросил ИИ-координатора сварить кофе. Он ответил, что у меня низкий приоритет. Хам железный.',
+    'У нас в ангаре строгое правило: кто сломал чайник, тот чистит портал зубной щёткой.',
+    'Сегодня снилось, что я собрал цепочку на всё поле. Проснулся — а в руке пульт от тельфера.',
+    'Говорят, Лич боится длинных мечей. А по-моему, он просто завидует, что у нас ещё есть колени.',
+    'Кто опять сушил портянки на выхлопе «Авантюриста»? В кабине пахнет как в склепе!',
+    'В Затопленном храме главное — не зевать. Иначе выйдешь с полными сапогами магии и лягушек.',
+    'В Пылающей кузне так жарко, что бутерброд в бардачке сам превращается в гренку.',
+    'Небесный разлом красивый, спору нет. Только сквозняк такой, что у меня кепку в другой план унесло.',
+    'Забытый лес называется забытым, потому что туда все заходят за дровами и забывают, зачем пришли.',
+    'Опять кто-то прикрутил к мечу лишнюю шестерёнку. Зато тикает солидно, как дедушкины часы.',
+    'Если зелье булькает и светится зелёным — не пей его. Кидай во врагов, им полезнее.',
+    'Мой рецепт победы: бери щит покрепче, меч подлиннее и делай вид, что так и задумано.',
+    'Проверил прогноз по планам: местами осадки из гоблинов, к вечеру ожидается босс.',
+    'Надоело объяснять молодёжи: красная лампочка на приборке — это не дискотека, а повод лечиться!',
+    'Слышал, в соседнем секторе мехи на автопилоте ходят. Ну да, прямо в первую же канаву.',
+    'Когда на поле три аптечки подряд, а HP полное — это закон подлости, а не баг портала.',
+    'Снабженец уверяет, что золото не пахнет. Ещё как пахнет — особенно после взрыва Камикадзе.',
+    'Запомни, Координатор: один вовремя нажатый навык экономит три ведра шпаклёвки для брони.',
+    'Если босс смотрит на тебя слишком добро — значит, он уже посчитал твой урон и хихикает.',
+    'Проверил инвентарь: три гайки, полтермоса и инструкция от микроволновки. К рейду готов!',
+    'У «Авантюриста» пробег как до Луны и обратно. Зато характер — как у старого трактора: прёт везде.',
+    'Иногда хочется просто порыбачить. Жаль, в Затопленном храме рыба сама тебя ловит.',
+    'Видишь сломанный щит на поле? Не морщись — иногда и полщита спасает от визита к механику.',
+    'Штурмовик опять спорит с Тактиком, что лучше: кулак или формула. Ставлю на мой гаечный ключ.',
+    'Кто выключил свет в третьем боксе? А, это Проломщик просто встал перед лампочкой.',
+    'Термос держит кипяток с прошлого вторника. Вот бы броню из такой же стали делали!',
+    'Если цепочка сорвалась на последней клетке — не ругайся в рацию. Портал всё слышит и мстит.',
+    'Надо бы подмести ангар… но тогда мы потеряем три редких болта и половину истории гаража.',
   ],
   pilotBanter: {
     barbarian: [
       'Штурмовик: «Щиты придумали те, кто промахивается. Загружай меня в портал — кулаки чешутся.»',
       'Штурмовик: «Дед опять прячет мой топор. Говорит, я им ворота гаража поцарапал. Ну, чуть-чуть.»',
+      'Штурмовик: «План простой: захожу, машу железякой, выхожу с трофеями. Где тут сложная тактика?»',
+      'Штурмовик: «Попытался открыть банку тушёнки топором. Банка сдалась, стол тоже.»',
+      'Штурмовик: «Если враг большой — значит, по нему сложнее промахнуться. Обожаю математику!»',
     ],
     mage: [
       'Тактик: «Расчёт показывает: лишнее мана-зелье эффективнее лишнего пафоса. Проверь мои слоты.»',
       'Тактик: «Да, у меня мало HP. Зато я красиво уклоняюсь… теоретически.»',
+      'Тактик: «Я составил 14-шаговый план боя. Штурмовик порвал его и сказал, что ему хватит одного шага.»',
+      'Тактик: «Элементальные планы нарушают законы термодинамики. Меня это бесит, поэтому я их жгу.»',
+      'Тактик: «Координатор, если вдруг я загорюсь — сначала спасай мои расчёты, потом меня.»',
     ],
     ranger: [
       'Биохимик: «Броня тяжёлая, а стрелы лёгкие. Держим дистанцию — и никто не поцарапает мои колбы.»',
       'Биохимик: «Дед попробовал мой эликсир вместо чая. Теперь чинит „Авантюриста“ вдвое быстрее.»',
+      'Биохимик: «Не трогайте зелёную пробирку в холодильнике! Это не смузи, это кислотный растворитель.»',
+      'Биохимик: «Стрелять издалека — не трусость, а уважение к личному пространству монстров.»',
+      'Биохимик: «Я добавил в мазь от царапин щепотку магии. Царапина зажила, но мех теперь светится в темноте.»',
     ],
     rogue: [
       'Снабженец: «Сломанные щиты? Это не брак, это облегчённая комплектация! Зато монеты сами липнут.»',
       'Снабженец: «Если найдёшь в плане золотой ящик — тащи всё, в гараже разберёмся.»',
+      'Снабженец: «Я не ворую детали у коллег, я провожу внеплановое перераспределение ресурсов.»',
+      'Снабженец: «Дед, клянусь: этот мешок монет сам запрыгнул мне в багажник!»',
+      'Снабженец: «Скидка для своих: два сломанных щита по цене одного целого. Не благодари.»',
     ],
     paladin: [
       'Термит: «Чем раньше вылезут твари, тем раньше закончим смену. Разогревай портал.»',
       'Термит: «Смертные враги? Слышал, они берут выходной, когда видят мой бортовой номер.»',
+      'Термит: «Люблю запах озона по утрам. Пахнет тем, что план скоро станет тише.»',
+      'Термит: «Проверил щит: блестит так, что монстры щурятся. Эффект ослепления в подарок.»',
+      'Термит: «Мелочь лезет раньше графика? Отлично, я не люблю сидеть без дела.»',
     ],
     priest: [
       'Выживальщик: «Проверил аптечку, запасную аптечку и аптечку для аптечки. Можем выходить.»',
       'Выживальщик: «Чужая броня — дело наживное. Главное — самому не развалиться.»',
+      'Выживальщик: «У меня в кабине три литра чая, два пледа и запас бинтов на пол-ангара. Завидуйте.»',
+      'Выживальщик: «Монстр ударил меня на всю силу. Я даже печеньку не уронил.»',
+      'Выживальщик: «Зачем спешить, если можно пережить всех врагов чисто из вредности?»',
     ],
     raider: [
       'Бронник: «Три клетки? Не смеши. Собери мне десятку — вот тогда посмотришь, как надо.»',
       'Бронник: «Короткие цепочки портят карму и статистику. Даёшь размах!»',
+      'Бронник: «Я не жадный, я просто уважаю длинные красивые траектории. Мелочь оставьте стажёрам.»',
+      'Бронник: «Нарисовал на схеме идеальную цепочку на 14 клеток. Дед сказал, это похоже на спагетти.»',
+      'Бронник: «Если палец устал вести цепь — значит, ты наконец-то начал играть правильно.»',
     ],
     warrior: [
       'Проломщик: «Пусть враги будут толще. Дольше звенят, когда по ним бьёшь.»',
       'Проломщик: «Дед сказал не облокачиваться на портал. Портал подвинулся сам, я не виноват.»',
+      'Проломщик: «Дверь в гараж опять узковата. Или я за зиму ещё на два центнера поправился?»',
+      'Проломщик: «Мне не нужна аптечка, пока на броне меньше пяти вмятин. Для стиля!»',
+      'Проломщик: «Снабженец сказал, моя броня стоит как пол-ангара. Значит, я самый ценный сотрудник.»',
     ],
     assassin: [
       'Перехватчик: «Четвёртый навык уже остыл, пока ты читал это сообщение. Полетели!»',
       'Перехватчик: «Эта лишняя единица HP у врагов — личное оскорбление. Зато держит в тонусе.»',
+      'Перехватчик: «Выпил двойной эспрессо из старых запасов Деда. Теперь вижу ходы на два вперёд.»',
+      'Перехватчик: «Если моргнёшь во время моего хода — пропустишь три навыка и кофе-брейк.»',
+      'Перехватчик: «Оставил монстру 1 HP чисто чтобы он успел удивиться. Ладно, шучу — бесит страшно.»',
     ],
   },
   gameoverRemarks: {
@@ -432,28 +491,63 @@ export function updateSimulatorNoteUi() {
 function pickRandomBanter() {
   const pack = L();
   const selId = getSelectedClassId?.() || 'adventurer';
-  const pilotLines = (selId !== 'adventurer' && isClassUnlocked(selId) && pack.pilotBanter?.[selId]) || [];
   const pool = [];
   const dedFace = pilotArtPath('Human', 'portrait');
   pack.dedBanter.forEach((text, i) => {
     pool.push({ key: `ded:${i}`, speaker: pack.dedShort, avatar: dedFace, text });
   });
-  if (pilotLines.length) {
-    const cls = CLASS_BY_ID[selId];
+  // Include all unlocked pilots in the hangar chatter, giving the selected pilot extra weight.
+  for (const cls of CLASSES) {
+    if (cls.id === 'adventurer' || !isClassUnlocked(cls.id)) continue;
+    const lines = pack.pilotBanter?.[cls.id];
+    if (!lines?.length) continue;
     const pFace = pilotArtPath(cls.race, 'portrait');
-    const pName = pack.dossiers?.[selId]?.callsign || cls.raceName;
-    // Give the selected pilot higher weight so switching mechs feels reactive.
-    for (let w = 0; w < 4; w++) {
-      pilotLines.forEach((text, i) => {
-        pool.push({ key: `pilot:${selId}:${i}`, speaker: pName, avatar: pFace, text });
+    const pName = pack.dossiers?.[cls.id]?.callsign || cls.raceName;
+    const weight = cls.id === selId ? 3 : 1;
+    for (let w = 0; w < weight; w++) {
+      lines.forEach((text, i) => {
+        pool.push({ key: `pilot:${cls.id}:${i}`, speaker: pName, avatar: pFace, text });
       });
     }
   }
-  const filtered = pool.filter(item => item.key !== lastBanterKey);
-  const list = filtered.length ? filtered : pool;
+  const recentSet = new Set(recentBanterKeys);
+  let candidates = pool.filter(item => !recentSet.has(item.key));
+  if (!candidates.length) candidates = pool.filter(item => item.key !== lastBanterKey);
+  const list = candidates.length ? candidates : pool;
   const pick = list[Math.floor(Math.random() * list.length)] || pool[0];
   lastBanterKey = pick.key;
+  recentBanterKeys.push(pick.key);
+  if (recentBanterKeys.length > 12) recentBanterKeys.shift();
   return pick;
+}
+
+function stopGarageCommsAutoCycle() {
+  if (commsAutoTimer) {
+    window.clearTimeout(commsAutoTimer);
+    commsAutoTimer = 0;
+  }
+}
+
+function isGarageCommsVisible() {
+  if (typeof document === 'undefined' || document.visibilityState === 'hidden') return false;
+  const picker = el('class-picker');
+  return !!picker && picker.classList.contains('show') && !picker.classList.contains('region-mode-open');
+}
+
+function scheduleGarageCommsAutoCycle() {
+  stopGarageCommsAutoCycle();
+  if (typeof window === 'undefined' || typeof window.setTimeout !== 'function') return;
+  if (!isGarageCommsVisible()) return;
+  const delayMs = 12000 + Math.floor(Math.random() * 4000);
+  commsAutoTimer = window.setTimeout(() => {
+    commsAutoTimer = 0;
+    if (!isGarageCommsVisible()) return;
+    if (STORY_INTRO_OPEN || STORY_CAPSULE_OPEN || STORY_JOURNAL_OPEN || el('picker-visual')?.open) {
+      scheduleGarageCommsAutoCycle();
+      return;
+    }
+    renderGarageComms({ forceRandom: true, animated: true });
+  }, delayMs);
 }
 
 function pickContextualComms() {
@@ -470,7 +564,7 @@ function pickContextualComms() {
   return pickRandomBanter();
 }
 
-export function renderGarageComms({ forceRandom = false, refreshSame = false } = {}) {
+export function renderGarageComms({ forceRandom = false, refreshSame = false, animated = false } = {}) {
   const bar = el('garage-comms-bar');
   if (!bar) return;
   const pack = L();
@@ -503,7 +597,7 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false } =
     }
   } else if (forceRandom) {
     currentComms = pickRandomBanter();
-  } else if (lastEvent || !currentComms) {
+  } else {
     currentComms = pickContextualComms();
   }
   const avatar = el('garage-comms-avatar');
@@ -511,8 +605,19 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false } =
   const text = el('garage-comms-text');
   if (avatar && currentComms.avatar) avatar.src = currentComms.avatar;
   if (speaker) speaker.textContent = currentComms.speaker;
-  if (text) text.textContent = currentComms.text;
+  if (text) {
+    if (animated && typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
+      text.classList.add('is-swapping');
+      window.setTimeout(() => {
+        text.textContent = currentComms.text;
+        text.classList.remove('is-swapping');
+      }, 150);
+    } else {
+      text.textContent = currentComms.text;
+    }
+  }
   updateJournalBadge();
+  scheduleGarageCommsAutoCycle();
 }
 
 export function updateJournalBadge() {
@@ -832,9 +937,11 @@ export function refreshStoryUiForLanguage() {
 }
 
 export function initStoryLore() {
-  el('garage-comms-next')?.addEventListener('click', () => { renderGarageComms({ forceRandom: true }); });
-  el('garage-comms-msg')?.addEventListener('click', () => { renderGarageComms({ forceRandom: true }); });
   el('garage-journal-btn')?.addEventListener('click', () => { openStoryJournal('chronicle'); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') stopGarageCommsAutoCycle();
+    else scheduleGarageCommsAutoCycle();
+  });
 
   el('story-intro-next')?.addEventListener('click', () => {
     const total = L().introSteps.length;

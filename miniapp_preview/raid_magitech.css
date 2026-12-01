@@ -7289,11 +7289,8 @@ html.mobile-webview .raid-orb {
   width: 100%;
   display: block;
   padding: 0;
-  border: 0;
-  background: transparent;
   color: inherit;
   text-align: left;
-  cursor: pointer;
 }
 .garage-comms-text {
   display: block;
@@ -7302,20 +7299,9 @@ html.mobile-webview .raid-orb {
   color: #e8f1eb;
   white-space: normal;
   word-break: break-word;
+  transition: opacity .22s ease;
 }
-.garage-comms-next {
-  flex: 0 0 auto;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  border: 1px solid rgba(139, 224, 200, .28);
-  background: rgba(20, 44, 44, .75);
-  color: #9fe8d4;
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
-}
-.garage-comms-next:hover { border-color: rgba(159, 232, 212, .62); color: #e2fff7; }
+.garage-comms-text.is-swapping { opacity: 0.25; }
 .garage-journal-btn {
   position: relative;
   flex: 0 0 auto;

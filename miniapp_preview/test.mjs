@@ -5956,13 +5956,17 @@ test('story & lore system (#82): RU and EN catalogs cover intro, 10 dossiers, 8 
   assert.equal(Object.keys(en.regionRemarks).length, 4, 'all 4 planes have remarks');
   assert.equal(Object.keys(en.dossiers).length, 10, 'all 10 pilots have dossiers');
   assert.equal(en.chronicle.length, 8, '8 progressive chronicle chapters');
-  assert.ok(en.dedBanter.length >= 20, 'rich pool of random Old Man banter');
+  assert.ok(en.dedBanter.length >= 50, 'rich pool of random Old Man banter');
   assert.equal(Object.keys(en.pilotBanter).length, 9, 'all 9 unlockable pilots have garage banter');
+  for (const [cid, lines] of Object.entries(en.pilotBanter)) {
+    assert.ok(lines.length >= 5, `pilot ${cid} has at least 5 banter lines`);
+  }
   assert.equal(Object.keys(en.gameoverRemarks).length, 8, 'all gameover outcomes have remarks');
   assert.match(loreSrc, /Старый пердун/, 'Old Man allows affectionate callsign');
   assert.match(loreSrc, /симулятор-тренажёр/, 'Easy difficulty explained as training simulator');
   assert.match(html, /id="garage-comms-bar"/);
   assert.match(html, /class="garage-comms-head"/);
+  assert.doesNotMatch(html, /id="garage-comms-next"/, 'manual comms cycle button removed so banter rotates automatically');
   assert.doesNotMatch(css, /\.garage-comms-text\s*\{[^}]*-webkit-line-clamp/, 'garage comms text renders in full without ellipsis clamping');
   assert.match(html, /id="story-intro-modal"/);
   assert.match(html, /id="story-capsule-modal"/);
