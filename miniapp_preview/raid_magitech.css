@@ -1909,22 +1909,24 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .class-picker:not(.region-mode-open) .raid-intro { display:none !important; }
 .class-picker:not(.region-mode-open) .picker-main {
   position:absolute; inset:0; box-sizing:border-box; width:100%; height:100%; min-height:0;
-  display:flex; flex-direction:column; gap:7px; padding: max(12px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));
+  display:flex; flex-direction:column; gap:5px; padding: max(10px,env(safe-area-inset-top)) 14px max(10px,env(safe-area-inset-bottom));
   overflow:hidden; background:transparent;
 }
+html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top: 4px; }
 .class-picker:not(.region-mode-open) .raid-section-kicker,
 .class-picker:not(.region-mode-open) .picker-main > .build-label,
 .class-picker:not(.region-mode-open) .picker-main > .picker-hint,
 .class-picker:not(.region-mode-open) .picker-main > .raid-prototype-note,
 .class-picker:not(.region-mode-open) .picker-main > .picker-foot { display:none !important; }
-.class-picker:not(.region-mode-open) .picker-main > .picker-title { order:1; flex:none; margin:0; padding:2px 3px; text-align:left; color:#f1e7c7; font:400 clamp(27px,7vw,38px)/1.1 Georgia,serif; text-shadow:0 2px 16px #000d; }
+.class-picker:not(.region-mode-open) .picker-main > .picker-title { order:1; flex:none; min-height:44px; display:flex; align-items:center; margin:0; padding:0 156px 0 3px; text-align:left; color:#f1e7c7; font:400 clamp(27px,7vw,36px)/1.06 Georgia,serif; text-shadow:0 2px 16px #000d; }
+.class-picker:not(.region-mode-open) .picker-main > #garage-comms-bar { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > .telegram-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-profile-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status:not([data-save-alert="1"]) { display:none !important; }
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status[data-save-alert="1"] { order:2; flex:none; max-height:2.7em; margin:0; overflow:hidden; color:#ffd79a; font:600 11px/1.32 system-ui,sans-serif; text-shadow:0 1px 5px #000; }
 .class-picker:not(.region-mode-open) .picker-tools {
   order:3; flex:none; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:start; gap:6px;
-  margin:2px 0 1px; padding:4px 0; background:transparent;
+  margin:0; padding:2px 0; background:transparent;
 }
 .class-picker:not(.region-mode-open) .picker-tools > [hidden] { display:none !important; }
 /* Legacy page rules must not offset or span the compact garage tool row. */
@@ -1961,8 +1963,8 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .picker-visual-panel p { margin:5px 0 0; color:#b9c8b8; font-size:10px; line-height:1.4; }
 .class-picker:not(.region-mode-open) .picker-main > #picker-resume-section:not([hidden]) {
   order:5; flex:1 1 auto; min-height:0; width:100%;
-  display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:6px;
-  padding:8px 0 4px;
+  display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:4px;
+  padding:4px 0 2px;
 }
 .picker-resume-heading {
   display:flex; align-items:center; justify-content:center; gap:11px;
@@ -1981,7 +1983,7 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
   letter-spacing:.05em; text-shadow:0 2px 12px #000e, 0 0 14px rgba(235,200,110,.34);
 }
 .class-picker:not(.region-mode-open) #picker-resume-bar:not([hidden]) {
-  --resume-card-h: clamp(134px, 20.5vh, 190px);
+  --resume-card-h: clamp(120px, 19vh, 176px);
   flex:none; width:min(98%,448px); margin:0 auto;
   display:flex; align-items:flex-end; justify-content:center; gap:clamp(8px, 2.6vw, 18px);
 }
@@ -2081,8 +2083,8 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
   vertical-align: middle;
 }
 .class-picker:not(.region-mode-open) .picker-main > #picker-grid {
-  order:4; flex:none; min-height:0; height:clamp(216px,37vh,372px); max-height:42vh; overflow:hidden;
-  display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); align-content:stretch; gap:7px; padding:2px;
+  order:4; flex:none; min-height:0; height:clamp(184px,28vh,276px); max-height:31vh; overflow:hidden;
+  display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); align-content:stretch; gap:6px; padding:2px;
 }
 .class-picker:not(.region-mode-open) .picker-class { min-width:0; min-height:0; }
 /* Per-run affinity belongs in the mech's Pilot details, never squeezed into the tiny roster tile. */
@@ -2099,11 +2101,11 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .class-picker:not(.region-mode-open) .picker-card-btn.locked { opacity:.8; filter:saturate(.5) brightness(.82); }
 .class-picker:not(.region-mode-open) #picker-profile-status { order:2; }
 .class-picker:not(.region-mode-open) #picker-save-status { text-align:left; color:#e1d8b6; }
-@media (max-height:650px) {
+@media (max-height:700px) {
   .class-picker:not(.region-mode-open) .picker-main { gap:4px; padding-top:7px; padding-bottom:7px; }
   .class-picker:not(.region-mode-open) .picker-tool-icon { width:42px; height:42px; padding:10px; }
-  .class-picker:not(.region-mode-open) .picker-main > #picker-grid { height:35vh; min-height:184px; }
-  .class-picker:not(.region-mode-open) #picker-resume-bar:not([hidden]) { --resume-card-h: clamp(114px, 19.5vh, 148px); }
+  .class-picker:not(.region-mode-open) .picker-main > #picker-grid { height:26vh; min-height:166px; }
+  .class-picker:not(.region-mode-open) #picker-resume-bar:not([hidden]) { --resume-card-h: clamp(106px, 17.5vh, 142px); }
   .picker-resume-heading span { font-size:15px; }
 }
 @media (max-width:380px) {
@@ -7583,12 +7585,12 @@ html.mobile-webview .raid-orb {
 }
 @media (max-width: 720px) {
   .class-picker:not(.region-mode-open) .garage-comms-bar {
-    margin: 2px 0 4px;
-    padding: 6px 8px;
-    gap: 4px;
+    margin: 0;
+    padding: 5px 8px;
+    gap: 3px;
   }
   .class-picker:not(.region-mode-open) .garage-comms-avatar { width: 24px; height: 24px; }
-  .class-picker:not(.region-mode-open) .garage-comms-text { font-size: 11.5px; line-height: 1.3; }
+  .class-picker:not(.region-mode-open) .garage-comms-text { font-size: 11px; line-height: 1.26; }
 }
 
 /* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */
