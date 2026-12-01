@@ -626,11 +626,11 @@ export function applyAndroidOtaState(rawOrObj = null) {
     return;
   }
   if (ANDROID_OTA_STATE.ready) {
-    if (textEl) textEl.textContent = tx('Доступна новая сборка игры ({build})', 'androidOtaWebReady', { build: String(ANDROID_OTA_STATE.build || '').slice(0, 12) });
-    if (btnEl) btnEl.textContent = tx('Обновить сейчас', 'androidOtaWebBtn');
+    if (textEl) textEl.textContent = tx('Сборка {build}', 'androidOtaWebReady', { build: String(ANDROID_OTA_STATE.build || '').slice(0, 12) });
+    if (btnEl) btnEl.textContent = tx('Обновить', 'androidOtaWebBtn');
   } else if (ANDROID_OTA_STATE.apkUpdate) {
-    if (textEl) textEl.textContent = tx('Доступна новая версия приложения ({version})', 'androidOtaApkReady', { version: String(ANDROID_OTA_STATE.apkVersion || '') });
-    if (btnEl) btnEl.textContent = tx('Установить APK', 'androidOtaApkBtn');
+    if (textEl) textEl.textContent = tx('APK {version}', 'androidOtaApkReady', { version: String(ANDROID_OTA_STATE.apkVersion || '') });
+    if (btnEl) btnEl.textContent = tx('Скачать', 'androidOtaApkBtn');
   }
   banner.hidden = false;
 }
