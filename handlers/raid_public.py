@@ -40,6 +40,7 @@ RAID_LANG_CB_PREFIX = 'raid_lang:'
 RAID_APK_OK_CB_PREFIX = 'raid_apk_ok:'
 RAID_APK_NO_CB_PREFIX = 'raid_apk_no:'
 RAID_APK_DOWNLOAD_CB = 'raid_apk_dl'
+RAID_CLOSE_CB = 'raid_close'
 RAID_APK_START_RE = re.compile(r'(?i)^/start(?:@[a-z0-9_]+)?\s+raid_apk_([A-Za-z0-9_-]{16,64})\s*$')
 DEFAULT_RAID_GITHUB_REPO = 'boozygrimm/Expertbot'
 APK_RELEASE_CACHE_TTL_SEC = 900.0
@@ -208,15 +209,49 @@ def _pick_direct_apk_asset(assets: list) -> dict | None:
     return valid[0]
 
 
-async def fetch_latest_android_apk_info(*, force: bool = False) -> dict | None:
-    """Fetch latest Android APK release metadata from GitHub Releases (15-min cache)."""
-    now = time.monotonic()
-    cached = _APK_RELEASE_CACHE.get('info')
-    fetched_at = float(_APK_RELEASE_CACHE.get('fetched_at') or 0.0)
-    if not force and isinstance(cached, dict) and (now - fetched_at) < APK_RELEASE_CACHE_TTL_SEC:
-        return dict(cached)
+async def _fetch_apk_info_via_redirect(repo: str) -> dict | None:
+    """Resolve latest APK release via github.com/releases/latest 302 redirect (no API rate limit)."""
+    latest_url = f'https://github.com/{repo}/releases/latest'
+    headers = {'User-Agent': 'Expertbot-RAID-Launcher'}
+    try:
+        timeout = aiohttp.ClientTimeout(total=10)
+        async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
+            async with session.get(latest_url, allow_redirects=False) as resp:
+                loc = str(resp.headers.get('Location') or '').strip()
+            if not loc or '/releases/tag/' not in loc:
+                logger.warning('GitHub releases/latest redirect missing Location (HTTP %s)', resp.status)
+                return None
+            tag = loc.rsplit('/releases/tag/', 1)[-1].split('?', 1)[0].strip('/')
+            if not tag:
+                return None
+            version = re.sub(r'^(?:apk-)?v', '', tag, flags=re.IGNORECASE) or tag
+            filename = f'raid-{version}-direct-release.apk'
+            download_url = f'https://github.com/{repo}/releases/download/{tag}/{filename}'
+            release_url = f'https://github.com/{repo}/releases/tag/{tag}'
+            size = 0
+            try:
+                async with session.head(download_url, allow_redirects=True) as head_resp:
+                    if head_resp.status == 404:
+                        logger.warning('Expected APK asset not found at %s (HTTP 404)', download_url)
+                        return None
+                    size = int(head_resp.headers.get('Content-Length') or 0)
+            except Exception as head_exc:
+                logger.debug('HEAD check for APK asset skipped: %s', type(head_exc).__name__)
+            return {
+                'tag': tag,
+                'version': version,
+                'filename': filename,
+                'download_url': download_url,
+                'release_url': release_url,
+                'size': size,
+            }
+    except Exception as exc:
+        logger.warning('Не удалось определить релиз APK по редиректу GitHub: %s: %s', type(exc).__name__, exc)
+        return None
 
-    repo = raid_github_repo()
+
+async def _fetch_apk_info_via_api(repo: str) -> dict | None:
+    """Fallback metadata lookup via GitHub REST API (subject to anonymous IP rate limit)."""
     api_url = f'https://api.github.com/repos/{repo}/releases/latest'
     headers = {
         'Accept': 'application/vnd.github+json',
@@ -227,20 +262,20 @@ async def fetch_latest_android_apk_info(*, force: bool = False) -> dict | None:
         async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
             async with session.get(api_url) as resp:
                 if resp.status != 200:
-                    logger.warning('GitHub latest release HTTP %s (%s)', resp.status, api_url)
-                    return dict(cached) if isinstance(cached, dict) else None
+                    logger.warning('GitHub latest release API HTTP %s (%s)', resp.status, api_url)
+                    return None
                 data = await resp.json()
     except Exception as exc:
-        logger.warning('Не удалось получить последний релиз APK с GitHub: %s', type(exc).__name__)
-        return dict(cached) if isinstance(cached, dict) else None
+        logger.warning('Не удалось получить последний релиз APK с GitHub API: %s: %s', type(exc).__name__, exc)
+        return None
 
     asset = _pick_direct_apk_asset(data.get('assets') if isinstance(data, dict) else [])
     if not asset:
-        return dict(cached) if isinstance(cached, dict) else None
+        return None
 
     tag = str(data.get('tag_name') or '').strip()
     version = re.sub(r'^(?:apk-)?v', '', tag, flags=re.IGNORECASE) or tag or 'latest'
-    info = {
+    return {
         'tag': tag or asset['name'],
         'version': version,
         'filename': str(asset.get('name') or 'raid-android.apk').strip(),
@@ -248,6 +283,23 @@ async def fetch_latest_android_apk_info(*, force: bool = False) -> dict | None:
         'release_url': str(data.get('html_url') or raid_apk_releases_url()).strip(),
         'size': int(asset.get('size') or 0),
     }
+
+
+async def fetch_latest_android_apk_info(*, force: bool = False) -> dict | None:
+    """Fetch latest Android APK release metadata from GitHub Releases (15-min cache)."""
+    now = time.monotonic()
+    cached = _APK_RELEASE_CACHE.get('info')
+    fetched_at = float(_APK_RELEASE_CACHE.get('fetched_at') or 0.0)
+    if not force and isinstance(cached, dict) and (now - fetched_at) < APK_RELEASE_CACHE_TTL_SEC:
+        return dict(cached)
+
+    repo = raid_github_repo()
+    info = await _fetch_apk_info_via_redirect(repo)
+    if not info:
+        info = await _fetch_apk_info_via_api(repo)
+    if not info:
+        return dict(cached) if isinstance(cached, dict) else None
+
     _APK_RELEASE_CACHE['fetched_at'] = now
     _APK_RELEASE_CACHE['info'] = info
     return dict(info)
@@ -259,7 +311,7 @@ async def download_apk_bytes(download_url: str) -> bytes | None:
         return None
     headers = {'User-Agent': 'Expertbot-RAID-Launcher'}
     try:
-        timeout = aiohttp.ClientTimeout(total=60)
+        timeout = aiohttp.ClientTimeout(total=90, sock_read=30)
         async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
             async with session.get(download_url, allow_redirects=True) as resp:
                 if resp.status != 200:
@@ -277,11 +329,11 @@ async def download_apk_bytes(download_url: str) -> bytes | None:
                         return None
                 return bytes(buf) if buf else None
     except Exception as exc:
-        logger.warning('Не удалось скачать APK: %s', type(exc).__name__)
+        logger.warning('Не удалось скачать APK: %s: %s', type(exc).__name__, exc)
         return None
 
 
-async def _get_cached_apk_file_id(tag: str) -> str | None:
+async def _get_cached_apk_entry(tag: str) -> dict | None:
     if not tag:
         return None
     settings_col = getattr(db, 'settings', None)
@@ -295,11 +347,15 @@ async def _get_cached_apk_file_id(tag: str) -> str | None:
     except Exception as exc:
         logger.debug('Не удалось прочитать кэш APK file_id: %s', type(exc).__name__)
         return None
-    val = doc.get('file_id') if isinstance(doc, dict) else None
-    return str(val).strip() if isinstance(val, str) and val.strip() else None
+    if not isinstance(doc, dict):
+        return None
+    val = doc.get('file_id')
+    if not isinstance(val, str) or not val.strip():
+        return None
+    return {'file_id': val.strip(), 'size': int(doc.get('size') or 0)}
 
 
-async def _set_cached_apk_file_id(tag: str, file_id: str, filename: str) -> None:
+async def _set_cached_apk_file_id(tag: str, file_id: str, filename: str, size: int = 0) -> None:
     if not tag or not file_id:
         return
     settings_col = getattr(db, 'settings', None)
@@ -309,7 +365,7 @@ async def _set_cached_apk_file_id(tag: str, file_id: str, filename: str) -> None
         await asyncio.wait_for(
             settings_col.update_one(
                 {'setting': 'raid_apk_file_id', 'tag': tag},
-                {'$set': {'file_id': file_id, 'filename': filename}},
+                {'$set': {'file_id': file_id, 'filename': filename, 'size': int(size or 0)}},
                 upsert=True,
             ),
             timeout=1.5,
@@ -346,10 +402,18 @@ def _apk_document_caption(info: dict, lang: str = 'ru') -> str:
     )
 
 
+def _close_button(lang: str = 'ru') -> InlineKeyboardButton:
+    return InlineKeyboardButton(
+        text='❌ Close' if lang == 'en' else '❌ Закрыть',
+        callback_data=RAID_CLOSE_CB,
+    )
+
+
 def _apk_release_keyboard(release_url: str, lang: str = 'ru') -> InlineKeyboardMarkup:
     label = '🌐 GitHub Release Page' if lang == 'en' else '🌐 Страница релиза на GitHub'
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=label, url=release_url or raid_apk_releases_url())],
+        [_close_button(lang)],
     ])
 
 
@@ -415,6 +479,7 @@ def _private_launch_keyboard(url: str, lang: str = 'ru') -> InlineKeyboardMarkup
         [InlineKeyboardButton(text=apk_label, callback_data=RAID_APK_DOWNLOAD_CB)],
         [InlineKeyboardButton(text=top_label, callback_data=f'{RAID_TOP_CB_PREFIX}1')],
         lang_row,
+        [_close_button(lang)],
     ])
 
 
@@ -445,7 +510,7 @@ def _leaderboard_keyboard(active_category: int, lang: str = 'ru') -> InlineKeybo
             row1.append(btn)
         else:
             row2.append(btn)
-    return InlineKeyboardMarkup(inline_keyboard=[row1, row2])
+    return InlineKeyboardMarkup(inline_keyboard=[row1, row2, [_close_button(lang)]])
 
 
 def format_leaderboard_html(board: dict, lang: str = 'ru') -> str:
@@ -802,6 +867,24 @@ async def cmd_raid_top(message: Message) -> None:
     )
 
 
+@router.callback_query(F.data == RAID_CLOSE_CB)
+async def cb_raid_close(callback: CallbackQuery) -> None:
+    try:
+        await callback.answer()
+    except Exception:
+        pass
+    msg = callback.message
+    if msg is None:
+        return
+    try:
+        await msg.delete()
+    except Exception:
+        try:
+            await msg.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+
+
 @router.callback_query(F.data == RAID_APK_DOWNLOAD_CB)
 async def cb_raid_apk_download(callback: CallbackQuery) -> None:
     tg_id = callback.from_user.id if callback.from_user else None
@@ -830,31 +913,36 @@ async def cb_raid_apk_download(callback: CallbackQuery) -> None:
         )
         return
 
-    caption = _apk_document_caption(info, lang=lang)
     markup = _apk_release_keyboard(info['release_url'], lang=lang)
 
     # Fast path: send instantaneously using cached Telegram file_id for this release tag.
-    cached_id = await _get_cached_apk_file_id(info['tag'])
+    cached = await _get_cached_apk_entry(info['tag'])
+    cached_id = cached['file_id'] if cached else None
+    if cached and cached.get('size') and not info.get('size'):
+        info = {**info, 'size': cached['size']}
     if cached_id:
         try:
             await msg.answer_document(
                 document=cached_id,
-                caption=caption,
+                caption=_apk_document_caption(info, lang=lang),
                 parse_mode='HTML',
                 reply_markup=markup,
             )
             return
         except Exception as exc:
-            logger.warning('Кэшированный APK file_id не сработал (%s), перекачиваю с GitHub', type(exc).__name__)
+            logger.warning('Кэшированный APK file_id не сработал (%s: %s), перекачиваю с GitHub', type(exc).__name__, exc)
 
     async with _APK_UPLOAD_LOCK:
         # Another concurrent click might have uploaded and cached the file_id already.
-        fresh_cached_id = await _get_cached_apk_file_id(info['tag'])
+        fresh_cached = await _get_cached_apk_entry(info['tag'])
+        fresh_cached_id = fresh_cached['file_id'] if fresh_cached else None
         if fresh_cached_id and fresh_cached_id != cached_id:
+            if fresh_cached and fresh_cached.get('size') and not info.get('size'):
+                info = {**info, 'size': fresh_cached['size']}
             try:
                 await msg.answer_document(
                     document=fresh_cached_id,
-                    caption=caption,
+                    caption=_apk_document_caption(info, lang=lang),
                     parse_mode='HTML',
                     reply_markup=markup,
                 )
@@ -879,15 +967,19 @@ async def cb_raid_apk_download(callback: CallbackQuery) -> None:
             )
             return
 
+        if not info.get('size'):
+            info = {**info, 'size': len(apk_bytes)}
+            _APK_RELEASE_CACHE['info'] = dict(info)
+
         try:
             sent = await msg.answer_document(
                 document=BufferedInputFile(apk_bytes, filename=info['filename']),
-                caption=caption,
+                caption=_apk_document_caption(info, lang=lang),
                 parse_mode='HTML',
                 reply_markup=markup,
             )
         except Exception as exc:
-            logger.warning('Не удалось отправить APK документом в Telegram: %s', type(exc).__name__)
+            logger.warning('Не удалось отправить APK документом в Telegram: %s: %s', type(exc).__name__, exc)
             await msg.answer(
                 _apk_fallback_text(lang),
                 parse_mode='HTML',
@@ -898,7 +990,7 @@ async def cb_raid_apk_download(callback: CallbackQuery) -> None:
         doc = getattr(sent, 'document', None)
         new_file_id = getattr(doc, 'file_id', None)
         if isinstance(new_file_id, str) and new_file_id.strip():
-            await _set_cached_apk_file_id(info['tag'], new_file_id.strip(), info['filename'])
+            await _set_cached_apk_file_id(info['tag'], new_file_id.strip(), info['filename'], size=len(apk_bytes))
 
 
 @router.callback_query(F.data.startswith(RAID_TOP_CB_PREFIX))
