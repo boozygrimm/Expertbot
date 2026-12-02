@@ -8539,6 +8539,27 @@ html[data-cosmetic-frame="frame_solstice_crown"] .hud-mech-btn {
   line-height: 1.35;
   color: #ded4be;
 }
+.beer-ded-pitch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 6px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(16, 12, 6, 0.45);
+  border: 1px solid rgba(246, 198, 96, 0.25);
+  font-size: 12px;
+  line-height: 1.32;
+  color: #f8e2ae;
+}
+.beer-ded-avatar {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid rgba(246, 198, 96, 0.6);
+}
 .beer-go-lb-btn {
   padding: 4px 8px;
   border-radius: 7px;

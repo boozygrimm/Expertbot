@@ -2,12 +2,13 @@
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { androidAuthUser, isAndroidApp, profileStorage, resetLocalProfileStorage, switchAndroidAccount } from './profile_visuals.js';
 import { isEn, langLocale, tData, tx } from './i18n.js';
-import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KEY, RETUNE_DRAFT, SKILL_BY_ID, classConfigs, classLevels, normaliseClassConfig, raidModuleIcon, set_classConfigs, set_classLevels } from './config_data.js';
+import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KEY, RETUNE_DRAFT, SKILL_BY_ID, classConfigs, classLevels, normaliseClassConfig, pilotArtPath, raidModuleIcon, set_classConfigs, set_classLevels } from './config_data.js';
 import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, el, emptyRunHistory, formatHistoryDate, normalizeRunMode, readRunHistory, readRunSlot, renderAchievements, runSaveKeyForMode, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
 import { flash, newGame } from './skills_flow.js';
 import { runScore } from './board_combat.js';
 import { classEditor, pickerOpen, readTrophyRemaining, showClassPicker } from './modals_garage.js';
 import { closeGameSettings } from './init_onboarding.js';
+import { getBeerTabPitch, renderGarageComms, setStoryEvent } from './story_lore.js';
 import { applyCosmeticsToDom, getCosmeticBadgeGlyph, getCosmeticTitleLabel, isAdventModalOpen, mergeCloudCosmeticsAndAdvent, readAdventState, readCosmeticsState, renderAdventModal, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
 // --- Cloud Profile Sync & Global Leaderboard (Open Beta) -------------------
 export const CLOUD_API_DEFAULT = 'https://expertbot-mgiw.onrender.com';
@@ -1336,7 +1337,10 @@ export function beerFrameLabel(frameId) {
 export function ingestBeerServerExtras(data) {
   if (!data || typeof data !== 'object') return;
   const st = readBeerLocalState();
+  const prevFrame = st.reward?.frame || '';
+  const prevTopNoticeId = st.notices?.[0]?.id || '';
   let changed = false;
+  let storyEvt = null;
   const rawReward = data.beer_reward || data.my_reward;
   if (rawReward && typeof rawReward === 'object') {
     const nextReward = {
@@ -1349,15 +1353,24 @@ export function ingestBeerServerExtras(data) {
     if (JSON.stringify(nextReward) !== JSON.stringify(st.reward)) {
       st.reward = nextReward;
       changed = true;
+      if (nextReward.frame && nextReward.frame !== prevFrame) storyEvt = 'beer_frame_earned';
     }
   }
   if (Array.isArray(data.challenge_notices)) {
     st.notices = data.challenge_notices.slice(0, 10);
     changed = true;
+    const nextTopId = st.notices[0]?.id || '';
+    if (st.notices.length && nextTopId && nextTopId !== prevTopNoticeId) {
+      storyEvt = 'beer_beaten_by_rival';
+    }
   }
   if (changed) writeBeerLocalState(st);
   applyBeerRewardFrame();
   renderGarageBeerNotice();
+  if (storyEvt) {
+    setStoryEvent(storyEvt);
+    if (pickerOpen && !classEditor) renderGarageComms({ animated: true });
+  }
 }
 
 export async function ackBeerChallengeNotices(ids = null) {
@@ -1567,11 +1580,14 @@ export function renderBeerChallengesPayload(body, mode, data) {
   const intro = document.createElement('div');
   intro.className = 'beer-intro-card';
   const wkLabel = escapeCloudHtml(data?.week_key || '');
+  const dedPitch = getBeerTabPitch();
+  const dedFace = pilotArtPath('Human', 'portrait');
   intro.innerHTML = `
     <div class="beer-intro-top">
       <strong>${tx('🍺 «Подержи моё пиво» · {week}', 'beerIntroTitle', { week: wkLabel })}</strong>
       <button type="button" class="beer-go-lb-btn">${tx('К Общему топу →', 'beerGoLbBtn')}</button>
     </div>
+    ${dedPitch ? `<div class="beer-ded-pitch"><img class="beer-ded-avatar" src="${dedFace}" alt="" decoding="async"><span>${escapeCloudHtml(dedPitch)}</span></div>` : ''}
     <p>${tx('Открой «Общий топ», нажми «🍺 Лучше!» на чужом рекорде и обгони его на том же сиде и мехе. Топ-3 недели получают боевую рамку меха на следующую неделю!', 'beerIntroDesc')}</p>`;
   intro.querySelector('.beer-go-lb-btn')?.addEventListener('click', () => {
     const sec = el('history-section');

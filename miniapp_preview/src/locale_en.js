@@ -781,6 +781,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    92: '<b>Old Man &amp; Pilots join the "Hold My Beer" banter!</b> Added <b>30+ fresh Garage Comms jokes</b> from Old Man and all 9 pilots about shared-seed rivalries, loaner mechs, and weekly beer frames — plus contextual reactions when you beat a rival, miss a target, earn a weekly Top-3 frame, or get your own record beaten. Also added a new <b>Ship Log chapter (#09 "Hold My Beer Club")</b>, Old Man\'s portrait pitch right inside the <b>🍺 Challenges</b> tab, and bespoke post-challenge debriefing remarks.',
     91: '<b>New social mode "Hold My Beer" (🍺 Challenges)!</b> In the <b>Global Top</b>, eligible rival runs now feature a <b>"🍺 Beat It!"</b> button — tap it to replay <b>the exact same seed, plane, special-enemy roster, and rented mech</b> (even if locked!) and beat their score. Each unique beaten record earns a win on the separate weekly <b>"🍺 Challenges"</b> leaderboard, and the <b>weekly Top-3</b> earn a gold, silver, or bronze <b>combat mech frame</b> for the following week. If someone beats your record, an in-game banner notifies you in the Garage — while challenge runs never alter Global Top or normal saves.',
     90: '<b>Fixed Advent gift claim freeze &amp; made Daily Contract shared seeds truly deterministic!</b> Tapping <b>"Claim Day Gift"</b> in Winter Advent is now instant and lag-free: Garage snowfall pauses while Advent is open and runs on a lightweight zero-reflow loop. In the <b>Daily Contract</b>, special enemies now spawn in the exact same order on a given seed regardless of earlier moves, and <b>Restart</b> from the pause menu restarts the current Daily Contract with the same seed instead of dropping back into a random run.',
     89: '<b>Telegram-free Global &amp; Daily Leaderboards, custom callsign, cloud saves &amp; profile reset!</b> Android players now join both the Global and Daily Leaderboards automatically — no Telegram login or nagging prompts. Your callsign is highlighted in bold gold in the rankings, and you can change it anytime via the <b>✏️ Callsign</b> button in the Leaderboard or Settings. Settings also gains <b>☁️ Connect Cloud Saves</b> (with a <b>?</b> popup explaining Telegram backup) and <b>🗑 Delete Profile</b> to start fresh.',
@@ -1747,6 +1748,13 @@ export const LOCALE_EN = {
         hint: 'Unlocks when all 10 mechs are back in the garage',
         body: 'All ten mechs and pilots are home. Old Man cracked open his emergency thermos while the AI terminal printed its first static-free diagnostic: "Fleet restored. External source of the Snap event remains active beyond the planar horizon." Looks like we are just getting started.',
       },
+      {
+        id: 'c09_beer',
+        num: '09',
+        title: '"Hold My Beer" Club',
+        hint: 'Unlocks after your first real combat raid',
+        body: 'The moment the pilots got back to the hangar, the bickering started: "You only beat me because RNG blessed your board!" So Old Man soldered a seed repeater onto the Global Top terminal. Tap "🍺 Beat It!" and the portal unfolds the exact same board, special-enemy roster, and even loans you the rival\'s mech on a temporary pass. No more RNG excuses — just pure bragging rights, the weekly "🍺 Challenges" board, and a gold, silver, or bronze beer frame right on your combat HUD for the Top-3.',
+      },
     ],
     contextLines: {
       first_entry: 'Adventurer is warmed up and the portal is humming. Try the Easy simulator first — or dive straight in for capsules.',
@@ -1757,6 +1765,10 @@ export const LOCALE_EN = {
       after_early_death: 'Quick and painful. Do not get greedy early — clear monsters and top up shields before showing off.',
       after_sprint_win: 'One hundred Sprint turns survived — and the mech is still standing! Hat tip, tin brain.',
       after_record: 'New high score logged! Even the portal blinked in respect.',
+      after_beer_win: 'Held your beer — not a drop spilled! Beat your rival on their exact seed, and the weekly "🍺 Challenges" board is already ticking up!',
+      after_beer_miss: 'Handing the mug back — that rival seed put up a fight. Now you know the layout, go grab the rematch!',
+      beer_beaten_by_rival: 'Hey, Coordinator! While we were tightening bolts, somebody beat our record on the exact same seed! Check the banner up top — rematch time!',
+      beer_frame_earned: 'Well look who made last week\'s Top-3! That combat beer frame shines bright — let the monsters and rivals stare.',
       mode_sprint: '100-turn Sprint: double resource pace, beefier skills, and impatient foes. Do not blink.',
       mode_pretzel: 'Pretzel mode! Criss-cross your diagonals into X-loops — plain lines score zero here.',
       diff_nightmare: 'Heading into Nightmare? Sure — not like any insurance company survived the Snap anyway.',
@@ -1764,6 +1776,12 @@ export const LOCALE_EN = {
       roster_half: 'Half the old fleet is back on its feet. Portal hums steadier, and the hangar is noisy again.',
       roster_full: 'All ten machines accounted for! Never thought I would live to see it, tin brain.',
     },
+    beerTabPitches: [
+      'Old Man: "Crying on comms that RNG carried them? Tap \'🍺 Beat It!\' in Global Top — same seed, same mech, zero excuses!"',
+      'Old Man: "A combat beer frame is serious business. Weekly Top-3 wear it all next week so the monsters know who talks the loudest."',
+      'Old Man: "Rival mech still locked? Relax — we loan it on a one-raid pass. Scratch the paint and you polish it yourself!"',
+      'Old Man: "Global Top and normal saves stay untouched — this is pure hangar rivalry on the exact same seed. Hand me your mug!"',
+    ],
     dedBanter: [
       'Call me Old Man, Gramps... or Old Fart among friends. Just do not skimp on repair bills.',
       'Told Quartermaster to label the crates before the Snap. Now I hunt wrenches in a box marked "Important".',
@@ -1821,6 +1839,16 @@ export const LOCALE_EN = {
       'My thermos has kept tea boiling since last Tuesday. Wish they built hull plating from that steel.',
       'If a chain slips on the final tile, do not curse on open comms. The portal hears and holds grudges.',
       'I really should sweep the hangar... except we would lose three rare bolts and half our history.',
+      'Wired a "🍺 Beat It!" button onto Global Top. Think your rival just got lucky? Hold my beer — take their seed and prove it!',
+      'In "Hold My Beer" challenges, the rival\'s mech comes on a free loaner pass — even if yours is still in stasis. Return it dent-free!',
+      'Weekly Top-3 in "🍺 Challenges" earn a combat beer frame around their mech icon. Shines so bright even bosses squint!',
+      'Someone beat your record on your own seed? Don\'t sulk — open Global Top and take somebody else\'s beer in return!',
+      'Love our hangar "Hold My Beer" club: exact same seed, exact same special enemies — zero excuses left for RNG!',
+      'Peeked at the weekly "🍺 Challenges" board — the brawl for that gold frame runs hotter than the Blazing Forge.',
+      'Relax, Coordinator: challenge runs never touch your normal saves or mess with Global Top. Pure bragging rights!',
+      'Yesterday someone yelled on comms: "Nobody can squeeze over 2,000 from this seed!" An hour later they got beat by 500. Classic!',
+      'Take the gold beer frame on Sunday and I will personally set a mug on Adventurer\'s hood Monday morning!',
+      'Quartermaster tried selling rival seeds from Global Top for 100 coins. Had to remind him the "🍺 Beat It!" button is free.',
     ],
     pilotBanter: {
       barbarian: [
@@ -1829,6 +1857,8 @@ export const LOCALE_EN = {
         'Assault: "Simple plan: walk in, swing big iron, walk out with loot. Where is the hard part?"',
         'Assault: "Tried opening a tin of stew with my axe. The tin surrendered. So did the table."',
         'Assault: "Bigger monster just means harder to miss. I love math!"',
+        'Assault: "Who is bragging on Global Top? Hold my axe and hold my beer — I am smashing their exact seed right now!"',
+        'Assault: "Borrowed a rival\'s mech for a challenge — a bit cramped, but that beer frame looks awesome on it!"',
       ],
       mage: [
         'Tactician: "Analysis confirms one extra mana potion beats ten speeches. Check my skill slots."',
@@ -1836,6 +1866,8 @@ export const LOCALE_EN = {
         'Tactician: "Drafted a 14-step battle plan. Assault ripped it up and said he only needed step one."',
         'Tactician: "Elemental planes violate thermodynamics. It offends me, so I set them on fire."',
         'Tactician: "Coordinator, if I catch fire out there — rescue my calculations first, then me."',
+        'Tactician: "Identical seed and identical special-enemy sequence — finally, a pure controlled experiment with zero RNG excuses!"',
+        'Tactician: "Modeled the weekly #1 in Challenges. Beating them by +1,000 requires exactly three mana potions and zero panic."',
       ],
       ranger: [
         'Biochemist: "Armor is heavy, arrows are light. Keep our distance and nobody breaks my flasks."',
@@ -1843,6 +1875,8 @@ export const LOCALE_EN = {
         'Biochemist: "Hands off the green vial in the fridge! That is acid solvent, not a smoothie."',
         'Biochemist: "Shooting from afar is not cowardice — it is respecting monsters’ personal space."',
         'Biochemist: "Added a pinch of magic to the scratch salve. Scratch healed, mech now glows in the dark."',
+        'Biochemist: "Hold my beer — just do not confuse it with my acid flask, the foam looks identical!"',
+        'Biochemist: "Someone beat my record on the same seed? Curious what potion dosage they mixed... let me check Challenges!"',
       ],
       rogue: [
         'Quartermaster: "Broken shields? That is not defective, that is weight-reduced! Look at all these coins."',
@@ -1850,6 +1884,8 @@ export const LOCALE_EN = {
         'Quartermaster: "I do not steal parts from squadmates — I conduct unscheduled resource redistribution."',
         'Quartermaster: "Gramps, I swear: that sack of coins jumped into my trunk all by itself!"',
         'Quartermaster: "Friends-and-family deal: two cracked shields for the price of one whole. You are welcome."',
+        'Quartermaster: "Opening a hangar betting pool: three bolts says we claim the gold beer frame this week!"',
+        'Quartermaster: "Loaning out locked mechs for \'🍺 Beat It!\' free of charge?! Nearly gave me a heart attack — I would charge a deposit!"',
       ],
       paladin: [
         'Thermite: "Earlier the beasts show up, earlier we clock out. Warm up the portal."',
@@ -1857,6 +1893,8 @@ export const LOCALE_EN = {
         'Thermite: "Love the smell of ozone in the morning. Means the plane is about to get quieter."',
         'Thermite: "Polished the shield so bright the monsters squint. Free flashbang effect included."',
         'Thermite: "Small fry showing up ahead of schedule? Good — I hate sitting idle."',
+        'Thermite: "Someone else\'s seed? Same kindling — I will just burn it hotter and score a thousand higher."',
+        'Thermite: "Hold my beer, Coordinator. About to put up a margin in Challenges that makes the scoreboard smoke."',
       ],
       priest: [
         'Survivalist: "Checked my medkit, my backup medkit, and my emergency backup medkit. Ready to roll."',
@@ -1864,6 +1902,8 @@ export const LOCALE_EN = {
         'Survivalist: "Three liters of tea, two blankets, and half a hangar of bandages in my cab. Eat your hearts out."',
         'Survivalist: "A monster swung at me full force. Did not even drop my biscuit."',
         'Survivalist: "Why rush when you can outlive every monster out of pure stubbornness?"',
+        'Survivalist: "Hold my thermos... fine, hold my mug too. Watch me calmly outlast that rival\'s record on their own seed!"',
+        'Survivalist: "The rival wiped on turn 40? With my three medkits I will still have time for lunch on that seed."',
       ],
       raider: [
         'Armorer: "Three tiles? Please. String ten together and watch real craftsmanship."',
@@ -1871,6 +1911,8 @@ export const LOCALE_EN = {
         'Armorer: "Not greedy — I just respect grand sweeping arcs. Leave the scraps for interns."',
         'Armorer: "Sketched a flawless 14-tile chain diagram. Old Man said it looked like spaghetti."',
         'Armorer: "If your thumb gets tired tracing the chain, congratulations — you are finally doing it right."',
+        'Armorer: "Beating a rival by five points is tacky. In Hold My Beer we win with sweeping chains and a proper margin!"',
+        'Armorer: "A gold beer frame around the combat mech icon? Now that is a trophy worthy of grand style."',
       ],
       warrior: [
         'Breacher: "Let the monsters grow thicker hides. Makes a nicer clang when I hit them."',
@@ -1878,6 +1920,8 @@ export const LOCALE_EN = {
         'Breacher: "Hangar doorway feels narrow again. Or did I put on another two hundred kilos over winter?"',
         'Breacher: "No medkit needed until my armor has at least five dents. Builds character!"',
         'Breacher: "Quartermaster says my armor costs half the hangar. Guess that makes me Employee of the Month."',
+        'Breacher: "Hold my mug — use both hands, it is cast iron! Off to bulldoze a rival seed in Global Top."',
+        'Breacher: "Someone beat my record? Tell them I am already heading into Challenges for next week\'s gold frame!"',
       ],
       assassin: [
         'Interceptor: "Fourth skill already cooled down while you read this line. Let us fly!"',
@@ -1885,11 +1929,15 @@ export const LOCALE_EN = {
         'Interceptor: "Drank a double espresso from Old Man’s stash. I can see two turns into the future now."',
         'Interceptor: "Blink during my turn and you will miss three skills and a coffee break."',
         'Interceptor: "Left a monster at 1 HP just to see its surprised face. Okay fine — it drives me nuts."',
+        'Interceptor: "While the rival was still bragging in chat, I already hit \'🍺 Beat It!\' and beat their seed twice."',
+        'Interceptor: "Hold my beer — you will not even set it down before I am back with another Challenges win!"',
       ],
     },
     gameoverRemarks: {
       sim: 'Old Man: "Simulator powered down, drill logged. Ready for the real portal — capsules and high scores await."',
       sprintWin: 'Old Man: "One hundred Sprint turns and still upright! The old hangar gives a standing ovation, tin brain."',
+      beerWin: 'Old Man: "Held your beer and never spilled a drop! Outscored them on their own seed and mech — let them scratch their head now!"',
+      beerMiss: 'Old Man: "Handing your mug back — that rival record held up. Now you know the seed inside out, hit rematch and finish it!"',
       withUnlock: 'Old Man: "Temp modules burned up in the portal, yet we hauled a stasis capsule home! New face in the bay."',
       withUpgrade: 'Old Man: "Solid run! Field boosts faded, but that trophy went straight into mech calibration."',
       early: 'Old Man: "Short trip! No sweat — hull is intact, grab shields earlier and dive right back in."',
