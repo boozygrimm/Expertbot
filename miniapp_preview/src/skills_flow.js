@@ -11,7 +11,7 @@ import { chainSnapshot, damageHeroWithHaptics, endEnemyTurn, enemyPhase, lastSta
 import { activeDrag, advanceTrophyAt, cancelTelegramExit, checkTrophy, chooseLevelOptions, closeClassEditor, collectBlastResources, enemyGetAttack, fadeScrollLeechLabel, gameOver, inc_pickerGeneration, onPointerMove, openModal, pickerAffinities, pickerOpen, readTrophyRemaining, saveTrophyRemaining, set_activeDrag, set_pickerOpen, syncTelegramChrome, telegramLayer, trophyEligible } from './modals_garage.js';
 import { GAME_SETTINGS, UPDATES_OPEN, closeGameSettings, openBeginnerGuide, shouldAutoShowBeginnerGuide, stopGuideLoop } from './init_onboarding.js';
 import { recordStoryRegionVisited } from './story_lore.js';
-import { stopGarageSnow } from './advent_cosmetics.js';
+import { closeAdventModal, stopGarageSnow } from './advent_cosmetics.js';
 // --- HUD ------------------------------------------------------------------
 export function fmt(n) { return String(Math.max(0, Math.round(n))); }
 
@@ -308,7 +308,8 @@ export function newGame(seed, dailyContract = null) {
   clearTimeout(SAVE_TIMER); set_SAVE_TIMER(null);
   closeRunHistory();
   stopGuideLoop();
-  for (const id of ['restart-modal', 'menu-modal', 'help-modal', 'beginner-guide', 'advent-modal']) el(id)?.classList.remove('show');
+  closeAdventModal();
+  for (const id of ['restart-modal', 'menu-modal', 'help-modal', 'beginner-guide']) el(id)?.classList.remove('show');
   set_activeDrag(false); window.removeEventListener?.('pointermove', onPointerMove);
   closeClassEditor(false);
   set_pickerOpen(false); inc_pickerGeneration();

@@ -1453,6 +1453,7 @@ export const LOCALE_EN = {
     tabConflictReload: 'Reload page: save changed in another tab',
     restartPendingWarn: 'Results or achievements have not been written to history yet. Starting a new run may overwrite their backup.\n',
     restartBody: 'Your "{icon} {mode}" run will be replaced with a new one: "{mech}". Other modes stay saved. Mech settings, records, and achievements are untouched.',
+    restartDailyBody: 'Restart the Daily Contract ({date}) with the same seed #{seed} as "{mech}"? Your current attempt resets; normal saves are untouched.',
     exitPendingWarn: 'Could not safely save finished run results. Closing now may lose your score or achievements. Stay and retry saving?',
     exitRunWarn: 'Could not save the current checkpoint. Recent turns may be lost if you close now. Stay and retry?',
     tgCloseUnavailable: 'Close command unavailable. Return to the game and use Telegram’s top close button.',
