@@ -7851,6 +7851,7 @@ html.mobile-webview .raid-orb {
   -webkit-overflow-scrolling: touch;
 }
 .advent-reward-banner {
+  flex: 0 0 auto;
   padding: 10px 12px;
   border-radius: 12px;
   border: 1px solid rgba(255, 218, 122, .55);

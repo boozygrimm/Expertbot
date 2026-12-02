@@ -48,9 +48,31 @@ export function createTile() {
 
 // Promote uses the TILE stream: any of the 32 types, then a mortal-enemy
 // override (including a rolled boss). Explicit makeSkull typeId pins a fixture.
+function dailySeededHash(seed, index, salt) {
+  let x = (Number(seed) ^ Math.imul((index + 1) | 0, 0x9e3779b1) ^ (salt | 0)) >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0;
+  return (x ^ (x >>> 16)) >>> 0;
+}
+
 export function randSpecialType() {
-  let type = randInt(1, 32, 1);
   const cls = S.classId ? CLASS_BY_ID[S.classId] : null;
+  if (S.dailyContract) {
+    // Daily Contract shares a fixed special-enemy roster across all attempts/pilots
+    // on the same seed, independent of how many regular skulls fell on earlier turns.
+    const seq = S.dailySpecialSeq || 0;
+    S.dailySpecialSeq = seq + 1;
+    const baseSeed = S.dailyContract.seed >>> 0;
+    let type = 1 + (dailySeededHash(baseSeed, seq, 0x51a7c3d1) % 32);
+    if (cls && cls.id !== 'adventurer') {
+      const mortalRoll = 1 + (dailySeededHash(baseSeed, seq, 0x2f6e2b1d) % 200);
+      if (mortalRoll <= (hasPerk('Intimidating') ? 5 : 10)) {
+        type = MORTAL_BY_RACE[clsRace()];
+      }
+    }
+    return type;
+  }
+  let type = randInt(1, 32, 1);
   if (cls && cls.id !== 'adventurer' && randInt(1, 200, 1) <= (hasPerk('Intimidating') ? 5 : 10)) {
     type = MORTAL_BY_RACE[clsRace()];
   }

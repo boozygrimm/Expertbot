@@ -2462,6 +2462,22 @@ export function resumeFromClassPicker(mode = null) {
 
 export function requestNewGame(classId = getSelectedClassId()) {
   if (UPDATES_OPEN) return false;
+  if (!pickerOpen && S?.dailyContract) {
+    const daily = { ...S.dailyContract };
+    if (S.over) { newGame(daily.seed, daily); return true; }
+    const wrap = el('restart-modal');
+    if (!wrap) { newGame(daily.seed, daily); return true; }
+    set_NEW_RUN_REQUEST({ classId: S.classId || daily.classId, dailyContract: daily, runId: RUN_ID, focus: document.activeElement, affinity: null });
+    const text = el('restart-confirm-text');
+    const mechName = (CLASS_BY_ID[S.classId] || CLASS_BY_ID[daily.classId] || CLASS_BY_ID.adventurer).name;
+    if (text) text.textContent = tx('Перезапустить Контракт дня ({date}) с тем же сидом #{seed} за «{mech}»? Текущая попытка сбросится, обычные сохранения не затронутся.', 'restartDailyBody', {
+      date: daily.date,
+      seed: daily.seed.toString(16).slice(0, 6).toUpperCase(),
+      mech: mechName,
+    });
+    wrap.classList.add('show'); el('restart-cancel')?.focus();
+    return false;
+  }
   if (!isClassUnlocked(classId)) return false;
   const targetMode = normalizeRunMode(el('mode-select')?.value || 'classic');
   const liveSameMode = !!(S && !S.over && normalizeRunMode(S.mode) === targetMode);

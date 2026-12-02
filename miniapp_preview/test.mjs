@@ -6003,6 +6003,18 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
   assert.match(html, /id="advent-winter-music-btn"/);
   assert.match(html, /data-winter-src="__RAID_WINTER_MUSIC__"/);
   assert.ok(en.winterMusicBtnLabel && en.winterMusicOn && en.winterMusicOff, 'winter music toggle strings localized in EN');
+
+  // Regression guard: claiming Advent gifts must not stall UI with per-frame localStorage or layout reflow
+  assert.match(advSrc, /isGarageObscuredByModal\(/, 'garage snow pauses while Advent modal is open');
+  assert.match(advSrc, /SNOW_FRAME_MS\s*=\s*33/, 'garage snow throttles canvas redraws to ~30fps');
+  const snowStepStart = advSrc.indexOf('const step = now => {');
+  assert.ok(snowStepStart > 0, 'snow rAF step loop exists');
+  const snowStepBlock = advSrc.slice(snowStepStart, advSrc.indexOf('SNOW.raf = requestAnimationFrame(step);\n}', snowStepStart) + 45);
+  assert.doesNotMatch(snowStepBlock, /getBoundingClientRect/, 'snow rAF loop must never force synchronous layout reflow');
+  assert.doesNotMatch(snowStepBlock, /isGarageSnowEnabled|readCosmeticsState|localStorage/, 'snow rAF loop must never read localStorage per frame');
+  assert.match(css, /\.advent-reward-banner\s*\{[^}]*flex:\s*0 0 auto;/, 'reward banner stays unshrunk inside advent flex card');
+  const skillsSrc = readFileSync(new URL('./src/skills_flow.js', import.meta.url), 'utf8');
+  assert.match(skillsSrc, /closeAdventModal\(\)/, 'newGame closes Advent state cleanly via closeAdventModal()');
 });
 
 test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-filter, localized in EN', async () => {

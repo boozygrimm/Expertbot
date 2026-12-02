@@ -6252,6 +6252,126 @@ test('magitech story #82: intro briefing, garage comms banter, stasis capsule un
   } finally { b.dom.window.close(); }
 });
 
+test('magitech advent claim: pauses garage snow while open, zero localStorage/reflow in snow rAF, equips multi-unlock & trophy days cleanly', async () => {
+  let lsGets = 0;
+  let rectCalls = 0;
+  let rafCalls = 0;
+  let fillCalls = 0;
+  const adventSeed = {
+    days: {
+      '1': { bestScore: 4200, bestTurn: 60, completed: true, won: false, claimed: false },
+      '7': { bestScore: 6800, bestTurn: 100, completed: true, won: true, claimed: false },
+      '25': { bestScore: 9500, bestTurn: 100, completed: true, won: true, claimed: false },
+    },
+    dailyBest: {},
+  };
+  const b = await openMagitech({
+    start: false,
+    saved: {
+      'raid:magitech:advent:v1': JSON.stringify(adventSeed),
+    },
+    setup(w) {
+      // Fix clock to Dec 25 so Days 1, 7, 25 are all unlockable regardless of host date.
+      const RealDate = w.Date;
+      w.Date = class extends RealDate {
+        constructor(...args) { super(...(args.length ? args : ['2026-12-25T12:00:00Z'])); }
+        static now() { return RealDate.parse('2026-12-25T12:00:00Z'); }
+      };
+      w.HTMLCanvasElement.prototype.getContext = () => ({
+        setTransform() {},
+        clearRect() {},
+        beginPath() {},
+        moveTo() {},
+        arc() {},
+        fill() { fillCalls++; },
+      });
+      const origGet = w.Storage.prototype.getItem;
+      w.Storage.prototype.getItem = function (k) { lsGets++; return origGet.call(this, k); };
+      const origRect = w.Element.prototype.getBoundingClientRect;
+      w.Element.prototype.getBoundingClientRect = function () { rectCalls++; return origRect.call(this); };
+      const origRaf = w.requestAnimationFrame;
+      w.requestAnimationFrame = function (cb) { rafCalls++; return origRaf.call(this, cb); };
+    },
+  });
+  const doc = b.dom.window.document;
+  try {
+    const snowCanvas = doc.querySelector('#garage-snow-canvas');
+    assert.ok(snowCanvas, 'garage snow canvas exists');
+
+    // 1. Open Advent on Day 1 and click "Забрать подарок дня #1"
+    b.raid.openAdventModal('contract', 1);
+    const claimDay1 = doc.querySelector('#advent-claim-btn');
+    assert.ok(claimDay1, 'Day 1 claim button is rendered');
+    lsGets = rectCalls = rafCalls = fillCalls = 0;
+    claimDay1.click();
+
+    const banner = doc.querySelector('#advent-reward-banner');
+    assert.equal(banner.hidden, false, 'reward banner appears immediately after claiming Day 1');
+    assert.equal(doc.querySelector('#advent-claim-btn'), null, 'claim button is replaced by claimed pill');
+    assert.equal(b.raid.readCosmeticsState().equipped.snow, true, 'Day 1 auto-enables garage snow');
+    // Snow MUST remain paused while Advent modal covers the garage!
+    assert.equal(snowCanvas.hidden, true, 'garage snow stays hidden while Advent modal is open');
+    assert.equal(rafCalls, 0, 'no snow rAF scheduled while Advent modal is open');
+
+    // 2. Close Advent modal -> return to Garage -> snow starts cleanly with zero localStorage & zero reflow per frame
+    b.raid.closeAdventModal();
+    assert.equal(snowCanvas.hidden, false, 'garage snow resumes after closing Advent modal');
+    lsGets = rectCalls = rafCalls = fillCalls = 0;
+    await new Promise(r => setTimeout(r, 220));
+    assert.ok(rafCalls > 0 && fillCalls > 0, 'garage snow animates in Garage');
+    assert.equal(lsGets, 0, 'snow rAF loop performs zero localStorage reads');
+    assert.equal(rectCalls, 0, 'snow rAF loop performs zero getBoundingClientRect reflows');
+
+    // 3. Re-opening Advent immediately pauses snow again; Day 25 multi-unlock equips both cosmetics cleanly
+    b.raid.openAdventModal('contract', 25);
+    assert.equal(snowCanvas.hidden, true, 're-opening Advent pauses garage snow');
+    doc.querySelector('#advent-claim-btn').click();
+    assert.equal(banner.hidden, false);
+    const equipBtn = banner.querySelector('.arb-equip-btn');
+    assert.ok(equipBtn, 'Day 25 reward banner offers equip button');
+    equipBtn.click();
+    const cos25 = b.raid.readCosmeticsState();
+    assert.equal(cos25.equipped.ribbon, 'ribbon_snap_star');
+    assert.equal(cos25.equipped.title, 'title_snap_lord');
+    assert.equal(banner.hidden, true);
+
+    // 4. Trophy day (Day 7) unlocks a mech / capsule and cleanly closes Advent on OK
+    b.raid.openAdventModal('contract', 7);
+    doc.querySelector('#advent-claim-btn').click();
+    assert.equal(banner.hidden, false);
+    banner.querySelector('.arb-ok-btn').click();
+    assert.equal(doc.querySelector('#advent-modal').classList.contains('show'), false, 'trophy OK closes Advent before capsule reveal');
+    assert.ok(doc.querySelector('#story-capsule-modal.show'), 'stasis capsule modal opens after trophy day claim');
+    doc.querySelector('#story-capsule-close').click();
+    assert.equal(doc.querySelector('#story-capsule-modal').classList.contains('show'), false);
+
+    // 5. Daily Contract seed guarantees identical starting board AND identical special-enemy sequence
+    // even when earlier turns spawn different counts of ordinary skulls; pause-menu restart preserves daily seed.
+    const contract = b.raid.getDailyContract('2026-12-02', 2);
+    b.raid.newGame(contract.seed, contract);
+    const boardA = b.raid.state.board.map(c => c.type).join(',');
+    // Simulate 1st attempt spawning 3 ordinary skulls before specials
+    for (let i = 0; i < 3; i++) b.raid.makeSkull(false, false);
+    const specialsA = Array.from({ length: 5 }, () => b.raid.makeSkull(false, true).type);
+
+    // Restart via pause menu (#menu-restart -> #restart-confirm) must keep the exact same Daily Contract & seed
+    doc.querySelector('#menu-restart').click();
+    assert.ok(doc.querySelector('#restart-modal.show'), 'pause restart asks confirmation during live Daily Contract');
+    doc.querySelector('#restart-confirm').click();
+    assert.equal(b.raid.state.dailyContract?.date, contract.date, 'pause restart keeps Daily Contract');
+    assert.equal(b.raid.state.seed, contract.seed, 'pause restart keeps identical Daily Contract seed');
+    const boardB = b.raid.state.board.map(c => c.type).join(',');
+    assert.equal(boardB, boardA, 'Daily Contract restart produces identical starting board');
+    // Simulate 2nd attempt spawning 11 ordinary skulls (divergent RNG stream 1) before specials
+    for (let i = 0; i < 11; i++) b.raid.makeSkull(false, false);
+    const specialsB = Array.from({ length: 5 }, () => b.raid.makeSkull(false, true).type);
+    assert.deepEqual(specialsB, specialsA, 'Daily Contract special-enemy roster stays identical on the same seed regardless of prior skull count');
+
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+
 
 
 

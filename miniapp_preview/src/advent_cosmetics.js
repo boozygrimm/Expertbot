@@ -420,18 +420,63 @@ export function sanitizeAdventState(raw) {
   return { days, dailyBest };
 }
 
+const SNOW_FRAME_MS = 33;
+const SNOW_ALPHA_BUCKETS = Object.freeze([
+  'rgba(226,246,255,0.28)',
+  'rgba(226,246,255,0.42)',
+  'rgba(226,246,255,0.56)',
+  'rgba(226,246,255,0.70)',
+]);
+const SNOW = {
+  raf: 0,
+  flakes: [],
+  w: 0,
+  h: 0,
+  lastTs: 0,
+  lastDrawTs: 0,
+  running: false,
+  enabled: false,
+  needsResize: true,
+  resizeBound: false,
+};
+let COSMETICS_CACHE = { raw: null, state: null };
+
+function cloneCosmeticsState(src) {
+  return {
+    unlocked: src.unlocked.slice(),
+    equipped: { ...src.equipped },
+  };
+}
+
 export function readCosmeticsState() {
   try {
     const raw = profileStorage.getItem(COSMETICS_STORAGE_KEY);
-    return raw ? sanitizeCosmeticsState(JSON.parse(raw)) : defaultCosmeticsState();
+    if (!raw) {
+      COSMETICS_CACHE = { raw: null, state: null };
+      SNOW.enabled = false;
+      return defaultCosmeticsState();
+    }
+    if (raw === COSMETICS_CACHE.raw && COSMETICS_CACHE.state) {
+      SNOW.enabled = Boolean(COSMETICS_CACHE.state.equipped.snow && COSMETICS_CACHE.state.unlocked.includes('snow_garage'));
+      return cloneCosmeticsState(COSMETICS_CACHE.state);
+    }
+    const parsed = sanitizeCosmeticsState(JSON.parse(raw));
+    COSMETICS_CACHE = { raw, state: parsed };
+    SNOW.enabled = Boolean(parsed.equipped.snow && parsed.unlocked.includes('snow_garage'));
+    return cloneCosmeticsState(parsed);
   } catch (e) {
+    COSMETICS_CACHE = { raw: null, state: null };
+    SNOW.enabled = false;
     return defaultCosmeticsState();
   }
 }
 
 export function writeCosmeticsState(state, { sync = true } = {}) {
   const clean = sanitizeCosmeticsState(state);
-  try { profileStorage.setItem(COSMETICS_STORAGE_KEY, JSON.stringify(clean)); } catch (e) {}
+  const raw = JSON.stringify(clean);
+  try { profileStorage.setItem(COSMETICS_STORAGE_KEY, raw); } catch (e) {}
+  COSMETICS_CACHE = { raw, state: clean };
+  SNOW.enabled = Boolean(clean.equipped.snow && clean.unlocked.includes('snow_garage'));
   applyCosmeticsToDom(clean);
   if (sync) HOOKS.syncCloud?.();
   return clean;
@@ -547,6 +592,7 @@ export function isGarageSnowEnabled() {
 export function applyCosmeticsToDom(state = readCosmeticsState()) {
   const root = document.documentElement;
   if (!root) return;
+  SNOW.enabled = Boolean(state.equipped?.snow && Array.isArray(state.unlocked) && state.unlocked.includes('snow_garage'));
   if (state.equipped.frame && COSMETIC_FRAMES[state.equipped.frame]) {
     root.dataset.cosmeticFrame = state.equipped.frame;
   } else {
@@ -570,8 +616,22 @@ export function equipCosmetic(slot, id) {
   return true;
 }
 
-// --- Lightweight Garage Snowfall (only on Garage screen, auto-pauses in combat) -
-const SNOW = { raf: 0, flakes: [], w: 0, h: 0, lastTs: 0, running: false };
+// --- Lightweight Garage Snowfall (only on Garage screen, auto-pauses in combat & modals) -
+function onSnowViewportResize() {
+  SNOW.needsResize = true;
+}
+
+function isGarageObscuredByModal() {
+  return Boolean(ADVENT_OPEN || el('advent-modal')?.classList.contains('show'));
+}
+
+function isSnowReducedMotion() {
+  try {
+    return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  } catch (e) {
+    return false;
+  }
+}
 
 export function stopGarageSnow() {
   const wasDrawn = SNOW.running || SNOW.w > 0;
@@ -579,6 +639,11 @@ export function stopGarageSnow() {
   if (SNOW.raf) {
     cancelAnimationFrame(SNOW.raf);
     SNOW.raf = 0;
+  }
+  if (SNOW.resizeBound) {
+    SNOW.resizeBound = false;
+    window.removeEventListener?.('resize', onSnowViewportResize);
+    window.removeEventListener?.('orientationchange', onSnowViewportResize);
   }
   const canvas = el('garage-snow-canvas');
   if (canvas) {
@@ -596,7 +661,9 @@ export function syncGarageSnow() {
   const active = Boolean(
     canvas && picker && picker.classList.contains('show')
     && !picker.classList.contains('region-mode-open')
+    && !isGarageObscuredByModal()
     && !document.hidden
+    && !isSnowReducedMotion()
     && isGarageSnowEnabled()
   );
   if (!active) {
@@ -604,29 +671,37 @@ export function syncGarageSnow() {
     return;
   }
   canvas.hidden = false;
+  SNOW.needsResize = true;
   if (SNOW.running) return;
   const ctx = canvas.getContext?.('2d');
   if (!ctx) return;
   SNOW.running = true;
   SNOW.lastTs = 0;
+  SNOW.lastDrawTs = 0;
+  if (!SNOW.resizeBound) {
+    SNOW.resizeBound = true;
+    window.addEventListener?.('resize', onSnowViewportResize, { passive: true });
+    window.addEventListener?.('orientationchange', onSnowViewportResize, { passive: true });
+  }
 
+  // Size from viewport (canvas is position:fixed; inset:0) — zero forced layout reflow in rAF.
   const ensureSize = () => {
-    const rect = picker.getBoundingClientRect?.();
-    const w = Math.max(1, Math.round(rect?.width || window.innerWidth || 360));
-    const h = Math.max(1, Math.round(rect?.height || window.innerHeight || 640));
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
-    if (SNOW.w !== w || SNOW.h !== h) {
+    if (!SNOW.needsResize && SNOW.w > 0 && SNOW.h > 0) return;
+    SNOW.needsResize = false;
+    const w = Math.max(1, Math.round(window.innerWidth || 360));
+    const h = Math.max(1, Math.round(window.innerHeight || 640));
+    if (SNOW.w !== w || SNOW.h !== h || !SNOW.flakes.length) {
       SNOW.w = w; SNOW.h = h;
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      SNOW.flakes = Array.from({ length: 28 }, (_, i) => ({
+      canvas.width = w;
+      canvas.height = h;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      SNOW.flakes = Array.from({ length: 24 }, (_, i) => ({
         x: ((i * 73.1 + 19) % 100) * 0.01 * w,
         y: ((i * 41.7 + 7) % 100) * 0.01 * h,
         r: 1.1 + (i % 4) * 0.55,
         vy: 14 + (i % 5) * 6.5,
         vx: -6 + (i % 7) * 2.1,
-        a: 0.28 + (i % 4) * 0.14,
+        bucket: i % SNOW_ALPHA_BUCKETS.length,
         phase: i * 0.9,
       }));
     }
@@ -634,23 +709,40 @@ export function syncGarageSnow() {
 
   const step = now => {
     SNOW.raf = 0;
-    if (!SNOW.running || document.hidden || !picker.classList.contains('show') || !isGarageSnowEnabled()) {
+    if (
+      !SNOW.running
+      || !SNOW.enabled
+      || ADVENT_OPEN
+      || document.hidden
+      || !picker.classList.contains('show')
+      || picker.classList.contains('region-mode-open')
+    ) {
       stopGarageSnow();
       return;
     }
+    if (SNOW.lastDrawTs && (now - SNOW.lastDrawTs) < SNOW_FRAME_MS) {
+      SNOW.raf = requestAnimationFrame(step);
+      return;
+    }
     ensureSize();
-    const dt = SNOW.lastTs ? Math.min(0.06, Math.max(0.008, (now - SNOW.lastTs) / 1000)) : 0.016;
+    const dt = SNOW.lastTs ? Math.min(0.08, Math.max(0.016, (now - SNOW.lastTs) / 1000)) : 0.033;
     SNOW.lastTs = now;
+    SNOW.lastDrawTs = now;
     ctx.clearRect(0, 0, SNOW.w, SNOW.h);
-    for (const f of SNOW.flakes) {
-      f.y += f.vy * dt;
-      f.x += (f.vx + Math.sin(now * 0.001 + f.phase) * 7) * dt;
-      if (f.y > SNOW.h + 6) { f.y = -6; f.x = (f.x + SNOW.w * 0.37) % SNOW.w; }
-      if (f.x < -8) f.x = SNOW.w + 6;
-      if (f.x > SNOW.w + 8) f.x = -6;
-      ctx.fillStyle = `rgba(226,246,255,${f.a.toFixed(2)})`;
+    const hasMoveTo = typeof ctx.moveTo === 'function';
+    for (let b = 0; b < SNOW_ALPHA_BUCKETS.length; b++) {
+      ctx.fillStyle = SNOW_ALPHA_BUCKETS[b];
       ctx.beginPath();
-      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      for (let i = b; i < SNOW.flakes.length; i += SNOW_ALPHA_BUCKETS.length) {
+        const f = SNOW.flakes[i];
+        f.y += f.vy * dt;
+        f.x += (f.vx + Math.sin(now * 0.001 + f.phase) * 7) * dt;
+        if (f.y > SNOW.h + 6) { f.y = -6; f.x = (f.x + SNOW.w * 0.37) % SNOW.w; }
+        if (f.x < -8) f.x = SNOW.w + 6;
+        if (f.x > SNOW.w + 8) f.x = -6;
+        if (hasMoveTo) ctx.moveTo(f.x + f.r, f.y);
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      }
       ctx.fill();
     }
     SNOW.raf = requestAnimationFrame(step);
@@ -878,15 +970,23 @@ function renderRewardBanner(claimRes) {
     </div>
   `;
   banner.querySelector('.arb-equip-btn')?.addEventListener('click', () => {
+    const cos = readCosmeticsState();
+    let changed = false;
     for (const cid of claimRes.cfg.unlocks) {
-      if (COSMETIC_RIBBONS[cid]) equipCosmetic('ribbon', cid);
-      else if (COSMETIC_FRAMES[cid]) equipCosmetic('frame', cid);
-      else if (COSMETIC_BADGES[cid]) equipCosmetic('badge', cid);
-      else if (COSMETIC_TITLES.includes(cid)) equipCosmetic('title', cid);
+      if (!cos.unlocked.includes(cid)) continue;
+      if (COSMETIC_RIBBONS[cid]) { cos.equipped.ribbon = cid; changed = true; }
+      else if (COSMETIC_FRAMES[cid]) { cos.equipped.frame = cid; changed = true; }
+      else if (COSMETIC_BADGES[cid]) { cos.equipped.badge = cid; changed = true; }
+      else if (COSMETIC_TITLES.includes(cid)) { cos.equipped.title = cid; changed = true; }
     }
+    if (changed) writeCosmeticsState(cos, { sync: true });
     banner.hidden = true;
-    renderAdventModal();
-    if (claimRes.cfg.kind === 'trophy') maybeShowCapsuleReveal();
+    if (claimRes.cfg.kind === 'trophy') {
+      closeAdventModal();
+      maybeShowCapsuleReveal();
+    } else {
+      renderAdventModal();
+    }
   });
   banner.querySelector('.arb-ok-btn')?.addEventListener('click', () => {
     banner.hidden = true;
@@ -895,6 +995,7 @@ function renderRewardBanner(claimRes) {
       maybeShowCapsuleReveal();
     }
   });
+  (banner.querySelector('.arb-equip-btn') || banner.querySelector('.arb-ok-btn'))?.focus?.({ preventScroll: true });
 }
 
 function renderContractTab(body) {
@@ -953,7 +1054,7 @@ function renderContractTab(body) {
 
   card.innerHTML = `
     <div class="ahc-top">
-      <img class="ahc-mech-img" src="${headSrc}" alt="">
+      <img class="ahc-mech-img" src="${headSrc}" alt="" decoding="async">
       <div class="ahc-meta">
         <span class="ahc-badge">❄️ ${escapeHtml(dict.contractBadge)}</span>
         <h4>${escapeHtml(titleStr)}</h4>
@@ -983,11 +1084,16 @@ function renderContractTab(body) {
     closeAdventModal();
     HOOKS.startDailyGame?.(contract);
   });
-  card.querySelector('#advent-claim-btn')?.addEventListener('click', () => {
+  const claimBtn = card.querySelector('#advent-claim-btn');
+  claimBtn?.addEventListener('click', () => {
+    if (claimBtn.disabled) return;
+    claimBtn.disabled = true;
     const res = claimAdventDay(selDay);
     if (res.ok) {
       renderRewardBanner(res);
       renderAdventModal();
+    } else {
+      claimBtn.disabled = false;
     }
   });
 
@@ -1098,7 +1204,7 @@ function renderDailyTopTab(body) {
       card.innerHTML = `
         <div class="hr-top">
           <span class="hr-rank${rank >= 1 && rank <= 3 ? ` rank-${rank}` : ''}">${rank}</span>
-          <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy">
+          <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy" decoding="async">
           <div class="hr-title-col">
             <div class="hr-name-row">
               ${badgeGlyph ? `<span class="lb-cos-badge" aria-hidden="true">${badgeGlyph}</span>` : ''}
@@ -1322,6 +1428,7 @@ export function openAdventModal(tab = 'contract', dayNum = undefined) {
   const banner = el('advent-reward-banner');
   if (banner) { banner.hidden = true; banner.innerHTML = ''; }
   ADVENT_OPEN = true;
+  syncGarageSnow();
   modal.classList.add('show');
   renderAdventModal();
   el('advent-close')?.focus?.({ preventScroll: true });
@@ -1334,6 +1441,7 @@ export function closeAdventModal() {
   ADVENT_OPEN = false;
   modal?.classList.remove('show');
   updateAdventGarageBadge();
+  syncGarageSnow();
   HOOKS.onClose?.();
   return true;
 }

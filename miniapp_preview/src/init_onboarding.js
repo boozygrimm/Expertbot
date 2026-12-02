@@ -651,6 +651,10 @@ export function init() {
   el('restart-confirm')?.addEventListener('click', () => {
     const request = NEW_RUN_REQUEST;
     if (!request || request.runId !== RUN_ID) return;
+    if (request.dailyContract) {
+      newGame(request.dailyContract.seed, request.dailyContract);
+      return;
+    }
     setSelectedClassId(request.classId); newGame();
   });
   el('restart-modal')?.addEventListener('keydown', event => {
