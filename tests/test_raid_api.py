@@ -1034,13 +1034,11 @@ class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
 
 class RaidGuestCallsignResetTests(AioHTTPTestCase):
     async def get_application(self):
-        self.mock_client = AsyncMongoMockClient()
-        self.db = FakeDb(self.mock_client)
+        self.fake_db = make_fake_db()
         app = web.Application()
-        raid_api.register_raid_routes(app, self.db, bot_token=TEST_BOT_TOKEN)
+        raid_api.register_raid_routes(app, db_inst=self.fake_db, bot_token=TEST_BOT_TOKEN)
         return app
 
-    @unittest_run_loop
     async def test_guest_register_callsign_merge_and_reset(self):
         # 1. Anonymous guest registration (no Telegram)
         reg = await self.client.post('/api/raid/guest/register', json={'device_label': 'Pixel 8'})
@@ -1098,7 +1096,7 @@ class RaidGuestCallsignResetTests(AioHTTPTestCase):
         self.assertTrue(dlb['entries'][0]['is_me'])
 
         # 4. Merge guest runs into Telegram user -> no duplicate entries
-        tg_hdr = {'X-Telegram-Init-Data': make_init_data(55501, first_name='Ольга', username='olga')}
+        tg_hdr = {'X-Telegram-Init-Data': build_init_data(55501, first_name='Ольга', username='olga')}
         merge_r = await self.client.post('/api/raid/guest/merge', headers=tg_hdr, json={'guest_token': guest_token})
         self.assertEqual(merge_r.status, 200)
         merge_d = await merge_r.json()
