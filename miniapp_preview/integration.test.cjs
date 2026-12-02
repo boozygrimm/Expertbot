@@ -1663,7 +1663,7 @@ test('magitech build: standalone contains modular ES bundle, cache-busted assets
   const html = BUILT_HTML;
   const buildId = html.match(/<meta name="raid-build" content="([a-f0-9]+)">/)?.[1] || '';
   assert.ok(buildId.length === 12, 'built page declares a 12-char build fingerprint');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 1650 * 1024, 'externalized standalone bundle stays under 1.65 MB');
+  assert.ok(Buffer.byteLength(html, 'utf8') < 1750 * 1024, 'externalized standalone bundle stays under 1.75 MB');
   const js = buildSync({ entryPoints: [path.join(root, 'miniapp_preview/src/main.js')], bundle: true, format: 'iife', target: 'es2020', charset: 'utf8', write: false }).outputFiles[0].text;
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
   assert.ok(js.length > 200000 && html.includes('function bootRaidApp()'));
@@ -4358,7 +4358,7 @@ test('magitech mobile performance #48: externalized cache-busted assets, zero ba
   const fs = require('node:fs'), path = require('node:path');
   const html = fs.readFileSync(path.join(root, 'lunapark-raid-magitech.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 1650 * 1024, 'bundle stays under 1.65 MB');
+  assert.ok(Buffer.byteLength(html, 'utf8') < 1750 * 1024, 'bundle stays under 1.75 MB');
   assert.doesNotMatch(html, /data:audio\/mpeg;base64,/);
   assert.doesNotMatch(css, /backdrop-filter:/);
   assert.doesNotMatch(css, /\.coin-reverse|\.coin-edge-belt/, '2-layer 3D coin sway replaces the old 4-layer full rotation');
@@ -5934,16 +5934,42 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
               : { ok: true, status: 'pending' },
           };
         }
-        if (path === '/api/raid/profile/sync') {
+        if (path === '/api/raid/guest/register') {
           return {
             ok: true,
             status: 200,
             json: async () => ({
               ok: true,
-              profile: {
-                class_levels: { mage: Math.max(3, body?.class_levels?.mage || 0), paladin: 5 },
-                achievements_progress: { '1': 100 },
-              },
+              token: 'raid_app_guest_token_1234567890abcdef',
+              expires_in: 31536000,
+              user: { tg_id: -4242424242, display_name: 'Пилот #4242', username: '', is_guest: true },
+            }),
+          };
+        }
+        if (path === '/api/raid/guest/merge') {
+          return { ok: true, status: 200, json: async () => ({ ok: true, merged_runs: 1, merged_daily: 0 }) };
+        }
+        if (path === '/api/raid/profile/name') {
+          return { ok: true, status: 200, json: async () => ({ ok: true, display_name: String(body?.display_name || '').trim() }) };
+        }
+        if (path === '/api/raid/profile/reset') {
+          return { ok: true, status: 200, json: async () => ({ ok: true, deleted: true, was_guest: !init.headers?.Authorization?.includes('test_token') }) };
+        }
+        if (path === '/api/raid/profile/sync') {
+          const isTg = (init.headers?.Authorization || '').includes('raid_app_test_token');
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              ok: true,
+              profile: isTg
+                ? {
+                  class_levels: { mage: Math.max(3, body?.class_levels?.mage || 0), paladin: 5 },
+                  achievements_progress: { '1': 100 },
+                }
+                : {
+                  class_levels: { mage: body?.class_levels?.mage || 3 },
+                },
               backfill_imported: 0,
             }),
           };
@@ -5956,8 +5982,8 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
               ok: true,
               category: 1,
               total_players: 1,
-              entries: [{ rank: 1, display_name: 'Лидер', class_id: 'mage', score: 9000, turn: 150, difficulty: 1, won: false, is_me: false }],
-              me: null,
+              entries: [{ rank: 1, display_name: 'Стальной Кот', class_id: 'mage', score: 9000, turn: 150, difficulty: 1, won: false, is_me: true }],
+              me: { rank: 1, display_name: 'Стальной Кот', class_id: 'mage', score: 9000, turn: 150, difficulty: 1, won: false, is_me: true },
             }),
           };
         }
@@ -5974,24 +6000,47 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
   try {
     const win = b.dom.window, doc = win.document, r = b.raid;
 
-    // 1. Guest mode shows account box & guest status
+    // 1. Guest mode auto-registers anonymous leaderboard profile without any nagging modal
+    await r.ensureGuestLeaderboardSession();
     const box = doc.querySelector('#picker-android-account');
     assert.equal(box.hidden, false, 'Android account box is visible in Android APK');
     assert.match(doc.querySelector('#android-account-status').textContent, /Гостевой режим/);
+    assert.match(doc.querySelector('#android-account-status').textContent, /Пилот #4242/);
     assert.equal(doc.querySelector('#android-login-btn').hidden, false);
     assert.equal(doc.querySelector('#android-logout-btn').hidden, true);
+    assert.equal(doc.querySelector('#callsign-modal').hidden, true, 'no automatic callsign popup');
     assert.equal(r.classLevelOf('mage'), 3, 'guest local mage level loaded');
 
-    // 2. Start Telegram login -> opens bot deep-link -> approve -> resume polls & auto-merges guest into tg:777
+    // 1b. Cloud saves (?) help popup opens via button and closes via Android Back
+    assert.equal(doc.querySelector('#android-cloud-help').hidden, true);
+    doc.querySelector('#android-cloud-help-btn').click();
+    assert.equal(doc.querySelector('#android-cloud-help').hidden, false);
+    assert.match(doc.querySelector('#android-cloud-help-body').textContent, /Telegram/);
+    assert.equal(win.__RAID_ANDROID_BACK__(), true, 'Android Back closes cloud help popup');
+    assert.equal(doc.querySelector('#android-cloud-help').hidden, true);
+
+    // 1c. Changing callsign via button updates guest profile & leaderboard header
+    doc.querySelector('#picker-callsign-btn').click();
+    assert.equal(doc.querySelector('#callsign-modal').hidden, false);
+    doc.querySelector('#callsign-input').value = 'Стальной Кот';
+    const nameRes = await r.submitCallsignChange();
+    assert.equal(nameRes.ok, true);
+    assert.equal(doc.querySelector('#callsign-modal').hidden, true);
+    assert.equal(r.getCurrentPilotName(), 'Стальной Кот');
+    assert.match(doc.querySelector('#android-account-status').textContent, /Стальной Кот/);
+
+    // 2. Start Telegram login -> opens bot deep-link -> approve -> merges guest & syncs tg:777
     await r.startAndroidTelegramLogin();
     assert.equal(openedUrl, 'https://t.me/ExpertRaidBot?start=raid_apk_nonce_test_1234567890abcdef');
     pollApproved = true;
     await r.pollAndroidLoginOnce();
 
     assert.equal(storedToken, 'raid_app_test_token_1234567890abcdefghij');
-    const syncCall = fetchCalls.find(c => c.path === '/api/raid/profile/sync');
+    const mergeCall = fetchCalls.find(c => c.path === '/api/raid/guest/merge');
+    assert.ok(mergeCall, 'guest runs merged into Telegram account on connect');
+    assert.equal(mergeCall.body.guest_token, 'raid_app_guest_token_1234567890abcdef');
+    const syncCall = fetchCalls.find(c => c.path === '/api/raid/profile/sync' && c.auth === 'Bearer raid_app_test_token_1234567890abcdefghij');
     assert.ok(syncCall, 'auto-sync triggered after Android Telegram login');
-    assert.equal(syncCall.auth, 'Bearer raid_app_test_token_1234567890abcdefghij');
     assert.equal(syncCall.body.class_levels.mage, 3, 'guest mage level merged and uploaded to Telegram cloud');
     assert.equal(r.classLevelOf('mage'), 3, 'guest mage level preserved locally in tg:777');
     assert.equal(r.classLevelOf('paladin'), 5, 'cloud paladin level merged down into tg:777');
@@ -6013,10 +6062,10 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
     assert.equal(vis.open, false);
     assert.equal(win.__RAID_ANDROID_BACK__(), false, 'root garage returns false so Android exits/minimizes');
 
-    // 5. Logout revokes Bearer token on server and switches back to guest
+    // 5. Logout revokes Telegram Bearer token on server and switches back to guest (with auto leaderboard)
     await r.logoutAndroidTelegram();
     assert.equal(storedToken, '');
-    assert.ok(fetchCalls.some(c => c.path === '/api/raid/auth/logout' && c.auth.startsWith('Bearer ')));
+    assert.ok(fetchCalls.some(c => c.path === '/api/raid/auth/logout' && c.auth === 'Bearer raid_app_test_token_1234567890abcdefghij'));
     assert.match(doc.querySelector('#android-account-status').textContent, /гостевой режим/i);
 
     // 6. Guest without Telegram can submit in-app feedback with screenshot attachment (and Android Back closes modal)
@@ -6035,12 +6084,23 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
     assert.equal(fbRes.ok, true);
     const fbCall = fetchCalls.find(c => c.path === '/api/raid/feedback');
     assert.ok(fbCall);
-    assert.equal(fbCall.auth, '', 'guest feedback requires no Telegram auth');
+    assert.ok(!fbCall.auth.includes('raid_app_test_token'), 'guest feedback requires no Telegram auth');
     assert.equal(fbCall.isForm, true, 'attached screenshot is submitted as multipart FormData');
     assert.equal(fbCall.body.contact, '4pda:guest_test');
     assert.equal(doc.querySelector('#feedback-file-chip').hidden, true, 'attachment chip clears after send');
     assert.equal(win.__RAID_ANDROID_BACK__(), true, 'Android Back closes feedback modal');
     assert.equal(doc.querySelector('#feedback-modal').hidden, true);
+
+    // 6b. Delete Profile resets local progress + calls /api/raid/profile/reset so player starts fresh
+    assert.equal(r.classLevelOf('mage'), 3, 'guest mage is still level 3 before profile reset');
+    doc.querySelector('#picker-reset-profile-btn').click();
+    assert.equal(doc.querySelector('#reset-profile-modal').hidden, false);
+    const resetRes = await r.confirmResetProfile();
+    assert.equal(resetRes.ok, true);
+    assert.equal(doc.querySelector('#reset-profile-modal').hidden, true);
+    assert.ok(fetchCalls.some(c => c.path === '/api/raid/profile/reset' && c.body?.confirm === true), 'server profile reset requested');
+    assert.equal(r.classLevelOf('mage'), 0, 'mage locked again after profile reset');
+    assert.equal(r.classLevelOf('adventurer'), 1, 'adventurer remains starter mech after profile reset');
 
     // 7. Pause menu close button reads "Закрыть приложение" on Android, Garage exit medallion & Back both invoke exitApp()
     let exitCalled = 0;

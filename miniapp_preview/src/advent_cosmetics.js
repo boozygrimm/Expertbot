@@ -1073,6 +1073,10 @@ function renderDailyTopTab(body) {
     const loc = langLocale();
     const ptsWord = tx('очк.', 'lbPts');
     listWrap.innerHTML = '';
+    if (typeof HOOKS.createPilotCallsignBar === 'function') {
+      const pilotBar = HOOKS.createPilotCallsignBar(res.me?.display_name || '');
+      if (pilotBar) listWrap.appendChild(pilotBar);
+    }
     if (res.me) {
       const meBanner = document.createElement('div');
       meBanner.className = 'lb-me-banner';

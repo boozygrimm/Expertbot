@@ -1032,5 +1032,107 @@ class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
         self.assertEqual(glbd['entries'][0]['title'], 'title_frost_scout')
 
 
+class RaidGuestCallsignResetTests(AioHTTPTestCase):
+    async def get_application(self):
+        self.mock_client = AsyncMongoMockClient()
+        self.db = FakeDb(self.mock_client)
+        app = web.Application()
+        raid_api.register_raid_routes(app, self.db, bot_token=TEST_BOT_TOKEN)
+        return app
+
+    @unittest_run_loop
+    async def test_guest_register_callsign_merge_and_reset(self):
+        # 1. Anonymous guest registration (no Telegram)
+        reg = await self.client.post('/api/raid/guest/register', json={'device_label': 'Pixel 8'})
+        self.assertEqual(reg.status, 200)
+        reg_d = await reg.json()
+        self.assertTrue(reg_d['ok'])
+        guest_token = reg_d['token']
+        guest_id = reg_d['user']['tg_id']
+        self.assertLess(guest_id, 0)
+        self.assertTrue(reg_d['user']['is_guest'])
+        self.assertRegex(reg_d['user']['display_name'], r'^Пилот #\d{4}$')
+        g_hdr = {'Authorization': f'Bearer {guest_token}'}
+
+        # 2. Guest submits global run & daily run and appears in both leaderboards
+        today = raid_api.datetime.now(raid_api.timezone.utc).strftime('%Y-%m-%d')
+        run_resp = await self.client.post(
+            '/api/raid/runs',
+            headers=g_hdr,
+            json={
+                'history_id': 'guest-run-1',
+                'category': 1,
+                'class_id': 'adventurer',
+                'difficulty': 1,
+                'score': 4321,
+                'turn': 65,
+                'kills': 18,
+                'xp': 100,
+                'gold': 60,
+                'upgrade': 7,
+                'won': False,
+                'skills': ['slash'],
+                'finished_at': int(time.time() * 1000),
+            },
+        )
+        self.assertEqual(run_resp.status, 200)
+        daily_resp = await self.client.post(
+            '/api/raid/daily/submit',
+            headers=g_hdr,
+            json={'daily_date': today, 'class_id': 'adventurer', 'score': 3100, 'turn': 54, 'kills': 15, 'won': False},
+        )
+        self.assertEqual(daily_resp.status, 200)
+
+        # 3. Callsign validation & update reflects in global and daily leaderboards
+        bad_name = await self.client.post('/api/raid/profile/name', headers=g_hdr, json={'display_name': 'A'})
+        self.assertEqual(bad_name.status, 400)
+        ok_name = await self.client.post('/api/raid/profile/name', headers=g_hdr, json={'display_name': '  Железный Кот  '})
+        self.assertEqual(ok_name.status, 200)
+        self.assertEqual((await ok_name.json())['display_name'], 'Железный Кот')
+
+        lb = await (await self.client.get('/api/raid/leaderboard?category=1', headers=g_hdr)).json()
+        self.assertEqual(lb['entries'][0]['display_name'], 'Железный Кот')
+        self.assertTrue(lb['entries'][0]['is_me'])
+        dlb = await (await self.client.get(f'/api/raid/daily/leaderboard?date={today}', headers=g_hdr)).json()
+        self.assertEqual(dlb['entries'][0]['display_name'], 'Железный Кот')
+        self.assertTrue(dlb['entries'][0]['is_me'])
+
+        # 4. Merge guest runs into Telegram user -> no duplicate entries
+        tg_hdr = {'X-Telegram-Init-Data': make_init_data(55501, first_name='Ольга', username='olga')}
+        merge_r = await self.client.post('/api/raid/guest/merge', headers=tg_hdr, json={'guest_token': guest_token})
+        self.assertEqual(merge_r.status, 200)
+        merge_d = await merge_r.json()
+        self.assertEqual(merge_d['merged_runs'], 1)
+        self.assertEqual(merge_d['merged_daily'], 1)
+
+        lb2 = await (await self.client.get('/api/raid/leaderboard?category=1', headers=tg_hdr)).json()
+        self.assertEqual(lb2['total_players'], 1)
+        self.assertEqual(lb2['entries'][0]['tg_id'], 55501)
+        self.assertTrue(lb2['entries'][0]['is_me'])
+
+        # Old guest token is revoked after merge
+        old_g = await self.client.get('/api/raid/profile', headers=g_hdr)
+        self.assertEqual(old_g.status, 401)
+
+        # 5. Profile reset requires confirm=True and wipes profile & leaderboard records
+        no_conf = await self.client.post('/api/raid/profile/reset', headers=tg_hdr, json={})
+        self.assertEqual(no_conf.status, 400)
+        reset_r = await self.client.post('/api/raid/profile/reset', headers=tg_hdr, json={'confirm': True})
+        self.assertEqual(reset_r.status, 200)
+        self.assertTrue((await reset_r.json())['deleted'])
+
+        lb3 = await (await self.client.get('/api/raid/leaderboard?category=1', headers=tg_hdr)).json()
+        self.assertEqual(lb3['total_players'], 0)
+
+        # Guest reset also revokes the guest session token
+        reg2 = await (await self.client.post('/api/raid/guest/register', json={})).json()
+        g2_hdr = {'Authorization': f"Bearer {reg2['token']}"}
+        reset_g = await self.client.post('/api/raid/profile/reset', headers=g2_hdr, json={'confirm': True})
+        self.assertEqual(reset_g.status, 200)
+        self.assertTrue((await reset_g.json())['was_guest'])
+        after_g = await self.client.get('/api/raid/profile', headers=g2_hdr)
+        self.assertEqual(after_g.status, 401)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -102,12 +102,23 @@
             </div>
           </fieldset>
           <fieldset class="android-account-box" id="picker-android-account" hidden>
-            <legend id="android-account-legend">Telegram · облако и Топ</legend>
-            <p class="android-account-status" id="android-account-status">Гостевой режим · сохранения на устройстве · Топ на чтение</p>
+            <legend id="android-account-legend">Профиль и облако</legend>
+            <p class="android-account-status" id="android-account-status">Гостевой режим · общий Топ активен</p>
             <div class="android-account-actions">
-              <button type="button" class="btn small" id="android-login-btn">Войти через Telegram</button>
+              <button type="button" class="btn secondary small" id="picker-callsign-btn" hidden>✏️ Позывной</button>
+              <div class="android-cloud-connect-row" id="android-cloud-connect-row">
+                <button type="button" class="btn small" id="android-login-btn">☁️ Подключить облачные сохранения</button>
+                <button type="button" class="cloud-help-btn" id="android-cloud-help-btn" aria-expanded="false" aria-controls="android-cloud-help" aria-label="Зачем нужен Telegram?" title="О Telegram и облаке">?</button>
+              </div>
               <button type="button" class="btn secondary small" id="android-login-cancel-btn" hidden>Отменить</button>
-              <button type="button" class="btn secondary small" id="android-logout-btn" hidden>Выйти (гость)</button>
+              <button type="button" class="btn secondary small" id="android-logout-btn" hidden>Отключить облако</button>
+            </div>
+            <div class="android-cloud-help" id="android-cloud-help" role="note" hidden>
+              <div class="android-cloud-help-head">
+                <strong id="android-cloud-help-title">Облачные сохранения через Telegram</strong>
+                <button type="button" class="android-cloud-help-close" id="android-cloud-help-close" aria-label="Закрыть подсказку">✕</button>
+              </div>
+              <p id="android-cloud-help-body">Подключение через Telegram-бота сохраняет твой прогресс, открытых мехов, уровни и достижения в облаке — ничего не пропадёт при смене телефона и синхронизируется с Telegram Mini App. <b>Участвовать в общем и дневном Топе можно и без Telegram!</b></p>
             </div>
           </fieldset>
           <fieldset id="picker-display-fieldset"><legend>Отображение · только этот профиль</legend>
@@ -124,6 +135,7 @@
           <p data-raid-visual-status role="status" aria-live="polite" hidden></p>
           <div class="feedback-entry-row">
             <button type="button" class="btn secondary small feedback-open-btn" id="picker-feedback-btn">💬 Обратная связь</button>
+            <button type="button" class="btn danger small reset-profile-open-btn" id="picker-reset-profile-btn">🗑 Удалить профиль</button>
           </div>
         </div>
       </details>
@@ -497,11 +509,12 @@
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="88"><b>Компактные Настройки, живая Рация на 100+ шуток, рождественская тема и 60 FPS!</b> Настройки Гаража переехали в аккуратный центрированный попап с затемнением, закрытием по тапу вне окна и кнопкой <b>?</b> для подсказок. В <b>Рации гаража</b> убрали лишнюю кнопку прокрутки и накидали <b>101 ироничную реплику</b> Деда и всех открытых пилотов — они сами случайно сменяют друг друга. В Адвенте зазвучала новая рождественская тема, а на Android починили заикание музыки на ~30-й секунде, вернули парение мехов в Гараже и запекли яркость «Сочных тайлов» в текстуры для стабильных 60 FPS при падении фишек.</li>
+        <li data-release="89"><b>Общий и Дневной Топ без Telegram, свой позывной, облачные сохранения и сброс профиля!</b> Игроки в Android-приложении теперь попадают в общий и дневной Топ автоматически — без входа в Telegram и без лишних запросов. Твой позывной в таблице выделен золотым шрифтом, а при желании сменить его можно в один тап по кнопке <b>✏️ Позывной</b> в Топе или Настройках. В Настройках также появились кнопка <b>☁️ Подключить облачные сохранения</b> (с подсказкой <b>?</b> про Telegram) и кнопка <b>🗑 Удалить профиль</b>, чтобы начать путь с чистого листа.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="88"><b>Компактные Настройки, живая Рация на 100+ шуток, рождественская тема и 60 FPS!</b> Настройки Гаража переехали в аккуратный центрированный попап с затемнением, закрытием по тапу вне окна и кнопкой <b>?</b> для подсказок. В <b>Рации гаража</b> убрали лишнюю кнопку прокрутки и накидали <b>101 ироничную реплику</b> Деда и всех открытых пилотов — они сами случайно сменяют друг друга. В Адвенте зазвучала новая рождественская тема, а на Android починили заикание музыки на ~30-й секунде, вернули парение мехов в Гараже и запекли яркость «Сочных тайлов» в текстуры для стабильных 60 FPS при падении фишек.</li>
           <li data-release="87"><b>Переключатель «Сочные тайлы»!</b> По вашим отзывам сделали <b>щит, аптечку и меч</b> заметно крупнее, ярче и контрастнее на чистом стекле (как у золотых монет) — с тёплым блеском клинка, сочным рубином аптечки и сапфировым щитом, без потери 60 FPS на Android. Режим включён по умолчанию, а вернуть прежний стиль можно в любой момент в Настройках Гаража, Паузе рейда или Шпаргалке боя.</li>
           <li data-release="86"><b>Зимняя музыкальная тема в Адвенте!</b> Прямо в окне <b>❄️ Адвента</b> (и во вкладке «Облик») появилась кнопка <b>🎵 Зимняя музыка</b> — включает праздничный рождественский саундтрек <code>Christmas_theme.mp3</code> как основную музыку в Гараже и в бою, а переключить обратно можно в один клик.</li>
           <li data-release="85"><b>Компактная плашка обновления на Android!</b> Перенесли уведомление о новом обновлении в аккуратный квадратик в нижнем левом углу Гаража поверх интерфейса — больше не прячется под верхними кнопками и не сдвигает экран.</li>
@@ -631,6 +644,41 @@
     <footer class="feedback-actions">
       <button type="button" class="btn secondary" id="feedback-close-btn">Закрыть</button>
       <button type="button" class="btn" id="feedback-send-btn">Отправить</button>
+    </footer>
+  </section>
+</div>
+
+<div class="menu-modal callsign-modal" id="callsign-modal" role="dialog" aria-modal="true" aria-labelledby="callsign-title" hidden>
+  <section class="menu-card callsign-card">
+    <header class="updates-heading">
+      <p class="raid-eyebrow" id="callsign-eyebrow">ОБЩИЙ И ДНЕВНОЙ ТОП</p>
+      <h3 id="callsign-title" tabindex="-1">Твой позывной</h3>
+    </header>
+    <div class="callsign-body">
+      <p class="callsign-hint" id="callsign-hint">Под этим именем ты будешь отображаться в общем и дневном Топе (от 2 до 20 символов).</p>
+      <input class="feedback-contact callsign-input" id="callsign-input" type="text" minlength="2" maxlength="20" autocomplete="off" placeholder="Например: Стальной Волк">
+      <p class="save-note" id="callsign-status" role="status" aria-live="polite" hidden></p>
+    </div>
+    <footer class="feedback-actions">
+      <button type="button" class="btn secondary" id="callsign-cancel-btn">Отмена</button>
+      <button type="button" class="btn" id="callsign-save-btn">Сохранить</button>
+    </footer>
+  </section>
+</div>
+
+<div class="menu-modal reset-profile-modal" id="reset-profile-modal" role="dialog" aria-modal="true" aria-labelledby="reset-profile-title" hidden>
+  <section class="menu-card callsign-card">
+    <header class="updates-heading">
+      <p class="raid-eyebrow" id="reset-profile-eyebrow">СБРОС ПРОГРЕССА</p>
+      <h3 id="reset-profile-title" tabindex="-1">Удалить профиль?</h3>
+    </header>
+    <div class="callsign-body">
+      <p class="callsign-hint" id="reset-profile-hint">Весь прогресс этого профиля (уровни и открытые мехи, достижения, история забегов, награды Адвента и рекорды в Топе) будет удалён без возможности восстановления, чтобы можно было начать игру заново.</p>
+      <p class="save-note" id="reset-profile-status" role="status" aria-live="polite" hidden></p>
+    </div>
+    <footer class="feedback-actions">
+      <button type="button" class="btn secondary" id="reset-profile-cancel-btn">Отмена</button>
+      <button type="button" class="btn danger" id="reset-profile-confirm-btn">Удалить и начать заново</button>
     </footer>
   </section>
 </div>
