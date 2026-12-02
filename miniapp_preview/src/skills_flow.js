@@ -58,27 +58,37 @@ export function triggerHudPulse(node, cls, ms = 420) {
   }
 }
 
+let lastCombatHeaderSig = '';
 export function renderHUD() {
-  for (const node of qsa('[data-raid-combat-title]')) node.textContent = ELEMENTAL_COMBAT ? tx('RAID / СТИХИИ', 'combatTitleElem') : tx('RAID · МАГИЯ СТАЛИ', 'combatTitleClassic');
-  for (const node of qsa('[data-raid-combat-note]')) node.textContent = ELEMENTAL_COMBAT
-    ? tx('Стихийный бой · ±25% каждого меча/стрелы; вторичные эффекты — как прежде.', 'combatNoteElem') + (runPilotAffinity()?.element ? ' ' + pilotAffinityDescription() : '')
-    : tx('Классический бой · локация задаёт атмосферу и облик врагов.', 'combatNoteClassic');
+  const affinityEl = runPilotAffinity()?.element || '';
+  const headerSig = `${isEn() ? 'en' : 'ru'}|${ELEMENTAL_COMBAT ? 1 : 0}|${affinityEl}`;
+  if (headerSig !== lastCombatHeaderSig) {
+    lastCombatHeaderSig = headerSig;
+    const combatTitle = ELEMENTAL_COMBAT ? tx('RAID / СТИХИИ', 'combatTitleElem') : tx('RAID · МАГИЯ СТАЛИ', 'combatTitleClassic');
+    const combatNote = ELEMENTAL_COMBAT
+      ? tx('Стихийный бой · ±25% каждого меча/стрелы; вторичные эффекты — как прежде.', 'combatNoteElem') + (affinityEl ? ' ' + pilotAffinityDescription() : '')
+      : tx('Классический бой · локация задаёт атмосферу и облик врагов.', 'combatNoteClassic');
+    for (const node of qsa('[data-raid-combat-title]')) if (node.textContent !== combatTitle) node.textContent = combatTitle;
+    for (const node of qsa('[data-raid-combat-note]')) if (node.textContent !== combatNote) node.textContent = combatNote;
+  }
   const h = S.hero;
   const hpPct = Math.max(0, Math.min(100, h.hp / h.maxHp * 100));
   const armorPct = Math.max(0, Math.min(100, h.maxArmor > 0 ? h.armor / h.maxArmor * 100 : 0));
   const xpPct = Math.max(0, Math.min(100, h.xp / h.xpNext * 100));
   const goldPct = Math.max(0, Math.min(100, h.gold / GOLD_BOX_MAX * 100));
   const upPct = Math.max(0, Math.min(100, S.upgradeBar / UPGRADE_BAR_MAX * 100));
-  const w = el('hp-bar'); if (w) w.style.height = hpPct + '%';
-  const a = el('armor-bar'); if (a) a.style.height = armorPct + '%';
-  const x = el('xp-bar'); if (x) x.style.height = xpPct + '%';
-  const g = el('gold-bar'); if (g) g.style.height = goldPct + '%';
-  const u = el('upgrade-bar'); if (u) u.style.height = upPct + '%';
-  if (el('hp-text')) el('hp-text').textContent = `${fmt(h.hp)} / ${fmt(h.maxHp)}`;
-  if (el('armor-text')) el('armor-text').textContent = `${fmt(h.armor)} / ${fmt(h.maxArmor)}`;
-  if (el('xp-text')) el('xp-text').textContent = `${fmt(h.xp)}/${fmt(h.xpNext)}`;
-  if (el('gold-text')) el('gold-text').textContent = `${fmt(h.gold)}/${GOLD_BOX_MAX}`;
-  if (el('upgrade-text')) el('upgrade-text').textContent = `${fmt(S.upgradeBar)}/${UPGRADE_BAR_MAX}`;
+  const setBar = (id, pct) => { const n = el(id), v = pct + '%'; if (n && n.style.height !== v) n.style.height = v; };
+  const setTxt = (id, txt) => { const n = el(id); if (n && n.textContent !== txt) n.textContent = txt; };
+  setBar('hp-bar', hpPct);
+  setBar('armor-bar', armorPct);
+  setBar('xp-bar', xpPct);
+  setBar('gold-bar', goldPct);
+  setBar('upgrade-bar', upPct);
+  setTxt('hp-text', `${fmt(h.hp)} / ${fmt(h.maxHp)}`);
+  setTxt('armor-text', `${fmt(h.armor)} / ${fmt(h.maxArmor)}`);
+  setTxt('xp-text', `${fmt(h.xp)}/${fmt(h.xpNext)}`);
+  setTxt('gold-text', `${fmt(h.gold)}/${GOLD_BOX_MAX}`);
+  setTxt('upgrade-text', `${fmt(S.upgradeBar)}/${UPGRADE_BAR_MAX}`);
   const upIconHost = el('hud-upgrade-icon');
   if (upIconHost && !upIconHost.firstElementChild) upIconHost.innerHTML = raidModuleIcon('enchant');
   const hpSlot = el('hud-hp');
