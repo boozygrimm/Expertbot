@@ -126,11 +126,32 @@ def allowed_cors_origins() -> set[str]:
     return origins
 
 
+CALLSIGN_MIN_LEN = 2
+CALLSIGN_MAX_LEN = 20
+GUEST_SESSION_TTL_SECONDS = 365 * 24 * 3600
+
+
 def _clean_text(value: Any, max_len: int) -> str:
     if not isinstance(value, str):
         return ''
     cleaned = ' '.join(value.split())
     return cleaned[:max_len]
+
+
+def _default_pilot_name(tg_id: int) -> str:
+    if tg_id < 0:
+        return f'Пилот #{abs(tg_id) % 10000:04d}'
+    return f'Пилот #{tg_id}'
+
+
+def _clean_callsign(value: Any) -> str:
+    if not isinstance(value, str):
+        return ''
+    filtered = ''.join(ch for ch in value if ch.isprintable() and ch not in '<>')
+    cleaned = ' '.join(filtered.split())[:CALLSIGN_MAX_LEN].strip()
+    if len(cleaned) < CALLSIGN_MIN_LEN:
+        return ''
+    return cleaned
 
 
 def _clamp_int(value: Any, lo: int, hi: int, default: int = 0) -> int:
@@ -478,8 +499,10 @@ async def verify_app_session_token(
         return None
 
     tg_id = doc.get('tg_id')
-    if isinstance(tg_id, bool) or not isinstance(tg_id, int) or tg_id <= 0:
+    if isinstance(tg_id, bool) or not isinstance(tg_id, int) or tg_id == 0:
         return None
+    is_guest = tg_id < 0 or bool(doc.get('is_guest'))
+    ttl_seconds = GUEST_SESSION_TTL_SECONDS if is_guest else APK_SESSION_TTL_SECONDS
 
     # Sliding expiration: extend at most once per 24 hours to minimize DB writes.
     last_used = _as_utc(doc.get('last_used_at'))
@@ -490,21 +513,195 @@ async def verify_app_session_token(
                 {
                     '$set': {
                         'last_used_at': now,
-                        'expires_at': now + timedelta(seconds=APK_SESSION_TTL_SECONDS),
+                        'expires_at': now + timedelta(seconds=ttl_seconds),
                     },
                 },
             )
         except Exception:
             logger.debug('Не удалось обновить last_used_at для APK-сессии %s', tg_id)
 
-    display_name = _clean_text(doc.get('display_name'), 48) or f'Пилот #{tg_id}'
+    display_name = _clean_text(doc.get('display_name'), 48) or _default_pilot_name(tg_id)
     username = _clean_text(doc.get('username'), 32).lstrip('@')
     return {
         'tg_id': tg_id,
         'display_name': display_name,
         'username': username,
-        'auth_source': 'apk',
+        'auth_source': 'guest' if is_guest else 'apk',
+        'is_guest': is_guest,
     }
+
+
+async def create_guest_session(
+    db_inst: Any,
+    *,
+    display_name: str = '',
+    device_label: str = '',
+    now_dt: datetime | None = None,
+) -> dict[str, Any]:
+    """Create an anonymous device profile Bearer token (negative tg_id) for leaderboards."""
+    now = _utc_now(now_dt)
+    guest_id = -(1_000_000_000 + secrets.randbelow(8_999_999_999))
+    for _ in range(5):
+        exists = await db_inst.raid_profiles.find_one({'_id': guest_id}, {'_id': 1})
+        if not exists:
+            break
+        guest_id = -(1_000_000_000 + secrets.randbelow(8_999_999_999))
+
+    cleaned_name = _clean_callsign(display_name)
+    final_name = cleaned_name or _default_pilot_name(guest_id)
+    raw_token = f'raid_app_{secrets.token_urlsafe(32)}'
+    token_hash = _sha256_hex(raw_token)
+    expires_at = now + timedelta(seconds=GUEST_SESSION_TTL_SECONDS)
+
+    await db_inst.raid_app_sessions.insert_one({
+        '_id': token_hash,
+        'tg_id': guest_id,
+        'is_guest': True,
+        'display_name': final_name,
+        'username': '',
+        'device_label': _clean_text(device_label, 64) or 'Guest',
+        'created_at': now,
+        'last_used_at': now,
+        'expires_at': expires_at,
+    })
+
+    return {
+        'token': raw_token,
+        'expires_in': GUEST_SESSION_TTL_SECONDS,
+        'user': {
+            'tg_id': guest_id,
+            'display_name': final_name,
+            'username': '',
+            'is_guest': True,
+        },
+    }
+
+
+async def update_user_callsign(
+    db_inst: Any,
+    user: dict[str, Any],
+    new_name: str,
+    *,
+    now_ms: int | None = None,
+) -> str:
+    """Update a user's custom callsign across sessions, profile, global runs and daily runs."""
+    uid = user['tg_id']
+    ts = now_ms if now_ms is not None else int(time.time() * 1000)
+
+    sessions_coll = getattr(db_inst, 'raid_app_sessions', None)
+    if sessions_coll is not None:
+        try:
+            await sessions_coll.update_many({'tg_id': uid}, {'$set': {'display_name': new_name}})
+        except Exception:
+            logger.warning('Не удалось обновить позывной в raid_app_sessions для %s', uid)
+
+    if getattr(db_inst, 'raid_profiles', None) is not None:
+        existing = await db_inst.raid_profiles.find_one({'_id': uid})
+        if existing:
+            await db_inst.raid_profiles.update_one(
+                {'_id': uid},
+                {'$set': {'display_name': new_name, 'custom_name': True, 'updated_at': ts}},
+            )
+        else:
+            seeded = merge_raid_profile(None, {}, {**user, 'display_name': new_name}, now_ms=ts)
+            seeded['custom_name'] = True
+            await db_inst.raid_profiles.replace_one({'_id': uid}, seeded, upsert=True)
+
+    if getattr(db_inst, 'raid_runs', None) is not None:
+        try:
+            await db_inst.raid_runs.update_many({'tg_id': uid}, {'$set': {'display_name': new_name}})
+        except Exception:
+            logger.warning('Не удалось обновить позывной в raid_runs для %s', uid)
+
+    daily_coll = getattr(db_inst, 'raid_daily_runs', None)
+    if daily_coll is not None:
+        try:
+            await daily_coll.update_many({'tg_id': uid}, {'$set': {'display_name': new_name}})
+        except Exception:
+            logger.warning('Не удалось обновить позывной в raid_daily_runs для %s', uid)
+
+    return new_name
+
+
+async def reset_user_profile(db_inst: Any, user: dict[str, Any]) -> dict[str, Any]:
+    """Delete a user's cloud profile and leaderboard records so they can start fresh."""
+    uid = user['tg_id']
+    is_guest = uid < 0
+    if getattr(db_inst, 'raid_profiles', None) is not None:
+        await db_inst.raid_profiles.delete_one({'_id': uid})
+    if getattr(db_inst, 'raid_runs', None) is not None:
+        await db_inst.raid_runs.delete_many({'tg_id': uid})
+    if getattr(db_inst, 'raid_daily_runs', None) is not None:
+        await db_inst.raid_daily_runs.delete_many({'tg_id': uid})
+    if is_guest and getattr(db_inst, 'raid_app_sessions', None) is not None:
+        await db_inst.raid_app_sessions.delete_many({'tg_id': uid})
+    return {'deleted': True, 'was_guest': is_guest}
+
+
+async def merge_guest_into_user(
+    db_inst: Any,
+    target_user: dict[str, Any],
+    guest_token: str,
+) -> dict[str, Any]:
+    """Move an anonymous guest's runs and daily scores into a linked Telegram account."""
+    target_id = target_user['tg_id']
+    if target_id <= 0:
+        return {'ok': False, 'error': 'target_not_telegram'}
+    guest = await verify_app_session_token(db_inst, guest_token)
+    if not guest or guest['tg_id'] >= 0:
+        return {'ok': False, 'error': 'invalid_guest_token'}
+    guest_id = guest['tg_id']
+
+    merged_runs = 0
+    if getattr(db_inst, 'raid_runs', None) is not None:
+        guest_runs = await db_inst.raid_runs.find({'tg_id': guest_id}).to_list(length=500)
+        for row in guest_runs:
+            hid = row.get('history_id')
+            if not hid:
+                continue
+            exists = await db_inst.raid_runs.find_one({'tg_id': target_id, 'history_id': hid}, {'_id': 1})
+            if not exists:
+                cloned = {k: v for k, v in row.items() if k != '_id'}
+                cloned['tg_id'] = target_id
+                cloned['display_name'] = target_user['display_name']
+                cloned['username'] = target_user['username']
+                try:
+                    await db_inst.raid_runs.insert_one(cloned)
+                    merged_runs += 1
+                except Exception:
+                    pass
+        await db_inst.raid_runs.delete_many({'tg_id': guest_id})
+
+    merged_daily = 0
+    daily_coll = getattr(db_inst, 'raid_daily_runs', None)
+    if daily_coll is not None:
+        guest_daily = await daily_coll.find({'tg_id': guest_id}).to_list(length=200)
+        for row in guest_daily:
+            ddate = row.get('daily_date')
+            if not ddate:
+                continue
+            existing = await daily_coll.find_one({'daily_date': ddate, 'tg_id': target_id})
+            if not existing or int(row.get('score', 0)) > int(existing.get('score', 0)):
+                cloned = {k: v for k, v in row.items() if k != '_id'}
+                cloned['tg_id'] = target_id
+                cloned['display_name'] = target_user['display_name']
+                cloned['username'] = target_user['username']
+                if existing:
+                    await daily_coll.replace_one({'_id': existing['_id']}, cloned)
+                else:
+                    try:
+                        await daily_coll.insert_one(cloned)
+                    except Exception:
+                        pass
+                merged_daily += 1
+        await daily_coll.delete_many({'tg_id': guest_id})
+
+    if getattr(db_inst, 'raid_profiles', None) is not None:
+        await db_inst.raid_profiles.delete_one({'_id': guest_id})
+    if getattr(db_inst, 'raid_app_sessions', None) is not None:
+        await db_inst.raid_app_sessions.delete_many({'tg_id': guest_id})
+
+    return {'ok': True, 'merged_runs': merged_runs, 'merged_daily': merged_daily}
 
 
 async def revoke_app_session_token(db_inst: Any, raw_token: str) -> bool:
@@ -946,10 +1143,13 @@ def merge_raid_profile(
         merged_daily_best = {k: merged_daily_best[k] for k in keep_keys}
     merged_advent = {'days': merged_adv_days, 'dailyBest': merged_daily_best}
 
-    return {
+    has_custom_name = bool(prev.get('custom_name')) and bool(_clean_text(prev.get('display_name'), 48))
+    final_display_name = _clean_text(prev.get('display_name'), 48) if has_custom_name else user['display_name']
+
+    doc_out = {
         '_id': user['tg_id'],
         'tg_id': user['tg_id'],
-        'display_name': user['display_name'],
+        'display_name': final_display_name,
         'username': user['username'],
         'class_levels': merged_levels,
         'class_configs': merged_configs,
@@ -963,6 +1163,9 @@ def merge_raid_profile(
         'updated_at': ts,
         'schema_version': 1,
     }
+    if has_custom_name:
+        doc_out['custom_name'] = True
+    return doc_out
 
 
 def _public_profile_view(doc: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -971,6 +1174,7 @@ def _public_profile_view(doc: dict[str, Any] | None) -> dict[str, Any] | None:
     return {
         'tg_id': doc.get('tg_id', doc.get('_id')),
         'display_name': doc.get('display_name', ''),
+        'custom_name': bool(doc.get('custom_name', False)),
         'username': doc.get('username', ''),
         'class_levels': sanitize_class_levels(doc.get('class_levels')),
         'class_configs': sanitize_class_configs(doc.get('class_configs')),
@@ -1403,13 +1607,27 @@ def register_raid_routes(
         return None
 
     async def _auth_user(request: web.Request) -> dict[str, Any] | None:
+        user: dict[str, Any] | None = None
         raw_tma = extract_init_data_from_request(request)
         if raw_tma:
-            return verify_telegram_init_data(raw_tma, bot_token=bot_token)
-        raw_bearer = extract_bearer_token_from_request(request)
-        if raw_bearer and db_inst is not None:
-            return await verify_app_session_token(db_inst, raw_bearer)
-        return None
+            user = verify_telegram_init_data(raw_tma, bot_token=bot_token)
+        else:
+            raw_bearer = extract_bearer_token_from_request(request)
+            if raw_bearer and db_inst is not None:
+                user = await verify_app_session_token(db_inst, raw_bearer)
+        if user and db_inst is not None and getattr(db_inst, 'raid_profiles', None) is not None:
+            try:
+                pdoc = await db_inst.raid_profiles.find_one(
+                    {'_id': user['tg_id']},
+                    {'display_name': 1, 'custom_name': 1},
+                )
+                if pdoc and pdoc.get('custom_name') and pdoc.get('display_name'):
+                    cleaned = _clean_text(pdoc.get('display_name'), 48)
+                    if cleaned:
+                        user = {**user, 'display_name': cleaned, 'custom_name': True}
+            except Exception:
+                pass
+        return user
 
     async def handle_health(_request: web.Request) -> web.Response:
         return web.json_response({
@@ -1757,7 +1975,7 @@ def register_raid_routes(
             meta_parts.append(f'build {build_id}')
         if device_label:
             meta_parts.append(device_label)
-        if contact and not user:
+        if contact and (not user or user.get('is_guest')):
             meta_parts.append(f'контакт: {contact}')
         if attachment:
             att_icon = '🖼 скриншот' if attachment['kind'] == 'photo' else '🎬 видео'
@@ -1766,11 +1984,17 @@ def register_raid_routes(
         if meta_parts:
             body = f"{raw_text}\n\n[{' · '.join(meta_parts)}]"
 
-        if user:
+        if user and not user.get('is_guest'):
             user_id = int(user['tg_id'])
             username = user.get('username') or ''
-            display_name = user.get('display_name') or f'Пилот #{user_id}'
+            display_name = user.get('display_name') or _default_pilot_name(user_id)
             source = 'raid_apk' if user.get('auth_source') == 'apk' else 'raid_tma'
+        elif user and user.get('is_guest'):
+            user_id = int(user['tg_id'])
+            username = ''
+            pilot_name = user.get('display_name') or _default_pilot_name(user_id)
+            display_name = f'{pilot_name} ({contact})' if contact else pilot_name
+            source = 'raid_apk_guest' if platform.startswith('android') else 'raid_web_guest'
         else:
             user_id = 0
             username = ''
@@ -1801,13 +2025,94 @@ def register_raid_routes(
             'has_attachment': bool(attachment),
         })
 
+    async def handle_guest_register(request: web.Request) -> web.Response:
+        ip = _client_ip(request)
+        if not limiter.allow(f'guest:reg:{ip}', limit=12, window_seconds=600.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        if db_inst is None or getattr(db_inst, 'raid_app_sessions', None) is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        payload, err_resp = await _read_json_body(request)
+        if err_resp is not None:
+            return err_resp
+
+        raw_name = (payload or {}).get('display_name', '')
+        device_label = (payload or {}).get('device_label') or (payload or {}).get('device') or 'Android'
+        created = await create_guest_session(
+            db_inst,
+            display_name=str(raw_name) if isinstance(raw_name, str) else '',
+            device_label=str(device_label),
+        )
+        return web.json_response({'ok': True, **created})
+
+    async def handle_guest_merge(request: web.Request) -> web.Response:
+        user = await _auth_user(request)
+        if not user or user['tg_id'] <= 0:
+            return web.json_response({'ok': False, 'error': 'unauthorized'}, status=401)
+        if not limiter.allow(f"guest:merge:{user['tg_id']}", limit=10, window_seconds=600.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        if db_inst is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        payload, err_resp = await _read_json_body(request)
+        if err_resp is not None:
+            return err_resp
+
+        guest_token = str((payload or {}).get('guest_token') or '').strip()
+        if not guest_token:
+            return web.json_response({'ok': False, 'error': 'missing_guest_token'}, status=400)
+        res = await merge_guest_into_user(db_inst, user, guest_token)
+        status = 200 if res.get('ok') else 400
+        return web.json_response(res, status=status)
+
+    async def handle_set_callsign(request: web.Request) -> web.Response:
+        user = await _auth_user(request)
+        if not user:
+            return web.json_response({'ok': False, 'error': 'unauthorized'}, status=401)
+        if not limiter.allow(f"profile:name:{user['tg_id']}", limit=12, window_seconds=300.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        if db_inst is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        payload, err_resp = await _read_json_body(request)
+        if err_resp is not None:
+            return err_resp
+
+        cleaned = _clean_callsign((payload or {}).get('display_name'))
+        if not cleaned:
+            return web.json_response({'ok': False, 'error': 'invalid_callsign'}, status=400)
+        saved = await update_user_callsign(db_inst, user, cleaned)
+        return web.json_response({'ok': True, 'display_name': saved})
+
+    async def handle_reset_profile(request: web.Request) -> web.Response:
+        user = await _auth_user(request)
+        if not user:
+            return web.json_response({'ok': False, 'error': 'unauthorized'}, status=401)
+        if not limiter.allow(f"profile:reset:{user['tg_id']}", limit=6, window_seconds=600.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        if db_inst is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        payload, err_resp = await _read_json_body(request)
+        if err_resp is not None:
+            return err_resp
+
+        if not bool((payload or {}).get('confirm')):
+            return web.json_response({'ok': False, 'error': 'confirmation_required'}, status=400)
+        res = await reset_user_profile(db_inst, user)
+        return web.json_response({'ok': True, **res})
+
     app.router.add_get('/api/raid/health', handle_health)
     app.router.add_post('/api/raid/auth/start', handle_auth_start)
     app.router.add_post('/api/raid/auth/poll', handle_auth_poll)
     app.router.add_post('/api/raid/auth/logout', handle_auth_logout)
+    app.router.add_post('/api/raid/guest/register', handle_guest_register)
+    app.router.add_post('/api/raid/guest/merge', handle_guest_merge)
     app.router.add_post('/api/raid/feedback', handle_feedback)
     app.router.add_get('/api/raid/profile', handle_get_profile)
     app.router.add_post('/api/raid/profile/sync', handle_sync_profile)
+    app.router.add_post('/api/raid/profile/name', handle_set_callsign)
+    app.router.add_post('/api/raid/profile/reset', handle_reset_profile)
     app.router.add_post('/api/raid/runs', handle_submit_run)
     app.router.add_get('/api/raid/leaderboard', handle_leaderboard)
     app.router.add_post('/api/raid/daily/submit', handle_submit_daily_run)

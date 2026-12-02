@@ -3,7 +3,7 @@
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, applyVisualPreferences, getVividTiles, initVisualPreferences, isAndroidApp, isMobileWebView, profileStorage, setVividTiles, telegramProfileId } from './profile_visuals.js';
 import { CLASSES, CLASS_BY_ID, CLASS_TRAITS, ENEMY_FEATS, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_SKILL_ICONS, RETUNE_DRAFT, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, equipItem, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, initRaidAppearance, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemModsText, itemStep, itemUpgradeAllowed, levelUpClass, makeItem, makeUpgradeOffer, normaliseRaidMode, raidEmptyModuleIcon, raidModuleIcon, randomItemUpgrade, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass, updateEquipmentStats } from './config_data.js';
 import { HISTORY_OPEN, HISTORY_STATUS, NEW_RUN_REQUEST, RUN_HISTORY_KEY, RUN_ID, RUN_SAVE_MODES, RUN_SAVE_STATUS, S, SAVE_CONFLICT, el, getLocalAchievements, historyStatus, openAchievements, openRunRecords, ownsRunSlot, qs, qsa, readRunHistory, readRunSlot, resumeSavedRun, retryRunHistory, runSaveKeyForMode, saveRun, saveStatus, savedRunInfo, savedRunsList } from './state_storage.js';
-import { applyAndroidOtaState, cancelAndroidTelegramLogin, clearFeedbackAttachment, closeFeedbackModal, closeRunHistory, collectLocalActiveRuns, fetchDailyLeaderboard, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, hasCloudAuth, isFeedbackModalOpen, logoutAndroidTelegram, openFeedbackModal, openRunHistory, pollAndroidLoginOnce, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, scheduleCloudProfileSync, setFeedbackAttachmentFile, setFeedbackCategory, startAndroidTelegramLogin, submitDailyRunToCloud, submitInAppFeedback, syncCloudProfileNow, syncFeedbackPlaceholders, triggerAndroidOtaAction } from './cloud_api.js';
+import { applyAndroidOtaState, cancelAndroidTelegramLogin, clearFeedbackAttachment, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, collectLocalActiveRuns, confirmResetProfile, createPilotCallsignBar, ensureGuestLeaderboardSession, fetchDailyLeaderboard, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, getCurrentPilotName, hasCloudAuth, hasTelegramCloudAuth, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, logoutAndroidTelegram, openCallsignModal, openFeedbackModal, openResetProfileModal, openRunHistory, pollAndroidLoginOnce, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, scheduleCloudProfileSync, setAndroidCloudHelpOpen, setFeedbackAttachmentFile, setFeedbackCategory, startAndroidTelegramLogin, submitCallsignChange, submitDailyRunToCloud, submitInAppFeedback, syncCloudProfileNow, syncFeedbackPlaceholders, triggerAndroidOtaAction } from './cloud_api.js';
 import { TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, chainTypeForCell, clearChain, createNewTile, createTile, effectiveChain, finishOrbAnimations, hasLegalChain, initIdleCoolDown, interiorCells, isAdjacentArrow, isPhylacteryCell, makeSkull, orbReducedMotion, placeNewTiles, renderBoard, renderChainTip, runScore, specialSpawnCount, swordDamage, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
 import { applyChainEffects, getMusicTheme, hasWinterMusicTrack, initHaptics, initMaterialAudio, setMusicTheme, updateIntroMusicToggle } from './media_haptics.js';
@@ -494,6 +494,34 @@ export function initFeedbackModal() {
   syncFeedbackPlaceholders();
 }
 
+export function initProfileModals() {
+  el('picker-callsign-btn')?.addEventListener('click', () => { openCallsignModal(); });
+  el('callsign-cancel-btn')?.addEventListener('click', () => { closeCallsignModal(); });
+  el('callsign-save-btn')?.addEventListener('click', () => { void submitCallsignChange(); });
+  el('callsign-modal')?.addEventListener('click', e => { if (e.target === el('callsign-modal')) closeCallsignModal(); });
+  el('callsign-input')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); void submitCallsignChange(); }
+  });
+
+  el('android-cloud-help-btn')?.addEventListener('click', e => {
+    e?.stopPropagation?.();
+    const box = el('android-cloud-help');
+    setAndroidCloudHelpOpen(box?.hidden !== false);
+  });
+  el('android-cloud-help-close')?.addEventListener('click', () => { setAndroidCloudHelpOpen(false); });
+
+  el('picker-reset-profile-btn')?.addEventListener('click', () => { openResetProfileModal(); });
+  el('reset-profile-cancel-btn')?.addEventListener('click', () => { closeResetProfileModal(); });
+  el('reset-profile-confirm-btn')?.addEventListener('click', () => { void confirmResetProfile(); });
+  el('reset-profile-modal')?.addEventListener('click', e => { if (e.target === el('reset-profile-modal')) closeResetProfileModal(); });
+
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (isCallsignModalOpen()) { e.preventDefault(); closeCallsignModal(); }
+    else if (isResetProfileModalOpen()) { e.preventDefault(); closeResetProfileModal(); }
+  });
+}
+
 export function initAndroidBridge() {
   if (!isAndroidApp()) return;
   document.documentElement?.classList.add('android-app', 'mobile-webview');
@@ -517,7 +545,7 @@ export function initAndroidBridge() {
   refreshAndroidAccountUi();
   applyAndroidOtaState();
   syncTelegramChrome();
-  if (hasCloudAuth()) scheduleCloudInitialSync();
+  if (hasTelegramCloudAuth()) scheduleCloudInitialSync();
 }
 
 // --- init -----------------------------------------------------------------
@@ -534,7 +562,12 @@ export function init() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') finishOrbAnimations(); });
   initTelegramPreview();
   initAndroidBridge();
+  initProfileModals();
   initFeedbackModal();
+  refreshAndroidAccountUi();
+  if (!hasTelegramCloudAuth() && resolveCloudApiUrl()) {
+    void ensureGuestLeaderboardSession();
+  }
   readRunSlot(); readRunHistory();
   initInput(); initRetune(); initFinishedRunNavigation();
   window.addEventListener?.('pagehide', () => { closeGameSettings(false); closeRetune(false); cancelPointerGesture(); saveRun(); flushActiveRunOnExit({ keepalive: true }); });
@@ -663,6 +696,7 @@ export function init() {
       event?.preventDefault?.();
       event?.stopPropagation?.();
       setPickerVisualHelpOpen(false);
+      setAndroidCloudHelpOpen(false);
       pickerVisual.open = false;
     };
     pickerVisualHelpBtn?.addEventListener('click', event => {
@@ -670,7 +704,10 @@ export function init() {
       setPickerVisualHelpOpen(pickerVisualHelp?.hidden !== false);
     });
     pickerVisual.addEventListener('toggle', () => {
-      if (!pickerVisual.open) setPickerVisualHelpOpen(false);
+      if (!pickerVisual.open) {
+        setPickerVisualHelpOpen(false);
+        setAndroidCloudHelpOpen(false);
+      }
     });
     pickerVisualBackdrop?.addEventListener('pointerdown', closePickerVisual);
     pickerVisualBackdrop?.addEventListener('click', closePickerVisual);
@@ -678,6 +715,7 @@ export function init() {
     document.addEventListener('pointerdown', event => {
       if (pickerVisual.open && !pickerVisual.contains(event.target)) {
         setPickerVisualHelpOpen(false);
+        setAndroidCloudHelpOpen(false);
         pickerVisual.open = false;
       }
     }, true);
@@ -829,6 +867,7 @@ export function init() {
     syncCloud: () => scheduleCloudProfileSync(),
     submitDailyCloud: payload => submitDailyRunToCloud(payload),
     fetchDailyLeaderboard: dateStr => fetchDailyLeaderboard(dateStr),
+    createPilotCallsignBar,
     refreshGarageCards: () => { if (pickerOpen) renderClassPicker(); },
     flash,
     onClose: () => syncGarageSnow(),
@@ -1219,6 +1258,15 @@ const _RAID_PUBLIC_API = {
   startAndroidTelegramLogin,
   pollAndroidLoginOnce,
   logoutAndroidTelegram,
+  ensureGuestLeaderboardSession,
+  getCurrentPilotName,
+  setAndroidCloudHelpOpen,
+  openCallsignModal,
+  closeCallsignModal,
+  submitCallsignChange,
+  openResetProfileModal,
+  closeResetProfileModal,
+  confirmResetProfile,
   applyAndroidOtaState,
   handleAndroidBack,
   openFeedbackModal,
@@ -1253,8 +1301,11 @@ export function bootRaidApp() {
   window.RAID = _RAID_PUBLIC_API;
   if (typeof window.addEventListener === 'function') {
     window.addEventListener('online', () => {
-      if (resolveCloudApiUrl() && hasCloudAuth()) {
+      if (!resolveCloudApiUrl()) return;
+      if (hasCloudAuth()) {
         void syncCloudProfileNow();
+      } else if (!hasTelegramCloudAuth()) {
+        void ensureGuestLeaderboardSession();
       }
     });
   }

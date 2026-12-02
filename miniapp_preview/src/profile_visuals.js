@@ -264,6 +264,32 @@ export function switchAndroidAccount(nextTgId, { mergeGuest = false } = {}) {
   return true;
 }
 
+export function resetLocalProfileStorage() {
+  if (PROFILE_PREFIX === null) return false;
+  const keepSuffixes = new Set(['visualPreferences', 'vividTiles', 'updatesSeen', 'haptics', 'appearance']);
+  try {
+    const keysToRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !k.startsWith(PROFILE_PREFIX)) continue;
+      // Do not touch other tg:<id>: namespaces when resetting guest 'raid:magitech:'
+      const rest = k.slice(PROFILE_PREFIX.length);
+      if (PROFILE_PREFIX === 'raid:magitech:' && rest.startsWith('tg:')) continue;
+      if (keepSuffixes.has(rest)) continue;
+      keysToRemove.push(k);
+    }
+    for (const k of keysToRemove) localStorage.removeItem(k);
+  } catch (e) {}
+  set_classLevels(loadClassLevels());
+  set_classConfigs(loadClassConfigs());
+  set_selectedClassId(loadStoredClassId());
+  set_RUN_SAVE_BASE(undefined);
+  for (const m of RUN_SAVE_MODES) { MODE_BASES[m] = undefined; MODE_SLOTS[m] = null; LEGACY_SLOT_SOURCE[m] = null; }
+  readRunSlot();
+  readRunHistory();
+  return true;
+}
+
 // V0: two independent LOCAL presentation choices, outside the active run,
 // next-run class config and release acknowledgement. Never migrate a save or
 // copy browser/anonymous choices into a late or changed Telegram identity.
