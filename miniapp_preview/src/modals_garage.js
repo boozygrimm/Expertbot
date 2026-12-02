@@ -4,7 +4,7 @@ import { connectLocalProfile, isAndroidApp, isMobileWebView, profileStorage } fr
 import { isEn, localizedItemName, localizedSlotName, tData, tx } from './i18n.js';
 import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, pilotArtPath, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
-import { buildGameoverBeerCard, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, flushActiveRunOnExit, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, openBeerChallengesTab, renderGarageBeerNotice, scheduleCloudProfileSync, setAndroidCloudHelpOpen } from './cloud_api.js';
+import { buildGameoverBeerCard, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, flushActiveRunOnExit, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, openBeerChallengesTab, refreshCloudOnForeground, renderGarageBeerNotice, scheduleCloudProfileSync, setAndroidCloudHelpOpen } from './cloud_api.js';
 import { DEFER_MODAL_REVEAL, MODAL_REVEAL_AT, MODAL_REVEAL_TIMER, ORB_VIEWS, TROPHY_IMAGE, baseDamage, clearChain, compactBoardAndRefill, createNewTile, effectiveChain, ensureChainable, hasLegalChain, isPhylacteryCell, makeSkull, nowMs, orbReducedMotion, renderBoard, scheduleDeferredModalReveal, set_MODAL_REVEAL_TIMER, set_PENDING_MODAL_OPEN_AUDIO, shuffle, sweepStaleOrbAnimations, tileSymbol, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, applySkill, bonusPct, canActivateSkill, closeRetune, continueAfterRewards, drainArrivals, flash, flashOn, floatOn, heal, hint, installSkillOption, isSkillUnlocked, levelReached, log, markExistingSkullsOld, matchCell, newGame, prepareSkillOption, renderHUD, requestRewardMenu, resetCollectionCounts, swordWeight, withResourceBatch } from './skills_flow.js';
 import { audioCheck, audioGameOver, audioKill, audioLevel, audioPick, playRewardModalAudio, queueCombatHaptic, set_audioHostActive, stopIntroMusic, stopMaterialAudio, syncIntroMusic } from './media_haptics.js';
@@ -2698,12 +2698,13 @@ export function initTelegramPreview() {
     telegramCall(tg, 'setHeaderColor', '#140e22'); telegramCall(tg, 'setBackgroundColor', '#140e22');
     viewport();
     for (const event of ['viewportChanged', 'safeAreaChanged', 'contentSafeAreaChanged']) telegramCall(tg, 'onEvent', event, viewport);
-    telegramCall(tg, 'onEvent', 'activated', event => { set_audioHostActive(true); viewport(event); syncIntroMusic(); });
+    telegramCall(tg, 'onEvent', 'activated', event => { set_audioHostActive(true); viewport(event); syncIntroMusic(); refreshCloudOnForeground(); });
     telegramCall(tg, 'onEvent', 'deactivated', () => {
       closeGameSettings(false); set_audioHostActive(false); stopMaterialAudio(); stopIntroMusic(); closeRetune(false);
       // Уход в хост бросает недостроенную цепочку: возвращение начинается
       // с чистого выбора, а не с продолжения прежнего.
       cancelPointerGesture(); if (S && !S.resolving) clearChain(); saveRun();
+      flushActiveRunOnExit({ keepalive: true });
     });
     telegramCall(tg.BackButton, 'onClick', telegramBack);
     document.addEventListener('click', syncTelegramChrome);

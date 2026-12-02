@@ -1,6 +1,6 @@
 // miniapp_preview/src/cloud_api.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
-import { androidAuthUser, isAndroidApp, profileStorage, resetLocalProfileStorage, switchAndroidAccount } from './profile_visuals.js';
+import { TELEGRAM_PROFILE, androidAuthUser, isAndroidApp, profileStorage, resetLocalProfileStorage, switchAndroidAccount } from './profile_visuals.js';
 import { isEn, langLocale, tData, tx } from './i18n.js';
 import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KEY, RETUNE_DRAFT, SKILL_BY_ID, classConfigs, classLevels, normaliseClassConfig, pilotArtPath, raidModuleIcon, set_classConfigs, set_classLevels } from './config_data.js';
 import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, el, emptyRunHistory, formatHistoryDate, normalizeRunMode, readRunHistory, readRunSlot, renderAchievements, runSaveKeyForMode, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
@@ -131,7 +131,10 @@ export function getCurrentPilotName() {
   return '';
 }
 export async function ensureGuestLeaderboardSession({ sync = true } = {}) {
-  if (hasTelegramCloudAuth() || !resolveCloudApiUrl()) return null;
+  // Never register or sync a guest session inside Telegram Mini App (?telegram=1),
+  // even before the async Telegram WebApp SDK finishes loading — otherwise a guest
+  // sync would mark CLOUD_INITIAL_SYNCED=true and block the real Telegram cloud sync.
+  if (TELEGRAM_PROFILE || hasTelegramCloudAuth() || !resolveCloudApiUrl()) return null;
   const existing = readGuestSession();
   if (existing?.token) {
     if (sync) scheduleCloudInitialSync();
@@ -518,9 +521,13 @@ export async function flushCloudQueue() {
   }
 }
 let CLOUD_PROFILE_SYNC_IN_FLIGHT = false;
+let CLOUD_PROFILE_RESYNC_NEEDED = false;
 export async function syncCloudProfileNow({ forceBackfill = false, keepalive = false, activeRunOnly = false } = {}) {
   if (!resolveCloudApiUrl() || !hasCloudAuth()) return null;
-  if (!keepalive && CLOUD_PROFILE_SYNC_IN_FLIGHT) return null;
+  if (!keepalive && CLOUD_PROFILE_SYNC_IN_FLIGHT) {
+    if (!activeRunOnly) CLOUD_PROFILE_RESYNC_NEEDED = true;
+    return null;
+  }
   if (CLOUD_ACTIVE_RUN_TIMER) { clearTimeout(CLOUD_ACTIVE_RUN_TIMER); CLOUD_ACTIVE_RUN_TIMER = null; }
   CLOUD_PROFILE_SYNC_IN_FLIGHT = true;
   try {
@@ -559,6 +566,10 @@ export async function syncCloudProfileNow({ forceBackfill = false, keepalive = f
     return res;
   } finally {
     CLOUD_PROFILE_SYNC_IN_FLIGHT = false;
+    if (CLOUD_PROFILE_RESYNC_NEEDED) {
+      CLOUD_PROFILE_RESYNC_NEEDED = false;
+      void syncCloudProfileNow();
+    }
   }
 }
 export function scheduleCloudProfileSync(delayMs = 2500) {
@@ -601,8 +612,7 @@ export function flushActiveRunOnExit({ keepalive = true } = {}) {
   if (CLOUD_ACTIVE_RUN_TIMER) { clearTimeout(CLOUD_ACTIVE_RUN_TIMER); CLOUD_ACTIVE_RUN_TIMER = null; }
   CLOUD_RUN_DIRTY = false;
   CLOUD_LAST_RUN_SYNC_AT = Date.now();
-  void syncCloudProfileNow({ keepalive });
-  return true;
+  return syncCloudProfileNow({ keepalive });
 }
 export function refreshCloudOnForeground() {
   if (!resolveCloudApiUrl() || !hasCloudAuth()) return;
@@ -610,8 +620,9 @@ export function refreshCloudOnForeground() {
   if (Date.now() - CLOUD_LAST_RUN_SYNC_AT < CLOUD_FOREGROUND_REFRESH_MS) return;
   void syncCloudProfileNow();
 }
-export function scheduleCloudInitialSync() {
-  if (CLOUD_INITIAL_SYNCED || !resolveCloudApiUrl() || !hasCloudAuth()) return;
+export function scheduleCloudInitialSync({ force = false } = {}) {
+  if ((!force && CLOUD_INITIAL_SYNCED) || !resolveCloudApiUrl() || !hasCloudAuth()) return;
+  if (force) CLOUD_INITIAL_SYNCED = false;
   void syncCloudProfileNow();
 }
 

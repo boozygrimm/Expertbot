@@ -106,7 +106,7 @@ export function connectLocalProfile() {
   }
   profileNotice(tx('Профиль Telegram {id} · облачная синхронизация подключена.', 'profileCloudConnected', { id: PROFILE_ID }));
   maybeShowUpdateNotice();
-  scheduleCloudInitialSync();
+  scheduleCloudInitialSync({ force: true });
 }
 
 function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
