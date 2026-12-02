@@ -1191,6 +1191,10 @@ export function createPilotCallsignBar(fallbackName = '') {
   row.querySelector('.lb-rename-btn')?.addEventListener('click', () => { openCallsignModal(); });
   return row;
 }
+function safePilotDisplayName(rawName) {
+  const cleaned = String(rawName || '').replace(/[\u200B-\u200F\uFEFF\u2800\u3164\u00AD\u034F]/g, '').trim();
+  return cleaned || tx('Пилот', 'lbDefaultPilot');
+}
 export function renderLeaderboardPayload(body, cat, data) {
   if (!body) return;
   body.innerHTML = '';
@@ -1259,7 +1263,7 @@ export function renderLeaderboardPayload(body, cat, data) {
         <span class="hr-rank${rankClass}">${rank}</span>
         <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy">
         <div class="hr-title-col">
-          <div class="hr-name-row">${cosBadge ? `<span class="lb-cos-badge" aria-hidden="true">${cosBadge}</span>` : ''}<h4>${escapeCloudHtml(entry.display_name || tx('Пилот', 'lbDefaultPilot'))}</h4>${badges}</div>
+          <div class="hr-name-row">${cosBadge ? `<span class="lb-cos-badge" aria-hidden="true">${cosBadge}</span>` : ''}<h4>${escapeCloudHtml(safePilotDisplayName(entry.display_name))}</h4>${badges}</div>
           ${cosTitle ? `<div class="lb-cos-title">«${escapeCloudHtml(cosTitle)}»</div>` : ''}
           <div class="hr-meta">${tx('{cls} · Ход {turn}{diff}', 'lbMetaTurn', { cls: escapeCloudHtml(cls.name), turn: Number(entry.turn || 1), diff: diffTag })}</div>
           ${beatenByNote}
@@ -1430,7 +1434,7 @@ export function startBeerChallengeFromEntry(entry, category = 1) {
   const challenge = {
     targetTgId: Number(entry.tg_id),
     targetHistoryId: String(entry.history_id),
-    targetName: String(entry.display_name || tx('Пилот', 'lbDefaultPilot')),
+    targetName: safePilotDisplayName(entry.display_name),
     targetScore: Math.max(0, Math.round(Number(entry.score || 0))),
     targetTurn: Math.max(1, Math.round(Number(entry.turn || 1))),
     category: Math.max(0, Math.min(5, Number(category ?? 1))),
@@ -1663,7 +1667,7 @@ export function renderBeerChallengesPayload(body, mode, data) {
       <div class="hr-top">
         <span class="hr-rank${rankClass}">${rank}</span>
         <div class="hr-title-col">
-          <div class="hr-name-row">${cosBadge ? `<span class="lb-cos-badge" aria-hidden="true">${cosBadge}</span>` : ''}<h4>${escapeCloudHtml(entry.display_name || tx('Пилот', 'lbDefaultPilot'))}</h4>${badges}</div>
+          <div class="hr-name-row">${cosBadge ? `<span class="lb-cos-badge" aria-hidden="true">${cosBadge}</span>` : ''}<h4>${escapeCloudHtml(safePilotDisplayName(entry.display_name))}</h4>${badges}</div>
           ${cosTitle ? `<div class="lb-cos-title">«${escapeCloudHtml(cosTitle)}»</div>` : ''}
           <div class="hr-meta">${tx('Запас очков: +{margin}', 'beerTotalMarginMeta', { margin: Number(entry.total_margin || 0).toLocaleString(loc) })}</div>
         </div>

@@ -658,7 +658,7 @@ export const LOCALE_EN = {
       rules: '<b>Global leaderboard:</b> one best score per player in each of the 6 categories. Tap <b>"🍺 Beat It!"</b> on any rival run to replay their exact seed &amp; mech in Hold My Beer mode.',
     },
     challenges: {
-      title: '🍺 Weekly Challenges',
+      title: 'Weekly Challenges',
       rules: '<b>"Hold My Beer" mode:</b> tap <b>"🍺 Beat It!"</b> in Global Top to beat a rival\'s score on their exact seed, plane, special-enemy roster, and rented mech. Each unique beaten record awards +1 weekly win (Mon–Sun UTC). Weekly Top-3 earn a gold, silver, or bronze combat mech frame for the next week. Challenge runs never alter Global Top or normal saves.',
     },
     classes: {
@@ -781,6 +781,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    93: '<b>Redesigned metallic medallion tabs in the Records window!</b> All 5 tabs (<b>Records</b>, <b>Top</b>, <b>Challenges</b>, <b>Mechs</b>, and <b>Badges</b>) now sit in an even 5-column grid with round metallic icon medallions (gold, silver, and bronze finishes in the Garage toolbar style) and crisp captions underneath — no more cramped or clipped labels on narrow screens. Also gave the Challenges tab a clean vector mug icon and added a "Pilot" fallback for blank leaderboard display names.',
     92: '<b>Old Man &amp; Pilots join the "Hold My Beer" banter!</b> Added <b>30+ fresh Garage Comms jokes</b> from Old Man and all 9 pilots about shared-seed rivalries, loaner mechs, and weekly beer frames — plus contextual reactions when you beat a rival, miss a target, earn a weekly Top-3 frame, or get your own record beaten. Also added a new <b>Ship Log chapter (#09 "Hold My Beer Club")</b>, Old Man\'s portrait pitch right inside the <b>🍺 Challenges</b> tab, and bespoke post-challenge debriefing remarks.',
     91: '<b>New social mode "Hold My Beer" (🍺 Challenges)!</b> In the <b>Global Top</b>, eligible rival runs now feature a <b>"🍺 Beat It!"</b> button — tap it to replay <b>the exact same seed, plane, special-enemy roster, and rented mech</b> (even if locked!) and beat their score. Each unique beaten record earns a win on the separate weekly <b>"🍺 Challenges"</b> leaderboard, and the <b>weekly Top-3</b> earn a gold, silver, or bronze <b>combat mech frame</b> for the following week. If someone beats your record, an in-game banner notifies you in the Garage — while challenge runs never alter Global Top or normal saves.',
     90: '<b>Fixed Advent gift claim freeze &amp; made Daily Contract shared seeds truly deterministic!</b> Tapping <b>"Claim Day Gift"</b> in Winter Advent is now instant and lag-free: Garage snowfall pauses while Advent is open and runs on a lightweight zero-reflow loop. In the <b>Daily Contract</b>, special enemies now spawn in the exact same order on a given seed regardless of earlier moves, and <b>Restart</b> from the pause menu restarts the current Daily Contract with the same seed instead of dropping back into a random run.',
