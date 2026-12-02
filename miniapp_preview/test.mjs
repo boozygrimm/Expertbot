@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Новый социальный режим «Подержи моё пиво»/);
+  assert.match(current, /Дед и пилоты обсуждают «Подержи моё пиво»/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Новый социальный режим «Подержи моё пиво»/);
   assert.match(archive, /Исправили подвисание при получении подарка дня и починили честный общий сид/);
   assert.match(archive, /Общий и Дневной Топ без Telegram/);
   assert.match(archive, /Компактные Настройки, живая Рация/);
@@ -5959,13 +5960,17 @@ test('story & lore system (#82): RU and EN catalogs cover intro, 10 dossiers, 8 
   assert.equal(en.introSteps.length, 7, '7 intro dialog steps');
   assert.equal(Object.keys(en.regionRemarks).length, 4, 'all 4 planes have remarks');
   assert.equal(Object.keys(en.dossiers).length, 10, 'all 10 pilots have dossiers');
-  assert.equal(en.chronicle.length, 8, '8 progressive chronicle chapters');
-  assert.ok(en.dedBanter.length >= 50, 'rich pool of random Old Man banter');
+  assert.equal(en.chronicle.length, 9, '9 progressive chronicle chapters including Hold My Beer club');
+  assert.ok(en.dedBanter.length >= 65, 'rich pool of random Old Man banter including Beer Challenges');
   assert.equal(Object.keys(en.pilotBanter).length, 9, 'all 9 unlockable pilots have garage banter');
   for (const [cid, lines] of Object.entries(en.pilotBanter)) {
-    assert.ok(lines.length >= 5, `pilot ${cid} has at least 5 banter lines`);
+    assert.ok(lines.length >= 7, `pilot ${cid} has at least 7 banter lines including Beer Challenges`);
   }
-  assert.equal(Object.keys(en.gameoverRemarks).length, 8, 'all gameover outcomes have remarks');
+  assert.equal(Object.keys(en.gameoverRemarks).length, 10, 'all gameover outcomes including Beer Win/Miss have remarks');
+  assert.ok(Array.isArray(en.beerTabPitches) && en.beerTabPitches.length >= 4, 'Old Man pitches Beer Challenges tab');
+  for (const k of ['after_beer_win', 'after_beer_miss', 'beer_beaten_by_rival', 'beer_frame_earned']) {
+    assert.ok(en.contextLines[k], `EN contextLines.${k} exists`);
+  }
   assert.match(loreSrc, /Старый пердун/, 'Old Man allows affectionate callsign');
   assert.match(loreSrc, /симулятор-тренажёр/, 'Easy difficulty explained as training simulator');
   assert.match(html, /id="garage-comms-bar"/);

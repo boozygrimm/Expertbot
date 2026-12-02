@@ -6218,9 +6218,10 @@ test('magitech story #82: intro briefing, garage comms banter, stasis capsule un
     // 3. Ship Log opens Chronicle & Pilot Dossiers and supports replaying intro
     doc.querySelector('#garage-journal-btn').click();
     assert.ok(doc.querySelector('#story-journal-modal.show'));
-    assert.equal(doc.querySelectorAll('.story-chronicle-item').length, 8);
+    assert.equal(doc.querySelectorAll('.story-chronicle-item').length, 9);
     assert.ok(doc.querySelector('.story-chronicle-item[data-chronicle-id="c01_wake"].is-open'));
     assert.ok(doc.querySelector('.story-chronicle-item[data-chronicle-id="c08_full_roster"].is-locked'));
+    assert.ok(doc.querySelector('.story-chronicle-item[data-chronicle-id="c09_beer"]'));
     doc.querySelector('#story-tab-dossiers').click();
     assert.equal(doc.querySelectorAll('.story-dossier-card').length, 10);
     assert.ok(doc.querySelector('.story-dossier-card[data-dossier-id="adventurer"].is-open'));
@@ -6520,9 +6521,10 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
     assert.equal(notice.hidden, true, 'dismissing notice hides banner');
     assert.ok(apiCalls.some(c => c.url.includes('/api/raid/challenges/ack')), 'dismiss sends /api/raid/challenges/ack');
 
-    // 5. Weekly "🍺 Вызовы" tab renders champions, reward toggle, and ranking rows
+    // 5. Weekly "🍺 Вызовы" tab renders Old Man's pitch, champions, reward toggle, and ranking rows
     b.raid.openBeerChallengesTab();
     await new Promise(r => setTimeout(r, 40));
+    assert.ok(doc.querySelector('.beer-ded-pitch'), 'challenges tab shows Old Man portrait pitch');
     assert.ok(doc.querySelector('.beer-reward-card.beer_gold'), 'challenges tab shows weekly reward card');
     assert.ok(doc.querySelector('.beer-prev-champs'), 'challenges tab shows previous week Top-3 champions');
     assert.equal(doc.querySelectorAll('.beer-lb-row').length, 2, 'challenges tab renders weekly entries');
