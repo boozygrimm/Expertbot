@@ -7,12 +7,14 @@ import logging
 import os
 from pathlib import Path
 import re
+import time
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+import aiohttp
 from aiogram import F, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
 from database import db
 from raid_api import (
@@ -37,8 +39,15 @@ RAID_TOP_CB_PREFIX = 'raid_top:'
 RAID_LANG_CB_PREFIX = 'raid_lang:'
 RAID_APK_OK_CB_PREFIX = 'raid_apk_ok:'
 RAID_APK_NO_CB_PREFIX = 'raid_apk_no:'
+RAID_APK_DOWNLOAD_CB = 'raid_apk_dl'
 RAID_APK_START_RE = re.compile(r'(?i)^/start(?:@[a-z0-9_]+)?\s+raid_apk_([A-Za-z0-9_-]{16,64})\s*$')
+DEFAULT_RAID_GITHUB_REPO = 'boozygrimm/Expertbot'
+APK_RELEASE_CACHE_TTL_SEC = 900.0
+MAX_APK_DOWNLOAD_BYTES = 45 * 1024 * 1024
 MEDALS = {1: '🥇', 2: '🥈', 3: '🥉'}
+
+_APK_RELEASE_CACHE: dict[str, object] = {'fetched_at': 0.0, 'info': None}
+_APK_UPLOAD_LOCK = asyncio.Lock()
 
 SUPPORTED_RAID_LANGS: tuple[tuple[str, str], ...] = (
     ('ru', '🇷🇺 Русский'),
@@ -159,6 +168,209 @@ def raid_public_launch_url(lang: str | None = None) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
+def raid_github_repo() -> str:
+    raw = (os.getenv('RAID_GITHUB_REPO') or DEFAULT_RAID_GITHUB_REPO).strip().strip('/')
+    return raw if '/' in raw else DEFAULT_RAID_GITHUB_REPO
+
+
+def raid_apk_releases_url() -> str:
+    override = (os.getenv('RAID_APK_RELEASES_URL') or '').strip()
+    if override:
+        return override
+    return f'https://github.com/{raid_github_repo()}/releases/latest'
+
+
+def _pick_direct_apk_asset(assets: list) -> dict | None:
+    """Pick the direct-release APK asset (fallback: any release APK, then any APK)."""
+    if not isinstance(assets, list):
+        return None
+    valid: list[dict] = []
+    for item in assets:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get('name') or '').strip()
+        url = str(item.get('browser_download_url') or '').strip()
+        if not name.lower().endswith('.apk') or not url.startswith('https://'):
+            continue
+        valid.append(item)
+    if not valid:
+        return None
+    for item in valid:
+        if item['name'].lower().endswith('-direct-release.apk'):
+            return item
+    for item in valid:
+        low = item['name'].lower()
+        if 'direct' in low and 'debug' not in low:
+            return item
+    for item in valid:
+        if 'debug' not in item['name'].lower():
+            return item
+    return valid[0]
+
+
+async def fetch_latest_android_apk_info(*, force: bool = False) -> dict | None:
+    """Fetch latest Android APK release metadata from GitHub Releases (15-min cache)."""
+    now = time.monotonic()
+    cached = _APK_RELEASE_CACHE.get('info')
+    fetched_at = float(_APK_RELEASE_CACHE.get('fetched_at') or 0.0)
+    if not force and isinstance(cached, dict) and (now - fetched_at) < APK_RELEASE_CACHE_TTL_SEC:
+        return dict(cached)
+
+    repo = raid_github_repo()
+    api_url = f'https://api.github.com/repos/{repo}/releases/latest'
+    headers = {
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'Expertbot-RAID-Launcher',
+    }
+    try:
+        timeout = aiohttp.ClientTimeout(total=10)
+        async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
+            async with session.get(api_url) as resp:
+                if resp.status != 200:
+                    logger.warning('GitHub latest release HTTP %s (%s)', resp.status, api_url)
+                    return dict(cached) if isinstance(cached, dict) else None
+                data = await resp.json()
+    except Exception as exc:
+        logger.warning('Не удалось получить последний релиз APK с GitHub: %s', type(exc).__name__)
+        return dict(cached) if isinstance(cached, dict) else None
+
+    asset = _pick_direct_apk_asset(data.get('assets') if isinstance(data, dict) else [])
+    if not asset:
+        return dict(cached) if isinstance(cached, dict) else None
+
+    tag = str(data.get('tag_name') or '').strip()
+    version = re.sub(r'^(?:apk-)?v', '', tag, flags=re.IGNORECASE) or tag or 'latest'
+    info = {
+        'tag': tag or asset['name'],
+        'version': version,
+        'filename': str(asset.get('name') or 'raid-android.apk').strip(),
+        'download_url': str(asset.get('browser_download_url') or '').strip(),
+        'release_url': str(data.get('html_url') or raid_apk_releases_url()).strip(),
+        'size': int(asset.get('size') or 0),
+    }
+    _APK_RELEASE_CACHE['fetched_at'] = now
+    _APK_RELEASE_CACHE['info'] = info
+    return dict(info)
+
+
+async def download_apk_bytes(download_url: str) -> bytes | None:
+    """Download APK bytes from GitHub Releases within Telegram's upload limit."""
+    if not download_url or not download_url.startswith('https://'):
+        return None
+    headers = {'User-Agent': 'Expertbot-RAID-Launcher'}
+    try:
+        timeout = aiohttp.ClientTimeout(total=60)
+        async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
+            async with session.get(download_url, allow_redirects=True) as resp:
+                if resp.status != 200:
+                    logger.warning('APK download HTTP %s (%s)', resp.status, download_url)
+                    return None
+                content_len = int(resp.headers.get('Content-Length') or 0)
+                if content_len > MAX_APK_DOWNLOAD_BYTES:
+                    logger.warning('APK превышает лимит Telegram: %s байт', content_len)
+                    return None
+                buf = bytearray()
+                async for chunk in resp.content.iter_chunked(64 * 1024):
+                    buf.extend(chunk)
+                    if len(buf) > MAX_APK_DOWNLOAD_BYTES:
+                        logger.warning('APK превысил лимит при скачивании (> %s байт)', MAX_APK_DOWNLOAD_BYTES)
+                        return None
+                return bytes(buf) if buf else None
+    except Exception as exc:
+        logger.warning('Не удалось скачать APK: %s', type(exc).__name__)
+        return None
+
+
+async def _get_cached_apk_file_id(tag: str) -> str | None:
+    if not tag:
+        return None
+    settings_col = getattr(db, 'settings', None)
+    if settings_col is None:
+        return None
+    try:
+        doc = await asyncio.wait_for(
+            settings_col.find_one({'setting': 'raid_apk_file_id', 'tag': tag}),
+            timeout=1.5,
+        )
+    except Exception as exc:
+        logger.debug('Не удалось прочитать кэш APK file_id: %s', type(exc).__name__)
+        return None
+    val = doc.get('file_id') if isinstance(doc, dict) else None
+    return str(val).strip() if isinstance(val, str) and val.strip() else None
+
+
+async def _set_cached_apk_file_id(tag: str, file_id: str, filename: str) -> None:
+    if not tag or not file_id:
+        return
+    settings_col = getattr(db, 'settings', None)
+    if settings_col is None:
+        return
+    try:
+        await asyncio.wait_for(
+            settings_col.update_one(
+                {'setting': 'raid_apk_file_id', 'tag': tag},
+                {'$set': {'file_id': file_id, 'filename': filename}},
+                upsert=True,
+            ),
+            timeout=1.5,
+        )
+    except Exception as exc:
+        logger.debug('Не удалось сохранить кэш APK file_id: %s', type(exc).__name__)
+
+
+def _apk_document_caption(info: dict, lang: str = 'ru') -> str:
+    ver = html_escape(str(info.get('version') or 'latest'))
+    size_bytes = int(info.get('size') or 0)
+    size_str = f' · {size_bytes / (1024 * 1024):.1f} MB' if size_bytes > 0 else ''
+    if lang == 'en':
+        return (
+            f'📱 <b>RAID: Magic of Steel — Android v{ver}</b>{size_str}\n\n'
+            '<b>Why try the Android app:</b>\n'
+            '• smoother full-screen performance on Android;\n'
+            '• automatic Web-OTA &amp; APK updates without reinstalling;\n'
+            '• shared cloud saves and leaderboard with Telegram.\n\n'
+            '<b>How to install:</b>\n'
+            '1) Tap the APK file above and allow installs from Telegram.\n'
+            '2) In the Garage, tap <b>«Sign in with Telegram»</b> to sync your saves.'
+        )
+    size_ru = f' · {size_bytes / (1024 * 1024):.1f} МБ' if size_bytes > 0 else ''
+    return (
+        f'📱 <b>RAID: Магия стали — Android v{ver}</b>{size_ru}\n\n'
+        '<b>Плюсы отдельного приложения:</b>\n'
+        '• работает плавнее на телефоне и на весь экран;\n'
+        '• само подтягивает обновления игры (Web-OTA и APK);\n'
+        '• общие облачные сейвы и Топ с Telegram.\n\n'
+        '<b>Установка за 2 шага:</b>\n'
+        '1) Нажми на файл выше и разреши установку из Telegram.\n'
+        '2) В Гараже нажми <b>«Войти через Telegram»</b>, чтобы подтянуть сейвы и рекорды.'
+    )
+
+
+def _apk_release_keyboard(release_url: str, lang: str = 'ru') -> InlineKeyboardMarkup:
+    label = '🌐 GitHub Release Page' if lang == 'en' else '🌐 Страница релиза на GitHub'
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=label, url=release_url or raid_apk_releases_url())],
+    ])
+
+
+def _apk_fallback_text(lang: str = 'ru') -> str:
+    if lang == 'en':
+        return (
+            '📱 <b>RAID: Magic of Steel — Android APK</b>\n\n'
+            'Could not send the APK file directly right now. '
+            'You can download the latest <code>direct-release.apk</code> from GitHub Releases below:\n'
+            '• smoother full-screen play on Android;\n'
+            '• automatic Web-OTA updates &amp; shared Telegram cloud saves.'
+        )
+    return (
+        '📱 <b>RAID: Магия стали — Android APK</b>\n\n'
+        'Не получилось прислать APK прямо в чат, но свежую сборку '
+        '(<code>direct-release.apk</code>) можно скачать со страницы релизов на GitHub:\n'
+        '• плавнее на телефоне и на весь экран;\n'
+        '• автообновления (Web-OTA) и общие облачные сейвы с Telegram.'
+    )
+
+
 def _private_launch_text(lang: str = 'ru') -> str:
     if lang == 'en':
         return (
@@ -167,7 +379,11 @@ def _private_launch_text(lang: str = 'ru') -> str:
             'and a global leaderboard.\n'
             'The game is currently in open beta — all your progress, unlocked mechs, '
             'achievements, and high scores are saved automatically in the cloud.\n\n'
-            'Tap the button below to enter the raid 👇'
+            '📱 <b>Android app (APK) also available:</b>\n'
+            '• smoother full-screen performance on Android;\n'
+            '• standalone app with automatic Web-OTA updates;\n'
+            '• shared cloud saves &amp; leaderboard with Telegram.\n\n'
+            'Play right here or download the APK below 👇'
         )
     return (
         '⚔️ <b>RAID: Магия стали</b> <i>(открытая бета)</i>\n\n'
@@ -175,12 +391,17 @@ def _private_launch_text(lang: str = 'ru') -> str:
         'и общий рейтинг игроков.\n'
         'Игра сейчас в открытой бете — весь твой прогресс, открытые мехи, '
         'достижения и рекорды автоматически сохраняются в облаке.\n\n'
-        'Жми кнопку ниже, чтобы войти в рейд 👇'
+        '📱 <b>Также есть Android-приложение (APK):</b>\n'
+        '• плавнее и отзывчивее на телефоне, на весь экран;\n'
+        '• работает отдельно и само обновляется (Web-OTA);\n'
+        '• общие облачные сейвы и Топ с Telegram.\n\n'
+        'Играй прямо здесь или скачай APK по кнопке ниже 👇'
     )
 
 
 def _private_launch_keyboard(url: str, lang: str = 'ru') -> InlineKeyboardMarkup:
     play_label = '⚔️ Play RAID: Magic of Steel' if lang == 'en' else '⚔️ Играть в RAID: Магия стали'
+    apk_label = '📱 Download Android APK' if lang == 'en' else '📱 Скачать Android APK'
     top_label = '🏆 Global Leaderboard' if lang == 'en' else '🏆 Общий топ игроков'
     lang_row = [
         InlineKeyboardButton(
@@ -191,6 +412,7 @@ def _private_launch_keyboard(url: str, lang: str = 'ru') -> InlineKeyboardMarkup
     ]
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=play_label, web_app=WebAppInfo(url=url))],
+        [InlineKeyboardButton(text=apk_label, callback_data=RAID_APK_DOWNLOAD_CB)],
         [InlineKeyboardButton(text=top_label, callback_data=f'{RAID_TOP_CB_PREFIX}1')],
         lang_row,
     ])
@@ -205,7 +427,10 @@ def _group_launch_keyboard(bot_username: str | None) -> InlineKeyboardMarkup:
                 url=f'https://t.me/{bot_username}?start=raid',
             )
         ])
-    rows.append([InlineKeyboardButton(text='🏆 Общий топ игроков', callback_data=f'{RAID_TOP_CB_PREFIX}1')])
+    rows.append([
+        InlineKeyboardButton(text='📱 Скачать Android APK', callback_data=RAID_APK_DOWNLOAD_CB),
+        InlineKeyboardButton(text='🏆 Общий топ', callback_data=f'{RAID_TOP_CB_PREFIX}1'),
+    ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -575,6 +800,105 @@ async def cmd_raid_top(message: Message) -> None:
         parse_mode='HTML',
         reply_markup=_leaderboard_keyboard(category, lang=lang),
     )
+
+
+@router.callback_query(F.data == RAID_APK_DOWNLOAD_CB)
+async def cb_raid_apk_download(callback: CallbackQuery) -> None:
+    tg_id = callback.from_user.id if callback.from_user else None
+    lang = (await get_user_raid_lang(tg_id)) or 'ru'
+    msg = callback.message
+    if msg is None:
+        await callback.answer()
+        return
+
+    wait_toast = (
+        'Preparing the latest Android APK…'
+        if lang == 'en' else
+        'Готовлю последнюю сборку Android APK…'
+    )
+    try:
+        await callback.answer(wait_toast, show_alert=False)
+    except Exception:
+        pass
+
+    info = await fetch_latest_android_apk_info()
+    if not info:
+        await msg.answer(
+            _apk_fallback_text(lang),
+            parse_mode='HTML',
+            reply_markup=_apk_release_keyboard(raid_apk_releases_url(), lang=lang),
+        )
+        return
+
+    caption = _apk_document_caption(info, lang=lang)
+    markup = _apk_release_keyboard(info['release_url'], lang=lang)
+
+    # Fast path: send instantaneously using cached Telegram file_id for this release tag.
+    cached_id = await _get_cached_apk_file_id(info['tag'])
+    if cached_id:
+        try:
+            await msg.answer_document(
+                document=cached_id,
+                caption=caption,
+                parse_mode='HTML',
+                reply_markup=markup,
+            )
+            return
+        except Exception as exc:
+            logger.warning('Кэшированный APK file_id не сработал (%s), перекачиваю с GitHub', type(exc).__name__)
+
+    async with _APK_UPLOAD_LOCK:
+        # Another concurrent click might have uploaded and cached the file_id already.
+        fresh_cached_id = await _get_cached_apk_file_id(info['tag'])
+        if fresh_cached_id and fresh_cached_id != cached_id:
+            try:
+                await msg.answer_document(
+                    document=fresh_cached_id,
+                    caption=caption,
+                    parse_mode='HTML',
+                    reply_markup=markup,
+                )
+                return
+            except Exception:
+                pass
+
+        bot = getattr(msg, 'bot', None) or getattr(callback, 'bot', None)
+        chat_id = getattr(getattr(msg, 'chat', None), 'id', None)
+        if bot is not None and chat_id is not None:
+            try:
+                await bot.send_chat_action(chat_id=int(chat_id), action='upload_document')
+            except Exception:
+                pass
+
+        apk_bytes = await download_apk_bytes(info['download_url'])
+        if not apk_bytes:
+            await msg.answer(
+                _apk_fallback_text(lang),
+                parse_mode='HTML',
+                reply_markup=markup,
+            )
+            return
+
+        try:
+            sent = await msg.answer_document(
+                document=BufferedInputFile(apk_bytes, filename=info['filename']),
+                caption=caption,
+                parse_mode='HTML',
+                reply_markup=markup,
+            )
+        except Exception as exc:
+            logger.warning('Не удалось отправить APK документом в Telegram: %s', type(exc).__name__)
+            await msg.answer(
+                _apk_fallback_text(lang),
+                parse_mode='HTML',
+                reply_markup=markup,
+            )
+            return
+
+        doc = getattr(sent, 'document', None)
+        new_file_id = getattr(doc, 'file_id', None)
+        if isinstance(new_file_id, str) and new_file_id.strip():
+            await _set_cached_apk_file_id(info['tag'], new_file_id.strip(), info['filename'])
 
 
 @router.callback_query(F.data.startswith(RAID_TOP_CB_PREFIX))
