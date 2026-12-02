@@ -33,6 +33,7 @@ class Database:
         self.raid_profiles = self.db.raid_profiles
         self.raid_runs = self.db.raid_runs
         self.raid_daily_runs = self.db.raid_daily_runs
+        self.raid_challenges = self.db.raid_challenges
         self.raid_auth_nonces = self.db.raid_auth_nonces
         self.raid_app_sessions = self.db.raid_app_sessions
         
@@ -92,6 +93,13 @@ class Database:
             await self.raid_runs.create_index([("category", 1), ("tg_id", 1), ("score", -1)])
             await self.raid_daily_runs.create_index([("daily_date", 1), ("tg_id", 1)], unique=True)
             await self.raid_daily_runs.create_index([("daily_date", 1), ("score", -1), ("updated_at", 1)])
+            await self.raid_challenges.create_index(
+                [("challenger_tg_id", 1), ("target_tg_id", 1), ("target_history_id", 1)],
+                unique=True,
+            )
+            await self.raid_challenges.create_index([("week_key", 1), ("challenger_tg_id", 1)])
+            await self.raid_challenges.create_index([("target_tg_id", 1), ("acknowledged_at", 1), ("created_at", -1)])
+            await self.raid_challenges.create_index([("target_tg_id", 1), ("target_history_id", 1)])
             await self.raid_auth_nonces.create_index("expires_at", expireAfterSeconds=0)
             await self.raid_app_sessions.create_index("expires_at", expireAfterSeconds=0)
             await self.raid_app_sessions.create_index("tg_id")

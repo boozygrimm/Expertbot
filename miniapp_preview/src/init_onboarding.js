@@ -3,7 +3,7 @@
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, applyVisualPreferences, getVividTiles, initVisualPreferences, isAndroidApp, isMobileWebView, profileStorage, setVividTiles, telegramProfileId } from './profile_visuals.js';
 import { CLASSES, CLASS_BY_ID, CLASS_TRAITS, ENEMY_FEATS, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_SKILL_ICONS, RETUNE_DRAFT, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, equipItem, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, initRaidAppearance, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemModsText, itemStep, itemUpgradeAllowed, levelUpClass, makeItem, makeUpgradeOffer, normaliseRaidMode, raidEmptyModuleIcon, raidModuleIcon, randomItemUpgrade, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass, updateEquipmentStats } from './config_data.js';
 import { HISTORY_OPEN, HISTORY_STATUS, NEW_RUN_REQUEST, RUN_HISTORY_KEY, RUN_ID, RUN_SAVE_MODES, RUN_SAVE_STATUS, S, SAVE_CONFLICT, el, getLocalAchievements, historyStatus, openAchievements, openRunRecords, ownsRunSlot, qs, qsa, readRunHistory, readRunSlot, resumeSavedRun, retryRunHistory, runSaveKeyForMode, saveRun, saveStatus, savedRunInfo, savedRunsList } from './state_storage.js';
-import { applyAndroidOtaState, cancelAndroidTelegramLogin, clearFeedbackAttachment, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, collectLocalActiveRuns, confirmResetProfile, createPilotCallsignBar, ensureGuestLeaderboardSession, fetchDailyLeaderboard, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, getCurrentPilotName, hasCloudAuth, hasTelegramCloudAuth, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, logoutAndroidTelegram, openCallsignModal, openFeedbackModal, openResetProfileModal, openRunHistory, pollAndroidLoginOnce, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, scheduleCloudProfileSync, setAndroidCloudHelpOpen, setFeedbackAttachmentFile, setFeedbackCategory, startAndroidTelegramLogin, submitCallsignChange, submitDailyRunToCloud, submitInAppFeedback, syncCloudProfileNow, syncFeedbackPlaceholders, triggerAndroidOtaAction } from './cloud_api.js';
+import { ackBeerChallengeNotices, applyAndroidOtaState, applyBeerRewardFrame, cancelAndroidTelegramLogin, clearFeedbackAttachment, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, collectLocalActiveRuns, confirmResetProfile, createPilotCallsignBar, ensureGuestLeaderboardSession, fetchBeerLeaderboard, fetchDailyLeaderboard, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, getCurrentPilotName, hasCloudAuth, hasTelegramCloudAuth, ingestBeerServerExtras, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, logoutAndroidTelegram, openBeerChallengesTab, openCallsignModal, openFeedbackModal, openResetProfileModal, openRunHistory, pollAndroidLoginOnce, readBeerLocalState, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderGarageBeerNotice, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, scheduleCloudProfileSync, setAndroidCloudHelpOpen, setFeedbackAttachmentFile, setFeedbackCategory, startAndroidTelegramLogin, startBeerChallengeFromEntry, submitBeerChallengeResult, submitCallsignChange, submitDailyRunToCloud, submitInAppFeedback, syncCloudProfileNow, syncFeedbackPlaceholders, toggleBeerFrameEnabled, triggerAndroidOtaAction } from './cloud_api.js';
 import { TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, chainTypeForCell, clearChain, createNewTile, createTile, effectiveChain, finishOrbAnimations, hasLegalChain, initIdleCoolDown, interiorCells, isAdjacentArrow, isPhylacteryCell, makeSkull, orbReducedMotion, placeNewTiles, renderBoard, renderChainTip, runScore, specialSpawnCount, swordDamage, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
 import { applyChainEffects, getMusicTheme, hasWinterMusicTrack, initHaptics, initMaterialAudio, setMusicTheme, updateIntroMusicToggle } from './media_haptics.js';
@@ -565,6 +565,8 @@ export function init() {
   initProfileModals();
   initFeedbackModal();
   refreshAndroidAccountUi();
+  applyBeerRewardFrame();
+  renderGarageBeerNotice();
   if (!hasTelegramCloudAuth() && resolveCloudApiUrl()) {
     void ensureGuestLeaderboardSession();
   }
@@ -651,6 +653,10 @@ export function init() {
   el('restart-confirm')?.addEventListener('click', () => {
     const request = NEW_RUN_REQUEST;
     if (!request || request.runId !== RUN_ID) return;
+    if (request.beerChallenge) {
+      newGame(request.beerChallenge.seed, null, request.beerChallenge);
+      return;
+    }
     if (request.dailyContract) {
       newGame(request.dailyContract.seed, request.dailyContract);
       return;
@@ -1299,6 +1305,16 @@ const _RAID_PUBLIC_API = {
   hasWinterMusicTrack,
   getVividTiles,
   setVividTiles,
+  startBeerChallengeFromEntry,
+  submitBeerChallengeResult,
+  fetchBeerLeaderboard,
+  openBeerChallengesTab,
+  readBeerLocalState,
+  ingestBeerServerExtras,
+  applyBeerRewardFrame,
+  toggleBeerFrameEnabled,
+  ackBeerChallengeNotices,
+  renderGarageBeerNotice,
 };
 
 export function bootRaidApp() {

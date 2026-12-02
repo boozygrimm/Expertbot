@@ -64,6 +64,7 @@ def make_fake_db():
         raid_profiles=base['raid_profiles'],
         raid_runs=base['raid_runs'],
         raid_daily_runs=base['raid_daily_runs'],
+        raid_challenges=base['raid_challenges'],
         raid_auth_nonces=base['raid_auth_nonces'],
         raid_app_sessions=base['raid_app_sessions'],
         settings=base['settings'],
@@ -1130,6 +1131,169 @@ class RaidGuestCallsignResetTests(AioHTTPTestCase):
         self.assertTrue((await reset_g.json())['was_guest'])
         after_g = await self.client.get('/api/raid/profile', headers=g2_hdr)
         self.assertEqual(after_g.status, 401)
+
+
+class RaidBeerChallengesTests(AioHTTPTestCase):
+    async def get_application(self):
+        self.fake_db = make_fake_db()
+        app = web.Application()
+        raid_api.register_raid_routes(app, db_inst=self.fake_db, bot_token=TEST_BOT_TOKEN)
+        return app
+
+    async def test_beer_challenge_full_lifecycle_weekly_ranking_notices_and_rewards(self):
+        h_alice = {'X-Telegram-Init-Data': build_init_data(71001, first_name='Алиса', username='alice')}
+        h_bob = {'X-Telegram-Init-Data': build_init_data(71002, first_name='Боб', username='bob')}
+        h_carl = {'X-Telegram-Init-Data': build_init_data(71003, first_name='Карл', username='carl')}
+        h_dan = {'X-Telegram-Init-Data': build_init_data(71004, first_name='Дан', username='dan')}
+
+        # 1. Alice & Carl post seeded runs with class_config & special_roster
+        r_a = await self.client.post('/api/raid/runs', headers=h_alice, json={
+            'history_id': 'run-alice-1',
+            'category': 1,
+            'class_id': 'mage',
+            'difficulty': 1,
+            'score': 2400,
+            'turn': 48,
+            'kills': 30,
+            'xp': 900,
+            'gold': 400,
+            'upgrade': 200,
+            'seed': 123456789,
+            'region': 'air',
+            'class_config': {'race': 'Elf', 'perks': ['Cunning'], 'flaws': ['Frail'], 'replacements': ['teleport', None]},
+            'special_roster': [7, 14, 3, 29],
+        })
+        self.assertEqual(r_a.status, 200)
+
+        r_c = await self.client.post('/api/raid/runs', headers=h_carl, json={
+            'history_id': 'run-carl-1',
+            'category': 1,
+            'class_id': 'warrior',
+            'difficulty': 1,
+            'score': 1800,
+            'turn': 35,
+            'kills': 22,
+            'xp': 700,
+            'gold': 300,
+            'upgrade': 150,
+            'seed': 987654321,
+            'region': 'fire',
+            'special_roster': [2, 11, 20],
+        })
+        self.assertEqual(r_c.status, 200)
+
+        # Global leaderboard exposes seed, region, class_config, special_roster & challengeable flag
+        lb = await (await self.client.get('/api/raid/leaderboard?category=1', headers=h_bob)).json()
+        self.assertEqual(len(lb['entries']), 2)
+        alice_row = lb['entries'][0]
+        self.assertEqual(alice_row['seed'], 123456789)
+        self.assertEqual(alice_row['region'], 'air')
+        self.assertEqual(alice_row['special_roster'], [7, 14, 3, 29])
+        self.assertEqual(alice_row['class_config']['race'], 'Elf')
+        self.assertTrue(alice_row['challengeable'])
+        self.assertEqual(alice_row['beaten_count'], 0)
+
+        # Self-challenge rejected
+        self_r = await self.client.post('/api/raid/challenges/submit', headers=h_alice, json={
+            'target_tg_id': 71001,
+            'target_history_id': 'run-alice-1',
+            'score': 3000,
+            'turn': 55,
+        })
+        self.assertEqual(self_r.status, 400)
+        self.assertEqual((await self_r.json())['error'], 'self_challenge')
+
+        # Attempt that fails to beat target returns beaten=False and does not pollute weekly table
+        loss_r = await self.client.post('/api/raid/challenges/submit', headers=h_bob, json={
+            'target_tg_id': 71001,
+            'target_history_id': 'run-alice-1',
+            'score': 2400,
+            'turn': 50,
+        })
+        self.assertEqual(loss_r.status, 200)
+        self.assertFalse((await loss_r.json())['beaten'])
+
+        # 2. Bob beats Alice's run -> counts once, does NOT insert Bob into raid_runs
+        win1 = await self.client.post('/api/raid/challenges/submit', headers=h_bob, json={
+            'target_tg_id': 71001,
+            'target_history_id': 'run-alice-1',
+            'score': 3100,
+            'turn': 62,
+            'kills': 40,
+        })
+        self.assertEqual(win1.status, 200)
+        w1d = await win1.json()
+        self.assertTrue(w1d['beaten'])
+        self.assertFalse(w1d['already_beaten'])
+        self.assertEqual(w1d['margin'], 700)
+
+        # Re-beating the exact same run is idempotent (already_beaten=True, no extra win)
+        win1_dup = await self.client.post('/api/raid/challenges/submit', headers=h_bob, json={
+            'target_tg_id': 71001,
+            'target_history_id': 'run-alice-1',
+            'score': 3900,
+            'turn': 70,
+        })
+        self.assertEqual(win1_dup.status, 200)
+        self.assertTrue((await win1_dup.json())['already_beaten'])
+
+        # Bob also beats Carl's run -> 2 wins total; Dan beats Alice -> 1 win
+        await self.client.post('/api/raid/challenges/submit', headers=h_bob, json={
+            'target_tg_id': 71003,
+            'target_history_id': 'run-carl-1',
+            'score': 2100,
+            'turn': 44,
+        })
+        await self.client.post('/api/raid/challenges/submit', headers=h_dan, json={
+            'target_tg_id': 71001,
+            'target_history_id': 'run-alice-1',
+            'score': 2600,
+            'turn': 52,
+        })
+
+        # Global leaderboard stays clean (still 2 players, NOT Bob/Dan) and shows beaten_count=2 on Alice
+        lb_after = await (await self.client.get('/api/raid/leaderboard?category=1', headers=h_bob)).json()
+        self.assertEqual(lb_after['total_players'], 2)
+        self.assertEqual(lb_after['entries'][0]['beaten_count'], 2)
+        self.assertTrue(lb_after['entries'][0]['beaten_by_me'])
+
+        # Weekly challenge leaderboard ranks Bob #1 (2 wins), Dan #2 (1 win)
+        clb = await (await self.client.get('/api/raid/challenges/leaderboard?week=current', headers=h_bob)).json()
+        self.assertTrue(clb['ok'])
+        self.assertEqual(len(clb['entries']), 2)
+        self.assertEqual(clb['entries'][0]['tg_id'], 71002)
+        self.assertEqual(clb['entries'][0]['wins'], 2)
+        self.assertEqual(clb['entries'][0]['total_margin'], 1000)
+        self.assertEqual(clb['entries'][1]['tg_id'], 71004)
+        self.assertEqual(clb['entries'][1]['wins'], 1)
+
+        # 3. Alice receives in-game challenge notices via profile and can acknowledge them
+        prof = await (await self.client.get('/api/raid/profile', headers=h_alice)).json()
+        self.assertEqual(len(prof['challenge_notices']), 2)
+        ack_r = await self.client.post('/api/raid/challenges/ack', headers=h_alice, json={
+            'ids': [n['id'] for n in prof['challenge_notices']],
+        })
+        self.assertEqual(ack_r.status, 200)
+        self.assertEqual((await ack_r.json())['acked'], 2)
+        prof2 = await (await self.client.get('/api/raid/profile', headers=h_alice)).json()
+        self.assertEqual(len(prof2['challenge_notices']), 0)
+
+        # 4. Previous-week Top-3 earns weekly combat mech frames (beer_gold / beer_silver / beer_bronze)
+        prev_week = raid_api._prev_iso_week_key()
+        await self.fake_db.raid_challenges.insert_many([
+            {'challenge_id': 'pw-1', 'week_key': prev_week, 'challenger_tg_id': 71002, 'challenger_name': 'Боб', 'target_tg_id': 71001, 'target_history_id': 'prev-a', 'margin': 500, 'created_at': 100},
+            {'challenge_id': 'pw-2', 'week_key': prev_week, 'challenger_tg_id': 71002, 'challenger_name': 'Боб', 'target_tg_id': 71003, 'target_history_id': 'prev-b', 'margin': 300, 'created_at': 200},
+            {'challenge_id': 'pw-3', 'week_key': prev_week, 'challenger_tg_id': 71004, 'challenger_name': 'Дан', 'target_tg_id': 71001, 'target_history_id': 'prev-c', 'margin': 900, 'created_at': 300},
+            {'challenge_id': 'pw-4', 'week_key': prev_week, 'challenger_tg_id': 71003, 'challenger_name': 'Карл', 'target_tg_id': 71001, 'target_history_id': 'prev-d', 'margin': 200, 'created_at': 400},
+        ])
+        bob_prof = await (await self.client.get('/api/raid/profile', headers=h_bob)).json()
+        dan_prof = await (await self.client.get('/api/raid/profile', headers=h_dan)).json()
+        carl_prof = await (await self.client.get('/api/raid/profile', headers=h_carl)).json()
+        alice_prof = await (await self.client.get('/api/raid/profile', headers=h_alice)).json()
+        self.assertEqual(bob_prof['beer_reward']['frame'], 'beer_gold')
+        self.assertEqual(dan_prof['beer_reward']['frame'], 'beer_silver')
+        self.assertEqual(carl_prof['beer_reward']['frame'], 'beer_bronze')
+        self.assertEqual(alice_prof['beer_reward']['frame'], '')
 
 
 if __name__ == '__main__':

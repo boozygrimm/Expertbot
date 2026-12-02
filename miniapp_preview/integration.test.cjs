@@ -6371,6 +6371,166 @@ test('magitech advent claim: pauses garage snow while open, zero localStorage/re
   } finally { b.dom.window.close(); }
 });
 
+test('magitech beer challenges (#91): seed & roster replay, rented mech, save isolation, weekly tab, notices & combat frame', async () => {
+  const apiCalls = [];
+  const mockFetch = async (url, init = {}) => {
+    const u = String(url);
+    const method = (init && init.method) || 'GET';
+    const body = init && init.body ? JSON.parse(init.body) : null;
+    apiCalls.push({ url: u, method, body });
+    if (u.includes('/api/raid/challenges/submit')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, beaten: true, already_beaten: false, margin: (body?.score || 0) - 900, week_key: '2026-W48' }),
+      };
+    }
+    if (u.includes('/api/raid/challenges/ack')) {
+      return { ok: true, status: 200, json: async () => ({ ok: true, acked: 1 }) };
+    }
+    if (u.includes('/api/raid/challenges/leaderboard')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          mode: 'current',
+          week_key: '2026-W48',
+          current_week_key: '2026-W48',
+          prev_week_key: '2026-W47',
+          total_players: 2,
+          entries: [
+            { rank: 1, tg_id: 9001, display_name: 'Пивной Мастер', wins: 4, total_margin: 3200, reward_frame: 'beer_gold', is_me: true },
+            { rank: 2, tg_id: 9002, display_name: 'Стальной Лис', wins: 2, total_margin: 1400, reward_frame: 'beer_silver', is_me: false },
+          ],
+          prev_winners: [
+            { rank: 1, tg_id: 9001, display_name: 'Пивной Мастер', wins: 5, reward_frame: 'beer_gold' },
+          ],
+          my_reward: { frame: 'beer_gold', rank: 1, wins: 5, week_key: '2026-W48', earned_week: '2026-W47' },
+          me: { rank: 1, tg_id: 9001, display_name: 'Пивной Мастер', wins: 4, total_margin: 3200, is_me: true },
+        }),
+      };
+    }
+    if (u.includes('/api/raid/leaderboard')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ok: true,
+          category: 1,
+          total_players: 1,
+          entries: [{
+            rank: 1,
+            tg_id: 77701,
+            history_id: 'rival-run-01',
+            display_name: 'Алиса',
+            class_id: 'mage',
+            difficulty: 1,
+            score: 900,
+            turn: 22,
+            kills: 15,
+            won: false,
+            seed: 42424242,
+            region: 'air',
+            class_config: { race: 'Elf', perks: ['Cunning'], flaws: ['Frail'], replacements: ['teleport', null] },
+            special_roster: [7, 14, 3, 29],
+            challengeable: true,
+            beaten_count: 1,
+            last_beaten_by: 'Боб',
+            beaten_by_me: false,
+            is_me: false,
+          }],
+        }),
+      };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/lunapark-raid-magitech.html?api=https://api.example.test',
+    setup(win) {
+      win.Telegram = { WebApp: { initData: 'user=%7B%22id%22%3A9001%7D&hash=ok', ready() {}, expand() {} } };
+      win.fetch = mockFetch;
+    },
+  });
+  try {
+    const win = b.dom.window, doc = win.document;
+    // 1. Start a normal classic run and save it to verify challenge mode never overwrites normal saves
+    b.raid.newGame(11111);
+    assert.equal(b.raid.saveRun(), true);
+    const savedNormalBefore = JSON.stringify(b.raid.collectLocalActiveRuns());
+    assert.ok(JSON.parse(savedNormalBefore).classic, 'normal classic save exists');
+
+    // 2. Open Global Top -> see "🍺 Лучше!" and beaten tag -> launch Beer Challenge via button click
+    doc.querySelector('#history-section').value = 'leaderboard';
+    b.raid.openRunHistory();
+    await new Promise(r => setTimeout(r, 40));
+    const beerBtn = doc.querySelector('.lb-beer-btn');
+    assert.ok(beerBtn, 'eligible rival row renders "🍺 Лучше!" button');
+    assert.ok(doc.querySelector('.hr-tag-beer'), 'beaten rival row shows beaten tag');
+    beerBtn.click();
+
+    // Verify rented locked mech, exact region, exact seed, HUD target bar, and 1-to-1 special_roster replay
+    assert.equal(b.raid.state.classId, 'mage', 'locked target mech is rented for challenge');
+    assert.equal(b.raid.state.seed, 42424242, 'exact rival seed applied');
+    assert.equal(b.raid.state.beerChallenge?.targetTgId, 77701);
+    assert.equal(doc.documentElement.dataset.raidRegion, 'air', 'exact rival plane applied');
+    const hudBar = doc.querySelector('#beer-hud-bar');
+    assert.ok(hudBar && !hudBar.hidden, 'battle HUD shows Beer Challenge target bar');
+    const spawned = Array.from({ length: 4 }, () => b.raid.makeSkull(false, true).type);
+    assert.deepEqual(spawned, [7, 14, 3, 29], 'special_roster replays 1-to-1 in Beer Challenge');
+
+    // Normal save must remain completely untouched
+    assert.equal(b.raid.saveRun(), false, 'saveRun is blocked during Beer Challenge');
+    assert.equal(JSON.stringify(b.raid.collectLocalActiveRuns()), savedNormalBefore, 'normal classic save untouched');
+
+    // Pause restart preserves Beer Challenge
+    doc.querySelector('#menu-restart').click();
+    assert.ok(doc.querySelector('#restart-modal.show'));
+    doc.querySelector('#restart-confirm').click();
+    assert.equal(b.raid.state.beerChallenge?.targetHistoryId, 'rival-run-01');
+    assert.equal(b.raid.state.seed, 42424242);
+
+    // 3. Beat target score and submit challenge -> hits /api/raid/challenges/submit, NEVER /api/raid/runs
+    b.raid.state.hero.xpLevelCum = 1200;
+    b.raid.state.goldEarned = 300;
+    b.raid.state.upgradeEarned = 200;
+    const subRes = await b.raid.submitBeerChallengeResult(b.raid.state);
+    assert.equal(subRes.ok, true);
+    assert.equal(subRes.beaten, true);
+    assert.ok(apiCalls.some(c => c.url.includes('/api/raid/challenges/submit') && c.body?.target_tg_id === 77701));
+    assert.equal(apiCalls.some(c => c.url.includes('/api/raid/runs')), false, 'challenge run never posts to /api/raid/runs');
+
+    // 4. Weekly reward combat frame + Garage notice banner + dismiss ack
+    b.raid.ingestBeerServerExtras({
+      beer_reward: { frame: 'beer_gold', rank: 1, wins: 5, week_key: '2026-W48', earned_week: '2026-W47' },
+      challenge_notices: [{ id: 'ch-1', challenger_name: 'Боб', challenger_score: 2500, target_score: 1800, margin: 700 }],
+    });
+    assert.equal(doc.documentElement.dataset.beerFrame, 'beer_gold', 'gold weekly combat frame applied to html');
+    assert.equal(b.raid.toggleBeerFrameEnabled(), false);
+    assert.equal(doc.documentElement.dataset.beerFrame, undefined, 'toggling frame off clears data-beer-frame');
+    assert.equal(b.raid.toggleBeerFrameEnabled(), true);
+    assert.equal(doc.documentElement.dataset.beerFrame, 'beer_gold', 'toggling frame back on restores beer_gold');
+
+    const notice = doc.querySelector('#garage-beer-notice');
+    assert.equal(notice.hidden, false, 'Garage beaten notice banner is visible');
+    notice.querySelector('.beer-notice-dismiss').click();
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(notice.hidden, true, 'dismissing notice hides banner');
+    assert.ok(apiCalls.some(c => c.url.includes('/api/raid/challenges/ack')), 'dismiss sends /api/raid/challenges/ack');
+
+    // 5. Weekly "🍺 Вызовы" tab renders champions, reward toggle, and ranking rows
+    b.raid.openBeerChallengesTab();
+    await new Promise(r => setTimeout(r, 40));
+    assert.ok(doc.querySelector('.beer-reward-card.beer_gold'), 'challenges tab shows weekly reward card');
+    assert.ok(doc.querySelector('.beer-prev-champs'), 'challenges tab shows previous week Top-3 champions');
+    assert.equal(doc.querySelectorAll('.beer-lb-row').length, 2, 'challenges tab renders weekly entries');
+
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 
 
 

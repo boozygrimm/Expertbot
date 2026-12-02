@@ -5,7 +5,7 @@ import { isEn, localizedItemName, tData, tx } from './i18n.js';
 import { BONUS_BASE_CHANCE, CELL_COUNT, CLASSES, CLASS_BY_ID, COLS, ELEMENTAL_COMBAT, GOLD_BOX_MAX, HEAL_PER_POTION, MAX_TROPHIES_PER_RUN, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILL_BY_ID, UPGRADE_BAR_MAX, applyRaidRegion, classLevelOf, clsRace, defaultClassConfig, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, hasRetuneRules, initialEquipment, normaliseRaidMode, pilotAffinityDescription, preparedPilotAffinity, raidEmptyModuleIcon, raidModuleIcon, resourceYield, runPilotAffinity, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RETUNE_DRAFT, set_RUN_REGION, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, DRAINING_ARRIVALS, HISTORY_OPEN, MODE_BASES, NEW_RUN_REQUEST, RESOURCE_BATCH, RNG_SEEDS, RUN_ID, S, SAVE_CONFLICT, SAVE_REVISION, SAVE_TIMER, SCROLL_LABEL_TIMER, SKULL_IMAGES, achievementCombo, checkPromotionAchievement, el, hasPendingProgress, inc_RUN_ID, newGameState, newHistoryId, normalizeRunMode, ownsRunSlot, qs, qsa, queueAchievement, randInt, random, retryRunHistory, runSaveKeyForMode, saveRun, seedRandom, set_ACTION_TIMER, set_ACTIVE_SAVE_MODE, set_AFTER_ARRIVALS, set_DRAINING_ARRIVALS, set_FINISHED_RECORD, set_NEW_RUN_REQUEST, set_RESOURCE_BATCH, set_RUN_SAVE_BASE, set_S, set_SAVE_CONFLICT, set_SAVE_TIMER, set_SCHEDULED_STEP, set_SCROLL_LABEL_TIMER, set_SKULL_UID, syncClassAchievements, withWeaponElement } from './state_storage.js';
 import { closeRunHistory } from './cloud_api.js';
-import { LAST_BOARD_ANIM_END, ORB_VIEWS, TROPHY_IMAGE, baseDamage, compactBoardAndRefill, createNewTile, effectiveChain, ensureChainable, hasCls, hasLegalChain, makeSkull, orbReducedMotion, primeOrbChain, renderBoard, renderChainTip, resetOrbPresentation, runScore, set_LAST_BOARD_ANIM_END, setupBoard, shuffle } from './board_combat.js';
+import { LAST_BOARD_ANIM_END, ORB_VIEWS, TROPHY_IMAGE, baseDamage, compactBoardAndRefill, createNewTile, effectiveChain, ensureChainable, hasCls, hasLegalChain, makeSkull, orbReducedMotion, primeOrbChain, renderBoard, renderChainTip, resetOrbPresentation, resetSpecialRoster, runScore, set_LAST_BOARD_ANIM_END, setupBoard, shuffle } from './board_combat.js';
 import { audioCoinChain, audioKill, audioPotionChain, audioShieldChain, queueCombatHaptic, stopMaterialAudio, syncIntroMusic, trackSkillReadyHaptic } from './media_haptics.js';
 import { chainSnapshot, damageHeroWithHaptics, endEnemyTurn, enemyPhase, lastStandTriggerIfNeeded, settleChain } from './turn_resolution.js';
 import { activeDrag, advanceTrophyAt, cancelTelegramExit, checkTrophy, chooseLevelOptions, closeClassEditor, collectBlastResources, enemyGetAttack, fadeScrollLeechLabel, gameOver, inc_pickerGeneration, onPointerMove, openModal, pickerAffinities, pickerOpen, readTrophyRemaining, saveTrophyRemaining, set_activeDrag, set_pickerOpen, syncTelegramChrome, telegramLayer, trophyEligible } from './modals_garage.js';
@@ -98,6 +98,23 @@ export function renderHUD() {
   const weaponStage = el('hud-weapon-stage');
   if (weaponStage && weaponImg) {
     weaponStage.dataset.weaponWide = HUD_WIDE_WEAPONS.has(weaponImg.dataset.weaponArt) ? '1' : '0';
+  }
+  const beerBar = el('beer-hud-bar');
+  if (beerBar) {
+    if (S.beerChallenge) {
+      const target = Math.max(0, Number(S.beerChallenge.targetScore || 0));
+      const cur = runScore();
+      const beaten = cur > target;
+      beerBar.hidden = false;
+      beerBar.classList.toggle('beaten', beaten);
+      const tName = S.beerChallenge.targetName || tx('Соперник', 'beerRival');
+      beerBar.textContent = beaten
+        ? tx('🍺 Рекорд {name} побит! {cur} > {target} (+{margin})', 'beerHudBeaten', { name: tName, cur, target, margin: cur - target })
+        : tx('🍺 Вызов: обойти {name} · цель {target} (сейчас {cur})', 'beerHudTarget', { name: tName, target, cur });
+    } else {
+      beerBar.hidden = true;
+      beerBar.classList.remove('beaten');
+    }
   }
   const shieldImg = el('hud-shield-art');
   if (shieldImg) syncRaidShieldTexture(shieldImg);
@@ -279,18 +296,37 @@ export function log(msg) {
 }
 
 // --- main flow -----------------------------------------------------------
-export function newGame(seed, dailyContract = null) {
+function buildBeerClassConfig(classId, rawCfg) {
+  const base = defaultClassConfig(classId);
+  if (!rawCfg || typeof rawCfg !== 'object') return base;
+  const race = typeof rawCfg.race === 'string' && rawCfg.race ? rawCfg.race : base.race;
+  const perks = Array.isArray(rawCfg.perks)
+    ? rawCfg.perks.filter(p => typeof p === 'string' && p.length <= 40).slice(0, 6)
+    : base.perks.slice();
+  const flaws = Array.isArray(rawCfg.flaws)
+    ? rawCfg.flaws.filter(f => typeof f === 'string' && f.length <= 40).slice(0, 6)
+    : base.flaws.slice();
+  const replacements = Array.isArray(rawCfg.replacements)
+    ? rawCfg.replacements.slice(0, 4).map(id => (typeof id === 'string' && SKILL_BY_ID[id] && id !== 'retune' ? id : null))
+    : base.replacements.slice();
+  return { ...base, race, perks, flaws, replacements };
+}
+
+export function newGame(seed, dailyContract = null, beerChallenge = null) {
   if (UPDATES_OPEN) return false;
-  const isDaily = !!(dailyContract && typeof dailyContract === 'object' && dailyContract.date);
-  const affinity = isDaily ? null : (NEW_RUN_REQUEST?.classId === getSelectedClassId()
+  const isBeer = !!(beerChallenge && typeof beerChallenge === 'object' && beerChallenge.targetTgId && beerChallenge.targetHistoryId && Number(beerChallenge.seed) > 0);
+  const isDaily = !isBeer && !!(dailyContract && typeof dailyContract === 'object' && dailyContract.date);
+  const affinity = (isDaily || isBeer) ? null : (NEW_RUN_REQUEST?.classId === getSelectedClassId()
     ? NEW_RUN_REQUEST.affinity : preparedPilotAffinity(getSelectedClassId()));
   pickerAffinities.clear();
   for (const input of qsa('select.picker-affinity')) input.value = '';
   closeGameSettings(false);
   closeRetune(false);
-  const nextMode = isDaily ? 'sprint' : normalizeRunMode(el('mode-select')?.value || 'classic');
-  if (S && !S.over && !S.dailyContract && normalizeRunMode(S.mode) !== nextMode) saveRun();
-  const effectiveSeed = isDaily ? dailyContract.seed : seed;
+  const beerCategory = isBeer ? Math.max(0, Math.min(5, Number(beerChallenge.category ?? 1))) : 1;
+  const beerMode = beerCategory === 4 ? 'sprint' : (beerCategory === 5 ? 'pretzel' : 'classic');
+  const nextMode = isBeer ? beerMode : (isDaily ? 'sprint' : normalizeRunMode(el('mode-select')?.value || 'classic'));
+  if (S && !S.over && !S.dailyContract && !S.beerChallenge && normalizeRunMode(S.mode) !== nextMode) saveRun();
+  const effectiveSeed = isBeer ? beerChallenge.seed : (isDaily ? dailyContract.seed : seed);
   const runSeed = Number.isFinite(Number(effectiveSeed)) ? (Number(effectiveSeed) >>> 0) : (Math.floor(Date.now() / 1000) >>> 0);
   if (hasPendingProgress()) retryRunHistory();
   inc_RUN_ID();
@@ -300,7 +336,7 @@ export function newGame(seed, dailyContract = null) {
   stopGarageSnow();
   set_SAVE_CONFLICT(false); set_NEW_RUN_REQUEST(null); set_FINISHED_RECORD(null);
   cancelTelegramExit(false);
-  if (!isDaily) {
+  if (!isDaily && !isBeer) {
     set_ACTIVE_SAVE_MODE(nextMode);
     try { MODE_BASES[nextMode] = profileStorage.getItem(runSaveKeyForMode(nextMode)); } catch (e) { MODE_BASES[nextMode] = undefined; }
     set_RUN_SAVE_BASE(MODE_BASES[nextMode]);
@@ -322,10 +358,30 @@ export function newGame(seed, dailyContract = null) {
   const previousLabel = S?.scrollLeechLabel;
   clearTimeout(SCROLL_LABEL_TIMER); set_SCROLL_LABEL_TIMER(null);
   set_S(newGameState()); S.historyId = newHistoryId();
-  if (isDaily) S.dailyContract = Object.freeze({ ...dailyContract });
+  resetSpecialRoster();
+  if (isBeer) {
+    S.beerChallenge = Object.freeze({
+      targetTgId: Number(beerChallenge.targetTgId),
+      targetHistoryId: String(beerChallenge.targetHistoryId),
+      targetName: String(beerChallenge.targetName || ''),
+      targetScore: Math.max(0, Math.round(Number(beerChallenge.targetScore || 0))),
+      targetTurn: Math.max(1, Math.round(Number(beerChallenge.targetTurn || 1))),
+      category: beerCategory,
+      difficulty: Math.max(0, Math.min(3, Number(beerChallenge.difficulty ?? (beerCategory <= 3 ? beerCategory : 1)))),
+      classId: CLASS_BY_ID[beerChallenge.classId] ? beerChallenge.classId : 'adventurer',
+      region: RAID_REGIONS[beerChallenge.region] ? beerChallenge.region : 'earth',
+      seed: runSeed,
+      classConfig: beerChallenge.classConfig || null,
+      specialRoster: Object.freeze(Array.isArray(beerChallenge.specialRoster) ? beerChallenge.specialRoster.slice(0, 120) : []),
+    });
+  } else if (isDaily) {
+    S.dailyContract = Object.freeze({ ...dailyContract });
+  }
   set_ELEMENTAL_COMBAT(null);
   if (S.classConfig?.replacements) S.classConfig.replacements = S.classConfig.replacements.map(id => (id === 'retune' ? null : id));
-  const activeRegion = isDaily && RAID_REGIONS[dailyContract.region] ? dailyContract.region : RAID_REGION;
+  const activeRegion = isBeer && RAID_REGIONS[beerChallenge.region]
+    ? beerChallenge.region
+    : (isDaily && RAID_REGIONS[dailyContract.region] ? dailyContract.region : RAID_REGION);
   set_RUN_REGION(activeRegion);
   applyRaidRegion(activeRegion);
   // InitNewGame clears active, not the adjacent label's type/vertices. A page
@@ -344,7 +400,12 @@ export function newGame(seed, dailyContract = null) {
   // Mode / difficulty choose the original rule set independently.
   // RAID's endless structure uses the original Classic rules; the trial
   // retains Sprint/Pretzel/Harder unchanged. No new difficulty curve/gate.
-  if (isDaily) {
+  if (isBeer) {
+    S.mode = beerMode;
+    S.difficulty = beerMode === 'pretzel' ? 1 : Math.max(0, Math.min(3, Number(S.beerChallenge.difficulty)));
+    S.classId = S.beerChallenge.classId;
+    S.classConfig = buildBeerClassConfig(S.classId, S.beerChallenge.classConfig);
+  } else if (isDaily) {
     S.mode = 'sprint';
     S.difficulty = 1;
     S.classId = CLASS_BY_ID[dailyContract.classId] ? dailyContract.classId : 'adventurer';
@@ -402,8 +463,13 @@ export function newGame(seed, dailyContract = null) {
   recordStoryRegionVisited(RAID_REGION, S.difficulty);
   syncIntroMusic();
   if (saveRun()) saveRaidAppearance();
-  if (!isDaily && seed === undefined && shouldAutoShowBeginnerGuide()) {
+  if (!isDaily && !isBeer && seed === undefined && shouldAutoShowBeginnerGuide()) {
     openBeginnerGuide({ scene: 0, autoFirstRun: true });
+  } else if (isBeer) {
+    flash(tx('🍺 Подержи моё пиво: обойди {name} ({score} очк.) на его же сиде и мехе!', 'flashBeerStart', {
+      name: S.beerChallenge.targetName || tx('соперника', 'beerRivalGen'),
+      score: S.beerChallenge.targetScore,
+    }));
   } else if (isDaily) {
     flash(tx('❄️ Контракт дня ({date}): продержись 50+ ходов ради подарка Адвента или пройди 100 ходов за ★ и Топ!', 'flashDailyStart', { date: dailyContract.date }));
   } else if (S.mode === 'sprint') {

@@ -83,6 +83,11 @@ _FEEDBACK_IMAGE_EXTS = frozenset({'.jpg', '.jpeg', '.png', '.webp', '.gif', '.he
 _FEEDBACK_VIDEO_EXTS = frozenset({'.mp4', '.webm', '.mov', '.m4v', '.3gp', '.mkv'})
 MAX_LEADERBOARD_LIMIT = 50
 MAX_ACHIEVEMENT_ID = 77
+VALID_REGIONS = frozenset({'fire', 'air', 'earth', 'water'})
+MAX_SPECIAL_ROSTER = 120
+BEER_CHALLENGE_MIN_SCORE = 300
+BEER_CHALLENGE_MIN_TURN = 10
+BEER_REWARD_FRAMES = {1: 'beer_gold', 2: 'beer_silver', 3: 'beer_bronze'}
 VALID_RUN_MODES = ('classic', 'sprint', 'pretzel')
 HISTORY_ID_RE = re.compile(r'^[A-Za-z0-9._:-]{1,96}$')
 SKILL_ID_RE = re.compile(r'^[a-z0-9_-]{1,32}$')
@@ -620,6 +625,14 @@ async def update_user_callsign(
         except Exception:
             logger.warning('Не удалось обновить позывной в raid_daily_runs для %s', uid)
 
+    ch_coll = _challenges_collection(db_inst)
+    if ch_coll is not None:
+        try:
+            await ch_coll.update_many({'challenger_tg_id': uid}, {'$set': {'challenger_name': new_name}})
+            await ch_coll.update_many({'target_tg_id': uid}, {'$set': {'target_name': new_name}})
+        except Exception:
+            logger.warning('Не удалось обновить позывной в raid_challenges для %s', uid)
+
     return new_name
 
 
@@ -633,6 +646,10 @@ async def reset_user_profile(db_inst: Any, user: dict[str, Any]) -> dict[str, An
         await db_inst.raid_runs.delete_many({'tg_id': uid})
     if getattr(db_inst, 'raid_daily_runs', None) is not None:
         await db_inst.raid_daily_runs.delete_many({'tg_id': uid})
+    ch_coll = _challenges_collection(db_inst)
+    if ch_coll is not None:
+        await ch_coll.delete_many({'challenger_tg_id': uid})
+        await ch_coll.delete_many({'target_tg_id': uid})
     if is_guest and getattr(db_inst, 'raid_app_sessions', None) is not None:
         await db_inst.raid_app_sessions.delete_many({'tg_id': uid})
     return {'deleted': True, 'was_guest': is_guest}
@@ -695,6 +712,31 @@ async def merge_guest_into_user(
                         pass
                 merged_daily += 1
         await daily_coll.delete_many({'tg_id': guest_id})
+
+    ch_coll = _challenges_collection(db_inst)
+    if ch_coll is not None:
+        guest_ch = await ch_coll.find({'challenger_tg_id': guest_id}).to_list(length=200)
+        for row in guest_ch:
+            if row.get('target_tg_id') == target_id:
+                continue
+            exists = await ch_coll.find_one({
+                'challenger_tg_id': target_id,
+                'target_tg_id': row.get('target_tg_id'),
+                'target_history_id': row.get('target_history_id'),
+            }, {'_id': 1})
+            if not exists:
+                cloned = {k: v for k, v in row.items() if k != '_id'}
+                cloned['challenger_tg_id'] = target_id
+                cloned['challenger_name'] = target_user['display_name']
+                try:
+                    await ch_coll.insert_one(cloned)
+                except Exception:
+                    pass
+        await ch_coll.delete_many({'challenger_tg_id': guest_id})
+        await ch_coll.update_many(
+            {'target_tg_id': guest_id},
+            {'$set': {'target_tg_id': target_id, 'target_name': target_user['display_name']}},
+        )
 
     if getattr(db_inst, 'raid_profiles', None) is not None:
         await db_inst.raid_profiles.delete_one({'_id': guest_id})
@@ -793,6 +835,28 @@ def validate_run_payload(payload: Any) -> tuple[dict[str, Any] | None, str | Non
     raw_finished = payload.get('finished_at') or payload.get('finishedAt')
     finished_at = _clamp_int(raw_finished, 1_577_836_800_000, now_ms + 300_000, now_ms)
 
+    raw_seed = payload.get('seed')
+    seed = 0
+    if isinstance(raw_seed, int) and not isinstance(raw_seed, bool) and 0 <= raw_seed <= 0xFFFFFFFF:
+        seed = raw_seed
+
+    raw_region = payload.get('region')
+    region = raw_region if isinstance(raw_region, str) and raw_region in VALID_REGIONS else 'earth'
+
+    class_config = None
+    raw_cfg = payload.get('class_config') or payload.get('classConfig')
+    if isinstance(raw_cfg, dict):
+        encoded_cfg = json.dumps(raw_cfg, ensure_ascii=False)
+        if len(encoded_cfg) <= 2048:
+            class_config = raw_cfg
+
+    special_roster: list[int] = []
+    raw_roster = payload.get('special_roster') or payload.get('specialRoster')
+    if isinstance(raw_roster, list):
+        for entry in raw_roster[:MAX_SPECIAL_ROSTER]:
+            if isinstance(entry, int) and not isinstance(entry, bool) and 1 <= entry <= 32:
+                special_roster.append(entry)
+
     return {
         'history_id': history_id,
         'category': category,
@@ -808,6 +872,10 @@ def validate_run_payload(payload: Any) -> tuple[dict[str, Any] | None, str | Non
         'skills': skills,
         'pretzel': pretzel,
         'finished_at': finished_at,
+        'seed': seed,
+        'region': region,
+        'class_config': class_config,
+        'special_roster': special_roster,
     }, None
 
 
@@ -1229,6 +1297,10 @@ async def upsert_raid_run(
         'skills': run['skills'],
         'pretzel': run['pretzel'],
         'finished_at': run['finished_at'],
+        'seed': run.get('seed', 0),
+        'region': run.get('region', 'earth'),
+        'class_config': run.get('class_config'),
+        'special_roster': run.get('special_roster') or [],
         'created_at': ts,
     }
     try:
@@ -1247,6 +1319,405 @@ def _daily_runs_collection(db_inst: Any) -> Any:
         return coll
     mongo_db = getattr(db_inst, 'db', None)
     return mongo_db['raid_daily_runs'] if mongo_db is not None else None
+
+
+def _challenges_collection(db_inst: Any) -> Any:
+    coll = getattr(db_inst, 'raid_challenges', None)
+    if coll is not None:
+        return coll
+    mongo_db = getattr(db_inst, 'db', None)
+    return mongo_db['raid_challenges'] if mongo_db is not None else None
+
+
+def _iso_week_key(dt: datetime | None = None) -> str:
+    now = dt or datetime.now(timezone.utc)
+    iso = now.isocalendar()
+    return f'{iso[0]:04d}-W{iso[1]:02d}'
+
+
+def _prev_iso_week_key(dt: datetime | None = None) -> str:
+    now = dt or datetime.now(timezone.utc)
+    prev = now - timedelta(days=7)
+    return _iso_week_key(prev)
+
+
+def _beer_reward_for_rank(rank: int | None) -> str:
+    if rank in BEER_REWARD_FRAMES:
+        return BEER_REWARD_FRAMES[rank]
+    return ''
+
+
+async def _load_run_beaten_stats(
+    db_inst: Any,
+    run_keys: list[tuple[Any, str]],
+    viewer_tg_id: int | None = None,
+) -> dict[tuple[Any, str], dict[str, Any]]:
+    """Load how many unique players beat each (tg_id, history_id) run."""
+    ch_coll = _challenges_collection(db_inst)
+    if ch_coll is None or not run_keys:
+        return {}
+    unique_targets = list(dict.fromkeys(tid for tid, hid in run_keys if tid is not None and hid))
+    if not unique_targets:
+        return {}
+    key_set = {(tid, hid) for tid, hid in run_keys if tid is not None and hid}
+    stats: dict[tuple[Any, str], dict[str, Any]] = {}
+    try:
+        docs = await ch_coll.find(
+            {'target_tg_id': {'$in': unique_targets}},
+            {
+                'target_tg_id': 1,
+                'target_history_id': 1,
+                'challenger_tg_id': 1,
+                'challenger_name': 1,
+                'created_at': 1,
+            },
+        ).to_list(length=5000)
+    except Exception:
+        return {}
+    for doc in docs:
+        key = (doc.get('target_tg_id'), str(doc.get('target_history_id') or ''))
+        if key not in key_set:
+            continue
+        cur = stats.get(key)
+        ts = int(doc.get('created_at') or 0)
+        cname = str(doc.get('challenger_name') or '')
+        by_me = bool(viewer_tg_id is not None and doc.get('challenger_tg_id') == viewer_tg_id)
+        if cur is None:
+            stats[key] = {
+                'beaten_count': 1,
+                'last_beaten_by': cname,
+                'last_beaten_at': ts,
+                'beaten_by_me': by_me,
+            }
+        else:
+            cur['beaten_count'] += 1
+            if ts >= cur['last_beaten_at']:
+                cur['last_beaten_at'] = ts
+                cur['last_beaten_by'] = cname
+            if by_me:
+                cur['beaten_by_me'] = True
+    return stats
+
+
+async def submit_beer_challenge(
+    db_inst: Any,
+    user: dict[str, Any],
+    payload: Any,
+    now_ms: int | None = None,
+    now_dt: datetime | None = None,
+) -> tuple[dict[str, Any] | None, str | None, int]:
+    """Validate and record a 'Hold My Beer' seed challenge attempt against another player's run."""
+    if not isinstance(payload, dict):
+        return None, 'invalid_payload', 400
+
+    target_tg_id = payload.get('target_tg_id')
+    if isinstance(target_tg_id, bool) or not isinstance(target_tg_id, int) or target_tg_id == 0:
+        return None, 'invalid_target_tg_id', 400
+    target_history_id = payload.get('target_history_id')
+    if not isinstance(target_history_id, str) or not HISTORY_ID_RE.match(target_history_id.strip()):
+        return None, 'invalid_target_history_id', 400
+    target_history_id = target_history_id.strip()
+
+    if target_tg_id == user['tg_id']:
+        return None, 'self_challenge', 400
+
+    raw_score = payload.get('score')
+    raw_turn = payload.get('turn')
+    if isinstance(raw_score, bool) or not isinstance(raw_score, int) or not (0 <= raw_score <= 250_000):
+        return None, 'invalid_score', 400
+    if isinstance(raw_turn, bool) or not isinstance(raw_turn, int) or not (1 <= raw_turn <= 15_000):
+        return None, 'invalid_turn', 400
+
+    kills = _clamp_int(payload.get('kills', 0), 0, 50_000, 0)
+    won = bool(payload.get('won', False))
+
+    if raw_score > max(2_500, raw_turn * 600 + 15_000):
+        return None, 'score_out_of_bounds', 400
+
+    target_run = await db_inst.raid_runs.find_one({
+        'tg_id': target_tg_id,
+        'history_id': target_history_id,
+    })
+    if not isinstance(target_run, dict):
+        return None, 'target_run_not_found', 404
+
+    target_seed = _clamp_int(target_run.get('seed', 0), 0, 0xFFFFFFFF, 0)
+    target_score = _clamp_int(target_run.get('score', 0), 0, 250_000, 0)
+    target_turn = _clamp_int(target_run.get('turn', 1), 1, 15_000, 1)
+    if target_seed <= 0 or (target_score < BEER_CHALLENGE_MIN_SCORE and target_turn < BEER_CHALLENGE_MIN_TURN):
+        return None, 'target_not_challengeable', 400
+
+    margin = raw_score - target_score
+    if raw_score <= target_score:
+        return {
+            'ok': True,
+            'beaten': False,
+            'already_beaten': False,
+            'target_score': target_score,
+            'score': raw_score,
+            'margin': margin,
+            'week_key': _iso_week_key(now_dt),
+        }, None, 200
+
+    ch_coll = _challenges_collection(db_inst)
+    if ch_coll is None:
+        return None, 'storage_unavailable', 503
+
+    existing = await ch_coll.find_one({
+        'challenger_tg_id': user['tg_id'],
+        'target_tg_id': target_tg_id,
+        'target_history_id': target_history_id,
+    })
+    week_key = _iso_week_key(now_dt)
+    if existing is not None:
+        return {
+            'ok': True,
+            'beaten': True,
+            'already_beaten': True,
+            'target_score': target_score,
+            'score': raw_score,
+            'margin': margin,
+            'week_key': existing.get('week_key') or week_key,
+        }, None, 200
+
+    ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    doc = {
+        'challenge_id': secrets.token_urlsafe(12),
+        'week_key': week_key,
+        'challenger_tg_id': user['tg_id'],
+        'challenger_name': user['display_name'],
+        'target_tg_id': target_tg_id,
+        'target_name': target_run.get('display_name') or f'Пилот #{target_tg_id}',
+        'target_history_id': target_history_id,
+        'category': _clamp_int(target_run.get('category', 1), 0, 5, 1),
+        'class_id': target_run.get('class_id') or 'adventurer',
+        'seed': target_seed,
+        'target_score': target_score,
+        'challenger_score': raw_score,
+        'margin': margin,
+        'turn': raw_turn,
+        'kills': kills,
+        'won': won,
+        'acknowledged_at': None,
+        'created_at': ts,
+    }
+    try:
+        await ch_coll.insert_one(doc)
+    except Exception as exc:
+        if 'duplicate' in str(exc).lower() or 'e11000' in str(exc).lower():
+            return {
+                'ok': True,
+                'beaten': True,
+                'already_beaten': True,
+                'target_score': target_score,
+                'score': raw_score,
+                'margin': margin,
+                'week_key': week_key,
+            }, None, 200
+        raise
+
+    return {
+        'ok': True,
+        'beaten': True,
+        'already_beaten': False,
+        'target_score': target_score,
+        'score': raw_score,
+        'margin': margin,
+        'week_key': week_key,
+    }, None, 200
+
+
+async def _compute_week_beer_ranking(
+    db_inst: Any,
+    week_key: str,
+) -> list[dict[str, Any]]:
+    ch_coll = _challenges_collection(db_inst)
+    if ch_coll is None:
+        return []
+    docs = await ch_coll.find({'week_key': week_key}).to_list(length=5000)
+    by_user: dict[Any, dict[str, Any]] = {}
+    for doc in docs:
+        uid = doc.get('challenger_tg_id')
+        if uid is None:
+            continue
+        margin = max(0, int(doc.get('margin') or 0))
+        ts = int(doc.get('created_at') or 0)
+        name = str(doc.get('challenger_name') or f'Пилот #{uid}')
+        cur = by_user.get(uid)
+        if cur is None:
+            by_user[uid] = {
+                'tg_id': uid,
+                'display_name': name,
+                'wins': 1,
+                'total_margin': margin,
+                'best_margin': margin,
+                'first_win_at': ts,
+                'last_win_at': ts,
+            }
+        else:
+            cur['wins'] += 1
+            cur['total_margin'] += margin
+            if margin > cur['best_margin']:
+                cur['best_margin'] = margin
+            if ts < cur['first_win_at']:
+                cur['first_win_at'] = ts
+            if ts >= cur['last_win_at']:
+                cur['last_win_at'] = ts
+                cur['display_name'] = name
+    rows = list(by_user.values())
+    rows.sort(key=lambda r: (-r['wins'], -r['total_margin'], r['first_win_at']))
+    return rows
+
+
+async def get_user_beer_reward(
+    db_inst: Any,
+    tg_id: int | None,
+    now_dt: datetime | None = None,
+) -> dict[str, Any]:
+    """Return active weekly combat mech-frame reward earned from previous week's Top-3."""
+    cur_week = _iso_week_key(now_dt)
+    prev_week = _prev_iso_week_key(now_dt)
+    empty = {'frame': '', 'rank': 0, 'week_key': cur_week, 'earned_week': prev_week}
+    if tg_id is None:
+        return empty
+    prev_rows = await _compute_week_beer_ranking(db_inst, prev_week)
+    for idx, row in enumerate(prev_rows[:3]):
+        if row['tg_id'] == tg_id:
+            rank = idx + 1
+            return {
+                'frame': _beer_reward_for_rank(rank),
+                'rank': rank,
+                'wins': row['wins'],
+                'week_key': cur_week,
+                'earned_week': prev_week,
+            }
+    return empty
+
+
+async def fetch_beer_leaderboard_data(
+    db_inst: Any,
+    week_mode: str = 'current',
+    limit: int = 50,
+    tg_id: int | None = None,
+    now_dt: datetime | None = None,
+) -> dict[str, Any]:
+    """Return weekly 'Hold My Beer' challenge rankings plus last week's Top-3 frame winners."""
+    mode = 'prev' if week_mode == 'prev' else 'current'
+    lim = _clamp_int(limit, 1, MAX_LEADERBOARD_LIMIT, 50)
+    cur_week = _iso_week_key(now_dt)
+    prev_week = _prev_iso_week_key(now_dt)
+    target_week = prev_week if mode == 'prev' else cur_week
+
+    all_rows = await _compute_week_beer_ranking(db_inst, target_week)
+    prev_rows = all_rows if mode == 'prev' else await _compute_week_beer_ranking(db_inst, prev_week)
+
+    visible_ids = [r['tg_id'] for r in all_rows[:lim]] + [r['tg_id'] for r in prev_rows[:3]]
+    if tg_id is not None:
+        visible_ids.append(tg_id)
+    cos_map = await _load_profile_cosmetics_map(db_inst, visible_ids)
+
+    def _serialize(row: dict[str, Any], rank: int) -> dict[str, Any]:
+        uid = row['tg_id']
+        cos = cos_map.get(uid) or {}
+        return {
+            'rank': rank,
+            'tg_id': uid,
+            'display_name': row['display_name'],
+            'wins': row['wins'],
+            'total_margin': row['total_margin'],
+            'best_margin': row['best_margin'],
+            'reward_frame': _beer_reward_for_rank(rank),
+            'badge': cos.get('badge', ''),
+            'title': cos.get('title', ''),
+            'is_me': bool(tg_id is not None and uid == tg_id),
+        }
+
+    entries = [_serialize(r, i + 1) for i, r in enumerate(all_rows[:lim])]
+    prev_winners = [_serialize(r, i + 1) for i, r in enumerate(prev_rows[:3])]
+
+    me = None
+    if tg_id is not None:
+        for i, r in enumerate(all_rows):
+            if r['tg_id'] == tg_id:
+                me = _serialize(r, i + 1)
+                break
+
+    my_reward = {'frame': '', 'rank': 0, 'wins': 0, 'week_key': cur_week, 'earned_week': prev_week}
+    if tg_id is not None:
+        for i, r in enumerate(prev_rows[:3]):
+            if r['tg_id'] == tg_id:
+                rank = i + 1
+                my_reward = {
+                    'frame': _beer_reward_for_rank(rank),
+                    'rank': rank,
+                    'wins': r['wins'],
+                    'week_key': cur_week,
+                    'earned_week': prev_week,
+                }
+                break
+
+    return {
+        'ok': True,
+        'mode': mode,
+        'week_key': target_week,
+        'current_week_key': cur_week,
+        'prev_week_key': prev_week,
+        'total_players': len(all_rows),
+        'entries': entries,
+        'me': me,
+        'prev_winners': prev_winners,
+        'my_reward': my_reward,
+    }
+
+
+async def fetch_unacked_challenge_notices(
+    db_inst: Any,
+    tg_id: int | None,
+    limit: int = 5,
+) -> list[dict[str, Any]]:
+    ch_coll = _challenges_collection(db_inst)
+    if ch_coll is None or tg_id is None:
+        return []
+    lim = _clamp_int(limit, 1, 20, 5)
+    try:
+        docs = await ch_coll.find(
+            {'target_tg_id': tg_id, 'acknowledged_at': None},
+        ).sort('created_at', -1).to_list(length=lim)
+    except Exception:
+        return []
+    out: list[dict[str, Any]] = []
+    for doc in docs:
+        out.append({
+            'id': str(doc.get('challenge_id') or doc.get('_id') or ''),
+            'challenger_name': str(doc.get('challenger_name') or 'Пилот'),
+            'challenger_score': _clamp_int(doc.get('challenger_score', 0), 0, 250_000, 0),
+            'target_score': _clamp_int(doc.get('target_score', 0), 0, 250_000, 0),
+            'margin': _clamp_int(doc.get('margin', 0), 0, 250_000, 0),
+            'category': _clamp_int(doc.get('category', 1), 0, 5, 1),
+            'class_id': doc.get('class_id') or 'adventurer',
+            'seed': _clamp_int(doc.get('seed', 0), 0, 0xFFFFFFFF, 0),
+            'created_at': int(doc.get('created_at') or 0),
+        })
+    return out
+
+
+async def ack_challenge_notices(
+    db_inst: Any,
+    tg_id: int,
+    challenge_ids: list[str] | None = None,
+    now_ms: int | None = None,
+) -> int:
+    ch_coll = _challenges_collection(db_inst)
+    if ch_coll is None:
+        return 0
+    ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    filt: dict[str, Any] = {'target_tg_id': tg_id, 'acknowledged_at': None}
+    if isinstance(challenge_ids, list) and challenge_ids:
+        clean_ids = [str(cid).strip() for cid in challenge_ids[:20] if isinstance(cid, str) and cid.strip()]
+        if clean_ids:
+            filt['challenge_id'] = {'$in': clean_ids}
+    res = await ch_coll.update_many(filt, {'$set': {'acknowledged_at': ts}})
+    return int(getattr(res, 'modified_count', 0))
 
 
 async def _load_profile_cosmetics_map(
@@ -1454,6 +1925,7 @@ async def fetch_leaderboard_data(
             '$group': {
                 '_id': '$tg_id',
                 'tg_id': {'$first': '$tg_id'},
+                'history_id': {'$first': '$history_id'},
                 'display_name': {'$first': '$display_name'},
                 'username': {'$first': '$username'},
                 'class_id': {'$first': '$class_id'},
@@ -1465,6 +1937,10 @@ async def fetch_leaderboard_data(
                 'finished_at': {'$first': '$finished_at'},
                 'created_at': {'$first': '$created_at'},
                 'pretzel': {'$first': '$pretzel'},
+                'seed': {'$first': '$seed'},
+                'region': {'$first': '$region'},
+                'class_config': {'$first': '$class_config'},
+                'special_roster': {'$first': '$special_roster'},
             }
         },
         {'$sort': {'score': -1, 'created_at': 1}},
@@ -1474,30 +1950,58 @@ async def fetch_leaderboard_data(
     all_rows = await cursor.to_list(length=5000)
     total_players = len(all_rows)
 
-    visible_ids = [r.get('tg_id', r.get('_id')) for r in all_rows[:lim]]
+    visible_rows = all_rows[:lim]
+    visible_ids = [r.get('tg_id', r.get('_id')) for r in visible_rows]
+    run_keys = [(r.get('tg_id', r.get('_id')), str(r.get('history_id') or '')) for r in visible_rows]
     if tg_id is not None:
         visible_ids.append(tg_id)
+        for r in all_rows:
+            if r.get('tg_id', r.get('_id')) == tg_id:
+                run_keys.append((tg_id, str(r.get('history_id') or '')))
+                break
     cos_map = await _load_profile_cosmetics_map(db_inst, visible_ids)
+    beaten_map = await _load_run_beaten_stats(db_inst, run_keys, viewer_tg_id=tg_id)
 
     def _serialize(row: dict[str, Any], rank: int) -> dict[str, Any]:
         uid = row.get('tg_id', row.get('_id'))
+        hid = str(row.get('history_id') or '')
         cos = cos_map.get(uid) or {}
+        bstat = beaten_map.get((uid, hid)) or {}
+        score_val = _clamp_int(row.get('score', 0), 0, 250_000, 0)
+        turn_val = _clamp_int(row.get('turn', 1), 1, 15_000, 1)
+        seed_val = _clamp_int(row.get('seed', 0), 0, 0xFFFFFFFF, 0)
+        is_me = bool(tg_id is not None and uid == tg_id)
+        challengeable = bool(
+            not is_me
+            and hid
+            and seed_val > 0
+            and (score_val >= BEER_CHALLENGE_MIN_SCORE or turn_val >= BEER_CHALLENGE_MIN_TURN)
+        )
         return {
             'rank': rank,
             'tg_id': uid,
+            'history_id': hid,
             'display_name': row.get('display_name') or f"Пилот #{uid or ''}",
             'username': row.get('username') or '',
             'class_id': row.get('class_id') or 'adventurer',
             'difficulty': _clamp_int(row.get('difficulty', cat if cat <= 3 else 1), 0, 3, 1),
-            'score': _clamp_int(row.get('score', 0), 0, 250_000, 0),
-            'turn': _clamp_int(row.get('turn', 1), 1, 15_000, 1),
+            'score': score_val,
+            'turn': turn_val,
             'kills': _clamp_int(row.get('kills', 0), 0, 50_000, 0),
             'won': bool(row.get('won', False)),
             'finished_at': _clamp_int(row.get('finished_at', 0), 0, 9_999_999_999_999, 0),
             'pretzel': row.get('pretzel'),
+            'seed': seed_val,
+            'region': row.get('region') if row.get('region') in VALID_REGIONS else 'earth',
+            'class_config': row.get('class_config') if isinstance(row.get('class_config'), dict) else None,
+            'special_roster': row.get('special_roster') if isinstance(row.get('special_roster'), list) else [],
+            'challengeable': challengeable,
+            'beaten_count': int(bstat.get('beaten_count', 0)),
+            'last_beaten_by': str(bstat.get('last_beaten_by', '')),
+            'beaten_by_me': bool(bstat.get('beaten_by_me', False)),
             'badge': cos.get('badge', ''),
             'title': cos.get('title', ''),
-            'is_me': bool(tg_id is not None and uid == tg_id),
+            'is_me': is_me,
         }
 
     entries = [_serialize(row, idx + 1) for idx, row in enumerate(all_rows[:lim])]
@@ -1701,6 +2205,8 @@ def register_raid_routes(
             return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
 
         doc = await db_inst.raid_profiles.find_one({'_id': user['tg_id']})
+        beer_reward = await get_user_beer_reward(db_inst, user['tg_id'])
+        challenge_notices = await fetch_unacked_challenge_notices(db_inst, user['tg_id'])
         return web.json_response({
             'ok': True,
             'user': {
@@ -1709,6 +2215,8 @@ def register_raid_routes(
                 'username': user['username'],
             },
             'profile': _public_profile_view(doc),
+            'beer_reward': beer_reward,
+            'challenge_notices': challenge_notices,
         })
 
     async def handle_sync_profile(request: web.Request) -> web.Response:
@@ -1753,10 +2261,14 @@ def register_raid_routes(
                 if inserted:
                     backfill_imported += 1
 
+        beer_reward = await get_user_beer_reward(db_inst, user['tg_id'])
+        challenge_notices = await fetch_unacked_challenge_notices(db_inst, user['tg_id'])
         return web.json_response({
             'ok': True,
             'profile': _public_profile_view(merged),
             'backfill_imported': backfill_imported,
+            'beer_reward': beer_reward,
+            'challenge_notices': challenge_notices,
         })
 
     async def handle_submit_run(request: web.Request) -> web.Response:
@@ -2102,6 +2614,66 @@ def register_raid_routes(
         res = await reset_user_profile(db_inst, user)
         return web.json_response({'ok': True, **res})
 
+    async def handle_submit_challenge(request: web.Request) -> web.Response:
+        user = await _auth_user(request)
+        if not user:
+            return web.json_response({'ok': False, 'error': 'unauthorized'}, status=401)
+        if not limiter.allow(f"challenge:post:{user['tg_id']}", limit=20, window_seconds=60.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        if db_inst is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        payload, err_resp = await _read_json_body(request)
+        if err_resp is not None:
+            return err_resp
+
+        res, err_code, status = await submit_beer_challenge(db_inst, user, payload)
+        if err_code or res is None:
+            return web.json_response({'ok': False, 'error': err_code or 'invalid_payload'}, status=status)
+        return web.json_response(res)
+
+    async def handle_challenges_leaderboard(request: web.Request) -> web.Response:
+        user = await _auth_user(request)
+        rate_key = f"challenge:lb:{user['tg_id']}" if user else f"challenge:lb:ip:{_client_ip(request)}"
+        if not limiter.allow(rate_key, limit=60, window_seconds=60.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        if db_inst is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        week_mode = str(request.query.get('week', 'current')).strip().lower()
+        try:
+            limit = int(request.query.get('limit', '50'))
+        except ValueError:
+            limit = 50
+        data = await fetch_beer_leaderboard_data(
+            db_inst,
+            week_mode=week_mode,
+            limit=limit,
+            tg_id=user['tg_id'] if user else None,
+        )
+        return web.json_response(data)
+
+    async def handle_ack_challenges(request: web.Request) -> web.Response:
+        user = await _auth_user(request)
+        if not user:
+            return web.json_response({'ok': False, 'error': 'unauthorized'}, status=401)
+        if not limiter.allow(f"challenge:ack:{user['tg_id']}", limit=30, window_seconds=60.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+        if db_inst is None:
+            return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
+
+        payload, err_resp = await _read_json_body(request)
+        if err_resp is not None:
+            return err_resp
+
+        ids = (payload or {}).get('ids')
+        acked = await ack_challenge_notices(
+            db_inst,
+            user['tg_id'],
+            ids if isinstance(ids, list) else None,
+        )
+        return web.json_response({'ok': True, 'acked': acked})
+
     app.router.add_get('/api/raid/health', handle_health)
     app.router.add_post('/api/raid/auth/start', handle_auth_start)
     app.router.add_post('/api/raid/auth/poll', handle_auth_poll)
@@ -2117,3 +2689,6 @@ def register_raid_routes(
     app.router.add_get('/api/raid/leaderboard', handle_leaderboard)
     app.router.add_post('/api/raid/daily/submit', handle_submit_daily_run)
     app.router.add_get('/api/raid/daily/leaderboard', handle_daily_leaderboard)
+    app.router.add_post('/api/raid/challenges/submit', handle_submit_challenge)
+    app.router.add_get('/api/raid/challenges/leaderboard', handle_challenges_leaderboard)
+    app.router.add_post('/api/raid/challenges/ack', handle_ack_challenges)

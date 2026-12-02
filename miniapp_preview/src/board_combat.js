@@ -55,8 +55,30 @@ function dailySeededHash(seed, index, salt) {
   return (x ^ (x >>> 16)) >>> 0;
 }
 
+let RUN_SPECIAL_ROSTER = [];
+let BEER_SPECIAL_SEQ = 0;
+export function resetSpecialRoster() { RUN_SPECIAL_ROSTER = []; BEER_SPECIAL_SEQ = 0; }
+export function getRunSpecialRoster() { return RUN_SPECIAL_ROSTER.slice(0, 120); }
+
 export function randSpecialType() {
   const cls = S.classId ? CLASS_BY_ID[S.classId] : null;
+  if (S.beerChallenge) {
+    const seq = BEER_SPECIAL_SEQ++;
+    const roster = S.beerChallenge.specialRoster;
+    if (Array.isArray(roster) && seq < roster.length) {
+      const pinned = Math.trunc(Number(roster[seq]) || 0);
+      if (pinned >= 1 && pinned <= 32) return pinned;
+    }
+    const baseSeed = Number(S.beerChallenge.seed || S.seed || 0) >>> 0;
+    let type = 1 + (dailySeededHash(baseSeed, seq, 0x51a7c3d1) % 32);
+    if (cls && cls.id !== 'adventurer') {
+      const mortalRoll = 1 + (dailySeededHash(baseSeed, seq, 0x2f6e2b1d) % 200);
+      if (mortalRoll <= (hasPerk('Intimidating') ? 5 : 10)) {
+        type = MORTAL_BY_RACE[clsRace()];
+      }
+    }
+    return type;
+  }
   if (S.dailyContract) {
     // Daily Contract shares a fixed special-enemy roster across all attempts/pilots
     // on the same seed, independent of how many regular skulls fell on earlier turns.
@@ -75,6 +97,9 @@ export function randSpecialType() {
   let type = randInt(1, 32, 1);
   if (cls && cls.id !== 'adventurer' && randInt(1, 200, 1) <= (hasPerk('Intimidating') ? 5 : 10)) {
     type = MORTAL_BY_RACE[clsRace()];
+  }
+  if (RUN_SPECIAL_ROSTER.length < 120) {
+    RUN_SPECIAL_ROSTER.push(type);
   }
   return type;
 }

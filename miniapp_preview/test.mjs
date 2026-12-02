@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Исправили подвисание при получении подарка дня и починили честный общий сид/);
+  assert.match(current, /Новый социальный режим «Подержи моё пиво»/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Исправили подвисание при получении подарка дня и починили честный общий сид/);
   assert.match(archive, /Общий и Дневной Топ без Telegram/);
   assert.match(archive, /Компактные Настройки, живая Рация/);
   assert.match(archive, /Переключатель «Сочные тайлы»/);
