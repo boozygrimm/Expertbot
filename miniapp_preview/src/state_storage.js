@@ -510,12 +510,15 @@ export function saveStatus(state, message) {
   const isAlert = ['unavailable', 'invalid', 'conflict'].includes(state);
   for (const id of ['picker-save-status', 'menu-save-status', 'save-status', 'run-save-status']) {
     const node = el(id); if (!node) continue;
-    node.textContent = message;
+    if (node.textContent !== message) node.textContent = message;
     if (id === 'picker-save-status') {
       if (isAlert) node.dataset.saveAlert = '1';
       else delete node.dataset.saveAlert;
     }
-    if (id === 'save-status' || id === 'run-save-status') node.hidden = !isAlert;
+    if (id === 'save-status' || id === 'run-save-status') {
+      const nextHidden = !isAlert;
+      if (node.hidden !== nextHidden) node.hidden = nextHidden;
+    }
   }
 }
 export function formatRunProgressShort(mode, turn) {
@@ -639,7 +642,7 @@ export function saveRun() {
     return false;
   }
   try {
-    profileStorage.setItem(key, raw);
+    if (MODE_BASES[m] !== raw) profileStorage.setItem(key, raw);
     // If this non-classic run was originally resumed from the legacy single-slot key,
     // clear the old duplicate only when it still holds this exact run.
     if (m !== 'classic' && LEGACY_SLOT_SOURCE[m] === 'classic') {
@@ -663,7 +666,13 @@ export function saveRun() {
       MODE_SLOTS[m] ? formatSavedSummaryText()
         : (anyActive ? formatSavedSummaryText() : tx('Забег завершён. Активного сохранения нет.', 'saveRunFinished')));
     if (S.over) recordFinishedRun(FINISHED_RECORD);
-    else { rememberAchievementProgress(); flushAchievementProgress(); scheduleActiveRunCloudSync(); }
+    else {
+      rememberAchievementProgress();
+      // Avoid synchronous full-history parse+rewrite mid-animation; progress is
+      // already persisted inside the active run save and flushes once the turn settles.
+      if (!S.resolving) flushAchievementProgress();
+      scheduleActiveRunCloudSync();
+    }
     return true;
   } catch (e) {
     // Small tombstones/removal usually still work when a large write hits the
@@ -1167,12 +1176,23 @@ export function historyStatus(state, message) {
   }
   const retry = el('history-retry'); if (retry) retry.hidden = !hasPendingProgress();
 }
+let VALIDATED_HISTORY_RAW = null;
+let VALIDATED_HISTORY_NORM = null;
 export function readRunHistory() {
   let raw;
   try { raw = profileStorage.getItem(RUN_HISTORY_KEY); }
   catch (e) { historyStatus('unavailable', tx('Рекорды и статистика недоступны: браузер запретил чтение хранилища.', 'histReadFail')); return null; }
   try {
-    const data = raw === null ? emptyRunHistory() : decodeRunHistory(raw);
+    let data;
+    if (raw === null) {
+      data = emptyRunHistory();
+    } else if (raw === VALIDATED_HISTORY_RAW && VALIDATED_HISTORY_NORM) {
+      data = JSON.parse(VALIDATED_HISTORY_NORM);
+    } else {
+      data = decodeRunHistory(raw);
+      VALIDATED_HISTORY_RAW = raw;
+      VALIDATED_HISTORY_NORM = JSON.stringify(data);
+    }
     if (!hasPendingProgress()) historyStatus(
       raw === null ? 'empty' : 'saved',
       raw === null
@@ -1180,7 +1200,7 @@ export function readRunHistory() {
         : tx('Рекорды и статистика сохраняются локально и синхронизируются в облаке.', 'histSavedBrowser'),
     );
     return { raw, data };
-  } catch (e) { historyStatus('invalid', tx('История повреждена или несовместима. Она не перезаписана; настройки мехов и активный забег не затронуты.', 'histCorrupt')); return null; }
+  } catch (e) { VALIDATED_HISTORY_RAW = null; VALIDATED_HISTORY_NORM = null; historyStatus('invalid', tx('История повреждена или несовместима. Она не перезаписана; настройки мехов и активный забег не затронуты.', 'histCorrupt')); return null; }
 }
 export function recordFinishedRun(record) {
   HISTORY_PENDING = record;

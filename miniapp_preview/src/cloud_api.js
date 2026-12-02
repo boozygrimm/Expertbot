@@ -5,8 +5,8 @@ import { isEn, langLocale, tData, tx } from './i18n.js';
 import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KEY, RETUNE_DRAFT, SKILL_BY_ID, classConfigs, classLevels, normaliseClassConfig, pilotArtPath, raidModuleIcon, set_classConfigs, set_classLevels } from './config_data.js';
 import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, el, emptyRunHistory, formatHistoryDate, normalizeRunMode, readRunHistory, readRunSlot, renderAchievements, runSaveKeyForMode, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
 import { flash, newGame } from './skills_flow.js';
-import { runScore } from './board_combat.js';
-import { classEditor, pickerOpen, readTrophyRemaining, showClassPicker } from './modals_garage.js';
+import { ORB_ANIMATIONS, runScore } from './board_combat.js';
+import { activeDrag, classEditor, pickerOpen, readTrophyRemaining, showClassPicker } from './modals_garage.js';
 import { closeGameSettings } from './init_onboarding.js';
 import { getBeerTabPitch, renderGarageComms, setStoryEvent } from './story_lore.js';
 import { applyCosmeticsToDom, getCosmeticBadgeGlyph, getCosmeticTitleLabel, isAdventModalOpen, mergeCloudCosmeticsAndAdvent, readAdventState, readCosmeticsState, renderAdventModal, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
@@ -517,39 +517,49 @@ export async function flushCloudQueue() {
     CLOUD_IN_FLIGHT = false;
   }
 }
-export async function syncCloudProfileNow({ forceBackfill = false, keepalive = false } = {}) {
+let CLOUD_PROFILE_SYNC_IN_FLIGHT = false;
+export async function syncCloudProfileNow({ forceBackfill = false, keepalive = false, activeRunOnly = false } = {}) {
   if (!resolveCloudApiUrl() || !hasCloudAuth()) return null;
+  if (!keepalive && CLOUD_PROFILE_SYNC_IN_FLIGHT) return null;
   if (CLOUD_ACTIVE_RUN_TIMER) { clearTimeout(CLOUD_ACTIVE_RUN_TIMER); CLOUD_ACTIVE_RUN_TIMER = null; }
-  const queue = readCloudQueue();
-  const needBackfill = !keepalive && (forceBackfill || !queue.backfilled);
-  let snapshot = buildCloudProfileSnapshot(needBackfill);
-  if (keepalive && JSON.stringify(snapshot).length > CLOUD_KEEPALIVE_MAX_BYTES && S?.mode) {
-    snapshot = buildCloudProfileSnapshot(false, { activeRunsOnlyMode: S.mode });
-  }
-  const res = await cloudFetchJson('/api/raid/profile/sync', {
-    method: 'POST',
-    body: snapshot,
-    authRequired: true,
-    keepalive,
-  });
-  if (!res.ok) {
-    queue.profileDirty = true;
+  CLOUD_PROFILE_SYNC_IN_FLIGHT = true;
+  try {
+    const queue = readCloudQueue();
+    const needBackfill = !keepalive && !activeRunOnly && (forceBackfill || !queue.backfilled);
+    let snapshot = buildCloudProfileSnapshot(needBackfill, activeRunOnly && S?.mode ? { activeRunsOnlyMode: S.mode } : {});
+    if (keepalive && JSON.stringify(snapshot).length > CLOUD_KEEPALIVE_MAX_BYTES && S?.mode) {
+      snapshot = buildCloudProfileSnapshot(false, { activeRunsOnlyMode: S.mode });
+    }
+    const res = await cloudFetchJson('/api/raid/profile/sync', {
+      method: 'POST',
+      body: snapshot,
+      authRequired: true,
+      keepalive,
+    });
+    if (!res.ok) {
+      queue.profileDirty = true;
+      writeCloudQueue(queue);
+      CLOUD_STATUS_TEXT = tx('Облако временно недоступно — прогресс сохранён локально и синхронизируется позже.', 'cloudOffline');
+      return null;
+    }
+    CLOUD_INITIAL_SYNCED = true;
+    CLOUD_RUN_DIRTY = false;
+    CLOUD_LAST_RUN_SYNC_AT = Date.now();
+    if (needBackfill) queue.backfilled = true;
+    queue.profileDirty = false;
     writeCloudQueue(queue);
-    CLOUD_STATUS_TEXT = tx('Облако временно недоступно — прогресс сохранён локально и синхронизируется позже.', 'cloudOffline');
-    return null;
+    // During an active combat run, avoid mid-battle DOM/storage stalls from
+    // full profile/history/cosmetics merges; they apply cleanly on garage/exit sync.
+    const deferMidCombatMerge = activeRunOnly && !pickerOpen && !!S && !S.over && !HISTORY_OPEN;
+    if (!keepalive && !deferMidCombatMerge && res.profile && typeof document !== 'undefined') mergeCloudProfileIntoLocal(res.profile);
+    if (!keepalive && !deferMidCombatMerge && typeof document !== 'undefined') ingestBeerServerExtras(res);
+    if (res.backfill_imported > 0) LEADERBOARD_CACHE.clear();
+    CLOUD_STATUS_TEXT = tx('Облако синхронизировано.', 'cloudSynced');
+    if (!keepalive && !deferMidCombatMerge) await flushCloudQueue();
+    return res;
+  } finally {
+    CLOUD_PROFILE_SYNC_IN_FLIGHT = false;
   }
-  CLOUD_INITIAL_SYNCED = true;
-  CLOUD_RUN_DIRTY = false;
-  CLOUD_LAST_RUN_SYNC_AT = Date.now();
-  if (needBackfill) queue.backfilled = true;
-  queue.profileDirty = false;
-  writeCloudQueue(queue);
-  if (!keepalive && res.profile && typeof document !== 'undefined') mergeCloudProfileIntoLocal(res.profile);
-  if (!keepalive && typeof document !== 'undefined') ingestBeerServerExtras(res);
-  if (res.backfill_imported > 0) LEADERBOARD_CACHE.clear();
-  CLOUD_STATUS_TEXT = tx('Облако синхронизировано.', 'cloudSynced');
-  if (!keepalive) await flushCloudQueue();
-  return res;
 }
 export function scheduleCloudProfileSync(delayMs = 2500) {
   if (!resolveCloudApiUrl() || !hasCloudAuth()) return;
@@ -568,10 +578,20 @@ export function scheduleActiveRunCloudSync() {
   if (CLOUD_ACTIVE_RUN_TIMER) return;
   const elapsed = Date.now() - CLOUD_LAST_RUN_SYNC_AT;
   const delay = Math.max(5000, CLOUD_ACTIVE_RUN_INTERVAL_MS - elapsed);
-  CLOUD_ACTIVE_RUN_TIMER = setTimeout(() => {
-    CLOUD_ACTIVE_RUN_TIMER = null;
-    if (CLOUD_RUN_DIRTY) void syncCloudProfileNow();
-  }, delay);
+  const arm = (waitMs) => {
+    CLOUD_ACTIVE_RUN_TIMER = setTimeout(() => {
+      CLOUD_ACTIVE_RUN_TIMER = null;
+      if (!CLOUD_RUN_DIRTY) return;
+      // Never serialize or sync mid-drag / mid-animation — wait for a quiet pause between turns.
+      if (!pickerOpen && S && !S.over && (activeDrag || S.resolving || ORB_ANIMATIONS.size > 0)) {
+        arm(4000);
+        return;
+      }
+      const inActiveCombat = !pickerOpen && !!S && !S.over;
+      void syncCloudProfileNow({ activeRunOnly: inActiveCombat });
+    }, waitMs);
+  };
+  arm(delay);
 }
 export function flushActiveRunOnExit({ keepalive = true } = {}) {
   if (!resolveCloudApiUrl() || !hasCloudAuth()) return false;

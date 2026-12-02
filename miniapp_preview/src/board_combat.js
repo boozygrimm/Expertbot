@@ -608,35 +608,60 @@ export function orbElementIndex(cell, idx) {
 }
 export function orbIdentity(cell) { return cell.type === 'skull' ? 'skull:' + cell.skull.uid : cell; }
 export function orbReducedMotion() { return !VISUAL_PREFERENCES.animations || systemReducedMotion(); }
+let ORB_GUARD_TIMER = 0;
+function scheduleOrbGuard(waitMs) {
+  if (typeof setTimeout !== 'function') return;
+  if (ORB_GUARD_TIMER) { clearTimeout(ORB_GUARD_TIMER); ORB_GUARD_TIMER = 0; }
+  ORB_GUARD_TIMER = setTimeout(() => {
+    ORB_GUARD_TIMER = 0;
+    sweepStaleOrbAnimations();
+  }, Math.max(1650, Math.round(waitMs)));
+}
 export function animateOrb(node, frames, options, cleanup) {
   if (!node || orbReducedMotion() || typeof node.animate !== 'function') { cleanup?.(); return null; }
   let animation;
   try { animation = node.animate(frames, options); }
   catch (ignored) { cleanup?.(); return null; }
+  const delayMs = Math.max(0, Number(options?.delay) || 0);
+  const durMs = Math.max(0, Number(options?.duration) || 0);
+  const maxMs = delayMs + durMs;
   let done = false;
   const finish = () => {
     if (done) return;
-    done = true; ORB_ANIMATIONS.delete(animation); cleanup?.();
+    done = true;
+    ORB_ANIMATIONS.delete(animation); cleanup?.();
     animation.onfinish = animation.oncancel = null;
-    animation.cancel(); // no retained fill/opacity/transform on a surviving orb
+    try { animation.cancel(); } catch (ignored) {} // no retained fill/opacity/transform on a surviving orb
+    if (!ORB_ANIMATIONS.size && ORB_GUARD_TIMER) { clearTimeout(ORB_GUARD_TIMER); ORB_GUARD_TIMER = 0; }
     syncBoardAnimating();
   };
   finish.startedAt = nowMs();
+  finish.deadline = finish.startedAt + maxMs + 240;
   ORB_ANIMATIONS.set(animation, finish);
   syncBoardAnimating();
   animation.onfinish = animation.oncancel = finish;
+  // Single coalesced safety timer in case Android WebView drops WAAPI onfinish.
+  scheduleOrbGuard(maxMs + 420);
   return animation;
 }
 export function sweepStaleOrbAnimations() {
   const now = nowMs();
   for (const finish of [...ORB_ANIMATIONS.values()]) {
-    if (finish.startedAt && now - finish.startedAt > 3500) finish();
+    if ((finish.deadline && now > finish.deadline) || (finish.startedAt && now - finish.startedAt > 2500)) finish();
+  }
+  for (const view of ORB_VIEWS.values()) {
+    const m = view?.motion;
+    if (!m) continue;
+    if (!ORB_ANIMATIONS.has(m) || m.playState === 'finished' || m.playState === 'idle') {
+      view.motion = null;
+      if (view.node?.dataset) delete view.node.dataset.motion;
+    }
   }
   const layer = el('board-fx');
   if (layer) {
     for (const node of [...layer.querySelectorAll('.orb-burst')]) {
       const born = Number(node.dataset.bornAt) || 0;
-      if (born && now - born > 2500) node.remove();
+      if (born && now - born > 2200) node.remove();
     }
   }
 }
@@ -1433,14 +1458,17 @@ export function renderBoard(chainOrder = []) {
   }
   sweepStaleOrbAnimations();
   const previous = ORB_VIEWS, next = new Map(), rects = new Map();
-  const boardRect = board.getBoundingClientRect();
-  const boardClientLeft = board.clientLeft, boardClientTop = board.clientTop;
   const keys = S.board.map(cell => cell && cell.type !== 'empty' ? orbIdentity(cell) : null);
   const nextSlotByKey = new Map();
   for (let i = 0; i < keys.length; i++) if (keys[i]) nextSlotByKey.set(keys[i], i);
+  let hasAddedOrMoved = false;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (k && (!previous.has(k) || previous.get(k).slot !== i)) { hasAddedOrMoved = true; break; }
+  }
   // FIRST: capture ALL layout geometry before touching a single DOM node.
-  // Reading layout after inserting burst ghosts or new orbs forces Blink to
-  // synchronously recalculate styles & layout right before the fall begins.
+  // Skip expensive getBoundingClientRect() forced reflows entirely when the
+  // board topology did not change (e.g. enemy volley / HP-only updates).
   const removed = [];
   for (const [key, view] of previous) {
     const newSlot = nextSlotByKey.get(key);
@@ -1451,9 +1479,12 @@ export function renderBoard(chainOrder = []) {
       rects.set(key, view.node.getBoundingClientRect());
     }
   }
+  const needsGeometry = removed.length > 0 || hasAddedOrMoved;
+  const boardRect = needsGeometry ? board.getBoundingClientRect() : null;
+  const boardClientLeft = board.clientLeft, boardClientTop = board.clientTop;
   const reducedMotion = orbReducedMotion();
   let gridFirst = null, gridColPitch = 0, gridRowPitch = 0;
-  if (previous.size && !reducedMotion) {
+  if (needsGeometry && previous.size && !reducedMotion) {
     const c0 = cellNode(0) || qs('.cell[data-idx="0"]');
     const c1 = cellNode(1) || qs('.cell[data-idx="1"]');
     const c6 = cellNode(6) || qs('.cell[data-idx="6"]');
