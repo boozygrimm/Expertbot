@@ -531,9 +531,19 @@ export function initAndroidBridge() {
   el('android-ota-apply-btn')?.addEventListener('click', () => { triggerAndroidOtaAction(); });
   el('raid-exit-toggle')?.addEventListener('click', () => {
     saveRun();
-    flushActiveRunOnExit({ keepalive: true });
-    if (typeof window.RaidAndroid?.exitApp === 'function') {
-      try { window.RaidAndroid.exitApp(); } catch (e) {}
+    const pending = flushActiveRunOnExit({ keepalive: true });
+    const doExit = () => {
+      if (typeof window.RaidAndroid?.exitApp === 'function') {
+        try { window.RaidAndroid.exitApp(); } catch (e) {}
+      }
+    };
+    if (pending && typeof pending.then === 'function') {
+      let exited = false;
+      const once = () => { if (!exited) { exited = true; doExit(); } };
+      pending.then(once, once);
+      setTimeout(once, 450);
+    } else {
+      doExit();
     }
   });
   window.__RAID_ANDROID_BACK__ = handleAndroidBack;
@@ -567,7 +577,7 @@ export function init() {
   refreshAndroidAccountUi();
   applyBeerRewardFrame();
   renderGarageBeerNotice();
-  if (!hasTelegramCloudAuth() && resolveCloudApiUrl()) {
+  if (!TELEGRAM_PROFILE && !hasTelegramCloudAuth() && resolveCloudApiUrl()) {
     void ensureGuestLeaderboardSession();
   }
   readRunSlot(); readRunHistory();
@@ -776,8 +786,9 @@ export function init() {
     const close = qs('#menu-close'); if (close) close.addEventListener('click', () => { if (TELEGRAM_APP || isAndroidApp()) requestTelegramClose(); else hide(); });
     const classes = el('menu-classes'); if (classes) classes.addEventListener('click', () => {
       if (S?.resolving || S?.pendingModal) { flash(tx('Сначала заверши ход и выбор наград', 'finishTurnFirst')); return; }
-      if (S) { saveRun(); flushActiveRunOnExit({ keepalive: false }); }
+      if (S) saveRun();
       hide(); showClassPicker();
+      if (resolveCloudApiUrl() && hasCloudAuth()) void syncCloudProfileNow();
     });
     const restart = qs('#menu-restart'); if (restart) restart.addEventListener('click', () => requestNewGame());
     qs('#picker-guide')?.addEventListener('click', () => openBeginnerGuide({ scene: 0, autoFirstRun: false }));
