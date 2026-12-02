@@ -4,7 +4,7 @@ import { profileStorage } from './profile_visuals.js';
 import { langLocale, tData, tx } from './i18n.js';
 import { AFFINITY_RULES, BASE_DURABILITY, BASE_PIERCING, BOSS_EVERY_TURNS, BOSS_KEY, CELL_COUNT, CLASSES, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ELEMENTAL_RULES, GOLD_PER_COIN, HP_PER_SHIELD_ARMOR, ITEM_KEYS, ITEM_SLOTS, RACE_INFO, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_RULES, RUN_REGION, SHIELD_UPGRADE_POINTS, SKILL_BY_ID, SPECIAL_SKULL_KEYS, START_HP, START_MAX_ARMOR, STATS, XP_PER_SKULL, activeSkillDefinitions, applyRaidRegion, classDefinition, classLevelOf, defaultClassConfig, describeUpgradeOffer, itemSlotById, itemValue, raidAchievementAvailable, rollWeaponElement, runPilotAffinity, runSaveVersion, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RUN_REGION } from './config_data.js';
 import { closeRunHistory, enqueueCloudRun, openRunHistory, renderRunHistory, scheduleActiveRunCloudSync, scheduleCloudProfileSync } from './cloud_api.js';
-import { ORB_ELEMENTS, canChainSelect, interiorCells, orbElementIndex, renderBoard, renderChainTip, resetOrbPresentation, runScore } from './board_combat.js';
+import { ORB_ELEMENTS, canChainSelect, getRunSpecialRoster, interiorCells, orbElementIndex, renderBoard, renderChainTip, resetOrbPresentation, runScore } from './board_combat.js';
 import { clearFloatEffects, closeRetune, collectionResult, flash, hint, log, newGame, renderHUD, scheduleRunStep } from './skills_flow.js';
 import { stopMaterialAudio, syncIntroMusic } from './media_haptics.js';
 import { resolveChain } from './turn_resolution.js';
@@ -603,7 +603,7 @@ export function readRunSlot(mode = null) {
   return !invalidRequested || !!SAVED_RUN;
 }
 export function ownsRunSlot(mode = S?.mode || ACTIVE_SAVE_MODE) {
-  if (S?.dailyContract) return true;
+  if (S?.dailyContract || S?.beerChallenge) return true;
   if (SAVE_CONFLICT) return false;
   const m = normalizeRunMode(mode);
   const key = runSaveKeyForMode(m);
@@ -624,7 +624,7 @@ export function queueRunSave() {
   SAVE_TIMER = setTimeout(() => { SAVE_TIMER = null; saveRun(); }, 0);
 }
 export function saveRun() {
-  if (!S || S.dailyContract || RESOURCE_BATCH || DRAINING_ARRIVALS || S.resolving && !AFTER_ARRIVALS && !SCHEDULED_STEP && !S.over) return false;
+  if (!S || S.dailyContract || S.beerChallenge || RESOURCE_BATCH || DRAINING_ARRIVALS || S.resolving && !AFTER_ARRIVALS && !SCHEDULED_STEP && !S.over) return false;
   const m = normalizeRunMode(S.mode);
   const key = runSaveKeyForMode(m);
   if (!ownsRunSlot(m)) return false;
@@ -974,7 +974,12 @@ export const HISTORY_SECTION_META = Object.freeze({
   leaderboard: {
     title: 'Общий топ',
     icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.8 12h16.4M12 3.5c2.5 2.4 3.8 5.2 3.8 8.5s-1.3 6.1-3.8 8.5c-2.5-2.4-3.8-5.2-3.8-8.5s1.3-6.1 3.8-8.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
-    rules: '<b>Общий топ игроков:</b> по одному лучшему результату от каждого игрока в каждой из 6 категорий. Рекорды автоматически загружаются из Telegram после завершения забега (а при потере сети — при следующем входе).',
+    rules: '<b>Общий топ игроков:</b> по одному лучшему результату от каждого игрока в каждой из 6 категорий. Нажми <b>«🍺 Лучше!»</b> на чужом рекорде, чтобы сыграть точно тот же сид и мех в режиме «Подержи моё пиво».',
+  },
+  challenges: {
+    title: '🍺 Вызовы недели',
+    icon: '<span aria-hidden="true" style="font-size:16px;line-height:1">🍺</span>',
+    rules: '<b>Режим «Подержи моё пиво»:</b> нажми <b>«🍺 Лучше!»</b> в Общем топе и обгони чужой рекорд на том же сиде, локации, порядке особых врагов и мехе (мех выдаётся в аренду). Каждый уникальный побитый рекорд даёт +1 победу за неделю (Пн–Вс UTC). Топ-3 недели получают золотую, серебряную или бронзовую боевую рамку меха на всю следующую неделю. Забеги-вызовы не меняют Общий топ и обычные сохранения.',
   },
   classes: {
     title: 'Статистика мехов',
@@ -1208,7 +1213,15 @@ export function recordFinishedRun(record) {
     ACHIEVEMENT_PENDING.delete(record.id);
     announceAchievements(before, data.achievements.progress);
     HISTORY_PENDING = null; historyStatus('saved', tx('Результат записан в рекорды и статистику меха.', 'histRecorded'));
-    enqueueCloudRun(record);
+    const runMeta = (S && S.historyId === record.id)
+      ? {
+          seed: Number(S.seed || 0) >>> 0,
+          region: RUN_REGION || 'earth',
+          classConfig: S.classConfig || null,
+          specialRoster: getRunSpecialRoster(),
+        }
+      : null;
+    enqueueCloudRun(record, runMeta);
     scheduleCloudProfileSync(300);
     return true;
   } catch (e) { historyStatus('unavailable', tx('Результат пока не записан. Разреши хранилище, освободи место и нажми «Повторить запись» в рекордах.', 'histWriteFail')); return false; }

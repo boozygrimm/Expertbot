@@ -4,7 +4,8 @@ import { androidAuthUser, isAndroidApp, profileStorage, resetLocalProfileStorage
 import { isEn, langLocale, tData, tx } from './i18n.js';
 import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KEY, RETUNE_DRAFT, SKILL_BY_ID, classConfigs, classLevels, normaliseClassConfig, raidModuleIcon, set_classConfigs, set_classLevels } from './config_data.js';
 import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, el, emptyRunHistory, formatHistoryDate, normalizeRunMode, readRunHistory, readRunSlot, renderAchievements, runSaveKeyForMode, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
-import { flash } from './skills_flow.js';
+import { flash, newGame } from './skills_flow.js';
+import { runScore } from './board_combat.js';
 import { classEditor, pickerOpen, readTrophyRemaining, showClassPicker } from './modals_garage.js';
 import { closeGameSettings } from './init_onboarding.js';
 import { applyCosmeticsToDom, getCosmeticBadgeGlyph, getCosmeticTitleLabel, isAdventModalOpen, mergeCloudCosmeticsAndAdvent, readAdventState, readCosmeticsState, renderAdventModal, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
@@ -26,6 +27,10 @@ export let CLOUD_LAST_RUN_SYNC_AT = 0;
 export let CLOUD_STATUS_TEXT = '';
 export const LEADERBOARD_CACHE = new Map();
 export let LEADERBOARD_REQ_SEQ = 0;
+export const BEER_STATE_KEY = 'raid:beer:v1';
+export const BEER_LB_CACHE = new Map();
+export let BEER_LB_REQ_SEQ = 0;
+export let BEER_WEEK_MODE = 'current';
 let GUEST_REG_PROMISE = null;
 
 export function resolveCloudApiUrl() {
@@ -226,9 +231,9 @@ export async function cloudFetchJson(path, { method = 'GET', body = null, authRe
     if (timer) clearTimeout(timer);
   }
 }
-export function buildCloudRunPayload(record) {
+export function buildCloudRunPayload(record, runMeta = null) {
   if (!record || typeof record !== 'object' || !record.id) return null;
-  return {
+  const payload = {
     history_id: String(record.id),
     category: Number(record.type) || 0,
     class_id: String(record.classId || 'adventurer'),
@@ -244,6 +249,16 @@ export function buildCloudRunPayload(record) {
     pretzel: record.pretzel || null,
     finished_at: Number(record.finishedAt) || Date.now(),
   };
+  if (runMeta && typeof runMeta === 'object') {
+    const seed = Number(runMeta.seed || 0) >>> 0;
+    if (seed > 0) payload.seed = seed;
+    if (typeof runMeta.region === 'string' && runMeta.region) payload.region = runMeta.region;
+    if (runMeta.classConfig && typeof runMeta.classConfig === 'object') payload.class_config = runMeta.classConfig;
+    if (Array.isArray(runMeta.specialRoster) && runMeta.specialRoster.length) {
+      payload.special_roster = runMeta.specialRoster.slice(0, 120);
+    }
+  }
+  return payload;
 }
 export function collectLocalActiveRuns(onlyMode = null) {
   const runs = {};
@@ -462,8 +477,8 @@ export function mergeCloudProfileIntoLocal(profile) {
   }
   return changed;
 }
-export function enqueueCloudRun(record) {
-  const payload = buildCloudRunPayload(record);
+export function enqueueCloudRun(record, runMeta = null) {
+  const payload = buildCloudRunPayload(record, runMeta);
   if (!payload) return;
   const queue = readCloudQueue();
   if (!queue.pendingRuns.some(item => item.history_id === payload.history_id)) {
@@ -529,6 +544,7 @@ export async function syncCloudProfileNow({ forceBackfill = false, keepalive = f
   queue.profileDirty = false;
   writeCloudQueue(queue);
   if (!keepalive && res.profile && typeof document !== 'undefined') mergeCloudProfileIntoLocal(res.profile);
+  if (!keepalive && typeof document !== 'undefined') ingestBeerServerExtras(res);
   if (res.backfill_imported > 0) LEADERBOARD_CACHE.clear();
   CLOUD_STATUS_TEXT = tx('Облако синхронизировано.', 'cloudSynced');
   if (!keepalive) await flushCloudQueue();
@@ -1217,13 +1233,25 @@ export function renderLeaderboardPayload(body, cat, data) {
     const headSrc = CLASS_HEAD_ART[entry.class_id] || CLASS_HEAD_ART.adventurer;
     const rankClass = rank >= 1 && rank <= 3 ? ` rank-${rank}` : '';
     const diffTag = cat > 3 ? ` · ${diffShort[entry.difficulty] || ''}` : '';
+    const beatenCount = Number(entry.beaten_count || 0);
+    const beatenByMe = !!entry.beaten_by_me;
+    const beatenTag = beatenByMe
+      ? `<span class="hr-tag hr-tag-beer-done">${tx('✓ Побит тобой', 'beerTagBeatenByMe')}</span>`
+      : (beatenCount > 0
+        ? `<span class="hr-tag hr-tag-beer">${beatenCount > 1 ? tx('🍺 Побит ×{n}', 'beerTagBeatenMulti', { n: beatenCount }) : tx('🍺 Побит', 'beerTagBeaten')}</span>`
+        : '');
     const badges = [
       entry.is_me ? `<span class="lb-you-tag">${tx('Ты', 'lbYou')}</span>` : '',
       entry.won ? `<span class="hr-tag hr-tag-win">${tx('Победа', 'lbWin')}</span>` : '',
+      beatenTag,
     ].filter(Boolean).join('');
     const cosBadge = getCosmeticBadgeGlyph(entry.badge);
     const cosTitle = getCosmeticTitleLabel(entry.title);
-    card.className = 'history-record history-run-card lb-row' + (entry.is_me ? ' is-me' : '');
+    const canChallenge = !!entry.challengeable;
+    const beatenByNote = entry.is_me && beatenCount > 0 && entry.last_beaten_by
+      ? `<div class="lb-beaten-by">${tx('Последний, кто побил твой сид: {name}', 'beerBeatenByNote', { name: escapeCloudHtml(entry.last_beaten_by) })}</div>`
+      : '';
+    card.className = 'history-record history-run-card lb-row' + (entry.is_me ? ' is-me' : '') + (beatenCount > 0 ? ' is-beaten' : '');
     card.dataset.rank = String(rank);
     card.innerHTML = `
       <div class="hr-top">
@@ -1233,11 +1261,436 @@ export function renderLeaderboardPayload(body, cat, data) {
           <div class="hr-name-row">${cosBadge ? `<span class="lb-cos-badge" aria-hidden="true">${cosBadge}</span>` : ''}<h4>${escapeCloudHtml(entry.display_name || tx('Пилот', 'lbDefaultPilot'))}</h4>${badges}</div>
           ${cosTitle ? `<div class="lb-cos-title">«${escapeCloudHtml(cosTitle)}»</div>` : ''}
           <div class="hr-meta">${tx('{cls} · Ход {turn}{diff}', 'lbMetaTurn', { cls: escapeCloudHtml(cls.name), turn: Number(entry.turn || 1), diff: diffTag })}</div>
+          ${beatenByNote}
         </div>
         <div class="hr-score"><strong>${Number(entry.score || 0).toLocaleString(loc)}</strong><span>${ptsWord}</span></div>
+      </div>
+      ${canChallenge ? `<div class="lb-beer-row"><button type="button" class="lb-beer-btn${beatenByMe ? ' done' : ''}">${beatenByMe ? tx('🍺 Ещё раз', 'beerRetryBtn') : tx('🍺 Лучше!', 'beerChallengeBtn')}</button></div>` : ''}`;
+    if (canChallenge) {
+      card.querySelector('.lb-beer-btn')?.addEventListener('click', () => {
+        startBeerChallengeFromEntry(entry, cat);
+      });
+    }
+    body.appendChild(card);
+  });
+}
+
+// --- «Подержи моё пиво» / Beer Challenges (Weekly Social Mode) -------------
+const BEER_FRAME_IDS = new Set(['beer_gold', 'beer_silver', 'beer_bronze']);
+
+export function readBeerLocalState() {
+  const fallback = { reward: { frame: '', rank: 0, wins: 0, week_key: '', earned_week: '' }, frameEnabled: true, notices: [] };
+  try {
+    const raw = profileStorage.getItem(BEER_STATE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return fallback;
+    const reward = parsed.reward && typeof parsed.reward === 'object' ? {
+      frame: BEER_FRAME_IDS.has(parsed.reward.frame) ? parsed.reward.frame : '',
+      rank: Number(parsed.reward.rank || 0),
+      wins: Number(parsed.reward.wins || 0),
+      week_key: String(parsed.reward.week_key || ''),
+      earned_week: String(parsed.reward.earned_week || ''),
+    } : fallback.reward;
+    const frameEnabled = parsed.frameEnabled !== false;
+    const notices = Array.isArray(parsed.notices) ? parsed.notices.slice(0, 10) : [];
+    return { reward, frameEnabled, notices };
+  } catch (e) {
+    return fallback;
+  }
+}
+
+export function writeBeerLocalState(state) {
+  try {
+    profileStorage.setItem(BEER_STATE_KEY, JSON.stringify({
+      reward: state.reward || { frame: '', rank: 0, wins: 0, week_key: '', earned_week: '' },
+      frameEnabled: state.frameEnabled !== false,
+      notices: Array.isArray(state.notices) ? state.notices.slice(0, 10) : [],
+    }));
+  } catch (e) {}
+}
+
+export function applyBeerRewardFrame() {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  const st = readBeerLocalState();
+  const activeFrame = st.frameEnabled && BEER_FRAME_IDS.has(st.reward?.frame) ? st.reward.frame : '';
+  if (activeFrame) document.documentElement.dataset.beerFrame = activeFrame;
+  else delete document.documentElement.dataset.beerFrame;
+}
+
+export function toggleBeerFrameEnabled() {
+  const st = readBeerLocalState();
+  st.frameEnabled = !st.frameEnabled;
+  writeBeerLocalState(st);
+  applyBeerRewardFrame();
+  return st.frameEnabled;
+}
+
+export function beerFrameLabel(frameId) {
+  if (frameId === 'beer_gold') return tx('🥇 Золотая пивная рамка', 'beerFrameGold');
+  if (frameId === 'beer_silver') return tx('🥈 Серебряная пивная рамка', 'beerFrameSilver');
+  if (frameId === 'beer_bronze') return tx('🥉 Бронзовая пивная рамка', 'beerFrameBronze');
+  return '';
+}
+
+export function ingestBeerServerExtras(data) {
+  if (!data || typeof data !== 'object') return;
+  const st = readBeerLocalState();
+  let changed = false;
+  const rawReward = data.beer_reward || data.my_reward;
+  if (rawReward && typeof rawReward === 'object') {
+    const nextReward = {
+      frame: BEER_FRAME_IDS.has(rawReward.frame) ? rawReward.frame : '',
+      rank: Number(rawReward.rank || 0),
+      wins: Number(rawReward.wins || 0),
+      week_key: String(rawReward.week_key || ''),
+      earned_week: String(rawReward.earned_week || ''),
+    };
+    if (JSON.stringify(nextReward) !== JSON.stringify(st.reward)) {
+      st.reward = nextReward;
+      changed = true;
+    }
+  }
+  if (Array.isArray(data.challenge_notices)) {
+    st.notices = data.challenge_notices.slice(0, 10);
+    changed = true;
+  }
+  if (changed) writeBeerLocalState(st);
+  applyBeerRewardFrame();
+  renderGarageBeerNotice();
+}
+
+export async function ackBeerChallengeNotices(ids = null) {
+  const st = readBeerLocalState();
+  const toAck = Array.isArray(ids) && ids.length
+    ? ids
+    : st.notices.map(n => n?.id).filter(Boolean);
+  st.notices = [];
+  writeBeerLocalState(st);
+  renderGarageBeerNotice();
+  if (!resolveCloudApiUrl() || !hasCloudAuth()) return false;
+  const res = await cloudFetchJson('/api/raid/challenges/ack', {
+    method: 'POST',
+    body: { ids: toAck },
+    authRequired: true,
+  });
+  return !!(res && res.ok);
+}
+
+export function renderGarageBeerNotice() {
+  if (typeof document === 'undefined') return;
+  const host = el('garage-beer-notice');
+  if (!host) return;
+  const st = readBeerLocalState();
+  const notices = Array.isArray(st.notices) ? st.notices : [];
+  if (!notices.length) {
+    host.hidden = true;
+    host.innerHTML = '';
+    return;
+  }
+  const latest = notices[0];
+  const extra = notices.length > 1 ? tx(' (+ ещё {n})', 'beerNoticeMore', { n: notices.length - 1 }) : '';
+  const name = escapeCloudHtml(latest.challenger_name || tx('Пилот', 'lbDefaultPilot'));
+  const score = Number(latest.challenger_score || 0).toLocaleString(langLocale());
+  const margin = Number(latest.margin || 0).toLocaleString(langLocale());
+  host.hidden = false;
+  host.innerHTML = `
+    <div class="beer-notice-body">
+      <span class="beer-notice-ico" aria-hidden="true">🍺</span>
+      <span class="beer-notice-text">${tx('<strong>{name}</strong> побил твой рекорд на том же сиде: <b>{score}</b> (+{margin}){extra}!', 'beerNoticeText', { name, score, margin, extra })}</span>
+    </div>
+    <div class="beer-notice-actions">
+      <button type="button" class="beer-notice-go">${tx('Вызовы', 'beerNoticeOpenBtn')}</button>
+      <button type="button" class="beer-notice-dismiss" aria-label="${tx('Закрыть уведомление', 'beerNoticeDismissAria')}">✕</button>
+    </div>`;
+  host.querySelector('.beer-notice-go')?.addEventListener('click', () => {
+    void ackBeerChallengeNotices();
+    openBeerChallengesTab();
+  });
+  host.querySelector('.beer-notice-dismiss')?.addEventListener('click', () => {
+    void ackBeerChallengeNotices();
+  });
+}
+
+export function startBeerChallengeFromEntry(entry, category = 1) {
+  if (!entry || !entry.tg_id || !entry.history_id || !(Number(entry.seed) > 0)) return false;
+  const challenge = {
+    targetTgId: Number(entry.tg_id),
+    targetHistoryId: String(entry.history_id),
+    targetName: String(entry.display_name || tx('Пилот', 'lbDefaultPilot')),
+    targetScore: Math.max(0, Math.round(Number(entry.score || 0))),
+    targetTurn: Math.max(1, Math.round(Number(entry.turn || 1))),
+    category: Math.max(0, Math.min(5, Number(category ?? 1))),
+    difficulty: Math.max(0, Math.min(3, Number(entry.difficulty ?? (category <= 3 ? category : 1)))),
+    classId: String(entry.class_id || 'adventurer'),
+    region: String(entry.region || 'earth'),
+    seed: Number(entry.seed) >>> 0,
+    classConfig: entry.class_config && typeof entry.class_config === 'object' ? entry.class_config : null,
+    specialRoster: Array.isArray(entry.special_roster) ? entry.special_roster.slice(0, 120) : [],
+  };
+  closeRunHistory();
+  return newGame(challenge.seed, null, challenge);
+}
+
+export async function submitBeerChallengeResult(state) {
+  const ch = state?.beerChallenge;
+  if (!ch) return { ok: false, beaten: false, score: 0, targetScore: 0, margin: 0 };
+  const score = Math.max(0, Math.round(runScore()));
+  const targetScore = Math.max(0, Math.round(Number(ch.targetScore || 0)));
+  const margin = score - targetScore;
+  if (score <= targetScore) {
+    return { ok: true, beaten: false, already_beaten: false, score, targetScore, margin };
+  }
+  if (!resolveCloudApiUrl()) {
+    return { ok: false, offline: true, beaten: true, score, targetScore, margin };
+  }
+  if (!hasCloudAuth()) {
+    await ensureGuestLeaderboardSession({ sync: false });
+  }
+  if (!hasCloudAuth()) {
+    return { ok: false, offline: true, beaten: true, score, targetScore, margin };
+  }
+  const res = await cloudFetchJson('/api/raid/challenges/submit', {
+    method: 'POST',
+    authRequired: true,
+    body: {
+      target_tg_id: ch.targetTgId,
+      target_history_id: ch.targetHistoryId,
+      score,
+      turn: Math.max(1, Math.trunc(Number(state.turn || 1))),
+      kills: Math.max(0, Math.trunc(Number(state.skullsKilled || 0))),
+      won: !!state.won,
+    },
+  });
+  if (res && res.ok) {
+    LEADERBOARD_CACHE.clear();
+    BEER_LB_CACHE.clear();
+  }
+  return {
+    ok: !!(res && res.ok),
+    beaten: true,
+    already_beaten: !!res?.already_beaten,
+    score,
+    targetScore,
+    margin,
+    error: res?.error || '',
+  };
+}
+
+export function buildGameoverBeerCard(state) {
+  const ch = state?.beerChallenge;
+  if (!ch) return null;
+  const loc = langLocale();
+  const score = Math.max(0, Math.round(runScore()));
+  const targetScore = Math.max(0, Math.round(Number(ch.targetScore || 0)));
+  const beaten = score > targetScore;
+  const diff = Math.abs(score - targetScore);
+  const name = escapeCloudHtml(ch.targetName || tx('Соперник', 'beerRival'));
+  const card = document.createElement('div');
+  card.className = 'gameover-beer-card' + (beaten ? ' beaten' : '');
+  card.id = 'gameover-beer-card';
+  card.innerHTML = `
+    <div class="gbc-head">
+      <span class="gbc-badge">${beaten ? tx('🍺 РЕКОРД ПОБИТ!', 'beerCardBeatenTitle') : tx('🍺 ВЫЗОВ НЕ ПРОЙДЕН', 'beerCardMissedTitle')}</span>
+      <span class="gbc-seed">#${(Number(ch.seed) >>> 0).toString(16).slice(0, 6).toUpperCase()}</span>
+    </div>
+    <p class="gbc-desc">${beaten
+      ? tx('Ты обошёл рекорд <strong>{name}</strong>: <b>{score}</b> против {target} (<b>+{diff}</b>)!', 'beerCardBeatenDesc', { name, score: score.toLocaleString(loc), target: targetScore.toLocaleString(loc), diff: diff.toLocaleString(loc) })
+      : tx('Цель <strong>{name}</strong> — <b>{target}</b> очк. У тебя <b>{score}</b> (не хватило {diff}).', 'beerCardMissedDesc', { name, score: score.toLocaleString(loc), target: targetScore.toLocaleString(loc), diff: diff.toLocaleString(loc) })
+    }</p>
+    <p class="gbc-status" id="gbc-status">${beaten
+      ? tx('Отправляем победу в недельный зачёт «🍺 Вызовы»…', 'beerCardSending')
+      : tx('Попробуй ещё раз — этот же сид и мех готовы к реваншу!', 'beerCardTryAgainHint')
+    }</p>
+    <div class="gbc-note">${tx('Забеги-вызовы не меняют обычный Общий Топ и не затирают сохранения.', 'beerCardIsolationNote')}</div>`;
+
+  if (beaten) {
+    void submitBeerChallengeResult(state).then(res => {
+      const stEl = card.querySelector('#gbc-status');
+      if (!stEl) return;
+      if (res.ok && res.already_beaten) {
+        stEl.textContent = tx('Этот рекорд ты уже побивал ранее — повторный зачёт не начисляется.', 'beerCardAlreadyBeaten');
+      } else if (res.ok) {
+        stEl.textContent = tx('✓ Победа засчитана в недельный зачёт «🍺 Вызовы»! Автору отправлено уведомление.', 'beerCardRecorded');
+      } else {
+        stEl.textContent = tx('Не удалось отправить результат на сервер — проверь подключение.', 'beerCardSendFail');
+      }
+    });
+  }
+  return card;
+}
+
+export async function fetchBeerLeaderboard(weekMode = 'current', { force = false } = {}) {
+  const mode = weekMode === 'prev' ? 'prev' : 'current';
+  const cached = BEER_LB_CACHE.get(mode);
+  if (!force && cached && (Date.now() - cached.fetchedAt) < CLOUD_LEADERBOARD_TTL_MS) return cached.data;
+  const res = await cloudFetchJson(`/api/raid/challenges/leaderboard?week=${encodeURIComponent(mode)}&limit=50`, {
+    method: 'GET',
+    authRequired: false,
+  });
+  if (res && res.ok) {
+    BEER_LB_CACHE.set(mode, { data: res, fetchedAt: Date.now() });
+    ingestBeerServerExtras(res);
+  }
+  return res;
+}
+
+export function renderBeerChallengesPayload(body, mode, data) {
+  if (!body) return;
+  body.innerHTML = '';
+  const loc = langLocale();
+
+  const weekBar = document.createElement('div');
+  weekBar.className = 'beer-week-bar';
+  weekBar.innerHTML = `
+    <div class="beer-week-tabs" role="tablist">
+      <button type="button" class="beer-week-tab${mode === 'current' ? ' active' : ''}" data-week="current">${tx('Эта неделя', 'beerWeekCurrent')}</button>
+      <button type="button" class="beer-week-tab${mode === 'prev' ? ' active' : ''}" data-week="prev">${tx('Прошлая неделя', 'beerWeekPrev')}</button>
+    </div>
+    <button class="lb-refresh-btn" type="button" id="beer-refresh-btn">${tx('Обновить', 'lbRefresh')}</button>`;
+  weekBar.querySelectorAll('.beer-week-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.week === 'prev' ? 'prev' : 'current';
+      if (next === BEER_WEEK_MODE) return;
+      BEER_WEEK_MODE = next;
+      renderBeerChallengesSection(body, next);
+    });
+  });
+  weekBar.querySelector('#beer-refresh-btn')?.addEventListener('click', () => {
+    renderBeerChallengesSection(body, mode, { force: true });
+  });
+  body.appendChild(weekBar);
+
+  const pilotBar = createPilotCallsignBar(data?.me?.display_name || '');
+  if (pilotBar) body.appendChild(pilotBar);
+
+  const intro = document.createElement('div');
+  intro.className = 'beer-intro-card';
+  const wkLabel = escapeCloudHtml(data?.week_key || '');
+  intro.innerHTML = `
+    <div class="beer-intro-top">
+      <strong>${tx('🍺 «Подержи моё пиво» · {week}', 'beerIntroTitle', { week: wkLabel })}</strong>
+      <button type="button" class="beer-go-lb-btn">${tx('К Общему топу →', 'beerGoLbBtn')}</button>
+    </div>
+    <p>${tx('Открой «Общий топ», нажми «🍺 Лучше!» на чужом рекорде и обгони его на том же сиде и мехе. Топ-3 недели получают боевую рамку меха на следующую неделю!', 'beerIntroDesc')}</p>`;
+  intro.querySelector('.beer-go-lb-btn')?.addEventListener('click', () => {
+    const sec = el('history-section');
+    if (sec) { sec.value = 'leaderboard'; renderRunHistory(); }
+  });
+  body.appendChild(intro);
+
+  const localBeer = readBeerLocalState();
+  const rewardFrame = localBeer.reward?.frame || '';
+  if (rewardFrame) {
+    const rwCard = document.createElement('div');
+    rwCard.className = 'beer-reward-card ' + rewardFrame;
+    const enabled = localBeer.frameEnabled !== false;
+    rwCard.innerHTML = `
+      <div class="beer-rw-text">
+        <strong>${beerFrameLabel(rewardFrame)}</strong>
+        <small>${tx('Награда за #{rank} место на неделе {week}', 'beerRewardSubtitle', { rank: localBeer.reward.rank || 1, week: escapeCloudHtml(localBeer.reward.earned_week || '') })}</small>
+      </div>
+      <button type="button" class="beer-frame-toggle-btn">${enabled ? tx('Рамка: Вкл', 'beerFrameOn') : tx('Рамка: Выкл', 'beerFrameOff')}</button>`;
+    rwCard.querySelector('.beer-frame-toggle-btn')?.addEventListener('click', (ev) => {
+      const nextOn = toggleBeerFrameEnabled();
+      ev.currentTarget.textContent = nextOn ? tx('Рамка: Вкл', 'beerFrameOn') : tx('Рамка: Выкл', 'beerFrameOff');
+    });
+    body.appendChild(rwCard);
+  }
+
+  const prevWinners = Array.isArray(data?.prev_winners) ? data.prev_winners : [];
+  if (mode === 'current' && prevWinners.length) {
+    const champs = document.createElement('div');
+    champs.className = 'beer-prev-champs';
+    const medals = ['🥇', '🥈', '🥉'];
+    champs.innerHTML = `<div class="beer-prev-title">${tx('Чемпионы прошлой недели ({week}) — носят пивную рамку:', 'beerPrevChampsTitle', { week: escapeCloudHtml(data?.prev_week_key || '') })}</div>
+      <div class="beer-prev-list">${prevWinners.map((w, i) => `<span class="beer-champ-pill rank-${i + 1}">${medals[i] || ''} ${escapeCloudHtml(w.display_name || '')} <b>(${Number(w.wins || 0)})</b></span>`).join('')}</div>`;
+    body.appendChild(champs);
+  }
+
+  if (data?.me) {
+    const me = data.me;
+    const banner = document.createElement('div');
+    banner.className = 'lb-me-banner';
+    banner.innerHTML = `<span>${tx('Твоё место: <strong>#{rank}</strong> <small>из {total}</small>', 'lbYourRank', { rank: me.rank, total: Number(data?.total_players || 0) })}</span><span><strong>🍺 ${Number(me.wins || 0)}</strong> · <small>+${Number(me.total_margin || 0).toLocaleString(loc)}</small></span>`;
+    body.appendChild(banner);
+  }
+
+  const entries = Array.isArray(data?.entries) ? data.entries : [];
+  if (!entries.length) {
+    const empty = document.createElement('div');
+    empty.className = 'history-empty';
+    empty.innerHTML = `<span class="history-empty-ico" aria-hidden="true">🍺</span><p>${mode === 'prev'
+      ? tx('На прошлой неделе ещё никто не побил чужой рекорд.', 'beerEmptyPrev')
+      : tx('На этой неделе вызовов пока нет.<br>Зайди в «Общий топ» и нажми «🍺 Лучше!» на любом чужом рекорде!', 'beerEmptyCurrent')}</p>`;
+    body.appendChild(empty);
+    return;
+  }
+
+  const medals = ['', '🥇', '🥈', '🥉'];
+  entries.forEach(entry => {
+    const card = document.createElement('article');
+    const rank = Number(entry.rank || 0);
+    const rankClass = rank >= 1 && rank <= 3 ? ` rank-${rank}` : '';
+    const cosBadge = getCosmeticBadgeGlyph(entry.badge);
+    const cosTitle = getCosmeticTitleLabel(entry.title);
+    const frameTag = rank >= 1 && rank <= 3
+      ? `<span class="hr-tag hr-tag-beer-frame rank-${rank}">${medals[rank]} ${tx('Рамка', 'beerFrameShortTag')}</span>`
+      : '';
+    const badges = [
+      entry.is_me ? `<span class="lb-you-tag">${tx('Ты', 'lbYou')}</span>` : '',
+      frameTag,
+    ].filter(Boolean).join('');
+    card.className = 'history-record history-run-card lb-row beer-lb-row' + (entry.is_me ? ' is-me' : '');
+    card.dataset.rank = String(rank);
+    card.innerHTML = `
+      <div class="hr-top">
+        <span class="hr-rank${rankClass}">${rank}</span>
+        <div class="hr-title-col">
+          <div class="hr-name-row">${cosBadge ? `<span class="lb-cos-badge" aria-hidden="true">${cosBadge}</span>` : ''}<h4>${escapeCloudHtml(entry.display_name || tx('Пилот', 'lbDefaultPilot'))}</h4>${badges}</div>
+          ${cosTitle ? `<div class="lb-cos-title">«${escapeCloudHtml(cosTitle)}»</div>` : ''}
+          <div class="hr-meta">${tx('Запас очков: +{margin}', 'beerTotalMarginMeta', { margin: Number(entry.total_margin || 0).toLocaleString(loc) })}</div>
+        </div>
+        <div class="hr-score"><strong>🍺 ${Number(entry.wins || 0)}</strong><span>${tx('побито', 'beerWinsWord')}</span></div>
       </div>`;
     body.appendChild(card);
   });
+}
+
+export function renderBeerChallengesSection(body, weekMode = BEER_WEEK_MODE, { force = false } = {}) {
+  if (!body) return;
+  const mode = weekMode === 'prev' ? 'prev' : 'current';
+  BEER_WEEK_MODE = mode;
+  if (!resolveCloudApiUrl()) {
+    body.innerHTML = `<div class="lb-state"><p>${tx('Таблица вызовов доступна при подключении к серверу.', 'beerNeedServer')}</p></div>`;
+    return;
+  }
+  const cached = !force ? BEER_LB_CACHE.get(mode) : null;
+  if (cached && (Date.now() - cached.fetchedAt) < CLOUD_LEADERBOARD_TTL_MS) {
+    renderBeerChallengesPayload(body, mode, cached.data);
+    return;
+  }
+  body.innerHTML = `<div class="lb-state"><p>${tx('Загружаем таблицу вызовов…', 'beerLoading')}</p></div>`;
+  const reqId = ++BEER_LB_REQ_SEQ;
+  void fetchBeerLeaderboard(mode, { force }).then(res => {
+    if (reqId !== BEER_LB_REQ_SEQ) return;
+    if (!HISTORY_OPEN || el('history-section')?.value !== 'challenges') return;
+    if (res && res.ok) {
+      renderBeerChallengesPayload(body, mode, res);
+    } else {
+      body.innerHTML = `<div class="lb-state"><p>${tx('Не удалось загрузить таблицу вызовов. Проверь подключение к сети.', 'beerLoadError')}</p><button class="lb-refresh-btn" type="button" id="beer-retry-btn">${tx('Повторить', 'lbRetry')}</button></div>`;
+      body.querySelector('#beer-retry-btn')?.addEventListener('click', () => {
+        renderBeerChallengesSection(body, mode, { force: true });
+      });
+    }
+  });
+}
+
+export function openBeerChallengesTab() {
+  const sec = el('history-section');
+  if (sec) sec.value = 'challenges';
+  if (HISTORY_OPEN) { renderRunHistory(); return true; }
+  return openRunHistory();
 }
 export function renderLeaderboardSection(body, cat, { force = false } = {}) {
   if (!body) return;
@@ -1277,6 +1730,10 @@ export function renderRunHistory() {
   if (section.value === 'leaderboard') {
     const type = Math.max(0, Math.min(5, Number(typeSelect.value) || 0));
     renderLeaderboardSection(body, type);
+    return;
+  }
+  if (section.value === 'challenges') {
+    renderBeerChallengesSection(body, BEER_WEEK_MODE);
     return;
   }
   const stored = readRunHistory();

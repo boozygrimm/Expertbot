@@ -163,6 +163,7 @@
     </div>
     <p class="save-note" id="picker-updates-status" role="status" aria-live="polite" hidden></p>
     <p class="save-note" id="picker-history-status" role="status" aria-live="polite" hidden></p>
+    <div class="garage-beer-notice" id="garage-beer-notice" role="status" aria-live="polite" hidden></div>
     <div class="picker-grid" id="picker-grid"></div>
     <p class="picker-foot">Мех «Авантюрист» доступен сразу, остальные открываются за трофеи. Игра в открытой бете — весь твой прогресс, достижения и рекорды сохраняются в облаке.</p>
     </div>
@@ -275,6 +276,7 @@
       <p id="retune-status" role="status" aria-live="polite"></p>
       <div class="retune-actions"><button class="btn secondary" id="retune-cancel" type="button">Отмена</button><button class="btn" id="retune-apply" type="button" disabled>Применить</button></div>
     </section>
+    <div class="beer-hud-bar" id="beer-hud-bar" role="status" aria-live="polite" hidden></div>
     <div id="board" aria-label="Поле рейда 6 на 6"></div>
     <div class="board-foot">
       <span id="chain-count">Цепь 0</span>
@@ -509,11 +511,12 @@
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="90"><b>Исправили подвисание при получении подарка дня и починили честный общий сид в Контракте дня!</b> Нажатие <b>«Забрать подарок дня»</b> в Адвенте теперь срабатывает мгновенно и без фризов: снегопад Гаража ставится на паузу, пока открыт Адвент, и переведён на лёгкую отрисовку без лишней нагрузки на телефон. В <b>Контракте дня</b> особые враги теперь всегда выходят в одинаковом порядке на одном сиде независимо от прошлых ходов, а кнопка <b>«Начать заново»</b> в меню паузы перезапускает текущий Контракт дня с тем же сидом вместо сброса в обычный забег.</li>
+        <li data-release="91"><b>Новый социальный режим «Подержи моё пиво» (🍺 Вызовы)!</b> В <b>Общем топе</b> рядом с чужими рекордами теперь есть кнопка <b>«🍺 Лучше!»</b> — нажми её, чтобы сыграть <b>точно тот же сид, ту же локацию, тот же порядок особых врагов и того же меха</b> (он выдаётся в аренду, даже если ещё не открыт!), и попробуй побить рекорд соперника. За каждый побитый чужой рекорд ты получаешь очко в отдельной еженедельной таблице <b>«🍺 Вызовы»</b>, а <b>Топ-3 недели</b> получают золотую, серебряную или бронзовую <b>боевую рамку вокруг иконки меха в бою</b> на следующую неделю. Если твой рекорд побили, в Гараже появится уведомление, а сам вызов не ломает общий Топ и не трогает обычные сохранения.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="90"><b>Исправили подвисание при получении подарка дня и починили честный общий сид в Контракте дня!</b> Нажатие <b>«Забрать подарок дня»</b> в Адвенте теперь срабатывает мгновенно и без фризов: снегопад Гаража ставится на паузу, пока открыт Адвент, и переведён на лёгкую отрисовку без лишней нагрузки на телефон. В <b>Контракте дня</b> особые враги теперь всегда выходят в одинаковом порядке на одном сиде независимо от прошлых ходов, а кнопка <b>«Начать заново»</b> в меню паузы перезапускает текущий Контракт дня с тем же сидом вместо сброса в обычный забег.</li>
           <li data-release="89"><b>Общий и Дневной Топ без Telegram, свой позывной, облачные сохранения и сброс профиля!</b> Игроки в Android-приложении теперь попадают в общий и дневной Топ автоматически — без входа в Telegram и без лишних запросов. Твой позывной в таблице выделен золотым шрифтом, а при желании сменить его можно в один тап по кнопке <b>✏️ Позывной</b> в Топе или Настройках. В Настройках также появились кнопка <b>☁️ Подключить облачные сохранения</b> (с подсказкой <b>?</b> про Telegram) и кнопка <b>🗑 Удалить профиль</b>, чтобы начать путь с чистого листа.</li>
           <li data-release="88"><b>Компактные Настройки, живая Рация на 100+ шуток, рождественская тема и 60 FPS!</b> Настройки Гаража переехали в аккуратный центрированный попап с затемнением, закрытием по тапу вне окна и кнопкой <b>?</b> для подсказок. В <b>Рации гаража</b> убрали лишнюю кнопку прокрутки и накидали <b>101 ироничную реплику</b> Деда и всех открытых пилотов — они сами случайно сменяют друг друга. В Адвенте зазвучала новая рождественская тема, а на Android починили заикание музыки на ~30-й секунде, вернули парение мехов в Гараже и запекли яркость «Сочных тайлов» в текстуры для стабильных 60 FPS при падении фишек.</li>
           <li data-release="87"><b>Переключатель «Сочные тайлы»!</b> По вашим отзывам сделали <b>щит, аптечку и меч</b> заметно крупнее, ярче и контрастнее на чистом стекле (как у золотых монет) — с тёплым блеском клинка, сочным рубином аптечки и сапфировым щитом, без потери 60 FPS на Android. Режим включён по умолчанию, а вернуть прежний стиль можно в любой момент в Настройках Гаража, Паузе рейда или Шпаргалке боя.</li>
@@ -705,6 +708,10 @@
         <svg class="history-tab-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.8 12h16.4M12 3.5c2.5 2.4 3.8 5.2 3.8 8.5s-1.3 6.1-3.8 8.5c-2.5-2.4-3.8-5.2-3.8-8.5s1.3-6.1 3.8-8.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
         <span>Топ</span>
       </button>
+      <button class="history-tab" type="button" role="tab" data-history-section="challenges" aria-selected="false">
+        <i class="history-tab-ico history-tab-emoji" aria-hidden="true">🍺</i>
+        <span>Вызовы</span>
+      </button>
       <button class="history-tab" type="button" role="tab" data-history-section="classes" aria-selected="false">
         <svg class="history-tab-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6.5V12c0 4.5 3 7.6 7 9 4-1.4 7-4.5 7-9V6.5L12 3Zm-3 7.5h6M9.5 14h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Мехи</span>
@@ -729,7 +736,7 @@
       <button class="history-chip" type="button" data-ach-filter="unavailable" hidden>Скрытые</button>
     </div>
     <div class="history-controls history-sr-controls" aria-hidden="true">
-      <label><span class="history-sr-label-section">Раздел</span><select id="history-section" tabindex="-1"><option value="records">Рекорды</option><option value="leaderboard">Общий топ</option><option value="classes">Статистика мехов</option><option value="achievements">Достижения</option></select></label>
+      <label><span class="history-sr-label-section">Раздел</span><select id="history-section" tabindex="-1"><option value="records">Рекорды</option><option value="leaderboard">Общий топ</option><option value="challenges">Вызовы</option><option value="classes">Статистика мехов</option><option value="achievements">Достижения</option></select></label>
       <label><span class="history-sr-label-type">Категория</span><select id="history-type" tabindex="-1"><option value="0">Лёгкий</option><option value="1" selected>Нормальный</option><option value="2">Сложный</option><option value="3">Кошмар</option><option value="4">Спринт</option><option value="5">Крендель</option></select></label>
       <label hidden><span class="history-sr-label-filter">Показать</span><select id="achievement-filter" tabindex="-1"><option value="all">Все достижения</option><option value="unlocked">Открытые</option><option value="pending">Не завершённые</option><option value="unavailable">Недоступные</option></select></label>
     </div>

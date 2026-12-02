@@ -4,7 +4,7 @@ import { connectLocalProfile, isAndroidApp, isMobileWebView, profileStorage } fr
 import { isEn, localizedItemName, localizedSlotName, tData, tx } from './i18n.js';
 import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, pilotArtPath, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
-import { closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, flushActiveRunOnExit, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, scheduleCloudProfileSync, setAndroidCloudHelpOpen } from './cloud_api.js';
+import { buildGameoverBeerCard, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, flushActiveRunOnExit, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, openBeerChallengesTab, renderGarageBeerNotice, scheduleCloudProfileSync, setAndroidCloudHelpOpen } from './cloud_api.js';
 import { DEFER_MODAL_REVEAL, MODAL_REVEAL_AT, MODAL_REVEAL_TIMER, ORB_VIEWS, TROPHY_IMAGE, baseDamage, clearChain, compactBoardAndRefill, createNewTile, effectiveChain, ensureChainable, hasLegalChain, isPhylacteryCell, makeSkull, nowMs, orbReducedMotion, renderBoard, scheduleDeferredModalReveal, set_MODAL_REVEAL_TIMER, set_PENDING_MODAL_OPEN_AUDIO, shuffle, tileSymbol, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, applySkill, bonusPct, canActivateSkill, closeRetune, continueAfterRewards, drainArrivals, flash, flashOn, floatOn, heal, hint, installSkillOption, isSkillUnlocked, levelReached, log, markExistingSkullsOld, matchCell, newGame, prepareSkillOption, renderHUD, requestRewardMenu, resetCollectionCounts, swordWeight, withResourceBatch } from './skills_flow.js';
 import { audioCheck, audioGameOver, audioKill, audioLevel, audioPick, playRewardModalAudio, queueCombatHaptic, set_audioHostActive, stopIntroMusic, stopMaterialAudio, syncIntroMusic } from './media_haptics.js';
@@ -148,6 +148,10 @@ export function openModal(kind, restoredChoices = null) {
       const dailyCard = buildGameoverDailyCard(dailyRes);
       if (dailyCard) body.appendChild(dailyCard);
     }
+    if (S.beerChallenge) {
+      const beerCard = buildGameoverBeerCard(S);
+      if (beerCard) body.appendChild(beerCard);
+    }
     const actions = document.createElement('div'); actions.className = 'gameover-actions';
     const picker = document.createElement('button'); picker.type = 'button'; picker.id = 'gameover-picker'; picker.className = 'btn'; picker.textContent = tx('К выбору меха', 'gameoverToGarage');
     const current = () => runId === RUN_ID && finishedRunView() && el('gameover-picker') === picker;
@@ -173,13 +177,20 @@ export function openModal(kind, restoredChoices = null) {
     bindReadOnlyDismiss(history, () => { if (current()) openRunRecords(); });
     const achievements = document.createElement('button'); achievements.type = 'button'; achievements.className = 'btn secondary'; achievements.textContent = tx('Достижения', 'gameoverBadges');
     bindReadOnlyDismiss(achievements, () => { if (current()) openAchievements(); });
-    const restart = document.createElement('button'); restart.type = 'button'; restart.id = 'gameover-restart'; restart.className = 'btn secondary'; restart.textContent = tx('↻ Ещё раз', 'gameoverAgain');
+    const restart = document.createElement('button'); restart.type = 'button'; restart.id = 'gameover-restart'; restart.className = 'btn secondary'; restart.textContent = S.beerChallenge ? tx('🍺 Повторить этот сид', 'gameoverBeerAgain') : tx('↻ Ещё раз', 'gameoverAgain');
     const dailyRetry = S.dailyContract ? { ...S.dailyContract } : null;
+    const beerRetry = S.beerChallenge ? { ...S.beerChallenge, specialRoster: Array.isArray(S.beerChallenge.specialRoster) ? S.beerChallenge.specialRoster.slice() : [] } : null;
     bindReadOnlyDismiss(restart, () => {
       if (!current()) return;
-      if (dailyRetry) newGame(dailyRetry.seed, dailyRetry);
+      if (beerRetry) newGame(beerRetry.seed, null, beerRetry);
+      else if (dailyRetry) newGame(dailyRetry.seed, dailyRetry);
       else requestNewGame();
     });
+    if (beerRetry) {
+      const beerBtn = document.createElement('button'); beerBtn.type = 'button'; beerBtn.className = 'btn secondary'; beerBtn.textContent = tx('🍺 Таблица вызовов', 'gameoverBeerTableBtn');
+      bindReadOnlyDismiss(beerBtn, () => { if (current()) openBeerChallengesTab(); });
+      body.appendChild(beerBtn);
+    }
     body.appendChild(history); body.appendChild(achievements); body.appendChild(restart);
     // The default action leaves the result; Enter must never auto-restart.
     picker.focus?.({ preventScroll: true });
@@ -2436,6 +2447,7 @@ export function showClassPicker() {
   const card = el('picker-card'); if (card) card.scrollTop = 0;
   syncIntroMusic();
   renderGarageComms();
+  renderGarageBeerNotice();
   updateAdventGarageBadge();
   syncGarageSnow();
   maybeShowCapsuleReveal();
@@ -2462,6 +2474,23 @@ export function resumeFromClassPicker(mode = null) {
 
 export function requestNewGame(classId = getSelectedClassId()) {
   if (UPDATES_OPEN) return false;
+  if (!pickerOpen && S?.beerChallenge) {
+    const beer = { ...S.beerChallenge, specialRoster: Array.isArray(S.beerChallenge.specialRoster) ? S.beerChallenge.specialRoster.slice() : [] };
+    if (S.over) { newGame(beer.seed, null, beer); return true; }
+    const wrap = el('restart-modal');
+    if (!wrap) { newGame(beer.seed, null, beer); return true; }
+    set_NEW_RUN_REQUEST({ classId: S.classId || beer.classId, beerChallenge: beer, runId: RUN_ID, focus: document.activeElement, affinity: null });
+    const text = el('restart-confirm-text');
+    const mechName = (CLASS_BY_ID[S.classId] || CLASS_BY_ID[beer.classId] || CLASS_BY_ID.adventurer).name;
+    if (text) text.textContent = tx('Перезапустить вызов «Подержи моё пиво» против {name} (цель {score}, сид #{seed}, «{mech}»)? Текущая попытка сбросится, обычные сохранения не затронутся.', 'restartBeerBody', {
+      name: beer.targetName || tx('соперника', 'beerRivalGen'),
+      score: beer.targetScore,
+      seed: (Number(beer.seed) >>> 0).toString(16).slice(0, 6).toUpperCase(),
+      mech: mechName,
+    });
+    wrap.classList.add('show'); el('restart-cancel')?.focus();
+    return false;
+  }
   if (!pickerOpen && S?.dailyContract) {
     const daily = { ...S.dailyContract };
     if (S.over) { newGame(daily.seed, daily); return true; }
