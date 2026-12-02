@@ -5595,44 +5595,123 @@ html[data-raid-motion="off"] .guide-tile {
   pointer-events: none !important;
 }
 
-/* Primary 3-tab switcher */
+/* Primary 5-tab metallic medallion switcher (Garage-style icon + caption below) */
 .history-tabs {
-  display: flex;
-  align-items: stretch;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 12px;
-  border: 1px solid rgba(212, 188, 124, 0.32);
-  background: rgba(5, 16, 17, 0.88);
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: start;
+  gap: 4px;
+  padding: 6px 5px 5px;
+  border-radius: 14px;
+  border: 1px solid rgba(212, 188, 124, 0.28);
+  background: rgba(5, 16, 17, 0.8);
 }
 .history-tab {
-  flex: 1 0 auto;
-  min-height: 32px;
-  padding: 5px 6px;
-  border: 1px solid transparent;
-  border-radius: 9px;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 1px;
+  border: 0;
+  border-radius: 10px;
   background: transparent;
-  color: #bfd0c3;
-  font: 600 11px/1.1 system-ui, sans-serif;
+  color: #c8d2c6;
+  font: 600 9.5px/1.15 system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.01em;
+  text-align: center;
   cursor: pointer;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
+  justify-content: flex-start;
+  gap: 4px;
+  transition: color 140ms ease, transform 120ms ease;
+}
+.history-tab:active {
+  transform: scale(0.95);
+}
+.history-tab > span {
+  display: block;
+  max-width: 100%;
   white-space: nowrap;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .history-tab-ico {
-  width: 13px;
-  height: 13px;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  padding: 7px;
   flex: none;
+  display: block;
+  border-radius: 50%;
+  border: 1.5px solid rgba(232, 198, 110, 0.52);
+  background: radial-gradient(circle at 32% 24%, #3c3118, #1a150b 74%);
+  color: #f1d483;
+  box-shadow: inset 0 1px 2px rgba(255, 240, 190, 0.22), 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
+/* Silver tone: Global Top & Mechs */
+.history-tab[data-history-section="leaderboard"] .history-tab-ico {
+  border-color: rgba(204, 220, 236, 0.52);
+  background: radial-gradient(circle at 32% 24%, #2e3b48, #141c24 74%);
+  color: #e2eef9;
+  box-shadow: inset 0 1px 2px rgba(235, 246, 255, 0.24), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.history-tab[data-history-section="classes"] .history-tab-ico {
+  border-color: rgba(188, 208, 220, 0.48);
+  background: radial-gradient(circle at 32% 24%, #28373d, #121c20 74%);
+  color: #d2e2eb;
+  box-shadow: inset 0 1px 2px rgba(226, 240, 248, 0.2), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+/* Bronze tone: Beer Challenges & Achievements */
+.history-tab[data-history-section="challenges"] .history-tab-ico {
+  border-color: rgba(228, 152, 92, 0.58);
+  background: radial-gradient(circle at 32% 24%, #462815, #1d1109 74%);
+  color: #f4be86;
+  box-shadow: inset 0 1px 2px rgba(255, 214, 170, 0.24), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.history-tab[data-history-section="achievements"] .history-tab-ico {
+  border-color: rgba(222, 176, 102, 0.52);
+  background: radial-gradient(circle at 32% 24%, #3d2b16, #19120a 74%);
+  color: #eccb8a;
+  box-shadow: inset 0 1px 2px rgba(255, 232, 180, 0.22), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+/* Active polished metallic medallions (Gold / Silver / Bronze) */
 .history-tab[aria-selected="true"] {
-  background: linear-gradient(125deg, #e5cf8b, #ba9a4e);
-  border-color: #f7e4a5;
-  color: #141c14;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: #fce297;
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(218, 186, 98, 0.25);
+}
+.history-tab[aria-selected="true"] .history-tab-ico {
+  background: linear-gradient(140deg, #fff0ba 0%, #e4be62 48%, #a67b26 100%);
+  border-color: #fff3c7;
+  color: #211605;
+  box-shadow: 0 0 12px rgba(244, 198, 86, 0.55), inset 0 1px 2px rgba(255, 255, 255, 0.65);
+}
+.history-tab[data-history-section="leaderboard"][aria-selected="true"],
+.history-tab[data-history-section="classes"][aria-selected="true"] {
+  color: #e8f2fc;
+}
+.history-tab[data-history-section="leaderboard"][aria-selected="true"] .history-tab-ico,
+.history-tab[data-history-section="classes"][aria-selected="true"] .history-tab-ico {
+  background: linear-gradient(140deg, #f4f9ff 0%, #c4d6e8 48%, #7b92a8 100%);
+  border-color: #ffffff;
+  color: #101a24;
+  box-shadow: 0 0 12px rgba(196, 218, 240, 0.52), inset 0 1px 2px rgba(255, 255, 255, 0.72);
+}
+.history-tab[data-history-section="challenges"][aria-selected="true"] {
+  color: #ffd09c;
+}
+.history-tab[data-history-section="challenges"][aria-selected="true"] .history-tab-ico {
+  background: linear-gradient(140deg, #ffe0bc 0%, #de9454 48%, #8f4d1d 100%);
+  border-color: #ffebd2;
+  color: #241004;
+  box-shadow: 0 0 12px rgba(232, 146, 76, 0.56), inset 0 1px 2px rgba(255, 244, 228, 0.65);
+}
+@media (max-width: 350px) {
+  .history-tab-ico { width: 32px; height: 32px; padding: 6px; }
+  .history-tab { font-size: 9px; }
 }
 
 /* Secondary category/filter chip bar */
@@ -8312,14 +8391,6 @@ html[data-cosmetic-frame="frame_solstice_crown"] .hud-mech-btn {
 .callsign-hint { margin: 0; font: 500 12.5px/1.4 system-ui, sans-serif; color: #c7d9ce; }
 
 /* --- «Подержи моё пиво» / Beer Challenges Social Mode & Weekly Mech Frame --- */
-.history-tab-emoji {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  font-style: normal;
-  line-height: 1;
-}
 .beer-hud-bar {
   margin: 0 auto 6px;
   padding: 5px 10px;
