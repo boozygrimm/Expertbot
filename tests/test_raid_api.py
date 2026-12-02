@@ -688,8 +688,9 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Паладин', out)
         self.assertIn('(ты)', out)
         markup = msg.answer.await_args.kwargs['reply_markup']
-        self.assertEqual(len(markup.inline_keyboard), 2)
+        self.assertEqual(len(markup.inline_keyboard), 3)
         self.assertEqual(len(markup.inline_keyboard[0]) + len(markup.inline_keyboard[1]), 6)
+        self.assertEqual(markup.inline_keyboard[2][0].callback_data, 'raid_close')
 
         cb_msg = SimpleNamespace(edit_text=AsyncMock(), answer=AsyncMock())
         cb = SimpleNamespace(
@@ -729,7 +730,7 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('Android-приложение (APK)', ru_launch_text)
             self.assertIn('Web-OTA', ru_launch_text)
             markup = msg.answer.await_args.kwargs['reply_markup']
-            self.assertEqual(len(markup.inline_keyboard), 4)
+            self.assertEqual(len(markup.inline_keyboard), 5)
             self.assertEqual(markup.inline_keyboard[1][0].text, '📱 Скачать Android APK')
             self.assertEqual(markup.inline_keyboard[1][0].callback_data, 'raid_apk_dl')
             self.assertEqual(
@@ -737,6 +738,8 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
                 ['raid_lang:ru', 'raid_lang:en'],
             )
             self.assertIn('• 🇷🇺 Русский •', markup.inline_keyboard[3][0].text)
+            self.assertEqual(markup.inline_keyboard[4][0].text, '❌ Закрыть')
+            self.assertEqual(markup.inline_keyboard[4][0].callback_data, 'raid_close')
             self.assertNotIn('lang=', markup.inline_keyboard[0][0].web_app.url)
 
             # 2. Tapping EN translates the launcher in place, sets lang=en, and persists in DB
@@ -759,6 +762,8 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(en_markup.inline_keyboard[1][0].callback_data, 'raid_apk_dl')
             self.assertEqual(en_markup.inline_keyboard[2][0].text, '🏆 Global Leaderboard')
             self.assertIn('• 🇬🇧 English •', en_markup.inline_keyboard[3][1].text)
+            self.assertEqual(en_markup.inline_keyboard[4][0].text, '❌ Close')
+            self.assertEqual(en_markup.inline_keyboard[4][0].callback_data, 'raid_close')
 
             # 3. Subsequent /raid and /raid_top remember EN
             msg2 = SimpleNamespace(
@@ -949,6 +954,8 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('Войти через Telegram', cap1)
             mk1 = msg1.answer_document.await_args.kwargs['reply_markup']
             self.assertEqual(mk1.inline_keyboard[0][0].url, release_v1['release_url'])
+            self.assertEqual(mk1.inline_keyboard[1][0].text, '❌ Закрыть')
+            self.assertEqual(mk1.inline_keyboard[1][0].callback_data, 'raid_close')
 
             # 2. Warm cache (different user, EN locale): sends cached file_id instantly without re-downloading
             await raid_public.set_user_raid_lang(702, 'en')
@@ -972,8 +979,11 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             cap2 = msg2.answer_document.await_args.kwargs['caption']
             self.assertIn('RAID: Magic of Steel — Android v1.1.0', cap2)
             self.assertIn('Sign in with Telegram', cap2)
+            mk2 = msg2.answer_document.await_args.kwargs['reply_markup']
+            self.assertEqual(mk2.inline_keyboard[1][0].text, '❌ Close')
+            self.assertEqual(mk2.inline_keyboard[1][0].callback_data, 'raid_close')
 
-        # 3. GitHub unavailable -> graceful fallback message with Releases URL button
+        # 3. GitHub unavailable -> graceful fallback message with Releases URL button + Close button
         with patch.object(raid_public, 'db', fake_db), \
                 patch.object(raid_public, 'fetch_latest_android_apk_info', AsyncMock(return_value=None)):
             msg3 = SimpleNamespace(
@@ -995,6 +1005,32 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             fb_markup = msg3.answer.await_args.kwargs['reply_markup']
             self.assertIn('GitHub', fb_text)
             self.assertIn('releases/latest', fb_markup.inline_keyboard[0][0].url)
+            self.assertEqual(fb_markup.inline_keyboard[1][0].callback_data, 'raid_close')
+
+        # 4. Redirect lookup is preferred over REST API (avoids anonymous IP rate limits on Render)
+        raid_public._APK_RELEASE_CACHE['fetched_at'] = 0.0
+        raid_public._APK_RELEASE_CACHE['info'] = None
+        api_fallback_mock = AsyncMock(return_value=None)
+        with patch.object(raid_public, '_fetch_apk_info_via_redirect', AsyncMock(return_value=release_v1)) as redir_mock, \
+                patch.object(raid_public, '_fetch_apk_info_via_api', api_fallback_mock):
+            resolved = await raid_public.fetch_latest_android_apk_info(force=True)
+            self.assertEqual(resolved['tag'], 'apk-v1.1.0')
+            redir_mock.assert_awaited_once()
+            api_fallback_mock.assert_not_awaited()
+
+        # 5. Close callback deletes message (and strips keyboard if delete fails)
+        close_msg = SimpleNamespace(delete=AsyncMock(), edit_reply_markup=AsyncMock())
+        cb_close = SimpleNamespace(data='raid_close', message=close_msg, answer=AsyncMock())
+        await raid_public.cb_raid_close(cb_close)
+        close_msg.delete.assert_awaited_once()
+        cb_close.answer.assert_awaited_once()
+
+        old_msg = SimpleNamespace(
+            delete=AsyncMock(side_effect=RuntimeError('message cannot be deleted')),
+            edit_reply_markup=AsyncMock(),
+        )
+        await raid_public.cb_raid_close(SimpleNamespace(data='raid_close', message=old_msg, answer=AsyncMock()))
+        old_msg.edit_reply_markup.assert_awaited_once_with(reply_markup=None)
 
 
 class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
