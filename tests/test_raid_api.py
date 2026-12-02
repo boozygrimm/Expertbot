@@ -725,13 +725,18 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
                 answer=AsyncMock(),
             )
             await raid_public.cmd_raid(msg)
+            ru_launch_text = msg.answer.await_args.args[0]
+            self.assertIn('Android-приложение (APK)', ru_launch_text)
+            self.assertIn('Web-OTA', ru_launch_text)
             markup = msg.answer.await_args.kwargs['reply_markup']
-            self.assertEqual(len(markup.inline_keyboard), 3)
+            self.assertEqual(len(markup.inline_keyboard), 4)
+            self.assertEqual(markup.inline_keyboard[1][0].text, '📱 Скачать Android APK')
+            self.assertEqual(markup.inline_keyboard[1][0].callback_data, 'raid_apk_dl')
             self.assertEqual(
-                [b.callback_data for b in markup.inline_keyboard[2]],
+                [b.callback_data for b in markup.inline_keyboard[3]],
                 ['raid_lang:ru', 'raid_lang:en'],
             )
-            self.assertIn('• 🇷🇺 Русский •', markup.inline_keyboard[2][0].text)
+            self.assertIn('• 🇷🇺 Русский •', markup.inline_keyboard[3][0].text)
             self.assertNotIn('lang=', markup.inline_keyboard[0][0].web_app.url)
 
             # 2. Tapping EN translates the launcher in place, sets lang=en, and persists in DB
@@ -747,10 +752,13 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             en_markup = cb_msg.edit_text.await_args.kwargs['reply_markup']
             self.assertIn('RAID: Magic of Steel', en_text)
             self.assertIn('open beta', en_text)
+            self.assertIn('Android app (APK)', en_text)
             self.assertEqual(en_markup.inline_keyboard[0][0].text, '⚔️ Play RAID: Magic of Steel')
             self.assertIn('lang=en', en_markup.inline_keyboard[0][0].web_app.url)
-            self.assertEqual(en_markup.inline_keyboard[1][0].text, '🏆 Global Leaderboard')
-            self.assertIn('• 🇬🇧 English •', en_markup.inline_keyboard[2][1].text)
+            self.assertEqual(en_markup.inline_keyboard[1][0].text, '📱 Download Android APK')
+            self.assertEqual(en_markup.inline_keyboard[1][0].callback_data, 'raid_apk_dl')
+            self.assertEqual(en_markup.inline_keyboard[2][0].text, '🏆 Global Leaderboard')
+            self.assertIn('• 🇬🇧 English •', en_markup.inline_keyboard[3][1].text)
 
             # 3. Subsequent /raid and /raid_top remember EN
             msg2 = SimpleNamespace(
@@ -787,7 +795,7 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             ru_markup = cb_msg.edit_text.await_args.kwargs['reply_markup']
             self.assertIn('RAID: Магия стали', ru_text)
             self.assertIn('lang=ru', ru_markup.inline_keyboard[0][0].web_app.url)
-            self.assertIn('• 🇷🇺 Русский •', ru_markup.inline_keyboard[2][0].text)
+            self.assertIn('• 🇷🇺 Русский •', ru_markup.inline_keyboard[3][0].text)
 
     async def test_raid_launcher_deletes_previous_bot_card_in_private_chat(self):
         fake_db = make_fake_db()
@@ -891,6 +899,102 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             )
             await raid_public.cmd_start_raid_apk_deeplink(msg_bad)
             self.assertIn('устарела', msg_bad.answer.await_args.args[0])
+
+    async def test_raid_apk_download_caches_file_id_and_handles_fallback(self):
+        fake_db = make_fake_db()
+        release_v1 = {
+            'tag': 'apk-v1.1.0',
+            'version': '1.1.0',
+            'filename': 'raid-1.1.0-direct-release.apk',
+            'download_url': 'https://github.com/boozygrimm/Expertbot/releases/download/apk-v1.1.0/raid-1.1.0-direct-release.apk',
+            'release_url': 'https://github.com/boozygrimm/Expertbot/releases/tag/apk-v1.1.0',
+            'size': 7_884_447,
+        }
+        # Asset picker prefers direct-release over store-release
+        picked = raid_public._pick_direct_apk_asset([
+            {'name': 'SHA256SUMS.txt', 'browser_download_url': 'https://example.com/SHA256SUMS.txt'},
+            {'name': 'raid-1.1.0-store-release.apk', 'browser_download_url': 'https://example.com/store.apk'},
+            {'name': 'raid-1.1.0-direct-release.apk', 'browser_download_url': 'https://example.com/direct.apk'},
+        ])
+        self.assertEqual(picked['name'], 'raid-1.1.0-direct-release.apk')
+
+        bot_mock = SimpleNamespace(send_chat_action=AsyncMock())
+        download_mock = AsyncMock(return_value=b'PK\x03\x04fake-apk-bytes')
+
+        with patch.object(raid_public, 'db', fake_db), \
+                patch.object(raid_public, 'fetch_latest_android_apk_info', AsyncMock(return_value=release_v1)), \
+                patch.object(raid_public, 'download_apk_bytes', download_mock):
+            # 1. Cold cache: downloads APK from GitHub, sends BufferedInputFile, caches Telegram file_id
+            msg1 = SimpleNamespace(
+                chat=SimpleNamespace(id=701),
+                bot=bot_mock,
+                answer=AsyncMock(),
+                answer_document=AsyncMock(return_value=SimpleNamespace(document=SimpleNamespace(file_id='BQAC_CACHED_V1'))),
+            )
+            cb1 = SimpleNamespace(
+                data='raid_apk_dl',
+                from_user=SimpleNamespace(id=701),
+                message=msg1,
+                bot=bot_mock,
+                answer=AsyncMock(),
+            )
+            await raid_public.cb_raid_apk_download(cb1)
+            download_mock.assert_awaited_once_with(release_v1['download_url'])
+            bot_mock.send_chat_action.assert_awaited_once_with(chat_id=701, action='upload_document')
+            doc_arg = msg1.answer_document.await_args.kwargs['document']
+            self.assertEqual(getattr(doc_arg, 'filename', None), 'raid-1.1.0-direct-release.apk')
+            cap1 = msg1.answer_document.await_args.kwargs['caption']
+            self.assertIn('Android v1.1.0', cap1)
+            self.assertIn('7.5 МБ', cap1)
+            self.assertIn('Войти через Telegram', cap1)
+            mk1 = msg1.answer_document.await_args.kwargs['reply_markup']
+            self.assertEqual(mk1.inline_keyboard[0][0].url, release_v1['release_url'])
+
+            # 2. Warm cache (different user, EN locale): sends cached file_id instantly without re-downloading
+            await raid_public.set_user_raid_lang(702, 'en')
+            msg2 = SimpleNamespace(
+                chat=SimpleNamespace(id=702),
+                bot=bot_mock,
+                answer=AsyncMock(),
+                answer_document=AsyncMock(return_value=SimpleNamespace(document=SimpleNamespace(file_id='BQAC_CACHED_V1'))),
+            )
+            cb2 = SimpleNamespace(
+                data='raid_apk_dl',
+                from_user=SimpleNamespace(id=702),
+                message=msg2,
+                bot=bot_mock,
+                answer=AsyncMock(),
+            )
+            await raid_public.cb_raid_apk_download(cb2)
+            # download_apk_bytes was NOT called a second time
+            self.assertEqual(download_mock.await_count, 1)
+            self.assertEqual(msg2.answer_document.await_args.kwargs['document'], 'BQAC_CACHED_V1')
+            cap2 = msg2.answer_document.await_args.kwargs['caption']
+            self.assertIn('RAID: Magic of Steel — Android v1.1.0', cap2)
+            self.assertIn('Sign in with Telegram', cap2)
+
+        # 3. GitHub unavailable -> graceful fallback message with Releases URL button
+        with patch.object(raid_public, 'db', fake_db), \
+                patch.object(raid_public, 'fetch_latest_android_apk_info', AsyncMock(return_value=None)):
+            msg3 = SimpleNamespace(
+                chat=SimpleNamespace(id=701),
+                bot=bot_mock,
+                answer=AsyncMock(),
+                answer_document=AsyncMock(),
+            )
+            cb3 = SimpleNamespace(
+                data='raid_apk_dl',
+                from_user=SimpleNamespace(id=701),
+                message=msg3,
+                bot=bot_mock,
+                answer=AsyncMock(),
+            )
+            await raid_public.cb_raid_apk_download(cb3)
+            msg3.answer_document.assert_not_awaited()
+            fb_text = msg3.answer.await_args.args[0]
+            fb_markup = msg3.answer.await_args.kwargs['reply_markup']
+            self.assertIn('GitHub', fb_text)
+            self.assertIn('releases/latest', fb_markup.inline_keyboard[0][0].url)
 
 
 class RaidDailyAndCosmeticsTests(AioHTTPTestCase):

@@ -105,6 +105,7 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
                 _callbacks(markup),
                 {
                     'umenu:raid_top:1',
+                    'raid_apk_dl',
                     'umenu:ask:img',
                     'umenu:ask:song',
                     'umenu:voice',

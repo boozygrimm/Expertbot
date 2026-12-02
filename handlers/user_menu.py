@@ -13,6 +13,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from database import db
 from handlers.raid_public import (
     CATEGORY_META_EN,
+    RAID_APK_DOWNLOAD_CB,
     format_leaderboard_html,
     get_user_raid_lang,
     raid_public_launch_url,
@@ -34,21 +35,22 @@ def private_hub_content(raid_lang: str | None = None) -> tuple[str, types.Inline
     text = (
         '📱 <b>Эксперт · Главное меню</b>\n\n'
         'Всё нужное — по кнопкам ниже, без запоминания команд:\n'
-        '⚔️ <b>RAID: Магия стали</b> — игра с облачным сохранением и общим топом\n'
+        '⚔️ <b>RAID: Магия стали</b> — игра в Telegram или Android APK с общими облачными сейвами и топом\n'
         '🎨 <b>Картинка</b> — генерация изображения по твоему описанию\n'
         '🎵 <b>Музыка</b> — поиск и скачивание треков\n'
         '🎙️ <b>Голосовые</b> — настройка расшифровки голосовых в этом чате'
     )
     play_label = '⚔️ Play RAID: Magic of Steel' if raid_lang == 'en' else '⚔️ Играть в RAID: Магия стали'
+    apk_label = '📱 Android APK'
     b = InlineKeyboardBuilder()
     b.row(types.InlineKeyboardButton(
         text=play_label,
         web_app=types.WebAppInfo(url=raid_public_launch_url(lang=raid_lang)),
     ))
-    b.row(types.InlineKeyboardButton(
-        text='🏆 Общий топ RAID',
-        callback_data=f'{USER_MENU_PREFIX}raid_top:1',
-    ))
+    b.row(
+        types.InlineKeyboardButton(text='🏆 Общий топ RAID', callback_data=f'{USER_MENU_PREFIX}raid_top:1'),
+        types.InlineKeyboardButton(text=apk_label, callback_data=RAID_APK_DOWNLOAD_CB),
+    )
     b.row(
         types.InlineKeyboardButton(text='🎨 Нарисовать картинку', callback_data=f'{USER_MENU_PREFIX}ask:img'),
         types.InlineKeyboardButton(text='🎵 Найти музыку', callback_data=f'{USER_MENU_PREFIX}ask:song'),
@@ -82,10 +84,10 @@ def _group_menu_content(bot_username: str | None) -> tuple[str, types.InlineKeyb
             text='⚔️ Открыть RAID в личке бота',
             url=f'https://t.me/{bot_username}?start=raid',
         )])
-    rows.append([types.InlineKeyboardButton(
-        text='🏆 Общий топ RAID',
-        callback_data='raid_top:1',
-    )])
+    rows.append([
+        types.InlineKeyboardButton(text='🏆 Общий топ RAID', callback_data='raid_top:1'),
+        types.InlineKeyboardButton(text='📱 Android APK', callback_data=RAID_APK_DOWNLOAD_CB),
+    ])
     return text, types.InlineKeyboardMarkup(inline_keyboard=rows)
 
 
