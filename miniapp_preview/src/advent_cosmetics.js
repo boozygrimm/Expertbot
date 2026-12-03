@@ -187,7 +187,7 @@ export const ADVENT_RU = Object.freeze({
   wardrobeEquipped: 'Надето',
   wardrobeEquip: 'Надеть',
   wardrobeLockedDay: 'День {day}',
-  wardrobeLockedEvent: 'Награда ивента',
+  wardrobeLockedEvent: 'Ивент: Ёлка',
   rewardPopupTitle: 'Подарок дня #{day}',
   rewardPopupEquip: 'Надеть сразу',
   rewardPopupOk: 'Отлично!',

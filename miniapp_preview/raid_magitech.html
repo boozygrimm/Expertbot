@@ -56,6 +56,7 @@
 
     <div class="picker-main" id="class-picker-main">
     <canvas id="garage-snow-canvas" class="garage-snow-canvas" aria-hidden="true" hidden></canvas>
+    <div class="garage-tree-overlay" id="garage-tree-overlay" aria-hidden="true" hidden></div>
     <div class="raid-section-kicker"><span>01 / ПОДГОТОВКА</span><span>ОТКРЫТАЯ БЕТА · ОБЛАКО</span></div>
     <h3 class="picker-title" id="picker-title" tabindex="-1"><em>Гараж</em></h3>
     <p class="build-label">Сборка __RAID_BUILD__</p>
@@ -165,6 +166,7 @@
     <p class="save-note" id="picker-updates-status" role="status" aria-live="polite" hidden></p>
     <p class="save-note" id="picker-history-status" role="status" aria-live="polite" hidden></p>
     <div class="garage-beer-notice" id="garage-beer-notice" role="status" aria-live="polite" hidden></div>
+    <div class="garage-seasonal-banner" id="garage-seasonal-banner" role="region" aria-label="Сезонное событие" hidden></div>
     <div class="picker-grid" id="picker-grid"></div>
     <p class="picker-foot">Мех «Авантюрист» доступен сразу, остальные открываются за трофеи. Игра в открытой бете — весь твой прогресс, достижения и рекорды сохраняются в облаке.</p>
     </div>
@@ -514,11 +516,12 @@
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="98"><b>Живой след от пальца в бою и новый слот косметики!</b> При ведении цепочки по полю за пальцем теперь тянется плавный световой шлейф с белым ядром и искорками на каждой подхваченной плитке (60 FPS на Canvas, нулевая нагрузка в простое). В <b>Настройках</b> (Гараж, быстрые настройки и пауза) появился тумблер <b>«След от пальца»</b>, а во вкладке <b>«Облик»</b> — новый раздел <b>«След от пальца в бою»</b> с 6 стилями будущих ивентов (включая <b>🎇 Бенгальский огонёк</b> и <b>⚡ Неоновый клинок</b>) и облачной синхронизацией.</li>
+        <li data-release="99"><b>Новогодняя ёлка в ангаре, 7-дневный ивент с Дедом и Печеньки судьбы!</b> Выбей с первого особого врага или босса <b>странный артефакт</b> и спроси про него у Деда в Гараже — после следующего захода между мостиками вырастет гигантская магитех-ёлка с живой гирляндой! Выбивай <b>20 игрушек из 4 локаций</b> (Дед с пилотами сами развешивают их на ветках), выполняй 7-дневные задания и открывай все <b>6 следов от пальца</b> и Звезду на макушку, а заодно разламывай <b>рунные печеньки судьбы</b> с предсказаниями. Весь прогресс синхронизируется с облаком.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="98"><b>Живой след от пальца в бою и новый слот косметики!</b> При ведении цепочки по полю за пальцем теперь тянется плавный световой шлейф с белым ядром и искорками на каждой подхваченной плитке (60 FPS на Canvas, нулевая нагрузка в простое). В <b>Настройках</b> (Гараж, быстрые настройки и пауза) появился тумблер <b>«След от пальца»</b>, а во вкладке <b>«Облик»</b> — новый раздел <b>«След от пальца в бою»</b> с 6 стилями будущих ивентов (включая <b>🎇 Бенгальский огонёк</b> и <b>⚡ Неоновый клинок</b>) и облачной синхронизацией.</li>
           <li data-release="97"><b>Исправлена блокировка интерфейса в Адвенте при открытии с экрана окончания забега!</b> Если открыть <b>Зимний Адвент</b> прямо с экрана окончания Контракта дня, нажатия на <b>«Забрать подарок дня»</b>, вкладки, кнопки закрытия и Стазис-капсулу больше не перехватываются фоновым экраном завершения забега — награда забирается мгновенно.</li>
           <li data-release="96"><b>Исправлена синхронизация сейвов между Telegram Mini App и Android APK!</b> Устранена гонка запуска из релиза #89, из-за которой в Telegram Mini App до загрузки SDK успевала сработать гостевая сессия и блокировала начальную загрузку Telegram-сейвов. Также добавлены немедленная выгрузка сохранения при сворачивании Telegram Mini App (<code>deactivated</code>) и при нажатии кнопки выхода в Android APK (с ожиданием до 450 мс до закрытия), а выход из боя в Гараж теперь всегда обменивается свежими сохранениями с облаком.</li>
           <li data-release="95"><b>Устранены подвисания во время боя!</b> Фоновая облачная синхронизация больше не запускает тяжёлый разбор истории и обновление косметики прямо посреди хода или падения орбов — она ждёт паузы между ходами и синхронизирует только текущий режим. Также добавлен страховочный таймер завершения анимаций орбов (доска больше не «замирает» при пропущенном событии WebView), отложен сброс истории ачивок с середины анимации на конец хода, добавлен кэш проверки истории и убраны лишние пересчёты раскладки поля и HUD на каждом ходу.</li>
@@ -1019,6 +1022,25 @@
     <div class="advent-body" id="advent-body"></div>
   </div>
 </div>
+
+<!-- seasonal hangar installation, 7-day event & fortune cookies (#99) -->
+<div class="seasonal-modal" id="seasonal-modal" role="dialog" aria-modal="true" aria-labelledby="seasonal-modal-title" hidden>
+  <div class="seasonal-card">
+    <header class="seasonal-header">
+      <h3 id="seasonal-modal-title">Ёлка в ангаре</h3>
+      <button type="button" class="advent-close" id="seasonal-close" aria-label="Закрыть окно события">
+        <svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <div class="seasonal-tabs" id="seasonal-tabs" role="tablist" hidden>
+      <button type="button" class="seasonal-tab is-active" data-seasonal-tab="tree" role="tab" aria-selected="true">🎄 Ёлка</button>
+      <button type="button" class="seasonal-tab" data-seasonal-tab="quests" role="tab" aria-selected="false">📋 Задания (7 дн.)</button>
+      <button type="button" class="seasonal-tab" data-seasonal-tab="fortunes" role="tab" aria-selected="false">🥠 Печеньки</button>
+    </div>
+    <div class="seasonal-body" id="seasonal-body"></div>
+  </div>
+</div>
+<div class="seasonal-combat-toast" id="seasonal-combat-toast" role="status" aria-live="polite" hidden></div>
 
 <script>
 /*__SCRIPT__*/

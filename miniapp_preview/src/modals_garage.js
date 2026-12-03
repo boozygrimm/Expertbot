@@ -12,6 +12,7 @@ import { damageHero, damageHeroWithHaptics, resolveChain } from './turn_resoluti
 import { GAME_SETTINGS, UPDATES_OPEN, bindReadOnlyDismiss, closeBeginnerGuide, closeGameSettings, closeUpdateNotice, openBeginnerGuide, positionGameSettings } from './init_onboarding.js';
 import { STORY_CAPSULE_OPEN, STORY_INTRO_OPEN, STORY_JOURNAL_OPEN, closeCapsuleReveal, closeStoryIntro, closeStoryJournal, getGameoverStoryRemark, maybeShowCapsuleReveal, maybeShowStoryIntro, noteRunFinishedStory, queueCapsuleReveal, renderGarageComms, setStoryEvent } from './story_lore.js';
 import { buildGameoverDailyCard, closeAdventModal, isAdventModalOpen, onDailyRunFinished, stopGarageSnow, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
+import { closeSeasonalModal, isSeasonalModalOpen, onSeasonalGarageEntered } from './seasonal_event.js';
 // --- modals ---------------------------------------------------------------
 export function resetModalScroll() {
   const card = qs('#modal .modal-card'), body = el('modal-body');
@@ -227,7 +228,7 @@ export function finishedRunView() {
     && !UPDATES_OPEN && !HISTORY_OPEN && !NEW_RUN_REQUEST && !TELEGRAM_EXIT
     && ![
       'menu-modal', 'help-modal', 'modes-help-modal',
-      'advent-modal', 'story-intro-modal', 'story-capsule-modal', 'story-journal-modal',
+      'advent-modal', 'seasonal-modal', 'story-intro-modal', 'story-capsule-modal', 'story-journal-modal',
       'feedback-modal', 'callsign-modal', 'reset-profile-modal',
     ].some(telegramLayer);
 }
@@ -2466,6 +2467,7 @@ export function showClassPicker() {
   renderGarageBeerNotice();
   updateAdventGarageBadge();
   syncGarageSnow();
+  onSeasonalGarageEntered({ showSurprisePopup: true });
   maybeShowCapsuleReveal();
   maybeShowStoryIntro();
   return true;
@@ -2574,7 +2576,7 @@ export function syncTelegramChrome() {
   const live = !!S && !S.over;
   // Back belongs to nested views only. At the board/reward root Telegram
   // must keep its native Close control, not trap the user in a menu loop.
-  const back = UPDATES_OPEN || isAdventModalOpen() || !!GAME_SETTINGS || HISTORY_OPEN || !!RETUNE_DRAFT || !!classEditor || pickerOpen && live
+  const back = UPDATES_OPEN || isAdventModalOpen() || isSeasonalModalOpen() || !!GAME_SETTINGS || HISTORY_OPEN || !!RETUNE_DRAFT || !!classEditor || pickerOpen && live
     || ['help-modal', 'beginner-guide', 'restart-modal', 'menu-modal', 'exit-modal'].some(telegramLayer)
     || isReadOnlyModal(S?.pendingModal) || finishedRunView();
   if (back !== TELEGRAM_BACK) { telegramCall(TELEGRAM_APP.BackButton, back ? 'show' : 'hide'); TELEGRAM_BACK = back; }
@@ -2623,6 +2625,7 @@ export function requestTelegramClose(discard = false) {
 export function telegramBack() {
   // A read-only notice has no gesture/reward to cancel underneath it.
   if (UPDATES_OPEN) { closeUpdateNotice(); return; }
+  if (isSeasonalModalOpen()) { closeSeasonalModal(); return; }
   if (isAdventModalOpen()) { closeAdventModal(); return; }
   if (STORY_JOURNAL_OPEN) { closeStoryJournal(); return; }
   if (STORY_CAPSULE_OPEN) { closeCapsuleReveal(); return; }
@@ -2647,6 +2650,7 @@ export function handleAndroidBack() {
   if (isCallsignModalOpen()) { closeCallsignModal(); return true; }
   if (isResetProfileModalOpen()) { closeResetProfileModal(); return true; }
   if (isFeedbackModalOpen()) { closeFeedbackModal(); return true; }
+  if (isSeasonalModalOpen()) { closeSeasonalModal(); return true; }
   if (isAdventModalOpen()) { closeAdventModal(); return true; }
   if (UPDATES_OPEN || STORY_JOURNAL_OPEN || STORY_CAPSULE_OPEN || STORY_INTRO_OPEN
       || GAME_SETTINGS || RETUNE_DRAFT

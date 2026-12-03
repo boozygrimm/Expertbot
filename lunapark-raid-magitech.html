@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#091c1c">
-<meta name="raid-build" content="09a76269a3d9">
+<meta name="raid-build" content="64c36331fc18">
 <title>RAID · Магия стали</title>
 <style>
 /* RAID standalone visual fork. Classical flow first; independent skin below. */
@@ -894,14 +894,15 @@ html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
   --gold: #dfc38d; --gold-2: #a78e5c; --amber: #c9a665;
   --teal: #83ddc2; --ink: #edf0dc; --muted: #9baea5; --line: #344e47;
   --raid-accent: #8cdbc1;
-  --raid-scene-earth: url('miniapp_preview/assets/raid_magitech_earth.webp?v=09a76269a3d9');
-  --raid-scene-fire: url('miniapp_preview/assets/raid_magitech_fire.webp?v=09a76269a3d9');
-  --raid-scene-air: url('miniapp_preview/assets/raid_magitech_air.webp?v=09a76269a3d9');
-  --raid-scene-water: url('miniapp_preview/assets/raid_magitech_water.webp?v=09a76269a3d9');
-  --raid-garage-background: url('miniapp_preview/assets/mech_garage_bg.webp?v=09a76269a3d9');
-  --raid-launch-texture: url('miniapp_preview/assets/raid_launch_texture.webp?v=09a76269a3d9');
-  --raid-round-button-texture: url('miniapp_preview/assets/raid_round_button_texture.webp?v=09a76269a3d9');
-  --raid-continue-texture: url('miniapp_preview/assets/raid_continue_texture.webp?v=09a76269a3d9');
+  --raid-scene-earth: url('miniapp_preview/assets/raid_magitech_earth.webp?v=64c36331fc18');
+  --raid-scene-fire: url('miniapp_preview/assets/raid_magitech_fire.webp?v=64c36331fc18');
+  --raid-scene-air: url('miniapp_preview/assets/raid_magitech_air.webp?v=64c36331fc18');
+  --raid-scene-water: url('miniapp_preview/assets/raid_magitech_water.webp?v=64c36331fc18');
+  --raid-garage-background: url('miniapp_preview/assets/mech_garage_bg.webp?v=64c36331fc18');
+  --raid-garage-tree-background: url('miniapp_preview/assets/mech_garage_tree_bg.webp?v=64c36331fc18');
+  --raid-launch-texture: url('miniapp_preview/assets/raid_launch_texture.webp?v=64c36331fc18');
+  --raid-round-button-texture: url('miniapp_preview/assets/raid_round_button_texture.webp?v=64c36331fc18');
+  --raid-continue-texture: url('miniapp_preview/assets/raid_continue_texture.webp?v=64c36331fc18');
   --raid-scene: var(--raid-scene-earth);
   --raid-view-height: var(--raid-tg-visible-height, 100dvh);
 }
@@ -1980,6 +1981,7 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .class-picker:not(.region-mode-open) .picker-main > .picker-foot { display:none !important; }
 .class-picker:not(.region-mode-open) .picker-main > .picker-title { order:1; flex:none; min-height:44px; display:flex; align-items:center; margin:0; padding:0 156px 0 3px; text-align:left; color:#f1e7c7; font:400 clamp(27px,7vw,36px)/1.06 Georgia,serif; text-shadow:0 2px 16px #000d; }
 .class-picker:not(.region-mode-open) .picker-main > #garage-comms-bar { order:2; margin:0; }
+.class-picker:not(.region-mode-open) .picker-main > #garage-seasonal-banner { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > .telegram-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-profile-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status:not([data-save-alert="1"]) { display:none !important; }
@@ -8732,6 +8734,552 @@ html[data-beer-frame="beer_bronze"] .hud-mech-btn::after {
   border-color: #e99a5e;
 }
 
+/* #99: Seasonal hangar tree installation, 7-day event & fortune cookies */
+html[data-raid-tree="active"] {
+  --raid-garage-background: var(--raid-garage-tree-background);
+}
+.garage-tree-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+.hangar-tree-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+@keyframes tree-garland-twinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.96; }
+}
+@keyframes tree-crown-pulse {
+  0%, 100% { opacity: 0.78; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+.tree-garland-dot {
+  animation: tree-garland-twinkle 2.6s ease-in-out infinite;
+}
+.tree-garland-dot.is-bright {
+  animation-duration: 1.7s;
+}
+.tree-crown-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tree-crown-pulse 2.4s ease-in-out infinite;
+}
+.tree-ornament-node.is-interactive {
+  cursor: pointer;
+}
+html[data-raid-animations="off"] .tree-garland-dot,
+html[data-raid-animations="off"] .tree-crown-star {
+  animation: none !important;
+}
+.garage-seasonal-banner {
+  margin: 0 0 8px;
+  position: relative;
+  z-index: 2;
+}
+.garage-seasonal-banner .gsb-btn,
+.garage-seasonal-banner .gsb-static {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(126, 232, 180, 0.52);
+  background: linear-gradient(135deg, rgba(16, 54, 42, 0.92), rgba(14, 30, 34, 0.94));
+  color: #e6fff3;
+  text-align: left;
+  cursor: pointer;
+}
+.garage-seasonal-banner.is-artifact .gsb-btn {
+  border-color: rgba(255, 214, 102, 0.78);
+  background: linear-gradient(135deg, rgba(72, 46, 16, 0.94), rgba(32, 20, 12, 0.96));
+  color: #fff3c4;
+}
+.garage-seasonal-banner.is-pending .gsb-static {
+  cursor: default;
+  border-color: rgba(116, 214, 240, 0.5);
+  background: linear-gradient(135deg, rgba(18, 42, 54, 0.92), rgba(14, 24, 34, 0.94));
+}
+.gsb-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gsb-sub {
+  font-size: 11px;
+  opacity: 0.86;
+  line-height: 1.25;
+}
+.gsb-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffcf4d;
+  display: inline-block;
+}
+.gsb-dot.inline {
+  margin-left: 5px;
+  vertical-align: middle;
+}
+.seasonal-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(5, 11, 16, 0.84);
+}
+.seasonal-card {
+  width: min(440px, 100%);
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: 1px solid rgba(140, 219, 193, 0.36);
+  background: linear-gradient(180deg, #102028, #0b141a);
+  color: #e8f5f0;
+  overflow: hidden;
+}
+.seasonal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.seasonal-header h3 {
+  margin: 0;
+  font-size: 16px;
+  color: #ffe39e;
+}
+.seasonal-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, 0.22);
+}
+.seasonal-tab {
+  padding: 7px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(20, 36, 44, 0.72);
+  color: #cfe4dc;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.seasonal-tab.is-active {
+  border-color: rgba(255, 215, 112, 0.7);
+  background: linear-gradient(135deg, rgba(64, 52, 22, 0.92), rgba(28, 46, 38, 0.94));
+  color: #fff2c2;
+}
+.seasonal-pill {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #f5b942;
+  color: #181208;
+  font-size: 10px;
+  font-weight: 800;
+}
+.seasonal-body {
+  padding: 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.seasonal-story-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.seasonal-story-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.seasonal-ded-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #e7be6a;
+  flex: 0 0 auto;
+}
+.seasonal-story-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.seasonal-artifact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #ffd54f;
+  background: rgba(0, 0, 0, 0.32);
+  font-size: 11.5px;
+  width: fit-content;
+}
+.seasonal-story-lines p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.42;
+  color: #e6f2ed;
+}
+.seasonal-story-actions {
+  display: flex;
+  gap: 8px;
+}
+.seasonal-primary-btn {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 214, 102, 0.72);
+  background: linear-gradient(135deg, #c6862e, #8f5718);
+  color: #fff9e6;
+  font-weight: 700;
+  cursor: pointer;
+}
+.seasonal-primary-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.seasonal-ghost-btn {
+  padding: 10px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #d6e7e0;
+  cursor: pointer;
+}
+.tree-viewer-scene {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 9 / 13;
+  max-height: 360px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(140, 219, 193, 0.34);
+  background-color: #081217;
+  background-image: var(--raid-garage-tree-background);
+  background-size: cover;
+  background-position: center;
+}
+.tree-progress-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.tree-star-state {
+  font-size: 11.5px;
+  color: #9ec0b6;
+}
+.tree-star-state.is-lit {
+  color: #ffe07d;
+  font-weight: 700;
+}
+.tree-inspect-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 8px;
+}
+.tree-inspect-glyph {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex: 0 0 auto;
+}
+.tree-inspect-card small {
+  display: block;
+  font-size: 11px;
+  opacity: 0.8;
+}
+.tree-regions-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.24);
+  margin-bottom: 8px;
+}
+.tree-regions-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #cde8de;
+}
+.tree-reg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.tree-reg-dots {
+  display: flex;
+  gap: 5px;
+}
+.tree-reg-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+.tree-keep-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+.tree-intro-note, .seasonal-tab-intro, .tree-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: #a9c7be;
+}
+.seasonal-quest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.seasonal-quest-card {
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+}
+.seasonal-quest-card.is-ready {
+  border-color: rgba(255, 214, 102, 0.72);
+  background: rgba(88, 64, 20, 0.28);
+}
+.seasonal-quest-card.is-claimed {
+  opacity: 0.78;
+}
+.sq-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.sq-day {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(140, 219, 193, 0.16);
+  color: #9be8cd;
+}
+.sq-title {
+  font-size: 12.5px;
+  flex: 1;
+}
+.sq-prog {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe082;
+}
+.sq-desc {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  color: #c2dad2;
+}
+.sq-bar {
+  height: 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.sq-bar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #6ee7ff, #ffd54f);
+}
+.sq-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+}
+.sq-reward {
+  color: #ffe39e;
+}
+.sq-btn {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 214, 102, 0.7);
+  background: #b57622;
+  color: #fff9e6;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sq-btn.is-equip {
+  background: rgba(42, 118, 92, 0.85);
+  border-color: rgba(126, 232, 180, 0.65);
+}
+.sq-done { color: #82e8b4; font-weight: 700; }
+.sq-lock { color: #90aba2; }
+.seasonal-milestones {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.sm-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: #cde8de;
+}
+.sm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.sm-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #d6ebe3;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.sm-chip.is-ready {
+  border-color: #ffd54f;
+  background: rgba(120, 84, 20, 0.35);
+}
+.sm-chip.is-claimed {
+  border-color: rgba(126, 232, 180, 0.45);
+  opacity: 0.72;
+}
+.sf-stats {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffe39e;
+}
+.sf-fresh-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 214, 102, 0.65);
+  background: rgba(94, 64, 18, 0.32);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.sf-fresh-card p { margin: 0; }
+.sf-filter-row {
+  display: flex;
+  gap: 6px;
+}
+.sf-filter-btn {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cde3db;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.sf-filter-btn.is-active {
+  border-color: #ffd54f;
+  color: #fff2c2;
+  background: rgba(94, 64, 18, 0.34);
+}
+.sf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sf-quote-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  line-height: 1.38;
+}
+.sf-quote-row p { margin: 0; flex: 1; }
+.sf-fav-btn {
+  border: none;
+  background: transparent;
+  color: #93aba3;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.sf-fav-btn.is-fav { color: #ffd54f; }
+.sf-empty {
+  margin: 6px 0;
+  font-size: 12px;
+  color: #9bb8ae;
+  text-align: center;
+}
+.seasonal-combat-toast {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top, 12px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 98;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 214, 102, 0.78);
+  background: rgba(16, 36, 30, 0.95);
+  color: #fff3c4;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */
+[hidden] { display: none !important; }
+
 /* --- #87: Vivid tiles mode (60fps Android safe: baked vivid WebP art + larger clean icons, zero CSS filters on Android) --- */
 html[data-raid-vivid="on"] .raid-orb[data-type="shield"] > .orb-core {
   inset: 5% 4%;
@@ -8756,25 +9304,22 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
   opacity: .84;
 }
 
-/* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */
-[hidden] { display: none !important; }
-
 </style>
 </head>
 <body>
-<audio id="raid-intro-music" src="miniapp_preview/intro_music.mp3?v=09a76269a3d9" preload="none" loop data-winter-src="miniapp_preview/assets/Christmas_theme.mp3?v=09a76269a3d9" aria-hidden="true"></audio>
-<audio id="raid-sword-taken" src="miniapp_preview/assets/swordtaken.mp3?v=09a76269a3d9" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-sword-blade" src="miniapp_preview/assets/swordblade.mp3?v=09a76269a3d9" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-coin-taken" src="miniapp_preview/assets/cointaken.mp3?v=09a76269a3d9" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-coin-drop" src="miniapp_preview/assets/coinsdrop.mp3?v=09a76269a3d9" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-bottle-clink" src="miniapp_preview/assets/clinkbottle.mp3?v=09a76269a3d9" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-bottle-open" src="miniapp_preview/assets/openbottle.mp3?v=09a76269a3d9" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shield-first" src="miniapp_preview/assets/firstshield.mp3?v=09a76269a3d9" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shield-collect" src="miniapp_preview/assets/sborshield.mp3?v=09a76269a3d9" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-check" src="miniapp_preview/assets/check.mp3?v=09a76269a3d9" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shop-open" src="miniapp_preview/assets/shopopen.mp3?v=09a76269a3d9" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-level-up" src="miniapp_preview/assets/levelup.mp3?v=09a76269a3d9" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-upgrade" src="miniapp_preview/assets/upgrade.mp3?v=09a76269a3d9" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-intro-music" src="miniapp_preview/intro_music.mp3?v=64c36331fc18" preload="none" loop data-winter-src="miniapp_preview/assets/Christmas_theme.mp3?v=64c36331fc18" aria-hidden="true"></audio>
+<audio id="raid-sword-taken" src="miniapp_preview/assets/swordtaken.mp3?v=64c36331fc18" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-sword-blade" src="miniapp_preview/assets/swordblade.mp3?v=64c36331fc18" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-coin-taken" src="miniapp_preview/assets/cointaken.mp3?v=64c36331fc18" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-coin-drop" src="miniapp_preview/assets/coinsdrop.mp3?v=64c36331fc18" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-bottle-clink" src="miniapp_preview/assets/clinkbottle.mp3?v=64c36331fc18" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-bottle-open" src="miniapp_preview/assets/openbottle.mp3?v=64c36331fc18" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shield-first" src="miniapp_preview/assets/firstshield.mp3?v=64c36331fc18" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shield-collect" src="miniapp_preview/assets/sborshield.mp3?v=64c36331fc18" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-check" src="miniapp_preview/assets/check.mp3?v=64c36331fc18" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shop-open" src="miniapp_preview/assets/shopopen.mp3?v=64c36331fc18" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-level-up" src="miniapp_preview/assets/levelup.mp3?v=64c36331fc18" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-upgrade" src="miniapp_preview/assets/upgrade.mp3?v=64c36331fc18" preload="metadata" aria-hidden="true"></audio>
 <!-- class picker (стартовый экран) -->
 <div class="class-picker show" id="class-picker" role="dialog" aria-modal="true" aria-label="Подготовка к рейду">
   <button class="raid-lang-toggle" id="raid-lang-toggle" type="button" data-lang="ru" aria-label="Язык: Русский. Переключить на EN" title="Язык: RU (нажми для смены)">
@@ -8807,9 +9352,10 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
 
     <div class="picker-main" id="class-picker-main">
     <canvas id="garage-snow-canvas" class="garage-snow-canvas" aria-hidden="true" hidden></canvas>
+    <div class="garage-tree-overlay" id="garage-tree-overlay" aria-hidden="true" hidden></div>
     <div class="raid-section-kicker"><span>01 / ПОДГОТОВКА</span><span>ОТКРЫТАЯ БЕТА · ОБЛАКО</span></div>
     <h3 class="picker-title" id="picker-title" tabindex="-1"><em>Гараж</em></h3>
-    <p class="build-label">Сборка 09a76269a3d9</p>
+    <p class="build-label">Сборка 64c36331fc18</p>
     <p class="telegram-status" id="picker-telegram-status" role="status" aria-live="polite" hidden></p>
     <p class="save-note" id="picker-profile-status" role="status" aria-live="polite" hidden></p>
     <p class="picker-hint">Мех задаёт специализацию, пары пассив/изъян и пул модулей. Пилот сохраняет особенность и смертного врага.</p>
@@ -8916,6 +9462,7 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
     <p class="save-note" id="picker-updates-status" role="status" aria-live="polite" hidden></p>
     <p class="save-note" id="picker-history-status" role="status" aria-live="polite" hidden></p>
     <div class="garage-beer-notice" id="garage-beer-notice" role="status" aria-live="polite" hidden></div>
+    <div class="garage-seasonal-banner" id="garage-seasonal-banner" role="region" aria-label="Сезонное событие" hidden></div>
     <div class="picker-grid" id="picker-grid"></div>
     <p class="picker-foot">Мех «Авантюрист» доступен сразу, остальные открываются за трофеи. Игра в открытой бете — весь твой прогресс, достижения и рекорды сохраняются в облаке.</p>
     </div>
@@ -9242,7 +9789,7 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
         <div class="menu-info-body">
           <p class="raid-theme-hint">Локация закреплена при старте — не меняется до конца этого рейда. Другое место выбирается в «Гараже» перед новым забегом.</p>
           <p class="raid-combat-note" data-raid-combat-note>Классический бой · локация задаёт атмосферу и облик врагов.</p>
-          <p class="build-label">Сборка 09a76269a3d9</p>
+          <p class="build-label">Сборка 64c36331fc18</p>
           <p class="telegram-status" id="menu-telegram-status" role="status" aria-live="polite" hidden></p>
           <p class="save-note" id="menu-profile-status" role="status" aria-live="polite" hidden></p>
           <p class="save-note" id="menu-save-status" role="status" aria-live="polite"></p>
@@ -9260,16 +9807,17 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
     <header class="updates-heading">
       <p class="raid-eyebrow">ДЛЯ ТЕСТЕРОВ</p>
       <h3 id="updates-title" tabindex="-1">Что нового в RAID</h3>
-      <p class="build-label" id="updates-build">Сборка 09a76269a3d9</p>
+      <p class="build-label" id="updates-build">Сборка 64c36331fc18</p>
     </header>
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="98"><b>Живой след от пальца в бою и новый слот косметики!</b> При ведении цепочки по полю за пальцем теперь тянется плавный световой шлейф с белым ядром и искорками на каждой подхваченной плитке (60 FPS на Canvas, нулевая нагрузка в простое). В <b>Настройках</b> (Гараж, быстрые настройки и пауза) появился тумблер <b>«След от пальца»</b>, а во вкладке <b>«Облик»</b> — новый раздел <b>«След от пальца в бою»</b> с 6 стилями будущих ивентов (включая <b>🎇 Бенгальский огонёк</b> и <b>⚡ Неоновый клинок</b>) и облачной синхронизацией.</li>
+        <li data-release="99"><b>Новогодняя ёлка в ангаре, 7-дневный ивент с Дедом и Печеньки судьбы!</b> Выбей с первого особого врага или босса <b>странный артефакт</b> и спроси про него у Деда в Гараже — после следующего захода между мостиками вырастет гигантская магитех-ёлка с живой гирляндой! Выбивай <b>20 игрушек из 4 локаций</b> (Дед с пилотами сами развешивают их на ветках), выполняй 7-дневные задания и открывай все <b>6 следов от пальца</b> и Звезду на макушку, а заодно разламывай <b>рунные печеньки судьбы</b> с предсказаниями. Весь прогресс синхронизируется с облаком.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <ul class="updates-archive-previous">
+          <li data-release="98"><b>Живой след от пальца в бою и новый слот косметики!</b> При ведении цепочки по полю за пальцем теперь тянется плавный световой шлейф с белым ядром и искорками на каждой подхваченной плитке (60 FPS на Canvas, нулевая нагрузка в простое). В <b>Настройках</b> (Гараж, быстрые настройки и пауза) появился тумблер <b>«След от пальца»</b>, а во вкладке <b>«Облик»</b> — новый раздел <b>«След от пальца в бою»</b> с 6 стилями будущих ивентов (включая <b>🎇 Бенгальский огонёк</b> и <b>⚡ Неоновый клинок</b>) и облачной синхронизацией.</li>
           <li data-release="97"><b>Исправлена блокировка интерфейса в Адвенте при открытии с экрана окончания забега!</b> Если открыть <b>Зимний Адвент</b> прямо с экрана окончания Контракта дня, нажатия на <b>«Забрать подарок дня»</b>, вкладки, кнопки закрытия и Стазис-капсулу больше не перехватываются фоновым экраном завершения забега — награда забирается мгновенно.</li>
           <li data-release="96"><b>Исправлена синхронизация сейвов между Telegram Mini App и Android APK!</b> Устранена гонка запуска из релиза #89, из-за которой в Telegram Mini App до загрузки SDK успевала сработать гостевая сессия и блокировала начальную загрузку Telegram-сейвов. Также добавлены немедленная выгрузка сохранения при сворачивании Telegram Mini App (<code>deactivated</code>) и при нажатии кнопки выхода в Android APK (с ожиданием до 450 мс до закрытия), а выход из боя в Гараж теперь всегда обменивается свежими сохранениями с облаком.</li>
           <li data-release="95"><b>Устранены подвисания во время боя!</b> Фоновая облачная синхронизация больше не запускает тяжёлый разбор истории и обновление косметики прямо посреди хода или падения орбов — она ждёт паузы между ходами и синхронизирует только текущий режим. Также добавлен страховочный таймер завершения анимаций орбов (доска больше не «замирает» при пропущенном событии WebView), отложен сброс истории ачивок с середины анимации на конец хода, добавлен кэш проверки истории и убраны лишние пересчёты раскладки поля и HUD на каждом ходу.</li>
@@ -9616,7 +10164,7 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
       <li>Мех задаёт класс: специализацию, пары пассив/изъян, пул модулей и уникальное умение. Пилот задаёт особенность и смертного врага. Трофеи открывают мех или повышают его уровень до 10. Первая пара фиксирована, следующие — на уровнях меха 3/7/9; замены модулей — 2 × floor(уровень меха / 2), первый уникальный фиксирован. Независимый выбор пилота — с уровня меха 5: Наёмник всегда доступен, другие родные пилоты — при уровне меха-донора 5. Чужой уникальный модуль — от донора уровня 10. Авантюрист всегда с Наёмником, без пар и с общим открытым пулом.</li>
       <li>42 навыка и 31 особый тип врагов сохраняют свои уникальные механики. Под портретом показаны числа: атака · броня · HP; число сверху — отсчёт способности. Тап по особому врагу или боссу показывает текущие параметры и способности. Руна собирает обычных врагов внутри контура без проверки HP/защиты и не считает это прямыми убийствами.</li>
       <li>Свиток при покупке разово применяет навык, не занимая слот. Автосохранение запоминает каждый из трёх режимов отдельно: кнопка «Продолжить» восстанавливает локацию, доску, героя, предложения и отметки наград.</li>
-      <li>Запуск игры из бота — команда <code>/raid</code>, общий рейтинг игроков — <code>/raid_top</code>. «Закрыть Mini App» сохраняет текущий рейд, а не заканчивает его. Сборка 09a76269a3d9.</li>
+      <li>Запуск игры из бота — команда <code>/raid</code>, общий рейтинг игроков — <code>/raid_top</code>. «Закрыть Mini App» сохраняет текущий рейд, а не заканчивает его. Сборка 64c36331fc18.</li>
     </ul>
     </div>
     <button class="btn" id="help-close" type="button">Понятно</button>
@@ -9771,9 +10319,28 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
   </div>
 </div>
 
+<!-- seasonal hangar installation, 7-day event & fortune cookies (#99) -->
+<div class="seasonal-modal" id="seasonal-modal" role="dialog" aria-modal="true" aria-labelledby="seasonal-modal-title" hidden>
+  <div class="seasonal-card">
+    <header class="seasonal-header">
+      <h3 id="seasonal-modal-title">Ёлка в ангаре</h3>
+      <button type="button" class="advent-close" id="seasonal-close" aria-label="Закрыть окно события">
+        <svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <div class="seasonal-tabs" id="seasonal-tabs" role="tablist" hidden>
+      <button type="button" class="seasonal-tab is-active" data-seasonal-tab="tree" role="tab" aria-selected="true">🎄 Ёлка</button>
+      <button type="button" class="seasonal-tab" data-seasonal-tab="quests" role="tab" aria-selected="false">📋 Задания (7 дн.)</button>
+      <button type="button" class="seasonal-tab" data-seasonal-tab="fortunes" role="tab" aria-selected="false">🥠 Печеньки</button>
+    </div>
+    <div class="seasonal-body" id="seasonal-body"></div>
+  </div>
+</div>
+<div class="seasonal-combat-toast" id="seasonal-combat-toast" role="status" aria-live="polite" hidden></div>
+
 <script>
 window.RAID_MONSTER_CATALOG = {"expected_types":[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],"ready_types":[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],"complete":true,"note":"All 31 unique special silhouettes (types 2-32) prepared in four elemental-v1 palettes; Lich32 now has its own portrait. Original crops, previous special artwork and mechanics preserved. Art catalogue coverage complete; not a claim of final visual acceptance or full original-game parity."};
-window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_spark.webp?v=09a76269a3d9","fire_crab":"miniapp_preview/assets/monsters/fire_crab.webp?v=09a76269a3d9","fire_demon":"miniapp_preview/assets/monsters/fire_demon.webp?v=09a76269a3d9","fire_dragon":"miniapp_preview/assets/monsters/fire_dragon.webp?v=09a76269a3d9","air_spirit":"miniapp_preview/assets/monsters/air_spirit.webp?v=09a76269a3d9","air_storm":"miniapp_preview/assets/monsters/air_storm.webp?v=09a76269a3d9","air_griffin":"miniapp_preview/assets/monsters/air_griffin.webp?v=09a76269a3d9","air_dragon":"miniapp_preview/assets/monsters/air_dragon.webp?v=09a76269a3d9","earth_golem":"miniapp_preview/assets/monsters/earth_golem.webp?v=09a76269a3d9","earth_ent":"miniapp_preview/assets/monsters/earth_ent.webp?v=09a76269a3d9","earth_worm":"miniapp_preview/assets/monsters/earth_worm.webp?v=09a76269a3d9","earth_crystal":"miniapp_preview/assets/monsters/earth_crystal.webp?v=09a76269a3d9","water_elemental":"miniapp_preview/assets/monsters/water_elemental.webp?v=09a76269a3d9","water_octopus":"miniapp_preview/assets/monsters/water_octopus.webp?v=09a76269a3d9","water_angler":"miniapp_preview/assets/monsters/water_angler.webp?v=09a76269a3d9","water_dragon":"miniapp_preview/assets/monsters/water_dragon.webp?v=09a76269a3d9","fire_special_02":"miniapp_preview/assets/monsters/fire_special_02.webp?v=09a76269a3d9","air_special_02":"miniapp_preview/assets/monsters/air_special_02.webp?v=09a76269a3d9","earth_special_02":"miniapp_preview/assets/monsters/earth_special_02.webp?v=09a76269a3d9","water_special_02":"miniapp_preview/assets/monsters/water_special_02.webp?v=09a76269a3d9","fire_special_03":"miniapp_preview/assets/monsters/fire_special_03.webp?v=09a76269a3d9","air_special_03":"miniapp_preview/assets/monsters/air_special_03.webp?v=09a76269a3d9","earth_special_03":"miniapp_preview/assets/monsters/earth_special_03.webp?v=09a76269a3d9","water_special_03":"miniapp_preview/assets/monsters/water_special_03.webp?v=09a76269a3d9","fire_special_04":"miniapp_preview/assets/monsters/fire_special_04.webp?v=09a76269a3d9","air_special_04":"miniapp_preview/assets/monsters/air_special_04.webp?v=09a76269a3d9","earth_special_04":"miniapp_preview/assets/monsters/earth_special_04.webp?v=09a76269a3d9","water_special_04":"miniapp_preview/assets/monsters/water_special_04.webp?v=09a76269a3d9","fire_special_05":"miniapp_preview/assets/monsters/fire_special_05.webp?v=09a76269a3d9","air_special_05":"miniapp_preview/assets/monsters/air_special_05.webp?v=09a76269a3d9","earth_special_05":"miniapp_preview/assets/monsters/earth_special_05.webp?v=09a76269a3d9","water_special_05":"miniapp_preview/assets/monsters/water_special_05.webp?v=09a76269a3d9","fire_special_06":"miniapp_preview/assets/monsters/fire_special_06.webp?v=09a76269a3d9","air_special_06":"miniapp_preview/assets/monsters/air_special_06.webp?v=09a76269a3d9","earth_special_06":"miniapp_preview/assets/monsters/earth_special_06.webp?v=09a76269a3d9","water_special_06":"miniapp_preview/assets/monsters/water_special_06.webp?v=09a76269a3d9","fire_special_07":"miniapp_preview/assets/monsters/fire_special_07.webp?v=09a76269a3d9","air_special_07":"miniapp_preview/assets/monsters/air_special_07.webp?v=09a76269a3d9","earth_special_07":"miniapp_preview/assets/monsters/earth_special_07.webp?v=09a76269a3d9","water_special_07":"miniapp_preview/assets/monsters/water_special_07.webp?v=09a76269a3d9","fire_special_08":"miniapp_preview/assets/monsters/fire_special_08.webp?v=09a76269a3d9","air_special_08":"miniapp_preview/assets/monsters/air_special_08.webp?v=09a76269a3d9","earth_special_08":"miniapp_preview/assets/monsters/earth_special_08.webp?v=09a76269a3d9","water_special_08":"miniapp_preview/assets/monsters/water_special_08.webp?v=09a76269a3d9","fire_special_09":"miniapp_preview/assets/monsters/fire_special_09.webp?v=09a76269a3d9","air_special_09":"miniapp_preview/assets/monsters/air_special_09.webp?v=09a76269a3d9","earth_special_09":"miniapp_preview/assets/monsters/earth_special_09.webp?v=09a76269a3d9","water_special_09":"miniapp_preview/assets/monsters/water_special_09.webp?v=09a76269a3d9","fire_special_10":"miniapp_preview/assets/monsters/fire_special_10.webp?v=09a76269a3d9","air_special_10":"miniapp_preview/assets/monsters/air_special_10.webp?v=09a76269a3d9","earth_special_10":"miniapp_preview/assets/monsters/earth_special_10.webp?v=09a76269a3d9","water_special_10":"miniapp_preview/assets/monsters/water_special_10.webp?v=09a76269a3d9","fire_special_11":"miniapp_preview/assets/monsters/fire_special_11.webp?v=09a76269a3d9","air_special_11":"miniapp_preview/assets/monsters/air_special_11.webp?v=09a76269a3d9","earth_special_11":"miniapp_preview/assets/monsters/earth_special_11.webp?v=09a76269a3d9","water_special_11":"miniapp_preview/assets/monsters/water_special_11.webp?v=09a76269a3d9","fire_special_12":"miniapp_preview/assets/monsters/fire_special_12.webp?v=09a76269a3d9","air_special_12":"miniapp_preview/assets/monsters/air_special_12.webp?v=09a76269a3d9","earth_special_12":"miniapp_preview/assets/monsters/earth_special_12.webp?v=09a76269a3d9","water_special_12":"miniapp_preview/assets/monsters/water_special_12.webp?v=09a76269a3d9","fire_special_13":"miniapp_preview/assets/monsters/fire_special_13.webp?v=09a76269a3d9","air_special_13":"miniapp_preview/assets/monsters/air_special_13.webp?v=09a76269a3d9","earth_special_13":"miniapp_preview/assets/monsters/earth_special_13.webp?v=09a76269a3d9","water_special_13":"miniapp_preview/assets/monsters/water_special_13.webp?v=09a76269a3d9","fire_special_14":"miniapp_preview/assets/monsters/fire_special_14.webp?v=09a76269a3d9","air_special_14":"miniapp_preview/assets/monsters/air_special_14.webp?v=09a76269a3d9","earth_special_14":"miniapp_preview/assets/monsters/earth_special_14.webp?v=09a76269a3d9","water_special_14":"miniapp_preview/assets/monsters/water_special_14.webp?v=09a76269a3d9","fire_special_15":"miniapp_preview/assets/monsters/fire_special_15.webp?v=09a76269a3d9","air_special_15":"miniapp_preview/assets/monsters/air_special_15.webp?v=09a76269a3d9","earth_special_15":"miniapp_preview/assets/monsters/earth_special_15.webp?v=09a76269a3d9","water_special_15":"miniapp_preview/assets/monsters/water_special_15.webp?v=09a76269a3d9","fire_special_16":"miniapp_preview/assets/monsters/fire_special_16.webp?v=09a76269a3d9","air_special_16":"miniapp_preview/assets/monsters/air_special_16.webp?v=09a76269a3d9","earth_special_16":"miniapp_preview/assets/monsters/earth_special_16.webp?v=09a76269a3d9","water_special_16":"miniapp_preview/assets/monsters/water_special_16.webp?v=09a76269a3d9","fire_special_17":"miniapp_preview/assets/monsters/fire_special_17.webp?v=09a76269a3d9","air_special_17":"miniapp_preview/assets/monsters/air_special_17.webp?v=09a76269a3d9","earth_special_17":"miniapp_preview/assets/monsters/earth_special_17.webp?v=09a76269a3d9","water_special_17":"miniapp_preview/assets/monsters/water_special_17.webp?v=09a76269a3d9","fire_special_18":"miniapp_preview/assets/monsters/fire_special_18.webp?v=09a76269a3d9","air_special_18":"miniapp_preview/assets/monsters/air_special_18.webp?v=09a76269a3d9","earth_special_18":"miniapp_preview/assets/monsters/earth_special_18.webp?v=09a76269a3d9","water_special_18":"miniapp_preview/assets/monsters/water_special_18.webp?v=09a76269a3d9","fire_special_19":"miniapp_preview/assets/monsters/fire_special_19.webp?v=09a76269a3d9","air_special_19":"miniapp_preview/assets/monsters/air_special_19.webp?v=09a76269a3d9","earth_special_19":"miniapp_preview/assets/monsters/earth_special_19.webp?v=09a76269a3d9","water_special_19":"miniapp_preview/assets/monsters/water_special_19.webp?v=09a76269a3d9","fire_special_20":"miniapp_preview/assets/monsters/fire_special_20.webp?v=09a76269a3d9","air_special_20":"miniapp_preview/assets/monsters/air_special_20.webp?v=09a76269a3d9","earth_special_20":"miniapp_preview/assets/monsters/earth_special_20.webp?v=09a76269a3d9","water_special_20":"miniapp_preview/assets/monsters/water_special_20.webp?v=09a76269a3d9","fire_special_21":"miniapp_preview/assets/monsters/fire_special_21.webp?v=09a76269a3d9","air_special_21":"miniapp_preview/assets/monsters/air_special_21.webp?v=09a76269a3d9","earth_special_21":"miniapp_preview/assets/monsters/earth_special_21.webp?v=09a76269a3d9","water_special_21":"miniapp_preview/assets/monsters/water_special_21.webp?v=09a76269a3d9","fire_special_22":"miniapp_preview/assets/monsters/fire_special_22.webp?v=09a76269a3d9","air_special_22":"miniapp_preview/assets/monsters/air_special_22.webp?v=09a76269a3d9","earth_special_22":"miniapp_preview/assets/monsters/earth_special_22.webp?v=09a76269a3d9","water_special_22":"miniapp_preview/assets/monsters/water_special_22.webp?v=09a76269a3d9","fire_special_23":"miniapp_preview/assets/monsters/fire_special_23.webp?v=09a76269a3d9","air_special_23":"miniapp_preview/assets/monsters/air_special_23.webp?v=09a76269a3d9","earth_special_23":"miniapp_preview/assets/monsters/earth_special_23.webp?v=09a76269a3d9","water_special_23":"miniapp_preview/assets/monsters/water_special_23.webp?v=09a76269a3d9","fire_special_24":"miniapp_preview/assets/monsters/fire_special_24.webp?v=09a76269a3d9","air_special_24":"miniapp_preview/assets/monsters/air_special_24.webp?v=09a76269a3d9","earth_special_24":"miniapp_preview/assets/monsters/earth_special_24.webp?v=09a76269a3d9","water_special_24":"miniapp_preview/assets/monsters/water_special_24.webp?v=09a76269a3d9","fire_special_25":"miniapp_preview/assets/monsters/fire_special_25.webp?v=09a76269a3d9","air_special_25":"miniapp_preview/assets/monsters/air_special_25.webp?v=09a76269a3d9","earth_special_25":"miniapp_preview/assets/monsters/earth_special_25.webp?v=09a76269a3d9","water_special_25":"miniapp_preview/assets/monsters/water_special_25.webp?v=09a76269a3d9","fire_special_26":"miniapp_preview/assets/monsters/fire_special_26.webp?v=09a76269a3d9","air_special_26":"miniapp_preview/assets/monsters/air_special_26.webp?v=09a76269a3d9","earth_special_26":"miniapp_preview/assets/monsters/earth_special_26.webp?v=09a76269a3d9","water_special_26":"miniapp_preview/assets/monsters/water_special_26.webp?v=09a76269a3d9","fire_special_27":"miniapp_preview/assets/monsters/fire_special_27.webp?v=09a76269a3d9","air_special_27":"miniapp_preview/assets/monsters/air_special_27.webp?v=09a76269a3d9","earth_special_27":"miniapp_preview/assets/monsters/earth_special_27.webp?v=09a76269a3d9","water_special_27":"miniapp_preview/assets/monsters/water_special_27.webp?v=09a76269a3d9","fire_special_28":"miniapp_preview/assets/monsters/fire_special_28.webp?v=09a76269a3d9","air_special_28":"miniapp_preview/assets/monsters/air_special_28.webp?v=09a76269a3d9","earth_special_28":"miniapp_preview/assets/monsters/earth_special_28.webp?v=09a76269a3d9","water_special_28":"miniapp_preview/assets/monsters/water_special_28.webp?v=09a76269a3d9","fire_special_29":"miniapp_preview/assets/monsters/fire_special_29.webp?v=09a76269a3d9","air_special_29":"miniapp_preview/assets/monsters/air_special_29.webp?v=09a76269a3d9","earth_special_29":"miniapp_preview/assets/monsters/earth_special_29.webp?v=09a76269a3d9","water_special_29":"miniapp_preview/assets/monsters/water_special_29.webp?v=09a76269a3d9","fire_special_30":"miniapp_preview/assets/monsters/fire_special_30.webp?v=09a76269a3d9","air_special_30":"miniapp_preview/assets/monsters/air_special_30.webp?v=09a76269a3d9","earth_special_30":"miniapp_preview/assets/monsters/earth_special_30.webp?v=09a76269a3d9","water_special_30":"miniapp_preview/assets/monsters/water_special_30.webp?v=09a76269a3d9","fire_special_31":"miniapp_preview/assets/monsters/fire_special_31.webp?v=09a76269a3d9","air_special_31":"miniapp_preview/assets/monsters/air_special_31.webp?v=09a76269a3d9","earth_special_31":"miniapp_preview/assets/monsters/earth_special_31.webp?v=09a76269a3d9","water_special_31":"miniapp_preview/assets/monsters/water_special_31.webp?v=09a76269a3d9","fire_special_32":"miniapp_preview/assets/monsters/fire_special_32.webp?v=09a76269a3d9","air_special_32":"miniapp_preview/assets/monsters/air_special_32.webp?v=09a76269a3d9","earth_special_32":"miniapp_preview/assets/monsters/earth_special_32.webp?v=09a76269a3d9","water_special_32":"miniapp_preview/assets/monsters/water_special_32.webp?v=09a76269a3d9"};
+window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_spark.webp?v=64c36331fc18","fire_crab":"miniapp_preview/assets/monsters/fire_crab.webp?v=64c36331fc18","fire_demon":"miniapp_preview/assets/monsters/fire_demon.webp?v=64c36331fc18","fire_dragon":"miniapp_preview/assets/monsters/fire_dragon.webp?v=64c36331fc18","air_spirit":"miniapp_preview/assets/monsters/air_spirit.webp?v=64c36331fc18","air_storm":"miniapp_preview/assets/monsters/air_storm.webp?v=64c36331fc18","air_griffin":"miniapp_preview/assets/monsters/air_griffin.webp?v=64c36331fc18","air_dragon":"miniapp_preview/assets/monsters/air_dragon.webp?v=64c36331fc18","earth_golem":"miniapp_preview/assets/monsters/earth_golem.webp?v=64c36331fc18","earth_ent":"miniapp_preview/assets/monsters/earth_ent.webp?v=64c36331fc18","earth_worm":"miniapp_preview/assets/monsters/earth_worm.webp?v=64c36331fc18","earth_crystal":"miniapp_preview/assets/monsters/earth_crystal.webp?v=64c36331fc18","water_elemental":"miniapp_preview/assets/monsters/water_elemental.webp?v=64c36331fc18","water_octopus":"miniapp_preview/assets/monsters/water_octopus.webp?v=64c36331fc18","water_angler":"miniapp_preview/assets/monsters/water_angler.webp?v=64c36331fc18","water_dragon":"miniapp_preview/assets/monsters/water_dragon.webp?v=64c36331fc18","fire_special_02":"miniapp_preview/assets/monsters/fire_special_02.webp?v=64c36331fc18","air_special_02":"miniapp_preview/assets/monsters/air_special_02.webp?v=64c36331fc18","earth_special_02":"miniapp_preview/assets/monsters/earth_special_02.webp?v=64c36331fc18","water_special_02":"miniapp_preview/assets/monsters/water_special_02.webp?v=64c36331fc18","fire_special_03":"miniapp_preview/assets/monsters/fire_special_03.webp?v=64c36331fc18","air_special_03":"miniapp_preview/assets/monsters/air_special_03.webp?v=64c36331fc18","earth_special_03":"miniapp_preview/assets/monsters/earth_special_03.webp?v=64c36331fc18","water_special_03":"miniapp_preview/assets/monsters/water_special_03.webp?v=64c36331fc18","fire_special_04":"miniapp_preview/assets/monsters/fire_special_04.webp?v=64c36331fc18","air_special_04":"miniapp_preview/assets/monsters/air_special_04.webp?v=64c36331fc18","earth_special_04":"miniapp_preview/assets/monsters/earth_special_04.webp?v=64c36331fc18","water_special_04":"miniapp_preview/assets/monsters/water_special_04.webp?v=64c36331fc18","fire_special_05":"miniapp_preview/assets/monsters/fire_special_05.webp?v=64c36331fc18","air_special_05":"miniapp_preview/assets/monsters/air_special_05.webp?v=64c36331fc18","earth_special_05":"miniapp_preview/assets/monsters/earth_special_05.webp?v=64c36331fc18","water_special_05":"miniapp_preview/assets/monsters/water_special_05.webp?v=64c36331fc18","fire_special_06":"miniapp_preview/assets/monsters/fire_special_06.webp?v=64c36331fc18","air_special_06":"miniapp_preview/assets/monsters/air_special_06.webp?v=64c36331fc18","earth_special_06":"miniapp_preview/assets/monsters/earth_special_06.webp?v=64c36331fc18","water_special_06":"miniapp_preview/assets/monsters/water_special_06.webp?v=64c36331fc18","fire_special_07":"miniapp_preview/assets/monsters/fire_special_07.webp?v=64c36331fc18","air_special_07":"miniapp_preview/assets/monsters/air_special_07.webp?v=64c36331fc18","earth_special_07":"miniapp_preview/assets/monsters/earth_special_07.webp?v=64c36331fc18","water_special_07":"miniapp_preview/assets/monsters/water_special_07.webp?v=64c36331fc18","fire_special_08":"miniapp_preview/assets/monsters/fire_special_08.webp?v=64c36331fc18","air_special_08":"miniapp_preview/assets/monsters/air_special_08.webp?v=64c36331fc18","earth_special_08":"miniapp_preview/assets/monsters/earth_special_08.webp?v=64c36331fc18","water_special_08":"miniapp_preview/assets/monsters/water_special_08.webp?v=64c36331fc18","fire_special_09":"miniapp_preview/assets/monsters/fire_special_09.webp?v=64c36331fc18","air_special_09":"miniapp_preview/assets/monsters/air_special_09.webp?v=64c36331fc18","earth_special_09":"miniapp_preview/assets/monsters/earth_special_09.webp?v=64c36331fc18","water_special_09":"miniapp_preview/assets/monsters/water_special_09.webp?v=64c36331fc18","fire_special_10":"miniapp_preview/assets/monsters/fire_special_10.webp?v=64c36331fc18","air_special_10":"miniapp_preview/assets/monsters/air_special_10.webp?v=64c36331fc18","earth_special_10":"miniapp_preview/assets/monsters/earth_special_10.webp?v=64c36331fc18","water_special_10":"miniapp_preview/assets/monsters/water_special_10.webp?v=64c36331fc18","fire_special_11":"miniapp_preview/assets/monsters/fire_special_11.webp?v=64c36331fc18","air_special_11":"miniapp_preview/assets/monsters/air_special_11.webp?v=64c36331fc18","earth_special_11":"miniapp_preview/assets/monsters/earth_special_11.webp?v=64c36331fc18","water_special_11":"miniapp_preview/assets/monsters/water_special_11.webp?v=64c36331fc18","fire_special_12":"miniapp_preview/assets/monsters/fire_special_12.webp?v=64c36331fc18","air_special_12":"miniapp_preview/assets/monsters/air_special_12.webp?v=64c36331fc18","earth_special_12":"miniapp_preview/assets/monsters/earth_special_12.webp?v=64c36331fc18","water_special_12":"miniapp_preview/assets/monsters/water_special_12.webp?v=64c36331fc18","fire_special_13":"miniapp_preview/assets/monsters/fire_special_13.webp?v=64c36331fc18","air_special_13":"miniapp_preview/assets/monsters/air_special_13.webp?v=64c36331fc18","earth_special_13":"miniapp_preview/assets/monsters/earth_special_13.webp?v=64c36331fc18","water_special_13":"miniapp_preview/assets/monsters/water_special_13.webp?v=64c36331fc18","fire_special_14":"miniapp_preview/assets/monsters/fire_special_14.webp?v=64c36331fc18","air_special_14":"miniapp_preview/assets/monsters/air_special_14.webp?v=64c36331fc18","earth_special_14":"miniapp_preview/assets/monsters/earth_special_14.webp?v=64c36331fc18","water_special_14":"miniapp_preview/assets/monsters/water_special_14.webp?v=64c36331fc18","fire_special_15":"miniapp_preview/assets/monsters/fire_special_15.webp?v=64c36331fc18","air_special_15":"miniapp_preview/assets/monsters/air_special_15.webp?v=64c36331fc18","earth_special_15":"miniapp_preview/assets/monsters/earth_special_15.webp?v=64c36331fc18","water_special_15":"miniapp_preview/assets/monsters/water_special_15.webp?v=64c36331fc18","fire_special_16":"miniapp_preview/assets/monsters/fire_special_16.webp?v=64c36331fc18","air_special_16":"miniapp_preview/assets/monsters/air_special_16.webp?v=64c36331fc18","earth_special_16":"miniapp_preview/assets/monsters/earth_special_16.webp?v=64c36331fc18","water_special_16":"miniapp_preview/assets/monsters/water_special_16.webp?v=64c36331fc18","fire_special_17":"miniapp_preview/assets/monsters/fire_special_17.webp?v=64c36331fc18","air_special_17":"miniapp_preview/assets/monsters/air_special_17.webp?v=64c36331fc18","earth_special_17":"miniapp_preview/assets/monsters/earth_special_17.webp?v=64c36331fc18","water_special_17":"miniapp_preview/assets/monsters/water_special_17.webp?v=64c36331fc18","fire_special_18":"miniapp_preview/assets/monsters/fire_special_18.webp?v=64c36331fc18","air_special_18":"miniapp_preview/assets/monsters/air_special_18.webp?v=64c36331fc18","earth_special_18":"miniapp_preview/assets/monsters/earth_special_18.webp?v=64c36331fc18","water_special_18":"miniapp_preview/assets/monsters/water_special_18.webp?v=64c36331fc18","fire_special_19":"miniapp_preview/assets/monsters/fire_special_19.webp?v=64c36331fc18","air_special_19":"miniapp_preview/assets/monsters/air_special_19.webp?v=64c36331fc18","earth_special_19":"miniapp_preview/assets/monsters/earth_special_19.webp?v=64c36331fc18","water_special_19":"miniapp_preview/assets/monsters/water_special_19.webp?v=64c36331fc18","fire_special_20":"miniapp_preview/assets/monsters/fire_special_20.webp?v=64c36331fc18","air_special_20":"miniapp_preview/assets/monsters/air_special_20.webp?v=64c36331fc18","earth_special_20":"miniapp_preview/assets/monsters/earth_special_20.webp?v=64c36331fc18","water_special_20":"miniapp_preview/assets/monsters/water_special_20.webp?v=64c36331fc18","fire_special_21":"miniapp_preview/assets/monsters/fire_special_21.webp?v=64c36331fc18","air_special_21":"miniapp_preview/assets/monsters/air_special_21.webp?v=64c36331fc18","earth_special_21":"miniapp_preview/assets/monsters/earth_special_21.webp?v=64c36331fc18","water_special_21":"miniapp_preview/assets/monsters/water_special_21.webp?v=64c36331fc18","fire_special_22":"miniapp_preview/assets/monsters/fire_special_22.webp?v=64c36331fc18","air_special_22":"miniapp_preview/assets/monsters/air_special_22.webp?v=64c36331fc18","earth_special_22":"miniapp_preview/assets/monsters/earth_special_22.webp?v=64c36331fc18","water_special_22":"miniapp_preview/assets/monsters/water_special_22.webp?v=64c36331fc18","fire_special_23":"miniapp_preview/assets/monsters/fire_special_23.webp?v=64c36331fc18","air_special_23":"miniapp_preview/assets/monsters/air_special_23.webp?v=64c36331fc18","earth_special_23":"miniapp_preview/assets/monsters/earth_special_23.webp?v=64c36331fc18","water_special_23":"miniapp_preview/assets/monsters/water_special_23.webp?v=64c36331fc18","fire_special_24":"miniapp_preview/assets/monsters/fire_special_24.webp?v=64c36331fc18","air_special_24":"miniapp_preview/assets/monsters/air_special_24.webp?v=64c36331fc18","earth_special_24":"miniapp_preview/assets/monsters/earth_special_24.webp?v=64c36331fc18","water_special_24":"miniapp_preview/assets/monsters/water_special_24.webp?v=64c36331fc18","fire_special_25":"miniapp_preview/assets/monsters/fire_special_25.webp?v=64c36331fc18","air_special_25":"miniapp_preview/assets/monsters/air_special_25.webp?v=64c36331fc18","earth_special_25":"miniapp_preview/assets/monsters/earth_special_25.webp?v=64c36331fc18","water_special_25":"miniapp_preview/assets/monsters/water_special_25.webp?v=64c36331fc18","fire_special_26":"miniapp_preview/assets/monsters/fire_special_26.webp?v=64c36331fc18","air_special_26":"miniapp_preview/assets/monsters/air_special_26.webp?v=64c36331fc18","earth_special_26":"miniapp_preview/assets/monsters/earth_special_26.webp?v=64c36331fc18","water_special_26":"miniapp_preview/assets/monsters/water_special_26.webp?v=64c36331fc18","fire_special_27":"miniapp_preview/assets/monsters/fire_special_27.webp?v=64c36331fc18","air_special_27":"miniapp_preview/assets/monsters/air_special_27.webp?v=64c36331fc18","earth_special_27":"miniapp_preview/assets/monsters/earth_special_27.webp?v=64c36331fc18","water_special_27":"miniapp_preview/assets/monsters/water_special_27.webp?v=64c36331fc18","fire_special_28":"miniapp_preview/assets/monsters/fire_special_28.webp?v=64c36331fc18","air_special_28":"miniapp_preview/assets/monsters/air_special_28.webp?v=64c36331fc18","earth_special_28":"miniapp_preview/assets/monsters/earth_special_28.webp?v=64c36331fc18","water_special_28":"miniapp_preview/assets/monsters/water_special_28.webp?v=64c36331fc18","fire_special_29":"miniapp_preview/assets/monsters/fire_special_29.webp?v=64c36331fc18","air_special_29":"miniapp_preview/assets/monsters/air_special_29.webp?v=64c36331fc18","earth_special_29":"miniapp_preview/assets/monsters/earth_special_29.webp?v=64c36331fc18","water_special_29":"miniapp_preview/assets/monsters/water_special_29.webp?v=64c36331fc18","fire_special_30":"miniapp_preview/assets/monsters/fire_special_30.webp?v=64c36331fc18","air_special_30":"miniapp_preview/assets/monsters/air_special_30.webp?v=64c36331fc18","earth_special_30":"miniapp_preview/assets/monsters/earth_special_30.webp?v=64c36331fc18","water_special_30":"miniapp_preview/assets/monsters/water_special_30.webp?v=64c36331fc18","fire_special_31":"miniapp_preview/assets/monsters/fire_special_31.webp?v=64c36331fc18","air_special_31":"miniapp_preview/assets/monsters/air_special_31.webp?v=64c36331fc18","earth_special_31":"miniapp_preview/assets/monsters/earth_special_31.webp?v=64c36331fc18","water_special_31":"miniapp_preview/assets/monsters/water_special_31.webp?v=64c36331fc18","fire_special_32":"miniapp_preview/assets/monsters/fire_special_32.webp?v=64c36331fc18","air_special_32":"miniapp_preview/assets/monsters/air_special_32.webp?v=64c36331fc18","earth_special_32":"miniapp_preview/assets/monsters/earth_special_32.webp?v=64c36331fc18","water_special_32":"miniapp_preview/assets/monsters/water_special_32.webp?v=64c36331fc18"};
 (function(){
       if (new URLSearchParams(location.search).get('pilot-demo') !== '1') return;
       try {
@@ -9920,6 +10487,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       "#region-back-button": { text: "Back" },
       // Garage Comms & Ship Log static controls
       "#garage-comms-bar": { aria: "Garage comms" },
+      "#garage-seasonal-banner": { aria: "Seasonal event" },
+      "#seasonal-close": { aria: "Close event window" },
       "#garage-journal-btn": { title: "Ship Log: Chronicle & Pilot Dossiers", aria: "Ship Log" },
       "#garage-journal-label": { text: "Log" },
       "#story-journal-x": { aria: "Close Ship Log" },
@@ -10549,6 +11118,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       Changeling: 'Your pilot’s nemesis ("Tactician"): its teleport refreshes the board with NO SWORDS — enemies stay, while your stockpiled coins and potions vanish!'
     },
     UPDATES: {
+      99: "<b>Hangar New Year Tree, 7-day Old Man event &amp; Rune Fortune Cookies!<\/b> Loot a <b>strange artifact<\/b> from your first special enemy or boss and ask Old Man about it in the Hangar — next time you return, a giant magitech pine with glowing lights rises right between the catwalks! Collect <b>20 ornaments across all 4 regions<\/b> (Old Man and the pilots hang them automatically), complete 7-day quests to unlock all <b>6 combat finger trails<\/b> plus the crowning Star, and crack open <b>Rune Fortune Cookies<\/b> for wit and daily predictions — all backed by cloud sync.",
       98: '<b>Live combat finger trail &amp; new cosmetic slot!<\/b> Dragging chains across the board now leaves a smooth 60 FPS luminous blade trail with a bright core and sparks bursting on every tile you link (zero idle overhead). A new <b>"Finger trail"<\/b> toggle is available in Garage, Quick Settings, and Pause, and the <b>Wardrobe<\/b> now includes a <b>"Combat Finger Trail"<\/b> slot with 6 event-ready styles (including <b>🎇 Sparkler<\/b> and <b>⚡ Neon Blade<\/b>) backed by cloud sync.',
       97: '<b>Fixed unresponsive Advent UI when opened from the Game Over screen!<\/b> Opening the <b>Winter Advent<\/b> modal directly from the Daily Contract Game Over card no longer lets the background finished-run guard swallow taps on <b>"Claim Day Gift"<\/b>, tabs, close buttons, or Stasis Capsules.',
       96: "<b>Fixed cross-device cloud save sync between Telegram Mini App and Android APK!<\/b> Resolved a startup race introduced in #89 where a guest session could initialize in Telegram Mini App before the async Telegram SDK finished loading and block initial Telegram cloud sync. Also added immediate save flush on Telegram Mini App deactivation, up to 450ms flush wait before Android APK exit, and guaranteed full cloud sync when returning from combat to the Garage.",
@@ -11749,7 +12319,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       wardrobeEquipped: "Equipped",
       wardrobeEquip: "Equip",
       wardrobeLockedDay: "Day {day}",
-      wardrobeLockedEvent: "Event reward",
+      wardrobeLockedEvent: "Hangar Tree Event",
       rewardPopupTitle: "Day #{day} Gift",
       rewardPopupEquip: "Equip Now",
       rewardPopupOk: "Awesome!",
@@ -13048,7 +13618,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     wardrobeEquipped: "Надето",
     wardrobeEquip: "Надеть",
     wardrobeLockedDay: "День {day}",
-    wardrobeLockedEvent: "Награда ивента",
+    wardrobeLockedEvent: "Ивент: Ёлка",
     rewardPopupTitle: "Подарок дня #{day}",
     rewardPopupEquip: "Надеть сразу",
     rewardPopupOk: "Отлично!",
@@ -14326,6 +14896,1127 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     document.addEventListener("visibilitychange", () => syncGarageSnow());
   }
 
+  // miniapp_preview/src/seasonal_event.js
+  var SEASONAL_STORAGE_KEY = "raid:seasonal";
+  var ACTIVE_SEASON_ID = "2026_new_year";
+  var SEASON_STAGE_ORDER = { none: 0, artifact_found: 1, surprise_pending: 2, active: 3 };
+  var _hooks = {
+    scheduleCloudSync: null,
+    showCombatToast: null,
+    onModalToggle: null,
+    playAudio: null
+  };
+  function registerSeasonalHooks(hooks) {
+    _hooks = { ..._hooks, ...hooks || {} };
+  }
+  var _combatToastTimer = 0;
+  function showSeasonalCombatToast(message) {
+    if (typeof _hooks.showCombatToast === "function") {
+      _hooks.showCombatToast(message);
+    }
+    const node = el("seasonal-combat-toast");
+    if (!node || !message) return;
+    node.textContent = message;
+    node.hidden = false;
+    node.classList.add("is-visible");
+    if (_combatToastTimer) clearTimeout(_combatToastTimer);
+    _combatToastTimer = setTimeout(() => {
+      _combatToastTimer = 0;
+      node.classList.remove("is-visible");
+      node.hidden = true;
+    }, 3400);
+  }
+  var TREE_ORNAMENTS = [
+    // Fire — Пылающая кузня
+    { id: "fire_orb", region: "fire", x: 47, y: 24, color: "#ff7b3b", accent: "#ffe082", glyph: "🔥", pilot: "Термит" },
+    { id: "fire_lantern", region: "fire", x: 58, y: 39, color: "#ff9a3c", accent: "#fff1b0", glyph: "🏮", pilot: "Бронник" },
+    { id: "fire_ember", region: "fire", x: 35, y: 55, color: "#ff5252", accent: "#ffd180", glyph: "♦", pilot: "Штурмовик" },
+    { id: "fire_anvil", region: "fire", x: 64, y: 65, color: "#e67e22", accent: "#ffe082", glyph: "⚒", pilot: "Проломщик" },
+    { id: "fire_heart", region: "fire", x: 42, y: 74, color: "#ff4757", accent: "#ffd54f", glyph: "❤", pilot: "Дед" },
+    // Air — Небесный разлом
+    { id: "air_crystal", region: "air", x: 53, y: 27, color: "#6ee7ff", accent: "#ffffff", glyph: "✦", pilot: "Тактик" },
+    { id: "air_icicle", region: "air", x: 42, y: 37, color: "#9be7ff", accent: "#e3f7ff", glyph: "❄", pilot: "Перехватчик" },
+    { id: "air_chime", region: "air", x: 61, y: 50, color: "#b388ff", accent: "#e1f5fe", glyph: "🔔", pilot: "Наёмник" },
+    { id: "air_spark", region: "air", x: 32, y: 64, color: "#53c7ff", accent: "#fff59d", glyph: "⚡", pilot: "Тактик" },
+    { id: "air_feather", region: "air", x: 56, y: 76, color: "#c5a3ff", accent: "#ffffff", glyph: "🪶", pilot: "Перехватчик" },
+    // Earth — Забытый лес
+    { id: "earth_cone", region: "earth", x: 49, y: 33, color: "#69f0ae", accent: "#ffd54f", glyph: "🌲", pilot: "Биохимик" },
+    { id: "earth_lantern", region: "earth", x: 39, y: 46, color: "#a5d64c", accent: "#fff59d", glyph: "🌿", pilot: "Выживальщик" },
+    { id: "earth_acorn", region: "earth", x: 52, y: 57, color: "#d4a64a", accent: "#fff1a8", glyph: "🌰", pilot: "Снабженец" },
+    { id: "earth_leaf", region: "earth", x: 67, y: 71, color: "#4ade80", accent: "#d9f99d", glyph: "🍀", pilot: "Биохимик" },
+    { id: "earth_owl", region: "earth", x: 29, y: 74, color: "#e2e8f0", accent: "#fde047", glyph: "🦉", pilot: "Выживальщик" },
+    // Water — Затопленный храм
+    { id: "water_pearl", region: "water", x: 56, y: 31, color: "#38bdf8", accent: "#f0f9ff", glyph: "🫧", pilot: "Снабженец" },
+    { id: "water_star", region: "water", x: 46, y: 48, color: "#67e8f9", accent: "#ffffff", glyph: "⭐", pilot: "Дед" },
+    { id: "water_coral", region: "water", x: 63, y: 58, color: "#fb7185", accent: "#fde68a", glyph: "🪸", pilot: "Наёмник" },
+    { id: "water_shell", region: "water", x: 38, y: 67, color: "#7dd3fc", accent: "#e0f2fe", glyph: "🐚", pilot: "Бронник" },
+    { id: "water_angler", region: "water", x: 49, y: 78, color: "#22d3ee", accent: "#fef08a", glyph: "💡", pilot: "Проломщик" }
+  ];
+  var TREE_ORNAMENT_BY_ID = Object.fromEntries(TREE_ORNAMENTS.map((o) => [o.id, o]));
+  var TREE_GARLAND_LIGHTS = [
+    { x: 47, y: 20, c: "#ffe082" },
+    { x: 54, y: 23, c: "#6ee7ff" },
+    { x: 44, y: 29, c: "#ff8a80" },
+    { x: 52, y: 32, c: "#ffe082" },
+    { x: 58, y: 35, c: "#69f0ae" },
+    { x: 39, y: 41, c: "#6ee7ff" },
+    { x: 48, y: 43, c: "#ff8a80" },
+    { x: 57, y: 45, c: "#ffe082" },
+    { x: 35, y: 51, c: "#b388ff" },
+    { x: 45, y: 53, c: "#6ee7ff" },
+    { x: 55, y: 54, c: "#ff8a80" },
+    { x: 64, y: 55, c: "#ffe082" },
+    { x: 31, y: 61, c: "#69f0ae" },
+    { x: 43, y: 63, c: "#ffe082" },
+    { x: 56, y: 64, c: "#6ee7ff" },
+    { x: 67, y: 66, c: "#ff8a80" },
+    { x: 27, y: 72, c: "#ffe082" },
+    { x: 41, y: 74, c: "#b388ff" },
+    { x: 55, y: 75, c: "#69f0ae" },
+    { x: 70, y: 76, c: "#6ee7ff" }
+  ];
+  var SEASONAL_WEEK_DAYS = [
+    { day: 1, rewardTrail: "trail_frost_mist", bonusOrnaments: 1, check: (ev) => ev.items.length >= 2, progress: (ev) => [Math.min(2, ev.items.length), 2] },
+    { day: 2, rewardTrail: "trail_stardust", bonusOrnaments: 0, check: (ev) => countUniqueRegions(ev) >= 2, progress: (ev) => [Math.min(2, countUniqueRegions(ev)), 2] },
+    { day: 3, rewardTrail: "trail_ember_comet", bonusOrnaments: 1, check: (ev) => (ev.stats?.specialsKilled || 0) >= 3, progress: (ev) => [Math.min(3, ev.stats?.specialsKilled || 0), 3] },
+    { day: 4, rewardTrail: "trail_neon_blade", bonusOrnaments: 0, check: (ev) => (ev.stats?.maxChain || 0) >= 8, progress: (ev) => [Math.min(8, ev.stats?.maxChain || 0), 8] },
+    { day: 5, rewardTrail: "", bonusOrnaments: 2, check: (ev) => countUniqueRegions(ev) >= 3, progress: (ev) => [Math.min(3, countUniqueRegions(ev)), 3] },
+    { day: 6, rewardTrail: "trail_sparkler", bonusOrnaments: 0, check: (ev) => ev.items.length >= 12, progress: (ev) => [Math.min(12, ev.items.length), 12] },
+    { day: 7, rewardTrail: "trail_firework", bonusOrnaments: 0, star: true, check: (ev) => ev.items.length >= 16 || countUniqueRegions(ev) >= 4, progress: (ev) => [Math.min(16, ev.items.length), 16] }
+  ];
+  var TREE_MILESTONES = [
+    { count: 3, trail: "trail_frost_mist" },
+    { count: 6, trail: "trail_stardust" },
+    { count: 9, trail: "trail_ember_comet" },
+    { count: 12, trail: "trail_neon_blade" },
+    { count: 16, trail: "trail_sparkler" },
+    { count: 20, trail: "trail_firework", star: true }
+  ];
+  var FORTUNE_QUOTES = [
+    { id: 1, ru: "Самая длинная цепочка начинается с плитки, которую все остальные не заметили.", en: "The longest chain begins with the tile everyone else overlooked." },
+    { id: 2, ru: "Удачный ход — это не везение, а спокойствие за секунду до удара.", en: "A lucky turn is not chance, but calm one second before the strike." },
+    { id: 3, ru: "Даже старая броня держит удар, если пилот не опускает щит.", en: "Even worn armor holds the line when the pilot refuses to drop the shield." },
+    { id: 4, ru: "Сегодня портал откроет тебе больше золота, чем черепов — если не пожадничаешь.", en: "Today the portal offers more gold than skulls — if you do not overreach." },
+    { id: 5, ru: "Дед говорит: «Когда не знаешь, что собирать — собирай щиты. Живым считать очки приятнее».", en: 'Old Man says: "When in doubt, link shields. Counting points is nicer while alive."' },
+    { id: 6, ru: "Иногда лучший удар — вовремя выпитая аптечка.", en: "Sometimes the strongest strike is a potion drunk right on time." },
+    { id: 7, ru: "Не бойся босса, пока в обойме заряжен хоть один навык.", en: "Never fear a boss while even one skill sits charged in the bay." },
+    { id: 8, ru: "В хаосе падающих плиток всегда прячется один идеальный ход.", en: "Inside the chaos of falling tiles, one clean move is always hiding." },
+    { id: 9, ru: "Тот, кто проверяет особенности особого врага до хода, живёт вдвое дольше.", en: "Whoever inspects a special enemy before moving lives twice as long." },
+    { id: 10, ru: "Улыбнись: прямо сейчас где-то в ангаре механик ищет гаечный ключ, который лежит у него в руке.", en: "Smile: somewhere in the hangar a mechanic is looking for the wrench in his own hand." },
+    { id: 11, ru: "Маленький шаг каждый день наряжает даже самую гигантскую ёлку.", en: "One small step each day decorates even the tallest tree." },
+    { id: 12, ru: "Лич боится не самого острого меча, а тихой капли яда в конце хода.", en: "A Lich fears not the sharpest blade, but a quiet drop of poison at turn’s end." },
+    { id: 13, ru: "Твоё следующее «ещё один разок» может оказаться новым личным рекордом.", en: 'Your next "just one more run" may turn into a brand-new personal record.' },
+    { id: 14, ru: "Смелость — это пойти в чужой сид «Подержи моё пиво» и всё равно победить.", en: "Courage is stepping into someone else’s seed and beating it anyway." },
+    { id: 15, ru: "Не торопись с мечами, если монеты уже шепчут о новом магазине.", en: "Do not rush the swords when coins are already whispering of a shop." },
+    { id: 16, ru: "Настоящая магия стали — когда всё складывается в одну искрящуюся дугу.", en: "True magitech is when everything clicks into one sparking arc." },
+    { id: 17, ru: "Сегодня тебе повезёт в мелочах, из которых складывается отличный день.", en: "Today luck will find you in the small details that build a great day." },
+    { id: 18, ru: "Если план рассыпался — значит, на доске освободилось место для плана получше.", en: "If a plan crumbles, the board just cleared space for a better one." },
+    { id: 19, ru: "Хороший чай в термосе и тёплый ангар лечат лучше любого зелья.", en: "Hot tea in a thermos and a warm hangar heal better than any potion." },
+    { id: 20, ru: "У каждого пилота свой стиль — но побеждает тот, кто слышит ритм поля.", en: "Every pilot has a style — yet victory belongs to the one who hears the board’s rhythm." },
+    { id: 21, ru: "Искры под пальцем — знак, что реактор работает на полную мощность.", en: "Sparks beneath your fingertip mean the reactor is humming at full power." },
+    { id: 22, ru: "Недооценённый ход на 3 плитки часто спасает забег лучше жадной десятки.", en: "A humble 3-tile move often saves a run better than a greedy ten." },
+    { id: 23, ru: "Трудная волна скоро отступит — и принесёт за собой трофей.", en: "A rough wave will soon recede — and leave a trophy behind." },
+    { id: 24, ru: "Дед шепчет: «Присмотрись к углам поля — лучшие комбинации прячутся там».", en: 'Old Man whispers: "Watch the board corners — the finest combos hide there."' },
+    { id: 25, ru: "Даже самый грозный шторм когда-нибудь становится красивым фейерверком.", en: "Even the fiercest storm eventually turns into fireworks." },
+    { id: 26, ru: "Хорошее настроение — лучший бафф на весь день без перезарядки.", en: "A good mood is the best all-day buff, with zero cooldown." },
+    { id: 27, ru: "Кто умеет отступить в Гараж и выдохнуть, возвращается в бой вдвое сильнее.", en: "Whoever knows when to pause in the Hangar returns twice as sharp." },
+    { id: 28, ru: "Твоя следующая находка будет ярче предыдущей.", en: "Your next discovery will shine brighter than the last." },
+    { id: 29, ru: "Секрет долголетия в рейде прост: не жалей зелье на 15% здоровья.", en: "The secret to longevity in a raid is simple: never hoard a potion at 15% HP." },
+    { id: 30, ru: "Когда в ангаре горят огоньки, даже монстры в разломе становятся чуточку добрее.", en: "When hangar lights glow warm, even rift monsters seem a touch gentler." },
+    { id: 31, ru: "Пусть эта неделя принесёт тебе столько же приятных сюрпризов, сколько звёзд над ангаром.", en: "May this week bring as many pleasant surprises as stars above the hangar." },
+    { id: 32, ru: "Ты уже прошёл дальше, чем думал в самом начале. Так держать, командир!", en: "You have already come farther than you expected at the start. Keep going, Commander!" }
+  ];
+  var SEASONAL_RU = {
+    bannerAskDed: "🔮 Спросить у Деда про странный артефакт",
+    bannerAskSub: "Выбито с монстра в рейде — Дед точно знает, что это!",
+    bannerPending: "🎄 Дед и пилоты готовят сюрприз в ангаре…",
+    bannerPendingSub: "Сходи в рейд или зайди в Гараж чуть позже!",
+    bannerTreeTitle: "🎄 Ёлка в ангаре",
+    bannerTreeSub: "{count}/20 игрушек · Задания недели и следы",
+    bannerCookieHint: "🥠 +{n} печ.",
+    askModalTitle: "Странный артефакт",
+    askModalSpeaker: "Дед · Старший механик",
+    askModalLines: [
+      "— Хм? А ну-ка дай поближе… круглая, блестит, внутри искра бегает…",
+      "*(Дед звонко хлопает себя по лбу)*",
+      "— Тьфу ты, старый пень! Совсем с этими порталами из головы вылетело — **Новый год же на носу!** Даже монстры в разломе ёлочные игрушки берегут, а у нас в ангаре одни провода да сырость!",
+      "— Вот что, командир: оставь этот шар мне. При следующем заходе в Гараж — **организую сюрприз!** Пилотов и механиков уже поднимаю по тревоге. А ты пока тащи из разных локаций новые игрушки — вешать будем всем ангаром, и в долгу не останемся!"
+    ],
+    askModalBtn: "Договорились, Дед!",
+    surpriseTitle: "🎄 Сюрприз в ангаре!",
+    surpriseBody: "— Ну как тебе, командир?! Еле протащили эту красавицу через западный шлюз и поставили прямо между мостиками! Твою первую игрушку мы с пилотами уже повесили. Тащи новые из Кузни, Разлома, Леса и Храма — за неделю нарядим ангар и откроем все 6 магических следов от пальца!",
+    surpriseBtnOpen: "Посмотреть ёлку!",
+    surpriseBtnLater: "Отлично!",
+    modalTitle: "Ёлка в ангаре",
+    tabTree: "🎄 Ёлка",
+    tabQuests: "📋 Задания (7 дн.)",
+    tabFortunes: "🥠 Печеньки",
+    treeIntro: "Выбивай игрушки с особых врагов и боссов в 4 локациях — Дед с пилотами сами развешивают их на ветках. Нажми на любую игрушку, чтобы рассмотреть поближе!",
+    treeCount: "Украшений на ёлке: {count} / 20",
+    treeStarReady: "⭐ Магитех-Звезда сияет на макушке!",
+    treeStarLocked: "⭐ Звезда зажжётся после 7-го дня или 20 игрушек",
+    treeTapHint: "Нажми на игрушку на ёлке, чтобы узнать её историю",
+    treePilotNote: "Повесили Дед и {pilot} · Локация: {region}",
+    treeGarageToggle: "Показывать ёлку в ангаре",
+    treeRegionsTitle: "Коллекция по локациям",
+    regionNames: { fire: "🔥 Кузня", air: "💨 Разлом", earth: "🌿 Лес", water: "💧 Храм" },
+    questsIntro: "Недельная программа праздника: каждый день открывается новое задание (пропущенные не сгорают). Выполняй задания или просто украшай ёлку — откроешь все 6 следов от пальца!",
+    questDayLabel: "День {day}",
+    questLockedIn: "Откроется через {hours} ч.",
+    questClaim: "Забрать награду",
+    questClaimed: "Получено ✓",
+    questEquipTrail: "Надеть след",
+    questMilestonesTitle: "Вехи украшения ёлки (запасной путь к следам)",
+    questMilestoneText: "{count} игрушек",
+    dayTitles: {
+      1: "Первые огоньки",
+      2: "Экспедиция по разлому",
+      3: "Охота за декором",
+      4: "Заряд для гирлянды",
+      5: "Все стихии в деле",
+      6: "Почти наряжена",
+      7: "Звезда ангара"
+    },
+    dayDescs: {
+      1: "Собери 2 игрушки на ёлке (любая локация)",
+      2: "Добудь игрушки минимум из 2 разных локаций",
+      3: "Уничтожь 3 особых врагов или боссов во время ивента",
+      4: "Собери в бою цепочку от 8 плиток — заряди гирлянду!",
+      5: "Добудь игрушки минимум из 3 разных локаций",
+      6: "Укрась ёлку 12 игрушками",
+      7: "Укрась ёлку 16 игрушками или собери все 4 локации"
+    },
+    rewardTrailLabel: "След: {name}",
+    rewardBonusOrnaments: "+{n} игруш.",
+    rewardStarLabel: "⭐ Звезда на ёлку",
+    toastArtifact: "🔮 Странный артефакт ({name})! Спроси у Деда в Гараже",
+    toastOrnament: "🎄 Игрушка для ёлки: {name}! ({count}/20)",
+    toastFortune: "🥠 Найдена рунная печенька судьбы!",
+    fortunesIntro: "Рунные печеньки судьбы падают с особых врагов и боссов — разламывай их ради мудрости, шутки или предсказания на день. Вне праздников это станет главной фишкой ангара!",
+    fortunesCount: "Нераскрытых печенек: {n} · Открыто цитат: {opened}/{total}",
+    fortunesCrackBtn: "🥠 Разломить печеньку ({n})",
+    fortunesEmptyBtn: "Выбей печеньку с особого врага в бою",
+    fortunesFavOnly: "★ Избранное ({n})",
+    fortunesAll: "Все открытые ({n})",
+    fortunesNoneYet: "Пока ни одной печеньки не открыто. Срази особого врага в бою — и загляни сюда!",
+    ornaments: {
+      fire_orb: "Янтарный шар",
+      fire_lantern: "Фонарь кузнеца",
+      fire_ember: "Рунный уголёк",
+      fire_anvil: "Мини-наковальня",
+      fire_heart: "Сердце дракона",
+      air_crystal: "Грозовой кристалл",
+      air_icicle: "Серебряная сосулька",
+      air_chime: "Ветряной колокольчик",
+      air_spark: "Молния в колбе",
+      air_feather: "Перо грифона",
+      earth_cone: "Изумрудная шишка",
+      earth_lantern: "Лесной фонарик",
+      earth_acorn: "Золотой жёлудь",
+      earth_leaf: "Кристальный листок",
+      earth_owl: "Снежный филин",
+      water_pearl: "Сапфировая жемчужина",
+      water_star: "Ледяная звезда",
+      water_coral: "Коралловый шар",
+      water_shell: "Рунная раковина",
+      water_angler: "Фонарь удильщика"
+    }
+  };
+  var SEASONAL_EN = {
+    bannerAskDed: "🔮 Ask Old Man about the strange artifact",
+    bannerAskSub: "Dropped by a raid monster — Old Man will know what it is!",
+    bannerPending: "🎄 Old Man & the pilots are preparing a surprise…",
+    bannerPendingSub: "Run a raid or return to the Hangar next time!",
+    bannerTreeTitle: "🎄 Hangar Tree",
+    bannerTreeSub: "{count}/20 ornaments · 7-day quests & trails",
+    bannerCookieHint: "🥠 +{n}",
+    askModalTitle: "Strange Artifact",
+    askModalSpeaker: "Old Man · Chief Mechanic",
+    askModalLines: [
+      "— Huh? Let me see that… shiny glass orb, sparks dancing inside…",
+      "*(Old Man slaps his own forehead)*",
+      "— Blast my rusty memory! With all these portals I completely forgot — **New Year is right around the corner!** Even rift monsters are hoarding ornaments while our hangar has nothing but cables and damp steel!",
+      "— Tell you what, Commander: leave this ornament with me. **Next time you walk into the Hangar, I’ll have a surprise ready!** I’m already rallying the pilots. Bring more ornaments from every region — we’ll hang them together and reward you properly!"
+    ],
+    askModalBtn: "Deal, Old Man!",
+    surpriseTitle: "🎄 Hangar Surprise!",
+    surpriseBody: "— Well, what do you think, Commander?! Barely squeezed this giant pine through the west airlock right between the catwalks! The pilots and I already hung your first ornament. Bring more from Forge, Rift, Forest, and Temple to decorate it all week and unlock all 6 finger trails!",
+    surpriseBtnOpen: "Inspect the Tree!",
+    surpriseBtnLater: "Awesome!",
+    modalTitle: "Hangar Tree",
+    tabTree: "🎄 Tree",
+    tabQuests: "📋 Quests (7d)",
+    tabFortunes: "🥠 Cookies",
+    treeIntro: "Loot ornaments from special enemies and bosses across all 4 regions — Old Man and the pilots hang them automatically. Tap any ornament on the tree to inspect it!",
+    treeCount: "Ornaments hung: {count} / 20",
+    treeStarReady: "⭐ The Magitech Star shines atop the tree!",
+    treeStarLocked: "⭐ Star lights up on Day 7 or at 20 ornaments",
+    treeTapHint: "Tap an ornament on the tree to inspect who hung it",
+    treePilotNote: "Hung by Old Man & {pilot} · Region: {region}",
+    treeGarageToggle: "Show tree in Hangar",
+    treeRegionsTitle: "Collection by Region",
+    regionNames: { fire: "🔥 Forge", air: "💨 Rift", earth: "🌿 Forest", water: "💧 Temple" },
+    questsIntro: "7-day holiday program: a fresh quest unlocks every day (missed days never expire). Complete quests or keep decorating to unlock all 6 combat finger trails!",
+    questDayLabel: "Day {day}",
+    questLockedIn: "Unlocks in {hours}h",
+    questClaim: "Claim Reward",
+    questClaimed: "Claimed ✓",
+    questEquipTrail: "Equip Trail",
+    questMilestonesTitle: "Tree Milestones (alternate trail unlock)",
+    questMilestoneText: "{count} ornaments",
+    dayTitles: {
+      1: "First Lights",
+      2: "Rift Expedition",
+      3: "Ornament Hunt",
+      4: "Charge the Garland",
+      5: "Elements United",
+      6: "Almost Ready",
+      7: "Star of the Hangar"
+    },
+    dayDescs: {
+      1: "Collect 2 ornaments on the tree (any region)",
+      2: "Loot ornaments from at least 2 different regions",
+      3: "Defeat 3 special enemies or bosses during the event",
+      4: "Link an 8+ tile chain in combat to supercharge the garland",
+      5: "Loot ornaments from at least 3 different regions",
+      6: "Decorate the tree with 12 ornaments",
+      7: "Decorate with 16 ornaments or collect from all 4 regions"
+    },
+    rewardTrailLabel: "Trail: {name}",
+    rewardBonusOrnaments: "+{n} orn.",
+    rewardStarLabel: "⭐ Tree Star",
+    toastArtifact: "🔮 Strange artifact ({name})! Ask Old Man in the Hangar",
+    toastOrnament: "🎄 Tree ornament found: {name}! ({count}/20)",
+    toastFortune: "🥠 Found a Rune Fortune Cookie!",
+    fortunesIntro: "Rune Fortune Cookies drop from special enemies and bosses — crack them open for wit, wisdom, or a daily prediction. Between holidays this becomes the Hangar’s signature activity!",
+    fortunesCount: "Unopened cookies: {n} · Discovered: {opened}/{total}",
+    fortunesCrackBtn: "🥠 Crack a Cookie ({n})",
+    fortunesEmptyBtn: "Defeat special enemies in combat for cookies",
+    fortunesFavOnly: "★ Favorites ({n})",
+    fortunesAll: "All Opened ({n})",
+    fortunesNoneYet: "No cookies cracked yet. Take down a special enemy in combat and check back here!",
+    ornaments: {
+      fire_orb: "Amber Bauble",
+      fire_lantern: "Smith’s Lantern",
+      fire_ember: "Rune Ember",
+      fire_anvil: "Mini Anvil",
+      fire_heart: "Dragon Heart",
+      air_crystal: "Storm Crystal",
+      air_icicle: "Silver Icicle",
+      air_chime: "Wind Chime",
+      air_spark: "Bottled Bolt",
+      air_feather: "Griffin Feather",
+      earth_cone: "Emerald Pinecone",
+      earth_lantern: "Forest Lantern",
+      earth_acorn: "Golden Acorn",
+      earth_leaf: "Crystal Leaf",
+      earth_owl: "Snow Owl",
+      water_pearl: "Sapphire Pearl",
+      water_star: "Frost Star",
+      water_coral: "Coral Bauble",
+      water_shell: "Rune Shell",
+      water_angler: "Angler Lantern"
+    }
+  };
+  function sDict() {
+    return isEn() ? SEASONAL_EN : SEASONAL_RU;
+  }
+  function fmt2(str, vars = {}) {
+    return String(str || "").replace(/\{(\w+)\}/g, (_, k) => vars[k] !== void 0 ? String(vars[k]) : "");
+  }
+  function esc(s) {
+    return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  }
+  function trailLabel(trailId) {
+    const tr = COSMETIC_TRAILS[trailId];
+    if (!tr) return trailId;
+    const enNames = {
+      trail_sparkler: "Sparkler",
+      trail_neon_blade: "Neon Blade",
+      trail_frost_mist: "Frost Trail",
+      trail_ember_comet: "Ember Comet",
+      trail_stardust: "Stardust",
+      trail_firework: "Firework"
+    };
+    const ruNames = {
+      trail_sparkler: "Бенгальский огонёк",
+      trail_neon_blade: "Неоновый клинок",
+      trail_frost_mist: "Морозный шлейф",
+      trail_ember_comet: "Огненная комета",
+      trail_stardust: "Звёздная пыль",
+      trail_firework: "Фейерверк"
+    };
+    return `${tr.glyph} ${(isEn() ? enNames[trailId] : ruNames[trailId]) || trailId}`;
+  }
+  function defaultEventEntry() {
+    return {
+      stage: "none",
+      // none -> artifact_found -> surprise_pending -> active
+      firstArtifact: "",
+      startedAt: 0,
+      items: [],
+      dupes: 0,
+      stats: { specialsKilled: 0, maxChain: 0, regionsVisited: [] },
+      claimedDays: [],
+      claimedMilestones: [],
+      starLit: false,
+      surpriseShown: false,
+      keepInGarage: true
+    };
+  }
+  function defaultSeasonalState() {
+    return {
+      events: { [ACTIVE_SEASON_ID]: defaultEventEntry() },
+      fortunes: { unopened: 0, openedIds: [], favorites: [] }
+    };
+  }
+  function sanitizeSeasonalState(raw) {
+    const base = defaultSeasonalState();
+    if (!raw || typeof raw !== "object") return base;
+    const rawEvents = raw.events && typeof raw.events === "object" ? raw.events : {};
+    for (const [ek, ev] of Object.entries(rawEvents)) {
+      if (!ek || !ev || typeof ev !== "object") continue;
+      const stage = Object.hasOwn(SEASON_STAGE_ORDER, ev.stage) ? ev.stage : "none";
+      const items = Array.isArray(ev.items) ? [...new Set(ev.items.filter((id) => typeof id === "string" && TREE_ORNAMENT_BY_ID[id]))] : [];
+      const st = ev.stats && typeof ev.stats === "object" ? ev.stats : {};
+      const regionsVisited = Array.isArray(st.regionsVisited) ? [...new Set(st.regionsVisited.filter((r) => ["fire", "air", "earth", "water"].includes(r)))] : [];
+      base.events[ek] = {
+        stage,
+        firstArtifact: typeof ev.firstArtifact === "string" && TREE_ORNAMENT_BY_ID[ev.firstArtifact] ? ev.firstArtifact : "",
+        startedAt: Number.isFinite(Number(ev.startedAt)) && Number(ev.startedAt) > 0 ? Math.floor(Number(ev.startedAt)) : 0,
+        items,
+        dupes: Math.max(0, Math.floor(Number(ev.dupes) || 0)),
+        stats: {
+          specialsKilled: Math.max(0, Math.floor(Number(st.specialsKilled) || 0)),
+          maxChain: Math.max(0, Math.floor(Number(st.maxChain) || 0)),
+          regionsVisited
+        },
+        claimedDays: Array.isArray(ev.claimedDays) ? [...new Set(ev.claimedDays.map((n) => Math.floor(Number(n))).filter((n) => n >= 1 && n <= 7))].sort((a, b) => a - b) : [],
+        claimedMilestones: Array.isArray(ev.claimedMilestones) ? [...new Set(ev.claimedMilestones.map((n) => Math.floor(Number(n))).filter((n) => n >= 1 && n <= 30))].sort((a, b) => a - b) : [],
+        starLit: Boolean(ev.starLit),
+        surpriseShown: Boolean(ev.surpriseShown),
+        keepInGarage: ev.keepInGarage !== false
+      };
+    }
+    const rf = raw.fortunes && typeof raw.fortunes === "object" ? raw.fortunes : {};
+    const validFortuneIds = new Set(FORTUNE_QUOTES.map((q) => q.id));
+    const openedIds = Array.isArray(rf.openedIds) ? [...new Set(rf.openedIds.map((n) => Math.floor(Number(n))).filter((n) => validFortuneIds.has(n)))] : [];
+    const openedSet = new Set(openedIds);
+    const favorites = Array.isArray(rf.favorites) ? [...new Set(rf.favorites.map((n) => Math.floor(Number(n))).filter((n) => openedSet.has(n)))] : [];
+    base.fortunes = {
+      unopened: Math.max(0, Math.min(500, Math.floor(Number(rf.unopened) || 0))),
+      openedIds,
+      favorites
+    };
+    return base;
+  }
+  function readSeasonalState() {
+    try {
+      const raw = profileStorage.getItem(SEASONAL_STORAGE_KEY);
+      return raw ? sanitizeSeasonalState(JSON.parse(raw)) : defaultSeasonalState();
+    } catch (ignored) {
+      return defaultSeasonalState();
+    }
+  }
+  function writeSeasonalState(state, { sync = true } = {}) {
+    const clean = sanitizeSeasonalState(state);
+    try {
+      profileStorage.setItem(SEASONAL_STORAGE_KEY, JSON.stringify(clean));
+    } catch (ignored) {
+    }
+    applySeasonalTreeToDom(clean);
+    if (sync && typeof _hooks.scheduleCloudSync === "function") {
+      _hooks.scheduleCloudSync();
+    }
+    return clean;
+  }
+  function getActiveTreeEvent(state = null) {
+    const st = state || readSeasonalState();
+    if (!st.events[ACTIVE_SEASON_ID]) st.events[ACTIVE_SEASON_ID] = defaultEventEntry();
+    return st.events[ACTIVE_SEASON_ID];
+  }
+  function countUniqueRegions(ev) {
+    const regs = new Set((ev?.stats?.regionsVisited || []).filter(Boolean));
+    for (const id of ev?.items || []) {
+      const o = TREE_ORNAMENT_BY_ID[id];
+      if (o) regs.add(o.region);
+    }
+    return regs.size;
+  }
+  function getUnlockedEventDay(ev, nowMs2 = Date.now()) {
+    if (!ev || ev.stage !== "active") return 0;
+    if (!ev.startedAt) return 1;
+    const elapsedDays = Math.floor(Math.max(0, nowMs2 - ev.startedAt) / 864e5);
+    return Math.max(1, Math.min(7, elapsedDays + 1));
+  }
+  function mergeCloudSeasonalState(remoteRaw) {
+    if (!remoteRaw || typeof remoteRaw !== "object") return false;
+    const local = readSeasonalState();
+    const remote = sanitizeSeasonalState(remoteRaw);
+    let changed = false;
+    const allKeys = /* @__PURE__ */ new Set([...Object.keys(local.events), ...Object.keys(remote.events)]);
+    for (const ek of allKeys) {
+      const l = local.events[ek];
+      const r = remote.events[ek];
+      if (!r) continue;
+      if (!l) {
+        local.events[ek] = r;
+        changed = true;
+        continue;
+      }
+      if (SEASON_STAGE_ORDER[r.stage] > SEASON_STAGE_ORDER[l.stage]) {
+        l.stage = r.stage;
+        changed = true;
+      }
+      if (!l.firstArtifact && r.firstArtifact) {
+        l.firstArtifact = r.firstArtifact;
+        changed = true;
+      }
+      if (r.startedAt > 0 && (!l.startedAt || r.startedAt < l.startedAt)) {
+        l.startedAt = r.startedAt;
+        changed = true;
+      }
+      for (const id of r.items) {
+        if (!l.items.includes(id)) {
+          l.items.push(id);
+          changed = true;
+        }
+      }
+      if (r.dupes > l.dupes) {
+        l.dupes = r.dupes;
+        changed = true;
+      }
+      if (r.stats.specialsKilled > l.stats.specialsKilled) {
+        l.stats.specialsKilled = r.stats.specialsKilled;
+        changed = true;
+      }
+      if (r.stats.maxChain > l.stats.maxChain) {
+        l.stats.maxChain = r.stats.maxChain;
+        changed = true;
+      }
+      for (const reg of r.stats.regionsVisited) {
+        if (!l.stats.regionsVisited.includes(reg)) {
+          l.stats.regionsVisited.push(reg);
+          changed = true;
+        }
+      }
+      for (const d of r.claimedDays) {
+        if (!l.claimedDays.includes(d)) {
+          l.claimedDays.push(d);
+          changed = true;
+        }
+      }
+      for (const m of r.claimedMilestones) {
+        if (!l.claimedMilestones.includes(m)) {
+          l.claimedMilestones.push(m);
+          changed = true;
+        }
+      }
+      if (r.starLit && !l.starLit) {
+        l.starLit = true;
+        changed = true;
+      }
+      if (r.surpriseShown && !l.surpriseShown) {
+        l.surpriseShown = true;
+        changed = true;
+      }
+    }
+    for (const fid of remote.fortunes.openedIds) {
+      if (!local.fortunes.openedIds.includes(fid)) {
+        local.fortunes.openedIds.push(fid);
+        changed = true;
+      }
+    }
+    for (const fid of remote.fortunes.favorites) {
+      if (local.fortunes.openedIds.includes(fid) && !local.fortunes.favorites.includes(fid)) {
+        local.fortunes.favorites.push(fid);
+        changed = true;
+      }
+    }
+    if (remote.fortunes.unopened > local.fortunes.unopened) {
+      local.fortunes.unopened = remote.fortunes.unopened;
+      changed = true;
+    }
+    if (changed) writeSeasonalState(local, { sync: false });
+    return changed;
+  }
+  function pickRandomUnownedOrnament(ownedSet, preferredRegion = "") {
+    const regional = preferredRegion ? TREE_ORNAMENTS.filter((o) => o.region === preferredRegion && !ownedSet.has(o.id)) : [];
+    const pool = regional.length ? regional : TREE_ORNAMENTS.filter((o) => !ownedSet.has(o.id));
+    if (!pool.length) return null;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+  function onSeasonalSpecialKill({ region = "earth", isBoss = false, rng = Math.random } = {}) {
+    const reg = ["fire", "air", "earth", "water"].includes(region) ? region : "earth";
+    const st = readSeasonalState();
+    const ev = getActiveTreeEvent(st);
+    const dict = sDict();
+    if (ev.stage === "none") {
+      const first = pickRandomUnownedOrnament(/* @__PURE__ */ new Set(), reg) || TREE_ORNAMENTS[0];
+      ev.stage = "artifact_found";
+      ev.firstArtifact = first.id;
+      writeSeasonalState(st);
+      const name = dict.ornaments[first.id] || first.id;
+      showSeasonalCombatToast(fmt2(dict.toastArtifact, { name }));
+      return { kind: "artifact", item: first };
+    }
+    if (ev.stage !== "active") return null;
+    ev.stats.specialsKilled = (ev.stats.specialsKilled || 0) + 1;
+    if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
+    const owned = new Set(ev.items);
+    let droppedOrnament = null;
+    let droppedCookie = false;
+    const regionalMissing = TREE_ORNAMENTS.some((o) => o.region === reg && !owned.has(o.id));
+    const dropChance = isBoss ? 1 : regionalMissing ? 0.55 : 0.35;
+    if (rng() < dropChance) {
+      const pick = pickRandomUnownedOrnament(owned, regionalMissing ? reg : "");
+      if (pick) {
+        ev.items.push(pick.id);
+        droppedOrnament = pick;
+        if (ev.items.length >= 20) ev.starLit = true;
+      } else {
+        ev.dupes = (ev.dupes || 0) + 1;
+        st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
+        droppedCookie = true;
+      }
+    }
+    if (!droppedCookie && (isBoss || rng() < 0.25)) {
+      st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
+      droppedCookie = true;
+    }
+    writeSeasonalState(st);
+    if (droppedOrnament) {
+      const name = dict.ornaments[droppedOrnament.id] || droppedOrnament.id;
+      showSeasonalCombatToast(fmt2(dict.toastOrnament, { name, count: ev.items.length }));
+    } else if (droppedCookie) {
+      showSeasonalCombatToast(dict.toastFortune);
+    }
+    return { kind: droppedOrnament ? "ornament" : droppedCookie ? "fortune" : "progress", item: droppedOrnament, cookie: droppedCookie };
+  }
+  function onSeasonalChainResolved(chainLen) {
+    const len = Math.floor(Number(chainLen) || 0);
+    if (len <= 0) return false;
+    const st = readSeasonalState();
+    const ev = getActiveTreeEvent(st);
+    if (ev.stage !== "active") return false;
+    if (len > (ev.stats.maxChain || 0)) {
+      ev.stats.maxChain = len;
+      writeSeasonalState(st);
+      return true;
+    }
+    return false;
+  }
+  function completeAskDedArtifactDialog() {
+    const st = readSeasonalState();
+    const ev = getActiveTreeEvent(st);
+    if (ev.stage !== "artifact_found" && ev.stage !== "none") return ev;
+    const firstId = ev.firstArtifact || TREE_ORNAMENTS[0].id;
+    ev.firstArtifact = firstId;
+    if (!ev.items.includes(firstId)) ev.items.push(firstId);
+    const orn = TREE_ORNAMENT_BY_ID[firstId];
+    if (orn && !ev.stats.regionsVisited.includes(orn.region)) ev.stats.regionsVisited.push(orn.region);
+    ev.stage = "surprise_pending";
+    if (!ev.startedAt) ev.startedAt = Date.now();
+    writeSeasonalState(st);
+    renderSeasonalGarageBanner();
+    return ev;
+  }
+  function onSeasonalGarageEntered({ showSurprisePopup = true } = {}) {
+    const st = readSeasonalState();
+    const ev = getActiveTreeEvent(st);
+    let activatedNow = false;
+    if (ev.stage === "surprise_pending") {
+      ev.stage = "active";
+      if (!ev.startedAt) ev.startedAt = Date.now();
+      activatedNow = true;
+      writeSeasonalState(st);
+    } else {
+      applySeasonalTreeToDom(st);
+    }
+    renderSeasonalGarageBanner();
+    if (showSurprisePopup && ev.stage === "active" && !ev.surpriseShown) {
+      ev.surpriseShown = true;
+      writeSeasonalState(st);
+      openSeasonalSurpriseModal();
+    }
+    return activatedNow;
+  }
+  function setKeepTreeInGarage(enabled) {
+    const st = readSeasonalState();
+    const ev = getActiveTreeEvent(st);
+    ev.keepInGarage = Boolean(enabled);
+    writeSeasonalState(st);
+    return ev.keepInGarage;
+  }
+  function hasClaimableSeasonalReward(state = null, nowMs2 = Date.now()) {
+    const st = state || readSeasonalState();
+    const ev = getActiveTreeEvent(st);
+    if (ev.stage !== "active") return false;
+    const unlockedDay = getUnlockedEventDay(ev, nowMs2);
+    for (const cfg of SEASONAL_WEEK_DAYS) {
+      if (cfg.day <= unlockedDay && !ev.claimedDays.includes(cfg.day) && cfg.check(ev)) return true;
+    }
+    for (const ms of TREE_MILESTONES) {
+      if (!ev.claimedMilestones.includes(ms.count) && ev.items.length >= ms.count) return true;
+    }
+    return false;
+  }
+  function claimSeasonalDayQuest(dayNum, nowMs2 = Date.now()) {
+    const cfg = SEASONAL_WEEK_DAYS.find((d) => d.day === dayNum);
+    if (!cfg) return { ok: false, reason: "invalid" };
+    const st = readSeasonalState();
+    const ev = getActiveTreeEvent(st);
+    if (ev.stage !== "active") return { ok: false, reason: "inactive" };
+    if (dayNum > getUnlockedEventDay(ev, nowMs2)) return { ok: false, reason: "locked_day" };
+    if (ev.claimedDays.includes(dayNum)) return { ok: false, reason: "already_claimed" };
+    if (!cfg.check(ev)) return { ok: false, reason: "incomplete" };
+    ev.claimedDays.push(dayNum);
+    ev.claimedDays.sort((a, b) => a - b);
+    const grantedOrnaments = [];
+    const owned = new Set(ev.items);
+    for (let i = 0; i < (cfg.bonusOrnaments || 0); i++) {
+      const next = pickRandomUnownedOrnament(owned);
+      if (next) {
+        ev.items.push(next.id);
+        owned.add(next.id);
+        grantedOrnaments.push(next.id);
+      }
+    }
+    if (cfg.star || ev.items.length >= 20) ev.starLit = true;
+    if (cfg.rewardTrail) unlockCosmeticId(cfg.rewardTrail, { equip: false, sync: false });
+    writeSeasonalState(st);
+    return { ok: true, trail: cfg.rewardTrail || "", ornaments: grantedOrnaments, star: !!cfg.star };
+  }
+  function claimTreeMilestone(count) {
+    const ms = TREE_MILESTONES.find((m) => m.count === count);
+    if (!ms) return { ok: false, reason: "invalid" };
+    const st = readSeasonalState();
+    const ev = getActiveTreeEvent(st);
+    if (ev.stage !== "active" || ev.items.length < ms.count) return { ok: false, reason: "incomplete" };
+    if (ev.claimedMilestones.includes(ms.count)) return { ok: false, reason: "already_claimed" };
+    ev.claimedMilestones.push(ms.count);
+    ev.claimedMilestones.sort((a, b) => a - b);
+    if (ms.star) ev.starLit = true;
+    if (ms.trail) unlockCosmeticId(ms.trail, { equip: false, sync: false });
+    writeSeasonalState(st);
+    return { ok: true, trail: ms.trail || "", star: !!ms.star };
+  }
+  function crackFortuneCookie() {
+    const st = readSeasonalState();
+    if ((st.fortunes.unopened || 0) <= 0) return { ok: false, reason: "empty" };
+    st.fortunes.unopened -= 1;
+    const openedSet = new Set(st.fortunes.openedIds);
+    const unseen = FORTUNE_QUOTES.filter((q) => !openedSet.has(q.id));
+    const pool = unseen.length ? unseen : FORTUNE_QUOTES;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    if (!openedSet.has(pick.id)) st.fortunes.openedIds.push(pick.id);
+    writeSeasonalState(st);
+    return { ok: true, quote: pick, remaining: st.fortunes.unopened };
+  }
+  function toggleFavoriteFortune(id) {
+    const st = readSeasonalState();
+    if (!st.fortunes.openedIds.includes(id)) return false;
+    const idx = st.fortunes.favorites.indexOf(id);
+    if (idx >= 0) st.fortunes.favorites.splice(idx, 1);
+    else st.fortunes.favorites.push(id);
+    writeSeasonalState(st);
+    return idx < 0;
+  }
+  function buildTreeSvgMarkup(ev, { interactive = false } = {}) {
+    const owned = new Set(ev?.items || []);
+    const superGarland = (ev?.stats?.maxChain || 0) >= 8 || owned.size >= 8;
+    const lightsHtml = TREE_GARLAND_LIGHTS.map((pt, i) => `<circle class="tree-garland-dot${superGarland ? " is-bright" : ""}" cx="${pt.x}" cy="${pt.y}" r="${superGarland ? 1.05 : 0.8}" fill="${pt.c}" style="animation-delay:${(i % 7 * 0.37).toFixed(2)}s"/>`).join("");
+    const ornamentsHtml = TREE_ORNAMENTS.filter((o) => owned.has(o.id)).map((o, i) => `<g class="tree-ornament-node${interactive ? " is-interactive" : ""}" data-ornament-id="${o.id}" transform="translate(${o.x} ${o.y})" style="animation-delay:${(i % 5 * 0.45).toFixed(2)}s">
+      <line x1="0" y1="-2.5" x2="0" y2="-1.1" stroke="#e2c48c" stroke-width="0.28"/>
+      <circle cx="0" cy="0" r="${interactive ? 2.15 : 1.75}" fill="${o.color}" stroke="${o.accent}" stroke-width="0.32"/>
+      <circle cx="-0.55" cy="-0.55" r="0.52" fill="#ffffff" fill-opacity="0.72"/>
+    <\/g>`).join("");
+    const starHtml = ev?.starLit ? `
+    <g class="tree-crown-star" transform="translate(50 11.4)">
+      <circle cx="0" cy="0" r="4.6" fill="#ffe082" fill-opacity="0.28"/>
+      <polygon points="0,-3.6 0.95,-1.1 3.6,-1.1 1.45,0.55 2.25,3.2 0,1.6 -2.25,3.2 -1.45,0.55 -3.6,-1.1 -0.95,-1.1" fill="#ffd54f" stroke="#fff9c4" stroke-width="0.32"/>
+    <\/g>` : "";
+    return `<svg class="hangar-tree-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="${interactive ? "false" : "true"}">${lightsHtml}${ornamentsHtml}${starHtml}<\/svg>`;
+  }
+  function applySeasonalTreeToDom(state = null) {
+    if (typeof document === "undefined") return;
+    const st = state || readSeasonalState();
+    const ev = getActiveTreeEvent(st);
+    const showTree = ev.stage === "active" && ev.keepInGarage !== false;
+    document.documentElement?.setAttribute("data-raid-tree", showTree ? "active" : "off");
+    const overlay = el("garage-tree-overlay");
+    if (overlay) {
+      overlay.hidden = !showTree;
+      overlay.innerHTML = showTree ? buildTreeSvgMarkup(ev, { interactive: false }) : "";
+    }
+  }
+  function renderSeasonalGarageBanner() {
+    const host = el("garage-seasonal-banner");
+    if (!host) return;
+    const st = readSeasonalState();
+    const ev = getActiveTreeEvent(st);
+    const dict = sDict();
+    if (ev.stage === "none") {
+      host.hidden = true;
+      host.innerHTML = "";
+      return;
+    }
+    host.hidden = false;
+    if (ev.stage === "artifact_found") {
+      host.className = "garage-seasonal-banner is-artifact";
+      host.innerHTML = `
+      <button type="button" class="gsb-btn" id="gsb-ask-ded-btn">
+        <span class="gsb-title">${esc(dict.bannerAskDed)}<\/span>
+        <span class="gsb-sub">${esc(dict.bannerAskSub)}<\/span>
+      <\/button>`;
+      host.querySelector("#gsb-ask-ded-btn")?.addEventListener("click", () => openAskDedArtifactModal());
+      return;
+    }
+    if (ev.stage === "surprise_pending") {
+      host.className = "garage-seasonal-banner is-pending";
+      host.innerHTML = `
+      <div class="gsb-static">
+        <span class="gsb-title">${esc(dict.bannerPending)}<\/span>
+        <span class="gsb-sub">${esc(dict.bannerPendingSub)}<\/span>
+      <\/div>`;
+      return;
+    }
+    const hasDot = hasClaimableSeasonalReward(st) || (st.fortunes.unopened || 0) > 0;
+    const cookieTag = (st.fortunes.unopened || 0) > 0 ? ` · ${fmt2(dict.bannerCookieHint, { n: st.fortunes.unopened })}` : "";
+    host.className = "garage-seasonal-banner is-active";
+    host.innerHTML = `
+    <button type="button" class="gsb-btn" id="gsb-open-tree-btn">
+      <span class="gsb-title">${esc(dict.bannerTreeTitle)}${hasDot ? '<span class="gsb-dot" aria-hidden="true"><\/span>' : ""}<\/span>
+      <span class="gsb-sub">${esc(fmt2(dict.bannerTreeSub, { count: ev.items.length }) + cookieTag)}<\/span>
+    <\/button>`;
+    host.querySelector("#gsb-open-tree-btn")?.addEventListener("click", () => openSeasonalTreeModal("tree"));
+  }
+  var _seasonalModalOpen = false;
+  var _seasonalTab = "tree";
+  var _selectedOrnamentId = "";
+  var _lastCrackedQuote = null;
+  var _fortuneFavOnly = false;
+  function isSeasonalModalOpen() {
+    return _seasonalModalOpen;
+  }
+  function closeSeasonalModal() {
+    const modal = el("seasonal-modal");
+    if (modal) modal.hidden = true;
+    if (_seasonalModalOpen) {
+      _seasonalModalOpen = false;
+      _hooks.onModalToggle?.(false);
+    }
+  }
+  function showSeasonalModalContent(titleText, bodyBuilder, { showTabs = false } = {}) {
+    const modal = el("seasonal-modal");
+    const title = el("seasonal-modal-title");
+    const tabs = el("seasonal-tabs");
+    const body = el("seasonal-body");
+    if (!modal || !body) return;
+    if (title) title.textContent = titleText;
+    if (tabs) tabs.hidden = !showTabs;
+    body.innerHTML = "";
+    bodyBuilder(body);
+    modal.hidden = false;
+    if (!_seasonalModalOpen) {
+      _seasonalModalOpen = true;
+      _hooks.onModalToggle?.(true);
+    }
+  }
+  function openAskDedArtifactModal() {
+    const dict = sDict();
+    const st = readSeasonalState();
+    const ev = getActiveTreeEvent(st);
+    const orn = TREE_ORNAMENT_BY_ID[ev.firstArtifact] || TREE_ORNAMENTS[0];
+    const ornName = dict.ornaments[orn.id] || orn.id;
+    showSeasonalModalContent(dict.askModalTitle, (body) => {
+      const card = document.createElement("div");
+      card.className = "seasonal-story-card";
+      card.innerHTML = `
+      <div class="seasonal-story-head">
+        <img class="seasonal-ded-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+        <div class="seasonal-story-meta">
+          <strong>${esc(dict.askModalSpeaker)}<\/strong>
+          <span class="seasonal-artifact-chip" style="border-color:${orn.color};color:${orn.accent}">${orn.glyph} ${esc(ornName)}<\/span>
+        <\/div>
+      <\/div>
+      <div class="seasonal-story-lines">
+        ${dict.askModalLines.map((line) => `<p>${esc(line).replace(/\*\*([^*]+)\*\*/g, "<b>$1<\/b>").replace(/\*([^*]+)\*/g, "<em>$1<\/em>")}<\/p>`).join("")}
+      <\/div>
+      <button type="button" class="btn seasonal-primary-btn" id="seasonal-ask-confirm">${esc(dict.askModalBtn)}<\/button>
+    `;
+      card.querySelector("#seasonal-ask-confirm")?.addEventListener("click", () => {
+        completeAskDedArtifactDialog();
+        closeSeasonalModal();
+      });
+      body.appendChild(card);
+    }, { showTabs: false });
+  }
+  function openSeasonalSurpriseModal() {
+    const dict = sDict();
+    showSeasonalModalContent(dict.surpriseTitle, (body) => {
+      const card = document.createElement("div");
+      card.className = "seasonal-story-card is-surprise";
+      card.innerHTML = `
+      <div class="seasonal-story-head">
+        <img class="seasonal-ded-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+        <div class="seasonal-story-meta">
+          <strong>${esc(dict.askModalSpeaker)}<\/strong>
+        <\/div>
+      <\/div>
+      <div class="seasonal-story-lines"><p>${esc(dict.surpriseBody)}<\/p><\/div>
+      <div class="seasonal-story-actions">
+        <button type="button" class="btn seasonal-primary-btn" id="seasonal-surprise-view">${esc(dict.surpriseBtnOpen)}<\/button>
+        <button type="button" class="btn seasonal-ghost-btn" id="seasonal-surprise-later">${esc(dict.surpriseBtnLater)}<\/button>
+      <\/div>
+    `;
+      card.querySelector("#seasonal-surprise-view")?.addEventListener("click", () => openSeasonalTreeModal("tree"));
+      card.querySelector("#seasonal-surprise-later")?.addEventListener("click", () => closeSeasonalModal());
+      body.appendChild(card);
+    }, { showTabs: false });
+  }
+  function openSeasonalTreeModal(tab = "tree") {
+    _seasonalTab = ["tree", "quests", "fortunes"].includes(tab) ? tab : "tree";
+    renderSeasonalTreeModal();
+  }
+  function renderSeasonalTreeModal() {
+    const dict = sDict();
+    const st = readSeasonalState();
+    const ev = getActiveTreeEvent(st);
+    const tabsEl = el("seasonal-tabs");
+    if (tabsEl) {
+      const hasQuestDot = hasClaimableSeasonalReward(st);
+      const cookieN = st.fortunes.unopened || 0;
+      tabsEl.querySelectorAll("[data-seasonal-tab]").forEach((btn) => {
+        const t = btn.dataset.seasonalTab;
+        const active = t === _seasonalTab;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", String(active));
+        if (t === "tree") btn.textContent = dict.tabTree;
+        else if (t === "quests") btn.innerHTML = `${esc(dict.tabQuests)}${hasQuestDot ? '<span class="gsb-dot inline" aria-hidden="true"><\/span>' : ""}`;
+        else if (t === "fortunes") btn.innerHTML = `${esc(dict.tabFortunes)}${cookieN > 0 ? `<span class="seasonal-pill">${cookieN}<\/span>` : ""}`;
+      });
+    }
+    showSeasonalModalContent(dict.modalTitle, (body) => {
+      if (_seasonalTab === "tree") renderTreeViewerTab(body, st, ev, dict);
+      else if (_seasonalTab === "quests") renderQuestsTab(body, st, ev, dict);
+      else renderFortunesTab(body, st, dict);
+    }, { showTabs: true });
+  }
+  function renderTreeViewerTab(body, st, ev, dict) {
+    const owned = new Set(ev.items);
+    const selectedOrn = _selectedOrnamentId && owned.has(_selectedOrnamentId) ? TREE_ORNAMENT_BY_ID[_selectedOrnamentId] : ev.items.length ? TREE_ORNAMENT_BY_ID[ev.items[ev.items.length - 1]] : null;
+    const stage = document.createElement("div");
+    stage.className = "tree-viewer-scene";
+    stage.innerHTML = buildTreeSvgMarkup(ev, { interactive: true });
+    stage.querySelectorAll("[data-ornament-id]").forEach((node) => {
+      node.addEventListener("click", () => {
+        _selectedOrnamentId = node.dataset.ornamentId || "";
+        renderSeasonalTreeModal();
+      });
+    });
+    const info = document.createElement("div");
+    info.className = "tree-viewer-info";
+    const inspectText = selectedOrn ? `<div class="tree-inspect-card"><span class="tree-inspect-glyph" style="background:${selectedOrn.color}">${selectedOrn.glyph}<\/span><div><strong>${esc(dict.ornaments[selectedOrn.id] || selectedOrn.id)}<\/strong><small>${esc(fmt2(dict.treePilotNote, { pilot: selectedOrn.pilot, region: dict.regionNames[selectedOrn.region] }))}<\/small><\/div><\/div>` : `<p class="tree-hint">${esc(dict.treeTapHint)}<\/p>`;
+    const regionsGrid = ["fire", "air", "earth", "water"].map((reg) => {
+      const list = TREE_ORNAMENTS.filter((o) => o.region === reg);
+      const have = list.filter((o) => owned.has(o.id)).length;
+      const pills = list.map((o) => `<span class="tree-reg-dot${owned.has(o.id) ? " is-owned" : ""}" title="${esc(dict.ornaments[o.id])}" style="${owned.has(o.id) ? `background:${o.color};border-color:${o.accent}` : ""}">${owned.has(o.id) ? o.glyph : "·"}<\/span>`).join("");
+      return `<div class="tree-reg-row"><span>${esc(dict.regionNames[reg])} <b>${have}/5<\/b><\/span><div class="tree-reg-dots">${pills}<\/div><\/div>`;
+    }).join("");
+    info.innerHTML = `
+    <div class="tree-progress-head">
+      <strong>${esc(fmt2(dict.treeCount, { count: ev.items.length }))}<\/strong>
+      <span class="tree-star-state${ev.starLit ? " is-lit" : ""}">${esc(ev.starLit ? dict.treeStarReady : dict.treeStarLocked)}<\/span>
+    <\/div>
+    ${inspectText}
+    <div class="tree-regions-box">
+      <div class="tree-regions-title">${esc(dict.treeRegionsTitle)}<\/div>
+      ${regionsGrid}
+    <\/div>
+    <label class="tree-keep-toggle">
+      <input type="checkbox" id="seasonal-keep-tree"${ev.keepInGarage !== false ? " checked" : ""}>
+      <span>${esc(dict.treeGarageToggle)}<\/span>
+    <\/label>
+    <p class="tree-intro-note">${esc(dict.treeIntro)}<\/p>
+  `;
+    info.querySelector("#seasonal-keep-tree")?.addEventListener("change", (e) => {
+      setKeepTreeInGarage(!!e.target.checked);
+    });
+    body.appendChild(stage);
+    body.appendChild(info);
+  }
+  function renderQuestsTab(body, st, ev, dict) {
+    const nowMs2 = Date.now();
+    const unlockedDay = getUnlockedEventDay(ev, nowMs2);
+    const cos = readCosmeticsState();
+    const intro = document.createElement("p");
+    intro.className = "seasonal-tab-intro";
+    intro.textContent = dict.questsIntro;
+    body.appendChild(intro);
+    const list = document.createElement("div");
+    list.className = "seasonal-quest-list";
+    for (const cfg of SEASONAL_WEEK_DAYS) {
+      const locked = cfg.day > unlockedDay;
+      const claimed = ev.claimedDays.includes(cfg.day);
+      const done = cfg.check(ev);
+      const [cur, target] = cfg.progress(ev);
+      const pct = Math.round(cur / Math.max(1, target) * 100);
+      const hoursLeft = locked && ev.startedAt ? Math.max(1, Math.ceil((ev.startedAt + (cfg.day - 1) * 864e5 - nowMs2) / 36e5)) : (cfg.day - 1) * 24;
+      const rewards = [];
+      if (cfg.rewardTrail) rewards.push(fmt2(dict.rewardTrailLabel, { name: trailLabel(cfg.rewardTrail) }));
+      if (cfg.bonusOrnaments) rewards.push(fmt2(dict.rewardBonusOrnaments, { n: cfg.bonusOrnaments }));
+      if (cfg.star) rewards.push(dict.rewardStarLabel);
+      const card = document.createElement("div");
+      card.className = `seasonal-quest-card${claimed ? " is-claimed" : done && !locked ? " is-ready" : locked ? " is-locked" : ""}`;
+      card.innerHTML = `
+      <div class="sq-top">
+        <span class="sq-day">${esc(fmt2(dict.questDayLabel, { day: cfg.day }))}<\/span>
+        <strong class="sq-title">${esc(dict.dayTitles[cfg.day])}<\/strong>
+        <span class="sq-prog">${cur}/${target}<\/span>
+      <\/div>
+      <p class="sq-desc">${esc(dict.dayDescs[cfg.day])}<\/p>
+      <div class="sq-bar"><span style="width:${pct}%"><\/span><\/div>
+      <div class="sq-foot">
+        <span class="sq-reward">${esc(rewards.join(" · "))}<\/span>
+        <span class="sq-action"><\/span>
+      <\/div>
+    `;
+      const act = card.querySelector(".sq-action");
+      if (claimed) {
+        if (cfg.rewardTrail && cos.equipped.trail !== cfg.rewardTrail) {
+          const eqBtn = document.createElement("button");
+          eqBtn.type = "button";
+          eqBtn.className = "sq-btn is-equip";
+          eqBtn.textContent = dict.questEquipTrail;
+          eqBtn.addEventListener("click", () => {
+            equipCosmetic("trail", cfg.rewardTrail);
+            renderSeasonalTreeModal();
+          });
+          act.appendChild(eqBtn);
+        } else {
+          act.innerHTML = `<span class="sq-done">${esc(dict.questClaimed)}<\/span>`;
+        }
+      } else if (locked) {
+        act.innerHTML = `<span class="sq-lock">${esc(fmt2(dict.questLockedIn, { hours: hoursLeft }))}<\/span>`;
+      } else if (done) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sq-btn is-claim";
+        btn.textContent = dict.questClaim;
+        btn.addEventListener("click", () => {
+          const res = claimSeasonalDayQuest(cfg.day);
+          if (res.ok && res.trail) equipCosmetic("trail", res.trail);
+          renderSeasonalGarageBanner();
+          renderSeasonalTreeModal();
+        });
+        act.appendChild(btn);
+      }
+      list.appendChild(card);
+    }
+    body.appendChild(list);
+    const msBox = document.createElement("div");
+    msBox.className = "seasonal-milestones";
+    msBox.innerHTML = `<div class="sm-title">${esc(dict.questMilestonesTitle)}<\/div><div class="sm-grid"><\/div>`;
+    const msGrid = msBox.querySelector(".sm-grid");
+    for (const ms of TREE_MILESTONES) {
+      const unlocked = ev.items.length >= ms.count;
+      const claimed = ev.claimedMilestones.includes(ms.count) || cos.unlocked.includes(ms.trail);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `sm-chip${claimed ? " is-claimed" : unlocked ? " is-ready" : ""}`;
+      btn.disabled = !unlocked || claimed;
+      btn.innerHTML = `<b>${esc(fmt2(dict.questMilestoneText, { count: ms.count }))}<\/b><span>${esc(trailLabel(ms.trail))}<\/span>`;
+      if (unlocked && !claimed) {
+        btn.addEventListener("click", () => {
+          const res = claimTreeMilestone(ms.count);
+          if (res.ok && res.trail) equipCosmetic("trail", res.trail);
+          renderSeasonalGarageBanner();
+          renderSeasonalTreeModal();
+        });
+      }
+      msGrid.appendChild(btn);
+    }
+    body.appendChild(msBox);
+  }
+  function renderFortunesTab(body, st, dict) {
+    const f = st.fortunes;
+    const wrap = document.createElement("div");
+    wrap.className = "seasonal-fortunes-wrap";
+    wrap.innerHTML = `
+    <p class="seasonal-tab-intro">${esc(dict.fortunesIntro)}<\/p>
+    <div class="sf-stats">${esc(fmt2(dict.fortunesCount, { n: f.unopened, opened: f.openedIds.length, total: FORTUNE_QUOTES.length }))}<\/div>
+    <button type="button" class="btn seasonal-primary-btn sf-crack-btn" id="sf-crack-btn"${f.unopened <= 0 ? " disabled" : ""}>
+      ${esc(f.unopened > 0 ? fmt2(dict.fortunesCrackBtn, { n: f.unopened }) : dict.fortunesEmptyBtn)}
+    <\/button>
+    ${_lastCrackedQuote ? `<div class="sf-fresh-card"><span>🥠<\/span><p>${esc(isEn() ? _lastCrackedQuote.en : _lastCrackedQuote.ru)}<\/p><\/div>` : ""}
+    <div class="sf-filter-row">
+      <button type="button" class="sf-filter-btn${!_fortuneFavOnly ? " is-active" : ""}" data-fav="0">${esc(fmt2(dict.fortunesAll, { n: f.openedIds.length }))}<\/button>
+      <button type="button" class="sf-filter-btn${_fortuneFavOnly ? " is-active" : ""}" data-fav="1">${esc(fmt2(dict.fortunesFavOnly, { n: f.favorites.length }))}<\/button>
+    <\/div>
+    <div class="sf-list"><\/div>
+  `;
+    wrap.querySelector("#sf-crack-btn")?.addEventListener("click", () => {
+      const res = crackFortuneCookie();
+      if (res.ok) {
+        _lastCrackedQuote = res.quote;
+        renderSeasonalGarageBanner();
+        renderSeasonalTreeModal();
+      }
+    });
+    wrap.querySelectorAll("[data-fav]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        _fortuneFavOnly = btn.dataset.fav === "1";
+        renderSeasonalTreeModal();
+      });
+    });
+    const list = wrap.querySelector(".sf-list");
+    const ids = (_fortuneFavOnly ? f.favorites : f.openedIds).slice().reverse();
+    if (!ids.length) {
+      list.innerHTML = `<p class="sf-empty">${esc(dict.fortunesNoneYet)}<\/p>`;
+    } else {
+      for (const id of ids) {
+        const q = FORTUNE_QUOTES.find((item) => item.id === id);
+        if (!q) continue;
+        const isFav = f.favorites.includes(id);
+        const row = document.createElement("div");
+        row.className = "sf-quote-row";
+        row.innerHTML = `
+        <p>${esc(isEn() ? q.en : q.ru)}<\/p>
+        <button type="button" class="sf-fav-btn${isFav ? " is-fav" : ""}" aria-label="Favorite">${isFav ? "★" : "☆"}<\/button>
+      `;
+        row.querySelector(".sf-fav-btn")?.addEventListener("click", () => {
+          toggleFavoriteFortune(id);
+          renderSeasonalTreeModal();
+        });
+        list.appendChild(row);
+      }
+    }
+    body.appendChild(wrap);
+  }
+  function initSeasonalEvent() {
+    const modal = el("seasonal-modal");
+    if (modal && !modal.dataset.bound) {
+      modal.dataset.bound = "1";
+      el("seasonal-close")?.addEventListener("click", () => closeSeasonalModal());
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) closeSeasonalModal();
+      });
+      el("seasonal-tabs")?.querySelectorAll("[data-seasonal-tab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          _seasonalTab = btn.dataset.seasonalTab || "tree";
+          renderSeasonalTreeModal();
+        });
+      });
+    }
+    applySeasonalTreeToDom();
+    renderSeasonalGarageBanner();
+  }
+  function refreshSeasonalUiForLanguage() {
+    renderSeasonalGarageBanner();
+    if (_seasonalModalOpen) renderSeasonalTreeModal();
+  }
+
   // miniapp_preview/src/init_onboarding.js
   var GAME_SETTINGS = null;
   var SETTINGS_OUTSIDE = null;
@@ -14343,24 +16034,24 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
   function renderCombatCheatsheet() {
     const box = el("combat-cheatsheet");
     if (!box || !S) return;
-    const esc = (str) => String(str || "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+    const esc2 = (str) => String(str || "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
     const sections = [];
     if (S.mode === "pretzel") {
       const best = S.pretzelStats?.maxCross || 0;
       const bestText = best ? tx(" · макс. {best}✕", "csPretzelBest", { best }) : "";
       sections.push(
-        `<div class="cs-block cs-mode"><div class="cs-title"><span>${esc(tx("🥨 Крендель", "csPretzelTitle"))}<\/span><b>${esc(tx("{score} оч.{best}", "csPretzelMeta", { score: runScore(), best: bestText }))}<\/b><\/div><svg class="cs-pretzel-svg" viewBox="0 0 180 74" aria-hidden="true"><rect x="4" y="3" width="172" height="68" rx="9" fill="#061717" stroke="#d4bc7c44"/><line x1="30" y1="18" x2="86" y2="56" stroke="#7fe3c8" stroke-width="2.6" stroke-linecap="round"/><line x1="86" y1="56" x2="86" y2="18" stroke="#7fe3c8" stroke-width="2.2" stroke-dasharray="3.5 2.5" stroke-linecap="round"/><line x1="86" y1="18" x2="30" y2="56" stroke="#f5d57e" stroke-width="2.6" stroke-linecap="round"/><circle cx="58" cy="37" r="9" fill="#f5d57e33" stroke="#ffe18c" stroke-width="1.2"/><path d="m54.5 33.5 7 7m0-7-7 7" stroke="#fff3c4" stroke-width="1.8" stroke-linecap="round"/><circle cx="30" cy="18" r="8" fill="#173b35" stroke="#d4bc7c"/><text x="30" y="21" text-anchor="middle" fill="#fff2c9" font-size="9" font-weight="700">1<\/text><circle cx="86" cy="56" r="8" fill="#173b35" stroke="#d4bc7c"/><text x="86" y="59" text-anchor="middle" fill="#fff2c9" font-size="9" font-weight="700">2<\/text><circle cx="86" cy="18" r="8" fill="#173b35" stroke="#d4bc7c"/><text x="86" y="21" text-anchor="middle" fill="#fff2c9" font-size="9" font-weight="700">3<\/text><circle cx="30" cy="56" r="8" fill="#173b35" stroke="#f5d57e"/><text x="30" y="59" text-anchor="middle" fill="#fff2c9" font-size="9" font-weight="700">4<\/text><text x="104" y="28" fill="#ffe18c" font-size="9" font-weight="700">1 → 2 → 3 → 4<\/text><text x="104" y="42" fill="#d7e4d8" font-size="8.2">${esc(tx("Перекрести ✕", "csPretzelSvg1"))}<\/text><text x="104" y="53" fill="#d7e4d8" font-size="8.2">${esc(tx("по диагонали", "csPretzelSvg2"))}<\/text><\/svg><p class="cs-line">${tx("<b>Очки за ✕ в 1 цепи:<\/b> 1–4 (×1) · 5–9 (×2) · 10–14 (×3) · 15+ (<b>+100!<\/b>). HP всегда 100.", "csPretzelLine")}<\/p><\/div>`
+        `<div class="cs-block cs-mode"><div class="cs-title"><span>${esc2(tx("🥨 Крендель", "csPretzelTitle"))}<\/span><b>${esc2(tx("{score} оч.{best}", "csPretzelMeta", { score: runScore(), best: bestText }))}<\/b><\/div><svg class="cs-pretzel-svg" viewBox="0 0 180 74" aria-hidden="true"><rect x="4" y="3" width="172" height="68" rx="9" fill="#061717" stroke="#d4bc7c44"/><line x1="30" y1="18" x2="86" y2="56" stroke="#7fe3c8" stroke-width="2.6" stroke-linecap="round"/><line x1="86" y1="56" x2="86" y2="18" stroke="#7fe3c8" stroke-width="2.2" stroke-dasharray="3.5 2.5" stroke-linecap="round"/><line x1="86" y1="18" x2="30" y2="56" stroke="#f5d57e" stroke-width="2.6" stroke-linecap="round"/><circle cx="58" cy="37" r="9" fill="#f5d57e33" stroke="#ffe18c" stroke-width="1.2"/><path d="m54.5 33.5 7 7m0-7-7 7" stroke="#fff3c4" stroke-width="1.8" stroke-linecap="round"/><circle cx="30" cy="18" r="8" fill="#173b35" stroke="#d4bc7c"/><text x="30" y="21" text-anchor="middle" fill="#fff2c9" font-size="9" font-weight="700">1<\/text><circle cx="86" cy="56" r="8" fill="#173b35" stroke="#d4bc7c"/><text x="86" y="59" text-anchor="middle" fill="#fff2c9" font-size="9" font-weight="700">2<\/text><circle cx="86" cy="18" r="8" fill="#173b35" stroke="#d4bc7c"/><text x="86" y="21" text-anchor="middle" fill="#fff2c9" font-size="9" font-weight="700">3<\/text><circle cx="30" cy="56" r="8" fill="#173b35" stroke="#f5d57e"/><text x="30" y="59" text-anchor="middle" fill="#fff2c9" font-size="9" font-weight="700">4<\/text><text x="104" y="28" fill="#ffe18c" font-size="9" font-weight="700">1 → 2 → 3 → 4<\/text><text x="104" y="42" fill="#d7e4d8" font-size="8.2">${esc2(tx("Перекрести ✕", "csPretzelSvg1"))}<\/text><text x="104" y="53" fill="#d7e4d8" font-size="8.2">${esc2(tx("по диагонали", "csPretzelSvg2"))}<\/text><\/svg><p class="cs-line">${tx("<b>Очки за ✕ в 1 цепи:<\/b> 1–4 (×1) · 5–9 (×2) · 10–14 (×3) · 15+ (<b>+100!<\/b>). HP всегда 100.", "csPretzelLine")}<\/p><\/div>`
       );
     } else if (S.mode === "sprint") {
       const left = Math.max(0, 100 - (S.turn || 0));
       sections.push(
-        `<div class="cs-block cs-mode"><div class="cs-title"><span>${esc(tx("⚡ Спринт", "csSprintTitle"))}<\/span><b>${esc(tx("Ход {turn}/100 (ост. {left})", "csSprintMeta", { turn: S.turn, left }))}<\/b><\/div><p class="cs-line">${tx("Переживи 100-й ход — <b>победа и ×2 к очкам<\/b>! Ресурсы ×2, навыки сразу 5 ур., враги крепнут быстрее.", "csSprintLine")}<\/p><\/div>`
+        `<div class="cs-block cs-mode"><div class="cs-title"><span>${esc2(tx("⚡ Спринт", "csSprintTitle"))}<\/span><b>${esc2(tx("Ход {turn}/100 (ост. {left})", "csSprintMeta", { turn: S.turn, left }))}<\/b><\/div><p class="cs-line">${tx("Переживи 100-й ход — <b>победа и ×2 к очкам<\/b>! Ресурсы ×2, навыки сразу 5 ур., враги крепнут быстрее.", "csSprintLine")}<\/p><\/div>`
       );
     } else {
       const diffNames = tData(["Лёгкий", "Нормальный", "Сложный", "Кошмар"], "diffNames");
       const diffName = diffNames[S.difficulty || 0];
       sections.push(
-        `<div class="cs-block cs-mode"><div class="cs-title"><span>${esc(tx("⚔ Не оглядываясь", "csClassicTitle"))}<\/span><b>${esc(tx("{diff} · ход {turn}", "csClassicMeta", { diff: diffName, turn: S.turn }))}<\/b><\/div><ul class="cs-list">` + tx(
+        `<div class="cs-block cs-mode"><div class="cs-title"><span>${esc2(tx("⚔ Не оглядываясь", "csClassicTitle"))}<\/span><b>${esc2(tx("{diff} · ход {turn}", "csClassicMeta", { diff: diffName, turn: S.turn }))}<\/b><\/div><ul class="cs-list">` + tx(
           "<li><b>Бой:<\/b> соединяй мечи и врагов (3+) в одной цепи.<\/li><li><b>Ресурсы:<\/b> 🛡 чинит броню (при полной — +UP), 🪙 100 = магазин.<\/li><li><b>Трофей:<\/b> тап по золотому трофею без хода врагов.<\/li>",
           "csClassicRules"
         ) + `<\/ul><\/div>`
@@ -14371,9 +16062,9 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     const pilot = RACE_INFO[race] || RACE_INFO.Human;
     const perks = (S.classConfig?.perks || []).filter(Boolean).map((p) => CLASS_TRAITS.perks[p]?.name).filter(Boolean);
     const flaws = (S.classConfig?.flaws || []).filter(Boolean).map((f) => CLASS_TRAITS.flaws[f]?.name).filter(Boolean);
-    const traitLine = perks.length || flaws.length ? `<p class="cs-line cs-muted">${perks.length ? `<b>+<\/b> ${esc(perks.join(", "))}` : ""}${perks.length && flaws.length ? " · " : ""}${flaws.length ? `<b>−<\/b> ${esc(flaws.join(", "))}` : ""}<\/p>` : "";
+    const traitLine = perks.length || flaws.length ? `<p class="cs-line cs-muted">${perks.length ? `<b>+<\/b> ${esc2(perks.join(", "))}` : ""}${perks.length && flaws.length ? " · " : ""}${flaws.length ? `<b>−<\/b> ${esc2(flaws.join(", "))}` : ""}<\/p>` : "";
     sections.push(
-      `<div class="cs-block"><div class="cs-title"><span>🤖 ${esc(cls.name)}<\/span><b>${esc(tx("Пилот: {pilot}", "csMechPilot", { pilot: pilot.name }))}<\/b><\/div>` + traitLine + `<p class="cs-line">${esc(pilot.desc)}<\/p><\/div>`
+      `<div class="cs-block"><div class="cs-title"><span>🤖 ${esc2(cls.name)}<\/span><b>${esc2(tx("Пилот: {pilot}", "csMechPilot", { pilot: pilot.name }))}<\/b><\/div>` + traitLine + `<p class="cs-line">${esc2(pilot.desc)}<\/p><\/div>`
     );
     const hasPhylactery = S.board.some((c) => c && isPhylacteryCell(c));
     const specialsMap = /* @__PURE__ */ new Map();
@@ -14392,10 +16083,10 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
         const info = ENEMY_FEATS[type];
         const isNem = !isBoss && race !== "Human" && MORTAL_BY_RACE[race] === type;
         const nemTag = isNem ? ` (${tx("смертный враг", "csNemesisTag")})` : "";
-        items.push(`<li${isNem ? ' class="cs-alert"' : ""}><b>${isBoss ? "👑 " : isNem ? "☠ " : "★ "}${esc(info.name)}${esc(nemTag)}:<\/b> ${esc(info.feats[0])}<\/li>`);
+        items.push(`<li${isNem ? ' class="cs-alert"' : ""}><b>${isBoss ? "👑 " : isNem ? "☠ " : "★ "}${esc2(info.name)}${esc2(nemTag)}:<\/b> ${esc2(info.feats[0])}<\/li>`);
       }
       sections.push(
-        `<div class="cs-block cs-enemies"><div class="cs-title"><span>${esc(tx("👁 Сейчас на поле", "csOnBoardTitle"))}<\/span><b>${specialsMap.size + (hasPhylactery ? 1 : 0)}<\/b><\/div><ul class="cs-list">${items.join("")}<\/ul><\/div>`
+        `<div class="cs-block cs-enemies"><div class="cs-title"><span>${esc2(tx("👁 Сейчас на поле", "csOnBoardTitle"))}<\/span><b>${specialsMap.size + (hasPhylactery ? 1 : 0)}<\/b><\/div><ul class="cs-list">${items.join("")}<\/ul><\/div>`
       );
     } else if (S.mode !== "classic") {
       sections.push(
@@ -14767,6 +16458,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     syncFeedbackPlaceholders();
     refreshStoryUiForLanguage();
     refreshAdventUiForLanguage();
+    refreshSeasonalUiForLanguage();
     syncTelegramChrome();
   }
   function initFeedbackModal() {
@@ -15335,6 +17027,11 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       hasWinterMusicTrack
     });
     initAdventCosmetics();
+    registerSeasonalHooks({
+      scheduleCloudSync: scheduleCloudProfileSync,
+      onModalToggle: () => syncTelegramChrome()
+    });
+    initSeasonalEvent();
     showClassPicker();
     initUpdateNotice();
     initStoryLore();
@@ -15782,6 +17479,23 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     endCursorTrail,
     resolveCursorTrailStyle,
     getBoardFxState: () => BOARD_FX,
+    readSeasonalState,
+    onSeasonalSpecialKill,
+    onSeasonalChainResolved,
+    completeAskDedArtifactDialog,
+    onSeasonalGarageEntered,
+    openAskDedArtifactModal,
+    openSeasonalTreeModal,
+    closeSeasonalModal,
+    isSeasonalModalOpen,
+    claimSeasonalDayQuest,
+    claimTreeMilestone,
+    crackFortuneCookie,
+    toggleFavoriteFortune,
+    setKeepTreeInGarage,
+    TREE_ORNAMENTS,
+    SEASONAL_WEEK_DAYS,
+    FORTUNE_QUOTES,
     startBeerChallengeFromEntry,
     submitBeerChallengeResult,
     fetchBeerLeaderboard,
@@ -15881,6 +17595,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     else if (committed && S.chainType === "potion") audioPotionChain();
     else if (committed && S.chainType === "shield") audioShieldChain();
     if (!committed || !skulls.length) fadeScrollLeechLabel();
+    if (committed) onSeasonalChainResolved(chain.length);
     S.resolving = true;
     S.actionCommitted = committed;
     if (committed) {
@@ -16438,6 +18153,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       "help-modal",
       "modes-help-modal",
       "advent-modal",
+      "seasonal-modal",
       "story-intro-modal",
       "story-capsule-modal",
       "story-journal-modal",
@@ -18683,6 +20399,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     renderGarageBeerNotice();
     updateAdventGarageBadge();
     syncGarageSnow();
+    onSeasonalGarageEntered({ showSurprisePopup: true });
     maybeShowCapsuleReveal();
     maybeShowStoryIntro();
     return true;
@@ -18830,7 +20547,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     const exit = el("gameover-close");
     if (exit) exit.hidden = false;
     const live = !!S && !S.over;
-    const back = UPDATES_OPEN || isAdventModalOpen() || !!GAME_SETTINGS || HISTORY_OPEN || !!RETUNE_DRAFT || !!classEditor || pickerOpen && live || ["help-modal", "beginner-guide", "restart-modal", "menu-modal", "exit-modal"].some(telegramLayer) || isReadOnlyModal(S?.pendingModal) || finishedRunView();
+    const back = UPDATES_OPEN || isAdventModalOpen() || isSeasonalModalOpen() || !!GAME_SETTINGS || HISTORY_OPEN || !!RETUNE_DRAFT || !!classEditor || pickerOpen && live || ["help-modal", "beginner-guide", "restart-modal", "menu-modal", "exit-modal"].some(telegramLayer) || isReadOnlyModal(S?.pendingModal) || finishedRunView();
     if (back !== TELEGRAM_BACK) {
       telegramCall(TELEGRAM_APP.BackButton, back ? "show" : "hide");
       TELEGRAM_BACK = back;
@@ -18891,6 +20608,10 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       closeUpdateNotice();
       return;
     }
+    if (isSeasonalModalOpen()) {
+      closeSeasonalModal();
+      return;
+    }
     if (isAdventModalOpen()) {
       closeAdventModal();
       return;
@@ -18945,6 +20666,10 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     }
     if (isFeedbackModalOpen()) {
       closeFeedbackModal();
+      return true;
+    }
+    if (isSeasonalModalOpen()) {
+      closeSeasonalModal();
       return true;
     }
     if (isAdventModalOpen()) {
@@ -20706,8 +22431,8 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     return start + '<circle cx="24" cy="24" r="17" fill="#607c73"/><path d="m14 19 7 2-3 7-6-2m22-7-7 2 3 7 6-2M20 34h8" stroke="#142826" stroke-width="3" fill="none"/>' + end;
   }
   var ORB_ELEMENT_ORDER = ["fire", "air", "earth", "water"];
-  var PHYLACTERY_IMAGE = "miniapp_preview/assets/lich_phylactery.webp?v=09a76269a3d9";
-  var TROPHY_IMAGE = "miniapp_preview/assets/raid_trophy.webp?v=09a76269a3d9";
+  var PHYLACTERY_IMAGE = "miniapp_preview/assets/lich_phylactery.webp?v=64c36331fc18";
+  var TROPHY_IMAGE = "miniapp_preview/assets/raid_trophy.webp?v=64c36331fc18";
   var ORB_ELEMENT_LOOKS = [
     { state: "fire", rgb: "249 111 65", light: "#ffd9a4", mid: "#a4492c", dark: "#361b22" },
     { state: "gas", rgb: "177 222 241", light: "#e8faff", mid: "#537c91", dark: "#172b42" },
@@ -22631,7 +24356,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
   }
 
   // miniapp_preview/src/skills_flow.js
-  function fmt2(n) {
+  function fmt3(n) {
     return String(Math.max(0, Math.round(n)));
   }
   function perShield() {
@@ -22703,11 +24428,11 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     setBar("xp-bar", xpPct);
     setBar("gold-bar", goldPct);
     setBar("upgrade-bar", upPct);
-    setTxt("hp-text", `${fmt2(h.hp)} / ${fmt2(h.maxHp)}`);
-    setTxt("armor-text", `${fmt2(h.armor)} / ${fmt2(h.maxArmor)}`);
-    setTxt("xp-text", `${fmt2(h.xp)}/${fmt2(h.xpNext)}`);
-    setTxt("gold-text", `${fmt2(h.gold)}/${GOLD_BOX_MAX}`);
-    setTxt("upgrade-text", `${fmt2(S.upgradeBar)}/${UPGRADE_BAR_MAX}`);
+    setTxt("hp-text", `${fmt3(h.hp)} / ${fmt3(h.maxHp)}`);
+    setTxt("armor-text", `${fmt3(h.armor)} / ${fmt3(h.maxArmor)}`);
+    setTxt("xp-text", `${fmt3(h.xp)}/${fmt3(h.xpNext)}`);
+    setTxt("gold-text", `${fmt3(h.gold)}/${GOLD_BOX_MAX}`);
+    setTxt("upgrade-text", `${fmt3(S.upgradeBar)}/${UPGRADE_BAR_MAX}`);
     const upIconHost = el("hud-upgrade-icon");
     if (upIconHost && !upIconHost.firstElementChild) upIconHost.innerHTML = raidModuleIcon("enchant");
     const hpSlot = el("hud-hp");
@@ -22751,23 +24476,23 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       const shieldItem = S.equipment?.find((entry) => entry.slot === "shield");
       armorSlot.title = tx("{name} · броня {cur} / {max}", "hudArmorTitle", {
         name: shieldItem ? localizedItemName(shieldItem) : tx("Щит", "hudArmorDefault"),
-        cur: fmt2(h.armor),
-        max: fmt2(h.maxArmor)
+        cur: fmt3(h.armor),
+        max: fmt3(h.maxArmor)
       });
     }
     const weapon = h.weaponDamage * (S.swordBoost > 0 ? 2 : 1);
     const baseDmg = baseDamage();
     const weaponVal = el("hud-weapon-val");
     if (weaponVal) {
-      weaponVal.textContent = fmt2(weapon);
+      weaponVal.textContent = fmt3(weapon);
       weaponVal.classList.toggle("boosted", S.swordBoost > 0);
     }
-    if (el("hud-weapon-base")) el("hud-weapon-base").textContent = tx("+{val} база", "hudWeaponBase", { val: fmt2(baseDmg) });
+    if (el("hud-weapon-base")) el("hud-weapon-base").textContent = tx("+{val} база", "hudWeaponBase", { val: fmt3(baseDmg) });
     const weaponItem = S.equipment?.find((entry) => entry.slot === "weapon");
     const dmgTitle = tx("{name} · Урон цепочки: база {base} + {weapon} за каждый меч; защита врага поглощает урон до HP.", "hudWeaponTitle", {
       name: weaponItem ? localizedItemName(weaponItem) : tx("Оружие", "hudWeaponDefault"),
-      base: fmt2(baseDmg),
-      weapon: fmt2(weapon)
+      base: fmt3(baseDmg),
+      weapon: fmt3(weapon)
     }) + (ELEMENTAL_COMBAT ? tx(" База нейтральна; вклад каждого меча/стрелы ×1,25 / ×1 / ×0,75 по стихии цели.", "hudWeaponTitleElem") : "") + (runPilotAffinity()?.element ? " " + pilotAffinityDescription() : "");
     const weaponSlot = el("hud-weapon");
     if (weaponSlot) {
@@ -22808,7 +24533,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     };
     const damageLabel = el("dmg-text");
     if (damageLabel) {
-      damageLabel.textContent = tx("Меч {weapon} · база {base}", "hudDmgSr", { weapon: fmt2(weapon), base: fmt2(baseDmg) });
+      damageLabel.textContent = tx("Меч {weapon} · база {base}", "hudDmgSr", { weapon: fmt3(weapon), base: fmt3(baseDmg) });
       damageLabel.title = dmgTitle;
     }
     if (el("turn-text")) el("turn-text").textContent = S.mode === "sprint" ? tx("ХОД {turn}/100", "hudTurnSprint", { turn: S.turn }) : tx("ХОД {turn}", "hudTurnClassic", { turn: S.turn });
@@ -23882,6 +25607,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       S.skillCooldowns[pick] = 0;
       flash(tx("🔮 Хоть шерсти клок...: навык «{skill}» заряжен!", "flashTacticianProc", { skill: SKILL_BY_ID[pick] ? SKILL_BY_ID[pick].name : pick }));
     }
+    onSeasonalSpecialKill({ region: RUN_REGION || RAID_REGION || "earth", isBoss: !!s.boss });
   }
   function collectionResult() {
     return {
@@ -24603,6 +26329,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       active_runs: collectLocalActiveRuns(activeRunsOnlyMode),
       cosmetics: readCosmeticsState(),
       advent: readAdventState(),
+      seasonal: readSeasonalState(),
       client_updated_at: Date.now()
     };
     if (backfillRuns.length) payload.backfill_runs = backfillRuns.slice(0, 60);
@@ -24768,6 +26495,11 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       changed = true;
     }
     if ((profile.cosmetics || profile.advent) && mergeCloudCosmeticsAndAdvent(profile.cosmetics, profile.advent)) {
+      changed = true;
+    }
+    if (profile.seasonal && mergeCloudSeasonalState(profile.seasonal)) {
+      applySeasonalTreeToDom();
+      renderSeasonalGarageBanner();
       changed = true;
     }
     if (profile.custom_name && typeof profile.display_name === "string" && profile.display_name.trim()) {
@@ -29170,7 +30902,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       color: "#ffd97a",
       desc: "+1 к базовому урону и +5% к шансу бонусного опыта — сила есть, и опыт подтянется",
       effects: () => [
-        tx("Базовый урон: {from} >> {to}", "statEffectBaseDmg", { from: fmt2(baseDamage()), to: fmt2(baseDamage() + 1) }),
+        tx("Базовый урон: {from} >> {to}", "statEffectBaseDmg", { from: fmt3(baseDamage()), to: fmt3(baseDamage() + 1) }),
         tx("Шанс бонуса опыта: {from}% >> {to}%", "statEffectBonusXp", { from: bonusPct("xp"), to: bonusPct("xp", 5) })
       ],
       apply: () => S.hero.stats.strength++
@@ -29183,7 +30915,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       color: "#b8a8ff",
       desc: "+1 к броне за щит и +5% к шансу бонусного щита — ловишь удары как профи",
       effects: () => [
-        tx("Броня за щит: {from} >> {to}", "statEffectArmorShield", { from: fmt2(perShield()), to: fmt2(perShield() + 1) }),
+        tx("Броня за щит: {from} >> {to}", "statEffectArmorShield", { from: fmt3(perShield()), to: fmt3(perShield() + 1) }),
         tx("Шанс бонуса щита: {from}% >> {to}%", "statEffectBonusShield", { from: bonusPct("shield"), to: bonusPct("shield", 5) })
       ],
       apply: () => S.hero.stats.dexterity++
@@ -29198,7 +30930,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
         return S.mode === "pretzel" ? "+5% к шансу бонусных зелий (в «Кренделе» HP держится на 100)" : "+5 к макс. HP и +5% к шансу бонусных зелий — крепче нервы, толще шкура";
       },
       effects: () => [
-        tx("Макс. HP: {from} >> {to}", "statEffectMaxHp", { from: fmt2(S.hero.maxHp), to: fmt2(S.hero.maxHp + (S.mode === "pretzel" ? 0 : 5)) }),
+        tx("Макс. HP: {from} >> {to}", "statEffectMaxHp", { from: fmt3(S.hero.maxHp), to: fmt3(S.hero.maxHp + (S.mode === "pretzel" ? 0 : 5)) }),
         tx("Шанс бонуса зелья: {from}% >> {to}%", "statEffectBonusPotion", { from: bonusPct("potion"), to: bonusPct("potion", 5) })
       ],
       apply: () => {
@@ -29217,7 +30949,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       color: "#ffd94a",
       desc: "+1 к лечению за зелье и +5% к шансу бонусных монет — звон в кармане и бодрость в теле",
       effects: () => [
-        tx("Лечение за зелье: {from} >> {to}", "statEffectHealPotion", { from: fmt2(HEAL_PER_POTION + S.hero.stats.luck), to: fmt2(HEAL_PER_POTION + S.hero.stats.luck + 1) }),
+        tx("Лечение за зелье: {from} >> {to}", "statEffectHealPotion", { from: fmt3(HEAL_PER_POTION + S.hero.stats.luck), to: fmt3(HEAL_PER_POTION + S.hero.stats.luck + 1) }),
         tx("Шанс бонусной монеты: {from}% >> {to}%", "statEffectBonusCoin", { from: bonusPct("coin"), to: bonusPct("coin", 5) })
       ],
       apply: () => S.hero.stats.luck++
@@ -29243,7 +30975,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       chip: "+ЗДР",
       color: "#ffb0b0",
       desc: "+10 к макс. HP (двойная порция Живучести, без лишних разговоров)",
-      effects: () => [tx("Макс. HP: {from} >> {to}", "statEffectMaxHp", { from: fmt2(S.hero.maxHp), to: fmt2(S.hero.maxHp + 10) })],
+      effects: () => [tx("Макс. HP: {from} >> {to}", "statEffectMaxHp", { from: fmt3(S.hero.maxHp), to: fmt3(S.hero.maxHp + 10) })],
       apply: () => {
         if (S.mode === "pretzel") return;
         S.hero.maxHp += 10;
@@ -29258,7 +30990,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       color: "#ff8a7a",
       desc: "+2 к базовому урону — бьёшь заметно весомее",
       effects: () => [
-        tx("Базовый урон: {from} >> {to}", "statEffectBaseDmg", { from: fmt2(baseDamage()), to: fmt2(baseDamage() + 2) })
+        tx("Базовый урон: {from} >> {to}", "statEffectBaseDmg", { from: fmt3(baseDamage()), to: fmt3(baseDamage() + 2) })
       ],
       apply: () => S.hero.stats.damage++
     },
@@ -29271,7 +31003,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
       color: "#a8c8ff",
       desc: "+2 к броне за каждый щит — латы чинятся вдвое бодрее",
       effects: () => [
-        tx("Броня за щит: {from} >> {to}", "statEffectArmorShield", { from: fmt2(perShield()), to: fmt2(perShield() + 2) })
+        tx("Броня за щит: {from} >> {to}", "statEffectArmorShield", { from: fmt3(perShield()), to: fmt3(perShield() + 2) })
       ],
       apply: () => S.hero.stats.defense++
     }
@@ -29302,7 +31034,7 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     const h = S.hero, st = h.stats;
     const race = clsRace();
     const pilot = RACE_INFO[race] || RACE_INFO.Human;
-    const esc = (str) => String(str || "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+    const esc2 = (str) => String(str || "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
     const perksText = runClassConfig().perks.filter(Boolean).map((id) => CLASS_TRAITS.perks[id].name).join(", ") || tx("нет", "none");
     const flawsText = runClassConfig().flaws.filter(Boolean).map((id) => CLASS_TRAITS.flaws[id].name).join(", ") || tx("нет", "none");
     const gear = S.equipment || [];
@@ -29319,27 +31051,27 @@ window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_sp
     const durMax = durPct >= 90;
     const leechMax = leechPct >= 25;
     const capWord = tx("МАКС", "capMax");
-    const capBadge = `<span class="stats-cap-badge">${esc(capWord)}<\/span>`;
+    const capBadge = `<span class="stats-cap-badge">${esc2(capWord)}<\/span>`;
     const activeEffects = [];
     if (S.leech > 0) activeEffects.push({
       text: leechMax ? tx("🩸 Вампиризм {pct}% · МАКС", "fxVampMax", { pct: leechPct }) : tx("🩸 Вампиризм {pct}%/25%", "fxVamp", { pct: leechPct }),
       capped: leechMax
     });
-    if (S.weaponPoison > 0) activeEffects.push({ text: tx("☠ Яд +{val}", "fxPoison", { val: fmt2(S.weaponPoison) }), capped: false });
-    if (S.blunt > 0) activeEffects.push({ text: tx("🚫 −{val} атк.", "fxBlunt", { val: fmt2(S.blunt) }), capped: false });
-    if (S.quicken > 0) activeEffects.push({ text: tx("⏱ −{val} КД · МАКС", "fxQuicken", { val: fmt2(S.quicken) }), capped: true });
-    if (S.spikes > 0) activeEffects.push({ text: tx("🗡 Шипы {val}", "fxSpikes", { val: fmt2(S.spikes) }), capped: false });
-    const effectsHtml = activeEffects.length ? activeEffects.map((fx) => `<span class="stats-fx-chip${fx.capped ? " is-capped" : ""}">${esc(fx.text)}<\/span>`).join("") : `<span class="stats-fx-empty">${esc(tx("Пока нет", "fxEmpty"))}<\/span>`;
+    if (S.weaponPoison > 0) activeEffects.push({ text: tx("☠ Яд +{val}", "fxPoison", { val: fmt3(S.weaponPoison) }), capped: false });
+    if (S.blunt > 0) activeEffects.push({ text: tx("🚫 −{val} атк.", "fxBlunt", { val: fmt3(S.blunt) }), capped: false });
+    if (S.quicken > 0) activeEffects.push({ text: tx("⏱ −{val} КД · МАКС", "fxQuicken", { val: fmt3(S.quicken) }), capped: true });
+    if (S.spikes > 0) activeEffects.push({ text: tx("🗡 Шипы {val}", "fxSpikes", { val: fmt3(S.spikes) }), capped: false });
+    const effectsHtml = activeEffects.length ? activeEffects.map((fx) => `<span class="stats-fx-chip${fx.capped ? " is-capped" : ""}">${esc2(fx.text)}<\/span>`).join("") : `<span class="stats-fx-empty">${esc2(tx("Пока нет", "fxEmpty"))}<\/span>`;
     const gearHtml = gear.map((it) => {
       const keys = ITEM_KEYS.filter((key) => itemValue(it, key) > 0);
       const chips = keys.length ? keys.map((key) => {
         const def = ITEM_STAT[key];
         const label = ITEM_STAT_SHORT[key] || def.name;
-        return `<span class="gear-chip" title="${esc(def.desc)}">${def.icon} ${esc(label)} +${esc(itemNumber(key, itemValue(it, key)))}<\/span>`;
-      }).join("") : `<span class="gear-chip is-empty">${esc(tx("без бонусов", "noBonuses"))}<\/span>`;
-      return `<article class="gear-card"><div class="gear-icon">${raidItemIcon(it.slot, it)}<\/div><div class="gear-main"><div class="gear-head"><span class="gear-slot">${esc(localizedSlotName(it.slot, it.slotName))}<\/span><b class="gear-name">${esc(localizedItemName(it))}<\/b><\/div><div class="gear-chips">${chips}<\/div><\/div><\/article>`;
+        return `<span class="gear-chip" title="${esc2(def.desc)}">${def.icon} ${esc2(label)} +${esc2(itemNumber(key, itemValue(it, key)))}<\/span>`;
+      }).join("") : `<span class="gear-chip is-empty">${esc2(tx("без бонусов", "noBonuses"))}<\/span>`;
+      return `<article class="gear-card"><div class="gear-icon">${raidItemIcon(it.slot, it)}<\/div><div class="gear-main"><div class="gear-head"><span class="gear-slot">${esc2(localizedSlotName(it.slot, it.slotName))}<\/span><b class="gear-name">${esc2(localizedItemName(it))}<\/b><\/div><div class="gear-chips">${chips}<\/div><\/div><\/article>`;
     }).join("");
-    panel.innerHTML = `<div class="stats-tabs" role="tablist" aria-label="${esc(tx("Разделы свойств", "statsTabsAria"))}"><button type="button" class="stats-tab" role="tab" data-stats-tab="params" aria-selected="true">${esc(tx("📊 Параметры", "statsTabParams"))}<\/button><button type="button" class="stats-tab" role="tab" data-stats-tab="gear" aria-selected="false">${esc(tx("🛡 Снаряжение ({n})", "statsTabGear", { n: gear.length }))}<\/button><\/div><div class="stats-pane" data-stats-pane="params"><div class="stats-pilot-card"><img class="stats-pilot-img" src="${pilotArtPath(race)}" alt="" draggable="false"><div class="stats-pilot-info"><div class="stats-pilot-row"><span class="stats-pilot-label">${esc(tx("Пилот", "statsPilotLabel"))}<\/span><b>${esc(pilot.name)}<\/b><\/div><p class="stats-pilot-desc">${esc(pilot.desc)}<\/p><div class="stats-traits"><span class="stats-trait-chip is-perk"><b>${esc(tx("Пассивы меха:", "statsPerksLabel"))}<\/b> ${esc(perksText)}<\/span><span class="stats-trait-chip is-flaw"><b>${esc(tx("Изъяны меха:", "statsFlawsLabel"))}<\/b> ${esc(flawsText)}<\/span>` + (runPilotAffinity() ? `<span class="stats-trait-chip"><b>${esc(tx("Склонность:", "statsAffinityLabel"))}<\/b> ${esc(pilotAffinityDescription())}<\/span>` : "") + `<\/div><\/div><\/div><div class="stats-section-label">${esc(tx("Отдача 1 плитки", "statsYieldHeading"))}<\/div><div class="stats-grid-2"><div class="stats-tile${upMax ? " is-capped" : ""}"><span>${esc(tx("🛡 Щит", "statsShieldLabel"))}<\/span><b>${esc(tx("+{val} бр.", "statsShieldVal", { val: fmt2(perShield()) }))}<\/b><small>${esc(tx("полн. → {yield}/4 UP{max}", "statsShieldSub", { yield: upYield.toFixed(2), max: upMax ? ` · ${capWord}` : "" }))}<\/small><\/div><div class="stats-tile"><span>${esc(tx("🧪 Зелье", "statsPotionLabel"))}<\/span><b>${esc(tx("+{val} HP", "statsPotionVal", { val: fmt2(HEAL_PER_POTION + st.luck) }))}<\/b><small>${esc(tx("реген +{val}/ход", "statsPotionSub", { val: fmt2(S.regen) }))}<\/small><\/div><div class="stats-tile${goldMax ? " is-capped" : ""}"><span>${esc(tx("🪙 Монета", "statsCoinLabel"))}<\/span><div class="stats-val-row"><b>+${goldYield.toFixed(2)}<\/b>${goldMax ? capBadge : ""}<\/div><small>${esc(goldMax ? tx("лимит золота достигнут", "statsCoinSubMax") : tx("из 4.00 · золото в казну", "statsCoinSub"))}<\/small><\/div><div class="stats-tile${xpMax ? " is-capped" : ""}"><span>${esc(tx("⭐ Враг", "statsEnemyLabel"))}<\/span><div class="stats-val-row"><b>+${xpYield.toFixed(2)}<\/b>${xpMax ? capBadge : ""}<\/div><small>${esc(xpMax ? tx("лимит опыта достигнут", "statsEnemySubMax") : tx("из 4.00 · опыт за убийство", "statsEnemySub"))}<\/small><\/div><\/div><div class="stats-section-label">${esc(tx("Защита и эффекты", "statsDefenseHeading"))}<\/div><div class="stats-defense-row"><div class="stats-mini${pierceMax ? " is-capped" : ""}"><span>${esc(tx("🎯 Пробитие", "statsPierceLabel"))}<\/span><div class="stats-val-row"><b>${piercePct}%<\/b>${pierceMax ? capBadge : ""}<\/div><small>${esc(pierceMax ? tx("лимит 95%", "statsPierceMax") : tx("макс. 95%", "statsPierceSub"))}<\/small><\/div><div class="stats-mini${durMax ? " is-capped" : ""}"><span>${esc(tx("🧱 Стойкость", "statsDurLabel"))}<\/span><div class="stats-val-row"><b>${durPct}%<\/b>${durMax ? capBadge : ""}<\/div><small>${esc(durMax ? tx("лимит апгр.", "statsDurMax") : tx("макс. 90%", "statsDurSub"))}<\/small><\/div><div class="stats-mini stats-mini-fx"><span>${esc(tx("✨ Эффекты", "statsFxLabel"))}<\/span><div class="stats-fx-list">${effectsHtml}<\/div><\/div><\/div><div class="stats-core-bar" aria-label="${esc(tx("Базовые характеристики", "statsCoreAria"))}"><div class="stats-core-cell"><span>${esc(tx("Сила", "statsCoreStr"))}<\/span><b>${fmt2(st.strength)}<\/b><small>${esc(tx("ур. {val}", "statsCoreDmgSub", { val: fmt2(st.damage) }))}<\/small><\/div><div class="stats-core-cell"><span>${esc(tx("Точность", "statsCoreDex"))}<\/span><b>${fmt2(st.dexterity)}<\/b><small>${esc(tx("защ. {val}", "statsCoreDefSub", { val: fmt2(st.defense) }))}<\/small><\/div><div class="stats-core-cell"><span>${esc(tx("Живучесть", "statsCoreVit"))}<\/span><b>${fmt2(st.vitality)}<\/b><small>${esc(tx("HP/зел.", "statsCoreVitSub"))}<\/small><\/div><div class="stats-core-cell"><span>${esc(tx("Удача", "statsCoreLck"))}<\/span><b>${fmt2(st.luck)}<\/b><small>${esc(tx("бон. {val}", "statsCoreBonSub", { val: fmt2(st.charisma) }))}<\/small><\/div><\/div><\/div><div class="stats-pane" data-stats-pane="gear" hidden><div class="gear-list">${gearHtml}<\/div><\/div>`;
+    panel.innerHTML = `<div class="stats-tabs" role="tablist" aria-label="${esc2(tx("Разделы свойств", "statsTabsAria"))}"><button type="button" class="stats-tab" role="tab" data-stats-tab="params" aria-selected="true">${esc2(tx("📊 Параметры", "statsTabParams"))}<\/button><button type="button" class="stats-tab" role="tab" data-stats-tab="gear" aria-selected="false">${esc2(tx("🛡 Снаряжение ({n})", "statsTabGear", { n: gear.length }))}<\/button><\/div><div class="stats-pane" data-stats-pane="params"><div class="stats-pilot-card"><img class="stats-pilot-img" src="${pilotArtPath(race)}" alt="" draggable="false"><div class="stats-pilot-info"><div class="stats-pilot-row"><span class="stats-pilot-label">${esc2(tx("Пилот", "statsPilotLabel"))}<\/span><b>${esc2(pilot.name)}<\/b><\/div><p class="stats-pilot-desc">${esc2(pilot.desc)}<\/p><div class="stats-traits"><span class="stats-trait-chip is-perk"><b>${esc2(tx("Пассивы меха:", "statsPerksLabel"))}<\/b> ${esc2(perksText)}<\/span><span class="stats-trait-chip is-flaw"><b>${esc2(tx("Изъяны меха:", "statsFlawsLabel"))}<\/b> ${esc2(flawsText)}<\/span>` + (runPilotAffinity() ? `<span class="stats-trait-chip"><b>${esc2(tx("Склонность:", "statsAffinityLabel"))}<\/b> ${esc2(pilotAffinityDescription())}<\/span>` : "") + `<\/div><\/div><\/div><div class="stats-section-label">${esc2(tx("Отдача 1 плитки", "statsYieldHeading"))}<\/div><div class="stats-grid-2"><div class="stats-tile${upMax ? " is-capped" : ""}"><span>${esc2(tx("🛡 Щит", "statsShieldLabel"))}<\/span><b>${esc2(tx("+{val} бр.", "statsShieldVal", { val: fmt3(perShield()) }))}<\/b><small>${esc2(tx("полн. → {yield}/4 UP{max}", "statsShieldSub", { yield: upYield.toFixed(2), max: upMax ? ` · ${capWord}` : "" }))}<\/small><\/div><div class="stats-tile"><span>${esc2(tx("🧪 Зелье", "statsPotionLabel"))}<\/span><b>${esc2(tx("+{val} HP", "statsPotionVal", { val: fmt3(HEAL_PER_POTION + st.luck) }))}<\/b><small>${esc2(tx("реген +{val}/ход", "statsPotionSub", { val: fmt3(S.regen) }))}<\/small><\/div><div class="stats-tile${goldMax ? " is-capped" : ""}"><span>${esc2(tx("🪙 Монета", "statsCoinLabel"))}<\/span><div class="stats-val-row"><b>+${goldYield.toFixed(2)}<\/b>${goldMax ? capBadge : ""}<\/div><small>${esc2(goldMax ? tx("лимит золота достигнут", "statsCoinSubMax") : tx("из 4.00 · золото в казну", "statsCoinSub"))}<\/small><\/div><div class="stats-tile${xpMax ? " is-capped" : ""}"><span>${esc2(tx("⭐ Враг", "statsEnemyLabel"))}<\/span><div class="stats-val-row"><b>+${xpYield.toFixed(2)}<\/b>${xpMax ? capBadge : ""}<\/div><small>${esc2(xpMax ? tx("лимит опыта достигнут", "statsEnemySubMax") : tx("из 4.00 · опыт за убийство", "statsEnemySub"))}<\/small><\/div><\/div><div class="stats-section-label">${esc2(tx("Защита и эффекты", "statsDefenseHeading"))}<\/div><div class="stats-defense-row"><div class="stats-mini${pierceMax ? " is-capped" : ""}"><span>${esc2(tx("🎯 Пробитие", "statsPierceLabel"))}<\/span><div class="stats-val-row"><b>${piercePct}%<\/b>${pierceMax ? capBadge : ""}<\/div><small>${esc2(pierceMax ? tx("лимит 95%", "statsPierceMax") : tx("макс. 95%", "statsPierceSub"))}<\/small><\/div><div class="stats-mini${durMax ? " is-capped" : ""}"><span>${esc2(tx("🧱 Стойкость", "statsDurLabel"))}<\/span><div class="stats-val-row"><b>${durPct}%<\/b>${durMax ? capBadge : ""}<\/div><small>${esc2(durMax ? tx("лимит апгр.", "statsDurMax") : tx("макс. 90%", "statsDurSub"))}<\/small><\/div><div class="stats-mini stats-mini-fx"><span>${esc2(tx("✨ Эффекты", "statsFxLabel"))}<\/span><div class="stats-fx-list">${effectsHtml}<\/div><\/div><\/div><div class="stats-core-bar" aria-label="${esc2(tx("Базовые характеристики", "statsCoreAria"))}"><div class="stats-core-cell"><span>${esc2(tx("Сила", "statsCoreStr"))}<\/span><b>${fmt3(st.strength)}<\/b><small>${esc2(tx("ур. {val}", "statsCoreDmgSub", { val: fmt3(st.damage) }))}<\/small><\/div><div class="stats-core-cell"><span>${esc2(tx("Точность", "statsCoreDex"))}<\/span><b>${fmt3(st.dexterity)}<\/b><small>${esc2(tx("защ. {val}", "statsCoreDefSub", { val: fmt3(st.defense) }))}<\/small><\/div><div class="stats-core-cell"><span>${esc2(tx("Живучесть", "statsCoreVit"))}<\/span><b>${fmt3(st.vitality)}<\/b><small>${esc2(tx("HP/зел.", "statsCoreVitSub"))}<\/small><\/div><div class="stats-core-cell"><span>${esc2(tx("Удача", "statsCoreLck"))}<\/span><b>${fmt3(st.luck)}<\/b><small>${esc2(tx("бон. {val}", "statsCoreBonSub", { val: fmt3(st.charisma) }))}<\/small><\/div><\/div><\/div><div class="stats-pane" data-stats-pane="gear" hidden><div class="gear-list">${gearHtml}<\/div><\/div>`;
     const tabs = [...panel.querySelectorAll(".stats-tab")];
     const panes = [...panel.querySelectorAll(".stats-pane")];
     const selectTab = (name) => {

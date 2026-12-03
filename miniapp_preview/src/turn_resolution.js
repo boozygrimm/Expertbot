@@ -8,6 +8,7 @@ import { columnSlots, continueAfterRewards, flash, flashOn, floatOn, heal, hitSk
 import { applyChainEffects, audioCoinChain, audioEnemy, audioPotionChain, audioShieldChain, audioSwordChain, checkDamageHaptic, isChainUppercut, primaryChainDamage } from './media_haptics.js';
 import { applySpecialAbilities, claimTrophy, enemyGetAttack, fadeScrollLeechLabel, frozenSkull, gameOver, oldSkull, openModal } from './modals_garage.js';
 import { UPDATES_OPEN } from './init_onboarding.js';
+import { onSeasonalChainResolved } from './seasonal_event.js';
 
 // Pretzel mode: every diagonal step whose (min x, min y) key repeats in the
 // chain counts as a crossing; 5/10/15 crossings rate 1/2/3, and 15+ is a
@@ -68,6 +69,7 @@ export function resolveChain() {
   else if (committed && S.chainType === 'potion') audioPotionChain();
   else if (committed && S.chainType === 'shield') audioShieldChain();
   if (!committed || !skulls.length) fadeScrollLeechLabel();
+  if (committed) onSeasonalChainResolved(chain.length);
   S.resolving = true;
   S.actionCommitted = committed;
   if (committed) {

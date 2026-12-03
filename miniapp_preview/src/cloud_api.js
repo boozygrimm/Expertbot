@@ -10,6 +10,7 @@ import { activeDrag, classEditor, pickerOpen, readTrophyRemaining, showClassPick
 import { closeGameSettings } from './init_onboarding.js';
 import { getBeerTabPitch, renderGarageComms, setStoryEvent } from './story_lore.js';
 import { applyCosmeticsToDom, getCosmeticBadgeGlyph, getCosmeticTitleLabel, isAdventModalOpen, mergeCloudCosmeticsAndAdvent, readAdventState, readCosmeticsState, renderAdventModal, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
+import { applySeasonalTreeToDom, mergeCloudSeasonalState, readSeasonalState, renderSeasonalGarageBanner } from './seasonal_event.js';
 // --- Cloud Profile Sync & Global Leaderboard (Open Beta) -------------------
 export const CLOUD_API_DEFAULT = 'https://expertbot-mgiw.onrender.com';
 export const CLOUD_QUEUE_KEY = 'raid:cloudQueue';
@@ -318,6 +319,7 @@ export function buildCloudProfileSnapshot(includeBackfill, { activeRunsOnlyMode 
     active_runs: collectLocalActiveRuns(activeRunsOnlyMode),
     cosmetics: readCosmeticsState(),
     advent: readAdventState(),
+    seasonal: readSeasonalState(),
     client_updated_at: Date.now(),
   };
   if (backfillRuns.length) payload.backfill_runs = backfillRuns.slice(0, 60);
@@ -470,6 +472,11 @@ export function mergeCloudProfileIntoLocal(profile) {
     changed = true;
   }
   if ((profile.cosmetics || profile.advent) && mergeCloudCosmeticsAndAdvent(profile.cosmetics, profile.advent)) {
+    changed = true;
+  }
+  if (profile.seasonal && mergeCloudSeasonalState(profile.seasonal)) {
+    applySeasonalTreeToDom();
+    renderSeasonalGarageBanner();
     changed = true;
   }
   if (profile.custom_name && typeof profile.display_name === 'string' && profile.display_name.trim()) {

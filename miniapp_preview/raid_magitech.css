@@ -890,6 +890,7 @@ html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
   --raid-scene-air: url('__RAID_SCENE_AIR__');
   --raid-scene-water: url('__RAID_SCENE_WATER__');
   --raid-garage-background: url('__RAID_GARAGE_BACKGROUND__');
+  --raid-garage-tree-background: url('__RAID_GARAGE_TREE_BACKGROUND__');
   --raid-launch-texture: url('__RAID_LAUNCH_TEXTURE__');
   --raid-round-button-texture: url('__RAID_ROUND_BUTTON_TEXTURE__');
   --raid-continue-texture: url('__RAID_CONTINUE_TEXTURE__');
@@ -1971,6 +1972,7 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .class-picker:not(.region-mode-open) .picker-main > .picker-foot { display:none !important; }
 .class-picker:not(.region-mode-open) .picker-main > .picker-title { order:1; flex:none; min-height:44px; display:flex; align-items:center; margin:0; padding:0 156px 0 3px; text-align:left; color:#f1e7c7; font:400 clamp(27px,7vw,36px)/1.06 Georgia,serif; text-shadow:0 2px 16px #000d; }
 .class-picker:not(.region-mode-open) .picker-main > #garage-comms-bar { order:2; margin:0; }
+.class-picker:not(.region-mode-open) .picker-main > #garage-seasonal-banner { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > .telegram-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-profile-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status:not([data-save-alert="1"]) { display:none !important; }
@@ -8723,6 +8725,552 @@ html[data-beer-frame="beer_bronze"] .hud-mech-btn::after {
   border-color: #e99a5e;
 }
 
+/* #99: Seasonal hangar tree installation, 7-day event & fortune cookies */
+html[data-raid-tree="active"] {
+  --raid-garage-background: var(--raid-garage-tree-background);
+}
+.garage-tree-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+.hangar-tree-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+@keyframes tree-garland-twinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.96; }
+}
+@keyframes tree-crown-pulse {
+  0%, 100% { opacity: 0.78; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+.tree-garland-dot {
+  animation: tree-garland-twinkle 2.6s ease-in-out infinite;
+}
+.tree-garland-dot.is-bright {
+  animation-duration: 1.7s;
+}
+.tree-crown-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tree-crown-pulse 2.4s ease-in-out infinite;
+}
+.tree-ornament-node.is-interactive {
+  cursor: pointer;
+}
+html[data-raid-animations="off"] .tree-garland-dot,
+html[data-raid-animations="off"] .tree-crown-star {
+  animation: none !important;
+}
+.garage-seasonal-banner {
+  margin: 0 0 8px;
+  position: relative;
+  z-index: 2;
+}
+.garage-seasonal-banner .gsb-btn,
+.garage-seasonal-banner .gsb-static {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(126, 232, 180, 0.52);
+  background: linear-gradient(135deg, rgba(16, 54, 42, 0.92), rgba(14, 30, 34, 0.94));
+  color: #e6fff3;
+  text-align: left;
+  cursor: pointer;
+}
+.garage-seasonal-banner.is-artifact .gsb-btn {
+  border-color: rgba(255, 214, 102, 0.78);
+  background: linear-gradient(135deg, rgba(72, 46, 16, 0.94), rgba(32, 20, 12, 0.96));
+  color: #fff3c4;
+}
+.garage-seasonal-banner.is-pending .gsb-static {
+  cursor: default;
+  border-color: rgba(116, 214, 240, 0.5);
+  background: linear-gradient(135deg, rgba(18, 42, 54, 0.92), rgba(14, 24, 34, 0.94));
+}
+.gsb-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gsb-sub {
+  font-size: 11px;
+  opacity: 0.86;
+  line-height: 1.25;
+}
+.gsb-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffcf4d;
+  display: inline-block;
+}
+.gsb-dot.inline {
+  margin-left: 5px;
+  vertical-align: middle;
+}
+.seasonal-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(5, 11, 16, 0.84);
+}
+.seasonal-card {
+  width: min(440px, 100%);
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: 1px solid rgba(140, 219, 193, 0.36);
+  background: linear-gradient(180deg, #102028, #0b141a);
+  color: #e8f5f0;
+  overflow: hidden;
+}
+.seasonal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.seasonal-header h3 {
+  margin: 0;
+  font-size: 16px;
+  color: #ffe39e;
+}
+.seasonal-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, 0.22);
+}
+.seasonal-tab {
+  padding: 7px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(20, 36, 44, 0.72);
+  color: #cfe4dc;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.seasonal-tab.is-active {
+  border-color: rgba(255, 215, 112, 0.7);
+  background: linear-gradient(135deg, rgba(64, 52, 22, 0.92), rgba(28, 46, 38, 0.94));
+  color: #fff2c2;
+}
+.seasonal-pill {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #f5b942;
+  color: #181208;
+  font-size: 10px;
+  font-weight: 800;
+}
+.seasonal-body {
+  padding: 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.seasonal-story-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.seasonal-story-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.seasonal-ded-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #e7be6a;
+  flex: 0 0 auto;
+}
+.seasonal-story-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.seasonal-artifact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #ffd54f;
+  background: rgba(0, 0, 0, 0.32);
+  font-size: 11.5px;
+  width: fit-content;
+}
+.seasonal-story-lines p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.42;
+  color: #e6f2ed;
+}
+.seasonal-story-actions {
+  display: flex;
+  gap: 8px;
+}
+.seasonal-primary-btn {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 214, 102, 0.72);
+  background: linear-gradient(135deg, #c6862e, #8f5718);
+  color: #fff9e6;
+  font-weight: 700;
+  cursor: pointer;
+}
+.seasonal-primary-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.seasonal-ghost-btn {
+  padding: 10px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #d6e7e0;
+  cursor: pointer;
+}
+.tree-viewer-scene {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 9 / 13;
+  max-height: 360px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(140, 219, 193, 0.34);
+  background-color: #081217;
+  background-image: var(--raid-garage-tree-background);
+  background-size: cover;
+  background-position: center;
+}
+.tree-progress-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.tree-star-state {
+  font-size: 11.5px;
+  color: #9ec0b6;
+}
+.tree-star-state.is-lit {
+  color: #ffe07d;
+  font-weight: 700;
+}
+.tree-inspect-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 8px;
+}
+.tree-inspect-glyph {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex: 0 0 auto;
+}
+.tree-inspect-card small {
+  display: block;
+  font-size: 11px;
+  opacity: 0.8;
+}
+.tree-regions-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.24);
+  margin-bottom: 8px;
+}
+.tree-regions-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #cde8de;
+}
+.tree-reg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.tree-reg-dots {
+  display: flex;
+  gap: 5px;
+}
+.tree-reg-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+.tree-keep-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  margin-bottom: 6px;
+  cursor: pointer;
+}
+.tree-intro-note, .seasonal-tab-intro, .tree-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: #a9c7be;
+}
+.seasonal-quest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.seasonal-quest-card {
+  padding: 9px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+}
+.seasonal-quest-card.is-ready {
+  border-color: rgba(255, 214, 102, 0.72);
+  background: rgba(88, 64, 20, 0.28);
+}
+.seasonal-quest-card.is-claimed {
+  opacity: 0.78;
+}
+.sq-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.sq-day {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(140, 219, 193, 0.16);
+  color: #9be8cd;
+}
+.sq-title {
+  font-size: 12.5px;
+  flex: 1;
+}
+.sq-prog {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe082;
+}
+.sq-desc {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  color: #c2dad2;
+}
+.sq-bar {
+  height: 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.sq-bar > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #6ee7ff, #ffd54f);
+}
+.sq-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+}
+.sq-reward {
+  color: #ffe39e;
+}
+.sq-btn {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 214, 102, 0.7);
+  background: #b57622;
+  color: #fff9e6;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sq-btn.is-equip {
+  background: rgba(42, 118, 92, 0.85);
+  border-color: rgba(126, 232, 180, 0.65);
+}
+.sq-done { color: #82e8b4; font-weight: 700; }
+.sq-lock { color: #90aba2; }
+.seasonal-milestones {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.sm-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  color: #cde8de;
+}
+.sm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.sm-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #d6ebe3;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.sm-chip.is-ready {
+  border-color: #ffd54f;
+  background: rgba(120, 84, 20, 0.35);
+}
+.sm-chip.is-claimed {
+  border-color: rgba(126, 232, 180, 0.45);
+  opacity: 0.72;
+}
+.sf-stats {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffe39e;
+}
+.sf-fresh-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 214, 102, 0.65);
+  background: rgba(94, 64, 18, 0.32);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.sf-fresh-card p { margin: 0; }
+.sf-filter-row {
+  display: flex;
+  gap: 6px;
+}
+.sf-filter-btn {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cde3db;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.sf-filter-btn.is-active {
+  border-color: #ffd54f;
+  color: #fff2c2;
+  background: rgba(94, 64, 18, 0.34);
+}
+.sf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sf-quote-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  line-height: 1.38;
+}
+.sf-quote-row p { margin: 0; flex: 1; }
+.sf-fav-btn {
+  border: none;
+  background: transparent;
+  color: #93aba3;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.sf-fav-btn.is-fav { color: #ffd54f; }
+.sf-empty {
+  margin: 6px 0;
+  font-size: 12px;
+  color: #9bb8ae;
+  text-align: center;
+}
+.seasonal-combat-toast {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top, 12px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 98;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 214, 102, 0.78);
+  background: rgba(16, 36, 30, 0.95);
+  color: #fff3c4;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */
+[hidden] { display: none !important; }
+
 /* --- #87: Vivid tiles mode (60fps Android safe: baked vivid WebP art + larger clean icons, zero CSS filters on Android) --- */
 html[data-raid-vivid="on"] .raid-orb[data-type="shield"] > .orb-core {
   inset: 5% 4%;
@@ -8746,6 +9294,3 @@ html[data-raid-vivid="off"] .raid-orb[data-type="potion"] .potion-art,
 html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .weapon-texture {
   opacity: .84;
 }
-
-/* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */
-[hidden] { display: none !important; }

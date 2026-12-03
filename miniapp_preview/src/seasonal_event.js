@@ -1,0 +1,1187 @@
+// miniapp_preview/src/seasonal_event.js
+// Seasonal hangar installation & event engine (New Year Tree -> reusable for other holidays + off-season Fortune Cookies).
+import { profileStorage } from './profile_visuals.js';
+import { isEn } from './i18n.js';
+import { el } from './state_storage.js';
+import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
+
+export const SEASONAL_STORAGE_KEY = 'raid:seasonal';
+export const ACTIVE_SEASON_ID = '2026_new_year';
+export const SEASON_STAGE_ORDER = { none: 0, artifact_found: 1, surprise_pending: 2, active: 3 };
+
+let _hooks = {
+  scheduleCloudSync: null,
+  showCombatToast: null,
+  onModalToggle: null,
+  playAudio: null,
+};
+export function registerSeasonalHooks(hooks) {
+  _hooks = { ..._hooks, ...(hooks || {}) };
+}
+
+let _combatToastTimer = 0;
+export function showSeasonalCombatToast(message) {
+  if (typeof _hooks.showCombatToast === 'function') {
+    _hooks.showCombatToast(message);
+  }
+  const node = el('seasonal-combat-toast');
+  if (!node || !message) return;
+  node.textContent = message;
+  node.hidden = false;
+  node.classList.add('is-visible');
+  if (_combatToastTimer) clearTimeout(_combatToastTimer);
+  _combatToastTimer = setTimeout(() => {
+    _combatToastTimer = 0;
+    node.classList.remove('is-visible');
+    node.hidden = true;
+  }, 3400);
+}
+
+// 20 ornaments across 4 locations (5 per region), placed along the pine canopy of mech_garage_tree_bg.webp.
+export const TREE_ORNAMENTS = [
+  // Fire — Пылающая кузня
+  { id: 'fire_orb',     region: 'fire',  x: 47, y: 24, color: '#ff7b3b', accent: '#ffe082', glyph: '🔥', pilot: 'Термит' },
+  { id: 'fire_lantern', region: 'fire',  x: 58, y: 39, color: '#ff9a3c', accent: '#fff1b0', glyph: '🏮', pilot: 'Бронник' },
+  { id: 'fire_ember',   region: 'fire',  x: 35, y: 55, color: '#ff5252', accent: '#ffd180', glyph: '♦',  pilot: 'Штурмовик' },
+  { id: 'fire_anvil',   region: 'fire',  x: 64, y: 65, color: '#e67e22', accent: '#ffe082', glyph: '⚒',  pilot: 'Проломщик' },
+  { id: 'fire_heart',   region: 'fire',  x: 42, y: 74, color: '#ff4757', accent: '#ffd54f', glyph: '❤',  pilot: 'Дед' },
+  // Air — Небесный разлом
+  { id: 'air_crystal',  region: 'air',   x: 53, y: 27, color: '#6ee7ff', accent: '#ffffff', glyph: '✦',  pilot: 'Тактик' },
+  { id: 'air_icicle',   region: 'air',   x: 42, y: 37, color: '#9be7ff', accent: '#e3f7ff', glyph: '❄',  pilot: 'Перехватчик' },
+  { id: 'air_chime',    region: 'air',   x: 61, y: 50, color: '#b388ff', accent: '#e1f5fe', glyph: '🔔', pilot: 'Наёмник' },
+  { id: 'air_spark',    region: 'air',   x: 32, y: 64, color: '#53c7ff', accent: '#fff59d', glyph: '⚡', pilot: 'Тактик' },
+  { id: 'air_feather',  region: 'air',   x: 56, y: 76, color: '#c5a3ff', accent: '#ffffff', glyph: '🪶', pilot: 'Перехватчик' },
+  // Earth — Забытый лес
+  { id: 'earth_cone',   region: 'earth', x: 49, y: 33, color: '#69f0ae', accent: '#ffd54f', glyph: '🌲', pilot: 'Биохимик' },
+  { id: 'earth_lantern',region: 'earth', x: 39, y: 46, color: '#a5d64c', accent: '#fff59d', glyph: '🌿', pilot: 'Выживальщик' },
+  { id: 'earth_acorn',  region: 'earth', x: 52, y: 57, color: '#d4a64a', accent: '#fff1a8', glyph: '🌰', pilot: 'Снабженец' },
+  { id: 'earth_leaf',   region: 'earth', x: 67, y: 71, color: '#4ade80', accent: '#d9f99d', glyph: '🍀', pilot: 'Биохимик' },
+  { id: 'earth_owl',    region: 'earth', x: 29, y: 74, color: '#e2e8f0', accent: '#fde047', glyph: '🦉', pilot: 'Выживальщик' },
+  // Water — Затопленный храм
+  { id: 'water_pearl',  region: 'water', x: 56, y: 31, color: '#38bdf8', accent: '#f0f9ff', glyph: '🫧', pilot: 'Снабженец' },
+  { id: 'water_star',   region: 'water', x: 46, y: 48, color: '#67e8f9', accent: '#ffffff', glyph: '⭐', pilot: 'Дед' },
+  { id: 'water_coral',  region: 'water', x: 63, y: 58, color: '#fb7185', accent: '#fde68a', glyph: '🪸', pilot: 'Наёмник' },
+  { id: 'water_shell',  region: 'water', x: 38, y: 67, color: '#7dd3fc', accent: '#e0f2fe', glyph: '🐚', pilot: 'Бронник' },
+  { id: 'water_angler', region: 'water', x: 49, y: 78, color: '#22d3ee', accent: '#fef08a', glyph: '💡', pilot: 'Проломщик' },
+];
+export const TREE_ORNAMENT_BY_ID = Object.fromEntries(TREE_ORNAMENTS.map(o => [o.id, o]));
+
+// Garland lights spiralling along the bronze magitech cables of mech_garage_tree_bg.webp.
+export const TREE_GARLAND_LIGHTS = [
+  { x: 47, y: 20, c: '#ffe082' }, { x: 54, y: 23, c: '#6ee7ff' },
+  { x: 44, y: 29, c: '#ff8a80' }, { x: 52, y: 32, c: '#ffe082' }, { x: 58, y: 35, c: '#69f0ae' },
+  { x: 39, y: 41, c: '#6ee7ff' }, { x: 48, y: 43, c: '#ff8a80' }, { x: 57, y: 45, c: '#ffe082' },
+  { x: 35, y: 51, c: '#b388ff' }, { x: 45, y: 53, c: '#6ee7ff' }, { x: 55, y: 54, c: '#ff8a80' }, { x: 64, y: 55, c: '#ffe082' },
+  { x: 31, y: 61, c: '#69f0ae' }, { x: 43, y: 63, c: '#ffe082' }, { x: 56, y: 64, c: '#6ee7ff' }, { x: 67, y: 66, c: '#ff8a80' },
+  { x: 27, y: 72, c: '#ffe082' }, { x: 41, y: 74, c: '#b388ff' }, { x: 55, y: 75, c: '#69f0ae' }, { x: 70, y: 76, c: '#6ee7ff' },
+];
+
+// 7-day weekly event quest chain unlocking all 6 finger trails + crowning Star.
+export const SEASONAL_WEEK_DAYS = [
+  { day: 1, rewardTrail: 'trail_frost_mist',  bonusOrnaments: 1, check: ev => ev.items.length >= 2,                                progress: ev => [Math.min(2, ev.items.length), 2] },
+  { day: 2, rewardTrail: 'trail_stardust',    bonusOrnaments: 0, check: ev => countUniqueRegions(ev) >= 2,                         progress: ev => [Math.min(2, countUniqueRegions(ev)), 2] },
+  { day: 3, rewardTrail: 'trail_ember_comet', bonusOrnaments: 1, check: ev => (ev.stats?.specialsKilled || 0) >= 3,                progress: ev => [Math.min(3, ev.stats?.specialsKilled || 0), 3] },
+  { day: 4, rewardTrail: 'trail_neon_blade',  bonusOrnaments: 0, check: ev => (ev.stats?.maxChain || 0) >= 8,                      progress: ev => [Math.min(8, ev.stats?.maxChain || 0), 8] },
+  { day: 5, rewardTrail: '',                  bonusOrnaments: 2, check: ev => countUniqueRegions(ev) >= 3,                         progress: ev => [Math.min(3, countUniqueRegions(ev)), 3] },
+  { day: 6, rewardTrail: 'trail_sparkler',    bonusOrnaments: 0, check: ev => ev.items.length >= 12,                               progress: ev => [Math.min(12, ev.items.length), 12] },
+  { day: 7, rewardTrail: 'trail_firework',    bonusOrnaments: 0, star: true, check: ev => ev.items.length >= 16 || countUniqueRegions(ev) >= 4, progress: ev => [Math.min(16, ev.items.length), 16] },
+];
+
+// Backup ornament-count milestones so players can also unlock every trail just by decorating the tree.
+export const TREE_MILESTONES = [
+  { count: 3,  trail: 'trail_frost_mist' },
+  { count: 6,  trail: 'trail_stardust' },
+  { count: 9,  trail: 'trail_ember_comet' },
+  { count: 12, trail: 'trail_neon_blade' },
+  { count: 16, trail: 'trail_sparkler' },
+  { count: 20, trail: 'trail_firework', star: true },
+];
+
+// Off-season & bonus Fortune Cookies (32 curated quotes/predictions in RU + EN, zero external runtime fetches).
+export const FORTUNE_QUOTES = [
+  { id: 1,  ru: 'Самая длинная цепочка начинается с плитки, которую все остальные не заметили.', en: 'The longest chain begins with the tile everyone else overlooked.' },
+  { id: 2,  ru: 'Удачный ход — это не везение, а спокойствие за секунду до удара.', en: 'A lucky turn is not chance, but calm one second before the strike.' },
+  { id: 3,  ru: 'Даже старая броня держит удар, если пилот не опускает щит.', en: 'Even worn armor holds the line when the pilot refuses to drop the shield.' },
+  { id: 4,  ru: 'Сегодня портал откроет тебе больше золота, чем черепов — если не пожадничаешь.', en: 'Today the portal offers more gold than skulls — if you do not overreach.' },
+  { id: 5,  ru: 'Дед говорит: «Когда не знаешь, что собирать — собирай щиты. Живым считать очки приятнее».', en: 'Old Man says: "When in doubt, link shields. Counting points is nicer while alive."' },
+  { id: 6,  ru: 'Иногда лучший удар — вовремя выпитая аптечка.', en: 'Sometimes the strongest strike is a potion drunk right on time.' },
+  { id: 7,  ru: 'Не бойся босса, пока в обойме заряжен хоть один навык.', en: 'Never fear a boss while even one skill sits charged in the bay.' },
+  { id: 8,  ru: 'В хаосе падающих плиток всегда прячется один идеальный ход.', en: 'Inside the chaos of falling tiles, one clean move is always hiding.' },
+  { id: 9,  ru: 'Тот, кто проверяет особенности особого врага до хода, живёт вдвое дольше.', en: 'Whoever inspects a special enemy before moving lives twice as long.' },
+  { id: 10, ru: 'Улыбнись: прямо сейчас где-то в ангаре механик ищет гаечный ключ, который лежит у него в руке.', en: 'Smile: somewhere in the hangar a mechanic is looking for the wrench in his own hand.' },
+  { id: 11, ru: 'Маленький шаг каждый день наряжает даже самую гигантскую ёлку.', en: 'One small step each day decorates even the tallest tree.' },
+  { id: 12, ru: 'Лич боится не самого острого меча, а тихой капли яда в конце хода.', en: 'A Lich fears not the sharpest blade, but a quiet drop of poison at turn’s end.' },
+  { id: 13, ru: 'Твоё следующее «ещё один разок» может оказаться новым личным рекордом.', en: 'Your next "just one more run" may turn into a brand-new personal record.' },
+  { id: 14, ru: 'Смелость — это пойти в чужой сид «Подержи моё пиво» и всё равно победить.', en: 'Courage is stepping into someone else’s seed and beating it anyway.' },
+  { id: 15, ru: 'Не торопись с мечами, если монеты уже шепчут о новом магазине.', en: 'Do not rush the swords when coins are already whispering of a shop.' },
+  { id: 16, ru: 'Настоящая магия стали — когда всё складывается в одну искрящуюся дугу.', en: 'True magitech is when everything clicks into one sparking arc.' },
+  { id: 17, ru: 'Сегодня тебе повезёт в мелочах, из которых складывается отличный день.', en: 'Today luck will find you in the small details that build a great day.' },
+  { id: 18, ru: 'Если план рассыпался — значит, на доске освободилось место для плана получше.', en: 'If a plan crumbles, the board just cleared space for a better one.' },
+  { id: 19, ru: 'Хороший чай в термосе и тёплый ангар лечат лучше любого зелья.', en: 'Hot tea in a thermos and a warm hangar heal better than any potion.' },
+  { id: 20, ru: 'У каждого пилота свой стиль — но побеждает тот, кто слышит ритм поля.', en: 'Every pilot has a style — yet victory belongs to the one who hears the board’s rhythm.' },
+  { id: 21, ru: 'Искры под пальцем — знак, что реактор работает на полную мощность.', en: 'Sparks beneath your fingertip mean the reactor is humming at full power.' },
+  { id: 22, ru: 'Недооценённый ход на 3 плитки часто спасает забег лучше жадной десятки.', en: 'A humble 3-tile move often saves a run better than a greedy ten.' },
+  { id: 23, ru: 'Трудная волна скоро отступит — и принесёт за собой трофей.', en: 'A rough wave will soon recede — and leave a trophy behind.' },
+  { id: 24, ru: 'Дед шепчет: «Присмотрись к углам поля — лучшие комбинации прячутся там».', en: 'Old Man whispers: "Watch the board corners — the finest combos hide there."' },
+  { id: 25, ru: 'Даже самый грозный шторм когда-нибудь становится красивым фейерверком.', en: 'Even the fiercest storm eventually turns into fireworks.' },
+  { id: 26, ru: 'Хорошее настроение — лучший бафф на весь день без перезарядки.', en: 'A good mood is the best all-day buff, with zero cooldown.' },
+  { id: 27, ru: 'Кто умеет отступить в Гараж и выдохнуть, возвращается в бой вдвое сильнее.', en: 'Whoever knows when to pause in the Hangar returns twice as sharp.' },
+  { id: 28, ru: 'Твоя следующая находка будет ярче предыдущей.', en: 'Your next discovery will shine brighter than the last.' },
+  { id: 29, ru: 'Секрет долголетия в рейде прост: не жалей зелье на 15% здоровья.', en: 'The secret to longevity in a raid is simple: never hoard a potion at 15% HP.' },
+  { id: 30, ru: 'Когда в ангаре горят огоньки, даже монстры в разломе становятся чуточку добрее.', en: 'When hangar lights glow warm, even rift monsters seem a touch gentler.' },
+  { id: 31, ru: 'Пусть эта неделя принесёт тебе столько же приятных сюрпризов, сколько звёзд над ангаром.', en: 'May this week bring as many pleasant surprises as stars above the hangar.' },
+  { id: 32, ru: 'Ты уже прошёл дальше, чем думал в самом начале. Так держать, командир!', en: 'You have already come farther than you expected at the start. Keep going, Commander!' },
+];
+
+export const SEASONAL_RU = {
+  bannerAskDed: '🔮 Спросить у Деда про странный артефакт',
+  bannerAskSub: 'Выбито с монстра в рейде — Дед точно знает, что это!',
+  bannerPending: '🎄 Дед и пилоты готовят сюрприз в ангаре…',
+  bannerPendingSub: 'Сходи в рейд или зайди в Гараж чуть позже!',
+  bannerTreeTitle: '🎄 Ёлка в ангаре',
+  bannerTreeSub: '{count}/20 игрушек · Задания недели и следы',
+  bannerCookieHint: '🥠 +{n} печ.',
+  askModalTitle: 'Странный артефакт',
+  askModalSpeaker: 'Дед · Старший механик',
+  askModalLines: [
+    '— Хм? А ну-ка дай поближе… круглая, блестит, внутри искра бегает…',
+    '*(Дед звонко хлопает себя по лбу)*',
+    '— Тьфу ты, старый пень! Совсем с этими порталами из головы вылетело — **Новый год же на носу!** Даже монстры в разломе ёлочные игрушки берегут, а у нас в ангаре одни провода да сырость!',
+    '— Вот что, командир: оставь этот шар мне. При следующем заходе в Гараж — **организую сюрприз!** Пилотов и механиков уже поднимаю по тревоге. А ты пока тащи из разных локаций новые игрушки — вешать будем всем ангаром, и в долгу не останемся!',
+  ],
+  askModalBtn: 'Договорились, Дед!',
+  surpriseTitle: '🎄 Сюрприз в ангаре!',
+  surpriseBody: '— Ну как тебе, командир?! Еле протащили эту красавицу через западный шлюз и поставили прямо между мостиками! Твою первую игрушку мы с пилотами уже повесили. Тащи новые из Кузни, Разлома, Леса и Храма — за неделю нарядим ангар и откроем все 6 магических следов от пальца!',
+  surpriseBtnOpen: 'Посмотреть ёлку!',
+  surpriseBtnLater: 'Отлично!',
+  modalTitle: 'Ёлка в ангаре',
+  tabTree: '🎄 Ёлка',
+  tabQuests: '📋 Задания (7 дн.)',
+  tabFortunes: '🥠 Печеньки',
+  treeIntro: 'Выбивай игрушки с особых врагов и боссов в 4 локациях — Дед с пилотами сами развешивают их на ветках. Нажми на любую игрушку, чтобы рассмотреть поближе!',
+  treeCount: 'Украшений на ёлке: {count} / 20',
+  treeStarReady: '⭐ Магитех-Звезда сияет на макушке!',
+  treeStarLocked: '⭐ Звезда зажжётся после 7-го дня или 20 игрушек',
+  treeTapHint: 'Нажми на игрушку на ёлке, чтобы узнать её историю',
+  treePilotNote: 'Повесили Дед и {pilot} · Локация: {region}',
+  treeGarageToggle: 'Показывать ёлку в ангаре',
+  treeRegionsTitle: 'Коллекция по локациям',
+  regionNames: { fire: '🔥 Кузня', air: '💨 Разлом', earth: '🌿 Лес', water: '💧 Храм' },
+  questsIntro: 'Недельная программа праздника: каждый день открывается новое задание (пропущенные не сгорают). Выполняй задания или просто украшай ёлку — откроешь все 6 следов от пальца!',
+  questDayLabel: 'День {day}',
+  questLockedIn: 'Откроется через {hours} ч.',
+  questClaim: 'Забрать награду',
+  questClaimed: 'Получено ✓',
+  questEquipTrail: 'Надеть след',
+  questMilestonesTitle: 'Вехи украшения ёлки (запасной путь к следам)',
+  questMilestoneText: '{count} игрушек',
+  dayTitles: {
+    1: 'Первые огоньки',
+    2: 'Экспедиция по разлому',
+    3: 'Охота за декором',
+    4: 'Заряд для гирлянды',
+    5: 'Все стихии в деле',
+    6: 'Почти наряжена',
+    7: 'Звезда ангара',
+  },
+  dayDescs: {
+    1: 'Собери 2 игрушки на ёлке (любая локация)',
+    2: 'Добудь игрушки минимум из 2 разных локаций',
+    3: 'Уничтожь 3 особых врагов или боссов во время ивента',
+    4: 'Собери в бою цепочку от 8 плиток — заряди гирлянду!',
+    5: 'Добудь игрушки минимум из 3 разных локаций',
+    6: 'Укрась ёлку 12 игрушками',
+    7: 'Укрась ёлку 16 игрушками или собери все 4 локации',
+  },
+  rewardTrailLabel: 'След: {name}',
+  rewardBonusOrnaments: '+{n} игруш.',
+  rewardStarLabel: '⭐ Звезда на ёлку',
+  toastArtifact: '🔮 Странный артефакт ({name})! Спроси у Деда в Гараже',
+  toastOrnament: '🎄 Игрушка для ёлки: {name}! ({count}/20)',
+  toastFortune: '🥠 Найдена рунная печенька судьбы!',
+  fortunesIntro: 'Рунные печеньки судьбы падают с особых врагов и боссов — разламывай их ради мудрости, шутки или предсказания на день. Вне праздников это станет главной фишкой ангара!',
+  fortunesCount: 'Нераскрытых печенек: {n} · Открыто цитат: {opened}/{total}',
+  fortunesCrackBtn: '🥠 Разломить печеньку ({n})',
+  fortunesEmptyBtn: 'Выбей печеньку с особого врага в бою',
+  fortunesFavOnly: '★ Избранное ({n})',
+  fortunesAll: 'Все открытые ({n})',
+  fortunesNoneYet: 'Пока ни одной печеньки не открыто. Срази особого врага в бою — и загляни сюда!',
+  ornaments: {
+    fire_orb: 'Янтарный шар',
+    fire_lantern: 'Фонарь кузнеца',
+    fire_ember: 'Рунный уголёк',
+    fire_anvil: 'Мини-наковальня',
+    fire_heart: 'Сердце дракона',
+    air_crystal: 'Грозовой кристалл',
+    air_icicle: 'Серебряная сосулька',
+    air_chime: 'Ветряной колокольчик',
+    air_spark: 'Молния в колбе',
+    air_feather: 'Перо грифона',
+    earth_cone: 'Изумрудная шишка',
+    earth_lantern: 'Лесной фонарик',
+    earth_acorn: 'Золотой жёлудь',
+    earth_leaf: 'Кристальный листок',
+    earth_owl: 'Снежный филин',
+    water_pearl: 'Сапфировая жемчужина',
+    water_star: 'Ледяная звезда',
+    water_coral: 'Коралловый шар',
+    water_shell: 'Рунная раковина',
+    water_angler: 'Фонарь удильщика',
+  },
+};
+
+export const SEASONAL_EN = {
+  bannerAskDed: '🔮 Ask Old Man about the strange artifact',
+  bannerAskSub: 'Dropped by a raid monster — Old Man will know what it is!',
+  bannerPending: '🎄 Old Man & the pilots are preparing a surprise…',
+  bannerPendingSub: 'Run a raid or return to the Hangar next time!',
+  bannerTreeTitle: '🎄 Hangar Tree',
+  bannerTreeSub: '{count}/20 ornaments · 7-day quests & trails',
+  bannerCookieHint: '🥠 +{n}',
+  askModalTitle: 'Strange Artifact',
+  askModalSpeaker: 'Old Man · Chief Mechanic',
+  askModalLines: [
+    '— Huh? Let me see that… shiny glass orb, sparks dancing inside…',
+    '*(Old Man slaps his own forehead)*',
+    '— Blast my rusty memory! With all these portals I completely forgot — **New Year is right around the corner!** Even rift monsters are hoarding ornaments while our hangar has nothing but cables and damp steel!',
+    '— Tell you what, Commander: leave this ornament with me. **Next time you walk into the Hangar, I’ll have a surprise ready!** I’m already rallying the pilots. Bring more ornaments from every region — we’ll hang them together and reward you properly!',
+  ],
+  askModalBtn: 'Deal, Old Man!',
+  surpriseTitle: '🎄 Hangar Surprise!',
+  surpriseBody: '— Well, what do you think, Commander?! Barely squeezed this giant pine through the west airlock right between the catwalks! The pilots and I already hung your first ornament. Bring more from Forge, Rift, Forest, and Temple to decorate it all week and unlock all 6 finger trails!',
+  surpriseBtnOpen: 'Inspect the Tree!',
+  surpriseBtnLater: 'Awesome!',
+  modalTitle: 'Hangar Tree',
+  tabTree: '🎄 Tree',
+  tabQuests: '📋 Quests (7d)',
+  tabFortunes: '🥠 Cookies',
+  treeIntro: 'Loot ornaments from special enemies and bosses across all 4 regions — Old Man and the pilots hang them automatically. Tap any ornament on the tree to inspect it!',
+  treeCount: 'Ornaments hung: {count} / 20',
+  treeStarReady: '⭐ The Magitech Star shines atop the tree!',
+  treeStarLocked: '⭐ Star lights up on Day 7 or at 20 ornaments',
+  treeTapHint: 'Tap an ornament on the tree to inspect who hung it',
+  treePilotNote: 'Hung by Old Man & {pilot} · Region: {region}',
+  treeGarageToggle: 'Show tree in Hangar',
+  treeRegionsTitle: 'Collection by Region',
+  regionNames: { fire: '🔥 Forge', air: '💨 Rift', earth: '🌿 Forest', water: '💧 Temple' },
+  questsIntro: '7-day holiday program: a fresh quest unlocks every day (missed days never expire). Complete quests or keep decorating to unlock all 6 combat finger trails!',
+  questDayLabel: 'Day {day}',
+  questLockedIn: 'Unlocks in {hours}h',
+  questClaim: 'Claim Reward',
+  questClaimed: 'Claimed ✓',
+  questEquipTrail: 'Equip Trail',
+  questMilestonesTitle: 'Tree Milestones (alternate trail unlock)',
+  questMilestoneText: '{count} ornaments',
+  dayTitles: {
+    1: 'First Lights',
+    2: 'Rift Expedition',
+    3: 'Ornament Hunt',
+    4: 'Charge the Garland',
+    5: 'Elements United',
+    6: 'Almost Ready',
+    7: 'Star of the Hangar',
+  },
+  dayDescs: {
+    1: 'Collect 2 ornaments on the tree (any region)',
+    2: 'Loot ornaments from at least 2 different regions',
+    3: 'Defeat 3 special enemies or bosses during the event',
+    4: 'Link an 8+ tile chain in combat to supercharge the garland',
+    5: 'Loot ornaments from at least 3 different regions',
+    6: 'Decorate the tree with 12 ornaments',
+    7: 'Decorate with 16 ornaments or collect from all 4 regions',
+  },
+  rewardTrailLabel: 'Trail: {name}',
+  rewardBonusOrnaments: '+{n} orn.',
+  rewardStarLabel: '⭐ Tree Star',
+  toastArtifact: '🔮 Strange artifact ({name})! Ask Old Man in the Hangar',
+  toastOrnament: '🎄 Tree ornament found: {name}! ({count}/20)',
+  toastFortune: '🥠 Found a Rune Fortune Cookie!',
+  fortunesIntro: 'Rune Fortune Cookies drop from special enemies and bosses — crack them open for wit, wisdom, or a daily prediction. Between holidays this becomes the Hangar’s signature activity!',
+  fortunesCount: 'Unopened cookies: {n} · Discovered: {opened}/{total}',
+  fortunesCrackBtn: '🥠 Crack a Cookie ({n})',
+  fortunesEmptyBtn: 'Defeat special enemies in combat for cookies',
+  fortunesFavOnly: '★ Favorites ({n})',
+  fortunesAll: 'All Opened ({n})',
+  fortunesNoneYet: 'No cookies cracked yet. Take down a special enemy in combat and check back here!',
+  ornaments: {
+    fire_orb: 'Amber Bauble',
+    fire_lantern: 'Smith’s Lantern',
+    fire_ember: 'Rune Ember',
+    fire_anvil: 'Mini Anvil',
+    fire_heart: 'Dragon Heart',
+    air_crystal: 'Storm Crystal',
+    air_icicle: 'Silver Icicle',
+    air_chime: 'Wind Chime',
+    air_spark: 'Bottled Bolt',
+    air_feather: 'Griffin Feather',
+    earth_cone: 'Emerald Pinecone',
+    earth_lantern: 'Forest Lantern',
+    earth_acorn: 'Golden Acorn',
+    earth_leaf: 'Crystal Leaf',
+    earth_owl: 'Snow Owl',
+    water_pearl: 'Sapphire Pearl',
+    water_star: 'Frost Star',
+    water_coral: 'Coral Bauble',
+    water_shell: 'Rune Shell',
+    water_angler: 'Angler Lantern',
+  },
+};
+
+function sDict() {
+  return isEn() ? SEASONAL_EN : SEASONAL_RU;
+}
+function fmt(str, vars = {}) {
+  return String(str || '').replace(/\{(\w+)\}/g, (_, k) => (vars[k] !== undefined ? String(vars[k]) : ''));
+}
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function trailLabel(trailId) {
+  const tr = COSMETIC_TRAILS[trailId];
+  if (!tr) return trailId;
+  const enNames = {
+    trail_sparkler: 'Sparkler',
+    trail_neon_blade: 'Neon Blade',
+    trail_frost_mist: 'Frost Trail',
+    trail_ember_comet: 'Ember Comet',
+    trail_stardust: 'Stardust',
+    trail_firework: 'Firework',
+  };
+  const ruNames = {
+    trail_sparkler: 'Бенгальский огонёк',
+    trail_neon_blade: 'Неоновый клинок',
+    trail_frost_mist: 'Морозный шлейф',
+    trail_ember_comet: 'Огненная комета',
+    trail_stardust: 'Звёздная пыль',
+    trail_firework: 'Фейерверк',
+  };
+  return `${tr.glyph} ${(isEn() ? enNames[trailId] : ruNames[trailId]) || trailId}`;
+}
+
+function defaultEventEntry() {
+  return {
+    stage: 'none', // none -> artifact_found -> surprise_pending -> active
+    firstArtifact: '',
+    startedAt: 0,
+    items: [],
+    dupes: 0,
+    stats: { specialsKilled: 0, maxChain: 0, regionsVisited: [] },
+    claimedDays: [],
+    claimedMilestones: [],
+    starLit: false,
+    surpriseShown: false,
+    keepInGarage: true,
+  };
+}
+
+export function defaultSeasonalState() {
+  return {
+    events: { [ACTIVE_SEASON_ID]: defaultEventEntry() },
+    fortunes: { unopened: 0, openedIds: [], favorites: [] },
+  };
+}
+
+export function sanitizeSeasonalState(raw) {
+  const base = defaultSeasonalState();
+  if (!raw || typeof raw !== 'object') return base;
+  const rawEvents = raw.events && typeof raw.events === 'object' ? raw.events : {};
+  for (const [ek, ev] of Object.entries(rawEvents)) {
+    if (!ek || !ev || typeof ev !== 'object') continue;
+    const stage = Object.hasOwn(SEASON_STAGE_ORDER, ev.stage) ? ev.stage : 'none';
+    const items = Array.isArray(ev.items)
+      ? [...new Set(ev.items.filter(id => typeof id === 'string' && TREE_ORNAMENT_BY_ID[id]))]
+      : [];
+    const st = ev.stats && typeof ev.stats === 'object' ? ev.stats : {};
+    const regionsVisited = Array.isArray(st.regionsVisited)
+      ? [...new Set(st.regionsVisited.filter(r => ['fire', 'air', 'earth', 'water'].includes(r)))]
+      : [];
+    base.events[ek] = {
+      stage,
+      firstArtifact: typeof ev.firstArtifact === 'string' && TREE_ORNAMENT_BY_ID[ev.firstArtifact] ? ev.firstArtifact : '',
+      startedAt: Number.isFinite(Number(ev.startedAt)) && Number(ev.startedAt) > 0 ? Math.floor(Number(ev.startedAt)) : 0,
+      items,
+      dupes: Math.max(0, Math.floor(Number(ev.dupes) || 0)),
+      stats: {
+        specialsKilled: Math.max(0, Math.floor(Number(st.specialsKilled) || 0)),
+        maxChain: Math.max(0, Math.floor(Number(st.maxChain) || 0)),
+        regionsVisited,
+      },
+      claimedDays: Array.isArray(ev.claimedDays)
+        ? [...new Set(ev.claimedDays.map(n => Math.floor(Number(n))).filter(n => n >= 1 && n <= 7))].sort((a, b) => a - b)
+        : [],
+      claimedMilestones: Array.isArray(ev.claimedMilestones)
+        ? [...new Set(ev.claimedMilestones.map(n => Math.floor(Number(n))).filter(n => n >= 1 && n <= 30))].sort((a, b) => a - b)
+        : [],
+      starLit: Boolean(ev.starLit),
+      surpriseShown: Boolean(ev.surpriseShown),
+      keepInGarage: ev.keepInGarage !== false,
+    };
+  }
+  const rf = raw.fortunes && typeof raw.fortunes === 'object' ? raw.fortunes : {};
+  const validFortuneIds = new Set(FORTUNE_QUOTES.map(q => q.id));
+  const openedIds = Array.isArray(rf.openedIds)
+    ? [...new Set(rf.openedIds.map(n => Math.floor(Number(n))).filter(n => validFortuneIds.has(n)))]
+    : [];
+  const openedSet = new Set(openedIds);
+  const favorites = Array.isArray(rf.favorites)
+    ? [...new Set(rf.favorites.map(n => Math.floor(Number(n))).filter(n => openedSet.has(n)))]
+    : [];
+  base.fortunes = {
+    unopened: Math.max(0, Math.min(500, Math.floor(Number(rf.unopened) || 0))),
+    openedIds,
+    favorites,
+  };
+  return base;
+}
+
+export function readSeasonalState() {
+  try {
+    const raw = profileStorage.getItem(SEASONAL_STORAGE_KEY);
+    return raw ? sanitizeSeasonalState(JSON.parse(raw)) : defaultSeasonalState();
+  } catch (ignored) {
+    return defaultSeasonalState();
+  }
+}
+
+export function writeSeasonalState(state, { sync = true } = {}) {
+  const clean = sanitizeSeasonalState(state);
+  try { profileStorage.setItem(SEASONAL_STORAGE_KEY, JSON.stringify(clean)); }
+  catch (ignored) {}
+  applySeasonalTreeToDom(clean);
+  if (sync && typeof _hooks.scheduleCloudSync === 'function') {
+    _hooks.scheduleCloudSync();
+  }
+  return clean;
+}
+
+export function getActiveTreeEvent(state = null) {
+  const st = state || readSeasonalState();
+  if (!st.events[ACTIVE_SEASON_ID]) st.events[ACTIVE_SEASON_ID] = defaultEventEntry();
+  return st.events[ACTIVE_SEASON_ID];
+}
+
+export function countUniqueRegions(ev) {
+  const regs = new Set((ev?.stats?.regionsVisited || []).filter(Boolean));
+  for (const id of (ev?.items || [])) {
+    const o = TREE_ORNAMENT_BY_ID[id];
+    if (o) regs.add(o.region);
+  }
+  return regs.size;
+}
+
+export function getUnlockedEventDay(ev, nowMs = Date.now()) {
+  if (!ev || ev.stage !== 'active') return 0;
+  if (!ev.startedAt) return 1;
+  const elapsedDays = Math.floor(Math.max(0, nowMs - ev.startedAt) / 86400000);
+  return Math.max(1, Math.min(7, elapsedDays + 1));
+}
+
+export function mergeCloudSeasonalState(remoteRaw) {
+  if (!remoteRaw || typeof remoteRaw !== 'object') return false;
+  const local = readSeasonalState();
+  const remote = sanitizeSeasonalState(remoteRaw);
+  let changed = false;
+
+  const allKeys = new Set([...Object.keys(local.events), ...Object.keys(remote.events)]);
+  for (const ek of allKeys) {
+    const l = local.events[ek];
+    const r = remote.events[ek];
+    if (!r) continue;
+    if (!l) {
+      local.events[ek] = r;
+      changed = true;
+      continue;
+    }
+    if (SEASON_STAGE_ORDER[r.stage] > SEASON_STAGE_ORDER[l.stage]) { l.stage = r.stage; changed = true; }
+    if (!l.firstArtifact && r.firstArtifact) { l.firstArtifact = r.firstArtifact; changed = true; }
+    if (r.startedAt > 0 && (!l.startedAt || r.startedAt < l.startedAt)) { l.startedAt = r.startedAt; changed = true; }
+    for (const id of r.items) {
+      if (!l.items.includes(id)) { l.items.push(id); changed = true; }
+    }
+    if (r.dupes > l.dupes) { l.dupes = r.dupes; changed = true; }
+    if (r.stats.specialsKilled > l.stats.specialsKilled) { l.stats.specialsKilled = r.stats.specialsKilled; changed = true; }
+    if (r.stats.maxChain > l.stats.maxChain) { l.stats.maxChain = r.stats.maxChain; changed = true; }
+    for (const reg of r.stats.regionsVisited) {
+      if (!l.stats.regionsVisited.includes(reg)) { l.stats.regionsVisited.push(reg); changed = true; }
+    }
+    for (const d of r.claimedDays) {
+      if (!l.claimedDays.includes(d)) { l.claimedDays.push(d); changed = true; }
+    }
+    for (const m of r.claimedMilestones) {
+      if (!l.claimedMilestones.includes(m)) { l.claimedMilestones.push(m); changed = true; }
+    }
+    if (r.starLit && !l.starLit) { l.starLit = true; changed = true; }
+    if (r.surpriseShown && !l.surpriseShown) { l.surpriseShown = true; changed = true; }
+  }
+
+  for (const fid of remote.fortunes.openedIds) {
+    if (!local.fortunes.openedIds.includes(fid)) { local.fortunes.openedIds.push(fid); changed = true; }
+  }
+  for (const fid of remote.fortunes.favorites) {
+    if (local.fortunes.openedIds.includes(fid) && !local.fortunes.favorites.includes(fid)) {
+      local.fortunes.favorites.push(fid);
+      changed = true;
+    }
+  }
+  if (remote.fortunes.unopened > local.fortunes.unopened) {
+    local.fortunes.unopened = remote.fortunes.unopened;
+    changed = true;
+  }
+
+  if (changed) writeSeasonalState(local, { sync: false });
+  return changed;
+}
+
+// --- Combat drop & progress hooks -----------------------------------------
+function pickRandomUnownedOrnament(ownedSet, preferredRegion = '') {
+  const regional = preferredRegion
+    ? TREE_ORNAMENTS.filter(o => o.region === preferredRegion && !ownedSet.has(o.id))
+    : [];
+  const pool = regional.length ? regional : TREE_ORNAMENTS.filter(o => !ownedSet.has(o.id));
+  if (!pool.length) return null;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+export function onSeasonalSpecialKill({ region = 'earth', isBoss = false, rng = Math.random } = {}) {
+  const reg = ['fire', 'air', 'earth', 'water'].includes(region) ? region : 'earth';
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  const dict = sDict();
+
+  // Stage 1: guaranteed first "strange artifact" drop on the player's very first special/boss kill!
+  if (ev.stage === 'none') {
+    const first = pickRandomUnownedOrnament(new Set(), reg) || TREE_ORNAMENTS[0];
+    ev.stage = 'artifact_found';
+    ev.firstArtifact = first.id;
+    writeSeasonalState(st);
+    const name = dict.ornaments[first.id] || first.id;
+    showSeasonalCombatToast(fmt(dict.toastArtifact, { name }));
+    return { kind: 'artifact', item: first };
+  }
+
+  if (ev.stage !== 'active') return null;
+
+  ev.stats.specialsKilled = (ev.stats.specialsKilled || 0) + 1;
+  if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
+
+  const owned = new Set(ev.items);
+  let droppedOrnament = null;
+  let droppedCookie = false;
+
+  const regionalMissing = TREE_ORNAMENTS.some(o => o.region === reg && !owned.has(o.id));
+  const dropChance = isBoss ? 1.0 : (regionalMissing ? 0.55 : 0.35);
+  if (rng() < dropChance) {
+    const pick = pickRandomUnownedOrnament(owned, regionalMissing ? reg : '');
+    if (pick) {
+      ev.items.push(pick.id);
+      droppedOrnament = pick;
+      if (ev.items.length >= 20) ev.starLit = true;
+    } else {
+      ev.dupes = (ev.dupes || 0) + 1;
+      st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
+      droppedCookie = true;
+    }
+  }
+
+  if (!droppedCookie && (isBoss || rng() < 0.25)) {
+    st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
+    droppedCookie = true;
+  }
+
+  writeSeasonalState(st);
+  if (droppedOrnament) {
+    const name = dict.ornaments[droppedOrnament.id] || droppedOrnament.id;
+    showSeasonalCombatToast(fmt(dict.toastOrnament, { name, count: ev.items.length }));
+  } else if (droppedCookie) {
+    showSeasonalCombatToast(dict.toastFortune);
+  }
+  return { kind: droppedOrnament ? 'ornament' : (droppedCookie ? 'fortune' : 'progress'), item: droppedOrnament, cookie: droppedCookie };
+}
+
+export function onSeasonalChainResolved(chainLen) {
+  const len = Math.floor(Number(chainLen) || 0);
+  if (len <= 0) return false;
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  if (ev.stage !== 'active') return false;
+  if (len > (ev.stats.maxChain || 0)) {
+    ev.stats.maxChain = len;
+    writeSeasonalState(st);
+    return true;
+  }
+  return false;
+}
+
+// --- Story transitions (Ask Old Man -> Next Garage Entry Surprise) --------
+export function completeAskDedArtifactDialog() {
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  if (ev.stage !== 'artifact_found' && ev.stage !== 'none') return ev;
+  const firstId = ev.firstArtifact || TREE_ORNAMENTS[0].id;
+  ev.firstArtifact = firstId;
+  if (!ev.items.includes(firstId)) ev.items.push(firstId);
+  const orn = TREE_ORNAMENT_BY_ID[firstId];
+  if (orn && !ev.stats.regionsVisited.includes(orn.region)) ev.stats.regionsVisited.push(orn.region);
+  ev.stage = 'surprise_pending';
+  if (!ev.startedAt) ev.startedAt = Date.now();
+  writeSeasonalState(st);
+  renderSeasonalGarageBanner();
+  return ev;
+}
+
+export function onSeasonalGarageEntered({ showSurprisePopup = true } = {}) {
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  let activatedNow = false;
+  if (ev.stage === 'surprise_pending') {
+    ev.stage = 'active';
+    if (!ev.startedAt) ev.startedAt = Date.now();
+    activatedNow = true;
+    writeSeasonalState(st);
+  } else {
+    applySeasonalTreeToDom(st);
+  }
+  renderSeasonalGarageBanner();
+  if (showSurprisePopup && ev.stage === 'active' && !ev.surpriseShown) {
+    ev.surpriseShown = true;
+    writeSeasonalState(st);
+    openSeasonalSurpriseModal();
+  }
+  return activatedNow;
+}
+
+export function setKeepTreeInGarage(enabled) {
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  ev.keepInGarage = Boolean(enabled);
+  writeSeasonalState(st);
+  return ev.keepInGarage;
+}
+
+// --- Rewards (7-day quests + milestone fallback) --------------------------
+export function hasClaimableSeasonalReward(state = null, nowMs = Date.now()) {
+  const st = state || readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  if (ev.stage !== 'active') return false;
+  const unlockedDay = getUnlockedEventDay(ev, nowMs);
+  for (const cfg of SEASONAL_WEEK_DAYS) {
+    if (cfg.day <= unlockedDay && !ev.claimedDays.includes(cfg.day) && cfg.check(ev)) return true;
+  }
+  for (const ms of TREE_MILESTONES) {
+    if (!ev.claimedMilestones.includes(ms.count) && ev.items.length >= ms.count) return true;
+  }
+  return false;
+}
+
+export function claimSeasonalDayQuest(dayNum, nowMs = Date.now()) {
+  const cfg = SEASONAL_WEEK_DAYS.find(d => d.day === dayNum);
+  if (!cfg) return { ok: false, reason: 'invalid' };
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  if (ev.stage !== 'active') return { ok: false, reason: 'inactive' };
+  if (dayNum > getUnlockedEventDay(ev, nowMs)) return { ok: false, reason: 'locked_day' };
+  if (ev.claimedDays.includes(dayNum)) return { ok: false, reason: 'already_claimed' };
+  if (!cfg.check(ev)) return { ok: false, reason: 'incomplete' };
+
+  ev.claimedDays.push(dayNum);
+  ev.claimedDays.sort((a, b) => a - b);
+  const grantedOrnaments = [];
+  const owned = new Set(ev.items);
+  for (let i = 0; i < (cfg.bonusOrnaments || 0); i++) {
+    const next = pickRandomUnownedOrnament(owned);
+    if (next) {
+      ev.items.push(next.id);
+      owned.add(next.id);
+      grantedOrnaments.push(next.id);
+    }
+  }
+  if (cfg.star || ev.items.length >= 20) ev.starLit = true;
+  if (cfg.rewardTrail) unlockCosmeticId(cfg.rewardTrail, { equip: false, sync: false });
+  writeSeasonalState(st);
+  return { ok: true, trail: cfg.rewardTrail || '', ornaments: grantedOrnaments, star: !!cfg.star };
+}
+
+export function claimTreeMilestone(count) {
+  const ms = TREE_MILESTONES.find(m => m.count === count);
+  if (!ms) return { ok: false, reason: 'invalid' };
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  if (ev.stage !== 'active' || ev.items.length < ms.count) return { ok: false, reason: 'incomplete' };
+  if (ev.claimedMilestones.includes(ms.count)) return { ok: false, reason: 'already_claimed' };
+  ev.claimedMilestones.push(ms.count);
+  ev.claimedMilestones.sort((a, b) => a - b);
+  if (ms.star) ev.starLit = true;
+  if (ms.trail) unlockCosmeticId(ms.trail, { equip: false, sync: false });
+  writeSeasonalState(st);
+  return { ok: true, trail: ms.trail || '', star: !!ms.star };
+}
+
+// --- Fortune Cookies ------------------------------------------------------
+export function crackFortuneCookie() {
+  const st = readSeasonalState();
+  if ((st.fortunes.unopened || 0) <= 0) return { ok: false, reason: 'empty' };
+  st.fortunes.unopened -= 1;
+  const openedSet = new Set(st.fortunes.openedIds);
+  const unseen = FORTUNE_QUOTES.filter(q => !openedSet.has(q.id));
+  const pool = unseen.length ? unseen : FORTUNE_QUOTES;
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+  if (!openedSet.has(pick.id)) st.fortunes.openedIds.push(pick.id);
+  writeSeasonalState(st);
+  return { ok: true, quote: pick, remaining: st.fortunes.unopened };
+}
+
+export function toggleFavoriteFortune(id) {
+  const st = readSeasonalState();
+  if (!st.fortunes.openedIds.includes(id)) return false;
+  const idx = st.fortunes.favorites.indexOf(id);
+  if (idx >= 0) st.fortunes.favorites.splice(idx, 1);
+  else st.fortunes.favorites.push(id);
+  writeSeasonalState(st);
+  return idx < 0;
+}
+
+// --- Live SVG Hangar Tree Overlay (zero filter/shadow, pure CSS opacity) --
+function buildTreeSvgMarkup(ev, { interactive = false } = {}) {
+  const owned = new Set(ev?.items || []);
+  const superGarland = (ev?.stats?.maxChain || 0) >= 8 || owned.size >= 8;
+  const lightsHtml = TREE_GARLAND_LIGHTS.map((pt, i) => (
+    `<circle class="tree-garland-dot${superGarland ? ' is-bright' : ''}" cx="${pt.x}" cy="${pt.y}" r="${superGarland ? 1.05 : 0.8}" fill="${pt.c}" style="animation-delay:${((i % 7) * 0.37).toFixed(2)}s"/>`
+  )).join('');
+
+  const ornamentsHtml = TREE_ORNAMENTS.filter(o => owned.has(o.id)).map((o, i) => (
+    `<g class="tree-ornament-node${interactive ? ' is-interactive' : ''}" data-ornament-id="${o.id}" transform="translate(${o.x} ${o.y})" style="animation-delay:${((i % 5) * 0.45).toFixed(2)}s">
+      <line x1="0" y1="-2.5" x2="0" y2="-1.1" stroke="#e2c48c" stroke-width="0.28"/>
+      <circle cx="0" cy="0" r="${interactive ? 2.15 : 1.75}" fill="${o.color}" stroke="${o.accent}" stroke-width="0.32"/>
+      <circle cx="-0.55" cy="-0.55" r="0.52" fill="#ffffff" fill-opacity="0.72"/>
+    </g>`
+  )).join('');
+
+  const starHtml = ev?.starLit ? `
+    <g class="tree-crown-star" transform="translate(50 11.4)">
+      <circle cx="0" cy="0" r="4.6" fill="#ffe082" fill-opacity="0.28"/>
+      <polygon points="0,-3.6 0.95,-1.1 3.6,-1.1 1.45,0.55 2.25,3.2 0,1.6 -2.25,3.2 -1.45,0.55 -3.6,-1.1 -0.95,-1.1" fill="#ffd54f" stroke="#fff9c4" stroke-width="0.32"/>
+    </g>` : '';
+
+  return `<svg class="hangar-tree-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="${interactive ? 'false' : 'true'}">${lightsHtml}${ornamentsHtml}${starHtml}</svg>`;
+}
+
+export function applySeasonalTreeToDom(state = null) {
+  if (typeof document === 'undefined') return;
+  const st = state || readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  const showTree = ev.stage === 'active' && ev.keepInGarage !== false;
+  document.documentElement?.setAttribute('data-raid-tree', showTree ? 'active' : 'off');
+  const overlay = el('garage-tree-overlay');
+  if (overlay) {
+    overlay.hidden = !showTree;
+    overlay.innerHTML = showTree ? buildTreeSvgMarkup(ev, { interactive: false }) : '';
+  }
+}
+
+export function renderSeasonalGarageBanner() {
+  const host = el('garage-seasonal-banner');
+  if (!host) return;
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  const dict = sDict();
+
+  if (ev.stage === 'none') {
+    host.hidden = true;
+    host.innerHTML = '';
+    return;
+  }
+
+  host.hidden = false;
+  if (ev.stage === 'artifact_found') {
+    host.className = 'garage-seasonal-banner is-artifact';
+    host.innerHTML = `
+      <button type="button" class="gsb-btn" id="gsb-ask-ded-btn">
+        <span class="gsb-title">${esc(dict.bannerAskDed)}</span>
+        <span class="gsb-sub">${esc(dict.bannerAskSub)}</span>
+      </button>`;
+    host.querySelector('#gsb-ask-ded-btn')?.addEventListener('click', () => openAskDedArtifactModal());
+    return;
+  }
+
+  if (ev.stage === 'surprise_pending') {
+    host.className = 'garage-seasonal-banner is-pending';
+    host.innerHTML = `
+      <div class="gsb-static">
+        <span class="gsb-title">${esc(dict.bannerPending)}</span>
+        <span class="gsb-sub">${esc(dict.bannerPendingSub)}</span>
+      </div>`;
+    return;
+  }
+
+  // stage === 'active'
+  const hasDot = hasClaimableSeasonalReward(st) || (st.fortunes.unopened || 0) > 0;
+  const cookieTag = (st.fortunes.unopened || 0) > 0
+    ? ` · ${fmt(dict.bannerCookieHint, { n: st.fortunes.unopened })}`
+    : '';
+  host.className = 'garage-seasonal-banner is-active';
+  host.innerHTML = `
+    <button type="button" class="gsb-btn" id="gsb-open-tree-btn">
+      <span class="gsb-title">${esc(dict.bannerTreeTitle)}${hasDot ? '<span class="gsb-dot" aria-hidden="true"></span>' : ''}</span>
+      <span class="gsb-sub">${esc(fmt(dict.bannerTreeSub, { count: ev.items.length }) + cookieTag)}</span>
+    </button>`;
+  host.querySelector('#gsb-open-tree-btn')?.addEventListener('click', () => openSeasonalTreeModal('tree'));
+}
+
+// --- Modals (Ask Old Man / Surprise / Full Hangar Tree + 7d Quests + Cookies) ---
+let _seasonalModalOpen = false;
+let _seasonalTab = 'tree';
+let _selectedOrnamentId = '';
+let _lastCrackedQuote = null;
+let _fortuneFavOnly = false;
+
+export function isSeasonalModalOpen() {
+  return _seasonalModalOpen;
+}
+
+export function closeSeasonalModal() {
+  const modal = el('seasonal-modal');
+  if (modal) modal.hidden = true;
+  if (_seasonalModalOpen) {
+    _seasonalModalOpen = false;
+    _hooks.onModalToggle?.(false);
+  }
+}
+
+function showSeasonalModalContent(titleText, bodyBuilder, { showTabs = false } = {}) {
+  const modal = el('seasonal-modal');
+  const title = el('seasonal-modal-title');
+  const tabs = el('seasonal-tabs');
+  const body = el('seasonal-body');
+  if (!modal || !body) return;
+  if (title) title.textContent = titleText;
+  if (tabs) tabs.hidden = !showTabs;
+  body.innerHTML = '';
+  bodyBuilder(body);
+  modal.hidden = false;
+  if (!_seasonalModalOpen) {
+    _seasonalModalOpen = true;
+    _hooks.onModalToggle?.(true);
+  }
+}
+
+export function openAskDedArtifactModal() {
+  const dict = sDict();
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  const orn = TREE_ORNAMENT_BY_ID[ev.firstArtifact] || TREE_ORNAMENTS[0];
+  const ornName = dict.ornaments[orn.id] || orn.id;
+
+  showSeasonalModalContent(dict.askModalTitle, body => {
+    const card = document.createElement('div');
+    card.className = 'seasonal-story-card';
+    card.innerHTML = `
+      <div class="seasonal-story-head">
+        <img class="seasonal-ded-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+        <div class="seasonal-story-meta">
+          <strong>${esc(dict.askModalSpeaker)}</strong>
+          <span class="seasonal-artifact-chip" style="border-color:${orn.color};color:${orn.accent}">${orn.glyph} ${esc(ornName)}</span>
+        </div>
+      </div>
+      <div class="seasonal-story-lines">
+        ${dict.askModalLines.map(line => `<p>${esc(line).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\*([^*]+)\*/g, '<em>$1</em>')}</p>`).join('')}
+      </div>
+      <button type="button" class="btn seasonal-primary-btn" id="seasonal-ask-confirm">${esc(dict.askModalBtn)}</button>
+    `;
+    card.querySelector('#seasonal-ask-confirm')?.addEventListener('click', () => {
+      completeAskDedArtifactDialog();
+      closeSeasonalModal();
+    });
+    body.appendChild(card);
+  }, { showTabs: false });
+}
+
+export function openSeasonalSurpriseModal() {
+  const dict = sDict();
+  showSeasonalModalContent(dict.surpriseTitle, body => {
+    const card = document.createElement('div');
+    card.className = 'seasonal-story-card is-surprise';
+    card.innerHTML = `
+      <div class="seasonal-story-head">
+        <img class="seasonal-ded-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+        <div class="seasonal-story-meta">
+          <strong>${esc(dict.askModalSpeaker)}</strong>
+        </div>
+      </div>
+      <div class="seasonal-story-lines"><p>${esc(dict.surpriseBody)}</p></div>
+      <div class="seasonal-story-actions">
+        <button type="button" class="btn seasonal-primary-btn" id="seasonal-surprise-view">${esc(dict.surpriseBtnOpen)}</button>
+        <button type="button" class="btn seasonal-ghost-btn" id="seasonal-surprise-later">${esc(dict.surpriseBtnLater)}</button>
+      </div>
+    `;
+    card.querySelector('#seasonal-surprise-view')?.addEventListener('click', () => openSeasonalTreeModal('tree'));
+    card.querySelector('#seasonal-surprise-later')?.addEventListener('click', () => closeSeasonalModal());
+    body.appendChild(card);
+  }, { showTabs: false });
+}
+
+export function openSeasonalTreeModal(tab = 'tree') {
+  _seasonalTab = ['tree', 'quests', 'fortunes'].includes(tab) ? tab : 'tree';
+  renderSeasonalTreeModal();
+}
+
+export function renderSeasonalTreeModal() {
+  const dict = sDict();
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+
+  const tabsEl = el('seasonal-tabs');
+  if (tabsEl) {
+    const hasQuestDot = hasClaimableSeasonalReward(st);
+    const cookieN = st.fortunes.unopened || 0;
+    tabsEl.querySelectorAll('[data-seasonal-tab]').forEach(btn => {
+      const t = btn.dataset.seasonalTab;
+      const active = t === _seasonalTab;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+      if (t === 'tree') btn.textContent = dict.tabTree;
+      else if (t === 'quests') btn.innerHTML = `${esc(dict.tabQuests)}${hasQuestDot ? '<span class="gsb-dot inline" aria-hidden="true"></span>' : ''}`;
+      else if (t === 'fortunes') btn.innerHTML = `${esc(dict.tabFortunes)}${cookieN > 0 ? `<span class="seasonal-pill">${cookieN}</span>` : ''}`;
+    });
+  }
+
+  showSeasonalModalContent(dict.modalTitle, body => {
+    if (_seasonalTab === 'tree') renderTreeViewerTab(body, st, ev, dict);
+    else if (_seasonalTab === 'quests') renderQuestsTab(body, st, ev, dict);
+    else renderFortunesTab(body, st, dict);
+  }, { showTabs: true });
+}
+
+function renderTreeViewerTab(body, st, ev, dict) {
+  const owned = new Set(ev.items);
+  const selectedOrn = (_selectedOrnamentId && owned.has(_selectedOrnamentId))
+    ? TREE_ORNAMENT_BY_ID[_selectedOrnamentId]
+    : (ev.items.length ? TREE_ORNAMENT_BY_ID[ev.items[ev.items.length - 1]] : null);
+
+  const stage = document.createElement('div');
+  stage.className = 'tree-viewer-scene';
+  stage.innerHTML = buildTreeSvgMarkup(ev, { interactive: true });
+  stage.querySelectorAll('[data-ornament-id]').forEach(node => {
+    node.addEventListener('click', () => {
+      _selectedOrnamentId = node.dataset.ornamentId || '';
+      renderSeasonalTreeModal();
+    });
+  });
+
+  const info = document.createElement('div');
+  info.className = 'tree-viewer-info';
+  const inspectText = selectedOrn
+    ? `<div class="tree-inspect-card"><span class="tree-inspect-glyph" style="background:${selectedOrn.color}">${selectedOrn.glyph}</span><div><strong>${esc(dict.ornaments[selectedOrn.id] || selectedOrn.id)}</strong><small>${esc(fmt(dict.treePilotNote, { pilot: selectedOrn.pilot, region: dict.regionNames[selectedOrn.region] }))}</small></div></div>`
+    : `<p class="tree-hint">${esc(dict.treeTapHint)}</p>`;
+
+  const regionsGrid = ['fire', 'air', 'earth', 'water'].map(reg => {
+    const list = TREE_ORNAMENTS.filter(o => o.region === reg);
+    const have = list.filter(o => owned.has(o.id)).length;
+    const pills = list.map(o => `<span class="tree-reg-dot${owned.has(o.id) ? ' is-owned' : ''}" title="${esc(dict.ornaments[o.id])}" style="${owned.has(o.id) ? `background:${o.color};border-color:${o.accent}` : ''}">${owned.has(o.id) ? o.glyph : '·'}</span>`).join('');
+    return `<div class="tree-reg-row"><span>${esc(dict.regionNames[reg])} <b>${have}/5</b></span><div class="tree-reg-dots">${pills}</div></div>`;
+  }).join('');
+
+  info.innerHTML = `
+    <div class="tree-progress-head">
+      <strong>${esc(fmt(dict.treeCount, { count: ev.items.length }))}</strong>
+      <span class="tree-star-state${ev.starLit ? ' is-lit' : ''}">${esc(ev.starLit ? dict.treeStarReady : dict.treeStarLocked)}</span>
+    </div>
+    ${inspectText}
+    <div class="tree-regions-box">
+      <div class="tree-regions-title">${esc(dict.treeRegionsTitle)}</div>
+      ${regionsGrid}
+    </div>
+    <label class="tree-keep-toggle">
+      <input type="checkbox" id="seasonal-keep-tree"${ev.keepInGarage !== false ? ' checked' : ''}>
+      <span>${esc(dict.treeGarageToggle)}</span>
+    </label>
+    <p class="tree-intro-note">${esc(dict.treeIntro)}</p>
+  `;
+  info.querySelector('#seasonal-keep-tree')?.addEventListener('change', e => {
+    setKeepTreeInGarage(!!e.target.checked);
+  });
+
+  body.appendChild(stage);
+  body.appendChild(info);
+}
+
+function renderQuestsTab(body, st, ev, dict) {
+  const nowMs = Date.now();
+  const unlockedDay = getUnlockedEventDay(ev, nowMs);
+  const cos = readCosmeticsState();
+
+  const intro = document.createElement('p');
+  intro.className = 'seasonal-tab-intro';
+  intro.textContent = dict.questsIntro;
+  body.appendChild(intro);
+
+  const list = document.createElement('div');
+  list.className = 'seasonal-quest-list';
+
+  for (const cfg of SEASONAL_WEEK_DAYS) {
+    const locked = cfg.day > unlockedDay;
+    const claimed = ev.claimedDays.includes(cfg.day);
+    const done = cfg.check(ev);
+    const [cur, target] = cfg.progress(ev);
+    const pct = Math.round((cur / Math.max(1, target)) * 100);
+    const hoursLeft = locked && ev.startedAt
+      ? Math.max(1, Math.ceil(((ev.startedAt + (cfg.day - 1) * 86400000) - nowMs) / 3600000))
+      : (cfg.day - 1) * 24;
+
+    const rewards = [];
+    if (cfg.rewardTrail) rewards.push(fmt(dict.rewardTrailLabel, { name: trailLabel(cfg.rewardTrail) }));
+    if (cfg.bonusOrnaments) rewards.push(fmt(dict.rewardBonusOrnaments, { n: cfg.bonusOrnaments }));
+    if (cfg.star) rewards.push(dict.rewardStarLabel);
+
+    const card = document.createElement('div');
+    card.className = `seasonal-quest-card${claimed ? ' is-claimed' : done && !locked ? ' is-ready' : locked ? ' is-locked' : ''}`;
+    card.innerHTML = `
+      <div class="sq-top">
+        <span class="sq-day">${esc(fmt(dict.questDayLabel, { day: cfg.day }))}</span>
+        <strong class="sq-title">${esc(dict.dayTitles[cfg.day])}</strong>
+        <span class="sq-prog">${cur}/${target}</span>
+      </div>
+      <p class="sq-desc">${esc(dict.dayDescs[cfg.day])}</p>
+      <div class="sq-bar"><span style="width:${pct}%"></span></div>
+      <div class="sq-foot">
+        <span class="sq-reward">${esc(rewards.join(' · '))}</span>
+        <span class="sq-action"></span>
+      </div>
+    `;
+    const act = card.querySelector('.sq-action');
+    if (claimed) {
+      if (cfg.rewardTrail && cos.equipped.trail !== cfg.rewardTrail) {
+        const eqBtn = document.createElement('button');
+        eqBtn.type = 'button';
+        eqBtn.className = 'sq-btn is-equip';
+        eqBtn.textContent = dict.questEquipTrail;
+        eqBtn.addEventListener('click', () => { equipCosmetic('trail', cfg.rewardTrail); renderSeasonalTreeModal(); });
+        act.appendChild(eqBtn);
+      } else {
+        act.innerHTML = `<span class="sq-done">${esc(dict.questClaimed)}</span>`;
+      }
+    } else if (locked) {
+      act.innerHTML = `<span class="sq-lock">${esc(fmt(dict.questLockedIn, { hours: hoursLeft }))}</span>`;
+    } else if (done) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sq-btn is-claim';
+      btn.textContent = dict.questClaim;
+      btn.addEventListener('click', () => {
+        const res = claimSeasonalDayQuest(cfg.day);
+        if (res.ok && res.trail) equipCosmetic('trail', res.trail);
+        renderSeasonalGarageBanner();
+        renderSeasonalTreeModal();
+      });
+      act.appendChild(btn);
+    }
+    list.appendChild(card);
+  }
+  body.appendChild(list);
+
+  // Backup ornament milestones
+  const msBox = document.createElement('div');
+  msBox.className = 'seasonal-milestones';
+  msBox.innerHTML = `<div class="sm-title">${esc(dict.questMilestonesTitle)}</div><div class="sm-grid"></div>`;
+  const msGrid = msBox.querySelector('.sm-grid');
+  for (const ms of TREE_MILESTONES) {
+    const unlocked = ev.items.length >= ms.count;
+    const claimed = ev.claimedMilestones.includes(ms.count) || cos.unlocked.includes(ms.trail);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `sm-chip${claimed ? ' is-claimed' : unlocked ? ' is-ready' : ''}`;
+    btn.disabled = !unlocked || claimed;
+    btn.innerHTML = `<b>${esc(fmt(dict.questMilestoneText, { count: ms.count }))}</b><span>${esc(trailLabel(ms.trail))}</span>`;
+    if (unlocked && !claimed) {
+      btn.addEventListener('click', () => {
+        const res = claimTreeMilestone(ms.count);
+        if (res.ok && res.trail) equipCosmetic('trail', res.trail);
+        renderSeasonalGarageBanner();
+        renderSeasonalTreeModal();
+      });
+    }
+    msGrid.appendChild(btn);
+  }
+  body.appendChild(msBox);
+}
+
+function renderFortunesTab(body, st, dict) {
+  const f = st.fortunes;
+  const wrap = document.createElement('div');
+  wrap.className = 'seasonal-fortunes-wrap';
+  wrap.innerHTML = `
+    <p class="seasonal-tab-intro">${esc(dict.fortunesIntro)}</p>
+    <div class="sf-stats">${esc(fmt(dict.fortunesCount, { n: f.unopened, opened: f.openedIds.length, total: FORTUNE_QUOTES.length }))}</div>
+    <button type="button" class="btn seasonal-primary-btn sf-crack-btn" id="sf-crack-btn"${f.unopened <= 0 ? ' disabled' : ''}>
+      ${esc(f.unopened > 0 ? fmt(dict.fortunesCrackBtn, { n: f.unopened }) : dict.fortunesEmptyBtn)}
+    </button>
+    ${_lastCrackedQuote ? `<div class="sf-fresh-card"><span>🥠</span><p>${esc(isEn() ? _lastCrackedQuote.en : _lastCrackedQuote.ru)}</p></div>` : ''}
+    <div class="sf-filter-row">
+      <button type="button" class="sf-filter-btn${!_fortuneFavOnly ? ' is-active' : ''}" data-fav="0">${esc(fmt(dict.fortunesAll, { n: f.openedIds.length }))}</button>
+      <button type="button" class="sf-filter-btn${_fortuneFavOnly ? ' is-active' : ''}" data-fav="1">${esc(fmt(dict.fortunesFavOnly, { n: f.favorites.length }))}</button>
+    </div>
+    <div class="sf-list"></div>
+  `;
+
+  wrap.querySelector('#sf-crack-btn')?.addEventListener('click', () => {
+    const res = crackFortuneCookie();
+    if (res.ok) {
+      _lastCrackedQuote = res.quote;
+      renderSeasonalGarageBanner();
+      renderSeasonalTreeModal();
+    }
+  });
+  wrap.querySelectorAll('[data-fav]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      _fortuneFavOnly = btn.dataset.fav === '1';
+      renderSeasonalTreeModal();
+    });
+  });
+
+  const list = wrap.querySelector('.sf-list');
+  const ids = (_fortuneFavOnly ? f.favorites : f.openedIds).slice().reverse();
+  if (!ids.length) {
+    list.innerHTML = `<p class="sf-empty">${esc(dict.fortunesNoneYet)}</p>`;
+  } else {
+    for (const id of ids) {
+      const q = FORTUNE_QUOTES.find(item => item.id === id);
+      if (!q) continue;
+      const isFav = f.favorites.includes(id);
+      const row = document.createElement('div');
+      row.className = 'sf-quote-row';
+      row.innerHTML = `
+        <p>${esc(isEn() ? q.en : q.ru)}</p>
+        <button type="button" class="sf-fav-btn${isFav ? ' is-fav' : ''}" aria-label="Favorite">${isFav ? '★' : '☆'}</button>
+      `;
+      row.querySelector('.sf-fav-btn')?.addEventListener('click', () => {
+        toggleFavoriteFortune(id);
+        renderSeasonalTreeModal();
+      });
+      list.appendChild(row);
+    }
+  }
+  body.appendChild(wrap);
+}
+
+export function initSeasonalEvent() {
+  const modal = el('seasonal-modal');
+  if (modal && !modal.dataset.bound) {
+    modal.dataset.bound = '1';
+    el('seasonal-close')?.addEventListener('click', () => closeSeasonalModal());
+    modal.addEventListener('click', e => {
+      if (e.target === modal) closeSeasonalModal();
+    });
+    el('seasonal-tabs')?.querySelectorAll('[data-seasonal-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        _seasonalTab = btn.dataset.seasonalTab || 'tree';
+        renderSeasonalTreeModal();
+      });
+    });
+  }
+  applySeasonalTreeToDom();
+  renderSeasonalGarageBanner();
+}
+
+export function refreshSeasonalUiForLanguage() {
+  renderSeasonalGarageBanner();
+  if (_seasonalModalOpen) renderSeasonalTreeModal();
+}
