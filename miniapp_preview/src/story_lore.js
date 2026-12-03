@@ -138,46 +138,46 @@ export const STORY_RU = {
       body: 'Внутри элементальных планов машины впитывают аномальную энергию: усиливается оружие, растут броня и навыки. Но при возвращении через нестабильный портал все временные усиления распадаются — мех возвращается в базовой конфигурации. Проходят только материальные трофеи.',
     },
     {
-      id: 'c04_capsules',
+      id: 'c09_beer',
       num: '04',
+      title: 'Клуб «Подержи моё пиво»',
+      hint: 'Откроется после первого боевого рейда (от «Нормальной»)',
+      body: 'В радиосети уцелевших секторов вечно спорят: «Тебе просто повезло с раздачей, а мне одни черепа сыпались!» Тогда Дед припаял к терминалу Общего топа повторитель чужих сидов. Жмёшь «🍺 Лучше!» — портал разворачивает точно то же поле, тех же особых тварей и даже выдаёт чужого меха по временной доверенности. Никаких отмазок на рандом — только чистый спор, недельная доска почёта «🍺 Вызовы» и золотая, серебряная или бронзовая пивная рамка Топ-3 прямо на приборке в бою.',
+    },
+    {
+      id: 'c04_capsules',
+      num: '05',
       title: 'Стазис-капсулы у особых врагов',
       hint: 'Откроется после спасения первого потерянного меха',
       body: 'Особые твари планов редкость, но именно они таскают уцелевшие стазис-капсулы с пропавшими пилотами и модули калибровки. «Авантюрист» не умеет улучшаться сам, зато исправно вытаскивает из планов чужие машины. Остальные мехи могут и спасать коллег, и расти в уровне.',
     },
     {
+      id: 'c07_four_planes',
+      num: '06',
+      title: 'Карта четырёх планов',
+      hint: 'Откроется после вылазок во все 4 плана (Кузня, Разлом, Лес, Храм)',
+      body: 'Пылающая кузня, Небесный разлом, Забытый лес и Затопленный храм — четыре осколка одного мира. Датчики ИИ фиксируют странную закономерность: портал перестраивает облик врагов под стихию плана, но законы стали внутри остаются едиными.',
+    },
+    {
       id: 'c05_half_hangar',
-      num: '05',
+      num: '07',
       title: 'Половина ангара в строю',
       hint: 'Откроется, когда в гараже будет 5 и более мехов',
       body: 'Дед признался: до Щелчка гараж был не просто свалкой, а базой быстрого реагирования на стыке стихий. Когда половина машин снова загудела в боксах, даже старый портал перестал искрить через раз. Похоже, система помнит прежний порядок.',
     },
     {
       id: 'c06_neurolink',
-      num: '06',
+      num: '08',
       title: 'Свободный нейролинк',
       hint: 'Откроется, когда любой мех достигнет 5-го уровня',
       body: 'К пятому уровню калибровки защитная привязка меха к родному пилоту снимается. Координатор получает право пересаживать размороженных пилотов между машинами — комбинируя плюсы одного пилота с арсеналом другого меха.',
     },
     {
-      id: 'c07_four_planes',
-      num: '07',
-      title: 'Карта четырёх планов',
-      hint: 'Откроется после вылазок во все 4 плана (Кузня, Разлом, Лес, Храм)',
-      body: 'Пылающая кузня, Небесный разлом, Забытый лес и Затопленный храм — четыре осколка одного мира. Датчики ИИ фиксируют странную закономерность: портал перестраивает облик врагов под стихию плана, но законы стали внутри остаются едиными.',
-    },
-    {
       id: 'c08_full_roster',
-      num: '08',
+      num: '09',
       title: 'Полный строй… и главный вопрос',
       hint: 'Откроется, когда все 10 мехов вернутся в гараж',
       body: 'Все десять мехов и пилотов снова дома. Дед достал припрятанный термос, а терминал ИИ впервые выдал чистое диагностическое сообщение без помех: «Мехопарк восстановлен. Внешний источник события „Щелчок“ всё ещё активен за горизонтом планов». Значит, это только начало.',
-    },
-    {
-      id: 'c09_beer',
-      num: '09',
-      title: 'Клуб «Подержи моё пиво»',
-      hint: 'Откроется после первого боевого рейда',
-      body: 'Стоило пилотам вернуться в ангар, как начались вечные споры: «Тебе просто повезло с раздачей, а мне одни черепа сыпались!» Тогда Дед припаял к терминалу Общего топа повторитель чужих сидов. Жмёшь «🍺 Лучше!» — портал разворачивает точно то же поле, тех же особых тварей и даже выдаёт чужого меха по временной доверенности. Никаких отмазок на рандом — только чистый спор, недельная доска почёта «🍺 Вызовы» и золотая, серебряная или бронзовая пивная рамка Топ-3 прямо на приборке в бою.',
     },
   ],
   contextLines: {
@@ -410,7 +410,7 @@ function totalRecordedRuns() {
   const data = readHistoryDataPure();
   const classes = data.classes || {};
   let sum = 0;
-  for (const row of Object.values(classes)) sum += Number(row?.runs) || 0;
+  for (const row of Object.values(classes)) sum += Number(row?.games ?? row?.runs) || 0;
   if (sum > 0) return sum;
   for (const bucket of (data.records || [])) sum += (bucket?.length || 0);
   return sum;
@@ -878,9 +878,12 @@ export function renderStoryJournal() {
   const body = el('story-journal-body');
   if (titleEl) titleEl.textContent = tx('Бортовой журнал', 'storyJournalTitle');
   if (subEl) {
-    subEl.textContent = tx('Мехопарк: {have} / {total}', 'storyJournalProgress', {
+    const unlockedCh = pack.chronicle.filter(c => isChronicleUnlocked(c.id)).length;
+    subEl.textContent = tx('Мехопарк: {have}/{total} · Хроника: {ch}/{chTotal}', 'storyJournalProgress', {
       have: totalUnlockedMechs(),
       total: CLASSES.length,
+      ch: unlockedCh,
+      chTotal: pack.chronicle.length,
     });
   }
   if (tabChron) {
@@ -926,27 +929,83 @@ export function renderStoryJournal() {
     }
     markUnlockedChronicleRead();
   } else {
+    const histData = readHistoryDataPure();
+    const classStats = histData.classes || {};
     for (const cls of CLASSES) {
       const unlocked = isClassUnlocked(cls.id);
       const dossier = pack.dossiers?.[cls.id] || STORY_RU.dossiers[cls.id];
       const mechName = isEn() ? (LOCALE_EN.CLASSES?.[cls.id]?.name || cls.name) : cls.name;
-      const card = document.createElement('article');
+      const lv = classLevelOf(cls.id);
+      const row = classStats[cls.id] || {};
+      const games = Number(row.games ?? row.runs) || 0;
+      const kills = Number(row.kills) || 0;
+      const bestScore = Array.isArray(row.best) ? (Number(row.best[0]) || 0) : 0;
+      const neurolinkFree = cls.id !== 'adventurer' && lv >= 5;
+
+      const card = document.createElement('details');
       card.className = `story-dossier-card${unlocked ? ' is-open' : ' is-locked'}`;
       card.dataset.dossierId = cls.id;
+
+      const summary = document.createElement('summary');
+      summary.className = 'story-dossier-summary';
+
       const img = document.createElement('img');
       img.className = 'story-dossier-avatar';
       img.src = pilotArtPath(cls.race, 'portrait');
       img.alt = unlocked ? (dossier?.callsign || cls.raceName) : '';
       img.decoding = 'async';
-      card.appendChild(img);
+      summary.appendChild(img);
 
-      const info = document.createElement('div');
-      info.className = 'story-dossier-info';
+      const head = document.createElement('div');
+      head.className = 'story-dossier-head';
+
       const h4 = document.createElement('h4');
       h4.textContent = unlocked
         ? `${dossier?.callsign || cls.raceName} · ${mechName}`
-        : `${mechName} · ${tx('Стазис-капсула потеряна', 'storyDossierMissing')}`;
-      info.appendChild(h4);
+        : `${mechName} · ${tx('В стазисе', 'storyDossierMissingShort')}`;
+      head.appendChild(h4);
+
+      const pills = document.createElement('div');
+      pills.className = 'story-dossier-pills';
+      if (unlocked) {
+        const lvPill = document.createElement('span');
+        lvPill.className = `story-dossier-pill${neurolinkFree ? ' is-gold' : ''}`;
+        lvPill.textContent = cls.id === 'adventurer'
+          ? tx('База', 'storyDossierBase')
+          : neurolinkFree
+            ? tx('★ Ур. {lv} · Нейролинк', 'storyDossierLvFree', { lv })
+            : tx('Ур. {lv}', 'storyDossierLv', { lv });
+        pills.appendChild(lvPill);
+        if (games > 0) {
+          const runPill = document.createElement('span');
+          runPill.className = 'story-dossier-pill';
+          runPill.textContent = tx('⚔ {n}', 'storyDossierRunsShort', { n: games });
+          pills.appendChild(runPill);
+        }
+        if (bestScore > 0) {
+          const bestPill = document.createElement('span');
+          bestPill.className = 'story-dossier-pill is-best';
+          bestPill.textContent = `🏆 ${bestScore}`;
+          pills.appendChild(bestPill);
+        }
+      } else {
+        const lockPill = document.createElement('span');
+        lockPill.className = 'story-dossier-pill is-locked';
+        lockPill.textContent = tx('Стазис-капсула потеряна', 'storyDossierMissing');
+        pills.appendChild(lockPill);
+      }
+      head.appendChild(pills);
+      summary.appendChild(head);
+
+      const chev = document.createElement('span');
+      chev.className = 'story-dossier-chev';
+      chev.setAttribute('aria-hidden', 'true');
+      chev.textContent = '▾';
+      summary.appendChild(chev);
+      card.appendChild(summary);
+
+      const info = document.createElement('div');
+      info.className = 'story-dossier-info';
 
       const bio = document.createElement('p');
       bio.className = 'story-dossier-bio';
@@ -960,6 +1019,30 @@ export function renderStoryJournal() {
         q.className = 'story-dossier-quote';
         q.textContent = dossier.quote;
         info.appendChild(q);
+      }
+      if (unlocked && dossier?.dedReply) {
+        const ded = document.createElement('div');
+        ded.className = 'story-dossier-ded';
+        const dedLbl = document.createElement('strong');
+        dedLbl.textContent = `${tx('Дед:', 'storyDossierDedLabel')} `;
+        ded.appendChild(dedLbl);
+        ded.appendChild(document.createTextNode(dossier.dedReply));
+        info.appendChild(ded);
+      }
+      if (unlocked) {
+        const meta = document.createElement('div');
+        meta.className = 'story-dossier-meta';
+        const linkStatus = cls.id === 'adventurer'
+          ? tx('Калибровка не требуется', 'storyDossierNoCalib')
+          : neurolinkFree
+            ? tx('Нейролинк отвязан', 'storyDossierLinkOpen')
+            : tx('Нейролинк: Ур. {lv}/5', 'storyDossierLinkProg', { lv });
+        meta.textContent = tx('Вылазок: {games} · Фрагов: {kills} · {link}', 'storyDossierMetaLine', {
+          games,
+          kills,
+          link: linkStatus,
+        });
+        info.appendChild(meta);
       }
       if (unlocked && cls.id !== 'adventurer') {
         const replay = document.createElement('button');

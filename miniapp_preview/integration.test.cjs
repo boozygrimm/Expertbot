@@ -6231,12 +6231,16 @@ test('magitech story #82: intro briefing, garage comms banter, stasis capsule un
     doc.querySelector('#garage-journal-btn').click();
     assert.ok(doc.querySelector('#story-journal-modal.show'));
     assert.equal(doc.querySelectorAll('.story-chronicle-item').length, 9);
+    assert.deepEqual([...doc.querySelectorAll('.story-chronicle-num')].map(n => n.textContent), ['#01', '#02', '#03', '#04', '#05', '#06', '#07', '#08', '#09']);
     assert.ok(doc.querySelector('.story-chronicle-item[data-chronicle-id="c01_wake"].is-open'));
     assert.ok(doc.querySelector('.story-chronicle-item[data-chronicle-id="c08_full_roster"].is-locked'));
     assert.ok(doc.querySelector('.story-chronicle-item[data-chronicle-id="c09_beer"]'));
     doc.querySelector('#story-tab-dossiers').click();
     assert.equal(doc.querySelectorAll('.story-dossier-card').length, 10);
-    assert.ok(doc.querySelector('.story-dossier-card[data-dossier-id="adventurer"].is-open'));
+    const dedDossier = doc.querySelector('.story-dossier-card[data-dossier-id="adventurer"].is-open');
+    assert.ok(dedDossier && dedDossier.tagName === 'DETAILS', 'pilot dossiers use expandable <details> cards');
+    assert.ok(dedDossier.querySelector('.story-dossier-ded'), 'expanded pilot dossier includes Old Man reply');
+    assert.ok(dedDossier.querySelector('.story-dossier-meta'), 'expanded pilot dossier includes live combat stats');
     assert.ok(doc.querySelector('.story-dossier-card[data-dossier-id="barbarian"].is-locked'));
     doc.querySelector('#story-journal-close').click();
     assert.ok(!doc.querySelector('#story-journal-modal.show'));
