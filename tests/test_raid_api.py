@@ -1435,6 +1435,37 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
         self.assertEqual(carl_prof['beer_reward']['frame'], 'beer_bronze')
         self.assertEqual(alice_prof['beer_reward']['frame'], '')
 
+    async def test_cosmetics_trail_slot_sanitize_and_cloud_sync(self):
+        # Locked/unknown trail is stripped; unlocked valid trail persists across cloud sync
+        sanitized_bad = raid_api.sanitize_cosmetics({
+            'unlocked': ['ribbon_frost'],
+            'equipped': {'trail': 'trail_sparkler', 'ribbon': 'ribbon_frost'},
+        })
+        self.assertEqual(sanitized_bad['equipped']['trail'], '')
+        self.assertEqual(sanitized_bad['equipped']['ribbon'], 'ribbon_frost')
+
+        sanitized_ok = raid_api.sanitize_cosmetics({
+            'unlocked': ['trail_sparkler', 'trail_neon_blade'],
+            'equipped': {'trail': 'trail_sparkler'},
+        })
+        self.assertEqual(sanitized_ok['equipped']['trail'], 'trail_sparkler')
+
+        u1 = build_init_data(72001, first_name='Spark', username='spark')
+        r_post = await self.client.post(
+            '/api/raid/profile/sync',
+            headers={'X-Telegram-Init-Data': u1},
+            json={
+                'cosmetics': {
+                    'unlocked': ['trail_sparkler', 'trail_neon_blade'],
+                    'equipped': {'trail': 'trail_sparkler'},
+                },
+            },
+        )
+        self.assertEqual(r_post.status, 200)
+        body = await r_post.json()
+        self.assertEqual(body['profile']['cosmetics']['equipped']['trail'], 'trail_sparkler')
+        self.assertIn('trail_sparkler', body['profile']['cosmetics']['unlocked'])
+
 
 if __name__ == '__main__':
     unittest.main()

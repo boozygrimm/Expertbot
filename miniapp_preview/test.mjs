@@ -5383,7 +5383,7 @@ test('magitech direct settings source: compact board overlay reuses preferences/
   assert.match(section, /activeDrag/); assert.match(section, /stopImmediatePropagation/); assert.match(section, /bindReadOnlyDismiss\(close, closeGameSettings/);
   assert.match(html, /id="settings-btn"[^>]*aria-haspopup="dialog"[^>]*aria-controls="game-settings"[^>]*aria-expanded="false"/);
   assert.equal((html.match(/id="sound-on"/g) || []).length, 1);
-  assert.equal((html.match(/role="switch"/g) || []).length, 13); // Board, garage and pause visual/audio/vivid switches.
+  assert.equal((html.match(/role="switch"/g) || []).length, 16); // Board, garage and pause visual/audio/vivid/trail switches.
   assert.match(css, /\.game-settings\s*\{[^}]*position:\s*fixed/);
   assert.match(css, /\.game-settings-card\s*\{[^}]*272px[^}]*border-radius:\s*28px/);
   assert.match(css, /\.settings-row\s*\{[^}]*min-height:\s*48px/);
@@ -5406,8 +5406,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Исправлена блокировка интерфейса в Адвенте/);
+  assert.match(current, /Живой след от пальца в бою/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Исправлена блокировка интерфейса в Адвенте/);
   assert.match(archive, /Исправлена синхронизация сейвов между Telegram Mini App и Android APK/);
   assert.match(archive, /Устранены подвисания во время боя/);
   assert.match(archive, /Единые золото-серебряно-бронзовые медальоны/);
@@ -6057,6 +6058,43 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.match(mh, /if \(window\.RaidAndroid && introMusicBlobPromise && !introMusicBlobUrl && track\.paused && track\.currentTime === 0\)/, 'Android waits for local blob fetch before starting playback to avoid 30s HTTP 206 stalls');
   assert.match(mh, /if \(resumeAt <= 1 && \(autoplay \|\| introMusicWanted\)/, 'applyIntroMusicBlobSrc never restarts at 0:00 when resuming past 1s');
   assert.ok(LOCALE_EN.UPDATES[87], 'release #87 translated in EN');
+});
+
+test('live finger/cursor trail engine & trail cosmetic slot (#98): 3 synced toggles, 6 event-ready styles, zero reflow/shadowBlur', async () => {
+  const { LOCALE_EN } = await import('./src/locale_en.js');
+  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  const bc = readFileSync(new URL('./src/board_combat.js', import.meta.url), 'utf8');
+  const mg = readFileSync(new URL('./src/modals_garage.js', import.meta.url), 'utf8');
+  const ac = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+
+  const toggles = html.match(/data-raid-trail-toggle/g) || [];
+  assert.equal(toggles.length, 3, 'cursor trail toggle present in Garage, Cheatsheet, and Pause menu');
+
+  const expectedTrails = [
+    'trail_sparkler',
+    'trail_neon_blade',
+    'trail_frost_mist',
+    'trail_ember_comet',
+    'trail_stardust',
+    'trail_firework',
+  ];
+  for (const id of expectedTrails) {
+    assert.ok(ac.includes(`${id}:`), `COSMETIC_TRAILS defines ${id}`);
+    assert.ok(LOCALE_EN.ADVENT.trails?.[id], `LOCALE_EN translates ${id}`);
+  }
+  assert.ok(LOCALE_EN.ADVENT.wardrobeTrailSection, 'EN translates wardrobeTrailSection');
+  assert.ok(LOCALE_EN.ADVENT.wardrobeLockedEvent, 'EN translates wardrobeLockedEvent');
+  assert.ok(LOCALE_EN.UPDATES[98], 'release #98 translated in EN');
+
+  // 60fps performance invariants: zero shadowBlur in drawCursorTrailFx, zero layout read in onPointerMove
+  const drawFn = bc.slice(bc.indexOf('export function drawCursorTrailFx'), bc.indexOf('export function startBoardFxLoop'));
+  assert.doesNotMatch(drawFn, /shadowBlur/, 'drawCursorTrailFx must avoid expensive canvas shadowBlur');
+  assert.match(drawFn, /globalCompositeOperation\s*=\s*'lighter'/, 'drawCursorTrailFx uses additive blending for glow');
+
+  const moveFn = mg.slice(mg.indexOf('export function onPointerMove'), mg.indexOf('export function cancelPointerGesture'));
+  assert.doesNotMatch(moveFn, /getBoundingClientRect/, 'onPointerMove must reuse cached dragBoardRect without triggering reflow');
+  assert.match(moveFn, /pushCursorTrailPoint/, 'onPointerMove updates live cursor trail');
+  assert.match(moveFn, /emitCursorTrailTileBurst/, 'onPointerMove emits tile burst when chain extends');
 });
 
 

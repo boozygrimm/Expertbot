@@ -1048,11 +1048,12 @@ def sanitize_cosmetics(raw: Any) -> dict[str, Any]:
         'frame': _clean_cosmetic_id(raw_eq.get('frame', '')),
         'badge': _clean_cosmetic_id(raw_eq.get('badge', '')),
         'title': _clean_cosmetic_id(raw_eq.get('title', '')),
+        'trail': _clean_cosmetic_id(raw_eq.get('trail', '')),
         'snow': bool(raw_eq.get('snow', False)),
     }
     # Ensure equipped IDs belong to unlocked (empty string means default/none)
     unlocked_set = set(unlocked)
-    for slot in ('ribbon', 'frame', 'badge', 'title'):
+    for slot in ('ribbon', 'frame', 'badge', 'title', 'trail'):
         if equipped[slot] and equipped[slot] not in unlocked_set:
             equipped[slot] = ''
     if equipped['snow'] and 'snow_garage' not in unlocked_set:

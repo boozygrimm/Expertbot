@@ -66,6 +66,52 @@ export const COSMETIC_TITLES = Object.freeze([
   'title_snap_lord',
 ]);
 
+// Event-ready live finger/cursor trails drawn on #board-fx-canvas while chaining tiles.
+export const COSMETIC_TRAILS = Object.freeze({
+  trail_sparkler: {
+    id: 'trail_sparkler',
+    glyph: '🎇',
+    particleStyle: 'sparkler',
+    colors: [[255, 232, 138], [255, 178, 72], [255, 248, 214], [255, 136, 56]],
+    swatch: 'linear-gradient(90deg,#fff6d6,#ffd86a,#ff9b3d)',
+  },
+  trail_neon_blade: {
+    id: 'trail_neon_blade',
+    glyph: '⚡',
+    particleStyle: 'neon',
+    colors: [[82, 255, 174], [52, 236, 224], [190, 255, 224], [36, 214, 152]],
+    swatch: 'linear-gradient(90deg,#28d89a,#52ffae,#74f7ff)',
+  },
+  trail_frost_mist: {
+    id: 'trail_frost_mist',
+    glyph: '❄️',
+    particleStyle: 'frost',
+    colors: [[168, 244, 255], [116, 206, 255], [234, 252, 255], [136, 178, 255]],
+    swatch: 'linear-gradient(90deg,#e6fbff,#8be4ff,#6ca8ff)',
+  },
+  trail_ember_comet: {
+    id: 'trail_ember_comet',
+    glyph: '🔥',
+    particleStyle: 'ember',
+    colors: [[255, 198, 86], [255, 102, 54], [255, 236, 168], [232, 58, 62]],
+    swatch: 'linear-gradient(90deg,#ffe08a,#ff7c36,#e2343c)',
+  },
+  trail_stardust: {
+    id: 'trail_stardust',
+    glyph: '✨',
+    particleStyle: 'stardust',
+    colors: [[204, 146, 255], [255, 218, 128], [138, 214, 255], [255, 164, 232]],
+    swatch: 'linear-gradient(90deg,#b57cff,#ffd978,#7cd6ff)',
+  },
+  trail_firework: {
+    id: 'trail_firework',
+    glyph: '🌈',
+    particleStyle: 'firework',
+    colors: [[255, 96, 132], [255, 216, 86], [82, 244, 172], [110, 196, 255]],
+    swatch: 'linear-gradient(90deg,#ff5e84,#ffd856,#52f4ac,#6ec4ff)',
+  },
+});
+
 // 25-day Winter Advent reward schedule (all cosmetic IDs are permanent once claimed).
 export const ADVENT_DAYS_CONFIG = Object.freeze([
   { day: 1, icon: '❄️', unlocks: ['snow_garage'], kind: 'snow' },
@@ -133,6 +179,7 @@ export const ADVENT_RU = Object.freeze({
   winterMusicToastOn: '🎵 Зимняя тема установлена как основная музыка!',
   winterMusicToastOff: '🎵 Возвращена стандартная музыка RAID',
   wardrobeRibbonSection: 'Энергетическая дуга цепочки',
+  wardrobeTrailSection: 'След от пальца в бою',
   wardrobeFrameSection: 'Рамка Гаража и HUD',
   wardrobeBadgeSection: 'Значок в Топе',
   wardrobeTitleSection: 'Позывной в Топе',
@@ -140,6 +187,7 @@ export const ADVENT_RU = Object.freeze({
   wardrobeEquipped: 'Надето',
   wardrobeEquip: 'Надеть',
   wardrobeLockedDay: 'День {day}',
+  wardrobeLockedEvent: 'Награда ивента',
   rewardPopupTitle: 'Подарок дня #{day}',
   rewardPopupEquip: 'Надеть сразу',
   rewardPopupOk: 'Отлично!',
@@ -180,6 +228,14 @@ export const ADVENT_RU = Object.freeze({
     title_december_vet: 'Ветеран декабря',
     title_snap_lord: 'Повелитель Щелчка',
   },
+  trails: {
+    trail_sparkler: 'Бенгальский огонёк',
+    trail_neon_blade: 'Неоновый клинок',
+    trail_frost_mist: 'Морозный шлейф',
+    trail_ember_comet: 'Огненная комета',
+    trail_stardust: 'Звёздная пыль',
+    trail_firework: 'Фейерверк',
+  },
   days: {
     1: { title: 'Снегопад в Гараже', note: '«Опять климат-контроль в ангаре чудит — пошёл мелкий снег прямо под потолком. Зато красиво! Если надоест — выключишь тумблером в Облике.»' },
     2: { title: 'Позывной «Морозный разведчик»', note: '«Первые морозы портал переносит хуже, чем я по утрам. Держи нашивку на шлем — пусть в Топе знают, кто открывал декабрь.»' },
@@ -215,6 +271,7 @@ const ALL_VALID_COSMETIC_IDS = new Set([
   ...Object.keys(COSMETIC_RIBBONS),
   ...Object.keys(COSMETIC_FRAMES),
   ...Object.keys(COSMETIC_BADGES),
+  ...Object.keys(COSMETIC_TRAILS),
   ...COSMETIC_TITLES,
 ]);
 
@@ -353,6 +410,7 @@ function defaultCosmeticsState() {
       frame: '',
       badge: '',
       title: '',
+      trail: '',
       snow: false,
     },
   };
@@ -383,6 +441,7 @@ export function sanitizeCosmeticsState(raw) {
     frame: typeof eq.frame === 'string' && seen.has(eq.frame) && COSMETIC_FRAMES[eq.frame] ? eq.frame : '',
     badge: typeof eq.badge === 'string' && seen.has(eq.badge) && COSMETIC_BADGES[eq.badge] ? eq.badge : '',
     title: typeof eq.title === 'string' && seen.has(eq.title) && COSMETIC_TITLES.includes(eq.title) ? eq.title : '',
+    trail: typeof eq.trail === 'string' && seen.has(eq.trail) && COSMETIC_TRAILS[eq.trail] ? eq.trail : '',
     snow: Boolean(eq.snow && seen.has('snow_garage')),
   };
   return { unlocked, equipped };
@@ -507,7 +566,7 @@ export function mergeCloudCosmeticsAndAdvent(remoteCosmetics, remoteAdvent) {
     const mergedUnlocked = Array.from(new Set([...local.unlocked, ...remote.unlocked]));
     if (mergedUnlocked.length > local.unlocked.length) changed = true;
     const mergedEq = { ...local.equipped };
-    for (const slot of ['ribbon', 'frame', 'badge', 'title']) {
+    for (const slot of ['ribbon', 'frame', 'badge', 'title', 'trail']) {
       if (!mergedEq[slot] && remote.equipped[slot]) {
         mergedEq[slot] = remote.equipped[slot];
         changed = true;
@@ -570,6 +629,32 @@ export function getEquippedRibbonPalette() {
   return id && COSMETIC_RIBBONS[id] ? COSMETIC_RIBBONS[id].colors : null;
 }
 
+export function getEquippedTrailConfig() {
+  const cos = readCosmeticsState();
+  const id = cos.equipped.trail;
+  return id && COSMETIC_TRAILS[id] ? COSMETIC_TRAILS[id] : null;
+}
+
+export function unlockCosmeticId(id, { equip = false, sync = true } = {}) {
+  if (typeof id !== 'string' || !ALL_VALID_COSMETIC_IDS.has(id)) return false;
+  const cos = readCosmeticsState();
+  let changed = false;
+  if (!cos.unlocked.includes(id)) {
+    cos.unlocked.push(id);
+    changed = true;
+  }
+  if (equip) {
+    if (id === 'snow_garage') { cos.equipped.snow = true; changed = true; }
+    else if (COSMETIC_RIBBONS[id]) { cos.equipped.ribbon = id; changed = true; }
+    else if (COSMETIC_FRAMES[id]) { cos.equipped.frame = id; changed = true; }
+    else if (COSMETIC_BADGES[id]) { cos.equipped.badge = id; changed = true; }
+    else if (COSMETIC_TRAILS[id]) { cos.equipped.trail = id; changed = true; }
+    else if (COSMETIC_TITLES.includes(id)) { cos.equipped.title = id; changed = true; }
+  }
+  if (changed) writeCosmeticsState(cos, { sync });
+  return changed;
+}
+
 export function getCosmeticBadgeGlyph(badgeId) {
   return badgeId && COSMETIC_BADGES[badgeId] ? COSMETIC_BADGES[badgeId].glyph : '';
 }
@@ -609,7 +694,7 @@ export function equipCosmetic(slot, id) {
     writeCosmeticsState(cos);
     return true;
   }
-  if (!['ribbon', 'frame', 'badge', 'title'].includes(slot)) return false;
+  if (!['ribbon', 'frame', 'badge', 'title', 'trail'].includes(slot)) return false;
   if (id && !cos.unlocked.includes(id)) return false;
   cos.equipped[slot] = id || '';
   writeCosmeticsState(cos);
@@ -955,7 +1040,7 @@ function renderRewardBanner(claimRes) {
   const dict = adventDict();
   const dayInfo = dict.days?.[claimRes.day] || ADVENT_RU.days[claimRes.day];
   const equippable = claimRes.cfg.unlocks.find(id =>
-    COSMETIC_RIBBONS[id] || COSMETIC_FRAMES[id] || COSMETIC_BADGES[id] || COSMETIC_TITLES.includes(id)
+    COSMETIC_RIBBONS[id] || COSMETIC_FRAMES[id] || COSMETIC_BADGES[id] || COSMETIC_TRAILS[id] || COSMETIC_TITLES.includes(id)
   );
   banner.hidden = false;
   banner.innerHTML = `
@@ -977,6 +1062,7 @@ function renderRewardBanner(claimRes) {
       if (COSMETIC_RIBBONS[cid]) { cos.equipped.ribbon = cid; changed = true; }
       else if (COSMETIC_FRAMES[cid]) { cos.equipped.frame = cid; changed = true; }
       else if (COSMETIC_BADGES[cid]) { cos.equipped.badge = cid; changed = true; }
+      else if (COSMETIC_TRAILS[cid]) { cos.equipped.trail = cid; changed = true; }
       else if (COSMETIC_TITLES.includes(cid)) { cos.equipped.title = cid; changed = true; }
     }
     if (changed) writeCosmeticsState(cos, { sync: true });
@@ -1225,7 +1311,7 @@ function renderDailyTopTab(body) {
 
 function findDayForCosmetic(cid) {
   const cfg = ADVENT_DAYS_CONFIG.find(d => d.unlocks.includes(cid));
-  return cfg ? cfg.day : 1;
+  return cfg ? cfg.day : 0;
 }
 
 function renderWardrobeTab(body) {
@@ -1291,11 +1377,14 @@ function renderWardrobeTab(body) {
       btn.type = 'button';
       btn.className = 'wardrobe-item' + (active ? ' is-equipped' : '') + (locked ? ' is-locked' : '');
       btn.disabled = locked;
+      const lockedLabel = dayNum > 0
+        ? fmt(dict.wardrobeLockedDay, { day: dayNum })
+        : (dict.wardrobeLockedEvent || ADVENT_RU.wardrobeLockedEvent);
       btn.innerHTML = `
         ${swatch ? `<span class="wi-swatch" style="background:${swatch}"></span>` : ''}
         ${glyph ? `<span class="wi-glyph">${glyph}</span>` : ''}
         <span class="wi-name">${escapeHtml(label)}</span>
-        <span class="wi-state">${escapeHtml(locked ? fmt(dict.wardrobeLockedDay, { day: dayNum }) : active ? dict.wardrobeEquipped : dict.wardrobeEquip)}</span>
+        <span class="wi-state">${escapeHtml(locked ? lockedLabel : active ? dict.wardrobeEquipped : dict.wardrobeEquip)}</span>
       `;
       if (!locked) {
         btn.addEventListener('click', () => {
@@ -1309,7 +1398,7 @@ function renderWardrobeTab(body) {
     addOption({
       id: '',
       label: dict.wardrobeDefault,
-      swatch: slot === 'ribbon' ? 'linear-gradient(90deg,#6eeaff,#ffd660,#d482ff)' : slot === 'frame' ? 'linear-gradient(135deg,#7d8259,#2b4144)' : '',
+      swatch: (slot === 'ribbon' || slot === 'trail') ? 'linear-gradient(90deg,#6eeaff,#ffd660,#d482ff)' : slot === 'frame' ? 'linear-gradient(135deg,#7d8259,#2b4144)' : '',
       glyph: slot === 'badge' ? '—' : '',
       locked: false,
       dayNum: 0,
@@ -1317,6 +1406,15 @@ function renderWardrobeTab(body) {
     for (const item of items) addOption(item);
     body.appendChild(sec);
   };
+
+  renderSlotSection(`🎇 ${dict.wardrobeTrailSection || ADVENT_RU.wardrobeTrailSection}`, 'trail', Object.values(COSMETIC_TRAILS).map(tr => ({
+    id: tr.id,
+    label: dict.trails?.[tr.id] || ADVENT_RU.trails[tr.id] || tr.id,
+    swatch: tr.swatch,
+    glyph: tr.glyph,
+    locked: !unlockedSet.has(tr.id),
+    dayNum: findDayForCosmetic(tr.id),
+  })));
 
   renderSlotSection(`✨ ${dict.wardrobeRibbonSection}`, 'ribbon', Object.values(COSMETIC_RIBBONS).map(r => ({
     id: r.id,
