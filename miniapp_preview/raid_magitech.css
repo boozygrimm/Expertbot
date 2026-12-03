@@ -7471,6 +7471,10 @@ html.mobile-webview[data-raid-perf="lite"] .raid-orb {
   display: block;
   font-size: 12px;
   line-height: 1.32;
+  height: calc(1.32em * 3);
+  min-height: calc(1.32em * 3);
+  max-height: calc(1.32em * 3);
+  overflow: hidden;
   color: #e8f1eb;
   white-space: normal;
   word-break: break-word;
@@ -7843,7 +7847,13 @@ html.mobile-webview[data-raid-perf="lite"] .raid-orb {
     gap: 3px;
   }
   .class-picker:not(.region-mode-open) .garage-comms-avatar { width: 24px; height: 24px; }
-  .class-picker:not(.region-mode-open) .garage-comms-text { font-size: 11px; line-height: 1.26; }
+  .class-picker:not(.region-mode-open) .garage-comms-text {
+    font-size: 11px;
+    line-height: 1.26;
+    height: calc(1.26em * 3);
+    min-height: calc(1.26em * 3);
+    max-height: calc(1.26em * 3);
+  }
 }
 
 /* --- #84: Winter Advent, Daily Raid Contract & Cosmetics Wardrobe --- */
@@ -9037,13 +9047,17 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
   transform: scale(0.92);
 }
 .seasonal-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
   gap: 6px;
   padding: 8px 12px;
   background: rgba(0, 0, 0, 0.22);
 }
+.seasonal-tab[hidden] {
+  display: none !important;
+}
 .seasonal-tab {
+  flex: 1 1 0;
+  min-width: 0;
   padding: 7px 6px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);

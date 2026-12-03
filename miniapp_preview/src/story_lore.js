@@ -598,11 +598,13 @@ function isGarageCommsVisible() {
   return !!picker && picker.classList.contains('show') && !picker.classList.contains('region-mode-open');
 }
 
+let lastCommsShownAt = 0;
+
 function scheduleGarageCommsAutoCycle() {
   stopGarageCommsAutoCycle();
   if (typeof window === 'undefined' || typeof window.setTimeout !== 'function') return;
   if (!isGarageCommsVisible()) return;
-  const delayMs = 12000 + Math.floor(Math.random() * 4000);
+  const delayMs = 32000 + Math.floor(Math.random() * 12000);
   commsAutoTimer = window.setTimeout(() => {
     commsAutoTimer = 0;
     if (!isGarageCommsVisible()) return;
@@ -661,8 +663,12 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false, an
     }
   } else if (forceRandom) {
     currentComms = pickRandomBanter();
+    lastCommsShownAt = Date.now();
+  } else if (!lastEvent && currentComms && (Date.now() - lastCommsShownAt) < 25000) {
+    // Keep the current line steady across quick Garage redraws unless a new story event arrived.
   } else {
     currentComms = pickContextualComms();
+    lastCommsShownAt = Date.now();
   }
   const avatar = el('garage-comms-avatar');
   const speaker = el('garage-comms-speaker');

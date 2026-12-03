@@ -6144,8 +6144,12 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.equal((garlandBlock.match(/id:\s*'\w+'/g) || []).length, 6, '6 progressive hangar garland zones');
   const quotesBlock = js.slice(js.indexOf('export const FORTUNE_QUOTES = ['), js.indexOf('export const SEASONAL_RU'));
   const enQuotes = [...quotesBlock.matchAll(/en:\s*'([^']+)'/g)].map(m => m[1]);
-  assert.ok(enQuotes.length >= 32, 'at least 32 curated fortune cookie quotes');
+  assert.ok(enQuotes.length >= 80, 'at least 80 curated fortune cookie aphorisms');
   for (const q of enQuotes) assert.doesNotMatch(q, /[А-Яа-яЁё]/, 'EN fortune quote has no Cyrillic');
+  assert.match(js, /export function areFortunesAvailable\(/, 'fortunes availability gated on event completion or off-season');
+  const storyJs = readFileSync(new URL('./src/story_lore.js', import.meta.url), 'utf8');
+  assert.match(storyJs, /const delayMs = 32000 \+ Math\.floor\(Math\.random\(\) \* 12000\);/, 'garage comms cycle calmly every 32-44s');
+  assert.match(css, /\.garage-comms-text\s*\{[^}]*height:\s*calc\(1\.32em \* 3\);/, 'garage comms text locks fixed 3-line height so layout never jumps');
 
   const enBlock = js.slice(js.indexOf('export const SEASONAL_EN = {'), js.indexOf('function sDict()'));
   assert.doesNotMatch(enBlock, /[А-Яа-яЁё]/, 'SEASONAL_EN dictionary has no Cyrillic');
