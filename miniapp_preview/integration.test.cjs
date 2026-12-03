@@ -6368,6 +6368,40 @@ test('magitech advent claim: pauses garage snow while open, zero localStorage/re
     const specialsB = Array.from({ length: 5 }, () => b.raid.makeSkull(false, true).type);
     assert.deepEqual(specialsB, specialsA, 'Daily Contract special-enemy roster stays identical on the same seed regardless of prior skull count');
 
+    // 6. Opening Advent from a finished Daily Contract Game Over screen must NOT let
+    // finishedRunView()'s capture-phase click/pointerdown guard freeze Advent controls (#97).
+    const contractDay3 = b.raid.getDailyContract('2026-12-03', 3);
+    b.raid.newGame(contractDay3.seed, contractDay3);
+    b.raid.state.turn = 59;
+    b.raid.state.score = 296;
+    endBuiltRaid(b.raid);
+    await until(() => b.raid.state.pendingModal === 'gameover' && doc.querySelector('#modal.show'));
+    const openFromGameover = doc.querySelector('.gdc-open-btn');
+    assert.ok(openFromGameover, 'Game Over shows Daily Contract "Open Advent" button');
+    openFromGameover.click();
+    assert.ok(doc.querySelector('#advent-modal.show'), 'Advent modal opens on top of Game Over');
+
+    const claimDay3 = doc.querySelector('#advent-claim-btn');
+    assert.ok(claimDay3, 'Day 3 claim button is visible in Advent opened from Game Over');
+    const pdEvt = new b.dom.window.Event('pointerdown', { bubbles: true, cancelable: true });
+    claimDay3.dispatchEvent(pdEvt);
+    assert.equal(pdEvt.defaultPrevented, false, 'finishedRunView capture guard must not swallow pointerdown in Advent');
+    const clickEvt = new b.dom.window.MouseEvent('click', { bubbles: true, cancelable: true });
+    claimDay3.dispatchEvent(clickEvt);
+    assert.equal(clickEvt.defaultPrevented, false, 'finishedRunView capture guard must not swallow click in Advent');
+    assert.equal(banner.hidden, false, 'Day 3 reward banner opens immediately from Game Over -> Advent');
+    assert.equal(doc.querySelector('#advent-claim-btn'), null, 'Day 3 claim button is cleared after claim');
+
+    const equipDay3 = banner.querySelector('.arb-equip-btn');
+    assert.ok(equipDay3, 'Day 3 banner shows Equip button for ribbon_frost');
+    equipDay3.dispatchEvent(new b.dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+    assert.equal(b.raid.readCosmeticsState().equipped.ribbon, 'ribbon_frost', 'Equip works from Game Over -> Advent');
+    assert.equal(banner.hidden, true, 'Reward banner closes after Equip');
+
+    doc.querySelector('#advent-close').dispatchEvent(new b.dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+    assert.equal(doc.querySelector('#advent-modal').classList.contains('show'), false, 'Close button closes Advent over Game Over');
+    assert.ok(doc.querySelector('#modal.show'), 'Underlying Game Over modal stays intact after closing Advent');
+
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
