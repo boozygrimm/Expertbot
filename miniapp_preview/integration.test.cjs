@@ -6667,6 +6667,8 @@ test('magitech release #99: strange artifact -> ask Old Man -> next Garage surpr
     assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'active');
     assert.equal(doc.querySelector('#garage-tree-overlay').hidden, false);
     assert.equal(doc.querySelectorAll('#garage-tree-overlay .tree-ornament-node').length, 1);
+    assert.equal(Object.keys(b.dom.window.RAID_ORNAMENT_ART || {}).length, 20);
+    assert.match(doc.querySelector('#garage-tree-overlay .tree-ornament-node image')?.getAttribute('href') || '', /ornaments\/fire_\w+\.webp/);
 
     // 5. Loot second ornament (from air region) + 8-tile chain -> Day 1 quest unlocks trail_frost_mist
     b.raid.onSeasonalSpecialKill({ region: 'air', isBoss: true, rng: () => 0.01 });

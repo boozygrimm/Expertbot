@@ -6119,8 +6119,14 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.equal(treeArt.subarray(8, 12).toString('ascii'), 'WEBP');
 
   const ornBlock = js.slice(js.indexOf('export const TREE_ORNAMENTS = ['), js.indexOf('export const TREE_GARLAND_LIGHTS'));
+  const allOrnIds = [...ornBlock.matchAll(/id:\s*'(\w+)'/g)].map(m => m[1]);
   const allOrns = [...ornBlock.matchAll(/region:\s*'(\w+)'/g)].map(m => m[1]);
   assert.equal(allOrns.length, 20, '20 total tree ornaments');
+  for (const oid of allOrnIds) {
+    const art = readFileSync(new URL(`./assets/ornaments/${oid}.webp`, import.meta.url));
+    assert.equal(art.subarray(0, 4).toString('ascii'), 'RIFF', `${oid}.webp RIFF header`);
+    assert.equal(art.subarray(8, 12).toString('ascii'), 'WEBP', `${oid}.webp WEBP header`);
+  }
   for (const reg of ['fire', 'air', 'earth', 'water']) {
     assert.equal(allOrns.filter(r => r === reg).length, 5, `5 ornaments for ${reg}`);
   }

@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "941559752a59",
+  "build_id": "46de9ce2310b",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "2dcca780f1a0d86eef17e6e2d6b6c45bcbd9c86b3832a32928c53c4abb429208",
-    "size": 1888607
+    "sha256": "433a3ac9090eb564f17b4f2df99f6fd8b6f46a497d616e50b576b0a4391004bc",
+    "size": 1892414
   },
   "files": [
     {
@@ -872,6 +872,106 @@
       "path": "miniapp_preview/assets/openbottle.mp3",
       "sha256": "b9fdf44dab6430adfe10fa746c9c017f116fa376049e453ec693115fa5ddd921",
       "size": 19062
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/air_chime.webp",
+      "sha256": "22a83630f450e80dc122f7357102b6800695853c73d6eafab6c8b968d7aedaeb",
+      "size": 8160
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/air_crystal.webp",
+      "sha256": "a6b46b07c2a8d408e2f937ecb02ced5545487092d114652bc972cadc825ee3a8",
+      "size": 7948
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/air_feather.webp",
+      "sha256": "6e52579e27da7acb485155d6ea8dcd1f7491dbbcdf13b670c43be279bfc37a3d",
+      "size": 9098
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/air_icicle.webp",
+      "sha256": "a5e61612e27babfa7b96e7230d73525b92ed09437af163ee1312e89afa992b7e",
+      "size": 4948
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/air_spark.webp",
+      "sha256": "88ca28e9129ad356f3fa8ef792fa1a6c2abb32dd2f30f7625570aea8100c3bb6",
+      "size": 9344
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/earth_acorn.webp",
+      "sha256": "73f526dcea64c31e66e258cc7fba79d077217136d3b96c65f0141552738654c4",
+      "size": 7524
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/earth_cone.webp",
+      "sha256": "d6e1e2fab1f7bd9de9388094cf2120db0ce0e2c4c6e74f9867597f557d83d414",
+      "size": 7998
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/earth_lantern.webp",
+      "sha256": "bff165e0edcddcdeebe8c0bdc20b2738d73da47cf2ff75e8499d11594d84c4ce",
+      "size": 5246
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/earth_leaf.webp",
+      "sha256": "af43b5bbb979ee0f6fca2fb29d5aea8713ef523a497b3d07e520d82875fae229",
+      "size": 7226
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/earth_owl.webp",
+      "sha256": "af147b87158799f9abb8dc153473461d397a4fe30506803ecc42df8b9b8b081f",
+      "size": 9750
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/fire_anvil.webp",
+      "sha256": "ddb39ee0301e3d8a3c6d761a6cdf6059bf1fba4c8c808ae810a61d3ccf6b58b1",
+      "size": 11216
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/fire_ember.webp",
+      "sha256": "c586d45009a59586c90bf36fe493a58ab38ea3d2213183d6c688df0983ff40ec",
+      "size": 9272
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/fire_heart.webp",
+      "sha256": "32663670aa0d66ee4072bc44b8889c5ea85432e77a5bc94104b88b00b1081bb9",
+      "size": 10104
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/fire_lantern.webp",
+      "sha256": "9ad513223997000b1c70179ee724efa7dd58e1faabeb0dc62d38f415c625ae9b",
+      "size": 5716
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/fire_orb.webp",
+      "sha256": "7038304642502098865eb7ca15a49f9dcd39f7d434e7fd735a918c794da524c1",
+      "size": 9604
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/water_angler.webp",
+      "sha256": "720183a854c9ce8fe047c185a3e07080e50612de4bfa50e0c88bd15db46637f7",
+      "size": 10480
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/water_coral.webp",
+      "sha256": "d11e2a6ac62fd61a80bfec4da1a7837312f08a89987567a28a943d066a570498",
+      "size": 9404
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/water_pearl.webp",
+      "sha256": "473897b31c2e559b7d6d6ad18bdd43adb950a1249d050bf308cb26e20d095b6a",
+      "size": 9052
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/water_shell.webp",
+      "sha256": "9acd307ce1653de5138d769b5887740bc51a1d026e321d1b5a28fbc0b1dc4525",
+      "size": 9372
+    },
+    {
+      "path": "miniapp_preview/assets/ornaments/water_star.webp",
+      "sha256": "aa63b2d9dd188f309f26be0d5b15db7fdee1e998b2ddb8aed83392e3ad721b3e",
+      "size": 10166
     },
     {
       "path": "miniapp_preview/assets/pilot_accept_button.webp",

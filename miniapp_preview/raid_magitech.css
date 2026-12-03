@@ -9033,14 +9033,29 @@ html[data-raid-animations="off"] .tree-crown-star {
   margin-bottom: 8px;
 }
 .tree-inspect-glyph {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 226, 148, 0.16), rgba(8, 22, 24, 0.72));
+  border: 1px solid rgba(255, 218, 128, 0.28);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
   flex: 0 0 auto;
+  padding: 3px;
+}
+.tree-inspect-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.seasonal-artifact-art {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  display: inline-block;
+  vertical-align: middle;
 }
 .tree-inspect-card small {
   display: block;
@@ -9073,15 +9088,30 @@ html[data-raid-animations="off"] .tree-crown-star {
   gap: 5px;
 }
 .tree-reg-dot {
-  width: 22px;
-  height: 22px;
+  width: 30px;
+  height: 30px;
+  padding: 2px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.35);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 11px;
+}
+.tree-reg-dot.is-owned {
+  background: radial-gradient(circle at 50% 45%, rgba(255, 232, 160, 0.18), rgba(10, 28, 28, 0.85));
+  cursor: pointer;
+}
+.tree-reg-dot.is-selected {
+  box-shadow: 0 0 0 2px rgba(255, 224, 130, 0.85);
+}
+.tree-reg-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 .tree-switches-box {
   display: flex;
