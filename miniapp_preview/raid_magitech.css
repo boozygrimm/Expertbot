@@ -8729,6 +8729,9 @@ html[data-beer-frame="beer_bronze"] .hud-mech-btn::after {
 html[data-raid-tree="active"] {
   --raid-garage-background: var(--raid-garage-tree-background);
 }
+html[data-raid-tree="active"] .class-picker:not(.region-mode-open) {
+  background-image: linear-gradient(180deg, #06141164 0%, #06141142 42%, #0614119e 100%), var(--raid-garage-tree-background);
+}
 .garage-tree-overlay {
   position: absolute;
   inset: 0;
@@ -8990,16 +8993,20 @@ html[data-raid-animations="off"] .tree-crown-star {
 }
 .tree-viewer-scene {
   position: relative;
-  width: 100%;
-  aspect-ratio: 9 / 13;
-  max-height: 360px;
+  flex: 0 0 auto;
+  width: min(100%, 240px);
+  aspect-ratio: 768 / 1376;
+  margin: 0 auto;
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid rgba(140, 219, 193, 0.34);
   background-color: #081217;
   background-image: var(--raid-garage-tree-background);
-  background-size: cover;
+  background-size: 100% 100%;
   background-position: center;
+}
+.tree-viewer-info {
+  flex: 0 0 auto;
 }
 .tree-progress-head {
   display: flex;
@@ -9076,28 +9083,28 @@ html[data-raid-animations="off"] .tree-crown-star {
   justify-content: center;
   font-size: 11px;
 }
-.tree-keep-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  margin-bottom: 6px;
-  cursor: pointer;
-}
-.tree-music-toggle {
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 214, 102, 0.34);
-  background: rgba(54, 38, 16, 0.35);
-}
-.tree-music-toggle span {
+.tree-switches-box {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  padding: 2px 12px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
-.tree-music-toggle small {
-  font-size: 11px;
-  opacity: 0.8;
+.tree-switch-row {
+  min-height: 44px;
+  padding: 6px 0;
+  font-size: 13px;
+  color: #e6f3ec;
+}
+.tree-switch-row:last-child {
+  border-bottom: 0;
+}
+.tree-switch-row small {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: #9ec0b6;
 }
 .tree-intro-note, .seasonal-tab-intro, .tree-hint {
   margin: 0;

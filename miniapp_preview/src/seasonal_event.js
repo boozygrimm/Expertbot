@@ -168,7 +168,7 @@ export const SEASONAL_RU = {
   treeStarLocked: '⭐ Звезда зажжётся после 7-го дня или 20 игрушек',
   treeTapHint: 'Нажми на игрушку на ёлке, чтобы узнать её историю',
   treePilotNote: 'Повесили Дед и {pilot} · Локация: {region}',
-  treeGarageToggle: 'Показывать ёлку в ангаре',
+  treeGarageToggle: '🎄 Ёлка в ангаре',
   treeRegionsTitle: 'Коллекция по локациям',
   regionNames: { fire: '🔥 Кузня', air: '💨 Разлом', earth: '🌿 Лес', water: '💧 Храм' },
   questsIntro: 'Недельная программа праздника: каждый день открывается новое задание (пропущенные не сгорают). Выполняй задания или просто украшай ёлку — откроешь все 6 следов от пальца!',
@@ -203,8 +203,8 @@ export const SEASONAL_RU = {
   toastArtifact: '🔮 Странный артефакт ({name})! Спроси у Деда в Гараже',
   toastOrnament: '🎄 Игрушка для ёлки: {name}! ({count}/20)',
   toastFortune: '🥠 Найдена рунная печенька судьбы!',
-  newYearMusicLabel: 'Новогодние колокольчики (музыка ёлки)',
-  newYearMusicHint: 'Включает праздничный саундтрек с колокольчиками в Гараже и в бою.',
+  newYearMusicLabel: 'Мелодия «Колокольчики»',
+  newYearMusicHint: 'Новогодняя тема',
   newYearMusicBannerOn: '🔔 Вкл',
   newYearMusicBannerOff: '🔔',
   newYearMusicBannerAria: 'Включить или выключить новогоднюю музыку с колокольчиками',
@@ -272,7 +272,7 @@ export const SEASONAL_EN = {
   treeStarLocked: '⭐ Star lights up on Day 7 or at 20 ornaments',
   treeTapHint: 'Tap an ornament on the tree to inspect who hung it',
   treePilotNote: 'Hung by Old Man & {pilot} · Region: {region}',
-  treeGarageToggle: 'Show tree in Hangar',
+  treeGarageToggle: '🎄 Hangar tree',
   treeRegionsTitle: 'Collection by Region',
   regionNames: { fire: '🔥 Forge', air: '💨 Rift', earth: '🌿 Forest', water: '💧 Temple' },
   questsIntro: '7-day holiday program: a fresh quest unlocks every day (missed days never expire). Complete quests or keep decorating to unlock all 6 combat finger trails!',
@@ -307,8 +307,8 @@ export const SEASONAL_EN = {
   toastArtifact: '🔮 Strange artifact ({name})! Ask Old Man in the Hangar',
   toastOrnament: '🎄 Tree ornament found: {name}! ({count}/20)',
   toastFortune: '🥠 Found a Rune Fortune Cookie!',
-  newYearMusicLabel: 'New Year Bells (tree soundtrack)',
-  newYearMusicHint: 'Sets the festive bells theme as your soundtrack in Garage and combat.',
+  newYearMusicLabel: 'Bells melody',
+  newYearMusicHint: 'New Year theme',
   newYearMusicBannerOn: '🔔 On',
   newYearMusicBannerOff: '🔔',
   newYearMusicBannerAria: 'Toggle New Year bells soundtrack',
@@ -1036,9 +1036,9 @@ function renderTreeViewerTab(body, st, ev, dict) {
   const hasNyMusic = typeof _hooks.hasNewYearMusicTrack === 'function' ? _hooks.hasNewYearMusicTrack() : false;
   const nyMusicOn = (typeof _hooks.getMusicTheme === 'function' ? _hooks.getMusicTheme() : 'default') === 'newyear';
   const nyMusicToggleHtml = hasNyMusic
-    ? `<label class="tree-keep-toggle tree-music-toggle">
-      <input type="checkbox" id="seasonal-newyear-music-toggle"${nyMusicOn ? ' checked' : ''}>
-      <span><b>🔔 ${esc(dict.newYearMusicLabel)}</b><small>${esc(dict.newYearMusicHint)}</small></span>
+    ? `<label class="settings-row tree-switch-row">
+      <span>🔔 ${esc(dict.newYearMusicLabel)}<small>${esc(dict.newYearMusicHint)}</small></span>
+      <input type="checkbox" id="seasonal-newyear-music-toggle" role="switch"${nyMusicOn ? ' checked' : ''}>
     </label>`
     : '';
 
@@ -1048,15 +1048,17 @@ function renderTreeViewerTab(body, st, ev, dict) {
       <span class="tree-star-state${ev.starLit ? ' is-lit' : ''}">${esc(ev.starLit ? dict.treeStarReady : dict.treeStarLocked)}</span>
     </div>
     ${inspectText}
+    <div class="tree-switches-box">
+      <label class="settings-row tree-switch-row">
+        <span>${esc(dict.treeGarageToggle)}</span>
+        <input type="checkbox" id="seasonal-keep-tree" role="switch"${ev.keepInGarage !== false ? ' checked' : ''}>
+      </label>
+      ${nyMusicToggleHtml}
+    </div>
     <div class="tree-regions-box">
       <div class="tree-regions-title">${esc(dict.treeRegionsTitle)}</div>
       ${regionsGrid}
     </div>
-    <label class="tree-keep-toggle">
-      <input type="checkbox" id="seasonal-keep-tree"${ev.keepInGarage !== false ? ' checked' : ''}>
-      <span>${esc(dict.treeGarageToggle)}</span>
-    </label>
-    ${nyMusicToggleHtml}
     <p class="tree-intro-note">${esc(dict.treeIntro)}</p>
   `;
   info.querySelector('#seasonal-keep-tree')?.addEventListener('change', e => {
