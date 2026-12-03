@@ -10,6 +10,7 @@ import { isCrippleTarget, pretzelCrossings, pretzelPoints } from './turn_resolut
 import { isReadOnlyModal, updateScrollLeechPreview } from './modals_garage.js';
 import { UPDATES_OPEN } from './init_onboarding.js';
 import { getEquippedRibbonPalette, getEquippedTrailConfig } from './advent_cosmetics.js';
+import { ornamentArtUrl } from './seasonal_event.js';
 // Original TileType order is POTION(0), SKULL(1), COIN(2), SHIELD(3), SWORD(4),
 // so a refill tile is a skull 1 time in 5 — the "20% of new tiles" rule.
 export function rollTileType() {
@@ -245,7 +246,7 @@ export function ensureChainable() {
     if (hasLegalChain(S.board)) return;
     for (let j = 0; j < CELL_COUNT; j++) {
       const cell = S.board[j];
-      if (!cell || cell.type === 'skull' || cell.type === 'trophy') continue;
+      if (!cell || cell.type === 'skull' || cell.type === 'trophy' || cell.type === 'ornament') continue;
       S.board[j] = withWeaponElement({ type: randomTileType() }, cell);
     }
   }
@@ -446,10 +447,10 @@ export function canChainSelect(slot, path, board = S.board) {
   const cell = board[slot];
   if (!cell || cell.matched || cell.type === 'empty' || (cell.frozen && cell.type !== 'skull')) return false;
   if (!path.length || cell.type === 'chain') return true;
-  if (cell.type === 'trophy') return false;
+  if (cell.type === 'trophy' || cell.type === 'ornament') return false;
   const last = board[path[path.length - 1]];
   if (last.type === 'arrow' || last.type === 'chain') return true;
-  if (last.type === 'trophy') return false;
+  if (last.type === 'trophy' || last.type === 'ornament') return false;
   const before = board[path[path.length - 2]];
   if (before && before.type === 'arrow') return !isPhylacteryCell(cell) && ['sword', 'arrow', 'skull'].includes(cell.type);
   if (isPhylacteryCell(cell)) return last.type === 'coin' || isPhylacteryCell(last);
@@ -554,6 +555,7 @@ export function tileSymbol(cell, cellIdx = 0) {
       + end;
   }
   if (cell.type === 'trophy') return `<img class="trophy-art" src="${TROPHY_IMAGE}" alt="" decoding="async">`;
+  if (cell.type === 'ornament') return `<img class="ornament-art" src="${ornamentArtUrl(cell.ornamentId)}" alt="" decoding="async">`;
   if (cell.type === 'chain') return start + '<path d="m21 9-9 9a9 9 0 0 0 13 13l4-4m-10-6-4 4a9 9 0 0 0 13 13l9-9a9 9 0 0 0-13-13Z" stroke="#a6dce0" stroke-width="5" fill="none"/><path d="m17 30 14-14" stroke="#e9d597" stroke-width="3"/>' + end;
   return start + '<circle cx="24" cy="24" r="17" fill="#607c73"/><path d="m14 19 7 2-3 7-6-2m22-7-7 2 3 7 6-2M20 34h8" stroke="#142826" stroke-width="3" fill="none"/>' + end;
 }
@@ -826,7 +828,7 @@ export function chainPaletteKey(cells, runeActive = false) {
     if (t === 'chain') hasChain = true;
     else if (t === 'skull') { if (typeof c === 'object' && (c.phylactery || (c.skull && isPhylacteryCell(c)))) hasCoin = true; else hasSkull = true; }
     else if (t === 'sword' || t === 'arrow') hasSword = true;
-    else if (t === 'coin' || t === 'trophy') hasCoin = true;
+    else if (t === 'coin' || t === 'trophy' || t === 'ornament') hasCoin = true;
     else if (t === 'shield') hasShield = true;
     else if (t === 'potion') { hasPotion = true; if (c.acid) hasAcid = true; if (c.mana) hasMana = true; }
   }
@@ -1335,7 +1337,7 @@ export function drawOrbBurstFx(ctx, fx, t) {
     ctx.beginPath(); ctx.arc(cx, cy, er, 0, Math.PI * 2); ctx.stroke();
   }
   // 4. 4-point star flare for coins, trophy, climax, bosses & surging chains
-  if ((type === 'coin' || type === 'trophy' || climax || boss || explosive || (popBoost || 0) >= 0.4) && t < .64) {
+  if ((type === 'coin' || type === 'trophy' || type === 'ornament' || climax || boss || explosive || (popBoost || 0) >= 0.4) && t < .64) {
     const st = t / .64, alpha = st < .22 ? st / .22 : 1 - (st - .22) / .78;
     const len = r * (.58 + st * .92) * scale, wid = Math.max(1.7, r * .14 * (1 - st * .55));
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(.32 * st);
@@ -1434,7 +1436,7 @@ export function orbLook(cell, idx) {
     if (index === 2) return { ...elemental, state: /ent|worm/.test(raidPortraitKey(cell.skull)) ? 'organic' : 'solid' };
     return elemental;
   }
-  if (cell.type === 'coin' || cell.type === 'trophy') return { state: cell.type === 'coin' ? 'sand' : 'solid', rgb: '228 190 94', light: '#ffeab0', mid: '#907331', dark: '#352c20' };
+  if (cell.type === 'coin' || cell.type === 'trophy' || cell.type === 'ornament') return { state: cell.type === 'coin' ? 'sand' : 'solid', rgb: '228 190 94', light: '#ffeab0', mid: '#907331', dark: '#352c20' };
   if (cell.type === 'shield') return { state: 'solid', rgb: '117 192 195', light: '#d0ece7', mid: '#3b666c', dark: '#152e38' };
   if (cell.type === 'chain') return { state: 'gas', rgb: '183 151 235', light: '#e7d8ff', mid: '#6a548d', dark: '#29223e' };
   if (cell.acid) return { state: 'liquid', rgb: '167 218 84', light: '#e7fca7', mid: '#5b7930', dark: '#253627' };
@@ -1507,7 +1509,7 @@ export function addOrbBurstFx(boardRect, cx, cy, size, rgbStr, type, delay, orbI
     const angle = (i / count) * Math.PI * 2 + (h1 - .5) * .55;
     const dist = radius * (.58 + h2 * .58);
     const shape = type === 'potion' ? 'droplet'
-      : type === 'coin' || type === 'trophy' ? (i % 2 ? 'glint' : 'spark')
+      : type === 'coin' || type === 'trophy' || type === 'ornament' ? (i % 2 ? 'glint' : 'spark')
       : type === 'sword' || type === 'arrow' || type === 'chain' ? 'spark'
       : (i % 2 ? 'shard' : 'spark');
     particles.push({
@@ -1687,6 +1689,7 @@ export function renderCell(cell, idx, view) {
           coin: tx('Монета', 'tileCoin'),
           chain: tx('Цепь', 'tileChainWild'),
           trophy: tx('Трофей: рост или открытие меха без хода врагов', 'tileTrophy'),
+          ornament: tx('Ёлочная игрушка: тапни, чтобы забрать без хода врагов', 'tileOrnament'),
         }[cell.type] || '';
     if (ELEMENTAL_COMBAT && ['sword', 'arrow'].includes(cell.type)) label += ' · ' + RAID_REGIONS[element].element + tx(' (×1,25 / ×1 / ×0,75 по цели)', 'tileElementMult');
     if (cell.magicSword) label += tx(', сила 5 мечей', 'tileMagicSword');

@@ -209,6 +209,8 @@ export const SEASONAL_RU = {
   toastArtifact: '🔮 Странный артефакт ({name})! Спроси у Деда в Гараже',
   toastOrnament: '🎄 Игрушка для ёлки: {name}! ({count}/20)',
   toastFortune: '🥠 Найдена рунная печенька судьбы!',
+  toastBoardArtifactDrop: '🔮 На поле выпал странный артефакт! Тапни, чтобы подобрать',
+  toastBoardOrnamentDrop: '🎄 На поле выпала игрушка ({name})! Тапни, чтобы забрать',
   newYearMusicLabel: 'Мелодия «Колокольчики»',
   newYearMusicHint: 'Новогодняя тема',
   newYearMusicBannerOn: '🔔 Вкл',
@@ -313,6 +315,8 @@ export const SEASONAL_EN = {
   toastArtifact: '🔮 Strange artifact ({name})! Ask Old Man in the Hangar',
   toastOrnament: '🎄 Tree ornament found: {name}! ({count}/20)',
   toastFortune: '🥠 Found a Rune Fortune Cookie!',
+  toastBoardArtifactDrop: '🔮 A strange artifact dropped on the board! Tap to collect',
+  toastBoardOrnamentDrop: '🎄 A tree ornament ({name}) dropped on the board! Tap to collect',
   newYearMusicLabel: 'Bells melody',
   newYearMusicHint: 'New Year theme',
   newYearMusicBannerOn: '🔔 On',
@@ -557,13 +561,112 @@ export function mergeCloudSeasonalState(remoteRaw) {
 }
 
 // --- Combat drop & progress hooks -----------------------------------------
-function pickRandomUnownedOrnament(ownedSet, preferredRegion = '') {
+function pickRandomUnownedOrnament(ownedSet, preferredRegion = '', rng = Math.random) {
   const regional = preferredRegion
     ? TREE_ORNAMENTS.filter(o => o.region === preferredRegion && !ownedSet.has(o.id))
     : [];
   const pool = regional.length ? regional : TREE_ORNAMENTS.filter(o => !ownedSet.has(o.id));
   if (!pool.length) return null;
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pool[Math.floor(rng() * pool.length)];
+}
+
+// Roll a physical board-tile ornament drop (like Trophy) on special/boss kill.
+// Does NOT add the ornament to inventory yet — player taps the tile to claim it!
+export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false, boardOrnamentIds = [], boardHasArtifact = false, rng = Math.random } = {}) {
+  const reg = ['fire', 'air', 'earth', 'water'].includes(region) ? region : 'earth';
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  const dict = sDict();
+
+  if (ev.stage === 'none') {
+    if (boardHasArtifact) return null;
+    const first = pickRandomUnownedOrnament(new Set(boardOrnamentIds), reg, rng) || TREE_ORNAMENTS[0];
+    return {
+      kind: 'artifact',
+      item: first,
+      isArtifact: true,
+      toast: dict.toastBoardArtifactDrop,
+    };
+  }
+
+  if (ev.stage !== 'active') return null;
+
+  ev.stats.specialsKilled = (ev.stats.specialsKilled || 0) + 1;
+  if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
+
+  const unavailable = new Set([...(ev.items || []), ...(boardOrnamentIds || [])]);
+  const regionalMissing = TREE_ORNAMENTS.some(o => o.region === reg && !unavailable.has(o.id));
+  const anyMissing = TREE_ORNAMENTS.some(o => !unavailable.has(o.id));
+  const dropChance = isBoss ? 1.0 : (regionalMissing ? 0.55 : 0.35);
+
+  let boardItem = null;
+  let droppedCookie = false;
+  if (anyMissing && rng() < dropChance) {
+    boardItem = pickRandomUnownedOrnament(unavailable, regionalMissing ? reg : '', rng);
+  } else if (!anyMissing && rng() < dropChance) {
+    ev.dupes = (ev.dupes || 0) + 1;
+    st.fortunes.unopened = (st.fortunes.unopened || 0) + 1;
+    droppedCookie = true;
+  }
+
+  if (!droppedCookie && rng() < (isBoss ? 1.0 : 0.25)) {
+    st.fortunes.unopened = (st.fortunes.unopened || 0) + 1;
+    droppedCookie = true;
+  }
+
+  writeSeasonalState(st);
+  if (boardItem) {
+    const name = dict.ornaments[boardItem.id] || boardItem.id;
+    return {
+      kind: 'ornament',
+      item: boardItem,
+      isArtifact: false,
+      cookie: droppedCookie,
+      toast: fmt(dict.toastBoardOrnamentDrop, { name }),
+    };
+  }
+  if (droppedCookie) {
+    showSeasonalCombatToast(dict.toastFortune);
+    return { kind: 'fortune', item: null, cookie: true, toast: dict.toastFortune };
+  }
+  return null;
+}
+
+// Collect an ornament tile tapped on the combat board (trophy-style, no enemy turn).
+export function collectSeasonalOrnament(ornamentId, { isArtifact = false, region = 'earth' } = {}) {
+  const item = TREE_ORNAMENT_BY_ID[ornamentId] || TREE_ORNAMENTS[0];
+  const reg = ['fire', 'air', 'earth', 'water'].includes(region) ? region : item.region;
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  const dict = sDict();
+  const name = dict.ornaments[item.id] || item.id;
+
+  if (ev.stage === 'none' || (isArtifact && ev.stage === 'none')) {
+    ev.stage = 'artifact_found';
+    ev.firstArtifact = item.id;
+    if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
+    writeSeasonalState(st);
+    renderSeasonalGarageBanner();
+    const text = fmt(dict.toastArtifact, { name });
+    return { kind: 'artifact', item, text };
+  }
+
+  if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
+  if (!ev.items.includes(item.id)) {
+    ev.items.push(item.id);
+    if (ev.items.length >= 20) ev.starLit = true;
+    writeSeasonalState(st);
+    applySeasonalTreeToDom(st);
+    renderSeasonalGarageBanner();
+    const text = fmt(dict.toastOrnament, { name, count: ev.items.length });
+    return { kind: 'ornament', item, count: ev.items.length, text };
+  }
+
+  ev.dupes = (ev.dupes || 0) + 1;
+  st.fortunes.unopened = (st.fortunes.unopened || 0) + 1;
+  writeSeasonalState(st);
+  renderSeasonalGarageBanner();
+  return { kind: 'fortune', item, text: dict.toastFortune };
 }
 
 export function onSeasonalSpecialKill({ region = 'earth', isBoss = false, rng = Math.random } = {}) {

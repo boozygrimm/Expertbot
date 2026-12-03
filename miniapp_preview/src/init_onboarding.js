@@ -8,7 +8,7 @@ import { BOARD_FX, TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainP
 import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
 import { applyChainEffects, getMusicTheme, hasNewYearMusicTrack, hasWinterMusicTrack, initHaptics, initMaterialAudio, setMusicTheme, updateIntroMusicToggle } from './media_haptics.js';
 import { damageHero, endEnemyTurn, enemyPhase, pretzelCrossings, pretzelPoints, processEnemyAttack, resolveChain } from './turn_resolution.js';
-import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, handleAndroidBack, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, renderClassPicker, renderEquipChoices, renderLevelChoices, renderUpgradeChoices, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
+import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimOrnament, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, handleAndroidBack, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, renderClassPicker, renderEquipChoices, renderLevelChoices, renderUpgradeChoices, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
 import { getStoryStateSnapshot, initStoryLore, openStoryIntro, openStoryJournal, refreshStoryUiForLanguage, renderGarageComms, scheduleStoryIntro, showCapsuleReveal, suppressAutoStoryIntro } from './story_lore.js';
 import { COSMETIC_TRAILS, claimAdventDay, closeAdventModal, equipCosmetic, getDailyContract, getEquippedTrailConfig, initAdventCosmetics, openAdventModal, readAdventState, readCosmeticsState, refreshAdventUiForLanguage, registerAdventHooks, syncAdventWinterMusicButton, syncGarageSnow, unlockCosmeticId } from './advent_cosmetics.js';
@@ -1222,6 +1222,8 @@ const _RAID_PUBLIC_API = {
   chooseLevelOptions,
   checkTrophy,
   claimTrophy,
+  claimOrnament,
+  renderBoard,
   isClassUnlocked,
   classLevelOf,
   unlockClass,

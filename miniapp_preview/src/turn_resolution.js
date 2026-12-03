@@ -6,7 +6,7 @@ import { HISTORY_OPEN, RUN_ID, S, addPretzelStats, el, isEdgeSlot, ownsRunSlot, 
 import { COMBAT_SWORD_HINT_RUN_ID, LAST_BURST_END, baseDamage, chainPreview, clearChain, compactBoardAndRefill, effectiveChain, hasCls, hasMortalEnemy, interiorCells, isEarlyGame, isPhylacteryCell, orbIdentity, orbReducedMotion, placeNewTiles, renderBoard, renderChainLine, renderChainTip, renderSelection, revealDeferredModalNow, set_COMBAT_SWORD_HINT_RUN_ID, set_DEFER_MODAL_REVEAL } from './board_combat.js';
 import { columnSlots, continueAfterRewards, flash, flashOn, floatOn, heal, hitSkullAt, log, markExistingSkullsOld, matchCell, renderHUD, resetCollectionCounts, rotateTurnFlags, scheduleRunStep, swordWeight, withResourceBatch } from './skills_flow.js';
 import { applyChainEffects, audioCoinChain, audioEnemy, audioPotionChain, audioShieldChain, audioSwordChain, checkDamageHaptic, isChainUppercut, primaryChainDamage } from './media_haptics.js';
-import { applySpecialAbilities, claimTrophy, enemyGetAttack, fadeScrollLeechLabel, frozenSkull, gameOver, oldSkull, openModal } from './modals_garage.js';
+import { applySpecialAbilities, claimOrnament, claimTrophy, enemyGetAttack, fadeScrollLeechLabel, frozenSkull, gameOver, oldSkull, openModal } from './modals_garage.js';
 import { UPDATES_OPEN } from './init_onboarding.js';
 import { onSeasonalChainResolved } from './seasonal_event.js';
 
@@ -52,6 +52,7 @@ export function resolveChain() {
   if (!S || UPDATES_OPEN || HISTORY_OPEN || RETUNE_DRAFT || S.resolving || S.over || S.pendingModal || !ownsRunSlot()) return;
   const chain = S.selected.slice();
   if (chain.length === 1 && S.board[chain[0]].type === 'trophy') { claimTrophy(chain[0]); return; }
+  if (chain.length === 1 && S.board[chain[0]].type === 'ornament') { claimOrnament(chain[0]); return; }
   const previewBefore = chainPreview();
   const snapshot = chainSnapshot(chain), { committed, rune, skulls, swords } = snapshot;
   if (!committed && !rune.length) {

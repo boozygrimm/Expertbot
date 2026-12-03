@@ -974,6 +974,7 @@ export const LOCALE_EN = {
     tilePotionHealth: 'Health potion',
     tileCoin: 'Coin',
     tileTrophy: 'Trophy (tap to collect)',
+    tileOrnament: 'Tree ornament (tap to collect without enemy turn)',
     tileChainWild: 'Wildcard chain tile',
     tileElementMult: ' (×1.25 / ×1 / ×0.75 vs target)',
     tileMagicSword: ', power of 5 swords',

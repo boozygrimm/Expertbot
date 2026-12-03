@@ -295,17 +295,20 @@ export function readSavedItem(value, offer = false) {
   return value;
 }
 export function readSavedCell(cell, elemental) {
-  saveObject(cell, ['type', 'skull', 'broken', 'mana', 'acid', 'explosive', 'magicSword', 'arrow', 'frozen', 'burn', 'fireDamage', 'fireSafe', 'stunned', 'frozenTurn', 'matched', 'appearance', ...(elemental ? ['element'] : [])], ['type']);
+  saveObject(cell, ['type', 'skull', 'broken', 'mana', 'acid', 'explosive', 'magicSword', 'arrow', 'frozen', 'burn', 'fireDamage', 'fireSafe', 'stunned', 'frozenTurn', 'matched', 'appearance', 'ornamentId', 'isArtifact', ...(elemental ? ['element'] : [])], ['type']);
   const weapon = ['sword', 'arrow'].includes(cell.type);
   if (elemental && weapon) saveCheck(typeof cell.element === 'string' && RAID_ELEMENTS.includes(cell.element));
   else saveCheck(!Object.hasOwn(cell, 'element'));
-  saveCheck(['potion', 'skull', 'coin', 'shield', 'sword', 'arrow', 'chain', 'trophy'].includes(cell.type));
+  saveCheck(['potion', 'skull', 'coin', 'shield', 'sword', 'arrow', 'chain', 'trophy', 'ornament'].includes(cell.type));
   for (const [key, value] of Object.entries(cell)) {
     if (key === 'type' || key === 'skull' || key === 'element') continue;
+    if (key === 'ornamentId') { saveCheck(cell.type === 'ornament' && typeof value === 'string' && value.length >= 1 && value.length <= 40); continue; }
+    if (key === 'isArtifact') { saveCheck(cell.type === 'ornament'); saveBool(value); continue; }
     if (key === 'frozenTurn') saveNumber(value, -1, 1e12, true);
     else if (key === 'burn' && typeof value === 'number' || ['fireDamage', 'appearance'].includes(key)) saveNumber(value);
     else saveBool(value);
   }
+  if (cell.type === 'ornament') saveCheck(typeof cell.ornamentId === 'string' && cell.ornamentId.length >= 1);
   if (cell.type !== 'skull') { saveCheck(!Object.hasOwn(cell, 'skull')); return cell; }
   const skull = cell.skull;
   const required = ['boss', 'special', 'type', 'countdown', 'uid', 'art', 'atk', 'def', 'hp', 'maxHp', 'promotionInterval', 'enteredTurn', 'poison', ...(elemental ? ['element'] : [])];
