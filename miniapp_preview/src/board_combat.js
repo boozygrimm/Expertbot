@@ -856,8 +856,8 @@ export function samplePaletteRgb(colors, u) {
   const a = arr[idx], b = arr[idx + 1];
   return `${Math.round(a[0] + (b[0] - a[0]) * f)},${Math.round(a[1] + (b[1] - a[1]) * f)},${Math.round(a[2] + (b[2] - a[2]) * f)}`;
 }
-const TRAIL_POINT_TTL_MS = 240;
-const TRAIL_MAX_POINTS = 20;
+const TRAIL_POINT_TTL_MS = 480;
+const TRAIL_MAX_POINTS = 48;
 function hasBoardFxWork() {
   return BOARD_FX.items.length > 0 || BOARD_FX.trailPts.length > 0 || BOARD_FX.trailSparks.length > 0;
 }
@@ -873,47 +873,47 @@ export function resolveCursorTrailStyle() {
   return { id: 'default', style: 'default', colors };
 }
 function spawnTrailSparks(x, y, count, style, colors, now, speedBoost = 1) {
-  const cap = RAID_LOW_END ? 18 : 38;
+  const cap = RAID_LOW_END ? 22 : 44;
   const maxAdd = Math.min(count, Math.max(0, cap - BOARD_FX.trailSparks.length));
   if (maxAdd <= 0) return;
   for (let i = 0; i < maxAdd; i++) {
     const ang = Math.random() * Math.PI * 2;
-    const baseSpd = style === 'sparkler' ? (58 + Math.random() * 110)
-      : style === 'firework' ? (68 + Math.random() * 115)
-      : style === 'frost' ? (16 + Math.random() * 36)
-      : style === 'ember' ? (22 + Math.random() * 48)
-      : (30 + Math.random() * 68);
+    const baseSpd = style === 'sparkler' ? (72 + Math.random() * 125)
+      : style === 'firework' ? (80 + Math.random() * 125)
+      : style === 'frost' ? (22 + Math.random() * 44)
+      : style === 'ember' ? (28 + Math.random() * 58)
+      : (46 + Math.random() * 82);
     const spd = baseSpd * speedBoost;
     let vx = Math.cos(ang) * spd;
     let vy = Math.sin(ang) * spd;
     let gravity = 0;
-    let dur = 260 + Math.random() * 200;
-    let size = 1.8 + Math.random() * 2.1;
+    let dur = 360 + Math.random() * 240;
+    let size = 2.0 + Math.random() * 2.2;
     if (style === 'sparkler') {
       gravity = 220;
-      dur = 200 + Math.random() * 190;
-      size = 2.0 + Math.random() * 2.4;
+      dur = 280 + Math.random() * 220;
+      size = 2.2 + Math.random() * 2.5;
     } else if (style === 'firework') {
       gravity = 190;
-      dur = 280 + Math.random() * 220;
-      size = 2.1 + Math.random() * 2.2;
+      dur = 360 + Math.random() * 240;
+      size = 2.2 + Math.random() * 2.3;
     } else if (style === 'ember') {
-      vy = -Math.abs(vy) - 34;
+      vy = -Math.abs(vy) - 38;
       gravity = -85;
-      dur = 340 + Math.random() * 240;
-      size = 1.7 + Math.random() * 2.1;
+      dur = 420 + Math.random() * 260;
+      size = 1.9 + Math.random() * 2.2;
     } else if (style === 'frost') {
       gravity = 42;
-      dur = 380 + Math.random() * 240;
-      size = 2.4 + Math.random() * 2.2;
+      dur = 460 + Math.random() * 260;
+      size = 2.5 + Math.random() * 2.2;
     } else if (style === 'stardust') {
       gravity = 18;
-      dur = 320 + Math.random() * 220;
-      size = 2.4 + Math.random() * 2.2;
+      dur = 400 + Math.random() * 240;
+      size = 2.5 + Math.random() * 2.2;
     } else if (style === 'neon') {
       gravity = 0;
-      dur = 170 + Math.random() * 140;
-      size = 1.6 + Math.random() * 1.8;
+      dur = 240 + Math.random() * 180;
+      size = 1.8 + Math.random() * 2.0;
     }
     BOARD_FX.trailSparks.push({
       x, y, vx, vy, gravity,
@@ -938,7 +938,7 @@ export function pushCursorTrailPoint(clientX, clientY, boardRect, { burst = fals
   const pts = BOARD_FX.trailPts;
   const prev = pts.length ? pts[pts.length - 1] : null;
   const dist = prev ? Math.hypot(x - prev.x, y - prev.y) : 99;
-  if (!prev || dist >= 2.5) {
+  if (!prev || dist >= 4) {
     pts.push({ x, y, t: now });
     if (pts.length > TRAIL_MAX_POINTS) pts.splice(0, pts.length - TRAIL_MAX_POINTS);
   } else {
@@ -946,14 +946,14 @@ export function pushCursorTrailPoint(clientX, clientY, boardRect, { burst = fals
   }
 
   const sparkDist = Math.hypot(x - BOARD_FX.trailLastSparkX, y - BOARD_FX.trailLastSparkY);
-  const stepThreshold = resolved.style === 'sparkler' ? 7 : resolved.style === 'default' ? 14 : 10;
+  const stepThreshold = resolved.style === 'sparkler' ? 7 : resolved.style === 'default' ? 10 : 9;
   if (burst || !prev || sparkDist >= stepThreshold) {
     BOARD_FX.trailLastSparkX = x;
     BOARD_FX.trailLastSparkY = y;
     const count = burst
-      ? (resolved.style === 'firework' ? 9 : resolved.style === 'sparkler' ? 7 : 4)
-      : (resolved.style === 'sparkler' ? 3 : resolved.style === 'default' ? 1 : 2);
-    spawnTrailSparks(x, y, count, resolved.style, resolved.colors, now, burst ? 1.15 : 0.85);
+      ? (resolved.style === 'firework' ? 10 : resolved.style === 'sparkler' ? 8 : 5)
+      : (resolved.style === 'sparkler' ? 3 : 2);
+    spawnTrailSparks(x, y, count, resolved.style, resolved.colors, now, burst ? 1.2 : 0.95);
   }
 
   ensureBoardFxCanvas(boardRect);
@@ -999,29 +999,30 @@ export function drawCursorTrailFx(ctx, now) {
   if (pts.length >= 2) {
     const n = pts.length;
     const isBlade = style === 'neon' || style === 'sparkler' || style === 'ember';
-    const glowScale = isBlade ? 14.5 : 11.5;
-    const midScale = isBlade ? 6.2 : 5.0;
-    const coreScale = isBlade ? 2.8 : 2.2;
+    const glowScale = isBlade ? 19.0 : 16.5;
+    const midScale = isBlade ? 8.0 : 7.0;
+    const coreScale = isBlade ? 3.4 : 3.0;
     for (let i = 1; i < n; i++) {
       const p0 = pts[i - 1], p1 = pts[i];
       const u = i / (n - 1);
       const age = Math.max(0, 1 - (now - p1.t) / TRAIL_POINT_TTL_MS);
-      const fade = u * age;
+      const taper = Math.pow(u, 0.7);
+      const fade = Math.pow(u, 0.58) * Math.pow(age, 0.72);
       if (fade <= 0.02) continue;
       const rgb = samplePaletteRgb(colors, (1 - u) * 0.85);
       // Outer neon halo
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
-      ctx.strokeStyle = `rgba(${rgb},${(0.28 * fade).toFixed(3)})`;
-      ctx.lineWidth = 2.4 + glowScale * u;
+      ctx.strokeStyle = `rgba(${rgb},${(0.36 * fade).toFixed(3)})`;
+      ctx.lineWidth = 3.2 + glowScale * taper;
       ctx.stroke();
       // Main luminous beam
-      ctx.strokeStyle = `rgba(${rgb},${(0.84 * fade).toFixed(3)})`;
-      ctx.lineWidth = 1.2 + midScale * u;
+      ctx.strokeStyle = `rgba(${rgb},${(0.90 * fade).toFixed(3)})`;
+      ctx.lineWidth = 1.6 + midScale * taper;
       ctx.stroke();
       // Hot white core
-      ctx.strokeStyle = `rgba(255,255,255,${(0.95 * fade).toFixed(3)})`;
-      ctx.lineWidth = 0.6 + coreScale * u;
+      ctx.strokeStyle = `rgba(255,255,255,${(0.98 * fade).toFixed(3)})`;
+      ctx.lineWidth = 0.8 + coreScale * taper;
       ctx.stroke();
     }
   }
@@ -1032,10 +1033,10 @@ export function drawCursorTrailFx(ctx, now) {
     const age = Math.max(0, 1 - (now - tip.t) / TRAIL_POINT_TTL_MS);
     if (age > 0.1) {
       const tipRgb = samplePaletteRgb(colors, 0);
-      const r = style === 'sparkler' ? 16 : 12;
+      const r = style === 'sparkler' ? 22 : 18;
       const g = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, r);
-      g.addColorStop(0, `rgba(255,255,255,${(0.95 * age).toFixed(3)})`);
-      g.addColorStop(0.4, `rgba(${tipRgb},${(0.68 * age).toFixed(3)})`);
+      g.addColorStop(0, `rgba(255,255,255,${(0.96 * age).toFixed(3)})`);
+      g.addColorStop(0.42, `rgba(${tipRgb},${(0.72 * age).toFixed(3)})`);
       g.addColorStop(1, `rgba(${tipRgb},0)`);
       ctx.fillStyle = g;
       ctx.beginPath();
