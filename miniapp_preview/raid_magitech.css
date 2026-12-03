@@ -9008,16 +9008,13 @@ html[data-raid-animations="off"] .tree-crown-star {
 .tree-viewer-scene {
   position: relative;
   flex: 0 0 auto;
-  width: min(100%, 240px);
-  aspect-ratio: 768 / 1376;
+  width: 100%;
+  aspect-ratio: 56 / 77;
   margin: 0 auto;
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid rgba(140, 219, 193, 0.34);
   background-color: #081217;
-  background-image: var(--raid-garage-tree-background);
-  background-size: 100% 100%;
-  background-position: center;
 }
 .tree-viewer-info {
   flex: 0 0 auto;
@@ -9047,16 +9044,16 @@ html[data-raid-animations="off"] .tree-crown-star {
   margin-bottom: 8px;
 }
 .tree-inspect-glyph {
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  background: radial-gradient(circle at 50% 45%, rgba(255, 226, 148, 0.16), rgba(8, 22, 24, 0.72));
-  border: 1px solid rgba(255, 218, 128, 0.28);
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 232, 165, 0.32), rgba(14, 38, 40, 0.86));
+  border: 1px solid rgba(255, 218, 128, 0.36);
   display: flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  padding: 3px;
+  padding: 4px;
 }
 .tree-inspect-art {
   width: 100%;

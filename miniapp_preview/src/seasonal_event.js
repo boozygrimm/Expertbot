@@ -76,6 +76,13 @@ export function ornamentArtUrl(id) {
   return `miniapp_preview/assets/ornaments/${id}.webp`;
 }
 
+function garageTreeArtUrl() {
+  if (typeof window !== 'undefined' && typeof window.RAID_GARAGE_TREE_ART === 'string' && window.RAID_GARAGE_TREE_ART) {
+    return window.RAID_GARAGE_TREE_ART;
+  }
+  return 'miniapp_preview/assets/mech_garage_tree_bg.webp';
+}
+
 // Garland lights spiralling along the bronze magitech cables of mech_garage_tree_bg.webp.
 export const TREE_GARLAND_LIGHTS = [
   { x: 48.5, y: 20.5, c: '#ffe082' }, { x: 52.0, y: 23.5, c: '#6ee7ff' },
@@ -871,31 +878,45 @@ export function toggleFavoriteFortune(id) {
 function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
   const owned = new Set(ev?.items || []);
   const superGarland = (ev?.stats?.maxChain || 0) >= 8 || owned.size >= 8;
+  const uid = interactive ? 'tm' : 'tg';
+  const defsHtml = `<defs>
+    <radialGradient id="${uid}-glow-fire"><stop offset="0%" stop-color="#ffb057" stop-opacity="0.72"/><stop offset="55%" stop-color="#ff8a3d" stop-opacity="0.28"/><stop offset="100%" stop-color="#ff8a3d" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-glow-air"><stop offset="0%" stop-color="#80e8ff" stop-opacity="0.72"/><stop offset="55%" stop-color="#5cc8ff" stop-opacity="0.28"/><stop offset="100%" stop-color="#5cc8ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-glow-earth"><stop offset="0%" stop-color="#86f5b0" stop-opacity="0.72"/><stop offset="55%" stop-color="#52d68a" stop-opacity="0.28"/><stop offset="100%" stop-color="#52d68a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-glow-water"><stop offset="0%" stop-color="#74ecff" stop-opacity="0.74"/><stop offset="55%" stop-color="#38bdf8" stop-opacity="0.30"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-glow-sel"><stop offset="0%" stop-color="#fff0a6" stop-opacity="0.88"/><stop offset="52%" stop-color="#ffd54f" stop-opacity="0.42"/><stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/></radialGradient>
+  </defs>`;
+
+  const bgHtml = interactive
+    ? `<image class="tree-bg-art" href="${esc(garageTreeArtUrl())}" x="22.09" y="0" width="55.81" height="100" preserveAspectRatio="none"/>`
+    : '';
+
   const lightsHtml = TREE_GARLAND_LIGHTS.map((pt, i) => (
-    `<circle class="tree-garland-dot${superGarland ? ' is-bright' : ''}" cx="${pt.x}" cy="${pt.y}" r="${superGarland ? 0.85 : 0.65}" fill="${pt.c}" style="animation-delay:${((i % 7) * 0.37).toFixed(2)}s"/>`
+    `<circle class="tree-garland-dot${superGarland ? ' is-bright' : ''}" cx="${pt.x}" cy="${pt.y}" r="${superGarland ? 0.72 : 0.56}" fill="${pt.c}" style="animation-delay:${((i % 7) * 0.37).toFixed(2)}s"/>`
   )).join('');
 
-  const sz = interactive ? 6.5 : 6.0;
-  const half = (sz / 2).toFixed(2);
+  const baseSz = interactive ? 8.8 : 7.8;
   const ornamentsHtml = TREE_ORNAMENTS.filter(o => owned.has(o.id)).map((o, i) => {
     const isSel = interactive && selectedId === o.id;
-    const selRing = isSel
-      ? `<circle cx="0" cy="0" r="${(sz * 0.54).toFixed(2)}" fill="#ffe082" fill-opacity="0.16" stroke="#ffe082" stroke-width="0.35" stroke-opacity="0.9"/>`
-      : '';
+    const sz = isSel ? baseSz * 1.18 : baseSz;
+    const half = (sz / 2).toFixed(2);
+    const glowR = (sz * (isSel ? 0.78 : 0.66)).toFixed(2);
+    const glowFill = isSel ? `url(#${uid}-glow-sel)` : `url(#${uid}-glow-${o.region})`;
     return `<g class="tree-ornament-node${interactive ? ' is-interactive' : ''}${isSel ? ' is-selected' : ''}" data-ornament-id="${o.id}" transform="translate(${o.x} ${o.y})" style="animation-delay:${((i % 5) * 0.45).toFixed(2)}s">
-      ${selRing}
-      <line x1="0" y1="${(-sz * 0.56).toFixed(2)}" x2="0" y2="${(-sz * 0.42).toFixed(2)}" stroke="#e2c48c" stroke-width="0.22" stroke-opacity="0.8"/>
-      <image href="${esc(ornamentArtUrl(o.id))}" x="-${half}" y="-${half}" width="${sz}" height="${sz}" preserveAspectRatio="xMidYMid meet"/>
+      <circle cx="0" cy="0" r="${glowR}" fill="${glowFill}"/>
+      <image href="${esc(ornamentArtUrl(o.id))}" x="-${half}" y="-${half}" width="${sz.toFixed(2)}" height="${sz.toFixed(2)}" preserveAspectRatio="xMidYMid meet"/>
     </g>`;
   }).join('');
 
   const starHtml = ev?.starLit ? `
-    <g class="tree-crown-star" transform="translate(50 11.4)">
-      <circle cx="0" cy="0" r="4.6" fill="#ffe082" fill-opacity="0.28"/>
-      <polygon points="0,-3.6 0.95,-1.1 3.6,-1.1 1.45,0.55 2.25,3.2 0,1.6 -2.25,3.2 -1.45,0.55 -3.6,-1.1 -0.95,-1.1" fill="#ffd54f" stroke="#fff9c4" stroke-width="0.32"/>
+    <g class="tree-crown-star" transform="translate(50 11.8)">
+      <circle cx="0" cy="0" r="5.2" fill="url(#${uid}-glow-sel)"/>
+      <polygon points="0,-3.8 1.0,-1.15 3.8,-1.15 1.55,0.58 2.4,3.4 0,1.7 -2.4,3.4 -1.55,0.58 -3.8,-1.15 -1.0,-1.15" fill="#ffd54f" stroke="#fff9c4" stroke-width="0.34"/>
     </g>` : '';
 
-  return `<svg class="hangar-tree-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="${interactive ? 'false' : 'true'}">${lightsHtml}${ornamentsHtml}${starHtml}</svg>`;
+  const vb = interactive ? '22.09 9 55.81 77' : '0 0 100 100';
+  const par = interactive ? 'xMidYMid meet' : 'xMidYMid slice';
+  return `<svg class="hangar-tree-svg" viewBox="${vb}" preserveAspectRatio="${par}" aria-hidden="${interactive ? 'false' : 'true'}">${defsHtml}${bgHtml}${lightsHtml}${ornamentsHtml}${starHtml}</svg>`;
 }
 
 export function applySeasonalTreeToDom(state = null) {
