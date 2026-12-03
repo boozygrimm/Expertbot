@@ -83,17 +83,69 @@ function garageTreeArtUrl() {
   return 'miniapp_preview/assets/mech_garage_tree_bg.webp';
 }
 
-// Garland lights spiralling along the bronze magitech cables of mech_garage_tree_bg.webp.
-export const TREE_GARLAND_LIGHTS = [
-  { x: 48.5, y: 20.5, c: '#ffe082', g: 'gold' },   { x: 52.0, y: 23.5, c: '#6ee7ff', g: 'cyan' },
-  { x: 46.0, y: 29.0, c: '#ff8a80', g: 'coral' },  { x: 50.5, y: 31.5, c: '#ffe082', g: 'gold' },  { x: 54.5, y: 34.0, c: '#69f0ae', g: 'mint' },
-  { x: 43.5, y: 38.5, c: '#6ee7ff', g: 'cyan' },   { x: 48.5, y: 40.5, c: '#ff8a80', g: 'coral' }, { x: 54.0, y: 42.5, c: '#ffe082', g: 'gold' },
-  { x: 40.5, y: 48.0, c: '#b388ff', g: 'violet' }, { x: 46.5, y: 50.0, c: '#6ee7ff', g: 'cyan' },  { x: 53.0, y: 51.5, c: '#ff8a80', g: 'coral' }, { x: 58.0, y: 53.0, c: '#ffe082', g: 'gold' },
-  { x: 38.5, y: 58.0, c: '#69f0ae', g: 'mint' },   { x: 45.5, y: 60.0, c: '#ffe082', g: 'gold' },  { x: 52.5, y: 61.5, c: '#6ee7ff', g: 'cyan' },  { x: 59.5, y: 63.0, c: '#ff8a80', g: 'coral' },
-  { x: 36.5, y: 69.0, c: '#ffe082', g: 'gold' },   { x: 44.5, y: 71.0, c: '#b388ff', g: 'violet' },{ x: 52.5, y: 72.5, c: '#69f0ae', g: 'mint' },  { x: 61.5, y: 73.5, c: '#6ee7ff', g: 'cyan' },
+// Refined magitech fairy-light palette matching mech_garage_tree_bg.webp (warm champagne gold, amber, candlelight ivory & arcane frost cyan).
+const FAIRY_PALETTE = [
+  { c: '#ffe49c', g: 'warm' },
+  { c: '#ffbe5c', g: 'amber' },
+  { c: '#fff5d6', g: 'ivory' },
+  { c: '#ffe08a', g: 'warm' },
+  { c: '#96eeff', g: 'ice' },
+  { c: '#ffbe5c', g: 'amber' },
+  { c: '#fff3cc', g: 'ivory' },
+  { c: '#ffe49c', g: 'warm' },
+  { c: '#ffb380', g: 'copper' },
+  { c: '#ffe49c', g: 'warm' },
+  { c: '#96eeff', g: 'ice' },
+  { c: '#fff5d6', g: 'ivory' },
 ];
 
-// Progressive hangar-wide garland zones tied to combat mastery quests (no day-lock; bulbs ignite smoothly as progress grows).
+function sampleGarlandStrand(pts, count, colorOffset = 0) {
+  if (!pts.length) return [];
+  if (count <= 1) {
+    const pal = FAIRY_PALETTE[colorOffset % FAIRY_PALETTE.length];
+    return [{ x: pts[0][0], y: pts[0][1], c: pal.c, g: pal.g }];
+  }
+  const segs = [];
+  let total = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const d = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    segs.push([pts[i], pts[i + 1], d]);
+    total += d;
+  }
+  const out = [];
+  for (let k = 0; k < count; k++) {
+    const target = (k / (count - 1)) * total;
+    let acc = 0;
+    for (const [p0, p1, d] of segs) {
+      if (acc + d >= target || d === 0) {
+        const t = d === 0 ? 0 : (target - acc) / d;
+        const pal = FAIRY_PALETTE[(colorOffset + k) % FAIRY_PALETTE.length];
+        out.push({
+          x: Number((p0[0] + (p1[0] - p0[0]) * t).toFixed(2)),
+          y: Number((p0[1] + (p1[1] - p0[1]) * t).toFixed(2)),
+          c: pal.c,
+          g: pal.g,
+        });
+        break;
+      }
+      acc += d;
+    }
+  }
+  return out;
+}
+
+// Fine fairy lights tracing the 7 real painted bronze cable bands wrapping the pine tree in mech_garage_tree_bg.webp.
+export const TREE_GARLAND_LIGHTS = [
+  ...sampleGarlandStrand([[47.8, 24.4], [50.2, 23.4], [52.4, 22.5]], 4, 0),
+  ...sampleGarlandStrand([[45.0, 30.4], [49.5, 29.0], [54.0, 27.6]], 5, 3),
+  ...sampleGarlandStrand([[43.2, 37.3], [49.2, 35.4], [55.4, 33.4]], 6, 7),
+  ...sampleGarlandStrand([[41.4, 45.8], [49.2, 43.6], [57.2, 41.2]], 7, 1),
+  ...sampleGarlandStrand([[39.8, 55.8], [49.2, 53.3], [58.6, 50.8]], 8, 5),
+  ...sampleGarlandStrand([[38.4, 67.0], [49.2, 63.8], [59.8, 60.6]], 9, 9),
+  ...sampleGarlandStrand([[36.2, 78.2], [48.8, 74.5], [61.2, 70.9]], 10, 2),
+];
+
+// Progressive hangar-wide fairy-light zones aligned to the real railings, cables, moldings & stone arches of mech_garage_tree_bg.webp.
 export const HANGAR_GARLAND_ZONES = [
   {
     id: 'tree_spiral',
@@ -111,28 +163,9 @@ export const HANGAR_GARLAND_ZONES = [
     check: ev => (ev?.stats?.maxChain || 0) >= 8,
     progress: ev => [Math.min(8, ev?.stats?.maxChain || 0), 8],
     strands: [
-      [
-        { x: 23.2, y: 54.0, c: '#ffd54f', g: 'gold' },
-        { x: 26.6, y: 54.2, c: '#6ee7ff', g: 'cyan' },
-        { x: 30.0, y: 56.6, c: '#ff8a80', g: 'coral' },
-        { x: 33.4, y: 59.3, c: '#69f0ae', g: 'mint' },
-        { x: 36.8, y: 61.8, c: '#ffe082', g: 'gold' },
-      ],
-      [
-        { x: 76.8, y: 53.6, c: '#ffd54f', g: 'gold' },
-        { x: 74.0, y: 54.6, c: '#6ee7ff', g: 'cyan' },
-        { x: 71.0, y: 57.1, c: '#ff8a80', g: 'coral' },
-        { x: 67.8, y: 59.9, c: '#69f0ae', g: 'mint' },
-        { x: 64.6, y: 62.6, c: '#ffe082', g: 'gold' },
-      ],
-      [
-        { x: 40.5, y: 84.6, c: '#ffd54f', g: 'gold' },
-        { x: 44.3, y: 85.1, c: '#6ee7ff', g: 'cyan' },
-        { x: 48.1, y: 85.3, c: '#ff8a80', g: 'coral' },
-        { x: 51.9, y: 85.3, c: '#69f0ae', g: 'mint' },
-        { x: 55.7, y: 85.1, c: '#ffe082', g: 'gold' },
-        { x: 59.5, y: 84.6, c: '#b388ff', g: 'violet' },
-      ],
+      sampleGarlandStrand([[22.6, 52.8], [28.2, 52.8], [31.6, 55.9], [35.0, 59.1]], 10, 0),
+      sampleGarlandStrand([[77.2, 55.4], [71.8, 56.2], [68.4, 59.4], [65.0, 62.6]], 10, 2),
+      sampleGarlandStrand([[40.0, 84.7], [45.0, 85.1], [50.0, 85.2], [55.0, 85.1], [60.0, 84.7]], 12, 4),
     ],
   },
   {
@@ -141,32 +174,11 @@ export const HANGAR_GARLAND_ZONES = [
     check: ev => (ev?.stats?.chains5Plus || 0) >= 10,
     progress: ev => [Math.min(10, ev?.stats?.chains5Plus || 0), 10],
     strands: [
-      [
-        { x: 29.2, y: 28.0, c: '#ffe082', g: 'gold' },
-        { x: 32.6, y: 28.3, c: '#ff8a80', g: 'coral' },
-        { x: 36.0, y: 28.9, c: '#6ee7ff', g: 'cyan' },
-        { x: 39.4, y: 29.7, c: '#69f0ae', g: 'mint' },
-        { x: 42.2, y: 30.2, c: '#ffd54f', g: 'gold' },
-      ],
-      [
-        { x: 71.6, y: 32.5, c: '#ffe082', g: 'gold' },
-        { x: 68.2, y: 32.2, c: '#ff8a80', g: 'coral' },
-        { x: 64.8, y: 32.3, c: '#6ee7ff', g: 'cyan' },
-        { x: 61.5, y: 32.4, c: '#69f0ae', g: 'mint' },
-        { x: 58.2, y: 32.5, c: '#ffd54f', g: 'gold' },
-      ],
-      [
-        { x: 29.8, y: 38.4, c: '#b388ff', g: 'violet' },
-        { x: 32.6, y: 41.0, c: '#ffe082', g: 'gold' },
-        { x: 35.4, y: 39.2, c: '#6ee7ff', g: 'cyan' },
-        { x: 37.6, y: 34.8, c: '#ff8a80', g: 'coral' },
-      ],
-      [
-        { x: 71.2, y: 36.4, c: '#b388ff', g: 'violet' },
-        { x: 68.6, y: 40.4, c: '#ffe082', g: 'gold' },
-        { x: 65.4, y: 39.8, c: '#6ee7ff', g: 'cyan' },
-        { x: 62.6, y: 36.2, c: '#ff8a80', g: 'coral' },
-      ],
+      sampleGarlandStrand([[29.8, 27.2], [34.3, 27.2], [38.8, 27.2]], 7, 1),
+      sampleGarlandStrand([[70.8, 32.2], [64.8, 32.2], [58.8, 32.2]], 7, 3),
+      sampleGarlandStrand([[29.6, 29.8], [35.8, 29.8], [42.0, 29.8]], 7, 6),
+      sampleGarlandStrand([[30.8, 42.6], [33.4, 41.0], [35.8, 37.8], [37.4, 33.8], [38.0, 30.8]], 7, 8),
+      sampleGarlandStrand([[69.6, 48.0], [68.5, 43.2], [66.2, 38.6], [63.2, 35.4]], 6, 10),
     ],
   },
   {
@@ -175,28 +187,10 @@ export const HANGAR_GARLAND_ZONES = [
     check: ev => (ev?.stats?.tilesCleared || 0) >= 120,
     progress: ev => [Math.min(120, ev?.stats?.tilesCleared || 0), 120],
     strands: [
-      [
-        { x: 25.5, y: 62.6, c: '#ff8a80', g: 'coral' },
-        { x: 27.4, y: 67.8, c: '#69f0ae', g: 'mint' },
-        { x: 26.0, y: 73.6, c: '#ffd54f', g: 'gold' },
-        { x: 27.2, y: 79.4, c: '#6ee7ff', g: 'cyan' },
-        { x: 28.4, y: 83.8, c: '#b388ff', g: 'violet' },
-      ],
-      [
-        { x: 74.2, y: 62.6, c: '#ff8a80', g: 'coral' },
-        { x: 72.3, y: 67.8, c: '#69f0ae', g: 'mint' },
-        { x: 73.8, y: 73.6, c: '#ffd54f', g: 'gold' },
-        { x: 72.5, y: 79.4, c: '#6ee7ff', g: 'cyan' },
-        { x: 71.2, y: 83.8, c: '#b388ff', g: 'violet' },
-      ],
-      [
-        { x: 24.8, y: 44.6, c: '#6ee7ff', g: 'cyan' },
-        { x: 26.2, y: 49.6, c: '#ffe082', g: 'gold' },
-      ],
-      [
-        { x: 74.8, y: 44.6, c: '#6ee7ff', g: 'cyan' },
-        { x: 73.4, y: 49.6, c: '#ffe082', g: 'gold' },
-      ],
+      sampleGarlandStrand([[29.4, 83.2], [29.6, 76.8], [29.8, 70.6], [30.6, 65.8], [32.0, 64.0], [33.3, 66.0], [33.5, 72.2], [33.5, 78.6]], 10, 0),
+      sampleGarlandStrand([[70.6, 83.2], [70.4, 76.8], [70.1, 70.6], [69.3, 65.8], [68.0, 64.0], [66.7, 66.0], [66.5, 72.2], [66.5, 78.6]], 10, 3),
+      sampleGarlandStrand([[23.4, 21.8], [29.6, 21.8]], 5, 5),
+      sampleGarlandStrand([[76.6, 21.8], [70.4, 21.8]], 5, 7),
     ],
   },
   {
@@ -205,34 +199,15 @@ export const HANGAR_GARLAND_ZONES = [
     check: ev => (ev?.stats?.maxChain || 0) >= 10,
     progress: ev => [Math.min(10, ev?.stats?.maxChain || 0), 10],
     strands: [
-      [
-        { x: 29.8, y: 15.8, c: '#ffe082', g: 'gold' },
-        { x: 32.5, y: 17.8, c: '#6ee7ff', g: 'cyan' },
-        { x: 35.4, y: 16.3, c: '#ff8a80', g: 'coral' },
-        { x: 37.6, y: 12.8, c: '#69f0ae', g: 'mint' },
-        { x: 40.5, y: 10.6, c: '#ffd54f', g: 'gold' },
-      ],
-      [
-        { x: 70.2, y: 15.8, c: '#ffe082', g: 'gold' },
-        { x: 67.5, y: 17.8, c: '#6ee7ff', g: 'cyan' },
-        { x: 64.6, y: 16.3, c: '#ff8a80', g: 'coral' },
-        { x: 62.4, y: 12.8, c: '#69f0ae', g: 'mint' },
-        { x: 59.5, y: 10.6, c: '#ffd54f', g: 'gold' },
-      ],
-      [
-        { x: 24.6, y: 22.0, c: '#ffd54f', g: 'gold' },
-        { x: 28.0, y: 22.0, c: '#6ee7ff', g: 'cyan' },
-      ],
-      [
-        { x: 75.4, y: 22.0, c: '#ffd54f', g: 'gold' },
-        { x: 72.0, y: 22.0, c: '#6ee7ff', g: 'cyan' },
-      ],
+      sampleGarlandStrand([[30.6, 15.8], [32.2, 17.6], [34.2, 17.9], [36.2, 16.4], [37.8, 13.8], [39.2, 10.4]], 8, 2),
+      sampleGarlandStrand([[69.4, 17.6], [67.2, 17.0], [64.8, 15.2], [62.6, 12.8], [60.2, 9.8]], 8, 4),
+      sampleGarlandStrand([[31.2, 12.2], [33.4, 13.5], [35.6, 12.5], [37.4, 10.0]], 5, 7),
+      sampleGarlandStrand([[68.8, 14.2], [66.4, 13.4], [64.0, 11.8], [61.8, 9.8]], 5, 9),
     ],
   },
   {
     id: 'grand_arch',
     icon: '👑',
-    outsideIn: true,
     check: ev => (ev?.stats?.maxChain || 0) >= 12 || (ev?.stats?.specialsKilled || 0) >= 8,
     progress: ev => {
       const chainCur = Math.min(12, ev?.stats?.maxChain || 0);
@@ -240,21 +215,10 @@ export const HANGAR_GARLAND_ZONES = [
       return (specCur / 8) > (chainCur / 12) ? [specCur, 8] : [chainCur, 12];
     },
     strands: [
-      [
-        { x: 27.6, y: 20.4, c: '#ffd54f', g: 'gold' },
-        { x: 29.2, y: 15.8, c: '#ff8a80', g: 'coral' },
-        { x: 32.4, y: 12.6, c: '#6ee7ff', g: 'cyan' },
-        { x: 36.6, y: 10.9, c: '#69f0ae', g: 'mint' },
-        { x: 41.4, y: 10.3, c: '#ffe082', g: 'gold' },
-        { x: 45.8, y: 10.4, c: '#b388ff', g: 'violet' },
-        { x: 50.0, y: 10.5, c: '#ffd54f', g: 'gold' },
-        { x: 54.2, y: 10.4, c: '#b388ff', g: 'violet' },
-        { x: 58.6, y: 10.3, c: '#ffe082', g: 'gold' },
-        { x: 63.4, y: 10.9, c: '#69f0ae', g: 'mint' },
-        { x: 67.6, y: 12.6, c: '#6ee7ff', g: 'cyan' },
-        { x: 70.8, y: 15.8, c: '#ff8a80', g: 'coral' },
-        { x: 72.4, y: 20.4, c: '#ffd54f', g: 'gold' },
-      ],
+      sampleGarlandStrand([[29.8, 21.2], [30.2, 18.0], [31.2, 15.2], [32.8, 12.8], [35.0, 10.8], [37.8, 9.4], [41.4, 7.6], [45.6, 6.2], [50.0, 5.8]], 12, 0),
+      sampleGarlandStrand([[70.2, 21.2], [69.8, 18.0], [68.8, 15.2], [67.2, 12.8], [65.0, 10.8], [62.2, 9.4], [58.6, 7.6], [54.4, 6.2]], 11, 2),
+      sampleGarlandStrand([[25.4, 21.0], [26.0, 17.6], [27.2, 14.4], [29.0, 11.6], [31.2, 9.4]], 7, 5),
+      sampleGarlandStrand([[74.6, 21.0], [74.0, 17.6], [72.8, 14.4], [71.0, 11.6], [68.8, 9.4]], 7, 8),
     ],
   },
 ];
@@ -1132,26 +1096,8 @@ export function toggleFavoriteFortune(id) {
 }
 
 // --- Live SVG Hangar Tree Overlay (zero filter/shadow, pure CSS opacity/transform) --
-function buildStrandPath(pts) {
-  if (!pts || pts.length < 2) return '';
-  return `M${pts[0].x} ${pts[0].y}` + pts.slice(1).map(p => ` L${p.x} ${p.y}`).join('');
-}
-
 function buildZoneIgnitionOrder(zone) {
   const order = new Map();
-  if (zone.outsideIn && zone.strands.length === 1) {
-    const len = zone.strands[0].length;
-    let rank = 0;
-    let lo = 0;
-    let hi = len - 1;
-    while (lo <= hi) {
-      order.set(`0:${lo}`, rank++);
-      if (hi !== lo) order.set(`0:${hi}`, rank++);
-      lo += 1;
-      hi -= 1;
-    }
-    return order;
-  }
   const maxLen = zone.strands.reduce((m, s) => Math.max(m, s.length), 0);
   let rank = 0;
   for (let i = 0; i < maxLen; i++) {
@@ -1160,6 +1106,15 @@ function buildZoneIgnitionOrder(zone) {
     }
   }
   return order;
+}
+
+function renderFairyBuckets(buckets, bright) {
+  let out = '';
+  for (let p = 0; p < buckets.length; p++) {
+    if (!buckets[p]) continue;
+    out += `<g class="garland-phase tg-p${p}${bright ? ' is-bright' : ''}">${buckets[p]}</g>`;
+  }
+  return out;
 }
 
 function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
@@ -1173,58 +1128,65 @@ function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
     <radialGradient id="${uid}-glow-earth"><stop offset="0%" stop-color="#86f5b0" stop-opacity="0.72"/><stop offset="55%" stop-color="#52d68a" stop-opacity="0.28"/><stop offset="100%" stop-color="#52d68a" stop-opacity="0"/></radialGradient>
     <radialGradient id="${uid}-glow-water"><stop offset="0%" stop-color="#74ecff" stop-opacity="0.74"/><stop offset="55%" stop-color="#38bdf8" stop-opacity="0.30"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>
     <radialGradient id="${uid}-glow-sel"><stop offset="0%" stop-color="#fff0a6" stop-opacity="0.88"/><stop offset="52%" stop-color="#ffd54f" stop-opacity="0.42"/><stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/></radialGradient>
-    <radialGradient id="${uid}-bulb-gold"><stop offset="0%" stop-color="#fff5c0" stop-opacity="0.92"/><stop offset="45%" stop-color="#ffd54f" stop-opacity="0.42"/><stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/></radialGradient>
-    <radialGradient id="${uid}-bulb-cyan"><stop offset="0%" stop-color="#d4f7ff" stop-opacity="0.92"/><stop offset="45%" stop-color="#6ee7ff" stop-opacity="0.42"/><stop offset="100%" stop-color="#6ee7ff" stop-opacity="0"/></radialGradient>
-    <radialGradient id="${uid}-bulb-coral"><stop offset="0%" stop-color="#ffd6d1" stop-opacity="0.92"/><stop offset="45%" stop-color="#ff8a80" stop-opacity="0.42"/><stop offset="100%" stop-color="#ff8a80" stop-opacity="0"/></radialGradient>
-    <radialGradient id="${uid}-bulb-mint"><stop offset="0%" stop-color="#d4ffe8" stop-opacity="0.92"/><stop offset="45%" stop-color="#69f0ae" stop-opacity="0.42"/><stop offset="100%" stop-color="#69f0ae" stop-opacity="0"/></radialGradient>
-    <radialGradient id="${uid}-bulb-violet"><stop offset="0%" stop-color="#ede0ff" stop-opacity="0.92"/><stop offset="45%" stop-color="#b388ff" stop-opacity="0.42"/><stop offset="100%" stop-color="#b388ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-bulb-warm"><stop offset="0%" stop-color="#fffef5" stop-opacity="0.98"/><stop offset="30%" stop-color="#ffe49c" stop-opacity="0.62"/><stop offset="68%" stop-color="#ffca66" stop-opacity="0.18"/><stop offset="100%" stop-color="#ffca66" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-bulb-amber"><stop offset="0%" stop-color="#fffdf0" stop-opacity="0.98"/><stop offset="30%" stop-color="#ffbe5c" stop-opacity="0.62"/><stop offset="68%" stop-color="#f59e3d" stop-opacity="0.18"/><stop offset="100%" stop-color="#f59e3d" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-bulb-ivory"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/><stop offset="32%" stop-color="#fff5d6" stop-opacity="0.58"/><stop offset="68%" stop-color="#ffe8b0" stop-opacity="0.16"/><stop offset="100%" stop-color="#ffe8b0" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-bulb-ice"><stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/><stop offset="30%" stop-color="#96eeff" stop-opacity="0.64"/><stop offset="68%" stop-color="#5cd4ff" stop-opacity="0.18"/><stop offset="100%" stop-color="#5cd4ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-bulb-copper"><stop offset="0%" stop-color="#fff8ee" stop-opacity="0.96"/><stop offset="30%" stop-color="#ffb380" stop-opacity="0.60"/><stop offset="68%" stop-color="#f28c52" stop-opacity="0.18"/><stop offset="100%" stop-color="#f28c52" stop-opacity="0"/></radialGradient>
   </defs>`;
 
   const bgHtml = interactive
     ? `<image class="tree-bg-art" href="${esc(garageTreeArtUrl())}" x="22.09" y="0" width="55.81" height="100" preserveAspectRatio="none"/>`
     : '';
 
-  // Hangar-wide progressive garlands across catwalks, balconies, pillars, cables & grand arch
+  // Hangar-wide progressive fine fairy lights hugging the painted railings, cables, moldings & stone arches
   const hangarZonesHtml = HANGAR_GARLAND_ZONES.filter(z => z.strands.length > 0).map((zone, zIdx) => {
     const zs = statusById[zone.id];
     const order = buildZoneIgnitionOrder(zone);
-    const wireCls = zs.lit ? 'hangar-wire is-lit' : (zs.litBulbs > 0 ? 'hangar-wire is-partial' : 'hangar-wire');
-    const wiresHtml = zone.strands
-      .map(pts => `<path class="${wireCls}" d="${buildStrandPath(pts)}"/>`)
-      .join('');
+    const buckets = ['', '', '', '', '', ''];
+    let unlitHtml = '';
+    const haloR = zs.lit ? 0.86 : 0.72;
+    const coreR = zs.lit ? 0.22 : 0.19;
     let bulbCounter = 0;
-    const bulbsHtml = zone.strands.map((pts, sIdx) => pts.map((pt, pIdx) => {
-      const rank = order.get(`${sIdx}:${pIdx}`) ?? bulbCounter;
-      bulbCounter += 1;
-      const isLit = rank < zs.litBulbs;
-      if (!isLit) {
-        return `<circle class="tree-garland-bulb is-unlit" cx="${pt.x}" cy="${pt.y}" r="0.32" fill="#7f9ea5"/>`;
+    for (let sIdx = 0; sIdx < zone.strands.length; sIdx++) {
+      const pts = zone.strands[sIdx];
+      for (let pIdx = 0; pIdx < pts.length; pIdx++) {
+        const pt = pts[pIdx];
+        const rank = order.get(`${sIdx}:${pIdx}`) ?? bulbCounter;
+        bulbCounter += 1;
+        if (rank < zs.litBulbs) {
+          const phase = (zIdx * 2 + sIdx * 3 + pIdx * 5) % 6;
+          buckets[phase] += `<circle cx="${pt.x}" cy="${pt.y}" r="${haloR}" fill="url(#${uid}-bulb-${pt.g || 'warm'})"/>`
+            + `<circle cx="${pt.x}" cy="${pt.y}" r="${coreR}" fill="${pt.c}"/>`;
+        } else {
+          unlitHtml += `<circle cx="${pt.x}" cy="${pt.y}" r="0.14"/>`;
+        }
       }
-      const delay = (((zIdx * 5 + bulbCounter) % 9) * 0.29).toFixed(2);
-      const haloR = zs.lit ? 1.95 : 1.5;
-      const coreR = zs.lit ? 0.56 : 0.48;
-      return `<g class="tree-garland-bulb is-lit${zs.lit ? ' is-bright' : ''}" style="animation-delay:-${delay}s">`
-        + `<circle cx="${pt.x}" cy="${pt.y}" r="${haloR}" fill="url(#${uid}-bulb-${pt.g || 'gold'})"/>`
-        + `<circle cx="${pt.x}" cy="${pt.y}" r="${coreR}" fill="${pt.c}"/>`
-        + `<circle cx="${pt.x}" cy="${pt.y}" r="0.21" fill="#fffef5"/>`
-        + `</g>`;
-    }).join('')).join('');
-    return `<g class="hangar-garland-zone${zs.lit ? ' is-lit' : ''}" data-garland-zone="${zone.id}">${wiresHtml}${bulbsHtml}</g>`;
+    }
+    const unlitGroup = unlitHtml ? `<g class="garland-unlit">${unlitHtml}</g>` : '';
+    return `<g class="hangar-garland-zone${zs.lit ? ' is-lit' : ''}" data-garland-zone="${zone.id}">${unlitGroup}${renderFairyBuckets(buckets, zs.lit)}</g>`;
   }).join('');
 
-  // Pine tree spiral garland (base twinkle + progressive supercharge halo from tree_spiral zone)
+  // Pine tree spiral fairy lights tracing the 7 real bronze cables (base gentle glints + progressive supercharge)
   const spiralStatus = statusById.tree_spiral;
-  const lightsHtml = TREE_GARLAND_LIGHTS.map((pt, i) => {
-    const delay = ((i % 7) * 0.37).toFixed(2);
+  const treeLitBuckets = ['', '', '', '', '', ''];
+  const treeDimBuckets = ['', '', '', '', '', ''];
+  const treeHaloR = spiralStatus.lit ? 0.84 : 0.72;
+  const treeCoreR = spiralStatus.lit ? 0.22 : 0.19;
+  for (let i = 0; i < TREE_GARLAND_LIGHTS.length; i++) {
+    const pt = TREE_GARLAND_LIGHTS[i];
+    const phase = (i * 5) % 6;
     if (i < spiralStatus.litBulbs) {
-      return `<g class="tree-garland-bulb is-lit${spiralStatus.lit ? ' is-bright' : ''}" style="animation-delay:-${delay}s">`
-        + `<circle cx="${pt.x}" cy="${pt.y}" r="${spiralStatus.lit ? 1.9 : 1.5}" fill="url(#${uid}-bulb-${pt.g || 'gold'})"/>`
-        + `<circle cx="${pt.x}" cy="${pt.y}" r="${spiralStatus.lit ? 0.62 : 0.54}" fill="${pt.c}"/>`
-        + `<circle cx="${pt.x}" cy="${pt.y}" r="0.22" fill="#fffef5"/>`
-        + `</g>`;
+      treeLitBuckets[phase] += `<circle cx="${pt.x}" cy="${pt.y}" r="${treeHaloR}" fill="url(#${uid}-bulb-${pt.g || 'warm'})"/>`
+        + `<circle cx="${pt.x}" cy="${pt.y}" r="${treeCoreR}" fill="${pt.c}"/>`;
+    } else {
+      treeDimBuckets[phase] += `<circle cx="${pt.x}" cy="${pt.y}" r="0.24" fill="${pt.c}"/>`;
     }
-    return `<circle class="tree-garland-dot" cx="${pt.x}" cy="${pt.y}" r="0.54" fill="${pt.c}" style="animation-delay:-${delay}s"/>`;
-  }).join('');
+  }
+  const lightsHtml = `<g class="hangar-garland-zone${spiralStatus.lit ? ' is-lit' : ''}" data-garland-zone="tree_spiral">`
+    + renderFairyBuckets(treeDimBuckets, false)
+    + renderFairyBuckets(treeLitBuckets, spiralStatus.lit)
+    + `</g>`;
 
   const baseSz = interactive ? 8.8 : 7.8;
   const ornamentsHtml = TREE_ORNAMENTS.filter(o => owned.has(o.id)).map((o, i) => {
