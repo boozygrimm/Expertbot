@@ -12,7 +12,7 @@ import { activeDrag, advanceTrophyAt, cancelTelegramExit, checkTrophy, chooseLev
 import { GAME_SETTINGS, UPDATES_OPEN, closeGameSettings, openBeginnerGuide, shouldAutoShowBeginnerGuide, stopGuideLoop } from './init_onboarding.js';
 import { recordStoryRegionVisited } from './story_lore.js';
 import { closeAdventModal, stopGarageSnow } from './advent_cosmetics.js';
-import { closeSeasonalModal, onSeasonalSpecialKill } from './seasonal_event.js';
+import { closeSeasonalModal, rollSeasonalBoardOrnamentDrop, showSeasonalCombatToast } from './seasonal_event.js';
 // --- HUD ------------------------------------------------------------------
 export function fmt(n) { return String(Math.max(0, Math.round(n))); }
 
@@ -910,7 +910,7 @@ export function applySkill(id) {
     if (S.board.some(cell => cell.type === 'skull' && (cell.skull.special || cell.skull.boss))) queueAchievement(65, 1);
     for (let i = 0; i < CELL_COUNT; i++) {
       const c = S.board[i];
-      if (c && c.type === 'trophy') continue;
+      if (c && (c.type === 'trophy' || c.type === 'ornament')) continue;
       S.board[i] = S.forceCoins > 0 ? { type: 'coin' } : createNewTile({ exclude: 'skull' });
     }
     fillAfterConversion();
@@ -1266,7 +1266,34 @@ export function registerSkullEnd(s, slot) {
     S.skillCooldowns[pick] = 0;
     flash(tx('🔮 Хоть шерсти клок...: навык «{skill}» заряжен!', 'flashTacticianProc', { skill: SKILL_BY_ID[pick] ? SKILL_BY_ID[pick].name : pick }));
   }
-  onSeasonalSpecialKill({ region: RUN_REGION || RAID_REGION || 'earth', isBoss: !!s.boss });
+  // Drop seasonal tree ornament physically onto the board slot (like Trophy) if trophy didn't take the slot.
+  const canSpawnOrnament = ELEMENTAL_COMBAT && !!el('seasonal-modal')
+    && Number.isInteger(slot) && (!S.board[slot] || S.board[slot].type === 'empty');
+  if (canSpawnOrnament) {
+    const boardOrnamentIds = [];
+    let boardHasArtifact = false;
+    for (const c of S.board) {
+      if (c && c.type === 'ornament') {
+        if (c.ornamentId) boardOrnamentIds.push(c.ornamentId);
+        if (c.isArtifact) boardHasArtifact = true;
+      }
+    }
+    const drop = rollSeasonalBoardOrnamentDrop({
+      region: RUN_REGION || RAID_REGION || 'earth',
+      isBoss: !!s.boss,
+      boardOrnamentIds,
+      boardHasArtifact,
+    });
+    if (drop && drop.item && (drop.kind === 'artifact' || drop.kind === 'ornament')) {
+      S.board[slot] = {
+        type: 'ornament',
+        ornamentId: drop.item.id,
+        ...(drop.isArtifact ? { isArtifact: true } : {}),
+      };
+      queueCombatHaptic('trophySpawn');
+      if (drop.toast) showSeasonalCombatToast(drop.toast);
+    }
+  }
 }
 
 export function collectionResult() {

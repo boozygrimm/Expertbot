@@ -8726,6 +8726,20 @@ html[data-beer-frame="beer_bronze"] .hud-mech-btn::after {
 }
 
 /* #99: Seasonal hangar tree installation, 7-day event & fortune cookies */
+.cell.type-ornament {
+  color: #ffe8a3;
+  border-color: #d6b667;
+  background: radial-gradient(ellipse, #1d5948, #12282a);
+}
+.cell.type-ornament .ornament-art {
+  width: 92%;
+  height: 92%;
+  object-fit: contain;
+  display: block;
+}
+.cell.type-ornament.frozen {
+  border-color: #8fccef;
+}
 html[data-raid-tree="active"] {
   --raid-garage-background: var(--raid-garage-tree-background);
 }

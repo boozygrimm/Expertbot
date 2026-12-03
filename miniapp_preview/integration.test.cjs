@@ -6719,6 +6719,22 @@ test('magitech release #99: strange artifact -> ask Old Man -> next Garage surpr
     assert.equal(b.raid.getMusicTheme(), 'default');
     b.raid.closeSeasonalModal();
 
+    // 9. Trophy-style physical ornament drop onto the combat board + single-tap claim without enemy turn + save/load round-trip
+    b.raid.newGame('adventurer', 1, 'normal');
+    const stRun = b.raid.state;
+    const turnBefore = stRun.turn;
+    const slotIdx = 7;
+    stRun.board[slotIdx] = { type: 'ornament', ornamentId: 'earth_owl' };
+    b.raid.renderBoard();
+    const ornImg = doc.querySelector(`.cell[data-idx="${slotIdx}"] .ornament-art`);
+    assert.ok(ornImg, 'ornament art img renders inside the combat board tile');
+    assert.match(ornImg.getAttribute('src') || '', /ornaments\/earth_owl\.webp/);
+    assert.equal(b.raid.canChainSelect(slotIdx, [slotIdx - 1]), false, 'ornament cannot join multi-tile chains');
+    assert.equal(b.raid.saveRun(), true, 'run with ornament tile on board saves cleanly');
+    assert.equal(b.raid.claimOrnament(slotIdx), true, 'tapping ornament tile claims it cleanly');
+    assert.equal(b.raid.state.turn, turnBefore, 'claiming ornament does not advance enemy turn');
+    assert.ok(b.raid.readSeasonalState().events['2026_new_year'].items.includes('earth_owl'), 'claimed ornament added to tree collection');
+
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
