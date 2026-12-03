@@ -6164,6 +6164,29 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.match(js, /id="seasonal-newyear-music-toggle"\s+role="switch"/, 'New Year melody uses native pill switch toggle');
 });
 
+test('budget mobile GPU lite perf profile (Honor X7b / Adreno 610 & mobile WebView fixes)', () => {
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const js = readFileSync(new URL('./src/board_combat.js', import.meta.url), 'utf8');
+  const m = js.match(/const LOW_END_GPU_RE = (\/[\s\S]*?\/i);/);
+  assert.ok(m, 'LOW_END_GPU_RE is defined in board_combat.js');
+  const gpuRe = eval(m[1]);
+  for (const weak of ['Adreno (TM) 610', 'Adreno (TM) 506', 'Mali-G57 MC2', 'Mali-G52', 'PowerVR GE8320', 'SwiftShader']) {
+    assert.ok(gpuRe.test(weak), `detects budget/software GPU: ${weak}`);
+  }
+  for (const fast of ['Adreno (TM) 740', 'Adreno (TM) 750', 'Apple GPU', 'Mali-G710', 'ANGLE (NVIDIA GeForce RTX 4080)']) {
+    assert.ok(!gpuRe.test(fast), `does not misclassify flagship GPU as low-end: ${fast}`);
+  }
+  assert.match(js, /probeInitialMobileFrameRate/, 'runs one-shot mobile frame-time probe for masked GPU strings');
+  assert.match(js, /RAID_LOW_END \? 1 : maxDpr/, 'caps FX canvas DPR to 1x in lite perf mode');
+  assert.match(js, /if \(\+\+SLOW_FRAME_COUNT >= 6\) enableLitePerf\(\)/, 'auto-downgrades faster on repeated slow frames');
+  assert.match(css, /html\[data-raid-perf="lite"\] \.raid-orb \.orb-core > \.coin-3d,\s*html\[data-raid-perf="lite"\] \.hud-coin-3d\s*\{[^}]*transform-style:\s*flat\s*!important;[^}]*animation:\s*none\s*!important;/, 'lite perf mode flattens 3D preserve-3d coin loops');
+  assert.match(css, /html\[data-raid-perf="lite"\] \.hud-xp-crystal svg/, 'lite perf mode disables .hud-xp-crystal svg double drop-shadow animation');
+  assert.match(css, /html\.mobile-webview\[data-raid-perf="lite"\] \.raid-orb\s*\{[^}]*transform:\s*none;/, 'lite perf mode releases 36 static translateZ(0) GPU layers');
+  assert.match(css, /html\.mobile-webview \.cell\.lethal\s*\{[^}]*animation-name:\s*lethalPulseMobile;/, 'mobile WebView replaces per-frame drop-shadow lethalPulse with opacity-only keyframes');
+  assert.match(css, /html\.mobile-webview \.hud-xp-crystal svg\s*\{[^}]*animation:\s*none\s*!important;/, 'mobile WebView disables continuous double drop-shadow XP crystal animation');
+});
+
+
 
 
 

@@ -308,7 +308,7 @@ export function applyVisualPreferences() {
     input.checked = VISUAL_PREFERENCES[input.dataset.raidVisual];
   }
   for (const node of document.querySelectorAll('[data-raid-motion-note]')) {
-    node.textContent = tx('В устройстве включено уменьшение движения: анимации отключены независимо от переключателя.', 'motionReducedNote');
+    node.textContent = tx('В устройстве включено уменьшение движения (или энергосбережение): анимации отключены системой независимо от переключателя. Выключи «Удалить анимации» / энергосбережение в настройках телефона.', 'motionReducedNote');
     node.hidden = !reduced;
   }
   for (const node of document.querySelectorAll('[data-raid-visual-status]')) {

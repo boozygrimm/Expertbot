@@ -735,21 +735,76 @@ export function ensureBoardFx() {
   return layer;
 }
 // Automatic low-end & thermal-throttling mobile WebView optimization.
+const LITE_PERF_SESSION_KEY = 'raid:perf:lite';
+const LOW_END_GPU_RE = /Adreno\s*\(TM\)\s*(?:3\d\d|4\d\d|50[0-9]|51[0-2]|61[0-2])\b|Mali-(?:4\d\d|T\d\d\d|G31|G51|G52|G57|G71|G72)\b|PowerVR\s*(?:GE|GM|SGX|Rogue\s*GE)|IMG8322|SwiftShader|llvmpipe|Software/i;
+function detectLowEndGpu() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  const ua = typeof navigator === 'object' ? String(navigator.userAgent || '') : '';
+  if (/jsdom/i.test(ua)) return false;
+  try {
+    if (window.sessionStorage?.getItem(LITE_PERF_SESSION_KEY) === '1') return true;
+  } catch (ignored) {}
+  if (!isMobileWebView()) return false;
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl', { failIfMajorPerformanceCaveat: false })
+      || c.getContext('experimental-webgl');
+    if (!gl) return false;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = String(
+      (ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
+      || gl.getParameter(gl.RENDERER)
+      || ''
+    );
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    if (renderer && LOW_END_GPU_RE.test(renderer)) return true;
+  } catch (ignored) {}
+  return false;
+}
 export let RAID_LOW_END = (() => {
   if (typeof navigator === 'undefined') return false;
   const cores = Number(navigator.hardwareConcurrency);
   const mem = Number(navigator.deviceMemory);
   return (Number.isFinite(cores) && cores > 0 && cores <= 4)
-    || (Number.isFinite(mem) && mem > 0 && mem <= 3);
+    || (Number.isFinite(mem) && mem > 0 && mem <= 3)
+    || detectLowEndGpu();
 })();
 export let SLOW_FRAME_COUNT = 0, LAST_FX_TICK = 0;
 export function enableLitePerf() {
   RAID_LOW_END = true;
+  if (BOARD_FX) BOARD_FX.dpr = 0;
   if (typeof document !== 'undefined' && document.documentElement?.dataset) {
     document.documentElement.dataset.raidPerf = 'lite';
   }
+  try { window.sessionStorage?.setItem(LITE_PERF_SESSION_KEY, '1'); } catch (ignored) {}
 }
 if (RAID_LOW_END) enableLitePerf();
+// Short one-shot mobile frame-time probe so budget 8-core phones with weak GPUs
+// (e.g. Snapdragon 680 / Adreno 610 if WebGL renderer string is masked) enter
+// lite mode within the first second without running a permanent rAF loop.
+let INITIAL_FPS_PROBED = false;
+function probeInitialMobileFrameRate() {
+  if (INITIAL_FPS_PROBED || RAID_LOW_END || !isMobileWebView()) return;
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
+  const ua = typeof navigator === 'object' ? String(navigator.userAgent || '') : '';
+  if (/jsdom/i.test(ua)) return;
+  INITIAL_FPS_PROBED = true;
+  let last = 0, samples = 0, slow = 0;
+  const step = now => {
+    if (RAID_LOW_END || document.hidden) return;
+    if (last > 0) {
+      const dt = now - last;
+      if (dt > 0 && dt < 900) {
+        samples++;
+        if (dt > 32) slow++;
+      }
+    }
+    last = now;
+    if (slow >= 4) { enableLitePerf(); return; }
+    if (samples < 10) window.requestAnimationFrame(step);
+  };
+  window.requestAnimationFrame(step);
+}
 // Anti-overheating idle pause: cools down mobile GPU after 12s without input.
 export let IDLE_COOL_TIMER = 0;
 export function noteUserActivity() {
@@ -766,6 +821,7 @@ export function noteUserActivity() {
 export function initIdleCoolDown() {
   if (typeof document === 'undefined') return;
   noteUserActivity();
+  probeInitialMobileFrameRate();
   for (const kind of ['pointerdown', 'keydown']) {
     document.addEventListener(kind, noteUserActivity, { capture: true, passive: true });
   }
@@ -788,7 +844,11 @@ export function ensureBoardFxCanvas(boardRect) {
     layer.appendChild(canvas);
     BOARD_FX.canvas = canvas;
     if (typeof window.CanvasRenderingContext2D === 'function' && !/jsdom/i.test(navigator.userAgent || '')) {
-      try { BOARD_FX.ctx = canvas.getContext('2d'); }
+      try {
+        BOARD_FX.ctx = isMobileWebView()
+          ? (canvas.getContext('2d', { alpha: true, desynchronized: true }) || canvas.getContext('2d'))
+          : canvas.getContext('2d');
+      }
       catch (ignored) { BOARD_FX.ctx = null; }
     } else {
       BOARD_FX.ctx = null;
@@ -796,7 +856,7 @@ export function ensureBoardFxCanvas(boardRect) {
   }
   if (!BOARD_FX.ctx) return null;
   const maxDpr = (RAID_LOW_END || isMobileWebView()) ? 1.5 : 2;
-  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+  const dpr = Math.min(window.devicePixelRatio || 1, RAID_LOW_END ? 1 : maxDpr);
   const w = Math.round(boardRect.width), h = Math.round(boardRect.height);
   if (BOARD_FX.w !== w || BOARD_FX.h !== h || BOARD_FX.dpr !== dpr) {
     BOARD_FX.w = w; BOARD_FX.h = h; BOARD_FX.dpr = dpr;
@@ -877,7 +937,7 @@ export function resolveCursorTrailStyle() {
   return { id: 'default', style: 'default', colors };
 }
 function spawnTrailSparks(x, y, count, style, colors, now, speedBoost = 1) {
-  const cap = RAID_LOW_END ? 22 : 44;
+  const cap = RAID_LOW_END ? 14 : 44;
   const maxAdd = Math.min(count, Math.max(0, cap - BOARD_FX.trailSparks.length));
   if (maxAdd <= 0) return;
   for (let i = 0; i < maxAdd; i++) {
@@ -942,9 +1002,10 @@ export function pushCursorTrailPoint(clientX, clientY, boardRect, { burst = fals
   const pts = BOARD_FX.trailPts;
   const prev = pts.length ? pts[pts.length - 1] : null;
   const dist = prev ? Math.hypot(x - prev.x, y - prev.y) : 99;
-  if (!prev || dist >= 4) {
+  const maxPts = RAID_LOW_END ? 18 : TRAIL_MAX_POINTS;
+  if (!prev || dist >= (RAID_LOW_END ? 6 : 4)) {
     pts.push({ x, y, t: now });
-    if (pts.length > TRAIL_MAX_POINTS) pts.splice(0, pts.length - TRAIL_MAX_POINTS);
+    if (pts.length > maxPts) pts.splice(0, pts.length - maxPts);
   } else {
     prev.t = now;
   }
@@ -995,11 +1056,11 @@ export function drawCursorTrailFx(ctx, now) {
   const style = BOARD_FX.trailStyle || 'default';
 
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
+  if (!RAID_LOW_END) ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // 1. Three-layer glowing blade ribbon tapering smoothly from finger tip to tail.
+  // 1. Glowing blade ribbon tapering smoothly from finger tip to tail.
   if (pts.length >= 2) {
     const n = pts.length;
     const isBlade = style === 'neon' || style === 'sparkler' || style === 'ember';
@@ -1014,12 +1075,14 @@ export function drawCursorTrailFx(ctx, now) {
       const fade = Math.pow(u, 0.58) * Math.pow(age, 0.72);
       if (fade <= 0.02) continue;
       const rgb = samplePaletteRgb(colors, (1 - u) * 0.85);
-      // Outer neon halo
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
-      ctx.strokeStyle = `rgba(${rgb},${(0.36 * fade).toFixed(3)})`;
-      ctx.lineWidth = 3.2 + glowScale * taper;
-      ctx.stroke();
+      if (!RAID_LOW_END) {
+        // Outer neon halo
+        ctx.strokeStyle = `rgba(${rgb},${(0.36 * fade).toFixed(3)})`;
+        ctx.lineWidth = 3.2 + glowScale * taper;
+        ctx.stroke();
+      }
       // Main luminous beam
       ctx.strokeStyle = `rgba(${rgb},${(0.90 * fade).toFixed(3)})`;
       ctx.lineWidth = 1.6 + midScale * taper;
@@ -1038,14 +1101,21 @@ export function drawCursorTrailFx(ctx, now) {
     if (age > 0.1) {
       const tipRgb = samplePaletteRgb(colors, 0);
       const r = style === 'sparkler' ? 22 : 18;
-      const g = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, r);
-      g.addColorStop(0, `rgba(255,255,255,${(0.96 * age).toFixed(3)})`);
-      g.addColorStop(0.42, `rgba(${tipRgb},${(0.72 * age).toFixed(3)})`);
-      g.addColorStop(1, `rgba(${tipRgb},0)`);
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(tip.x, tip.y, r, 0, Math.PI * 2);
-      ctx.fill();
+      if (RAID_LOW_END) {
+        ctx.fillStyle = `rgba(${tipRgb},${(0.45 * age).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(tip.x, tip.y, r * 0.85, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(255,255,255,${(0.9 * age).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(tip.x, tip.y, r * 0.34, 0, Math.PI * 2); ctx.fill();
+      } else {
+        const g = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, r);
+        g.addColorStop(0, `rgba(255,255,255,${(0.96 * age).toFixed(3)})`);
+        g.addColorStop(0.42, `rgba(${tipRgb},${(0.72 * age).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${tipRgb},0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(tip.x, tip.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       if (style === 'sparkler') {
         const rays = 6;
@@ -1130,8 +1200,8 @@ export function startBoardFxLoop() {
     BOARD_FX.raf = 0;
     if (!RAID_LOW_END && LAST_FX_TICK) {
       const dt = now - LAST_FX_TICK;
-      if (dt > 34 && dt < 250) {
-        if (++SLOW_FRAME_COUNT >= 14) enableLitePerf();
+      if (dt > 32 && dt < 900) {
+        if (++SLOW_FRAME_COUNT >= 6) enableLitePerf();
       } else if (dt > 0 && dt < 22 && SLOW_FRAME_COUNT > 0) {
         SLOW_FRAME_COUNT--;
       }

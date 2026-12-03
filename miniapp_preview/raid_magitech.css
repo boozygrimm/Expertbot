@@ -3788,11 +3788,20 @@ html.android-app .class-picker {
   .hud-tube-val { font-size: 6.5px; }
 }
 
-/* Automatic low-end / thermal-throttling mobile WebView optimization. */
+/* Automatic low-end / thermal-throttling mobile WebView optimization (e.g. Adreno 610 / Honor X7b). */
 html[data-raid-perf="lite"] .weapon-tip-sparkle,
+html[data-raid-perf="lite"] .coin-edge,
 html[data-raid-perf="lite"] .coin-face::after,
 html[data-raid-perf="lite"] .cell.type-potion .potion-bubble,
-html[data-raid-perf="lite"] .cell.type-potion .potion-surface-glint { display: none; }
+html[data-raid-perf="lite"] .cell.type-potion .potion-surface-glint { display: none !important; }
+html[data-raid-perf="lite"] .raid-orb[data-type="coin"] .orb-core,
+html[data-raid-perf="lite"] .hud-tube-coin-wrap { perspective: none; }
+html[data-raid-perf="lite"] .raid-orb .orb-core > .coin-3d,
+html[data-raid-perf="lite"] .hud-coin-3d {
+  transform-style: flat !important;
+  animation: none !important;
+}
+html[data-raid-perf="lite"] .coin-obverse { transform: none !important; }
 html[data-raid-perf="lite"] .raid-orb[data-type="sword"] .weapon-art,
 html[data-raid-perf="lite"] .raid-orb[data-type="shield"] .shield-texture,
 html[data-raid-perf="lite"] .cell.type-potion .potion-lower-motion,
@@ -3800,14 +3809,42 @@ html[data-raid-perf="lite"] .cell.type-potion .potion-wave-back,
 html[data-raid-perf="lite"] .cell.type-potion .potion-wave-front,
 html[data-raid-perf="lite"] .mech-portrait,
 html[data-raid-perf="lite"] .mech-portrait-ring,
+html[data-raid-perf="lite"] .mech-detail-portrait img,
+html[data-raid-perf="lite"] .mech-cockpit-art,
 html[data-raid-perf="lite"] .hud-mech-art,
 html[data-raid-perf="lite"] .hud-xp-crystal,
+html[data-raid-perf="lite"] .hud-xp-crystal svg,
 html[data-raid-perf="lite"] .hud-weapon-glint::before,
 html[data-raid-perf="lite"] .hud-tube-track .fill-hp::after,
 html[data-raid-perf="lite"] .hud-tube-track .fill-xp::after,
 html[data-raid-perf="lite"] .hud-tube-track .fill-upgrade::after,
-html[data-raid-perf="lite"] .hud-coin-stack-track .fill-gold::after { animation: none; }
-html[data-raid-perf="lite"] .raid-orb .orb-core > .coin-3d { animation-duration: 7.5s; }
+html[data-raid-perf="lite"] .hud-coin-stack-track .fill-gold::after,
+html[data-raid-perf="lite"] .cell.lethal { animation: none !important; }
+html[data-raid-perf="lite"] .raid-orb {
+  transform: none;
+  backface-visibility: visible;
+}
+html[data-raid-perf="lite"] .cell:not(.selected):not(.lethal) {
+  box-shadow: none;
+}
+html[data-raid-perf="lite"] .cell.lethal,
+html[data-raid-perf="lite"] .cell.lethal::after,
+html[data-raid-perf="lite"] .hud-xp-crystal svg,
+html[data-raid-perf="lite"] .hud-shield-icon,
+html[data-raid-perf="lite"] .hud-weapon-img,
+html[data-raid-perf="lite"] .hud-trophy-btn,
+html[data-raid-perf="lite"] .hud-skill-btn,
+html[data-raid-perf="lite"] .hud-mech-img,
+html[data-raid-perf="lite"] .mech-portrait img,
+html[data-raid-perf="lite"] .mech-detail-portrait img,
+html[data-raid-perf="lite"] .mech-garage-hero .mech-detail-portrait img,
+html[data-raid-perf="lite"] .mech-garage-icon-art,
+html[data-raid-perf="lite"] .mech-cockpit-art,
+html[data-raid-perf="lite"] .mech-cockpit-head,
+html[data-raid-perf="lite"] .picker-tool-icon,
+html[data-raid-perf="lite"] .region-emblem-launch {
+  filter: none !important;
+}
 
 /* Anti-overheating idle pause: after 12s of no touch/key input, pause looping
    decorative animations so mobile WebView GPU/CPU cools down to 0%. Resumes
@@ -7264,6 +7301,7 @@ html.android-app .potion-bubble,
 html.android-app .hud-tube-fill::after,
 html.android-app .hud-aura-ring,
 html.android-app .hud-mech-img,
+html.android-app .hud-xp-crystal svg,
 html.mobile-webview .orb-material,
 html.mobile-webview .orb-material::before,
 html.mobile-webview .orb-fog-wisp,
@@ -7275,8 +7313,33 @@ html.mobile-webview .potion-sparkle,
 html.mobile-webview .potion-bubble,
 html.mobile-webview .hud-tube-fill::after,
 html.mobile-webview .hud-aura-ring,
-html.mobile-webview .hud-mech-img {
+html.mobile-webview .hud-mech-img,
+html.mobile-webview .hud-xp-crystal svg {
   animation: none !important;
+}
+@keyframes lethalPulseMobile {
+  from { opacity: 0.9; }
+  to { opacity: 1; }
+}
+html.android-app .cell.lethal,
+html.mobile-webview .cell.lethal {
+  animation-name: lethalPulseMobile;
+}
+html.android-app .cell.lethal::after,
+html.mobile-webview .cell.lethal::after,
+html.android-app .hud-xp-crystal svg,
+html.mobile-webview .hud-xp-crystal svg,
+html.android-app .hud-shield-icon,
+html.mobile-webview .hud-shield-icon,
+html.android-app .hud-weapon-img,
+html.mobile-webview .hud-weapon-img,
+html.android-app .hud-trophy-btn,
+html.mobile-webview .hud-trophy-btn,
+html.android-app .hud-skill-btn,
+html.mobile-webview .hud-skill-btn,
+html.android-app .hud-mech-img,
+html.mobile-webview .hud-mech-img {
+  filter: none;
 }
 html.android-app .orb-fog-wisp,
 html.mobile-webview .orb-fog-wisp {
@@ -7331,6 +7394,11 @@ html.mobile-webview .raid-orb {
   transform: translateZ(0);
   backface-visibility: hidden;
   contain: layout style;
+}
+html.android-app[data-raid-perf="lite"] .raid-orb,
+html.mobile-webview[data-raid-perf="lite"] .raid-orb {
+  transform: none;
+  backface-visibility: visible;
 }
 
 /* --- #82: Story & Lore UI (Garage Comms, Intro, Stasis Capsule, Ship Log) --- */
