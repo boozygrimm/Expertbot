@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "251015e2fdee",
+  "build_id": "d0f15397d29d",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "2c04704e51b4d559d0d1df3568909a8ceae903dce08c20283f119b25b110e117",
-    "size": 1922448
+    "sha256": "0e02c5e977bc3f334fb7b096e6eac4d1b8e75af487bf274e2a5ce99df06a4a61",
+    "size": 1489323
   },
   "files": [
     {
@@ -874,6 +874,11 @@
       "size": 19062
     },
     {
+      "path": "miniapp_preview/assets/orb_fog_mask.webp",
+      "sha256": "328aa9bafa02db9b066314e87da368d1c616719d908090dde8a26e12fa9f773d",
+      "size": 11180
+    },
+    {
       "path": "miniapp_preview/assets/ornaments/air_chime.webp",
       "sha256": "8131eec232e0adab1ce2933c7c8b92c66d32f4aa5a503c38775d2cbaabbf8f9a",
       "size": 8718
@@ -1172,6 +1177,36 @@
       "path": "miniapp_preview/assets/raid_trophy.webp",
       "sha256": "a99bd59e69221d62ddd9b349b4a4d5b554eb627a638d411e895b5bcf4b2be8e4",
       "size": 25540
+    },
+    {
+      "path": "miniapp_preview/assets/raid_weapon_0.webp",
+      "sha256": "b7316e0ec2eff567a6620e4961bb4b54c4d9d7584fee9686e32e4cc028ad1a3c",
+      "size": 9408
+    },
+    {
+      "path": "miniapp_preview/assets/raid_weapon_1.webp",
+      "sha256": "41cfd1497ddc6cc82d6ce51fbef805d8348278dd9b8f45ce014c3df23f65d203",
+      "size": 11110
+    },
+    {
+      "path": "miniapp_preview/assets/raid_weapon_2.webp",
+      "sha256": "381d0597c933e99c684e8c499566a45fbef859517bf23adaf9871efc326490aa",
+      "size": 12022
+    },
+    {
+      "path": "miniapp_preview/assets/raid_weapon_3.webp",
+      "sha256": "3146704dac489cde583d372178b239142237456c52c9dc993af1539763755c29",
+      "size": 10702
+    },
+    {
+      "path": "miniapp_preview/assets/raid_weapon_4.webp",
+      "sha256": "7942d579137780bb00b2ca305c3afe52beb49d203af84798580c039cfced188c",
+      "size": 11716
+    },
+    {
+      "path": "miniapp_preview/assets/raid_weapon_5.webp",
+      "sha256": "b62d52f0505373eb149d50e58a487a96eac15c07f140cf46b2e071cd6f9c6ff1",
+      "size": 9666
     },
     {
       "path": "miniapp_preview/assets/sborshield.mp3",
