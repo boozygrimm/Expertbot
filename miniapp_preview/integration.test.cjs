@@ -6670,12 +6670,25 @@ test('magitech release #99: strange artifact -> ask Old Man -> next Garage surpr
     assert.equal(Object.keys(b.dom.window.RAID_ORNAMENT_ART || {}).length, 20);
     assert.match(doc.querySelector('#garage-tree-overlay .tree-ornament-node image')?.getAttribute('href') || '', /ornaments\/fire_\w+\.webp/);
 
-    // 5. Loot second ornament (from air region) + 8-tile chain -> Day 1 quest unlocks trail_frost_mist
+    // 5. Loot second ornament (from air region) + 9-tile chain -> Day 1 quest unlocks trail_frost_mist & lights progressive hangar garlands
     b.raid.onSeasonalSpecialKill({ region: 'air', isBoss: true, rng: () => 0.01 });
     b.raid.onSeasonalChainResolved(9);
     const evNow = b.raid.readSeasonalState().events['2026_new_year'];
     assert.ok(evNow.items.length >= 2);
     assert.equal(evNow.stats.maxChain, 9);
+    assert.equal(evNow.stats.chains5Plus, 1);
+    assert.equal(evNow.stats.tilesCleared, 9);
+    const gStatus = b.raid.getGarlandZoneStatus(evNow);
+    assert.equal(gStatus.totalZones, 6);
+    assert.equal(gStatus.litZones, 2, '9-tile chain fully ignites tree_spiral (6+) and lower_catwalks (8+)');
+    assert.ok(gStatus.zones.find(z => z.id === 'upper_cables').litBulbs > 0, '9-tile chain partially lights upper_cables (9/10)');
+    assert.ok(doc.querySelectorAll('#garage-tree-overlay .hangar-garland-zone.is-lit').length >= 1, 'lit hangar garland zone renders in Garage SVG');
+    assert.ok(doc.querySelector('#garage-tree-overlay .tree-ornament-art'), 'swaying ornament art renders inside tree SVG');
+
+    // Completing 12-tile chain + 10 chains of 5+ + 120 tiles ignites all 6 hangar garland zones
+    for (let k = 0; k < 10; k++) b.raid.onSeasonalChainResolved(12);
+    const evFull = b.raid.readSeasonalState().events['2026_new_year'];
+    assert.equal(b.raid.getGarlandZoneStatus(evFull).litZones, 6, 'all 6 hangar garland zones ignite once combat mastery goals are met');
 
     const claim1 = b.raid.claimSeasonalDayQuest(1);
     assert.equal(claim1.ok, true);
@@ -6689,9 +6702,13 @@ test('magitech release #99: strange artifact -> ask Old Man -> next Garage surpr
     assert.equal(b.raid.toggleFavoriteFortune(cracked.quote.id), true);
     assert.ok(b.raid.readSeasonalState().fortunes.favorites.includes(cracked.quote.id));
 
-    // 7. Tree modal opens cleanly and toggle hides/restores Hangar tree
+    // 7. Tree modal opens cleanly (with garland illumination strip & quests section) and toggle hides/restores Hangar tree
     b.raid.openSeasonalTreeModal('tree');
     assert.equal(b.raid.isSeasonalModalOpen(), true);
+    assert.ok(doc.querySelector('#tree-open-garlands-btn'), 'Tree tab shows hangar garland illumination strip');
+    b.raid.openSeasonalTreeModal('quests');
+    assert.equal(doc.querySelectorAll('.seasonal-garland-section .seasonal-quest-card.is-garland').length, 6, 'Quests tab renders all 6 progressive hangar garland quests');
+    b.raid.openSeasonalTreeModal('tree');
     assert.equal(b.raid.setKeepTreeInGarage(false), false);
     assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'off');
     assert.equal(b.raid.setKeepTreeInGarage(true), true);

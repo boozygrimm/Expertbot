@@ -8762,15 +8762,49 @@ html[data-raid-tree="active"] .class-picker:not(.region-mode-open) {
   0%, 100% { opacity: 0.35; }
   50% { opacity: 0.96; }
 }
+@keyframes tree-bulb-glow {
+  0%, 100% { opacity: 0.68; }
+  50% { opacity: 1; }
+}
 @keyframes tree-crown-pulse {
   0%, 100% { opacity: 0.78; transform: scale(0.96); }
   50% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes tree-ornament-sway {
+  0%, 100% { transform: rotate(-3.2deg); }
+  50% { transform: rotate(3.2deg); }
+}
+.hangar-wire {
+  fill: none;
+  stroke: #7c9ea6;
+  stroke-width: 0.14;
+  stroke-opacity: 0.22;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hangar-wire.is-partial {
+  stroke: #e2c278;
+  stroke-opacity: 0.34;
+}
+.hangar-wire.is-lit {
+  stroke: #ffd98a;
+  stroke-width: 0.17;
+  stroke-opacity: 0.48;
 }
 .tree-garland-dot {
   animation: tree-garland-twinkle 2.6s ease-in-out infinite;
 }
 .tree-garland-dot.is-bright {
   animation-duration: 1.7s;
+}
+.tree-garland-bulb.is-unlit {
+  opacity: 0.18;
+}
+.tree-garland-bulb.is-lit {
+  animation: tree-bulb-glow 2.5s ease-in-out infinite;
+}
+.tree-garland-bulb.is-lit.is-bright {
+  animation-duration: 1.85s;
 }
 .tree-crown-star {
   transform-box: fill-box;
@@ -8780,9 +8814,24 @@ html[data-raid-tree="active"] .class-picker:not(.region-mode-open) {
 .tree-ornament-node.is-interactive {
   cursor: pointer;
 }
+.tree-ornament-art {
+  transform-box: fill-box;
+  transform-origin: 50% 8%;
+  animation: tree-ornament-sway 4.2s ease-in-out infinite;
+}
 html[data-raid-animations="off"] .tree-garland-dot,
+html[data-raid-animations="off"] .tree-garland-bulb,
+html[data-raid-animations="off"] .tree-ornament-art,
 html[data-raid-animations="off"] .tree-crown-star {
   animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tree-garland-dot,
+  .tree-garland-bulb,
+  .tree-ornament-art,
+  .tree-crown-star {
+    animation: none !important;
+  }
 }
 .garage-seasonal-banner {
   margin: 0 0 8px;
@@ -9152,6 +9201,105 @@ html[data-raid-animations="off"] .tree-crown-star {
   font-size: 11.5px;
   line-height: 1.38;
   color: #a9c7be;
+}
+.tree-garland-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 214, 102, 0.28);
+  background: rgba(24, 44, 48, 0.72);
+  color: #f4e6be;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.tree-garland-strip.is-all-lit {
+  border-color: rgba(255, 214, 102, 0.75);
+  background: linear-gradient(135deg, rgba(72, 54, 18, 0.56), rgba(20, 44, 42, 0.8));
+  color: #fff2be;
+}
+.tgs-lamps {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+.tg-lamp {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(154, 184, 188, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.tg-lamp.is-partial {
+  background: #6ee7ff;
+  border-color: #c9f7ff;
+  box-shadow: 0 0 6px rgba(110, 231, 255, 0.55);
+}
+.tg-lamp.is-lit {
+  background: #ffd54f;
+  border-color: #fff6c2;
+  box-shadow: 0 0 8px rgba(255, 213, 79, 0.78);
+}
+.seasonal-garland-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 214, 102, 0.28);
+  background: rgba(14, 34, 40, 0.62);
+}
+.sgs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: #ffe39e;
+}
+.sgs-count {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 213, 79, 0.16);
+  color: #ffe39e;
+}
+.seasonal-quest-card.is-garland.is-lit {
+  border-color: rgba(255, 214, 102, 0.72);
+  background: rgba(84, 62, 18, 0.28);
+}
+.seasonal-quest-card.is-garland.is-partial {
+  border-color: rgba(110, 231, 255, 0.38);
+  background: rgba(20, 56, 68, 0.34);
+}
+.sq-day.is-garland-tag {
+  background: rgba(255, 213, 79, 0.14);
+  color: #ffe082;
+}
+.sq-bar.is-garland-bar > span {
+  background: linear-gradient(90deg, #69f0ae, #6ee7ff, #ffd54f);
+}
+.sq-garland-state {
+  color: #93afa6;
+  font-weight: 600;
+}
+.sq-garland-state.is-partial {
+  color: #8beaff;
+}
+.sq-garland-state.is-lit {
+  color: #ffe082;
+}
+.sq-garland-bulbs {
+  color: #c2dad2;
+  font-size: 11px;
 }
 .seasonal-quest-list {
   display: flex;

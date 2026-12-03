@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#091c1c">
-<meta name="raid-build" content="778f4c48f8e0">
+<meta name="raid-build" content="1f7f55d5a47d">
 <title>RAID · Магия стали</title>
 <style>
 /* RAID standalone visual fork. Classical flow first; independent skin below. */
@@ -894,15 +894,15 @@ html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
   --gold: #dfc38d; --gold-2: #a78e5c; --amber: #c9a665;
   --teal: #83ddc2; --ink: #edf0dc; --muted: #9baea5; --line: #344e47;
   --raid-accent: #8cdbc1;
-  --raid-scene-earth: url('miniapp_preview/assets/raid_magitech_earth.webp?v=778f4c48f8e0');
-  --raid-scene-fire: url('miniapp_preview/assets/raid_magitech_fire.webp?v=778f4c48f8e0');
-  --raid-scene-air: url('miniapp_preview/assets/raid_magitech_air.webp?v=778f4c48f8e0');
-  --raid-scene-water: url('miniapp_preview/assets/raid_magitech_water.webp?v=778f4c48f8e0');
-  --raid-garage-background: url('miniapp_preview/assets/mech_garage_bg.webp?v=778f4c48f8e0');
-  --raid-garage-tree-background: url('miniapp_preview/assets/mech_garage_tree_bg.webp?v=778f4c48f8e0');
-  --raid-launch-texture: url('miniapp_preview/assets/raid_launch_texture.webp?v=778f4c48f8e0');
-  --raid-round-button-texture: url('miniapp_preview/assets/raid_round_button_texture.webp?v=778f4c48f8e0');
-  --raid-continue-texture: url('miniapp_preview/assets/raid_continue_texture.webp?v=778f4c48f8e0');
+  --raid-scene-earth: url('miniapp_preview/assets/raid_magitech_earth.webp?v=1f7f55d5a47d');
+  --raid-scene-fire: url('miniapp_preview/assets/raid_magitech_fire.webp?v=1f7f55d5a47d');
+  --raid-scene-air: url('miniapp_preview/assets/raid_magitech_air.webp?v=1f7f55d5a47d');
+  --raid-scene-water: url('miniapp_preview/assets/raid_magitech_water.webp?v=1f7f55d5a47d');
+  --raid-garage-background: url('miniapp_preview/assets/mech_garage_bg.webp?v=1f7f55d5a47d');
+  --raid-garage-tree-background: url('miniapp_preview/assets/mech_garage_tree_bg.webp?v=1f7f55d5a47d');
+  --raid-launch-texture: url('miniapp_preview/assets/raid_launch_texture.webp?v=1f7f55d5a47d');
+  --raid-round-button-texture: url('miniapp_preview/assets/raid_round_button_texture.webp?v=1f7f55d5a47d');
+  --raid-continue-texture: url('miniapp_preview/assets/raid_continue_texture.webp?v=1f7f55d5a47d');
   --raid-scene: var(--raid-scene-earth);
   --raid-view-height: var(--raid-tg-visible-height, 100dvh);
 }
@@ -8771,15 +8771,49 @@ html[data-raid-tree="active"] .class-picker:not(.region-mode-open) {
   0%, 100% { opacity: 0.35; }
   50% { opacity: 0.96; }
 }
+@keyframes tree-bulb-glow {
+  0%, 100% { opacity: 0.68; }
+  50% { opacity: 1; }
+}
 @keyframes tree-crown-pulse {
   0%, 100% { opacity: 0.78; transform: scale(0.96); }
   50% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes tree-ornament-sway {
+  0%, 100% { transform: rotate(-3.2deg); }
+  50% { transform: rotate(3.2deg); }
+}
+.hangar-wire {
+  fill: none;
+  stroke: #7c9ea6;
+  stroke-width: 0.14;
+  stroke-opacity: 0.22;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hangar-wire.is-partial {
+  stroke: #e2c278;
+  stroke-opacity: 0.34;
+}
+.hangar-wire.is-lit {
+  stroke: #ffd98a;
+  stroke-width: 0.17;
+  stroke-opacity: 0.48;
 }
 .tree-garland-dot {
   animation: tree-garland-twinkle 2.6s ease-in-out infinite;
 }
 .tree-garland-dot.is-bright {
   animation-duration: 1.7s;
+}
+.tree-garland-bulb.is-unlit {
+  opacity: 0.18;
+}
+.tree-garland-bulb.is-lit {
+  animation: tree-bulb-glow 2.5s ease-in-out infinite;
+}
+.tree-garland-bulb.is-lit.is-bright {
+  animation-duration: 1.85s;
 }
 .tree-crown-star {
   transform-box: fill-box;
@@ -8789,9 +8823,24 @@ html[data-raid-tree="active"] .class-picker:not(.region-mode-open) {
 .tree-ornament-node.is-interactive {
   cursor: pointer;
 }
+.tree-ornament-art {
+  transform-box: fill-box;
+  transform-origin: 50% 8%;
+  animation: tree-ornament-sway 4.2s ease-in-out infinite;
+}
 html[data-raid-animations="off"] .tree-garland-dot,
+html[data-raid-animations="off"] .tree-garland-bulb,
+html[data-raid-animations="off"] .tree-ornament-art,
 html[data-raid-animations="off"] .tree-crown-star {
   animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tree-garland-dot,
+  .tree-garland-bulb,
+  .tree-ornament-art,
+  .tree-crown-star {
+    animation: none !important;
+  }
 }
 .garage-seasonal-banner {
   margin: 0 0 8px;
@@ -9162,6 +9211,105 @@ html[data-raid-animations="off"] .tree-crown-star {
   line-height: 1.38;
   color: #a9c7be;
 }
+.tree-garland-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 214, 102, 0.28);
+  background: rgba(24, 44, 48, 0.72);
+  color: #f4e6be;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+.tree-garland-strip.is-all-lit {
+  border-color: rgba(255, 214, 102, 0.75);
+  background: linear-gradient(135deg, rgba(72, 54, 18, 0.56), rgba(20, 44, 42, 0.8));
+  color: #fff2be;
+}
+.tgs-lamps {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+}
+.tg-lamp {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(154, 184, 188, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.tg-lamp.is-partial {
+  background: #6ee7ff;
+  border-color: #c9f7ff;
+  box-shadow: 0 0 6px rgba(110, 231, 255, 0.55);
+}
+.tg-lamp.is-lit {
+  background: #ffd54f;
+  border-color: #fff6c2;
+  box-shadow: 0 0 8px rgba(255, 213, 79, 0.78);
+}
+.seasonal-garland-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 214, 102, 0.28);
+  background: rgba(14, 34, 40, 0.62);
+}
+.sgs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: #ffe39e;
+}
+.sgs-count {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 213, 79, 0.16);
+  color: #ffe39e;
+}
+.seasonal-quest-card.is-garland.is-lit {
+  border-color: rgba(255, 214, 102, 0.72);
+  background: rgba(84, 62, 18, 0.28);
+}
+.seasonal-quest-card.is-garland.is-partial {
+  border-color: rgba(110, 231, 255, 0.38);
+  background: rgba(20, 56, 68, 0.34);
+}
+.sq-day.is-garland-tag {
+  background: rgba(255, 213, 79, 0.14);
+  color: #ffe082;
+}
+.sq-bar.is-garland-bar > span {
+  background: linear-gradient(90deg, #69f0ae, #6ee7ff, #ffd54f);
+}
+.sq-garland-state {
+  color: #93afa6;
+  font-weight: 600;
+}
+.sq-garland-state.is-partial {
+  color: #8beaff;
+}
+.sq-garland-state.is-lit {
+  color: #ffe082;
+}
+.sq-garland-bulbs {
+  color: #c2dad2;
+  font-size: 11px;
+}
 .seasonal-quest-list {
   display: flex;
   flex-direction: column;
@@ -9400,19 +9548,19 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
 </style>
 </head>
 <body>
-<audio id="raid-intro-music" src="miniapp_preview/intro_music.mp3?v=778f4c48f8e0" preload="none" loop data-winter-src="miniapp_preview/assets/Christmas_theme.mp3?v=778f4c48f8e0" data-newyear-src="miniapp_preview/assets/NovyGod_bells.mp3?v=778f4c48f8e0" aria-hidden="true"></audio>
-<audio id="raid-sword-taken" src="miniapp_preview/assets/swordtaken.mp3?v=778f4c48f8e0" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-sword-blade" src="miniapp_preview/assets/swordblade.mp3?v=778f4c48f8e0" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-coin-taken" src="miniapp_preview/assets/cointaken.mp3?v=778f4c48f8e0" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-coin-drop" src="miniapp_preview/assets/coinsdrop.mp3?v=778f4c48f8e0" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-bottle-clink" src="miniapp_preview/assets/clinkbottle.mp3?v=778f4c48f8e0" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-bottle-open" src="miniapp_preview/assets/openbottle.mp3?v=778f4c48f8e0" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shield-first" src="miniapp_preview/assets/firstshield.mp3?v=778f4c48f8e0" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shield-collect" src="miniapp_preview/assets/sborshield.mp3?v=778f4c48f8e0" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-check" src="miniapp_preview/assets/check.mp3?v=778f4c48f8e0" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-shop-open" src="miniapp_preview/assets/shopopen.mp3?v=778f4c48f8e0" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-level-up" src="miniapp_preview/assets/levelup.mp3?v=778f4c48f8e0" preload="metadata" aria-hidden="true"></audio>
-<audio id="raid-upgrade" src="miniapp_preview/assets/upgrade.mp3?v=778f4c48f8e0" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-intro-music" src="miniapp_preview/intro_music.mp3?v=1f7f55d5a47d" preload="none" loop data-winter-src="miniapp_preview/assets/Christmas_theme.mp3?v=1f7f55d5a47d" data-newyear-src="miniapp_preview/assets/NovyGod_bells.mp3?v=1f7f55d5a47d" aria-hidden="true"></audio>
+<audio id="raid-sword-taken" src="miniapp_preview/assets/swordtaken.mp3?v=1f7f55d5a47d" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-sword-blade" src="miniapp_preview/assets/swordblade.mp3?v=1f7f55d5a47d" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-coin-taken" src="miniapp_preview/assets/cointaken.mp3?v=1f7f55d5a47d" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-coin-drop" src="miniapp_preview/assets/coinsdrop.mp3?v=1f7f55d5a47d" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-bottle-clink" src="miniapp_preview/assets/clinkbottle.mp3?v=1f7f55d5a47d" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-bottle-open" src="miniapp_preview/assets/openbottle.mp3?v=1f7f55d5a47d" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shield-first" src="miniapp_preview/assets/firstshield.mp3?v=1f7f55d5a47d" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shield-collect" src="miniapp_preview/assets/sborshield.mp3?v=1f7f55d5a47d" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-check" src="miniapp_preview/assets/check.mp3?v=1f7f55d5a47d" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-shop-open" src="miniapp_preview/assets/shopopen.mp3?v=1f7f55d5a47d" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-level-up" src="miniapp_preview/assets/levelup.mp3?v=1f7f55d5a47d" preload="metadata" aria-hidden="true"></audio>
+<audio id="raid-upgrade" src="miniapp_preview/assets/upgrade.mp3?v=1f7f55d5a47d" preload="metadata" aria-hidden="true"></audio>
 <!-- class picker (стартовый экран) -->
 <div class="class-picker show" id="class-picker" role="dialog" aria-modal="true" aria-label="Подготовка к рейду">
   <button class="raid-lang-toggle" id="raid-lang-toggle" type="button" data-lang="ru" aria-label="Язык: Русский. Переключить на EN" title="Язык: RU (нажми для смены)">
@@ -9448,7 +9596,7 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
     <div class="garage-tree-overlay" id="garage-tree-overlay" aria-hidden="true" hidden></div>
     <div class="raid-section-kicker"><span>01 / ПОДГОТОВКА</span><span>ОТКРЫТАЯ БЕТА · ОБЛАКО</span></div>
     <h3 class="picker-title" id="picker-title" tabindex="-1"><em>Гараж</em></h3>
-    <p class="build-label">Сборка 778f4c48f8e0</p>
+    <p class="build-label">Сборка 1f7f55d5a47d</p>
     <p class="telegram-status" id="picker-telegram-status" role="status" aria-live="polite" hidden></p>
     <p class="save-note" id="picker-profile-status" role="status" aria-live="polite" hidden></p>
     <p class="picker-hint">Мех задаёт специализацию, пары пассив/изъян и пул модулей. Пилот сохраняет особенность и смертного врага.</p>
@@ -9882,7 +10030,7 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
         <div class="menu-info-body">
           <p class="raid-theme-hint">Локация закреплена при старте — не меняется до конца этого рейда. Другое место выбирается в «Гараже» перед новым забегом.</p>
           <p class="raid-combat-note" data-raid-combat-note>Классический бой · локация задаёт атмосферу и облик врагов.</p>
-          <p class="build-label">Сборка 778f4c48f8e0</p>
+          <p class="build-label">Сборка 1f7f55d5a47d</p>
           <p class="telegram-status" id="menu-telegram-status" role="status" aria-live="polite" hidden></p>
           <p class="save-note" id="menu-profile-status" role="status" aria-live="polite" hidden></p>
           <p class="save-note" id="menu-save-status" role="status" aria-live="polite"></p>
@@ -9900,7 +10048,7 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
     <header class="updates-heading">
       <p class="raid-eyebrow">ДЛЯ ТЕСТЕРОВ</p>
       <h3 id="updates-title" tabindex="-1">Что нового в RAID</h3>
-      <p class="build-label" id="updates-build">Сборка 778f4c48f8e0</p>
+      <p class="build-label" id="updates-build">Сборка 1f7f55d5a47d</p>
     </header>
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
@@ -10257,7 +10405,7 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
       <li>Мех задаёт класс: специализацию, пары пассив/изъян, пул модулей и уникальное умение. Пилот задаёт особенность и смертного врага. Трофеи открывают мех или повышают его уровень до 10. Первая пара фиксирована, следующие — на уровнях меха 3/7/9; замены модулей — 2 × floor(уровень меха / 2), первый уникальный фиксирован. Независимый выбор пилота — с уровня меха 5: Наёмник всегда доступен, другие родные пилоты — при уровне меха-донора 5. Чужой уникальный модуль — от донора уровня 10. Авантюрист всегда с Наёмником, без пар и с общим открытым пулом.</li>
       <li>42 навыка и 31 особый тип врагов сохраняют свои уникальные механики. Под портретом показаны числа: атака · броня · HP; число сверху — отсчёт способности. Тап по особому врагу или боссу показывает текущие параметры и способности. Руна собирает обычных врагов внутри контура без проверки HP/защиты и не считает это прямыми убийствами.</li>
       <li>Свиток при покупке разово применяет навык, не занимая слот. Автосохранение запоминает каждый из трёх режимов отдельно: кнопка «Продолжить» восстанавливает локацию, доску, героя, предложения и отметки наград.</li>
-      <li>Запуск игры из бота — команда <code>/raid</code>, общий рейтинг игроков — <code>/raid_top</code>. «Закрыть Mini App» сохраняет текущий рейд, а не заканчивает его. Сборка 778f4c48f8e0.</li>
+      <li>Запуск игры из бота — команда <code>/raid</code>, общий рейтинг игроков — <code>/raid_top</code>. «Закрыть Mini App» сохраняет текущий рейд, а не заканчивает его. Сборка 1f7f55d5a47d.</li>
     </ul>
     </div>
     <button class="btn" id="help-close" type="button">Понятно</button>
@@ -10433,9 +10581,9 @@ html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .we
 
 <script>
 window.RAID_MONSTER_CATALOG = {"expected_types":[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],"ready_types":[2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32],"complete":true,"note":"All 31 unique special silhouettes (types 2-32) prepared in four elemental-v1 palettes; Lich32 now has its own portrait. Original crops, previous special artwork and mechanics preserved. Art catalogue coverage complete; not a claim of final visual acceptance or full original-game parity."};
-window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_spark.webp?v=778f4c48f8e0","fire_crab":"miniapp_preview/assets/monsters/fire_crab.webp?v=778f4c48f8e0","fire_demon":"miniapp_preview/assets/monsters/fire_demon.webp?v=778f4c48f8e0","fire_dragon":"miniapp_preview/assets/monsters/fire_dragon.webp?v=778f4c48f8e0","air_spirit":"miniapp_preview/assets/monsters/air_spirit.webp?v=778f4c48f8e0","air_storm":"miniapp_preview/assets/monsters/air_storm.webp?v=778f4c48f8e0","air_griffin":"miniapp_preview/assets/monsters/air_griffin.webp?v=778f4c48f8e0","air_dragon":"miniapp_preview/assets/monsters/air_dragon.webp?v=778f4c48f8e0","earth_golem":"miniapp_preview/assets/monsters/earth_golem.webp?v=778f4c48f8e0","earth_ent":"miniapp_preview/assets/monsters/earth_ent.webp?v=778f4c48f8e0","earth_worm":"miniapp_preview/assets/monsters/earth_worm.webp?v=778f4c48f8e0","earth_crystal":"miniapp_preview/assets/monsters/earth_crystal.webp?v=778f4c48f8e0","water_elemental":"miniapp_preview/assets/monsters/water_elemental.webp?v=778f4c48f8e0","water_octopus":"miniapp_preview/assets/monsters/water_octopus.webp?v=778f4c48f8e0","water_angler":"miniapp_preview/assets/monsters/water_angler.webp?v=778f4c48f8e0","water_dragon":"miniapp_preview/assets/monsters/water_dragon.webp?v=778f4c48f8e0","fire_special_02":"miniapp_preview/assets/monsters/fire_special_02.webp?v=778f4c48f8e0","air_special_02":"miniapp_preview/assets/monsters/air_special_02.webp?v=778f4c48f8e0","earth_special_02":"miniapp_preview/assets/monsters/earth_special_02.webp?v=778f4c48f8e0","water_special_02":"miniapp_preview/assets/monsters/water_special_02.webp?v=778f4c48f8e0","fire_special_03":"miniapp_preview/assets/monsters/fire_special_03.webp?v=778f4c48f8e0","air_special_03":"miniapp_preview/assets/monsters/air_special_03.webp?v=778f4c48f8e0","earth_special_03":"miniapp_preview/assets/monsters/earth_special_03.webp?v=778f4c48f8e0","water_special_03":"miniapp_preview/assets/monsters/water_special_03.webp?v=778f4c48f8e0","fire_special_04":"miniapp_preview/assets/monsters/fire_special_04.webp?v=778f4c48f8e0","air_special_04":"miniapp_preview/assets/monsters/air_special_04.webp?v=778f4c48f8e0","earth_special_04":"miniapp_preview/assets/monsters/earth_special_04.webp?v=778f4c48f8e0","water_special_04":"miniapp_preview/assets/monsters/water_special_04.webp?v=778f4c48f8e0","fire_special_05":"miniapp_preview/assets/monsters/fire_special_05.webp?v=778f4c48f8e0","air_special_05":"miniapp_preview/assets/monsters/air_special_05.webp?v=778f4c48f8e0","earth_special_05":"miniapp_preview/assets/monsters/earth_special_05.webp?v=778f4c48f8e0","water_special_05":"miniapp_preview/assets/monsters/water_special_05.webp?v=778f4c48f8e0","fire_special_06":"miniapp_preview/assets/monsters/fire_special_06.webp?v=778f4c48f8e0","air_special_06":"miniapp_preview/assets/monsters/air_special_06.webp?v=778f4c48f8e0","earth_special_06":"miniapp_preview/assets/monsters/earth_special_06.webp?v=778f4c48f8e0","water_special_06":"miniapp_preview/assets/monsters/water_special_06.webp?v=778f4c48f8e0","fire_special_07":"miniapp_preview/assets/monsters/fire_special_07.webp?v=778f4c48f8e0","air_special_07":"miniapp_preview/assets/monsters/air_special_07.webp?v=778f4c48f8e0","earth_special_07":"miniapp_preview/assets/monsters/earth_special_07.webp?v=778f4c48f8e0","water_special_07":"miniapp_preview/assets/monsters/water_special_07.webp?v=778f4c48f8e0","fire_special_08":"miniapp_preview/assets/monsters/fire_special_08.webp?v=778f4c48f8e0","air_special_08":"miniapp_preview/assets/monsters/air_special_08.webp?v=778f4c48f8e0","earth_special_08":"miniapp_preview/assets/monsters/earth_special_08.webp?v=778f4c48f8e0","water_special_08":"miniapp_preview/assets/monsters/water_special_08.webp?v=778f4c48f8e0","fire_special_09":"miniapp_preview/assets/monsters/fire_special_09.webp?v=778f4c48f8e0","air_special_09":"miniapp_preview/assets/monsters/air_special_09.webp?v=778f4c48f8e0","earth_special_09":"miniapp_preview/assets/monsters/earth_special_09.webp?v=778f4c48f8e0","water_special_09":"miniapp_preview/assets/monsters/water_special_09.webp?v=778f4c48f8e0","fire_special_10":"miniapp_preview/assets/monsters/fire_special_10.webp?v=778f4c48f8e0","air_special_10":"miniapp_preview/assets/monsters/air_special_10.webp?v=778f4c48f8e0","earth_special_10":"miniapp_preview/assets/monsters/earth_special_10.webp?v=778f4c48f8e0","water_special_10":"miniapp_preview/assets/monsters/water_special_10.webp?v=778f4c48f8e0","fire_special_11":"miniapp_preview/assets/monsters/fire_special_11.webp?v=778f4c48f8e0","air_special_11":"miniapp_preview/assets/monsters/air_special_11.webp?v=778f4c48f8e0","earth_special_11":"miniapp_preview/assets/monsters/earth_special_11.webp?v=778f4c48f8e0","water_special_11":"miniapp_preview/assets/monsters/water_special_11.webp?v=778f4c48f8e0","fire_special_12":"miniapp_preview/assets/monsters/fire_special_12.webp?v=778f4c48f8e0","air_special_12":"miniapp_preview/assets/monsters/air_special_12.webp?v=778f4c48f8e0","earth_special_12":"miniapp_preview/assets/monsters/earth_special_12.webp?v=778f4c48f8e0","water_special_12":"miniapp_preview/assets/monsters/water_special_12.webp?v=778f4c48f8e0","fire_special_13":"miniapp_preview/assets/monsters/fire_special_13.webp?v=778f4c48f8e0","air_special_13":"miniapp_preview/assets/monsters/air_special_13.webp?v=778f4c48f8e0","earth_special_13":"miniapp_preview/assets/monsters/earth_special_13.webp?v=778f4c48f8e0","water_special_13":"miniapp_preview/assets/monsters/water_special_13.webp?v=778f4c48f8e0","fire_special_14":"miniapp_preview/assets/monsters/fire_special_14.webp?v=778f4c48f8e0","air_special_14":"miniapp_preview/assets/monsters/air_special_14.webp?v=778f4c48f8e0","earth_special_14":"miniapp_preview/assets/monsters/earth_special_14.webp?v=778f4c48f8e0","water_special_14":"miniapp_preview/assets/monsters/water_special_14.webp?v=778f4c48f8e0","fire_special_15":"miniapp_preview/assets/monsters/fire_special_15.webp?v=778f4c48f8e0","air_special_15":"miniapp_preview/assets/monsters/air_special_15.webp?v=778f4c48f8e0","earth_special_15":"miniapp_preview/assets/monsters/earth_special_15.webp?v=778f4c48f8e0","water_special_15":"miniapp_preview/assets/monsters/water_special_15.webp?v=778f4c48f8e0","fire_special_16":"miniapp_preview/assets/monsters/fire_special_16.webp?v=778f4c48f8e0","air_special_16":"miniapp_preview/assets/monsters/air_special_16.webp?v=778f4c48f8e0","earth_special_16":"miniapp_preview/assets/monsters/earth_special_16.webp?v=778f4c48f8e0","water_special_16":"miniapp_preview/assets/monsters/water_special_16.webp?v=778f4c48f8e0","fire_special_17":"miniapp_preview/assets/monsters/fire_special_17.webp?v=778f4c48f8e0","air_special_17":"miniapp_preview/assets/monsters/air_special_17.webp?v=778f4c48f8e0","earth_special_17":"miniapp_preview/assets/monsters/earth_special_17.webp?v=778f4c48f8e0","water_special_17":"miniapp_preview/assets/monsters/water_special_17.webp?v=778f4c48f8e0","fire_special_18":"miniapp_preview/assets/monsters/fire_special_18.webp?v=778f4c48f8e0","air_special_18":"miniapp_preview/assets/monsters/air_special_18.webp?v=778f4c48f8e0","earth_special_18":"miniapp_preview/assets/monsters/earth_special_18.webp?v=778f4c48f8e0","water_special_18":"miniapp_preview/assets/monsters/water_special_18.webp?v=778f4c48f8e0","fire_special_19":"miniapp_preview/assets/monsters/fire_special_19.webp?v=778f4c48f8e0","air_special_19":"miniapp_preview/assets/monsters/air_special_19.webp?v=778f4c48f8e0","earth_special_19":"miniapp_preview/assets/monsters/earth_special_19.webp?v=778f4c48f8e0","water_special_19":"miniapp_preview/assets/monsters/water_special_19.webp?v=778f4c48f8e0","fire_special_20":"miniapp_preview/assets/monsters/fire_special_20.webp?v=778f4c48f8e0","air_special_20":"miniapp_preview/assets/monsters/air_special_20.webp?v=778f4c48f8e0","earth_special_20":"miniapp_preview/assets/monsters/earth_special_20.webp?v=778f4c48f8e0","water_special_20":"miniapp_preview/assets/monsters/water_special_20.webp?v=778f4c48f8e0","fire_special_21":"miniapp_preview/assets/monsters/fire_special_21.webp?v=778f4c48f8e0","air_special_21":"miniapp_preview/assets/monsters/air_special_21.webp?v=778f4c48f8e0","earth_special_21":"miniapp_preview/assets/monsters/earth_special_21.webp?v=778f4c48f8e0","water_special_21":"miniapp_preview/assets/monsters/water_special_21.webp?v=778f4c48f8e0","fire_special_22":"miniapp_preview/assets/monsters/fire_special_22.webp?v=778f4c48f8e0","air_special_22":"miniapp_preview/assets/monsters/air_special_22.webp?v=778f4c48f8e0","earth_special_22":"miniapp_preview/assets/monsters/earth_special_22.webp?v=778f4c48f8e0","water_special_22":"miniapp_preview/assets/monsters/water_special_22.webp?v=778f4c48f8e0","fire_special_23":"miniapp_preview/assets/monsters/fire_special_23.webp?v=778f4c48f8e0","air_special_23":"miniapp_preview/assets/monsters/air_special_23.webp?v=778f4c48f8e0","earth_special_23":"miniapp_preview/assets/monsters/earth_special_23.webp?v=778f4c48f8e0","water_special_23":"miniapp_preview/assets/monsters/water_special_23.webp?v=778f4c48f8e0","fire_special_24":"miniapp_preview/assets/monsters/fire_special_24.webp?v=778f4c48f8e0","air_special_24":"miniapp_preview/assets/monsters/air_special_24.webp?v=778f4c48f8e0","earth_special_24":"miniapp_preview/assets/monsters/earth_special_24.webp?v=778f4c48f8e0","water_special_24":"miniapp_preview/assets/monsters/water_special_24.webp?v=778f4c48f8e0","fire_special_25":"miniapp_preview/assets/monsters/fire_special_25.webp?v=778f4c48f8e0","air_special_25":"miniapp_preview/assets/monsters/air_special_25.webp?v=778f4c48f8e0","earth_special_25":"miniapp_preview/assets/monsters/earth_special_25.webp?v=778f4c48f8e0","water_special_25":"miniapp_preview/assets/monsters/water_special_25.webp?v=778f4c48f8e0","fire_special_26":"miniapp_preview/assets/monsters/fire_special_26.webp?v=778f4c48f8e0","air_special_26":"miniapp_preview/assets/monsters/air_special_26.webp?v=778f4c48f8e0","earth_special_26":"miniapp_preview/assets/monsters/earth_special_26.webp?v=778f4c48f8e0","water_special_26":"miniapp_preview/assets/monsters/water_special_26.webp?v=778f4c48f8e0","fire_special_27":"miniapp_preview/assets/monsters/fire_special_27.webp?v=778f4c48f8e0","air_special_27":"miniapp_preview/assets/monsters/air_special_27.webp?v=778f4c48f8e0","earth_special_27":"miniapp_preview/assets/monsters/earth_special_27.webp?v=778f4c48f8e0","water_special_27":"miniapp_preview/assets/monsters/water_special_27.webp?v=778f4c48f8e0","fire_special_28":"miniapp_preview/assets/monsters/fire_special_28.webp?v=778f4c48f8e0","air_special_28":"miniapp_preview/assets/monsters/air_special_28.webp?v=778f4c48f8e0","earth_special_28":"miniapp_preview/assets/monsters/earth_special_28.webp?v=778f4c48f8e0","water_special_28":"miniapp_preview/assets/monsters/water_special_28.webp?v=778f4c48f8e0","fire_special_29":"miniapp_preview/assets/monsters/fire_special_29.webp?v=778f4c48f8e0","air_special_29":"miniapp_preview/assets/monsters/air_special_29.webp?v=778f4c48f8e0","earth_special_29":"miniapp_preview/assets/monsters/earth_special_29.webp?v=778f4c48f8e0","water_special_29":"miniapp_preview/assets/monsters/water_special_29.webp?v=778f4c48f8e0","fire_special_30":"miniapp_preview/assets/monsters/fire_special_30.webp?v=778f4c48f8e0","air_special_30":"miniapp_preview/assets/monsters/air_special_30.webp?v=778f4c48f8e0","earth_special_30":"miniapp_preview/assets/monsters/earth_special_30.webp?v=778f4c48f8e0","water_special_30":"miniapp_preview/assets/monsters/water_special_30.webp?v=778f4c48f8e0","fire_special_31":"miniapp_preview/assets/monsters/fire_special_31.webp?v=778f4c48f8e0","air_special_31":"miniapp_preview/assets/monsters/air_special_31.webp?v=778f4c48f8e0","earth_special_31":"miniapp_preview/assets/monsters/earth_special_31.webp?v=778f4c48f8e0","water_special_31":"miniapp_preview/assets/monsters/water_special_31.webp?v=778f4c48f8e0","fire_special_32":"miniapp_preview/assets/monsters/fire_special_32.webp?v=778f4c48f8e0","air_special_32":"miniapp_preview/assets/monsters/air_special_32.webp?v=778f4c48f8e0","earth_special_32":"miniapp_preview/assets/monsters/earth_special_32.webp?v=778f4c48f8e0","water_special_32":"miniapp_preview/assets/monsters/water_special_32.webp?v=778f4c48f8e0"};
-window.RAID_ORNAMENT_ART = {"fire_orb":"miniapp_preview/assets/ornaments/fire_orb.webp?v=778f4c48f8e0","fire_lantern":"miniapp_preview/assets/ornaments/fire_lantern.webp?v=778f4c48f8e0","fire_ember":"miniapp_preview/assets/ornaments/fire_ember.webp?v=778f4c48f8e0","fire_anvil":"miniapp_preview/assets/ornaments/fire_anvil.webp?v=778f4c48f8e0","fire_heart":"miniapp_preview/assets/ornaments/fire_heart.webp?v=778f4c48f8e0","air_crystal":"miniapp_preview/assets/ornaments/air_crystal.webp?v=778f4c48f8e0","air_icicle":"miniapp_preview/assets/ornaments/air_icicle.webp?v=778f4c48f8e0","air_chime":"miniapp_preview/assets/ornaments/air_chime.webp?v=778f4c48f8e0","air_spark":"miniapp_preview/assets/ornaments/air_spark.webp?v=778f4c48f8e0","air_feather":"miniapp_preview/assets/ornaments/air_feather.webp?v=778f4c48f8e0","earth_cone":"miniapp_preview/assets/ornaments/earth_cone.webp?v=778f4c48f8e0","earth_lantern":"miniapp_preview/assets/ornaments/earth_lantern.webp?v=778f4c48f8e0","earth_acorn":"miniapp_preview/assets/ornaments/earth_acorn.webp?v=778f4c48f8e0","earth_leaf":"miniapp_preview/assets/ornaments/earth_leaf.webp?v=778f4c48f8e0","earth_owl":"miniapp_preview/assets/ornaments/earth_owl.webp?v=778f4c48f8e0","water_pearl":"miniapp_preview/assets/ornaments/water_pearl.webp?v=778f4c48f8e0","water_star":"miniapp_preview/assets/ornaments/water_star.webp?v=778f4c48f8e0","water_coral":"miniapp_preview/assets/ornaments/water_coral.webp?v=778f4c48f8e0","water_shell":"miniapp_preview/assets/ornaments/water_shell.webp?v=778f4c48f8e0","water_angler":"miniapp_preview/assets/ornaments/water_angler.webp?v=778f4c48f8e0"};
-window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v=778f4c48f8e0";
+window.RAID_MONSTER_ART = {"fire_spark":"miniapp_preview/assets/monsters/fire_spark.webp?v=1f7f55d5a47d","fire_crab":"miniapp_preview/assets/monsters/fire_crab.webp?v=1f7f55d5a47d","fire_demon":"miniapp_preview/assets/monsters/fire_demon.webp?v=1f7f55d5a47d","fire_dragon":"miniapp_preview/assets/monsters/fire_dragon.webp?v=1f7f55d5a47d","air_spirit":"miniapp_preview/assets/monsters/air_spirit.webp?v=1f7f55d5a47d","air_storm":"miniapp_preview/assets/monsters/air_storm.webp?v=1f7f55d5a47d","air_griffin":"miniapp_preview/assets/monsters/air_griffin.webp?v=1f7f55d5a47d","air_dragon":"miniapp_preview/assets/monsters/air_dragon.webp?v=1f7f55d5a47d","earth_golem":"miniapp_preview/assets/monsters/earth_golem.webp?v=1f7f55d5a47d","earth_ent":"miniapp_preview/assets/monsters/earth_ent.webp?v=1f7f55d5a47d","earth_worm":"miniapp_preview/assets/monsters/earth_worm.webp?v=1f7f55d5a47d","earth_crystal":"miniapp_preview/assets/monsters/earth_crystal.webp?v=1f7f55d5a47d","water_elemental":"miniapp_preview/assets/monsters/water_elemental.webp?v=1f7f55d5a47d","water_octopus":"miniapp_preview/assets/monsters/water_octopus.webp?v=1f7f55d5a47d","water_angler":"miniapp_preview/assets/monsters/water_angler.webp?v=1f7f55d5a47d","water_dragon":"miniapp_preview/assets/monsters/water_dragon.webp?v=1f7f55d5a47d","fire_special_02":"miniapp_preview/assets/monsters/fire_special_02.webp?v=1f7f55d5a47d","air_special_02":"miniapp_preview/assets/monsters/air_special_02.webp?v=1f7f55d5a47d","earth_special_02":"miniapp_preview/assets/monsters/earth_special_02.webp?v=1f7f55d5a47d","water_special_02":"miniapp_preview/assets/monsters/water_special_02.webp?v=1f7f55d5a47d","fire_special_03":"miniapp_preview/assets/monsters/fire_special_03.webp?v=1f7f55d5a47d","air_special_03":"miniapp_preview/assets/monsters/air_special_03.webp?v=1f7f55d5a47d","earth_special_03":"miniapp_preview/assets/monsters/earth_special_03.webp?v=1f7f55d5a47d","water_special_03":"miniapp_preview/assets/monsters/water_special_03.webp?v=1f7f55d5a47d","fire_special_04":"miniapp_preview/assets/monsters/fire_special_04.webp?v=1f7f55d5a47d","air_special_04":"miniapp_preview/assets/monsters/air_special_04.webp?v=1f7f55d5a47d","earth_special_04":"miniapp_preview/assets/monsters/earth_special_04.webp?v=1f7f55d5a47d","water_special_04":"miniapp_preview/assets/monsters/water_special_04.webp?v=1f7f55d5a47d","fire_special_05":"miniapp_preview/assets/monsters/fire_special_05.webp?v=1f7f55d5a47d","air_special_05":"miniapp_preview/assets/monsters/air_special_05.webp?v=1f7f55d5a47d","earth_special_05":"miniapp_preview/assets/monsters/earth_special_05.webp?v=1f7f55d5a47d","water_special_05":"miniapp_preview/assets/monsters/water_special_05.webp?v=1f7f55d5a47d","fire_special_06":"miniapp_preview/assets/monsters/fire_special_06.webp?v=1f7f55d5a47d","air_special_06":"miniapp_preview/assets/monsters/air_special_06.webp?v=1f7f55d5a47d","earth_special_06":"miniapp_preview/assets/monsters/earth_special_06.webp?v=1f7f55d5a47d","water_special_06":"miniapp_preview/assets/monsters/water_special_06.webp?v=1f7f55d5a47d","fire_special_07":"miniapp_preview/assets/monsters/fire_special_07.webp?v=1f7f55d5a47d","air_special_07":"miniapp_preview/assets/monsters/air_special_07.webp?v=1f7f55d5a47d","earth_special_07":"miniapp_preview/assets/monsters/earth_special_07.webp?v=1f7f55d5a47d","water_special_07":"miniapp_preview/assets/monsters/water_special_07.webp?v=1f7f55d5a47d","fire_special_08":"miniapp_preview/assets/monsters/fire_special_08.webp?v=1f7f55d5a47d","air_special_08":"miniapp_preview/assets/monsters/air_special_08.webp?v=1f7f55d5a47d","earth_special_08":"miniapp_preview/assets/monsters/earth_special_08.webp?v=1f7f55d5a47d","water_special_08":"miniapp_preview/assets/monsters/water_special_08.webp?v=1f7f55d5a47d","fire_special_09":"miniapp_preview/assets/monsters/fire_special_09.webp?v=1f7f55d5a47d","air_special_09":"miniapp_preview/assets/monsters/air_special_09.webp?v=1f7f55d5a47d","earth_special_09":"miniapp_preview/assets/monsters/earth_special_09.webp?v=1f7f55d5a47d","water_special_09":"miniapp_preview/assets/monsters/water_special_09.webp?v=1f7f55d5a47d","fire_special_10":"miniapp_preview/assets/monsters/fire_special_10.webp?v=1f7f55d5a47d","air_special_10":"miniapp_preview/assets/monsters/air_special_10.webp?v=1f7f55d5a47d","earth_special_10":"miniapp_preview/assets/monsters/earth_special_10.webp?v=1f7f55d5a47d","water_special_10":"miniapp_preview/assets/monsters/water_special_10.webp?v=1f7f55d5a47d","fire_special_11":"miniapp_preview/assets/monsters/fire_special_11.webp?v=1f7f55d5a47d","air_special_11":"miniapp_preview/assets/monsters/air_special_11.webp?v=1f7f55d5a47d","earth_special_11":"miniapp_preview/assets/monsters/earth_special_11.webp?v=1f7f55d5a47d","water_special_11":"miniapp_preview/assets/monsters/water_special_11.webp?v=1f7f55d5a47d","fire_special_12":"miniapp_preview/assets/monsters/fire_special_12.webp?v=1f7f55d5a47d","air_special_12":"miniapp_preview/assets/monsters/air_special_12.webp?v=1f7f55d5a47d","earth_special_12":"miniapp_preview/assets/monsters/earth_special_12.webp?v=1f7f55d5a47d","water_special_12":"miniapp_preview/assets/monsters/water_special_12.webp?v=1f7f55d5a47d","fire_special_13":"miniapp_preview/assets/monsters/fire_special_13.webp?v=1f7f55d5a47d","air_special_13":"miniapp_preview/assets/monsters/air_special_13.webp?v=1f7f55d5a47d","earth_special_13":"miniapp_preview/assets/monsters/earth_special_13.webp?v=1f7f55d5a47d","water_special_13":"miniapp_preview/assets/monsters/water_special_13.webp?v=1f7f55d5a47d","fire_special_14":"miniapp_preview/assets/monsters/fire_special_14.webp?v=1f7f55d5a47d","air_special_14":"miniapp_preview/assets/monsters/air_special_14.webp?v=1f7f55d5a47d","earth_special_14":"miniapp_preview/assets/monsters/earth_special_14.webp?v=1f7f55d5a47d","water_special_14":"miniapp_preview/assets/monsters/water_special_14.webp?v=1f7f55d5a47d","fire_special_15":"miniapp_preview/assets/monsters/fire_special_15.webp?v=1f7f55d5a47d","air_special_15":"miniapp_preview/assets/monsters/air_special_15.webp?v=1f7f55d5a47d","earth_special_15":"miniapp_preview/assets/monsters/earth_special_15.webp?v=1f7f55d5a47d","water_special_15":"miniapp_preview/assets/monsters/water_special_15.webp?v=1f7f55d5a47d","fire_special_16":"miniapp_preview/assets/monsters/fire_special_16.webp?v=1f7f55d5a47d","air_special_16":"miniapp_preview/assets/monsters/air_special_16.webp?v=1f7f55d5a47d","earth_special_16":"miniapp_preview/assets/monsters/earth_special_16.webp?v=1f7f55d5a47d","water_special_16":"miniapp_preview/assets/monsters/water_special_16.webp?v=1f7f55d5a47d","fire_special_17":"miniapp_preview/assets/monsters/fire_special_17.webp?v=1f7f55d5a47d","air_special_17":"miniapp_preview/assets/monsters/air_special_17.webp?v=1f7f55d5a47d","earth_special_17":"miniapp_preview/assets/monsters/earth_special_17.webp?v=1f7f55d5a47d","water_special_17":"miniapp_preview/assets/monsters/water_special_17.webp?v=1f7f55d5a47d","fire_special_18":"miniapp_preview/assets/monsters/fire_special_18.webp?v=1f7f55d5a47d","air_special_18":"miniapp_preview/assets/monsters/air_special_18.webp?v=1f7f55d5a47d","earth_special_18":"miniapp_preview/assets/monsters/earth_special_18.webp?v=1f7f55d5a47d","water_special_18":"miniapp_preview/assets/monsters/water_special_18.webp?v=1f7f55d5a47d","fire_special_19":"miniapp_preview/assets/monsters/fire_special_19.webp?v=1f7f55d5a47d","air_special_19":"miniapp_preview/assets/monsters/air_special_19.webp?v=1f7f55d5a47d","earth_special_19":"miniapp_preview/assets/monsters/earth_special_19.webp?v=1f7f55d5a47d","water_special_19":"miniapp_preview/assets/monsters/water_special_19.webp?v=1f7f55d5a47d","fire_special_20":"miniapp_preview/assets/monsters/fire_special_20.webp?v=1f7f55d5a47d","air_special_20":"miniapp_preview/assets/monsters/air_special_20.webp?v=1f7f55d5a47d","earth_special_20":"miniapp_preview/assets/monsters/earth_special_20.webp?v=1f7f55d5a47d","water_special_20":"miniapp_preview/assets/monsters/water_special_20.webp?v=1f7f55d5a47d","fire_special_21":"miniapp_preview/assets/monsters/fire_special_21.webp?v=1f7f55d5a47d","air_special_21":"miniapp_preview/assets/monsters/air_special_21.webp?v=1f7f55d5a47d","earth_special_21":"miniapp_preview/assets/monsters/earth_special_21.webp?v=1f7f55d5a47d","water_special_21":"miniapp_preview/assets/monsters/water_special_21.webp?v=1f7f55d5a47d","fire_special_22":"miniapp_preview/assets/monsters/fire_special_22.webp?v=1f7f55d5a47d","air_special_22":"miniapp_preview/assets/monsters/air_special_22.webp?v=1f7f55d5a47d","earth_special_22":"miniapp_preview/assets/monsters/earth_special_22.webp?v=1f7f55d5a47d","water_special_22":"miniapp_preview/assets/monsters/water_special_22.webp?v=1f7f55d5a47d","fire_special_23":"miniapp_preview/assets/monsters/fire_special_23.webp?v=1f7f55d5a47d","air_special_23":"miniapp_preview/assets/monsters/air_special_23.webp?v=1f7f55d5a47d","earth_special_23":"miniapp_preview/assets/monsters/earth_special_23.webp?v=1f7f55d5a47d","water_special_23":"miniapp_preview/assets/monsters/water_special_23.webp?v=1f7f55d5a47d","fire_special_24":"miniapp_preview/assets/monsters/fire_special_24.webp?v=1f7f55d5a47d","air_special_24":"miniapp_preview/assets/monsters/air_special_24.webp?v=1f7f55d5a47d","earth_special_24":"miniapp_preview/assets/monsters/earth_special_24.webp?v=1f7f55d5a47d","water_special_24":"miniapp_preview/assets/monsters/water_special_24.webp?v=1f7f55d5a47d","fire_special_25":"miniapp_preview/assets/monsters/fire_special_25.webp?v=1f7f55d5a47d","air_special_25":"miniapp_preview/assets/monsters/air_special_25.webp?v=1f7f55d5a47d","earth_special_25":"miniapp_preview/assets/monsters/earth_special_25.webp?v=1f7f55d5a47d","water_special_25":"miniapp_preview/assets/monsters/water_special_25.webp?v=1f7f55d5a47d","fire_special_26":"miniapp_preview/assets/monsters/fire_special_26.webp?v=1f7f55d5a47d","air_special_26":"miniapp_preview/assets/monsters/air_special_26.webp?v=1f7f55d5a47d","earth_special_26":"miniapp_preview/assets/monsters/earth_special_26.webp?v=1f7f55d5a47d","water_special_26":"miniapp_preview/assets/monsters/water_special_26.webp?v=1f7f55d5a47d","fire_special_27":"miniapp_preview/assets/monsters/fire_special_27.webp?v=1f7f55d5a47d","air_special_27":"miniapp_preview/assets/monsters/air_special_27.webp?v=1f7f55d5a47d","earth_special_27":"miniapp_preview/assets/monsters/earth_special_27.webp?v=1f7f55d5a47d","water_special_27":"miniapp_preview/assets/monsters/water_special_27.webp?v=1f7f55d5a47d","fire_special_28":"miniapp_preview/assets/monsters/fire_special_28.webp?v=1f7f55d5a47d","air_special_28":"miniapp_preview/assets/monsters/air_special_28.webp?v=1f7f55d5a47d","earth_special_28":"miniapp_preview/assets/monsters/earth_special_28.webp?v=1f7f55d5a47d","water_special_28":"miniapp_preview/assets/monsters/water_special_28.webp?v=1f7f55d5a47d","fire_special_29":"miniapp_preview/assets/monsters/fire_special_29.webp?v=1f7f55d5a47d","air_special_29":"miniapp_preview/assets/monsters/air_special_29.webp?v=1f7f55d5a47d","earth_special_29":"miniapp_preview/assets/monsters/earth_special_29.webp?v=1f7f55d5a47d","water_special_29":"miniapp_preview/assets/monsters/water_special_29.webp?v=1f7f55d5a47d","fire_special_30":"miniapp_preview/assets/monsters/fire_special_30.webp?v=1f7f55d5a47d","air_special_30":"miniapp_preview/assets/monsters/air_special_30.webp?v=1f7f55d5a47d","earth_special_30":"miniapp_preview/assets/monsters/earth_special_30.webp?v=1f7f55d5a47d","water_special_30":"miniapp_preview/assets/monsters/water_special_30.webp?v=1f7f55d5a47d","fire_special_31":"miniapp_preview/assets/monsters/fire_special_31.webp?v=1f7f55d5a47d","air_special_31":"miniapp_preview/assets/monsters/air_special_31.webp?v=1f7f55d5a47d","earth_special_31":"miniapp_preview/assets/monsters/earth_special_31.webp?v=1f7f55d5a47d","water_special_31":"miniapp_preview/assets/monsters/water_special_31.webp?v=1f7f55d5a47d","fire_special_32":"miniapp_preview/assets/monsters/fire_special_32.webp?v=1f7f55d5a47d","air_special_32":"miniapp_preview/assets/monsters/air_special_32.webp?v=1f7f55d5a47d","earth_special_32":"miniapp_preview/assets/monsters/earth_special_32.webp?v=1f7f55d5a47d","water_special_32":"miniapp_preview/assets/monsters/water_special_32.webp?v=1f7f55d5a47d"};
+window.RAID_ORNAMENT_ART = {"fire_orb":"miniapp_preview/assets/ornaments/fire_orb.webp?v=1f7f55d5a47d","fire_lantern":"miniapp_preview/assets/ornaments/fire_lantern.webp?v=1f7f55d5a47d","fire_ember":"miniapp_preview/assets/ornaments/fire_ember.webp?v=1f7f55d5a47d","fire_anvil":"miniapp_preview/assets/ornaments/fire_anvil.webp?v=1f7f55d5a47d","fire_heart":"miniapp_preview/assets/ornaments/fire_heart.webp?v=1f7f55d5a47d","air_crystal":"miniapp_preview/assets/ornaments/air_crystal.webp?v=1f7f55d5a47d","air_icicle":"miniapp_preview/assets/ornaments/air_icicle.webp?v=1f7f55d5a47d","air_chime":"miniapp_preview/assets/ornaments/air_chime.webp?v=1f7f55d5a47d","air_spark":"miniapp_preview/assets/ornaments/air_spark.webp?v=1f7f55d5a47d","air_feather":"miniapp_preview/assets/ornaments/air_feather.webp?v=1f7f55d5a47d","earth_cone":"miniapp_preview/assets/ornaments/earth_cone.webp?v=1f7f55d5a47d","earth_lantern":"miniapp_preview/assets/ornaments/earth_lantern.webp?v=1f7f55d5a47d","earth_acorn":"miniapp_preview/assets/ornaments/earth_acorn.webp?v=1f7f55d5a47d","earth_leaf":"miniapp_preview/assets/ornaments/earth_leaf.webp?v=1f7f55d5a47d","earth_owl":"miniapp_preview/assets/ornaments/earth_owl.webp?v=1f7f55d5a47d","water_pearl":"miniapp_preview/assets/ornaments/water_pearl.webp?v=1f7f55d5a47d","water_star":"miniapp_preview/assets/ornaments/water_star.webp?v=1f7f55d5a47d","water_coral":"miniapp_preview/assets/ornaments/water_coral.webp?v=1f7f55d5a47d","water_shell":"miniapp_preview/assets/ornaments/water_shell.webp?v=1f7f55d5a47d","water_angler":"miniapp_preview/assets/ornaments/water_angler.webp?v=1f7f55d5a47d"};
+window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v=1f7f55d5a47d";
 (function(){
       if (new URLSearchParams(location.search).get('pilot-demo') !== '1') return;
       try {
@@ -15107,26 +15255,190 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
     return "miniapp_preview/assets/mech_garage_tree_bg.webp";
   }
   var TREE_GARLAND_LIGHTS = [
-    { x: 48.5, y: 20.5, c: "#ffe082" },
-    { x: 52, y: 23.5, c: "#6ee7ff" },
-    { x: 46, y: 29, c: "#ff8a80" },
-    { x: 50.5, y: 31.5, c: "#ffe082" },
-    { x: 54.5, y: 34, c: "#69f0ae" },
-    { x: 43.5, y: 38.5, c: "#6ee7ff" },
-    { x: 48.5, y: 40.5, c: "#ff8a80" },
-    { x: 54, y: 42.5, c: "#ffe082" },
-    { x: 40.5, y: 48, c: "#b388ff" },
-    { x: 46.5, y: 50, c: "#6ee7ff" },
-    { x: 53, y: 51.5, c: "#ff8a80" },
-    { x: 58, y: 53, c: "#ffe082" },
-    { x: 38.5, y: 58, c: "#69f0ae" },
-    { x: 45.5, y: 60, c: "#ffe082" },
-    { x: 52.5, y: 61.5, c: "#6ee7ff" },
-    { x: 59.5, y: 63, c: "#ff8a80" },
-    { x: 36.5, y: 69, c: "#ffe082" },
-    { x: 44.5, y: 71, c: "#b388ff" },
-    { x: 52.5, y: 72.5, c: "#69f0ae" },
-    { x: 61.5, y: 73.5, c: "#6ee7ff" }
+    { x: 48.5, y: 20.5, c: "#ffe082", g: "gold" },
+    { x: 52, y: 23.5, c: "#6ee7ff", g: "cyan" },
+    { x: 46, y: 29, c: "#ff8a80", g: "coral" },
+    { x: 50.5, y: 31.5, c: "#ffe082", g: "gold" },
+    { x: 54.5, y: 34, c: "#69f0ae", g: "mint" },
+    { x: 43.5, y: 38.5, c: "#6ee7ff", g: "cyan" },
+    { x: 48.5, y: 40.5, c: "#ff8a80", g: "coral" },
+    { x: 54, y: 42.5, c: "#ffe082", g: "gold" },
+    { x: 40.5, y: 48, c: "#b388ff", g: "violet" },
+    { x: 46.5, y: 50, c: "#6ee7ff", g: "cyan" },
+    { x: 53, y: 51.5, c: "#ff8a80", g: "coral" },
+    { x: 58, y: 53, c: "#ffe082", g: "gold" },
+    { x: 38.5, y: 58, c: "#69f0ae", g: "mint" },
+    { x: 45.5, y: 60, c: "#ffe082", g: "gold" },
+    { x: 52.5, y: 61.5, c: "#6ee7ff", g: "cyan" },
+    { x: 59.5, y: 63, c: "#ff8a80", g: "coral" },
+    { x: 36.5, y: 69, c: "#ffe082", g: "gold" },
+    { x: 44.5, y: 71, c: "#b388ff", g: "violet" },
+    { x: 52.5, y: 72.5, c: "#69f0ae", g: "mint" },
+    { x: 61.5, y: 73.5, c: "#6ee7ff", g: "cyan" }
+  ];
+  var HANGAR_GARLAND_ZONES = [
+    {
+      id: "tree_spiral",
+      icon: "🎄",
+      check: (ev) => (ev?.stats?.maxChain || 0) >= 6 || (ev?.items?.length || 0) >= 8,
+      progress: (ev) => {
+        const c = Math.min(6, ev?.stats?.maxChain || 0);
+        return (ev?.items?.length || 0) >= 8 ? [6, 6] : [c, 6];
+      },
+      strands: []
+    },
+    {
+      id: "lower_catwalks",
+      icon: "🌉",
+      check: (ev) => (ev?.stats?.maxChain || 0) >= 8,
+      progress: (ev) => [Math.min(8, ev?.stats?.maxChain || 0), 8],
+      strands: [
+        [
+          { x: 23.2, y: 54, c: "#ffd54f", g: "gold" },
+          { x: 26.6, y: 54.2, c: "#6ee7ff", g: "cyan" },
+          { x: 30, y: 56.6, c: "#ff8a80", g: "coral" },
+          { x: 33.4, y: 59.3, c: "#69f0ae", g: "mint" },
+          { x: 36.8, y: 61.8, c: "#ffe082", g: "gold" }
+        ],
+        [
+          { x: 76.8, y: 53.6, c: "#ffd54f", g: "gold" },
+          { x: 74, y: 54.6, c: "#6ee7ff", g: "cyan" },
+          { x: 71, y: 57.1, c: "#ff8a80", g: "coral" },
+          { x: 67.8, y: 59.9, c: "#69f0ae", g: "mint" },
+          { x: 64.6, y: 62.6, c: "#ffe082", g: "gold" }
+        ],
+        [
+          { x: 40.5, y: 84.6, c: "#ffd54f", g: "gold" },
+          { x: 44.3, y: 85.1, c: "#6ee7ff", g: "cyan" },
+          { x: 48.1, y: 85.3, c: "#ff8a80", g: "coral" },
+          { x: 51.9, y: 85.3, c: "#69f0ae", g: "mint" },
+          { x: 55.7, y: 85.1, c: "#ffe082", g: "gold" },
+          { x: 59.5, y: 84.6, c: "#b388ff", g: "violet" }
+        ]
+      ]
+    },
+    {
+      id: "upper_balconies",
+      icon: "🏛",
+      check: (ev) => (ev?.stats?.chains5Plus || 0) >= 10,
+      progress: (ev) => [Math.min(10, ev?.stats?.chains5Plus || 0), 10],
+      strands: [
+        [
+          { x: 29.2, y: 28, c: "#ffe082", g: "gold" },
+          { x: 32.6, y: 28.3, c: "#ff8a80", g: "coral" },
+          { x: 36, y: 28.9, c: "#6ee7ff", g: "cyan" },
+          { x: 39.4, y: 29.7, c: "#69f0ae", g: "mint" },
+          { x: 42.2, y: 30.2, c: "#ffd54f", g: "gold" }
+        ],
+        [
+          { x: 71.6, y: 32.5, c: "#ffe082", g: "gold" },
+          { x: 68.2, y: 32.2, c: "#ff8a80", g: "coral" },
+          { x: 64.8, y: 32.3, c: "#6ee7ff", g: "cyan" },
+          { x: 61.5, y: 32.4, c: "#69f0ae", g: "mint" },
+          { x: 58.2, y: 32.5, c: "#ffd54f", g: "gold" }
+        ],
+        [
+          { x: 29.8, y: 38.4, c: "#b388ff", g: "violet" },
+          { x: 32.6, y: 41, c: "#ffe082", g: "gold" },
+          { x: 35.4, y: 39.2, c: "#6ee7ff", g: "cyan" },
+          { x: 37.6, y: 34.8, c: "#ff8a80", g: "coral" }
+        ],
+        [
+          { x: 71.2, y: 36.4, c: "#b388ff", g: "violet" },
+          { x: 68.6, y: 40.4, c: "#ffe082", g: "gold" },
+          { x: 65.4, y: 39.8, c: "#6ee7ff", g: "cyan" },
+          { x: 62.6, y: 36.2, c: "#ff8a80", g: "coral" }
+        ]
+      ]
+    },
+    {
+      id: "pillars_conduits",
+      icon: "⚙️",
+      check: (ev) => (ev?.stats?.tilesCleared || 0) >= 120,
+      progress: (ev) => [Math.min(120, ev?.stats?.tilesCleared || 0), 120],
+      strands: [
+        [
+          { x: 25.5, y: 62.6, c: "#ff8a80", g: "coral" },
+          { x: 27.4, y: 67.8, c: "#69f0ae", g: "mint" },
+          { x: 26, y: 73.6, c: "#ffd54f", g: "gold" },
+          { x: 27.2, y: 79.4, c: "#6ee7ff", g: "cyan" },
+          { x: 28.4, y: 83.8, c: "#b388ff", g: "violet" }
+        ],
+        [
+          { x: 74.2, y: 62.6, c: "#ff8a80", g: "coral" },
+          { x: 72.3, y: 67.8, c: "#69f0ae", g: "mint" },
+          { x: 73.8, y: 73.6, c: "#ffd54f", g: "gold" },
+          { x: 72.5, y: 79.4, c: "#6ee7ff", g: "cyan" },
+          { x: 71.2, y: 83.8, c: "#b388ff", g: "violet" }
+        ],
+        [
+          { x: 24.8, y: 44.6, c: "#6ee7ff", g: "cyan" },
+          { x: 26.2, y: 49.6, c: "#ffe082", g: "gold" }
+        ],
+        [
+          { x: 74.8, y: 44.6, c: "#6ee7ff", g: "cyan" },
+          { x: 73.4, y: 49.6, c: "#ffe082", g: "gold" }
+        ]
+      ]
+    },
+    {
+      id: "upper_cables",
+      icon: "⚡",
+      check: (ev) => (ev?.stats?.maxChain || 0) >= 10,
+      progress: (ev) => [Math.min(10, ev?.stats?.maxChain || 0), 10],
+      strands: [
+        [
+          { x: 29.8, y: 15.8, c: "#ffe082", g: "gold" },
+          { x: 32.5, y: 17.8, c: "#6ee7ff", g: "cyan" },
+          { x: 35.4, y: 16.3, c: "#ff8a80", g: "coral" },
+          { x: 37.6, y: 12.8, c: "#69f0ae", g: "mint" },
+          { x: 40.5, y: 10.6, c: "#ffd54f", g: "gold" }
+        ],
+        [
+          { x: 70.2, y: 15.8, c: "#ffe082", g: "gold" },
+          { x: 67.5, y: 17.8, c: "#6ee7ff", g: "cyan" },
+          { x: 64.6, y: 16.3, c: "#ff8a80", g: "coral" },
+          { x: 62.4, y: 12.8, c: "#69f0ae", g: "mint" },
+          { x: 59.5, y: 10.6, c: "#ffd54f", g: "gold" }
+        ],
+        [
+          { x: 24.6, y: 22, c: "#ffd54f", g: "gold" },
+          { x: 28, y: 22, c: "#6ee7ff", g: "cyan" }
+        ],
+        [
+          { x: 75.4, y: 22, c: "#ffd54f", g: "gold" },
+          { x: 72, y: 22, c: "#6ee7ff", g: "cyan" }
+        ]
+      ]
+    },
+    {
+      id: "grand_arch",
+      icon: "👑",
+      outsideIn: true,
+      check: (ev) => (ev?.stats?.maxChain || 0) >= 12 || (ev?.stats?.specialsKilled || 0) >= 8,
+      progress: (ev) => {
+        const chainCur = Math.min(12, ev?.stats?.maxChain || 0);
+        const specCur = Math.min(8, ev?.stats?.specialsKilled || 0);
+        return specCur / 8 > chainCur / 12 ? [specCur, 8] : [chainCur, 12];
+      },
+      strands: [
+        [
+          { x: 27.6, y: 20.4, c: "#ffd54f", g: "gold" },
+          { x: 29.2, y: 15.8, c: "#ff8a80", g: "coral" },
+          { x: 32.4, y: 12.6, c: "#6ee7ff", g: "cyan" },
+          { x: 36.6, y: 10.9, c: "#69f0ae", g: "mint" },
+          { x: 41.4, y: 10.3, c: "#ffe082", g: "gold" },
+          { x: 45.8, y: 10.4, c: "#b388ff", g: "violet" },
+          { x: 50, y: 10.5, c: "#ffd54f", g: "gold" },
+          { x: 54.2, y: 10.4, c: "#b388ff", g: "violet" },
+          { x: 58.6, y: 10.3, c: "#ffe082", g: "gold" },
+          { x: 63.4, y: 10.9, c: "#69f0ae", g: "mint" },
+          { x: 67.6, y: 12.6, c: "#6ee7ff", g: "cyan" },
+          { x: 70.8, y: 15.8, c: "#ff8a80", g: "coral" },
+          { x: 72.4, y: 20.4, c: "#ffd54f", g: "gold" }
+        ]
+      ]
+    }
   ];
   var SEASONAL_WEEK_DAYS = [
     { day: 1, rewardTrail: "trail_frost_mist", bonusOrnaments: 1, check: (ev) => ev.items.length >= 2, progress: (ev) => [Math.min(2, ev.items.length), 2] },
@@ -15247,6 +15559,30 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
     toastFortune: "🥠 Найдена рунная печенька судьбы!",
     toastBoardArtifactDrop: "🔮 На поле выпал странный артефакт! Тапни, чтобы подобрать",
     toastBoardOrnamentDrop: "🎄 На поле выпала игрушка ({name})! Тапни, чтобы забрать",
+    toastGarlandLit: "✨ Зажжена гирлянда ангара: «{zone}» ({lit}/{total})!",
+    garlandSummary: "✨ Гирлянды ангара: {lit} / {total}",
+    garlandSummaryAll: "✨ Весь ангар сияет! ({lit} / {total})",
+    garlandSectionTitle: "✨ Освещение ангара (прогрессивное зажигание)",
+    garlandSectionHint: "Гирлянды по всему ангару зажигаются лампа за лампой по мере прогресса — без ожидания дней!",
+    garlandStateLit: "Зажжена ✨",
+    garlandStatePartial: "Зажигается {pct}%",
+    garlandStateIdle: "Ждёт заряда",
+    garlandTitles: {
+      tree_spiral: "Спираль ёлки",
+      lower_catwalks: "Нижние мостики",
+      upper_balconies: "Верхние балконы",
+      pillars_conduits: "Колонны и трубы",
+      upper_cables: "Подвесные тросы",
+      grand_arch: "Главный свод ангара"
+    },
+    garlandDescs: {
+      tree_spiral: "Собери в бою цепочку от 6 плиток — усилишь огни на ёлке",
+      lower_catwalks: "Собери цепочку от 8 плиток — зажжёшь нижние мостики и основание",
+      upper_balconies: "Собери 10 цепочек от 5+ плиток — зажжёшь верхние балконы",
+      pillars_conduits: "Очисти 120 плиток в цепочках — зажжёшь колонны и трубы по бокам",
+      upper_cables: "Собери цепочку от 10 плиток — зажжёшь подвесные тросы под сводом",
+      grand_arch: "Собери цепочку от 12 плиток или срази 8 особых врагов — зажжёшь весь свод!"
+    },
     newYearMusicLabel: "Мелодия «Колокольчики»",
     newYearMusicHint: "Новогодняя тема",
     newYearMusicBannerOn: "🔔 Вкл",
@@ -15352,6 +15688,30 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
     toastFortune: "🥠 Found a Rune Fortune Cookie!",
     toastBoardArtifactDrop: "🔮 A strange artifact dropped on the board! Tap to collect",
     toastBoardOrnamentDrop: "🎄 A tree ornament ({name}) dropped on the board! Tap to collect",
+    toastGarlandLit: "✨ Hangar garland lit: {zone} ({lit}/{total})!",
+    garlandSummary: "✨ Hangar garlands: {lit} / {total}",
+    garlandSummaryAll: "✨ Entire hangar illuminated! ({lit} / {total})",
+    garlandSectionTitle: "✨ Hangar Illumination (progressive lighting)",
+    garlandSectionHint: "Garlands across the entire hangar light up bulb by bulb as you progress — no day lock!",
+    garlandStateLit: "Lit ✨",
+    garlandStatePartial: "Lighting {pct}%",
+    garlandStateIdle: "Awaiting charge",
+    garlandTitles: {
+      tree_spiral: "Tree Spiral",
+      lower_catwalks: "Lower Catwalks",
+      upper_balconies: "Upper Balconies",
+      pillars_conduits: "Pillars & Conduits",
+      upper_cables: "Overhead Cables",
+      grand_arch: "Grand Hangar Arch"
+    },
+    garlandDescs: {
+      tree_spiral: "Link a 6+ tile chain in combat to supercharge the pine spiral",
+      lower_catwalks: "Link an 8+ tile chain to light up the lower catwalks and tree base",
+      upper_balconies: "Link 10 chains of 5+ tiles to illuminate the upper balconies",
+      pillars_conduits: "Clear 120 tiles in chains to light the side pillars and conduits",
+      upper_cables: "Link a 10+ tile chain to ignite the overhead arch cables",
+      grand_arch: "Link a 12+ tile chain or defeat 8 special enemies to light the grand arch!"
+    },
     newYearMusicLabel: "Bells melody",
     newYearMusicHint: "New Year theme",
     newYearMusicBannerOn: "🔔 On",
@@ -15427,7 +15787,7 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
       startedAt: 0,
       items: [],
       dupes: 0,
-      stats: { specialsKilled: 0, maxChain: 0, regionsVisited: [] },
+      stats: { specialsKilled: 0, maxChain: 0, chains5Plus: 0, tilesCleared: 0, regionsVisited: [] },
       claimedDays: [],
       claimedMilestones: [],
       starLit: false,
@@ -15460,6 +15820,8 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
         stats: {
           specialsKilled: Math.max(0, Math.floor(Number(st.specialsKilled) || 0)),
           maxChain: Math.max(0, Math.floor(Number(st.maxChain) || 0)),
+          chains5Plus: Math.max(0, Math.floor(Number(st.chains5Plus) || 0)),
+          tilesCleared: Math.max(0, Math.floor(Number(st.tilesCleared) || 0)),
           regionsVisited
         },
         claimedDays: Array.isArray(ev.claimedDays) ? [...new Set(ev.claimedDays.map((n) => Math.floor(Number(n))).filter((n) => n >= 1 && n <= 7))].sort((a, b) => a - b) : [],
@@ -15565,6 +15927,14 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
         l.stats.maxChain = r.stats.maxChain;
         changed = true;
       }
+      if (r.stats.chains5Plus > l.stats.chains5Plus) {
+        l.stats.chains5Plus = r.stats.chains5Plus;
+        changed = true;
+      }
+      if (r.stats.tilesCleared > l.stats.tilesCleared) {
+        l.stats.tilesCleared = r.stats.tilesCleared;
+        changed = true;
+      }
       for (const reg of r.stats.regionsVisited) {
         if (!l.stats.regionsVisited.includes(reg)) {
           l.stats.regionsVisited.push(reg);
@@ -15617,6 +15987,33 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
     if (!pool.length) return null;
     return pool[Math.floor(rng() * pool.length)];
   }
+  function notifyNewlyLitGarlands(beforeLitSet, ev) {
+    const dict = sDict();
+    const status = getGarlandZoneStatus(ev);
+    const newlyLit = status.zones.filter((z) => z.lit && !beforeLitSet.has(z.id));
+    if (!newlyLit.length) return;
+    const last = newlyLit[newlyLit.length - 1];
+    const zoneName = dict.garlandTitles[last.id] || last.id;
+    showSeasonalCombatToast(fmt2(dict.toastGarlandLit, {
+      zone: zoneName,
+      lit: status.litZones,
+      total: status.totalZones
+    }));
+  }
+  function getGarlandZoneStatus(ev) {
+    const zones = HANGAR_GARLAND_ZONES.map((zone) => {
+      const [rawCur, rawTarget] = zone.progress(ev);
+      const target = Math.max(1, Number(rawTarget) || 1);
+      const cur = Math.max(0, Math.min(target, Number(rawCur) || 0));
+      const lit = Boolean(zone.check(ev));
+      const pct = lit ? 100 : Math.round(cur / target * 100);
+      const totalBulbs = zone.id === "tree_spiral" ? TREE_GARLAND_LIGHTS.length : zone.strands.reduce((sum, s) => sum + s.length, 0);
+      const litBulbs = lit ? totalBulbs : cur > 0 ? Math.min(totalBulbs, Math.max(1, Math.floor(cur / target * totalBulbs))) : 0;
+      return { id: zone.id, zone, cur, target, pct, lit, totalBulbs, litBulbs };
+    });
+    const litZones = zones.filter((z) => z.lit).length;
+    return { zones, litZones, totalZones: zones.length };
+  }
   function rollSeasonalBoardOrnamentDrop({ region = "earth", isBoss = false, boardOrnamentIds = [], boardHasArtifact = false, rng = Math.random } = {}) {
     const reg = ["fire", "air", "earth", "water"].includes(region) ? region : "earth";
     const st = readSeasonalState();
@@ -15633,6 +16030,7 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
       };
     }
     if (ev.stage !== "active") return null;
+    const beforeLit = new Set(HANGAR_GARLAND_ZONES.filter((z) => z.check(ev)).map((z) => z.id));
     ev.stats.specialsKilled = (ev.stats.specialsKilled || 0) + 1;
     if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
     const unavailable = /* @__PURE__ */ new Set([...ev.items || [], ...boardOrnamentIds || []]);
@@ -15667,6 +16065,7 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
       showSeasonalCombatToast(dict.toastFortune);
       return { kind: "fortune", item: null, cookie: true, toast: dict.toastFortune };
     }
+    notifyNewlyLitGarlands(beforeLit, ev);
     return null;
   }
   function collectSeasonalOrnament(ornamentId, { isArtifact = false, region = "earth" } = {}) {
@@ -15716,6 +16115,7 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
       return { kind: "artifact", item: first };
     }
     if (ev.stage !== "active") return null;
+    const beforeLit = new Set(HANGAR_GARLAND_ZONES.filter((z) => z.check(ev)).map((z) => z.id));
     ev.stats.specialsKilled = (ev.stats.specialsKilled || 0) + 1;
     if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
     const owned = new Set(ev.items);
@@ -15745,6 +16145,8 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
       showSeasonalCombatToast(fmt2(dict.toastOrnament, { name, count: ev.items.length }));
     } else if (droppedCookie) {
       showSeasonalCombatToast(dict.toastFortune);
+    } else {
+      notifyNewlyLitGarlands(beforeLit, ev);
     }
     return { kind: droppedOrnament ? "ornament" : droppedCookie ? "fortune" : "progress", item: droppedOrnament, cookie: droppedCookie };
   }
@@ -15754,12 +16156,13 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
     const st = readSeasonalState();
     const ev = getActiveTreeEvent(st);
     if (ev.stage !== "active") return false;
-    if (len > (ev.stats.maxChain || 0)) {
-      ev.stats.maxChain = len;
-      writeSeasonalState(st);
-      return true;
-    }
-    return false;
+    const beforeLit = new Set(HANGAR_GARLAND_ZONES.filter((z) => z.check(ev)).map((z) => z.id));
+    ev.stats.tilesCleared = (ev.stats.tilesCleared || 0) + len;
+    if (len >= 5) ev.stats.chains5Plus = (ev.stats.chains5Plus || 0) + 1;
+    if (len > (ev.stats.maxChain || 0)) ev.stats.maxChain = len;
+    writeSeasonalState(st);
+    notifyNewlyLitGarlands(beforeLit, ev);
+    return true;
   }
   function completeAskDedArtifactDialog() {
     const st = readSeasonalState();
@@ -15877,9 +16280,38 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
     writeSeasonalState(st);
     return idx < 0;
   }
+  function buildStrandPath(pts) {
+    if (!pts || pts.length < 2) return "";
+    return `M${pts[0].x} ${pts[0].y}` + pts.slice(1).map((p) => ` L${p.x} ${p.y}`).join("");
+  }
+  function buildZoneIgnitionOrder(zone) {
+    const order = /* @__PURE__ */ new Map();
+    if (zone.outsideIn && zone.strands.length === 1) {
+      const len = zone.strands[0].length;
+      let rank2 = 0;
+      let lo = 0;
+      let hi = len - 1;
+      while (lo <= hi) {
+        order.set(`0:${lo}`, rank2++);
+        if (hi !== lo) order.set(`0:${hi}`, rank2++);
+        lo += 1;
+        hi -= 1;
+      }
+      return order;
+    }
+    const maxLen = zone.strands.reduce((m, s) => Math.max(m, s.length), 0);
+    let rank = 0;
+    for (let i = 0; i < maxLen; i++) {
+      for (let s = 0; s < zone.strands.length; s++) {
+        if (i < zone.strands[s].length) order.set(`${s}:${i}`, rank++);
+      }
+    }
+    return order;
+  }
   function buildTreeSvgMarkup(ev, { interactive = false, selectedId = "" } = {}) {
     const owned = new Set(ev?.items || []);
-    const superGarland = (ev?.stats?.maxChain || 0) >= 8 || owned.size >= 8;
+    const garlandStatus = getGarlandZoneStatus(ev);
+    const statusById = Object.fromEntries(garlandStatus.zones.map((z) => [z.id, z]));
     const uid = interactive ? "tm" : "tg";
     const defsHtml = `<defs>
     <radialGradient id="${uid}-glow-fire"><stop offset="0%" stop-color="#ffb057" stop-opacity="0.72"/><stop offset="55%" stop-color="#ff8a3d" stop-opacity="0.28"/><stop offset="100%" stop-color="#ff8a3d" stop-opacity="0"/><\/radialGradient>
@@ -15887,9 +16319,41 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
     <radialGradient id="${uid}-glow-earth"><stop offset="0%" stop-color="#86f5b0" stop-opacity="0.72"/><stop offset="55%" stop-color="#52d68a" stop-opacity="0.28"/><stop offset="100%" stop-color="#52d68a" stop-opacity="0"/><\/radialGradient>
     <radialGradient id="${uid}-glow-water"><stop offset="0%" stop-color="#74ecff" stop-opacity="0.74"/><stop offset="55%" stop-color="#38bdf8" stop-opacity="0.30"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/><\/radialGradient>
     <radialGradient id="${uid}-glow-sel"><stop offset="0%" stop-color="#fff0a6" stop-opacity="0.88"/><stop offset="52%" stop-color="#ffd54f" stop-opacity="0.42"/><stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/><\/radialGradient>
+    <radialGradient id="${uid}-bulb-gold"><stop offset="0%" stop-color="#fff5c0" stop-opacity="0.92"/><stop offset="45%" stop-color="#ffd54f" stop-opacity="0.42"/><stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/><\/radialGradient>
+    <radialGradient id="${uid}-bulb-cyan"><stop offset="0%" stop-color="#d4f7ff" stop-opacity="0.92"/><stop offset="45%" stop-color="#6ee7ff" stop-opacity="0.42"/><stop offset="100%" stop-color="#6ee7ff" stop-opacity="0"/><\/radialGradient>
+    <radialGradient id="${uid}-bulb-coral"><stop offset="0%" stop-color="#ffd6d1" stop-opacity="0.92"/><stop offset="45%" stop-color="#ff8a80" stop-opacity="0.42"/><stop offset="100%" stop-color="#ff8a80" stop-opacity="0"/><\/radialGradient>
+    <radialGradient id="${uid}-bulb-mint"><stop offset="0%" stop-color="#d4ffe8" stop-opacity="0.92"/><stop offset="45%" stop-color="#69f0ae" stop-opacity="0.42"/><stop offset="100%" stop-color="#69f0ae" stop-opacity="0"/><\/radialGradient>
+    <radialGradient id="${uid}-bulb-violet"><stop offset="0%" stop-color="#ede0ff" stop-opacity="0.92"/><stop offset="45%" stop-color="#b388ff" stop-opacity="0.42"/><stop offset="100%" stop-color="#b388ff" stop-opacity="0"/><\/radialGradient>
   <\/defs>`;
     const bgHtml = interactive ? `<image class="tree-bg-art" href="${esc(garageTreeArtUrl())}" x="22.09" y="0" width="55.81" height="100" preserveAspectRatio="none"/>` : "";
-    const lightsHtml = TREE_GARLAND_LIGHTS.map((pt, i) => `<circle class="tree-garland-dot${superGarland ? " is-bright" : ""}" cx="${pt.x}" cy="${pt.y}" r="${superGarland ? 0.72 : 0.56}" fill="${pt.c}" style="animation-delay:${(i % 7 * 0.37).toFixed(2)}s"/>`).join("");
+    const hangarZonesHtml = HANGAR_GARLAND_ZONES.filter((z) => z.strands.length > 0).map((zone, zIdx) => {
+      const zs = statusById[zone.id];
+      const order = buildZoneIgnitionOrder(zone);
+      const wireCls = zs.lit ? "hangar-wire is-lit" : zs.litBulbs > 0 ? "hangar-wire is-partial" : "hangar-wire";
+      const wiresHtml = zone.strands.map((pts) => `<path class="${wireCls}" d="${buildStrandPath(pts)}"/>`).join("");
+      let bulbCounter = 0;
+      const bulbsHtml = zone.strands.map((pts, sIdx) => pts.map((pt, pIdx) => {
+        const rank = order.get(`${sIdx}:${pIdx}`) ?? bulbCounter;
+        bulbCounter += 1;
+        const isLit = rank < zs.litBulbs;
+        if (!isLit) {
+          return `<circle class="tree-garland-bulb is-unlit" cx="${pt.x}" cy="${pt.y}" r="0.32" fill="#7f9ea5"/>`;
+        }
+        const delay = ((zIdx * 5 + bulbCounter) % 9 * 0.29).toFixed(2);
+        const haloR = zs.lit ? 1.95 : 1.5;
+        const coreR = zs.lit ? 0.56 : 0.48;
+        return `<g class="tree-garland-bulb is-lit${zs.lit ? " is-bright" : ""}" style="animation-delay:-${delay}s"><circle cx="${pt.x}" cy="${pt.y}" r="${haloR}" fill="url(#${uid}-bulb-${pt.g || "gold"})"/><circle cx="${pt.x}" cy="${pt.y}" r="${coreR}" fill="${pt.c}"/><circle cx="${pt.x}" cy="${pt.y}" r="0.21" fill="#fffef5"/><\/g>`;
+      }).join("")).join("");
+      return `<g class="hangar-garland-zone${zs.lit ? " is-lit" : ""}" data-garland-zone="${zone.id}">${wiresHtml}${bulbsHtml}<\/g>`;
+    }).join("");
+    const spiralStatus = statusById.tree_spiral;
+    const lightsHtml = TREE_GARLAND_LIGHTS.map((pt, i) => {
+      const delay = (i % 7 * 0.37).toFixed(2);
+      if (i < spiralStatus.litBulbs) {
+        return `<g class="tree-garland-bulb is-lit${spiralStatus.lit ? " is-bright" : ""}" style="animation-delay:-${delay}s"><circle cx="${pt.x}" cy="${pt.y}" r="${spiralStatus.lit ? 1.9 : 1.5}" fill="url(#${uid}-bulb-${pt.g || "gold"})"/><circle cx="${pt.x}" cy="${pt.y}" r="${spiralStatus.lit ? 0.62 : 0.54}" fill="${pt.c}"/><circle cx="${pt.x}" cy="${pt.y}" r="0.22" fill="#fffef5"/><\/g>`;
+      }
+      return `<circle class="tree-garland-dot" cx="${pt.x}" cy="${pt.y}" r="0.54" fill="${pt.c}" style="animation-delay:-${delay}s"/>`;
+    }).join("");
     const baseSz = interactive ? 8.8 : 7.8;
     const ornamentsHtml = TREE_ORNAMENTS.filter((o) => owned.has(o.id)).map((o, i) => {
       const isSel = interactive && selectedId === o.id;
@@ -15897,9 +16361,11 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
       const half = (sz / 2).toFixed(2);
       const glowR = (sz * (isSel ? 0.78 : 0.66)).toFixed(2);
       const glowFill = isSel ? `url(#${uid}-glow-sel)` : `url(#${uid}-glow-${o.region})`;
-      return `<g class="tree-ornament-node${interactive ? " is-interactive" : ""}${isSel ? " is-selected" : ""}" data-ornament-id="${o.id}" transform="translate(${o.x} ${o.y})" style="animation-delay:${(i % 5 * 0.45).toFixed(2)}s">
+      const swayDur = (3.8 + i % 5 * 0.34).toFixed(2);
+      const swayDelay = (i * 0.73 % 4.4).toFixed(2);
+      return `<g class="tree-ornament-node${interactive ? " is-interactive" : ""}${isSel ? " is-selected" : ""}" data-ornament-id="${o.id}" transform="translate(${o.x} ${o.y})">
       <circle cx="0" cy="0" r="${glowR}" fill="${glowFill}"/>
-      <image href="${esc(ornamentArtUrl(o.id))}" x="-${half}" y="-${half}" width="${sz.toFixed(2)}" height="${sz.toFixed(2)}" preserveAspectRatio="xMidYMid meet"/>
+      <image class="tree-ornament-art" href="${esc(ornamentArtUrl(o.id))}" x="-${half}" y="-${half}" width="${sz.toFixed(2)}" height="${sz.toFixed(2)}" preserveAspectRatio="xMidYMid meet" style="animation-duration:${swayDur}s;animation-delay:-${swayDelay}s"/>
     <\/g>`;
     }).join("");
     const starHtml = ev?.starLit ? `
@@ -15909,7 +16375,7 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
     <\/g>` : "";
     const vb = interactive ? "22.09 9 55.81 77" : "0 0 100 100";
     const par = interactive ? "xMidYMid meet" : "xMidYMid slice";
-    return `<svg class="hangar-tree-svg" viewBox="${vb}" preserveAspectRatio="${par}" aria-hidden="${interactive ? "false" : "true"}">${defsHtml}${bgHtml}${lightsHtml}${ornamentsHtml}${starHtml}<\/svg>`;
+    return `<svg class="hangar-tree-svg" viewBox="${vb}" preserveAspectRatio="${par}" aria-hidden="${interactive ? "false" : "true"}">${defsHtml}${bgHtml}${hangarZonesHtml}${lightsHtml}${ornamentsHtml}${starHtml}<\/svg>`;
   }
   function applySeasonalTreeToDom(state = null) {
     if (typeof document === "undefined") return;
@@ -16141,11 +16607,22 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
       <span>🔔 ${esc(dict.newYearMusicLabel)}<small>${esc(dict.newYearMusicHint)}<\/small><\/span>
       <input type="checkbox" id="seasonal-newyear-music-toggle" role="switch"${nyMusicOn ? " checked" : ""}>
     <\/label>` : "";
+    const garlandStatus = getGarlandZoneStatus(ev);
+    const garlandText = garlandStatus.litZones >= garlandStatus.totalZones ? fmt2(dict.garlandSummaryAll, { lit: garlandStatus.litZones, total: garlandStatus.totalZones }) : fmt2(dict.garlandSummary, { lit: garlandStatus.litZones, total: garlandStatus.totalZones });
+    const garlandDotsHtml = garlandStatus.zones.map((z) => {
+      const cls = z.lit ? "is-lit" : z.litBulbs > 0 ? "is-partial" : "";
+      const title = `${dict.garlandTitles[z.id] || z.id} (${z.cur}/${z.target})`;
+      return `<span class="tg-lamp ${cls}" title="${esc(title)}" aria-hidden="true"><\/span>`;
+    }).join("");
     info.innerHTML = `
     <div class="tree-progress-head">
       <strong>${esc(fmt2(dict.treeCount, { count: ev.items.length }))}<\/strong>
       <span class="tree-star-state${ev.starLit ? " is-lit" : ""}">${esc(ev.starLit ? dict.treeStarReady : dict.treeStarLocked)}<\/span>
     <\/div>
+    <button type="button" class="tree-garland-strip${garlandStatus.litZones >= garlandStatus.totalZones ? " is-all-lit" : ""}" id="tree-open-garlands-btn">
+      <span class="tgs-label">${esc(garlandText)}<\/span>
+      <span class="tgs-lamps">${garlandDotsHtml}<\/span>
+    <\/button>
     ${inspectText}
     <div class="tree-switches-box">
       <label class="settings-row tree-switch-row">
@@ -16160,6 +16637,9 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
     <\/div>
     <p class="tree-intro-note">${esc(dict.treeIntro)}<\/p>
   `;
+    info.querySelector("#tree-open-garlands-btn")?.addEventListener("click", () => {
+      openSeasonalTreeModal("quests");
+    });
     info.querySelector("#seasonal-keep-tree")?.addEventListener("change", (e) => {
       setKeepTreeInGarage(!!e.target.checked);
     });
@@ -16179,6 +16659,38 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
     const nowMs2 = Date.now();
     const unlockedDay = getUnlockedEventDay(ev, nowMs2);
     const cos = readCosmeticsState();
+    const garlandStatus = getGarlandZoneStatus(ev);
+    const gSection = document.createElement("div");
+    gSection.className = "seasonal-garland-section";
+    gSection.innerHTML = `
+    <div class="sgs-head">
+      <strong>${esc(dict.garlandSectionTitle)}<\/strong>
+      <span class="sgs-count">${garlandStatus.litZones}/${garlandStatus.totalZones}<\/span>
+    <\/div>
+    <p class="seasonal-tab-intro">${esc(dict.garlandSectionHint)}<\/p>
+    <div class="seasonal-quest-list sgs-list"><\/div>
+  `;
+    const gList = gSection.querySelector(".sgs-list");
+    for (const zs of garlandStatus.zones) {
+      const stateText = zs.lit ? dict.garlandStateLit : zs.pct > 0 ? fmt2(dict.garlandStatePartial, { pct: zs.pct }) : dict.garlandStateIdle;
+      const card = document.createElement("div");
+      card.className = `seasonal-quest-card is-garland${zs.lit ? " is-lit" : zs.pct > 0 ? " is-partial" : ""}`;
+      card.innerHTML = `
+      <div class="sq-top">
+        <span class="sq-day is-garland-tag">${esc(zs.zone.icon)}<\/span>
+        <strong class="sq-title">${esc(dict.garlandTitles[zs.id] || zs.id)}<\/strong>
+        <span class="sq-prog">${zs.cur}/${zs.target}<\/span>
+      <\/div>
+      <p class="sq-desc">${esc(dict.garlandDescs[zs.id] || "")}<\/p>
+      <div class="sq-bar is-garland-bar"><span style="width:${zs.pct}%"><\/span><\/div>
+      <div class="sq-foot">
+        <span class="sq-garland-state${zs.lit ? " is-lit" : zs.pct > 0 ? " is-partial" : ""}">${esc(stateText)}<\/span>
+        <span class="sq-garland-bulbs">${zs.litBulbs}/${zs.totalBulbs} 💡<\/span>
+      <\/div>
+    `;
+      gList.appendChild(card);
+    }
+    body.appendChild(gSection);
     const intro = document.createElement("p");
     intro.className = "seasonal-tab-intro";
     intro.textContent = dict.questsIntro;
@@ -17832,6 +18344,8 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
     crackFortuneCookie,
     toggleFavoriteFortune,
     setKeepTreeInGarage,
+    getGarlandZoneStatus,
+    HANGAR_GARLAND_ZONES,
     TREE_ORNAMENTS,
     SEASONAL_WEEK_DAYS,
     FORTUNE_QUOTES,
@@ -22819,8 +23333,8 @@ window.RAID_GARAGE_TREE_ART = "miniapp_preview/assets/mech_garage_tree_bg.webp?v
     return start + '<circle cx="24" cy="24" r="17" fill="#607c73"/><path d="m14 19 7 2-3 7-6-2m22-7-7 2 3 7 6-2M20 34h8" stroke="#142826" stroke-width="3" fill="none"/>' + end;
   }
   var ORB_ELEMENT_ORDER = ["fire", "air", "earth", "water"];
-  var PHYLACTERY_IMAGE = "miniapp_preview/assets/lich_phylactery.webp?v=778f4c48f8e0";
-  var TROPHY_IMAGE = "miniapp_preview/assets/raid_trophy.webp?v=778f4c48f8e0";
+  var PHYLACTERY_IMAGE = "miniapp_preview/assets/lich_phylactery.webp?v=1f7f55d5a47d";
+  var TROPHY_IMAGE = "miniapp_preview/assets/raid_trophy.webp?v=1f7f55d5a47d";
   var ORB_ELEMENT_LOOKS = [
     { state: "fire", rgb: "249 111 65", light: "#ffd9a4", mid: "#a4492c", dark: "#361b22" },
     { state: "gas", rgb: "177 222 241", light: "#e8faff", mid: "#537c91", dark: "#172b42" },

@@ -1476,7 +1476,7 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
                         'firstArtifact': 'fire_orb',
                         'startedAt': 2000,
                         'items': ['fire_orb'],
-                        'stats': {'specialsKilled': 1, 'maxChain': 5, 'regionsVisited': ['fire']},
+                        'stats': {'specialsKilled': 1, 'maxChain': 5, 'chains5Plus': 3, 'tilesCleared': 42, 'regionsVisited': ['fire']},
                         'claimedDays': [1],
                     }
                 },
@@ -1489,7 +1489,7 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
                         'firstArtifact': 'air_crystal',
                         'startedAt': 1000,
                         'items': ['air_crystal'],
-                        'stats': {'specialsKilled': 4, 'maxChain': 9, 'regionsVisited': ['air']},
+                        'stats': {'specialsKilled': 4, 'maxChain': 9, 'chains5Plus': 7, 'tilesCleared': 115, 'regionsVisited': ['air']},
                         'claimedDays': [2],
                         'starLit': True,
                     }
@@ -1504,6 +1504,8 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
         self.assertEqual(set(ev['items']), {'fire_orb', 'air_crystal'})
         self.assertEqual(ev['stats']['specialsKilled'], 4)
         self.assertEqual(ev['stats']['maxChain'], 9)
+        self.assertEqual(ev['stats']['chains5Plus'], 7)
+        self.assertEqual(ev['stats']['tilesCleared'], 115)
         self.assertEqual(ev['claimedDays'], [1, 2])
         self.assertTrue(ev['starLit'])
         self.assertEqual(set(merged['fortunes']['openedIds']), {3, 12})
