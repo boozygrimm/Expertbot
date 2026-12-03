@@ -8759,11 +8759,7 @@ html[data-raid-tree="active"] .class-picker:not(.region-mode-open) {
   display: block;
 }
 @keyframes tree-garland-twinkle {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 0.96; }
-}
-@keyframes tree-bulb-glow {
-  0%, 100% { opacity: 0.68; }
+  0%, 100% { opacity: 0.56; }
   50% { opacity: 1; }
 }
 @keyframes tree-crown-pulse {
@@ -8774,38 +8770,22 @@ html[data-raid-tree="active"] .class-picker:not(.region-mode-open) {
   0%, 100% { transform: rotate(-3.2deg); }
   50% { transform: rotate(3.2deg); }
 }
-.hangar-wire {
-  fill: none;
-  stroke: #7c9ea6;
-  stroke-width: 0.14;
-  stroke-opacity: 0.22;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.garland-unlit {
+  fill: #6c8082;
+  opacity: 0.14;
 }
-.hangar-wire.is-partial {
-  stroke: #e2c278;
-  stroke-opacity: 0.34;
+.garland-phase {
+  animation: tree-garland-twinkle 2.8s ease-in-out infinite;
 }
-.hangar-wire.is-lit {
-  stroke: #ffd98a;
-  stroke-width: 0.17;
-  stroke-opacity: 0.48;
+.garland-phase.is-bright {
+  animation-duration: 2.15s;
 }
-.tree-garland-dot {
-  animation: tree-garland-twinkle 2.6s ease-in-out infinite;
-}
-.tree-garland-dot.is-bright {
-  animation-duration: 1.7s;
-}
-.tree-garland-bulb.is-unlit {
-  opacity: 0.18;
-}
-.tree-garland-bulb.is-lit {
-  animation: tree-bulb-glow 2.5s ease-in-out infinite;
-}
-.tree-garland-bulb.is-lit.is-bright {
-  animation-duration: 1.85s;
-}
+.garland-phase.tg-p0 { animation-delay: 0s; }
+.garland-phase.tg-p1 { animation-delay: -0.45s; }
+.garland-phase.tg-p2 { animation-delay: -0.92s; }
+.garland-phase.tg-p3 { animation-delay: -1.38s; }
+.garland-phase.tg-p4 { animation-delay: -1.84s; }
+.garland-phase.tg-p5 { animation-delay: -2.28s; }
 .tree-crown-star {
   transform-box: fill-box;
   transform-origin: center;
@@ -8819,15 +8799,13 @@ html[data-raid-tree="active"] .class-picker:not(.region-mode-open) {
   transform-origin: 50% 8%;
   animation: tree-ornament-sway 4.2s ease-in-out infinite;
 }
-html[data-raid-animations="off"] .tree-garland-dot,
-html[data-raid-animations="off"] .tree-garland-bulb,
+html[data-raid-animations="off"] .garland-phase,
 html[data-raid-animations="off"] .tree-ornament-art,
 html[data-raid-animations="off"] .tree-crown-star {
   animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  .tree-garland-dot,
-  .tree-garland-bulb,
+  .garland-phase,
   .tree-ornament-art,
   .tree-crown-star {
     animation: none !important;
