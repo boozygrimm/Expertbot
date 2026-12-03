@@ -358,8 +358,10 @@ export function initVisualPreferences() {
   window.addEventListener?.('storage', event => {
     if (event.key === null || event.key === profileStorage.key(VISUAL_KEY)) loadVisualPreferences();
     if (event.key === null || event.key === profileStorage.key(VIVID_TILES_KEY)) loadVividTiles();
+    if (event.key === null || event.key === profileStorage.key(CURSOR_TRAIL_KEY)) loadCursorTrail();
   });
   initVividTiles();
+  initCursorTrail();
 }
 
 // #87: Vivid tiles toggle — zero-FPS-cost bright palette for shield, potion & sword
@@ -394,6 +396,40 @@ export function initVividTiles() {
   loadVividTiles();
   for (const input of document.querySelectorAll('[data-raid-vivid-toggle]')) {
     input.addEventListener('change', () => setVividTiles(!!input.checked));
+  }
+}
+
+// #98: Live finger/cursor trail toggle (blade glow & sparks on #board-fx-canvas while chaining tiles).
+export const CURSOR_TRAIL_KEY = 'raid:cursorTrail';
+export let CURSOR_TRAIL_ENABLED = true;
+export function getCursorTrailEnabled() { return CURSOR_TRAIL_ENABLED; }
+export function applyCursorTrail() {
+  document.documentElement?.setAttribute('data-raid-trail', CURSOR_TRAIL_ENABLED ? 'on' : 'off');
+  for (const input of document.querySelectorAll('[data-raid-trail-toggle]')) {
+    input.checked = CURSOR_TRAIL_ENABLED;
+  }
+}
+export function setCursorTrailEnabled(enabled) {
+  CURSOR_TRAIL_ENABLED = Boolean(enabled);
+  try { profileStorage.setItem(CURSOR_TRAIL_KEY, CURSOR_TRAIL_ENABLED ? 'on' : 'off'); }
+  catch (ignored) {}
+  applyCursorTrail();
+  return CURSOR_TRAIL_ENABLED;
+}
+export function loadCursorTrail() {
+  let next = true;
+  try {
+    const raw = profileStorage.getItem(CURSOR_TRAIL_KEY);
+    if (raw === 'off') next = false;
+    else if (raw === 'on') next = true;
+  } catch (ignored) {}
+  CURSOR_TRAIL_ENABLED = next;
+  applyCursorTrail();
+}
+export function initCursorTrail() {
+  loadCursorTrail();
+  for (const input of document.querySelectorAll('[data-raid-trail-toggle]')) {
+    input.addEventListener('change', () => setCursorTrailEnabled(!!input.checked));
   }
 }
 

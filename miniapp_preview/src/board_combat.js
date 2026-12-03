@@ -1,6 +1,6 @@
 // miniapp_preview/src/board_combat.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
-import { VISUAL_PREFERENCES, isMobileWebView, systemReducedMotion } from './profile_visuals.js';
+import { VISUAL_PREFERENCES, getCursorTrailEnabled, isMobileWebView, systemReducedMotion } from './profile_visuals.js';
 import { localizedItemName, tx } from './i18n.js';
 import { BASE_DAMAGE, BOSS_EVERY_TURNS, BOSS_KEY, BOSS_STATS, CELL_COUNT, CLASS_BY_ID, COLS, COUNTDOWN_TYPES, EARLY_TURNS, ELEMENTAL_COMBAT, ENEMY_FEATS, ENEMY_STAT_OVERRIDES, MORTAL_BY_RACE, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_DRAFT, ROWS, RUN_REGION, SPAWN_EVERY_TURNS, SPECIAL_EVERY_TURNS, SPECIAL_SKULL_KEYS, clsRace, hasFlaw, hasPerk, raidPortrait, raidPortraitKey, raidShieldTexture, raidWeaponTexture, runPilotAffinity, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
 import { HISTORY_OPEN, RESOURCE_BATCH, RUN_ID, S, SAVE_CONFLICT, SKULL_IMAGES, checkPromotionAchievement, combatElementLabel, el, inc_SKULL_UID, isAdjacent, noteChainRefill, qs, qsa, queueAchievement, queueRunSave, randInt, random, withSkullElement, withWeaponElement } from './state_storage.js';
@@ -9,7 +9,7 @@ import { audioBoss, audioCoinSelect, audioHostActive, audioPotionSelect, audioSh
 import { isCrippleTarget, pretzelCrossings, pretzelPoints } from './turn_resolution.js';
 import { isReadOnlyModal, updateScrollLeechPreview } from './modals_garage.js';
 import { UPDATES_OPEN } from './init_onboarding.js';
-import { getEquippedRibbonPalette } from './advent_cosmetics.js';
+import { getEquippedRibbonPalette, getEquippedTrailConfig } from './advent_cosmetics.js';
 // Original TileType order is POTION(0), SKULL(1), COIN(2), SHIELD(3), SWORD(4),
 // so a refill tile is a skull 1 time in 5 — the "20% of new tiles" rule.
 export function rollTileType() {
@@ -665,7 +665,11 @@ export function sweepStaleOrbAnimations() {
     }
   }
 }
-export const BOARD_FX = { canvas: null, ctx: null, w: 0, h: 0, dpr: 1, raf: 0, items: [] };
+export const BOARD_FX = {
+  canvas: null, ctx: null, w: 0, h: 0, dpr: 1, raf: 0, items: [],
+  trailPts: [], trailSparks: [], trailActive: false, trailStyle: 'default', trailColors: null,
+  trailLastSparkX: 0, trailLastSparkY: 0,
+};
 export let LAST_BOARD_ANIM_END = 0, LAST_BURST_END = 0;
 export let DEFER_MODAL_REVEAL = false, MODAL_REVEAL_AT = 0, MODAL_REVEAL_TIMER = 0, FRESH_CELL_TIMER = 0;
 export function syncBoardAnimating() {
@@ -706,6 +710,9 @@ export function clearFreshCells() {
 
 export function clearBoardFxCanvas() {
   BOARD_FX.items.length = 0;
+  BOARD_FX.trailPts.length = 0;
+  BOARD_FX.trailSparks.length = 0;
+  BOARD_FX.trailActive = false;
   if (BOARD_FX.raf) { cancelAnimationFrame(BOARD_FX.raf); BOARD_FX.raf = 0; }
   if (BOARD_FX.ctx && BOARD_FX.canvas) {
     BOARD_FX.ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -849,8 +856,269 @@ export function samplePaletteRgb(colors, u) {
   const a = arr[idx], b = arr[idx + 1];
   return `${Math.round(a[0] + (b[0] - a[0]) * f)},${Math.round(a[1] + (b[1] - a[1]) * f)},${Math.round(a[2] + (b[2] - a[2]) * f)}`;
 }
+const TRAIL_POINT_TTL_MS = 240;
+const TRAIL_MAX_POINTS = 20;
+function hasBoardFxWork() {
+  return BOARD_FX.items.length > 0 || BOARD_FX.trailPts.length > 0 || BOARD_FX.trailSparks.length > 0;
+}
+export function resolveCursorTrailStyle() {
+  const cfg = typeof getEquippedTrailConfig === 'function' ? getEquippedTrailConfig() : null;
+  if (cfg && cfg.colors?.length) {
+    return { id: cfg.id, style: cfg.particleStyle || 'default', colors: cfg.colors };
+  }
+  const selectedCells = S?.selected?.length ? S.selected.map(i => S.board?.[i]).filter(Boolean) : [];
+  const colors = selectedCells.length
+    ? resolveChainEnergyPalette(selectedCells, !!S?.runeActive)
+    : (typeof getEquippedRibbonPalette === 'function' && getEquippedRibbonPalette()) || CHAIN_ENERGY_PALETTES.prism;
+  return { id: 'default', style: 'default', colors };
+}
+function spawnTrailSparks(x, y, count, style, colors, now, speedBoost = 1) {
+  const cap = RAID_LOW_END ? 18 : 38;
+  const maxAdd = Math.min(count, Math.max(0, cap - BOARD_FX.trailSparks.length));
+  if (maxAdd <= 0) return;
+  for (let i = 0; i < maxAdd; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const baseSpd = style === 'sparkler' ? (58 + Math.random() * 110)
+      : style === 'firework' ? (68 + Math.random() * 115)
+      : style === 'frost' ? (16 + Math.random() * 36)
+      : style === 'ember' ? (22 + Math.random() * 48)
+      : (30 + Math.random() * 68);
+    const spd = baseSpd * speedBoost;
+    let vx = Math.cos(ang) * spd;
+    let vy = Math.sin(ang) * spd;
+    let gravity = 0;
+    let dur = 260 + Math.random() * 200;
+    let size = 1.8 + Math.random() * 2.1;
+    if (style === 'sparkler') {
+      gravity = 220;
+      dur = 200 + Math.random() * 190;
+      size = 2.0 + Math.random() * 2.4;
+    } else if (style === 'firework') {
+      gravity = 190;
+      dur = 280 + Math.random() * 220;
+      size = 2.1 + Math.random() * 2.2;
+    } else if (style === 'ember') {
+      vy = -Math.abs(vy) - 34;
+      gravity = -85;
+      dur = 340 + Math.random() * 240;
+      size = 1.7 + Math.random() * 2.1;
+    } else if (style === 'frost') {
+      gravity = 42;
+      dur = 380 + Math.random() * 240;
+      size = 2.4 + Math.random() * 2.2;
+    } else if (style === 'stardust') {
+      gravity = 18;
+      dur = 320 + Math.random() * 220;
+      size = 2.4 + Math.random() * 2.2;
+    } else if (style === 'neon') {
+      gravity = 0;
+      dur = 170 + Math.random() * 140;
+      size = 1.6 + Math.random() * 1.8;
+    }
+    BOARD_FX.trailSparks.push({
+      x, y, vx, vy, gravity,
+      born: now, dur, size,
+      color: samplePaletteRgb(colors, Math.random()),
+      style,
+      spin: Math.random() * Math.PI,
+    });
+  }
+}
+export function pushCursorTrailPoint(clientX, clientY, boardRect, { burst = false } = {}) {
+  if (!getCursorTrailEnabled() || orbReducedMotion() || !boardRect?.width || !boardRect?.height) return false;
+  if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return false;
+  const x = Math.max(-6, Math.min(boardRect.width + 6, clientX - boardRect.left));
+  const y = Math.max(-6, Math.min(boardRect.height + 6, clientY - boardRect.top));
+  const now = nowMs();
+  const resolved = resolveCursorTrailStyle();
+  BOARD_FX.trailStyle = resolved.style;
+  BOARD_FX.trailColors = resolved.colors;
+  BOARD_FX.trailActive = true;
+
+  const pts = BOARD_FX.trailPts;
+  const prev = pts.length ? pts[pts.length - 1] : null;
+  const dist = prev ? Math.hypot(x - prev.x, y - prev.y) : 99;
+  if (!prev || dist >= 2.5) {
+    pts.push({ x, y, t: now });
+    if (pts.length > TRAIL_MAX_POINTS) pts.splice(0, pts.length - TRAIL_MAX_POINTS);
+  } else {
+    prev.t = now;
+  }
+
+  const sparkDist = Math.hypot(x - BOARD_FX.trailLastSparkX, y - BOARD_FX.trailLastSparkY);
+  const stepThreshold = resolved.style === 'sparkler' ? 7 : resolved.style === 'default' ? 14 : 10;
+  if (burst || !prev || sparkDist >= stepThreshold) {
+    BOARD_FX.trailLastSparkX = x;
+    BOARD_FX.trailLastSparkY = y;
+    const count = burst
+      ? (resolved.style === 'firework' ? 9 : resolved.style === 'sparkler' ? 7 : 4)
+      : (resolved.style === 'sparkler' ? 3 : resolved.style === 'default' ? 1 : 2);
+    spawnTrailSparks(x, y, count, resolved.style, resolved.colors, now, burst ? 1.15 : 0.85);
+  }
+
+  ensureBoardFxCanvas(boardRect);
+  startBoardFxLoop();
+  return true;
+}
+export function emitCursorTrailTileBurst(cellIdx, boardRect) {
+  if (!getCursorTrailEnabled() || orbReducedMotion() || !boardRect?.width || !boardRect?.height) return false;
+  if (!Number.isInteger(cellIdx) || cellIdx < 0 || cellIdx >= CELL_COUNT) return false;
+  const col = cellIdx % COLS;
+  const row = Math.floor(cellIdx / COLS);
+  const x = ((col + 0.5) / COLS) * boardRect.width;
+  const y = ((row + 0.5) / ROWS) * boardRect.height;
+  const now = nowMs();
+  const resolved = resolveCursorTrailStyle();
+  BOARD_FX.trailStyle = resolved.style;
+  BOARD_FX.trailColors = resolved.colors;
+  const count = resolved.style === 'firework' ? 10 : resolved.style === 'sparkler' ? 8 : resolved.style === 'default' ? 4 : 6;
+  spawnTrailSparks(x, y, count, resolved.style, resolved.colors, now, 1.15);
+  ensureBoardFxCanvas(boardRect);
+  startBoardFxLoop();
+  return true;
+}
+export function endCursorTrail() {
+  BOARD_FX.trailActive = false;
+}
+export function drawCursorTrailFx(ctx, now) {
+  const pts = BOARD_FX.trailPts;
+  while (pts.length && (now - pts[0].t) > TRAIL_POINT_TTL_MS) pts.shift();
+
+  const sparks = BOARD_FX.trailSparks;
+  if (!pts.length && !sparks.length) return;
+
+  const colors = BOARD_FX.trailColors || CHAIN_ENERGY_PALETTES.prism;
+  const style = BOARD_FX.trailStyle || 'default';
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 1. Three-layer glowing blade ribbon tapering smoothly from finger tip to tail.
+  if (pts.length >= 2) {
+    const n = pts.length;
+    const isBlade = style === 'neon' || style === 'sparkler' || style === 'ember';
+    const glowScale = isBlade ? 14.5 : 11.5;
+    const midScale = isBlade ? 6.2 : 5.0;
+    const coreScale = isBlade ? 2.8 : 2.2;
+    for (let i = 1; i < n; i++) {
+      const p0 = pts[i - 1], p1 = pts[i];
+      const u = i / (n - 1);
+      const age = Math.max(0, 1 - (now - p1.t) / TRAIL_POINT_TTL_MS);
+      const fade = u * age;
+      if (fade <= 0.02) continue;
+      const rgb = samplePaletteRgb(colors, (1 - u) * 0.85);
+      // Outer neon halo
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
+      ctx.strokeStyle = `rgba(${rgb},${(0.28 * fade).toFixed(3)})`;
+      ctx.lineWidth = 2.4 + glowScale * u;
+      ctx.stroke();
+      // Main luminous beam
+      ctx.strokeStyle = `rgba(${rgb},${(0.84 * fade).toFixed(3)})`;
+      ctx.lineWidth = 1.2 + midScale * u;
+      ctx.stroke();
+      // Hot white core
+      ctx.strokeStyle = `rgba(255,255,255,${(0.95 * fade).toFixed(3)})`;
+      ctx.lineWidth = 0.6 + coreScale * u;
+      ctx.stroke();
+    }
+  }
+
+  // 2. Tip flare (with prickly sparkling star rays for Sparkler style).
+  if (pts.length && BOARD_FX.trailActive) {
+    const tip = pts[pts.length - 1];
+    const age = Math.max(0, 1 - (now - tip.t) / TRAIL_POINT_TTL_MS);
+    if (age > 0.1) {
+      const tipRgb = samplePaletteRgb(colors, 0);
+      const r = style === 'sparkler' ? 16 : 12;
+      const g = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, r);
+      g.addColorStop(0, `rgba(255,255,255,${(0.95 * age).toFixed(3)})`);
+      g.addColorStop(0.4, `rgba(${tipRgb},${(0.68 * age).toFixed(3)})`);
+      g.addColorStop(1, `rgba(${tipRgb},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (style === 'sparkler') {
+        const rays = 6;
+        const rot = now * 0.018;
+        ctx.strokeStyle = `rgba(255,248,210,${(0.92 * age).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let k = 0; k < rays; k++) {
+          const a = rot + (k * Math.PI * 2) / rays;
+          const len = 7 + ((k % 2) ? 6 : 2) + Math.sin(now * 0.04 + k * 2.1) * 3.5;
+          ctx.moveTo(tip.x, tip.y);
+          ctx.lineTo(tip.x + Math.cos(a) * len, tip.y + Math.sin(a) * len);
+        }
+        ctx.stroke();
+      }
+    }
+  }
+
+  // 3. Thematic sparks & particles emitted along the finger path.
+  const aliveSparks = [];
+  for (let i = 0; i < sparks.length; i++) {
+    const sp = sparks[i];
+    const elapsed = now - sp.born;
+    if (elapsed >= sp.dur) continue;
+    aliveSparks.push(sp);
+    const t = Math.max(0, elapsed / sp.dur);
+    const dtSec = elapsed * 0.001;
+    const px = sp.x + sp.vx * dtSec;
+    const py = sp.y + sp.vy * dtSec + 0.5 * sp.gravity * dtSec * dtSec;
+    const alpha = Math.max(0, 1 - t * t);
+    const sz = sp.size * (1 - t * 0.55);
+
+    if (sp.style === 'sparkler' || sp.style === 'neon') {
+      const vxCur = sp.vx;
+      const vyCur = sp.vy + sp.gravity * dtSec;
+      const tailLen = sp.style === 'sparkler' ? 0.032 : 0.026;
+      ctx.strokeStyle = `rgba(${sp.color},${(0.95 * alpha).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1, sz * 0.72);
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px - vxCur * tailLen, py - vyCur * tailLen);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255,255,255,${(0.92 * alpha).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(0.7, sz * 0.45), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (sp.style === 'stardust' || sp.style === 'frost') {
+      const arm = sz * (sp.style === 'frost' ? 1.55 : 1.7);
+      const rot = sp.spin + t * 1.4;
+      ctx.strokeStyle = `rgba(${sp.color},${(0.9 * alpha).toFixed(3)})`;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      const axes = sp.style === 'frost' ? 3 : 2;
+      for (let a = 0; a < axes; a++) {
+        const ang = rot + (a * Math.PI) / axes;
+        const dx = Math.cos(ang) * arm, dy = Math.sin(ang) * arm;
+        ctx.moveTo(px - dx, py - dy);
+        ctx.lineTo(px + dx, py + dy);
+      }
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = `rgba(${sp.color},${(0.88 * alpha).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, Math.max(0.8, sz), 0, Math.PI * 2);
+      ctx.fill();
+      if (sp.style === 'firework' || sp.style === 'ember') {
+        ctx.fillStyle = `rgba(255,255,255,${(0.7 * alpha).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(0.5, sz * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  BOARD_FX.trailSparks = aliveSparks;
+  ctx.restore();
+}
 export function startBoardFxLoop() {
-  if (BOARD_FX.raf || !BOARD_FX.ctx || !BOARD_FX.items.length) return;
+  if (BOARD_FX.raf || !BOARD_FX.ctx || !hasBoardFxWork()) return;
   syncBoardAnimating();
   LAST_FX_TICK = 0;
   const tick = now => {
@@ -880,7 +1148,8 @@ export function startBoardFxLoop() {
       else drawOrbBurstFx(ctx, fx, t);
     }
     BOARD_FX.items = alive;
-    if (alive.length) BOARD_FX.raf = requestAnimationFrame(tick);
+    drawCursorTrailFx(ctx, now);
+    if (hasBoardFxWork()) BOARD_FX.raf = requestAnimationFrame(tick);
     else { LAST_FX_TICK = 0; ctx.clearRect(0, 0, BOARD_FX.w, BOARD_FX.h); syncBoardAnimating(); }
   };
   BOARD_FX.raf = requestAnimationFrame(tick);

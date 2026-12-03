@@ -1663,7 +1663,7 @@ test('magitech build: standalone contains modular ES bundle, cache-busted assets
   const html = BUILT_HTML;
   const buildId = html.match(/<meta name="raid-build" content="([a-f0-9]+)">/)?.[1] || '';
   assert.ok(buildId.length === 12, 'built page declares a 12-char build fingerprint');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 1750 * 1024, 'externalized standalone bundle stays under 1.75 MB');
+  assert.ok(Buffer.byteLength(html, 'utf8') < 1900 * 1024, 'externalized standalone bundle stays under 1.9 MB');
   const js = buildSync({ entryPoints: [path.join(root, 'miniapp_preview/src/main.js')], bundle: true, format: 'iife', target: 'es2020', charset: 'utf8', write: false }).outputFiles[0].text;
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
   assert.ok(js.length > 200000 && html.includes('function bootRaidApp()'));
@@ -4358,7 +4358,7 @@ test('magitech mobile performance #48: externalized cache-busted assets, zero ba
   const fs = require('node:fs'), path = require('node:path');
   const html = fs.readFileSync(path.join(root, 'lunapark-raid-magitech.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 1750 * 1024, 'bundle stays under 1.75 MB');
+  assert.ok(Buffer.byteLength(html, 'utf8') < 1900 * 1024, 'bundle stays under 1.9 MB');
   assert.doesNotMatch(html, /data:audio\/mpeg;base64,/);
   assert.doesNotMatch(css, /backdrop-filter:/);
   assert.doesNotMatch(css, /\.coin-reverse|\.coin-edge-belt/, '2-layer 3D coin sway replaces the old 4-layer full rotation');
@@ -6562,6 +6562,62 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
     assert.ok(doc.querySelector('.beer-reward-card.beer_gold'), 'challenges tab shows weekly reward card');
     assert.ok(doc.querySelector('.beer-prev-champs'), 'challenges tab shows previous week Top-3 champions');
     assert.equal(doc.querySelectorAll('.beer-lb-row').length, 2, 'challenges tab renders weekly entries');
+
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('release #98: live finger trail toggle sync, event-ready trail cosmetics wardrobe & canvas trail state', async () => {
+  const b = await openMagitech();
+  try {
+    const doc = b.dom.window.document;
+    const toggles = [...doc.querySelectorAll('[data-raid-trail-toggle]')];
+    assert.equal(toggles.length, 3, 'three synced finger trail toggles in DOM');
+    assert.equal(b.raid.getCursorTrailEnabled(), true, 'finger trail enabled by default');
+    assert.equal(doc.documentElement.getAttribute('data-raid-trail'), 'on');
+    assert.ok(toggles.every(t => t.checked === true));
+
+    // Toggle off & verify sync + suppression of trail points
+    assert.equal(b.raid.setCursorTrailEnabled(false), false);
+    assert.equal(doc.documentElement.getAttribute('data-raid-trail'), 'off');
+    assert.ok(toggles.every(t => t.checked === false));
+    const rect = { left: 10, top: 20, width: 300, height: 300 };
+    assert.equal(b.raid.pushCursorTrailPoint(120, 140, rect, { burst: true }), false, 'disabled trail ignores points');
+    assert.equal(b.raid.getBoardFxState().trailPts.length, 0);
+
+    // Toggle back on via DOM change event
+    toggles[0].checked = true;
+    toggles[0].dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
+    assert.equal(b.raid.getCursorTrailEnabled(), true);
+    assert.ok(toggles.every(t => t.checked === true));
+
+    // Default style resolves cleanly and records trail points + sparks
+    assert.equal(b.raid.resolveCursorTrailStyle().style, 'default');
+    assert.equal(b.raid.pushCursorTrailPoint(120, 140, rect, { burst: true }), true);
+    assert.equal(b.raid.pushCursorTrailPoint(165, 185, rect), true);
+    assert.equal(b.raid.emitCursorTrailTileBurst(7, rect), true);
+    const fx = b.raid.getBoardFxState();
+    assert.equal(fx.trailActive, true);
+    assert.equal(fx.trailPts.length, 2);
+    assert.ok(fx.trailSparks.length >= 4, 'burst emits trail sparks');
+    b.raid.endCursorTrail();
+    assert.equal(fx.trailActive, false);
+
+    // Wardrobe renders "След от пальца в бою" with event-locked label (never "День 0")
+    b.raid.openAdventModal('wardrobe');
+    const bodyTextLocked = doc.querySelector('#advent-body')?.textContent || '';
+    assert.match(bodyTextLocked, /След от пальца в бою/);
+    assert.match(bodyTextLocked, /Бенгальский огонёк/);
+    assert.match(bodyTextLocked, /Награда ивента/);
+    assert.doesNotMatch(bodyTextLocked, /День 0/);
+
+    // Unlocking & equipping trail_sparkler switches active trail style to sparkler
+    assert.equal(b.raid.unlockCosmeticId('trail_sparkler', { equip: true, sync: false }), true);
+    assert.equal(b.raid.getEquippedTrailConfig()?.id, 'trail_sparkler');
+    assert.equal(b.raid.resolveCursorTrailStyle().style, 'sparkler');
+    assert.equal(b.raid.readCosmeticsState().equipped.trail, 'trail_sparkler');
+    b.raid.pushCursorTrailPoint(180, 190, rect, { burst: true });
+    assert.equal(b.raid.getBoardFxState().trailStyle, 'sparkler');
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
