@@ -46,6 +46,13 @@ MECH_HEAD_ASSETS = tuple(f'assets/mech_head_{mech}.webp' for mech in MECH_SLUGS)
 POTION_ASSETS = tuple(f'assets/raid_potion_{kind}.webp'
                       for kind in ('health', 'mana', 'acid', 'explosive'))
 SHIELD_ASSETS = tuple(f'assets/raid_shield_{index}.webp' for index in range(5))
+ORNAMENT_IDS = (
+    'fire_orb', 'fire_lantern', 'fire_ember', 'fire_anvil', 'fire_heart',
+    'air_crystal', 'air_icicle', 'air_chime', 'air_spark', 'air_feather',
+    'earth_cone', 'earth_lantern', 'earth_acorn', 'earth_leaf', 'earth_owl',
+    'water_pearl', 'water_star', 'water_coral', 'water_shell', 'water_angler',
+)
+ORNAMENT_ASSETS = tuple(f'assets/ornaments/{oid}.webp' for oid in ORNAMENT_IDS)
 JS_SOURCES = (
     'src/main.js',
     'src/i18n.js',
@@ -73,7 +80,7 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            'assets/raid_emblem.webp', 'assets/back_button_ornament.webp',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
            *MONSTER_ASSETS, *PILOT_ASSETS, *MECH_ASSETS, *MECH_HEAD_ASSETS,
-           *POTION_ASSETS, *SHIELD_ASSETS, *SCENES.values())
+           *POTION_ASSETS, *SHIELD_ASSETS, *ORNAMENT_ASSETS, *SCENES.values())
 
 
 def bundle_js() -> str:
@@ -173,8 +180,10 @@ def main():
         if replaced == js:
             raise ValueError(f'Expected bundled JS to contain {src_rel!r}')
         js = replaced
+    ornament_urls = {oid: _asset_url(f'assets/ornaments/{oid}.webp', build_id) for oid in ORNAMENT_IDS}
     art_js = ('window.RAID_MONSTER_CATALOG = ' + json.dumps(catalog, separators=(',', ':')) + ';\n'
-              + 'window.RAID_MONSTER_ART = ' + json.dumps(monster_urls, separators=(',', ':')) + ';\n')
+              + 'window.RAID_MONSTER_ART = ' + json.dumps(monster_urls, separators=(',', ':')) + ';\n'
+              + 'window.RAID_ORNAMENT_ART = ' + json.dumps(ornament_urls, separators=(',', ':')) + ';\n')
     # Explicit visual-test switch: preview with every mech at least level 5 to inspect
     # the pilot carousel. It is inert unless ?pilot-demo=1 is requested.
     pilot_demo = """(function(){

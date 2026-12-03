@@ -41,43 +41,49 @@ export function showSeasonalCombatToast(message) {
   }, 3400);
 }
 
-// 20 ornaments across 4 locations (5 per region), placed along the pine canopy of mech_garage_tree_bg.webp.
+// 20 ornaments across 4 locations (5 per region), fitted inside the pine canopy of mech_garage_tree_bg.webp.
 export const TREE_ORNAMENTS = [
   // Fire — Пылающая кузня
-  { id: 'fire_orb',     region: 'fire',  x: 47, y: 24, color: '#ff7b3b', accent: '#ffe082', glyph: '🔥', pilot: 'Термит' },
-  { id: 'fire_lantern', region: 'fire',  x: 58, y: 39, color: '#ff9a3c', accent: '#fff1b0', glyph: '🏮', pilot: 'Бронник' },
-  { id: 'fire_ember',   region: 'fire',  x: 35, y: 55, color: '#ff5252', accent: '#ffd180', glyph: '♦',  pilot: 'Штурмовик' },
-  { id: 'fire_anvil',   region: 'fire',  x: 64, y: 65, color: '#e67e22', accent: '#ffe082', glyph: '⚒',  pilot: 'Проломщик' },
-  { id: 'fire_heart',   region: 'fire',  x: 42, y: 74, color: '#ff4757', accent: '#ffd54f', glyph: '❤',  pilot: 'Дед' },
+  { id: 'fire_orb',     region: 'fire',  x: 48.5, y: 24.5, color: '#ff7b3b', accent: '#ffe082', glyph: '🔥', pilot: 'Термит' },
+  { id: 'fire_lantern', region: 'fire',  x: 51.0, y: 42.5, color: '#ff9a3c', accent: '#fff1b0', glyph: '🏮', pilot: 'Бронник' },
+  { id: 'fire_ember',   region: 'fire',  x: 44.5, y: 57.5, color: '#ff5252', accent: '#ffd180', glyph: '♦',  pilot: 'Штурмовик' },
+  { id: 'fire_anvil',   region: 'fire',  x: 55.8, y: 65.5, color: '#e67e22', accent: '#ffe082', glyph: '⚒',  pilot: 'Проломщик' },
+  { id: 'fire_heart',   region: 'fire',  x: 45.5, y: 74.0, color: '#ff4757', accent: '#ffd54f', glyph: '❤',  pilot: 'Дед' },
   // Air — Небесный разлом
-  { id: 'air_crystal',  region: 'air',   x: 53, y: 27, color: '#6ee7ff', accent: '#ffffff', glyph: '✦',  pilot: 'Тактик' },
-  { id: 'air_icicle',   region: 'air',   x: 42, y: 37, color: '#9be7ff', accent: '#e3f7ff', glyph: '❄',  pilot: 'Перехватчик' },
-  { id: 'air_chime',    region: 'air',   x: 61, y: 50, color: '#b388ff', accent: '#e1f5fe', glyph: '🔔', pilot: 'Наёмник' },
-  { id: 'air_spark',    region: 'air',   x: 32, y: 64, color: '#53c7ff', accent: '#fff59d', glyph: '⚡', pilot: 'Тактик' },
-  { id: 'air_feather',  region: 'air',   x: 56, y: 76, color: '#c5a3ff', accent: '#ffffff', glyph: '🪶', pilot: 'Перехватчик' },
+  { id: 'air_crystal',  region: 'air',   x: 51.8, y: 29.5, color: '#6ee7ff', accent: '#ffffff', glyph: '✦',  pilot: 'Тактик' },
+  { id: 'air_icicle',   region: 'air',   x: 44.2, y: 40.5, color: '#9be7ff', accent: '#e3f7ff', glyph: '❄',  pilot: 'Перехватчик' },
+  { id: 'air_chime',    region: 'air',   x: 56.2, y: 46.5, color: '#b388ff', accent: '#e1f5fe', glyph: '🔔', pilot: 'Наёмник' },
+  { id: 'air_spark',    region: 'air',   x: 38.5, y: 61.5, color: '#53c7ff', accent: '#fff59d', glyph: '⚡', pilot: 'Тактик' },
+  { id: 'air_feather',  region: 'air',   x: 60.2, y: 76.0, color: '#c5a3ff', accent: '#ffffff', glyph: '🪶', pilot: 'Перехватчик' },
   // Earth — Забытый лес
-  { id: 'earth_cone',   region: 'earth', x: 49, y: 33, color: '#69f0ae', accent: '#ffd54f', glyph: '🌲', pilot: 'Биохимик' },
-  { id: 'earth_lantern',region: 'earth', x: 39, y: 46, color: '#a5d64c', accent: '#fff59d', glyph: '🌿', pilot: 'Выживальщик' },
-  { id: 'earth_acorn',  region: 'earth', x: 52, y: 57, color: '#d4a64a', accent: '#fff1a8', glyph: '🌰', pilot: 'Снабженец' },
-  { id: 'earth_leaf',   region: 'earth', x: 67, y: 71, color: '#4ade80', accent: '#d9f99d', glyph: '🍀', pilot: 'Биохимик' },
-  { id: 'earth_owl',    region: 'earth', x: 29, y: 74, color: '#e2e8f0', accent: '#fde047', glyph: '🦉', pilot: 'Выживальщик' },
+  { id: 'earth_cone',   region: 'earth', x: 46.5, y: 33.5, color: '#69f0ae', accent: '#ffd54f', glyph: '🌲', pilot: 'Биохимик' },
+  { id: 'earth_lantern',region: 'earth', x: 41.5, y: 50.5, color: '#a5d64c', accent: '#fff59d', glyph: '🌿', pilot: 'Выживальщик' },
+  { id: 'earth_acorn',  region: 'earth', x: 52.2, y: 54.5, color: '#d4a64a', accent: '#fff1a8', glyph: '🌰', pilot: 'Снабженец' },
+  { id: 'earth_leaf',   region: 'earth', x: 60.5, y: 67.5, color: '#4ade80', accent: '#d9f99d', glyph: '🍀', pilot: 'Биохимик' },
+  { id: 'earth_owl',    region: 'earth', x: 38.2, y: 71.5, color: '#e2e8f0', accent: '#fde047', glyph: '🦉', pilot: 'Выживальщик' },
   // Water — Затопленный храм
-  { id: 'water_pearl',  region: 'water', x: 56, y: 31, color: '#38bdf8', accent: '#f0f9ff', glyph: '🫧', pilot: 'Снабженец' },
-  { id: 'water_star',   region: 'water', x: 46, y: 48, color: '#67e8f9', accent: '#ffffff', glyph: '⭐', pilot: 'Дед' },
-  { id: 'water_coral',  region: 'water', x: 63, y: 58, color: '#fb7185', accent: '#fde68a', glyph: '🪸', pilot: 'Наёмник' },
-  { id: 'water_shell',  region: 'water', x: 38, y: 67, color: '#7dd3fc', accent: '#e0f2fe', glyph: '🐚', pilot: 'Бронник' },
-  { id: 'water_angler', region: 'water', x: 49, y: 78, color: '#22d3ee', accent: '#fef08a', glyph: '💡', pilot: 'Проломщик' },
+  { id: 'water_pearl',  region: 'water', x: 53.8, y: 36.5, color: '#38bdf8', accent: '#f0f9ff', glyph: '🫧', pilot: 'Снабженец' },
+  { id: 'water_star',   region: 'water', x: 46.8, y: 48.0, color: '#67e8f9', accent: '#ffffff', glyph: '⭐', pilot: 'Дед' },
+  { id: 'water_coral',  region: 'water', x: 58.5, y: 56.5, color: '#fb7185', accent: '#fde68a', glyph: '🪸', pilot: 'Наёмник' },
+  { id: 'water_shell',  region: 'water', x: 48.2, y: 64.0, color: '#7dd3fc', accent: '#e0f2fe', glyph: '🐚', pilot: 'Бронник' },
+  { id: 'water_angler', region: 'water', x: 53.0, y: 75.5, color: '#22d3ee', accent: '#fef08a', glyph: '💡', pilot: 'Проломщик' },
 ];
 export const TREE_ORNAMENT_BY_ID = Object.fromEntries(TREE_ORNAMENTS.map(o => [o.id, o]));
 
+export function ornamentArtUrl(id) {
+  const map = typeof window !== 'undefined' ? window.RAID_ORNAMENT_ART : null;
+  if (map && typeof map[id] === 'string' && map[id]) return map[id];
+  return `miniapp_preview/assets/ornaments/${id}.webp`;
+}
+
 // Garland lights spiralling along the bronze magitech cables of mech_garage_tree_bg.webp.
 export const TREE_GARLAND_LIGHTS = [
-  { x: 47, y: 20, c: '#ffe082' }, { x: 54, y: 23, c: '#6ee7ff' },
-  { x: 44, y: 29, c: '#ff8a80' }, { x: 52, y: 32, c: '#ffe082' }, { x: 58, y: 35, c: '#69f0ae' },
-  { x: 39, y: 41, c: '#6ee7ff' }, { x: 48, y: 43, c: '#ff8a80' }, { x: 57, y: 45, c: '#ffe082' },
-  { x: 35, y: 51, c: '#b388ff' }, { x: 45, y: 53, c: '#6ee7ff' }, { x: 55, y: 54, c: '#ff8a80' }, { x: 64, y: 55, c: '#ffe082' },
-  { x: 31, y: 61, c: '#69f0ae' }, { x: 43, y: 63, c: '#ffe082' }, { x: 56, y: 64, c: '#6ee7ff' }, { x: 67, y: 66, c: '#ff8a80' },
-  { x: 27, y: 72, c: '#ffe082' }, { x: 41, y: 74, c: '#b388ff' }, { x: 55, y: 75, c: '#69f0ae' }, { x: 70, y: 76, c: '#6ee7ff' },
+  { x: 48.5, y: 20.5, c: '#ffe082' }, { x: 52.0, y: 23.5, c: '#6ee7ff' },
+  { x: 46.0, y: 29.0, c: '#ff8a80' }, { x: 50.5, y: 31.5, c: '#ffe082' }, { x: 54.5, y: 34.0, c: '#69f0ae' },
+  { x: 43.5, y: 38.5, c: '#6ee7ff' }, { x: 48.5, y: 40.5, c: '#ff8a80' }, { x: 54.0, y: 42.5, c: '#ffe082' },
+  { x: 40.5, y: 48.0, c: '#b388ff' }, { x: 46.5, y: 50.0, c: '#6ee7ff' }, { x: 53.0, y: 51.5, c: '#ff8a80' }, { x: 58.0, y: 53.0, c: '#ffe082' },
+  { x: 38.5, y: 58.0, c: '#69f0ae' }, { x: 45.5, y: 60.0, c: '#ffe082' }, { x: 52.5, y: 61.5, c: '#6ee7ff' }, { x: 59.5, y: 63.0, c: '#ff8a80' },
+  { x: 36.5, y: 69.0, c: '#ffe082' }, { x: 44.5, y: 71.0, c: '#b388ff' }, { x: 52.5, y: 72.5, c: '#69f0ae' }, { x: 61.5, y: 73.5, c: '#6ee7ff' },
 ];
 
 // 7-day weekly event quest chain unlocking all 6 finger trails + crowning Star.
@@ -759,20 +765,26 @@ export function toggleFavoriteFortune(id) {
 }
 
 // --- Live SVG Hangar Tree Overlay (zero filter/shadow, pure CSS opacity) --
-function buildTreeSvgMarkup(ev, { interactive = false } = {}) {
+function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
   const owned = new Set(ev?.items || []);
   const superGarland = (ev?.stats?.maxChain || 0) >= 8 || owned.size >= 8;
   const lightsHtml = TREE_GARLAND_LIGHTS.map((pt, i) => (
-    `<circle class="tree-garland-dot${superGarland ? ' is-bright' : ''}" cx="${pt.x}" cy="${pt.y}" r="${superGarland ? 1.05 : 0.8}" fill="${pt.c}" style="animation-delay:${((i % 7) * 0.37).toFixed(2)}s"/>`
+    `<circle class="tree-garland-dot${superGarland ? ' is-bright' : ''}" cx="${pt.x}" cy="${pt.y}" r="${superGarland ? 0.85 : 0.65}" fill="${pt.c}" style="animation-delay:${((i % 7) * 0.37).toFixed(2)}s"/>`
   )).join('');
 
-  const ornamentsHtml = TREE_ORNAMENTS.filter(o => owned.has(o.id)).map((o, i) => (
-    `<g class="tree-ornament-node${interactive ? ' is-interactive' : ''}" data-ornament-id="${o.id}" transform="translate(${o.x} ${o.y})" style="animation-delay:${((i % 5) * 0.45).toFixed(2)}s">
-      <line x1="0" y1="-2.5" x2="0" y2="-1.1" stroke="#e2c48c" stroke-width="0.28"/>
-      <circle cx="0" cy="0" r="${interactive ? 2.15 : 1.75}" fill="${o.color}" stroke="${o.accent}" stroke-width="0.32"/>
-      <circle cx="-0.55" cy="-0.55" r="0.52" fill="#ffffff" fill-opacity="0.72"/>
-    </g>`
-  )).join('');
+  const sz = interactive ? 6.5 : 6.0;
+  const half = (sz / 2).toFixed(2);
+  const ornamentsHtml = TREE_ORNAMENTS.filter(o => owned.has(o.id)).map((o, i) => {
+    const isSel = interactive && selectedId === o.id;
+    const selRing = isSel
+      ? `<circle cx="0" cy="0" r="${(sz * 0.54).toFixed(2)}" fill="#ffe082" fill-opacity="0.16" stroke="#ffe082" stroke-width="0.35" stroke-opacity="0.9"/>`
+      : '';
+    return `<g class="tree-ornament-node${interactive ? ' is-interactive' : ''}${isSel ? ' is-selected' : ''}" data-ornament-id="${o.id}" transform="translate(${o.x} ${o.y})" style="animation-delay:${((i % 5) * 0.45).toFixed(2)}s">
+      ${selRing}
+      <line x1="0" y1="${(-sz * 0.56).toFixed(2)}" x2="0" y2="${(-sz * 0.42).toFixed(2)}" stroke="#e2c48c" stroke-width="0.22" stroke-opacity="0.8"/>
+      <image href="${esc(ornamentArtUrl(o.id))}" x="-${half}" y="-${half}" width="${sz}" height="${sz}" preserveAspectRatio="xMidYMid meet"/>
+    </g>`;
+  }).join('');
 
   const starHtml = ev?.starLit ? `
     <g class="tree-crown-star" transform="translate(50 11.4)">
@@ -932,7 +944,7 @@ export function openAskDedArtifactModal() {
         <img class="seasonal-ded-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
         <div class="seasonal-story-meta">
           <strong>${esc(dict.askModalSpeaker)}</strong>
-          <span class="seasonal-artifact-chip" style="border-color:${orn.color};color:${orn.accent}">${orn.glyph} ${esc(ornName)}</span>
+          <span class="seasonal-artifact-chip" style="border-color:${orn.color};color:${orn.accent}"><img class="seasonal-artifact-art" src="${esc(ornamentArtUrl(orn.id))}" alt="" decoding="async"> ${esc(ornName)}</span>
         </div>
       </div>
       <div class="seasonal-story-lines">
@@ -1012,7 +1024,7 @@ function renderTreeViewerTab(body, st, ev, dict) {
 
   const stage = document.createElement('div');
   stage.className = 'tree-viewer-scene';
-  stage.innerHTML = buildTreeSvgMarkup(ev, { interactive: true });
+  stage.innerHTML = buildTreeSvgMarkup(ev, { interactive: true, selectedId: selectedOrn?.id || '' });
   stage.querySelectorAll('[data-ornament-id]').forEach(node => {
     node.addEventListener('click', () => {
       _selectedOrnamentId = node.dataset.ornamentId || '';
@@ -1023,13 +1035,20 @@ function renderTreeViewerTab(body, st, ev, dict) {
   const info = document.createElement('div');
   info.className = 'tree-viewer-info';
   const inspectText = selectedOrn
-    ? `<div class="tree-inspect-card"><span class="tree-inspect-glyph" style="background:${selectedOrn.color}">${selectedOrn.glyph}</span><div><strong>${esc(dict.ornaments[selectedOrn.id] || selectedOrn.id)}</strong><small>${esc(fmt(dict.treePilotNote, { pilot: selectedOrn.pilot, region: dict.regionNames[selectedOrn.region] }))}</small></div></div>`
+    ? `<div class="tree-inspect-card"><span class="tree-inspect-glyph"><img class="tree-inspect-art" src="${esc(ornamentArtUrl(selectedOrn.id))}" alt="" decoding="async"></span><div><strong>${esc(dict.ornaments[selectedOrn.id] || selectedOrn.id)}</strong><small>${esc(fmt(dict.treePilotNote, { pilot: selectedOrn.pilot, region: dict.regionNames[selectedOrn.region] }))}</small></div></div>`
     : `<p class="tree-hint">${esc(dict.treeTapHint)}</p>`;
 
   const regionsGrid = ['fire', 'air', 'earth', 'water'].map(reg => {
     const list = TREE_ORNAMENTS.filter(o => o.region === reg);
     const have = list.filter(o => owned.has(o.id)).length;
-    const pills = list.map(o => `<span class="tree-reg-dot${owned.has(o.id) ? ' is-owned' : ''}" title="${esc(dict.ornaments[o.id])}" style="${owned.has(o.id) ? `background:${o.color};border-color:${o.accent}` : ''}">${owned.has(o.id) ? o.glyph : '·'}</span>`).join('');
+    const pills = list.map(o => {
+      const has = owned.has(o.id);
+      const isSel = selectedOrn && selectedOrn.id === o.id;
+      if (has) {
+        return `<button type="button" class="tree-reg-dot is-owned${isSel ? ' is-selected' : ''}" data-pick-orn="${o.id}" title="${esc(dict.ornaments[o.id])}" style="border-color:${o.accent}"><img class="tree-reg-art" src="${esc(ornamentArtUrl(o.id))}" alt="" decoding="async"></button>`;
+      }
+      return `<span class="tree-reg-dot" title="${esc(dict.ornaments[o.id])}">·</span>`;
+    }).join('');
     return `<div class="tree-reg-row"><span>${esc(dict.regionNames[reg])} <b>${have}/5</b></span><div class="tree-reg-dots">${pills}</div></div>`;
   }).join('');
 
@@ -1066,6 +1085,12 @@ function renderTreeViewerTab(body, st, ev, dict) {
   });
   info.querySelector('#seasonal-newyear-music-toggle')?.addEventListener('change', e => {
     toggleNewYearMusicTheme(Boolean(e.target.checked));
+  });
+  info.querySelectorAll('[data-pick-orn]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      _selectedOrnamentId = btn.dataset.pickOrn || '';
+      renderSeasonalTreeModal();
+    });
   });
 
   body.appendChild(stage);
