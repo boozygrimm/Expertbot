@@ -6135,6 +6135,11 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.doesNotMatch(enBlock, /[А-Яа-яЁё]/, 'SEASONAL_EN dictionary has no Cyrillic');
   assert.ok(LOCALE_EN.UPDATES[99], 'release #99 translated in EN');
 
+  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  assert.match(html, /data-newyear-src="__RAID_NEWYEAR_MUSIC__"/, 'audio tag wires New Year bells soundtrack');
+  const bellsMp3 = readFileSync(new URL('./assets/NovyGod_bells.mp3', import.meta.url));
+  assert.ok(bellsMp3.length > 100000, 'NovyGod_bells.mp3 asset exists and is non-empty');
+
   const cssBlock = css.slice(css.indexOf('/* #99: Seasonal hangar tree installation'), css.indexOf('/* --- #87: Vivid tiles mode'));
   assert.ok(cssBlock.length > 500, 'seasonal CSS section exists before #87 block');
   assert.doesNotMatch(cssBlock, /backdrop-filter:|drop-shadow|\bfilter:/, 'seasonal tree CSS stays 60fps-safe without CSS filters');

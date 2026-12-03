@@ -178,6 +178,10 @@ export const ADVENT_RU = Object.freeze({
   winterMusicWardrobeHint: 'Делает зимнюю тему основной музыкой в Гараже и в бою.',
   winterMusicToastOn: '🎵 Зимняя тема установлена как основная музыка!',
   winterMusicToastOff: '🎵 Возвращена стандартная музыка RAID',
+  newYearMusicBtnLabel: 'Новогодние колокольчики (музыка ёлки)',
+  newYearMusicWardrobeHint: 'Включает праздничный трек с колокольчиками в Гараже и в бою.',
+  newYearMusicToastOn: '🔔 Включена новогодняя музыка с колокольчиками!',
+  newYearMusicToastOff: '🎵 Возвращена стандартная музыка RAID',
   wardrobeRibbonSection: 'Энергетическая дуга цепочки',
   wardrobeTrailSection: 'След от пальца в бою',
   wardrobeFrameSection: 'Рамка Гаража и HUD',
@@ -293,6 +297,8 @@ const HOOKS = {
   getMusicTheme: null,
   setMusicTheme: null,
   hasWinterMusicTrack: null,
+  hasNewYearMusicTrack: null,
+  onMusicThemeChanged: null,
 };
 
 export function registerAdventHooks(hooks) {
@@ -1364,6 +1370,27 @@ function renderWardrobeTab(body) {
     body.appendChild(musicCard);
   }
 
+  // New Year bells soundtrack toggle inside Wardrobe (synced with Hangar tree & winter toggle)
+  const hasNewYearTrack = typeof HOOKS.hasNewYearMusicTrack === 'function' ? HOOKS.hasNewYearMusicTrack() : false;
+  if (hasNewYearTrack) {
+    const newYearActive = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'newyear';
+    const nyCard = document.createElement('div');
+    nyCard.className = 'wardrobe-snow-card';
+    nyCard.innerHTML = `
+      <label class="wardrobe-toggle-row">
+        <input type="checkbox" id="wardrobe-newyear-music-toggle" ${newYearActive ? 'checked' : ''}>
+        <div>
+          <strong>🔔 ${escapeHtml(dict.newYearMusicBtnLabel)}</strong>
+          <small>${escapeHtml(dict.newYearMusicWardrobeHint)}</small>
+        </div>
+      </label>
+    `;
+    nyCard.querySelector('#wardrobe-newyear-music-toggle')?.addEventListener('change', e => {
+      toggleWardrobeNewYearMusicTheme(Boolean(e.target.checked));
+    });
+    body.appendChild(nyCard);
+  }
+
   // Helper to render slot chips
   const renderSlotSection = (title, slot, items) => {
     const sec = document.createElement('div');
@@ -1464,6 +1491,9 @@ export function syncAdventWinterMusicButton() {
   if (pill) pill.textContent = active ? dict.winterMusicOn : dict.winterMusicOff;
   const wardrobeToggle = el('wardrobe-winter-music-toggle');
   if (wardrobeToggle) wardrobeToggle.checked = active;
+  const nyActive = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'newyear';
+  const nyWardrobeToggle = el('wardrobe-newyear-music-toggle');
+  if (nyWardrobeToggle) nyWardrobeToggle.checked = nyActive;
 }
 
 export function toggleWinterMusicTheme(forceWinter = null) {
@@ -1473,8 +1503,22 @@ export function toggleWinterMusicTheme(forceWinter = null) {
     HOOKS.setMusicTheme(next ? 'winter' : 'default', { autoplay: true, enableIfMuted: next });
   }
   syncAdventWinterMusicButton();
+  HOOKS.onMusicThemeChanged?.();
   const dict = adventDict();
   HOOKS.flash?.(next ? dict.winterMusicToastOn : dict.winterMusicToastOff);
+  return next;
+}
+
+export function toggleWardrobeNewYearMusicTheme(forceNewYear = null) {
+  const cur = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'newyear';
+  const next = forceNewYear === null ? !cur : Boolean(forceNewYear);
+  if (typeof HOOKS.setMusicTheme === 'function') {
+    HOOKS.setMusicTheme(next ? 'newyear' : 'default', { autoplay: true, enableIfMuted: next });
+  }
+  syncAdventWinterMusicButton();
+  HOOKS.onMusicThemeChanged?.();
+  const dict = adventDict();
+  HOOKS.flash?.(next ? dict.newYearMusicToastOn : dict.newYearMusicToastOff);
   return next;
 }
 

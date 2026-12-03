@@ -8787,6 +8787,36 @@ html[data-raid-animations="off"] .tree-crown-star {
   text-align: left;
   cursor: pointer;
 }
+.garage-seasonal-banner .gsb-active-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.garage-seasonal-banner .gsb-active-row .gsb-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.garage-seasonal-banner .gsb-music-btn {
+  flex: none;
+  min-width: 48px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 214, 102, 0.42);
+  background: linear-gradient(135deg, rgba(30, 44, 52, 0.92), rgba(14, 24, 34, 0.94));
+  color: #ffeab3;
+  font: 700 12px/1.1 system-ui, sans-serif;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+.garage-seasonal-banner .gsb-music-btn.is-active {
+  border-color: rgba(255, 216, 102, 0.9);
+  background: linear-gradient(135deg, rgba(94, 62, 18, 0.95), rgba(52, 32, 12, 0.96));
+  color: #fff5cc;
+  box-shadow: 0 0 12px rgba(255, 206, 94, 0.28);
+}
 .garage-seasonal-banner.is-artifact .gsb-btn {
   border-color: rgba(255, 214, 102, 0.78);
   background: linear-gradient(135deg, rgba(72, 46, 16, 0.94), rgba(32, 20, 12, 0.96));
@@ -9053,6 +9083,21 @@ html[data-raid-animations="off"] .tree-crown-star {
   font-size: 12.5px;
   margin-bottom: 6px;
   cursor: pointer;
+}
+.tree-music-toggle {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 214, 102, 0.34);
+  background: rgba(54, 38, 16, 0.35);
+}
+.tree-music-toggle span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tree-music-toggle small {
+  font-size: 11px;
+  opacity: 0.8;
 }
 .tree-intro-note, .seasonal-tab-intro, .tree-hint {
   margin: 0;

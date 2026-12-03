@@ -6694,6 +6694,27 @@ test('magitech release #99: strange artifact -> ask Old Man -> next Garage surpr
     assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'off');
     assert.equal(b.raid.setKeepTreeInGarage(true), true);
     assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'active');
+
+    // 8. New Year bells soundtrack toggle works from tree modal, banner chip, and switches cleanly against winter/default
+    const introAudio = doc.querySelector('#raid-intro-music');
+    introAudio.load = () => {};
+    introAudio.pause = () => {};
+    introAudio.play = () => Promise.resolve();
+    assert.equal(b.raid.hasNewYearMusicTrack(), true);
+    assert.equal(b.raid.getMusicTheme(), 'default');
+    const modalMusicToggle = doc.querySelector('#seasonal-newyear-music-toggle');
+    assert.ok(modalMusicToggle, 'New Year bells music toggle exists inside tree modal');
+    modalMusicToggle.checked = true;
+    modalMusicToggle.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
+    assert.equal(b.raid.getMusicTheme(), 'newyear');
+    assert.match(doc.querySelector('#raid-intro-music').src, /NovyGod_bells\.mp3/);
+    assert.equal(doc.querySelector('#gsb-newyear-music-btn')?.getAttribute('aria-pressed'), 'true');
+    b.raid.setMusicTheme('winter', { autoplay: false, enableIfMuted: false });
+    assert.equal(b.raid.getMusicTheme(), 'winter');
+    doc.querySelector('#gsb-newyear-music-btn').click();
+    assert.equal(b.raid.getMusicTheme(), 'newyear');
+    doc.querySelector('#gsb-newyear-music-btn').click();
+    assert.equal(b.raid.getMusicTheme(), 'default');
     b.raid.closeSeasonalModal();
 
     assert.deepEqual(b.errors, []);

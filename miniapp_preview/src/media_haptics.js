@@ -148,7 +148,7 @@ let introMusicWanted = false, introMusicLastTime = 0, introMusicRecoverTimer = 0
 let introMusicReloading = false, introMusicCanPlayHandler = null, introMusicStallTimer = 0;
 let introMusicWatchdogTimer = 0, introMusicWatchdogTime = -1;
 let introMusicBlobUrl = null, introMusicBlobPromise = null, introMusicOrigSrc = '';
-let introMusicDefaultSrc = '', introMusicWinterSrc = '';
+let introMusicDefaultSrc = '', introMusicWinterSrc = '', introMusicNewYearSrc = '';
 const introMusicBlobCache = new Map();
 export let musicTheme = 'default';
 export const INTRO_MUSIC_KEY = 'raid.magitech.introMusic.v1'; // legacy preference for migration
@@ -304,13 +304,25 @@ export function initIntroMusic() {
   if (!track || !toggle) return;
   introMusicDefaultSrc = track.getAttribute?.('src') || track.src || '';
   introMusicWinterSrc = track.getAttribute?.('data-winter-src') || '';
+  introMusicNewYearSrc = track.getAttribute?.('data-newyear-src') || '';
   try {
     const savedTheme = localStorage.getItem(MUSIC_THEME_KEY);
     const hasWinter = !!introMusicWinterSrc && !introMusicWinterSrc.includes('__RAID_WINTER_MUSIC__');
-    musicTheme = savedTheme === 'winter' && hasWinter ? 'winter' : 'default';
+    const hasNewYear = !!introMusicNewYearSrc && !introMusicNewYearSrc.includes('__RAID_NEWYEAR_MUSIC__');
+    musicTheme = savedTheme === 'winter' && hasWinter
+      ? 'winter'
+      : (savedTheme === 'newyear' && hasNewYear ? 'newyear' : 'default');
   } catch (ignored) { musicTheme = 'default'; }
-  introMusicOrigSrc = musicTheme === 'winter' ? introMusicWinterSrc : introMusicDefaultSrc;
+  introMusicOrigSrc = musicTheme === 'winter'
+    ? introMusicWinterSrc
+    : (musicTheme === 'newyear' ? introMusicNewYearSrc : introMusicDefaultSrc);
   if (musicTheme === 'winter' && introMusicOrigSrc) {
+    try {
+      track.setAttribute?.('src', introMusicOrigSrc);
+      track.src = introMusicOrigSrc;
+      if (typeof track.load === 'function') track.load();
+    } catch (ignored) {}
+  } else if (musicTheme === 'newyear' && introMusicOrigSrc) {
     try {
       track.setAttribute?.('src', introMusicOrigSrc);
       track.src = introMusicOrigSrc;
@@ -684,6 +696,10 @@ export function hasWinterMusicTrack() {
   const src = introMusicWinterSrc || el('raid-intro-music')?.getAttribute?.('data-winter-src') || '';
   return !!src && !src.includes('__RAID_WINTER_MUSIC__');
 }
+export function hasNewYearMusicTrack() {
+  const src = introMusicNewYearSrc || el('raid-intro-music')?.getAttribute?.('data-newyear-src') || '';
+  return !!src && !src.includes('__RAID_NEWYEAR_MUSIC__');
+}
 export function setMusicTheme(theme, { autoplay = true, enableIfMuted = true } = {}) {
   const track = el('raid-intro-music');
   if (track && !introMusicDefaultSrc) {
@@ -692,12 +708,17 @@ export function setMusicTheme(theme, { autoplay = true, enableIfMuted = true } =
   if (track && !introMusicWinterSrc) {
     introMusicWinterSrc = track.getAttribute?.('data-winter-src') || '';
   }
+  if (track && !introMusicNewYearSrc) {
+    introMusicNewYearSrc = track.getAttribute?.('data-newyear-src') || '';
+  }
   const wantWinter = theme === 'winter' && hasWinterMusicTrack();
-  musicTheme = wantWinter ? 'winter' : 'default';
+  const wantNewYear = theme === 'newyear' && hasNewYearMusicTrack();
+  const wantSpecial = wantWinter || wantNewYear;
+  musicTheme = wantWinter ? 'winter' : (wantNewYear ? 'newyear' : 'default');
   try { localStorage.setItem(MUSIC_THEME_KEY, musicTheme); } catch (ignored) {}
-  const targetSrc = wantWinter ? introMusicWinterSrc : introMusicDefaultSrc;
+  const targetSrc = wantWinter ? introMusicWinterSrc : (wantNewYear ? introMusicNewYearSrc : introMusicDefaultSrc);
   if (!track || !targetSrc) return musicTheme;
-  if (introMusicOrigSrc === targetSrc && (!wantWinter || !enableIfMuted || activeMusicEnabled())) {
+  if (introMusicOrigSrc === targetSrc && (!wantSpecial || !enableIfMuted || activeMusicEnabled())) {
     if (autoplay && activeMusicEnabled() && introMusicAppVisible() && track.paused) {
       introMusicGesture = true;
       introMusicRetryCount = 0;
@@ -711,7 +732,7 @@ export function setMusicTheme(theme, { autoplay = true, enableIfMuted = true } =
   introMusicLastTime = 0;
   introMusicRetryCount = 0;
   clearIntroMusicRecovery();
-  if (wantWinter && enableIfMuted && !activeMusicEnabled()) {
+  if (wantSpecial && enableIfMuted && !activeMusicEnabled()) {
     menuMusicEnabled = true;
     battleMusicEnabled = true;
     try {

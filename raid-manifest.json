@@ -1,17 +1,22 @@
 {
   "schema": 1,
-  "build_id": "64c36331fc18",
+  "build_id": "710dcd0825a7",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "5538419f877e4d68e69b47295c2cb174bdfea1e8da2e0822caddbfcc67cec0b0",
-    "size": 1879030
+    "sha256": "2991dc6a7dc84f3cbc57cab9393f753128ae99348fd0675f0129ee2d6cefefe1",
+    "size": 1888615
   },
   "files": [
     {
       "path": "miniapp_preview/assets/Christmas_theme.mp3",
       "sha256": "ca36948015ca058a8a4b5ce0984cb9f9a7eeccafe8c6d6f6e3fe914bed11c49a",
       "size": 1467808
+    },
+    {
+      "path": "miniapp_preview/assets/NovyGod_bells.mp3",
+      "sha256": "d2c57966864b72b0683e4348f8af4446587d544ef18ee6a22c1a2b1b5fbdb2c0",
+      "size": 1436879
     },
     {
       "path": "miniapp_preview/assets/back_button_ornament.webp",

@@ -14,6 +14,10 @@ let _hooks = {
   showCombatToast: null,
   onModalToggle: null,
   playAudio: null,
+  getMusicTheme: null,
+  setMusicTheme: null,
+  hasNewYearMusicTrack: null,
+  onMusicThemeChanged: null,
 };
 export function registerSeasonalHooks(hooks) {
   _hooks = { ..._hooks, ...(hooks || {}) };
@@ -199,6 +203,13 @@ export const SEASONAL_RU = {
   toastArtifact: '🔮 Странный артефакт ({name})! Спроси у Деда в Гараже',
   toastOrnament: '🎄 Игрушка для ёлки: {name}! ({count}/20)',
   toastFortune: '🥠 Найдена рунная печенька судьбы!',
+  newYearMusicLabel: 'Новогодние колокольчики (музыка ёлки)',
+  newYearMusicHint: 'Включает праздничный саундтрек с колокольчиками в Гараже и в бою.',
+  newYearMusicBannerOn: '🔔 Вкл',
+  newYearMusicBannerOff: '🔔',
+  newYearMusicBannerAria: 'Включить или выключить новогоднюю музыку с колокольчиками',
+  newYearMusicToastOn: '🔔 Включена новогодняя музыка с колокольчиками!',
+  newYearMusicToastOff: '🎵 Возвращена стандартная музыка RAID',
   fortunesIntro: 'Рунные печеньки судьбы падают с особых врагов и боссов — разламывай их ради мудрости, шутки или предсказания на день. Вне праздников это станет главной фишкой ангара!',
   fortunesCount: 'Нераскрытых печенек: {n} · Открыто цитат: {opened}/{total}',
   fortunesCrackBtn: '🥠 Разломить печеньку ({n})',
@@ -296,6 +307,13 @@ export const SEASONAL_EN = {
   toastArtifact: '🔮 Strange artifact ({name})! Ask Old Man in the Hangar',
   toastOrnament: '🎄 Tree ornament found: {name}! ({count}/20)',
   toastFortune: '🥠 Found a Rune Fortune Cookie!',
+  newYearMusicLabel: 'New Year Bells (tree soundtrack)',
+  newYearMusicHint: 'Sets the festive bells theme as your soundtrack in Garage and combat.',
+  newYearMusicBannerOn: '🔔 On',
+  newYearMusicBannerOff: '🔔',
+  newYearMusicBannerAria: 'Toggle New Year bells soundtrack',
+  newYearMusicToastOn: '🔔 New Year bells soundtrack enabled!',
+  newYearMusicToastOff: '🎵 Switched back to the standard RAID soundtrack',
   fortunesIntro: 'Rune Fortune Cookies drop from special enemies and bosses — crack them open for wit, wisdom, or a daily prediction. Between holidays this becomes the Hangar’s signature activity!',
   fortunesCount: 'Unopened cookies: {n} · Discovered: {opened}/{total}',
   fortunesCrackBtn: '🥠 Crack a Cookie ({n})',
@@ -818,13 +836,48 @@ export function renderSeasonalGarageBanner() {
   const cookieTag = (st.fortunes.unopened || 0) > 0
     ? ` · ${fmt(dict.bannerCookieHint, { n: st.fortunes.unopened })}`
     : '';
+  const hasNyMusic = typeof _hooks.hasNewYearMusicTrack === 'function' ? _hooks.hasNewYearMusicTrack() : false;
+  const nyMusicOn = (typeof _hooks.getMusicTheme === 'function' ? _hooks.getMusicTheme() : 'default') === 'newyear';
+  const musicBtnHtml = hasNyMusic
+    ? `<button type="button" class="gsb-music-btn${nyMusicOn ? ' is-active' : ''}" id="gsb-newyear-music-btn" aria-pressed="${nyMusicOn ? 'true' : 'false'}" aria-label="${esc(dict.newYearMusicBannerAria)}" title="${esc(dict.newYearMusicLabel)}">${esc(nyMusicOn ? dict.newYearMusicBannerOn : dict.newYearMusicBannerOff)}</button>`
+    : '';
   host.className = 'garage-seasonal-banner is-active';
   host.innerHTML = `
-    <button type="button" class="gsb-btn" id="gsb-open-tree-btn">
-      <span class="gsb-title">${esc(dict.bannerTreeTitle)}${hasDot ? '<span class="gsb-dot" aria-hidden="true"></span>' : ''}</span>
-      <span class="gsb-sub">${esc(fmt(dict.bannerTreeSub, { count: ev.items.length }) + cookieTag)}</span>
-    </button>`;
+    <div class="gsb-active-row">
+      <button type="button" class="gsb-btn" id="gsb-open-tree-btn">
+        <span class="gsb-title">${esc(dict.bannerTreeTitle)}${hasDot ? '<span class="gsb-dot" aria-hidden="true"></span>' : ''}</span>
+        <span class="gsb-sub">${esc(fmt(dict.bannerTreeSub, { count: ev.items.length }) + cookieTag)}</span>
+      </button>
+      ${musicBtnHtml}
+    </div>`;
   host.querySelector('#gsb-open-tree-btn')?.addEventListener('click', () => openSeasonalTreeModal('tree'));
+  host.querySelector('#gsb-newyear-music-btn')?.addEventListener('click', () => toggleNewYearMusicTheme());
+}
+
+export function syncSeasonalMusicUi() {
+  const active = (typeof _hooks.getMusicTheme === 'function' ? _hooks.getMusicTheme() : 'default') === 'newyear';
+  const dict = sDict();
+  const bannerBtn = el('gsb-newyear-music-btn');
+  if (bannerBtn) {
+    bannerBtn.classList.toggle('is-active', active);
+    bannerBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    bannerBtn.textContent = active ? dict.newYearMusicBannerOn : dict.newYearMusicBannerOff;
+  }
+  const modalToggle = el('seasonal-newyear-music-toggle');
+  if (modalToggle) modalToggle.checked = active;
+}
+
+export function toggleNewYearMusicTheme(forceNewYear = null) {
+  const cur = (typeof _hooks.getMusicTheme === 'function' ? _hooks.getMusicTheme() : 'default') === 'newyear';
+  const next = forceNewYear === null ? !cur : Boolean(forceNewYear);
+  if (typeof _hooks.setMusicTheme === 'function') {
+    _hooks.setMusicTheme(next ? 'newyear' : 'default', { autoplay: true, enableIfMuted: next });
+  }
+  syncSeasonalMusicUi();
+  _hooks.onMusicThemeChanged?.();
+  const dict = sDict();
+  showSeasonalCombatToast(next ? dict.newYearMusicToastOn : dict.newYearMusicToastOff);
+  return next;
 }
 
 // --- Modals (Ask Old Man / Surprise / Full Hangar Tree + 7d Quests + Cookies) ---
@@ -980,6 +1033,15 @@ function renderTreeViewerTab(body, st, ev, dict) {
     return `<div class="tree-reg-row"><span>${esc(dict.regionNames[reg])} <b>${have}/5</b></span><div class="tree-reg-dots">${pills}</div></div>`;
   }).join('');
 
+  const hasNyMusic = typeof _hooks.hasNewYearMusicTrack === 'function' ? _hooks.hasNewYearMusicTrack() : false;
+  const nyMusicOn = (typeof _hooks.getMusicTheme === 'function' ? _hooks.getMusicTheme() : 'default') === 'newyear';
+  const nyMusicToggleHtml = hasNyMusic
+    ? `<label class="tree-keep-toggle tree-music-toggle">
+      <input type="checkbox" id="seasonal-newyear-music-toggle"${nyMusicOn ? ' checked' : ''}>
+      <span><b>🔔 ${esc(dict.newYearMusicLabel)}</b><small>${esc(dict.newYearMusicHint)}</small></span>
+    </label>`
+    : '';
+
   info.innerHTML = `
     <div class="tree-progress-head">
       <strong>${esc(fmt(dict.treeCount, { count: ev.items.length }))}</strong>
@@ -994,10 +1056,14 @@ function renderTreeViewerTab(body, st, ev, dict) {
       <input type="checkbox" id="seasonal-keep-tree"${ev.keepInGarage !== false ? ' checked' : ''}>
       <span>${esc(dict.treeGarageToggle)}</span>
     </label>
+    ${nyMusicToggleHtml}
     <p class="tree-intro-note">${esc(dict.treeIntro)}</p>
   `;
   info.querySelector('#seasonal-keep-tree')?.addEventListener('change', e => {
     setKeepTreeInGarage(!!e.target.checked);
+  });
+  info.querySelector('#seasonal-newyear-music-toggle')?.addEventListener('change', e => {
+    toggleNewYearMusicTheme(Boolean(e.target.checked));
   });
 
   body.appendChild(stage);
