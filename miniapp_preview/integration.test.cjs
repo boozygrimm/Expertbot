@@ -6706,12 +6706,10 @@ test('magitech release #99: strange artifact -> ask Old Man -> next Garage surpr
     // 7. Tree modal opens cleanly (with garland illumination strip & quests section) and toggle hides/restores Hangar tree
     b.raid.openSeasonalTreeModal('tree');
     assert.equal(b.raid.isSeasonalModalOpen(), true);
-    assert.equal(doc.documentElement.getAttribute('data-seasonal-open'), '1', 'pauses background garage tree animations while modal is open');
-    const bgImg = doc.querySelector('.tree-viewer-scene > img.tree-bg-art');
-    assert.ok(bgImg, 'tree backdrop renders as a dedicated HTML <img> layer behind SVG');
-    assert.equal(bgImg.getAttribute('decoding'), 'sync');
-    assert.equal(bgImg.getAttribute('src'), b.dom.window.RAID_GARAGE_TREE_ART);
-    assert.equal(doc.querySelector('.tree-viewer-scene svg image.tree-bg-art'), null, 'no heavy SVG <image> backdrop inside animated garland SVG');
+    assert.equal(doc.documentElement.getAttribute('data-seasonal-open'), '1', 'hides background garage tree overlay while modal is open');
+    assert.ok(doc.querySelectorAll('#garage-tree-overlay .garland-phase').length <= 2, 'garage SVG caps animated twinkle layers to <=2 global buckets');
+    assert.ok(doc.querySelectorAll('.tree-viewer-scene .garland-phase').length <= 2, 'modal SVG caps animated twinkle layers to <=2 global buckets');
+    assert.equal(doc.querySelector('.tree-viewer-scene svg image.tree-bg-art'), null, 'tree backdrop uses shared CSS background-image, not an SVG <image>');
     assert.ok(doc.querySelector('#tree-open-garlands-btn'), 'Tree tab shows hangar garland illumination strip');
     b.raid.openSeasonalTreeModal('quests');
     assert.equal(doc.querySelectorAll('.seasonal-garland-section .seasonal-quest-card.is-garland').length, 6, 'Quests tab renders all 6 progressive hangar garland quests');

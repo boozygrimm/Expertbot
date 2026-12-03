@@ -8778,14 +8778,10 @@ html[data-raid-tree="active"] .class-picker:not(.region-mode-open) {
   animation: tree-garland-twinkle 2.8s ease-in-out infinite;
 }
 .garland-phase.is-bright {
-  animation-duration: 2.15s;
+  animation-duration: 2.3s;
 }
 .garland-phase.tg-p0 { animation-delay: 0s; }
-.garland-phase.tg-p1 { animation-delay: -0.45s; }
-.garland-phase.tg-p2 { animation-delay: -0.92s; }
-.garland-phase.tg-p3 { animation-delay: -1.38s; }
-.garland-phase.tg-p4 { animation-delay: -1.84s; }
-.garland-phase.tg-p5 { animation-delay: -2.28s; }
+.garland-phase.tg-p1 { animation-delay: -1.4s; }
 .tree-crown-star {
   transform-box: fill-box;
   transform-origin: center;
@@ -8804,10 +8800,8 @@ html[data-raid-animations="off"] .tree-ornament-art,
 html[data-raid-animations="off"] .tree-crown-star {
   animation: none !important;
 }
-html[data-seasonal-open="1"] #garage-tree-overlay .garland-phase,
-html[data-seasonal-open="1"] #garage-tree-overlay .tree-ornament-art,
-html[data-seasonal-open="1"] #garage-tree-overlay .tree-crown-star {
-  animation-play-state: paused;
+html[data-seasonal-open="1"] #garage-tree-overlay {
+  display: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
   .garland-phase,
@@ -9047,22 +9041,10 @@ html[data-seasonal-open="1"] #garage-tree-overlay .tree-crown-star {
   overflow: hidden;
   border: 1px solid rgba(140, 219, 193, 0.34);
   background-color: #081217;
-}
-.tree-viewer-scene .tree-bg-art {
-  position: absolute;
-  left: 0;
-  top: -11.688312%;
-  width: 100%;
-  height: 129.87013%;
-  object-fit: fill;
-  pointer-events: none;
-  display: block;
-  z-index: 0;
-  transform: translateZ(0);
-}
-.tree-viewer-scene .hangar-tree-svg {
-  position: relative;
-  z-index: 1;
+  background-image: var(--raid-garage-tree-background);
+  background-repeat: no-repeat;
+  background-size: 100% 129.87013%;
+  background-position: 0 39.130435%;
 }
 .tree-viewer-info {
   flex: 0 0 auto;
