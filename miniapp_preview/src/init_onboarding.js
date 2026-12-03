@@ -6,13 +6,13 @@ import { HISTORY_OPEN, HISTORY_STATUS, NEW_RUN_REQUEST, RUN_HISTORY_KEY, RUN_ID,
 import { ackBeerChallengeNotices, applyAndroidOtaState, applyBeerRewardFrame, cancelAndroidTelegramLogin, clearFeedbackAttachment, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, collectLocalActiveRuns, confirmResetProfile, createPilotCallsignBar, ensureGuestLeaderboardSession, fetchBeerLeaderboard, fetchDailyLeaderboard, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, getCurrentPilotName, hasCloudAuth, hasTelegramCloudAuth, ingestBeerServerExtras, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, logoutAndroidTelegram, openBeerChallengesTab, openCallsignModal, openFeedbackModal, openResetProfileModal, openRunHistory, pollAndroidLoginOnce, readBeerLocalState, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderGarageBeerNotice, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, scheduleCloudProfileSync, setAndroidCloudHelpOpen, setFeedbackAttachmentFile, setFeedbackCategory, startAndroidTelegramLogin, startBeerChallengeFromEntry, submitBeerChallengeResult, submitCallsignChange, submitDailyRunToCloud, submitInAppFeedback, syncCloudProfileNow, syncFeedbackPlaceholders, toggleBeerFrameEnabled, triggerAndroidOtaAction } from './cloud_api.js';
 import { BOARD_FX, TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, chainTypeForCell, clearChain, createNewTile, createTile, effectiveChain, emitCursorTrailTileBurst, endCursorTrail, finishOrbAnimations, hasLegalChain, initIdleCoolDown, interiorCells, isAdjacentArrow, isPhylacteryCell, makeSkull, orbReducedMotion, placeNewTiles, pushCursorTrailPoint, renderBoard, renderChainTip, resolveCursorTrailStyle, runScore, specialSpawnCount, swordDamage, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
-import { applyChainEffects, getMusicTheme, hasWinterMusicTrack, initHaptics, initMaterialAudio, setMusicTheme, updateIntroMusicToggle } from './media_haptics.js';
+import { applyChainEffects, getMusicTheme, hasNewYearMusicTrack, hasWinterMusicTrack, initHaptics, initMaterialAudio, setMusicTheme, updateIntroMusicToggle } from './media_haptics.js';
 import { damageHero, endEnemyTurn, enemyPhase, pretzelCrossings, pretzelPoints, processEnemyAttack, resolveChain } from './turn_resolution.js';
 import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, handleAndroidBack, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, renderClassPicker, renderEquipChoices, renderLevelChoices, renderUpgradeChoices, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
 import { getStoryStateSnapshot, initStoryLore, openStoryIntro, openStoryJournal, refreshStoryUiForLanguage, renderGarageComms, scheduleStoryIntro, showCapsuleReveal, suppressAutoStoryIntro } from './story_lore.js';
-import { COSMETIC_TRAILS, claimAdventDay, closeAdventModal, equipCosmetic, getDailyContract, getEquippedTrailConfig, initAdventCosmetics, openAdventModal, readAdventState, readCosmeticsState, refreshAdventUiForLanguage, registerAdventHooks, syncGarageSnow, unlockCosmeticId } from './advent_cosmetics.js';
-import { FORTUNE_QUOTES, SEASONAL_WEEK_DAYS, TREE_ORNAMENTS, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, setKeepTreeInGarage, toggleFavoriteFortune } from './seasonal_event.js';
+import { COSMETIC_TRAILS, claimAdventDay, closeAdventModal, equipCosmetic, getDailyContract, getEquippedTrailConfig, initAdventCosmetics, openAdventModal, readAdventState, readCosmeticsState, refreshAdventUiForLanguage, registerAdventHooks, syncAdventWinterMusicButton, syncGarageSnow, unlockCosmeticId } from './advent_cosmetics.js';
+import { FORTUNE_QUOTES, SEASONAL_WEEK_DAYS, TREE_ORNAMENTS, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, setKeepTreeInGarage, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
 export function positionGameSettings() {
@@ -897,11 +897,17 @@ export function init() {
     getMusicTheme,
     setMusicTheme,
     hasWinterMusicTrack,
+    hasNewYearMusicTrack,
+    onMusicThemeChanged: () => syncSeasonalMusicUi(),
   });
   initAdventCosmetics();
   registerSeasonalHooks({
     scheduleCloudSync: scheduleCloudProfileSync,
     onModalToggle: () => syncTelegramChrome(),
+    getMusicTheme,
+    setMusicTheme,
+    hasNewYearMusicTrack,
+    onMusicThemeChanged: () => syncAdventWinterMusicButton(),
   });
   initSeasonalEvent();
   showClassPicker();
@@ -1321,6 +1327,8 @@ const _RAID_PUBLIC_API = {
   getMusicTheme,
   setMusicTheme,
   hasWinterMusicTrack,
+  hasNewYearMusicTrack,
+  toggleNewYearMusicTheme,
   getVividTiles,
   setVividTiles,
   getCursorTrailEnabled,
