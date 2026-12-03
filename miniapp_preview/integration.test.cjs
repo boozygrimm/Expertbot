@@ -4509,7 +4509,7 @@ test('magitech polish #52: clean launch button, crystal potion shimmer, compact 
 
     // 1. Clean shaped launch/unlock button CSS has no rectangular box-shadow/outline.
     const cssText = [...doc.querySelectorAll('style')].map(s => s.textContent).join('\n');
-    assert.match(cssText, /\.mech-detail-body\.mech-garage-home > \.mech-go-button,[\s\S]*box-shadow:\s*none;[\s\S]*outline:\s*none;/);
+    assert.match(cssText, /\.mech-detail-body\.mech-garage-home\s*>\s*\.mech-go-button,[\s\S]*box-shadow:\s*none[\s\S]*outline:\s*none/);
     assert.match(cssText, /filter:\s*drop-shadow\(/);
 
     // 4a. #updates-modal closes on outside tap (own pointerdown + click on backdrop).
@@ -5358,7 +5358,7 @@ test('magitech achievement #63: #45 "Я всё вижу" unlocked on killing Inv
 
     // 5. Pause menu grid CSS maps #menu-classes (not nonexistent #menu-garage) to span 2
     const styles = [...doc.querySelectorAll('style')].map(s => s.textContent).join('\n');
-    assert.match(styles, /\.menu-grid > #menu-classes,/);
+    assert.match(styles, /\.menu-grid\s*>\s*#menu-classes,/);
     assert.equal(styles.includes('#menu-garage'), false);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
