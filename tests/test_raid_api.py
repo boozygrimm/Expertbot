@@ -1546,7 +1546,7 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
         this_week_ms = int((now_dt - timedelta(days=2)).timestamp() * 1000)  # Wednesday (same ISO week)
         old_ms = int((now_dt - timedelta(days=25)).timestamp() * 1000)  # Last month
 
-        await self.db.raid_runs.insert_many([
+        await self.fake_db.raid_runs.insert_many([
             {
                 'tg_id': 81001, 'display_name': 'Ветеран', 'username': 'vet', 'history_id': 'r-old',
                 'category': 1, 'class_id': 'mage', 'difficulty': 1, 'score': 99000, 'turn': 420,
@@ -1564,18 +1564,18 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
             },
         ])
 
-        day_board = await raid_api.fetch_leaderboard_data(self.db, 1, limit=10, tg_id=81003, period='day', now_ms=now_ms)
+        day_board = await raid_api.fetch_leaderboard_data(self.fake_db, 1, limit=10, tg_id=81003, period='day', now_ms=now_ms)
         self.assertEqual(day_board['period'], 'day')
         self.assertEqual(day_board['period_key'], '2026-11-27')
         self.assertEqual([e['tg_id'] for e in day_board['entries']], [81003])
         self.assertEqual(day_board['me']['rank'], 1)
 
-        week_board = await raid_api.fetch_leaderboard_data(self.db, 1, limit=10, tg_id=81003, period='week', now_ms=now_ms)
+        week_board = await raid_api.fetch_leaderboard_data(self.fake_db, 1, limit=10, tg_id=81003, period='week', now_ms=now_ms)
         self.assertEqual(week_board['period'], 'week')
         self.assertEqual([e['tg_id'] for e in week_board['entries']], [81002, 81003])
         self.assertEqual(week_board['me']['rank'], 2)
 
-        all_board = await raid_api.fetch_leaderboard_data(self.db, 1, limit=10, tg_id=81003, period='all', now_ms=now_ms)
+        all_board = await raid_api.fetch_leaderboard_data(self.fake_db, 1, limit=10, tg_id=81003, period='all', now_ms=now_ms)
         self.assertEqual(all_board['period'], 'all')
         self.assertEqual([e['tg_id'] for e in all_board['entries']], [81001, 81002, 81003])
         self.assertEqual(all_board['me']['rank'], 3)
