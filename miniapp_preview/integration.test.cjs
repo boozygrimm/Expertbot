@@ -6730,16 +6730,13 @@ test('magitech release #99: strange artifact -> ask Old Man -> next Garage surpr
     assert.equal(claim1.trail, 'trail_frost_mist');
     assert.ok(b.raid.readCosmeticsState().unlocked.includes('trail_frost_mist'));
 
-    // 6. Boss drop also granted a Rune Fortune Cookie; crack it and star as favorite
-    const cracked = b.raid.crackFortuneCookie();
-    assert.equal(cracked.ok, true);
-    assert.ok(cracked.quote?.ru && cracked.quote?.en);
-    assert.equal(b.raid.toggleFavoriteFortune(cracked.quote.id), true);
-    assert.ok(b.raid.readSeasonalState().fortunes.favorites.includes(cracked.quote.id));
+    // 6. While the tree event still has < 20 ornaments, fortune cookies are hidden & do not drop from bosses
+    assert.equal(b.raid.readSeasonalState().fortunes.unopened, 0, 'no fortune cookies drop before all 20 ornaments are collected');
 
-    // 7. Tree modal opens cleanly (with garland illumination strip & quests section) and toggle hides/restores Hangar tree
+    // 7. Tree modal opens cleanly (with garland illumination strip & quests section, fortunes tab hidden mid-event) and toggle hides/restores Hangar tree
     b.raid.openSeasonalTreeModal('tree');
     assert.equal(b.raid.isSeasonalModalOpen(), true);
+    assert.equal(doc.querySelector('[data-seasonal-tab="fortunes"]').hidden, true, 'fortunes tab is hidden inside tree modal while event is incomplete');
     assert.equal(doc.documentElement.getAttribute('data-seasonal-open'), '1', 'hides background garage tree overlay while modal is open');
     assert.ok(doc.querySelectorAll('#garage-tree-overlay .garland-phase').length <= 2, 'garage SVG caps animated twinkle layers to <=2 global buckets');
     assert.ok(doc.querySelectorAll('.tree-viewer-scene .garland-phase').length <= 2, 'modal SVG caps animated twinkle layers to <=2 global buckets');
@@ -6752,6 +6749,18 @@ test('magitech release #99: strange artifact -> ask Old Man -> next Garage surpr
     assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'off');
     assert.equal(b.raid.setKeepTreeInGarage(true), true);
     assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'active');
+
+    // Once all 20 ornaments are collected, boss drops grant Rune Fortune Cookies and unlock the Fortunes tab
+    for (let k = 0; k < 22; k++) b.raid.onSeasonalSpecialKill({ region: ['fire', 'air', 'earth', 'water'][k % 4], isBoss: true, rng: () => 0.01 });
+    assert.equal(b.raid.readSeasonalState().events['2026_new_year'].items.length, 20);
+    b.raid.openSeasonalTreeModal('fortunes');
+    assert.equal(doc.querySelector('[data-seasonal-tab="fortunes"]').hidden, false, 'fortunes tab unlocks once all 20 event ornaments are collected');
+    const cracked = b.raid.crackFortuneCookie();
+    assert.equal(cracked.ok, true);
+    assert.ok(cracked.quote?.ru && cracked.quote?.en);
+    assert.equal(b.raid.toggleFavoriteFortune(cracked.quote.id), true);
+    assert.ok(b.raid.readSeasonalState().fortunes.favorites.includes(cracked.quote.id));
+    b.raid.openSeasonalTreeModal('tree');
 
     // 8. New Year bells soundtrack toggle works from tree modal, banner chip, and switches cleanly against winter/default
     const introAudio = doc.querySelector('#raid-intro-music');

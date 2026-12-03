@@ -260,7 +260,7 @@ export const TREE_MILESTONES = [
   { count: 20, trail: 'trail_firework', star: true },
 ];
 
-// Off-season & bonus Fortune Cookies (32 curated quotes/predictions in RU + EN, zero external runtime fetches).
+// Off-season & post-event Fortune Cookies (84 curated aphorisms in RU + EN, zero external runtime fetches).
 export const FORTUNE_QUOTES = [
   { id: 1,  ru: 'Самая длинная цепочка начинается с плитки, которую все остальные не заметили.', en: 'The longest chain begins with the tile everyone else overlooked.' },
   { id: 2,  ru: 'Удачный ход — это не везение, а спокойствие за секунду до удара.', en: 'A lucky turn is not chance, but calm one second before the strike.' },
@@ -294,6 +294,58 @@ export const FORTUNE_QUOTES = [
   { id: 30, ru: 'Когда в ангаре горят огоньки, даже монстры в разломе становятся чуточку добрее.', en: 'When hangar lights glow warm, even rift monsters seem a touch gentler.' },
   { id: 31, ru: 'Пусть эта неделя принесёт тебе столько же приятных сюрпризов, сколько звёзд над ангаром.', en: 'May this week bring as many pleasant surprises as stars above the hangar.' },
   { id: 32, ru: 'Ты уже прошёл дальше, чем думал в самом начале. Так держать, командир!', en: 'You have already come farther than you expected at the start. Keep going, Commander!' },
+  { id: 33, ru: 'Спешка — самый дорогой способ сэкономить две секунды.', en: 'Haste is the most expensive way to save two seconds.' },
+  { id: 34, ru: 'Везение — это имя, которое люди дают чужой подготовке.', en: 'Luck is the name people give to someone else’s preparation.' },
+  { id: 35, ru: 'Не путай шум вокруг с движением вперёд.', en: 'Do not confuse noise around you with forward motion.' },
+  { id: 36, ru: 'Холодная голова режет глубже самого острого клинка.', en: 'A cool head cuts deeper than the sharpest blade.' },
+  { id: 37, ru: 'Тот, кто ищет идеальный момент, обычно наблюдает, как другие уже закончили.', en: 'He who waits for the perfect moment usually watches others finish.' },
+  { id: 38, ru: 'Сложнее всего отказаться не от плохого решения, а от почти хорошего.', en: 'The hardest thing to give up is not a bad choice, but an almost-good one.' },
+  { id: 39, ru: 'Чем тише человек делает своё дело, тем громче говорит результат.', en: 'The quieter the craft, the louder the result.' },
+  { id: 40, ru: 'Опыт — это фонарь, который светит назад, но всё равно помогает не споткнуться впереди.', en: 'Experience is a lantern shining backward that still keeps you from tripping ahead.' },
+  { id: 41, ru: 'Не всё, что блестит, стоит поднимать — и не всё, что в пыли, стоит оставлять.', en: 'Not everything that gleams is worth lifting — nor everything dusty worth leaving.' },
+  { id: 42, ru: 'Мастер отличается от новичка тем, сколько лишних движений он перестал делать.', en: 'A master differs from a novice by how many wasted moves he stopped making.' },
+  { id: 43, ru: 'Когда ветер встречный, не обязательно жать на газ — иногда достаточно развернуть парус.', en: 'Into a headwind, you do not need more throttle — sometimes you just trim the sail.' },
+  { id: 44, ru: 'Надёжность скучна ровно до той секунды, пока всё остальное не откажет.', en: 'Reliability looks boring right up until the second everything else fails.' },
+  { id: 45, ru: 'Сомнение — плохой капитан, но отличный штурман.', en: 'Doubt makes a poor captain, yet an excellent navigator.' },
+  { id: 46, ru: 'Большие победы почти всегда состоят из незаметных правильных мелочей.', en: 'Great victories are almost always built from quiet, unremarkable details.' },
+  { id: 47, ru: 'Тот, кто умеет вовремя остановиться, обычно заходит дальше всех.', en: 'Whoever knows when to stop usually goes the farthest.' },
+  { id: 48, ru: 'Самая крепкая стена — та, которую ты сам построил в голове до первой попытки.', en: 'The thickest wall is the one you built in your mind before the first try.' },
+  { id: 49, ru: 'Случайность любит тех, кто оставил ей место, но не отдал ей штурвал.', en: 'Chance favors those who leave it room without handing it the helm.' },
+  { id: 50, ru: 'Проигрыш учит за минуту тому, на что у победы уходят месяцы.', en: 'Defeat teaches in a minute what victory takes months to explain.' },
+  { id: 51, ru: 'Трудно сбить с пути того, кто знает, зачем вышел из дома.', en: 'It is hard to derail someone who remembers why he set out.' },
+  { id: 52, ru: 'Хороший инструмент не делает работу за тебя — он перестаёт тебе мешать.', en: 'A good tool does not do the work for you — it stops getting in your way.' },
+  { id: 53, ru: 'Не обещай себе завтра того, на что не хватает честности сегодня.', en: 'Do not promise yourself tomorrow what you lack the honesty to face today.' },
+  { id: 54, ru: 'Самый короткий путь часто оказывается самым длинным, если идти по нему с закрытыми глазами.', en: 'The shortest road often becomes the longest when walked with eyes shut.' },
+  { id: 55, ru: 'Терпение — это не ожидание, а умение сохранять форму, пока ждёшь.', en: 'Patience is not waiting; it is keeping your edge while you wait.' },
+  { id: 56, ru: 'Если задача кажется невозможной, значит, ты ещё не разобрал её на три скучные.', en: 'If a task looks impossible, you have not yet broken it into three boring ones.' },
+  { id: 57, ru: 'Храбрость — не отсутствие страха, а решение не отдавать ему пульт управления.', en: 'Courage is not the absence of fear, but refusing to hand it the controls.' },
+  { id: 58, ru: 'Любая крепость падает не от последнего удара, а от всех предыдущих.', en: 'No fortress falls from the final blow alone, but from every blow before it.' },
+  { id: 59, ru: 'Чем меньше суеты в начале, тем меньше починки в конце.', en: 'The less fuss at the start, the less repair at the finish.' },
+  { id: 60, ru: 'Уметь вовремя посмеяться над промахом — половина брони от невезения.', en: 'Laughing off a miss on time is half the armor against bad luck.' },
+  { id: 61, ru: 'Не спорь с течением, если можешь перешагнуть ручей.', en: 'Do not wrestle the current when you can simply step across the stream.' },
+  { id: 62, ru: 'Хороший вопрос стоит десяти поспешных ответов.', en: 'One sharp question outweighs ten hasty answers.' },
+  { id: 63, ru: 'Побеждает не тот, кто не ошибается, а тот, кто быстрее всех чинит последствия.', en: 'Victory goes not to the faultless, but to whoever mends the aftermath fastest.' },
+  { id: 64, ru: 'Запас прочности виден не на параде, а в грозу.', en: 'True margin of safety shows not on parade, but in a storm.' },
+  { id: 65, ru: 'Иногда шаг в сторону открывает вид, ради которого стоило пройти полдороги.', en: 'Sometimes one step aside reveals the view worth half the journey.' },
+  { id: 66, ru: 'Тяжёлый день заканчивается так же точно, как и лёгкий — в полночь.', en: 'A hard day ends on the exact same schedule as an easy one — at midnight.' },
+  { id: 67, ru: 'Простота — это сложность, с которой наконец убрали всё лишнее.', en: 'Simplicity is complexity after everything unnecessary was finally stripped away.' },
+  { id: 68, ru: 'Не измеряй свой путь чужой линейкой — у каждого свой рельеф.', en: 'Do not measure your road with another man’s ruler — every terrain differs.' },
+  { id: 69, ru: 'Самая честная проверка плана — первые пять секунд после того, как он пошёл не так.', en: 'The truest test of a plan is the first five seconds after it goes sideways.' },
+  { id: 70, ru: 'Маленькая искра в нужной точке заменяет целый склад пороха.', en: 'One small spark in the right spot replaces an entire powder magazine.' },
+  { id: 71, ru: 'Точность приходит тогда, когда перестаёшь доказывать скорость.', en: 'Precision arrives the moment you stop trying to prove speed.' },
+  { id: 72, ru: 'Кто смотрит только на вершину, часто пропускает ступеньку под ногой.', en: 'Whoever stares only at the summit often misses the step beneath his boot.' },
+  { id: 73, ru: 'Спокойствие заразительно не меньше паники — просто ему нужно на три секунды больше.', en: 'Calm is just as contagious as panic — it simply needs three seconds longer.' },
+  { id: 74, ru: 'Хорошая привычка незаметна, пока однажды не вытянет тебя из ямы.', en: 'A good habit goes unnoticed until the day it pulls you out of a pit.' },
+  { id: 75, ru: 'Дорогу находит не карта, а тот, кто сверяет её с землёй.', en: 'The map does not find the road — the traveler who checks it against the ground does.' },
+  { id: 76, ru: 'Упрямство без наблюдения — это просто способ копать глубже в том же месте.', en: 'Stubbornness without observation is just digging deeper in the wrong spot.' },
+  { id: 77, ru: 'Если всё даётся слишком легко — проверь, в ту ли сторону ты идёшь.', en: 'When everything feels suspiciously easy, check whether you are facing the right way.' },
+  { id: 78, ru: 'Редкий талант — вовремя не вмешиваться туда, что уже работает.', en: 'It is a rare gift not to meddle with something already working.' },
+  { id: 79, ru: 'Сила удара важна, но время удара решает исход.', en: 'Force matters, yet timing decides the outcome.' },
+  { id: 80, ru: 'Даже тупой карандаш надёжнее самой острой памяти.', en: 'Even a blunt pencil outlasts the sharpest memory.' },
+  { id: 81, ru: 'Не жди вдохновения — оно почти всегда приходит на звук уже начатой работы.', en: 'Do not wait for inspiration — it usually shows up to the sound of work already begun.' },
+  { id: 82, ru: 'Чужая удача кажется лёгкой только с трибуны.', en: 'Someone else’s luck looks effortless only from the stands.' },
+  { id: 83, ru: 'Там, где кончается привычка, начинается настоящий выбор.', en: 'Where habit ends, real choice begins.' },
+  { id: 84, ru: 'Хороший день редко начинается идеальным — он становится таким по дороге.', en: 'A good day rarely starts out perfect — it becomes one along the way.' },
 ];
 
 export const SEASONAL_RU = {
@@ -395,7 +447,7 @@ export const SEASONAL_RU = {
   newYearMusicBannerAria: 'Включить или выключить новогоднюю музыку с колокольчиками',
   newYearMusicToastOn: '🔔 Включена новогодняя музыка с колокольчиками!',
   newYearMusicToastOff: '🎵 Возвращена стандартная музыка RAID',
-  fortunesIntro: 'Рунные печеньки судьбы падают с особых врагов и боссов — разламывай их ради мудрости, шутки или предсказания на день. Вне праздников это станет главной фишкой ангара!',
+  fortunesIntro: 'Рунные печеньки судьбы открываются, когда все игрушки события собраны или между сезонами — разламывай их ради метких афоризмов и сохраняй лучшие в Избранное.',
   fortunesCount: 'Нераскрытых печенек: {n} · Открыто цитат: {opened}/{total}',
   fortunesCrackBtn: '🥠 Разломить печеньку ({n})',
   fortunesEmptyBtn: 'Выбей печеньку с особого врага в бою',
@@ -525,7 +577,7 @@ export const SEASONAL_EN = {
   newYearMusicBannerAria: 'Toggle New Year bells soundtrack',
   newYearMusicToastOn: '🔔 New Year bells soundtrack enabled!',
   newYearMusicToastOff: '🎵 Switched back to the standard RAID soundtrack',
-  fortunesIntro: 'Rune Fortune Cookies drop from special enemies and bosses — crack them open for wit, wisdom, or a daily prediction. Between holidays this becomes the Hangar’s signature activity!',
+  fortunesIntro: 'Rune Fortune Cookies unlock once every event ornament is collected or between seasons — crack them open for sharp aphorisms and star your favorites.',
   fortunesCount: 'Unopened cookies: {n} · Discovered: {opened}/{total}',
   fortunesCrackBtn: '🥠 Crack a Cookie ({n})',
   fortunesEmptyBtn: 'Defeat special enemies in combat for cookies',
@@ -909,6 +961,16 @@ export function collectSeasonalOrnament(ornamentId, { isArtifact = false, region
   return { kind: 'fortune', item, text: dict.toastFortune };
 }
 
+export function isSeasonalEventComplete(ev) {
+  return !!ev && ev.stage === 'active' && Array.isArray(ev.items) && ev.items.length >= TREE_ORNAMENTS.length;
+}
+
+export function areFortunesAvailable(state = null) {
+  const st = state || readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  return ev.stage === 'none' || isSeasonalEventComplete(ev);
+}
+
 export function onSeasonalSpecialKill({ region = 'earth', isBoss = false, rng = Math.random } = {}) {
   const reg = ['fire', 'air', 'earth', 'water'].includes(region) ? region : 'earth';
   const st = readSeasonalState();
@@ -936,6 +998,7 @@ export function onSeasonalSpecialKill({ region = 'earth', isBoss = false, rng = 
   let droppedOrnament = null;
   let droppedCookie = false;
 
+  const eventDoneBefore = owned.size >= TREE_ORNAMENTS.length;
   const regionalMissing = TREE_ORNAMENTS.some(o => o.region === reg && !owned.has(o.id));
   const dropChance = isBoss ? 1.0 : (regionalMissing ? 0.55 : 0.35);
   if (rng() < dropChance) {
@@ -951,7 +1014,8 @@ export function onSeasonalSpecialKill({ region = 'earth', isBoss = false, rng = 
     }
   }
 
-  if (!droppedCookie && (isBoss || rng() < 0.25)) {
+  // Fortune cookies only drop once all ornaments of the active event are collected.
+  if (eventDoneBefore && !droppedCookie && (isBoss || rng() < 0.25)) {
     st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
     droppedCookie = true;
   }
@@ -1290,8 +1354,9 @@ export function renderSeasonalGarageBanner() {
   }
 
   // stage === 'active'
-  const hasDot = hasClaimableSeasonalReward(st) || (st.fortunes.unopened || 0) > 0;
-  const cookieTag = (st.fortunes.unopened || 0) > 0
+  const fortunesOpen = areFortunesAvailable(st);
+  const hasDot = hasClaimableSeasonalReward(st) || (fortunesOpen && (st.fortunes.unopened || 0) > 0);
+  const cookieTag = (fortunesOpen && (st.fortunes.unopened || 0) > 0)
     ? ` · ${fmt(dict.bannerCookieHint, { n: st.fortunes.unopened })}`
     : '';
   const hasNyMusic = typeof _hooks.hasNewYearMusicTrack === 'function' ? _hooks.hasNewYearMusicTrack() : false;
@@ -1433,7 +1498,9 @@ export function openSeasonalSurpriseModal() {
 }
 
 export function openSeasonalTreeModal(tab = 'tree') {
-  _seasonalTab = ['tree', 'quests', 'fortunes'].includes(tab) ? tab : 'tree';
+  const fortunesOpen = areFortunesAvailable();
+  const allowed = fortunesOpen ? ['tree', 'quests', 'fortunes'] : ['tree', 'quests'];
+  _seasonalTab = allowed.includes(tab) ? tab : 'tree';
   renderSeasonalTreeModal();
 }
 
@@ -1441,6 +1508,8 @@ export function renderSeasonalTreeModal() {
   const dict = sDict();
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
+  const fortunesOpen = areFortunesAvailable(st);
+  if (!fortunesOpen && _seasonalTab === 'fortunes') _seasonalTab = 'tree';
 
   const tabsEl = el('seasonal-tabs');
   if (tabsEl) {
@@ -1448,6 +1517,7 @@ export function renderSeasonalTreeModal() {
     const cookieN = st.fortunes.unopened || 0;
     tabsEl.querySelectorAll('[data-seasonal-tab]').forEach(btn => {
       const t = btn.dataset.seasonalTab;
+      if (t === 'fortunes') btn.hidden = !fortunesOpen;
       const active = t === _seasonalTab;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', String(active));
