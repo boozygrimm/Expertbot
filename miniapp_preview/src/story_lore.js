@@ -9,6 +9,7 @@ import { LOCALE_EN } from './locale_en.js';
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, profileStorage, telegramProfileId } from './profile_visuals.js';
 import { RUN_HISTORY_KEY, S, el, qs } from './state_storage.js';
 import { runScore } from './board_combat.js';
+import { consumePendingFestiveComms, getFestiveGearQuote, getFestivePilotName, hasMechCardGarland, hasPilotSantaHat } from './seasonal_event.js';
 
 export const STORY_INTRO_KEY = 'raid:storyIntroSeen';
 export const STORY_REGIONS_KEY = 'raid:storyVisitedRegions';
@@ -558,20 +559,33 @@ function pickRandomBanter() {
   const pool = [];
   const dedFace = pilotArtPath('Human', 'portrait');
   pack.dedBanter.forEach((text, i) => {
-    pool.push({ key: `ded:${i}`, speaker: pack.dedShort, avatar: dedFace, text });
+    pool.push({ key: `ded:${i}`, classId: 'adventurer', speaker: pack.dedShort, avatar: dedFace, text });
   });
+  if (hasPilotSantaHat('adventurer')) {
+    pool.push({ key: 'festive:adventurer:hat', classId: 'adventurer', speaker: pack.dedShort, avatar: dedFace, text: getFestiveGearQuote('adventurer', 'hat') });
+  }
+  if (hasMechCardGarland('adventurer')) {
+    pool.push({ key: 'festive:adventurer:garland', classId: 'adventurer', speaker: pack.dedShort, avatar: dedFace, text: getFestiveGearQuote('adventurer', 'garland') });
+  }
   // Include all unlocked pilots in the hangar chatter, giving the selected pilot extra weight.
   for (const cls of CLASSES) {
     if (cls.id === 'adventurer' || !isClassUnlocked(cls.id)) continue;
     const lines = pack.pilotBanter?.[cls.id];
-    if (!lines?.length) continue;
     const pFace = pilotArtPath(cls.race, 'portrait');
     const pName = pack.dossiers?.[cls.id]?.callsign || cls.raceName;
-    const weight = cls.id === selId ? 3 : 1;
-    for (let w = 0; w < weight; w++) {
-      lines.forEach((text, i) => {
-        pool.push({ key: `pilot:${cls.id}:${i}`, speaker: pName, avatar: pFace, text });
-      });
+    if (lines?.length) {
+      const weight = cls.id === selId ? 3 : 1;
+      for (let w = 0; w < weight; w++) {
+        lines.forEach((text, i) => {
+          pool.push({ key: `pilot:${cls.id}:${i}`, classId: cls.id, speaker: pName, avatar: pFace, text });
+        });
+      }
+    }
+    if (hasPilotSantaHat(cls.id)) {
+      pool.push({ key: `festive:${cls.id}:hat`, classId: cls.id, speaker: pName, avatar: pFace, text: getFestiveGearQuote(cls.id, 'hat') });
+    }
+    if (hasMechCardGarland(cls.id)) {
+      pool.push({ key: `festive:${cls.id}:garland`, classId: cls.id, speaker: pName, avatar: pFace, text: getFestiveGearQuote(cls.id, 'garland') });
     }
   }
   const recentSet = new Set(recentBanterKeys);
@@ -619,13 +633,28 @@ function scheduleGarageCommsAutoCycle() {
 function pickContextualComms() {
   const pack = L();
   const dedFace = pilotArtPath('Human', 'portrait');
+  const festive = consumePendingFestiveComms();
+  if (festive && CLASS_BY_ID[festive.classId]) {
+    const cls = CLASS_BY_ID[festive.classId];
+    const speaker = cls.id === 'adventurer'
+      ? pack.dedShort
+      : (pack.dossiers?.[cls.id]?.callsign || getFestivePilotName(cls.id));
+    return {
+      key: `festive:${cls.id}:${festive.kind}`,
+      classId: cls.id,
+      speaker,
+      avatar: pilotArtPath(cls.race, 'portrait'),
+      text: getFestiveGearQuote(cls.id, festive.kind),
+      isContext: true,
+    };
+  }
   if (lastEvent && pack.contextLines?.[lastEvent]) {
     const ev = lastEvent;
     lastEvent = null;
-    return { key: `ctx:${ev}`, speaker: pack.dedShort, avatar: dedFace, text: pack.contextLines[ev], isContext: true };
+    return { key: `ctx:${ev}`, classId: 'adventurer', speaker: pack.dedShort, avatar: dedFace, text: pack.contextLines[ev], isContext: true };
   }
   if (!currentComms && totalRecordedRuns() === 0 && totalUnlockedMechs() === 1) {
-    return { key: 'ctx:first_entry', speaker: pack.dedShort, avatar: dedFace, text: pack.contextLines.first_entry, isContext: true };
+    return { key: 'ctx:first_entry', classId: 'adventurer', speaker: pack.dedShort, avatar: dedFace, text: pack.contextLines.first_entry, isContext: true };
   }
   return pickRandomBanter();
 }
@@ -657,8 +686,18 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false, an
       const cls = CLASS_BY_ID[cid];
       currentComms = {
         ...currentComms,
+        classId: cid,
         speaker: pack.dossiers?.[cid]?.callsign || cls?.raceName || pack.dedShort,
         text: pack.pilotBanter?.[cid]?.[idx] || pack.dedBanter[0],
+      };
+    } else if (key.startsWith('festive:')) {
+      const [, cid, kind] = key.split(':');
+      const cls = CLASS_BY_ID[cid];
+      currentComms = {
+        ...currentComms,
+        classId: cid,
+        speaker: cid === 'adventurer' ? pack.dedShort : (pack.dossiers?.[cid]?.callsign || getFestivePilotName(cid)),
+        text: getFestiveGearQuote(cid, kind === 'garland' ? 'garland' : 'hat'),
       };
     }
   } else if (forceRandom) {
@@ -671,9 +710,15 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false, an
     lastCommsShownAt = Date.now();
   }
   const avatar = el('garage-comms-avatar');
+  const avatarWrap = el('garage-comms-avatar-wrap');
   const speaker = el('garage-comms-speaker');
   const text = el('garage-comms-text');
+  const commsCid = currentComms.classId || 'adventurer';
   if (avatar && currentComms.avatar) avatar.src = currentComms.avatar;
+  if (avatarWrap) {
+    avatarWrap.dataset.pilotClass = commsCid;
+    avatarWrap.dataset.santaHat = hasPilotSantaHat(commsCid) ? '1' : '0';
+  }
   if (speaker) speaker.textContent = currentComms.speaker;
   if (text) {
     if (animated && typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
@@ -949,12 +994,18 @@ export function renderStoryJournal() {
       const summary = document.createElement('summary');
       summary.className = 'story-dossier-summary';
 
+      const avatarWrap = document.createElement('span');
+      avatarWrap.className = 'pilot-hat-host story-dossier-avatar-wrap';
+      avatarWrap.dataset.pilotClass = cls.id;
+      avatarWrap.dataset.santaHat = unlocked && hasPilotSantaHat(cls.id) ? '1' : '0';
+
       const img = document.createElement('img');
       img.className = 'story-dossier-avatar';
       img.src = pilotArtPath(cls.race, 'portrait');
       img.alt = unlocked ? (dossier?.callsign || cls.raceName) : '';
       img.decoding = 'async';
-      summary.appendChild(img);
+      avatarWrap.appendChild(img);
+      summary.appendChild(avatarWrap);
 
       const head = document.createElement('div');
       head.className = 'story-dossier-head';

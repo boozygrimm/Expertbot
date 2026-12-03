@@ -6754,17 +6754,67 @@ test('magitech release #99: strange artifact -> ask Old Man -> next Garage surpr
     assert.equal(b.raid.setKeepTreeInGarage(true), true);
     assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'active');
 
-    // Once all 20 ornaments are collected, boss drops grant Rune Fortune Cookies and unlock the Fortunes tab
-    for (let k = 0; k < 22; k++) b.raid.onSeasonalSpecialKill({ region: ['fire', 'air', 'earth', 'water'][k % 4], isBoss: true, rng: () => 0.01 });
+    // Once all 20 ornaments are collected, post-20/20 drops award Santa hats & mech garlands strictly for currently unlocked mechs first, then Rune Fortune Cookies
+    let safetyOrns = 0;
+    while (b.raid.readSeasonalState().events['2026_new_year'].items.length < 20 && safetyOrns < 30) {
+      b.raid.onSeasonalSpecialKill({ region: ['fire', 'air', 'earth', 'water'][safetyOrns % 4], isBoss: true, rng: () => 0.01 });
+      safetyOrns++;
+    }
     assert.equal(b.raid.readSeasonalState().events['2026_new_year'].items.length, 20);
+    assert.deepEqual(Array.from(b.raid.getUnlockedSeasonalClassIds()), ['adventurer']);
+    assert.equal(b.raid.getMissingFestiveGear(b.raid.readSeasonalState().events['2026_new_year']).length, 2, 'only unlocked adventurer hat & garland are eligible');
+    assert.equal(b.raid.areFortunesAvailable(), false, 'fortunes stay gated until unlocked mechs receive their holiday gear');
+
+    const fg1 = b.raid.onSeasonalSpecialKill({ region: 'fire', isBoss: true, rng: () => 0.01 });
+    const fg2 = b.raid.onSeasonalSpecialKill({ region: 'air', isBoss: true, rng: () => 0.01 });
+    assert.equal(fg1.kind, 'festive_gear');
+    assert.equal(fg2.kind, 'festive_gear');
+    assert.equal(fg1.classId, 'adventurer');
+    assert.equal(fg2.classId, 'adventurer');
+    assert.equal(b.raid.hasPilotSantaHat('Human'), true);
+    assert.equal(b.raid.hasMechCardGarland('adventurer'), true);
+    assert.equal(b.raid.hasPilotSantaHat('Werewolf'), false, 'locked assassin never receives festive gear');
+
+    // Now that all currently unlocked mechs are dressed, boss kills drop Rune Fortune Cookies
+    const fc1 = b.raid.onSeasonalSpecialKill({ region: 'earth', isBoss: true, rng: () => 0.01 });
+    assert.equal(fc1.cookie, true);
     b.raid.openSeasonalTreeModal('fortunes');
-    assert.equal(doc.querySelector('[data-seasonal-tab="fortunes"]').hidden, false, 'fortunes tab unlocks once all 20 event ornaments are collected');
+    assert.equal(doc.querySelector('[data-seasonal-tab="fortunes"]').hidden, false, 'fortunes tab unlocks once all 20 event ornaments and unlocked mech gear are collected');
     const cracked = b.raid.crackFortuneCookie();
     assert.equal(cracked.ok, true);
     assert.ok(cracked.quote?.ru && cracked.quote?.en);
     assert.equal(b.raid.toggleFavoriteFortune(cracked.quote.id), true);
     assert.ok(b.raid.readSeasonalState().fortunes.favorites.includes(cracked.quote.id));
+
+    // Unlocking new mechs (assassin + rogue) automatically makes their Santa hats & garlands eligible
+    b.raid.unlockClass('assassin');
+    b.raid.unlockClass('rogue');
+    assert.equal(b.raid.getMissingFestiveGear(b.raid.readSeasonalState().events['2026_new_year']).length, 4, 'newly unlocked assassin & rogue add 4 festive gear items');
+    for (let k = 0; k < 4; k++) {
+      const res = b.raid.onSeasonalSpecialKill({ region: 'water', isBoss: true, rng: () => 0.01 });
+      assert.equal(res.kind, 'festive_gear');
+      assert.ok(['assassin', 'rogue'].includes(res.classId), 'only newly unlocked mechs drop missing gear');
+    }
+    assert.equal(b.raid.hasPilotSantaHat('Werewolf'), true);
+    assert.equal(b.raid.hasPilotSantaHat('Sauren'), true);
+    assert.equal(b.raid.hasMechCardGarland('assassin'), true);
+    assert.equal(b.raid.hasMechCardGarland('rogue'), true);
+    assert.match(b.raid.getFestiveGearQuote('assassin', 'hat', false), /демаскировка|праздник/i);
+    assert.match(b.raid.getFestiveGearQuote('rogue', 'hat', false), /демаскировки|праздник/i);
+    assert.doesNotMatch(b.raid.getFestiveGearQuote('assassin', 'hat', true), /[А-Яа-яЁё]/);
+    assert.doesNotMatch(b.raid.getFestiveGearQuote('rogue', 'garland', true), /[А-Яа-яЁё]/);
+
+    // Tree modal renders the Hangar Holiday Dress-Up showcase for unlocked pilots & toggle switches DOM state
     b.raid.openSeasonalTreeModal('tree');
+    assert.ok(doc.querySelector('.tree-festive-box'), 'tree modal displays post-20/20 holiday dress-up box');
+    assert.equal(doc.querySelectorAll('.tree-festive-chip').length, 3, 'dress-up grid lists exactly the 3 unlocked mechs');
+    assert.ok(doc.querySelector('.tree-festive-quote'), 'dress-up box shows the selected pilot reaction quote');
+    assert.equal(b.raid.setShowFestiveGear(false), false);
+    assert.equal(b.raid.hasPilotSantaHat('Werewolf'), false);
+    assert.equal(b.raid.hasMechCardGarland('assassin'), false);
+    assert.equal(b.raid.setShowFestiveGear(true), true);
+    assert.equal(b.raid.hasPilotSantaHat('Werewolf'), true);
+    assert.equal(b.raid.hasMechCardGarland('assassin'), true);
 
     // 8. New Year bells soundtrack toggle works from tree modal, banner chip, and switches cleanly against winter/default
     const introAudio = doc.querySelector('#raid-intro-music');

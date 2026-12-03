@@ -9724,6 +9724,224 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
   pointer-events: none;
 }
 
+/* --- Seasonal Post-20/20: Pilot Santa Hats & Mech Card Garlands (60fps Android safe) --- */
+.pilot-hat-host {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: visible !important;
+}
+.pilot-hat-host[data-santa-hat="1"]::after {
+  content: "";
+  position: absolute;
+  left: var(--hat-x, 53%);
+  top: var(--hat-y, -35%);
+  width: var(--hat-w, 80%);
+  aspect-ratio: 64 / 42;
+  transform: translateX(-50%) rotate(var(--hat-rot, -5deg));
+  pointer-events: none;
+  z-index: 6;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 42'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ff3b4b'/%3E%3Cstop offset='58%25' stop-color='%23d81c2c'/%3E%3Cstop offset='100%25' stop-color='%23990f1d'/%3E%3C/linearGradient%3E%3ClinearGradient id='f' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='100%25' stop-color='%23e5dfd2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M11 29 C13 11 26 3 42 7 C50 9.5 55 15.5 56 22 C50 18.5 45 19 41 28 Z' fill='url(%23g)' stroke='%234c0a12' stroke-width='1.1' stroke-linejoin='round'/%3E%3Cpath d='M16 25 C19 14 29 8.5 39 10.5' fill='none' stroke='rgba(255,215,215,0.45)' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='56' cy='22.5' r='5.2' fill='url(%23f)' stroke='%23776c5d' stroke-width='1'/%3E%3Cpath d='M7 33 C7 27.5 14 25.5 26 25.5 C38 25.5 46 27.5 46 33 C46 36 40 36.5 26 35.5 C12 36.5 7 36 7 33 Z' fill='url(%23f)' stroke='%236c6255' stroke-width='1'/%3E%3Ccircle cx='12.5' cy='31.5' r='3.4' fill='%23fff'/%3E%3Ccircle cx='20.5' cy='30.5' r='3.6' fill='%23fff'/%3E%3Ccircle cx='29.5' cy='30.5' r='3.6' fill='%23fff'/%3E%3Ccircle cx='38.5' cy='31.5' r='3.4' fill='%23fff'/%3E%3C/svg%3E");
+}
+/* Per-pilot precision fit visually calibrated across all 10 portraits */
+.pilot-hat-host[data-pilot-class="paladin"] { --hat-w: 68%; --hat-y: -32%; --hat-x: 52%; --hat-rot: -3deg; }
+.pilot-hat-host[data-pilot-class="mage"] { --hat-w: 76%; --hat-y: -35%; --hat-x: 53%; --hat-rot: -6deg; }
+.pilot-hat-host[data-pilot-class="assassin"] { --hat-w: 76%; --hat-y: -34%; --hat-x: 53%; --hat-rot: -4deg; }
+.pilot-hat-host[data-pilot-class="rogue"] { --hat-w: 76%; --hat-y: -34%; --hat-x: 54%; --hat-rot: -4deg; }
+.pilot-hat-host[data-pilot-class="priest"] { --hat-w: 76%; --hat-y: -35%; --hat-x: 53%; --hat-rot: -5deg; }
+.pilot-hat-host[data-pilot-class="barbarian"] { --hat-w: 80%; --hat-y: -36%; --hat-x: 53%; --hat-rot: -5deg; }
+.pilot-hat-host[data-pilot-class="ranger"] { --hat-w: 78%; --hat-y: -35%; --hat-x: 53%; --hat-rot: -5deg; }
+.pilot-hat-host[data-pilot-class="raider"] { --hat-w: 78%; --hat-y: -35%; --hat-x: 53%; --hat-rot: -5deg; }
+.pilot-hat-host[data-pilot-class="warrior"] { --hat-w: 80%; --hat-y: -36%; --hat-x: 53%; --hat-rot: -5deg; }
+
+/* Container-specific tweaks so the hat sits neatly without clipping */
+.garage-comms-avatar-wrap { border-radius: 50%; margin-top: 2px; }
+.story-dossier-avatar-wrap { border-radius: 50%; }
+.stats-pilot-avatar-wrap { border-radius: 50%; }
+.ce-sum-avatar-wrap { border-radius: 50%; }
+.ce-pilot-avatar-wrap { border-radius: 50%; }
+.ce-po-avatar-wrap { width: 34px; height: 34px; border-radius: 50%; }
+.ce-po-avatar-wrap > img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.mech-garage-pilot-host { --hat-y: -14%; --hat-w: 76%; }
+.mech-pilot-small-portrait.pilot-hat-host { --hat-y: -26%; --hat-w: 88%; }
+
+/* Festive garland draped along the top of unlocked mech cards */
+.mech-garland-strip {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 2px;
+  right: 2px;
+  height: 20px;
+  pointer-events: none;
+  z-index: 4;
+}
+.mech-garland-strip svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.picker-card-btn[data-mech-garland="1"] {
+  border-color: rgba(244, 212, 128, 0.72);
+}
+.picker-card-btn[data-mech-garland="1"] .mech-garland-strip {
+  display: block;
+}
+.picker-card-btn[data-mech-garland="1"] .mg-a {
+  animation: mgTwinkle 2.4s ease-in-out infinite;
+}
+.picker-card-btn[data-mech-garland="1"] .mg-b {
+  animation: mgTwinkle 2.4s ease-in-out 1.2s infinite;
+}
+@keyframes mgTwinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.42; }
+}
+html[data-raid-motion="off"] .picker-card-btn[data-mech-garland="1"] .mg-bulb,
+html.raid-lite-perf .picker-card-btn[data-mech-garland="1"] .mg-bulb {
+  animation: none !important;
+  opacity: 0.96;
+}
+@media (prefers-reduced-motion: reduce) {
+  .picker-card-btn[data-mech-garland="1"] .mg-bulb { animation: none !important; }
+}
+
+/* Tree modal: Post-20/20 Hangar Holiday Dress-Up showcase */
+.tree-festive-box {
+  margin-top: 10px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(236, 203, 120, 0.34);
+  background: rgba(11, 31, 29, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tree-festive-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tree-festive-head strong {
+  font-size: 12px;
+  color: #f6e3b0;
+}
+.tree-festive-count {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #a9d9c8;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(155, 226, 200, 0.28);
+  background: rgba(20, 52, 46, 0.7);
+}
+.tree-festive-count.is-done {
+  color: #ffe49a;
+  border-color: rgba(246, 212, 126, 0.55);
+  background: rgba(74, 58, 22, 0.48);
+}
+.tree-festive-sub {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.38;
+  color: #b7cfc3;
+}
+.tree-festive-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 7px;
+  padding-top: 6px;
+}
+.tree-festive-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 4px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(150, 178, 168, 0.24);
+  background: rgba(14, 34, 32, 0.65);
+  color: #d9e7de;
+  font: inherit;
+  cursor: pointer;
+  opacity: 0.62;
+}
+.tree-festive-chip.is-dressed {
+  opacity: 1;
+  border-color: rgba(235, 202, 118, 0.45);
+  background: rgba(22, 48, 43, 0.78);
+}
+.tree-festive-chip.is-selected {
+  border-color: #f6d57a;
+  box-shadow: 0 0 0 1px rgba(246, 213, 122, 0.4);
+}
+.tree-festive-chip:disabled {
+  cursor: default;
+}
+.tree-festive-avatar-wrap {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.tree-festive-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(225, 202, 140, 0.55);
+  display: block;
+}
+.tree-festive-name {
+  font-size: 10px;
+  font-weight: 700;
+  color: #efe2bd;
+  text-align: center;
+  line-height: 1.15;
+}
+.tree-festive-marks {
+  display: flex;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1;
+}
+.tfm-badge {
+  opacity: 0.24;
+}
+.tfm-badge.is-on {
+  opacity: 1;
+}
+.tree-festive-quote {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(240, 208, 124, 0.35);
+  background: rgba(24, 48, 44, 0.78);
+  font-size: 11.5px;
+  line-height: 1.42;
+  color: #e9f2ec;
+}
+.tree-festive-quote strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #f6dc93;
+  font-size: 11.5px;
+}
+.tree-festive-quote p {
+  margin: 3px 0 0;
+}
+.tree-festive-hint {
+  margin: 0;
+  font-size: 11px;
+  color: #9cb8ac;
+  font-style: italic;
+}
+
 /* Final safeguard so [hidden] wins over late display:flex/grid rules across WebViews and jsdom. */
 [hidden] { display: none !important; }
 
@@ -9750,3 +9968,4 @@ html[data-raid-vivid="off"] .raid-orb[data-type="potion"] .potion-art,
 html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .weapon-texture {
   opacity: .84;
 }
+
