@@ -21,14 +21,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0
+          fetch-depth: 25
 
       - name: Проверить изменённые файлы
         id: filter
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             BASE_REF="${{ github.base_ref }}"
-            git fetch --no-tags --depth=1 origin "$BASE_REF" || true
+            git fetch --no-tags --depth=25 origin "$BASE_REF" || true
+            if ! git merge-base "origin/$BASE_REF" HEAD >/dev/null 2>&1; then
+              git fetch --no-tags --unshallow || true
+              git fetch --no-tags origin "$BASE_REF" || true
+            fi
             FILES=$(git diff --name-only "origin/$BASE_REF...HEAD" || git diff --name-only HEAD~1 HEAD)
           else
             FILES=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "ALL")
@@ -209,27 +213,31 @@ jobs:
         run: |
           set +e
           cd miniapp_preview
-          node --test test.mjs > unit.log 2>&1 &
-          p0=$!
+          pids=()
+          for i in 1 2 3 4; do
+            RAID_SHARD="$i/4" node --test test.mjs > "unit-$i.log" 2>&1 &
+            pids+=($!)
+          done
+          int_pid=""
           if [ "${{ needs.changes.outputs.miniapp_mode }}" = "fast" ]; then
             node --test --test-name-pattern="magitech (i18n|Android bridge|music resilience|update notice: first entry|polish #52)" integration.test.cjs > int.log 2>&1 &
-            p1=$!
-            wait "$p0"; s0=$?
-            wait "$p1"; s1=$?
-          else
-            wait "$p0"; s0=$?
-            s1=0
+            int_pid=$!
           fi
           status=0
-          echo "=== unit (test.mjs, exit $s0) ==="
-          tail -15 unit.log
-          if [ "$s0" -ne 0 ]; then
-            status=1
-            grep -E '^(not ok |  error:|  location:)' unit.log | head -20 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
-          fi
-          if [ "${{ needs.changes.outputs.miniapp_mode }}" = "fast" ]; then
+          for i in 1 2 3 4; do
+            wait "${pids[$((i - 1))]}"
+            rc=$?
+            echo "=== unit shard $i/4 (exit $rc) ==="
+            tail -8 "unit-$i.log"
+            if [ "$rc" -ne 0 ]; then
+              status=1
+              grep -E '^(not ok |  error:|  location:)' "unit-$i.log" | head -20 | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+            fi
+          done
+          if [ -n "$int_pid" ]; then
+            wait "$int_pid"; s1=$?
             echo "=== integration (fast, exit $s1) ==="
             tail -15 int.log
             if [ "$s1" -ne 0 ]; then
@@ -242,19 +250,20 @@ jobs:
           exit "$status"
 
   miniapp-integration:
-    name: Интеграция RAID (${{ matrix.shard.name }})
+    name: Интеграция RAID (${{ matrix.group.name }})
     needs: changes
     if: needs.changes.outputs.miniapp == 'true' && needs.changes.outputs.miniapp_mode == 'full'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard:
-          - { name: '1/5', pattern: '^built raid [a-rA-R]' }
-          - { name: '2/5', pattern: '^built raid [^a-rA-R]' }
-          - { name: '3/5', pattern: '^magitech [a-fA-F0-9#]' }
-          - { name: '4/5', pattern: '^magitech [g-pG-P]' }
-          - { name: '5/5', pattern: '^magitech [^a-pA-P0-9#]' }
+        group:
+          - { name: '1/6', shards: '1 2 3 4' }
+          - { name: '2/6', shards: '5 6 7 8' }
+          - { name: '3/6', shards: '9 10 11 12' }
+          - { name: '4/6', shards: '13 14 15 16' }
+          - { name: '5/6', shards: '17 18 19 20' }
+          - { name: '6/6', shards: '21 22 23 24' }
     steps:
       - uses: actions/checkout@v5
 
@@ -267,16 +276,28 @@ jobs:
       - name: Установить зависимости
         run: npm ci --prefix miniapp_preview
 
-      - name: Прогнать integration.test.cjs (${{ matrix.shard.name }})
+      - name: Прогнать integration.test.cjs (${{ matrix.group.name }}, 4 параллельных воркера)
         run: |
           set +e
           cd miniapp_preview
-          node --test --test-name-pattern="${{ matrix.shard.pattern }}" integration.test.cjs > int.log 2>&1
-          rc=$?
-          tail -20 int.log
-          if [ "$rc" -ne 0 ]; then
-            grep -E '^(not ok |  error:|  location:)' int.log | head -20 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
-          fi
-          exit "$rc"
+          pids=()
+          shards=(${{ matrix.group.shards }})
+          for s in "${shards[@]}"; do
+            RAID_SHARD="$s/24" node --test integration.test.cjs > "int-$s.log" 2>&1 &
+            pids+=($!)
+          done
+          status=0
+          for idx in "${!shards[@]}"; do
+            s="${shards[$idx]}"
+            wait "${pids[$idx]}"
+            rc=$?
+            echo "=== shard $s/24 (exit $rc) ==="
+            tail -8 "int-$s.log"
+            if [ "$rc" -ne 0 ]; then
+              status=1
+              grep -E '^(not ok |  error:|  location:)' "int-$s.log" | head -20 | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+            fi
+          done
+          exit "$status"

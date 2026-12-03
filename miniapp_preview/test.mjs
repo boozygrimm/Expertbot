@@ -1,10 +1,21 @@
-import test from 'node:test';
+import rawTest from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
+
+const _shardMatch = String(process.env.RAID_SHARD || '').match(/^(\d+)\/(\d+)$/);
+const _shardIndex = _shardMatch ? Number(_shardMatch[1]) - 1 : -1;
+const _shardTotal = _shardMatch ? Number(_shardMatch[2]) : 0;
+let _registeredTests = 0;
+const test = _shardTotal > 1 && _shardIndex >= 0 && _shardIndex < _shardTotal
+  ? (name, ...rest) => {
+      const idx = _registeredTests++;
+      if (idx % _shardTotal === _shardIndex) return rawTest(name, ...rest);
+    }
+  : rawTest;
 
 const RAID_RAW_SOURCES = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort().map(f => readFileSync(new URL('./src/' + f, import.meta.url), 'utf8')).join('\n');
 const RAID_BUNDLED_JS = buildSync({
