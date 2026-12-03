@@ -12,6 +12,7 @@ import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelN
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
 import { getStoryStateSnapshot, initStoryLore, openStoryIntro, openStoryJournal, refreshStoryUiForLanguage, renderGarageComms, scheduleStoryIntro, showCapsuleReveal, suppressAutoStoryIntro } from './story_lore.js';
 import { COSMETIC_TRAILS, claimAdventDay, closeAdventModal, equipCosmetic, getDailyContract, getEquippedTrailConfig, initAdventCosmetics, openAdventModal, readAdventState, readCosmeticsState, refreshAdventUiForLanguage, registerAdventHooks, syncGarageSnow, unlockCosmeticId } from './advent_cosmetics.js';
+import { FORTUNE_QUOTES, SEASONAL_WEEK_DAYS, TREE_ORNAMENTS, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, setKeepTreeInGarage, toggleFavoriteFortune } from './seasonal_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
 export function positionGameSettings() {
@@ -467,6 +468,7 @@ export function refreshUiForLanguage() {
   syncFeedbackPlaceholders();
   refreshStoryUiForLanguage();
   refreshAdventUiForLanguage();
+  refreshSeasonalUiForLanguage();
   syncTelegramChrome();
 }
 
@@ -897,6 +899,11 @@ export function init() {
     hasWinterMusicTrack,
   });
   initAdventCosmetics();
+  registerSeasonalHooks({
+    scheduleCloudSync: scheduleCloudProfileSync,
+    onModalToggle: () => syncTelegramChrome(),
+  });
+  initSeasonalEvent();
   showClassPicker();
   initUpdateNotice();
   initStoryLore();
@@ -1326,6 +1333,23 @@ const _RAID_PUBLIC_API = {
   endCursorTrail,
   resolveCursorTrailStyle,
   getBoardFxState: () => BOARD_FX,
+  readSeasonalState,
+  onSeasonalSpecialKill,
+  onSeasonalChainResolved,
+  completeAskDedArtifactDialog,
+  onSeasonalGarageEntered,
+  openAskDedArtifactModal,
+  openSeasonalTreeModal,
+  closeSeasonalModal,
+  isSeasonalModalOpen,
+  claimSeasonalDayQuest,
+  claimTreeMilestone,
+  crackFortuneCookie,
+  toggleFavoriteFortune,
+  setKeepTreeInGarage,
+  TREE_ORNAMENTS,
+  SEASONAL_WEEK_DAYS,
+  FORTUNE_QUOTES,
   startBeerChallengeFromEntry,
   submitBeerChallengeResult,
   fetchBeerLeaderboard,

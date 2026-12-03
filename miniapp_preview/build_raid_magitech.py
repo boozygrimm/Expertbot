@@ -10,6 +10,7 @@ ROOT = HERE.parent
 SCENES = {element: f'assets/raid_magitech_{element}.webp'
           for element in ('fire', 'air', 'earth', 'water')}
 GARAGE_BACKGROUND = 'assets/mech_garage_bg.webp'
+GARAGE_TREE_BACKGROUND = 'assets/mech_garage_tree_bg.webp'
 LAUNCH_TEXTURE = 'assets/raid_launch_texture.webp'
 ROUND_BUTTON_TEXTURE = 'assets/raid_round_button_texture.webp'
 CONTINUE_TEXTURE = 'assets/raid_continue_texture.webp'
@@ -60,9 +61,10 @@ JS_SOURCES = (
     'src/init_onboarding.js',
     'src/story_lore.js',
     'src/advent_cosmetics.js',
+    'src/seasonal_event.js',
 )
 SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
-           *JS_SOURCES, 'raid_monsters.json', GARAGE_BACKGROUND, LAUNCH_TEXTURE,
+           *JS_SOURCES, 'raid_monsters.json', GARAGE_BACKGROUND, GARAGE_TREE_BACKGROUND, LAUNCH_TEXTURE,
            ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, WINTER_MUSIC, SWORD_TAKEN, SWORD_BLADE,
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
            CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,
@@ -145,6 +147,7 @@ def main():
     for element, name in SCENES.items():
         css = css.replace(f'__RAID_SCENE_{element.upper()}__', _asset_url(name, build_id))
     css = css.replace('__RAID_GARAGE_BACKGROUND__', _asset_url(GARAGE_BACKGROUND, build_id))
+    css = css.replace('__RAID_GARAGE_TREE_BACKGROUND__', _asset_url(GARAGE_TREE_BACKGROUND, build_id))
     css = css.replace('__RAID_LAUNCH_TEXTURE__', _asset_url(LAUNCH_TEXTURE, build_id))
     css = css.replace('__RAID_ROUND_BUTTON_TEXTURE__', _asset_url(ROUND_BUTTON_TEXTURE, build_id))
     css = css.replace('__RAID_CONTINUE_TEXTURE__', _asset_url(CONTINUE_TEXTURE, build_id))

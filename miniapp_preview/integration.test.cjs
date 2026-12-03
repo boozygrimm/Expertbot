@@ -6619,7 +6619,7 @@ test('magitech release #98: live finger trail toggle sync, event-ready trail cos
     const bodyTextLocked = doc.querySelector('#advent-body')?.textContent || '';
     assert.match(bodyTextLocked, /След от пальца в бою/);
     assert.match(bodyTextLocked, /Бенгальский огонёк/);
-    assert.match(bodyTextLocked, /Награда ивента/);
+    assert.match(bodyTextLocked, /Ивент: Ёлка/);
     assert.doesNotMatch(bodyTextLocked, /День 0/);
 
     // Unlocking & equipping trail_sparkler switches active trail style to sparkler
@@ -6629,6 +6629,72 @@ test('magitech release #98: live finger trail toggle sync, event-ready trail cos
     assert.equal(b.raid.readCosmeticsState().equipped.trail, 'trail_sparkler');
     b.raid.pushCursorTrailPoint(180, 190, rect, { burst: true });
     assert.equal(b.raid.getBoardFxState().trailStyle, 'sparkler');
+
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech release #99: strange artifact -> ask Old Man -> next Garage surprise tree -> 7-day quests & fortune cookies', async () => {
+  const b = await openMagitech();
+  try {
+    const doc = b.dom.window.document;
+    // 1. Initially no tree and no banner
+    assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'off');
+    assert.equal(doc.querySelector('#garage-seasonal-banner').hidden, true);
+
+    // 2. First special enemy kill drops the strange artifact & shows "Ask Old Man" button in Garage
+    const firstDrop = b.raid.onSeasonalSpecialKill({ region: 'fire', isBoss: false });
+    assert.equal(firstDrop?.kind, 'artifact');
+    assert.equal(firstDrop?.item?.region, 'fire');
+    assert.equal(b.raid.readSeasonalState().events['2026_new_year'].stage, 'artifact_found');
+    assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'off', 'tree does not appear before talking to Old Man');
+
+    b.raid.onSeasonalGarageEntered({ showSurprisePopup: false });
+    const askBtn = doc.querySelector('#gsb-ask-ded-btn');
+    assert.ok(askBtn, 'Ask Old Man button is visible in Garage');
+    askBtn.click();
+    assert.equal(b.raid.isSeasonalModalOpen(), true);
+    assert.match(doc.querySelector('#seasonal-body').textContent, /Новый год же на носу/);
+
+    // 3. Confirming Old Man dialog puts event into surprise_pending (tree arrives on NEXT Garage entry)
+    doc.querySelector('#seasonal-ask-confirm').click();
+    assert.equal(b.raid.readSeasonalState().events['2026_new_year'].stage, 'surprise_pending');
+    assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'off', 'tree waits for next Garage visit');
+
+    // 4. Next Garage visit activates the giant tree between the catwalks with the first ornament hung
+    assert.equal(b.raid.onSeasonalGarageEntered({ showSurprisePopup: true }), true);
+    assert.equal(b.raid.readSeasonalState().events['2026_new_year'].stage, 'active');
+    assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'active');
+    assert.equal(doc.querySelector('#garage-tree-overlay').hidden, false);
+    assert.equal(doc.querySelectorAll('#garage-tree-overlay .tree-ornament-node').length, 1);
+
+    // 5. Loot second ornament (from air region) + 8-tile chain -> Day 1 quest unlocks trail_frost_mist
+    b.raid.onSeasonalSpecialKill({ region: 'air', isBoss: true, rng: () => 0.01 });
+    b.raid.onSeasonalChainResolved(9);
+    const evNow = b.raid.readSeasonalState().events['2026_new_year'];
+    assert.ok(evNow.items.length >= 2);
+    assert.equal(evNow.stats.maxChain, 9);
+
+    const claim1 = b.raid.claimSeasonalDayQuest(1);
+    assert.equal(claim1.ok, true);
+    assert.equal(claim1.trail, 'trail_frost_mist');
+    assert.ok(b.raid.readCosmeticsState().unlocked.includes('trail_frost_mist'));
+
+    // 6. Boss drop also granted a Rune Fortune Cookie; crack it and star as favorite
+    const cracked = b.raid.crackFortuneCookie();
+    assert.equal(cracked.ok, true);
+    assert.ok(cracked.quote?.ru && cracked.quote?.en);
+    assert.equal(b.raid.toggleFavoriteFortune(cracked.quote.id), true);
+    assert.ok(b.raid.readSeasonalState().fortunes.favorites.includes(cracked.quote.id));
+
+    // 7. Tree modal opens cleanly and toggle hides/restores Hangar tree
+    b.raid.openSeasonalTreeModal('tree');
+    assert.equal(b.raid.isSeasonalModalOpen(), true);
+    assert.equal(b.raid.setKeepTreeInGarage(false), false);
+    assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'off');
+    assert.equal(b.raid.setKeepTreeInGarage(true), true);
+    assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'active');
+    b.raid.closeSeasonalModal();
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }

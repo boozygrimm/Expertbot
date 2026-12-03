@@ -136,6 +136,8 @@ export const LOCALE_EN = {
 
     // Garage Comms & Ship Log static controls
     '#garage-comms-bar': { aria: 'Garage comms' },
+    '#garage-seasonal-banner': { aria: 'Seasonal event' },
+    '#seasonal-close': { aria: 'Close event window' },
     '#garage-journal-btn': { title: 'Ship Log: Chronicle & Pilot Dossiers', aria: 'Ship Log' },
     '#garage-journal-label': { text: 'Log' },
     '#story-journal-x': { aria: 'Close Ship Log' },
@@ -785,6 +787,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    99: '<b>Hangar New Year Tree, 7-day Old Man event &amp; Rune Fortune Cookies!</b> Loot a <b>strange artifact</b> from your first special enemy or boss and ask Old Man about it in the Hangar — next time you return, a giant magitech pine with glowing lights rises right between the catwalks! Collect <b>20 ornaments across all 4 regions</b> (Old Man and the pilots hang them automatically), complete 7-day quests to unlock all <b>6 combat finger trails</b> plus the crowning Star, and crack open <b>Rune Fortune Cookies</b> for wit and daily predictions — all backed by cloud sync.',
     98: '<b>Live combat finger trail &amp; new cosmetic slot!</b> Dragging chains across the board now leaves a smooth 60 FPS luminous blade trail with a bright core and sparks bursting on every tile you link (zero idle overhead). A new <b>"Finger trail"</b> toggle is available in Garage, Quick Settings, and Pause, and the <b>Wardrobe</b> now includes a <b>"Combat Finger Trail"</b> slot with 6 event-ready styles (including <b>🎇 Sparkler</b> and <b>⚡ Neon Blade</b>) backed by cloud sync.',
     97: '<b>Fixed unresponsive Advent UI when opened from the Game Over screen!</b> Opening the <b>Winter Advent</b> modal directly from the Daily Contract Game Over card no longer lets the background finished-run guard swallow taps on <b>"Claim Day Gift"</b>, tabs, close buttons, or Stasis Capsules.',
     96: '<b>Fixed cross-device cloud save sync between Telegram Mini App and Android APK!</b> Resolved a startup race introduced in #89 where a guest session could initialize in Telegram Mini App before the async Telegram SDK finished loading and block initial Telegram cloud sync. Also added immediate save flush on Telegram Mini App deactivation, up to 450ms flush wait before Android APK exit, and guaranteed full cloud sync when returning from combat to the Garage.',
@@ -2003,7 +2006,7 @@ export const LOCALE_EN = {
     wardrobeEquipped: 'Equipped',
     wardrobeEquip: 'Equip',
     wardrobeLockedDay: 'Day {day}',
-    wardrobeLockedEvent: 'Event reward',
+    wardrobeLockedEvent: 'Hangar Tree Event',
     rewardPopupTitle: 'Day #{day} Gift',
     rewardPopupEquip: 'Equip Now',
     rewardPopupOk: 'Awesome!',

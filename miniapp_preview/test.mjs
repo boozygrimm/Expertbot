@@ -5418,8 +5418,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /Живой след от пальца в бою/);
+  assert.match(current, /Новогодняя ёлка в ангаре/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /Живой след от пальца в бою/);
   assert.match(archive, /Исправлена блокировка интерфейса в Адвенте/);
   assert.match(archive, /Исправлена синхронизация сейвов между Telegram Mini App и Android APK/);
   assert.match(archive, /Устранены подвисания во время боя/);
@@ -5791,11 +5792,11 @@ test('release #66: chain-tip sits in .status-bar-slot above .board-wrap so it ne
   assert.ok(built.includes('<div class="status-bar-slot">'));
 });
 
-test('modular ES source tree: all 15 modules exist under miniapp_preview/src and bundle cleanly via esbuild', () => {
+test('modular ES source tree: all 16 modules exist under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
     'advent_cosmetics.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
-    'profile_visuals.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
+    'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
   ];
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
@@ -6107,6 +6108,36 @@ test('live finger/cursor trail engine & trail cosmetic slot (#98): 3 synced togg
   assert.doesNotMatch(moveFn, /getBoundingClientRect/, 'onPointerMove must reuse cached dragBoardRect without triggering reflow');
   assert.match(moveFn, /pushCursorTrailPoint/, 'onPointerMove updates live cursor trail');
   assert.match(moveFn, /emitCursorTrailTileBurst/, 'onPointerMove emits tile burst when chain extends');
+});
+
+test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments, 7-day quests, 32 RU/EN fortunes & 60fps CSS', async () => {
+  const { LOCALE_EN } = await import('./src/locale_en.js');
+  const js = readFileSync(new URL('./src/seasonal_event.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const treeArt = readFileSync(new URL('./assets/mech_garage_tree_bg.webp', import.meta.url));
+  assert.equal(treeArt.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(treeArt.subarray(8, 12).toString('ascii'), 'WEBP');
+
+  const ornBlock = js.slice(js.indexOf('export const TREE_ORNAMENTS = ['), js.indexOf('export const TREE_GARLAND_LIGHTS'));
+  const allOrns = [...ornBlock.matchAll(/region:\s*'(\w+)'/g)].map(m => m[1]);
+  assert.equal(allOrns.length, 20, '20 total tree ornaments');
+  for (const reg of ['fire', 'air', 'earth', 'water']) {
+    assert.equal(allOrns.filter(r => r === reg).length, 5, `5 ornaments for ${reg}`);
+  }
+  const daysBlock = js.slice(js.indexOf('export const SEASONAL_WEEK_DAYS = ['), js.indexOf('export const TREE_MILESTONES'));
+  assert.equal((daysBlock.match(/day:\s*\d+/g) || []).length, 7, '7-day weekly event quest chain');
+  const quotesBlock = js.slice(js.indexOf('export const FORTUNE_QUOTES = ['), js.indexOf('export const SEASONAL_RU'));
+  const enQuotes = [...quotesBlock.matchAll(/en:\s*'([^']+)'/g)].map(m => m[1]);
+  assert.ok(enQuotes.length >= 32, 'at least 32 curated fortune cookie quotes');
+  for (const q of enQuotes) assert.doesNotMatch(q, /[А-Яа-яЁё]/, 'EN fortune quote has no Cyrillic');
+
+  const enBlock = js.slice(js.indexOf('export const SEASONAL_EN = {'), js.indexOf('function sDict()'));
+  assert.doesNotMatch(enBlock, /[А-Яа-яЁё]/, 'SEASONAL_EN dictionary has no Cyrillic');
+  assert.ok(LOCALE_EN.UPDATES[99], 'release #99 translated in EN');
+
+  const cssBlock = css.slice(css.indexOf('/* #99: Seasonal hangar tree installation'), css.indexOf('/* --- #87: Vivid tiles mode'));
+  assert.ok(cssBlock.length > 500, 'seasonal CSS section exists before #87 block');
+  assert.doesNotMatch(cssBlock, /backdrop-filter:|drop-shadow|\bfilter:/, 'seasonal tree CSS stays 60fps-safe without CSS filters');
 });
 
 

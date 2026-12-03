@@ -2,7 +2,7 @@
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, profileStorage, profileStorageCheck, telegramProfileId } from './profile_visuals.js';
 import { isEn, localizedItemName, tData, tx } from './i18n.js';
-import { BONUS_BASE_CHANCE, CELL_COUNT, CLASSES, CLASS_BY_ID, COLS, ELEMENTAL_COMBAT, GOLD_BOX_MAX, HEAL_PER_POTION, MAX_TROPHIES_PER_RUN, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, SKILL_BY_ID, UPGRADE_BAR_MAX, applyRaidRegion, classLevelOf, clsRace, defaultClassConfig, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, hasRetuneRules, initialEquipment, normaliseRaidMode, pilotAffinityDescription, preparedPilotAffinity, raidEmptyModuleIcon, raidModuleIcon, resourceYield, runPilotAffinity, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RETUNE_DRAFT, set_RUN_REGION, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
+import { BONUS_BASE_CHANCE, CELL_COUNT, CLASSES, CLASS_BY_ID, COLS, ELEMENTAL_COMBAT, GOLD_BOX_MAX, HEAL_PER_POTION, MAX_TROPHIES_PER_RUN, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, RUN_REGION, SKILL_BY_ID, UPGRADE_BAR_MAX, applyRaidRegion, classLevelOf, clsRace, defaultClassConfig, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, hasRetuneRules, initialEquipment, normaliseRaidMode, pilotAffinityDescription, preparedPilotAffinity, raidEmptyModuleIcon, raidModuleIcon, resourceYield, runPilotAffinity, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RETUNE_DRAFT, set_RUN_REGION, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, DRAINING_ARRIVALS, HISTORY_OPEN, MODE_BASES, NEW_RUN_REQUEST, RESOURCE_BATCH, RNG_SEEDS, RUN_ID, S, SAVE_CONFLICT, SAVE_REVISION, SAVE_TIMER, SCROLL_LABEL_TIMER, SKULL_IMAGES, achievementCombo, checkPromotionAchievement, el, hasPendingProgress, inc_RUN_ID, newGameState, newHistoryId, normalizeRunMode, ownsRunSlot, qs, qsa, queueAchievement, randInt, random, retryRunHistory, runSaveKeyForMode, saveRun, seedRandom, set_ACTION_TIMER, set_ACTIVE_SAVE_MODE, set_AFTER_ARRIVALS, set_DRAINING_ARRIVALS, set_FINISHED_RECORD, set_NEW_RUN_REQUEST, set_RESOURCE_BATCH, set_RUN_SAVE_BASE, set_S, set_SAVE_CONFLICT, set_SAVE_TIMER, set_SCHEDULED_STEP, set_SCROLL_LABEL_TIMER, set_SKULL_UID, syncClassAchievements, withWeaponElement } from './state_storage.js';
 import { closeRunHistory } from './cloud_api.js';
 import { LAST_BOARD_ANIM_END, ORB_VIEWS, TROPHY_IMAGE, baseDamage, compactBoardAndRefill, createNewTile, effectiveChain, ensureChainable, hasCls, hasLegalChain, makeSkull, orbReducedMotion, primeOrbChain, renderBoard, renderChainTip, resetOrbPresentation, resetSpecialRoster, runScore, set_LAST_BOARD_ANIM_END, setupBoard, shuffle } from './board_combat.js';
@@ -12,6 +12,7 @@ import { activeDrag, advanceTrophyAt, cancelTelegramExit, checkTrophy, chooseLev
 import { GAME_SETTINGS, UPDATES_OPEN, closeGameSettings, openBeginnerGuide, shouldAutoShowBeginnerGuide, stopGuideLoop } from './init_onboarding.js';
 import { recordStoryRegionVisited } from './story_lore.js';
 import { closeAdventModal, stopGarageSnow } from './advent_cosmetics.js';
+import { closeSeasonalModal, onSeasonalSpecialKill } from './seasonal_event.js';
 // --- HUD ------------------------------------------------------------------
 export function fmt(n) { return String(Math.max(0, Math.round(n))); }
 
@@ -1265,6 +1266,7 @@ export function registerSkullEnd(s, slot) {
     S.skillCooldowns[pick] = 0;
     flash(tx('🔮 Хоть шерсти клок...: навык «{skill}» заряжен!', 'flashTacticianProc', { skill: SKILL_BY_ID[pick] ? SKILL_BY_ID[pick].name : pick }));
   }
+  onSeasonalSpecialKill({ region: RUN_REGION || RAID_REGION || 'earth', isBoss: !!s.boss });
 }
 
 export function collectionResult() {

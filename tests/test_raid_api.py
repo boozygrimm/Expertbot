@@ -1466,6 +1466,74 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
         self.assertEqual(body['profile']['cosmetics']['equipped']['trail'], 'trail_sparkler')
         self.assertIn('trail_sparkler', body['profile']['cosmetics']['unlocked'])
 
+    async def test_seasonal_event_and_fortunes_cloud_sync(self):
+        # Monotonic merge preserves higher stage, unions ornaments/quests/fortunes across devices
+        merged = raid_api.merge_seasonal(
+            {
+                'events': {
+                    '2026_new_year': {
+                        'stage': 'artifact_found',
+                        'firstArtifact': 'fire_orb',
+                        'startedAt': 2000,
+                        'items': ['fire_orb'],
+                        'stats': {'specialsKilled': 1, 'maxChain': 5, 'regionsVisited': ['fire']},
+                        'claimedDays': [1],
+                    }
+                },
+                'fortunes': {'unopened': 1, 'openedIds': [3], 'favorites': [3]},
+            },
+            {
+                'events': {
+                    '2026_new_year': {
+                        'stage': 'active',
+                        'firstArtifact': 'air_crystal',
+                        'startedAt': 1000,
+                        'items': ['air_crystal'],
+                        'stats': {'specialsKilled': 4, 'maxChain': 9, 'regionsVisited': ['air']},
+                        'claimedDays': [2],
+                        'starLit': True,
+                    }
+                },
+                'fortunes': {'unopened': 2, 'openedIds': [12], 'favorites': [3, 12]},
+            },
+        )
+        ev = merged['events']['2026_new_year']
+        self.assertEqual(ev['stage'], 'active')
+        self.assertEqual(ev['firstArtifact'], 'fire_orb')
+        self.assertEqual(ev['startedAt'], 1000)
+        self.assertEqual(set(ev['items']), {'fire_orb', 'air_crystal'})
+        self.assertEqual(ev['stats']['specialsKilled'], 4)
+        self.assertEqual(ev['stats']['maxChain'], 9)
+        self.assertEqual(ev['claimedDays'], [1, 2])
+        self.assertTrue(ev['starLit'])
+        self.assertEqual(set(merged['fortunes']['openedIds']), {3, 12})
+        self.assertEqual(set(merged['fortunes']['favorites']), {3, 12})
+
+        # Cloud sync endpoint persists and returns sanitized seasonal data
+        u1 = build_init_data(72002, first_name='Frost', username='frost')
+        r_sync = await self.client.post(
+            '/api/raid/profile/sync',
+            headers={'X-Telegram-Init-Data': u1},
+            json={
+                'seasonal': {
+                    'events': {
+                        '2026_new_year': {
+                            'stage': 'active',
+                            'firstArtifact': 'fire_orb',
+                            'items': ['fire_orb', 'water_pearl'],
+                            'claimedDays': [1],
+                        }
+                    },
+                    'fortunes': {'unopened': 1, 'openedIds': [5], 'favorites': [5]},
+                }
+            },
+        )
+        self.assertEqual(r_sync.status, 200)
+        prof = (await r_sync.json())['profile']
+        self.assertEqual(prof['seasonal']['events']['2026_new_year']['stage'], 'active')
+        self.assertEqual(prof['seasonal']['events']['2026_new_year']['items'], ['fire_orb', 'water_pearl'])
+        self.assertEqual(prof['seasonal']['fortunes']['favorites'], [5])
+
 
 if __name__ == '__main__':
     unittest.main()

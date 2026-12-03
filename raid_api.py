@@ -1107,6 +1107,155 @@ def sanitize_advent(raw: Any) -> dict[str, Any]:
     }
 
 
+SEASONAL_STAGES = ('none', 'artifact_found', 'surprise_pending', 'active')
+SEASONAL_STAGE_RANK = {name: i for i, name in enumerate(SEASONAL_STAGES)}
+MAX_SEASONAL_EVENTS = 12
+MAX_SEASONAL_ITEMS = 64
+MAX_FORTUNE_IDS = 512
+
+
+def sanitize_seasonal(raw: Any) -> dict[str, Any]:
+    """Sanitize seasonal holiday installations (e.g. New Year tree) & off-season fortunes."""
+    if not isinstance(raw, dict):
+        return {'events': {}, 'fortunes': {'unopened': 0, 'openedIds': [], 'favorites': []}}
+
+    events_out: dict[str, dict[str, Any]] = {}
+    raw_events = raw.get('events') if isinstance(raw.get('events'), dict) else {}
+    for ev_key, ev_val in list(raw_events.items())[:MAX_SEASONAL_EVENTS]:
+        ek = _clean_cosmetic_id(ev_key)
+        if not ek or not isinstance(ev_val, dict):
+            continue
+        stage = ev_val.get('stage') if ev_val.get('stage') in SEASONAL_STAGE_RANK else 'none'
+        items: list[str] = []
+        seen_items: set[str] = set()
+        if isinstance(ev_val.get('items'), list):
+            for it in ev_val['items'][:MAX_SEASONAL_ITEMS]:
+                cid = _clean_cosmetic_id(it)
+                if cid and cid not in seen_items:
+                    seen_items.add(cid)
+                    items.append(cid)
+        first_art = _clean_cosmetic_id(ev_val.get('firstArtifact'))
+        claimed_days: list[int] = []
+        if isinstance(ev_val.get('claimedDays'), list):
+            for d in ev_val['claimedDays'][:31]:
+                dn = _clamp_int(d, 1, 31, 0)
+                if dn and dn not in claimed_days:
+                    claimed_days.append(dn)
+        claimed_days.sort()
+        claimed_ms: list[int] = []
+        if isinstance(ev_val.get('claimedMilestones'), list):
+            for m in ev_val['claimedMilestones'][:32]:
+                mn = _clamp_int(m, 1, 100, 0)
+                if mn and mn not in claimed_ms:
+                    claimed_ms.append(mn)
+        claimed_ms.sort()
+        raw_stats = ev_val.get('stats') if isinstance(ev_val.get('stats'), dict) else {}
+        regions_visited: list[str] = []
+        if isinstance(raw_stats.get('regionsVisited'), list):
+            for r in raw_stats['regionsVisited'][:8]:
+                if isinstance(r, str) and r in ('fire', 'air', 'earth', 'water') and r not in regions_visited:
+                    regions_visited.append(r)
+        events_out[ek] = {
+            'stage': stage,
+            'firstArtifact': first_art,
+            'startedAt': _clamp_int(ev_val.get('startedAt', 0), 0, 9_999_999_999_999, 0),
+            'items': items,
+            'dupes': _clamp_int(ev_val.get('dupes', 0), 0, 100_000, 0),
+            'stats': {
+                'specialsKilled': _clamp_int(raw_stats.get('specialsKilled', 0), 0, 100_000, 0),
+                'maxChain': _clamp_int(raw_stats.get('maxChain', 0), 0, 64, 0),
+                'regionsVisited': regions_visited,
+            },
+            'claimedDays': claimed_days,
+            'claimedMilestones': claimed_ms,
+            'starLit': bool(ev_val.get('starLit', False)),
+            'surpriseShown': bool(ev_val.get('surpriseShown', False)),
+            'keepInGarage': bool(ev_val.get('keepInGarage', True)),
+        }
+
+    raw_fort = raw.get('fortunes') if isinstance(raw.get('fortunes'), dict) else {}
+    opened_ids: list[int] = []
+    seen_f: set[int] = set()
+    if isinstance(raw_fort.get('openedIds'), list):
+        for fid in raw_fort['openedIds'][:MAX_FORTUNE_IDS]:
+            n = _clamp_int(fid, 1, 10_000, 0)
+            if n and n not in seen_f:
+                seen_f.add(n)
+                opened_ids.append(n)
+    favorites: list[int] = []
+    seen_fav: set[int] = set()
+    if isinstance(raw_fort.get('favorites'), list):
+        for fid in raw_fort['favorites'][:MAX_FORTUNE_IDS]:
+            n = _clamp_int(fid, 1, 10_000, 0)
+            if n and n in seen_f and n not in seen_fav:
+                seen_fav.add(n)
+                favorites.append(n)
+    fortunes_out = {
+        'unopened': _clamp_int(raw_fort.get('unopened', 0), 0, 500, 0),
+        'openedIds': opened_ids,
+        'favorites': favorites,
+    }
+    return {'events': events_out, 'fortunes': fortunes_out}
+
+
+def merge_seasonal(prev_raw: Any, inc_raw: Any, *, prefer_incoming_prefs: bool = True) -> dict[str, Any]:
+    """Monotonic union merge for seasonal holiday progress & fortune cookies."""
+    prev = sanitize_seasonal(prev_raw)
+    inc = sanitize_seasonal(inc_raw)
+    merged_events: dict[str, dict[str, Any]] = {}
+    all_keys = list(dict.fromkeys(list(prev['events'].keys()) + list(inc['events'].keys())))[:MAX_SEASONAL_EVENTS]
+    for ek in all_keys:
+        p = prev['events'].get(ek)
+        c = inc['events'].get(ek)
+        if not p:
+            merged_events[ek] = c
+            continue
+        if not c:
+            merged_events[ek] = p
+            continue
+        stage = c['stage'] if SEASONAL_STAGE_RANK[c['stage']] >= SEASONAL_STAGE_RANK[p['stage']] else p['stage']
+        starts = [t for t in (p['startedAt'], c['startedAt']) if t > 0]
+        merged_items = list(dict.fromkeys(p['items'] + c['items']))[:MAX_SEASONAL_ITEMS]
+        merged_regions = list(dict.fromkeys(p['stats']['regionsVisited'] + c['stats']['regionsVisited']))
+        merged_events[ek] = {
+            'stage': stage,
+            'firstArtifact': p['firstArtifact'] or c['firstArtifact'],
+            'startedAt': min(starts) if starts else 0,
+            'items': merged_items,
+            'dupes': max(p['dupes'], c['dupes']),
+            'stats': {
+                'specialsKilled': max(p['stats']['specialsKilled'], c['stats']['specialsKilled']),
+                'maxChain': max(p['stats']['maxChain'], c['stats']['maxChain']),
+                'regionsVisited': merged_regions,
+            },
+            'claimedDays': sorted(set(p['claimedDays']) | set(c['claimedDays'])),
+            'claimedMilestones': sorted(set(p['claimedMilestones']) | set(c['claimedMilestones'])),
+            'starLit': bool(p['starLit'] or c['starLit']),
+            'surpriseShown': bool(p['surpriseShown'] or c['surpriseShown']),
+            'keepInGarage': c['keepInGarage'] if prefer_incoming_prefs else p['keepInGarage'],
+        }
+
+    pf, cf = prev['fortunes'], inc['fortunes']
+    merged_opened = list(dict.fromkeys(pf['openedIds'] + cf['openedIds']))[:MAX_FORTUNE_IDS]
+    opened_set = set(merged_opened)
+    raw_pf_favs = prev_raw.get('fortunes', {}).get('favorites', []) if isinstance(prev_raw, dict) and isinstance(prev_raw.get('fortunes'), dict) else pf['favorites']
+    raw_cf_favs = inc_raw.get('fortunes', {}).get('favorites', []) if isinstance(inc_raw, dict) and isinstance(inc_raw.get('fortunes'), dict) else cf['favorites']
+    fav_candidates = list(pf['favorites']) + list(cf['favorites']) + [
+        fid for fid in (list(raw_pf_favs) + list(raw_cf_favs))
+        if isinstance(fid, int) and not isinstance(fid, bool)
+    ]
+    merged_favs = [fid for fid in dict.fromkeys(fav_candidates) if fid in opened_set][:MAX_FORTUNE_IDS]
+    merged_unopened = cf['unopened'] if prefer_incoming_prefs else max(pf['unopened'], cf['unopened'])
+    return {
+        'events': merged_events,
+        'fortunes': {
+            'unopened': merged_unopened,
+            'openedIds': merged_opened,
+            'favorites': merged_favs,
+        },
+    }
+
+
 def merge_raid_profile(
     existing: dict[str, Any] | None,
     incoming: dict[str, Any],
@@ -1211,6 +1360,12 @@ def merge_raid_profile(
         keep_keys = sorted(merged_daily_best.keys(), reverse=True)[:45]
         merged_daily_best = {k: merged_daily_best[k] for k in keep_keys}
     merged_advent = {'days': merged_adv_days, 'dailyBest': merged_daily_best}
+    has_inc_seasonal = isinstance(incoming.get('seasonal'), dict)
+    merged_seasonal = merge_seasonal(
+        prev.get('seasonal'),
+        incoming.get('seasonal'),
+        prefer_incoming_prefs=bool(has_inc_seasonal and (inc_client_ts >= prev_client_ts or not prev)),
+    )
 
     has_custom_name = bool(prev.get('custom_name')) and bool(_clean_text(prev.get('display_name'), 48))
     final_display_name = _clean_text(prev.get('display_name'), 48) if has_custom_name else user['display_name']
@@ -1228,6 +1383,7 @@ def merge_raid_profile(
         'active_runs': merged_active_runs,
         'cosmetics': merged_cos,
         'advent': merged_advent,
+        'seasonal': merged_seasonal,
         'client_updated_at': max(prev_client_ts, inc_client_ts),
         'updated_at': ts,
         'schema_version': 1,
@@ -1253,6 +1409,7 @@ def _public_profile_view(doc: dict[str, Any] | None) -> dict[str, Any] | None:
         'active_runs': sanitize_active_runs(doc.get('active_runs')),
         'cosmetics': sanitize_cosmetics(doc.get('cosmetics')),
         'advent': sanitize_advent(doc.get('advent')),
+        'seasonal': sanitize_seasonal(doc.get('seasonal')),
         'client_updated_at': _clamp_int(doc.get('client_updated_at', 0), 0, 9_999_999_999_999, 0),
         'updated_at': _clamp_int(doc.get('updated_at', 0), 0, 9_999_999_999_999, 0),
     }
