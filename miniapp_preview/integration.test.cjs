@@ -1,8 +1,19 @@
-const { test } = require('node:test');
+const { test: rawTest } = require('node:test');
 const assert = require('node:assert/strict');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const root = require('node:path').resolve(__dirname, '..');
 const BUILT_HTML = require('node:fs').readFileSync(require('node:path').join(root, 'lunapark-raid-magitech.html'), 'utf8');
+
+const _shardMatch = String(process.env.RAID_SHARD || '').match(/^(\d+)\/(\d+)$/);
+const _shardIndex = _shardMatch ? Number(_shardMatch[1]) - 1 : -1;
+const _shardTotal = _shardMatch ? Number(_shardMatch[2]) : 0;
+let _registeredTests = 0;
+const test = _shardTotal > 1 && _shardIndex >= 0 && _shardIndex < _shardTotal
+  ? (name, ...rest) => {
+      const idx = _registeredTests++;
+      if (idx % _shardTotal === _shardIndex) return rawTest(name, ...rest);
+    }
+  : rawTest;
 
 async function until(predicate, timeout = 7000) {
   const end = Date.now() + timeout;
@@ -6567,7 +6578,7 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
   } finally { b.dom.window.close(); }
 });
 
-test('release #98: live finger trail toggle sync, event-ready trail cosmetics wardrobe & canvas trail state', async () => {
+test('magitech release #98: live finger trail toggle sync, event-ready trail cosmetics wardrobe & canvas trail state', async () => {
   const b = await openMagitech();
   try {
     const doc = b.dom.window.document;
