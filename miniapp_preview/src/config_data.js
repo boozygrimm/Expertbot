@@ -2080,7 +2080,7 @@ export function syncRaidModeUi(mode, persist = false) {
   for (const btn of qsa('.mode-pill[data-raid-mode]')) {
     const m = btn.dataset.raidMode;
     btn.setAttribute('aria-pressed', String(m === next));
-    const hasLive = !!(S && !S.over && normalizeRunMode(S.mode) === m);
+    const hasLive = !!(S && !S.over && !S.beerChallenge && normalizeRunMode(S.mode) === m);
     const slot = hasLive ? { mode: m, turn: S.turn } : savedRunInfo(m);
     btn.classList.toggle('has-save', !!slot);
     if (slot) btn.dataset.saveTag = formatRunProgressShort(m, slot.turn);

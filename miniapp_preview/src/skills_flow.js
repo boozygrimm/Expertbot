@@ -2,8 +2,8 @@
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, profileStorage, profileStorageCheck, telegramProfileId } from './profile_visuals.js';
 import { isEn, localizedItemName, tData, tx } from './i18n.js';
-import { BONUS_BASE_CHANCE, CELL_COUNT, CLASSES, CLASS_BY_ID, COLS, ELEMENTAL_COMBAT, GOLD_BOX_MAX, HEAL_PER_POTION, MAX_TROPHIES_PER_RUN, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, RUN_REGION, SKILL_BY_ID, UPGRADE_BAR_MAX, applyRaidRegion, classLevelOf, clsRace, defaultClassConfig, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, hasRetuneRules, initialEquipment, normaliseRaidMode, pilotAffinityDescription, preparedPilotAffinity, raidEmptyModuleIcon, raidModuleIcon, resourceYield, runPilotAffinity, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RETUNE_DRAFT, set_RUN_REGION, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
-import { ACTION_TIMER, AFTER_ARRIVALS, DRAINING_ARRIVALS, HISTORY_OPEN, MODE_BASES, NEW_RUN_REQUEST, RESOURCE_BATCH, RNG_SEEDS, RUN_ID, S, SAVE_CONFLICT, SAVE_REVISION, SAVE_TIMER, SCROLL_LABEL_TIMER, SKULL_IMAGES, achievementCombo, checkPromotionAchievement, el, hasPendingProgress, inc_RUN_ID, newGameState, newHistoryId, normalizeRunMode, ownsRunSlot, qs, qsa, queueAchievement, randInt, random, retryRunHistory, runSaveKeyForMode, saveRun, seedRandom, set_ACTION_TIMER, set_ACTIVE_SAVE_MODE, set_AFTER_ARRIVALS, set_DRAINING_ARRIVALS, set_FINISHED_RECORD, set_NEW_RUN_REQUEST, set_RESOURCE_BATCH, set_RUN_SAVE_BASE, set_S, set_SAVE_CONFLICT, set_SAVE_TIMER, set_SCHEDULED_STEP, set_SCROLL_LABEL_TIMER, set_SKULL_UID, syncClassAchievements, withWeaponElement } from './state_storage.js';
+import { BONUS_BASE_CHANCE, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, GOLD_BOX_MAX, HEAL_PER_POTION, MAX_TROPHIES_PER_RUN, RACE_INFO, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, RUN_REGION, SKILL_BY_ID, UPGRADE_BAR_MAX, applyRaidRegion, classLevelOf, clsRace, defaultClassConfig, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, hasRetuneRules, initialEquipment, normaliseRaidMode, pilotAffinityDescription, preparedPilotAffinity, raidEmptyModuleIcon, raidModuleIcon, resourceYield, runPilotAffinity, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RETUNE_DRAFT, set_RUN_REGION, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
+import { ACTION_TIMER, AFTER_ARRIVALS, DRAINING_ARRIVALS, HISTORY_OPEN, MODE_BASES, NEW_RUN_REQUEST, RESOURCE_BATCH, RNG_SEEDS, RUN_ID, S, SAVE_CONFLICT, SAVE_REVISION, SAVE_TIMER, SCROLL_LABEL_TIMER, SKULL_IMAGES, achievementCombo, checkPromotionAchievement, el, hasPendingProgress, inc_RUN_ID, newGameState, newHistoryId, normalizeRunMode, ownsRunSlot, qs, qsa, queueAchievement, randInt, random, retryRunHistory, runSaveKeyForMode, saveRun, saveSlotForState, seedRandom, set_ACTION_TIMER, set_ACTIVE_SAVE_MODE, set_AFTER_ARRIVALS, set_DRAINING_ARRIVALS, set_FINISHED_RECORD, set_NEW_RUN_REQUEST, set_RESOURCE_BATCH, set_RUN_SAVE_BASE, set_S, set_SAVE_CONFLICT, set_SAVE_TIMER, set_SCHEDULED_STEP, set_SCROLL_LABEL_TIMER, set_SKULL_UID, syncClassAchievements, withWeaponElement } from './state_storage.js';
 import { closeRunHistory } from './cloud_api.js';
 import { LAST_BOARD_ANIM_END, ORB_VIEWS, TROPHY_IMAGE, baseDamage, compactBoardAndRefill, createNewTile, effectiveChain, ensureChainable, hasCls, hasLegalChain, makeSkull, orbReducedMotion, primeOrbChain, renderBoard, renderChainTip, resetOrbPresentation, resetSpecialRoster, runScore, set_LAST_BOARD_ANIM_END, setupBoard, shuffle } from './board_combat.js';
 import { audioCoinChain, audioKill, audioPotionChain, audioShieldChain, queueCombatHaptic, stopMaterialAudio, syncIntroMusic, trackSkillReadyHaptic } from './media_haptics.js';
@@ -309,18 +309,32 @@ export function log(msg) {
 // --- main flow -----------------------------------------------------------
 function buildBeerClassConfig(classId, rawCfg) {
   const base = defaultClassConfig(classId);
-  if (!rawCfg || typeof rawCfg !== 'object') return base;
-  const race = typeof rawCfg.race === 'string' && rawCfg.race ? rawCfg.race : base.race;
-  const perks = Array.isArray(rawCfg.perks)
-    ? rawCfg.perks.filter(p => typeof p === 'string' && p.length <= 40).slice(0, 6)
-    : base.perks.slice();
-  const flaws = Array.isArray(rawCfg.flaws)
-    ? rawCfg.flaws.filter(f => typeof f === 'string' && f.length <= 40).slice(0, 6)
-    : base.flaws.slice();
-  const replacements = Array.isArray(rawCfg.replacements)
-    ? rawCfg.replacements.slice(0, 4).map(id => (typeof id === 'string' && SKILL_BY_ID[id] && id !== 'retune' ? id : null))
-    : base.replacements.slice();
-  return { ...base, race, perks, flaws, replacements };
+  if (!rawCfg || typeof rawCfg !== 'object' || classId === 'adventurer') return base;
+  const race = typeof rawCfg.race === 'string' && Object.hasOwn(RACE_INFO, rawCfg.race) ? rawCfg.race : base.race;
+  const normTraits = (rawList, kind) => {
+    const out = [base[kind][0], null, null, null];
+    const seen = new Set(out[0] ? [out[0]] : []);
+    const src = Array.isArray(rawList) ? rawList : [];
+    let slot = 1;
+    for (const item of src) {
+      if (slot >= 4) break;
+      if (typeof item !== 'string' || !Object.hasOwn(CLASS_TRAITS[kind], item) || seen.has(item)) continue;
+      seen.add(item);
+      out[slot++] = item;
+    }
+    return out;
+  };
+  const perks = normTraits(rawCfg.perks, 'perks');
+  const flaws = normTraits(rawCfg.flaws, 'flaws');
+  for (let i = 1; i < 4; i++) if (perks[i] !== null && flaws[i] === null) perks[i] = null;
+  const replacements = base.replacements.slice();
+  if (Array.isArray(rawCfg.replacements)) {
+    for (let i = 1; i < Math.min(20, rawCfg.replacements.length); i++) {
+      const id = rawCfg.replacements[i];
+      replacements[i] = (typeof id === 'string' && Object.hasOwn(SKILL_BY_ID, id) && id !== 'retune' && !SKILL_BY_ID[id].nativeOnly) ? id : null;
+    }
+  }
+  return { classId: base.classId, race, perks, flaws, replacements };
 }
 
 export function newGame(seed, dailyContract = null, beerChallenge = null) {
@@ -336,7 +350,8 @@ export function newGame(seed, dailyContract = null, beerChallenge = null) {
   const beerCategory = isBeer ? Math.max(0, Math.min(5, Number(beerChallenge.category ?? 1))) : 1;
   const beerMode = beerCategory === 4 ? 'sprint' : (beerCategory === 5 ? 'pretzel' : 'classic');
   const nextMode = isBeer ? beerMode : (isDaily ? 'sprint' : normalizeRunMode(el('mode-select')?.value || 'classic'));
-  if (S && !S.over && !S.dailyContract && !S.beerChallenge && normalizeRunMode(S.mode) !== nextMode) saveRun();
+  const nextSlot = isBeer ? 'beer' : nextMode;
+  if (S && !S.over && !S.dailyContract && saveSlotForState(S) !== nextSlot) saveRun();
   const effectiveSeed = isBeer ? beerChallenge.seed : (isDaily ? dailyContract.seed : seed);
   const runSeed = Number.isFinite(Number(effectiveSeed)) ? (Number(effectiveSeed) >>> 0) : (Math.floor(Date.now() / 1000) >>> 0);
   if (hasPendingProgress()) retryRunHistory();
@@ -347,10 +362,10 @@ export function newGame(seed, dailyContract = null, beerChallenge = null) {
   stopGarageSnow();
   set_SAVE_CONFLICT(false); set_NEW_RUN_REQUEST(null); set_FINISHED_RECORD(null);
   cancelTelegramExit(false);
-  if (!isDaily && !isBeer) {
-    set_ACTIVE_SAVE_MODE(nextMode);
-    try { MODE_BASES[nextMode] = profileStorage.getItem(runSaveKeyForMode(nextMode)); } catch (e) { MODE_BASES[nextMode] = undefined; }
-    set_RUN_SAVE_BASE(MODE_BASES[nextMode]);
+  if (!isDaily) {
+    set_ACTIVE_SAVE_MODE(nextSlot);
+    try { MODE_BASES[nextSlot] = profileStorage.getItem(runSaveKeyForMode(nextSlot)); } catch (e) { MODE_BASES[nextSlot] = undefined; }
+    set_RUN_SAVE_BASE(MODE_BASES[nextSlot]);
   }
   clearTimeout(SAVE_TIMER); set_SAVE_TIMER(null);
   closeRunHistory();
@@ -473,7 +488,7 @@ export function newGame(seed, dailyContract = null, beerChallenge = null) {
   log(tx('✦ Новый забег: {name} спускается в рейд', 'logNewRun', { name: cls.name }));
   recordStoryRegionVisited(RAID_REGION, S.difficulty);
   syncIntroMusic();
-  if (saveRun()) saveRaidAppearance();
+  if (saveRun() && !isBeer) saveRaidAppearance();
   if (!isDaily && !isBeer && seed === undefined && shouldAutoShowBeginnerGuide()) {
     openBeginnerGuide({ scene: 0, autoFirstRun: true });
   } else if (isBeer) {

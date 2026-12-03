@@ -60,6 +60,8 @@ let RUN_SPECIAL_ROSTER = [];
 let BEER_SPECIAL_SEQ = 0;
 export function resetSpecialRoster() { RUN_SPECIAL_ROSTER = []; BEER_SPECIAL_SEQ = 0; }
 export function getRunSpecialRoster() { return RUN_SPECIAL_ROSTER.slice(0, 120); }
+export function getBeerSpecialSeq() { return BEER_SPECIAL_SEQ; }
+export function setBeerSpecialSeq(n) { BEER_SPECIAL_SEQ = Math.max(0, Math.trunc(Number(n) || 0)); }
 
 export function randSpecialType() {
   const cls = S.classId ? CLASS_BY_ID[S.classId] : null;

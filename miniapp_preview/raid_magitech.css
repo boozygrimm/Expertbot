@@ -2114,6 +2114,9 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .picker-resume-btn[data-resume-mode="pretzel"] .resume-plate::before {
   filter:hue-rotate(112deg) saturate(1.18) drop-shadow(0 7px 12px #000d) drop-shadow(0 0 11px #b478f077);
 }
+.picker-resume-btn[data-resume-mode="beer"] .resume-plate::before {
+  filter:sepia(.78) hue-rotate(-26deg) saturate(2.4) brightness(1.06) drop-shadow(0 7px 12px #000d) drop-shadow(0 0 12px #ffb83888);
+}
 .class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:not([hidden]):hover,
 .class-picker:not(.region-mode-open) #picker-resume-bar .picker-resume-btn:not([hidden]):focus-visible {
   transform:translateY(-2px); color:#fff6dd; outline:none;
@@ -5686,6 +5689,23 @@ html[data-raid-motion="off"] .guide-tile {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
+}
+.history-subbar.lb-period-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding-top: 2px;
+}
+.lb-period-chip {
+  min-height: 26px;
+  font-size: 11px;
+  background: rgba(10, 26, 28, 0.72);
+  border-color: rgba(154, 184, 178, 0.24);
+}
+.lb-period-chip.is-active {
+  background: linear-gradient(180deg, rgba(164, 126, 48, 0.42), rgba(74, 52, 18, 0.56));
+  border-color: rgba(242, 206, 120, 0.78);
+  color: #fff2c6;
 }
 .history-subbar[hidden] {
   display: none !important;

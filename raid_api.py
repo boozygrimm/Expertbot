@@ -88,7 +88,8 @@ MAX_SPECIAL_ROSTER = 120
 BEER_CHALLENGE_MIN_SCORE = 300
 BEER_CHALLENGE_MIN_TURN = 10
 BEER_REWARD_FRAMES = {1: 'beer_gold', 2: 'beer_silver', 3: 'beer_bronze'}
-VALID_RUN_MODES = ('classic', 'sprint', 'pretzel')
+VALID_RUN_MODES = ('classic', 'sprint', 'pretzel', 'beer')
+VALID_LEADERBOARD_PERIODS = ('day', 'week', 'all')
 HISTORY_ID_RE = re.compile(r'^[A-Za-z0-9._:-]{1,96}$')
 SKILL_ID_RE = re.compile(r'^[a-z0-9_-]{1,32}$')
 DAILY_DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
@@ -2070,18 +2071,46 @@ async def fetch_daily_leaderboard_data(
     }
 
 
+def _leaderboard_period_bounds(
+    period: str | None = 'all',
+    now_ms: int | None = None,
+) -> tuple[str, int | None, str]:
+    """Normalize leaderboard period ('day' | 'week' | 'all') -> (norm, since_ms, period_key)."""
+    raw = str(period or 'all').strip().lower()
+    norm = raw if raw in VALID_LEADERBOARD_PERIODS else 'all'
+    if norm == 'all':
+        return 'all', None, 'all'
+    ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    dt = datetime.fromtimestamp(ts / 1000.0, tz=timezone.utc)
+    if norm == 'day':
+        start_dt = dt.replace(hour=0, minute=0, second=0, microsecond=0)
+        return 'day', int(start_dt.timestamp() * 1000), start_dt.strftime('%Y-%m-%d')
+    monday = (dt - timedelta(days=dt.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    return 'week', int(monday.timestamp() * 1000), _iso_week_key(dt)
+
+
 async def fetch_leaderboard_data(
     db_inst: Any,
     category: int,
     limit: int = 50,
     tg_id: int | None = None,
+    period: str = 'all',
+    now_ms: int | None = None,
 ) -> dict[str, Any]:
-    """Compute per-player best leaderboard for one category (0..5) plus caller rank."""
+    """Compute per-player best leaderboard for one category (0..5) and period ('day'|'week'|'all')."""
     cat = _clamp_int(category, 0, 5, 1)
     lim = _clamp_int(limit, 1, MAX_LEADERBOARD_LIMIT, 50)
+    norm_period, since_ms, period_key = _leaderboard_period_bounds(period, now_ms=now_ms)
+
+    match_stage: dict[str, Any] = {'category': cat}
+    if since_ms is not None:
+        match_stage['$or'] = [
+            {'finished_at': {'$gte': since_ms}},
+            {'finished_at': {'$lte': 0}, 'created_at': {'$gte': since_ms}},
+        ]
 
     pipeline = [
-        {'$match': {'category': cat}},
+        {'$match': match_stage},
         {'$sort': {'score': -1, 'created_at': 1}},
         {
             '$group': {
@@ -2177,6 +2206,9 @@ async def fetch_leaderboard_data(
     return {
         'ok': True,
         'category': cat,
+        'period': norm_period,
+        'period_key': period_key,
+        'since_ms': since_ms or 0,
         'label': CATEGORY_LABELS.get(cat, 'Норма'),
         'full_label': CATEGORY_FULL_LABELS.get(cat, 'Классика · Норма'),
         'total_players': total_players,
@@ -2472,6 +2504,7 @@ def register_raid_routes(
 
         raw_cat = request.query.get('category', '1')
         raw_lim = request.query.get('limit', '50')
+        raw_period = request.query.get('period', 'all')
         cat = _clamp_int(raw_cat, 0, 5, 1)
         lim = _clamp_int(raw_lim, 1, MAX_LEADERBOARD_LIMIT, 50)
         data = await fetch_leaderboard_data(
@@ -2479,6 +2512,7 @@ def register_raid_routes(
             cat,
             limit=lim,
             tg_id=user['tg_id'] if user else None,
+            period=raw_period,
         )
         return web.json_response(data)
 

@@ -3,8 +3,8 @@
 import { profileStorage } from './profile_visuals.js';
 import { langLocale, tData, tx } from './i18n.js';
 import { AFFINITY_RULES, BASE_DURABILITY, BASE_PIERCING, BOSS_EVERY_TURNS, BOSS_KEY, CELL_COUNT, CLASSES, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ELEMENTAL_RULES, GOLD_PER_COIN, HP_PER_SHIELD_ARMOR, ITEM_KEYS, ITEM_SLOTS, RACE_INFO, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_RULES, RUN_REGION, SHIELD_UPGRADE_POINTS, SKILL_BY_ID, SPECIAL_SKULL_KEYS, START_HP, START_MAX_ARMOR, STATS, XP_PER_SKULL, activeSkillDefinitions, applyRaidRegion, classDefinition, classLevelOf, defaultClassConfig, describeUpgradeOffer, itemSlotById, itemValue, raidAchievementAvailable, rollWeaponElement, runPilotAffinity, runSaveVersion, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RUN_REGION } from './config_data.js';
-import { closeRunHistory, enqueueCloudRun, openRunHistory, renderRunHistory, scheduleActiveRunCloudSync, scheduleCloudProfileSync } from './cloud_api.js';
-import { ORB_ELEMENTS, canChainSelect, getRunSpecialRoster, interiorCells, orbElementIndex, renderBoard, renderChainTip, resetOrbPresentation, runScore } from './board_combat.js';
+import { closeRunHistory, enqueueCloudRun, getLeaderboardPeriod, openRunHistory, renderRunHistory, scheduleActiveRunCloudSync, scheduleCloudProfileSync } from './cloud_api.js';
+import { ORB_ELEMENTS, canChainSelect, getBeerSpecialSeq, getRunSpecialRoster, interiorCells, orbElementIndex, renderBoard, renderChainTip, resetOrbPresentation, runScore, setBeerSpecialSeq } from './board_combat.js';
 import { clearFloatEffects, closeRetune, collectionResult, flash, hint, log, newGame, renderHUD, scheduleRunStep } from './skills_flow.js';
 import { stopMaterialAudio, syncIntroMusic } from './media_haptics.js';
 import { resolveChain } from './turn_resolution.js';
@@ -197,13 +197,22 @@ export function newGameState() {
 // Only complete JS task boundaries are written. Timed actions and reward
 // continuations have named steps; choices and result identities are data.
 export const RUN_SAVE_KEY = 'raid:activeRun';
-export const RUN_SAVE_MODES = ['classic', 'sprint', 'pretzel'];
+export const RUN_SAVE_MODES = ['classic', 'sprint', 'pretzel', 'beer'];
 export const MODE_RESUME_META = {
   classic: { icon: '⚔', name: 'Не оглядываясь', short: 'Классика' },
   sprint:  { icon: '⚡', name: 'Спринт',         short: 'Спринт' },
   pretzel: { icon: '🥨', name: 'Крендель',       short: 'Крендель' },
+  beer:    { icon: '🍺', name: 'Вызов',          short: 'Вызов' },
 };
 export function normalizeRunMode(mode) { return RUN_SAVE_MODES.includes(mode) ? mode : 'classic'; }
+export function saveSlotForState(st = S) {
+  if (st?.beerChallenge) return 'beer';
+  return normalizeRunMode(st?.mode);
+}
+export function saveSlotForDecoded(decoded) {
+  if (decoded?.beerChallenge || decoded?.beer === true) return 'beer';
+  return normalizeRunMode(decoded?.state?.mode);
+}
 export function runSaveKeyForMode(mode) {
   const m = normalizeRunMode(mode);
   return m === 'classic' ? RUN_SAVE_KEY : `${RUN_SAVE_KEY}:${m}`;
@@ -215,9 +224,9 @@ export const RUN_SAVE_SKIP = new Set(['selected', 'chainType', 'pendingModal', '
 export let RUN_SAVE_BASE;
 export let SAVED_RUN = null;
 export let ACTIVE_SAVE_MODE = 'classic';
-export const MODE_BASES = { classic: undefined, sprint: undefined, pretzel: undefined };
-export const MODE_SLOTS = { classic: null, sprint: null, pretzel: null };
-export const LEGACY_SLOT_SOURCE = { classic: null, sprint: null, pretzel: null };
+export const MODE_BASES = { classic: undefined, sprint: undefined, pretzel: undefined, beer: undefined };
+export const MODE_SLOTS = { classic: null, sprint: null, pretzel: null, beer: null };
+export const LEGACY_SLOT_SOURCE = { classic: null, sprint: null, pretzel: null, beer: null };
 export let LEGACY_RUN_REGION = false;
 export let FINISHED_RECORD = null;
 export let SAVE_TIMER = null;
@@ -405,18 +414,50 @@ export function readSavedState(data, legacyId, elemental, retuning = false) {
   saveArray(state.compatibilityNotices, 16).forEach(text => saveText(text, 500));
   return state;
 }
+export function readSavedBeerChallenge(value) {
+  saveObject(value, [
+    'targetTgId', 'targetHistoryId', 'targetName', 'targetScore', 'targetTurn',
+    'category', 'difficulty', 'classId', 'region', 'seed', 'classConfig', 'specialRoster',
+  ], ['targetTgId', 'targetHistoryId', 'targetName', 'targetScore', 'targetTurn', 'category', 'difficulty', 'classId', 'region', 'seed']);
+  saveNumber(value.targetTgId, -1e15, 1e15, true);
+  saveCheck(value.targetTgId !== 0);
+  saveCheck(typeof value.targetHistoryId === 'string' && value.targetHistoryId.length >= 1 && value.targetHistoryId.length <= 96);
+  saveCheck(typeof value.targetName === 'string' && value.targetName.length <= 120);
+  saveNumber(value.targetScore, 0, 1e9, true);
+  saveNumber(value.targetTurn, 1, 1e9, true);
+  saveNumber(value.category, 0, 5, true);
+  saveNumber(value.difficulty, 0, 3, true);
+  saveCheck(!!classDefinition(value.classId));
+  saveCheck(typeof value.region === 'string' && Object.hasOwn(RAID_REGIONS, value.region));
+  saveNumber(value.seed, 1, 0xffffffff, true);
+  if (Object.hasOwn(value, 'classConfig') && value.classConfig !== null) {
+    saveCheck(typeof value.classConfig === 'object' && !Array.isArray(value.classConfig));
+  }
+  const roster = Object.hasOwn(value, 'specialRoster') ? saveArray(value.specialRoster, 120) : [];
+  roster.forEach(n => saveNumber(n, 1, 32, true));
+  return value;
+}
 export function decodeRunSave(raw) {
   saveCheck(typeof raw === 'string' && raw.length <= RUN_SAVE_LIMIT);
   const data = JSON.parse(raw, (key, value) => { saveCheck(!['__proto__', 'constructor', 'prototype'].includes(key)); return value; });
   saveCheck(data && data.format === 'lunapark-raid-magitech-run' && [1, 2, 3, 4].includes(data.version));
   if (data.status === 'finished') {
+    if (data.beer === true) {
+      saveObject(data, ['format', 'version', 'status', 'beer', 'savedAt', 'historyId', 'turn'], ['format', 'version', 'status', 'beer']);
+      const savedAt = Object.hasOwn(data, 'savedAt') ? saveNumber(data.savedAt, 0, Number.MAX_SAFE_INTEGER, true) : 0;
+      const historyId = Object.hasOwn(data, 'historyId') ? saveText(data.historyId, 96) : '';
+      const turn = Object.hasOwn(data, 'turn') ? saveNumber(data.turn, 0, 1e12, true) : 0;
+      return { status: 'finished', beer: true, savedAt, historyId, turn };
+    }
     saveObject(data, ['format', 'version', 'status', 'record'], ['format', 'version', 'status']);
     if (!Object.hasOwn(data, 'record')) return null; // original v1 tombstone
     readHistoryRecord(data.record, data.version >= 3); return { status: 'finished', record: data.record };
   }
   const keys = ['format', 'version', 'status', 'revision', 'savedAt', 'build', 'state', 'rng', 'skullUid', 'menu', 'results', 'arrivals', 'next', 'leechFadeMs'];
   const elemental = data.version >= 2, retuning = data.version >= 3, affinity = data.version === 4;
-  saveObject(data, [...keys, 'orbElements', 'region', ...(elemental ? ['combat'] : [])], [...keys, ...(elemental ? ['region', 'combat'] : [])]);
+  saveObject(data, [...keys, 'orbElements', 'region', 'beerChallenge', 'beerSpecialSeq', ...(elemental ? ['combat'] : [])], [...keys, ...(elemental ? ['region', 'combat'] : [])]);
+  if (Object.hasOwn(data, 'beerChallenge')) readSavedBeerChallenge(data.beerChallenge);
+  if (Object.hasOwn(data, 'beerSpecialSeq')) saveNumber(data.beerSpecialSeq, 0, 100000, true);
   if (elemental) {
     saveObject(data.combat, ['rules', 'rng', ...(affinity ? ['affinity'] : [])]);
     saveCheck(data.combat.rules === (affinity ? AFFINITY_RULES : retuning ? RETUNE_RULES : ELEMENTAL_RULES));
@@ -504,7 +545,24 @@ export function encodeRunSave() {
   const label = S.scrollLeechLabel;
   const leechFadeMs = SCROLL_LABEL_TIMER !== null ? Math.max(0, Math.min(200, SCROLL_LABEL_DEADLINE - Date.now()))
     : label.active && !label.inFlight && !SCHEDULED_STEP ? 200 : null;
-  return JSON.stringify({ format: 'lunapark-raid-magitech-run', version: runSaveVersion(), ...(ELEMENTAL_COMBAT ? { combat: { ...ELEMENTAL_COMBAT } } : {}), status: 'active', revision: SAVE_REVISION + 1, savedAt: Date.now(),
+  const beerExtra = S.beerChallenge ? {
+    beerChallenge: {
+      targetTgId: Number(S.beerChallenge.targetTgId),
+      targetHistoryId: String(S.beerChallenge.targetHistoryId || ''),
+      targetName: String(S.beerChallenge.targetName || ''),
+      targetScore: Math.max(0, Math.round(Number(S.beerChallenge.targetScore || 0))),
+      targetTurn: Math.max(1, Math.round(Number(S.beerChallenge.targetTurn || 1))),
+      category: Math.max(0, Math.min(5, Number(S.beerChallenge.category ?? 1))),
+      difficulty: Math.max(0, Math.min(3, Number(S.beerChallenge.difficulty ?? 1))),
+      classId: String(S.beerChallenge.classId || 'adventurer'),
+      region: String(S.beerChallenge.region || 'earth'),
+      seed: Number(S.beerChallenge.seed || S.seed || 0) >>> 0,
+      classConfig: S.beerChallenge.classConfig || null,
+      specialRoster: Array.isArray(S.beerChallenge.specialRoster) ? S.beerChallenge.specialRoster.slice(0, 120) : [],
+    },
+    beerSpecialSeq: getBeerSpecialSeq(),
+  } : {};
+  return JSON.stringify({ format: 'lunapark-raid-magitech-run', version: runSaveVersion(), ...(ELEMENTAL_COMBAT ? { combat: { ...ELEMENTAL_COMBAT } } : {}), ...beerExtra, status: 'active', revision: SAVE_REVISION + 1, savedAt: Date.now(),
     build: qs('meta[name="raid-build"]')?.content || 'source', state, rng: Array.from(RNG_SEEDS), skullUid: SKULL_UID,
     menu, results, arrivals, next, leechFadeMs, orbElements: S.board.map(orbElementIndex), region: RUN_REGION || RAID_REGION });
 }
@@ -531,15 +589,18 @@ export function formatSavedSummaryText() {
   const active = RUN_SAVE_MODES.map(m => MODE_SLOTS[m]).filter(Boolean);
   if (!active.length) return tx('Сохранённого забега пока нет.', 'saveEmpty');
   if (active.length === 1) return tx('Забег сохранён на устройстве · ход {turn}.', 'saveOne', { turn: active[0].state.turn });
-  const parts = active.map(d => `${MODE_RESUME_META[normalizeRunMode(d.state.mode)].icon} ${formatRunProgressShort(d.state.mode, d.state.turn)}`);
+  const parts = active.map(d => {
+    const slotKey = saveSlotForDecoded(d);
+    return `${MODE_RESUME_META[slotKey].icon} ${formatRunProgressShort(d.state.mode, d.state.turn)}`;
+  });
   return tx('Сохранено забегов: {n} ({parts}).', 'saveMany', { n: active.length, parts: parts.join(' · ') });
 }
 export function syncPrimarySavedRun(preferredMode = null) {
   let pickMode = null;
   if (preferredMode && MODE_SLOTS[normalizeRunMode(preferredMode)]) {
     pickMode = normalizeRunMode(preferredMode);
-  } else if (S && !S.over && MODE_SLOTS[normalizeRunMode(S.mode)]) {
-    pickMode = normalizeRunMode(S.mode);
+  } else if (S && !S.over && MODE_SLOTS[saveSlotForState(S)]) {
+    pickMode = saveSlotForState(S);
   } else {
     let bestAt = -1;
     for (const m of RUN_SAVE_MODES) {
@@ -547,7 +608,7 @@ export function syncPrimarySavedRun(preferredMode = null) {
       if (slot && (slot.savedAt || 0) >= bestAt) { bestAt = slot.savedAt || 0; pickMode = m; }
     }
   }
-  ACTIVE_SAVE_MODE = pickMode || (S ? normalizeRunMode(S.mode) : 'classic');
+  ACTIVE_SAVE_MODE = pickMode || (S ? saveSlotForState(S) : 'classic');
   SAVED_RUN = pickMode ? MODE_SLOTS[pickMode] : null;
   RUN_SAVE_BASE = MODE_BASES[ACTIVE_SAVE_MODE];
 }
@@ -570,9 +631,12 @@ export function readRunSlot(mode = null) {
     if (raw === null) continue;
     try {
       const decoded = decodeRunSave(raw);
-      if (decoded?.status === 'finished') { recordFinishedRun(decoded.record); continue; }
+      if (decoded?.status === 'finished') {
+        if (!decoded.beer) recordFinishedRun(decoded.record);
+        continue;
+      }
       if (decoded?.status !== 'active') continue;
-      const actualMode = normalizeRunMode(decoded.state.mode);
+      const actualMode = saveSlotForDecoded(decoded);
       const legacyRegion = !Object.hasOwn(decoded, 'region');
       if (legacyRegion) {
         const prev = prevSlots[actualMode];
@@ -584,12 +648,14 @@ export function readRunSlot(mode = null) {
         LEGACY_SLOT_SOURCE[actualMode] = m !== actualMode ? m : null;
       }
       SAVE_REVISION = Math.max(SAVE_REVISION, decoded.revision || 0);
-      // Reconcile only already-earned events from a fully validated backup;
-      // this does not resume gameplay or infer events from its board/score.
-      const earned = decoded.state.achievementRun.earned;
-      if (Object.keys(earned).length) {
-        ACHIEVEMENT_PENDING.set(decoded.state.historyId, { ...earned });
-        flushAchievementProgress();
+      // Reconcile only already-earned events from a fully validated normal backup;
+      // beer challenge runs never write into normal achievement progress.
+      if (!decoded.beerChallenge) {
+        const earned = decoded.state.achievementRun.earned;
+        if (Object.keys(earned).length) {
+          ACHIEVEMENT_PENDING.set(decoded.state.historyId, { ...earned });
+          flushAchievementProgress();
+        }
       }
     } catch (e) {
       hadInvalid = true;
@@ -608,8 +674,8 @@ export function readRunSlot(mode = null) {
       : (hadInvalid ? tx('Сохранение повреждено или создано несовместимой версией. Оно не загружено; можно начать новый забег.', 'saveInvalid') : tx('Сохранённого забега пока нет.', 'saveEmpty')));
   return !invalidRequested || !!SAVED_RUN;
 }
-export function ownsRunSlot(mode = S?.mode || ACTIVE_SAVE_MODE) {
-  if (S?.dailyContract || S?.beerChallenge) return true;
+export function ownsRunSlot(mode = saveSlotForState(S) || ACTIVE_SAVE_MODE) {
+  if (S?.dailyContract) return true;
   if (SAVE_CONFLICT) return false;
   const m = normalizeRunMode(mode);
   const key = runSaveKeyForMode(m);
@@ -630,15 +696,22 @@ export function queueRunSave() {
   SAVE_TIMER = setTimeout(() => { SAVE_TIMER = null; saveRun(); }, 0);
 }
 export function saveRun() {
-  if (!S || S.dailyContract || S.beerChallenge || RESOURCE_BATCH || DRAINING_ARRIVALS || S.resolving && !AFTER_ARRIVALS && !SCHEDULED_STEP && !S.over) return false;
-  const m = normalizeRunMode(S.mode);
+  if (!S || S.dailyContract || RESOURCE_BATCH || DRAINING_ARRIVALS || S.resolving && !AFTER_ARRIVALS && !SCHEDULED_STEP && !S.over) return false;
+  const isBeer = !!S.beerChallenge;
+  const m = saveSlotForState(S);
   const key = runSaveKeyForMode(m);
   if (!ownsRunSlot(m)) return false;
   let raw, decoded;
   try {
-    if (!S.over && S.equipment.some(item => ITEM_KEYS.filter(key => itemValue(item, key) !== 0).length >= 8)) queueAchievement(72);
-    if (S.over && !FINISHED_RECORD) FINISHED_RECORD = makeHistoryRecord();
-    raw = S.over ? JSON.stringify({ format: 'lunapark-raid-magitech-run', version: runSaveVersion(), status: 'finished', record: FINISHED_RECORD }) : encodeRunSave();
+    if (!isBeer && !S.over && S.equipment.some(item => ITEM_KEYS.filter(key => itemValue(item, key) !== 0).length >= 8)) queueAchievement(72);
+    if (isBeer) {
+      raw = S.over
+        ? JSON.stringify({ format: 'lunapark-raid-magitech-run', version: runSaveVersion(), status: 'finished', beer: true, savedAt: Date.now(), historyId: S.historyId, turn: S.turn })
+        : encodeRunSave();
+    } else {
+      if (S.over && !FINISHED_RECORD) FINISHED_RECORD = makeHistoryRecord();
+      raw = S.over ? JSON.stringify({ format: 'lunapark-raid-magitech-run', version: runSaveVersion(), status: 'finished', record: FINISHED_RECORD }) : encodeRunSave();
+    }
     decoded = decodeRunSave(raw);
   } catch (e) {
     saveStatus('invalid', tx('Текущая точка не записана: состояние не прошло проверку. Предыдущее корректное сохранение не изменено.', 'saveInvalidPoint'));
@@ -648,7 +721,7 @@ export function saveRun() {
     if (MODE_BASES[m] !== raw) profileStorage.setItem(key, raw);
     // If this non-classic run was originally resumed from the legacy single-slot key,
     // clear the old duplicate only when it still holds this exact run.
-    if (m !== 'classic' && LEGACY_SLOT_SOURCE[m] === 'classic') {
+    if (m !== 'classic' && m !== 'beer' && LEGACY_SLOT_SOURCE[m] === 'classic') {
       try {
         const oldRaw = profileStorage.getItem(RUN_SAVE_KEY);
         const oldDecoded = oldRaw ? decodeRunSave(oldRaw) : null;
@@ -668,8 +741,11 @@ export function saveRun() {
     saveStatus(anyActive ? 'saved' : 'empty',
       MODE_SLOTS[m] ? formatSavedSummaryText()
         : (anyActive ? formatSavedSummaryText() : tx('Забег завершён. Активного сохранения нет.', 'saveRunFinished')));
-    if (S.over) recordFinishedRun(FINISHED_RECORD);
-    else {
+    if (isBeer) {
+      scheduleActiveRunCloudSync();
+    } else if (S.over) {
+      recordFinishedRun(FINISHED_RECORD);
+    } else {
       rememberAchievementProgress();
       // Avoid synchronous full-history parse+rewrite mid-animation; progress is
       // already persisted inside the active run save and flushes once the turn settles.
@@ -682,16 +758,20 @@ export function saveRun() {
     // quota. Never leave a pre-death or pre-trophy checkpoint looking current.
     try { profileStorage.removeItem(key); MODE_BASES[m] = null; MODE_SLOTS[m] = null; syncPrimarySavedRun(); } catch (ignored) {}
     saveStatus('unavailable', tx('Не удалось сохранить забег. Разреши локальное хранилище и освободи место; до успешной записи не закрывай страницу.', 'saveWriteFail'));
-    if (S.over) recordFinishedRun(FINISHED_RECORD);
-    else { rememberAchievementProgress(); flushAchievementProgress(); }
+    if (!isBeer) {
+      if (S.over) recordFinishedRun(FINISHED_RECORD);
+      else { rememberAchievementProgress(); flushAchievementProgress(); }
+    }
     return false;
   }
 }
 export function formatSlotInfo(slot) {
   if (!slot) return null;
   const { state, savedAt } = slot;
-  return { classId: state.classId, mode: normalizeRunMode(state.mode), difficulty: state.difficulty, turn: state.turn, hp: state.hero.hp, level: state.hero.level,
+  const slotKey = saveSlotForDecoded(slot);
+  return { slot: slotKey, classId: state.classId, mode: normalizeRunMode(state.mode), difficulty: state.difficulty, turn: state.turn, hp: state.hero.hp, level: state.hero.level,
     region: Object.hasOwn(RAID_REGIONS, slot.region) ? slot.region : RAID_REGION,
+    ...(slot.beerChallenge ? { beerChallenge: slot.beerChallenge } : {}),
     pendingModal: slot.menu?.kind || null, combatRules: slot.combat?.rules || 'classic-v1', savedAt };
 }
 export function savedRunInfo(mode = null) {
@@ -703,10 +783,11 @@ export function savedRunsList() {
   if (MODE_BASES.classic === undefined) readRunSlot();
   const list = [];
   for (const m of RUN_SAVE_MODES) {
-    if (S && !S.over && normalizeRunMode(S.mode) === m) {
+    if (S && !S.over && saveSlotForState(S) === m) {
       list.push({
-        mode: m, classId: S.classId, difficulty: S.difficulty, turn: S.turn, hp: S.hero.hp, level: S.hero.level,
+        slot: m, mode: normalizeRunMode(S.mode), classId: S.classId, difficulty: S.difficulty, turn: S.turn, hp: S.hero.hp, level: S.hero.level,
         region: Object.hasOwn(RAID_REGIONS, RUN_REGION) ? RUN_REGION : RAID_REGION,
+        ...(S.beerChallenge ? { beerChallenge: S.beerChallenge } : {}),
         live: true, savedAt: Date.now(),
       });
     } else if (MODE_SLOTS[m]) {
@@ -731,7 +812,7 @@ export function resumeSavedRun(mode = null) {
   if (!readRunSlot(reqMode)) return false;
   const data = reqMode ? MODE_SLOTS[reqMode] : SAVED_RUN;
   if (!data) return false;
-  ACTIVE_SAVE_MODE = normalizeRunMode(data.state.mode);
+  ACTIVE_SAVE_MODE = saveSlotForDecoded(data);
   SAVED_RUN = data;
   RUN_SAVE_BASE = MODE_BASES[ACTIVE_SAVE_MODE];
   LEGACY_RUN_REGION = !!data._legacyRegion;
@@ -746,14 +827,23 @@ export function resumeSavedRun(mode = null) {
   set_activeDrag(false); window.removeEventListener?.('pointermove', onPointerMove);
   closeRunHistory();
   S = data.state;
+  if (data.beerChallenge) {
+    S.beerChallenge = Object.freeze({
+      ...data.beerChallenge,
+      specialRoster: Object.freeze(Array.isArray(data.beerChallenge.specialRoster) ? data.beerChallenge.specialRoster.slice(0, 120) : []),
+    });
+    setBeerSpecialSeq(data.beerSpecialSeq || 0);
+  } else {
+    setBeerSpecialSeq(0);
+  }
   set_ELEMENTAL_COMBAT(data.combat ? { ...data.combat } : null);
   if (runPilotAffinity()) Object.freeze(ELEMENTAL_COMBAT.affinity);
   // Released v1 checkpoints without region use the profile's appearance once;
   // all subsequent checkpoints pin it independently from next-run preferences.
   set_RUN_REGION(data.region ?? RAID_REGION);
-  applyRaidRegion(RAID_REGION);
+  applyRaidRegion(S.beerChallenge ? (data.region ?? RAID_REGION) : RAID_REGION);
   if (!ELEMENTAL_COMBAT && data.orbElements) S.board.forEach((cell, idx) => ORB_ELEMENTS.set(cell, data.orbElements[idx]));
-  syncClassAchievements();
+  if (!S.beerChallenge) syncClassAchievements();
   S.rngSeeds = [...data.rng]; RNG_SEEDS.set(data.rng); SKULL_UID = data.skullUid; SKULL_IMAGES.clear();
   for (const key of ['perks', 'flaws', 'replacements']) Object.freeze(S.classConfig[key]); Object.freeze(S.classConfig);
   S.equipment = S.equipment.map(item => ({ ...item, slotName: itemSlotById(item.slot).name, icon: itemSlotById(item.slot).icon }));
@@ -986,12 +1076,12 @@ export const HISTORY_SECTION_META = Object.freeze({
   leaderboard: {
     title: 'Общий топ',
     icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.8 12h16.4M12 3.5c2.5 2.4 3.8 5.2 3.8 8.5s-1.3 6.1-3.8 8.5c-2.5-2.4-3.8-5.2-3.8-8.5s1.3-6.1 3.8-8.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
-    rules: '<b>Общий топ игроков:</b> по одному лучшему результату от каждого игрока в каждой из 6 категорий. Нажми <b>«🍺 Лучше!»</b> на чужом рекорде, чтобы сыграть точно тот же сид и мех в режиме «Подержи моё пиво».',
+    rules: '<b>Общий топ игроков:</b> по одному лучшему результату от каждого игрока в каждой из 6 категорий — за <b>день</b>, <b>неделю</b> или <b>всё время</b>. Нажми <b>«🍺 Лучше!»</b> на чужом рекорде, чтобы сыграть точно тот же сид и мех в режиме «Подержи моё пиво».',
   },
   challenges: {
     title: 'Вызовы недели',
     icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5h8.5v8.5a2 2 0 0 1-2 2H8.5a2 2 0 0 1-2-2V9.5Zm8.5 2h2a2 2 0 0 1 2 2v1.5a2 2 0 0 1-2 2h-2M6 9.5a2.2 2.2 0 0 1 1.7-3.6 2.5 2.5 0 0 1 4.6-.4A2.2 2.2 0 0 1 15.5 9.5M9.5 12.5v4.5m2.5-4.5v4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    rules: '<b>Режим «Подержи моё пиво»:</b> нажми <b>«🍺 Лучше!»</b> в Общем топе и обгони чужой рекорд на том же сиде, локации, порядке особых врагов и мехе (мех выдаётся в аренду). Каждый уникальный побитый рекорд даёт +1 победу за неделю (Пн–Вс UTC). Топ-3 недели получают золотую, серебряную или бронзовую боевую рамку меха на всю следующую неделю. Забеги-вызовы не меняют Общий топ и обычные сохранения.',
+    rules: '<b>Режим «Подержи моё пиво»:</b> нажми <b>«🍺 Лучше!»</b> в Общем топе и обгони чужой рекорд на том же сиде, локации, порядке особых врагов и мехе (мех выдаётся в аренду). Забег-вызов сохраняется в отдельный слот <b>«🍺 Вызов»</b> в Гараже (можно прерваться и продолжить позже). Каждый уникальный побитый рекорд даёт +1 победу за неделю (Пн–Вс UTC). Топ-3 недели получают золотую, серебряную или бронзовую боевую рамку меха на всю следующую неделю. Забеги-вызовы не меняют Общий топ и обычные сохранения.',
   },
   classes: {
     title: 'Статистика мехов',
@@ -1279,6 +1369,14 @@ export function syncHistoryControlsUi() {
     typeChips.hidden = sectionVal !== 'records' && sectionVal !== 'leaderboard';
     typeChips.querySelectorAll('[data-history-type]').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.historyType === String(typeVal));
+    });
+  }
+  const periodChips = el('lb-period-chips');
+  if (periodChips) {
+    periodChips.hidden = sectionVal !== 'leaderboard';
+    const curPeriod = getLeaderboardPeriod();
+    periodChips.querySelectorAll('[data-lb-period]').forEach(btn => {
+      btn.classList.toggle('is-active', btn.dataset.lbPeriod === curPeriod);
     });
   }
   const achChips = el('achievement-filter-chips');

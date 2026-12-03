@@ -3,7 +3,7 @@
 import { TELEGRAM_PROFILE, androidAuthUser, isAndroidApp, profileStorage, resetLocalProfileStorage, switchAndroidAccount } from './profile_visuals.js';
 import { isEn, langLocale, tData, tx } from './i18n.js';
 import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KEY, RETUNE_DRAFT, SKILL_BY_ID, classConfigs, classLevels, normaliseClassConfig, pilotArtPath, raidModuleIcon, set_classConfigs, set_classLevels } from './config_data.js';
-import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, el, emptyRunHistory, formatHistoryDate, normalizeRunMode, readRunHistory, readRunSlot, renderAchievements, runSaveKeyForMode, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
+import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, el, emptyRunHistory, formatHistoryDate, normalizeRunMode, readRunHistory, readRunSlot, renderAchievements, runSaveKeyForMode, saveSlotForState, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
 import { flash, newGame } from './skills_flow.js';
 import { ORB_ANIMATIONS, runScore } from './board_combat.js';
 import { activeDrag, classEditor, pickerOpen, readTrophyRemaining, showClassPicker } from './modals_garage.js';
@@ -290,6 +290,14 @@ export function collectLocalActiveRuns(onlyMode = null) {
           turn: Math.max(0, Math.trunc(Number(decoded.record.turn) || 0)),
           raw: '',
         };
+      } else if (decoded?.status === 'finished' && decoded.beer) {
+        runs[mode] = {
+          status: 'finished',
+          saved_at: Number(decoded.savedAt) || Date.now(),
+          history_id: String(decoded.historyId || ''),
+          turn: Math.max(0, Math.trunc(Number(decoded.turn) || 0)),
+          raw: '',
+        };
       }
     } catch (e) {}
   }
@@ -332,8 +340,8 @@ export function mergeCloudActiveRunsIntoLocal(activeRuns) {
     const remote = activeRuns[mode];
     if (!remote || typeof remote !== 'object') continue;
     if (remote.status !== 'active' && remote.status !== 'finished') continue;
-    // Never overwrite a mode while the player is actively playing that exact mode here.
-    if (S && !S.over && !pickerOpen && normalizeRunMode(S.mode) === mode) continue;
+    // Never overwrite a mode while the player is actively playing that exact slot here.
+    if (S && !S.over && !pickerOpen && saveSlotForState(S) === mode) continue;
 
     const key = runSaveKeyForMode(mode);
     let localDecoded = null;
@@ -354,13 +362,13 @@ export function mergeCloudActiveRunsIntoLocal(activeRuns) {
       const localStatus = localDecoded.status;
       const localHid = localStatus === 'active'
         ? String(localDecoded.state?.historyId || '')
-        : String(localDecoded.record?.id || '');
+        : String(localDecoded.beer ? (localDecoded.historyId || '') : (localDecoded.record?.id || ''));
       const localSavedAt = localStatus === 'active'
         ? (Number(localDecoded.savedAt) || 0)
-        : (Number(localDecoded.record?.finishedAt) || 0);
+        : (Number(localDecoded.beer ? localDecoded.savedAt : localDecoded.record?.finishedAt) || 0);
       const localTurn = localStatus === 'active'
         ? Math.max(0, Math.trunc(Number(localDecoded.state?.turn) || 0))
-        : Math.max(0, Math.trunc(Number(localDecoded.record?.turn) || 0));
+        : Math.max(0, Math.trunc(Number(localDecoded.beer ? localDecoded.turn : localDecoded.record?.turn) || 0));
 
       if (remoteHid && localHid && remoteHid === localHid) {
         if (remote.status === 'finished' && localStatus === 'active') remoteIsNewer = true;
@@ -517,7 +525,7 @@ export async function flushCloudQueue() {
         if (res.status && res.status >= 400 && res.status < 500 && res.status !== 429) continue;
         remaining.push(item);
       } else {
-        LEADERBOARD_CACHE.delete(item.category);
+        for (const p of VALID_LB_PERIODS) LEADERBOARD_CACHE.delete(`${item.category}:${p}`);
       }
     }
     queue.pendingRuns = remaining;
@@ -540,9 +548,10 @@ export async function syncCloudProfileNow({ forceBackfill = false, keepalive = f
   try {
     const queue = readCloudQueue();
     const needBackfill = !keepalive && !activeRunOnly && (forceBackfill || !queue.backfilled);
-    let snapshot = buildCloudProfileSnapshot(needBackfill, activeRunOnly && S?.mode ? { activeRunsOnlyMode: S.mode } : {});
-    if (keepalive && JSON.stringify(snapshot).length > CLOUD_KEEPALIVE_MAX_BYTES && S?.mode) {
-      snapshot = buildCloudProfileSnapshot(false, { activeRunsOnlyMode: S.mode });
+    const activeSlot = S ? saveSlotForState(S) : null;
+    let snapshot = buildCloudProfileSnapshot(needBackfill, activeRunOnly && activeSlot ? { activeRunsOnlyMode: activeSlot } : {});
+    if (keepalive && JSON.stringify(snapshot).length > CLOUD_KEEPALIVE_MAX_BYTES && activeSlot) {
+      snapshot = buildCloudProfileSnapshot(false, { activeRunsOnlyMode: activeSlot });
     }
     const res = await cloudFetchJson('/api/raid/profile/sync', {
       method: 'POST',
@@ -1183,15 +1192,24 @@ export async function submitInAppFeedback() {
     if (sendBtn) sendBtn.disabled = false;
   }
 }
-export async function fetchLeaderboard(category, { force = false } = {}) {
+const VALID_LB_PERIODS = new Set(['day', 'week', 'all']);
+let LEADERBOARD_PERIOD = 'all';
+export function getLeaderboardPeriod() { return LEADERBOARD_PERIOD; }
+export function setLeaderboardPeriod(period) {
+  LEADERBOARD_PERIOD = VALID_LB_PERIODS.has(period) ? period : 'all';
+  return LEADERBOARD_PERIOD;
+}
+export async function fetchLeaderboard(category, { force = false, period = LEADERBOARD_PERIOD } = {}) {
   const cat = Math.max(0, Math.min(5, Number(category) || 0));
-  const cached = LEADERBOARD_CACHE.get(cat);
+  const p = VALID_LB_PERIODS.has(period) ? period : 'all';
+  const cacheKey = `${cat}:${p}`;
+  const cached = LEADERBOARD_CACHE.get(cacheKey);
   if (!force && cached && (Date.now() - cached.fetchedAt) < CLOUD_LEADERBOARD_TTL_MS) {
     return cached.data;
   }
-  const res = await cloudFetchJson(`/api/raid/leaderboard?category=${cat}&limit=50`, { method: 'GET', authRequired: false });
+  const res = await cloudFetchJson(`/api/raid/leaderboard?category=${cat}&period=${encodeURIComponent(p)}&limit=50`, { method: 'GET', authRequired: false });
   if (res.ok) {
-    LEADERBOARD_CACHE.set(cat, { data: res, fetchedAt: Date.now() });
+    LEADERBOARD_CACHE.set(cacheKey, { data: res, fetchedAt: Date.now() });
     return res;
   }
   return res;
@@ -1233,16 +1251,22 @@ function safePilotDisplayName(rawName) {
   const cleaned = String(rawName || '').replace(/[\u200B-\u200F\uFEFF\u2800\u3164\u00AD\u034F]/g, '').trim();
   return cleaned || tx('Пилот', 'lbDefaultPilot');
 }
-export function renderLeaderboardPayload(body, cat, data) {
+export function renderLeaderboardPayload(body, cat, data, period = LEADERBOARD_PERIOD) {
   if (!body) return;
   body.innerHTML = '';
+  const p = VALID_LB_PERIODS.has(data?.period) ? data.period : (VALID_LB_PERIODS.has(period) ? period : 'all');
   const bar = document.createElement('div');
   bar.className = 'lb-header-bar';
   const total = Number(data?.total_players || 0);
-  bar.innerHTML = `<span>${tx('Игроков в категории: <strong>{total}</strong>', 'lbPlayersInCat', { total })}</span><button class="lb-refresh-btn" type="button" id="lb-refresh-btn">${tx('Обновить', 'lbRefresh')}</button>`;
+  const countLabel = p === 'day'
+    ? tx('За день · игроков: <strong>{total}</strong>', 'lbPlayersDay', { total })
+    : (p === 'week'
+      ? tx('За неделю · игроков: <strong>{total}</strong>', 'lbPlayersWeek', { total })
+      : tx('Игроков в категории: <strong>{total}</strong>', 'lbPlayersInCat', { total }));
+  bar.innerHTML = `<span>${countLabel}</span><button class="lb-refresh-btn" type="button" id="lb-refresh-btn">${tx('Обновить', 'lbRefresh')}</button>`;
   body.appendChild(bar);
   bar.querySelector('#lb-refresh-btn')?.addEventListener('click', () => {
-    renderLeaderboardSection(body, cat, { force: true });
+    renderLeaderboardSection(body, cat, { force: true, period: p });
   });
 
   const pilotBar = createPilotCallsignBar(data?.me?.display_name || '');
@@ -1264,7 +1288,12 @@ export function renderLeaderboardPayload(body, cat, data) {
   if (!entries.length) {
     const empty = document.createElement('div');
     empty.className = 'history-empty';
-    empty.innerHTML = `<span class="history-empty-ico" aria-hidden="true">🌍</span><p>${tx('В этой категории пока нет рекордов.<br>Заверши забег — и займи первую строчку!', 'lbEmpty')}</p>`;
+    const emptyText = p === 'day'
+      ? tx('За сегодня в этой категории ещё нет рекордов.<br>Заверши забег — и возглавь дневной топ!', 'lbEmptyDay')
+      : (p === 'week'
+        ? tx('На этой неделе в этой категории ещё нет рекордов.<br>Заверши забег — и стань лидером недели!', 'lbEmptyWeek')
+        : tx('В этой категории пока нет рекордов.<br>Заверши забег — и займи первую строчку!', 'lbEmpty'));
+    empty.innerHTML = `<span class="history-empty-ico" aria-hidden="true">${p === 'day' ? '☀️' : (p === 'week' ? '📅' : '🌍')}</span><p>${emptyText}</p>`;
     body.appendChild(empty);
     return;
   }
@@ -1557,7 +1586,7 @@ export function buildGameoverBeerCard(state) {
       ? tx('Отправляем победу в недельный зачёт «🍺 Вызовы»…', 'beerCardSending')
       : tx('Попробуй ещё раз — этот же сид и мех готовы к реваншу!', 'beerCardTryAgainHint')
     }</p>
-    <div class="gbc-note">${tx('Забеги-вызовы не меняют обычный Общий Топ и не затирают сохранения.', 'beerCardIsolationNote')}</div>`;
+    <div class="gbc-note">${tx('Забеги-вызовы сохраняются отдельно в слот «🍺 Вызов» и не затирают обычные сохранения и Общий Топ.', 'beerCardIsolationNote')}</div>`;
 
   if (beaten) {
     void submitBeerChallengeResult(state).then(res => {
@@ -1750,28 +1779,30 @@ export function openBeerChallengesTab() {
   if (HISTORY_OPEN) { renderRunHistory(); return true; }
   return openRunHistory();
 }
-export function renderLeaderboardSection(body, cat, { force = false } = {}) {
+export function renderLeaderboardSection(body, cat, { force = false, period = LEADERBOARD_PERIOD } = {}) {
   if (!body) return;
   if (!resolveCloudApiUrl()) {
     body.innerHTML = `<div class="lb-state"><p>${tx('Общий рейтинг доступен при запуске в Telegram с подключением к серверу.', 'lbNeedTelegram')}</p></div>`;
     return;
   }
-  const cached = !force ? LEADERBOARD_CACHE.get(cat) : null;
+  const p = VALID_LB_PERIODS.has(period) ? period : 'all';
+  const cacheKey = `${cat}:${p}`;
+  const cached = !force ? LEADERBOARD_CACHE.get(cacheKey) : null;
   if (cached && (Date.now() - cached.fetchedAt) < CLOUD_LEADERBOARD_TTL_MS) {
-    renderLeaderboardPayload(body, cat, cached.data);
+    renderLeaderboardPayload(body, cat, cached.data, p);
     return;
   }
   body.innerHTML = `<div class="lb-state"><p>${tx('Загружаем общий рейтинг…', 'lbLoading')}</p></div>`;
   const reqId = ++LEADERBOARD_REQ_SEQ;
-  void fetchLeaderboard(cat, { force }).then(res => {
+  void fetchLeaderboard(cat, { force, period: p }).then(res => {
     if (reqId !== LEADERBOARD_REQ_SEQ) return;
-    if (!HISTORY_OPEN || el('history-section')?.value !== 'leaderboard') return;
+    if (!HISTORY_OPEN || el('history-section')?.value !== 'leaderboard' || LEADERBOARD_PERIOD !== p) return;
     if (res && res.ok) {
-      renderLeaderboardPayload(body, cat, res);
+      renderLeaderboardPayload(body, cat, res, p);
     } else {
       body.innerHTML = `<div class="lb-state"><p>${tx('Не удалось загрузить общий рейтинг. Проверь подключение к сети.', 'lbLoadError')}</p><button class="lb-refresh-btn" type="button" id="lb-retry-btn">${tx('Повторить', 'lbRetry')}</button></div>`;
       body.querySelector('#lb-retry-btn')?.addEventListener('click', () => {
-        renderLeaderboardSection(body, cat, { force: true });
+        renderLeaderboardSection(body, cat, { force: true, period: p });
       });
     }
   });

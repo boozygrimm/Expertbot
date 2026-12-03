@@ -3,7 +3,7 @@
 import { connectLocalProfile, isAndroidApp, isMobileWebView, profileStorage } from './profile_visuals.js';
 import { isEn, localizedItemName, localizedSlotName, tData, tx } from './i18n.js';
 import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, RUN_REGION, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, pilotArtPath, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass } from './config_data.js';
-import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
+import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, saveSlotForState, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
 import { buildGameoverBeerCard, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, flushActiveRunOnExit, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, openBeerChallengesTab, refreshCloudOnForeground, renderGarageBeerNotice, scheduleCloudProfileSync, setAndroidCloudHelpOpen } from './cloud_api.js';
 import { DEFER_MODAL_REVEAL, MODAL_REVEAL_AT, MODAL_REVEAL_TIMER, ORB_VIEWS, TROPHY_IMAGE, baseDamage, clearChain, compactBoardAndRefill, createNewTile, effectiveChain, emitCursorTrailTileBurst, endCursorTrail, ensureChainable, hasLegalChain, isPhylacteryCell, makeSkull, nowMs, orbReducedMotion, pushCursorTrailPoint, renderBoard, scheduleDeferredModalReveal, set_MODAL_REVEAL_TIMER, set_PENDING_MODAL_OPEN_AUDIO, shuffle, sweepStaleOrbAnimations, tileSymbol, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, applySkill, bonusPct, canActivateSkill, closeRetune, continueAfterRewards, drainArrivals, flash, flashOn, floatOn, heal, hint, installSkillOption, isSkillUnlocked, levelReached, log, markExistingSkullsOld, matchCell, newGame, prepareSkillOption, renderHUD, requestRewardMenu, resetCollectionCounts, swordWeight, withResourceBatch } from './skills_flow.js';
@@ -2434,27 +2434,41 @@ export function renderPickerResumeBar() {
     bar.style.setProperty('--resume-cols', String(count));
   }
   const fillBtn = (btn, run) => {
-    const meta = MODE_RESUME_META[run.mode] || MODE_RESUME_META.classic;
+    const slotKey = run.slot || run.mode || 'classic';
+    const isBeerSlot = slotKey === 'beer';
+    const meta = MODE_RESUME_META[slotKey] || MODE_RESUME_META.classic;
+    const modeLabel = isBeerSlot ? tx('Вызов', 'continueBeerModeName') : meta.name;
     const loc = Object.hasOwn(RAID_REGIONS, run.region) ? RAID_REGIONS[run.region] : null;
     const turnText = run.mode === 'sprint'
       ? tx('Ход {turn}/100', 'continueTurnSprint', { turn: run.turn })
       : tx('Ход {turn}', 'continueTurnClassic', { turn: run.turn });
     const mechId = CLASS_BY_ID[run.classId] ? run.classId : 'adventurer';
     const mechName = CLASS_BY_ID[mechId]?.name || tx('Мех', 'continueMechFallback');
-    btn.dataset.resumeMode = run.mode;
+    const beerTarget = isBeerSlot ? run.beerChallenge : null;
+    const subLabel = beerTarget
+      ? tx('до {score}', 'continueBeerGoalShort', { score: Number(beerTarget.targetScore || 0) })
+      : (loc ? loc.short : '');
+    btn.dataset.resumeMode = slotKey;
     btn.dataset.resumeClass = mechId;
     btn.innerHTML =
-      `<span class="resume-mode-caption">${meta.icon} ${meta.name}</span>` +
+      `<span class="resume-mode-caption">${meta.icon} ${modeLabel}</span>` +
       `<span class="resume-plate">` +
         `<span class="resume-card-inner">` +
           `<span class="resume-mech"><img class="resume-mech-img" src="miniapp_preview/assets/mech_${mechId}.webp" alt="" draggable="false" decoding="async"></span>` +
           `<span class="resume-turn">${turnText}</span>` +
         `</span>` +
       `</span>` +
-      (loc ? `<span class="resume-loc">${loc.short}</span>` : '');
-    btn.title = tx('Продолжить: {icon} {mode} · «{mech}»{loc}, {turn}', 'continueTitle', {
-      icon: meta.icon, mode: meta.name, mech: mechName, loc: loc ? ` · ${loc.title}` : '', turn: turnText.toLowerCase(),
-    });
+      (subLabel ? `<span class="resume-loc">${subLabel}</span>` : '');
+    btn.title = beerTarget
+      ? tx('Продолжить вызов: обойти {name} (цель {score}) · «{mech}», {turn}', 'continueBeerTitle', {
+        name: beerTarget.targetName || tx('Соперник', 'beerRival'),
+        score: Number(beerTarget.targetScore || 0),
+        mech: mechName,
+        turn: turnText.toLowerCase(),
+      })
+      : tx('Продолжить: {icon} {mode} · «{mech}»{loc}, {turn}', 'continueTitle', {
+        icon: meta.icon, mode: modeLabel, mech: mechName, loc: loc ? ` · ${loc.title}` : '', turn: turnText.toLowerCase(),
+      });
     btn.setAttribute('aria-label', btn.title);
   };
   primary.hidden = false;
@@ -2466,7 +2480,7 @@ export function renderPickerResumeBar() {
       alt.type = 'button';
       alt.className = 'btn picker-resume-btn picker-resume-alt';
       fillBtn(alt, run);
-      alt.addEventListener('click', () => resumeFromClassPicker(run.mode));
+      alt.addEventListener('click', () => resumeFromClassPicker(run.slot || run.mode));
       bar.appendChild(alt);
     }
   }
@@ -2496,7 +2510,7 @@ export function resumeFromClassPicker(mode = null) {
   if (!pickerOpen) return;
   const targetMode = mode ? normalizeRunMode(mode) : (el('picker-resume')?.dataset?.resumeMode || null);
   if (!S || S.over) { stopGarageSnow(); resumeSavedRun(targetMode); return; }
-  if (targetMode && normalizeRunMode(S.mode) !== targetMode) {
+  if (targetMode && saveSlotForState(S) !== targetMode) {
     if (SAVE_CONFLICT) { flash(tx('Обнови страницу: сохранение изменено в другой вкладке', 'tabConflictReload')); return; }
     saveRun();
     stopGarageSnow();
@@ -2547,7 +2561,7 @@ export function requestNewGame(classId = getSelectedClassId()) {
   }
   if (!isClassUnlocked(classId)) return false;
   const targetMode = normalizeRunMode(el('mode-select')?.value || 'classic');
-  const liveSameMode = !!(S && !S.over && normalizeRunMode(S.mode) === targetMode);
+  const liveSameMode = !!(S && !S.over && !S.beerChallenge && normalizeRunMode(S.mode) === targetMode);
   const savedSameMode = savedRunInfo(targetMode);
   if (!liveSameMode && !savedSameMode && !hasPendingProgress()) {
     setSelectedClassId(classId); newGame(); return true;
