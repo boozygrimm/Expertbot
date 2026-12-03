@@ -7395,6 +7395,18 @@ html.mobile-webview .raid-orb {
   backface-visibility: hidden;
   contain: layout style;
 }
+html.android-app .raid-orb,
+html[data-raid-perf="lite"] .raid-orb {
+  container-type: normal;
+}
+html.android-app #board .skull-badge,
+html[data-raid-perf="lite"] #board .skull-badge,
+html.android-app .orb-countdown,
+html[data-raid-perf="lite"] .orb-countdown,
+html.android-app .orb-charge,
+html[data-raid-perf="lite"] .orb-charge {
+  font-size: var(--badge-font, clamp(9px, 2.7vw, 13px));
+}
 html.android-app[data-raid-perf="lite"] .raid-orb,
 html.mobile-webview[data-raid-perf="lite"] .raid-orb {
   transform: none;
