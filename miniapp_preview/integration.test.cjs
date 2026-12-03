@@ -6509,10 +6509,24 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
     const savedNormalBefore = JSON.stringify(b.raid.collectLocalActiveRuns());
     assert.ok(JSON.parse(savedNormalBefore).classic, 'normal classic save exists');
 
-    // 2. Open Global Top -> see "🍺 Лучше!" and beaten tag -> launch Beer Challenge via button click
+    // 2. Open Global Top -> verify Day/Week/All period chips + "🍺 Лучше!" -> launch Beer Challenge via button click
     doc.querySelector('#history-section').value = 'leaderboard';
     b.raid.openRunHistory();
     await new Promise(r => setTimeout(r, 40));
+    const periodBar = doc.querySelector('#lb-period-chips');
+    assert.ok(periodBar && !periodBar.hidden, 'Global Top shows Day/Week/All period selector');
+    doc.querySelector('[data-lb-period="day"]').click();
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(b.raid.getLeaderboardPeriod(), 'day');
+    assert.ok(apiCalls.some(c => c.url.includes('/api/raid/leaderboard') && c.url.includes('period=day')), 'Day chip queries period=day');
+    doc.querySelector('[data-lb-period="week"]').click();
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(b.raid.getLeaderboardPeriod(), 'week');
+    assert.ok(apiCalls.some(c => c.url.includes('/api/raid/leaderboard') && c.url.includes('period=week')), 'Week chip queries period=week');
+    doc.querySelector('[data-lb-period="all"]').click();
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(b.raid.getLeaderboardPeriod(), 'all');
+
     const beerBtn = doc.querySelector('.lb-beer-btn');
     assert.ok(beerBtn, 'eligible rival row renders "🍺 Лучше!" button');
     assert.ok(doc.querySelector('.hr-tag-beer'), 'beaten rival row shows beaten tag');
@@ -6525,12 +6539,32 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
     assert.equal(doc.documentElement.dataset.raidRegion, 'air', 'exact rival plane applied');
     const hudBar = doc.querySelector('#beer-hud-bar');
     assert.ok(hudBar && !hudBar.hidden, 'battle HUD shows Beer Challenge target bar');
-    const spawned = Array.from({ length: 4 }, () => b.raid.makeSkull(false, true).type);
-    assert.deepEqual(spawned, [7, 14, 3, 29], 'special_roster replays 1-to-1 in Beer Challenge');
+    const spawned = Array.from({ length: 2 }, () => b.raid.makeSkull(false, true).type);
+    assert.deepEqual(spawned, [7, 14], 'special_roster replays first 2 entries 1-to-1 in Beer Challenge');
 
-    // Normal save must remain completely untouched
-    assert.equal(b.raid.saveRun(), false, 'saveRun is blocked during Beer Challenge');
-    assert.equal(JSON.stringify(b.raid.collectLocalActiveRuns()), savedNormalBefore, 'normal classic save untouched');
+    // Beer Challenge saves in its own isolated 'beer' slot while normal classic save remains completely untouched
+    b.raid.state.turn = 17;
+    assert.equal(b.raid.saveRun(), true, 'saveRun saves Beer Challenge into dedicated beer slot');
+    const savedDuringBeer = b.raid.collectLocalActiveRuns();
+    const classicBefore = JSON.parse(savedNormalBefore).classic;
+    assert.equal(savedDuringBeer.classic?.history_id, classicBefore.history_id, 'normal classic save history_id untouched');
+    assert.equal(JSON.parse(savedDuringBeer.classic.raw).state.seed, 11111, 'normal classic save seed untouched');
+    assert.equal(savedDuringBeer.beer?.status, 'active', 'dedicated beer active save slot recorded');
+    assert.equal(savedDuringBeer.beer?.turn, 17, 'beer slot stores challenge turn');
+
+    // Garage shows separate "🍺 Вызов" resume card alongside Classic; switching Classic -> Beer restores exact state & roster index
+    b.raid.showClassPicker();
+    assert.ok(doc.querySelector('[data-resume-mode="beer"]'), 'Garage resume bar renders dedicated beer challenge card');
+    assert.ok(doc.querySelector('[data-resume-mode="classic"]'), 'Garage resume bar keeps normal classic card');
+    assert.equal(b.raid.resumeSavedRun('classic'), true, 'resuming normal classic works independently');
+    assert.equal(b.raid.state.beerChallenge, undefined, 'classic run has no beerChallenge attached');
+    assert.equal(b.raid.resumeSavedRun('beer'), true, 'resuming Beer Challenge from beer slot succeeds');
+    assert.equal(b.raid.state.beerChallenge?.targetTgId, 77701, 'resumed Beer Challenge keeps rival target');
+    assert.equal(b.raid.state.classId, 'mage', 'resumed Beer Challenge keeps rented mech');
+    assert.equal(b.raid.state.turn, 17, 'resumed Beer Challenge restores exact turn');
+    assert.equal(doc.documentElement.dataset.raidRegion, 'air', 'resumed Beer Challenge restores rival plane');
+    const spawnedAfterResume = Array.from({ length: 2 }, () => b.raid.makeSkull(false, true).type);
+    assert.deepEqual(spawnedAfterResume, [3, 29], 'special_roster continues from exact saved index after resume');
 
     // Pause restart preserves Beer Challenge
     doc.querySelector('#menu-restart').click();

@@ -1536,6 +1536,76 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
         self.assertEqual(prof['seasonal']['events']['2026_new_year']['items'], ['fire_orb', 'water_pearl'])
         self.assertEqual(prof['seasonal']['fortunes']['favorites'], [5])
 
+    async def test_leaderboard_periods_day_week_all_and_beer_active_slot(self):
+        """Global leaderboard supports day/week/all periods and profile sync preserves 'beer' active slot."""
+        from datetime import datetime, timedelta, timezone
+
+        now_dt = datetime(2026, 11, 27, 15, 30, 0, tzinfo=timezone.utc)  # Friday
+        now_ms = int(now_dt.timestamp() * 1000)
+        today_ms = int((now_dt - timedelta(hours=2)).timestamp() * 1000)
+        this_week_ms = int((now_dt - timedelta(days=2)).timestamp() * 1000)  # Wednesday (same ISO week)
+        old_ms = int((now_dt - timedelta(days=25)).timestamp() * 1000)  # Last month
+
+        await self.fake_db.raid_runs.insert_many([
+            {
+                'tg_id': 81001, 'display_name': 'Ветеран', 'username': 'vet', 'history_id': 'r-old',
+                'category': 1, 'class_id': 'mage', 'difficulty': 1, 'score': 99000, 'turn': 420,
+                'kills': 500, 'won': False, 'finished_at': old_ms, 'created_at': old_ms, 'seed': 101,
+            },
+            {
+                'tg_id': 81002, 'display_name': 'Недельный', 'username': 'wk', 'history_id': 'r-week',
+                'category': 1, 'class_id': 'warrior', 'difficulty': 1, 'score': 12500, 'turn': 120,
+                'kills': 140, 'won': False, 'finished_at': this_week_ms, 'created_at': this_week_ms, 'seed': 202,
+            },
+            {
+                'tg_id': 81003, 'display_name': 'Сегодняшний', 'username': 'day', 'history_id': 'r-day',
+                'category': 1, 'class_id': 'rogue', 'difficulty': 1, 'score': 4200, 'turn': 55,
+                'kills': 60, 'won': False, 'finished_at': today_ms, 'created_at': today_ms, 'seed': 303,
+            },
+        ])
+
+        day_board = await raid_api.fetch_leaderboard_data(self.fake_db, 1, limit=10, tg_id=81003, period='day', now_ms=now_ms)
+        self.assertEqual(day_board['period'], 'day')
+        self.assertEqual(day_board['period_key'], '2026-11-27')
+        self.assertEqual([e['tg_id'] for e in day_board['entries']], [81003])
+        self.assertEqual(day_board['me']['rank'], 1)
+
+        week_board = await raid_api.fetch_leaderboard_data(self.fake_db, 1, limit=10, tg_id=81003, period='week', now_ms=now_ms)
+        self.assertEqual(week_board['period'], 'week')
+        self.assertEqual([e['tg_id'] for e in week_board['entries']], [81002, 81003])
+        self.assertEqual(week_board['me']['rank'], 2)
+
+        all_board = await raid_api.fetch_leaderboard_data(self.fake_db, 1, limit=10, tg_id=81003, period='all', now_ms=now_ms)
+        self.assertEqual(all_board['period'], 'all')
+        self.assertEqual([e['tg_id'] for e in all_board['entries']], [81001, 81002, 81003])
+        self.assertEqual(all_board['me']['rank'], 3)
+
+        # HTTP endpoint accepts period query and falls back invalid period to 'all'
+        r_http = await self.client.get('/api/raid/leaderboard?category=1&period=bogus')
+        self.assertEqual(r_http.status, 200)
+        d_http = await r_http.json()
+        self.assertEqual(d_http['period'], 'all')
+        self.assertEqual(d_http['total_players'], 3)
+
+        # Profile cloud sync preserves dedicated 'beer' active run slot independently of classic
+        u_beer = build_init_data(81009, first_name='Пивовар', username='brewer')
+        now_live = int(time.time() * 1000)
+        r_sync = await self.client.post(
+            '/api/raid/profile/sync',
+            headers={'X-Telegram-Init-Data': u_beer},
+            json={
+                'active_runs': {
+                    'classic': {'status': 'active', 'saved_at': now_live - 5000, 'history_id': 'c-1', 'turn': 12, 'raw': '{"t":12}'},
+                    'beer': {'status': 'active', 'saved_at': now_live, 'history_id': 'b-1', 'turn': 27, 'raw': '{"t":27}'},
+                }
+            },
+        )
+        self.assertEqual(r_sync.status, 200)
+        ar = (await r_sync.json())['profile']['active_runs']
+        self.assertEqual(ar['classic']['turn'], 12)
+        self.assertEqual(ar['beer']['turn'], 27)
+        self.assertEqual(ar['beer']['history_id'], 'b-1')
+
 
 if __name__ == '__main__':
     unittest.main()
