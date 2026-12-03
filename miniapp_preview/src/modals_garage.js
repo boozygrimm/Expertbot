@@ -225,7 +225,11 @@ export function resumeRewards() {
 export function finishedRunView() {
   return !!S?.over && S.pendingModal === 'gameover' && telegramLayer('modal') && !pickerOpen
     && !UPDATES_OPEN && !HISTORY_OPEN && !NEW_RUN_REQUEST && !TELEGRAM_EXIT
-    && !['menu-modal', 'help-modal'].some(telegramLayer);
+    && ![
+      'menu-modal', 'help-modal', 'modes-help-modal',
+      'advent-modal', 'story-intro-modal', 'story-capsule-modal', 'story-journal-modal',
+      'feedback-modal', 'callsign-modal', 'reset-profile-modal',
+    ].some(telegramLayer);
 }
 export function leaveFinishedRun() {
   if (!finishedRunView() || !el('class-picker')) return false;
@@ -2560,7 +2564,7 @@ export function syncTelegramChrome() {
   const live = !!S && !S.over;
   // Back belongs to nested views only. At the board/reward root Telegram
   // must keep its native Close control, not trap the user in a menu loop.
-  const back = UPDATES_OPEN || !!GAME_SETTINGS || HISTORY_OPEN || !!RETUNE_DRAFT || !!classEditor || pickerOpen && live
+  const back = UPDATES_OPEN || isAdventModalOpen() || !!GAME_SETTINGS || HISTORY_OPEN || !!RETUNE_DRAFT || !!classEditor || pickerOpen && live
     || ['help-modal', 'beginner-guide', 'restart-modal', 'menu-modal', 'exit-modal'].some(telegramLayer)
     || isReadOnlyModal(S?.pendingModal) || finishedRunView();
   if (back !== TELEGRAM_BACK) { telegramCall(TELEGRAM_APP.BackButton, back ? 'show' : 'hide'); TELEGRAM_BACK = back; }
