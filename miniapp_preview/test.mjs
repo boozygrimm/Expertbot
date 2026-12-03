@@ -25,6 +25,8 @@ const RAID_BUNDLED_JS = buildSync({
   format: 'iife',
   target: 'es2020',
   charset: 'utf8',
+  minifyWhitespace: true,
+  minifySyntax: true,
   write: false,
 }).outputFiles[0].text;
 
@@ -4838,9 +4840,14 @@ test('magitech weapon fog: the selection-only two-thirds body stays quiet, froze
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)[^]*\.raid-orb \*[^}]*animation:\s*none !important/);
   assert.doesNotMatch(js, /ORB_SIGILS|class="orb-sigil"/);
   const art = js.match(/export const RAID_WEAPON_ART = \[([^]*?)^\];/m)?.[1];
-  const textures = [...art.matchAll(/id: '(techno-[a-z-]+-v2)', src: '(data:image\/webp;base64,[^']+)'/g)];
+  const textures = [...art.matchAll(/id: '(techno-[a-z-]+-v2)', src: '(miniapp_preview\/assets\/raid_weapon_\d+\.webp)'/g)];
   assert.deepEqual(textures.map(m => m[1]), ['rusted-blade','sabre','mace','hammer','axe','guard-blade'].map(id => 'techno-' + id + '-v2'));
   assert.equal(new Set(textures.map(m => m[2])).size, 6);
+  for (const [, , rel] of textures) {
+    const raw = readFileSync(new URL('../' + rel, import.meta.url));
+    assert.equal(raw.subarray(0, 4).toString('ascii'), 'RIFF', `${rel} is a valid RIFF container`);
+    assert.equal(raw.subarray(8, 12).toString('ascii'), 'WEBP', `${rel} is a valid WebP image`);
+  }
   const resolver = js.match(/^export function raidWeaponVisual\([^]*?^}/m)?.[0];
   assert.ok(resolver); assert.match(resolver, /item\.suffixIndex/); assert.match(resolver, /item\.appearance/);
   assert.doesNotMatch(resolver, /\b(?:random|randInt)\(|Math\.random|localStorage|profileStorage|\.mods\b/);

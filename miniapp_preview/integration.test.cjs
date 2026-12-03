@@ -2232,8 +2232,8 @@ const weaponView = image => ({
   finish: image.style.getPropertyValue('--weapon-finish'),
 });
 function assertWeaponAlpha(texture) {
-  assert.match(texture, /^data:image\/webp;base64,/);
-  const bytes = Buffer.from(texture.split(',')[1], 'base64');
+  assert.match(texture, /^miniapp_preview\/assets\/raid_weapon_\d+\.webp(?:\?v=[0-9a-f]{12})?$/);
+  const bytes = require('node:fs').readFileSync(require('node:path').join(root, texture.split('?')[0]));
   assert.equal(bytes.toString('ascii', 0, 4), 'RIFF'); assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
   assert.equal(bytes.toString('ascii', 12, 16), 'VP8X'); assert.ok(bytes[20] & 0x10, 'real alpha, not a painted background');
 }
@@ -2561,7 +2561,7 @@ test('magitech battle console HUD: shows full mech, synced weapon/shield art wit
     assert.ok(doc.querySelector('#hud-upgrade-icon svg[data-skill-art="enchant"]'), 'upgrade tube uses the enchant skill medallion icon');
     assert.equal(doc.querySelector('#hud-mech-art').getAttribute('src'), `miniapp_preview/assets/mech_${r.state.classId}.webp`);
     assert.match(doc.querySelector('#hud-mech-name').textContent, /Ур\. 1/);
-    assert.ok(doc.querySelector('#hud-weapon-art').getAttribute('src').startsWith('data:image/webp;base64,'));
+    assert.match(doc.querySelector('#hud-weapon-art').getAttribute('src'), /^miniapp_preview\/assets\/raid_weapon_\d\.webp$/);
     assert.equal(doc.querySelector('#hud-weapon-glint').dataset.weaponArt, doc.querySelector('#hud-weapon-art').dataset.weaponArt, 'GPU weapon glint mask matches equipped weapon art');
     assert.ok(doc.querySelector('#hud-weapon-glint').getAttribute('style').includes('--weapon-mask:url('), 'GPU weapon glint receives silhouette mask');
     assert.match(doc.querySelector('#hud-shield-art').getAttribute('src'), /miniapp_preview\/assets\/raid_shield_\d\.webp/);
@@ -4371,6 +4371,7 @@ test('magitech mobile performance #48: externalized cache-busted assets, zero ba
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
   assert.ok(Buffer.byteLength(html, 'utf8') < 1900 * 1024, 'bundle stays under 1.9 MB');
   assert.doesNotMatch(html, /data:audio\/mpeg;base64,/);
+  assert.doesNotMatch(html, /data:image\/webp;base64,UklGR/, 'all WebP sprites and masks are externalized');
   assert.doesNotMatch(css, /backdrop-filter:/);
   assert.doesNotMatch(css, /\.coin-reverse|\.coin-edge-belt/, '2-layer 3D coin sway replaces the old 4-layer full rotation');
   const lite = await openMagitech({ setup(w) { Object.defineProperty(w.navigator, 'hardwareConcurrency', { value: 4, configurable: true }); } });
@@ -4508,7 +4509,7 @@ test('magitech polish #52: clean launch button, crystal potion shimmer, compact 
 
     // 1. Clean shaped launch/unlock button CSS has no rectangular box-shadow/outline.
     const cssText = [...doc.querySelectorAll('style')].map(s => s.textContent).join('\n');
-    assert.match(cssText, /\.mech-detail-body\.mech-garage-home > \.mech-go-button,[\s\S]*box-shadow:\s*none;[\s\S]*outline:\s*none;/);
+    assert.match(cssText, /\.mech-detail-body\.mech-garage-home\s*>\s*\.mech-go-button,[\s\S]*box-shadow:\s*none[\s\S]*outline:\s*none/);
     assert.match(cssText, /filter:\s*drop-shadow\(/);
 
     // 4a. #updates-modal closes on outside tap (own pointerdown + click on backdrop).
@@ -5357,7 +5358,7 @@ test('magitech achievement #63: #45 "Я всё вижу" unlocked on killing Inv
 
     // 5. Pause menu grid CSS maps #menu-classes (not nonexistent #menu-garage) to span 2
     const styles = [...doc.querySelectorAll('style')].map(s => s.textContent).join('\n');
-    assert.match(styles, /\.menu-grid > #menu-classes,/);
+    assert.match(styles, /\.menu-grid\s*>\s*#menu-classes,/);
     assert.equal(styles.includes('#menu-garage'), false);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }

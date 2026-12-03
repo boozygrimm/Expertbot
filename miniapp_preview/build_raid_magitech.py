@@ -46,6 +46,8 @@ MECH_HEAD_ASSETS = tuple(f'assets/mech_head_{mech}.webp' for mech in MECH_SLUGS)
 POTION_ASSETS = tuple(f'assets/raid_potion_{kind}.webp'
                       for kind in ('health', 'mana', 'acid', 'explosive'))
 SHIELD_ASSETS = tuple(f'assets/raid_shield_{index}.webp' for index in range(5))
+WEAPON_ASSETS = tuple(f'assets/raid_weapon_{index}.webp' for index in range(6))
+ORB_FOG_MASK = 'assets/orb_fog_mask.webp'
 ORNAMENT_IDS = (
     'fire_orb', 'fire_lantern', 'fire_ember', 'fire_anvil', 'fire_heart',
     'air_crystal', 'air_icicle', 'air_chime', 'air_spark', 'air_feather',
@@ -80,26 +82,57 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            'assets/raid_emblem.webp', 'assets/back_button_ornament.webp',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
            *MONSTER_ASSETS, *PILOT_ASSETS, *MECH_ASSETS, *MECH_HEAD_ASSETS,
-           *POTION_ASSETS, *SHIELD_ASSETS, *ORNAMENT_ASSETS, *SCENES.values())
+           *POTION_ASSETS, *SHIELD_ASSETS, *WEAPON_ASSETS, ORB_FOG_MASK,
+           *ORNAMENT_ASSETS, *SCENES.values())
 
 
-def bundle_js() -> str:
-    """Bundle ES modules under miniapp_preview/src/ into a single IIFE via esbuild."""
+def _esbuild_bin() -> str:
     local_bin = HERE / 'node_modules' / '.bin' / 'esbuild'
     exe = str(local_bin) if local_bin.exists() else (shutil.which('esbuild') or '')
     if not exe:
         raise RuntimeError(
             'esbuild not found. Run `npm install --prefix miniapp_preview` first.'
         )
+    return exe
+
+
+def bundle_js() -> str:
+    """Bundle ES modules under miniapp_preview/src/ into a single IIFE via esbuild.
+
+    Uses --minify-whitespace and --minify-syntax (preserving function/identifier
+    names so runtime hooks and tests remain intact while stripping comments and
+    redundant whitespace).
+    """
     proc = subprocess.run(
         [
-            exe,
+            _esbuild_bin(),
             str(HERE / 'src' / 'main.js'),
             '--bundle',
             '--format=iife',
             '--target=es2020',
             '--charset=utf8',
+            '--minify-whitespace',
+            '--minify-syntax',
         ],
+        cwd=str(ROOT),
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+    )
+    return proc.stdout
+
+
+def minify_css(css: str) -> str:
+    """Minify resolved CSS via esbuild without altering selectors or custom props."""
+    proc = subprocess.run(
+        [
+            _esbuild_bin(),
+            '--loader=css',
+            '--charset=utf8',
+            '--minify',
+        ],
+        input=css,
         cwd=str(ROOT),
         check=True,
         capture_output=True,
@@ -159,6 +192,8 @@ def main():
     css = css.replace('__RAID_LAUNCH_TEXTURE__', _asset_url(LAUNCH_TEXTURE, build_id))
     css = css.replace('__RAID_ROUND_BUTTON_TEXTURE__', _asset_url(ROUND_BUTTON_TEXTURE, build_id))
     css = css.replace('__RAID_CONTINUE_TEXTURE__', _asset_url(CONTINUE_TEXTURE, build_id))
+    css = css.replace('__RAID_ORB_FOG_MASK__', _asset_url(ORB_FOG_MASK, build_id))
+    css = minify_css(css)
     html = html.replace('__RAID_INTRO_MUSIC__', _asset_url(INTRO_MUSIC, build_id))
     html = html.replace('__RAID_WINTER_MUSIC__', _asset_url(WINTER_MUSIC, build_id))
     html = html.replace('__RAID_NEWYEAR_MUSIC__', _asset_url(NEWYEAR_MUSIC, build_id))
