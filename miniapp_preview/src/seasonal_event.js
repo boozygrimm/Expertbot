@@ -1139,10 +1139,10 @@ function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
   const statusById = Object.fromEntries(garlandStatus.zones.map(z => [z.id, z]));
   const uid = interactive ? 'tm' : 'tg';
   const defsHtml = `<defs>
-    <radialGradient id="${uid}-glow-fire"><stop offset="0%" stop-color="#ffd278" stop-opacity="0.90"/><stop offset="42%" stop-color="#ff6b1a" stop-opacity="0.64"/><stop offset="74%" stop-color="#e6390f" stop-opacity="0.28"/><stop offset="100%" stop-color="#e6390f" stop-opacity="0"/></radialGradient>
-    <radialGradient id="${uid}-glow-air"><stop offset="0%" stop-color="#f0f4ff" stop-opacity="0.90"/><stop offset="42%" stop-color="#a6b4ff" stop-opacity="0.64"/><stop offset="74%" stop-color="#7c6eff" stop-opacity="0.28"/><stop offset="100%" stop-color="#7c6eff" stop-opacity="0"/></radialGradient>
-    <radialGradient id="${uid}-glow-earth"><stop offset="0%" stop-color="#baffd4" stop-opacity="0.90"/><stop offset="42%" stop-color="#34e87a" stop-opacity="0.64"/><stop offset="74%" stop-color="#14a854" stop-opacity="0.28"/><stop offset="100%" stop-color="#14a854" stop-opacity="0"/></radialGradient>
-    <radialGradient id="${uid}-glow-water"><stop offset="0%" stop-color="#b8fbff" stop-opacity="0.90"/><stop offset="42%" stop-color="#22d3ee" stop-opacity="0.66"/><stop offset="74%" stop-color="#0284c7" stop-opacity="0.28"/><stop offset="100%" stop-color="#0284c7" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-glow-fire"><stop offset="0%" stop-color="#ffbb5c" stop-opacity="0.56"/><stop offset="28%" stop-color="#ff6b1a" stop-opacity="0.30"/><stop offset="60%" stop-color="#e6390f" stop-opacity="0.09"/><stop offset="100%" stop-color="#e6390f" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-glow-air"><stop offset="0%" stop-color="#e6eeff" stop-opacity="0.54"/><stop offset="28%" stop-color="#a6b4ff" stop-opacity="0.28"/><stop offset="60%" stop-color="#7c6eff" stop-opacity="0.09"/><stop offset="100%" stop-color="#7c6eff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-glow-earth"><stop offset="0%" stop-color="#9effc4" stop-opacity="0.54"/><stop offset="28%" stop-color="#34e87a" stop-opacity="0.28"/><stop offset="60%" stop-color="#14a854" stop-opacity="0.09"/><stop offset="100%" stop-color="#14a854" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-glow-water"><stop offset="0%" stop-color="#9ef5ff" stop-opacity="0.56"/><stop offset="28%" stop-color="#22d3ee" stop-opacity="0.30"/><stop offset="60%" stop-color="#0284c7" stop-opacity="0.09"/><stop offset="100%" stop-color="#0284c7" stop-opacity="0"/></radialGradient>
     <radialGradient id="${uid}-glow-sel"><stop offset="0%" stop-color="#fff0a6" stop-opacity="0.88"/><stop offset="52%" stop-color="#ffd54f" stop-opacity="0.42"/><stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/></radialGradient>
     <radialGradient id="${uid}-bulb-warm"><stop offset="0%" stop-color="#fffef5" stop-opacity="0.98"/><stop offset="30%" stop-color="#ffe49c" stop-opacity="0.62"/><stop offset="68%" stop-color="#ffca66" stop-opacity="0.18"/><stop offset="100%" stop-color="#ffca66" stop-opacity="0"/></radialGradient>
     <radialGradient id="${uid}-bulb-amber"><stop offset="0%" stop-color="#fffdf0" stop-opacity="0.98"/><stop offset="30%" stop-color="#ffbe5c" stop-opacity="0.62"/><stop offset="68%" stop-color="#f59e3d" stop-opacity="0.18"/><stop offset="100%" stop-color="#f59e3d" stop-opacity="0"/></radialGradient>
@@ -1214,21 +1214,17 @@ function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
   const lightsHtml = `<g class="hangar-garland-zone${spiralStatus.lit ? ' is-lit' : ''}" data-garland-zone="tree_spiral">${treeSteadyHtml}</g>`
     + renderFairyBuckets(twinkleBuckets, anyZoneLit);
 
-  const baseSz = interactive ? 6.4 : 5.6;
+  const baseSz = interactive ? 5.6 : 5.0;
   const ornamentsHtml = TREE_ORNAMENTS.filter(o => owned.has(o.id)).map((o, i) => {
     const isSel = interactive && selectedId === o.id;
-    const sz = isSel ? baseSz * 1.24 : baseSz;
+    const sz = isSel ? baseSz * 1.12 : baseSz;
     const half = (sz / 2).toFixed(2);
-    const glowR = (sz * (isSel ? 1.04 : 0.92)).toFixed(2);
+    const glowR = (sz * (isSel ? 1.05 : 0.92)).toFixed(2);
     const glowFill = `url(#${uid}-glow-${o.region})`;
-    const selRing = isSel
-      ? `<circle cx="0" cy="0" r="${(sz * 0.58).toFixed(2)}" fill="none" stroke="#ffe58f" stroke-width="0.32" stroke-opacity="0.9"/>`
-      : '';
     const swayDur = (3.8 + (i % 5) * 0.34).toFixed(2);
     const swayDelay = ((i * 0.73) % 4.4).toFixed(2);
     return `<g class="tree-ornament-node${interactive ? ' is-interactive' : ''}${isSel ? ' is-selected' : ''}" data-ornament-id="${o.id}" data-region="${o.region}" transform="translate(${o.x} ${o.y})">
       <circle class="tree-ornament-glow" cx="0" cy="0" r="${glowR}" fill="${glowFill}"/>
-      ${selRing}
       <image class="tree-ornament-art" href="${esc(ornamentArtUrl(o.id))}" x="-${half}" y="-${half}" width="${sz.toFixed(2)}" height="${sz.toFixed(2)}" preserveAspectRatio="xMidYMid meet" style="animation-duration:${swayDur}s;animation-delay:-${swayDelay}s"/>
     </g>`;
   }).join('');
