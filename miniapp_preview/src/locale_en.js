@@ -1642,6 +1642,13 @@ export const LOCALE_EN = {
     storyDossierMetaLine: 'Raids: {games} · Kills: {kills} · {link}',
     storyDossierLockedHint: 'Signal lost in the elemental planes. Hunt special enemies on Normal difficulty or higher.',
     storyReplayCapsule: 'Replay unsealing ↻',
+    storyDossierBack: '← Back to Index',
+    storyDossierPrevAria: 'Previous dossier',
+    storyDossierNextAria: 'Next dossier',
+    storyDossierStatRuns: 'Raids',
+    storyDossierStatBest: 'Best',
+    storyDossierStatKills: 'Kills',
+    storyDossierFestiveNote: 'Holiday Note',
   },
 
   STORY: {
@@ -1679,21 +1686,21 @@ export const LOCALE_EN = {
       },
       mage: {
         callsign: 'Tactician',
-        bio: 'Maps combat seven turns ahead and refuels skills from mana potions. Only downside: the chassis rattles apart in a brisk breeze.',
+        bio: 'Maps combat seven turns ahead and refuels skills from mana potions. Only downside: her chassis rattles apart in a brisk breeze.',
         quote: '"Probability of my extraction was 4.7%. Statistically, I am still asleep."',
-        dedReply: '"Golden brain, glass hull. Do not breathe near him — he will catch a cold."',
+        dedReply: '"Golden brain, glass hull. Do not breathe near her — she will catch a cold."',
       },
       ranger: {
         callsign: 'Biochemist',
-        bio: 'Prefers sniping beasts from afar with arrows while fussing over vials. Unbolted his own armor plates so they would not clink against the flasks.',
+        bio: 'Prefers sniping beasts from afar with arrows while fussing over vials. Unbolted her own armor plates so they would not clink against the flasks.',
         quote: '"Hands off the left pouch! That culture does not appreciate sudden movements."',
-        dedReply: '"Keep him out of melee — he ditched his armor before the Snap so his vials stay quiet."',
+        dedReply: '"Keep her out of melee — she ditched her armor before the Snap so her vials stay quiet."',
       },
       rogue: {
         callsign: 'Quartermaster',
-        bio: 'Former hangar supply chief. Extracts coins out of thin air, though a suspicious fraction of his shields turn out "written off on paper".',
+        bio: 'Former hangar supply chief. Extracts coins out of thin air, though a suspicious fraction of her shields turn out "written off on paper".',
         quote: '"Hey, the garage is still standing! Nobody touched the spare-parts crate behind pillar three, right?"',
-        dedReply: '"Hauls gold like a magnet. Just check his shields — half were written off before the Snap."',
+        dedReply: '"Hauls gold like a magnet. Just check her shields — half were written off before the Snap."',
       },
       paladin: {
         callsign: 'Thermite',
@@ -1711,7 +1718,7 @@ export const LOCALE_EN = {
         callsign: 'Armorer',
         bio: 'Heavy-chain perfectionist: refuses to bother with tiny three-tile pickups, yet squeezes guaranteed bonuses out of every tenth tile.',
         quote: '"Three tiles? Beneath my dignity. Go big or leave me in the bay."',
-        dedReply: '"Proud rascal. Feed him long chains — he literally pouts over three-tile scraps."',
+        dedReply: '"Proud rascal. Feed her long chains — she literally pouts over three-tile scraps."',
       },
       warrior: {
         callsign: 'Breacher',

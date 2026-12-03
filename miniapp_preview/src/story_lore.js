@@ -22,6 +22,7 @@ export let STORY_JOURNAL_OPEN = false;
 
 let introStep = 0;
 let journalTab = 'chronicle';
+let activeDossierId = null;
 let pendingCapsules = [];
 let lastEvent = null;
 let lastBanterKey = '';
@@ -68,21 +69,21 @@ export const STORY_RU = {
     },
     mage: {
       callsign: 'Тактик',
-      bio: 'Способен просчитать траекторию боя на семь ходов вперёд и зарядить навыки из мана-зелий. Единственный минус — его мех рассыпается от резкого сквозняка.',
+      bio: 'Способна просчитать траекторию боя на семь ходов вперёд и зарядить навыки из мана-зелий. Единственный минус — её мех рассыпается от резкого сквозняка.',
       quote: '«Вероятность моей эвакуации составляла 4,7%. Статистически я всё ещё сплю.»',
-      dedReply: '«Мозги золотые, корпус хрустальный. Не давай на него дышать — простудится.»',
+      dedReply: '«Мозги золотые, корпус хрустальный. Не давай на неё дышать — простудится.»',
     },
     ranger: {
       callsign: 'Биохимик',
-      bio: 'Предпочитает расстреливать тварей издали стрелками и возиться со склянками. Бронелисты снял добровольно — «чтобы не мешали тонкой работе».',
+      bio: 'Предпочитает расстреливать тварей издали стрелками и возиться со склянками. Бронелисты сняла добровольно — «чтобы не мешали тонкой работе».',
       quote: '«Не трогайте левый подсумок! Там культура, которая не любит резких движений.»',
-      dedReply: '«В ближний его не пихай — броню он снял ещё до Щелчка, чтобы колбы не звенели.»',
+      dedReply: '«В ближний её не пихай — броню она сняла ещё до Щелчка, чтобы колбы не звенели.»',
     },
     rogue: {
       callsign: 'Снабженец',
-      bio: 'Главный завхоз прежнего мехопарка. Вынесет золото даже из пустого кармана, но щиты у него подозрительно часто оказываются «списанными со склада».',
+      bio: 'Главный завхоз прежнего мехопарка. Вынесет золото даже из пустого кармана, но щиты у неё подозрительно часто оказываются «списанными со склада».',
       quote: '«О, гараж на месте! А ящик с запчастями за третьей колонной никто не трогал?»',
-      dedReply: '«Золото тащит исправно. Только щиты проверяй — часть он ещё до Щелчка на бумаге списал.»',
+      dedReply: '«Золото тащит исправно. Только щиты проверяй — часть она ещё до Щелчка на бумаге списала.»',
     },
     paladin: {
       callsign: 'Термит',
@@ -98,9 +99,9 @@ export const STORY_RU = {
     },
     raider: {
       callsign: 'Бронник',
-      bio: 'Перфекционист тяжёлых комбинаций: брезгует короткими связками из трёх клеток, зато на десятой клетке выжимает гарантированный максимум.',
+      bio: 'Перфекционистка тяжёлых комбинаций: брезгует короткими связками из трёх клеток, зато на десятой клетке выжимает гарантированный максимум.',
       quote: '«Мелочиться на три шага? Не мой профиль. Либо по-крупному, либо вообще не встаю.»',
-      dedReply: '«Гордый чертяка. Давай ему длинные связки — на мелочёвке просто обижается и не собирает.»',
+      dedReply: '«Гордая чертовка. Давай ей длинные связки — на мелочёвке просто обижается и не собирает.»',
     },
     warrior: {
       callsign: 'Проломщик',
@@ -976,7 +977,11 @@ export function renderStoryJournal() {
   } else {
     const histData = readHistoryDataPure();
     const classStats = histData.classes || {};
-    for (const cls of CLASSES) {
+    const activeIdx = activeDossierId ? CLASSES.findIndex(c => c.id === activeDossierId) : -1;
+
+    if (activeIdx >= 0) {
+      // Pulled-out full-readability dossier sheet
+      const cls = CLASSES[activeIdx];
       const unlocked = isClassUnlocked(cls.id);
       const dossier = pack.dossiers?.[cls.id] || STORY_RU.dossiers[cls.id];
       const mechName = isEn() ? (LOCALE_EN.CLASSES?.[cls.id]?.name || cls.name) : cls.name;
@@ -987,76 +992,131 @@ export function renderStoryJournal() {
       const bestScore = Array.isArray(row.best) ? (Number(row.best[0]) || 0) : 0;
       const neurolinkFree = cls.id !== 'adventurer' && lv >= 5;
 
-      const card = document.createElement('details');
-      card.className = `story-dossier-card${unlocked ? ' is-open' : ' is-locked'}`;
-      card.dataset.dossierId = cls.id;
+      const sheet = document.createElement('article');
+      sheet.className = `story-dossier-sheet${unlocked ? ' is-open' : ' is-locked'}`;
+      sheet.dataset.dossierId = cls.id;
 
-      const summary = document.createElement('summary');
-      summary.className = 'story-dossier-summary';
+      // Top bar: Back to index + prev/next dossier switcher
+      const nav = document.createElement('div');
+      nav.className = 'story-sheet-nav';
 
+      const backBtn = document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'story-sheet-back';
+      backBtn.id = 'story-dossier-back';
+      backBtn.textContent = tx('← К картотеке', 'storyDossierBack');
+      backBtn.addEventListener('click', () => {
+        activeDossierId = null;
+        renderStoryJournal();
+      });
+      nav.appendChild(backBtn);
+
+      const pager = document.createElement('div');
+      pager.className = 'story-sheet-pager';
+      const prevBtn = document.createElement('button');
+      prevBtn.type = 'button';
+      prevBtn.className = 'story-sheet-step';
+      prevBtn.id = 'story-dossier-prev';
+      prevBtn.setAttribute('aria-label', tx('Предыдущее досье', 'storyDossierPrevAria'));
+      prevBtn.textContent = '‹';
+      prevBtn.addEventListener('click', () => {
+        const nextIdx = (activeIdx - 1 + CLASSES.length) % CLASSES.length;
+        activeDossierId = CLASSES[nextIdx].id;
+        renderStoryJournal();
+      });
+      const counter = document.createElement('span');
+      counter.className = 'story-sheet-counter';
+      counter.textContent = `${activeIdx + 1} / ${CLASSES.length}`;
+      const nextBtn = document.createElement('button');
+      nextBtn.type = 'button';
+      nextBtn.className = 'story-sheet-step';
+      nextBtn.id = 'story-dossier-next';
+      nextBtn.setAttribute('aria-label', tx('Следующее досье', 'storyDossierNextAria'));
+      nextBtn.textContent = '›';
+      nextBtn.addEventListener('click', () => {
+        const nextIdx = (activeIdx + 1) % CLASSES.length;
+        activeDossierId = CLASSES[nextIdx].id;
+        renderStoryJournal();
+      });
+      pager.append(prevBtn, counter, nextBtn);
+      nav.appendChild(pager);
+      sheet.appendChild(nav);
+
+      // Hero header with large pilot portrait (with Santa hat!) + mech portrait
+      const hero = document.createElement('div');
+      hero.className = 'story-sheet-hero';
+
+      const visuals = document.createElement('div');
+      visuals.className = 'story-sheet-visuals';
       const avatarWrap = document.createElement('span');
-      avatarWrap.className = 'pilot-hat-host story-dossier-avatar-wrap';
+      avatarWrap.className = 'pilot-hat-host story-sheet-avatar-wrap';
       avatarWrap.dataset.pilotClass = cls.id;
       avatarWrap.dataset.santaHat = unlocked && hasPilotSantaHat(cls.id) ? '1' : '0';
+      const pImg = document.createElement('img');
+      pImg.className = 'story-sheet-avatar';
+      pImg.src = pilotArtPath(cls.race, 'portrait');
+      pImg.alt = unlocked ? (dossier?.callsign || cls.raceName) : '';
+      pImg.decoding = 'async';
+      avatarWrap.appendChild(pImg);
+      visuals.appendChild(avatarWrap);
 
-      const img = document.createElement('img');
-      img.className = 'story-dossier-avatar';
-      img.src = pilotArtPath(cls.race, 'portrait');
-      img.alt = unlocked ? (dossier?.callsign || cls.raceName) : '';
-      img.decoding = 'async';
-      avatarWrap.appendChild(img);
-      summary.appendChild(avatarWrap);
+      const mImg = document.createElement('img');
+      mImg.className = 'story-sheet-mech';
+      mImg.src = `miniapp_preview/assets/mech_${cls.id}.webp`;
+      mImg.alt = mechName;
+      mImg.decoding = 'async';
+      visuals.appendChild(mImg);
+      hero.appendChild(visuals);
 
-      const head = document.createElement('div');
-      head.className = 'story-dossier-head';
-
+      const titleBox = document.createElement('div');
+      titleBox.className = 'story-sheet-title';
       const h4 = document.createElement('h4');
       h4.textContent = unlocked
-        ? `${dossier?.callsign || cls.raceName} · ${mechName}`
-        : `${mechName} · ${tx('В стазисе', 'storyDossierMissingShort')}`;
-      head.appendChild(h4);
-
-      const pills = document.createElement('div');
-      pills.className = 'story-dossier-pills';
+        ? (dossier?.callsign || cls.raceName)
+        : tx('В стазисе', 'storyDossierMissingShort');
+      const mechSub = document.createElement('div');
+      mechSub.className = 'story-sheet-mech-name';
+      mechSub.textContent = mechName;
+      const badgeRow = document.createElement('div');
+      badgeRow.className = 'story-dossier-pills';
+      const lvPill = document.createElement('span');
       if (unlocked) {
-        const lvPill = document.createElement('span');
         lvPill.className = `story-dossier-pill${neurolinkFree ? ' is-gold' : ''}`;
         lvPill.textContent = cls.id === 'adventurer'
           ? tx('База', 'storyDossierBase')
           : neurolinkFree
             ? tx('★ Ур. {lv} · Нейролинк', 'storyDossierLvFree', { lv })
             : tx('Ур. {lv}', 'storyDossierLv', { lv });
-        pills.appendChild(lvPill);
-        if (games > 0) {
-          const runPill = document.createElement('span');
-          runPill.className = 'story-dossier-pill';
-          runPill.textContent = tx('⚔ {n}', 'storyDossierRunsShort', { n: games });
-          pills.appendChild(runPill);
-        }
-        if (bestScore > 0) {
-          const bestPill = document.createElement('span');
-          bestPill.className = 'story-dossier-pill is-best';
-          bestPill.textContent = `🏆 ${bestScore}`;
-          pills.appendChild(bestPill);
-        }
       } else {
-        const lockPill = document.createElement('span');
-        lockPill.className = 'story-dossier-pill is-locked';
-        lockPill.textContent = tx('Стазис-капсула потеряна', 'storyDossierMissing');
-        pills.appendChild(lockPill);
+        lvPill.className = 'story-dossier-pill is-locked';
+        lvPill.textContent = tx('Стазис-капсула потеряна', 'storyDossierMissing');
       }
-      head.appendChild(pills);
-      summary.appendChild(head);
+      badgeRow.appendChild(lvPill);
+      titleBox.append(h4, mechSub, badgeRow);
+      hero.appendChild(titleBox);
+      sheet.appendChild(hero);
 
-      const chev = document.createElement('span');
-      chev.className = 'story-dossier-chev';
-      chev.setAttribute('aria-hidden', 'true');
-      chev.textContent = '▾';
-      summary.appendChild(chev);
-      card.appendChild(summary);
+      // Combat stats strip (unlocked pilots)
+      if (unlocked) {
+        const statsStrip = document.createElement('div');
+        statsStrip.className = 'story-sheet-stats';
+        const makeStat = (label, value, accent = '') => {
+          const cell = document.createElement('div');
+          cell.className = `story-sheet-stat${accent ? ` ${accent}` : ''}`;
+          cell.innerHTML = `<span>${label}</span><b>${value}</b>`;
+          return cell;
+        };
+        statsStrip.append(
+          makeStat(tx('Вылазки', 'storyDossierStatRuns'), String(games)),
+          makeStat(tx('Рекорд', 'storyDossierStatBest'), bestScore > 0 ? String(bestScore) : '—', bestScore > 0 ? 'is-best' : ''),
+          makeStat(tx('Фраги', 'storyDossierStatKills'), String(kills)),
+        );
+        sheet.appendChild(statsStrip);
+      }
 
+      // Full readable dossier content
       const info = document.createElement('div');
-      info.className = 'story-dossier-info';
+      info.className = 'story-sheet-body';
 
       const bio = document.createElement('p');
       bio.className = 'story-dossier-bio';
@@ -1071,6 +1131,7 @@ export function renderStoryJournal() {
         q.textContent = dossier.quote;
         info.appendChild(q);
       }
+
       if (unlocked && dossier?.dedReply) {
         const ded = document.createElement('div');
         ded.className = 'story-dossier-ded';
@@ -1080,6 +1141,26 @@ export function renderStoryJournal() {
         ded.appendChild(document.createTextNode(dossier.dedReply));
         info.appendChild(ded);
       }
+
+      if (unlocked && (hasPilotSantaHat(cls.id) || hasMechCardGarland(cls.id))) {
+        const fest = document.createElement('div');
+        fest.className = 'story-sheet-festive';
+        const fHead = document.createElement('strong');
+        fHead.textContent = `🎅 ${tx('Праздничная пометка', 'storyDossierFestiveNote')}`;
+        fest.appendChild(fHead);
+        if (hasPilotSantaHat(cls.id)) {
+          const p = document.createElement('p');
+          p.textContent = `🎅 «${getFestiveGearQuote(cls.id, 'hat')}»`;
+          fest.appendChild(p);
+        }
+        if (hasMechCardGarland(cls.id)) {
+          const p = document.createElement('p');
+          p.textContent = `✨ «${getFestiveGearQuote(cls.id, 'garland')}»`;
+          fest.appendChild(p);
+        }
+        info.appendChild(fest);
+      }
+
       if (unlocked) {
         const meta = document.createElement('div');
         meta.className = 'story-dossier-meta';
@@ -1095,6 +1176,7 @@ export function renderStoryJournal() {
         });
         info.appendChild(meta);
       }
+
       if (unlocked && cls.id !== 'adventurer') {
         const replay = document.createElement('button');
         replay.type = 'button';
@@ -1106,8 +1188,93 @@ export function renderStoryJournal() {
         });
         info.appendChild(replay);
       }
-      card.appendChild(info);
-      body.appendChild(card);
+
+      sheet.appendChild(info);
+      body.appendChild(sheet);
+      body.scrollTop = 0;
+    } else {
+      // Filing-cabinet index list (non-shrinking cards; tap any card to pull it out!)
+      for (const cls of CLASSES) {
+        const unlocked = isClassUnlocked(cls.id);
+        const dossier = pack.dossiers?.[cls.id] || STORY_RU.dossiers[cls.id];
+        const mechName = isEn() ? (LOCALE_EN.CLASSES?.[cls.id]?.name || cls.name) : cls.name;
+        const lv = classLevelOf(cls.id);
+        const row = classStats[cls.id] || {};
+        const games = Number(row.games ?? row.runs) || 0;
+        const bestScore = Array.isArray(row.best) ? (Number(row.best[0]) || 0) : 0;
+        const neurolinkFree = cls.id !== 'adventurer' && lv >= 5;
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `story-dossier-card${unlocked ? ' is-open' : ' is-locked'}`;
+        card.dataset.dossierId = cls.id;
+
+        const avatarWrap = document.createElement('span');
+        avatarWrap.className = 'pilot-hat-host story-dossier-avatar-wrap';
+        avatarWrap.dataset.pilotClass = cls.id;
+        avatarWrap.dataset.santaHat = unlocked && hasPilotSantaHat(cls.id) ? '1' : '0';
+
+        const img = document.createElement('img');
+        img.className = 'story-dossier-avatar';
+        img.src = pilotArtPath(cls.race, 'portrait');
+        img.alt = unlocked ? (dossier?.callsign || cls.raceName) : '';
+        img.decoding = 'async';
+        avatarWrap.appendChild(img);
+        card.appendChild(avatarWrap);
+
+        const head = document.createElement('div');
+        head.className = 'story-dossier-head';
+
+        const h4 = document.createElement('h4');
+        h4.textContent = unlocked
+          ? `${dossier?.callsign || cls.raceName} · ${mechName}`
+          : `${mechName} · ${tx('В стазисе', 'storyDossierMissingShort')}`;
+        head.appendChild(h4);
+
+        const pills = document.createElement('div');
+        pills.className = 'story-dossier-pills';
+        if (unlocked) {
+          const lvPill = document.createElement('span');
+          lvPill.className = `story-dossier-pill${neurolinkFree ? ' is-gold' : ''}`;
+          lvPill.textContent = cls.id === 'adventurer'
+            ? tx('База', 'storyDossierBase')
+            : neurolinkFree
+              ? tx('★ Ур. {lv} · Нейролинк', 'storyDossierLvFree', { lv })
+              : tx('Ур. {lv}', 'storyDossierLv', { lv });
+          pills.appendChild(lvPill);
+          if (games > 0) {
+            const runPill = document.createElement('span');
+            runPill.className = 'story-dossier-pill';
+            runPill.textContent = tx('⚔ {n}', 'storyDossierRunsShort', { n: games });
+            pills.appendChild(runPill);
+          }
+          if (bestScore > 0) {
+            const bestPill = document.createElement('span');
+            bestPill.className = 'story-dossier-pill is-best';
+            bestPill.textContent = `🏆 ${bestScore}`;
+            pills.appendChild(bestPill);
+          }
+        } else {
+          const lockPill = document.createElement('span');
+          lockPill.className = 'story-dossier-pill is-locked';
+          lockPill.textContent = tx('Стазис-капсула потеряна', 'storyDossierMissing');
+          pills.appendChild(lockPill);
+        }
+        head.appendChild(pills);
+        card.appendChild(head);
+
+        const chev = document.createElement('span');
+        chev.className = 'story-dossier-chev';
+        chev.setAttribute('aria-hidden', 'true');
+        chev.textContent = '›';
+        card.appendChild(chev);
+
+        card.addEventListener('click', () => {
+          activeDossierId = cls.id;
+          renderStoryJournal();
+        });
+        body.appendChild(card);
+      }
     }
   }
 }
@@ -1116,6 +1283,7 @@ export function openStoryJournal(tab = 'chronicle') {
   const modal = el('story-journal-modal');
   if (!modal) return false;
   journalTab = tab === 'dossiers' ? 'dossiers' : 'chronicle';
+  activeDossierId = null;
   STORY_JOURNAL_OPEN = true;
   renderStoryJournal();
   modal.hidden = false;
@@ -1127,6 +1295,7 @@ export function openStoryJournal(tab = 'chronicle') {
 export function closeStoryJournal() {
   if (!STORY_JOURNAL_OPEN) return;
   STORY_JOURNAL_OPEN = false;
+  activeDossierId = null;
   const modal = el('story-journal-modal');
   if (modal) { modal.classList.remove('show'); modal.hidden = true; }
   updateJournalBadge();
@@ -1171,8 +1340,8 @@ export function initStoryLore() {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeCapsuleReveal(); }
   });
 
-  el('story-tab-chronicle')?.addEventListener('click', () => { journalTab = 'chronicle'; renderStoryJournal(); });
-  el('story-tab-dossiers')?.addEventListener('click', () => { journalTab = 'dossiers'; renderStoryJournal(); });
+  el('story-tab-chronicle')?.addEventListener('click', () => { journalTab = 'chronicle'; activeDossierId = null; renderStoryJournal(); });
+  el('story-tab-dossiers')?.addEventListener('click', () => { journalTab = 'dossiers'; activeDossierId = null; renderStoryJournal(); });
   el('story-journal-close')?.addEventListener('click', () => { closeStoryJournal(); });
   el('story-journal-x')?.addEventListener('click', () => { closeStoryJournal(); });
   el('story-journal-modal')?.addEventListener('click', event => {
@@ -1180,7 +1349,15 @@ export function initStoryLore() {
   });
   el('story-journal-modal')?.addEventListener('keydown', event => {
     if (!STORY_JOURNAL_OPEN) return;
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeStoryJournal(); }
+    if (event.key === 'Escape') {
+      event.preventDefault(); event.stopPropagation();
+      if (journalTab === 'dossiers' && activeDossierId) {
+        activeDossierId = null;
+        renderStoryJournal();
+      } else {
+        closeStoryJournal();
+      }
+    }
   });
 
   qs('#difficulty-select')?.addEventListener('change', () => {
