@@ -1,6 +1,6 @@
 // miniapp_preview/src/board_combat.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
-import { VISUAL_PREFERENCES, getCursorTrailEnabled, isMobileWebView, systemReducedMotion } from './profile_visuals.js';
+import { VISUAL_PREFERENCES, getCursorTrailEnabled, isAndroidApp, isMobileWebView, systemReducedMotion } from './profile_visuals.js';
 import { localizedItemName, tx } from './i18n.js';
 import { BASE_DAMAGE, BOSS_EVERY_TURNS, BOSS_KEY, BOSS_STATS, CELL_COUNT, CLASS_BY_ID, COLS, COUNTDOWN_TYPES, EARLY_TURNS, ELEMENTAL_COMBAT, ENEMY_FEATS, ENEMY_STAT_OVERRIDES, MORTAL_BY_RACE, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_DRAFT, ROWS, RUN_REGION, SPAWN_EVERY_TURNS, SPECIAL_EVERY_TURNS, SPECIAL_SKULL_KEYS, clsRace, hasFlaw, hasPerk, raidPortrait, raidPortraitKey, raidShieldTexture, raidWeaponTexture, runPilotAffinity, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
 import { HISTORY_OPEN, RESOURCE_BATCH, RUN_ID, S, SAVE_CONFLICT, SKULL_IMAGES, checkPromotionAchievement, combatElementLabel, el, inc_SKULL_UID, isAdjacent, noteChainRefill, qs, qsa, queueAchievement, queueRunSave, randInt, random, withSkullElement, withWeaponElement } from './state_storage.js';
@@ -621,18 +621,183 @@ function scheduleOrbGuard(waitMs) {
     sweepStaleOrbAnimations();
   }, Math.max(1650, Math.round(waitMs)));
 }
+// Reliable requestAnimationFrame orb animator for Android APK / budget WebViews
+// (e.g. Honor MagicOS / Adreno 610) where Chromium WAAPI Element.animate() can
+// silently snap/teleport tiles under ANIMATOR_DURATION_SCALE=0, slow first-frame
+// layout stalls, or freshly reparented nodes.
+let WAAPI_UNRELIABLE = false;
+let WAAPI_FAST_FINISH_STREAK = 0;
+const RAF_ORB_ENTRIES = new Set();
+let RAF_ORB_ID = 0;
+function isJsdomEnv() {
+  const ua = typeof navigator === 'object' ? String(navigator.userAgent || '') : '';
+  return /jsdom/i.test(ua);
+}
+export function shouldUseRafOrbAnimator() {
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return false;
+  if (isJsdomEnv()) return false;
+  return WAAPI_UNRELIABLE || isAndroidApp() || (RAID_LOW_END && isMobileWebView());
+}
+export function canAnimateOrbs(node) {
+  return !!node && (typeof node.animate === 'function' || shouldUseRafOrbAnimator());
+}
+function parseOrbTransform(str) {
+  const res = { hasTx: false, tx: 0, ty: 0, hasSc: false, sc: 1, hasRot: false, rot: 0 };
+  if (!str) return res;
+  const tm = str.match(/translate(?:3d)?\(\s*([+-]?[\d.]+)(?:px)?\s*,\s*([+-]?[\d.]+)(?:px)?/i);
+  if (tm) { res.hasTx = true; res.tx = Number(tm[1]) || 0; res.ty = Number(tm[2]) || 0; }
+  const sm = str.match(/scale\(\s*([+-]?[\d.]+)/i);
+  if (sm) { res.hasSc = true; res.sc = Number(sm[1]); }
+  const rm = str.match(/rotate\(\s*([+-]?[\d.]+)deg/i);
+  if (rm) { res.hasRot = true; res.rot = Number(rm[1]) || 0; }
+  return res;
+}
+function parseOrbKeyframes(frames) {
+  if (!Array.isArray(frames) || !frames.length) return [];
+  const lastIdx = Math.max(1, frames.length - 1);
+  return frames.map((f, i) => {
+    const tr = parseOrbTransform(f?.transform || '');
+    const hasOp = f && f.opacity !== undefined && f.opacity !== null;
+    const off = typeof f?.offset === 'number' ? f.offset : i / lastIdx;
+    return { offset: Math.max(0, Math.min(1, off)), ...tr, hasOp, op: hasOp ? Number(f.opacity) : 1 };
+  });
+}
+function resolveOrbEasing(name) {
+  const e = String(name || '');
+  if (e.includes('.33,.07,.67,.40')) return t => 0.2 * t + 0.8 * t * t;
+  if (e.includes('.22,1,.36,1')) return t => 1 - Math.pow(1 - t, 3);
+  if (e.includes('ease-out')) return t => 1 - (1 - t) * (1 - t);
+  return t => t;
+}
+function applyRafFrame(node, a, b, u) {
+  const parts = [];
+  if (a.hasTx || b.hasTx) {
+    const x = a.tx + (b.tx - a.tx) * u;
+    const y = a.ty + (b.ty - a.ty) * u;
+    parts.push(`translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0)`);
+  }
+  if (a.hasSc || b.hasSc) {
+    const s = a.sc + (b.sc - a.sc) * u;
+    parts.push(`scale(${s.toFixed(4)})`);
+  }
+  if (a.hasRot || b.hasRot) {
+    const r = a.rot + (b.rot - a.rot) * u;
+    parts.push(`rotate(${r.toFixed(2)}deg)`);
+  }
+  if (parts.length) node.style.transform = parts.join(' ');
+  if (a.hasOp || b.hasOp) {
+    const op = a.op + (b.op - a.op) * u;
+    node.style.opacity = op.toFixed(3);
+  }
+}
+function tickRafOrbs(now) {
+  RAF_ORB_ID = 0;
+  for (const entry of [...RAF_ORB_ENTRIES]) {
+    if (entry.done) { RAF_ORB_ENTRIES.delete(entry); continue; }
+    if (!entry.node.isConnected) { entry.finish(); continue; }
+    if (entry.t0 === 0) entry.t0 = now;
+    const elapsed = now - entry.t0 - entry.delay;
+    if (elapsed < 0) {
+      applyRafFrame(entry.node, entry.kf[0], entry.kf[0], 0);
+      continue;
+    }
+    if (elapsed >= entry.dur) {
+      entry.finish();
+      continue;
+    }
+    const p = entry.ease(elapsed / entry.dur);
+    const kf = entry.kf;
+    let a = kf[0], b = kf[kf.length - 1];
+    for (let i = 1; i < kf.length; i++) {
+      if (p <= kf[i].offset) { a = kf[i - 1]; b = kf[i]; break; }
+    }
+    const span = b.offset - a.offset;
+    const u = span > 1e-4 ? (p - a.offset) / span : 1;
+    applyRafFrame(entry.node, a, b, Math.max(0, Math.min(1, u)));
+  }
+  if (RAF_ORB_ENTRIES.size) {
+    RAF_ORB_ID = window.requestAnimationFrame(tickRafOrbs);
+  }
+}
+function animateOrbRaf(node, frames, options, cleanup) {
+  const kf = parseOrbKeyframes(frames);
+  if (!kf.length) { cleanup?.(); return null; }
+  const delayMs = Math.max(0, Number(options?.delay) || 0);
+  const durMs = Math.max(1, Number(options?.duration) || 1);
+  const maxMs = delayMs + durMs;
+  // Apply the starting frame synchronously so the tile never flashes at its destination.
+  applyRafFrame(node, kf[0], kf[0], 0);
+  const entry = {
+    node, kf, delay: delayMs, dur: durMs,
+    ease: resolveOrbEasing(options?.easing),
+    t0: 0, done: false, finish: null,
+  };
+  const handle = {
+    playState: 'running',
+    onfinish: null,
+    oncancel: null,
+    cancel() { finish(true); },
+    finish() { finish(false); },
+  };
+  const finish = (cancelled = false) => {
+    if (entry.done) return;
+    entry.done = true;
+    handle.playState = cancelled ? 'idle' : 'finished';
+    RAF_ORB_ENTRIES.delete(entry);
+    ORB_ANIMATIONS.delete(handle);
+    node.style.transform = '';
+    node.style.opacity = '';
+    cleanup?.();
+    handle.onfinish = handle.oncancel = null;
+    if (!ORB_ANIMATIONS.size && ORB_GUARD_TIMER) { clearTimeout(ORB_GUARD_TIMER); ORB_GUARD_TIMER = 0; }
+    syncBoardAnimating();
+  };
+  entry.finish = () => finish(false);
+  finish.startedAt = nowMs();
+  finish.deadline = finish.startedAt + maxMs + 480;
+  ORB_ANIMATIONS.set(handle, finish);
+  RAF_ORB_ENTRIES.add(entry);
+  syncBoardAnimating();
+  if (!RAF_ORB_ID) RAF_ORB_ID = window.requestAnimationFrame(tickRafOrbs);
+  scheduleOrbGuard(maxMs + 600);
+  return handle;
+}
 export function animateOrb(node, frames, options, cleanup) {
-  if (!node || orbReducedMotion() || typeof node.animate !== 'function') { cleanup?.(); return null; }
+  if (!node || orbReducedMotion()) { cleanup?.(); return null; }
+  if (shouldUseRafOrbAnimator()) return animateOrbRaf(node, frames, options, cleanup);
+  if (typeof node.animate !== 'function') {
+    if (!isJsdomEnv() && typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      WAAPI_UNRELIABLE = true;
+      return animateOrbRaf(node, frames, options, cleanup);
+    }
+    cleanup?.();
+    return null;
+  }
   let animation;
   try { animation = node.animate(frames, options); }
-  catch (ignored) { cleanup?.(); return null; }
+  catch (ignored) {
+    if (!isJsdomEnv() && typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      WAAPI_UNRELIABLE = true;
+      return animateOrbRaf(node, frames, options, cleanup);
+    }
+    cleanup?.();
+    return null;
+  }
   const delayMs = Math.max(0, Number(options?.delay) || 0);
   const durMs = Math.max(0, Number(options?.duration) || 0);
   const maxMs = delayMs + durMs;
   let done = false;
-  const finish = () => {
+  const finish = (fromOnFinish = false) => {
     if (done) return;
     done = true;
+    if (fromOnFinish && !isJsdomEnv() && durMs >= 150) {
+      const elapsed = nowMs() - finish.startedAt;
+      if (elapsed >= 0 && elapsed < 35) {
+        if (++WAAPI_FAST_FINISH_STREAK >= 2) WAAPI_UNRELIABLE = true;
+      } else {
+        WAAPI_FAST_FINISH_STREAK = 0;
+      }
+    }
     ORB_ANIMATIONS.delete(animation); cleanup?.();
     animation.onfinish = animation.oncancel = null;
     try { animation.cancel(); } catch (ignored) {} // no retained fill/opacity/transform on a surviving orb
@@ -643,7 +808,8 @@ export function animateOrb(node, frames, options, cleanup) {
   finish.deadline = finish.startedAt + maxMs + 240;
   ORB_ANIMATIONS.set(animation, finish);
   syncBoardAnimating();
-  animation.onfinish = animation.oncancel = finish;
+  animation.onfinish = () => finish(true);
+  animation.oncancel = () => finish(false);
   // Single coalesced safety timer in case Android WebView drops WAAPI onfinish.
   scheduleOrbGuard(maxMs + 420);
   return animation;
@@ -1477,6 +1643,8 @@ export function drawOrbBurstFx(ctx, fx, t) {
 }
 export function finishOrbAnimations() {
   for (const finish of [...ORB_ANIMATIONS.values()]) finish();
+  if (RAF_ORB_ID) { window.cancelAnimationFrame?.(RAF_ORB_ID); RAF_ORB_ID = 0; }
+  RAF_ORB_ENTRIES.clear();
   clearBoardFxCanvas();
   clearFreshCells();
   LAST_BOARD_ANIM_END = 0; LAST_BURST_END = 0;
@@ -1608,7 +1776,7 @@ export function burstOrb(view, rect, boardRect, delay = 0, duration = 240, opts 
   view.motion?.cancel();
   view.node.classList.remove('primed');
   view.node.style.removeProperty('--prime-delay');
-  if (!rect?.width || orbReducedMotion() || typeof view.node.animate !== 'function') { view.node.remove(); return; }
+  if (!rect?.width || orbReducedMotion() || !canAnimateOrbs(view.node)) { view.node.remove(); return; }
   const board = el('board'), layer = ensureBoardFx();
   if (!board || !layer) { view.node.remove(); return; }
   const type = view.node.dataset.type || '';
@@ -1864,7 +2032,7 @@ export function renderBoard(chainOrder = []) {
   const chainIntensity = ordered.length >= 8 ? 1.38 : ordered.length >= 5 ? 1.2 : 1.04;
   const dense = removed.length >= 12;
   let animEndMs = 0, burstEndMs = 0;
-  const canAnimate = previous.size > 0 && !reducedMotion && typeof board.animate === 'function';
+  const canAnimate = previous.size > 0 && !reducedMotion && canAnimateOrbs(board);
   if (canAnimate && ordered.length >= 2 && ensureBoardFxCanvas(boardRect)) {
     const detSegs = [];
     let detTotal = 0;
