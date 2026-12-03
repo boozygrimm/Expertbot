@@ -7470,11 +7470,8 @@ html.mobile-webview[data-raid-perf="lite"] .raid-orb {
 .garage-comms-text {
   display: block;
   font-size: 12px;
-  line-height: 1.32;
-  height: calc(1.32em * 3);
-  min-height: calc(1.32em * 3);
-  max-height: calc(1.32em * 3);
-  overflow: hidden;
+  line-height: 1.36;
+  min-height: calc(1.36em * 4);
   color: #e8f1eb;
   white-space: normal;
   word-break: break-word;
@@ -7849,10 +7846,8 @@ html.mobile-webview[data-raid-perf="lite"] .raid-orb {
   .class-picker:not(.region-mode-open) .garage-comms-avatar { width: 24px; height: 24px; }
   .class-picker:not(.region-mode-open) .garage-comms-text {
     font-size: 11px;
-    line-height: 1.26;
-    height: calc(1.26em * 3);
-    min-height: calc(1.26em * 3);
-    max-height: calc(1.26em * 3);
+    line-height: 1.34;
+    min-height: calc(1.34em * 4);
   }
 }
 

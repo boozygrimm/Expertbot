@@ -6149,7 +6149,8 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.match(js, /export function areFortunesAvailable\(/, 'fortunes availability gated on event completion or off-season');
   const storyJs = readFileSync(new URL('./src/story_lore.js', import.meta.url), 'utf8');
   assert.match(storyJs, /const delayMs = 32000 \+ Math\.floor\(Math\.random\(\) \* 12000\);/, 'garage comms cycle calmly every 32-44s');
-  assert.match(css, /\.garage-comms-text\s*\{[^}]*height:\s*calc\(1\.32em \* 3\);/, 'garage comms text locks fixed 3-line height so layout never jumps');
+  assert.match(css, /\.garage-comms-text\s*\{[^}]*min-height:\s*calc\(1\.36em \* 4\);/, 'garage comms text reserves 4 full lines without clipping or vertical jumps');
+  assert.doesNotMatch(css, /\.garage-comms-text\s*\{[^}]*overflow:\s*hidden/, 'garage comms text never clips wrapped lines or emoji glyphs');
 
   const enBlock = js.slice(js.indexOf('export const SEASONAL_EN = {'), js.indexOf('function sDict()'));
   assert.doesNotMatch(enBlock, /[А-Яа-яЁё]/, 'SEASONAL_EN dictionary has no Cyrillic');
