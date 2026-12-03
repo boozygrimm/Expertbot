@@ -5988,6 +5988,9 @@ test('story & lore system (#82): RU and EN catalogs cover intro, 10 dossiers, 8 
   assert.equal(Object.keys(en.regionRemarks).length, 4, 'all 4 planes have remarks');
   assert.equal(Object.keys(en.dossiers).length, 10, 'all 10 pilots have dossiers');
   assert.equal(en.chronicle.length, 9, '9 progressive chronicle chapters including Hold My Beer club');
+  assert.deepEqual(en.chronicle.map(c => c.num), ['01', '02', '03', '04', '05', '06', '07', '08', '09'], 'chronicle numbered sequentially 01..09');
+  assert.equal(en.chronicle[3].id, 'c09_beer', 'Hold My Beer sits right after first live raid (#04), not after full roster');
+  assert.equal(en.chronicle[8].id, 'c08_full_roster', 'Full Roster closes Act I as final entry #09');
   assert.ok(en.dedBanter.length >= 65, 'rich pool of random Old Man banter including Beer Challenges');
   assert.equal(Object.keys(en.pilotBanter).length, 9, 'all 9 unlockable pilots have garage banter');
   for (const [cid, lines] of Object.entries(en.pilotBanter)) {
