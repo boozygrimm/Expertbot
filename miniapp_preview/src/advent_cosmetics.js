@@ -178,8 +178,8 @@ export const ADVENT_RU = Object.freeze({
   winterMusicWardrobeHint: 'Делает зимнюю тему основной музыкой в Гараже и в бою.',
   winterMusicToastOn: '🎵 Зимняя тема установлена как основная музыка!',
   winterMusicToastOff: '🎵 Возвращена стандартная музыка RAID',
-  newYearMusicBtnLabel: 'Новогодние колокольчики (музыка ёлки)',
-  newYearMusicWardrobeHint: 'Включает праздничный трек с колокольчиками в Гараже и в бою.',
+  newYearMusicBtnLabel: 'Мелодия «Колокольчики»',
+  newYearMusicWardrobeHint: 'Новогодняя тема (Гараж и бой)',
   newYearMusicToastOn: '🔔 Включена новогодняя музыка с колокольчиками!',
   newYearMusicToastOff: '🎵 Возвращена стандартная музыка RAID',
   wardrobeRibbonSection: 'Энергетическая дуга цепочки',
@@ -1377,12 +1377,9 @@ function renderWardrobeTab(body) {
     const nyCard = document.createElement('div');
     nyCard.className = 'wardrobe-snow-card';
     nyCard.innerHTML = `
-      <label class="wardrobe-toggle-row">
-        <input type="checkbox" id="wardrobe-newyear-music-toggle" ${newYearActive ? 'checked' : ''}>
-        <div>
-          <strong>🔔 ${escapeHtml(dict.newYearMusicBtnLabel)}</strong>
-          <small>${escapeHtml(dict.newYearMusicWardrobeHint)}</small>
-        </div>
+      <label class="settings-row tree-switch-row">
+        <span>🔔 ${escapeHtml(dict.newYearMusicBtnLabel)}<small>${escapeHtml(dict.newYearMusicWardrobeHint)}</small></span>
+        <input type="checkbox" id="wardrobe-newyear-music-toggle" role="switch" ${newYearActive ? 'checked' : ''}>
       </label>
     `;
     nyCard.querySelector('#wardrobe-newyear-music-toggle')?.addEventListener('change', e => {

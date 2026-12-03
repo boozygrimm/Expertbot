@@ -6143,6 +6143,8 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   const cssBlock = css.slice(css.indexOf('/* #99: Seasonal hangar tree installation'), css.indexOf('/* --- #87: Vivid tiles mode'));
   assert.ok(cssBlock.length > 500, 'seasonal CSS section exists before #87 block');
   assert.doesNotMatch(cssBlock, /backdrop-filter:|drop-shadow|\bfilter:/, 'seasonal tree CSS stays 60fps-safe without CSS filters');
+  assert.match(cssBlock, /\.tree-viewer-scene\s*\{[^}]*flex:\s*0\s+0\s+auto;[^}]*aspect-ratio:\s*768\s*\/\s*1376;/, 'tree preview keeps full 768/1376 portrait without flex-shrinking');
+  assert.match(js, /id="seasonal-newyear-music-toggle"\s+role="switch"/, 'New Year melody uses native pill switch toggle');
 });
 
 
