@@ -183,7 +183,8 @@ def main():
     ornament_urls = {oid: _asset_url(f'assets/ornaments/{oid}.webp', build_id) for oid in ORNAMENT_IDS}
     art_js = ('window.RAID_MONSTER_CATALOG = ' + json.dumps(catalog, separators=(',', ':')) + ';\n'
               + 'window.RAID_MONSTER_ART = ' + json.dumps(monster_urls, separators=(',', ':')) + ';\n'
-              + 'window.RAID_ORNAMENT_ART = ' + json.dumps(ornament_urls, separators=(',', ':')) + ';\n')
+              + 'window.RAID_ORNAMENT_ART = ' + json.dumps(ornament_urls, separators=(',', ':')) + ';\n'
+              + 'window.RAID_GARAGE_TREE_ART = ' + json.dumps(_asset_url(GARAGE_TREE_BACKGROUND, build_id)) + ';\n')
     # Explicit visual-test switch: preview with every mech at least level 5 to inspect
     # the pilot carousel. It is inert unless ?pilot-demo=1 is requested.
     pilot_demo = """(function(){

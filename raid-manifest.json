@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "b1b978382af5",
+  "build_id": "778f4c48f8e0",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "9083531719ef45f59f63763e57c1bc9efc9d1ac433cf4825952dbbfa7298a153",
-    "size": 1899866
+    "sha256": "0e3f346e3a40119b238cf8fd2a4d85a88ef0b801ca32763feaada43d727d4d20",
+    "size": 1901635
   },
   "files": [
     {
@@ -875,103 +875,103 @@
     },
     {
       "path": "miniapp_preview/assets/ornaments/air_chime.webp",
-      "sha256": "22a83630f450e80dc122f7357102b6800695853c73d6eafab6c8b968d7aedaeb",
-      "size": 8160
+      "sha256": "8131eec232e0adab1ce2933c7c8b92c66d32f4aa5a503c38775d2cbaabbf8f9a",
+      "size": 8718
     },
     {
       "path": "miniapp_preview/assets/ornaments/air_crystal.webp",
-      "sha256": "a6b46b07c2a8d408e2f937ecb02ced5545487092d114652bc972cadc825ee3a8",
-      "size": 7948
+      "sha256": "cb3b317fc5bd061e4ab2c6c1654b59f4e7dbc1bbfc1d78a4acfe981e69217da4",
+      "size": 8404
     },
     {
       "path": "miniapp_preview/assets/ornaments/air_feather.webp",
-      "sha256": "6e52579e27da7acb485155d6ea8dcd1f7491dbbcdf13b670c43be279bfc37a3d",
-      "size": 9098
+      "sha256": "482279ab4b6afbe515192be492d52c521a4ef5e11be1d674f43e3073b5aae783",
+      "size": 9748
     },
     {
       "path": "miniapp_preview/assets/ornaments/air_icicle.webp",
-      "sha256": "a5e61612e27babfa7b96e7230d73525b92ed09437af163ee1312e89afa992b7e",
-      "size": 4948
+      "sha256": "e2e19a6af3a4257a7cac860ffacf5bb78efbd6abf9d08fd397df9e3a94308fe4",
+      "size": 5318
     },
     {
       "path": "miniapp_preview/assets/ornaments/air_spark.webp",
-      "sha256": "88ca28e9129ad356f3fa8ef792fa1a6c2abb32dd2f30f7625570aea8100c3bb6",
-      "size": 9344
+      "sha256": "60159a8d68736702b53dcae7c2e0feecb9f69ae279b0bb2f9c6d61c20c28903e",
+      "size": 9788
     },
     {
       "path": "miniapp_preview/assets/ornaments/earth_acorn.webp",
-      "sha256": "73f526dcea64c31e66e258cc7fba79d077217136d3b96c65f0141552738654c4",
-      "size": 7524
+      "sha256": "e50b218fc80b3f6fc72d4330d1108713c10a591b9774b9985971a954ec3697f0",
+      "size": 8012
     },
     {
       "path": "miniapp_preview/assets/ornaments/earth_cone.webp",
-      "sha256": "d6e1e2fab1f7bd9de9388094cf2120db0ce0e2c4c6e74f9867597f557d83d414",
-      "size": 7998
+      "sha256": "72d4783ab9c30ce805589bff242acac2f2fb37b9daffb54d3d89ca3046fbb9d9",
+      "size": 8540
     },
     {
       "path": "miniapp_preview/assets/ornaments/earth_lantern.webp",
-      "sha256": "bff165e0edcddcdeebe8c0bdc20b2738d73da47cf2ff75e8499d11594d84c4ce",
-      "size": 5246
+      "sha256": "80779d624151649df7e44861e5d603fa143b37a41aa65fb66e0fe6eb4ec834af",
+      "size": 5640
     },
     {
       "path": "miniapp_preview/assets/ornaments/earth_leaf.webp",
-      "sha256": "af43b5bbb979ee0f6fca2fb29d5aea8713ef523a497b3d07e520d82875fae229",
-      "size": 7226
+      "sha256": "58679d09a90ddb69b791494a362d943f60bbdfa6be4b66d821a4cc1e50645ae5",
+      "size": 7612
     },
     {
       "path": "miniapp_preview/assets/ornaments/earth_owl.webp",
-      "sha256": "af147b87158799f9abb8dc153473461d397a4fe30506803ecc42df8b9b8b081f",
-      "size": 9750
+      "sha256": "6af1e4fbc923aadd57fe35efe92802608897449ac81b323b4870882385c13f5f",
+      "size": 10490
     },
     {
       "path": "miniapp_preview/assets/ornaments/fire_anvil.webp",
-      "sha256": "ddb39ee0301e3d8a3c6d761a6cdf6059bf1fba4c8c808ae810a61d3ccf6b58b1",
-      "size": 11216
+      "sha256": "afad6acaed43a33e0ddbd2e1306d6f3ea18ef21e8f3d4372ac5581142b94dd90",
+      "size": 11842
     },
     {
       "path": "miniapp_preview/assets/ornaments/fire_ember.webp",
-      "sha256": "c586d45009a59586c90bf36fe493a58ab38ea3d2213183d6c688df0983ff40ec",
-      "size": 9272
+      "sha256": "a983f4c71400ec2ab3eaa03826645013240d2165344fd5645b555ea90fd2ed0b",
+      "size": 9802
     },
     {
       "path": "miniapp_preview/assets/ornaments/fire_heart.webp",
-      "sha256": "32663670aa0d66ee4072bc44b8889c5ea85432e77a5bc94104b88b00b1081bb9",
-      "size": 10104
+      "sha256": "cfa76857775c0da01f1f41e2828547a6b1d72e18c87c2e7329997aaca96e1313",
+      "size": 10670
     },
     {
       "path": "miniapp_preview/assets/ornaments/fire_lantern.webp",
-      "sha256": "9ad513223997000b1c70179ee724efa7dd58e1faabeb0dc62d38f415c625ae9b",
-      "size": 5716
+      "sha256": "c2197265f0c7a3c750a8a7444fc6b10ef7cd975d1480b1f9851c90668ad3f92a",
+      "size": 6178
     },
     {
       "path": "miniapp_preview/assets/ornaments/fire_orb.webp",
-      "sha256": "7038304642502098865eb7ca15a49f9dcd39f7d434e7fd735a918c794da524c1",
-      "size": 9604
+      "sha256": "a04cc89e7c8476b4fbc6651622a453cec954fd0517f6409003e16714af77b767",
+      "size": 10282
     },
     {
       "path": "miniapp_preview/assets/ornaments/water_angler.webp",
-      "sha256": "720183a854c9ce8fe047c185a3e07080e50612de4bfa50e0c88bd15db46637f7",
-      "size": 10480
+      "sha256": "ba6f3bfaaa83181d89de41de63ca3b9e6370fad6700ba898f0accd626d2cf836",
+      "size": 11262
     },
     {
       "path": "miniapp_preview/assets/ornaments/water_coral.webp",
-      "sha256": "d11e2a6ac62fd61a80bfec4da1a7837312f08a89987567a28a943d066a570498",
-      "size": 9404
+      "sha256": "d2efe1a239990ed9d3b97e622e367c7b9396a808e9e2bf971f855d30d86208f8",
+      "size": 9866
     },
     {
       "path": "miniapp_preview/assets/ornaments/water_pearl.webp",
-      "sha256": "473897b31c2e559b7d6d6ad18bdd43adb950a1249d050bf308cb26e20d095b6a",
-      "size": 9052
+      "sha256": "40cbbb6ca11f23c3a93e736214dd4831ad52d59b1cc117d06d9e14eef659347a",
+      "size": 9668
     },
     {
       "path": "miniapp_preview/assets/ornaments/water_shell.webp",
-      "sha256": "9acd307ce1653de5138d769b5887740bc51a1d026e321d1b5a28fbc0b1dc4525",
-      "size": 9372
+      "sha256": "10da26f482e9bc937f562f6ec6c6645c941c3d8d93714adbfab8162cc6e4585b",
+      "size": 9882
     },
     {
       "path": "miniapp_preview/assets/ornaments/water_star.webp",
-      "sha256": "aa63b2d9dd188f309f26be0d5b15db7fdee1e998b2ddb8aed83392e3ad721b3e",
-      "size": 10166
+      "sha256": "9ee1f2ea9617b116b426c0d013bc13eb8817351be1ce18729b5510237513533c",
+      "size": 10464
     },
     {
       "path": "miniapp_preview/assets/pilot_accept_button.webp",
