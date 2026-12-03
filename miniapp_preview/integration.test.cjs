@@ -6236,23 +6236,25 @@ test('magitech story #82: intro briefing, garage comms banter, stasis capsule un
     assert.ok(doc.querySelector('.story-chronicle-item[data-chronicle-id="c08_full_roster"].is-locked'));
     assert.ok(doc.querySelector('.story-chronicle-item[data-chronicle-id="c09_beer"]'));
     doc.querySelector('#story-tab-dossiers').click();
+    assert.ok(doc.querySelector('.story-dossier-stack'), 'dossiers render as an overlapping filing-cabinet stack');
     assert.equal(doc.querySelectorAll('.story-dossier-card').length, 10, 'filing-cabinet lists all 10 pilots');
+    assert.equal(doc.querySelector('.story-dossier-chev'), null, 'filing-cabinet tabs have no clutter arrows');
     const dedDossier = doc.querySelector('.story-dossier-card[data-dossier-id="adventurer"].is-open');
     assert.ok(dedDossier, 'unlocked pilot dossier card is in the filing-cabinet index');
     assert.ok(doc.querySelector('.story-dossier-card[data-dossier-id="barbarian"].is-locked'));
-    // Pull a dossier card out of the filing cabinet for full readability
+    // Pull a dossier card out of the filing cabinet for full readability (no arrows)
     dedDossier.click();
     const sheet = doc.querySelector('.story-dossier-sheet[data-dossier-id="adventurer"].is-open');
     assert.ok(sheet, 'clicking a card pulls out a full-readability dossier sheet');
+    assert.equal(doc.querySelector('#story-dossier-prev'), null, 'pulled sheet omits prev/next arrows');
+    assert.equal(doc.querySelector('#story-dossier-next'), null, 'pulled sheet omits prev/next arrows');
     assert.ok(sheet.querySelector('.story-dossier-bio')?.textContent.length > 20, 'pulled dossier renders full bio');
     assert.ok(sheet.querySelector('.story-dossier-ded'), 'pulled dossier includes Old Man reply');
     assert.ok(sheet.querySelector('.story-dossier-meta'), 'pulled dossier includes live combat stats');
     assert.equal(sheet.querySelectorAll('.story-sheet-stat').length, 3, 'pulled dossier shows 3-column combat stats');
-    // Step to next dossier and back to the filing-cabinet index
-    doc.querySelector('#story-dossier-next').click();
-    assert.ok(doc.querySelector('.story-dossier-sheet[data-dossier-id="barbarian"].is-locked'), 'pager steps to next pilot dossier');
+    // Return the pulled card back into the filing-cabinet drawer
     doc.querySelector('#story-dossier-back').click();
-    assert.equal(doc.querySelectorAll('.story-dossier-card').length, 10, 'back button returns to filing-cabinet index');
+    assert.equal(doc.querySelectorAll('.story-dossier-card').length, 10, 'back button returns to filing-cabinet stack');
     doc.querySelector('#story-journal-close').click();
     assert.ok(!doc.querySelector('#story-journal-modal.show'));
 

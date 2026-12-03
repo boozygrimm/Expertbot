@@ -996,50 +996,25 @@ export function renderStoryJournal() {
       sheet.className = `story-dossier-sheet${unlocked ? ' is-open' : ' is-locked'}`;
       sheet.dataset.dossierId = cls.id;
 
-      // Top bar: Back to index + prev/next dossier switcher
+      // Top bar: file tag + return card to filing drawer (no arrows)
       const nav = document.createElement('div');
       nav.className = 'story-sheet-nav';
+
+      const fileTag = document.createElement('span');
+      fileTag.className = 'story-sheet-file-tag';
+      fileTag.textContent = tx('ДЕЛО №{num}', 'storyDossierFileNo', { num: String(activeIdx + 1).padStart(2, '0') });
+      nav.appendChild(fileTag);
 
       const backBtn = document.createElement('button');
       backBtn.type = 'button';
       backBtn.className = 'story-sheet-back';
       backBtn.id = 'story-dossier-back';
-      backBtn.textContent = tx('← К картотеке', 'storyDossierBack');
+      backBtn.textContent = tx('↓ В картотеку', 'storyDossierBack');
       backBtn.addEventListener('click', () => {
         activeDossierId = null;
         renderStoryJournal();
       });
       nav.appendChild(backBtn);
-
-      const pager = document.createElement('div');
-      pager.className = 'story-sheet-pager';
-      const prevBtn = document.createElement('button');
-      prevBtn.type = 'button';
-      prevBtn.className = 'story-sheet-step';
-      prevBtn.id = 'story-dossier-prev';
-      prevBtn.setAttribute('aria-label', tx('Предыдущее досье', 'storyDossierPrevAria'));
-      prevBtn.textContent = '‹';
-      prevBtn.addEventListener('click', () => {
-        const nextIdx = (activeIdx - 1 + CLASSES.length) % CLASSES.length;
-        activeDossierId = CLASSES[nextIdx].id;
-        renderStoryJournal();
-      });
-      const counter = document.createElement('span');
-      counter.className = 'story-sheet-counter';
-      counter.textContent = `${activeIdx + 1} / ${CLASSES.length}`;
-      const nextBtn = document.createElement('button');
-      nextBtn.type = 'button';
-      nextBtn.className = 'story-sheet-step';
-      nextBtn.id = 'story-dossier-next';
-      nextBtn.setAttribute('aria-label', tx('Следующее досье', 'storyDossierNextAria'));
-      nextBtn.textContent = '›';
-      nextBtn.addEventListener('click', () => {
-        const nextIdx = (activeIdx + 1) % CLASSES.length;
-        activeDossierId = CLASSES[nextIdx].id;
-        renderStoryJournal();
-      });
-      pager.append(prevBtn, counter, nextBtn);
-      nav.appendChild(pager);
       sheet.appendChild(nav);
 
       // Hero header with large pilot portrait (with Santa hat!) + mech portrait
@@ -1193,7 +1168,9 @@ export function renderStoryJournal() {
       body.appendChild(sheet);
       body.scrollTop = 0;
     } else {
-      // Filing-cabinet index list (non-shrinking cards; tap any card to pull it out!)
+      // Overlapping filing-cabinet stack (tap any card tab to pull the whole dossier out!)
+      const stack = document.createElement('div');
+      stack.className = 'story-dossier-stack';
       for (const cls of CLASSES) {
         const unlocked = isClassUnlocked(cls.id);
         const dossier = pack.dossiers?.[cls.id] || STORY_RU.dossiers[cls.id];
@@ -1263,18 +1240,13 @@ export function renderStoryJournal() {
         head.appendChild(pills);
         card.appendChild(head);
 
-        const chev = document.createElement('span');
-        chev.className = 'story-dossier-chev';
-        chev.setAttribute('aria-hidden', 'true');
-        chev.textContent = '›';
-        card.appendChild(chev);
-
         card.addEventListener('click', () => {
           activeDossierId = cls.id;
           renderStoryJournal();
         });
-        body.appendChild(card);
+        stack.appendChild(card);
       }
+      body.appendChild(stack);
     }
   }
 }
