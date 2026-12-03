@@ -903,7 +903,7 @@ export const LOCALE_EN = {
     profileSwitched: 'Telegram account changed or unavailable. Saving stopped: close and reopen the Mini App under your account.',
     profileNotReady: 'Telegram profile missing or game started before load. Reopen the Mini App so your progress stays safe; this run is not saved.',
     profileCloudConnected: 'Telegram profile {id} · cloud sync connected.',
-    motionReducedNote: 'System "Reduce Motion" is enabled on this device: animations stay off regardless of the switch.',
+    motionReducedNote: 'System "Reduce Motion" (or battery saver) is enabled on this device: animations stay off regardless of the switch. Turn off "Remove animations" / battery saver in phone settings.',
     visualReadFail: 'Could not read display settings for this profile. Using defaults; raid save is untouched.',
     visualSaveFail: 'Could not save display settings for this profile. Choice applies to this window only; progress is untouched.',
 
