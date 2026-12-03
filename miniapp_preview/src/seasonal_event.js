@@ -1151,11 +1151,19 @@ function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
     <radialGradient id="${uid}-bulb-copper"><stop offset="0%" stop-color="#fff8ee" stop-opacity="0.96"/><stop offset="30%" stop-color="#ffb380" stop-opacity="0.60"/><stop offset="68%" stop-color="#f28c52" stop-opacity="0.18"/><stop offset="100%" stop-color="#f28c52" stop-opacity="0"/></radialGradient>
   </defs>`;
 
+  // Keep animated SVG compositor layers capped at 2 global twinkle buckets across
+  // ALL 6 zones combined (instead of 36+ per-zone animated layers that exhaust
+  // Android/Telegram WebView GPU tile memory and drop backdrop tiles).
+  const inView = pt => !interactive || (pt.x >= 21 && pt.x <= 79 && pt.y >= 8 && pt.y <= 87);
+  const twinkleBuckets = ['', ''];
+  let anyZoneLit = false;
+
   // Hangar-wide progressive fine fairy lights hugging the painted railings, cables, moldings & stone arches
   const hangarZonesHtml = HANGAR_GARLAND_ZONES.filter(z => z.strands.length > 0).map((zone, zIdx) => {
     const zs = statusById[zone.id];
+    if (zs.lit) anyZoneLit = true;
     const order = buildZoneIgnitionOrder(zone);
-    const buckets = ['', '', '', '', '', ''];
+    let steadyHtml = '';
     let unlitHtml = '';
     const haloR = zs.lit ? 0.86 : 0.72;
     const coreR = zs.lit ? 0.22 : 0.19;
@@ -1166,39 +1174,45 @@ function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
         const pt = pts[pIdx];
         const rank = order.get(`${sIdx}:${pIdx}`) ?? bulbCounter;
         bulbCounter += 1;
+        if (!inView(pt)) continue;
         if (rank < zs.litBulbs) {
-          const phase = (zIdx * 2 + sIdx * 3 + pIdx * 5) % 6;
-          buckets[phase] += `<circle cx="${pt.x}" cy="${pt.y}" r="${haloR}" fill="url(#${uid}-bulb-${pt.g || 'warm'})"/>`
+          const bulb = `<circle cx="${pt.x}" cy="${pt.y}" r="${haloR}" fill="url(#${uid}-bulb-${pt.g || 'warm'})"/>`
             + `<circle cx="${pt.x}" cy="${pt.y}" r="${coreR}" fill="${pt.c}"/>`;
+          const slot = (zIdx * 2 + sIdx * 3 + pIdx * 5) % 3;
+          if (slot === 0) steadyHtml += bulb;
+          else twinkleBuckets[slot - 1] += bulb;
         } else {
           unlitHtml += `<circle cx="${pt.x}" cy="${pt.y}" r="0.14"/>`;
         }
       }
     }
     const unlitGroup = unlitHtml ? `<g class="garland-unlit">${unlitHtml}</g>` : '';
-    return `<g class="hangar-garland-zone${zs.lit ? ' is-lit' : ''}" data-garland-zone="${zone.id}">${unlitGroup}${renderFairyBuckets(buckets, zs.lit)}</g>`;
+    return `<g class="hangar-garland-zone${zs.lit ? ' is-lit' : ''}" data-garland-zone="${zone.id}">${unlitGroup}${steadyHtml}</g>`;
   }).join('');
 
   // Pine tree spiral fairy lights tracing the 7 real bronze cables (base gentle glints + progressive supercharge)
   const spiralStatus = statusById.tree_spiral;
-  const treeLitBuckets = ['', '', '', '', '', ''];
-  const treeDimBuckets = ['', '', '', '', '', ''];
+  if (spiralStatus.lit) anyZoneLit = true;
+  let treeSteadyHtml = '';
   const treeHaloR = spiralStatus.lit ? 0.84 : 0.72;
   const treeCoreR = spiralStatus.lit ? 0.22 : 0.19;
   for (let i = 0; i < TREE_GARLAND_LIGHTS.length; i++) {
     const pt = TREE_GARLAND_LIGHTS[i];
-    const phase = (i * 5) % 6;
+    if (!inView(pt)) continue;
+    const slot = (i * 5) % 3;
     if (i < spiralStatus.litBulbs) {
-      treeLitBuckets[phase] += `<circle cx="${pt.x}" cy="${pt.y}" r="${treeHaloR}" fill="url(#${uid}-bulb-${pt.g || 'warm'})"/>`
+      const bulb = `<circle cx="${pt.x}" cy="${pt.y}" r="${treeHaloR}" fill="url(#${uid}-bulb-${pt.g || 'warm'})"/>`
         + `<circle cx="${pt.x}" cy="${pt.y}" r="${treeCoreR}" fill="${pt.c}"/>`;
+      if (slot === 0) treeSteadyHtml += bulb;
+      else twinkleBuckets[slot - 1] += bulb;
     } else {
-      treeDimBuckets[phase] += `<circle cx="${pt.x}" cy="${pt.y}" r="0.24" fill="${pt.c}"/>`;
+      const dim = `<circle cx="${pt.x}" cy="${pt.y}" r="0.24" fill="${pt.c}"/>`;
+      if (slot === 0) treeSteadyHtml += dim;
+      else twinkleBuckets[slot - 1] += dim;
     }
   }
-  const lightsHtml = `<g class="hangar-garland-zone${spiralStatus.lit ? ' is-lit' : ''}" data-garland-zone="tree_spiral">`
-    + renderFairyBuckets(treeDimBuckets, false)
-    + renderFairyBuckets(treeLitBuckets, spiralStatus.lit)
-    + `</g>`;
+  const lightsHtml = `<g class="hangar-garland-zone${spiralStatus.lit ? ' is-lit' : ''}" data-garland-zone="tree_spiral">${treeSteadyHtml}</g>`
+    + renderFairyBuckets(twinkleBuckets, anyZoneLit);
 
   const baseSz = interactive ? 8.8 : 7.8;
   const ornamentsHtml = TREE_ORNAMENTS.filter(o => owned.has(o.id)).map((o, i) => {
@@ -1458,11 +1472,7 @@ function renderTreeViewerTab(body, st, ev, dict) {
 
   const stage = document.createElement('div');
   stage.className = 'tree-viewer-scene';
-  // Render the 768x1376 tree backdrop as a standalone GPU-composited HTML <img>
-  // behind the transparent SVG overlay so Android WebView reuses the already-decoded
-  // garage bitmap immediately instead of software-tiling an SVG <image> under animated lights.
-  stage.innerHTML = `<img class="tree-bg-art" src="${esc(garageTreeArtUrl())}" alt="" decoding="sync" fetchpriority="high">`
-    + buildTreeSvgMarkup(ev, { interactive: true, selectedId: selectedOrn?.id || '' });
+  stage.innerHTML = buildTreeSvgMarkup(ev, { interactive: true, selectedId: selectedOrn?.id || '' });
   stage.querySelectorAll('[data-ornament-id]').forEach(node => {
     node.addEventListener('click', () => {
       _selectedOrnamentId = node.dataset.ornamentId || '';
