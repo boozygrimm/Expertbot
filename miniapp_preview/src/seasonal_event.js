@@ -85,12 +85,178 @@ function garageTreeArtUrl() {
 
 // Garland lights spiralling along the bronze magitech cables of mech_garage_tree_bg.webp.
 export const TREE_GARLAND_LIGHTS = [
-  { x: 48.5, y: 20.5, c: '#ffe082' }, { x: 52.0, y: 23.5, c: '#6ee7ff' },
-  { x: 46.0, y: 29.0, c: '#ff8a80' }, { x: 50.5, y: 31.5, c: '#ffe082' }, { x: 54.5, y: 34.0, c: '#69f0ae' },
-  { x: 43.5, y: 38.5, c: '#6ee7ff' }, { x: 48.5, y: 40.5, c: '#ff8a80' }, { x: 54.0, y: 42.5, c: '#ffe082' },
-  { x: 40.5, y: 48.0, c: '#b388ff' }, { x: 46.5, y: 50.0, c: '#6ee7ff' }, { x: 53.0, y: 51.5, c: '#ff8a80' }, { x: 58.0, y: 53.0, c: '#ffe082' },
-  { x: 38.5, y: 58.0, c: '#69f0ae' }, { x: 45.5, y: 60.0, c: '#ffe082' }, { x: 52.5, y: 61.5, c: '#6ee7ff' }, { x: 59.5, y: 63.0, c: '#ff8a80' },
-  { x: 36.5, y: 69.0, c: '#ffe082' }, { x: 44.5, y: 71.0, c: '#b388ff' }, { x: 52.5, y: 72.5, c: '#69f0ae' }, { x: 61.5, y: 73.5, c: '#6ee7ff' },
+  { x: 48.5, y: 20.5, c: '#ffe082', g: 'gold' },   { x: 52.0, y: 23.5, c: '#6ee7ff', g: 'cyan' },
+  { x: 46.0, y: 29.0, c: '#ff8a80', g: 'coral' },  { x: 50.5, y: 31.5, c: '#ffe082', g: 'gold' },  { x: 54.5, y: 34.0, c: '#69f0ae', g: 'mint' },
+  { x: 43.5, y: 38.5, c: '#6ee7ff', g: 'cyan' },   { x: 48.5, y: 40.5, c: '#ff8a80', g: 'coral' }, { x: 54.0, y: 42.5, c: '#ffe082', g: 'gold' },
+  { x: 40.5, y: 48.0, c: '#b388ff', g: 'violet' }, { x: 46.5, y: 50.0, c: '#6ee7ff', g: 'cyan' },  { x: 53.0, y: 51.5, c: '#ff8a80', g: 'coral' }, { x: 58.0, y: 53.0, c: '#ffe082', g: 'gold' },
+  { x: 38.5, y: 58.0, c: '#69f0ae', g: 'mint' },   { x: 45.5, y: 60.0, c: '#ffe082', g: 'gold' },  { x: 52.5, y: 61.5, c: '#6ee7ff', g: 'cyan' },  { x: 59.5, y: 63.0, c: '#ff8a80', g: 'coral' },
+  { x: 36.5, y: 69.0, c: '#ffe082', g: 'gold' },   { x: 44.5, y: 71.0, c: '#b388ff', g: 'violet' },{ x: 52.5, y: 72.5, c: '#69f0ae', g: 'mint' },  { x: 61.5, y: 73.5, c: '#6ee7ff', g: 'cyan' },
+];
+
+// Progressive hangar-wide garland zones tied to combat mastery quests (no day-lock; bulbs ignite smoothly as progress grows).
+export const HANGAR_GARLAND_ZONES = [
+  {
+    id: 'tree_spiral',
+    icon: '🎄',
+    check: ev => (ev?.stats?.maxChain || 0) >= 6 || (ev?.items?.length || 0) >= 8,
+    progress: ev => {
+      const c = Math.min(6, ev?.stats?.maxChain || 0);
+      return (ev?.items?.length || 0) >= 8 ? [6, 6] : [c, 6];
+    },
+    strands: [],
+  },
+  {
+    id: 'lower_catwalks',
+    icon: '🌉',
+    check: ev => (ev?.stats?.maxChain || 0) >= 8,
+    progress: ev => [Math.min(8, ev?.stats?.maxChain || 0), 8],
+    strands: [
+      [
+        { x: 23.2, y: 54.0, c: '#ffd54f', g: 'gold' },
+        { x: 26.6, y: 54.2, c: '#6ee7ff', g: 'cyan' },
+        { x: 30.0, y: 56.6, c: '#ff8a80', g: 'coral' },
+        { x: 33.4, y: 59.3, c: '#69f0ae', g: 'mint' },
+        { x: 36.8, y: 61.8, c: '#ffe082', g: 'gold' },
+      ],
+      [
+        { x: 76.8, y: 53.6, c: '#ffd54f', g: 'gold' },
+        { x: 74.0, y: 54.6, c: '#6ee7ff', g: 'cyan' },
+        { x: 71.0, y: 57.1, c: '#ff8a80', g: 'coral' },
+        { x: 67.8, y: 59.9, c: '#69f0ae', g: 'mint' },
+        { x: 64.6, y: 62.6, c: '#ffe082', g: 'gold' },
+      ],
+      [
+        { x: 40.5, y: 84.6, c: '#ffd54f', g: 'gold' },
+        { x: 44.3, y: 85.1, c: '#6ee7ff', g: 'cyan' },
+        { x: 48.1, y: 85.3, c: '#ff8a80', g: 'coral' },
+        { x: 51.9, y: 85.3, c: '#69f0ae', g: 'mint' },
+        { x: 55.7, y: 85.1, c: '#ffe082', g: 'gold' },
+        { x: 59.5, y: 84.6, c: '#b388ff', g: 'violet' },
+      ],
+    ],
+  },
+  {
+    id: 'upper_balconies',
+    icon: '🏛',
+    check: ev => (ev?.stats?.chains5Plus || 0) >= 10,
+    progress: ev => [Math.min(10, ev?.stats?.chains5Plus || 0), 10],
+    strands: [
+      [
+        { x: 29.2, y: 28.0, c: '#ffe082', g: 'gold' },
+        { x: 32.6, y: 28.3, c: '#ff8a80', g: 'coral' },
+        { x: 36.0, y: 28.9, c: '#6ee7ff', g: 'cyan' },
+        { x: 39.4, y: 29.7, c: '#69f0ae', g: 'mint' },
+        { x: 42.2, y: 30.2, c: '#ffd54f', g: 'gold' },
+      ],
+      [
+        { x: 71.6, y: 32.5, c: '#ffe082', g: 'gold' },
+        { x: 68.2, y: 32.2, c: '#ff8a80', g: 'coral' },
+        { x: 64.8, y: 32.3, c: '#6ee7ff', g: 'cyan' },
+        { x: 61.5, y: 32.4, c: '#69f0ae', g: 'mint' },
+        { x: 58.2, y: 32.5, c: '#ffd54f', g: 'gold' },
+      ],
+      [
+        { x: 29.8, y: 38.4, c: '#b388ff', g: 'violet' },
+        { x: 32.6, y: 41.0, c: '#ffe082', g: 'gold' },
+        { x: 35.4, y: 39.2, c: '#6ee7ff', g: 'cyan' },
+        { x: 37.6, y: 34.8, c: '#ff8a80', g: 'coral' },
+      ],
+      [
+        { x: 71.2, y: 36.4, c: '#b388ff', g: 'violet' },
+        { x: 68.6, y: 40.4, c: '#ffe082', g: 'gold' },
+        { x: 65.4, y: 39.8, c: '#6ee7ff', g: 'cyan' },
+        { x: 62.6, y: 36.2, c: '#ff8a80', g: 'coral' },
+      ],
+    ],
+  },
+  {
+    id: 'pillars_conduits',
+    icon: '⚙️',
+    check: ev => (ev?.stats?.tilesCleared || 0) >= 120,
+    progress: ev => [Math.min(120, ev?.stats?.tilesCleared || 0), 120],
+    strands: [
+      [
+        { x: 25.5, y: 62.6, c: '#ff8a80', g: 'coral' },
+        { x: 27.4, y: 67.8, c: '#69f0ae', g: 'mint' },
+        { x: 26.0, y: 73.6, c: '#ffd54f', g: 'gold' },
+        { x: 27.2, y: 79.4, c: '#6ee7ff', g: 'cyan' },
+        { x: 28.4, y: 83.8, c: '#b388ff', g: 'violet' },
+      ],
+      [
+        { x: 74.2, y: 62.6, c: '#ff8a80', g: 'coral' },
+        { x: 72.3, y: 67.8, c: '#69f0ae', g: 'mint' },
+        { x: 73.8, y: 73.6, c: '#ffd54f', g: 'gold' },
+        { x: 72.5, y: 79.4, c: '#6ee7ff', g: 'cyan' },
+        { x: 71.2, y: 83.8, c: '#b388ff', g: 'violet' },
+      ],
+      [
+        { x: 24.8, y: 44.6, c: '#6ee7ff', g: 'cyan' },
+        { x: 26.2, y: 49.6, c: '#ffe082', g: 'gold' },
+      ],
+      [
+        { x: 74.8, y: 44.6, c: '#6ee7ff', g: 'cyan' },
+        { x: 73.4, y: 49.6, c: '#ffe082', g: 'gold' },
+      ],
+    ],
+  },
+  {
+    id: 'upper_cables',
+    icon: '⚡',
+    check: ev => (ev?.stats?.maxChain || 0) >= 10,
+    progress: ev => [Math.min(10, ev?.stats?.maxChain || 0), 10],
+    strands: [
+      [
+        { x: 29.8, y: 15.8, c: '#ffe082', g: 'gold' },
+        { x: 32.5, y: 17.8, c: '#6ee7ff', g: 'cyan' },
+        { x: 35.4, y: 16.3, c: '#ff8a80', g: 'coral' },
+        { x: 37.6, y: 12.8, c: '#69f0ae', g: 'mint' },
+        { x: 40.5, y: 10.6, c: '#ffd54f', g: 'gold' },
+      ],
+      [
+        { x: 70.2, y: 15.8, c: '#ffe082', g: 'gold' },
+        { x: 67.5, y: 17.8, c: '#6ee7ff', g: 'cyan' },
+        { x: 64.6, y: 16.3, c: '#ff8a80', g: 'coral' },
+        { x: 62.4, y: 12.8, c: '#69f0ae', g: 'mint' },
+        { x: 59.5, y: 10.6, c: '#ffd54f', g: 'gold' },
+      ],
+      [
+        { x: 24.6, y: 22.0, c: '#ffd54f', g: 'gold' },
+        { x: 28.0, y: 22.0, c: '#6ee7ff', g: 'cyan' },
+      ],
+      [
+        { x: 75.4, y: 22.0, c: '#ffd54f', g: 'gold' },
+        { x: 72.0, y: 22.0, c: '#6ee7ff', g: 'cyan' },
+      ],
+    ],
+  },
+  {
+    id: 'grand_arch',
+    icon: '👑',
+    outsideIn: true,
+    check: ev => (ev?.stats?.maxChain || 0) >= 12 || (ev?.stats?.specialsKilled || 0) >= 8,
+    progress: ev => {
+      const chainCur = Math.min(12, ev?.stats?.maxChain || 0);
+      const specCur = Math.min(8, ev?.stats?.specialsKilled || 0);
+      return (specCur / 8) > (chainCur / 12) ? [specCur, 8] : [chainCur, 12];
+    },
+    strands: [
+      [
+        { x: 27.6, y: 20.4, c: '#ffd54f', g: 'gold' },
+        { x: 29.2, y: 15.8, c: '#ff8a80', g: 'coral' },
+        { x: 32.4, y: 12.6, c: '#6ee7ff', g: 'cyan' },
+        { x: 36.6, y: 10.9, c: '#69f0ae', g: 'mint' },
+        { x: 41.4, y: 10.3, c: '#ffe082', g: 'gold' },
+        { x: 45.8, y: 10.4, c: '#b388ff', g: 'violet' },
+        { x: 50.0, y: 10.5, c: '#ffd54f', g: 'gold' },
+        { x: 54.2, y: 10.4, c: '#b388ff', g: 'violet' },
+        { x: 58.6, y: 10.3, c: '#ffe082', g: 'gold' },
+        { x: 63.4, y: 10.9, c: '#69f0ae', g: 'mint' },
+        { x: 67.6, y: 12.6, c: '#6ee7ff', g: 'cyan' },
+        { x: 70.8, y: 15.8, c: '#ff8a80', g: 'coral' },
+        { x: 72.4, y: 20.4, c: '#ffd54f', g: 'gold' },
+      ],
+    ],
+  },
 ];
 
 // 7-day weekly event quest chain unlocking all 6 finger trails + crowning Star.
@@ -218,6 +384,30 @@ export const SEASONAL_RU = {
   toastFortune: '🥠 Найдена рунная печенька судьбы!',
   toastBoardArtifactDrop: '🔮 На поле выпал странный артефакт! Тапни, чтобы подобрать',
   toastBoardOrnamentDrop: '🎄 На поле выпала игрушка ({name})! Тапни, чтобы забрать',
+  toastGarlandLit: '✨ Зажжена гирлянда ангара: «{zone}» ({lit}/{total})!',
+  garlandSummary: '✨ Гирлянды ангара: {lit} / {total}',
+  garlandSummaryAll: '✨ Весь ангар сияет! ({lit} / {total})',
+  garlandSectionTitle: '✨ Освещение ангара (прогрессивное зажигание)',
+  garlandSectionHint: 'Гирлянды по всему ангару зажигаются лампа за лампой по мере прогресса — без ожидания дней!',
+  garlandStateLit: 'Зажжена ✨',
+  garlandStatePartial: 'Зажигается {pct}%',
+  garlandStateIdle: 'Ждёт заряда',
+  garlandTitles: {
+    tree_spiral: 'Спираль ёлки',
+    lower_catwalks: 'Нижние мостики',
+    upper_balconies: 'Верхние балконы',
+    pillars_conduits: 'Колонны и трубы',
+    upper_cables: 'Подвесные тросы',
+    grand_arch: 'Главный свод ангара',
+  },
+  garlandDescs: {
+    tree_spiral: 'Собери в бою цепочку от 6 плиток — усилишь огни на ёлке',
+    lower_catwalks: 'Собери цепочку от 8 плиток — зажжёшь нижние мостики и основание',
+    upper_balconies: 'Собери 10 цепочек от 5+ плиток — зажжёшь верхние балконы',
+    pillars_conduits: 'Очисти 120 плиток в цепочках — зажжёшь колонны и трубы по бокам',
+    upper_cables: 'Собери цепочку от 10 плиток — зажжёшь подвесные тросы под сводом',
+    grand_arch: 'Собери цепочку от 12 плиток или срази 8 особых врагов — зажжёшь весь свод!',
+  },
   newYearMusicLabel: 'Мелодия «Колокольчики»',
   newYearMusicHint: 'Новогодняя тема',
   newYearMusicBannerOn: '🔔 Вкл',
@@ -324,6 +514,30 @@ export const SEASONAL_EN = {
   toastFortune: '🥠 Found a Rune Fortune Cookie!',
   toastBoardArtifactDrop: '🔮 A strange artifact dropped on the board! Tap to collect',
   toastBoardOrnamentDrop: '🎄 A tree ornament ({name}) dropped on the board! Tap to collect',
+  toastGarlandLit: '✨ Hangar garland lit: {zone} ({lit}/{total})!',
+  garlandSummary: '✨ Hangar garlands: {lit} / {total}',
+  garlandSummaryAll: '✨ Entire hangar illuminated! ({lit} / {total})',
+  garlandSectionTitle: '✨ Hangar Illumination (progressive lighting)',
+  garlandSectionHint: 'Garlands across the entire hangar light up bulb by bulb as you progress — no day lock!',
+  garlandStateLit: 'Lit ✨',
+  garlandStatePartial: 'Lighting {pct}%',
+  garlandStateIdle: 'Awaiting charge',
+  garlandTitles: {
+    tree_spiral: 'Tree Spiral',
+    lower_catwalks: 'Lower Catwalks',
+    upper_balconies: 'Upper Balconies',
+    pillars_conduits: 'Pillars & Conduits',
+    upper_cables: 'Overhead Cables',
+    grand_arch: 'Grand Hangar Arch',
+  },
+  garlandDescs: {
+    tree_spiral: 'Link a 6+ tile chain in combat to supercharge the pine spiral',
+    lower_catwalks: 'Link an 8+ tile chain to light up the lower catwalks and tree base',
+    upper_balconies: 'Link 10 chains of 5+ tiles to illuminate the upper balconies',
+    pillars_conduits: 'Clear 120 tiles in chains to light the side pillars and conduits',
+    upper_cables: 'Link a 10+ tile chain to ignite the overhead arch cables',
+    grand_arch: 'Link a 12+ tile chain or defeat 8 special enemies to light the grand arch!',
+  },
   newYearMusicLabel: 'Bells melody',
   newYearMusicHint: 'New Year theme',
   newYearMusicBannerOn: '🔔 On',
@@ -400,7 +614,7 @@ function defaultEventEntry() {
     startedAt: 0,
     items: [],
     dupes: 0,
-    stats: { specialsKilled: 0, maxChain: 0, regionsVisited: [] },
+    stats: { specialsKilled: 0, maxChain: 0, chains5Plus: 0, tilesCleared: 0, regionsVisited: [] },
     claimedDays: [],
     claimedMilestones: [],
     starLit: false,
@@ -439,6 +653,8 @@ export function sanitizeSeasonalState(raw) {
       stats: {
         specialsKilled: Math.max(0, Math.floor(Number(st.specialsKilled) || 0)),
         maxChain: Math.max(0, Math.floor(Number(st.maxChain) || 0)),
+        chains5Plus: Math.max(0, Math.floor(Number(st.chains5Plus) || 0)),
+        tilesCleared: Math.max(0, Math.floor(Number(st.tilesCleared) || 0)),
         regionsVisited,
       },
       claimedDays: Array.isArray(ev.claimedDays)
@@ -536,6 +752,8 @@ export function mergeCloudSeasonalState(remoteRaw) {
     if (r.dupes > l.dupes) { l.dupes = r.dupes; changed = true; }
     if (r.stats.specialsKilled > l.stats.specialsKilled) { l.stats.specialsKilled = r.stats.specialsKilled; changed = true; }
     if (r.stats.maxChain > l.stats.maxChain) { l.stats.maxChain = r.stats.maxChain; changed = true; }
+    if (r.stats.chains5Plus > l.stats.chains5Plus) { l.stats.chains5Plus = r.stats.chains5Plus; changed = true; }
+    if (r.stats.tilesCleared > l.stats.tilesCleared) { l.stats.tilesCleared = r.stats.tilesCleared; changed = true; }
     for (const reg of r.stats.regionsVisited) {
       if (!l.stats.regionsVisited.includes(reg)) { l.stats.regionsVisited.push(reg); changed = true; }
     }
@@ -577,6 +795,39 @@ function pickRandomUnownedOrnament(ownedSet, preferredRegion = '', rng = Math.ra
   return pool[Math.floor(rng() * pool.length)];
 }
 
+function notifyNewlyLitGarlands(beforeLitSet, ev) {
+  const dict = sDict();
+  const status = getGarlandZoneStatus(ev);
+  const newlyLit = status.zones.filter(z => z.lit && !beforeLitSet.has(z.id));
+  if (!newlyLit.length) return;
+  const last = newlyLit[newlyLit.length - 1];
+  const zoneName = dict.garlandTitles[last.id] || last.id;
+  showSeasonalCombatToast(fmt(dict.toastGarlandLit, {
+    zone: zoneName,
+    lit: status.litZones,
+    total: status.totalZones,
+  }));
+}
+
+export function getGarlandZoneStatus(ev) {
+  const zones = HANGAR_GARLAND_ZONES.map(zone => {
+    const [rawCur, rawTarget] = zone.progress(ev);
+    const target = Math.max(1, Number(rawTarget) || 1);
+    const cur = Math.max(0, Math.min(target, Number(rawCur) || 0));
+    const lit = Boolean(zone.check(ev));
+    const pct = lit ? 100 : Math.round((cur / target) * 100);
+    const totalBulbs = zone.id === 'tree_spiral'
+      ? TREE_GARLAND_LIGHTS.length
+      : zone.strands.reduce((sum, s) => sum + s.length, 0);
+    const litBulbs = lit
+      ? totalBulbs
+      : (cur > 0 ? Math.min(totalBulbs, Math.max(1, Math.floor((cur / target) * totalBulbs))) : 0);
+    return { id: zone.id, zone, cur, target, pct, lit, totalBulbs, litBulbs };
+  });
+  const litZones = zones.filter(z => z.lit).length;
+  return { zones, litZones, totalZones: zones.length };
+}
+
 // Roll a physical board-tile ornament drop (like Trophy) on special/boss kill.
 // Does NOT add the ornament to inventory yet — player taps the tile to claim it!
 export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false, boardOrnamentIds = [], boardHasArtifact = false, rng = Math.random } = {}) {
@@ -598,6 +849,7 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
 
   if (ev.stage !== 'active') return null;
 
+  const beforeLit = new Set(HANGAR_GARLAND_ZONES.filter(z => z.check(ev)).map(z => z.id));
   ev.stats.specialsKilled = (ev.stats.specialsKilled || 0) + 1;
   if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
 
@@ -636,6 +888,7 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
     showSeasonalCombatToast(dict.toastFortune);
     return { kind: 'fortune', item: null, cookie: true, toast: dict.toastFortune };
   }
+  notifyNewlyLitGarlands(beforeLit, ev);
   return null;
 }
 
@@ -695,6 +948,7 @@ export function onSeasonalSpecialKill({ region = 'earth', isBoss = false, rng = 
 
   if (ev.stage !== 'active') return null;
 
+  const beforeLit = new Set(HANGAR_GARLAND_ZONES.filter(z => z.check(ev)).map(z => z.id));
   ev.stats.specialsKilled = (ev.stats.specialsKilled || 0) + 1;
   if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
 
@@ -728,6 +982,8 @@ export function onSeasonalSpecialKill({ region = 'earth', isBoss = false, rng = 
     showSeasonalCombatToast(fmt(dict.toastOrnament, { name, count: ev.items.length }));
   } else if (droppedCookie) {
     showSeasonalCombatToast(dict.toastFortune);
+  } else {
+    notifyNewlyLitGarlands(beforeLit, ev);
   }
   return { kind: droppedOrnament ? 'ornament' : (droppedCookie ? 'fortune' : 'progress'), item: droppedOrnament, cookie: droppedCookie };
 }
@@ -738,12 +994,13 @@ export function onSeasonalChainResolved(chainLen) {
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
   if (ev.stage !== 'active') return false;
-  if (len > (ev.stats.maxChain || 0)) {
-    ev.stats.maxChain = len;
-    writeSeasonalState(st);
-    return true;
-  }
-  return false;
+  const beforeLit = new Set(HANGAR_GARLAND_ZONES.filter(z => z.check(ev)).map(z => z.id));
+  ev.stats.tilesCleared = (ev.stats.tilesCleared || 0) + len;
+  if (len >= 5) ev.stats.chains5Plus = (ev.stats.chains5Plus || 0) + 1;
+  if (len > (ev.stats.maxChain || 0)) ev.stats.maxChain = len;
+  writeSeasonalState(st);
+  notifyNewlyLitGarlands(beforeLit, ev);
+  return true;
 }
 
 // --- Story transitions (Ask Old Man -> Next Garage Entry Surprise) --------
@@ -874,10 +1131,41 @@ export function toggleFavoriteFortune(id) {
   return idx < 0;
 }
 
-// --- Live SVG Hangar Tree Overlay (zero filter/shadow, pure CSS opacity) --
+// --- Live SVG Hangar Tree Overlay (zero filter/shadow, pure CSS opacity/transform) --
+function buildStrandPath(pts) {
+  if (!pts || pts.length < 2) return '';
+  return `M${pts[0].x} ${pts[0].y}` + pts.slice(1).map(p => ` L${p.x} ${p.y}`).join('');
+}
+
+function buildZoneIgnitionOrder(zone) {
+  const order = new Map();
+  if (zone.outsideIn && zone.strands.length === 1) {
+    const len = zone.strands[0].length;
+    let rank = 0;
+    let lo = 0;
+    let hi = len - 1;
+    while (lo <= hi) {
+      order.set(`0:${lo}`, rank++);
+      if (hi !== lo) order.set(`0:${hi}`, rank++);
+      lo += 1;
+      hi -= 1;
+    }
+    return order;
+  }
+  const maxLen = zone.strands.reduce((m, s) => Math.max(m, s.length), 0);
+  let rank = 0;
+  for (let i = 0; i < maxLen; i++) {
+    for (let s = 0; s < zone.strands.length; s++) {
+      if (i < zone.strands[s].length) order.set(`${s}:${i}`, rank++);
+    }
+  }
+  return order;
+}
+
 function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
   const owned = new Set(ev?.items || []);
-  const superGarland = (ev?.stats?.maxChain || 0) >= 8 || owned.size >= 8;
+  const garlandStatus = getGarlandZoneStatus(ev);
+  const statusById = Object.fromEntries(garlandStatus.zones.map(z => [z.id, z]));
   const uid = interactive ? 'tm' : 'tg';
   const defsHtml = `<defs>
     <radialGradient id="${uid}-glow-fire"><stop offset="0%" stop-color="#ffb057" stop-opacity="0.72"/><stop offset="55%" stop-color="#ff8a3d" stop-opacity="0.28"/><stop offset="100%" stop-color="#ff8a3d" stop-opacity="0"/></radialGradient>
@@ -885,15 +1173,58 @@ function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
     <radialGradient id="${uid}-glow-earth"><stop offset="0%" stop-color="#86f5b0" stop-opacity="0.72"/><stop offset="55%" stop-color="#52d68a" stop-opacity="0.28"/><stop offset="100%" stop-color="#52d68a" stop-opacity="0"/></radialGradient>
     <radialGradient id="${uid}-glow-water"><stop offset="0%" stop-color="#74ecff" stop-opacity="0.74"/><stop offset="55%" stop-color="#38bdf8" stop-opacity="0.30"/><stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/></radialGradient>
     <radialGradient id="${uid}-glow-sel"><stop offset="0%" stop-color="#fff0a6" stop-opacity="0.88"/><stop offset="52%" stop-color="#ffd54f" stop-opacity="0.42"/><stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-bulb-gold"><stop offset="0%" stop-color="#fff5c0" stop-opacity="0.92"/><stop offset="45%" stop-color="#ffd54f" stop-opacity="0.42"/><stop offset="100%" stop-color="#ffd54f" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-bulb-cyan"><stop offset="0%" stop-color="#d4f7ff" stop-opacity="0.92"/><stop offset="45%" stop-color="#6ee7ff" stop-opacity="0.42"/><stop offset="100%" stop-color="#6ee7ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-bulb-coral"><stop offset="0%" stop-color="#ffd6d1" stop-opacity="0.92"/><stop offset="45%" stop-color="#ff8a80" stop-opacity="0.42"/><stop offset="100%" stop-color="#ff8a80" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-bulb-mint"><stop offset="0%" stop-color="#d4ffe8" stop-opacity="0.92"/><stop offset="45%" stop-color="#69f0ae" stop-opacity="0.42"/><stop offset="100%" stop-color="#69f0ae" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${uid}-bulb-violet"><stop offset="0%" stop-color="#ede0ff" stop-opacity="0.92"/><stop offset="45%" stop-color="#b388ff" stop-opacity="0.42"/><stop offset="100%" stop-color="#b388ff" stop-opacity="0"/></radialGradient>
   </defs>`;
 
   const bgHtml = interactive
     ? `<image class="tree-bg-art" href="${esc(garageTreeArtUrl())}" x="22.09" y="0" width="55.81" height="100" preserveAspectRatio="none"/>`
     : '';
 
-  const lightsHtml = TREE_GARLAND_LIGHTS.map((pt, i) => (
-    `<circle class="tree-garland-dot${superGarland ? ' is-bright' : ''}" cx="${pt.x}" cy="${pt.y}" r="${superGarland ? 0.72 : 0.56}" fill="${pt.c}" style="animation-delay:${((i % 7) * 0.37).toFixed(2)}s"/>`
-  )).join('');
+  // Hangar-wide progressive garlands across catwalks, balconies, pillars, cables & grand arch
+  const hangarZonesHtml = HANGAR_GARLAND_ZONES.filter(z => z.strands.length > 0).map((zone, zIdx) => {
+    const zs = statusById[zone.id];
+    const order = buildZoneIgnitionOrder(zone);
+    const wireCls = zs.lit ? 'hangar-wire is-lit' : (zs.litBulbs > 0 ? 'hangar-wire is-partial' : 'hangar-wire');
+    const wiresHtml = zone.strands
+      .map(pts => `<path class="${wireCls}" d="${buildStrandPath(pts)}"/>`)
+      .join('');
+    let bulbCounter = 0;
+    const bulbsHtml = zone.strands.map((pts, sIdx) => pts.map((pt, pIdx) => {
+      const rank = order.get(`${sIdx}:${pIdx}`) ?? bulbCounter;
+      bulbCounter += 1;
+      const isLit = rank < zs.litBulbs;
+      if (!isLit) {
+        return `<circle class="tree-garland-bulb is-unlit" cx="${pt.x}" cy="${pt.y}" r="0.32" fill="#7f9ea5"/>`;
+      }
+      const delay = (((zIdx * 5 + bulbCounter) % 9) * 0.29).toFixed(2);
+      const haloR = zs.lit ? 1.95 : 1.5;
+      const coreR = zs.lit ? 0.56 : 0.48;
+      return `<g class="tree-garland-bulb is-lit${zs.lit ? ' is-bright' : ''}" style="animation-delay:-${delay}s">`
+        + `<circle cx="${pt.x}" cy="${pt.y}" r="${haloR}" fill="url(#${uid}-bulb-${pt.g || 'gold'})"/>`
+        + `<circle cx="${pt.x}" cy="${pt.y}" r="${coreR}" fill="${pt.c}"/>`
+        + `<circle cx="${pt.x}" cy="${pt.y}" r="0.21" fill="#fffef5"/>`
+        + `</g>`;
+    }).join('')).join('');
+    return `<g class="hangar-garland-zone${zs.lit ? ' is-lit' : ''}" data-garland-zone="${zone.id}">${wiresHtml}${bulbsHtml}</g>`;
+  }).join('');
+
+  // Pine tree spiral garland (base twinkle + progressive supercharge halo from tree_spiral zone)
+  const spiralStatus = statusById.tree_spiral;
+  const lightsHtml = TREE_GARLAND_LIGHTS.map((pt, i) => {
+    const delay = ((i % 7) * 0.37).toFixed(2);
+    if (i < spiralStatus.litBulbs) {
+      return `<g class="tree-garland-bulb is-lit${spiralStatus.lit ? ' is-bright' : ''}" style="animation-delay:-${delay}s">`
+        + `<circle cx="${pt.x}" cy="${pt.y}" r="${spiralStatus.lit ? 1.9 : 1.5}" fill="url(#${uid}-bulb-${pt.g || 'gold'})"/>`
+        + `<circle cx="${pt.x}" cy="${pt.y}" r="${spiralStatus.lit ? 0.62 : 0.54}" fill="${pt.c}"/>`
+        + `<circle cx="${pt.x}" cy="${pt.y}" r="0.22" fill="#fffef5"/>`
+        + `</g>`;
+    }
+    return `<circle class="tree-garland-dot" cx="${pt.x}" cy="${pt.y}" r="0.54" fill="${pt.c}" style="animation-delay:-${delay}s"/>`;
+  }).join('');
 
   const baseSz = interactive ? 8.8 : 7.8;
   const ornamentsHtml = TREE_ORNAMENTS.filter(o => owned.has(o.id)).map((o, i) => {
@@ -902,9 +1233,11 @@ function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
     const half = (sz / 2).toFixed(2);
     const glowR = (sz * (isSel ? 0.78 : 0.66)).toFixed(2);
     const glowFill = isSel ? `url(#${uid}-glow-sel)` : `url(#${uid}-glow-${o.region})`;
-    return `<g class="tree-ornament-node${interactive ? ' is-interactive' : ''}${isSel ? ' is-selected' : ''}" data-ornament-id="${o.id}" transform="translate(${o.x} ${o.y})" style="animation-delay:${((i % 5) * 0.45).toFixed(2)}s">
+    const swayDur = (3.8 + (i % 5) * 0.34).toFixed(2);
+    const swayDelay = ((i * 0.73) % 4.4).toFixed(2);
+    return `<g class="tree-ornament-node${interactive ? ' is-interactive' : ''}${isSel ? ' is-selected' : ''}" data-ornament-id="${o.id}" transform="translate(${o.x} ${o.y})">
       <circle cx="0" cy="0" r="${glowR}" fill="${glowFill}"/>
-      <image href="${esc(ornamentArtUrl(o.id))}" x="-${half}" y="-${half}" width="${sz.toFixed(2)}" height="${sz.toFixed(2)}" preserveAspectRatio="xMidYMid meet"/>
+      <image class="tree-ornament-art" href="${esc(ornamentArtUrl(o.id))}" x="-${half}" y="-${half}" width="${sz.toFixed(2)}" height="${sz.toFixed(2)}" preserveAspectRatio="xMidYMid meet" style="animation-duration:${swayDur}s;animation-delay:-${swayDelay}s"/>
     </g>`;
   }).join('');
 
@@ -916,7 +1249,7 @@ function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
 
   const vb = interactive ? '22.09 9 55.81 77' : '0 0 100 100';
   const par = interactive ? 'xMidYMid meet' : 'xMidYMid slice';
-  return `<svg class="hangar-tree-svg" viewBox="${vb}" preserveAspectRatio="${par}" aria-hidden="${interactive ? 'false' : 'true'}">${defsHtml}${bgHtml}${lightsHtml}${ornamentsHtml}${starHtml}</svg>`;
+  return `<svg class="hangar-tree-svg" viewBox="${vb}" preserveAspectRatio="${par}" aria-hidden="${interactive ? 'false' : 'true'}">${defsHtml}${bgHtml}${hangarZonesHtml}${lightsHtml}${ornamentsHtml}${starHtml}</svg>`;
 }
 
 export function applySeasonalTreeToDom(state = null) {
@@ -1185,11 +1518,25 @@ function renderTreeViewerTab(body, st, ev, dict) {
     </label>`
     : '';
 
+  const garlandStatus = getGarlandZoneStatus(ev);
+  const garlandText = garlandStatus.litZones >= garlandStatus.totalZones
+    ? fmt(dict.garlandSummaryAll, { lit: garlandStatus.litZones, total: garlandStatus.totalZones })
+    : fmt(dict.garlandSummary, { lit: garlandStatus.litZones, total: garlandStatus.totalZones });
+  const garlandDotsHtml = garlandStatus.zones.map(z => {
+    const cls = z.lit ? 'is-lit' : (z.litBulbs > 0 ? 'is-partial' : '');
+    const title = `${dict.garlandTitles[z.id] || z.id} (${z.cur}/${z.target})`;
+    return `<span class="tg-lamp ${cls}" title="${esc(title)}" aria-hidden="true"></span>`;
+  }).join('');
+
   info.innerHTML = `
     <div class="tree-progress-head">
       <strong>${esc(fmt(dict.treeCount, { count: ev.items.length }))}</strong>
       <span class="tree-star-state${ev.starLit ? ' is-lit' : ''}">${esc(ev.starLit ? dict.treeStarReady : dict.treeStarLocked)}</span>
     </div>
+    <button type="button" class="tree-garland-strip${garlandStatus.litZones >= garlandStatus.totalZones ? ' is-all-lit' : ''}" id="tree-open-garlands-btn">
+      <span class="tgs-label">${esc(garlandText)}</span>
+      <span class="tgs-lamps">${garlandDotsHtml}</span>
+    </button>
     ${inspectText}
     <div class="tree-switches-box">
       <label class="settings-row tree-switch-row">
@@ -1204,6 +1551,9 @@ function renderTreeViewerTab(body, st, ev, dict) {
     </div>
     <p class="tree-intro-note">${esc(dict.treeIntro)}</p>
   `;
+  info.querySelector('#tree-open-garlands-btn')?.addEventListener('click', () => {
+    openSeasonalTreeModal('quests');
+  });
   info.querySelector('#seasonal-keep-tree')?.addEventListener('change', e => {
     setKeepTreeInGarage(!!e.target.checked);
   });
@@ -1225,6 +1575,42 @@ function renderQuestsTab(body, st, ev, dict) {
   const nowMs = Date.now();
   const unlockedDay = getUnlockedEventDay(ev, nowMs);
   const cos = readCosmeticsState();
+  const garlandStatus = getGarlandZoneStatus(ev);
+
+  // Progressive Hangar Illumination quests (no day-lock; bulbs ignite smoothly with progress)
+  const gSection = document.createElement('div');
+  gSection.className = 'seasonal-garland-section';
+  gSection.innerHTML = `
+    <div class="sgs-head">
+      <strong>${esc(dict.garlandSectionTitle)}</strong>
+      <span class="sgs-count">${garlandStatus.litZones}/${garlandStatus.totalZones}</span>
+    </div>
+    <p class="seasonal-tab-intro">${esc(dict.garlandSectionHint)}</p>
+    <div class="seasonal-quest-list sgs-list"></div>
+  `;
+  const gList = gSection.querySelector('.sgs-list');
+  for (const zs of garlandStatus.zones) {
+    const stateText = zs.lit
+      ? dict.garlandStateLit
+      : (zs.pct > 0 ? fmt(dict.garlandStatePartial, { pct: zs.pct }) : dict.garlandStateIdle);
+    const card = document.createElement('div');
+    card.className = `seasonal-quest-card is-garland${zs.lit ? ' is-lit' : (zs.pct > 0 ? ' is-partial' : '')}`;
+    card.innerHTML = `
+      <div class="sq-top">
+        <span class="sq-day is-garland-tag">${esc(zs.zone.icon)}</span>
+        <strong class="sq-title">${esc(dict.garlandTitles[zs.id] || zs.id)}</strong>
+        <span class="sq-prog">${zs.cur}/${zs.target}</span>
+      </div>
+      <p class="sq-desc">${esc(dict.garlandDescs[zs.id] || '')}</p>
+      <div class="sq-bar is-garland-bar"><span style="width:${zs.pct}%"></span></div>
+      <div class="sq-foot">
+        <span class="sq-garland-state${zs.lit ? ' is-lit' : (zs.pct > 0 ? ' is-partial' : '')}">${esc(stateText)}</span>
+        <span class="sq-garland-bulbs">${zs.litBulbs}/${zs.totalBulbs} 💡</span>
+      </div>
+    `;
+    gList.appendChild(card);
+  }
+  body.appendChild(gSection);
 
   const intro = document.createElement('p');
   intro.className = 'seasonal-tab-intro';

@@ -1164,6 +1164,8 @@ def sanitize_seasonal(raw: Any) -> dict[str, Any]:
             'stats': {
                 'specialsKilled': _clamp_int(raw_stats.get('specialsKilled', 0), 0, 100_000, 0),
                 'maxChain': _clamp_int(raw_stats.get('maxChain', 0), 0, 64, 0),
+                'chains5Plus': _clamp_int(raw_stats.get('chains5Plus', 0), 0, 100_000, 0),
+                'tilesCleared': _clamp_int(raw_stats.get('tilesCleared', 0), 0, 1_000_000, 0),
                 'regionsVisited': regions_visited,
             },
             'claimedDays': claimed_days,
@@ -1226,6 +1228,8 @@ def merge_seasonal(prev_raw: Any, inc_raw: Any, *, prefer_incoming_prefs: bool =
             'stats': {
                 'specialsKilled': max(p['stats']['specialsKilled'], c['stats']['specialsKilled']),
                 'maxChain': max(p['stats']['maxChain'], c['stats']['maxChain']),
+                'chains5Plus': max(p['stats']['chains5Plus'], c['stats']['chains5Plus']),
+                'tilesCleared': max(p['stats']['tilesCleared'], c['stats']['tilesCleared']),
                 'regionsVisited': merged_regions,
             },
             'claimedDays': sorted(set(p['claimedDays']) | set(c['claimedDays'])),

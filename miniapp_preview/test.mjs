@@ -6132,6 +6132,8 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   }
   const daysBlock = js.slice(js.indexOf('export const SEASONAL_WEEK_DAYS = ['), js.indexOf('export const TREE_MILESTONES'));
   assert.equal((daysBlock.match(/day:\s*\d+/g) || []).length, 7, '7-day weekly event quest chain');
+  const garlandBlock = js.slice(js.indexOf('export const HANGAR_GARLAND_ZONES = ['), js.indexOf('export const SEASONAL_WEEK_DAYS'));
+  assert.equal((garlandBlock.match(/id:\s*'\w+'/g) || []).length, 6, '6 progressive hangar garland zones');
   const quotesBlock = js.slice(js.indexOf('export const FORTUNE_QUOTES = ['), js.indexOf('export const SEASONAL_RU'));
   const enQuotes = [...quotesBlock.matchAll(/en:\s*'([^']+)'/g)].map(m => m[1]);
   assert.ok(enQuotes.length >= 32, 'at least 32 curated fortune cookie quotes');
@@ -6150,6 +6152,8 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.ok(cssBlock.length > 500, 'seasonal CSS section exists before #87 block');
   assert.doesNotMatch(cssBlock, /backdrop-filter:|drop-shadow|\bfilter:/, 'seasonal tree CSS stays 60fps-safe without CSS filters');
   assert.match(cssBlock, /\.tree-viewer-scene\s*\{[^}]*flex:\s*0\s+0\s+auto;[^}]*aspect-ratio:\s*56\s*\/\s*77;/, 'tree preview keeps full-width closeup portrait without flex-shrinking');
+  assert.match(cssBlock, /@keyframes\s+tree-ornament-sway/, 'ornaments have gentle pendulum sway keyframes');
+  assert.match(cssBlock, /\.tree-ornament-art\s*\{[^}]*transform-origin:\s*50%\s+8%;/, 'ornaments sway from their top hanging eyelet');
   assert.match(js, /id="seasonal-newyear-music-toggle"\s+role="switch"/, 'New Year melody uses native pill switch toggle');
 });
 
