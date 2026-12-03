@@ -851,6 +851,7 @@ test('Lich instructions explain the 3-coin phylactery win condition and show the
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   assert.match(js, /Убьёшь Лича цепочкой мечей/);
   assert.match(js, /цепочку из 3\+ монет, обязательно захватив филактерий/);
+  assert.match(js, /если Лича добьёт яд в конце хода, он погибает сразу/);
   assert.match(js, /if \(cell\.type === 'skull' && cell\.skull\?\.phylactery\) return `<img class="phylactery-art"/);
   assert.match(js, /В следующем ходу собери цепочку из 3 или более монет вместе с филактерием/);
   assert.match(js, /Золотой филактерий со зловещей душой Лича/);

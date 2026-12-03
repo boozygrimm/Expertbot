@@ -425,7 +425,7 @@ export const LOCALE_EN = {
     29: { name: 'Armorbreaker', feats: ['While Armorbreaker is on the board, every blocked point of damage is guaranteed to break your armor', 'Armor durability goes on vacation — preservation rolls are skipped completely', 'Stats: ×2 ⚔ / ×2 🛡 / ×4 ❤️'] },
     30: { name: 'Meat Shield', feats: ['Heroically (or accidentally) intercepts all chain damage aimed at other enemies', 'Hits at half strength, but packs ×5 HP — everyone else laughs behind it until it drops', 'Stats: ½ ⚔ / armor / ×5 ❤️'] },
     31: { name: 'Fleeing',     feats: ['Bolts one tile upward every turn — clearly knows how this fight ends', 'Reaches the top edge and escapes with no reward and no trophy', 'Stats: ×2 ⚔ / ×2 🛡 / ×4 ❤️'] },
-    32: { name: 'Lich',        feats: ['Slay the Lich with a sword chain and it hides its soul inside a golden phylactery instead of dying', 'On the next turn, collect a chain of 3+ coins that includes the phylactery', 'Miss your chance and the Lich resurrects good as new. Collect it for victory and full special reward! Stats: ×2 ⚔ / ×2 🛡 / ×4 ❤️'] },
+    32: { name: 'Lich',        feats: ['Slay the Lich with a sword chain and it hides its soul inside a golden phylactery instead of dying', 'On the next turn, collect a chain of 3+ coins that includes the phylactery — or the Lich resurrects', 'Tip: if poison finishes the Lich at end of turn, it dies immediately with full special reward — no phylactery. Stats: ×2 ⚔ / ×2 🛡 / ×4 ❤️'] },
   },
 
   // All 42 skills + Retune
