@@ -6147,6 +6147,7 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.ok(enQuotes.length >= 80, 'at least 80 curated fortune cookie aphorisms');
   for (const q of enQuotes) assert.doesNotMatch(q, /[А-Яа-яЁё]/, 'EN fortune quote has no Cyrillic');
   assert.match(js, /export function areFortunesAvailable\(/, 'fortunes availability gated on event completion or off-season');
+  assert.match(js, /if \(eventDoneBefore && !droppedCookie && rng\(\) < \(isBoss \? 1\.0 : 0\.25\)\)/, 'board combat drop suppresses fortune cookies and toasts until all 20 ornaments are collected');
   const storyJs = readFileSync(new URL('./src/story_lore.js', import.meta.url), 'utf8');
   assert.match(storyJs, /const delayMs = 32000 \+ Math\.floor\(Math\.random\(\) \* 12000\);/, 'garage comms cycle calmly every 32-44s');
   assert.match(css, /\.garage-comms-text\s*\{[^}]*min-height:\s*calc\(1\.36em \* 4\);/, 'garage comms text reserves 4 full lines without clipping or vertical jumps');
