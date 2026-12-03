@@ -885,6 +885,7 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
   ev.stats.specialsKilled = (ev.stats.specialsKilled || 0) + 1;
   if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
 
+  const eventDoneBefore = (ev.items || []).length >= TREE_ORNAMENTS.length;
   const unavailable = new Set([...(ev.items || []), ...(boardOrnamentIds || [])]);
   const regionalMissing = TREE_ORNAMENTS.some(o => o.region === reg && !unavailable.has(o.id));
   const anyMissing = TREE_ORNAMENTS.some(o => !unavailable.has(o.id));
@@ -894,14 +895,15 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
   let droppedCookie = false;
   if (anyMissing && rng() < dropChance) {
     boardItem = pickRandomUnownedOrnament(unavailable, regionalMissing ? reg : '', rng);
-  } else if (!anyMissing && rng() < dropChance) {
+  } else if (eventDoneBefore && rng() < dropChance) {
     ev.dupes = (ev.dupes || 0) + 1;
-    st.fortunes.unopened = (st.fortunes.unopened || 0) + 1;
+    st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
     droppedCookie = true;
   }
 
-  if (!droppedCookie && rng() < (isBoss ? 1.0 : 0.25)) {
-    st.fortunes.unopened = (st.fortunes.unopened || 0) + 1;
+  // Fortune cookies only drop in combat once all 20 ornaments of the event are collected.
+  if (eventDoneBefore && !droppedCookie && rng() < (isBoss ? 1.0 : 0.25)) {
+    st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
     droppedCookie = true;
   }
 
