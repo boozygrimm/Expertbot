@@ -12,7 +12,7 @@ import { damageHero, damageHeroWithHaptics, resolveChain } from './turn_resoluti
 import { GAME_SETTINGS, UPDATES_OPEN, bindReadOnlyDismiss, closeBeginnerGuide, closeGameSettings, closeUpdateNotice, openBeginnerGuide, positionGameSettings } from './init_onboarding.js';
 import { STORY_CAPSULE_OPEN, STORY_INTRO_OPEN, STORY_JOURNAL_OPEN, closeCapsuleReveal, closeStoryIntro, closeStoryJournal, getGameoverStoryRemark, maybeShowCapsuleReveal, maybeShowStoryIntro, noteRunFinishedStory, queueCapsuleReveal, renderGarageComms, setStoryEvent } from './story_lore.js';
 import { buildGameoverDailyCard, closeAdventModal, isAdventModalOpen, onDailyRunFinished, stopGarageSnow, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
-import { closeSeasonalModal, collectSeasonalOrnament, isSeasonalModalOpen, onSeasonalGarageEntered } from './seasonal_event.js';
+import { applyFestiveGearToDom, buildMechGarlandHtml, closeSeasonalModal, collectSeasonalOrnament, hasMechCardGarland, hasPilotSantaHat, isSeasonalModalOpen, onSeasonalGarageEntered, resolvePilotClassId } from './seasonal_event.js';
 // --- modals ---------------------------------------------------------------
 export function resetModalScroll() {
   const card = qs('#modal .modal-card'), body = el('modal-body');
@@ -77,6 +77,7 @@ export function openModal(kind, restoredChoices = null) {
     summary.className = 'character-summary';
     renderCharacterSummary(summary);
     body.appendChild(summary);
+    applyFestiveGearToDom();
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn';
@@ -799,6 +800,7 @@ export function appendEquipmentChoices(body, grid) {
   summaryBtn.addEventListener('click', () => {
     const show = summary.hidden;
     summary.hidden = !show;
+    if (show) applyFestiveGearToDom();
     grid.hidden = show;
     detailsBtn.hidden = show;
     summaryBtn.setAttribute('aria-expanded', String(show));
@@ -1509,6 +1511,7 @@ export function renderClassPicker() {
     const row = document.createElement('div'); row.className = 'picker-class';
     const btn = document.createElement('button');
     btn.type = 'button'; btn.dataset.classId = cls.id;
+    btn.dataset.mechGarland = hasMechCardGarland(cls.id) ? '1' : '0';
     btn.className = 'picker-card-btn' + (unlocked ? '' : ' locked') + (getSelectedClassId() === cls.id ? ' selected' : '');
     btn.setAttribute('aria-label', unlocked
       ? tx('Новый забег: {name}', 'mechCardAriaOpen', { name: cls.name })
@@ -1521,7 +1524,7 @@ export function renderClassPicker() {
     const status = unlocked
       ? `<span class="pick-lvl">${tx('Уровень меха {lv} · начать новый забег', 'mechCardLvStatus', { lv: classLevelOf(cls.id) })}</span>`
       : `<span class="pick-locked">${tx('Закрыт · нужен трофей на поле', 'mechCardLockedStatus')}</span>`;
-    btn.innerHTML = `<span class="mech-portrait"><img src="miniapp_preview/assets/mech_${cls.id}.webp" alt="" draggable="false" decoding="async"><span class="mech-portrait-ring"></span></span><span class="pick-name">${cls.name}</span><span class="mech-card-status">${unlocked ? tx('УР. {lv}', 'mechCardLvPill', { lv: classLevelOf(cls.id) }) : tx('🔒 ТРОФЕЙ', 'mechCardLockedPill')}</span>`;
+    btn.innerHTML = `${unlocked ? buildMechGarlandHtml() : ''}<span class="mech-portrait"><img src="miniapp_preview/assets/mech_${cls.id}.webp" alt="" draggable="false" decoding="async"><span class="mech-portrait-ring"></span></span><span class="pick-name">${cls.name}</span><span class="mech-card-status">${unlocked ? tx('УР. {lv}', 'mechCardLvPill', { lv: classLevelOf(cls.id) }) : tx('🔒 ТРОФЕЙ', 'mechCardLockedPill')}</span>`;
     btn.title = unlocked
       ? tx('Открыть карточку меха «{name}»', 'mechCardTitleOpen', { name: cls.name })
       : tx('Закрытый мех «{name}» — нажми, чтобы узнать как открыть', 'mechCardTitleLocked', { name: cls.name });
@@ -1604,7 +1607,10 @@ export function renderClassPicker() {
           const selectablePilots = Object.keys(RACE_INFO).filter(isRaceUnlocked);
           const canSelectPilot = classRules(cls.id).canChangeRace && selectablePilots.length > 1;
           let pendingPilotRace = pilotRace;
-          const detailPortrait = document.createElement('div'); detailPortrait.className = 'mech-detail-portrait mech-pilot-small-portrait';
+          const detailPortrait = document.createElement('div');
+          detailPortrait.className = 'mech-detail-portrait mech-pilot-small-portrait pilot-hat-host';
+          detailPortrait.dataset.pilotClass = resolvePilotClassId(pendingPilotRace);
+          detailPortrait.dataset.santaHat = hasPilotSantaHat(pendingPilotRace) ? '1' : '0';
           const pilotImage = document.createElement('img'); pilotImage.src = pilotArtPath(pendingPilotRace); pilotImage.alt = RACE_INFO[pendingPilotRace].name; pilotImage.draggable = false;
           detailPortrait.appendChild(pilotImage);
           const pilotDescription = line(tx('Пилот · ', 'mechPilotLineHead'), `${RACE_INFO[pendingPilotRace].name} — ${RACE_INFO[pendingPilotRace].desc}`);
@@ -1620,6 +1626,8 @@ export function renderClassPicker() {
             detailBody.appendChild(selection);
             const refreshPilot = () => {
               pilotImage.src = pilotArtPath(pendingPilotRace); pilotImage.alt = RACE_INFO[pendingPilotRace].name;
+              detailPortrait.dataset.pilotClass = resolvePilotClassId(pendingPilotRace);
+              detailPortrait.dataset.santaHat = hasPilotSantaHat(pendingPilotRace) ? '1' : '0';
               pilotDescription.lastChild.textContent = `${RACE_INFO[pendingPilotRace].name} — ${RACE_INFO[pendingPilotRace].desc}`;
               tabTitle.textContent = RACE_INFO[pendingPilotRace].name;
             };
@@ -1681,6 +1689,9 @@ export function renderClassPicker() {
         const action = document.createElement('button'); action.type = 'button'; action.className = `mech-detail-topic mech-garage-icon-button ${kind}`;
         action.setAttribute('aria-label', label);
         if (kind === 'pilot') {
+          control.classList.add('pilot-hat-host', 'mech-garage-pilot-host');
+          control.dataset.pilotClass = resolvePilotClassId(pilotRace);
+          control.dataset.santaHat = hasPilotSantaHat(pilotRace) ? '1' : '0';
           const pilotIcon = document.createElement('img'); pilotIcon.className = 'mech-garage-pilot-icon';
           pilotIcon.src = pilotArtPath(pilotRace); pilotIcon.alt = ''; pilotIcon.draggable = false; action.appendChild(pilotIcon);
         }
@@ -1844,7 +1855,7 @@ export function openClassEditor(id, reset = false) {
   pilotAcc.open = true;
   const pilotSum = document.createElement('summary');
   pilotSum.className = 'ce-acc-sum';
-  pilotSum.innerHTML = `<img class="ce-sum-avatar" id="ce-pilot-sum-img" src="" alt=""><div class="ce-sum-text"><span class="ce-sum-kicker">${tx('Пилот', 'cePilotKicker')}</span><strong class="ce-sum-val" id="ce-pilot-sum-name"></strong></div><span class="ce-sum-badge" id="ce-pilot-sum-badge"></span><span class="ce-chevron" aria-hidden="true">▾</span>`;
+  pilotSum.innerHTML = `<span class="pilot-hat-host ce-sum-avatar-wrap" id="ce-pilot-sum-wrap" data-pilot-class="adventurer" data-santa-hat="0"><img class="ce-sum-avatar" id="ce-pilot-sum-img" src="" alt=""></span><div class="ce-sum-text"><span class="ce-sum-kicker">${tx('Пилот', 'cePilotKicker')}</span><strong class="ce-sum-val" id="ce-pilot-sum-name"></strong></div><span class="ce-sum-badge" id="ce-pilot-sum-badge"></span><span class="ce-chevron" aria-hidden="true">▾</span>`;
   pilotAcc.appendChild(pilotSum);
   const pilotBody = document.createElement('div');
   pilotBody.className = 'ce-acc-body';
@@ -1873,7 +1884,8 @@ export function openClassEditor(id, reset = false) {
       btn.className = 'ce-pilot-option' + (locked ? ' is-locked' : '');
       btn.dataset.race = race;
       btn.disabled = locked;
-      btn.innerHTML = `<img src="${pilotArtPath(race, 'portrait')}" alt="" loading="lazy"><span class="ce-po-meta"><b>${data.name}</b><small>${locked ? tx('🔒 {donor} ур. 5', 'cePilotLockedShort', { donor: donor.name }) : donor.id === 'adventurer' ? tx('Базовый', 'cePilotBaseTag') : donor.name}</small></span>`;
+      const optCid = resolvePilotClassId(race);
+      btn.innerHTML = `<span class="pilot-hat-host ce-po-avatar-wrap" data-pilot-class="${optCid}" data-santa-hat="${hasPilotSantaHat(race) ? '1' : '0'}"><img src="${pilotArtPath(race, 'portrait')}" alt="" loading="lazy"></span><span class="ce-po-meta"><b>${data.name}</b><small>${locked ? tx('🔒 {donor} ур. 5', 'cePilotLockedShort', { donor: donor.name }) : donor.id === 'adventurer' ? tx('Базовый', 'cePilotBaseTag') : donor.name}</small></span>`;
       btn.addEventListener('click', () => {
         if (!current() || locked) return;
         draft.race = race;
@@ -2277,9 +2289,16 @@ export function openClassEditor(id, reset = false) {
 
     // Update Pilot summary & active card
     const raceData = RACE_INFO[draft.race] || RACE_INFO.Human;
+    const draftCid = resolvePilotClassId(draft.race);
+    const draftHasHat = hasPilotSantaHat(draft.race);
     const parts = splitPilotDesc(raceData.desc);
     const sumImg = pilotSum.querySelector('#ce-pilot-sum-img');
     if (sumImg) sumImg.src = pilotArtPath(draft.race, 'portrait');
+    const sumWrap = pilotSum.querySelector('#ce-pilot-sum-wrap');
+    if (sumWrap) {
+      sumWrap.dataset.pilotClass = draftCid;
+      sumWrap.dataset.santaHat = draftHasHat ? '1' : '0';
+    }
     const sumName = pilotSum.querySelector('#ce-pilot-sum-name');
     if (sumName) sumName.textContent = raceData.name;
     const sumBadge = pilotSum.querySelector('#ce-pilot-sum-badge');
@@ -2290,7 +2309,9 @@ export function openClassEditor(id, reset = false) {
       sumBadge.classList.toggle('is-accent', info.canChangeRace);
     }
     pilotActiveCard.innerHTML = `
-      <img class="ce-pilot-img" src="${pilotArtPath(draft.race, 'portrait')}" alt="">
+      <span class="pilot-hat-host ce-pilot-avatar-wrap" data-pilot-class="${draftCid}" data-santa-hat="${draftHasHat ? '1' : '0'}">
+        <img class="ce-pilot-img" src="${pilotArtPath(draft.race, 'portrait')}" alt="">
+      </span>
       <div class="ce-pilot-info">
         <div class="ce-pilot-name">${raceData.name}</div>
         <p class="ce-pilot-bonus"><b>✦</b> ${parts.bonus}</p>

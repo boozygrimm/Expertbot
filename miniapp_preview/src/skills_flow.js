@@ -1307,6 +1307,8 @@ export function registerSkullEnd(s, slot) {
       };
       queueCombatHaptic('trophySpawn');
       if (drop.toast) showSeasonalCombatToast(drop.toast);
+    } else if (drop && drop.kind === 'festive_gear') {
+      queueCombatHaptic('trophySpawn');
     }
   }
 }

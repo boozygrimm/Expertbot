@@ -318,7 +318,7 @@ export function renderCharacterSummary(panel) {
     + `</div>`
     + `<div class="stats-pane" data-stats-pane="params">`
     + `<div class="stats-pilot-card">`
-    + `<img class="stats-pilot-img" src="${pilotArtPath(race)}" alt="" draggable="false">`
+    + `<span class="pilot-hat-host stats-pilot-avatar-wrap" data-pilot-class="${esc(race)}" data-santa-hat="0"><img class="stats-pilot-img" src="${pilotArtPath(race)}" alt="" draggable="false"></span>`
     + `<div class="stats-pilot-info">`
     + `<div class="stats-pilot-row"><span class="stats-pilot-label">${esc(tx('Пилот', 'statsPilotLabel'))}</span><b>${esc(pilot.name)}</b></div>`
     + `<p class="stats-pilot-desc">${esc(pilot.desc)}</p>`

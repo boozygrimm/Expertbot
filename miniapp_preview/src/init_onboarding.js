@@ -12,7 +12,7 @@ import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelN
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
 import { getStoryStateSnapshot, initStoryLore, openStoryIntro, openStoryJournal, refreshStoryUiForLanguage, renderGarageComms, scheduleStoryIntro, showCapsuleReveal, suppressAutoStoryIntro } from './story_lore.js';
 import { COSMETIC_TRAILS, claimAdventDay, closeAdventModal, equipCosmetic, getDailyContract, getEquippedTrailConfig, initAdventCosmetics, openAdventModal, readAdventState, readCosmeticsState, refreshAdventUiForLanguage, registerAdventHooks, syncAdventWinterMusicButton, syncGarageSnow, unlockCosmeticId } from './advent_cosmetics.js';
-import { FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_ORNAMENTS, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getGarlandZoneStatus, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, setKeepTreeInGarage, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
+import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_ORNAMENTS, applyFestiveGearToDom, areFortunesAvailable, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getFestiveGearQuote, getGarlandZoneStatus, getMissingFestiveGear, getUnlockedSeasonalClassIds, hasMechCardGarland, hasPilotSantaHat, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, rollSeasonalBoardOrnamentDrop, setKeepTreeInGarage, setShowFestiveGear, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
 export function positionGameSettings() {
@@ -1366,6 +1366,16 @@ const _RAID_PUBLIC_API = {
   crackFortuneCookie,
   toggleFavoriteFortune,
   setKeepTreeInGarage,
+  setShowFestiveGear,
+  applyFestiveGearToDom,
+  areFortunesAvailable,
+  rollSeasonalBoardOrnamentDrop,
+  getUnlockedSeasonalClassIds,
+  getMissingFestiveGear,
+  hasPilotSantaHat,
+  hasMechCardGarland,
+  getFestiveGearQuote,
+  FESTIVE_GEAR_QUOTES,
   getGarlandZoneStatus,
   HANGAR_GARLAND_ZONES,
   TREE_ORNAMENTS,

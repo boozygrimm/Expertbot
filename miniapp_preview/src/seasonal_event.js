@@ -4,10 +4,99 @@ import { profileStorage } from './profile_visuals.js';
 import { isEn } from './i18n.js';
 import { el } from './state_storage.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
+import { CLASSES, CLASS_BY_ID, isClassUnlocked, pilotArtPath } from './config_data.js';
 
 export const SEASONAL_STORAGE_KEY = 'raid:seasonal';
 export const ACTIVE_SEASON_ID = '2026_new_year';
 export const SEASON_STAGE_ORDER = { none: 0, artifact_found: 1, surprise_pending: 2, active: 3 };
+
+const RACE_TO_CLASS_ID = {
+  Human: 'adventurer',
+  Orc: 'barbarian',
+  Changeling: 'mage',
+  Elf: 'ranger',
+  Sauren: 'rogue',
+  Dragonkin: 'paladin',
+  Faun: 'priest',
+  Halfling: 'raider',
+  Dwarf: 'warrior',
+  Werewolf: 'assassin',
+};
+const VALID_CLASS_IDS = new Set(Object.values(RACE_TO_CLASS_ID));
+
+// Unique per-pilot holiday reactions (RU + EN) for Santa hats & mech card garlands.
+export const FESTIVE_GEAR_QUOTES = {
+  adventurer: {
+    pilotRu: 'Дед', pilotEn: 'Old Man',
+    hatRu: 'Вот это по-нашему! Настоящий Дед без красной шапки — просто механик с гаечным ключом.',
+    hatEn: 'Now we are talking! An Old Man without a red Santa hat is just a mechanic with a wrench.',
+    garlandRu: 'Обмотал «Авантюриста» лампочками — теперь скрипит не просто так, а по-новогоднему!',
+    garlandEn: 'Wrapped Adventurer in fairy lights — now every squeak sounds festive!',
+  },
+  barbarian: {
+    pilotRu: 'Штурмовик', pilotEn: 'Assault',
+    hatRu: 'Колпак мягкий, на разбеге не слетает — одобряю! Главное — помпон топором не срезать.',
+    hatEn: 'Soft cap, stays put on a full charge — approved! Just gotta watch the axe around the pom-pom.',
+    garlandRu: 'Огоньки на броне! Теперь монстры за километр увидят, кто несётся им вмазать!',
+    garlandEn: 'Lights on the armor! Now monsters can see from a mile away who is charging right at them!',
+  },
+  mage: {
+    pilotRu: 'Тактик', pilotEn: 'Tactician',
+    hatRu: 'Аэродинамика сомнительная, зато боевой дух ангара вырос на 18,4%. Оставляю.',
+    hatEn: 'Questionable aerodynamics, yet hangar morale rose by 18.4%. I am keeping it.',
+    garlandRu: 'Надеюсь, эта гирлянда не сидит на одной шине с мана-реактором… хотя мерцает ритмично.',
+    garlandEn: 'Hope this garland is not wired into the mana bus… though the blink cadence is oddly soothing.',
+  },
+  ranger: {
+    pilotRu: 'Биохимик', pilotEn: 'Biochemist',
+    hatRu: 'Только не капните реагентом на белую опушку! Впрочем, в красной шапке склянки варить уютнее.',
+    hatEn: 'Just do not drip reagent on the white trim! Honestly, brewing vials feels cozier in this hat.',
+    garlandRu: 'Подсветили корпус — теперь все мои колбы переливаются, как праздничная витрина.',
+    garlandEn: 'Lit up the hull — now every vial on my rig shimmers like a holiday display window.',
+  },
+  rogue: {
+    pilotRu: 'Снабженец', pilotEn: 'Quartermaster',
+    hatRu: 'Я по тёмным углам работаю, а вы мне белый помпон для демаскировки?! …Ладно, праздник же. И в неё удобно прятать лишние монеты.',
+    hatEn: 'I work the shadows and you hand me a bright white pom-pom?! …Fine, it is the holidays. Plus it hides extra coins nicely.',
+    garlandRu: 'Светящаяся гирлянда на мехе Вора — полный провал конспирации! Ладно, проведу по накладной как «аварийную подсветку склада».',
+    garlandEn: 'Glowing lights on a Rogue rig totally blow my cover! Fine — I will log it as emergency warehouse lighting.',
+  },
+  paladin: {
+    pilotRu: 'Термит', pilotEn: 'Thermite',
+    hatRu: 'Красная, тёплая, сидит прямо между рожек шлема и не горит. Единственный декор, который я готов терпеть.',
+    hatEn: 'Red, warm, sits neatly between my helmet horns, and refuses to catch fire. The one decoration I will tolerate.',
+    garlandRu: 'Гирлянда на обшивке? Если начнёт искрить — скажу, что это штатный поджиг.',
+    garlandEn: 'Fairy lights on the plating? If they start sparking, I am calling it standard ignition.',
+  },
+  priest: {
+    pilotRu: 'Выживальщик', pilotEn: 'Survivalist',
+    hatRu: 'Голова в тепле — уже полпобеды! Зашил в подворот запасной бинт, на всякий случай.',
+    hatEn: 'Warm head is half the battle! Stitched a spare bandage inside the cuff, just in case.',
+    garlandRu: 'Огоньки на карточке согревают почти как кружка чая у костра. Одобряю!',
+    garlandEn: 'These warm lights on my rig feel almost as good as hot tea by a campfire. Approved!',
+  },
+  raider: {
+    pilotRu: 'Бронник', pilotEn: 'Armorer',
+    hatRu: 'На мой полированный шлем — плюшевый колпак?! …Хотя с белой опушкой смотрится на удивление солидно.',
+    hatEn: 'A plush cap over my polished helmet?! …Actually, with the white fur trim it looks surprisingly sharp.',
+    garlandRu: 'Если уж вешать гирлянду — то ровную, симметричную и с приличным запасом по напряжению!',
+    garlandEn: 'If we are hanging lights on my armor, they had better be level, symmetrical, and properly grounded!',
+  },
+  warrior: {
+    pilotRu: 'Проломщик', pilotEn: 'Breacher',
+    hatRu: 'Еле натянул на свой котелок! Помпон смешно болтается, когда я сношу переборки.',
+    hatEn: 'Barely stretched it over my bucket helmet! The pom-pom bobs wildly whenever I smash through bulkheads.',
+    garlandRu: 'Теперь меня в третьем боксе точно не перепутают с опорной колонной — свечусь за версту!',
+    garlandEn: 'Nobody in Bay Three will mistake me for a load-bearing pillar now — I glow from a mile away!',
+  },
+  assassin: {
+    pilotRu: 'Перехватчик', pilotEn: 'Interceptor',
+    hatRu: 'Ярко-красная шапка с белым помпоном?! Это же ходячая мишень и полная демаскировка! …Ладно, праздник же — но только на этот сезон.',
+    hatEn: 'A bright red cap with a white pom-pom?! That ruins every ounce of stealth! …Fine, it is the holidays — this season only.',
+    garlandRu: 'Мигающие лампочки на стелс-мехе?! Координатор, ты издеваешься… хотя смотрится стильно, чёрт возьми.',
+    garlandEn: 'Blinking fairy lights on a stealth mech?! Commander, you are mocking me… though it looks sharp, damn it.',
+  },
+};
 
 let _hooks = {
   scheduleCloudSync: null,
@@ -454,6 +543,16 @@ export const SEASONAL_RU = {
   fortunesFavOnly: '★ Избранное ({n})',
   fortunesAll: 'Все открытые ({n})',
   fortunesNoneYet: 'Пока ни одной печеньки не открыто. Срази особого врага в бою — и загляни сюда!',
+  festiveTitle: '🎅 Новогодние наряды ангара',
+  festiveSub: 'После 20/20 игрушек с особых врагов и боссов падают шапочки пилотам и гирлянды на карточки открытых мехов.',
+  festiveToggle: '🎅 Шапочки пилотов и гирлянды мехов',
+  festiveCount: 'Шапочки: {hats}/{total} · Гирлянды: {garlands}/{total}',
+  festiveAllDone: '✨ Все открытые мехи наряжены!',
+  festiveHatLabel: '🎅 Шапочка Деда Мороза',
+  festiveGarlandLabel: '✨ Гирлянда на карточку',
+  festiveQuoteHint: 'Нажми на пилота с нарядом, чтобы прочитать его реакцию.',
+  toastPilotHat: '🎅 Шапочка для {pilot}! «{quote}»',
+  toastMechGarland: '✨ Гирлянда на «{mech}»! {pilot}: «{quote}»',
   ornaments: {
     fire_orb: 'Янтарный шар',
     fire_lantern: 'Фонарь кузнеца',
@@ -584,6 +683,16 @@ export const SEASONAL_EN = {
   fortunesFavOnly: '★ Favorites ({n})',
   fortunesAll: 'All Opened ({n})',
   fortunesNoneYet: 'No cookies cracked yet. Take down a special enemy in combat and check back here!',
+  festiveTitle: '🎅 Hangar Holiday Dress-Up',
+  festiveSub: 'After 20/20 ornaments, special enemies and bosses drop Santa hats for pilots and garlands for unlocked mech cards.',
+  festiveToggle: '🎅 Pilot Santa hats & mech garlands',
+  festiveCount: 'Hats: {hats}/{total} · Garlands: {garlands}/{total}',
+  festiveAllDone: '✨ Every unlocked mech is dressed up!',
+  festiveHatLabel: '🎅 Santa Hat',
+  festiveGarlandLabel: '✨ Mech Card Garland',
+  festiveQuoteHint: 'Tap any dressed pilot below to read their reaction.',
+  toastPilotHat: '🎅 Santa hat for {pilot}! “{quote}”',
+  toastMechGarland: '✨ Garland for {mech}! {pilot}: “{quote}”',
   ornaments: {
     fire_orb: 'Amber Bauble',
     fire_lantern: 'Smith’s Lantern',
@@ -652,6 +761,9 @@ function defaultEventEntry() {
     starLit: false,
     surpriseShown: false,
     keepInGarage: true,
+    pilotHats: [],
+    mechGarlands: [],
+    showFestiveGear: true,
   };
 }
 
@@ -676,6 +788,12 @@ export function sanitizeSeasonalState(raw) {
     const regionsVisited = Array.isArray(st.regionsVisited)
       ? [...new Set(st.regionsVisited.filter(r => ['fire', 'air', 'earth', 'water'].includes(r)))]
       : [];
+    const pilotHats = Array.isArray(ev.pilotHats)
+      ? [...new Set(ev.pilotHats.filter(id => typeof id === 'string' && VALID_CLASS_IDS.has(id)))]
+      : [];
+    const mechGarlands = Array.isArray(ev.mechGarlands)
+      ? [...new Set(ev.mechGarlands.filter(id => typeof id === 'string' && VALID_CLASS_IDS.has(id)))]
+      : [];
     base.events[ek] = {
       stage,
       firstArtifact: typeof ev.firstArtifact === 'string' && TREE_ORNAMENT_BY_ID[ev.firstArtifact] ? ev.firstArtifact : '',
@@ -698,6 +816,9 @@ export function sanitizeSeasonalState(raw) {
       starLit: Boolean(ev.starLit),
       surpriseShown: Boolean(ev.surpriseShown),
       keepInGarage: ev.keepInGarage !== false,
+      pilotHats,
+      mechGarlands,
+      showFestiveGear: ev.showFestiveGear !== false,
     };
   }
   const rf = raw.fortunes && typeof raw.fortunes === 'object' ? raw.fortunes : {};
@@ -731,10 +852,111 @@ export function writeSeasonalState(state, { sync = true } = {}) {
   try { profileStorage.setItem(SEASONAL_STORAGE_KEY, JSON.stringify(clean)); }
   catch (ignored) {}
   applySeasonalTreeToDom(clean);
+  applyFestiveGearToDom(clean);
   if (sync && typeof _hooks.scheduleCloudSync === 'function') {
     _hooks.scheduleCloudSync();
   }
   return clean;
+}
+
+// --- Post-20/20 Festive Dress-Up (Santa hats on pilots & garlands on unlocked mech cards) ---
+let _pendingFestiveComms = null;
+let _selectedFestiveClassId = '';
+
+export function resolvePilotClassId(raceOrClassId) {
+  if (!raceOrClassId) return '';
+  if (VALID_CLASS_IDS.has(raceOrClassId)) return raceOrClassId;
+  return RACE_TO_CLASS_ID[raceOrClassId] || '';
+}
+
+export function getUnlockedSeasonalClassIds() {
+  const out = [];
+  for (const cls of CLASSES) {
+    if (isClassUnlocked(cls.id)) out.push(cls.id);
+  }
+  return out.length ? out : ['adventurer'];
+}
+
+export function getMissingFestiveGear(ev) {
+  if (!ev) return [];
+  const unlocked = getUnlockedSeasonalClassIds();
+  const hats = new Set(ev.pilotHats || []);
+  const garlands = new Set(ev.mechGarlands || []);
+  const missing = [];
+  for (const cid of unlocked) {
+    if (!hats.has(cid)) missing.push({ kind: 'hat', classId: cid });
+    if (!garlands.has(cid)) missing.push({ kind: 'garland', classId: cid });
+  }
+  return missing;
+}
+
+export function hasPilotSantaHat(raceOrClassId, state = null) {
+  const cid = resolvePilotClassId(raceOrClassId);
+  if (!cid || !isClassUnlocked(cid)) return false;
+  const st = state || readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  if (ev.stage !== 'active' || ev.showFestiveGear === false) return false;
+  return Array.isArray(ev.pilotHats) && ev.pilotHats.includes(cid);
+}
+
+export function hasMechCardGarland(classId, state = null) {
+  if (!classId || !VALID_CLASS_IDS.has(classId) || !isClassUnlocked(classId)) return false;
+  const st = state || readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  if (ev.stage !== 'active' || ev.showFestiveGear === false) return false;
+  return Array.isArray(ev.mechGarlands) && ev.mechGarlands.includes(classId);
+}
+
+export function getFestiveGearQuote(classId, kind = 'hat', en = isEn()) {
+  const entry = FESTIVE_GEAR_QUOTES[classId] || FESTIVE_GEAR_QUOTES.adventurer;
+  if (kind === 'garland') return en ? entry.garlandEn : entry.garlandRu;
+  return en ? entry.hatEn : entry.hatRu;
+}
+
+export function getFestivePilotName(classId, en = isEn()) {
+  const entry = FESTIVE_GEAR_QUOTES[classId] || FESTIVE_GEAR_QUOTES.adventurer;
+  return en ? entry.pilotEn : entry.pilotRu;
+}
+
+export function consumePendingFestiveComms() {
+  const next = _pendingFestiveComms;
+  _pendingFestiveComms = null;
+  return next;
+}
+
+export function setShowFestiveGear(show) {
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  ev.showFestiveGear = Boolean(show);
+  writeSeasonalState(st);
+  return ev.showFestiveGear;
+}
+
+export function buildMechGarlandHtml() {
+  return '<span class="mech-garland-strip" aria-hidden="true">'
+    + '<svg viewBox="0 0 100 22" preserveAspectRatio="none">'
+    + '<path class="mg-wire" d="M2,3 Q50,19 98,3" fill="none" stroke="rgba(18,34,28,0.88)" stroke-width="1.6" stroke-linecap="round"/>'
+    + '<circle class="mg-bulb mg-a" cx="14" cy="8.2" r="2.6" fill="#ff5a6b"/>'
+    + '<circle class="mg-bulb mg-b" cx="31" cy="12.2" r="2.6" fill="#ffd54f"/>'
+    + '<circle class="mg-bulb mg-a" cx="50" cy="13.6" r="2.7" fill="#64f2ff"/>'
+    + '<circle class="mg-bulb mg-b" cx="69" cy="12.2" r="2.6" fill="#6cf09b"/>'
+    + '<circle class="mg-bulb mg-a" cx="86" cy="8.2" r="2.6" fill="#ff9a44"/>'
+    + '</svg></span>';
+}
+
+export function applyFestiveGearToDom(state = null) {
+  if (typeof document === 'undefined') return;
+  const st = state || readSeasonalState();
+  document.querySelectorAll('.pilot-hat-host[data-pilot-class]').forEach(node => {
+    const cid = resolvePilotClassId(node.dataset.pilotClass);
+    const on = Boolean(cid && hasPilotSantaHat(cid, st));
+    node.dataset.santaHat = on ? '1' : '0';
+  });
+  document.querySelectorAll('.picker-card-btn[data-class-id]').forEach(btn => {
+    const cid = btn.dataset.classId || '';
+    const on = Boolean(cid && hasMechCardGarland(cid, st));
+    btn.dataset.mechGarland = on ? '1' : '0';
+  });
 }
 
 export function getActiveTreeEvent(state = null) {
@@ -794,6 +1016,12 @@ export function mergeCloudSeasonalState(remoteRaw) {
     }
     for (const m of r.claimedMilestones) {
       if (!l.claimedMilestones.includes(m)) { l.claimedMilestones.push(m); changed = true; }
+    }
+    for (const cid of (r.pilotHats || [])) {
+      if (!l.pilotHats.includes(cid)) { l.pilotHats.push(cid); changed = true; }
+    }
+    for (const cid of (r.mechGarlands || [])) {
+      if (!l.mechGarlands.includes(cid)) { l.mechGarlands.push(cid); changed = true; }
     }
     if (r.starLit && !l.starLit) { l.starLit = true; changed = true; }
     if (r.surpriseShown && !l.surpriseShown) { l.surpriseShown = true; changed = true; }
@@ -860,6 +1088,29 @@ export function getGarlandZoneStatus(ev) {
   return { zones, litZones, totalZones: zones.length };
 }
 
+function awardNextFestiveGear(ev, rng = Math.random) {
+  const missing = getMissingFestiveGear(ev);
+  if (!missing.length) return null;
+  const pick = missing[Math.floor(rng() * missing.length)];
+  if (!pick) return null;
+  if (pick.kind === 'hat') {
+    if (!ev.pilotHats.includes(pick.classId)) ev.pilotHats.push(pick.classId);
+  } else {
+    if (!ev.mechGarlands.includes(pick.classId)) ev.mechGarlands.push(pick.classId);
+  }
+  _pendingFestiveComms = { classId: pick.classId, kind: pick.kind };
+  _selectedFestiveClassId = pick.classId;
+  const dict = sDict();
+  const pilot = getFestivePilotName(pick.classId);
+  const cls = CLASS_BY_ID[pick.classId];
+  const mech = cls ? cls.name : pick.classId;
+  const quote = getFestiveGearQuote(pick.classId, pick.kind);
+  const toast = pick.kind === 'hat'
+    ? fmt(dict.toastPilotHat, { pilot, quote })
+    : fmt(dict.toastMechGarland, { mech, pilot, quote });
+  return { kind: 'festive_gear', gearKind: pick.kind, classId: pick.classId, quote, toast };
+}
+
 // Roll a physical board-tile ornament drop (like Trophy) on special/boss kill.
 // Does NOT add the ornament to inventory yet — player taps the tile to claim it!
 export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false, boardOrnamentIds = [], boardHasArtifact = false, rng = Math.random } = {}) {
@@ -892,17 +1143,25 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
   const dropChance = isBoss ? 1.0 : (regionalMissing ? 0.55 : 0.35);
 
   let boardItem = null;
+  let droppedGear = null;
   let droppedCookie = false;
   if (anyMissing && rng() < dropChance) {
     boardItem = pickRandomUnownedOrnament(unavailable, regionalMissing ? reg : '', rng);
-  } else if (eventDoneBefore && rng() < dropChance) {
-    ev.dupes = (ev.dupes || 0) + 1;
-    st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
-    droppedCookie = true;
+  } else if (eventDoneBefore) {
+    const missingGear = getMissingFestiveGear(ev);
+    if (missingGear.length > 0) {
+      if (rng() < (isBoss ? 1.0 : 0.5)) {
+        droppedGear = awardNextFestiveGear(ev, rng);
+      }
+    } else if (rng() < dropChance) {
+      ev.dupes = (ev.dupes || 0) + 1;
+      st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
+      droppedCookie = true;
+    }
   }
 
-  // Fortune cookies only drop in combat once all 20 ornaments of the event are collected.
-  if (eventDoneBefore && !droppedCookie && rng() < (isBoss ? 1.0 : 0.25)) {
+  // Fortune cookies only drop in combat once all 20 ornaments AND all unlocked mechs' festive gear are collected.
+  if (eventDoneBefore && !droppedGear && !droppedCookie && getMissingFestiveGear(ev).length === 0 && rng() < (isBoss ? 1.0 : 0.25)) {
     st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
     droppedCookie = true;
   }
@@ -917,6 +1176,10 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
       cookie: droppedCookie,
       toast: fmt(dict.toastBoardOrnamentDrop, { name }),
     };
+  }
+  if (droppedGear) {
+    showSeasonalCombatToast(droppedGear.toast);
+    return droppedGear;
   }
   if (droppedCookie) {
     showSeasonalCombatToast(dict.toastFortune);
@@ -970,7 +1233,10 @@ export function isSeasonalEventComplete(ev) {
 export function areFortunesAvailable(state = null) {
   const st = state || readSeasonalState();
   const ev = getActiveTreeEvent(st);
-  return ev.stage === 'none' || isSeasonalEventComplete(ev);
+  if (ev.stage === 'none') return true;
+  if (!isSeasonalEventComplete(ev)) return false;
+  if (getMissingFestiveGear(ev).length === 0) return true;
+  return (st.fortunes?.unopened || 0) > 0 || (st.fortunes?.openedIds?.length || 0) > 0;
 }
 
 export function onSeasonalSpecialKill({ region = 'earth', isBoss = false, rng = Math.random } = {}) {
@@ -998,26 +1264,34 @@ export function onSeasonalSpecialKill({ region = 'earth', isBoss = false, rng = 
 
   const owned = new Set(ev.items);
   let droppedOrnament = null;
+  let droppedGear = null;
   let droppedCookie = false;
 
   const eventDoneBefore = owned.size >= TREE_ORNAMENTS.length;
   const regionalMissing = TREE_ORNAMENTS.some(o => o.region === reg && !owned.has(o.id));
   const dropChance = isBoss ? 1.0 : (regionalMissing ? 0.55 : 0.35);
-  if (rng() < dropChance) {
+  if (!eventDoneBefore && rng() < dropChance) {
     const pick = pickRandomUnownedOrnament(owned, regionalMissing ? reg : '');
     if (pick) {
       ev.items.push(pick.id);
       droppedOrnament = pick;
       if (ev.items.length >= 20) ev.starLit = true;
-    } else {
+    }
+  } else if (eventDoneBefore) {
+    const missingGear = getMissingFestiveGear(ev);
+    if (missingGear.length > 0) {
+      if (isBoss || rng() < 0.5) {
+        droppedGear = awardNextFestiveGear(ev, rng);
+      }
+    } else if (isBoss || rng() < dropChance) {
       ev.dupes = (ev.dupes || 0) + 1;
       st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
       droppedCookie = true;
     }
   }
 
-  // Fortune cookies only drop once all ornaments of the active event are collected.
-  if (eventDoneBefore && !droppedCookie && (isBoss || rng() < 0.25)) {
+  // Fortune cookies only drop once all 20 ornaments AND all unlocked mechs' festive gear are collected.
+  if (eventDoneBefore && !droppedGear && !droppedCookie && getMissingFestiveGear(ev).length === 0 && (isBoss || rng() < 0.25)) {
     st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
     droppedCookie = true;
   }
@@ -1026,6 +1300,9 @@ export function onSeasonalSpecialKill({ region = 'earth', isBoss = false, rng = 
   if (droppedOrnament) {
     const name = dict.ornaments[droppedOrnament.id] || droppedOrnament.id;
     showSeasonalCombatToast(fmt(dict.toastOrnament, { name, count: ev.items.length }));
+  } else if (droppedGear) {
+    showSeasonalCombatToast(droppedGear.toast);
+    return droppedGear;
   } else if (droppedCookie) {
     showSeasonalCombatToast(dict.toastFortune);
   } else {
@@ -1591,6 +1868,65 @@ function renderTreeViewerTab(body, st, ev, dict) {
     return `<span class="tg-lamp ${cls}" title="${esc(title)}" aria-hidden="true"></span>`;
   }).join('');
 
+  const unlockedIds = getUnlockedSeasonalClassIds();
+  const ownedHats = unlockedIds.filter(cid => (ev.pilotHats || []).includes(cid));
+  const ownedGarlands = unlockedIds.filter(cid => (ev.mechGarlands || []).includes(cid));
+  const showFestiveSection = isSeasonalEventComplete(ev) || ownedHats.length > 0 || ownedGarlands.length > 0;
+  const festiveToggleHtml = showFestiveSection
+    ? `<label class="settings-row tree-switch-row">
+      <span>${esc(dict.festiveToggle)}</span>
+      <input type="checkbox" id="seasonal-festive-gear-toggle" role="switch"${ev.showFestiveGear !== false ? ' checked' : ''}>
+    </label>`
+    : '';
+
+  let festiveSectionHtml = '';
+  if (showFestiveSection) {
+    const allDressed = ownedHats.length >= unlockedIds.length && ownedGarlands.length >= unlockedIds.length;
+    const dressedIds = unlockedIds.filter(cid => ownedHats.includes(cid) || ownedGarlands.includes(cid));
+    const selCid = (_selectedFestiveClassId && dressedIds.includes(_selectedFestiveClassId))
+      ? _selectedFestiveClassId
+      : (dressedIds[dressedIds.length - 1] || '');
+    const cardsHtml = unlockedIds.map(cid => {
+      const cls = CLASS_BY_ID[cid];
+      if (!cls) return '';
+      const hasHat = ownedHats.includes(cid);
+      const hasGarland = ownedGarlands.includes(cid);
+      const hasAny = hasHat || hasGarland;
+      const isSel = cid === selCid;
+      const pilotName = getFestivePilotName(cid);
+      return `<button type="button" class="tree-festive-chip${hasAny ? ' is-dressed' : ''}${isSel ? ' is-selected' : ''}" data-festive-cid="${cid}"${hasAny ? '' : ' disabled'}>
+        <span class="pilot-hat-host tree-festive-avatar-wrap" data-pilot-class="${cid}" data-santa-hat="${hasHat && ev.showFestiveGear !== false ? '1' : '0'}">
+          <img class="tree-festive-avatar" src="${esc(pilotArtPath(cls.race, 'portrait'))}" alt="" decoding="async">
+        </span>
+        <span class="tree-festive-name">${esc(pilotName)}</span>
+        <span class="tree-festive-marks">
+          <span class="tfm-badge${hasHat ? ' is-on' : ''}" title="${esc(dict.festiveHatLabel)}">🎅</span>
+          <span class="tfm-badge${hasGarland ? ' is-on' : ''}" title="${esc(dict.festiveGarlandLabel)}">✨</span>
+        </span>
+      </button>`;
+    }).join('');
+
+    let quoteHtml = `<p class="tree-festive-hint">${esc(dict.festiveQuoteHint)}</p>`;
+    if (selCid) {
+      const hasHat = ownedHats.includes(selCid);
+      const hasGarland = ownedGarlands.includes(selCid);
+      const lines = [];
+      if (hasHat) lines.push(`<p><b>🎅</b> «${esc(getFestiveGearQuote(selCid, 'hat'))}»</p>`);
+      if (hasGarland) lines.push(`<p><b>✨</b> «${esc(getFestiveGearQuote(selCid, 'garland'))}»</p>`);
+      quoteHtml = `<div class="tree-festive-quote"><strong>${esc(getFestivePilotName(selCid))}</strong>${lines.join('')}</div>`;
+    }
+
+    festiveSectionHtml = `<div class="tree-festive-box">
+      <div class="tree-festive-head">
+        <strong>${esc(dict.festiveTitle)}</strong>
+        <span class="tree-festive-count${allDressed ? ' is-done' : ''}">${esc(allDressed ? dict.festiveAllDone : fmt(dict.festiveCount, { hats: ownedHats.length, garlands: ownedGarlands.length, total: unlockedIds.length }))}</span>
+      </div>
+      <p class="tree-festive-sub">${esc(dict.festiveSub)}</p>
+      <div class="tree-festive-grid">${cardsHtml}</div>
+      ${quoteHtml}
+    </div>`;
+  }
+
   info.innerHTML = `
     <div class="tree-progress-head">
       <strong>${esc(fmt(dict.treeCount, { count: ev.items.length }))}</strong>
@@ -1606,8 +1942,10 @@ function renderTreeViewerTab(body, st, ev, dict) {
         <span>${esc(dict.treeGarageToggle)}</span>
         <input type="checkbox" id="seasonal-keep-tree" role="switch"${ev.keepInGarage !== false ? ' checked' : ''}>
       </label>
+      ${festiveToggleHtml}
       ${nyMusicToggleHtml}
     </div>
+    ${festiveSectionHtml}
     <div class="tree-regions-box">
       <div class="tree-regions-title">${esc(dict.treeRegionsTitle)}</div>
       ${regionsGrid}
@@ -1620,8 +1958,18 @@ function renderTreeViewerTab(body, st, ev, dict) {
   info.querySelector('#seasonal-keep-tree')?.addEventListener('change', e => {
     setKeepTreeInGarage(!!e.target.checked);
   });
+  info.querySelector('#seasonal-festive-gear-toggle')?.addEventListener('change', e => {
+    setShowFestiveGear(!!e.target.checked);
+    renderSeasonalTreeModal();
+  });
   info.querySelector('#seasonal-newyear-music-toggle')?.addEventListener('change', e => {
     toggleNewYearMusicTheme(Boolean(e.target.checked));
+  });
+  info.querySelectorAll('[data-festive-cid]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      _selectedFestiveClassId = btn.dataset.festiveCid || '';
+      renderSeasonalTreeModal();
+    });
   });
   info.querySelectorAll('[data-pick-orn]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1844,6 +2192,7 @@ export function initSeasonalEvent() {
     });
   }
   applySeasonalTreeToDom();
+  applyFestiveGearToDom();
   renderSeasonalGarageBanner();
 }
 
