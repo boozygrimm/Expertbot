@@ -7400,12 +7400,14 @@ html[data-raid-perf="lite"] .raid-orb {
   container-type: normal;
 }
 html.android-app #board .skull-badge,
-html[data-raid-perf="lite"] #board .skull-badge,
+html[data-raid-perf="lite"] #board .skull-badge {
+  font-size: calc(clamp(9px, 2.7vw, 12.5px) * var(--badge-scale, 1));
+}
 html.android-app .orb-countdown,
 html[data-raid-perf="lite"] .orb-countdown,
 html.android-app .orb-charge,
 html[data-raid-perf="lite"] .orb-charge {
-  font-size: var(--badge-font, clamp(9px, 2.7vw, 13px));
+  font-size: clamp(9px, 2.6vw, 12px);
 }
 html.android-app[data-raid-perf="lite"] .raid-orb,
 html.mobile-webview[data-raid-perf="lite"] .raid-orb {

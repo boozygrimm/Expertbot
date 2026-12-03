@@ -1903,7 +1903,9 @@ export function renderCell(cell, idx, view) {
     const text = `${s.atk}·${s.def}·${s.hp}`;
     if (badge.textContent !== text) {
       badge.textContent = text;
-      badge.style.setProperty('--badge-font', Math.min(19, 160 / text.length) + 'cqw');
+      const badgePct = Math.min(19, 160 / text.length);
+      badge.style.setProperty('--badge-scale', (badgePct / 19).toFixed(3));
+      badge.style.setProperty('--badge-font', badgePct + 'cqw');
     }
     const countdown = orb.querySelector('.orb-countdown');
     const cdText = s.countdown > 0 ? String(s.countdown) : '';
