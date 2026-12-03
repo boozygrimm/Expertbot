@@ -8804,6 +8804,11 @@ html[data-raid-animations="off"] .tree-ornament-art,
 html[data-raid-animations="off"] .tree-crown-star {
   animation: none !important;
 }
+html[data-seasonal-open="1"] #garage-tree-overlay .garland-phase,
+html[data-seasonal-open="1"] #garage-tree-overlay .tree-ornament-art,
+html[data-seasonal-open="1"] #garage-tree-overlay .tree-crown-star {
+  animation-play-state: paused;
+}
 @media (prefers-reduced-motion: reduce) {
   .garland-phase,
   .tree-ornament-art,
@@ -9042,6 +9047,22 @@ html[data-raid-animations="off"] .tree-crown-star {
   overflow: hidden;
   border: 1px solid rgba(140, 219, 193, 0.34);
   background-color: #081217;
+}
+.tree-viewer-scene .tree-bg-art {
+  position: absolute;
+  left: 0;
+  top: -11.688312%;
+  width: 100%;
+  height: 129.87013%;
+  object-fit: fill;
+  pointer-events: none;
+  display: block;
+  z-index: 0;
+  transform: translateZ(0);
+}
+.tree-viewer-scene .hangar-tree-svg {
+  position: relative;
+  z-index: 1;
 }
 .tree-viewer-info {
   flex: 0 0 auto;

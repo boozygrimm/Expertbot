@@ -76,6 +76,22 @@ export function ornamentArtUrl(id) {
   return `miniapp_preview/assets/ornaments/${id}.webp`;
 }
 
+let _preloadedTreeArtUrl = '';
+function preloadGarageTreeArt() {
+  if (typeof Image !== 'function') return;
+  const ua = typeof navigator !== 'undefined' && typeof navigator.userAgent === 'string' ? navigator.userAgent : '';
+  if (/jsdom/i.test(ua)) return;
+  const url = garageTreeArtUrl();
+  if (!url || _preloadedTreeArtUrl === url) return;
+  _preloadedTreeArtUrl = url;
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    if (typeof img.decode === 'function') img.decode().catch(() => {});
+  } catch {}
+}
+
 function garageTreeArtUrl() {
   if (typeof window !== 'undefined' && typeof window.RAID_GARAGE_TREE_ART === 'string' && window.RAID_GARAGE_TREE_ART) {
     return window.RAID_GARAGE_TREE_ART;
@@ -1135,10 +1151,6 @@ function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
     <radialGradient id="${uid}-bulb-copper"><stop offset="0%" stop-color="#fff8ee" stop-opacity="0.96"/><stop offset="30%" stop-color="#ffb380" stop-opacity="0.60"/><stop offset="68%" stop-color="#f28c52" stop-opacity="0.18"/><stop offset="100%" stop-color="#f28c52" stop-opacity="0"/></radialGradient>
   </defs>`;
 
-  const bgHtml = interactive
-    ? `<image class="tree-bg-art" href="${esc(garageTreeArtUrl())}" x="22.09" y="0" width="55.81" height="100" preserveAspectRatio="none"/>`
-    : '';
-
   // Hangar-wide progressive fine fairy lights hugging the painted railings, cables, moldings & stone arches
   const hangarZonesHtml = HANGAR_GARLAND_ZONES.filter(z => z.strands.length > 0).map((zone, zIdx) => {
     const zs = statusById[zone.id];
@@ -1211,7 +1223,7 @@ function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
 
   const vb = interactive ? '22.09 9 55.81 77' : '0 0 100 100';
   const par = interactive ? 'xMidYMid meet' : 'xMidYMid slice';
-  return `<svg class="hangar-tree-svg" viewBox="${vb}" preserveAspectRatio="${par}" aria-hidden="${interactive ? 'false' : 'true'}">${defsHtml}${bgHtml}${hangarZonesHtml}${lightsHtml}${ornamentsHtml}${starHtml}</svg>`;
+  return `<svg class="hangar-tree-svg" viewBox="${vb}" preserveAspectRatio="${par}" aria-hidden="${interactive ? 'false' : 'true'}">${defsHtml}${hangarZonesHtml}${lightsHtml}${ornamentsHtml}${starHtml}</svg>`;
 }
 
 export function applySeasonalTreeToDom(state = null) {
@@ -1219,6 +1231,7 @@ export function applySeasonalTreeToDom(state = null) {
   const st = state || readSeasonalState();
   const ev = getActiveTreeEvent(st);
   const showTree = ev.stage === 'active' && ev.keepInGarage !== false;
+  if (ev.stage === 'active') preloadGarageTreeArt();
   document.documentElement?.setAttribute('data-raid-tree', showTree ? 'active' : 'off');
   const overlay = el('garage-tree-overlay');
   if (overlay) {
@@ -1325,6 +1338,7 @@ export function isSeasonalModalOpen() {
 export function closeSeasonalModal() {
   const modal = el('seasonal-modal');
   if (modal) modal.hidden = true;
+  document.documentElement?.removeAttribute('data-seasonal-open');
   if (_seasonalModalOpen) {
     _seasonalModalOpen = false;
     _hooks.onModalToggle?.(false);
@@ -1342,6 +1356,7 @@ function showSeasonalModalContent(titleText, bodyBuilder, { showTabs = false } =
   body.innerHTML = '';
   bodyBuilder(body);
   modal.hidden = false;
+  document.documentElement?.setAttribute('data-seasonal-open', '1');
   if (!_seasonalModalOpen) {
     _seasonalModalOpen = true;
     _hooks.onModalToggle?.(true);
@@ -1443,7 +1458,11 @@ function renderTreeViewerTab(body, st, ev, dict) {
 
   const stage = document.createElement('div');
   stage.className = 'tree-viewer-scene';
-  stage.innerHTML = buildTreeSvgMarkup(ev, { interactive: true, selectedId: selectedOrn?.id || '' });
+  // Render the 768x1376 tree backdrop as a standalone GPU-composited HTML <img>
+  // behind the transparent SVG overlay so Android WebView reuses the already-decoded
+  // garage bitmap immediately instead of software-tiling an SVG <image> under animated lights.
+  stage.innerHTML = `<img class="tree-bg-art" src="${esc(garageTreeArtUrl())}" alt="" decoding="sync" fetchpriority="high">`
+    + buildTreeSvgMarkup(ev, { interactive: true, selectedId: selectedOrn?.id || '' });
   stage.querySelectorAll('[data-ornament-id]').forEach(node => {
     node.addEventListener('click', () => {
       _selectedOrnamentId = node.dataset.ornamentId || '';
