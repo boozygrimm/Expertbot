@@ -261,7 +261,7 @@ async def _finish_editing(db, item: dict, draft, image_b64: str | None = None,
         saved = await db.news_owner_drafts.update_one({'_id': key, 'stage': 'editing'},
             {'$set': {'stage': 'draft_ready', 'script': script, 'revision': rev,
                       'evidence': evidence, 'verification': 'needs_review'},
-             '$unset': {'editor_error': ''}})
+             '$unset': {'editor_error': '', 'pending_image_b64': '', 'pending_image_regions': ''}})
         return 'draft_ready' if saved.modified_count else 'changed'
     except Exception as exc:
         # Do not include provider errors: they can contain keys or input. Keep
@@ -467,6 +467,10 @@ async def process_new(db, owner_id: int, draft_id: int, fetch, draft, fetch_imag
         await db.news_owner_drafts.update_one({'_id': key, 'stage': 'fetching'},
                                                {'$set': dict(additions, stage='needs_source')})
         return 'needs_source'
+    if image_b64:
+        additions['pending_image_b64'] = image_b64
+        if regions:
+            additions['pending_image_regions'] = regions
     claimed = await db.news_owner_drafts.update_one({'_id': key, 'stage': 'fetching'},
                                                      {'$set': dict(additions, stage='editing'),
                                                       '$unset': {'source_error': ''}})
@@ -490,7 +494,8 @@ async def provide_source(db, owner_id: int, draft_id: int, text: str, draft) -> 
     story_editor.prompt_for(item)
     changed = await db.news_owner_drafts.update_one({'_id': key, 'owner_id': owner_id, 'stage': stage},
                                                      {'$set': {'text': text.strip(), 'stage': 'editing'},
-                                                      '$unset': {'editor_error': '', 'source_error': ''}})
+                                                      '$unset': {'editor_error': '', 'source_error': '',
+                                                                 'pending_image_b64': '', 'pending_image_regions': ''}})
     if not changed.modified_count:
         return 'changed'
     return await _finish_editing(db, item, draft)
@@ -517,10 +522,10 @@ async def retry(db, owner_id: int, draft_id: int, draft) -> str:
         {'$set': {'stage': 'editing'}, '$unset': {'editor_error': ''}})
     if not claimed.modified_count:
         return 'changed'
-    # Media lives in item['script'] only after a successful draft; a failed one
-    # has none, so a retry reuses just the already fetched source text.
     media = item.get('script') or {}
-    return await _finish_editing(db, item, draft, media.get('image_b64'), media.get('image_regions'))
+    image_b64 = media.get('image_b64') or item.get('pending_image_b64')
+    regions = media.get('image_regions') or item.get('pending_image_regions')
+    return await _finish_editing(db, item, draft, image_b64, regions)
 
 
 async def edit(db, owner_id: int, draft_id: int, expected: str, url: str, script: dict) -> str:

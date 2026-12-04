@@ -210,5 +210,25 @@ class BulletinClientTests(unittest.IsolatedAsyncioTestCase):
                 await editor_client.bulletin(stories, 'not-real-key', 'gemini-test')
         self.assertEqual(len(calls), 1)
 
+    def test_bulletin_accepts_normalized_quotes_and_cleans_source_backed_comment_quotes(self):
+        stories = inputs(2)
+        stories[0]['summary'] = (
+            'Today in crypto, Coinbase declared a companywide “Code Red” to accelerate '
+            'quantum security upgrades while older wallets moved dormant coins.'
+        )
+        output = response(stories)
+        output['sections'][0]['turns'][0]['evidence'] = (
+            'Coinbase declared a companywide "Code Red" to accelerate quantum security upgrades.'
+        )
+        output['sections'][0]['turns'].append({
+            'speaker': 'Киберсенсей',
+            'text': 'Отличная тревога, уже прячу кошелёк.',
+            'kind': 'comment',
+            'evidence': 'declared a companywide “Code Red”',
+        })
+        parsed = editor.parse_draft(json.dumps(output, ensure_ascii=False), stories)
+        self.assertEqual(parsed['decision'], 'draft')
+        self.assertEqual(parsed['sections'][0]['turns'][1]['evidence'], '')
+
 
 if __name__ == '__main__': unittest.main()

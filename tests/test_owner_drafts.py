@@ -513,5 +513,40 @@ class DraftHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('поставлен', approval.answer.await_args.args[0])
         self.assertEqual(await self.db.news_owner_trial_jobs.count_documents({}), 1)
 
+    async def test_retry_after_editor_failure_preserves_fetched_image_and_shows_detail(self):
+        import io
+        from PIL import Image
+        from news_prototype.news_image_codec import make_thumbnail
+        buf = io.BytesIO()
+        Image.new('RGB', (40, 40), (30, 60, 90)).save(buf, format='JPEG')
+        thumb_b64 = make_thumbnail(buf.getvalue())
+
+        await owner_drafts.create(self.db, 123, 10, URL, 'юмор')
+        failing_draft = AsyncMock(side_effect=editor_client.EditorialError(
+            'Не удалось проверить сценарий', code='evidence', detail='answer:quote_mismatch'))
+        state = await owner_drafts.process_new(
+            self.db, 123, 10,
+            AsyncMock(return_value={
+                'summary': SOURCE,
+                'media': {'kind': 'article_image', 'url': 'https://example.com/cover.jpg'},
+            }),
+            failing_draft,
+            fetch_image=AsyncMock(return_value=thumb_b64),
+        )
+        self.assertEqual(state, 'editor_failed')
+        failed_item = await owner_drafts.get(self.db, 123, 10)
+        self.assertEqual(
+            failed_item['editor_error'],
+            {'code': 'evidence', 'phase': 'editor', 'detail': 'answer:quote_mismatch'},
+        )
+        failure_msg = self.handler.editor_failure_text(failed_item)
+        self.assertIn('цитата у фактовой реплики не нашлась в тексте источника', failure_msg)
+
+        retried = await owner_drafts.retry(self.db, 123, 10, AsyncMock(return_value=DRAFT))
+        self.assertEqual(retried, 'draft_ready')
+        ready_item = await owner_drafts.get(self.db, 123, 10)
+        self.assertEqual(ready_item['script'].get('image_b64'), thumb_b64)
+        self.assertNotIn('pending_image_b64', ready_item)
+
 
 if __name__ == '__main__': unittest.main()

@@ -333,6 +333,14 @@ def editor_failure_message(item):
             text += ' Проверь доступность настроенной модели.'
         elif 500 <= status <= 599:
             text += ' Сервис временно недоступен или вернул ошибку.'
+    where = {
+        'answer:quote_short': 'цитата у фактовой реплики короче 12 символов',
+        'answer:quote_mismatch': 'цитата у фактовой реплики не нашлась в тексте новости',
+        'answer:comment_quote': 'у реплики-комментария указана посторонняя цитата',
+    }
+    detail = error.get('detail')
+    if isinstance(detail, str) and detail in where:
+        text += f'\nГде именно: {where[detail]} (`{detail}`).'
     return text
 
 
