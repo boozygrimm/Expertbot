@@ -261,8 +261,17 @@ export function renderCharacterSummary(panel) {
   const race = clsRace();
   const pilot = RACE_INFO[race] || RACE_INFO.Human;
   const esc = str => String(str || '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-  const perksText = runClassConfig().perks.filter(Boolean).map(id => CLASS_TRAITS.perks[id].name).join(', ') || tx('нет', 'none');
-  const flawsText = runClassConfig().flaws.filter(Boolean).map(id => CLASS_TRAITS.flaws[id].name).join(', ') || tx('нет', 'none');
+  const activeClassConfig = runClassConfig();
+  const perkIds = activeClassConfig.perks.filter(Boolean);
+  const flawIds = activeClassConfig.flaws.filter(Boolean);
+  const statsInfoTap = tx('Нажми, чтобы узнать подробности', 'statsInfoTap');
+  const traitChip = (kind, ids, label, styleClass, catalog) => {
+    const names = ids.map(id => catalog[id]?.name).filter(Boolean);
+    if (!names.length) return `<span class="stats-trait-chip ${styleClass} is-static"><b>${esc(label)}</b> ${esc(tx('нет', 'none'))}</span>`;
+    const nameText = names.join(', ');
+    const ariaLabel = `${label.replace(/[:：]$/, '')}: ${nameText}. ${statsInfoTap}`;
+    return `<button type="button" class="stats-trait-chip ${styleClass}" data-stats-info="traits" data-stats-trait-kind="${kind}" data-stats-trait-ids="${esc(ids.join(','))}" aria-haspopup="dialog" aria-controls="stats-info-modal" aria-label="${esc(ariaLabel)}"><b>${esc(label)}</b> ${esc(nameText)} <span class="stats-info-glyph" aria-hidden="true">ⓘ</span></button>`;
+  };
   const gear = S.equipment || [];
 
   const upYield = resourceYield(S.upgradePerShield);
@@ -322,10 +331,10 @@ export function renderCharacterSummary(panel) {
     + `<span class="pilot-hat-host stats-pilot-avatar-wrap" data-pilot-class="${esc(race)}" data-santa-hat="0"><img class="stats-pilot-img" src="${pilotArtPath(race)}" alt="" draggable="false"></span>`
     + `<div class="stats-pilot-info">`
     + `<div class="stats-pilot-row"><span class="stats-pilot-label">${esc(tx('Пилот', 'statsPilotLabel'))}</span><b>${esc(pilot.name)}</b></div>`
-    + `<p class="stats-pilot-desc">${esc(pilot.desc)}</p>`
+    + `<button type="button" class="stats-pilot-desc stats-info-trigger" data-stats-info="pilot" data-stats-pilot-id="${esc(race)}" aria-haspopup="dialog" aria-controls="stats-info-modal">${esc(pilot.desc)} <span class="stats-info-glyph" aria-hidden="true">ⓘ</span></button>`
     + `<div class="stats-traits">`
-    + `<span class="stats-trait-chip is-perk"><b>${esc(tx('Пассивы меха:', 'statsPerksLabel'))}</b> ${esc(perksText)}</span>`
-    + `<span class="stats-trait-chip is-flaw"><b>${esc(tx('Изъяны меха:', 'statsFlawsLabel'))}</b> ${esc(flawsText)}</span>`
+    + traitChip('perks', perkIds, tx('Пассивы меха:', 'statsPerksLabel'), 'is-perk', CLASS_TRAITS.perks)
+    + traitChip('flaws', flawIds, tx('Изъяны меха:', 'statsFlawsLabel'), 'is-flaw', CLASS_TRAITS.flaws)
     + (runPilotAffinity() ? `<span class="stats-trait-chip"><b>${esc(tx('Склонность:', 'statsAffinityLabel'))}</b> ${esc(pilotAffinityDescription())}</span>` : '')
     + `</div></div></div>`
     + `<div class="stats-section-label">${esc(tx('Отдача 1 плитки', 'statsYieldHeading'))}</div>`
