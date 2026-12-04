@@ -22,6 +22,40 @@ export function resetModalScroll() {
 export function isReadOnlyModal(kind) {
   return kind === 'stats' || kind === 'skull' || kind === 'trophy-info';
 }
+function openStatsInfo(trigger) {
+  const wrap = el('modal');
+  if (!wrap || !trigger) return;
+  wrap.querySelector('#stats-info-modal')?.remove();
+  const escapeHtml = value => String(value || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  const kind = trigger.dataset.statsInfo;
+  const title = kind === 'pilot'
+    ? (RACE_INFO[trigger.dataset.statsPilotId]?.name || tx('Пилот', 'statsPilotLabel'))
+    : tx('Подробности пассивов и изъянов', 'statsTraitsDetailsTitle');
+  let items = [];
+  if (kind === 'pilot') {
+    const pilot = RACE_INFO[trigger.dataset.statsPilotId];
+    if (pilot?.desc) items.push({ name: pilot.name, desc: pilot.desc, type: 'pilot' });
+  } else {
+    const traitKind = trigger.dataset.statsTraitKind;
+    const catalog = CLASS_TRAITS[traitKind];
+    for (const id of (trigger.dataset.statsTraitIds || '').split(',')) {
+      const trait = catalog?.[id];
+      if (trait) items.push({ name: trait.name, desc: trait.desc, type: traitKind === 'perks' ? 'perk' : 'flaw' });
+    }
+  }
+  if (!items.length) return;
+  const dialog = document.createElement('section');
+  dialog.id = 'stats-info-modal'; dialog.className = 'stats-info-modal';
+  dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
+  dialog.setAttribute('aria-labelledby', 'stats-info-title');
+  dialog.innerHTML = `<div class="stats-info-card"><header class="stats-info-head"><h3 id="stats-info-title">${escapeHtml(title)}</h3><button type="button" class="stats-info-close" aria-label="${escapeHtml(tx('Закрыть', 'btnClose'))}">×</button></header><div class="stats-info-content">${items.map(item => `<article class="stats-info-entry is-${item.type}"><h4>${escapeHtml(item.name)}</h4><p>${escapeHtml(item.desc)}</p></article>`).join('')}</div></div>`;
+  wrap.appendChild(dialog);
+  const close = () => { dialog.remove(); trigger.focus(); };
+  dialog.querySelector('.stats-info-close')?.addEventListener('click', close);
+  dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
+  dialog.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } });
+  dialog.querySelector('.stats-info-close')?.focus();
+}
 export function openModal(kind, restoredChoices = null) {
   const hadSettings = !!GAME_SETTINGS;
   closeGameSettings(false);
@@ -77,6 +111,10 @@ export function openModal(kind, restoredChoices = null) {
     summary.className = 'character-summary';
     renderCharacterSummary(summary);
     body.appendChild(summary);
+    body.onclick = event => {
+      const trigger = event.target.closest('[data-stats-info]');
+      if (trigger && body.contains(trigger)) openStatsInfo(trigger);
+    };
     applyFestiveGearToDom();
     const btn = document.createElement('button');
     btn.type = 'button';

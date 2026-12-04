@@ -4804,6 +4804,7 @@ test('magitech stats modal: compact 2-tab layout without combat-HUD duplicates, 
   const b = await openMagitech({ seed: 5052 });
   try {
     const win = b.dom.window, doc = win.document;
+    b.raid.state.classConfig = { ...b.raid.state.classConfig, perks: ['Unexpected'], flaws: ['Confused'] };
     doc.querySelector('#stats-btn').click();
     const modal = doc.querySelector('#modal');
     assert.ok(modal.classList.contains('show'));
@@ -4823,6 +4824,21 @@ test('magitech stats modal: compact 2-tab layout without combat-HUD duplicates, 
     assert.match(paramsPane.textContent, /Пилот/);
     assert.match(paramsPane.textContent, /Пассивы меха/);
     assert.match(paramsPane.textContent, /Изъяны меха/);
+    const traitTrigger = paramsPane.querySelector('button[data-stats-info="traits"]');
+    assert.ok(traitTrigger, 'active passive/flaw rows are accessible as detail buttons');
+    traitTrigger.click();
+    const details = modal.querySelector('#stats-info-modal');
+    assert.ok(details, 'trait detail popup opens over stats without replacing the combat modal');
+    assert.equal(details.getAttribute('aria-modal'), 'true');
+    assert.ok(details.querySelectorAll('.stats-info-entry').length >= 1);
+    assert.ok(details.querySelector('.stats-info-entry p').textContent.length > 0, 'description is shown in full');
+    details.querySelector('.stats-info-close').click();
+    assert.equal(modal.querySelector('#stats-info-modal'), null);
+    const pilotTrigger = paramsPane.querySelector('[data-stats-info="pilot"]');
+    assert.ok(pilotTrigger, 'pilot preview opens its full description');
+    pilotTrigger.click();
+    assert.ok(modal.querySelector('#stats-info-modal .stats-info-entry p').textContent.length >= pilotTrigger.textContent.trim().length - 2);
+    modal.querySelector('#stats-info-modal .stats-info-close').click();
     assert.equal(paramsPane.querySelectorAll('.stats-tile').length, 4);
     assert.equal(paramsPane.querySelectorAll('.stats-core-cell').length, 4);
 
@@ -5723,8 +5739,14 @@ test('magitech i18n #67: mid-run language switch preserves game state and transl
     r.state.equipment[4].suffixIndex = 4;
 
     // Stats modal via real #stats-btn click (both Parameters and Gear tabs — including RU-saved items & starter items!)
+    r.state.classConfig = { ...r.state.classConfig, perks: ['Unexpected'], flaws: ['Confused'] };
     doc.querySelector('#stats-btn').click();
     assertNoCyrillic(doc.querySelector('#modal').textContent, 'stats modal (parameters) in EN');
+    const traitDetailsTrigger = doc.querySelector('#modal .stats-pane[data-stats-pane="params"] [data-stats-info="traits"]');
+    assert.ok(traitDetailsTrigger);
+    traitDetailsTrigger.click();
+    assertNoCyrillic(doc.querySelector('#stats-info-modal').textContent, 'trait details popup in EN');
+    doc.querySelector('#stats-info-modal .stats-info-close').click();
     const gearTab = doc.querySelector('#modal .stats-tab[data-stats-tab="gear"]');
     assert.ok(gearTab, 'gear tab exists');
     gearTab.click();

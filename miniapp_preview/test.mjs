@@ -5449,9 +5449,11 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="103"/);
-  assert.match(current, /Экипировка растёт по ступеням — и сияет ярче/);
+  assert.match(current, /data-release="104"/);
+  assert.match(current, /Пассивы и изъяны меха теперь можно раскрыть в бою/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="103"/);
+  assert.match(archive, /Экипировка растёт по ступеням — и сияет ярче/);
   assert.match(archive, /data-release="102"/);
   assert.match(archive, /Ёлочные игрушки перестали сыпаться оптом/);
   assert.match(archive, /Плавные анимации на Android APK и бюджетных телефонах/);
