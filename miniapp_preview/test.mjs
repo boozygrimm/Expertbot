@@ -5566,7 +5566,8 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
   assert.match(html, /id="picker-history"[^>]*>[\s\S]*?picker-tool-icon/);
   assert.equal((html.match(/class="picker-tool-icon(?:\s|\")/g) || []).length, 7);
   assert.match(html, /id="picker-guide"[^>]*>[\s\S]*?Как играть/);
-  assert.match(css, /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.picker-tool-icon \{[^}]*width:48px; height:48px/);
   assert.match(html, /id="picker-visual"[\s\S]*?<span>Настройки<\/span>/);
   assert.match(html, /class="garage-topbar"[\s\S]*?id="raid-lang-toggle"[\s\S]*?id="picker-updates"[\s\S]*?id="picker-visual"[\s\S]*?id="raid-exit-toggle"/);
   assert.match(html, /id="garage-sound-on"/);
@@ -6120,7 +6121,7 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.doesNotMatch(css, /html\.(?:android-app|mobile-webview)\s+\.(?:coin-3d|shield-texture)\b[^}]*animation:\s*none/, 'Android/mobile WebView keeps coin & shield 3D animations alive');
   assert.match(css, /html\.android-app\s+\.weapon-art[\s\S]*?html\.android-app\s+\.potion-glass-sheen[\s\S]*?animation:\s*none\s*!important/, 'Android WebView disables heavy sword/SVG-potion idle loops for 60fps drops');
   assert.match(css, /#board\.board-animating\s+\.shield-texture[\s\S]*?#board\.board-animating\s+\.potion-glass-sheen[\s\S]*?#board\.board-animating\s+\.potion-sparkle[\s\S]*?animation-play-state:\s*paused\s*!important/, 'all tile idle animations pause during active board drops');
-  assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/, 'all remaining garage tool buttons stay in a single row');
+  assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, 'four remaining Garage tools stay full-size in one row');
   assert.match(css, /\.picker-visual-backdrop\s*\{[^}]*position:fixed;[^}]*inset:0;/, 'garage settings popup has full-screen backdrop for outside tap dismissal');
   assert.match(css, /\.picker-visual-panel\s*\{[^}]*position:fixed;[^}]*top:50%;[^}]*left:50%;[^}]*transform:translate\(-50%,-50%\);[^}]*max-height:calc\(100dvh - 28px[^;]*\);[^}]*overflow-y:auto/, 'garage settings renders as centered viewport-safe popup with internal scroll fallback');
   assert.match(html, /id="picker-visual-backdrop"[\s\S]*?id="picker-visual-help-btn"[\s\S]*?id="picker-visual-close"[\s\S]*?id="picker-visual-help"[^>]*hidden/, 'garage settings popup includes backdrop, help toggle with hidden help panel, and close button');

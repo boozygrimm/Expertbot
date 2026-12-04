@@ -5222,7 +5222,7 @@ test('magitech difficulty #60: Harder (difficulty 3) unlocked end-to-end (76/77 
     assert.equal(visibleGarageTools.length, 4, 'all gameplay tools remain visible in one row; updates and settings live in the top bar');
     assert.deepEqual([...doc.querySelectorAll('.garage-topbar > *')].map(node => node.id), ['raid-lang-toggle', 'picker-updates', 'picker-visual', 'raid-exit-toggle'], 'top bar contains exactly language, updates, settings and exit');
     const garageCss = require('node:fs').readFileSync(require('node:path').join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
-    assert.match(garageCss, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+    assert.match(garageCss, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
 
     // 2. All 4 difficulties exist in #difficulty-select and 6 categories in #history-type
     const diffOpts = [...doc.querySelector('#difficulty-select').options].map(o => o.value);
