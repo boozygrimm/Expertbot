@@ -409,7 +409,7 @@ export function newGame(seed, dailyContract = null, beerChallenge = null) {
     ? beerChallenge.region
     : (isDaily && RAID_REGIONS[dailyContract.region] ? dailyContract.region : RAID_REGION);
   set_RUN_REGION(activeRegion);
-  applyRaidRegion(activeRegion);
+  applyRaidRegion(activeRegion, { keepPreference: true });
   // InitNewGame clears active, not the adjacent label's type/vertices. A page
   // starts fresh unless explicitly resuming a saved run (including history).
   if (previousLabel) S.scrollLeechLabel = { ...previousLabel, active: false, inFlight: false };
@@ -1285,7 +1285,9 @@ export function registerSkullEnd(s, slot) {
   // elemental-combat metadata. Fresh classic runs intentionally keep that field
   // null, so gating on ELEMENTAL_COMBAT silently disabled the whole event.
   const hasSeasonalModal = !!el('seasonal-modal');
-  const canSpawnOrnament = hasSeasonalModal
+  // Daily / Beer contracts pin their own board; seasonal ornaments belong to
+  // normal raids only.
+  const canSpawnOrnament = hasSeasonalModal && !S.dailyContract && !S.beerChallenge
     && Number.isInteger(slot) && (!S.board[slot] || S.board[slot].type === 'empty');
   if (hasSeasonalModal) {
     const boardOrnamentIds = [];

@@ -802,6 +802,29 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('lang=ru', ru_markup.inline_keyboard[0][0].web_app.url)
             self.assertIn('• 🇷🇺 Русский •', ru_markup.inline_keyboard[3][0].text)
 
+    async def test_raid_lang_settings_upsert_uses_chat_scoped_key(self):
+        # The settings collection carries a unique index on (setting, chat_id).
+        # Upserting twice for the same user must not create a second document,
+        # and legacy user_id-keyed docs must still be readable.
+        fake_db = make_fake_db()
+        with patch.object(raid_public, 'db', fake_db):
+            await raid_public.set_user_raid_lang(123, 'en')
+            await raid_public.set_user_raid_lang(123, 'ru')
+            docs = await fake_db.settings.find({'setting': 'raid_lang'}).to_list(length=10)
+            self.assertEqual(len(docs), 1)
+            doc = docs[0]
+            self.assertEqual(doc['chat_id'], 123)
+            self.assertEqual(doc['value'], 'ru')
+            self.assertEqual(await raid_public.get_user_raid_lang(123), 'ru')
+            # A different chat keeps its own row; the unique index stays intact.
+            await raid_public.set_user_raid_lang(456, 'en')
+            docs = await fake_db.settings.find({'setting': 'raid_lang'}).to_list(length=10)
+            self.assertEqual(len(docs), 2)
+            self.assertEqual(await raid_public.get_user_raid_lang(456), 'en')
+            # Legacy user_id-keyed documents (no chat_id) still resolve.
+            await fake_db.settings.insert_one({'setting': 'raid_lang', 'user_id': 789, 'value': 'en'})
+            self.assertEqual(await raid_public.get_user_raid_lang(789), 'en')
+
     async def test_raid_launcher_deletes_previous_bot_card_in_private_chat(self):
         fake_db = make_fake_db()
         bot = SimpleNamespace(delete_message=AsyncMock())
@@ -1492,6 +1515,9 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
                         'stats': {'specialsKilled': 4, 'maxChain': 9, 'chains5Plus': 7, 'tilesCleared': 115, 'regionsVisited': ['air']},
                         'claimedDays': [2],
                         'starLit': True,
+                        'pilotHats': ['mage', 'ranger'],
+                        'mechGarlands': ['warrior'],
+                        'showFestiveGear': False,
                     }
                 },
                 'fortunes': {'unopened': 2, 'openedIds': [12], 'favorites': [3, 12]},
@@ -1510,6 +1536,10 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
         self.assertTrue(ev['starLit'])
         self.assertEqual(set(merged['fortunes']['openedIds']), {3, 12})
         self.assertEqual(set(merged['fortunes']['favorites']), {3, 12})
+        # Festive gear sets union across devices; incoming preference wins.
+        self.assertEqual(set(ev['pilotHats']), {'mage', 'ranger'})
+        self.assertEqual(set(ev['mechGarlands']), {'warrior'})
+        self.assertFalse(ev['showFestiveGear'])
 
         # Cloud sync endpoint persists and returns sanitized seasonal data
         u1 = build_init_data(72002, first_name='Frost', username='frost')

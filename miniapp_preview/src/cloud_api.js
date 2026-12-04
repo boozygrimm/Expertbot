@@ -962,6 +962,8 @@ export async function confirmResetProfile() {
     applyCosmeticsToDom();
     syncGarageSnow();
     updateAdventGarageBadge();
+    applyBeerRewardFrame();
+    try { renderSeasonalGarageBanner(); } catch (e) {}
     closeResetProfileModal();
     if (!hasTelegramCloudAuth() && resolveCloudApiUrl()) {
       await ensureGuestLeaderboardSession({ sync: false });

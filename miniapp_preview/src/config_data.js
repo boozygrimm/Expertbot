@@ -2218,9 +2218,12 @@ export function raidPortraitKey(skull) {
   return family[1 + Math.abs(skull.type || 0) % 2];
 }
 export function raidPortrait(skull) { return RAID_MONSTER_ART[raidPortraitKey(skull)] || SKULL_ART[skull.art] || ''; }
-export function applyRaidRegion(region) {
+export function applyRaidRegion(region, { keepPreference = false } = {}) {
   if (!Object.hasOwn(RAID_REGIONS, region)) return false;
-  RAID_REGION = region;
+  // Daily / Beer contracts pin their own board theme. That is a run-scoped
+  // choice (RUN_REGION), never the persistent next-run preference: the
+  // Garage must keep showing the player's selected region.
+  if (!keepPreference) RAID_REGION = region;
   // Preparation may preview a different NEXT location. Never repaint the
   // shell of an existing run (including a paused run or its death screen).
   const current = S && RUN_REGION ? RUN_REGION : region;

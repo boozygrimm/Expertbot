@@ -848,7 +848,8 @@ export function resumeSavedRun(mode = null) {
   // Released v1 checkpoints without region use the profile's appearance once;
   // all subsequent checkpoints pin it independently from next-run preferences.
   set_RUN_REGION(data.region ?? RAID_REGION);
-  applyRaidRegion(S.beerChallenge ? (data.region ?? RAID_REGION) : RAID_REGION);
+  // Resuming a pinned run must not repaint the next-run preference either.
+  applyRaidRegion(S.beerChallenge ? (data.region ?? RAID_REGION) : RAID_REGION, { keepPreference: true });
   if (!ELEMENTAL_COMBAT && data.orbElements) S.board.forEach((cell, idx) => ORB_ELEMENTS.set(cell, data.orbElements[idx]));
   if (!S.beerChallenge) syncClassAchievements();
   S.rngSeeds = [...data.rng]; RNG_SEEDS.set(data.rng); SKULL_UID = data.skullUid; SKULL_IMAGES.clear();
