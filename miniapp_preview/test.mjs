@@ -5988,9 +5988,8 @@ test('story & lore system (#82): RU and EN catalogs cover intro, 10 dossiers, 8 
   assert.equal(Object.keys(en.regionRemarks).length, 4, 'all 4 planes have remarks');
   assert.equal(Object.keys(en.dossiers).length, 10, 'all 10 pilots have dossiers');
   assert.equal(en.chronicle.length, 9, '9 progressive chronicle chapters including Hold My Beer club');
-  assert.match(css, /\.story-dossier-card\s*\{[^}]*flex:\s*0 0 auto;/, 'dossier filing-cabinet cards never shrink vertically on Android WebView');
-  assert.match(css, /\.story-dossier-card\s*\+\s*\.story-dossier-card\s*\{[^}]*margin-top:\s*-\d+px;/, 'filing-cabinet cards overlap like real index folders');
-  assert.match(css, /\.story-dossier-sheet\s*\{[^}]*flex:\s*0 0 auto;/, 'pulled-out dossier sheet never shrinks or clips text');
+  assert.match(css, /\.story-dossier-card\s*\{[^}]*flex:\s*0 0 auto;[^}]*height:\s*36px;[^}]*overflow:\s*hidden;/, 'collapsed filing-cabinet index strips stay compact with peeking portraits and never flex-shrink');
+  assert.match(css, /\.story-dossier-sheet\s*\{[^}]*flex:\s*0 0 auto;[^}]*overflow:\s*visible;/, 'pulled-out dossier sheet inside stack never shrinks or clips text');
   assert.deepEqual(en.chronicle.map(c => c.num), ['01', '02', '03', '04', '05', '06', '07', '08', '09'], 'chronicle numbered sequentially 01..09');
   assert.equal(en.chronicle[3].id, 'c09_beer', 'Hold My Beer sits right after first live raid (#04), not after full roster');
   assert.equal(en.chronicle[8].id, 'c08_full_roster', 'Full Roster closes Act I as final entry #09');
