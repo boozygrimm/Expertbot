@@ -1,0 +1,16 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = [
+    ".git",
+    ".venv",
+    "venv",
+    ".pytest_cache",
+    "__pycache__",
+    "node_modules",
+    "miniapp_preview",
+    "android",
+]
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "video_slow: интеграционные тесты реального видео/аудио-рендера студии (FFmpeg и покадровая отрисовка)",
+]

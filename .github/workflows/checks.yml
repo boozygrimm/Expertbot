@@ -16,6 +16,7 @@ jobs:
     outputs:
       python_core: ${{ steps.filter.outputs.python_core }}
       python_studio: ${{ steps.filter.outputs.python_studio }}
+      python_studio_mode: ${{ steps.filter.outputs.python_studio_mode }}
       miniapp: ${{ steps.filter.outputs.miniapp }}
       miniapp_mode: ${{ steps.filter.outputs.miniapp_mode }}
     steps:
@@ -43,6 +44,7 @@ jobs:
           if [ "$FILES" = "ALL" ]; then
             echo "python_core=true" >> "$GITHUB_OUTPUT"
             echo "python_studio=true" >> "$GITHUB_OUTPUT"
+            echo "python_studio_mode=full" >> "$GITHUB_OUTPUT"
             echo "miniapp=true" >> "$GITHUB_OUTPUT"
             echo "miniapp_mode=full" >> "$GITHUB_OUTPUT"
             exit 0
@@ -62,36 +64,27 @@ jobs:
             echo "miniapp_mode=fast" >> "$GITHUB_OUTPUT"
           fi
 
-          # Быстрые Python-тесты ядра бота и RAID (~30с): пропускаем на чисто фронтовых/Android/doc-only/CI изменениях.
-          if echo "$FILES" | grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/(android-apk|checks)\.yml$|[^/]+\.md$|docs/|tests/README\.md$)'; then
+          # Быстрые Python-тесты ядра бота и RAID (~30с): пропускаем на чисто фронтовых/Android/doc-only изменениях.
+          if echo "$FILES" | grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/android-apk\.yml$|[^/]+\.md$|docs/|tests/README\.md$)'; then
             echo "python_core=true" >> "$GITHUB_OUTPUT"
           else
             echo "python_core=false" >> "$GITHUB_OUTPUT"
           fi
 
-          # Тяжёлые тесты видео/новостной студии (Pillow + ffmpeg) запускаем только когда
-          # затронута сама студия или общие Python-зависимости/точки входа.
-          if echo "$FILES" | grep -qE '^(news_prototype/|video_prototype/|design/|bender_.*\.py$|handlers/(.*news.*|.*bulletin.*|owner_control_panel|owner_tools_panel|general_news_panel)\.py$|app_setup\.py$|main\.py$|requirements.*\.txt$)'; then
-            echo "python_studio=true" >> "$GITHUB_OUTPUT"
-          elif echo "$FILES" | grep -qE '^tests/test_.*\.py$'; then
-            STUDIO_TEST_TOUCHED=$(python3 -c '
-          import re, sys
-          from pathlib import Path
-          studio_re = re.compile(r"\b(news_prototype|video_prototype|bender_queue|bender_worker_client|bulletin_|design/)")
-          for line in sys.stdin.read().splitlines():
-              p = Path(line.strip())
-              if p.parts[:1] == ("tests",) and p.name.startswith("test_") and p.name != "test_documentation.py":
-                  if not p.exists() or studio_re.search(p.read_text(encoding="utf-8", errors="ignore")):
-                      print("yes")
-                      break
-          ' <<< "$FILES")
-            if [ "$STUDIO_TEST_TOUCHED" = "yes" ]; then
-              echo "python_studio=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "python_studio=false" >> "$GITHUB_OUTPUT"
-            fi
+          # Тесты студии делятся на два режима (по аналогии с miniapp):
+          # - fast (~15–20с): редактор, парсер, карточки, очереди и панели без FFmpeg-рендера на PR;
+          # - full (~3–4 мин): весь набор включая покадровый видео/аудио-рендер, если затронуты
+          #   видео-модули, зависимости, конфиг CI/pytest или при push в main.
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            STUDIO_MODE=$(PYTHONPATH=. python3 -m tests._suite_split studio-mode --pr <<< "$FILES")
           else
+            STUDIO_MODE=$(PYTHONPATH=. python3 -m tests._suite_split studio-mode <<< "$FILES")
+          fi
+          echo "python_studio_mode=$STUDIO_MODE" >> "$GITHUB_OUTPUT"
+          if [ "$STUDIO_MODE" = "none" ]; then
             echo "python_studio=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "python_studio=true" >> "$GITHUB_OUTPUT"
           fi
 
   pytest-core:
@@ -114,7 +107,7 @@ jobs:
         run: python -m pip install --upgrade pip -r requirements.txt -r requirements-test.txt
 
       - name: Проверить синтаксис и импорты
-        run: python -m compileall -q .
+        run: python -m compileall -q -x '(^|/)\.|(^|/)(venv|node_modules|miniapp_preview|android)(/|$)' .
 
       - name: Прогнать тесты ядра бота и RAID
         env:
@@ -124,14 +117,7 @@ jobs:
           PYTHONPATH: .
         run: |
           set +e
-          mapfile -t CORE_TESTS < <(python3 -c '
-          import re
-          from pathlib import Path
-          studio_re = re.compile(r"\b(news_prototype|video_prototype|bender_queue|bender_worker_client|bulletin_|design/)")
-          for p in sorted(Path("tests").glob("test_*.py")):
-              if p.name == "test_documentation.py" or not studio_re.search(p.read_text(encoding="utf-8", errors="ignore")):
-                  print(p)
-          ')
+          mapfile -t CORE_TESTS < <(python3 -m tests._suite_split list core)
           echo "Running ${#CORE_TESTS[@]} core test files..."
           python -m pytest -n auto "${CORE_TESTS[@]}" -q > pytest.log 2>&1
           status=$?
@@ -170,15 +156,14 @@ jobs:
           PYTHONPATH: .
         run: |
           set +e
-          mapfile -t STUDIO_TESTS < <(python3 -c '
-          import re
-          from pathlib import Path
-          studio_re = re.compile(r"\b(news_prototype|video_prototype|bender_queue|bender_worker_client|bulletin_|design/)")
-          for p in sorted(Path("tests").glob("test_*.py")):
-              if p.name != "test_documentation.py" and studio_re.search(p.read_text(encoding="utf-8", errors="ignore")):
-                  print(p)
-          ')
-          echo "Running ${#STUDIO_TESTS[@]} studio test files with xdist..."
+          MODE="${{ needs.changes.outputs.python_studio_mode }}"
+          if [ "$MODE" = "fast" ]; then
+            BUCKET="studio_fast"
+          else
+            BUCKET="studio_all"
+          fi
+          mapfile -t STUDIO_TESTS < <(python3 -m tests._suite_split list "$BUCKET")
+          echo "Running ${#STUDIO_TESTS[@]} studio test files (mode=$MODE, bucket=$BUCKET) with xdist..."
           python -m pytest -n auto "${STUDIO_TESTS[@]}" -q > pytest.log 2>&1
           status=$?
           tail -25 pytest.log
