@@ -49,17 +49,92 @@ SYSTEM = '''Ты редактор русскоязычного подкаста.
 {"decision":"draft","turns":[{"speaker":"Бендер", "text":"...", "kind":"fact",
 "evidence":"точная цитата из карточки"}, {"speaker":"Киберсенсей", "text":"...",
 "kind":"comment", "evidence":""}], "ticker":"..."}. Для каждой фактической
-реплики evidence — дословный непустой фрагмент из текста карточки или поля
-image_description (не придумывай цитаты с картинки), который
-подтверждает смысл всей реплики, а не только отдельную её часть. Лучше разделить
+реплики evidence — дословный непустой фрагмент не короче 12 символов из текста
+карточки или поля image_description (не придумывай цитаты с картинки), который
+подтверждает смысл всей реплики, а не только отдельную её часть: копируй
+непрерывную подстроку оригинала без перевода, пересказа и многоточий. Лучше разделить
 факты на разные реплики или отказаться от деталей, если один фрагмент не способен
-их подтвердить. Комментарий не должен содержать новых фактов. Участвуют оба ведущих. Каждая реплика до 480
+их подтвердить; если в карточке сводка из нескольких тем, давай по отдельной
+короткой фактической реплике со своей цитатой. Комментарий не должен содержать новых фактов, для kind="comment" всегда оставляй evidence="". Участвуют оба ведущих. Каждая реплика до 480
 символов. Не включай ссылки в произносимый текст. Бегущая строка короткая, по
 теме, без неподтверждённых цифр. Если нужных фактов нет — skip.'''
 
 
+_QUOTE_TRANSLATION = str.maketrans({
+    '“': "'", '”': "'", '„': "'", '‟': "'", '«': "'", '»': "'", '″': "'", '＂': "'", '"': "'",
+    '‘': "'", '’': "'", '‚': "'", '‛': "'", '`': "'", '´': "'", '′': "'",
+    '—': '-', '–': '-', '―': '-', '−': '-',
+    '\u00a0': ' ', '\u202f': ' ', '\u2009': ' ', '\u2007': ' ',
+})
+_INVISIBLE_RE = re.compile(r'[\u00ad\u200b\u200c\u200d\ufeff]')
+_INLINE_TICKER_RE = re.compile(
+    r'\b[a-z0-9]{2,12}\s*\$[\d,.]+(?:\s+\$[\d,.]+|\s*[+-]\s*[\d,.]+%)+(?=\s|[,.;:!?]|$)'
+)
+_BRACKET_ELLIPSIS_RE = re.compile(r'(?:\[\s*\.{3,}\s*\]|\(\s*\.{3,}\s*\))')
+_EMPTY_EVIDENCE = frozenset({'', '-', '--', 'нет', 'none', 'n/a', 'null'})
+
+
 def _normalize(value: str) -> str:
-    return re.sub(r'\s+', ' ', value).strip().casefold()
+    cleaned = _INVISIBLE_RE.sub('', value or '').replace('…', '...').translate(_QUOTE_TRANSLATION)
+    cleaned = _BRACKET_ELLIPSIS_RE.sub('...', cleaned)
+    cleaned = re.sub(r'\s+', ' ', cleaned)
+    cleaned = re.sub(r'\s+([,.;:!?])', r'\1', cleaned)
+    return cleaned.strip(" '").casefold()
+
+
+def _trim_quote_edges(value: str) -> str:
+    return re.sub(r'^(?:[,.;:!?\s\']+|-(?!\d)\s*)+|[,.;:!?\s\'-]+$', '', value)
+
+
+def _fold(norm: str) -> str:
+    """Fold quote marks and prose dashes while keeping numbers, signs and words."""
+    without_quotes = norm.replace("'", '')
+    without_dashes = re.sub(r'(?<=[a-zа-яё])\s*-\s*(?=[a-zа-яё])', '-', without_quotes)
+    return re.sub(r'\s+([,.;:!?])', r'\1', re.sub(r'\s+', ' ', without_dashes)).strip()
+
+
+def _strip_inline_tickers(text: str) -> str:
+    stripped = _INLINE_TICKER_RE.sub(' ', text)
+    return re.sub(r'\s+([,.;:!?])', r'\1', re.sub(r'\s+', ' ', stripped)).strip()
+
+
+def is_empty_evidence(value: str) -> bool:
+    return _normalize(value) in _EMPTY_EVIDENCE
+
+
+def _contains_ellipsis_segments(needle: str, haystack: str) -> bool:
+    if '...' not in needle:
+        return False
+    parts = [_trim_quote_edges(part) for part in re.split(r'\s*\.{3,}\s*', needle)]
+    parts = [part for part in parts if part]
+    if not 2 <= len(parts) <= 4 or any(len(part) < 10 for part in parts) or sum(len(p) for p in parts) < 20:
+        return False
+    cursor = 0
+    for index, part in enumerate(parts):
+        found = haystack.find(part, cursor)
+        if found < 0 or (index > 0 and found - cursor > 1000):
+            return False
+        cursor = found + len(part)
+    return True
+
+
+def quote_length(quote: str) -> int:
+    return len(_trim_quote_edges(_fold(_normalize(quote))))
+
+
+def quote_matches(quote: str, source: str, *, min_length: int = 12) -> bool:
+    norm_quote = _trim_quote_edges(_normalize(quote))
+    folded_quote = _trim_quote_edges(_fold(norm_quote))
+    if len(folded_quote) < min_length:
+        return False
+    norm_source = _normalize(source)
+    if norm_quote in norm_source:
+        return True
+    folded_source = _fold(norm_source)
+    for candidate_source in (folded_source, _strip_inline_tickers(folded_source)):
+        if folded_quote in candidate_source or _contains_ellipsis_segments(folded_quote, candidate_source):
+            return True
+    return False
 
 
 def prompt_for(candidate: dict) -> tuple[str, str]:
@@ -100,18 +175,18 @@ def evidence_sources(script: dict, item: dict) -> dict:
     picture is a legitimate source — but the card must say so, especially when
     the picture itself is missing from the draft.
     """
-    fields = {name: _normalize(item.get(name) or '') for name in ('title', 'summary', 'text')}
-    text_source = '\n'.join(value for value in fields.values() if value)
-    image_source = _normalize(item.get('image_description') or '')
+    text_source = '\n'.join((item.get(name) or '').strip() for name in ('title', 'summary', 'text')
+                            if (item.get(name) or '').strip())
+    image_source = (item.get('image_description') or '').strip()
     result = {'text': 0, 'image': 0, 'unknown': 0}
     # Evidence is stored beside the script on the draft, not inside it.
     for entry in item.get('evidence') or []:
-        quote = _normalize(entry.get('quote') if isinstance(entry, dict) else '')
-        if not quote:
+        raw_quote = (entry.get('quote') if isinstance(entry, dict) else '') or ''
+        if not _normalize(raw_quote):
             continue
-        if quote in text_source:
+        if text_source and quote_matches(raw_quote, text_source, min_length=1):
             result['text'] += 1
-        elif image_source and quote in image_source:
+        elif image_source and quote_matches(raw_quote, image_source, min_length=1):
             result['image'] += 1
         else:
             result['unknown'] += 1
@@ -127,7 +202,7 @@ def parse_draft(raw: str, candidate: dict) -> dict:
         _fail('Повреждён ответ редактора', 'answer:too_long')
     _, user_data = prompt_for(candidate)
     fields = json.loads(user_data)
-    source = _normalize('\n'.join(fields[x] for x in ('title', 'summary', 'text', 'image_description')))
+    raw_source = '\n'.join(fields[x] for x in ('title', 'summary', 'text', 'image_description') if fields[x])
     try:
         data = json.loads(raw)
     except (json.JSONDecodeError, RecursionError):
@@ -143,24 +218,32 @@ def parse_draft(raw: str, candidate: dict) -> dict:
     if len(turns) < 2 or len(turns) > 100:
         raise ValueError('Неверное число реплик')
     evidence_present = False
+    stored_evidence = []
     for turn in turns:
         if not isinstance(turn, dict) or turn.get('kind') not in ('fact', 'comment'):
             _fail('Неверный тип реплики', 'answer:bad_turn')
         evidence = turn.get('evidence')
+        if turn['kind'] == 'comment' and evidence is None:
+            evidence = ''
         if not isinstance(evidence, str):
             _fail('Неверная цитата', 'answer:bad_turn')
         if turn['kind'] == 'fact':
-            quote = _normalize(evidence)
-            if len(quote) < 12 or quote not in source:
-                raise ValueError('Цитата не найдена в исходном материале')
+            if quote_length(evidence) < 12:
+                _fail('Цитата не найдена в исходном материале', 'answer:quote_short')
+            if not quote_matches(evidence, raw_source):
+                _fail('Цитата не найдена в исходном материале', 'answer:quote_mismatch')
             evidence_present = True
-        elif evidence.strip():
-            raise ValueError('Комментарий не должен притворяться фактом')
+            stored_evidence.append({'kind': 'fact', 'quote': evidence})
+        else:
+            if evidence.strip() and not is_empty_evidence(evidence) and not quote_matches(
+                    evidence, raw_source, min_length=4):
+                _fail('Комментарий не должен притворяться фактом', 'answer:comment_quote')
+            stored_evidence.append({'kind': 'comment', 'quote': ''})
     if not evidence_present or {t.get('speaker') for t in turns if isinstance(t.get('speaker'), str)} != {'Бендер', 'Киберсенсей'}:
         _fail('Нужен факт и оба ведущих',
               'answer:bad_speaker' if evidence_present else 'answer:bad_turns')
     script = validate_script({'turns': [{'speaker': t.get('speaker'), 'text': t.get('text')} for t in turns],
                               'ticker': data.get('ticker')})
     return {'decision': 'draft', 'script': script,
-            'evidence': [{'kind': t['kind'], 'quote': t['evidence']} for t in turns],
+            'evidence': stored_evidence,
             'verification': 'needs_review'}
