@@ -5426,7 +5426,7 @@ test('magitech direct settings source: compact board overlay reuses preferences/
   assert.match(section, /activeDrag/); assert.match(section, /stopImmediatePropagation/); assert.match(section, /bindReadOnlyDismiss\(close, closeGameSettings/);
   assert.match(html, /id="settings-btn"[^>]*aria-haspopup="dialog"[^>]*aria-controls="game-settings"[^>]*aria-expanded="false"/);
   assert.equal((html.match(/id="sound-on"/g) || []).length, 1);
-  assert.equal((html.match(/role="switch"/g) || []).length, 18); // Board, garage and pause visual/audio/vivid/trail switches.
+  assert.equal((html.match(/role="switch"/g) || []).length, 19); // Board, garage and pause visual/audio/vivid/trail switches.
   assert.match(css, /\.game-settings\s*\{[^}]*position:\s*fixed/);
   assert.match(css, /\.game-settings-card\s*\{[^}]*272px[^}]*border-radius:\s*28px/);
   assert.match(css, /\.settings-row\s*\{[^}]*min-height:\s*48px/);
@@ -5450,7 +5450,7 @@ test('release notice shows one short current item and keeps older notes collapse
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
   assert.match(current, /data-release="107"/);
-  assert.match(current, /Облик теперь открывается прямо из Гаража/);
+  assert.match(current, /Облик вынесен в панель Гаража/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
   assert.match(archive, /data-release="106"/);
   assert.match(archive, /Все боевые подробности — в одном окне/);
@@ -5572,9 +5572,13 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
   assert.match(html, /class="garage-topbar"[\s\S]*?id="raid-lang-toggle"[\s\S]*?id="picker-updates"[\s\S]*?id="picker-visual"[\s\S]*?id="raid-exit-toggle"/);
   assert.match(html, /id="garage-sound-on"/);
   assert.match(html, /id="garage-menu-music-on"/);
+  assert.match(html, /id="garage-battle-music-on"/);
   assert.doesNotMatch(html, /id="raid-music-toggle"/, 'garage has no standalone top-level music button');
   assert.doesNotMatch(css, /html\.android-app \.raid-(?:lang|exit)-toggle\s*\{[^}]*\b(?:top|right):/, 'Android must not pull the header controls out of the shared toolbar layout');
-  assert.match(css, /\.garage-topbar\s*\{[^}]*top:max\(0px,calc\(env\(safe-area-inset-top\) - 20px\)\)[^}]*right:max\(12px,env\(safe-area-inset-right\)\)[^}]*gap:18px/);
+  assert.match(css, /\.garage-topbar\s*\{[^}]*top:max\(6px,var\(--raid-inset-top,env\(safe-area-inset-top,0px\)\)\)[^}]*right:max\(12px,var\(--raid-inset-right,env\(safe-area-inset-right,0px\)\)\)[^}]*gap:14px/);
+  assert.match(css, /html\.android-app \.garage-topbar\s*\{\s*top:24px;\s*\}/, 'Android aligns topbar with the padded Garage title');
+  assert.match(css, /\.class-picker\.editor-mode-open > \.garage-topbar,\s*\.class-picker\.region-mode-open > \.garage-topbar\s*\{\s*display:none !important;\s*\}/, 'topbar hides in both class editor and location/mode screen');
+  assert.match(css, /\.garage-topbar > #picker-visual\s*\{[^}]*background:none;[^}]*box-shadow:none;[^}]*filter:none;/, '#picker-visual itself has no filter/transform that would trap fixed settings popup');
   assert.equal((html.match(/class="garage-action-caption"/g) || []).length, 2, 'language and exit controls have visible captions alongside the labeled update/settings buttons');
   const garageCaptionCss = css.match(/\.garage-topbar \.garage-action-caption\s*\{[^}]*\}/)?.[0] || '';
   assert.match(garageCaptionCss, /position:absolute; top:calc\(100% - 1px\)[\s\S]*?padding:0;[\s\S]*?border:0;[^}]*background:transparent;/, 'Garage action captions sit above the radio card on a truly transparent, frameless backing');
@@ -5582,12 +5586,11 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
   assert.doesNotMatch(css.match(/\.garage-topbar\s*\{[^}]*\}/)?.[0] || '', /left:50%|translateX\(-50%\)/, 'compact action bar stays aligned to the right of the Garage title');
   assert.match(css, /\.garage-topbar > \.raid-lang-toggle,[\s\S]*?width:38px; height:38px; min-width:38px; min-height:38px/);
   assert.match(css, /\.garage-topbar > \.raid-lang-toggle,[\s\S]*?background:var\(--raid-round-button-texture\) center \/ 100% 100% no-repeat/);
-  assert.match(css, /\.garage-topbar \.picker-tool-icon \{[^}]*width:24px; height:24px; padding:0/);
+  assert.match(css, /\.garage-topbar \.picker-tool-icon,[\s\S]*?width:24px; height:24px; padding:0/);
   assert.match(html, /id="picker-updates"[^>]*aria-label="Что нового"[^>]*>[\s\S]*?stroke-width="2\.2"/);
   assert.match(html, /<summary aria-label="Настройки"><svg[\s\S]*?stroke-width="2\.2"/);
   assert.match(css, /--raid-garage-background: url\('__RAID_GARAGE_BACKGROUND__'\)/);
   assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.raid-intro \{ display:none !important; \}/);
-  assert.match(css, /\.picker-main > \.picker-tools > #picker-updates,[\s\S]*?#picker-visual \{ grid-column:auto; \}/);
   assert.match(css, /\.picker-main > \.picker-tools > #picker-history \{ margin:0; \}/);
   assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-grid \.picker-affinity-field,[\s\S]*?\.picker-grid \.picker-affinity-note \{ display:none !important; \}/, 'hide affinity controls from cramped mech tiles; they live in the pilot detail view');
   assert.match(css, /#beginner-guide, #help-modal \{ z-index: 110; \}/, 'the beginner guide must layer above the garage overlay');
@@ -5657,6 +5660,7 @@ test('uploaded intro music is embedded, persisted across screens and available i
   assert.equal(audio.subarray(0, 3).toString('ascii'), 'ID3');
   assert.match(html, /<audio id="raid-intro-music" src="__RAID_INTRO_MUSIC__" preload="none" loop/);
   assert.match(html, /id="garage-menu-music-on"[^>]*role="switch"/);
+  assert.match(html, /id="garage-battle-music-on"[^>]*role="switch"/);
   assert.match(html, /id="garage-sound-on"[^>]*role="switch"/);
   assert.doesNotMatch(html, /id="raid-music-toggle"/, 'music control is available in settings, not the garage header');
   assert.match(html, /id="music-on" checked aria-label="Музыка в бою" role="switch"/);
@@ -5713,7 +5717,7 @@ test('uploaded intro music is embedded, persisted across screens and available i
   const resumeBody = ss.slice(ss.indexOf('export function resumeSavedRun()'), ss.indexOf('// --- local records'));
   assert.doesNotMatch(resumeBody, /stopIntroMusic/);
   assert.match(js, /'activated',[\s\S]*?syncIntroMusic\(\)/);
-  assert.match(css, /\.raid-music-toggle \{[\s\S]*?background:var\(--raid-round-button-texture\)/);
+  assert.match(css, /\.garage-topbar #picker-visual > summary \{[\s\S]*?background:var\(--raid-round-button-texture\)/);
 });
 
 test('raid haptics setting persists modes and emits combat feedback without a queue delay', () => {

@@ -4,7 +4,7 @@ import { connectLocalProfile, isAndroidApp, isMobileWebView, profileStorage } fr
 import { isEn, localizedItemName, localizedSlotName, tData, tx } from './i18n.js';
 import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, RUN_REGION, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, equipmentGlowTier, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, pilotArtPath, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, saveSlotForState, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
-import { buildGameoverBeerCard, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, flushActiveRunOnExit, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, openBeerChallengesTab, refreshCloudOnForeground, renderGarageBeerNotice, scheduleCloudProfileSync, setAndroidCloudHelpOpen } from './cloud_api.js';
+import { buildGameoverBeerCard, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, flushActiveRunOnExit, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, openBeerChallengesTab, refreshAndroidAccountUi, refreshCloudOnForeground, renderGarageBeerNotice, scheduleCloudProfileSync, setAndroidCloudHelpOpen } from './cloud_api.js';
 import { DEFER_MODAL_REVEAL, MODAL_REVEAL_AT, MODAL_REVEAL_TIMER, ORB_VIEWS, TROPHY_IMAGE, baseDamage, clearChain, compactBoardAndRefill, createNewTile, effectiveChain, emitCursorTrailTileBurst, endCursorTrail, ensureChainable, hasLegalChain, isPhylacteryCell, makeSkull, nowMs, orbReducedMotion, pushCursorTrailPoint, renderBoard, scheduleDeferredModalReveal, set_MODAL_REVEAL_TIMER, set_PENDING_MODAL_OPEN_AUDIO, shuffle, sweepStaleOrbAnimations, tileSymbol, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, applySkill, bonusPct, canActivateSkill, closeRetune, continueAfterRewards, drainArrivals, flash, flashOn, floatOn, heal, hint, installSkillOption, isSkillUnlocked, levelReached, log, markExistingSkullsOld, matchCell, newGame, prepareSkillOption, renderHUD, requestRewardMenu, resetCollectionCounts, swordWeight, withResourceBatch } from './skills_flow.js';
 import { audioCheck, audioGameOver, audioKill, audioLevel, audioPick, playRewardModalAudio, queueCombatHaptic, set_audioHostActive, stopIntroMusic, stopMaterialAudio, syncIntroMusic } from './media_haptics.js';
@@ -1756,6 +1756,7 @@ export function renderClassPicker() {
         const screen = el('raid-region-screen'), card = el('picker-card');
         if (!screen || !card) { requestNewGame(cls.id); return; }
         PREPARED_MECH_ID = cls.id;
+        const vis = el('picker-visual'); if (vis?.open) vis.open = false;
         el('class-picker-main').hidden = true;
         screen.dataset.preparedClassId = cls.id;
         screen.hidden = false; card.classList.add('region-screen-open');
@@ -1817,6 +1818,7 @@ export function openClassEditor(id, reset = false) {
   const session = { id, runId: RUN_ID, draft: reset ? defaultClassConfig(id) : getClassConfig(id), initial, activeSkillSlot: null };
   classEditor = session;
   const current = () => pickerOpen && classEditor === session && RUN_ID === session.runId;
+  const vis = el('picker-visual'); if (vis?.open) vis.open = false;
   el('class-picker-main').hidden = true; el('class-editor').hidden = false;
   el('picker-card').classList.add('editor-open');
   el('class-picker')?.classList.add('editor-mode-open');
@@ -2558,6 +2560,7 @@ export function showClassPicker() {
   if (S?.resolving || S?.pendingModal) return false;
   const picker = el('class-picker');
   if (!picker) { newGame(); return true; }
+  const vis = el('picker-visual'); if (vis?.open) vis.open = false;
   closeClassEditor(false); pickerAffinities.clear(); renderClassPicker(); pickerOpen = true;
   renderPickerResumeBar();
   syncRaidModeUi(readSavedRaidMode(), false);
@@ -2575,6 +2578,7 @@ export function showClassPicker() {
 }
 export function resumeFromClassPicker(mode = null) {
   if (!pickerOpen) return;
+  const vis = el('picker-visual'); if (vis?.open) vis.open = false;
   const targetMode = mode ? normalizeRunMode(mode) : (el('picker-resume')?.dataset?.resumeMode || null);
   if (!S || S.over) { stopGarageSnow(); resumeSavedRun(targetMode); return; }
   if (targetMode && saveSlotForState(S) !== targetMode) {
@@ -2677,7 +2681,7 @@ export function syncTelegramChrome() {
   const live = !!S && !S.over;
   // Back belongs to nested views only. At the board/reward root Telegram
   // must keep its native Close control, not trap the user in a menu loop.
-  const back = UPDATES_OPEN || isAdventModalOpen() || isSeasonalModalOpen() || !!GAME_SETTINGS || HISTORY_OPEN || !!RETUNE_DRAFT || !!classEditor || pickerOpen && live
+  const back = UPDATES_OPEN || isAdventModalOpen() || isSeasonalModalOpen() || !!GAME_SETTINGS || HISTORY_OPEN || !!RETUNE_DRAFT || !!classEditor || !!el('picker-visual')?.open || pickerOpen && live
     || ['help-modal', 'beginner-guide', 'restart-modal', 'menu-modal', 'exit-modal'].some(telegramLayer)
     || isReadOnlyModal(S?.pendingModal) || finishedRunView();
   if (back !== TELEGRAM_BACK) { telegramCall(TELEGRAM_APP.BackButton, back ? 'show' : 'hide'); TELEGRAM_BACK = back; }
@@ -2739,6 +2743,7 @@ export function telegramBack() {
   else if (telegramLayer('beginner-guide')) { closeBeginnerGuide({ focus: true }); }
   else if (telegramLayer('help-modal')) { el('help-modal').classList.remove('show'); el('menu-btn')?.focus(); }
   else if (HISTORY_OPEN) closeRunHistory();
+  else if (el('picker-visual')?.open) { el('picker-visual').open = false; }
   else if (classEditor) closeClassEditor();
   else if (pickerOpen && S && !S.over) resumeFromClassPicker();
   else if (telegramLayer('menu-modal')) { el('menu-modal').classList.remove('show'); el('menu-btn')?.focus(); }
@@ -2792,8 +2797,9 @@ export function initTelegramPreview() {
     // Presence is only a UI hint, never a trusted identity/permission check.
     if (!tg?.initData) { telegramNotice(tx('Профиль Telegram не определён: открой Рейд кнопкой в своей личке бота. Игра без профиля не сохраняется.', 'tgNoProfile')); return; }
     if (TELEGRAM_APP) return;
-    connectLocalProfile();
     TELEGRAM_APP = tg;
+    connectLocalProfile();
+    refreshAndroidAccountUi();
     document.documentElement.classList.add('telegram-preview');
     if (isMobileWebView()) document.documentElement.classList.add('mobile-webview');
     const close = el('menu-close'); if (close) close.textContent = tx('Закрыть Mini App', 'tgCloseBtn');

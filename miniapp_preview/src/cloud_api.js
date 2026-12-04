@@ -6,7 +6,7 @@ import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KE
 import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, el, emptyRunHistory, formatHistoryDate, normalizeRunMode, readRunHistory, readRunSlot, renderAchievements, runSaveKeyForMode, saveSlotForState, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
 import { flash, newGame } from './skills_flow.js';
 import { ORB_ANIMATIONS, runScore } from './board_combat.js';
-import { activeDrag, classEditor, pickerOpen, readTrophyRemaining, showClassPicker } from './modals_garage.js';
+import { TELEGRAM_APP, activeDrag, classEditor, pickerOpen, readTrophyRemaining, showClassPicker } from './modals_garage.js';
 import { closeGameSettings } from './init_onboarding.js';
 import { getBeerTabPitch, renderGarageComms, setStoryEvent } from './story_lore.js';
 import { applyCosmeticsToDom, getCosmeticBadgeGlyph, getCosmeticTitleLabel, isAdventModalOpen, mergeCloudCosmeticsAndAdvent, readAdventState, readCosmeticsState, renderAdventModal, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
@@ -658,10 +658,11 @@ export function refreshAndroidAccountUi(statusOverride = null) {
   const android = isAndroidApp();
   const exitToggle = el('raid-exit-toggle');
   if (exitToggle) {
-    let telegramHost = false;
-    try { telegramHost = !!window.Telegram?.WebApp; } catch (ignored) {}
-    exitToggle.hidden = !(android || telegramHost || !!getTelegramInitData());
-    const label = tx('Закрыть приложение', 'androidCloseBtn');
+    const telegramActive = !!TELEGRAM_APP;
+    exitToggle.hidden = !(android || telegramActive);
+    const label = telegramActive && !android
+      ? tx('Закрыть Mini App', 'tgCloseBtn')
+      : tx('Закрыть приложение', 'androidCloseBtn');
     exitToggle.setAttribute('aria-label', label);
     exitToggle.title = label;
   }

@@ -221,20 +221,10 @@ export function introMusicAppVisible() {
 export function isMenuMusicContext() { return !!el('class-picker')?.classList.contains('show'); }
 export function activeMusicEnabled() { return isMenuMusicContext() ? menuMusicEnabled : battleMusicEnabled; }
 export function updateIntroMusicToggle() {
-  const toggle = el('raid-music-toggle');
-  const enabled = activeMusicEnabled(), inMenu = isMenuMusicContext();
-  const loc = typeof tx === 'function' ? tx : (s) => s;
-  const label = inMenu
-    ? (enabled ? loc('Выключить музыку в меню', 'musicDisableMenu') : loc('Включить музыку в меню', 'musicEnableMenu'))
-    : (enabled ? loc('Выключить музыку в бою', 'musicDisableBattle') : loc('Включить музыку в бою', 'musicEnableBattle'));
-  if (toggle) {
-    toggle.classList.toggle('is-muted', !enabled);
-    toggle.setAttribute('aria-pressed', String(enabled));
-    toggle.setAttribute('aria-label', label);
-    toggle.title = label;
+  for (const id of ['music-on', 'menu-music-on', 'garage-battle-music-on']) {
+    const node = el(id);
+    if (node) node.checked = battleMusicEnabled;
   }
-  const setting = el('music-on'); if (setting) setting.checked = battleMusicEnabled;
-  const menuSetting = el('menu-music-on'); if (menuSetting) menuSetting.checked = battleMusicEnabled;
   const garageSetting = el('garage-menu-music-on'); if (garageSetting) garageSetting.checked = menuMusicEnabled;
 }
 export function syncIntroMusic(allowAutoplayAttempt = false) {
@@ -308,7 +298,7 @@ export function setMusicPreference(enabled, menuContext = isMenuMusicContext(), 
   } else stopIntroMusic();
 }
 export function initIntroMusic() {
-  const track = el('raid-intro-music'), toggle = el('raid-music-toggle');
+  const track = el('raid-intro-music');
   if (!track) return;
   introMusicDefaultSrc = track.getAttribute?.('src') || track.src || '';
   introMusicWinterSrc = track.getAttribute?.('data-winter-src') || '';
@@ -346,8 +336,7 @@ export function initIntroMusic() {
     battleMusicEnabled = battleSaved === null ? legacy !== 'off' : battleSaved !== 'off';
   } catch (ignored) {}
   updateIntroMusicToggle();
-  toggle?.addEventListener('click', event => setMusicPreference(!activeMusicEnabled(), undefined, event.isTrusted));
-  for (const setting of [el('music-on'), el('menu-music-on')]) {
+  for (const setting of [el('music-on'), el('menu-music-on'), el('garage-battle-music-on')]) {
     if (!setting) continue;
     const applySetting = event => setMusicPreference(event.currentTarget.checked, false, event.isTrusted);
     // The click path starts playback while Telegram's transient user activation
@@ -434,9 +423,10 @@ export function unlockMaterialAudio(event) {
   // If Telegram emitted a transient 'deactivated' (notification/gesture) without a
   // follow-up 'activated', a trusted tap inside a visible document proves the host is active.
   if (document.visibilityState !== 'hidden') { audioPageActive = true; audioHostActive = true; }
-  if (event.target?.closest?.('#raid-music-toggle')) return;
+  const musicControl = event.target?.closest?.('#garage-menu-music-on, #garage-battle-music-on, #music-on, #menu-music-on')
+    || event.target?.closest?.('label')?.querySelector?.('#garage-menu-music-on, #garage-battle-music-on, #music-on, #menu-music-on');
   const track = el('raid-intro-music');
-  if (!track || track.paused || track.ended || track.error || !introMusicWanted) {
+  if (!musicControl && (!track || track.paused || track.ended || track.error || !introMusicWanted)) {
     introMusicRetryCount = 0;
     syncIntroMusic();
   }
