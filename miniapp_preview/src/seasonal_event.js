@@ -1113,14 +1113,14 @@ function awardNextFestiveGear(ev, rng = Math.random) {
 
 // Roll a physical board-tile ornament drop (like Trophy) on special/boss kill.
 // Does NOT add the ornament to inventory yet — player taps the tile to claim it!
-export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false, boardOrnamentIds = [], boardHasArtifact = false, rng = Math.random } = {}) {
+export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false, boardOrnamentIds = [], boardHasArtifact = false, canSpawn = true, runState = null, rng = Math.random } = {}) {
   const reg = ['fire', 'air', 'earth', 'water'].includes(region) ? region : 'earth';
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
   const dict = sDict();
 
   if (ev.stage === 'none') {
-    if (boardHasArtifact) return null;
+    if (!canSpawn || boardHasArtifact) return null;
     const first = pickRandomUnownedOrnament(new Set(boardOrnamentIds), reg, rng) || TREE_ORNAMENTS[0];
     return {
       kind: 'artifact',
@@ -1136,6 +1136,18 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
   ev.stats.specialsKilled = (ev.stats.specialsKilled || 0) + 1;
   if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
 
+  // Pace physical tree ornaments across a raid: the first eligible kill is ready,
+  // then require seven full special kills between drops, with a hard cap of three.
+  let runDropCount = 0;
+  let killsSinceRunDrop = 8;
+  if (runState) {
+    runDropCount = Math.max(0, Math.min(3, Math.floor(Number(runState.seasonalOrnamentsDroppedThisRun) || 0)));
+    killsSinceRunDrop = Math.max(0, Math.min(8, Math.floor(Number(runState.seasonalOrnamentKillsSinceDrop) || 0)));
+    killsSinceRunDrop = Math.min(8, killsSinceRunDrop + 1);
+    runState.seasonalOrnamentKillsSinceDrop = killsSinceRunDrop;
+  }
+  const canDropOrnament = canSpawn && (!runState || runDropCount < 3 && killsSinceRunDrop >= 8);
+
   const eventDoneBefore = (ev.items || []).length >= TREE_ORNAMENTS.length;
   const unavailable = new Set([...(ev.items || []), ...(boardOrnamentIds || [])]);
   const regionalMissing = TREE_ORNAMENTS.some(o => o.region === reg && !unavailable.has(o.id));
@@ -1145,8 +1157,12 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
   let boardItem = null;
   let droppedGear = null;
   let droppedCookie = false;
-  if (anyMissing && rng() < dropChance) {
+  if (anyMissing && canDropOrnament && rng() < dropChance) {
     boardItem = pickRandomUnownedOrnament(unavailable, regionalMissing ? reg : '', rng);
+    if (boardItem && runState) {
+      runState.seasonalOrnamentsDroppedThisRun = runDropCount + 1;
+      runState.seasonalOrnamentKillsSinceDrop = 0;
+    }
   } else if (eventDoneBefore) {
     const missingGear = getMissingFestiveGear(ev);
     if (missingGear.length > 0) {
