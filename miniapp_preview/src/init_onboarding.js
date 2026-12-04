@@ -698,9 +698,20 @@ export function init() {
   const pickerVisual = el('picker-visual');
   if (pickerVisual && typeof document.addEventListener === 'function') {
     const pickerVisualBackdrop = el('picker-visual-backdrop');
+    const pickerVisualPanel = pickerVisual.querySelector('.picker-visual-panel');
     const pickerVisualClose = el('picker-visual-close');
     const pickerVisualHelpBtn = el('picker-visual-help-btn');
     const pickerVisualHelp = el('picker-visual-help');
+    // The Garage card clips its contents on Android WebView. Portal the fixed
+    // settings layers to body so their viewport geometry is independent of it.
+    if (pickerVisualBackdrop && pickerVisualPanel && document.body) {
+      document.body.append(pickerVisualBackdrop, pickerVisualPanel);
+    }
+    const setPickerVisualLayerOpen = open => {
+      if (pickerVisualBackdrop) pickerVisualBackdrop.hidden = !open;
+      if (pickerVisualPanel) pickerVisualPanel.hidden = !open;
+    };
+    setPickerVisualLayerOpen(pickerVisual.open);
     const setPickerVisualHelpOpen = open => {
       if (!pickerVisualHelp || !pickerVisualHelpBtn) return;
       pickerVisualHelp.hidden = !open;
@@ -713,12 +724,14 @@ export function init() {
       setPickerVisualHelpOpen(false);
       setAndroidCloudHelpOpen(false);
       pickerVisual.open = false;
+      setPickerVisualLayerOpen(false);
     };
     pickerVisualHelpBtn?.addEventListener('click', event => {
       event?.stopPropagation?.();
       setPickerVisualHelpOpen(pickerVisualHelp?.hidden !== false);
     });
     pickerVisual.addEventListener('toggle', () => {
+      setPickerVisualLayerOpen(pickerVisual.open);
       if (!pickerVisual.open) {
         setPickerVisualHelpOpen(false);
         setAndroidCloudHelpOpen(false);
@@ -728,10 +741,11 @@ export function init() {
     pickerVisualBackdrop?.addEventListener('click', closePickerVisual);
     pickerVisualClose?.addEventListener('click', closePickerVisual);
     document.addEventListener('pointerdown', event => {
-      if (pickerVisual.open && !pickerVisual.contains(event.target)) {
+      if (pickerVisual.open && !pickerVisual.contains(event.target) && !pickerVisualPanel?.contains(event.target)) {
         setPickerVisualHelpOpen(false);
         setAndroidCloudHelpOpen(false);
         pickerVisual.open = false;
+        setPickerVisualLayerOpen(false);
       }
     }, true);
   }

@@ -3658,7 +3658,7 @@ for (const shells of [true, false]) for (const animations of [true, false]) test
       assert.equal(orbAt(b, i), orbs[i]); assert.equal(orbs[i].querySelector('img'), images[i]);
       assert.equal(sockets[i].getAttribute('aria-label'), labels[i]);
     });
-    for (const key of ['shells', 'animations']) assert.equal(d.querySelector(`#picker-visual [data-raid-visual="${key}"]`).checked, key === 'shells' ? shells : animations);
+    for (const key of ['shells', 'animations']) assert.equal(d.querySelector(`#picker-visual-panel [data-raid-visual="${key}"]`).checked, key === 'shells' ? shells : animations);
     assert.equal(d.querySelectorAll('.cell.selected').length, 3); assert.ok(d.querySelector('#chain-line').children.length);
     assert.equal(b.dom.window.getComputedStyle(orbs[8].querySelector('.skull-badge')).display, 'block');
     assert.notEqual(b.dom.window.getComputedStyle(orbs[9].querySelector('.orb-ice')).opacity, '0');
@@ -3723,7 +3723,7 @@ for (const operation of ['getItem', 'setItem']) test(`magitech visual settings: 
   try {
     const before = raidStorage(b.dom.window); visualToggle(b, 'animations', false, 'picker');
     assert.equal(b.dom.window.document.documentElement.dataset.raidMotion, 'off');
-    const status = b.dom.window.document.querySelector('#picker-visual [data-raid-visual-status]');
+    const status = b.dom.window.document.querySelector('#picker-visual-panel [data-raid-visual-status]');
     if (operation === 'setItem') { assert.equal(status.hidden, false); assert.match(status.textContent, /не.*сохран|не.*запом|окн/i); }
     const after = raidStorage(b.dom.window); delete before[visualKey]; delete after[visualKey]; assert.deepEqual(after, before);
     assert.equal(b.raid.state, null); assert.deepEqual(b.errors, []);
@@ -4566,7 +4566,11 @@ test('magitech polish #52: clean launch button, crystal potion shimmer, compact 
 
     // 4b. #picker-visual (<details>) closes on outside pointerdown.
     const pickerVisual = doc.querySelector('#picker-visual');
+    const pickerVisualPanel = doc.querySelector('#picker-visual-panel');
+    assert.equal(pickerVisualPanel.parentElement, doc.body, 'settings panel is portaled outside the clipping Garage card');
     pickerVisual.open = true;
+    pickerVisualPanel.dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+    assert.equal(pickerVisual.open, true, 'pointerdown inside the portaled panel keeps settings open');
     doc.querySelector('#picker-title').dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
     assert.equal(pickerVisual.open, false, 'outside pointerdown closes #picker-visual');
 
