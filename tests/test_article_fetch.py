@@ -55,5 +55,28 @@ class ArticleFetchTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(article.ArticleError): await article.fetch_article('https://example.com/story')
         self.assertEqual(session.calls,[('https://example.com/story',False)])
 
+    def test_extract_preserves_inline_punctuation_and_strips_price_index_badges(self):
+        html = (
+            '<html><head><title>Today in Crypto: &ldquo;Code Red&rdquo;</title></head><body><article>'
+            '<svg><title>LogoNoise</title></svg>'
+            '<button>Copy link button noise that should never appear in paragraphs</button>'
+            '<p>Armstrong urged organizations to speed up the switch to '
+            '<a href="https://cointelegraph.com/explained/post-quantum">post-quantum cryptography</a>.</p>'
+            '<p>Whale Alert flagged at least 16 addresses holding 50 '
+            '<a href="https://cointelegraph.com/price-indexes/bitcoin">Bitcoin</a> '
+            '<a href="https://cointelegraph.com/price-indexes/bitcoin">'
+            '<span>BTC</span> <span>$53,227.92</span> <span>$53,227.92</span></a> '
+            'each that became active Thursday, worth roughly <em>$53.7 million</em>.</p>'
+            '</article></body></html>'
+        ).encode()
+        title, body = article.extract_article(html)
+        self.assertEqual(title, 'Today in Crypto: “Code Red”')
+        self.assertIn('switch to post-quantum cryptography.', body)
+        self.assertNotIn('cryptography .', body)
+        self.assertIn('holding 50 Bitcoin each that became active Thursday, worth roughly $53.7 million.', body)
+        self.assertNotIn('$53,227.92', body)
+        self.assertNotIn('LogoNoise', body)
+        self.assertNotIn('Copy link', body)
+
 
 if __name__ == '__main__': unittest.main()

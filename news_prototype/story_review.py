@@ -104,7 +104,8 @@ def parse_response(raw: str, data: dict) -> dict:
         if (not isinstance(location, str) or not location.strip() or len(location) > 120
                 or not isinstance(reason, str) or not reason.strip() or len(reason) > 500
                 or not isinstance(quote, str) or len(quote) > 1000
-                or (quote and quote not in source_text)):
+                or (quote and quote not in source_text
+                    and not owner_drafts.story_editor.quote_matches(quote, source_text, min_length=4))):
             raise ValueError('Некорректное замечание или цитата')
         cleaned.append({'location': location.strip(), 'reason': reason.strip(), 'quote': quote})
     return {'status': result['status'], 'issues': cleaned}

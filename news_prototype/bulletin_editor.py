@@ -12,6 +12,13 @@ from urllib.parse import urlsplit
 from news_prototype.article_fetch import ArticleError, validate_url
 from news_prototype.bulletin_contract import validate_video_remarks
 from news_prototype.bulletin_limits import MIN_STORIES, MAX_STORIES, MAX_SPOKEN_CHARS, MAX_TURNS, SPEAKERS, number as _number
+from news_prototype.story_editor import (
+    _fail,
+    _normalize,
+    is_empty_evidence,
+    quote_length,
+    quote_matches,
+)
 
 MAX_SOURCE_CHARS = 4000
 MAX_RESPONSE_CHARS = 65000
@@ -86,11 +93,6 @@ website — с «Новость с сайта.», «А вот что пишут 
 выдумывай новые факты. Если комментарии неуместны, поле не добавляй.'''
 
 
-
-def _normalize(text: str) -> str:
-    return re.sub(r'\s+', ' ', text).strip().casefold()
-
-
 def material_for(stories: list[dict]) -> list[dict]:
     """Select bounded source data; never trust model-supplied URLs or media."""
     if not isinstance(stories, list) or not MIN_STORIES <= len(stories) <= MAX_STORIES:
@@ -162,22 +164,30 @@ def parse_draft(raw: str, stories: list[dict]) -> dict:
         turns_count += len(turns)
         if turns_count > MAX_TURNS:
             raise ValueError('Слишком много реплик в вестнике')
-        evidence_source = _normalize(source['title'] + '\n' + source['text'])
+        evidence_source = source['title'] + '\n' + source['text']
         checked, fact = [], False
         for turn in turns:
             if not isinstance(turn, dict):
                 raise ValueError('Неверная реплика')
             speaker, text, kind, quote = (turn.get(key) for key in ('speaker', 'text', 'kind', 'evidence'))
+            if kind == 'comment' and quote is None:
+                quote = ''
             if not isinstance(speaker, str) or speaker not in SPEAKERS or not isinstance(text, str) or not text.strip() or len(text) > 480:
                 raise ValueError('Неверная реплика ведущего')
             if any(ord(c) < 32 and c not in '\n\t' for c in text) or not isinstance(quote, str):
                 raise ValueError('Повреждённая реплика')
             if kind == 'fact':
-                evidence = _normalize(quote)
-                if len(evidence) < 12 or evidence not in evidence_source:
-                    raise ValueError('Цитата не найдена в соответствующем источнике')
+                if quote_length(quote) < 12:
+                    _fail('Цитата не найдена в соответствующем источнике', 'answer:quote_short')
+                if not quote_matches(quote, evidence_source):
+                    _fail('Цитата не найдена в соответствующем источнике', 'answer:quote_mismatch')
                 fact = True
-            elif kind != 'comment' or quote.strip():
+            elif kind == 'comment':
+                if quote.strip() and not is_empty_evidence(quote) and not quote_matches(
+                        quote, evidence_source, min_length=4):
+                    _fail('Цитата не найдена в соответствующем источнике', 'answer:comment_quote')
+                quote = ''
+            else:
                 raise ValueError('Неверный тип реплики или цитата')
             speakers.add(speaker)
             text = text.strip()

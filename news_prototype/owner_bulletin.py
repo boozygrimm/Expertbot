@@ -153,6 +153,9 @@ async def prepare(db, owner_id: int, number: int, editor, *, expected_source: st
         diagnostic = {'code': code}
         if type(status) is int and 100 <= status <= 599:
             diagnostic['http_status'] = status
+        detail = getattr(exc, 'detail', None)
+        if isinstance(detail, str) and detail in editor_client.DETAILS:
+            diagnostic['detail'] = detail
         # No source, provider response, credentials, or exception messages.
         await db.news_owner_bulletins.update_one({'_id': key, 'stage': 'editing'}, {'$set': {
             'stage': 'editor_failed', 'editor_error': diagnostic, 'editor_failure_token': secrets.token_hex(16)}})

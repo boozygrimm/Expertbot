@@ -6,12 +6,18 @@
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt -r requirements-test.txt
-python -m pytest -q
+# Быстрый прогон без тяжёлого FFmpeg-рендера видео (~25–30 с):
+python -m pytest -m "not video_slow" -n auto -q
+# Полный прогон вместе с покадровым рендером студии:
+python -m pytest -n auto -q
 ```
 
 В Windows PowerShell активация: `.venv\Scripts\Activate.ps1`. Запуск
 `python -m pytest -v` показывает имена тестов; отдельный модуль, например,
-`python -m pytest -q tests/test_social_rp.py`.
+`python -m pytest -q tests/test_social_rp.py`, а только тяжёлые тесты рендера
+студии — `python -m pytest -m video_slow -n auto -q`. Разбиение файлов между
+`core`, `studio_fast` и `studio_video` (и автоматическая разметка маркером
+`video_slow`) описаны в `tests/_suite_split.py` и `tests/conftest.py`.
 
 Также можно выполнить `python -m unittest discover -s tests -v`, но этот режим
 не собирает свободные pytest-функции и pytest-классы, не являющиеся

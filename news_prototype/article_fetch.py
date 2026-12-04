@@ -74,6 +74,15 @@ class PublicResolver(aiohttp.abc.AbstractResolver):
         await self.delegate.close()
 
 
+_HIDDEN_TAGS = frozenset((
+    'script', 'style', 'nav', 'footer', 'header', 'aside', 'form', 'noscript',
+    'template', 'svg', 'button',
+))
+_TICKER_BADGE_RE = re.compile(
+    r'^[A-Z0-9]{2,12}(?:\s*\$[\d,.]+|\s*[+−-]\s*[\d,.]+%)+(?:\s*\$[\d,.]+)*$'
+)
+
+
 class ArticleParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -81,7 +90,9 @@ class ArticleParser(HTMLParser):
         self.in_article = 0
         self.in_title = 0
         self.in_para = 0
+        self.in_ticker_link = 0
         self.buffer = []
+        self.ticker_buffer = []
         self.title = []
         self.paragraphs = []
         self.article_paragraphs = []
@@ -90,10 +101,21 @@ class ArticleParser(HTMLParser):
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
         attrs = dict(attrs)
-        if tag in ('script', 'style', 'nav', 'footer', 'header', 'aside', 'form', 'noscript'):
+        if tag in _HIDDEN_TAGS:
             self.hidden += 1
         if self.hidden:
             return
+        if self.in_para:
+            if tag == 'br':
+                (self.ticker_buffer if self.in_ticker_link else self.buffer).append(' ')
+                return
+            if tag == 'a':
+                if self.in_ticker_link:
+                    self.in_ticker_link += 1
+                elif '/price-indexes/' in (attrs.get('href') or '').lower():
+                    self.in_ticker_link = 1
+                    self.ticker_buffer = []
+                return
         if tag == 'meta':
             name = (attrs.get('property') or attrs.get('name') or '').lower()
             if name in ('og:title', 'og:description', 'description', 'og:image', 'og:image:url',
@@ -107,20 +129,39 @@ class ArticleParser(HTMLParser):
             self.in_para += 1
             if self.in_para == 1:
                 self.buffer = []
+                self.in_ticker_link = 0
+                self.ticker_buffer = []
+
+    def _flush_ticker_link(self):
+        badge = re.sub(r'\s+', ' ', ''.join(self.ticker_buffer)).strip()
+        if _TICKER_BADGE_RE.fullmatch(badge):
+            self.buffer.append(' ')
+        else:
+            self.buffer.extend(self.ticker_buffer)
+        self.ticker_buffer = []
 
     def handle_endtag(self, tag):
         tag = tag.lower()
-        if tag in ('script', 'style', 'nav', 'footer', 'header', 'aside', 'form', 'noscript') and self.hidden:
+        if tag in _HIDDEN_TAGS and self.hidden:
             self.hidden -= 1
             return
         if self.hidden:
+            return
+        if tag == 'a' and self.in_ticker_link:
+            self.in_ticker_link -= 1
+            if self.in_ticker_link == 0:
+                self._flush_ticker_link()
             return
         if tag == 'title' and self.in_title:
             self.in_title -= 1
         elif tag == 'p' and self.in_para:
             self.in_para -= 1
             if self.in_para == 0:
-                value = re.sub(r'\s+', ' ', ' '.join(self.buffer)).strip()
+                if self.in_ticker_link or self.ticker_buffer:
+                    self.in_ticker_link = 0
+                    self._flush_ticker_link()
+                raw = re.sub(r'\s+', ' ', ''.join(self.buffer)).strip()
+                value = re.sub(r'\s+([,.;:!?])', r'\1', raw)
                 if len(value) >= 30:
                     self.paragraphs.append(value)
                     if self.in_article:
@@ -135,7 +176,7 @@ class ArticleParser(HTMLParser):
         if self.in_title:
             self.title.append(data)
         if self.in_para:
-            self.buffer.append(data)
+            (self.ticker_buffer if self.in_ticker_link else self.buffer).append(data)
 
 
 def extract_article_info(data: bytes, charset: str | None = None) -> tuple[str, str, str | None]:
@@ -150,7 +191,7 @@ def extract_article_info(data: bytes, charset: str | None = None) -> tuple[str, 
         parser.feed(text)
     except (ValueError, RecursionError):
         raise ArticleError('Не удалось прочитать страницу') from None
-    title = re.sub(r'\s+', ' ', parser.meta.get('og:title') or ' '.join(parser.title)).strip()[:300]
+    title = re.sub(r'\s+', ' ', parser.meta.get('og:title') or ''.join(parser.title)).strip()[:300]
     paragraphs = parser.article_paragraphs or parser.paragraphs
     unique = list(dict.fromkeys(paragraphs))
     body = '\n'.join(unique)[:MAX_TEXT]

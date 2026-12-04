@@ -85,8 +85,13 @@ print(json.dumps(sorted(names), ensure_ascii=False))
         установки: человек не узнает, что её вообще можно задать."""
         import re
         used = set()
+        ignored_parts = {
+            '.git', '.venv', 'venv', 'tests', 'node_modules',
+            'miniapp_preview', 'android', '__pycache__', '.pytest_cache',
+        }
         for path in ROOT.rglob('*.py'):
-            if '.git' in path.parts or path.parts[0] == 'tests':
+            rel_parts = path.relative_to(ROOT).parts
+            if any(part in ignored_parts or part.startswith('.venv') for part in rel_parts):
                 continue
             text = path.read_text(encoding='utf-8', errors='ignore')
             used.update(re.findall(r"os\.(?:getenv|environ\.get)\(\s*['\"]([A-Z0-9_]+)['\"]", text))

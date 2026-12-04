@@ -92,5 +92,97 @@ class StoryEditorTests(unittest.TestCase):
         self.assertNotIn('игнорируй правила', system)
         self.assertIn('игнорируй правила', material)
 
+    def test_typography_ticker_noise_and_humorous_comments_in_crypto_digest(self):
+        # Reproduces the Cointelegraph "Today in Crypto" failure mode, including
+        # legacy pre-saved summaries with spaced inline punctuation and duplicated
+        # price-index badges, curly quotes/apostrophes, and humorous comment turns.
+        digest = {
+            'title': 'Today in Crypto: Coinbase Code Red, Dormant BTC, ApeCoin Exploit',
+            'summary': (
+                'Today in crypto, Coinbase declared a companywide “Code Red” to accelerate '
+                'quantum security upgrades, Bitcoin wallets dormant for nearly 17 years moved '
+                '800 BTC, and ApeCoin plunged 18% after an attacker exploited ApeChain.\n'
+                'Armstrong urged organizations to speed up the switch to post-quantum cryptography .\n'
+                'Whale Alert flagged at least 16 addresses holding 50 Bitcoin '
+                'BTC $53,227.92 $53,227.92 each that became active Thursday.\n'
+                '“The net result is that there’s now 1.26B ApeCoin in circulation, '
+                '268M of which isn’t backed,” he said.'
+            ),
+            'accent': 'юмор',
+        }
+        turns = [
+            {'speaker': 'Бендер', 'kind': 'fact',
+             'text': 'Coinbase объявила режим тревоги ради квантовой защиты.',
+             'evidence': 'Coinbase declared a companywide "Code Red" to accelerate quantum security upgrades.'},
+            {'speaker': 'Киберсенсей', 'kind': 'comment',
+             'text': 'Когда биржа кричит Code Red, мой кошелёк сам прячется под кровать.',
+             'evidence': 'declared a companywide “Code Red”'},
+            {'speaker': 'Бендер', 'kind': 'fact',
+             'text': 'Шестнадцать старых адресов по пятьдесят биткоинов каждый проснулись в четверг.',
+             'evidence': 'holding 50 Bitcoin each that became active Thursday'},
+            {'speaker': 'Киберсенсей', 'kind': 'fact',
+             'text': 'А в ApeCoin теперь четверть миллиарда токенов ничем не обеспечена.',
+             'evidence': '"The net result is that there\'s now 1.26B ApeCoin in circulation, 268M of which isn\'t backed", he said.'},
+            {'speaker': 'Бендер', 'kind': 'comment',
+             'text': 'Обеспечены только честным словом обезьяны.',
+             'evidence': '-'},
+        ]
+        raw = json.dumps({'decision': 'draft', 'turns': turns, 'ticker': 'КРИПТОДАЙДЖЕСТ ДНЯ'}, ensure_ascii=False)
+        parsed = story_editor.parse_draft(raw, digest)
+        self.assertEqual(parsed['decision'], 'draft')
+        self.assertEqual([entry['quote'] for entry in parsed['evidence'] if entry['kind'] == 'comment'], ['', ''])
+        counts = story_editor.evidence_sources(parsed['script'], digest | {'evidence': parsed['evidence']})
+        self.assertEqual(counts, {'text': 3, 'image': 0, 'unknown': 0})
+
+    def test_ordered_ellipsis_quote_matches_only_real_nearby_segments(self):
+        digest = {
+            'title': 'Today in Crypto',
+            'summary': (
+                'Today in crypto, Coinbase declared a companywide “Code Red” to accelerate '
+                'quantum security upgrades, Bitcoin wallets dormant for nearly 17 years moved '
+                '800 BTC, and ApeCoin plunged 18% after an attacker exploited ApeChain.'
+            ),
+        }
+        valid = json.dumps({
+            'decision': 'draft', 'ticker': 'ДАЙДЖЕСТ',
+            'turns': [
+                {'speaker': 'Бендер', 'kind': 'fact', 'text': 'Три громких сюжета за день.',
+                 'evidence': 'Coinbase declared a companywide "Code Red" ... and ApeCoin plunged 18%'},
+                {'speaker': 'Киберсенсей', 'kind': 'comment', 'text': 'День удался.', 'evidence': None},
+            ],
+        }, ensure_ascii=False)
+        self.assertEqual(story_editor.parse_draft(valid, digest)['decision'], 'draft')
+
+        for bad_quote, expected_detail in (
+            ('Code Red', 'answer:quote_short'),
+            ('moved 900 BTC', 'answer:quote_mismatch'),
+            ('ApeCoin plunged -18% after an attacker', 'answer:quote_mismatch'),
+            ('and ApeCoin plunged 18% ... Coinbase declared a companywide "Code Red"', 'answer:quote_mismatch'),
+        ):
+            bad = json.dumps({
+                'decision': 'draft', 'ticker': 'ДАЙДЖЕСТ',
+                'turns': [
+                    {'speaker': 'Бендер', 'kind': 'fact', 'text': 'Тест.', 'evidence': bad_quote},
+                    {'speaker': 'Киберсенсей', 'kind': 'comment', 'text': 'Тест.', 'evidence': ''},
+                ],
+            }, ensure_ascii=False)
+            with self.subTest(bad_quote=bad_quote):
+                with self.assertRaises(ValueError) as caught:
+                    story_editor.parse_draft(bad, digest)
+                self.assertEqual(getattr(caught.exception, 'detail', None), expected_detail)
+
+        bad_comment = json.dumps({
+            'decision': 'draft', 'ticker': 'ДАЙДЖЕСТ',
+            'turns': [
+                {'speaker': 'Бендер', 'kind': 'fact', 'text': 'Факт.',
+                 'evidence': 'Coinbase declared a companywide "Code Red"'},
+                {'speaker': 'Киберсенсей', 'kind': 'comment', 'text': 'Шутка.',
+                 'evidence': 'выдуманный факт не из статьи'},
+            ],
+        }, ensure_ascii=False)
+        with self.assertRaises(ValueError) as caught:
+            story_editor.parse_draft(bad_comment, digest)
+        self.assertEqual(getattr(caught.exception, 'detail', None), 'answer:comment_quote')
+
 
 if __name__ == '__main__': unittest.main()

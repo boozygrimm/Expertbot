@@ -115,6 +115,9 @@ def editor_failure_text(item: dict) -> str:
         'answer:bad_turns': 'нет ни одной фактовой реплики или обоих ведущих',
         'answer:bad_turn': 'реплика без поля kind или evidence',
         'answer:bad_speaker': 'неверный набор ведущих',
+        'answer:quote_short': 'цитата у фактовой реплики короче 12 символов',
+        'answer:quote_mismatch': 'цитата у фактовой реплики не нашлась в тексте источника',
+        'answer:comment_quote': 'у реплики-комментария указана посторонняя цитата',
     }
     detail = error.get('detail')
     if isinstance(detail, str) and detail in where:

@@ -7846,7 +7846,7 @@ html.mobile-webview[data-raid-perf="lite"] .raid-orb {
   object-fit: cover;
   object-position: center 18%;
   border: 1.5px solid rgba(232, 196, 118, .65);
-  flex: 0 0 44px;
+  flex: 0 0 42px;
   display: block;
 }
 .story-dossier-head { flex: 1 1 auto; min-width: 0; }
@@ -7929,6 +7929,17 @@ html.raid-lite-perf .story-dossier-sheet { animation: none; }
   border: 1px solid rgba(244, 208, 120, .32);
   color: #f5d88b;
   font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  font-variant-numeric: tabular-nums;
+}
+.story-sheet-file-tag {
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(244, 208, 120, .14);
+  border: 1px solid rgba(244, 208, 120, .32);
+  color: #f5d88b;
+  font-size: 10.5px;
   font-weight: 800;
   letter-spacing: .08em;
   font-variant-numeric: tabular-nums;

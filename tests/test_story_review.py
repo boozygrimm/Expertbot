@@ -171,3 +171,26 @@ async def test_panel_shows_remarks_on_the_same_card():
     assert 'Размер группы не указан' in text
     assert 'Источник:' in text and 'Бендер:' in text
     assert 'не проверка истинности' in text
+
+
+def test_review_accepts_typographic_quote_variants_from_primary_source():
+    material = {
+        'source': {
+            'title': 'Today in Crypto',
+            'summary': 'Coinbase declared a companywide “Code Red” to accelerate quantum security upgrades.',
+            'text': '',
+        },
+        'turns': [],
+    }
+    raw = json.dumps({
+        'status': 'issues',
+        'issues': [{
+            'location': 'Бендер, реплика 1',
+            'reason': 'Усилен масштаб заявления.',
+            'quote': 'declared a companywide "Code Red" to accelerate',
+        }],
+    }, ensure_ascii=False)
+    parsed = story_review.parse_response(raw, material)
+    assert parsed['status'] == 'issues'
+    assert len(parsed['issues']) == 1
+

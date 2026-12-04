@@ -19,6 +19,7 @@ DETAILS = frozenset({
     'answer:no_json', 'answer:truncated', 'answer:too_long', 'answer:not_object',
     'answer:no_decision', 'answer:skip_without_reason', 'answer:bad_turns',
     'answer:bad_turn', 'answer:bad_speaker',
+    'answer:quote_short', 'answer:quote_mismatch', 'answer:comment_quote',
 })
 
 
@@ -301,4 +302,6 @@ async def bulletin(stories: list[dict], key: str, model: str) -> dict:
     try:
         return bulletin_editor.parse_draft(text, stories)
     except (ValueError, TypeError) as exc:
-        raise EditorialError('Не удалось проверить сценарий вестника', code=bulletin_validation_code(exc)) from None
+        raise EditorialError('Не удалось проверить сценарий вестника',
+                             code=bulletin_validation_code(exc),
+                             detail=getattr(exc, 'detail', None)) from None

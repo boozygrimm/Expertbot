@@ -214,5 +214,25 @@ class BulletinDiagnosticTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(editor_client.EditorialError) as ctx:
                 await editor_client.bulletin(stories, 'key', 'model')
         self.assertEqual(ctx.exception.code, 'evidence')
+        self.assertEqual(ctx.exception.detail, 'answer:quote_mismatch')
         self.assertNotIn('цитата', str(ctx.exception))
         self.assertEqual(editor_client.bulletin_validation_code(ValueError('secret')), 'validation')
+
+    async def test_story_evidence_failure_carries_closed_detail_code(self):
+        bad = json.dumps({
+            'decision': 'draft',
+            'ticker': 'ТЕСТ',
+            'turns': [
+                {'speaker': 'Бендер', 'text': 'Текст.', 'kind': 'fact', 'evidence': 'коротко'},
+                {'speaker': 'Киберсенсей', 'text': 'Ответ.', 'kind': 'comment', 'evidence': ''},
+            ],
+        }, ensure_ascii=False)
+        body = {'candidates': [{'finishReason': 'STOP', 'content': {'parts': [{'text': bad}]}}]}
+        calls = []
+        session = Session(Response(200, json.dumps(body).encode()), calls)
+        with patch.object(editor_client.aiohttp, 'ClientSession', return_value=session):
+            with self.assertRaises(editor_client.EditorialError) as ctx:
+                await editor_client.draft(CANDIDATE, 'fake-secret', 'gemini-2.5-flash')
+        self.assertEqual(ctx.exception.code, 'evidence')
+        self.assertEqual(ctx.exception.detail, 'answer:quote_short')
+
