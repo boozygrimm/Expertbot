@@ -5573,6 +5573,9 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
   assert.match(html, /id="garage-menu-music-on"/);
   assert.doesNotMatch(html, /id="raid-music-toggle"/, 'garage has no standalone top-level music button');
   assert.doesNotMatch(css, /html\.android-app \.raid-(?:lang|exit)-toggle\s*\{[^}]*\b(?:top|right):/, 'Android must not pull the header controls out of the shared toolbar layout');
+  assert.match(css, /\.garage-topbar\s*\{[^}]*right:max\(12px,env\(safe-area-inset-right\)\)[^}]*width:max-content/);
+  assert.doesNotMatch(css.match(/\.garage-topbar\s*\{[^}]*\}/)?.[0] || '', /left:50%|translateX\(-50%\)/, 'compact action bar stays aligned to the right of the Garage title');
+  assert.match(css, /\.garage-topbar > \.raid-lang-toggle,[\s\S]*?width:34px; height:34px; min-width:34px; min-height:34px/);
   assert.match(css, /--raid-garage-background: url\('__RAID_GARAGE_BACKGROUND__'\)/);
   assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.raid-intro \{ display:none !important; \}/);
   assert.match(css, /\.picker-main > \.picker-tools > #picker-updates,[\s\S]*?#picker-visual \{ grid-column:auto; \}/);

@@ -1979,7 +1979,7 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status:not([data-save-alert="1"]) { display:none !important; }
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status[data-save-alert="1"] { order:2; flex:none; max-height:2.7em; margin:0; overflow:hidden; color:#ffd79a; font:600 11px/1.32 system-ui,sans-serif; text-shadow:0 1px 5px #000; }
 .class-picker:not(.region-mode-open) .picker-tools {
-  order:3; flex:none; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); align-items:start; gap:4px;
+  order:3; flex:none; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); align-items:start; gap:4px;
   margin:0; padding:2px 0; background:transparent;
 }
 .class-picker:not(.region-mode-open) .picker-tools > [hidden] { display:none !important; }
@@ -2266,15 +2266,15 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 @media (max-width:380px) { .raid-music-toggle { top:max(8px,env(safe-area-inset-top)); right:10px; width:40px; height:40px; } }
 /* Four-action garage header: compact, consistent medallions on every host. */
 .garage-topbar {
-  position:absolute; z-index:14; top:max(8px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
-  display:flex; align-items:center; justify-content:center; gap:5px; width:max-content; max-width:calc(100% - 16px);
+  position:absolute; z-index:14; top:max(8px,env(safe-area-inset-top)); right:max(12px,env(safe-area-inset-right));
+  display:flex; align-items:center; justify-content:center; gap:3px; width:max-content; max-width:calc(100% - 16px);
 }
 .garage-topbar > .raid-lang-toggle,
 .garage-topbar > .raid-exit-toggle,
 .garage-topbar > #picker-updates,
 .garage-topbar > #picker-visual {
   position:relative; inset:auto; right:auto; top:auto; left:auto; flex:none;
-  width:40px; height:40px; min-width:40px; min-height:40px; margin:0; padding:7px;
+  width:34px; height:34px; min-width:34px; min-height:34px; margin:0; padding:5px;
   display:grid; place-items:center; border:1px solid #d2b56b7a; border-radius:50%;
   color:#f6e2b4; background:var(--raid-round-button-texture) center / 100% 100% no-repeat;
   box-shadow:0 0 12px #f0522d40,0 4px 10px #0009; filter:drop-shadow(0 0 5px #ef592b55);
@@ -2282,7 +2282,7 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .garage-topbar > #picker-updates { cursor:pointer; }
 .garage-topbar > #picker-visual { display:block; padding:0; }
 .garage-topbar #picker-visual > summary {
-  width:40px; height:40px; padding:7px; display:grid; place-items:center; list-style:none;
+  width:34px; height:34px; padding:5px; display:grid; place-items:center; list-style:none;
 }
 .garage-topbar #picker-visual > summary::-webkit-details-marker { display:none; }
 .garage-topbar .picker-tool-icon { width:100%; height:100%; margin:0; }
@@ -2291,12 +2291,12 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .garage-topbar > *:focus-visible { outline:2px solid #fff0bd; outline-offset:2px; }
 .class-picker.editor-mode-open > .garage-topbar { display:none !important; }
 @media (max-width:380px) {
-  .garage-topbar { gap:3px; }
+  .garage-topbar { gap:2px; }
   .garage-topbar > .raid-lang-toggle,
   .garage-topbar > .raid-exit-toggle,
   .garage-topbar > #picker-updates,
-  .garage-topbar > #picker-visual { width:36px; height:36px; min-width:36px; min-height:36px; padding:6px; }
-  .garage-topbar #picker-visual > summary { width:36px; height:36px; padding:6px; }
+  .garage-topbar > #picker-visual { width:32px; height:32px; min-width:32px; min-height:32px; padding:4px; }
+  .garage-topbar #picker-visual > summary { width:32px; height:32px; padding:4px; }
 }
 /* Reuse the ember medallion and underglow on every circular action control. */
 .region-emblem-launch {
