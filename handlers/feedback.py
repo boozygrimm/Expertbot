@@ -456,11 +456,8 @@ async def owner_feedback_callback(callback: types.CallbackQuery, state: FSMConte
         return await callback.answer()
 
     if op == 'useful' and len(parts) == 4:
-        try:
-            fid = int(parts[2])
-            useful = parts[3] == '1'
-        except ValueError:
-            return await callback.answer('Неверная кнопка.')
+        fid = parts[2]
+        useful = parts[3] == '1'
         doc = await feedback_store.set_feedback_useful(db.db, fid, useful)
         if not doc:
             return await callback.answer('Отзыв не найден.', show_alert=True)
@@ -479,9 +476,9 @@ async def owner_feedback_callback(callback: types.CallbackQuery, state: FSMConte
         return await callback.answer('Засчитано полезным ⭐' if useful else 'Отметка снята')
 
     if op == 'useful_page' and len(parts) == 5:
+        fid = parts[2]
+        useful = parts[3] == '1'
         try:
-            fid = int(parts[2])
-            useful = parts[3] == '1'
             page = int(parts[4])
         except ValueError:
             return await callback.answer('Неверная кнопка.')

@@ -407,7 +407,9 @@ class RaidHttpApiTests(AioHTTPTestCase):
         self.assertEqual(guest_resp.status, 200)
         gdata = await guest_resp.json()
         self.assertTrue(gdata['ok'])
-        self.assertEqual(gdata['feedback_id'], 1)
+        # Feedback id is a unique non-sequential code, not a positional number.
+        self.assertIsInstance(gdata['feedback_id'], str)
+        self.assertNotEqual(gdata['feedback_id'], '1')
         self.assertEqual(len(self.notified_feedback), 1)
         doc = self.notified_feedback[0]
         self.assertEqual(doc['user_id'], 0)
