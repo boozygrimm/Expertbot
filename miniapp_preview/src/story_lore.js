@@ -977,11 +977,16 @@ export function renderStoryJournal() {
   } else {
     const histData = readHistoryDataPure();
     const classStats = histData.classes || {};
-    const activeIdx = activeDossierId ? CLASSES.findIndex(c => c.id === activeDossierId) : -1;
 
-    if (activeIdx >= 0) {
-      // Pulled-out full-readability dossier sheet
-      const cls = CLASSES[activeIdx];
+    // Compact filing-cabinet stack of all 10 pilots: collapsed entries show
+    // thin index strips with peeking portraits; tapping any strip pulls that
+    // full dossier card out in place without clipping while keeping the rest
+    // of the drawer visible above and below.
+    const stack = document.createElement('div');
+    stack.className = 'story-dossier-stack';
+
+    for (let idx = 0; idx < CLASSES.length; idx++) {
+      const cls = CLASSES[idx];
       const unlocked = isClassUnlocked(cls.id);
       const dossier = pack.dossiers?.[cls.id] || STORY_RU.dossiers[cls.id];
       const mechName = isEn() ? (LOCALE_EN.CLASSES?.[cls.id]?.name || cls.name) : cls.name;
@@ -992,212 +997,204 @@ export function renderStoryJournal() {
       const bestScore = Array.isArray(row.best) ? (Number(row.best[0]) || 0) : 0;
       const neurolinkFree = cls.id !== 'adventurer' && lv >= 5;
 
-      const sheet = document.createElement('article');
-      sheet.className = `story-dossier-sheet${unlocked ? ' is-open' : ' is-locked'}`;
-      sheet.dataset.dossierId = cls.id;
+      if (cls.id === activeDossierId) {
+        // Pulled-out full-readability dossier card right inside the stack
+        const sheet = document.createElement('article');
+        sheet.className = `story-dossier-sheet${unlocked ? ' is-open' : ' is-locked'}`;
+        sheet.dataset.dossierId = cls.id;
 
-      // Top bar: file tag + return card to filing drawer (no arrows)
-      const nav = document.createElement('div');
-      nav.className = 'story-sheet-nav';
+        const nav = document.createElement('div');
+        nav.className = 'story-sheet-nav';
 
-      const fileTag = document.createElement('span');
-      fileTag.className = 'story-sheet-file-tag';
-      fileTag.textContent = tx('ДЕЛО №{num}', 'storyDossierFileNo', { num: String(activeIdx + 1).padStart(2, '0') });
-      nav.appendChild(fileTag);
+        const fileTag = document.createElement('span');
+        fileTag.className = 'story-sheet-file-tag';
+        fileTag.textContent = tx('ДЕЛО №{num}', 'storyDossierFileNo', { num: String(idx + 1).padStart(2, '0') });
+        nav.appendChild(fileTag);
 
-      const backBtn = document.createElement('button');
-      backBtn.type = 'button';
-      backBtn.className = 'story-sheet-back';
-      backBtn.id = 'story-dossier-back';
-      backBtn.textContent = tx('↓ В картотеку', 'storyDossierBack');
-      backBtn.addEventListener('click', () => {
-        activeDossierId = null;
-        renderStoryJournal();
-      });
-      nav.appendChild(backBtn);
-      sheet.appendChild(nav);
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'story-sheet-back';
+        backBtn.id = 'story-dossier-back';
+        backBtn.textContent = tx('В стопку', 'storyDossierBack');
+        backBtn.addEventListener('click', () => {
+          activeDossierId = null;
+          renderStoryJournal();
+        });
+        nav.appendChild(backBtn);
+        sheet.appendChild(nav);
 
-      // Hero header with large pilot portrait (with Santa hat!) + mech portrait
-      const hero = document.createElement('div');
-      hero.className = 'story-sheet-hero';
+        const hero = document.createElement('div');
+        hero.className = 'story-sheet-hero';
+        hero.addEventListener('click', () => {
+          activeDossierId = null;
+          renderStoryJournal();
+        });
 
-      const visuals = document.createElement('div');
-      visuals.className = 'story-sheet-visuals';
-      const avatarWrap = document.createElement('span');
-      avatarWrap.className = 'pilot-hat-host story-sheet-avatar-wrap';
-      avatarWrap.dataset.pilotClass = cls.id;
-      avatarWrap.dataset.santaHat = unlocked && hasPilotSantaHat(cls.id) ? '1' : '0';
-      const pImg = document.createElement('img');
-      pImg.className = 'story-sheet-avatar';
-      pImg.src = pilotArtPath(cls.race, 'portrait');
-      pImg.alt = unlocked ? (dossier?.callsign || cls.raceName) : '';
-      pImg.decoding = 'async';
-      avatarWrap.appendChild(pImg);
-      visuals.appendChild(avatarWrap);
+        const visuals = document.createElement('div');
+        visuals.className = 'story-sheet-visuals';
+        const avatarWrap = document.createElement('span');
+        avatarWrap.className = 'pilot-hat-host story-sheet-avatar-wrap';
+        avatarWrap.dataset.pilotClass = cls.id;
+        avatarWrap.dataset.santaHat = unlocked && hasPilotSantaHat(cls.id) ? '1' : '0';
+        const pImg = document.createElement('img');
+        pImg.className = 'story-sheet-avatar';
+        pImg.src = pilotArtPath(cls.race, 'portrait');
+        pImg.alt = unlocked ? (dossier?.callsign || cls.raceName) : '';
+        pImg.decoding = 'async';
+        avatarWrap.appendChild(pImg);
+        visuals.appendChild(avatarWrap);
 
-      const mImg = document.createElement('img');
-      mImg.className = 'story-sheet-mech';
-      mImg.src = `miniapp_preview/assets/mech_${cls.id}.webp`;
-      mImg.alt = mechName;
-      mImg.decoding = 'async';
-      visuals.appendChild(mImg);
-      hero.appendChild(visuals);
+        const mImg = document.createElement('img');
+        mImg.className = 'story-sheet-mech';
+        mImg.src = `miniapp_preview/assets/mech_${cls.id}.webp`;
+        mImg.alt = mechName;
+        mImg.decoding = 'async';
+        visuals.appendChild(mImg);
+        hero.appendChild(visuals);
 
-      const titleBox = document.createElement('div');
-      titleBox.className = 'story-sheet-title';
-      const h4 = document.createElement('h4');
-      h4.textContent = unlocked
-        ? (dossier?.callsign || cls.raceName)
-        : tx('В стазисе', 'storyDossierMissingShort');
-      const mechSub = document.createElement('div');
-      mechSub.className = 'story-sheet-mech-name';
-      mechSub.textContent = mechName;
-      const badgeRow = document.createElement('div');
-      badgeRow.className = 'story-dossier-pills';
-      const lvPill = document.createElement('span');
-      if (unlocked) {
-        lvPill.className = `story-dossier-pill${neurolinkFree ? ' is-gold' : ''}`;
-        lvPill.textContent = cls.id === 'adventurer'
-          ? tx('База', 'storyDossierBase')
-          : neurolinkFree
-            ? tx('★ Ур. {lv} · Нейролинк', 'storyDossierLvFree', { lv })
-            : tx('Ур. {lv}', 'storyDossierLv', { lv });
+        const titleBox = document.createElement('div');
+        titleBox.className = 'story-sheet-title';
+        const h4 = document.createElement('h4');
+        h4.textContent = unlocked
+          ? `${dossier?.callsign || cls.raceName} · ${mechName}`
+          : `${mechName} · ${tx('В стазисе', 'storyDossierMissingShort')}`;
+        const badgeRow = document.createElement('div');
+        badgeRow.className = 'story-dossier-pills';
+        const lvPill = document.createElement('span');
+        if (unlocked) {
+          lvPill.className = `story-dossier-pill${neurolinkFree ? ' is-gold' : ''}`;
+          lvPill.textContent = cls.id === 'adventurer'
+            ? tx('База', 'storyDossierBase')
+            : neurolinkFree
+              ? tx('★ Ур. {lv} · Нейролинк', 'storyDossierLvFree', { lv })
+              : tx('Ур. {lv}', 'storyDossierLv', { lv });
+        } else {
+          lvPill.className = 'story-dossier-pill is-locked';
+          lvPill.textContent = tx('Стазис-капсула потеряна', 'storyDossierMissing');
+        }
+        badgeRow.appendChild(lvPill);
+        if (unlocked && games > 0) {
+          const runPill = document.createElement('span');
+          runPill.className = 'story-dossier-pill';
+          runPill.textContent = tx('⚔ {n}', 'storyDossierRunsShort', { n: games });
+          badgeRow.appendChild(runPill);
+        }
+        if (unlocked && bestScore > 0) {
+          const bestPill = document.createElement('span');
+          bestPill.className = 'story-dossier-pill is-best';
+          bestPill.textContent = `🏆 ${bestScore}`;
+          badgeRow.appendChild(bestPill);
+        }
+        titleBox.append(h4, badgeRow);
+        hero.appendChild(titleBox);
+        sheet.appendChild(hero);
+
+        if (unlocked) {
+          const statsStrip = document.createElement('div');
+          statsStrip.className = 'story-sheet-stats';
+          const makeStat = (label, value, accent = '') => {
+            const cell = document.createElement('div');
+            cell.className = `story-sheet-stat${accent ? ` ${accent}` : ''}`;
+            cell.innerHTML = `<span>${label}</span><b>${value}</b>`;
+            return cell;
+          };
+          statsStrip.append(
+            makeStat(tx('Вылазки', 'storyDossierStatRuns'), String(games)),
+            makeStat(tx('Рекорд', 'storyDossierStatBest'), bestScore > 0 ? String(bestScore) : '—', bestScore > 0 ? 'is-best' : ''),
+            makeStat(tx('Фраги', 'storyDossierStatKills'), String(kills)),
+          );
+          sheet.appendChild(statsStrip);
+        }
+
+        const info = document.createElement('div');
+        info.className = 'story-sheet-body';
+
+        const bio = document.createElement('p');
+        bio.className = 'story-dossier-bio';
+        bio.textContent = unlocked
+          ? (dossier?.bio || '')
+          : tx('Сигнал потерян в элементальных планах. Ищи особых врагов со сложности «Нормальная» и выше.', 'storyDossierLockedHint');
+        info.appendChild(bio);
+
+        if (unlocked && dossier?.quote) {
+          const q = document.createElement('blockquote');
+          q.className = 'story-dossier-quote';
+          q.textContent = dossier.quote;
+          info.appendChild(q);
+        }
+
+        if (unlocked && dossier?.dedReply) {
+          const ded = document.createElement('div');
+          ded.className = 'story-dossier-ded';
+          const dedLbl = document.createElement('strong');
+          dedLbl.textContent = `${tx('Дед:', 'storyDossierDedLabel')} `;
+          ded.appendChild(dedLbl);
+          ded.appendChild(document.createTextNode(dossier.dedReply));
+          info.appendChild(ded);
+        }
+
+        if (unlocked && (hasPilotSantaHat(cls.id) || hasMechCardGarland(cls.id))) {
+          const fest = document.createElement('div');
+          fest.className = 'story-sheet-festive';
+          const fHead = document.createElement('strong');
+          fHead.textContent = `🎅 ${tx('Праздничная пометка', 'storyDossierFestiveNote')}`;
+          fest.appendChild(fHead);
+          if (hasPilotSantaHat(cls.id)) {
+            const p = document.createElement('p');
+            p.textContent = `🎅 «${getFestiveGearQuote(cls.id, 'hat')}»`;
+            fest.appendChild(p);
+          }
+          if (hasMechCardGarland(cls.id)) {
+            const p = document.createElement('p');
+            p.textContent = `✨ «${getFestiveGearQuote(cls.id, 'garland')}»`;
+            fest.appendChild(p);
+          }
+          info.appendChild(fest);
+        }
+
+        if (unlocked) {
+          const meta = document.createElement('div');
+          meta.className = 'story-dossier-meta';
+          const linkStatus = cls.id === 'adventurer'
+            ? tx('Калибровка не требуется', 'storyDossierNoCalib')
+            : neurolinkFree
+              ? tx('Нейролинк отвязан', 'storyDossierLinkOpen')
+              : tx('Нейролинк: Ур. {lv}/5', 'storyDossierLinkProg', { lv });
+          meta.textContent = tx('Вылазок: {games} · Фрагов: {kills} · {link}', 'storyDossierMetaLine', {
+            games,
+            kills,
+            link: linkStatus,
+          });
+          info.appendChild(meta);
+        }
+
+        if (unlocked && cls.id !== 'adventurer') {
+          const replay = document.createElement('button');
+          replay.type = 'button';
+          replay.className = 'story-capsule-replay-link';
+          replay.textContent = tx('Сцена разморозки ↻', 'storyReplayCapsule');
+          replay.addEventListener('click', () => {
+            closeStoryJournal();
+            showCapsuleReveal(cls.id, { markSeen: false });
+          });
+          info.appendChild(replay);
+        }
+
+        sheet.appendChild(info);
+        stack.appendChild(sheet);
       } else {
-        lvPill.className = 'story-dossier-pill is-locked';
-        lvPill.textContent = tx('Стазис-капсула потеряна', 'storyDossierMissing');
-      }
-      badgeRow.appendChild(lvPill);
-      titleBox.append(h4, mechSub, badgeRow);
-      hero.appendChild(titleBox);
-      sheet.appendChild(hero);
-
-      // Combat stats strip (unlocked pilots)
-      if (unlocked) {
-        const statsStrip = document.createElement('div');
-        statsStrip.className = 'story-sheet-stats';
-        const makeStat = (label, value, accent = '') => {
-          const cell = document.createElement('div');
-          cell.className = `story-sheet-stat${accent ? ` ${accent}` : ''}`;
-          cell.innerHTML = `<span>${label}</span><b>${value}</b>`;
-          return cell;
-        };
-        statsStrip.append(
-          makeStat(tx('Вылазки', 'storyDossierStatRuns'), String(games)),
-          makeStat(tx('Рекорд', 'storyDossierStatBest'), bestScore > 0 ? String(bestScore) : '—', bestScore > 0 ? 'is-best' : ''),
-          makeStat(tx('Фраги', 'storyDossierStatKills'), String(kills)),
-        );
-        sheet.appendChild(statsStrip);
-      }
-
-      // Full readable dossier content
-      const info = document.createElement('div');
-      info.className = 'story-sheet-body';
-
-      const bio = document.createElement('p');
-      bio.className = 'story-dossier-bio';
-      bio.textContent = unlocked
-        ? (dossier?.bio || '')
-        : tx('Сигнал потерян в элементальных планах. Ищи особых врагов со сложности «Нормальная» и выше.', 'storyDossierLockedHint');
-      info.appendChild(bio);
-
-      if (unlocked && dossier?.quote) {
-        const q = document.createElement('blockquote');
-        q.className = 'story-dossier-quote';
-        q.textContent = dossier.quote;
-        info.appendChild(q);
-      }
-
-      if (unlocked && dossier?.dedReply) {
-        const ded = document.createElement('div');
-        ded.className = 'story-dossier-ded';
-        const dedLbl = document.createElement('strong');
-        dedLbl.textContent = `${tx('Дед:', 'storyDossierDedLabel')} `;
-        ded.appendChild(dedLbl);
-        ded.appendChild(document.createTextNode(dossier.dedReply));
-        info.appendChild(ded);
-      }
-
-      if (unlocked && (hasPilotSantaHat(cls.id) || hasMechCardGarland(cls.id))) {
-        const fest = document.createElement('div');
-        fest.className = 'story-sheet-festive';
-        const fHead = document.createElement('strong');
-        fHead.textContent = `🎅 ${tx('Праздничная пометка', 'storyDossierFestiveNote')}`;
-        fest.appendChild(fHead);
-        if (hasPilotSantaHat(cls.id)) {
-          const p = document.createElement('p');
-          p.textContent = `🎅 «${getFestiveGearQuote(cls.id, 'hat')}»`;
-          fest.appendChild(p);
-        }
-        if (hasMechCardGarland(cls.id)) {
-          const p = document.createElement('p');
-          p.textContent = `✨ «${getFestiveGearQuote(cls.id, 'garland')}»`;
-          fest.appendChild(p);
-        }
-        info.appendChild(fest);
-      }
-
-      if (unlocked) {
-        const meta = document.createElement('div');
-        meta.className = 'story-dossier-meta';
-        const linkStatus = cls.id === 'adventurer'
-          ? tx('Калибровка не требуется', 'storyDossierNoCalib')
-          : neurolinkFree
-            ? tx('Нейролинк отвязан', 'storyDossierLinkOpen')
-            : tx('Нейролинк: Ур. {lv}/5', 'storyDossierLinkProg', { lv });
-        meta.textContent = tx('Вылазок: {games} · Фрагов: {kills} · {link}', 'storyDossierMetaLine', {
-          games,
-          kills,
-          link: linkStatus,
-        });
-        info.appendChild(meta);
-      }
-
-      if (unlocked && cls.id !== 'adventurer') {
-        const replay = document.createElement('button');
-        replay.type = 'button';
-        replay.className = 'story-capsule-replay-link';
-        replay.textContent = tx('Сцена разморозки ↻', 'storyReplayCapsule');
-        replay.addEventListener('click', () => {
-          closeStoryJournal();
-          showCapsuleReveal(cls.id, { markSeen: false });
-        });
-        info.appendChild(replay);
-      }
-
-      sheet.appendChild(info);
-      body.appendChild(sheet);
-      body.scrollTop = 0;
-    } else {
-      // Overlapping filing-cabinet stack (tap any card tab to pull the whole dossier out!)
-      const stack = document.createElement('div');
-      stack.className = 'story-dossier-stack';
-      for (const cls of CLASSES) {
-        const unlocked = isClassUnlocked(cls.id);
-        const dossier = pack.dossiers?.[cls.id] || STORY_RU.dossiers[cls.id];
-        const mechName = isEn() ? (LOCALE_EN.CLASSES?.[cls.id]?.name || cls.name) : cls.name;
-        const lv = classLevelOf(cls.id);
-        const row = classStats[cls.id] || {};
-        const games = Number(row.games ?? row.runs) || 0;
-        const bestScore = Array.isArray(row.best) ? (Number(row.best[0]) || 0) : 0;
-        const neurolinkFree = cls.id !== 'adventurer' && lv >= 5;
-
+        // Compact filing-cabinet index strip (peeking portrait + single clean title line)
         const card = document.createElement('button');
         card.type = 'button';
         card.className = `story-dossier-card${unlocked ? ' is-open' : ' is-locked'}`;
         card.dataset.dossierId = cls.id;
-
-        const avatarWrap = document.createElement('span');
-        avatarWrap.className = 'pilot-hat-host story-dossier-avatar-wrap';
-        avatarWrap.dataset.pilotClass = cls.id;
-        avatarWrap.dataset.santaHat = unlocked && hasPilotSantaHat(cls.id) ? '1' : '0';
 
         const img = document.createElement('img');
         img.className = 'story-dossier-avatar';
         img.src = pilotArtPath(cls.race, 'portrait');
         img.alt = unlocked ? (dossier?.callsign || cls.raceName) : '';
         img.decoding = 'async';
-        avatarWrap.appendChild(img);
-        card.appendChild(avatarWrap);
+        card.appendChild(img);
 
         const head = document.createElement('div');
         head.className = 'story-dossier-head';
@@ -1207,47 +1204,26 @@ export function renderStoryJournal() {
           ? `${dossier?.callsign || cls.raceName} · ${mechName}`
           : `${mechName} · ${tx('В стазисе', 'storyDossierMissingShort')}`;
         head.appendChild(h4);
-
-        const pills = document.createElement('div');
-        pills.className = 'story-dossier-pills';
-        if (unlocked) {
-          const lvPill = document.createElement('span');
-          lvPill.className = `story-dossier-pill${neurolinkFree ? ' is-gold' : ''}`;
-          lvPill.textContent = cls.id === 'adventurer'
-            ? tx('База', 'storyDossierBase')
-            : neurolinkFree
-              ? tx('★ Ур. {lv} · Нейролинк', 'storyDossierLvFree', { lv })
-              : tx('Ур. {lv}', 'storyDossierLv', { lv });
-          pills.appendChild(lvPill);
-          if (games > 0) {
-            const runPill = document.createElement('span');
-            runPill.className = 'story-dossier-pill';
-            runPill.textContent = tx('⚔ {n}', 'storyDossierRunsShort', { n: games });
-            pills.appendChild(runPill);
-          }
-          if (bestScore > 0) {
-            const bestPill = document.createElement('span');
-            bestPill.className = 'story-dossier-pill is-best';
-            bestPill.textContent = `🏆 ${bestScore}`;
-            pills.appendChild(bestPill);
-          }
-        } else {
-          const lockPill = document.createElement('span');
-          lockPill.className = 'story-dossier-pill is-locked';
-          lockPill.textContent = tx('Стазис-капсула потеряна', 'storyDossierMissing');
-          pills.appendChild(lockPill);
-        }
-        head.appendChild(pills);
         card.appendChild(head);
 
         card.addEventListener('click', () => {
           activeDossierId = cls.id;
           renderStoryJournal();
+          const pulled = body.querySelector(`.story-dossier-sheet[data-dossier-id="${cls.id}"]`);
+          if (pulled && typeof pulled.scrollIntoView === 'function') {
+            const doScroll = () => {
+              try { pulled.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
+            };
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(doScroll);
+            else doScroll();
+          }
         });
         stack.appendChild(card);
       }
       body.appendChild(stack);
     }
+
+    body.appendChild(stack);
   }
 }
 

@@ -1643,7 +1643,7 @@ export const LOCALE_EN = {
     storyDossierLockedHint: 'Signal lost in the elemental planes. Hunt special enemies on Normal difficulty or higher.',
     storyReplayCapsule: 'Replay unsealing ↻',
     storyDossierFileNo: 'FILE #{num}',
-    storyDossierBack: '↓ Return to Drawer',
+    storyDossierBack: 'Put Back',
     storyDossierStatRuns: 'Raids',
     storyDossierStatBest: 'Best',
     storyDossierStatKills: 'Kills',
