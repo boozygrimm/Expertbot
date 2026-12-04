@@ -531,23 +531,6 @@ export function initAndroidBridge() {
   el('android-login-cancel-btn')?.addEventListener('click', () => { cancelAndroidTelegramLogin(); });
   el('android-logout-btn')?.addEventListener('click', () => { void logoutAndroidTelegram(); });
   el('android-ota-apply-btn')?.addEventListener('click', () => { triggerAndroidOtaAction(); });
-  el('raid-exit-toggle')?.addEventListener('click', () => {
-    saveRun();
-    const pending = flushActiveRunOnExit({ keepalive: true });
-    const doExit = () => {
-      if (typeof window.RaidAndroid?.exitApp === 'function') {
-        try { window.RaidAndroid.exitApp(); } catch (e) {}
-      }
-    };
-    if (pending && typeof pending.then === 'function') {
-      let exited = false;
-      const once = () => { if (!exited) { exited = true; doExit(); } };
-      pending.then(once, once);
-      setTimeout(once, 450);
-    } else {
-      doExit();
-    }
-  });
   window.__RAID_ANDROID_BACK__ = handleAndroidBack;
   window.__RAID_ANDROID_OTA_READY__ = raw => { applyAndroidOtaState(raw); };
   window.__RAID_ANDROID_APP_RESUMED__ = () => {
@@ -574,6 +557,7 @@ export function init() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') finishOrbAnimations(); });
   initTelegramPreview();
   initAndroidBridge();
+  el('raid-exit-toggle')?.addEventListener('click', () => { requestTelegramClose(); });
   initProfileModals();
   initFeedbackModal();
   refreshAndroidAccountUi();
@@ -766,14 +750,21 @@ export function init() {
     const target = event.shiftKey ? controls[controls.length - 1] : controls[0];
     if (controls.length && (event.shiftKey ? document.activeElement === controls[0] : document.activeElement === controls[controls.length - 1])) { event.preventDefault(); target.focus(); }
   });
-  const soundOn = el('sound-on'), menuSoundOn = el('menu-sound-on');
-  if (soundOn && menuSoundOn) {
-    menuSoundOn.checked = soundOn.checked;
-    menuSoundOn.addEventListener('change', () => {
-      soundOn.checked = menuSoundOn.checked;
-      soundOn.dispatchEvent(new Event('change', { bubbles: true }));
+  const soundOn = el('sound-on'), menuSoundOn = el('menu-sound-on'), garageSoundOn = el('garage-sound-on');
+  if (soundOn) {
+    for (const mirror of [menuSoundOn, garageSoundOn].filter(Boolean)) {
+      mirror.checked = soundOn.checked;
+      mirror.addEventListener('change', () => {
+        soundOn.checked = mirror.checked;
+        soundOn.dispatchEvent(new Event('change', { bubbles: true }));
+        if (menuSoundOn && mirror !== menuSoundOn) menuSoundOn.checked = mirror.checked;
+        if (garageSoundOn && mirror !== garageSoundOn) garageSoundOn.checked = mirror.checked;
+      });
+    }
+    soundOn.addEventListener('change', () => {
+      if (menuSoundOn) menuSoundOn.checked = soundOn.checked;
+      if (garageSoundOn) garageSoundOn.checked = soundOn.checked;
     });
-    soundOn.addEventListener('change', () => { menuSoundOn.checked = soundOn.checked; });
   }
   const menuBtn = qs('#menu-btn');
   const menuModal = qs('#menu-modal');

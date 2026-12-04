@@ -5218,10 +5218,11 @@ test('magitech difficulty #60: Harder (difficulty 3) unlocked end-to-end (76/77 
     assert.equal(doc.querySelector('#picker-achievements').hidden, true);
     assert.equal(doc.querySelector('#menu-achievements').hidden, true);
     const visibleGarageTools = [...doc.querySelectorAll('.picker-tools > *')].filter(n => !n.hidden);
-    assert.deepEqual(visibleGarageTools.map(node => node.id), ['picker-advent', 'picker-wardrobe', 'picker-guide', 'picker-history', 'picker-updates', 'picker-visual']);
-    assert.equal(visibleGarageTools.length, 6, 'all Garage tools, including Wardrobe, remain visible in one toolbar row');
+    assert.deepEqual(visibleGarageTools.map(node => node.id), ['picker-advent', 'picker-wardrobe', 'picker-guide', 'picker-history']);
+    assert.equal(visibleGarageTools.length, 4, 'all gameplay tools remain visible in one row; updates and settings live in the top bar');
+    assert.deepEqual([...doc.querySelectorAll('.garage-topbar > *')].map(node => node.id), ['raid-lang-toggle', 'picker-updates', 'picker-visual', 'raid-exit-toggle'], 'top bar contains exactly language, updates, settings and exit');
     const garageCss = require('node:fs').readFileSync(require('node:path').join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
-    assert.match(garageCss, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
+    assert.match(garageCss, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
 
     // 2. All 4 difficulties exist in #difficulty-select and 6 categories in #history-type
     const diffOpts = [...doc.querySelector('#difficulty-select').options].map(o => o.value);
@@ -6231,6 +6232,25 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
   } finally { b.dom.window.close(); }
 });
 
+test('garage top bar actions: Telegram close, four-button layout and sound controls live in settings', async () => {
+  const stub = raidTelegramStub();
+  const b = await openMagitech({ url: testerRaidUrl, start: false, setup(w) { w.Telegram = { WebApp: stub.tg }; } });
+  try {
+    const doc = b.dom.window.document;
+    assert.deepEqual([...doc.querySelectorAll('.garage-topbar > *')].map(node => node.id), ['raid-lang-toggle', 'picker-updates', 'picker-visual', 'raid-exit-toggle']);
+    assert.equal(doc.querySelector('#raid-exit-toggle').hidden, false, 'Telegram Mini App has a Garage close action');
+    const effects = doc.querySelector('#garage-sound-on');
+    effects.click();
+    assert.equal(doc.querySelector('#sound-on').checked, effects.checked, 'Garage effects setting mirrors the shared sound preference');
+    const garageMusic = doc.querySelector('#garage-menu-music-on');
+    garageMusic.click();
+    assert.equal(b.dom.window.localStorage.getItem('raid.magitech.menuMusic.v1'), 'off', 'Garage music setting persists the menu soundtrack preference');
+    doc.querySelector('#raid-exit-toggle').click();
+    assert.ok(stub.calls.includes('close'), 'Garage close requests Telegram WebApp.close()');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech music resilience #81: recovers from ended, unexpected pause, and missed Telegram activated without restarting after manual mute', async () => {
   const stub = raidTelegramStub();
   let playCalls = 0, pauseCalls = 0, unlock;
@@ -6293,7 +6313,7 @@ test('magitech music resilience #81: recovers from ended, unexpected pause, and 
     assert.ok(playCalls > afterDeactPlays, 'trusted tap in visible document recovers stuck audioHostActive');
 
     // 5. Manual mute must NOT auto-resume on pause
-    doc.querySelector('#raid-music-toggle').click();
+    doc.querySelector('#menu-music-on').click();
     const afterMutePlays = playCalls;
     track.dispatchEvent(new w.Event('pause'));
     await new Promise(r => setTimeout(r, 400));
