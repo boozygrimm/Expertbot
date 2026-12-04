@@ -1271,7 +1271,6 @@ export function registerSkullEnd(s, slot) {
   if (s.type === 14 && clsRace() === 'Dwarf') queueAchievement(42);
   if (s.type === 3) queueAchievement(44);
   if (s.type === 5) queueAchievement(45);
-  if (advanceTrophyAt(slot) && s.promotedByBigGame) queueAchievement(66);
   // Native charge=cooldown means ZERO turns remaining in our representation.
   // Shapeshift may hit a ready slot (unlike mana) and applies to every special
   // collection path, not just deaths inside a manually selected chain.
@@ -1281,8 +1280,11 @@ export function registerSkullEnd(s, slot) {
     S.skillCooldowns[pick] = 0;
     flash(tx('🔮 Хоть шерсти клок...: навык «{skill}» заряжен!', 'flashTacticianProc', { skill: SKILL_BY_ID[pick] ? SKILL_BY_ID[pick].name : pick }));
   }
-  // Drop seasonal tree ornament physically onto the board slot (like Trophy) if trophy didn't take the slot.
-  const canSpawnOrnament = ELEMENTAL_COMBAT && !!el('seasonal-modal')
+  // Roll seasonal board loot before the trophy so two rewards cannot overwrite each other.
+  // Seasonal drops belong to every normal raid ruleset, not only runs carrying
+  // elemental-combat metadata. Fresh classic runs intentionally keep that field
+  // null, so gating on ELEMENTAL_COMBAT silently disabled the whole event.
+  const canSpawnOrnament = !!el('seasonal-modal')
     && Number.isInteger(slot) && (!S.board[slot] || S.board[slot].type === 'empty');
   if (canSpawnOrnament) {
     const boardOrnamentIds = [];
@@ -1311,6 +1313,9 @@ export function registerSkullEnd(s, slot) {
       queueCombatHaptic('trophySpawn');
     }
   }
+  // Seasonal physical loot gets first use of the killed enemy's cell. If a
+  // trophy is due too, advanceTrophyAt defers it rather than replacing loot.
+  if (advanceTrophyAt(slot) && s.promotedByBigGame) queueAchievement(66);
 }
 
 export function collectionResult() {

@@ -21,9 +21,11 @@ Telegram-бот на `aiogram` с несколькими режимами раб
 исходники `miniapp_preview/`, собранная страница `lunapark-raid-magitech.html`,
 манифест обновлений `raid-manifest.json`, Android-оболочка `android/`, облачное API
 и синхронизация в `raid_api.py`). Поддерживаются русский и английский интерфейсы,
-6 категорий общего рейтинга (4 сложности + «Спринт» и «Крендель»), локальный и
-облачный прогресс, а также отдельное офлайн-способное Android-приложение с
-автообновлением ассетов (Web-OTA) и входом через Telegram.
+общий рейтинг по 6 режимам (4 сложности + «Спринт» и «Крендель») с периодами
+«День / Неделя / Всё время», отдельный рейтинг Контракта дня и недельная таблица
+«Подержи моё пиво» (вызовы по одному и тому же сиду). Прогресс хранится локально
+и синхронизируется с облаком; Android-приложение умеет работать офлайн,
+обновлять веб-ассеты (Web-OTA) и подключать Telegram-аккаунт.
 
 *(Историческая справка: алхимия, «Луна-парк», `/raid_test` и старая классическая
 копия `lunapark-raid.html` / `raid.js` полностью удалены из репозитория.)*
@@ -31,9 +33,9 @@ Telegram-бот на `aiogram` с несколькими режимами раб
 ### Пересборка страницы RAID
 
 `lunapark-raid-magitech.html` и `raid-manifest.json` в корне — **собранные**
-артефакты, а не источники. Исходники: 13 ES-модулей в `miniapp_preview/src/*.js`
-(бандлятся через `esbuild`), `miniapp_preview/raid_magitech.{html,css}`,
-`raid_monsters.json` и оптимизированные WebP/MP3 ассеты в `miniapp_preview/assets/`.
+артефакты, а не источники. Исходники: 16 ES-модулей в `miniapp_preview/src/*.js`
+(бандлятся через `esbuild`), `miniapp_preview/raid_magitech.{html,css}`, каталог
+монстров и оптимизированные WebP/MP3 ассеты в `miniapp_preview/assets/`.
 
 ```bash
 npm install --prefix miniapp_preview      # один раз, нужен Node.js 20+ (ставит jsdom и esbuild)
@@ -42,7 +44,9 @@ npm test --prefix miniapp_preview         # автотесты RAID (unit + jsdo
 ```
 
 Каждая сборка вписывает в страницу `<meta name="raid-build">` и обновляет
-`raid-manifest.json` (SHA-256 всех 216 runtime-ассетов для Web-OTA Android).
+`raid-manifest.json` (SHA-256 runtime-ассетов для Web-OTA Android; список и число
+файлов в нём автоматически обновляются сборщиком). На текущей сборке в манифесте
+246 файлов.
 Проверка `python3 miniapp_preview/check_build.py` (она же в CI) падает, если
 собранные файлы расходятся с исходниками. Подробнее про Android APK — в
 [`android/README.md`](android/README.md), про дорожную карту — в
@@ -418,7 +422,7 @@ personas.py                Базовые личности для Экса
 raid_api.py                Облачное HTTP API RAID (профиль, синхронизация, лидерборд, вход из APK, фидбек)
 feedback_store.py          Хранение и аналитика обратной связи (/feedback и форма внутри APK)
 handlers/                  Telegram-обработчики, меню, RAID, фидбек, голосовой контекст и мини-игры
-miniapp_preview/           Исходники RAID: 13 ES-модулей (src/*.js), HTML/CSS, WebP/MP3 ассеты, сборщик и JS-тесты
+miniapp_preview/           Исходники RAID: 16 ES-модулей (src/*.js), HTML/CSS, WebP/MP3 ассеты, сборщик и JS-тесты
 lunapark-raid-magitech.html  Собранная standalone-страница RAID для GitHub Pages и Android APK
 raid-manifest.json         SHA-256 манифест сборки RAID для Web-OTA обновлений Android
 android/                   Нативная Android-оболочка (Kotlin + WebViewAssetLoader, flavors direct/store)
@@ -447,7 +451,7 @@ COMMANDS.md                Справочник команд и известны
 - `auth_chats` — авторизация групп
 - `game_data`, `economy`, `pole_history`, `pole_stats` — мини-игры чата
 - `profiles` — Social RP
-- `raid_profiles`, `raid_runs`, `raid_auth_nonces`, `raid_app_sessions` — облачные профили, активные/завершённые забеги, лидерборд и Telegram-сессии Android-приложения RAID
+- `raid_profiles`, `raid_runs`, `raid_daily_runs`, `raid_challenges`, `raid_auth_nonces`, `raid_app_sessions` — облачные профили, забеги, ежедневный рейтинг, недельные вызовы и Telegram-сессии Android-приложения RAID
 - `user_feedback`, `user_feedback_prompts`, `user_feedback_counters` — отзывы пользователей и статистика тестеров
 - `ex_response_choices` — временный выбор формата и отдельные задания очистки меню
 - `bender_video_queue` — общая очередь ответов студии

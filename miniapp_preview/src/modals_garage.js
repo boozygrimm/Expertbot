@@ -405,12 +405,19 @@ export function advanceTrophyAt(slot) {
   if (S.mode !== 'sprint' || randInt(0, 100, 0) < 50) S.trophyRemaining--;
   if (S.trophyRemaining < 1) {
     if (S.trophiesGenerated < MAX_TROPHIES_PER_RUN && trophyEligible()) {
-      S.trophyRemaining = randInt(20, 30, 0);
-      S.trophiesGenerated++;
-      created = true;
-      // Own SVG, but preserve SetType's numeric appearance draw.
-      S.board[slot] = { type: 'trophy', appearance: randInt(0, 7, 0) };
-      queueCombatHaptic('trophySpawn');
+      const slotIsFree = Number.isInteger(slot) && (!S.board[slot] || S.board[slot].type === 'empty');
+      if (slotIsFree) {
+        S.trophyRemaining = randInt(20, 30, 0);
+        S.trophiesGenerated++;
+        created = true;
+        // Own SVG, but preserve SetType's numeric appearance draw.
+        S.board[slot] = { type: 'trophy', appearance: randInt(0, 7, 0) };
+        queueCombatHaptic('trophySpawn');
+      } else {
+        // Another physical reward (for example a seasonal ornament) already
+        // owns this kill's cell. Keep the trophy due; never overwrite the loot.
+        S.trophyRemaining = 0;
+      }
     } else S.trophyRemaining = 0;
   }
   saveTrophyRemaining();

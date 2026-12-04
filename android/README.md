@@ -4,7 +4,7 @@
 
 ## Что умеет приложение
 
-- **Полная работа офлайн:** игра, все 216 WebP/MP3 ассетов (включая `intro_music.mp3`) вшиты в APK и хранятся локально. В `MainActivity.kt` реализована поддержка HTTP `Range`-запросов поверх локальных файлов, поэтому музыка и звуки работают без интернета.
+- **Полная работа офлайн:** игра и WebP/MP3 ассеты из актуального `raid-manifest.json` (включая `intro_music.mp3`) вшиваются в APK и хранятся локально. Число файлов меняется вместе со сборкой. В `MainActivity.kt` реализована поддержка HTTP `Range`-запросов поверх локальных файлов, поэтому музыка и звуки работают без интернета.
 - **Web-OTA без переустановки APK:** `OtaUpdater.kt` в фоне сверяет `raid-manifest.json` по SHA-256 с GitHub Pages, докачивает только изменившиеся файлы и атомарно переключает активную сборку при перезапуске или по баннеру внутри игры. Перевыпуск APK нужен только при правках нативного Kotlin-кода.
 - **Облако и вход через Telegram:** по умолчанию работает гостевой режим (локальный прогресс + чтение общего топа). Кнопка «Войти через Telegram» в настройках запускает deep-link авторизацию через бота (`/api/raid/auth/*`), сохраняет сессию в `SessionStore.kt` и объединяет локальный прогресс с облаком.
 - **Нативная интеграция (`RaidJsBridge.kt`):** аппаратная хаптика (`performWebViewHaptic`), кнопка «Назад» / выход из гаража, встроенная отправка отзывов с вложением (`POST /api/raid/feedback`).
@@ -27,10 +27,10 @@
 
 ## Выпуск подписанного релизного APK
 
-Релизный ключ подписи настроен в секретах GitHub Actions (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Подписанные релизы публикуются в **GitHub Releases** (последний выпуск — `apk-v1.0.2`).
+Релизный ключ подписи настроен в секретах GitHub Actions (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Подписанные релизы публикуются в **GitHub Releases**. Версия APK задаётся в `android/app/build.gradle.kts` (на текущем checkout значения по умолчанию — `versionCode 110`, `versionName 1.1.0`); актуальную опубликованную версию сверяйте с GitHub Releases.
 
 Чтобы выпустить новую версию APK (после изменений в `android/` и поднятия `versionCode`/`versionName` в `android/app/build.gradle.kts`):
 - либо запусти workflow вручную: **Actions → Сборка Android APK (RAID) → Run workflow** (с флагом `publish_release`),
-- либо запушь тег: `git tag apk-v1.0.X && git push origin apk-v1.0.X`.
+- либо запушь тег в принятом формате `apk-v<версия>` после проверки workflow и версии.
 
 Если секреты подписи не заданы (например, в форке), workflow соберёт оба тестовых `debug` APK и приложит их в артефакты запуска.

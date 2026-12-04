@@ -6692,7 +6692,7 @@ test('magitech release #98: live finger trail toggle sync, event-ready trail cos
   } finally { b.dom.window.close(); }
 });
 
-test('magitech release #99: strange artifact -> ask Old Man -> next Garage surprise tree -> 7-day quests & fortune cookies', async () => {
+test('magitech releases #99/#101: seasonal artifact & ornaments drop through real combat without overwriting due trophies', async () => {
   const b = await openMagitech();
   try {
     const doc = b.dom.window.document;
@@ -6700,12 +6700,31 @@ test('magitech release #99: strange artifact -> ask Old Man -> next Garage surpr
     assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'off');
     assert.equal(doc.querySelector('#garage-seasonal-banner').hidden, true);
 
-    // 2. First special enemy kill drops the strange artifact & shows "Ask Old Man" button in Garage
-    const firstDrop = b.raid.onSeasonalSpecialKill({ region: 'fire', isBoss: false });
-    assert.equal(firstDrop?.kind, 'artifact');
-    assert.equal(firstDrop?.item?.region, 'fire');
+    // 2. A real special-enemy death in a fresh Classic run drops a board artifact.
+    // This exercises matchCell -> registerSkullEnd, with no ELEMENTAL_COMBAT metadata.
+    const artifactSlot = 7;
+    const artifactSkull = b.raid.makeSkull(false, true, 2);
+    artifactSkull.hp = 1; artifactSkull.def = 0;
+    b.raid.state.board[artifactSlot] = { type: 'skull', skull: artifactSkull };
+    assert.equal(b.raid.hitSkullAt(artifactSlot, 1), true, 'special enemy dies through the real combat path');
+    const firstDrop = b.raid.state.board[artifactSlot];
+    assert.equal(firstDrop?.type, 'ornament', 'seasonal artifact appears on the board in Classic combat');
+    assert.equal(firstDrop?.isArtifact, true);
+    assert.equal(b.raid.state.trophyRemaining, 0, 'simultaneously due trophy stays queued instead of overwriting the artifact');
+    assert.equal(b.raid.state.trophiesGenerated, 0, 'the deferred trophy is not counted as generated early');
+    assert.equal(b.raid.readSeasonalState().events['2026_new_year'].stage, 'none', 'artifact is pending pickup until tapped');
+    assert.equal(b.raid.claimOrnament(artifactSlot), true, 'tapping the artifact starts the Old Man quest');
     assert.equal(b.raid.readSeasonalState().events['2026_new_year'].stage, 'artifact_found');
     assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'off', 'tree does not appear before talking to Old Man');
+
+    const deferredTrophySlot = 9;
+    const deferredTrophySkull = b.raid.makeSkull(false, true, 2);
+    deferredTrophySkull.hp = 1; deferredTrophySkull.def = 0;
+    b.raid.state.board[deferredTrophySlot] = { type: 'skull', skull: deferredTrophySkull };
+    assert.equal(b.raid.hitSkullAt(deferredTrophySlot, 1), true);
+    assert.equal(b.raid.state.board[deferredTrophySlot]?.type, 'trophy', 'due trophy appears at the next kill after the artifact was collected');
+    assert.equal(b.raid.state.trophiesGenerated, 1, 'deferred trophy is then counted exactly once');
+    b.raid.state.board[deferredTrophySlot] = { type: 'sword' }; // keep later tree/board assertions isolated
 
     b.raid.onSeasonalGarageEntered({ showSurprisePopup: false });
     const askBtn = doc.querySelector('#gsb-ask-ded-btn');
@@ -6726,10 +6745,18 @@ test('magitech release #99: strange artifact -> ask Old Man -> next Garage surpr
     assert.equal(doc.querySelector('#garage-tree-overlay').hidden, false);
     assert.equal(doc.querySelectorAll('#garage-tree-overlay .tree-ornament-node').length, 1);
     assert.equal(Object.keys(b.dom.window.RAID_ORNAMENT_ART || {}).length, 20);
-    assert.match(doc.querySelector('#garage-tree-overlay .tree-ornament-node image')?.getAttribute('href') || '', /ornaments\/fire_\w+\.webp/);
+    assert.match(doc.querySelector('#garage-tree-overlay .tree-ornament-node image')?.getAttribute('href') || '', /ornaments\/(?:fire|air|earth|water)_\w+\.webp/);
 
-    // 5. Loot second ornament (from air region) + 9-tile chain -> Day 1 quest unlocks trail_frost_mist & lights progressive hangar garlands
-    b.raid.onSeasonalSpecialKill({ region: 'air', isBoss: true, rng: () => 0.01 });
+    // 5. A real boss death drops another board ornament; collecting it progresses the tree.
+    // A 100%-chance boss drop makes the regression deterministic despite Math.random.
+    const ornamentSlot = 8;
+    const ornamentSkull = b.raid.makeSkull(true, true, 2);
+    ornamentSkull.hp = 1; ornamentSkull.def = 0;
+    b.raid.state.board[ornamentSlot] = { type: 'skull', skull: ornamentSkull };
+    assert.equal(b.raid.hitSkullAt(ornamentSlot, 1), true);
+    assert.equal(b.raid.state.board[ornamentSlot]?.type, 'ornament', 'boss kill places an ornament on the board');
+    assert.equal(b.raid.state.board[ornamentSlot]?.isArtifact, undefined, 'event ornament is distinct from the quest artifact');
+    assert.equal(b.raid.claimOrnament(ornamentSlot), true, 'collecting the dropped ornament progresses the tree');
     b.raid.onSeasonalChainResolved(9);
     const evNow = b.raid.readSeasonalState().events['2026_new_year'];
     assert.ok(evNow.items.length >= 2);

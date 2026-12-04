@@ -1,89 +1,73 @@
-# SESSION_NOTES.md — контекст проекта для новой сессии
+# SESSION_NOTES.md — актуальный контекст проекта
 
-> Рабочие заметки о текущем состоянии репозитория, последних релизах, принятых решениях и технических нюансах.
-> **Последнее обновление:** 2026-11-30 (ветка `main` после PR `#300`, релиз RAID `#81`, Android APK `apk-v1.0.2`).
+> Обновлено: 2026-12-04. Срез — текущий checkout `e384437` (PR #370), RAID release notes #101. Эта заметка описывает код в репозитории, а не гарантированно опубликованную production-сборку.
 
----
+## 1. Состояние RAID
 
-## 1. Текущее состояние проекта
+RAID: Магия стали — единая игра в Telegram Mini App и Android APK. Веб-сборка создаётся из `miniapp_preview/`; Android-оболочка на Kotlin использует тот же HTML/JS и Web-OTA. API работает через `raid_api.py` + MongoDB (`database.py`). В интерфейсе есть RU/EN.
 
-Обе платформы **RAID: Магия стали** (Telegram Mini App и Android APK) работают в production с общим облачным API на Render (`raid_api.py` + MongoDB). Идёт живое тестирование и точечная полировка по отзывам игроков.
+На текущем checkout:
 
-### Ключевые вехи последних релизов (PR `#267`–`#300`)
-- **PR `#267`–`#274`** — открытый бета-доступ RAID (`/raid`, `/raid_top`), сбор отзывов (`/feedback`, `feedback_store.py`), единая кнопка «✉️ Сообщение в чат» в `/panel` (включая ответы на сообщения и конвертацию видео в кружок), модульное разбиение `miniapp_preview/src/` (`esbuild`) и удаление старой классической копии RAID.
-- **PR `#276`–`#293` (RAID `#67`–`#74`, Android APK `apk-v1.0.0`–`apk-v1.0.2`)**:
-  - полноценная двуязычность **RU / EN** (`miniapp_preview/src/i18n.js` + `locale_en.js`);
-  - нативное Android-приложение `android/` (`Kotlin` + `WebViewAssetLoader`, flavors `direct` и `store`) с офлайн-работой, локальной `Range`-отдачей аудио, Web-OTA обновлениями по `raid-manifest.json`, deep-link входом через Telegram (`/api/raid/auth/*`) с авто-мержем прогресса, аппаратной хаптикой, встроенным фидбеком и выходом по Back/кнопке гаража;
-  - предупреждения в строке прогноза цепи о колючем отражении (`Spiky`, включая летальное) и поджоге (`Flaming`);
-  - 5-шардовая матрица CI для интеграционных тестов RAID.
-- **PR `#294`–`#297` (RAID `#75`–`#78`)**:
-  - устранение лагов при ведении цепи (математический hit-test вместо `elementsFromPoint`, пропуск повторных ячеек и mid-drag save) и при массовых падениях (pure read-before-write `renderBoard`, кэш URL, асинхронное декодирование картинок, diff-обновление `renderCell`);
-  - честное гравитационное падение фишек (`195 * Math.sqrt(rows)`, `cubic-bezier(.33,.07,.67,.40)`) и возвращённое 3D-вращение золотой монеты на Android.
-- **PR `#298`–`#300` (RAID `#79`–`#81`, сборка `c0b59d42469c`)**:
-  - ускоренный в 2 раза каскад взрыва цепочек (`58–36 мс` между фишками, `115 мс` хлопок) и многоцветные энергетические полосы/дуги детонации под каждый тип цепи на одном 60fps Canvas (`#board-fx-canvas`);
-  - общий 60fps мобильный профиль `html.mobile-webview` + `isMobileWebView()` для Android APK **и** мобильного Telegram Mini App (снятие per-tile `drop-shadow` / фоновых циклов, `1.5×` Canvas DPR, WebAudio-буферы SFX, удаление старого CSS-перебивания `#chain-line`);
-  - автовосстановление фоновой музыки при сетевых сбоях (`stalled`/`error`/`abort`), сбое `loop` (`ended`), внезапном системном/iOS `pause` и пропущенном событии `activated` в Telegram.
+- Источники игры: **16 ES-модулей** `miniapp_preview/src/*.js`, `miniapp_preview/raid_magitech.html`, `miniapp_preview/raid_magitech.css`, `miniapp_preview/raid_monsters.json` и медиа в `miniapp_preview/assets/`.
+- Релизное окно в HTML показывает **#101**; #99 добавил сезонное новогоднее событие (ёлка, 20 игрушек, задания, гирлянды и печеньки судьбы).
+- `raid-manifest.json` содержит **246 файлов** на этом checkout. Счётчик динамический, сверять с манифестом.
+- Android build defaults: `versionName 1.1.0`, `versionCode 110` в `android/app/build.gradle.kts`. Это версия конфигурации сборки, не подтверждение последней публикации в GitHub Releases.
+- Общий рейтинг: 4 сложности + Спринт + Крендель; периоды День / Неделя / Всё время. Отдельно существуют Контракт дня и еженедельные «Подержи моё пиво» вызовы по сиду.
+- Режимы/системы включают отдельные локальные/облачные слоты забегов, сохранение вызова, гостевой Android-профиль, профиль позывного, косметику, Адвент, историю забегов, Бортовой журнал и пилотские досье.
 
----
+### Карта исходников
 
-## 2. Текущая архитектура ключевых частей
+- `main.js` — точка входа и сборка публичного `window.RAID` API.
+- `config_data.js`, `board_combat.js`, `skills_flow.js`, `turn_resolution.js` — конфиги/правила, доска, боевые навыки и резолв цепочек/ходов.
+- `state_storage.js` — состояние, раздельные слоты, версия/валидация сейвов, локальная история.
+- `cloud_api.js`, `profile_visuals.js` — гостевая/Telegram/Android-идентичность, локальное пространство профиля, синхронизация и рейтинги.
+- `modals_garage.js`, `init_onboarding.js` — гараж, модалки, экраны запуска, справка и «Что нового».
+- `advent_cosmetics.js`, `seasonal_event.js` — зимний Адвент, косметика, сезонная ёлка и печеньки судьбы.
+- `story_lore.js` — рация, сюжет/хроника, вступления и досье пилотов.
+- `media_haptics.js` — звуки, музыка, хаптика и визуальные эффекты цепи.
+- `i18n.js`, `locale_en.js` — RU/EN локализация и английские release notes.
 
-### 2.1. RAID: Магия стали (релиз `#81`, сборка `c0b59d42469c`)
-- **Исходники:** `miniapp_preview/raid_magitech.html`, `miniapp_preview/raid_magitech.css`, `miniapp_preview/src/` (**13 ES-модулей**):
-  - `main.js` — точка входа и порядок инициализации (`initConfigState`, `initAchievementsCatalog`, `bootRaidApp`).
-  - `i18n.js`, `locale_en.js` — локализация RU / EN (интерфейс, каталоги, релиз-ноты `LOCALE_EN.UPDATES`).
-  - `profile_visuals.js`, `config_data.js`, `state_storage.js`, `cloud_api.js`, `board_combat.js`, `skills_flow.js`, `media_haptics.js`, `turn_resolution.js`, `modals_garage.js`, `init_onboarding.js`.
-- **Сборка:** `python3 miniapp_preview/build_raid_magitech.py` (бандлит `src/main.js` через `esbuild`, собирает `lunapark-raid-magitech.html` и обновляет `raid-manifest.json` с SHA-256 всех 216 ассетов).
-- **Проверка сборки и тесты:**
-  - `python3 miniapp_preview/check_build.py`
-  - `node --test miniapp_preview/test.mjs` (~25 сек, 511 unit-тестов)
-  - `node --test miniapp_preview/integration.test.cjs` (~3–5 мин, jsdom-интеграция; в CI разбито на 5 шардов)
-  - Суммарно **740+ JS-тестов** (в CI через `npm test --prefix miniapp_preview`).
-- **Android-оболочка:** `android/` (см. [`android/README.md`](android/README.md)), последний тег-релиз `apk-v1.0.2`. Web-изменения доставляются в установленные APK автоматически через Web-OTA (`raid-manifest.json`), перевыпуск APK нужен только при правках нативного Kotlin/Android-кода.
-- **Бэкенд RAID:** `raid_api.py` (9 эндпоинтов `/api/raid/*`: здоровье, auth-сессии Android, профиль/синк, забеги/лидерборд, фидбек), точки входа в боте — `handlers/raid_public.py` и `handlers/user_menu.py`.
-- **Дорожная карта:** [`RAID_PLAN.md`](RAID_PLAN.md) (Этап 2: реликвии, уровни угрозы, события, дуэли по сиду, идеи режимов «Марафон» и «Эстафета»).
+### Серверные маршруты
 
-### 2.2. Отправка сообщений в чаты от владельца
-- **Единая точка входа в `/panel`:** кнопка «✉️ Сообщение в чат» (`ovideo:open`) → выбор группы (плюс ручная чистка «🧹 Почистить старые группы») → текст/фото/видео/кружок/GIF/стикер/голос, в том числе ответом на конкретное сообщение (`reply_to_message_id`) и с `ffmpeg`-конвертацией видео в кружок (`handlers/owner_video_sender.py`).
-- `handlers/logger.py` (`ChatLoggerMiddleware`) пропускает `video_note` и `voice` владельца в личке во время `owner_send_video` и `owner_send_post`.
+`raid_api.py` регистрирует 18 `/api/raid/*` маршрутов: health; Android auth start/poll/logout; guest register/merge; profile GET/sync/name/reset; runs submit и общий leaderboard; daily submit/leaderboard; challenges submit/leaderboard/ack; feedback. Основные тесты — `tests/test_raid_api.py`, `tests/test_user_menu.py`, `tests/test_feedback.py`.
 
-### 2.3. Фидбек и статистика тестеров
-- `feedback_store.py`, `handlers/feedback.py`, `raid_api.py` (`POST /api/raid/feedback`), `tests/test_feedback.py` + раздел в `handlers/owner_control_panel.py`.
+## 2. Выпадение ёлочных игрушек — исправлено в #101
 
-### 2.4. Что не трогать без запроса
-- Новостной и видео-комбайн (`news_prototype/`, `video_prototype/`, `handlers/news_*`, `handlers/owner_bulletin_*`, `handlers/general_news_panel.py`).
+В `skills_flow.js` реальный путь убийства особого врага вызывает `matchCell()` → `registerSkullEnd()`. Раньше досочный сезонный дроп дополнительно требовал `ELEMENTAL_COMBAT`, но `newGame()` намеренно сбрасывает эту метаинформацию для обычного Classic-забега и не включает её обратно. Поэтому артефакт и игрушки не появлялись в обычном бою; прежние сезонные тесты обходили этот путь прямым вызовом `onSeasonalSpecialKill()` или ручной установкой клетки.
 
----
+Исправление: удалено лишнее требование `ELEMENTAL_COMBAT`; проверка реальной клетки/слота и наличие сезонного UI остаются. Проверка реального пути выявила и конфликт с трофеем: у нового профиля первый особый враг может одновременно породить трофей, который раньше занимал тот же слот до сезонного дропа. Теперь сезонный предмет получает клетку первым, а уже положенный трофей остаётся на нуле счётчика и появляется при следующей возможности — награда не теряется и не перезаписывает игрушку. Интеграционный тест `miniapp_preview/integration.test.cjs` проверяет убийство особого врага в новом обычном забеге, подбор артефакта, последующий босс-дроп и сохранение ожидающего трофея. Пороговые вероятности сезонного дропа не менялись.
 
-## 3. Технические грабли и рабочие правила (чтобы не наступить повторно)
+## 3. Сборка и тесты
 
-1. **Запись в «Что нового в RAID» на каждый заметный релиз игры:**
-   - RU: `miniapp_preview/raid_magitech.html` (`#updates-current` ← новый `<li data-release="N+1">`, старый переносится в `<ul class="updates-archive-previous">`).
-   - EN: `miniapp_preview/src/locale_en.js` → `LOCALE_EN.UPDATES[N+1]` (без кириллицы — проверяется тестом `i18n release #67`).
-   - Обновить ожидаемый текст текущего релиза в `miniapp_preview/test.mjs` (`release notice shows one short current item...`), пересобрать `lunapark-raid-magitech.html` и `raid-manifest.json`, проверить `check_build.py`.
-2. **Запуск Python-тестов локально:**
-   ```bash
-   TELEGRAM_TOKEN=123456:TESTTOKEN ADMIN_ID=12345 MONGO_URI=mongodb://localhost:27017/test \
-     .venv/bin/pytest -q -k "not test_env_example" tests/
-   ```
-   (`test_env_example_lists_every_variable_the_code_reads` сканирует `ROOT.rglob('*.py')` и локально цепляет `.venv/`; в CI без `.venv/` в корне он проходит.)
-3. **Чистая секция material SFX в `media_haptics.js`:**
-   - Тест `magitech material SFX source` вырезает блок между `// --- audio` и `export function isChainUppercut` и запрещает внутри `fetch(`, `setTimeout(`, `setInterval(`, `.loop =`. Все сетевые/таймерные хелперы MP3-потоков и WebAudio-предзагрузки должны жить **ниже** `isChainUppercut` и вызываться с защитой `typeof fn === 'function'` (потому что vm-тесты material SFX исполняют секцию изолированно).
-4. **Инварианты анимаций и мобильного WebView (`board_combat.js`, `raid_magitech.css`):**
-   - Сохранять шаги хода `420ms` (`match-chain`) / `550ms` (`enemy`) и финальный кадр `burstOrb` `transform: 'scale(.08)'`.
-   - Мобильный 60fps-профиль применяется через `html.android-app` и `html.mobile-webview` (детектор `isMobileWebView()` в `profile_visuals.js`, игнорирует `jsdom`). Не отключать `.coin-3d` / `.coin-face::after` / `.coin-axial-turn` (монеты автоматически ставятся на паузу во время падений через `#board.board-animating`).
-   - Правило `[hidden] { display: none !important; }` обязано оставаться **в самом конце** `miniapp_preview/raid_magitech.css` (иначе `cssstyle` в `jsdom` перебивает его).
-5. **`esbuild` в RAID:**
-   - Переписывает одинарные кавычки в двойные — `build_raid_magitech.py` заменяет оба варианта URL, `test.mjs` использует `RAID_RAW_SOURCES`.
-   - Из-за циклических ESM-импортов между модулями `miniapp_preview/src/` нельзя инициализировать top-level `const` значением импортированного `const` из другого модуля.
-6. **Telegram GIF / группа / aiogram-роутеры:**
-   - Проверять `F.animation` раньше `F.document`; не делать авто-чистку мёртвых групп внутри `ovideo:open`; в `pytest` отцеплять синглтон-роутеры `configure_dispatcher()` в `finally`.
-7. **CI-логи в GitHub Actions:** смотреть ошибки при необходимости через `gh api repos/boozygrimm/Expertbot/check-runs/<job_id>/annotations`.
+**Обычная точечная правка:** запускай только тест, покрывающий затронутый путь, например:
 
----
+```bash
+node --test --test-name-pattern='фрагмент названия теста' miniapp_preview/integration.test.cjs
+```
 
-## 4. Следующие шаги
+Если менялись исходники игры, после сборки также проверь `python3 miniapp_preview/check_build.py`. Полные команды ниже — для широких межмодульных изменений или финального локального прогона по конкретной причине; не повторяй полный набор после каждого редактирования:
 
-1. **Приоритет №1 — разбор живого фидбека игроков** (из `/feedback`, формы внутри APK и личных сообщений).
-2. **Развитие RAID (Этап 2 в [`RAID_PLAN.md`](RAID_PLAN.md)):** реликвии после боссов, уровни угрозы (Ascension), события «риск/награда», дуэли по сиду, режимы «Марафон» и «Эстафета».
-3. **Точечное снижение техдолга** (по мере касания экранов): разбить крупные `raid_magitech.css` и `modals_garage.js`, постепенно заменить разбросанные `export let` на общий `store`.
+```bash
+python3 miniapp_preview/build_raid_magitech.py
+python3 miniapp_preview/check_build.py
+node --test miniapp_preview/test.mjs
+node --test miniapp_preview/integration.test.cjs
+```
+
+Для JS-тестов нужны Node.js 20+, зависимости из `miniapp_preview/package-lock.json` (`npm install --prefix miniapp_preview`). Python API-тесты находятся в `tests/test_raid_api.py`. На заметное игровое изменение обязательно добавить RU-заметку в `miniapp_preview/raid_magitech.html` и английскую в `miniapp_preview/src/locale_en.js`, затем пересобрать HTML и манифест.
+
+## 4. RAID-инварианты и технические грабли
+
+1. **Собранные файлы — deliverables, не источники.** Править исходники `miniapp_preview/`, затем пересобирать `lunapark-raid-magitech.html` и `raid-manifest.json`.
+2. Не считать число тестов/ассетов постоянным: использовать реальные результаты тест-раннера и текущий `raid-manifest.json`.
+3. В CSS `[hidden] { display: none !important; }` должно оставаться последним правилом `miniapp_preview/raid_magitech.css`, иначе jsdom может показать скрытые игровые элементы из-за специфичности сеточных стилей.
+4. Для мобильного WebView важны отдельные 60fps-ограничения и Canvas DPR 1.5; не отключать/не упрощать `.coin-3d`, `.coin-face::after`, `.coin-axial-turn` без проверки. Анимационные шаги `match-chain` / `enemy` завязаны на сохранение и фазы хода.
+5. В `media_haptics.js` тесты изолированно вырезают секцию material SFX между `// --- audio` и `export function isChainUppercut`: не помещать туда fetch- и таймерную логику.
+6. Модули используют циклические ESM-импорты: не инициализировать top-level `const` импортированным значением, если цикл может прочитать его до инициализации.
+7. Для web-изменений APK обычно не требуется пересобирать APK: действует Web-OTA. Нативные Kotlin-изменения требуют отдельной проверки Android workflow.
+
+## 5. Следующие RAID-задачи
+
+- Продолжать работу от текущего тестируемого живого пути сезонных дропов; подробнее — в проверках release #101.
+- Дальнейшие идеи по реликвиям, Ascension и интерактивным риск-наградным событиям описаны в [`RAID_PLAN.md`](RAID_PLAN.md).
+- Социальный режим «Подержи моё пиво» и Контракт дня уже реализованы; планировать поверх существующей системы, а не как совершенно новые функции.
