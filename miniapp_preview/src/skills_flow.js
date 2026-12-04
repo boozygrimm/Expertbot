@@ -831,7 +831,7 @@ export function collectIndices(indices, opts) {
     if (opts.resetCounts !== false) resetCollectionCounts();
     for (const idx of columnSlots().filter(slot => indices.includes(slot))) {
       const cell = S.board[idx];
-      if (!cell || cell.type === 'empty' || cell.matched) continue;
+      if (!cell || cell.type === 'empty' || cell.type === 'ornament' || cell.matched) continue;
       if (cell.type === 'skull' && (opts.noSkulls || (!opts.includeSpecial && (cell.skull.special || cell.skull.boss)))) continue;
       const skip = cell.type === 'potion' && ((opts.skipAcid && cell.acid) || (opts.skipMana && cell.mana));
       matchCell(idx, { reward: !skip, rewardType: opts.rewardType });
@@ -1119,7 +1119,7 @@ export function applySkill(id) {
       idxs = [];
       for (let r = 0; r < ROWS; r++) {
         const i = r * COLS + col;
-        if (S.board[i] && S.board[i].type !== 'skull') idxs.push(i);
+        if (S.board[i] && S.board[i].type !== 'skull' && S.board[i].type !== 'ornament') idxs.push(i);
       }
       flash(tx('🪓 Хлобысь!: столбец {col} → мечи', 'flashHackCol', { col: col + 1 }));
       idxs.forEach(i => { S.board[i] = withWeaponElement({ type: 'sword' }, S.board[i]); });
@@ -1133,7 +1133,7 @@ export function applySkill(id) {
       const idxs = [];
       for (let i = 0; i < CELL_COUNT; i++) {
         const c = S.board[i];
-        if (c && c.type !== 'skull' && c.type !== 'empty') idxs.push(i);
+        if (c && c.type !== 'skull' && c.type !== 'ornament' && c.type !== 'empty') idxs.push(i);
       }
       if (idxs.length > 0) {
         const pick = idxs[randInt(0, idxs.length - 1, 5)];
@@ -1172,7 +1172,7 @@ export function applySkill(id) {
     for (let n = 0; n < 10 && !placed; n++) {
       const idx = randInt(0, CELL_COUNT - 1, 5);
       const cell = S.board[idx];
-      if (!cell || cell.type === 'empty') continue;
+      if (!cell || cell.type === 'empty' || cell.type === 'ornament') continue;
       // Original CreateChain skips only *special* enemies — ordinary skulls
       // and every resource tile can become the wildcard.
       if (cell.type === 'skull' && cell.skull && (cell.skull.special || cell.skull.boss)) continue;

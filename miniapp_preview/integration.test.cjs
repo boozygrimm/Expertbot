@@ -7081,6 +7081,120 @@ test('magitech releases #99/#102: seasonal artifact & paced ornaments drop throu
   } finally { b.dom.window.close(); }
 });
 
+test('magitech stats modal: popup never leaks across modals, works in Shop/Upgrade summary, and translates live; ornaments, wardrobe Escape/Back, music toggles & legacy blade i18n stay safe', async () => {
+  // 1. Telegram BackButton + Wardrobe + Callsign Escape layering + Garage battle-music toggle isolation
+  const stub = raidTelegramStub();
+  const tgBrowser = await openMagitech({ url: telegramRaidUrl, start: false, setup(window) { window.Telegram = { WebApp: stub.tg }; } });
+  try {
+    const win = tgBrowser.dom.window, doc = win.document;
+    if (doc.querySelector('#updates-modal')?.classList.contains('show')) {
+      doc.querySelector('#updates-close')?.click();
+    }
+    let playCount = 0;
+    const track = doc.querySelector('#raid-intro-music');
+    let trackPaused = true;
+    Object.defineProperty(track, 'paused', { configurable: true, get: () => trackPaused });
+    track.play = () => { playCount++; trackPaused = false; return Promise.resolve(); };
+    track.pause = () => { trackPaused = true; };
+
+    // Turning OFF battle music while in Garage must NOT start Garage menu music:
+    playCount = 0;
+    trackPaused = true;
+    const battleToggle = doc.querySelector('#garage-battle-music-on');
+    battleToggle.checked = false;
+    battleToggle.dispatchEvent(new win.Event('change', { bubbles: true }));
+    assert.equal(playCount, 0, 'disabling battle music in Garage never starts Garage menu music');
+
+    // With menu music OFF, turning ON battle music in Garage unlocks battle music for the next run without playing Garage music:
+    const menuToggle = doc.querySelector('#garage-menu-music-on');
+    menuToggle.checked = false;
+    menuToggle.dispatchEvent(new win.Event('change', { bubbles: true }));
+    playCount = 0;
+    battleToggle.checked = true;
+    battleToggle.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    assert.equal(playCount, 0, 'enabling battle music in Garage keeps muted Garage silent');
+
+    // Wardrobe modal toggles Telegram BackButton and keeps open when Escape dismisses Callsign modal above it:
+    doc.querySelector('#picker-wardrobe').click();
+    assert.equal(doc.querySelector('#advent-modal').classList.contains('show'), true);
+    assert.equal(stub.tg.BackButton.isVisible, true, 'opening Wardrobe in Garage enables Telegram BackButton');
+
+    tgBrowser.raid.openCallsignModal();
+    assert.equal(doc.querySelector('#callsign-modal').classList.contains('show'), true);
+    doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(doc.querySelector('#callsign-modal').classList.contains('show'), false, 'Escape closes Callsign modal');
+    assert.equal(doc.querySelector('#advent-modal').classList.contains('show'), true, 'Escape does not close Wardrobe underneath Callsign');
+
+    stub.back();
+    assert.equal(doc.querySelector('#advent-modal').classList.contains('show'), false, 'Telegram Back closes Wardrobe');
+    assert.equal(stub.tg.BackButton.isVisible, false, 'closing Wardrobe at Garage root hides Telegram BackButton');
+    assert.deepEqual(tgBrowser.errors, []);
+  } finally { tgBrowser.dom.window.close(); }
+
+  // 2. Combat #stats-info-modal lifecycle, Shop Character summary, live language switch, legacy blade i18n, and ornament protection
+  const b = await openMagitech({ seed: 5053 });
+  try {
+    const doc = b.dom.window.document;
+    const r = b.raid;
+    const modal = doc.querySelector('#modal');
+    r.state.classConfig = { ...r.state.classConfig, perks: ['Unexpected'], flaws: ['Confused'] };
+
+    // Before ever opening stats, Shop -> Character summary info triggers work, translate live, and close cleanly on Android Back:
+    r.state.equipment[0].name = 'Ржавый клинок «Искра»';
+    r.state.hero.gold = 100;
+    r.checkGoldBox();
+    doc.querySelector('#modal-body .reward-toolbar .btn').click();
+    const shopPilotBtn = doc.querySelector('#modal-body #equipment-summary [data-stats-info="pilot"]');
+    assert.ok(shopPilotBtn, 'Shop Character summary renders pilot info button');
+    assert.ok(shopPilotBtn.querySelector('.stats-pilot-desc') && shopPilotBtn.querySelector('.stats-info-glyph'), 'pilot glyph sits outside line-clamped text');
+    shopPilotBtn.click();
+    assert.ok(modal.querySelector('#stats-info-modal'), 'pilot info popup opens inside Shop Character summary');
+
+    // Switch language to EN while #stats-info-modal is open inside Shop Character summary:
+    r.setLanguage('en');
+    assert.ok(modal.querySelector('#stats-info-modal'), 'info popup stays open across language switch');
+    assert.doesNotMatch(modal.querySelector('#stats-info-modal').textContent, /[А-Яа-яЁё]/, 'live-refreshed info popup has zero Cyrillic in EN');
+    doc.querySelector('#modal .stats-tab[data-stats-tab="gear"]').click();
+    assert.match(doc.querySelector('#modal-body #equipment-summary').textContent, /Steel Blade "Spark"/, 'legacy pre-#373 weapon base name translates cleanly in EN');
+    r.setLanguage('ru');
+
+    // Android Back dismisses #stats-info-modal first without closing Shop:
+    assert.equal(r.handleAndroidBack(), true, 'Android Back handles open #stats-info-modal');
+    assert.equal(modal.querySelector('#stats-info-modal'), null, 'Android Back removes #stats-info-modal');
+    assert.equal(r.state.pendingModal, 'gold', 'Shop modal stays open underneath');
+    doc.querySelector('#modal-body .reward-toolbar .btn').click();
+    doc.querySelector('#modal .shop-item').click();
+    await until(() => !r.state.pendingModal);
+
+    // Opening stats -> info -> modal-x-close (closeModal) must never leak #stats-info-modal into next modal:
+    doc.querySelector('#stats-btn').click();
+    doc.querySelector('#modal [data-stats-info="pilot"]').click();
+    assert.ok(modal.querySelector('#stats-info-modal'));
+    doc.querySelector('#modal-x-close').click();
+    assert.equal(modal.querySelector('#stats-info-modal'), null, 'closeModal removes #stats-info-modal');
+    await until(() => !r.state.pendingModal);
+    r.state.upgradeBar = 100;
+    r.checkUpgradeBar();
+    assert.equal(modal.querySelector('#stats-info-modal'), null, 'subsequent Upgrade modal has no leaked #stats-info-modal');
+    doc.querySelector('#modal .lv-card').click();
+    await until(() => !r.state.pendingModal);
+
+    // Seasonal board ornament survives board-clearing skills and special enemy rewrites:
+    r.state.skills = ['fireball', 'slash', 'hack', 'haste'];
+    r.state.skillCooldowns = { fireball: 0, slash: 0, hack: 0, haste: 0 };
+    r.state.board[14] = { type: 'ornament', ornamentId: 'earth_owl', isArtifact: true };
+    for (const sk of ['fireball', 'slash', 'hack', 'haste']) {
+      r.activateSkill(sk);
+      const found = r.state.board.find(c => c && c.type === 'ornament' && c.ornamentId === 'earth_owl');
+      assert.ok(found && !found.matched, `ornament survives skill ${sk}`);
+    }
+    r.unstableTeleport(0);
+    const afterUnstable = r.state.board.find(c => c && c.type === 'ornament' && c.ornamentId === 'earth_owl');
+    assert.ok(afterUnstable && !afterUnstable.matched, 'ornament survives unstableTeleport');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 
 
 

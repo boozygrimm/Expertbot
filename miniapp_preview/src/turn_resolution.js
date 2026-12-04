@@ -100,7 +100,7 @@ export function settleChain(snapshot) {
     let runeCollected = 0;
     for (const idx of rune) {
       const cell = S.board[idx];
-      if (cell && cell.type !== 'empty' && !(cell.type === 'skull' && (cell.skull.special || cell.skull.boss))) { runeCollected++; matchCell(idx); }
+      if (cell && cell.type !== 'empty' && cell.type !== 'ornament' && !(cell.type === 'skull' && (cell.skull.special || cell.skull.boss))) { runeCollected++; matchCell(idx); }
     }
     if (runeCollected > snapshot.effective.length) queueAchievement(58);
     if (!committed) {

@@ -8,7 +8,7 @@ import { BOARD_FX, TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainP
 import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
 import { applyChainEffects, getMusicTheme, hasNewYearMusicTrack, hasWinterMusicTrack, initHaptics, initMaterialAudio, setMusicTheme, updateIntroMusicToggle } from './media_haptics.js';
 import { damageHero, endEnemyTurn, enemyPhase, pretzelCrossings, pretzelPoints, processEnemyAttack, resolveChain } from './turn_resolution.js';
-import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimOrnament, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, handleAndroidBack, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, renderClassPicker, renderEquipChoices, renderLevelChoices, renderUpgradeChoices, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
+import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimOrnament, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, handleAndroidBack, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, isStatsInfoOpen, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, refreshStatsInfoModal, renderClassPicker, renderEquipChoices, renderLevelChoices, renderUpgradeChoices, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
 import { getStoryStateSnapshot, initStoryLore, openStoryIntro, openStoryJournal, refreshStoryUiForLanguage, renderGarageComms, scheduleStoryIntro, showCapsuleReveal, suppressAutoStoryIntro } from './story_lore.js';
 import { COSMETIC_TRAILS, claimAdventDay, closeAdventModal, equipCosmetic, getDailyContract, getEquippedTrailConfig, initAdventCosmetics, openAdventModal, readAdventState, readCosmeticsState, refreshAdventUiForLanguage, registerAdventHooks, syncAdventWinterMusicButton, syncGarageSnow, unlockCosmeticId } from './advent_cosmetics.js';
@@ -428,6 +428,7 @@ export function refreshUiForLanguage() {
     renderChainTip();
     if (GAME_SETTINGS) renderCombatCheatsheet();
     if (S.pendingModal) {
+      const statsInfoWasOpen = isStatsInfoOpen();
       const mTitle = el('modal-title');
       const mBody = el('modal-body');
       if (S.pendingModal === 'stats' && mBody) {
@@ -439,18 +440,23 @@ export function refreshUiForLanguage() {
       } else if (S.pendingModal === 'trophy-info' && !GAME_SETTINGS) {
         openModal('trophy-info');
       } else if (S.pendingModal === 'gold' && mBody && Array.isArray(S.menuCandidates)) {
+        const summaryWasOpen = !!qs('#modal-body #equipment-summary') && !qs('#modal-body #equipment-summary').hidden;
         if (mTitle) mTitle.textContent = tx('МАГАЗИН', 'modalShopTitle');
         mBody.innerHTML = `<p class="modal-hint">${tx('Выбери 1 из 3 замен. Бонусы старой вещи снимаются, а не складываются с новой.', 'modalShopHint')}</p>`;
         renderEquipChoices(mBody, S.menuCandidates);
+        if (summaryWasOpen) qs('#modal-body .reward-toolbar .btn')?.click();
       } else if (S.pendingModal === 'armor' && mBody && Array.isArray(S.menuCandidates)) {
+        const summaryWasOpen = !!qs('#modal-body #equipment-summary') && !qs('#modal-body #equipment-summary').hidden;
         if (mTitle) mTitle.textContent = tx('УЛУЧШЕНИЕ', 'modalUpgradeTitle');
         mBody.innerHTML = `<p class="modal-hint">${tx('Добавь бонус к надетой вещи. Остальное не меняется; полное сравнение — «Подробнее».', 'modalUpgradeHint')}</p>`;
         renderUpgradeChoices(mBody, S.menuCandidates);
+        if (summaryWasOpen) qs('#modal-body .reward-toolbar .btn')?.click();
       } else if (S.pendingModal === 'level' && mBody && Array.isArray(S.menuCandidates)) {
         if (mTitle) mTitle.textContent = tx('УРОВЕНЬ!', 'modalLevelTitle');
         mBody.innerHTML = `<p class="modal-hint">${tx('Выбери 2 из 4 и подтверди. Повторный тап снимает выбор.', 'modalLevelHint')}</p>`;
         renderLevelChoices(S.menuCandidates, mBody);
       }
+      if (statsInfoWasOpen) refreshStatsInfoModal();
     }
   }
   if (HISTORY_OPEN) renderRunHistory();
@@ -898,6 +904,8 @@ export function init() {
     refreshGarageCards: () => { if (pickerOpen) renderClassPicker(); },
     flash,
     onClose: () => syncGarageSnow(),
+    onModalToggle: () => syncTelegramChrome(),
+    isOverlayAboveOpen: () => isCallsignModalOpen() || isResetProfileModalOpen() || isFeedbackModalOpen(),
     getMusicTheme,
     setMusicTheme,
     hasWinterMusicTrack,

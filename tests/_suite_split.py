@@ -158,7 +158,10 @@ def studio_mode_for_changes(changed_files: list[str], *, is_pull_request: bool, 
         if rel.startswith("news_prototype/") and rel.endswith(".py"):
             studio_touched = True
             stem = Path(rel).stem
-            if is_heavy_news_module(stem, root):
+            direct_test = root / "tests" / f"test_{stem}.py"
+            if is_heavy_news_module(stem, root) or (
+                direct_test.exists() and classify_test_file(direct_test, root) == "studio_video"
+            ):
                 video_touched = True
             continue
         if STUDIO_TRIGGER_RE.search(rel):

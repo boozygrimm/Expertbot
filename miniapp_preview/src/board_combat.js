@@ -2324,7 +2324,7 @@ export function chainPreview() {
   let specialRewards = false, acid = 0, mana = 0;
   function collect(slot, allowSpecial = false) {
     const cell = S.board[slot];
-    if (!cell || cell.type === 'empty' || removed.has(slot)) return;
+    if (!cell || cell.type === 'empty' || cell.type === 'ornament' || removed.has(slot)) return;
     if (cell.type === 'skull' && (cell.skull.special || cell.skull.boss) && !allowSpecial) return;
     removed.add(slot);
     const blast = cell.type === 'skull' && cell.skull.type === 10 || cell.type === 'potion' && cell.explosive;

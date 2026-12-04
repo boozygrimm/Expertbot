@@ -298,6 +298,8 @@ const HOOKS = {
   refreshGarageCards: null,
   flash: null,
   onClose: null,
+  onModalToggle: null,
+  isOverlayAboveOpen: null,
   getMusicTheme: null,
   setMusicTheme: null,
   hasWinterMusicTrack: null,
@@ -1585,6 +1587,7 @@ export function openAdventModal(tab = 'contract', dayNum = undefined) {
   syncGarageSnow();
   modal.classList.add('show');
   renderAdventModal();
+  HOOKS.onModalToggle?.();
   el('advent-close')?.focus?.({ preventScroll: true });
   return true;
 }
@@ -1597,6 +1600,7 @@ export function closeAdventModal() {
   updateAdventGarageBadge();
   syncGarageSnow();
   HOOKS.onClose?.();
+  HOOKS.onModalToggle?.();
   return true;
 }
 
@@ -1624,7 +1628,7 @@ export function initAdventCosmetics() {
     });
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && ADVENT_OPEN) {
+    if (e.key === 'Escape' && ADVENT_OPEN && !e.defaultPrevented && !HOOKS.isOverlayAboveOpen?.()) {
       e.preventDefault();
       closeAdventModal();
     }
