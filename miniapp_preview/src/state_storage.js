@@ -153,6 +153,8 @@ export function newGameState() {
     baseDamageBonus: 0,           // equipment stat1: flat chain-damage bonus
     specialsPromoted: 0,
     specialsKilled: 0,            // total rewarded special collections this run
+    seasonalOrnamentsDroppedThisRun: 0, // seasonal tree ornaments spawned during this raid
+    seasonalOrnamentKillsSinceDrop: 8,  // 7 full special kills between drops; ready on the first eligible kill
     unlocksThisRun: 0,          // claimed unlocks, not the trophy-generation limit
     trophiesThisRun: 0,         // сколько трофеев забрано за забег
     trophiesGenerated: 0,     // includes unclaimed/lost board trophies (limit 3)
@@ -366,6 +368,9 @@ export function readSavedState(data, legacyId, elemental, retuning = false) {
   // Pre-achievement v1 checkpoints have no evidence of past events/combos.
   if (!Object.hasOwn(data, 'achievementRun')) data.achievementRun = emptyAchievementRun();
   if (!Object.hasOwn(data, 'pretzelStats')) data.pretzelStats = data.mode === 'pretzel' && data.pretzelScore > 0 ? null : emptyPretzelStats();
+  // Released checkpoints predate seasonal drop pacing; treat them as an untouched raid.
+  if (!Object.hasOwn(data, 'seasonalOrnamentsDroppedThisRun')) data.seasonalOrnamentsDroppedThisRun = 0;
+  if (!Object.hasOwn(data, 'seasonalOrnamentKillsSinceDrop')) data.seasonalOrnamentKillsSinceDrop = 8;
   saveObject(data, keys);
   for (const key of keys) {
     const value = data[key];
@@ -376,6 +381,8 @@ export function readSavedState(data, legacyId, elemental, retuning = false) {
   saveCheck(!!classDefinition(state.classId) && ['classic', 'sprint', 'pretzel'].includes(state.mode));
   saveNumber(state.difficulty, 0, 3, true); saveNumber(state.seed, 0, 0xffffffff, true);
   saveNumber(state.turn, 0, 1e12, true); saveNumber(state.trophyRemaining, 0, 30, true);
+  saveNumber(state.seasonalOrnamentsDroppedThisRun, 0, 3, true);
+  saveNumber(state.seasonalOrnamentKillsSinceDrop, 0, 8, true);
   saveCheck(!state.over && !state.won && state.scrollPolicy === 'classic-memory-v1');
   saveConfig(state.classConfig, state.classId, retuning); readHistoryId(state.historyId); readPretzelStats(state.pretzelStats);
   readAchievementRun(state.achievementRun, state.difficulty);

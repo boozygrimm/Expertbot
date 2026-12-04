@@ -6692,7 +6692,7 @@ test('magitech release #98: live finger trail toggle sync, event-ready trail cos
   } finally { b.dom.window.close(); }
 });
 
-test('magitech releases #99/#101: seasonal artifact & ornaments drop through real combat without overwriting due trophies', async () => {
+test('magitech releases #99/#102: seasonal artifact & paced ornaments drop through real combat without overwriting due trophies', async () => {
   const b = await openMagitech();
   try {
     const doc = b.dom.window.document;
@@ -6757,6 +6757,9 @@ test('magitech releases #99/#101: seasonal artifact & ornaments drop through rea
     assert.equal(b.raid.state.board[ornamentSlot]?.type, 'ornament', 'boss kill places an ornament on the board');
     assert.equal(b.raid.state.board[ornamentSlot]?.isArtifact, undefined, 'event ornament is distinct from the quest artifact');
     assert.equal(b.raid.claimOrnament(ornamentSlot), true, 'collecting the dropped ornament progresses the tree');
+    assert.equal(b.raid.state.seasonalOrnamentsDroppedThisRun, 1, 'physical ornament spawn counts against the per-raid cap');
+    assert.equal(b.raid.state.seasonalOrnamentKillsSinceDrop, 0, 'the seven-kill pause starts when an ornament spawns');
+
     b.raid.onSeasonalChainResolved(9);
     const evNow = b.raid.readSeasonalState().events['2026_new_year'];
     assert.ok(evNow.items.length >= 2);
@@ -6779,6 +6782,27 @@ test('magitech releases #99/#101: seasonal artifact & ornaments drop through rea
     assert.equal(claim1.ok, true);
     assert.equal(claim1.trail, 'trail_frost_mist');
     assert.ok(b.raid.readCosmeticsState().unlocked.includes('trail_frost_mist'));
+
+    // Seven intervening special kills are blocked; the eighth can drop again.
+    // Bosses obey the same pacing, and a raid stops at three ornament spawns.
+    const raidOrnamentIds = [...b.raid.readSeasonalState().events['2026_new_year'].items];
+    const rollRaidOrnament = () => b.raid.rollSeasonalBoardOrnamentDrop({
+      region: 'earth', isBoss: true, boardOrnamentIds: raidOrnamentIds, runState: b.raid.state, rng: () => 0,
+    });
+    for (let kill = 0; kill < 7; kill++) assert.equal(rollRaidOrnament(), null, `special kill ${kill + 1} is inside the seven-kill pause`);
+    const secondRaidOrnament = rollRaidOrnament();
+    assert.equal(secondRaidOrnament?.kind, 'ornament', 'eighth special kill after a spawn may award the next ornament');
+    raidOrnamentIds.push(secondRaidOrnament.item.id);
+    for (let kill = 0; kill < 7; kill++) assert.equal(rollRaidOrnament(), null);
+    const thirdRaidOrnament = rollRaidOrnament();
+    assert.equal(thirdRaidOrnament?.kind, 'ornament');
+    raidOrnamentIds.push(thirdRaidOrnament.item.id);
+    for (let kill = 0; kill < 8; kill++) assert.equal(rollRaidOrnament(), null, 'three ornaments is the hard per-raid maximum, even for bosses');
+    assert.equal(b.raid.state.seasonalOrnamentsDroppedThisRun, 3);
+    assert.equal(b.raid.saveRun(), true, 'raid pacing counters are included in the checkpoint');
+    assert.equal(b.raid.resumeSavedRun(), true, 'raid resumes with its seasonal drop limit intact');
+    assert.equal(b.raid.state.seasonalOrnamentsDroppedThisRun, 3);
+    assert.equal(b.raid.state.seasonalOrnamentKillsSinceDrop, 8);
 
     // 6. While the tree event still has < 20 ornaments, fortune cookies are hidden & do not drop from bosses
     assert.equal(b.raid.readSeasonalState().fortunes.unopened, 0, 'no fortune cookies drop before all 20 ornaments are collected');

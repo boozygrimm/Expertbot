@@ -1284,9 +1284,10 @@ export function registerSkullEnd(s, slot) {
   // Seasonal drops belong to every normal raid ruleset, not only runs carrying
   // elemental-combat metadata. Fresh classic runs intentionally keep that field
   // null, so gating on ELEMENTAL_COMBAT silently disabled the whole event.
-  const canSpawnOrnament = !!el('seasonal-modal')
+  const hasSeasonalModal = !!el('seasonal-modal');
+  const canSpawnOrnament = hasSeasonalModal
     && Number.isInteger(slot) && (!S.board[slot] || S.board[slot].type === 'empty');
-  if (canSpawnOrnament) {
+  if (hasSeasonalModal) {
     const boardOrnamentIds = [];
     let boardHasArtifact = false;
     for (const c of S.board) {
@@ -1300,8 +1301,10 @@ export function registerSkullEnd(s, slot) {
       isBoss: !!s.boss,
       boardOrnamentIds,
       boardHasArtifact,
+      canSpawn: canSpawnOrnament,
+      runState: S,
     });
-    if (drop && drop.item && (drop.kind === 'artifact' || drop.kind === 'ornament')) {
+    if (canSpawnOrnament && drop && drop.item && (drop.kind === 'artifact' || drop.kind === 'ornament')) {
       S.board[slot] = {
         type: 'ornament',
         ornamentId: drop.item.id,
