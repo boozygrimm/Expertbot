@@ -2294,11 +2294,11 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .garage-topbar .picker-tool > span:not(.advent-dot),
 .garage-topbar #picker-visual > summary > span,
 .garage-topbar .garage-action-caption {
-  position:absolute; top:calc(100% + 3px); left:50%; transform:translateX(-50%);
-  display:block; width:max-content; max-width:90px; padding:1px 4px;
-  color:#e8dfc4; border-radius:4px; background:#071715b8;
-  font:600 8px/1.1 system-ui,sans-serif; letter-spacing:0; text-align:center;
-  white-space:nowrap; text-shadow:0 1px 3px #000;
+  position:absolute; top:calc(100% - 2px); left:50%; transform:translateX(-50%);
+  display:block; width:max-content; max-width:90px; padding:2px 5px;
+  color:#f0e7ce; border:1px solid #d9c58a38; border-radius:6px; background:rgba(7,23,21,.4);
+  font:600 8px/1.1 system-ui,sans-serif; letter-spacing:.015em; text-align:center;
+  white-space:nowrap; text-shadow:0 1px 4px #000d;
 }
 .garage-topbar .raid-lang-code { font-size:12px; letter-spacing:.05em; text-shadow:0 1px 4px #000d,0 0 8px #f5c66b55; }
 .garage-topbar > *:focus-visible { outline:2px solid #fff0bd; outline-offset:2px; }

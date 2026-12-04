@@ -5576,7 +5576,7 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
   assert.doesNotMatch(css, /html\.android-app \.raid-(?:lang|exit)-toggle\s*\{[^}]*\b(?:top|right):/, 'Android must not pull the header controls out of the shared toolbar layout');
   assert.match(css, /\.garage-topbar\s*\{[^}]*top:max\(0px,calc\(env\(safe-area-inset-top\) - 20px\)\)[^}]*right:max\(12px,env\(safe-area-inset-right\)\)[^}]*gap:18px/);
   assert.equal((html.match(/class="garage-action-caption"/g) || []).length, 2, 'language and exit controls have visible captions alongside the labeled update/settings buttons');
-  assert.match(css, /\.garage-topbar \.garage-action-caption\s*\{[\s\S]*?position:absolute; top:calc\(100% \+ 3px\)/);
+  assert.match(css, /\.garage-topbar \.garage-action-caption\s*\{[\s\S]*?position:absolute; top:calc\(100% - 2px\)[\s\S]*?background:rgba\(7,23,21,\.4\)/, 'Garage action captions sit higher with a subtle transparent backing');
   assert.doesNotMatch(css.match(/\.garage-topbar\s*\{[^}]*\}/)?.[0] || '', /left:50%|translateX\(-50%\)/, 'compact action bar stays aligned to the right of the Garage title');
   assert.match(css, /\.garage-topbar > \.raid-lang-toggle,[\s\S]*?width:38px; height:38px; min-width:38px; min-height:38px/);
   assert.match(css, /\.garage-topbar > \.raid-lang-toggle,[\s\S]*?background:var\(--raid-round-button-texture\) center \/ 100% 100% no-repeat/);
