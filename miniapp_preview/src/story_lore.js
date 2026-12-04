@@ -9,7 +9,8 @@ import { LOCALE_EN } from './locale_en.js';
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, profileStorage, telegramProfileId } from './profile_visuals.js';
 import { RUN_HISTORY_KEY, S, el, qs } from './state_storage.js';
 import { runScore } from './board_combat.js';
-import { consumePendingFestiveComms, getFestiveGearQuote, getFestivePilotName, hasMechCardGarland, hasPilotSantaHat } from './seasonal_event.js';
+import { consumePendingFestiveComms, getFestiveGearQuote, getFestivePilotName, hasMechCardGarland, hasPilotSantaHat, isSeasonalModalOpen } from './seasonal_event.js';
+import { isAdventModalOpen } from './advent_cosmetics.js';
 
 export const STORY_INTRO_KEY = 'raid:storyIntroSeen';
 export const STORY_REGIONS_KEY = 'raid:storyVisitedRegions';
@@ -785,6 +786,8 @@ function renderStoryIntroStep() {
 export function openStoryIntro(auto = false) {
   const modal = el('story-intro-modal');
   if (!modal) return false;
+  // Collision guard: never stack on top of the seasonal / advent modals.
+  if (isSeasonalModalOpen() || isAdventModalOpen()) return false;
   if (auto) {
     if (STORY_INTRO_OPEN || S || PROFILE_PREFIX === null) return false;
     if (TELEGRAM_PROFILE && telegramProfileId() !== PROFILE_ID) return false;
@@ -828,6 +831,9 @@ export function scheduleStoryIntro(delayMs = 80) {
 }
 
 export function maybeShowStoryIntro() {
+  // Collision guard: never stack a story modal on top of the seasonal tree or
+  // advent calendar modal (both own the Garage focus).
+  if (isSeasonalModalOpen() || isAdventModalOpen()) return false;
   if (autoIntroSuppressed || !storyBooted || STORY_INTRO_OPEN || STORY_CAPSULE_OPEN || STORY_JOURNAL_OPEN || S || PROFILE_PREFIX === null) return false;
   if (TELEGRAM_PROFILE && telegramProfileId() !== PROFILE_ID) return false;
   if (el('updates-modal')?.classList.contains('show')) return false;
@@ -877,6 +883,8 @@ function renderCapsuleModal(clsId) {
 export function showCapsuleReveal(clsId, { markSeen = true } = {}) {
   const modal = el('story-capsule-modal');
   if (!modal || !CLASS_BY_ID[clsId]) return false;
+  // Collision guard: never stack on top of the seasonal / advent modals.
+  if (isSeasonalModalOpen() || isAdventModalOpen()) return false;
   activeCapsuleClsId = clsId;
   STORY_CAPSULE_OPEN = true;
   if (markSeen) {
@@ -906,6 +914,7 @@ export function closeCapsuleReveal() {
 }
 
 export function maybeShowCapsuleReveal() {
+  if (isSeasonalModalOpen() || isAdventModalOpen()) return false;
   if (STORY_INTRO_OPEN || STORY_CAPSULE_OPEN || STORY_JOURNAL_OPEN || !pendingCapsules.length) return false;
   if (el('updates-modal')?.classList.contains('show')) return false;
   const next = pendingCapsules.shift();
@@ -1227,6 +1236,8 @@ export function renderStoryJournal() {
 }
 
 export function openStoryJournal(tab = 'chronicle') {
+  // Collision guard: never stack on top of the seasonal / advent modals.
+  if (isSeasonalModalOpen() || isAdventModalOpen()) return false;
   const modal = el('story-journal-modal');
   if (!modal) return false;
   journalTab = tab === 'dossiers' ? 'dossiers' : 'chronicle';

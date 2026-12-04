@@ -126,11 +126,12 @@ class ArticleParser(HTMLParser):
         elif tag == 'article':
             self.in_article += 1
         elif tag == 'p':
-            self.in_para += 1
-            if self.in_para == 1:
-                self.buffer = []
-                self.in_ticker_link = 0
-                self.ticker_buffer = []
+            if self.in_para:
+                self._flush_paragraph()
+            self.in_para = 1
+            self.buffer = []
+            self.in_ticker_link = 0
+            self.ticker_buffer = []
 
     def _flush_ticker_link(self):
         badge = re.sub(r'\s+', ' ', ''.join(self.ticker_buffer)).strip()
@@ -139,6 +140,19 @@ class ArticleParser(HTMLParser):
         else:
             self.buffer.extend(self.ticker_buffer)
         self.ticker_buffer = []
+
+    def _flush_paragraph(self):
+        if self.in_ticker_link or self.ticker_buffer:
+            self.in_ticker_link = 0
+            self._flush_ticker_link()
+        raw = re.sub(r'\s+', ' ', ''.join(self.buffer)).strip()
+        value = re.sub(r'\s+([,.;:!?])', r'\1', raw)
+        if len(value) >= 30:
+            self.paragraphs.append(value)
+            if self.in_article:
+                self.article_paragraphs.append(value)
+        self.buffer = []
+        self.in_para = 0
 
     def handle_endtag(self, tag):
         tag = tag.lower()
@@ -155,19 +169,10 @@ class ArticleParser(HTMLParser):
         if tag == 'title' and self.in_title:
             self.in_title -= 1
         elif tag == 'p' and self.in_para:
-            self.in_para -= 1
-            if self.in_para == 0:
-                if self.in_ticker_link or self.ticker_buffer:
-                    self.in_ticker_link = 0
-                    self._flush_ticker_link()
-                raw = re.sub(r'\s+', ' ', ''.join(self.buffer)).strip()
-                value = re.sub(r'\s+([,.;:!?])', r'\1', raw)
-                if len(value) >= 30:
-                    self.paragraphs.append(value)
-                    if self.in_article:
-                        self.article_paragraphs.append(value)
-                self.buffer = []
+            self._flush_paragraph()
         elif tag == 'article' and self.in_article:
+            if self.in_para:
+                self._flush_paragraph()
             self.in_article -= 1
 
     def handle_data(self, data):
@@ -189,6 +194,8 @@ def extract_article_info(data: bytes, charset: str | None = None) -> tuple[str, 
     parser = ArticleParser()
     try:
         parser.feed(text)
+        if parser.in_para:
+            parser._flush_paragraph()
     except (ValueError, RecursionError):
         raise ArticleError('Не удалось прочитать страницу') from None
     title = re.sub(r'\s+', ' ', parser.meta.get('og:title') or ''.join(parser.title)).strip()[:300]

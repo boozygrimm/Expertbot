@@ -548,5 +548,52 @@ class DraftHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ready_item['script'].get('image_b64'), thumb_b64)
         self.assertNotIn('pending_image_b64', ready_item)
 
+    async def test_needs_source_drops_stale_image_fields_and_error_timestamp(self):
+        # A draft that could not be edited keeps no image-derived description and
+        # no image_error_at: /news_source starts text-only and must not carry
+        # stale vision fields into the next source attempt. The article summary
+        # is intentionally too short for prompt_for, which routes to needs_source.
+        await owner_drafts.create(self.db, 123, 10, URL, '')
+        from news_prototype import article_fetch as fetch_mod
+        failed_image = AsyncMock(side_effect=fetch_mod.ArticleError('Изображение слишком большое'))
+        await owner_drafts.process_new(self.db, 123, 10,
+            AsyncMock(return_value={'summary': 'коротко',
+                                    'media': {'kind': 'photo', 'url': 'https://cdn/example.jpg'}}),
+            AsyncMock(return_value=DRAFT),
+            fetch_image=failed_image,
+        )
+        item = await owner_drafts.get(self.db, 123, 10)
+        self.assertEqual(item['stage'], 'needs_source')
+        self.assertNotIn('image_description', item)
+        self.assertNotIn('image_analysis', item)
+        self.assertNotIn('image_kind', item)
+        self.assertNotIn('image_error', item)
+        self.assertNotIn('image_error_at', item)
+
+    async def test_provide_source_clears_stale_image_fields_when_image_dropped(self):
+        # When the stored source carries a failed-image error and the owner
+        # supplies fresh text without an image, provide_source must unset the
+        # stale image fields (including image_error_at) instead of leaving the
+        # error visible against a source that no longer has a picture.
+        await owner_drafts.create(self.db, 123, 10, URL, '')
+        stale = {'image_error': 'unavailable', 'image_error_at': 'stale-stamp',
+                 'image_description': 'old caption', 'image_analysis': 'analyzed',
+                 'image_kind': 'photo', 'pending_image_b64': '', 'pending_image_regions': ''}
+        await self.db.news_owner_drafts.update_one(
+            {'owner_id': 123, 'draft_id': 10},
+            {'$set': dict(stale, stage='needs_source'), '$currentDate': {'updated_at': {'$type': 'date'}}})
+        await owner_drafts.provide_source(self.db, 123, 10,
+                                          'Свежий текст источника, который достаточно длинный, чтобы пройти проверку сценария.',
+                                          AsyncMock(return_value=DRAFT))
+        item = await owner_drafts.get(self.db, 123, 10)
+        self.assertEqual(item['stage'], 'draft_ready')
+        self.assertNotIn('image_error', item)
+        self.assertNotIn('image_error_at', item)
+        self.assertNotIn('image_description', item)
+        self.assertNotIn('image_analysis', item)
+        self.assertNotIn('image_kind', item)
+        self.assertNotIn('pending_image_b64', item)
+        self.assertNotIn('pending_image_regions', item)
+
 
 if __name__ == '__main__': unittest.main()

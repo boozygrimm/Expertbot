@@ -2,6 +2,7 @@ import { CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, RAID_REGIONS, classLevelOf, isCla
 import { langLocale, tData, tx } from './i18n.js';
 import { profileStorage } from './profile_visuals.js';
 import { S, el, syncClassAchievements } from './state_storage.js';
+import { runScore } from './board_combat.js';
 import { queueCapsuleReveal, setStoryEvent, maybeShowCapsuleReveal } from './story_lore.js';
 
 export const COSMETICS_STORAGE_KEY = 'raid:cosmetics:v1';
@@ -917,7 +918,10 @@ export function claimAdventDay(dayNum) {
 export function onDailyRunFinished(runState) {
   const contract = runState?.dailyContract;
   if (!contract) return null;
-  const score = Math.max(0, Math.trunc(Number(runState.score) || 0));
+  // The run may be closing before S.score was refreshed with the final
+  // runScore() (notably on a Daily Sprint win). Use the live score so a
+  // victory never records a halved result.
+  const score = Math.max(0, Math.trunc(Number(runState?.score) || 0), Math.trunc(runScore()));
   const turn = Math.max(1, Math.trunc(Number(runState.turn) || 1));
   const kills = Math.max(0, Math.trunc(Number(runState.skullsKilled) || 0));
   const won = Boolean(runState.won);

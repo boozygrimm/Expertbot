@@ -462,7 +462,7 @@ async def process_new(db, owner_id: int, draft_id: int, fetch, draft, fetch_imag
     except ValueError:
         # /news_source currently starts a text-only draft; do not retain an
         # image-derived description without the corresponding review image.
-        for field in ('image_description', 'image_analysis', 'image_kind', 'image_error'):
+        for field in ('image_description', 'image_analysis', 'image_kind', 'image_error', 'image_error_at'):
             additions.pop(field, None)
         await db.news_owner_drafts.update_one({'_id': key, 'stage': 'fetching'},
                                                {'$set': dict(additions, stage='needs_source')})
@@ -490,15 +490,29 @@ async def provide_source(db, owner_id: int, draft_id: int, text: str, draft) -> 
     if not item or item.get('stage') not in ('needs_source', 'editor_failed'):
         return 'not_waiting'
     stage = item['stage']
+    media = item.get('script') or {}
+    image_b64 = media.get('image_b64') or item.get('pending_image_b64')
+    regions = media.get('image_regions') or item.get('pending_image_regions')
+    unset_fields: dict[str, str] = {'editor_error': '', 'source_error': ''}
+    if not image_b64:
+        item = {k: v for k, v in item.items() if k not in ('image_description', 'image_analysis', 'image_kind')}
+        unset_fields.update({
+            'pending_image_b64': '',
+            'pending_image_regions': '',
+            'image_description': '',
+            'image_analysis': '',
+            'image_kind': '',
+            'image_error': '',
+            'image_error_at': '',
+        })
     item = item | {'text': text.strip()}
     story_editor.prompt_for(item)
     changed = await db.news_owner_drafts.update_one({'_id': key, 'owner_id': owner_id, 'stage': stage},
                                                      {'$set': {'text': text.strip(), 'stage': 'editing'},
-                                                      '$unset': {'editor_error': '', 'source_error': '',
-                                                                 'pending_image_b64': '', 'pending_image_regions': ''}})
+                                                      '$unset': unset_fields})
     if not changed.modified_count:
         return 'changed'
-    return await _finish_editing(db, item, draft)
+    return await _finish_editing(db, item, draft, image_b64, regions)
 
 
 async def retry(db, owner_id: int, draft_id: int, draft) -> str:

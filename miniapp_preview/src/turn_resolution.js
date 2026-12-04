@@ -3,7 +3,7 @@
 import { CELL_COUNT, COLS, MORTAL_BY_RACE, RETUNE_DRAFT, clsRace, hasPerk, updateEquipmentStats } from './config_data.js';
 import { tx } from './i18n.js';
 import { HISTORY_OPEN, RUN_ID, S, addPretzelStats, el, isEdgeSlot, ownsRunSlot, queueAchievement, randInt, saveRun, set_AFTER_ARRIVALS, set_CHAIN_REFILL, set_SCHEDULED_STEP } from './state_storage.js';
-import { COMBAT_SWORD_HINT_RUN_ID, LAST_BURST_END, baseDamage, chainPreview, clearChain, compactBoardAndRefill, effectiveChain, hasCls, hasMortalEnemy, interiorCells, isEarlyGame, isPhylacteryCell, orbIdentity, orbReducedMotion, placeNewTiles, renderBoard, renderChainLine, renderChainTip, renderSelection, revealDeferredModalNow, set_COMBAT_SWORD_HINT_RUN_ID, set_DEFER_MODAL_REVEAL } from './board_combat.js';
+import { COMBAT_SWORD_HINT_RUN_ID, LAST_BURST_END, baseDamage, chainPreview, clearChain, compactBoardAndRefill, effectiveChain, hasCls, hasMortalEnemy, interiorCells, isEarlyGame, isPhylacteryCell, orbIdentity, orbReducedMotion, placeNewTiles, renderBoard, renderChainLine, renderChainTip, renderSelection, revealDeferredModalNow, runScore, set_COMBAT_SWORD_HINT_RUN_ID, set_DEFER_MODAL_REVEAL } from './board_combat.js';
 import { columnSlots, continueAfterRewards, flash, flashOn, floatOn, heal, hitSkullAt, log, markExistingSkullsOld, matchCell, renderHUD, resetCollectionCounts, rotateTurnFlags, scheduleRunStep, swordWeight, withResourceBatch } from './skills_flow.js';
 import { applyChainEffects, audioCoinChain, audioEnemy, audioPotionChain, audioShieldChain, audioSwordChain, checkDamageHaptic, isChainUppercut, primaryChainDamage } from './media_haptics.js';
 import { applySpecialAbilities, claimOrnament, claimTrophy, enemyGetAttack, fadeScrollLeechLabel, frozenSkull, gameOver, oldSkull, openModal } from './modals_garage.js';
@@ -323,6 +323,9 @@ export function endEnemyTurn() {
       queueAchievement(67); queueAchievement(76);
       S.won = true; S.over = true; S.resolving = false; S.actionCommitted = false;
       S.arrivals = []; S.rewardMenus = []; set_AFTER_ARRIVALS(null); set_SCHEDULED_STEP(null);
+      // Commit the final score (including the win bonus) before the game-over
+      // card reads it, so the Daily Sprint result is not halved by stale state.
+      S.score = runScore();
       saveRun();
       openModal('gameover');
     }

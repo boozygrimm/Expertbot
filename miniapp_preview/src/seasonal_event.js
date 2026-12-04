@@ -1312,7 +1312,9 @@ export function onSeasonalSpecialKill({ region = 'earth', isBoss = false, rng = 
     droppedCookie = true;
   }
 
-  writeSeasonalState(st);
+  // Only real milestones (new ornament / gear / cookie) trigger a cloud sync;
+  // plain progress kills persist without queueing another sync burst.
+  writeSeasonalState(st, { sync: Boolean(droppedOrnament || droppedGear || droppedCookie) });
   if (droppedOrnament) {
     const name = dict.ornaments[droppedOrnament.id] || droppedOrnament.id;
     showSeasonalCombatToast(fmt(dict.toastOrnament, { name, count: ev.items.length }));
@@ -1333,10 +1335,22 @@ export function onSeasonalChainResolved(chainLen) {
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
   if (ev.stage !== 'active') return false;
+  // Per-chain thrash guard: a chain that only adds plain stat counters must
+  // not rewrite storage, repaint the Garage DOM or trigger a cloud sync on
+  // every resolution. Milestones (new garland zone lit, new max chain,
+  // 5+ chains) are the only events worth persisting mid-combat; the final
+  // run-end sync is driven elsewhere.
   const beforeLit = new Set(HANGAR_GARLAND_ZONES.filter(z => z.check(ev)).map(z => z.id));
+  const beforeMaxChain = ev.stats.maxChain || 0;
+  const beforeChains5 = ev.stats.chains5Plus || 0;
   ev.stats.tilesCleared = (ev.stats.tilesCleared || 0) + len;
   if (len >= 5) ev.stats.chains5Plus = (ev.stats.chains5Plus || 0) + 1;
-  if (len > (ev.stats.maxChain || 0)) ev.stats.maxChain = len;
+  if (len > beforeMaxChain) ev.stats.maxChain = len;
+  const newChains5 = len >= 5 && ev.stats.chains5Plus > beforeChains5;
+  const newMax = len > beforeMaxChain;
+  const newGarland = HANGAR_GARLAND_ZONES.some(z => z.check(ev) && !beforeLit.has(z.id));
+  const milestone = newChains5 || newMax || newGarland;
+  if (!milestone) return true;
   writeSeasonalState(st);
   notifyNewlyLitGarlands(beforeLit, ev);
   return true;

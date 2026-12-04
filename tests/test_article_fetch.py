@@ -78,5 +78,19 @@ class ArticleFetchTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('LogoNoise', body)
         self.assertNotIn('Copy link', body)
 
+    def test_nested_paragraph_closes_open_paragraph(self):
+        # A nested <p> (common in sloppy article markup) must close the open
+        # paragraph instead of merging both into one run of text.
+        html = ('<html><head><title>Nested</title></head><body><article>'
+                '<p>Первое предложение достаточно длинное, чтобы стать абзацем.'
+                '<p>Второе предложение тоже достаточно длинное, чтобы быть абзацем.'
+                '</article></body></html>').encode()
+        title, body = article.extract_article(html)
+        self.assertEqual(title, 'Nested')
+        self.assertIn('Первое предложение достаточно длинное, чтобы стать абзацем.', body)
+        self.assertIn('Второе предложение тоже достаточно длинное, чтобы быть абзацем.', body)
+        # The two runs must stay separate paragraphs, not one merged block.
+        self.assertNotIn('абзацем.Второе', body)
+
 
 if __name__ == '__main__': unittest.main()

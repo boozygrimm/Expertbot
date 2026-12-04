@@ -2,7 +2,7 @@
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { connectLocalProfile, isAndroidApp, isMobileWebView, profileStorage } from './profile_visuals.js';
 import { isEn, localizedItemName, localizedSlotName, tData, tx } from './i18n.js';
-import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, RUN_REGION, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, equipmentGlowTier, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, pilotArtPath, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass } from './config_data.js';
+import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, RUN_REGION, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, equipmentGlowTier, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, pilotArtPath, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, set_RUN_REGION, syncRaidModeUi, unlockClass } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, saveSlotForState, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
 import { buildGameoverBeerCard, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, flushActiveRunOnExit, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, openBeerChallengesTab, refreshAndroidAccountUi, refreshCloudOnForeground, renderGarageBeerNotice, scheduleCloudProfileSync, setAndroidCloudHelpOpen } from './cloud_api.js';
 import { DEFER_MODAL_REVEAL, MODAL_REVEAL_AT, MODAL_REVEAL_TIMER, ORB_VIEWS, TROPHY_IMAGE, baseDamage, clearChain, compactBoardAndRefill, createNewTile, effectiveChain, emitCursorTrailTileBurst, endCursorTrail, ensureChainable, hasLegalChain, isPhylacteryCell, makeSkull, nowMs, orbReducedMotion, pushCursorTrailPoint, renderBoard, scheduleDeferredModalReveal, set_MODAL_REVEAL_TIMER, set_PENDING_MODAL_OPEN_AUDIO, shuffle, sweepStaleOrbAnimations, tileSymbol, tryExtendChain } from './board_combat.js';
@@ -100,6 +100,10 @@ export function openModal(kind, restoredChoices = null) {
   closeStatsInfo({ restoreFocus: false });
   closeGameSettings(false);
   closeRetune(false);
+  // Collision guard: a run modal (level / gold / armor / gameover …) must not
+  // stack on top of the seasonal tree or advent calendar modal.
+  closeSeasonalModal();
+  closeAdventModal();
   const runId = RUN_ID;
   S.pendingModal = kind;
   if (kind === 'level' && !restoredChoices) S.levelDraft = [];
@@ -482,7 +486,9 @@ export function saveTrophyRemaining() {
 }
 export function advanceTrophyAt(slot) {
   let created = false;
-  if (S.difficulty === 0) return;
+  // Daily / Beer contracts use a pinned mech and pinned board loot; they never
+  // drop trophies (they would grant progress for a mech that is not saved).
+  if (S.difficulty === 0 || S.dailyContract || S.beerChallenge) return;
   if (S.mode !== 'sprint' || randInt(0, 100, 0) < 50) S.trophyRemaining--;
   if (S.trophyRemaining < 1) {
     if (S.trophiesGenerated < MAX_TROPHIES_PER_RUN && trophyEligible()) {
@@ -506,13 +512,15 @@ export function advanceTrophyAt(slot) {
 }
 export function computeTrophyOutcome() {
   const id = S.classId, level = classLevelOf(id);
-  if (id !== 'adventurer' && level < 10 && randInt(0, 1, 5) !== 0) return levelOutcome(id, level);
+  // Rented mechs in Daily / Beer runs never carry a saved level (level 0).
+  // Only level up the current mech when it actually has a level between 1 and 9.
+  if (id !== 'adventurer' && level >= 1 && level < 10 && randInt(0, 1, 5) !== 0) return levelOutcome(id, level);
   const locked = CLASSES.filter(cls => !isClassUnlocked(cls.id)).sort((a, b) => a.native - b.native);
   if (locked.length) {
     const cls = locked[randInt(0, locked.length - 1, 5)];
     return { kind: 'unlock', clsId: cls.id, text: tx('✨ Мех «{name}» разблокирован! (ур. 1)', 'trophyUnlockText', { name: cls.name }) };
   }
-  if (level < 10) return levelOutcome(id, level);
+  if (level >= 1 && level < 10) return levelOutcome(id, level);
   // Never level a different, already unlocked class as a fallback.
   return { kind: 'none', clsId: null, text: tx('🏆 Трофей собран; текущий мех уже на уровне 10.', 'trophyMaxText') };
 }
@@ -2613,6 +2621,12 @@ export function showClassPicker() {
   closeClassEditor(false); pickerAffinities.clear(); renderClassPicker(); pickerOpen = true;
   renderPickerResumeBar();
   syncRaidModeUi(readSavedRaidMode(), false);
+  // Daily / Beer runs pin a run-scoped region. Returning to the Garage with
+  // no active run must drop the pin and restore the persistent next-run
+  // region on the shell — but a paused run keeps its pinned RUN_REGION, so
+  // the shell must keep showing the run's location.
+  if (!S || S.over) set_RUN_REGION(null);
+  applyRaidRegion(S && !S.over && RUN_REGION ? RUN_REGION : RAID_REGION);
   picker.classList.add('show');
   const card = el('picker-card'); if (card) card.scrollTop = 0;
   syncIntroMusic();

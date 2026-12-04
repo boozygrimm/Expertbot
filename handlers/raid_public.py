@@ -36,6 +36,7 @@ RAID_MANIFEST_PATH = Path(__file__).resolve().parent.parent / 'raid-manifest.jso
 RAID_BUNDLE_PATH = Path(__file__).resolve().parent.parent / 'lunapark-raid-magitech.html'
 RAID_BUILD_RE = re.compile(r'id="updates-build">Сборка\s+([0-9a-f]{8,16})<')
 RAID_TOP_CB_PREFIX = 'raid_top:'
+RAID_LAUNCH_CB = 'raid_launch'
 RAID_LANG_CB_PREFIX = 'raid_lang:'
 RAID_APK_OK_CB_PREFIX = 'raid_apk_ok:'
 RAID_APK_NO_CB_PREFIX = 'raid_apk_no:'
@@ -94,11 +95,17 @@ async def get_user_raid_lang(user_id: int | None) -> str | None:
     settings_col = getattr(db, 'settings', None)
     if settings_col is None:
         return None
+    uid = int(user_id)
     try:
         doc = await asyncio.wait_for(
-            settings_col.find_one({'setting': 'raid_lang', 'user_id': int(user_id)}),
+            settings_col.find_one({'setting': 'raid_lang', 'chat_id': uid}),
             timeout=1.5,
         )
+        if not isinstance(doc, dict):
+            doc = await asyncio.wait_for(
+                settings_col.find_one({'setting': 'raid_lang', 'user_id': uid}),
+                timeout=1.5,
+            )
     except Exception as exc:
         logger.debug('Не удалось прочитать язык RAID из БД: %s', type(exc).__name__)
         return None
@@ -113,11 +120,12 @@ async def set_user_raid_lang(user_id: int | None, lang: str) -> str:
     settings_col = getattr(db, 'settings', None)
     if settings_col is None:
         return norm
+    uid = int(user_id)
     try:
         await asyncio.wait_for(
             settings_col.update_one(
-                {'setting': 'raid_lang', 'user_id': int(user_id)},
-                {'$set': {'value': norm}},
+                {'setting': 'raid_lang', 'chat_id': uid},
+                {'$set': {'user_id': uid, 'value': norm}},
                 upsert=True,
             ),
             timeout=1.5,
@@ -230,13 +238,28 @@ async def _fetch_apk_info_via_redirect(repo: str) -> dict | None:
             release_url = f'https://github.com/{repo}/releases/tag/{tag}'
             size = 0
             try:
-                async with session.head(download_url, allow_redirects=True) as head_resp:
-                    if head_resp.status == 404:
+                async with session.get(
+                    download_url,
+                    headers={'Range': 'bytes=0-0'},
+                    allow_redirects=True,
+                ) as probe_resp:
+                    if probe_resp.status == 404:
                         logger.warning('Expected APK asset not found at %s (HTTP 404)', download_url)
                         return None
-                    size = int(head_resp.headers.get('Content-Length') or 0)
+                    if probe_resp.status == 206:
+                        content_range = str(probe_resp.headers.get('Content-Range') or '')
+                        if '/' in content_range:
+                            total_str = content_range.rsplit('/', 1)[-1].strip()
+                            if total_str.isdigit():
+                                parsed_size = int(total_str)
+                                if parsed_size >= 65536:
+                                    size = parsed_size
+                    elif probe_resp.status == 200:
+                        parsed_size = int(probe_resp.headers.get('Content-Length') or 0)
+                        if parsed_size >= 65536:
+                            size = parsed_size
             except Exception as head_exc:
-                logger.debug('HEAD check for APK asset skipped: %s', type(head_exc).__name__)
+                logger.debug('Range probe for APK asset skipped: %s', type(head_exc).__name__)
             return {
                 'tag': tag,
                 'version': version,
@@ -341,9 +364,14 @@ async def _get_cached_apk_entry(tag: str) -> dict | None:
         return None
     try:
         doc = await asyncio.wait_for(
-            settings_col.find_one({'setting': 'raid_apk_file_id', 'tag': tag}),
+            settings_col.find_one({'setting': f'raid_apk_file_id:{tag}', 'chat_id': 0}),
             timeout=1.5,
         )
+        if not isinstance(doc, dict):
+            doc = await asyncio.wait_for(
+                settings_col.find_one({'setting': 'raid_apk_file_id', 'tag': tag}),
+                timeout=1.5,
+            )
     except Exception as exc:
         logger.debug('Не удалось прочитать кэш APK file_id: %s', type(exc).__name__)
         return None
@@ -364,8 +392,8 @@ async def _set_cached_apk_file_id(tag: str, file_id: str, filename: str, size: i
     try:
         await asyncio.wait_for(
             settings_col.update_one(
-                {'setting': 'raid_apk_file_id', 'tag': tag},
-                {'$set': {'file_id': file_id, 'filename': filename, 'size': int(size or 0)}},
+                {'setting': f'raid_apk_file_id:{tag}', 'chat_id': 0},
+                {'$set': {'tag': tag, 'file_id': file_id, 'filename': filename, 'size': int(size or 0)}},
                 upsert=True,
             ),
             timeout=1.5,
@@ -409,12 +437,12 @@ def _close_button(lang: str = 'ru') -> InlineKeyboardButton:
     )
 
 
-def _apk_release_keyboard(release_url: str, lang: str = 'ru') -> InlineKeyboardMarkup:
+def _apk_release_keyboard(release_url: str, lang: str = 'ru', *, show_close: bool = True) -> InlineKeyboardMarkup:
     label = '🌐 GitHub Release Page' if lang == 'en' else '🌐 Страница релиза на GitHub'
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=label, url=release_url or raid_apk_releases_url())],
-        [_close_button(lang)],
-    ])
+    rows = [[InlineKeyboardButton(text=label, url=release_url or raid_apk_releases_url())]]
+    if show_close:
+        rows.append([_close_button(lang)])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def _apk_fallback_text(lang: str = 'ru') -> str:
@@ -451,7 +479,7 @@ def _private_launch_text(lang: str = 'ru') -> str:
         )
     return (
         '⚔️ <b>RAID: Магия стали</b> <i>(открытая бета)</i>\n\n'
-        'Тактический рогалик-головоломка: 10 мехов, 35 модулей, 77 достижений '
+        'Тактический рогалик-головоломка: 10 мехов, 42 модуля, 77 достижений '
         'и общий рейтинг игроков.\n'
         'Игра сейчас в открытой бете — весь твой прогресс, открытые мехи, '
         'достижения и рекорды автоматически сохраняются в облаке.\n\n'
@@ -477,7 +505,7 @@ def _private_launch_keyboard(url: str, lang: str = 'ru') -> InlineKeyboardMarkup
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=play_label, web_app=WebAppInfo(url=url))],
         [InlineKeyboardButton(text=apk_label, callback_data=RAID_APK_DOWNLOAD_CB)],
-        [InlineKeyboardButton(text=top_label, callback_data=f'{RAID_TOP_CB_PREFIX}1')],
+        [InlineKeyboardButton(text=top_label, callback_data=f'{RAID_TOP_CB_PREFIX}L1')],
         lang_row,
         [_close_button(lang)],
     ])
@@ -494,23 +522,39 @@ def _group_launch_keyboard(bot_username: str | None) -> InlineKeyboardMarkup:
         ])
     rows.append([
         InlineKeyboardButton(text='📱 Скачать Android APK', callback_data=RAID_APK_DOWNLOAD_CB),
-        InlineKeyboardButton(text='🏆 Общий топ', callback_data=f'{RAID_TOP_CB_PREFIX}1'),
+        InlineKeyboardButton(text='🏆 Общий топ', callback_data=f'{RAID_TOP_CB_PREFIX}G1'),
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _leaderboard_keyboard(active_category: int, lang: str = 'ru') -> InlineKeyboardMarkup:
+def _leaderboard_keyboard(
+    active_category: int,
+    lang: str = 'ru',
+    *,
+    show_back: bool = False,
+    show_close: bool = True,
+) -> InlineKeyboardMarkup:
     meta = CATEGORY_META_EN if lang == 'en' else CATEGORY_META
+    cat_prefix = f'{RAID_TOP_CB_PREFIX}L' if show_back else RAID_TOP_CB_PREFIX
     row1 = []
     row2 = []
     for cid, short_label, _ in meta:
         label = f'• {short_label} •' if cid == active_category else short_label
-        btn = InlineKeyboardButton(text=label, callback_data=f'{RAID_TOP_CB_PREFIX}{cid}')
+        btn = InlineKeyboardButton(text=label, callback_data=f'{cat_prefix}{cid}')
         if cid < 3:
             row1.append(btn)
         else:
             row2.append(btn)
-    return InlineKeyboardMarkup(inline_keyboard=[row1, row2, [_close_button(lang)]])
+    rows = [row1, row2]
+    bottom_row: list[InlineKeyboardButton] = []
+    if show_back:
+        back_label = '⬅️ Back to game' if lang == 'en' else '⬅️ К запуску'
+        bottom_row.append(InlineKeyboardButton(text=back_label, callback_data=RAID_LAUNCH_CB))
+    if show_close:
+        bottom_row.append(_close_button(lang))
+    if bottom_row:
+        rows.append(bottom_row)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def format_leaderboard_html(board: dict, lang: str = 'ru') -> str:
@@ -847,7 +891,10 @@ async def cmd_raid_top(message: Message) -> None:
         category = alias_map.get(arg, 1)
 
     tg_id = message.from_user.id if message.from_user else None
-    lang = (await get_user_raid_lang(tg_id)) or 'ru'
+    chat_type = getattr(getattr(message, 'chat', None), 'type', 'private')
+    is_group = chat_type in ('group', 'supergroup')
+    tg_id = None if is_group else (message.from_user.id if message.from_user else None)
+    lang = 'ru' if is_group else ((await get_user_raid_lang(tg_id)) or 'ru')
     try:
         board = await fetch_leaderboard_data(db, category, limit=10, tg_id=tg_id)
     except Exception:
@@ -863,17 +910,24 @@ async def cmd_raid_top(message: Message) -> None:
     await message.answer(
         format_leaderboard_html(board, lang=lang),
         parse_mode='HTML',
-        reply_markup=_leaderboard_keyboard(category, lang=lang),
+        reply_markup=_leaderboard_keyboard(category, lang=lang, show_close=not is_group),
     )
 
 
 @router.callback_query(F.data == RAID_CLOSE_CB)
 async def cb_raid_close(callback: CallbackQuery) -> None:
+    msg = callback.message
+    chat_type = getattr(getattr(msg, 'chat', None), 'type', 'private') if msg is not None else 'private'
+    if chat_type in ('group', 'supergroup'):
+        try:
+            await callback.answer('В общем чате закрытие отключено', show_alert=False)
+        except Exception:
+            pass
+        return
     try:
         await callback.answer()
     except Exception:
         pass
-    msg = callback.message
     if msg is None:
         return
     try:
@@ -883,6 +937,22 @@ async def cb_raid_close(callback: CallbackQuery) -> None:
             await msg.edit_reply_markup(reply_markup=None)
         except Exception:
             pass
+
+
+@router.callback_query(F.data == RAID_LAUNCH_CB)
+async def cb_raid_back_to_launch(callback: CallbackQuery) -> None:
+    user_id = callback.from_user.id if callback.from_user else None
+    saved_lang = await get_user_raid_lang(user_id)
+    display_lang = saved_lang or 'ru'
+    text = _private_launch_text(display_lang)
+    markup = _private_launch_keyboard(raid_public_launch_url(lang=saved_lang), lang=display_lang)
+    if callback.message is not None:
+        try:
+            await callback.message.edit_text(text, parse_mode='HTML', reply_markup=markup)
+        except TelegramBadRequest as exc:
+            if 'message is not modified' not in str(exc).lower():
+                await callback.message.answer(text, parse_mode='HTML', reply_markup=markup)
+    await callback.answer()
 
 
 @router.callback_query(F.data == RAID_APK_DOWNLOAD_CB)
@@ -904,16 +974,19 @@ async def cb_raid_apk_download(callback: CallbackQuery) -> None:
     except Exception:
         pass
 
+    chat_type = getattr(getattr(msg, 'chat', None), 'type', 'private')
+    is_group = chat_type in ('group', 'supergroup')
+
     info = await fetch_latest_android_apk_info()
     if not info:
         await msg.answer(
             _apk_fallback_text(lang),
             parse_mode='HTML',
-            reply_markup=_apk_release_keyboard(raid_apk_releases_url(), lang=lang),
+            reply_markup=_apk_release_keyboard(raid_apk_releases_url(), lang=lang, show_close=not is_group),
         )
         return
 
-    markup = _apk_release_keyboard(info['release_url'], lang=lang)
+    markup = _apk_release_keyboard(info['release_url'], lang=lang, show_close=not is_group)
 
     # Fast path: send instantaneously using cached Telegram file_id for this release tag.
     cached = await _get_cached_apk_entry(info['tag'])
@@ -995,14 +1068,22 @@ async def cb_raid_apk_download(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data.startswith(RAID_TOP_CB_PREFIX))
 async def cb_raid_top(callback: CallbackQuery) -> None:
-    raw_cat = (callback.data or '')[len(RAID_TOP_CB_PREFIX):]
+    raw_cat = (callback.data or '')[len(RAID_TOP_CB_PREFIX):].strip()
+    from_launch = raw_cat.startswith('L')
+    from_group_launch = raw_cat.startswith('G')
+    if from_launch or from_group_launch:
+        raw_cat = raw_cat[1:]
     try:
         category = max(0, min(5, int(raw_cat)))
     except ValueError:
         category = 1
 
-    tg_id = callback.from_user.id if callback.from_user else None
-    lang = (await get_user_raid_lang(tg_id)) or 'ru'
+    msg = callback.message
+    chat_type = getattr(getattr(msg, 'chat', None), 'type', 'private') if msg is not None else 'private'
+    is_group = chat_type in ('group', 'supergroup') or from_group_launch
+
+    tg_id = None if is_group else (callback.from_user.id if callback.from_user else None)
+    lang = 'ru' if is_group else ((await get_user_raid_lang(tg_id)) or 'ru')
     try:
         board = await fetch_leaderboard_data(db, category, limit=10, tg_id=tg_id)
     except Exception:
@@ -1016,11 +1097,19 @@ async def cb_raid_top(callback: CallbackQuery) -> None:
         return
 
     text = format_leaderboard_html(board, lang=lang)
-    markup = _leaderboard_keyboard(category, lang=lang)
-    if callback.message is not None:
-        try:
-            await callback.message.edit_text(text, parse_mode='HTML', reply_markup=markup)
-        except TelegramBadRequest as exc:
-            if 'message is not modified' not in str(exc).lower():
-                await callback.message.answer(text, parse_mode='HTML', reply_markup=markup)
+    markup = _leaderboard_keyboard(
+        category,
+        lang=lang,
+        show_back=(from_launch and not is_group),
+        show_close=not is_group,
+    )
+    if msg is not None:
+        if from_group_launch:
+            await msg.answer(text, parse_mode='HTML', reply_markup=markup)
+        else:
+            try:
+                await msg.edit_text(text, parse_mode='HTML', reply_markup=markup)
+            except TelegramBadRequest as exc:
+                if 'message is not modified' not in str(exc).lower():
+                    await msg.answer(text, parse_mode='HTML', reply_markup=markup)
     await callback.answer()

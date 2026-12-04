@@ -11,7 +11,7 @@ import { damageHero, endEnemyTurn, enemyPhase, pretzelCrossings, pretzelPoints, 
 import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimOrnament, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, handleAndroidBack, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, isStatsInfoOpen, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, refreshStatsInfoModal, renderClassPicker, renderEquipChoices, renderLevelChoices, renderUpgradeChoices, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
 import { getStoryStateSnapshot, initStoryLore, openStoryIntro, openStoryJournal, refreshStoryUiForLanguage, renderGarageComms, scheduleStoryIntro, showCapsuleReveal, suppressAutoStoryIntro } from './story_lore.js';
-import { COSMETIC_TRAILS, claimAdventDay, closeAdventModal, equipCosmetic, getDailyContract, getEquippedTrailConfig, initAdventCosmetics, openAdventModal, readAdventState, readCosmeticsState, refreshAdventUiForLanguage, registerAdventHooks, syncAdventWinterMusicButton, syncGarageSnow, unlockCosmeticId } from './advent_cosmetics.js';
+import { COSMETIC_TRAILS, applyCosmeticsToDom, claimAdventDay, closeAdventModal, equipCosmetic, getDailyContract, getEquippedTrailConfig, initAdventCosmetics, openAdventModal, readAdventState, readCosmeticsState, refreshAdventUiForLanguage, registerAdventHooks, syncAdventWinterMusicButton, syncGarageSnow, unlockCosmeticId, updateAdventGarageBadge } from './advent_cosmetics.js';
 import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_ORNAMENTS, applyFestiveGearToDom, areFortunesAvailable, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getFestiveGearQuote, getGarlandZoneStatus, getMissingFestiveGear, getUnlockedSeasonalClassIds, hasMechCardGarland, hasPilotSantaHat, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, rollSeasonalBoardOrnamentDrop, setKeepTreeInGarage, setShowFestiveGear, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
@@ -591,6 +591,16 @@ export function init() {
     // tab's baseline and then overwrite it with our old terminal checkpoint.
     if (S) { if (!ownsRunSlot()) closeRetune(false); }
     else { readRunSlot(); if (pickerOpen && !classEditor) showClassPicker(); }
+  });
+  // A profile switch (cloud link with guest merge, or reset) may change the
+  // cosmetics / advent / seasonal / beer / story state; re-apply their DOM.
+  document.addEventListener?.('raid:profile-switched', () => {
+    try { applyCosmeticsToDom(); } catch (e) {}
+    try { updateAdventGarageBadge(); } catch (e) {}
+    try { syncGarageSnow(); } catch (e) {}
+    try { applyBeerRewardFrame(); } catch (e) {}
+    try { refreshSeasonalUiForLanguage(); } catch (e) {}
+    try { refreshStoryUiForLanguage(); } catch (e) {}
   });
   el('picker-history')?.addEventListener('click', openRunRecords);
   el('menu-history')?.addEventListener('click', openRunRecords);

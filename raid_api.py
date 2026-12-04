@@ -454,6 +454,17 @@ async def poll_apk_auth_nonce(
     display_name = _clean_text(doc.get('display_name'), 48) or f'Пилот #{tg_id}'
     username = _clean_text(doc.get('username'), 32).lstrip('@')
     device_label = _clean_text(doc.get('device_label'), 64) or 'Android'
+    has_custom_name = False
+    if getattr(db_inst, 'raid_profiles', None) is not None:
+        try:
+            prof = await db_inst.raid_profiles.find_one({'_id': tg_id})
+            if isinstance(prof, dict) and prof.get('custom_name'):
+                custom_dn = _clean_text(prof.get('display_name'), 48)
+                if custom_dn:
+                    display_name = custom_dn
+                    has_custom_name = True
+        except Exception:
+            pass
 
     raw_token = APK_TOKEN_PREFIX + secrets.token_urlsafe(32)
     token_hash = _sha256_hex(raw_token)
@@ -469,16 +480,20 @@ async def poll_apk_auth_nonce(
         'expires_at': session_expires,
     })
 
+    user_payload: dict[str, Any] = {
+        'tg_id': tg_id,
+        'display_name': display_name,
+        'username': username,
+    }
+    if has_custom_name:
+        user_payload['custom_name'] = True
+
     return {
         'ok': True,
         'status': 'approved',
         'token': raw_token,
         'expires_in': APK_SESSION_TTL_SECONDS,
-        'user': {
-            'tg_id': tg_id,
-            'display_name': display_name,
-            'username': username,
-        },
+        'user': user_payload,
     }, 200
 
 
@@ -669,6 +684,40 @@ async def merge_guest_into_user(
     if not guest or guest['tg_id'] >= 0:
         return {'ok': False, 'error': 'invalid_guest_token'}
     guest_id = guest['tg_id']
+    effective_name = target_user['display_name']
+    effective_user = dict(target_user)
+
+    profiles_coll = getattr(db_inst, 'raid_profiles', None)
+    if profiles_coll is not None:
+        guest_prof = await profiles_coll.find_one({'_id': guest_id})
+        target_prof = await profiles_coll.find_one({'_id': target_id})
+        target_has_custom = bool(isinstance(target_prof, dict) and target_prof.get('custom_name') and _clean_text(target_prof.get('display_name'), 48))
+        guest_custom_name = (
+            _clean_text(guest_prof.get('display_name'), 48)
+            if isinstance(guest_prof, dict) and guest_prof.get('custom_name')
+            else ''
+        )
+        if target_has_custom:
+            effective_name = _clean_text(target_prof.get('display_name'), 48)
+            effective_user['display_name'] = effective_name
+        elif guest_custom_name:
+            effective_name = guest_custom_name
+            effective_user['display_name'] = effective_name
+            if getattr(db_inst, 'raid_app_sessions', None) is not None:
+                await db_inst.raid_app_sessions.update_many(
+                    {'tg_id': target_id},
+                    {'$set': {'display_name': effective_name}},
+                )
+        if isinstance(guest_prof, dict):
+            base_prev = dict(target_prof) if isinstance(target_prof, dict) else {}
+            if not target_has_custom and guest_custom_name:
+                base_prev['display_name'] = guest_custom_name
+                base_prev['custom_name'] = True
+            merged_prof = merge_raid_profile(base_prev or None, guest_prof, effective_user)
+            if not target_has_custom and guest_custom_name:
+                merged_prof['display_name'] = guest_custom_name
+                merged_prof['custom_name'] = True
+            await profiles_coll.replace_one({'_id': target_id}, merged_prof, upsert=True)
 
     merged_runs = 0
     if getattr(db_inst, 'raid_runs', None) is not None:
@@ -681,7 +730,7 @@ async def merge_guest_into_user(
             if not exists:
                 cloned = {k: v for k, v in row.items() if k != '_id'}
                 cloned['tg_id'] = target_id
-                cloned['display_name'] = target_user['display_name']
+                cloned['display_name'] = effective_name
                 cloned['username'] = target_user['username']
                 try:
                     await db_inst.raid_runs.insert_one(cloned)
@@ -702,7 +751,7 @@ async def merge_guest_into_user(
             if not existing or int(row.get('score', 0)) > int(existing.get('score', 0)):
                 cloned = {k: v for k, v in row.items() if k != '_id'}
                 cloned['tg_id'] = target_id
-                cloned['display_name'] = target_user['display_name']
+                cloned['display_name'] = effective_name
                 cloned['username'] = target_user['username']
                 if existing:
                     await daily_coll.replace_one({'_id': existing['_id']}, cloned)
@@ -728,19 +777,34 @@ async def merge_guest_into_user(
             if not exists:
                 cloned = {k: v for k, v in row.items() if k != '_id'}
                 cloned['challenger_tg_id'] = target_id
-                cloned['challenger_name'] = target_user['display_name']
+                cloned['challenger_name'] = effective_name
                 try:
                     await ch_coll.insert_one(cloned)
                 except Exception:
                     pass
         await ch_coll.delete_many({'challenger_tg_id': guest_id})
-        await ch_coll.update_many(
-            {'target_tg_id': guest_id},
-            {'$set': {'target_tg_id': target_id, 'target_name': target_user['display_name']}},
-        )
 
-    if getattr(db_inst, 'raid_profiles', None) is not None:
-        await db_inst.raid_profiles.delete_one({'_id': guest_id})
+        guest_targets = await ch_coll.find({'target_tg_id': guest_id}).to_list(length=200)
+        for row in guest_targets:
+            if row.get('challenger_tg_id') == target_id:
+                continue
+            exists = await ch_coll.find_one({
+                'challenger_tg_id': row.get('challenger_tg_id'),
+                'target_tg_id': target_id,
+                'target_history_id': row.get('target_history_id'),
+            }, {'_id': 1})
+            if not exists:
+                cloned = {k: v for k, v in row.items() if k != '_id'}
+                cloned['target_tg_id'] = target_id
+                cloned['target_name'] = effective_name
+                try:
+                    await ch_coll.insert_one(cloned)
+                except Exception:
+                    pass
+        await ch_coll.delete_many({'target_tg_id': guest_id})
+
+    if profiles_coll is not None:
+        await profiles_coll.delete_one({'_id': guest_id})
     if getattr(db_inst, 'raid_app_sessions', None) is not None:
         await db_inst.raid_app_sessions.delete_many({'tg_id': guest_id})
 
@@ -1156,6 +1220,16 @@ def sanitize_seasonal(raw: Any) -> dict[str, Any]:
             for r in raw_stats['regionsVisited'][:8]:
                 if isinstance(r, str) and r in ('fire', 'air', 'earth', 'water') and r not in regions_visited:
                     regions_visited.append(r)
+        pilot_hats: list[str] = []
+        if isinstance(ev_val.get('pilotHats'), list):
+            for cid in ev_val['pilotHats'][:len(VALID_CLASS_IDS)]:
+                if isinstance(cid, str) and cid in VALID_CLASS_SET and cid not in pilot_hats:
+                    pilot_hats.append(cid)
+        mech_garlands: list[str] = []
+        if isinstance(ev_val.get('mechGarlands'), list):
+            for cid in ev_val['mechGarlands'][:len(VALID_CLASS_IDS)]:
+                if isinstance(cid, str) and cid in VALID_CLASS_SET and cid not in mech_garlands:
+                    mech_garlands.append(cid)
         events_out[ek] = {
             'stage': stage,
             'firstArtifact': first_art,
@@ -1174,6 +1248,9 @@ def sanitize_seasonal(raw: Any) -> dict[str, Any]:
             'starLit': bool(ev_val.get('starLit', False)),
             'surpriseShown': bool(ev_val.get('surpriseShown', False)),
             'keepInGarage': bool(ev_val.get('keepInGarage', True)),
+            'pilotHats': pilot_hats,
+            'mechGarlands': mech_garlands,
+            'showFestiveGear': bool(ev_val.get('showFestiveGear', True)),
         }
 
     raw_fort = raw.get('fortunes') if isinstance(raw.get('fortunes'), dict) else {}
@@ -1238,6 +1315,9 @@ def merge_seasonal(prev_raw: Any, inc_raw: Any, *, prefer_incoming_prefs: bool =
             'starLit': bool(p['starLit'] or c['starLit']),
             'surpriseShown': bool(p['surpriseShown'] or c['surpriseShown']),
             'keepInGarage': c['keepInGarage'] if prefer_incoming_prefs else p['keepInGarage'],
+            'pilotHats': list(dict.fromkeys(p.get('pilotHats', []) + c.get('pilotHats', []))),
+            'mechGarlands': list(dict.fromkeys(p.get('mechGarlands', []) + c.get('mechGarlands', []))),
+            'showFestiveGear': c['showFestiveGear'] if prefer_incoming_prefs else p['showFestiveGear'],
         }
 
     pf, cf = prev['fortunes'], inc['fortunes']
@@ -1250,7 +1330,12 @@ def merge_seasonal(prev_raw: Any, inc_raw: Any, *, prefer_incoming_prefs: bool =
         if isinstance(fid, int) and not isinstance(fid, bool)
     ]
     merged_favs = [fid for fid in dict.fromkeys(fav_candidates) if fid in opened_set][:MAX_FORTUNE_IDS]
-    merged_unopened = cf['unopened'] if prefer_incoming_prefs else max(pf['unopened'], cf['unopened'])
+    newly_opened_by_inc = len(set(cf['openedIds']) - set(pf['openedIds']))
+    merged_unopened = (
+        cf['unopened']
+        if prefer_incoming_prefs
+        else max(cf['unopened'], max(0, pf['unopened'] - newly_opened_by_inc))
+    )
     return {
         'events': merged_events,
         'fortunes': {

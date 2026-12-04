@@ -238,6 +238,50 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
       if (takeGuest) writeRaw(targetPrefix, key, gRaw);
     } catch (e) {}
   }
+
+  // 6. Cosmetics, Advent calendar, Seasonal tree/fortunes, Beer challenge and
+  //    Story lore: carry the guest's unlocked progress into the target account
+  //    so a first-time cloud link does not silently drop it. These are JSON
+  //    blobs (or JSON array sets for story); for a fresh cloud account the
+  //    target has no local copy yet, so the guest copy is adopted wholesale,
+  //    otherwise arrays are unioned and object fields deep-merged (target wins
+  //    on scalar conflicts to preserve authoritative cloud values).
+  const mergeJsonDeep = (g, t) => {
+    if (Array.isArray(g) && Array.isArray(t)) return Array.from(new Set([...g, ...t]));
+    if (g && typeof g === 'object' && !Array.isArray(g) && t && typeof t === 'object' && !Array.isArray(t)) {
+      const out = { ...t };
+      for (const k of Object.keys(g)) {
+        const gv = g[k], tv = t[k];
+        if (tv === undefined) out[k] = gv;
+        else if (Array.isArray(gv) && Array.isArray(tv)) out[k] = Array.from(new Set([...gv, ...tv]));
+        else if (gv && typeof gv === 'object' && tv && typeof tv === 'object') out[k] = mergeJsonDeep(gv, tv);
+      }
+      return out;
+    }
+    return t === undefined ? g : t;
+  };
+  const mergeJsonBlob = (key) => {
+    const gRaw = readRaw(guestPrefix, key);
+    if (!gRaw) return;
+    const tRaw = readRaw(targetPrefix, key);
+    if (!tRaw) { writeRaw(targetPrefix, key, gRaw); return; }
+    try {
+      const mergedRaw = JSON.stringify(mergeJsonDeep(JSON.parse(gRaw), JSON.parse(tRaw)));
+      if (mergedRaw !== tRaw) writeRaw(targetPrefix, key, mergedRaw);
+    } catch (e) {}
+  };
+  for (const key of ['raid:cosmetics:v1', 'raid:advent:v1', 'raid:seasonal', 'raid:beer:v1']) {
+    mergeJsonBlob(key);
+  }
+  // Story lore: union the visited-region / read-chronicle / seen-capsule sets,
+  // and adopt the "intro seen" flag when the target hasn't shown it yet.
+  for (const key of ['raid:storyVisitedRegions', 'raid:storyReadChronicle', 'raid:storySeenCapsules']) {
+    mergeJsonBlob(key);
+  }
+  const introG = readRaw(guestPrefix, 'raid:storyIntroSeen');
+  if (introG && !readRaw(targetPrefix, 'raid:storyIntroSeen')) {
+    writeRaw(targetPrefix, 'raid:storyIntroSeen', introG);
+  }
 }
 
 export function switchAndroidAccount(nextTgId, { mergeGuest = false } = {}) {
@@ -261,6 +305,9 @@ export function switchAndroidAccount(nextTgId, { mergeGuest = false } = {}) {
   readRunHistory();
   if (HISTORY_OPEN) renderRunHistory();
   else if (pickerOpen) showClassPicker();
+  // Let the cosmetics / advent / seasonal / beer / story modules re-apply any
+  // DOM that the merged guest progress (or a profile reset) changed.
+  try { document.dispatchEvent(new CustomEvent('raid:profile-switched', { detail: { merged: Boolean(mergeGuest) } })); } catch (e) {}
   return true;
 }
 
