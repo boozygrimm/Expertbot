@@ -1,12 +1,12 @@
 """MongoDB storage and analytics for user feedback and tester usefulness."""
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 FEEDBACK_COLLECTION = 'user_feedback'
 PROMPTS_COLLECTION = 'user_feedback_prompts'
-COUNTERS_COLLECTION = 'user_feedback_counters'
 
 CATEGORIES: dict[str, tuple[str, str]] = {
     'bug': ('🐛', 'Баг'),
@@ -38,23 +38,21 @@ def _clean_body(value: str | None) -> str:
     return str(value).strip()[:MAX_FEEDBACK_LENGTH]
 
 
-async def _next_feedback_id(database) -> int:
-    """Atomically increment sequential feedback ID (1, 2, 3, ...)."""
-    counters = database[COUNTERS_COLLECTION]
-    doc = await counters.find_one_and_update(
-        {'_id': 'feedback_seq'},
-        {'$inc': {'seq': 1}},
-        upsert=True,
-        return_document=True,
-    )
-    if doc and isinstance(doc.get('seq'), int):
-        return doc['seq']
-    # Fallback for mocks where find_one_and_update returns None on upsert
-    saved = await counters.find_one({'_id': 'feedback_seq'})
-    if saved and isinstance(saved.get('seq'), int):
-        return saved['seq']
-    count = await database[FEEDBACK_COLLECTION].count_documents({})
-    return count + 1
+async def _generate_feedback_code(database) -> str:
+    """Generate a unique, non-sequential feedback code.
+
+    A random URL-safe token replaces the old sequential counter so the code
+    carries no information about how many reviews exist or their order (which
+    a sequential id would leak to any sender who sees it). Collision is
+    practically impossible, but the existence check makes uniqueness explicit.
+    """
+    col = database[FEEDBACK_COLLECTION]
+    for _ in range(8):
+        code = secrets.token_urlsafe(8)
+        if not await col.find_one({'feedback_id': code}, {'_id': 1}):
+            return code
+    # Extremely unlikely fallback: extend entropy rather than reuse a code.
+    return secrets.token_urlsafe(16)
 
 
 async def save_feedback(
@@ -73,7 +71,7 @@ async def save_feedback(
         raise ValueError('Пустой текст отзыва')
 
     now = _now_utc()
-    fid = await _next_feedback_id(database)
+    fid = await _generate_feedback_code(database)
     doc = {
         'feedback_id': fid,
         'user_id': int(user_id),
@@ -97,13 +95,17 @@ async def save_feedback(
     return doc
 
 
-async def set_feedback_useful(database, feedback_id: int, useful: bool) -> dict[str, Any] | None:
+async def set_feedback_useful(database, feedback_id, useful: bool) -> dict[str, Any] | None:
     col = database[FEEDBACK_COLLECTION]
-    await col.update_one(
-        {'feedback_id': int(feedback_id)},
-        {'$set': {'useful': bool(useful)}},
-    )
-    return await col.find_one({'feedback_id': int(feedback_id)})
+    # New feedbacks carry a unique string code; legacy docs keep an int id.
+    # A numeric string may refer to a legacy int id, so match both forms and
+    # keep the owner "useful" toggle working on records created before the switch.
+    if isinstance(feedback_id, str) and feedback_id.isdigit():
+        query = {'feedback_id': {'$in': [feedback_id, int(feedback_id)]}}
+    else:
+        query = {'feedback_id': feedback_id}
+    await col.update_one(query, {'$set': {'useful': bool(useful)}})
+    return await col.find_one(query)
 
 
 async def mark_all_reviewed(database) -> int:
@@ -139,7 +141,7 @@ async def list_feedback(
 ) -> list[dict[str, Any]]:
     col = database[FEEDBACK_COLLECTION]
     query: dict[str, Any] = {'reviewed': {'$ne': True}} if only_unread else {}
-    cursor = col.find(query).sort('feedback_id', -1)
+    cursor = col.find(query).sort('created_at', -1)
     if skip > 0:
         cursor = cursor.skip(skip)
     return await cursor.limit(limit).to_list(length=limit)
@@ -148,7 +150,7 @@ async def list_feedback(
 async def get_tester_stats(database, limit: int = 25) -> list[dict[str, Any]]:
     """Aggregate per-user counts by category and usefulness for tester rewards."""
     col = database[FEEDBACK_COLLECTION]
-    docs = await col.find({}).sort('feedback_id', 1).to_list(length=5000)
+    docs = await col.find({}).sort('created_at', 1).to_list(length=5000)
     by_user: dict[int, dict[str, Any]] = {}
     for d in docs:
         uid = d.get('user_id')

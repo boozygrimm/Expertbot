@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -58,7 +59,11 @@ class FeedbackStoreTests(unittest.IsolatedAsyncioTestCase):
             self.db, user_id=101, username='alice', display_name='Alice',
             category='review', text='Очень крутой интерфейс гаража!',
         )
-        self.assertEqual([d1['feedback_id'], d2['feedback_id'], d3['feedback_id']], [1, 2, 3])
+        # Feedback ids are unique random codes, not sequential numbers.
+        ids = [d1['feedback_id'], d2['feedback_id'], d3['feedback_id']]
+        self.assertTrue(all(isinstance(i, str) for i in ids))
+        self.assertEqual(len(set(ids)), 3, 'feedback codes must be unique')
+        self.assertNotEqual(ids, ['1', '2', '3'], 'codes must not be sequential')
 
         await feedback_store.set_feedback_useful(self.db, d2['feedback_id'], True)
         await feedback_store.set_feedback_useful(self.db, d1['feedback_id'], True)
@@ -148,6 +153,13 @@ class FeedbackHandlerTests(unittest.IsolatedAsyncioTestCase):
             answer=AsyncMock(),
         )
 
+    async def _saved_feedback_code(self) -> str:
+        """Return the unique code of the single saved feedback doc."""
+        from feedback_store import FEEDBACK_COLLECTION
+        docs = await self.fake_db.db[FEEDBACK_COLLECTION].find({}).to_list(length=10)
+        self.assertEqual(len(docs), 1, 'expected exactly one saved feedback')
+        return docs[0]['feedback_id']
+
     async def test_interactive_flow_saves_and_notifies_owner(self):
         with patch.object(feedback, 'db', self.fake_db):
             cb_open = self._cb('fb:open')
@@ -162,19 +174,24 @@ class FeedbackHandlerTests(unittest.IsolatedAsyncioTestCase):
             msg = self._msg('Кнопка паузы иногда наезжает на край')
             await feedback.receive_user_feedback(msg, self.state)
             self.assertIsNone(self.state.state)
-            self.assertIn('Спасибо! Отзыв #1', msg.answer.await_args.args[0])
+            # The confirmation references a unique non-sequential code.
+            code = await self._saved_feedback_code()
+            self.assertNotEqual(code, '1', 'feedback code must not be sequential')
+            self.assertIn(f'Спасибо! Отзыв #{code}', msg.answer.await_args.args[0])
             # Quiet notification sent to owner with useful toggle.
             self.bot.send_message.assert_awaited_once()
             owner_call = self.bot.send_message.await_args
             self.assertEqual(owner_call.args[0], feedback.ADMIN_ID)
             self.assertTrue(owner_call.kwargs['disable_notification'])
-            self.assertIn('fb_owner:useful:1:1', _callbacks(owner_call.kwargs['reply_markup']))
+            self.assertIn(f'fb_owner:useful:{code}:1', _callbacks(owner_call.kwargs['reply_markup']))
 
     async def test_inline_command_and_owner_summary_and_auth(self):
         with patch.object(feedback, 'db', self.fake_db):
             msg = self._msg('/feedback Добавить бы ежедневные квесты')
             await feedback.cmd_feedback(msg, SimpleNamespace(args='Добавить бы ежедневные квесты'), self.state)
-            self.assertIn('Отзыв #1', msg.answer.await_args.args[0])
+            code = await self._saved_feedback_code()
+            self.assertNotEqual(code, '1', 'feedback code must not be sequential')
+            self.assertIn(f'Отзыв #{code}', msg.answer.await_args.args[0])
 
             # Non-owner is blocked from owner callbacks.
             bad_cb = self._cb('fb_owner:home', user_id=777)
@@ -184,7 +201,7 @@ class FeedbackHandlerTests(unittest.IsolatedAsyncioTestCase):
 
             # Owner marks useful, opens digest & tester stats, marks reviewed.
             owner_id = feedback.ADMIN_ID
-            cb_useful = self._cb('fb_owner:useful:1:1', user_id=owner_id)
+            cb_useful = self._cb(f'fb_owner:useful:{code}:1', user_id=owner_id)
             await feedback.owner_feedback_callback(cb_useful, self.state)
             self.assertIn('полезным', cb_useful.answer.await_args.args[0])
 
