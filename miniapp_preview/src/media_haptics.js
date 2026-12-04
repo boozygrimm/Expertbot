@@ -287,17 +287,24 @@ export function stopIntroMusic(reset = false) {
   track.pause();
   if (reset) { introMusicLastTime = 0; try { track.currentTime = 0; } catch (ignored) {} }
 }
-export function setMusicPreference(enabled, menuContext = isMenuMusicContext()) {
+export function setMusicPreference(enabled, menuContext = isMenuMusicContext(), fromUserGesture = false) {
+  const value = !!enabled;
+  if ((menuContext ? menuMusicEnabled : battleMusicEnabled) === value) { updateIntroMusicToggle(); return; }
   if (menuContext) {
-    menuMusicEnabled = !!enabled;
+    menuMusicEnabled = value;
     try { localStorage.setItem(MENU_MUSIC_KEY, menuMusicEnabled ? 'on' : 'off'); } catch (ignored) {}
   } else {
-    battleMusicEnabled = !!enabled;
+    battleMusicEnabled = value;
     try { localStorage.setItem(BATTLE_MUSIC_KEY, battleMusicEnabled ? 'on' : 'off'); } catch (ignored) {}
   }
   updateIntroMusicToggle();
-  if (activeMusicEnabled()) { introMusicGesture = true; introMusicRetryCount = 0; syncIntroMusic(); }
-  else stopIntroMusic();
+  if (activeMusicEnabled()) {
+    introMusicGesture = true; introMusicRetryCount = 0;
+    if (fromUserGesture && document.visibilityState !== 'hidden') { audioPageActive = true; audioHostActive = true; }
+    // In Telegram Android WebView, start directly inside the switch's trusted
+    // click activation; a later change event can miss the transient gesture.
+    syncIntroMusic(fromUserGesture);
+  } else stopIntroMusic();
 }
 export function initIntroMusic() {
   const track = el('raid-intro-music'), toggle = el('raid-music-toggle');
@@ -338,9 +345,15 @@ export function initIntroMusic() {
     battleMusicEnabled = battleSaved === null ? legacy !== 'off' : battleSaved !== 'off';
   } catch (ignored) {}
   updateIntroMusicToggle();
-  toggle.addEventListener('click', () => setMusicPreference(!activeMusicEnabled()));
-  el('music-on')?.addEventListener('change', event => setMusicPreference(event.target.checked, false));
-  el('menu-music-on')?.addEventListener('change', event => setMusicPreference(event.target.checked, false));
+  toggle.addEventListener('click', event => setMusicPreference(!activeMusicEnabled(), undefined, event.isTrusted));
+  for (const setting of [el('music-on'), el('menu-music-on')]) {
+    if (!setting) continue;
+    const applySetting = event => setMusicPreference(event.currentTarget.checked, false, event.isTrusted);
+    // The click path starts playback while Telegram's transient user activation
+    // is definitely live; change remains as a fallback for assistive controls.
+    setting.addEventListener('click', applySetting);
+    setting.addEventListener('change', applySetting);
+  }
   track.addEventListener('timeupdate', () => {
     if (Number.isFinite(track.currentTime) && track.currentTime > 0.5) introMusicLastTime = track.currentTime;
   });

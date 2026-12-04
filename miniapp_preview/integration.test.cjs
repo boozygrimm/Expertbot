@@ -6265,6 +6265,16 @@ test('magitech music resilience #81: recovers from ended, unexpected pause, and 
     track.dispatchEvent(new w.Event('pause'));
     await new Promise(r => setTimeout(r, 400));
     assert.equal(playCalls, afterMutePlays, 'manually muted music stays muted');
+
+    // Battle pause switch must restart the track directly from its activation
+    // (Telegram Android can expire the gesture before a deferred change handler).
+    doc.querySelector('#menu-btn').click();
+    const battleMusic = doc.querySelector('#menu-music-on');
+    assert.equal(battleMusic.checked, false, 'pause menu reflects the muted battle preference');
+    const beforeBattleEnable = playCalls;
+    battleMusic.click();
+    assert.equal(battleMusic.checked, true);
+    assert.ok(playCalls > beforeBattleEnable, 'enabling music from the battle pause menu starts playback');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
