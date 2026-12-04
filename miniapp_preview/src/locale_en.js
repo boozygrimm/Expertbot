@@ -803,6 +803,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    108: "<b>Season progress, guests, and trophies — no more losses or glitches!</b> Cumulative seasonal points are now saved at every step of a run, so the decorative garland reaches its threshold and lights up, and festive pilot/mech kits sync across devices. When a guest switches to Telegram they carry their progress and all cosmetics, the region choice no longer gets clobbered in Daily and Beer Challenge, and trophies for rented mechs are only awarded at a valid level.",
     107: "<b>Wardrobe is now in the Garage bar, and the header is cleaner!</b> Cosmetics open from their own button in the tools row, What's New and Settings moved to the compact top bar next to Language and Exit, and all sound &amp; music switches live inside Settings.",
     106: '<b>All combat details in one popup!</b> Tap the pilot, a passive, or a flaw to open one shared popup with full descriptions of the pilot and every active mech trait.',
     105: '<b>Battle music can be switched on right from Pause!</b> Tap the Music switch and the track should start immediately, even when you enable it mid-raid in Telegram.',
