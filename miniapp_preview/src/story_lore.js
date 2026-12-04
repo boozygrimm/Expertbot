@@ -1220,7 +1220,6 @@ export function renderStoryJournal() {
         });
         stack.appendChild(card);
       }
-      body.appendChild(stack);
     }
 
     body.appendChild(stack);

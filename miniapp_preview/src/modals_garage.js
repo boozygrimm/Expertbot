@@ -22,10 +22,50 @@ export function resetModalScroll() {
 export function isReadOnlyModal(kind) {
   return kind === 'stats' || kind === 'skull' || kind === 'trophy-info';
 }
+let statsInfoState = null;
+
+function statsInfoTriggerSelector(trigger) {
+  if (!trigger) return '[data-stats-info]';
+  if (trigger.dataset?.statsInfo === 'traits' && trigger.dataset.statsTraitKind) {
+    return `[data-stats-info="traits"][data-stats-trait-kind="${trigger.dataset.statsTraitKind}"]`;
+  }
+  if (trigger.dataset?.statsInfo === 'pilot') return '[data-stats-info="pilot"]';
+  return '[data-stats-info]';
+}
+export function isStatsInfoOpen() {
+  const wrap = el('modal');
+  const dialog = wrap?.querySelector?.('#stats-info-modal') || el('stats-info-modal');
+  return !!(wrap?.classList?.contains?.('show') && dialog);
+}
+export function closeStatsInfo({ restoreFocus = false } = {}) {
+  const wrap = el('modal');
+  const dialog = wrap?.querySelector?.('#stats-info-modal') || el('stats-info-modal');
+  const prev = statsInfoState;
+  statsInfoState = null;
+  if (!dialog) return false;
+  dialog.remove?.();
+  if (restoreFocus) {
+    const liveTrigger = (prev?.trigger?.isConnected ? prev.trigger : null)
+      || (prev?.triggerSelector ? wrap?.querySelector?.(prev.triggerSelector) : null)
+      || wrap?.querySelector?.('[data-stats-info]');
+    liveTrigger?.focus?.({ preventScroll: true });
+  }
+  syncTelegramChrome();
+  return true;
+}
+export function refreshStatsInfoModal() {
+  if (!isStatsInfoOpen()) return false;
+  const wrap = el('modal');
+  const selector = statsInfoState?.triggerSelector || '[data-stats-info]';
+  const nextTrigger = wrap?.querySelector?.(selector) || wrap?.querySelector?.('[data-stats-info]');
+  if (!nextTrigger) return closeStatsInfo({ restoreFocus: false });
+  openStatsInfo(nextTrigger);
+  return true;
+}
 function openStatsInfo(trigger) {
   const wrap = el('modal');
   if (!wrap || !trigger) return;
-  wrap.querySelector('#stats-info-modal')?.remove();
+  (wrap.querySelector?.('#stats-info-modal') || el('stats-info-modal'))?.remove?.();
   const escapeHtml = value => String(value || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const title = tx('Пилот, пассивы и изъяны меха', 'statsAllDetailsTitle');
   const items = [];
@@ -41,20 +81,23 @@ function openStatsInfo(trigger) {
     }
   }
   if (!items.length) return;
+  statsInfoState = { triggerSelector: statsInfoTriggerSelector(trigger), trigger };
   const dialog = document.createElement('section');
   dialog.id = 'stats-info-modal'; dialog.className = 'stats-info-modal';
   dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true');
   dialog.setAttribute('aria-labelledby', 'stats-info-title');
   dialog.innerHTML = `<div class="stats-info-card"><header class="stats-info-head"><h3 id="stats-info-title">${escapeHtml(title)}</h3><button type="button" class="stats-info-close" aria-label="${escapeHtml(tx('Закрыть', 'btnClose'))}">×</button></header><div class="stats-info-content">${items.map(item => `<article class="stats-info-entry is-${item.type}"><h4>${escapeHtml(item.name)}</h4><p>${escapeHtml(item.desc)}</p></article>`).join('')}</div></div>`;
   wrap.appendChild(dialog);
-  const close = () => { dialog.remove(); trigger.focus(); };
+  const close = () => { closeStatsInfo({ restoreFocus: true }); };
   dialog.querySelector('.stats-info-close')?.addEventListener('click', close);
   dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
   dialog.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } });
   dialog.querySelector('.stats-info-close')?.focus();
+  syncTelegramChrome();
 }
 export function openModal(kind, restoredChoices = null) {
   const hadSettings = !!GAME_SETTINGS;
+  closeStatsInfo({ restoreFocus: false });
   closeGameSettings(false);
   closeRetune(false);
   const runId = RUN_ID;
@@ -64,6 +107,10 @@ export function openModal(kind, restoredChoices = null) {
   const title = el('modal-title');
   const body = el('modal-body');
   if (!wrap || !body) return;
+  body.onclick = event => {
+    const trigger = event.target?.closest?.('[data-stats-info]');
+    if (trigger && body.contains(trigger)) openStatsInfo(trigger);
+  };
   resetModalScroll();
   wrap.className = 'modal show';
   const deferNow = !isReadOnlyModal(kind) && !orbReducedMotion() && (DEFER_MODAL_REVEAL || nowMs() < MODAL_REVEAL_AT);
@@ -108,10 +155,6 @@ export function openModal(kind, restoredChoices = null) {
     summary.className = 'character-summary';
     renderCharacterSummary(summary);
     body.appendChild(summary);
-    body.onclick = event => {
-      const trigger = event.target.closest('[data-stats-info]');
-      if (trigger && body.contains(trigger)) openStatsInfo(trigger);
-    };
     applyFestiveGearToDom();
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -242,6 +285,9 @@ export function openModal(kind, restoredChoices = null) {
 export function closeModal() {
   if (MODAL_REVEAL_TIMER) { clearTimeout(MODAL_REVEAL_TIMER); set_MODAL_REVEAL_TIMER(0); }
   set_PENDING_MODAL_OPEN_AUDIO(null);
+  closeStatsInfo({ restoreFocus: false });
+  const body = el('modal-body');
+  if (body) body.onclick = null;
   const wrap = el('modal');
   if (wrap) wrap.classList.remove('show', 'modal-deferred');
   S.pendingModal = null;
@@ -843,6 +889,7 @@ export function appendEquipmentChoices(body, grid) {
     const show = summary.hidden;
     summary.hidden = !show;
     if (show) applyFestiveGearToDom();
+    else closeStatsInfo({ restoreFocus: false });
     grid.hidden = show;
     detailsBtn.hidden = show;
     summaryBtn.setAttribute('aria-expanded', String(show));
@@ -1028,7 +1075,9 @@ export function unstableTeleport(idx) {
   S.refillFilter.enabled = true;
   S.refillFilter.excludeSwords = exclude === 'sword';
   for (let c = 0; c < COLS; c++) for (let r = ROWS - 1; r >= 0; r--) {
-    S.board[r * COLS + c] = createNewTile({ exclude });
+    const slot = r * COLS + c;
+    if (S.board[slot]?.type === 'ornament') continue;
+    S.board[slot] = createNewTile({ exclude });
   }
   flash(exclude === 'sword'
     ? tx('🌀 НЕСТАБИЛЬНЫЙ (смертный враг): поле без мечей!', 'flashUnstableNemesis')
@@ -1203,7 +1252,7 @@ export function runSpecialAbilities() {
       const targets = [];
       for (let j = 0; j < CELL_COUNT; j++) {
         const tj = S.board[j];
-        if (!tj || tj.type === 'empty') continue;
+        if (!tj || tj.type === 'empty' || tj.type === 'ornament') continue;
         if (j === i) continue;
         if (tj.type === 'skull' && tj.skull && (tj.skull.special || tj.skull.boss)) continue;
         targets.push(j);
@@ -1227,7 +1276,7 @@ export function runSpecialAbilities() {
         // (destroy) the ordinary tile directly below, without a reward.
         const belowIdx = i + COLS;
         const below = S.board[belowIdx];
-        if (below && below.type !== 'empty' && !(below.type === 'skull' && below.skull && (below.skull.special || below.skull.boss))) {
+        if (below && below.type !== 'empty' && below.type !== 'ornament' && !(below.type === 'skull' && below.skull && (below.skull.special || below.skull.boss))) {
           S.board[belowIdx] = { type: 'empty' };
           log(tx('🗡️ Ассасин удалил клетку снизу', 'logAssassinEat'));
         }
@@ -1238,7 +1287,7 @@ export function runSpecialAbilities() {
       const candidates = [];
       for (let j = 0; j < CELL_COUNT; j++) {
         const aj = S.board[j];
-        if (!aj || aj.type === 'empty') continue;
+        if (!aj || aj.type === 'empty' || aj.type === 'ornament') continue;
         if (aj.type === 'skull' && aj.skull && (aj.skull.special || aj.skull.boss)) continue;
         if (j === i) continue;
         candidates.push(j);
@@ -1252,7 +1301,7 @@ export function runSpecialAbilities() {
       if (s.countdown <= 0) {
         // Native marks the board for removal but lets the remaining old
         // specials act; refill occurs only after the entire ability pass.
-        S.board.forEach(old => { if (old) old.matched = true; });
+        S.board.forEach(old => { if (old && old.type !== 'ornament') old.matched = true; });
         unstablePending = true;
         continue;
       }
@@ -2681,8 +2730,11 @@ export function syncTelegramChrome() {
   const live = !!S && !S.over;
   // Back belongs to nested views only. At the board/reward root Telegram
   // must keep its native Close control, not trap the user in a menu loop.
-  const back = UPDATES_OPEN || isAdventModalOpen() || isSeasonalModalOpen() || !!GAME_SETTINGS || HISTORY_OPEN || !!RETUNE_DRAFT || !!classEditor || !!el('picker-visual')?.open || pickerOpen && live
-    || ['help-modal', 'beginner-guide', 'restart-modal', 'menu-modal', 'exit-modal'].some(telegramLayer)
+  const back = UPDATES_OPEN || isCallsignModalOpen() || isResetProfileModalOpen() || isFeedbackModalOpen()
+    || isStatsInfoOpen() || isAdventModalOpen() || isSeasonalModalOpen()
+    || STORY_JOURNAL_OPEN || STORY_CAPSULE_OPEN || STORY_INTRO_OPEN
+    || !!GAME_SETTINGS || HISTORY_OPEN || !!RETUNE_DRAFT || !!classEditor || !!el('picker-visual')?.open || pickerOpen && live
+    || ['help-modal', 'modes-help-modal', 'beginner-guide', 'restart-modal', 'menu-modal', 'exit-modal'].some(telegramLayer)
     || isReadOnlyModal(S?.pendingModal) || finishedRunView();
   if (back !== TELEGRAM_BACK) { telegramCall(TELEGRAM_APP.BackButton, back ? 'show' : 'hide'); TELEGRAM_BACK = back; }
   if (live !== TELEGRAM_CONFIRM) { telegramCall(TELEGRAM_APP, live ? 'enableClosingConfirmation' : 'disableClosingConfirmation'); TELEGRAM_CONFIRM = live; }
@@ -2729,17 +2781,22 @@ export function requestTelegramClose(discard = false) {
 }
 export function telegramBack() {
   // A read-only notice has no gesture/reward to cancel underneath it.
-  if (UPDATES_OPEN) { closeUpdateNotice(); return; }
-  if (isSeasonalModalOpen()) { closeSeasonalModal(); return; }
-  if (isAdventModalOpen()) { closeAdventModal(); return; }
-  if (STORY_JOURNAL_OPEN) { closeStoryJournal(); return; }
-  if (STORY_CAPSULE_OPEN) { closeCapsuleReveal(); return; }
-  if (STORY_INTRO_OPEN) { closeStoryIntro(); return; }
-  if (GAME_SETTINGS) { closeGameSettings(); return; }
-  if (RETUNE_DRAFT) { closeRetune(); return; }
+  if (isCallsignModalOpen()) { closeCallsignModal(); syncTelegramChrome(); return; }
+  if (isResetProfileModalOpen()) { closeResetProfileModal(); syncTelegramChrome(); return; }
+  if (isFeedbackModalOpen()) { closeFeedbackModal(); syncTelegramChrome(); return; }
+  if (isStatsInfoOpen()) { closeStatsInfo({ restoreFocus: true }); syncTelegramChrome(); return; }
+  if (UPDATES_OPEN) { closeUpdateNotice(); syncTelegramChrome(); return; }
+  if (isSeasonalModalOpen()) { closeSeasonalModal(); syncTelegramChrome(); return; }
+  if (isAdventModalOpen()) { closeAdventModal(); syncTelegramChrome(); return; }
+  if (STORY_JOURNAL_OPEN) { closeStoryJournal(); syncTelegramChrome(); return; }
+  if (STORY_CAPSULE_OPEN) { closeCapsuleReveal(); syncTelegramChrome(); return; }
+  if (STORY_INTRO_OPEN) { closeStoryIntro(); syncTelegramChrome(); return; }
+  if (GAME_SETTINGS) { closeGameSettings(); syncTelegramChrome(); return; }
+  if (RETUNE_DRAFT) { closeRetune(); syncTelegramChrome(); return; }
   cancelPointerGesture();
   if (telegramLayer('exit-modal')) cancelTelegramExit();
   else if (telegramLayer('restart-modal')) cancelNewGame();
+  else if (telegramLayer('modes-help-modal')) { el('modes-help-modal').classList.remove('show'); el('mode-help-btn')?.focus(); }
   else if (telegramLayer('beginner-guide')) { closeBeginnerGuide({ focus: true }); }
   else if (telegramLayer('help-modal')) { el('help-modal').classList.remove('show'); el('menu-btn')?.focus(); }
   else if (HISTORY_OPEN) closeRunHistory();
@@ -2753,15 +2810,16 @@ export function telegramBack() {
   syncTelegramChrome();
 }
 export function handleAndroidBack() {
-  if (isCallsignModalOpen()) { closeCallsignModal(); return true; }
-  if (isResetProfileModalOpen()) { closeResetProfileModal(); return true; }
-  if (isFeedbackModalOpen()) { closeFeedbackModal(); return true; }
-  if (isSeasonalModalOpen()) { closeSeasonalModal(); return true; }
-  if (isAdventModalOpen()) { closeAdventModal(); return true; }
+  if (isCallsignModalOpen()) { closeCallsignModal(); syncTelegramChrome(); return true; }
+  if (isResetProfileModalOpen()) { closeResetProfileModal(); syncTelegramChrome(); return true; }
+  if (isFeedbackModalOpen()) { closeFeedbackModal(); syncTelegramChrome(); return true; }
+  if (isStatsInfoOpen()) { closeStatsInfo({ restoreFocus: true }); return true; }
+  if (isSeasonalModalOpen()) { closeSeasonalModal(); syncTelegramChrome(); return true; }
+  if (isAdventModalOpen()) { closeAdventModal(); syncTelegramChrome(); return true; }
   if (UPDATES_OPEN || STORY_JOURNAL_OPEN || STORY_CAPSULE_OPEN || STORY_INTRO_OPEN
       || GAME_SETTINGS || RETUNE_DRAFT
       || telegramLayer('exit-modal') || telegramLayer('restart-modal')
-      || telegramLayer('beginner-guide') || telegramLayer('help-modal')
+      || telegramLayer('modes-help-modal') || telegramLayer('beginner-guide') || telegramLayer('help-modal')
       || HISTORY_OPEN || classEditor || telegramLayer('menu-modal')
       || isReadOnlyModal(S?.pendingModal) || finishedRunView()) {
     telegramBack();
@@ -2837,9 +2895,11 @@ export function initTelegramPreview() {
     // or touching any gameplay state. Mutations of host chrome are external.
     if (typeof window.MutationObserver === 'function') {
       const observer = new window.MutationObserver(syncTelegramChrome);
-      for (const id of ['class-picker', 'class-editor', 'history-modal', 'help-modal', 'beginner-guide', 'restart-modal', 'exit-modal', 'menu-modal', 'modal', 'updates-modal', 'game-settings']) {
-        const node = el(id); if (node) observer.observe(node, { attributes: true, attributeFilter: ['class', 'hidden'] });
+      for (const id of ['class-picker', 'class-editor', 'history-modal', 'help-modal', 'modes-help-modal', 'beginner-guide', 'restart-modal', 'exit-modal', 'menu-modal', 'modal', 'updates-modal', 'game-settings', 'advent-modal', 'seasonal-modal', 'story-journal-modal', 'callsign-modal', 'reset-profile-modal', 'feedback-modal']) {
+        const node = el(id); if (node) observer.observe(node, { attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
       }
+      const pickerVisual = el('picker-visual');
+      if (pickerVisual) observer.observe(pickerVisual, { attributes: true, attributeFilter: ['open', 'class', 'hidden'] });
     }
     syncTelegramChrome();
     telegramNotice(tx('Telegram · {platform} · облачный профиль{swipes}', 'tgConnected', {

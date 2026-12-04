@@ -5255,7 +5255,14 @@ html[data-raid-motion="off"] .guide-tile {
   font: 600 13px/1.1 Georgia, serif;
   color: #f5e2ad;
 }
+.stats-pilot-trigger {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
 .stats-pilot-desc {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font: 400 10px/1.3 system-ui, sans-serif;
   color: #c8d6cc;
@@ -5263,6 +5270,10 @@ html[data-raid-motion="off"] .guide-tile {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.stats-pilot-trigger .stats-info-glyph {
+  flex: 0 0 auto;
+  line-height: 1.3;
 }
 .stats-info-trigger {
   width: 100%;

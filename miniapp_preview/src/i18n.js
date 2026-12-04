@@ -139,6 +139,9 @@ function buildItemTranslationMaps() {
       enToRuItemBase.set(enList[i], ruList[i]);
     }
   }
+  // Legacy pre-#373 weapon[0] base name in in-progress saves:
+  if (!ruToEnItemBase.has('Ржавый клинок')) ruToEnItemBase.set('Ржавый клинок', 'Steel Blade');
+  if (!enToRuItemBase.has('Rusted Blade')) enToRuItemBase.set('Rusted Blade', 'Стальной клинок');
   const ruPrefs = ruCatalogs.ITEM_PREFIXES || [];
   const enPrefs = LOCALE_EN.ITEM_PREFIXES || [];
   for (let i = 0; i < ruPrefs.length && i < enPrefs.length; i++) {

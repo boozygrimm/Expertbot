@@ -331,7 +331,7 @@ export function renderCharacterSummary(panel) {
     + `<span class="pilot-hat-host stats-pilot-avatar-wrap" data-pilot-class="${esc(race)}" data-santa-hat="0"><img class="stats-pilot-img" src="${pilotArtPath(race)}" alt="" draggable="false"></span>`
     + `<div class="stats-pilot-info">`
     + `<div class="stats-pilot-row"><span class="stats-pilot-label">${esc(tx('Пилот', 'statsPilotLabel'))}</span><b>${esc(pilot.name)}</b></div>`
-    + `<button type="button" class="stats-pilot-desc stats-info-trigger" data-stats-info="pilot" data-stats-pilot-id="${esc(race)}" aria-haspopup="dialog" aria-controls="stats-info-modal">${esc(pilot.desc)} <span class="stats-info-glyph" aria-hidden="true">ⓘ</span></button>`
+    + `<button type="button" class="stats-pilot-trigger stats-info-trigger" data-stats-info="pilot" data-stats-pilot-id="${esc(race)}" aria-haspopup="dialog" aria-controls="stats-info-modal"><span class="stats-pilot-desc">${esc(pilot.desc)}</span><span class="stats-info-glyph" aria-hidden="true">ⓘ</span></button>`
     + `<div class="stats-traits">`
     + traitChip('perks', perkIds, tx('Пассивы меха:', 'statsPerksLabel'), 'is-perk', CLASS_TRAITS.perks)
     + traitChip('flaws', flawIds, tx('Изъяны меха:', 'statsFlawsLabel'), 'is-flaw', CLASS_TRAITS.flaws)

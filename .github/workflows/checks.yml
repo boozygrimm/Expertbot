@@ -205,7 +205,7 @@ jobs:
           done
           int_pid=""
           if [ "${{ needs.changes.outputs.miniapp_mode }}" = "fast" ]; then
-            node --test --test-name-pattern="magitech (i18n|Android bridge|music resilience|update notice: first entry|polish #52)" integration.test.cjs > int.log 2>&1 &
+            node --test --test-name-pattern="(magitech (i18n|Android bridge|music resilience|update notice: first entry|polish #52|defeat exit|stats modal)|garage top bar actions)" integration.test.cjs > int.log 2>&1 &
             int_pid=$!
           fi
           status=0

@@ -280,8 +280,9 @@ export function stopIntroMusic(reset = false) {
 }
 export function setMusicPreference(enabled, menuContext = isMenuMusicContext(), fromUserGesture = false) {
   const value = !!enabled;
-  if ((menuContext ? menuMusicEnabled : battleMusicEnabled) === value) { updateIntroMusicToggle(); return; }
-  if (menuContext) {
+  const targetMenu = !!menuContext;
+  if ((targetMenu ? menuMusicEnabled : battleMusicEnabled) === value) { updateIntroMusicToggle(); return; }
+  if (targetMenu) {
     menuMusicEnabled = value;
     try { localStorage.setItem(MENU_MUSIC_KEY, menuMusicEnabled ? 'on' : 'off'); } catch (ignored) {}
   } else {
@@ -289,9 +290,12 @@ export function setMusicPreference(enabled, menuContext = isMenuMusicContext(), 
     try { localStorage.setItem(BATTLE_MUSIC_KEY, battleMusicEnabled ? 'on' : 'off'); } catch (ignored) {}
   }
   updateIntroMusicToggle();
-  if (activeMusicEnabled()) {
+  if (value && (fromUserGesture || targetMenu === isMenuMusicContext())) {
     introMusicGesture = true; introMusicRetryCount = 0;
     if (fromUserGesture && document.visibilityState !== 'hidden') { audioPageActive = true; audioHostActive = true; }
+  }
+  if (targetMenu !== isMenuMusicContext()) return;
+  if (value) {
     // In Telegram Android WebView, start directly inside the switch's trusted
     // click activation; a later change event can miss the transient gesture.
     syncIntroMusic(fromUserGesture);

@@ -77,6 +77,9 @@ class SuiteSplitTests(unittest.TestCase):
         for trigger in (
             ['news_prototype/story_video.py'],
             ['news_prototype/bulletin_video_pipeline.py'],
+            ['news_prototype/bulletin_video_candidate.py'],
+            ['news_prototype/bulletin_video_timing_plan.py'],
+            ['news_prototype/owner_program.py'],
             ['news_prototype/news_image_codec.py'],
             ['video_prototype/worker.py'],
             ['design/studio.png'],
@@ -87,6 +90,16 @@ class SuiteSplitTests(unittest.TestCase):
         ):
             with self.subTest(trigger=trigger):
                 self.assertEqual(split.studio_mode_for_changes(trigger, is_pull_request=True), 'full')
+
+    def test_no_news_module_skips_its_own_direct_video_test_on_pr(self):
+        for mod_path in sorted((split.ROOT / 'news_prototype').glob('*.py')):
+            direct_test = split.ROOT / 'tests' / f'test_{mod_path.stem}.py'
+            if not direct_test.exists():
+                continue
+            if split.classify_test_file(direct_test) == 'studio_video':
+                rel = mod_path.relative_to(split.ROOT).as_posix()
+                with self.subTest(module=rel):
+                    self.assertEqual(split.studio_mode_for_changes([rel], is_pull_request=True), 'full')
 
     def test_env_example_scanner_ignores_local_virtualenv_tree(self):
         with tempfile.TemporaryDirectory(dir=split.ROOT, prefix='.venv-test-') as tmp_venv:
