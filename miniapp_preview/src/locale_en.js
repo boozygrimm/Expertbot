@@ -791,6 +791,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    105: '<b>Battle music can be switched on right from Pause!</b> Tap the Music switch and the track should start immediately, even when you enable it mid-raid in Telegram.',
     104: '<b>Mech passives and flaws now have battle-ready details!</b> Tap the passive or flaw row in your stats to see exactly what each trait changes. You can also open the pilot description in full, without the short preview cut-off.',
     103: '<b>Gear climbs the ranks — and glows brighter!</b> New finds in each slot now follow a clear path from lighter kit to heavier gear: blades give way to sabers, maces, axes, and hammers, while armor builds from a robe to a sturdy cuirass. Helmets, shields, and jewelry each have their own progression and distinct artwork. The higher the tier and the stronger the stats, the brighter the item glows in shop and upgrade cards.',
     102: '<b>Tree ornaments are no longer dropping like wholesale cargo!</b> Find at most three in one raid, with seven special-enemy kills between finds — even a boss has to wait its turn in line.',
