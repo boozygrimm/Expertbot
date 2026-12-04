@@ -533,7 +533,7 @@ export const LOCALE_EN = {
   },
 
   ITEM_NAMES: {
-    weapon: ['Rusty Blade', 'Curved Saber', 'Heavy Mace', 'Spiked Hammer', 'Executioner Axe', 'Guard Blade'],
+    weapon: ['Steel Blade', 'Curved Saber', 'Heavy Mace', 'Spiked Hammer', 'Executioner Axe', 'Guard Blade'],
     helmet: ['Dented Helm', 'Leather Hood', 'Horned Crown', 'Knight Helm', 'Miner Helmet'],
     armour: ['Padded Vest', 'Chainmail', 'Scale Mail', 'Warden Cuirass', 'Mage Robe'],
     shield: ['Splinter', 'Round Shield', 'Tower Shield', 'Bulwark Shield', 'Runic Barrier'],

@@ -1859,7 +1859,13 @@ test('magitech fork: redesigned reward glyphs, details and character view do not
     b.raid.state.hero.gold = 100; b.raid.checkGoldBox();
     const art = [...doc.querySelectorAll('button.shop-item .shop-icon .equipment-glyph')];
     assert.equal(art.length, 3);
-    for (const node of art) assert.ok(node.tagName.toLowerCase() === 'svg' || (node.tagName === 'IMG' && /^techno-(rusted-blade|sabre|mace|hammer|axe|guard-blade)-v2$/.test(node.dataset.weaponArt) && node.dataset.weaponKey));
+    for (const node of art) {
+      const isGeneratedEquipment = node.tagName === 'IMG' && node.classList.contains('equipment-art')
+        && /miniapp_preview\/assets\/equipment\/(armour|helmet|accessory)_[0-4]\.webp$/.test(node.getAttribute('src') || '');
+      const isWeapon = node.tagName === 'IMG' && /^techno-(rusted-blade|sabre|mace|hammer|axe|guard-blade)-v2$/.test(node.dataset.weaponArt) && node.dataset.weaponKey;
+      const isShield = node.tagName === 'IMG' && node.classList.contains('shield-texture');
+      assert.ok(node.tagName.toLowerCase() === 'svg' || isGeneratedEquipment || isWeapon || isShield, 'every shop offer uses a proper item visual');
+    }
     const before = JSON.stringify(b.raid.state), details = doc.querySelector('.reward-details-toggle');
     assert.equal(details.getAttribute('aria-expanded'), 'false');
     details.click(); doc.querySelector('.shop-summary-toggle').click();
@@ -1872,6 +1878,45 @@ test('magitech fork: redesigned reward glyphs, details and character view do not
     b.raid.endEnemyTurn();
     assert.equal(doc.querySelectorAll('#skills .module-glyph').length, 1);
     assert.equal(doc.querySelector('#skills .skill-name').textContent, 'Мороз');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech gear progression: each slot advances through its light-to-heavy archetypes and stronger gear glows more', async () => {
+  const b = await openMagitech();
+  try {
+    const progression = {
+      weapon: [5, 0, 1, 2, 4, 3],
+      helmet: [1, 4, 0, 3, 2],
+      armour: [4, 0, 1, 2, 3],
+      shield: [0, 1, 2, 3, 4],
+      accessory: [0, 1, 2, 3, 4],
+    };
+    for (const [slot, order] of Object.entries(progression)) {
+      const current = b.raid.state.equipment.find(item => item.slot === slot);
+      b.raid.equipItem({ ...current, suffixIndex: order[0], prefixAnchor: -1, displayPrefix: -1, mods: { ...current.mods } });
+      for (let stage = 0; stage < order.length + 2; stage++) {
+        const next = b.raid.makeItem(slot);
+        assert.equal(next.suffixIndex, order[Math.min(stage, order.length - 1)], `${slot} progression stage ${stage + 1}`);
+        b.raid.equipItem(next);
+      }
+    }
+
+    b.raid.state.hero.gold = 100; b.raid.checkGoldBox();
+    const offerCard = b.dom.window.document.querySelector('.shop-item[data-gear-glow]');
+    assert.ok(offerCard, 'shop offers carry their calculated glow tier');
+    assert.equal(offerCard.querySelector('.shop-icon')?.dataset.gearGlow, offerCard.dataset.gearGlow);
+
+    const accessory = b.raid.state.equipment.find(item => item.slot === 'accessory');
+    b.raid.equipItem({ ...accessory, suffixIndex: 0, displayPrefix: 0, mods: { maxHp: 10 } });
+    const panel = b.dom.window.document.createElement('div');
+    b.raid.renderCharacterSummary(panel);
+    const lowGlow = Number(panel.querySelector('.gear-card[data-slot="accessory"]')?.dataset.gearGlow);
+    assert.equal(lowGlow, 1);
+    b.raid.state.equipment.find(item => item.slot === 'accessory').mods.maxHp = 300;
+    b.raid.renderCharacterSummary(panel);
+    const highGlow = Number(panel.querySelector('.gear-card[data-slot="accessory"]')?.dataset.gearGlow);
+    assert.equal(highGlow, 6, 'the glow reflects stronger equipped modifiers without adding saved fields');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
@@ -2253,7 +2298,7 @@ test('magitech quiet art: an offer does not repaint worn swords; buying it updat
     let doc = b.dom.window.document;
     const worn = weaponView(orbAt(b, 0).querySelector('.weapon-texture'));
     const offered = weaponView(doc.querySelector('.shop-item[data-slot="weapon"] .weapon-texture'));
-    assert.equal(worn.art, 'techno-rusted-blade-v2'); assert.equal(offered.art, 'techno-mace-v2');
+    assert.equal(worn.art, 'techno-guard-blade-v2'); assert.equal(offered.art, 'techno-mace-v2');
     assert.notEqual(worn.src, offered.src); assertWeaponAlpha(worn.src); assertWeaponAlpha(offered.src);
     const before = JSON.stringify(r.state), rng = JSON.stringify(r.state.rngSeeds);
     doc.querySelector('.reward-details-toggle').click(); doc.querySelector('.shop-summary-toggle').click();
@@ -2332,7 +2377,7 @@ test('magitech weapon catalogue: all six existing weapon names have distinct art
     const r = b.raid, doc = b.dom.window.document;
     showOrbFixture(b, () => ({ type: 'sword' }));
     const kinds = ['rusted-blade','sabre','mace','hammer','axe','guard-blade'];
-    const names = ['Ржавый клинок','Кривая сабля','Тяжёлая булава','Колючий молот','Топор палача','Клинок стражи'];
+    const names = ['Стальной клинок','Кривая сабля','Тяжёлая булава','Колючий молот','Топор палача','Клинок стражи'];
     const sources = new Set(); let last;
     for (let n = 0; n < 7; n++) {
       const kind = Math.min(n, 5), appearance = n === 6 ? 63 : 7 + n * 11;
@@ -5667,7 +5712,7 @@ test('magitech i18n #67: mid-run language switch preserves game state and transl
     doc.querySelector('#help-close').click();
 
     // Give the hero Russian-named shop-bought items (as in a resumed RU save) before checking Gear, Shop & Upgrade in EN
-    r.state.equipment[0].name = 'Ржавый клинок «Сумрак»';
+    r.state.equipment[0].name = 'Стальной клинок «Сумрак»';
     r.state.equipment[0].displayPrefix = 20;
     r.state.equipment[0].suffixIndex = 0;
     r.state.equipment[3].name = 'Круглый щит «Искра»';
@@ -5684,7 +5729,7 @@ test('magitech i18n #67: mid-run language switch preserves game state and transl
     assert.ok(gearTab, 'gear tab exists');
     gearTab.click();
     const gearText = doc.querySelector('#modal').textContent;
-    assert.match(gearText, /Rusty Blade "Dusk"/);
+    assert.match(gearText, /Steel Blade "Dusk"/);
     assert.match(gearText, /Round Shield "Spark"/);
     assert.match(gearText, /Hero Talisman "Spark"/);
     assert.match(gearText, /Starter Helmet/);

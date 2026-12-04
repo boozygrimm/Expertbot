@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "402649e01cca",
+  "build_id": "17e159107956",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "a3001f027a71c2abb045de4d3e6fff939d396eb48c8750217fc327a802b72d0c",
-    "size": 1565967
+    "sha256": "21551258e03b1b9ca61a130fa6eb0c79d272e17e6b8d7a507707b4836c8a0e26",
+    "size": 1568483
   },
   "files": [
     {
@@ -42,6 +42,81 @@
       "path": "miniapp_preview/assets/cointaken.mp3",
       "sha256": "521c633ce5a183c262015af313fe20dda445262ab32a56168b10c3ca71873712",
       "size": 10656
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/accessory_0.webp",
+      "sha256": "f1075ff1ddda2aea30cd76028986f873d1796146cb3dcbd7ea1db880afc7d6cb",
+      "size": 10018
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/accessory_1.webp",
+      "sha256": "f4c131317465de83ac57f2de0e0c392ead6d28b9462ee1905e3e404a2ecc93da",
+      "size": 19680
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/accessory_2.webp",
+      "sha256": "3d37264f2bdcd68beaa7c1d743fdd8a7a555433e8343673e6ea7270e2d28b4c4",
+      "size": 10908
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/accessory_3.webp",
+      "sha256": "4d5eef678d49682f07d715d446186cf0b3af35cced16fecf6da43081be53c3ed",
+      "size": 21472
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/accessory_4.webp",
+      "sha256": "5d371f322e824aa095dd611f02da52966dbebfd0702a59aca60a1d6c49e1a7ee",
+      "size": 10596
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/armour_0.webp",
+      "sha256": "71ed0709b1eeb185f90d17ea9b7f995c82b193997ba82357371d9cd46caae51a",
+      "size": 24198
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/armour_1.webp",
+      "sha256": "908a3ecd4d6cebc72d08e90c9f437f702e66e064d7c287e7a4692766313f9ebf",
+      "size": 28864
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/armour_2.webp",
+      "sha256": "3a3b99bc86fb9dabd35f5e5517fe8efacbb5f070650e5fa686aa21ecab7214cf",
+      "size": 27682
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/armour_3.webp",
+      "sha256": "95e62921e29b74e0ae8ecf5298a7b4753e55e93030cc3413eeb331e0a895577b",
+      "size": 31622
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/armour_4.webp",
+      "sha256": "3e9b8016864426a6f1c1bdc0b7d14dd401b96247421350b7ead260c4e9e1fe4d",
+      "size": 27804
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/helmet_0.webp",
+      "sha256": "936db708d8b2daa3de6c1f1a8caf8c619fbc7e7db393fd145684ef14e0d0b2a8",
+      "size": 15310
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/helmet_1.webp",
+      "sha256": "6c5415e6952bd1b885a15735ddb0fe06097ce13db8300624e1e51f0258705f0e",
+      "size": 16024
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/helmet_2.webp",
+      "sha256": "2f10c85b13303a85316d68eb9094ea366b0d545ce9926f6f17ad605b205f19a0",
+      "size": 22044
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/helmet_3.webp",
+      "sha256": "0be76041e743e00e051a44449d414b97648c4262017bbe20af145a6fc6b8837a",
+      "size": 22748
+    },
+    {
+      "path": "miniapp_preview/assets/equipment/helmet_4.webp",
+      "sha256": "c2dab9aec71f4afd24921d01e8d14416e2a63f62e30736a3de4c461d0d0efbbe",
+      "size": 20456
     },
     {
       "path": "miniapp_preview/assets/firstshield.mp3",

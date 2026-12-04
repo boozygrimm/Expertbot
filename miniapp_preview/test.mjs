@@ -1703,7 +1703,9 @@ function forecastStartingShop(seed, { sauren = false, pretzel = false } = {}) {
     const slot = pool.splice(integer(0, pool.length - 1), 1)[0];
     const appearance = integer(...ranges[slot]);
     const displayPrefix = integer(0, 9);
-    const suffixIndex = integer(0, suffixes.find(([end]) => appearance < end)[1] - 1);
+    integer(0, suffixes.find(([end]) => appearance < end)[1] - 1); // Preserve the historical ITEM draw count.
+    const firstTier = { weapon: 5, helmet: 1, armour: 4, shield: 0, accessory: 0 }[slot];
+    const suffixIndex = firstTier;
     let double = false;
     if (slot === 'armour') double = unit() < Math.fround(.2);
     if (slot === 'accessory' && !pretzel) unit(); // Its final random stat is on UPGRADE.
@@ -1949,7 +1951,7 @@ test('raid item appearance/name draws are separate from quality, including the s
   const pools = [[20, 15], [40, 12], [50, 13], [60, 12], [80, 15]];
   const suffix = raidDraw(prefix.seed, 0, pools.find(([end]) => icon.value < end)[1] - 1);
   const next = raid.makeItem('weapon');
-  assert.deepEqual([next.appearance, next.prefixAnchor, next.displayPrefix, next.suffixIndex], [icon.value, 140, prefix.value, suffix.value]);
+  assert.deepEqual([next.appearance, next.prefixAnchor, next.displayPrefix, next.suffixIndex], [icon.value, 140, prefix.value, 0]);
   assert.equal(next.mods.weaponDamage, 3, 'prefix does not add a quality-tier bonus');
   assert.equal(raid.state.rngSeeds[2], suffix.seed);
   assert.equal(raid.state.rngSeeds[4], before[4]);
@@ -4855,6 +4857,28 @@ test('magitech weapon fog: the selection-only two-thirds body stays quiet, froze
   assert.ok(sync); assert.match(sync, /setAttribute\('src', art\.src\)/);
   assert.doesNotMatch(sync, /innerHTML|replaceChildren|createElement|\.remove\(/, 'purchasing a new weapon must update, not replace, a surviving image/orb');
   assert.match(js, /raidItemIcon\(item\.slot, item\)/); assert.match(js, /raidItemIcon\(opt\.slot, item\)/);
+});
+
+
+test('magitech equipment: generated armor, hood and amulet art are bundled for shop and worn gear', () => {
+  const js = RAID_RAW_SOURCES;
+  const block = js.match(/export const RAID_EQUIPMENT_ART = Object\.freeze\(\{([^]*?)\}\);/)?.[1];
+  assert.ok(block);
+  const slots = [...block.matchAll(/(helmet|armour|accessory):/g)].map(match => match[1]);
+  assert.deepEqual(slots, ['helmet', 'armour', 'accessory']);
+  assert.match(block, /\[0, 1, 2, 3, 4\]\.map\(index => `miniapp_preview\/assets\/equipment\/helmet_\$\{index\}\.webp`\)/);
+  assert.match(block, /\[0, 1, 2, 3, 4\]\.map\(index => `miniapp_preview\/assets\/equipment\/armour_\$\{index\}\.webp`\)/);
+  assert.match(block, /\[0, 1, 2, 3, 4\]\.map\(index => `miniapp_preview\/assets\/equipment\/accessory_\$\{index\}\.webp`\)/);
+  const manifest = JSON.parse(readFileSync(new URL('../raid-manifest.json', import.meta.url), 'utf8'));
+  for (const slot of slots) for (let index = 0; index < 5; index++) {
+    const rel = `miniapp_preview/assets/equipment/${slot}_${index}.webp`;
+    const raw = readFileSync(new URL('../' + rel, import.meta.url));
+    assert.equal(raw.subarray(0, 4).toString('ascii'), 'RIFF');
+    assert.equal(raw.subarray(8, 12).toString('ascii'), 'WEBP');
+    assert.ok(manifest.files.some(file => file.path === rel), `${rel} is included in the OTA asset manifest`);
+  }
+  assert.match(js, /suffixIndex % variants\.length/);
+  assert.match(js, /class="equipment-glyph equipment-art" src="\$\{art\}/);
 });
 
 

@@ -1271,6 +1271,7 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
 .skill-slot-empty { color: #91a88b; opacity: .6; font: 300 25px/1 Georgia,serif; }
 .lv-icon { display: block; width: 26px; height: 26px; }
 .lv-chip .equipment-glyph, .shop-icon .equipment-glyph { display: block; width: 90%; height: 90%; }
+.equipment-art { object-fit: cover; border-radius: inherit; }
 .shield-texture { object-fit: contain; filter: var(--shield-finish,brightness(1)) drop-shadow(0 1px 1.5px #020b11b3); }
 .lv-chip .shield-texture, .shop-icon .shield-texture { width: 94%; height: 94%; }
 .cell.type-shield .shield-texture { width: 78%; height: 78%; align-self: center; object-fit: contain; }
@@ -10148,4 +10149,22 @@ html[data-raid-vivid="off"] .raid-orb[data-type="potion"] .potion-art,
 html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .weapon-texture {
   opacity: .84;
 }
+
+/* Item glow follows archetype progression, displayed quality and accumulated mods. */
+[data-gear-glow="1"] { --gear-tier: 47, 161, 140; --gear-blur: 2px; --gear-alpha: .14; }
+[data-gear-glow="2"] { --gear-tier: 59, 197, 150; --gear-blur: 4px; --gear-alpha: .20; }
+[data-gear-glow="3"] { --gear-tier: 69, 203, 224; --gear-blur: 6px; --gear-alpha: .25; }
+[data-gear-glow="4"] { --gear-tier: 89, 149, 255; --gear-blur: 8px; --gear-alpha: .30; }
+[data-gear-glow="5"] { --gear-tier: 172, 119, 244; --gear-blur: 10px; --gear-alpha: .34; }
+[data-gear-glow="6"] { --gear-tier: 255, 215, 130; --gear-blur: 13px; --gear-alpha: .40; }
+.shop-item[data-gear-glow], .lv-card[data-gear-glow] {
+  border-color: rgba(var(--gear-tier), .62);
+  box-shadow: 0 0 var(--gear-blur) rgba(var(--gear-tier), var(--gear-alpha));
+  transition: transform .12s ease, border-color .2s ease, box-shadow .25s ease;
+}
+.shop-icon[data-gear-glow], .lv-chip[data-gear-glow], .gear-icon[data-gear-glow] {
+  border-color: rgba(var(--gear-tier), .72);
+  box-shadow: inset 0 0 10px rgba(var(--gear-tier), .12), 0 0 var(--gear-blur) rgba(var(--gear-tier), var(--gear-alpha));
+}
+.gear-card[data-gear-glow] { border-color: rgba(var(--gear-tier), .54); }
 

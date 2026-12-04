@@ -47,6 +47,8 @@ POTION_ASSETS = tuple(f'assets/raid_potion_{kind}.webp'
                       for kind in ('health', 'mana', 'acid', 'explosive'))
 SHIELD_ASSETS = tuple(f'assets/raid_shield_{index}.webp' for index in range(5))
 WEAPON_ASSETS = tuple(f'assets/raid_weapon_{index}.webp' for index in range(6))
+EQUIPMENT_ASSETS = tuple(f'assets/equipment/{slot}_{index}.webp'
+                         for slot in ('helmet', 'armour', 'accessory') for index in range(5))
 ORB_FOG_MASK = 'assets/orb_fog_mask.webp'
 ORNAMENT_IDS = (
     'fire_orb', 'fire_lantern', 'fire_ember', 'fire_anvil', 'fire_heart',
@@ -82,7 +84,7 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            'assets/raid_emblem.webp', 'assets/back_button_ornament.webp',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
            *MONSTER_ASSETS, *PILOT_ASSETS, *MECH_ASSETS, *MECH_HEAD_ASSETS,
-           *POTION_ASSETS, *SHIELD_ASSETS, *WEAPON_ASSETS, ORB_FOG_MASK,
+           *POTION_ASSETS, *SHIELD_ASSETS, *WEAPON_ASSETS, *EQUIPMENT_ASSETS, ORB_FOG_MASK,
            *ORNAMENT_ASSETS, *SCENES.values())
 
 
