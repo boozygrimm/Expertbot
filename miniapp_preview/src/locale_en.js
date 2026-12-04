@@ -48,6 +48,8 @@ export const LOCALE_EN = {
     '#picker-achievements': { title: 'Achievements' },
     '#picker-achievements span': { text: 'Achievements' },
     '#picker-updates': { title: "What's new & update history", aria: "What's New" },
+    '#raid-lang-toggle .garage-action-caption': { text: 'Language' },
+    '#raid-exit-toggle .garage-action-caption': { text: 'Exit' },
     '#picker-visual > summary': { aria: 'Settings' },
     '.garage-topbar': { aria: 'Garage toolbar' },
     '#picker-updates span': { text: "What's New" },

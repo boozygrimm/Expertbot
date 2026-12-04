@@ -2266,8 +2266,8 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 @media (max-width:380px) { .raid-music-toggle { top:max(8px,env(safe-area-inset-top)); right:10px; width:40px; height:40px; } }
 /* Compact four-action header, matching the original fire medallions with legible glyphs. */
 .garage-topbar {
-  position:absolute; z-index:14; top:max(8px,env(safe-area-inset-top)); right:max(12px,env(safe-area-inset-right));
-  display:flex; align-items:center; justify-content:center; gap:3px; width:max-content; max-width:calc(100% - 16px);
+  position:absolute; z-index:14; top:max(0px,calc(env(safe-area-inset-top) - 20px)); right:max(12px,env(safe-area-inset-right));
+  display:flex; align-items:center; justify-content:center; gap:18px; width:max-content; max-width:calc(100% - 16px);
 }
 .garage-topbar > .raid-lang-toggle,
 .garage-topbar > .raid-exit-toggle,
@@ -2286,12 +2286,24 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 }
 .garage-topbar #picker-visual > summary::-webkit-details-marker { display:none; }
 .garage-topbar .picker-tool-icon { width:24px; height:24px; padding:0; margin:0; border:0; border-radius:0; background:none; box-shadow:none; filter:none; color:#fff0ca; }
-.garage-topbar .picker-tool > span, .garage-topbar #picker-visual > summary > span { display:none; }
+.garage-topbar .raid-lang-toggle,
+.garage-topbar > #picker-updates,
+.garage-topbar > #picker-visual,
+.garage-topbar > .raid-exit-toggle { overflow:visible; }
+.garage-topbar .picker-tool > span:not(.advent-dot),
+.garage-topbar #picker-visual > summary > span,
+.garage-topbar .garage-action-caption {
+  position:absolute; top:calc(100% + 3px); left:50%; transform:translateX(-50%);
+  display:block; width:max-content; max-width:90px; padding:1px 4px;
+  color:#e8dfc4; border-radius:4px; background:#071715b8;
+  font:600 8px/1.1 system-ui,sans-serif; letter-spacing:0; text-align:center;
+  white-space:nowrap; text-shadow:0 1px 3px #000;
+}
 .garage-topbar .raid-lang-code { font-size:12px; letter-spacing:.05em; text-shadow:0 1px 4px #000d,0 0 8px #f5c66b55; }
 .garage-topbar > *:focus-visible { outline:2px solid #fff0bd; outline-offset:2px; }
 .class-picker.editor-mode-open > .garage-topbar { display:none !important; }
 @media (max-width:380px) {
-  .garage-topbar { gap:2px; }
+  .garage-topbar { gap:10px; }
   .garage-topbar > .raid-lang-toggle,
   .garage-topbar > .raid-exit-toggle,
   .garage-topbar > #picker-updates,
