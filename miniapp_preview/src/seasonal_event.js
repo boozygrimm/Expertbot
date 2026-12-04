@@ -847,12 +847,19 @@ export function readSeasonalState() {
   }
 }
 
-export function writeSeasonalState(state, { sync = true } = {}) {
+export function writeSeasonalState(state, { sync = true, dom = true } = {}) {
   const clean = sanitizeSeasonalState(state);
+  // The localStorage write is cheap and MUST always happen: cumulative
+  // counters (e.g. stats.tilesCleared) gate garland zones and are re-read
+  // from storage on the next readSeasonalState(), so skipping the persist
+  // would silently discard their in-memory accumulation. DOM repaint and
+  // cloud sync are the expensive parts and stay gated by the caller.
   try { profileStorage.setItem(SEASONAL_STORAGE_KEY, JSON.stringify(clean)); }
   catch (ignored) {}
-  applySeasonalTreeToDom(clean);
-  applyFestiveGearToDom(clean);
+  if (dom) {
+    applySeasonalTreeToDom(clean);
+    applyFestiveGearToDom(clean);
+  }
   if (sync && typeof _hooks.scheduleCloudSync === 'function') {
     _hooks.scheduleCloudSync();
   }
@@ -1336,10 +1343,11 @@ export function onSeasonalChainResolved(chainLen) {
   const ev = getActiveTreeEvent(st);
   if (ev.stage !== 'active') return false;
   // Per-chain thrash guard: a chain that only adds plain stat counters must
-  // not rewrite storage, repaint the Garage DOM or trigger a cloud sync on
-  // every resolution. Milestones (new garland zone lit, new max chain,
-  // 5+ chains) are the only events worth persisting mid-combat; the final
-  // run-end sync is driven elsewhere.
+  // not repaint the Garage DOM or trigger a cloud sync on every resolution.
+  // Milestones (new garland zone lit, new max chain, 5+ chains) are the only
+  // events worth repainting / syncing mid-combat. The localStorage write is
+  // ALWAYS performed (writeSeasonalState persists cumulatives like
+  // tilesCleared, which gate a garland zone and are re-read on the next call).
   const beforeLit = new Set(HANGAR_GARLAND_ZONES.filter(z => z.check(ev)).map(z => z.id));
   const beforeMaxChain = ev.stats.maxChain || 0;
   const beforeChains5 = ev.stats.chains5Plus || 0;
@@ -1350,8 +1358,7 @@ export function onSeasonalChainResolved(chainLen) {
   const newMax = len > beforeMaxChain;
   const newGarland = HANGAR_GARLAND_ZONES.some(z => z.check(ev) && !beforeLit.has(z.id));
   const milestone = newChains5 || newMax || newGarland;
-  if (!milestone) return true;
-  writeSeasonalState(st);
+  writeSeasonalState(st, { sync: milestone, dom: milestone });
   notifyNewlyLitGarlands(beforeLit, ev);
   return true;
 }

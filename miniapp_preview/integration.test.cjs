@@ -7081,6 +7081,41 @@ test('magitech releases #99/#102: seasonal artifact & paced ornaments drop throu
   } finally { b.dom.window.close(); }
 });
 
+test('magitech #393 follow-up: tilesCleared accumulates across non-milestone short chains so the 120-tile garland lights', async () => {
+  const b = await openMagitech();
+  try {
+    // Put the seasonal event into the active stage with a clean cumulative state.
+    // This isolates the tilesCleared counter, which gates the pillars_conduits
+    // garland zone at >= 120. A per-chain thrash guard must still persist the
+    // cumulative counter to storage on every call, otherwise the accumulation is
+    // discarded on the next readSeasonalState() and the zone can never light.
+    // Write directly to the prefixed storage key (matches the readSeasonalState
+    // round-trip and the file's existing direct-localStorage convention).
+    const st = b.raid.readSeasonalState();
+    const ev = st.events['2026_new_year'];
+    ev.stage = 'active';
+    ev.stats.maxChain = 0;
+    ev.stats.chains5Plus = 0;
+    ev.stats.tilesCleared = 0;
+    b.dom.window.localStorage.setItem('raid:magitech:seasonal', JSON.stringify(st));
+
+    // 40 short chains of 3 tiles => 120 tilesCleared. Chain 1 sets maxChain=3
+    // (a milestone, persisted); chains 2..39 are non-milestones (no new max,
+    // no 5+ chain, no garland), so only the always-persist path keeps the
+    // counter climbing. Chain 40 crosses the 120-tile garland gate.
+    for (let k = 0; k < 40; k++) b.raid.onSeasonalChainResolved(3);
+
+    const after = b.raid.readSeasonalState().events['2026_new_year'];
+    assert.equal(after.stats.tilesCleared, 120, 'tilesCleared accumulates across non-milestone short chains (persisted every call)');
+    assert.equal(after.stats.chains5Plus, 0, 'short chains below 5 do not increment chains5Plus');
+    assert.equal(after.stats.maxChain, 3, 'short chains below the current max do not lower maxChain');
+    const zone = b.raid.getGarlandZoneStatus(after).zones.find(z => z.id === 'pillars_conduits');
+    assert.equal(zone.lit, true, 'pillars_conduits lights once tilesCleared reaches 120');
+
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech stats modal: popup never leaks across modals, works in Shop/Upgrade summary, and translates live; ornaments, wardrobe Escape/Back, music toggles & legacy blade i18n stay safe', async () => {
   // 1. Telegram BackButton + Wardrobe + Callsign Escape layering + Garage battle-music toggle isolation
   const stub = raidTelegramStub();
