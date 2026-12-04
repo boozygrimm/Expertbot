@@ -2264,7 +2264,7 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .raid-music-toggle.is-muted .music-mute { display:block; }
 .raid-music-toggle:focus-visible { outline:2px solid #fff0bd; outline-offset:3px; }
 @media (max-width:380px) { .raid-music-toggle { top:max(8px,env(safe-area-inset-top)); right:10px; width:40px; height:40px; } }
-/* Four-action garage header: compact, consistent medallions on every host. */
+/* Compact, readable Garage actions: a restrained brass frame with crisp glyphs. */
 .garage-topbar {
   position:absolute; z-index:14; top:max(8px,env(safe-area-inset-top)); right:max(12px,env(safe-area-inset-right));
   display:flex; align-items:center; justify-content:center; gap:3px; width:max-content; max-width:calc(100% - 16px);
@@ -2274,20 +2274,20 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .garage-topbar > #picker-updates,
 .garage-topbar > #picker-visual {
   position:relative; inset:auto; right:auto; top:auto; left:auto; flex:none;
-  width:34px; height:34px; min-width:34px; min-height:34px; margin:0; padding:5px;
-  display:grid; place-items:center; border:1px solid #d2b56b7a; border-radius:50%;
-  color:#f6e2b4; background:var(--raid-round-button-texture) center / 100% 100% no-repeat;
-  box-shadow:0 0 12px #f0522d40,0 4px 10px #0009; filter:drop-shadow(0 0 5px #ef592b55);
+  width:30px; height:30px; min-width:30px; min-height:30px; margin:0; padding:3px;
+  display:grid; place-items:center; border:1px solid #c8b47a99; border-radius:9px;
+  color:#f4e6c2; background:linear-gradient(155deg,#17332fef,#0b1b1bf5);
+  box-shadow:0 2px 7px #0008; filter:none;
 }
 .garage-topbar > #picker-updates { cursor:pointer; }
 .garage-topbar > #picker-visual { display:block; padding:0; }
 .garage-topbar #picker-visual > summary {
-  width:34px; height:34px; padding:5px; display:grid; place-items:center; list-style:none;
+  width:30px; height:30px; padding:3px; display:grid; place-items:center; list-style:none;
 }
 .garage-topbar #picker-visual > summary::-webkit-details-marker { display:none; }
-.garage-topbar .picker-tool-icon { width:100%; height:100%; margin:0; }
+.garage-topbar .picker-tool-icon { width:21px; height:21px; padding:0; margin:0; border:0; border-radius:0; background:none; box-shadow:none; filter:none; color:#f4e6c2; }
 .garage-topbar .picker-tool > span, .garage-topbar #picker-visual > summary > span { display:none; }
-.garage-topbar .raid-lang-code { font-size:11px; }
+.garage-topbar .raid-lang-code { font-size:9px; letter-spacing:0; text-shadow:none; }
 .garage-topbar > *:focus-visible { outline:2px solid #fff0bd; outline-offset:2px; }
 .class-picker.editor-mode-open > .garage-topbar { display:none !important; }
 @media (max-width:380px) {
@@ -2295,8 +2295,9 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
   .garage-topbar > .raid-lang-toggle,
   .garage-topbar > .raid-exit-toggle,
   .garage-topbar > #picker-updates,
-  .garage-topbar > #picker-visual { width:32px; height:32px; min-width:32px; min-height:32px; padding:4px; }
-  .garage-topbar #picker-visual > summary { width:32px; height:32px; padding:4px; }
+  .garage-topbar > #picker-visual { width:28px; height:28px; min-width:28px; min-height:28px; padding:3px; }
+  .garage-topbar #picker-visual > summary { width:28px; height:28px; padding:3px; }
+  .garage-topbar .picker-tool-icon { width:19px; height:19px; }
 }
 /* Reuse the ember medallion and underglow on every circular action control. */
 .region-emblem-launch {
