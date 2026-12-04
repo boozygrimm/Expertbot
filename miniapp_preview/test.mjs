@@ -5426,7 +5426,7 @@ test('magitech direct settings source: compact board overlay reuses preferences/
   assert.match(section, /activeDrag/); assert.match(section, /stopImmediatePropagation/); assert.match(section, /bindReadOnlyDismiss\(close, closeGameSettings/);
   assert.match(html, /id="settings-btn"[^>]*aria-haspopup="dialog"[^>]*aria-controls="game-settings"[^>]*aria-expanded="false"/);
   assert.equal((html.match(/id="sound-on"/g) || []).length, 1);
-  assert.equal((html.match(/role="switch"/g) || []).length, 16); // Board, garage and pause visual/audio/vivid/trail switches.
+  assert.equal((html.match(/role="switch"/g) || []).length, 18); // Board, garage and pause visual/audio/vivid/trail switches.
   assert.match(css, /\.game-settings\s*\{[^}]*position:\s*fixed/);
   assert.match(css, /\.game-settings-card\s*\{[^}]*272px[^}]*border-radius:\s*28px/);
   assert.match(css, /\.settings-row\s*\{[^}]*min-height:\s*48px/);
@@ -5566,8 +5566,12 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
   assert.match(html, /id="picker-history"[^>]*>[\s\S]*?picker-tool-icon/);
   assert.equal((html.match(/class="picker-tool-icon(?:\s|\")/g) || []).length, 7);
   assert.match(html, /id="picker-guide"[^>]*>[\s\S]*?Как играть/);
-  assert.match(css, /grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
+  assert.match(css, /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
   assert.match(html, /id="picker-visual"[\s\S]*?<span>Настройки<\/span>/);
+  assert.match(html, /class="garage-topbar"[\s\S]*?id="raid-lang-toggle"[\s\S]*?id="picker-updates"[\s\S]*?id="picker-visual"[\s\S]*?id="raid-exit-toggle"/);
+  assert.match(html, /id="garage-sound-on"/);
+  assert.match(html, /id="garage-menu-music-on"/);
+  assert.doesNotMatch(html, /id="raid-music-toggle"/, 'garage has no standalone top-level music button');
   assert.match(css, /--raid-garage-background: url\('__RAID_GARAGE_BACKGROUND__'\)/);
   assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.raid-intro \{ display:none !important; \}/);
   assert.match(css, /\.picker-main > \.picker-tools > #picker-updates,[\s\S]*?#picker-visual \{ grid-column:auto; \}/);
@@ -5578,7 +5582,8 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
   assert.match(css, /grid-template-rows:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-grid/);
   assert.match(css, /background:var\(--raid-continue-texture\) center \/ 100% 100% no-repeat/);
-  assert.match(html, /class="picker-tool-icon picker-eye-icon"[\s\S]*?ellipse cx="16" cy="16" rx="4" ry="6"/);
+  assert.match(html, /class="picker-tool-icon picker-eye-icon"[\s\S]*?circle cx="16" cy="16" r="4\.2"/);
+  assert.match(html, /id="picker-wardrobe"[^>]*>[\s\S]*?path d="m11 5 5 5 5-5/);
   assert.match(builder, /GARAGE_BACKGROUND = 'assets\/mech_garage_bg\.webp'/);
   assert.match(builder, /LAUNCH_TEXTURE = 'assets\/raid_launch_texture\.webp'/);
   assert.match(builder, /__RAID_LAUNCH_TEXTURE__/);
@@ -5638,9 +5643,9 @@ test('uploaded intro music is embedded, persisted across screens and available i
   const audio = readFileSync(new URL('./intro_music.mp3', import.meta.url));
   assert.equal(audio.subarray(0, 3).toString('ascii'), 'ID3');
   assert.match(html, /<audio id="raid-intro-music" src="__RAID_INTRO_MUSIC__" preload="none" loop/);
-  assert.match(html, /id="raid-music-toggle"[^>]*aria-label="Выключить музыку в меню"/);
-  assert.match(html, /class="music-wave"/);
-  assert.match(html, /class="music-mute"/);
+  assert.match(html, /id="garage-menu-music-on"[^>]*role="switch"/);
+  assert.match(html, /id="garage-sound-on"[^>]*role="switch"/);
+  assert.doesNotMatch(html, /id="raid-music-toggle"/, 'music control is available in settings, not the garage header');
   assert.match(html, /id="music-on" checked aria-label="Музыка в бою" role="switch"/);
   assert.match(builder, /INTRO_MUSIC = 'intro_music\.mp3'/);
   assert.match(builder, /_asset_url\(INTRO_MUSIC, build_id\)/);
@@ -6111,7 +6116,7 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.doesNotMatch(css, /html\.(?:android-app|mobile-webview)\s+\.(?:coin-3d|shield-texture)\b[^}]*animation:\s*none/, 'Android/mobile WebView keeps coin & shield 3D animations alive');
   assert.match(css, /html\.android-app\s+\.weapon-art[\s\S]*?html\.android-app\s+\.potion-glass-sheen[\s\S]*?animation:\s*none\s*!important/, 'Android WebView disables heavy sword/SVG-potion idle loops for 60fps drops');
   assert.match(css, /#board\.board-animating\s+\.shield-texture[\s\S]*?#board\.board-animating\s+\.potion-glass-sheen[\s\S]*?#board\.board-animating\s+\.potion-sparkle[\s\S]*?animation-play-state:\s*paused\s*!important/, 'all tile idle animations pause during active board drops');
-  assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/, 'all 6 visible garage toolbar buttons stay in a single row');
+  assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/, 'all remaining garage tool buttons stay in a single row');
   assert.match(css, /\.picker-visual-backdrop\s*\{[^}]*position:fixed;[^}]*inset:0;/, 'garage settings popup has full-screen backdrop for outside tap dismissal');
   assert.match(css, /\.picker-visual-panel\s*\{[^}]*position:fixed;[^}]*top:50%;[^}]*left:50%;[^}]*transform:translate\(-50%,-50%\);[^}]*max-height:calc\(100dvh - 28px[^;]*\);[^}]*overflow-y:auto/, 'garage settings renders as centered viewport-safe popup with internal scroll fallback');
   assert.match(html, /id="picker-visual-backdrop"[\s\S]*?id="picker-visual-help-btn"[\s\S]*?id="picker-visual-close"[\s\S]*?id="picker-visual-help"[^>]*hidden/, 'garage settings popup includes backdrop, help toggle with hidden help panel, and close button');

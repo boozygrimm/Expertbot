@@ -658,7 +658,9 @@ export function refreshAndroidAccountUi(statusOverride = null) {
   const android = isAndroidApp();
   const exitToggle = el('raid-exit-toggle');
   if (exitToggle) {
-    exitToggle.hidden = !android;
+    let telegramHost = false;
+    try { telegramHost = !!window.Telegram?.WebApp; } catch (ignored) {}
+    exitToggle.hidden = !(android || telegramHost || !!getTelegramInitData());
     const label = tx('Закрыть приложение', 'androidCloseBtn');
     exitToggle.setAttribute('aria-label', label);
     exitToggle.title = label;

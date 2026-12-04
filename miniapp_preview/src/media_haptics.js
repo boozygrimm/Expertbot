@@ -235,6 +235,7 @@ export function updateIntroMusicToggle() {
   }
   const setting = el('music-on'); if (setting) setting.checked = battleMusicEnabled;
   const menuSetting = el('menu-music-on'); if (menuSetting) menuSetting.checked = battleMusicEnabled;
+  const garageSetting = el('garage-menu-music-on'); if (garageSetting) garageSetting.checked = menuMusicEnabled;
 }
 export function syncIntroMusic(allowAutoplayAttempt = false) {
   const track = el('raid-intro-music'); if (!track) return;
@@ -308,7 +309,7 @@ export function setMusicPreference(enabled, menuContext = isMenuMusicContext(), 
 }
 export function initIntroMusic() {
   const track = el('raid-intro-music'), toggle = el('raid-music-toggle');
-  if (!track || !toggle) return;
+  if (!track) return;
   introMusicDefaultSrc = track.getAttribute?.('src') || track.src || '';
   introMusicWinterSrc = track.getAttribute?.('data-winter-src') || '';
   introMusicNewYearSrc = track.getAttribute?.('data-newyear-src') || '';
@@ -345,7 +346,7 @@ export function initIntroMusic() {
     battleMusicEnabled = battleSaved === null ? legacy !== 'off' : battleSaved !== 'off';
   } catch (ignored) {}
   updateIntroMusicToggle();
-  toggle.addEventListener('click', event => setMusicPreference(!activeMusicEnabled(), undefined, event.isTrusted));
+  toggle?.addEventListener('click', event => setMusicPreference(!activeMusicEnabled(), undefined, event.isTrusted));
   for (const setting of [el('music-on'), el('menu-music-on')]) {
     if (!setting) continue;
     const applySetting = event => setMusicPreference(event.currentTarget.checked, false, event.isTrusted);
@@ -353,6 +354,12 @@ export function initIntroMusic() {
     // is definitely live; change remains as a fallback for assistive controls.
     setting.addEventListener('click', applySetting);
     setting.addEventListener('change', applySetting);
+  }
+  const garageSetting = el('garage-menu-music-on');
+  if (garageSetting) {
+    const applyGarageSetting = event => setMusicPreference(event.currentTarget.checked, true, event.isTrusted);
+    garageSetting.addEventListener('click', applyGarageSetting);
+    garageSetting.addEventListener('change', applyGarageSetting);
   }
   track.addEventListener('timeupdate', () => {
     if (Number.isFinite(track.currentTime) && track.currentTime > 0.5) introMusicLastTime = track.currentTime;
