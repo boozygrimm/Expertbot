@@ -5259,7 +5259,6 @@ button.stats-trait-chip { cursor: pointer; text-align: left; }
   place-items: center;
   padding: 14px;
   background: rgba(3, 8, 12, .76);
-  backdrop-filter: blur(3px);
 }
 .stats-info-card {
   width: min(100%, 420px);
