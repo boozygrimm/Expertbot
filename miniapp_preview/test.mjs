@@ -5566,7 +5566,7 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
   assert.match(html, /id="picker-history"[^>]*>[\s\S]*?picker-tool-icon/);
   assert.equal((html.match(/class="picker-tool-icon(?:\s|\")/g) || []).length, 7);
   assert.match(html, /id="picker-guide"[^>]*>[\s\S]*?Как играть/);
-  assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*align-self:stretch; width:100%;[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(css, /\.picker-tool-icon \{[^}]*width:48px; height:48px/);
   assert.match(html, /id="picker-visual"[\s\S]*?<span>Настройки<\/span>/);
   assert.match(html, /class="garage-topbar"[\s\S]*?id="raid-lang-toggle"[\s\S]*?id="picker-updates"[\s\S]*?id="picker-visual"[\s\S]*?id="raid-exit-toggle"/);
