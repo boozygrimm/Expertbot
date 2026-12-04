@@ -5449,9 +5449,11 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="105"/);
-  assert.match(current, /Музыка в бою включается прямо из паузы/);
+  assert.match(current, /data-release="106"/);
+  assert.match(current, /Все боевые подробности — в одном окне/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="105"/);
+  assert.match(archive, /Музыка в бою включается прямо из паузы/);
   assert.match(archive, /data-release="104"/);
   assert.match(archive, /Пассивы и изъяны меха теперь можно раскрыть в бою/);
   assert.match(archive, /data-release="103"/);
