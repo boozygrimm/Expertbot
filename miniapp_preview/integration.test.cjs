@@ -5218,7 +5218,10 @@ test('magitech difficulty #60: Harder (difficulty 3) unlocked end-to-end (76/77 
     assert.equal(doc.querySelector('#picker-achievements').hidden, true);
     assert.equal(doc.querySelector('#menu-achievements').hidden, true);
     const visibleGarageTools = [...doc.querySelectorAll('.picker-tools > *')].filter(n => !n.hidden);
-    assert.equal(visibleGarageTools.length, 5);
+    assert.deepEqual(visibleGarageTools.map(node => node.id), ['picker-advent', 'picker-wardrobe', 'picker-guide', 'picker-history', 'picker-updates', 'picker-visual']);
+    assert.equal(visibleGarageTools.length, 6, 'all Garage tools, including Wardrobe, remain visible in one toolbar row');
+    const garageCss = require('node:fs').readFileSync(require('node:path').join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
+    assert.match(garageCss, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/);
 
     // 2. All 4 difficulties exist in #difficulty-select and 6 categories in #history-type
     const diffOpts = [...doc.querySelector('#difficulty-select').options].map(o => o.value);
@@ -5251,6 +5254,34 @@ test('magitech difficulty #60: Harder (difficulty 3) unlocked end-to-end (76/77 
     assert.deepEqual(dtLabels, ['Норма', 'Сложный', 'Кошмар']);
     assert.equal(doc.querySelector('[data-history-type="3"]').textContent, 'Кошмар');
 
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('Garage Wardrobe is a standalone visible tool, separate from Advent tabs and branding', async () => {
+  const b = await openMagitech({ start: false });
+  try {
+    const doc = b.dom.window.document;
+    const wardrobeButton = doc.querySelector('#picker-wardrobe');
+    assert.ok(wardrobeButton && !wardrobeButton.hidden);
+    wardrobeButton.click();
+    const modal = doc.querySelector('#advent-modal');
+    assert.ok(modal.classList.contains('show'));
+    assert.ok(modal.classList.contains('wardrobe-mode'));
+    assert.equal(doc.querySelector('#advent-modal-title').textContent, 'Облик');
+    assert.equal(doc.querySelector('#advent-modal-kicker').textContent, 'АНГАР · КОСМЕТИКА');
+    assert.equal(doc.querySelector('#advent-close').getAttribute('aria-label'), 'Закрыть Облик');
+    assert.equal(modal.querySelector('.advent-tabs').hidden, true);
+    assert.equal(modal.querySelector('#advent-winter-music-btn').hidden, true);
+    assert.ok(modal.querySelector('.wardrobe-intro'));
+    assert.equal(modal.querySelector('[data-tab="wardrobe"]'), null, 'Wardrobe is no longer nested among Advent tabs');
+    doc.querySelector('#advent-close').click();
+    doc.querySelector('#picker-advent').click();
+    assert.ok(modal.classList.contains('show'));
+    assert.equal(modal.classList.contains('wardrobe-mode'), false);
+    assert.equal(doc.querySelector('#advent-modal-title').textContent, 'Зимний Адвент и Контракт дня');
+    assert.equal(modal.querySelectorAll('.advent-tab').length, 2);
+    assert.equal(modal.querySelector('.advent-tabs').hidden, false);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

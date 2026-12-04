@@ -32,14 +32,15 @@ export const LOCALE_EN = {
     '#picker-resume-heading span': { text: 'Continue' },
     '#picker-resume': { text: 'Continue' },
     '.picker-tools': { aria: 'Garage tools' },
-    '#picker-advent': { title: 'Winter Advent, Daily Contract & Cosmetics Wardrobe' },
+    '#picker-advent': { title: 'Winter Advent & Daily Contract' },
     '#picker-advent .picker-advent-label': { text: 'Advent' },
+    '#picker-wardrobe': { title: 'Pilot cosmetics and effects' },
+    '#picker-wardrobe span': { text: 'Wardrobe' },
     '.advent-kicker': { text: '❄️ DECEMBER · DAILY RAID' },
     '#advent-modal-title': { text: 'Winter Advent & Daily Contract' },
     '#advent-close': { ariaLabel: 'Close Advent' },
     '.advent-tab[data-tab="contract"]': { text: 'Advent' },
     '.advent-tab[data-tab="daily_top"]': { text: 'Daily Top' },
-    '.advent-tab[data-tab="wardrobe"]': { text: 'Wardrobe' },
     '#picker-guide': { title: 'How to survive to your first boss' },
     '#picker-guide span': { text: 'How to Play' },
     '#picker-history': { title: 'Records, mech stats & achievements' },
@@ -791,6 +792,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    107: '<b>Wardrobe now opens directly from the Garage!</b> Seasonal Advent is focused on its calendar and Daily Top, while the cosmetics wardrobe has its own visible button in the shared tools row.',
     106: '<b>All combat details in one popup!</b> Tap the pilot, a passive, or a flaw to open one shared popup with full descriptions of the pilot and every active mech trait.',
     105: '<b>Battle music can be switched on right from Pause!</b> Tap the Music switch and the track should start immediately, even when you enable it mid-raid in Telegram.',
     104: '<b>Mech passives and flaws now have battle-ready details!</b> Tap the passive or flaw row in your stats to see exactly what each trait changes. You can also open the pilot description in full, without the short preview cut-off.',
@@ -1999,6 +2001,10 @@ export const LOCALE_EN = {
 
   ADVENT: {
     modalTitle: 'Winter Advent & Daily Contract',
+    adventKicker: '❄️ DECEMBER · DAILY RAID',
+    wardrobeKicker: 'HANGAR · COSMETICS',
+    closeAdvent: 'Close Advent',
+    closeWardrobe: 'Close Wardrobe',
     tabContract: 'Advent',
     tabDailyTop: 'Daily Top',
     tabWardrobe: 'Wardrobe',

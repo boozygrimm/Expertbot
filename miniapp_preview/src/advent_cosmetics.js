@@ -143,6 +143,10 @@ export const ADVENT_DAYS_CONFIG = Object.freeze([
 
 export const ADVENT_RU = Object.freeze({
   modalTitle: 'Зимний Адвент и Контракт дня',
+  adventKicker: '❄️ ДЕКАБРЬ · DAILY RAID',
+  wardrobeKicker: 'АНГАР · КОСМЕТИКА',
+  closeAdvent: 'Закрыть Адвент',
+  closeWardrobe: 'Закрыть Облик',
   tabContract: 'Адвент',
   tabDailyTop: 'Дневной Топ',
   tabWardrobe: 'Облик',
@@ -280,7 +284,7 @@ const ALL_VALID_COSMETIC_IDS = new Set([
 ]);
 
 let ADVENT_OPEN = false;
-let ADVENT_TAB = 'contract'; // 'contract' | 'daily_top' | 'wardrobe'
+let ADVENT_TAB = 'contract'; // Advent tabs plus a standalone 'wardrobe' screen
 let ADVENT_SELECTED_DAY = 1;
 let DAILY_TOP_DATE_MODE = 'today'; // 'today' | 'yesterday'
 let DAILY_TOP_REQ_SEQ = 0;
@@ -1034,7 +1038,7 @@ export function updateAdventGarageBadge() {
   if (dot) dot.hidden = !attention;
 }
 
-// --- Modal UI: Tabs (Advent + Contract / Daily Top / Wardrobe) --------------
+// --- Modal UI: Advent tabs and standalone Wardrobe -------------------------
 function renderRewardBanner(claimRes) {
   const banner = el('advent-reward-banner');
   if (!banner) return;
@@ -1476,7 +1480,7 @@ export function syncAdventWinterMusicButton() {
   const btn = el('advent-winter-music-btn');
   if (!btn) return;
   const hasTrack = typeof HOOKS.hasWinterMusicTrack === 'function' ? HOOKS.hasWinterMusicTrack() : true;
-  btn.hidden = !hasTrack;
+  btn.hidden = !hasTrack || ADVENT_TAB === 'wardrobe';
   if (!hasTrack) return;
   const active = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'winter';
   const dict = adventDict();
@@ -1524,14 +1528,25 @@ export function renderAdventModal() {
   const body = el('advent-body');
   if (!modal || !body) return;
   const dict = adventDict();
+  const wardrobeOnly = ADVENT_TAB === 'wardrobe';
+  modal.classList.toggle('wardrobe-mode', wardrobeOnly);
+  const kicker = el('advent-modal-kicker');
   const titleEl = el('advent-modal-title');
-  if (titleEl) titleEl.textContent = dict.modalTitle;
+  const closeBtn = el('advent-close');
+  if (kicker) kicker.textContent = wardrobeOnly ? dict.wardrobeKicker : dict.adventKicker;
+  if (titleEl) titleEl.textContent = wardrobeOnly ? dict.tabWardrobe : dict.modalTitle;
+  if (closeBtn) closeBtn.setAttribute('aria-label', wardrobeOnly ? dict.closeWardrobe : dict.closeAdvent);
+  const tabsEl = modal.querySelector('.advent-tabs');
+  const musicBar = el('advent-winter-music-btn');
+  const rewardBanner = el('advent-reward-banner');
+  if (tabsEl) tabsEl.hidden = wardrobeOnly;
+  if (musicBar) musicBar.hidden = wardrobeOnly;
+  if (wardrobeOnly && rewardBanner) { rewardBanner.hidden = true; rewardBanner.innerHTML = ''; }
   syncAdventWinterMusicButton();
 
   const tabs = [
     ['contract', dict.tabContract],
     ['daily_top', dict.tabDailyTop],
-    ['wardrobe', dict.tabWardrobe],
   ];
   modal.querySelectorAll('.advent-tab').forEach(btn => {
     const id = btn.dataset.tab;
@@ -1595,6 +1610,7 @@ export function initAdventCosmetics() {
   updateAdventGarageBadge();
 
   el('picker-advent')?.addEventListener('click', () => openAdventModal('contract'));
+  el('picker-wardrobe')?.addEventListener('click', () => openAdventModal('wardrobe'));
   el('advent-close')?.addEventListener('click', () => closeAdventModal());
   el('advent-winter-music-btn')?.addEventListener('click', () => toggleWinterMusicTheme());
   syncAdventWinterMusicButton();
