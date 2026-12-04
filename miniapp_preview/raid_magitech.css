@@ -2298,7 +2298,7 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
   display:block; width:max-content; max-width:90px; padding:0;
   color:#f0e7ce; border:0; border-radius:0; background:transparent;
   font:600 8px/1.1 system-ui,sans-serif; letter-spacing:.015em; text-align:center;
-  white-space:nowrap; text-shadow:0 1px 4px #000,0 0 8px #000b;
+  white-space:nowrap;
 }
 .garage-topbar .raid-lang-code { font-size:12px; letter-spacing:.05em; text-shadow:0 1px 4px #000d,0 0 8px #f5c66b55; }
 .garage-topbar > *:focus-visible { outline:2px solid #fff0bd; outline-offset:2px; }
