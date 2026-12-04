@@ -303,8 +303,9 @@ export function renderCharacterSummary(panel) {
           return `<span class="gear-chip" title="${esc(def.desc)}">${def.icon} ${esc(label)} +${esc(itemNumber(key, itemValue(it, key)))}</span>`;
         }).join('')
       : `<span class="gear-chip is-empty">${esc(tx('без бонусов', 'noBonuses'))}</span>`;
-    return `<article class="gear-card">`
-      + `<div class="gear-icon">${raidItemIcon(it.slot, it)}</div>`
+    const glowTier = equipmentGlowTier(it);
+    return `<article class="gear-card" data-slot="${esc(it.slot)}" data-gear-glow="${glowTier}">`
+      + `<div class="gear-icon" data-gear-glow="${glowTier}">${raidItemIcon(it.slot, it)}</div>`
       + `<div class="gear-main">`
       + `<div class="gear-head"><span class="gear-slot">${esc(localizedSlotName(it.slot, it.slotName))}</span><b class="gear-name">${esc(localizedItemName(it))}</b></div>`
       + `<div class="gear-chips">${chips}</div>`
@@ -395,12 +396,40 @@ export const ITEM_SLOTS = [
   { id: 'accessory', name: 'Аксессуар', icon: '💎', main: 'maxHp', appearance: [320, 399], pool: [5, 8, 9, 10, 17, 18, 19] },
 ].map(slot => ({ ...slot, pool: slot.pool.map(id => ITEM_KEYS[id]) }));
 export const ITEM_NAMES = {
-  weapon: ['Ржавый клинок', 'Кривая сабля', 'Тяжёлая булава', 'Колючий молот', 'Топор палача', 'Клинок стражи'],
+  weapon: ['Стальной клинок', 'Кривая сабля', 'Тяжёлая булава', 'Колючий молот', 'Топор палача', 'Клинок стражи'],
   helmet: ['Мятый шлем', 'Кожаный капюшон', 'Рогатый венец', 'Шлем рыцаря', 'Каска рудокопа'],
   armour: ['Стёганый жилет', 'Кольчуга', 'Чешуйчатый панцирь', 'Кираса стража', 'Мантия мага'],
   shield: ['Щепка', 'Круглый щит', 'Башенный щит', 'Щит-башня', 'Рунический барьер'],
   accessory: ['Медное кольцо', 'Амулет удачи', 'Кулон охотника', 'Печать жреца', 'Талисман героя'],
 };
+// Stable suffix indexes preserve old saves/localized names; these sequences
+// define the new, deterministic light-to-heavy path through each catalogue.
+export const ITEM_PROGRESSION = Object.freeze({
+  weapon: [5, 0, 1, 2, 4, 3], // guard blade → steel blade → saber → mace → axe → hammer
+  helmet: [1, 4, 0, 3, 2],   // leather hood → miner cap → dented helm → knight helm → horned helm
+  armour: [4, 0, 1, 2, 3],  // mage robe → padded vest → chainmail → scale mail → warden cuirass
+  shield: [0, 1, 2, 3, 4],
+  accessory: [0, 1, 2, 3, 4],
+});
+export function equipmentGlowTier(item) {
+  if (!item?.slot) return 1;
+  const names = ITEM_NAMES[item.slot] || [];
+  const order = ITEM_PROGRESSION[item.slot] || names.map((_, index) => index);
+  const suffix = Number.isInteger(item.suffixIndex) && item.suffixIndex >= 0
+    ? item.suffixIndex % Math.max(1, names.length) : order[0] || 0;
+  const stage = Math.max(0, order.indexOf(suffix));
+  const maxTier = Math.min(6, Math.max(1, order.length));
+  const typeTier = order.length > 1 ? 1 + Math.round(stage * (maxTier - 1) / (order.length - 1)) : 1;
+  const prefix = Number.isFinite(item.displayPrefix) ? Math.max(0, item.displayPrefix) : 0;
+  const prefixTier = Math.min(6, 1 + Math.floor(prefix / 30));
+  const modifierScore = ITEM_KEYS.reduce((sum, key) => {
+    const value = Math.max(0, Number(item.mods?.[key]) || 0);
+    const step = Math.max(ITEM_STAT[key]?.unit || 1, itemStep(key) || 0);
+    return sum + value / step;
+  }, 0);
+  const modifierTier = Math.min(6, 1 + Math.floor(modifierScore / 5));
+  return Math.max(typeTier, prefixTier, modifierTier);
+}
 export const ITEM_PREFIXES = ['Искра', 'Сумрак', 'Дозор', 'Грань', 'Эхо', 'Рассвет', 'Предел', 'Орбита', 'Зенит'];
 // Only numeric appearance/name-pool sizes are used to preserve ITEM draws;
 // the displayed names and graphics remain our own.
@@ -431,7 +460,7 @@ export function itemChanges(old, next) {
 export function resourceYield(total) { return 2 + Math.max(0, Math.min(2, total - 2)); }
 export function initialEquipment() {
   return ITEM_SLOTS.map(slot => ({ slot: slot.id, slotName: slot.name, icon: slot.icon,
-    appearance: slot.appearance[0], prefixAnchor: -1, displayPrefix: -1, suffixIndex: 0,
+    appearance: slot.appearance[0], prefixAnchor: -1, displayPrefix: -1, suffixIndex: ITEM_PROGRESSION[slot.id]?.[0] ?? 0,
     name: tx('Стартовое: {slot}', 'starterItem', { slot: slot.name.toLowerCase() }),
     mods: slot.id === 'weapon' ? { weaponDamage: 2 } : slot.id === 'accessory'
       ? { maxHp: S.mode === 'pretzel' ? 0 : 10 }
@@ -550,8 +579,17 @@ export function makeItem(slotId) {
   const appearance = randInt(...slot.appearance, 2), previous = old.prefixAnchor ?? -1;
   const displayPrefix = randInt(previous < 136 ? previous + 1 : previous, previous < 136 ? previous + 10 : 147, 2);
   const suffixCount = ITEM_NAME_POOLS.find(([end]) => appearance < end)[1];
-  const suffixIndex = randInt(0, suffixCount - 1, 2);
+  // Keep the historical RNG draw count so the type progression does not shift
+  // unrelated seeded combat/shop rolls. The old random choice no longer decides
+  // equipment archetype: upgrades advance one step and stop at the final tier.
+  randInt(0, suffixCount - 1, 2);
   const names = ITEM_NAMES[slotId];
+  const progression = ITEM_PROGRESSION[slotId] || names.map((_, index) => index);
+  const savedSuffix = Number.isInteger(old?.suffixIndex) && old.suffixIndex >= 0
+    ? old.suffixIndex % Math.max(1, names.length) : progression[0] || 0;
+  const currentRank = Math.max(0, progression.indexOf(savedSuffix));
+  const nextRank = previous < 0 ? currentRank : Math.min(progression.length - 1, currentRank + 1);
+  const suffixIndex = progression[nextRank] ?? progression[0] ?? 0;
   const item = { slot: slotId, slotName: slot.name, icon: slot.icon, appearance,
     prefixAnchor: previous < 136 ? displayPrefix : previous, displayPrefix, suffixIndex,
     name: formatItemName(names[suffixIndex % names.length], ITEM_PREFIXES[Math.min(ITEM_PREFIXES.length - 1, Math.floor(displayPrefix / 18))]), mods: {} };
@@ -2038,16 +2076,21 @@ export function syncRaidWeaponTexture(node) {
   node.dataset.weaponArt = art.id; node.dataset.weaponKey = art.key;
   node.setAttribute('style', node.tagName === 'IMG' ? art.finishStyle : art.style);
 }
-export const RAID_EQUIPMENT_SHAPES = {
-  helmet: '<path d="M5 27V14C5-2 27-2 27 14v13l-8 3v-9h-6v9Z" fill="#758e83"/><path d="m7 12 9 4 9-4-3 8H10Z" fill="#102c2c"/><path d="M16 3v8m-7 16 2-4m12 4-2-4"/>',
-  armour: '<path d="M11 3h10l7 5-4 8-3-2v15H11V14l-3 2-4-8Z" fill="#566f64"/><path d="m11 3 5 6 5-6M9 12l7 5 7-5m-12 9h10m-10 5h10"/><path d="m16 11 4 5-4 6-4-6Z" fill="#9fd7be"/>',
-  shield: '<path d="m16 2 12 5v11c0 5-7 10-12 13C11 28 4 23 4 18V7Z" fill="#526e65"/><path d="m16 6 8 3v9c0 4-5 7-8 9-3-2-8-5-8-9V9Z" fill="#163d3c"/><path d="m16 10 5 7-5 7-5-7Z" fill="#a8d9c1"/>',
-  accessory: '<path d="M6 3c0 12 20 12 20 0M13 12h6v5h-6Z" fill="none"/><path d="m16 15 9 7-9 9-9-9Z" fill="#a1aa75"/><path d="m16 19 4 4-4 4-4-4Z" fill="#b6e2c5"/>',
-};
+export const RAID_EQUIPMENT_ART = Object.freeze({
+  helmet: [0, 1, 2, 3, 4].map(index => `miniapp_preview/assets/equipment/helmet_${index}.webp`),
+  armour: [0, 1, 2, 3, 4].map(index => `miniapp_preview/assets/equipment/armour_${index}.webp`),
+  accessory: [0, 1, 2, 3, 4].map(index => `miniapp_preview/assets/equipment/accessory_${index}.webp`),
+});
 export function raidItemIcon(slot, item) {
   if (slot === 'weapon') return raidWeaponTexture('equipment-glyph', item);
   if (slot === 'shield') return raidShieldTexture('equipment-glyph', item);
-  return `<svg class="equipment-glyph" viewBox="0 0 32 34" fill="none" stroke="#c7b57e" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">${RAID_EQUIPMENT_SHAPES[slot] || RAID_EQUIPMENT_SHAPES.shield}</svg>`;
+  const variants = RAID_EQUIPMENT_ART[slot];
+  if (variants) {
+    const suffixIndex = Number.isInteger(item?.suffixIndex) && item.suffixIndex >= 0 ? item.suffixIndex : 0;
+    const art = variants[suffixIndex % variants.length];
+    return `<img class="equipment-glyph equipment-art" src="${art}" alt="" aria-hidden="true" draggable="false" decoding="async">`;
+  }
+  return raidShieldTexture('equipment-glyph', item);
 }
 export function raidAchievementAvailable(id) { return !!ACHIEVEMENTS[id]; }
 
