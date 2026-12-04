@@ -27,18 +27,15 @@ function openStatsInfo(trigger) {
   if (!wrap || !trigger) return;
   wrap.querySelector('#stats-info-modal')?.remove();
   const escapeHtml = value => String(value || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-  const kind = trigger.dataset.statsInfo;
-  const title = kind === 'pilot'
-    ? (RACE_INFO[trigger.dataset.statsPilotId]?.name || tx('Пилот', 'statsPilotLabel'))
-    : tx('Подробности пассивов и изъянов', 'statsTraitsDetailsTitle');
-  let items = [];
-  if (kind === 'pilot') {
-    const pilot = RACE_INFO[trigger.dataset.statsPilotId];
-    if (pilot?.desc) items.push({ name: pilot.name, desc: pilot.desc, type: 'pilot' });
-  } else {
-    const traitKind = trigger.dataset.statsTraitKind;
+  const title = tx('Пилот, пассивы и изъяны меха', 'statsAllDetailsTitle');
+  const items = [];
+  const pilotId = wrap.querySelector('[data-stats-pilot-id]')?.dataset.statsPilotId || clsRace(S);
+  const pilot = RACE_INFO[pilotId];
+  if (pilot?.desc) items.push({ name: pilot.name, desc: pilot.desc, type: 'pilot' });
+  for (const row of wrap.querySelectorAll('.stats-trait-chip[data-stats-trait-kind]')) {
+    const traitKind = row.dataset.statsTraitKind;
     const catalog = CLASS_TRAITS[traitKind];
-    for (const id of (trigger.dataset.statsTraitIds || '').split(',')) {
+    for (const id of (row.dataset.statsTraitIds || '').split(',')) {
       const trait = catalog?.[id];
       if (trait) items.push({ name: trait.name, desc: trait.desc, type: traitKind === 'perks' ? 'perk' : 'flaw' });
     }
