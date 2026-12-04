@@ -5675,7 +5675,9 @@ test('uploaded intro music is embedded, persisted across screens and available i
   assert.match(js, /function audioShieldChain\(\) \{ playAudioClip\('raid-shield-collect'\); \}/);
   assert.match(js, /function isMenuMusicContext\(\) \{ return !!el\('class-picker'\)\?\.classList\.contains\('show'\); \}/);
   assert.match(js, /introMusicAppVisible\(\)[\s\S]*?audioPageActive && audioHostActive/);
-  assert.match(js, /el\('music-on'\)\?\.addEventListener\('change',[\s\S]*?setMusicPreference\(event\.target\.checked, false\)/);
+  assert.match(js, /setting\.addEventListener\('click', applySetting\)/, 'music click starts within the user activation');
+  assert.match(js, /setting\.addEventListener\('change', applySetting\)/, 'change event remains an accessibility/fallback path');
+  assert.match(js, /setMusicPreference\(event\.currentTarget\.checked, false, event\.isTrusted\)/);
   assert.match(js, /MENU_MUSIC_KEY = 'raid\.magitech\.menuMusic\.v1'/);
   assert.match(js, /BATTLE_MUSIC_KEY = 'raid\.magitech\.battleMusic\.v1'/);
   assert.match(js, /function activeMusicEnabled\(\) \{ return isMenuMusicContext\(\) \? menuMusicEnabled : battleMusicEnabled; \}/);
