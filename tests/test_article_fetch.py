@@ -57,7 +57,7 @@ class ArticleFetchTests(unittest.IsolatedAsyncioTestCase):
 
     def test_extract_preserves_inline_punctuation_and_strips_price_index_badges(self):
         html = (
-            '<html><head><title>Today in Crypto: <span>Code Red</span></title></head><body><article>'
+            '<html><head><title>Today in Crypto: &ldquo;Code Red&rdquo;</title></head><body><article>'
             '<svg><title>LogoNoise</title></svg>'
             '<button>Copy link button noise that should never appear in paragraphs</button>'
             '<p>Armstrong urged organizations to speed up the switch to '
@@ -70,7 +70,7 @@ class ArticleFetchTests(unittest.IsolatedAsyncioTestCase):
             '</article></body></html>'
         ).encode()
         title, body = article.extract_article(html)
-        self.assertEqual(title, 'Today in Crypto: Code Red')
+        self.assertEqual(title, 'Today in Crypto: “Code Red”')
         self.assertIn('switch to post-quantum cryptography.', body)
         self.assertNotIn('cryptography .', body)
         self.assertIn('holding 50 Bitcoin each that became active Thursday, worth roughly $53.7 million.', body)
