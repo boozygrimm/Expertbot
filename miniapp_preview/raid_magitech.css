@@ -2012,8 +2012,9 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
   background:rgba(3,10,12,.74);
 }
 .picker-visual-panel {
-  position:fixed; z-index:121; top:50%; left:50%; transform:translate(-50%,-50%);
-  width:min(326px,calc(100vw - 24px));
+  position:fixed; z-index:121; top:50%; left:max(12px,env(safe-area-inset-left, 0px)); right:max(12px,env(safe-area-inset-right, 0px));
+  box-sizing:border-box; width:100%; max-width:326px; margin-inline:auto; transform:translateY(-50%);
+  max-height:calc(100vh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   max-height:calc(100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch;
   padding:10px 12px 11px; border:1px solid #c5b47a9c; border-radius:16px; color:#e9eadb; background:linear-gradient(165deg,#0f2623fa,#081715fc);
