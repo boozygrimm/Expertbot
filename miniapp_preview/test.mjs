@@ -5576,8 +5576,9 @@ test('mobile mech garage is a no-scroll full-screen scene with icon tools, opaqu
   assert.doesNotMatch(css, /html\.android-app \.raid-(?:lang|exit)-toggle\s*\{[^}]*\b(?:top|right):/, 'Android must not pull the header controls out of the shared toolbar layout');
   assert.match(css, /\.garage-topbar\s*\{[^}]*right:max\(12px,env\(safe-area-inset-right\)\)[^}]*width:max-content/);
   assert.doesNotMatch(css.match(/\.garage-topbar\s*\{[^}]*\}/)?.[0] || '', /left:50%|translateX\(-50%\)/, 'compact action bar stays aligned to the right of the Garage title');
-  assert.match(css, /\.garage-topbar > \.raid-lang-toggle,[\s\S]*?width:30px; height:30px; min-width:30px; min-height:30px/);
-  assert.match(css, /\.garage-topbar \.picker-tool-icon \{[^}]*width:21px; height:21px; padding:0/);
+  assert.match(css, /\.garage-topbar > \.raid-lang-toggle,[\s\S]*?width:38px; height:38px; min-width:38px; min-height:38px/);
+  assert.match(css, /\.garage-topbar > \.raid-lang-toggle,[\s\S]*?background:var\(--raid-round-button-texture\) center \/ 100% 100% no-repeat/);
+  assert.match(css, /\.garage-topbar \.picker-tool-icon \{[^}]*width:24px; height:24px; padding:0/);
   assert.match(html, /id="picker-updates"[^>]*aria-label="Что нового"[^>]*>[\s\S]*?stroke-width="2\.2"/);
   assert.match(html, /<summary aria-label="Настройки"><svg[\s\S]*?stroke-width="2\.2"/);
   assert.match(css, /--raid-garage-background: url\('__RAID_GARAGE_BACKGROUND__'\)/);
