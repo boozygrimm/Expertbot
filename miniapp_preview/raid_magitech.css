@@ -1979,7 +1979,7 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status:not([data-save-alert="1"]) { display:none !important; }
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status[data-save-alert="1"] { order:2; flex:none; max-height:2.7em; margin:0; overflow:hidden; color:#ffd79a; font:600 11px/1.32 system-ui,sans-serif; text-shadow:0 1px 5px #000; }
 .class-picker:not(.region-mode-open) .picker-tools {
-  order:3; flex:none; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:start; gap:8px;
+  order:3; flex:none; align-self:stretch; width:100%; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-items:start; gap:8px;
   margin:0; padding:2px 0; background:transparent;
 }
 .class-picker:not(.region-mode-open) .picker-tools > [hidden] { display:none !important; }
