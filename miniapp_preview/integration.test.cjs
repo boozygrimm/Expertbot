@@ -4564,13 +4564,16 @@ test('magitech polish #52: clean launch button, crystal potion shimmer, compact 
     updatesModal.dispatchEvent(new win.MouseEvent('click', { bubbles: true, detail: 1 }));
     assert.equal(updatesModal.classList.contains('show'), false, 'outside tap closes #updates-modal');
 
-    // 4b. #picker-visual (<details>) closes on outside pointerdown.
+    // 4b. #picker-visual (<details>) closes on outside pointerdown and Escape from inside its panel.
     const pickerVisual = doc.querySelector('#picker-visual');
     const pickerVisualPanel = doc.querySelector('#picker-visual-panel');
-    assert.equal(pickerVisualPanel.parentElement, doc.body, 'settings panel is portaled outside the clipping Garage card');
+    assert.equal(pickerVisualPanel.parentElement, pickerVisual, 'settings panel stays inside <details id="picker-visual"> for native disclosure & focus/Escape handling');
     pickerVisual.open = true;
     pickerVisualPanel.dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
-    assert.equal(pickerVisual.open, true, 'pointerdown inside the portaled panel keeps settings open');
+    assert.equal(pickerVisual.open, true, 'pointerdown inside the settings panel keeps settings open');
+    pickerVisualPanel.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    assert.equal(pickerVisual.open, false, 'Escape inside #picker-visual-panel closes #picker-visual');
+    pickerVisual.open = true;
     doc.querySelector('#picker-title').dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
     assert.equal(pickerVisual.open, false, 'outside pointerdown closes #picker-visual');
 
@@ -5632,10 +5635,12 @@ test('magitech i18n #67: language toggle, persistence, ?lang=en override, and RU
     assertNoCyrillic(doc.querySelector('#updates-modal').textContent, 'updates modal in EN');
     doc.querySelector('#updates-close').click();
 
-    // Check Garage + segmented language buttons
+    // Check Garage + topbar + settings panel + segmented language buttons
     assert.equal(doc.querySelector('#picker-lang-fieldset [data-raid-lang="en"]').getAttribute('aria-pressed'), 'true');
     assert.equal(doc.querySelector('#picker-lang-fieldset [data-raid-lang="ru"]').getAttribute('aria-pressed'), 'false');
     assertNoCyrillic(doc.querySelector('#class-picker-main').textContent, 'garage main in EN');
+    assertNoCyrillic(doc.querySelector('.garage-topbar').textContent, 'garage topbar in EN');
+    assertNoCyrillic(doc.querySelector('#picker-visual-panel').textContent, 'garage settings panel in EN');
 
     // Open a mech detail card (Adventurer) + Pilot & Mech tabs, and locked mech Unlock tab
     doc.querySelector('.picker-card-btn[data-class-id="adventurer"]').click();
@@ -6236,19 +6241,32 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
   } finally { b.dom.window.close(); }
 });
 
-test('garage top bar actions: Telegram close, four-button layout and sound controls live in settings', async () => {
+test('garage top bar actions: Telegram close (including async SDK load), four-button layout and sound controls live in settings', async () => {
   const stub = raidTelegramStub();
-  const b = await openMagitech({ url: testerRaidUrl, start: false, setup(w) { w.Telegram = { WebApp: stub.tg }; } });
+  // Do NOT pre-populate window.Telegram before boot: verify async <script> SDK load reveals #raid-exit-toggle!
+  const b = await openMagitech({ url: testerRaidUrl, start: false });
   try {
-    const doc = b.dom.window.document;
+    const win = b.dom.window, doc = win.document;
+    assert.equal(doc.querySelector('#raid-exit-toggle').hidden, true, 'exit button stays hidden until Telegram SDK connects');
+    const sdkScript = [...doc.querySelectorAll('script')].find(s => s.src.includes('telegram-web-app.js'));
+    assert.ok(sdkScript, 'async Telegram SDK script injected');
+    win.Telegram = { WebApp: stub.tg };
+    sdkScript.onload();
+    if (doc.querySelector('#updates-modal.show')) doc.querySelector('#updates-close').click();
+
     assert.deepEqual([...doc.querySelectorAll('.garage-topbar > *')].map(node => node.id), ['raid-lang-toggle', 'picker-updates', 'picker-visual', 'raid-exit-toggle']);
-    assert.equal(doc.querySelector('#raid-exit-toggle').hidden, false, 'Telegram Mini App has a Garage close action');
+    assert.equal(doc.querySelector('#raid-exit-toggle').hidden, false, 'Telegram Mini App reveals Garage close action after async SDK connect');
+    assert.equal(doc.querySelector('#raid-exit-toggle').getAttribute('aria-label'), 'Закрыть Mini App');
     const effects = doc.querySelector('#garage-sound-on');
     effects.click();
     assert.equal(doc.querySelector('#sound-on').checked, effects.checked, 'Garage effects setting mirrors the shared sound preference');
     const garageMusic = doc.querySelector('#garage-menu-music-on');
     garageMusic.click();
-    assert.equal(b.dom.window.localStorage.getItem('raid.magitech.menuMusic.v1'), 'off', 'Garage music setting persists the menu soundtrack preference');
+    assert.equal(win.localStorage.getItem('raid.magitech.menuMusic.v1'), 'off', 'Garage music setting persists the menu soundtrack preference');
+    const battleMusic = doc.querySelector('#garage-battle-music-on');
+    battleMusic.click();
+    assert.equal(win.localStorage.getItem('raid.magitech.battleMusic.v1'), 'off', 'Garage battle music setting persists the combat soundtrack preference');
+    assert.equal(doc.querySelector('#music-on').checked, false, 'Garage battle music switch syncs #music-on');
     doc.querySelector('#raid-exit-toggle').click();
     assert.ok(stub.calls.includes('close'), 'Garage close requests Telegram WebApp.close()');
     assert.deepEqual(b.errors, []);

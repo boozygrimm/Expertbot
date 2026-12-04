@@ -59,6 +59,8 @@ export const LOCALE_EN = {
     '.garage-audio-preference .settings-row:nth-of-type(1) span': { text: 'Sound effects' },
     '.garage-audio-preference .settings-row:nth-of-type(2) span': { text: 'Garage music' },
     '#garage-menu-music-on': { aria: 'Garage music' },
+    '.garage-audio-preference .settings-row:nth-of-type(3) span': { text: 'Battle music' },
+    '#garage-battle-music-on': { aria: 'Battle music' },
     '#picker-visual-title': { text: 'Settings' },
     '#picker-visual-help-btn': { title: 'Settings help', aria: 'Settings help' },
     '#picker-visual-close': { aria: 'Close settings' },
@@ -801,7 +803,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
-    107: '<b>Wardrobe now opens directly from the Garage!</b> Seasonal Advent is focused on its calendar and Daily Top, while the cosmetics wardrobe has its own visible button in the shared tools row.',
+    107: "<b>Wardrobe is now in the Garage bar, and the header is cleaner!</b> Cosmetics open from their own button in the tools row, What's New and Settings moved to the compact top bar next to Language and Exit, and all sound &amp; music switches live inside Settings.",
     106: '<b>All combat details in one popup!</b> Tap the pilot, a passive, or a flaw to open one shared popup with full descriptions of the pilot and every active mech trait.',
     105: '<b>Battle music can be switched on right from Pause!</b> Tap the Music switch and the track should start immediately, even when you enable it mid-raid in Telegram.',
     104: '<b>Mech passives and flaws now have battle-ready details!</b> Tap the passive or flaw row in your stats to see exactly what each trait changes. You can also open the pilot description in full, without the short preview cut-off.',
