@@ -5872,9 +5872,46 @@ test('release #66: chain-tip sits in .status-bar-slot above .board-wrap so it ne
   assert.ok(built.includes('<div class="status-bar-slot">'));
 });
 
-test('modular ES source tree: all 16 modules exist under miniapp_preview/src and bundle cleanly via esbuild', () => {
+test('monthly Advent automation: date-driven months, v2 month buckets, lazy packs and ★ days', async () => {
+  const advSrc = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  const packSrc = readFileSync(new URL('./src/advent_packs.js', import.meta.url), 'utf8');
+  const manifest = JSON.parse(readFileSync(new URL('./content/advent/manifest.json', import.meta.url), 'utf8'));
+
+  // 1. The month is decided by the date, never by a December-only constant.
+  assert.match(advSrc, /export function getAdventMonthFor\(/, 'months are resolved from a date');
+  assert.match(advSrc, /export function getMaxUnlockableAdventDay\(/, 'window decides what is open');
+  assert.match(advSrc, /export function getAdventStarInfo\(/, 'star days come from the pack');
+  assert.doesNotMatch(advSrc, /mo === 12 && da >= 1 && da <= ADVENT_TOTAL_DAYS/, 'no December hardcode left in the daily contract');
+
+  // 2. Progress is bucketed per month and never overwrites a previous one.
+  assert.match(advSrc, /export const ADVENT_STORAGE_KEY = 'raid:advent:v2'/);
+  assert.match(advSrc, /export const ADVENT_LEGACY_STORAGE_KEY = 'raid:advent:v1'/);
+  assert.match(advSrc, /export function getAdventMonthState\(/, 'per-month reader exists');
+  assert.match(advSrc, /events\[monthId\]/, 'writes go into the month bucket');
+
+  // 3. Packs are fetched lazily and cached; offline keeps the built-in month.
+  assert.match(packSrc, /export async function loadAdventMonth\(/, 'a single month can be fetched');
+  assert.match(packSrc, /export async function loadAdventManifest\(/, 'the manifest is refreshed once a day');
+  assert.match(packSrc, /const PACK_TTL_MS = 24 \* 60 \* 60 \* 1000/, 'cache lives a day');
+  assert.doesNotMatch(packSrc, /setInterval|requestAnimationFrame/, 'packs are pull-only, no polling');
+  assert.match(packSrc, /adventBase=off|'off'/, 'a build can pin itself to the compiled-in month');
+
+  // 4. Every month in the manifest is a real file with 25 rewards and star days.
+  for (const month of manifest.months) {
+    const pack = JSON.parse(readFileSync(new URL(`./content/advent/${month.pack}`, import.meta.url), 'utf8'));
+    assert.equal(pack.id, month.id, `${month.pack} id matches the manifest`);
+    assert.equal(pack.rewards.length, 25, `${month.pack} has 25 windows`);
+    assert.ok(pack.rewards.every((r, i) => r.day === i + 1), `${month.pack} days are 1..25 in order`);
+    assert.ok(Array.isArray(pack.starDays) && pack.starDays.length === 3, `${month.pack} has three ★ days`);
+    const challenges = pack.starDays.map(d => d.challenge);
+    assert.deepEqual(challenges, ['fast_boss', 'double_boss', 'fast_double_boss'], `${month.pack} ★ days are the agreed three`);
+    assert.ok(pack.strings?.ru?.label && pack.strings?.en?.label, `${month.pack} is labelled in both languages`);
+  }
+});
+
+test('modular ES source tree: every module exists under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
-    'advent_cosmetics.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
+    'advent_cosmetics.js', 'advent_packs.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
     'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
   ];
@@ -6112,13 +6149,24 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
 
   assert.ok(en, 'LOCALE_EN.ADVENT exists');
   assert.equal(Object.keys(en.days).length, 25, 'all 25 Advent days translated in EN');
-  assert.equal(Object.keys(en.ribbons).length, 6, 'all 6 chain energy ribbons translated');
+  // The December set had 6 ribbons; monthly packs add palettes, so assert that
+  // every ribbon the code knows is translated (parity, not a frozen number).
+  const ribbonIds = [...advSrc.matchAll(/^  (ribbon_[a-z_]+): \{/gm)].map(m => m[1]);
+  assert.ok(ribbonIds.length >= 6, 'ribbon catalogue is present');
+  for (const id of ribbonIds) assert.ok(en.ribbons[id], `ribbon ${id} translated`);
   // The December set had 4 frames; monthly Advent packs add one per month, so the
   // catalogue grows. Assert coverage, not a number frozen in 2026.
   assert.ok(Object.keys(en.frames).length >= 4, 'every CSS frame has an EN name');
   assert.equal(Object.keys(en.frames).length, Object.keys(en.frames).length, 'frame names are unique');
-  assert.equal(Object.keys(en.badges).length, 4, 'all 4 leaderboard badges translated');
-  assert.equal(Object.keys(en.titles).length, 6, 'all 6 leaderboard callsigns translated');
+  const badgeIds = [...advSrc.matchAll(/^  (badge_[a-z_]+): \{ id: '[a-z_]+', glyph/gm)].map(m => m[1]);
+  assert.ok(badgeIds.length >= 4, 'badge catalogue is present');
+  for (const id of badgeIds) assert.ok(en.badges[id], `badge ${id} translated`);
+  const titleIds = [...advSrc.matchAll(/^  '(title_[a-z_]+)',$/gm)].map(m => m[1]);
+  assert.ok(titleIds.length >= 6, 'title catalogue is present');
+  for (const id of titleIds) assert.ok(en.titles[id], `callsign ${id} translated`);
+  const trailIds = [...advSrc.matchAll(/^  (trail_[a-z_]+): \{/gm)].map(m => m[1]);
+  assert.ok(trailIds.length >= 6, 'trail catalogue is present');
+  for (const id of trailIds) assert.ok(en.trails[id], `trail ${id} translated`);
   assert.match(advSrc, /DAILY_SPRINT_TARGET_TURN = 50/);
   assert.match(advSrc, /DAILY_SPRINT_GOLD_TURN = 100/);
   assert.match(advSrc, /day: 7, icon: '🎁', unlocks: \[\], kind: 'trophy'/);

@@ -8517,6 +8517,56 @@ html.raid-lite-perf .story-dossier-sheet { animation: none; }
   opacity: .5;
   background: rgba(10, 20, 28, .66);
 }
+/* ★ days: the window list says which challenge it is, not only after opening. */
+.advent-cell.is-star-day {
+  border-color: rgba(255, 214, 102, .58);
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 102, .16);
+}
+.advent-cell .ac-star-note {
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  right: 0;
+  font-size: 8px;
+  line-height: 1;
+  letter-spacing: .1px;
+  color: #ffd966;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 2px;
+}
+.ahc-star {
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffd966;
+  letter-spacing: .3px;
+}
+/* Month switch: the archive of past winters is one tap away. */
+.advent-month-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.advent-month-row h4 { flex: 1 1 auto; text-align: center; }
+.advent-month-nav {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  margin: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(140, 224, 255, .3);
+  background: rgba(14, 33, 46, .8);
+  color: #cfeeff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.advent-month-nav:disabled { opacity: .3; cursor: default; }
 
 .daily-top-bar {
   display: flex;

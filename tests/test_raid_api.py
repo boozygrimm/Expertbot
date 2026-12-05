@@ -1126,9 +1126,11 @@ class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
             {'snow_garage', 'badge_snowflake', 'title_frost_scout', 'ribbon_frost'},
         )
         self.assertEqual(d2['profile']['cosmetics']['equipped']['badge'], 'badge_snowflake')
-        self.assertEqual(d2['profile']['advent']['days']['1']['bestScore'], 3200)
-        self.assertTrue(d2['profile']['advent']['days']['1']['claimed'])
-        self.assertTrue(d2['profile']['advent']['days']['3']['won'])
+        # v2 keeps months apart; a flat v1 payload lands in December.
+        legacy_days = d2['profile']['advent']['events']['2026-12']['days']
+        self.assertEqual(legacy_days['1']['bestScore'], 3200)
+        self.assertTrue(legacy_days['1']['claimed'])
+        self.assertTrue(legacy_days['3']['won'])
 
         # 3. Daily Raid submit keeps BEST score per date and exposes badges in daily leaderboard
         today = raid_api.datetime.now(raid_api.timezone.utc).strftime('%Y-%m-%d')
@@ -1201,6 +1203,48 @@ class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
         glbd = await glb.json()
         self.assertEqual(glbd['entries'][0]['badge'], 'badge_snowflake')
         self.assertEqual(glbd['entries'][0]['title'], 'title_frost_scout')
+
+
+    async def test_advent_months_merge_without_overwriting_each_other(self):
+        u1 = build_init_data(901, first_name='Снег', last_name='Пилот', username='snowp')
+        u2 = build_init_data(902, first_name='Мороз', last_name='Ас', username='frostace')
+        # December progress from one device...
+        r1 = await self.client.post(
+            '/api/raid/profile/sync',
+            headers={'X-Telegram-Init-Data': u1},
+            json={
+                'advent': {
+                    'events': {
+                        '2026-12': {'days': {'1': {'bestScore': 500, 'bestTurn': 60, 'completed': True, 'claimed': True, 'claimedAt': 1000}}},
+                    },
+                    'dailyBest': {},
+                },
+                'client_updated_at': 1000,
+            },
+        )
+        self.assertEqual(r1.status, 200)
+        # ...and January from another device that knows nothing about December.
+        r2 = await self.client.post(
+            '/api/raid/profile/sync',
+            headers={'X-Telegram-Init-Data': u1},
+            json={
+                'advent': {
+                    'events': {
+                        '2027-01': {'days': {'5': {'bestScore': 7000, 'bestTurn': 90, 'won': True, 'claimed': True, 'claimedAt': 3000}}},
+                    },
+                    'dailyBest': {},
+                },
+                'client_updated_at': 2000,
+            },
+        )
+        self.assertEqual(r2.status, 200)
+        events = (await r2.json())['profile']['advent']['events']
+        self.assertIn('2026-12', events)
+        self.assertIn('2027-01', events)
+        self.assertEqual(events['2026-12']['days']['1']['bestScore'], 500)
+        self.assertTrue(events['2026-12']['days']['1']['claimed'])
+        self.assertEqual(events['2027-01']['days']['5']['bestScore'], 7000)
+        self.assertTrue(events['2027-01']['days']['5']['won'])
 
 
 class RaidGuestCallsignResetTests(AioHTTPTestCase):

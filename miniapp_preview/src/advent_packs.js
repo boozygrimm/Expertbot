@@ -1,0 +1,242 @@
+// Monthly Advent packs: content lives in the repository (served from GitHub
+// Pages) instead of inside the APK. The app asks for the month it needs, caches
+// it, and falls back to the built-in December schedule when offline.
+//
+// There is no push channel and no polling: one manifest request at launch at
+// most, and a month pack only when that month is actually needed.
+import {
+  getAdventMonthFor, getTodayUtcDateStr, setAdventMonthPacks,
+} from './advent_cosmetics.js';
+
+export const ADVENT_PACK_CACHE_KEY = 'raid:adventPack:v2';
+const PACK_TTL_MS = 24 * 60 * 60 * 1000;
+// Same origin the Android Web-OTA already uses; a web build can override it.
+export const ADVENT_PACK_BASE_DEFAULT = 'https://boozygrimm.github.io/Expertbot/';
+const PACK_DIR = 'miniapp_preview/content/advent';
+
+let PACKS = {};        // monthId -> pack (content that really arrived)
+let MANIFEST = [];     // month metadata from the manifest
+let INDEX_AT = 0;
+let INFLIGHT = null;
+let LOADED_FROM_CACHE = false;
+
+function storage() {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+export function resolveAdventPackBase() {
+  try {
+    const params = typeof URLSearchParams === 'function' ? new URLSearchParams(window.location?.search || '') : null;
+    const raw = (params?.get('adventBase') || '').trim();
+    // `?adventBase=off` pins the build to its compiled-in month — the escape
+    // hatch for tests and for a frozen release.
+    if (raw === 'off' || raw === '0' || raw === 'none') return '';
+    // `?adventBase=.` reads packs from the page's own origin.
+    if (raw === '.' || raw === './') return './';
+    if (raw && /^https?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s?#]*)?$/i.test(raw)) return raw.replace(/\/+$/, '') + '/';
+  } catch (e) { /* file:// or locked storage: fall back to the public base */ }
+  return ADVENT_PACK_BASE_DEFAULT;
+}
+
+// Packs sit next to the build that fetched them: the same GitHub Pages tree.
+// A relative base keeps a self-hosted or preview copy self-contained.
+export function resolveAdventPackUrl(base, path) {
+  if (!base) return '';
+  if (base === './') return path;
+  return `${base}${path}`;
+}
+
+function readCache() {
+  const ls = storage();
+  if (!ls) return null;
+  try {
+    const raw = ls.getItem(ADVENT_PACK_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      savedAt: Number(parsed.savedAt || 0),
+      months: Array.isArray(parsed.months) ? parsed.months : [],
+      packs: parsed.packs && typeof parsed.packs === 'object' ? parsed.packs : {},
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeCache() {
+  const ls = storage();
+  if (!ls) return;
+  try {
+    ls.setItem(ADVENT_PACK_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), months: MANIFEST, packs: PACKS }));
+  } catch (e) { /* quota: the session still plays with the month it fetched */ }
+}
+
+// A manifest line without its pack: the month exists, the rewards do not yet.
+function monthFromManifest(entry) {
+  return {
+    id: entry.id,
+    month: entry.id,
+    season: entry.season || 'winter',
+    label: entry.label || '',
+    from: entry.from,
+    to: entry.to,
+    pack: entry.pack,
+    art: entry.art || [],
+    rewards: [],
+    strings: null,
+  };
+}
+
+function sanitizePack(pack) {
+  if (!pack || typeof pack !== 'object') return null;
+  const id = typeof pack.id === 'string' ? pack.id : '';
+  if (!/^\d{4}-\d{2}$/.test(id)) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(pack.from)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(pack.to))) return null;
+  if (!Array.isArray(pack.rewards) || pack.rewards.length !== 25) return null;
+  const daysOk = pack.rewards.every((r, i) => r && r.day === i + 1 && typeof r.id === 'string' && typeof r.kind === 'string');
+  if (!daysOk) return null;
+  return {
+    id,
+    month: id,
+    season: typeof pack.season === 'string' ? pack.season : 'winter',
+    label: typeof pack.label === 'string' ? pack.label : '',
+    from: pack.from,
+    to: pack.to,
+    rewards: pack.rewards.map(r => ({
+      day: r.day,
+      kind: r.kind,
+      id: r.id,
+      icon: typeof r.icon === 'string' ? r.icon : '🎁',
+      ...(Array.isArray(r.unlocks) ? { unlocks: r.unlocks.filter(x => typeof x === 'string') } : {}),
+    })),
+    strings: pack.strings && typeof pack.strings === 'object' ? pack.strings : {},
+    starDays: Array.isArray(pack.starDays) ? pack.starDays : [],
+    art: Array.isArray(pack.art) ? pack.art : [],
+  };
+}
+
+async function fetchJson(url) {
+  const res = await fetch(url, { cache: 'no-cache' });
+  if (!res || !res.ok) throw new Error(`advent pack ${res ? res.status : 'network'}`);
+  return res.json();
+}
+
+// Hand the current knowledge to the calendar: real packs plus the months that
+// are only promised by the manifest.
+function publish() {
+  const packs = Object.values(PACKS);
+  const pending = MANIFEST.filter(m => !PACKS[m.id]).map(monthFromManifest);
+  if (packs.length || pending.length) setAdventMonthPacks([...packs, ...pending]);
+  INDEX_AT = Date.now();
+}
+
+function useCache(cached) {
+  if (!cached) return false;
+  MANIFEST = cached.months;
+  PACKS = { ...cached.packs };
+  INDEX_AT = cached.savedAt;
+  publish();
+  LOADED_FROM_CACHE = true;
+  return true;
+}
+
+// Apply whatever is already cached, synchronously, before the first paint.
+export function applyCachedAdventPacks() {
+  if (LOADED_FROM_CACHE) return true;
+  return useCache(readCache());
+}
+
+// The manifest itself: which months exist. Refreshed once a day.
+export async function loadAdventManifest({ force = false } = {}) {
+  const base = resolveAdventPackBase();
+  if (!base) return null;
+  const cached = readCache();
+  if (INFLIGHT) return INFLIGHT;
+  if (!force && cached && Date.now() - cached.savedAt < PACK_TTL_MS) {
+    if (!LOADED_FROM_CACHE) useCache(cached);
+    return MANIFEST;
+  }
+  INFLIGHT = (async () => {
+    try {
+      const index = await fetchJson(resolveAdventPackUrl(base, `${PACK_DIR}/manifest.json`));
+      const months = Array.isArray(index?.months) ? index.months : [];
+      const clean = months
+        .filter(m => m && /^\d{4}-\d{2}$/.test(String(m.id)) && typeof m.pack === 'string')
+        .slice(0, 24)
+        .map(m => ({
+          id: m.id, month: m.id,
+          season: typeof m.season === 'string' ? m.season : 'winter',
+          label: typeof m.label === 'string' ? m.label : '',
+          from: String(m.from), to: String(m.to),
+          pack: m.pack,
+          art: Array.isArray(m.art) ? m.art : [],
+        }));
+      if (clean.length) {
+        MANIFEST = clean;
+        writeCache();
+        publish();
+      }
+      return MANIFEST;
+    } catch (e) {
+      return MANIFEST.length ? MANIFEST : (cached?.months || null);
+    } finally {
+      INFLIGHT = null;
+    }
+  })();
+  return INFLIGHT;
+}
+
+// One month, fetched on demand. `monthId` comes from the calendar, never from a
+// schedule baked into the build.
+export async function loadAdventMonth(monthId, { force = false } = {}) {
+  const base = resolveAdventPackBase();
+  if (!base || !/^\d{4}-\d{2}$/.test(monthId || '')) return null;
+  if (!force && PACKS[monthId]) return PACKS[monthId];
+  if (!MANIFEST.length) await loadAdventManifest();
+  const entry = MANIFEST.find(m => m && m.id === monthId && typeof m.pack === 'string');
+  if (!entry || !/^\d{4}-\d{2}\.json$/.test(entry.pack)) return PACKS[monthId] || null;
+  try {
+    const pack = sanitizePack(await fetchJson(resolveAdventPackUrl(base, `${PACK_DIR}/${entry.pack}`)));
+    if (!pack) return PACKS[monthId] || null;
+    PACKS[pack.id] = pack;
+    writeCache();
+    publish();
+    return pack;
+  } catch (e) {
+    // Offline or a Pages hiccup: whatever is cached (or built in) stays in charge.
+    return PACKS[monthId] || null;
+  }
+}
+
+// The month the game needs right now. Called once at launch; a missing network
+// is not an error and never blocks the first frame.
+export async function ensureAdventMonth({ force = false } = {}) {
+  applyCachedAdventPacks();
+  const cached = readCache();
+  const fresh = cached && Date.now() - cached.savedAt < PACK_TTL_MS;
+  if (force || !fresh) await loadAdventManifest({ force });
+  const month = getAdventMonthFor(getTodayUtcDateStr());
+  if (month && !PACKS[month.id]) await loadAdventMonth(month.id);
+  return month;
+}
+
+export function getLoadedAdventPacks() {
+  return PACKS;
+}
+
+export function getAdventPackLoadedAt() {
+  return INDEX_AT;
+}
+
+export function resetAdventPacksForTests() {
+  PACKS = {};
+  MANIFEST = [];
+  INDEX_AT = 0;
+  INFLIGHT = null;
+  LOADED_FROM_CACHE = false;
+}

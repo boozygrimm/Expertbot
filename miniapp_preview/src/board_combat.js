@@ -321,11 +321,22 @@ export function specialSpawnCount() {
   return 1;
 }
 
+// ★ days of a month pack name their challenge; the cadence follows the name.
+function starChallenge() {
+  const challenge = S.dailyContract && S.dailyContract.starChallenge;
+  return typeof challenge === 'string' ? challenge : '';
+}
+// A double-boss day arms exactly one twin per turn (transient, never saved).
+let TWIN_ARMED_TURN = -1;
+
 export function isTimeToPromote() {
   if (S.promotionRemaining === 0) return true;
   if (S.mode !== 'sprint' || S.promotionRemaining === 200) return false;
   const zealous = hasFlaw('Zealous');
-  if ((S.turn - (zealous ? 3 : 4)) % (zealous ? 9 : 10) !== 0) return false;
+  // Fast days bring the boss twice as often: the same sprint, less breathing.
+  const fast = starChallenge() === 'fast_boss' || starChallenge() === 'fast_double_boss';
+  const interval = fast ? 5 : 10;
+  if ((S.turn - (zealous ? 3 : 4)) % interval !== 0) return false;
   S.promotionRemaining = 0;
   return true;
 }
@@ -344,6 +355,12 @@ export function createNewTile(options) {
       checkPromotionAchievement(skull);
       S.promotionRemaining = S.mode === 'sprint' ? 200 : (skull.promotionInterval ?? 0);
       S.specialsPromoted = (S.specialsPromoted || 0) + 1;
+      // Double-boss days arm exactly one twin: the next refilled tile promotes
+      // too, then the gate closes for this turn. One extra titan, not a swarm.
+      const challenge = starChallenge();
+      if (challenge === 'double_boss' || challenge === 'fast_double_boss') {
+        if (TWIN_ARMED_TURN !== S.turn) { TWIN_ARMED_TURN = S.turn; S.promotionRemaining = 0; }
+      }
     }
     if (S.oneHealthSkulls > 0 && skull.type > 0) queueAchievement(62);
     return noteChainRefill({ type: 'skull', skull });

@@ -81,6 +81,7 @@ JS_SOURCES = (
     'src/init_onboarding.js',
     'src/story_lore.js',
     'src/advent_cosmetics.js',
+    'src/advent_packs.js',
     'src/seasonal_event.js',
 )
 SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',

@@ -497,7 +497,13 @@ export function newGame(seed, dailyContract = null, beerChallenge = null) {
       score: S.beerChallenge.targetScore,
     }));
   } else if (isDaily) {
-    flash(tx('❄️ Контракт дня ({date}): продержись 50+ ходов ради подарка Адвента или пройди 100 ходов за ★ и Топ!', 'flashDailyStart', { date: dailyContract.date }));
+    // ★ days are the fast ones: the target and the gold line come from the
+    // contract, never from the fixed 50/100 of a normal day.
+    const target = Math.max(1, Math.trunc(Number(dailyContract.targetTurn) || 50));
+    const gold = Math.max(target, Math.trunc(Number(dailyContract.goldTurn) || 100));
+    flash(dailyContract.star
+      ? tx('⭐ Звёздный контракт ({date}): продержись {target}+ ходов ради подарка Адвента или пройди {gold} ходов за ★ и Топ!', 'flashDailyStarStart', { date: dailyContract.date, target, gold })
+      : tx('❄️ Контракт дня ({date}): продержись {target}+ ходов ради подарка Адвента или пройди {gold} ходов за ★ и Топ!', 'flashDailyStart', { date: dailyContract.date, target, gold }));
   } else if (S.mode === 'sprint') {
     flash(tx('⚡ Спринт: продержись 100 ходов до победы! Ресурсы ×2, навыки сразу 5 ур.', 'flashSprintStart'));
   } else if (S.mode === 'pretzel') {
