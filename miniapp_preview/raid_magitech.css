@@ -8626,37 +8626,46 @@ html.raid-lite-perf .story-dossier-sheet { animation: none; }
 .gdc-open-btn { min-height: 32px; padding: 5px 10px; font-size: 12px; margin: 2px 0 0; }
 
 /* --- 4 Cosmetic Frames (pure CSS, zero runtime 60fps overhead) --- */
-html[data-cosmetic-frame="frame_frost"] .board-wrap,
+/* Frames must dress elements that exist: .board-wrap is the flex wrapper with no
+   border of its own (the visible bezel is #board), #board is the arena, and in
+   the Garage the roster lives on .picker-card-btn. .hud-mech-btn no longer exists
+   in the HUD markup — the mech portrait sits in .hud-mech-alcove, so the combat
+   frame draws on that alcove instead of silently matching nothing. */
+html[data-cosmetic-frame="frame_frost"] #board,
 html[data-cosmetic-frame="frame_frost"] .picker-card-btn {
   border-color: rgba(146, 232, 255, .62) !important;
   box-shadow: 0 0 14px rgba(112, 216, 255, .24) !important;
 }
-html[data-cosmetic-frame="frame_frost"] .hud-mech-btn {
-  box-shadow: 0 0 0 2px rgba(150, 236, 255, .82), 0 0 14px rgba(112, 216, 255, .45) !important;
+html[data-cosmetic-frame="frame_frost"] .hud-mech-alcove {
+  border-color: rgba(150, 236, 255, .82) !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .65), 0 0 0 2px rgba(150, 236, 255, .55), 0 0 14px rgba(112, 216, 255, .45) !important;
 }
-html[data-cosmetic-frame="frame_bronze_pine"] .board-wrap,
+html[data-cosmetic-frame="frame_bronze_pine"] #board,
 html[data-cosmetic-frame="frame_bronze_pine"] .picker-card-btn {
   border-color: rgba(226, 178, 92, .68) !important;
   box-shadow: 0 0 14px rgba(64, 176, 114, .26) !important;
 }
-html[data-cosmetic-frame="frame_bronze_pine"] .hud-mech-btn {
-  box-shadow: 0 0 0 2px rgba(232, 182, 96, .88), 0 0 14px rgba(68, 190, 124, .48) !important;
+html[data-cosmetic-frame="frame_bronze_pine"] .hud-mech-alcove {
+  border-color: rgba(232, 182, 96, .88) !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .65), 0 0 0 2px rgba(232, 182, 96, .55), 0 0 14px rgba(68, 190, 124, .48) !important;
 }
-html[data-cosmetic-frame="frame_polar_crystal"] .board-wrap,
+html[data-cosmetic-frame="frame_polar_crystal"] #board,
 html[data-cosmetic-frame="frame_polar_crystal"] .picker-card-btn {
   border-color: rgba(162, 198, 255, .72) !important;
   box-shadow: 0 0 16px rgba(154, 126, 255, .3) !important;
 }
-html[data-cosmetic-frame="frame_polar_crystal"] .hud-mech-btn {
-  box-shadow: 0 0 0 2px rgba(162, 236, 255, .88), 0 0 16px rgba(164, 124, 255, .52) !important;
+html[data-cosmetic-frame="frame_polar_crystal"] .hud-mech-alcove {
+  border-color: rgba(162, 236, 255, .88) !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .65), 0 0 0 2px rgba(162, 236, 255, .55), 0 0 16px rgba(164, 124, 255, .52) !important;
 }
-html[data-cosmetic-frame="frame_solstice_crown"] .board-wrap,
+html[data-cosmetic-frame="frame_solstice_crown"] #board,
 html[data-cosmetic-frame="frame_solstice_crown"] .picker-card-btn {
   border-color: rgba(255, 216, 108, .78) !important;
   box-shadow: 0 0 18px rgba(255, 134, 126, .32) !important;
 }
-html[data-cosmetic-frame="frame_solstice_crown"] .hud-mech-btn {
-  box-shadow: 0 0 0 2px rgba(255, 224, 122, .92), 0 0 18px rgba(255, 118, 146, .56) !important;
+html[data-cosmetic-frame="frame_solstice_crown"] .hud-mech-alcove {
+  border-color: rgba(255, 224, 122, .92) !important;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .65), 0 0 0 2px rgba(255, 224, 122, .6), 0 0 18px rgba(255, 118, 146, .56) !important;
 }
 
 /* --- Compact Garage Settings popup layout --- */
@@ -9166,29 +9175,33 @@ html[data-cosmetic-frame="frame_solstice_crown"] .hud-mech-btn {
   color: #f6c49d;
 }
 
-/* Weekly Top-3 Combat Mech Frame (lightweight GPU-friendly borders & glow) */
-html[data-beer-frame="beer_gold"] .hud-mech-btn {
+/* Weekly Top-3 Combat Mech Frame (lightweight GPU-friendly borders & glow)
+   Same markup rule as the Advent frames: the mech portrait has lived inside
+   .hud-mech-alcove since the magitech HUD redesign, so .hud-mech-btn matched
+   nothing and the earned beer frame was invisible. The 🍺 marker hangs on the
+   alcove, which is position:relative and does not clip its children. */
+html[data-beer-frame="beer_gold"] .hud-mech-alcove {
   border-color: #ffd866;
   box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.65),
     0 0 0 2px rgba(255, 216, 102, 0.72),
-    0 0 14px rgba(255, 194, 52, 0.65),
-    inset 0 0 10px rgba(255, 224, 128, 0.35);
+    0 0 14px rgba(255, 194, 52, 0.65);
 }
-html[data-beer-frame="beer_silver"] .hud-mech-btn {
+html[data-beer-frame="beer_silver"] .hud-mech-alcove {
   border-color: #dce9f7;
   box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.65),
     0 0 0 2px rgba(210, 226, 244, 0.7),
-    0 0 13px rgba(176, 206, 238, 0.58),
-    inset 0 0 9px rgba(224, 238, 252, 0.3);
+    0 0 13px rgba(176, 206, 238, 0.58);
 }
-html[data-beer-frame="beer_bronze"] .hud-mech-btn {
+html[data-beer-frame="beer_bronze"] .hud-mech-alcove {
   border-color: #e99a5e;
   box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.65),
     0 0 0 2px rgba(228, 146, 86, 0.7),
-    0 0 12px rgba(216, 122, 58, 0.56),
-    inset 0 0 9px rgba(242, 168, 112, 0.3);
+    0 0 12px rgba(216, 122, 58, 0.56);
 }
-html[data-beer-frame] .hud-mech-btn::after {
+html[data-beer-frame] .hud-mech-alcove::after {
   content: '🍺';
   position: absolute;
   top: -5px;
@@ -9206,10 +9219,10 @@ html[data-beer-frame] .hud-mech-btn::after {
   pointer-events: none;
   z-index: 3;
 }
-html[data-beer-frame="beer_silver"] .hud-mech-btn::after {
+html[data-beer-frame="beer_silver"] .hud-mech-alcove::after {
   border-color: #dce9f7;
 }
-html[data-beer-frame="beer_bronze"] .hud-mech-btn::after {
+html[data-beer-frame="beer_bronze"] .hud-mech-alcove::after {
   border-color: #e99a5e;
 }
 

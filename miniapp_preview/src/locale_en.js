@@ -803,6 +803,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    109: "<b>Festive frames are visible again!</b> Advent frames and the weekly Beer Challenge top-3 frame now really light up the arena, the mech cards in the Garage, and the pilot portrait in battle, with the beer badge back in the corner. Pick a frame in the Wardrobe and jump into a raid.",
     108: "<b>Season progress, guests, and trophies — no more losses or glitches!</b> Cumulative seasonal points are now saved at every step of a run, so the decorative garland reaches its threshold and lights up, and festive pilot/mech kits sync across devices. When a guest switches to Telegram they carry their progress and all cosmetics, the region choice no longer gets clobbered in Daily and Beer Challenge, and trophies for rented mechs are only awarded at a valid level.",
     107: "<b>Wardrobe is now in the Garage bar, and the header is cleaner!</b> Cosmetics open from their own button in the tools row, What's New and Settings moved to the compact top bar next to Language and Exit, and all sound &amp; music switches live inside Settings.",
     106: '<b>All combat details in one popup!</b> Tap the pilot, a passive, or a flaw to open one shared popup with full descriptions of the pilot and every active mech trait.',

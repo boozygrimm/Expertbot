@@ -58,7 +58,12 @@ jobs:
 
           # На PR правки UI/Гаража/музыки/ассетов/переводов/CSS/HTML гоняют быстрый прогон (~30с: unit + целевые UI/music/i18n тесты).
           # Полный 5-шардовый прогон (~1 мин) запускается при правках боевого ядра, сейвов, integration.test.cjs, checks.yml или при push в main.
-          if [ "${{ github.event_name }}" != "pull_request" ] || echo "$FILES" | grep -qE '^(miniapp_preview/(src/(board_combat|skills_flow|turn_resolution|config_data|state_storage|cloud_api)\.js|integration\.test\.cjs)|\.github/workflows/checks\.yml)$'; then
+          # Release note "Что нового" (raid_magitech.html + locale_en.js) тоже идёт полным прогоном:
+          # он описывает уже слитые боевые правки, а правка текста не должна проскочить без интеграции.
+          RELEASE_NOTE_RE='^miniapp_preview/(raid_magitech\.html|src/locale_en\.js)$'
+          HAS_RELEASE_NOTE=false
+          if echo "$FILES" | grep -qE "$RELEASE_NOTE_RE"; then HAS_RELEASE_NOTE=true; fi
+          if [ "${{ github.event_name }}" != "pull_request" ] || [ "$HAS_RELEASE_NOTE" = "true" ] || echo "$FILES" | grep -qE '^(miniapp_preview/(src/(board_combat|skills_flow|turn_resolution|config_data|state_storage|cloud_api)\.js|integration\.test\.cjs)|\.github/workflows/checks\.yml)$'; then
             echo "miniapp_mode=full" >> "$GITHUB_OUTPUT"
           else
             echo "miniapp_mode=fast" >> "$GITHUB_OUTPUT"

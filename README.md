@@ -45,8 +45,9 @@ npm test --prefix miniapp_preview         # автотесты RAID (unit + jsdo
 
 Каждая сборка вписывает в страницу `<meta name="raid-build">` и обновляет
 `raid-manifest.json` (SHA-256 runtime-ассетов для Web-OTA Android; список и число
-файлов в нём автоматически обновляются сборщиком). На текущей сборке в манифесте
-246 файлов.
+файлов в нём автоматически обновляются сборщиком). Точное число файлов берите из
+самого манифеста (`raid-manifest.json` → `files`), а не из документации: оно
+меняется при каждом обновлении ассетов.
 Проверка `python3 miniapp_preview/check_build.py` (она же в CI) падает, если
 собранные файлы расходятся с исходниками. Подробнее про Android APK — в
 [`android/README.md`](android/README.md), про дорожную карту — в
@@ -404,7 +405,7 @@ docker run --env-file .env -p 7860:7860 expertbot
 ответ локального healthcheck-сервера. В образ не попадают история git, тесты,
 `miniapp_preview`, `lunapark-raid-magitech.html`, `android/`, `design/` и тяжёлые
 PNG-макеты `news_prototype/*.png` — состав ограничивает `.dockerignore`;
-`raid-manifest.json` (39 КБ) остаётся, потому что `handlers/raid_public.py`
+`raid-manifest.json` (около 47 КБ) остаётся, потому что `handlers/raid_public.py`
 читает из него номер актуальной сборки для `/raid`.
 
 ## Структура проекта
@@ -452,7 +453,7 @@ COMMANDS.md                Справочник команд и известны
 - `game_data`, `economy`, `pole_history`, `pole_stats` — мини-игры чата
 - `profiles` — Social RP
 - `raid_profiles`, `raid_runs`, `raid_daily_runs`, `raid_challenges`, `raid_auth_nonces`, `raid_app_sessions` — облачные профили, забеги, ежедневный рейтинг, недельные вызовы и Telegram-сессии Android-приложения RAID
-- `user_feedback`, `user_feedback_prompts`, `user_feedback_counters` — отзывы пользователей и статистика тестеров
+- `user_feedback`, `user_feedback_prompts` — отзывы пользователей (код отзыва — случайный неупорядоченный токен) и статистика тестеров
 - `ex_response_choices` — временный выбор формата и отдельные задания очистки меню
 - `bender_video_queue` — общая очередь ответов студии
 
