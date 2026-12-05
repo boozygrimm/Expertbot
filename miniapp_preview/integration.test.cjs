@@ -6865,6 +6865,14 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     const bandAlcove = /--frame-band-alcove/.test(BUILT_HTML);
     assert.equal(bandAlcove, false, 'the 13px alcove band that cropped the mech is gone');
 
+    // 3b. Garage cards: the roster rule is `.class-picker:not(...) .picker-card-btn`
+    // and resets `border` as a shorthand, so a two-class hook silently lost the
+    // frame. Guard the specificity, not just the presence of a rule.
+    assert.match(BUILT_HTML, /html\[data-cosmetic-frame-cards\] \.class-picker \.picker-grid \.picker-card-btn/,
+      'roster cards keep the frame against the Garage border shorthand');
+    assert.match(BUILT_HTML, /html\[data-cosmetic-frame-cards\] \.mech-detail-body \.mech-garage-mech-button/,
+      'the opened mech card in the Garage wears the frame too');
+
     // 4. Sparkles: CSS-only, and they yield to lite devices, idle state and reduced motion.
     assert.match(BUILT_HTML, /html\[data-cosmetic-frame-hud\] \.hud-console:after\{[^}]*hud-frame-sparkle/,
       'the battle panel carries the sparkle animation');
@@ -6887,18 +6895,41 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     assert.equal(doc.querySelectorAll('.wardrobe-surface .wardrobe-toggle-row input').length, 3, 'one switch per surface');
     assert.equal(doc.querySelectorAll('.wardrobe-surface .frame-chip').length, 15, 'four frames plus "none" on each surface');
     assert.equal(doc.querySelectorAll('.wi-swatch').length, 0, 'the old card grid is gone');
-    // Locked items must still say how to unlock them, or the grey chip is a dead end.
-    [...doc.querySelectorAll('.wardrobe-tab')]
-      .find(t => /Дуга и след/.test(t.textContent))
-      ?.dispatchEvent(new b.dom.window.Event('click', { bubbles: true }));
+    const clickTab = re => [...doc.querySelectorAll('.wardrobe-tab')]
+      .find(t => re.test(t.textContent))?.click();
+    clickTab(/Рамки/);
+    // Frames carry their name and, when restricted, why they are not available.
+    // A dimmed picture with no words was the exact complaint.
+    const frameChips = [...doc.querySelectorAll('.frame-chip')];
+    assert.equal(frameChips.filter(c => c.dataset.frameId).every(c => c.querySelector('.frame-chip-name')?.textContent.trim()),
+      true, 'every frame chip shows its name');
+    const lockedFrameChips = frameChips.filter(c => c.classList.contains('is-locked'));
+    assert.ok(lockedFrameChips.length > 0, 'unowned frames are locked');
+    assert.equal(lockedFrameChips.every(c => c.querySelector('.frame-chip-unlock')?.textContent.trim()),
+      true, 'locked frames explain how to unlock them');
+    assert.doesNotMatch(doc.querySelector('#advent-body').textContent, /День 0/);
+
+    // Atmosphere is not hidden behind a gear: it sits under the chips on every tab.
+    assert.equal(doc.querySelectorAll('.wardrobe-gear').length, 0, 'no gear button');
+    for (const tabRe of [/Рамки/, /Дуга и след/, /Значки/]) {
+      clickTab(tabRe);
+      assert.equal(doc.querySelectorAll('.wardrobe-atmosphere .wardrobe-toggle-row').length >= 1, true,
+        `atmosphere switches are visible on ${tabRe}`);
+    }
+
+    // Tab labels must survive a 320px phone button (≈86px of text after padding).
+    const tabLabelWidth = label => [...label].reduce((px, ch) => px + (/[А-Яа-яЁё]/.test(ch) ? 5.9 : 5.4), 0);
+    for (const label of [...doc.querySelectorAll('.wardrobe-tab')].map(t => t.textContent.replace(/^[^A-Za-zА-Яа-яЁё]+/, '').trim())) {
+      assert.ok(tabLabelWidth(label) <= 86, `tab label "${label}" fits the button`);
+    }
+
+    clickTab(/Дуга и след/);
     const styleText = doc.querySelector('#advent-body')?.textContent || '';
     assert.match(styleText, /Ивент: Ёлка|День \d+/, 'locked cosmetics explain how to unlock');
     assert.doesNotMatch(styleText, /День 0/);
 
     // 7. Real clicks must work, not just the API: a chip click that does not
     // paint the frame was the exact bug this test exists for.
-    const clickTab = re => [...doc.querySelectorAll('.wardrobe-tab')]
-      .find(t => re.test(t.textContent))?.click();
     clickTab(/Рамки/);
     const hudSurface = [...doc.querySelectorAll('.wardrobe-surface')].pop();
     const hudChips = [...hudSurface.querySelectorAll('.frame-chip:not(:disabled)')];
