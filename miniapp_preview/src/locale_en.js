@@ -803,7 +803,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
-    112: "<b>The Wardrobe is tidier and the frame moved to the battle panel!</b> The wardrobe is now three tabs — Frames, Chain arc & trail, Badge & callsign — and the snow and music settings hide behind a gear button, so there is no long column to scroll. In battle the frame now wraps the whole bottom panel with the mech and the bars and glows softly, while the mech itself stays exactly the size it has without a frame. The arena, the Garage cards and the battle panel each wear their own frame and have their own switch.",
+    112: "<b>The Wardrobe is tidier and the frame moved to the battle panel!</b> The wardrobe is now three tabs — Frames, Arc & trail, Badges — and the snow and music settings always sit right under them, so there is no long column to scroll. In battle the frame now wraps the whole bottom panel with the mech and the bars and glows softly, while the mech itself stays exactly the size it has without a frame. The arena, the mech cards in the Garage and the battle panel each wear their own frame and have their own switch, and every frame shows its name plus what to do when it is still locked.",
     111: "<b>The frame no longer gets in the way!</b> On the battle screen the frame no longer sits on top of the tiles: the gem edge now has its own band around the perimeter and the field starts right after it. Tiles are 8% smaller, but none of them is covered, so they are easier to hit. Bonus: the weekly beer frame and an Advent frame can be worn at the same time, and the 🍺 badge is no longer clipped by the portrait corner.",
     110: "<b>The frames are painted anew!</b> Instead of a thin coloured outline you get real hand-painted art: bronze with pine cones and needles, a polar crystal frame, a sunlit crown and an icy frame set with gems. They frame the arena, the mech cards in the Garage and the pilot portrait in battle, and in the Garage a frame gets a full tile of artwork. The weekly Beer Challenge top-3 frame is painted too — hops, barley and frothy mugs.",
     109: "<b>Festive frames are visible again!</b> Advent frames and the weekly Beer Challenge top-3 frame now really light up the arena, the mech cards in the Garage, and the pilot portrait in battle, with the beer badge back in the corner. Pick a frame in the Wardrobe and jump into a raid.",
@@ -2065,9 +2065,9 @@ export const LOCALE_EN = {
 
     wardrobeTabFrames: "Frames",
 
-    wardrobeTabStyle: "Chain arc & trail",
+    wardrobeTabStyle: "Arc & trail",
 
-    wardrobeTabProfile: "Badge & callsign",
+    wardrobeTabProfile: "Badges",
 
     wardrobeAtmosphere: "Garage atmosphere",
 
@@ -2083,7 +2083,7 @@ export const LOCALE_EN = {
 
     wardrobeFrameOnHud: "On the battle panel",
 
-    wardrobeFrameOnHudHint: "The bottom panel with the mech and the bars — with sparkles.",
+    wardrobeFrameOnHudHint: "The bottom panel with the mech and the bars.",
 
     wardrobeFrameNone: "No frame",
     wardrobeFrameSection: 'Garage & HUD Frame',

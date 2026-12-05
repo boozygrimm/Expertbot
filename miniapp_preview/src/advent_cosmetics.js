@@ -205,7 +205,7 @@ export const ADVENT_RU = Object.freeze({
   wardrobeFrameSection: 'Рамка Гаража и HUD',
   wardrobeTabFrames: 'Рамки',
   wardrobeTabStyle: 'Дуга и след',
-  wardrobeTabProfile: 'Значок и позывной',
+  wardrobeTabProfile: 'Значки',
   wardrobeAtmosphere: 'Атмосфера Гаража',
   wardrobeFramesIntro: 'У каждой поверхности своя рамка: переключатель выключает её там, где не нужна, а ряд ниже выбирает арт.',
   wardrobeFrameOnArena: 'На арене',
@@ -213,7 +213,7 @@ export const ADVENT_RU = Object.freeze({
   wardrobeFrameOnCards: 'В Гараже',
   wardrobeFrameOnCardsHint: 'Карточки мехов на экране выбора.',
   wardrobeFrameOnHud: 'На панели в бою',
-  wardrobeFrameOnHudHint: 'Нижняя панель с мехом и полосками — с блёстками.',
+  wardrobeFrameOnHudHint: 'Нижняя панель с мехом и полосками.',
   wardrobeFrameNone: 'Без рамки',
   wardrobeBadgeSection: 'Значок в Топе',
   wardrobeTitleSection: 'Позывной в Топе',
@@ -1431,7 +1431,7 @@ let WARDROBE_TAB = 'frames'; // frames | style | profile
 const WARDROBE_TAB_DEFS = [
   { id: 'frames', icon: '🖼️', key: 'wardrobeTabFrames', fallback: 'Рамки' },
   { id: 'style', icon: '✨', key: 'wardrobeTabStyle', fallback: 'Дуга и след' },
-  { id: 'profile', icon: '🏷️', key: 'wardrobeTabProfile', fallback: 'Значок и позывной' },
+  { id: 'profile', icon: '🏷️', key: 'wardrobeTabProfile', fallback: 'Значки' },
 ];
 
 function wardrobeTabsBar(dict) {
@@ -1471,9 +1471,15 @@ function frameChipRow({ surface, frames, unlockedSet, dict, current }) {
     btn.disabled = locked;
     btn.setAttribute('role', 'radio');
     btn.setAttribute('aria-checked', current.id === frame.id ? 'true' : 'false');
-    btn.title = dict.frames?.[frame.id] || frame.id;
+    const frameName = dict.frames?.[frame.id] || frame.id;
+    // A restricted frame must say why it is not available: a dimmed tile with
+    // no text is a dead end, and the frames row had no explanation at all.
+    const unlockText = locked ? chipLabelUnlock(frame.id, dict, findDayForCosmetic(frame.id)) : '';
+    btn.title = unlockedSet.has(frame.id) ? frameName : `${frameName} — ${unlockText}`;
     btn.dataset.frameId = frame.id;
-    btn.innerHTML = `<span class="frame-chip-art" style="background-image:var(${frame.artVar})"></span>`;
+    btn.innerHTML = `<span class="frame-chip-art" style="background-image:var(${frame.artVar})"></span>`
+      + `<span class="frame-chip-name">${escapeHtml(frameName)}</span>`
+      + (locked ? `<span class="frame-chip-unlock">${escapeHtml(unlockText)}</span>` : '');
     btn.addEventListener('click', () => {
       setSurfaceFrame(surface, { id: frame.id });
       renderAdventModal();
@@ -1487,7 +1493,8 @@ function frameChipRow({ surface, frames, unlockedSet, dict, current }) {
   none.setAttribute('role', 'radio');
   none.setAttribute('aria-checked', current.id ? 'false' : 'true');
   none.title = dict.wardrobeFrameNone || 'Без рамки';
-  none.innerHTML = `<span class="frame-chip-art">∅</span>`;
+  none.innerHTML = `<span class="frame-chip-art">∅</span>`
+    + `<span class="frame-chip-name">${escapeHtml(dict.wardrobeFrameNone || 'Без рамки')}</span>`;
   none.addEventListener('click', () => {
     setSurfaceFrame(surface, { id: '' });
     renderAdventModal();
@@ -1694,62 +1701,53 @@ function renderProfileTab(body, ctx) {
   body.appendChild(titleRow);
 }
 
-function renderAtmosphereTab(body, ctx) {
+// Atmosphere (snow, music, bells) lives at the bottom of every tab: it is a
+// setting, not a cosmetic, and it must not cost its own panel navigation.
+function renderAtmosphereSection(body, ctx) {
   const { dict, cos, unlockedSet } = ctx;
   const snowUnlocked = unlockedSet.has('snow_garage');
-  const snowCard = document.createElement('div');
-  snowCard.className = 'wardrobe-section wardrobe-snow-card';
-  snowCard.innerHTML = `
-    <h4>❄️ ${escapeHtml(dict.wardrobeSnowSection)}</h4>
-    <label class="wardrobe-toggle-row${snowUnlocked ? '' : ' is-locked'}">
-      <input type="checkbox" role="switch" id="wardrobe-snow-toggle" ${cos.equipped.snow ? 'checked' : ''} ${snowUnlocked ? '' : 'disabled'}>
-      <div>
-        <strong>${escapeHtml(dict.wardrobeSnowLabel)}</strong>
-        <small>${escapeHtml(snowUnlocked ? dict.wardrobeSnowHint : dict.wardrobeSnowLocked)}</small>
-      </div>
-    </label>`;
-  snowCard.querySelector('#wardrobe-snow-toggle')?.addEventListener('change', e => {
+  const wrap = document.createElement('div');
+  wrap.className = 'wardrobe-atmosphere';
+  wrap.innerHTML = `<h4 class="wardrobe-atmosphere-title">${escapeHtml(dict.wardrobeAtmosphere || ADVENT_RU.wardrobeAtmosphere)}</h4>`;
+
+  const snowRow = document.createElement('label');
+  snowRow.className = 'wardrobe-toggle-row wardrobe-toggle-compact' + (snowUnlocked ? '' : ' is-locked');
+  snowRow.innerHTML = `
+    <input type="checkbox" role="switch" id="wardrobe-snow-toggle" ${cos.equipped.snow ? 'checked' : ''} ${snowUnlocked ? '' : 'disabled'}>
+    <div><strong>❄️ ${escapeHtml(dict.wardrobeSnowLabel)}</strong><small>${escapeHtml(snowUnlocked ? dict.wardrobeSnowHint : dict.wardrobeSnowLocked)}</small></div>`;
+  snowRow.querySelector('#wardrobe-snow-toggle')?.addEventListener('change', e => {
     equipCosmetic('snow', Boolean(e.target.checked));
   });
-  body.appendChild(snowCard);
+  wrap.appendChild(snowRow);
 
   const hasWinterTrack = typeof HOOKS.hasWinterMusicTrack === 'function' ? HOOKS.hasWinterMusicTrack() : true;
   if (hasWinterTrack) {
     const winterActive = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'winter';
-    const musicCard = document.createElement('div');
-    musicCard.className = 'wardrobe-section';
-    musicCard.innerHTML = `
-      <label class="wardrobe-toggle-row">
-        <input type="checkbox" role="switch" id="wardrobe-winter-music-toggle" ${winterActive ? 'checked' : ''}>
-        <div>
-          <strong>🎵 ${escapeHtml(dict.winterMusicBtnLabel)}</strong>
-          <small>${escapeHtml(dict.winterMusicWardrobeHint)}</small>
-        </div>
-      </label>`;
-    musicCard.querySelector('#wardrobe-winter-music-toggle')?.addEventListener('change', e => {
+    const row = document.createElement('label');
+    row.className = 'wardrobe-toggle-row wardrobe-toggle-compact';
+    row.innerHTML = `
+      <input type="checkbox" role="switch" id="wardrobe-winter-music-toggle" ${winterActive ? 'checked' : ''}>
+      <div><strong>🎵 ${escapeHtml(dict.winterMusicBtnLabel)}</strong><small>${escapeHtml(dict.winterMusicWardrobeHint)}</small></div>`;
+    row.querySelector('#wardrobe-winter-music-toggle')?.addEventListener('change', e => {
       toggleWinterMusicTheme(Boolean(e.target.checked));
     });
-    body.appendChild(musicCard);
+    wrap.appendChild(row);
   }
 
   const hasNewYearTrack = typeof HOOKS.hasNewYearMusicTrack === 'function' ? HOOKS.hasNewYearMusicTrack() : false;
   if (hasNewYearTrack) {
     const newYearActive = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'newyear';
-    const nyCard = document.createElement('div');
-    nyCard.className = 'wardrobe-section';
-    nyCard.innerHTML = `
-      <label class="wardrobe-toggle-row">
-        <input type="checkbox" role="switch" id="wardrobe-newyear-music-toggle" ${newYearActive ? 'checked' : ''}>
-        <div>
-          <strong>🔔 ${escapeHtml(dict.newYearMusicBtnLabel)}</strong>
-          <small>${escapeHtml(dict.newYearMusicWardrobeHint)}</small>
-        </div>
-      </label>`;
-    nyCard.querySelector('#wardrobe-newyear-music-toggle')?.addEventListener('change', e => {
+    const row = document.createElement('label');
+    row.className = 'wardrobe-toggle-row wardrobe-toggle-compact';
+    row.innerHTML = `
+      <input type="checkbox" role="switch" id="wardrobe-newyear-music-toggle" ${newYearActive ? 'checked' : ''}>
+      <div><strong>🔔 ${escapeHtml(dict.newYearMusicBtnLabel)}</strong><small>${escapeHtml(dict.newYearMusicWardrobeHint)}</small></div>`;
+    row.querySelector('#wardrobe-newyear-music-toggle')?.addEventListener('change', e => {
       toggleWardrobeNewYearMusicTheme(Boolean(e.target.checked));
     });
-    body.appendChild(nyCard);
+    wrap.appendChild(row);
   }
+  body.appendChild(wrap);
 }
 
 function renderWardrobeTab(body) {
@@ -1757,28 +1755,11 @@ function renderWardrobeTab(body) {
   const cos = readCosmeticsState();
   const ctx = { dict, cos, unlockedSet: new Set(cos.unlocked) };
 
-  // Atmosphere lives behind a small gear next to the tabs: it is a setting, not
-  // a cosmetic, and it must not add a fourth full section to the scroll.
-  const top = document.createElement('div');
-  top.className = 'wardrobe-topline';
-  top.appendChild(wardrobeTabsBar(dict));
-  const gear = document.createElement('button');
-  gear.type = 'button';
-  gear.className = 'wardrobe-gear' + (WARDROBE_TAB === 'atmosphere' ? ' is-active' : '');
-  gear.title = dict.wardrobeAtmosphere || ADVENT_RU.wardrobeAtmosphere;
-  gear.setAttribute('aria-label', gear.title);
-  gear.textContent = '⚙';
-  gear.addEventListener('click', () => {
-    WARDROBE_TAB = WARDROBE_TAB === 'atmosphere' ? 'frames' : 'atmosphere';
-    renderAdventModal();
-  });
-  top.appendChild(gear);
-  body.appendChild(top);
-
+  body.appendChild(wardrobeTabsBar(dict));
   if (WARDROBE_TAB === 'style') renderStyleTab(body, ctx);
   else if (WARDROBE_TAB === 'profile') renderProfileTab(body, ctx);
-  else if (WARDROBE_TAB === 'atmosphere') renderAtmosphereTab(body, ctx);
   else renderFramesTab(body, ctx);
+  renderAtmosphereSection(body, ctx);
 }
 
 export function syncAdventWinterMusicButton() {
