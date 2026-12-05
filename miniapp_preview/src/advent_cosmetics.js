@@ -632,6 +632,18 @@ export function mergeCloudCosmeticsAndAdvent(remoteCosmetics, remoteAdvent) {
         changed = true;
       }
     }
+    // Per-surface frames travel in their own slot: the loop above only fills an
+    // empty slot and would otherwise leave a second device's per-surface pick
+    // on the server unused. A surface the pilot never chose is still adopted,
+    // the same way the single legacy slot is; an explicit local choice wins.
+    mergedEq.frames = mergedEq.frames || defaultCosmeticsState().equipped.frames;
+    for (const surface of FRAME_SURFACES) {
+      const localRec = mergedEq.frames[surface.id] || { id: '', on: true };
+      const remoteRec = remote.equipped.frames?.[surface.id];
+      if (localRec.id || !remoteRec || !remoteRec.id) continue;
+      mergedEq.frames[surface.id] = { id: remoteRec.id, on: remoteRec.on !== false };
+      changed = true;
+    }
     if (!mergedEq.snow && remote.equipped.snow && mergedUnlocked.includes('snow_garage')) {
       mergedEq.snow = true;
       changed = true;

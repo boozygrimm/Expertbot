@@ -95,6 +95,10 @@ SKILL_ID_RE = re.compile(r'^[a-z0-9_-]{1,32}$')
 DAILY_DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 COSMETIC_ID_RE = re.compile(r'^[a-z0-9_]{1,40}$')
 MAX_UNLOCKED_COSMETICS = 64
+# Where a frame can be worn. The Garage is deliberately absent: its roster card
+# is far too small for the ornate art, so the option was removed from the app
+# instead of shipping an invisible one.
+FRAME_SURFACES = ('arena', 'hud')
 ADVENT_DAYS_MAX = 25
 
 
@@ -1108,21 +1112,43 @@ def sanitize_cosmetics(raw: Any) -> dict[str, Any]:
                 if len(unlocked) >= MAX_UNLOCKED_COSMETICS:
                     break
     raw_eq = src.get('equipped') if isinstance(src.get('equipped'), dict) else {}
+    unlocked_set = set(unlocked)
+    # A frame can be worn per surface, so the legacy single `frame` slot is not
+    # enough: it used to be the only one kept, which silently dropped the
+    # per-surface pick on every cloud round-trip. `frames` mirrors the client
+    # shape ({surface: {id, on}}) and `frame` stays as the first enabled one.
+    raw_frames = raw_eq.get('frames') if isinstance(raw_eq.get('frames'), dict) else {}
+    frames: dict[str, dict[str, Any]] = {}
+    for surface in FRAME_SURFACES:
+        rec = raw_frames.get(surface) if isinstance(raw_frames.get(surface), dict) else {}
+        frame_id = _clean_cosmetic_id(rec.get('id', ''))
+        if frame_id not in unlocked_set:
+            frame_id = ''
+        frames[surface] = {'id': frame_id, 'on': rec.get('on') is not False}
+    first_frame = next((frames[s]['id'] for s in FRAME_SURFACES if frames[s]['id']), '')
     equipped = {
         'ribbon': _clean_cosmetic_id(raw_eq.get('ribbon', '')),
-        'frame': _clean_cosmetic_id(raw_eq.get('frame', '')),
+        'frame': first_frame,
+        'frames': frames,
         'badge': _clean_cosmetic_id(raw_eq.get('badge', '')),
         'title': _clean_cosmetic_id(raw_eq.get('title', '')),
         'trail': _clean_cosmetic_id(raw_eq.get('trail', '')),
         'snow': bool(raw_eq.get('snow', False)),
     }
     # Ensure equipped IDs belong to unlocked (empty string means default/none)
-    unlocked_set = set(unlocked)
-    for slot in ('ribbon', 'frame', 'badge', 'title', 'trail'):
+    for slot in ('ribbon', 'badge', 'title', 'trail'):
         if equipped[slot] and equipped[slot] not in unlocked_set:
             equipped[slot] = ''
     if equipped['snow'] and 'snow_garage' not in unlocked_set:
         equipped['snow'] = False
+    # No per-surface pick at all (old save or old client): a legacy single
+    # `frame` still has to reach the surfaces, otherwise the pilot's frame
+    # disappears the first time the profile goes through the server.
+    if not raw_frames:
+        legacy = _clean_cosmetic_id(raw_eq.get('frame', ''))
+        if legacy in unlocked_set:
+            equipped['frames'] = {s: {'id': legacy, 'on': True} for s in FRAME_SURFACES}
+            equipped['frame'] = legacy
     return {
         'unlocked': unlocked,
         'equipped': equipped,
@@ -1408,7 +1434,16 @@ def merge_raid_profile(
     inc_cos = sanitize_cosmetics(incoming.get('cosmetics'))
     merged_unlocked = list(dict.fromkeys(prev_cos['unlocked'] + inc_cos['unlocked']))[:MAX_UNLOCKED_COSMETICS]
     has_inc_cos = isinstance(incoming.get('cosmetics'), dict)
-    raw_merged_eq = inc_cos['equipped'] if (has_inc_cos and (inc_client_ts >= prev_client_ts or not prev)) else prev_cos['equipped']
+    inc_newer = has_inc_cos and (inc_client_ts >= prev_client_ts or not prev)
+    raw_merged_eq = inc_cos['equipped'] if inc_newer else prev_cos['equipped']
+    # `equipped` is a latest-wins blob, but a client that says nothing about
+    # per-surface frames (an old build, or a partial payload) must not erase
+    # them: it would look like the pilot's frames vanished after a sync.
+    if inc_newer:
+        raw_inc_eq = incoming['cosmetics'].get('equipped')
+        sent_frames = isinstance(raw_inc_eq, dict) and isinstance(raw_inc_eq.get('frames'), dict)
+        if not sent_frames:
+            raw_merged_eq = {**raw_merged_eq, 'frames': prev_cos['equipped']['frames']}
     merged_cos = sanitize_cosmetics({'unlocked': merged_unlocked, 'equipped': raw_merged_eq})
 
     # Monotonic merge for Advent & daily progress

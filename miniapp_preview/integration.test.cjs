@@ -6958,6 +6958,68 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
   } finally { b.dom.window.close(); }
 });
 
+test('magitech cloud merge keeps per-surface frame picks from another device', async () => {
+  // Regression: `frames` was never part of the merge, so a pick made on one
+  // device (arena = frost, hud = pine, hud switched off) came back from the
+  // profile sync unused — the second device always showed defaults.
+  // A single legacy `frame` still applies to every surface.
+  const b = await openMagitech({ start: false });
+  try {
+    // 1. Empty local state adopts the per-surface picks pushed by the server.
+    const changed = b.raid.mergeCloudCosmeticsAndAdvent({
+      unlocked: ['frame_frost', 'frame_bronze_pine'],
+      equipped: { frames: {
+        arena: { id: 'frame_frost', on: true },
+        hud: { id: 'frame_bronze_pine', on: false },
+      } },
+    }, null);
+    assert.equal(changed, true, 'adopting remote frames counts as a change');
+    assert.deepEqual(JSON.parse(JSON.stringify(b.raid.readSurfaceFrames())), {
+      arena: { id: 'frame_frost', on: true },
+      hud: { id: 'frame_bronze_pine', on: false },
+    }, 'both surfaces arrive with their own frame and on/off state');
+    assert.equal(b.dom.window.document.documentElement.dataset.cosmeticFrameArena, 'frame_frost');
+    assert.equal(b.dom.window.document.documentElement.dataset.cosmeticFrameHud, undefined,
+      'a surface switched off remotely stays off locally');
+
+    // 2. A local choice is never overwritten by the server's copy, while a
+    //    surface the pilot never touched still takes the remote frame.
+    assert.equal(b.raid.unlockCosmeticId('frame_solstice_crown'), true, 'the crown is unlocked locally');
+    assert.equal(b.raid.setSurfaceFrame('arena', { id: 'frame_solstice_crown' }), true, 'arena gets the crown');
+    b.raid.mergeCloudCosmeticsAndAdvent({
+      unlocked: ['frame_frost', 'frame_bronze_pine'],
+      equipped: { frames: { arena: { id: 'frame_frost', on: true }, hud: { id: 'frame_bronze_pine', on: true } } },
+    }, null);
+    // The HUD already carries a local pick (pine, switched off), so the
+    // server's `on: true` for it must not flip the pilot's switch either.
+    assert.deepEqual(JSON.parse(JSON.stringify(b.raid.readSurfaceFrames())), {
+      arena: { id: 'frame_solstice_crown', on: true },
+      hud: { id: 'frame_bronze_pine', on: false },
+    }, 'a surface with a local pick keeps both its frame and its on/off switch');
+
+    // 3. A frame that is not unlocked locally cannot be adopted either.
+    assert.equal(b.raid.mergeCloudCosmeticsAndAdvent({
+      unlocked: ['frame_frost'],
+      equipped: { frames: { hud: { id: 'frame_bronze_pine', on: true } } },
+    }, null), false, 'a locked remote frame changes nothing');
+
+    // 4. Legacy single `frame` still reaches both surfaces.
+    const fresh = await openMagitech({ start: false });
+    try {
+      fresh.raid.mergeCloudCosmeticsAndAdvent({
+        unlocked: ['frame_polar_crystal'],
+        equipped: { frame: 'frame_polar_crystal' },
+      }, null);
+      assert.deepEqual(JSON.parse(JSON.stringify(fresh.raid.readSurfaceFrames())), {
+        arena: { id: 'frame_polar_crystal', on: true },
+        hud: { id: 'frame_polar_crystal', on: true },
+      }, 'an old single-frame save lands on every surface');
+    } finally { fresh.dom.window.close(); }
+  } finally {
+    b.dom.window.close();
+  }
+});
+
 test('magitech release #98: live finger trail toggle sync, event-ready trail cosmetics wardrobe & canvas trail state', async () => {
   const b = await openMagitech();
   try {
