@@ -2,7 +2,7 @@
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { VISUAL_PREFERENCES, getCursorTrailEnabled, isAndroidApp, isMobileWebView, systemReducedMotion } from './profile_visuals.js';
 import { localizedItemName, tx } from './i18n.js';
-import { BASE_DAMAGE, BOSS_EVERY_TURNS, BOSS_KEY, BOSS_STATS, CELL_COUNT, CLASS_BY_ID, COLS, COUNTDOWN_TYPES, EARLY_TURNS, ELEMENTAL_COMBAT, ENEMY_FEATS, ENEMY_STAT_OVERRIDES, MORTAL_BY_RACE, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_DRAFT, ROWS, RUN_REGION, SPAWN_EVERY_TURNS, SPECIAL_EVERY_TURNS, SPECIAL_SKULL_KEYS, clsRace, hasFlaw, hasPerk, raidPortrait, raidPortraitKey, raidShieldTexture, raidWeaponTexture, runPilotAffinity, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
+import { BASE_DAMAGE, BOSS_EVERY_TURNS, BOSS_KEY, BOSS_STATS, CELL_COUNT, CLASS_BY_ID, COLS, COUNTDOWN_TYPES, EARLY_TURNS, ELEMENTAL_COMBAT, ENEMY_FEATS, ENEMY_STAT_OVERRIDES, MORTAL_BY_RACE, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_DRAFT, ROWS, RUN_REGION, SPAWN_EVERY_TURNS, SPECIAL_EVERY_TURNS, SPECIAL_SKULL_KEYS, clsRace, hasFlaw, hasPerk, raidArrowTexture, raidPortrait, raidPortraitKey, raidShieldTexture, raidWeaponTexture, runPilotAffinity, syncRaidArrowTexture, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
 import { HISTORY_OPEN, RESOURCE_BATCH, RUN_ID, S, SAVE_CONFLICT, SKULL_IMAGES, checkPromotionAchievement, combatElementLabel, el, inc_SKULL_UID, isAdjacent, noteChainRefill, qs, qsa, queueAchievement, queueRunSave, randInt, random, withSkullElement, withWeaponElement } from './state_storage.js';
 import { addResource, collectionResult, columnSlots, damageSkull, flash, floatOn, hint, log, swordWeight } from './skills_flow.js';
 import { audioBoss, audioCoinSelect, audioHostActive, audioPotionSelect, audioShieldSelect, audioSwordSelect, playRewardModalAudio, primaryChainDamage, queueCombatHaptic } from './media_haptics.js';
@@ -538,7 +538,9 @@ export function tileSymbol(cell, cellIdx = 0) {
   if (cell.type === 'skull' && cell.skull?.phylactery) return `<img class="phylactery-art" src="${PHYLACTERY_IMAGE}" alt="" decoding="async">`;
   const start = '<svg viewBox="0 0 48 48" class="ic" aria-hidden="true">', end = '</svg>';
   if (cell.type === 'sword') return '<span class="weapon-art">' + raidWeaponTexture('ic') + raidWeaponTexture('weapon-glint') + '<span class="weapon-tip-sparkle" aria-hidden="true"></span></span>';
-  if (cell.type === 'arrow') return start + '<path d="m35 4 8 1 1 8-9 8-2-6L12 36l-3-3 21-21-5-1Z" fill="var(--weapon-colour,#d5e9e4)"/><path d="m7 29 12 12-10 3-5-5Z" fill="#c9a769"/><path d="m14 34 20-20" stroke="var(--weapon-edge,#7fe5d2)" stroke-width="2"/>' + end;
+  // An arrow is painted art like a sword, not a flat polygon: the same
+  // painted-metal sprite gets this tile's silhouette plus the sword's glint.
+  if (cell.type === 'arrow') return '<span class="weapon-art arrow-art">' + raidArrowTexture('ic') + raidArrowTexture('weapon-glint') + '</span>';
   if (cell.type === 'shield') return raidShieldTexture('shield-texture');
   if (cell.type === 'coin') return '<span class="ic coin-3d coin-sway" aria-hidden="true">'
     + '<i class="coin-edge"></i>'
@@ -1909,6 +1911,7 @@ export function renderCell(cell, idx, view) {
     } else core.innerHTML = tileSymbol(cell, idx);
   }
   if (cell.type === 'sword') orb.querySelectorAll('.weapon-texture,.weapon-glint').forEach(syncRaidWeaponTexture);
+  if (cell.type === 'arrow') orb.querySelectorAll('.weapon-texture,.weapon-glint').forEach(syncRaidArrowTexture);
   if (cell.type === 'shield') syncRaidShieldTexture(orb.querySelector('.shield-texture'));
   let label;
   if (isSkull) {

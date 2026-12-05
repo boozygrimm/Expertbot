@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "b71225f23719",
+  "build_id": "04b41116dce3",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "56309282fd8ddfe594dddcf936b371e9e8917afabb8df848d3266b2caa896f20",
-    "size": 1634527
+    "sha256": "025e154838dbdf244499c6e4020d4c61ebcb15aad503365aaa0950653baa8868",
+    "size": 1635450
   },
   "files": [
     {
@@ -1332,6 +1332,11 @@
       "path": "miniapp_preview/assets/raid_weapon_5.webp",
       "sha256": "b62d52f0505373eb149d50e58a487a96eac15c07f140cf46b2e071cd6f9c6ff1",
       "size": 9666
+    },
+    {
+      "path": "miniapp_preview/assets/raid_weapon_arrow_0.webp",
+      "sha256": "79bae1146ac5f496a4b5deaf8763809c05447b91dbd28c6b7f25315acf8d90e3",
+      "size": 20088
     },
     {
       "path": "miniapp_preview/assets/sborshield.mp3",

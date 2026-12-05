@@ -2011,6 +2011,12 @@ export const RAID_WEAPON_ART = [
   { id: 'techno-axe-v2', src: 'miniapp_preview/assets/raid_weapon_4.webp' },
   { id: 'techno-guard-blade-v2', src: 'miniapp_preview/assets/raid_weapon_5.webp' },
 ];
+// The board's arrow is a weapon with reach, not a flat glyph. It keeps the
+// worn blade's painted-metal treatment and elemental tone, but shows its own
+// flying silhouette. One model: an arrow tile has no rolled name or finish.
+export const RAID_ARROW_ART = {
+  id: 'techno-arrow-v2', src: 'miniapp_preview/assets/raid_weapon_arrow_0.webp',
+};
 export const RAID_SHIELD_ART = [
   { id: 'plank-splinter', src: 'miniapp_preview/assets/raid_shield_0.webp' },
   { id: 'bronze-buckler', src: 'miniapp_preview/assets/raid_shield_1.webp' },
@@ -2084,6 +2090,27 @@ export function syncRaidWeaponTexture(node) {
   if (node.tagName === 'IMG' && node.getAttribute('src') !== art.src) node.setAttribute('src', art.src);
   node.dataset.weaponArt = art.id; node.dataset.weaponKey = art.key;
   node.setAttribute('style', node.tagName === 'IMG' ? art.finishStyle : art.style);
+}
+export function raidArrowVisual() {
+  const art = RAID_ARROW_ART, src = raidWeaponSrc(art);
+  // No metal finish: an arrow tile carries no appearance roll of its own.
+  // Its element is painted by --weapon-tone, exactly like the worn blade.
+  return { src, id: art.id, key: art.id, style: '--weapon-mask:url(' + src + ')' };
+}
+export function raidArrowTexture(className) {
+  const art = raidArrowVisual();
+  if (className === 'weapon-glint') {
+    return `<span class="weapon-glint" data-weapon-art="${art.id}" data-weapon-key="${art.key}" style="${art.style}" aria-hidden="true"></span>`;
+  }
+  return `<img class="${className} weapon-texture" data-weapon-art="${art.id}" data-weapon-key="${art.key}" src="${art.src}" alt="" aria-hidden="true" draggable="false" decoding="async">`;
+}
+export function syncRaidArrowTexture(node) {
+  if (!node) return;
+  const art = raidArrowVisual();
+  if (node.dataset.weaponKey === art.key && node.getAttribute('src') === art.src) return;
+  if (node.tagName === 'IMG' && node.getAttribute('src') !== art.src) node.setAttribute('src', art.src);
+  node.dataset.weaponArt = art.id; node.dataset.weaponKey = art.key;
+  node.setAttribute('style', art.style);
 }
 export const RAID_EQUIPMENT_ART = Object.freeze({
   helmet: [0, 1, 2, 3, 4].map(index => `miniapp_preview/assets/equipment/helmet_${index}.webp`),

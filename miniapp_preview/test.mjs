@@ -4861,6 +4861,47 @@ test('magitech weapon fog: the selection-only two-thirds body stays quiet, froze
 });
 
 
+test('magitech arrows: the board arrow is painted sword-grade art, not a flat polygon, and repaints in place', () => {
+  const js = RAID_RAW_SOURCES;
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const art = js.match(/export const RAID_ARROW_ART = \{([^]*?)\};/)?.[1];
+  assert.ok(art, 'one arrow model, like a shield model list');
+  const id = art.match(/id: '([a-z0-9-]+)'/)?.[1], rel = art.match(/src: '([^']+)'/)?.[1];
+  assert.equal(id, 'techno-arrow-v2');
+  assert.equal(rel, 'miniapp_preview/assets/raid_weapon_arrow_0.webp');
+  // The sprite ships as real WebP with alpha and joins the OTA manifest.
+  const raw = readFileSync(new URL('../' + rel, import.meta.url));
+  assert.equal(raw.subarray(0, 4).toString('ascii'), 'RIFF', 'arrow art is a valid RIFF container');
+  assert.equal(raw.subarray(8, 12).toString('ascii'), 'WEBP', 'arrow art is a valid WebP image');
+  assert.equal(raw.subarray(12, 16).toString('ascii'), 'VP8X', 'arrow art keeps an extended header for alpha');
+  assert.ok(Boolean(raw[20] & 0x10), 'arrow art has a real alpha channel, not a white matte');
+  assert.ok(raw.length < 40 * 1024, 'arrow art stays in the weapon sprite budget');
+  // A thin needle disappears at tile size: the sprite must fill a weapon-sized frame.
+  assert.equal(1 + (raw[24] | (raw[25] << 8) | (raw[26] << 16)), 320, 'arrow art is a 320px sprite like raid_weapon_*');
+  assert.equal(1 + (raw[27] | (raw[28] << 8) | (raw[29] << 16)), 320, 'arrow art is square like raid_weapon_*');
+  const manifest = JSON.parse(readFileSync(new URL('../raid-manifest.json', import.meta.url), 'utf8'));
+  assert.ok(manifest.files.some(file => file.path === rel), 'arrow art is included in the OTA asset manifest');
+  // The flat 48x48 polygon that read as a bad drawing is gone for good.
+  assert.doesNotMatch(js, /m35 4 8 1 1 8-9 8-2-6L12 36l-3-3 21-21-5-1Z/);
+  assert.doesNotMatch(css, /\.cell\.type-arrow \.ic/, 'no glyph colour hook is left behind');
+  assert.doesNotMatch(css, /--weapon-colour/, 'nothing reads the removed polygon palette');
+  assert.match(js, /if \(cell\.type === 'arrow'\) return '<span class="weapon-art arrow-art">' \+ raidArrowTexture\('ic'\) \+ raidArrowTexture\('weapon-glint'\)/);
+  // Painted art, glint and idle sway come from the same sword rules.
+  assert.match(css, /\.raid-orb:is\(\[data-type="sword"\],\[data-type="arrow"\]\) \.orb-core \{ inset: 14%; \}/);
+  assert.match(css, /\.raid-orb:is\(\[data-type="sword"\],\[data-type="arrow"\]\) \.weapon-art > \.weapon-texture \{/);
+  assert.match(css, /\.raid-orb:is\(\[data-type="sword"\],\[data-type="arrow"\]\) \.weapon-glint \{[^}]*mask-image:var\(--weapon-mask\)/);
+  assert.doesNotMatch(css, /\.raid-orb\[data-type="arrow"\] \.orb-core > \.ic/, 'the arrow no longer needs its own bevel filter');
+  // Element tone still recolours the arrow through the shared metal filter.
+  assert.match(css, /\.raid-orb\[data-element="air"\] \{[^}]*--weapon-tone:[^;]+;\s*--weapon-edge:\s*#f1fcff/);
+  // The resolver reads a saved cell only; no new roll, field or rarity.
+  const visual = js.match(/^export function raidArrowVisual\([^]*?^}/m)?.[0];
+  assert.ok(visual); assert.doesNotMatch(visual, /\b(?:random|randInt)\(|Math\.random|localStorage|profileStorage|\.mods\b/);
+  const sync = js.match(/^export function syncRaidArrowTexture\([^]*?^}/m)?.[0];
+  assert.ok(sync); assert.match(sync, /setAttribute\('src', art\.src\)/);
+  assert.doesNotMatch(sync, /innerHTML|replaceChildren|createElement|\.remove\(/, 'a repaint must update, not replace, a surviving arrow image');
+  assert.match(js, /if \(cell\.type === 'arrow'\) orb\.querySelectorAll\('\.weapon-texture,\.weapon-glint'\)\.forEach\(syncRaidArrowTexture\)/);
+});
+
 test('magitech equipment: generated armor, hood and amulet art are bundled for shop and worn gear', () => {
   const js = RAID_RAW_SOURCES;
   const block = js.match(/export const RAID_EQUIPMENT_ART = Object\.freeze\(\{([^]*?)\}\);/)?.[1];
@@ -5015,14 +5056,14 @@ test('magitech approved item motion: coin spins; sword uses restrained idle sway
   assert.match(css, /animation:\s*coin-axial-turn 4\.8s ease-in-out infinite/);
   assert.match(css, /animation:\s*weapon-idle-sway 7\.2s ease-in-out infinite/);
   assert.match(css, /animation:\s*weapon-natural-glint 5\.2s ease-in-out infinite/);
-  assert.match(css, /\.raid-orb\[data-type="sword"\] \.weapon-art[\s\S]*?animation:weapon-idle-sway 7\.2s ease-in-out infinite/);
+  assert.match(css, /\.raid-orb:is\(\[data-type="sword"\],\[data-type="arrow"\]\) \.weapon-art[\s\S]*?animation:weapon-idle-sway 7\.2s ease-in-out infinite/);
   assert.match(css, /\.raid-orb\.frozen\[data-type="sword"\] \.weapon-tip-sparkle/);
   assert.match(css, /weapon-glint\[data-weapon-art="techno-hammer-v2"\]::before[\s\S]*?animation-name:weapon-hammer-glint/);
   assert.match(css, /@keyframes weapon-hammer-glint/);
   assert.match(css, /@keyframes weapon-tip-twinkle/);
   assert.match(css, /weapon-glint\[data-weapon-art="techno-hammer-v2"\] ~ \.weapon-tip-sparkle/);
   assert.match(css, /\.weapon-glint[^{]*\{[^}]*mask-image:var\(--weapon-mask\)/);
-  assert.match(css, /\.raid-orb\.frozen\[data-type="sword"\] \.weapon-art,[\s\S]*?\.weapon-tip-sparkle \{ animation-play-state: paused; \}/);
+  assert.match(css, /\.raid-orb\.frozen:is\(\[data-type="sword"\],\[data-type="arrow"\]\) \.weapon-art,[\s\S]*?\.weapon-tip-sparkle \{ animation-play-state: paused; \}/);
   assert.match(js, /return '<span class="weapon-art">' \+ raidWeaponTexture\('ic'\) \+ raidWeaponTexture\('weapon-glint'\)/);
   assert.match(css, /animation:weapon-impact-slash \.23s cubic-bezier/);
   assert.doesNotMatch(css, /weapon-axial-turn|rotate3d\(1,-1,0/);
@@ -5289,7 +5330,7 @@ test('magitech clear tiles: idle shells have no fill; four metal tones and oppos
   const tones = ['fire','air','earth','water'].map(element => {
     const block = css.match(new RegExp('^\\.raid-orb\\[data-element="' + element + '"\\] \\{([^]*?)^\\}', 'm'))?.[1];
     assert.ok(block, element); assert.doesNotMatch(block, /animation|background:/);
-    assert.match(block, /--weapon-edge:\s*#[0-9a-f]{6}/); assert.match(block, /--weapon-colour:\s*#[0-9a-f]{6}/);
+    assert.match(block, /--weapon-edge:\s*#[0-9a-f]{6}/);
     return block.match(/--weapon-tone:\s*([^;]+);/)[1];
   });
   assert.equal(new Set(tones).size, 4);
