@@ -6865,13 +6865,14 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     const bandAlcove = /--frame-band-alcove/.test(BUILT_HTML);
     assert.equal(bandAlcove, false, 'the 13px alcove band that cropped the mech is gone');
 
-    // 3b. Garage cards: the roster rule is `.class-picker:not(...) .picker-card-btn`
-    // and resets `border` as a shorthand, so a two-class hook silently lost the
-    // frame. Guard the specificity, not just the presence of a rule.
-    assert.match(BUILT_HTML, /html\[data-cosmetic-frame-cards\] \.class-picker \.picker-grid \.picker-card-btn/,
-      'roster cards keep the frame against the Garage border shorthand');
-    assert.match(BUILT_HTML, /html\[data-cosmetic-frame-cards\] \.mech-detail-body \.mech-garage-mech-button/,
-      'the opened mech card in the Garage wears the frame too');
+    // 3b. Garage roster cards carry NO frame. The artwork is a 440px ornate
+    // square with a band of ~15% of the side; on a ~150px roster tile that band
+    // eats the whole card and the painting turns to mush. The `cards` surface
+    // stays in the state (a pick is remembered) but paints nothing here.
+    assert.doesNotMatch(BUILT_HTML, /data-cosmetic-frame-cards/,
+      'the Garage cards are not painted with the large-format artwork');
+    assert.equal((await b.raid.readSurfaceFrames()).cards.id, 'frame_frost',
+      'the Garage choice is still remembered for when smaller art exists');
 
     // 4. Sparkles: CSS-only, and they yield to lite devices, idle state and reduced motion.
     assert.match(BUILT_HTML, /html\[data-cosmetic-frame-hud\] \.hud-console:after\{[^}]*hud-frame-sparkle/,

@@ -6160,10 +6160,14 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
     'the reserved band is the gutter, so tiles never sit under the ring');
   assert.match(css, /--frame-band-arena: 20px/);
   // One attribute per surface, so each surface can wear a different frame.
-  for (const surface of ['arena', 'cards', 'hud']) {
+  // `cards` is deliberately CSS-free: the 440px artwork cannot fit a ~150px
+  // roster tile, so the Garage keeps its own gold border.
+  for (const surface of ['arena', 'hud']) {
     assert.match(css, new RegExp(`html\\[data-cosmetic-frame-${surface}\\]`),
       `${surface} surface has its own frame hook`);
   }
+  assert.doesNotMatch(css, /data-cosmetic-frame-cards/,
+    'the Garage cards are not painted with the large-format artwork');
   assert.match(css, /html\[data-cosmetic-frame-hud\] \.hud-console \{[^}]*border-image-source: var\(--frame-art\)/,
     'the battle ring dresses the bottom panel');
   assert.doesNotMatch(css, /html\[data-cosmetic-frame-hud\][^{]*\.hud-mech-alcove[^{]*\{[^}]*border-image-source/,

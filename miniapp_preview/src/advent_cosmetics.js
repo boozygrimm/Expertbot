@@ -211,7 +211,7 @@ export const ADVENT_RU = Object.freeze({
   wardrobeFrameOnArena: 'На арене',
   wardrobeFrameOnArenaHint: 'Живописный бордюр вокруг боевого поля.',
   wardrobeFrameOnCards: 'В Гараже',
-  wardrobeFrameOnCardsHint: 'Карточки мехов на экране выбора.',
+  wardrobeFrameOnCardsHint: 'Карточки мехов пока в своей золотой рамке — крупный арт на маленькую плитку не ложится.',
   wardrobeFrameOnHud: 'На панели в бою',
   wardrobeFrameOnHudHint: 'Нижняя панель с мехом и полосками.',
   wardrobeFrameNone: 'Без рамки',
