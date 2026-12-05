@@ -58,12 +58,29 @@ jobs:
 
           # На PR правки UI/Гаража/музыки/ассетов/переводов/CSS/HTML гоняют быстрый прогон (~30с: unit + целевые UI/music/i18n тесты).
           # Полный 5-шардовый прогон (~1 мин) запускается при правках боевого ядра, сейвов, integration.test.cjs, checks.yml или при push в main.
-          # Release note "Что нового" (raid_magitech.html + locale_en.js) тоже идёт полным прогоном:
-          # он описывает уже слитые боевые правки, а правка текста не должна проскочить без интеграции.
-          RELEASE_NOTE_RE='^miniapp_preview/(raid_magitech\.html|src/locale_en\.js)$'
+          #
+          # Release note "Что нового" (raid_magitech.html + locale_en.js): важен не файл, а характер
+          # правки. Если тронуты только сами записи (строка <li data-release="N"> в HTML или
+          # `N: "<b>…"` в locale_en.js), быстрого прогона достаточно: unit-шарды проверяют текущую
+          # запись и каталог EN, а быстрый срез интеграции гоняет update-notice тесты. Любая
+          # структурная правка этих файлов (разметка, ключи, переносы блоков) идёт полным прогоном.
+          RELEASE_NOTE_FILES_RE='^miniapp_preview/(raid_magitech\.html|src/locale_en\.js)$'
           HAS_RELEASE_NOTE=false
-          if echo "$FILES" | grep -qE "$RELEASE_NOTE_RE"; then HAS_RELEASE_NOTE=true; fi
-          if [ "${{ github.event_name }}" != "pull_request" ] || [ "$HAS_RELEASE_NOTE" = "true" ] || echo "$FILES" | grep -qE '^(miniapp_preview/(src/(board_combat|skills_flow|turn_resolution|config_data|state_storage|cloud_api)\.js|integration\.test\.cjs)|\.github/workflows/checks\.yml)$'; then
+          RELEASE_NOTE_TEXT_ONLY=false
+          if echo "$FILES" | grep -qE "$RELEASE_NOTE_FILES_RE"; then
+            HAS_RELEASE_NOTE=true
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              RN_DIFF=$(git diff -U0 "origin/$BASE_REF...HEAD" -- miniapp_preview/raid_magitech.html miniapp_preview/src/locale_en.js 2>/dev/null | grep -E '^[+-][^+-]' | sed -E 's/^[+-]//' || true)
+              # Ни одна изменённая строка не выходит за пределы записей релиза.
+              if [ -n "$RN_DIFF" ] && ! printf '%s\n' "$RN_DIFF" | grep -qvE 'data-release="[0-9]+"|^[[:space:]]*[0-9]+: "'; then
+                RELEASE_NOTE_TEXT_ONLY=true
+              fi
+            fi
+          fi
+          if [ "$RELEASE_NOTE_TEXT_ONLY" = "true" ]; then
+            echo "release note: only entry text changed -> fast run"
+          fi
+          if [ "${{ github.event_name }}" != "pull_request" ] || { [ "$HAS_RELEASE_NOTE" = "true" ] && [ "$RELEASE_NOTE_TEXT_ONLY" != "true" ]; } || echo "$FILES" | grep -qE '^(miniapp_preview/(src/(board_combat|skills_flow|turn_resolution|config_data|state_storage|cloud_api)\.js|integration\.test\.cjs)|\.github/workflows/checks\.yml)$'; then
             echo "miniapp_mode=full" >> "$GITHUB_OUTPUT"
           else
             echo "miniapp_mode=fast" >> "$GITHUB_OUTPUT"
