@@ -6793,6 +6793,10 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
   // and `.hud-mech-btn` (a class that no longer exists after the magitech HUD
   // redesign), so an equipped Advent frame and an earned beer frame were both
   // invisible in a real browser even though the html data-attribute was set.
+  // Second regression: flat 1px borders looked cheap, so every frame is now a
+  // hand-painted transparent WebP stretched over a per-element ::after overlay
+  // (::before for beer, so both frames can coexist), and the Wardrobe previews
+  // that same artwork instead of a gradient.
   const cos = {
     unlocked: ['frame_frost'],
     equipped: { snow: '', ribbon: '', frame: 'frame_frost', badge: '', title: '', trail: '' },
@@ -6809,34 +6813,77 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
       assert.ok(node, `${sel} exists in the built page`);
       return win.getComputedStyle(node);
     };
+    // jsdom keeps pseudo-element rules in the stylesheet instead of resolving
+    // them, so the overlay declarations are asserted against the built CSS.
+    const rulesFor = selector => {
+      const at = BUILT_HTML.indexOf(selector);
+      assert.ok(at > -1, `${selector} is present in the built stylesheet`);
+      // The minifier merges sibling selectors into one comma list, so parse from
+      // the last selector in that list up to its `{`.
+      const open = BUILT_HTML.indexOf('{', at);
+      const start = BUILT_HTML.lastIndexOf('}', open) + 1;
+      return BUILT_HTML.slice(start, BUILT_HTML.indexOf('}', open));
+    };
 
     // 1. The equipped Advent frame reaches the Garage roster and the visible arena bezel.
     assert.equal(doc.documentElement.dataset.cosmeticFrame, 'frame_frost', 'equipped frame sets the html hook');
-    assert.match(style('#board').borderColor, /146, 232, 255/, 'arena bezel (#board) carries the Advent frame colour');
-    assert.match(style('#board').boxShadow, /#70d8ff|112, 216, 255/, 'arena bezel (#board) carries the Advent frame glow');
-    assert.match(style('.picker-card-btn').borderColor, /146, 232, 255/, 'Garage roster cards carry the Advent frame');
 
-    // 2. The framed element must be a real painted box: the old .board-wrap target had no border.
+    // 2. Every framed surface paints the real artwork through its overlay, and the
+    //    overlay is inert so the arena stays playable underneath the ring.
+    for (const sel of ['#board', '.picker-card-btn', '.hud-mech-alcove']) {
+      const rule = rulesFor(`${sel}:after`);
+      assert.match(rule, /background:var\(--frame-art\)/, `${sel} paints the equipped frame artwork`);
+      assert.match(rule, /pointer-events:none/, `${sel} overlay never eats taps`);
+      assert.match(rule, /position:absolute/, `${sel} overlay covers the element box`);
+    }
+    assert.match(BUILT_HTML, /--frame-art-frost:\s*url\(\"?miniapp_preview\/assets\/frames\/frame_frost\.webp\?v=[0-9a-f]+\"?\)/,
+      'frost artwork URL is fingerprinted into the stylesheet');
+    assert.match(BUILT_HTML, /html\[data-cosmetic-frame=?\"?frame_frost\"?\]\{--frame-art:\s*var\(--frame-art-frost\)\}/,
+      'equipped frame switches --frame-art to its own artwork');
+
+    // 3. The framed element must be a real painted box: the old .board-wrap target had no border.
     assert.equal(style('.board-wrap').borderTopWidth, '', 'the frame is no longer wasted on a borderless wrapper');
+    assert.equal(style('#board').borderColor, 'transparent', 'the flat bezel border steps aside for the painted ring');
 
-    // 3. After entering a raid the fight frame must land on the mech portrait alcove,
+    // 4. After entering a raid the fight frame must land on the mech portrait alcove,
     //    because .hud-mech-btn is not in the markup at all.
     assert.equal(doc.querySelector('.hud-mech-btn'), null, '.hud-mech-btn does not exist (the old selector was dead)');
     launchMagitechMech(doc, 'adventurer');
     assert.ok(b.raid.state && !b.raid.state.over, 'raid started');
-    assert.match(style('.hud-mech-alcove').borderColor, /150, 236, 255/, 'combat frame lights the mech alcove');
-    assert.match(style('.hud-mech-alcove').boxShadow, /#96ecff|150, 236, 255/, 'combat frame glows on the mech alcove');
+    // jsdom's cascade is order-dependent, so the stronger frame tint is asserted
+    // against the stylesheet for the alcove selector.
+    assert.match(rulesFor("html[data-cosmetic-frame=frame_frost] .hud-mech-alcove"),
+      /box-shadow:[^}]*(112, 216, 255|#70d8ff)/, 'combat frame tints the mech alcove');
 
-    // 4. The weekly beer frame uses the same live element and its 🍺 marker.
+    // 5. The weekly beer frame uses the same painted system but its own layer, so an
+    //    Advent frame and a beer frame can be worn at the same time.
     b.raid.ingestBeerServerExtras({ beer_reward: { frame: 'beer_gold', rank: 1, wins: 5, week_key: '2026-W48', earned_week: '2026-W47' } });
     assert.equal(doc.documentElement.dataset.beerFrame, 'beer_gold');
-    assert.match(style('.hud-mech-alcove').borderColor, /255, 216, 102/, 'beer gold frame paints on the mech alcove');
-    // jsdom does not resolve pseudo-element content, so the marker is checked in
-    // the committed stylesheet: it must hang on the alcove, not the dead class.
-    assert.match(BUILT_HTML, /html\[data-beer-frame\] \.hud-mech-alcove:after\{content:"🍺"/,
-      'beer marker hangs on the alcove pseudo-element');
+    const beerArt = rulesFor('html[data-beer-frame] .hud-mech-alcove:before');
+    assert.match(beerArt, /background:var\(--frame-art-beer\)/, 'beer artwork paints on its own layer');
+    assert.match(beerArt, /pointer-events:none/, 'beer artwork never eats taps');
+    assert.match(BUILT_HTML, /--frame-art-beer:\s*url\(\"?miniapp_preview\/assets\/frames\/frame_beer\.webp\?v=[0-9a-f]+\"?\)/,
+      'beer artwork URL is fingerprinted into the stylesheet');
+    assert.match(rulesFor('html[data-beer-frame=beer_gold] .hud-mech-alcove'),
+      /box-shadow:[^}]*(255, 194, 52|#ffd866)/i, 'beer gold tint stays on the alcove');
+    // The alcove clips its children, so the 🍺 marker lives on the zone above it.
+    assert.match(BUILT_HTML, /html\[data-beer-frame\] \.hud-mech-zone:after\{content:\"🍺\"/,
+      'beer marker hangs on the mech zone, outside the clipping alcove');
     assert.doesNotMatch(BUILT_HTML, /html\[data-beer-frame[^{]*\.hud-mech-btn/,
       'no beer frame rule targets the removed .hud-mech-btn');
+
+    // 6. The Wardrobe previews the artwork instead of a flat gradient.
+    b.raid.openAdventModal('wardrobe');
+    const frameSection = [...doc.querySelectorAll('.wardrobe-section')]
+      .find(sec => /Рамка Гаража и HUD/.test(sec.textContent || ''));
+    assert.ok(frameSection, 'Wardrobe renders the frame section');
+    const swatches = [...frameSection.querySelectorAll('.wi-swatch.is-frame-art')];
+    assert.equal(swatches.length, 4, 'every Advent frame previews real artwork');
+    assert.deepEqual(
+      swatches.map(node => node.getAttribute('style')),
+      ['background-image:var(--frame-art-frost)', 'background-image:var(--frame-art-bronze-pine)',
+       'background-image:var(--frame-art-polar-crystal)', 'background-image:var(--frame-art-solstice-crown)'],
+      'Wardrobe thumbnails point at the real frame art', );
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
