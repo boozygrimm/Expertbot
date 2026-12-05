@@ -31,6 +31,8 @@ LEVEL_UP_SFX = 'assets/levelup.mp3'
 UPGRADE_SFX = 'assets/upgrade.mp3'
 PHYLACTERY_ART = 'assets/lich_phylactery.webp'
 TROPHY_ART = 'assets/raid_trophy.webp'
+FESTIVE_HAT_ART = 'assets/festive/pilot_santa_hat.webp'
+FESTIVE_GARLAND_ART = 'assets/festive/mech_garland.webp'
 MONSTER_ART_DIR = 'assets/monsters'
 _MONSTER_META = json.loads((HERE / 'raid_monsters.json').read_text(encoding='utf-8'))
 MONSTER_PORTRAIT_IDS = tuple(_MONSTER_META['sources'].keys())
@@ -80,7 +82,7 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, WINTER_MUSIC, NEWYEAR_MUSIC, SWORD_TAKEN, SWORD_BLADE,
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
            CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,
-           PHYLACTERY_ART, TROPHY_ART,
+           PHYLACTERY_ART, TROPHY_ART, FESTIVE_HAT_ART, FESTIVE_GARLAND_ART,
            'assets/raid_emblem.webp', 'assets/back_button_ornament.webp',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
            *MONSTER_ASSETS, *PILOT_ASSETS, *MECH_ASSETS, *MECH_HEAD_ASSETS,
@@ -195,6 +197,7 @@ def main():
     css = css.replace('__RAID_ROUND_BUTTON_TEXTURE__', _asset_url(ROUND_BUTTON_TEXTURE, build_id))
     css = css.replace('__RAID_CONTINUE_TEXTURE__', _asset_url(CONTINUE_TEXTURE, build_id))
     css = css.replace('__RAID_ORB_FOG_MASK__', _asset_url(ORB_FOG_MASK, build_id))
+    css = css.replace('__RAID_FESTIVE_HAT__', _asset_url(FESTIVE_HAT_ART, build_id))
     css = minify_css(css)
     html = html.replace('__RAID_INTRO_MUSIC__', _asset_url(INTRO_MUSIC, build_id))
     html = html.replace('__RAID_WINTER_MUSIC__', _asset_url(WINTER_MUSIC, build_id))
@@ -217,6 +220,9 @@ def main():
         if replaced == js:
             raise ValueError(f'Expected bundled JS to contain {src_rel!r}')
         js = replaced
+    js = js.replace('__RAID_FESTIVE_GARLAND__', _asset_url(FESTIVE_GARLAND_ART, build_id))
+    if '__RAID_FESTIVE_GARLAND__' in js:
+        raise ValueError('Failed to inject festive garland asset into JS bundle')
     ornament_urls = {oid: _asset_url(f'assets/ornaments/{oid}.webp', build_id) for oid in ORNAMENT_IDS}
     art_js = ('window.RAID_MONSTER_CATALOG = ' + json.dumps(catalog, separators=(',', ':')) + ';\n'
               + 'window.RAID_MONSTER_ART = ' + json.dumps(monster_urls, separators=(',', ':')) + ';\n'

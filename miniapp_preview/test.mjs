@@ -123,6 +123,7 @@ test('raid build contains the current modular ES bundle and no unresolved templa
   const expectedJs = RAID_BUNDLED_JS
     .replaceAll('"assets/lich_phylactery.webp"', `"miniapp_preview/assets/lich_phylactery.webp?v=${buildId}"`)
     .replaceAll('"assets/raid_trophy.webp"', `"miniapp_preview/assets/raid_trophy.webp?v=${buildId}"`)
+    .replaceAll('__RAID_FESTIVE_GARLAND__', `miniapp_preview/assets/festive/mech_garland.webp?v=${buildId}`)
     .replaceAll('</', '<\\/');
   assert.ok(html.includes(expectedJs));
   assert.doesNotMatch(html, /\/\*__(?:SCRIPT|STYLE)__\*\//);

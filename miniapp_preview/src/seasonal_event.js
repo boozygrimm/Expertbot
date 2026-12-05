@@ -940,15 +940,7 @@ export function setShowFestiveGear(show) {
 }
 
 export function buildMechGarlandHtml() {
-  return '<span class="mech-garland-strip" aria-hidden="true">'
-    + '<svg viewBox="0 0 100 22" preserveAspectRatio="none">'
-    + '<path class="mg-wire" d="M2,3 Q50,19 98,3" fill="none" stroke="rgba(18,34,28,0.88)" stroke-width="1.6" stroke-linecap="round"/>'
-    + '<circle class="mg-bulb mg-a" cx="14" cy="8.2" r="2.6" fill="#ff5a6b"/>'
-    + '<circle class="mg-bulb mg-b" cx="31" cy="12.2" r="2.6" fill="#ffd54f"/>'
-    + '<circle class="mg-bulb mg-a" cx="50" cy="13.6" r="2.7" fill="#64f2ff"/>'
-    + '<circle class="mg-bulb mg-b" cx="69" cy="12.2" r="2.6" fill="#6cf09b"/>'
-    + '<circle class="mg-bulb mg-a" cx="86" cy="8.2" r="2.6" fill="#ff9a44"/>'
-    + '</svg></span>';
+  return '<img class="mech-garland-strip" src="__RAID_FESTIVE_GARLAND__" alt="" aria-hidden="true">';
 }
 
 export function applyFestiveGearToDom(state = null) {

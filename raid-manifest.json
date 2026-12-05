@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "5b14d94d2bb0",
+  "build_id": "fd00e352600f",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "50180f67c1c40b4f5709657992bbd6dd7bd929d9b643dfcc4b0d04e22cd799dc",
-    "size": 1591038
+    "sha256": "d1f9a5df69a4e229bf215b0dded80deef93120652ef8d4cabfea8de260666daf",
+    "size": 1589227
   },
   "files": [
     {
@@ -117,6 +117,16 @@
       "path": "miniapp_preview/assets/equipment/helmet_4.webp",
       "sha256": "c2dab9aec71f4afd24921d01e8d14416e2a63f62e30736a3de4c461d0d0efbbe",
       "size": 20456
+    },
+    {
+      "path": "miniapp_preview/assets/festive/mech_garland.webp",
+      "sha256": "0d6654f0b5c570542ba57571268144cf6d78d2093f6031caf12e0e4cffb32e26",
+      "size": 247018
+    },
+    {
+      "path": "miniapp_preview/assets/festive/pilot_santa_hat.webp",
+      "sha256": "6af4b6df4879e6d8db884ff52d409b2cc074a6a56efe16d3f8c6d58463c46cbb",
+      "size": 172094
     },
     {
       "path": "miniapp_preview/assets/firstshield.mp3",
