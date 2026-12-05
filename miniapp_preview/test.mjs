@@ -6181,9 +6181,11 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
   assert.match(advSrc, /artVar: '--frame-art-frost'/, 'Wardrobe knows each frame artwork variable');
   assert.match(advSrc, /frame-chip-art/, 'Wardrobe thumbnails use the frame artwork');
   // Per-surface controls: each surface gets its own switch and its own art row.
-  for (const surface of ['arena', 'cards', 'hud']) {
+  for (const surface of ['arena', 'hud']) {
     assert.match(advSrc, new RegExp(`id: '${surface}'`), `${surface} surface is offered in the Wardrobe`);
   }
+  // The Garage surface is gone on purpose: the artwork cannot fit a mech tile.
+  assert.doesNotMatch(advSrc, /id: 'cards'/, 'the Garage surface is no longer offered');
   assert.match(advSrc, /setSurfaceFrame\(/, 'Wardrobe writes per-surface frames');
   assert.match(advSrc, /readSurfaceFrames\(/, 'Wardrobe reads per-surface frames');
   // The beer ring is a border-image on the zone that wraps the alcove, so it can

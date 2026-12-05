@@ -49,11 +49,14 @@ export const COSMETIC_RIBBONS = Object.freeze({
 // Wardrobe shows the frame itself instead of a flat gradient stand-in. The
 // gradient stays as the fallback tint for the swatch plate behind the art.
 // Where a frame may be worn. Each surface stores its own frame id plus an
-// on/off flag, so a pilot can put a different artwork in the arena, on the
-// Garage roster and on the battle HUD panel — or switch a surface off.
+// on/off flag, so a pilot can put a different artwork in the arena and on the
+// battle HUD panel — or switch a surface off.
+// The Garage roster used to be a third surface. It is gone for good: the frame
+// art is a 440px ornate square whose painted band is ~15% of the side, so on a
+// ~150px mech tile it covered the whole card and turned to mush. Picking a frame
+// for a surface nobody can see was just something to be confused by.
 export const FRAME_SURFACES = Object.freeze([
   { id: 'arena', labelKey: 'wardrobeFrameOnArena', hintKey: 'wardrobeFrameOnArenaHint' },
-  { id: 'cards', labelKey: 'wardrobeFrameOnCards', hintKey: 'wardrobeFrameOnCardsHint' },
   { id: 'hud', labelKey: 'wardrobeFrameOnHud', hintKey: 'wardrobeFrameOnHudHint' },
 ]);
 
@@ -210,8 +213,6 @@ export const ADVENT_RU = Object.freeze({
   wardrobeFramesIntro: 'У каждой поверхности своя рамка: переключатель выключает её там, где не нужна, а ряд ниже выбирает арт.',
   wardrobeFrameOnArena: 'На арене',
   wardrobeFrameOnArenaHint: 'Живописный бордюр вокруг боевого поля.',
-  wardrobeFrameOnCards: 'В Гараже',
-  wardrobeFrameOnCardsHint: 'Карточки мехов пока в своей золотой рамке — крупный арт на маленькую плитку не ложится.',
   wardrobeFrameOnHud: 'На панели в бою',
   wardrobeFrameOnHudHint: 'Нижняя панель с мехом и полосками.',
   wardrobeFrameNone: 'Без рамки',
@@ -446,10 +447,9 @@ function defaultCosmeticsState() {
     equipped: {
       ribbon: '',
       frame: '',
-      // Per-surface frames: { arena: {id, on}, cards: {...}, hud: {...} }
+      // Per-surface frames: { arena: {id, on}, hud: {id, on} }
       frames: {
         arena: { id: '', on: true },
-        cards: { id: '', on: true },
         hud: { id: '', on: true },
       },
       badge: '',
