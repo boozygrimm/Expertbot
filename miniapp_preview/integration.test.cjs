@@ -6788,6 +6788,60 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
   } finally { b.dom.window.close(); }
 });
 
+test('magitech Advent frame & weekly beer frame actually paint on elements that exist', async () => {
+  // Regression: the CSS framed `.board-wrap` (a wrapper with no border of its own)
+  // and `.hud-mech-btn` (a class that no longer exists after the magitech HUD
+  // redesign), so an equipped Advent frame and an earned beer frame were both
+  // invisible in a real browser even though the html data-attribute was set.
+  const cos = {
+    unlocked: ['frame_frost'],
+    equipped: { snow: '', ribbon: '', frame: 'frame_frost', badge: '', title: '', trail: '' },
+  };
+  const b = await openMagitech({
+    start: false,
+    saved: { [magitechKey('raid:cosmetics:v1')]: JSON.stringify(cos) },
+  });
+  try {
+    const doc = b.dom.window.document;
+    const win = b.dom.window;
+    const style = sel => {
+      const node = doc.querySelector(sel);
+      assert.ok(node, `${sel} exists in the built page`);
+      return win.getComputedStyle(node);
+    };
+
+    // 1. The equipped Advent frame reaches the Garage roster and the visible arena bezel.
+    assert.equal(doc.documentElement.dataset.cosmeticFrame, 'frame_frost', 'equipped frame sets the html hook');
+    assert.match(style('#board').borderColor, /146, 232, 255/, 'arena bezel (#board) carries the Advent frame colour');
+    assert.match(style('#board').boxShadow, /#70d8ff|112, 216, 255/, 'arena bezel (#board) carries the Advent frame glow');
+    assert.match(style('.picker-card-btn').borderColor, /146, 232, 255/, 'Garage roster cards carry the Advent frame');
+
+    // 2. The framed element must be a real painted box: the old .board-wrap target had no border.
+    assert.equal(style('.board-wrap').borderTopWidth, '', 'the frame is no longer wasted on a borderless wrapper');
+
+    // 3. After entering a raid the fight frame must land on the mech portrait alcove,
+    //    because .hud-mech-btn is not in the markup at all.
+    assert.equal(doc.querySelector('.hud-mech-btn'), null, '.hud-mech-btn does not exist (the old selector was dead)');
+    launchMagitechMech(doc, 'adventurer');
+    assert.ok(b.raid.state && !b.raid.state.over, 'raid started');
+    assert.match(style('.hud-mech-alcove').borderColor, /150, 236, 255/, 'combat frame lights the mech alcove');
+    assert.match(style('.hud-mech-alcove').boxShadow, /#96ecff|150, 236, 255/, 'combat frame glows on the mech alcove');
+
+    // 4. The weekly beer frame uses the same live element and its 🍺 marker.
+    b.raid.ingestBeerServerExtras({ beer_reward: { frame: 'beer_gold', rank: 1, wins: 5, week_key: '2026-W48', earned_week: '2026-W47' } });
+    assert.equal(doc.documentElement.dataset.beerFrame, 'beer_gold');
+    assert.match(style('.hud-mech-alcove').borderColor, /255, 216, 102/, 'beer gold frame paints on the mech alcove');
+    // jsdom does not resolve pseudo-element content, so the marker is checked in
+    // the committed stylesheet: it must hang on the alcove, not the dead class.
+    assert.match(BUILT_HTML, /html\[data-beer-frame\] \.hud-mech-alcove:after\{content:"🍺"/,
+      'beer marker hangs on the alcove pseudo-element');
+    assert.doesNotMatch(BUILT_HTML, /html\[data-beer-frame[^{]*\.hud-mech-btn/,
+      'no beer frame rule targets the removed .hud-mech-btn');
+
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech release #98: live finger trail toggle sync, event-ready trail cosmetics wardrobe & canvas trail state', async () => {
   const b = await openMagitech();
   try {

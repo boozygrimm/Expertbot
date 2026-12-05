@@ -5450,9 +5450,11 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="108"/);
-  assert.match(current, /Сезонность, гости и трофеи/);
+  assert.match(current, /data-release="109"/);
+  assert.match(current, /Праздничные рамки снова видно/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="108"/);
+  assert.match(archive, /Сезонность, гости и трофеи/);
   assert.match(archive, /data-release="107"/);
   assert.match(archive, /Облик вынесен в панель Гаража/);
   assert.match(archive, /data-release="106"/);
@@ -5918,12 +5920,28 @@ test('i18n release #67: LOCALE_EN covers every catalog, HTML selector, release n
   assert.equal(LOCALE_EN.SCORE_TYPES.length, 6);
   assert.equal(LOCALE_EN.GUIDE_SCENES.length, 3);
 
-  // All release numbers present in raid_magitech.html must exist in LOCALE_EN.UPDATES
+  // Release notes in the RU page must never carry accidental Latin words: #108
+  // shipped "festive-комплекты" into live RU copy, which is exactly the kind of
+  // half-translated leftover a Cyrillic-only check cannot see.
   const htmlReleases = [...html.matchAll(/<li data-release="(\d+)">/g)].map(m => Number(m[1]));
   assert.ok(htmlReleases.length >= 67);
   for (const rel of htmlReleases) {
     assert.ok(LOCALE_EN.UPDATES[rel], `UPDATES[${rel}] exists in LOCALE_EN`);
     assert.ok(!hasCyrillic(LOCALE_EN.UPDATES[rel]), `UPDATES[${rel}] has no Cyrillic`);
+  }
+  // Only the CURRENT (unread) note is enforced: older archive notes are shipped
+  // history and must not be rewritten. Technically legitimate Latin words are
+  // allowlisted; anything else in fresh RU copy has twice been a typo.
+  const ALLOWED_LATIN = new Set([
+    'Telegram', 'Android', 'APK', 'WebView', 'Canvas', 'GPU', 'FPS', 'HUD', 'DPR', 'Mini', 'App',
+    'WebP', 'MP3', 'JS', 'CSS', 'SDK', 'iOS', 'PC', 'AI', 'FAQ', 'NFC', 'URL', 'ID',
+  ]);
+  const currentNote = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
+  for (const [, rel, rawBody] of currentNote.matchAll(/<li data-release="(\d+)">([\s\S]*?)<\/li>/g)) {
+    const body = rawBody.replace(/<[^>]+>/g, ' ');
+    const unexpected = [...body.matchAll(/[A-Za-z]+/g)].map(m => m[0]).filter(w => !ALLOWED_LATIN.has(w));
+    assert.deepEqual(unexpected, [],
+      `UPDATES[${rel}] RU copy has Latin words that are probably misspellings: ${unexpected.join(', ')}`);
   }
 
   // Deep check: zero Cyrillic anywhere inside LOCALE_EN (except explicit RU language switcher labels if any)
@@ -6103,6 +6121,13 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
   assert.match(html, /id="advent-modal"/);
   assert.match(css, /data-cosmetic-frame="frame_frost"/);
   assert.match(css, /data-cosmetic-frame="frame_solstice_crown"/);
+  // Frames must dress elements that exist: the real bezel is #board (the
+  // .board-wrap wrapper has no border) and the HUD portrait lives in
+  // .hud-mech-alcove — .hud-mech-btn was removed with the magitech HUD.
+  assert.match(css, /html\[data-cosmetic-frame="frame_frost"\] #board/);
+  assert.match(css, /html\[data-cosmetic-frame="frame_frost"\] \.hud-mech-alcove/);
+  assert.doesNotMatch(css, /html\[data-cosmetic-frame[^{]*\.board-wrap/);
+  assert.doesNotMatch(css, /html\[[a-z-]*frame[^{]*\.hud-mech-btn/);
   assert.match(html, /id="advent-winter-music-btn"/);
   assert.match(html, /data-winter-src="__RAID_WINTER_MUSIC__"/);
   assert.ok(en.winterMusicBtnLabel && en.winterMusicOn && en.winterMusicOff, 'winter music toggle strings localized in EN');
