@@ -5909,6 +5909,25 @@ test('monthly Advent automation: date-driven months, v2 month buckets, lazy pack
   }
 });
 
+test('Advent capsules: a repeat of an owned item pays out, a story day never turns into a mech', async () => {
+  const src = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  // A capsule is the fallback for "you already own every item of this window".
+  // It must not fire for a lore day (no item to repeat) or for a trophy day
+  // (which is a capsule by definition) — otherwise a story window silently
+  // becomes a free mech.
+  assert.match(src, /const repeatDay = cfg\.kind !== 'trophy' && cfg\.kind !== 'lore'/, 'lore days are not repeat days');
+  assert.match(src, /cfg\.unlocks\.length > 0 && newlyUnlocked\.length === 0/, 'a repeat needs an item that was already owned');
+  assert.match(src, /function grantAdventTrophyReward\(\)/, 'the capsule payout exists');
+  // The payout is a mech unlock first, a mech level second, honours last — and
+  // honours are not an item, so the text must not promise one.
+  assert.doesNotMatch(src, /«Полный ангар» твоя\.[^']*\n[^\n]*unlock/, 'no invented inventory item');
+  const capsuleMsg = src.match(/trophyMaxedMsg: '([^']+)'/)?.[1] || '';
+  assert.ok(capsuleMsg.length > 10, 'capsule fallback has a message');
+  assert.ok(!/Значок|Позывной|Рамка|Дуга/.test(capsuleMsg), 'capsule fallback does not pretend to grant a cosmetic');
+  // Capsules are paid once per month day: `trophyClaimed` is per bucket, not global.
+  assert.match(src, /if \(\(cfg\.kind === 'trophy' \|\| repeatDay\) && !rec\.trophyClaimed\)/, 'one pay-out per window record');
+});
+
 test('modular ES source tree: every module exists under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
     'advent_cosmetics.js', 'advent_packs.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',

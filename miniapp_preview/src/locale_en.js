@@ -2106,7 +2106,7 @@ export const LOCALE_EN = {
     rewardPopupOk: 'Awesome!',
     trophyUnlockMsg: 'Stasis capsule opened! Mech "{name}" unlocked!',
     trophyLevelMsg: 'Stasis capsule upgraded mech "{name}" to Lv. {lv}!',
-    trophyMaxedMsg: 'All mechs are already Lv. 10! Old Man salutes a veteran — "Full Hangar" honors are yours.',
+    trophyMaxedMsg: 'All mechs are already Lv. 10! The station salutes a veteran — "Full Hangar" honors are yours.',
     gameoverDailyTitle: 'Daily Contract ({date})',
     gameoverDailyDone: 'Day #{day} completed! Open Advent to claim your gift.',
     gameoverDailyGold: 'Sprint Victory! Gold star ★ for Day #{day} is yours!',

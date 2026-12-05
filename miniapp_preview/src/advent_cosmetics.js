@@ -292,7 +292,7 @@ export const ADVENT_RU = Object.freeze({
   rewardPopupOk: 'Отлично!',
   trophyUnlockMsg: 'Стазис-капсула вскрыта! Открыт мех «{name}»!',
   trophyLevelMsg: 'Стазис-капсула усилила мех «{name}» до ур. {lv}!',
-  trophyMaxedMsg: 'Все мехи уже на 10 уровне! Дед салютует ветерану — почётная отметка «Полный ангар» твоя.',
+  trophyMaxedMsg: 'Все мехи уже на 10 уровне! Станция салютует ветерану — почётная отметка «Полный ангар» твоя.',
   gameoverDailyTitle: 'Контракт дня ({date})',
   gameoverDailyDone: 'Окошко дня #{day} выполнено! Забери подарок в Адвенте.',
   gameoverDailyGold: 'Победа в Спринте! Золотая звезда ★ за День #{day} твоя!',
@@ -1339,9 +1339,11 @@ export function claimAdventDay(dayNum, monthId = null) {
       newlyUnlocked.push(cid);
     }
   }
-  // Every reward already owned: a repeat must not open an empty window. A
-  // capsule keeps the day worth playing for a veteran a year later.
-  const repeatDay = cfg.kind !== 'trophy' && newlyUnlocked.length === 0;
+  // A day that hands out items, all of which the pilot already owns, becomes a
+  // capsule instead of an empty window. A story day has no item to repeat — its
+  // text is the reward — and a trophy day is a capsule by definition.
+  const repeatDay = cfg.kind !== 'trophy' && cfg.kind !== 'lore'
+    && cfg.unlocks.length > 0 && newlyUnlocked.length === 0;
   // Auto-enable snowfall when Day 1 is claimed for the first time (toggleable anytime).
   if (d === 1 && cos.unlocked.includes('snow_garage')) {
     cos.equipped.snow = true;
