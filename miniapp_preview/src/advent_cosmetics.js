@@ -48,6 +48,15 @@ export const COSMETIC_RIBBONS = Object.freeze({
 // property that build_raid_magitech.py fills with the fingerprinted WebP, so the
 // Wardrobe shows the frame itself instead of a flat gradient stand-in. The
 // gradient stays as the fallback tint for the swatch plate behind the art.
+// Where a frame may be worn. Each surface stores its own frame id plus an
+// on/off flag, so a pilot can put a different artwork in the arena, on the
+// Garage roster and on the battle HUD panel — or switch a surface off.
+export const FRAME_SURFACES = Object.freeze([
+  { id: 'arena', labelKey: 'wardrobeFrameOnArena', hintKey: 'wardrobeFrameOnArenaHint' },
+  { id: 'cards', labelKey: 'wardrobeFrameOnCards', hintKey: 'wardrobeFrameOnCardsHint' },
+  { id: 'hud', labelKey: 'wardrobeFrameOnHud', hintKey: 'wardrobeFrameOnHudHint' },
+]);
+
 export const COSMETIC_FRAMES = Object.freeze({
   frame_frost: { id: 'frame_frost', artVar: '--frame-art-frost', swatch: 'linear-gradient(135deg,#8ee8ff,#3577b8)' },
   frame_bronze_pine: { id: 'frame_bronze_pine', artVar: '--frame-art-bronze-pine', swatch: 'linear-gradient(135deg,#e0a958,#2d7d52)' },
@@ -194,6 +203,18 @@ export const ADVENT_RU = Object.freeze({
   wardrobeRibbonSection: 'Энергетическая дуга цепочки',
   wardrobeTrailSection: 'След от пальца в бою',
   wardrobeFrameSection: 'Рамка Гаража и HUD',
+  wardrobeTabFrames: 'Рамки',
+  wardrobeTabStyle: 'Дуга и след',
+  wardrobeTabProfile: 'Значок и позывной',
+  wardrobeAtmosphere: 'Атмосфера Гаража',
+  wardrobeFramesIntro: 'У каждой поверхности своя рамка: переключатель выключает её там, где не нужна, а ряд ниже выбирает арт.',
+  wardrobeFrameOnArena: 'На арене',
+  wardrobeFrameOnArenaHint: 'Живописный бордюр вокруг боевого поля.',
+  wardrobeFrameOnCards: 'В Гараже',
+  wardrobeFrameOnCardsHint: 'Карточки мехов на экране выбора.',
+  wardrobeFrameOnHud: 'На панели в бою',
+  wardrobeFrameOnHudHint: 'Нижняя панель с мехом и полосками — с блёстками.',
+  wardrobeFrameNone: 'Без рамки',
   wardrobeBadgeSection: 'Значок в Топе',
   wardrobeTitleSection: 'Позывной в Топе',
   wardrobeDefault: 'Стандарт',
@@ -425,6 +446,12 @@ function defaultCosmeticsState() {
     equipped: {
       ribbon: '',
       frame: '',
+      // Per-surface frames: { arena: {id, on}, cards: {...}, hud: {...} }
+      frames: {
+        arena: { id: '', on: true },
+        cards: { id: '', on: true },
+        hud: { id: '', on: true },
+      },
       badge: '',
       title: '',
       trail: '',
@@ -453,9 +480,25 @@ export function sanitizeCosmeticsState(raw) {
     }
   }
   const eq = src.equipped && typeof src.equipped === 'object' ? src.equipped : {};
+  const legacyFrame = typeof eq.frame === 'string' && seen.has(eq.frame) && COSMETIC_FRAMES[eq.frame] ? eq.frame : '';
+  const rawFrames = eq.frames && typeof eq.frames === 'object' ? eq.frames : {};
+  const frames = {};
+  for (const surface of FRAME_SURFACES) {
+    const rec = rawFrames[surface.id] && typeof rawFrames[surface.id] === 'object' ? rawFrames[surface.id] : null;
+    // `rec.id` may be a real id, an empty string, or null (a JSON null reaches
+    // jsdom as null), so only a non-empty string counts as a pick.
+    const id = rec && typeof rec.id === 'string' && seen.has(rec.id) && COSMETIC_FRAMES[rec.id] ? rec.id : '';
+    // Surfaces are ON by default: an empty surface paints nothing, so a dark
+    // switch would silently swallow the very first frame a pilot picks.
+    // Only an explicit `on: false` turns a surface off.
+    const on = rec ? rec.on !== false : true;
+    frames[surface.id] = { id: id || (rec ? '' : legacyFrame), on };
+  }
+  const anyFrame = FRAME_SURFACES.map(f => frames[f.id].id).find(Boolean) || '';
   const equipped = {
     ribbon: typeof eq.ribbon === 'string' && seen.has(eq.ribbon) && COSMETIC_RIBBONS[eq.ribbon] ? eq.ribbon : '',
-    frame: typeof eq.frame === 'string' && seen.has(eq.frame) && COSMETIC_FRAMES[eq.frame] ? eq.frame : '',
+    frame: anyFrame,
+    frames,
     badge: typeof eq.badge === 'string' && seen.has(eq.badge) && COSMETIC_BADGES[eq.badge] ? eq.badge : '',
     title: typeof eq.title === 'string' && seen.has(eq.title) && COSMETIC_TITLES.includes(eq.title) ? eq.title : '',
     trail: typeof eq.trail === 'string' && seen.has(eq.trail) && COSMETIC_TRAILS[eq.trail] ? eq.trail : '',
@@ -695,12 +738,51 @@ export function applyCosmeticsToDom(state = readCosmeticsState()) {
   const root = document.documentElement;
   if (!root) return;
   SNOW.enabled = Boolean(state.equipped?.snow && Array.isArray(state.unlocked) && state.unlocked.includes('snow_garage'));
-  if (state.equipped.frame && COSMETIC_FRAMES[state.equipped.frame]) {
-    root.dataset.cosmeticFrame = state.equipped.frame;
-  } else {
-    delete root.dataset.cosmeticFrame;
+  // One data attribute per surface, so the arena, the Garage roster and the
+  // battle HUD can each wear a different frame — or none at all.
+  for (const surface of FRAME_SURFACES) {
+    const key = `cosmeticFrame${surface.id[0].toUpperCase()}${surface.id.slice(1)}`;
+    const rec = state.equipped?.frames?.[surface.id];
+    if (rec && rec.on !== false && rec.id && COSMETIC_FRAMES[rec.id]) root.dataset[key] = rec.id;
+    else delete root.dataset[key];
   }
+  // Legacy hook: the first enabled surface, kept for any CSS/JS that still asks.
+  const legacy = FRAME_SURFACES
+    .map(f => root.dataset[`cosmeticFrame${f.id[0].toUpperCase()}${f.id.slice(1)}`])
+    .find(Boolean);
+  if (legacy) root.dataset.cosmeticFrame = legacy;
+  else delete root.dataset.cosmeticFrame;
   syncGarageSnow();
+}
+
+// Per-surface frame control used by the Wardrobe. `on` toggles a surface
+// without forgetting which frame was picked for it.
+export function setSurfaceFrame(surface, { id, on } = {}) {
+  if (!FRAME_SURFACES.some(s => s.id === surface)) return false;
+  const cos = readCosmeticsState();
+  cos.equipped.frames = cos.equipped.frames || defaultCosmeticsState().equipped.frames;
+  const rec = cos.equipped.frames[surface] || { id: '', on: true };
+  if (id !== undefined) {
+    if (id && !cos.unlocked.includes(id)) return false;
+    rec.id = id || '';
+    // Picking artwork means "wear it here": switch the surface back on.
+    if (id) rec.on = true;
+  }
+  if (on !== undefined) rec.on = Boolean(on);
+  cos.equipped.frames[surface] = rec;
+  cos.equipped.frame = FRAME_SURFACES.map(f => cos.equipped.frames[f.id]?.id).find(Boolean) || '';
+  writeCosmeticsState(cos);
+  return true;
+}
+
+export function readSurfaceFrames() {
+  const cos = readCosmeticsState();
+  const out = {};
+  for (const surface of FRAME_SURFACES) {
+    const rec = cos.equipped.frames?.[surface.id] || { id: '', on: true };
+    out[surface.id] = { id: rec.id || '', on: rec.on !== false };
+  }
+  return out;
 }
 
 export function equipCosmetic(slot, id) {
@@ -714,6 +796,16 @@ export function equipCosmetic(slot, id) {
   if (!['ribbon', 'frame', 'badge', 'title', 'trail'].includes(slot)) return false;
   if (id && !cos.unlocked.includes(id)) return false;
   cos.equipped[slot] = id || '';
+  // Picking a frame in the generic slot applies it to every surface that has no
+  // explicit choice yet, which keeps the old one-click behaviour for pilots who
+  // never open the per-surface controls.
+  if (slot === 'frame') {
+    cos.equipped.frames = cos.equipped.frames || defaultCosmeticsState().equipped.frames;
+    for (const surface of FRAME_SURFACES) {
+      const rec = cos.equipped.frames[surface.id] || { id: '', on: true };
+      cos.equipped.frames[surface.id] = { id: rec.id || id || '', on: rec.on !== false };
+    }
+  }
   writeCosmeticsState(cos);
   return true;
 }
@@ -1334,160 +1426,359 @@ function findDayForCosmetic(cid) {
   return cfg ? cfg.day : 0;
 }
 
-function renderWardrobeTab(body) {
-  const dict = adventDict();
-  const cos = readCosmeticsState();
-  const unlockedSet = new Set(cos.unlocked);
+// --- Wardrobe: three compact tabs, no long scroll ---------------------------
+let WARDROBE_TAB = 'frames'; // frames | style | profile
+const WARDROBE_TAB_DEFS = [
+  { id: 'frames', icon: '🖼️', key: 'wardrobeTabFrames', fallback: 'Рамки' },
+  { id: 'style', icon: '✨', key: 'wardrobeTabStyle', fallback: 'Дуга и след' },
+  { id: 'profile', icon: '🏷️', key: 'wardrobeTabProfile', fallback: 'Значок и позывной' },
+];
 
+function wardrobeTabsBar(dict) {
+  const bar = document.createElement('div');
+  bar.className = 'wardrobe-tabs';
+  bar.setAttribute('role', 'tablist');
+  for (const tab of WARDROBE_TAB_DEFS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'wardrobe-tab' + (WARDROBE_TAB === tab.id ? ' is-active' : '');
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', WARDROBE_TAB === tab.id ? 'true' : 'false');
+    btn.innerHTML = `<span aria-hidden="true">${tab.icon}</span>${escapeHtml(dict[tab.key] || tab.fallback)}`;
+    btn.addEventListener('click', () => {
+      WARDROBE_TAB = tab.id;
+      renderAdventModal();
+    });
+    bar.appendChild(btn);
+  }
+  return bar;
+}
+
+// A row of artwork chips: the frame itself is the preview, so no description
+// text is needed to tell frost from bronze.
+function frameChipRow({ surface, frames, unlockedSet, dict, current }) {
+  const row = document.createElement('div');
+  row.className = 'frame-chip-row';
+  row.setAttribute('role', 'radiogroup');
+  row.setAttribute('aria-label', escapeHtml(dict[`wardrobeFrameOn${surface[0].toUpperCase()}${surface.slice(1)}`] || surface));
+  for (const frame of Object.values(COSMETIC_FRAMES)) {
+    const locked = !unlockedSet.has(frame.id);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'frame-chip'
+      + (current.id === frame.id ? ' is-active' : '')
+      + (locked ? ' is-locked' : '');
+    btn.disabled = locked;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', current.id === frame.id ? 'true' : 'false');
+    btn.title = dict.frames?.[frame.id] || frame.id;
+    btn.dataset.frameId = frame.id;
+    btn.innerHTML = `<span class="frame-chip-art" style="background-image:var(${frame.artVar})"></span>`;
+    btn.addEventListener('click', () => {
+      setSurfaceFrame(surface, { id: frame.id });
+      renderAdventModal();
+    });
+    row.appendChild(btn);
+  }
+  // "None" chip: an empty slot is a valid choice on every surface.
+  const none = document.createElement('button');
+  none.type = 'button';
+  none.className = 'frame-chip is-none' + (current.id ? '' : ' is-active');
+  none.setAttribute('role', 'radio');
+  none.setAttribute('aria-checked', current.id ? 'false' : 'true');
+  none.title = dict.wardrobeFrameNone || 'Без рамки';
+  none.innerHTML = `<span class="frame-chip-art">∅</span>`;
+  none.addEventListener('click', () => {
+    setSurfaceFrame(surface, { id: '' });
+    renderAdventModal();
+  });
+  row.appendChild(none);
+  return row;
+}
+
+function surfaceSwitchRow(surface, rec, dict, unlockedSet, framesAvailable) {
+  const row = document.createElement('div');
+  row.className = 'frame-surface-head';
+  const label = dict[`wardrobeFrameOn${surface[0].toUpperCase()}${surface.slice(1)}`] || surface;
+  const hint = dict[`wardrobeFrameOn${surface[0].toUpperCase()}${surface.slice(1)}Hint`] || '';
+  row.innerHTML = `
+    <label class="wardrobe-toggle-row wardrobe-toggle-compact">
+      <input type="checkbox" role="switch" ${rec.on ? 'checked' : ''} ${framesAvailable ? '' : 'disabled'}>
+      <div><strong>${escapeHtml(label)}</strong><small>${escapeHtml(hint)}</small></div>
+    </label>`;
+  row.querySelector('input')?.addEventListener('change', e => {
+    setSurfaceFrame(surface, { on: e.target.checked });
+    renderAdventModal();
+  });
+  return row;
+}
+
+function renderFramesTab(body, ctx) {
+  const { dict, cos, unlockedSet } = ctx;
+  const frames = readSurfaceFrames();
+  const anyUnlocked = Object.values(COSMETIC_FRAMES).some(f => unlockedSet.has(f.id));
   const intro = document.createElement('p');
   intro.className = 'wardrobe-intro';
-  intro.textContent = dict.wardrobeIntro;
+  intro.textContent = dict.wardrobeFramesIntro || ADVENT_RU.wardrobeFramesIntro;
   body.appendChild(intro);
 
-  // 1. Garage Snow toggle
+  for (const surface of FRAME_SURFACES) {
+    const card = document.createElement('div');
+    card.className = 'wardrobe-section wardrobe-surface';
+    card.appendChild(surfaceSwitchRow(surface.id, frames[surface.id], dict, unlockedSet, anyUnlocked));
+    card.appendChild(frameChipRow({
+      surface: surface.id,
+      frames,
+      unlockedSet,
+      dict,
+      current: frames[surface.id],
+    }));
+    body.appendChild(card);
+  }
+}
+
+// A locked chip must say HOW to unlock — otherwise a greyed pill is a dead end.
+function chipLabelUnlock(id, dict, dayNum) {
+  if (dayNum > 0) return fmt(dict.wardrobeLockedDay, { day: dayNum });
+  return dict.wardrobeLockedEvent || ADVENT_RU.wardrobeLockedEvent;
+}
+
+function styleChip({ id, label, glyph, swatch, active, locked, unlockText }) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'style-chip' + (active ? ' is-active' : '') + (locked ? ' is-locked' : '');
+  btn.disabled = locked;
+  if (locked && unlockText) btn.title = unlockText;
+  const marker = glyph || (swatch ? `<span class="style-chip-swatch" style="background:${swatch}"></span>` : '');
+  btn.innerHTML = `${marker ? `<span aria-hidden="true">${marker}</span>` : ''}${escapeHtml(label)}`
+    + (locked && unlockText ? `<span class="style-chip-unlock">${escapeHtml(unlockText)}</span>` : '');
+  return btn;
+}
+
+function renderStyleTab(body, ctx) {
+  const { dict, cos, unlockedSet } = ctx;
+  const trailRow = document.createElement('div');
+  trailRow.className = 'wardrobe-section';
+  trailRow.innerHTML = `<h4>🎇 ${escapeHtml(dict.wardrobeTrailSection || ADVENT_RU.wardrobeTrailSection)}</h4>`;
+  const trailChips = document.createElement('div');
+  trailChips.className = 'style-chip-row';
+  const noneTrail = styleChip({
+    id: '', label: dict.wardrobeDefault, glyph: '✨',
+    active: !cos.equipped.trail, locked: false,
+  });
+  noneTrail.addEventListener('click', () => {
+    equipCosmetic('trail', '');
+    renderAdventModal();
+  });
+  trailChips.appendChild(noneTrail);
+  for (const tr of Object.values(COSMETIC_TRAILS)) {
+    const locked = !unlockedSet.has(tr.id);
+    const btn = styleChip({
+      id: tr.id,
+      label: dict.trails?.[tr.id] || ADVENT_RU.trails?.[tr.id] || tr.id,
+      glyph: tr.glyph || '✨',
+      active: cos.equipped.trail === tr.id,
+      locked,
+      unlockText: locked ? chipLabelUnlock(tr.id, dict, findDayForCosmetic(tr.id)) : '',
+    });
+    if (!locked) {
+      btn.addEventListener('click', () => {
+        equipCosmetic('trail', tr.id);
+        renderAdventModal();
+      });
+    }
+    trailChips.appendChild(btn);
+  }
+  trailRow.appendChild(trailChips);
+  body.appendChild(trailRow);
+
+  const ribbonRow = document.createElement('div');
+  ribbonRow.className = 'wardrobe-section';
+  ribbonRow.innerHTML = `<h4>✨ ${escapeHtml(dict.wardrobeRibbonSection)}</h4>`;
+  const ribbonChips = document.createElement('div');
+  ribbonChips.className = 'style-chip-row';
+  const noneRibbon = styleChip({
+    id: '', label: dict.wardrobeDefault,
+    swatch: 'linear-gradient(90deg,#6eeaff,#ffd660,#d482ff)', active: !cos.equipped.ribbon, locked: false,
+  });
+  noneRibbon.addEventListener('click', () => {
+    equipCosmetic('ribbon', '');
+    renderAdventModal();
+  });
+  ribbonChips.appendChild(noneRibbon);
+  for (const r of Object.values(COSMETIC_RIBBONS)) {
+    const locked = !unlockedSet.has(r.id);
+    const btn = styleChip({
+      id: r.id,
+      label: dict.ribbons?.[r.id] || r.id,
+      swatch: r.swatch,
+      active: cos.equipped.ribbon === r.id,
+      locked,
+      unlockText: locked ? chipLabelUnlock(r.id, dict, findDayForCosmetic(r.id)) : '',
+    });
+    if (!locked) {
+      btn.addEventListener('click', () => {
+        equipCosmetic('ribbon', r.id);
+        renderAdventModal();
+      });
+    }
+    ribbonChips.appendChild(btn);
+  }
+  ribbonRow.appendChild(ribbonChips);
+  body.appendChild(ribbonRow);
+}
+
+function renderProfileTab(body, ctx) {
+  const { dict, cos, unlockedSet } = ctx;
+  const badgeRow = document.createElement('div');
+  badgeRow.className = 'wardrobe-section';
+  badgeRow.innerHTML = `<h4>🏅 ${escapeHtml(dict.wardrobeBadgeSection)}</h4>`;
+  const badgeChips = document.createElement('div');
+  badgeChips.className = 'style-chip-row';
+  const noneBadge = styleChip({ id: '', label: dict.wardrobeDefault, glyph: '—', active: !cos.equipped.badge, locked: false });
+  noneBadge.addEventListener('click', () => {
+    equipCosmetic('badge', '');
+    renderAdventModal();
+  });
+  badgeChips.appendChild(noneBadge);
+  for (const b of Object.values(COSMETIC_BADGES)) {
+    const locked = !unlockedSet.has(b.id);
+    const btn = styleChip({
+      id: b.id,
+      label: dict.badges?.[b.id] || b.id,
+      glyph: b.glyph,
+      active: cos.equipped.badge === b.id,
+      locked,
+      unlockText: locked ? chipLabelUnlock(b.id, dict, findDayForCosmetic(b.id)) : '',
+    });
+    if (!locked) {
+      btn.addEventListener('click', () => {
+        equipCosmetic('badge', b.id);
+        renderAdventModal();
+      });
+    }
+    badgeChips.appendChild(btn);
+  }
+  badgeRow.appendChild(badgeChips);
+  body.appendChild(badgeRow);
+
+  const titleRow = document.createElement('div');
+  titleRow.className = 'wardrobe-section';
+  titleRow.innerHTML = `<h4>🏷️ ${escapeHtml(dict.wardrobeTitleSection)}</h4>`;
+  const titleChips = document.createElement('div');
+  titleChips.className = 'style-chip-row';
+  const noneTitle = styleChip({ id: '', label: dict.wardrobeDefault, active: !cos.equipped.title, locked: false });
+  noneTitle.addEventListener('click', () => {
+    equipCosmetic('title', '');
+    renderAdventModal();
+  });
+  titleChips.appendChild(noneTitle);
+  for (const tid of COSMETIC_TITLES) {
+    const locked = !unlockedSet.has(tid);
+    const btn = styleChip({
+      id: tid,
+      label: dict.titles?.[tid] || tid,
+      active: cos.equipped.title === tid,
+      locked,
+      unlockText: locked ? chipLabelUnlock(tid, dict, findDayForCosmetic(tid)) : '',
+    });
+    if (!locked) {
+      btn.addEventListener('click', () => {
+        equipCosmetic('title', tid);
+        renderAdventModal();
+      });
+    }
+    titleChips.appendChild(btn);
+  }
+  titleRow.appendChild(titleChips);
+  body.appendChild(titleRow);
+}
+
+function renderAtmosphereTab(body, ctx) {
+  const { dict, cos, unlockedSet } = ctx;
   const snowUnlocked = unlockedSet.has('snow_garage');
   const snowCard = document.createElement('div');
   snowCard.className = 'wardrobe-section wardrobe-snow-card';
   snowCard.innerHTML = `
     <h4>❄️ ${escapeHtml(dict.wardrobeSnowSection)}</h4>
     <label class="wardrobe-toggle-row${snowUnlocked ? '' : ' is-locked'}">
-      <input type="checkbox" id="wardrobe-snow-toggle" ${cos.equipped.snow ? 'checked' : ''} ${snowUnlocked ? '' : 'disabled'}>
+      <input type="checkbox" role="switch" id="wardrobe-snow-toggle" ${cos.equipped.snow ? 'checked' : ''} ${snowUnlocked ? '' : 'disabled'}>
       <div>
         <strong>${escapeHtml(dict.wardrobeSnowLabel)}</strong>
         <small>${escapeHtml(snowUnlocked ? dict.wardrobeSnowHint : dict.wardrobeSnowLocked)}</small>
       </div>
-    </label>
-  `;
+    </label>`;
   snowCard.querySelector('#wardrobe-snow-toggle')?.addEventListener('change', e => {
     equipCosmetic('snow', Boolean(e.target.checked));
   });
   body.appendChild(snowCard);
 
-  // Winter soundtrack toggle inside Wardrobe (synced with header button)
   const hasWinterTrack = typeof HOOKS.hasWinterMusicTrack === 'function' ? HOOKS.hasWinterMusicTrack() : true;
   if (hasWinterTrack) {
     const winterActive = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'winter';
     const musicCard = document.createElement('div');
-    musicCard.className = 'wardrobe-snow-card';
+    musicCard.className = 'wardrobe-section';
     musicCard.innerHTML = `
       <label class="wardrobe-toggle-row">
-        <input type="checkbox" id="wardrobe-winter-music-toggle" ${winterActive ? 'checked' : ''}>
+        <input type="checkbox" role="switch" id="wardrobe-winter-music-toggle" ${winterActive ? 'checked' : ''}>
         <div>
           <strong>🎵 ${escapeHtml(dict.winterMusicBtnLabel)}</strong>
           <small>${escapeHtml(dict.winterMusicWardrobeHint)}</small>
         </div>
-      </label>
-    `;
+      </label>`;
     musicCard.querySelector('#wardrobe-winter-music-toggle')?.addEventListener('change', e => {
       toggleWinterMusicTheme(Boolean(e.target.checked));
     });
     body.appendChild(musicCard);
   }
 
-  // New Year bells soundtrack toggle inside Wardrobe (synced with Hangar tree & winter toggle)
   const hasNewYearTrack = typeof HOOKS.hasNewYearMusicTrack === 'function' ? HOOKS.hasNewYearMusicTrack() : false;
   if (hasNewYearTrack) {
     const newYearActive = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'newyear';
     const nyCard = document.createElement('div');
-    nyCard.className = 'wardrobe-snow-card';
+    nyCard.className = 'wardrobe-section';
     nyCard.innerHTML = `
-      <label class="settings-row tree-switch-row">
-        <span>🔔 ${escapeHtml(dict.newYearMusicBtnLabel)}<small>${escapeHtml(dict.newYearMusicWardrobeHint)}</small></span>
-        <input type="checkbox" id="wardrobe-newyear-music-toggle" role="switch" ${newYearActive ? 'checked' : ''}>
-      </label>
-    `;
+      <label class="wardrobe-toggle-row">
+        <input type="checkbox" role="switch" id="wardrobe-newyear-music-toggle" ${newYearActive ? 'checked' : ''}>
+        <div>
+          <strong>🔔 ${escapeHtml(dict.newYearMusicBtnLabel)}</strong>
+          <small>${escapeHtml(dict.newYearMusicWardrobeHint)}</small>
+        </div>
+      </label>`;
     nyCard.querySelector('#wardrobe-newyear-music-toggle')?.addEventListener('change', e => {
       toggleWardrobeNewYearMusicTheme(Boolean(e.target.checked));
     });
     body.appendChild(nyCard);
   }
+}
 
-  // Helper to render slot chips
-  const renderSlotSection = (title, slot, items) => {
-    const sec = document.createElement('div');
-    sec.className = 'wardrobe-section';
-    sec.innerHTML = `<h4>${escapeHtml(title)}</h4><div class="wardrobe-grid"></div>`;
-    const grid = sec.querySelector('.wardrobe-grid');
+function renderWardrobeTab(body) {
+  const dict = adventDict();
+  const cos = readCosmeticsState();
+  const ctx = { dict, cos, unlockedSet: new Set(cos.unlocked) };
 
-    const addOption = ({ id, label, swatch, artVar, glyph, locked, dayNum }) => {
-      const active = cos.equipped[slot] === id;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'wardrobe-item' + (active ? ' is-equipped' : '') + (locked ? ' is-locked' : '');
-      btn.disabled = locked;
-      const lockedLabel = dayNum > 0
-        ? fmt(dict.wardrobeLockedDay, { day: dayNum })
-        : (dict.wardrobeLockedEvent || ADVENT_RU.wardrobeLockedEvent);
-      btn.innerHTML = `
-        ${artVar
-          ? `<span class="wi-swatch is-frame-art" style="background-image:var(${artVar})"></span>`
-          : swatch ? `<span class="wi-swatch" style="background:${swatch}"></span>` : ''}
-        ${glyph ? `<span class="wi-glyph">${glyph}</span>` : ''}
-        <span class="wi-name">${escapeHtml(label)}</span>
-        <span class="wi-state">${escapeHtml(locked ? lockedLabel : active ? dict.wardrobeEquipped : dict.wardrobeEquip)}</span>
-      `;
-      if (!locked) {
-        btn.addEventListener('click', () => {
-          equipCosmetic(slot, id);
-          renderAdventModal();
-        });
-      }
-      grid.appendChild(btn);
-    };
+  // Atmosphere lives behind a small gear next to the tabs: it is a setting, not
+  // a cosmetic, and it must not add a fourth full section to the scroll.
+  const top = document.createElement('div');
+  top.className = 'wardrobe-topline';
+  top.appendChild(wardrobeTabsBar(dict));
+  const gear = document.createElement('button');
+  gear.type = 'button';
+  gear.className = 'wardrobe-gear' + (WARDROBE_TAB === 'atmosphere' ? ' is-active' : '');
+  gear.title = dict.wardrobeAtmosphere || ADVENT_RU.wardrobeAtmosphere;
+  gear.setAttribute('aria-label', gear.title);
+  gear.textContent = '⚙';
+  gear.addEventListener('click', () => {
+    WARDROBE_TAB = WARDROBE_TAB === 'atmosphere' ? 'frames' : 'atmosphere';
+    renderAdventModal();
+  });
+  top.appendChild(gear);
+  body.appendChild(top);
 
-    addOption({
-      id: '',
-      label: dict.wardrobeDefault,
-      swatch: (slot === 'ribbon' || slot === 'trail') ? 'linear-gradient(90deg,#6eeaff,#ffd660,#d482ff)' : slot === 'frame' ? 'linear-gradient(135deg,#7d8259,#2b4144)' : '',
-      glyph: slot === 'badge' ? '—' : '',
-      locked: false,
-      dayNum: 0,
-    });
-    for (const item of items) addOption(item);
-    body.appendChild(sec);
-  };
-
-  renderSlotSection(`🎇 ${dict.wardrobeTrailSection || ADVENT_RU.wardrobeTrailSection}`, 'trail', Object.values(COSMETIC_TRAILS).map(tr => ({
-    id: tr.id,
-    label: dict.trails?.[tr.id] || ADVENT_RU.trails[tr.id] || tr.id,
-    swatch: tr.swatch,
-    glyph: tr.glyph,
-    locked: !unlockedSet.has(tr.id),
-    dayNum: findDayForCosmetic(tr.id),
-  })));
-
-  renderSlotSection(`✨ ${dict.wardrobeRibbonSection}`, 'ribbon', Object.values(COSMETIC_RIBBONS).map(r => ({
-    id: r.id,
-    label: dict.ribbons?.[r.id] || r.id,
-    swatch: r.swatch,
-    locked: !unlockedSet.has(r.id),
-    dayNum: findDayForCosmetic(r.id),
-  })));
-
-  renderSlotSection(`🖼️ ${dict.wardrobeFrameSection}`, 'frame', Object.values(COSMETIC_FRAMES).map(f => ({
-    id: f.id,
-    label: dict.frames?.[f.id] || f.id,
-    swatch: f.swatch,
-    // Wardrobe thumbnail = the frame artwork itself.
-    artVar: f.artVar,
-    locked: !unlockedSet.has(f.id),
-    dayNum: findDayForCosmetic(f.id),
-  })));
-
-  renderSlotSection(`🏅 ${dict.wardrobeBadgeSection}`, 'badge', Object.values(COSMETIC_BADGES).map(b => ({
-    id: b.id,
-    label: dict.badges?.[b.id] || b.id,
-    glyph: b.glyph,
-    locked: !unlockedSet.has(b.id),
-    dayNum: findDayForCosmetic(b.id),
-  })));
-
-  renderSlotSection(`🏷️ ${dict.wardrobeTitleSection}`, 'title', COSMETIC_TITLES.map(tid => ({
-    id: tid,
-    label: dict.titles?.[tid] || tid,
-    locked: !unlockedSet.has(tid),
-    dayNum: findDayForCosmetic(tid),
-  })));
+  if (WARDROBE_TAB === 'style') renderStyleTab(body, ctx);
+  else if (WARDROBE_TAB === 'profile') renderProfileTab(body, ctx);
+  else if (WARDROBE_TAB === 'atmosphere') renderAtmosphereTab(body, ctx);
+  else renderFramesTab(body, ctx);
 }
 
 export function syncAdventWinterMusicButton() {

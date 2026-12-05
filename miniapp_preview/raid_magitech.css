@@ -8590,6 +8590,119 @@ html.raid-lite-perf .story-dossier-sheet { animation: none; }
 .wi-name { font-size: 11.8px; font-weight: 700; color: #f2f9fc; }
 .wi-state { font-size: 10px; color: #9ad8ec; }
 .wardrobe-item.is-equipped .wi-state { color: #ffe28a; font-weight: 700; }
+/* Compact Wardrobe: 3 tabs + horizontal chip rows, so a phone never scrolls
+   the whole cosmetics list. Chips are ~46px tall; frames show the real art. */
+.wardrobe-topline { display: flex; align-items: center; gap: 6px; }
+.wardrobe-tabs { display: flex; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.wardrobe-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 4px;
+  border-radius: 9px;
+  border: 1px solid rgba(140, 224, 255, .2);
+  background: rgba(12, 28, 40, .8);
+  color: #cfe6f2;
+  font: 700 10.5px/1.15 system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wardrobe-tab.is-active {
+  border-color: #ffe084;
+  background: rgba(46, 86, 108, .85);
+  color: #fff4cf;
+  box-shadow: inset 0 0 12px rgba(255, 222, 122, .16);
+}
+.wardrobe-gear {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid rgba(140, 224, 255, .2);
+  background: rgba(12, 28, 40, .8);
+  color: #bfe4f5;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.wardrobe-gear.is-active { border-color: #ffe084; color: #ffe084; }
+.wardrobe-surface { gap: 8px; }
+.wardrobe-toggle-compact { gap: 8px; }
+.wardrobe-toggle-compact strong { font-size: 12px; }
+.wardrobe-toggle-compact small { font-size: 10.5px; }
+/* The panel ring costs 32px of inner width, which would shrink the mech by ~6%.
+   The portrait is 88% of the alcove by design; at 91% it keeps exactly the pixel
+   size it has without a frame, so "wear a frame" never means "your mech shrinks".
+   The old 13px alcove band also swapped the alcove padding for 2px 9px, which
+   did shrink the portrait — that is the bug the bottom-panel ring replaces. */
+html[data-cosmetic-frame-hud] .hud-console .hud-mech-art { width: 91%; height: 91%; }
+.frame-chip-row,
+.style-chip-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scroll-snap-type: x proximity;
+}
+.frame-chip-row::-webkit-scrollbar,
+.style-chip-row::-webkit-scrollbar { display: none; }
+.frame-chip {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid rgba(140, 224, 255, .22);
+  background: rgba(8, 20, 30, .9);
+  cursor: pointer;
+  scroll-snap-align: start;
+  display: grid;
+  place-items: center;
+}
+.frame-chip-art {
+  width: 46px;
+  height: 46px;
+  display: block;
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+.frame-chip.is-none .frame-chip-art { font-size: 18px; color: #7b93a1; }
+.frame-chip.is-active { border-color: #ffe084; box-shadow: 0 0 10px rgba(255, 222, 122, .3); }
+.frame-chip.is-locked { opacity: .45; cursor: not-allowed; }
+.style-chip {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(140, 224, 255, .22);
+  background: rgba(12, 28, 40, .85);
+  color: #dff1fa;
+  font: 700 11px/1 system-ui, sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  scroll-snap-align: start;
+}
+.style-chip.is-active { border-color: #ffe084; color: #fff4cf; box-shadow: inset 0 0 10px rgba(255, 222, 122, .18); }
+.style-chip.is-locked { opacity: .45; cursor: not-allowed; }
+.style-chip-swatch { width: 14px; height: 14px; border-radius: 50%; display: block; }
+.style-chip-unlock {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #ffcf8a;
+  padding-left: 4px;
+  border-left: 1px solid rgba(255, 207, 138, .3);
+}
 
 /* Leaderboard cosmetics (badge + callsign title) */
 .lb-cos-badge { font-size: 14px; line-height: 1; flex: 0 0 auto; }
@@ -8626,113 +8739,124 @@ html.raid-lite-perf .story-dossier-sheet { animation: none; }
 .gdc-open-btn { min-height: 32px; padding: 5px 10px; font-size: 12px; margin: 2px 0 0; }
 
 /* --- 4 Advent / weekly cosmetic frames: real painted artwork ----
-   Each frame is a hand-painted transparent WebP (440x440 band). It is applied
-   with `border-image`, NOT as a stretched overlay: the ring must live in the
-   element's border area, otherwise the ornate corners paint on top of the
-   arena's playable cells (a 43-51px band over a 57px tile on a phone — the
-   gem corner covered up to 77% of the first cell of every row).
-   Nine-slice also keeps the band a fixed thickness on every surface instead of
-   squashing it: 40px tiles and a 92px roster card would otherwise get
-   100%-tall / 30%-tall "frames".
-   `slice` is the measured outer edge of the art band (see SESSION_NOTES 3a), so
-   the corner rosettes map 1:1 onto the corners and nothing is cut or doubled.
-   `border-image-width: 20px` reserves exactly that border on every side, so the
-   board shrinks its grid into the remaining box and no tile is ever covered.
-   The coloured glow under the art comes from the same html hook that
-   applyCosmeticsToDom() sets in advent_cosmetics.js. */
+   Three independent surfaces, one data attribute each:
+     html[data-cosmetic-frame-arena]  -> #board           (battle field)
+     html[data-cosmetic-frame-cards]  -> .picker-card-btn (Garage roster)
+     html[data-cosmetic-frame-hud]    -> .hud-console     (bottom battle panel)
+   Every ring lives in the element's BORDER area via border-image, never as a
+   stretched overlay: an overlay covers playable tiles (43-51px of art over a
+   57px tile). Nine-slice also keeps the band a fixed thickness instead of
+   squashing it on a 92px card.
+   The mech alcove pays nothing: the ring is on the panel around it, and the
+   band is sized (14px + 2px padding + 2px art nudge) so the portrait is exactly
+   as large as it is without a frame.
+   The coloured glow comes from --frame-accent, set per surface. */
 html {
-  /* Painted frame art, injected at build time by build_raid_magitech.py.
-     One variable per frame so the Wardrobe can preview every frame, plus
-     --frame-art which follows whichever frame is currently equipped. */
+  /* Painted frame art, injected at build time by build_raid_magitech.py. */
   --frame-art: none;
   --frame-art-frost: url("__RAID_FRAME_FRAME_FROST__");
   --frame-art-bronze-pine: url("__RAID_FRAME_FRAME_BRONZE_PINE__");
   --frame-art-polar-crystal: url("__RAID_FRAME_FRAME_POLAR_CRYSTAL__");
   --frame-art-solstice-crown: url("__RAID_FRAME_FRAME_SOLSTICE_CROWN__");
   --frame-art-beer: url("__RAID_FRAME_FRAME_BEER__");
-  /* Band thickness reserved for the painted ring, per surface.
-     slice = the measured outer edge of each artwork's band (frost 11%, bronze
-     13%, polar 14%, solstice 11%, beer 19%), rounded up to 24% so the corner
-     rosette is never clipped — border-image maps the slice onto the border box
-     and cuts the middle out. */
-  --frame-band: 20px;
-  --frame-band-card: 13px;
-  --frame-band-alcove: 13px;
+  /* Band thickness: slice is the measured outer edge of each artwork band
+     (frost 11%, bronze 13%, polar 14%, solstice 11%, beer 19%), rounded up to
+     24% so a corner rosette is never clipped or doubled. */
+  --frame-band-arena: 20px;
+  --frame-band-card: 12px;
+  --frame-band-hud: 14px;
   --frame-band-beer: 17px;
-  /* Wide enough for the ✦ glint on each side and tall enough for the arch. */
-  --frame-glyph-room: 2px 9px;
+  --frame-accent: transparent;
 }
-html[data-cosmetic-frame="frame_frost"] { --frame-art: var(--frame-art-frost); }
-html[data-cosmetic-frame="frame_bronze_pine"] { --frame-art: var(--frame-art-bronze-pine); }
-html[data-cosmetic-frame="frame_polar_crystal"] { --frame-art: var(--frame-art-polar-crystal); }
-html[data-cosmetic-frame="frame_solstice_crown"] { --frame-art: var(--frame-art-solstice-crown); }
+html[data-cosmetic-frame-arena="frame_frost"],
+html[data-cosmetic-frame-cards="frame_frost"],
+html[data-cosmetic-frame-hud="frame_frost"] { --frame-accent: rgba(112, 216, 255, .5); }
+html[data-cosmetic-frame-arena="frame_bronze_pine"],
+html[data-cosmetic-frame-cards="frame_bronze_pine"],
+html[data-cosmetic-frame-hud="frame_bronze_pine"] { --frame-accent: rgba(232, 182, 96, .5); }
+html[data-cosmetic-frame-arena="frame_polar_crystal"],
+html[data-cosmetic-frame-cards="frame_polar_crystal"],
+html[data-cosmetic-frame-hud="frame_polar_crystal"] { --frame-accent: rgba(164, 124, 255, .55); }
+html[data-cosmetic-frame-arena="frame_solstice_crown"],
+html[data-cosmetic-frame-cards="frame_solstice_crown"],
+html[data-cosmetic-frame-hud="frame_solstice_crown"] { --frame-accent: rgba(255, 134, 126, .55); }
 
-#board,
-.picker-card-btn,
-.hud-mech-alcove {
-  position: relative;
-}
-/* Hairline under the artwork line so the ring reads as a metal inlay. */
-html[data-cosmetic-frame] #board,
-html[data-cosmetic-frame] .picker-card-btn,
-html[data-cosmetic-frame] .hud-mech-alcove {
+/* Artwork binding, one rule per surface. */
+html[data-cosmetic-frame-arena] #board,
+html[data-cosmetic-frame-cards] .picker-card-btn,
+html[data-cosmetic-frame-hud] .hud-console {
   border-style: solid;
   border-color: transparent;
-  border-image-source: var(--frame-art);
   border-image-repeat: stretch;
-}
-html[data-cosmetic-frame] #board {
-  border-width: var(--frame-band);
   border-image-slice: 24%;
-  border-image-width: var(--frame-band);
-  /* The band itself is the gutter: the old 7px padding would double-count it
-     and shrink every tile. Tiles lose only the band, never overlap it. */
-  padding: 0;
 }
-html[data-cosmetic-frame] .picker-card-btn {
-  border-width: var(--frame-band-card);
-  border-image-slice: 24%;
-  border-image-width: var(--frame-band-card);
-  /* Roster cards are a flex column; keep the text off the ring. */
-  padding: 3px 4px;
+html[data-cosmetic-frame-arena] #board { border-image-source: var(--frame-art); border-width: var(--frame-band-arena); border-image-width: var(--frame-band-arena); padding: 0; }
+html[data-cosmetic-frame-cards] .picker-card-btn { border-image-source: var(--frame-art); border-width: var(--frame-band-card); border-image-width: var(--frame-band-card); padding: 4px 2px; }
+html[data-cosmetic-frame-hud] .hud-console { border-image-source: var(--frame-art); border-width: var(--frame-band-hud); border-image-width: var(--frame-band-hud); padding: 2px 2px 6px; }
+
+/* Per-surface artwork source, so each surface shows its own frame. */
+html[data-cosmetic-frame-arena="frame_frost"] #board { border-image-source: var(--frame-art-frost); }
+html[data-cosmetic-frame-arena="frame_bronze_pine"] #board { border-image-source: var(--frame-art-bronze-pine); }
+html[data-cosmetic-frame-arena="frame_polar_crystal"] #board { border-image-source: var(--frame-art-polar-crystal); }
+html[data-cosmetic-frame-arena="frame_solstice_crown"] #board { border-image-source: var(--frame-art-solstice-crown); }
+html[data-cosmetic-frame-cards="frame_frost"] .picker-card-btn { border-image-source: var(--frame-art-frost); }
+html[data-cosmetic-frame-cards="frame_bronze_pine"] .picker-card-btn { border-image-source: var(--frame-art-bronze-pine); }
+html[data-cosmetic-frame-cards="frame_polar_crystal"] .picker-card-btn { border-image-source: var(--frame-art-polar-crystal); }
+html[data-cosmetic-frame-cards="frame_solstice_crown"] .picker-card-btn { border-image-source: var(--frame-art-solstice-crown); }
+html[data-cosmetic-frame-hud="frame_frost"] .hud-console { border-image-source: var(--frame-art-frost); }
+html[data-cosmetic-frame-hud="frame_bronze_pine"] .hud-console { border-image-source: var(--frame-art-bronze-pine); }
+html[data-cosmetic-frame-hud="frame_polar_crystal"] .hud-console { border-image-source: var(--frame-art-polar-crystal); }
+html[data-cosmetic-frame-hud="frame_solstice_crown"] .hud-console { border-image-source: var(--frame-art-solstice-crown); }
+
+/* The battle panel carries the glow and the sparkles. The armour ring already
+   outlines the panel, so the effect is a soft halo plus slow drifting glints —
+   transform/opacity only, GPU-composited, and switched off on lite devices,
+   in idle state and for reduced-motion users. */
+html[data-cosmetic-frame-hud] .hud-console {
+  position: relative;
+  box-shadow: inset 0 0 0 1px var(--frame-accent), 0 0 18px var(--frame-accent);
 }
-html[data-cosmetic-frame] .hud-mech-alcove {
-  border-width: var(--frame-band-alcove);
-  border-image-slice: 24%;
-  border-image-width: var(--frame-band-alcove);
-  /* The thin band clips the ✦ glints on the mech art, so the alcove gets a
-     little extra room on each side. It does not eat into the art. */
-  padding: var(--frame-glyph-room);
+html[data-cosmetic-frame-hud] .hud-console::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 3;
+  opacity: .85;
+  background:
+    radial-gradient(circle at 12% 22%, #fff 0 1.1px, transparent 1.8px) 0 0 / 46px 38px,
+    radial-gradient(circle at 68% 74%, #ffe9b0 0 1.3px, transparent 2px) 0 0 / 62px 54px,
+    radial-gradient(circle at 38% 58%, #bfe9ff 0 .9px, transparent 1.6px) 0 0 / 54px 47px;
+  -webkit-mask-image: linear-gradient(#000, #000), radial-gradient(ellipse at 50% 50%, transparent 46%, #000 78%);
+  mask-image: linear-gradient(#000, #000), radial-gradient(ellipse at 50% 50%, transparent 46%, #000 78%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  animation: hud-frame-sparkle 7s linear infinite, hud-frame-breathe 5.5s ease-in-out infinite;
 }
-/* Colour glow per frame, under the painted ring. */
-html[data-cosmetic-frame="frame_frost"] #board,
-html[data-cosmetic-frame="frame_frost"] .picker-card-btn {
-  box-shadow: 0 0 14px rgba(112, 216, 255, .24) !important;
+/* ::before is already the console's inner hairline, so the halo breathes on the
+   ::after layer together with the glints. */
+html[data-raid-perf="lite"] .hud-console::after,
+html[data-raid-idle="1"] .hud-console::after {
+  animation: none;
+  opacity: .35;
 }
-html[data-cosmetic-frame="frame_frost"] .hud-mech-alcove {
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .65), 0 0 14px rgba(112, 216, 255, .45) !important;
+@media (prefers-reduced-motion: reduce) {
+  .hud-console::after { animation: none; }
 }
-html[data-cosmetic-frame="frame_bronze_pine"] #board,
-html[data-cosmetic-frame="frame_bronze_pine"] .picker-card-btn {
-  box-shadow: 0 0 14px rgba(64, 176, 114, .26) !important;
+@keyframes hud-frame-sparkle {
+  from { background-position: 0 0, 0 0, 0 0; }
+  to { background-position: 46px 38px, -62px 54px, 54px -47px; }
 }
-html[data-cosmetic-frame="frame_bronze_pine"] .hud-mech-alcove {
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .65), 0 0 14px rgba(68, 190, 124, .48) !important;
+@keyframes hud-frame-breathe {
+  0%, 100% { opacity: .22; }
+  50% { opacity: .45; }
 }
-html[data-cosmetic-frame="frame_polar_crystal"] #board,
-html[data-cosmetic-frame="frame_polar_crystal"] .picker-card-btn {
-  box-shadow: 0 0 16px rgba(154, 126, 255, .3) !important;
-}
-html[data-cosmetic-frame="frame_polar_crystal"] .hud-mech-alcove {
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .65), 0 0 16px rgba(164, 124, 255, .52) !important;
-}
-html[data-cosmetic-frame="frame_solstice_crown"] #board,
-html[data-cosmetic-frame="frame_solstice_crown"] .picker-card-btn {
-  box-shadow: 0 0 18px rgba(255, 134, 126, .32) !important;
-}
-html[data-cosmetic-frame="frame_solstice_crown"] .hud-mech-alcove {
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .65), 0 0 18px rgba(255, 118, 146, .56) !important;
-}
+
+/* Arena and card glow per surface (the battle panel glows on its own rule). */
+html[data-cosmetic-frame-arena] #board { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 0 16px var(--frame-accent); }
+html[data-cosmetic-frame-cards] .picker-card-btn { box-shadow: 0 0 14px var(--frame-accent); }
+
 /* Wardrobe thumbnails use the real art, so the picker previews the frame. */
 .wi-swatch.is-frame-art {
   height: 52px;
