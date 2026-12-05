@@ -8780,18 +8780,20 @@ html[data-cosmetic-frame-hud] .hud-console .hud-mech-art { width: 91%; height: 9
 .gdc-open-btn { min-height: 32px; padding: 5px 10px; font-size: 12px; margin: 2px 0 0; }
 
 /* --- 4 Advent / weekly cosmetic frames: real painted artwork ----
-   Three independent surfaces, one data attribute each:
-     html[data-cosmetic-frame-arena]  -> #board           (battle field)
-     html[data-cosmetic-frame-cards]  -> .picker-card-btn (Garage roster)
-     html[data-cosmetic-frame-hud]    -> .hud-console     (bottom battle panel)
+   Two surfaces, one data attribute each:
+     html[data-cosmetic-frame-arena] -> #board        (battle field)
+     html[data-cosmetic-frame-hud]   -> .hud-console  (bottom battle panel)
+
+   The artwork is a 440px ornate square with a band of roughly 15% of the side.
+   That reads beautifully on the ~380px arena and on the wide bottom panel, but
+   a Garage roster tile is only ~150px wide: at that size the band eats the whole
+   card and the painting turns to mush. The Garage cards are therefore framed by
+   their own gold border, not by this art — `cards` stays in the state so a pick
+   is remembered, and the Wardrobe says so plainly.
+
    Every ring lives in the element's BORDER area via border-image, never as a
    stretched overlay: an overlay covers playable tiles (43-51px of art over a
-   57px tile). Nine-slice also keeps the band a fixed thickness instead of
-   squashing it on a 92px card.
-   The mech alcove pays nothing: the ring is on the panel around it, and the
-   band is sized (14px + 2px padding + 2px art nudge) so the portrait is exactly
-   as large as it is without a frame.
-   The coloured glow comes from --frame-accent, set per surface. */
+   57px tile). */
 html {
   /* Painted frame art, injected at build time by build_raid_magitech.py. */
   --frame-art: none;
@@ -8800,71 +8802,55 @@ html {
   --frame-art-polar-crystal: url("__RAID_FRAME_FRAME_POLAR_CRYSTAL__");
   --frame-art-solstice-crown: url("__RAID_FRAME_FRAME_SOLSTICE_CROWN__");
   --frame-art-beer: url("__RAID_FRAME_FRAME_BEER__");
-  /* Band thickness: slice is the measured outer edge of each artwork band
-     (frost 11%, bronze 13%, polar 14%, solstice 11%, beer 19%), rounded up to
-     24% so a corner rosette is never clipped or doubled. */
+  /* Band thickness: the first 24% of the source is the corner rosette, so a
+     24% slice maps each rosette onto a corner without clipping or doubling it. */
   --frame-band-arena: 20px;
-  --frame-band-card: 12px;
   --frame-band-hud: 14px;
   --frame-band-beer: 17px;
   --frame-accent: transparent;
 }
 html[data-cosmetic-frame-arena="frame_frost"],
-html[data-cosmetic-frame-cards="frame_frost"],
 html[data-cosmetic-frame-hud="frame_frost"] { --frame-accent: rgba(112, 216, 255, .5); }
 html[data-cosmetic-frame-arena="frame_bronze_pine"],
-html[data-cosmetic-frame-cards="frame_bronze_pine"],
 html[data-cosmetic-frame-hud="frame_bronze_pine"] { --frame-accent: rgba(232, 182, 96, .5); }
 html[data-cosmetic-frame-arena="frame_polar_crystal"],
-html[data-cosmetic-frame-cards="frame_polar_crystal"],
 html[data-cosmetic-frame-hud="frame_polar_crystal"] { --frame-accent: rgba(164, 124, 255, .55); }
 html[data-cosmetic-frame-arena="frame_solstice_crown"],
-html[data-cosmetic-frame-cards="frame_solstice_crown"],
 html[data-cosmetic-frame-hud="frame_solstice_crown"] { --frame-accent: rgba(255, 134, 126, .55); }
 
-/* Artwork binding, one rule per surface. */
-/* The Garage roster rule is `.class-picker:not(.region-mode-open) .picker-card-btn`,
-   which resets `border` as a shorthand — specificity (0,3,0) beat the earlier
-   html[data-...] .picker-card-btn (0,2,1) and the cards never showed a frame.
-   These hooks therefore carry four class-level selectors and use longhands. */
+/* Artwork binding. */
 html[data-cosmetic-frame-arena] #board,
-html[data-cosmetic-frame-cards] .class-picker .picker-grid .picker-card-btn,
-html[data-cosmetic-frame-cards] .mech-detail-body .mech-garage-mech-button,
 html[data-cosmetic-frame-hud] .hud-console {
   border-style: solid;
   border-color: transparent;
   border-image-repeat: stretch;
   border-image-slice: 24%;
 }
-html[data-cosmetic-frame-arena] #board { border-width: var(--frame-band-arena); border-image-source: var(--frame-art); border-image-width: var(--frame-band-arena); padding: 0; }
-html[data-cosmetic-frame-cards] .class-picker .picker-grid .picker-card-btn,
-html[data-cosmetic-frame-cards] .mech-detail-body .mech-garage-mech-button {
-  border-width: var(--frame-band-card);
+html[data-cosmetic-frame-arena] #board {
+  border-width: var(--frame-band-arena);
   border-image-source: var(--frame-art);
-  border-image-width: var(--frame-band-card);
-  /* Keep the tile's inset: 12px band + 2px padding = the original 10px gap. */
-  padding: 2px;
-  min-height: 108px;
+  border-image-width: var(--frame-band-arena);
+  padding: 0;
 }
-html[data-cosmetic-frame-hud] .hud-console { border-width: var(--frame-band-hud); border-image-source: var(--frame-art); border-image-width: var(--frame-band-hud); padding: 2px 2px 6px; }
+html[data-cosmetic-frame-hud] .hud-console {
+  border-width: var(--frame-band-hud);
+  border-image-source: var(--frame-art);
+  border-image-width: var(--frame-band-hud);
+  padding: 2px 2px 6px;
+}
 
 /* Per-surface artwork source, so each surface shows its own frame. */
 html[data-cosmetic-frame-arena="frame_frost"] #board { border-image-source: var(--frame-art-frost); }
 html[data-cosmetic-frame-arena="frame_bronze_pine"] #board { border-image-source: var(--frame-art-bronze-pine); }
 html[data-cosmetic-frame-arena="frame_polar_crystal"] #board { border-image-source: var(--frame-art-polar-crystal); }
 html[data-cosmetic-frame-arena="frame_solstice_crown"] #board { border-image-source: var(--frame-art-solstice-crown); }
-html[data-cosmetic-frame-cards="frame_frost"] .class-picker .picker-grid .picker-card-btn,
-html[data-cosmetic-frame-cards="frame_frost"] .mech-detail-body .mech-garage-mech-button { border-image-source: var(--frame-art-frost); }
-html[data-cosmetic-frame-cards="frame_bronze_pine"] .class-picker .picker-grid .picker-card-btn,
-html[data-cosmetic-frame-cards="frame_bronze_pine"] .mech-detail-body .mech-garage-mech-button { border-image-source: var(--frame-art-bronze-pine); }
-html[data-cosmetic-frame-cards="frame_polar_crystal"] .class-picker .picker-grid .picker-card-btn,
-html[data-cosmetic-frame-cards="frame_polar_crystal"] .mech-detail-body .mech-garage-mech-button { border-image-source: var(--frame-art-polar-crystal); }
-html[data-cosmetic-frame-cards="frame_solstice_crown"] .class-picker .picker-grid .picker-card-btn,
-html[data-cosmetic-frame-cards="frame_solstice_crown"] .mech-detail-body .mech-garage-mech-button { border-image-source: var(--frame-art-solstice-crown); }
 html[data-cosmetic-frame-hud="frame_frost"] .hud-console { border-image-source: var(--frame-art-frost); }
 html[data-cosmetic-frame-hud="frame_bronze_pine"] .hud-console { border-image-source: var(--frame-art-bronze-pine); }
 html[data-cosmetic-frame-hud="frame_polar_crystal"] .hud-console { border-image-source: var(--frame-art-polar-crystal); }
 html[data-cosmetic-frame-hud="frame_solstice_crown"] .hud-console { border-image-source: var(--frame-art-solstice-crown); }
+
+/* Arena glow, under the painted ring. */
+html[data-cosmetic-frame-arena] #board { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 0 16px var(--frame-accent); }
 
 /* The battle panel carries the glow and the sparkles. The armour ring already
    outlines the panel, so the effect is a soft halo plus slow drifting glints —
@@ -8910,10 +8896,6 @@ html[data-raid-idle="1"] .hud-console::after {
   0%, 100% { opacity: .22; }
   50% { opacity: .45; }
 }
-
-/* Arena and card glow per surface (the battle panel glows on its own rule). */
-html[data-cosmetic-frame-arena] #board { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 0 16px var(--frame-accent); }
-html[data-cosmetic-frame-cards] .class-picker .picker-grid .picker-card-btn { box-shadow: 0 0 14px var(--frame-accent); }
 
 /* Wardrobe thumbnails use the real art, so the picker previews the frame. */
 .wi-swatch.is-frame-art {

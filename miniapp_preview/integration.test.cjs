@@ -6807,24 +6807,29 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     const doc = b.dom.window.document;
     const root = doc.documentElement;
 
-    // 1. A legacy single frame migrates onto all three surfaces.
+    // 1. A legacy single frame migrates onto both remaining surfaces.
     assert.equal(root.dataset.cosmeticFrameArena, 'frame_frost', 'legacy frame lands on the arena');
-    assert.equal(root.dataset.cosmeticFrameCards, 'frame_frost', 'legacy frame lands on the Garage cards');
     assert.equal(root.dataset.cosmeticFrameHud, 'frame_frost', 'legacy frame lands on the battle panel');
 
     // 2. Each surface can be switched and given its own artwork.
     b.raid.setSurfaceFrame('hud', { id: 'frame_bronze_pine' });
     assert.equal(root.dataset.cosmeticFrameHud, 'frame_bronze_pine', 'the battle panel wears its own frame');
     assert.equal(root.dataset.cosmeticFrameArena, 'frame_frost', 'the arena keeps its own frame');
-    b.raid.setSurfaceFrame('cards', { on: false });
-    assert.equal(root.dataset.cosmeticFrameCards, undefined, 'a surface can be switched off');
+    b.raid.setSurfaceFrame('arena', { on: false });
+    assert.equal(root.dataset.cosmeticFrameArena, undefined, 'a surface can be switched off');
     // Serialise first: jsdom objects carry the sandbox realm's prototypes and
     // deepStrictEqual compares prototypes, not just values.
     assert.deepEqual(JSON.parse(JSON.stringify(b.raid.readSurfaceFrames())), {
-      arena: { id: 'frame_frost', on: true },
-      cards: { id: 'frame_frost', on: false },
+      arena: { id: 'frame_frost', on: false },
       hud: { id: 'frame_bronze_pine', on: true },
     }, 'per-surface picks survive the switch');
+
+    // The Garage surface is gone: a frame there could not be seen, and an
+    // invisible option is worse than no option.
+    const framesForCards = b.raid.readSurfaceFrames().cards;
+    assert.equal(framesForCards, undefined, 'the Garage is not a frame surface any more');
+    assert.equal(b.raid.setSurfaceFrame('cards', { id: 'frame_frost' }), false,
+      'picking a frame for the Garage is rejected');
 
     // 3. Rings are borders, and the battle ring is on the panel.
     // Declarations for a selector may be split across several rules (esbuild
@@ -6865,13 +6870,14 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     const bandAlcove = /--frame-band-alcove/.test(BUILT_HTML);
     assert.equal(bandAlcove, false, 'the 13px alcove band that cropped the mech is gone');
 
-    // 3b. Garage cards: the roster rule is `.class-picker:not(...) .picker-card-btn`
-    // and resets `border` as a shorthand, so a two-class hook silently lost the
-    // frame. Guard the specificity, not just the presence of a rule.
-    assert.match(BUILT_HTML, /html\[data-cosmetic-frame-cards\] \.class-picker \.picker-grid \.picker-card-btn/,
-      'roster cards keep the frame against the Garage border shorthand');
-    assert.match(BUILT_HTML, /html\[data-cosmetic-frame-cards\] \.mech-detail-body \.mech-garage-mech-button/,
-      'the opened mech card in the Garage wears the frame too');
+    // 3b. Garage roster cards carry NO frame, and the Garage is not a frame
+    // surface at all: the artwork is a 440px ornate square with a band of ~15%
+    // of the side, so on a ~150px mech tile it covered the card and turned to
+    // mush. An invisible pick is worse than no pick, so the option is gone.
+    assert.doesNotMatch(BUILT_HTML, /data-cosmetic-frame-cards/,
+      'the Garage cards are not painted with the large-format artwork');
+    assert.doesNotMatch(BUILT_HTML, /mech-garage-mech-button[^{]*\{[^}]*border-image/,
+      'the opened mech card never wears a frame');
 
     // 4. Sparkles: CSS-only, and they yield to lite devices, idle state and reduced motion.
     assert.match(BUILT_HTML, /html\[data-cosmetic-frame-hud\] \.hud-console:after\{[^}]*hud-frame-sparkle/,
@@ -6891,9 +6897,9 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     // 6. The Wardrobe is compact: tabs and chip rows, no long column of sections.
     b.raid.openAdventModal('wardrobe');
     assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 3, 'three Wardrobe tabs');
-    assert.equal(doc.querySelectorAll('.wardrobe-surface').length, 3, 'one frame block per surface');
-    assert.equal(doc.querySelectorAll('.wardrobe-surface .wardrobe-toggle-row input').length, 3, 'one switch per surface');
-    assert.equal(doc.querySelectorAll('.wardrobe-surface .frame-chip').length, 15, 'four frames plus "none" on each surface');
+    assert.equal(doc.querySelectorAll('.wardrobe-surface').length, 2, 'one frame block per surface');
+    assert.equal(doc.querySelectorAll('.wardrobe-surface .wardrobe-toggle-row input').length, 2, 'one switch per surface');
+    assert.equal(doc.querySelectorAll('.wardrobe-surface .frame-chip').length, 10, 'four frames plus "none" on each surface');
     assert.equal(doc.querySelectorAll('.wi-swatch').length, 0, 'the old card grid is gone');
     const clickTab = re => [...doc.querySelectorAll('.wardrobe-tab')]
       .find(t => re.test(t.textContent))?.click();
@@ -6937,12 +6943,16 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     assert.ok(target, 'an unlocked frame chip is clickable');
     target.click();
     assert.equal(root.dataset.cosmeticFrameHud, 'frame_bronze_pine', 'clicking a chip paints that surface immediately');
-    assert.equal(root.dataset.cosmeticFrameArena, 'frame_frost', 'other surfaces are untouched by the click');
+    // The arena was switched off earlier in this test; the HUD click must not
+    // wake it back up or repaint it.
+    assert.equal(root.dataset.cosmeticFrameArena, undefined, 'other surfaces are untouched by the click');
     const hudSwitch = hudSurface.querySelector('input[type=checkbox]');
+    const hudBefore = root.dataset.cosmeticFrameHud;
     hudSwitch.checked = false;
     hudSwitch.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
     assert.equal(root.dataset.cosmeticFrameHud, undefined, 'the switch hides the ring without forgetting the pick');
-    assert.equal(JSON.parse(JSON.stringify(b.raid.readSurfaceFrames())).hud.id, 'frame_bronze_pine');
+    assert.equal(JSON.parse(JSON.stringify(b.raid.readSurfaceFrames())).hud.id, hudBefore,
+      'the hidden surface remembers its frame');
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
