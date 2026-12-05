@@ -408,8 +408,13 @@ class RaidHttpApiTests(AioHTTPTestCase):
         gdata = await guest_resp.json()
         self.assertTrue(gdata['ok'])
         # Feedback id is a unique non-sequential code, not a positional number.
-        self.assertIsInstance(gdata['feedback_id'], str)
-        self.assertNotEqual(gdata['feedback_id'], '1')
+        # A numeric string is reserved for legacy int ids (set_feedback_useful
+        # matches both forms), so the fresh code must not look like a number.
+        code = gdata['feedback_id']
+        self.assertIsInstance(code, str)
+        self.assertGreaterEqual(len(code), 8, 'feedback code must carry real entropy')
+        self.assertFalse(code.isdigit(), 'numeric strings would collide with legacy int ids')
+        self.assertNotEqual(code, '1')
         self.assertEqual(len(self.notified_feedback), 1)
         doc = self.notified_feedback[0]
         self.assertEqual(doc['user_id'], 0)
