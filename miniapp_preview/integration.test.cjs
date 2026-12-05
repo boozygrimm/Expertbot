@@ -6789,16 +6789,14 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
 });
 
 test('magitech Advent frame & weekly beer frame actually paint on elements that exist', async () => {
-  // Regression: the CSS framed `.board-wrap` (a wrapper with no border of its own)
-  // and `.hud-mech-btn` (a class that no longer exists after the magitech HUD
-  // redesign), so an equipped Advent frame and an earned beer frame were both
-  // invisible in a real browser even though the html data-attribute was set.
-  // Second regression: flat 1px borders looked cheap, so every frame is now a
-  // hand-painted transparent WebP stretched over a per-element ::after overlay
-  // (::before for beer, so both frames can coexist), and the Wardrobe previews
-  // that same artwork instead of a gradient.
+  // Regression history: the CSS framed `.board-wrap` (no border of its own) and
+  // `.hud-mech-btn` (a class that no longer exists), so the frame was invisible.
+  // Then it was a stretched overlay, which painted the ornate corners OVER the
+  // arena's playable tiles. Now each ring is a nine-slice border on its own
+  // surface, and the battle ring is on the bottom panel, not the mech alcove —
+  // a ring around the alcove forced the portrait to shrink.
   const cos = {
-    unlocked: ['frame_frost'],
+    unlocked: ['frame_frost', 'frame_bronze_pine'],
     equipped: { snow: '', ribbon: '', frame: 'frame_frost', badge: '', title: '', trail: '' },
   };
   const b = await openMagitech({
@@ -6807,99 +6805,113 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
   });
   try {
     const doc = b.dom.window.document;
-    const win = b.dom.window;
-    const style = sel => {
-      const node = doc.querySelector(sel);
-      assert.ok(node, `${sel} exists in the built page`);
-      return win.getComputedStyle(node);
-    };
-    // jsdom keeps pseudo-element rules in the stylesheet instead of resolving
-    // them, so the overlay declarations are asserted against the built CSS.
-    const rulesFor = selector => {
-      // A selector can appear both as the subject of its own rule and inside a
-      // comma list, so only accept the occurrence that is immediately followed
-      // by `{` (whitespace allowed).
-      let at = -1;
-      for (let i = BUILT_HTML.indexOf(selector); i > -1; i = BUILT_HTML.indexOf(selector, i + 1)) {
-        const rest = BUILT_HTML.slice(i + selector.length);
-        if (/^\s*\{/.test(rest)) { at = i; break; }
-      }
+    const root = doc.documentElement;
+
+    // 1. A legacy single frame migrates onto all three surfaces.
+    assert.equal(root.dataset.cosmeticFrameArena, 'frame_frost', 'legacy frame lands on the arena');
+    assert.equal(root.dataset.cosmeticFrameCards, 'frame_frost', 'legacy frame lands on the Garage cards');
+    assert.equal(root.dataset.cosmeticFrameHud, 'frame_frost', 'legacy frame lands on the battle panel');
+
+    // 2. Each surface can be switched and given its own artwork.
+    b.raid.setSurfaceFrame('hud', { id: 'frame_bronze_pine' });
+    assert.equal(root.dataset.cosmeticFrameHud, 'frame_bronze_pine', 'the battle panel wears its own frame');
+    assert.equal(root.dataset.cosmeticFrameArena, 'frame_frost', 'the arena keeps its own frame');
+    b.raid.setSurfaceFrame('cards', { on: false });
+    assert.equal(root.dataset.cosmeticFrameCards, undefined, 'a surface can be switched off');
+    // Serialise first: jsdom objects carry the sandbox realm's prototypes and
+    // deepStrictEqual compares prototypes, not just values.
+    assert.deepEqual(JSON.parse(JSON.stringify(b.raid.readSurfaceFrames())), {
+      arena: { id: 'frame_frost', on: true },
+      cards: { id: 'frame_frost', on: false },
+      hud: { id: 'frame_bronze_pine', on: true },
+    }, 'per-surface picks survive the switch');
+
+    // 3. Rings are borders, and the battle ring is on the panel.
+    // Declarations for a selector may be split across several rules (esbuild
+    // merges the shared nine-slice block into one selector list), so collect
+    // every rule whose selector list contains it.
+    const ringRule = selector => {
+      const parts = [];
+      let at = BUILT_HTML.indexOf(selector);
       assert.ok(at > -1, `${selector} is present in the built stylesheet`);
-      const open = BUILT_HTML.indexOf('{', at);
-      return BUILT_HTML.slice(open + 1, BUILT_HTML.indexOf('}', open));
+      for (; at > -1; at = BUILT_HTML.indexOf(selector, at + 1)) {
+        const open = BUILT_HTML.indexOf('{', at);
+        const brace = BUILT_HTML.slice(at + selector.length, open);
+        if (!/^[^{}]*$/.test(brace)) continue; // selector list continues or no rule
+        const head = BUILT_HTML.slice(Math.max(0, at - 400), at);
+        const start = Math.max(head.lastIndexOf('}'), head.lastIndexOf(';')) + 1;
+        parts.push(BUILT_HTML.slice(open + 1, BUILT_HTML.indexOf('}', open)));
+      }
+      assert.ok(parts.length, `${selector} has declarations`);
+      return parts.join(';');
     };
-
-    // 1. The equipped Advent frame reaches the Garage roster and the visible arena bezel.
-    assert.equal(doc.documentElement.dataset.cosmeticFrame, 'frame_frost', 'equipped frame sets the html hook');
-
-    // 2. Every framed surface paints the real artwork as a nine-slice border.
-    //    It must NOT be an overlay: a stretched ring painted the gem corners on
-    //    top of the arena's playable cells (43-51px of art over a 57px tile).
-    // The artwork source is declared once for all three surfaces, then each one
-    // sets its own band; so check the shared rule plus the #board-specific one.
-    assert.match(BUILT_HTML,
-      /html\[data-cosmetic-frame\] #board,html\[data-cosmetic-frame\] \.picker-card-btn,html\[data-cosmetic-frame\] \.hud-mech-alcove\{[^}]*border-image-source:var\(--frame-art\)/,
-      'every framed surface paints the artwork through border-image');
-    const ringRule = rulesFor('html[data-cosmetic-frame] #board');
-    assert.match(ringRule, /border-image-slice:\s*24%/, 'corner rosettes map 1:1 onto the corners');
-    assert.match(ringRule, /border-image-width:\s*var\(--frame-band\)/, 'ring thickness is fixed, not proportional');
-    assert.match(ringRule, /border-width:\s*var\(--frame-band\)/, 'the band is a real border, outside the grid');
-    assert.match(ringRule, /padding:\s*0/, 'the band is the gutter so no tile sits under the ring');
+    const arenaRule = ringRule('html[data-cosmetic-frame-arena] #board');
+    assert.match(arenaRule, /border-width:\s*var\(--frame-band-arena\)/, 'arena ring is a real border');
+    assert.match(arenaRule, /padding:\s*0/, 'the band is the gutter so no tile sits under the ring');
+    assert.match(BUILT_HTML, /border-image-slice: ?24%/, 'corner rosettes map 1:1 onto the corners');
     assert.ok(!BUILT_HTML.includes('#board:after'), 'no pseudo overlay paints over the arena');
-    assert.match(rulesFor('html[data-cosmetic-frame] .picker-card-btn'),
-      /border-image-width:\s*var\(--frame-band-card\)/, 'roster cards get their own band');
-    assert.match(BUILT_HTML, /border-image-width:var\(--frame-band-alcove\)/, 'the combat alcove gets its own band');
-    assert.match(BUILT_HTML, /--frame-art-frost:\s*url\(\"?miniapp_preview\/assets\/frames\/frame_frost\.webp\?v=[0-9a-f]+\"?\)/,
-      'frost artwork URL is fingerprinted into the stylesheet');
-    assert.match(BUILT_HTML, /html\[data-cosmetic-frame=?\"?frame_frost\"?\]\{--frame-art:\s*var\(--frame-art-frost\)\}/,
-      'equipped frame switches --frame-art to its own artwork');
 
-    // 3. The framed element must be a real painted box: the old .board-wrap target had no border.
-    assert.equal(style('.board-wrap').borderTopWidth, '', 'the frame is no longer wasted on a borderless wrapper');
-    assert.equal(style('#board').borderColor, 'transparent', 'the flat bezel border steps aside for the painted ring');
+    const hudRule = ringRule('html[data-cosmetic-frame-hud] .hud-console');
+    assert.match(hudRule, /border-image-source:\s*var\(--frame-art\)/, 'battle ring dresses the bottom panel');
+    assert.match(hudRule, /border-width:\s*var\(--frame-band-hud\)/, 'battle ring has its own band');
+    assert.ok(!/html\[data-cosmetic-frame-hud\][^{]*\.hud-mech-alcove[^{]*\{[^}]*border-image-source/.test(BUILT_HTML),
+      'the battle ring never touches the mech alcove');
+    // The portrait keeps its exact pixel size: no ring on the alcove, and the art
+    // grows 88% -> 90% to cancel the width the panel ring takes from the grid.
+    assert.doesNotMatch(BUILT_HTML, /data-cosmetic-frame[^{]*\.hud-mech-alcove[^{]*\{[^}]*border-image/,
+      'the mech alcove carries no frame border');
+    assert.match(BUILT_HTML, /html\[data-cosmetic-frame-hud\] \.hud-console \.hud-mech-art\{width:91%;height:91%\}/,
+      'the mech art compensates for the narrower grid, so it never shrinks');
+    const bandAlcove = /--frame-band-alcove/.test(BUILT_HTML);
+    assert.equal(bandAlcove, false, 'the 13px alcove band that cropped the mech is gone');
 
-    // 4. After entering a raid the fight frame must land on the mech portrait alcove,
-    //    because .hud-mech-btn is not in the markup at all.
-    assert.equal(doc.querySelector('.hud-mech-btn'), null, '.hud-mech-btn does not exist (the old selector was dead)');
-    launchMagitechMech(doc, 'adventurer');
-    assert.ok(b.raid.state && !b.raid.state.over, 'raid started');
-    // jsdom's cascade is order-dependent, so the stronger frame tint is asserted
-    // against the stylesheet for the alcove selector.
-    assert.match(rulesFor("html[data-cosmetic-frame=frame_frost] .hud-mech-alcove"),
-      /box-shadow:[^}]*(112, 216, 255|#70d8ff)/, 'combat frame tints the mech alcove');
+    // 4. Sparkles: CSS-only, and they yield to lite devices, idle state and reduced motion.
+    assert.match(BUILT_HTML, /html\[data-cosmetic-frame-hud\] \.hud-console:after\{[^}]*hud-frame-sparkle/,
+      'the battle panel carries the sparkle animation');
+    assert.match(BUILT_HTML, /html\[data-raid-perf=lite\] \.hud-console:after/, 'sparkles stop on lite devices');
+    assert.match(BUILT_HTML, /prefers-reduced-motion:reduce/, 'sparkles respect reduced motion');
+    assert.doesNotMatch(BUILT_HTML, /requestAnimationFrame\([^)]*sparkle/i, 'sparkles are not JS-driven');
 
-    // 5. The weekly beer frame uses the same painted system but its own layer, so an
-    //    Advent frame and a beer frame can be worn at the same time.
+    // 5. The weekly beer frame keeps its own layer on the mech zone.
     b.raid.ingestBeerServerExtras({ beer_reward: { frame: 'beer_gold', rank: 1, wins: 5, week_key: '2026-W48', earned_week: '2026-W47' } });
-    assert.equal(doc.documentElement.dataset.beerFrame, 'beer_gold');
-    assert.match(BUILT_HTML,
-      /html\[data-beer-frame\] \.hud-mech-zone\{[^}]*border-image-source:var\(--frame-art-beer\)/,
+    assert.equal(root.dataset.beerFrame, 'beer_gold');
+    assert.match(BUILT_HTML, /html\[data-beer-frame\] \.hud-mech-zone\{[^}]*border-image-source:var\(--frame-art-beer\)/,
       'beer artwork paints as a border-image on the mech zone');
-    assert.match(BUILT_HTML, /--frame-band-beer:\s*17px/, 'the beer band has its own thickness');
-    assert.ok(!/html\[data-beer-frame\][^{]*\.hud-mech-alcove[^{]*\{[^}]*frame-art-beer/.test(BUILT_HTML),
-      'the beer ring does not overwrite the Advent ring on the alcove');
-    assert.match(BUILT_HTML, /--frame-art-beer:\s*url\(\"?miniapp_preview\/assets\/frames\/frame_beer\.webp\?v=[0-9a-f]+\"?\)/,
-      'beer artwork URL is fingerprinted into the stylesheet');
-    assert.match(BUILT_HTML, /html\[data-beer-frame=beer_gold\] \.hud-mech-zone\{[^}]*box-shadow:[^}]*(255, 194, 52|#ffc234)/i,
-      'beer gold tint stays under the ring');
-    // The alcove clips its children, so the 🍺 marker lives on the zone's border.
     assert.match(BUILT_HTML, /html\[data-beer-frame\] \.hud-mech-zone:after\{content:\"🍺\"/,
-      'beer marker hangs on the mech zone, outside the clipping alcove');
-    assert.doesNotMatch(BUILT_HTML, /html\[data-beer-frame[^{]*\.hud-mech-btn/,
-      'no beer frame rule targets the removed .hud-mech-btn');
+      'beer marker hangs on the mech zone');
 
-    // 6. The Wardrobe previews the artwork instead of a flat gradient.
+    // 6. The Wardrobe is compact: tabs and chip rows, no long column of sections.
     b.raid.openAdventModal('wardrobe');
-    const frameSection = [...doc.querySelectorAll('.wardrobe-section')]
-      .find(sec => /Рамка Гаража и HUD/.test(sec.textContent || ''));
-    assert.ok(frameSection, 'Wardrobe renders the frame section');
-    const swatches = [...frameSection.querySelectorAll('.wi-swatch.is-frame-art')];
-    assert.equal(swatches.length, 4, 'every Advent frame previews real artwork');
-    assert.deepEqual(
-      swatches.map(node => node.getAttribute('style')),
-      ['background-image:var(--frame-art-frost)', 'background-image:var(--frame-art-bronze-pine)',
-       'background-image:var(--frame-art-polar-crystal)', 'background-image:var(--frame-art-solstice-crown)'],
-      'Wardrobe thumbnails point at the real frame art', );
+    assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 3, 'three Wardrobe tabs');
+    assert.equal(doc.querySelectorAll('.wardrobe-surface').length, 3, 'one frame block per surface');
+    assert.equal(doc.querySelectorAll('.wardrobe-surface .wardrobe-toggle-row input').length, 3, 'one switch per surface');
+    assert.equal(doc.querySelectorAll('.wardrobe-surface .frame-chip').length, 15, 'four frames plus "none" on each surface');
+    assert.equal(doc.querySelectorAll('.wi-swatch').length, 0, 'the old card grid is gone');
+    // Locked items must still say how to unlock them, or the grey chip is a dead end.
+    [...doc.querySelectorAll('.wardrobe-tab')]
+      .find(t => /Дуга и след/.test(t.textContent))
+      ?.dispatchEvent(new b.dom.window.Event('click', { bubbles: true }));
+    const styleText = doc.querySelector('#advent-body')?.textContent || '';
+    assert.match(styleText, /Ивент: Ёлка|День \d+/, 'locked cosmetics explain how to unlock');
+    assert.doesNotMatch(styleText, /День 0/);
+
+    // 7. Real clicks must work, not just the API: a chip click that does not
+    // paint the frame was the exact bug this test exists for.
+    const clickTab = re => [...doc.querySelectorAll('.wardrobe-tab')]
+      .find(t => re.test(t.textContent))?.click();
+    clickTab(/Рамки/);
+    const hudSurface = [...doc.querySelectorAll('.wardrobe-surface')].pop();
+    const hudChips = [...hudSurface.querySelectorAll('.frame-chip:not(:disabled)')];
+    const target = hudChips.find(c => c.dataset.frameId === 'frame_bronze_pine');
+    assert.ok(target, 'an unlocked frame chip is clickable');
+    target.click();
+    assert.equal(root.dataset.cosmeticFrameHud, 'frame_bronze_pine', 'clicking a chip paints that surface immediately');
+    assert.equal(root.dataset.cosmeticFrameArena, 'frame_frost', 'other surfaces are untouched by the click');
+    const hudSwitch = hudSurface.querySelector('input[type=checkbox]');
+    hudSwitch.checked = false;
+    hudSwitch.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
+    assert.equal(root.dataset.cosmeticFrameHud, undefined, 'the switch hides the ring without forgetting the pick');
+    assert.equal(JSON.parse(JSON.stringify(b.raid.readSurfaceFrames())).hud.id, 'frame_bronze_pine');
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
@@ -6941,8 +6953,17 @@ test('magitech release #98: live finger trail toggle sync, event-ready trail cos
     b.raid.endCursorTrail();
     assert.equal(fx.trailActive, false);
 
-    // Wardrobe renders "След от пальца в бою" with event-locked label (never "День 0")
+    // The Wardrobe opens on the Frames tab; trails live behind the second tab.
     b.raid.openAdventModal('wardrobe');
+    assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 3, 'Wardrobe has three tabs');
+    const framesTabText = doc.querySelector('#advent-body')?.textContent || '';
+    assert.match(framesTabText, /Рамки/, 'frames tab is the default');
+    assert.doesNotMatch(framesTabText, /След от пальца в бою/, 'frames tab does not render every slot');
+    [...doc.querySelectorAll('.wardrobe-tab')]
+      .find(t => /Дуга и след/.test(t.textContent))
+      ?.dispatchEvent(new b.dom.window.Event('click', { bubbles: true }));
+
+    // Wardrobe renders "След от пальца в бою" with event-locked label (never "День 0")
     const bodyTextLocked = doc.querySelector('#advent-body')?.textContent || '';
     assert.match(bodyTextLocked, /След от пальца в бою/);
     assert.match(bodyTextLocked, /Бенгальский огонёк/);

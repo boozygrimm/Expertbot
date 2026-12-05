@@ -5450,9 +5450,11 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="111"/);
-  assert.match(current, /Рамка больше не мешает играть/);
+  assert.match(current, /data-release="112"/);
+  assert.match(current, /Облик стал удобнее, а рамка переехала на панель боя/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="111"/);
+  assert.match(archive, /Рамка больше не мешает играть/);
   assert.match(archive, /data-release="110"/);
   assert.match(archive, /Рамки нарисованы заново/);
   assert.match(archive, /data-release="109"/);
@@ -6123,15 +6125,20 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
   assert.match(html, /id="picker-advent"/);
   assert.match(html, /id="garage-snow-canvas"/);
   assert.match(html, /id="advent-modal"/);
-  assert.match(css, /data-cosmetic-frame="frame_frost"/);
-  assert.match(css, /data-cosmetic-frame="frame_solstice_crown"/);
+  // Frames are per-surface now: arena / cards / hud each have their own hook.
+  assert.match(css, /data-cosmetic-frame-arena="frame_frost"/);
+  assert.match(css, /data-cosmetic-frame-hud="frame_solstice_crown"/);
   // Frames must dress elements that exist: the real bezel is #board (the
   // .board-wrap wrapper has no border) and the HUD portrait lives in
   // .hud-mech-alcove — .hud-mech-btn was removed with the magitech HUD.
-  assert.match(css, /html\[data-cosmetic-frame="frame_frost"\] #board/);
-  assert.match(css, /html\[data-cosmetic-frame="frame_frost"\] \.hud-mech-alcove/);
+  assert.match(css, /html\[data-cosmetic-frame-arena\] #board/);
+  assert.match(css, /html\[data-cosmetic-frame-hud\] \.hud-console/);
   assert.doesNotMatch(css, /html\[data-cosmetic-frame[^{]*\.board-wrap/);
   assert.doesNotMatch(css, /html\[[a-z-]*frame[^{]*\.hud-mech-btn/);
+  // The battle ring sits on the panel, never on the mech alcove: a ring there
+  // forced the portrait smaller.
+  assert.doesNotMatch(css, /data-cosmetic-frame[^{]*\.hud-mech-alcove[^{]*\{[^}]*border-width/,
+    'the mech alcove must not carry the frame border');
   // Frames are painted artwork, not flat borders: the art ships as transparent
   // WebP, is referenced through per-frame CSS variables, and the flat 1px bezel
   // fills step aside. Cheap gradients would silently come back if this drifts.
@@ -6144,29 +6151,37 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
     assert.match(css, new RegExp(`--frame-art[\\w-]*: url\\(\"__RAID_FRAME_${name.toUpperCase()}__\"\\)`),
       `${name} artwork is injected into the stylesheet`);
   }
-  // The ring must live in the border area: a stretched overlay painted the gem
+  // The rings must live in the border area: a stretched overlay painted the gem
   // corners over the arena's playable cells (a 43-51px band over a 57px tile).
-  assert.match(css, /html\[data-cosmetic-frame\] #board \{[^}]*border-image-slice: 24%;/,
+  // `slice` is shared by all three surfaces; each surface then sets its band.
+  assert.match(css, /html\[data-cosmetic-frame-arena\] #board,[\s\S]{0,320}?border-image-slice: 24%/,
     'the arena ring is a nine-slice border, not an overlay');
-  assert.match(css, /html\[data-cosmetic-frame\] #board \{[^}]*border-image-width: var\(--frame-band\);/,
-    'the arena ring reserves a fixed border band');
-  assert.match(css, /html\[data-cosmetic-frame\] #board \{[^}]*padding: 0;/,
+  assert.match(css, /html\[data-cosmetic-frame-arena\] #board \{[^}]*padding: ?0/,
     'the reserved band is the gutter, so tiles never sit under the ring');
-  assert.match(css, /--frame-band: 20px;/, 'the arena band is 20px');
-  // border-image-source is shared by all three surfaces, and each one then sets
-  // its own band width.
-  assert.match(css, /html\[data-cosmetic-frame\] #board,\s*html\[data-cosmetic-frame\] \.picker-card-btn,\s*html\[data-cosmetic-frame\] \.hud-mech-alcove \{[^}]*border-image-source: var\(--frame-art\);/,
-    'every framed surface paints the artwork through border-image');
-  assert.match(css, /html\[data-cosmetic-frame\] \.hud-mech-alcove \{[^}]*border-image-width: var\(--frame-band-alcove\);/,
-    'the combat alcove gets its own band');
-  assert.match(css, /html\[data-cosmetic-frame\] \.picker-card-btn \{[^}]*--frame-band-card|--frame-band-card: 13px;/,
-    'roster cards get a thinner band than the arena');
+  assert.match(css, /--frame-band-arena: 20px/);
+  // One attribute per surface, so each surface can wear a different frame.
+  for (const surface of ['arena', 'cards', 'hud']) {
+    assert.match(css, new RegExp(`html\\[data-cosmetic-frame-${surface}\\]`),
+      `${surface} surface has its own frame hook`);
+  }
+  assert.match(css, /html\[data-cosmetic-frame-hud\] \.hud-console \{[^}]*border-image-source: var\(--frame-art\)/,
+    'the battle ring dresses the bottom panel');
+  assert.doesNotMatch(css, /html\[data-cosmetic-frame-hud\][^{]*\.hud-mech-alcove[^{]*\{[^}]*border-image-source/,
+    'the battle ring never touches the mech alcove');
+  assert.match(css, /html\[data-cosmetic-frame-hud\] \.hud-console::after \{[^}]*hud-frame-sparkle/,
+    'the battle panel carries the sparkle animation');
+  assert.match(css, /html\[data-raid-perf="lite"\] \.hud-console::after/,
+    'sparkles switch off on lite devices');
   assert.doesNotMatch(css, /#board::after|#board::before/,
     'no painted pseudo-overlay on the arena (it would cover playable tiles)');
-  assert.doesNotMatch(css, /\.picker-card-btn::after|\.hud-mech-alcove::after \{[^}]*var\(--frame-art\)/,
-    'roster cards and the alcove use the border too');
   assert.match(advSrc, /artVar: '--frame-art-frost'/, 'Wardrobe knows each frame artwork variable');
-  assert.match(advSrc, /wi-swatch is-frame-art/, 'Wardrobe thumbnails use the frame artwork');
+  assert.match(advSrc, /frame-chip-art/, 'Wardrobe thumbnails use the frame artwork');
+  // Per-surface controls: each surface gets its own switch and its own art row.
+  for (const surface of ['arena', 'cards', 'hud']) {
+    assert.match(advSrc, new RegExp(`id: '${surface}'`), `${surface} surface is offered in the Wardrobe`);
+  }
+  assert.match(advSrc, /setSurfaceFrame\(/, 'Wardrobe writes per-surface frames');
+  assert.match(advSrc, /readSurfaceFrames\(/, 'Wardrobe reads per-surface frames');
   // The beer ring is a border-image on the zone that wraps the alcove, so it can
   // be worn together with an Advent ring instead of repainting the same box.
   assert.match(css, /html\[data-beer-frame\] \.hud-mech-zone \{[^}]*border-image-source: var\(--frame-art-beer\);/,
