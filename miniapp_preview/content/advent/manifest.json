@@ -9,7 +9,9 @@
       "from": "2027-01-01",
       "to": "2027-01-31",
       "pack": "2027-01.json",
-      "art": []
+      "art": [
+        "assets/frames/frame_polaris.webp"
+      ]
     },
     {
       "id": "2027-02",

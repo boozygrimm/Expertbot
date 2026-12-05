@@ -2117,6 +2117,9 @@ export const LOCALE_EN = {
       frame_bronze_pine: 'Pine & Bronze',
       frame_polar_crystal: 'Polar Crystal',
       frame_solstice_crown: 'Solstice Crown',
+      frame_polaris: 'Polaris',
+      frame_ice_facet: 'Ice Facet',
+      frame_aurora_veil: 'Aurora Veil',
     },
     badges: {
       badge_snowflake: 'Snowflake',

@@ -6899,7 +6899,18 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 3, 'three Wardrobe tabs');
     assert.equal(doc.querySelectorAll('.wardrobe-surface').length, 2, 'one frame block per surface');
     assert.equal(doc.querySelectorAll('.wardrobe-surface .wardrobe-toggle-row input').length, 2, 'one switch per surface');
-    assert.equal(doc.querySelectorAll('.wardrobe-surface .frame-chip').length, 10, 'four frames plus "none" on each surface');
+    // Every frame in the catalogue plus a "none" chip, on each of the two
+    // surfaces. The catalogue grows with each monthly Advent pack, so count
+    // against the registry instead of a number frozen in December.
+    const frameChipCount = doc.querySelectorAll('.wardrobe-surface .frame-chip').length;
+    assert.equal(frameChipCount % 2, 0, 'both surfaces get the same chips');
+    assert.ok(frameChipCount >= 10, 'four December frames plus "none" on each surface, at least');
+    // The three monthly-pack frames must be there and paintable, not just listed.
+    for (const id of ['frame_polaris', 'frame_ice_facet', 'frame_aurora_veil']) {
+      assert.ok(doc.querySelector(`.frame-chip[data-frame-id="${id}"]`), `${id} has a chip in the Wardrobe`);
+      assert.ok(BUILT_HTML.includes(`--frame-art-${id.replace(/^frame_/, '').replace(/_/g, '-')}`),
+        `${id} has its CSS art variable in the built stylesheet`);
+    }
     assert.equal(doc.querySelectorAll('.wi-swatch').length, 0, 'the old card grid is gone');
     const clickTab = re => [...doc.querySelectorAll('.wardrobe-tab')]
       .find(t => re.test(t.textContent))?.click();

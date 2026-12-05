@@ -65,6 +65,10 @@ export const COSMETIC_FRAMES = Object.freeze({
   frame_bronze_pine: { id: 'frame_bronze_pine', artVar: '--frame-art-bronze-pine', swatch: 'linear-gradient(135deg,#e0a958,#2d7d52)' },
   frame_polar_crystal: { id: 'frame_polar_crystal', artVar: '--frame-art-polar-crystal', swatch: 'linear-gradient(135deg,#9af5ff,#947bff)' },
   frame_solstice_crown: { id: 'frame_solstice_crown', artVar: '--frame-art-solstice-crown', swatch: 'linear-gradient(135deg,#ffe280,#ff6f8c)' },
+  // Monthly Advent frames: same painted nine-slice pipeline, one new id per month.
+  frame_polaris: { id: 'frame_polaris', artVar: '--frame-art-polaris', swatch: 'linear-gradient(135deg,#8fb6ff,#1b2a5e)' },
+  frame_ice_facet: { id: 'frame_ice_facet', artVar: '--frame-art-ice-facet', swatch: 'linear-gradient(135deg,#cdf0ff,#3f7fb5)' },
+  frame_aurora_veil: { id: 'frame_aurora_veil', artVar: '--frame-art-aurora-veil', swatch: 'linear-gradient(135deg,#6ff0c4,#8f6bff)' },
 });
 
 export const COSMETIC_BADGES = Object.freeze({
@@ -248,6 +252,9 @@ export const ADVENT_RU = Object.freeze({
     frame_bronze_pine: 'Ёлочная бронза',
     frame_polar_crystal: 'Полярный кристалл',
     frame_solstice_crown: 'Корона Солнцестояния',
+    frame_polaris: 'Полярис',
+    frame_ice_facet: 'Ледяная грань',
+    frame_aurora_veil: 'Занавес авроры',
   },
   badges: {
     badge_snowflake: 'Снежинка',

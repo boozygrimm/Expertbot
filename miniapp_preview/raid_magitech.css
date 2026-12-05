@@ -8802,6 +8802,9 @@ html {
   --frame-art-polar-crystal: url("__RAID_FRAME_FRAME_POLAR_CRYSTAL__");
   --frame-art-solstice-crown: url("__RAID_FRAME_FRAME_SOLSTICE_CROWN__");
   --frame-art-beer: url("__RAID_FRAME_FRAME_BEER__");
+  --frame-art-polaris: url("__RAID_FRAME_FRAME_POLARIS__");
+  --frame-art-ice-facet: url("__RAID_FRAME_FRAME_ICE_FACET__");
+  --frame-art-aurora-veil: url("__RAID_FRAME_FRAME_AURORA_VEIL__");
   /* Band thickness: the first 24% of the source is the corner rosette, so a
      24% slice maps each rosette onto a corner without clipping or doubling it. */
   --frame-band-arena: 20px;
@@ -8817,6 +8820,12 @@ html[data-cosmetic-frame-arena="frame_polar_crystal"],
 html[data-cosmetic-frame-hud="frame_polar_crystal"] { --frame-accent: rgba(164, 124, 255, .55); }
 html[data-cosmetic-frame-arena="frame_solstice_crown"],
 html[data-cosmetic-frame-hud="frame_solstice_crown"] { --frame-accent: rgba(255, 134, 126, .55); }
+html[data-cosmetic-frame-arena="frame_polaris"],
+html[data-cosmetic-frame-hud="frame_polaris"] { --frame-accent: rgba(120, 160, 255, .55); }
+html[data-cosmetic-frame-arena="frame_ice_facet"],
+html[data-cosmetic-frame-hud="frame_ice_facet"] { --frame-accent: rgba(150, 224, 255, .55); }
+html[data-cosmetic-frame-arena="frame_aurora_veil"],
+html[data-cosmetic-frame-hud="frame_aurora_veil"] { --frame-accent: rgba(126, 240, 196, .55); }
 
 /* Artwork binding. */
 html[data-cosmetic-frame-arena] #board,
@@ -8848,6 +8857,12 @@ html[data-cosmetic-frame-hud="frame_frost"] .hud-console { border-image-source: 
 html[data-cosmetic-frame-hud="frame_bronze_pine"] .hud-console { border-image-source: var(--frame-art-bronze-pine); }
 html[data-cosmetic-frame-hud="frame_polar_crystal"] .hud-console { border-image-source: var(--frame-art-polar-crystal); }
 html[data-cosmetic-frame-hud="frame_solstice_crown"] .hud-console { border-image-source: var(--frame-art-solstice-crown); }
+html[data-cosmetic-frame-arena="frame_polaris"] #board { border-image-source: var(--frame-art-polaris); }
+html[data-cosmetic-frame-arena="frame_ice_facet"] #board { border-image-source: var(--frame-art-ice-facet); }
+html[data-cosmetic-frame-arena="frame_aurora_veil"] #board { border-image-source: var(--frame-art-aurora-veil); }
+html[data-cosmetic-frame-hud="frame_polaris"] .hud-console { border-image-source: var(--frame-art-polaris); }
+html[data-cosmetic-frame-hud="frame_ice_facet"] .hud-console { border-image-source: var(--frame-art-ice-facet); }
+html[data-cosmetic-frame-hud="frame_aurora_veil"] .hud-console { border-image-source: var(--frame-art-aurora-veil); }
 
 /* Arena glow, under the painted ring. */
 html[data-cosmetic-frame-arena] #board { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 0 16px var(--frame-accent); }

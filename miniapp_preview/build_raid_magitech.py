@@ -35,7 +35,8 @@ FESTIVE_HAT_ART = 'assets/festive/pilot_santa_hat.webp'
 FESTIVE_GARLAND_ART = 'assets/festive/mech_garland.webp'
 # Advent cosmetic frames: nine-slice art (border-image) instead of flat CSS borders.
 COSMETIC_FRAME_ART = {frame: f'assets/frames/{frame}.webp' for frame in (
-    'frame_frost', 'frame_bronze_pine', 'frame_polar_crystal', 'frame_solstice_crown')}
+    'frame_frost', 'frame_bronze_pine', 'frame_polar_crystal', 'frame_solstice_crown',
+    'frame_polaris', 'frame_ice_facet', 'frame_aurora_veil')}
 # Weekly Top-3 combat frame shares the painted-art pipeline.
 BEER_FRAME_ART = 'assets/frames/frame_beer.webp'
 MONSTER_ART_DIR = 'assets/monsters'

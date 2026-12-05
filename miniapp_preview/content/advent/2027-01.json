@@ -9,36 +9,173 @@
   "days": 25,
   "review": "2027-01-24",
   "starDays": [
-    { "day": 23, "challenge": "fast_boss", "stars": 1 },
-    { "day": 24, "challenge": "double_boss", "stars": 2 },
-    { "day": 25, "challenge": "fast_double_boss", "stars": 3 }
+    {
+      "day": 23,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 24,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 25,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    }
   ],
   "rewards": [
-    { "day": 1, "kind": "title", "id": "title_polar_light", "icon": "🏷️" },
-    { "day": 2, "kind": "ribbon", "id": "ribbon_blizzard_drift", "icon": "✨" },
-    { "day": 3, "kind": "badge", "id": "badge_polar_flare", "icon": "🌌" },
-    { "day": 4, "kind": "trail", "id": "trail_ice_cyclone", "icon": "🎇" },
-    { "day": 5, "kind": "lore", "id": "lore_polar_station", "icon": "📻" },
-    { "day": 6, "kind": "title", "id": "title_deep_frost_scout", "icon": "🏷️" },
-    { "day": 7, "kind": "trophy", "id": "capsule", "icon": "🎁" },
-    { "day": 8, "kind": "ribbon", "id": "ribbon_magnetic_field", "icon": "✨" },
-    { "day": 9, "kind": "trail", "id": "trail_steam_plume", "icon": "🎇" },
-    { "day": 10, "kind": "title", "id": "title_ice_navigator", "icon": "🏷️" },
-    { "day": 11, "kind": "lore", "id": "lore_generator_crawl", "icon": "📻" },
-    { "day": 12, "kind": "ribbon", "id": "ribbon_aurora_shard", "icon": "✨" },
-    { "day": 13, "kind": "trophy", "id": "capsule", "icon": "🎁" },
-    { "day": 14, "kind": "title", "id": "title_snowbound", "icon": "🏷️" },
-    { "day": 15, "kind": "badge", "id": "badge_wind_north", "icon": "🌬️" },
-    { "day": 16, "kind": "ribbon", "id": "ribbon_diamond_dust", "icon": "✨" },
-    { "day": 17, "kind": "lore", "id": "lore_belts_whisper", "icon": "📻" },
-    { "day": 18, "kind": "trophy", "id": "capsule", "icon": "🎁" },
-    { "day": 19, "kind": "title", "id": "title_expedition_prime", "icon": "🏷️" },
-    { "day": 20, "kind": "ribbon", "id": "ribbon_whiteout", "icon": "✨" },
-    { "day": 21, "kind": "trail", "id": "trail_crystal_shards", "icon": "🎇" },
-    { "day": 22, "kind": "lore", "id": "lore_last_beacon", "icon": "📻" },
-    { "day": 23, "kind": "badge", "id": "badge_north_star", "icon": "✦" },
-    { "day": 24, "kind": "badge", "id": "badge_blizzard_crown", "icon": "👑" },
-    { "day": 25, "kind": "legendary", "id": "gem_polaris", "icon": "🌟" }
+    {
+      "day": 1,
+      "kind": "title",
+      "id": "title_polar_light",
+      "icon": "🏷️"
+    },
+    {
+      "day": 2,
+      "kind": "ribbon",
+      "id": "ribbon_blizzard_drift",
+      "icon": "✨"
+    },
+    {
+      "day": 3,
+      "kind": "badge",
+      "id": "badge_polar_flare",
+      "icon": "🌌"
+    },
+    {
+      "day": 4,
+      "kind": "trail",
+      "id": "trail_ice_cyclone",
+      "icon": "🎇"
+    },
+    {
+      "day": 5,
+      "kind": "lore",
+      "id": "lore_polar_station",
+      "icon": "📻"
+    },
+    {
+      "day": 6,
+      "kind": "title",
+      "id": "title_deep_frost_scout",
+      "icon": "🏷️"
+    },
+    {
+      "day": 7,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 8,
+      "kind": "ribbon",
+      "id": "ribbon_magnetic_field",
+      "icon": "✨"
+    },
+    {
+      "day": 9,
+      "kind": "trail",
+      "id": "trail_steam_plume",
+      "icon": "🎇"
+    },
+    {
+      "day": 10,
+      "kind": "title",
+      "id": "title_ice_navigator",
+      "icon": "🏷️"
+    },
+    {
+      "day": 11,
+      "kind": "lore",
+      "id": "lore_generator_crawl",
+      "icon": "📻"
+    },
+    {
+      "day": 12,
+      "kind": "ribbon",
+      "id": "ribbon_aurora_shard",
+      "icon": "✨"
+    },
+    {
+      "day": 13,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 14,
+      "kind": "title",
+      "id": "title_snowbound",
+      "icon": "🏷️"
+    },
+    {
+      "day": 15,
+      "kind": "frame",
+      "id": "frame_polaris",
+      "icon": "🖼️"
+    },
+    {
+      "day": 16,
+      "kind": "ribbon",
+      "id": "ribbon_diamond_dust",
+      "icon": "✨"
+    },
+    {
+      "day": 17,
+      "kind": "lore",
+      "id": "lore_belts_whisper",
+      "icon": "📻"
+    },
+    {
+      "day": 18,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 19,
+      "kind": "title",
+      "id": "title_expedition_prime",
+      "icon": "🏷️"
+    },
+    {
+      "day": 20,
+      "kind": "ribbon",
+      "id": "ribbon_whiteout",
+      "icon": "✨"
+    },
+    {
+      "day": 21,
+      "kind": "trail",
+      "id": "trail_crystal_shards",
+      "icon": "🎇"
+    },
+    {
+      "day": 22,
+      "kind": "lore",
+      "id": "lore_last_beacon",
+      "icon": "📻"
+    },
+    {
+      "day": 23,
+      "kind": "badge",
+      "id": "badge_north_star",
+      "icon": "✦"
+    },
+    {
+      "day": 24,
+      "kind": "badge",
+      "id": "badge_blizzard_crown",
+      "icon": "👑"
+    },
+    {
+      "day": 25,
+      "kind": "legendary",
+      "id": "gem_polaris",
+      "icon": "🌟"
+    }
   ],
   "strings": {
     "ru": {
@@ -58,7 +195,6 @@
         "lore_generator_crawl": "Байка: Генератор в обход",
         "ribbon_aurora_shard": "Дуга «Осколок авроры»",
         "title_snowbound": "Позывной «Скованный снегом»",
-        "badge_wind_north": "Значок Топа 🌬️ Северный ветер",
         "ribbon_diamond_dust": "Дуга «Алмазная пыль»",
         "lore_belts_whisper": "Байка: Шёпот ремней",
         "title_expedition_prime": "Позывной «Первый в походе»",
@@ -67,7 +203,8 @@
         "lore_last_beacon": "Байка: Последний маяк",
         "badge_north_star": "Значок Топа ✦ Полярная звезда",
         "badge_blizzard_crown": "Значок Топа 👑 Корона Пурги",
-        "gem_polaris": "Сет «Полярис»"
+        "gem_polaris": "Сет «Полярис»",
+        "frame_polaris": "Рамка «Полярис»"
       },
       "days": {
         "1": "«Станция на Полюсе включается раз в год, и в этом году — на твою смену. Держи позывной, у нас тут все на особом положении.»",
@@ -84,7 +221,7 @@
         "12": "«Аврора тут крошится на осколки и застревает в цепочке. Каждая связка выходит с изумрудной кромкой.»",
         "13": "«Вторая капсула со станции. Кто-то её собрал до нас и оставил, как гаечный ключ на подоконнике.»",
         "14": "«Снег тут не тает, и не потому что холодно, а потому что он тут живёт. Позывной для тех, кто прижился тоже.»",
-        "15": "«Северный ветер дует всегда в одну сторону, и это не совпадение. Значок для тех, кто нашёл, в какую.»",
+        "15": "«Полярис — первая звезда, которая не двигается. Рамку выточили из того же металла, что и корпус маяка: холодная, тяжёлая, держит форму.»",
         "16": "«Алмазная пыль — это лёд, истёртый до пудры. В свете фонаря выглядит дороже любого металла.»",
         "17": "«Ремни на мехе шепчут на ходу. Механик говорит, что это люфт, а я думаю, что они просто разговаривают.»",
         "18": "«Третья капсула. Станция отсыпает снабжение, будто извиняется за климат.»",
@@ -114,7 +251,6 @@
         "lore_generator_crawl": "Story: Generator Detour",
         "ribbon_aurora_shard": "Ribbon \"Aurora Shard\"",
         "title_snowbound": "Callsign \"Snowbound\"",
-        "badge_wind_north": "Leaderboard Badge 🌬️ North Wind",
         "ribbon_diamond_dust": "Ribbon \"Diamond Dust\"",
         "lore_belts_whisper": "Story: Whispering Belts",
         "title_expedition_prime": "Callsign \"Expedition Prime\"",
@@ -123,7 +259,8 @@
         "lore_last_beacon": "Story: The Last Beacon",
         "badge_north_star": "Leaderboard Badge ✦ North Star",
         "badge_blizzard_crown": "Leaderboard Badge 👑 Blizzard Crown",
-        "gem_polaris": "Set \"Polaris\""
+        "gem_polaris": "Set \"Polaris\"",
+        "frame_polaris": "Frame \"Polaris\""
       },
       "days": {
         "1": "\"The Pole station powers up once a year, and this year it's your shift. Take the callsign — everyone here is on special duty.\"",
@@ -140,7 +277,7 @@
         "12": "\"Aurora shatters into shards here and lodges in the chain. Every link comes out with an emerald edge.\"",
         "13": "\"Second capsule from the station. Someone packed it before us and left it like a wrench on the windowsill.\"",
         "14": "\"Snow doesn't melt here, not because of cold, but because it lives here. A callsign for those who settled in too.\"",
-        "15": "\"The north wind always blows the same way, and that's no accident. A badge for those who found which way.\"",
+        "15": "«Polaris is the first star that never moves. The frame is cut from the same metal as the beacon housing: cold, heavy, holds its shape.»",
         "16": "\"Diamond dust is ice worn down to powder. In lantern light it looks pricier than any metal.\"",
         "17": "\"The mech's belts whisper as you move. The mechanic calls it play, I think they're just talking.\"",
         "18": "\"Third capsule. The station keeps handing out supplies like it's apologising for the climate.\"",
@@ -153,5 +290,12 @@
         "25": "\"★★★ Third challenge: two of them, both early. That's the January finale. Polaris is a memory patch, not a dinner reward.\""
       }
     }
-  }
+  },
+  "art": [
+    {
+      "id": "frame_polaris",
+      "file": "assets/frames/frame_polaris.webp",
+      "artVar": "--frame-art-polaris"
+    }
+  ]
 }
