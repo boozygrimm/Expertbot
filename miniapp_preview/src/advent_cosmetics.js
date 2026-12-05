@@ -44,11 +44,15 @@ export const COSMETIC_RIBBONS = Object.freeze({
   },
 });
 
+// Each frame previews the real painted artwork. `artVar` points at the CSS custom
+// property that build_raid_magitech.py fills with the fingerprinted WebP, so the
+// Wardrobe shows the frame itself instead of a flat gradient stand-in. The
+// gradient stays as the fallback tint for the swatch plate behind the art.
 export const COSMETIC_FRAMES = Object.freeze({
-  frame_frost: { id: 'frame_frost', swatch: 'linear-gradient(135deg,#8ee8ff,#3577b8)' },
-  frame_bronze_pine: { id: 'frame_bronze_pine', swatch: 'linear-gradient(135deg,#e0a958,#2d7d52)' },
-  frame_polar_crystal: { id: 'frame_polar_crystal', swatch: 'linear-gradient(135deg,#9af5ff,#947bff)' },
-  frame_solstice_crown: { id: 'frame_solstice_crown', swatch: 'linear-gradient(135deg,#ffe280,#ff6f8c)' },
+  frame_frost: { id: 'frame_frost', artVar: '--frame-art-frost', swatch: 'linear-gradient(135deg,#8ee8ff,#3577b8)' },
+  frame_bronze_pine: { id: 'frame_bronze_pine', artVar: '--frame-art-bronze-pine', swatch: 'linear-gradient(135deg,#e0a958,#2d7d52)' },
+  frame_polar_crystal: { id: 'frame_polar_crystal', artVar: '--frame-art-polar-crystal', swatch: 'linear-gradient(135deg,#9af5ff,#947bff)' },
+  frame_solstice_crown: { id: 'frame_solstice_crown', artVar: '--frame-art-solstice-crown', swatch: 'linear-gradient(135deg,#ffe280,#ff6f8c)' },
 });
 
 export const COSMETIC_BADGES = Object.freeze({
@@ -1405,7 +1409,7 @@ function renderWardrobeTab(body) {
     sec.innerHTML = `<h4>${escapeHtml(title)}</h4><div class="wardrobe-grid"></div>`;
     const grid = sec.querySelector('.wardrobe-grid');
 
-    const addOption = ({ id, label, swatch, glyph, locked, dayNum }) => {
+    const addOption = ({ id, label, swatch, artVar, glyph, locked, dayNum }) => {
       const active = cos.equipped[slot] === id;
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1415,7 +1419,9 @@ function renderWardrobeTab(body) {
         ? fmt(dict.wardrobeLockedDay, { day: dayNum })
         : (dict.wardrobeLockedEvent || ADVENT_RU.wardrobeLockedEvent);
       btn.innerHTML = `
-        ${swatch ? `<span class="wi-swatch" style="background:${swatch}"></span>` : ''}
+        ${artVar
+          ? `<span class="wi-swatch is-frame-art" style="background-image:var(${artVar})"></span>`
+          : swatch ? `<span class="wi-swatch" style="background:${swatch}"></span>` : ''}
         ${glyph ? `<span class="wi-glyph">${glyph}</span>` : ''}
         <span class="wi-name">${escapeHtml(label)}</span>
         <span class="wi-state">${escapeHtml(locked ? lockedLabel : active ? dict.wardrobeEquipped : dict.wardrobeEquip)}</span>
@@ -1462,6 +1468,8 @@ function renderWardrobeTab(body) {
     id: f.id,
     label: dict.frames?.[f.id] || f.id,
     swatch: f.swatch,
+    // Wardrobe thumbnail = the frame artwork itself.
+    artVar: f.artVar,
     locked: !unlockedSet.has(f.id),
     dayNum: findDayForCosmetic(f.id),
   })));

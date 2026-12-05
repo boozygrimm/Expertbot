@@ -5450,9 +5450,11 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="109"/);
-  assert.match(current, /Праздничные рамки снова видно/);
+  assert.match(current, /data-release="110"/);
+  assert.match(current, /Рамки нарисованы заново/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="109"/);
+  assert.match(archive, /Праздничные рамки снова видно/);
   assert.match(archive, /data-release="108"/);
   assert.match(archive, /Сезонность, гости и трофеи/);
   assert.match(archive, /data-release="107"/);
@@ -6128,6 +6130,31 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
   assert.match(css, /html\[data-cosmetic-frame="frame_frost"\] \.hud-mech-alcove/);
   assert.doesNotMatch(css, /html\[data-cosmetic-frame[^{]*\.board-wrap/);
   assert.doesNotMatch(css, /html\[[a-z-]*frame[^{]*\.hud-mech-btn/);
+  // Frames are painted artwork, not flat borders: the art ships as transparent
+  // WebP, is referenced through per-frame CSS variables, and the flat 1px bezel
+  // fills step aside. Cheap gradients would silently come back if this drifts.
+  const framesDir = new URL('./assets/frames/', import.meta.url);
+  for (const name of ['frame_frost', 'frame_bronze_pine', 'frame_polar_crystal', 'frame_solstice_crown', 'frame_beer']) {
+    const file = readFileSync(new URL(`${name}.webp`, framesDir));
+    assert.ok(file.length > 20_000, `${name}.webp is a real artwork file, not a placeholder`);
+    assert.equal(file.subarray(0, 4).toString('ascii'), 'RIFF', `${name}.webp is a WebP image`);
+    assert.equal(file.subarray(8, 12).toString('ascii'), 'WEBP', `${name}.webp has the WEBP signature`);
+    assert.match(css, new RegExp(`--frame-art[\\w-]*: url\\(\"__RAID_FRAME_${name.toUpperCase()}__\"\\)`),
+      `${name} artwork is injected into the stylesheet`);
+  }
+  for (const sel of ['#board::after', '.picker-card-btn::after', '.hud-mech-alcove::after']) {
+    assert.ok(css.includes(sel), `${sel} paints the frame artwork`);
+  }
+  assert.match(css, /#board::after[\s\S]{0,400}?pointer-events: none;/, 'the painted ring never eats taps');
+  assert.match(css, /html\[data-cosmetic-frame\] #board::after/, 'the ring only shows with an equipped frame');
+  assert.match(css, /html\[data-cosmetic-frame\] #board,[\s\S]*?border-color: transparent !important;/,
+    'the flat bezel border steps aside for the painted ring');
+  assert.match(advSrc, /artVar: '--frame-art-frost'/, 'Wardrobe knows each frame artwork variable');
+  assert.match(advSrc, /wi-swatch is-frame-art/, 'Wardrobe thumbnails use the frame artwork');
+  // The beer marker hangs on .hud-mech-zone: the alcove clips children and its
+  // ::after is already the painted ring.
+  assert.match(css, /html\[data-beer-frame\] \.hud-mech-zone::after \{\s*content: '🍺'/, 'beer marker lives on the mech zone');
+  assert.doesNotMatch(css, /html\[data-beer-frame\] \.hud-mech-alcove::after \{\s*content: '🍺'/, 'beer marker no longer collides with the painted ring');
   assert.match(html, /id="advent-winter-music-btn"/);
   assert.match(html, /data-winter-src="__RAID_WINTER_MUSIC__"/);
   assert.ok(en.winterMusicBtnLabel && en.winterMusicOn && en.winterMusicOff, 'winter music toggle strings localized in EN');
