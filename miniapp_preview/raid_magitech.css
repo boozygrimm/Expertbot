@@ -8626,13 +8626,19 @@ html.raid-lite-perf .story-dossier-sheet { animation: none; }
 .gdc-open-btn { min-height: 32px; padding: 5px 10px; font-size: 12px; margin: 2px 0 0; }
 
 /* --- 4 Advent / weekly cosmetic frames: real painted artwork ----
-   Each frame is a hand-painted transparent WebP (440x440). It dresses the three
-   elements that really exist — the arena bezel #board, the Garage roster card
-   .picker-card-btn and the HUD mech alcove .hud-mech-alcove — as a stretched
-   overlay, so the ornate corners land on the corners of any box instead of
-   being clipped by a nine-slice. Nothing repaints per frame: it is a static
-   background-image, so the 60fps budget is untouched.
-   The coloured glow under the art still comes from the same html hook that
+   Each frame is a hand-painted transparent WebP (440x440 band). It is applied
+   with `border-image`, NOT as a stretched overlay: the ring must live in the
+   element's border area, otherwise the ornate corners paint on top of the
+   arena's playable cells (a 43-51px band over a 57px tile on a phone — the
+   gem corner covered up to 77% of the first cell of every row).
+   Nine-slice also keeps the band a fixed thickness on every surface instead of
+   squashing it: 40px tiles and a 92px roster card would otherwise get
+   100%-tall / 30%-tall "frames".
+   `slice` is the measured outer edge of the art band (see SESSION_NOTES 3a), so
+   the corner rosettes map 1:1 onto the corners and nothing is cut or doubled.
+   `border-image-width: 20px` reserves exactly that border on every side, so the
+   board shrinks its grid into the remaining box and no tile is ever covered.
+   The coloured glow under the art comes from the same html hook that
    applyCosmeticsToDom() sets in advent_cosmetics.js. */
 html {
   /* Painted frame art, injected at build time by build_raid_magitech.py.
@@ -8644,6 +8650,17 @@ html {
   --frame-art-polar-crystal: url("__RAID_FRAME_FRAME_POLAR_CRYSTAL__");
   --frame-art-solstice-crown: url("__RAID_FRAME_FRAME_SOLSTICE_CROWN__");
   --frame-art-beer: url("__RAID_FRAME_FRAME_BEER__");
+  /* Band thickness reserved for the painted ring, per surface.
+     slice = the measured outer edge of each artwork's band (frost 11%, bronze
+     13%, polar 14%, solstice 11%, beer 19%), rounded up to 24% so the corner
+     rosette is never clipped — border-image maps the slice onto the border box
+     and cuts the middle out. */
+  --frame-band: 20px;
+  --frame-band-card: 13px;
+  --frame-band-alcove: 13px;
+  --frame-band-beer: 17px;
+  /* Wide enough for the ✦ glint on each side and tall enough for the arch. */
+  --frame-glyph-room: 2px 9px;
 }
 html[data-cosmetic-frame="frame_frost"] { --frame-art: var(--frame-art-frost); }
 html[data-cosmetic-frame="frame_bronze_pine"] { --frame-art: var(--frame-art-bronze-pine); }
@@ -8655,31 +8672,39 @@ html[data-cosmetic-frame="frame_solstice_crown"] { --frame-art: var(--frame-art-
 .hud-mech-alcove {
   position: relative;
 }
-/* The painted ring sits on top of the box it frames and never eats input. */
-#board::after,
-.picker-card-btn::after,
-.hud-mech-alcove::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--frame-art) center / 100% 100% no-repeat;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity .18s ease;
-  z-index: 5;
-}
-html[data-cosmetic-frame] #board::after,
-html[data-cosmetic-frame] .picker-card-btn::after,
-html[data-cosmetic-frame] .hud-mech-alcove::after {
-  opacity: 1;
-}
-/* Colour glow per frame, and the flat bezel border steps aside so the painted
-   artwork is the only thing drawing an edge. */
+/* Hairline under the artwork line so the ring reads as a metal inlay. */
 html[data-cosmetic-frame] #board,
-html[data-cosmetic-frame] .picker-card-btn {
-  border-color: transparent !important;
+html[data-cosmetic-frame] .picker-card-btn,
+html[data-cosmetic-frame] .hud-mech-alcove {
+  border-style: solid;
+  border-color: transparent;
+  border-image-source: var(--frame-art);
+  border-image-repeat: stretch;
 }
+html[data-cosmetic-frame] #board {
+  border-width: var(--frame-band);
+  border-image-slice: 24%;
+  border-image-width: var(--frame-band);
+  /* The band itself is the gutter: the old 7px padding would double-count it
+     and shrink every tile. Tiles lose only the band, never overlap it. */
+  padding: 0;
+}
+html[data-cosmetic-frame] .picker-card-btn {
+  border-width: var(--frame-band-card);
+  border-image-slice: 24%;
+  border-image-width: var(--frame-band-card);
+  /* Roster cards are a flex column; keep the text off the ring. */
+  padding: 3px 4px;
+}
+html[data-cosmetic-frame] .hud-mech-alcove {
+  border-width: var(--frame-band-alcove);
+  border-image-slice: 24%;
+  border-image-width: var(--frame-band-alcove);
+  /* The thin band clips the ✦ glints on the mech art, so the alcove gets a
+     little extra room on each side. It does not eat into the art. */
+  padding: var(--frame-glyph-room);
+}
+/* Colour glow per frame, under the painted ring. */
 html[data-cosmetic-frame="frame_frost"] #board,
 html[data-cosmetic-frame="frame_frost"] .picker-card-btn {
   box-shadow: 0 0 14px rgba(112, 216, 255, .24) !important;
@@ -9229,30 +9254,32 @@ html[data-cosmetic-frame="frame_solstice_crown"] .hud-mech-alcove {
    Same markup rule as the Advent frames: the mech portrait has lived inside
    .hud-mech-alcove since the magitech HUD redesign, so .hud-mech-btn matched
    nothing and the earned beer frame was invisible.
-   Layering note: the Advent art owns .hud-mech-alcove::after, so the weekly
-   artwork takes ::before and the 🍺 marker hangs on .hud-mech-zone::after.
-   That way an Advent frame and the earned beer frame can both show at once,
-   and the marker never lands under either painted ring. */
-html[data-beer-frame] .hud-mech-alcove::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--frame-art-beer) center / 100% 100% no-repeat;
-  pointer-events: none;
-  z-index: 4;
+   Layering: the Advent ring is a border-image ON .hud-mech-alcove, so the beer
+   artwork goes onto the zone that wraps it — the hops-and-barley ring then
+   reads as a thicker outer frame and an Advent frame can be worn at the same
+   time without repainting the same box. The 🍺 marker shares that border area,
+   which is also why it no longer gets clipped by the alcove's overflow:hidden. */
+html[data-beer-frame] .hud-mech-zone {
+  border-style: solid;
+  border-color: transparent;
+  border-width: var(--frame-band-beer);
+  border-image-source: var(--frame-art-beer);
+  border-image-slice: 24%;
+  border-image-width: var(--frame-band-beer);
+  border-image-repeat: stretch;
+  padding: 2px;
 }
 html[data-beer-frame] .hud-mech-zone::after {
   content: '🍺';
   position: absolute;
-  top: -5px;
-  right: -5px;
-  width: 19px;
-  height: 19px;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1;
   background: linear-gradient(145deg, #2b1d08, #120c04);
   border: 1.5px solid #ffd866;
@@ -9263,14 +9290,14 @@ html[data-beer-frame] .hud-mech-zone::after {
 html[data-beer-frame="beer_silver"] .hud-mech-zone::after { border-color: #dce9f7; }
 html[data-beer-frame="beer_bronze"] .hud-mech-zone::after { border-color: #e99a5e; }
 /* Colour accent under the artwork: gold, silver or bronze per earned rank. */
-html[data-beer-frame="beer_gold"] .hud-mech-alcove {
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .65), 0 0 0 2px rgba(255, 216, 102, .55), 0 0 14px rgba(255, 194, 52, .6);
+html[data-beer-frame="beer_gold"] .hud-mech-zone {
+  box-shadow: inset 0 0 0 1px rgba(255, 216, 102, .45), 0 0 12px rgba(255, 194, 52, .5);
 }
-html[data-beer-frame="beer_silver"] .hud-mech-alcove {
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .65), 0 0 0 2px rgba(210, 226, 244, .5), 0 0 13px rgba(176, 206, 238, .55);
+html[data-beer-frame="beer_silver"] .hud-mech-zone {
+  box-shadow: inset 0 0 0 1px rgba(210, 226, 244, .4), 0 0 11px rgba(176, 206, 238, .45);
 }
-html[data-beer-frame="beer_bronze"] .hud-mech-alcove {
-  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .65), 0 0 0 2px rgba(228, 146, 86, .5), 0 0 12px rgba(216, 122, 58, .52);
+html[data-beer-frame="beer_bronze"] .hud-mech-zone {
+  box-shadow: inset 0 0 0 1px rgba(228, 146, 86, .4), 0 0 10px rgba(216, 122, 58, .45);
 }
 
 /* #99: Seasonal hangar tree installation, 7-day event & fortune cookies */

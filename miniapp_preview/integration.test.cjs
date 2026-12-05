@@ -6816,26 +6816,39 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     // jsdom keeps pseudo-element rules in the stylesheet instead of resolving
     // them, so the overlay declarations are asserted against the built CSS.
     const rulesFor = selector => {
-      const at = BUILT_HTML.indexOf(selector);
+      // A selector can appear both as the subject of its own rule and inside a
+      // comma list, so only accept the occurrence that is immediately followed
+      // by `{` (whitespace allowed).
+      let at = -1;
+      for (let i = BUILT_HTML.indexOf(selector); i > -1; i = BUILT_HTML.indexOf(selector, i + 1)) {
+        const rest = BUILT_HTML.slice(i + selector.length);
+        if (/^\s*\{/.test(rest)) { at = i; break; }
+      }
       assert.ok(at > -1, `${selector} is present in the built stylesheet`);
-      // The minifier merges sibling selectors into one comma list, so parse from
-      // the last selector in that list up to its `{`.
       const open = BUILT_HTML.indexOf('{', at);
-      const start = BUILT_HTML.lastIndexOf('}', open) + 1;
-      return BUILT_HTML.slice(start, BUILT_HTML.indexOf('}', open));
+      return BUILT_HTML.slice(open + 1, BUILT_HTML.indexOf('}', open));
     };
 
     // 1. The equipped Advent frame reaches the Garage roster and the visible arena bezel.
     assert.equal(doc.documentElement.dataset.cosmeticFrame, 'frame_frost', 'equipped frame sets the html hook');
 
-    // 2. Every framed surface paints the real artwork through its overlay, and the
-    //    overlay is inert so the arena stays playable underneath the ring.
-    for (const sel of ['#board', '.picker-card-btn', '.hud-mech-alcove']) {
-      const rule = rulesFor(`${sel}:after`);
-      assert.match(rule, /background:var\(--frame-art\)/, `${sel} paints the equipped frame artwork`);
-      assert.match(rule, /pointer-events:none/, `${sel} overlay never eats taps`);
-      assert.match(rule, /position:absolute/, `${sel} overlay covers the element box`);
-    }
+    // 2. Every framed surface paints the real artwork as a nine-slice border.
+    //    It must NOT be an overlay: a stretched ring painted the gem corners on
+    //    top of the arena's playable cells (43-51px of art over a 57px tile).
+    // The artwork source is declared once for all three surfaces, then each one
+    // sets its own band; so check the shared rule plus the #board-specific one.
+    assert.match(BUILT_HTML,
+      /html\[data-cosmetic-frame\] #board,html\[data-cosmetic-frame\] \.picker-card-btn,html\[data-cosmetic-frame\] \.hud-mech-alcove\{[^}]*border-image-source:var\(--frame-art\)/,
+      'every framed surface paints the artwork through border-image');
+    const ringRule = rulesFor('html[data-cosmetic-frame] #board');
+    assert.match(ringRule, /border-image-slice:\s*24%/, 'corner rosettes map 1:1 onto the corners');
+    assert.match(ringRule, /border-image-width:\s*var\(--frame-band\)/, 'ring thickness is fixed, not proportional');
+    assert.match(ringRule, /border-width:\s*var\(--frame-band\)/, 'the band is a real border, outside the grid');
+    assert.match(ringRule, /padding:\s*0/, 'the band is the gutter so no tile sits under the ring');
+    assert.ok(!BUILT_HTML.includes('#board:after'), 'no pseudo overlay paints over the arena');
+    assert.match(rulesFor('html[data-cosmetic-frame] .picker-card-btn'),
+      /border-image-width:\s*var\(--frame-band-card\)/, 'roster cards get their own band');
+    assert.match(BUILT_HTML, /border-image-width:var\(--frame-band-alcove\)/, 'the combat alcove gets its own band');
     assert.match(BUILT_HTML, /--frame-art-frost:\s*url\(\"?miniapp_preview\/assets\/frames\/frame_frost\.webp\?v=[0-9a-f]+\"?\)/,
       'frost artwork URL is fingerprinted into the stylesheet');
     assert.match(BUILT_HTML, /html\[data-cosmetic-frame=?\"?frame_frost\"?\]\{--frame-art:\s*var\(--frame-art-frost\)\}/,
@@ -6859,14 +6872,17 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     //    Advent frame and a beer frame can be worn at the same time.
     b.raid.ingestBeerServerExtras({ beer_reward: { frame: 'beer_gold', rank: 1, wins: 5, week_key: '2026-W48', earned_week: '2026-W47' } });
     assert.equal(doc.documentElement.dataset.beerFrame, 'beer_gold');
-    const beerArt = rulesFor('html[data-beer-frame] .hud-mech-alcove:before');
-    assert.match(beerArt, /background:var\(--frame-art-beer\)/, 'beer artwork paints on its own layer');
-    assert.match(beerArt, /pointer-events:none/, 'beer artwork never eats taps');
+    assert.match(BUILT_HTML,
+      /html\[data-beer-frame\] \.hud-mech-zone\{[^}]*border-image-source:var\(--frame-art-beer\)/,
+      'beer artwork paints as a border-image on the mech zone');
+    assert.match(BUILT_HTML, /--frame-band-beer:\s*17px/, 'the beer band has its own thickness');
+    assert.ok(!/html\[data-beer-frame\][^{]*\.hud-mech-alcove[^{]*\{[^}]*frame-art-beer/.test(BUILT_HTML),
+      'the beer ring does not overwrite the Advent ring on the alcove');
     assert.match(BUILT_HTML, /--frame-art-beer:\s*url\(\"?miniapp_preview\/assets\/frames\/frame_beer\.webp\?v=[0-9a-f]+\"?\)/,
       'beer artwork URL is fingerprinted into the stylesheet');
-    assert.match(rulesFor('html[data-beer-frame=beer_gold] .hud-mech-alcove'),
-      /box-shadow:[^}]*(255, 194, 52|#ffd866)/i, 'beer gold tint stays on the alcove');
-    // The alcove clips its children, so the 🍺 marker lives on the zone above it.
+    assert.match(BUILT_HTML, /html\[data-beer-frame=beer_gold\] \.hud-mech-zone\{[^}]*box-shadow:[^}]*(255, 194, 52|#ffc234)/i,
+      'beer gold tint stays under the ring');
+    // The alcove clips its children, so the 🍺 marker lives on the zone's border.
     assert.match(BUILT_HTML, /html\[data-beer-frame\] \.hud-mech-zone:after\{content:\"🍺\"/,
       'beer marker hangs on the mech zone, outside the clipping alcove');
     assert.doesNotMatch(BUILT_HTML, /html\[data-beer-frame[^{]*\.hud-mech-btn/,

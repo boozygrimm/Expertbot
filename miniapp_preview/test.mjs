@@ -5450,9 +5450,11 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="110"/);
-  assert.match(current, /Рамки нарисованы заново/);
+  assert.match(current, /data-release="111"/);
+  assert.match(current, /Рамку не мешает играть/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="110"/);
+  assert.match(archive, /Рамки нарисованы заново/);
   assert.match(archive, /data-release="109"/);
   assert.match(archive, /Праздничные рамки снова видно/);
   assert.match(archive, /data-release="108"/);
@@ -6142,19 +6144,42 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
     assert.match(css, new RegExp(`--frame-art[\\w-]*: url\\(\"__RAID_FRAME_${name.toUpperCase()}__\"\\)`),
       `${name} artwork is injected into the stylesheet`);
   }
-  for (const sel of ['#board::after', '.picker-card-btn::after', '.hud-mech-alcove::after']) {
-    assert.ok(css.includes(sel), `${sel} paints the frame artwork`);
-  }
-  assert.match(css, /#board::after[\s\S]{0,400}?pointer-events: none;/, 'the painted ring never eats taps');
-  assert.match(css, /html\[data-cosmetic-frame\] #board::after/, 'the ring only shows with an equipped frame');
-  assert.match(css, /html\[data-cosmetic-frame\] #board,[\s\S]*?border-color: transparent !important;/,
-    'the flat bezel border steps aside for the painted ring');
+  // The ring must live in the border area: a stretched overlay painted the gem
+  // corners over the arena's playable cells (a 43-51px band over a 57px tile).
+  assert.match(css, /html\[data-cosmetic-frame\] #board \{[^}]*border-image-slice: 24%;/,
+    'the arena ring is a nine-slice border, not an overlay');
+  assert.match(css, /html\[data-cosmetic-frame\] #board \{[^}]*border-image-width: var\(--frame-band\);/,
+    'the arena ring reserves a fixed border band');
+  assert.match(css, /html\[data-cosmetic-frame\] #board \{[^}]*padding: 0;/,
+    'the reserved band is the gutter, so tiles never sit under the ring');
+  assert.match(css, /--frame-band: 20px;/, 'the arena band is 20px');
+  // border-image-source is shared by all three surfaces, and each one then sets
+  // its own band width.
+  assert.match(css, /html\[data-cosmetic-frame\] #board,\s*html\[data-cosmetic-frame\] \.picker-card-btn,\s*html\[data-cosmetic-frame\] \.hud-mech-alcove \{[^}]*border-image-source: var\(--frame-art\);/,
+    'every framed surface paints the artwork through border-image');
+  assert.match(css, /html\[data-cosmetic-frame\] \.hud-mech-alcove \{[^}]*border-image-width: var\(--frame-band-alcove\);/,
+    'the combat alcove gets its own band');
+  assert.match(css, /html\[data-cosmetic-frame\] \.picker-card-btn \{[^}]*--frame-band-card|--frame-band-card: 13px;/,
+    'roster cards get a thinner band than the arena');
+  assert.doesNotMatch(css, /#board::after|#board::before/,
+    'no painted pseudo-overlay on the arena (it would cover playable tiles)');
+  assert.doesNotMatch(css, /\.picker-card-btn::after|\.hud-mech-alcove::after \{[^}]*var\(--frame-art\)/,
+    'roster cards and the alcove use the border too');
   assert.match(advSrc, /artVar: '--frame-art-frost'/, 'Wardrobe knows each frame artwork variable');
   assert.match(advSrc, /wi-swatch is-frame-art/, 'Wardrobe thumbnails use the frame artwork');
-  // The beer marker hangs on .hud-mech-zone: the alcove clips children and its
-  // ::after is already the painted ring.
+  // The beer ring is a border-image on the zone that wraps the alcove, so it can
+  // be worn together with an Advent ring instead of repainting the same box.
+  assert.match(css, /html\[data-beer-frame\] \.hud-mech-zone \{[^}]*border-image-source: var\(--frame-art-beer\);/,
+    'the beer ring paints on the mech zone');
+  assert.match(css, /html\[data-beer-frame\] \.hud-mech-zone \{[^}]*border-image-width: var\(--frame-band-beer\);/,
+    'the beer ring reserves its own band');
+  assert.doesNotMatch(css, /html\[data-beer-frame\] \.hud-mech-alcove[^{]*\{[^}]*frame-art-beer/,
+    'the beer ring never fights the Advent ring for the alcove border');
+  // The beer marker lives in that same border area and is positioned to stay
+  // outside the alcove's overflow:hidden clipping.
   assert.match(css, /html\[data-beer-frame\] \.hud-mech-zone::after \{\s*content: '🍺'/, 'beer marker lives on the mech zone');
-  assert.doesNotMatch(css, /html\[data-beer-frame\] \.hud-mech-alcove::after \{\s*content: '🍺'/, 'beer marker no longer collides with the painted ring');
+  assert.match(css, /html\[data-beer-frame\] \.hud-mech-zone::after \{[^}]*top: -6px;[^}]*right: -6px;/,
+    'the beer marker clears the zone border instead of being clipped');
   assert.match(html, /id="advent-winter-music-btn"/);
   assert.match(html, /data-winter-src="__RAID_WINTER_MUSIC__"/);
   assert.ok(en.winterMusicBtnLabel && en.winterMusicOn && en.winterMusicOff, 'winter music toggle strings localized in EN');
