@@ -112,9 +112,9 @@
     },
     {
       "day": 15,
-      "kind": "frame",
-      "id": "frame_polaris",
-      "icon": "🖼️"
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
     },
     {
       "day": 16,
@@ -173,8 +173,8 @@
     {
       "day": 25,
       "kind": "legendary",
-      "id": "gem_polaris",
-      "icon": "🌟"
+      "id": "frame_polaris",
+      "icon": "🖼️"
     }
   ],
   "strings": {
@@ -203,7 +203,6 @@
         "lore_last_beacon": "Байка: Последний маяк",
         "badge_north_star": "Значок Топа ✦ Полярная звезда",
         "badge_blizzard_crown": "Значок Топа 👑 Корона Пурги",
-        "gem_polaris": "Сет «Полярис»",
         "frame_polaris": "Рамка «Полярис»"
       },
       "days": {
@@ -221,7 +220,7 @@
         "12": "«Аврора тут крошится на осколки и застревает в цепочке. Каждая связка выходит с изумрудной кромкой.»",
         "13": "«Вторая капсула со станции. Кто-то её собрал до нас и оставил, как гаечный ключ на подоконнике.»",
         "14": "«Снег тут не тает, и не потому что холодно, а потому что он тут живёт. Позывной для тех, кто прижился тоже.»",
-        "15": "«Полярис — первая звезда, которая не двигается. Рамку выточили из того же металла, что и корпус маяка: холодная, тяжёлая, держит форму.»",
+        "15": "«В ящике у обогревателя лежит капсула — без записки, но тёплая. Станция не подписала, кому: значит, тому, кто дошёл.»",
         "16": "«Алмазная пыль — это лёд, истёртый до пудры. В свете фонаря выглядит дороже любого металла.»",
         "17": "«Ремни на мехе шепчут на ходу. Механик говорит, что это люфт, а я думаю, что они просто разговаривают.»",
         "18": "«Третья капсула. Станция отсыпает снабжение, будто извиняется за климат.»",
@@ -231,7 +230,7 @@
         "22": "«Последний маяк на Полюсе работает на честном слове. Мы оставили его включённым — для тех, кто придёт после.»",
         "23": "«★ Первый вызов: босс раньше срока. На Полюсе никто не ждёт свою очередь — и ты тоже не жди.»",
         "24": "«★★ Второй вызов: двое сразу. Станция выдержит, а вот ты — как пойдёт. Удачи.»",
-        "25": "«★★★ Третий вызов: двое, и оба раньше. Это финал января. Полярис — как нашивка на память, а не как награда за ужином.»"
+        "25": "«★★★ Третий вызов: двое, и оба раньше. Это финал января. Полярис — рамка из металла маяка: первая звезда, которая не двигается, и единственная вещь месяца, которую не заберут обратно.»"
       }
     },
     "en": {
@@ -259,7 +258,6 @@
         "lore_last_beacon": "Story: The Last Beacon",
         "badge_north_star": "Leaderboard Badge ✦ North Star",
         "badge_blizzard_crown": "Leaderboard Badge 👑 Blizzard Crown",
-        "gem_polaris": "Set \"Polaris\"",
         "frame_polaris": "Frame \"Polaris\""
       },
       "days": {
@@ -277,7 +275,7 @@
         "12": "\"Aurora shatters into shards here and lodges in the chain. Every link comes out with an emerald edge.\"",
         "13": "\"Second capsule from the station. Someone packed it before us and left it like a wrench on the windowsill.\"",
         "14": "\"Snow doesn't melt here, not because of cold, but because it lives here. A callsign for those who settled in too.\"",
-        "15": "«Polaris is the first star that never moves. The frame is cut from the same metal as the beacon housing: cold, heavy, holds its shape.»",
+        "15": "\"There is a capsule in the box by the heater — no note attached, but warm. The station did not address it, which means it is for whoever got here.\"",
         "16": "\"Diamond dust is ice worn down to powder. In lantern light it looks pricier than any metal.\"",
         "17": "\"The mech's belts whisper as you move. The mechanic calls it play, I think they're just talking.\"",
         "18": "\"Third capsule. The station keeps handing out supplies like it's apologising for the climate.\"",
@@ -287,7 +285,7 @@
         "22": "\"The last beacon at the Pole runs on goodwill. We left it on for whoever comes next.\"",
         "23": "\"★ First challenge: the boss arrives early. Nobody at the Pole waits their turn — you don't either.\"",
         "24": "\"★★ Second challenge: two at once. The station can take it; whether you can is another question.\"",
-        "25": "\"★★★ Third challenge: two of them, both early. That's the January finale. Polaris is a memory patch, not a dinner reward.\""
+        "25": "\"★★★ Third challenge: two of them, both early. That is the January finale. Polaris is a frame cut from beacon metal: the first star that never moves, and the one thing this month takes back from nobody.\""
       }
     }
   },

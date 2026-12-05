@@ -5906,6 +5906,22 @@ test('monthly Advent automation: date-driven months, v2 month buckets, lazy pack
     const challenges = pack.starDays.map(d => d.challenge);
     assert.deepEqual(challenges, ['fast_boss', 'double_boss', 'fast_double_boss'], `${month.pack} ★ days are the agreed three`);
     assert.ok(pack.strings?.ru?.label && pack.strings?.en?.label, `${month.pack} is labelled in both languages`);
+    // The finale hands out the month's frame: the one reward a month keeps
+    // forever, worn as the season souvenir.
+    const finale = pack.rewards[24];
+    assert.equal(finale.kind, 'legendary', `${month.pack} finale is the legendary day`);
+    assert.match(finale.id, /^frame_/, `${month.pack} finale is a frame`);
+    assert.ok(pack.art.some(a => a.id === finale.id || String(a).includes(finale.id)), `${month.pack} finale frame has art`);
+    // Every day that is not a capsule has its own reward id and its own text.
+    const itemIds = pack.rewards.filter(r => r.id !== 'capsule').map(r => r.id);
+    assert.equal(new Set(itemIds).size, itemIds.length, `${month.pack} grants no duplicate items`);
+    for (const lang of ['ru', 'en']) {
+      assert.equal(Object.keys(pack.strings[lang].days).length, 25, `${month.pack} ${lang} has text for all 25 days`);
+      const named = new Set(Object.keys(pack.strings[lang].rewards));
+      for (const id of itemIds) assert.ok(named.has(id), `${month.pack} ${lang} names ${id}`);
+      const stray = [...named].filter(id => !itemIds.includes(id));
+      assert.deepEqual(stray, [], `${month.pack} ${lang} names no reward that is not in the pack`);
+    }
   }
 });
 

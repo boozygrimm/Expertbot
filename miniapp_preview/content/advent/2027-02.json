@@ -39,10 +39,10 @@
     { "day": 19, "kind": "lore", "id": "lore_winter_ledger", "icon": "📻" },
     { "day": 20, "kind": "title", "id": "title_spring_ahead", "icon": "🏷️" },
     { "day": 21, "kind": "ribbon", "id": "ribbon_meltwater", "icon": "✨" },
-    { "day": 22, "kind": "frame", "id": "frame_aurora_veil", "icon": "🖼️" },
+    { "day": 22, "kind": "trophy", "id": "capsule", "icon": "🎁" },
     { "day": 23, "kind": "badge", "id": "badge_facet_crown", "icon": "👑" },
     { "day": 24, "kind": "title", "id": "title_edge_of_winter", "icon": "🏷️" },
-    { "day": 25, "kind": "legendary", "id": "gem_last_frost", "icon": "🌟" }
+    { "day": 25, "kind": "legendary", "id": "frame_aurora_veil", "icon": "🖼️" }
   ],
   "strings": {
     "ru": {
@@ -70,8 +70,7 @@
         "ribbon_meltwater": "Дуга «Талая вода»",
         "frame_aurora_veil": "Рамка «Занавес авроры»",
         "badge_facet_crown": "Значок Топа 👑 Огранённая корона",
-        "title_edge_of_winter": "Позывной «Кромка зимы»",
-        "gem_last_frost": "Сет «Последний мороз»"
+        "title_edge_of_winter": "Позывной «Кромка зимы»"
       },
       "days": {
         "1": "«Февраль — месяц, когда лёд становится прозрачным и видно, что под ним. Держи позывной, тут все смотрят вглубь.»",
@@ -95,10 +94,10 @@
         "19": "«Ведомость зимы: что собрали, что потеряли, что осталось на складе. Байка про инвентаризацию после долгого сезона.»",
         "20": "«Весна уже впереди, но идти до неё ещё шесть дней. Позывной для тех, кто досчитал до конца.»",
         "21": "«Талая вода уходит под наст и там звенит. Дуга, звучащая как март.»",
-        "22": "«Занавес авроры поднялся на три ночи и закрылся. Рамка для тех, кто успел посмотреть.»",
+        "22": "«В мастерской осталась капсула — её собрали в последнюю смену и не подписали. Холодная снаружи, тёплая внутри. Разбирай.»",
         "23": "«★ Первый вызов: босс раньше срока. В феврале вообще всё раньше срока, так что привыкай.»",
         "24": "«★★ Второй вызов: двое сразу. Месяц короткий — врагов пришлось спрессовать.»",
-        "25": "«★★★ Третий вызов: двое, и оба раньше. Финал февраля. Последний мороз — вещь на память о том, как зима уходила с боем.»"
+        "25": "«★★★ Третий вызов: двое, и оба раньше. Финал февраля. Занавес авроры — рамка на память о том, как зима уходила с боем: три ночи света и ни одной лишней.»"
       }
     },
     "en": {
@@ -126,8 +125,7 @@
         "ribbon_meltwater": "Ribbon \"Meltwater\"",
         "frame_aurora_veil": "Frame \"Aurora Veil\"",
         "badge_facet_crown": "Leaderboard Badge 👑 Facet Crown",
-        "title_edge_of_winter": "Callsign \"Edge of Winter\"",
-        "gem_last_frost": "Set \"Last Frost\""
+        "title_edge_of_winter": "Callsign \"Edge of Winter\""
       },
       "days": {
         "1": "\"February is when ice turns transparent and you can see what's underneath. Take the callsign — everyone here looks deep.\"",
@@ -151,10 +149,10 @@
         "19": "\"The winter ledger: what we gathered, what we lost, what's left in the store. A story about counting up after a long season.\"",
         "20": "\"Spring is ahead, but it's still six days away. A callsign for those who counted to the end.\"",
         "21": "\"Meltwater runs under the crust and rings there. A ribbon that sounds like March.\"",
-        "22": "\"The aurora veil came up for three nights and closed. A frame for those who caught it.\"",
+        "22": "\"A capsule was left in the workshop — packed on the last shift, never labelled. Cold outside, warm inside. Crack it open.\"",
         "23": "\"★ First challenge: the boss arrives early. Everything in February is early, so get used to it.\"",
         "24": "\"★★ Second challenge: two at once. Short month — the enemies had to be compressed.\"",
-        "25": "\"★★★ Third challenge: two of them, both early. The February finale. Last Frost is a keepsake of winter leaving with a fight.\""
+        "25": "\"★★★ Third challenge: two of them, both early. The February finale. Aurora Veil is the frame that remembers winter leaving with a fight: three nights of light, not one wasted.\""
       }
     }
   }

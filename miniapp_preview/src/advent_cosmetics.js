@@ -1356,9 +1356,9 @@ export function claimAdventDay(dayNum, monthId = null) {
     rec.trophyClaimed = true;
   }
 
-  // The legendary of a month is the season souvenir: it goes on immediately and
-  // stays on. One keepsake per season is what a year later still says "I was
-  // there", so it is equipped rather than parked in the wardrobe.
+  // The finale of a month is its frame: the season souvenir. It goes on
+  // immediately and stays on — a year later it is what still says "I was there",
+  // so it is worn rather than parked in the wardrobe.
   if (cfg.kind === 'legendary') {
     for (const cid of cfg.unlocks) wearSeasonSouvenir(cos, cid);
     writeCosmeticsState(cos, { sync: false });
