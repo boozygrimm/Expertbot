@@ -5451,7 +5451,7 @@ test('release notice shows one short current item and keeps older notes collapse
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
   assert.match(current, /data-release="111"/);
-  assert.match(current, /Рамку не мешает играть/);
+  assert.match(current, /Рамка больше не мешает играть/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
   assert.match(archive, /data-release="110"/);
   assert.match(archive, /Рамки нарисованы заново/);
