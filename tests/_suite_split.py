@@ -60,14 +60,14 @@ STUDIO_TRIGGER_RE = re.compile(
     r"^(news_prototype/|video_prototype/|design/|bender_.*\.py$|"
     r"handlers/(.*news.*|.*bulletin.*|owner_control_panel|owner_tools_panel|general_news_panel)\.py$|"
     r"app_setup\.py$|main\.py$|requirements.*\.txt$|pyproject\.toml$|\.gitattributes$|\.github/workflows/checks\.yml$|"
-    r"tests/(_suite_split|conftest)\.py$|tests/_ci_filter\.sh$)"
+    r"tests/(_suite_split|_worker_test_utils|conftest)\.py$|tests/_ci_filter\.sh$)"
 )
 
 FULL_VIDEO_TRIGGER_RE = re.compile(
     r"^(video_prototype/|design/|bender_(?!queue\.py$|worker_client\.py$).*\.py$|"
     r"news_prototype/(media_tools|news_image_codec)\.py$|"
     r"requirements.*\.txt$|pyproject\.toml$|\.gitattributes$|\.github/workflows/checks\.yml$|"
-    r"tests/(_suite_split|conftest)\.py$|tests/_ci_filter\.sh$)"
+    r"tests/(_suite_split|_worker_test_utils|conftest)\.py$|tests/_ci_filter\.sh$)"
 )
 
 # This exact pinned distribution has no declared dependencies and is used only

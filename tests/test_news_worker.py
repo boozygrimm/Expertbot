@@ -9,6 +9,7 @@ import urllib.request
 import uuid
 from http.server import ThreadingHTTPServer
 from video_prototype import worker, news_jobs
+from tests._worker_test_utils import wait_for_worker_idle
 
 
 class NewsWorkerTests(unittest.TestCase):
@@ -35,7 +36,14 @@ class NewsWorkerTests(unittest.TestCase):
         self.url=f'http://127.0.0.1:{self.server.server_port}'
 
     def tearDown(self):
-        self.release.set(); self.server.shutdown(); self.server.server_close(); self.thread.join(); self.tmp.cleanup()
+        self.release.set()
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+        # The server thread is not the render thread. Do not remove its work
+        # directory until the shared job slot has actually been released.
+        wait_for_worker_idle(self.shared)
+        self.tmp.cleanup()
 
     def request(self,method,path,data=None,auth=True):
         raw=json.dumps(data,ensure_ascii=False).encode() if data is not None else None
@@ -196,6 +204,81 @@ class NewsWorkerTests(unittest.TestCase):
         (folder/'work'/'video.mp4').symlink_to('/etc/passwd')
         self.assertEqual(self.status(job)[1]['status'],'interrupted')
         self.assertEqual(self.request('GET','/news-jobs/'+job+'/video')[0],404)
+
+
+class WorkerTeardownTests(unittest.TestCase):
+    def test_teardown_waits_until_news_and_bulletin_workers_finish_writing(self):
+        from tests.test_bulletin_worker import BulletinWorkerTests
+
+        for fixture_type, method in (
+            (NewsWorkerTests, 'test_program_capability_validation_and_shared_slot'),
+            (BulletinWorkerTests, 'test_20_bounded_images_can_exceed_old_program_limit'),
+        ):
+            with self.subTest(fixture=fixture_type.__name__):
+                fixture = fixture_type(method)
+                fixture.setUp()
+                paused, allow_finish = threading.Event(), threading.Event()
+                cleanup_called = threading.Event()
+                errors = []
+                cleanup_thread = None
+                try:
+                    def slow_news(job, folder):
+                        fixture.started.set()
+                        if not fixture.release.wait(10):
+                            raise RuntimeError('worker was never released')
+                        paused.set()
+                        if not allow_finish.wait(10):
+                            raise RuntimeError('worker was never allowed to finish')
+                        work = folder / 'work'
+                        work.mkdir()
+                        (work / 'video.mp4').write_bytes(b'video')
+                        (work / 'status.json').write_text('{"stage":"ready_for_review"}')
+
+                    fixture.news._submit(str(uuid.uuid4()), {'fixture': True}, slow_news)
+                    self.assertTrue(fixture.started.wait(3))
+                    # Stop accepting requests first so teardown cannot be
+                    # accidentally delayed by serve_forever's polling interval.
+                    fixture.server.shutdown()
+                    fixture.server.server_close()
+                    fixture.thread.join(3)
+                    self.assertFalse(fixture.thread.is_alive())
+                    original_cleanup = fixture.tmp.cleanup
+                    def observed_cleanup():
+                        cleanup_called.set()
+                        original_cleanup()
+                    fixture.tmp.cleanup = observed_cleanup
+                    def cleanup():
+                        try:
+                            fixture.tearDown()
+                        except BaseException as exc:
+                            errors.append(exc)
+                    cleanup_thread = threading.Thread(target=cleanup, daemon=True)
+                    cleanup_thread.start()
+                    self.assertTrue(paused.wait(3))
+                    self.assertFalse(cleanup_called.wait(0.25), 'temporary files removed while the worker was still running')
+                    self.assertTrue(fixture.root.exists())
+                finally:
+                    allow_finish.set()
+                    fixture.release.set()
+                    if cleanup_thread is None:
+                        fixture.tearDown()
+                    else:
+                        cleanup_thread.join(10)
+                    # Also settle a worker if the fixture under test regresses
+                    # and deletes its files before the worker reaches them.
+                    wait_for_worker_idle(fixture.shared)
+                self.assertFalse(cleanup_thread.is_alive())
+                self.assertFalse(errors)
+                self.assertTrue(cleanup_called.is_set())
+                self.assertFalse(fixture.root.exists())
+
+    def test_wait_for_worker_idle_is_bounded(self):
+        store = worker.JobStore(lambda *args: None)
+        store.active = 'still-running'
+        with self.assertRaisesRegex(AssertionError, 'still-running'):
+            wait_for_worker_idle(store, timeout=0)
+        store.active = None
+        wait_for_worker_idle(store, timeout=0)
 
 
 if __name__ == '__main__': unittest.main()

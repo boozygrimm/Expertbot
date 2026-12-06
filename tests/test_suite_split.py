@@ -128,6 +128,7 @@ class SuiteSplitTests(unittest.TestCase):
             ['pyproject.toml'],
             ['.gitattributes'],
             ['tests/_ci_filter.sh'],
+            ['tests/_worker_test_utils.py'],
             ['.github/workflows/checks.yml'],
             ['tests/test_bulletin_multi_video.py'],
         ):
@@ -475,6 +476,11 @@ class GitRoutingTests(unittest.TestCase):
         self.put('.github/workflows/checks.yml', 'changed\n')
         head = self.commit(head)
         self.assertEqual(self.mode(self.files(head), head, pr=True), 'full')
+        self.put('tests/_worker_test_utils.py', 'pass\n')
+        utility_head = self.commit(head)
+        outputs, _ = self.run_filter(utility_head, event='pull_request', base=head)
+        self.assertEqual((outputs['python_studio'], outputs['python_studio_mode']), ('true', 'full'))
+        self.assertEqual(outputs['python_core'], 'true')
 
     def test_shared_files_with_changed_modes_or_symlinks_are_not_exempt(self):
         requirements = self.root / 'requirements.txt'

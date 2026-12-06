@@ -58,7 +58,8 @@ printf '%s\n' "$files" | python -m tests._suite_split studio-mode --pr --base "$
 
 При изменении правил, скрипта фильтра, `.gitattributes` или workflow запускаются
 все основные наборы; регрессионные проверки выбора и Git-диапазонов находятся в
-`tests/test_suite_split.py`.
+`tests/test_suite_split.py`. Тесты news/bulletin-воркера перед удалением временных
+папок ждут завершения фоновой задачи через `tests/_worker_test_utils.py`.
 
 ## Что проверяется
 
