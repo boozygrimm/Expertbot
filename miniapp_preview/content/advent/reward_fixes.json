@@ -1,0 +1,62 @@
+{
+  "2027-01": {
+    "4": {
+      "old": "trail_ice_cyclone",
+      "id": "ribbon_ice_cyclone",
+      "kind": "ribbon",
+      "icon": "✨",
+      "ru": {
+        "name": "Дуга «Ледяной циклон»",
+        "note": "«Ледяной циклон закручивает искры вокруг цепочки. Механик сказал, что так не бывает, и пошёл смотреть ещё раз.»"
+      },
+      "en": {
+        "name": "Ribbon \"Ice Cyclone\"",
+        "note": "\"An ice cyclone curls sparks around the chain. The mechanic said that does not happen, then went to check again.\""
+      }
+    },
+    "9": {
+      "old": "trail_steam_plume",
+      "id": "ribbon_steam_plume",
+      "kind": "ribbon",
+      "icon": "✨",
+      "ru": {
+        "name": "Дуга «Паровой шлейф»",
+        "note": "«Пар от генератора клубится в дуге цепочки. Красиво до тех пор, пока не вспомнишь, что это охлаждение.»"
+      },
+      "en": {
+        "name": "Ribbon \"Steam Plume\"",
+        "note": "\"Generator steam swirls in the chain arc. Lovely, until you remember it is coolant.\""
+      }
+    },
+    "21": {
+      "old": "trail_crystal_shards",
+      "id": "ribbon_crystal_shards",
+      "kind": "ribbon",
+      "icon": "✨",
+      "ru": {
+        "name": "Дуга «Кристаллическая шрапнель»",
+        "note": "«Кристалл бьётся о кристалл, и в дуге вспыхивают осколки. Не спрашивай, откуда тут кристаллы.»"
+      },
+      "en": {
+        "name": "Ribbon \"Crystal Shards\"",
+        "note": "\"Crystal breaks against crystal, sending shards flashing through the arc. Do not ask where the crystals come from.\""
+      }
+    }
+  },
+  "2027-02": {
+    "8": {
+      "old": "trail_facet_light",
+      "id": "ribbon_facet_light",
+      "kind": "ribbon",
+      "icon": "✨",
+      "ru": {
+        "name": "Дуга «Свет граней»",
+        "note": "«Свет граней входит одним лучом, а выходит разными цветами. Дуга цепочки теперь умеет так же.»"
+      },
+      "en": {
+        "name": "Ribbon \"Facet Light\"",
+        "note": "\"Facet light goes in as one ray and comes out in many colours. Your chain arc does the same.\""
+      }
+    }
+  }
+}

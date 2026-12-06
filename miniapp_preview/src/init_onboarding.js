@@ -12,7 +12,8 @@ import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelN
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
 import { getStoryStateSnapshot, initStoryLore, openStoryIntro, openStoryJournal, refreshStoryUiForLanguage, renderGarageComms, scheduleStoryIntro, showCapsuleReveal, suppressAutoStoryIntro } from './story_lore.js';
 import { applyCachedAdventPacks, ensureAdventMonth, ensureAdventWardrobePacks, loadAdventMonth } from './advent_packs.js';
-import { COSMETIC_TRAILS, applyCosmeticsToDom, claimAdventDay, closeAdventModal, equipCosmetic, getAdventDayConfig, getAdventDays, getAdventMonth, getAdventMonthFor, getAdventMonthState, getAdventMonths, getAdventStarInfo, getDailyContract, getEquippedTrailConfig, initAdventCosmetics, isAdventStarDay, openAdventModal, readAdventState, readCosmeticsState, readSurfaceFrames, refreshAdventUiForLanguage, registerAdventHooks, setAdventActiveMonth, setSurfaceFrame, syncAdventWinterMusicButton, mergeCloudCosmeticsAndAdvent, syncGarageSnow, unlockCosmeticId, updateAdventGarageBadge } from './advent_cosmetics.js';
+import { COSMETIC_TRAILS, applyCosmeticsToDom, claimAdventDay, chooseAdventSouvenir, closeAdventModal, equipCosmetic, getActiveCosmeticsState, getAdventDayAccess, getAdventDayConfig, getAdventDays, getAdventMonth, getAdventMonthFor, getAdventMonthState, getAdventMonths, getAdventStarInfo, getDailyContract, getEquippedRibbonPalette, getEquippedTrailConfig, initAdventCosmetics, isAdventStarDay, openAdventModal, readAdventState, readCosmeticsState, readSurfaceFrames, refreshAdventUiForLanguage, registerAdventHooks, setAdventActiveMonth, setSurfaceFrame, syncAdventWinterMusicButton, mergeCloudCosmeticsAndAdvent, syncGarageSnow, unlockCosmeticId, updateAdventGarageBadge } from './advent_cosmetics.js';
+import { getAdventTransition, isAdventCosmeticAvailable } from './advent_seasons.js';
 import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_MILESTONES, TREE_ORNAMENTS, applyFestiveGearToDom, areFortunesAvailable, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getFestiveGearQuote, getGarlandZoneStatus, getMissingFestiveGear, getUnlockedSeasonalClassIds, hasMechCardGarland, hasPilotSantaHat, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, rollSeasonalBoardOrnamentDrop, setKeepTreeInGarage, setShowFestiveGear, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
@@ -927,6 +928,7 @@ export function init() {
     hasNewYearMusicTrack,
     onMusicThemeChanged: () => syncSeasonalMusicUi(),
     ensureMonthPack: monthId => loadAdventMonth(monthId),
+    ensureCurrentMonth: options => ensureAdventMonth(options),
     ensureWardrobePacks: onLoaded => ensureAdventWardrobePacks(onLoaded),
     isTreeReward: id => SEASONAL_WEEK_DAYS.some(day => day.rewardTrail === id)
       || TREE_MILESTONES.some(milestone => milestone.trail === id),
@@ -1370,6 +1372,12 @@ const _RAID_PUBLIC_API = {
   setAdventActiveMonth,
   mergeCloudCosmeticsAndAdvent,
   claimAdventDay,
+  chooseAdventSouvenir,
+  getActiveCosmeticsState,
+  getAdventDayAccess,
+  getAdventTransition,
+  isAdventCosmeticAvailable,
+  getEquippedRibbonPalette,
   equipCosmetic,
   setSurfaceFrame,
   readSurfaceFrames,

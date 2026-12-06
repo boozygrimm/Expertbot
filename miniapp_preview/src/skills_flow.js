@@ -500,9 +500,11 @@ export function newGame(seed, dailyContract = null, beerChallenge = null) {
     // The gift target can be shorter on ★ days. Sprint victory still follows
     // the normal game rules, not the contract's informational goldTurn field.
     const target = Math.max(1, Math.trunc(Number(dailyContract.targetTurn) || 50));
-    flash(dailyContract.star
-      ? tx('⭐ Звёздный контракт ({date}): продержись {target}+ ходов ради подарка Адвента. Победи в Спринте за ★!', 'flashDailyStarStart', { date: dailyContract.date, target })
-      : tx('❄️ Контракт дня ({date}): продержись {target}+ ходов ради подарка Адвента. Победи в Спринте за ★!', 'flashDailyStart', { date: dailyContract.date, target }));
+    flash(!dailyContract.dayNum
+      ? tx('❄️ Контракт дня ({date}): общий сид и Дневной Топ. Победа в Спринте — на 100-м ходу!', 'flashDailyNoWindowStart', { date: dailyContract.date })
+      : dailyContract.star
+        ? tx('⭐ Звёздный контракт ({date}): продержись {target}+ ходов ради подарка Адвента. Победи в Спринте за ★!', 'flashDailyStarStart', { date: dailyContract.date, target })
+        : tx('❄️ Контракт дня ({date}): продержись {target}+ ходов ради подарка Адвента. Победи в Спринте за ★!', 'flashDailyStart', { date: dailyContract.date, target }));
   } else if (S.mode === 'sprint') {
     flash(tx('⚡ Спринт: продержись 100 ходов до победы! Ресурсы ×2, навыки сразу 5 ур.', 'flashSprintStart'));
   } else if (S.mode === 'pretzel') {

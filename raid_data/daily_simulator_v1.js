@@ -47,8 +47,16 @@ const simElements = new Map([
 ]);
 const simStorage = new Map(), simTimers = new Map();
 let simTime = 0, simNextTimer = 1;
+// Backfills play on their contract date, not the host's current date. The
+// season/claim rules therefore match a real pilot playing that day, without
+// altering the seed, legal actions, or simulated game result.
+const RealDate = globalThis.Date;
+let simEpoch = RealDate.parse('2026-12-01T12:00:00Z');
+globalThis.Date = class extends RealDate {
+  constructor(...args) { super(...(args.length ? args : [simEpoch + simTime])); }
+  static now() { return simEpoch + simTime; }
+};
 // The game's animation and scheduling clocks must advance with its timers.
-// Using a host's real performance.now()/Date.now() makes VMs disagree.
 const performance = { now: () => simTime };
 const location = { search: '', hostname: 'raid.test' };
 class URLSearchParams { get() { return null; } }
@@ -179,6 +187,7 @@ function simPlay(browser, random, tiredAt) {
 }
 
 function simulateDaily(date, salt, packCache) {
+  simEpoch = RealDate.parse(`${date}T12:00:00Z`);
   const raid = simBrowser.raid;
   simStorage.set('raid:adventPack:v2', JSON.stringify(packCache));
   raid._loadCachedAdventPacks();

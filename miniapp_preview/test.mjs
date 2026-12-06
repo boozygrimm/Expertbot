@@ -5522,10 +5522,14 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="122"[^]*?Облик больше не путает дуги с ёлкой/i);
+  assert.match(current, /data-release="123"[^]*?Адвент теперь живёт по сезонам/i);
+  assert.match(current, /последние три дня сезона и первые четыре следующего/i);
+  assert.match(current, /без выбора сувенир не назначается/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[123], /Advent now follows the seasons/i);
+  assert.match(LOCALE_EN.UPDATES[123], /No choice means no keepsake/i);
   assert.match(LOCALE_EN.UPDATES[122], /Wardrobe no longer confuses ribbons with the tree/i);
   assert.match(LOCALE_EN.UPDATES[121], /Bot leaderboard mech names now match the game/i);
   assert.match(LOCALE_EN.UPDATES[120], /Star Contract goals are clearer/i);
@@ -5536,7 +5540,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="122"/);
+  assert.doesNotMatch(archive, /data-release="123"/);
+  assert.match(archive, /data-release="122"[^]*?Облик больше не путает дуги с ёлкой/i);
   assert.match(archive, /data-release="121"[^]*?В топе бота мехи теперь называются как в игре/i);
   assert.match(archive, /data-release="120"[^]*?В звёздном контракте теперь понятна цель/i);
   assert.match(archive, /data-release="118"[^]*?Круглый щит засиял по-новому/i);
@@ -6002,8 +6007,8 @@ test('monthly Advent automation: date-driven months, v2 month buckets, lazy pack
     const challenges = pack.starDays.map(d => d.challenge);
     assert.deepEqual(challenges, ['fast_boss', 'double_boss', 'fast_double_boss'], `${month.pack} ★ days are the agreed three`);
     assert.ok(pack.strings?.ru?.label && pack.strings?.en?.label, `${month.pack} is labelled in both languages`);
-    // The finale hands out the month's frame: the one reward a month keeps
-    // forever, worn as the season souvenir.
+    // The finale hands out the month's frame, but choosing a souvenir is a
+    // separate, explicit action during the season's transition week.
     const finale = pack.rewards[24];
     assert.equal(finale.kind, 'legendary', `${month.pack} finale is the legendary day`);
     assert.match(finale.id, /^frame_/, `${month.pack} finale is a frame`);
@@ -6018,6 +6023,32 @@ test('monthly Advent automation: date-driven months, v2 month buckets, lazy pack
       const stray = [...named].filter(id => !itemIds.includes(id));
       assert.deepEqual(stray, [], `${month.pack} ${lang} names no reward that is not in the pack`);
     }
+  }
+});
+
+test('seasonal Advent release index covers every monthly cosmetic and excludes event trails', () => {
+  const index = JSON.parse(readFileSync(new URL('./content/advent/cosmetic_catalog.json', import.meta.url), 'utf8'));
+  const manifest = JSON.parse(readFileSync(new URL('./content/advent/manifest.json', import.meta.url), 'utf8'));
+  const raid = raidBrowser({ start: false }).raid;
+  const december = raid.getAdventMonths().find(month => month.id === '2026-12');
+  const schedules = [{ id: december.id, rewards: raid.getAdventDays(december) }];
+  for (const month of manifest.months) {
+    schedules.push(JSON.parse(readFileSync(new URL(`./content/advent/${month.pack}`, import.meta.url), 'utf8')));
+  }
+  schedules.sort((a, b) => a.id.localeCompare(b.id));
+  const expected = {};
+  for (const schedule of schedules) for (const reward of schedule.rewards) {
+    if (reward.kind === 'lore' || reward.kind === 'trophy') continue;
+    const ids = Array.isArray(reward.unlocks) ? reward.unlocks : [reward.id];
+    for (const id of ids) {
+      assert.doesNotMatch(id, /^trail_/, `${schedule.id} day ${reward.day}: trails belong to separate events`);
+      if (!expected[id]) expected[id] = schedule.id;
+    }
+  }
+  assert.deepEqual(Object.entries(index).sort(), Object.entries(expected).sort(),
+    'all Advent items, including future packs, must have their first release month in the shared client/server index');
+  for (const id of Object.keys(expected)) {
+    assert.equal(raid.unlockCosmeticId(id, { sync: false }), true, `${id} must also be supported by the client cosmetic catalog`);
   }
 });
 
@@ -6042,7 +6073,7 @@ test('Advent capsules: a repeat of an owned item pays out, a story day never tur
 
 test('modular ES source tree: every module exists under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
-    'advent_cosmetics.js', 'advent_packs.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
+    'advent_cosmetics.js', 'advent_packs.js', 'advent_seasons.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
     'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
   ];
@@ -6108,7 +6139,7 @@ test('i18n release #67: LOCALE_EN covers every catalog, HTML selector, release n
   // allowlisted; anything else in fresh RU copy has twice been a typo.
   const ALLOWED_LATIN = new Set([
     'Telegram', 'Android', 'APK', 'WebView', 'Canvas', 'GPU', 'FPS', 'HUD', 'DPR', 'Mini', 'App',
-    'WebP', 'MP3', 'JS', 'CSS', 'SDK', 'iOS', 'PC', 'AI', 'FAQ', 'NFC', 'URL', 'ID',
+    'WebP', 'MP3', 'JS', 'CSS', 'SDK', 'iOS', 'PC', 'AI', 'FAQ', 'NFC', 'URL', 'ID', 'UTC',
   ]);
   const currentNote = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   for (const [, rel, rawBody] of currentNote.matchAll(/<li data-release="(\d+)">([\s\S]*?)<\/li>/g)) {

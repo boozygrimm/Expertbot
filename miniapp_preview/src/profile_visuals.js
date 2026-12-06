@@ -8,6 +8,7 @@ import { finishOrbAnimations, orbReducedMotion, syncPerfRecoveryWithMotion } fro
 import { FLOAT_EFFECTS, FLOAT_FRAME, renderFloatEffects, repair, set_FLOAT_FRAME } from './skills_flow.js';
 import { pickerOpen, showClassPicker } from './modals_garage.js';
 import { maybeShowUpdateNotice, positionGameSettings } from './init_onboarding.js';
+import { mergeAdventSouvenirs, sanitizeAdventSouvenirs } from './advent_seasons.js';
 // A local namespace, NOT authentication. The public Pages client never
 // validates an admission or sends initData to a server. Unknown Telegram
 // identities must not silently read/write the old shared browser profile.
@@ -260,17 +261,72 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
     }
     return t === undefined ? g : t;
   };
+  // A target account may still have only the flat v1 Advent save. Promote it
+  // before combining with a guest's v2 buckets; otherwise writing v2 would
+  // shadow the target's legacy progress forever.
+  const readAdventV2 = (prefix) => {
+    const current = readRaw(prefix, 'raid:advent:v2');
+    if (current) return current;
+    try {
+      const legacy = JSON.parse(readRaw(prefix, 'raid:advent:v1') || 'null');
+      if (!legacy || typeof legacy !== 'object') return null;
+      const dailyBest = legacy.dailyBest && typeof legacy.dailyBest === 'object' ? legacy.dailyBest : {};
+      const latest = Object.keys(dailyBest).sort().at(-1) || '';
+      const month = /^(\d{4}-\d{2})/.exec(latest)?.[1] || '2026-12';
+      const days = legacy.days && typeof legacy.days === 'object' ? legacy.days : {};
+      return JSON.stringify({ events: Object.keys(days).length ? { [month]: { days } } : {}, dailyBest });
+    } catch (e) { return null; }
+  };
   const mergeJsonBlob = (key) => {
-    const gRaw = readRaw(guestPrefix, key);
+    const gRaw = key === 'raid:advent:v2' ? readAdventV2(guestPrefix) : readRaw(guestPrefix, key);
     if (!gRaw) return;
-    const tRaw = readRaw(targetPrefix, key);
+    const tRaw = key === 'raid:advent:v2' ? readAdventV2(targetPrefix) : readRaw(targetPrefix, key);
     if (!tRaw) { writeRaw(targetPrefix, key, gRaw); return; }
     try {
-      const mergedRaw = JSON.stringify(mergeJsonDeep(JSON.parse(gRaw), JSON.parse(tRaw)));
+      const guest = JSON.parse(gRaw), target = JSON.parse(tRaw);
+      const merged = mergeJsonDeep(guest, target);
+      if (key === 'raid:cosmetics:v1') {
+        // Validate each source before resolving conflicts. A corrupt earlier
+        // timestamp must not displace a valid choice from the other account.
+        const unlocked = Array.isArray(merged?.unlocked) ? merged.unlocked : [];
+        merged.souvenirs = mergeAdventSouvenirs(
+          sanitizeAdventSouvenirs(target?.souvenirs, unlocked),
+          sanitizeAdventSouvenirs(guest?.souvenirs, unlocked),
+        );
+      }
+      if (key === 'raid:advent:v2') {
+        // Generic object merging makes the target win scalar conflicts; Advent
+        // progress instead has to be monotonic even when both accounts played.
+        for (const [month, bucket] of Object.entries(guest?.events || {})) {
+          for (const [day, g] of Object.entries(bucket?.days || {})) {
+            const t = target?.events?.[month]?.days?.[day];
+            if (!g || typeof g !== 'object' || !t || typeof t !== 'object') continue;
+            const claimed = Boolean(g.claimed || t.claimed);
+            const dates = [g.claimedAt, t.claimedAt].filter(n => Number.isFinite(n) && n > 0);
+            merged.events[month].days[day] = {
+              ...g, ...t,
+              bestScore: Math.max(Number(g.bestScore) || 0, Number(t.bestScore) || 0),
+              bestTurn: Math.max(Number(g.bestTurn) || 0, Number(t.bestTurn) || 0),
+              won: Boolean(g.won || t.won), completed: Boolean(g.completed || t.completed || g.won || t.won),
+              claimed, claimedAt: claimed && dates.length ? Math.min(...dates) : 0,
+              trophyClaimed: Boolean(g.trophyClaimed || t.trophyClaimed),
+            };
+          }
+        }
+        for (const [date, g] of Object.entries(guest?.dailyBest || {})) {
+          const t = target?.dailyBest?.[date];
+          if (!g || typeof g !== 'object' || !t || typeof t !== 'object') continue;
+          merged.dailyBest[date] = {
+            score: Math.max(Number(g.score) || 0, Number(t.score) || 0),
+            turn: Math.max(Number(g.turn) || 0, Number(t.turn) || 0), won: Boolean(g.won || t.won),
+          };
+        }
+      }
+      const mergedRaw = JSON.stringify(merged);
       if (mergedRaw !== tRaw) writeRaw(targetPrefix, key, mergedRaw);
     } catch (e) {}
   };
-  for (const key of ['raid:cosmetics:v1', 'raid:advent:v1', 'raid:seasonal', 'raid:beer:v1']) {
+  for (const key of ['raid:cosmetics:v1', 'raid:advent:v2', 'raid:advent:v1', 'raid:seasonal', 'raid:beer:v1']) {
     mergeJsonBlob(key);
   }
   // Story lore: union the visited-region / read-chronicle / seen-capsule sets,
