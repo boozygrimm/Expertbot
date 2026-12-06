@@ -2019,7 +2019,7 @@ export const RAID_ARROW_ART = {
 };
 export const RAID_SHIELD_ART = [
   { id: 'plank-splinter', src: 'miniapp_preview/assets/raid_shield_0.webp' },
-  { id: 'bronze-buckler', src: 'miniapp_preview/assets/raid_shield_1.webp' },
+  { id: 'steel-buckler', src: 'miniapp_preview/assets/raid_shield_1.webp' },
   { id: 'sun-tower', src: 'miniapp_preview/assets/raid_shield_2.webp' },
   { id: 'emerald-fortress', src: 'miniapp_preview/assets/raid_shield_3.webp' },
   { id: 'rune-barrier', src: 'miniapp_preview/assets/raid_shield_4.webp' },

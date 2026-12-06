@@ -2405,6 +2405,38 @@ test('magitech weapon catalogue: all six existing weapon names have distinct art
   } finally { b.dom.window.close(); }
 });
 
+test('magitech #118: selected round shield uses cache-busted art in the shop, board and HUD', async () => {
+  const b = await orbFixture();
+  try {
+    const w = b.dom.window, doc = w.document, r = b.raid;
+    showOrbFixture(b, () => ({ type: 'shield' }));
+    const offered = Object.assign(r.makeItem('shield'), { suffixIndex: 1, appearance: 170 });
+    r.state.pendingModal = 'gold'; r.state.menuCandidates = [offered, r.makeItem('helmet'), r.makeItem('armour')];
+    assert.equal(r.saveRun(), true); assert.equal(r.resumeSavedRun(), true);
+    const build = doc.querySelector('meta[name="raid-build"]').content;
+    const src = `miniapp_preview/assets/raid_shield_1.webp?v=${build}`;
+    const choice = doc.querySelector('.shop-item[data-slot="shield"] .shield-texture');
+    assert.ok(choice); assert.equal(choice.dataset.shieldArt, 'steel-buckler');
+    assert.equal(choice.getAttribute('src'), src, 'shop bypasses the old cached bronze image');
+    const images = Array.from({ length: 36 }, (_, idx) => orbAt(b, idx).querySelector('.shield-texture'));
+    assert.ok(images.every(image => image && image.dataset.shieldArt !== 'steel-buckler'), 'viewing an offer does not equip it');
+    const rng = JSON.stringify(r.state.rngSeeds), turn = r.state.turn;
+    doc.querySelector('.shop-item[data-slot="shield"]').click();
+    await until(() => !r.state.pendingModal && !r.state.resolving);
+    assert.equal(JSON.stringify(r.state.rngSeeds), rng); assert.equal(r.state.turn, turn);
+    images.forEach((image, idx) => {
+      assert.equal(orbAt(b, idx).querySelector('.shield-texture'), image, 'buying updates the existing node');
+      assert.equal(image.dataset.shieldArt, 'steel-buckler'); assert.equal(image.getAttribute('src'), src);
+    });
+    assert.equal(doc.querySelector('#hud-shield-art').getAttribute('src'), src);
+    assert.equal(r.state.equipment.find(item => item.slot === 'shield').suffixIndex, 1);
+    assert.equal(r.saveRun(), true); assert.equal(r.resumeSavedRun(), true);
+    assert.equal(orbAt(b, 0).querySelector('.shield-texture').getAttribute('src'), src, 'Continue preserves the selected appearance');
+    assert.equal(doc.querySelector('#hud-shield-art').getAttribute('src'), src);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech item motion: only coin/content has slow 3D rotation; frozen items pause, shop images stay static and keyed images survive repaint', async () => {
   const b = await orbFixture({ setup(w) { Object.defineProperty(w.navigator, 'hardwareConcurrency', { value: 8, configurable: true }); } });
   try {

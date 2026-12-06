@@ -123,6 +123,7 @@ test('raid build contains the current modular ES bundle and no unresolved templa
   const expectedJs = RAID_BUNDLED_JS
     .replaceAll('"assets/lich_phylactery.webp"', `"miniapp_preview/assets/lich_phylactery.webp?v=${buildId}"`)
     .replaceAll('"assets/raid_trophy.webp"', `"miniapp_preview/assets/raid_trophy.webp?v=${buildId}"`)
+    .replaceAll('"miniapp_preview/assets/raid_shield_1.webp"', `"miniapp_preview/assets/raid_shield_1.webp?v=${buildId}"`)
     .replaceAll('__RAID_FESTIVE_HAT__', `miniapp_preview/assets/festive/pilot_santa_hat.webp?v=${buildId}`)
     .replaceAll('__RAID_FESTIVE_GARLAND__', `miniapp_preview/assets/festive/mech_garland.webp?v=${buildId}`)
     .replaceAll('</', '<\\/');
@@ -4930,7 +4931,7 @@ test('magitech shields: five transparent shield models match shop and equipped b
   const artBlock = js.match(/export const RAID_SHIELD_ART = \[([^]*?)^\];/m)?.[1];
   assert.ok(artBlock);
   const models = [...artBlock.matchAll(/id: '([a-z-]+)', src: '([^']+)'/g)];
-  assert.deepEqual(models.map(match => match[1]), ['plank-splinter', 'bronze-buckler', 'sun-tower', 'emerald-fortress', 'rune-barrier']);
+  assert.deepEqual(models.map(match => match[1]), ['plank-splinter', 'steel-buckler', 'sun-tower', 'emerald-fortress', 'rune-barrier']);
   assert.equal(models.length, 5);
   const context = { ITEM_NAMES: { shield: ['a', 'b', 'c', 'd', 'e'] }, RAID_SHIELD_ART: models.map(match => ({ id: match[1], src: match[2] })), S: { equipment: [{ slot: 'shield', suffixIndex: 0, appearance: 160 }] } };
   const visualSource = js.match(/^export function raidShieldVisual\([^]*?^}/m)?.[0]?.replace(/^export /, '');
@@ -5492,16 +5493,18 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="117"/);
-  assert.match(current, /Анимации снова возвращаются сами/);
-  assert.match(current, /проверит плавность в бою/);
+  assert.match(current, /data-release="118"/);
+  assert.match(current, /Круглый щит засиял по-новому/);
+  assert.match(current, /на поле, в панели боя и в магазине/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
+  assert.match(LOCALE_EN.UPDATES[118], /round shield has a fresh look/i);
   assert.match(LOCALE_EN.UPDATES[117], /animations can return on their own/i);
   assert.match(LOCALE_EN.UPDATES[116], /each pilot now has a festive portrait/i);
   assert.match(LOCALE_EN.UPDATES[115], /festive gear now drops onto the board/i);
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="117"[^]*?проверит плавность в бою/i);
   assert.match(archive, /data-release="116"[^]*?лица остались прежними/i);
   assert.match(archive, /data-release="115"[^]*?без хода врагов/i);
   assert.match(archive, /data-release="114"[^]*?облегчённый режим/i);

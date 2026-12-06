@@ -227,7 +227,11 @@ def main():
     html = html.replace('__RAID_SHOPOPEN__', _asset_url(SHOP_OPEN_SFX, build_id))
     html = html.replace('__RAID_LEVELUP__', _asset_url(LEVEL_UP_SFX, build_id))
     html = html.replace('__RAID_UPGRADE__', _asset_url(UPGRADE_SFX, build_id))
-    for src_rel, asset_rel in (('assets/lich_phylactery.webp', PHYLACTERY_ART), ('assets/raid_trophy.webp', TROPHY_ART)):
+    # The round shield was replaced in-place; include the build fingerprint so
+    # browser/WebView caches cannot keep showing its previous bronze artwork.
+    for src_rel, asset_rel in (('assets/lich_phylactery.webp', PHYLACTERY_ART),
+                               ('assets/raid_trophy.webp', TROPHY_ART),
+                               ('miniapp_preview/assets/raid_shield_1.webp', SHIELD_ASSETS[1])):
         asset_url = _asset_url(asset_rel, build_id)
         replaced = js.replace(f"'{src_rel}'", f"'{asset_url}'").replace(f'"{src_rel}"', f'"{asset_url}"')
         if replaced == js:
