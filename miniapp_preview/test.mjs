@@ -5491,9 +5491,11 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="112"/);
-  assert.match(current, /Облик стал удобнее, а рамка переехала на панель боя/);
+  assert.match(current, /data-release="113"/);
+  assert.match(current, /Стрела на доске нарисована заново/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="112"/);
+  assert.match(archive, /Облик стал удобнее, а рамка переехала на панель боя/);
   assert.match(archive, /data-release="111"/);
   assert.match(archive, /Рамка больше не мешает играть/);
   assert.match(archive, /data-release="110"/);
@@ -5528,6 +5530,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(archive, /Общий и Дневной Топ без Telegram/);
   assert.match(archive, /Компактные Настройки, живая Рация/);
   assert.match(archive, /Переключатель «Сочные тайлы»/);
+  // #87 copy was rewritten: it must now name the arrow the switch also enlarges.
+  assert.match(archive, /<b>щит, аптечку, меч и стрелу<\/b> заметно крупнее/);
   assert.match(archive, /Зимняя музыкальная тема в Адвенте/);
   assert.match(archive, /Компактная плашка обновления на Android/);
   assert.match(archive, /Зимний Адвент, Контракт дня и Облик/);
@@ -6351,6 +6355,12 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const toggles = html.match(/data-raid-vivid-toggle/g) || [];
   assert.equal(toggles.length, 3, 'vivid tiles switch present in Garage, Cheatsheet, and Pause menu');
+  // #87 copy must name every tile the switch actually enlarges, arrows included.
+  for (const label of [...html.matchAll(/Сочные тайлы<small>([^<]+)<\/small>/g)].map(m => m[1])) {
+    assert.match(label, /щит, аптечка, меч и стрела/);
+  }
+  assert.match(html, /aria-label="Сочные тайлы: крупнее и ярче щит, аптечка, меч и стрела"/);
+  assert.match(html, /<p><b>Сочные тайлы<\/b> — крупнее и ярче щит, аптечка, меч и стрела/);
   const vividBlock = css.slice(css.indexOf('#87: Vivid tiles mode'));
   assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="shield"]'));
   assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="potion"]'));
@@ -6373,6 +6383,12 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.match(mh, /if \(window\.RaidAndroid && introMusicBlobPromise && !introMusicBlobUrl && track\.paused && track\.currentTime === 0\)/, 'Android waits for local blob fetch before starting playback to avoid 30s HTTP 206 stalls');
   assert.match(mh, /if \(resumeAt <= 1 && \(autoplay \|\| introMusicWanted\)/, 'applyIntroMusicBlobSrc never restarts at 0:00 when resuming past 1s');
   assert.ok(LOCALE_EN.UPDATES[87], 'release #87 translated in EN');
+  // A release added to the RU archive must be translated, or EN players see nothing.
+  const latestRelease = Math.max(...[...html.matchAll(/data-release="(\d+)"/g)].map(m => Number(m[1])));
+  assert.equal(latestRelease, 113);
+  for (const release of new Set([...html.matchAll(/data-release="(\d+)"/g)].map(m => Number(m[1])))) {
+    assert.ok(LOCALE_EN.UPDATES[release], 'release #' + release + ' translated in EN');
+  }
 });
 
 test('live finger/cursor trail engine & trail cosmetic slot (#98): 3 synced toggles, 6 event-ready styles, zero reflow/shadowBlur', async () => {

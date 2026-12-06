@@ -102,7 +102,7 @@ export const LOCALE_EN = {
     '#picker-display-fieldset legend': { text: 'Display · this profile only' },
     '#picker-display-fieldset .settings-row:nth-of-type(1) span': { html: 'Orbs<small>Glass shell</small>' },
     '#picker-display-fieldset .settings-row:nth-of-type(2) span': { text: 'Animations' },
-    '#picker-display-fieldset .settings-row:nth-of-type(3) span': { html: 'Vivid tiles<small>Brighter shield, potion &amp; sword</small>' },
+    '#picker-display-fieldset .settings-row:nth-of-type(3) span': { html: 'Vivid tiles<small>Bigger, brighter shield, potion, sword &amp; arrow</small>' },
     '#picker-display-fieldset .settings-row:nth-of-type(4) span': { html: 'Finger trail<small>Blade glow &amp; sparks in combat</small>' },
     '#picker-visual-panel .haptics-preference legend': { text: 'Combat haptics' },
     '#picker-visual-panel .haptics-title': { text: 'Haptics' },
@@ -112,7 +112,7 @@ export const LOCALE_EN = {
     '#picker-visual-panel .lang-segments': { aria: 'App language' },
     '#picker-visual-help > p:nth-of-type(1)': { html: '<b>Helper</b> stays quiet while dragging chains — gently tapping for skill ready, special/boss spawns, trophies, and danger.' },
     '#picker-visual-help > p:nth-of-type(2)': { text: 'With Orbs off, icons, numbers, and badges remain clear. With Animations off, turn pacing stays identical.' },
-    '#picker-visual-help > p:nth-of-type(3)': { html: '<b>Vivid tiles</b> — brighter shield, potion &amp; sword. Display settings apply to this profile only.' },
+    '#picker-visual-help > p:nth-of-type(3)': { html: '<b>Vivid tiles</b> — bigger, brighter shield, potion, sword &amp; arrow. Display settings apply to this profile only.' },
     '.picker-foot': { text: 'The Adventurer mech is ready right away; others unlock via trophies. Open beta — all progress, achievements, and records sync to the cloud.' },
 
     // Region & Mode screen
@@ -191,7 +191,7 @@ export const LOCALE_EN = {
     '#game-visual legend': { text: 'Display & motion' },
     '#game-visual .settings-row:nth-of-type(1) span': { html: 'Orbs<small>Glass shell</small>' },
     '#game-visual .settings-row:nth-of-type(2) span': { text: 'Animations' },
-    '#game-visual .settings-row:nth-of-type(3) span': { html: 'Vivid tiles<small>Brighter shield, potion &amp; sword</small>' },
+    '#game-visual .settings-row:nth-of-type(3) span': { html: 'Vivid tiles<small>Bigger, brighter shield, potion, sword &amp; arrow</small>' },
     '#game-visual .settings-row:nth-of-type(4) span': { html: 'Finger trail<small>Blade glow &amp; sparks in combat</small>' },
     '.cheatsheet-settings-details > .settings-row:nth-of-type(1) span': { text: 'Sound effects' },
     '#sound-on': { aria: 'Sound effects' },
@@ -221,7 +221,7 @@ export const LOCALE_EN = {
     '#menu-visual .menu-switch-tile:nth-of-type(6) span': { text: 'Finger trail' },
     '#menu-visual input[data-raid-visual="shells"]': { aria: 'Orbs: glass shell' },
     '#menu-visual input[data-raid-visual="animations"]': { aria: 'Animations' },
-    '#menu-visual input[data-raid-vivid-toggle]': { aria: 'Vivid tiles: brighter shield, potion and sword' },
+    '#menu-visual input[data-raid-vivid-toggle]': { aria: 'Vivid tiles: bigger, brighter shield, potion, sword and arrow' },
     '#menu-visual input[data-raid-trail-toggle]': { aria: 'Finger trail: glow and sparks while chaining tiles' },
     '#menu-sound-on': { aria: 'Sound effects' },
     '#menu-music-on': { aria: 'Battle music' },
@@ -803,6 +803,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    113: "<b>The board arrow is painted anew!</b> The arrow tile was the last combat tile drawn as a flat scheme instead of art — it now gets the same painted steel as the sword: a broad forged head, fletching and brass collars. It still follows its tile's element, sways gently, and the sheen sweeps along its own silhouette.",
     112: "<b>The Wardrobe is tidier and the frame moved to the battle panel!</b> The wardrobe is now three tabs — Frames, Arc & trail, Badges — and the snow and music settings always sit right under them, so there is no long column to scroll. In battle the frame now wraps the whole bottom panel with the mech and the bars and glows softly, while the mech itself stays exactly the size it has without a frame. The arena frame and the battle-panel frame are picked separately, and each one shows its name plus what to do when it is still locked. The Garage no longer offers frames: mech cards stay in their own gold border, because the large artwork does not fit a small tile.",
     111: "<b>The frame no longer gets in the way!</b> On the battle screen the frame no longer sits on top of the tiles: the gem edge now has its own band around the perimeter and the field starts right after it. Tiles are 8% smaller, but none of them is covered, so they are easier to hit. Bonus: the weekly beer frame and an Advent frame can be worn at the same time, and the 🍺 badge is no longer clipped by the portrait corner.",
     110: "<b>The frames are painted anew!</b> Instead of a thin coloured outline you get real hand-painted art: bronze with pine cones and needles, a polar crystal frame, a sunlit crown and an icy frame set with gems. They frame the arena, the mech cards in the Garage and the pilot portrait in battle, and in the Garage a frame gets a full tile of artwork. The weekly Beer Challenge top-3 frame is painted too — hops, barley and frothy mugs.",
@@ -828,7 +829,7 @@ export const LOCALE_EN = {
     90: '<b>Fixed Advent gift claim freeze &amp; made Daily Contract shared seeds truly deterministic!</b> Tapping <b>"Claim Day Gift"</b> in Winter Advent is now instant and lag-free: Garage snowfall pauses while Advent is open and runs on a lightweight zero-reflow loop. In the <b>Daily Contract</b>, special enemies now spawn in the exact same order on a given seed regardless of earlier moves, and <b>Restart</b> from the pause menu restarts the current Daily Contract with the same seed instead of dropping back into a random run.',
     89: '<b>Telegram-free Global &amp; Daily Leaderboards, custom callsign, cloud saves &amp; profile reset!</b> Android players now join both the Global and Daily Leaderboards automatically — no Telegram login or nagging prompts. Your callsign is highlighted in bold gold in the rankings, and you can change it anytime via the <b>✏️ Callsign</b> button in the Leaderboard or Settings. Settings also gains <b>☁️ Connect Cloud Saves</b> (with a <b>?</b> popup explaining Telegram backup) and <b>🗑 Delete Profile</b> to start fresh.',
     88: '<b>Compact Settings popup, 100+ auto-rotating Garage Comms lines, Christmas soundtrack &amp; 60 FPS polish!</b> Garage Settings is now a clean centered popup with backdrop tap-to-close and a <b>?</b> help toggle for descriptions. Removed the manual radio cycle button and expanded <b>Garage Comms</b> to <b>101 witty lines</b> from the Old Man and all unlocked pilots that rotate automatically. Added the new Christmas theme to Advent, fixed Android music stuttering/restarting around ~30s, restored floating mech animations in the Garage, and baked Vivid Tiles colors directly into sprites for locked 60 FPS tile drops.',
-    87: '<b>"Vivid tiles" toggle!</b> Based on your feedback, made the <b>shield, potion, and sword</b> tiles noticeably larger, brighter, and crisper on clean glass (matching the golden coins) — with warm steel luster on blades and zero FPS loss on Android. Enabled by default; switch back to the classic style anytime in Garage Settings, Pause menu, or Cheatsheet.',
+    87: '<b>"Vivid tiles" toggle!</b> Based on your feedback, made the <b>shield, potion, sword and arrow</b> tiles noticeably larger, brighter, and crisper on clean glass (matching the golden coins) — with warm steel luster on blades and zero FPS loss on Android. Enabled by default; switch back to the classic style anytime in Garage Settings, Pause menu, or Cheatsheet.',
     86: '<b>Winter soundtrack toggle in Advent!</b> Added a <b>🎵 Winter music</b> button right inside the <b>❄️ Advent</b> window (and Wardrobe) — switches the festive <code>Christmas_theme.mp3</code> track on as your main soundtrack in both Garage and combat, and toggles back in one tap.',
     85: '<b>Compact bottom-left update tile on Android!</b> Moved the game update prompt into a tidy floating square tile in the bottom-left corner of the Garage above all controls — it no longer hides behind top buttons or shifts the layout.',
     84: '<b>Winter Advent, Daily Contract &amp; Cosmetics Wardrobe!</b> Tap the new <b>❄️ Advent</b> button in the Garage: every day brings a shared-seed <b>Daily Contract</b> in Sprint format (100 turns, same mech &amp; plane for everyone — even if locked!) with its own <b>Daily Leaderboard</b>. Reach turn 50 to unlock that day\'s gift (or clear all 100 turns for a gold ★): 25 rewards include toggleable <b>Garage Snowfall</b> (Day 1!), <b>6 chain energy ribbon skins</b>, <b>4 HUD/Garage frames</b>, <b>leaderboard badges &amp; callsigns</b>, <b>3 stasis capsules</b>, and festive Old Man stories. Missed days can be replayed via their seed.',
