@@ -5492,15 +5492,17 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="116"/);
-  assert.match(current, /Пилоты примерили шапочки заново/);
-  assert.match(current, /лица остались прежними/);
+  assert.match(current, /data-release="117"/);
+  assert.match(current, /Анимации снова возвращаются сами/);
+  assert.match(current, /проверит плавность в бою/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
+  assert.match(LOCALE_EN.UPDATES[117], /animations can return on their own/i);
   assert.match(LOCALE_EN.UPDATES[116], /each pilot now has a festive portrait/i);
   assert.match(LOCALE_EN.UPDATES[115], /festive gear now drops onto the board/i);
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="116"[^]*?лица остались прежними/i);
   assert.match(archive, /data-release="115"[^]*?без хода врагов/i);
   assert.match(archive, /data-release="114"[^]*?облегчённый режим/i);
   assert.match(archive, /data-release="113"[^]*?стрела остаётся неподвижной/i);
@@ -6530,7 +6532,7 @@ test('budget mobile GPU lite perf profile (Honor X7b / Adreno 610 & mobile WebVi
   const m = js.match(/const LOW_END_GPU_RE = (\/[\s\S]*?\/i);/);
   assert.ok(m, 'LOW_END_GPU_RE is defined in board_combat.js');
   const gpuRe = eval(m[1]);
-  for (const weak of ['Adreno (TM) 610', 'Adreno (TM) 506', 'Mali-G57 MC2', 'Mali-G52', 'PowerVR GE8320', 'SwiftShader']) {
+  for (const weak of ['Adreno (TM) 610', 'Adreno (TM) 506', 'Mali-T760', 'Mali-G57 MC2', 'Mali-G52', 'PowerVR GE8320', 'SwiftShader']) {
     assert.ok(gpuRe.test(weak), `detects budget/software GPU: ${weak}`);
   }
   for (const fast of ['Adreno (TM) 740', 'Adreno (TM) 750', 'Apple GPU', 'Mali-G710', 'ANGLE (NVIDIA GeForce RTX 4080)']) {

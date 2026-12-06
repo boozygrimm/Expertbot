@@ -4511,9 +4511,30 @@ test('magitech mobile motion: a real coin chain pauses surviving item loops duri
 
 // Drive the actual built startup/FX paths with controlled frames rather than
 // inferring phone performance from the speed of the test runner.
-function mobilePerfHarness(w, { cores = 8, memory = 8, renderer = '', legacy = false, cached = false, canvas = false } = {}) {
-  let now = 100, nextFrame = 1, hidden = false;
-  const frames = new Map(), transforms = [];
+function mobilePerfHarness(w, { cores = 8, memory = 8, renderer = '', legacy = false, cached = false, canvas = false, clock = false } = {}) {
+  let now = 100, nextFrame = 1, nextTimer = 1, hidden = false;
+  const frames = new Map(), timers = new Map(), transforms = [];
+  if (clock) {
+    w.setTimeout = (fn, delay = 0, ...args) => {
+      const id = nextTimer++;
+      timers.set(id, { at: now + Math.max(0, Number(delay) || 0), fn: () => fn(...args) });
+      return id;
+    };
+    w.clearTimeout = id => timers.delete(id);
+  }
+  function advance(ms) {
+    const end = now + ms;
+    if (clock) {
+      for (let n = 0; n < 10000; n++) {
+        const due = [...timers].filter(([, timer]) => timer.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0]);
+        if (!due.length) { now = end; return; }
+        const [id, timer] = due[0];
+        timers.delete(id); now = timer.at; timer.fn();
+      }
+      throw new Error('Mobile performance timer loop did not settle');
+    }
+    now = end;
+  }
   Object.defineProperty(w.navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/132.0 Mobile Safari/537.36', configurable: true });
   Object.defineProperty(w.navigator, 'hardwareConcurrency', { value: cores, configurable: true });
   Object.defineProperty(w.navigator, 'deviceMemory', { value: memory, configurable: true });
@@ -4546,16 +4567,39 @@ function mobilePerfHarness(w, { cores = 8, memory = 8, renderer = '', legacy = f
   w.__mobilePerf = {
     run(count, dt) {
       for (let i = 0; i < count; i++) {
-        now += dt;
+        advance(dt);
         for (const id of [...frames.keys()]) {
           const cb = frames.get(id);
           if (cb) { frames.delete(id); cb(now); }
         }
       }
     },
+    advance,
+    input() { w.document.dispatchEvent(new w.Event('pointerdown', { bubbles: true })); },
     visibility(value) { hidden = value; w.document.dispatchEvent(new w.Event('visibilitychange')); },
+    get frameCount() { return frames.size; },
     transforms,
   };
+}
+
+// Run the generated page with a real board, CSS, settings and Android/Telegram
+// hooks; only time, frame delivery, GPU reporting and canvas are simulated.
+async function mobileRecoveryFixture({ host = 'Android APK', ...options } = {}) {
+  const b = await openMagitech({ start: false, setup(w) {
+    if (host === 'Android APK') w.RaidAndroid = {};
+    else w.Telegram = { WebApp: { platform: 'android' } };
+    orbAnimationHarness(w);
+    mobilePerfHarness(w, { clock: true, ...options });
+  } });
+  const w = b.dom.window, doc = w.document;
+  doc.querySelector('.picker-card-btn:not(.locked)').click();
+  b.raid.newGame(2718);
+  doc.querySelector('#guide-close')?.click();
+  showOrbFixture(b, i => ({ type: ['sword', 'shield', 'coin', 'potion'][i % 4] }));
+  w.dispatchEvent(new w.Event('resize')); // End any decorative entry animations.
+  assert.equal(doc.querySelector('#class-picker').classList.contains('show'), false);
+  assert.ok(doc.querySelector('#board .weapon-art'));
+  return b;
 }
 
 for (const host of ['Android APK', 'mobile WebView']) test(`magitech mobile motion: ${host} ignores legacy lite and startup spikes`, async () => {
@@ -4613,6 +4657,285 @@ test('magitech mobile motion: weak hardware, cached lite and sustained frames st
     frames.run(40, 40);
     assert.equal(root.dataset.raidPerf, 'lite', 'sustained slow mobile frames still enable the fallback');
     assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), '1');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech mobile recovery: sustained startup slowdown retries, verifies full animation, and resizes a live canvas', async () => {
+  const b = await mobileRecoveryFixture({ canvas: true });
+  try {
+    const w = b.dom.window, doc = w.document, root = doc.documentElement, h = w.__mobilePerf, raid = b.raid;
+    const sword = doc.querySelector('#board .weapon-art'), before = orbGameplay(b);
+    h.run(65, 16); h.run(40, 40);
+    assert.equal(root.dataset.raidPerf, 'lite', 'the real startup detector switches to the fallback');
+    assert.match(w.getComputedStyle(sword).animation, /^none/);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), '1');
+    h.advance(31000);
+    assert.equal(root.dataset.raidIdle, '1', 'the normal 12-second idle pause still applies');
+    h.input();
+    assert.equal(root.dataset.raidIdle, undefined);
+    const rect = { left: 0, top: 0, width: 200, height: 200 };
+    assert.equal(raid.pushCursorTrailPoint(20, 20, rect, { burst: true }), true);
+    const fx = raid.getBoardFxState();
+    assert.equal(fx.dpr, 1); assert.equal(fx.canvas.width, 200);
+    h.run(180, 16);
+    assert.equal(root.dataset.raidPerf, 'lite', 'a short period of good frames cannot restore immediately');
+    raid.pushCursorTrailPoint(25, 20, rect, { burst: true });
+    h.run(12, 16);
+    assert.equal(root.dataset.raidPerf, undefined, 'a stable lite probe starts the normal-profile trial');
+    assert.match(w.getComputedStyle(sword).animation, /weapon-idle-sway/);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), '1', 'the cached fallback stays until the full trial succeeds');
+    assert.equal(fx.dpr, 1.5); assert.equal(fx.canvas.width, 300, 'the existing canvas upgrades immediately');
+    assert.ok(fx.raf, 'the canvas is drawing when the profile changes');
+    h.run(320, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), null, 'only a stable normal profile clears the cached fallback');
+    assert.ok(h.transforms.length && h.transforms.every(args => args[0] > 0 && args[3] > 0));
+    assert.equal(orbGameplay(b), before, 'performance recovery changes presentation, not game state');
+    h.advance(4100);
+    assert.equal(root.dataset.raidIdle, '1');
+    assert.equal(w.getComputedStyle(sword).animationPlayState, 'paused');
+    h.input();
+    assert.equal(root.dataset.raidIdle, undefined);
+    assert.notEqual(w.getComputedStyle(sword).animationPlayState, 'paused');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+for (const host of ['Android APK', 'mobile WebView']) test(`magitech mobile recovery: ${host} rechecks an existing v2 session flag on the battle board`, async () => {
+  const b = await mobileRecoveryFixture({ host, cached: true });
+  try {
+    const w = b.dom.window, h = w.__mobilePerf, root = w.document.documentElement;
+    assert.equal(root.dataset.raidPerf, 'lite');
+    h.advance(31000); h.input();
+    h.run(192, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), '1', 'an interrupted trial will start safely in lite');
+    h.run(320, 16);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), null);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech mobile recovery: cached flag does not mask weak CPU, memory or GPU', async () => {
+  for (const options of [{ cores: 4, cached: true }, { memory: 3, cached: true }, { renderer: 'Adreno (TM) 610', cached: true }, { renderer: 'Mali-T760', cached: true }]) {
+    const b = await mobileRecoveryFixture(options);
+    try {
+      const w = b.dom.window, h = w.__mobilePerf, root = w.document.documentElement;
+      h.advance(31000); h.input(); h.run(700, 16);
+      assert.equal(root.dataset.raidPerf, 'lite', `known weak hardware keeps its protective profile: ${JSON.stringify(options)}`);
+      assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), '1');
+      assert.match(w.getComputedStyle(w.document.querySelector('#board .weapon-art')).animation, /^none/);
+      assert.deepEqual(b.errors, []);
+    } finally { b.dom.window.close(); }
+  }
+});
+
+test('magitech mobile recovery: the Garage alone cannot prove the battle load is fast', async () => {
+  const b = await openMagitech({ start: false, setup(w) { w.RaidAndroid = {}; mobilePerfHarness(w, { cached: true, clock: true }); } });
+  try {
+    const w = b.dom.window, h = w.__mobilePerf, root = w.document.documentElement;
+    h.advance(31000); h.input(); h.run(300, 16);
+    assert.equal(root.dataset.raidPerf, 'lite', 'no trial against an empty board under the Garage');
+    w.document.querySelector('.picker-card-btn:not(.locked)').click(); b.raid.newGame(2718);
+    w.document.querySelector('#guide-close')?.click(); w.dispatchEvent(new w.Event('resize'));
+    h.input(); h.run(192, 16);
+    assert.equal(root.dataset.raidPerf, undefined, 'normal trial begins after the real board becomes active');
+    h.run(320, 16);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), null);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech mobile recovery: slow frames and a failed trial back off instead of flapping', async () => {
+  const b = await mobileRecoveryFixture({ cached: true, canvas: true });
+  try {
+    const w = b.dom.window, h = w.__mobilePerf, root = w.document.documentElement, raid = b.raid;
+    h.advance(31000); h.input();
+    // Most frames by count are fast, but most time is spent in a few stalls.
+    h.run(70, 16); h.run(3, 800);
+    assert.equal(root.dataset.raidPerf, 'lite', 'a low slow-frame count alone cannot hide long stalls');
+    h.advance(31000); h.input(); h.run(200, 16);
+    assert.equal(root.dataset.raidPerf, 'lite', 'the first failed check waits 60 seconds, not 30');
+    h.advance(31000); h.input();
+    const rect = { left: 0, top: 0, width: 200, height: 200 };
+    raid.pushCursorTrailPoint(20, 20, rect, { burst: true }); h.run(192, 16);
+    const fx = raid.getBoardFxState();
+    assert.equal(root.dataset.raidPerf, undefined); assert.equal(fx.dpr, 1.5);
+    assert.equal(fx.raf, 0, 'trial monitor is tested without an active Canvas loop');
+    h.run(13, 40);
+    assert.equal(root.dataset.raidPerf, 'lite', 'sustained jank during the full trial restores lite');
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), '1');
+    assert.equal(fx.dpr, 1); assert.equal(fx.canvas.width, 200, 'rollback resizes the existing canvas');
+    h.advance(61000); h.input(); h.run(200, 16);
+    assert.equal(root.dataset.raidPerf, 'lite', 'a failed trial now waits 120 seconds');
+    h.advance(61000); h.input(); h.run(192, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    h.run(320, 16);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), null);
+    assert.ok(h.transforms.every(args => args[0] > 0 && args[3] > 0));
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech mobile recovery: repeated failures cap their retry delay at five minutes', async () => {
+  const b = await mobileRecoveryFixture({ cached: true });
+  try {
+    const w = b.dom.window, h = w.__mobilePerf, root = w.document.documentElement;
+    h.advance(31000); h.input();
+    for (const wait of [61000, 121000, 241000, 301000]) {
+      h.run(80, 40); // A full slow lite window doubles the next wait.
+      assert.equal(root.dataset.raidPerf, 'lite');
+      h.advance(wait); h.input();
+    }
+    h.run(80, 40); // Failure after reaching the five-minute cap.
+    h.advance(250000); h.input(); h.run(200, 16);
+    assert.equal(root.dataset.raidPerf, 'lite', 'the retry does not fire before the capped delay');
+    h.advance(51000); h.input(); h.run(192, 16); h.run(320, 16);
+    assert.equal(root.dataset.raidPerf, undefined, 'the next retry is not pushed beyond five minutes');
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), null);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech mobile recovery: tile drops do not count as ordinary animated board time', async () => {
+  const b = await mobileRecoveryFixture({ cached: true });
+  try {
+    const w = b.dom.window, h = w.__mobilePerf, root = w.document.documentElement;
+    const board = w.document.querySelector('#board'), sword = board.querySelector('.weapon-art');
+    h.advance(31000); h.input();
+    board.classList.add('board-animating');
+    assert.equal(w.getComputedStyle(sword).animationPlayState, 'paused');
+    h.run(400, 16);
+    assert.equal(root.dataset.raidPerf, 'lite', 'paused decorative loops do not prove the lite profile is stable');
+    board.classList.remove('board-animating'); h.run(192, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    h.input(); board.classList.add('board-animating'); h.run(200, 16);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), '1', 'paused loops cannot complete the full-profile trial');
+    board.classList.remove('board-animating'); h.run(320, 16);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), null);
+    assert.notEqual(w.getComputedStyle(sword).animationPlayState, 'paused');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech mobile recovery: a long frame gap cannot certify an interrupted trial', async () => {
+  const b = await mobileRecoveryFixture({ cached: true });
+  try {
+    const w = b.dom.window, h = w.__mobilePerf, root = w.document.documentElement;
+    h.advance(31000); h.input(); h.run(192, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    h.run(1, 950);
+    assert.equal(root.dataset.raidPerf, 'lite');
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), '1');
+    h.advance(31000); h.input(); h.run(192, 16); h.run(320, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), null);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech mobile recovery: visibility, Android resume and idle invalidate an unfinished trial', async () => {
+  const b = await mobileRecoveryFixture({ cached: true });
+  try {
+    const w = b.dom.window, h = w.__mobilePerf, root = w.document.documentElement;
+    const sword = w.document.querySelector('#board .weapon-art');
+    h.advance(31000); h.input(); h.run(192, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    h.visibility(true);
+    assert.equal(root.dataset.raidPerf, 'lite', 'backgrounding rolls back an unproven trial immediately');
+    assert.equal(root.dataset.raidIdle, '1');
+    h.advance(120000); h.run(100, 16);
+    assert.equal(root.dataset.raidPerf, 'lite');
+    h.visibility(false);
+    assert.equal(root.dataset.raidIdle, undefined);
+    h.run(90, 16);
+    assert.equal(root.dataset.raidPerf, 'lite', 'partial samples from before the background are discarded');
+    h.visibility(true); h.visibility(false); h.run(192, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    assert.equal(typeof w.__RAID_ANDROID_APP_RESUMED__, 'function');
+    w.__RAID_ANDROID_APP_RESUMED__(); // Native WebView resume, without visibilitychange.
+    assert.equal(root.dataset.raidPerf, 'lite', 'resume without a visibility event also invalidates the trial');
+    h.run(192, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    h.advance(12000);
+    assert.equal(root.dataset.raidIdle, '1');
+    assert.equal(root.dataset.raidPerf, 'lite', 'idle cannot leave a trial running');
+    assert.match(w.getComputedStyle(sword).animation, /^none/);
+    h.input(); h.run(192, 16); h.run(320, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), null);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech mobile recovery: manual and OS reduced motion cancel trials and always win', async () => {
+  const b = await mobileRecoveryFixture({ cached: true });
+  try {
+    const w = b.dom.window, h = w.__mobilePerf, root = w.document.documentElement;
+    const sword = w.document.querySelector('#board .weapon-art');
+    h.advance(31000); h.input(); h.run(192, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    visualToggle(b, 'animations', false);
+    assert.equal(root.dataset.raidMotion, 'off');
+    assert.equal(root.dataset.raidPerf, 'lite', 'turning motion off aborts the trial');
+    assert.match(w.getComputedStyle(sword).animation, /^none/);
+    h.advance(40000); h.input(); h.run(300, 16);
+    assert.equal(root.dataset.raidPerf, 'lite');
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), '1');
+    visualToggle(b, 'animations', true); h.input(); h.run(192, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    w.__orbTest.reduce(true);
+    assert.equal(root.dataset.raidMotion, 'off');
+    assert.equal(root.dataset.raidPerf, 'lite', 'OS reduced motion also aborts the trial');
+    assert.equal(w.document.querySelector('#menu-visual [data-raid-visual="animations"]').checked, true);
+    h.advance(40000); h.input(); h.run(300, 16);
+    assert.equal(root.dataset.raidPerf, 'lite');
+    w.__orbTest.reduce(false); h.input(); h.run(192, 16); h.run(320, 16);
+    assert.equal(root.dataset.raidPerf, undefined); assert.equal(root.dataset.raidMotion, 'on');
+    assert.match(w.getComputedStyle(sword).animation, /weapon-idle-sway/);
+    visualToggle(b, 'animations', false);
+    assert.equal(root.dataset.raidMotion, 'off'); assert.match(w.getComputedStyle(sword).animation, /^none/);
+    visualToggle(b, 'animations', true);
+    assert.equal(root.dataset.raidMotion, 'on'); assert.match(w.getComputedStyle(sword).animation, /weapon-idle-sway/);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech mobile recovery: FX downgrade can recover, and a quick relapse waits longer', async () => {
+  const b = await mobileRecoveryFixture({ canvas: true });
+  try {
+    const w = b.dom.window, h = w.__mobilePerf, root = w.document.documentElement, raid = b.raid;
+    h.run(140, 16); // Finish the initial mobile probe normally.
+    const rect = { left: 0, top: 0, width: 200, height: 200 };
+    for (let i = 0; i < 16 && !root.dataset.raidPerf; i++) {
+      if (i % 4 === 0) raid.pushCursorTrailPoint(20 + i, 20, rect, { burst: true });
+      h.run(1, 40);
+    }
+    assert.equal(root.dataset.raidPerf, 'lite', 'the active FX path caused the downgrade');
+    h.advance(31000); h.input(); h.run(192, 16); h.run(320, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), null);
+    for (let i = 0; i < 16 && !root.dataset.raidPerf; i++) {
+      if (i % 4 === 0) raid.pushCursorTrailPoint(30 + i, 20, rect, { burst: true });
+      h.run(1, 40);
+    }
+    assert.equal(root.dataset.raidPerf, 'lite', 'a new slow effect still protects the device');
+    h.advance(31000); h.input(); h.run(200, 16);
+    assert.equal(root.dataset.raidPerf, 'lite', 'an immediate relapse doubles the cool-down');
+    h.advance(31000); h.input(); h.run(192, 16); h.run(320, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), null);
+    h.advance(121000); h.input(); // A healthy profile for two minutes resets the backoff.
+    for (let i = 0; i < 16 && !root.dataset.raidPerf; i++) {
+      if (i % 4 === 0) raid.pushCursorTrailPoint(40 + i, 20, rect, { burst: true });
+      h.run(1, 40);
+    }
+    assert.equal(root.dataset.raidPerf, 'lite');
+    h.advance(31000); h.input(); h.run(192, 16);
+    assert.equal(root.dataset.raidPerf, undefined, 'after a long healthy period the initial 30-second wait is restored');
+    h.run(320, 16);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), null);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
