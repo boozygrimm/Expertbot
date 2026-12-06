@@ -210,6 +210,16 @@ async def deliver_owner_news_trial():
         logging.warning('Не удалось передать пробный сюжет: %s', type(exc).__name__)
 
 
+async def update_raid_leaderboard():
+    """Keep all six RAID categories current even when nobody opens the top."""
+    try:
+        from database import db
+        from raid_leaderboard_rivals import ensure_all_categories
+        await ensure_all_categories(db)
+    except Exception:
+        logging.exception('Не удалось обновить общий рейтинг RAID')
+
+
 async def stop_scheduler(scheduler: AsyncIOScheduler, timeout: float = 5.0) -> None:
     """Остановить планировщик по-настоящему, а не «поставить в очередь».
 
@@ -236,6 +246,8 @@ async def stop_scheduler(scheduler: AsyncIOScheduler, timeout: float = 5.0) -> N
 def create_scheduler() -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler()
     scheduler.add_job(check_cron_time, "cron", minute="*")
+    scheduler.add_job(update_raid_leaderboard, 'interval', minutes=15, max_instances=1,
+                      coalesce=True, next_run_time=get_msk_now())
     # Each stage is opt-in; no news publication or group forwarding is added.
     scheduler.add_job(deliver_owner_news_trial, 'interval', minutes=1, max_instances=1, coalesce=True)
     # Jobs stay registered so the owner can switch collection on without a restart.

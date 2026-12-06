@@ -5493,10 +5493,11 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="118"/);
-  assert.match(current, /Круглый щит засиял по-новому/);
-  assert.match(current, /на поле, в панели боя и в магазине/);
+  assert.match(current, /data-release="119"/);
+  assert.match(current, /Новые результаты появляются в течение дня/);
+  assert.match(current, /том же сиде и мехе/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
+  assert.match(LOCALE_EN.UPDATES[119], /same seed and mech/i);
   assert.match(LOCALE_EN.UPDATES[118], /round shield has a fresh look/i);
   assert.match(LOCALE_EN.UPDATES[117], /animations can return on their own/i);
   assert.match(LOCALE_EN.UPDATES[116], /each pilot now has a festive portrait/i);
@@ -5504,6 +5505,7 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="118"[^]*?Круглый щит засиял по-новому/i);
   assert.match(archive, /data-release="117"[^]*?проверит плавность в бою/i);
   assert.match(archive, /data-release="116"[^]*?лица остались прежними/i);
   assert.match(archive, /data-release="115"[^]*?без хода врагов/i);
@@ -6562,3 +6564,46 @@ test('budget mobile GPU lite perf profile (Honor X7b / Adreno 610 & mobile WebVi
 
 
 
+
+test('leaderboard: recorded fixtures reproduce completed real games in all six categories', async () => {
+  const fixtures = JSON.parse(readFileSync(new URL('../raid_data/leaderboard_runs_v1.json', import.meta.url), 'utf8'));
+  const { simulate } = await import('./tools/generate_leaderboard_runs.mjs');
+  for (const [category, pool] of fixtures.categories.entries()) {
+    const expected = pool[0];
+    assert.equal(expected.category, category);
+    assert.deepEqual(simulate(expected), expected, `category ${category}: score, mech and enemy roster must come from the game`);
+  }
+});
+
+test('leaderboard: a recorded challenge in every category can be beaten by legal play', async () => {
+  const pools = JSON.parse(readFileSync(new URL('../raid_data/leaderboard_runs_v1.json', import.meta.url), 'utf8')).categories;
+  const { simulateBeerChallenge } = await import('./tools/generate_leaderboard_runs.mjs');
+  const salts = [1, 0, 1, 1, 137, 1]; // Deterministic choices for these completed replays.
+  for (const [category, pool] of pools.entries()) {
+    const target = pool.reduce((best, row) => row.score < best.score ? row : best);
+    const replay = simulateBeerChallenge(target, salts[category]);
+    assert.ok(replay.score > target.score,
+      `category ${category}: ${replay.score} must beat ${target.score} without directly manipulating game state`);
+  }
+});
+
+test('leaderboard: all recorded mech configurations and modes start seeded beer runs', () => {
+  const pools = JSON.parse(readFileSync(new URL('../raid_data/leaderboard_runs_v1.json', import.meta.url), 'utf8')).categories;
+  for (const [category, pool] of pools.entries()) {
+    for (const classId of new Set(pool.map(row => row.class_id))) {
+      const row = pool.find(sample => sample.class_id === classId);
+      const b = raidBrowser({ menus: true, start: false }), r = b.raid;
+      r.startBeerChallengeFromEntry({ ...row, tg_id: -10000000001, history_id: `run-20261207-${category}-00`,
+        display_name: 'Искра', challengeable: true }, category);
+      assert.equal(r.state.seed, row.seed);
+      assert.equal(r.state.classId, classId);
+      assert.equal(r.state.mode, category === 4 ? 'sprint' : category === 5 ? 'pretzel' : 'classic');
+      assert.equal(r.state.difficulty, row.difficulty);
+      assert.equal(r.state.beerChallenge.region, row.region);
+      assert.deepEqual(JSON.parse(JSON.stringify(r.state.classConfig)), row.class_config);
+      assert.deepEqual(JSON.parse(JSON.stringify(r.state.beerChallenge.specialRoster)), row.special_roster);
+      const n = Math.min(3, row.special_roster.length);
+      assert.deepEqual(Array.from({ length: n }, () => r.makeSkull(false, true).type), row.special_roster.slice(0, n));
+    }
+  }
+});
