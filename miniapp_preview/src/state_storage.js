@@ -1,6 +1,7 @@
 // miniapp_preview/src/state_storage.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { profileStorage } from './profile_visuals.js';
+import { reservedPilotCallsign } from './pilot_callsigns.js';
 import { langLocale, tData, tx } from './i18n.js';
 import { AFFINITY_RULES, BASE_DURABILITY, BASE_PIERCING, BOSS_EVERY_TURNS, BOSS_KEY, CELL_COUNT, CLASSES, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ELEMENTAL_RULES, GOLD_PER_COIN, HP_PER_SHIELD_ARMOR, ITEM_KEYS, ITEM_SLOTS, RACE_INFO, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_RULES, RUN_REGION, SHIELD_UPGRADE_POINTS, SKILL_BY_ID, SPECIAL_SKULL_KEYS, START_HP, START_MAX_ARMOR, STATS, XP_PER_SKULL, activeSkillDefinitions, applyRaidRegion, classDefinition, classLevelOf, defaultClassConfig, describeUpgradeOffer, itemSlotById, itemValue, raidAchievementAvailable, rollWeaponElement, runPilotAffinity, runSaveVersion, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RUN_REGION } from './config_data.js';
 import { closeRunHistory, enqueueCloudRun, getLeaderboardPeriod, openRunHistory, renderRunHistory, scheduleActiveRunCloudSync, scheduleCloudProfileSync } from './cloud_api.js';
@@ -475,7 +476,11 @@ export function decodeRunSave(raw) {
   const keys = ['format', 'version', 'status', 'revision', 'savedAt', 'build', 'state', 'rng', 'skullUid', 'menu', 'results', 'arrivals', 'next', 'leechFadeMs'];
   const elemental = data.version >= 2, retuning = data.version >= 3, affinity = data.version === 4;
   saveObject(data, [...keys, 'orbElements', 'region', 'beerChallenge', 'beerSpecialSeq', ...(elemental ? ['combat'] : [])], [...keys, ...(elemental ? ['region', 'combat'] : [])]);
-  if (Object.hasOwn(data, 'beerChallenge')) readSavedBeerChallenge(data.beerChallenge);
+  if (Object.hasOwn(data, 'beerChallenge')) {
+    readSavedBeerChallenge(data.beerChallenge);
+    const name = reservedPilotCallsign(data.beerChallenge.targetTgId);
+    if (name) data.beerChallenge = { ...data.beerChallenge, targetName: name };
+  }
   if (Object.hasOwn(data, 'beerSpecialSeq')) saveNumber(data.beerSpecialSeq, 0, 100000, true);
   if (elemental) {
     saveObject(data.combat, ['rules', 'rng', ...(affinity ? ['affinity'] : [])]);

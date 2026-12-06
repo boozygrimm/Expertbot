@@ -803,7 +803,6 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
-    119: "<b>The global top is getting livelier!</b> New results appear throughout the day, and the Day, Week and All-time tabs draw on the same runs. Choose 🍺 Beat It!, win on the same seed and mech, and your victory counts toward the weekly standings and beer frames.",
     118: "<b>The round shield has a fresh look!</b> Dark bronze makes way for clean steel, deep teal and a touch of gold. You'll see it on the board, in the battle panel and in the shop; its stats and protection rules haven't changed.",
     117: "<b>Animations can return on their own!</b> If the game temporarily reduced motion because performance dipped, it will check smoothness again in battle and bring the animations back when the device can handle them. Lite mode stays on for weaker devices; your switch, device settings and the idle pause still take priority.",
     116: "<b>Pilots have tried on their hats again!</b> Each pilot now has a festive portrait with a hat painted to match the lighting and helmet, while their faces stay the same. You can still hide collected hats with the festive gear switch.",

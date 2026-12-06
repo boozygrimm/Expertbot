@@ -73,6 +73,7 @@ JS_SOURCES = (
     'src/locale_en.js',
     'src/profile_visuals.js',
     'src/config_data.js',
+    'src/pilot_callsigns.js',
     'src/state_storage.js',
     'src/cloud_api.js',
     'src/board_combat.js',

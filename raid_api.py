@@ -1813,7 +1813,8 @@ async def submit_beer_challenge(
         'challenger_tg_id': user['tg_id'],
         'challenger_name': user['display_name'],
         'target_tg_id': target_tg_id,
-        'target_name': target_run.get('display_name') or f'Пилот #{target_tg_id}',
+        'target_name': (raid_leaderboard_rivals.pilot_name(target_tg_id)
+                        or target_run.get('display_name') or f'Пилот #{target_tg_id}'),
         'target_history_id': target_history_id,
         'category': _clamp_int(target_run.get('category', 1), 0, 5, 1),
         'class_id': target_run.get('class_id') or 'adventurer',
@@ -2346,7 +2347,8 @@ async def fetch_leaderboard_data(
             'rank': rank,
             'tg_id': uid,
             'history_id': hid,
-            'display_name': row.get('display_name') or f"Пилот #{uid or ''}",
+            'display_name': (raid_leaderboard_rivals.pilot_name(uid)
+                             or row.get('display_name') or f"Пилот #{uid or ''}"),
             'username': row.get('username') or '',
             'class_id': row.get('class_id') or 'adventurer',
             'difficulty': _clamp_int(row.get('difficulty', cat if cat <= 3 else 1), 0, 3, 1),
