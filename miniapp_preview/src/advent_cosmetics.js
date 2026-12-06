@@ -974,29 +974,35 @@ export function getActiveCosmeticsState(state = readCosmeticsState(), now = new 
   return active;
 }
 
-export function readCosmeticsState() {
+// Internal read-only snapshot. Always consult profileStorage, including its
+// account check, so profile switches and another tab's changes take effect on
+// the next read. Public callers still receive a clone they may safely edit.
+function readCachedCosmeticsState() {
   try {
     const raw = profileStorage.getItem(COSMETICS_STORAGE_KEY);
     if (!raw) {
       COSMETICS_CACHE = { raw: null, state: null };
       SNOW.enabled = false;
-      return defaultCosmeticsState();
+      return null;
     }
-    if (raw === COSMETICS_CACHE.raw && COSMETICS_CACHE.state) {
-      const active = getActiveCosmeticsState(COSMETICS_CACHE.state);
-      SNOW.enabled = Boolean(active.equipped.snow && active.unlocked.includes('snow_garage'));
-      return cloneCosmeticsState(COSMETICS_CACHE.state);
+    if (raw !== COSMETICS_CACHE.raw || !COSMETICS_CACHE.state) {
+      COSMETICS_CACHE = { raw, state: sanitizeCosmeticsState(JSON.parse(raw)) };
     }
-    const parsed = sanitizeCosmeticsState(JSON.parse(raw));
-    COSMETICS_CACHE = { raw, state: parsed };
-    const active = getActiveCosmeticsState(parsed);
-    SNOW.enabled = Boolean(active.equipped.snow && active.unlocked.includes('snow_garage'));
-    return cloneCosmeticsState(parsed);
+    const state = COSMETICS_CACHE.state;
+    // Reading one equipped slot must not season-check and clone every other
+    // slot twice on every tile of a long battle chain.
+    SNOW.enabled = Boolean(state.equipped.snow && state.unlocked.includes('snow_garage')
+      && isAdventCosmeticAvailable('snow_garage', state.souvenirs));
+    return state;
   } catch (e) {
     COSMETICS_CACHE = { raw: null, state: null };
     SNOW.enabled = false;
-    return defaultCosmeticsState();
+    return null;
   }
+}
+export function readCosmeticsState() {
+  const state = readCachedCosmeticsState();
+  return state ? cloneCosmeticsState(state) : defaultCosmeticsState();
 }
 
 export function writeCosmeticsState(state, { sync = true } = {}) {
@@ -1156,16 +1162,26 @@ export function chooseAdventSouvenir(id, now = new Date()) {
 }
 
 // --- Cosmetic Accessors for Combat Canvas, CSS, Leaderboards & Radio --------
+function activeCombatCosmetic(state, slot, catalog) {
+  const id = state?.equipped[slot];
+  return id && isAdventCosmeticAvailable(id, state.souvenirs) ? catalog[id] || null : null;
+}
 export function getEquippedRibbonPalette() {
-  const cos = getActiveCosmeticsState();
-  const id = cos.equipped.ribbon;
-  return id && COSMETIC_RIBBONS[id] ? COSMETIC_RIBBONS[id].colors : null;
+  const ribbon = activeCombatCosmetic(readCachedCosmeticsState(), 'ribbon', COSMETIC_RIBBONS);
+  return ribbon?.colors || null;
 }
 
 export function getEquippedTrailConfig() {
-  const cos = getActiveCosmeticsState();
-  const id = cos.equipped.trail;
-  return id && COSMETIC_TRAILS[id] ? COSMETIC_TRAILS[id] : null;
+  return activeCombatCosmetic(readCachedCosmeticsState(), 'trail', COSMETIC_TRAILS);
+}
+
+// A trail uses either its own palette or the ribbon's. Resolve both from one
+// profile read, while checking the current UTC season for each equipped item.
+export function getCombatTrailCosmetics() {
+  const state = readCachedCosmeticsState();
+  const trail = activeCombatCosmetic(state, 'trail', COSMETIC_TRAILS);
+  const ribbon = trail?.colors?.length ? null : activeCombatCosmetic(state, 'ribbon', COSMETIC_RIBBONS);
+  return { trail, ribbon: ribbon?.colors || null };
 }
 
 export function unlockCosmeticId(id, { equip = false, sync = true } = {}) {

@@ -8369,6 +8369,266 @@ test('magitech cloud merge keeps per-surface frame picks from another device', a
   }
 });
 
+test('magitech long chain: reuse measured geometry through drag, surge, bursts and refill', async () => {
+  const b = await mobileRecoveryFixture({ canvas: true });
+  try {
+    const w = b.dom.window, d = w.document, r = b.raid, h = w.__mobilePerf;
+    wardrobeClock(w, '2026-12-06T12:00:00Z');
+    showOrbFixture(b, () => ({ type: 'sword' }));
+    w.dispatchEvent(new w.Event('resize'));
+    w.localStorage.setItem(magitechKey('raid:cosmetics:v1'), JSON.stringify({
+      unlocked: ['ribbon_aurora', 'frame_frost', 'badge_snowflake', 'title_garland_keeper', 'snow_garage'],
+      equipped: { ribbon: 'ribbon_aurora', frame: 'frame_frost', badge: 'badge_snowflake', title: 'title_garland_keeper', snow: true },
+    }));
+    let reads = 0, geometryReads = 0;
+    const originalGet = w.Storage.prototype.getItem;
+    w.Storage.prototype.getItem = function (key) {
+      if (String(key).endsWith('cosmetics:v1')) reads++;
+      return originalGet.call(this, key);
+    };
+    const originalRect = w.Element.prototype.getBoundingClientRect;
+    w.Element.prototype.getBoundingClientRect = function () {
+      if (this.id === 'board' || this.matches('.cell')) geometryReads++;
+      return originalRect.call(this);
+    };
+    const chain = Array.from({ length: 24 }, (_, i) => Math.floor(i / 6) * 6 + (Math.floor(i / 6) % 2 ? 5 - i % 6 : i % 6));
+    const cell = i => d.querySelector(`.cell[data-idx="${i}"]`);
+    const point = i => ({ clientX: 40 + (i % 6) * 60, clientY: 40 + Math.floor(i / 6) * 60, pointerType: 'touch' });
+    const pointer = (target, type, idx) => raidPointer(w, target, type, 1, point(idx));
+    d.elementFromPoint = () => cell(0); pointer(cell(0), 'pointerdown', 0);
+    reads = 0; geometryReads = 0;
+    for (const idx of chain.slice(1)) { d.elementFromPoint = () => cell(idx); pointer(w, 'pointermove', idx); }
+    assert.deepEqual(Array.from(r.state.selected), chain, 'the normal input path still selects every tile');
+    assert.ok(geometryReads <= 2, `no repeated board/cell layout queries while adding a chain (got ${geometryReads})`);
+    assert.ok(reads <= chain.length * 3, `seasonal cosmetics are not reloaded twice per effect (got ${reads})`);
+    const expected = chain.map(i => ({ x: 30 + i % 6 * 60, y: 30 + Math.floor(i / 6) * 60 }));
+    const expectedPath = expected.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+    assert.equal(d.querySelector('#chain-line .line').getAttribute('d'), expectedPath, 'the arc keeps the exact cell centres');
+    assert.equal(r.getBoardFxState().trailStyle, 'default', 'the finger trail remains enabled and unchanged');
+    geometryReads = 0;
+    pointer(w, 'pointerup', chain.at(-1));
+    assert.ok(geometryReads <= 2, `the surge reuses the same centres after release (got ${geometryReads})`);
+    const surge = r.getBoardFxState().items.find(item => item.kind === 'surge');
+    assert.deepEqual(JSON.parse(JSON.stringify(surge.pts)), expected, 'the explosion travels through the same centres');
+    h.run(45, 16);
+    assert.ok(d.querySelectorAll('.orb-burst, [data-motion]').length > 0, 'long-chain bursts and falling tiles still animate');
+    h.run(220, 16);
+    assert.equal(r.state.turn, 1); assert.equal(r.state.resolving, false);
+    assert.equal(d.querySelectorAll('.cell > .raid-orb').length, 36);
+    assert.equal(d.querySelectorAll('.orb-burst, [data-motion]').length, 0);
+    assert.equal(r.getBoardFxState().items.length, 0); assert.equal(r.getBoardFxState().raf, 0);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech long chain: geometry refreshes after resize, backtracking, cancellation and a new gesture', async () => {
+  const b = await mobileRecoveryFixture({ canvas: true });
+  try {
+    const w = b.dom.window, d = w.document, r = b.raid, h = w.__mobilePerf;
+    showOrbFixture(b, () => ({ type: 'sword' })); w.dispatchEvent(new w.Event('resize'));
+    let scale = 1, originX = 20, originY = 30, geometryReads = 0;
+    const originalRect = w.Element.prototype.getBoundingClientRect;
+    w.Element.prototype.getBoundingClientRect = function () {
+      const rect = originalRect.call(this);
+      if (this.id !== 'board' && !this.matches('.cell')) return rect;
+      geometryReads++;
+      const x = originX + (rect.left - 10) * scale, y = originY + (rect.top - 10) * scale;
+      const width = rect.width * scale, height = rect.height * scale;
+      return { x, y, left: x, top: y, width, height, right: x + width, bottom: y + height };
+    };
+    const cell = i => d.querySelector(`.cell[data-idx="${i}"]`);
+    const pointer = (target, type, idx, id = 1) => {
+      const rect = cell(idx).getBoundingClientRect();
+      raidPointer(w, target, type, id, { pointerType: 'touch', clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 });
+    };
+    const lastPoint = () => r.getBoardFxState().trailPts.at(-1);
+    d.elementFromPoint = () => cell(0); pointer(cell(0), 'pointerdown', 0);
+    d.elementFromPoint = () => cell(1); pointer(w, 'pointermove', 1);
+    assert.equal(d.querySelector('#chain-line .line').getAttribute('d'), 'M30.0 30.0 L90.0 30.0');
+    scale = 1.5;
+    w.dispatchEvent(new w.Event('resize')); // The existing live gesture is not cancelled.
+    d.elementFromPoint = () => cell(2); pointer(w, 'pointermove', 2);
+    assert.deepEqual(Array.from(r.state.selected), [0, 1, 2]);
+    assert.equal(d.querySelector('#chain-line .line').getAttribute('d'), 'M45.0 45.0 L135.0 45.0 L225.0 45.0');
+    assert.equal(lastPoint().x, 225); assert.equal(lastPoint().y, 45, 'the trail uses the resized board coordinates');
+    geometryReads = 0;
+    d.elementFromPoint = () => cell(1); pointer(w, 'pointermove', 1);
+    assert.ok(geometryReads <= 2, 'the resize is measured once, not again on every cell');
+    assert.deepEqual(Array.from(r.state.selected), [0, 1], 'backtracking still removes the tail');
+    assert.equal(d.querySelector('#chain-line .line').getAttribute('d'), 'M45.0 45.0 L135.0 45.0');
+    originX = 80; originY = 130;
+    d.dispatchEvent(new w.Event('scroll')); // Board moves relative to the viewport without resizing.
+    d.elementFromPoint = () => cell(2); pointer(w, 'pointermove', 2);
+    assert.equal(lastPoint().x, 225); assert.equal(lastPoint().y, 45, 'the trail follows the scrolled board');
+    pointer(w, 'pointercancel', 2, 2); assert.deepEqual(Array.from(r.state.selected), [0, 1, 2], 'another pointer cannot cancel this gesture');
+    pointer(w, 'pointercancel', 2); assert.deepEqual(Array.from(r.state.selected), []);
+    scale = 2; // No resize event: the new pointerdown must still take a fresh snapshot.
+    d.elementFromPoint = () => cell(0); pointer(cell(0), 'pointerdown', 0);
+    d.elementFromPoint = () => cell(1); pointer(w, 'pointermove', 1);
+    d.elementFromPoint = () => cell(2); pointer(w, 'pointermove', 2);
+    assert.equal(d.querySelector('#chain-line .line').getAttribute('d'), 'M60.0 60.0 L180.0 60.0 L300.0 60.0');
+    scale = 1.25; w.dispatchEvent(new w.Event('resize'));
+    pointer(w, 'pointerup', 2); // A resize right before release must refresh the surge too.
+    const surge = r.getBoardFxState().items.find(item => item.kind === 'surge');
+    assert.deepEqual(JSON.parse(JSON.stringify(surge.pts)), [{ x: 37.5, y: 37.5 }, { x: 112.5, y: 37.5 }, { x: 187.5, y: 37.5 }]);
+    h.run(260, 16);
+    assert.equal(r.state.turn, 1); assert.equal(r.state.resolving, false);
+    assert.equal(r.getBoardFxState().raf, 0); assert.equal(r.getBoardFxState().trailPts.length, 0);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech long chain: trusted drag hit-testing follows viewport, scroll, observed size and board re-render', async () => {
+  const b = await openMagitech({ start: false, setup(w) {
+    w.RaidAndroid = {};
+    orbAnimationHarness(w); mobilePerfHarness(w, { canvas: true, clock: true });
+    // jsdom-created events cannot be isTrusted. Capture the real registered
+    // handler and call it with trusted coordinates to exercise the same branch.
+    const add = w.addEventListener;
+    w.addEventListener = function (type, listener, options) {
+      if (type === 'pointermove' && listener.name === 'onPointerMove') w.__trustedDragMove = listener;
+      return add.call(this, type, listener, options);
+    };
+    w.visualViewport = new w.EventTarget();
+    w.ResizeObserver = class {
+      constructor(callback) { this.callback = callback; }
+      observe(node) { if (node.id === 'board') w.__observedBoardResize = () => this.callback([{ target: node }]); }
+      disconnect() {}
+    };
+  } });
+  try {
+    const w = b.dom.window, d = w.document, r = b.raid;
+    d.querySelector('.picker-card-btn:not(.locked)').click(); r.newGame(2718); d.querySelector('#guide-close')?.click();
+    showOrbFixture(b, () => ({ type: 'sword' })); w.dispatchEvent(new w.Event('resize'));
+    let scale = 1, x0 = 20, y0 = 30;
+    const rect = w.Element.prototype.getBoundingClientRect;
+    w.Element.prototype.getBoundingClientRect = function () {
+      const old = rect.call(this);
+      if (this.id !== 'board' && !this.matches('.cell')) return old;
+      const left = x0 + (old.left - 10) * scale, top = y0 + (old.top - 10) * scale;
+      const width = old.width * scale, height = old.height * scale;
+      return { x: left, y: top, left, top, width, height, right: left + width, bottom: top + height };
+    };
+    const cell = i => d.querySelector(`.cell[data-idx="${i}"]`);
+    const point = i => {
+      const r = cell(i).getBoundingClientRect();
+      return { pointerId: 1, pointerType: 'touch', isTrusted: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    };
+    const start = point(0); delete start.isTrusted;
+    raidPointer(w, cell(0), 'pointerdown', 1, start);
+    assert.equal(typeof w.__trustedDragMove, 'function'); assert.equal(typeof w.__observedBoardResize, 'function');
+    const move = i => w.__trustedDragMove(point(i));
+    move(1); assert.deepEqual(Array.from(r.state.selected), [0, 1]);
+    scale = 1.5; w.visualViewport.dispatchEvent(new w.Event('resize')); move(2);
+    assert.deepEqual(Array.from(r.state.selected), [0, 1, 2], 'visual viewport change refreshes trusted coordinates');
+    x0 = 120; y0 = 130; d.querySelector('.shell').dispatchEvent(new w.Event('scroll')); move(3);
+    assert.deepEqual(Array.from(r.state.selected), [0, 1, 2, 3], 'a scrolling ancestor refreshes trusted coordinates');
+    scale = 2; w.__observedBoardResize(); move(4);
+    assert.deepEqual(Array.from(r.state.selected), [0, 1, 2, 3, 4], 'a board resize without a window event is observed');
+    scale = 1.25; r.renderBoard(); move(5);
+    assert.deepEqual(Array.from(r.state.selected), [0, 1, 2, 3, 4, 5], 'a re-render refreshes the cached snapshot');
+    assert.equal(r.getBoardFxState().trailPts.at(-1).x, 412.5, 'the finger trail uses the refreshed board rectangle');
+    const end = point(5); delete end.isTrusted;
+    raidPointer(w, w, 'pointerup', 1, end);
+    const surge = r.getBoardFxState().items.find(item => item.kind === 'surge');
+    assert.deepEqual(JSON.parse(JSON.stringify(surge.pts)), [37.5, 112.5, 187.5, 262.5, 337.5, 412.5].map(x => ({ x, y: 37.5 })));
+    w.__mobilePerf.run(260, 16); assert.equal(r.state.turn, 1); assert.equal(r.state.resolving, false);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+for (const input of ['pointer gesture', 'direct game API']) test(`magitech long chain: reduced-motion centres survive ${input}`, async () => {
+  const b = await orbFixture({ reduced: true });
+  try {
+    const w = b.dom.window, d = w.document, r = b.raid;
+    showOrbFixture(b, () => ({ type: 'sword' })); w.dispatchEvent(new w.Event('resize'));
+    if (input === 'pointer gesture') {
+      const cell = i => d.querySelector(`.cell[data-idx="${i}"]`);
+      const pointer = (target, type, idx) => raidPointer(w, target, type, 1, { pointerType: 'touch', clientX: 40 + idx * 60, clientY: 40 });
+      d.elementFromPoint = () => cell(0); pointer(cell(0), 'pointerdown', 0);
+      for (const i of [1, 2]) { d.elementFromPoint = () => cell(i); pointer(w, 'pointermove', i); }
+      pointer(w, 'pointerup', 2);
+    } else {
+      [0, 1, 2].forEach(i => r.tryExtendChain(i)); r.resolveChain();
+    }
+    assert.equal(d.querySelector('.reduced-chain-hint path')?.getAttribute('d'), 'M30.0 30.0 L90.0 30.0 L150.0 30.0');
+    assert.equal(d.querySelectorAll('.orb-burst,[data-motion]').length, 0);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech long chain: combat cosmetics follow UTC, edits and Telegram account changes immediately', async () => {
+  const sdk = localAccountSDK(71010);
+  let clock = Date.parse('2027-03-04T23:59:59Z');
+  const cos = { unlocked: ['ribbon_aurora', 'ribbon_frost', 'trail_sparkler'], equipped: { ribbon: 'ribbon_aurora' } };
+  const b = await openMagitech({
+    start: false, url: testerRaidUrl,
+    saved: { [magitechAccountKey(71010, 'raid:cosmetics:v1')]: JSON.stringify(cos) },
+    setup(w) {
+      w.Telegram = { WebApp: sdk };
+      const RealDate = w.Date;
+      w.Date = class extends RealDate {
+        constructor(...args) { super(...(args.length ? args : [clock])); }
+        static now() { return clock; }
+      };
+      mobilePerfHarness(w, { canvas: true, clock: true }); orbAnimationHarness(w);
+    },
+  });
+  try {
+    const w = b.dom.window, d = w.document, r = b.raid;
+    d.querySelector('.picker-card-btn:not(.locked)').click(); r.newGame(2718); d.querySelector('#guide-close')?.click();
+    showOrbFixture(b, () => ({ type: 'sword' })); w.dispatchEvent(new w.Event('resize'));
+    const cell = i => d.querySelector(`.cell[data-idx="${i}"]`);
+    const pointer = (target, type, x) => raidPointer(w, target, type, 1, { pointerType: 'touch', clientX: x, clientY: 40 });
+    d.elementFromPoint = () => cell(0); pointer(cell(0), 'pointerdown', 40);
+    const fx = r.getBoardFxState(), aurora = JSON.stringify(r.getEquippedRibbonPalette());
+    assert.notEqual(aurora, 'null'); assert.equal(JSON.stringify(fx.trailColors), aurora);
+    const copy = r.readCosmeticsState(); copy.equipped.ribbon = ''; copy.unlocked.length = 0;
+    assert.equal(JSON.stringify(r.getEquippedRibbonPalette()), aurora, 'public snapshots cannot mutate the internal cache');
+    clock = Date.parse('2027-03-05T00:00:00Z'); pointer(w, 'pointermove', 45);
+    assert.equal(r.getEquippedRibbonPalette(), null, 'winter ribbon becomes inactive exactly after the transition');
+    assert.deepEqual(JSON.parse(JSON.stringify(fx.trailColors)), [[118, 238, 255], [172, 216, 255], [255, 214, 122], [210, 146, 255]],
+      'without an equipped ribbon, the default trail still follows the sword palette');
+    assert.equal(fx.trailStyle, 'default');
+    assert.equal(r.readCosmeticsState().equipped.ribbon, 'ribbon_aurora', 'the owned choice is not deleted');
+    clock = Date.parse('2027-12-01T00:00:00Z'); pointer(w, 'pointermove', 50);
+    assert.equal(JSON.stringify(fx.trailColors), aurora, 'the ribbon returns in its next release month');
+    assert.equal(r.equipCosmetic('trail', 'trail_sparkler'), true); pointer(w, 'pointermove', 55);
+    assert.equal(fx.trailStyle, 'sparkler', 'a newly equipped event trail applies during the gesture');
+    assert.equal(r.equipCosmetic('trail', ''), true); pointer(w, 'pointermove', 60);
+    assert.equal(fx.trailStyle, 'default'); assert.equal(JSON.stringify(fx.trailColors), aurora);
+    r.mergeCloudCosmeticsAndAdvent({ unlocked: ['trail_sparkler'], equipped: { trail: 'trail_sparkler' } }, null);
+    pointer(w, 'pointermove', 65);
+    assert.equal(fx.trailStyle, 'sparkler', 'a cloud merge takes effect without reloading the game');
+    assert.equal(r.equipCosmetic('trail', ''), true);
+    const key = magitechAccountKey(71010, 'raid:cosmetics:v1');
+    const external = JSON.parse(w.localStorage.getItem(key));
+    external.equipped.ribbon = 'ribbon_frost'; w.localStorage.setItem(key, JSON.stringify(external));
+    w.dispatchEvent(new w.StorageEvent('storage', { key, storageArea: w.localStorage }));
+    pointer(w, 'pointermove', 70);
+    const frost = JSON.stringify(r.getEquippedRibbonPalette());
+    assert.notEqual(frost, aurora); assert.equal(JSON.stringify(fx.trailColors), frost, 'another tab updates the active trail');
+    external.equipped.ribbon = 'ribbon_aurora'; w.localStorage.setItem(key, JSON.stringify(external));
+    pointer(w, 'pointermove', 75); assert.equal(JSON.stringify(fx.trailColors), aurora);
+    w.localStorage.setItem(key, '{broken'); pointer(w, 'pointermove', 80);
+    assert.equal(r.getEquippedRibbonPalette(), null, 'a corrupt external update cannot reuse an old cached choice');
+    w.localStorage.setItem(key, JSON.stringify(external)); pointer(w, 'pointermove', 85);
+    assert.equal(JSON.stringify(fx.trailColors), aurora);
+    sdk.initDataUnsafe.user.id = 71011; pointer(w, 'pointermove', 90);
+    assert.equal(r.getEquippedRibbonPalette(), null, 'a changed Telegram identity cannot reuse the first account');
+    assert.notEqual(JSON.stringify(fx.trailColors), aurora);
+    sdk.initDataUnsafe.user.id = 71010; pointer(w, 'pointermove', 95);
+    assert.equal(JSON.stringify(fx.trailColors), aurora, 'returning to the owner restores their choice');
+    clock = Date.parse('2027-03-04T23:59:59Z');
+    assert.equal(r.chooseAdventSouvenir('ribbon_aurora').ok, true);
+    clock = Date.parse('2027-03-05T00:00:00Z'); pointer(w, 'pointermove', 100);
+    assert.equal(JSON.stringify(r.getEquippedRibbonPalette()), aurora, 'a chosen keepsake remains available outside its season');
+    assert.equal(JSON.stringify(fx.trailColors), aurora, 'the keepsake also colours the live trail');
+    pointer(w, 'pointercancel', 100);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech release #98: live finger trail toggle sync, event-ready trail cosmetics wardrobe & canvas trail state', async () => {
   const b = await openMagitech();
   try {

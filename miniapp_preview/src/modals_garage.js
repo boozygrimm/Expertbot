@@ -5,7 +5,7 @@ import { isEn, localizedItemName, localizedSlotName, tData, tx } from './i18n.js
 import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, RUN_REGION, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, equipmentGlowTier, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, set_RUN_REGION, syncRaidModeUi, unlockClass } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, saveSlotForState, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
 import { buildGameoverBeerCard, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, flushActiveRunOnExit, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, openBeerChallengesTab, refreshAndroidAccountUi, refreshCloudOnForeground, renderGarageBeerNotice, scheduleCloudProfileSync, setAndroidCloudHelpOpen } from './cloud_api.js';
-import { DEFER_MODAL_REVEAL, MODAL_REVEAL_AT, MODAL_REVEAL_TIMER, ORB_VIEWS, TROPHY_IMAGE, baseDamage, clearChain, compactBoardAndRefill, createNewTile, effectiveChain, emitCursorTrailTileBurst, endCursorTrail, ensureChainable, hasLegalChain, isPhylacteryCell, makeSkull, nowMs, orbReducedMotion, pushCursorTrailPoint, renderBoard, scheduleDeferredModalReveal, set_MODAL_REVEAL_TIMER, set_PENDING_MODAL_OPEN_AUDIO, shuffle, sweepStaleOrbAnimations, tileSymbol, tryExtendChain } from './board_combat.js';
+import { DEFER_MODAL_REVEAL, MODAL_REVEAL_AT, MODAL_REVEAL_TIMER, ORB_VIEWS, TROPHY_IMAGE, baseDamage, cacheChainGestureGeometry, clearChain, clearChainGestureGeometry, compactBoardAndRefill, createNewTile, effectiveChain, emitCursorTrailTileBurst, endCursorTrail, ensureChainable, hasChainGestureGeometry, hasLegalChain, isPhylacteryCell, makeSkull, nowMs, orbReducedMotion, pushCursorTrailPoint, renderBoard, scheduleDeferredModalReveal, set_MODAL_REVEAL_TIMER, set_PENDING_MODAL_OPEN_AUDIO, shuffle, sweepStaleOrbAnimations, tileSymbol, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, applySkill, bonusPct, canActivateSkill, closeRetune, continueAfterRewards, drainArrivals, flash, flashOn, floatOn, heal, hint, installSkillOption, isSkillUnlocked, levelReached, log, markExistingSkullsOld, matchCell, newGame, prepareSkillOption, renderHUD, requestRewardMenu, resetCollectionCounts, swordWeight, withResourceBatch } from './skills_flow.js';
 import { audioCheck, audioGameOver, audioKill, audioLevel, audioPick, playRewardModalAudio, queueCombatHaptic, set_audioHostActive, stopIntroMusic, stopMaterialAudio, syncIntroMusic } from './media_haptics.js';
 import { damageHero, damageHeroWithHaptics, resolveChain } from './turn_resolution.js';
@@ -1479,7 +1479,22 @@ export function runSpecialAbilities() {
 
 // --- pointer input -------------------------------------------------------- --------------------------------------------------------
 export let activeDrag = false, activePointerId = null;
-let dragBoardRect = null, dragLastIdx = -1;
+let dragBoardRect = null, dragLastIdx = -1, dragGeometryDirty = false;
+function invalidatePointerGeometry() {
+  if (!activeDrag) return;
+  dragGeometryDirty = true;
+  clearChainGestureGeometry();
+}
+function refreshPointerGeometry() {
+  const rect = el('board')?.getBoundingClientRect();
+  dragBoardRect = rect && rect.width > 0 && rect.height > 0 ? rect : null;
+  cacheChainGestureGeometry(dragBoardRect);
+  dragGeometryDirty = false;
+}
+function ensurePointerGeometry() {
+  // Board rendering can also invalidate the shared snapshot during a gesture.
+  if (dragGeometryDirty || (dragBoardRect && !hasChainGestureGeometry())) refreshPointerGeometry();
+}
 function resolveDragCellIndex(e) {
   if (e.isTrusted && dragBoardRect && dragBoardRect.width > 0 && dragBoardRect.height > 0) {
     const relX = (e.clientX - dragBoardRect.left) / dragBoardRect.width;
@@ -1506,6 +1521,7 @@ function resolveDragCellIndex(e) {
 }
 export function onPointerMove(e) {
   if (!activeDrag || activePointerId != null && e.pointerId != null && e.pointerId !== activePointerId) return;
+  ensurePointerGeometry();
   if (dragBoardRect) pushCursorTrailPoint(e.clientX, e.clientY, dragBoardRect);
   const idx = resolveDragCellIndex(e);
   if (idx < 0 || (idx === dragLastIdx && S?.selected?.[S.selected.length - 1] === idx)) return;
@@ -1519,8 +1535,9 @@ export function onPointerMove(e) {
 
 export function cancelPointerGesture() {
   if (!activeDrag) return;
-  activeDrag = false; activePointerId = null; dragBoardRect = null; dragLastIdx = -1;
+  activeDrag = false; activePointerId = null; dragBoardRect = null; dragLastIdx = -1; dragGeometryDirty = false;
   endCursorTrail();
+  clearChainGestureGeometry();
   window.removeEventListener('pointermove', onPointerMove);
   window.removeEventListener('pointerup', onPointerEnd);
   window.removeEventListener('pointercancel', onPointerEnd);
@@ -1531,27 +1548,47 @@ export function onPointerEnd(event) {
   if (activePointerId != null && event?.pointerId != null && event.pointerId !== activePointerId) return;
   if (event?.type === 'pointercancel') { cancelPointerGesture(); return; }
   if (!activeDrag) return;
-  activeDrag = false; activePointerId = null; dragBoardRect = null; dragLastIdx = -1;
+  // A resize or scroll may arrive immediately before the finger lifts.
+  ensurePointerGeometry();
+  activeDrag = false; activePointerId = null; dragBoardRect = null; dragLastIdx = -1; dragGeometryDirty = false;
   endCursorTrail();
   window.removeEventListener('pointermove', onPointerMove);
   window.removeEventListener('pointerup', onPointerEnd);
   window.removeEventListener('pointercancel', onPointerEnd);
-  // тап по элитному черепу (без драга) → особенности
-  const chain = S.selected.slice();
-  if (chain.length === 1) {
-    const cell = S.board[chain[0]];
-    if (cell && cell.type === 'skull' && cell.skull && (cell.skull.special || cell.skull.boss)) {
-      clearChain();
-      showSkullModal(cell.skull);
-      return;
+  try {
+    // тап по элитному черепу (без драга) → особенности
+    const chain = S.selected.slice();
+    if (chain.length === 1) {
+      const cell = S.board[chain[0]];
+      if (cell && cell.type === 'skull' && cell.skull && (cell.skull.special || cell.skull.boss)) {
+        clearChain();
+        showSkullModal(cell.skull);
+        return;
+      }
     }
+    resolveChain();
+  } finally {
+    // The synchronous surge may still use the snapshot; later board changes
+    // must never inherit geometry from this gesture.
+    clearChainGestureGeometry();
   }
-  resolveChain();
 }
 
 export function initInput() {
   const board = qs('#board');
   if (!board) return;
+
+  // A gesture usually sees a fixed board. Defer remeasuring until the next
+  // event if the viewport, a scroll container or the board itself changes.
+  window.addEventListener('resize', invalidatePointerGeometry, { passive: true });
+  window.addEventListener('scroll', invalidatePointerGeometry, { passive: true });
+  document.addEventListener('scroll', invalidatePointerGeometry, { capture: true, passive: true });
+  window.visualViewport?.addEventListener('resize', invalidatePointerGeometry, { passive: true });
+  window.visualViewport?.addEventListener('scroll', invalidatePointerGeometry, { passive: true });
+  if (typeof window.ResizeObserver === 'function') {
+    const observer = new window.ResizeObserver(invalidatePointerGeometry);
+    observer.observe(board);
+  }
 
   board.addEventListener('pointerdown', e => {
     if (activeDrag || e.isPrimary === false || e.button > 0) return;
@@ -1563,8 +1600,7 @@ export function initInput() {
     if (!cell) return;
     const idx = parseInt(cell.dataset.idx, 10);
     if (isNaN(idx)) return;
-    const rect = board.getBoundingClientRect();
-    dragBoardRect = rect && rect.width > 0 && rect.height > 0 ? rect : null;
+    refreshPointerGeometry();
     dragLastIdx = idx;
     activeDrag = true; activePointerId = e.pointerId;
     window.addEventListener('pointermove', onPointerMove, { passive: true });
