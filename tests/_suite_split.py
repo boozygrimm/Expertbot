@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import argparse
 import ast
+import os
 import re
+import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,16 +59,232 @@ FAST_TEST_OVERRIDES = frozenset({
 STUDIO_TRIGGER_RE = re.compile(
     r"^(news_prototype/|video_prototype/|design/|bender_.*\.py$|"
     r"handlers/(.*news.*|.*bulletin.*|owner_control_panel|owner_tools_panel|general_news_panel)\.py$|"
-    r"app_setup\.py$|main\.py$|requirements.*\.txt$|pyproject\.toml$|\.github/workflows/checks\.yml$|"
-    r"tests/(_suite_split|conftest)\.py$)"
+    r"app_setup\.py$|main\.py$|requirements.*\.txt$|pyproject\.toml$|\.gitattributes$|\.github/workflows/checks\.yml$|"
+    r"tests/(_suite_split|conftest)\.py$|tests/_ci_filter\.sh$)"
 )
 
 FULL_VIDEO_TRIGGER_RE = re.compile(
     r"^(video_prototype/|design/|bender_(?!queue\.py$|worker_client\.py$).*\.py$|"
     r"news_prototype/(media_tools|news_image_codec)\.py$|"
-    r"requirements.*\.txt$|pyproject\.toml$|\.github/workflows/checks\.yml$|"
-    r"tests/(_suite_split|conftest)\.py$)"
+    r"requirements.*\.txt$|pyproject\.toml$|\.gitattributes$|\.github/workflows/checks\.yml$|"
+    r"tests/(_suite_split|conftest)\.py$|tests/_ci_filter\.sh$)"
 )
+
+# This exact pinned distribution has no declared dependencies and is used only
+# by the RAID simulator. Unknown versions, other packages, pip options and
+# reordered shared requirements deliberately keep the full studio suite.
+RAID_ONLY_REQUIREMENTS = frozenset({"quickjs-ng==0.18.0.2"})
+COMMIT_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+
+
+def _fingerprint(code: str) -> str:
+    return ast.dump(ast.parse(textwrap.dedent(code)).body[0], include_attributes=False)
+
+
+# Only these exact job bodies and registrations are known to be isolated from
+# the studio scheduler. Any other app_setup.py change keeps the normal routing.
+# The signatures are intentionally explicit: a changed job or scheduler
+# option needs review instead of being silently declared unrelated.
+RAID_SCHEDULER_JOBS = {
+    "update_raid_leaderboard": (
+        _fingerprint('''
+            async def update_raid_leaderboard():
+                """Keep all six RAID categories current even when nobody opens the top."""
+                try:
+                    from database import db
+                    from raid_leaderboard_rivals import ensure_all_categories
+                    await ensure_all_categories(db)
+                except Exception:
+                    logging.exception('Не удалось обновить общий рейтинг RAID')
+        '''),
+        _fingerprint('''
+            scheduler.add_job(update_raid_leaderboard, 'interval', minutes=15, max_instances=1,
+                              coalesce=True, next_run_time=get_msk_now())
+        '''),
+    ),
+    "update_raid_daily_leaderboard": (
+        _fingerprint('''
+            async def update_raid_daily_leaderboard():
+                """Keep the Daily Contract current without running gameplay on HTTP requests."""
+                try:
+                    from database import db
+                    from raid_daily_rivals import ensure_daily_schedule
+                    await ensure_daily_schedule(db)
+                except Exception:
+                    logging.exception('Не удалось обновить дневной рейтинг RAID')
+        '''),
+        _fingerprint('''
+            scheduler.add_job(update_raid_daily_leaderboard, 'interval', minutes=15, max_instances=1,
+                              coalesce=True, next_run_time=get_msk_now())
+        '''),
+    ),
+}
+
+
+def _git_output(root: Path, *args: str) -> bytes | None:
+    try:
+        return subprocess.run(
+            ["git", *args], cwd=root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def _is_commit(value: str | None) -> bool:
+    return bool(value and COMMIT_RE.fullmatch(value) and set(value) != {"0"})
+
+
+def resolve_diff_base(event: str, head: str, *, base_ref: str = "", before: str = "", root: Path = ROOT) -> str | None:
+    """Return the PR merge-base or the push's previous commit; never guess."""
+    if not _is_commit(head):
+        return None
+    if event == "pull_request":
+        if not _is_commit(base_ref):
+            return None
+        raw = _git_output(root, "merge-base", base_ref, head)
+        value = raw.decode("ascii", "replace").strip() if raw is not None else ""
+        return value if _is_commit(value) else None
+    if event == "push" and _is_commit(before):
+        if _git_output(root, "cat-file", "-e", f"{before}^{{commit}}") is not None:
+            return before
+    return None
+
+
+def changed_files_for_revisions(base: str, head: str, root: Path = ROOT) -> list[str]:
+    """Include both sides of renames; ambiguous/unavailable diffs run everything."""
+    if not _is_commit(base) or not _is_commit(head):
+        return ["ALL"]
+    raw = _git_output(root, "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", base, head, "--")
+    if raw is None:
+        return ["ALL"]
+    paths = [os.fsdecode(part) for part in raw.split(b"\0") if part]
+    # The workflow passes paths as newline-separated text. Do not let unusual
+    # filenames change its meaning or be normalized into a different path.
+    if any(path != path.strip() or any(c in path for c in "\r\n\\") for path in paths):
+        return ["ALL"]
+    return paths
+
+
+def _file_at_revision(root: Path, revision: str | None, path: str) -> tuple[bytes, str] | None:
+    if not _is_commit(revision):
+        return None
+    entry = _git_output(root, "ls-tree", "-z", "--full-tree", revision, "--", path)
+    if not entry or not entry.endswith(b"\0"):
+        return None
+    try:
+        header, name = entry[:-1].split(b"\t", 1)
+        mode, kind, _ = header.split(b" ")
+    except ValueError:
+        return None
+    # A symlink/submodule or a mode change can change the real file used by CI.
+    if name != os.fsencode(path) or kind != b"blob" or mode not in (b"100644", b"100755"):
+        return None
+    raw = _git_output(root, "show", f"{revision}:{path}")
+    if raw is None:
+        return None
+    try:
+        return mode, raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _requirements_are_raid_only(before: str, after: str) -> bool:
+    # Pip joins continuations before processing comments, and also recognizes
+    # BOMs/encoding cookies in comments. Do not infer effects in such files.
+    for content in (before, after):
+        lines = content.splitlines()
+        if (content.startswith("\ufeff") or any(line.rstrip().endswith("\\") for line in lines)
+                or any(line.startswith("#") and re.search(r"coding[:=]\s*[-\w.]+", line) for line in lines[:2])):
+            return False
+
+    def effective_lines(content: str) -> list[str]:
+        lines = (line.strip() for line in content.splitlines())
+        return [line for line in lines if line and not line.startswith("#")]
+
+    old, new = effective_lines(before), effective_lines(after)
+    if any(old.count(line) > 1 or new.count(line) > 1 for line in RAID_ONLY_REQUIREMENTS):
+        return False
+    # Like the scheduler exemption, ignore only additions/removals. Moving an
+    # existing requirement around shared options is not assumed harmless.
+    ignored = {line for line in RAID_ONLY_REQUIREMENTS if (line in old) != (line in new)}
+    return [line for line in old if line not in ignored] == [line for line in new if line not in ignored]
+
+
+def _read_setup(source: str) -> tuple[ast.Module, set[str]] | None:
+    try:
+        # Importing a Python file honors its encoding cookie; parsing a str
+        # would silently ignore one and could hide a real runtime change.
+        tree = ast.parse(source.encode("utf-8"))
+    except (SyntaxError, ValueError, RecursionError):
+        return None
+    definitions = {name: 0 for name in RAID_SCHEDULER_JOBS}
+    registrations = {name: 0 for name in RAID_SCHEDULER_JOBS}
+    scheduler_defs = 0
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name in RAID_SCHEDULER_JOBS:
+            if not isinstance(node, ast.AsyncFunctionDef):
+                return None
+            definitions[node.name] += 1
+            if ast.dump(node, include_attributes=False) != RAID_SCHEDULER_JOBS[node.name][0]:
+                return None
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "create_scheduler":
+            scheduler_defs += 1
+            for statement in node.body:
+                fingerprint = ast.dump(statement, include_attributes=False)
+                job = next((name for name, (_, call) in RAID_SCHEDULER_JOBS.items() if fingerprint == call), None)
+                if job:
+                    registrations[job] += 1
+    if scheduler_defs != 1 or any(definitions[name] != registrations[name] or definitions[name] > 1
+                                  for name in RAID_SCHEDULER_JOBS):
+        return None
+    return tree, {name for name, count in definitions.items() if count}
+
+
+def _dump_without_raid_jobs(tree: ast.Module, ignored: set[str]) -> str | None:
+    remaining = []
+    calls = {RAID_SCHEDULER_JOBS[name][1] for name in ignored}
+    for node in tree.body:
+        if isinstance(node, ast.AsyncFunctionDef) and node.name in ignored:
+            continue
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "create_scheduler":
+            node.body = [statement for statement in node.body if ast.dump(statement, include_attributes=False) not in calls]
+        remaining.append(node)
+    tree.body = remaining
+    # A shared function, alias or dynamic lookup of the same name makes the
+    # change non-isolated, even if the removed job itself matches exactly.
+    for node in ast.walk(tree):
+        if (isinstance(node, ast.Name) and node.id in ignored
+                or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name in ignored
+                or isinstance(node, ast.alias) and (node.asname or node.name.split('.')[0]) in ignored
+                or isinstance(node, ast.Constant) and isinstance(node.value, str)
+                and any(name in node.value for name in ignored)):
+            return None
+    return ast.dump(tree, include_attributes=False)
+
+
+def _setup_without_raid_jobs(source: str) -> str | None:
+    setup = _read_setup(source)
+    return _dump_without_raid_jobs(setup[0], setup[1]) if setup is not None else None
+
+
+def _is_raid_only_change(path: str, base: str | None, head: str | None, root: Path) -> bool:
+    if path not in ("requirements.txt", "app_setup.py"):
+        return False
+    old_file, new_file = _file_at_revision(root, base, path), _file_at_revision(root, head, path)
+    if old_file is None or new_file is None or old_file[0] != new_file[0]:
+        return False
+    before, after = old_file[1], new_file[1]
+    if path == "requirements.txt":
+        return _requirements_are_raid_only(before, after)
+    old_setup, new_setup = _read_setup(before), _read_setup(after)
+    if old_setup is None or new_setup is None:
+        return False
+    # Ignore only job additions/removals. An existing job moved across shared
+    # scheduler statements is still a shared change and gets the normal tests.
+    ignored = old_setup[1] ^ new_setup[1]
+    old_view = _dump_without_raid_jobs(old_setup[0], ignored)
+    new_view = _dump_without_raid_jobs(new_setup[0], ignored)
+    return old_view is not None and old_view == new_view
 
 
 def _direct_top_imports(path: Path) -> set[str]:
@@ -139,8 +358,15 @@ def list_test_files(bucket: str, root: Path = ROOT) -> list[Path]:
     raise ValueError(f"Unknown test bucket: {bucket}")
 
 
-def studio_mode_for_changes(changed_files: list[str], *, is_pull_request: bool, root: Path = ROOT) -> str:
-    """Определить режим запуска `pytest-studio`: `'none'`, `'fast'` или `'full'`."""
+def studio_mode_for_changes(
+    changed_files: list[str], *, is_pull_request: bool, root: Path = ROOT,
+    base: str | None = None, head: str | None = None,
+) -> str:
+    """Определить режим запуска `pytest-studio`: `'none'`, `'fast'` или `'full'`.
+
+    RAID-only exemptions require both commit snapshots. Missing/invalid inputs
+    keep the existing conservative rules rather than skipping tests.
+    """
     cleaned = [line.strip().replace("\\", "/") for line in changed_files if line.strip()]
     if not cleaned:
         return "none"
@@ -151,6 +377,8 @@ def studio_mode_for_changes(changed_files: list[str], *, is_pull_request: bool, 
     video_touched = False
 
     for rel in cleaned:
+        if _is_raid_only_change(rel, base, head, root):
+            continue
         if FULL_VIDEO_TRIGGER_RE.search(rel):
             studio_touched = True
             video_touched = True
@@ -197,6 +425,18 @@ def main(argv: list[str] | None = None) -> int:
 
     mode_cmd = sub.add_parser("studio-mode")
     mode_cmd.add_argument("--pr", action="store_true", help="Evaluate in pull_request mode")
+    mode_cmd.add_argument("--base", default="", help="Full base commit hash (for safe RAID-only exemptions)")
+    mode_cmd.add_argument("--head", default="", help="Full head commit hash")
+
+    base_cmd = sub.add_parser("diff-base")
+    base_cmd.add_argument("--event", required=True)
+    base_cmd.add_argument("--head", required=True)
+    base_cmd.add_argument("--base-ref", default="")
+    base_cmd.add_argument("--before", default="")
+
+    files_cmd = sub.add_parser("changed-files")
+    files_cmd.add_argument("--base", required=True)
+    files_cmd.add_argument("--head", required=True)
 
     args = parser.parse_args(argv)
     if args.cmd == "list":
@@ -205,7 +445,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "studio-mode":
         lines = sys.stdin.read().splitlines()
-        print(studio_mode_for_changes(lines, is_pull_request=args.pr, root=ROOT))
+        print(studio_mode_for_changes(lines, is_pull_request=args.pr, root=ROOT, base=args.base, head=args.head))
+        return 0
+    if args.cmd == "diff-base":
+        print(resolve_diff_base(args.event, args.head, base_ref=args.base_ref, before=args.before, root=ROOT) or "")
+        return 0
+    if args.cmd == "changed-files":
+        print("\n".join(changed_files_for_revisions(args.base, args.head, root=ROOT)))
         return 0
     return 1
 

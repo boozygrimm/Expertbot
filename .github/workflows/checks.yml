@@ -17,6 +17,7 @@ jobs:
       python_core: ${{ steps.filter.outputs.python_core }}
       python_studio: ${{ steps.filter.outputs.python_studio }}
       python_studio_mode: ${{ steps.filter.outputs.python_studio_mode }}
+      python_scheduler_smoke: ${{ steps.filter.outputs.python_scheduler_smoke }}
       miniapp: ${{ steps.filter.outputs.miniapp }}
       miniapp_mode: ${{ steps.filter.outputs.miniapp_mode }}
     steps:
@@ -26,88 +27,11 @@ jobs:
 
       - name: Проверить изменённые файлы
         id: filter
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE_REF="${{ github.base_ref }}"
-            git fetch --no-tags --depth=25 origin "$BASE_REF" || true
-            if ! git merge-base "origin/$BASE_REF" HEAD >/dev/null 2>&1; then
-              git fetch --no-tags --unshallow || true
-              git fetch --no-tags origin "$BASE_REF" || true
-            fi
-            FILES=$(git diff --name-only "origin/$BASE_REF...HEAD" || git diff --name-only HEAD~1 HEAD)
-          else
-            FILES=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || echo "ALL")
-          fi
-          echo "Changed files:"
-          echo "$FILES"
-
-          if [ "$FILES" = "ALL" ]; then
-            echo "python_core=true" >> "$GITHUB_OUTPUT"
-            echo "python_studio=true" >> "$GITHUB_OUTPUT"
-            echo "python_studio_mode=full" >> "$GITHUB_OUTPUT"
-            echo "miniapp=true" >> "$GITHUB_OUTPUT"
-            echo "miniapp_mode=full" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if echo "$FILES" | grep -qE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|\.github/workflows/checks\.yml$)'; then
-            echo "miniapp=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "miniapp=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          # На PR правки UI/Гаража/музыки/ассетов/переводов/CSS/HTML гоняют быстрый прогон (~30с: unit + целевые UI/music/i18n тесты).
-          # Полный 5-шардовый прогон (~1 мин) запускается при правках боевого ядра, сейвов, integration.test.cjs, checks.yml или при push в main.
-          #
-          # Release note "Что нового" (raid_magitech.html + locale_en.js): важен не файл, а характер
-          # правки. Если тронуты только сами записи (строка <li data-release="N"> в HTML или
-          # `N: "<b>…"` в locale_en.js), быстрого прогона достаточно: unit-шарды проверяют текущую
-          # запись и каталог EN, а быстрый срез интеграции гоняет update-notice тесты. Любая
-          # структурная правка этих файлов (разметка, ключи, переносы блоков) идёт полным прогоном.
-          RELEASE_NOTE_FILES_RE='^miniapp_preview/(raid_magitech\.html|src/locale_en\.js)$'
-          HAS_RELEASE_NOTE=false
-          RELEASE_NOTE_TEXT_ONLY=false
-          if echo "$FILES" | grep -qE "$RELEASE_NOTE_FILES_RE"; then
-            HAS_RELEASE_NOTE=true
-            if [ "${{ github.event_name }}" = "pull_request" ]; then
-              RN_DIFF=$(git diff -U0 "origin/$BASE_REF...HEAD" -- miniapp_preview/raid_magitech.html miniapp_preview/src/locale_en.js 2>/dev/null | grep -E '^[+-][^+-]' | sed -E 's/^[+-]//' || true)
-              # Ни одна изменённая строка не выходит за пределы записей релиза.
-              if [ -n "$RN_DIFF" ] && ! printf '%s\n' "$RN_DIFF" | grep -qvE 'data-release="[0-9]+"|^[[:space:]]*[0-9]+: "'; then
-                RELEASE_NOTE_TEXT_ONLY=true
-              fi
-            fi
-          fi
-          if [ "$RELEASE_NOTE_TEXT_ONLY" = "true" ]; then
-            echo "release note: only entry text changed -> fast run"
-          fi
-          if [ "${{ github.event_name }}" != "pull_request" ] || { [ "$HAS_RELEASE_NOTE" = "true" ] && [ "$RELEASE_NOTE_TEXT_ONLY" != "true" ]; } || echo "$FILES" | grep -qE '^(miniapp_preview/(src/(board_combat|skills_flow|turn_resolution|config_data|state_storage|cloud_api)\.js|integration\.test\.cjs)|\.github/workflows/checks\.yml)$'; then
-            echo "miniapp_mode=full" >> "$GITHUB_OUTPUT"
-          else
-            echo "miniapp_mode=fast" >> "$GITHUB_OUTPUT"
-          fi
-
-          # Быстрые Python-тесты ядра бота и RAID (~30с): пропускаем на чисто фронтовых/Android/doc-only изменениях.
-          if echo "$FILES" | grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/android-apk\.yml$|[^/]+\.md$|docs/|tests/README\.md$)'; then
-            echo "python_core=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "python_core=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          # Тесты студии делятся на два режима (по аналогии с miniapp):
-          # - fast (~15–20с): редактор, парсер, карточки, очереди и панели без FFmpeg-рендера на PR;
-          # - full (~3–4 мин): весь набор включая покадровый видео/аудио-рендер, если затронуты
-          #   видео-модули, зависимости, конфиг CI/pytest или при push в main.
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            STUDIO_MODE=$(PYTHONPATH=. python3 -m tests._suite_split studio-mode --pr <<< "$FILES")
-          else
-            STUDIO_MODE=$(PYTHONPATH=. python3 -m tests._suite_split studio-mode <<< "$FILES")
-          fi
-          echo "python_studio_mode=$STUDIO_MODE" >> "$GITHUB_OUTPUT"
-          if [ "$STUDIO_MODE" = "none" ]; then
-            echo "python_studio=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "python_studio=true" >> "$GITHUB_OUTPUT"
-          fi
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_BEFORE: ${{ github.event.before }}
+        run: bash tests/_ci_filter.sh
 
   pytest-core:
     name: Python-тесты (бот и RAID)
@@ -137,10 +61,19 @@ jobs:
           TELEGRAM_TOKEN: 123456:TESTTOKEN
           PYTHON_DOTENV_DISABLED: '1'
           PYTHONPATH: .
+          CI_SCHEDULER_SMOKE: ${{ needs.changes.outputs.python_scheduler_smoke }}
         run: |
           set +e
           mapfile -t CORE_TESTS < <(python3 -m tests._suite_split list core)
-          echo "Running ${#CORE_TESTS[@]} core test files..."
+          if [ "$CI_SCHEDULER_SMOKE" = "true" ]; then
+            # The full studio job is skipped, but the shared scheduler still
+            # needs its targeted owner/general-news checks.
+            CORE_TESTS+=(
+              'tests/test_owner_daily.py::DailyIntegrationTests::test_scheduler_registers_jobs_even_when_daily_is_off'
+              'tests/test_general_auto.py::test_scheduler_jobs_registered_but_off_do_not_call_collect_or_editor'
+            )
+          fi
+          echo "Running ${#CORE_TESTS[@]} core files and selected tests..."
           python -m pytest -n auto "${CORE_TESTS[@]}" -q > pytest.log 2>&1
           status=$?
           tail -25 pytest.log
