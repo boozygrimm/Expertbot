@@ -5492,17 +5492,16 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="115"/);
-  assert.match(current, /Праздничные наряды теперь падают на поле/);
-  assert.match(current, /без хода врагов/);
-  assert.match(current, /семью убийствами особых врагов/);
-  assert.match(current, /Шапочки теперь аккуратно сидят на портретах/);
+  assert.match(current, /data-release="116"/);
+  assert.match(current, /Пилоты примерили шапочки заново/);
+  assert.match(current, /лица остались прежними/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
+  assert.match(LOCALE_EN.UPDATES[116], /each pilot now has a festive portrait/i);
   assert.match(LOCALE_EN.UPDATES[115], /festive gear now drops onto the board/i);
-  assert.match(LOCALE_EN.UPDATES[115], /hats now sit neatly on pilot portraits/i);
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="115"[^]*?без хода врагов/i);
   assert.match(archive, /data-release="114"[^]*?облегчённый режим/i);
   assert.match(archive, /data-release="113"[^]*?стрела остаётся неподвижной/i);
   assert.match(archive, /data-release="112"/);
@@ -6478,14 +6477,29 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   for (const m of festiveBlock.matchAll(/(?:hatEn|garlandEn|pilotEn):\s*'([^']+)'/g)) {
     assert.doesNotMatch(m[1], /[А-Яа-яЁё]/, 'EN festive gear quote has no Cyrillic');
   }
-  assert.match(css, /\.pilot-hat-host\[data-santa-hat="1"\]::after/, 'Santa hat overlay rule exists for pilot portraits');
-  const hatArt = readFileSync(new URL('./assets/festive/pilot_santa_hat.webp', import.meta.url));
-  assert.equal(hatArt.subarray(12, 16).toString('ascii'), 'VP8L');
-  const hatBits = hatArt.readUInt32LE(21);
-  const hatWidth = (hatBits & 0x3fff) + 1, hatHeight = ((hatBits >>> 14) & 0x3fff) + 1;
-  assert.match(css, new RegExp(`aspect-ratio:\\s*${hatWidth}\\s*\\/\\s*${hatHeight}`), 'hat overlay matches the artwork aspect ratio');
+  assert.doesNotMatch(css, /\.pilot-hat-host\[data-santa-hat="1"\]::after/, 'portraits no longer receive a floating sticker');
   assert.match(css, /\.tree-festive-name\s*\{[^}]*overflow-wrap:\s*anywhere/, 'long pilot callsigns can wrap on narrow cards');
-  assert.match(css, /\.mech-pilot-small-portrait\.pilot-hat-host > img\s*\{[^}]*border-radius:\s*50%/, 'pilot detail portrait stays round while the hat extends above it');
+  assert.match(css, /\.mech-pilot-small-portrait\.pilot-hat-host > img\s*\{[^}]*border-radius:\s*50%/, 'pilot detail portrait stays round');
+  const manifest = JSON.parse(readFileSync(new URL('../raid-manifest.json', import.meta.url), 'utf8'));
+  const built = readFileSync(new URL('../lunapark-raid-magitech.html', import.meta.url), 'utf8');
+  const buildId = built.match(/<meta name="raid-build" content="([0-9a-f]{12})">/)?.[1];
+  const hashes = new Set();
+  for (const slug of ['mercenary', 'biochemist', 'breacher', 'quartermaster', 'survivalist', 'assault', 'armorer', 'interceptor', 'thermite', 'tactician']) {
+    const rel = `miniapp_preview/assets/pilots/${slug}_festive.webp`;
+    const art = readFileSync(new URL(`./assets/pilots/${slug}_festive.webp`, import.meta.url));
+    assert.equal(art.subarray(0, 4).toString('ascii'), 'RIFF');
+    assert.equal(art.subarray(8, 16).toString('ascii'), 'WEBPVP8L', `${slug} uses lossless WebP`);
+    const bits = art.readUInt32LE(21);
+    assert.deepEqual([(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1], [420, 420], `${slug} matches the original portrait size`);
+    assert.ok(art.length <= 250 * 1024, `${slug} stays within the portrait budget`);
+    const hash = createHash('sha256').update(art).digest('hex');
+    hashes.add(hash);
+    const entry = manifest.files.find(item => item.path === rel);
+    assert.equal(entry?.sha256, hash, `${slug} is included in Android OTA`);
+    assert.equal(entry?.size, art.length);
+    assert.ok(built.includes(`${rel}?v=${buildId}`), `${slug} has a cache-busted runtime URL`);
+  }
+  assert.equal(hashes.size, 10, 'each pilot has distinct festive art');
   assert.match(css, /\.picker-card-btn\[data-mech-garland="1"\]/, 'mech card festive garland rule exists');
   const storyJs = readFileSync(new URL('./src/story_lore.js', import.meta.url), 'utf8');
   assert.match(storyJs, /const delayMs = 32000 \+ Math\.floor\(Math\.random\(\) \* 12000\);/, 'garage comms cycle calmly every 32-44s');

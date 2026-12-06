@@ -4,7 +4,7 @@ import { profileStorage } from './profile_visuals.js';
 import { isEn } from './i18n.js';
 import { el } from './state_storage.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
-import { CLASSES, CLASS_BY_ID, isClassUnlocked, pilotArtPath } from './config_data.js';
+import { CLASSES, CLASS_BY_ID, isClassUnlocked, pilotArtPath, pilotArtSlug } from './config_data.js';
 
 export const SEASONAL_STORAGE_KEY = 'raid:seasonal';
 export const ACTIVE_SEASON_ID = '2026_new_year';
@@ -916,6 +916,17 @@ export function hasPilotSantaHat(raceOrClassId, state = null) {
   return Array.isArray(ev.pilotHats) && ev.pilotHats.includes(cid);
 }
 
+// Festive art is a complete portrait, never a floating sticker. Keep the
+// regular portrait for locked, uncollected or hidden cosmetics.
+export function pilotPortraitForFestiveGear(raceOrClassId, state = null) {
+  const cid = resolvePilotClassId(raceOrClassId);
+  const race = CLASS_BY_ID[cid]?.race || raceOrClassId;
+  if (!cid || !hasPilotSantaHat(cid, state)) return pilotArtPath(race, 'portrait');
+  const slug = pilotArtSlug(race);
+  const versioned = typeof window !== 'undefined' ? window.RAID_FESTIVE_PILOT_ART?.[slug] : null;
+  return versioned || pilotArtPath(race, 'festive');
+}
+
 export function hasMechCardGarland(classId, state = null) {
   if (!classId || !VALID_CLASS_IDS.has(classId) || !isClassUnlocked(classId)) return false;
   const st = state || readSeasonalState();
@@ -966,11 +977,16 @@ export function buildMechGarlandHtml() {
 export function applyFestiveGearToDom(state = null) {
   if (typeof document === 'undefined') return;
   const st = state || readSeasonalState();
-  document.querySelectorAll('.pilot-hat-host[data-pilot-class]').forEach(node => {
+  document.querySelectorAll('.pilot-hat-host[data-pilot-class], img[data-pilot-class]').forEach(node => {
     const cid = resolvePilotClassId(node.dataset.pilotClass);
-    if (cid) node.dataset.pilotClass = cid; // normalize races for the same portrait fit in every view
+    if (cid) node.dataset.pilotClass = cid; // normalize races for portrait lookup
     const on = Boolean(cid && hasPilotSantaHat(cid, st));
     node.dataset.santaHat = on ? '1' : '0';
+    const image = node.tagName === 'IMG' ? node : node.querySelector('img');
+    if (cid && image) {
+      const src = pilotPortraitForFestiveGear(cid, st);
+      if (image.getAttribute('src') !== src) image.setAttribute('src', src);
+    }
   });
   document.querySelectorAll('.picker-card-btn[data-class-id]').forEach(btn => {
     const cid = btn.dataset.classId || '';
@@ -1750,7 +1766,7 @@ export function openAskDedArtifactModal() {
     card.className = 'seasonal-story-card';
     card.innerHTML = `
       <div class="seasonal-story-head">
-        <img class="seasonal-ded-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+        <img class="seasonal-ded-avatar" data-pilot-class="adventurer" src="${esc(pilotPortraitForFestiveGear('adventurer'))}" alt="" decoding="async">
         <div class="seasonal-story-meta">
           <strong>${esc(dict.askModalSpeaker)}</strong>
           <span class="seasonal-artifact-chip" style="border-color:${orn.color};color:${orn.accent}"><img class="seasonal-artifact-art" src="${esc(ornamentArtUrl(orn.id))}" alt="" decoding="async"> ${esc(ornName)}</span>
@@ -1776,7 +1792,7 @@ export function openSeasonalSurpriseModal() {
     card.className = 'seasonal-story-card is-surprise';
     card.innerHTML = `
       <div class="seasonal-story-head">
-        <img class="seasonal-ded-avatar" src="miniapp_preview/assets/pilots/mercenary_portrait.webp" alt="" decoding="async">
+        <img class="seasonal-ded-avatar" data-pilot-class="adventurer" src="${esc(pilotPortraitForFestiveGear('adventurer'))}" alt="" decoding="async">
         <div class="seasonal-story-meta">
           <strong>${esc(dict.askModalSpeaker)}</strong>
         </div>
@@ -1913,7 +1929,7 @@ function renderTreeViewerTab(body, st, ev, dict) {
       const pilotName = getFestivePilotName(cid);
       return `<button type="button" class="tree-festive-chip${hasAny ? ' is-dressed' : ''}${isSel ? ' is-selected' : ''}" data-festive-cid="${cid}"${hasAny ? '' : ' disabled'}>
         <span class="pilot-hat-host tree-festive-avatar-wrap" data-pilot-class="${cid}" data-santa-hat="${hasHat && ev.showFestiveGear !== false ? '1' : '0'}">
-          <img class="tree-festive-avatar" src="${esc(pilotArtPath(cls.race, 'portrait'))}" alt="" decoding="async">
+          <img class="tree-festive-avatar" src="${esc(pilotPortraitForFestiveGear(cid, st))}" alt="" decoding="async">
         </span>
         <span class="tree-festive-name">${esc(pilotName)}</span>
         <span class="tree-festive-marks">

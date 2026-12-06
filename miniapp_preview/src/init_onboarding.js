@@ -435,7 +435,7 @@ export function refreshUiForLanguage() {
       if (S.pendingModal === 'stats' && mBody) {
         if (mTitle) mTitle.textContent = tx('СВОЙСТВА', 'modalStatsTitle');
         const panel = qs('#modal-body .character-summary');
-        if (panel) renderCharacterSummary(panel);
+        if (panel) { renderCharacterSummary(panel); applyFestiveGearToDom(); }
         const closeBtn = qs('#modal-body > .btn');
         if (closeBtn) closeBtn.textContent = tx('Закрыть', 'btnClose');
       } else if (S.pendingModal === 'trophy-info' && !GAME_SETTINGS) {

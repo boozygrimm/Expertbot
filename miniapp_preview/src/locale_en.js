@@ -803,6 +803,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    116: "<b>Pilots have tried on their hats again!</b> Each pilot now has a festive portrait with a hat painted to match the lighting and helmet, while their faces stay the same. You can still hide collected hats with the festive gear switch.",
     115: "<b>Festive gear now drops onto the board!</b> Collect all 20 tree ornaments, and special enemies will start dropping pilot hats and garlands for unlocked mechs. Tap a find to collect it without an enemy turn. Ornaments and gear share a limit of three drops per raid, with seven special-enemy kills between finds. An uncollected find stays in your saved raid. Hats now sit neatly on pilot portraits, and their names read correctly in messages.",
     114: "<b>Swords and potions come alive on phones!</b> In the normal mobile profile, blades gently sway and sparkle, potions glimmer, and shields and coins keep moving. The game can still enable lite mode when performance is limited; decorations pause during tile drops and after a while without input. Your animation setting and system reduced motion still take priority.",
     113: "<b>The board arrow is painted anew!</b> The arrow tile was the last combat tile drawn as a flat scheme instead of art — it now gets the same painted steel as the sword: a broad forged head, fletching and brass collars. The arrow stays still so it does not jitter in a small tile; attack rules are unchanged.",

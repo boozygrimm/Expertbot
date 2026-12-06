@@ -2,7 +2,7 @@
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { TELEGRAM_PROFILE, androidAuthUser, isAndroidApp, profileStorage, resetLocalProfileStorage, switchAndroidAccount } from './profile_visuals.js';
 import { isEn, langLocale, tData, tx } from './i18n.js';
-import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KEY, RETUNE_DRAFT, SKILL_BY_ID, classConfigs, classLevels, normaliseClassConfig, pilotArtPath, raidModuleIcon, set_classConfigs, set_classLevels } from './config_data.js';
+import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KEY, RETUNE_DRAFT, SKILL_BY_ID, classConfigs, classLevels, normaliseClassConfig, raidModuleIcon, set_classConfigs, set_classLevels } from './config_data.js';
 import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, el, emptyRunHistory, formatHistoryDate, normalizeRunMode, readRunHistory, readRunSlot, renderAchievements, runSaveKeyForMode, saveSlotForState, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
 import { flash, newGame } from './skills_flow.js';
 import { ORB_ANIMATIONS, runScore } from './board_combat.js';
@@ -10,7 +10,7 @@ import { TELEGRAM_APP, activeDrag, classEditor, pickerOpen, readTrophyRemaining,
 import { closeGameSettings } from './init_onboarding.js';
 import { getBeerTabPitch, renderGarageComms, setStoryEvent } from './story_lore.js';
 import { applyCosmeticsToDom, getCosmeticBadgeGlyph, getCosmeticTitleLabel, isAdventModalOpen, mergeCloudCosmeticsAndAdvent, readAdventState, readCosmeticsState, renderAdventModal, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
-import { applySeasonalTreeToDom, mergeCloudSeasonalState, readSeasonalState, renderSeasonalGarageBanner } from './seasonal_event.js';
+import { applySeasonalTreeToDom, mergeCloudSeasonalState, pilotPortraitForFestiveGear, readSeasonalState, renderSeasonalGarageBanner } from './seasonal_event.js';
 // --- Cloud Profile Sync & Global Leaderboard (Open Beta) -------------------
 export const CLOUD_API_DEFAULT = 'https://expertbot-mgiw.onrender.com';
 export const CLOUD_QUEUE_KEY = 'raid:cloudQueue';
@@ -1657,13 +1657,13 @@ export function renderBeerChallengesPayload(body, mode, data) {
   intro.className = 'beer-intro-card';
   const wkLabel = escapeCloudHtml(data?.week_key || '');
   const dedPitch = getBeerTabPitch();
-  const dedFace = pilotArtPath('Human', 'portrait');
+  const dedFace = pilotPortraitForFestiveGear('adventurer');
   intro.innerHTML = `
     <div class="beer-intro-top">
       <strong>${tx('🍺 «Подержи моё пиво» · {week}', 'beerIntroTitle', { week: wkLabel })}</strong>
       <button type="button" class="beer-go-lb-btn">${tx('К Общему топу →', 'beerGoLbBtn')}</button>
     </div>
-    ${dedPitch ? `<div class="beer-ded-pitch"><img class="beer-ded-avatar" src="${dedFace}" alt="" decoding="async"><span>${escapeCloudHtml(dedPitch)}</span></div>` : ''}
+    ${dedPitch ? `<div class="beer-ded-pitch"><img class="beer-ded-avatar" data-pilot-class="adventurer" src="${dedFace}" alt="" decoding="async"><span>${escapeCloudHtml(dedPitch)}</span></div>` : ''}
     <p>${tx('Открой «Общий топ», нажми «🍺 Лучше!» на чужом рекорде и обгони его на том же сиде и мехе. Топ-3 недели получают боевую рамку меха на следующую неделю!', 'beerIntroDesc')}</p>`;
   intro.querySelector('.beer-go-lb-btn')?.addEventListener('click', () => {
     const sec = el('history-section');

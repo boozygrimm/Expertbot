@@ -7107,9 +7107,16 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
     assert.ok(apiCalls.some(c => c.url.includes('/api/raid/challenges/ack')), 'dismiss sends /api/raid/challenges/ack');
 
     // 5. Weekly "🍺 Вызовы" tab renders Old Man's pitch, champions, reward toggle, and ranking rows
+    seedFestiveEvent(b, { hats: ['adventurer'] });
     b.raid.openBeerChallengesTab();
     await new Promise(r => setTimeout(r, 40));
     assert.ok(doc.querySelector('.beer-ded-pitch'), 'challenges tab shows Old Man portrait pitch');
+    const beerAvatar = doc.querySelector('.beer-ded-avatar');
+    assert.match(beerAvatar.getAttribute('src'), /mercenary_festive\.webp\?v=/, 'the earned hat appears on the Beer tab');
+    b.raid.setShowFestiveGear(false);
+    assert.match(beerAvatar.getAttribute('src'), /mercenary_portrait\.webp$/, 'hiding festive gear restores the Beer portrait');
+    b.raid.setShowFestiveGear(true);
+    assert.match(beerAvatar.getAttribute('src'), /mercenary_festive\.webp\?v=/);
     assert.ok(doc.querySelector('.beer-reward-card.beer_gold'), 'challenges tab shows weekly reward card');
     assert.ok(doc.querySelector('.beer-prev-champs'), 'challenges tab shows previous week Top-3 champions');
     assert.equal(doc.querySelectorAll('.beer-lb-row').length, 2, 'challenges tab renders weekly entries');
@@ -7699,6 +7706,124 @@ function killFestiveBoss(b, slot = null) {
 function findFestiveGear(b, kind = null) {
   return b.raid.state.board.findIndex(c => c?.type === 'ornament' && c.festiveGear && (!kind || c.festiveGear.kind === kind));
 }
+
+test('magitech #116: earned festive portraits follow every pilot and live UI changes', async () => {
+  const b = await openMagitech({ start: false });
+  const r = b.raid, doc = b.dom.window.document;
+  const pilots = [
+    ['adventurer', 'Human', 'mercenary'], ['ranger', 'Elf', 'biochemist'],
+    ['warrior', 'Dwarf', 'breacher'], ['rogue', 'Sauren', 'quartermaster'],
+    ['priest', 'Faun', 'survivalist'], ['barbarian', 'Orc', 'assault'],
+    ['raider', 'Halfling', 'armorer'], ['assassin', 'Werewolf', 'interceptor'],
+    ['paladin', 'Dragonkin', 'thermite'], ['mage', 'Changeling', 'tactician'],
+  ];
+  const ids = pilots.map(([id]) => id);
+  function check(node, slug, festive, where) {
+    assert.ok(node, `${where}: portrait exists`);
+    const img = node.tagName === 'IMG' ? node : node.querySelector('img');
+    assert.ok(img, `${where}: has an image`);
+    assert.match(img.getAttribute('src'), new RegExp(`/pilots/${slug}_${festive ? 'festive' : 'portrait'}\\.webp(?:\\?v=[0-9a-f]{12})?$`), where);
+    if (node.classList.contains('pilot-hat-host')) assert.equal(node.dataset.santaHat, festive ? '1' : '0', `${where}: cosmetic state`);
+  }
+  try {
+    // A stale/foreign save cannot expose a hat on a still-locked pilot.
+    seedFestiveEvent(b, { hats: ids });
+    r.applyFestiveGearToDom();
+    check(doc.querySelector('#garage-comms-avatar-wrap'), 'mercenary', true, 'garage comms');
+    assert.equal(r.openClassEditor('mage'), true);
+    check(doc.querySelector('#ce-pilot-sum-wrap'), 'tactician', false, 'locked pilot');
+    doc.querySelector('#class-editor-back').click();
+
+    for (const id of ids) growClass(r, id, 5);
+    seedFestiveEvent(b, { hats: ids.filter(id => id !== 'mage') });
+    r.applyFestiveGearToDom();
+    r.showClassPicker();
+    r.closeSeasonalModal(); // dismiss the event's first-arrival story if shown
+    doc.querySelector('.picker-card-btn[data-class-id="barbarian"]').click();
+    doc.querySelector('.mech-cockpit-art').click();
+    check(doc.querySelector('.mech-pilot-small-portrait'), 'assault', true, 'pilot details');
+    doc.querySelector('.mech-pilot-arrow.next').click();
+    check(doc.querySelector('.mech-pilot-small-portrait'), 'armorer', true, 'next pilot');
+    doc.querySelector('.mech-pilot-arrow.previous').click();
+    check(doc.querySelector('.mech-pilot-small-portrait'), 'assault', true, 'previous pilot');
+
+    // Both compact journal strips and the expanded dossier use the same policy.
+    assert.equal(r.openStoryJournal('dossiers'), true);
+    check(doc.querySelector('.story-dossier-card[data-dossier-id="adventurer"] img'), 'mercenary', true, 'dossier strip');
+    check(doc.querySelector('.story-dossier-card[data-dossier-id="mage"] img'), 'tactician', false, 'unearned dossier strip');
+    doc.querySelector('.story-dossier-card[data-dossier-id="adventurer"]').click();
+    check(doc.querySelector('.story-dossier-sheet[data-dossier-id="adventurer"] .pilot-hat-host'), 'mercenary', true, 'expanded dossier');
+    doc.querySelector('#story-journal-close').click();
+
+    // The actual tree switch updates all portraits, not just the selected chip.
+    r.openSeasonalTreeModal('tree');
+    for (const [id, , slug] of pilots) check(doc.querySelector(`[data-festive-cid="${id}"] .pilot-hat-host`), slug, id !== 'mage', `tree ${id}`);
+    let toggle = doc.querySelector('#seasonal-festive-gear-toggle');
+    assert.ok(toggle && toggle.checked);
+    toggle.checked = false; toggle.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
+    for (const [id, , slug] of pilots) check(doc.querySelector(`[data-festive-cid="${id}"] .pilot-hat-host`), slug, false, `tree hidden ${id}`);
+    toggle = doc.querySelector('#seasonal-festive-gear-toggle');
+    toggle.checked = true; toggle.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
+    check(doc.querySelector('[data-festive-cid="adventurer"] .pilot-hat-host'), 'mercenary', true, 'tree restored');
+    r.closeSeasonalModal();
+
+    assert.equal(r.openClassEditor('barbarian'), true);
+    for (const [id, race, slug] of pilots) check(doc.querySelector(`.ce-pilot-option[data-race="${race}"] .pilot-hat-host`), slug, id !== 'mage', `editor ${id}`);
+    check(doc.querySelector('#ce-pilot-sum-wrap'), 'assault', true, 'editor selected');
+    doc.querySelector('.ce-pilot-option[data-race="Changeling"]').click();
+    check(doc.querySelector('#ce-pilot-sum-wrap'), 'tactician', false, 'editor changed to unearned');
+    doc.querySelector('.ce-pilot-option[data-race="Human"]').click();
+    check(doc.querySelector('#ce-pilot-sum-wrap'), 'mercenary', true, 'editor changed to earned');
+    r.setShowFestiveGear(false);
+    check(doc.querySelector('#ce-pilot-sum-wrap'), 'mercenary', false, 'editor hidden');
+    r.setShowFestiveGear(true);
+    check(doc.querySelector('#ce-pilot-sum-wrap'), 'mercenary', true, 'editor restored');
+    const earned = r.readSeasonalState(); earned.events['2026_new_year'].pilotHats.push('mage');
+    b.dom.window.localStorage.setItem('raid:magitech:seasonal', JSON.stringify(earned));
+    r.applyFestiveGearToDom();
+    check(doc.querySelector('.ce-pilot-option[data-race="Changeling"] .pilot-hat-host'), 'tactician', true, 'newly earned hat');
+    doc.querySelector('.ce-pilot-option[data-race="Changeling"]').click();
+    check(doc.querySelector('#ce-pilot-sum-wrap'), 'tactician', true, 'newly earned selection');
+    doc.querySelector('#class-editor-back').click();
+
+    assert.equal(r.openStoryIntro(), true);
+    check(doc.querySelector('#story-intro-avatar'), 'mercenary', true, 'intro replay');
+    r.setShowFestiveGear(false);
+    check(doc.querySelector('#story-intro-avatar'), 'mercenary', false, 'intro hidden');
+    r.setShowFestiveGear(true);
+    doc.querySelector('#story-intro-skip').click();
+    assert.equal(r.showCapsuleReveal('ranger', { markSeen: false }), true);
+    check(doc.querySelector('#story-capsule-avatar'), 'biochemist', true, 'capsule');
+    check(doc.querySelector('#story-capsule-ded-avatar'), 'mercenary', true, 'capsule Ded');
+    r.setShowFestiveGear(false);
+    check(doc.querySelector('#story-capsule-avatar'), 'biochemist', false, 'capsule hidden');
+    r.setShowFestiveGear(true);
+    doc.querySelector('#story-capsule-close').click();
+
+    r.setSelectedClassId('adventurer'); r.newGame(116);
+    doc.querySelector('#stats-btn').click();
+    check(doc.querySelector('#modal-body .stats-pilot-avatar-wrap'), 'mercenary', true, 'stats');
+    r.setLanguage('en');
+    check(doc.querySelector('#modal-body .stats-pilot-avatar-wrap'), 'mercenary', true, 'stats after language change');
+    r.setShowFestiveGear(false);
+    check(doc.querySelector('#modal-body .stats-pilot-avatar-wrap'), 'mercenary', false, 'stats hidden');
+    r.setShowFestiveGear(true);
+    check(doc.querySelector('#modal-body .stats-pilot-avatar-wrap'), 'mercenary', true, 'stats restored');
+    const st = r.readSeasonalState(); st.events['2026_new_year'].stage = 'surprise_pending';
+    b.dom.window.localStorage.setItem('raid:magitech:seasonal', JSON.stringify(st));
+    r.applyFestiveGearToDom();
+    check(doc.querySelector('#modal-body .stats-pilot-avatar-wrap'), 'mercenary', false, 'inactive event');
+    st.events['2026_new_year'].stage = 'active';
+    b.dom.window.localStorage.setItem('raid:magitech:seasonal', JSON.stringify(st));
+    doc.querySelector('#modal-body > .btn').click();
+    endBuiltRaid(r);
+    await until(() => doc.querySelector('#gameover-story-note img'));
+    check(doc.querySelector('#gameover-story-note img'), 'mercenary', true, 'end-of-raid remark');
+    r.setShowFestiveGear(false);
+    check(doc.querySelector('#gameover-story-note img'), 'mercenary', false, 'end-of-raid remark hidden');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
 
 test('magitech #115: every hat drop, pickup and board label uses the right RU and EN pilot name', async () => {
   const b = await openMagitech({ setup: w => orbAnimationHarness(w, { reduced: true, webAnimations: false }) });
