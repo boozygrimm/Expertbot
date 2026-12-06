@@ -76,7 +76,7 @@ class PrivateScreensTests(unittest.IsolatedAsyncioTestCase):
         self.state = SimpleNamespace(clear=AsyncMock(), get_data=AsyncMock(return_value={}))
 
     async def test_every_panel_screen_has_back_close_and_refresh(self):
-        screens = ['home', 'group_menu', 'media', 'help']
+        screens = ['home', 'group_menu', 'media', 'help', 'raid_stats']
         for screen in screens:
             self.callback.data = 'owner_panel:' + screen
             await panel.control_action(self.callback, self.state)
@@ -110,7 +110,7 @@ class PrivateScreensTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('готово к проверке: 1', text)
         self.assertTrue({'owner_panel:news', 'gnews:home', 'news_panel:scripts', 'news_panel:editions',
                          'ovideo:open', 'owner_panel:status', 'owner_panel:group_menu',
-                         'owner_panel:media', 'owner_panel:help'} <= callbacks(markup))
+                         'owner_panel:media', 'owner_panel:help', 'owner_panel:raid_stats'} <= callbacks(markup))
         self.assertIn('❌ Закрыть', labels(markup))
         self.assertIn('🔄 Обновить', labels(markup))
 
