@@ -8843,3 +8843,78 @@ test('magitech stats modal: popup never leaks across modals, works in Shop/Upgra
 
 
 
+
+test('magitech #119: mixed leaderboard entry launches and completes an ordinary beer challenge', async () => {
+  const fixture = JSON.parse(require('node:fs').readFileSync(require('node:path').join(root, 'raid_data/leaderboard_runs_v1.json'), 'utf8')).categories[1][0];
+  const entry = {
+    ...fixture, rank: 1, tg_id: -10000000001, history_id: 'run-20261207-1-00',
+    display_name: 'Искра', username: '', finished_at: 1796644800000,
+    challengeable: true, beaten_count: 0, beaten_by_me: false, badge: '', title: '', is_me: false,
+  };
+  const human = { ...entry, rank: 2, tg_id: 77701, history_id: 'human-run', display_name: 'Алиса' };
+  const calls = [];
+  const mockFetch = async (url, init = {}) => {
+    const u = String(url), body = init.body ? JSON.parse(init.body) : null;
+    calls.push({ url: u, body });
+    if (u.includes('/api/raid/leaderboard')) return {
+      ok: true, status: 200, json: async () => ({ ok: true, category: 1, period: 'day', total_players: 2, entries: [entry, human] }),
+    };
+    if (u.includes('/api/raid/challenges/submit')) return {
+      ok: true, status: 200, json: async () => ({ ok: true, beaten: true, already_beaten: false, margin: body.score - entry.score, week_key: '2026-W50' }),
+    };
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/lunapark-raid-magitech.html?api=https://api.example.test',
+    setup(win) {
+      win.Telegram = { WebApp: { initData: 'user=%7B%22id%22%3A9001%7D&hash=ok', ready() {}, expand() {} } };
+      win.fetch = mockFetch;
+    },
+  });
+  try {
+    const r = b.raid, doc = b.dom.window.document;
+    r.newGame(11111); assert.equal(r.saveRun(), true);
+    const classic = r.collectLocalActiveRuns().classic;
+    doc.querySelector('#history-type').value = '1';
+    doc.querySelector('#history-section').value = 'leaderboard';
+    r.openRunHistory();
+    await until(() => doc.querySelectorAll('.lb-row .lb-beer-btn').length === 2);
+    const cards = [...doc.querySelectorAll('.lb-row')];
+    assert.equal(cards[0].className, cards[1].className, 'both kinds of entry use the same card');
+    assert.match(cards[0].textContent, /Искра/);
+    assert.match(cards[0].querySelector('.lb-beer-btn').textContent, /Лучше/);
+    cards[0].querySelector('.lb-beer-btn').click();
+    assert.equal(r.state.beerChallenge.targetTgId, entry.tg_id);
+    assert.equal(r.state.beerChallenge.targetHistoryId, entry.history_id);
+    assert.equal(r.state.seed, fixture.seed);
+    assert.equal(r.state.classId, fixture.class_id);
+    assert.equal(r.state.difficulty, fixture.difficulty);
+    assert.equal(doc.documentElement.dataset.raidRegion, fixture.region);
+    assert.deepEqual(JSON.parse(JSON.stringify(r.state.classConfig)), fixture.class_config);
+    assert.deepEqual(JSON.parse(JSON.stringify(r.state.beerChallenge.specialRoster)), fixture.special_roster);
+    assert.deepEqual(Array.from({ length: 2 }, () => r.makeSkull(false, true).type), fixture.special_roster.slice(0, 2));
+
+    r.state.turn = 17;
+    assert.equal(r.saveRun(), true);
+    assert.equal(r.collectLocalActiveRuns().classic.history_id, classic.history_id, 'classic slot remains separate');
+    r.showClassPicker();
+    assert.equal(r.resumeSavedRun('beer'), true);
+    assert.equal(r.state.beerChallenge.targetTgId, entry.tg_id, 'negative target survives saving');
+    assert.equal(r.state.beerChallenge.targetHistoryId, entry.history_id);
+    assert.deepEqual(Array.from({ length: 2 }, () => r.makeSkull(false, true).type), fixture.special_roster.slice(2, 4));
+
+    // Finish the actual challenge/game-over flow. Test-only state makes the
+    // score winning; the real card must submit it automatically, not as a run.
+    r.state.hero.xpLevelCum = entry.score + 500;
+    endBuiltRaid(r);
+    await until(() => calls.some(call => call.url.includes('/api/raid/challenges/submit')));
+    const sent = calls.find(call => call.url.includes('/api/raid/challenges/submit')).body;
+    assert.equal(sent.target_tg_id, entry.tg_id);
+    assert.equal(sent.target_history_id, entry.history_id);
+    assert.ok(sent.score > entry.score);
+    assert.equal(calls.some(call => call.url.includes('/api/raid/runs')), false);
+    await until(() => /Победа засчитана/.test(doc.querySelector('#gbc-status')?.textContent || ''));
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});

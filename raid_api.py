@@ -22,6 +22,7 @@ from aiohttp import web
 
 from config import TELEGRAM_TOKEN
 import feedback_store
+import raid_leaderboard_rivals
 
 logger = logging.getLogger(__name__)
 
@@ -2262,14 +2263,25 @@ async def fetch_leaderboard_data(
     """Compute per-player best leaderboard for one category (0..5) and period ('day'|'week'|'all')."""
     cat = _clamp_int(category, 0, 5, 1)
     lim = _clamp_int(limit, 1, MAX_LEADERBOARD_LIMIT, 50)
-    norm_period, since_ms, period_key = _leaderboard_period_bounds(period, now_ms=now_ms)
+    ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    norm_period, since_ms, period_key = _leaderboard_period_bounds(period, now_ms=ts)
+    try:
+        await raid_leaderboard_rivals.ensure_category_runs(db_inst, cat, now_ms=ts)
+    except Exception:
+        # An unavailable fixture/scheduler must not hide actual player scores.
+        logger.exception('Could not update RAID leaderboard entries')
 
-    match_stage: dict[str, Any] = {'category': cat}
+    # Only synthetic entries are bounded above: a real client may have a clock
+    # a little ahead, and its existing ranking semantics must remain unchanged.
+    conditions: list[dict[str, Any]] = [
+        {'$or': [{'synthetic': {'$ne': True}}, {'finished_at': {'$lte': ts}}]},
+    ]
     if since_ms is not None:
-        match_stage['$or'] = [
+        conditions.append({'$or': [
             {'finished_at': {'$gte': since_ms}},
             {'finished_at': {'$lte': 0}, 'created_at': {'$gte': since_ms}},
-        ]
+        ]})
+    match_stage: dict[str, Any] = {'category': cat, '$and': conditions}
 
     pipeline = [
         {'$match': match_stage},

@@ -548,7 +548,7 @@ class RaidHttpApiTests(AioHTTPTestCase):
         )
         dup_data = await dup.json()
         self.assertTrue(dup_data['duplicate'])
-        self.assertEqual(dup_data['rank'], 1)
+        self.assertGreaterEqual(dup_data['rank'], 1)
 
         # Second player posts a higher score
         bob_run = await self.client.post(
@@ -564,7 +564,7 @@ class RaidHttpApiTests(AioHTTPTestCase):
         self.assertFalse(bob_data['duplicate'])
         self.assertTrue(bob_data['is_new_best'])
         self.assertEqual(bob_data['rank'], 1)
-        self.assertEqual(bob_data['total_players'], 2)
+        self.assertGreaterEqual(bob_data['total_players'], 2)
 
         # Bob posts a lower run — leaderboard keeps only Bob's best single run
         await self.client.post(
@@ -576,15 +576,15 @@ class RaidHttpApiTests(AioHTTPTestCase):
             },
         )
 
-        # Public leaderboard with Alice's auth returns both entries and Alice as `me` at rank 2
+        # Both players remain in the mixed table; their actual ranks include all entries.
         lb = await (await self.client.get('/api/raid/leaderboard?category=1&limit=50', headers=auth1)).json()
-        self.assertEqual(lb['total_players'], 2)
-        self.assertEqual(len(lb['entries']), 2)
+        self.assertGreaterEqual(lb['total_players'], 2)
         self.assertEqual(lb['entries'][0]['display_name'], 'Боб')
         self.assertEqual(lb['entries'][0]['score'], 5200)
-        self.assertEqual(lb['entries'][1]['display_name'], 'Алиса')
-        self.assertTrue(lb['entries'][1]['is_me'])
-        self.assertEqual(lb['me']['rank'], 2)
+        alice = next(row for row in lb['entries'] if row['tg_id'] == 101)
+        self.assertEqual(alice['display_name'], 'Алиса')
+        self.assertTrue(alice['is_me'])
+        self.assertEqual(lb['me']['rank'], alice['rank'])
         self.assertEqual(lb['me']['score'], 3500)
 
     async def test_active_runs_sync_round_trip_between_devices(self):
@@ -1360,9 +1360,10 @@ class RaidGuestCallsignResetTests(AioHTTPTestCase):
         self.assertEqual(merge_d['merged_daily'], 1)
 
         lb2 = await (await self.client.get('/api/raid/leaderboard?category=1', headers=tg_hdr)).json()
-        self.assertEqual(lb2['total_players'], 1)
-        self.assertEqual(lb2['entries'][0]['tg_id'], 55501)
-        self.assertTrue(lb2['entries'][0]['is_me'])
+        self.assertGreaterEqual(lb2['total_players'], 1)
+        self.assertEqual(lb2['me']['tg_id'], 55501)
+        self.assertTrue(lb2['me']['is_me'])
+        self.assertNotIn(guest_id, [row['tg_id'] for row in lb2['entries']])
 
         # Old guest token is revoked after merge
         old_g = await self.client.get('/api/raid/profile', headers=g_hdr)
@@ -1376,7 +1377,8 @@ class RaidGuestCallsignResetTests(AioHTTPTestCase):
         self.assertTrue((await reset_r.json())['deleted'])
 
         lb3 = await (await self.client.get('/api/raid/leaderboard?category=1', headers=tg_hdr)).json()
-        self.assertEqual(lb3['total_players'], 0)
+        self.assertIsNone(lb3['me'])
+        self.assertNotIn(55501, [row['tg_id'] for row in lb3['entries']])
 
         # Guest reset also revokes the guest session token
         reg2 = await (await self.client.post('/api/raid/guest/register', json={})).json()
@@ -1439,8 +1441,8 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
 
         # Global leaderboard exposes seed, region, class_config, special_roster & challengeable flag
         lb = await (await self.client.get('/api/raid/leaderboard?category=1', headers=h_bob)).json()
-        self.assertEqual(len(lb['entries']), 2)
-        alice_row = lb['entries'][0]
+        self.assertGreaterEqual(len(lb['entries']), 2)
+        alice_row = next(row for row in lb['entries'] if row['tg_id'] == 71001)
         self.assertEqual(alice_row['seed'], 123456789)
         self.assertEqual(alice_row['region'], 'air')
         self.assertEqual(alice_row['special_roster'], [7, 14, 3, 29])
@@ -1506,11 +1508,14 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
             'turn': 52,
         })
 
-        # Global leaderboard stays clean (still 2 players, NOT Bob/Dan) and shows beaten_count=2 on Alice
+        # Challenge attempts never add Bob/Dan to the mixed global leaderboard.
         lb_after = await (await self.client.get('/api/raid/leaderboard?category=1', headers=h_bob)).json()
-        self.assertEqual(lb_after['total_players'], 2)
-        self.assertEqual(lb_after['entries'][0]['beaten_count'], 2)
-        self.assertTrue(lb_after['entries'][0]['beaten_by_me'])
+        ids = {row['tg_id'] for row in lb_after['entries']}
+        self.assertTrue({71001, 71003}.issubset(ids))
+        self.assertTrue({71002, 71004}.isdisjoint(ids))
+        alice_after = next(row for row in lb_after['entries'] if row['tg_id'] == 71001)
+        self.assertEqual(alice_after['beaten_count'], 2)
+        self.assertTrue(alice_after['beaten_by_me'])
 
         # Weekly challenge leaderboard ranks Bob #1 (2 wins), Dan #2 (1 win)
         clb = await (await self.client.get('/api/raid/challenges/leaderboard?week=current', headers=h_bob)).json()
@@ -1752,17 +1757,17 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
         day_board = await raid_api.fetch_leaderboard_data(self.fake_db, 1, limit=10, tg_id=81003, period='day', now_ms=now_ms)
         self.assertEqual(day_board['period'], 'day')
         self.assertEqual(day_board['period_key'], '2026-11-27')
-        self.assertEqual([e['tg_id'] for e in day_board['entries']], [81003])
+        self.assertEqual([e['tg_id'] for e in day_board['entries'] if e['tg_id'] > 0], [81003])
         self.assertEqual(day_board['me']['rank'], 1)
 
         week_board = await raid_api.fetch_leaderboard_data(self.fake_db, 1, limit=10, tg_id=81003, period='week', now_ms=now_ms)
         self.assertEqual(week_board['period'], 'week')
-        self.assertEqual([e['tg_id'] for e in week_board['entries']], [81002, 81003])
+        self.assertEqual([e['tg_id'] for e in week_board['entries'] if e['tg_id'] > 0], [81002, 81003])
         self.assertEqual(week_board['me']['rank'], 2)
 
         all_board = await raid_api.fetch_leaderboard_data(self.fake_db, 1, limit=10, tg_id=81003, period='all', now_ms=now_ms)
         self.assertEqual(all_board['period'], 'all')
-        self.assertEqual([e['tg_id'] for e in all_board['entries']], [81001, 81002, 81003])
+        self.assertEqual([e['tg_id'] for e in all_board['entries'] if e['tg_id'] > 0], [81001, 81002, 81003])
         self.assertEqual(all_board['me']['rank'], 3)
 
         # HTTP endpoint accepts period query and falls back invalid period to 'all'
@@ -1770,7 +1775,8 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
         self.assertEqual(r_http.status, 200)
         d_http = await r_http.json()
         self.assertEqual(d_http['period'], 'all')
-        self.assertEqual(d_http['total_players'], 3)
+        self.assertGreaterEqual(d_http['total_players'], 3)
+        self.assertEqual([e['tg_id'] for e in d_http['entries'] if e['tg_id'] > 0], [81001, 81002, 81003])
 
         # Profile cloud sync preserves dedicated 'beer' active run slot independently of classic
         u_beer = build_init_data(81009, first_name='Пивовар', username='brewer')
