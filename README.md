@@ -26,7 +26,9 @@ Telegram-бот на `aiogram` с несколькими режимами раб
 таблица «Подержи моё пиво» (вызовы по одному
 и тому же сиду и меху, с наградными рамками). Прогресс хранится локально
 и синхронизируется с облаком; Android-приложение умеет работать офлайн,
-обновлять веб-ассеты (Web-OTA) и подключать Telegram-аккаунт.
+обновлять веб-ассеты (Web-OTA) и подключать Telegram-аккаунт. В Контракте дня
+сохраняется лучший результат каждого пилота за UTC-день; заработанные значки
+и звания можно получить в календаре и надеть в гардеробе.
 
 В обычном мобильном профиле мечи слегка покачиваются и искрятся, зелья
 поблёскивают, а щиты и монеты движутся. При ограниченной производительности игра
@@ -423,11 +425,12 @@ docker run --env-file .env -p 7860:7860 expertbot
 
 Образ работает не от root (UID 10001) и объявляет `HEALTHCHECK` на
 `http://127.0.0.1:7860/`: бот работает по long polling, поэтому «жив» — это
-ответ локального healthcheck-сервера. В образ не попадают история git, тесты,
-`miniapp_preview`, `lunapark-raid-magitech.html`, `android/`, `design/` и тяжёлые
-PNG-макеты `news_prototype/*.png` — состав ограничивает `.dockerignore`;
-`raid-manifest.json` (около 47 КБ) остаётся, потому что `handlers/raid_public.py`
-читает из него номер актуальной сборки для `/raid`.
+ответ локального healthcheck-сервера. В образ не попадают история git, тесты, исходники и медиа `miniapp_preview`,
+`android/`, `design/` и тяжёлые PNG-макеты `news_prototype/*.png` — состав
+ограничивает `.dockerignore`. Собранная страница `lunapark-raid-magitech.html`,
+месячные паки `miniapp_preview/content/advent/` и `raid_data/` остаются: сервер
+воспроизводит Контракт дня в изолированном QuickJS-NG без Node.js. Также остаётся
+`raid-manifest.json`, из которого `handlers/raid_public.py` читает номер сборки.
 
 ## Структура проекта
 
@@ -442,6 +445,7 @@ bot_instance.py            Singleton Bot
 ai_logic.py                LLM/vision/audio utility layer и fallback-логика
 personas.py                Базовые личности для Экса
 raid_api.py                Облачное HTTP API RAID (профиль, синхронизация, лидерборд, вход из APK, фидбек)
+raid_daily_rivals.py       Планирование и воспроизведение партий Контракта дня
 feedback_store.py          Хранение и аналитика обратной связи (/feedback и форма внутри APK)
 handlers/                  Telegram-обработчики, меню, RAID, фидбек, голосовой контекст и мини-игры
 miniapp_preview/           Исходники RAID: 17 ES-модулей (src/*.js), HTML/CSS, паки Адвента, ассеты, сборщик и JS-тесты
@@ -473,7 +477,7 @@ COMMANDS.md                Справочник команд и известны
 - `auth_chats` — авторизация групп
 - `game_data`, `economy`, `pole_history`, `pole_stats` — мини-игры чата
 - `profiles` — Social RP
-- `raid_profiles`, `raid_runs`, `raid_leaderboard_schedule`, `raid_daily_runs`, `raid_challenges`, `raid_auth_nonces`, `raid_app_sessions` — облачные профили, забеги, расписание общего рейтинга, ежедневный рейтинг, недельные вызовы и Telegram-сессии Android-приложения RAID
+- `raid_profiles`, `raid_runs`, `raid_leaderboard_schedule`, `raid_daily_runs`, `raid_daily_schedule`, `raid_challenges`, `raid_auth_nonces`, `raid_app_sessions` — облачные профили, забеги, расписания рейтингов, ежедневные результаты, недельные вызовы и Telegram-сессии Android-приложения RAID
 - `user_feedback`, `user_feedback_prompts` — отзывы пользователей (код отзыва — случайный неупорядоченный токен) и статистика тестеров
 - `ex_response_choices` — временный выбор формата и отдельные задания очистки меню
 - `bender_video_queue` — общая очередь ответов студии

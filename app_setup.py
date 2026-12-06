@@ -220,6 +220,16 @@ async def update_raid_leaderboard():
         logging.exception('Не удалось обновить общий рейтинг RAID')
 
 
+async def update_raid_daily_leaderboard():
+    """Keep the Daily Contract current without running gameplay on HTTP requests."""
+    try:
+        from database import db
+        from raid_daily_rivals import ensure_daily_schedule
+        await ensure_daily_schedule(db)
+    except Exception:
+        logging.exception('Не удалось обновить дневной рейтинг RAID')
+
+
 async def stop_scheduler(scheduler: AsyncIOScheduler, timeout: float = 5.0) -> None:
     """Остановить планировщик по-настоящему, а не «поставить в очередь».
 
@@ -247,6 +257,8 @@ def create_scheduler() -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler()
     scheduler.add_job(check_cron_time, "cron", minute="*")
     scheduler.add_job(update_raid_leaderboard, 'interval', minutes=15, max_instances=1,
+                      coalesce=True, next_run_time=get_msk_now())
+    scheduler.add_job(update_raid_daily_leaderboard, 'interval', minutes=15, max_instances=1,
                       coalesce=True, next_run_time=get_msk_now())
     # Each stage is opt-in; no news publication or group forwarding is added.
     scheduler.add_job(deliver_owner_news_trial, 'interval', minutes=1, max_instances=1, coalesce=True)

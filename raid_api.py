@@ -19,9 +19,11 @@ from typing import Any
 from urllib.parse import parse_qsl
 
 from aiohttp import web
+from pymongo.errors import DuplicateKeyError
 
 from config import TELEGRAM_TOKEN
 import feedback_store
+import raid_daily_rivals
 import raid_leaderboard_rivals
 
 logger = logging.getLogger(__name__)
@@ -2063,7 +2065,16 @@ async def _load_profile_cosmetics_map(
         )
         docs = await cursor.to_list(length=len(unique_ids) + 10)
         for doc in docs:
-            cos = sanitize_cosmetics(doc.get('cosmetics'))
+            raw = doc.get('cosmetics')
+            if raid_leaderboard_rivals.pilot_name(doc.get('_id')) and isinstance(raw, dict):
+                # Scheduled pilots can collect cosmetics indefinitely. Keep
+                # currently worn, genuinely unlocked IDs inside the normal
+                # 64-item sanitizer window without discarding older awards.
+                unlocked = raw.get('unlocked') if isinstance(raw.get('unlocked'), list) else []
+                worn = raw.get('equipped') if isinstance(raw.get('equipped'), dict) else {}
+                pinned = [worn.get(slot) for slot in ('badge', 'title') if worn.get(slot) in unlocked]
+                raw = {**raw, 'unlocked': pinned + unlocked}
+            cos = sanitize_cosmetics(raw)
             eq = cos.get('equipped') or {}
             out[doc.get('_id')] = {
                 'badge': eq.get('badge', ''),
@@ -2132,42 +2143,9 @@ async def upsert_daily_run(
     """
     coll = _daily_runs_collection(db_inst)
     ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    tg_id = user['tg_id']
-    daily_date = run['daily_date']
-    existing = await coll.find_one({'daily_date': daily_date, 'tg_id': tg_id})
-    if existing is not None:
-        prev_score = int(existing.get('score', 0))
-        prev_turn = int(existing.get('turn', 0))
-        prev_won = bool(existing.get('won', False))
-        better = (
-            run['score'] > prev_score
-            or (run['score'] == prev_score and run['won'] and not prev_won)
-            or (run['score'] == prev_score and run['turn'] > prev_turn)
-        )
-        if not better:
-            return False, prev_score
-        await coll.replace_one(
-            {'daily_date': daily_date, 'tg_id': tg_id},
-            {
-                'daily_date': daily_date,
-                'tg_id': tg_id,
-                'display_name': user['display_name'],
-                'username': user['username'],
-                'class_id': run['class_id'],
-                'score': run['score'],
-                'turn': run['turn'],
-                'kills': run['kills'],
-                'won': run['won'],
-                'finished_at': run['finished_at'],
-                'updated_at': ts,
-            },
-            upsert=True,
-        )
-        return True, run['score']
-
-    await coll.insert_one({
-        'daily_date': daily_date,
-        'tg_id': tg_id,
+    key = {'daily_date': run['daily_date'], 'tg_id': user['tg_id']}
+    doc = {
+        **key,
         'display_name': user['display_name'],
         'username': user['username'],
         'class_id': run['class_id'],
@@ -2177,8 +2155,40 @@ async def upsert_daily_run(
         'won': run['won'],
         'finished_at': run['finished_at'],
         'updated_at': ts,
-    })
-    return True, run['score']
+    }
+    # Compare in Mongo, not with a stale read: overlapping submissions must
+    # never replace a better result with an inferior one. Preserve the existing
+    # equal-score tie rules (a newly won run or a longer run).
+    alternatives = [
+        {'score': {'$lt': run['score']}},
+        {'score': run['score'], 'turn': {'$lt': run['turn']}},
+    ]
+    if run['won']:
+        alternatives.append({'score': run['score'], 'won': {'$ne': True}})
+    better_query = {**key, '$or': alternatives}
+    for _ in range(8):
+        changed = await coll.update_one(better_query, {'$set': doc})
+        if changed.matched_count:
+            return True, run['score']
+        existing = await coll.find_one(key, {'score': 1, 'turn': 1, 'won': 1})
+        if existing is not None:
+            prev_score = int(existing.get('score', 0))
+            better = (run['score'] > prev_score
+                      or (run['score'] == prev_score and run['won'] and not existing.get('won', False))
+                      or (run['score'] == prev_score and run['turn'] > int(existing.get('turn', 0))))
+            if better:
+                # Another request inserted a worse result between the update
+                # and the read. Retry the atomic comparison against that result.
+                continue
+            return False, prev_score
+        try:
+            await coll.insert_one(doc)
+            return True, run['score']
+        except DuplicateKeyError:
+            # A parallel first submission won the unique (date, pilot) insert.
+            # Re-evaluate against it; any other storage error remains visible.
+            continue
+    raise RuntimeError('Could not update Daily Contract best after concurrent changes')
 
 
 async def fetch_daily_leaderboard_data(
@@ -2186,11 +2196,21 @@ async def fetch_daily_leaderboard_data(
     daily_date: str,
     limit: int = 50,
     tg_id: int | None = None,
+    now_ms: int | None = None,
 ) -> dict[str, Any]:
     """Return per-player best Daily Raid leaderboard for `daily_date`."""
     lim = _clamp_int(limit, 1, MAX_LEADERBOARD_LIMIT, 50)
+    ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    try:
+        # This only reads an existing fixture; actual gameplay stays off the request path.
+        await raid_daily_rivals.materialize_day(db_inst, daily_date, now_ms=ts)
+    except Exception:
+        logger.exception('Could not update Daily Contract leaderboard entries')
     coll = _daily_runs_collection(db_inst)
-    cursor = coll.find({'daily_date': daily_date}).sort([('score', -1), ('updated_at', 1)])
+    cursor = coll.find({
+        'daily_date': daily_date,
+        '$or': [{'synthetic': {'$ne': True}}, {'finished_at': {'$lte': ts}}],
+    }).sort([('score', -1), ('updated_at', 1)])
     all_rows = await cursor.to_list(length=5000)
     total_players = len(all_rows)
 
@@ -2205,7 +2225,8 @@ async def fetch_daily_leaderboard_data(
         return {
             'rank': rank,
             'tg_id': uid,
-            'display_name': row.get('display_name') or f"Пилот #{uid or ''}",
+            'display_name': (raid_leaderboard_rivals.pilot_name(uid)
+                             or row.get('display_name') or f"Пилот #{uid or ''}"),
             'username': row.get('username') or '',
             'class_id': row.get('class_id') or 'adventurer',
             'score': _clamp_int(row.get('score', 0), 0, 250_000, 0),
