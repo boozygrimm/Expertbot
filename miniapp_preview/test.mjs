@@ -5487,13 +5487,18 @@ test('magitech defeat exit source: navigation clears only the terminal UI, never
   assert.match(html, /<b>После поражения\.<\/b>/);
 });
 
-test('release notice shows one short current item and keeps older notes collapsed in history', () => {
+test('release notice shows one short current item and keeps older notes collapsed in history', async () => {
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="113"/);
-  assert.match(current, /Стрела на доске нарисована заново/);
+  assert.match(current, /data-release="114"/);
+  assert.match(current, /Мечи и зелья ожили на телефонах/);
+  assert.match(current, /облегчённый режим/);
+  const { LOCALE_EN } = await import('./src/locale_en.js');
+  assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
+  assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="113"[^]*?стрела остаётся неподвижной/i);
   assert.match(archive, /data-release="112"/);
   assert.match(archive, /Облик стал удобнее, а рамка переехала на панель боя/);
   assert.match(archive, /data-release="111"/);
@@ -6369,7 +6374,8 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.doesNotMatch(vividBlock, /background:|border-color:|box-shadow:/, 'vivid tiles CSS keeps clean glass orbs without colored haze or borders');
   assert.match(css, /@keyframes shield-idle-float/, 'shield tile has lightweight GPU float animation');
   assert.doesNotMatch(css, /html\.(?:android-app|mobile-webview)\s+\.(?:coin-3d|shield-texture)\b[^}]*animation:\s*none/, 'Android/mobile WebView keeps coin & shield 3D animations alive');
-  assert.match(css, /html\.android-app\s+\.weapon-art[\s\S]*?html\.android-app\s+\.potion-glass-sheen[\s\S]*?animation:\s*none\s*!important/, 'Android WebView disables heavy sword/SVG-potion idle loops for 60fps drops');
+  assert.doesNotMatch(css, /html\.(?:android-app|mobile-webview)\s+\.(?:weapon-art|weapon-tip-sparkle|potion-glass-sheen|potion-sparkle|potion-bubble)\s*[,\{]/, 'mobile alone must not disable lightweight sword or potion motion');
+  assert.match(css, /html\.android-app\[data-raid-perf="lite"\] \.potion-glass-sheen[\s\S]*?html\.mobile-webview\[data-raid-perf="lite"\] \.potion-bubble\s*\{[^}]*animation:\s*none\s*!important/, 'lite mobile retains static potion effects');
   assert.match(css, /#board\.board-animating\s+\.shield-texture[\s\S]*?#board\.board-animating\s+\.potion-glass-sheen[\s\S]*?#board\.board-animating\s+\.potion-sparkle[\s\S]*?animation-play-state:\s*paused\s*!important/, 'all tile idle animations pause during active board drops');
   assert.match(css, /\.class-picker:not\(\.region-mode-open\) \.picker-tools\s*\{[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, 'four remaining Garage tools stay full-size in one row');
   assert.match(css, /\.picker-visual-backdrop\s*\{[^}]*position:fixed;[^}]*inset:0;/, 'garage settings popup has full-screen backdrop for outside tap dismissal');
@@ -6385,7 +6391,7 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.ok(LOCALE_EN.UPDATES[87], 'release #87 translated in EN');
   // A release added to the RU archive must be translated, or EN players see nothing.
   const latestRelease = Math.max(...[...html.matchAll(/data-release="(\d+)"/g)].map(m => Number(m[1])));
-  assert.equal(latestRelease, 113);
+  assert.equal(latestRelease, 114);
   for (const release of new Set([...html.matchAll(/data-release="(\d+)"/g)].map(m => Number(m[1])))) {
     assert.ok(LOCALE_EN.UPDATES[release], 'release #' + release + ' translated in EN');
   }
@@ -6503,7 +6509,7 @@ test('budget mobile GPU lite perf profile (Honor X7b / Adreno 610 & mobile WebVi
   }
   assert.match(js, /probeInitialMobileFrameRate/, 'runs one-shot mobile frame-time probe for masked GPU strings');
   assert.match(js, /RAID_LOW_END \? 1 : maxDpr/, 'caps FX canvas DPR to 1x in lite perf mode');
-  assert.match(js, /if \(\+\+SLOW_FRAME_COUNT >= 6\) enableLitePerf\(\)/, 'auto-downgrades faster on repeated slow frames');
+  assert.match(js, /if \(\+\+SLOW_FRAME_COUNT >= 12\) enableLitePerf\(\)/, 'auto-downgrades on sustained slow frames during an effect');
   assert.match(css, /html\[data-raid-perf="lite"\] \.raid-orb \.orb-core > \.coin-3d,\s*html\[data-raid-perf="lite"\] \.hud-coin-3d\s*\{[^}]*transform-style:\s*flat\s*!important;[^}]*animation:\s*none\s*!important;/, 'lite perf mode flattens 3D preserve-3d coin loops');
   assert.match(css, /html\[data-raid-perf="lite"\] \.hud-xp-crystal svg/, 'lite perf mode disables .hud-xp-crystal svg double drop-shadow animation');
   assert.match(css, /html\.mobile-webview\[data-raid-perf="lite"\] \.raid-orb\s*\{[^}]*transform:\s*none;/, 'lite perf mode releases 36 static translateZ(0) GPU layers');

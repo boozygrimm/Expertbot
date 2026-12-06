@@ -27,15 +27,23 @@ Telegram-бот на `aiogram` с несколькими режимами раб
 и синхронизируется с облаком; Android-приложение умеет работать офлайн,
 обновлять веб-ассеты (Web-OTA) и подключать Telegram-аккаунт.
 
+В обычном мобильном профиле мечи слегка покачиваются и искрятся, зелья
+поблёскивают, а щиты и монеты движутся. При ограниченной производительности игра
+может включить облегчённый профиль. Циклы замирают при падении плиток и после
+простоя; переключатель анимаций и системное уменьшение движения имеют приоритет.
+Стрела остаётся неподвижной, а затратный блик меча на мобильных отключён.
+
 *(Историческая справка: алхимия, «Луна-парк», `/raid_test` и старая классическая
 копия `lunapark-raid.html` / `raid.js` полностью удалены из репозитория.)*
 
 ### Пересборка страницы RAID
 
 `lunapark-raid-magitech.html` и `raid-manifest.json` в корне — **собранные**
-артефакты, а не источники. Исходники: 16 ES-модулей в `miniapp_preview/src/*.js`
-(бандлятся через `esbuild`), `miniapp_preview/raid_magitech.{html,css}`, каталог
-монстров и оптимизированные WebP/MP3 ассеты в `miniapp_preview/assets/`.
+артефакты, а не источники. На текущем срезе — 17 ES-модулей в
+`miniapp_preview/src/*.js` (бандлятся через `esbuild`),
+`miniapp_preview/raid_magitech.{html,css}`, каталог монстров и оптимизированные
+WebP/MP3 ассеты в `miniapp_preview/assets/`. Месячные паки Адвента и их
+отдельный манифест лежат в `miniapp_preview/content/advent/`.
 
 ```bash
 npm install --prefix miniapp_preview      # один раз, нужен Node.js 20+ (ставит jsdom и esbuild)
@@ -423,7 +431,7 @@ personas.py                Базовые личности для Экса
 raid_api.py                Облачное HTTP API RAID (профиль, синхронизация, лидерборд, вход из APK, фидбек)
 feedback_store.py          Хранение и аналитика обратной связи (/feedback и форма внутри APK)
 handlers/                  Telegram-обработчики, меню, RAID, фидбек, голосовой контекст и мини-игры
-miniapp_preview/           Исходники RAID: 16 ES-модулей (src/*.js), HTML/CSS, WebP/MP3 ассеты, сборщик и JS-тесты
+miniapp_preview/           Исходники RAID: 17 ES-модулей (src/*.js), HTML/CSS, паки Адвента, ассеты, сборщик и JS-тесты
 lunapark-raid-magitech.html  Собранная standalone-страница RAID для GitHub Pages и Android APK
 raid-manifest.json         SHA-256 манифест сборки RAID для Web-OTA обновлений Android
 android/                   Нативная Android-оболочка (Kotlin + WebViewAssetLoader, flavors direct/store)
