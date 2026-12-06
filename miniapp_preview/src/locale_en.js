@@ -803,6 +803,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    115: "<b>Festive gear now drops onto the board!</b> Collect all 20 tree ornaments, and special enemies will start dropping pilot hats and garlands for unlocked mechs. Tap a find to collect it without an enemy turn. Ornaments and gear share a limit of three drops per raid, with seven special-enemy kills between finds. An uncollected find stays in your saved raid.",
     114: "<b>Swords and potions come alive on phones!</b> In the normal mobile profile, blades gently sway and sparkle, potions glimmer, and shields and coins keep moving. The game can still enable lite mode when performance is limited; decorations pause during tile drops and after a while without input. Your animation setting and system reduced motion still take priority.",
     113: "<b>The board arrow is painted anew!</b> The arrow tile was the last combat tile drawn as a flat scheme instead of art — it now gets the same painted steel as the sword: a broad forged head, fletching and brass collars. The arrow stays still so it does not jitter in a small tile; attack rules are unchanged.",
     112: "<b>The Wardrobe is tidier and the frame moved to the battle panel!</b> The wardrobe is now three tabs — Frames, Arc & trail, Badges — and the snow and music settings always sit right under them, so there is no long column to scroll. In battle the frame now wraps the whole bottom panel with the mech and the bars and glows softly, while the mech itself stays exactly the size it has without a frame. The arena frame and the battle-panel frame are picked separately, and each one shows its name plus what to do when it is still locked. The Garage no longer offers frames: mech cards stay in their own gold border, because the large artwork does not fit a small tile.",
@@ -1010,6 +1011,8 @@ export const LOCALE_EN = {
     tileCoin: 'Coin',
     tileTrophy: 'Trophy (tap to collect)',
     tileOrnament: 'Tree ornament (tap to collect without enemy turn)',
+    tileFestiveHat: 'Hat for pilot {pilot} (tap to collect without enemy turn)',
+    tileFestiveGarland: 'Garland for {mech} (tap to collect without enemy turn)',
     tileChainWild: 'Wildcard chain tile',
     tileElementMult: ' (×1.25 / ×1 / ×0.75 vs target)',
     tileMagicSword: ', power of 5 swords',

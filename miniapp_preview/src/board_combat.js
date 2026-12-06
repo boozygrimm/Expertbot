@@ -10,7 +10,7 @@ import { isCrippleTarget, pretzelCrossings, pretzelPoints } from './turn_resolut
 import { isReadOnlyModal, updateScrollLeechPreview } from './modals_garage.js';
 import { UPDATES_OPEN } from './init_onboarding.js';
 import { getEquippedRibbonPalette, getEquippedTrailConfig } from './advent_cosmetics.js';
-import { ornamentArtUrl } from './seasonal_event.js';
+import { festiveGearArtUrl, getFestivePilotName, ornamentArtUrl } from './seasonal_event.js';
 // Original TileType order is POTION(0), SKULL(1), COIN(2), SHIELD(3), SWORD(4),
 // so a refill tile is a skull 1 time in 5 — the "20% of new tiles" rule.
 export function rollTileType() {
@@ -576,7 +576,10 @@ export function tileSymbol(cell, cellIdx = 0) {
       + end;
   }
   if (cell.type === 'trophy') return `<img class="trophy-art" src="${TROPHY_IMAGE}" alt="" decoding="async">`;
-  if (cell.type === 'ornament') return `<img class="ornament-art" src="${ornamentArtUrl(cell.ornamentId)}" alt="" decoding="async">`;
+  if (cell.type === 'ornament') {
+    const art = cell.festiveGear ? festiveGearArtUrl(cell.festiveGear.kind) : ornamentArtUrl(cell.ornamentId);
+    return `<img class="ornament-art${cell.festiveGear ? ' festive-gear-art' : ''}" src="${art}" alt="" decoding="async">`;
+  }
   if (cell.type === 'chain') return start + '<path d="m21 9-9 9a9 9 0 0 0 13 13l4-4m-10-6-4 4a9 9 0 0 0 13 13l9-9a9 9 0 0 0-13-13Z" stroke="#a6dce0" stroke-width="5" fill="none"/><path d="m17 30 14-14" stroke="#e9d597" stroke-width="3"/>' + end;
   return start + '<circle cx="24" cy="24" r="17" fill="#607c73"/><path d="m14 19 7 2-3 7-6-2m22-7-7 2 3 7 6-2M20 34h8" stroke="#142826" stroke-width="3" fill="none"/>' + end;
 }
@@ -1915,7 +1918,7 @@ export function renderCell(cell, idx, view) {
     orb.style.setProperty('--orb-mid', look.mid); orb.style.setProperty('--orb-dark', look.dark);
     view.lookKey = lookKey;
   }
-  const key = `${cell.type}:${!!cell.acid}:${!!cell.mana}:${!!cell.explosive}:${!!cell.magicSword}:${isSkull ? s.uid : ''}`;
+  const key = `${cell.type}:${!!cell.acid}:${!!cell.mana}:${!!cell.explosive}:${!!cell.magicSword}:${isSkull ? s.uid : ''}:${cell.ornamentId || ''}:${cell.festiveGear?.kind || ''}:${cell.festiveGear?.classId || ''}`;
   if (view.key !== key) {
     const weapon = ['sword', 'arrow'].includes(cell.type);
     orb.innerHTML = (weapon
@@ -1973,7 +1976,11 @@ export function renderCell(cell, idx, view) {
           coin: tx('Монета', 'tileCoin'),
           chain: tx('Цепь', 'tileChainWild'),
           trophy: tx('Трофей: рост или открытие меха без хода врагов', 'tileTrophy'),
-          ornament: tx('Ёлочная игрушка: тапни, чтобы забрать без хода врагов', 'tileOrnament'),
+          ornament: cell.festiveGear?.kind === 'hat'
+            ? tx('Шапочка для пилота {pilot}: тапни, чтобы забрать без хода врагов', 'tileFestiveHat', { pilot: getFestivePilotName(cell.festiveGear.classId) })
+            : cell.festiveGear?.kind === 'garland'
+              ? tx('Гирлянда для меха «{mech}»: тапни, чтобы забрать без хода врагов', 'tileFestiveGarland', { mech: CLASS_BY_ID[cell.festiveGear.classId]?.name || cell.festiveGear.classId })
+              : tx('Ёлочная игрушка: тапни, чтобы забрать без хода врагов', 'tileOrnament'),
         }[cell.type] || '';
     if (ELEMENTAL_COMBAT && ['sword', 'arrow'].includes(cell.type)) label += ' · ' + RAID_REGIONS[element].element + tx(' (×1,25 / ×1 / ×0,75 по цели)', 'tileElementMult');
     if (cell.magicSword) label += tx(', сила 5 мечей', 'tileMagicSword');

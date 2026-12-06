@@ -9542,6 +9542,11 @@ html[data-beer-frame="beer_bronze"] .hud-mech-zone {
   object-fit: contain;
   display: block;
 }
+/* The dress-up art is static and reuses the same lightweight reward tile. */
+.cell.type-ornament .festive-gear-art {
+  width: 110%;
+  height: 110%;
+}
 .cell.type-ornament.frozen {
   border-color: #8fccef;
 }

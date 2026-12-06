@@ -123,6 +123,7 @@ test('raid build contains the current modular ES bundle and no unresolved templa
   const expectedJs = RAID_BUNDLED_JS
     .replaceAll('"assets/lich_phylactery.webp"', `"miniapp_preview/assets/lich_phylactery.webp?v=${buildId}"`)
     .replaceAll('"assets/raid_trophy.webp"', `"miniapp_preview/assets/raid_trophy.webp?v=${buildId}"`)
+    .replaceAll('__RAID_FESTIVE_HAT__', `miniapp_preview/assets/festive/pilot_santa_hat.webp?v=${buildId}`)
     .replaceAll('__RAID_FESTIVE_GARLAND__', `miniapp_preview/assets/festive/mech_garland.webp?v=${buildId}`)
     .replaceAll('</', '<\\/');
   assert.ok(html.includes(expectedJs));
@@ -5491,13 +5492,16 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="114"/);
-  assert.match(current, /Мечи и зелья ожили на телефонах/);
-  assert.match(current, /облегчённый режим/);
+  assert.match(current, /data-release="115"/);
+  assert.match(current, /Праздничные наряды теперь падают на поле/);
+  assert.match(current, /без хода врагов/);
+  assert.match(current, /семью убийствами особых врагов/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
+  assert.match(LOCALE_EN.UPDATES[115], /festive gear now drops onto the board/i);
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="114"[^]*?облегчённый режим/i);
   assert.match(archive, /data-release="113"[^]*?стрела остаётся неподвижной/i);
   assert.match(archive, /data-release="112"/);
   assert.match(archive, /Облик стал удобнее, а рамка переехала на панель боя/);
@@ -6463,7 +6467,7 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.ok(enQuotes.length >= 80, 'at least 80 curated fortune cookie aphorisms');
   for (const q of enQuotes) assert.doesNotMatch(q, /[А-Яа-яЁё]/, 'EN fortune quote has no Cyrillic');
   assert.match(js, /export function areFortunesAvailable\(/, 'fortunes availability gated on event completion or off-season');
-  assert.match(js, /if \(eventDoneBefore && !droppedGear && !droppedCookie && getMissingFestiveGear\(ev\)\.length === 0 && rng\(\) < \(isBoss \? 1\.0 : 0\.25\)\)/, 'board combat drop suppresses fortune cookies until all 20 ornaments and unlocked mechs festive gear are collected');
+  assert.match(js, /if \(eventDoneBefore && !droppedCookie && missingGear\.length === 0 && rng\(\) < \(isBoss \? 1\.0 : 0\.25\)\)/, 'board combat drop suppresses fortune cookies until all 20 ornaments and unlocked mechs festive gear are collected');
   const festiveBlock = js.slice(js.indexOf('export const FESTIVE_GEAR_QUOTES = {'), js.indexOf('let _hooks = {'));
   assert.equal((festiveBlock.match(/hatRu:/g) || []).length, 10, 'all 10 pilots have unique RU Santa hat quotes');
   assert.equal((festiveBlock.match(/garlandRu:/g) || []).length, 10, 'all 10 pilots have unique RU mech garland quotes');

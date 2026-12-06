@@ -233,9 +233,11 @@ def main():
         if replaced == js:
             raise ValueError(f'Expected bundled JS to contain {src_rel!r}')
         js = replaced
-    js = js.replace('__RAID_FESTIVE_GARLAND__', _asset_url(FESTIVE_GARLAND_ART, build_id))
-    if '__RAID_FESTIVE_GARLAND__' in js:
-        raise ValueError('Failed to inject festive garland asset into JS bundle')
+    for token, asset in (('__RAID_FESTIVE_HAT__', FESTIVE_HAT_ART),
+                         ('__RAID_FESTIVE_GARLAND__', FESTIVE_GARLAND_ART)):
+        js = js.replace(token, _asset_url(asset, build_id))
+        if token in js:
+            raise ValueError(f'Failed to inject festive asset {token} into JS bundle')
     ornament_urls = {oid: _asset_url(f'assets/ornaments/{oid}.webp', build_id) for oid in ORNAMENT_IDS}
     art_js = ('window.RAID_MONSTER_CATALOG = ' + json.dumps(catalog, separators=(',', ':')) + ';\n'
               + 'window.RAID_MONSTER_ART = ' + json.dumps(monster_urls, separators=(',', ':')) + ';\n'

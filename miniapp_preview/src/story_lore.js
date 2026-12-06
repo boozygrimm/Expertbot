@@ -9,7 +9,7 @@ import { LOCALE_EN } from './locale_en.js';
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, profileStorage, telegramProfileId } from './profile_visuals.js';
 import { RUN_HISTORY_KEY, S, el, qs } from './state_storage.js';
 import { runScore } from './board_combat.js';
-import { consumePendingFestiveComms, getFestiveGearQuote, getFestivePilotName, hasMechCardGarland, hasPilotSantaHat, isSeasonalModalOpen } from './seasonal_event.js';
+import { consumePendingFestiveComms, getFestiveGearQuote, getFestivePilotName, hasMechCardGarland, hasPendingFestiveComms, hasPilotSantaHat, isSeasonalModalOpen } from './seasonal_event.js';
 import { isAdventModalOpen } from './advent_cosmetics.js';
 
 export const STORY_INTRO_KEY = 'raid:storyIntroSeen';
@@ -705,8 +705,9 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false, an
   } else if (forceRandom) {
     currentComms = pickRandomBanter();
     lastCommsShownAt = Date.now();
-  } else if (!lastEvent && currentComms && (Date.now() - lastCommsShownAt) < 25000) {
-    // Keep the current line steady across quick Garage redraws unless a new story event arrived.
+  } else if (!lastEvent && !hasPendingFestiveComms() && currentComms && (Date.now() - lastCommsShownAt) < 25000) {
+    // Keep the current line steady across quick Garage redraws unless a new
+    // story event or an acquired festive item needs its pilot reaction.
   } else {
     currentComms = pickContextualComms();
     lastCommsShownAt = Date.now();

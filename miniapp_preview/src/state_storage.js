@@ -153,7 +153,7 @@ export function newGameState() {
     baseDamageBonus: 0,           // equipment stat1: flat chain-damage bonus
     specialsPromoted: 0,
     specialsKilled: 0,            // total rewarded special collections this run
-    seasonalOrnamentsDroppedThisRun: 0, // seasonal tree ornaments spawned during this raid
+    seasonalOrnamentsDroppedThisRun: 0, // seasonal ornament/gear cells spawned during this raid
     seasonalOrnamentKillsSinceDrop: 8,  // 7 full special kills between drops; ready on the first eligible kill
     unlocksThisRun: 0,          // claimed unlocks, not the trophy-generation limit
     trophiesThisRun: 0,         // сколько трофеев забрано за забег
@@ -306,7 +306,7 @@ export function readSavedItem(value, offer = false) {
   return value;
 }
 export function readSavedCell(cell, elemental) {
-  saveObject(cell, ['type', 'skull', 'broken', 'mana', 'acid', 'explosive', 'magicSword', 'arrow', 'frozen', 'burn', 'fireDamage', 'fireSafe', 'stunned', 'frozenTurn', 'matched', 'appearance', 'ornamentId', 'isArtifact', ...(elemental ? ['element'] : [])], ['type']);
+  saveObject(cell, ['type', 'skull', 'broken', 'mana', 'acid', 'explosive', 'magicSword', 'arrow', 'frozen', 'burn', 'fireDamage', 'fireSafe', 'stunned', 'frozenTurn', 'matched', 'appearance', 'ornamentId', 'isArtifact', 'festiveGear', ...(elemental ? ['element'] : [])], ['type']);
   const weapon = ['sword', 'arrow'].includes(cell.type);
   if (elemental && weapon) saveCheck(typeof cell.element === 'string' && RAID_ELEMENTS.includes(cell.element));
   else saveCheck(!Object.hasOwn(cell, 'element'));
@@ -315,11 +315,23 @@ export function readSavedCell(cell, elemental) {
     if (key === 'type' || key === 'skull' || key === 'element') continue;
     if (key === 'ornamentId') { saveCheck(cell.type === 'ornament' && typeof value === 'string' && value.length >= 1 && value.length <= 40); continue; }
     if (key === 'isArtifact') { saveCheck(cell.type === 'ornament'); saveBool(value); continue; }
+    if (key === 'festiveGear') {
+      saveCheck(cell.type === 'ornament');
+      saveObject(value, ['kind', 'classId']);
+      saveCheck(['hat', 'garland'].includes(value.kind) && !!classDefinition(value.classId));
+      continue;
+    }
     if (key === 'frozenTurn') saveNumber(value, -1, 1e12, true);
     else if (key === 'burn' && typeof value === 'number' || ['fireDamage', 'appearance'].includes(key)) saveNumber(value);
     else saveBool(value);
   }
-  if (cell.type === 'ornament') saveCheck(typeof cell.ornamentId === 'string' && cell.ornamentId.length >= 1);
+  if (cell.type === 'ornament') {
+    // Old ornament/artifact saves remain unchanged; a new gear tile has one
+    // strictly validated payload instead, never both or an artifact marker.
+    const hasOrnament = Object.hasOwn(cell, 'ornamentId');
+    const hasGear = Object.hasOwn(cell, 'festiveGear');
+    saveCheck(hasOrnament !== hasGear && (!hasGear || !Object.hasOwn(cell, 'isArtifact')));
+  }
   if (cell.type !== 'skull') { saveCheck(!Object.hasOwn(cell, 'skull')); return cell; }
   const skull = cell.skull;
   const required = ['boss', 'special', 'type', 'countdown', 'uid', 'art', 'atk', 'def', 'hp', 'maxHp', 'promotionInterval', 'enteredTurn', 'poison', ...(elemental ? ['element'] : [])];

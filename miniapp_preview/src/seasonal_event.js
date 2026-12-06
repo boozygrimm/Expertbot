@@ -505,6 +505,11 @@ export const SEASONAL_RU = {
   toastFortune: '🥠 Найдена рунная печенька судьбы!',
   toastBoardArtifactDrop: '🔮 На поле выпал странный артефакт! Тапни, чтобы подобрать',
   toastBoardOrnamentDrop: '🎄 На поле выпала игрушка ({name})! Тапни, чтобы забрать',
+  toastBoardHatDrop: '🎅 На поле шапочка для {pilot}! Тапни, чтобы забрать',
+  toastBoardGarlandDrop: '✨ На поле гирлянда для «{mech}»! Тапни, чтобы забрать',
+  toastOrnamentOwned: '🎄 Эта игрушка уже на ёлке.',
+  toastFestiveGearOwned: '✨ Этот наряд уже в коллекции.',
+  toastFestiveGearUnavailable: '🎄 Сначала собери все игрушки и открой этого меха.',
   toastGarlandLit: '✨ Зажжена гирлянда ангара: «{zone}» ({lit}/{total})!',
   garlandSummary: '✨ Гирлянды ангара: {lit} / {total}',
   garlandSummaryAll: '✨ Весь ангар сияет! ({lit} / {total})',
@@ -544,7 +549,7 @@ export const SEASONAL_RU = {
   fortunesAll: 'Все открытые ({n})',
   fortunesNoneYet: 'Пока ни одной печеньки не открыто. Срази особого врага в бою — и загляни сюда!',
   festiveTitle: '🎅 Новогодние наряды ангара',
-  festiveSub: 'После 20/20 игрушек с особых врагов и боссов падают шапочки пилотам и гирлянды на карточки открытых мехов.',
+  festiveSub: 'После 20/20 игрушек с особых врагов и боссов на поле выпадают шапочки пилотам и гирлянды для открытых мехов. Тапни, чтобы забрать!',
   festiveToggle: '🎅 Шапочки пилотов и гирлянды мехов',
   festiveCount: 'Шапочки: {hats}/{total} · Гирлянды: {garlands}/{total}',
   festiveAllDone: '✨ Все открытые мехи наряжены!',
@@ -645,6 +650,11 @@ export const SEASONAL_EN = {
   toastFortune: '🥠 Found a Rune Fortune Cookie!',
   toastBoardArtifactDrop: '🔮 A strange artifact dropped on the board! Tap to collect',
   toastBoardOrnamentDrop: '🎄 A tree ornament ({name}) dropped on the board! Tap to collect',
+  toastBoardHatDrop: '🎅 A hat for {pilot} dropped on the board! Tap to collect',
+  toastBoardGarlandDrop: '✨ A garland for {mech} dropped on the board! Tap to collect',
+  toastOrnamentOwned: '🎄 This ornament is already on the tree.',
+  toastFestiveGearOwned: '✨ This festive item is already in your collection.',
+  toastFestiveGearUnavailable: '🎄 First collect all ornaments and unlock this mech.',
   toastGarlandLit: '✨ Hangar garland lit: {zone} ({lit}/{total})!',
   garlandSummary: '✨ Hangar garlands: {lit} / {total}',
   garlandSummaryAll: '✨ Entire hangar illuminated! ({lit} / {total})',
@@ -684,7 +694,7 @@ export const SEASONAL_EN = {
   fortunesAll: 'All Opened ({n})',
   fortunesNoneYet: 'No cookies cracked yet. Take down a special enemy in combat and check back here!',
   festiveTitle: '🎅 Hangar Holiday Dress-Up',
-  festiveSub: 'After 20/20 ornaments, special enemies and bosses drop Santa hats for pilots and garlands for unlocked mech cards.',
+  festiveSub: 'After 20/20 ornaments, special enemies and bosses drop pilot hats and garlands for unlocked mechs onto the board. Tap to collect!',
   festiveToggle: '🎅 Pilot Santa hats & mech garlands',
   festiveCount: 'Hats: {hats}/{total} · Garlands: {garlands}/{total}',
   festiveAllDone: '✨ Every unlocked mech is dressed up!',
@@ -925,6 +935,10 @@ export function getFestivePilotName(classId, en = isEn()) {
   return en ? entry.pilotEn : entry.pilotRu;
 }
 
+export function hasPendingFestiveComms() {
+  return _pendingFestiveComms !== null;
+}
+
 export function consumePendingFestiveComms() {
   const next = _pendingFestiveComms;
   _pendingFestiveComms = null;
@@ -1087,16 +1101,17 @@ export function getGarlandZoneStatus(ev) {
   return { zones, litZones, totalZones: zones.length };
 }
 
-function awardNextFestiveGear(ev, rng = Math.random) {
-  const missing = getMissingFestiveGear(ev);
-  if (!missing.length) return null;
-  const pick = missing[Math.floor(rng() * missing.length)];
-  if (!pick) return null;
-  if (pick.kind === 'hat') {
-    if (!ev.pilotHats.includes(pick.classId)) ev.pilotHats.push(pick.classId);
-  } else {
-    if (!ev.mechGarlands.includes(pick.classId)) ev.mechGarlands.push(pick.classId);
-  }
+// Reuse the same cell type, protection and pickup path as tree ornaments. The
+// explicit gear payload is validated in run saves; older builds reject a save
+// with an unknown payload instead of mistaking a hat for a tree ornament.
+export function festiveGearArtUrl(kind) {
+  return kind === 'hat' ? '__RAID_FESTIVE_HAT__' : '__RAID_FESTIVE_GARLAND__';
+}
+
+function awardFestiveGear(ev, pick) {
+  const owned = pick.kind === 'hat' ? ev.pilotHats : ev.mechGarlands;
+  if (owned.includes(pick.classId)) return null;
+  owned.push(pick.classId);
   _pendingFestiveComms = { classId: pick.classId, kind: pick.kind };
   _selectedFestiveClassId = pick.classId;
   const dict = sDict();
@@ -1104,15 +1119,15 @@ function awardNextFestiveGear(ev, rng = Math.random) {
   const cls = CLASS_BY_ID[pick.classId];
   const mech = cls ? cls.name : pick.classId;
   const quote = getFestiveGearQuote(pick.classId, pick.kind);
-  const toast = pick.kind === 'hat'
+  const text = pick.kind === 'hat'
     ? fmt(dict.toastPilotHat, { pilot, quote })
     : fmt(dict.toastMechGarland, { mech, pilot, quote });
-  return { kind: 'festive_gear', gearKind: pick.kind, classId: pick.classId, quote, toast };
+  return { kind: 'festive_gear', gearKind: pick.kind, classId: pick.classId, quote, text };
 }
 
-// Roll a physical board-tile ornament drop (like Trophy) on special/boss kill.
-// Does NOT add the ornament to inventory yet — player taps the tile to claim it!
-export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false, boardOrnamentIds = [], boardHasArtifact = false, canSpawn = true, runState = null, rng = Math.random } = {}) {
+// Roll physical seasonal loot on a special/boss kill. Nothing is added to the
+// collection until the player taps the corresponding board cell.
+export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false, boardOrnamentIds = [], boardFestiveGear = [], boardHasArtifact = false, canSpawn = true, runState = null, rng = Math.random } = {}) {
   const reg = ['fire', 'air', 'earth', 'water'].includes(region) ? region : 'earth';
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
@@ -1135,8 +1150,8 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
   ev.stats.specialsKilled = (ev.stats.specialsKilled || 0) + 1;
   if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
 
-  // Pace physical tree ornaments across a raid: the first eligible kill is ready,
-  // then require seven full special kills between drops, with a hard cap of three.
+  // Ornaments and festive gear share one cap and cooldown: at most three
+  // physical drops per raid, with seven full special kills between spawns.
   let runDropCount = 0;
   let killsSinceRunDrop = 8;
   if (runState) {
@@ -1145,28 +1160,28 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
     killsSinceRunDrop = Math.min(8, killsSinceRunDrop + 1);
     runState.seasonalOrnamentKillsSinceDrop = killsSinceRunDrop;
   }
-  const canDropOrnament = canSpawn && (!runState || runDropCount < 3 && killsSinceRunDrop >= 8);
+  const canDrop = canSpawn && (!runState || runDropCount < 3 && killsSinceRunDrop >= 8);
 
   const eventDoneBefore = (ev.items || []).length >= TREE_ORNAMENTS.length;
   const unavailable = new Set([...(ev.items || []), ...(boardOrnamentIds || [])]);
   const regionalMissing = TREE_ORNAMENTS.some(o => o.region === reg && !unavailable.has(o.id));
   const anyMissing = TREE_ORNAMENTS.some(o => !unavailable.has(o.id));
+  // Once the tree is complete there are no regional ornaments missing, so
+  // festive gear uses the same 35% chance (or 100% for an eligible boss).
   const dropChance = isBoss ? 1.0 : (regionalMissing ? 0.55 : 0.35);
 
   let boardItem = null;
-  let droppedGear = null;
+  let boardGear = null;
   let droppedCookie = false;
-  if (anyMissing && canDropOrnament && rng() < dropChance) {
+  const missingGear = eventDoneBefore ? getMissingFestiveGear(ev) : [];
+  if (anyMissing && canDrop && rng() < dropChance) {
     boardItem = pickRandomUnownedOrnament(unavailable, regionalMissing ? reg : '', rng);
-    if (boardItem && runState) {
-      runState.seasonalOrnamentsDroppedThisRun = runDropCount + 1;
-      runState.seasonalOrnamentKillsSinceDrop = 0;
-    }
   } else if (eventDoneBefore) {
-    const missingGear = getMissingFestiveGear(ev);
     if (missingGear.length > 0) {
-      if (rng() < (isBoss ? 1.0 : 0.5)) {
-        droppedGear = awardNextFestiveGear(ev, rng);
+      const pending = new Set((boardFestiveGear || []).filter(Boolean).map(g => `${g.kind}:${g.classId}`));
+      const available = missingGear.filter(g => !pending.has(`${g.kind}:${g.classId}`));
+      if (canDrop && available.length && rng() < dropChance) {
+        boardGear = available[Math.floor(rng() * available.length)];
       }
     } else if (rng() < dropChance) {
       ev.dupes = (ev.dupes || 0) + 1;
@@ -1175,12 +1190,18 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
     }
   }
 
-  // Fortune cookies only drop in combat once all 20 ornaments AND all unlocked mechs' festive gear are collected.
-  if (eventDoneBefore && !droppedGear && !droppedCookie && getMissingFestiveGear(ev).length === 0 && rng() < (isBoss ? 1.0 : 0.25)) {
+  // Pending gear is still missing until tapped, so cookies cannot overtake it.
+  if (eventDoneBefore && !droppedCookie && missingGear.length === 0 && rng() < (isBoss ? 1.0 : 0.25)) {
     st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
     droppedCookie = true;
   }
 
+  if ((boardItem || boardGear) && runState) {
+    runState.seasonalOrnamentsDroppedThisRun = runDropCount + 1;
+    runState.seasonalOrnamentKillsSinceDrop = 0;
+  }
+  // Preserve the existing cloud sync for kill/region quest progress, even when
+  // the reward is only lying on the board and no milestone has lit yet.
   writeSeasonalState(st);
   if (boardItem) {
     const name = dict.ornaments[boardItem.id] || boardItem.id;
@@ -1188,13 +1209,19 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
       kind: 'ornament',
       item: boardItem,
       isArtifact: false,
-      cookie: droppedCookie,
       toast: fmt(dict.toastBoardOrnamentDrop, { name }),
     };
   }
-  if (droppedGear) {
-    showSeasonalCombatToast(droppedGear.toast);
-    return droppedGear;
+  if (boardGear) {
+    const pilot = getFestivePilotName(boardGear.classId);
+    const mech = CLASS_BY_ID[boardGear.classId]?.name || boardGear.classId;
+    return {
+      kind: 'festive_gear',
+      gear: boardGear,
+      toast: boardGear.kind === 'hat'
+        ? fmt(dict.toastBoardHatDrop, { pilot })
+        : fmt(dict.toastBoardGarlandDrop, { mech }),
+    };
   }
   if (droppedCookie) {
     showSeasonalCombatToast(dict.toastFortune);
@@ -1204,13 +1231,29 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
   return null;
 }
 
-// Collect an ornament tile tapped on the combat board (trophy-style, no enemy turn).
-export function collectSeasonalOrnament(ornamentId, { isArtifact = false, region = 'earth' } = {}) {
-  const item = TREE_ORNAMENT_BY_ID[ornamentId] || TREE_ORNAMENTS[0];
-  const reg = ['fire', 'air', 'earth', 'water'].includes(region) ? region : item.region;
+// Collect seasonal loot tapped on the combat board (trophy-style, no enemy turn).
+export function collectSeasonalOrnament(ornamentId, { isArtifact = false, festiveGear = null, region = 'earth' } = {}) {
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
   const dict = sDict();
+
+  if (festiveGear) {
+    const { kind, classId } = festiveGear;
+    if (!['hat', 'garland'].includes(kind) || !VALID_CLASS_IDS.has(classId)) return null;
+    const owned = kind === 'hat' ? ev.pilotHats : ev.mechGarlands;
+    // Another device may have earned the same item while this tile was waiting.
+    if (owned.includes(classId)) return { kind: 'duplicate', text: dict.toastFestiveGearOwned };
+    if (!isSeasonalEventComplete(ev) || !isClassUnlocked(classId)) {
+      return { kind: 'unavailable', keepOnBoard: true, text: dict.toastFestiveGearUnavailable };
+    }
+    const award = awardFestiveGear(ev, festiveGear);
+    writeSeasonalState(st); // the item and pilot reaction are awarded only here
+    renderSeasonalGarageBanner();
+    return award;
+  }
+
+  const item = TREE_ORNAMENT_BY_ID[ornamentId] || TREE_ORNAMENTS[0];
+  const reg = ['fire', 'air', 'earth', 'water'].includes(region) ? region : item.region;
   const name = dict.ornaments[item.id] || item.id;
 
   if (ev.stage === 'none' || (isArtifact && ev.stage === 'none')) {
@@ -1234,8 +1277,14 @@ export function collectSeasonalOrnament(ornamentId, { isArtifact = false, region
     return { kind: 'ornament', item, count: ev.items.length, text };
   }
 
+  // A quest or cloud merge can acquire an ornament while its tile is pending.
+  // It must not unlock cookies ahead of the unfinished tree or festive gear.
   ev.dupes = (ev.dupes || 0) + 1;
-  st.fortunes.unopened = (st.fortunes.unopened || 0) + 1;
+  if (!isSeasonalEventComplete(ev) || getMissingFestiveGear(ev).length > 0) {
+    writeSeasonalState(st);
+    return { kind: 'duplicate', item, text: dict.toastOrnamentOwned };
+  }
+  st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
   writeSeasonalState(st);
   renderSeasonalGarageBanner();
   return { kind: 'fortune', item, text: dict.toastFortune };
@@ -1254,78 +1303,10 @@ export function areFortunesAvailable(state = null) {
   return (st.fortunes?.unopened || 0) > 0 || (st.fortunes?.openedIds?.length || 0) > 0;
 }
 
-export function onSeasonalSpecialKill({ region = 'earth', isBoss = false, rng = Math.random } = {}) {
-  const reg = ['fire', 'air', 'earth', 'water'].includes(region) ? region : 'earth';
-  const st = readSeasonalState();
-  const ev = getActiveTreeEvent(st);
-  const dict = sDict();
-
-  // Stage 1: guaranteed first "strange artifact" drop on the player's very first special/boss kill!
-  if (ev.stage === 'none') {
-    const first = pickRandomUnownedOrnament(new Set(), reg) || TREE_ORNAMENTS[0];
-    ev.stage = 'artifact_found';
-    ev.firstArtifact = first.id;
-    writeSeasonalState(st);
-    const name = dict.ornaments[first.id] || first.id;
-    showSeasonalCombatToast(fmt(dict.toastArtifact, { name }));
-    return { kind: 'artifact', item: first };
-  }
-
-  if (ev.stage !== 'active') return null;
-
-  const beforeLit = new Set(HANGAR_GARLAND_ZONES.filter(z => z.check(ev)).map(z => z.id));
-  ev.stats.specialsKilled = (ev.stats.specialsKilled || 0) + 1;
-  if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
-
-  const owned = new Set(ev.items);
-  let droppedOrnament = null;
-  let droppedGear = null;
-  let droppedCookie = false;
-
-  const eventDoneBefore = owned.size >= TREE_ORNAMENTS.length;
-  const regionalMissing = TREE_ORNAMENTS.some(o => o.region === reg && !owned.has(o.id));
-  const dropChance = isBoss ? 1.0 : (regionalMissing ? 0.55 : 0.35);
-  if (!eventDoneBefore && rng() < dropChance) {
-    const pick = pickRandomUnownedOrnament(owned, regionalMissing ? reg : '');
-    if (pick) {
-      ev.items.push(pick.id);
-      droppedOrnament = pick;
-      if (ev.items.length >= 20) ev.starLit = true;
-    }
-  } else if (eventDoneBefore) {
-    const missingGear = getMissingFestiveGear(ev);
-    if (missingGear.length > 0) {
-      if (isBoss || rng() < 0.5) {
-        droppedGear = awardNextFestiveGear(ev, rng);
-      }
-    } else if (isBoss || rng() < dropChance) {
-      ev.dupes = (ev.dupes || 0) + 1;
-      st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
-      droppedCookie = true;
-    }
-  }
-
-  // Fortune cookies only drop once all 20 ornaments AND all unlocked mechs' festive gear are collected.
-  if (eventDoneBefore && !droppedGear && !droppedCookie && getMissingFestiveGear(ev).length === 0 && (isBoss || rng() < 0.25)) {
-    st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
-    droppedCookie = true;
-  }
-
-  // Only real milestones (new ornament / gear / cookie) trigger a cloud sync;
-  // plain progress kills persist without queueing another sync burst.
-  writeSeasonalState(st, { sync: Boolean(droppedOrnament || droppedGear || droppedCookie) });
-  if (droppedOrnament) {
-    const name = dict.ornaments[droppedOrnament.id] || droppedOrnament.id;
-    showSeasonalCombatToast(fmt(dict.toastOrnament, { name, count: ev.items.length }));
-  } else if (droppedGear) {
-    showSeasonalCombatToast(droppedGear.toast);
-    return droppedGear;
-  } else if (droppedCookie) {
-    showSeasonalCombatToast(dict.toastFortune);
-  } else {
-    notifyNewlyLitGarlands(beforeLit, ev);
-  }
-  return { kind: droppedOrnament ? 'ornament' : (droppedCookie ? 'fortune' : 'progress'), item: droppedOrnament, cookie: droppedCookie };
+// Legacy public hook: callers now receive the same pending board drop as the
+// combat path and must place/claim it instead of granting it immediately.
+export function onSeasonalSpecialKill(options = {}) {
+  return rollSeasonalBoardOrnamentDrop(options);
 }
 
 export function onSeasonalChainResolved(chainLen) {
