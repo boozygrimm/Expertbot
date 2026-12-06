@@ -22,10 +22,12 @@ __pycache__
 tests
 requirements-test.txt
 
-# Исходники RAID, Android APK и node_modules (собранная страница отдаётся с GitHub Pages;
-# raid-manifest.json остаётся, чтобы /raid читал актуальный build_id).
-miniapp_preview
-lunapark-raid-magitech.html
+# Исходники RAID, Android APK и node_modules. Серверу нужны только собранная
+# страница и месячные паки: по ним воспроизводится общий контракт дня.
+miniapp_preview/*
+!miniapp_preview/content/
+miniapp_preview/content/*
+!miniapp_preview/content/advent/
 android
 
 # Документация: бот её не читает, все тексты для чата живут в коде

@@ -7138,6 +7138,61 @@ test('built raid monthly Advent: month comes from today, packs load lazily, past
   } finally { b.dom.window.close(); }
 });
 
+test('magitech Daily Top shows mixed pilots and their earned badge and title', async () => {
+  const calls = [];
+  const rival = {
+    rank: 1, tg_id: -10000000001, display_name: 'Пилот #5839', class_id: 'ranger',
+    score: 246, turn: 37, kills: 15, won: false, badge: 'badge_snowflake',
+    title: 'title_snow_catcher', is_me: false,
+  };
+  const human = { ...rival, rank: 2, tg_id: 9001, display_name: 'Алиса', score: 200,
+    badge: '', title: '', is_me: true };
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/lunapark-raid-magitech.html?api=https://api.example.test',
+    setup(win) {
+      const RealDate = win.Date;
+      win.Date = class extends RealDate {
+        constructor(...args) { super(...(args.length ? args : ['2026-12-06T12:00:00Z'])); }
+        static now() { return RealDate.parse('2026-12-06T12:00:00Z'); }
+      };
+      win.Telegram = { WebApp: { initData: 'user=%7B%22id%22%3A9001%7D&hash=ok', ready() {}, expand() {} } };
+      win.fetch = async url => {
+        const parsed = new URL(String(url));
+        calls.push(parsed);
+        const date = parsed.searchParams.get('date');
+        if (parsed.pathname === '/api/raid/daily/leaderboard') return {
+          ok: true, status: 200, json: async () => ({
+            ok: true, daily_date: date, total_players: 2, entries: [rival, human], me: human,
+          }),
+        };
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      };
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    b.raid.openAdventModal('daily_top');
+    await until(() => doc.querySelectorAll('.daily-top-list .lb-row').length === 2);
+    const rows = [...doc.querySelectorAll('.daily-top-list .lb-row')];
+    assert.match(rows[0].textContent, /Пилот #5839/);
+    assert.equal(rows[0].querySelector('.lb-cos-badge').textContent, '❄️');
+    assert.equal(rows[0].querySelector('.lb-cos-title').textContent, '«Ловец снежинок»');
+    assert.match(rows[1].textContent, /Алиса/);
+    assert.equal(rows[0].className, rows[1].className.replace(' is-me', ''), 'both pilots use the same card');
+    assert.ok(rows[1].classList.contains('is-me'));
+    assert.ok(calls.some(url => url.pathname === '/api/raid/daily/leaderboard'
+      && url.searchParams.get('date') === '2026-12-06'));
+
+    doc.querySelector('.dtb-btn[data-mode="yesterday"]').click();
+    await until(() => calls.some(url => url.pathname === '/api/raid/daily/leaderboard'
+      && url.searchParams.get('date') === '2026-12-05'));
+    await until(() => doc.querySelectorAll('.daily-top-list .lb-row').length === 2);
+    assert.match(doc.querySelector('.dtb-meta').textContent, /2026-12-05/);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech advent claim: pauses garage snow while open, zero localStorage/reflow in snow rAF, equips multi-unlock & trophy days cleanly', async () => {
   let lsGets = 0;
   let rectCalls = 0;
