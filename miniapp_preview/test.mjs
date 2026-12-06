@@ -6395,7 +6395,9 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.ok(LOCALE_EN.UPDATES[87], 'release #87 translated in EN');
   // A release added to the RU archive must be translated, or EN players see nothing.
   const latestRelease = Math.max(...[...html.matchAll(/data-release="(\d+)"/g)].map(m => Number(m[1])));
-  assert.equal(latestRelease, 114);
+  const currentRelease = Number(html.match(/<ul id="updates-current">[\s\S]*?data-release="(\d+)"/)?.[1]);
+  assert.ok(currentRelease >= 87, 'the current release includes the vivid tiles update');
+  assert.equal(latestRelease, currentRelease, 'the latest release is the current notice');
   for (const release of new Set([...html.matchAll(/data-release="(\d+)"/g)].map(m => Number(m[1])))) {
     assert.ok(LOCALE_EN.UPDATES[release], 'release #' + release + ' translated in EN');
   }
