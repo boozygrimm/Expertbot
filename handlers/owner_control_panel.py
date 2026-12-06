@@ -13,6 +13,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from config import ADMIN_ID
 from database import db
 import owner_preferences
+import raid_player_stats
 from handlers.owner_nav import add_nav, HOME_CALLBACK
 from news_prototype import owner_daily, owner_trial
 
@@ -47,6 +48,7 @@ async def home_content():
             '📰 Новости — сбор, сценарии и выпуски\n'
             '✉️ Сообщение в чат — текст, фото, GIF, видео или кружок от имени бота\n'
             '👥 Группы — доступ, расписания и очки\n'
+            '🎮 Статистика RAID — профили и завершённые забеги\n'
             '💬 Отзывы и тестеры — сводка для копирования и статистика тестеров\n'
             '🎨 Картинки и поиск — общие настройки всех чатов\n\n'
             'Настройки картинок и поиска действуют во всех чатах. '
@@ -63,6 +65,7 @@ async def home_content():
     builder.button(text='🎨 Картинки и поиск', callback_data='owner_panel:media')
     builder.button(text='❓ Справка', callback_data='owner_panel:help')
     builder.adjust(1, 2, 2, 2, 2)
+    builder.row(types.InlineKeyboardButton(text='🎮 Статистика RAID', callback_data='owner_panel:raid_stats'))
     fb_label = f'💬 Отзывы и тестеры ({unread_fb})' if unread_fb else '💬 Отзывы и тестеры'
     builder.row(types.InlineKeyboardButton(text=fb_label, callback_data='fb_owner:home'))
     add_nav(builder, refresh='owner_panel:home')
@@ -358,6 +361,40 @@ async def status_content():
     return text, b.as_markup()
 
 
+async def raid_stats_content():
+    """Private, read-only view of saved RAID profiles and completed results."""
+    b = InlineKeyboardBuilder()
+    add_nav(b, back=HOME_CALLBACK, back_label='‹ Пульт', refresh='owner_panel:raid_stats')
+    try:
+        stats = await raid_player_stats.get_raid_player_stats(db.db)
+    except Exception as exc:
+        logger.warning('Не удалось загрузить статистику RAID: %s', type(exc).__name__)
+        return ('🎮 Статистика RAID\nПульт › Статистика RAID\n\n'
+                'Не удалось загрузить данные из базы. Попробуй обновить позже.'), b.as_markup()
+    measured = datetime.fromtimestamp(stats.measured_at_ms / 1000, timezone.utc).strftime('%d.%m.%Y %H:%M UTC')
+
+    def active_line(label, counts):
+        return f'· {label} · {counts.total} (Telegram {counts.telegram}, гости {counts.guests})'
+
+    text = ('🎮 Статистика RAID\nПульт › Статистика RAID\n\n'
+            f'Облачные профили · {stats.profiles.total}\n'
+            f'· Telegram, включая привязанный Android · {stats.profiles.telegram}\n'
+            f'· Гостевые (Android и браузер) · {stats.profiles.guests}\n\n'
+            'Завершённые забеги · уникальные игровые ID\n'
+            + active_line('За 24 часа', stats.active_24h) + '\n'
+            + active_line('За 7 дней', stats.active_7d) + '\n'
+            + active_line('За 30 дней', stats.active_30d) + '\n\n'
+            'Считаются обычные забеги (победы и поражения), лучший результат Контракта дня '
+            'и первый успешный вызов «Подержи моё пиво» против каждого рекорда. '
+            'Нерекордные попытки Контракта, повторные и проигранные вызовы могут отсутствовать.\n\n'
+            'Это игровые ID, а не число людей или онлайн: один человек может иметь несколько '
+            'профилей, а результат — существовать без облачного профиля. Искусственные '
+            'соперники RAID исключены; несинхронизированные офлайн-забеги не видны.\n\n'
+            'Время обычных и дневных забегов обычно берётся с устройства, вызовов — с сервера. '
+            f'Поздняя синхронизация и неверные часы влияют на цифры.\nОбновлено: {measured}')
+    return text, b.as_markup()
+
+
 async def edit(message, text, markup):
     try:
         await message.edit_text(text, reply_markup=markup, parse_mode=None)
@@ -383,7 +420,7 @@ async def control_action(callback: types.CallbackQuery, state: FSMContext = None
     action = (callback.data or '').partition(':')[2]
     if state and action in ('home', 'news', 'close', 'tools', 'images', 'search', 'groups',
                             'group_menu', 'media', 'help',
-                            'commands', 'worker', 'status'):
+                            'commands', 'worker', 'status', 'raid_stats'):
         # Leaving a section must also release an unfinished text input, or the
         # next non-command message would be swallowed by that old form.
         get_data = getattr(state, 'get_data', None)
@@ -405,6 +442,12 @@ async def control_action(callback: types.CallbackQuery, state: FSMContext = None
             message = SimpleNamespace(from_user=callback.from_user, chat=callback.message.chat, answer=callback.message.answer)
             await callback.answer()
             await auth.admin_chats_menu(message)
+            return
+        if action == 'raid_stats':
+            # A large results collection can outlive Telegram's callback timer.
+            await callback.answer('Считаю статистику…')
+            text, markup = await raid_stats_content()
+            await edit(callback.message, text, markup)
             return
         if action == 'news':
             from handlers.news_owner_panel import panel_content

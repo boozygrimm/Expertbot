@@ -106,4 +106,16 @@ class Database:
         except Exception as exc:
             logger.warning('Не удалось создать индексы RAID: %s', type(exc).__name__)
 
+        # Time-bounded owner statistics. A failure in one optional index must
+        # not prevent unique/TTL indexes or the other statistics indexes.
+        for collection, keys in (
+            (self.raid_runs, [('finished_at', 1), ('tg_id', 1)]),
+            (self.raid_daily_runs, [('finished_at', 1), ('tg_id', 1)]),
+            (self.raid_challenges, [('created_at', 1), ('challenger_tg_id', 1)]),
+        ):
+            try:
+                await collection.create_index(keys)
+            except Exception as exc:
+                logger.warning('Не удалось создать индекс статистики RAID: %s', type(exc).__name__)
+
 db = Database()
