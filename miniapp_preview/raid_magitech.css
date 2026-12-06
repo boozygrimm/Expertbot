@@ -1570,6 +1570,14 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
 .weapon-glint[data-weapon-art="techno-axe-v2"] ~ .weapon-tip-sparkle { left:87%; top:4%; width:11%; }
 .weapon-impact-slash,.weapon-impact-echo { position:absolute; z-index:8; left:-35%; top:49%; width:170%; height:2px; border-radius:99px; opacity:0; pointer-events:none; background:linear-gradient(90deg,transparent 0%,#dffaff88 24%,#fff 50%,#c6f4ff 68%,transparent 100%); box-shadow:0 0 7px #8ee8ffb3; transform:rotate(-42deg) scaleX(.05); animation:weapon-impact-slash .23s cubic-bezier(.15,.75,.25,1) both; animation-delay:var(--burst-delay,0ms); }
 .weapon-impact-echo { top:54%; width:140%; height:1px; opacity:0; filter:blur(.4px); animation-delay:calc(var(--burst-delay,0ms) + 36ms); }
+/* The arrow tile stands still: its idle sway and the sweeping glint read as
+   jitter at tile size, and the extra animated layers cost frames on phones. */
+.raid-orb[data-type="arrow"] .weapon-art,
+.raid-orb[data-type="arrow"] .weapon-glint,
+.raid-orb[data-type="arrow"] .weapon-glint::before,
+.raid-orb[data-type="arrow"] .weapon-tip-sparkle {
+  animation: none !important;
+}
 .raid-orb.frozen :is(.weapon-texture,.coin-3d) { animation-play-state: paused; }
 .raid-orb.frozen[data-type="shield"] .shield-texture { animation-play-state: paused; }
 .raid-orb.frozen .coin-face::after { animation-play-state: paused; }

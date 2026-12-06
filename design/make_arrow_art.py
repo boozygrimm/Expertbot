@@ -20,6 +20,11 @@ from PIL import Image
 from scipy import ndimage
 
 SIZE = 320
+# The tile is a circle. A blade sprite reaches 0.92 of its radius at its widest
+# point, and the idle sway adds another degree and a pixel of lift; the arrow is
+# the longest sprite of the set, so at full canvas it touched the mask and came
+# out with a shaved tip. Keep it at 0.89 of the canvas to sit like the sword.
+CONTENT = 0.89
 LUMA = np.array([0.3, 0.59, 0.11])
 # The sword sprites sit around this mean luminance; an arrow drawn darker would
 # turn into a thin grey needle once the tile shrinks it.
@@ -52,7 +57,7 @@ def cut_out(path: str) -> Image.Image:
 def square(image: Image.Image) -> Image.Image:
     image = image.crop(image.getbbox())
     width, height = image.size
-    side = int(max(width, height) * 1.04)
+    side = int(max(width, height) / CONTENT)
     canvas = Image.new('RGBA', (side, side), (0, 0, 0, 0))
     canvas.paste(image, ((side - width) // 2, (side - height) // 2), image)
     return canvas.resize((SIZE, SIZE), Image.LANCZOS)
