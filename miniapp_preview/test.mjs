@@ -5156,6 +5156,7 @@ function materialAudioFixture(options = {}) {
   });
   vm.runInContext(section + `\nglobalThis.sfx = { play: materialSound, pick: audioPick, kill: audioKill, heal: audioHeal,
     armor: audioArmor, gold: audioGold, level: audioLevel, over: audioGameOver, enemy: audioEnemy, boss: audioBoss,
+    clip: duration => startDecodedClip(audio(), { duration }),
     get active() { return AUDIO_VOICES.size; }, get kinds() { return Object.keys(MATERIAL_SOUNDS); } }; initMaterialAudio();`, context);
   return { api: context.sfx, input, state, palettes, document, contexts,
     get constructions() { return constructions; }, get ctx() { return contexts[0]; },
@@ -5177,6 +5178,89 @@ test('magitech material SFX: only a trusted activation opens audio; a suspended 
   b.fire('pointerdown', { isTrusted: true }); assert.equal(b.ctx.resumes, 2);
   await Promise.resolve(); assert.equal(b.sources.length, count, 'resume must not replay the dropped events');
   assert.equal(JSON.stringify(b.state), before);
+});
+
+// Exercise the actual decoded-clip function with controlled WebAudio failures
+// and endings; a real WebView can suspend its context or drop a callback.
+function decodedAudioFixture({ state = 'running', failStart = false } = {}) {
+  const file = readFileSync(new URL('./src/media_haptics.js', import.meta.url), 'utf8');
+  const code = file.slice(file.indexOf('function releaseAudioVoice('), file.indexOf('function playAndroidDecodedClip('));
+  const voices = new Set(), nodes = [];
+  let resumes = 0;
+  const context = {
+    state, currentTime: 0, destination: {},
+    resume() { resumes++; return Promise.resolve(); },
+    decodeAudioData() { return Promise.resolve({ duration: .4 }); },
+    createBufferSource() {
+      const node = { kind: 'source', disconnects: 0, stops: 0, onended: null,
+        connect() {}, disconnect() { this.disconnects++; }, stop() { this.stops++; },
+        start() { if (failStart) throw new Error('Audio source refused to start'); },
+      };
+      nodes.push(node); return node;
+    },
+    createGain() {
+      const node = { kind: 'gain', gain: { value: 0 }, disconnects: 0, connect() {}, disconnect() { this.disconnects++; } };
+      nodes.push(node); return node;
+    },
+  };
+  const sandbox = vm.createContext({ AUDIO_VOICES: voices, audioAllowed: () => true });
+  vm.runInContext(code + '\nglobalThis.startClip = startDecodedClip;', sandbox);
+  return { start: () => sandbox.startClip(context, { duration: .4 }), context, nodes, voices, get resumes() { return resumes; } };
+}
+
+test('magitech decoded SFX: suspended contexts do not queue every tile sound; failed starts release their nodes', () => {
+  const paused = decodedAudioFixture({ state: 'suspended' });
+  for (let i = 0; i < 50; i++) assert.equal(paused.start(), false);
+  assert.equal(paused.nodes.length, 0, 'no voices accumulate while WebAudio cannot advance');
+  assert.equal(paused.voices.size, 0);
+  assert.ok(paused.resumes > 0, 'the context is still asked to resume');
+  const bad = decodedAudioFixture({ failStart: true });
+  for (let i = 0; i < 50; i++) assert.equal(bad.start(), false);
+  assert.equal(bad.voices.size, 0, 'a failed source must not stay in the global voice set');
+  assert.ok(bad.nodes.every(node => node.disconnects === 1), 'all partially connected nodes are released');
+  assert.ok(bad.nodes.filter(node => node.kind === 'source').every(node => node.onended === null));
+});
+
+test('magitech decoded SFX: overlapping or missing onended callbacks cannot grow the audio graph without bound', () => {
+  const b = decodedAudioFixture();
+  for (let i = 0; i < 100; i++) assert.equal(b.start(), true, 'a saturated decoded clip is handled without an HTMLAudio backlog');
+  assert.equal(b.voices.size, 18);
+  assert.equal(b.nodes.filter(node => node.kind === 'source').length, 18);
+  for (const source of b.nodes.filter(node => node.kind === 'source')) source.onended();
+  assert.equal(b.voices.size, 0);
+  assert.ok(b.nodes.every(node => node.disconnects === 1));
+  assert.equal(b.start(), true); assert.equal(b.voices.size, 1, 'sound resumes after a natural end');
+  const stuck = b.nodes.filter(node => node.kind === 'source').at(-1), lateEnd = stuck.onended;
+  b.context.currentTime = 2;
+  assert.equal(b.start(), true);
+  assert.equal(b.voices.size, 1, 'an expired source with a lost callback is reaped before the next sound');
+  assert.equal(stuck.stops, 1); assert.equal(stuck.disconnects, 1);
+  lateEnd(); assert.equal(b.voices.size, 1, 'a late old callback cannot silence the new sound');
+  assert.equal(stuck.disconnects, 1);
+});
+
+test('magitech decoded SFX: the actual mobile clip path falls back while suspended and plays fresh sounds after resume', () => {
+  const b = decodedAudioFixture(), file = readFileSync(new URL('./src/media_haptics.js', import.meta.url), 'utf8');
+  const play = file.slice(file.indexOf('export function playAudioClip('), file.indexOf('export function introMusicAppVisible(')).replace(/^export /gm, '');
+  const decoded = file.slice(file.indexOf('export const AUDIO_CLIP_BUFFERS'), file.indexOf('export function getMusicTheme(')).replace(/^export /gm, '');
+  const clip = { pauses: 0, plays: 0, currentTime: 0,
+    pause() { this.pauses++; }, play() { this.plays++; return Promise.resolve(); },
+    getAttribute() { return 'sound.mp3'; },
+  };
+  const sandbox = vm.createContext({ AUDIO_VOICES: b.voices, audio: () => b.context, audioAllowed: () => true,
+    isMobileWebView: () => true, el: () => clip });
+  vm.runInContext(play + decoded + '\nglobalThis.route = { play: playAudioClip, cache: AUDIO_CLIP_BUFFERS };', sandbox);
+  sandbox.route.cache.set('raid-sword-taken', { duration: .4 });
+  sandbox.route.play('raid-sword-taken');
+  assert.equal(b.voices.size, 1); assert.equal(clip.plays, 0, 'running WebAudio uses the cached clip');
+  b.nodes.find(node => node.kind === 'source').onended();
+  b.context.state = 'suspended';
+  for (let i = 0; i < 25; i++) sandbox.route.play('raid-sword-taken');
+  assert.equal(b.voices.size, 0); assert.equal(b.nodes.filter(node => node.kind === 'source').length, 1);
+  assert.equal(clip.plays, 25); assert.equal(clip.pauses, 25, 'fallback reuses the one HTML audio element');
+  b.context.state = 'running'; sandbox.route.play('raid-sword-taken');
+  assert.equal(b.voices.size, 1); assert.equal(b.nodes.filter(node => node.kind === 'source').length, 2);
+  assert.equal(clip.plays, 25, 'no suspended WebAudio voices are replayed on resume');
 });
 
 test('magitech material SFX: existing pick categories route to distinct gold, water, air and metal without assigning palettes', () => {
@@ -5231,12 +5315,33 @@ test('magitech material SFX: dense dragging is rate-limited and capped at eighte
   assert.equal(b.sources.length, 3, 'same-kind events less than 85ms apart cannot stack');
   for (const kind of b.api.kinds) b.api.play(kind);
   assert.equal(b.api.active, 18); assert.equal(b.sources.length, 18);
-  for (let i = 0; i < 50; i++) { b.ctx.currentTime += .086; b.api.play(b.api.kinds[i % 11]); }
+  for (let i = 0; i < 50; i++) { b.ctx.currentTime += .001; b.api.play(b.api.kinds[i % 11]); }
   assert.equal(b.sources.length, 18, 'a full voice budget drops, never schedules a backlog');
   const peakBound = b.ctx.nodes.filter(n => n.kind === 'gain').slice(1).reduce((sum, n) => sum + n.gain.calls[2][1], 0) * .45;
   assert.ok(peakBound < .5, 'even an artificial simultaneous maximum has headroom below digital clipping');
   for (const voice of b.sources) voice.onended();
   assert.equal(b.api.active, 0); b.ctx.currentTime += 1; b.api.gold(); assert.equal(b.api.active, 3);
+});
+
+test('magitech SFX: either shared playback path reaps expired decoded and synthesized voices', () => {
+  const b = materialAudioFixture(); b.fire('pointerdown', { isTrusted: true });
+  b.api.gold(); // Three synthesized voices, including staggered starts.
+  for (let i = 0; i < 15; i++) assert.equal(b.api.clip(.4), true);
+  assert.equal(b.api.active, 18);
+  const old = [...b.sources], lateEnds = old.map(source => source.onended);
+  assert.equal(old.length, 18, 'the two kinds really share one budget');
+  b.ctx.currentTime = .2; b.api.heal();
+  assert.equal(b.api.active, 18, 'unexpired voices are not interrupted to make space');
+  b.ctx.currentTime = 2; b.api.heal();
+  assert.equal(b.api.active, 3, 'synthesized playback reaps expired voices of both kinds');
+  assert.ok(old.every(source => source.disconnections === 1));
+  for (const late of lateEnds) late();
+  assert.equal(b.api.active, 3, 'late callbacks cannot release the new sounds');
+  assert.ok(old.every(source => source.disconnections === 1));
+  const synth = b.sources.slice(-3);
+  b.ctx.currentTime = 4; assert.equal(b.api.clip(.4), true);
+  assert.equal(b.api.active, 1, 'decoded playback also reaps expired synthesized voices');
+  assert.ok(synth.every(source => source.disconnections === 1));
 });
 
 test('magitech material SFX: mute/hidden/pagehide stop and disconnect even delayed voices; unmute/foreground never replay', () => {
@@ -5522,12 +5627,14 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="123"[^]*?Адвент теперь живёт по сезонам/i);
-  assert.match(current, /последние три дня сезона и первые четыре следующего/i);
-  assert.match(current, /без выбора сувенир не назначается/i);
+  assert.match(current, /data-release="124"[^]*?Пламя больше не застревает на поле/i);
+  assert.match(current, /не снимает уже полученный ожог досрочно/i);
+  assert.match(current, /огненных слоёв и звуковых эффектов/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[124], /Flames no longer stick to the board/i);
+  assert.match(LOCALE_EN.UPDATES[124], /does not erase burns that were already applied/i);
   assert.match(LOCALE_EN.UPDATES[123], /Advent now follows the seasons/i);
   assert.match(LOCALE_EN.UPDATES[123], /No choice means no keepsake/i);
   assert.match(LOCALE_EN.UPDATES[122], /Wardrobe no longer confuses ribbons with the tree/i);
@@ -5540,7 +5647,10 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="123"/);
+  assert.doesNotMatch(archive, /data-release="124"/);
+  assert.match(archive, /data-release="123"[^]*?Адвент теперь живёт по сезонам/i);
+  assert.match(archive, /последние три дня сезона и первые четыре следующего/i);
+  assert.match(archive, /без выбора сувенир не назначается/i);
   assert.match(archive, /data-release="122"[^]*?Облик больше не путает дуги с ёлкой/i);
   assert.match(archive, /data-release="121"[^]*?В топе бота мехи теперь называются как в игре/i);
   assert.match(archive, /data-release="120"[^]*?В звёздном контракте теперь понятна цель/i);
@@ -5658,8 +5768,10 @@ test('the Flaming enemy uses a transient flame effect and clearly explains its a
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   assert.match(js, /class="orb-fire" aria-hidden="true">' \+ ORB_FIRE/);
-  assert.match(js, /firePulses\.push\(view\.node\.querySelector\('\.orb-fire'\)\)/);
+  assert.match(js, /firePulses\.push\(\{ view, overlay: view\.node\.querySelector\('\.orb-fire'\)/);
   assert.match(js, /overlay\.classList\.add\('ignite-pop'\)/);
+  assert.match(js, /event\.animationName === 'orb-ignite-pop'/);
+  assert.match(js, /view\.firePulseVersion === version/);
   assert.match(css, /\.orb-fire\.ignite-pop \{ animation:orb-ignite-pop/);
   assert.doesNotMatch(js, /animateOrb\(orb\.querySelector\('\.orb-fire'\)/);
   assert.match(js, /Каждый ход поджигает до 8 занятых соседей/);

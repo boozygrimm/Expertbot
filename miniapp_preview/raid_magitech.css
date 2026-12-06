@@ -1654,8 +1654,7 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
 .orb-ice svg, .orb-fire svg { width: 100%; height: 100%; }
 .raid-orb.frozen .orb-ice { opacity: 1; }
 .orb-fire { position:absolute; inset:-2%; z-index:6; border-radius:50%; opacity:0; visibility:hidden; overflow:hidden; background:radial-gradient(ellipse at 50% 84%,#ff6b3740 0%,#ff9c291c 46%,transparent 75%); pointer-events:none; }
-.raid-orb.burned .orb-fire, .orb-fire.ignite-pop { visibility:visible; mix-blend-mode:screen; }
-.raid-orb.burned .orb-fire { opacity:.76; }
+.raid-orb.burned .orb-fire { visibility:visible; mix-blend-mode:screen; opacity:.76; }
 .raid-orb.frozen .orb-material, .raid-orb.frozen .orb-material::before { animation-play-state: paused; }
 .raid-orb.frozen .orb-core { filter: saturate(.6) brightness(1.15); }
 .orb-crack { position: absolute; inset: 8%; z-index: 5; opacity: 0; border-radius: 50%; background: linear-gradient(120deg,transparent 41%,#09222c 42% 45%,transparent 46%),linear-gradient(35deg,transparent 58%,#09222c 59% 62%,transparent 63%); }
@@ -1665,7 +1664,7 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
   filter: var(--weapon-tone,contrast(1.18) brightness(1.13)) var(--weapon-finish,brightness(1)) grayscale(.8)
     drop-shadow(-.65px -.65px 0 #b3c5be) drop-shadow(1px 1px 0 #020b11) drop-shadow(0 2px 1px #020b1180);
 }
-.orb-fire.ignite-pop { animation:orb-ignite-pop .9s cubic-bezier(.18,.75,.28,1); }
+.raid-orb.burned .orb-fire.ignite-pop { animation:orb-ignite-pop .9s cubic-bezier(.18,.75,.28,1); }
 @keyframes orb-ignite-pop { 0% { opacity:0; transform:scale(.68); } 42% { opacity:.92; transform:scale(1.08); } 100% { opacity:0; transform:scale(1); } }
 .raid-orb.explosive:not(.frozen) .orb-material::after { inset: 25%; background: radial-gradient(circle,#fff2ac80 0%,#ff6b3740 30%,transparent 65%); }
 .raid-orb.magic-sword .orb-core { filter: drop-shadow(0 0 3px #e5dcff); }
@@ -7461,11 +7460,11 @@ html.mobile-webview .orb-fog-wisp {
   mask-image: none;
 }
 html.android-app #board .cell:not(.selected) .orb-fog,
-html.android-app .raid-orb:not(.burned) .orb-fire:not(.ignite-pop),
+html.android-app .raid-orb:not(.burned) .orb-fire,
 html.android-app .raid-orb:not(.broken) .orb-crack,
 html.android-app .weapon-glint,
 html.mobile-webview #board .cell:not(.selected) .orb-fog,
-html.mobile-webview .raid-orb:not(.burned) .orb-fire:not(.ignite-pop),
+html.mobile-webview .raid-orb:not(.burned) .orb-fire,
 html.mobile-webview .raid-orb:not(.broken) .orb-crack,
 html.mobile-webview .weapon-glint {
   display: none !important;
