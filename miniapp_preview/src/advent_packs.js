@@ -2,10 +2,10 @@
 // Pages) instead of inside the APK. The app asks for the month it needs, caches
 // it, and falls back to the built-in December schedule when offline.
 //
-// There is no push channel and no polling: one manifest request at launch at
-// most, and a month pack only when that month is actually needed.
+// There is no push channel and no polling: the calendar requests its month,
+// while the wardrobe requests schedules for the cosmetics it displays.
 import {
-  getAdventMonthFor, getTodayUtcDateStr, setAdventMonthPacks,
+  getAdventMonthFor, getAdventMonths, getTodayUtcDateStr, isAdventMonthLoaded, setAdventMonthPacks,
 } from './advent_cosmetics.js';
 
 export const ADVENT_PACK_CACHE_KEY = 'raid:adventPack:v2';
@@ -18,6 +18,7 @@ let PACKS = {};        // monthId -> pack (content that really arrived)
 let MANIFEST = [];     // month metadata from the manifest
 let INDEX_AT = 0;
 let INFLIGHT = null;
+const INFLIGHT_MONTHS = new Map();
 let LOADED_FROM_CACHE = false;
 
 function storage() {
@@ -197,20 +198,43 @@ export async function loadAdventMonth(monthId, { force = false } = {}) {
   const base = resolveAdventPackBase();
   if (!base || !/^\d{4}-\d{2}$/.test(monthId || '')) return null;
   if (!force && PACKS[monthId]) return PACKS[monthId];
-  if (!MANIFEST.length) await loadAdventManifest();
-  const entry = MANIFEST.find(m => m && m.id === monthId && typeof m.pack === 'string');
-  if (!entry || !/^\d{4}-\d{2}\.json$/.test(entry.pack)) return PACKS[monthId] || null;
+  // Startup, the calendar and the wardrobe can request the same month at once.
+  if (INFLIGHT_MONTHS.has(monthId)) return INFLIGHT_MONTHS.get(monthId);
+  const request = (async () => {
+    if (!MANIFEST.length) await loadAdventManifest();
+    const entry = MANIFEST.find(m => m && m.id === monthId && typeof m.pack === 'string');
+    if (!entry || !/^\d{4}-\d{2}\.json$/.test(entry.pack)) return PACKS[monthId] || null;
+    try {
+      const pack = sanitizePack(await fetchJson(resolveAdventPackUrl(base, `${PACK_DIR}/${entry.pack}`)));
+      if (!pack) return PACKS[monthId] || null;
+      PACKS[pack.id] = pack;
+      writeCache();
+      publish();
+      return pack;
+    } catch (e) {
+      // Offline or a Pages hiccup: whatever is cached (or built in) stays in charge.
+      return PACKS[monthId] || null;
+    }
+  })();
+  INFLIGHT_MONTHS.set(monthId, request);
   try {
-    const pack = sanitizePack(await fetchJson(resolveAdventPackUrl(base, `${PACK_DIR}/${entry.pack}`)));
-    if (!pack) return PACKS[monthId] || null;
-    PACKS[pack.id] = pack;
-    writeCache();
-    publish();
-    return pack;
-  } catch (e) {
-    // Offline or a Pages hiccup: whatever is cached (or built in) stays in charge.
-    return PACKS[monthId] || null;
+    return await request;
+  } finally {
+    if (INFLIGHT_MONTHS.get(monthId) === request) INFLIGHT_MONTHS.delete(monthId);
   }
+}
+
+// The wardrobe shows items from several months at once. Fetch their schedules
+// on demand, publishing each arrival separately; offline hints stay unknown.
+export async function ensureAdventWardrobePacks(onLoaded) {
+  await loadAdventManifest();
+  // Startup or a calendar request may have finished since the first paint.
+  onLoaded?.();
+  const missing = getAdventMonths().filter(m => m.pack && !isAdventMonthLoaded(m.id, m));
+  await Promise.all(missing.map(async month => {
+    const pack = await loadAdventMonth(month.id);
+    if (pack) onLoaded?.();
+  }));
 }
 
 // The month the game needs right now. Called once at launch; a missing network
@@ -238,5 +262,6 @@ export function resetAdventPacksForTests() {
   MANIFEST = [];
   INDEX_AT = 0;
   INFLIGHT = null;
+  INFLIGHT_MONTHS.clear();
   LOADED_FROM_CACHE = false;
 }

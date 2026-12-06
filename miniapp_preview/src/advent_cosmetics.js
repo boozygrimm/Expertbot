@@ -285,8 +285,9 @@ export const ADVENT_RU = Object.freeze({
   wardrobeDefault: 'Стандарт',
   wardrobeEquipped: 'Надето',
   wardrobeEquip: 'Надеть',
-  wardrobeLockedDay: 'День {day}',
+  wardrobeLockedAdvent: 'Адвент · {month} · день {day}',
   wardrobeLockedEvent: 'Ивент: Ёлка',
+  wardrobeLockedUnknown: 'Источник пока недоступен',
   rewardPopupTitle: 'Подарок дня #{day}',
   rewardPopupEquip: 'Надеть сразу',
   rewardPopupOk: 'Отлично!',
@@ -306,6 +307,17 @@ export const ADVENT_RU = Object.freeze({
     ribbon_ginger_gold: 'Имбирное золото',
     ribbon_midnight_neon: 'Полуночный неон',
     ribbon_snap_star: 'Звезда Щелчка',
+    // Monthly names also ship in the build so they are readable offline.
+    ribbon_blizzard_drift: 'Пурга',
+    ribbon_magnetic_field: 'Магнитное поле',
+    ribbon_aurora_shard: 'Осколок авроры',
+    ribbon_diamond_dust: 'Алмазная пыль',
+    ribbon_whiteout: 'Белая мгла',
+    ribbon_glacier_blue: 'Ледниковая синь',
+    ribbon_permafrost: 'Мерзлота',
+    ribbon_facet_spark: 'Искра граней',
+    ribbon_thin_ice: 'Тонкий лёд',
+    ribbon_meltwater: 'Талая вода',
   },
   frames: {
     frame_frost: 'Иней',
@@ -315,27 +327,26 @@ export const ADVENT_RU = Object.freeze({
     frame_polaris: 'Полярис',
     frame_ice_facet: 'Ледяная грань',
     frame_aurora_veil: 'Занавес авроры',
-    // Месячные паки: названия живут здесь, чтобы гардероб не показывал id.
-    ribbon_blizzard_drift: 'Метель',
-    ribbon_magnetic_field: 'Магнитное поле',
-    ribbon_aurora_shard: 'Осколок авроры',
-    ribbon_diamond_dust: 'Алмазная пыль',
-    ribbon_whiteout: 'Белая мгла',
-    ribbon_glacier_blue: 'Ледниковая синь',
-    ribbon_permafrost: 'Вечная мерзлота',
-    ribbon_facet_spark: 'Искра грани',
-    ribbon_thin_ice: 'Тонкий лёд',
-    ribbon_meltwater: 'Талая вода',
-    trail_ice_cyclone: 'Ледяной циклон',
-    trail_steam_plume: 'Пар над полыньёй',
-    trail_crystal_shards: 'Кристаллическая шрапнель',
-    trail_facet_light: 'Свет грани',
-    badge_polar_flare: 'Полярная вспышка',
+  },
+  badges: {
+    badge_snowflake: 'Снежинка',
+    badge_pine: 'Ель',
+    badge_bell: 'Звон',
+    badge_snap_star: 'Звезда Щелчка',
+    badge_polar_flare: 'Полюс',
     badge_north_star: 'Полярная звезда',
-    badge_blizzard_crown: 'Корона метели',
+    badge_blizzard_crown: 'Корона Пурги',
     badge_february_thaw: 'Февральская оттепель',
     badge_snow_line: 'Снеговая линия',
-    badge_facet_crown: 'Корона граней',
+    badge_facet_crown: 'Огранённая корона',
+  },
+  titles: {
+    title_frost_scout: 'Морозный разведчик',
+    title_snow_catcher: 'Ловец снежинок',
+    title_garland_keeper: 'Хранитель гирлянды',
+    title_polar_tactician: 'Полярный тактик',
+    title_december_vet: 'Ветеран декабря',
+    title_snap_lord: 'Повелитель Щелчка',
     title_polar_light: 'Полярное сияние',
     title_deep_frost_scout: 'Разведчик глубин',
     title_ice_navigator: 'Ледовый штурман',
@@ -348,20 +359,6 @@ export const ADVENT_RU = Object.freeze({
     title_spring_ahead: 'Весна впереди',
     title_edge_of_winter: 'Кромка зимы',
   },
-  badges: {
-    badge_snowflake: 'Снежинка',
-    badge_pine: 'Ель',
-    badge_bell: 'Звон',
-    badge_snap_star: 'Звезда Щелчка',
-  },
-  titles: {
-    title_frost_scout: 'Морозный разведчик',
-    title_snow_catcher: 'Ловец снежинок',
-    title_garland_keeper: 'Хранитель гирлянды',
-    title_polar_tactician: 'Полярный тактик',
-    title_december_vet: 'Ветеран декабря',
-    title_snap_lord: 'Повелитель Щелчка',
-  },
   trails: {
     trail_sparkler: 'Бенгальский огонёк',
     trail_neon_blade: 'Неоновый клинок',
@@ -369,6 +366,10 @@ export const ADVENT_RU = Object.freeze({
     trail_ember_comet: 'Огненная комета',
     trail_stardust: 'Звёздная пыль',
     trail_firework: 'Фейерверк',
+    trail_ice_cyclone: 'Ледяной циклон',
+    trail_steam_plume: 'Паровой шлейф',
+    trail_crystal_shards: 'Кристаллическая шрапнель',
+    trail_facet_light: 'Свет граней',
   },
   days: {
     1: { title: 'Снегопад в Гараже', note: '«Опять климат-контроль в ангаре чудит — пошёл мелкий снег прямо под потолком. Зато красиво! Если надоест — выключишь тумблером в Облике.»' },
@@ -432,6 +433,8 @@ const HOOKS = {
   hasNewYearMusicTrack: null,
   onMusicThemeChanged: null,
   ensureMonthPack: null,
+  ensureWardrobePacks: null,
+  isTreeReward: null,
 };
 
 export function registerAdventHooks(hooks) {
@@ -554,16 +557,19 @@ export function getAdventDays(month = null) {
   return Array.isArray(m?.rewards) && m.rewards.length ? m.rewards : ADVENT_DAYS_CONFIG;
 }
 
-export function getAdventDayConfig(dayNum, month = null) {
-  const d = Math.trunc(Number(dayNum) || 0);
-  const raw = getAdventDays(month).find(item => item.day === d) || null;
+// Pack rewards carry `kind` + `id`; the calendar and claim path expect
+// `unlocks`. Use the same normalization for both claims and wardrobe hints.
+function normalizeAdventDay(raw) {
   if (!raw) return null;
-  // Pack rewards carry `kind` + `id`; the calendar and the claim path expect
-  // `unlocks`. Keep one shape so the rest of the file does not care where a
-  // month came from.
   if (Array.isArray(raw.unlocks)) return raw;
   const unlocks = raw.kind === 'trophy' || raw.kind === 'lore' ? [] : (raw.id ? [raw.id] : []);
   return { ...raw, unlocks };
+}
+
+export function getAdventDayConfig(dayNum, month = null) {
+  const d = Math.trunc(Number(dayNum) || 0);
+  const raw = getAdventDays(month).find(item => item?.day === d) || null;
+  return normalizeAdventDay(raw);
 }
 
 // Strings of a month: pack text (ru/en) with the built-in dictionary as a fallback.
@@ -1576,7 +1582,7 @@ function switchAdventMonth(target) {
   setAdventActiveMonth(target.id);
   if (!isAdventMonthLoaded(target.id, target) && HOOKS.ensureMonthPack) {
     Promise.resolve(HOOKS.ensureMonthPack(target.id))
-      .then(() => { if (ADVENT_OPEN) renderAdventModal(); })
+      .then(refreshAfterMonthPack)
       .catch(() => {});
   }
   renderAdventModal();
@@ -1831,15 +1837,27 @@ function renderDailyTopTab(body) {
   });
 }
 
-function findDayForCosmetic(cid) {
+// Index only schedules that actually arrived. getAdventDays intentionally falls
+// back to December for an unloaded pack; using that fallback here would invent
+// an Advent month and day for rewards that have not been fetched yet.
+function wardrobeAdventSources() {
+  const sources = new Map();
+  const monthFormatter = new Intl.DateTimeFormat(langLocale(), { month: 'short', timeZone: 'UTC' });
   for (const month of getAdventMonths()) {
-    const cfg = getAdventDayConfig(0, month) && getAdventDays(month).find(d => {
-      const cfgDay = getAdventDayConfig(d.day, month);
-      return cfgDay && cfgDay.unlocks.includes(cid);
-    });
-    if (cfg) return cfg.day;
+    if (!isAdventMonthLoaded(month.id, month)
+        || !month.rewards.every((raw, index) => raw?.day === index + 1)) continue;
+    const date = new Date(`${month.id}-01T00:00:00Z`);
+    const label = Number.isFinite(date.getTime())
+      ? `${monthFormatter.format(date)} ${month.id.slice(0, 4)}`
+      : month.id;
+    for (const raw of month.rewards) {
+      const day = normalizeAdventDay(raw);
+      for (const id of day.unlocks) {
+        if (!sources.has(id)) sources.set(id, { month: label, day: day.day });
+      }
+    }
   }
-  return 0;
+  return sources;
 }
 
 // --- Wardrobe: three compact tabs, no long scroll ---------------------------
@@ -1872,7 +1890,7 @@ function wardrobeTabsBar(dict) {
 
 // A row of artwork chips: the frame itself is the preview, so no description
 // text is needed to tell frost from bronze.
-function frameChipRow({ surface, frames, unlockedSet, dict, current }) {
+function frameChipRow({ surface, frames, unlockedSet, dict, sources, current }) {
   const row = document.createElement('div');
   row.className = 'frame-chip-row';
   row.setAttribute('role', 'radiogroup');
@@ -1890,7 +1908,7 @@ function frameChipRow({ surface, frames, unlockedSet, dict, current }) {
     const frameName = dict.frames?.[frame.id] || frame.id;
     // A restricted frame must say why it is not available: a dimmed tile with
     // no text is a dead end, and the frames row had no explanation at all.
-    const unlockText = locked ? chipLabelUnlock(frame.id, dict, findDayForCosmetic(frame.id)) : '';
+    const unlockText = locked ? chipLabelUnlock(frame.id, dict, sources) : '';
     btn.title = unlockedSet.has(frame.id) ? frameName : `${frameName} — ${unlockText}`;
     btn.dataset.frameId = frame.id;
     btn.innerHTML = `<span class="frame-chip-art" style="background-image:var(${frame.artVar})"></span>`
@@ -1937,7 +1955,7 @@ function surfaceSwitchRow(surface, rec, dict, unlockedSet, framesAvailable) {
 }
 
 function renderFramesTab(body, ctx) {
-  const { dict, cos, unlockedSet } = ctx;
+  const { dict, unlockedSet, sources } = ctx;
   const frames = readSurfaceFrames();
   const anyUnlocked = Object.values(COSMETIC_FRAMES).some(f => unlockedSet.has(f.id));
   const intro = document.createElement('p');
@@ -1954,16 +1972,20 @@ function renderFramesTab(body, ctx) {
       frames,
       unlockedSet,
       dict,
+      sources,
       current: frames[surface.id],
     }));
     body.appendChild(card);
   }
 }
 
-// A locked chip must say HOW to unlock — otherwise a greyed pill is a dead end.
-function chipLabelUnlock(id, dict, dayNum) {
-  if (dayNum > 0) return fmt(dict.wardrobeLockedDay, { day: dayNum });
-  return dict.wardrobeLockedEvent || ADVENT_RU.wardrobeLockedEvent;
+// Only the seasonal event's real rewards get its label. A missing pack is not
+// evidence that any other locked item came from the tree.
+function chipLabelUnlock(id, dict, sources) {
+  const source = sources.get(id);
+  if (source) return fmt(dict.wardrobeLockedAdvent || ADVENT_RU.wardrobeLockedAdvent, source);
+  if (HOOKS.isTreeReward?.(id)) return dict.wardrobeLockedEvent || ADVENT_RU.wardrobeLockedEvent;
+  return dict.wardrobeLockedUnknown || ADVENT_RU.wardrobeLockedUnknown;
 }
 
 function styleChip({ id, label, glyph, swatch, active, locked, unlockText }) {
@@ -1971,6 +1993,7 @@ function styleChip({ id, label, glyph, swatch, active, locked, unlockText }) {
   btn.type = 'button';
   btn.className = 'style-chip' + (active ? ' is-active' : '') + (locked ? ' is-locked' : '');
   btn.disabled = locked;
+  if (id) btn.dataset.cosmeticId = id;
   if (locked && unlockText) btn.title = unlockText;
   const marker = glyph || (swatch ? `<span class="style-chip-swatch" style="background:${swatch}"></span>` : '');
   btn.innerHTML = `${marker ? `<span aria-hidden="true">${marker}</span>` : ''}${escapeHtml(label)}`
@@ -1979,7 +2002,7 @@ function styleChip({ id, label, glyph, swatch, active, locked, unlockText }) {
 }
 
 function renderStyleTab(body, ctx) {
-  const { dict, cos, unlockedSet } = ctx;
+  const { dict, cos, unlockedSet, sources } = ctx;
   const trailRow = document.createElement('div');
   trailRow.className = 'wardrobe-section';
   trailRow.innerHTML = `<h4>🎇 ${escapeHtml(dict.wardrobeTrailSection || ADVENT_RU.wardrobeTrailSection)}</h4>`;
@@ -2002,7 +2025,7 @@ function renderStyleTab(body, ctx) {
       glyph: tr.glyph || '✨',
       active: cos.equipped.trail === tr.id,
       locked,
-      unlockText: locked ? chipLabelUnlock(tr.id, dict, findDayForCosmetic(tr.id)) : '',
+      unlockText: locked ? chipLabelUnlock(tr.id, dict, sources) : '',
     });
     if (!locked) {
       btn.addEventListener('click', () => {
@@ -2037,7 +2060,7 @@ function renderStyleTab(body, ctx) {
       swatch: r.swatch,
       active: cos.equipped.ribbon === r.id,
       locked,
-      unlockText: locked ? chipLabelUnlock(r.id, dict, findDayForCosmetic(r.id)) : '',
+      unlockText: locked ? chipLabelUnlock(r.id, dict, sources) : '',
     });
     if (!locked) {
       btn.addEventListener('click', () => {
@@ -2052,7 +2075,7 @@ function renderStyleTab(body, ctx) {
 }
 
 function renderProfileTab(body, ctx) {
-  const { dict, cos, unlockedSet } = ctx;
+  const { dict, cos, unlockedSet, sources } = ctx;
   const badgeRow = document.createElement('div');
   badgeRow.className = 'wardrobe-section';
   badgeRow.innerHTML = `<h4>🏅 ${escapeHtml(dict.wardrobeBadgeSection)}</h4>`;
@@ -2072,7 +2095,7 @@ function renderProfileTab(body, ctx) {
       glyph: b.glyph,
       active: cos.equipped.badge === b.id,
       locked,
-      unlockText: locked ? chipLabelUnlock(b.id, dict, findDayForCosmetic(b.id)) : '',
+      unlockText: locked ? chipLabelUnlock(b.id, dict, sources) : '',
     });
     if (!locked) {
       btn.addEventListener('click', () => {
@@ -2103,7 +2126,7 @@ function renderProfileTab(body, ctx) {
       label: dict.titles?.[tid] || tid,
       active: cos.equipped.title === tid,
       locked,
-      unlockText: locked ? chipLabelUnlock(tid, dict, findDayForCosmetic(tid)) : '',
+      unlockText: locked ? chipLabelUnlock(tid, dict, sources) : '',
     });
     if (!locked) {
       btn.addEventListener('click', () => {
@@ -2169,13 +2192,45 @@ function renderAtmosphereSection(body, ctx) {
 function renderWardrobeTab(body) {
   const dict = adventDict();
   const cos = readCosmeticsState();
-  const ctx = { dict, cos, unlockedSet: new Set(cos.unlocked) };
+  const ctx = { dict, cos, unlockedSet: new Set(cos.unlocked), sources: wardrobeAdventSources() };
 
   body.appendChild(wardrobeTabsBar(dict));
   if (WARDROBE_TAB === 'style') renderStyleTab(body, ctx);
   else if (WARDROBE_TAB === 'profile') renderProfileTab(body, ctx);
   else renderFramesTab(body, ctx);
   renderAtmosphereSection(body, ctx);
+}
+
+// Packs can arrive while the player is browsing. Update only the hints instead
+// of rebuilding the tab, which would reset its focus and scroll position.
+function refreshWardrobeUnlockHints() {
+  if (!ADVENT_OPEN || ADVENT_TAB !== 'wardrobe') return;
+  const body = el('advent-body');
+  if (!body) return;
+  const dict = adventDict();
+  const sources = wardrobeAdventSources();
+  for (const btn of body.querySelectorAll('.style-chip.is-locked[data-cosmetic-id], .frame-chip.is-locked[data-frame-id]')) {
+    const id = btn.dataset.cosmeticId || btn.dataset.frameId;
+    const text = chipLabelUnlock(id, dict, sources);
+    const hint = btn.querySelector('.style-chip-unlock, .frame-chip-unlock');
+    if (hint) hint.textContent = text;
+    btn.title = btn.dataset.frameId ? `${btn.querySelector('.frame-chip-name')?.textContent || id} — ${text}` : text;
+  }
+}
+
+let WARDROBE_PACK_REQUEST = null;
+function requestWardrobePacks() {
+  if (!HOOKS.ensureWardrobePacks || WARDROBE_PACK_REQUEST) return;
+  WARDROBE_PACK_REQUEST = Promise.resolve()
+    .then(() => HOOKS.ensureWardrobePacks(refreshWardrobeUnlockHints))
+    .catch(() => {}) // Offline: keep the honest unknown-source label.
+    .finally(() => { WARDROBE_PACK_REQUEST = null; });
+}
+
+function refreshAfterMonthPack() {
+  if (!ADVENT_OPEN) return;
+  if (ADVENT_TAB === 'wardrobe') refreshWardrobeUnlockHints();
+  else renderAdventModal();
 }
 
 export function syncAdventWinterMusicButton() {
@@ -2271,15 +2326,16 @@ export function openAdventModal(tab = 'contract', dayNum = undefined) {
   // pack is missing or was replaced by a newer one, pick the right month and
   // pull its content before painting.
   setAdventActiveMonth('');
-  // A month that arrived only as a manifest line has no rewards yet: ask for
-  // its pack, then repaint. Built-in December is already complete.
+  ADVENT_TAB = ['contract', 'daily_top', 'wardrobe'].includes(tab) ? tab : 'contract';
+  // The calendar needs the current month; the wardrobe needs the schedules of
+  // all displayed cosmetics and requests those separately after its first paint.
   const monthNow = getAdventMonth();
-  if (monthNow && !isAdventMonthLoaded(monthNow.id, monthNow) && HOOKS.ensureMonthPack) {
+  if ((ADVENT_TAB !== 'wardrobe' || !HOOKS.ensureWardrobePacks)
+      && monthNow && !isAdventMonthLoaded(monthNow.id, monthNow) && HOOKS.ensureMonthPack) {
     Promise.resolve(HOOKS.ensureMonthPack(monthNow.id))
-      .then(() => { if (ADVENT_OPEN) renderAdventModal(); })
+      .then(refreshAfterMonthPack)
       .catch(() => {});
   }
-  ADVENT_TAB = ['contract', 'daily_top', 'wardrobe'].includes(tab) ? tab : 'contract';
   if (dayNum != null) {
     ADVENT_SELECTED_DAY = Math.max(1, Math.min(ADVENT_TOTAL_DAYS, Number(dayNum) || 1));
   } else {
@@ -2300,6 +2356,7 @@ export function openAdventModal(tab = 'contract', dayNum = undefined) {
   syncGarageSnow();
   modal.classList.add('show');
   renderAdventModal();
+  if (ADVENT_TAB === 'wardrobe') requestWardrobePacks();
   HOOKS.onModalToggle?.();
   el('advent-close')?.focus?.({ preventScroll: true });
   return true;
