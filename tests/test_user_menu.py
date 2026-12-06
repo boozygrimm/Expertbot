@@ -162,10 +162,10 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
     async def test_raid_top_screen_loads_leaderboard_with_back_navigation(self):
         fake_board = {
             'category': 2,
-            'category_name': 'Сложный',
-            'entries': [],
-            'my_entry': None,
-            'total': 0,
+            'entries': [{'rank': 1, 'tg_id': 42, 'display_name': 'Игрок',
+                         'class_id': 'mage', 'score': 1234, 'turn': 30}],
+            'me': None,
+            'total_players': 1,
         }
         cb = self._callback('umenu:raid_top:2')
         with patch.object(user_menu, 'fetch_leaderboard_data', AsyncMock(return_value=fake_board)):
@@ -174,6 +174,8 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
         text = cb.message.edit_text.await_args.args[0]
         markup = cb.message.edit_text.await_args.kwargs['reply_markup']
         self.assertIn('Сложный', text)
+        self.assertIn('мех «Маг», ход 30', text)
+        self.assertNotIn('Арканист', text)
         self.assertIn('umenu:home', _callbacks(markup))
         self.assertIn('umenu:close', _callbacks(markup))
 

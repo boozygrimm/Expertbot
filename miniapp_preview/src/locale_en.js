@@ -803,6 +803,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    121: "<b>Bot leaderboard mech names now match the game!</b> The bot labels each mech clearly, and the Russian leaderboard uses the same names as the game. Only the labels changed; scores and leaderboard rules are untouched.",
     120: "<b>Star Contract goals are clearer!</b> Advent now shows the right gift target: turn 50 on a normal day and turn 30 on a star day. Sprint victory still comes at turn 100; rewards and rules haven't changed.",
     118: "<b>The round shield has a fresh look!</b> Dark bronze makes way for clean steel, deep teal and a touch of gold. You'll see it on the board, in the battle panel and in the shop; its stats and protection rules haven't changed.",
     117: "<b>Animations can return on their own!</b> If the game temporarily reduced motion because performance dipped, it will check smoothness again in battle and bring the animations back when the device can handle them. Lite mode stays on for weaker devices; your switch, device settings and the idle pause still take priority.",

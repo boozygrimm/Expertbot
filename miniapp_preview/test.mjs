@@ -5489,14 +5489,44 @@ test('magitech defeat exit source: navigation clears only the terminal UI, never
   assert.match(html, /<b>После поражения\.<\/b>/);
 });
 
+test('Telegram leaderboard mech labels stay in sync with both game catalogs', async () => {
+  // Game-only changes skip the Python CI job, so also check the bot catalogs
+  // here using the real runtime mech names and the actual English locale.
+  function botCatalog(relativePath, symbol) {
+    const source = readFileSync(new URL(relativePath, import.meta.url), 'utf8');
+    const start = source.indexOf(`${symbol} = {`);
+    const end = source.indexOf('\n}', start);
+    assert.ok(start >= 0 && end > start, `${symbol} dictionary exists`);
+    const block = source.slice(start + symbol.length + 4, end);
+    const pairs = block.split('\n').filter(line => line.trim() && !line.trim().startsWith('#')).map(line => {
+      const pair = line.match(/^\s*'([a-z_]+)':\s*'([^']+)',?\s*(?:#.*)?$/);
+      assert.ok(pair, `cannot read ${symbol} entry: ${line}`);
+      return [pair[1], pair[2]];
+    });
+    assert.equal(new Set(pairs.map(([id]) => id)).size, pairs.length, `${symbol} has no duplicate IDs`);
+    return Object.fromEntries(pairs);
+  }
+  const config = readFileSync(new URL('./src/config_data.js', import.meta.url), 'utf8');
+  const classes = config.split('export const CLASSES = [')[1].split('\n];')[0];
+  const ids = [...classes.matchAll(/\{\s*id:\s*'([a-z_]+)'\s*,\s*native:\s*\d+/g)].map(match => match[1]);
+  assert.ok(ids.length > 0, 'game mech IDs found');
+  const { raid } = raidBrowser({ start: false });
+  const ruNames = Object.fromEntries(ids.map(id => [id, raid.classEditorInfo(id)?.name]));
+  const { LOCALE_EN } = await import('./src/locale_en.js');
+  const enNames = Object.fromEntries(Object.entries(LOCALE_EN.CLASSES).map(([id, cls]) => [id, cls.name]));
+  assert.deepEqual(botCatalog('../raid_api.py', 'CLASS_LABELS'), ruNames);
+  assert.deepEqual(botCatalog('../handlers/raid_public.py', 'CLASS_LABELS_EN'), enNames);
+});
+
 test('release notice shows one short current item and keeps older notes collapsed in history', async () => {
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="120"[^]*?В звёздном контракте теперь понятна цель/i);
+  assert.match(current, /data-release="121"[^]*?В топе бота мехи теперь называются как в игре/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[121], /Bot leaderboard mech names now match the game/i);
   assert.match(LOCALE_EN.UPDATES[120], /Star Contract goals are clearer/i);
   assert.match(LOCALE_EN.UPDATES[118], /round shield has a fresh look/i);
   assert.match(LOCALE_EN.UPDATES[117], /animations can return on their own/i);
@@ -5505,7 +5535,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="120"/);
+  assert.doesNotMatch(archive, /data-release="121"/);
+  assert.match(archive, /data-release="120"[^]*?В звёздном контракте теперь понятна цель/i);
   assert.match(archive, /data-release="118"[^]*?Круглый щит засиял по-новому/i);
   assert.match(archive, /data-release="117"[^]*?проверит плавность в бою/i);
   assert.match(archive, /data-release="116"[^]*?лица остались прежними/i);
