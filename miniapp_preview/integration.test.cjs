@@ -7558,29 +7558,38 @@ test('magitech releases #99/#102: seasonal artifact & paced ornaments drop throu
     assert.equal(b.raid.setKeepTreeInGarage(true), true);
     assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'active');
 
-    // Once all 20 ornaments are collected, post-20/20 drops award Santa hats & mech garlands strictly for currently unlocked mechs first, then Rune Fortune Cookies
-    let safetyOrns = 0;
-    while (b.raid.readSeasonalState().events['2026_new_year'].items.length < 20 && safetyOrns < 30) {
-      b.raid.onSeasonalSpecialKill({ region: ['fire', 'air', 'earth', 'water'][safetyOrns % 4], isBoss: true, rng: () => 0.01 });
-      safetyOrns++;
-    }
+    // Seed the completed tree for the showcase checks below. The separate #115
+    // tests exercise the real kill -> board -> tap path and shared raid pacing.
+    const completed = b.raid.readSeasonalState();
+    completed.events['2026_new_year'].items = Array.from(b.raid.TREE_ORNAMENTS, o => o.id);
+    b.dom.window.localStorage.setItem('raid:magitech:seasonal', JSON.stringify(completed));
     assert.equal(b.raid.readSeasonalState().events['2026_new_year'].items.length, 20);
     assert.deepEqual(Array.from(b.raid.getUnlockedSeasonalClassIds()), ['adventurer']);
     assert.equal(b.raid.getMissingFestiveGear(b.raid.readSeasonalState().events['2026_new_year']).length, 2, 'only unlocked adventurer hat & garland are eligible');
     assert.equal(b.raid.areFortunesAvailable(), false, 'fortunes stay gated until unlocked mechs receive their holiday gear');
+    b.raid.closeSeasonalModal();
 
-    const fg1 = b.raid.onSeasonalSpecialKill({ region: 'fire', isBoss: true, rng: () => 0.01 });
-    const fg2 = b.raid.onSeasonalSpecialKill({ region: 'air', isBoss: true, rng: () => 0.01 });
-    assert.equal(fg1.kind, 'festive_gear');
-    assert.equal(fg2.kind, 'festive_gear');
+    // For this UI scenario, roll a pending item and explicitly claim its tile;
+    // rolling alone never changes the collection.
+    const rollAndClaimGear = (region) => {
+      const before = JSON.stringify(b.raid.readSeasonalState().events['2026_new_year'].pilotHats);
+      const drop = b.raid.rollSeasonalBoardOrnamentDrop({ region, isBoss: true, rng: () => 0.01 });
+      assert.equal(drop.kind, 'festive_gear');
+      assert.equal(JSON.stringify(b.raid.readSeasonalState().events['2026_new_year'].pilotHats), before);
+      b.raid.state.board[7] = { type: 'ornament', festiveGear: { ...drop.gear } };
+      assert.equal(b.raid.claimOrnament(7), true);
+      return drop.gear;
+    };
+    const fg1 = rollAndClaimGear('fire');
+    const fg2 = rollAndClaimGear('air');
     assert.equal(fg1.classId, 'adventurer');
     assert.equal(fg2.classId, 'adventurer');
     assert.equal(b.raid.hasPilotSantaHat('Human'), true);
     assert.equal(b.raid.hasMechCardGarland('adventurer'), true);
     assert.equal(b.raid.hasPilotSantaHat('Werewolf'), false, 'locked assassin never receives festive gear');
 
-    // Now that all currently unlocked mechs are dressed, boss kills drop Rune Fortune Cookies
-    const fc1 = b.raid.onSeasonalSpecialKill({ region: 'earth', isBoss: true, rng: () => 0.01 });
+    // Now that all currently unlocked mechs are dressed, boss kills drop Rune Fortune Cookies.
+    const fc1 = b.raid.rollSeasonalBoardOrnamentDrop({ region: 'earth', isBoss: true, rng: () => 0.01 });
     assert.equal(fc1.cookie, true);
     b.raid.openSeasonalTreeModal('fortunes');
     assert.equal(doc.querySelector('[data-seasonal-tab="fortunes"]').hidden, false, 'fortunes tab unlocks once all 20 event ornaments and unlocked mech gear are collected');
@@ -7589,15 +7598,15 @@ test('magitech releases #99/#102: seasonal artifact & paced ornaments drop throu
     assert.ok(cracked.quote?.ru && cracked.quote?.en);
     assert.equal(b.raid.toggleFavoriteFortune(cracked.quote.id), true);
     assert.ok(b.raid.readSeasonalState().fortunes.favorites.includes(cracked.quote.id));
+    b.raid.closeSeasonalModal();
 
-    // Unlocking new mechs (assassin + rogue) automatically makes their Santa hats & garlands eligible
+    // Unlocking new mechs (assassin + rogue) automatically makes their Santa hats & garlands eligible.
     b.raid.unlockClass('assassin');
     b.raid.unlockClass('rogue');
     assert.equal(b.raid.getMissingFestiveGear(b.raid.readSeasonalState().events['2026_new_year']).length, 4, 'newly unlocked assassin & rogue add 4 festive gear items');
     for (let k = 0; k < 4; k++) {
-      const res = b.raid.onSeasonalSpecialKill({ region: 'water', isBoss: true, rng: () => 0.01 });
-      assert.equal(res.kind, 'festive_gear');
-      assert.ok(['assassin', 'rogue'].includes(res.classId), 'only newly unlocked mechs drop missing gear');
+      const gear = rollAndClaimGear('water');
+      assert.ok(['assassin', 'rogue'].includes(gear.classId), 'only newly unlocked mechs drop missing gear');
     }
     assert.equal(b.raid.hasPilotSantaHat('Werewolf'), true);
     assert.equal(b.raid.hasPilotSantaHat('Sauren'), true);
@@ -7659,6 +7668,543 @@ test('magitech releases #99/#102: seasonal artifact & paced ornaments drop throu
     assert.equal(b.raid.state.turn, turnBefore, 'claiming ornament does not advance enemy turn');
     assert.ok(b.raid.readSeasonalState().events['2026_new_year'].items.includes('earth_owl'), 'claimed ornament added to tree collection');
 
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+// Helpers below seed collection progress, but every spawned tile in the #115
+// scenarios comes from the real combat registration path.
+function seedFestiveEvent(b, { ornaments = 20, hats = [], garlands = [], key = 'raid:magitech:seasonal' } = {}) {
+  const st = b.raid.readSeasonalState();
+  const ev = st.events['2026_new_year'];
+  ev.stage = 'active';
+  ev.startedAt = Date.now() - 8 * 24 * 60 * 60 * 1000;
+  ev.items = Array.from(b.raid.TREE_ORNAMENTS, o => o.id).slice(0, ornaments);
+  ev.pilotHats = [...hats]; ev.mechGarlands = [...garlands];
+  st.fortunes.unopened = 0;
+  b.dom.window.localStorage.setItem(key, JSON.stringify(st));
+}
+function killFestiveBoss(b, slot = null) {
+  const r = b.raid, s = r.state;
+  // Keep a sequence of direct combat kills below unrelated reward-menu limits.
+  s.hero.xp = 0; s.hero.gold = 0;
+  const idx = slot ?? s.board.findIndex(c => c?.type === 'sword');
+  assert.ok(idx >= 0, 'a normal tile is available for the boss fixture');
+  const boss = r.makeSkull(true, true, 2);
+  boss.hp = 1; boss.def = 0; boss.atk = 0;
+  s.board[idx] = { type: 'skull', skull: boss };
+  assert.equal(r.hitSkullAt(idx, 1), true, 'the boss dies through the combat path');
+  return idx;
+}
+function findFestiveGear(b, kind = null) {
+  return b.raid.state.board.findIndex(c => c?.type === 'ornament' && c.festiveGear && (!kind || c.festiveGear.kind === kind));
+}
+
+test('magitech #115: every hat drop, pickup and board label uses the right RU and EN pilot name', async () => {
+  const b = await openMagitech({ setup: w => orbAnimationHarness(w, { reduced: true, webAnimations: false }) });
+  const pilots = [
+    ['adventurer', 'Дед', 'Деда', 'Old Man'],
+    ['barbarian', 'Штурмовик', 'Штурмовика', 'Assault'],
+    ['mage', 'Тактик', 'Тактика', 'Tactician'],
+    ['ranger', 'Биохимик', 'Биохимика', 'Biochemist'],
+    ['rogue', 'Снабженец', 'Снабженца', 'Quartermaster'],
+    ['paladin', 'Термит', 'Термита', 'Thermite'],
+    ['priest', 'Выживальщик', 'Выживальщика', 'Survivalist'],
+    ['raider', 'Бронник', 'Бронника', 'Armorer'],
+    ['warrior', 'Проломщик', 'Проломщика', 'Breacher'],
+    ['assassin', 'Перехватчик', 'Перехватчика', 'Interceptor'],
+  ];
+  const ids = pilots.map(([id]) => id), r = b.raid, doc = b.dom.window.document;
+  try {
+    ids.forEach(id => r.unlockClass(id));
+    // The stats portrait starts with a race ID; normalize it for per-pilot CSS
+    // without breaking the cosmetic switch or the real summary renderer.
+    seedFestiveEvent(b, { hats: ids, garlands: ids });
+    const summary = doc.createElement('div');
+    r.renderCharacterSummary(summary); doc.body.appendChild(summary);
+    const summaryAvatar = summary.querySelector('.stats-pilot-avatar-wrap');
+    assert.equal(summaryAvatar.dataset.pilotClass, 'Human');
+    r.applyFestiveGearToDom();
+    assert.equal(summaryAvatar.dataset.pilotClass, 'adventurer');
+    assert.equal(summaryAvatar.dataset.santaHat, '1');
+    r.setShowFestiveGear(false); assert.equal(summaryAvatar.dataset.santaHat, '0');
+    r.setShowFestiveGear(true); assert.equal(summaryAvatar.dataset.santaHat, '1');
+    summary.remove();
+    for (const lang of ['ru', 'en']) {
+      r.setLanguage(lang);
+      for (const [id, , genitive, english] of pilots) {
+        seedFestiveEvent(b, { hats: ids.filter(other => other !== id), garlands: ids });
+        const drop = r.rollSeasonalBoardOrnamentDrop({ isBoss: true, rng: () => 0 });
+        assert.deepEqual(JSON.parse(JSON.stringify(drop.gear)), { kind: 'hat', classId: id });
+        assert.equal(drop.toast, lang === 'ru'
+          ? `🎅 На поле шапочка для ${genitive}! Тапни, чтобы забрать`
+          : `🎅 A hat for ${english} dropped on the board! Tap to collect`);
+        r.state.board[0] = { type: 'ornament', festiveGear: { ...drop.gear } };
+        r.renderBoard();
+        assert.equal(doc.querySelector('.cell[data-idx="0"]').getAttribute('aria-label'), lang === 'ru'
+          ? `Шапочка для пилота ${genitive}: тапни, чтобы забрать без хода врагов`
+          : `Hat for pilot ${english} (tap to collect without enemy turn)`);
+        assert.equal(r.claimOrnament(0), true, `${lang}: ${id} hat can be picked up`);
+        const prefix = lang === 'ru' ? `🎅 Шапочка для ${genitive}!` : `🎅 Santa hat for ${english}!`;
+        assert.ok(r.state.log.some(line => line.includes(prefix)), `${lang}: pickup says ${prefix}`);
+      }
+      // The showcase and garland speaker still use nominative callsigns.
+      seedFestiveEvent(b, { hats: ids, garlands: ids });
+      r.openSeasonalTreeModal('tree');
+      for (const [id, nominative, , english] of pilots) {
+        assert.equal(doc.querySelector(`[data-festive-cid="${id}"] .tree-festive-name`).textContent, lang === 'ru' ? nominative : english);
+      }
+      r.closeSeasonalModal();
+      seedFestiveEvent(b, { hats: ids, garlands: ids.filter(id => id !== 'adventurer') });
+      const garland = r.rollSeasonalBoardOrnamentDrop({ isBoss: true, rng: () => 0 });
+      r.state.board[0] = { type: 'ornament', festiveGear: { ...garland.gear } };
+      assert.equal(r.claimOrnament(0), true);
+      assert.ok(r.state.log.some(line => line.includes(lang === 'ru' ? 'Дед: «' : 'Old Man: “')), 'garland reaction keeps its nominative speaker');
+    }
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech #115: real chain drops a hat, saves it across restart, and tap claims gear without a turn or stealing the trophy', async () => {
+  const setup = w => { orbAnimationHarness(w, { reduced: true, webAnimations: false }); w.Math.random = () => 0; };
+  let b = await openMagitech({ setup });
+  try {
+    let r = b.raid, doc = b.dom.window.document;
+    seedFestiveEvent(b);
+    r.state.trophyRemaining = 1;
+    // An old-format tree tile can coexist with the new gear tile in the save.
+    r.state.board[35] = { type: 'ornament', ornamentId: 'earth_owl' };
+    const boss = r.makeSkull(true, true, 2);
+    boss.hp = 1; boss.def = 0; boss.atk = 0;
+    r.state.board[2] = { type: 'skull', skull: boss };
+    r.renderBoard();
+    raidDrag(b);
+    raidPointer(b.dom.window, b.dom.window, 'pointerup');
+    await until(() => r.state.turn === 1 && !r.state.resolving && !r.state.pendingModal);
+
+    let slot = findFestiveGear(b, 'hat');
+    assert.ok(slot >= 0, 'a real combat chain leaves the hat on the board');
+    assert.equal(r.hasPilotSantaHat('Human'), false, 'the hat is not owned just because it dropped');
+    assert.equal(r.hasMechCardGarland('adventurer'), false);
+    assert.equal(r.state.seasonalOrnamentsDroppedThisRun, 1);
+    assert.equal(r.state.trophyRemaining, 0, 'the simultaneous trophy is deferred');
+    assert.equal(r.state.trophiesGenerated, 0);
+    const quote = r.getFestiveGearQuote('adventurer', 'hat', false);
+    assert.ok(!r.state.log.some(line => line.includes(quote)), 'the pilot does not react before pickup');
+    const autoSave = JSON.parse(r.collectLocalActiveRuns().classic.raw);
+    assert.deepEqual(JSON.parse(JSON.stringify(autoSave.state.board[slot].festiveGear)), { kind: 'hat', classId: 'adventurer' }, 'normal turn settlement checkpoints the uncollected reward');
+    assert.ok(autoSave.state.board.some(c => c.ornamentId === 'earth_owl'), 'released ornament save format is still accepted');
+
+    b = await reopenMagitech(b, { setup });
+    r = b.raid; doc = b.dom.window.document;
+    assert.equal(r.resumeSavedRun('classic'), true);
+    slot = findFestiveGear(b, 'hat');
+    assert.ok(slot >= 0, 'the same unclaimed hat survives a full page restart');
+    assert.equal(r.state.seasonalOrnamentsDroppedThisRun, 1);
+    assert.equal(r.hasPilotSantaHat('Human'), false);
+    assert.ok(r.state.board.some(c => c.ornamentId === 'earth_owl'));
+    let cell = doc.querySelector(`.cell[data-idx="${slot}"]`);
+    assert.match(cell.querySelector('.festive-gear-art').getAttribute('src'), /pilot_santa_hat\.webp\?v=[a-f0-9]{12}$/);
+    assert.match(cell.getAttribute('aria-label'), /Шапочка для пилота Деда/);
+    r.setLanguage('en'); r.renderBoard();
+    assert.match(doc.querySelector(`.cell[data-idx="${slot}"]`).getAttribute('aria-label'), /Hat for pilot Old Man/);
+    r.setLanguage('ru'); r.renderBoard();
+    assert.equal(r.canChainSelect(slot, [(slot + 1) % 36]), false, 'gear cannot be swept into a chain');
+
+    const turn = r.state.turn, hp = r.state.hero.hp;
+    cell = doc.querySelector(`.cell[data-idx="${slot}"]`);
+    raidPointer(b.dom.window, cell, 'pointerdown');
+    raidPointer(b.dom.window, b.dom.window, 'pointerup');
+    assert.equal(r.hasPilotSantaHat('Human'), true, 'an actual tap adds the hat');
+    assert.equal(r.state.turn, turn, 'pickup never advances an enemy turn');
+    assert.equal(r.state.hero.hp, hp);
+    assert.ok(r.state.log.some(line => line.includes(quote)), 'the pilot reaction appears on pickup');
+    assert.equal(findFestiveGear(b, 'hat'), -1);
+
+    const oldToy = r.state.board.findIndex(c => c?.ornamentId === 'earth_owl');
+    assert.ok(oldToy >= 0);
+    assert.equal(r.claimOrnament(oldToy), true, 'an already-owned legacy tile remains collectable');
+    assert.equal(r.readSeasonalState().fortunes.unopened, 0, 'a duplicate toy does not unlock cookies while gear is missing');
+    const trophySlot = killFestiveBoss(b);
+    assert.equal(r.state.board[trophySlot].type, 'trophy', 'the deferred trophy appears on the next eligible kill');
+    assert.equal(r.state.trophiesGenerated, 1);
+
+    r.state.seasonalOrnamentKillsSinceDrop = 7; // the previous kill plus six more special kills
+    const garlandSlot = killFestiveBoss(b);
+    assert.equal(r.state.board[garlandSlot]?.festiveGear?.kind, 'garland');
+    assert.equal(r.hasMechCardGarland('adventurer'), false);
+    assert.equal(r.state.seasonalOrnamentsDroppedThisRun, 2);
+    r.renderBoard();
+    assert.match(doc.querySelector(`.cell[data-idx="${garlandSlot}"] .festive-gear-art`).getAttribute('src'), /mech_garland\.webp\?v=[a-f0-9]{12}$/);
+    assert.match(doc.querySelector(`.cell[data-idx="${garlandSlot}"]`).getAttribute('aria-label'), /Гирлянда для меха/);
+    r.setLanguage('en'); r.renderBoard();
+    assert.match(doc.querySelector(`.cell[data-idx="${garlandSlot}"]`).getAttribute('aria-label'), /Garland for Adventurer/);
+    r.setLanguage('ru'); r.renderBoard();
+    assert.equal(r.saveRun(), true);
+    b = await reopenMagitech(b, { setup });
+    r = b.raid; doc = b.dom.window.document;
+    assert.equal(r.resumeSavedRun('classic'), true);
+    slot = findFestiveGear(b, 'garland');
+    assert.ok(slot >= 0, 'the garland also survives a page restart');
+    const garlandTurn = r.state.turn;
+    cell = doc.querySelector(`.cell[data-idx="${slot}"]`);
+    raidPointer(b.dom.window, cell, 'pointerdown');
+    raidPointer(b.dom.window, b.dom.window, 'pointerup');
+    assert.equal(r.hasMechCardGarland('adventurer'), true);
+    assert.equal(r.state.turn, garlandTurn);
+    assert.equal(r.areFortunesAvailable(), true);
+    killFestiveBoss(b);
+    assert.equal(r.readSeasonalState().fortunes.unopened, 1, 'cookies resume after all currently unlocked gear is collected');
+
+    r.unlockClass('rogue');
+    assert.equal(r.getMissingFestiveGear(r.readSeasonalState().events['2026_new_year']).length, 2);
+    r.state.seasonalOrnamentKillsSinceDrop = 7;
+    const newMechSlot = killFestiveBoss(b);
+    assert.equal(r.state.board[newMechSlot].festiveGear.classId, 'rogue', 'newly unlocked mechs become eligible');
+    assert.equal(r.readSeasonalState().fortunes.unopened, 1, 'new missing gear blocks further cookies');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech #115: 20 collected toys, pending uniqueness and shared seven-kill/three-drop pacing through real boss kills', async () => {
+  const b = await openMagitech({ setup(w) { w.Math.random = () => 0; } });
+  try {
+    const r = b.raid;
+    seedFestiveEvent(b, { ornaments: 19 });
+    r.unlockClass('rogue');
+    r.state.trophyRemaining = 30;
+    let slot = killFestiveBoss(b);
+    const lastToy = r.state.board[slot];
+    assert.equal(lastToy.type, 'ornament');
+    assert.ok(lastToy.ornamentId && !lastToy.festiveGear, 'the twentieth ornament must be collected, not merely dropped');
+    assert.equal(r.readSeasonalState().events['2026_new_year'].items.length, 19);
+    assert.equal(r.state.seasonalOrnamentsDroppedThisRun, 1);
+
+    for (let k = 0; k < 8; k++) {
+      killFestiveBoss(b);
+      assert.equal(findFestiveGear(b), -1, 'even a boss cannot drop gear while the last toy is still lying on the board');
+      assert.equal(r.readSeasonalState().fortunes.unopened, 0);
+    }
+    slot = r.state.board.findIndex(c => c?.ornamentId === lastToy.ornamentId);
+    assert.ok(slot >= 0); assert.equal(r.claimOrnament(slot), true);
+    assert.equal(r.readSeasonalState().events['2026_new_year'].items.length, 20);
+    const firstGearSlot = killFestiveBoss(b);
+    const first = r.state.board[firstGearSlot].festiveGear;
+    assert.equal(first.kind, 'hat');
+    assert.equal(r.state.seasonalOrnamentsDroppedThisRun, 2, 'gear shares the ornament counter');
+    assert.equal(r.state.seasonalOrnamentKillsSinceDrop, 0);
+    assert.equal(r.hasPilotSantaHat('Human'), false);
+
+    for (let k = 0; k < 7; k++) {
+      killFestiveBoss(b);
+      assert.equal(r.state.board.filter(c => c?.festiveGear).length, 1, `intervening special kill ${k + 1} cannot spawn a second gear tile`);
+    }
+    const secondGearSlot = killFestiveBoss(b);
+    const second = r.state.board[secondGearSlot].festiveGear;
+    assert.ok(second && (first.kind !== second.kind || first.classId !== second.classId), 'a pending reward is reserved and cannot drop twice');
+    assert.equal(r.state.seasonalOrnamentsDroppedThisRun, 3);
+    assert.equal(r.readSeasonalState().fortunes.unopened, 0, 'uncollected gear cannot turn into a cookie');
+    for (let k = 0; k < 8; k++) killFestiveBoss(b);
+    assert.equal(r.state.board.filter(c => c?.festiveGear).length, 2, 'the three-drop cap also blocks bosses despite more eligible gear');
+    assert.equal(r.state.seasonalOrnamentsDroppedThisRun, 3);
+    assert.equal(r.state.seasonalOrnamentKillsSinceDrop, 8);
+    r.placeNewTiles({}); // direct hit fixtures do not execute the normal refill boundary
+    assert.equal(r.saveRun(), true);
+    assert.equal(r.resumeSavedRun('classic'), true);
+    assert.equal(r.state.seasonalOrnamentsDroppedThisRun, 3);
+    assert.equal(r.state.board.filter(c => c?.festiveGear).length, 2);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech #115: festive drops use ornament odds and normal raid rules, never auto-award in Daily or Beer', async () => {
+  const b = await openMagitech({ setup(w) { w.Math.random = () => 0; } });
+  try {
+    const r = b.raid, doc = b.dom.window.document;
+    seedFestiveEvent(b);
+    const state = () => ({ seasonalOrnamentsDroppedThisRun: 0, seasonalOrnamentKillsSinceDrop: 8 });
+    assert.equal(r.rollSeasonalBoardOrnamentDrop({ rng: () => 0.349, runState: state() }).kind, 'festive_gear', '35% succeeds at 0.349');
+    assert.equal(r.rollSeasonalBoardOrnamentDrop({ rng: () => 0.35, runState: state() }), null, '35% fails at 0.35');
+    assert.equal(r.rollSeasonalBoardOrnamentDrop({ isBoss: true, rng: () => 0.999, runState: state() }).kind, 'festive_gear', 'an eligible boss is guaranteed');
+    assert.equal(r.rollSeasonalBoardOrnamentDrop({ isBoss: true, canSpawn: false, rng: () => 0, runState: state() }), null, 'occupied/unavailable slot cannot grant gear');
+    assert.equal(r.onSeasonalSpecialKill({ isBoss: true, canSpawn: false, rng: () => 0, runState: state() }), null, 'the old public hook cannot auto-grant gear either');
+    assert.equal(r.hasPilotSantaHat('Human'), false);
+    assert.equal(r.hasMechCardGarland('adventurer'), false);
+
+    // A stale cloud checkpoint can arrive before its class/tree progress. Do
+    // not eat the tile until the profile is actually eligible to claim it.
+    r.state.board[34] = { type: 'ornament', festiveGear: { kind: 'hat', classId: 'rogue' } };
+    const before = r.state.turn;
+    assert.equal(r.claimOrnament(34), false, 'a locked mech keeps its pending reward');
+    assert.equal(r.state.board[34].festiveGear.classId, 'rogue');
+    seedFestiveEvent(b, { ornaments: 19 });
+    r.state.board[34] = { type: 'ornament', festiveGear: { kind: 'hat', classId: 'adventurer' } };
+    assert.equal(r.claimOrnament(34), false, 'an incomplete tree keeps its pending reward');
+    assert.equal(r.state.board[34].festiveGear.classId, 'adventurer');
+    assert.equal(r.state.turn, before);
+    seedFestiveEvent(b);
+
+    // Every missing reward can be pending at once; no available roll is not
+    // the same as completion and cannot open the cookie branch on a boss.
+    r.state.board[34] = { type: 'ornament', festiveGear: { kind: 'hat', classId: 'adventurer' } };
+    r.state.board[35] = { type: 'ornament', festiveGear: { kind: 'garland', classId: 'adventurer' } };
+    r.state.trophyRemaining = 30;
+    killFestiveBoss(b);
+    assert.equal(r.state.board.filter(c => c?.festiveGear).length, 2, 'all-pending rewards are reserved');
+    assert.equal(r.areFortunesAvailable(), false);
+    assert.equal(r.readSeasonalState().fortunes.unopened, 0, 'a boss cannot award a cookie while all gear is pending');
+
+    for (const mode of ['classic', 'sprint', 'pretzel']) {
+      doc.querySelector('#mode-select').value = mode;
+      r.newGame(115);
+      r.state.board = Array.from({ length: 36 }, () => ({ type: 'sword' }));
+      r.state.trophyRemaining = 30;
+      const slot = killFestiveBoss(b);
+      assert.equal(r.state.mode, mode);
+      assert.equal(r.state.board[slot]?.festiveGear?.kind, 'hat', `${mode} physically drops the hat`);
+      assert.equal(r.hasPilotSantaHat('Human'), false);
+    }
+    const daily = r.getDailyContract('2026-12-02', 2);
+    r.newGame(daily.seed, daily);
+    r.state.board = Array.from({ length: 36 }, () => ({ type: 'sword' }));
+    assert.ok(r.state.dailyContract);
+    let slot = killFestiveBoss(b);
+    assert.notEqual(r.state.board[slot]?.type, 'ornament', 'Daily uses its pinned loot rules');
+    assert.equal(r.hasPilotSantaHat('Human'), false);
+    const beer = { targetTgId: 88042, targetHistoryId: 'rival-run', seed: 115, category: 1, difficulty: 1, classId: 'adventurer', region: 'earth' };
+    r.newGame(beer.seed, null, beer);
+    r.state.board = Array.from({ length: 36 }, () => ({ type: 'sword' }));
+    assert.ok(r.state.beerChallenge);
+    slot = killFestiveBoss(b);
+    assert.notEqual(r.state.board[slot]?.type, 'ornament', 'Beer uses its pinned loot rules');
+    assert.equal(r.hasPilotSantaHat('Human'), false);
+    assert.equal(r.readSeasonalState().fortunes.unopened, 0);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech #115: saved gear and old ornaments are protected from skills, Greasy, invalid saves and duplicate progress', async () => {
+  const b = await openMagitech({ setup(w) { w.Math.random = () => 0; } });
+  try {
+    const r = b.raid;
+    seedFestiveEvent(b, { ornaments: 19 });
+    r.state.trophyRemaining = 30;
+    const toySlot = killFestiveBoss(b);
+    const toy = r.state.board[toySlot].ornamentId;
+    const quest = r.claimSeasonalDayQuest(1);
+    assert.equal(quest.ok, true);
+    assert.ok(quest.ornaments.includes(toy), 'the quest can acquire a toy already waiting on the board');
+    assert.equal(r.readSeasonalState().events['2026_new_year'].items.length, 20);
+    assert.equal(r.claimOrnament(toySlot), true);
+    assert.equal(r.readSeasonalState().fortunes.unopened, 0, 'the duplicate toy cannot bypass the gear gate');
+
+    r.state.seasonalOrnamentKillsSinceDrop = 7;
+    const gearSlot = killFestiveBoss(b);
+    const gear = r.state.board[gearSlot].festiveGear;
+    assert.equal(gear.kind, 'hat');
+    r.state.board[14] = { type: 'ornament', ornamentId: 'earth_owl', isArtifact: true };
+    r.state.board[15] = { type: 'ornament', festiveGear: { kind: 'garland', classId: 'adventurer' } };
+    r.state.skills = ['fireball', 'slash', 'hack', 'haste'];
+    r.state.skillCooldowns = { fireball: 0, slash: 0, hack: 0, haste: 0 };
+    for (const skill of r.state.skills) {
+      r.activateSkill(skill);
+      assert.ok(r.state.board.some(c => c?.ornamentId === 'earth_owl'), `legacy toy survives ${skill}`);
+      assert.ok(r.state.board.some(c => c?.festiveGear?.kind === 'garland'), `gear survives ${skill}`);
+    }
+    r.unstableTeleport(0);
+    assert.ok(r.state.board.some(c => c?.ornamentId === 'earth_owl'), 'old ornament survives board replacement');
+    assert.ok(r.state.board.some(c => c?.festiveGear?.kind === 'garland'), 'gear survives board replacement');
+
+    // Greasy checks the first skull in each column: neither kind of seasonal
+    // reward may be swallowed, but an ordinary tile still must be removed.
+    r.state.board = Array.from({ length: 36 }, () => ({ type: 'sword' }));
+    r.state.board[0] = { type: 'skull', skull: r.makeSkull(false, true, 23) };
+    for (const idx of [12, 13, 14]) r.state.board[idx] = { type: 'skull', skull: r.makeSkull(false, false, 0) };
+    r.state.board[18] = { type: 'ornament', ornamentId: 'earth_owl' };
+    r.state.board[19] = { type: 'ornament', festiveGear: { kind: 'hat', classId: 'adventurer' } };
+    r.applySpecialAbilities();
+    assert.equal(r.state.board[18].ornamentId, 'earth_owl');
+    assert.equal(r.state.board[19].festiveGear.kind, 'hat');
+    assert.equal(r.state.board[20].type, 'empty', 'Greasy still removes ordinary cells');
+
+    // Keep an intact checkpoint if a malformed gear payload is encountered.
+    r.state.board[20] = { type: 'sword' };
+    assert.equal(r.saveRun(), true);
+    const saveKey = 'raid:magitech:activeRun';
+    const goodSave = b.dom.window.localStorage.getItem(saveKey);
+    for (const invalid of [
+      { type: 'ornament', festiveGear: { kind: 'hat', classId: 'unknown' } },
+      { type: 'ornament', festiveGear: { kind: 'cape', classId: 'adventurer' } },
+      { type: 'ornament', festiveGear: { kind: 'hat', classId: 'adventurer', extra: true } },
+      { type: 'ornament', ornamentId: 'earth_owl', festiveGear: { kind: 'hat', classId: 'adventurer' } },
+      { type: 'sword', festiveGear: { kind: 'hat', classId: 'adventurer' } },
+    ]) {
+      r.state.board[19] = invalid;
+      assert.equal(r.saveRun(), false, 'malformed payload is rejected');
+      assert.equal(b.dom.window.localStorage.getItem(saveKey), goodSave, 'the last valid checkpoint is not overwritten');
+    }
+    assert.equal(r.resumeSavedRun('classic'), true);
+    assert.ok(r.state.board.some(c => c?.festiveGear?.kind === 'hat'));
+
+    // A cloud merge may have earned a pending hat on another device.
+    const st = r.readSeasonalState();
+    st.events['2026_new_year'].pilotHats.push('adventurer');
+    b.dom.window.localStorage.setItem('raid:magitech:seasonal', JSON.stringify(st));
+    const pending = findFestiveGear(b, 'hat');
+    const turn = r.state.turn;
+    assert.equal(r.claimOrnament(pending), true);
+    assert.equal(r.state.turn, turn);
+    assert.equal(r.readSeasonalState().events['2026_new_year'].pilotHats.filter(id => id === 'adventurer').length, 1);
+    assert.equal(r.readSeasonalState().fortunes.unopened, 0, 'duplicate gear does not award an early cookie');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech #115: fire and freezing preserve seasonal cells and their pickup semantics across saves', async () => {
+  const b = await openMagitech({ setup(w) { orbAnimationHarness(w, { reduced: true, webAnimations: false }); w.Math.random = () => 0; } });
+  try {
+    const r = b.raid;
+    seedFestiveEvent(b);
+    const skull = type => Object.assign(r.makeSkull(false, true, type), { atk: 3, def: 0, enteredTurn: -1 });
+    r.state.board = Array.from({ length: 36 }, () => ({ type: 'sword' }));
+    r.state.board[0] = { type: 'skull', skull: skull(7) }; // Flaming
+    r.state.board[1] = { type: 'ornament', festiveGear: { kind: 'hat', classId: 'adventurer' } };
+    r.state.board[6] = { type: 'ornament', festiveGear: { kind: 'garland', classId: 'adventurer' } };
+    r.state.board[7] = { type: 'ornament', ornamentId: 'earth_owl' };
+    r.applySpecialAbilities();
+    for (const i of [1, 6, 7]) assert.ok(r.state.board[i].burn > 0, 'Flaming can affect either kind of seasonal cell');
+    assert.equal(r.saveRun(), true, 'burning loot is a valid checkpoint');
+    assert.equal(r.resumeSavedRun('classic'), true);
+    let slot = findFestiveGear(b, 'hat');
+    assert.ok(r.state.board[slot].burn > 0);
+    const turn = r.state.turn, hp = r.state.hero.hp;
+    assert.equal(r.claimOrnament(slot), true, 'burning loot is immediately tappable');
+    assert.equal(r.state.turn, turn); assert.equal(r.state.hero.hp, hp);
+    assert.equal(r.hasPilotSantaHat('Human'), true);
+    r.state.board[0] = { type: 'sword' }; // remove Flaming so the following fire tick can finish
+    r.endEnemyTurn();
+    slot = findFestiveGear(b, 'garland');
+    assert.ok(slot >= 0 && !r.state.board[slot].burn, 'the fire tick clears without destroying gear');
+    let toy = r.state.board.find(c => c?.ornamentId === 'earth_owl');
+    assert.ok(toy && !toy.burn, 'the fire tick also preserves a legacy ornament');
+
+    // With all other candidates frozen, Freezing must select these two.
+    r.state.board = Array.from({ length: 36 }, () => ({ type: 'sword', frozen: true }));
+    r.state.board[0] = { type: 'skull', skull: skull(8) }; // Freezing
+    r.state.board[1] = { type: 'ornament', festiveGear: { kind: 'garland', classId: 'adventurer' } };
+    r.state.board[6] = { type: 'ornament', ornamentId: 'earth_owl' };
+    r.applySpecialAbilities();
+    assert.equal(r.state.board[1].frozen, true); assert.equal(r.state.board[6].frozen, true);
+    assert.equal(r.saveRun(), true, 'frozen loot and its status are checkpointed');
+    assert.equal(r.resumeSavedRun('classic'), true);
+    slot = findFestiveGear(b, 'garland');
+    const frozenTurn = r.state.turn;
+    assert.equal(r.claimOrnament(slot), false, 'a frozen reward waits for the normal thaw');
+    assert.equal(r.state.turn, frozenTurn); assert.equal(r.hasMechCardGarland('adventurer'), false);
+    r.state.board[0] = { type: 'sword', frozen: true }; // remove Freezing before the next thaw
+    r.endEnemyTurn();
+    slot = findFestiveGear(b, 'garland');
+    assert.ok(slot >= 0 && !r.state.board[slot].frozen);
+    toy = r.state.board.find(c => c?.ornamentId === 'earth_owl');
+    assert.ok(toy && !toy.frozen);
+    assert.equal(r.saveRun(), true, 'thawed status fields also validate');
+    const thawedTurn = r.state.turn;
+    assert.equal(r.claimOrnament(slot), true);
+    assert.equal(r.state.turn, thawedTurn); assert.equal(r.hasMechCardGarland('adventurer'), true);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech #115: a newly collected festive item interrupts a quick garage redraw with its pilot quote', async () => {
+  const b = await openMagitech({ setup(w) { orbAnimationHarness(w, { reduced: true, webAnimations: false }); w.Math.random = () => 0; } });
+  try {
+    const r = b.raid, doc = b.dom.window.document;
+    seedFestiveEvent(b);
+    const st = r.readSeasonalState();
+    st.events['2026_new_year'].surpriseShown = true;
+    b.dom.window.localStorage.setItem('raid:magitech:seasonal', JSON.stringify(st));
+    r.state.trophyRemaining = 30;
+    killFestiveBoss(b);
+    r.placeNewTiles({});
+    assert.equal(r.saveRun(), true);
+    const hatQuote = r.getFestiveGearQuote('adventurer', 'hat', false);
+    assert.equal(r.showClassPicker(), true);
+    assert.notEqual(doc.querySelector('#garage-comms-text').textContent, hatQuote, 'mere spawn has no pilot reaction');
+    doc.querySelector('#picker-resume').click();
+    assert.equal(r.claimOrnament(findFestiveGear(b, 'hat')), true);
+    assert.equal(r.showClassPicker(), true);
+    assert.equal(doc.querySelector('#garage-comms-text').textContent, hatQuote, 'returning within 25 seconds shows the new reaction');
+    r.setLanguage('en');
+    assert.equal(doc.querySelector('#garage-comms-text').textContent, r.getFestiveGearQuote('adventurer', 'hat', true));
+    r.setLanguage('ru');
+    doc.querySelector('#picker-resume').click();
+    r.state.seasonalOrnamentKillsSinceDrop = 7;
+    const slot = killFestiveBoss(b);
+    assert.equal(r.state.board[slot]?.festiveGear?.kind, 'garland');
+    assert.equal(r.claimOrnament(slot), true);
+    assert.equal(r.showClassPicker(), true);
+    assert.equal(doc.querySelector('#garage-comms-text').textContent, r.getFestiveGearQuote('adventurer', 'garland', false), 'a second pickup replaces the previous reaction');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech #115: cloud sync transports an unclaimed gear tile and awards it only after pickup on another device', async () => {
+  const id = 88042, requests = [];
+  let serverProfile = { class_levels: { adventurer: 1 }, class_configs: {}, achievements_progress: {}, classes_stats: {}, trophy_remaining: 0, active_runs: {} };
+  const setup = device => w => {
+    w.Math.random = () => 0;
+    w.Telegram = { WebApp: {
+      initData: 'user=%7B%22id%22%3A88042%2C%22first_name%22%3A%22Pilot%22%7D&auth_date=1700000000&hash=ok',
+      initDataUnsafe: { user: { id, first_name: 'Pilot' } },
+    } };
+    w.fetch = async (url, init = {}) => {
+      if (!String(url).endsWith('/api/raid/profile/sync')) return { ok: false, status: 404, async json() { return { ok: false }; } };
+      const body = JSON.parse(init.body);
+      requests.push({ device, body });
+      const ev = body.seasonal?.events?.['2026_new_year'];
+      const raw = body.active_runs?.classic?.raw;
+      if (device === 'A' && ev?.items?.length === 20 && raw && JSON.parse(raw).state.board.some(c => c.festiveGear)) {
+        serverProfile = body;
+      } else if (device === 'B' && ev?.pilotHats?.includes('adventurer')) {
+        serverProfile = body;
+      }
+      return { ok: true, status: 200, async json() { return { ok: true, profile: serverProfile }; } };
+    };
+  };
+  let a = await openMagitech({ url: 'https://raid.test/?telegram=1&api=https://cloud.example', setup: setup('A') });
+  try {
+    await a.raid.syncCloudProfileNow();
+    await until(() => !a.raid.getCloudQueue().profileDirty);
+    seedFestiveEvent(a, { key: magitechAccountKey(id, 'raid:seasonal') });
+    // Easy has no trophy sync, so the seasonal kill itself must still queue
+    // cloud quest progress even though the gear has not yet been claimed.
+    a.raid.state.difficulty = 0;
+    a.raid.state.trophyRemaining = 30;
+    const slot = killFestiveBoss(a);
+    assert.equal(a.raid.state.board[slot].festiveGear.kind, 'hat');
+    assert.equal(a.raid.getCloudQueue().profileDirty, true, 'a special kill queues seasonal quest progress');
+    assert.equal(a.raid.saveRun(), true);
+    await until(() => requests.some(req => req.device === 'A' && req.body.seasonal?.events?.['2026_new_year']?.items?.length === 20 && req.body.active_runs?.classic?.raw && JSON.parse(req.body.active_runs.classic.raw).state.board.some(c => c.festiveGear)), 10000);
+    const uploaded = requests.find(req => req.device === 'A' && req.body.active_runs?.classic?.raw && JSON.parse(req.body.active_runs.classic.raw).state.board.some(c => c.festiveGear));
+    assert.deepEqual(uploaded.body.seasonal.events['2026_new_year'].pilotHats, [], 'the cloud collection has no award at spawn');
+    assert.ok(JSON.parse(uploaded.body.active_runs.classic.raw).state.board.some(c => c.festiveGear?.kind === 'hat'), 'the cloud checkpoint holds the physical tile');
+    assert.deepEqual(a.errors, []);
+  } finally { a.dom.window.close(); }
+
+  const b = await openMagitech({ start: false, url: 'https://raid.test/?telegram=1&api=https://cloud.example', setup: setup('B') });
+  try {
+    await b.raid.syncCloudProfileNow();
+    await until(() => b.raid.readSeasonalState().events['2026_new_year'].items.length === 20 && b.raid.savedRunsList().some(run => run.mode === 'classic'));
+    assert.equal(b.raid.resumeSavedRun('classic'), true);
+    const slot = findFestiveGear(b, 'hat');
+    assert.ok(slot >= 0, 'the second device restores the unclaimed tile from cloud');
+    assert.equal(b.raid.hasPilotSantaHat('Human'), false);
+    assert.equal(b.raid.claimOrnament(slot), true);
+    assert.equal(b.raid.hasPilotSantaHat('Human'), true);
+    await b.raid.syncCloudProfileNow();
+    await until(() => requests.some(req => req.device === 'B' && req.body.seasonal?.events?.['2026_new_year']?.pilotHats?.includes('adventurer')));
+    const uploaded = [...requests].reverse().find(req => req.device === 'B' && req.body.seasonal?.events?.['2026_new_year']?.pilotHats?.includes('adventurer'));
+    assert.ok(!JSON.parse(uploaded.body.active_runs.classic.raw).state.board.some(c => c.festiveGear?.kind === 'hat'), 'the claimed tile is removed from the synced checkpoint');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

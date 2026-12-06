@@ -1291,16 +1291,18 @@ export function registerSkullEnd(s, slot) {
   // elemental-combat metadata. Fresh classic runs intentionally keep that field
   // null, so gating on ELEMENTAL_COMBAT silently disabled the whole event.
   const hasSeasonalModal = !!el('seasonal-modal');
-  // Daily / Beer contracts pin their own board; seasonal ornaments belong to
-  // normal raids only.
+  // Daily / Beer contracts pin their own board; physical seasonal loot belongs
+  // to normal raids only.
   const canSpawnOrnament = hasSeasonalModal && !S.dailyContract && !S.beerChallenge
     && Number.isInteger(slot) && (!S.board[slot] || S.board[slot].type === 'empty');
   if (hasSeasonalModal) {
     const boardOrnamentIds = [];
+    const boardFestiveGear = [];
     let boardHasArtifact = false;
     for (const c of S.board) {
       if (c && c.type === 'ornament') {
         if (c.ornamentId) boardOrnamentIds.push(c.ornamentId);
+        if (c.festiveGear) boardFestiveGear.push(c.festiveGear);
         if (c.isArtifact) boardHasArtifact = true;
       }
     }
@@ -1308,20 +1310,17 @@ export function registerSkullEnd(s, slot) {
       region: RUN_REGION || RAID_REGION || 'earth',
       isBoss: !!s.boss,
       boardOrnamentIds,
+      boardFestiveGear,
       boardHasArtifact,
       canSpawn: canSpawnOrnament,
       runState: S,
     });
-    if (canSpawnOrnament && drop && drop.item && (drop.kind === 'artifact' || drop.kind === 'ornament')) {
-      S.board[slot] = {
-        type: 'ornament',
-        ornamentId: drop.item.id,
-        ...(drop.isArtifact ? { isArtifact: true } : {}),
-      };
+    if (canSpawnOrnament && drop && ((drop.item && (drop.kind === 'artifact' || drop.kind === 'ornament')) || (drop.kind === 'festive_gear' && drop.gear))) {
+      S.board[slot] = drop.kind === 'festive_gear'
+        ? { type: 'ornament', festiveGear: { ...drop.gear } }
+        : { type: 'ornament', ornamentId: drop.item.id, ...(drop.isArtifact ? { isArtifact: true } : {}) };
       queueCombatHaptic('trophySpawn');
       if (drop.toast) showSeasonalCombatToast(drop.toast);
-    } else if (drop && drop.kind === 'festive_gear') {
-      queueCombatHaptic('trophySpawn');
     }
   }
   // Seasonal physical loot gets first use of the killed enemy's cell. If a

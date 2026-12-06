@@ -564,8 +564,14 @@ export function claimOrnament(slot) {
   if (!cell || cell.type !== 'ornament' || cell.frozen || cell.matched) return false;
   const res = collectSeasonalOrnament(cell.ornamentId, {
     isArtifact: !!cell.isArtifact,
+    festiveGear: cell.festiveGear || null,
     region: RUN_REGION || RAID_REGION || 'earth',
   });
+  if (!res || res.keepOnBoard) {
+    clearChain();
+    if (res?.text) flash(res.text);
+    return false;
+  }
   clearChain();
   withResourceBatch(() => {
     matchCell(slot, { reward: false });
@@ -1338,7 +1344,9 @@ export function runSpecialAbilities() {
           const belowIdx = (r + 1) * COLS + col;
           const below = S.board[belowIdx];
           if (below && below.type === 'skull') continue;
-          if (below && below.type !== 'empty') {
+          // Seasonal loot is protected like it is from the Assassin, blasts
+          // and board rewrites; Greasy must not erase an unclaimed find.
+          if (below && below.type !== 'empty' && below.type !== 'ornament') {
             S.board[belowIdx] = { type: 'empty' };
             flash(tx('🧎 Скользкий удалил клетку снизу', 'flashSlithering'));
           }

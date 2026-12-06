@@ -639,6 +639,47 @@ class RaidHttpApiTests(AioHTTPTestCase):
         d4 = await r4.json()
         self.assertEqual(d4['profile']['active_runs']['classic']['status'], 'finished')
 
+    async def test_festive_unclaimed_checkpoint_and_collection_sync_between_devices(self):
+        auth = {'Authorization': 'tma ' + build_init_data(311, first_name='Pilot')}
+        now_ms = int(time.time() * 1000)
+        items = [
+            'fire_orb', 'fire_lantern', 'fire_ember', 'fire_anvil', 'fire_heart',
+            'air_crystal', 'air_icicle', 'air_chime', 'air_spark', 'air_feather',
+            'earth_cone', 'earth_lantern', 'earth_acorn', 'earth_leaf', 'earth_owl',
+            'water_pearl', 'water_star', 'water_coral', 'water_shell', 'water_angler',
+        ]
+        hat = {'type': 'ornament', 'festiveGear': {'kind': 'hat', 'classId': 'adventurer'}}
+        garland = {'type': 'ornament', 'festiveGear': {'kind': 'garland', 'classId': 'adventurer'}}
+        # The server intentionally keeps run snapshots as size-limited opaque
+        # blobs; client-side validation and resume are covered by the JS test.
+        def checkpoint(board, saved_at):
+            raw = json.dumps({'state': {'board': board, 'seasonalOrnamentsDroppedThisRun': 2}}, separators=(',', ':'))
+            return {'classic': {'status': 'active', 'saved_at': saved_at, 'history_id': 'festive-run', 'turn': 42, 'raw': raw}}
+
+        pending = checkpoint([hat, garland], now_ms)
+        seasonal = {'events': {'2026_new_year': {'stage': 'active', 'items': items, 'pilotHats': [], 'mechGarlands': []}}, 'fortunes': {'unopened': 0}}
+        first = await self.client.post('/api/raid/profile/sync', headers=auth, json={'active_runs': pending, 'seasonal': seasonal})
+        self.assertEqual(first.status, 200)
+        second = await self.client.post('/api/raid/profile/sync', headers=auth, json={'active_runs': {}})
+        restored = (await second.json())['profile']
+        self.assertEqual(restored['active_runs']['classic']['raw'], pending['classic']['raw'])
+        self.assertEqual(restored['seasonal']['events']['2026_new_year']['pilotHats'], [])
+        self.assertEqual(restored['seasonal']['events']['2026_new_year']['mechGarlands'], [])
+        self.assertEqual(restored['seasonal']['fortunes']['unopened'], 0)
+
+        # A pickup does not advance the turn: saved_at must select the updated
+        # checkpoint, while the seasonal profile earns only the tapped hat.
+        claimed = checkpoint([{'type': 'sword'}, garland], now_ms + 1000)
+        seasonal['events']['2026_new_year']['pilotHats'] = ['adventurer']
+        uploaded = await self.client.post('/api/raid/profile/sync', headers=auth, json={'active_runs': claimed, 'seasonal': seasonal})
+        self.assertEqual(uploaded.status, 200)
+        again = await self.client.get('/api/raid/profile', headers=auth)
+        final = (await again.json())['profile']
+        self.assertEqual(final['active_runs']['classic']['raw'], claimed['classic']['raw'])
+        self.assertEqual(final['seasonal']['events']['2026_new_year']['pilotHats'], ['adventurer'])
+        self.assertEqual(final['seasonal']['events']['2026_new_year']['mechGarlands'], [])
+        self.assertEqual(final['seasonal']['fortunes']['unopened'], 0)
+
 
 class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_raid_command_private_and_group(self):
