@@ -9,7 +9,7 @@ import { audioBoss, audioCoinSelect, audioHostActive, audioPotionSelect, audioSh
 import { isCrippleTarget, pretzelCrossings, pretzelPoints } from './turn_resolution.js';
 import { isReadOnlyModal, updateScrollLeechPreview } from './modals_garage.js';
 import { UPDATES_OPEN } from './init_onboarding.js';
-import { getEquippedRibbonPalette, getEquippedTrailConfig } from './advent_cosmetics.js';
+import { getCombatTrailCosmetics, getEquippedRibbonPalette } from './advent_cosmetics.js';
 import { festiveGearArtUrl, getFestivePilotNameFor, ornamentArtUrl } from './seasonal_event.js';
 // Original TileType order is POTION(0), SKULL(1), COIN(2), SHIELD(3), SWORD(4),
 // so a refill tile is a skull 1 time in 5 — the "20% of new tiles" rule.
@@ -524,11 +524,36 @@ export function onChainChanged(skipSave = false) {
 }
 
 // --- board rendering ------------------------------------------------------
-export function cellCenter(idx) {
-  const cell = qs(`.cell[data-idx="${idx}"]`);
+// A drag visits an unchanged grid, but its selection classes and SVG line are
+// updated on every tile. Read the exact socket geometry once before those writes
+// so a longer chain does not force layout for every previously selected tile.
+let CHAIN_GESTURE_GEOMETRY = null;
+export function cacheChainGestureGeometry(boardRect) {
+  const board = el('board');
+  if (!board || !boardRect?.width || !boardRect?.height) { CHAIN_GESTURE_GEOMETRY = null; return; }
+  const line = [], canvas = [];
+  for (let i = 0; i < CELL_COUNT; i++) {
+    const node = cellNode(i);
+    if (!node) { line.push({ x: 0, y: 0 }); canvas.push({ x: 0, y: 0 }); continue; }
+    const rect = node.getBoundingClientRect();
+    const center = { x: rect.left - boardRect.left + rect.width / 2, y: rect.top - boardRect.top + rect.height / 2 };
+    canvas.push(center);
+    const width = node.offsetWidth, height = node.offsetHeight;
+    line.push(width > 0 && height > 0 && node.offsetParent === board
+      ? { x: node.offsetLeft + width / 2, y: node.offsetTop + height / 2 }
+      : center);
+  }
+  CHAIN_GESTURE_GEOMETRY = {
+    board, line, canvas,
+    boardRect: { left: boardRect.left, top: boardRect.top, width: boardRect.width, height: boardRect.height },
+  };
+}
+export function clearChainGestureGeometry() { CHAIN_GESTURE_GEOMETRY = null; }
+export function hasChainGestureGeometry() { return CHAIN_GESTURE_GEOMETRY?.board === el('board'); }
+export function cellCenter(idx, boardRect = null) {
+  const cell = cellNode(idx);
   if (!cell) return { x: 0, y: 0 };
-  const board = qs('#board');
-  const bRect = board.getBoundingClientRect();
+  const bRect = boardRect || qs('#board').getBoundingClientRect();
   const rect = cell.getBoundingClientRect();
   return { x: rect.left - bRect.left + rect.width / 2, y: rect.top - bRect.top + rect.height / 2 };
 }
@@ -1311,14 +1336,13 @@ function hasBoardFxWork() {
   return BOARD_FX.items.length > 0 || BOARD_FX.trailPts.length > 0 || BOARD_FX.trailSparks.length > 0;
 }
 export function resolveCursorTrailStyle() {
-  const cfg = typeof getEquippedTrailConfig === 'function' ? getEquippedTrailConfig() : null;
+  const { trail: cfg, ribbon } = getCombatTrailCosmetics();
   if (cfg && cfg.colors?.length) {
     return { id: cfg.id, style: cfg.particleStyle || 'default', colors: cfg.colors };
   }
   const selectedCells = S?.selected?.length ? S.selected.map(i => S.board?.[i]).filter(Boolean) : [];
-  const colors = selectedCells.length
-    ? resolveChainEnergyPalette(selectedCells, !!S?.runeActive)
-    : (typeof getEquippedRibbonPalette === 'function' && getEquippedRibbonPalette()) || CHAIN_ENERGY_PALETTES.prism;
+  const colors = ribbon?.length ? ribbon
+    : CHAIN_ENERGY_PALETTES[chainPaletteKey(selectedCells, !!S?.runeActive)] || CHAIN_ENERGY_PALETTES.prism;
   return { id: 'default', style: 'default', colors };
 }
 function spawnTrailSparks(x, y, count, style, colors, now, speedBoost = 1) {
@@ -1862,6 +1886,7 @@ export function drawOrbBurstFx(ctx, fx, t) {
   ctx.restore();
 }
 export function finishOrbAnimations() {
+  clearChainGestureGeometry();
   FIRE_PULSE_GENERATION++;
   el('board')?.querySelectorAll('.orb-fire.ignite-pop').forEach(overlay => overlay.classList.remove('ignite-pop'));
   for (const finish of [...ORB_ANIMATIONS.values()]) finish();
@@ -1919,11 +1944,14 @@ export function primeOrbChain(indices) {
     if (!surgeRgb) surgeRgb = node.style.getPropertyValue('--orb-rgb').trim();
   }
   if (indices.length < 2) return;
+  const board = el('board');
+  const geometry = CHAIN_GESTURE_GEOMETRY?.board === board ? CHAIN_GESTURE_GEOMETRY : null;
   if (orbReducedMotion()) {
     const layer = ensureBoardFx();
     if (!layer) return;
     layer.querySelectorAll('.reduced-chain-hint').forEach(n => n.remove());
-    const pts = indices.map(cellCenter);
+    const boardRect = geometry?.boardRect || board?.getBoundingClientRect();
+    const pts = geometry ? indices.map(i => geometry.canvas[i] || { x: 0, y: 0 }) : indices.map(i => cellCenter(i, boardRect));
     let len = 0;
     for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
     if (len < 2) return;
@@ -1936,10 +1964,9 @@ export function primeOrbChain(indices) {
     layer.appendChild(svg);
     return;
   }
-  const board = el('board');
-  const boardRect = board?.getBoundingClientRect();
+  const boardRect = geometry?.boardRect || board?.getBoundingClientRect();
   if (!ensureBoardFxCanvas(boardRect)) return;
-  const pts = indices.map(cellCenter);
+  const pts = geometry ? indices.map(i => geometry.canvas[i] || { x: 0, y: 0 }) : indices.map(i => cellCenter(i, boardRect));
   const segs = [];
   let total = 0;
   for (let i = 1; i < pts.length; i++) {
@@ -2193,6 +2220,7 @@ export function renderCell(cell, idx, view) {
 export function renderBoard(chainOrder = []) {
   const board = qs('#board');
   if (!board) return;
+  clearChainGestureGeometry();
   installFirePulseCleanup(board);
   if (!board.dataset.cellsReady) {
     board.innerHTML = '';
@@ -2723,8 +2751,10 @@ export function renderChainLine() {
     return;
   }
   const board = el('board');
+  const geometry = CHAIN_GESTURE_GEOMETRY?.board === board ? CHAIN_GESTURE_GEOMETRY : null;
   let bRect = null;
   const pts = S.selected.map(idx => {
+    if (geometry) return geometry.line[idx] || { x: 0, y: 0 };
     const node = cellNode(idx);
     if (!node) return { x: 0, y: 0 };
     if (node.offsetWidth > 0 && node.offsetHeight > 0 && node.offsetParent === board) {
