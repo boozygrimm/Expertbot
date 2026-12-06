@@ -5,8 +5,9 @@
 // There is no push channel and no polling: the calendar requests its month,
 // while the wardrobe requests schedules for the cosmetics it displays.
 import {
-  getAdventMonthFor, getAdventMonths, getTodayUtcDateStr, isAdventMonthLoaded, setAdventMonthPacks,
+  MAX_ADVENT_EVENTS, getAdventMonthFor, getAdventMonths, getTodayUtcDateStr, isAdventMonthLoaded, setAdventMonthPacks,
 } from './advent_cosmetics.js';
+import REWARD_FIXES from '../content/advent/reward_fixes.json';
 
 export const ADVENT_PACK_CACHE_KEY = 'raid:adventPack:v2';
 const PACK_TTL_MS = 24 * 60 * 60 * 1000;
@@ -101,7 +102,7 @@ function sanitizePack(pack) {
   if (!Array.isArray(pack.rewards) || pack.rewards.length !== 25) return null;
   const daysOk = pack.rewards.every((r, i) => r && r.day === i + 1 && typeof r.id === 'string' && typeof r.kind === 'string');
   if (!daysOk) return null;
-  return {
+  const clean = {
     id,
     month: id,
     season: typeof pack.season === 'string' ? pack.season : 'winter',
@@ -115,10 +116,44 @@ function sanitizePack(pack) {
       icon: typeof r.icon === 'string' ? r.icon : '🎁',
       ...(Array.isArray(r.unlocks) ? { unlocks: r.unlocks.filter(x => typeof x === 'string') } : {}),
     })),
-    strings: pack.strings && typeof pack.strings === 'object' ? pack.strings : {},
+    strings: pack.strings && typeof pack.strings === 'object' ? JSON.parse(JSON.stringify(pack.strings)) : {},
     starDays: Array.isArray(pack.starDays) ? pack.starDays : [],
     art: Array.isArray(pack.art) ? pack.art : [],
   };
+  // Correct both cached and freshly fetched pre-fix packs. Offline players must
+  // not receive the retired finger trails just because they cached a month.
+  for (const [day, fix] of Object.entries(REWARD_FIXES[id] || {})) {
+    const reward = clean.rewards[Number(day) - 1];
+    if (!reward || (reward.id !== fix.old && !reward.unlocks?.includes(fix.old))) continue;
+    reward.id = fix.id;
+    reward.kind = fix.kind;
+    reward.icon = fix.icon;
+    if (reward.unlocks) reward.unlocks = reward.unlocks.map(cid => cid === fix.old ? fix.id : cid);
+    for (const lang of ['ru', 'en']) {
+      const strings = clean.strings[lang];
+      if (!strings || typeof strings !== 'object') continue;
+      if (strings.days) strings.days[day] = fix[lang].note;
+      if (strings.rewards) {
+        delete strings.rewards[fix.old];
+        strings.rewards[fix.id] = fix[lang].name;
+      }
+    }
+  }
+  // An unrecognised trail in a later pack is not an Advent reward. Refuse the
+  // pack rather than silently issuing an event cosmetic or December's rewards.
+  if (clean.rewards.some(r => r.kind === 'trail' || r.id.startsWith('trail_')
+      || r.unlocks?.some(cid => cid.startsWith('trail_')))) return null;
+  if (id === '2027-01') {
+    const ru = clean.strings.ru?.days;
+    const en = clean.strings.en?.days;
+    if (typeof ru?.['25'] === 'string' && ru['25'].includes('единственная вещь месяца')) {
+      ru['25'] = '«★★★ Третий вызов: двое, и оба раньше. Финал января. Полярис — рамка из металла маяка, первая звезда, которая не двигается.»';
+    }
+    if (typeof en?.['25'] === 'string' && en['25'].includes('one thing this month')) {
+      en['25'] = '"★★★ Third challenge: two of them, both early. The January finale. Polaris is a frame cut from beacon metal, the first star that never moves."';
+    }
+  }
+  return clean;
 }
 
 async function fetchJson(url) {
@@ -139,7 +174,11 @@ function publish() {
 function useCache(cached) {
   if (!cached) return false;
   MANIFEST = cached.months;
-  PACKS = { ...cached.packs };
+  PACKS = {};
+  for (const [id, raw] of Object.entries(cached.packs)) {
+    const pack = sanitizePack(raw);
+    if (pack && pack.id === id) PACKS[id] = pack;
+  }
   INDEX_AT = cached.savedAt;
   publish();
   LOADED_FROM_CACHE = true;
@@ -168,7 +207,7 @@ export async function loadAdventManifest({ force = false } = {}) {
       const months = Array.isArray(index?.months) ? index.months : [];
       const clean = months
         .filter(m => m && /^\d{4}-\d{2}$/.test(String(m.id)) && typeof m.pack === 'string')
-        .slice(0, 24)
+        .slice(0, MAX_ADVENT_EVENTS)
         .map(m => ({
           id: m.id, month: m.id,
           season: typeof m.season === 'string' ? m.season : 'winter',
@@ -206,7 +245,7 @@ export async function loadAdventMonth(monthId, { force = false } = {}) {
     if (!entry || !/^\d{4}-\d{2}\.json$/.test(entry.pack)) return PACKS[monthId] || null;
     try {
       const pack = sanitizePack(await fetchJson(resolveAdventPackUrl(base, `${PACK_DIR}/${entry.pack}`)));
-      if (!pack) return PACKS[monthId] || null;
+      if (!pack || pack.id !== monthId) return PACKS[monthId] || null;
       PACKS[pack.id] = pack;
       writeCache();
       publish();
@@ -230,7 +269,8 @@ export async function ensureAdventWardrobePacks(onLoaded) {
   await loadAdventManifest();
   // Startup or a calendar request may have finished since the first paint.
   onLoaded?.();
-  const missing = getAdventMonths().filter(m => m.pack && !isAdventMonthLoaded(m.id, m));
+  const today = getTodayUtcDateStr();
+  const missing = getAdventMonths().filter(m => m.pack && m.from <= today && !isAdventMonthLoaded(m.id, m));
   await Promise.all(missing.map(async month => {
     const pack = await loadAdventMonth(month.id);
     if (pack) onLoaded?.();

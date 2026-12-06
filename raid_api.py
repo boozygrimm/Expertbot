@@ -12,6 +12,7 @@ import hmac
 import json
 import logging
 import os
+from pathlib import Path
 import re
 import secrets
 import time
@@ -80,6 +81,9 @@ APK_NONCE_RE = re.compile(r'^[A-Za-z0-9_-]{16,64}$')
 APK_TOKEN_PREFIX = 'raid_app_'
 APK_TOKEN_RE = re.compile(r'^raid_app_[A-Za-z0-9_-]{32,96}$')
 MAX_JSON_BODY_BYTES = 192 * 1024
+# Profiles retain an expanding Advent archive; other endpoints keep the much
+# smaller general-purpose limit.
+MAX_PROFILE_JSON_BYTES = 8 * 1024 * 1024
 MAX_ACTIVE_RUN_RAW_BYTES = 32 * 1024
 MAX_BACKFILL_RUNS = 60
 MAX_FEEDBACK_IMAGE_BYTES = 10 * 1024 * 1024
@@ -99,7 +103,9 @@ HISTORY_ID_RE = re.compile(r'^[A-Za-z0-9._:-]{1,96}$')
 SKILL_ID_RE = re.compile(r'^[a-z0-9_-]{1,32}$')
 DAILY_DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 COSMETIC_ID_RE = re.compile(r'^[a-z0-9_]{1,40}$')
-MAX_UNLOCKED_COSMETICS = 64
+# An archive grows every month; 64 silently discarded genuinely earned items.
+# Keep a generous lifetime bound while still limiting malformed profile payloads.
+MAX_UNLOCKED_COSMETICS = 20000
 # Where a frame can be worn. The Garage is deliberately absent: its roster card
 # is far too small for the ornate art, so the option was removed from the app
 # instead of shipping an invisible one.
@@ -1095,6 +1101,89 @@ def merge_active_runs(
     return merged
 
 
+# The same release index is embedded in the Web/Android client. Event cosmetics
+# are deliberately absent: their timing is a separate, not-yet-decided rule.
+ADVENT_COSMETIC_MONTHS = json.loads(
+    (Path(__file__).resolve().parent / 'miniapp_preview/content/advent/cosmetic_catalog.json').read_text(encoding='utf-8')
+)
+ADVENT_MONTH_SEASONS = {
+    12: ('winter', 0), 1: ('winter', 1), 2: ('winter', 2),
+    3: ('spring', 0), 4: ('spring', 1), 5: ('spring', 2),
+    6: ('summer', 0), 7: ('summer', 1), 8: ('summer', 2),
+    9: ('autumn', 0), 10: ('autumn', 1), 11: ('autumn', 2),
+}
+MAX_ADVENT_SOUVENIRS = 1200
+
+
+def _advent_transition(now: datetime) -> tuple[str, str] | None:
+    """UTC: the last three days of a season and the first four of the next."""
+    month, year, day = now.month, now.year, now.day
+    if month in (2, 5, 8, 11):
+        last = (datetime(year, month + 1, 1, tzinfo=timezone.utc) - timedelta(days=1)).day
+        end_month = month if day >= last - 2 else 0
+    elif month in (3, 6, 9, 12) and day <= 4:
+        end_month = month - 1
+    else:
+        end_month = 0
+    if not end_month:
+        return None
+    season = ADVENT_MONTH_SEASONS[end_month][0]
+    return f'{year}-{season}', season
+
+
+def _sanitize_advent_souvenirs(raw: Any, unlocked: list[str]) -> dict[str, dict[str, Any]]:
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    owned = set(unlocked)
+    for cycle, rec in list(raw.items())[:MAX_ADVENT_SOUVENIRS]:
+        if (not isinstance(cycle, str) or not re.fullmatch(r'\d{4}-(winter|spring|summer|autumn)', cycle)
+                or not isinstance(rec, dict)):
+            continue
+        cid = rec.get('id')
+        chosen_at = rec.get('chosenAt')
+        if (not isinstance(cid, str) or cid not in owned or cid not in ADVENT_COSMETIC_MONTHS
+                or isinstance(chosen_at, bool) or not isinstance(chosen_at, int) or chosen_at <= 0):
+            continue
+        try:
+            chosen = datetime.fromtimestamp(chosen_at / 1000, tz=timezone.utc)
+            first = ADVENT_COSMETIC_MONTHS[cid]
+            season = ADVENT_MONTH_SEASONS[int(first[5:7])][0]
+        except (ValueError, TypeError, OverflowError, OSError, KeyError):
+            continue
+        if _advent_transition(chosen) != (cycle, season) or chosen.strftime('%Y-%m') < first:
+            continue
+        out[cycle] = {'id': cid, 'chosenAt': chosen_at}
+    return out
+
+
+def _merge_advent_souvenirs(left: dict[str, dict], right: dict[str, dict]) -> dict[str, dict]:
+    result = dict(left)
+    for cycle, candidate in right.items():
+        existing = result.get(cycle)
+        if not existing or (candidate['chosenAt'], candidate['id']) < (existing['chosenAt'], existing['id']):
+            result[cycle] = candidate
+    return result
+
+
+def advent_cosmetic_available(cid: str, souvenirs: dict[str, dict], now: datetime | None = None) -> bool:
+    """Filter worn Advent items for the leaderboard without changing storage."""
+    first = ADVENT_COSMETIC_MONTHS.get(cid)
+    if not first:
+        return True  # Event and legacy rewards are independent.
+    current = now or datetime.now(timezone.utc)
+    if current.strftime('%Y-%m') < first:
+        return False
+    if any(rec.get('id') == cid for rec in souvenirs.values()):
+        return True
+    season, release_order = ADVENT_MONTH_SEASONS[int(first[5:7])]
+    transition = _advent_transition(current)
+    if transition and transition[1] == season:
+        return True
+    current_season, current_order = ADVENT_MONTH_SEASONS[current.month]
+    return current_season == season and current_order >= release_order
+
+
 def _clean_cosmetic_id(value: Any) -> str:
     if not isinstance(value, str):
         return ''
@@ -1157,11 +1246,12 @@ def sanitize_cosmetics(raw: Any) -> dict[str, Any]:
     return {
         'unlocked': unlocked,
         'equipped': equipped,
+        'souvenirs': _sanitize_advent_souvenirs(src.get('souvenirs'), unlocked),
     }
 
 
 ADVENT_MONTH_RE = re.compile(r'^\d{4}-\d{2}$')
-MAX_ADVENT_MONTHS = 16
+MAX_ADVENT_MONTHS = 1200  # 100 years of monthly progress
 # Progress written before monthly buckets existed is December's.
 LEGACY_ADVENT_MONTH = '2026-12'
 
@@ -1481,7 +1571,12 @@ def merge_raid_profile(
         sent_frames = isinstance(raw_inc_eq, dict) and isinstance(raw_inc_eq.get('frames'), dict)
         if not sent_frames:
             raw_merged_eq = {**raw_merged_eq, 'frames': prev_cos['equipped']['frames']}
-    merged_cos = sanitize_cosmetics({'unlocked': merged_unlocked, 'equipped': raw_merged_eq})
+    # Choices are immutable per season cycle. Older clients and partial saves
+    # cannot erase them; concurrent offline choices converge on the earliest.
+    raw_inc_souvenirs = incoming['cosmetics'].get('souvenirs') if has_inc_cos else None
+    inc_souvenirs = _sanitize_advent_souvenirs(raw_inc_souvenirs, merged_unlocked)
+    merged_souvenirs = _merge_advent_souvenirs(prev_cos['souvenirs'], inc_souvenirs)
+    merged_cos = sanitize_cosmetics({'unlocked': merged_unlocked, 'equipped': raw_merged_eq, 'souvenirs': merged_souvenirs})
 
     # Monotonic merge for Advent & daily progress, month by month: a device that
     # still only knows December must never drop January from the cloud document.
@@ -2070,17 +2165,19 @@ async def _load_profile_cosmetics_map(
             raw = doc.get('cosmetics')
             if raid_leaderboard_rivals.pilot_name(doc.get('_id')) and isinstance(raw, dict):
                 # Scheduled pilots can collect cosmetics indefinitely. Keep
-                # currently worn, genuinely unlocked IDs inside the normal
-                # 64-item sanitizer window without discarding older awards.
+                # worn, genuinely unlocked IDs inside the defensive sanitizer
+                # bound without discarding their older awards.
                 unlocked = raw.get('unlocked') if isinstance(raw.get('unlocked'), list) else []
                 worn = raw.get('equipped') if isinstance(raw.get('equipped'), dict) else {}
                 pinned = [worn.get(slot) for slot in ('badge', 'title') if worn.get(slot) in unlocked]
                 raw = {**raw, 'unlocked': pinned + unlocked}
             cos = sanitize_cosmetics(raw)
             eq = cos.get('equipped') or {}
+            souvenirs = cos.get('souvenirs') or {}
+            badge, title = eq.get('badge', ''), eq.get('title', '')
             out[doc.get('_id')] = {
-                'badge': eq.get('badge', ''),
-                'title': eq.get('title', ''),
+                'badge': badge if advent_cosmetic_available(badge, souvenirs) else '',
+                'title': title if advent_cosmetic_available(title, souvenirs) else '',
             }
     except Exception:
         logger.warning('Не удалось подгрузить косметику игроков для лидерборда')
@@ -2424,9 +2521,11 @@ def _client_ip(request: web.Request) -> str:
     return request.remote or 'unknown'
 
 
-async def _read_json_body(request: web.Request) -> tuple[dict[str, Any] | None, web.Response | None]:
+async def _read_json_body(
+    request: web.Request, *, max_bytes: int = MAX_JSON_BODY_BYTES,
+) -> tuple[dict[str, Any] | None, web.Response | None]:
     raw = await request.read()
-    if len(raw) > MAX_JSON_BODY_BYTES:
+    if len(raw) > max_bytes:
         return None, web.json_response({'ok': False, 'error': 'payload_too_large'}, status=413)
     try:
         data = json.loads(raw.decode('utf-8')) if raw else {}
@@ -2622,7 +2721,7 @@ def register_raid_routes(
         if db_inst is None:
             return web.json_response({'ok': False, 'error': 'storage_unavailable'}, status=503)
 
-        payload, err_resp = await _read_json_body(request)
+        payload, err_resp = await _read_json_body(request, max_bytes=MAX_PROFILE_JSON_BYTES)
         if err_resp is not None:
             return err_resp
 

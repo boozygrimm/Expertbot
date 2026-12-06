@@ -46,9 +46,9 @@
     },
     {
       "day": 4,
-      "kind": "trail",
-      "id": "trail_ice_cyclone",
-      "icon": "🎇"
+      "kind": "ribbon",
+      "id": "ribbon_ice_cyclone",
+      "icon": "✨"
     },
     {
       "day": 5,
@@ -76,9 +76,9 @@
     },
     {
       "day": 9,
-      "kind": "trail",
-      "id": "trail_steam_plume",
-      "icon": "🎇"
+      "kind": "ribbon",
+      "id": "ribbon_steam_plume",
+      "icon": "✨"
     },
     {
       "day": 10,
@@ -148,9 +148,9 @@
     },
     {
       "day": 21,
-      "kind": "trail",
-      "id": "trail_crystal_shards",
-      "icon": "🎇"
+      "kind": "ribbon",
+      "id": "ribbon_crystal_shards",
+      "icon": "✨"
     },
     {
       "day": 22,
@@ -186,11 +186,9 @@
         "title_polar_light": "Позывной «Полярное сияние»",
         "ribbon_blizzard_drift": "Дуга «Пурга»",
         "badge_polar_flare": "Значок Топа 🌌 Полюс",
-        "trail_ice_cyclone": "След «Ледяной циклон»",
         "lore_polar_station": "Байка: Полюсный пост",
         "title_deep_frost_scout": "Позывной «Разведчик глубин»",
         "ribbon_magnetic_field": "Дуга «Магнитное поле»",
-        "trail_steam_plume": "След «Паровой шлейф»",
         "title_ice_navigator": "Позывной «Ледовый штурман»",
         "lore_generator_crawl": "Байка: Генератор в обход",
         "ribbon_aurora_shard": "Дуга «Осколок авроры»",
@@ -199,22 +197,24 @@
         "lore_belts_whisper": "Байка: Шёпот ремней",
         "title_expedition_prime": "Позывной «Первый в походе»",
         "ribbon_whiteout": "Дуга «Белая мгла»",
-        "trail_crystal_shards": "След «Кристаллическая шрапнель»",
         "lore_last_beacon": "Байка: Последний маяк",
         "badge_north_star": "Значок Топа ✦ Полярная звезда",
         "badge_blizzard_crown": "Значок Топа 👑 Корона Пурги",
-        "frame_polaris": "Рамка «Полярис»"
+        "frame_polaris": "Рамка «Полярис»",
+        "ribbon_ice_cyclone": "Дуга «Ледяной циклон»",
+        "ribbon_steam_plume": "Дуга «Паровой шлейф»",
+        "ribbon_crystal_shards": "Дуга «Кристаллическая шрапнель»"
       },
       "days": {
         "1": "«Станция на Полюсе включается раз в год, и в этом году — на твою смену. Держи позывной, у нас тут все на особом положении.»",
         "2": "«Пурга подхватывает обрывки цепочки и тащит их за мехом. Выглядит так, будто ты оставляешь след в воздухе.»",
         "3": "«Над Полюсом так сильно светит, что отблеск попал на транспондер. Теперь тебя видно в Топе с другого конца базы.»",
-        "4": "«Ледяной циклон — это когда следом за пальцем закручивается воздух. Механик сказал, что так не бывает, и пошёл смотреть ещё раз.»",
+        "4": "«Ледяной циклон закручивает искры вокруг цепочки. Механик сказал, что так не бывает, и пошёл смотреть ещё раз.»",
         "5": "«Первая смена на Полюсе: тут нет ни сменщиков, ни приказов, только ты, генератор и тишина. Тишина, кстати, громче.»",
         "6": "«Сорок градусов ниже нуля — это когда сонар слышит раньше, чем ты успеваешь подумать. Позывной заслужен честно.»",
         "7": "«В снегу у входа что-то есть. Мы не знаем что, но оно тёплое — открывай, пока не остыло.»",
         "8": "«Магнитное поле тут такое, что дуга начинает гудеть на низкой ноте. Враги не понимают, что это, и отступают.»",
-        "9": "«От генератора идёт пар, и он тянется за мехом ровным шлейфом. Красиво до тех пор, пока не вспомнишь, что это охлаждение.»",
+        "9": "«Пар от генератора клубится в дуге цепочки. Красиво до тех пор, пока не вспомнишь, что это охлаждение.»",
         "10": "«Ты прошёл десять дней вслепую по ледяным полям. Теперь ты не просто пилот, ты штурман.»",
         "11": "«Генератор опять ушёл в обход. Он не сломан — просто не согласен с нагрузкой. Мы тоже, но помалкиваем.»",
         "12": "«Аврора тут крошится на осколки и застревает в цепочке. Каждая связка выходит с изумрудной кромкой.»",
@@ -226,11 +226,11 @@
         "18": "«Третья капсула. Станция отсыпает снабжение, будто извиняется за климат.»",
         "19": "«Ты ушёл вперёд, когда у всех кончился заряд. Первый в походе — не титул, а факт.»",
         "20": "«Белая мгла — это когда не видно ни поля, ни собственных рук. Дуга для тех, кто всё равно попал в цепочку.»",
-        "21": "«Кристалл бьётся о кристалл, и след выходит шрапнелью. Не спрашивай, откуда тут кристаллы.»",
+        "21": "«Кристалл бьётся о кристалл, и в дуге вспыхивают осколки. Не спрашивай, откуда тут кристаллы.»",
         "22": "«Последний маяк на Полюсе работает на честном слове. Мы оставили его включённым — для тех, кто придёт после.»",
         "23": "«★ Первый вызов: босс раньше срока. На Полюсе никто не ждёт свою очередь — и ты тоже не жди.»",
         "24": "«★★ Второй вызов: двое сразу. Станция выдержит, а вот ты — как пойдёт. Удачи.»",
-        "25": "«★★★ Третий вызов: двое, и оба раньше. Это финал января. Полярис — рамка из металла маяка: первая звезда, которая не двигается, и единственная вещь месяца, которую не заберут обратно.»"
+        "25": "«★★★ Третий вызов: двое, и оба раньше. Финал января. Полярис — рамка из металла маяка, первая звезда, которая не двигается.»"
       }
     },
     "en": {
@@ -241,11 +241,9 @@
         "title_polar_light": "Callsign \"Polar Light\"",
         "ribbon_blizzard_drift": "Ribbon \"Blizzard\"",
         "badge_polar_flare": "Leaderboard Badge 🌌 The Pole",
-        "trail_ice_cyclone": "Trail \"Ice Cyclone\"",
         "lore_polar_station": "Story: The Pole Station",
         "title_deep_frost_scout": "Callsign \"Deep Frost Scout\"",
         "ribbon_magnetic_field": "Ribbon \"Magnetic Field\"",
-        "trail_steam_plume": "Trail \"Steam Plume\"",
         "title_ice_navigator": "Callsign \"Ice Navigator\"",
         "lore_generator_crawl": "Story: Generator Detour",
         "ribbon_aurora_shard": "Ribbon \"Aurora Shard\"",
@@ -254,22 +252,24 @@
         "lore_belts_whisper": "Story: Whispering Belts",
         "title_expedition_prime": "Callsign \"Expedition Prime\"",
         "ribbon_whiteout": "Ribbon \"Whiteout\"",
-        "trail_crystal_shards": "Trail \"Crystal Shards\"",
         "lore_last_beacon": "Story: The Last Beacon",
         "badge_north_star": "Leaderboard Badge ✦ North Star",
         "badge_blizzard_crown": "Leaderboard Badge 👑 Blizzard Crown",
-        "frame_polaris": "Frame \"Polaris\""
+        "frame_polaris": "Frame \"Polaris\"",
+        "ribbon_ice_cyclone": "Ribbon \"Ice Cyclone\"",
+        "ribbon_steam_plume": "Ribbon \"Steam Plume\"",
+        "ribbon_crystal_shards": "Ribbon \"Crystal Shards\""
       },
       "days": {
         "1": "\"The Pole station powers up once a year, and this year it's your shift. Take the callsign — everyone here is on special duty.\"",
         "2": "\"The blizzard catches chain fragments and drags them behind your mech. Looks like you leave a trail in the air.\"",
         "3": "\"Aurora burns so hard over the Pole that it spilled onto your transponder. The whole board can see you now.\"",
-        "4": "\"An ice cyclone is when the air spins right behind your finger. The mechanic said that doesn't happen, then went to check again.\"",
+        "4": "\"An ice cyclone curls sparks around the chain. The mechanic said that does not happen, then went to check again.\"",
         "5": "\"First shift at the Pole: no relief crew, no orders, just you, the generator and silence. Silence is louder, by the way.\"",
         "6": "\"Minus forty is when your sonar hears things before you do. Earning this callsign was honest work.\"",
         "7": "\"There's something in the snow by the door. No idea what, but it's warm — open it before it cools.\"",
         "8": "\"The magnetic field makes the ribbon hum a low note. Enemies don't know what it is and fall back.\"",
-        "9": "\"Steam from the generator trails behind your mech in a neat plume. Lovely, until you remember it's coolant.\"",
+        "9": "\"Generator steam swirls in the chain arc. Lovely, until you remember it is coolant.\"",
         "10": "\"Ten days across the ice fields with no map. You're not just a pilot any more, you're a navigator.\"",
         "11": "\"The generator went into detour mode again. It isn't broken, it just disagrees with the load. So do we, quietly.\"",
         "12": "\"Aurora shatters into shards here and lodges in the chain. Every link comes out with an emerald edge.\"",
@@ -281,11 +281,11 @@
         "18": "\"Third capsule. The station keeps handing out supplies like it's apologising for the climate.\"",
         "19": "\"You pushed ahead when everyone else ran out of charge. First in the expedition isn't a title, it's a fact.\"",
         "20": "\"Whiteout is when you see neither the field nor your own hands. A ribbon for those who still land the chain.\"",
-        "21": "\"Crystal breaks against crystal and the trail comes out as shrapnel. Don't ask where the crystals come from.\"",
+        "21": "\"Crystal breaks against crystal, sending shards flashing through the arc. Do not ask where the crystals come from.\"",
         "22": "\"The last beacon at the Pole runs on goodwill. We left it on for whoever comes next.\"",
         "23": "\"★ First challenge: the boss arrives early. Nobody at the Pole waits their turn — you don't either.\"",
         "24": "\"★★ Second challenge: two at once. The station can take it; whether you can is another question.\"",
-        "25": "\"★★★ Third challenge: two of them, both early. That is the January finale. Polaris is a frame cut from beacon metal: the first star that never moves, and the one thing this month takes back from nobody.\""
+        "25": "\"★★★ Third challenge: two of them, both early. The January finale. Polaris is a frame cut from beacon metal, the first star that never moves.\""
       }
     }
   },

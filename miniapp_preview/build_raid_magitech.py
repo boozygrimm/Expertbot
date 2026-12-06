@@ -84,11 +84,12 @@ JS_SOURCES = (
     'src/init_onboarding.js',
     'src/story_lore.js',
     'src/advent_cosmetics.js',
+    'src/advent_seasons.js',
     'src/advent_packs.js',
     'src/seasonal_event.js',
 )
 SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
-           *JS_SOURCES, 'raid_monsters.json', GARAGE_BACKGROUND, GARAGE_TREE_BACKGROUND, LAUNCH_TEXTURE,
+           *JS_SOURCES, 'content/advent/cosmetic_catalog.json', 'content/advent/reward_fixes.json', 'raid_monsters.json', GARAGE_BACKGROUND, GARAGE_TREE_BACKGROUND, LAUNCH_TEXTURE,
            ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, WINTER_MUSIC, NEWYEAR_MUSIC, SWORD_TAKEN, SWORD_BLADE,
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
            CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,

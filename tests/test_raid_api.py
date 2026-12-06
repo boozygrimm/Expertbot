@@ -1,4 +1,5 @@
 """Tests for RAID: Магия стали cloud API (raid_api.py) and public bot handlers (handlers/raid_public.py)."""
+from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
@@ -204,6 +205,47 @@ class RaidUnitTests(unittest.TestCase):
             'id': 'run-cls', 'type': 1, 'classId': 'godmode', 'difficulty': 1, 'score': 100, 'turn': 5,
         })
         self.assertEqual(err, 'invalid_class_id')
+
+    def test_advent_season_boundaries_souvenir_validation_and_full_archive(self):
+        date = lambda iso: datetime.fromisoformat(iso).replace(tzinfo=timezone.utc)
+        for before, first, last, after, cycle in [
+            ('2027-02-25', '2027-02-26', '2027-03-04', '2027-03-05', '2027-winter'),
+            ('2028-02-26', '2028-02-27', '2028-03-04', '2028-03-05', '2028-winter'),
+            ('2027-05-28', '2027-05-29', '2027-06-04', '2027-06-05', '2027-spring'),
+            ('2027-08-28', '2027-08-29', '2027-09-04', '2027-09-05', '2027-summer'),
+            ('2027-11-27', '2027-11-28', '2027-12-04', '2027-12-05', '2027-autumn'),
+        ]:
+            with self.subTest(cycle=cycle):
+                self.assertIsNone(raid_api._advent_transition(date(before)))
+                self.assertEqual(raid_api._advent_transition(date(first))[0], cycle)
+                self.assertEqual(raid_api._advent_transition(date(last))[0], cycle)
+                self.assertIsNone(raid_api._advent_transition(date(after)))
+        available = raid_api.advent_cosmetic_available
+        self.assertFalse(available('title_ice_navigator', {}, date('2026-12-31')))
+        self.assertTrue(available('title_ice_navigator', {}, date('2027-01-01')))
+        self.assertTrue(available('title_ice_navigator', {}, date('2027-03-04')))
+        self.assertFalse(available('title_ice_navigator', {}, date('2027-03-05')))
+        self.assertFalse(available('title_ice_navigator', {}, date('2027-12-01')))
+        self.assertTrue(available('title_ice_navigator', {}, date('2028-01-01')))
+        self.assertTrue(available('trail_sparkler', {}, date('2027-06-01')))
+        ts = lambda iso: int(date(iso).timestamp() * 1000)
+        raw = {
+            'unlocked': ['badge_snowflake', 'title_ice_navigator', 'trail_sparkler'] + [f'badge_extra_{i}' for i in range(120)],
+            'souvenirs': {
+                '2027-winter': {'id': 'badge_snowflake', 'chosenAt': ts('2027-02-26')},
+                '2028-winter': {'id': 'trail_sparkler', 'chosenAt': ts('2028-02-27')},
+                '2029-winter': {'id': 'title_ice_navigator', 'chosenAt': ts('2029-02-20')},
+                '2030-winter': {'id': 'frame_polaris', 'chosenAt': ts('2030-02-27')},
+            },
+        }
+        clean = raid_api.sanitize_cosmetics(raw)
+        self.assertEqual(len(clean['unlocked']), 123, 'more than 64 earned items survive')
+        self.assertEqual(list(clean['souvenirs']), ['2027-winter'])
+        self.assertTrue(available('badge_snowflake', clean['souvenirs'], date('2027-06-01')))
+        self.assertFalse(available('title_ice_navigator', clean['souvenirs'], date('2027-06-01')))
+        months = {f'{2020 + i // 12:04d}-{i % 12 + 1:02d}': {'days': {'1': {'completed': True, 'claimed': True}}}
+                  for i in range(60)}
+        self.assertEqual(len(raid_api.sanitize_advent({'events': months})['events']), 60)
 
     def test_merge_profile_is_monotonic(self):
         user = {'tg_id': 77, 'display_name': 'Игрок', 'username': 'player'}
@@ -1356,8 +1398,8 @@ class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
         self.assertEqual(lbd['entries'][0]['tg_id'], 902)
         self.assertTrue(lbd['entries'][0]['won'])
         self.assertEqual(lbd['entries'][1]['tg_id'], 901)
-        self.assertEqual(lbd['entries'][1]['badge'], 'badge_snowflake')
-        self.assertEqual(lbd['entries'][1]['title'], 'title_frost_scout')
+        self.assertEqual(lbd['entries'][1]['badge'], 'badge_snowflake' if raid_api.advent_cosmetic_available('badge_snowflake', {}) else '')
+        self.assertEqual(lbd['entries'][1]['title'], 'title_frost_scout' if raid_api.advent_cosmetic_available('title_frost_scout', {}) else '')
         self.assertEqual(lbd['me']['rank'], 2)
 
         # Global leaderboard also attaches badge + title
@@ -1382,8 +1424,8 @@ class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
         )
         glb = await self.client.get('/api/raid/leaderboard?category=1', headers={'X-Telegram-Init-Data': u1})
         glbd = await glb.json()
-        self.assertEqual(glbd['entries'][0]['badge'], 'badge_snowflake')
-        self.assertEqual(glbd['entries'][0]['title'], 'title_frost_scout')
+        self.assertEqual(glbd['entries'][0]['badge'], 'badge_snowflake' if raid_api.advent_cosmetic_available('badge_snowflake', {}) else '')
+        self.assertEqual(glbd['entries'][0]['title'], 'title_frost_scout' if raid_api.advent_cosmetic_available('title_frost_scout', {}) else '')
 
 
     async def test_advent_months_merge_without_overwriting_each_other(self):
@@ -1426,6 +1468,78 @@ class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
         self.assertTrue(events['2026-12']['days']['1']['claimed'])
         self.assertEqual(events['2027-01']['days']['5']['bestScore'], 7000)
         self.assertTrue(events['2027-01']['days']['5']['won'])
+
+
+    async def test_advent_archive_profile_sync_exceeds_old_payload_and_month_limits(self):
+        user = build_init_data(9902, first_name='Архив', username='archive')
+        day = {'completed': True, 'claimed': True, 'bestScore': 12345, 'bestTurn': 50, 'claimedAt': 123456}
+        months = {
+            f'{2010 + i // 12:04d}-{i % 12 + 1:02d}': {'days': {str(d): day for d in range(1, 26)}}
+            for i in range(130)
+        }
+        payload = {'advent': {'events': months, 'dailyBest': {}}}
+        self.assertGreater(len(json.dumps(payload).encode()), raid_api.MAX_JSON_BODY_BYTES)
+        response = await self.client.post('/api/raid/profile/sync', headers={'X-Telegram-Init-Data': user}, json=payload)
+        self.assertEqual(response.status, 200)
+        result = (await response.json())['profile']['advent']['events']
+        self.assertEqual(len(result), 130)
+        self.assertTrue(result['2010-01']['days']['1']['claimed'])
+        self.assertTrue(result['2020-10']['days']['25']['claimed'])
+
+    async def test_advent_souvenir_sync_and_leaderboards_respect_the_real_season(self):
+        user = build_init_data(9901, first_name='Архив', username='archive')
+        headers = {'X-Telegram-Init-Data': user}
+        at = lambda iso: int(datetime.fromisoformat(iso).replace(tzinfo=timezone.utc).timestamp() * 1000)
+        unlocked = ['badge_snowflake', 'title_ice_navigator', 'trail_sparkler'] + [f'badge_extra_{i}' for i in range(90)]
+        equipped = {'badge': 'badge_snowflake', 'title': 'title_ice_navigator', 'trail': 'trail_sparkler'}
+        later = {'2027-winter': {'id': 'title_ice_navigator', 'chosenAt': at('2027-03-02T10:00:00')}}
+        earlier = {'2027-winter': {'id': 'badge_snowflake', 'chosenAt': at('2027-02-27T10:00:00')}}
+        r1 = await self.client.post('/api/raid/profile/sync', headers=headers, json={
+            'cosmetics': {'unlocked': unlocked, 'equipped': equipped, 'souvenirs': later}, 'client_updated_at': 1000,
+        })
+        self.assertEqual(r1.status, 200)
+        self.assertEqual((await r1.json())['profile']['cosmetics']['souvenirs'], later)
+        # A stale, older build sends no souvenir field and cannot erase a choice.
+        r2 = await self.client.post('/api/raid/profile/sync', headers=headers, json={
+            'cosmetics': {'unlocked': unlocked, 'equipped': equipped}, 'client_updated_at': 2000,
+        })
+        self.assertEqual((await r2.json())['profile']['cosmetics']['souvenirs'], later)
+        # Two offline choices converge on the earliest, even from an older device.
+        r3 = await self.client.post('/api/raid/profile/sync', headers=headers, json={
+            'cosmetics': {'unlocked': unlocked, 'equipped': equipped, 'souvenirs': earlier}, 'client_updated_at': 500,
+        })
+        profile = (await r3.json())['profile']
+        self.assertEqual(profile['cosmetics']['souvenirs'], earlier)
+        self.assertEqual(len(profile['cosmetics']['unlocked']), len(unlocked))
+        self.assertEqual(profile['cosmetics']['equipped']['title'], 'title_ice_navigator')
+
+        today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+        res = await self.client.post('/api/raid/daily/submit', headers=headers, json={
+            'daily_date': today, 'class_id': 'mage', 'score': 4200, 'turn': 78, 'kills': 24, 'won': False,
+        })
+        self.assertEqual(res.status, 200)
+        res = await self.client.post('/api/raid/runs', headers=headers, json={
+            'history_id': 'archive-test', 'category': 1, 'class_id': 'mage', 'difficulty': 1,
+            'score': 5500, 'turn': 90, 'kills': 30, 'xp': 120, 'gold': 80, 'upgrade': 10,
+            'won': False, 'skills': ['slash'], 'finished_at': int(time.time() * 1000),
+        })
+        self.assertEqual(res.status, 200)
+        actual = raid_api.advent_cosmetic_available
+        for iso, expected_title in [
+            ('2027-03-04', 'title_ice_navigator'), ('2027-03-05', ''),
+            ('2027-12-01', ''), ('2028-01-01', 'title_ice_navigator'),
+        ]:
+            now = datetime.fromisoformat(iso).replace(tzinfo=timezone.utc)
+            with self.subTest(date=iso), patch.object(raid_api, 'advent_cosmetic_available',
+                                                       side_effect=lambda cid, souvenirs: actual(cid, souvenirs, now)):
+                for path in ('/api/raid/leaderboard?category=1', f'/api/raid/daily/leaderboard?date={today}'):
+                    board = await (await self.client.get(path, headers=headers)).json()
+                    entry = board['entries'][0]
+                    self.assertEqual(entry['badge'], 'badge_snowflake', path)
+                    self.assertEqual(entry['title'], expected_title, path)
+        saved = await self.fake_db.raid_profiles.find_one({'_id': 9901})
+        self.assertEqual(saved['cosmetics']['equipped']['title'], 'title_ice_navigator', 'archive never mutates storage')
+
 
 
 class RaidGuestCallsignResetTests(AioHTTPTestCase):

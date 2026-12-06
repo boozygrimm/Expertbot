@@ -8514,10 +8514,21 @@ html.raid-lite-perf .story-dossier-sheet { animation: none; }
   background: rgba(18, 52, 46, .78);
   border-color: rgba(112, 232, 184, .44);
 }
-.advent-cell.is-future {
+.advent-cell.is-future,
+.advent-cell.is-closed,
+.advent-cell.is-sequence {
   opacity: .5;
   background: rgba(10, 20, 28, .66);
 }
+.advent-cell .ac-catchup { color: #9ee9d5; font-size: 8px; line-height: 1; }
+.advent-cell.is-star-day .ac-catchup { margin-bottom: 9px; }
+.advent-transition {
+  padding: 9px 10px; border-radius: 10px;
+  background: rgba(32, 68, 72, .75); border: 1px solid rgba(126, 232, 208, .4);
+}
+.advent-transition p { margin: 0; font-size: 11.5px; line-height: 1.4; color: #d5f4ed; }
+.advent-transition-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.advent-transition-actions .btn { flex: 1 1 120px; min-height: 32px; margin: 0; font-size: 11px; }
 /* ★ days: the window list says which challenge it is, not only after opening. */
 .advent-cell.is-star-day {
   border-color: rgba(255, 214, 102, .58);
@@ -8587,6 +8598,15 @@ html.raid-lite-perf .story-dossier-sheet { animation: none; }
 .daily-top-list { display: flex; flex-direction: column; gap: 7px; }
 
 .wardrobe-intro { margin: 0; font-size: 11.5px; line-height: 1.35; color: #bdd8e4; }
+.wardrobe-souvenir {
+  display: flex; flex-direction: column; gap: 6px; padding: 9px 10px;
+  border-radius: 11px; background: rgba(31, 56, 57, .74); border: 1px solid rgba(126, 232, 208, .3);
+}
+.wardrobe-souvenir h4 { margin: 0; color: #ffe8a8; font-size: 12.5px; }
+.wardrobe-souvenir p { margin: 0; color: #cce6e1; font-size: 11px; line-height: 1.35; }
+.wardrobe-souvenir select { width: 100%; min-height: 36px; padding: 6px; color: #e4f3fa; background: #102934; border: 1px solid #58827f; border-radius: 8px; }
+.wardrobe-souvenir .btn { min-height: 34px; margin: 0; font-size: 11.5px; }
+.frame-chip-souvenir, .style-chip-souvenir { color: #ffe084; font-size: 9px; font-weight: 700; }
 .wardrobe-section {
   padding: 9px 10px;
   border-radius: 11px;

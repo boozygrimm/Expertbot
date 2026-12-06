@@ -6646,7 +6646,7 @@ test('magitech #69: mortal-enemy modal warns Mage/Tactician about Unstable no-sw
   } finally { bMage.dom.window.close(); }
 });
 
-test('magitech Android bridge: guest mode, Telegram deep-link login with auto-merge, Web-OTA banner, Back and logout', async () => {
+for (const legacyTarget of [false, true]) test(`magitech Android bridge: guest mode, Telegram deep-link login with auto-merge, Web-OTA banner, Back and logout (${legacyTarget ? 'legacy' : 'monthly'} target)`, async () => {
   let storedToken = '';
   let storedUserJson = '';
   let openedUrl = '';
@@ -6660,6 +6660,30 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
     url: 'https://appassets.androidplatform.net/lunapark-raid-magitech.html?android=1&api=https://cloud.example',
     saved: {
       'raid:magitech:classLevels': JSON.stringify({ mage: 3 }),
+      [magitechKey('raid:cosmetics:v1')]: JSON.stringify({
+        unlocked: ['ribbon_frost'], equipped: {},
+        souvenirs: {
+          '2027-winter': { id: 'ribbon_frost', chosenAt: Date.parse('2027-02-27T10:00:00Z') },
+          '2028-winter': { id: 'ribbon_frost', chosenAt: Date.parse('2028-02-20T10:00:00Z') }, // invalid, before the week
+        },
+      }),
+      [magitechAccountKey(777, 'raid:cosmetics:v1')]: JSON.stringify({
+        unlocked: ['frame_polaris'], equipped: {},
+        souvenirs: {
+          '2027-winter': { id: 'frame_polaris', chosenAt: Date.parse('2027-03-02T10:00:00Z') },
+          '2028-winter': { id: 'frame_polaris', chosenAt: Date.parse('2028-03-02T10:00:00Z') },
+        },
+      }),
+      [magitechKey('raid:advent:v2')]: JSON.stringify({ events: {
+        '2027-02': { days: { '2': { bestScore: 900, bestTurn: 60, completed: true, claimed: true, claimedAt: 200 } } },
+        '2027-01': { days: { '3': { bestScore: 100, bestTurn: 20 } } },
+      }, dailyBest: {} }),
+      [magitechAccountKey(777, legacyTarget ? 'raid:advent:v1' : 'raid:advent:v2')]: JSON.stringify(legacyTarget
+        ? { days: { '3': { bestScore: 300, bestTurn: 50, completed: true } }, dailyBest: { '2027-01-03': { score: 300, turn: 50 } } }
+        : { events: {
+          '2027-02': { days: { '2': { bestScore: 200, bestTurn: 20, completed: false, claimed: false } } },
+          '2027-01': { days: { '3': { bestScore: 300, bestTurn: 50, completed: true } } },
+        }, dailyBest: {} }),
     },
     setup: win => {
       win.RaidAndroid = {
@@ -6814,6 +6838,11 @@ test('magitech Android bridge: guest mode, Telegram deep-link login with auto-me
     const syncCall = fetchCalls.find(c => c.path === '/api/raid/profile/sync' && c.auth === 'Bearer raid_app_test_token_1234567890abcdefghij');
     assert.ok(syncCall, 'auto-sync triggered after Android Telegram login');
     assert.equal(syncCall.body.class_levels.mage, 3, 'guest mage level merged and uploaded to Telegram cloud');
+    assert.equal(syncCall.body.cosmetics.souvenirs['2027-winter'].id, 'ribbon_frost', 'guest and account choices converge on the earlier pick');
+    assert.equal(syncCall.body.cosmetics.souvenirs['2028-winter'].id, 'frame_polaris', 'invalid guest data cannot displace a valid account choice');
+    assert.equal(syncCall.body.advent.events['2027-02'].days['2'].claimed, true, 'guest monthly progress survives an existing account');
+    assert.equal(syncCall.body.advent.events['2027-02'].days['2'].bestScore, 900);
+    assert.equal(syncCall.body.advent.events['2027-01'].days['3'].bestScore, 300, 'existing monthly progress survives too');
     assert.equal(r.classLevelOf('mage'), 3, 'guest mage level preserved locally in tg:777');
     assert.equal(r.classLevelOf('paladin'), 5, 'cloud paladin level merged down into tg:777');
     assert.match(doc.querySelector('#android-account-status').textContent, /Андроид Герой/);
@@ -7154,7 +7183,9 @@ test('built raid monthly Advent: month comes from today, packs load lazily, past
     // Archive navigation: back to January and December without touching today.
     doc.querySelector('#advent-month-prev').click();
     assert.equal(doc.querySelector('#advent-modal-title').textContent, 'Январский Адвент — Полюс');
-    assert.equal(doc.querySelectorAll('.advent-cell.is-future').length, 0, 'a finished month is fully open for catch-up');
+    assert.equal(doc.querySelectorAll('.advent-cell.is-closed').length, 25, 'an earlier month is archived, not an unlimited catch-up');
+    assert.equal(doc.querySelector('#advent-play-btn'), null);
+    assert.match(doc.querySelector('.ahc-future-lock').textContent, /месяц завершён/i);
     doc.querySelector('#advent-month-prev').click();
     assert.equal(doc.querySelector('#advent-modal-title').textContent, 'Зимний Адвент и Контракт дня');
     assert.equal(doc.querySelector('#advent-month-prev').disabled, true, 'December is the first month kept');
@@ -7219,7 +7250,7 @@ function assertWardrobeHint(doc, id, expected, name) {
 
 for (const lang of ['ru', 'en']) test(`magitech wardrobe reward names and real sources follow every loaded schedule in ${lang}`, async () => {
   const { manifest, packs } = wardrobeRewardFixtures();
-  const now = '2026-12-06T12:00:00Z';
+  const now = '2027-02-10T12:00:00Z';
   const b = await openMagitech({
     start: false,
     saved: { 'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse(now), months: manifest.months, packs }) },
@@ -7277,7 +7308,7 @@ for (const lang of ['ru', 'en']) test(`magitech wardrobe reward names and real s
 });
 
 for (const lang of ['ru', 'en']) test(`magitech wardrobe reward sources remain honest without a manifest or packs in ${lang}`, async () => {
-  const now = '2026-12-06T12:00:00Z', requests = [];
+  const now = '2027-02-10T12:00:00Z', requests = [];
   const b = await openMagitech({
     start: false, url: 'https://raid.test/?adventBase=off',
     setup(w) {
@@ -7296,7 +7327,7 @@ for (const lang of ['ru', 'en']) test(`magitech wardrobe reward sources remain h
     doc.querySelectorAll('.wardrobe-tab')[1].click();
     assertWardrobeHint(doc, 'ribbon_frost', wardrobeAdventHint(lang, '2026-12', 3));
     assertWardrobeHint(doc, 'ribbon_blizzard_drift', unknown, lang === 'ru' ? 'Пурга' : 'Blizzard');
-    assertWardrobeHint(doc, 'trail_ice_cyclone', unknown, lang === 'ru' ? 'Ледяной циклон' : 'Ice Cyclone');
+    assert.equal(doc.querySelector('[data-cosmetic-id="trail_ice_cyclone"]'), null, 'retired trails are hidden unless already owned');
     for (const day of r.SEASONAL_WEEK_DAYS) if (day.rewardTrail) assertWardrobeHint(doc, day.rewardTrail, tree);
     doc.querySelectorAll('.wardrobe-tab')[2].click();
     assertWardrobeHint(doc, 'badge_polar_flare', unknown, lang === 'ru' ? 'Полюс' : 'The Pole');
@@ -7312,12 +7343,16 @@ test('magitech wardrobe reward sources load lazily, update in place, deduplicate
   // An unloaded earlier month must never inherit December's fallback schedule.
   manifest.months.unshift({ id: '2026-11', from: '2026-11-01', to: '2026-11-30', pack: '2026-11.json' });
   const now = '2027-01-10T12:00:00Z', calls = [];
-  let resolveJanuary, februaryOnline = false;
+  let resolveJanuary, februaryOnline = false, clock = Date.parse(now);
   const b = await openMagitech({
     start: false,
     saved: { 'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse(now), months: manifest.months, packs: {} }) },
     setup(w) {
-      wardrobeClock(w, now);
+      const RealDate = w.Date;
+      w.Date = class extends RealDate {
+        constructor(...args) { super(...(args.length ? args : [clock])); }
+        static now() { return clock; }
+      };
       w.fetch = url => {
         const path = String(url);
         if (path.includes('/content/advent/')) calls.push(path);
@@ -7330,6 +7365,7 @@ test('magitech wardrobe reward sources load lazily, update in place, deduplicate
   const doc = b.dom.window.document, r = b.raid;
   try {
     await until(() => Boolean(resolveJanuary)); // startup requested the active month
+    clock = Date.parse('2027-02-10T12:00:00Z');
     const before = JSON.stringify([r.readCosmeticsState(), r.readAdventState()]);
     r.openAdventModal('wardrobe');
     doc.querySelectorAll('.wardrobe-tab')[1].click();
@@ -7365,7 +7401,7 @@ test('magitech wardrobe reward sources load lazily, update in place, deduplicate
 
 test('magitech wardrobe reward sources discover a manifest that arrives after the wardrobe opens', async () => {
   const { manifest, packs } = wardrobeRewardFixtures();
-  const now = '2026-12-06T12:00:00Z', calls = [];
+  const now = '2027-01-10T12:00:00Z', calls = [];
   let resolveManifest;
   const b = await openMagitech({
     start: false,
@@ -7390,7 +7426,7 @@ test('magitech wardrobe reward sources discover a manifest that arrives after th
     resolveManifest({ ok: true, json: async () => manifest });
     await until(() => chip.querySelector('.style-chip-unlock').textContent === wardrobeAdventHint('ru', '2027-01', 8));
     assert.equal(wardrobeChips(doc, 'ribbon_magnetic_field')[0], chip);
-    assertWardrobeHint(doc, 'ribbon_glacier_blue', 'Источник пока недоступен');
+    assert.equal(doc.querySelector('[data-cosmetic-id="ribbon_glacier_blue"]'), null, 'February remains hidden');
     assertWardrobeHint(doc, 'trail_sparkler', 'Ивент: Ёлка');
     assert.equal(calls.filter(url => url.endsWith('/manifest.json')).length, 1, 'startup and wardrobe share the manifest request');
     assert.equal(calls.filter(url => url.endsWith('/2027-01.json')).length, 1);
@@ -7446,7 +7482,7 @@ test('magitech wardrobe reward sources honor normalized unlock lists, including 
   // Explicit unlocks override id, exactly as the actual claim path does.
   january.rewards[1].unlocks = [];
   january.rewards[24].unlocks = ['frame_polaris', 'ribbon_glacier_blue'];
-  const now = '2026-12-06T12:00:00Z';
+  const now = '2027-02-10T12:00:00Z';
   const b = await openMagitech({
     start: false,
     saved: { 'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse(now), months: manifest.months, packs: { '2027-01': january } }) },
@@ -7470,7 +7506,7 @@ test('magitech wardrobe reward sources do not trust an invalid cached month sche
   const { manifest, packs } = wardrobeRewardFixtures();
   const january = JSON.parse(JSON.stringify(packs['2027-01']));
   january.rewards[1].day = 3; // 25 entries alone do not make a valid schedule.
-  const now = '2026-12-06T12:00:00Z';
+  const now = '2027-01-10T12:00:00Z';
   const b = await openMagitech({
     start: false,
     saved: { 'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse(now), months: manifest.months, packs: { '2027-01': january } }) },
@@ -7990,6 +8026,7 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
   const b = await openMagitech({
     start: false,
     saved: { [magitechKey('raid:cosmetics:v1')]: JSON.stringify(cos) },
+    setup(w) { wardrobeClock(w, '2027-02-10T12:00:00Z'); },
   });
   try {
     const doc = b.dom.window.document;
@@ -9443,6 +9480,618 @@ test('magitech: mixed leaderboard entry launches and completes an ordinary beer 
     assert.ok(sent.score > entry.score);
     assert.equal(calls.some(call => call.url.includes('/api/raid/runs')), false);
     await until(() => /Победа засчитана/.test(doc.querySelector('#gbc-status')?.textContent || ''));
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+// A mutable UTC clock exercises date changes in the *same* running WebView,
+// including visibility refresh, without waiting for actual midnight.
+function mutableAdventClock(win, initial) {
+  const RealDate = win.Date;
+  let clock = Date.parse(initial);
+  win.Date = class extends RealDate {
+    constructor(...args) { super(...(args.length ? args : [clock])); }
+    static now() { return clock; }
+  };
+  return iso => {
+    clock = Date.parse(iso);
+    win.document.dispatchEvent(new win.Event('visibilitychange'));
+  };
+}
+
+for (const lang of ['ru', 'en']) test(`seasonal Advent rules: future cached rewards stay hidden until their month in ${lang}`, async () => {
+  const { manifest, packs } = wardrobeRewardFixtures();
+  let setNow;
+  const before = {
+    unlocked: ['frame_polaris', 'ribbon_glacier_blue'],
+    equipped: { frame: 'frame_polaris', ribbon: 'ribbon_glacier_blue' },
+  };
+  const b = await openMagitech({
+    start: false,
+    saved: {
+      [magitechKey('raid:cosmetics:v1')]: JSON.stringify(before),
+      'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse('2026-12-06T12:00:00Z'), months: manifest.months, packs }),
+    },
+    setup(w) { setNow = mutableAdventClock(w, '2026-12-06T12:00:00Z'); w.fetch = () => Promise.reject(new Error('offline')); },
+  });
+  const doc = b.dom.window.document, r = b.raid;
+  try {
+    r.setLanguage(lang);
+    assert.equal(r.getAdventMonths().length, 3, 'the future packs really are cached');
+    r.openAdventModal('wardrobe');
+    assert.ok(doc.querySelector('[data-frame-id="frame_frost"]'));
+    assert.equal(doc.querySelector('[data-frame-id="frame_polaris"]'), null);
+    assert.equal(doc.querySelector('[data-frame-id="frame_ice_facet"]'), null);
+    assert.equal(r.getActiveCosmeticsState().equipped.frame, '', 'even pre-existing future picks are inactive');
+    assert.equal(r.equipCosmetic('frame', 'frame_polaris'), false);
+    doc.querySelectorAll('.wardrobe-tab')[1].click();
+    assert.equal(doc.querySelector('[data-cosmetic-id="ribbon_blizzard_drift"]'), null);
+    assert.equal(doc.querySelector('[data-cosmetic-id="ribbon_glacier_blue"]'), null);
+    assert.ok(doc.querySelector('[data-cosmetic-id="trail_sparkler"]'), 'independent tree rewards are unaffected');
+    doc.querySelectorAll('.wardrobe-tab')[2].click();
+    assert.equal(doc.querySelector('[data-cosmetic-id="title_polar_light"]'), null);
+    assert.equal(doc.querySelector('[data-cosmetic-id="title_facet_cutter"]'), null);
+    r.closeAdventModal();
+    r.openAdventModal('contract');
+    assert.equal(doc.querySelector('#advent-month-next').disabled, true, 'calendar does not leak a future pack either');
+    r.closeAdventModal();
+
+    setNow('2027-01-01T00:00:00Z');
+    r.openAdventModal('wardrobe');
+    doc.querySelectorAll('.wardrobe-tab')[0].click();
+    assert.ok(doc.querySelector('[data-frame-id="frame_polaris"]'));
+    assert.equal(doc.querySelector('[data-frame-id="frame_ice_facet"]'), null);
+    assert.equal(r.getActiveCosmeticsState().equipped.frame, 'frame_polaris');
+    doc.querySelectorAll('.wardrobe-tab')[1].click();
+    assert.ok(doc.querySelector('[data-cosmetic-id="ribbon_blizzard_drift"]'));
+    assert.equal(doc.querySelector('[data-cosmetic-id="ribbon_glacier_blue"]'), null);
+    assert.equal(r.getActiveCosmeticsState().equipped.ribbon, '');
+
+    setNow('2027-02-01T00:00:00Z');
+    doc.querySelectorAll('.wardrobe-tab')[1].click();
+    assert.ok(doc.querySelector('[data-cosmetic-id="ribbon_glacier_blue"]'));
+    assert.equal(r.getActiveCosmeticsState().equipped.ribbon, 'ribbon_glacier_blue');
+    assert.ok(r.readCosmeticsState().unlocked.includes('frame_polaris'), 'hiding never deletes the item');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('seasonal Advent rules: a player chooses once, archives without loss and returns in each reward month', async () => {
+  const { manifest, packs } = wardrobeRewardFixtures();
+  let setNow;
+  const cos = {
+    unlocked: ['snow_garage', 'frame_polaris', 'frame_ice_facet', 'badge_polar_flare', 'title_facet_cutter',
+      'ribbon_frost', 'ribbon_blizzard_drift', 'ribbon_glacier_blue', 'trail_sparkler'],
+    equipped: {
+      ribbon: 'ribbon_frost', badge: 'badge_polar_flare', title: 'title_facet_cutter', trail: 'trail_sparkler', snow: true,
+      frames: { arena: { id: 'frame_polaris', on: true }, hud: { id: 'frame_ice_facet', on: true } },
+    },
+  };
+  const b = await openMagitech({
+    start: false,
+    saved: {
+      [magitechKey('raid:cosmetics:v1')]: JSON.stringify(cos),
+      'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse('2027-02-26T12:00:00Z'), months: manifest.months, packs }),
+    },
+    setup(w) {
+      setNow = mutableAdventClock(w, '2027-02-26T12:00:00Z');
+      w.fetch = () => Promise.reject(new Error('offline'));
+      w.HTMLCanvasElement.prototype.getContext = () => ({ setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, arc() {}, fill() {} });
+    },
+  });
+  const doc = b.dom.window.document, r = b.raid, root = doc.documentElement;
+  try {
+    r.openAdventModal('wardrobe');
+    const select = doc.querySelector('#wardrobe-souvenir-select');
+    const confirm = doc.querySelector('#wardrobe-souvenir-confirm');
+    assert.ok(select && confirm);
+    assert.equal(confirm.disabled, true);
+    assert.ok(select.querySelector('option[value="ribbon_frost"]'));
+    assert.ok(select.querySelector('option[value="snow_garage"]'), 'Advent snowfall is an earned selectable reward');
+    assert.equal(select.querySelector('option[value="trail_sparkler"]'), null, 'tree events do not enter the season choice');
+    assert.match(doc.querySelector('.wardrobe-souvenir').textContent, /выбор окончательный/i);
+    select.value = 'ribbon_frost';
+    select.dispatchEvent(new b.dom.window.Event('change', { bubbles: true }));
+    assert.equal(confirm.disabled, false);
+    confirm.click();
+    assert.equal(r.readCosmeticsState().souvenirs['2027-winter'].id, 'ribbon_frost');
+    assert.equal(r.chooseAdventSouvenir('frame_polaris').reason, 'already_chosen');
+    assert.match(doc.querySelector('.wardrobe-souvenir').textContent, /сувенир выбран/i);
+    assert.equal(doc.querySelector('#wardrobe-souvenir-select'), null, 'the choice cannot be changed');
+
+    setNow('2027-03-04T23:59:59Z');
+    assert.equal(r.getActiveCosmeticsState().equipped.frames.hud.id, 'frame_ice_facet', 'outgoing season stays active through transition');
+    setNow('2027-03-05T00:00:00Z');
+    const archived = r.getActiveCosmeticsState();
+    assert.equal(archived.equipped.ribbon, 'ribbon_frost', 'the chosen souvenir is wearable year-round');
+    assert.equal(archived.equipped.frames.arena.id, '');
+    assert.equal(archived.equipped.frames.hud.id, '');
+    assert.equal(archived.equipped.badge, '');
+    assert.equal(archived.equipped.title, '');
+    assert.equal(archived.equipped.snow, false);
+    assert.equal(archived.equipped.trail, 'trail_sparkler', 'event trail has its own rules');
+    assert.equal(root.dataset.cosmeticFrameArena, undefined, 'already-painted CSS is refreshed at the date change');
+    assert.equal(r.getEquippedTrailConfig().id, 'trail_sparkler');
+    assert.ok(r.getEquippedRibbonPalette());
+    assert.equal(r.equipCosmetic('badge', 'badge_polar_flare'), false);
+    assert.equal(r.setSurfaceFrame('arena', { id: 'frame_polaris' }), false);
+    assert.equal(r.chooseAdventSouvenir('frame_polaris').reason, 'outside_transition');
+    assert.equal(r.readCosmeticsState().equipped.frames.hud.id, 'frame_ice_facet', 'stored equipment is not erased');
+    assert.equal(r.readCosmeticsState().unlocked.length, cos.unlocked.length, 'none of the rewards was taken away');
+    doc.querySelectorAll('.wardrobe-tab')[0].click();
+    const [frameChip] = wardrobeChips(doc, 'frame_polaris');
+    assert.ok(frameChip.disabled && frameChip.classList.contains('is-archived'));
+    assert.match(frameChip.textContent, /Архив.*с 1 января/i);
+    r.setLanguage('en');
+    assert.match(wardrobeChips(doc, 'frame_polaris')[0].textContent, /Archived.*January 1/i);
+    r.setLanguage('ru');
+    doc.querySelectorAll('.wardrobe-tab')[1].click();
+    assert.match(doc.querySelector('[data-cosmetic-id="ribbon_frost"]').textContent, /Сувенир/);
+
+    setNow('2027-12-01T00:00:00Z');
+    let active = r.getActiveCosmeticsState();
+    assert.equal(active.equipped.snow, true, 'December reward returns on December 1');
+    assert.equal(active.equipped.frames.arena.id, '', 'January reward waits for January');
+    assert.equal(active.equipped.frames.hud.id, '', 'February reward waits for February');
+    assert.equal(active.equipped.badge, '');
+    setNow('2028-01-01T00:00:00Z');
+    active = r.getActiveCosmeticsState();
+    assert.equal(active.equipped.frames.arena.id, 'frame_polaris');
+    assert.equal(active.equipped.badge, 'badge_polar_flare');
+    assert.equal(active.equipped.frames.hud.id, '');
+    assert.equal(active.equipped.title, '');
+    setNow('2028-02-01T00:00:00Z');
+    active = r.getActiveCosmeticsState();
+    assert.equal(active.equipped.frames.hud.id, 'frame_ice_facet');
+    assert.equal(active.equipped.title, 'title_facet_cutter');
+    assert.equal(root.dataset.cosmeticFrameHud, 'frame_ice_facet');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('seasonal Advent rules: all four UTC transition boundaries and leap years', async () => {
+  const b = await openMagitech({ start: false, setup(w) { wardrobeClock(w, '2026-12-06T12:00:00Z'); } });
+  try {
+    const r = b.raid, D = b.dom.window.Date;
+    const t = iso => r.getAdventTransition(new D(`${iso}T12:00:00Z`));
+    for (const [before, first, last, after, cycle, month, from, to] of [
+      ['2027-02-25', '2027-02-26', '2027-03-04', '2027-03-05', '2027-winter', '2027-02', '2027-02-26', '2027-03-04'],
+      ['2028-02-26', '2028-02-27', '2028-03-04', '2028-03-05', '2028-winter', '2028-02', '2028-02-27', '2028-03-04'],
+      ['2027-05-28', '2027-05-29', '2027-06-04', '2027-06-05', '2027-spring', '2027-05', '2027-05-29', '2027-06-04'],
+      ['2027-08-28', '2027-08-29', '2027-09-04', '2027-09-05', '2027-summer', '2027-08', '2027-08-29', '2027-09-04'],
+      ['2027-11-27', '2027-11-28', '2027-12-04', '2027-12-05', '2027-autumn', '2027-11', '2027-11-28', '2027-12-04'],
+    ]) {
+      assert.equal(t(before), null, `before ${cycle}`);
+      for (const date of [first, last]) {
+        const v = t(date);
+        assert.deepEqual([v.cycle, v.monthId, v.from, v.to], [cycle, month, from, to]);
+      }
+      assert.equal(t(after), null, `after ${cycle}`);
+    }
+    const available = (id, iso) => r.isAdventCosmeticAvailable(id, {}, new D(`${iso}T12:00:00Z`));
+    assert.equal(available('frame_polaris', '2026-12-31'), false);
+    assert.equal(available('frame_polaris', '2027-01-01'), true);
+    assert.equal(available('frame_polaris', '2027-03-04'), true);
+    assert.equal(available('frame_polaris', '2027-03-05'), false);
+    assert.equal(available('frame_polaris', '2027-12-31'), false);
+    assert.equal(available('frame_polaris', '2028-01-01'), true);
+    assert.equal(available('trail_sparkler', '2027-06-01'), true, 'independent event reward');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('seasonal Advent rules: transition catch-up is sequential, only last month and stops after the week', async () => {
+  const { manifest, packs } = wardrobeRewardFixtures();
+  let setNow;
+  const march = {
+    id: '2027-03', from: '2027-03-01', to: '2027-03-31', season: 'spring', label: 'Весна',
+    rewards: Array.from({ length: 25 }, (_, i) => ({ day: i + 1, kind: 'trophy', id: 'capsule', icon: '🎁' })),
+    strings: { ru: { label: 'Весна', modalTitle: 'Март', days: {} }, en: { label: 'Spring', days: {} } },
+  };
+  manifest.months.push({ id: march.id, from: march.from, to: march.to, season: 'spring', label: march.label, pack: '2027-03.json' });
+  packs['2027-03'] = march;
+  const day = (claimed = false) => ({ completed: true, bestTurn: 60, claimed, claimedAt: claimed ? 1000 : 0 });
+  const b = await openMagitech({
+    start: false,
+    saved: {
+      'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse('2027-03-02T12:00:00Z'), months: manifest.months, packs }),
+      [magitechKey('raid:advent:v2')]: JSON.stringify({ events: {
+        '2027-01': { days: { '25': day() } },
+        '2027-02': { days: { '1': day(true), '2': day(), '3': day(), '25': day() } },
+      }, dailyBest: {} }),
+    },
+    setup(w) { setNow = mutableAdventClock(w, '2027-03-02T12:00:00Z'); w.fetch = () => Promise.reject(new Error('offline')); },
+  });
+  const doc = b.dom.window.document, r = b.raid;
+  try {
+    const feb = r.getAdventMonths().find(m => m.id === '2027-02');
+    const jan = r.getAdventMonths().find(m => m.id === '2027-01');
+    assert.equal(r.getAdventDayAccess(2, feb).allowed, true);
+    assert.equal(r.getAdventDayAccess(3, feb).reason, 'sequence');
+    assert.equal(r.getAdventDayAccess(25, feb).next, 2);
+    assert.equal(r.getAdventDayAccess(25, jan).reason, 'closed');
+    assert.equal(r.claimAdventDay(25, '2027-01').reason, 'closed');
+    assert.equal(r.claimAdventDay(25, '2027-02').reason, 'sequence');
+    r.openAdventModal('contract', 2);
+    assert.equal(r.getAdventMonth().id, '2027-03');
+    doc.querySelector('[data-catchup]').click();
+    assert.equal(r.getAdventMonth().id, '2027-02');
+    doc.querySelector('.advent-cell[data-day="2"]').click();
+    assert.match(doc.querySelector('.ahc-meta h4').textContent, /2027-02-02/, 'February 2 never becomes March 2');
+    assert.ok(doc.querySelector('.advent-cell[data-day="2"] .ac-catchup'));
+    assert.ok(doc.querySelector('.advent-cell[data-day="3"].is-sequence'));
+    assert.ok(doc.querySelector('#advent-claim-btn'));
+    doc.querySelector('#advent-claim-btn').click();
+    assert.equal(r.readAdventState().events['2027-02'].days['2'].claimed, true);
+    assert.equal(r.getAdventDayAccess(3, feb).allowed, true, 'claiming the first opens the next');
+    assert.equal(r.getAdventDayAccess(25, feb).next, 3);
+    assert.ok(r.readCosmeticsState().unlocked.includes('frame_ice_facet'));
+    setNow('2027-03-05T00:00:00Z');
+    assert.equal(r.getAdventDayAccess(3, feb).reason, 'closed');
+    assert.equal(r.claimAdventDay(3, '2027-02').reason, 'closed');
+    assert.equal(r.readAdventState().events['2027-02'].days['3'].completed, true, 'unclaimed progress is still archived');
+    assert.equal(r.readAdventState().events['2027-01'].days['25'].completed, true);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('seasonal Advent rules: stale offline packs replace four trails, preserve old rewards and never auto-select the finale', async () => {
+  const { manifest, packs } = wardrobeRewardFixtures();
+  const fixes = require('./content/advent/reward_fixes.json');
+  const old = JSON.parse(JSON.stringify(packs));
+  for (const [month, days] of Object.entries(fixes)) {
+    for (const [day, fix] of Object.entries(days)) {
+      const reward = old[month].rewards[Number(day) - 1];
+      reward.kind = 'trail'; reward.id = fix.old; reward.icon = '🎇'; reward.unlocks = [fix.old];
+      for (const lang of ['ru', 'en']) {
+        old[month].strings[lang].days[day] = 'OLD FINGER TRAIL';
+        old[month].strings[lang].rewards[fix.old] = 'OLD TRAIL';
+        delete old[month].strings[lang].rewards[fix.id];
+      }
+    }
+  }
+  let setNow;
+  const day = (claimed = false) => ({ completed: true, bestTurn: 60, claimed, claimedAt: claimed ? 1000 : 0 });
+  const b = await openMagitech({
+    start: false,
+    saved: {
+      'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse('2027-01-25T12:00:00Z'), months: manifest.months, packs: old }),
+      [magitechKey('raid:cosmetics:v1')]: JSON.stringify({ unlocked: ['trail_ice_cyclone', 'frame_frost'], equipped: { trail: 'trail_ice_cyclone', frame: 'frame_frost' } }),
+      [magitechKey('raid:advent:v2')]: JSON.stringify({ events: {
+        '2027-01': { days: { '4': day(true), '9': day(), '21': day(), '25': day() } },
+        '2027-02': { days: { '8': day() } },
+      }, dailyBest: {} }),
+    },
+    setup(w) { setNow = mutableAdventClock(w, '2027-01-25T12:00:00Z'); w.fetch = () => Promise.reject(new Error('offline')); },
+  });
+  const doc = b.dom.window.document, r = b.raid;
+  try {
+    for (const [month, days] of Object.entries(fixes)) {
+      const pack = r.getAdventMonths().find(m => m.id === month);
+      for (const [dayNum, fix] of Object.entries(days)) {
+        const reward = r.getAdventDayConfig(Number(dayNum), pack);
+        assert.equal(reward.id, fix.id);
+        assert.equal(reward.kind, 'ribbon');
+        assert.deepEqual(Array.from(reward.unlocks), [fix.id]);
+      }
+    }
+    let state = r.readCosmeticsState();
+    assert.ok(state.unlocked.includes('trail_ice_cyclone'), 'an already earned trail is not taken away');
+    assert.ok(state.unlocked.includes('ribbon_ice_cyclone'), 'the corrected arc is granted for the already claimed day');
+    assert.equal(state.equipped.trail, 'trail_ice_cyclone');
+    assert.ok(!state.unlocked.includes('ribbon_steam_plume'), 'an unclaimed day is not granted for free');
+    r.openAdventModal('contract', 9);
+    assert.match(doc.querySelector('.ahc-reward-preview strong').textContent, /Паровой шлейф/, 'cached text is corrected too');
+    doc.querySelector('#advent-claim-btn').click();
+    assert.match(doc.querySelector('#advent-reward-banner').textContent, /Паровой шлейф/);
+    assert.doesNotMatch(doc.querySelector('#advent-reward-banner').textContent, /OLD FINGER TRAIL/);
+    assert.equal(r.claimAdventDay(21, '2027-01').ok, true);
+    assert.equal(r.claimAdventDay(25, '2027-01').ok, true);
+    state = r.readCosmeticsState();
+    assert.ok(state.unlocked.includes('frame_polaris'));
+    assert.equal(state.equipped.frames.arena.id, 'frame_frost', 'legendary finale does not replace equipment');
+    assert.equal(Object.keys(state.souvenirs).length, 0, 'a finale is not an automatic keepsake');
+    assert.ok(state.unlocked.includes('ribbon_steam_plume') && state.unlocked.includes('ribbon_crystal_shards'));
+    assert.ok(!state.unlocked.includes('trail_steam_plume') && !state.unlocked.includes('trail_crystal_shards'));
+    setNow('2027-02-10T12:00:00Z');
+    assert.equal(r.claimAdventDay(8, '2027-02').ok, true);
+    state = r.readCosmeticsState();
+    assert.ok(state.unlocked.includes('ribbon_facet_light'));
+    assert.ok(!state.unlocked.includes('trail_facet_light'));
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('seasonal Advent rules: cloud merge preserves and converges competing offline souvenirs', async () => {
+  const at = iso => Date.parse(iso);
+  const local = {
+    unlocked: ['ribbon_frost', 'frame_ice_facet'], equipped: {},
+    souvenirs: { '2027-winter': { id: 'frame_ice_facet', chosenAt: at('2027-03-02T10:00:00Z') } },
+  };
+  const b = await openMagitech({
+    start: false, saved: { [magitechKey('raid:cosmetics:v1')]: JSON.stringify(local) },
+    setup(w) { wardrobeClock(w, '2027-03-05T12:00:00Z'); },
+  });
+  try {
+    const r = b.raid;
+    const remote = {
+      unlocked: ['ribbon_frost', 'frame_ice_facet'], equipped: {},
+      souvenirs: { '2027-winter': { id: 'ribbon_frost', chosenAt: at('2027-02-27T10:00:00Z') } },
+    };
+    assert.equal(r.mergeCloudCosmeticsAndAdvent(remote, null), true);
+    assert.equal(r.readCosmeticsState().souvenirs['2027-winter'].id, 'ribbon_frost', 'earlier offline selection wins');
+    assert.equal(r.mergeCloudCosmeticsAndAdvent(local, null), false, 'later stale device cannot overwrite it');
+    r.mergeCloudCosmeticsAndAdvent({ unlocked: ['ribbon_frost'], equipped: {} }, null);
+    assert.equal(r.readCosmeticsState().souvenirs['2027-winter'].id, 'ribbon_frost', 'old clients cannot erase the choice');
+    r.mergeCloudCosmeticsAndAdvent({ unlocked: [], souvenirs: {
+      '2028-winter': { id: 'frame_ice_facet', chosenAt: at('2028-02-27T10:00:00Z') },
+    } }, null);
+    assert.equal(r.readCosmeticsState().souvenirs['2028-winter'].id, 'frame_ice_facet', 'partial updates can choose an item already owned locally');
+    assert.equal(r.isAdventCosmeticAvailable('ribbon_frost', r.readCosmeticsState().souvenirs), true);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('seasonal Advent rules: real catch-up battle returns to its month and an expired battle cannot grant progress', async () => {
+  const { manifest, packs } = wardrobeRewardFixtures();
+  const march = {
+    id: '2027-03', from: '2027-03-01', to: '2027-03-31', season: 'spring', label: 'Весна',
+    rewards: Array.from({ length: 25 }, (_, i) => ({ day: i + 1, kind: 'trophy', id: 'capsule', icon: '🎁' })),
+    strings: { ru: { label: 'Весна', modalTitle: 'Март', days: {} } },
+  };
+  manifest.months.push({ id: march.id, from: march.from, to: march.to, pack: '2027-03.json' });
+  packs[march.id] = march;
+  let setNow;
+  const b = await openMagitech({
+    start: false,
+    saved: { 'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse('2027-03-02T12:00:00Z'), months: manifest.months, packs }) },
+    setup(w) { setNow = mutableAdventClock(w, '2027-03-02T12:00:00Z'); w.fetch = () => Promise.reject(new Error('offline')); },
+  });
+  const doc = b.dom.window.document, r = b.raid;
+  try {
+    r.openAdventModal('contract');
+    doc.querySelector('[data-catchup]').click();
+    assert.equal(r.getAdventMonth().id, '2027-02');
+    doc.querySelector('#advent-play-btn').click();
+    assert.equal(r.state.dailyContract.date, '2027-02-01');
+    r.state.turn = 49;
+    endBuiltRaid(r);
+    await until(() => r.state.pendingModal === 'gameover' && doc.querySelector('#modal.show .gdc-open-btn'));
+    assert.equal(r.readAdventState().events['2027-02'].days['1'].completed, true);
+    doc.querySelector('.gdc-open-btn').click();
+    assert.equal(r.getAdventMonth().id, '2027-02', 'game-over returns to the catch-up month, not March');
+    assert.ok(doc.querySelector('#advent-claim-btn'));
+    doc.querySelector('#advent-claim-btn').click();
+    assert.equal(r.readAdventState().events['2027-02'].days['1'].claimed, true);
+
+    setNow('2027-03-04T23:59:00Z');
+    doc.querySelector('.advent-cell[data-day="2"]').click();
+    doc.querySelector('#advent-play-btn').click();
+    assert.equal(r.state.dailyContract.date, '2027-02-02');
+    setNow('2027-03-05T00:00:01Z');
+    r.state.turn = 49;
+    endBuiltRaid(r);
+    await until(() => r.state.pendingModal === 'gameover' && doc.querySelector('#modal.show .gdc-text'));
+    assert.match(doc.querySelector('.gdc-text').textContent, /окошко сейчас недоступно/i);
+    assert.equal(r.readAdventState().events['2027-02'].days['2'], undefined, 'finishing after the deadline cannot reopen a window');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('seasonal Advent rules: an open calendar loads the new month at UTC midnight without fetching future packs', async () => {
+  const { manifest, packs } = wardrobeRewardFixtures();
+  let setNow;
+  const requests = [];
+  const b = await openMagitech({
+    start: false,
+    saved: {
+      // Deliberately fresh but stale metadata: Jan is published after startup.
+      'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse('2026-12-31T23:59:00Z'), months: [], packs: {} }),
+    },
+    setup(w) {
+      setNow = mutableAdventClock(w, '2026-12-31T23:59:00Z');
+      w.fetch = async url => {
+        const path = String(url);
+        requests.push(path);
+        if (path.endsWith('/manifest.json')) return { ok: true, json: async () => manifest };
+        if (path.endsWith('/2027-01.json')) return { ok: true, json: async () => packs['2027-01'] };
+        throw new Error(`unexpected request ${path}`);
+      };
+    },
+  });
+  const doc = b.dom.window.document, r = b.raid;
+  try {
+    r.openAdventModal('contract');
+    assert.equal(r.getAdventMonth().id, '2026-12');
+    setNow('2027-01-01T00:00:01Z');
+    await until(() => r.getAdventMonth().id === '2027-01' && doc.querySelectorAll('.advent-cell').length === 25);
+    assert.equal(doc.querySelectorAll('.advent-cell.is-future').length, 24);
+    assert.match(doc.querySelector('#advent-modal-title').textContent, /Январский/);
+    assert.ok(requests.some(url => url.endsWith('/manifest.json')));
+    assert.ok(requests.some(url => url.endsWith('/2027-01.json')));
+    assert.equal(requests.some(url => url.endsWith('/2027-02.json')), false);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('seasonal Advent rules: a live manifest keeps working beyond two years of monthly packs', async () => {
+  const months = Array.from({ length: 30 }, (_, i) => {
+    const year = 2027 + Math.floor(i / 12), month = i % 12 + 1;
+    const id = `${year}-${String(month).padStart(2, '0')}`;
+    const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    return { id, from: `${id}-01`, to: `${id}-${last}`, label: id, pack: `${id}.json` };
+  });
+  const current = months.at(-1);
+  const pack = { ...current, season: 'summer', rewards: Array.from({ length: 25 }, (_, i) => ({
+    day: i + 1, kind: 'trophy', id: 'capsule', icon: '🎁',
+  })) };
+  const b = await openMagitech({
+    start: false,
+    setup(w) {
+      wardrobeClock(w, '2029-06-01T12:00:00Z');
+      w.fetch = async url => String(url).endsWith('/manifest.json')
+        ? { ok: true, json: async () => ({ months }) }
+        : String(url).endsWith(`/${current.pack}`) ? { ok: true, json: async () => pack } : { ok: false };
+    },
+  });
+  try {
+    await until(() => b.raid.getAdventMonth().id === current.id && b.raid.getAdventDays().length === 25);
+    assert.equal(b.raid.getAdventMonths().length, 31, 'built-in December and all 30 manifest months remain available');
+    b.raid.openAdventModal('contract');
+    assert.equal(b.dom.window.document.querySelectorAll('.advent-cell').length, 25);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+for (const [lang, today] of [['ru', '2027-03-08'], ['en', '2027-02-26']]) test(`seasonal Advent rules: a Daily Contract without an Advent window is honest in ${lang}`, async () => {
+  const { manifest, packs } = wardrobeRewardFixtures();
+  const iso = `${today}T12:00:00Z`;
+  const b = await openMagitech({
+    start: false,
+    saved: { 'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse(iso), months: manifest.months, packs }) },
+    setup(w) { wardrobeClock(w, iso); w.fetch = () => Promise.reject(new Error('offline')); },
+  });
+  const doc = b.dom.window.document, r = b.raid;
+  try {
+    r.setLanguage(lang);
+    r.openAdventModal('contract');
+    assert.equal(r.getAdventMonth().id, '2027-02');
+    if (today === '2027-03-08') {
+      assert.equal(doc.querySelectorAll('.advent-cell.is-closed').length, 25);
+      assert.equal(doc.querySelector('#advent-play-btn'), null, 'archived Advent windows stay closed');
+    }
+    assert.match(doc.querySelector('.advent-today').textContent, lang === 'ru' ? /без окна Адвента/i : /no Advent window/i);
+
+    // Fail below the old gift threshold, reach that threshold without winning,
+    // and finally win. None of the three runs has an Advent gift to offer.
+    for (const previousTurn of [19, 49, 99]) {
+      doc.querySelector('#advent-today-play-btn').click();
+      assert.equal(r.state.dailyContract.date, today);
+      assert.equal(r.state.dailyContract.dayNum, null);
+      assert.equal(r.state.dailyContract.isToday, true);
+      const flash = doc.querySelector('#flash').textContent;
+      assert.match(flash, /100/);
+      assert.doesNotMatch(flash, /подар|gift/i, 'the start message promises no nonexistent gift');
+      r.state.turn = previousTurn;
+      if (previousTurn === 99) {
+        r.state.board = Array.from({ length: 36 }, () => ({ type: 'sword' }));
+        r.endEnemyTurn();
+        assert.equal(r.state.won, true);
+      } else endBuiltRaid(r);
+      await until(() => r.state.pendingModal === 'gameover' && doc.querySelector('#modal.show .gdc-text'));
+      const text = doc.querySelector('.gdc-text').textContent;
+      if (previousTurn === 99) {
+        assert.match(text, lang === 'ru' ? /победа в спринте.*без окошка/i : /sprint victory.*no Advent window/i);
+        assert.ok(doc.querySelector('.gameover-daily-card').classList.contains('is-gold'));
+      } else {
+        assert.match(text, lang === 'ru' ? /забег завершён.*без окошка/i : /run finished.*no Advent window/i);
+        assert.ok(!doc.querySelector('.gameover-daily-card').classList.contains('is-done'), 'no gift is marked completed');
+      }
+      if (previousTurn !== 99) doc.querySelector('.gdc-open-btn').click();
+    }
+    assert.ok(r.readAdventState().dailyBest[today]);
+    assert.equal(r.readAdventState().events['2027-02'], undefined, 'today’s contract does not unlock an Advent window');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('seasonal Advent rules: all 25 completed catch-up windows can be claimed in sequence on the same day', async () => {
+  const { manifest, packs } = wardrobeRewardFixtures();
+  const days = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [String(i + 1), {
+    bestTurn: 60, completed: true, claimed: false,
+  }]));
+  const b = await openMagitech({
+    start: false,
+    saved: {
+      'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse('2027-02-26T12:00:00Z'), months: manifest.months, packs }),
+      [magitechKey('raid:advent:v2')]: JSON.stringify({ events: { '2027-02': { days } }, dailyBest: {} }),
+    },
+    setup(w) { wardrobeClock(w, '2027-02-26T12:00:00Z'); w.fetch = () => Promise.reject(new Error('offline')); },
+  });
+  try {
+    const r = b.raid, feb = r.getAdventMonths().find(month => month.id === '2027-02');
+    for (let day = 1; day <= 25; day++) {
+      assert.equal(r.getAdventDayAccess(day, feb).allowed, true, `window ${day} is next`);
+      if (day < 25) assert.equal(r.getAdventDayAccess(day + 1, feb).reason, 'sequence');
+      assert.equal(r.claimAdventDay(day, feb.id).ok, true, `window ${day} claimed`);
+    }
+    assert.equal(Object.values(r.readAdventState().events['2027-02'].days).filter(day => day.claimed).length, 25);
+    assert.equal(Object.keys(r.readCosmeticsState().souvenirs).length, 0, 'finishing the season still does not choose a souvenir');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('seasonal Advent rules: garage attention includes outgoing claimable gifts after a new month starts', async () => {
+  const { manifest, packs } = wardrobeRewardFixtures();
+  const march = {
+    id: '2027-03', from: '2027-03-01', to: '2027-03-31', season: 'spring', label: 'Весна',
+    rewards: Array.from({ length: 25 }, (_, i) => ({ day: i + 1, kind: 'trophy', id: 'capsule', icon: '🎁' })),
+    strings: { ru: { label: 'Весна', days: {} }, en: { label: 'Spring', days: {} } },
+  };
+  manifest.months.push({ id: march.id, from: march.from, to: march.to, season: march.season, label: march.label, pack: '2027-03.json' });
+  packs[march.id] = march;
+  const day = (claimed = false) => ({ completed: true, bestTurn: 60, claimed, claimedAt: claimed ? 1000 : 0 });
+  let setNow;
+  const b = await openMagitech({
+    start: false,
+    saved: {
+      'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse('2027-03-02T12:00:00Z'), months: manifest.months, packs }),
+      [magitechKey('raid:cosmetics:v1')]: JSON.stringify({
+        unlocked: ['frame_frost'], equipped: {},
+        souvenirs: { '2027-winter': { id: 'frame_frost', chosenAt: Date.parse('2027-02-26T12:00:00Z') } },
+      }),
+      [magitechKey('raid:advent:v2')]: JSON.stringify({ events: {
+        '2027-02': { days: { '1': day(true), '2': day(), '3': day(), '10': day() } },
+        '2027-03': { days: { '2': day(true), '5': day(true) } },
+      }, dailyBest: {} }),
+    },
+    setup(w) { setNow = mutableAdventClock(w, '2027-03-02T12:00:00Z'); w.fetch = () => Promise.reject(new Error('offline')); },
+  });
+  const r = b.raid, doc = b.dom.window.document, button = doc.querySelector('#picker-advent');
+  const attention = () => button.classList.contains('has-attention');
+  try {
+    assert.equal(r.getAdventMonth().id, '2027-03');
+    const feb = r.getAdventMonths().find(month => month.id === '2027-02');
+    assert.equal(r.readAdventState().events['2027-02'].days['2'].completed, true);
+    assert.equal(r.getAdventDayAccess(2, feb).allowed, true);
+    assert.equal(attention(), true, 'February day 2 is ready even though March is current');
+    assert.equal(button.querySelector('.advent-dot').hidden, false);
+    assert.equal(r.claimAdventDay(2, '2027-02').ok, true);
+    assert.equal(attention(), true, 'the next completed February window is now available');
+    assert.equal(r.claimAdventDay(3, '2027-02').ok, true);
+    assert.equal(attention(), false, 'a later completed window cannot be claimed out of order');
+    assert.equal(button.querySelector('.advent-dot').hidden, true);
+    setNow('2027-03-05T00:00:01Z');
+    assert.equal(attention(), false, 'the archived catch-up gift does not keep the badge lit');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('seasonal Advent rules: a loaded pack refreshes garage attention without opening the calendar', async () => {
+  const { manifest, packs } = wardrobeRewardFixtures();
+  let finishPack;
+  const b = await openMagitech({
+    start: false,
+    saved: {
+      'raid:adventPack:v2': JSON.stringify({ savedAt: Date.parse('2027-02-10T12:00:00Z'), months: manifest.months, packs: {} }),
+      [magitechKey('raid:advent:v2')]: JSON.stringify({ events: {
+        '2027-02': { days: { '10': { completed: true, bestTurn: 60, claimed: false } } },
+      }, dailyBest: {} }),
+    },
+    setup(w) {
+      wardrobeClock(w, '2027-02-10T12:00:00Z');
+      w.fetch = url => String(url).endsWith('/2027-02.json')
+        ? new Promise(resolve => { finishPack = () => resolve({ ok: true, json: async () => packs['2027-02'] }); })
+        : Promise.reject(new Error('offline'));
+    },
+  });
+  const button = b.dom.window.document.querySelector('#picker-advent');
+  try {
+    await until(() => typeof finishPack === 'function');
+    assert.equal(button.classList.contains('has-attention'), false, 'the gift is not claimable until its pack arrives');
+    finishPack();
+    await until(() => button.classList.contains('has-attention'));
+    assert.equal(button.querySelector('.advent-dot').hidden, false);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

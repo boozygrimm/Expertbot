@@ -146,9 +146,9 @@ class DailySimulationTests(TestCase):
                 proc = subprocess.run(['node'], input=source + f'\nconsole.log({call});\n',
                                       text=True, capture_output=True, check=True, timeout=45)
                 browser_result = json.loads(proc.stdout)
-                # isToday depends on the machine's UTC clock, not game rules.
-                result['contract'].pop('isToday', None)
-                browser_result['contract'].pop('isToday', None)
+                # Both runtimes simulate on the contract date, regardless of
+                # the scheduler host's clock; this includes isToday.
+                self.assertTrue(result['contract']['isToday'])
                 self.assertEqual(result, browser_result)
                 contract = result['contract']
                 self.assertEqual((contract['seed'], contract['classId'], contract['region'], contract['starChallenge']),
@@ -158,6 +158,17 @@ class DailySimulationTests(TestCase):
                     self.assertEqual((result['score'], result['turn']), (124, 21))
                 self.assertEqual(result['score'], sum(result[k] // 4 for k in ('xp', 'gold', 'upgrade'))
                                  * (2 if result['won'] else 1))
+
+    def test_historical_simulations_use_contract_dates_across_transition_and_leap_day(self):
+        # Those dates are after window 25. A simulated pilot does not magically
+        # catch up earlier windows or earn a souvenir without actually choosing.
+        for date in ('2027-02-26', '2027-02-28', '2027-03-04', '2027-03-05', '2028-02-29'):
+            with self.subTest(date=date):
+                result = daily._play_one(date, 123)
+                self.assertEqual(result['contract']['date'], date)
+                self.assertTrue(result['contract']['isToday'])
+                self.assertIsNone(result['contract']['dayNum'])
+                self.assertEqual(result['rewards'], [])
 
     def test_simulator_stops_if_numeric_set_or_map_keys_misbehave(self):
         # A previous QuickJS wheel silently changed Golden enemies' countdowns.

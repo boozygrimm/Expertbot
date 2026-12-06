@@ -64,8 +64,8 @@ def _pack_cache(date: str) -> dict[str, Any]:
     """Load the active monthly pack as the client does; December is built in.
 
     Future packs are listed in the manifest but not read until their own date,
-    so one incomplete future pack cannot break today's schedule. Putting the
-    active pack first also survives the game's 16-month cache limit.
+    so one incomplete future pack cannot break today's schedule. The active
+    pack is included along with manifest metadata for the other months.
     """
     if _parse_day(date) is None:
         raise ValueError('Invalid Daily Contract date')
