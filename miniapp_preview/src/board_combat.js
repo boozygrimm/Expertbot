@@ -604,6 +604,40 @@ export let ORB_VIEWS = new Map(); // resource object / enemy UID -> one movable 
 export let ORB_VIEW_UID = 0, POTION_CLIP_UID = 0;
 export let CELL_NODES = [];
 export const ORB_ANIMATIONS = new Map();
+// Ignition is decoration only. Invalidate queued frames whenever visual work
+// is reset so an old pulse cannot reappear after a resize, mute or new run.
+let FIRE_PULSE_GENERATION = 0;
+function installFirePulseCleanup(board) {
+  if (board._firePulseCleanup) return;
+  board._firePulseCleanup = true;
+  board.addEventListener('animationend', event => {
+    if (event.animationName === 'orb-ignite-pop' && event.target?.classList?.contains('orb-fire')) {
+      event.target.classList.remove('ignite-pop');
+    }
+  });
+}
+function firePulseIsLive(pulse, generation) {
+  const { view, overlay, version } = pulse;
+  return generation === FIRE_PULSE_GENERATION && !orbReducedMotion()
+    && view.burned && view.firePulseVersion === version && view.node.classList.contains('burned')
+    && overlay?.isConnected && overlay.parentElement === view.node
+    && view.node.parentElement?.classList.contains('cell');
+}
+function queueFirePulses(pulses) {
+  if (!pulses.length || orbReducedMotion()) return;
+  const generation = FIRE_PULSE_GENERATION;
+  // Batch every ignition in this render into two frames, rather than one
+  // callback per neighbour. Both frames recheck the current orb/status: a
+  // burn can be extinguished or its orb removed before the browser paints.
+  requestAnimationFrame(() => {
+    const pending = pulses.filter(pulse => firePulseIsLive(pulse, generation));
+    for (const { overlay } of pending) overlay.classList.remove('ignite-pop');
+    if (!pending.length) return;
+    requestAnimationFrame(() => {
+      for (const pulse of pending) if (firePulseIsLive(pulse, generation)) pulse.overlay.classList.add('ignite-pop');
+    });
+  });
+}
 export function cellNode(idx) {
   const cached = CELL_NODES[idx];
   if (cached && cached.isConnected) return cached;
@@ -1828,6 +1862,8 @@ export function drawOrbBurstFx(ctx, fx, t) {
   ctx.restore();
 }
 export function finishOrbAnimations() {
+  FIRE_PULSE_GENERATION++;
+  el('board')?.querySelectorAll('.orb-fire.ignite-pop').forEach(overlay => overlay.classList.remove('ignite-pop'));
   for (const finish of [...ORB_ANIMATIONS.values()]) finish();
   if (RAF_ORB_ID) { window.cancelAnimationFrame?.(RAF_ORB_ID); RAF_ORB_ID = 0; }
   RAF_ORB_ENTRIES.clear();
@@ -2139,6 +2175,12 @@ export function renderCell(cell, idx, view) {
   if (cellEl.childElementCount > 1) {
     for (const child of [...cellEl.children]) if (child !== orb) child.remove();
   }
+  if (view.burned !== burned) {
+    view.firePulseVersion = (view.firePulseVersion || 0) + 1;
+    // Removing the status also cancels the transient CSS layer immediately;
+    // a queued callback from the old status is rejected by the version check.
+    if (!burned) orb.querySelector('.orb-fire')?.classList.remove('ignite-pop');
+  }
   view.burned = burned;
   if (view.initialized && view.frozen !== frozen) {
     animateOrb(orb.querySelector('.orb-ice'), frozen
@@ -2151,6 +2193,7 @@ export function renderCell(cell, idx, view) {
 export function renderBoard(chainOrder = []) {
   const board = qs('#board');
   if (!board) return;
+  installFirePulseCleanup(board);
   if (!board.dataset.cellsReady) {
     board.innerHTML = '';
     CELL_NODES = [];
@@ -2303,8 +2346,9 @@ export function renderBoard(chainOrder = []) {
     const moved = previous.has(key) && view.slot !== idx;
     if (moved) view.motion?.cancel();
     renderCell(S.board[idx], idx, view);
-    const cell = S.board[idx], target = cell?.type === 'skull' ? cell.skull : cell;
-    if (view && wasBurned === false && !!target?.burn) firePulses.push(view.node.querySelector('.orb-fire'));
+    if (view && wasBurned === false && view.burned) {
+      firePulses.push({ view, overlay: view.node.querySelector('.orb-fire'), version: view.firePulseVersion });
+    }
     if (!view) continue;
     next.set(key, view);
     if (moved || !previous.has(key)) plans.push({ view, idx, old: rects.get(key), moved });
@@ -2397,13 +2441,7 @@ export function renderBoard(chainOrder = []) {
       if (!next.has('skull:' + uid)) SKULL_IMAGES.delete(uid);
     }
   }
-  if (firePulses.length && !orbReducedMotion()) requestAnimationFrame(() => {
-    for (const overlay of firePulses) {
-      if (!overlay?.isConnected) continue;
-      overlay.classList.remove('ignite-pop');
-      requestAnimationFrame(() => { if (overlay.isConnected && !orbReducedMotion()) overlay.classList.add('ignite-pop'); });
-    }
-  });
+  queueFirePulses(firePulses);
   renderSelection(); renderChainLine();
 }
 

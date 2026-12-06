@@ -188,12 +188,7 @@ export const AUDIO_CLIP_IDS = ['raid-sword-taken', 'raid-sword-blade', 'raid-coi
 export function stopMaterialAudio() {
   // Silence even delayed sources immediately, not just the next pick.
   try { audioMaster?.gain.cancelScheduledValues(audioCtx.currentTime); if (audioMaster) audioMaster.gain.value = 0; } catch (ignored) {}
-  for (const voice of [...AUDIO_VOICES]) {
-    voice.source.onended = null;
-    try { voice.source.stop(); } catch (ignored) {}
-    for (const node of voice.nodes) { try { node.disconnect(); } catch (ignored) {} }
-    AUDIO_VOICES.delete(voice);
-  }
+  for (const voice of [...AUDIO_VOICES]) releaseAudioVoice(voice, true);
   AUDIO_LAST.clear();
   for (const id of AUDIO_CLIP_IDS) {
     const clip = el(id); if (clip) { clip.ontimeupdate = null; clip.pause(); try { clip.currentTime = 0; } catch (ignored) {} }
@@ -473,15 +468,13 @@ export function materialVoice(ctx, spec, now) {
     gain.gain.exponentialRampToValueAtTime(volume, start + .008);
     gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
     source.connect(filter); filter.connect(gain); gain.connect(audioMaster);
-    voice = { source, nodes }; AUDIO_VOICES.add(voice);
-    source.onended = () => {
-      for (const node of nodes) { try { node.disconnect(); } catch (ignored) {} }
-      AUDIO_VOICES.delete(voice);
-    };
+    voice = { source, nodes, audioContext: ctx, expiresAt: start + duration + .515 };
+    AUDIO_VOICES.add(voice);
+    source.onended = () => releaseAudioVoice(voice);
     source.start(start); source.stop(start + duration + .015);
   } catch (ignored) {
-    if (voice) { try { voice.source.stop(); } catch (ignored) {} AUDIO_VOICES.delete(voice); }
-    for (const node of nodes) { try { node.disconnect(); } catch (ignored) {} }
+    if (voice) releaseAudioVoice(voice, true);
+    else for (const node of nodes) { try { node.disconnect(); } catch (ignored) {} }
   }
 }
 export function materialSound(kind) {
@@ -489,6 +482,7 @@ export function materialSound(kind) {
   const ctx = audio(), voices = MATERIAL_SOUNDS[kind];
   if (!ctx || ctx.state !== 'running' || !voices) return;
   const now = ctx.currentTime;
+  reapAudioVoices(ctx);
   // Dense drags/combat cannot turn a quiet set into a loud wall of notes.
   if (now - (AUDIO_LAST.get(kind) ?? -1) < .085 || AUDIO_VOICES.size + voices.length > 18) return;
   AUDIO_LAST.set(kind, now); audioMaster.gain.setValueAtTime(.45, now);
@@ -674,25 +668,52 @@ export function preloadAndroidAudioClips() {
   };
   setTimeout(next, 15);
 }
+function releaseAudioVoice(voice, stop = false) {
+  if (!voice || !AUDIO_VOICES.has(voice)) return;
+  AUDIO_VOICES.delete(voice);
+  voice.source.onended = null;
+  if (stop) { try { voice.source.stop(); } catch (ignored) {} }
+  for (const node of voice.nodes) { try { node.disconnect(); } catch (ignored) {} }
+}
+function reapAudioVoices(ctx) {
+  // Some WebViews lose onended. The deadline includes 0.5s of slack after
+  // the scheduled end and uses the audio clock, which stops while suspended.
+  for (const voice of AUDIO_VOICES) {
+    if (voice.audioContext === ctx && ctx.currentTime >= voice.expiresAt) releaseAudioVoice(voice, true);
+  }
+}
 function startDecodedClip(ctx, buf) {
   if (!ctx || !buf || !audioAllowed()) return false;
+  if (ctx.state !== 'running') {
+    // A suspended/interrupted audio clock cannot finish sources. Ask to resume,
+    // but do not queue every tap to play later when Android returns focus.
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+      try { ctx.resume()?.catch?.(() => {}); } catch (ignored) {}
+    }
+    return false;
+  }
+  // Both decoded clips and synthesized effects share one voice budget.
+  reapAudioVoices(ctx);
+  // Treat a dropped clip as handled, so HTMLAudio cannot bypass the budget.
+  if (AUDIO_VOICES.size >= 18) return true;
+  const nodes = []; let voice;
   try {
-    if (ctx.state === 'suspended') { try { ctx.resume()?.catch?.(() => {}); } catch (ignored) {} }
-    const source = ctx.createBufferSource();
-    const gain = ctx.createGain();
+    const source = ctx.createBufferSource(); nodes.push(source);
+    const gain = ctx.createGain(); nodes.push(gain);
     source.buffer = buf;
     gain.gain.value = .65;
     source.connect(gain);
     gain.connect(ctx.destination);
-    const voice = { source, nodes: [source, gain] };
+    const expiresAt = Number.isFinite(ctx.currentTime) && Number.isFinite(buf.duration)
+      ? ctx.currentTime + Math.max(0, buf.duration) + .5 : Infinity;
+    voice = { source, nodes, audioContext: ctx, expiresAt };
     AUDIO_VOICES.add(voice);
-    source.onended = () => {
-      for (const node of voice.nodes) { try { node.disconnect(); } catch (ignored) {} }
-      AUDIO_VOICES.delete(voice);
-    };
+    source.onended = () => releaseAudioVoice(voice);
     source.start(0);
     return true;
   } catch (ignored) {
+    if (voice) releaseAudioVoice(voice, true);
+    else for (const node of nodes) { try { node.disconnect(); } catch (ignored) {} }
     return false;
   }
 }

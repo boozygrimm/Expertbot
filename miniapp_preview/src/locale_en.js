@@ -803,6 +803,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    124: "<b>Flames no longer stick to the board!</b> Fire now follows its burning tile and disappears after its tick; defeating Flaming does not erase burns that were already applied. We also stopped leftover flame layers and sound effects from piling up, so long battles do not burden your device unnecessarily.",
     123: "<b>Advent now follows the seasons!</b> Rewards appear from the start of their month and remain yours. During the last three days of a season and the first four of the next (UTC), catch up on the last month's windows in order and choose one keepsake in the Wardrobe to wear year-round. No choice means no keepsake; the other items return in their own month next year. Finger trails belong to separate events, and four mistaken windows now give ribbons instead.",
     122: "<b>The Wardrobe no longer confuses ribbons with the tree!</b> Names replace technical codes, Advent rewards show their month and day, and tree-event trails are marked separately. If a month's data is unavailable, the game won't guess the source. Rewards and rules are unchanged.",
     121: "<b>Bot leaderboard mech names now match the game!</b> The bot labels each mech clearly, and the Russian leaderboard uses the same names as the game. Only the labels changed; scores and leaderboard rules are untouched.",

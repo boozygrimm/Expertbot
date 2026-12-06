@@ -2158,6 +2158,119 @@ test('magitech orbs: a lethal Kamikaze and its unselected blast victims burst; a
   } finally { b.dom.window.close(); }
 });
 
+// Fire is a state on an orb, not a permanent screen-blended layer. These
+// tests drive real Flaming abilities/turns and the built DOM with controlled
+// frame delivery, including the gap between ignition and the next paint.
+test('magitech flame: pulse completion releases its layer while a genuinely burning tile stays marked', async () => {
+  const b = await mobileRecoveryFixture();
+  try {
+    const w = b.dom.window, r = b.raid, h = w.__mobilePerf;
+    const fire = Object.assign(r.makeSkull(false, true, 7), { hp: 1, maxHp: 1, atk: 3, def: 0, enteredTurn: -1 });
+    showOrbFixture(b, i => i === 25 ? { type: 'skull', skull: fire } : { type: 'sword' });
+    w.dispatchEvent(new w.Event('resize'));
+    const orb = orbAt(b, 19), overlay = orb.querySelector('.orb-fire');
+    r.applySpecialAbilities(); r.renderBoard();
+    h.run(3, 16);
+    assert.ok(orb.classList.contains('burned'));
+    assert.ok(overlay.classList.contains('ignite-pop'), 'first ignition starts the pulse');
+    const end = new w.Event('animationend', { bubbles: true });
+    Object.defineProperty(end, 'animationName', { value: 'orb-ignite-pop' });
+    overlay.dispatchEvent(end);
+    assert.equal(overlay.classList.contains('ignite-pop'), false, 'completed pulses are not retained');
+    assert.ok(orb.classList.contains('burned'), 'ending decoration does not extinguish gameplay');
+    assert.equal(w.getComputedStyle(overlay).visibility, 'visible', 'the legitimate burn remains visible');
+    r.state.board[25] = { type: 'sword' }; // Flaming has left; the normal fire tick still runs.
+    r.endEnemyTurn();
+    assert.equal(r.state.board[19].burn, false);
+    assert.equal(orb.classList.contains('burned'), false);
+    assert.equal(overlay.classList.contains('ignite-pop'), false);
+    assert.equal(w.getComputedStyle(overlay).visibility, 'hidden');
+    assert.equal(w.getComputedStyle(overlay).display, 'none', 'no invisible blended layer on mobile');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech flame: a delayed ignition cannot reappear after Flaming dies and its burning neighbour falls', async () => {
+  const b = await mobileRecoveryFixture();
+  try {
+    const w = b.dom.window, r = b.raid, h = w.__mobilePerf, doc = w.document;
+    const fire = Object.assign(r.makeSkull(false, true, 7), { hp: 1, maxHp: 1, atk: 1, def: 0, enteredTurn: -1 });
+    showOrbFixture(b, i => i === 25 ? { type: 'skull', skull: fire } : { type: 'sword' });
+    w.dispatchEvent(new w.Event('resize'));
+    const fallingCell = r.state.board[19], fallingOrb = orbAt(b, 19), overlay = fallingOrb.querySelector('.orb-fire');
+    r.applySpecialAbilities(); r.renderBoard(); // Queue the two-frame ignition but do not deliver frames yet.
+    assert.equal(fallingCell.burn, 1);
+    [18, 24, 25, 31].forEach(i => r.tryExtendChain(i)); r.resolveChain();
+    h.advance(420); // Real chain settlement kills Flaming and compacts the board.
+    assert.equal(r.state.skullsKilled, 1);
+    const movedSlot = r.state.board.indexOf(fallingCell);
+    assert.equal(movedSlot, 25);
+    assert.equal(orbAt(b, movedSlot), fallingOrb, 'the same burning tile falls, not a fixed flame in the old socket');
+    assert.equal(fallingOrb.dataset.motion, 'fall');
+    assert.equal(fallingOrb.querySelector('.orb-fire'), overlay);
+    assert.ok(fallingOrb.classList.contains('burned'), 'existing fire survives until its normal turn tick');
+    h.advance(3000); // Let the enemy turn extinguish it before the delayed frames arrive.
+    assert.equal(fallingCell.burn, false, 'killing the source prevents future ignitions, not the existing tick');
+    h.run(4, 16);
+    assert.equal(fallingOrb.classList.contains('burned'), false);
+    assert.equal(overlay.classList.contains('ignite-pop'), false, 'stale rAF cannot resurrect an extinguished flame');
+    assert.equal(w.getComputedStyle(overlay).visibility, 'hidden');
+    assert.equal(w.getComputedStyle(overlay).display, 'none');
+    assert.equal(doc.querySelectorAll('.raid-orb:not(.burned) .orb-fire.ignite-pop').length, 0);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech flame: repeated ignitions, movement resets and extinguishing never accumulate idle blend layers', async () => {
+  const b = await mobileRecoveryFixture();
+  try {
+    const w = b.dom.window, r = b.raid, h = w.__mobilePerf, doc = w.document;
+    showOrbFixture(b, () => ({ type: 'sword' }));
+    w.dispatchEvent(new w.Event('resize'));
+    for (const pos of [7, 10, 16, 19, 22, 28]) {
+      const old = r.state.board[pos];
+      r.state.board[pos] = { type: 'skull', skull: Object.assign(r.makeSkull(false, true, 7), { hp: 50, maxHp: 50, atk: 1, def: 0, enteredTurn: -1 }) };
+      r.renderBoard(); r.applySpecialAbilities(); r.renderBoard();
+      h.run(3, 16);
+      const overlays = [...doc.querySelectorAll('#board .cell .orb-fire.ignite-pop')];
+      assert.ok(overlays.length > 0, `ignition at ${pos}`);
+      for (const overlay of overlays) {
+        const end = new w.Event('animationend', { bubbles: true });
+        Object.defineProperty(end, 'animationName', { value: 'orb-ignite-pop' });
+        overlay.dispatchEvent(end);
+      }
+      assert.equal(doc.querySelectorAll('#board .cell .orb-fire.ignite-pop').length, 0, 'finished pulses are released');
+      r.state.board[pos] = old; r.endEnemyTurn();
+      h.run(3, 16);
+      const clear = [...doc.querySelectorAll('#board .cell .raid-orb:not(.burned) .orb-fire')];
+      assert.equal(clear.length, 36);
+      assert.ok(clear.every(overlay => !overlay.classList.contains('ignite-pop')), `no residual pulse classes after ${pos}`);
+      for (const overlay of [clear[0], clear[17], clear[35]]) {
+        const style = w.getComputedStyle(overlay);
+        assert.equal(style.visibility, 'hidden'); assert.equal(style.display, 'none');
+      }
+    }
+    // A resize/reduced-motion reset between the two frames also invalidates
+    // the old pulse without extinguishing the actual status.
+    const cell = r.state.board[7]; cell.burn = 2; r.renderBoard();
+    h.run(1, 16); w.dispatchEvent(new w.Event('resize')); h.run(3, 16);
+    const orb = orbAt(b, 7), overlay = orb.querySelector('.orb-fire');
+    assert.ok(orb.classList.contains('burned'));
+    assert.equal(overlay.classList.contains('ignite-pop'), false, 'reset cancels queued decoration');
+    assert.equal(w.getComputedStyle(overlay).visibility, 'visible');
+    // If the same tile is extinguished and reignited between the two frames,
+    // only the newest ignition may start a pulse.
+    cell.burn = false; r.renderBoard(); cell.burn = 2; r.renderBoard();
+    h.run(1, 16);
+    cell.burn = false; r.renderBoard(); cell.burn = 3; r.renderBoard();
+    h.run(1, 16);
+    assert.equal(overlay.classList.contains('ignite-pop'), false, 'the previous burn cannot start the new pulse early');
+    h.run(1, 16);
+    assert.equal(overlay.classList.contains('ignite-pop'), true, 'the current burn still gets its own pulse');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech orbs: the existing Freeze and thaw animate ice on the same UID, without changing their gameplay rules', async () => {
   const b = await orbFixture();
   try {
