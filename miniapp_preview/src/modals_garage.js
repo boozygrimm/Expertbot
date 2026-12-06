@@ -2,7 +2,7 @@
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { connectLocalProfile, isAndroidApp, isMobileWebView, profileStorage } from './profile_visuals.js';
 import { isEn, localizedItemName, localizedSlotName, tData, tx } from './i18n.js';
-import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, RUN_REGION, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, equipmentGlowTier, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, pilotArtPath, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, set_RUN_REGION, syncRaidModeUi, unlockClass } from './config_data.js';
+import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, RUN_REGION, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, equipmentGlowTier, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, set_RUN_REGION, syncRaidModeUi, unlockClass } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, saveSlotForState, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
 import { buildGameoverBeerCard, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, flushActiveRunOnExit, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, openBeerChallengesTab, refreshAndroidAccountUi, refreshCloudOnForeground, renderGarageBeerNotice, scheduleCloudProfileSync, setAndroidCloudHelpOpen } from './cloud_api.js';
 import { DEFER_MODAL_REVEAL, MODAL_REVEAL_AT, MODAL_REVEAL_TIMER, ORB_VIEWS, TROPHY_IMAGE, baseDamage, clearChain, compactBoardAndRefill, createNewTile, effectiveChain, emitCursorTrailTileBurst, endCursorTrail, ensureChainable, hasLegalChain, isPhylacteryCell, makeSkull, nowMs, orbReducedMotion, pushCursorTrailPoint, renderBoard, scheduleDeferredModalReveal, set_MODAL_REVEAL_TIMER, set_PENDING_MODAL_OPEN_AUDIO, shuffle, sweepStaleOrbAnimations, tileSymbol, tryExtendChain } from './board_combat.js';
@@ -12,7 +12,7 @@ import { damageHero, damageHeroWithHaptics, resolveChain } from './turn_resoluti
 import { GAME_SETTINGS, UPDATES_OPEN, bindReadOnlyDismiss, closeBeginnerGuide, closeGameSettings, closeUpdateNotice, openBeginnerGuide, positionGameSettings } from './init_onboarding.js';
 import { STORY_CAPSULE_OPEN, STORY_INTRO_OPEN, STORY_JOURNAL_OPEN, closeCapsuleReveal, closeStoryIntro, closeStoryJournal, getGameoverStoryRemark, maybeShowCapsuleReveal, maybeShowStoryIntro, noteRunFinishedStory, queueCapsuleReveal, renderGarageComms, setStoryEvent } from './story_lore.js';
 import { buildGameoverDailyCard, closeAdventModal, isAdventModalOpen, onDailyRunFinished, stopGarageSnow, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
-import { applyFestiveGearToDom, buildMechGarlandHtml, closeSeasonalModal, collectSeasonalOrnament, hasMechCardGarland, hasPilotSantaHat, isSeasonalModalOpen, onSeasonalGarageEntered, resolvePilotClassId } from './seasonal_event.js';
+import { applyFestiveGearToDom, buildMechGarlandHtml, closeSeasonalModal, collectSeasonalOrnament, hasMechCardGarland, hasPilotSantaHat, isSeasonalModalOpen, onSeasonalGarageEntered, pilotPortraitForFestiveGear, resolvePilotClassId } from './seasonal_event.js';
 // --- modals ---------------------------------------------------------------
 export function resetModalScroll() {
   const card = qs('#modal .modal-card'), body = el('modal-body');
@@ -219,7 +219,8 @@ export function openModal(kind, restoredChoices = null) {
     storyNote.className = 'gameover-story-note';
     storyNote.id = 'gameover-story-note';
     const storyImg = document.createElement('img');
-    storyImg.src = pilotArtPath('Human', 'portrait');
+    storyImg.dataset.pilotClass = 'adventurer';
+    storyImg.src = pilotPortraitForFestiveGear('adventurer');
     storyImg.alt = '';
     storyImg.decoding = 'async';
     const storyText = document.createElement('span');
@@ -1722,7 +1723,7 @@ export function renderClassPicker() {
           detailPortrait.className = 'mech-detail-portrait mech-pilot-small-portrait pilot-hat-host';
           detailPortrait.dataset.pilotClass = resolvePilotClassId(pendingPilotRace);
           detailPortrait.dataset.santaHat = hasPilotSantaHat(pendingPilotRace) ? '1' : '0';
-          const pilotImage = document.createElement('img'); pilotImage.src = pilotArtPath(pendingPilotRace); pilotImage.alt = RACE_INFO[pendingPilotRace].name; pilotImage.draggable = false;
+          const pilotImage = document.createElement('img'); pilotImage.src = pilotPortraitForFestiveGear(pendingPilotRace); pilotImage.alt = RACE_INFO[pendingPilotRace].name; pilotImage.draggable = false;
           detailPortrait.appendChild(pilotImage);
           const pilotDescription = line(tx('Пилот · ', 'mechPilotLineHead'), `${RACE_INFO[pendingPilotRace].name} — ${RACE_INFO[pendingPilotRace].desc}`);
           if (canSelectPilot) {
@@ -1736,7 +1737,7 @@ export function renderClassPicker() {
             const next = arrow('next', '', tx('Следующий пилот', 'mechPilotNext'));
             detailBody.appendChild(selection);
             const refreshPilot = () => {
-              pilotImage.src = pilotArtPath(pendingPilotRace); pilotImage.alt = RACE_INFO[pendingPilotRace].name;
+              pilotImage.src = pilotPortraitForFestiveGear(pendingPilotRace); pilotImage.alt = RACE_INFO[pendingPilotRace].name;
               detailPortrait.dataset.pilotClass = resolvePilotClassId(pendingPilotRace);
               detailPortrait.dataset.santaHat = hasPilotSantaHat(pendingPilotRace) ? '1' : '0';
               pilotDescription.lastChild.textContent = `${RACE_INFO[pendingPilotRace].name} — ${RACE_INFO[pendingPilotRace].desc}`;
@@ -1804,7 +1805,7 @@ export function renderClassPicker() {
           control.dataset.pilotClass = resolvePilotClassId(pilotRace);
           control.dataset.santaHat = hasPilotSantaHat(pilotRace) ? '1' : '0';
           const pilotIcon = document.createElement('img'); pilotIcon.className = 'mech-garage-pilot-icon';
-          pilotIcon.src = pilotArtPath(pilotRace); pilotIcon.alt = ''; pilotIcon.draggable = false; action.appendChild(pilotIcon);
+          pilotIcon.src = pilotPortraitForFestiveGear(pilotRace); pilotIcon.alt = ''; pilotIcon.draggable = false; action.appendChild(pilotIcon);
         }
         if (kind === 'mech') {
           const art = document.createElement('img'); art.className = 'mech-garage-icon-art';
@@ -1998,7 +1999,7 @@ export function openClassEditor(id, reset = false) {
       btn.dataset.race = race;
       btn.disabled = locked;
       const optCid = resolvePilotClassId(race);
-      btn.innerHTML = `<span class="pilot-hat-host ce-po-avatar-wrap" data-pilot-class="${optCid}" data-santa-hat="${hasPilotSantaHat(race) ? '1' : '0'}"><img src="${pilotArtPath(race, 'portrait')}" alt="" loading="lazy"></span><span class="ce-po-meta"><b>${data.name}</b><small>${locked ? tx('🔒 {donor} ур. 5', 'cePilotLockedShort', { donor: donor.name }) : donor.id === 'adventurer' ? tx('Базовый', 'cePilotBaseTag') : donor.name}</small></span>`;
+      btn.innerHTML = `<span class="pilot-hat-host ce-po-avatar-wrap" data-pilot-class="${optCid}" data-santa-hat="${hasPilotSantaHat(race) ? '1' : '0'}"><img src="${pilotPortraitForFestiveGear(race)}" alt="" loading="lazy"></span><span class="ce-po-meta"><b>${data.name}</b><small>${locked ? tx('🔒 {donor} ур. 5', 'cePilotLockedShort', { donor: donor.name }) : donor.id === 'adventurer' ? tx('Базовый', 'cePilotBaseTag') : donor.name}</small></span>`;
       btn.addEventListener('click', () => {
         if (!current() || locked) return;
         draft.race = race;
@@ -2406,7 +2407,7 @@ export function openClassEditor(id, reset = false) {
     const draftHasHat = hasPilotSantaHat(draft.race);
     const parts = splitPilotDesc(raceData.desc);
     const sumImg = pilotSum.querySelector('#ce-pilot-sum-img');
-    if (sumImg) sumImg.src = pilotArtPath(draft.race, 'portrait');
+    if (sumImg) sumImg.src = pilotPortraitForFestiveGear(draft.race);
     const sumWrap = pilotSum.querySelector('#ce-pilot-sum-wrap');
     if (sumWrap) {
       sumWrap.dataset.pilotClass = draftCid;
@@ -2423,7 +2424,7 @@ export function openClassEditor(id, reset = false) {
     }
     pilotActiveCard.innerHTML = `
       <span class="pilot-hat-host ce-pilot-avatar-wrap" data-pilot-class="${draftCid}" data-santa-hat="${draftHasHat ? '1' : '0'}">
-        <img class="ce-pilot-img" src="${pilotArtPath(draft.race, 'portrait')}" alt="">
+        <img class="ce-pilot-img" src="${pilotPortraitForFestiveGear(draft.race)}" alt="">
       </span>
       <div class="ce-pilot-info">
         <div class="ce-pilot-name">${raceData.name}</div>

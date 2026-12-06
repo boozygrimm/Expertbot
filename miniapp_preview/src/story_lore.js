@@ -9,7 +9,7 @@ import { LOCALE_EN } from './locale_en.js';
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, profileStorage, telegramProfileId } from './profile_visuals.js';
 import { RUN_HISTORY_KEY, S, el, qs } from './state_storage.js';
 import { runScore } from './board_combat.js';
-import { consumePendingFestiveComms, getFestiveGearQuote, getFestivePilotName, hasMechCardGarland, hasPendingFestiveComms, hasPilotSantaHat, isSeasonalModalOpen } from './seasonal_event.js';
+import { consumePendingFestiveComms, getFestiveGearQuote, getFestivePilotName, hasMechCardGarland, hasPendingFestiveComms, hasPilotSantaHat, isSeasonalModalOpen, pilotPortraitForFestiveGear } from './seasonal_event.js';
 import { isAdventModalOpen } from './advent_cosmetics.js';
 
 export const STORY_INTRO_KEY = 'raid:storyIntroSeen';
@@ -717,7 +717,7 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false, an
   const speaker = el('garage-comms-speaker');
   const text = el('garage-comms-text');
   const commsCid = currentComms.classId || 'adventurer';
-  if (avatar && currentComms.avatar) avatar.src = currentComms.avatar;
+  if (avatar && currentComms.avatar) avatar.src = pilotPortraitForFestiveGear(commsCid);
   if (avatarWrap) {
     avatarWrap.dataset.pilotClass = commsCid;
     avatarWrap.dataset.santaHat = hasPilotSantaHat(commsCid) ? '1' : '0';
@@ -764,7 +764,7 @@ function renderStoryIntroStep() {
   const kicker = el('story-intro-kicker');
   if (kicker) kicker.textContent = tx('КАНАЛ ГАРАЖА · АКТИВАЦИЯ ИИ', 'storyIntroKicker');
   if (portrait) {
-    portrait.src = pilotArtPath('Human', 'portrait');
+    portrait.src = pilotPortraitForFestiveGear('adventurer');
     portrait.hidden = !isDed;
   }
   if (aiGlyph) aiGlyph.hidden = isDed;
@@ -873,10 +873,10 @@ function renderCapsuleModal(clsId) {
   if (kicker) kicker.textContent = tx('СТАЗИС-КАПСУЛА ВСКРЫТА', 'storyCapsuleKicker');
   if (title) title.textContent = dossier?.callsign || cls.raceName;
   if (sub) sub.textContent = tx('Мех «{mech}» возвращён в гараж', 'storyCapsuleSub', { mech: mechName });
-  if (avatar) avatar.src = pilotArtPath(cls.race, 'portrait');
+  if (avatar) { avatar.dataset.pilotClass = cls.id; avatar.src = pilotPortraitForFestiveGear(cls.id); }
   if (mechImg) mechImg.src = `miniapp_preview/assets/mech_${cls.id}.webp`;
   if (pilotQuote) pilotQuote.textContent = dossier?.quote || '';
-  if (dedAvatar) dedAvatar.src = pilotArtPath('Human', 'portrait');
+  if (dedAvatar) dedAvatar.src = pilotPortraitForFestiveGear('adventurer');
   if (dedReply) dedReply.textContent = `${pack.dedShort}: ${dossier?.dedReply || ''}`;
   if (okBtn) okBtn.textContent = tx('Принять в ангар', 'storyCapsuleAccept');
 }
@@ -1048,7 +1048,7 @@ export function renderStoryJournal() {
         avatarWrap.dataset.santaHat = unlocked && hasPilotSantaHat(cls.id) ? '1' : '0';
         const pImg = document.createElement('img');
         pImg.className = 'story-sheet-avatar';
-        pImg.src = pilotArtPath(cls.race, 'portrait');
+        pImg.src = pilotPortraitForFestiveGear(cls.id);
         pImg.alt = unlocked ? (dossier?.callsign || cls.raceName) : '';
         pImg.decoding = 'async';
         avatarWrap.appendChild(pImg);
@@ -1201,7 +1201,8 @@ export function renderStoryJournal() {
 
         const img = document.createElement('img');
         img.className = 'story-dossier-avatar';
-        img.src = pilotArtPath(cls.race, 'portrait');
+        img.dataset.pilotClass = cls.id;
+        img.src = pilotPortraitForFestiveGear(cls.id);
         img.alt = unlocked ? (dossier?.callsign || cls.raceName) : '';
         img.decoding = 'async';
         card.appendChild(img);

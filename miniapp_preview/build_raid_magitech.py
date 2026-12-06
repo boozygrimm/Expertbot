@@ -43,10 +43,11 @@ MONSTER_ART_DIR = 'assets/monsters'
 _MONSTER_META = json.loads((HERE / 'raid_monsters.json').read_text(encoding='utf-8'))
 MONSTER_PORTRAIT_IDS = tuple(_MONSTER_META['sources'].keys())
 MONSTER_ASSETS = tuple(f'{MONSTER_ART_DIR}/{key}.webp' for key in MONSTER_PORTRAIT_IDS)
+PILOT_SLUGS = ('mercenary', 'biochemist', 'breacher', 'quartermaster', 'survivalist',
+               'assault', 'armorer', 'interceptor', 'thermite', 'tactician')
 PILOT_ASSETS = tuple(f'assets/pilots/{slug}_{kind}.webp'
-                     for slug in ('mercenary', 'biochemist', 'breacher', 'quartermaster', 'survivalist',
-                                  'assault', 'armorer', 'interceptor', 'thermite', 'tactician')
-                     for kind in ('portrait', 'seated'))
+                     for slug in PILOT_SLUGS for kind in ('portrait', 'seated'))
+FESTIVE_PILOT_ASSETS = {slug: f'assets/pilots/{slug}_festive.webp' for slug in PILOT_SLUGS}
 MECH_SLUGS = ('adventurer', 'barbarian', 'mage', 'ranger', 'rogue',
               'priest', 'paladin', 'raider', 'warrior', 'assassin')
 MECH_ASSETS = tuple(f'assets/mech_{mech}.webp' for mech in MECH_SLUGS)
@@ -94,7 +95,7 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            *COSMETIC_FRAME_ART.values(), BEER_FRAME_ART,
            'assets/raid_emblem.webp', 'assets/back_button_ornament.webp',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
-           *MONSTER_ASSETS, *PILOT_ASSETS, *MECH_ASSETS, *MECH_HEAD_ASSETS,
+           *MONSTER_ASSETS, *PILOT_ASSETS, *FESTIVE_PILOT_ASSETS.values(), *MECH_ASSETS, *MECH_HEAD_ASSETS,
            *POTION_ASSETS, *SHIELD_ASSETS, *WEAPON_ASSETS, ARROW_ASSET, *EQUIPMENT_ASSETS, ORB_FOG_MASK,
            *ORNAMENT_ASSETS, *SCENES.values())
 
@@ -206,7 +207,6 @@ def main():
     css = css.replace('__RAID_ROUND_BUTTON_TEXTURE__', _asset_url(ROUND_BUTTON_TEXTURE, build_id))
     css = css.replace('__RAID_CONTINUE_TEXTURE__', _asset_url(CONTINUE_TEXTURE, build_id))
     css = css.replace('__RAID_ORB_FOG_MASK__', _asset_url(ORB_FOG_MASK, build_id))
-    css = css.replace('__RAID_FESTIVE_HAT__', _asset_url(FESTIVE_HAT_ART, build_id))
     for token, rel in {**COSMETIC_FRAME_ART, 'frame_beer': BEER_FRAME_ART}.items():
         css = css.replace(f'__RAID_FRAME_{token.upper()}__', _asset_url(rel, build_id))
     if '__RAID_FRAME_' in css:
@@ -239,9 +239,11 @@ def main():
         if token in js:
             raise ValueError(f'Failed to inject festive asset {token} into JS bundle')
     ornament_urls = {oid: _asset_url(f'assets/ornaments/{oid}.webp', build_id) for oid in ORNAMENT_IDS}
+    festive_pilot_urls = {slug: _asset_url(rel, build_id) for slug, rel in FESTIVE_PILOT_ASSETS.items()}
     art_js = ('window.RAID_MONSTER_CATALOG = ' + json.dumps(catalog, separators=(',', ':')) + ';\n'
               + 'window.RAID_MONSTER_ART = ' + json.dumps(monster_urls, separators=(',', ':')) + ';\n'
               + 'window.RAID_ORNAMENT_ART = ' + json.dumps(ornament_urls, separators=(',', ':')) + ';\n'
+              + 'window.RAID_FESTIVE_PILOT_ART = ' + json.dumps(festive_pilot_urls, separators=(',', ':')) + ';\n'
               + 'window.RAID_GARAGE_TREE_ART = ' + json.dumps(_asset_url(GARAGE_TREE_BACKGROUND, build_id)) + ';\n')
     # Explicit visual-test switch: preview with every mech at least level 5 to inspect
     # the pilot carousel. It is inert unless ?pilot-demo=1 is requested.

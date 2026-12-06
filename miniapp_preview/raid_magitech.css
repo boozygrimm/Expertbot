@@ -10350,41 +10350,17 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
   pointer-events: none;
 }
 
-/* --- Seasonal Post-20/20: Pilot Santa Hats & Mech Card Garlands (60fps Android safe) --- */
+/* --- Seasonal Post-20/20: portrait variants & mech card garlands --- */
 .pilot-hat-host {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  overflow: visible !important;
 }
-.pilot-hat-host[data-santa-hat="1"]::after {
-  content: "";
-  position: absolute;
-  left: var(--hat-x, 50%);
-  top: var(--hat-y, -15%);
-  width: var(--hat-w, 62%);
-  aspect-ratio: 628 / 478;
-  transform: translateX(-50%) rotate(var(--hat-rot, 14deg));
-  pointer-events: none;
-  z-index: 6;
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: contain;
-  background-image: url("__RAID_FESTIVE_HAT__");
-}
-/* The source hat's brim slopes upward; rotate it level and seat it on the
-   heads, not above the portrait frame. Small offsets follow each portrait. */
-.pilot-hat-host[data-pilot-class="mage"] { --hat-y: -13%; }
-.pilot-hat-host[data-pilot-class="rogue"] { --hat-y: -13%; }
-.pilot-hat-host[data-pilot-class="paladin"] { --hat-w: 58%; --hat-y: -11%; }
-.pilot-hat-host[data-pilot-class="priest"] { --hat-y: -13%; }
-.pilot-hat-host[data-pilot-class="raider"] { --hat-y: -12%; }
-.pilot-hat-host[data-pilot-class="warrior"] { --hat-y: -13%; }
-.pilot-hat-host[data-pilot-class="assassin"] { --hat-y: -14%; }
+/* Hats are painted into the alternate portrait; there is no sticker overlay. */
 
-/* Container-specific tweaks so the hat sits neatly without clipping */
+/* Preserve each portrait container's original round shape. */
 .garage-comms-avatar-wrap { border-radius: 50%; margin-top: 2px; }
 .story-dossier-avatar-wrap { border-radius: 50%; }
 .stats-pilot-avatar-wrap { border-radius: 50%; }
@@ -10392,7 +10368,7 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
 .ce-pilot-avatar-wrap { border-radius: 50%; }
 .ce-po-avatar-wrap { width: 34px; height: 34px; border-radius: 50%; }
 .ce-po-avatar-wrap > img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
-/* Keep the portrait round while allowing the hat to extend above the frame. */
+/* Keep the pilot detail portrait round. */
 .mech-pilot-small-portrait.pilot-hat-host > img { border-radius: 50%; }
 
 /* Festive garland draped along the top of unlocked mech cards */
