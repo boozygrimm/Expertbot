@@ -6009,7 +6009,7 @@ test('modular ES source tree: every module exists under miniapp_preview/src and 
   const expected = [
     'advent_cosmetics.js', 'advent_packs.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
-    'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
+    'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
   ];
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
