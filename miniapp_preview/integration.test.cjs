@@ -3060,8 +3060,11 @@ test('magitech update notice: a withdrawn release stays absent and the next rele
   try {
     const doc = b.dom.window.document, latest = latestUpdateRelease(b);
     assert.ok(Number(latest) > 119);
-    assert.equal(updateLayer(b).hidden, false, 'the new release is shown even if 119 was already seen');
-    assert.deepEqual([...doc.querySelectorAll('#updates-current li')].map(n => n.dataset.release), [latest]);
+    assert.equal(updateLayer(b).hidden, false, 'new releases are shown even if 119 was already seen');
+    const newerReleases = [...doc.querySelectorAll('#updates-modal li[data-release]')]
+      .map(n => Number(n.dataset.release)).filter(n => n > 119).sort((a, z) => z - a).map(String);
+    assert.deepEqual([...doc.querySelectorAll('#updates-current li')].map(n => n.dataset.release), newerReleases);
+    assert.ok(newerReleases.includes('120'), 'a later release remains unread after the withdrawn one');
     assert.equal(doc.querySelector('#updates-modal li[data-release="119"]'), null);
     acknowledgeUpdate(b);
     assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), latest);

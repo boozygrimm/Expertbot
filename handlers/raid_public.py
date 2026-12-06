@@ -66,6 +66,7 @@ CATEGORY_META_EN = (
     (5, 'Pretzel', 'Pretzel'),
 )
 CATEGORY_FULL_LABELS_EN = {cid: full for cid, _, full in CATEGORY_META_EN}
+# Mech names from LOCALE_EN.CLASSES; pilot selection is independent.
 CLASS_LABELS_EN = {
     'adventurer': 'Adventurer',
     'barbarian': 'Barbarian',
@@ -557,12 +558,21 @@ def _leaderboard_keyboard(
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
+def _leaderboard_mech_label(class_id: object, *, is_en: bool) -> str:
+    """Name the saved mech without guessing a missing ID or the run's pilot."""
+    class_map = CLASS_LABELS_EN if is_en else CLASS_LABELS
+    name = class_map.get(class_id) if isinstance(class_id, str) else None
+    if not name:
+        return 'unknown mech' if is_en else 'мех неизвестен'
+    escaped = html_escape(name)
+    return f'mech {escaped}' if is_en else f'мех «{escaped}»'
+
+
 def format_leaderboard_html(board: dict, lang: str = 'ru') -> str:
     """Format global leaderboard payload into a compact Telegram HTML message."""
     is_en = lang == 'en'
     cat = board.get('category', 1)
     title_map = CATEGORY_FULL_LABELS_EN if is_en else CATEGORY_FULL_LABELS
-    class_map = CLASS_LABELS_EN if is_en else CLASS_LABELS
     title = title_map.get(cat, 'No Looking Back · Normal' if is_en else 'Классика · Норма')
     entries = board.get('entries') or []
     total = int(board.get('total_players') or 0)
@@ -591,25 +601,25 @@ def format_leaderboard_html(board: dict, lang: str = 'ru') -> str:
         name = html_escape(str(entry.get('display_name') or default_name))
         raw_score = int(entry.get('score') or 0)
         score = f'{raw_score:,}' if is_en else f'{raw_score:,}'.replace(',', ' ')
-        class_name = class_map.get(entry.get('class_id', 'adventurer'), 'Adventurer' if is_en else 'Авангард')
+        mech = _leaderboard_mech_label(entry.get('class_id'), is_en=is_en)
         turn = int(entry.get('turn') or 1)
         win_mark = ' 👑' if entry.get('won') else ''
         if is_en:
             you_mark = ' <b>(you)</b>' if entry.get('is_me') else ''
-            lines.append(f'{medal} <b>{name}</b>{you_mark} — <b>{score}</b> pts · {class_name}, turn {turn}{win_mark}')
+            lines.append(f'{medal} <b>{name}</b>{you_mark} — <b>{score}</b> pts · {mech}, turn {turn}{win_mark}')
         else:
             you_mark = ' <b>(ты)</b>' if entry.get('is_me') else ''
-            lines.append(f'{medal} <b>{name}</b>{you_mark} — <b>{score}</b> очк. · {class_name}, ход {turn}{win_mark}')
+            lines.append(f'{medal} <b>{name}</b>{you_mark} — <b>{score}</b> очк. · {mech}, ход {turn}{win_mark}')
 
     if me and all(int(e.get('tg_id') or 0) != int(me.get('tg_id') or -1) for e in entries):
         raw_my = int(me.get('score') or 0)
         my_score = f'{raw_my:,}' if is_en else f'{raw_my:,}'.replace(',', ' ')
-        my_class = class_map.get(me.get('class_id', 'adventurer'), 'Adventurer' if is_en else 'Авангард')
+        my_mech = _leaderboard_mech_label(me.get('class_id'), is_en=is_en)
         lines.append('')
         if is_en:
-            lines.append(f"📍 Your rank: <b>#{me['rank']}</b> of {total} — <b>{my_score}</b> pts ({my_class})")
+            lines.append(f"📍 Your rank: <b>#{me['rank']}</b> of {total} — <b>{my_score}</b> pts ({my_mech})")
         else:
-            lines.append(f"📍 Твоё место: <b>#{me['rank']}</b> из {total} — <b>{my_score}</b> очк. ({my_class})")
+            lines.append(f"📍 Твоё место: <b>#{me['rank']}</b> из {total} — <b>{my_score}</b> очк. ({my_mech})")
 
     return '\n'.join(lines)
 

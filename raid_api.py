@@ -53,17 +53,19 @@ CATEGORY_META = (
 CATEGORY_LABELS = {cid: short for cid, short, _ in CATEGORY_META}
 CATEGORY_FULL_LABELS = {cid: full for cid, _, full in CATEGORY_META}
 
+# Telegram leaderboard mech names must match CLASSES in config_data.js.
+# The class ID identifies the mech, not the separately selectable pilot.
 CLASS_LABELS = {
-    'adventurer': 'Авангард',
-    'barbarian': 'Берсерк',
-    'mage': 'Арканист',
-    'ranger': 'Рейнджер',
-    'rogue': 'Диверсант',
+    'adventurer': 'Авантюрист',
+    'barbarian': 'Варвар',
+    'mage': 'Маг',
+    'ranger': 'Разведчик',
+    'rogue': 'Вор',
     'paladin': 'Паладин',
-    'priest': 'Хрономант',
-    'raider': 'Рейдер',
-    'warrior': 'Страж',
-    'assassin': 'Фантом',
+    'priest': 'Жрец',
+    'raider': 'Разбойник',
+    'warrior': 'Воин',
+    'assassin': 'Ассасин',
 }
 
 DEFAULT_CORS_ORIGINS = frozenset({
@@ -2371,7 +2373,8 @@ async def fetch_leaderboard_data(
             'display_name': (raid_leaderboard_rivals.pilot_name(uid)
                              or row.get('display_name') or f"Пилот #{uid or ''}"),
             'username': row.get('username') or '',
-            'class_id': row.get('class_id') or 'adventurer',
+            # Do not invent a mech for a legacy or malformed row with no ID.
+            'class_id': row.get('class_id'),
             'difficulty': _clamp_int(row.get('difficulty', cat if cat <= 3 else 1), 0, 3, 1),
             'score': score_val,
             'turn': turn_val,

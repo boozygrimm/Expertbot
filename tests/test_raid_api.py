@@ -3,6 +3,8 @@ import hashlib
 import hmac
 import json
 import os
+from pathlib import Path
+import re
 import time
 from types import SimpleNamespace
 import unittest
@@ -72,6 +74,82 @@ def make_fake_db():
 
 
 class RaidUnitTests(unittest.TestCase):
+    def test_telegram_mech_labels_match_both_game_catalogs(self):
+        # These catalogs live in JS, while the bot runs without the Mini App
+        # sources in its container. Check both copies whenever Python changes.
+        root = Path(__file__).resolve().parents[1]
+        ru_src = (root / 'miniapp_preview/src/config_data.js').read_text(encoding='utf-8')
+        ru_block = ru_src.split('export const CLASSES = [', 1)[1].split('\n];', 1)[0]
+        ru_names = dict(re.findall(
+            r"\{\s*id:\s*'([a-z_]+)'\s*,\s*native:\s*\d+\s*,\s*name:\s*'([^']+)'",
+            ru_block,
+        ))
+        en_src = (root / 'miniapp_preview/src/locale_en.js').read_text(encoding='utf-8')
+        en_block = en_src.split('  CLASSES: {', 1)[1].split('\n  RACE_INFO: {', 1)[0]
+        en_names = dict(re.findall(r"(?m)^    ([a-z_]+):\s*\{\s*name:\s*'([^']+)'", en_block))
+        self.assertEqual(set(ru_names), set(raid_api.VALID_CLASS_IDS))
+        self.assertEqual(raid_api.CLASS_LABELS, ru_names)
+        self.assertEqual(raid_public.CLASS_LABELS_EN, en_names)
+
+    def test_telegram_leaderboard_labels_all_mechs_and_not_pilots(self):
+        expected = {
+            'adventurer': ('Авантюрист', 'Adventurer'),
+            'barbarian': ('Варвар', 'Barbarian'),
+            'mage': ('Маг', 'Mage'),
+            'ranger': ('Разведчик', 'Ranger'),
+            'rogue': ('Вор', 'Rogue'),
+            'paladin': ('Паладин', 'Paladin'),
+            'priest': ('Жрец', 'Priest'),
+            'raider': ('Разбойник', 'Raider'),
+            'warrior': ('Воин', 'Warrior'),
+            'assassin': ('Ассасин', 'Assassin'),
+        }
+        self.assertEqual(set(expected), set(raid_api.VALID_CLASS_IDS))
+        for class_id, (ru_name, en_name) in expected.items():
+            with self.subTest(class_id=class_id):
+                board = {
+                    'category': 1, 'total_players': 11,
+                    'entries': [{
+                        'rank': 1, 'tg_id': 1, 'display_name': '<Pilot & Co>',
+                        'class_id': class_id, 'class_config': {'race': 'Elf'},
+                        'score': 1234, 'turn': 40, 'won': True,
+                    }],
+                    # The same mech may have a different independently chosen pilot.
+                    'me': {
+                        'rank': 11, 'tg_id': 2, 'class_id': class_id,
+                        'class_config': {'race': 'Changeling'}, 'score': 500,
+                    },
+                }
+                ru = raid_public.format_leaderboard_html(board, lang='ru')
+                en = raid_public.format_leaderboard_html(board, lang='en')
+                self.assertIn('<b>&lt;Pilot &amp; Co&gt;</b>', ru)
+                self.assertIn(f'<b>1 234</b> очк. · мех «{ru_name}», ход 40 👑', ru)
+                self.assertIn(f'<b>500</b> очк. (мех «{ru_name}»)', ru)
+                self.assertIn(f'<b>1,234</b> pts · mech {en_name}, turn 40 👑', en)
+                self.assertIn(f'<b>500</b> pts (mech {en_name})', en)
+                self.assertNotIn('Биохимик', ru)
+                self.assertNotIn('Тактик', ru)
+                self.assertNotIn('Biochemist', en)
+                self.assertNotIn('Tactician', en)
+
+    def test_telegram_leaderboard_does_not_guess_unknown_or_missing_mech(self):
+        invalid_ids = ({}, {'class_id': None}, {'class_id': ''},
+                       {'class_id': '<b>unknown</b>'}, {'class_id': []}, {'class_id': {}})
+        for class_fields in invalid_ids:
+            with self.subTest(class_fields=class_fields):
+                board = {
+                    'category': 1, 'total_players': 2,
+                    'entries': [{'rank': 1, 'tg_id': 1, 'score': 100, **class_fields}],
+                    'me': {'rank': 2, 'tg_id': 2, 'score': 50, **class_fields},
+                }
+                ru = raid_public.format_leaderboard_html(board, lang='ru')
+                en = raid_public.format_leaderboard_html(board, lang='en')
+                self.assertEqual(ru.count('мех неизвестен'), 2)
+                self.assertEqual(en.count('unknown mech'), 2)
+                self.assertNotIn('Авантюрист', ru)
+                self.assertNotIn('Adventurer', en)
+                self.assertNotIn('<b>unknown</b>', ru + en)
+
     def test_verify_init_data_valid_and_rejections(self):
         good = build_init_data(42, first_name='Алекс', last_name='Шторм', username='astorm')
         parsed = raid_api.verify_telegram_init_data(good, bot_token=TEST_BOT_TOKEN)
@@ -718,9 +796,19 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             fake_db,
             {'tg_id': 10, 'display_name': 'Чемпион', 'username': 'champ'},
             {
-                'history_id': 'c1', 'category': 1, 'class_id': 'paladin', 'difficulty': 1,
+                'history_id': 'c1', 'category': 1, 'class_id': 'mage', 'difficulty': 1,
+                'class_config': {'classId': 'mage', 'race': 'Elf'},
                 'score': 6400, 'turn': 300, 'kills': 130, 'xp': 1200, 'gold': 1100,
                 'upgrade': 900, 'won': True, 'skills': [], 'pretzel': None, 'finished_at': 1_700_000_000_000,
+            },
+        )
+        await raid_api.upsert_raid_run(
+            fake_db,
+            {'tg_id': 11, 'display_name': 'Новичок', 'username': ''},
+            {
+                'history_id': 'c2', 'category': 1, 'class_id': 'adventurer', 'difficulty': 1,
+                'score': 6200, 'turn': 200, 'kills': 100, 'xp': 1000, 'gold': 900,
+                'upgrade': 800, 'won': False, 'skills': [], 'pretzel': None, 'finished_at': 1_700_000_000_000,
             },
         )
         msg = SimpleNamespace(
@@ -733,7 +821,11 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
         out = msg.answer.await_args.args[0]
         self.assertIn('Чемпион', out)
         self.assertIn('6 400', out)
-        self.assertIn('Паладин', out)
+        self.assertIn('мех «Маг», ход 300', out)
+        self.assertIn('мех «Авантюрист», ход 200', out)
+        self.assertNotIn('Арканист', out)
+        self.assertNotIn('Авангард', out)
+        self.assertNotIn('Биохимик', out)  # class_config's race is a separate pilot
         self.assertIn('(ты)', out)
         markup = msg.answer.await_args.kwargs['reply_markup']
         self.assertEqual(len(markup.inline_keyboard), 3)
@@ -751,6 +843,54 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             await raid_public.cb_raid_top(cb)
         self.assertIn('Спринт', cb_msg.edit_text.await_args.args[0])
         self.assertTrue(cb.answer.await_count == 1)
+
+        # The inline top opened from /raid uses the same corrected labels.
+        cb.data = 'raid_top:L1'
+        with patch.object(raid_public, 'db', fake_db):
+            await raid_public.cb_raid_top(cb)
+        inline_out = cb_msg.edit_text.await_args.args[0]
+        self.assertIn('мех «Маг», ход 300', inline_out)
+        self.assertIn('мех «Авантюрист», ход 200', inline_out)
+        self.assertEqual(cb.answer.await_count, 2)
+
+    async def test_leaderboard_keeps_missing_mech_unknown_without_changing_runs(self):
+        fake_db = make_fake_db()
+        rows = [
+            {'tg_id': 1, 'history_id': 'one', 'display_name': 'A', 'category': 1,
+             'score': 900, 'turn': 22, 'created_at': 1, 'class_id': 'mage',
+             'class_config': {'classId': 'mage', 'race': 'Elf'}},
+            {'tg_id': 2, 'history_id': 'two', 'display_name': 'B', 'category': 1,
+             'score': 800, 'turn': 21, 'created_at': 2, 'class_id': 'mage',
+             'class_config': {'classId': 'mage', 'race': 'Changeling'}},
+            {'tg_id': 3, 'history_id': 'three', 'display_name': 'C', 'category': 1,
+             'score': 700, 'turn': 20, 'created_at': 3, 'class_id': 'future_mech'},
+            {'tg_id': 4, 'history_id': 'four', 'display_name': 'D', 'category': 1,
+             'score': 600, 'turn': 19, 'created_at': 4},
+        ]
+        await fake_db.raid_runs.insert_many(rows)
+        before = await fake_db.raid_runs.find().sort('tg_id', 1).to_list(length=10)
+        with patch.object(raid_api.raid_leaderboard_rivals, 'ensure_category_runs', AsyncMock(return_value=0)):
+            board = await raid_api.fetch_leaderboard_data(fake_db, 1, limit=1, tg_id=4, now_ms=100)
+            all_rows = await raid_api.fetch_leaderboard_data(fake_db, 1, limit=10, tg_id=4, now_ms=100)
+        after = await fake_db.raid_runs.find().sort('tg_id', 1).to_list(length=10)
+        self.assertEqual(before, after)
+        self.assertEqual([(r['tg_id'], r['score']) for r in all_rows['entries']],
+                         [(1, 900), (2, 800), (3, 700), (4, 600)])
+        self.assertEqual([r['class_id'] for r in all_rows['entries']],
+                         ['mage', 'mage', 'future_mech', None])
+        self.assertEqual([r['class_config']['race'] for r in all_rows['entries'][:2]],
+                         ['Elf', 'Changeling'])
+        self.assertIsNone(board['me']['class_id'])
+        self.assertEqual(board['me']['rank'], 4)
+        ru = raid_public.format_leaderboard_html(board, lang='ru')
+        en = raid_public.format_leaderboard_html(board, lang='en')
+        self.assertIn('мех «Маг», ход 22', ru)
+        self.assertIn('очк. (мех неизвестен)', ru)
+        self.assertIn('mech Mage, turn 22', en)
+        self.assertIn('pts (unknown mech)', en)
+        full_ru = raid_public.format_leaderboard_html(all_rows, lang='ru')
+        self.assertEqual(full_ru.count('мех «Маг»'), 2)
+        self.assertEqual(full_ru.count('мех неизвестен'), 2)
 
     async def test_raid_launch_language_toggle_and_persistence(self):
         fake_db = make_fake_db()
@@ -832,7 +972,7 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             await raid_public.cmd_raid_top(top_msg)
             top_out = top_msg.answer.await_args.args[0]
             self.assertIn('Global Leaderboard', top_out)
-            self.assertIn('Paladin', top_out)
+            self.assertIn('mech Paladin', top_out)
             self.assertIn('(you)', top_out)
             self.assertIn('6,400', top_out)
 
