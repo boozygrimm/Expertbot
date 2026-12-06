@@ -5493,10 +5493,11 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="118"[^]*?Круглый щит засиял по-новому/i);
+  assert.match(current, /data-release="120"[^]*?В звёздном контракте теперь понятна цель/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[120], /Star Contract goals are clearer/i);
   assert.match(LOCALE_EN.UPDATES[118], /round shield has a fresh look/i);
   assert.match(LOCALE_EN.UPDATES[117], /animations can return on their own/i);
   assert.match(LOCALE_EN.UPDATES[116], /each pilot now has a festive portrait/i);
@@ -5504,7 +5505,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="118"/);
+  assert.doesNotMatch(archive, /data-release="120"/);
+  assert.match(archive, /data-release="118"[^]*?Круглый щит засиял по-новому/i);
   assert.match(archive, /data-release="117"[^]*?проверит плавность в бою/i);
   assert.match(archive, /data-release="116"[^]*?лица остались прежними/i);
   assert.match(archive, /data-release="115"[^]*?без хода врагов/i);

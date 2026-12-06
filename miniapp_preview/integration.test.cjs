@@ -3018,11 +3018,14 @@ test('magitech update notice: first entry explains this release/history, never s
 
 test('magitech update notice: shows only unread releases since last seen release and suppresses already-read builds', async () => {
   let b = await openMagitech({ start: false, dismissUpdates: false });
-  const latest = Number(latestUpdateRelease(b));
+  const releases = [...new Set([...b.dom.window.document.querySelectorAll('#updates-modal li[data-release]')]
+    .map(n => Number(n.dataset.release)))].sort((a, z) => z - a);
+  const latest = releases[0], previouslySeen = releases[2];
   b.dom.window.close();
-  // Returning player who missed 2 releases sees exactly those 2 unread entries above the fold.
+  // Returning player who missed 2 releases sees exactly those 2 unread entries,
+  // even if a withdrawn release number leaves a gap in the sequence.
   b = await openMagitech({
-    saved: { [updatesKey]: '000000000000', [updatesReleaseKey]: String(latest - 2) },
+    saved: { [updatesKey]: '000000000000', [updatesReleaseKey]: String(previouslySeen) },
     start: false,
     dismissUpdates: false,
   });
@@ -3030,9 +3033,9 @@ test('magitech update notice: shows only unread releases since last seen release
     const doc = b.dom.window.document;
     assert.equal(updateLayer(b).hidden, false);
     const unread = [...doc.querySelectorAll('#updates-current li')].map(n => Number(n.dataset.release));
-    assert.deepEqual(unread, [latest, latest - 1]);
+    assert.deepEqual(unread, releases.slice(0, 2));
     assert.equal(doc.querySelector('#updates-history').open, false);
-    assert.ok([...doc.querySelectorAll('#updates-history li')].every(n => Number(n.dataset.release) <= latest - 2));
+    assert.ok([...doc.querySelectorAll('#updates-history li')].every(n => Number(n.dataset.release) <= previouslySeen));
     acknowledgeUpdate(b);
     assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), String(latest));
     assert.deepEqual(b.errors, []);
@@ -3049,20 +3052,34 @@ test('magitech update notice: shows only unread releases since last seen release
   } finally { b.dom.window.close(); }
 });
 
-test('magitech update notice: a withdrawn release stays absent without rolling back acknowledgement', async () => {
-  const b = await openMagitech({
+test('magitech update notice: a withdrawn release stays absent and the next release is still shown', async () => {
+  let b = await openMagitech({
     saved: { [updatesKey]: '000000000000', [updatesReleaseKey]: '119' },
     start: false, dismissUpdates: false,
   });
   try {
+    const doc = b.dom.window.document, latest = latestUpdateRelease(b);
+    assert.ok(Number(latest) > 119);
+    assert.equal(updateLayer(b).hidden, false, 'the new release is shown even if 119 was already seen');
+    assert.deepEqual([...doc.querySelectorAll('#updates-current li')].map(n => n.dataset.release), [latest]);
+    assert.equal(doc.querySelector('#updates-modal li[data-release="119"]'), null);
+    acknowledgeUpdate(b);
+    assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), latest);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+
+  b = await openMagitech({
+    saved: { [updatesKey]: '000000000000', [updatesReleaseKey]: '999999' },
+    start: false, dismissUpdates: false,
+  });
+  try {
     const doc = b.dom.window.document;
-    assert.equal(updateLayer(b).hidden, true, 'the withdrawn release does not reopen the notice');
+    assert.equal(updateLayer(b).hidden, true);
     doc.querySelector('#picker-updates').click();
-    assert.equal(updateLayer(b).hidden, false);
     assert.equal(doc.querySelector('#updates-current').hidden, true);
     assert.equal(doc.querySelector('#updates-modal li[data-release="119"]'), null);
     acknowledgeUpdate(b);
-    assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '119');
+    assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '999999', 'manual history never rolls a newer marker back');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
@@ -7124,6 +7141,12 @@ test('built raid monthly Advent: month comes from today, packs load lazily, past
     assert.equal(starContract.starChallenge, 'fast_double_boss');
     assert.ok(starContract.targetTurn < 50, 'a star day is a shorter sprint');
     assert.equal(b.raid.getDailyContract('2027-02-10').star, false);
+    assert.match(doc.querySelector('.ahc-rule').textContent, /до 50-го хода/);
+    doc.querySelector('.advent-cell[data-day="25"]').click();
+    assert.match(doc.querySelector('.ahc-rule').textContent, /до 30-го хода/, 'a star day from a monthly pack uses its own target');
+    b.raid.setLanguage('en');
+    assert.match(doc.querySelector('.ahc-rule').textContent, /Reach turn 30/);
+    b.raid.setLanguage('ru');
 
     // Archive navigation: back to January and December without touching today.
     doc.querySelector('#advent-month-prev').click();
@@ -7134,6 +7157,72 @@ test('built raid monthly Advent: month comes from today, packs load lazily, past
     assert.equal(doc.querySelector('#advent-month-prev').disabled, true, 'December is the first month kept');
     doc.querySelector('#advent-month-next').click();
     assert.equal(doc.querySelector('#advent-modal-title').textContent, 'Январский Адвент — Полюс');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+for (const lang of ['ru', 'en']) test(`magitech Advent gift guidance follows the selected contract in ${lang}`, async () => {
+  const b = await openMagitech({ start: false, setup(w) {
+    const RealDate = w.Date;
+    w.Date = class extends RealDate {
+      constructor(...args) { super(...(args.length ? args : ['2026-12-06T12:00:00Z'])); }
+      static now() { return RealDate.parse('2026-12-06T12:00:00Z'); }
+    };
+  } });
+  const doc = b.dom.window.document, r = b.raid;
+  try {
+    r.setLanguage(lang);
+    r.openAdventModal('contract', 5);
+    for (const [day, target] of [[5, 50], [6, 30]]) {
+      if (day === 6) doc.querySelector('.advent-cell[data-day="6"]').click();
+      const contract = r.getDailyContract(`2026-12-0${day}`);
+      assert.equal(contract.targetTurn, target);
+      const rule = doc.querySelector('.ahc-rule').textContent;
+      assert.match(rule, lang === 'ru' ? new RegExp(`до ${target}-го хода`) : new RegExp(`Reach turn ${target}`));
+      assert.match(rule, /100/, 'Sprint victory is at turn 100 even on a star day');
+
+      doc.querySelector('#advent-play-btn').click();
+      assert.equal(r.state.dailyContract.targetTurn, target);
+      const flash = doc.querySelector('#flash').textContent;
+      assert.match(flash, new RegExp(`${target}\\+`));
+      assert.match(flash, lang === 'ru' ? /Победи в Спринте за ★/ : /Win the Sprint for ★/);
+      if (day === 6) assert.doesNotMatch(flash, /50/, 'do not promise a star for turn 50');
+
+      r.state.turn = target - 2;
+      endBuiltRaid(r);
+      await until(() => r.state.pendingModal === 'gameover' && doc.querySelector('#modal.show .gdc-text'));
+      assert.equal(r.state.turn, target - 1);
+      const result = doc.querySelector('.gdc-text').textContent;
+      assert.match(result, lang === 'ru' ? new RegExp(`нужен ${target}-й ход`) : new RegExp(`need turn ${target}`));
+      doc.querySelector('.gdc-open-btn').click();
+      assert.equal(doc.querySelector('#advent-claim-btn'), null, 'one turn short cannot claim the gift');
+    }
+
+    // Exactly turn 30 opens the Day 6 gift, with no change to the rules.
+    doc.querySelector('#advent-play-btn').click();
+    r.state.turn = 29;
+    endBuiltRaid(r);
+    await until(() => r.state.pendingModal === 'gameover' && doc.querySelector('#modal.show .gdc-text'));
+    assert.equal(r.state.turn, 30);
+    assert.equal(r.readAdventState().events['2026-12'].days['6'].completed, true);
+    doc.querySelector('.gdc-open-btn').click();
+    assert.ok(doc.querySelector('#advent-claim-btn'));
+    doc.querySelector('#advent-claim-btn').click();
+    assert.ok(r.readCosmeticsState().unlocked.includes('title_snow_catcher'));
+
+    // The shorter gift target does not end Sprint or award its victory at 50.
+    const star = r.getDailyContract('2026-12-06');
+    r.newGame(star.seed, star);
+    r.state.board = Array.from({ length: 36 }, () => ({ type: 'sword' }));
+    r.state.turn = 49; r.state.poison = 0;
+    r.endEnemyTurn();
+    assert.equal(r.state.turn, 50);
+    assert.equal(r.state.won, false);
+    assert.equal(r.state.over, false);
+    r.state.turn = 99;
+    r.endEnemyTurn();
+    assert.equal(r.state.turn, 100);
+    assert.equal(r.state.won, true);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

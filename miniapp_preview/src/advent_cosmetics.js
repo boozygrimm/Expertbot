@@ -234,7 +234,7 @@ export const ADVENT_RU = Object.freeze({
   contractBadge: 'Спринт · 100 ходов · Общий сид',
   contractTodayTitle: 'Контракт дня · {date}',
   contractDayTitle: 'День {day} из 25 · {date}',
-  contractRule: 'Дойди до 50-го хода, чтобы открыть окошко Адвента. Победа на 100-м ходу даёт золотую звезду ★ и максимум очков в Дневном Топе!',
+  contractRule: 'Дойди до {target}-го хода, чтобы открыть окошко Адвента. Победа в Спринте на 100-м ходу даёт золотую звезду ★!',
   contractLoanTag: 'Мех выдан на контракт бесплатно',
   contractLaunchBtn: 'В бой (Спринт)',
   contractReplayBtn: 'Повторить за рекорд',
@@ -296,7 +296,7 @@ export const ADVENT_RU = Object.freeze({
   gameoverDailyTitle: 'Контракт дня ({date})',
   gameoverDailyDone: 'Окошко дня #{day} выполнено! Забери подарок в Адвенте.',
   gameoverDailyGold: 'Победа в Спринте! Золотая звезда ★ за День #{day} твоя!',
-  gameoverDailyNeedMore: 'До открытия окошка не хватило {left} ход. (нужен 50-й ход). Попробуй ещё раз — сид тот же!',
+  gameoverDailyNeedMore: 'До открытия окошка осталось ходов: {left} (нужен {target}-й ход). Попробуй ещё раз — сид тот же!',
   gameoverDailyOpenBtn: 'Открыть Адвент',
   gameoverDailyRank: 'Дневной Топ: #{rank} из {total}',
   ribbons: {
@@ -1378,6 +1378,10 @@ export function claimAdventDay(dayNum, monthId = null) {
   };
 }
 
+function dailyGiftTargetTurn(contract) {
+  return Math.max(1, Math.trunc(Number(contract?.targetTurn) || DAILY_SPRINT_TARGET_TURN));
+}
+
 export function onDailyRunFinished(runState) {
   const contract = runState?.dailyContract;
   if (!contract) return null;
@@ -1388,7 +1392,7 @@ export function onDailyRunFinished(runState) {
   const turn = Math.max(1, Math.trunc(Number(runState.turn) || 1));
   const kills = Math.max(0, Math.trunc(Number(runState.skullsKilled) || 0));
   const won = Boolean(runState.won);
-  const targetTurn = Math.max(1, Math.trunc(Number(contract.targetTurn) || DAILY_SPRINT_TARGET_TURN));
+  const targetTurn = dailyGiftTargetTurn(contract);
   const completed = Boolean(won || turn >= targetTurn);
 
   const adv = readAdventState();
@@ -1457,7 +1461,7 @@ export function buildGameoverDailyCard(dailyResult) {
     ? fmt(dict.gameoverDailyGold, { day: contract.dayNum })
     : completed && contract.dayNum
       ? fmt(dict.gameoverDailyDone, { day: contract.dayNum })
-      : fmt(dict.gameoverDailyNeedMore, { left: remainingTurns });
+      : fmt(dict.gameoverDailyNeedMore, { left: remainingTurns, target: dailyGiftTargetTurn(contract) });
 
   card.innerHTML = `
     <div class="gdc-head"><strong>❄️ ${escapeHtml(fmt(dict.gameoverDailyTitle, { date: contract.date }))}</strong><span class="gdc-rank" hidden></span></div>
@@ -1655,7 +1659,7 @@ function renderContractTab(body) {
       <span class="ahc-rew-ico">${dayCfg.icon}</span>
       <div>
         <strong>${escapeHtml(dayInfo?.title || '')}</strong>
-        ${dayRec?.claimed ? `<p class="ahc-lore-read">${escapeHtml(dayInfo?.note || '')}</p>` : `<p class="ahc-rule">${escapeHtml(dict.contractRule)}</p>`}
+        ${dayRec?.claimed ? `<p class="ahc-lore-read">${escapeHtml(dayInfo?.note || '')}</p>` : `<p class="ahc-rule">${escapeHtml(fmt(dict.contractRule, { target: dailyGiftTargetTurn(contract) }))}</p>`}
       </div>
     </div>
     ${bestLineHtml}
