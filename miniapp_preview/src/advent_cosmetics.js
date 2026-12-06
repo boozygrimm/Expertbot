@@ -1,15 +1,33 @@
 import { CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, RAID_REGIONS, classLevelOf, isClassUnlocked, levelUpClass, unlockClass } from './config_data.js';
-import { langLocale, tData, tx } from './i18n.js';
+import { isEn as isEnglish, langLocale, tData, tx } from './i18n.js';
 import { profileStorage } from './profile_visuals.js';
 import { S, el, syncClassAchievements } from './state_storage.js';
 import { runScore } from './board_combat.js';
 import { queueCapsuleReveal, setStoryEvent, maybeShowCapsuleReveal } from './story_lore.js';
 
 export const COSMETICS_STORAGE_KEY = 'raid:cosmetics:v1';
-export const ADVENT_STORAGE_KEY = 'raid:advent:v1';
+// v2 buckets progress per month (`events[YYYY-MM].days`) so a new month can
+// never overwrite the previous one. v1 is still read and migrated.
+export const ADVENT_STORAGE_KEY = 'raid:advent:v2';
+export const ADVENT_LEGACY_STORAGE_KEY = 'raid:advent:v1';
 export const ADVENT_TOTAL_DAYS = 25;
+export const MAX_ADVENT_EVENTS = 16;
+// The month that ships inside the build: December 2026, the winter the current
+// season started in. Everything else arrives as a pack.
+export const DECEMBER_MONTH_ID = '2026-12';
+// Built-in months. A month pack fetched from the CDN overrides these on the fly;
+// offline the app still runs on exactly this list.
+export const ADVENT_MONTHS = Object.freeze([
+  {
+    id: DECEMBER_MONTH_ID, month: DECEMBER_MONTH_ID, season: 'winter', label: 'Адвент',
+    from: '2026-12-01', to: '2026-12-31', pack: null, art: [],
+  },
+]);
 export const DAILY_SPRINT_TARGET_TURN = 50;
 export const DAILY_SPRINT_GOLD_TURN = 100;
+// ★ days: the same contract, compressed — you race the clock, not the record.
+export const STAR_DAY_TARGET_TURN = 30;
+export const STAR_DAY_GOLD_TURN = 50;
 
 export const COSMETIC_RIBBONS = Object.freeze({
   ribbon_frost: {
@@ -42,6 +60,17 @@ export const COSMETIC_RIBBONS = Object.freeze({
     colors: [[255, 242, 166], [126, 248, 255], [255, 152, 228], [255, 216, 98]],
     swatch: 'linear-gradient(90deg,#fff2a6,#7ef8ff,#ff98e4,#ffd862)',
   },
+  // Месячные паки 2027: только палитра, механика та же.
+  ribbon_blizzard_drift: { id: 'ribbon_blizzard_drift', colors: [[168,214,255],[124,168,236],[226,240,255],[92,132,198]], swatch: 'linear-gradient(90deg,#a8d6ff,#7ca8ec,#b0c6f0)' },
+  ribbon_magnetic_field: { id: 'ribbon_magnetic_field', colors: [[150,255,214],[96,200,255],[210,255,236],[78,150,220]], swatch: 'linear-gradient(90deg,#96ffd6,#60c8ff,#4e96dc)' },
+  ribbon_aurora_shard: { id: 'ribbon_aurora_shard', colors: [[140,255,206],[150,150,255],[206,255,232],[120,110,220]], swatch: 'linear-gradient(90deg,#8cffce,#9696ff,#786ede)' },
+  ribbon_diamond_dust: { id: 'ribbon_diamond_dust', colors: [[255,255,255],[196,228,255],[232,248,255],[168,206,245]], swatch: 'linear-gradient(90deg,#ffffff,#c4e4ff,#a8cef5)' },
+  ribbon_whiteout: { id: 'ribbon_whiteout', colors: [[255,255,255],[226,236,246],[246,250,255],[200,214,228]], swatch: 'linear-gradient(90deg,#ffffff,#e2ecf6,#c8d6e4)' },
+  ribbon_glacier_blue: { id: 'ribbon_glacier_blue', colors: [[140,224,255],[88,164,220],[214,246,255],[64,120,180]], swatch: 'linear-gradient(90deg,#8ce0ff,#58a4dc,#4078b4)' },
+  ribbon_permafrost: { id: 'ribbon_permafrost', colors: [[176,206,220],[120,160,180],[226,240,248],[96,132,150]], swatch: 'linear-gradient(90deg,#b0cedc,#78a0b4,#608496)' },
+  ribbon_facet_spark: { id: 'ribbon_facet_spark', colors: [[255,246,200],[160,220,255],[255,214,150],[120,190,255]], swatch: 'linear-gradient(90deg,#fff6c8,#a0dcff,#78beff)' },
+  ribbon_thin_ice: { id: 'ribbon_thin_ice', colors: [[214,244,255],[150,200,220],[240,252,255],[118,168,190]], swatch: 'linear-gradient(90deg,#d6f4ff,#96c8dc,#76a8be)' },
+  ribbon_meltwater: { id: 'ribbon_meltwater', colors: [[190,240,255],[120,200,220],[230,252,255],[96,170,196]], swatch: 'linear-gradient(90deg,#bef0ff,#78c8dc,#60aac4)' },
 });
 
 // Each frame previews the real painted artwork. `artVar` points at the CSS custom
@@ -65,6 +94,10 @@ export const COSMETIC_FRAMES = Object.freeze({
   frame_bronze_pine: { id: 'frame_bronze_pine', artVar: '--frame-art-bronze-pine', swatch: 'linear-gradient(135deg,#e0a958,#2d7d52)' },
   frame_polar_crystal: { id: 'frame_polar_crystal', artVar: '--frame-art-polar-crystal', swatch: 'linear-gradient(135deg,#9af5ff,#947bff)' },
   frame_solstice_crown: { id: 'frame_solstice_crown', artVar: '--frame-art-solstice-crown', swatch: 'linear-gradient(135deg,#ffe280,#ff6f8c)' },
+  // Monthly Advent frames: same painted nine-slice pipeline, one new id per month.
+  frame_polaris: { id: 'frame_polaris', artVar: '--frame-art-polaris', swatch: 'linear-gradient(135deg,#8fb6ff,#1b2a5e)' },
+  frame_ice_facet: { id: 'frame_ice_facet', artVar: '--frame-art-ice-facet', swatch: 'linear-gradient(135deg,#cdf0ff,#3f7fb5)' },
+  frame_aurora_veil: { id: 'frame_aurora_veil', artVar: '--frame-art-aurora-veil', swatch: 'linear-gradient(135deg,#6ff0c4,#8f6bff)' },
 });
 
 export const COSMETIC_BADGES = Object.freeze({
@@ -72,6 +105,12 @@ export const COSMETIC_BADGES = Object.freeze({
   badge_pine: { id: 'badge_pine', glyph: '🎄' },
   badge_bell: { id: 'badge_bell', glyph: '🔔' },
   badge_snap_star: { id: 'badge_snap_star', glyph: '⭐' },
+  badge_polar_flare: { id: 'badge_polar_flare', glyph: '🌌' },
+  badge_north_star: { id: 'badge_north_star', glyph: '✦' },
+  badge_blizzard_crown: { id: 'badge_blizzard_crown', glyph: '👑' },
+  badge_february_thaw: { id: 'badge_february_thaw', glyph: '🧊' },
+  badge_snow_line: { id: 'badge_snow_line', glyph: '❄️' },
+  badge_facet_crown: { id: 'badge_facet_crown', glyph: '👑' },
 });
 
 export const COSMETIC_TITLES = Object.freeze([
@@ -81,6 +120,18 @@ export const COSMETIC_TITLES = Object.freeze([
   'title_polar_tactician',
   'title_december_vet',
   'title_snap_lord',
+  // Месячные паки 2027.
+  'title_polar_light',
+  'title_deep_frost_scout',
+  'title_ice_navigator',
+  'title_snowbound',
+  'title_expedition_prime',
+  'title_facet_cutter',
+  'title_ice_cutter',
+  'title_between_seasons',
+  'title_last_winter_watch',
+  'title_spring_ahead',
+  'title_edge_of_winter',
 ]);
 
 // Event-ready live finger/cursor trails drawn on #board-fx-canvas while chaining tiles.
@@ -127,6 +178,11 @@ export const COSMETIC_TRAILS = Object.freeze({
     colors: [[255, 96, 132], [255, 216, 86], [82, 244, 172], [110, 196, 255]],
     swatch: 'linear-gradient(90deg,#ff5e84,#ffd856,#52f4ac,#6ec4ff)',
   },
+  // Месячные паки 2027: те же стили частиц, новая палитра.
+  trail_ice_cyclone: { id: 'trail_ice_cyclone', glyph: '☄️', particleStyle: 'frost', colors: [[188,232,255],[120,180,255],[236,250,255],[150,206,255]], swatch: 'linear-gradient(90deg,#bce8ff,#78b4ff,#96ceff)' },
+  trail_steam_plume: { id: 'trail_steam_plume', glyph: '☁️', particleStyle: 'frost', colors: [[236,244,250],[180,200,214],[255,255,255],[150,176,196]], swatch: 'linear-gradient(90deg,#ecf4fa,#b4c8d6,#96b0c4)' },
+  trail_crystal_shards: { id: 'trail_crystal_shards', glyph: '✧', particleStyle: 'stardust', colors: [[210,246,255],[130,206,255],[255,255,255],[170,160,255]], swatch: 'linear-gradient(90deg,#d2f6ff,#82ceff,#aaa0ff)' },
+  trail_facet_light: { id: 'trail_facet_light', glyph: '💎', particleStyle: 'stardust', colors: [[255,250,220],[150,220,255],[255,200,255],[120,190,255]], swatch: 'linear-gradient(90deg,#fffadc,#96dcff,#78beff)' },
 });
 
 // 25-day Winter Advent reward schedule (all cosmetic IDs are permanent once claimed).
@@ -161,6 +217,14 @@ export const ADVENT_DAYS_CONFIG = Object.freeze([
 export const ADVENT_RU = Object.freeze({
   modalTitle: 'Зимний Адвент и Контракт дня',
   adventKicker: '❄️ ДЕКАБРЬ · DAILY RAID',
+  starDayTitle: 'Звёздный день',
+  monthPrev: 'Прошлый месяц',
+  monthNext: 'Следующий месяц',
+  starDayChallenges: {
+    fast_boss: 'быстрый босс',
+    double_boss: 'двойной босс',
+    fast_double_boss: 'быстрый двойной',
+  },
   wardrobeKicker: 'АНГАР · КОСМЕТИКА',
   closeAdvent: 'Закрыть Адвент',
   closeWardrobe: 'Закрыть Облик',
@@ -228,7 +292,7 @@ export const ADVENT_RU = Object.freeze({
   rewardPopupOk: 'Отлично!',
   trophyUnlockMsg: 'Стазис-капсула вскрыта! Открыт мех «{name}»!',
   trophyLevelMsg: 'Стазис-капсула усилила мех «{name}» до ур. {lv}!',
-  trophyMaxedMsg: 'Все мехи уже на 10 уровне! Дед салютует ветерану — почётная отметка «Полный ангар» твоя.',
+  trophyMaxedMsg: 'Все мехи уже на 10 уровне! Станция салютует ветерану — почётная отметка «Полный ангар» твоя.',
   gameoverDailyTitle: 'Контракт дня ({date})',
   gameoverDailyDone: 'Окошко дня #{day} выполнено! Забери подарок в Адвенте.',
   gameoverDailyGold: 'Победа в Спринте! Золотая звезда ★ за День #{day} твоя!',
@@ -248,6 +312,41 @@ export const ADVENT_RU = Object.freeze({
     frame_bronze_pine: 'Ёлочная бронза',
     frame_polar_crystal: 'Полярный кристалл',
     frame_solstice_crown: 'Корона Солнцестояния',
+    frame_polaris: 'Полярис',
+    frame_ice_facet: 'Ледяная грань',
+    frame_aurora_veil: 'Занавес авроры',
+    // Месячные паки: названия живут здесь, чтобы гардероб не показывал id.
+    ribbon_blizzard_drift: 'Метель',
+    ribbon_magnetic_field: 'Магнитное поле',
+    ribbon_aurora_shard: 'Осколок авроры',
+    ribbon_diamond_dust: 'Алмазная пыль',
+    ribbon_whiteout: 'Белая мгла',
+    ribbon_glacier_blue: 'Ледниковая синь',
+    ribbon_permafrost: 'Вечная мерзлота',
+    ribbon_facet_spark: 'Искра грани',
+    ribbon_thin_ice: 'Тонкий лёд',
+    ribbon_meltwater: 'Талая вода',
+    trail_ice_cyclone: 'Ледяной циклон',
+    trail_steam_plume: 'Пар над полыньёй',
+    trail_crystal_shards: 'Кристаллическая шрапнель',
+    trail_facet_light: 'Свет грани',
+    badge_polar_flare: 'Полярная вспышка',
+    badge_north_star: 'Полярная звезда',
+    badge_blizzard_crown: 'Корона метели',
+    badge_february_thaw: 'Февральская оттепель',
+    badge_snow_line: 'Снеговая линия',
+    badge_facet_crown: 'Корона граней',
+    title_polar_light: 'Полярное сияние',
+    title_deep_frost_scout: 'Разведчик глубин',
+    title_ice_navigator: 'Ледовый штурман',
+    title_snowbound: 'Скованный снегом',
+    title_expedition_prime: 'Первый в походе',
+    title_facet_cutter: 'Огранщик',
+    title_ice_cutter: 'Ледоруб',
+    title_between_seasons: 'Межсезонье',
+    title_last_winter_watch: 'Последняя вахта зимы',
+    title_spring_ahead: 'Весна впереди',
+    title_edge_of_winter: 'Кромка зимы',
   },
   badges: {
     badge_snowflake: 'Снежинка',
@@ -332,6 +431,7 @@ const HOOKS = {
   hasWinterMusicTrack: null,
   hasNewYearMusicTrack: null,
   onMusicThemeChanged: null,
+  ensureMonthPack: null,
 };
 
 export function registerAdventHooks(hooks) {
@@ -381,25 +481,152 @@ export function getAdventYear(nowDate = new Date()) {
   return nowDate.getUTCFullYear();
 }
 
-export function getAdventDayDateStr(dayNum, year = getAdventYear()) {
-  const d = Math.max(1, Math.min(ADVENT_TOTAL_DAYS, Math.trunc(Number(dayNum) || 1)));
-  return `${year}-12-${String(d).padStart(2, '0')}`;
-}
+// --- Months ---------------------------------------------------------------
+// A month is a window of days, not "December". Everything below derives from
+// the window, so a new month is a config entry (or a fetched pack), not a code
+// change.
+let ADVENT_MONTHS_EXTRA = [];
 
-export function getMaxUnlockableAdventDay(nowDate = new Date()) {
-  const month = nowDate.getUTCMonth() + 1;
-  if (month === 12) {
-    return Math.max(1, Math.min(ADVENT_TOTAL_DAYS, nowDate.getUTCDate()));
+export function getAdventMonths() {
+  const byId = new Map();
+  // Built-in months carry the compiled-in schedule, so offline behaviour is the
+  // same code path as a fetched pack.
+  for (const m of ADVENT_MONTHS) {
+    byId.set(m.id, {
+      ...m,
+      rewards: m.rewards || (m.id === DECEMBER_MONTH_ID ? ADVENT_DAYS_CONFIG : []),
+      strings: m.strings || null,
+    });
   }
-  // Outside December (e.g., January catch-up or winter archive): all 25 days playable.
-  return ADVENT_TOTAL_DAYS;
+  // A pack may override a built-in month (it carries fresher text and rewards).
+  for (const m of ADVENT_MONTHS_EXTRA) byId.set(m.id, m);
+  return [...byId.values()].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
 }
 
+export function setAdventMonthPacks(packs) {
+  ADVENT_MONTHS_EXTRA = Array.isArray(packs)
+    ? packs.filter(m => m && typeof m.id === 'string' && /^\d{4}-\d{2}$/.test(m.id)
+      && /^\d{4}-\d{2}-\d{2}$/.test(String(m.from)) && /^\d{4}-\d{2}-\d{2}$/.test(String(m.to)))
+      .slice(0, MAX_ADVENT_EVENTS)
+    : [];
+  // The month the calendar is showing may have been replaced by a pack (or by
+  // its absence after a failed fetch), so the selection is re-resolved.
+  return getAdventMonths();
+}
+
+// Has this month arrived as content, or is it still only a manifest promise?
+export function isAdventMonthLoaded(monthId, month = null) {
+  const m = month || getAdventMonthById(monthId);
+  return Boolean(m && Array.isArray(m.rewards) && m.rewards.length === ADVENT_TOTAL_DAYS);
+}
+
+// The month whose window contains the date. Falls back to the most recent one
+// that already started, so a catch-up week and a late reader still see something
+// rather than an empty calendar.
+export function getAdventMonthFor(dateStr = getTodayUtcDateStr()) {
+  const months = getAdventMonths();
+  const active = months.find(m => dateStr >= m.from && dateStr <= m.to);
+  if (active) return active;
+  const past = months.filter(m => m.to < dateStr);
+  if (past.length) return past[past.length - 1];
+  return months[0] || ADVENT_MONTHS[0];
+}
+
+export function getAdventMonthById(id) {
+  return getAdventMonths().find(m => m.id === id) || null;
+}
+
+// The month the UI works with. Selection order: an explicit id, then the window
+// that contains today, then the newest month that already started.
+let ADVENT_ACTIVE_MONTH_ID = '';
+export function setAdventActiveMonth(id) {
+  ADVENT_ACTIVE_MONTH_ID = typeof id === 'string' && /^\d{4}-\d{2}$/.test(id) ? id : '';
+  ADVENT_SELECTED_DAY = 0;
+  return getAdventMonth();
+}
+export function getAdventMonth() {
+  return (ADVENT_ACTIVE_MONTH_ID && getAdventMonthById(ADVENT_ACTIVE_MONTH_ID)) || getAdventMonthFor();
+}
+
+// Rewards of a month: a fetched pack wins, else the built-in December schedule.
+export function getAdventDays(month = null) {
+  const m = month || getAdventMonth();
+  return Array.isArray(m?.rewards) && m.rewards.length ? m.rewards : ADVENT_DAYS_CONFIG;
+}
+
+export function getAdventDayConfig(dayNum, month = null) {
+  const d = Math.trunc(Number(dayNum) || 0);
+  const raw = getAdventDays(month).find(item => item.day === d) || null;
+  if (!raw) return null;
+  // Pack rewards carry `kind` + `id`; the calendar and the claim path expect
+  // `unlocks`. Keep one shape so the rest of the file does not care where a
+  // month came from.
+  if (Array.isArray(raw.unlocks)) return raw;
+  const unlocks = raw.kind === 'trophy' || raw.kind === 'lore' ? [] : (raw.id ? [raw.id] : []);
+  return { ...raw, unlocks };
+}
+
+// Strings of a month: pack text (ru/en) with the built-in dictionary as a fallback.
+export function getAdventMonthStrings(month = null, lang = null) {
+  const m = month || getAdventMonth();
+  const code = lang || (isEnglish() ? 'en' : 'ru');
+  const packStrings = m?.strings?.[code];
+  const base = adventDict();
+  if (!packStrings) return { ...base, __monthLabel: m?.label || '' };
+  return {
+    ...base,
+    modalTitle: packStrings.modalTitle || base.modalTitle,
+    adventKicker: packStrings.kicker || base.adventKicker,
+    days: { ...packStrings.days },
+    rewards: { ...packStrings.rewards },
+    __monthLabel: packStrings.label || m?.label || '',
+  };
+}
+
+function _monthFromDateStr(dateStr) {
+  const m = /^(\d{4})-(\d{2})/.exec(String(dateStr || ''));
+  return m ? `${m[1]}-${m[2]}` : '';
+}
+
+function _addDays(dateStr, days) {
+  const [y, mo, d] = String(dateStr).split('-').map(Number);
+  const t = Date.UTC(y, mo - 1, d) + days * 86_400_000;
+  return getTodayUtcDateStr(new Date(t));
+}
+
+export function getAdventDayDateStr(dayNum, monthOrYear = null) {
+  const d = Math.max(1, Math.min(ADVENT_TOTAL_DAYS, Math.trunc(Number(dayNum) || 1)));
+  // Back-compat: a bare year used to mean "December of that year".
+  if (typeof monthOrYear === 'number') return `${monthOrYear}-12-${String(d).padStart(2, '0')}`;
+  const month = typeof monthOrYear === 'string' && /^\d{4}-\d{2}$/.test(monthOrYear)
+    ? getAdventMonthById(monthOrYear)
+    : (monthOrYear && monthOrYear.from ? monthOrYear : null);
+  if (month) return _addDays(month.from, d - 1);
+  return _addDays(getAdventMonthFor().from, d - 1);
+}
+
+// Which day of the calendar is unlockable right now: the day number inside the
+// visible window, capped by today. After the window it stays at 25 so the
+// catch-up week can still open days; before it, nothing opens.
+export function getMaxUnlockableAdventDay(nowDate = new Date(), month = null) {
+  const today = getTodayUtcDateStr(nowDate);
+  const m = month || getAdventMonthFor(today);
+  if (!m) return 0;
+  if (today < m.from) return 0;
+  if (today > m.to) return ADVENT_TOTAL_DAYS;
+  const [y, mo, d] = m.from.split('-').map(Number);
+  const [ty, tmo, td] = today.split('-').map(Number);
+  const offset = Math.round((Date.UTC(ty, tmo - 1, td) - Date.UTC(y, mo - 1, d)) / 86_400_000);
+  return Math.max(1, Math.min(ADVENT_TOTAL_DAYS, offset + 1));
+}
+
+// Day number of today's contract, or null when today is outside the window
+// (a catch-up day after the month, or before it starts).
 export function getTodayAdventDayNum(nowDate = new Date()) {
-  const month = nowDate.getUTCMonth() + 1;
-  const dom = nowDate.getUTCDate();
-  if (month === 12 && dom >= 1 && dom <= ADVENT_TOTAL_DAYS) return dom;
-  return null;
+  // Only the 25 window days are contract days. The rest of a month (28..31)
+  // belongs to the catch-up week: the calendar stays open, but today has no
+  // numbered window of its own.
+  return dayNumForDate(getTodayUtcDateStr(nowDate));
 }
 
 export function hashDateSeed(dateStr) {
@@ -410,6 +637,38 @@ export function hashDateSeed(dateStr) {
     h = Math.imul(h, 16777619) >>> 0;
   }
   return (h === 0 ? 133791 : h) >>> 0;
+}
+
+// Day number of a calendar date inside its month window, or null if the date
+// falls outside any calendar month.
+function dayNumForDate(dateStr) {
+  const month = getAdventMonthFor(dateStr);
+  if (!month) return null;
+  if (dateStr < month.from || dateStr > month.to) return null;
+  const [y, mo, d] = month.from.split('-').map(Number);
+  const [ty, tmo, td] = dateStr.split('-').map(Number);
+  const offset = Math.round((Date.UTC(ty, tmo - 1, td) - Date.UTC(y, mo - 1, d)) / 86_400_000);
+  return offset >= 0 && offset < ADVENT_TOTAL_DAYS ? offset + 1 : null;
+}
+
+// Star days come from the month pack (`starDays: [..]`); the built-in December
+// keeps the agreed triple: fast boss, double boss, fast double boss.
+const DEFAULT_STAR_DAYS = Object.freeze([6, 13, 20]);
+export function getAdventStarInfo(dayNum, month = null) {
+  const m = month || getAdventMonth();
+  const raw = Array.isArray(m?.starDays) ? m.starDays : null;
+  if (!raw || !raw.length) {
+    return DEFAULT_STAR_DAYS.includes(Math.trunc(Number(dayNum) || 0)) ? { stars: 1, challenge: 'fast_boss' } : null;
+  }
+  // Packs carry [{ day, challenge, stars }]; plain day numbers also work.
+  const hit = raw.find(item => (typeof item === 'number' ? item : item?.day) === Math.trunc(Number(dayNum) || 0));
+  if (!hit) return null;
+  if (typeof hit === 'number') return { stars: 1, challenge: 'fast_boss' };
+  return { stars: Math.max(1, Math.min(3, Math.trunc(Number(hit.stars) || 1))), challenge: String(hit.challenge || 'fast_boss') };
+}
+
+export function isAdventStarDay(dayNum, month = null) {
+  return Boolean(getAdventStarInfo(dayNum, month));
 }
 
 export function getDailyContract(dateStr = getTodayUtcDateStr(), dayNumOverride = null) {
@@ -425,7 +684,11 @@ export function getDailyContract(dateStr = getTodayUtcDateStr(), dayNumOverride 
   const todayStr = getTodayUtcDateStr();
   const derivedDay = dayNumOverride != null
     ? Math.max(1, Math.min(ADVENT_TOTAL_DAYS, Number(dayNumOverride)))
-    : (mo === 12 && da >= 1 && da <= ADVENT_TOTAL_DAYS ? da : null);
+    : dayNumForDate(cleanDate);
+  // ★ days are the fast ones: a shorter sprint with twice the bosses. The pack
+  // of the month decides which calendar days are starred.
+  const starInfo = derivedDay ? getAdventStarInfo(derivedDay, getAdventMonthFor(cleanDate)) : null;
+  const star = Boolean(starInfo);
   return {
     date: cleanDate,
     dayNum: derivedDay,
@@ -434,8 +697,10 @@ export function getDailyContract(dateStr = getTodayUtcDateStr(), dayNumOverride 
     region,
     mode: 'sprint',
     difficulty: 1,
-    targetTurn: DAILY_SPRINT_TARGET_TURN,
-    goldTurn: DAILY_SPRINT_GOLD_TURN,
+    targetTurn: star ? STAR_DAY_TARGET_TURN : DAILY_SPRINT_TARGET_TURN,
+    goldTurn: star ? STAR_DAY_GOLD_TURN : DAILY_SPRINT_GOLD_TURN,
+    star,
+    starChallenge: star ? starInfo.challenge : '',
     isToday: cleanDate === todayStr,
   };
 }
@@ -462,7 +727,7 @@ function defaultCosmeticsState() {
 
 function defaultAdventState() {
   return {
-    days: {},
+    events: {},
     dailyBest: {},
   };
 }
@@ -507,13 +772,13 @@ export function sanitizeCosmeticsState(raw) {
   return { unlocked, equipped };
 }
 
-export function sanitizeAdventState(raw) {
-  const src = raw && typeof raw === 'object' ? raw : {};
+// One month bucket: the 25 day records of a single calendar month.
+function sanitizeMonthDays(rawDays) {
   const days = {};
-  const rawDays = src.days && typeof src.days === 'object' ? src.days : {};
+  const src = rawDays && typeof rawDays === 'object' ? rawDays : {};
   for (let d = 1; d <= ADVENT_TOTAL_DAYS; d++) {
     const k = String(d);
-    const e = rawDays[k];
+    const e = src[k];
     if (!e || typeof e !== 'object') continue;
     const bestScore = Math.max(0, Math.min(250_000, Math.trunc(Number(e.bestScore) || 0)));
     const bestTurn = Math.max(0, Math.min(500, Math.trunc(Number(e.bestTurn) || 0)));
@@ -526,6 +791,27 @@ export function sanitizeAdventState(raw) {
       days[k] = { bestScore, bestTurn, won, completed, claimed, claimedAt, trophyClaimed };
     }
   }
+  return days;
+}
+
+export function sanitizeAdventState(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const events = {};
+  const rawEvents = src.events && typeof src.events === 'object' ? src.events : null;
+  if (rawEvents) {
+    for (const key of Object.keys(rawEvents).slice(0, MAX_ADVENT_EVENTS)) {
+      if (!/^\d{4}-\d{2}$/.test(key)) continue;
+      const bucket = rawEvents[key];
+      if (!bucket || typeof bucket !== 'object') continue;
+      events[key] = { days: sanitizeMonthDays(bucket.days) };
+    }
+  } else if (src.days && typeof src.days === 'object') {
+    // Legacy flat state belonged to the month its seeds came from: December.
+    const seedMonths = Object.keys(src.dailyBest && typeof src.dailyBest === 'object' ? src.dailyBest : {}).sort();
+    const legacyId = _monthFromDateStr(seedMonths[seedMonths.length - 1]) || DECEMBER_MONTH_ID;
+    const days = sanitizeMonthDays(src.days);
+    if (Object.keys(days).length) events[legacyId] = { days };
+  }
   const dailyBest = {};
   const rawBest = src.dailyBest && typeof src.dailyBest === 'object' ? src.dailyBest : {};
   for (const [dateKey, val] of Object.entries(rawBest).slice(0, 45)) {
@@ -536,7 +822,28 @@ export function sanitizeAdventState(raw) {
       won: Boolean(val.won),
     };
   }
-  return { days, dailyBest };
+  return { events, dailyBest };
+}
+
+// ---- Per-month accessors -------------------------------------------------
+export function getAdventMonthState(monthId, state = null) {
+  const st = state || readAdventState();
+  return { days: st.events?.[monthId]?.days || {} };
+}
+
+function ensureMonthBucket(st, monthId) {
+  if (!st.events) st.events = {};
+  if (!st.events[monthId]) st.events[monthId] = { days: {} };
+  return st.events[monthId];
+}
+
+// Keep the newest months only: 16 buckets is four years of one-a-month.
+function pruneMonthBuckets(st) {
+  const ids = Object.keys(st.events || {});
+  if (ids.length <= MAX_ADVENT_EVENTS) return st;
+  ids.sort();
+  for (const id of ids.slice(0, ids.length - MAX_ADVENT_EVENTS)) delete st.events[id];
+  return st;
 }
 
 const SNOW_FRAME_MS = 33;
@@ -604,15 +911,24 @@ export function writeCosmeticsState(state, { sync = true } = {}) {
 export function readAdventState() {
   try {
     const raw = profileStorage.getItem(ADVENT_STORAGE_KEY);
-    return raw ? sanitizeAdventState(JSON.parse(raw)) : defaultAdventState();
+    if (raw) return sanitizeAdventState(JSON.parse(raw));
+    // First run on v2: fold the December v1 progress into its month bucket.
+    const legacy = profileStorage.getItem(ADVENT_LEGACY_STORAGE_KEY);
+    if (legacy) {
+      const migrated = sanitizeAdventState(JSON.parse(legacy));
+      try { profileStorage.setItem(ADVENT_STORAGE_KEY, JSON.stringify(migrated)); } catch (e) {}
+      return migrated;
+    }
+    return defaultAdventState();
   } catch (e) {
     return defaultAdventState();
   }
 }
 
 export function writeAdventState(state, { sync = true } = {}) {
-  const clean = sanitizeAdventState(state);
+  const clean = pruneMonthBuckets(sanitizeAdventState(state));
   try { profileStorage.setItem(ADVENT_STORAGE_KEY, JSON.stringify(clean)); } catch (e) {}
+  try { profileStorage.removeItem(ADVENT_LEGACY_STORAGE_KEY); } catch (e) {}
   updateAdventGarageBadge();
   if (sync) HOOKS.syncCloud?.();
   return clean;
@@ -632,6 +948,18 @@ export function mergeCloudCosmeticsAndAdvent(remoteCosmetics, remoteAdvent) {
         changed = true;
       }
     }
+    // Per-surface frames travel in their own slot: the loop above only fills an
+    // empty slot and would otherwise leave a second device's per-surface pick
+    // on the server unused. A surface the pilot never chose is still adopted,
+    // the same way the single legacy slot is; an explicit local choice wins.
+    mergedEq.frames = mergedEq.frames || defaultCosmeticsState().equipped.frames;
+    for (const surface of FRAME_SURFACES) {
+      const localRec = mergedEq.frames[surface.id] || { id: '', on: true };
+      const remoteRec = remote.equipped.frames?.[surface.id];
+      if (localRec.id || !remoteRec || !remoteRec.id) continue;
+      mergedEq.frames[surface.id] = { id: remoteRec.id, on: remoteRec.on !== false };
+      changed = true;
+    }
     if (!mergedEq.snow && remote.equipped.snow && mergedUnlocked.includes('snow_garage')) {
       mergedEq.snow = true;
       changed = true;
@@ -642,24 +970,30 @@ export function mergeCloudCosmeticsAndAdvent(remoteCosmetics, remoteAdvent) {
     const local = readAdventState();
     const remote = sanitizeAdventState(remoteAdvent);
     let advChanged = false;
-    const days = { ...local.days };
-    for (let d = 1; d <= ADVENT_TOTAL_DAYS; d++) {
-      const k = String(d);
-      const r = remote.days[k];
-      if (!r) continue;
-      const l = days[k] || { bestScore: 0, bestTurn: 0, won: false, completed: false, claimed: false, claimedAt: 0, trophyClaimed: false };
-      const next = {
-        bestScore: Math.max(l.bestScore, r.bestScore),
-        bestTurn: Math.max(l.bestTurn, r.bestTurn),
-        won: Boolean(l.won || r.won),
-        completed: Boolean(l.completed || r.completed || l.won || r.won),
-        claimed: Boolean(l.claimed || r.claimed),
-        claimedAt: l.claimedAt && r.claimedAt ? Math.min(l.claimedAt, r.claimedAt) : (l.claimedAt || r.claimedAt || 0),
-        trophyClaimed: Boolean(l.trophyClaimed || r.trophyClaimed),
-      };
-      if (JSON.stringify(next) !== JSON.stringify(l)) {
-        days[k] = next;
-        advChanged = true;
+    // Merge bucket by bucket: a month present on one device must not be lost.
+    const events = JSON.parse(JSON.stringify(local.events || {}));
+    for (const [monthId, remoteBucket] of Object.entries(remote.events || {})) {
+      if (!/^\d{4}-\d{2}$/.test(monthId)) continue;
+      if (!events[monthId]) events[monthId] = { days: {} };
+      const days = events[monthId].days || (events[monthId].days = {});
+      for (let d = 1; d <= ADVENT_TOTAL_DAYS; d++) {
+        const k = String(d);
+        const r = remoteBucket.days?.[k];
+        if (!r) continue;
+        const l = days[k] || { bestScore: 0, bestTurn: 0, won: false, completed: false, claimed: false, claimedAt: 0, trophyClaimed: false };
+        const next = {
+          bestScore: Math.max(l.bestScore, r.bestScore),
+          bestTurn: Math.max(l.bestTurn, r.bestTurn),
+          won: Boolean(l.won || r.won),
+          completed: Boolean(l.completed || r.completed || l.won || r.won),
+          claimed: Boolean(l.claimed || r.claimed),
+          claimedAt: l.claimedAt && r.claimedAt ? Math.min(l.claimedAt, r.claimedAt) : (l.claimedAt || r.claimedAt || 0),
+          trophyClaimed: Boolean(l.trophyClaimed || r.trophyClaimed),
+        };
+        if (JSON.stringify(next) !== JSON.stringify(l)) {
+          days[k] = next;
+          advChanged = true;
+        }
       }
     }
     const dailyBest = { ...local.dailyBest };
@@ -675,7 +1009,7 @@ export function mergeCloudCosmeticsAndAdvent(remoteCosmetics, remoteAdvent) {
       }
     }
     if (advChanged) {
-      writeAdventState({ days, dailyBest }, { sync: false });
+      writeAdventState({ events, dailyBest }, { sync: false });
       changed = true;
     }
   }
@@ -721,7 +1055,7 @@ export function getCosmeticBadgeGlyph(badgeId) {
 
 export function getCosmeticTitleLabel(titleId) {
   if (!titleId || !COSMETIC_TITLES.includes(titleId)) return '';
-  const dict = adventDict();
+  const dict = getAdventMonthStrings();
   return dict?.titles?.[titleId] || ADVENT_RU.titles[titleId] || '';
 }
 
@@ -968,23 +1302,48 @@ function grantAdventTrophyReward() {
   return dict.trophyMaxedMsg;
 }
 
-export function claimAdventDay(dayNum) {
+// Put a season souvenir on. Frames go to every surface that is switched on;
+// ribbons, badges and titles replace whatever is worn, because one keepsake is
+// the point — not a wardrobe of them.
+function wearSeasonSouvenir(cos, cid) {
+  if (!cid) return;
+  if (!COSMETIC_FRAMES[cid] && !COSMETIC_RIBBONS[cid] && !COSMETIC_BADGES[cid] && !COSMETIC_TITLES.includes(cid)) return;
+  if (COSMETIC_FRAMES[cid]) {
+    for (const surface of FRAME_SURFACES) {
+      if (cos.equipped.frames[surface.id].on) cos.equipped.frames[surface.id].id = cid;
+    }
+    cos.equipped.frame = cid;
+    return;
+  }
+  if (COSMETIC_RIBBONS[cid]) cos.equipped.ribbon = cid;
+  if (COSMETIC_BADGES[cid]) cos.equipped.badge = cid;
+  if (COSMETIC_TITLES.includes(cid)) cos.equipped.title = cid;
+}
+
+export function claimAdventDay(dayNum, monthId = null) {
   const d = Math.trunc(Number(dayNum) || 0);
-  const cfg = ADVENT_DAYS_CONFIG.find(item => item.day === d);
+  const month = monthId ? getAdventMonthById(monthId) : getAdventMonth();
+  const cfg = getAdventDayConfig(d, month);
   if (!cfg) return { ok: false, reason: 'invalid_day' };
   const adv = readAdventState();
-  const rec = adv.days[String(d)];
+  const bucket = ensureMonthBucket(adv, month.id);
+  const rec = bucket.days[String(d)];
   if (!rec || !rec.completed) return { ok: false, reason: 'not_completed' };
   if (rec.claimed) return { ok: false, reason: 'already_claimed', cfg };
 
   const cos = readCosmeticsState();
-  const newlyUnlocked = [];
+  let newlyUnlocked = [];
   for (const cid of cfg.unlocks) {
     if (!cos.unlocked.includes(cid)) {
       cos.unlocked.push(cid);
       newlyUnlocked.push(cid);
     }
   }
+  // A day that hands out items, all of which the pilot already owns, becomes a
+  // capsule instead of an empty window. A story day has no item to repeat — its
+  // text is the reward — and a trophy day is a capsule by definition.
+  const repeatDay = cfg.kind !== 'trophy' && cfg.kind !== 'lore'
+    && cfg.unlocks.length > 0 && newlyUnlocked.length === 0;
   // Auto-enable snowfall when Day 1 is claimed for the first time (toggleable anytime).
   if (d === 1 && cos.unlocked.includes('snow_garage')) {
     cos.equipped.snow = true;
@@ -992,14 +1351,22 @@ export function claimAdventDay(dayNum) {
   writeCosmeticsState(cos, { sync: false });
 
   let extraMessage = '';
-  if (cfg.kind === 'trophy' && !rec.trophyClaimed) {
+  if ((cfg.kind === 'trophy' || repeatDay) && !rec.trophyClaimed) {
     extraMessage = grantAdventTrophyReward();
     rec.trophyClaimed = true;
   }
 
+  // The finale of a month is its frame: the season souvenir. It goes on
+  // immediately and stays on — a year later it is what still says "I was there",
+  // so it is worn rather than parked in the wardrobe.
+  if (cfg.kind === 'legendary') {
+    for (const cid of cfg.unlocks) wearSeasonSouvenir(cos, cid);
+    writeCosmeticsState(cos, { sync: false });
+  }
+
   rec.claimed = true;
   rec.claimedAt = Date.now();
-  adv.days[String(d)] = rec;
+  bucket.days[String(d)] = rec;
   writeAdventState(adv, { sync: true });
 
   return {
@@ -1021,7 +1388,8 @@ export function onDailyRunFinished(runState) {
   const turn = Math.max(1, Math.trunc(Number(runState.turn) || 1));
   const kills = Math.max(0, Math.trunc(Number(runState.skullsKilled) || 0));
   const won = Boolean(runState.won);
-  const completed = Boolean(won || turn >= DAILY_SPRINT_TARGET_TURN);
+  const targetTurn = Math.max(1, Math.trunc(Number(contract.targetTurn) || DAILY_SPRINT_TARGET_TURN));
+  const completed = Boolean(won || turn >= targetTurn);
 
   const adv = readAdventState();
   const prevBest = adv.dailyBest[contract.date] || { score: 0, turn: 0, won: false };
@@ -1036,9 +1404,10 @@ export function onDailyRunFinished(runState) {
   let becameClaimable = false;
   if (dayNum && dayNum >= 1 && dayNum <= ADVENT_TOTAL_DAYS) {
     const dk = String(dayNum);
-    const prev = adv.days[dk] || { bestScore: 0, bestTurn: 0, won: false, completed: false, claimed: false, claimedAt: 0, trophyClaimed: false };
+    const bucket = ensureMonthBucket(adv, _monthFromDateStr(contract.date) || getAdventMonth().id);
+    const prev = bucket.days[dk] || { bestScore: 0, bestTurn: 0, won: false, completed: false, claimed: false, claimedAt: 0, trophyClaimed: false };
     const wasCompleted = Boolean(prev.completed);
-    adv.days[dk] = {
+    bucket.days[dk] = {
       bestScore: Math.max(prev.bestScore, score),
       bestTurn: Math.max(prev.bestTurn, turn),
       won: Boolean(prev.won || won),
@@ -1073,7 +1442,7 @@ export function onDailyRunFinished(runState) {
     completed,
     becameClaimable,
     isNewLocalBest,
-    remainingTurns: Math.max(0, DAILY_SPRINT_TARGET_TURN - turn),
+    remainingTurns: Math.max(0, targetTurn - turn),
     cloudPromise,
   };
 }
@@ -1115,14 +1484,16 @@ export function buildGameoverDailyCard(dailyResult) {
 // --- Garage Badge Dot -------------------------------------------------------
 export function hasAdventAttention() {
   const adv = readAdventState();
-  const maxDay = getMaxUnlockableAdventDay();
+  const month = getAdventMonth();
+  const { days } = getAdventMonthState(month.id, adv);
+  const maxDay = getMaxUnlockableAdventDay(new Date(), month);
   for (let d = 1; d <= maxDay; d++) {
-    const rec = adv.days[String(d)];
+    const rec = days[String(d)];
     if (rec && rec.completed && !rec.claimed) return true;
   }
   const todayDay = getTodayAdventDayNum();
   if (todayDay) {
-    const rec = adv.days[String(todayDay)];
+    const rec = days[String(todayDay)];
     if (!rec || !rec.completed) return true;
   } else {
     const today = getTodayUtcDateStr();
@@ -1149,7 +1520,7 @@ function renderRewardBanner(claimRes) {
     banner.innerHTML = '';
     return;
   }
-  const dict = adventDict();
+  const dict = getAdventMonthStrings();
   const dayInfo = dict.days?.[claimRes.day] || ADVENT_RU.days[claimRes.day];
   const equippable = claimRes.cfg.unlocks.find(id =>
     COSMETIC_RIBBONS[id] || COSMETIC_FRAMES[id] || COSMETIC_BADGES[id] || COSMETIC_TRAILS[id] || COSMETIC_TITLES.includes(id)
@@ -1196,10 +1567,23 @@ function renderRewardBanner(claimRes) {
   (banner.querySelector('.arb-equip-btn') || banner.querySelector('.arb-ok-btn'))?.focus?.({ preventScroll: true });
 }
 
+function switchAdventMonth(target) {
+  if (!target) return;
+  setAdventActiveMonth(target.id);
+  if (!isAdventMonthLoaded(target.id, target) && HOOKS.ensureMonthPack) {
+    Promise.resolve(HOOKS.ensureMonthPack(target.id))
+      .then(() => { if (ADVENT_OPEN) renderAdventModal(); })
+      .catch(() => {});
+  }
+  renderAdventModal();
+}
+
 function renderContractTab(body) {
-  const dict = adventDict();
+  const dict = getAdventMonthStrings();
   const adv = readAdventState();
-  const maxDay = getMaxUnlockableAdventDay();
+  const month = getAdventMonth();
+  const monthState = getAdventMonthState(month.id, adv);
+  const maxDay = getMaxUnlockableAdventDay(new Date(), month);
   const todayDay = getTodayAdventDayNum();
   const selDay = Math.max(1, Math.min(ADVENT_TOTAL_DAYS, ADVENT_SELECTED_DAY || todayDay || 1));
   ADVENT_SELECTED_DAY = selDay;
@@ -1207,13 +1591,13 @@ function renderContractTab(body) {
   const isSelectedTodayContract = todayDay === selDay;
   const contractDate = isSelectedTodayContract
     ? getTodayUtcDateStr()
-    : getAdventDayDateStr(selDay, getAdventYear());
+    : getAdventDayDateStr(selDay, month);
   const contract = getDailyContract(contractDate, selDay);
   const cls = CLASS_BY_ID[contract.classId] || CLASS_BY_ID.adventurer;
   const headSrc = CLASS_HEAD_ART[contract.classId] || CLASS_HEAD_ART.adventurer;
   const regName = RAID_REGIONS[contract.region]?.name || contract.region;
-  const dayRec = adv.days[String(selDay)] || null;
-  const dayCfg = ADVENT_DAYS_CONFIG[selDay - 1];
+  const dayRec = monthState.days[String(selDay)] || null;
+  const dayCfg = getAdventDayConfig(selDay, month);
   const dayInfo = dict.days?.[selDay] || ADVENT_RU.days[selDay];
   const isFuture = selDay > maxDay;
   const isLoaned = !isClassUnlocked(contract.classId);
@@ -1263,6 +1647,7 @@ function renderContractTab(body) {
           <span>·</span>
           <span>#${contract.seed.toString(16).slice(0, 6).toUpperCase()}</span>
         </div>
+        ${contract.star ? `<div class="ahc-star">${'★'.repeat(getAdventStarInfo(selDay, month)?.stars || 1)} ${escapeHtml((dict.starDayChallenges || {})[getAdventStarInfo(selDay, month)?.challenge || 'fast_boss'] || '')}</div>` : ''}
         ${isLoaned ? `<div class="ahc-loan">✨ ${escapeHtml(dict.contractLoanTag)}</div>` : ''}
       </div>
     </div>
@@ -1286,7 +1671,7 @@ function renderContractTab(body) {
   claimBtn?.addEventListener('click', () => {
     if (claimBtn.disabled) return;
     claimBtn.disabled = true;
-    const res = claimAdventDay(selDay);
+    const res = claimAdventDay(selDay, month.id);
     if (res.ok) {
       renderRewardBanner(res);
       renderAdventModal();
@@ -1296,16 +1681,31 @@ function renderContractTab(body) {
   });
 
   // 25-day Advent Calendar grid
-  const claimedCount = Object.values(adv.days).filter(r => r && r.claimed).length;
+  const claimedCount = Object.values(monthState.days).filter(r => r && r.claimed).length;
+  const months = getAdventMonths();
+  const monthIdx = months.findIndex(m => m.id === month.id);
+  const prevMonth = monthIdx > 0 ? months[monthIdx - 1] : null;
+  const nextMonth = monthIdx >= 0 && monthIdx < months.length - 1 ? months[monthIdx + 1] : null;
   const gridHead = document.createElement('div');
   gridHead.className = 'advent-grid-head';
-  gridHead.innerHTML = `<h4>${escapeHtml(fmt(dict.adventGridTitle, { claimed: claimedCount, total: ADVENT_TOTAL_DAYS }))}</h4><p>${escapeHtml(dict.adventGridHint)}</p>`;
+  // Months are kept, not wiped: the archive is reachable right here, and the
+  // title says which winter you are looking at.
+  const monthLabel = month.label || dict.__monthLabel || '';
+  gridHead.innerHTML = `
+    <div class="advent-month-row">
+      <button type="button" class="advent-month-nav" id="advent-month-prev"${prevMonth ? '' : ' disabled'} aria-label="${escapeHtml(dict.monthPrev || '')}">‹</button>
+      <h4>${escapeHtml(monthLabel)}</h4>
+      <button type="button" class="advent-month-nav" id="advent-month-next"${nextMonth ? '' : ' disabled'} aria-label="${escapeHtml(dict.monthNext || '')}">›</button>
+    </div>
+    <p>${escapeHtml(fmt(dict.adventGridTitle, { claimed: claimedCount, total: ADVENT_TOTAL_DAYS }))} · ${escapeHtml(dict.adventGridHint)}</p>`;
   body.appendChild(gridHead);
+  gridHead.querySelector('#advent-month-prev')?.addEventListener('click', () => switchAdventMonth(prevMonth));
+  gridHead.querySelector('#advent-month-next')?.addEventListener('click', () => switchAdventMonth(nextMonth));
 
   const grid = document.createElement('div');
   grid.className = 'advent-grid';
-  for (const cfg of ADVENT_DAYS_CONFIG) {
-    const rec = adv.days[String(cfg.day)];
+  for (const cfg of getAdventDays()) {
+    const rec = monthState.days[String(cfg.day)];
     const future = cfg.day > maxDay;
     const claimed = Boolean(rec && rec.claimed);
     const claimable = Boolean(rec && rec.completed && !rec.claimed);
@@ -1319,10 +1719,16 @@ function renderContractTab(body) {
       + (rec?.won ? ' is-gold' : '')
       + (cfg.day === todayDay ? ' is-today' : '');
     cell.dataset.day = String(cfg.day);
+    const starInfo = getAdventStarInfo(cfg.day, month);
+    cell.classList.toggle('is-star-day', Boolean(starInfo));
+    // The window list spells the challenge out: a player should not have to
+    // open the day to learn it is a fast or a double boss.
+    const starNote = starInfo ? `<span class="ac-star-note" title="${escapeHtml(dict.starDayTitle || '')}">${'★'.repeat(starInfo.stars)} ${escapeHtml((dict.starDayChallenges || {})[starInfo.challenge] || '')}</span>` : '';
     cell.innerHTML = `
       <span class="ac-num">${cfg.day}</span>
       <span class="ac-ico">${future ? '🔒' : claimable ? '🎁' : cfg.icon}</span>
       ${rec?.won ? '<span class="ac-star" aria-hidden="true">★</span>' : claimed ? '<span class="ac-check" aria-hidden="true">✓</span>' : ''}
+      ${starNote}
     `;
     cell.addEventListener('click', () => {
       ADVENT_SELECTED_DAY = cfg.day;
@@ -1422,8 +1828,14 @@ function renderDailyTopTab(body) {
 }
 
 function findDayForCosmetic(cid) {
-  const cfg = ADVENT_DAYS_CONFIG.find(d => d.unlocks.includes(cid));
-  return cfg ? cfg.day : 0;
+  for (const month of getAdventMonths()) {
+    const cfg = getAdventDayConfig(0, month) && getAdventDays(month).find(d => {
+      const cfgDay = getAdventDayConfig(d.day, month);
+      return cfgDay && cfgDay.unlocks.includes(cid);
+    });
+    if (cfg) return cfg.day;
+  }
+  return 0;
 }
 
 // --- Wardrobe: three compact tabs, no long scroll ---------------------------
@@ -1813,7 +2225,7 @@ export function renderAdventModal() {
   const modal = el('advent-modal');
   const body = el('advent-body');
   if (!modal || !body) return;
-  const dict = adventDict();
+  const dict = getAdventMonthStrings();
   const wardrobeOnly = ADVENT_TAB === 'wardrobe';
   modal.classList.toggle('wardrobe-mode', wardrobeOnly);
   const kicker = el('advent-modal-kicker');
@@ -1851,16 +2263,29 @@ export function renderAdventModal() {
 export function openAdventModal(tab = 'contract', dayNum = undefined) {
   const modal = el('advent-modal');
   if (!modal) return false;
+  // Opening the calendar is an explicit request for the current month: if the
+  // pack is missing or was replaced by a newer one, pick the right month and
+  // pull its content before painting.
+  setAdventActiveMonth('');
+  // A month that arrived only as a manifest line has no rewards yet: ask for
+  // its pack, then repaint. Built-in December is already complete.
+  const monthNow = getAdventMonth();
+  if (monthNow && !isAdventMonthLoaded(monthNow.id, monthNow) && HOOKS.ensureMonthPack) {
+    Promise.resolve(HOOKS.ensureMonthPack(monthNow.id))
+      .then(() => { if (ADVENT_OPEN) renderAdventModal(); })
+      .catch(() => {});
+  }
   ADVENT_TAB = ['contract', 'daily_top', 'wardrobe'].includes(tab) ? tab : 'contract';
   if (dayNum != null) {
     ADVENT_SELECTED_DAY = Math.max(1, Math.min(ADVENT_TOTAL_DAYS, Number(dayNum) || 1));
   } else {
-    const adv = readAdventState();
-    const maxDay = getMaxUnlockableAdventDay();
+    const month = getAdventMonth();
+    const { days } = getAdventMonthState(month.id);
+    const maxDay = getMaxUnlockableAdventDay(new Date(), month);
     // Prefer first claimable day, else today's day, else maxDay
-    let pick = getTodayAdventDayNum() || maxDay;
+    let pick = getTodayAdventDayNum() || maxDay || 1;
     for (let d = 1; d <= maxDay; d++) {
-      const rec = adv.days[String(d)];
+      const rec = days[String(d)];
       if (rec && rec.completed && !rec.claimed) { pick = d; break; }
     }
     ADVENT_SELECTED_DAY = pick;

@@ -95,6 +95,10 @@ SKILL_ID_RE = re.compile(r'^[a-z0-9_-]{1,32}$')
 DAILY_DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 COSMETIC_ID_RE = re.compile(r'^[a-z0-9_]{1,40}$')
 MAX_UNLOCKED_COSMETICS = 64
+# Where a frame can be worn. The Garage is deliberately absent: its roster card
+# is far too small for the ornate art, so the option was removed from the app
+# instead of shipping an invisible one.
+FRAME_SURFACES = ('arena', 'hud')
 ADVENT_DAYS_MAX = 25
 
 
@@ -1108,35 +1112,61 @@ def sanitize_cosmetics(raw: Any) -> dict[str, Any]:
                 if len(unlocked) >= MAX_UNLOCKED_COSMETICS:
                     break
     raw_eq = src.get('equipped') if isinstance(src.get('equipped'), dict) else {}
+    unlocked_set = set(unlocked)
+    # A frame can be worn per surface, so the legacy single `frame` slot is not
+    # enough: it used to be the only one kept, which silently dropped the
+    # per-surface pick on every cloud round-trip. `frames` mirrors the client
+    # shape ({surface: {id, on}}) and `frame` stays as the first enabled one.
+    raw_frames = raw_eq.get('frames') if isinstance(raw_eq.get('frames'), dict) else {}
+    frames: dict[str, dict[str, Any]] = {}
+    for surface in FRAME_SURFACES:
+        rec = raw_frames.get(surface) if isinstance(raw_frames.get(surface), dict) else {}
+        frame_id = _clean_cosmetic_id(rec.get('id', ''))
+        if frame_id not in unlocked_set:
+            frame_id = ''
+        frames[surface] = {'id': frame_id, 'on': rec.get('on') is not False}
+    first_frame = next((frames[s]['id'] for s in FRAME_SURFACES if frames[s]['id']), '')
     equipped = {
         'ribbon': _clean_cosmetic_id(raw_eq.get('ribbon', '')),
-        'frame': _clean_cosmetic_id(raw_eq.get('frame', '')),
+        'frame': first_frame,
+        'frames': frames,
         'badge': _clean_cosmetic_id(raw_eq.get('badge', '')),
         'title': _clean_cosmetic_id(raw_eq.get('title', '')),
         'trail': _clean_cosmetic_id(raw_eq.get('trail', '')),
         'snow': bool(raw_eq.get('snow', False)),
     }
     # Ensure equipped IDs belong to unlocked (empty string means default/none)
-    unlocked_set = set(unlocked)
-    for slot in ('ribbon', 'frame', 'badge', 'title', 'trail'):
+    for slot in ('ribbon', 'badge', 'title', 'trail'):
         if equipped[slot] and equipped[slot] not in unlocked_set:
             equipped[slot] = ''
     if equipped['snow'] and 'snow_garage' not in unlocked_set:
         equipped['snow'] = False
+    # No per-surface pick at all (old save or old client): a legacy single
+    # `frame` still has to reach the surfaces, otherwise the pilot's frame
+    # disappears the first time the profile goes through the server.
+    if not raw_frames:
+        legacy = _clean_cosmetic_id(raw_eq.get('frame', ''))
+        if legacy in unlocked_set:
+            equipped['frames'] = {s: {'id': legacy, 'on': True} for s in FRAME_SURFACES}
+            equipped['frame'] = legacy
     return {
         'unlocked': unlocked,
         'equipped': equipped,
     }
 
 
-def sanitize_advent(raw: Any) -> dict[str, Any]:
-    """Sanitize 25-day Winter Advent & Daily Raid local/cloud progress."""
-    src = raw if isinstance(raw, dict) else {}
-    raw_days = src.get('days') if isinstance(src.get('days'), dict) else {}
+ADVENT_MONTH_RE = re.compile(r'^\d{4}-\d{2}$')
+MAX_ADVENT_MONTHS = 16
+# Progress written before monthly buckets existed is December's.
+LEGACY_ADVENT_MONTH = '2026-12'
+
+
+def _sanitize_advent_days(raw_days: Any) -> dict[str, dict[str, Any]]:
     days: dict[str, dict[str, Any]] = {}
+    src = raw_days if isinstance(raw_days, dict) else {}
     for day_num in range(1, ADVENT_DAYS_MAX + 1):
         key = str(day_num)
-        entry = raw_days.get(key)
+        entry = src.get(key)
         if not isinstance(entry, dict):
             continue
         best_score = _clamp_int(entry.get('bestScore', 0), 0, 250_000, 0)
@@ -1156,6 +1186,34 @@ def sanitize_advent(raw: Any) -> dict[str, Any]:
                 'claimedAt': claimed_at,
                 'trophyClaimed': trophy_claimed,
             }
+    return days
+
+
+def sanitize_advent(raw: Any) -> dict[str, Any]:
+    """Sanitize Winter Advent & Daily Raid progress, bucketed per month.
+
+    v2 keeps ``events['YYYY-MM'].days`` so January can never overwrite December.
+    A flat pre-v2 document (``days`` at the top level) is folded into the month
+    its daily seeds belong to.
+    """
+    src = raw if isinstance(raw, dict) else {}
+    events: dict[str, dict[str, Any]] = {}
+    raw_events = src.get('events') if isinstance(src.get('events'), dict) else None
+    if raw_events is not None:
+        for month_key in list(raw_events.keys())[:MAX_ADVENT_MONTHS]:
+            if not isinstance(month_key, str) or not ADVENT_MONTH_RE.match(month_key):
+                continue
+            bucket = raw_events.get(month_key)
+            if not isinstance(bucket, dict):
+                continue
+            events[month_key] = {'days': _sanitize_advent_days(bucket.get('days'))}
+    elif isinstance(src.get('days'), dict):
+        days = _sanitize_advent_days(src.get('days'))
+        if days:
+            raw_best = src.get('dailyBest') if isinstance(src.get('dailyBest'), dict) else {}
+            seed_dates = sorted(k for k in raw_best.keys() if isinstance(k, str) and DAILY_DATE_RE.match(k))
+            legacy_month = seed_dates[-1][:7] if seed_dates else LEGACY_ADVENT_MONTH
+            events[legacy_month] = {'days': days}
     raw_daily_best = src.get('dailyBest') if isinstance(src.get('dailyBest'), dict) else {}
     daily_best: dict[str, dict[str, Any]] = {}
     for dkey, dval in list(raw_daily_best.items())[:45]:
@@ -1167,7 +1225,7 @@ def sanitize_advent(raw: Any) -> dict[str, Any]:
             'won': bool(dval.get('won', False)),
         }
     return {
-        'days': days,
+        'events': events,
         'dailyBest': daily_best,
     }
 
@@ -1408,32 +1466,51 @@ def merge_raid_profile(
     inc_cos = sanitize_cosmetics(incoming.get('cosmetics'))
     merged_unlocked = list(dict.fromkeys(prev_cos['unlocked'] + inc_cos['unlocked']))[:MAX_UNLOCKED_COSMETICS]
     has_inc_cos = isinstance(incoming.get('cosmetics'), dict)
-    raw_merged_eq = inc_cos['equipped'] if (has_inc_cos and (inc_client_ts >= prev_client_ts or not prev)) else prev_cos['equipped']
+    inc_newer = has_inc_cos and (inc_client_ts >= prev_client_ts or not prev)
+    raw_merged_eq = inc_cos['equipped'] if inc_newer else prev_cos['equipped']
+    # `equipped` is a latest-wins blob, but a client that says nothing about
+    # per-surface frames (an old build, or a partial payload) must not erase
+    # them: it would look like the pilot's frames vanished after a sync.
+    if inc_newer:
+        raw_inc_eq = incoming['cosmetics'].get('equipped')
+        sent_frames = isinstance(raw_inc_eq, dict) and isinstance(raw_inc_eq.get('frames'), dict)
+        if not sent_frames:
+            raw_merged_eq = {**raw_merged_eq, 'frames': prev_cos['equipped']['frames']}
     merged_cos = sanitize_cosmetics({'unlocked': merged_unlocked, 'equipped': raw_merged_eq})
 
-    # Monotonic merge for Advent & daily progress
+    # Monotonic merge for Advent & daily progress, month by month: a device that
+    # still only knows December must never drop January from the cloud document.
     prev_adv = sanitize_advent(prev.get('advent'))
     inc_adv = sanitize_advent(incoming.get('advent'))
-    merged_adv_days: dict[str, dict[str, Any]] = {}
-    for day_num in range(1, ADVENT_DAYS_MAX + 1):
-        dk = str(day_num)
-        pd = prev_adv['days'].get(dk)
-        cd = inc_adv['days'].get(dk)
-        if not pd and not cd:
-            continue
-        p = pd or {}
-        c = cd or {}
-        claimed = bool(p.get('claimed') or c.get('claimed'))
-        claimed_ts_candidates = [x for x in (p.get('claimedAt', 0), c.get('claimedAt', 0)) if x > 0]
-        merged_adv_days[dk] = {
-            'bestScore': max(int(p.get('bestScore', 0)), int(c.get('bestScore', 0))),
-            'bestTurn': max(int(p.get('bestTurn', 0)), int(c.get('bestTurn', 0))),
-            'won': bool(p.get('won') or c.get('won')),
-            'completed': bool(p.get('completed') or c.get('completed') or p.get('won') or c.get('won')),
-            'claimed': claimed,
-            'claimedAt': min(claimed_ts_candidates) if (claimed and claimed_ts_candidates) else 0,
-            'trophyClaimed': bool(p.get('trophyClaimed') or c.get('trophyClaimed')),
-        }
+    merged_adv_events: dict[str, dict[str, Any]] = {}
+    for month_key in sorted(set(prev_adv['events']) | set(inc_adv['events'])):
+        prev_days = prev_adv['events'].get(month_key, {}).get('days', {})
+        inc_days = inc_adv['events'].get(month_key, {}).get('days', {})
+        days_out: dict[str, dict[str, Any]] = {}
+        for day_num in range(1, ADVENT_DAYS_MAX + 1):
+            dk = str(day_num)
+            pd = prev_days.get(dk)
+            cd = inc_days.get(dk)
+            if not pd and not cd:
+                continue
+            p = pd or {}
+            c = cd or {}
+            claimed = bool(p.get('claimed') or c.get('claimed'))
+            claimed_ts_candidates = [x for x in (p.get('claimedAt', 0), c.get('claimedAt', 0)) if x > 0]
+            days_out[dk] = {
+                'bestScore': max(int(p.get('bestScore', 0)), int(c.get('bestScore', 0))),
+                'bestTurn': max(int(p.get('bestTurn', 0)), int(c.get('bestTurn', 0))),
+                'won': bool(p.get('won') or c.get('won')),
+                'completed': bool(p.get('completed') or c.get('completed') or p.get('won') or c.get('won')),
+                'claimed': claimed,
+                'claimedAt': min(claimed_ts_candidates) if (claimed and claimed_ts_candidates) else 0,
+                'trophyClaimed': bool(p.get('trophyClaimed') or c.get('trophyClaimed')),
+            }
+        if days_out:
+            merged_adv_events[month_key] = {'days': days_out}
+    if len(merged_adv_events) > MAX_ADVENT_MONTHS:
+        keep_months = sorted(merged_adv_events.keys())[-MAX_ADVENT_MONTHS:]
+        merged_adv_events = {k: merged_adv_events[k] for k in keep_months}
     merged_daily_best: dict[str, dict[str, Any]] = dict(prev_adv['dailyBest'])
     for dkey, cval in inc_adv['dailyBest'].items():
         pval = merged_daily_best.get(dkey)
@@ -1449,7 +1526,7 @@ def merge_raid_profile(
     if len(merged_daily_best) > 45:
         keep_keys = sorted(merged_daily_best.keys(), reverse=True)[:45]
         merged_daily_best = {k: merged_daily_best[k] for k in keep_keys}
-    merged_advent = {'days': merged_adv_days, 'dailyBest': merged_daily_best}
+    merged_advent = {'events': merged_adv_events, 'dailyBest': merged_daily_best}
     has_inc_seasonal = isinstance(incoming.get('seasonal'), dict)
     merged_seasonal = merge_seasonal(
         prev.get('seasonal'),

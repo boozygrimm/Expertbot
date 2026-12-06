@@ -930,6 +930,8 @@ test('built raid Telegram is opt-in; ordinary browser stays SDK/network-free eve
 });
 
 test('built raid Telegram calls ready/expand/swipe protection once, without server auth, API, cloud or autoplay', async () => {
+  // Content packs are the one thing the app may fetch, and only lazily; every
+  // other request (auth, cloud, API, audio) must stay mocked out below.
   const stub = raidTelegramStub(), requests = [];
   const { dom, raid, errors } = await openRaid({ url: telegramRaidUrl, start: false, setup(window) {
     window.Telegram = { WebApp: stub.tg };
@@ -949,7 +951,10 @@ test('built raid Telegram calls ready/expand/swipe protection once, without serv
     assert.equal(doc.querySelector('script[src]'), null, 'reuse loaded SDK');
     stub.fire('activated'); stub.fire('activated');
     assert.equal(raid.state, null);
-    assert.deepEqual(requests, []);
+    const packRequests = requests.filter(([url]) => String(url).includes('/content/advent/'));
+    const otherRequests = requests.filter(([url]) => !String(url).includes('/content/advent/'));
+    assert.deepEqual(otherRequests, []);
+    for (const [url] of packRequests) assert.match(String(url), /\/miniapp_preview\/content\/advent\/(manifest|\d{4}-\d{2})\.json$/);
     assert.doesNotMatch(JSON.stringify(raidStorage(dom.window)), /SYNTHETIC_UI_ONLY_NOT_AUTH/);
     assert.deepEqual(errors, []);
   } finally { dom.window.close(); }
@@ -6440,23 +6445,96 @@ test('magitech story #82: intro briefing, garage comms banter, stasis capsule un
   } finally { b.dom.window.close(); }
 });
 
+test('built raid monthly Advent: month comes from today, packs load lazily, past months keep their progress', async () => {
+  const fs = require('node:fs'), pathMod = require('node:path');
+  const packDir = pathMod.join(root, 'miniapp_preview', 'content', 'advent');
+  const packs = {
+    '2027-01.json': JSON.parse(fs.readFileSync(pathMod.join(packDir, '2027-01.json'), 'utf8')),
+    '2027-02.json': JSON.parse(fs.readFileSync(pathMod.join(packDir, '2027-02.json'), 'utf8')),
+  };
+  const manifest = { months: [
+    { id: '2027-01', month: '2027-01', season: 'winter', label: 'Полюс', from: '2027-01-01', to: '2027-01-31', pack: '2027-01.json', art: [] },
+    { id: '2027-02', month: '2027-02', season: 'winter', label: 'Грани', from: '2027-02-01', to: '2027-02-28', pack: '2027-02.json', art: [] },
+  ] };
+  const saved = {
+    // Pack cache is content, not progress: one copy for every account.
+    'raid:adventPack:v2': JSON.stringify({ savedAt: Date.now(), months: manifest.months, packs: { '2027-01': packs['2027-01.json'], '2027-02': packs['2027-02.json'] } }),
+    'raid:magitech:advent:v2': JSON.stringify({
+      events: {
+        '2026-12': { days: { '1': { bestScore: 100, bestTurn: 60, completed: true, claimed: true, claimedAt: 11 } } },
+        '2027-01': { days: { '3': { bestScore: 900, bestTurn: 70, completed: true, claimed: true, claimedAt: 22 } } },
+      },
+      dailyBest: {},
+    }),
+  };
+  const b = await openMagitech({ saved, start: false, setup(w) {
+    const RealDate = w.Date;
+    w.Date = class extends RealDate {
+      constructor(...args) { super(...(args.length ? args : ['2027-02-10T12:00:00Z'])); }
+      static now() { return RealDate.parse('2027-02-10T12:00:00Z'); }
+    };
+    // Offline: nothing new may arrive, the cached months must carry the UI.
+    w.fetch = () => Promise.reject(new Error('offline'));
+  } });
+  const doc = b.dom.window.document;
+  try {
+    // Array.from: the list is built inside the jsdom realm.
+    const months = Array.from(b.raid.getAdventMonths(), m => m.id);
+    assert.deepEqual(months, ['2026-12', '2027-01', '2027-02'], 'built-in December plus both cached months');
+    assert.equal(b.raid.getAdventMonth().id, '2027-02', 'the month comes from today, not from a constant');
+    // Progress is bucketed: neither December nor January was overwritten.
+    assert.equal(b.raid.getAdventMonthState('2026-12').days['1'].bestScore, 100);
+    assert.equal(b.raid.getAdventMonthState('2027-01').days['3'].bestScore, 900);
+
+    b.raid.openAdventModal('contract');
+    assert.equal(doc.querySelector('#advent-modal-title').textContent, 'Февральский Адвент — Грани');
+    assert.equal(doc.querySelectorAll('.advent-cell').length, 25, '25 windows for the month');
+    assert.equal(doc.querySelectorAll('.advent-cell.is-future').length, 15, 'Feb 10 opens the first 10 windows');
+    const starNotes = [...doc.querySelectorAll('.ac-star-note')].map(n => n.textContent.trim());
+    assert.deepEqual(starNotes, ['★ быстрый босс', '★★ двойной босс', '★★★ быстрый двойной'], '★ days name their challenge in the list');
+
+    // The ★ contract is shorter and knows its challenge.
+    const starContract = b.raid.getDailyContract('2027-02-25');
+    assert.equal(starContract.star, true);
+    assert.equal(starContract.starChallenge, 'fast_double_boss');
+    assert.ok(starContract.targetTurn < 50, 'a star day is a shorter sprint');
+    assert.equal(b.raid.getDailyContract('2027-02-10').star, false);
+
+    // Archive navigation: back to January and December without touching today.
+    doc.querySelector('#advent-month-prev').click();
+    assert.equal(doc.querySelector('#advent-modal-title').textContent, 'Январский Адвент — Полюс');
+    assert.equal(doc.querySelectorAll('.advent-cell.is-future').length, 0, 'a finished month is fully open for catch-up');
+    doc.querySelector('#advent-month-prev').click();
+    assert.equal(doc.querySelector('#advent-modal-title').textContent, 'Зимний Адвент и Контракт дня');
+    assert.equal(doc.querySelector('#advent-month-prev').disabled, true, 'December is the first month kept');
+    doc.querySelector('#advent-month-next').click();
+    assert.equal(doc.querySelector('#advent-modal-title').textContent, 'Январский Адвент — Полюс');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech advent claim: pauses garage snow while open, zero localStorage/reflow in snow rAF, equips multi-unlock & trophy days cleanly', async () => {
   let lsGets = 0;
   let rectCalls = 0;
   let rafCalls = 0;
   let fillCalls = 0;
+  // v2 progress lives per month: December's bucket, not a flat `days` map.
   const adventSeed = {
-    days: {
-      '1': { bestScore: 4200, bestTurn: 60, completed: true, won: false, claimed: false },
-      '7': { bestScore: 6800, bestTurn: 100, completed: true, won: true, claimed: false },
-      '25': { bestScore: 9500, bestTurn: 100, completed: true, won: true, claimed: false },
+    events: {
+      '2026-12': {
+        days: {
+          '1': { bestScore: 4200, bestTurn: 60, completed: true, won: false, claimed: false },
+          '7': { bestScore: 6800, bestTurn: 100, completed: true, won: true, claimed: false },
+          '25': { bestScore: 9500, bestTurn: 100, completed: true, won: true, claimed: false },
+        },
+      },
     },
     dailyBest: {},
   };
   const b = await openMagitech({
     start: false,
     saved: {
-      'raid:magitech:advent:v1': JSON.stringify(adventSeed),
+      'raid:magitech:advent:v2': JSON.stringify(adventSeed),
     },
     setup(w) {
       // Fix clock to Dec 25 so Days 1, 7, 25 are all unlockable regardless of host date.
@@ -6899,7 +6977,18 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 3, 'three Wardrobe tabs');
     assert.equal(doc.querySelectorAll('.wardrobe-surface').length, 2, 'one frame block per surface');
     assert.equal(doc.querySelectorAll('.wardrobe-surface .wardrobe-toggle-row input').length, 2, 'one switch per surface');
-    assert.equal(doc.querySelectorAll('.wardrobe-surface .frame-chip').length, 10, 'four frames plus "none" on each surface');
+    // Every frame in the catalogue plus a "none" chip, on each of the two
+    // surfaces. The catalogue grows with each monthly Advent pack, so count
+    // against the registry instead of a number frozen in December.
+    const frameChipCount = doc.querySelectorAll('.wardrobe-surface .frame-chip').length;
+    assert.equal(frameChipCount % 2, 0, 'both surfaces get the same chips');
+    assert.ok(frameChipCount >= 10, 'four December frames plus "none" on each surface, at least');
+    // The three monthly-pack frames must be there and paintable, not just listed.
+    for (const id of ['frame_polaris', 'frame_ice_facet', 'frame_aurora_veil']) {
+      assert.ok(doc.querySelector(`.frame-chip[data-frame-id="${id}"]`), `${id} has a chip in the Wardrobe`);
+      assert.ok(BUILT_HTML.includes(`--frame-art-${id.replace(/^frame_/, '').replace(/_/g, '-')}`),
+        `${id} has its CSS art variable in the built stylesheet`);
+    }
     assert.equal(doc.querySelectorAll('.wi-swatch').length, 0, 'the old card grid is gone');
     const clickTab = re => [...doc.querySelectorAll('.wardrobe-tab')]
       .find(t => re.test(t.textContent))?.click();
@@ -6956,6 +7045,68 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
+});
+
+test('magitech cloud merge keeps per-surface frame picks from another device', async () => {
+  // Regression: `frames` was never part of the merge, so a pick made on one
+  // device (arena = frost, hud = pine, hud switched off) came back from the
+  // profile sync unused — the second device always showed defaults.
+  // A single legacy `frame` still applies to every surface.
+  const b = await openMagitech({ start: false });
+  try {
+    // 1. Empty local state adopts the per-surface picks pushed by the server.
+    const changed = b.raid.mergeCloudCosmeticsAndAdvent({
+      unlocked: ['frame_frost', 'frame_bronze_pine'],
+      equipped: { frames: {
+        arena: { id: 'frame_frost', on: true },
+        hud: { id: 'frame_bronze_pine', on: false },
+      } },
+    }, null);
+    assert.equal(changed, true, 'adopting remote frames counts as a change');
+    assert.deepEqual(JSON.parse(JSON.stringify(b.raid.readSurfaceFrames())), {
+      arena: { id: 'frame_frost', on: true },
+      hud: { id: 'frame_bronze_pine', on: false },
+    }, 'both surfaces arrive with their own frame and on/off state');
+    assert.equal(b.dom.window.document.documentElement.dataset.cosmeticFrameArena, 'frame_frost');
+    assert.equal(b.dom.window.document.documentElement.dataset.cosmeticFrameHud, undefined,
+      'a surface switched off remotely stays off locally');
+
+    // 2. A local choice is never overwritten by the server's copy, while a
+    //    surface the pilot never touched still takes the remote frame.
+    assert.equal(b.raid.unlockCosmeticId('frame_solstice_crown'), true, 'the crown is unlocked locally');
+    assert.equal(b.raid.setSurfaceFrame('arena', { id: 'frame_solstice_crown' }), true, 'arena gets the crown');
+    b.raid.mergeCloudCosmeticsAndAdvent({
+      unlocked: ['frame_frost', 'frame_bronze_pine'],
+      equipped: { frames: { arena: { id: 'frame_frost', on: true }, hud: { id: 'frame_bronze_pine', on: true } } },
+    }, null);
+    // The HUD already carries a local pick (pine, switched off), so the
+    // server's `on: true` for it must not flip the pilot's switch either.
+    assert.deepEqual(JSON.parse(JSON.stringify(b.raid.readSurfaceFrames())), {
+      arena: { id: 'frame_solstice_crown', on: true },
+      hud: { id: 'frame_bronze_pine', on: false },
+    }, 'a surface with a local pick keeps both its frame and its on/off switch');
+
+    // 3. A frame that is not unlocked locally cannot be adopted either.
+    assert.equal(b.raid.mergeCloudCosmeticsAndAdvent({
+      unlocked: ['frame_frost'],
+      equipped: { frames: { hud: { id: 'frame_bronze_pine', on: true } } },
+    }, null), false, 'a locked remote frame changes nothing');
+
+    // 4. Legacy single `frame` still reaches both surfaces.
+    const fresh = await openMagitech({ start: false });
+    try {
+      fresh.raid.mergeCloudCosmeticsAndAdvent({
+        unlocked: ['frame_polar_crystal'],
+        equipped: { frame: 'frame_polar_crystal' },
+      }, null);
+      assert.deepEqual(JSON.parse(JSON.stringify(fresh.raid.readSurfaceFrames())), {
+        arena: { id: 'frame_polar_crystal', on: true },
+        hud: { id: 'frame_polar_crystal', on: true },
+      }, 'an old single-frame save lands on every surface');
+    } finally { fresh.dom.window.close(); }
+  } finally {
+    b.dom.window.close();
+  }
 });
 
 test('magitech release #98: live finger trail toggle sync, event-ready trail cosmetics wardrobe & canvas trail state', async () => {

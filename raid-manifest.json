@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "788f13c2cbf3",
+  "build_id": "742a568641fd",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "42aa9a5b762e2f6ac865e9b357729bad74f398a1916c088e753abce95485b03c",
-    "size": 1609911
+    "sha256": "e0df5a94a93e36b5adbcf6ea40f504ad749bd2294d0a895c5fe1bab4638de0d8",
+    "size": 1636607
   },
   "files": [
     {
@@ -134,6 +134,11 @@
       "size": 11493
     },
     {
+      "path": "miniapp_preview/assets/frames/frame_aurora_veil.webp",
+      "sha256": "57f2b926d427b85a50ba7df55b2dd9e883a38e1346a1d9b43a1792c39275176a",
+      "size": 52812
+    },
+    {
       "path": "miniapp_preview/assets/frames/frame_beer.webp",
       "sha256": "7eb1e14b63835ee681553e138c39967948639fc675898dea9ba0d3fa8ca0d09c",
       "size": 56332
@@ -149,9 +154,19 @@
       "size": 63986
     },
     {
+      "path": "miniapp_preview/assets/frames/frame_ice_facet.webp",
+      "sha256": "b0da1dad045677f406e8f517997b92bab85cec0e9f4ff756b7fe05ea6babd45b",
+      "size": 63424
+    },
+    {
       "path": "miniapp_preview/assets/frames/frame_polar_crystal.webp",
       "sha256": "821a62b3effb93df8084b92f3142b825e45b39da99acb5caa3f60f23c2ea407e",
       "size": 77262
+    },
+    {
+      "path": "miniapp_preview/assets/frames/frame_polaris.webp",
+      "sha256": "d5418d0d79110d12b878b762fbff2ab46abf10c8ac3b78dd80da41b32fcecbe6",
+      "size": 99388
     },
     {
       "path": "miniapp_preview/assets/frames/frame_solstice_crown.webp",
@@ -1317,6 +1332,11 @@
       "path": "miniapp_preview/assets/raid_weapon_5.webp",
       "sha256": "b62d52f0505373eb149d50e58a487a96eac15c07f140cf46b2e071cd6f9c6ff1",
       "size": 9666
+    },
+    {
+      "path": "miniapp_preview/assets/raid_weapon_arrow_0.webp",
+      "sha256": "79bae1146ac5f496a4b5deaf8763809c05447b91dbd28c6b7f25315acf8d90e3",
+      "size": 20088
     },
     {
       "path": "miniapp_preview/assets/sborshield.mp3",

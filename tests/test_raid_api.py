@@ -1126,9 +1126,11 @@ class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
             {'snow_garage', 'badge_snowflake', 'title_frost_scout', 'ribbon_frost'},
         )
         self.assertEqual(d2['profile']['cosmetics']['equipped']['badge'], 'badge_snowflake')
-        self.assertEqual(d2['profile']['advent']['days']['1']['bestScore'], 3200)
-        self.assertTrue(d2['profile']['advent']['days']['1']['claimed'])
-        self.assertTrue(d2['profile']['advent']['days']['3']['won'])
+        # v2 keeps months apart; a flat v1 payload lands in December.
+        legacy_days = d2['profile']['advent']['events']['2026-12']['days']
+        self.assertEqual(legacy_days['1']['bestScore'], 3200)
+        self.assertTrue(legacy_days['1']['claimed'])
+        self.assertTrue(legacy_days['3']['won'])
 
         # 3. Daily Raid submit keeps BEST score per date and exposes badges in daily leaderboard
         today = raid_api.datetime.now(raid_api.timezone.utc).strftime('%Y-%m-%d')
@@ -1201,6 +1203,48 @@ class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
         glbd = await glb.json()
         self.assertEqual(glbd['entries'][0]['badge'], 'badge_snowflake')
         self.assertEqual(glbd['entries'][0]['title'], 'title_frost_scout')
+
+
+    async def test_advent_months_merge_without_overwriting_each_other(self):
+        u1 = build_init_data(901, first_name='Снег', last_name='Пилот', username='snowp')
+        u2 = build_init_data(902, first_name='Мороз', last_name='Ас', username='frostace')
+        # December progress from one device...
+        r1 = await self.client.post(
+            '/api/raid/profile/sync',
+            headers={'X-Telegram-Init-Data': u1},
+            json={
+                'advent': {
+                    'events': {
+                        '2026-12': {'days': {'1': {'bestScore': 500, 'bestTurn': 60, 'completed': True, 'claimed': True, 'claimedAt': 1000}}},
+                    },
+                    'dailyBest': {},
+                },
+                'client_updated_at': 1000,
+            },
+        )
+        self.assertEqual(r1.status, 200)
+        # ...and January from another device that knows nothing about December.
+        r2 = await self.client.post(
+            '/api/raid/profile/sync',
+            headers={'X-Telegram-Init-Data': u1},
+            json={
+                'advent': {
+                    'events': {
+                        '2027-01': {'days': {'5': {'bestScore': 7000, 'bestTurn': 90, 'won': True, 'claimed': True, 'claimedAt': 3000}}},
+                    },
+                    'dailyBest': {},
+                },
+                'client_updated_at': 2000,
+            },
+        )
+        self.assertEqual(r2.status, 200)
+        events = (await r2.json())['profile']['advent']['events']
+        self.assertIn('2026-12', events)
+        self.assertIn('2027-01', events)
+        self.assertEqual(events['2026-12']['days']['1']['bestScore'], 500)
+        self.assertTrue(events['2026-12']['days']['1']['claimed'])
+        self.assertEqual(events['2027-01']['days']['5']['bestScore'], 7000)
+        self.assertTrue(events['2027-01']['days']['5']['won'])
 
 
 class RaidGuestCallsignResetTests(AioHTTPTestCase):
@@ -1495,6 +1539,69 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
         body = await r_post.json()
         self.assertEqual(body['profile']['cosmetics']['equipped']['trail'], 'trail_sparkler')
         self.assertIn('trail_sparkler', body['profile']['cosmetics']['unlocked'])
+
+    async def test_cosmetics_per_surface_frames_survive_cloud_round_trip(self):
+        # The client keeps frames per surface ({arena:{id,on}, hud:{id,on}}), so
+        # the server used to drop the whole `frames` slot and mirror only the
+        # legacy single `frame`: a second device could never learn the pick.
+        sanitized = raid_api.sanitize_cosmetics({
+            'unlocked': ['frame_frost', 'frame_bronze_pine'],
+            'equipped': {'frames': {
+                'arena': {'id': 'frame_frost', 'on': False},
+                'hud': {'id': 'frame_bronze_pine', 'on': True},
+            }},
+        })
+        self.assertEqual(
+            sanitized['equipped']['frames'],
+            {'arena': {'id': 'frame_frost', 'on': False}, 'hud': {'id': 'frame_bronze_pine', 'on': True}},
+        )
+        # The legacy slot keeps pointing at a real, worn frame.
+        self.assertEqual(sanitized['equipped']['frame'], 'frame_frost')
+
+        # A locked frame id is stripped, and the Garage is not a surface any more.
+        stripped = raid_api.sanitize_cosmetics({
+            'unlocked': ['frame_frost'],
+            'equipped': {'frames': {'arena': {'id': 'frame_solstice_crown', 'on': True}, 'cards': {'id': 'frame_frost'}}},
+        })
+        self.assertEqual(stripped['equipped']['frames'], {'arena': {'id': '', 'on': True}, 'hud': {'id': '', 'on': True}})
+        self.assertEqual(stripped['equipped']['frame'], '')
+        self.assertNotIn('cards', stripped['equipped']['frames'])
+
+        # An old save with a single `frame` still reaches the surfaces.
+        legacy = raid_api.sanitize_cosmetics({'unlocked': ['frame_frost'], 'equipped': {'frame': 'frame_frost'}})
+        self.assertEqual(
+            legacy['equipped']['frames'],
+            {'arena': {'id': 'frame_frost', 'on': True}, 'hud': {'id': 'frame_frost', 'on': True}},
+        )
+
+        u1 = build_init_data(73001, first_name='Рамка', username='frame')
+        r_post = await self.client.post(
+            '/api/raid/profile/sync',
+            headers={'X-Telegram-Init-Data': u1},
+            json={
+                'cosmetics': {
+                    'unlocked': ['frame_frost', 'frame_bronze_pine'],
+                    'equipped': {'frames': {'arena': {'id': 'frame_frost', 'on': True}, 'hud': {'id': 'frame_bronze_pine', 'on': False}}},
+                },
+                'client_updated_at': 5000,
+            },
+        )
+        self.assertEqual(r_post.status, 200)
+        body = await r_post.json()
+        self.assertEqual(body['profile']['cosmetics']['equipped']['frames']['arena']['id'], 'frame_frost')
+        self.assertEqual(body['profile']['cosmetics']['equipped']['frames']['hud']['id'], 'frame_bronze_pine')
+        self.assertFalse(body['profile']['cosmetics']['equipped']['frames']['hud']['on'])
+
+        # Another device pushes nothing about frames: the server keeps the pick.
+        r_get = await self.client.post(
+            '/api/raid/profile/sync',
+            headers={'X-Telegram-Init-Data': u1},
+            json={'cosmetics': {'unlocked': ['frame_frost']}, 'client_updated_at': 5001},
+        )
+        self.assertEqual(r_get.status, 200)
+        body2 = await r_get.json()
+        self.assertEqual(body2['profile']['cosmetics']['equipped']['frames']['hud']['id'], 'frame_bronze_pine')
+        self.assertIn('frame_bronze_pine', body2['profile']['cosmetics']['unlocked'])
 
     async def test_seasonal_event_and_fortunes_cloud_sync(self):
         # Monotonic merge preserves higher stage, unions ornaments/quests/fortunes across devices

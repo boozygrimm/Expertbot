@@ -25,6 +25,7 @@ Mini App (`/raid`, `/raid_top`) и нативного Android APK (`android/`, W
 
 - Актуальный контекст и пометки между сессиями: [`SESSION_NOTES.md`](SESSION_NOTES.md).
 - План развития RAID (реликвии, уровни угрозы, события, дуэли, новые режимы): [`RAID_PLAN.md`](RAID_PLAN.md).
+- Схема разработки сезонного ивента с адвентом (15 этапов, грабли зимнего ивента, чек-листы): [`SEASONAL_EVENT_PLAYBOOK.md`](SEASONAL_EVENT_PLAYBOOK.md).
 - Сборка и выпуск Android APK: [`android/README.md`](android/README.md).
 
 ## Проверки: быстрый путь по умолчанию

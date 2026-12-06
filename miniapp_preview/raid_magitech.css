@@ -240,7 +240,6 @@ html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
   100% { opacity: 0; transform: translate3d(-3px, -5.4px, 0) scale(.3); }
 }
 .cell.type-skull .ic { color: #d6c8e0; }
-.cell.type-arrow .ic { color: #f5d28a; }
 /* concept-art skull sprites (from the catalog) */
 .cell.type-skull .skull-art {
   width: 64%; height: 64%; max-height: 62%;
@@ -1457,26 +1456,23 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
 }
 .raid-orb[data-element="fire"] {
   --weapon-tone: sepia(1) saturate(3) hue-rotate(336deg) contrast(1.12) brightness(1.2);
-  --weapon-edge: #ffe2b5; --weapon-colour: #fa9b4a;
+  --weapon-edge: #ffe2b5;
 }
 .raid-orb[data-element="air"] {
   --weapon-tone: grayscale(.96) contrast(1.12) brightness(1.46);
-  --weapon-edge: #f1fcff; --weapon-colour: #e3f5f6;
+  --weapon-edge: #f1fcff;
 }
 .raid-orb[data-element="earth"] {
   --weapon-tone: sepia(1) saturate(2) hue-rotate(45deg) contrast(1.18) brightness(1.14);
-  --weapon-edge: #e1f3b0; --weapon-colour: #b1cb69;
+  --weapon-edge: #e1f3b0;
 }
 .raid-orb[data-element="water"] {
   --weapon-tone: grayscale(1) sepia(1) saturate(3.2) hue-rotate(180deg) contrast(1.12) brightness(1.25);
-  --weapon-edge: #c5efff; --weapon-colour: #62bce9;
-}
-.raid-orb[data-type="arrow"] .orb-core > .ic {
-  filter: drop-shadow(-.65px -.65px 0 var(--weapon-edge,#d8e5dd)) drop-shadow(1px 1px 0 #020b11);
+  --weapon-edge: #c5efff;
 }
 /* Shorter BOARD-only silhouette: the diagonal and its 1px bevel stay inside
    the round clip even at the broadside phase. Shop/summary art is unchanged. */
-.raid-orb[data-type="sword"] .orb-core { inset: 14%; }
+.raid-orb:is([data-type="sword"],[data-type="arrow"]) .orb-core { inset: 14%; }
 .raid-orb[data-type="skull"] .orb-core { inset: 3% 2% 16%; }
 #board .cell .skull-art, .raid-orb .skull-art { width: 100%; height: 100%; max-height: 100%; margin: 0; object-fit: contain; filter: drop-shadow(0 2px 2px #00142180); }
 /* Element is readable on the weapon itself. The earlier two-thirds body
@@ -1530,15 +1526,15 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
   animation-delay: var(--orb-phase,0ms);
 }
 .coin-face svg { position: relative; z-index: 1; width: 60%; height: 60%; overflow: visible; filter: drop-shadow(0 1px 0 #fff0b3); }
-.raid-orb[data-type="sword"] .weapon-art {
+.raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-art {
   position:absolute; inset:0; display:block; transform-origin:50% 54%;
   animation:weapon-idle-sway 7.2s ease-in-out infinite; animation-delay:var(--orb-phase,0ms);
 }
-.raid-orb[data-type="sword"] .weapon-art > .weapon-texture {
+.raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-art > .weapon-texture {
   position:absolute; inset:0; width:100%; height:100%; object-fit:contain;
 }
 /* Static silhouette mask bound to the weapon sprite; a GPU-translated sheen sweeps inside it. */
-.raid-orb[data-type="sword"] .weapon-glint {
+.raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-glint {
   position:absolute; z-index:4; inset:0; overflow:hidden;
   pointer-events:none;
   -webkit-mask-image:var(--weapon-mask); mask-image:var(--weapon-mask);
@@ -1546,14 +1542,14 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
   -webkit-mask-position:center; mask-position:center;
   -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat;
 }
-.raid-orb[data-type="sword"] .weapon-glint::before {
+.raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-glint::before {
   content:""; position:absolute; inset:-30%; opacity:0;
   background:linear-gradient(125deg,transparent 38%,rgba(232,248,255,.28) 45%,rgba(255,255,255,.78) 50%,rgba(220,245,255,.24) 55%,transparent 62%);
   transform:translate3d(-110%,-110%,0);
   animation:weapon-natural-glint 5.2s ease-in-out infinite; animation-delay:var(--orb-phase,0ms);
 }
 /* A hammer head is broad and blunt: give its metal a compact warm sheen over the head. */
-.raid-orb[data-type="sword"] .weapon-glint[data-weapon-art="techno-hammer-v2"]::before {
+.raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-glint[data-weapon-art="techno-hammer-v2"]::before {
   background:linear-gradient(132deg,transparent 36%,rgba(255,228,162,.3) 45%,rgba(255,248,214,.78) 51%,rgba(255,220,144,.24) 57%,transparent 65%);
   animation-name:weapon-hammer-glint;
 }
@@ -1577,8 +1573,8 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
 .raid-orb.frozen :is(.weapon-texture,.coin-3d) { animation-play-state: paused; }
 .raid-orb.frozen[data-type="shield"] .shield-texture { animation-play-state: paused; }
 .raid-orb.frozen .coin-face::after { animation-play-state: paused; }
-.raid-orb.frozen[data-type="sword"] .weapon-art,
-.raid-orb.frozen[data-type="sword"] .weapon-glint::before,
+.raid-orb.frozen:is([data-type="sword"],[data-type="arrow"]) .weapon-art,
+.raid-orb.frozen:is([data-type="sword"],[data-type="arrow"]) .weapon-glint::before,
 .raid-orb.frozen[data-type="sword"] .weapon-tip-sparkle { animation-play-state: paused; }
 
 /* Air occupies the TOP two thirds. Water is a small translucent body below,
@@ -3847,7 +3843,7 @@ html[data-raid-perf="lite"] .hud-coin-3d {
   animation: none !important;
 }
 html[data-raid-perf="lite"] .coin-obverse { transform: none !important; }
-html[data-raid-perf="lite"] .raid-orb[data-type="sword"] .weapon-art,
+html[data-raid-perf="lite"] .raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-art,
 html[data-raid-perf="lite"] .raid-orb[data-type="shield"] .shield-texture,
 html[data-raid-perf="lite"] .cell.type-potion .potion-lower-motion,
 html[data-raid-perf="lite"] .cell.type-potion .potion-wave-back,
@@ -8517,6 +8513,56 @@ html.raid-lite-perf .story-dossier-sheet { animation: none; }
   opacity: .5;
   background: rgba(10, 20, 28, .66);
 }
+/* ★ days: the window list says which challenge it is, not only after opening. */
+.advent-cell.is-star-day {
+  border-color: rgba(255, 214, 102, .58);
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 102, .16);
+}
+.advent-cell .ac-star-note {
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  right: 0;
+  font-size: 8px;
+  line-height: 1;
+  letter-spacing: .1px;
+  color: #ffd966;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 2px;
+}
+.ahc-star {
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffd966;
+  letter-spacing: .3px;
+}
+/* Month switch: the archive of past winters is one tap away. */
+.advent-month-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.advent-month-row h4 { flex: 1 1 auto; text-align: center; }
+.advent-month-nav {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  margin: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(140, 224, 255, .3);
+  background: rgba(14, 33, 46, .8);
+  color: #cfeeff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.advent-month-nav:disabled { opacity: .3; cursor: default; }
 
 .daily-top-bar {
   display: flex;
@@ -8802,6 +8848,9 @@ html {
   --frame-art-polar-crystal: url("__RAID_FRAME_FRAME_POLAR_CRYSTAL__");
   --frame-art-solstice-crown: url("__RAID_FRAME_FRAME_SOLSTICE_CROWN__");
   --frame-art-beer: url("__RAID_FRAME_FRAME_BEER__");
+  --frame-art-polaris: url("__RAID_FRAME_FRAME_POLARIS__");
+  --frame-art-ice-facet: url("__RAID_FRAME_FRAME_ICE_FACET__");
+  --frame-art-aurora-veil: url("__RAID_FRAME_FRAME_AURORA_VEIL__");
   /* Band thickness: the first 24% of the source is the corner rosette, so a
      24% slice maps each rosette onto a corner without clipping or doubling it. */
   --frame-band-arena: 20px;
@@ -8817,6 +8866,12 @@ html[data-cosmetic-frame-arena="frame_polar_crystal"],
 html[data-cosmetic-frame-hud="frame_polar_crystal"] { --frame-accent: rgba(164, 124, 255, .55); }
 html[data-cosmetic-frame-arena="frame_solstice_crown"],
 html[data-cosmetic-frame-hud="frame_solstice_crown"] { --frame-accent: rgba(255, 134, 126, .55); }
+html[data-cosmetic-frame-arena="frame_polaris"],
+html[data-cosmetic-frame-hud="frame_polaris"] { --frame-accent: rgba(120, 160, 255, .55); }
+html[data-cosmetic-frame-arena="frame_ice_facet"],
+html[data-cosmetic-frame-hud="frame_ice_facet"] { --frame-accent: rgba(150, 224, 255, .55); }
+html[data-cosmetic-frame-arena="frame_aurora_veil"],
+html[data-cosmetic-frame-hud="frame_aurora_veil"] { --frame-accent: rgba(126, 240, 196, .55); }
 
 /* Artwork binding. */
 html[data-cosmetic-frame-arena] #board,
@@ -8848,6 +8903,12 @@ html[data-cosmetic-frame-hud="frame_frost"] .hud-console { border-image-source: 
 html[data-cosmetic-frame-hud="frame_bronze_pine"] .hud-console { border-image-source: var(--frame-art-bronze-pine); }
 html[data-cosmetic-frame-hud="frame_polar_crystal"] .hud-console { border-image-source: var(--frame-art-polar-crystal); }
 html[data-cosmetic-frame-hud="frame_solstice_crown"] .hud-console { border-image-source: var(--frame-art-solstice-crown); }
+html[data-cosmetic-frame-arena="frame_polaris"] #board { border-image-source: var(--frame-art-polaris); }
+html[data-cosmetic-frame-arena="frame_ice_facet"] #board { border-image-source: var(--frame-art-ice-facet); }
+html[data-cosmetic-frame-arena="frame_aurora_veil"] #board { border-image-source: var(--frame-art-aurora-veil); }
+html[data-cosmetic-frame-hud="frame_polaris"] .hud-console { border-image-source: var(--frame-art-polaris); }
+html[data-cosmetic-frame-hud="frame_ice_facet"] .hud-console { border-image-source: var(--frame-art-ice-facet); }
+html[data-cosmetic-frame-hud="frame_aurora_veil"] .hud-console { border-image-source: var(--frame-art-aurora-veil); }
 
 /* Arena glow, under the painted ring. */
 html[data-cosmetic-frame-arena] #board { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 0 16px var(--frame-accent); }
@@ -10531,6 +10592,6 @@ html[data-raid-vivid="on"] .raid-orb:is([data-type="sword"],[data-type="arrow"])
 }
 html[data-raid-vivid="off"] .raid-orb[data-type="shield"] .shield-texture,
 html[data-raid-vivid="off"] .raid-orb[data-type="potion"] .potion-art,
-html[data-raid-vivid="off"] .raid-orb[data-type="sword"]:not([data-element]) .weapon-texture {
+html[data-raid-vivid="off"] .raid-orb:is([data-type="sword"],[data-type="arrow"]):not([data-element]) .weapon-texture {
   opacity: .84;
 }

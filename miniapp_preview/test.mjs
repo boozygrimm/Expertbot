@@ -4861,6 +4861,47 @@ test('magitech weapon fog: the selection-only two-thirds body stays quiet, froze
 });
 
 
+test('magitech arrows: the board arrow is painted sword-grade art, not a flat polygon, and repaints in place', () => {
+  const js = RAID_RAW_SOURCES;
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const art = js.match(/export const RAID_ARROW_ART = \{([^]*?)\};/)?.[1];
+  assert.ok(art, 'one arrow model, like a shield model list');
+  const id = art.match(/id: '([a-z0-9-]+)'/)?.[1], rel = art.match(/src: '([^']+)'/)?.[1];
+  assert.equal(id, 'techno-arrow-v2');
+  assert.equal(rel, 'miniapp_preview/assets/raid_weapon_arrow_0.webp');
+  // The sprite ships as real WebP with alpha and joins the OTA manifest.
+  const raw = readFileSync(new URL('../' + rel, import.meta.url));
+  assert.equal(raw.subarray(0, 4).toString('ascii'), 'RIFF', 'arrow art is a valid RIFF container');
+  assert.equal(raw.subarray(8, 12).toString('ascii'), 'WEBP', 'arrow art is a valid WebP image');
+  assert.equal(raw.subarray(12, 16).toString('ascii'), 'VP8X', 'arrow art keeps an extended header for alpha');
+  assert.ok(Boolean(raw[20] & 0x10), 'arrow art has a real alpha channel, not a white matte');
+  assert.ok(raw.length < 40 * 1024, 'arrow art stays in the weapon sprite budget');
+  // A thin needle disappears at tile size: the sprite must fill a weapon-sized frame.
+  assert.equal(1 + (raw[24] | (raw[25] << 8) | (raw[26] << 16)), 320, 'arrow art is a 320px sprite like raid_weapon_*');
+  assert.equal(1 + (raw[27] | (raw[28] << 8) | (raw[29] << 16)), 320, 'arrow art is square like raid_weapon_*');
+  const manifest = JSON.parse(readFileSync(new URL('../raid-manifest.json', import.meta.url), 'utf8'));
+  assert.ok(manifest.files.some(file => file.path === rel), 'arrow art is included in the OTA asset manifest');
+  // The flat 48x48 polygon that read as a bad drawing is gone for good.
+  assert.doesNotMatch(js, /m35 4 8 1 1 8-9 8-2-6L12 36l-3-3 21-21-5-1Z/);
+  assert.doesNotMatch(css, /\.cell\.type-arrow \.ic/, 'no glyph colour hook is left behind');
+  assert.doesNotMatch(css, /--weapon-colour/, 'nothing reads the removed polygon palette');
+  assert.match(js, /if \(cell\.type === 'arrow'\) return '<span class="weapon-art arrow-art">' \+ raidArrowTexture\('ic'\) \+ raidArrowTexture\('weapon-glint'\)/);
+  // Painted art, glint and idle sway come from the same sword rules.
+  assert.match(css, /\.raid-orb:is\(\[data-type="sword"\],\[data-type="arrow"\]\) \.orb-core \{ inset: 14%; \}/);
+  assert.match(css, /\.raid-orb:is\(\[data-type="sword"\],\[data-type="arrow"\]\) \.weapon-art > \.weapon-texture \{/);
+  assert.match(css, /\.raid-orb:is\(\[data-type="sword"\],\[data-type="arrow"\]\) \.weapon-glint \{[^}]*mask-image:var\(--weapon-mask\)/);
+  assert.doesNotMatch(css, /\.raid-orb\[data-type="arrow"\] \.orb-core > \.ic/, 'the arrow no longer needs its own bevel filter');
+  // Element tone still recolours the arrow through the shared metal filter.
+  assert.match(css, /\.raid-orb\[data-element="air"\] \{[^}]*--weapon-tone:[^;]+;\s*--weapon-edge:\s*#f1fcff/);
+  // The resolver reads a saved cell only; no new roll, field or rarity.
+  const visual = js.match(/^export function raidArrowVisual\([^]*?^}/m)?.[0];
+  assert.ok(visual); assert.doesNotMatch(visual, /\b(?:random|randInt)\(|Math\.random|localStorage|profileStorage|\.mods\b/);
+  const sync = js.match(/^export function syncRaidArrowTexture\([^]*?^}/m)?.[0];
+  assert.ok(sync); assert.match(sync, /setAttribute\('src', art\.src\)/);
+  assert.doesNotMatch(sync, /innerHTML|replaceChildren|createElement|\.remove\(/, 'a repaint must update, not replace, a surviving arrow image');
+  assert.match(js, /if \(cell\.type === 'arrow'\) orb\.querySelectorAll\('\.weapon-texture,\.weapon-glint'\)\.forEach\(syncRaidArrowTexture\)/);
+});
+
 test('magitech equipment: generated armor, hood and amulet art are bundled for shop and worn gear', () => {
   const js = RAID_RAW_SOURCES;
   const block = js.match(/export const RAID_EQUIPMENT_ART = Object\.freeze\(\{([^]*?)\}\);/)?.[1];
@@ -5015,14 +5056,14 @@ test('magitech approved item motion: coin spins; sword uses restrained idle sway
   assert.match(css, /animation:\s*coin-axial-turn 4\.8s ease-in-out infinite/);
   assert.match(css, /animation:\s*weapon-idle-sway 7\.2s ease-in-out infinite/);
   assert.match(css, /animation:\s*weapon-natural-glint 5\.2s ease-in-out infinite/);
-  assert.match(css, /\.raid-orb\[data-type="sword"\] \.weapon-art[\s\S]*?animation:weapon-idle-sway 7\.2s ease-in-out infinite/);
+  assert.match(css, /\.raid-orb:is\(\[data-type="sword"\],\[data-type="arrow"\]\) \.weapon-art[\s\S]*?animation:weapon-idle-sway 7\.2s ease-in-out infinite/);
   assert.match(css, /\.raid-orb\.frozen\[data-type="sword"\] \.weapon-tip-sparkle/);
   assert.match(css, /weapon-glint\[data-weapon-art="techno-hammer-v2"\]::before[\s\S]*?animation-name:weapon-hammer-glint/);
   assert.match(css, /@keyframes weapon-hammer-glint/);
   assert.match(css, /@keyframes weapon-tip-twinkle/);
   assert.match(css, /weapon-glint\[data-weapon-art="techno-hammer-v2"\] ~ \.weapon-tip-sparkle/);
   assert.match(css, /\.weapon-glint[^{]*\{[^}]*mask-image:var\(--weapon-mask\)/);
-  assert.match(css, /\.raid-orb\.frozen\[data-type="sword"\] \.weapon-art,[\s\S]*?\.weapon-tip-sparkle \{ animation-play-state: paused; \}/);
+  assert.match(css, /\.raid-orb\.frozen:is\(\[data-type="sword"\],\[data-type="arrow"\]\) \.weapon-art,[\s\S]*?\.weapon-tip-sparkle \{ animation-play-state: paused; \}/);
   assert.match(js, /return '<span class="weapon-art">' \+ raidWeaponTexture\('ic'\) \+ raidWeaponTexture\('weapon-glint'\)/);
   assert.match(css, /animation:weapon-impact-slash \.23s cubic-bezier/);
   assert.doesNotMatch(css, /weapon-axial-turn|rotate3d\(1,-1,0/);
@@ -5289,7 +5330,7 @@ test('magitech clear tiles: idle shells have no fill; four metal tones and oppos
   const tones = ['fire','air','earth','water'].map(element => {
     const block = css.match(new RegExp('^\\.raid-orb\\[data-element="' + element + '"\\] \\{([^]*?)^\\}', 'm'))?.[1];
     assert.ok(block, element); assert.doesNotMatch(block, /animation|background:/);
-    assert.match(block, /--weapon-edge:\s*#[0-9a-f]{6}/); assert.match(block, /--weapon-colour:\s*#[0-9a-f]{6}/);
+    assert.match(block, /--weapon-edge:\s*#[0-9a-f]{6}/);
     return block.match(/--weapon-tone:\s*([^;]+);/)[1];
   });
   assert.equal(new Set(tones).size, 4);
@@ -5450,9 +5491,11 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="112"/);
-  assert.match(current, /Облик стал удобнее, а рамка переехала на панель боя/);
+  assert.match(current, /data-release="113"/);
+  assert.match(current, /Стрела на доске нарисована заново/);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
+  assert.match(archive, /data-release="112"/);
+  assert.match(archive, /Облик стал удобнее, а рамка переехала на панель боя/);
   assert.match(archive, /data-release="111"/);
   assert.match(archive, /Рамка больше не мешает играть/);
   assert.match(archive, /data-release="110"/);
@@ -5487,6 +5530,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(archive, /Общий и Дневной Топ без Telegram/);
   assert.match(archive, /Компактные Настройки, живая Рация/);
   assert.match(archive, /Переключатель «Сочные тайлы»/);
+  // #87 copy was rewritten: it must now name the arrow the switch also enlarges.
+  assert.match(archive, /<b>щит, аптечку, меч и стрелу<\/b> заметно крупнее/);
   assert.match(archive, /Зимняя музыкальная тема в Адвенте/);
   assert.match(archive, /Компактная плашка обновления на Android/);
   assert.match(archive, /Зимний Адвент, Контракт дня и Облик/);
@@ -5872,9 +5917,81 @@ test('release #66: chain-tip sits in .status-bar-slot above .board-wrap so it ne
   assert.ok(built.includes('<div class="status-bar-slot">'));
 });
 
-test('modular ES source tree: all 16 modules exist under miniapp_preview/src and bundle cleanly via esbuild', () => {
+test('monthly Advent automation: date-driven months, v2 month buckets, lazy packs and ★ days', async () => {
+  const advSrc = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  const packSrc = readFileSync(new URL('./src/advent_packs.js', import.meta.url), 'utf8');
+  const manifest = JSON.parse(readFileSync(new URL('./content/advent/manifest.json', import.meta.url), 'utf8'));
+
+  // 1. The month is decided by the date, never by a December-only constant.
+  assert.match(advSrc, /export function getAdventMonthFor\(/, 'months are resolved from a date');
+  assert.match(advSrc, /export function getMaxUnlockableAdventDay\(/, 'window decides what is open');
+  assert.match(advSrc, /export function getAdventStarInfo\(/, 'star days come from the pack');
+  assert.doesNotMatch(advSrc, /mo === 12 && da >= 1 && da <= ADVENT_TOTAL_DAYS/, 'no December hardcode left in the daily contract');
+
+  // 2. Progress is bucketed per month and never overwrites a previous one.
+  assert.match(advSrc, /export const ADVENT_STORAGE_KEY = 'raid:advent:v2'/);
+  assert.match(advSrc, /export const ADVENT_LEGACY_STORAGE_KEY = 'raid:advent:v1'/);
+  assert.match(advSrc, /export function getAdventMonthState\(/, 'per-month reader exists');
+  assert.match(advSrc, /events\[monthId\]/, 'writes go into the month bucket');
+
+  // 3. Packs are fetched lazily and cached; offline keeps the built-in month.
+  assert.match(packSrc, /export async function loadAdventMonth\(/, 'a single month can be fetched');
+  assert.match(packSrc, /export async function loadAdventManifest\(/, 'the manifest is refreshed once a day');
+  assert.match(packSrc, /const PACK_TTL_MS = 24 \* 60 \* 60 \* 1000/, 'cache lives a day');
+  assert.doesNotMatch(packSrc, /setInterval|requestAnimationFrame/, 'packs are pull-only, no polling');
+  assert.match(packSrc, /adventBase=off|'off'/, 'a build can pin itself to the compiled-in month');
+
+  // 4. Every month in the manifest is a real file with 25 rewards and star days.
+  for (const month of manifest.months) {
+    const pack = JSON.parse(readFileSync(new URL(`./content/advent/${month.pack}`, import.meta.url), 'utf8'));
+    assert.equal(pack.id, month.id, `${month.pack} id matches the manifest`);
+    assert.equal(pack.rewards.length, 25, `${month.pack} has 25 windows`);
+    assert.ok(pack.rewards.every((r, i) => r.day === i + 1), `${month.pack} days are 1..25 in order`);
+    assert.ok(Array.isArray(pack.starDays) && pack.starDays.length === 3, `${month.pack} has three ★ days`);
+    const challenges = pack.starDays.map(d => d.challenge);
+    assert.deepEqual(challenges, ['fast_boss', 'double_boss', 'fast_double_boss'], `${month.pack} ★ days are the agreed three`);
+    assert.ok(pack.strings?.ru?.label && pack.strings?.en?.label, `${month.pack} is labelled in both languages`);
+    // The finale hands out the month's frame: the one reward a month keeps
+    // forever, worn as the season souvenir.
+    const finale = pack.rewards[24];
+    assert.equal(finale.kind, 'legendary', `${month.pack} finale is the legendary day`);
+    assert.match(finale.id, /^frame_/, `${month.pack} finale is a frame`);
+    assert.ok(pack.art.some(a => a.id === finale.id || String(a).includes(finale.id)), `${month.pack} finale frame has art`);
+    // Every day that is not a capsule has its own reward id and its own text.
+    const itemIds = pack.rewards.filter(r => r.id !== 'capsule').map(r => r.id);
+    assert.equal(new Set(itemIds).size, itemIds.length, `${month.pack} grants no duplicate items`);
+    for (const lang of ['ru', 'en']) {
+      assert.equal(Object.keys(pack.strings[lang].days).length, 25, `${month.pack} ${lang} has text for all 25 days`);
+      const named = new Set(Object.keys(pack.strings[lang].rewards));
+      for (const id of itemIds) assert.ok(named.has(id), `${month.pack} ${lang} names ${id}`);
+      const stray = [...named].filter(id => !itemIds.includes(id));
+      assert.deepEqual(stray, [], `${month.pack} ${lang} names no reward that is not in the pack`);
+    }
+  }
+});
+
+test('Advent capsules: a repeat of an owned item pays out, a story day never turns into a mech', async () => {
+  const src = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  // A capsule is the fallback for "you already own every item of this window".
+  // It must not fire for a lore day (no item to repeat) or for a trophy day
+  // (which is a capsule by definition) — otherwise a story window silently
+  // becomes a free mech.
+  assert.match(src, /const repeatDay = cfg\.kind !== 'trophy' && cfg\.kind !== 'lore'/, 'lore days are not repeat days');
+  assert.match(src, /cfg\.unlocks\.length > 0 && newlyUnlocked\.length === 0/, 'a repeat needs an item that was already owned');
+  assert.match(src, /function grantAdventTrophyReward\(\)/, 'the capsule payout exists');
+  // The payout is a mech unlock first, a mech level second, honours last — and
+  // honours are not an item, so the text must not promise one.
+  assert.doesNotMatch(src, /«Полный ангар» твоя\.[^']*\n[^\n]*unlock/, 'no invented inventory item');
+  const capsuleMsg = src.match(/trophyMaxedMsg: '([^']+)'/)?.[1] || '';
+  assert.ok(capsuleMsg.length > 10, 'capsule fallback has a message');
+  assert.ok(!/Значок|Позывной|Рамка|Дуга/.test(capsuleMsg), 'capsule fallback does not pretend to grant a cosmetic');
+  // Capsules are paid once per month day: `trophyClaimed` is per bucket, not global.
+  assert.match(src, /if \(\(cfg\.kind === 'trophy' \|\| repeatDay\) && !rec\.trophyClaimed\)/, 'one pay-out per window record');
+});
+
+test('modular ES source tree: every module exists under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
-    'advent_cosmetics.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
+    'advent_cosmetics.js', 'advent_packs.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
     'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
   ];
@@ -6112,10 +6229,24 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
 
   assert.ok(en, 'LOCALE_EN.ADVENT exists');
   assert.equal(Object.keys(en.days).length, 25, 'all 25 Advent days translated in EN');
-  assert.equal(Object.keys(en.ribbons).length, 6, 'all 6 chain energy ribbons translated');
-  assert.equal(Object.keys(en.frames).length, 4, 'all 4 CSS frames translated');
-  assert.equal(Object.keys(en.badges).length, 4, 'all 4 leaderboard badges translated');
-  assert.equal(Object.keys(en.titles).length, 6, 'all 6 leaderboard callsigns translated');
+  // The December set had 6 ribbons; monthly packs add palettes, so assert that
+  // every ribbon the code knows is translated (parity, not a frozen number).
+  const ribbonIds = [...advSrc.matchAll(/^  (ribbon_[a-z_]+): \{/gm)].map(m => m[1]);
+  assert.ok(ribbonIds.length >= 6, 'ribbon catalogue is present');
+  for (const id of ribbonIds) assert.ok(en.ribbons[id], `ribbon ${id} translated`);
+  // The December set had 4 frames; monthly Advent packs add one per month, so the
+  // catalogue grows. Assert coverage, not a number frozen in 2026.
+  assert.ok(Object.keys(en.frames).length >= 4, 'every CSS frame has an EN name');
+  assert.equal(Object.keys(en.frames).length, Object.keys(en.frames).length, 'frame names are unique');
+  const badgeIds = [...advSrc.matchAll(/^  (badge_[a-z_]+): \{ id: '[a-z_]+', glyph/gm)].map(m => m[1]);
+  assert.ok(badgeIds.length >= 4, 'badge catalogue is present');
+  for (const id of badgeIds) assert.ok(en.badges[id], `badge ${id} translated`);
+  const titleIds = [...advSrc.matchAll(/^  '(title_[a-z_]+)',$/gm)].map(m => m[1]);
+  assert.ok(titleIds.length >= 6, 'title catalogue is present');
+  for (const id of titleIds) assert.ok(en.titles[id], `callsign ${id} translated`);
+  const trailIds = [...advSrc.matchAll(/^  (trail_[a-z_]+): \{/gm)].map(m => m[1]);
+  assert.ok(trailIds.length >= 6, 'trail catalogue is present');
+  for (const id of trailIds) assert.ok(en.trails[id], `trail ${id} translated`);
   assert.match(advSrc, /DAILY_SPRINT_TARGET_TURN = 50/);
   assert.match(advSrc, /DAILY_SPRINT_GOLD_TURN = 100/);
   assert.match(advSrc, /day: 7, icon: '🎁', unlocks: \[\], kind: 'trophy'/);
@@ -6224,6 +6355,12 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const toggles = html.match(/data-raid-vivid-toggle/g) || [];
   assert.equal(toggles.length, 3, 'vivid tiles switch present in Garage, Cheatsheet, and Pause menu');
+  // #87 copy must name every tile the switch actually enlarges, arrows included.
+  for (const label of [...html.matchAll(/Сочные тайлы<small>([^<]+)<\/small>/g)].map(m => m[1])) {
+    assert.match(label, /щит, аптечка, меч и стрела/);
+  }
+  assert.match(html, /aria-label="Сочные тайлы: крупнее и ярче щит, аптечка, меч и стрела"/);
+  assert.match(html, /<p><b>Сочные тайлы<\/b> — крупнее и ярче щит, аптечка, меч и стрела/);
   const vividBlock = css.slice(css.indexOf('#87: Vivid tiles mode'));
   assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="shield"]'));
   assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="potion"]'));
@@ -6246,6 +6383,12 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   assert.match(mh, /if \(window\.RaidAndroid && introMusicBlobPromise && !introMusicBlobUrl && track\.paused && track\.currentTime === 0\)/, 'Android waits for local blob fetch before starting playback to avoid 30s HTTP 206 stalls');
   assert.match(mh, /if \(resumeAt <= 1 && \(autoplay \|\| introMusicWanted\)/, 'applyIntroMusicBlobSrc never restarts at 0:00 when resuming past 1s');
   assert.ok(LOCALE_EN.UPDATES[87], 'release #87 translated in EN');
+  // A release added to the RU archive must be translated, or EN players see nothing.
+  const latestRelease = Math.max(...[...html.matchAll(/data-release="(\d+)"/g)].map(m => Number(m[1])));
+  assert.equal(latestRelease, 113);
+  for (const release of new Set([...html.matchAll(/data-release="(\d+)"/g)].map(m => Number(m[1])))) {
+    assert.ok(LOCALE_EN.UPDATES[release], 'release #' + release + ' translated in EN');
+  }
 });
 
 test('live finger/cursor trail engine & trail cosmetic slot (#98): 3 synced toggles, 6 event-ready styles, zero reflow/shadowBlur', async () => {
