@@ -930,11 +930,7 @@ const LOW_END_GPU_RE = /Adreno\s*\(TM\)\s*(?:3\d\d|4\d\d|50[0-9]|51[0-2]|61[0-2]
 function detectLowEndGpu() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return false;
   const ua = typeof navigator === 'object' ? String(navigator.userAgent || '') : '';
-  if (/jsdom/i.test(ua)) return false;
-  try {
-    if (window.sessionStorage?.getItem(LITE_PERF_SESSION_KEY) === '1') return true;
-  } catch (ignored) {}
-  if (!isMobileWebView()) return false;
+  if (/jsdom/i.test(ua) || !isMobileWebView()) return false;
   try {
     const c = document.createElement('canvas');
     const gl = c.getContext('webgl', { failIfMajorPerformanceCaveat: false })
@@ -951,7 +947,17 @@ function detectLowEndGpu() {
   } catch (ignored) {}
   return false;
 }
-export let RAID_LOW_END = (() => {
+function hasCachedLitePerf() {
+  if (typeof window === 'undefined') return false;
+  const ua = typeof navigator === 'object' ? String(navigator.userAgent || '') : '';
+  if (/jsdom/i.test(ua)) return false;
+  try { return window.sessionStorage?.getItem(LITE_PERF_SESSION_KEY) === '1'; }
+  catch (ignored) { return false; }
+}
+// Hardware and the old v2 session flag were previously indistinguishable.
+// Recheck hardware even with a cached flag: only frame-time downgrades can be
+// retried, while known weak hardware retains its protective profile.
+const HARDWARE_LOW_END = (() => {
   if (typeof navigator === 'undefined') return false;
   const cores = Number(navigator.hardwareConcurrency);
   const mem = Number(navigator.deviceMemory);
@@ -959,28 +965,140 @@ export let RAID_LOW_END = (() => {
     || (Number.isFinite(mem) && mem > 0 && mem <= 3)
     || detectLowEndGpu();
 })();
+const LITE_RETRY_INITIAL_MS = 30000, LITE_RETRY_MAX_MS = 300000;
+const LITE_RECOVERY_RESET_MS = 120000, RECOVERY_PROBE_LIMIT_MS = 20000;
+let PERF_RECOVERY_READY = false, PERF_RECOVERY_TIMER = 0, PERF_RECOVERY_FRAME = 0;
+let PERF_RECOVERY_PHASE = '', PERF_RECOVERY_GENERATION = 0;
+let PERF_RETRY_WAIT = LITE_RETRY_INITIAL_MS, PERF_RETRY_AT = 0, PERF_LAST_RECOVERED = null;
+let INITIAL_FPS_PROBED = false, INITIAL_FPS_PROBE_FRAME = 0;
+export let RAID_LOW_END = false;
 export let SLOW_FRAME_COUNT = 0, LAST_FX_TICK = 0;
-export function enableLitePerf() {
-  RAID_LOW_END = true;
-  if (BOARD_FX) BOARD_FX.dpr = 0;
+function setLitePerfProfile(lite) {
+  const changed = RAID_LOW_END !== lite;
+  RAID_LOW_END = lite;
   if (typeof document !== 'undefined' && document.documentElement?.dataset) {
-    document.documentElement.dataset.raidPerf = 'lite';
+    if (lite) document.documentElement.dataset.raidPerf = 'lite';
+    else delete document.documentElement.dataset.raidPerf;
   }
-  try { window.sessionStorage?.setItem(LITE_PERF_SESSION_KEY, '1'); } catch (ignored) {}
-  // The startup probe can also downgrade while a gesture is drawing. Resize
-  // the live canvas immediately instead of rendering it at a zero DPR until
-  // the next gesture recreates/resizes it.
+  if (!changed) return;
+  // A previous effect's slow frames cannot immediately undo a recovery. Resize
+  // a live canvas in BOTH directions, without ever setting its DPR to zero.
+  SLOW_FRAME_COUNT = 0; LAST_FX_TICK = 0;
   if (BOARD_FX.canvas && BOARD_FX.ctx && BOARD_FX.w && BOARD_FX.h) {
-    ensureBoardFxCanvas({ width: BOARD_FX.w, height: BOARD_FX.h });
+    resizeBoardFxCanvas(BOARD_FX.canvas, BOARD_FX.w, BOARD_FX.h);
   }
 }
-if (RAID_LOW_END) enableLitePerf();
+function cancelLiteRecovery(restoreTrial = true) {
+  if (PERF_RECOVERY_TIMER) { clearTimeout(PERF_RECOVERY_TIMER); PERF_RECOVERY_TIMER = 0; }
+  if (PERF_RECOVERY_FRAME && typeof window !== 'undefined') window.cancelAnimationFrame?.(PERF_RECOVERY_FRAME);
+  PERF_RECOVERY_FRAME = 0; PERF_RECOVERY_GENERATION++;
+  const wasTrial = PERF_RECOVERY_PHASE === 'trial';
+  PERF_RECOVERY_PHASE = '';
+  // The cached lite flag stays until a full-profile trial actually succeeds.
+  if (restoreTrial && wasTrial) setLitePerfProfile(true);
+}
+export function enableLitePerf() {
+  const now = nowMs();
+  const retryFailed = PERF_RECOVERY_PHASE === 'trial'
+    || (PERF_LAST_RECOVERED !== null && now - PERF_LAST_RECOVERED < LITE_RECOVERY_RESET_MS);
+  if (retryFailed) PERF_RETRY_WAIT = Math.min(LITE_RETRY_MAX_MS, PERF_RETRY_WAIT * 2);
+  else if (!RAID_LOW_END) PERF_RETRY_WAIT = LITE_RETRY_INITIAL_MS;
+  cancelLiteRecovery(false);
+  setLitePerfProfile(true);
+  try { window.sessionStorage?.setItem(LITE_PERF_SESSION_KEY, '1'); } catch (ignored) {}
+  PERF_RETRY_AT = now + PERF_RETRY_WAIT;
+  scheduleLiteRecovery();
+}
+if (HARDWARE_LOW_END || hasCachedLitePerf()) enableLitePerf();
+
+function recoveryEnvironmentReady() {
+  if (!PERF_RECOVERY_READY || HARDWARE_LOW_END || typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (typeof window.requestAnimationFrame !== 'function' || document.hidden || document.visibilityState === 'hidden') return false;
+  const ua = typeof navigator === 'object' ? String(navigator.userAgent || '') : '';
+  return !/jsdom/i.test(ua) && !document.documentElement?.dataset?.raidIdle && !orbReducedMotion();
+}
+function recoveryBoardReady() {
+  // Check real battle load rather than "proving" a full profile while the
+  // empty field is covered by the Garage. The next input retries if necessary.
+  return !!S && !!el('board') && !el('class-picker')?.classList.contains('show');
+}
+function scheduleLiteRecovery() {
+  if (!RAID_LOW_END || PERF_RECOVERY_PHASE || PERF_RECOVERY_TIMER || !recoveryEnvironmentReady()) return;
+  const wait = PERF_RETRY_AT - nowMs();
+  if (wait > 0) {
+    PERF_RECOVERY_TIMER = setTimeout(() => { PERF_RECOVERY_TIMER = 0; scheduleLiteRecovery(); }, Math.ceil(wait));
+  } else if (recoveryBoardReady()) {
+    startLiteRecoveryProbe('lite');
+  }
+}
+function retryLiteRecovery(failed) {
+  cancelLiteRecovery();
+  if (failed) PERF_RETRY_WAIT = Math.min(LITE_RETRY_MAX_MS, PERF_RETRY_WAIT * 2);
+  PERF_RETRY_AT = nowMs() + PERF_RETRY_WAIT;
+  scheduleLiteRecovery();
+}
+function startLiteRecoveryProbe(phase) {
+  const generation = ++PERF_RECOVERY_GENERATION;
+  PERF_RECOVERY_PHASE = phase;
+  if (phase === 'trial') setLitePerfProfile(false);
+  let startedAt = null, last = null, samples = 0, slow = 0, measuredMs = 0, slowMs = 0, slowStreak = 0;
+  const step = now => {
+    if (generation !== PERF_RECOVERY_GENERATION) return;
+    PERF_RECOVERY_FRAME = 0;
+    if (!recoveryEnvironmentReady() || !recoveryBoardReady()) { cancelLiteRecovery(); return; }
+    if (startedAt === null) startedAt = now;
+    // Do not leave a trial running indefinitely if tile-drop animations occupy
+    // the whole window; sample only while the ordinary board loops can run.
+    if (now - startedAt >= RECOVERY_PROBE_LIMIT_MS) { retryLiteRecovery(false); return; }
+    if (el('board')?.classList.contains('board-animating')) {
+      last = null; slowStreak = 0;
+    } else {
+      if (last !== null) {
+        const dt = now - last;
+        // A suspend/resume or very long stall is not evidence of recovery.
+        if (dt < 0 || dt >= 900) { retryLiteRecovery(false); return; }
+        if (dt > 0) {
+          samples++; measuredMs += dt;
+          if (dt > 32) { slow++; slowMs += dt; slowStreak++; }
+          else slowStreak = Math.max(0, slowStreak - 1);
+          // Quickly protect the device if the restored effects cause sustained
+          // jank, even if no Canvas effect happens to be active at the time.
+          if (phase === 'trial' && slowStreak >= 12) { retryLiteRecovery(true); return; }
+          const neededMs = phase === 'lite' ? 3000 : 5000;
+          if (measuredMs >= neededMs) {
+            // Require both a high fraction of fast frames and little time spent
+            // on slow ones: a few very long stalls cannot look "mostly fast".
+            const stable = samples >= 30 && slow * 5 <= samples && slowMs * 4 <= measuredMs;
+            if (!stable) { retryLiteRecovery(true); return; }
+            if (phase === 'lite') {
+              startLiteRecoveryProbe('trial');
+            } else {
+              PERF_RECOVERY_PHASE = '';
+              PERF_LAST_RECOVERED = nowMs();
+              INITIAL_FPS_PROBED = true;
+              try { window.sessionStorage?.removeItem(LITE_PERF_SESSION_KEY); } catch (ignored) {}
+            }
+            return;
+          }
+        }
+      }
+      last = now;
+    }
+    PERF_RECOVERY_FRAME = window.requestAnimationFrame(step);
+  };
+  PERF_RECOVERY_FRAME = window.requestAnimationFrame(step);
+}
+
 // One-shot probe for budget mobile GPUs whose renderer strings are masked.
 // Let startup settle first: a few expensive initial frames are not evidence
 // that the whole device is slow. Only sustained slow frames trigger lite mode.
-let INITIAL_FPS_PROBED = false, INITIAL_FPS_PROBE_FRAME = 0;
+function cancelInitialMobileFrameRate() {
+  if (!INITIAL_FPS_PROBE_FRAME || typeof window === 'undefined') return;
+  window.cancelAnimationFrame?.(INITIAL_FPS_PROBE_FRAME);
+  INITIAL_FPS_PROBE_FRAME = 0; INITIAL_FPS_PROBED = false;
+}
 function probeInitialMobileFrameRate() {
-  if (INITIAL_FPS_PROBED || RAID_LOW_END || !isMobileWebView() || document.hidden) return;
+  if (INITIAL_FPS_PROBED || RAID_LOW_END || PERF_RECOVERY_PHASE || !isMobileWebView() || document.hidden || orbReducedMotion()) return;
   if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
   const ua = typeof navigator === 'object' ? String(navigator.userAgent || '') : '';
   if (/jsdom/i.test(ua)) return;
@@ -989,7 +1107,7 @@ function probeInitialMobileFrameRate() {
   const step = now => {
     INITIAL_FPS_PROBE_FRAME = 0;
     if (RAID_LOW_END) return;
-    if (document.hidden) { INITIAL_FPS_PROBED = false; return; }
+    if (document.hidden || orbReducedMotion()) { INITIAL_FPS_PROBED = false; return; }
     if (startedAt === null) startedAt = now;
     const elapsed = now - startedAt;
     if (elapsed >= 1000 && last !== null) {
@@ -1007,33 +1125,54 @@ function probeInitialMobileFrameRate() {
   };
   INITIAL_FPS_PROBE_FRAME = window.requestAnimationFrame(step);
 }
+// Called after applying user/system motion settings. Never sample or restore
+// animations while either setting asks for reduced motion.
+export function syncPerfRecoveryWithMotion() {
+  if (!PERF_RECOVERY_READY) return;
+  if (orbReducedMotion()) { cancelInitialMobileFrameRate(); cancelLiteRecovery(); }
+  else { probeInitialMobileFrameRate(); scheduleLiteRecovery(); }
+}
+// Android WebView may pause timers without sending a visibilitychange. Discard
+// interrupted measurements and restart the ordinary idle timer on resume.
+export function resumeAndroidMotion() {
+  cancelInitialMobileFrameRate();
+  cancelLiteRecovery();
+  if (typeof document === 'undefined' || document.hidden || document.visibilityState === 'hidden') return;
+  noteUserActivity();
+  probeInitialMobileFrameRate();
+}
 // Anti-overheating idle pause: cools down mobile GPU after 12s without input.
 export let IDLE_COOL_TIMER = 0;
 export function noteUserActivity() {
-  if (typeof document === 'undefined' || !document.documentElement?.dataset) return;
+  if (typeof document === 'undefined' || !document.documentElement?.dataset || document.hidden || document.visibilityState === 'hidden') return;
   if (document.documentElement.dataset.raidIdle) delete document.documentElement.dataset.raidIdle;
   clearTimeout(IDLE_COOL_TIMER);
   IDLE_COOL_TIMER = setTimeout(() => {
     IDLE_COOL_TIMER = 0;
     if (typeof document !== 'undefined' && document.documentElement?.dataset && !ORB_ANIMATIONS.size && !BOARD_FX.items.length) {
       document.documentElement.dataset.raidIdle = '1';
+      cancelLiteRecovery();
     }
   }, 12000);
+  scheduleLiteRecovery();
 }
 export function initIdleCoolDown() {
   if (typeof document === 'undefined') return;
-  noteUserActivity();
-  probeInitialMobileFrameRate();
+  PERF_RECOVERY_READY = true;
+  if (document.hidden || document.visibilityState === 'hidden') {
+    if (document.documentElement?.dataset) document.documentElement.dataset.raidIdle = '1';
+  } else {
+    noteUserActivity();
+    probeInitialMobileFrameRate();
+  }
   for (const kind of ['pointerdown', 'keydown']) {
     document.addEventListener(kind, noteUserActivity, { capture: true, passive: true });
   }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       clearTimeout(IDLE_COOL_TIMER); IDLE_COOL_TIMER = 0;
-      if (INITIAL_FPS_PROBE_FRAME && typeof window.cancelAnimationFrame === 'function') {
-        window.cancelAnimationFrame(INITIAL_FPS_PROBE_FRAME);
-        INITIAL_FPS_PROBE_FRAME = 0; INITIAL_FPS_PROBED = false;
-      }
+      cancelInitialMobileFrameRate();
+      cancelLiteRecovery();
       if (document.documentElement?.dataset) document.documentElement.dataset.raidIdle = '1';
     } else {
       noteUserActivity();
@@ -1064,15 +1203,18 @@ export function ensureBoardFxCanvas(boardRect) {
     }
   }
   if (!BOARD_FX.ctx) return null;
+  resizeBoardFxCanvas(canvas, boardRect.width, boardRect.height);
+  return BOARD_FX.ctx;
+}
+function resizeBoardFxCanvas(canvas, width, height) {
   const maxDpr = (RAID_LOW_END || isMobileWebView()) ? 1.5 : 2;
   const dpr = Math.min(window.devicePixelRatio || 1, RAID_LOW_END ? 1 : maxDpr);
-  const w = Math.round(boardRect.width), h = Math.round(boardRect.height);
+  const w = Math.round(width), h = Math.round(height);
   if (BOARD_FX.w !== w || BOARD_FX.h !== h || BOARD_FX.dpr !== dpr) {
     BOARD_FX.w = w; BOARD_FX.h = h; BOARD_FX.dpr = dpr;
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
   }
-  return BOARD_FX.ctx;
 }
 export function parseOrbRgb(rgbStr) {
   const m = String(rgbStr || '').match(/(\d+)\D+(\d+)\D+(\d+)/);

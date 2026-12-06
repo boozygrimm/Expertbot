@@ -803,6 +803,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    117: "<b>Animations can return on their own!</b> If the game temporarily reduced motion because performance dipped, it will check smoothness again in battle and bring the animations back when the device can handle them. Lite mode stays on for weaker devices; your switch, device settings and the idle pause still take priority.",
     116: "<b>Pilots have tried on their hats again!</b> Each pilot now has a festive portrait with a hat painted to match the lighting and helmet, while their faces stay the same. You can still hide collected hats with the festive gear switch.",
     115: "<b>Festive gear now drops onto the board!</b> Collect all 20 tree ornaments, and special enemies will start dropping pilot hats and garlands for unlocked mechs. Tap a find to collect it without an enemy turn. Ornaments and gear share a limit of three drops per raid, with seven special-enemy kills between finds. An uncollected find stays in your saved raid. Hats now sit neatly on pilot portraits, and their names read correctly in messages.",
     114: "<b>Swords and potions come alive on phones!</b> In the normal mobile profile, blades gently sway and sparkle, potions glimmer, and shields and coins keep moving. The game can still enable lite mode when performance is limited; decorations pause during tile drops and after a while without input. Your animation setting and system reduced motion still take priority.",

@@ -4,7 +4,7 @@ import { CLASSES, CLASS_CONFIG_KEY, CLASS_LEVELS_KEY, loadClassConfigs, loadClas
 import { tx } from './i18n.js';
 import { HISTORY_OPEN, LEGACY_SLOT_SOURCE, MODE_BASES, MODE_SLOTS, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, readRunHistory, readRunSlot, runSaveKeyForMode, set_RUN_SAVE_BASE } from './state_storage.js';
 import { renderRunHistory, scheduleCloudInitialSync } from './cloud_api.js';
-import { finishOrbAnimations, orbReducedMotion } from './board_combat.js';
+import { finishOrbAnimations, orbReducedMotion, syncPerfRecoveryWithMotion } from './board_combat.js';
 import { FLOAT_EFFECTS, FLOAT_FRAME, renderFloatEffects, repair, set_FLOAT_FRAME } from './skills_flow.js';
 import { pickerOpen, showClassPicker } from './modals_garage.js';
 import { maybeShowUpdateNotice, positionGameSettings } from './init_onboarding.js';
@@ -364,6 +364,7 @@ export function applyVisualPreferences() {
   // Only cancel visual effects, never a gameplay timer/gesture/target draft.
   // Surviving orbs already occupy their FINAL sockets; cleanup reveals them.
   if (orbReducedMotion()) finishOrbAnimations();
+  syncPerfRecoveryWithMotion();
   if (FLOAT_FRAME) window.cancelAnimationFrame?.(FLOAT_FRAME);
   set_FLOAT_FRAME(0);
   if (FLOAT_EFFECTS.size) renderFloatEffects();
