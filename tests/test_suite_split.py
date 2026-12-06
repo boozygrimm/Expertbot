@@ -1,8 +1,49 @@
+import ast
+from importlib import metadata
+import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from tests import _suite_split as split
+
+
+# Fixed examples: later changes to app_setup.py must fall back to normal routing,
+# not break these routing tests or silently expand the reviewed exemption.
+SCHEDULER_BEFORE = '''\nimport logging\ndef create_scheduler():\n    scheduler = AsyncIOScheduler()\n    scheduler.add_job(deliver_owner_news_trial, 'interval', minutes=1, max_instances=1, coalesce=True)\n    return scheduler\n'''
+DAILY_JOB = '''\nasync def update_raid_daily_leaderboard():\n    """Keep the Daily Contract current without running gameplay on HTTP requests."""\n    try:\n        from database import db\n        from raid_daily_rivals import ensure_daily_schedule\n        await ensure_daily_schedule(db)\n    except Exception:\n        logging.exception('Не удалось обновить дневной рейтинг RAID')\n'''
+DAILY_REGISTRATION = "    scheduler.add_job(update_raid_daily_leaderboard, 'interval', minutes=15, max_instances=1, coalesce=True, next_run_time=get_msk_now())\n"
+SCHEDULER_AFTER = SCHEDULER_BEFORE.replace('def create_scheduler():', DAILY_JOB + '\ndef create_scheduler():').replace(
+    '    return scheduler', DAILY_REGISTRATION + '    return scheduler',
+)
+
+
+def _quickjs_imports(tree):
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(alias.name.split('.')[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module.split('.')[0])
+        elif (isinstance(node, ast.Call) and node.args
+              and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)
+              and (isinstance(node.func, ast.Name) and node.func.id in ('__import__', 'import_module')
+                   or isinstance(node.func, ast.Attribute) and node.func.attr == 'import_module')):
+            names.add(node.args[0].value.split('.')[0])
+    return names & {'quickjs', '_quickjs'}
+
+
+def _raid_job_references(tree):
+    found = set()
+    for node in ast.walk(tree):
+        reference = (node.id if isinstance(node, ast.Name) else
+                     node.attr if isinstance(node, ast.Attribute) else
+                     node.name if isinstance(node, (ast.alias, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else
+                     node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else '')
+        found.update(name for name in split.RAID_SCHEDULER_JOBS if name in reference)
+    return found
 
 
 class SuiteSplitTests(unittest.TestCase):
@@ -85,11 +126,102 @@ class SuiteSplitTests(unittest.TestCase):
             ['design/studio.png'],
             ['requirements-test.txt'],
             ['pyproject.toml'],
+            ['.gitattributes'],
+            ['tests/_ci_filter.sh'],
+            ['tests/_worker_test_utils.py'],
             ['.github/workflows/checks.yml'],
             ['tests/test_bulletin_multi_video.py'],
         ):
             with self.subTest(trigger=trigger):
                 self.assertEqual(split.studio_mode_for_changes(trigger, is_pull_request=True), 'full')
+
+    def test_raid_only_exemptions_remain_isolated(self):
+        # If these assumptions stop holding, routing must be reviewed instead
+        # of silently skipping tests for a now-shared package or scheduler job.
+        active = {line.strip() for line in (split.ROOT / 'requirements.txt').read_text(encoding='utf-8').splitlines()}
+        for requirement in split.RAID_ONLY_REQUIREMENTS & active:
+            package, version = requirement.split('==', 1)
+            dist = metadata.distribution(package)
+            self.assertEqual(dist.version, version)
+            self.assertFalse(dist.requires, f'{requirement} gained transitive dependencies')
+            providers = metadata.packages_distributions()
+            for module in ('quickjs', '_quickjs'):
+                self.assertEqual(providers.get(module), [package],
+                                 f'a second distribution would collide with {module}')
+
+        quickjs_users = {'raid_daily_rivals.py', 'tests/test_raid_daily_rivals.py'}
+        job_users = {'app_setup.py', 'tests/_suite_split.py', 'tests/test_suite_split.py',
+                     'tests/test_raid_daily_rivals.py', 'tests/test_raid_leaderboard_rivals.py'}
+        raw = split._git_output(split.ROOT, 'ls-files', '-z', '--cached', '--', '*.py')
+        self.assertIsNotNone(raw)
+        for raw_path in raw.split(b'\0'):
+            if not raw_path:
+                continue
+            rel = os.fsdecode(raw_path)
+            path = split.ROOT / rel
+            if not path.is_file():
+                continue
+            with self.subTest(path=rel):
+                tree = ast.parse(path.read_bytes(), filename=rel)
+                if rel not in quickjs_users:
+                    self.assertFalse(_quickjs_imports(tree), f'{rel} now imports a RAID-only module')
+                if rel not in job_users:
+                    self.assertFalse(_raid_job_references(tree), f'{rel} now references a scheduler job; review the exemption')
+
+    def test_exemption_guards_recognize_imports_and_job_references(self):
+        for source in ('import quickjs', 'from _quickjs import Context',
+                       '__import__("quickjs.extra")', 'importlib.import_module("_quickjs")'):
+            with self.subTest(source=source):
+                self.assertTrue(_quickjs_imports(ast.parse(source)))
+        self.assertFalse(_quickjs_imports(ast.parse('import json\nname = "quickjs"')))
+        for source in ('from app_setup import update_raid_daily_leaderboard',
+                       'app_setup.update_raid_daily_leaderboard()',
+                       'globals()["update_raid_daily_leaderboard"]'):
+            with self.subTest(source=source):
+                self.assertEqual(_raid_job_references(ast.parse(source)), {'update_raid_daily_leaderboard'})
+
+    def test_requirements_filter_only_ignores_the_reviewed_raid_package(self):
+        before = 'motor>=3.6,<4\naiohttp>=3.10,<4\n'
+        safe = before + '# RAID simulator only\nquickjs-ng==0.18.0.2\n'
+        self.assertTrue(split._requirements_are_raid_only(before, safe))
+        self.assertTrue(split._requirements_are_raid_only(safe, before))
+        self.assertTrue(split._requirements_are_raid_only(before, '# a comment\n' + before))
+        self.assertFalse(split._requirements_are_raid_only(safe, 'quickjs-ng==0.18.0.2\n' + before))
+        for unsafe in (
+            before + 'quickjs-ng==0.19.0\n',
+            safe + 'quickjs-ng==0.18.0.2\n',
+            safe + 'Pillow>=10,<14\n',
+            safe + '--index-url https://example.invalid/simple\n',
+            before.replace('aiohttp>=3.10,<4', 'aiohttp>=3.12,<4'),
+            'aiohttp>=3.10,<4\nmotor>=3.6,<4\n',
+            before + 'quickjs-ng==0.18.0.2 # an unreviewed format\n',
+            before + 'another-package \\\n  --hash=sha256:abc\n',
+            '# coding: latin1\n' + safe,
+            '\ufeff' + safe,
+        ):
+            with self.subTest(unsafe=unsafe):
+                self.assertFalse(split._requirements_are_raid_only(before, unsafe))
+
+    def test_raid_scheduler_exemptions_are_exact_and_fail_closed(self):
+        normalized = split._setup_without_raid_jobs(SCHEDULER_BEFORE)
+        self.assertIsNotNone(normalized)
+        self.assertEqual(normalized, split._setup_without_raid_jobs(SCHEDULER_AFTER))
+        self.assertNotEqual(normalized, split._setup_without_raid_jobs(SCHEDULER_AFTER.replace('minutes=1,', 'minutes=2,')))
+        for unsafe in (
+            SCHEDULER_AFTER.replace('await ensure_daily_schedule(db)', 'await ensure_daily_schedule(db)\n        await deliver_owner_news_trial()'),
+            SCHEDULER_AFTER.replace('minutes=15', 'minutes=16'),
+            SCHEDULER_AFTER.replace('    return scheduler', DAILY_REGISTRATION + '    return scheduler'),
+            SCHEDULER_AFTER.replace(DAILY_REGISTRATION, ''),
+            SCHEDULER_AFTER + '\nasync def update_raid_daily_leaderboard(): pass\n',
+            SCHEDULER_AFTER + '\ndef update_raid_daily_leaderboard(): pass\n',
+            SCHEDULER_AFTER + '\nother_job = update_raid_daily_leaderboard\n',
+            SCHEDULER_AFTER + '\nLOOKUP = "update_raid_daily_leaderboard"\n',
+            '# coding: invalid-encoding\n' + SCHEDULER_AFTER,
+            '# coding: latin1\n' + SCHEDULER_AFTER,
+            SCHEDULER_AFTER + '\ninvalid python (\n',
+        ):
+            with self.subTest(unsafe=unsafe):
+                self.assertIsNone(split._setup_without_raid_jobs(unsafe))
 
     def test_no_news_module_skips_its_own_direct_video_test_on_pr(self):
         for mod_path in sorted((split.ROOT / 'news_prototype').glob('*.py')):
@@ -107,6 +239,322 @@ class SuiteSplitTests(unittest.TestCase):
             fake_pkg.write_text("import os\nX = os.getenv('UNDOCUMENTED_VENV_SECRET_VAR')\n", encoding='utf-8')
             from tests.test_documentation import DocumentationTests
             DocumentationTests('test_env_example_lists_every_variable_the_code_reads').debug()
+
+
+class GitRoutingTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.git('init', '-q')
+        # Use the actual classifier in a tiny repository, so the CLI and Git
+        # snapshots are tested together without a network or branch changes.
+        self.put('.gitignore', '__pycache__/\n')
+        self.put('tests/__init__.py', '')
+        self.put('tests/_suite_split.py', (split.ROOT / 'tests/_suite_split.py').read_text(encoding='utf-8'))
+        self.put('tests/_ci_filter.sh', (split.ROOT / 'tests/_ci_filter.sh').read_text(encoding='utf-8'))
+        self.put('app_setup.py', SCHEDULER_BEFORE)
+        self.put('requirements.txt', 'motor>=3.6,<4\naiohttp>=3.10,<4\n')
+        self.base = self.commit()
+        self.put('app_setup.py', SCHEDULER_AFTER)
+        self.put('requirements.txt', 'motor>=3.6,<4\naiohttp>=3.10,<4\nquickjs-ng==0.18.0.2\n')
+        self.put('raid_daily_rivals.py', 'pass\n')
+        self.raid_head = self.commit(self.base)
+
+    def git(self, *args):
+        return subprocess.run(
+            ['git', '-C', str(self.root), '-c', 'user.name=CI test', '-c', 'user.email=ci@example.invalid', *args],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
+        ).stdout.strip()
+
+    def put(self, path, content):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding='utf-8')
+
+    def commit(self, parent=None):
+        # commit-tree creates isolated Git objects but no branches or refs.
+        self.git('add', '--all')
+        tree = self.git('write-tree')
+        return self.git('commit-tree', tree, *(['-p', parent] if parent else []), '-m', 'test')
+
+    def files(self, head, base=None):
+        return split.changed_files_for_revisions(base or self.base, head, root=self.root)
+
+    def mode(self, files, head, *, pr, base=None):
+        return split.studio_mode_for_changes(files, is_pull_request=pr, root=self.root,
+                                             base=base or self.base, head=head)
+
+    def run_filter(self, head, *, event, base=None, before=None, root=None):
+        # Detached HEAD and explicit event commits; no branches are created.
+        root = root or self.root
+        (root / '.git/HEAD').write_text(head + '\n', encoding='utf-8')
+        output = root / '.git/ci-output'
+        output.write_text('', encoding='utf-8')
+        env = {**os.environ, 'CI_EVENT_NAME': event, 'CI_PR_BASE_SHA': base or self.base,
+               'CI_BEFORE': before or '', 'GITHUB_OUTPUT': str(output)}
+        proc = subprocess.run(['bash', 'tests/_ci_filter.sh'], cwd=root, env=env,
+                              text=True, capture_output=True, check=True)
+        return dict(line.split('=', 1) for line in output.read_text().splitlines()), proc.stdout
+
+    def shallow_copy(self, head):
+        # Advertise objects via non-branch refs and mimic checkout's shallow clone.
+        self.git('update-ref', 'refs/ci-test/head', head)
+        self.git('update-ref', 'refs/ci-test/base', self.base)
+        self.git('update-ref', 'refs/ci-test/before', self.raid_head)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        def git(*args):
+            return subprocess.run(['git', '-C', str(root), *args], text=True, capture_output=True, check=True).stdout.strip()
+        git('init', '-q')
+        git('remote', 'add', 'origin', self.root.as_uri())
+        git('fetch', '--no-tags', '--depth=1', 'origin', head)
+        git('read-tree', '--reset', '-u', head)
+        self.assertEqual(git('rev-parse', '--is-shallow-repository'), 'true')
+        return root
+
+    def test_raid_only_snapshots_skip_studio_for_pr_and_push(self):
+        files = self.files(self.raid_head)
+        self.assertEqual(set(files), {'app_setup.py', 'requirements.txt', 'raid_daily_rivals.py'})
+        self.assertEqual(self.mode(files, self.raid_head, pr=True), 'none')
+        self.assertEqual(self.mode(files, self.raid_head, pr=False), 'none')
+        reverse = self.files(self.base, base=self.raid_head)
+        self.assertEqual(self.mode(reverse, self.base, pr=True, base=self.raid_head), 'none')
+        self.assertEqual(self.mode(reverse, self.base, pr=False, base=self.raid_head), 'none')
+        # Without a reliable diff, shared files retain the old conservative mode.
+        self.assertEqual(split.studio_mode_for_changes(files, is_pull_request=True, root=self.root), 'full')
+        self.assertEqual(split.studio_mode_for_changes(['app_setup.py'], is_pull_request=True, root=self.root), 'fast')
+        env = {**os.environ, 'PYTHONPATH': str(self.root)}
+        cli = subprocess.run([sys.executable, '-m', 'tests._suite_split', 'studio-mode', '--pr',
+                              '--base', self.base, '--head', self.raid_head], cwd=self.root, env=env,
+                             input='\n'.join(files), text=True, capture_output=True, check=True)
+        self.assertEqual(cli.stdout.strip(), 'none')
+
+    def test_actual_ci_filter_skips_studio_for_isolated_raid_changes(self):
+        for event, before in (('pull_request', None), ('push', self.base)):
+            with self.subTest(event=event):
+                outputs, _ = self.run_filter(self.raid_head, event=event, before=before)
+                self.assertEqual(outputs['python_core'], 'true')
+                self.assertEqual(outputs['python_studio'], 'false')
+                self.assertEqual(outputs['python_studio_mode'], 'none')
+                self.assertEqual(outputs['python_scheduler_smoke'], 'true')
+                self.assertEqual(outputs['miniapp'], 'false')
+
+    def test_actual_ci_filter_covers_push_range_and_unknown_history(self):
+        self.put('news_prototype/story_editor.py', 'import os\n')
+        news_head = self.commit(self.raid_head)
+        self.put('raid_api.py', 'pass\n')
+        head = self.commit(news_head)
+        outputs, log = self.run_filter(head, event='push', before=self.raid_head)
+        self.assertIn('news_prototype/story_editor.py', log)
+        self.assertEqual((outputs['python_studio'], outputs['python_studio_mode']), ('true', 'full'))
+        self.assertEqual(outputs['python_scheduler_smoke'], 'false')
+        outputs, _ = self.run_filter(head, event='pull_request', base=self.raid_head)
+        self.assertEqual((outputs['python_studio'], outputs['python_studio_mode']), ('true', 'fast'))
+        self.assertEqual(outputs['python_scheduler_smoke'], 'false')
+        for event, kwargs in (('push', {'before': '0' * 40}), ('pull_request', {'base': '0' * 40})):
+            with self.subTest(event=event):
+                outputs, _ = self.run_filter(head, event=event, **kwargs)
+                self.assertEqual(outputs, {'python_core': 'true', 'python_studio': 'true', 'python_studio_mode': 'full',
+                                           'python_scheduler_smoke': 'false', 'miniapp': 'true', 'miniapp_mode': 'full'})
+
+    def test_actual_ci_filter_runs_full_when_routing_commands_fail(self):
+        original = (split.ROOT / 'tests/_suite_split.py').read_text(encoding='utf-8')
+        for command in ('diff-base', 'changed-files', 'studio-mode'):
+            with self.subTest(command=command):
+                marker = f'    if args.cmd == "{command}":\n'
+                self.assertIn(marker, original)
+                self.put('tests/_suite_split.py', original.replace(marker, marker + '        raise RuntimeError("simulated failure")\n'))
+                head = self.commit(self.raid_head)
+                outputs, _ = self.run_filter(head, event='pull_request', base=self.raid_head)
+                self.assertEqual(outputs, {'python_core': 'true', 'python_studio': 'true', 'python_studio_mode': 'full',
+                                           'python_scheduler_smoke': 'false', 'miniapp': 'true', 'miniapp_mode': 'full'})
+
+    def test_actual_ci_filter_uses_pr_merge_base_and_ignores_base_branch_changes(self):
+        self.git('read-tree', '--reset', '-u', self.base)
+        self.put('news_prototype/story_editor.py', 'base branch edit\n')
+        base_tip = self.commit(self.base)
+        self.git('read-tree', '--reset', '-u', self.raid_head)
+        self.put('raid_api.py', 'pass\n')
+        branch_head = self.commit(self.raid_head)
+        self.assertEqual(split.resolve_diff_base('pull_request', branch_head, base_ref=base_tip, root=self.root), self.base)
+        outputs, log = self.run_filter(branch_head, event='pull_request', base=base_tip)
+        self.assertNotIn('news_prototype/story_editor.py', log)
+        self.assertEqual(outputs['python_studio_mode'], 'none')
+        self.assertEqual(outputs['python_scheduler_smoke'], 'true')
+
+        # actions/checkout normally checks out GitHub's synthetic merge commit.
+        self.put('news_prototype/story_editor.py', 'base branch edit\n')
+        self.git('add', '--all')
+        tree = self.git('write-tree')
+        merge = self.git('commit-tree', tree, '-p', base_tip, '-p', branch_head, '-m', 'merge')
+        self.assertEqual(split.resolve_diff_base('pull_request', merge, base_ref=base_tip, root=self.root), base_tip)
+        outputs, log = self.run_filter(merge, event='pull_request', base=base_tip)
+        self.assertNotIn('news_prototype/story_editor.py', log)
+        self.assertEqual(outputs['python_studio_mode'], 'none')
+        self.assertEqual(outputs['python_scheduler_smoke'], 'true')
+
+    def test_actual_ci_filter_fetches_shallow_pr_and_push_history(self):
+        self.put('news_prototype/story_editor.py', 'import os\n')
+        news_head = self.commit(self.raid_head)
+        self.put('raid_api.py', 'pass\n')
+        head = self.commit(news_head)
+        for event in ('pull_request', 'push'):
+            with self.subTest(event=event):
+                shallow = self.shallow_copy(head)
+                outputs, log = self.run_filter(head, event=event, base=self.base,
+                                               before=self.raid_head, root=shallow)
+                self.assertIn('news_prototype/story_editor.py', log)
+                self.assertIn('raid_api.py', log)
+                self.assertEqual((outputs['python_studio'], outputs['python_studio_mode']),
+                                 ('true', 'fast' if event == 'pull_request' else 'full'))
+                self.assertEqual(outputs['python_core'], 'true')
+                self.assertEqual(outputs['miniapp'], 'false')
+        shallow = self.shallow_copy(head)
+        outputs, _ = self.run_filter(head, event='pull_request', base='f' * 40, root=shallow)
+        self.assertEqual(outputs, {'python_core': 'true', 'python_studio': 'true', 'python_studio_mode': 'full',
+                                   'python_scheduler_smoke': 'false', 'miniapp': 'true', 'miniapp_mode': 'full'})
+
+    def test_actual_ci_filter_keeps_release_note_fast_and_runs_itself_full(self):
+        self.put('miniapp_preview/raid_magitech.html', '<li data-release="118">Old</li>\n')
+        self.put('miniapp_preview/src/locale_en.js', '    118: "Old",\n')
+        base = self.commit(self.raid_head)
+        self.put('miniapp_preview/raid_magitech.html', '<li data-release="118">New</li>\n')
+        self.put('miniapp_preview/src/locale_en.js', '    118: "New",\n')
+        head = self.commit(base)
+        outputs, _ = self.run_filter(head, event='pull_request', base=base)
+        self.assertEqual((outputs['miniapp'], outputs['miniapp_mode']), ('true', 'fast'))
+        self.assertEqual(outputs['python_studio'], 'false')
+        self.assertEqual(outputs['python_core'], 'false')
+        self.assertEqual(outputs['python_scheduler_smoke'], 'false')
+        for extra in ('\n', '+structural\n', '-structural\n', '<div data-release="120">not a list item</div>\n'):
+            with self.subTest(extra=extra):
+                self.put('miniapp_preview/raid_magitech.html', '<li data-release="118">New</li>\n' + extra)
+                unsafe = self.commit(base)
+                outputs, _ = self.run_filter(unsafe, event='pull_request', base=base)
+                self.assertEqual((outputs['miniapp'], outputs['miniapp_mode']), ('true', 'full'))
+        self.put('miniapp_preview/raid_magitech.html', '<li data-release="118">New</li>\n')
+        self.put('miniapp_preview/src/locale_en.js', '\0binary change')
+        binary = self.commit(base)
+        outputs, _ = self.run_filter(binary, event='pull_request', base=base)
+        self.assertEqual((outputs['miniapp'], outputs['miniapp_mode']), ('true', 'full'))
+        self.put('miniapp_preview/src/locale_en.js', '    118: "New",\n')
+        self.put('miniapp_preview/raid_magitech.html', '<div>structural change</div>\n')
+        structural = self.commit(head)
+        outputs, _ = self.run_filter(structural, event='pull_request', base=head)
+        self.assertEqual((outputs['miniapp'], outputs['miniapp_mode']), ('true', 'full'))
+        self.put('tests/_ci_filter.sh', (split.ROOT / 'tests/_ci_filter.sh').read_text(encoding='utf-8') + '\n# changed\n')
+        filter_head = self.commit(structural)
+        outputs, _ = self.run_filter(filter_head, event='pull_request', base=structural)
+        self.assertEqual((outputs['miniapp'], outputs['miniapp_mode']), ('true', 'full'))
+        self.assertEqual((outputs['python_studio'], outputs['python_studio_mode']), ('true', 'full'))
+        self.assertEqual(outputs['python_core'], 'true')
+        self.put('tests/_suite_split.py', (split.ROOT / 'tests/_suite_split.py').read_text(encoding='utf-8') + '\n# changed\n')
+        splitter_head = self.commit(filter_head)
+        outputs, _ = self.run_filter(splitter_head, event='pull_request', base=filter_head)
+        self.assertEqual((outputs['miniapp'], outputs['miniapp_mode']), ('true', 'full'))
+        self.assertEqual((outputs['python_studio'], outputs['python_studio_mode']), ('true', 'full'))
+        self.assertEqual(outputs['python_core'], 'true')
+        self.put('.gitattributes', 'requirements.txt binary\n')
+        attributes_head = self.commit(splitter_head)
+        outputs, _ = self.run_filter(attributes_head, event='pull_request', base=splitter_head)
+        self.assertEqual((outputs['miniapp'], outputs['miniapp_mode']), ('true', 'full'))
+        self.assertEqual((outputs['python_studio'], outputs['python_studio_mode']), ('true', 'full'))
+        self.assertEqual(outputs['python_core'], 'true')
+
+    def test_unreviewed_dependency_and_ci_changes_keep_full_studio(self):
+        for extra in ('Pillow>=10,<14\n', 'quickjs-ng==0.19.0\n', '-r other.txt\n'):
+            with self.subTest(extra=extra):
+                self.put('requirements.txt', 'motor>=3.6,<4\naiohttp>=3.10,<4\n' + extra)
+                head = self.commit(self.raid_head)
+                self.assertEqual(self.mode(self.files(head), head, pr=True), 'full')
+        self.put('requirements.txt', 'motor>=3.6,<4\naiohttp>=3.10,<4\nquickjs-ng==0.18.0.2\n')
+        self.put('requirements-test.txt', 'pytest>=7\n')
+        head = self.commit(self.raid_head)
+        self.assertEqual(self.mode(self.files(head), head, pr=True), 'full')
+        self.put('.github/workflows/checks.yml', 'changed\n')
+        head = self.commit(head)
+        self.assertEqual(self.mode(self.files(head), head, pr=True), 'full')
+        self.put('tests/_worker_test_utils.py', 'pass\n')
+        utility_head = self.commit(head)
+        outputs, _ = self.run_filter(utility_head, event='pull_request', base=head)
+        self.assertEqual((outputs['python_studio'], outputs['python_studio_mode']), ('true', 'full'))
+        self.assertEqual(outputs['python_core'], 'true')
+
+    def test_shared_files_with_changed_modes_or_symlinks_are_not_exempt(self):
+        requirements = self.root / 'requirements.txt'
+        requirements.chmod(0o755)
+        executable = self.commit(self.raid_head)
+        self.assertEqual(self.mode(self.files(executable, base=self.raid_head), executable,
+                                   pr=True, base=self.raid_head), 'full')
+        requirements.unlink()
+        requirements.symlink_to('other-requirements.txt')
+        self.put('other-requirements.txt', 'motor>=3.6,<4\n')
+        symlink = self.commit(self.raid_head)
+        self.assertEqual(self.mode(self.files(symlink, base=self.raid_head), symlink,
+                                   pr=True, base=self.raid_head), 'full')
+        setup = self.root / 'app_setup.py'
+        setup.unlink()
+        setup.symlink_to('other_setup.py')
+        self.put('other_setup.py', SCHEDULER_AFTER)
+        linked_setup = self.commit(symlink)
+        files = self.files(linked_setup, base=symlink)
+        self.assertEqual(self.mode(files, linked_setup, pr=True, base=symlink), 'fast')
+        self.assertEqual(self.mode(files, linked_setup, pr=False, base=symlink), 'full')
+
+    def test_shared_scheduler_or_existing_job_changes_keep_studio_coverage(self):
+        changed_job = SCHEDULER_AFTER.replace(
+            'await ensure_daily_schedule(db)', 'await ensure_daily_schedule(db)\n        await deliver_owner_news_trial()',
+        )
+        news_line = next(line for line in SCHEDULER_AFTER.splitlines(keepends=True)
+                         if 'scheduler.add_job(deliver_owner_news_trial,' in line)
+        moved_job = SCHEDULER_AFTER.replace(DAILY_REGISTRATION, '').replace(news_line, DAILY_REGISTRATION + news_line)
+        changed_studio = SCHEDULER_AFTER.replace(
+            "scheduler.add_job(deliver_owner_news_trial, 'interval', minutes=1",
+            "scheduler.add_job(deliver_owner_news_trial, 'interval', minutes=2",
+        )
+        for source in (changed_job, moved_job, changed_studio):
+            with self.subTest(source=source):
+                self.assertNotEqual(source, SCHEDULER_AFTER)
+                self.put('app_setup.py', source)
+                head = self.commit(self.raid_head)
+                files = self.files(head, base=self.raid_head)
+                self.assertEqual(self.mode(files, head, pr=True, base=self.raid_head), 'fast')
+                self.assertEqual(self.mode(files, head, pr=False, base=self.raid_head), 'full')
+
+    def test_studio_and_video_changes_are_not_hidden_by_safe_raid_changes(self):
+        self.put('news_prototype/story_editor.py', 'import os\n')
+        news_head = self.commit(self.raid_head)
+        self.assertEqual(self.mode(self.files(news_head), news_head, pr=True), 'fast')
+        self.assertEqual(self.mode(self.files(news_head), news_head, pr=False), 'full')
+        self.put('video_prototype/render.py', 'pass\n')
+        video_head = self.commit(news_head)
+        self.assertEqual(self.mode(self.files(video_head), video_head, pr=True), 'full')
+
+    def test_complete_push_range_renames_and_missing_history_fail_safely(self):
+        self.put('news_prototype/story_editor.py', 'pass\n')
+        news_head = self.commit(self.raid_head)
+        self.put('raid_api.py', 'pass\n')
+        final = self.commit(news_head)
+        self.assertEqual(split.resolve_diff_base('push', final, before=self.raid_head, root=self.root), self.raid_head)
+        self.assertEqual(split.resolve_diff_base('pull_request', final, base_ref=self.raid_head, root=self.root), self.raid_head)
+        files = self.files(final, base=self.raid_head)
+        self.assertIn('news_prototype/story_editor.py', files, 'an earlier commit in the push must be included')
+        self.assertIn('raid_api.py', files)
+        self.assertEqual(self.mode(files, final, pr=True, base=self.raid_head), 'fast')
+        self.assertEqual(split.resolve_diff_base('push', final, before='0' * 40, root=self.root), None)
+        self.assertIsNone(split.resolve_diff_base('pull_request', final, base_ref='missing-ref', root=self.root))
+        self.assertEqual(split.changed_files_for_revisions('a' * 40, final, root=self.root), ['ALL'])
+        self.assertEqual(split.changed_files_for_revisions('HEAD~1', final, root=self.root), ['ALL'])
+        (self.root / 'news_prototype/story_editor.py').rename(self.root / 'other.py')
+        renamed = self.commit(final)
+        paths = self.files(renamed, base=final)
+        self.assertEqual(set(paths), {'news_prototype/story_editor.py', 'other.py'})
+        self.assertEqual(self.mode(paths, renamed, pr=True, base=final), 'full')
+        self.put('strange\nname.py', 'pass\n')
+        unusual = self.commit(renamed)
+        self.assertEqual(self.files(unusual, base=renamed), ['ALL'])
 
 
 if __name__ == '__main__':

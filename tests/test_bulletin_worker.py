@@ -14,6 +14,7 @@ from PIL import Image
 from video_prototype import news_jobs, worker
 from news_prototype import bulletin_job, news_image_codec
 from tests.test_bulletin_pipeline import payload
+from tests._worker_test_utils import wait_for_worker_idle
 
 
 class BulletinWorkerTests(unittest.TestCase):
@@ -34,7 +35,12 @@ class BulletinWorkerTests(unittest.TestCase):
         self.url = f'http://127.0.0.1:{self.server.server_port}'
 
     def tearDown(self):
-        self.release.set(); self.server.shutdown(); self.server.server_close(); self.thread.join(); self.tmp.cleanup()
+        self.release.set()
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+        wait_for_worker_idle(self.shared)
+        self.tmp.cleanup()
 
     def request(self, method, path, data=None, auth=True):
         body = json.dumps(data, ensure_ascii=False).encode() if data is not None else None
