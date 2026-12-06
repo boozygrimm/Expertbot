@@ -4415,6 +4415,258 @@ async function affinityFixture({ level = 3, element = 'fire', id = 'adventurer',
   return b;
 }
 const affinityCombat = b => JSON.parse(retuneRaw(b)).combat;
+for (const host of ['Android APK', 'mobile WebView']) for (const profile of ['normal', 'lite']) {
+  test(`magitech mobile motion CSS: ${host} ${profile} uses the built board and respects pauses`, async () => {
+    const b = await orbFixture({ setup(w) {
+      if (host === 'Android APK') w.RaidAndroid = {};
+      else w.Telegram = { WebApp: { platform: 'android' } };
+      Object.defineProperty(w.navigator, 'hardwareConcurrency', { value: profile === 'lite' ? 4 : 8, configurable: true });
+      Object.defineProperty(w.navigator, 'deviceMemory', { value: 8, configurable: true });
+    } });
+    try {
+      const tiles = [
+        { type: 'sword' }, { type: 'shield' }, { type: 'coin' }, { type: 'potion' },
+        { type: 'potion', acid: true }, { type: 'potion', explosive: true }, { type: 'arrow' },
+        { type: 'sword', frozen: true }, { type: 'potion', frozen: true },
+      ];
+      showOrbFixture(b, i => tiles[i] || { type: 'shield' });
+      b.dom.window.__orbTest.finish();
+      const w = b.dom.window, doc = w.document, root = doc.documentElement, board = doc.querySelector('#board');
+      const style = (idx, selector) => {
+        const node = doc.querySelector(`.cell[data-idx="${idx}"] ${selector}`);
+        assert.ok(node, `${idx}: ${selector} exists on the actual board`);
+        return w.getComputedStyle(node);
+      };
+      assert.ok(root.classList.contains('mobile-webview'));
+      assert.equal(root.classList.contains('android-app'), host === 'Android APK');
+      assert.equal(root.dataset.raidPerf, profile === 'lite' ? 'lite' : undefined);
+      for (const idx of [0, 6]) {
+        assert.equal(style(idx, '.weapon-glint').display, 'none', 'hide the whole masked sheen, including its animated pseudo-element');
+      }
+      if (profile === 'normal') {
+        assert.match(style(0, '.weapon-art').animation, /weapon-idle-sway/);
+        assert.match(style(0, '.weapon-tip-sparkle').animation, /weapon-tip-twinkle/);
+        assert.notEqual(style(0, '.weapon-tip-sparkle').display, 'none');
+        assert.match(style(1, '.shield-texture').animation, /shield-idle-float/);
+        assert.match(style(2, '.coin-3d').animation, /coin-axial-turn/);
+        assert.match(style(3, '.potion-glass-sheen').animation, /potion-sheen-breathe/);
+        assert.match(style(3, '.potion-sparkle').animation, /potion-sparkle-twinkle/);
+        assert.match(style(4, '.potion-bubble').animation, /potion-bubble-rise/);
+        assert.equal(style(7, '.weapon-art').animationPlayState, 'paused', 'frozen sword');
+        assert.equal(style(8, '.potion-glass-sheen').animationPlayState, 'paused', 'frozen potion');
+        board.classList.add('board-animating');
+        for (const [idx, selector] of [[0, '.weapon-art'], [0, '.weapon-tip-sparkle'], [1, '.shield-texture'], [2, '.coin-3d'], [3, '.potion-glass-sheen'], [3, '.potion-sparkle'], [4, '.potion-bubble'], [5, '.potion-vessel'], [5, '.explosive-core-glow'], [5, '.explosive-ember']]) {
+          assert.equal(style(idx, selector).animationPlayState, 'paused', `${selector} pauses during drops`);
+        }
+        board.classList.remove('board-animating');
+        root.dataset.raidIdle = '1';
+        assert.equal(style(0, '.weapon-art').animationPlayState, 'paused');
+        assert.equal(style(3, '.potion-sparkle').animationPlayState, 'paused');
+        doc.dispatchEvent(new w.Event('pointerdown', { bubbles: true }));
+        assert.equal(root.dataset.raidIdle, undefined);
+        assert.notEqual(style(0, '.weapon-art').animationPlayState, 'paused');
+        visualToggle(b, 'animations', false);
+        assert.equal(root.dataset.raidMotion, 'off');
+        assert.equal(style(0, '.weapon-art').animation, 'none');
+        visualToggle(b, 'animations', true);
+        w.__orbTest.reduce(true);
+        assert.equal(root.dataset.raidMotion, 'off', 'OS reduced motion wins over the enabled switch');
+        assert.equal(style(3, '.potion-sparkle').animation, 'none');
+      } else {
+        for (const [idx, selector] of [[0, '.weapon-art'], [1, '.shield-texture'], [2, '.coin-3d'], [3, '.potion-glass-sheen'], [3, '.potion-sparkle']]) {
+          assert.match(style(idx, selector).animation, /^none/, `${selector} is static in lite`);
+        }
+        assert.equal(style(0, '.weapon-tip-sparkle').display, 'none');
+        assert.equal(style(4, '.potion-bubble').display, 'none');
+      }
+      assert.match(style(6, '.weapon-art').animation, /^none/, 'arrow stays static');
+      assert.deepEqual(b.errors, []);
+    } finally { b.dom.window.close(); }
+  });
+}
+
+test('magitech mobile motion: a real coin chain pauses surviving item loops during gravity and resumes afterwards', async () => {
+  const b = await orbFixture({ setup(w) {
+    w.Telegram = { WebApp: { platform: 'android' } };
+    Object.defineProperty(w.navigator, 'hardwareConcurrency', { value: 8, configurable: true });
+  } });
+  try {
+    showOrbFixture(b, i => [24, 30, 31].includes(i) ? { type: 'coin' } : i === 1 ? { type: 'potion' } : { type: 'sword' });
+    b.dom.window.__orbTest.finish();
+    const w = b.dom.window, board = w.document.querySelector('#board');
+    const sword = orbAt(b, 0).querySelector('.weapon-art'), potion = orbAt(b, 1).querySelector('.potion-sparkle');
+    assert.ok(sword && potion);
+    [24, 30, 31].forEach(i => b.raid.tryExtendChain(i));
+    b.raid.resolveChain();
+    await until(() => b.raid.state.hero.gold === 6 && board.classList.contains('board-animating'));
+    assert.equal(w.getComputedStyle(sword).animationPlayState, 'paused');
+    assert.equal(w.getComputedStyle(potion).animationPlayState, 'paused');
+    w.__orbTest.finish();
+    assert.equal(board.classList.contains('board-animating'), false);
+    assert.notEqual(w.getComputedStyle(sword).animationPlayState, 'paused');
+    assert.notEqual(w.getComputedStyle(potion).animationPlayState, 'paused');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+// Drive the actual built startup/FX paths with controlled frames rather than
+// inferring phone performance from the speed of the test runner.
+function mobilePerfHarness(w, { cores = 8, memory = 8, renderer = '', legacy = false, cached = false, canvas = false } = {}) {
+  let now = 100, nextFrame = 1, hidden = false;
+  const frames = new Map(), transforms = [];
+  Object.defineProperty(w.navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/132.0 Mobile Safari/537.36', configurable: true });
+  Object.defineProperty(w.navigator, 'hardwareConcurrency', { value: cores, configurable: true });
+  Object.defineProperty(w.navigator, 'deviceMemory', { value: memory, configurable: true });
+  Object.defineProperty(w, 'devicePixelRatio', { value: 2, configurable: true });
+  Object.defineProperty(w.performance, 'now', { value: () => now, configurable: true });
+  Object.defineProperty(w.document, 'hidden', { get: () => hidden, configurable: true });
+  Object.defineProperty(w.document, 'visibilityState', { get: () => hidden ? 'hidden' : 'visible', configurable: true });
+  w.requestAnimationFrame = cb => { const id = nextFrame++; frames.set(id, cb); return id; };
+  w.cancelAnimationFrame = id => frames.delete(id);
+  const gradient = { addColorStop() {} };
+  const ctx = new Proxy({ setTransform(...args) { transforms.push(args); } }, {
+    get(target, key) {
+      if (key in target) return target[key];
+      if (key === 'createLinearGradient' || key === 'createRadialGradient') return () => gradient;
+      return () => {};
+    },
+  });
+  if (canvas) w.CanvasRenderingContext2D = function CanvasRenderingContext2D() {};
+  w.HTMLCanvasElement.prototype.getContext = function (kind) {
+    if ((kind === 'webgl' || kind === 'experimental-webgl') && renderer) return {
+      RENDERER: 1,
+      getExtension(name) { return name === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 2 } : null; },
+      getParameter() { return renderer; },
+    };
+    if (kind === '2d' && canvas && this.id === 'board-fx-canvas') return ctx;
+    return null;
+  };
+  if (legacy) w.sessionStorage.setItem('raid:perf:lite', '1');
+  if (cached) w.sessionStorage.setItem('raid:perf:lite:v2', '1');
+  w.__mobilePerf = {
+    run(count, dt) {
+      for (let i = 0; i < count; i++) {
+        now += dt;
+        for (const id of [...frames.keys()]) {
+          const cb = frames.get(id);
+          if (cb) { frames.delete(id); cb(now); }
+        }
+      }
+    },
+    visibility(value) { hidden = value; w.document.dispatchEvent(new w.Event('visibilitychange')); },
+    transforms,
+  };
+}
+
+for (const host of ['Android APK', 'mobile WebView']) test(`magitech mobile motion: ${host} ignores legacy lite and startup spikes`, async () => {
+  const b = await openMagitech({ start: false, setup(w) {
+    if (host === 'Android APK') w.RaidAndroid = {};
+    else w.Telegram = { WebApp: { platform: 'android' } };
+    mobilePerfHarness(w, { legacy: true });
+  } });
+  try {
+    const w = b.dom.window, root = w.document.documentElement, frames = w.__mobilePerf;
+    assert.ok(root.classList.contains('mobile-webview'));
+    assert.equal(root.classList.contains('android-app'), host === 'Android APK');
+    assert.equal(root.dataset.raidPerf, undefined, 'the old, overly aggressive session flag is not reused');
+    frames.run(10, 120); // Large load-time stalls, including the warmup boundary.
+    assert.equal(root.dataset.raidPerf, undefined);
+    frames.run(4, 45); // Four slow frames after warmup are not sustained load.
+    frames.run(70, 16);
+    assert.equal(root.dataset.raidPerf, undefined);
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), null);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech mobile motion: weak hardware, cached lite and sustained frames still activate lite', async () => {
+  for (const options of [{ cores: 4 }, { memory: 3 }, { renderer: 'Adreno (TM) 610' }, { cached: true }]) {
+    const b = await openMagitech({ start: false, setup(w) { mobilePerfHarness(w, options); } });
+    try {
+      assert.equal(b.dom.window.document.documentElement.dataset.raidPerf, 'lite', JSON.stringify(options));
+      assert.equal(b.dom.window.sessionStorage.getItem('raid:perf:lite:v2'), '1');
+      assert.deepEqual(b.errors, []);
+    } finally { b.dom.window.close(); }
+  }
+  for (const dt of [200, 800]) {
+    const verySlow = await openMagitech({ start: false, setup(w) { mobilePerfHarness(w); } });
+    try {
+      const w = verySlow.dom.window;
+      w.__mobilePerf.run(65, 16);
+      w.__mobilePerf.run(8, dt);
+      assert.equal(w.document.documentElement.dataset.raidPerf, 'lite', `${dt}ms sustained frames still downgrade before the probe ends`);
+      assert.deepEqual(verySlow.errors, []);
+    } finally { verySlow.dom.window.close(); }
+  }
+  const b = await openMagitech({ start: false, setup(w) { mobilePerfHarness(w); } });
+  try {
+    const w = b.dom.window, frames = w.__mobilePerf, root = w.document.documentElement;
+    frames.run(20, 16);
+    frames.visibility(true);
+    frames.run(10, 900); // Background time must neither classify nor finish the probe.
+    assert.equal(root.dataset.raidPerf, undefined);
+    frames.visibility(false);
+    frames.run(25, 40); // New warmup after foregrounding.
+    assert.equal(root.dataset.raidPerf, undefined);
+    frames.run(10, 40);
+    assert.equal(root.dataset.raidPerf, undefined, 'ten slow frames are not enough to downgrade');
+    frames.run(40, 40);
+    assert.equal(root.dataset.raidPerf, 'lite', 'sustained slow mobile frames still enable the fallback');
+    assert.equal(w.sessionStorage.getItem('raid:perf:lite:v2'), '1');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech mobile motion: separate FX spikes do not accumulate, sustained FX downgrades without a zero canvas transform', async () => {
+  const b = await openMagitech({ start: false, setup(w) { mobilePerfHarness(w, { canvas: true }); } });
+  try {
+    const w = b.dom.window, h = w.__mobilePerf, raid = b.raid;
+    h.run(140, 16); // Complete the initial probe at a stable rate.
+    const rect = { left: 0, top: 0, width: 200, height: 200 };
+    for (let burst = 0; burst < 2; burst++) {
+      assert.equal(raid.pushCursorTrailPoint(20, 20, rect, { burst: true }), true);
+      h.run(8, 40);
+      assert.equal(w.document.documentElement.dataset.raidPerf, undefined);
+      h.run(1, 850); // Let the trail fully end before the next gesture.
+      assert.equal(raid.getBoardFxState().raf, 0);
+    }
+    for (let i = 0; i < 15 && !w.document.documentElement.dataset.raidPerf; i++) {
+      if (i % 4 === 0) raid.pushCursorTrailPoint(20 + i, 20, rect, { burst: true });
+      h.run(1, 40);
+    }
+    const fx = raid.getBoardFxState();
+    assert.equal(w.document.documentElement.dataset.raidPerf, 'lite');
+    assert.equal(fx.dpr, 1, 'the current canvas is resized as soon as lite activates');
+    assert.equal(fx.canvas.width, 200);
+    assert.ok(h.transforms.length);
+    assert.ok(h.transforms.every(args => args[0] !== 0 && args[3] !== 0), 'no effect frame is rendered with a zero-scale canvas');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech mobile motion: the startup probe can downgrade a live FX canvas without a zero transform', async () => {
+  const b = await openMagitech({ start: false, setup(w) { mobilePerfHarness(w, { canvas: true }); } });
+  try {
+    const w = b.dom.window, h = w.__mobilePerf, raid = b.raid;
+    h.run(65, 16); // The probe has just finished warming up, but is still sampling.
+    const rect = { left: 0, top: 0, width: 200, height: 200 };
+    let steps = 0;
+    while (steps < 11 && !w.document.documentElement.dataset.raidPerf) {
+      assert.equal(raid.pushCursorTrailPoint(20 + steps, 20, rect, { burst: true }), true);
+      h.run(1, 200);
+      steps++;
+    }
+    const fx = raid.getBoardFxState();
+    assert.equal(w.document.documentElement.dataset.raidPerf, 'lite');
+    assert.ok(steps < 12, 'the initial probe, not the 12-frame FX counter, caused the downgrade');
+    assert.equal(fx.dpr, 1);
+    assert.equal(fx.canvas.width, 200);
+    assert.ok(h.transforms.length);
+    assert.ok(h.transforms.every(args => args[0] !== 0 && args[3] !== 0));
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech mobile performance #48: externalized cache-busted assets, zero backdrop-filter/preserve-3d, GPU weapon glint, and automatic low-end perf mode', async () => {
   const fs = require('node:fs'), path = require('node:path');
   const html = fs.readFileSync(path.join(root, 'lunapark-raid-magitech.html'), 'utf8');

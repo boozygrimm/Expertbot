@@ -1692,6 +1692,8 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
 #board.board-animating .potion-glass-sheen,
 #board.board-animating .potion-sparkle,
 #board.board-animating .potion-vessel[data-potion="explosive"],
+#board.board-animating .explosive-core-glow,
+#board.board-animating .explosive-ember,
 #board.board-animating .potion-lower-motion,
 #board.board-animating .potion-wave,
 #board.board-animating .potion-surface-glint,
@@ -3895,9 +3897,8 @@ html[data-raid-perf="lite"] .region-emblem-launch {
   filter: none !important;
 }
 
-/* Anti-overheating idle pause: after 12s of no touch/key input, pause looping
-   decorative animations so mobile WebView GPU/CPU cools down to 0%. Resumes
-   instantly on the next touch/key event. */
+/* Idle pause: after 12s of no touch/key input, pause looping decorative
+   animations to reduce mobile WebView work. Resumes on the next input. */
 html[data-raid-idle="1"] .coin-3d,
 html[data-raid-idle="1"] .coin-face::after,
 html[data-raid-idle="1"] .shield-texture,
@@ -7397,20 +7398,13 @@ button, [role="button"], summary, .btn, .picker-tool, .menu-tile,
 .picker-card-btn {
   contain: layout style;
 }
-/* Mobile WebView (Android APK & Telegram Mini App on Android/iOS): disable heavy
-   per-tile infinite filters/masks/blend-modes and high-count sword/SVG-potion idle
-   loops that tank GPU FPS during tile drops, while keeping gameplay motion, bursts,
-   multi-color energy ribbons, coin 3D spin, shield 3D float, fire & ice intact
-   (coins & shields pause automatically via #board.board-animating during drops). */
+/* Mobile WebViews keep lightweight item motion on the normal profile. Expensive
+   per-tile masked weapon sheens, material loops and HUD filters stay disabled on
+   every phone; all tile idle loops pause during drops and in reduced-motion mode. */
 html.android-app .orb-material,
 html.android-app .orb-material::before,
 html.android-app .orb-fog-wisp,
-html.android-app .weapon-art,
 html.android-app .weapon-glint,
-html.android-app .weapon-tip-sparkle,
-html.android-app .potion-glass-sheen,
-html.android-app .potion-sparkle,
-html.android-app .potion-bubble,
 html.android-app .hud-tube-fill::after,
 html.android-app .hud-aura-ring,
 html.android-app .hud-mech-img,
@@ -7418,16 +7412,21 @@ html.android-app .hud-xp-crystal svg,
 html.mobile-webview .orb-material,
 html.mobile-webview .orb-material::before,
 html.mobile-webview .orb-fog-wisp,
-html.mobile-webview .weapon-art,
 html.mobile-webview .weapon-glint,
-html.mobile-webview .weapon-tip-sparkle,
-html.mobile-webview .potion-glass-sheen,
-html.mobile-webview .potion-sparkle,
-html.mobile-webview .potion-bubble,
 html.mobile-webview .hud-tube-fill::after,
 html.mobile-webview .hud-aura-ring,
 html.mobile-webview .hud-mech-img,
 html.mobile-webview .hud-xp-crystal svg {
+  animation: none !important;
+}
+/* The normal mobile profile can animate potions, but the measured/known low-end
+   profile retains the previous static potion effects to protect budget GPUs. */
+html.android-app[data-raid-perf="lite"] .potion-glass-sheen,
+html.android-app[data-raid-perf="lite"] .potion-sparkle,
+html.android-app[data-raid-perf="lite"] .potion-bubble,
+html.mobile-webview[data-raid-perf="lite"] .potion-glass-sheen,
+html.mobile-webview[data-raid-perf="lite"] .potion-sparkle,
+html.mobile-webview[data-raid-perf="lite"] .potion-bubble {
   animation: none !important;
 }
 @keyframes lethalPulseMobile {
@@ -7465,12 +7464,10 @@ html.android-app #board .cell:not(.selected) .orb-fog,
 html.android-app .raid-orb:not(.burned) .orb-fire:not(.ignite-pop),
 html.android-app .raid-orb:not(.broken) .orb-crack,
 html.android-app .weapon-glint,
-html.android-app .weapon-tip-sparkle,
 html.mobile-webview #board .cell:not(.selected) .orb-fog,
 html.mobile-webview .raid-orb:not(.burned) .orb-fire:not(.ignite-pop),
 html.mobile-webview .raid-orb:not(.broken) .orb-crack,
-html.mobile-webview .weapon-glint,
-html.mobile-webview .weapon-tip-sparkle {
+html.mobile-webview .weapon-glint {
   display: none !important;
 }
 html.android-app .cell .ic,

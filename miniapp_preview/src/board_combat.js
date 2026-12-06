@@ -920,7 +920,9 @@ export function ensureBoardFx() {
   return layer;
 }
 // Automatic low-end & thermal-throttling mobile WebView optimization.
-const LITE_PERF_SESSION_KEY = 'raid:perf:lite';
+// Ignore the old session flag: the old startup probe could mark a fast phone
+// lite after only four dropped frames while the app was loading.
+const LITE_PERF_SESSION_KEY = 'raid:perf:lite:v2';
 const LOW_END_GPU_RE = /Adreno\s*\(TM\)\s*(?:3\d\d|4\d\d|50[0-9]|51[0-2]|61[0-2])\b|Mali-(?:4\d\d|T\d\d\d|G31|G51|G52|G57|G71|G72)\b|PowerVR\s*(?:GE|GM|SGX|Rogue\s*GE)|IMG8322|SwiftShader|llvmpipe|Software/i;
 function detectLowEndGpu() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return false;
@@ -962,33 +964,45 @@ export function enableLitePerf() {
     document.documentElement.dataset.raidPerf = 'lite';
   }
   try { window.sessionStorage?.setItem(LITE_PERF_SESSION_KEY, '1'); } catch (ignored) {}
+  // The startup probe can also downgrade while a gesture is drawing. Resize
+  // the live canvas immediately instead of rendering it at a zero DPR until
+  // the next gesture recreates/resizes it.
+  if (BOARD_FX.canvas && BOARD_FX.ctx && BOARD_FX.w && BOARD_FX.h) {
+    ensureBoardFxCanvas({ width: BOARD_FX.w, height: BOARD_FX.h });
+  }
 }
 if (RAID_LOW_END) enableLitePerf();
-// Short one-shot mobile frame-time probe so budget 8-core phones with weak GPUs
-// (e.g. Snapdragon 680 / Adreno 610 if WebGL renderer string is masked) enter
-// lite mode within the first second without running a permanent rAF loop.
-let INITIAL_FPS_PROBED = false;
+// One-shot probe for budget mobile GPUs whose renderer strings are masked.
+// Let startup settle first: a few expensive initial frames are not evidence
+// that the whole device is slow. Only sustained slow frames trigger lite mode.
+let INITIAL_FPS_PROBED = false, INITIAL_FPS_PROBE_FRAME = 0;
 function probeInitialMobileFrameRate() {
-  if (INITIAL_FPS_PROBED || RAID_LOW_END || !isMobileWebView()) return;
+  if (INITIAL_FPS_PROBED || RAID_LOW_END || !isMobileWebView() || document.hidden) return;
   if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return;
   const ua = typeof navigator === 'object' ? String(navigator.userAgent || '') : '';
   if (/jsdom/i.test(ua)) return;
   INITIAL_FPS_PROBED = true;
-  let last = 0, samples = 0, slow = 0;
+  let startedAt = null, last = null, samples = 0, slow = 0, measuredMs = 0;
   const step = now => {
-    if (RAID_LOW_END || document.hidden) return;
-    if (last > 0) {
+    INITIAL_FPS_PROBE_FRAME = 0;
+    if (RAID_LOW_END) return;
+    if (document.hidden) { INITIAL_FPS_PROBED = false; return; }
+    if (startedAt === null) startedAt = now;
+    const elapsed = now - startedAt;
+    if (elapsed >= 1000 && last !== null) {
       const dt = now - last;
       if (dt > 0 && dt < 900) {
-        samples++;
+        samples++; measuredMs += dt;
         if (dt > 32) slow++;
       }
     }
     last = now;
-    if (slow >= 4) { enableLitePerf(); return; }
-    if (samples < 10) window.requestAnimationFrame(step);
+    // Use time and a fraction of slow frames, not just a frame count: this also
+    // catches very low frame rates before the bounded probe expires.
+    if (samples >= 6 && measuredMs >= 1500 && slow * 3 >= samples * 2) { enableLitePerf(); return; }
+    if (samples < 60 && elapsed < 6000) INITIAL_FPS_PROBE_FRAME = window.requestAnimationFrame(step);
   };
-  window.requestAnimationFrame(step);
+  INITIAL_FPS_PROBE_FRAME = window.requestAnimationFrame(step);
 }
 // Anti-overheating idle pause: cools down mobile GPU after 12s without input.
 export let IDLE_COOL_TIMER = 0;
@@ -1013,8 +1027,15 @@ export function initIdleCoolDown() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       clearTimeout(IDLE_COOL_TIMER); IDLE_COOL_TIMER = 0;
+      if (INITIAL_FPS_PROBE_FRAME && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(INITIAL_FPS_PROBE_FRAME);
+        INITIAL_FPS_PROBE_FRAME = 0; INITIAL_FPS_PROBED = false;
+      }
       if (document.documentElement?.dataset) document.documentElement.dataset.raidIdle = '1';
-    } else noteUserActivity();
+    } else {
+      noteUserActivity();
+      probeInitialMobileFrameRate();
+    }
   });
 }
 export function ensureBoardFxCanvas(boardRect) {
@@ -1380,13 +1401,14 @@ export function drawCursorTrailFx(ctx, now) {
 export function startBoardFxLoop() {
   if (BOARD_FX.raf || !BOARD_FX.ctx || !hasBoardFxWork()) return;
   syncBoardAnimating();
-  LAST_FX_TICK = 0;
+  // Don't combine a handful of unrelated slow frames across separate bursts.
+  LAST_FX_TICK = 0; SLOW_FRAME_COUNT = 0;
   const tick = now => {
     BOARD_FX.raf = 0;
     if (!RAID_LOW_END && LAST_FX_TICK) {
       const dt = now - LAST_FX_TICK;
       if (dt > 32 && dt < 900) {
-        if (++SLOW_FRAME_COUNT >= 6) enableLitePerf();
+        if (++SLOW_FRAME_COUNT >= 12) enableLitePerf();
       } else if (dt > 0 && dt < 22 && SLOW_FRAME_COUNT > 0) {
         SLOW_FRAME_COUNT--;
       }
