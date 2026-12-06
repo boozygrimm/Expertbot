@@ -307,7 +307,7 @@ export function openUpdateNotice(automatic = false, readFailed = false, opener =
   const state = progress || (PROFILE_PREFIX === null ? { readFailed: false, seenBuild: null, seenRelease: null } : readUpdateProgress());
   const failed = readFailed || state.readFailed;
   renderUpdateNotice(state.seenBuild, state.seenRelease);
-  UPDATES_SESSION = { prefix: PROFILE_PREFIX, focus: opener || document.activeElement, background: [] };
+  UPDATES_SESSION = { prefix: PROFILE_PREFIX, focus: opener || document.activeElement, background: [], seenRelease: state.seenRelease };
   UPDATES_OPEN = true; UPDATES_SHOWN.add(`${PROFILE_PREFIX}:${UPDATES_BUILD}`);
   el('updates-build').textContent = tx('Сборка {build}', 'updatesBuild', { build: UPDATES_BUILD });
   el('updates-storage-note').hidden = !(failed || PROFILE_PREFIX === null);
@@ -337,7 +337,10 @@ export function closeUpdateNotice() {
   try {
     if (session.prefix === null || session.prefix !== PROFILE_PREFIX) throw new Error('Release notice profile unavailable');
     profileStorage.setItem(UPDATES_KEY, UPDATES_BUILD);
-    if (UPDATES_LATEST_RELEASE > 0) profileStorage.setItem(UPDATES_RELEASE_KEY, String(UPDATES_LATEST_RELEASE));
+    // An older release may have been withdrawn. Never lower the stored marker
+    // when someone who already saw it opens the remaining history.
+    const seenRelease = Math.max(UPDATES_LATEST_RELEASE, session.seenRelease || 0);
+    if (seenRelease > 0) profileStorage.setItem(UPDATES_RELEASE_KEY, String(seenRelease));
     updateNoticeStatus('');
   } catch (ignored) {
     updateNoticeStatus(tx('Не удалось запомнить прочтение. При следующем входе окно может появиться снова. Сохранение рейда это окно не меняет.', 'updatesSaveFail'));

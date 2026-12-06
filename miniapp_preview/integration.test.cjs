@@ -3049,6 +3049,24 @@ test('magitech update notice: shows only unread releases since last seen release
   } finally { b.dom.window.close(); }
 });
 
+test('magitech update notice: a withdrawn release stays absent without rolling back acknowledgement', async () => {
+  const b = await openMagitech({
+    saved: { [updatesKey]: '000000000000', [updatesReleaseKey]: '119' },
+    start: false, dismissUpdates: false,
+  });
+  try {
+    const doc = b.dom.window.document;
+    assert.equal(updateLayer(b).hidden, true, 'the withdrawn release does not reopen the notice');
+    doc.querySelector('#picker-updates').click();
+    assert.equal(updateLayer(b).hidden, false);
+    assert.equal(doc.querySelector('#updates-current').hidden, true);
+    assert.equal(doc.querySelector('#updates-modal li[data-release="119"]'), null);
+    acknowledgeUpdate(b);
+    assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '119');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 for (const value of ['000000000000', '{not a json save', '<img src=x onerror=window.BAD_UPDATE=1>']) test(`magitech update notice: obsolete/malformed marker ${value.slice(0, 12)} is not a game save or executable HTML`, async () => {
   const saved = { [updatesKey]: value, 'raid:activeRun': 'classic sentinel', 'raid:tg:701:history': 'classic account' };
   const b = await openMagitech({ saved, start: false, dismissUpdates: false, url: 'https://raid.test/?build=000000000000' });
@@ -8844,11 +8862,43 @@ test('magitech stats modal: popup never leaks across modals, works in Shop/Upgra
 
 
 
-test('magitech #119: mixed leaderboard entry launches and completes an ordinary beer challenge', async () => {
+test('magitech: saved beer targets keep their run but show the current pilot callsign', async () => {
+  const fixture = JSON.parse(require('node:fs').readFileSync(require('node:path').join(root, 'raid_data/leaderboard_runs_v1.json'), 'utf8')).categories[1][0];
+  for (const [targetId, expectedName] of [[-10000000001, 'Пилот #5839'], [-1000001111, 'Настоящий игрок']]) {
+    let b = await openMagitech({ start: false });
+    try {
+      const entry = { ...fixture, tg_id: targetId, history_id: 'old-target',
+        display_name: targetId === -10000000001 ? 'Старый позывной' : 'Настоящий игрок', challengeable: true };
+      b.raid.startBeerChallengeFromEntry(entry, 1);
+      b.raid.state.turn = 17;
+      assert.equal(b.raid.saveRun(), true);
+      const stored = b.raid.collectLocalActiveRuns().beer.raw;
+      const original = JSON.parse(stored);
+      assert.equal(original.beerChallenge.targetName, entry.display_name);
+      const saved = raidStorage(b.dom.window);
+      b.dom.window.close();
+      b = await openMagitech({ saved, start: false });
+      const info = b.raid.savedRunInfo('beer');
+      assert.equal(info.beerChallenge.targetName, expectedName);
+      assert.equal(b.raid.collectLocalActiveRuns().beer.raw, stored, 'reading a checkpoint never rewrites it');
+      assert.equal(b.raid.resumeSavedRun('beer'), true);
+      assert.equal(b.raid.state.beerChallenge.targetName, expectedName);
+      assert.equal(b.raid.state.beerChallenge.targetTgId, targetId);
+      assert.equal(b.raid.state.beerChallenge.targetHistoryId, 'old-target');
+      assert.equal(b.raid.state.seed, fixture.seed);
+      assert.equal(b.raid.state.turn, 17);
+      assert.deepEqual(Array.from(b.raid.state.rngSeeds), original.rng);
+      assert.deepEqual(JSON.parse(JSON.stringify(b.raid.state.beerChallenge.specialRoster)), fixture.special_roster);
+      assert.deepEqual(b.errors, []);
+    } finally { b.dom.window.close(); }
+  }
+});
+
+test('magitech: mixed leaderboard entry launches and completes an ordinary beer challenge', async () => {
   const fixture = JSON.parse(require('node:fs').readFileSync(require('node:path').join(root, 'raid_data/leaderboard_runs_v1.json'), 'utf8')).categories[1][0];
   const entry = {
     ...fixture, rank: 1, tg_id: -10000000001, history_id: 'run-20261207-1-00',
-    display_name: 'Искра', username: '', finished_at: 1796644800000,
+    display_name: 'Пилот #5839', username: '', finished_at: 1796644800000,
     challengeable: true, beaten_count: 0, beaten_by_me: false, badge: '', title: '', is_me: false,
   };
   const human = { ...entry, rank: 2, tg_id: 77701, history_id: 'human-run', display_name: 'Алиса' };
@@ -8882,7 +8932,7 @@ test('magitech #119: mixed leaderboard entry launches and completes an ordinary 
     await until(() => doc.querySelectorAll('.lb-row .lb-beer-btn').length === 2);
     const cards = [...doc.querySelectorAll('.lb-row')];
     assert.equal(cards[0].className, cards[1].className, 'both kinds of entry use the same card');
-    assert.match(cards[0].textContent, /Искра/);
+    assert.match(cards[0].textContent, /Пилот #5839/);
     assert.match(cards[0].querySelector('.lb-beer-btn').textContent, /Лучше/);
     cards[0].querySelector('.lb-beer-btn').click();
     assert.equal(r.state.beerChallenge.targetTgId, entry.tg_id);

@@ -48,7 +48,11 @@ class RecordedFixtureTests(TestCase):
                          'e17282aae48c7117ed1b47e0700679af8632f50ef852ecbdaf769222667e9505')
         plans = [[rivals.planned_runs(day, category) for category in range(6)]
                  for day in (20794, 20795, 20801, 21000)]
-        self.assertEqual(digest(plans), 'e3fdfdab711c4cb27b410b5a63400af45b4f878b331adc55ae977d134b8be08d')
+        for categories in plans:
+            for rows in categories:
+                for row in rows:
+                    row.pop('display_name')  # Callsigns may change; identities and scores may not.
+        self.assertEqual(digest(plans), '0e9d2bca92855961d69caddae21f200d504a0d073ddb4317a146b1e62cf72c50')
 
     def test_recorded_fixtures_have_sane_per_mode_scores_and_replay_metadata(self):
         pools = rivals.fixture_pools()
@@ -121,10 +125,25 @@ class RecordedFixtureTests(TestCase):
             self.assertEqual(times, sorted(times))
             self.assertTrue(all(MONDAY_MS < ts < MONDAY_MS + DAY for ts in times))
             self.assertTrue(all(-10**15 < row['tg_id'] <= rivals.RIVAL_ID_BASE for row in rows))
-            self.assertTrue(all(row['display_name'] and not row['username'] for row in rows))
+            self.assertTrue(all(row['display_name'] == rivals.pilot_name(row['tg_id']) and not row['username'] for row in rows))
+            self.assertTrue(all(row['display_name'].startswith('Пилот #') and len(row['display_name']) == 11
+                                and row['display_name'][-4:].isdigit() for row in rows))
+            self.assertEqual(len({row['display_name'] for row in rows}), len(rows))
             # Seven days never repeat a recorded seed in a category.
             week = [row['seed'] for offset in range(7) for row in rivals.planned_runs(day + offset, category)]
             self.assertEqual(len(set(week)), len(week))
+
+    def test_callsigns_are_stable_unique_guest_format_and_only_use_reserved_ids(self):
+        self.assertEqual(len(rivals.NAMES), 32)
+        self.assertEqual(len(set(rivals.NAMES)), 32)
+        self.assertEqual(hashlib.sha256('\n'.join(rivals.NAMES).encode()).hexdigest(),
+                         'b62f7b4f3a6abb8352388a39d643201330c3cca385ac8e43531d652e91e83fe3')
+        for index, name in enumerate(rivals.NAMES):
+            self.assertRegex(name, r'^Пилот #\d{4}$')
+            self.assertEqual(rivals.pilot_name(rivals.RIVAL_ID_BASE - index), name)
+        for other in (None, True, '1', 0, 42, -1_000_001_111,
+                      rivals.RIVAL_ID_BASE + 1, rivals.RIVAL_ID_BASE - len(rivals.NAMES)):
+            self.assertIsNone(rivals.pilot_name(other))
 
     def test_weeks_have_no_repeated_seeds_and_pilots_never_share_a_fixture(self):
         first_day = MONDAY_MS // DAY
@@ -189,6 +208,73 @@ class ScheduleAndChallengeTests(IsolatedAsyncioTestCase):
         all_board = await raid_api.fetch_leaderboard_data(self.db, category, period='all', tg_id=41, now_ms=at_midnight)
         self.assertEqual(week_board['entries'], all_board['entries'])
         self.assertEqual(week_board['entries'], final)
+
+    async def test_old_callsigns_are_fixed_in_ranking_challenges_and_stored_records(self):
+        category = 1
+        target = rivals.planned_runs(MONDAY_MS // DAY, category)[0]
+        target['display_name'] = 'Старый позывной'
+        human = {
+            '_id': 'human-run', 'tg_id': -1_000_001_111, 'history_id': 'human-1',
+            'display_name': 'Живой пилот', 'username': '', 'category': category,
+            'score': target['score'] + 10, 'turn': 100, 'seed': 42,
+            'created_at': target['created_at'], 'finished_at': target['finished_at'],
+        }
+        old_challenge = {
+            '_id': 'old-challenge', 'target_tg_id': target['tg_id'],
+            'target_name': target['display_name'], 'target_history_id': target['history_id'],
+            'challenger_tg_id': 999, 'challenger_name': 'Другой пилот',
+            'week_key': '2026-W50', 'created_at': target['finished_at'],
+        }
+        human_challenge = {
+            '_id': 'human-challenge', 'target_tg_id': human['tg_id'],
+            'target_name': human['display_name'], 'target_history_id': human['history_id'],
+            'challenger_tg_id': 999, 'challenger_name': 'Другой пилот',
+        }
+        await self.db.raid_runs.insert_many([target.copy(), human.copy()])
+        await self.db.raid_challenges.insert_many([old_challenge.copy(), human_challenge.copy()])
+        expected_name = rivals.pilot_name(target['tg_id'])
+        for period in ('day', 'week', 'all'):
+            board = await raid_api.fetch_leaderboard_data(
+                self.db, category, period=period, tg_id=human['tg_id'], now_ms=target['finished_at'],
+            )
+            by_id = {row['tg_id']: row for row in board['entries']}
+            self.assertEqual(by_id[target['tg_id']]['display_name'], expected_name)
+            self.assertEqual(by_id[target['tg_id']]['history_id'], target['history_id'])
+            self.assertEqual(by_id[target['tg_id']]['seed'], target['seed'])
+            self.assertEqual(by_id[human['tg_id']]['display_name'], human['display_name'])
+        # Reading immediately fixes the public name even before storage maintenance.
+        self.assertEqual((await self.db.raid_runs.find_one({'_id': target['_id']}))['display_name'], 'Старый позывной')
+        user = {'tg_id': 54321, 'display_name': 'Игрок', 'username': 'player'}
+        payload = {'target_tg_id': target['tg_id'], 'target_history_id': target['history_id'],
+                   'score': target['score'] + 100, 'turn': target['turn']}
+        result, error, status = await raid_api.submit_beer_challenge(self.db, user, payload)
+        self.assertEqual((error, status), (None, 200))
+        self.assertTrue(result['beaten'])
+        new_challenge = await self.db.raid_challenges.find_one({'challenger_tg_id': user['tg_id']})
+        self.assertEqual(new_challenge['target_name'], expected_name)
+        self.assertEqual(new_challenge['seed'], target['seed'])
+        self.assertEqual(new_challenge['target_history_id'], target['history_id'])
+
+        # An interrupted maintenance pass cannot stop new scheduled entries.
+        with patch.object(self.db.raid_runs, 'update_many', AsyncMock(side_effect=OSError('write failed'))):
+            with self.assertLogs('raid_leaderboard_rivals', level='ERROR'):
+                await rivals.ensure_all_categories(self.db, now_ms=MONDAY_MS + DAY - 1)
+        self.assertGreater(await self.db.raid_runs.count_documents({'category': 0}), 0)
+        self.assertEqual((await self.db.raid_runs.find_one({'_id': target['_id']}))['display_name'], 'Старый позывной')
+        await rivals.refresh_pilot_names(self.db)
+        await rivals.refresh_pilot_names(self.db)  # repeat is harmless
+        stored_target = await self.db.raid_runs.find_one({'_id': target['_id']})
+        stored_challenge = await self.db.raid_challenges.find_one({'_id': 'old-challenge'})
+        self.assertEqual(stored_target, {**target, 'display_name': expected_name})
+        self.assertEqual(stored_challenge, {**old_challenge, 'target_name': expected_name})
+        self.assertEqual(await self.db.raid_runs.find_one({'_id': 'human-run'}), human)
+        self.assertEqual(await self.db.raid_challenges.find_one({'_id': 'human-challenge'}), human_challenge)
+        self.assertEqual(await self.db.raid_challenges.find_one({'_id': new_challenge['_id']}), new_challenge)
+
+        # An old process finishing during a rolling deploy is caught next time.
+        await self.db.raid_runs.update_one({'_id': target['_id']}, {'$set': {'display_name': 'Старый позывной'}})
+        await rivals.refresh_pilot_names(self.db)
+        self.assertEqual((await self.db.raid_runs.find_one({'_id': target['_id']}))['display_name'], expected_name)
 
     async def test_concurrent_initialization_identical_for_visitors_and_hides_future(self):
         other = make_fake_db()

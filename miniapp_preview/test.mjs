@@ -5493,11 +5493,10 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="119"/);
-  assert.match(current, /Новые результаты появляются в течение дня/);
-  assert.match(current, /том же сиде и мехе/);
+  assert.match(current, /data-release="118"[^]*?Круглый щит засиял по-новому/i);
+  assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
-  assert.match(LOCALE_EN.UPDATES[119], /same seed and mech/i);
+  assert.equal(LOCALE_EN.UPDATES[119], undefined);
   assert.match(LOCALE_EN.UPDATES[118], /round shield has a fresh look/i);
   assert.match(LOCALE_EN.UPDATES[117], /animations can return on their own/i);
   assert.match(LOCALE_EN.UPDATES[116], /each pilot now has a festive portrait/i);
@@ -5505,7 +5504,7 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.match(archive, /data-release="118"[^]*?Круглый щит засиял по-новому/i);
+  assert.doesNotMatch(archive, /data-release="118"/);
   assert.match(archive, /data-release="117"[^]*?проверит плавность в бою/i);
   assert.match(archive, /data-release="116"[^]*?лица остались прежними/i);
   assert.match(archive, /data-release="115"[^]*?без хода врагов/i);
@@ -5610,7 +5609,7 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(archive, /<details[^>]*open/);
   const releases = [...html.matchAll(/<li data-release="(\d+)">/g)].map(m => Number(m[1]));
   assert.ok(releases.length >= 20, 'every release note carries a monotonic data-release number');
-  for (let i = 1; i < releases.length; i++) assert.equal(releases[i - 1], releases[i] + 1, 'release numbers decrease strictly by 1');
+  for (let i = 1; i < releases.length; i++) assert.ok(releases[i - 1] > releases[i], 'release numbers decrease strictly; retired IDs are never reused');
   assert.equal(releases.at(-1), 1);
 });
 
@@ -6010,7 +6009,7 @@ test('modular ES source tree: every module exists under miniapp_preview/src and 
   const expected = [
     'advent_cosmetics.js', 'advent_packs.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
-    'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
+    'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
   ];
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
@@ -6565,6 +6564,16 @@ test('budget mobile GPU lite perf profile (Honor X7b / Adreno 610 & mobile WebVi
 
 
 
+test('leaderboard: saved challenge callsigns match the server and do not rename guests', async () => {
+  const { reservedPilotCallsign } = await import('./src/pilot_callsigns.js');
+  const names = Array.from({ length: 32 }, (_, index) => reservedPilotCallsign(-10000000001 - index));
+  assert.equal(createHash('sha256').update(names.join('\n')).digest('hex'),
+    'b62f7b4f3a6abb8352388a39d643201330c3cca385ac8e43531d652e91e83fe3');
+  for (const other of [null, true, '1', 0, 42, -1000001111, -10000000000, -10000000033]) {
+    assert.equal(reservedPilotCallsign(other), null);
+  }
+});
+
 test('leaderboard: recorded fixtures reproduce completed real games in all six categories', async () => {
   const fixtures = JSON.parse(readFileSync(new URL('../raid_data/leaderboard_runs_v1.json', import.meta.url), 'utf8'));
   const { simulate } = await import('./tools/generate_leaderboard_runs.mjs');
@@ -6594,7 +6603,7 @@ test('leaderboard: all recorded mech configurations and modes start seeded beer 
       const row = pool.find(sample => sample.class_id === classId);
       const b = raidBrowser({ menus: true, start: false }), r = b.raid;
       r.startBeerChallengeFromEntry({ ...row, tg_id: -10000000001, history_id: `run-20261207-${category}-00`,
-        display_name: 'Искра', challengeable: true }, category);
+        display_name: 'Пилот #5839', challengeable: true }, category);
       assert.equal(r.state.seed, row.seed);
       assert.equal(r.state.classId, classId);
       assert.equal(r.state.mode, category === 4 ? 'sprint' : category === 5 ? 'pretzel' : 'classic');

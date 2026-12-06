@@ -9,11 +9,14 @@ from datetime import datetime, timezone
 from functools import lru_cache
 import hashlib
 import json
+import logging
 from pathlib import Path
 import time
 from typing import Any
 
 from pymongo.errors import BulkWriteError, DuplicateKeyError
+
+logger = logging.getLogger(__name__)
 
 DAY_MS = 24 * 60 * 60 * 1000
 MAX_DAILY_RUNS = 15
@@ -22,13 +25,18 @@ BACKFILL_DAYS_PER_PASS = 7
 # Telegram IDs are positive, and Android guests are in [-9_999_999_998,
 # -1_000_000_000]. This fixed range is disjoint and safe in JavaScript.
 RIVAL_ID_BASE = -10_000_000_001
-NAMES = (
-    'Искра', 'Тихий Гром', 'Рыжий Лис', 'Шторм', 'Луна', 'Бублик', 'Север', 'Ворон',
-    'Клёпа', 'Рысь', 'Гайка', 'Туман', 'Сыч', 'Брусника', 'Котелок', 'Мята',
-    'Пепел', 'Кедр', 'Вьюга', 'Ромашка', 'Скиталец', 'Иней', 'Пиксель', 'Гроза',
-    'Сокол', 'Ржавый', 'Снежок', 'Стриж', 'Шип', 'Молния', 'Ветер', 'Плюш',
-)
+# Match the ordinary guest callsign format; IDs remain independent of names.
+# The coprime stride makes the four-digit suffix stable and distinct per pilot.
+NAMES = tuple(f'Пилот #{(5839 + 6307 * index) % 10000:04d}' for index in range(32))
 FIXTURE_FILE = Path(__file__).resolve().parent / 'raid_data' / 'leaderboard_runs_v1.json'
+
+
+def pilot_name(tg_id: Any) -> str | None:
+    """Current callsign for one of our reserved IDs; other users are untouched."""
+    if isinstance(tg_id, bool) or not isinstance(tg_id, int):
+        return None
+    index = RIVAL_ID_BASE - tg_id
+    return NAMES[index] if 0 <= index < len(NAMES) else None
 
 
 @lru_cache(maxsize=1)
@@ -162,8 +170,38 @@ async def ensure_category_runs(db_inst: Any, category: int, now_ms: int | None =
     return inserted
 
 
+async def refresh_pilot_names(db_inst: Any) -> None:
+    """Update old callsigns without touching run or challenge identities.
+
+    Check again on every scheduled pass so that a run inserted by an older
+    process during a rolling deploy is corrected too. Updates are idempotent,
+    and a failed pass can be retried; public serialization is normalized even
+    before this maintenance succeeds.
+    """
+    collections = (
+        (getattr(db_inst, 'raid_runs', None), 'tg_id', 'display_name', {'synthetic': True}),
+        (getattr(db_inst, 'raid_challenges', None), 'target_tg_id', 'target_name', {}),
+    )
+    for collection, id_field, name_field, extra in collections:
+        if collection is None:
+            continue
+        changes = [
+            {**extra, id_field: RIVAL_ID_BASE - index, name_field: {'$ne': name}}
+            for index, name in enumerate(NAMES)
+        ]
+        if await collection.find_one({'$or': changes}, {'_id': 1}) is None:
+            continue
+        for condition, name in zip(changes, NAMES):
+            await collection.update_many(condition, {'$set': {name_field: name}})
+
+
 async def ensure_all_categories(db_inst: Any, now_ms: int | None = None) -> int:
     ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    try:
+        await refresh_pilot_names(db_inst)
+    except Exception:
+        # A failed maintenance write must not stop the leaderboard schedule.
+        logger.exception('Could not update RAID leaderboard callsigns')
     total = 0
     for category in range(6):
         total += await ensure_category_runs(db_inst, category, now_ms=ts)
