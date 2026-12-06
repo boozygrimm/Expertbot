@@ -5496,8 +5496,10 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(current, /Праздничные наряды теперь падают на поле/);
   assert.match(current, /без хода врагов/);
   assert.match(current, /семью убийствами особых врагов/);
+  assert.match(current, /Шапочки теперь аккуратно сидят на портретах/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.match(LOCALE_EN.UPDATES[115], /festive gear now drops onto the board/i);
+  assert.match(LOCALE_EN.UPDATES[115], /hats now sit neatly on pilot portraits/i);
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
@@ -6477,6 +6479,13 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
     assert.doesNotMatch(m[1], /[А-Яа-яЁё]/, 'EN festive gear quote has no Cyrillic');
   }
   assert.match(css, /\.pilot-hat-host\[data-santa-hat="1"\]::after/, 'Santa hat overlay rule exists for pilot portraits');
+  const hatArt = readFileSync(new URL('./assets/festive/pilot_santa_hat.webp', import.meta.url));
+  assert.equal(hatArt.subarray(12, 16).toString('ascii'), 'VP8L');
+  const hatBits = hatArt.readUInt32LE(21);
+  const hatWidth = (hatBits & 0x3fff) + 1, hatHeight = ((hatBits >>> 14) & 0x3fff) + 1;
+  assert.match(css, new RegExp(`aspect-ratio:\\s*${hatWidth}\\s*\\/\\s*${hatHeight}`), 'hat overlay matches the artwork aspect ratio');
+  assert.match(css, /\.tree-festive-name\s*\{[^}]*overflow-wrap:\s*anywhere/, 'long pilot callsigns can wrap on narrow cards');
+  assert.match(css, /\.mech-pilot-small-portrait\.pilot-hat-host > img\s*\{[^}]*border-radius:\s*50%/, 'pilot detail portrait stays round while the hat extends above it');
   assert.match(css, /\.picker-card-btn\[data-mech-garland="1"\]/, 'mech card festive garland rule exists');
   const storyJs = readFileSync(new URL('./src/story_lore.js', import.meta.url), 'utf8');
   assert.match(storyJs, /const delayMs = 32000 \+ Math\.floor\(Math\.random\(\) \* 12000\);/, 'garage comms cycle calmly every 32-44s');

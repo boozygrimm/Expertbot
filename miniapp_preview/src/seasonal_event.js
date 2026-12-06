@@ -27,70 +27,70 @@ const VALID_CLASS_IDS = new Set(Object.values(RACE_TO_CLASS_ID));
 // Unique per-pilot holiday reactions (RU + EN) for Santa hats & mech card garlands.
 export const FESTIVE_GEAR_QUOTES = {
   adventurer: {
-    pilotRu: 'Дед', pilotEn: 'Old Man',
+    pilotRu: 'Дед', pilotRuGenitive: 'Деда', pilotEn: 'Old Man',
     hatRu: 'Вот это по-нашему! Настоящий Дед без красной шапки — просто механик с гаечным ключом.',
     hatEn: 'Now we are talking! An Old Man without a red Santa hat is just a mechanic with a wrench.',
     garlandRu: 'Обмотал «Авантюриста» лампочками — теперь скрипит не просто так, а по-новогоднему!',
     garlandEn: 'Wrapped Adventurer in fairy lights — now every squeak sounds festive!',
   },
   barbarian: {
-    pilotRu: 'Штурмовик', pilotEn: 'Assault',
+    pilotRu: 'Штурмовик', pilotRuGenitive: 'Штурмовика', pilotEn: 'Assault',
     hatRu: 'Колпак мягкий, на разбеге не слетает — одобряю! Главное — помпон топором не срезать.',
     hatEn: 'Soft cap, stays put on a full charge — approved! Just gotta watch the axe around the pom-pom.',
     garlandRu: 'Огоньки на броне! Теперь монстры за километр увидят, кто несётся им вмазать!',
     garlandEn: 'Lights on the armor! Now monsters can see from a mile away who is charging right at them!',
   },
   mage: {
-    pilotRu: 'Тактик', pilotEn: 'Tactician',
+    pilotRu: 'Тактик', pilotRuGenitive: 'Тактика', pilotEn: 'Tactician',
     hatRu: 'Аэродинамика сомнительная, зато боевой дух ангара вырос на 18,4%. Оставляю.',
     hatEn: 'Questionable aerodynamics, yet hangar morale rose by 18.4%. I am keeping it.',
     garlandRu: 'Надеюсь, эта гирлянда не сидит на одной шине с мана-реактором… хотя мерцает ритмично.',
     garlandEn: 'Hope this garland is not wired into the mana bus… though the blink cadence is oddly soothing.',
   },
   ranger: {
-    pilotRu: 'Биохимик', pilotEn: 'Biochemist',
+    pilotRu: 'Биохимик', pilotRuGenitive: 'Биохимика', pilotEn: 'Biochemist',
     hatRu: 'Только не капните реагентом на белую опушку! Впрочем, в красной шапке склянки варить уютнее.',
     hatEn: 'Just do not drip reagent on the white trim! Honestly, brewing vials feels cozier in this hat.',
     garlandRu: 'Подсветили корпус — теперь все мои колбы переливаются, как праздничная витрина.',
     garlandEn: 'Lit up the hull — now every vial on my rig shimmers like a holiday display window.',
   },
   rogue: {
-    pilotRu: 'Снабженец', pilotEn: 'Quartermaster',
+    pilotRu: 'Снабженец', pilotRuGenitive: 'Снабженца', pilotEn: 'Quartermaster',
     hatRu: 'Я по тёмным углам работаю, а вы мне белый помпон для демаскировки?! …Ладно, праздник же. И в неё удобно прятать лишние монеты.',
     hatEn: 'I work the shadows and you hand me a bright white pom-pom?! …Fine, it is the holidays. Plus it hides extra coins nicely.',
     garlandRu: 'Светящаяся гирлянда на мехе Вора — полный провал конспирации! Ладно, проведу по накладной как «аварийную подсветку склада».',
     garlandEn: 'Glowing lights on a Rogue rig totally blow my cover! Fine — I will log it as emergency warehouse lighting.',
   },
   paladin: {
-    pilotRu: 'Термит', pilotEn: 'Thermite',
+    pilotRu: 'Термит', pilotRuGenitive: 'Термита', pilotEn: 'Thermite',
     hatRu: 'Красная, тёплая, сидит прямо между рожек шлема и не горит. Единственный декор, который я готов терпеть.',
     hatEn: 'Red, warm, sits neatly between my helmet horns, and refuses to catch fire. The one decoration I will tolerate.',
     garlandRu: 'Гирлянда на обшивке? Если начнёт искрить — скажу, что это штатный поджиг.',
     garlandEn: 'Fairy lights on the plating? If they start sparking, I am calling it standard ignition.',
   },
   priest: {
-    pilotRu: 'Выживальщик', pilotEn: 'Survivalist',
+    pilotRu: 'Выживальщик', pilotRuGenitive: 'Выживальщика', pilotEn: 'Survivalist',
     hatRu: 'Голова в тепле — уже полпобеды! Зашил в подворот запасной бинт, на всякий случай.',
     hatEn: 'Warm head is half the battle! Stitched a spare bandage inside the cuff, just in case.',
     garlandRu: 'Огоньки на карточке согревают почти как кружка чая у костра. Одобряю!',
     garlandEn: 'These warm lights on my rig feel almost as good as hot tea by a campfire. Approved!',
   },
   raider: {
-    pilotRu: 'Бронник', pilotEn: 'Armorer',
+    pilotRu: 'Бронник', pilotRuGenitive: 'Бронника', pilotEn: 'Armorer',
     hatRu: 'На мой полированный шлем — плюшевый колпак?! …Хотя с белой опушкой смотрится на удивление солидно.',
     hatEn: 'A plush cap over my polished helmet?! …Actually, with the white fur trim it looks surprisingly sharp.',
     garlandRu: 'Если уж вешать гирлянду — то ровную, симметричную и с приличным запасом по напряжению!',
     garlandEn: 'If we are hanging lights on my armor, they had better be level, symmetrical, and properly grounded!',
   },
   warrior: {
-    pilotRu: 'Проломщик', pilotEn: 'Breacher',
+    pilotRu: 'Проломщик', pilotRuGenitive: 'Проломщика', pilotEn: 'Breacher',
     hatRu: 'Еле натянул на свой котелок! Помпон смешно болтается, когда я сношу переборки.',
     hatEn: 'Barely stretched it over my bucket helmet! The pom-pom bobs wildly whenever I smash through bulkheads.',
     garlandRu: 'Теперь меня в третьем боксе точно не перепутают с опорной колонной — свечусь за версту!',
     garlandEn: 'Nobody in Bay Three will mistake me for a load-bearing pillar now — I glow from a mile away!',
   },
   assassin: {
-    pilotRu: 'Перехватчик', pilotEn: 'Interceptor',
+    pilotRu: 'Перехватчик', pilotRuGenitive: 'Перехватчика', pilotEn: 'Interceptor',
     hatRu: 'Ярко-красная шапка с белым помпоном?! Это же ходячая мишень и полная демаскировка! …Ладно, праздник же — но только на этот сезон.',
     hatEn: 'A bright red cap with a white pom-pom?! That ruins every ounce of stealth! …Fine, it is the holidays — this season only.',
     garlandRu: 'Мигающие лампочки на стелс-мехе?! Координатор, ты издеваешься… хотя смотрится стильно, чёрт возьми.',
@@ -935,6 +935,12 @@ export function getFestivePilotName(classId, en = isEn()) {
   return en ? entry.pilotEn : entry.pilotRu;
 }
 
+// Russian «для» requires the genitive; English uses the unchanged callsign.
+export function getFestivePilotNameFor(classId, en = isEn()) {
+  const entry = FESTIVE_GEAR_QUOTES[classId] || FESTIVE_GEAR_QUOTES.adventurer;
+  return en ? entry.pilotEn : entry.pilotRuGenitive;
+}
+
 export function hasPendingFestiveComms() {
   return _pendingFestiveComms !== null;
 }
@@ -962,6 +968,7 @@ export function applyFestiveGearToDom(state = null) {
   const st = state || readSeasonalState();
   document.querySelectorAll('.pilot-hat-host[data-pilot-class]').forEach(node => {
     const cid = resolvePilotClassId(node.dataset.pilotClass);
+    if (cid) node.dataset.pilotClass = cid; // normalize races for the same portrait fit in every view
     const on = Boolean(cid && hasPilotSantaHat(cid, st));
     node.dataset.santaHat = on ? '1' : '0';
   });
@@ -1115,7 +1122,7 @@ function awardFestiveGear(ev, pick) {
   _pendingFestiveComms = { classId: pick.classId, kind: pick.kind };
   _selectedFestiveClassId = pick.classId;
   const dict = sDict();
-  const pilot = getFestivePilotName(pick.classId);
+  const pilot = pick.kind === 'hat' ? getFestivePilotNameFor(pick.classId) : getFestivePilotName(pick.classId);
   const cls = CLASS_BY_ID[pick.classId];
   const mech = cls ? cls.name : pick.classId;
   const quote = getFestiveGearQuote(pick.classId, pick.kind);
@@ -1213,7 +1220,7 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
     };
   }
   if (boardGear) {
-    const pilot = getFestivePilotName(boardGear.classId);
+    const pilot = getFestivePilotNameFor(boardGear.classId);
     const mech = CLASS_BY_ID[boardGear.classId]?.name || boardGear.classId;
     return {
       kind: 'festive_gear',

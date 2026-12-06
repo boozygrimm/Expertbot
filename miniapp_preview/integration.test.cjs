@@ -7700,6 +7700,71 @@ function findFestiveGear(b, kind = null) {
   return b.raid.state.board.findIndex(c => c?.type === 'ornament' && c.festiveGear && (!kind || c.festiveGear.kind === kind));
 }
 
+test('magitech #115: every hat drop, pickup and board label uses the right RU and EN pilot name', async () => {
+  const b = await openMagitech({ setup: w => orbAnimationHarness(w, { reduced: true, webAnimations: false }) });
+  const pilots = [
+    ['adventurer', 'Дед', 'Деда', 'Old Man'],
+    ['barbarian', 'Штурмовик', 'Штурмовика', 'Assault'],
+    ['mage', 'Тактик', 'Тактика', 'Tactician'],
+    ['ranger', 'Биохимик', 'Биохимика', 'Biochemist'],
+    ['rogue', 'Снабженец', 'Снабженца', 'Quartermaster'],
+    ['paladin', 'Термит', 'Термита', 'Thermite'],
+    ['priest', 'Выживальщик', 'Выживальщика', 'Survivalist'],
+    ['raider', 'Бронник', 'Бронника', 'Armorer'],
+    ['warrior', 'Проломщик', 'Проломщика', 'Breacher'],
+    ['assassin', 'Перехватчик', 'Перехватчика', 'Interceptor'],
+  ];
+  const ids = pilots.map(([id]) => id), r = b.raid, doc = b.dom.window.document;
+  try {
+    ids.forEach(id => r.unlockClass(id));
+    // The stats portrait starts with a race ID; normalize it for per-pilot CSS
+    // without breaking the cosmetic switch or the real summary renderer.
+    seedFestiveEvent(b, { hats: ids, garlands: ids });
+    const summary = doc.createElement('div');
+    r.renderCharacterSummary(summary); doc.body.appendChild(summary);
+    const summaryAvatar = summary.querySelector('.stats-pilot-avatar-wrap');
+    assert.equal(summaryAvatar.dataset.pilotClass, 'Human');
+    r.applyFestiveGearToDom();
+    assert.equal(summaryAvatar.dataset.pilotClass, 'adventurer');
+    assert.equal(summaryAvatar.dataset.santaHat, '1');
+    r.setShowFestiveGear(false); assert.equal(summaryAvatar.dataset.santaHat, '0');
+    r.setShowFestiveGear(true); assert.equal(summaryAvatar.dataset.santaHat, '1');
+    summary.remove();
+    for (const lang of ['ru', 'en']) {
+      r.setLanguage(lang);
+      for (const [id, , genitive, english] of pilots) {
+        seedFestiveEvent(b, { hats: ids.filter(other => other !== id), garlands: ids });
+        const drop = r.rollSeasonalBoardOrnamentDrop({ isBoss: true, rng: () => 0 });
+        assert.deepEqual(JSON.parse(JSON.stringify(drop.gear)), { kind: 'hat', classId: id });
+        assert.equal(drop.toast, lang === 'ru'
+          ? `🎅 На поле шапочка для ${genitive}! Тапни, чтобы забрать`
+          : `🎅 A hat for ${english} dropped on the board! Tap to collect`);
+        r.state.board[0] = { type: 'ornament', festiveGear: { ...drop.gear } };
+        r.renderBoard();
+        assert.equal(doc.querySelector('.cell[data-idx="0"]').getAttribute('aria-label'), lang === 'ru'
+          ? `Шапочка для пилота ${genitive}: тапни, чтобы забрать без хода врагов`
+          : `Hat for pilot ${english} (tap to collect without enemy turn)`);
+        assert.equal(r.claimOrnament(0), true, `${lang}: ${id} hat can be picked up`);
+        const prefix = lang === 'ru' ? `🎅 Шапочка для ${genitive}!` : `🎅 Santa hat for ${english}!`;
+        assert.ok(r.state.log.some(line => line.includes(prefix)), `${lang}: pickup says ${prefix}`);
+      }
+      // The showcase and garland speaker still use nominative callsigns.
+      seedFestiveEvent(b, { hats: ids, garlands: ids });
+      r.openSeasonalTreeModal('tree');
+      for (const [id, nominative, , english] of pilots) {
+        assert.equal(doc.querySelector(`[data-festive-cid="${id}"] .tree-festive-name`).textContent, lang === 'ru' ? nominative : english);
+      }
+      r.closeSeasonalModal();
+      seedFestiveEvent(b, { hats: ids, garlands: ids.filter(id => id !== 'adventurer') });
+      const garland = r.rollSeasonalBoardOrnamentDrop({ isBoss: true, rng: () => 0 });
+      r.state.board[0] = { type: 'ornament', festiveGear: { ...garland.gear } };
+      assert.equal(r.claimOrnament(0), true);
+      assert.ok(r.state.log.some(line => line.includes(lang === 'ru' ? 'Дед: «' : 'Old Man: “')), 'garland reaction keeps its nominative speaker');
+    }
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech #115: real chain drops a hat, saves it across restart, and tap claims gear without a turn or stealing the trophy', async () => {
   const setup = w => { orbAnimationHarness(w, { reduced: true, webAnimations: false }); w.Math.random = () => 0; };
   let b = await openMagitech({ setup });
@@ -7740,7 +7805,7 @@ test('magitech #115: real chain drops a hat, saves it across restart, and tap cl
     assert.ok(r.state.board.some(c => c.ornamentId === 'earth_owl'));
     let cell = doc.querySelector(`.cell[data-idx="${slot}"]`);
     assert.match(cell.querySelector('.festive-gear-art').getAttribute('src'), /pilot_santa_hat\.webp\?v=[a-f0-9]{12}$/);
-    assert.match(cell.getAttribute('aria-label'), /Шапочка для пилота Дед/);
+    assert.match(cell.getAttribute('aria-label'), /Шапочка для пилота Деда/);
     r.setLanguage('en'); r.renderBoard();
     assert.match(doc.querySelector(`.cell[data-idx="${slot}"]`).getAttribute('aria-label'), /Hat for pilot Old Man/);
     r.setLanguage('ru'); r.renderBoard();

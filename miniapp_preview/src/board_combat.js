@@ -10,7 +10,7 @@ import { isCrippleTarget, pretzelCrossings, pretzelPoints } from './turn_resolut
 import { isReadOnlyModal, updateScrollLeechPreview } from './modals_garage.js';
 import { UPDATES_OPEN } from './init_onboarding.js';
 import { getEquippedRibbonPalette, getEquippedTrailConfig } from './advent_cosmetics.js';
-import { festiveGearArtUrl, getFestivePilotName, ornamentArtUrl } from './seasonal_event.js';
+import { festiveGearArtUrl, getFestivePilotNameFor, ornamentArtUrl } from './seasonal_event.js';
 // Original TileType order is POTION(0), SKULL(1), COIN(2), SHIELD(3), SWORD(4),
 // so a refill tile is a skull 1 time in 5 — the "20% of new tiles" rule.
 export function rollTileType() {
@@ -1977,7 +1977,7 @@ export function renderCell(cell, idx, view) {
           chain: tx('Цепь', 'tileChainWild'),
           trophy: tx('Трофей: рост или открытие меха без хода врагов', 'tileTrophy'),
           ornament: cell.festiveGear?.kind === 'hat'
-            ? tx('Шапочка для пилота {pilot}: тапни, чтобы забрать без хода врагов', 'tileFestiveHat', { pilot: getFestivePilotName(cell.festiveGear.classId) })
+            ? tx('Шапочка для пилота {pilot}: тапни, чтобы забрать без хода врагов', 'tileFestiveHat', { pilot: getFestivePilotNameFor(cell.festiveGear.classId) })
             : cell.festiveGear?.kind === 'garland'
               ? tx('Гирлянда для меха «{mech}»: тапни, чтобы забрать без хода врагов', 'tileFestiveGarland', { mech: CLASS_BY_ID[cell.festiveGear.classId]?.name || cell.festiveGear.classId })
               : tx('Ёлочная игрушка: тапни, чтобы забрать без хода врагов', 'tileOrnament'),
