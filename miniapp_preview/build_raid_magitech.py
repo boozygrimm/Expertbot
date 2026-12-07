@@ -37,8 +37,10 @@ FESTIVE_GARLAND_ART = 'assets/festive/mech_garland.webp'
 COSMETIC_FRAME_ART = {frame: f'assets/frames/{frame}.webp' for frame in (
     'frame_frost', 'frame_bronze_pine', 'frame_polar_crystal', 'frame_solstice_crown',
     'frame_polaris', 'frame_ice_facet', 'frame_aurora_veil')}
-# Weekly Top-3 combat frame shares the painted-art pipeline.
-BEER_FRAME_ART = 'assets/frames/frame_beer.webp'
+# Weekly Top-3 awards use separate arched art for each rank. Keep the old
+# beer_* reward IDs in storage/API; these names only identify the new artwork.
+CHALLENGE_FRAME_ART = {f'frame_challenge_{rank}': f'assets/frames/frame_challenge_{rank}.webp'
+                       for rank in ('gold', 'silver', 'bronze')}
 MONSTER_ART_DIR = 'assets/monsters'
 _MONSTER_META = json.loads((HERE / 'raid_monsters.json').read_text(encoding='utf-8'))
 MONSTER_PORTRAIT_IDS = tuple(_MONSTER_META['sources'].keys())
@@ -94,7 +96,7 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
            CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,
            PHYLACTERY_ART, TROPHY_ART, FESTIVE_HAT_ART, FESTIVE_GARLAND_ART,
-           *COSMETIC_FRAME_ART.values(), BEER_FRAME_ART,
+           *COSMETIC_FRAME_ART.values(), *CHALLENGE_FRAME_ART.values(),
            'assets/raid_emblem.webp', 'assets/back_button_ornament.webp',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
            *MONSTER_ASSETS, *PILOT_ASSETS, *FESTIVE_PILOT_ASSETS.values(), *MECH_ASSETS, *MECH_HEAD_ASSETS,
@@ -209,7 +211,7 @@ def main():
     css = css.replace('__RAID_ROUND_BUTTON_TEXTURE__', _asset_url(ROUND_BUTTON_TEXTURE, build_id))
     css = css.replace('__RAID_CONTINUE_TEXTURE__', _asset_url(CONTINUE_TEXTURE, build_id))
     css = css.replace('__RAID_ORB_FOG_MASK__', _asset_url(ORB_FOG_MASK, build_id))
-    for token, rel in {**COSMETIC_FRAME_ART, 'frame_beer': BEER_FRAME_ART}.items():
+    for token, rel in {**COSMETIC_FRAME_ART, **CHALLENGE_FRAME_ART}.items():
         css = css.replace(f'__RAID_FRAME_{token.upper()}__', _asset_url(rel, build_id))
     if '__RAID_FRAME_' in css:
         raise ValueError('Failed to inject cosmetic frame artwork into CSS')

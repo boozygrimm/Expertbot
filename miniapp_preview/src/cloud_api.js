@@ -1315,7 +1315,7 @@ export function renderLeaderboardPayload(body, cat, data, period = LEADERBOARD_P
     const beatenTag = beatenByMe
       ? `<span class="hr-tag hr-tag-beer-done">${tx('✓ Побит тобой', 'beerTagBeatenByMe')}</span>`
       : (beatenCount > 0
-        ? `<span class="hr-tag hr-tag-beer">${beatenCount > 1 ? tx('🍺 Побит ×{n}', 'beerTagBeatenMulti', { n: beatenCount }) : tx('🍺 Побит', 'beerTagBeaten')}</span>`
+        ? `<span class="hr-tag hr-tag-beer">${beatenCount > 1 ? tx('Побит ×{n}', 'beerTagBeatenMulti', { n: beatenCount }) : tx('Побит', 'beerTagBeaten')}</span>`
         : '');
     const badges = [
       entry.is_me ? `<span class="lb-you-tag">${tx('Ты', 'lbYou')}</span>` : '',
@@ -1342,7 +1342,7 @@ export function renderLeaderboardPayload(body, cat, data, period = LEADERBOARD_P
         </div>
         <div class="hr-score"><strong>${Number(entry.score || 0).toLocaleString(loc)}</strong><span>${ptsWord}</span></div>
       </div>
-      ${canChallenge ? `<div class="lb-beer-row"><button type="button" class="lb-beer-btn${beatenByMe ? ' done' : ''}">${beatenByMe ? tx('🍺 Ещё раз', 'beerRetryBtn') : tx('🍺 Лучше!', 'beerChallengeBtn')}</button></div>` : ''}`;
+      ${canChallenge ? `<div class="lb-beer-row"><button type="button" class="lb-beer-btn${beatenByMe ? ' done' : ''}">${beatenByMe ? tx('Ещё раз', 'beerRetryBtn') : tx('Лучше!', 'beerChallengeBtn')}</button></div>` : ''}`;
     if (canChallenge) {
       card.querySelector('.lb-beer-btn')?.addEventListener('click', () => {
         startBeerChallengeFromEntry(entry, cat);
@@ -1404,9 +1404,9 @@ export function toggleBeerFrameEnabled() {
 }
 
 export function beerFrameLabel(frameId) {
-  if (frameId === 'beer_gold') return tx('🥇 Золотая пивная рамка', 'beerFrameGold');
-  if (frameId === 'beer_silver') return tx('🥈 Серебряная пивная рамка', 'beerFrameSilver');
-  if (frameId === 'beer_bronze') return tx('🥉 Бронзовая пивная рамка', 'beerFrameBronze');
+  if (frameId === 'beer_gold') return tx('Золотая рамка вызовов', 'beerFrameGold');
+  if (frameId === 'beer_silver') return tx('Серебряная рамка вызовов', 'beerFrameSilver');
+  if (frameId === 'beer_bronze') return tx('Бронзовая рамка вызовов', 'beerFrameBronze');
   return '';
 }
 
@@ -1485,7 +1485,7 @@ export function renderGarageBeerNotice() {
   host.hidden = false;
   host.innerHTML = `
     <div class="beer-notice-body">
-      <span class="beer-notice-ico" aria-hidden="true">🍺</span>
+      <span class="beer-notice-ico" aria-hidden="true">◎</span>
       <span class="beer-notice-text">${tx('<strong>{name}</strong> побил твой рекорд на том же сиде: <b>{score}</b> (+{margin}){extra}!', 'beerNoticeText', { name, score, margin, extra })}</span>
     </div>
     <div class="beer-notice-actions">
@@ -1580,7 +1580,7 @@ export function buildGameoverBeerCard(state) {
   card.id = 'gameover-beer-card';
   card.innerHTML = `
     <div class="gbc-head">
-      <span class="gbc-badge">${beaten ? tx('🍺 РЕКОРД ПОБИТ!', 'beerCardBeatenTitle') : tx('🍺 ВЫЗОВ НЕ ПРОЙДЕН', 'beerCardMissedTitle')}</span>
+      <span class="gbc-badge">${beaten ? tx('РЕКОРД ПОБИТ!', 'beerCardBeatenTitle') : tx('ВЫЗОВ НЕ ПРОЙДЕН', 'beerCardMissedTitle')}</span>
       <span class="gbc-seed">#${(Number(ch.seed) >>> 0).toString(16).slice(0, 6).toUpperCase()}</span>
     </div>
     <p class="gbc-desc">${beaten
@@ -1588,10 +1588,10 @@ export function buildGameoverBeerCard(state) {
       : tx('Цель <strong>{name}</strong> — <b>{target}</b> очк. У тебя <b>{score}</b> (не хватило {diff}).', 'beerCardMissedDesc', { name, score: score.toLocaleString(loc), target: targetScore.toLocaleString(loc), diff: diff.toLocaleString(loc) })
     }</p>
     <p class="gbc-status" id="gbc-status">${beaten
-      ? tx('Отправляем победу в недельный зачёт «🍺 Вызовы»…', 'beerCardSending')
+      ? tx('Отправляем победу в недельный зачёт «Вызовы»…', 'beerCardSending')
       : tx('Попробуй ещё раз — этот же сид и мех готовы к реваншу!', 'beerCardTryAgainHint')
     }</p>
-    <div class="gbc-note">${tx('Забеги-вызовы сохраняются отдельно в слот «🍺 Вызов» и не затирают обычные сохранения и Общий Топ.', 'beerCardIsolationNote')}</div>`;
+    <div class="gbc-note">${tx('Забеги-вызовы сохраняются отдельно в слот «Вызов» и не затирают обычные сохранения и Общий Топ.', 'beerCardIsolationNote')}</div>`;
 
   if (beaten) {
     void submitBeerChallengeResult(state).then(res => {
@@ -1600,7 +1600,7 @@ export function buildGameoverBeerCard(state) {
       if (res.ok && res.already_beaten) {
         stEl.textContent = tx('Этот рекорд ты уже побивал ранее — повторный зачёт не начисляется.', 'beerCardAlreadyBeaten');
       } else if (res.ok) {
-        stEl.textContent = tx('✓ Победа засчитана в недельный зачёт «🍺 Вызовы»! Автору отправлено уведомление.', 'beerCardRecorded');
+        stEl.textContent = tx('✓ Победа засчитана в недельный зачёт «Вызовы»! Автору отправлено уведомление.', 'beerCardRecorded');
       } else {
         stEl.textContent = tx('Не удалось отправить результат на сервер — проверь подключение.', 'beerCardSendFail');
       }
@@ -1660,11 +1660,11 @@ export function renderBeerChallengesPayload(body, mode, data) {
   const dedFace = pilotPortraitForFestiveGear('adventurer');
   intro.innerHTML = `
     <div class="beer-intro-top">
-      <strong>${tx('🍺 «Подержи моё пиво» · {week}', 'beerIntroTitle', { week: wkLabel })}</strong>
+      <strong>${tx('«Подержи моё пиво» · {week}', 'beerIntroTitle', { week: wkLabel })}</strong>
       <button type="button" class="beer-go-lb-btn">${tx('К Общему топу →', 'beerGoLbBtn')}</button>
     </div>
     ${dedPitch ? `<div class="beer-ded-pitch"><img class="beer-ded-avatar" data-pilot-class="adventurer" src="${dedFace}" alt="" decoding="async"><span>${escapeCloudHtml(dedPitch)}</span></div>` : ''}
-    <p>${tx('Открой «Общий топ», нажми «🍺 Лучше!» на чужом рекорде и обгони его на том же сиде и мехе. Топ-3 недели получают боевую рамку меха на следующую неделю!', 'beerIntroDesc')}</p>`;
+    <p>${tx('Открой «Общий топ», нажми «Лучше!» на чужом рекорде и обгони его на том же сиде и мехе. Топ-3 недели получают боевую рамку меха на следующую неделю!', 'beerIntroDesc')}</p>`;
   intro.querySelector('.beer-go-lb-btn')?.addEventListener('click', () => {
     const sec = el('history-section');
     if (sec) { sec.value = 'leaderboard'; renderRunHistory(); }
@@ -1694,9 +1694,8 @@ export function renderBeerChallengesPayload(body, mode, data) {
   if (mode === 'current' && prevWinners.length) {
     const champs = document.createElement('div');
     champs.className = 'beer-prev-champs';
-    const medals = ['🥇', '🥈', '🥉'];
-    champs.innerHTML = `<div class="beer-prev-title">${tx('Чемпионы прошлой недели ({week}) — носят пивную рамку:', 'beerPrevChampsTitle', { week: escapeCloudHtml(data?.prev_week_key || '') })}</div>
-      <div class="beer-prev-list">${prevWinners.map((w, i) => `<span class="beer-champ-pill rank-${i + 1}">${medals[i] || ''} ${escapeCloudHtml(w.display_name || '')} <b>(${Number(w.wins || 0)})</b></span>`).join('')}</div>`;
+    champs.innerHTML = `<div class="beer-prev-title">${tx('Чемпионы прошлой недели ({week}) — наградная рамка:', 'beerPrevChampsTitle', { week: escapeCloudHtml(data?.prev_week_key || '') })}</div>
+      <div class="beer-prev-list">${prevWinners.map((w, i) => `<span class="beer-champ-pill rank-${i + 1}">#${i + 1} ${escapeCloudHtml(w.display_name || '')} <b>(${Number(w.wins || 0)})</b></span>`).join('')}</div>`;
     body.appendChild(champs);
   }
 
@@ -1704,7 +1703,7 @@ export function renderBeerChallengesPayload(body, mode, data) {
     const me = data.me;
     const banner = document.createElement('div');
     banner.className = 'lb-me-banner';
-    banner.innerHTML = `<span>${tx('Твоё место: <strong>#{rank}</strong> <small>из {total}</small>', 'lbYourRank', { rank: me.rank, total: Number(data?.total_players || 0) })}</span><span><strong>🍺 ${Number(me.wins || 0)}</strong> · <small>+${Number(me.total_margin || 0).toLocaleString(loc)}</small></span>`;
+    banner.innerHTML = `<span>${tx('Твоё место: <strong>#{rank}</strong> <small>из {total}</small>', 'lbYourRank', { rank: me.rank, total: Number(data?.total_players || 0) })}</span><span><strong>${Number(me.wins || 0)}</strong> <small>${tx('побито', 'beerWinsWord')}</small> · <small>+${Number(me.total_margin || 0).toLocaleString(loc)}</small></span>`;
     body.appendChild(banner);
   }
 
@@ -1712,14 +1711,13 @@ export function renderBeerChallengesPayload(body, mode, data) {
   if (!entries.length) {
     const empty = document.createElement('div');
     empty.className = 'history-empty';
-    empty.innerHTML = `<span class="history-empty-ico" aria-hidden="true">🍺</span><p>${mode === 'prev'
+    empty.innerHTML = `<span class="history-empty-ico" aria-hidden="true">◎</span><p>${mode === 'prev'
       ? tx('На прошлой неделе ещё никто не побил чужой рекорд.', 'beerEmptyPrev')
-      : tx('На этой неделе вызовов пока нет.<br>Зайди в «Общий топ» и нажми «🍺 Лучше!» на любом чужом рекорде!', 'beerEmptyCurrent')}</p>`;
+      : tx('На этой неделе вызовов пока нет.<br>Зайди в «Общий топ» и нажми «Лучше!» на любом чужом рекорде!', 'beerEmptyCurrent')}</p>`;
     body.appendChild(empty);
     return;
   }
 
-  const medals = ['', '🥇', '🥈', '🥉'];
   entries.forEach(entry => {
     const card = document.createElement('article');
     const rank = Number(entry.rank || 0);
@@ -1727,7 +1725,7 @@ export function renderBeerChallengesPayload(body, mode, data) {
     const cosBadge = getCosmeticBadgeGlyph(entry.badge);
     const cosTitle = getCosmeticTitleLabel(entry.title);
     const frameTag = rank >= 1 && rank <= 3
-      ? `<span class="hr-tag hr-tag-beer-frame rank-${rank}">${medals[rank]} ${tx('Рамка', 'beerFrameShortTag')}</span>`
+      ? `<span class="hr-tag hr-tag-beer-frame rank-${rank}">${tx('Рамка', 'beerFrameShortTag')}</span>`
       : '';
     const badges = [
       entry.is_me ? `<span class="lb-you-tag">${tx('Ты', 'lbYou')}</span>` : '',
@@ -1743,7 +1741,7 @@ export function renderBeerChallengesPayload(body, mode, data) {
           ${cosTitle ? `<div class="lb-cos-title">«${escapeCloudHtml(cosTitle)}»</div>` : ''}
           <div class="hr-meta">${tx('Запас очков: +{margin}', 'beerTotalMarginMeta', { margin: Number(entry.total_margin || 0).toLocaleString(loc) })}</div>
         </div>
-        <div class="hr-score"><strong>🍺 ${Number(entry.wins || 0)}</strong><span>${tx('побито', 'beerWinsWord')}</span></div>
+        <div class="hr-score"><strong>${Number(entry.wins || 0)}</strong><span>${tx('побито', 'beerWinsWord')}</span></div>
       </div>`;
     body.appendChild(card);
   });

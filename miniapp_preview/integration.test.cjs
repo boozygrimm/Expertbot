@@ -7952,14 +7952,14 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
           prev_week_key: '2026-W47',
           total_players: 2,
           entries: [
-            { rank: 1, tg_id: 9001, display_name: 'Пивной Мастер', wins: 4, total_margin: 3200, reward_frame: 'beer_gold', is_me: true },
+            { rank: 1, tg_id: 9001, display_name: 'Стальной Мастер', wins: 4, total_margin: 3200, reward_frame: 'beer_gold', is_me: true },
             { rank: 2, tg_id: 9002, display_name: 'Стальной Лис', wins: 2, total_margin: 1400, reward_frame: 'beer_silver', is_me: false },
           ],
           prev_winners: [
-            { rank: 1, tg_id: 9001, display_name: 'Пивной Мастер', wins: 5, reward_frame: 'beer_gold' },
+            { rank: 1, tg_id: 9001, display_name: 'Стальной Мастер', wins: 5, reward_frame: 'beer_gold' },
           ],
           my_reward: { frame: 'beer_gold', rank: 1, wins: 5, week_key: '2026-W48', earned_week: '2026-W47' },
-          me: { rank: 1, tg_id: 9001, display_name: 'Пивной Мастер', wins: 4, total_margin: 3200, is_me: true },
+          me: { rank: 1, tg_id: 9001, display_name: 'Стальной Мастер', wins: 4, total_margin: 3200, is_me: true },
         }),
       };
     }
@@ -8014,7 +8014,7 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
     const savedNormalBefore = JSON.stringify(b.raid.collectLocalActiveRuns());
     assert.ok(JSON.parse(savedNormalBefore).classic, 'normal classic save exists');
 
-    // 2. Open Global Top -> verify Day/Week/All period chips + "🍺 Лучше!" -> launch Beer Challenge via button click
+    // 2. Open Global Top -> verify Day/Week/All period chips + the challenge button
     doc.querySelector('#history-section').value = 'leaderboard';
     b.raid.openRunHistory();
     await new Promise(r => setTimeout(r, 40));
@@ -8033,7 +8033,9 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
     assert.equal(b.raid.getLeaderboardPeriod(), 'all');
 
     const beerBtn = doc.querySelector('.lb-beer-btn');
-    assert.ok(beerBtn, 'eligible rival row renders "🍺 Лучше!" button');
+    assert.ok(beerBtn, 'eligible rival row renders the challenge button');
+    assert.equal(beerBtn.textContent, 'Лучше!');
+    assert.doesNotMatch(doc.querySelector('#history-body').textContent, /🍺|🍻/);
     assert.ok(doc.querySelector('.hr-tag-beer'), 'beaten rival row shows beaten tag');
     beerBtn.click();
 
@@ -8057,9 +8059,10 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
     assert.equal(savedDuringBeer.beer?.status, 'active', 'dedicated beer active save slot recorded');
     assert.equal(savedDuringBeer.beer?.turn, 17, 'beer slot stores challenge turn');
 
-    // Garage shows separate "🍺 Вызов" resume card alongside Classic; switching Classic -> Beer restores exact state & roster index
+    // Garage shows a separate challenge resume card alongside Classic; switching Classic -> Beer restores exact state & roster index
     b.raid.showClassPicker();
-    assert.ok(doc.querySelector('[data-resume-mode="beer"]'), 'Garage resume bar renders dedicated beer challenge card');
+    assert.ok(doc.querySelector('[data-resume-mode="beer"]'), 'Garage resume bar renders dedicated challenge card');
+    assert.match(doc.querySelector('[data-resume-mode="beer"] .resume-mode-caption').textContent, /◎ Вызов/);
     assert.ok(doc.querySelector('[data-resume-mode="classic"]'), 'Garage resume bar keeps normal classic card');
     assert.equal(b.raid.resumeSavedRun('classic'), true, 'resuming normal classic works independently');
     assert.equal(b.raid.state.beerChallenge, undefined, 'classic run has no beerChallenge attached');
@@ -8101,12 +8104,14 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
 
     const notice = doc.querySelector('#garage-beer-notice');
     assert.equal(notice.hidden, false, 'Garage beaten notice banner is visible');
+    assert.equal(notice.querySelector('.beer-notice-ico').textContent, '◎');
+    assert.doesNotMatch(notice.textContent, /🍺|🍻/);
     notice.querySelector('.beer-notice-dismiss').click();
     await new Promise(r => setTimeout(r, 30));
     assert.equal(notice.hidden, true, 'dismissing notice hides banner');
     assert.ok(apiCalls.some(c => c.url.includes('/api/raid/challenges/ack')), 'dismiss sends /api/raid/challenges/ack');
 
-    // 5. Weekly "🍺 Вызовы" tab renders Old Man's pitch, champions, reward toggle, and ranking rows
+    // 5. Weekly Challenges tab renders Old Man's pitch, champions, reward toggle, and ranking rows
     seedFestiveEvent(b, { hats: ['adventurer'] });
     b.raid.openBeerChallengesTab();
     await new Promise(r => setTimeout(r, 40));
@@ -8119,8 +8124,83 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
     assert.match(beerAvatar.getAttribute('src'), /mercenary_festive\.webp\?v=/);
     assert.ok(doc.querySelector('.beer-reward-card.beer_gold'), 'challenges tab shows weekly reward card');
     assert.ok(doc.querySelector('.beer-prev-champs'), 'challenges tab shows previous week Top-3 champions');
+    assert.match(doc.querySelector('.beer-prev-champs').textContent, /#1 Стальной Мастер/);
+    const frameToggle = doc.querySelector('.beer-frame-toggle-btn');
+    frameToggle.click();
+    assert.equal(doc.documentElement.dataset.beerFrame, undefined, 'the player-facing toggle hides the award');
+    assert.match(frameToggle.textContent, /Выкл/);
+    frameToggle.click();
+    assert.equal(doc.documentElement.dataset.beerFrame, 'beer_gold', 'the same toggle restores the saved award');
+    assert.match(frameToggle.textContent, /Вкл/);
     assert.equal(doc.querySelectorAll('.beer-lb-row').length, 2, 'challenges tab renders weekly entries');
+    assert.match(doc.querySelector('.beer-intro-card').textContent, /«Подержи моё пиво»/);
+    assert.match(doc.querySelector('.beer-reward-card').textContent, /Золотая рамка вызовов/);
+    assert.match(doc.querySelector('.lb-me-banner').textContent, /4\s*побито/);
+    assert.doesNotMatch(doc.querySelector('#history-body').textContent, /🍺|🍻|пивная рамка/i);
+    assert.match(doc.querySelector('#history-rules-box').textContent, /Подержи моё пиво/);
+    assert.ok(doc.querySelector('#history-head-icon svg'), 'the Challenges header has a rivalry icon');
+    assert.equal(doc.querySelector('[data-history-section="challenges"] svg path').getAttribute('d'),
+      doc.querySelector('#history-head-icon svg path').getAttribute('d'), 'tab and header share the same crossed-swords icon');
+    assert.doesNotMatch(doc.querySelector('#history-head-icon svg path').getAttribute('d'), /M6\.5 9\.5/, 'the old mug silhouette is gone');
 
+    // Switching locale keeps the real mode name but removes drink motifs from
+    // the current leaderboard, reward, rules, and Old Man pitch.
+    b.raid.setLanguage('en');
+    b.raid.openBeerChallengesTab();
+    await new Promise(r => setTimeout(r, 40));
+    assert.equal(doc.querySelector('#history-title').textContent, 'Challenges', 'English heading stays compact on a narrow screen');
+    assert.match(doc.querySelector('.beer-intro-card').textContent, /Hold My Beer/);
+    assert.match(doc.querySelector('.beer-reward-card').textContent, /Gold Challenge Frame/);
+    assert.match(doc.querySelector('.lb-me-banner').textContent, /4\s*beaten/);
+    assert.doesNotMatch(doc.querySelector('#history-body').textContent, /🍺|🍻|beer frame/i);
+    assert.match(doc.querySelector('#history-rules-box').textContent, /Hold My Beer/);
+
+    // Exercise the real end-of-run rendering in both languages: one win and
+    // one miss keep the rivalry wording in the card, story and action buttons.
+    b.raid.closeRunHistory();
+    const challenge = { ...b.raid.state.beerChallenge };
+    endBuiltRaid(b.raid);
+    await until(() => b.raid.state.pendingModal === 'gameover');
+    assert.match(doc.querySelector('.gbc-badge').textContent, /RECORD BEATEN!/);
+    assert.match(doc.querySelector('#gameover-story-note').textContent, /Outscored/);
+    assert.equal(doc.querySelector('#gameover-restart').textContent, 'Retry This Seed');
+    assert.doesNotMatch(doc.querySelector('#modal-body').textContent, /🍺|🍻|beer frame|mug/i);
+    b.raid.setLanguage('ru');
+    b.raid.newGame(challenge.seed, null, challenge);
+    endBuiltRaid(b.raid);
+    await until(() => b.raid.state.pendingModal === 'gameover');
+    assert.match(doc.querySelector('.gbc-badge').textContent, /ВЫЗОВ НЕ ПРОЙДЕН/);
+    assert.match(doc.querySelector('#gameover-story-note').textContent, /рекорд пока устоял/i);
+    assert.equal(doc.querySelector('#gameover-restart').textContent, 'Повторить этот сид');
+    assert.doesNotMatch(doc.querySelector('#modal-body').textContent, /🍺|🍻|кружк|пивн/i);
+
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('weekly challenge arch preserves old saved awards and its toggle across reloads', async () => {
+  const key = magitechKey('raid:beer:v1');
+  const reward = { frame: 'beer_silver', rank: 2, wins: 3, week_key: '2026-W48', earned_week: '2026-W47' };
+  let b = await openMagitech({ start: false, saved: { [key]: JSON.stringify({ reward, frameEnabled: true, notices: [] }) } });
+  try {
+    assert.equal(b.dom.window.document.documentElement.dataset.beerFrame, 'beer_silver', 'old persisted ID is applied on boot');
+    assert.deepEqual(JSON.parse(JSON.stringify(b.raid.readBeerLocalState().reward)), reward);
+    assert.equal(b.raid.toggleBeerFrameEnabled(), false);
+    const savedOff = b.dom.window.localStorage.getItem(key);
+    assert.equal(JSON.parse(savedOff).reward.frame, 'beer_silver');
+    assert.equal(JSON.parse(savedOff).frameEnabled, false);
+    assert.deepEqual(b.errors, []);
+    b.dom.window.close();
+    b = await openMagitech({ start: false, saved: { [key]: savedOff } });
+    assert.equal(b.dom.window.document.documentElement.dataset.beerFrame, undefined, 'disabled award remains hidden on boot');
+    assert.equal(b.raid.readBeerLocalState().reward.frame, 'beer_silver', 'disabling does not delete the award');
+    assert.equal(b.raid.toggleBeerFrameEnabled(), true);
+    assert.equal(b.dom.window.document.documentElement.dataset.beerFrame, 'beer_silver', 'enabling restores the same earned rank');
+    const savedOn = b.dom.window.localStorage.getItem(key);
+    assert.deepEqual(b.errors, []);
+    b.dom.window.close();
+    b = await openMagitech({ start: false, saved: { [key]: savedOn } });
+    assert.equal(b.dom.window.document.documentElement.dataset.beerFrame, 'beer_silver', 'enabled award survives another boot');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
@@ -8224,13 +8304,31 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     assert.match(BUILT_HTML, /prefers-reduced-motion:reduce/, 'sparkles respect reduced motion');
     assert.doesNotMatch(BUILT_HTML, /requestAnimationFrame\([^)]*sparkle/i, 'sparkles are not JS-driven');
 
-    // 5. The weekly beer frame keeps its own layer on the mech zone.
-    b.raid.ingestBeerServerExtras({ beer_reward: { frame: 'beer_gold', rank: 1, wins: 5, week_key: '2026-W48', earned_week: '2026-W47' } });
-    assert.equal(root.dataset.beerFrame, 'beer_gold');
-    assert.match(BUILT_HTML, /html\[data-beer-frame\] \.hud-mech-zone\{[^}]*border-image-source:var\(--frame-art-beer\)/,
-      'beer artwork paints as a border-image on the mech zone');
-    assert.match(BUILT_HTML, /html\[data-beer-frame\] \.hud-mech-zone:after\{content:\"🍺\"/,
-      'beer marker hangs on the mech zone');
+    // 5. Existing weekly reward IDs select separate artwork and ranks on the
+    // alcove only, while the independent arena and battle-panel picks survive.
+    assert.match(BUILT_HTML, /html\[data-beer-frame\] \.hud-mech-alcove:before\{[^}]*inset:0;[^}]*pointer-events:none;[^}]*background:var\(--challenge-frame-art\)/,
+      'the transparent award arch paints only inside the mech alcove');
+    assert.doesNotMatch(BUILT_HTML, /html\[data-beer-frame[^\]]*\] \.hud-mech-zone/,
+      'the award does not add a border around the health/name zone');
+    assert.equal(doc.querySelector('.hud-mech-alcove').getAttribute('aria-hidden'), 'true', 'decorative rank stays out of screen-reader text');
+    for (const [rank, numeral] of [['gold', 'I'], ['silver', 'II'], ['bronze', 'III']]) {
+      b.raid.ingestBeerServerExtras({ beer_reward: { frame: `beer_${rank}`, rank: numeral.length, wins: 5, week_key: '2026-W48', earned_week: '2026-W47' } });
+      assert.equal(root.dataset.beerFrame, `beer_${rank}`);
+      assert.equal(root.dataset.cosmeticFrameHud, 'frame_bronze_pine', 'panel cosmetic is independent');
+      assert.equal(root.dataset.cosmeticFrameArena, undefined, 'arena preference remains off');
+      assert.ok(BUILT_HTML.includes(`html[data-beer-frame=beer_${rank}] .hud-mech-alcove:after{content:"${numeral}"}`));
+      assert.ok(BUILT_HTML.includes(`frame_challenge_${rank}.webp?v=`));
+      assert.equal(b.raid.toggleBeerFrameEnabled(), false);
+      assert.equal(root.dataset.beerFrame, undefined, 'switching off removes the decoration');
+      assert.equal(b.raid.readBeerLocalState().reward.frame, `beer_${rank}`, 'switching off preserves the earned ID');
+      assert.equal(root.dataset.cosmeticFrameHud, 'frame_bronze_pine', 'switching off leaves panel cosmetic alone');
+      assert.equal(b.raid.toggleBeerFrameEnabled(), true);
+      assert.equal(root.dataset.beerFrame, `beer_${rank}`, 'the same earned reward returns');
+    }
+    b.raid.ingestBeerServerExtras({ beer_reward: { frame: '', rank: 0 } });
+    assert.equal(root.dataset.beerFrame, undefined, 'no reward means no arch');
+    b.raid.ingestBeerServerExtras({ beer_reward: { frame: 'invalid', rank: 1 } });
+    assert.equal(root.dataset.beerFrame, undefined, 'unknown legacy/server values never create a false award');
 
     // 6. The Wardrobe is compact: tabs and chip rows, no long column of sections.
     b.raid.openAdventModal('wardrobe');
