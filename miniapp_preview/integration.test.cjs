@@ -1352,7 +1352,7 @@ test('built raid compact reward frame: stable title, scrolling body, small art a
     b.raid.state.hero.xp = 100; b.raid.checkLevelUp();
     assert.equal(style('.modal-card').display, 'flex');
     assert.equal(style('#modal-body').overflowY, 'auto');
-    assert.ok(parseFloat(style('.lv-chip').height) <= 40);
+    assert.ok(parseFloat(style('.lv-stat-icon').height) <= 40);
     assert.ok(parseFloat(style('.lv-icon-box').width) <= 60);
     assert.ok(parseFloat(style('.lv-card').minHeight) >= 44);
     assert.ok(parseFloat(style('.lv-confirm').minHeight) >= 44);
