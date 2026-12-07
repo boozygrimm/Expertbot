@@ -8871,7 +8871,6 @@ html {
   --frame-art-bronze-pine: url("__RAID_FRAME_FRAME_BRONZE_PINE__");
   --frame-art-polar-crystal: url("__RAID_FRAME_FRAME_POLAR_CRYSTAL__");
   --frame-art-solstice-crown: url("__RAID_FRAME_FRAME_SOLSTICE_CROWN__");
-  --frame-art-beer: url("__RAID_FRAME_FRAME_BEER__");
   --frame-art-polaris: url("__RAID_FRAME_FRAME_POLARIS__");
   --frame-art-ice-facet: url("__RAID_FRAME_FRAME_ICE_FACET__");
   --frame-art-aurora-veil: url("__RAID_FRAME_FRAME_AURORA_VEIL__");
@@ -8879,7 +8878,6 @@ html {
      24% slice maps each rosette onto a corner without clipping or doubling it. */
   --frame-band-arena: 20px;
   --frame-band-hud: 14px;
-  --frame-band-beer: 17px;
   --frame-accent: transparent;
 }
 html[data-cosmetic-frame-arena="frame_frost"],
@@ -9499,55 +9497,64 @@ html[data-raid-idle="1"] .hud-console::after {
   color: #f6c49d;
 }
 
-/* Weekly Top-3 Combat Mech Frame (lightweight GPU-friendly borders & glow)
-   Same markup rule as the Advent frames: the mech portrait has lived inside
-   .hud-mech-alcove since the magitech HUD redesign, so .hud-mech-btn matched
-   nothing and the earned beer frame was invisible.
-   Layering: the Advent ring is a border-image ON .hud-mech-alcove, so the beer
-   artwork goes onto the zone that wraps it — the hops-and-barley ring then
-   reads as a thicker outer frame and an Advent frame can be worn at the same
-   time without repainting the same box. The 🍺 marker shares that border area,
-   which is also why it no longer gets clipped by the alcove's overflow:hidden. */
-html[data-beer-frame] .hud-mech-zone {
-  border-style: solid;
-  border-color: transparent;
-  border-width: var(--frame-band-beer);
-  border-image-source: var(--frame-art-beer);
-  border-image-slice: 24%;
-  border-image-width: var(--frame-band-beer);
-  border-image-repeat: stretch;
-  padding: 2px;
+/* Weekly Top-3: an independent, transparent arch on the mech alcove only.
+   It is a paint layer, not a border: the portrait keeps its normal dimensions
+   and the HP tube, HP plate and nameplate remain outside it. The arena and
+   battle-panel cosmetic frames keep their own surfaces and can be worn too.
+   beer_* remains the persisted/API identity of the existing rewards. */
+html {
+  --challenge-frame-gold: url("__RAID_FRAME_FRAME_CHALLENGE_GOLD__");
+  --challenge-frame-silver: url("__RAID_FRAME_FRAME_CHALLENGE_SILVER__");
+  --challenge-frame-bronze: url("__RAID_FRAME_FRAME_CHALLENGE_BRONZE__");
 }
-html[data-beer-frame] .hud-mech-zone::after {
-  content: '🍺';
+html[data-beer-frame="beer_gold"] {
+  --challenge-frame-art: var(--challenge-frame-gold);
+  --challenge-rank-border: #ffe1a2;
+  --challenge-rank-background: #3b2a12;
+  --challenge-rank-text: #fff3cd;
+}
+html[data-beer-frame="beer_silver"] {
+  --challenge-frame-art: var(--challenge-frame-silver);
+  --challenge-rank-border: #dce9f7;
+  --challenge-rank-background: #283643;
+  --challenge-rank-text: #f1f7ff;
+}
+html[data-beer-frame="beer_bronze"] {
+  --challenge-frame-art: var(--challenge-frame-bronze);
+  --challenge-rank-border: #eeb08a;
+  --challenge-rank-background: #4a281c;
+  --challenge-rank-text: #ffe6d2;
+}
+html[data-beer-frame] .hud-mech-alcove::before {
+  content: '';
   position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: var(--challenge-frame-art) center / 100% 100% no-repeat;
+}
+/* Roman numerals distinguish the ranks even when their metal colours are hard
+   to tell apart. Both layers are clipped by the alcove and never capture taps. */
+html[data-beer-frame] .hud-mech-alcove::after {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 4;
+  width: 12px;
+  height: 12px;
   display: grid;
   place-items: center;
-  font-size: 10px;
-  line-height: 1;
-  background: linear-gradient(145deg, #2b1d08, #120c04);
-  border: 1.5px solid #ffd866;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  border: 1px solid var(--challenge-rank-border);
+  border-radius: 50%;
+  background: var(--challenge-rank-background);
+  color: var(--challenge-rank-text);
+  font: 800 8px/1 system-ui, sans-serif;
+  box-shadow: 0 1px 3px #000a;
   pointer-events: none;
-  z-index: 6;
 }
-html[data-beer-frame="beer_silver"] .hud-mech-zone::after { border-color: #dce9f7; }
-html[data-beer-frame="beer_bronze"] .hud-mech-zone::after { border-color: #e99a5e; }
-/* Colour accent under the artwork: gold, silver or bronze per earned rank. */
-html[data-beer-frame="beer_gold"] .hud-mech-zone {
-  box-shadow: inset 0 0 0 1px rgba(255, 216, 102, .45), 0 0 12px rgba(255, 194, 52, .5);
-}
-html[data-beer-frame="beer_silver"] .hud-mech-zone {
-  box-shadow: inset 0 0 0 1px rgba(210, 226, 244, .4), 0 0 11px rgba(176, 206, 238, .45);
-}
-html[data-beer-frame="beer_bronze"] .hud-mech-zone {
-  box-shadow: inset 0 0 0 1px rgba(228, 146, 86, .4), 0 0 10px rgba(216, 122, 58, .45);
-}
+html[data-beer-frame="beer_gold"] .hud-mech-alcove::after { content: 'I'; }
+html[data-beer-frame="beer_silver"] .hud-mech-alcove::after { content: 'II'; }
+html[data-beer-frame="beer_bronze"] .hud-mech-alcove::after { content: 'III'; }
 
 /* #99: Seasonal hangar tree installation, 7-day event & fortune cookies */
 .cell.type-ornament {

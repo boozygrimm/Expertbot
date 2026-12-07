@@ -5627,12 +5627,16 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="125"[^]*?Длинные цепочки стали легче для поля/i);
-  assert.match(current, /след пальца, взрывы и падение новых плиток сохранились/i);
-  assert.match(current, /правила боя не менялись/i);
+  assert.match(current, /data-release="126"[^]*?Соперничать стало ещё приятнее/i);
+  assert.match(current, /«Подержи моё пиво» сохраняет своё название/i);
+  assert.match(current, /аркой на нише меха: сам мех не сжимается, здоровье и имя остаются свободными/i);
+  assert.match(current, /правила и сохранения прежние/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[126], /Hold My Beer.*name|name.*Hold My Beer/i);
+  assert.match(LOCALE_EN.UPDATES[126], /mech alcove.*mech is not squeezed/i);
+  assert.match(LOCALE_EN.UPDATES[126], /rules and saves are unchanged/i);
   assert.match(LOCALE_EN.UPDATES[125], /long chains are lighter on the board/i);
   assert.match(LOCALE_EN.UPDATES[125], /finger trail, bursts and falling tiles stay/i);
   assert.match(LOCALE_EN.UPDATES[124], /Flames no longer stick to the board/i);
@@ -5649,7 +5653,9 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="125"/);
+  assert.doesNotMatch(archive, /data-release="126"/);
+  assert.match(archive, /data-release="125"[^]*?Длинные цепочки стали легче для поля/i);
+  assert.match(archive, /след пальца, взрывы и падение новых плиток сохранились/i);
   assert.match(archive, /data-release="124"[^]*?Пламя больше не застревает на поле/i);
   assert.match(archive, /не снимает уже полученный ожог досрочно/i);
   assert.match(archive, /огненных слоёв и звуковых эффектов/i);
@@ -6396,6 +6402,10 @@ test('story & lore system (#82): RU and EN catalogs cover intro, 10 dossiers, 8 
   assert.match(css, /\.story-dossier-sheet\s*\{[^}]*flex:\s*0 0 auto;[^}]*overflow:\s*visible;/, 'pulled-out dossier sheet inside stack never shrinks or clips text');
   assert.deepEqual(en.chronicle.map(c => c.num), ['01', '02', '03', '04', '05', '06', '07', '08', '09'], 'chronicle numbered sequentially 01..09');
   assert.equal(en.chronicle[3].id, 'c09_beer', 'Hold My Beer sits right after first live raid (#04), not after full roster');
+  assert.match(en.chronicle[3].title, /Hold My Beer/);
+  assert.match(loreSrc, /title: 'Клуб «Подержи моё пиво»'/);
+  assert.doesNotMatch(loreSrc, /🍺|🍻|пивная рамка/i, 'RU radio and journal focus on the rivalry, not drink icons');
+  assert.doesNotMatch(JSON.stringify(en), /🍺|🍻|beer frame/i, 'EN radio and journal use the same neutral framing');
   assert.equal(en.chronicle[8].id, 'c08_full_roster', 'Full Roster closes Act I as final entry #09');
   assert.ok(en.dedBanter.length >= 65, 'rich pool of random Old Man banter including Beer Challenges');
   assert.equal(Object.keys(en.pilotBanter).length, 9, 'all 9 unlockable pilots have garage banter');
@@ -6473,7 +6483,7 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
   // WebP, is referenced through per-frame CSS variables, and the flat 1px bezel
   // fills step aside. Cheap gradients would silently come back if this drifts.
   const framesDir = new URL('./assets/frames/', import.meta.url);
-  for (const name of ['frame_frost', 'frame_bronze_pine', 'frame_polar_crystal', 'frame_solstice_crown', 'frame_beer']) {
+  for (const name of ['frame_frost', 'frame_bronze_pine', 'frame_polar_crystal', 'frame_solstice_crown']) {
     const file = readFileSync(new URL(`${name}.webp`, framesDir));
     assert.ok(file.length > 20_000, `${name}.webp is a real artwork file, not a placeholder`);
     assert.equal(file.subarray(0, 4).toString('ascii'), 'RIFF', `${name}.webp is a WebP image`);
@@ -6518,19 +6528,38 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
   assert.doesNotMatch(advSrc, /id: 'cards'/, 'the Garage surface is no longer offered');
   assert.match(advSrc, /setSurfaceFrame\(/, 'Wardrobe writes per-surface frames');
   assert.match(advSrc, /readSurfaceFrames\(/, 'Wardrobe reads per-surface frames');
-  // The beer ring is a border-image on the zone that wraps the alcove, so it can
-  // be worn together with an Advent ring instead of repainting the same box.
-  assert.match(css, /html\[data-beer-frame\] \.hud-mech-zone \{[^}]*border-image-source: var\(--frame-art-beer\);/,
-    'the beer ring paints on the mech zone');
-  assert.match(css, /html\[data-beer-frame\] \.hud-mech-zone \{[^}]*border-image-width: var\(--frame-band-beer\);/,
-    'the beer ring reserves its own band');
-  assert.doesNotMatch(css, /html\[data-beer-frame\] \.hud-mech-alcove[^{]*\{[^}]*frame-art-beer/,
-    'the beer ring never fights the Advent ring for the alcove border');
-  // The beer marker lives in that same border area and is positioned to stay
-  // outside the alcove's overflow:hidden clipping.
-  assert.match(css, /html\[data-beer-frame\] \.hud-mech-zone::after \{\s*content: '🍺'/, 'beer marker lives on the mech zone');
-  assert.match(css, /html\[data-beer-frame\] \.hud-mech-zone::after \{[^}]*top: -6px;[^}]*right: -6px;/,
-    'the beer marker clears the zone border instead of being clipped');
+  // The weekly award is a transparent, pointer-neutral arch within the alcove,
+  // separate from the arena/panel cosmetics. No zone/HP/name geometry changes.
+  assert.match(css, /html\[data-beer-frame\] \.hud-mech-alcove::before \{[^}]*position: absolute;[^}]*inset: 0;[^}]*pointer-events: none;[^}]*background: var\(--challenge-frame-art\)/,
+    'the award paints inside the existing alcove without changing its layout');
+  assert.match(css, /\.hud-mech-alcove \{[^}]*overflow: hidden;/, 'the award cannot cover the health and name plates');
+  assert.match(css, /html\[data-beer-frame\] \.hud-mech-alcove::after \{[^}]*pointer-events: none;/,
+    'the rank marker does not intercept clicks');
+  assert.doesNotMatch(css, /html\[data-beer-frame[^\]]*\] \.hud-mech-zone/,
+    'weekly reward never adds a thick border to the whole mech/health zone');
+  assert.doesNotMatch(css, /html\[data-beer-frame[^\]]*\] [^{]*(\.hud-hp-plate|\.hud-mech-nameplate)/,
+    'weekly reward never styles the health or name plates');
+  const archHashes = new Set();
+  const manifest = JSON.parse(readFileSync(new URL('../raid-manifest.json', import.meta.url), 'utf8'));
+  for (const [rank, numeral] of [['gold', 'I'], ['silver', 'II'], ['bronze', 'III']]) {
+    const name = `frame_challenge_${rank}`;
+    const file = readFileSync(new URL(`${name}.webp`, framesDir));
+    assert.ok(file.length > 10_000, `${name} is painted artwork, not a placeholder`);
+    assert.equal(file.subarray(0, 4).toString('ascii'), 'RIFF');
+    assert.equal(file.subarray(8, 16).toString('ascii'), 'WEBPVP8X');
+    assert.ok(file[20] & 0x10, `${name} includes an alpha channel`);
+    const digest = createHash('sha256').update(file).digest('hex');
+    archHashes.add(digest);
+    const ota = manifest.files.find(entry => entry.path === `miniapp_preview/assets/frames/${name}.webp`);
+    assert.ok(ota, `${name} is shipped for Android Web-OTA`);
+    assert.equal(ota.sha256, digest, `${name} OTA checksum matches the artwork`);
+    assert.equal(ota.size, file.length, `${name} OTA size matches the artwork`);
+    assert.ok(css.includes(`--challenge-frame-${rank}: url("__RAID_FRAME_${name.toUpperCase()}__")`));
+    assert.ok(css.includes(`html[data-beer-frame="beer_${rank}"] {\n  --challenge-frame-art: var(--challenge-frame-${rank})`));
+    assert.ok(css.includes(`html[data-beer-frame="beer_${rank}"] .hud-mech-alcove::after { content: '${numeral}'; }`));
+  }
+  assert.equal(archHashes.size, 3, 'each rank gets its own metal-coloured artwork');
+  assert.doesNotMatch(css, /__RAID_FRAME_FRAME_BEER__|🍺/, 'the old mug frame is no longer used');
   assert.match(html, /id="advent-winter-music-btn"/);
   assert.match(html, /data-winter-src="__RAID_WINTER_MUSIC__"/);
   assert.ok(en.winterMusicBtnLabel && en.winterMusicOn && en.winterMusicOff, 'winter music toggle strings localized in EN');

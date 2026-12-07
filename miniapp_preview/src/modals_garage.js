@@ -262,7 +262,7 @@ export function openModal(kind, restoredChoices = null) {
     bindReadOnlyDismiss(history, () => { if (current()) openRunRecords(); });
     const achievements = document.createElement('button'); achievements.type = 'button'; achievements.className = 'btn secondary'; achievements.textContent = tx('Достижения', 'gameoverBadges');
     bindReadOnlyDismiss(achievements, () => { if (current()) openAchievements(); });
-    const restart = document.createElement('button'); restart.type = 'button'; restart.id = 'gameover-restart'; restart.className = 'btn secondary'; restart.textContent = S.beerChallenge ? tx('🍺 Повторить этот сид', 'gameoverBeerAgain') : tx('↻ Ещё раз', 'gameoverAgain');
+    const restart = document.createElement('button'); restart.type = 'button'; restart.id = 'gameover-restart'; restart.className = 'btn secondary'; restart.textContent = S.beerChallenge ? tx('Повторить этот сид', 'gameoverBeerAgain') : tx('↻ Ещё раз', 'gameoverAgain');
     const dailyRetry = S.dailyContract ? { ...S.dailyContract } : null;
     const beerRetry = S.beerChallenge ? { ...S.beerChallenge, specialRoster: Array.isArray(S.beerChallenge.specialRoster) ? S.beerChallenge.specialRoster.slice() : [] } : null;
     bindReadOnlyDismiss(restart, () => {
@@ -272,7 +272,7 @@ export function openModal(kind, restoredChoices = null) {
       else requestNewGame();
     });
     if (beerRetry) {
-      const beerBtn = document.createElement('button'); beerBtn.type = 'button'; beerBtn.className = 'btn secondary'; beerBtn.textContent = tx('🍺 Таблица вызовов', 'gameoverBeerTableBtn');
+      const beerBtn = document.createElement('button'); beerBtn.type = 'button'; beerBtn.className = 'btn secondary'; beerBtn.textContent = tx('Таблица вызовов', 'gameoverBeerTableBtn');
       bindReadOnlyDismiss(beerBtn, () => { if (current()) openBeerChallengesTab(); });
       body.appendChild(beerBtn);
     }

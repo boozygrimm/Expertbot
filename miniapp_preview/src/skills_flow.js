@@ -120,8 +120,8 @@ export function renderHUD() {
       beerBar.classList.toggle('beaten', beaten);
       const tName = S.beerChallenge.targetName || tx('Соперник', 'beerRival');
       beerBar.textContent = beaten
-        ? tx('🍺 Рекорд {name} побит! {cur} > {target} (+{margin})', 'beerHudBeaten', { name: tName, cur, target, margin: cur - target })
-        : tx('🍺 Вызов: обойти {name} · цель {target} (сейчас {cur})', 'beerHudTarget', { name: tName, target, cur });
+        ? tx('Рекорд {name} побит! {cur} > {target} (+{margin})', 'beerHudBeaten', { name: tName, cur, target, margin: cur - target })
+        : tx('Вызов: обойти {name} · цель {target} (сейчас {cur})', 'beerHudTarget', { name: tName, target, cur });
     } else {
       beerBar.hidden = true;
       beerBar.classList.remove('beaten');
@@ -492,7 +492,7 @@ export function newGame(seed, dailyContract = null, beerChallenge = null) {
   if (!isDaily && !isBeer && seed === undefined && shouldAutoShowBeginnerGuide()) {
     openBeginnerGuide({ scene: 0, autoFirstRun: true });
   } else if (isBeer) {
-    flash(tx('🍺 Подержи моё пиво: обойди {name} ({score} очк.) на его же сиде и мехе!', 'flashBeerStart', {
+    flash(tx('Подержи моё пиво: обойди {name} ({score} очк.) на его же сиде и мехе!', 'flashBeerStart', {
       name: S.beerChallenge.targetName || tx('соперника', 'beerRivalGen'),
       score: S.beerChallenge.targetScore,
     }));
