@@ -5627,13 +5627,16 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="128"[^]*?История обновлений прошла техосмотр/i);
-  assert.match(current, /мелкие доработки собрали по темам и пересказали с улыбкой/i);
-  assert.match(current, /важные изменения остались отдельно, подробности можно раскрыть/i);
-  assert.match(current, /непрочитанные выпуски не потеряются/i);
+  assert.match(current, /data-release="129"[^]*?Враги больше не прячутся за цифрами/i);
+  assert.match(current, /под портретом, длинные числа переносятся/i);
+  assert.doesNotMatch(current, /тап по любому врагу/i, 'ordinary enemies must not gain a modal');
+  assert.match(current, /характеристики уровня получили свои медальоны; правила боя не изменились/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[129], /attack, armor and HP now sit below the portrait/i);
+  assert.doesNotMatch(LOCALE_EN.UPDATES[129], /tap any enemy/i);
+  assert.match(LOCALE_EN.UPDATES[129], /level-up attributes have their own medallions/i);
   assert.match(LOCALE_EN.UPDATES[128], /small improvements are grouped by theme/i);
   assert.match(LOCALE_EN.UPDATES[128], /unread releases won't be lost/i);
   assert.match(LOCALE_EN.UPDATES[127], /richer gold and three little glints/i);
@@ -5657,7 +5660,10 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="128"/);
+  assert.doesNotMatch(archive, /data-release="129"/);
+  assert.match(archive, /data-release="128"[^]*?История обновлений прошла техосмотр/i);
+  assert.match(archive, /мелкие доработки собрали по темам и пересказали с улыбкой/i);
+  assert.match(archive, /непрочитанные выпуски не потеряются/i);
   assert.match(archive, /data-release="127"[^]*?Золото чемпионов засияло теплее/i);
   assert.match(archive, /три искорки/i);
   assert.match(archive, /Мех не сжимается, здоровье и имя остаются свободными/i);
@@ -5810,7 +5816,7 @@ test('release notice groups only curated minor notes and translates every summar
     assert.equal([...copy.matchAll(/(?:titleKey|textKey): '([^']+)'/g)].length, 2);
   }
   assert.equal(grouped.size, 41);
-  for (const release of [119, 120, 123, 124, 125, 126, 127, 128, 115, 108, 101, 100, 99, 96, 91, 89, 84, 82, 54, 53, 51, 47, 33, 23, 21, 20, 19, 18]) {
+  for (const release of [119, 120, 123, 124, 125, 126, 127, 128, 129, 115, 108, 101, 100, 99, 96, 91, 89, 84, 82, 54, 53, 51, 47, 33, 23, 21, 20, 19, 18]) {
     assert.ok(!grouped.has(release), `important or withdrawn release ${release} stays separate`);
   }
   assert.match(src, /group\.releases\.every\(release => byRelease\.has\(release\)\)/,
@@ -6827,6 +6833,12 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.match(js, /id="seasonal-newyear-music-toggle"\s+role="switch"/, 'New Year melody uses native pill switch toggle');
 });
 
+test('magitech enemy rail constrains the actual portrait grid track above the numbers', () => {
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.match(css, /#board \.raid-orb\[data-type="skull"\]:not\(\.phylactery\) \.orb-core\s*\{[^}]*grid-template:\s*minmax\(0,1fr\)\s*\/\s*minmax\(0,1fr\);/, 'the square image cannot expand the short core track into the stat rail');
+  assert.match(css, /#board \.raid-orb\[data-type="skull"\]\[data-has-timer="1"\]:not\(\.phylactery\) \.orb-core\s*\{\s*right:\s*28%;/, 'timed portraits reserve a separate corner for the countdown');
+});
+
 test('budget mobile GPU lite perf profile (Honor X7b / Adreno 610 & mobile WebView fixes)', () => {
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const js = readFileSync(new URL('./src/board_combat.js', import.meta.url), 'utf8');
@@ -6848,8 +6860,10 @@ test('budget mobile GPU lite perf profile (Honor X7b / Adreno 610 & mobile WebVi
   assert.match(css, /html\.mobile-webview \.cell\.lethal\s*\{[^}]*animation-name:\s*lethalPulseMobile;/, 'mobile WebView replaces per-frame drop-shadow lethalPulse with opacity-only keyframes');
   assert.match(css, /html\.mobile-webview \.hud-xp-crystal svg\s*\{[^}]*animation:\s*none\s*!important;/, 'mobile WebView disables continuous double drop-shadow XP crystal animation');
   assert.match(css, /html\.android-app \.raid-orb,\s*html\[data-raid-perf="lite"\] \.raid-orb\s*\{[^}]*container-type:\s*normal;/, 'Android APK & lite perf disable container-type: inline-size on orbs');
-  assert.match(css, /html\.android-app #board \.skull-badge,\s*html\[data-raid-perf="lite"\] #board \.skull-badge\s*\{[^}]*font-size:\s*calc\(clamp\(9px, 2\.7vw, 12\.5px\) \* var\(--badge-scale, 1\)\);/, 'Android APK & lite perf never resolve cqw --badge-font against viewport width');
-  assert.match(js, /badge\.style\.setProperty\('--badge-scale',/, 'skull badge publishes unitless --badge-scale for container-type: normal mode');
+  assert.match(css, /html\.android-app #board,\s*html\[data-raid-perf="lite"\] #board\s*\{[^}]*container-type:\s*inline-size;/, 'Android APK & lite use one actual board container instead of 36 orb containers');
+  assert.match(css, /html\.android-app #board \.skull-badge,\s*html\[data-raid-perf="lite"\] #board \.skull-badge\s*\{[^}]*font-size:\s*calc\(\(100cqw - 20px\) \* \.03075 \* var\(--badge-scale, 1\)\);/, 'Android/lite font follows the real board, not viewport width');
+  assert.match(js, /badge\.style\.setProperty\('--badge-scale',/, 'skull badge publishes a unitless fit scale');
+  assert.doesNotMatch(js.slice(js.indexOf('export function renderCell('), js.indexOf('export function renderBoard(')), /getBoundingClientRect\(/, 'badge updates never measure individual cells');
   assert.match(js, /function animateOrbRaf\(/, 'board_combat provides rAF orb animator fallback');
   assert.match(js, /return WAAPI_UNRELIABLE \|\| isAndroidApp\(\) \|\| \(RAID_LOW_END && isMobileWebView\(\)\);/, 'Android APK & low-end mobile WebView use reliable rAF orb animator');
   assert.match(js, /if \(\+\+WAAPI_FAST_FINISH_STREAK >= 2\) WAAPI_UNRELIABLE = true;/, 'auto-detects broken/0ms WAAPI and switches to rAF animator');

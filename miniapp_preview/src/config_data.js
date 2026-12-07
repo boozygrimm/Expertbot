@@ -1616,15 +1616,110 @@ export const RAID_SKILL_ICONS = {
   },
 };
 
+// Level-up attributes get their own pictograms in the same metal-and-glass
+// frame as skills. These are presentation-only; STATS remains the authority
+// for names, effects, RNG, draft identity and saved choices.
+export const RAID_STAT_ICONS = {
+  strength: {
+    p: 'crimson',
+    art: u => `
+      <path d="M35 57 L35 39 C35 35 40 34 43 37 L43 30 C43 26 49 26 50 30 L50 27 C50 23 57 23 58 28 L58 30 C59 26 66 27 66 32 L66 35 C69 33 75 35 74 40 L72 52 C71 60 65 64 57 64 H45 C39 64 35 61 35 57Z" fill="url(#${u}eg)" stroke="#321307" stroke-width="2.3" stroke-linejoin="round"/>
+      <path d="M43 41 H68 M43 49 H65 M50 29 V39 M58 29 V39 M66 33 V39" fill="none" stroke="#6f300b" stroke-width="2" stroke-linecap="round"/>
+      <path d="M29 29 L25 25 M82 28 L87 24 M56 19 V15" stroke="#ffe6a0" stroke-width="2.5" stroke-linecap="round"/>
+      ${raidSkillGlint(78, 23, 4.5)}
+    `,
+  },
+  dexterity: {
+    p: 'amethyst',
+    art: u => `
+      <circle cx="53" cy="43" r="22" fill="#261746" stroke="url(#${u}eg)" stroke-width="2.5"/>
+      <circle cx="53" cy="43" r="15.5" fill="#8d409d" stroke="#f3d7ff" stroke-width="1.7"/>
+      <circle cx="53" cy="43" r="9" fill="#3e1d65" stroke="#f3d7ff" stroke-width="1.5"/>
+      <circle cx="53" cy="43" r="3.3" fill="#fff5d1"/>
+      <path d="M50 46 L78 18" stroke="#1a1525" stroke-width="5" stroke-linecap="round"/>
+      <path d="M50 46 L78 18" stroke="url(#${u}sv)" stroke-width="2.7" stroke-linecap="round"/>
+      <path d="M72 24 L73 16 L81 15 L80 23Z" fill="#d8c8ff" stroke="#3c2854" stroke-width="1.4"/>
+      ${raidSkillGlint(78, 30, 4)}
+    `,
+  },
+  vitality: {
+    p: 'blade',
+    art: u => `
+      <path d="M56 64 C49 58 31 47 31 34 C31 24 43 20 50 26 L56 32 L62 26 C69 20 81 24 81 34 C81 47 63 58 56 64Z" fill="#c8323e" stroke="url(#${u}eg)" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="M37 35 C39 28 45 28 49 31" fill="none" stroke="#ffd6c5" stroke-width="2.3" stroke-linecap="round"/>
+      <path d="M32 44 H44 L49 37 L54 51 L60 40 L64 44 H80" fill="none" stroke="#fff1d0" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+      ${raidSkillGlint(75, 24, 4)}
+    `,
+  },
+  luck: {
+    p: 'emerald',
+    art: u => `
+      <path d="M55 43 C43 44 37 36 40 29 C43 22 51 24 56 31 C60 23 69 22 72 29 C76 36 69 42 60 43 C69 45 73 53 68 58 C64 63 57 58 56 52 C54 59 47 63 42 58 C37 53 42 45 52 43Z" fill="#4bd77e" stroke="url(#${u}eg)" stroke-width="2.3" stroke-linejoin="round"/>
+      <path d="M56 40 C55 50 56 58 64 65" fill="none" stroke="#c9ffd2" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M45 31 Q48 28 51 32 M64 29 Q67 27 69 31" fill="none" stroke="#e2ffe4" stroke-width="1.7" stroke-linecap="round"/>
+      ${raidSkillGlint(78, 28, 4.6, '#fff5b9')}
+    `,
+  },
+  charisma: {
+    p: 'prism',
+    art: u => `
+      <path d="M56 19 L72 36 L56 59 L40 36Z" fill="#6de0db" stroke="url(#${u}eg)" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M40 36 H72 M48 36 L56 19 L64 36 L56 59Z" fill="none" stroke="#e5fffb" stroke-width="1.5"/>
+      <path d="M31 26 L35 30 L31 34 L27 30Z" fill="#ffcb61" stroke="#ffe5a8" stroke-width="1"/>
+      <path d="M81 26 L85 30 L81 34 L77 30Z" fill="#ff8090" stroke="#ffe0d7" stroke-width="1"/>
+      <path d="M31 50 L35 54 L31 58 L27 54Z" fill="#a1dbff" stroke="#e7f9ff" stroke-width="1"/>
+      <path d="M81 50 L85 54 L81 58 L77 54Z" fill="#c9a1ff" stroke="#f5e3ff" stroke-width="1"/>
+      ${raidSkillGlint(56, 35, 4.5)}
+    `,
+  },
+  health: {
+    p: 'crimson',
+    art: u => `
+      <path d="M45 29 V24 Q45 20 49 20 H63 Q67 20 67 24 V29" fill="none" stroke="url(#${u}eg)" stroke-width="3.5" stroke-linecap="round"/>
+      <rect x="32" y="29" width="48" height="32" rx="6" fill="#a82b36" stroke="url(#${u}eg)" stroke-width="2.6"/>
+      <path d="M34 37 H78 M34 53 H78" stroke="#ef8180" stroke-width="1.3" opacity=".7"/>
+      <path d="M52 34 H60 V41 H67 V49 H60 V56 H52 V49 H45 V41 H52Z" fill="#fff2df" stroke="#6b111d" stroke-width="1.4" stroke-linejoin="round"/>
+      ${raidSkillGlint(76, 27, 4.2)}
+    `,
+  },
+  damage: {
+    p: 'blade',
+    art: u => `
+      <path d="M38 57 L67 25 L79 20 L75 32 L44 62Z" fill="url(#${u}sv)" stroke="#251817" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M42 55 L73 25" stroke="#f8ffff" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M33 49 L49 64 M39 57 L31 65" fill="none" stroke="url(#${u}eg)" stroke-width="4" stroke-linecap="round"/>
+      <path d="M31 29 L26 34 M35 22 L30 26 M78 49 L84 44" stroke="#ffc791" stroke-width="2.4" stroke-linecap="round"/>
+      ${raidSkillGlint(75, 20, 5)}
+    `,
+  },
+  defense: {
+    p: 'steel',
+    art: u => `
+      <path d="M56 19 L77 27 V42 C77 54 68 62 56 67 C44 62 35 54 35 42 V27Z" fill="url(#${u}sv)" stroke="url(#${u}eg)" stroke-width="2.8" stroke-linejoin="round"/>
+      <path d="M56 24 L72 30 V42 C72 51 65 57 56 61 C47 57 40 51 40 42 V30Z" fill="#24698a" stroke="#d6f5ff" stroke-width="1.3"/>
+      <path d="M56 29 V56 M45 39 L56 33 L67 39" fill="none" stroke="#d6f8ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="56" cy="43" r="3.3" fill="url(#${u}eg)" stroke="#19364b" stroke-width="1"/>
+      ${raidSkillGlint(74, 28, 4)}
+    `,
+  },
+};
+
 export let raidSkillIconUid = 0;
 
 export function raidModuleIcon(id) {
-  const spec = RAID_SKILL_ICONS[id] || RAID_SKILL_ICONS.enchant;
+  return raidMedallionIcon(RAID_SKILL_ICONS[id] || RAID_SKILL_ICONS.enchant, id, 'skill');
+}
+
+export function raidStatIcon(id) {
+  return raidMedallionIcon(RAID_STAT_ICONS[id] || RAID_STAT_ICONS.strength, id, 'stat');
+}
+
+function raidMedallionIcon(spec, id, kind) {
   const pal = RAID_SKILL_PALETTES[spec.p] || RAID_SKILL_PALETTES.gold;
   const u = 'rs' + (++raidSkillIconUid) + '_';
   const art = spec.art(u);
   const shadow = art.replace(/fill="(?!none")[^"]*"/g, 'fill="#040709"').replace(/stroke="(?!none")[^"]*"/g, 'stroke="#040709"');
-  return `<svg class="module-glyph" data-skill-art="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 84" aria-hidden="true">
+  return `<svg class="module-glyph${kind === 'stat' ? ' stat-glyph' : ''}" data-${kind}-art="${id}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 84" aria-hidden="true">
   <defs>
     <linearGradient id="${u}gd" x1="10%" y1="4%" x2="90%" y2="96%">
       <stop offset="0%" stop-color="#fffbe0"/>

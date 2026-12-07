@@ -350,7 +350,7 @@ export const LOCALE_EN = {
         + '<li>Existing unfrozen enemies attack in a single volley. Reaching 0 HP ends the raid. Three modes are available: "No Looking Back" (classic across 4 difficulties), "Sprint" (survive 100 turns to win), and "Pretzel" (score points from diagonal ✕ crossings).</li>'
         + '<li>100 XP → Level-up, 100 Gold → Shop replacement, 100 UP → Equipment upgrade. On level-up pick 2 of 4 (toggle picks freely before tapping Confirm). Shop items can offer −1/+2 trade-offs; upgrades never reduce another stat on the item.</li>'
         + '<li>Your Mech sets class specialization, passive/flaw pairs, skill pool, and unique skill. Your Pilot adds a unique trait and nemesis. Trophies unlock a mech or raise its level up to 10. Pair 1 is fixed; extra pairs unlock at mech levels 3/7/9; skill swaps = 2 × floor(mech level / 2), with slot 1 fixed. Free pilot switching unlocks at mech level 5 (Mercenary is always available; other pilots unlock when their donor mech hits level 5). Foreign unique skills unlock from a level 10 donor. Adventurer always uses Mercenary with no traits and the full unlocked skill pool.</li>'
-        + '<li>All 42 skills and 31 special enemy types keep their distinct mechanics. Under each portrait are Attack · Armor · HP; top number is the ability countdown. Tap any special enemy or boss to inspect stats and abilities. Rune collects ordinary enemies inside a closed loop without checking HP/armor (does not count as direct kills).</li>'
+        + '<li>All 42 skills and 31 special enemy types keep their distinct mechanics. Under each portrait are Attack · Armor · HP; the top number is the ability countdown. Tap a special enemy or boss to inspect its stats and abilities without spending a turn. Rune collects ordinary enemies inside a closed loop without checking HP/armor (does not count as direct kills).</li>'
         + '<li>A shop scroll casts its skill once on purchase without taking a slot. Autosave tracks all three modes independently: "Continue" restores location, board, hero, pending offers, and level-up selections.</li>'
         + '<li>Launch from the bot via <code>/raid</code>, check global rankings via <code>/raid_top</code>. "Close Mini App" saves your active raid instead of ending it. Build {build}.</li>'
         + '</ul>',
@@ -804,6 +804,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    129: "<b>Enemies are no longer hiding behind their numbers!</b> Attack, armor and HP now sit below the portrait, with long values wrapping onto more lines. Level-up attributes have their own medallions; the combat rules haven't changed.",
     128: "<b>The update history passed its inspection!</b> Small improvements are grouped by theme and retold with a smile. Important changes stay separate, details can be expanded, and unread releases won't be lost.",
     127: "<b>Champion gold shines warmer!</b> The first-place reward arch has richer gold and three little glints on its edges. The mech is not squeezed, and health and name stay clear. The glints stay still in power-saving mode and with reduced motion; silver, bronze and challenge rules are unchanged.",
     126: "<b>Friendly rivalry has a fresh look!</b> The name ‘Hold My Beer’ stays, while icons and banter put the focus on pilots and their records. The weekly Top-3 reward is now an arch on the mech alcove: the mech is not squeezed, and health and name stay clear. Gold, silver and bronze can be worn alongside arena and battle-panel frames or switched off; rules and saves are unchanged.",
@@ -1324,6 +1325,7 @@ export const LOCALE_EN = {
     specialArtAlt: 'Special enemy: {name}',
     phylacteryWarn: '<b>Resurrects at the end of next turn unless collected</b>',
     enemyStatsLine: '<b>Attack {atk}</b> · <b>Armor {def}</b> · <b>HP {hp}</b>{cd}',
+    enemyStatsTimer: ' · Timer {n}',
     enemyTimerSuffix: ' · <b>Timer {n}</b>',
     enemyElemBoss: 'Element: {elem}. Each sword’s multiplier averages both elements.',
     enemyElemSpecial: 'Element: {elem}. Each sword/arrow scales ×1.25 / ×1 / ×0.75.',

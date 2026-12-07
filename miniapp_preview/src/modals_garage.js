@@ -2,7 +2,7 @@
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { connectLocalProfile, isAndroidApp, isMobileWebView, profileStorage } from './profile_visuals.js';
 import { isEn, localizedItemName, localizedSlotName, tData, tx } from './i18n.js';
-import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, RUN_REGION, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, equipmentGlowTier, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, set_RUN_REGION, syncRaidModeUi, unlockClass } from './config_data.js';
+import { ALL_SKILLS, CELL_COUNT, CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, CLASS_PAIR_LEVELS, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ENEMY_FEATS, GOLD_BOX_MAX, ITEM_KEYS, ITEM_STAT, MAX_TROPHIES_PER_RUN, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_REGIONS, RETUNE_DRAFT, ROWS, RUN_REGION, SKILLS, SKILL_BY_ID, STATS, UPGRADE_BAR_MAX, activeSkillDefinitions, addItemModifier, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, drawItemSlots, equipItem, equipmentGlowTier, getClassConfig, getSelectedClassId, hasPerk, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemChanges, itemModsText, itemNumber, itemSlotById, itemValue, levelUpClass, makeItem, makeUpgradeOffer, preparedPilotAffinity, raidItemIcon, raidModuleIcon, raidStatIcon, raidPortrait, raidPortraitKey, raidTraitIcon, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, resourceYield, saveClassConfig, setSelectedClassId, set_RUN_REGION, syncRaidModeUi, unlockClass } from './config_data.js';
 import { ACTION_TIMER, AFTER_ARRIVALS, HISTORY_OPEN, HISTORY_STATUS, MODE_RESUME_META, NEW_RUN_REQUEST, RUN_ID, RUN_SAVE_STATUS, S, SAVE_CONFLICT, SCROLL_LABEL_TIMER, combatElementLabel, el, hasPendingProgress, normalizeRunMode, openAchievements, openRunRecords, ownsRunSlot, qs, queueAchievement, queueRunSave, randInt, random, resumeSavedRun, saveRun, saveSlotForState, savedRunInfo, savedRunsList, set_ACTION_TIMER, set_AFTER_ARRIVALS, set_NEW_RUN_REQUEST, set_SCHEDULED_STEP, set_SCROLL_LABEL_DEADLINE, set_SCROLL_LABEL_TIMER } from './state_storage.js';
 import { buildGameoverBeerCard, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, flushActiveRunOnExit, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, openBeerChallengesTab, refreshAndroidAccountUi, refreshCloudOnForeground, renderGarageBeerNotice, scheduleCloudProfileSync, setAndroidCloudHelpOpen } from './cloud_api.js';
 import { DEFER_MODAL_REVEAL, MODAL_REVEAL_AT, MODAL_REVEAL_TIMER, ORB_VIEWS, TROPHY_IMAGE, baseDamage, cacheChainGestureGeometry, clearChain, clearChainGestureGeometry, compactBoardAndRefill, createNewTile, effectiveChain, emitCursorTrailTileBurst, endCursorTrail, ensureChainable, hasChainGestureGeometry, hasLegalChain, isPhylacteryCell, makeSkull, nowMs, orbReducedMotion, pushCursorTrailPoint, renderBoard, scheduleDeferredModalReveal, set_MODAL_REVEAL_TIMER, set_PENDING_MODAL_OPEN_AUDIO, shuffle, sweepStaleOrbAnimations, tileSymbol, tryExtendChain } from './board_combat.js';
@@ -23,6 +23,7 @@ export function isReadOnlyModal(kind) {
   return kind === 'stats' || kind === 'skull' || kind === 'trophy-info';
 }
 let statsInfoState = null;
+let skullFocusReturn = null;
 
 function statsInfoTriggerSelector(trigger) {
   if (!trigger) return '[data-stats-info]';
@@ -288,6 +289,7 @@ export function openModal(kind, restoredChoices = null) {
 }
 
 export function closeModal() {
+  const closingSkull = S?.pendingModal === 'skull';
   if (MODAL_REVEAL_TIMER) { clearTimeout(MODAL_REVEAL_TIMER); set_MODAL_REVEAL_TIMER(0); }
   set_PENDING_MODAL_OPEN_AUDIO(null);
   closeStatsInfo({ restoreFocus: false });
@@ -296,6 +298,11 @@ export function closeModal() {
   const wrap = el('modal');
   if (wrap) wrap.classList.remove('show', 'modal-deferred');
   S.pendingModal = null;
+  if (closingSkull) {
+    const previous = skullFocusReturn; skullFocusReturn = null;
+    if (previous?.isConnected && previous !== document.body && !previous.closest('[inert]')) previous.focus?.({ preventScroll: true });
+    syncTelegramChrome();
+  }
   const runId = RUN_ID;
   setTimeout(() => { if (runId === RUN_ID) resumeRewards(); }, 80);
   queueRunSave();
@@ -354,7 +361,7 @@ export function initFinishedRunNavigation() {
 // --- особые черепа: особенности по тапу на спец/босс ---
 // Спец-череп — элитность ×2/×2/×4 (оригинал); босс — ×3/×3/×6.
 // Сбор особого продвигает трофейный счётчик; выпадение — клеткой на поле.
-// Особенности спец/босс черепа: тап по нему (без драга).
+// Тап по особому врагу или боссу (без цепочки) открывает параметры и способности.
 export function specialTypeName(skull) {
   const t = skull && skull.type;
   if (skull && skull.boss) return tx('Титан', 'enemyTitan');
@@ -363,13 +370,18 @@ export function specialTypeName(skull) {
 }
 
 export function showSkullModal(skull) {
+  // Regular enemies remain uninterrupted combat tiles, even for direct calls.
+  if (!skull || !(skull.special || skull.boss || skull.phylactery)) return;
   closeGameSettings(false);
   const runId = RUN_ID;
   const wrap = el('modal');
   const title = el('modal-title');
   const body = el('modal-body');
   if (!wrap || !body) return;
+  skullFocusReturn = document.activeElement;
   S.pendingModal = 'skull';
+  const modalX = el('modal-x-close');
+  if (modalX) modalX.hidden = false;
   const boss = !!skull.boss;
   wrap.classList.remove('level', 'shop', 'armor', 'trophy', 'gameover', 'skull');
   resetModalScroll();
@@ -397,7 +409,7 @@ export function showSkullModal(skull) {
 
   const stats = document.createElement('p');
   stats.className = 'skull-feat-stats';
-  const cd = skull.countdown > 0 ? ` · ⏱ ${skull.countdown}` : '';
+  const cd = skull.countdown > 0 ? tx(' · Таймер {n}', 'enemyStatsTimer', { n: skull.countdown }) : '';
   stats.innerHTML = skull.phylactery
     ? tx('<b>Возродится в конце следующего хода, если не собрать</b>', 'phylacteryWarn')
     : tx('<b>Атака {atk}</b> · <b>Броня {def}</b> · <b>HP {hp}</b>{cd}', 'enemyStatsLine', { atk: skull.atk, def: skull.def, hp: skull.hp, cd });
@@ -466,6 +478,8 @@ export function showSkullModal(skull) {
   btn.textContent = tx('Понятно', 'btnGotIt');
   bindReadOnlyDismiss(btn, () => { if (runId === RUN_ID && S.pendingModal === 'skull') closeModal(); });
   body.appendChild(btn);
+  btn.focus?.({ preventScroll: true });
+  syncTelegramChrome();
 }
 
 // Trophy generation belongs to SPECIAL COLLECTION, not a turn-end modal.
@@ -684,7 +698,8 @@ export function renderLevelChoices(options, body) {
         </span>`;
     } else if (isStat) {
       const lines = (opt.effects ? opt.effects() : []).map(e => `<span class="lv-line">${e}</span>`).join('');
-      btn.innerHTML = `<span class="lv-chip" style="color:${opt.color}">${opt.chip}</span>
+      btn.dataset.statId = opt.id;
+      btn.innerHTML = `<span class="lv-icon-box"><span class="lv-icon">${raidStatIcon(opt.id)}</span></span>
         <span class="lv-body">
           <span class="lv-name">+ ${opt.name}</span>
           <span class="lv-desc">${opt.desc || ''}</span>
@@ -1556,7 +1571,8 @@ export function onPointerEnd(event) {
   window.removeEventListener('pointerup', onPointerEnd);
   window.removeEventListener('pointercancel', onPointerEnd);
   try {
-    // тап по элитному черепу (без драга) → особенности
+    // Only special enemies and the boss have an inspectable details modal;
+    // a regular enemy tap follows the normal short-chain cancellation path.
     const chain = S.selected.slice();
     if (chain.length === 1) {
       const cell = S.board[chain[0]];
