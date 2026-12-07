@@ -46,13 +46,13 @@
 | Слой | Файл | Что отвечает |
 |---|---|---|
 | Календарь и награды | `miniapp_preview/src/advent_cosmetics.js` | `ADVENT_TOTAL_DAYS = 25`, `ADVENT_DAYS_CONFIG`, `DAILY_SPRINT_TARGET_TURN = 50`, `DAILY_SPRINT_GOLD_TURN = 100`, `claimAdventDay`, `onDailyRunFinished` |
-| Каталог косметики | `miniapp_preview/src/advent_cosmetics.js` | `COSMETIC_FRAMES` (4), `COSMETIC_RIBBONS` (6), `COSMETIC_BADGES` (4), `COSMETIC_TITLES` (6), `COSMETIC_TRAILS` (6), `FRAME_SURFACES` (2) |
+| Каталог косметики | `miniapp_preview/src/advent_cosmetics.js` | `COSMETIC_FRAMES`, `COSMETIC_RIBBONS`, `COSMETIC_BADGES`, `COSMETIC_TITLES`, `COSMETIC_TRAILS`, `FRAME_SURFACES`; годовые значки распознаются отдельно |
 | Валидатор косметики | `miniapp_preview/src/advent_cosmetics.js` | `ALL_VALID_COSMETIC_IDS` — без него новый id не проходит `sanitize` |
-| Состояние косметики | `raid:cosmetics:v1` | `unlocked[]` + `equipped{ribbon,frame,frames,badge,title,trail,snow}` + `souvenirs{цикл: {id, chosenAt}}` |
-| Состояние адвента | `raid:advent:v2` | `events[YYYY-MM].days{1..25}{bestScore,bestTurn,won,completed,claimed,trophyClaimed}`, `dailyBest`; v1 мигрируется |
-| Сезоны Адвента | `advent_seasons.js`, `content/advent/cosmetic_catalog.json` | UTC-переход, первый месяц косметики, архив и выбор сувенира; сервер читает тот же индекс |
-| Доставка Адвента | `advent_packs.js`, `manifest-v2.json`, `raid_daily_rivals.py` | Текущий клиент и симулятор читают общий список месяцев; `manifest.json`, прежние зимние паки и кэш `v2` оставлены старым клиентам |
-| Совместимость Дневного Топа | `raid_daily_rules.py`, `raid_daily_rivals.py`, `raid_api.py` | Новый маршрут и отдельные фикстуры/коллекция там, где старый бой может отличаться; неизменённые дни общие |
+| Состояние косметики | `raid:cosmetics:v1` | `unlocked[]`, `equipped`, `souvenirs{цикл: {id, chosenAt}}`, `stamps{id: год}` |
+| Состояние адвента | `raid:advent:v2` | `events[YYYY-MM].days{1..25}` с прогрессом, подтверждёнными `rewardIds` и их индивидуальными `rewardClaimedAt`; `dailyBest`; v1 мигрируется |
+| Сезоны Адвента | `advent_seasons.js`, `content/advent/cosmetic_catalog.json` | UTC-переход, первый месяц косметики, архив, сувенир и годовые знаки; сервер читает тот же индекс |
+| Доставка Адвента | `advent_packs.js`, `advent_cycle.js`, `manifest-v3.json`, `raid_daily_rivals.py` | Паки до ноября 2027; последующие месяцы встроены в годовой цикл; старые манифесты и кэши оставлены прежним клиентам |
+| Совместимость Дневного Топа | `raid_daily_rules.py`, `raid_daily_rivals.py`, `raid_api.py` | Маршруты v1/v2 сохранены, v3 выбирает безопасный старый Топ либо отдельную таблицу по фактическим условиям боя |
 | Второй контур | `miniapp_preview/src/seasonal_event.js` | `TREE_ORNAMENTS` (20), `TREE_MILESTONES`, `SEASONAL_WEEK_DAYS` (7), `HANGAR_GARLAND_ZONES`, `TREE_GARLAND_LIGHTS`, `FORTUNE_QUOTES` |
 | Состояние ивента | `raid:seasonal` | `events{'2026_new_year': {stage, items, stats}}`, `fortunes` |
 | Боевые крючки | `board_combat.js`, `turn_resolution.js`, `state_storage.js` | Дроп игрушек на поле, счётчики `seasonalOrnamentsDroppedThisRun` / `seasonalOrnamentKillsSinceDrop` |
@@ -69,14 +69,20 @@
 проверить синхронизацию клиент → сервер → клиент. Иначе будущая вещь может
 показаться раньше времени либо потерять сезонные ограничения. Индекс проверяется
 тестом `seasonal Advent release index`, а сервер должен быть развёрнут с ним.
-Новые месяцы с новыми ID не добавляй в замороженный `manifest.json`: старый
-клиент может записать `claimed`, а неизвестную вещь отбросить при сохранении.
-Текущий `manifest-v2.json` и кэш `raid:adventPack:v3` изолированы; новый клиент
-читает прежний кэш, отказывает в выдаче неподдерживаемого ID и восстанавливает
-уже полученные весенние вещи по `claimed_reward_recovery.json`. Резервная копия
-уже выбранных сувениров хранится отдельно в профиле и не назначает предмет без
-проверки владения. Перед будущим релизом проверить обе версии клиента, кэш,
-восстановление, перенос гостя, сброс и симулятор.
+Новые месяцы с новыми ID не добавляй в замороженные `manifest.json` и
+`manifest-v2.json`: старый клиент может записать `claimed`, а неизвестную вещь
+отбросить при сохранении. С #137 используется `manifest-v3.json` и кэш
+`raid:adventPack:v4`; старые кэши v3/v2 только читаются. Новейший корректный
+пак имеет приоритет, недостающие паки берутся из старого кэша, в том числе
+после отката. Известные уже полученные вещи восстанавливаются по
+`claimed_reward_recovery.json`. Выбранные вручную сувениры хранятся отдельно в
+профильной копии v3; v2 и v1 также читаются на случай поздних выборов в старых
+сборках. Известные годы получения отдельно хранятся в `raid:adventStampsBackup:v1`.
+Восстановление не назначает сувенир без проверки владения и не придумывает год,
+если дата неизвестна. Подтверждение новой награды хранит отдельную дату на
+каждый id — общая дата окна после мержа не доказывает получение конкретной вещи.
+Перед будущим релизом проверить выпущенные версии, кэш, восстановление, перенос
+гостя, сброс, три топа и симулятор.
 
 ---
 
@@ -179,10 +185,14 @@
    правил боя проверить старую настоящую сборку и старые паки: общий сид сам по
    себе не делает разные испытания честно сравнимыми. Проверить также частично
    скачанный месяц: прежний клиент с манифестом без пака наследовал быстрые
-   бои 6, 13 и 20-го числа. Старые результаты и фикстуры сохраняются; новый
-   маршрут и отдельная коллекция изолируют дни с разными или непроверяемыми
-   правилами. При старом API новый маршрут отдаёт ошибку вместо записи в
-   неверный рейтинг. Это не античит.
+   бои 6, 13 и 20-го числа. Старые результаты и фикстуры сохраняются: v1 может
+   уже содержать непроверяемую смесь, v2 остаётся закреплён за правилами #136,
+   а v3 не добавляет новые результаты в неоднозначный старый Топ. Отдельные
+   challenge-keyed таблицы и симуляции позволяют выбрать фактически сыгранный
+   вариант; последний вариант запоминается в профиле. Пока бой открыт,
+   загрузка пака не меняет его условия. Сами Дневные бои не сохраняются для
+   продолжения после перезагрузки. При старом API новый маршрут отдаёт ошибку
+   вместо записи в неверный рейтинг. Это не античит.
 
 **Пункты приёмки**
 
@@ -473,8 +483,9 @@
 | `winter advent, daily sprint contract & cosmetics wardrobe (#84)` | каталоги RU/EN, 25 дней, детерминизм сида |
 | `seasonal Advent rules` | будущие паки и архив, границы и високосный февраль, последовательный догон, выбор, повторная активация и реальный бой |
 | `seasonal Advent release index` | расписания без следов, общий индекс первых месяцев клиента и сервера |
-| `Daily Top rollout`, `test_rollout_separates_rules_but_keeps_legacy_and_current_player_data` и `test_partial_old_pack_and_resumed_battle_never_enter_the_new_normal_board` | исходные правила, частично загруженный старый пак, старый сервер, раздельные рейтинги, перенос и сброс |
-| `test_legacy_rival_games_match_the_previous_shipped_engine` | симуляции прежних правил сверены с настоящей предыдущей сборкой |
+| `Daily Top rollout`, `summer/autumn Daily Top`, `test_summer_rollout_isolates_ambiguous_legacy_and_challenge_boards_and_merges_each` | бой до загрузки пака, старый сервер, раздельные рейтинги, выбор таблицы, перенос и сброс |
+| `summer/autumn Advent`, `test_summer_autumn_router_matches_every_shipped_window_and_isolates_unverifiable_rules` | шесть реальных паков, сезонные границы и офлайн-совместимость, условия каждого дня |
+| `test_legacy_rival_games_match_the_previous_shipped_engine`, `test_spring_rival_snapshots_match_the_actual_previous_shipped_game` | симуляции прежних правил сверены с настоящими выпущенными сборками |
 | `RaidDailyAndCosmeticsTests` (advent/cosmetics) | облачные сувениры, старые клиенты, фильтрация общих рейтингов |
 | `#393 follow-up: tilesCleared accumulates across non-milestone short chains so the 120-tile garland lights` | накопление прогресса гирлянды |
 | `release notice shows one short current item and keeps older notes collapsed` | формат «Что нового» |

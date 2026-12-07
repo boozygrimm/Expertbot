@@ -137,9 +137,18 @@ async def test_isolated_daily_board_counts_real_activity_once_and_not_rivals():
         {'tg_id': GUEST, 'finished_at': NOW},
         {'tg_id': rivals.RIVAL_ID_BASE, 'finished_at': NOW, 'synthetic': True},
     ])
+    # A player's separate challenge-keyed results count once across all three
+    # versions, while new real players count and simulated opponents do not.
+    await db.db.raid_daily_runs_v3.insert_many([
+        {'tg_id': 201, 'daily_challenge': '', 'finished_at': NOW},
+        {'tg_id': 201, 'daily_challenge': 'fast_boss', 'finished_at': NOW},
+        {'tg_id': 202, 'daily_challenge': 'double_boss', 'finished_at': NOW},
+        {'tg_id': OTHER_GUEST, 'daily_challenge': '', 'finished_at': NOW},
+        {'tg_id': rivals.RIVAL_ID_BASE - 1, 'daily_challenge': 'fast_boss', 'finished_at': NOW, 'synthetic': True},
+    ])
     stats = await get_raid_player_stats(db.db, now_ms=NOW)
-    assert stats.active_24h == PlayerCounts(1, 1)
-    assert stats.active_7d == PlayerCounts(1, 1)
+    assert stats.active_24h == PlayerCounts(2, 2)
+    assert stats.active_7d == PlayerCounts(2, 2)
 
 
 @pytest.mark.asyncio
@@ -231,7 +240,7 @@ def database_for_setup(mongo):
     db = Database.__new__(Database)
     db.db = mongo
     for name in ('messages', 'personas', 'settings', 'ex_response_choices', 'auth_chats',
-                 'raid_runs', 'raid_daily_runs', 'raid_daily_runs_v2', 'raid_challenges', 'raid_auth_nonces', 'raid_app_sessions'):
+                 'raid_runs', 'raid_daily_runs', 'raid_daily_runs_v2', 'raid_daily_runs_v3', 'raid_challenges', 'raid_auth_nonces', 'raid_app_sessions'):
         setattr(db, name, mongo[name])
     return db
 
@@ -256,6 +265,9 @@ async def test_stats_indexes_exist_and_failure_does_not_skip_other_indexes(caplo
     assert 'finished_at_1_tg_id_1' in await db.raid_daily_runs.index_information()
     assert 'finished_at_1_tg_id_1' in await db.raid_daily_runs_v2.index_information()
     assert (await db.raid_daily_runs_v2.index_information())['daily_date_1_tg_id_1']['unique']
+    assert 'finished_at_1_tg_id_1' in await db.raid_daily_runs_v3.index_information()
+    assert (await db.raid_daily_runs_v3.index_information())['daily_date_1_daily_challenge_1_tg_id_1']['unique']
+    assert 'daily_date_1_daily_challenge_1_score_-1_updated_at_1' in await db.raid_daily_runs_v3.index_information()
     assert 'created_at_1_challenger_tg_id_1' in await db.raid_challenges.index_information()
     await db.setup()
     assert 'finished_at_1_tg_id_1' in await db.raid_runs.index_information()

@@ -1015,7 +1015,7 @@ export function init() {
     startDailyGame: contract => newGame(contract.seed, contract),
     syncCloud: () => scheduleCloudProfileSync(),
     submitDailyCloud: payload => submitDailyRunToCloud(payload),
-    fetchDailyLeaderboard: dateStr => fetchDailyLeaderboard(dateStr),
+    fetchDailyLeaderboard: (dateStr, challenge) => fetchDailyLeaderboard(dateStr, { challenge }),
     createPilotCallsignBar,
     refreshGarageCards: () => { if (pickerOpen) renderClassPicker(); },
     flash,

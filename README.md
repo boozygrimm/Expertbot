@@ -99,7 +99,7 @@ ID с сохранёнными результатами за последние 
 ### Пересборка страницы RAID
 
 `lunapark-raid-magitech.html` и `raid-manifest.json` в корне — **собранные**
-артефакты, а не источники. На текущем срезе — 17 ES-модулей в
+артефакты, а не источники. Игровые ES-модули находятся в
 `miniapp_preview/src/*.js` (бандлятся через `esbuild`),
 `miniapp_preview/raid_magitech.{html,css}`, каталог монстров и оптимизированные
 WebP/MP3 ассеты в `miniapp_preview/assets/`. Месячные паки Адвента и их
@@ -493,7 +493,7 @@ raid_api.py                Облачное HTTP API RAID (профиль, си�
 raid_daily_rivals.py       Планирование и воспроизведение партий Контракта дня
 feedback_store.py          Хранение и аналитика обратной связи (/feedback и форма внутри APK)
 handlers/                  Telegram-обработчики, меню, RAID, фидбек, голосовой контекст и мини-игры
-miniapp_preview/           Исходники RAID: 17 ES-модулей (src/*.js), HTML/CSS, паки Адвента, ассеты, сборщик и JS-тесты
+miniapp_preview/           Исходники RAID: ES-модули (src/*.js), HTML/CSS, паки Адвента, ассеты, сборщик и JS-тесты
 lunapark-raid-magitech.html  Собранная standalone-страница RAID для GitHub Pages и Android APK
 raid-manifest.json         SHA-256 манифест сборки RAID для Web-OTA обновлений Android
 android/                   Нативная Android-оболочка (Kotlin + WebViewAssetLoader, flavors direct/store)

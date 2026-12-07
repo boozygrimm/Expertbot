@@ -189,7 +189,7 @@ function simPlay(browser, random, tiredAt) {
 function simulateDaily(date, salt, packCache, legacyRule = null) {
   simEpoch = RealDate.parse(`${date}T12:00:00Z`);
   const raid = simBrowser.raid;
-  simStorage.set('raid:adventPack:v3', JSON.stringify(packCache));
+  simStorage.set('raid:adventPack:v4', JSON.stringify(packCache));
   raid._loadCachedAdventPacks();
   const contract = raid.getDailyContract(date);
   // Old clients receive their original contract on isolated days. The engine,
@@ -219,7 +219,8 @@ function simulateDaily(date, salt, packCache, legacyRule = null) {
   }
   let rewards = [];
   if ((state.won || state.turn >= contract.targetTurn)
-      && (day?.unlocks || []).some(id => typeof id === 'string' && /^(badge|title)_/.test(id))) {
+      && (day?.kind === 'rotation' || [...(day?.unlocks || []), ...(day?.bonusUnlocks || [])]
+        .some(id => typeof id === 'string' && /^(badge|title)_/.test(id)))) {
     // Claim through the game's own completion and cosmetic validation rules.
     // The simulated pilot then chooses to wear any badge/title they received.
     const claimed = raid.claimAdventDay(contract.dayNum, month.id);

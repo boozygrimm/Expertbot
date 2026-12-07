@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "a50b4c34c62e",
+  "build_id": "af3b0a40580d",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "0c0ca8a7e713de173660ce81186fee6a69af97f5ce7cb6f8299fd1b213e7ae69",
-    "size": 1739947
+    "sha256": "e4842f1aff8a5518c1955c58dba2ab473e79a8ef120b0ae8de2963ad984fda42",
+    "size": 1937000
   },
   "files": [
     {
@@ -134,6 +134,11 @@
       "size": 11493
     },
     {
+      "path": "miniapp_preview/assets/frames/frame_amber_leaves.webp",
+      "sha256": "11c86a2673ef7d430e7140f0699d8ec52c74a56af698ede8f43abe47fb029546",
+      "size": 65800
+    },
+    {
       "path": "miniapp_preview/assets/frames/frame_aurora_veil.webp",
       "sha256": "57f2b926d427b85a50ba7df55b2dd9e883a38e1346a1d9b43a1792c39275176a",
       "size": 52812
@@ -159,6 +164,11 @@
       "size": 15366
     },
     {
+      "path": "miniapp_preview/assets/frames/frame_first_frost.webp",
+      "sha256": "7e9694fd803d54f285df72cf2c7c487cd2b0fb4b4745725c7ca1a2144a843bcb",
+      "size": 85804
+    },
+    {
       "path": "miniapp_preview/assets/frames/frame_first_thaw.webp",
       "sha256": "f6139fd6561f714b4fb2676670fc890a8c37ada2dcc364a3babc768446a3b7af",
       "size": 75876
@@ -172,6 +182,11 @@
       "path": "miniapp_preview/assets/frames/frame_ice_facet.webp",
       "sha256": "b0da1dad045677f406e8f517997b92bab85cec0e9f4ff756b7fe05ea6babd45b",
       "size": 63424
+    },
+    {
+      "path": "miniapp_preview/assets/frames/frame_lantern_mist.webp",
+      "sha256": "c9e5bd18c1e08649ad28f2dd65f05ea9c8c0c4a3e99c678d3109e09228b7bb32",
+      "size": 64544
     },
     {
       "path": "miniapp_preview/assets/frames/frame_may_bloom.webp",
@@ -197,6 +212,21 @@
       "path": "miniapp_preview/assets/frames/frame_spring_wake.webp",
       "sha256": "da6fde192e5df1b22db1bc441125e6dd51ad1f04f7c84e3b238c6dc117e39141",
       "size": 84268
+    },
+    {
+      "path": "miniapp_preview/assets/frames/frame_sunlit_route.webp",
+      "sha256": "f40c371745e9437140a1d0535fade7fa30c80248778982ccc6bfa3d41d828dd6",
+      "size": 103212
+    },
+    {
+      "path": "miniapp_preview/assets/frames/frame_sunwheel.webp",
+      "sha256": "0b089bdd310a60d870daaf5cfab430f0596d333cc8115a42d17acbf5a5a086ee",
+      "size": 58948
+    },
+    {
+      "path": "miniapp_preview/assets/frames/frame_thunder_horizon.webp",
+      "sha256": "ed8dfe60fcd63a514afd26c9311e4a647cce4a63385483478570a7827680e264",
+      "size": 77248
     },
     {
       "path": "miniapp_preview/assets/levelup.mp3",

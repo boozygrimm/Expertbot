@@ -1,0 +1,329 @@
+{
+  "id": "2027-10",
+  "schema": 1,
+  "month": "2027-10",
+  "season": "autumn",
+  "label": "Огни тумана",
+  "from": "2027-10-01",
+  "to": "2027-10-31",
+  "days": 25,
+  "review": "2027-10-24",
+  "starDays": [
+    {
+      "day": 6,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 9,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 12,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 15,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 18,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 21,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    },
+    {
+      "day": 23,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 24,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 25,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    }
+  ],
+  "rewards": [
+    {
+      "day": 1,
+      "kind": "title",
+      "id": "title_fog_walker",
+      "icon": "🏷️"
+    },
+    {
+      "day": 2,
+      "kind": "ribbon",
+      "id": "ribbon_fog_lane",
+      "icon": "✨"
+    },
+    {
+      "day": 3,
+      "kind": "lore",
+      "id": "lore_lanterns_on_map",
+      "icon": "📻"
+    },
+    {
+      "day": 4,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 5,
+      "kind": "badge",
+      "id": "badge_fog_signal",
+      "icon": "🌫️"
+    },
+    {
+      "day": 6,
+      "kind": "ribbon",
+      "id": "ribbon_lantern_flicker",
+      "icon": "✨"
+    },
+    {
+      "day": 7,
+      "kind": "title",
+      "id": "title_lantern_pilot",
+      "icon": "🏷️"
+    },
+    {
+      "day": 8,
+      "kind": "lore",
+      "id": "lore_fog_frequency",
+      "icon": "📻"
+    },
+    {
+      "day": 9,
+      "kind": "badge",
+      "id": "badge_twin_lanterns",
+      "icon": "🏮"
+    },
+    {
+      "day": 10,
+      "kind": "ribbon",
+      "id": "ribbon_mist_coil",
+      "icon": "✨"
+    },
+    {
+      "day": 11,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 12,
+      "kind": "title",
+      "id": "title_signal_keeper",
+      "icon": "🏷️"
+    },
+    {
+      "day": 13,
+      "kind": "ribbon",
+      "id": "ribbon_amber_haze",
+      "icon": "✨"
+    },
+    {
+      "day": 14,
+      "kind": "lore",
+      "id": "lore_lamp_line",
+      "icon": "📻"
+    },
+    {
+      "day": 15,
+      "kind": "badge",
+      "id": "badge_mist_beacon",
+      "icon": "🔆"
+    },
+    {
+      "day": 16,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 17,
+      "kind": "title",
+      "id": "title_twilight_guide",
+      "icon": "🏷️"
+    },
+    {
+      "day": 18,
+      "kind": "ribbon",
+      "id": "ribbon_beacon_glow",
+      "icon": "✨"
+    },
+    {
+      "day": 19,
+      "kind": "lore",
+      "id": "lore_cold_window",
+      "icon": "📻"
+    },
+    {
+      "day": 20,
+      "kind": "ribbon",
+      "id": "ribbon_slate_twilight",
+      "icon": "✨"
+    },
+    {
+      "day": 21,
+      "kind": "title",
+      "id": "title_mist_warden",
+      "icon": "🏷️"
+    },
+    {
+      "day": 22,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 23,
+      "kind": "ribbon",
+      "id": "ribbon_clear_signal",
+      "icon": "✨"
+    },
+    {
+      "day": 24,
+      "kind": "badge",
+      "id": "badge_lantern_crown",
+      "icon": "🕯️"
+    },
+    {
+      "day": 25,
+      "kind": "legendary",
+      "id": "frame_lantern_mist",
+      "icon": "🖼️"
+    }
+  ],
+  "strings": {
+    "ru": {
+      "modalTitle": "Октябрьский Адвент — Огни тумана",
+      "kicker": "🏮 ОКТЯБРЬ · ОГНИ ТУМАНА",
+      "label": "Огни тумана",
+      "rewards": {
+        "title_fog_walker": "Позывной «Идущий сквозь туман»",
+        "ribbon_fog_lane": "Дуга «Тропа в тумане»",
+        "lore_lanterns_on_map": "Байка: Фонари с карты",
+        "badge_fog_signal": "Значок Топа 🌫️ Сигнал в тумане",
+        "ribbon_lantern_flicker": "Дуга «Мерцание фонаря»",
+        "title_lantern_pilot": "Позывной «Пилот фонарей»",
+        "lore_fog_frequency": "Байка: Туманная частота",
+        "badge_twin_lanterns": "Значок Топа 🏮 Два фонаря",
+        "ribbon_mist_coil": "Дуга «Катушка тумана»",
+        "title_signal_keeper": "Позывной «Хранитель сигнала»",
+        "ribbon_amber_haze": "Дуга «Янтарная дымка»",
+        "lore_lamp_line": "Байка: Цепь фонарей",
+        "badge_mist_beacon": "Значок Топа 🔆 Туманный маяк",
+        "title_twilight_guide": "Позывной «Сумеречный проводник»",
+        "ribbon_beacon_glow": "Дуга «Свет маяка»",
+        "lore_cold_window": "Байка: Холодное окно",
+        "ribbon_slate_twilight": "Дуга «Сланцевые сумерки»",
+        "title_mist_warden": "Позывной «Страж тумана»",
+        "ribbon_clear_signal": "Дуга «Чистый сигнал»",
+        "badge_lantern_crown": "Значок Топа 🕯️ Корона фонарей",
+        "frame_lantern_mist": "Рамка «Огни тумана»"
+      },
+      "days": {
+        "1": "«Сентябрьская карта привела нас к фонарям. Утром тропу укрыл туман, но позывной проводника уже готов.»",
+        "2": "«В тумане дорогу выдают тонкие полосы света. Мы оставили их серебристо-бирюзовый оттенок в дуге.»",
+        "3": "«Фонари на карте оказались старой линией связи. Каждый мигает соседу, чтобы даже в тумане не потерять дорогу.»",
+        "4": "«Капсула ждала под первым фонарём. Табличка «видно издалека» в тумане звучит самоуверенно, но мы её нашли.»",
+        "5": "«Туманный сигнал уменьшили до размера значка. Теперь его видно даже рядом с длинным позывным.»",
+        "6": "«★ Быстрый босс показался в свете фонаря раньше ожидаемого. Дуга ответит ему тёплым мерцанием.»",
+        "7": "«Ты провёл мех от одного фонаря к другому без лишнего шума. Пилоту фонарей выдаём позывной.»",
+        "8": "«Туман приглушает свет, но не мешает радиосигналу. Мы записали частоту и повесили её рядом с картой ветра.»",
+        "9": "«★★ Два босса закрыли два фонаря сразу. Освободи оба и забери их маленькие копии для Топа.»",
+        "10": "«Катушка поймала холодный цвет тумана рядом с тёплой лампой. Из двух оттенков вышла спокойная дуга.»",
+        "11": "«Капсула нашлась у фонаря номер три. Номер два попросил передать, что тоже хотел бы подарки.»",
+        "12": "«★ Быстрый босс прерывает проверку связи. Удержи частоту и забери позывной хранителя сигнала.»",
+        "13": "«Янтарный свет рассеялся в тумане у ворот. Мы сохранили его мягкую кромку в дуге.»",
+        "14": "«Мы соединили фонари в одну цепь, не меняя их старые стекла. Если один погаснет, соседний всё равно покажет путь.»",
+        "15": "«★★ Два босса атакуют оба конца линии. Защити фонари и забери значок туманного маяка.»",
+        "16": "«В инструментальном шкафу под лампой стояла капсула. На этот раз механику не пришлось искать её на ощупь.»",
+        "17": "«Сумерки наступают раньше, но дорожные огни уже связаны. Их проводник получает новый позывной.»",
+        "18": "«★ Быстрый босс спешит к последнему маяку. Твоя дуга освещает путь раньше, чем он успеет его закрыть.»",
+        "19": "«Утром стекло крайнего фонаря стало холодным на ощупь. Механик проверил крепления: к ноябрю здесь может появиться иней.»",
+        "20": "«Небо над туманом стало сланцево-синим. Дуга запомнила этот цвет для тихих вечерних вылазок.»",
+        "21": "«★★★ Два босса придут раньше и попытаются погасить линию. Страж тумана не позволит им закрыть дорогу.»",
+        "22": "«Последнюю октябрьскую капсулу оставили у рабочего фонаря. Она освещена лучше, чем некоторые наши схемы.»",
+        "23": "«★ Быстрый босс перехватит ясный сигнал. Дуга уже нашла путь сквозь туман.»",
+        "24": "«★★ Два босса стоят у последних огней. Верни линии свет и забери корону фонарей.»",
+        "25": "«★★★ Финал октября: два ранних босса. Рамка «Огни тумана» хранит бронзу фонарей и прохладный свет дороги.»"
+      }
+    },
+    "en": {
+      "modalTitle": "October Advent — Lanterns in the Mist",
+      "kicker": "🏮 OCTOBER · LANTERNS IN THE MIST",
+      "label": "Lanterns in the Mist",
+      "rewards": {
+        "title_fog_walker": "Callsign \"Fog Walker\"",
+        "ribbon_fog_lane": "Ribbon \"Fog Lane\"",
+        "lore_lanterns_on_map": "Story: The Lanterns on the Map",
+        "badge_fog_signal": "Leaderboard Badge 🌫️ Fog Signal",
+        "ribbon_lantern_flicker": "Ribbon \"Lantern Flicker\"",
+        "title_lantern_pilot": "Callsign \"Lantern Pilot\"",
+        "lore_fog_frequency": "Story: The Fog Frequency",
+        "badge_twin_lanterns": "Leaderboard Badge 🏮 Twin Lanterns",
+        "ribbon_mist_coil": "Ribbon \"Mist Coil\"",
+        "title_signal_keeper": "Callsign \"Signal Keeper\"",
+        "ribbon_amber_haze": "Ribbon \"Amber Haze\"",
+        "lore_lamp_line": "Story: The Lantern Line",
+        "badge_mist_beacon": "Leaderboard Badge 🔆 Mist Beacon",
+        "title_twilight_guide": "Callsign \"Twilight Guide\"",
+        "ribbon_beacon_glow": "Ribbon \"Beacon Glow\"",
+        "lore_cold_window": "Story: A Cold Window",
+        "ribbon_slate_twilight": "Ribbon \"Slate Twilight\"",
+        "title_mist_warden": "Callsign \"Mist Warden\"",
+        "ribbon_clear_signal": "Ribbon \"Clear Signal\"",
+        "badge_lantern_crown": "Leaderboard Badge 🕯️ Lantern Crown",
+        "frame_lantern_mist": "Frame \"Lanterns in the Mist\""
+      },
+      "days": {
+        "1": "\"September’s map led us to the lanterns. Morning fog covered the path, but the guide’s callsign is ready.\"",
+        "2": "\"Thin bands of light reveal the road in fog. We kept their silver-and-teal shade in your arc.\"",
+        "3": "\"The lanterns on the map turned out to be an old communications line. Each flashes to its neighbour so the road stays visible in fog.\"",
+        "4": "\"A capsule waited beneath the first lantern. Its “visible from afar” sign sounds confident in fog, but we found it.\"",
+        "5": "\"We shrank the fog signal to badge size. Now it is visible even beside a long callsign.\"",
+        "6": "\"★ An early boss appeared in the lantern light ahead of schedule. Your arc will answer with a warm flicker.\"",
+        "7": "\"You guided the mech from one lantern to the next without unnecessary noise. The Lantern Pilot earns a callsign.\"",
+        "8": "\"Fog softens the light but does not stop the radio signal. We wrote down the frequency beside the wind map.\"",
+        "9": "\"★★ Two bosses blocked two lanterns at once. Free both and claim their miniature copies for the leaderboard.\"",
+        "10": "\"The coil caught the cool colour of fog beside a warm lamp. The two shades make a quiet arc.\"",
+        "11": "\"A capsule turned up by lantern number three. Number two asked us to mention that it would like gifts too.\"",
+        "12": "\"★ An early boss interrupts the signal check. Hold the frequency and claim the Signal Keeper callsign.\"",
+        "13": "\"Amber light spread through the fog by the gate. We kept its soft edge in your arc.\"",
+        "14": "\"We linked the lanterns without replacing their old glass. If one goes out, its neighbour will still show the way.\"",
+        "15": "\"★★ Two bosses attack both ends of the line. Protect the lanterns and claim the Mist Beacon badge.\"",
+        "16": "\"A capsule stood in the tool cupboard beneath a lamp. For once the mechanic did not have to find it by touch.\"",
+        "17": "\"Twilight arrives earlier, but the roadside lights are linked. Their guide receives a new callsign.\"",
+        "18": "\"★ An early boss hurries toward the last beacon. Your arc lights the road before it can block the way.\"",
+        "19": "\"The last lantern’s glass felt cold this morning. The mechanic checked its fittings: frost may arrive here in November.\"",
+        "20": "\"The sky above the mist turned slate blue. The arc remembers that colour for quiet evening trips.\"",
+        "21": "\"★★★ Two bosses arrive early and try to extinguish the line. The Mist Warden will keep the road open.\"",
+        "22": "\"The last October capsule was left by a working lantern. It is better lit than some of our diagrams.\"",
+        "23": "\"★ An early boss intercepts the clear signal. Your arc has already found a path through the fog.\"",
+        "24": "\"★★ Two bosses stand by the last lights. Restore the line and claim the Lantern Crown.\"",
+        "25": "\"★★★ October finale: two early bosses. The Lanterns in the Mist frame holds bronze lanterns and the road’s cool light.\""
+      }
+    }
+  },
+  "art": [
+    {
+      "id": "frame_lantern_mist",
+      "file": "assets/frames/frame_lantern_mist.webp",
+      "artVar": "--frame-art-lantern-mist"
+    }
+  ]
+}

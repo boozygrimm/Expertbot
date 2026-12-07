@@ -37,7 +37,9 @@ FESTIVE_GARLAND_ART = 'assets/festive/mech_garland.webp'
 COSMETIC_FRAME_ART = {frame: f'assets/frames/{frame}.webp' for frame in (
     'frame_frost', 'frame_bronze_pine', 'frame_polar_crystal', 'frame_solstice_crown',
     'frame_polaris', 'frame_ice_facet', 'frame_aurora_veil',
-    'frame_first_thaw', 'frame_spring_wake', 'frame_may_bloom')}
+    'frame_first_thaw', 'frame_spring_wake', 'frame_may_bloom',
+    'frame_sunlit_route', 'frame_sunwheel', 'frame_thunder_horizon',
+    'frame_amber_leaves', 'frame_lantern_mist', 'frame_first_frost')}
 # Weekly Top-3 awards use separate arched art for each rank. Keep the old
 # beer_* reward IDs in storage/API; these names only identify the new artwork.
 CHALLENGE_FRAME_ART = {f'frame_challenge_{rank}': f'assets/frames/frame_challenge_{rank}.webp'
@@ -88,13 +90,16 @@ JS_SOURCES = (
     'src/story_lore.js',
     'src/advent_cosmetics.js',
     'src/advent_seasons.js',
+    'src/advent_cycle.js',
     'src/advent_packs.js',
     'src/seasonal_event.js',
 )
 SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            *JS_SOURCES, 'content/advent/cosmetic_catalog.json', 'content/advent/reward_fixes.json',
            'content/advent/star_schedule_fixes.json', 'content/advent/claimed_reward_recovery.json',
-           'content/advent/manifest-v2.json', 'raid_monsters.json', GARAGE_BACKGROUND, GARAGE_TREE_BACKGROUND, LAUNCH_TEXTURE,
+           'content/advent/manifest-v3.json',
+           *(f'content/advent/2027-{month:02d}{"-v2" if month <= 2 else ""}.json' for month in range(1, 12)),
+           'raid_monsters.json', GARAGE_BACKGROUND, GARAGE_TREE_BACKGROUND, LAUNCH_TEXTURE,
            ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, WINTER_MUSIC, NEWYEAR_MUSIC, SWORD_TAKEN, SWORD_BLADE,
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
            CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,

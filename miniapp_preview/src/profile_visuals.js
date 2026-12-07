@@ -8,7 +8,10 @@ import { finishOrbAnimations, orbReducedMotion, syncPerfRecoveryWithMotion } fro
 import { FLOAT_EFFECTS, FLOAT_FRAME, renderFloatEffects, repair, set_FLOAT_FRAME } from './skills_flow.js';
 import { pickerOpen, showClassPicker } from './modals_garage.js';
 import { maybeShowUpdateNotice, positionGameSettings } from './init_onboarding.js';
-import { mergeAdventSouvenirBackups, mergeAdventSouvenirs, sanitizeAdventSouvenirs } from './advent_seasons.js';
+import { ADVENT_SOUVENIR_BACKUP_KEY, PREVIOUS_ADVENT_SOUVENIR_BACKUP_KEY, LEGACY_ADVENT_SOUVENIR_BACKUP_KEY, ADVENT_STAMP_BACKUP_KEY,
+  adventCosmeticFirstMonth, annualAdventBadgeYear, mergeAdventClaimTimes, mergeAdventRewardClaims,
+  mergeAdventSouvenirBackups, mergeAdventSouvenirs, mergeAdventStamps,
+  sanitizeAdventRewardClaims, sanitizeAdventSouvenirs, sanitizeAdventStamps } from './advent_seasons.js';
 import REWARD_FIXES from '../content/advent/reward_fixes.json';
 import CLAIMED_REWARD_RECOVERY from '../content/advent/claimed_reward_recovery.json';
 // A local namespace, NOT authentication. The public Pages client never
@@ -298,6 +301,10 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
           sanitizeAdventSouvenirs(target?.souvenirs, unlocked),
           sanitizeAdventSouvenirs(guest?.souvenirs, unlocked),
         );
+        merged.stamps = mergeAdventStamps(
+          sanitizeAdventStamps(target?.stamps, unlocked),
+          sanitizeAdventStamps(guest?.stamps, unlocked),
+        );
       }
       if (key === 'raid:advent:v2') {
         // Generic object merging makes the target win scalar conflicts; Advent
@@ -307,15 +314,26 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
             const t = target?.events?.[month]?.days?.[day];
             if (!g || typeof g !== 'object' || !t || typeof t !== 'object') continue;
             const claimed = Boolean(g.claimed || t.claimed);
-            const dates = [g.claimedAt, t.claimedAt].filter(n => Number.isFinite(n) && n > 0);
-            merged.events[month].days[day] = {
+            const guestIds = g.claimed && Array.isArray(g.rewardIds) ? g.rewardIds : [];
+            const targetIds = t.claimed && Array.isArray(t.rewardIds) ? t.rewardIds : [];
+            const ids = [...new Set([...guestIds, ...targetIds])].slice(0, 16);
+            const rewardClaimedAt = sanitizeAdventRewardClaims(mergeAdventRewardClaims(
+              sanitizeAdventRewardClaims(g.rewardClaimedAt, guestIds, month, day),
+              sanitizeAdventRewardClaims(t.rewardClaimedAt, targetIds, month, day),
+            ), ids, month, day);
+            const record = {
               ...g, ...t,
               bestScore: Math.max(Number(g.bestScore) || 0, Number(t.bestScore) || 0),
               bestTurn: Math.max(Number(g.bestTurn) || 0, Number(t.bestTurn) || 0),
               won: Boolean(g.won || t.won), completed: Boolean(g.completed || t.completed || g.won || t.won),
-              claimed, claimedAt: claimed && dates.length ? Math.min(...dates) : 0,
+              claimed, claimedAt: mergeAdventClaimTimes(g.claimed ? g.claimedAt : 0, t.claimed ? t.claimedAt : 0, month, day),
               trophyClaimed: Boolean(g.trophyClaimed || t.trophyClaimed),
             };
+            delete record.rewardIds;
+            delete record.rewardClaimedAt;
+            if (ids.length) record.rewardIds = ids;
+            if (Object.keys(rewardClaimedAt).length) record.rewardClaimedAt = rewardClaimedAt;
+            merged.events[month].days[day] = record;
           }
         }
         for (const [date, g] of Object.entries(guest?.dailyBest || {})) {
@@ -331,22 +349,38 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
       if (mergedRaw !== tRaw) writeRaw(targetPrefix, key, mergedRaw);
     } catch (e) {}
   };
-  for (const key of ['raid:cosmetics:v1', 'raid:advent:v2', 'raid:advent:v1', 'raid:seasonal', 'raid:beer:v1']) {
+  for (const key of ['raid:cosmetics:v1', 'raid:advent:v2', 'raid:advent:v1', 'raid:dailyTopRuleHistory:v1', 'raid:seasonal', 'raid:beer:v1']) {
     mergeJsonBlob(key);
   }
   // A downgraded guest may have lost an unknown cosmetic in its main blob.
   // Carry the validated choice backup into the target; the profile-switch
   // repair restores it only after its earned item is present again.
   try {
-    const key = 'raid:adventSouvenirsBackup:v1';
+    const key = ADVENT_SOUVENIR_BACKUP_KEY;
     const readJson = (prefix, name) => {
       try { return JSON.parse(readRaw(prefix, name) || '{}'); }
       catch (e) { return {}; }
     };
     const cosmetics = readJson(targetPrefix, 'raid:cosmetics:v1');
     const owned = new Set(Array.isArray(cosmetics?.unlocked) ? cosmetics.unlocked : []);
+    const stampBackup = mergeAdventStamps(
+      sanitizeAdventStamps(readJson(targetPrefix, ADVENT_STAMP_BACKUP_KEY)),
+      sanitizeAdventStamps(readJson(guestPrefix, ADVENT_STAMP_BACKUP_KEY)),
+    );
+    for (const id of Object.keys(stampBackup)) owned.add(id);
+    if (Object.keys(stampBackup).length) writeRaw(targetPrefix, ADVENT_STAMP_BACKUP_KEY, JSON.stringify(stampBackup));
     let advent = {};
     try { advent = JSON.parse(readAdventV2(targetPrefix) || '{}'); } catch (e) {}
+    for (const [month, bucket] of Object.entries(advent.events || {})) {
+      for (const [day, rec] of Object.entries(bucket?.days || {})) {
+        if (!rec?.claimed) continue;
+        for (const id of Array.isArray(rec.rewardIds) ? rec.rewardIds : []) {
+          const first = adventCosmeticFirstMonth(id), annual = annualAdventBadgeYear(id);
+          if (first && first <= month && (!annual || (day === '25' && month === `${annual}-12`))) owned.add(id);
+        }
+        if (day === '25' && /^\d{4}-12$/.test(month) && month >= '2026-12') owned.add(`badge_advent_${month.slice(0, 4)}`);
+      }
+    }
     for (const [month, days] of Object.entries(CLAIMED_REWARD_RECOVERY)) {
       for (const [day, ids] of Object.entries(days)) {
         if (advent.events?.[month]?.days?.[day]?.claimed) for (const id of ids) owned.add(id);
@@ -357,7 +391,14 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
         if (advent.events?.[month]?.days?.[day]?.claimed) owned.add(fix.id);
       }
     }
-    const merged = mergeAdventSouvenirBackups(readJson(targetPrefix, key), readJson(guestPrefix, key), [...owned]);
+    // Merge all generations for each explicitly linked profile; never write
+    // annual IDs into #136/#137 backups, which they may later overwrite.
+    let merged = {};
+    for (const prefix of [targetPrefix, guestPrefix]) {
+      for (const backupKey of [key, PREVIOUS_ADVENT_SOUVENIR_BACKUP_KEY, LEGACY_ADVENT_SOUVENIR_BACKUP_KEY]) {
+        merged = mergeAdventSouvenirBackups(merged, readJson(prefix, backupKey), [...owned]);
+      }
+    }
     if (Object.keys(merged).length) writeRaw(targetPrefix, key, JSON.stringify(merged));
   } catch (e) {}
   // Story lore: union the visited-region / read-chronicle / seen-capsule sets,

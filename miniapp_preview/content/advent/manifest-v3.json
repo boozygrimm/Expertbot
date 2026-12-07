@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "months": [
+    {
+      "id": "2027-01",
+      "month": "2027-01",
+      "season": "winter",
+      "label": "Полюс",
+      "from": "2027-01-01",
+      "to": "2027-01-31",
+      "pack": "2027-01-v2.json",
+      "art": [
+        "assets/frames/frame_polaris.webp"
+      ]
+    },
+    {
+      "id": "2027-02",
+      "month": "2027-02",
+      "season": "winter",
+      "label": "Грани",
+      "from": "2027-02-01",
+      "to": "2027-02-28",
+      "pack": "2027-02-v2.json",
+      "art": [
+        "assets/frames/frame_ice_facet.webp",
+        "assets/frames/frame_aurora_veil.webp"
+      ]
+    },
+    {
+      "id": "2027-03",
+      "month": "2027-03",
+      "season": "spring",
+      "label": "Оттепель",
+      "from": "2027-03-01",
+      "to": "2027-03-31",
+      "pack": "2027-03.json",
+      "art": [
+        "assets/frames/frame_first_thaw.webp"
+      ]
+    },
+    {
+      "id": "2027-04",
+      "month": "2027-04",
+      "season": "spring",
+      "label": "Пробуждение",
+      "from": "2027-04-01",
+      "to": "2027-04-30",
+      "pack": "2027-04.json",
+      "art": [
+        "assets/frames/frame_spring_wake.webp"
+      ]
+    },
+    {
+      "id": "2027-05",
+      "month": "2027-05",
+      "season": "spring",
+      "label": "Цветение",
+      "from": "2027-05-01",
+      "to": "2027-05-31",
+      "pack": "2027-05.json",
+      "art": [
+        "assets/frames/frame_may_bloom.webp"
+      ]
+    },
+    {
+      "id": "2027-06",
+      "month": "2027-06",
+      "season": "summer",
+      "label": "Солнечный путь",
+      "from": "2027-06-01",
+      "to": "2027-06-30",
+      "pack": "2027-06.json",
+      "art": [
+        "assets/frames/frame_sunlit_route.webp"
+      ]
+    },
+    {
+      "id": "2027-07",
+      "month": "2027-07",
+      "season": "summer",
+      "label": "Полдень",
+      "from": "2027-07-01",
+      "to": "2027-07-31",
+      "pack": "2027-07.json",
+      "art": [
+        "assets/frames/frame_sunwheel.webp"
+      ]
+    },
+    {
+      "id": "2027-08",
+      "month": "2027-08",
+      "season": "summer",
+      "label": "Грозовой горизонт",
+      "from": "2027-08-01",
+      "to": "2027-08-31",
+      "pack": "2027-08.json",
+      "art": [
+        "assets/frames/frame_thunder_horizon.webp"
+      ]
+    },
+    {
+      "id": "2027-09",
+      "month": "2027-09",
+      "season": "autumn",
+      "label": "Янтарный путь",
+      "from": "2027-09-01",
+      "to": "2027-09-30",
+      "pack": "2027-09.json",
+      "art": [
+        "assets/frames/frame_amber_leaves.webp"
+      ]
+    },
+    {
+      "id": "2027-10",
+      "month": "2027-10",
+      "season": "autumn",
+      "label": "Огни тумана",
+      "from": "2027-10-01",
+      "to": "2027-10-31",
+      "pack": "2027-10.json",
+      "art": [
+        "assets/frames/frame_lantern_mist.webp"
+      ]
+    },
+    {
+      "id": "2027-11",
+      "month": "2027-11",
+      "season": "autumn",
+      "label": "Первый иней",
+      "from": "2027-11-01",
+      "to": "2027-11-30",
+      "pack": "2027-11.json",
+      "art": [
+        "assets/frames/frame_first_frost.webp"
+      ]
+    }
+  ]
+}

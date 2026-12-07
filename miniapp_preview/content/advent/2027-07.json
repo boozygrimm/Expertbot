@@ -1,0 +1,329 @@
+{
+  "id": "2027-07",
+  "schema": 1,
+  "month": "2027-07",
+  "season": "summer",
+  "label": "Полдень",
+  "from": "2027-07-01",
+  "to": "2027-07-31",
+  "days": 25,
+  "review": "2027-07-24",
+  "starDays": [
+    {
+      "day": 6,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 9,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 12,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 15,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 18,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 21,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    },
+    {
+      "day": 23,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 24,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 25,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    }
+  ],
+  "rewards": [
+    {
+      "day": 1,
+      "kind": "title",
+      "id": "title_noon_pilot",
+      "icon": "🏷️"
+    },
+    {
+      "day": 2,
+      "kind": "ribbon",
+      "id": "ribbon_noon_flare",
+      "icon": "✨"
+    },
+    {
+      "day": 3,
+      "kind": "lore",
+      "id": "lore_sunwheel_station",
+      "icon": "📻"
+    },
+    {
+      "day": 4,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 5,
+      "kind": "badge",
+      "id": "badge_midday_sun",
+      "icon": "☀️"
+    },
+    {
+      "day": 6,
+      "kind": "ribbon",
+      "id": "ribbon_heatwave",
+      "icon": "✨"
+    },
+    {
+      "day": 7,
+      "kind": "title",
+      "id": "title_shade_seeker",
+      "icon": "🏷️"
+    },
+    {
+      "day": 8,
+      "kind": "lore",
+      "id": "lore_cooling_shade",
+      "icon": "📻"
+    },
+    {
+      "day": 9,
+      "kind": "badge",
+      "id": "badge_twin_gears",
+      "icon": "⚙️"
+    },
+    {
+      "day": 10,
+      "kind": "ribbon",
+      "id": "ribbon_shade_current",
+      "icon": "✨"
+    },
+    {
+      "day": 11,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 12,
+      "kind": "title",
+      "id": "title_coolant_tech",
+      "icon": "🏷️"
+    },
+    {
+      "day": 13,
+      "kind": "ribbon",
+      "id": "ribbon_cobalt_cool",
+      "icon": "✨"
+    },
+    {
+      "day": 14,
+      "kind": "lore",
+      "id": "lore_cobalt_pipes",
+      "icon": "📻"
+    },
+    {
+      "day": 15,
+      "kind": "badge",
+      "id": "badge_coolant_drop",
+      "icon": "💧"
+    },
+    {
+      "day": 16,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 17,
+      "kind": "title",
+      "id": "title_sunwheel_guide",
+      "icon": "🏷️"
+    },
+    {
+      "day": 18,
+      "kind": "ribbon",
+      "id": "ribbon_sunwheel_pulse",
+      "icon": "✨"
+    },
+    {
+      "day": 19,
+      "kind": "lore",
+      "id": "lore_cloud_message",
+      "icon": "📻"
+    },
+    {
+      "day": 20,
+      "kind": "ribbon",
+      "id": "ribbon_evening_vent",
+      "icon": "✨"
+    },
+    {
+      "day": 21,
+      "kind": "title",
+      "id": "title_midday_warden",
+      "icon": "🏷️"
+    },
+    {
+      "day": 22,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 23,
+      "kind": "ribbon",
+      "id": "ribbon_distant_rain",
+      "icon": "✨"
+    },
+    {
+      "day": 24,
+      "kind": "badge",
+      "id": "badge_sunwheel_crown",
+      "icon": "🔆"
+    },
+    {
+      "day": 25,
+      "kind": "legendary",
+      "id": "frame_sunwheel",
+      "icon": "🖼️"
+    }
+  ],
+  "strings": {
+    "ru": {
+      "modalTitle": "Июльский Адвент — Полдень",
+      "kicker": "🔆 ИЮЛЬ · ПОЛДЕНЬ",
+      "label": "Полдень",
+      "rewards": {
+        "title_noon_pilot": "Позывной «Пилот полудня»",
+        "ribbon_noon_flare": "Дуга «Полуденная вспышка»",
+        "lore_sunwheel_station": "Байка: Станция колеса",
+        "badge_midday_sun": "Значок Топа ☀️ Полуденное солнце",
+        "ribbon_heatwave": "Дуга «Тёплая волна»",
+        "title_shade_seeker": "Позывной «Искатель тени»",
+        "lore_cooling_shade": "Байка: Тень для радиатора",
+        "badge_twin_gears": "Значок Топа ⚙️ Две шестерни",
+        "ribbon_shade_current": "Дуга «Теневой ток»",
+        "title_coolant_tech": "Позывной «Техник охлаждения»",
+        "ribbon_cobalt_cool": "Дуга «Кобальтовая прохлада»",
+        "lore_cobalt_pipes": "Байка: Кобальтовые трубы",
+        "badge_coolant_drop": "Значок Топа 💧 Капля охлаждения",
+        "title_sunwheel_guide": "Позывной «Проводник солнечного колеса»",
+        "ribbon_sunwheel_pulse": "Дуга «Пульс колеса»",
+        "lore_cloud_message": "Байка: Сообщение облаков",
+        "ribbon_evening_vent": "Дуга «Вечерний поток»",
+        "title_midday_warden": "Позывной «Страж полдня»",
+        "ribbon_distant_rain": "Дуга «Далёкий дождь»",
+        "badge_sunwheel_crown": "Значок Топа 🔆 Корона колеса",
+        "frame_sunwheel": "Рамка «Солнечное колесо»"
+      },
+      "days": {
+        "1": "«Июньский маяк вывел нас к солнечному колесу. В полдень даже его шестерни предпочитают работать в тени.»",
+        "2": "«Свет от колеса вспыхнул на броне меха. Мы сохранили тёплый отблеск в новой дуге.»",
+        "3": "«Станция ещё передаёт сигнал, но радиатор перегревается. Колесо не сломано: ему просто нужна прохлада.»",
+        "4": "«Капсулу спрятали под навесом станции. Открывай в тени: инструменты и пилоты заслужили передышку.»",
+        "5": "«Маленькое солнце поместилось на транспондере. Оно не греет броню, зато хорошо видно в Топе.»",
+        "6": "«★ Быстрый босс добрался до станции раньше нас. Тёплая дуга готова встретить его у входа.»",
+        "7": "«Ты нашёл тень там, где датчики видели только горячий металл. За это полагается подходящий позывной.»",
+        "8": "«Мы подвесили над радиатором отражающую панель. Колесо крутится, панель даёт тень, механик требует назвать решение инженерией.»",
+        "9": "«★★ Два босса зажали привод между собой. Освободи обе шестерни и забери их изображение для Топа.»",
+        "10": "«Тень от панели движется по медным трубам. Мы поймали её прохладную кромку в дугу.»",
+        "11": "«Капсула нашлась в отсеке запасных фильтров. Фильтры оставили станции, капсулу принесли тебе.»",
+        "12": "«★ Босс явится раньше проверки труб. Выдержи его натиск и забери позывной техника охлаждения.»",
+        "13": "«По кобальтовой трубе пошла холодная вода. Дуга получила такой же синий оттенок без единой мокрой детали.»",
+        "14": "«Старая синяя труба уходит к реке и возвращает воду в станцию. Мы очистили её от песка, не меняя русло.»",
+        "15": "«★★ Два босса перекрыли обратный поток. Верни воду колесу и забери прохладную каплю для Топа.»",
+        "16": "«В сухом шкафу лежала капсула и записка «открывать после ремонта». Ремонт идёт по плану; открыть можно сейчас.»",
+        "17": "«Солнечное колесо снова указывает путь. Его проводник получает позывной, а станция — ровное охлаждение.»",
+        "18": "«★ Быстрый босс пытается остановить привод. Пульс колеса теперь звучит в твоей дуге раньше его шагов.»",
+        "19": "«Датчики услышали за горизонтом грозу. Станция передала координаты дальше: в августе пригодятся провода и хорошее заземление.»",
+        "20": "«К вечеру вентилятор гонит прохладный воздух через ангар. Мы оставили его синий свет в дуге для поздней смены.»",
+        "21": "«★★★ Два босса приходят раньше и требуют остановить колесо. Страж полдня может с ними не соглашаться.»",
+        "22": "«Последняя июльская капсула ждала на полке под вентилятором. Содержимое прохладное, приключения — нет.»",
+        "23": "«★ Быстрый босс прибыл вместе с первым далёким громом. Дуга уже хранит цвет будущего дождя.»",
+        "24": "«★★ Два босса стоят у солнечного колеса. Верни станции дорогу и забери её корону для Топа.»",
+        "25": "«★★★ Финал июля: два ранних босса. Рамка «Солнечное колесо» собрана из меди, янтаря и прохладных синих решёток.»"
+      }
+    },
+    "en": {
+      "modalTitle": "July Advent — Midday",
+      "kicker": "🔆 JULY · MIDDAY",
+      "label": "Midday",
+      "rewards": {
+        "title_noon_pilot": "Callsign \"Midday Pilot\"",
+        "ribbon_noon_flare": "Ribbon \"Midday Flare\"",
+        "lore_sunwheel_station": "Story: Sunwheel Station",
+        "badge_midday_sun": "Leaderboard Badge ☀️ Midday Sun",
+        "ribbon_heatwave": "Ribbon \"Heatwave\"",
+        "title_shade_seeker": "Callsign \"Shade Seeker\"",
+        "lore_cooling_shade": "Story: Shade for the Radiator",
+        "badge_twin_gears": "Leaderboard Badge ⚙️ Twin Gears",
+        "ribbon_shade_current": "Ribbon \"Shade Current\"",
+        "title_coolant_tech": "Callsign \"Cooling Technician\"",
+        "ribbon_cobalt_cool": "Ribbon \"Cobalt Cool\"",
+        "lore_cobalt_pipes": "Story: The Cobalt Pipes",
+        "badge_coolant_drop": "Leaderboard Badge 💧 Cooling Drop",
+        "title_sunwheel_guide": "Callsign \"Sunwheel Guide\"",
+        "ribbon_sunwheel_pulse": "Ribbon \"Sunwheel Pulse\"",
+        "lore_cloud_message": "Story: The Cloud Message",
+        "ribbon_evening_vent": "Ribbon \"Evening Vent\"",
+        "title_midday_warden": "Callsign \"Midday Warden\"",
+        "ribbon_distant_rain": "Ribbon \"Distant Rain\"",
+        "badge_sunwheel_crown": "Leaderboard Badge 🔆 Sunwheel Crown",
+        "frame_sunwheel": "Frame \"Sunwheel\""
+      },
+      "days": {
+        "1": "\"The June beacon led us to the sunwheel. At midday even its gears prefer working in the shade.\"",
+        "2": "\"Light from the wheel flashed across the mech’s armour. We kept that warm reflection in your new arc.\"",
+        "3": "\"The station still sends its signal, but its radiator is overheating. The wheel is not broken; it simply needs to cool down.\"",
+        "4": "\"A capsule was stored under the station canopy. Open it in the shade; tools and pilots have earned a breather.\"",
+        "5": "\"A tiny sun fits on your transponder. It will not heat the armour, but it shines nicely on the leaderboard.\"",
+        "6": "\"★ An early boss reached the station before us. Your warm arc is ready to meet it at the entrance.\"",
+        "7": "\"You found shade where the sensors saw only hot metal. That calls for a fitting callsign.\"",
+        "8": "\"We hung a reflective panel above the radiator. The wheel turns, the panel makes shade, and the mechanic insists on calling it engineering.\"",
+        "9": "\"★★ Two bosses have trapped the drive between them. Free both gears and claim their image for the leaderboard.\"",
+        "10": "\"The panel’s shadow moves across the copper pipes. We caught its cool edge in your arc.\"",
+        "11": "\"A capsule turned up among the spare filters. The filters stay with the station; the capsule is yours.\"",
+        "12": "\"★ The boss arrives before the pipe inspection. Hold it off and claim the Cooling Technician callsign.\"",
+        "13": "\"Cool water ran through the cobalt pipe. The arc gained the same blue colour without getting a single part wet.\"",
+        "14": "\"The old blue pipe runs to the river and returns water to the station. We cleared out the sand without changing the river’s course.\"",
+        "15": "\"★★ Two bosses blocked the return flow. Restore water to the wheel and claim a Cooling Drop for the leaderboard.\"",
+        "16": "\"A capsule in a dry cabinet came with a note: “open after repairs”. Repairs are on track, so you may open it now.\"",
+        "17": "\"The sunwheel points the way again. Its guide gets a callsign and the station gets steady cooling.\"",
+        "18": "\"★ An early boss tries to stop the drive. The wheel’s pulse is already sounding in your arc before its footsteps.\"",
+        "19": "\"Sensors heard a storm beyond the horizon. The station sent the coordinates onward: August will need wires and good grounding.\"",
+        "20": "\"By evening the fan sends cool air through the hangar. We kept its blue light in an arc for the late shift.\"",
+        "21": "\"★★★ Two bosses arrive early and demand that the wheel stop. The Midday Warden is free to disagree.\"",
+        "22": "\"The last July capsule waited on a shelf beneath the fan. Its contents are cool; the adventures are not.\"",
+        "23": "\"★ An early boss arrives with the first distant thunder. Your arc already holds the colour of rain to come.\"",
+        "24": "\"★★ Two bosses stand at the sunwheel. Clear the way to the station and claim its crown for the leaderboard.\"",
+        "25": "\"★★★ July finale: two early bosses. The Sunwheel frame is made of copper, amber and cool blue vents.\""
+      }
+    }
+  },
+  "art": [
+    {
+      "id": "frame_sunwheel",
+      "file": "assets/frames/frame_sunwheel.webp",
+      "artVar": "--frame-art-sunwheel"
+    }
+  ]
+}
