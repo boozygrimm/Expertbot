@@ -1,10 +1,10 @@
 """Versioned Daily Contract rules for ranking during the Advent rollout.
 
 Old clients cannot report which pack they loaded. Keep their rankings separate
-on days with changed boss mechanics, and on pack-based star days where an old
-client without a pack can still play a normal no-window contract. Both boards
-use the same date, seed, mech and engine; only scores from comparable rules are
-shown together on the current board.
+whenever their possible combat rules differ: a missing manifest means an ordinary
+no-window contract, while a manifest without its pack makes the old client fall
+back to December's fast bosses on days 6, 13 and 20. Both boards use the same
+date, seed, mech and engine; only comparable scores appear on the current board.
 """
 from dataclasses import dataclass
 from datetime import datetime
@@ -28,6 +28,9 @@ class DailyRule:
 class DailyRuleComparison:
     current: DailyRule
     legacy: DailyRule
+    # Old scores have no pack/version marker, so all possible old rules belong
+    # to the unverified board even when only one fixture can represent it.
+    legacy_challenges: frozenset[str]
     isolated: bool
 
 
@@ -104,7 +107,14 @@ def daily_rules(date: str) -> DailyRuleComparison:
         raise ValueError('Invalid Daily Contract date')
     current = _rule_for_date(date, current=True)
     legacy = _rule_for_date(date, current=False)
-    # For downloaded months the old build can also lack its manifest/pack and
-    # play a no-window normal contract. Its untagged results are unverifiable.
-    isolated = current.challenge != legacy.challenge or bool(current.challenge and date[:7] != DECEMBER)
-    return DailyRuleComparison(current, legacy, isolated)
+    possible = {legacy.challenge}
+    if date[:7] != DECEMBER and (legacy.day_num is not None or current.day_num is not None):
+        # No downloaded manifest: the old client plays a normal no-window run.
+        possible.add('')
+        # A manifest with a missing or empty pack is different: #135 inherited
+        # December's defaults, making days 6, 13 and 20 fast-boss battles. Use
+        # both indexes in case an old cached manifest knew a newer month.
+        if any(day in (6, 13, 20) for day in (legacy.day_num, current.day_num)):
+            possible.add('fast_boss')
+    isolated = any(challenge != current.challenge for challenge in possible)
+    return DailyRuleComparison(current, legacy, frozenset(possible), isolated)

@@ -2243,10 +2243,9 @@ def _submission_daily_rules(date: str, challenge: Any) -> str | None:
     comparison = raid_daily_rules.daily_rules(date)
     if challenge == comparison.current.challenge:
         return 'current'
-    if comparison.isolated and (challenge == comparison.legacy.challenge
-                                or (not challenge and date[:7] != raid_daily_rules.DECEMBER)):
-        # An old client without a downloaded month plays a no-window contract.
-        # Its score belongs to the unverifiable legacy board, never the new one.
+    if comparison.isolated and challenge in comparison.legacy_challenges:
+        # Missing manifests and missing packs yield different legacy rules; both
+        # belong to the unverifiable legacy board, never the current one.
         return 'legacy'
     return None
 

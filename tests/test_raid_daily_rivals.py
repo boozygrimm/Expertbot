@@ -206,14 +206,38 @@ class DailySimulationTests(TestCase):
                     self.assertEqual((rules.current.day_num, rules.current.challenge),
                                      (client['dayNum'], client['starChallenge']))
                     self.assertEqual(raid_api._submission_daily_rules(date, rules.current.challenge), 'current')
-                    if rules.current.challenge != rules.legacy.challenge:
-                        self.assertTrue(rules.isolated)
-                        self.assertEqual(raid_api._submission_daily_rules(date, rules.legacy.challenge), 'legacy')
-        # An old client with no downloaded January pack plays a normal contract
-        # even on a day which its complete pack would have made a star day.
+                    for old_challenge in rules.legacy_challenges:
+                        if old_challenge != rules.current.challenge:
+                            self.assertTrue(rules.isolated)
+                            self.assertEqual(raid_api._submission_daily_rules(date, old_challenge), 'legacy')
+        # An old client with no downloaded January manifest plays a normal
+        # contract even when its complete pack would have made it a star day.
         self.assertTrue(daily.daily_rules('2027-01-23').isolated)
         self.assertEqual(raid_api._submission_daily_rules('2027-01-23', ''), 'legacy')
         self.assertEqual(raid_api._submission_daily_rules('2027-01-23', 'fast_boss'), 'current')
+
+    def test_legacy_partial_manifests_never_share_different_boss_rules(self):
+        # Golden #135 results: when the January/February manifest is cached but
+        # the pack is missing, the shipped game uses December's 6/13/20 fallback.
+        # The current game plays an ordinary battle on the latter two dates.
+        for month in ('2027-01', '2027-02'):
+            for day in (13, 20):
+                date = f'{month}-{day:02d}'
+                with self.subTest(date=date):
+                    rules = daily.daily_rules(date)
+                    self.assertEqual(rules.current.challenge, '')
+                    self.assertEqual(rules.legacy.challenge, '')  # fully loaded old pack
+                    self.assertEqual(rules.legacy_challenges, frozenset({'', 'fast_boss'}))
+                    self.assertTrue(rules.isolated)
+                    self.assertEqual(raid_api._submission_daily_rules(date, 'fast_boss'), 'legacy')
+                    self.assertEqual(raid_api._submission_daily_rules(date, ''), 'current')
+        # A previously cached newer-month index can expose the same old-client
+        # fallback; do not assume that frozen public manifests erased caches.
+        self.assertTrue(daily.daily_rules('2027-03-13').isolated)
+        self.assertEqual(raid_api._submission_daily_rules('2027-03-13', 'fast_boss'), 'legacy')
+        for date in ('2026-12-06', '2026-12-10', '2027-01-14', '2027-03-10', '2027-03-26'):
+            with self.subTest(date=date):
+                self.assertFalse(daily.daily_rules(date).isolated)
 
     def test_legacy_rival_games_match_the_previous_shipped_engine(self):
         # Pinned against #135's standalone HTML and its original winter packs,
@@ -475,6 +499,22 @@ class DailyScheduleTests(IsolatedAsyncioTestCase):
         self.assertEqual(await self.db.db['raid_daily_runs_v2'].count_documents({'daily_date': date}), len(current['rows']))
         self.assertFalse(stored['contract']['star'], 'already materialized rules stay historical')
 
+    async def test_scheduler_generates_a_separate_board_for_a_partial_legacy_pack(self):
+        date = '2027-01-13'
+        day = daily._parse_day(date)
+        self.assertEqual(daily.daily_rules(date).legacy.challenge, daily.daily_rules(date).current.challenge)
+        with patch.object(daily, '_generate_fixture', side_effect=example_fixture) as generate:
+            await daily._ensure_day(self.db, day, (day + 1) * DAY_MS - 1)
+        self.assertEqual(generate.call_count, 2)
+        self.assertEqual(generate.call_args_list[0].kwargs, {'legacy': True})
+        schedule = self.db.db['raid_daily_schedule']
+        old = await schedule.find_one({'_id': f'v1:{date}'})
+        current = await schedule.find_one({'_id': f'v2:{date}'})
+        self.assertIsNotNone(old)
+        self.assertIsNotNone(current)
+        self.assertEqual(await self.db.raid_daily_runs.count_documents({'daily_date': date}), len(old['rows']))
+        self.assertEqual(await self.db.db['raid_daily_runs_v2'].count_documents({'daily_date': date}), len(current['rows']))
+
     async def test_failed_generation_retries_without_hiding_human_results(self):
         date = daily._day_string(DAY)
         await self.db.raid_daily_runs.insert_one({
@@ -652,6 +692,45 @@ class DailyHttpTests(AioHTTPTestCase):
             await raid_api.reset_user_profile(self.db, target)
             self.assertEqual(await self.db.raid_daily_runs.count_documents({'tg_id': 55501}), 0)
             self.assertEqual(await self.db.db['raid_daily_runs_v2'].count_documents({'tg_id': 55501}), 0)
+
+    async def test_partial_old_pack_and_resumed_battle_never_enter_the_new_normal_board(self):
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2027, 1, 13, 12, tzinfo=tz)
+
+        with patch.object(raid_api, 'datetime', FrozenDatetime):
+            old_user = await (await self.client.post('/api/raid/guest/register', json={'device_label': 'Old'})).json()
+            new_user = await (await self.client.post('/api/raid/guest/register', json={'device_label': 'New'})).json()
+            old_headers = {'Authorization': f"Bearer {old_user['token']}"}
+            new_headers = {'Authorization': f"Bearer {new_user['token']}"}
+            old_id, new_id = old_user['user']['tg_id'], new_user['user']['tg_id']
+            payload = {'daily_date': '2027-01-13', 'class_id': 'mage', 'score': 1000,
+                       'turn': 30, 'kills': 20, 'won': False}
+
+            # An old client with only the manifest runs fast_boss but cannot
+            # declare it. Its untagged result stays on the legacy endpoint.
+            old = await self.client.post('/api/raid/daily/submit', headers=old_headers, json=payload)
+            self.assertEqual(old.status, 200)
+            current = await self.client.post('/api/raid/daily/v2/submit', headers=new_headers,
+                                             json={**payload, 'score': 500, 'daily_challenge': ''})
+            self.assertEqual(current.status, 200)
+            self.assertEqual((await current.json())['ruleset'], 'current')
+            # The same legacy fight resumed after upgrading reports its frozen
+            # fast-boss rule and is routed back to the legacy board.
+            resumed = await self.client.post('/api/raid/daily/v2/submit', headers=new_headers,
+                                             json={**payload, 'score': 800, 'daily_challenge': 'fast_boss'})
+            self.assertEqual(resumed.status, 200)
+            self.assertEqual((await resumed.json())['ruleset'], 'legacy')
+            bad = await self.client.post('/api/raid/daily/v2/submit', headers=new_headers,
+                                         json={**payload, 'daily_challenge': 'double_boss'})
+            self.assertEqual(bad.status, 409)
+            old_board = await (await self.client.get('/api/raid/daily/leaderboard?date=2027-01-13')).json()
+            new_board = await (await self.client.get('/api/raid/daily/v2/leaderboard?date=2027-01-13')).json()
+            self.assertEqual([(row['tg_id'], row['score']) for row in old_board['entries']],
+                             [(old_id, 1000), (new_id, 800)])
+            self.assertEqual([(row['tg_id'], row['score']) for row in new_board['entries']], [(new_id, 500)])
+            self.assertEqual(new_board['ruleset'], 'current')
 
     async def test_guest_submits_best_and_sees_mixed_daily_results_over_http(self):
         date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
