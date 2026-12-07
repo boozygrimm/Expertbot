@@ -1614,7 +1614,7 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
 #board .cell.selected .raid-orb:not(.frozen) .orb-material::after,
 #board .cell.selected .raid-orb:not(.frozen) .orb-fog-wisp { animation-play-state: running; }
 
-#board .skull-badge { bottom: 8%; width: 83%; padding: 1px 0; border: 0; border-radius: 9px; text-align: center; background: #071722de; color: #fff3d6; font-size: calc(var(--badge-font,19cqw) * .8); font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: -.025em; line-height: 1.15; z-index: 8; text-shadow: 0 1px 2px #000; }
+#board .skull-badge { bottom: 8%; width: 83%; padding: 1px 0; border: 0; border-radius: 9px; text-align: center; background: transparent; color: #fff3d6; font-size: calc(var(--badge-font,19cqw) * .64); font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: -.025em; line-height: 1.15; z-index: 8; text-shadow: 0 1px 2px #000; }
 .orb-countdown, .orb-charge { position: absolute; z-index: 8; display: grid; place-items: center; left: 38%; top: 3%; width: 24%; height: 24%; border-radius: 50%; background: #081c29e8; border: 1px solid #e8cea0a8; color: #fff2ca; font: 700 19cqw/1 system-ui,sans-serif; font-variant-numeric: tabular-nums; }
 .orb-charge { top: auto; bottom: 7%; }
 .raid-orb.special { border: 2px solid #efce8d; box-shadow: inset 0 0 0 1px #614726,0 0 7px #e8ba5450; }
@@ -7520,7 +7520,7 @@ html[data-raid-perf="lite"] .raid-orb {
 }
 html.android-app #board .skull-badge,
 html[data-raid-perf="lite"] #board .skull-badge {
-  font-size: calc(clamp(7.2px, 2.16vw, 10px) * var(--badge-scale, 1));
+  font-size: calc(clamp(5.76px, 1.728vw, 8px) * var(--badge-scale, 1));
 }
 html.android-app .orb-countdown,
 html[data-raid-perf="lite"] .orb-countdown,
