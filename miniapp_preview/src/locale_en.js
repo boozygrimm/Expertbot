@@ -804,6 +804,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    131: "<b>Enemy numbers are smaller.</b> Attack, armor and HP on the board now take up less space. Combat rules are unchanged.",
     130: "<b>The previous stat visuals are back.</b> We rolled back the last change to enemy numbers, level-up icons and related touch handling. Combat rules and saves are unchanged.",
     129: "<b>Enemies are no longer hiding behind their numbers!</b> Attack, armor and HP now sit below the portrait, with long values wrapping onto more lines. Level-up attributes have their own medallions; the combat rules haven't changed. These changes were rolled back in release #130.",
     128: "<b>The update history passed its inspection!</b> Small improvements are grouped by theme and retold with a smile. Important changes stay separate, details can be expanded, and unread releases won't be lost.",

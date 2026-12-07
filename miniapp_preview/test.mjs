@@ -5627,12 +5627,13 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="130"[^]*?Вернули прежний вид характеристик/i);
-  assert.match(current, /отменили последнее изменение цифр у врагов, значков повышения уровня и связанных касаний/i);
-  assert.match(current, /правила боя и сохранения не менялись/i);
+  assert.match(current, /data-release="131"[^]*?Цифры врагов стали меньше/i);
+  assert.match(current, /атака, броня и здоровье на поле теперь написаны компактнее/i);
+  assert.match(current, /правила боя не менялись/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[131], /enemy numbers are smaller/i);
   assert.match(LOCALE_EN.UPDATES[130], /rolled back the last change to enemy numbers, level-up icons and related touch handling/i);
   assert.match(LOCALE_EN.UPDATES[129], /attack, armor and HP now sit below the portrait/i);
   assert.match(LOCALE_EN.UPDATES[129], /these changes were rolled back in release #130/i);
@@ -5659,7 +5660,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="130"/);
+  assert.doesNotMatch(archive, /data-release="131"/);
+  assert.match(archive, /data-release="130"[^]*?Вернули прежний вид характеристик/i);
   assert.match(archive, /data-release="129"[^]*?Враги больше не прячутся за цифрами[^]*?эти изменения отменены в выпуске #130/i);
   assert.match(archive, /data-release="128"[^]*?История обновлений прошла техосмотр/i);
   assert.match(archive, /мелкие доработки собрали по темам и пересказали с улыбкой/i);
@@ -6855,7 +6857,8 @@ test('budget mobile GPU lite perf profile (Honor X7b / Adreno 610 & mobile WebVi
   assert.match(css, /html\.mobile-webview \.cell\.lethal\s*\{[^}]*animation-name:\s*lethalPulseMobile;/, 'mobile WebView replaces per-frame drop-shadow lethalPulse with opacity-only keyframes');
   assert.match(css, /html\.mobile-webview \.hud-xp-crystal svg\s*\{[^}]*animation:\s*none\s*!important;/, 'mobile WebView disables continuous double drop-shadow XP crystal animation');
   assert.match(css, /html\.android-app \.raid-orb,\s*html\[data-raid-perf="lite"\] \.raid-orb\s*\{[^}]*container-type:\s*normal;/, 'Android APK & lite perf disable container-type: inline-size on orbs');
-  assert.match(css, /html\.android-app #board \.skull-badge,\s*html\[data-raid-perf="lite"\] #board \.skull-badge\s*\{[^}]*font-size:\s*calc\(clamp\(9px, 2\.7vw, 12\.5px\) \* var\(--badge-scale, 1\)\);/, 'Android APK & lite perf never resolve cqw --badge-font against viewport width');
+  assert.match(css, /#board \.skull-badge\s*\{[^}]*font-size:\s*calc\(var\(--badge-font,19cqw\) \* \.8\);/, 'normal mode scales only the enemy numbers to 80%');
+  assert.match(css, /html\.android-app #board \.skull-badge,\s*html\[data-raid-perf="lite"\] #board \.skull-badge\s*\{[^}]*font-size:\s*calc\(clamp\(7\.2px, 2\.16vw, 10px\) \* var\(--badge-scale, 1\)\);/, 'Android APK & lite use the equivalent 80% viewport scale, never cqw against the viewport');
   assert.match(js, /badge\.style\.setProperty\('--badge-scale',/, 'skull badge publishes unitless --badge-scale for container-type: normal mode');
   assert.match(js, /function animateOrbRaf\(/, 'board_combat provides rAF orb animator fallback');
   assert.match(js, /return WAAPI_UNRELIABLE \|\| isAndroidApp\(\) \|\| \(RAID_LOW_END && isMobileWebView\(\)\);/, 'Android APK & low-end mobile WebView use reliable rAF orb animator');
