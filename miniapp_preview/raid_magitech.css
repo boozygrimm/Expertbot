@@ -1634,12 +1634,11 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
   border: 1px solid #b6b588a6; border-radius: 4px; background: #071b1cf2;
   color: #fff3d6; font: 700 calc(20cqw * var(--badge-scale, 1))/1 ui-monospace, monospace;
   font-variant-numeric: tabular-nums; letter-spacing: 0; z-index: 8; text-shadow: 0 1px 1px #000;
-  pointer-events: none;
+  white-space: pre; text-align: center; pointer-events: none;
 }
 #board .raid-orb:is([data-stats-lines="2"], [data-stats-lines="3"]) .skull-badge { height: 43%; }
 #board .skull-badge.special { border-color: #e2c57aaa; }
 #board .skull-badge.boss { color: #ffe4d8; border-color: #f6a587ba; }
-.skull-stat-line { display: block; white-space: nowrap; line-height: 1; }
 .orb-countdown, .orb-charge { position: absolute; z-index: 8; display: grid; place-items: center; left: 38%; top: 3%; width: 24%; height: 24%; border-radius: 50%; background: #081c29e8; border: 1px solid #e8cea0a8; color: #fff2ca; font: 700 19cqw/1 system-ui,sans-serif; font-variant-numeric: tabular-nums; }
 #board .raid-orb[data-type="skull"]:not(.phylactery) .orb-countdown {
   left: auto; right: 0; top: 2%; font: 700 calc(16cqw * var(--timer-scale, 1))/1 ui-monospace, monospace;

@@ -2135,6 +2135,8 @@ function showOrbFixture(b, fill) {
   assert.equal(b.raid.saveRun(), true); assert.equal(b.raid.resumeSavedRun(), true);
 }
 const orbAt = (b, slot) => b.dom.window.document.querySelector(`.cell[data-idx="${slot}"] > .raid-orb`);
+const orbStatLines = badge => badge.textContent.split('\n');
+const orbStats = badge => orbStatLines(badge).join('');
 const orbGameplay = b => JSON.stringify([b.raid.state.board, b.raid.state.hero, b.raid.state.rngSeeds, b.raid.state.arrivals, b.raid.state.rewardMenus, b.raid.state.menuCandidates, b.raid.state.turn, b.raid.state.chainCount]);
 
 // No text labels are burnt into tiles. Accessible names/details are retained.
@@ -2172,9 +2174,9 @@ test('magitech enemy stat rails keep exact values, adapt in place, and leave the
     showOrbFixture(b, i => i < 4 ? { type: 'skull', skull: [ordinary, special, boss, phylactery][i] } : { type: 'sword' });
     for (const [i, value, lineCount] of [[0, '0·2·9', 1], [1, '123·456·789', 2], [2, '1000000000000·1000000000000·1000000000000', 3]]) {
       const orb = orbAt(b, i), badge = orb.querySelector('.skull-badge');
-      assert.equal(badge.textContent, value); assert.equal(badge.getAttribute('aria-hidden'), 'true');
-      const lines = [...badge.querySelectorAll('.skull-stat-line')].filter(line => !line.hidden);
-      assert.equal(lines.length, lineCount); assert.equal(lines.map(line => line.textContent).join(''), value);
+      assert.equal(orbStats(badge), value); assert.equal(badge.getAttribute('aria-hidden'), 'true');
+      const lines = orbStatLines(badge);
+      assert.equal(lines.length, lineCount); assert.equal(lines.join(''), value);
       assert.equal(orb.dataset.statsLines, String(lineCount));
       assert.ok(Number(badge.style.getPropertyValue('--badge-scale')) > 0);
       assert.match(d.querySelector(`.cell[data-idx="${i}"]`).getAttribute('aria-label'), /атака .*защита .*HP/);
@@ -2192,7 +2194,7 @@ test('magitech enemy stat rails keep exact values, adapt in place, and leave the
     assert.equal(orbGameplay(b), gameplay, 'rendering changing stats does not change gameplay');
     assert.equal(orbAt(b, 1), orb); assert.equal(orb.querySelector('img'), image); assert.equal(orb.querySelector('.skull-badge'), badge);
     assert.equal(badge.textContent, '1·0·7'); assert.equal(orb.dataset.statsLines, '1');
-    assert.equal(orb.querySelectorAll('.skull-stat-line:not([hidden])').length, 1);
+    assert.equal(orbStatLines(badge).length, 1);
     assert.equal(orb.querySelector('.orb-countdown').hidden, true); assert.equal(orb.dataset.hasTimer, '0');
     for (const [stats, count] of [
       [{ atk: 123, def: 456, hp: 789 }, 2],
@@ -2200,9 +2202,9 @@ test('magitech enemy stat rails keep exact values, adapt in place, and leave the
       [{ atk: 1, def: 0, hp: 7 }, 1],
     ]) {
       Object.assign(r.state.board[1].skull, stats); r.renderBoard();
-      const lines = [...badge.querySelectorAll('.skull-stat-line')].filter(line => !line.hidden);
+      const lines = orbStatLines(badge);
       assert.equal(orbAt(b, 1), orb); assert.equal(lines.length, count); assert.equal(orb.dataset.statsLines, String(count));
-      assert.equal(lines.map(line => line.textContent).join(''), `${stats.atk}·${stats.def}·${stats.hp}`);
+      assert.equal(lines.join(''), `${stats.atk}·${stats.def}·${stats.hp}`);
     }
     r.setLanguage('en');
     assert.equal(badge.textContent, '1·0·7');
@@ -2211,26 +2213,93 @@ test('magitech enemy stat rails keep exact values, adapt in place, and leave the
   } finally { b.dom.window.close(); }
 });
 
-test('magitech enemy stat updates avoid rewriting unchanged rail lines and layout attributes', async () => {
+test('magitech enemy stat updates avoid replacing nodes or rewriting unchanged layout', async () => {
+  const b = await orbFixture();
+  try {
+    const r = b.raid, w = b.dom.window;
+    const skull = Object.assign(r.makeSkull(false, true, 3), { atk: 123, def: 456, hp: 789, maxHp: 789, countdown: 5 });
+    showOrbFixture(b, i => i === 0 ? { type: 'skull', skull } : { type: 'sword' });
+    const orb = orbAt(b, 0), badge = orb.querySelector('.skull-badge'), textNode = badge.firstChild;
+    const observer = new w.MutationObserver(() => {});
+    observer.observe(badge, { subtree: true, childList: true, characterData: true, attributes: true });
+    observer.observe(orb, { attributes: true, attributeFilter: ['data-stats-lines'] });
+
+    r.state.board[0].skull.hp = 788; r.renderBoard();
+    const changes = observer.takeRecords();
+    assert.deepEqual(orbStatLines(badge), ['123·', '456·788']);
+    assert.equal(badge.firstChild, textNode, 'the existing text node is updated in place');
+    assert.equal(changes.filter(change => change.type === 'characterData').length, 1);
+    assert.equal(changes.some(change => change.type === 'childList'), false, 'no text nodes are replaced');
+    assert.equal(changes.some(change => change.type === 'attributes'), false, 'unchanged line count and scale are not rewritten');
+    r.renderBoard();
+    assert.deepEqual(observer.takeRecords(), [], 'unchanged stats do not cause writes');
+    observer.disconnect();
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech enemy stats use one reusable text node through stat changes and wrapping', async () => {
   const b = await orbFixture();
   try {
     const r = b.raid, w = b.dom.window;
     const skull = Object.assign(r.makeSkull(false, true, 3), { atk: 123, def: 456, hp: 789, maxHp: 789, countdown: 5 });
     showOrbFixture(b, i => i === 0 ? { type: 'skull', skull } : { type: 'sword' });
     const orb = orbAt(b, 0), badge = orb.querySelector('.skull-badge');
-    const lines = [...badge.querySelectorAll('.skull-stat-line')];
-    const firstText = lines[0].firstChild;
+    assert.equal(badge.childNodes.length, 1, 'one text node instead of extra per-line elements');
+    const textNode = badge.firstChild;
+    assert.equal(textNode.nodeType, w.Node.TEXT_NODE);
+    const raw = () => orbStats(badge);
+    assert.equal(raw(), '123·456·789');
     const observer = new w.MutationObserver(() => {});
-    observer.observe(orb, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-stats-lines', 'hidden', 'style'] });
+    observer.observe(badge, { childList: true, characterData: true, subtree: true, attributes: true });
+    for (const stats of [{ atk: 123, def: 456, hp: 788 }, { atk: 1e12, def: 1e12, hp: 1e12 }, { atk: 1, def: 0, hp: 7 }]) {
+      Object.assign(r.state.board[0].skull, stats); r.renderBoard();
+      assert.equal(orbAt(b, 0), orb); assert.equal(badge.firstChild, textNode);
+      assert.equal(badge.childNodes.length, 1); assert.equal(raw(), `${stats.atk}·${stats.def}·${stats.hp}`);
+    }
+    assert.equal(observer.takeRecords().some(change => change.type === 'childList'), false, 'stat changes do not replace DOM nodes');
+    observer.disconnect();
 
-    r.state.board[0].skull.hp = 788; r.renderBoard();
-    const changes = observer.takeRecords(); observer.disconnect();
-    assert.equal(badge.textContent, '123·456·788');
-    assert.equal(lines[0].firstChild, firstText, 'the unchanged attack line is not replaced');
-    assert.equal(lines[1].textContent, '456·788');
-    assert.equal(changes.some(change => change.type === 'attributes' && change.attributeName === 'data-stats-lines'), false, 'unchanged line count does not invalidate layout');
-    assert.equal(changes.some(change => change.type === 'attributes' && change.target === badge && change.attributeName === 'style'), false, 'unchanged font scale is not rewritten');
-    assert.equal(changes.some(change => change.type === 'attributes' && change.attributeName === 'hidden' && lines.includes(change.target)), false, 'line visibility is not rewritten');
+    // The orb can be rebuilt as a Lich phylactery and then as an enemy again
+    // while retaining its identity; the cached text must not hide its stats.
+    r.state.board[0].skull.phylactery = true; r.renderBoard();
+    assert.equal(orbAt(b, 0), orb); assert.equal(orb.querySelector('.skull-badge'), null);
+    r.state.board[0].skull.phylactery = false; r.renderBoard();
+    const restored = orb.querySelector('.skull-badge');
+    assert.equal(orbAt(b, 0), orb); assert.ok(restored); assert.equal(orbStats(restored), '1·0·7');
+    assert.equal(restored.childNodes.length, 1); assert.equal(orb.querySelector('.orb-countdown').textContent, '5');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech chain highlighting avoids redundant class writes and clears protected Rune cells', async () => {
+  const b = await orbFixture();
+  try {
+    const r = b.raid, w = b.dom.window, d = w.document;
+    showOrbFixture(b, () => ({ type: 'sword' }));
+    w.__orbTest.finish();
+    const board = d.querySelector('#board'), cell = i => board.querySelector(`.cell[data-idx="${i}"]`);
+    const observer = new w.MutationObserver(() => {});
+    observer.observe(board, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    const changedCells = () => observer.takeRecords().filter(change => change.target.classList.contains('cell')).map(change => Number(change.target.dataset.idx));
+    for (const idx of [0, 1, 2, 3]) {
+      r.tryExtendChain(idx, { dragging: true });
+      assert.deepEqual(changedCells(), [idx], 'only the newly selected cell changes');
+    }
+    r.tryExtendChain(1, { dragging: true });
+    assert.deepEqual(changedCells(), [2, 3], 'backtracking changes only the removed cells');
+    observer.disconnect();
+
+    r.clearChain();
+    r.state.runeActive = 1;
+    const special = r.makeSkull(false, true, 3);
+    showOrbFixture(b, i => i === 14 ? { type: 'skull', skull: special } : { type: 'sword' });
+    for (const idx of [7, 8, 9, 15, 21, 20, 19, 13]) r.tryExtendChain(idx, { dragging: true });
+    assert.equal(cell(14).classList.contains('rune-inside'), true);
+    assert.equal(cell(14).classList.contains('rune-protected'), true, 'a special enemy inside Rune is protected');
+    r.clearChain();
+    assert.equal(cell(14).classList.contains('rune-inside'), false);
+    assert.equal(cell(14).classList.contains('rune-protected'), false, 'clearing the Rune removes protection highlight');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
@@ -2254,7 +2323,7 @@ test('magitech enemy input: ordinary taps never open a modal; special details an
       raidPointer(w, w, 'pointerup', 1, { clientX: 30, clientY: 30, pointerType });
     };
     const close = () => { d.querySelector('#modal-body > .btn').click(); assert.equal(r.state.pendingModal, null); };
-    assert.equal(orbAt(b, 0).querySelector('.skull-badge').textContent, '1000000000000·987654321·123456789');
+    assert.equal(orbStats(orbAt(b, 0).querySelector('.skull-badge')), '1000000000000·987654321·123456789');
     for (const pointerType of ['touch', 'mouse']) for (let i = 0; i < 3; i++) {
       tap(0, pointerType);
       assert.equal(r.state.pendingModal, null, 'even repeated taps on a regular enemy must not interrupt play');
@@ -2311,7 +2380,7 @@ test('magitech enemy stat rails travel with the same orb during a fall and never
     await until(() => r.state.hero.gold === 6);
     assert.equal(orbAt(b, 12), orb, 'enemy falls by two cells without replacing its animation node');
     assert.equal(orb.querySelector('.skull-badge'), badge); assert.equal(orb.querySelector('.skull-art'), image);
-    assert.equal(badge.textContent, '123·456·789'); assert.equal(orb.querySelector('.orb-countdown').textContent, '5');
+    assert.equal(orbStats(badge), '123·456·789'); assert.equal(orb.querySelector('.orb-countdown').textContent, '5');
     assert.equal(orb.dataset.motion, 'fall');
     const animation = w.__orbTest.created.find(a => a.target === orb);
     assert.match(animation.frames[0].transform, /^translate3d\(0,/);

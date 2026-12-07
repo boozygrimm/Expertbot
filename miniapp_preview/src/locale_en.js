@@ -804,6 +804,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    130: "<b>Less busywork for the board!</b> We lightened chain highlighting and enemy stat labels. The numbers, timers, animations and combat rules stay the same.",
     129: "<b>Enemies are no longer hiding behind their numbers!</b> Attack, armor and HP now sit below the portrait, with long values wrapping onto more lines. Level-up attributes have their own medallions; the combat rules haven't changed.",
     128: "<b>The update history passed its inspection!</b> Small improvements are grouped by theme and retold with a smile. Important changes stay separate, details can be expanded, and unread releases won't be lost.",
     127: "<b>Champion gold shines warmer!</b> The first-place reward arch has richer gold and three little glints on its edges. The mech is not squeezed, and health and name stay clear. The glints stay still in power-saving mode and with reduced motion; silver, bronze and challenge rules are unchanged.",
