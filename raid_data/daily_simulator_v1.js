@@ -186,12 +186,21 @@ function simPlay(browser, random, tiredAt) {
   if (!raid.state.over) throw new Error('Run did not finish');
 }
 
-function simulateDaily(date, salt, packCache) {
+function simulateDaily(date, salt, packCache, legacyRule = null) {
   simEpoch = RealDate.parse(`${date}T12:00:00Z`);
   const raid = simBrowser.raid;
-  simStorage.set('raid:adventPack:v2', JSON.stringify(packCache));
+  simStorage.set('raid:adventPack:v3', JSON.stringify(packCache));
   raid._loadCachedAdventPacks();
   const contract = raid.getDailyContract(date);
+  // Old clients receive their original contract on isolated days. The engine,
+  // seed, mech and choices are unchanged; only the old snapshot is played.
+  if (legacyRule) {
+    contract.dayNum = legacyRule.day_num;
+    contract.starChallenge = legacyRule.challenge;
+    contract.star = Boolean(legacyRule.challenge);
+    contract.targetTurn = contract.star ? 30 : 50;
+    contract.goldTurn = contract.star ? 50 : 100;
+  }
   const month = raid.getAdventMonthFor(date);
   const day = contract.dayNum && raid.getAdventDayConfig(contract.dayNum, month);
   const random = simRandom(contract.seed ^ Math.imul(salt + 1, 0x9e3779b9));

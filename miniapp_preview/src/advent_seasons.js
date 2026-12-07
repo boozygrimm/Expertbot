@@ -66,6 +66,15 @@ export function sanitizeAdventSouvenirs(raw, unlocked) {
   return out;
 }
 
+// A local downgrade-safe copy may outlive an old client dropping the item from
+// its inventory. Validate the date, cycle and known Advent ID now; ownership is
+// checked again when the choice is restored to an actual profile.
+export function sanitizeAdventSouvenirBackup(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const ids = Object.values(raw).slice(0, MAX_SOUVENIRS).map(rec => rec?.id);
+  return sanitizeAdventSouvenirs(raw, ids);
+}
+
 // Disconnected devices may each choose once. Earliest choice wins, then the ID
 // breaks an exact timestamp tie, so all devices and the server converge.
 export function mergeAdventSouvenirs(left, right) {
@@ -76,6 +85,15 @@ export function mergeAdventSouvenirs(left, right) {
         || (candidate.chosenAt === existing.chosenAt && candidate.id < existing.id)) out[cycle] = candidate;
   }
   return out;
+}
+
+// Preserve a dormant backup while its item is being recovered, but never let
+// an unowned candidate displace an actually owned choice for the same cycle.
+export function mergeAdventSouvenirBackups(left, right, unlocked) {
+  const a = sanitizeAdventSouvenirBackup(left), b = sanitizeAdventSouvenirBackup(right);
+  const fallback = mergeAdventSouvenirs(a, b);
+  const owned = mergeAdventSouvenirs(sanitizeAdventSouvenirs(a, unlocked), sanitizeAdventSouvenirs(b, unlocked));
+  return { ...fallback, ...owned };
 }
 
 export function isAdventCosmeticAvailable(id, souvenirs = {}, now = new Date()) {

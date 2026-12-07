@@ -8,7 +8,9 @@ import { finishOrbAnimations, orbReducedMotion, syncPerfRecoveryWithMotion } fro
 import { FLOAT_EFFECTS, FLOAT_FRAME, renderFloatEffects, repair, set_FLOAT_FRAME } from './skills_flow.js';
 import { pickerOpen, showClassPicker } from './modals_garage.js';
 import { maybeShowUpdateNotice, positionGameSettings } from './init_onboarding.js';
-import { mergeAdventSouvenirs, sanitizeAdventSouvenirs } from './advent_seasons.js';
+import { mergeAdventSouvenirBackups, mergeAdventSouvenirs, sanitizeAdventSouvenirs } from './advent_seasons.js';
+import REWARD_FIXES from '../content/advent/reward_fixes.json';
+import CLAIMED_REWARD_RECOVERY from '../content/advent/claimed_reward_recovery.json';
 // A local namespace, NOT authentication. The public Pages client never
 // validates an admission or sends initData to a server. Unknown Telegram
 // identities must not silently read/write the old shared browser profile.
@@ -104,6 +106,9 @@ export function connectLocalProfile() {
     readRunSlot(); readRunHistory();
     if (HISTORY_OPEN) renderRunHistory();
     else if (pickerOpen) showClassPicker();
+    // A late SDK identity is also a profile switch; rehydrate its local
+    // Advent repairs even if the initial cloud request is offline.
+    try { document.dispatchEvent(new CustomEvent('raid:profile-switched', { detail: { merged: false } })); } catch (e) {}
   }
   profileNotice(tx('Профиль Telegram {id} · облачная синхронизация подключена.', 'profileCloudConnected', { id: PROFILE_ID }));
   maybeShowUpdateNotice();
@@ -329,6 +334,32 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
   for (const key of ['raid:cosmetics:v1', 'raid:advent:v2', 'raid:advent:v1', 'raid:seasonal', 'raid:beer:v1']) {
     mergeJsonBlob(key);
   }
+  // A downgraded guest may have lost an unknown cosmetic in its main blob.
+  // Carry the validated choice backup into the target; the profile-switch
+  // repair restores it only after its earned item is present again.
+  try {
+    const key = 'raid:adventSouvenirsBackup:v1';
+    const readJson = (prefix, name) => {
+      try { return JSON.parse(readRaw(prefix, name) || '{}'); }
+      catch (e) { return {}; }
+    };
+    const cosmetics = readJson(targetPrefix, 'raid:cosmetics:v1');
+    const owned = new Set(Array.isArray(cosmetics?.unlocked) ? cosmetics.unlocked : []);
+    let advent = {};
+    try { advent = JSON.parse(readAdventV2(targetPrefix) || '{}'); } catch (e) {}
+    for (const [month, days] of Object.entries(CLAIMED_REWARD_RECOVERY)) {
+      for (const [day, ids] of Object.entries(days)) {
+        if (advent.events?.[month]?.days?.[day]?.claimed) for (const id of ids) owned.add(id);
+      }
+    }
+    for (const [month, days] of Object.entries(REWARD_FIXES)) {
+      for (const [day, fix] of Object.entries(days)) {
+        if (advent.events?.[month]?.days?.[day]?.claimed) owned.add(fix.id);
+      }
+    }
+    const merged = mergeAdventSouvenirBackups(readJson(targetPrefix, key), readJson(guestPrefix, key), [...owned]);
+    if (Object.keys(merged).length) writeRaw(targetPrefix, key, JSON.stringify(merged));
+  } catch (e) {}
   // Story lore: union the visited-region / read-chronicle / seen-capsule sets,
   // and adopt the "intro seen" flag when the target hasn't shown it yet.
   for (const key of ['raid:storyVisitedRegions', 'raid:storyReadChronicle', 'raid:storySeenCapsules']) {

@@ -1,0 +1,329 @@
+{
+  "id": "2027-05",
+  "schema": 1,
+  "month": "2027-05",
+  "season": "spring",
+  "label": "Цветение",
+  "from": "2027-05-01",
+  "to": "2027-05-31",
+  "days": 25,
+  "review": "2027-05-24",
+  "starDays": [
+    {
+      "day": 6,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 9,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 12,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 15,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 18,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 21,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    },
+    {
+      "day": 23,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 24,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 25,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    }
+  ],
+  "rewards": [
+    {
+      "day": 1,
+      "kind": "title",
+      "id": "title_first_bloom",
+      "icon": "🏷️"
+    },
+    {
+      "day": 2,
+      "kind": "ribbon",
+      "id": "ribbon_petal_breeze",
+      "icon": "✨"
+    },
+    {
+      "day": 3,
+      "kind": "lore",
+      "id": "lore_blooming_antenna",
+      "icon": "📻"
+    },
+    {
+      "day": 4,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 5,
+      "kind": "badge",
+      "id": "badge_first_blossom",
+      "icon": "🌸"
+    },
+    {
+      "day": 6,
+      "kind": "ribbon",
+      "id": "ribbon_blossom_surge",
+      "icon": "✨"
+    },
+    {
+      "day": 7,
+      "kind": "title",
+      "id": "title_petal_pilot",
+      "icon": "🏷️"
+    },
+    {
+      "day": 8,
+      "kind": "lore",
+      "id": "lore_blossom_relay",
+      "icon": "📻"
+    },
+    {
+      "day": 9,
+      "kind": "badge",
+      "id": "badge_twin_blossoms",
+      "icon": "🌺"
+    },
+    {
+      "day": 10,
+      "kind": "ribbon",
+      "id": "ribbon_amber_sun",
+      "icon": "✨"
+    },
+    {
+      "day": 11,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 12,
+      "kind": "title",
+      "id": "title_may_pathfinder",
+      "icon": "🏷️"
+    },
+    {
+      "day": 13,
+      "kind": "ribbon",
+      "id": "ribbon_pollen_glow",
+      "icon": "✨"
+    },
+    {
+      "day": 14,
+      "kind": "lore",
+      "id": "lore_garden_circuit",
+      "icon": "📻"
+    },
+    {
+      "day": 15,
+      "kind": "badge",
+      "id": "badge_bloom_flare",
+      "icon": "🌼"
+    },
+    {
+      "day": 16,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 17,
+      "kind": "title",
+      "id": "title_summer_herald",
+      "icon": "🏷️"
+    },
+    {
+      "day": 18,
+      "kind": "ribbon",
+      "id": "ribbon_rose_current",
+      "icon": "✨"
+    },
+    {
+      "day": 19,
+      "kind": "lore",
+      "id": "lore_summer_frequency",
+      "icon": "📻"
+    },
+    {
+      "day": 20,
+      "kind": "ribbon",
+      "id": "ribbon_evening_gold",
+      "icon": "✨"
+    },
+    {
+      "day": 21,
+      "kind": "title",
+      "id": "title_bloom_guardian",
+      "icon": "🏷️"
+    },
+    {
+      "day": 22,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 23,
+      "kind": "ribbon",
+      "id": "ribbon_last_spring_light",
+      "icon": "✨"
+    },
+    {
+      "day": 24,
+      "kind": "badge",
+      "id": "badge_bloom_crown",
+      "icon": "🌻"
+    },
+    {
+      "day": 25,
+      "kind": "legendary",
+      "id": "frame_may_bloom",
+      "icon": "🖼️"
+    }
+  ],
+  "strings": {
+    "ru": {
+      "modalTitle": "Майский Адвент — Цветение",
+      "kicker": "🌸 МАЙ · ЦВЕТЕНИЕ",
+      "label": "Цветение",
+      "rewards": {
+        "title_first_bloom": "Позывной «Первый цвет»",
+        "ribbon_petal_breeze": "Дуга «Лепестковый ветер»",
+        "lore_blooming_antenna": "Байка: Цветущая антенна",
+        "badge_first_blossom": "Значок Топа 🌸 Первый цветок",
+        "ribbon_blossom_surge": "Дуга «Цветочный разряд»",
+        "title_petal_pilot": "Позывной «Пилот лепестков»",
+        "lore_blossom_relay": "Байка: Цветочный ретранслятор",
+        "badge_twin_blossoms": "Значок Топа 🌺 Два цветка",
+        "ribbon_amber_sun": "Дуга «Янтарное солнце»",
+        "title_may_pathfinder": "Позывной «Майский проводник»",
+        "ribbon_pollen_glow": "Дуга «Золотая пыльца»",
+        "lore_garden_circuit": "Байка: Контур сада",
+        "badge_bloom_flare": "Значок Топа 🌼 Вспышка цветения",
+        "title_summer_herald": "Позывной «Вестник лета»",
+        "ribbon_rose_current": "Дуга «Розовый ток»",
+        "lore_summer_frequency": "Байка: Частота лета",
+        "ribbon_evening_gold": "Дуга «Вечернее золото»",
+        "title_bloom_guardian": "Позывной «Хранитель цветения»",
+        "ribbon_last_spring_light": "Дуга «Последний свет весны»",
+        "badge_bloom_crown": "Значок Топа 🌻 Корона цветения",
+        "frame_may_bloom": "Рамка «Цветение»"
+      },
+      "days": {
+        "1": "«У апрельского маяка раскрылся первый цветок. Ты заметил его раньше датчиков — за это и новый позывной.»",
+        "2": "«Ветер подхватил лепестки и пронёс их мимо ангара. Мы поймали их цвета в дугу, а сами лепестки отпустили дальше.»",
+        "3": "«У маяка выросли цветы, а старая антенна среди них снова поймала сигнал. Механик хотел срезать ветку, но связь стала лучше, и он передумал.»",
+        "4": "«Капсула стояла у антенны под навесом из листьев. Цветы не трогаем, капсулу забираем — порядок соблюдён.»",
+        "5": "«Первый цветок оказался достаточно ярким для транспондера. Держи значок: на Топе тоже может быть весна.»",
+        "6": "«★ Босс вышел раньше, чем распустился следующий бутон. Дуга сияет розовым и золотым — пусть разряд встречает гостя первым.»",
+        "7": "«Ты прошёл по дороге между цветами и не задел ни одного. Позывной пилота лепестков звучит нежно, но с мехом спорить никто не станет.»",
+        "8": "«Маяк передал сигнал через старую антенну дальше за мост. Кто-то на другой стороне ответил короткой вспышкой. Мы не знаем кто, но антенну теперь поливаем осторожнее.»",
+        "9": "«★★ Два босса загораживают сигнал от моста. Разберись с обоими и забирай пару цветов на значок Топа.»",
+        "10": "«Солнце прогрело бронзу на маяке до янтарного блеска. Такой свет мы и оставили в новой дуге.»",
+        "11": "«На другой стороне моста ждала капсула. На ней нарисовано солнце; больше никаких указаний, значит, можно открывать.»",
+        "12": "«★ Быстрый босс выскочил на дорогу первым. Проведи мех мимо цветущего маяка и забери позывной майского проводника.»",
+        "13": "«Солнечная пыльца сверкает над цветами, но в катушку мы её не сыпали. Только настроили дугу на такой же тёплый оттенок.»",
+        "14": "«Механик провёл питание к маяку в обход клумбы. Провода целы, цветы целы, а на схеме появилась новая пометка: «саду не мешать».»",
+        "15": "«★★ Двойной босс решил проверить садовый контур на прочность. Защити его и забери яркий значок для Топа.»",
+        "16": "«Капсулу оставили возле скамьи у моста. Кто-то прикрыл её от солнца старой картой — той самой, на которой мы рисовали новые берега.»",
+        "17": "«Дни стали длиннее, а на другом берегу отвечают всё чаще. Позывной для пилота, который первым замечает, что сезон меняется.»",
+        "18": "«★ Босс торопится к антенне. Дуга с розовыми и зелёными искрами уже готова; мех тоже.»",
+        "19": "«Сигнал с другого берега стал отчётливее. Мы записали его частоту на полях карты: дорога, начавшаяся с ручья, теперь ведёт дальше к лету.»",
+        "20": "«На закате цветы и медь становятся одного тёплого цвета. Дуга сохранила этот свет для поздних вылазок.»",
+        "21": "«★★★ Два босса придут раньше и попытаются перекрыть сигнал. Удержи дорогу и забери позывной хранителя цветения.»",
+        "22": "«Последнюю майскую капсулу оставили в ангаре с запиской «в дорогу». Дорога ещё впереди, а открывать можно уже сейчас.»",
+        "23": "«★ Быстрый босс встречает тебя на финальной прямой. Дуга хранит розовый свет цветения и золото длинного вечера.»",
+        "24": "«★★ Два босса встали у самого маяка. Верни сигналу дорогу и забери корону цветения для Топа.»",
+        "25": "«★★★ Финал мая: два босса, и оба приходят раньше. Рамка «Цветение» собрана из цветов, бронзы и тёплого света. Весенний сигнал теперь виден с обеих сторон моста.»"
+      }
+    },
+    "en": {
+      "modalTitle": "May Advent — Bloom",
+      "kicker": "🌸 MAY · BLOOM",
+      "label": "Bloom",
+      "rewards": {
+        "title_first_bloom": "Callsign \"First Bloom\"",
+        "ribbon_petal_breeze": "Ribbon \"Petal Breeze\"",
+        "lore_blooming_antenna": "Story: The Blooming Antenna",
+        "badge_first_blossom": "Leaderboard Badge 🌸 First Blossom",
+        "ribbon_blossom_surge": "Ribbon \"Blossom Surge\"",
+        "title_petal_pilot": "Callsign \"Petal Pilot\"",
+        "lore_blossom_relay": "Story: The Blossom Relay",
+        "badge_twin_blossoms": "Leaderboard Badge 🌺 Twin Blossoms",
+        "ribbon_amber_sun": "Ribbon \"Amber Sun\"",
+        "title_may_pathfinder": "Callsign \"May Pathfinder\"",
+        "ribbon_pollen_glow": "Ribbon \"Golden Pollen\"",
+        "lore_garden_circuit": "Story: The Garden Circuit",
+        "badge_bloom_flare": "Leaderboard Badge 🌼 Bloom Flare",
+        "title_summer_herald": "Callsign \"Herald of Summer\"",
+        "ribbon_rose_current": "Ribbon \"Rose Current\"",
+        "lore_summer_frequency": "Story: Summer Frequency",
+        "ribbon_evening_gold": "Ribbon \"Evening Gold\"",
+        "title_bloom_guardian": "Callsign \"Bloom Guardian\"",
+        "ribbon_last_spring_light": "Ribbon \"Last Spring Light\"",
+        "badge_bloom_crown": "Leaderboard Badge 🌻 Bloom Crown",
+        "frame_may_bloom": "Frame \"Bloom\""
+      },
+      "days": {
+        "1": "\"The first flower opened by the April beacon. You noticed it before the sensors did, and that deserves a new callsign.\"",
+        "2": "\"The wind carried petals past the hangar. We caught their colours in the arc and let the petals continue on their way.\"",
+        "3": "\"Flowers grew around the beacon, and the old antenna among them picked up a signal again. The mechanic meant to trim a branch, but reception improved, so he changed his mind.\"",
+        "4": "\"A capsule stood by the antenna under a canopy of leaves. Leave the flowers, take the capsule: procedure followed.\"",
+        "5": "\"The first blossom was bright enough for a transponder. Take the badge: spring belongs on the leaderboard too.\"",
+        "6": "\"★ The boss arrived before the next bud opened. The arc shines pink and gold; let its surge greet the visitor first.\"",
+        "7": "\"You took the road between the flowers without touching one. Petal Pilot sounds gentle, but nobody is arguing with your mech.\"",
+        "8": "\"The beacon sent its signal through the old antenna beyond the bridge. Someone on the other side answered with a brief flash. We do not know who, but we water the antenna more carefully now.\"",
+        "9": "\"★★ Two bosses are blocking the signal from the bridge. Deal with both and take a pair of blossoms for your leaderboard badge.\"",
+        "10": "\"The sun warmed the bronze on the beacon to an amber shine. That is the light we kept in your new arc.\"",
+        "11": "\"A capsule waited on the far side of the bridge. There is a sun painted on it and no further instructions, so it is yours to open.\"",
+        "12": "\"★ An early boss jumped onto the road first. Guide your mech past the blooming beacon and claim the May Pathfinder callsign.\"",
+        "13": "\"Golden pollen sparkles above the flowers, but we did not pour any into the coil. We only tuned the arc to the same warm colour.\"",
+        "14": "\"The mechanic routed power to the beacon around the flower bed. The wires are safe, the flowers are safe, and the diagram has a new note: “do not disturb the garden”.\"",
+        "15": "\"★★ A double boss has decided to test the garden circuit. Protect it and take a bright leaderboard badge.\"",
+        "16": "\"A capsule was left by the bench near the bridge. Someone shaded it with the old map — the one on which we drew the new banks.\"",
+        "17": "\"The days are longer and answers from the far bank come more often. A callsign for the pilot who first notices the season changing.\"",
+        "18": "\"★ The boss is hurrying toward the antenna. The arc is ready with rose and green sparks; so is the mech.\"",
+        "19": "\"The signal from the far bank has grown clearer. We wrote its frequency in the margin of the map: the road that began with a stream now leads on toward summer.\"",
+        "20": "\"At sunset, flowers and copper turn the same warm colour. The arc keeps that light for late expeditions.\"",
+        "21": "\"★★★ Two bosses arrive early and try to block the signal. Hold the road and claim the Bloom Guardian callsign.\"",
+        "22": "\"The last May capsule was left in the hangar with a note: “for the road”. The road is still ahead, but you can open it now.\"",
+        "23": "\"★ An early boss meets you on the final stretch. The arc holds the pink light of blossom and the gold of a long evening.\"",
+        "24": "\"★★ Two bosses stand right by the beacon. Clear the signal’s path and claim the Bloom Crown for the leaderboard.\"",
+        "25": "\"★★★ May finale: two bosses, both arriving early. The Bloom frame is made of flowers, bronze and warm light. The spring signal can now be seen from both sides of the bridge.\""
+      }
+    }
+  },
+  "art": [
+    {
+      "id": "frame_may_bloom",
+      "file": "assets/frames/frame_may_bloom.webp",
+      "artVar": "--frame-art-may-bloom"
+    }
+  ]
+}

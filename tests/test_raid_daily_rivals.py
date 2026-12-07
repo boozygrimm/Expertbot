@@ -33,14 +33,15 @@ DAY = daily._parse_day('2026-12-06')
 START = DAY * DAY_MS
 
 
-def example_fixture(day, score_offset=0):
+def example_fixture(day, score_offset=0, *, legacy=False):
     """Cheap, deterministic stand-in for scheduling/database tests only."""
     date = daily._day_string(day)
+    version = 'v2' if daily.daily_rules(date).isolated and not legacy else 'v1'
     rows = []
     for slot in daily.planned_slots(day):
         i = slot['slot']
         row = {
-            '_id': f'raid-daily-v1:{date}:{i:02d}', 'daily_date': date,
+            '_id': f'raid-daily-{version}:{date}:{i:02d}', 'daily_date': date,
             'tg_id': slot['tg_id'], 'display_name': pilot_name(slot['tg_id']), 'username': '',
             'class_id': 'mage', 'score': score_offset + 100 + i * 10,
             'turn': 50, 'kills': 20 + i, 'won': False,
@@ -49,11 +50,12 @@ def example_fixture(day, score_offset=0):
         if i == 0:
             row['pending_rewards'] = ['title_snow_catcher']
         rows.append(row)
-    return {'_id': f'v1:{date}', 'contract': {'date': date, 'classId': 'mage'}, 'rows': rows}
+    return {'_id': f'{version}:{date}', 'contract': {'date': date, 'classId': 'mage'}, 'rows': rows}
 
 
 async def add_daily_index(db):
-    await db.raid_daily_runs.create_index([('daily_date', 1), ('tg_id', 1)], unique=True)
+    for collection in (db.raid_daily_runs, db.db['raid_daily_runs_v2']):
+        await collection.create_index([('daily_date', 1), ('tg_id', 1)], unique=True)
 
 
 class DailySimulationTests(TestCase):
@@ -96,7 +98,7 @@ class DailySimulationTests(TestCase):
                 'rewards': [{'day': n, 'id': 'badge_snowflake', 'kind': 'badge'} for n in range(1, 26)],
                 'starDays': [{'day': 5, 'challenge': 'double_boss', 'stars': 2}],
             }
-            (root / 'manifest.json').write_text(json.dumps({'months': months}), encoding='utf-8')
+            (root / 'manifest-v2.json').write_text(json.dumps({'months': months}), encoding='utf-8')
             (root / active['pack']).write_text(json.dumps(pack), encoding='utf-8')
             date = active['from'][:-2] + '05'
             try:
@@ -107,7 +109,7 @@ class DailySimulationTests(TestCase):
                     context = quickjs.Context()
                     context.eval(daily._simulation_source())
                     contract = json.loads(context.eval(
-                        'simStorage.set("raid:adventPack:v2", JSON.stringify('
+                        'simStorage.set("raid:adventPack:v3", JSON.stringify('
                         + json.dumps(cache) + ')); window.RAID._loadCachedAdventPacks();'
                         + f'JSON.stringify(window.RAID.getDailyContract({json.dumps(date)}));'
                     ))
@@ -159,10 +161,96 @@ class DailySimulationTests(TestCase):
                 self.assertEqual(result['score'], sum(result[k] // 4 for k in ('xp', 'gold', 'upgrade'))
                                  * (2 if result['won'] else 1))
 
+    @skipUnless(shutil.which('node'), 'Node is needed for the independent browser-runtime comparison')
+    def test_spring_and_expanded_winter_star_contracts_match_the_shipped_game(self):
+        cases = [
+            ('2026-12-09', 'double_boss'),
+            ('2027-01-15', 'double_boss'),
+            ('2027-02-21', 'fast_double_boss'),
+            ('2027-03-09', 'double_boss'),
+            ('2027-04-21', 'fast_double_boss'),
+            ('2027-05-25', 'fast_double_boss'),
+        ]
+        source = daily._simulation_source()
+        for date, challenge in cases:
+            with self.subTest(date=date):
+                result = daily._play_one(date, 123)
+                cache = daily._pack_cache(date)
+                call = (f'simulateDaily({json.dumps(date)}, 123, '
+                        + json.dumps(cache, ensure_ascii=True) + ')')
+                proc = subprocess.run(['node'], input=source + f'\nconsole.log({call});\n',
+                                      text=True, capture_output=True, check=True, timeout=45)
+                self.assertEqual(result, json.loads(proc.stdout), 'server and browser play the same game')
+                self.assertEqual(result['contract']['starChallenge'], challenge)
+                self.assertEqual(result['contract']['targetTurn'], 30)
+                self.assertEqual(result['contract']['dayNum'], int(date[-2:]))
+                if date[:7] in cache['packs']:
+                    reward = cache['packs'][date[:7]]['rewards'][int(date[-2:]) - 1]
+                    if reward['kind'] in ('badge', 'title') and (result['won'] or result['turn'] >= 30):
+                        self.assertEqual(result['rewards'], [reward['id']])
+                    else:
+                        self.assertEqual(result['rewards'], [])
+
+    def test_daily_rule_router_matches_the_shipped_contract_for_every_advent_day(self):
+        for month in ('2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05'):
+            cache = daily._pack_cache(f'{month}-15')
+            context = quickjs.Context()
+            context.eval(daily._simulation_source())
+            context.eval('simStorage.set("raid:adventPack:v3", JSON.stringify('
+                         + json.dumps(cache) + ')); window.RAID._loadCachedAdventPacks();')
+            for day in range(1, 26):
+                date = f'{month}-{day:02d}'
+                with self.subTest(date=date):
+                    client = json.loads(context.eval(f'JSON.stringify(window.RAID.getDailyContract({json.dumps(date)}))'))
+                    rules = daily.daily_rules(date)
+                    self.assertEqual((rules.current.day_num, rules.current.challenge),
+                                     (client['dayNum'], client['starChallenge']))
+                    self.assertEqual(raid_api._submission_daily_rules(date, rules.current.challenge), 'current')
+                    if rules.current.challenge != rules.legacy.challenge:
+                        self.assertTrue(rules.isolated)
+                        self.assertEqual(raid_api._submission_daily_rules(date, rules.legacy.challenge), 'legacy')
+        # An old client with no downloaded January pack plays a normal contract
+        # even on a day which its complete pack would have made a star day.
+        self.assertTrue(daily.daily_rules('2027-01-23').isolated)
+        self.assertEqual(raid_api._submission_daily_rules('2027-01-23', ''), 'legacy')
+        self.assertEqual(raid_api._submission_daily_rules('2027-01-23', 'fast_boss'), 'current')
+
+    def test_legacy_rival_games_match_the_previous_shipped_engine(self):
+        # Pinned against #135's standalone HTML and its original winter packs,
+        # using the same legal choices and salt, not a fabricated score model.
+        cases = [
+            ('2026-12-09', 9, '', 162, 33, 42),
+            ('2027-01-15', 15, '', 286, 61, 71),
+            ('2027-01-23', 23, 'fast_boss', 211, 31, 42),
+            ('2027-02-21', 21, '', 248, 55, 62),
+            ('2027-03-09', None, '', 236, 38, 58),
+            ('2027-05-25', None, '', 182, 30, 37),
+        ]
+        for date, day_num, challenge, score, turn, kills in cases:
+            with self.subTest(date=date):
+                result = daily._play_one(date, 123, legacy=True)
+                self.assertEqual((result['contract']['dayNum'], result['contract']['starChallenge'],
+                                  result['score'], result['turn'], result['kills']),
+                                 (day_num, challenge, score, turn, kills))
+                self.assertEqual(result['contract']['targetTurn'], 30 if challenge else 50)
+
+    def test_separate_rival_fixtures_play_both_rules_with_the_same_seed(self):
+        day = daily._parse_day('2026-12-09')
+        with patch.object(daily, 'planned_slots', return_value=daily.planned_slots(day)[:1]):
+            old = daily._generate_fixture(day, legacy=True)
+            current = daily._generate_fixture(day)
+        self.assertEqual((old['_id'], current['_id']), ('v1:2026-12-09', 'v2:2026-12-09'))
+        self.assertEqual(old['contract']['starChallenge'], '')
+        self.assertEqual(current['contract']['starChallenge'], 'double_boss')
+        for key in ('seed', 'classId', 'region'):
+            self.assertEqual(old['contract'][key], current['contract'][key])
+        self.assertEqual(old['rows'][0]['tg_id'], current['rows'][0]['tg_id'])
+        self.assertNotEqual(old['simulation_sha256'], current['simulation_sha256'])
+
     def test_historical_simulations_use_contract_dates_across_transition_and_leap_day(self):
         # Those dates are after window 25. A simulated pilot does not magically
         # catch up earlier windows or earn a souvenir without actually choosing.
-        for date in ('2027-02-26', '2027-02-28', '2027-03-04', '2027-03-05', '2028-02-29'):
+        for date in ('2027-02-26', '2027-02-28', '2027-03-26', '2027-05-31', '2028-02-29'):
             with self.subTest(date=date):
                 result = daily._play_one(date, 123)
                 self.assertEqual(result['contract']['date'], date)
@@ -243,7 +331,7 @@ class DailySimulationTests(TestCase):
         self.assertIn('quickjs-ng==0.18.0.2', (root / 'requirements.txt').read_text(encoding='utf-8'))
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp)
-            for name in ('raid_daily_rivals.py', 'raid_leaderboard_rivals.py', 'lunapark-raid-magitech.html'):
+            for name in ('raid_daily_rivals.py', 'raid_daily_rules.py', 'raid_leaderboard_rivals.py', 'lunapark-raid-magitech.html'):
                 shutil.copy(root / name, target / name)
             (target / 'raid_data').mkdir()
             shutil.copy(root / 'raid_data' / 'daily_simulator_v1.js', target / 'raid_data')
@@ -370,6 +458,23 @@ class DailyScheduleTests(IsolatedAsyncioTestCase):
         self.assertEqual(cosmetics[uid], {'badge': 'badge_snowflake', 'title': 'title_snow_catcher'})
         self.assertEqual((await self.db.raid_profiles.find_one({'_id': uid}))['cosmetics']['unlocked'], unlocked)
 
+    async def test_existing_daily_fixture_is_not_rewritten_by_a_new_star_schedule(self):
+        date = '2026-12-09'
+        day = daily._parse_day(date)
+        existing = example_fixture(day, legacy=True)
+        existing['contract'] = {'date': date, 'classId': 'mage', 'star': False, 'targetTurn': 50}
+        await self.db.db['raid_daily_schedule'].insert_one(deepcopy(existing))
+        with patch.object(daily, '_generate_fixture', side_effect=example_fixture) as generate:
+            await daily._ensure_day(self.db, day, day * DAY_MS + DAY_MS - 1)
+            generate.assert_called_once_with(day)  # only the separate current fixture
+        stored = await self.db.db['raid_daily_schedule'].find_one({'_id': f'v1:{date}'})
+        current = await self.db.db['raid_daily_schedule'].find_one({'_id': f'v2:{date}'})
+        self.assertEqual(stored, existing)
+        self.assertIsNotNone(current)
+        self.assertEqual(await self.db.raid_daily_runs.count_documents({'daily_date': date}), len(existing['rows']))
+        self.assertEqual(await self.db.db['raid_daily_runs_v2'].count_documents({'daily_date': date}), len(current['rows']))
+        self.assertFalse(stored['contract']['star'], 'already materialized rules stay historical')
+
     async def test_failed_generation_retries_without_hiding_human_results(self):
         date = daily._day_string(DAY)
         await self.db.raid_daily_runs.insert_one({
@@ -467,6 +572,86 @@ class DailyHttpTests(AioHTTPTestCase):
         app = web.Application()
         raid_api.register_raid_routes(app, db_inst=self.db, bot_token=TEST_BOT_TOKEN)
         return app
+
+    async def test_rollout_separates_rules_but_keeps_legacy_and_current_player_data(self):
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 9, 12, tzinfo=tz)
+
+        with patch.object(raid_api, 'datetime', FrozenDatetime):
+            a = await (await self.client.post('/api/raid/guest/register', json={'device_label': 'Old'})).json()
+            b = await (await self.client.post('/api/raid/guest/register', json={'device_label': 'New'})).json()
+            ha = {'Authorization': f"Bearer {a['token']}"}
+            hb = {'Authorization': f"Bearer {b['token']}"}
+            uid_a, uid_b = a['user']['tg_id'], b['user']['tg_id']
+            payload = {'daily_date': '2026-12-09', 'class_id': 'mage', 'score': 1000,
+                       'turn': 55, 'kills': 20, 'won': False}
+
+            old = await self.client.post('/api/raid/daily/submit', headers=ha, json=payload)
+            self.assertEqual(old.status, 200)
+            new_b = await self.client.post('/api/raid/daily/v2/submit', headers=hb,
+                                           json={**payload, 'score': 500, 'daily_challenge': 'double_boss'})
+            self.assertEqual(new_b.status, 200)
+            self.assertEqual((await new_b.json())['ruleset'], 'current')
+            new_a = await self.client.post('/api/raid/daily/v2/submit', headers=ha,
+                                           json={**payload, 'score': 700, 'daily_challenge': 'double_boss'})
+            self.assertEqual(new_a.status, 200)
+
+            # A run started before upgrading keeps its actual normal rules and
+            # improves the old board without replacing the new best.
+            saved = await self.client.post('/api/raid/daily/v2/submit', headers=ha,
+                                           json={**payload, 'score': 1200, 'daily_challenge': ''})
+            self.assertEqual(saved.status, 200)
+            self.assertEqual((await saved.json())['ruleset'], 'legacy')
+            for challenge in ('fast_boss', 'invented', None):
+                bad = await self.client.post('/api/raid/daily/v2/submit', headers=ha,
+                                             json={**payload, 'score': 3000, 'daily_challenge': challenge})
+                self.assertEqual(bad.status, 409)
+                self.assertEqual((await bad.json())['error'], 'daily_rules_mismatch')
+            old_board = await (await self.client.get('/api/raid/daily/leaderboard?date=2026-12-09', headers=ha)).json()
+            new_board = await (await self.client.get('/api/raid/daily/v2/leaderboard?date=2026-12-09', headers=ha)).json()
+            self.assertEqual([(x['tg_id'], x['score']) for x in old_board['entries']], [(uid_a, 1200)])
+            self.assertEqual([(x['tg_id'], x['score']) for x in new_board['entries']], [(uid_a, 700), (uid_b, 500)])
+            self.assertEqual(new_board['ruleset'], 'current')
+            with patch.object(raid_api.raid_daily_rules, 'daily_rules', side_effect=OSError('missing pack')):
+                unavailable = await self.client.post('/api/raid/daily/v2/submit', headers=ha,
+                                                     json={**payload, 'daily_challenge': 'double_boss'})
+                self.assertEqual(unavailable.status, 503)
+                self.assertEqual((await unavailable.json())['error'], 'daily_rules_unavailable')
+                unavailable = await self.client.get('/api/raid/daily/v2/leaderboard?date=2026-12-09')
+                self.assertEqual(unavailable.status, 503)
+            self.assertEqual((await self.db.db['raid_daily_runs_v2'].find_one({'tg_id': uid_a}))['score'], 700)
+
+            # On a normal day both versions still share one board.
+            shared = {**payload, 'daily_date': '2026-12-10', 'score': 300}
+            self.assertEqual((await self.client.post('/api/raid/daily/submit', headers=hb, json=shared)).status, 200)
+            new_shared = await self.client.post('/api/raid/daily/v2/submit', headers=ha,
+                                                json={**shared, 'daily_challenge': ''})
+            self.assertEqual((await new_shared.json())['ruleset'], 'shared')
+            left = await (await self.client.get('/api/raid/daily/leaderboard?date=2026-12-10')).json()
+            right = await (await self.client.get('/api/raid/daily/v2/leaderboard?date=2026-12-10')).json()
+            self.assertEqual([(x['tg_id'], x['score']) for x in left['entries']],
+                             [(x['tg_id'], x['score']) for x in right['entries']])
+            self.assertEqual(right['total_players'], 2)
+
+            # Rename, guest linking and profile reset cover both collections.
+            rename = await self.client.post('/api/raid/profile/name', headers=ha, json={'display_name': 'Iron Pilot'})
+            self.assertEqual(rename.status, 200)
+            for collection in (self.db.raid_daily_runs, self.db.db['raid_daily_runs_v2']):
+                self.assertTrue(all(row['display_name'] == 'Iron Pilot'
+                                    for row in await collection.find({'tg_id': uid_a}).to_list(length=10)))
+            target = {'tg_id': 55501, 'display_name': 'Pilot', 'username': ''}
+            merged = await raid_api.merge_guest_into_user(self.db, target, a['token'])
+            self.assertTrue(merged['ok'])
+            self.assertEqual(merged['merged_daily'], 3)
+            self.assertEqual((await self.db.raid_daily_runs.find_one({'tg_id': 55501, 'daily_date': '2026-12-09'}))['score'], 1200)
+            self.assertEqual((await self.db.db['raid_daily_runs_v2'].find_one({'tg_id': 55501, 'daily_date': '2026-12-09'}))['score'], 700)
+            self.assertEqual(await self.db.raid_daily_runs.count_documents({'tg_id': uid_a}), 0)
+            self.assertEqual(await self.db.db['raid_daily_runs_v2'].count_documents({'tg_id': uid_a}), 0)
+            await raid_api.reset_user_profile(self.db, target)
+            self.assertEqual(await self.db.raid_daily_runs.count_documents({'tg_id': 55501}), 0)
+            self.assertEqual(await self.db.db['raid_daily_runs_v2'].count_documents({'tg_id': 55501}), 0)
 
     async def test_guest_submits_best_and_sees_mixed_daily_results_over_http(self):
         date = datetime.now(timezone.utc).strftime('%Y-%m-%d')

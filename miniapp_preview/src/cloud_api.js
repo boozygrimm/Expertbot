@@ -1226,7 +1226,9 @@ export async function submitDailyRunToCloud(payload) {
   if (!resolveCloudApiUrl()) return { ok: false, error: 'no_cloud' };
   if (!hasCloudAuth()) await ensureGuestLeaderboardSession();
   if (!hasCloudAuth()) return { ok: false, error: 'no_cloud' };
-  const res = await cloudFetchJson('/api/raid/daily/submit', { method: 'POST', body: payload });
+  // A new route cannot be mistaken for the legacy endpoint by a server that
+  // is still rolling out; old servers respond 404 instead of mixing results.
+  const res = await cloudFetchJson('/api/raid/daily/v2/submit', { method: 'POST', body: payload });
   if (res.ok && payload?.daily_date) DAILY_LEADERBOARD_CACHE.delete(payload.daily_date);
   return res;
 }
@@ -1236,7 +1238,7 @@ export async function fetchDailyLeaderboard(dateStr, { force = false } = {}) {
   const key = String(dateStr || '');
   const cached = !force ? DAILY_LEADERBOARD_CACHE.get(key) : null;
   if (cached && (Date.now() - cached.fetchedAt) < CLOUD_LEADERBOARD_TTL_MS) return cached.data;
-  const res = await cloudFetchJson(`/api/raid/daily/leaderboard?date=${encodeURIComponent(key)}&limit=50`, {
+  const res = await cloudFetchJson(`/api/raid/daily/v2/leaderboard?date=${encodeURIComponent(key)}&limit=50`, {
     method: 'GET',
     authRequired: false,
   });

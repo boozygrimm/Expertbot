@@ -17,6 +17,7 @@ from typing import Any
 
 from pymongo.errors import DuplicateKeyError
 
+from raid_daily_rules import daily_rules
 from raid_leaderboard_rivals import DAY_MS, NAMES, RIVAL_ID_BASE, _insert_missing, pilot_name
 
 ROOT = Path(__file__).resolve().parent
@@ -69,7 +70,9 @@ def _pack_cache(date: str) -> dict[str, Any]:
     """
     if _parse_day(date) is None:
         raise ValueError('Invalid Daily Contract date')
-    manifest = json.loads((PACK_DIR / 'manifest.json').read_text(encoding='utf-8'))
+    # Match the current client; the unversioned manifest is frozen for older
+    # builds that cannot safely grant cosmetics introduced in newer months.
+    manifest = json.loads((PACK_DIR / 'manifest-v2.json').read_text(encoding='utf-8'))
     if not isinstance(manifest, dict) or not isinstance(manifest.get('months'), list):
         raise ValueError('Invalid Advent manifest')
     months, packs, active = [], {}, []
@@ -160,23 +163,28 @@ def _check_simulation(result: Any, date: str) -> dict[str, Any]:
     return result
 
 
-def _play_one(date: str, salt: int, source: str | None = None, packs: str | None = None) -> dict[str, Any]:
+def _play_one(date: str, salt: int, source: str | None = None, packs: str | None = None, *, legacy: bool = False) -> dict[str, Any]:
     import quickjs  # deployed wheel; not needed to serve real-player scores
 
     source = source if source is not None else _simulation_source()
     packs = packs if packs is not None else json.dumps(_pack_cache(date), ensure_ascii=True, separators=(',', ':'))
+    old = daily_rules(date).legacy if legacy else None
+    snapshot = {'day_num': old.day_num, 'challenge': old.challenge} if old else None
     context = quickjs.Context()
     context.set_memory_limit(128 * 1024 * 1024)
     context.set_max_stack_size(8 * 1024 * 1024)
     context.set_time_limit(15)
     context.eval(source)
-    raw = context.eval(f'simulateDaily({json.dumps(date)}, {salt}, {packs})')
+    raw = context.eval(f'simulateDaily({json.dumps(date)}, {salt}, {packs}, {json.dumps(snapshot)})')
     return _check_simulation(json.loads(raw), date)
 
 
-def _generate_fixture(day: int) -> dict[str, Any]:
-    """Play one completed game for every scheduled slot in a worker thread."""
+def _generate_fixture(day: int, *, legacy: bool = False) -> dict[str, Any]:
+    """Play each scheduled slot under the board's actual contract rules."""
     date, slots = _day_string(day), planned_slots(day)
+    comparison = daily_rules(date)
+    version = 'v2' if comparison.isolated and not legacy else 'v1'
+    expected = comparison.legacy if legacy else comparison.current
     source, packs = _simulation_source(), json.dumps(_pack_cache(date), ensure_ascii=True, separators=(',', ':'))
     rows, shared_contract = [], None
     contract_fields = ('date', 'dayNum', 'seed', 'classId', 'region', 'mode', 'difficulty',
@@ -186,7 +194,10 @@ def _generate_fixture(day: int) -> dict[str, Any]:
         for attempt in range(MAX_SIMULATION_RETRIES):
             salt = _number('choice', day, slot['tg_id'], attempt) & 0xFFFFFFFF
             try:
-                result = _play_one(date, salt, source, packs)
+                result = _play_one(date, salt, source, packs, legacy=True) if legacy else _play_one(date, salt, source, packs)
+                if (result['contract'].get('dayNum') != expected.day_num
+                        or result['contract'].get('starChallenge') != expected.challenge):
+                    raise ValueError('Simulated Daily Contract rules do not match the leaderboard')
                 break
             except Exception as exc:
                 last_error = exc
@@ -199,7 +210,7 @@ def _generate_fixture(day: int) -> dict[str, Any]:
             raise ValueError('Daily Contract changed during simulation')
         finished = slot['finished_at']
         row = {
-            '_id': f'raid-daily-v1:{date}:{slot["slot"]:02d}',
+            '_id': f'raid-daily-{version}:{date}:{slot["slot"]:02d}',
             'daily_date': date,
             'tg_id': slot['tg_id'],
             'display_name': pilot_name(slot['tg_id']),
@@ -216,12 +227,27 @@ def _generate_fixture(day: int) -> dict[str, Any]:
         if result['rewards']:
             row['pending_rewards'] = list(dict.fromkeys(result['rewards']))
         rows.append(row)
-    digest = hashlib.sha256(source.encode('utf-8') + b'\0' + packs.encode('utf-8')).hexdigest()
-    return {'_id': f'v1:{date}', 'contract': shared_contract, 'simulation_sha256': digest, 'rows': rows}
+    digest = hashlib.sha256(source.encode('utf-8') + b'\0' + packs.encode('utf-8') + b'\0' + version.encode('ascii')).hexdigest()
+    return {'_id': f'{version}:{date}', 'contract': shared_contract, 'simulation_sha256': digest, 'rows': rows}
 
 
-async def _grant_due_rewards(db_inst: Any, date: str, now_ms: int) -> None:
-    profiles, daily = getattr(db_inst, 'raid_profiles', None), getattr(db_inst, 'raid_daily_runs', None)
+def _board_version(date: str, rules: str) -> str:
+    if rules not in ('legacy', 'current'):
+        raise ValueError('Invalid Daily Contract ruleset')
+    return 'v2' if rules == 'current' and daily_rules(date).isolated else 'v1'
+
+
+def daily_collection(db_inst: Any, date: str, rules: str = 'legacy') -> Any:
+    name = 'raid_daily_runs_v2' if _board_version(date, rules) == 'v2' else 'raid_daily_runs'
+    coll = getattr(db_inst, name, None)
+    if coll is not None:
+        return coll
+    mongo_db = getattr(db_inst, 'db', None)
+    return mongo_db[name] if mongo_db is not None else None
+
+
+async def _grant_due_rewards(db_inst: Any, date: str, now_ms: int, *, rules: str = 'legacy') -> None:
+    profiles, daily = getattr(db_inst, 'raid_profiles', None), daily_collection(db_inst, date, rules)
     if profiles is None or daily is None:
         return
     pending = await daily.find({
@@ -248,39 +274,52 @@ async def _grant_due_rewards(db_inst: Any, date: str, now_ms: int) -> None:
         await daily.update_one({'_id': row['_id']}, {'$unset': {'pending_rewards': ''}})
 
 
-async def materialize_day(db_inst: Any, date: str, now_ms: int | None = None, *, fixture: dict[str, Any] | None = None) -> int:
+async def materialize_day(db_inst: Any, date: str, now_ms: int | None = None, *,
+                          fixture: dict[str, Any] | None = None, rules: str = 'legacy') -> int:
     """Insert only due results from an existing fixture; never generate on a request."""
-    mongo_db, daily = getattr(db_inst, 'db', None), getattr(db_inst, 'raid_daily_runs', None)
-    if mongo_db is None or daily is None or _parse_day(date) is None:
+    mongo_db = getattr(db_inst, 'db', None)
+    if mongo_db is None or _parse_day(date) is None:
         return 0
+    daily = daily_collection(db_inst, date, rules)
+    if daily is None:
+        return 0
+    version = _board_version(date, rules)
     ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    record = fixture if fixture is not None else await mongo_db['raid_daily_schedule'].find_one({'_id': f'v1:{date}'})
+    record = fixture if fixture is not None else await mongo_db['raid_daily_schedule'].find_one({'_id': f'{version}:{date}'})
     if not isinstance(record, dict):
         return 0
     rows = [deepcopy(row) for row in record.get('rows', []) if row.get('finished_at', ts + 1) <= ts]
     inserted = await _insert_missing(daily, rows)
-    await _grant_due_rewards(db_inst, date, ts)
+    await _grant_due_rewards(db_inst, date, ts, rules=rules)
     return inserted
 
 
 async def _ensure_day(db_inst: Any, day: int, now_ms: int) -> int:
     date = _day_string(day)
     schedule = db_inst.db['raid_daily_schedule']
-    key = f'v1:{date}'
-    record = await schedule.find_one({'_id': key})
-    if not record:
-        # Expensive gameplay never blocks the asyncio loop. Only the first
-        # complete fixture wins the Mongo upsert; concurrent servers then use
-        # exactly the same stored results, even across a rolling game update.
-        candidate = await asyncio.to_thread(_generate_fixture, day)
-        try:
-            await schedule.update_one({'_id': key}, {'$setOnInsert': candidate}, upsert=True)
-        except DuplicateKeyError:
-            pass
+    isolated = daily_rules(date).isolated
+    variants = ('legacy', 'current') if isolated else ('legacy',)
+    total = 0
+    for rules in variants:
+        version = _board_version(date, rules)
+        key = f'{version}:{date}'
         record = await schedule.find_one({'_id': key})
-    if not record:
-        raise RuntimeError('Daily Contract fixture was not stored')
-    return await materialize_day(db_inst, date, now_ms, fixture=record)
+        if not record:
+            # Preserve any existing legacy fixture. On isolated days a second,
+            # independently played fixture serves the new rules and vice versa.
+            if isolated and rules == 'legacy':
+                candidate = await asyncio.to_thread(_generate_fixture, day, legacy=True)
+            else:
+                candidate = await asyncio.to_thread(_generate_fixture, day)
+            try:
+                await schedule.update_one({'_id': key}, {'$setOnInsert': candidate}, upsert=True)
+            except DuplicateKeyError:
+                pass
+            record = await schedule.find_one({'_id': key})
+        if not record:
+            raise RuntimeError('Daily Contract fixture was not stored')
+        total += await materialize_day(db_inst, date, now_ms, fixture=record, rules=rules)
+    return total
 
 
 async def ensure_daily_schedule(db_inst: Any, now_ms: int | None = None) -> int:

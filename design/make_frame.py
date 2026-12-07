@@ -30,7 +30,36 @@ def _flood(light, starts, h, w, blocked=None):
     return seen
 
 
-def convert(src: Path, dst: Path, size: int = 440, quality: int = 92) -> None:
+def _clear_white_pockets(arr, alpha, min_area=250):
+    """Remove large enclosed white background holes, not fine metal highlights.
+
+    Some generated frames have closed filigree loops that the centre/edge flood
+    cannot reach. Small or thin white components are retained as painted glints.
+    """
+    h, w = alpha.shape
+    white = (arr.min(axis=2) >= 248) & (alpha > 0)
+    seen = np.zeros((h, w), bool)
+    for y, x in np.argwhere(white):
+        if seen[y, x]:
+            continue
+        seen[y, x] = True
+        queue = deque([(int(y), int(x))])
+        component = []
+        while queue:
+            cy, cx = queue.popleft()
+            component.append((cy, cx))
+            for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+                if 0 <= ny < h and 0 <= nx < w and white[ny, nx] and not seen[ny, nx]:
+                    seen[ny, nx] = True
+                    queue.append((ny, nx))
+        if len(component) < min_area:
+            continue
+        ys, xs = zip(*component)
+        if max(ys) - min(ys) >= 12 and max(xs) - min(xs) >= 12:
+            alpha[ys, xs] = 0
+
+
+def convert(src: Path, dst: Path, size: int = 440, quality: int = 92, clear_white_pockets: bool = False) -> None:
     im = Image.open(src).convert('RGB')
     w, h = im.size
     arr = np.array(im)
@@ -44,6 +73,8 @@ def convert(src: Path, dst: Path, size: int = 440, quality: int = 92) -> None:
     outer = _flood(light, border, h, w)
     inner = _flood(light, [(h // 2, w // 2)], h, w, blocked=outer)
     alpha = np.where(outer | inner, 0, 255).astype(np.uint8)
+    if clear_white_pockets:
+        _clear_white_pockets(arr, alpha)
 
     whiteish = (mx >= 242) & ((mx - mn) <= 9)
     for _ in range(2):
@@ -74,7 +105,10 @@ def convert(src: Path, dst: Path, size: int = 440, quality: int = 92) -> None:
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3:
+    args = sys.argv[1:]
+    clear_white_pockets = '--clear-white-pockets' in args
+    args = [arg for arg in args if arg != '--clear-white-pockets']
+    if len(args) != 2:
         print(__doc__)
         raise SystemExit(2)
-    convert(Path(sys.argv[1]), Path(sys.argv[2]))
+    convert(Path(args[0]), Path(args[1]), clear_white_pockets=clear_white_pockets)
