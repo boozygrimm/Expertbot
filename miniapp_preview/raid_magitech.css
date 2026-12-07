@@ -662,7 +662,7 @@ html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
 .skull-feat-art { width: 64px; height: 64px; max-height: 64px; object-fit: contain; display: block; margin: 6px auto 4px; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.7)); }
 .phylactery-modal-art { width: 72px; height: 72px; margin: 4px auto 8px; display: grid; place-items: center; filter: drop-shadow(0 4px 8px #000b); }
 .phylactery-modal-art .phylactery-art { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 8px #e5b64c99); }
-.skull-feat-stats { text-align: center; font-size: 16px; color: #efe6da; margin: 2px 0 8px; letter-spacing: 0.03em; overflow-wrap: anywhere; }
+.skull-feat-stats { text-align: center; font-size: 16px; color: #efe6da; margin: 2px 0 8px; letter-spacing: 0.03em; }
 .skull-feat-stats b { color: #ffe2a9; font-size: 17px; }
 .skull-feat-list { display: flex; flex-direction: column; gap: 4px; margin: 0 auto 10px; max-width: 380px; }
 .skull-feat-line { font-size: 12px; line-height: 1.4; color: #d9c8dc; background: rgba(30, 20, 44, 0.6); border: 1px solid #4a3a68; border-radius: 8px; padding: 5px 7px; }
@@ -1614,35 +1614,8 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
 #board .cell.selected .raid-orb:not(.frozen) .orb-material::after,
 #board .cell.selected .raid-orb:not(.frozen) .orb-fog-wisp { animation-play-state: running; }
 
-/* The enemy and its numbers travel together with the existing FLIP node.
-   Only enemy orbs allow overflow: their effects remain round and clipped, but
-   the full-width stat rail is no longer cut by the circular glass edge. */
-#board .raid-orb[data-type="skull"]:not(.phylactery) { overflow: visible; }
-#board .raid-orb[data-type="skull"]:not(.phylactery) .orb-material { inset: 0; overflow: hidden; }
-#board .raid-orb[data-type="skull"]:not(.phylactery) .orb-fire { inset: 0; }
-#board .raid-orb[data-type="skull"]:not(.phylactery) .orb-core {
-  inset: 4% 8% 30%;
-  /* Intrinsic square portraits must not stretch the grid track back under the
-     rail (or timer) when this rectangle is shorter than it is wide. */
-  grid-template: minmax(0,1fr) / minmax(0,1fr);
-}
-#board .raid-orb[data-type="skull"]:is([data-stats-lines="2"], [data-stats-lines="3"]):not(.phylactery) .orb-core { bottom: 46%; }
-#board .raid-orb[data-type="skull"][data-has-timer="1"]:not(.phylactery) .orb-core { right: 28%; }
-#board .skull-badge {
-  bottom: 0; left: 0; transform: none; width: 100%; height: 28%; padding: 0 1px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  border: 1px solid #b6b588a6; border-radius: 4px; background: #071b1cf2;
-  color: #fff3d6; font: 700 calc(20cqw * var(--badge-scale, 1))/1 ui-monospace, monospace;
-  font-variant-numeric: tabular-nums; letter-spacing: 0; z-index: 8; text-shadow: 0 1px 1px #000;
-  white-space: pre; text-align: center; pointer-events: none;
-}
-#board .raid-orb:is([data-stats-lines="2"], [data-stats-lines="3"]) .skull-badge { height: 43%; }
-#board .skull-badge.special { border-color: #e2c57aaa; }
-#board .skull-badge.boss { color: #ffe4d8; border-color: #f6a587ba; }
+#board .skull-badge { bottom: 8%; width: 83%; padding: 1px 0; border: 0; border-radius: 9px; text-align: center; background: #071722de; color: #fff3d6; font-size: var(--badge-font,19cqw); font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: -.025em; line-height: 1.15; z-index: 8; text-shadow: 0 1px 2px #000; }
 .orb-countdown, .orb-charge { position: absolute; z-index: 8; display: grid; place-items: center; left: 38%; top: 3%; width: 24%; height: 24%; border-radius: 50%; background: #081c29e8; border: 1px solid #e8cea0a8; color: #fff2ca; font: 700 19cqw/1 system-ui,sans-serif; font-variant-numeric: tabular-nums; }
-#board .raid-orb[data-type="skull"]:not(.phylactery) .orb-countdown {
-  left: auto; right: 0; top: 2%; font: 700 calc(16cqw * var(--timer-scale, 1))/1 ui-monospace, monospace;
-}
 .orb-charge { top: auto; bottom: 7%; }
 .raid-orb.special { border: 2px solid #efce8d; box-shadow: inset 0 0 0 1px #614726,0 0 7px #e8ba5450; }
 .raid-orb.boss { border: 2px solid #ffc5a0; box-shadow: inset 0 0 0 2px #722f3d,0 0 9px #e8ab6350; }
@@ -2805,8 +2778,7 @@ html.android-app .garage-topbar { top:24px; }
   .skill { min-height: 60px; padding: 3px 2px 2px; }
   .skill .skill-icon { width: 46px; }
 }
-.lv-skill .lv-icon-box,
-.lv-stat .lv-icon-box {
+.lv-skill .lv-icon-box {
   width: 60px;
   height: 45px;
   background: transparent;
@@ -2814,17 +2786,14 @@ html.android-app .garage-topbar { top:24px; }
   box-shadow: none;
   overflow: visible;
 }
-.lv-skill .lv-icon,
-.lv-stat .lv-icon {
+.lv-skill .lv-icon {
   width: 60px;
   height: 45px;
   filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.65));
   transition: filter 0.16s ease, transform 0.16s ease;
 }
 .lv-skill:hover .lv-icon,
-.lv-skill.picked .lv-icon,
-.lv-stat:hover .lv-icon,
-.lv-stat.picked .lv-icon {
+.lv-skill.picked .lv-icon {
   filter: drop-shadow(0 3px 7px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 8px rgba(248, 214, 122, 0.38));
 }
 .lv-skill .lv-corner {
@@ -5186,9 +5155,6 @@ html[data-raid-motion="off"] .guide-tile {
   right: 0;
   transform: translateY(-50%);
 }
-/* Enemy names may wrap on phones; reserve space for the close control. */
-#modal.skull .modal-head { padding-inline: 38px; }
-#modal.skull .modal-title { overflow-wrap: anywhere; font-size: clamp(19px, 5.8vw, 24px); }
 #modal.stats-mode .modal-card {
   width: min(100%, 354px);
   max-height: 92dvh;
@@ -7552,21 +7518,12 @@ html.android-app .raid-orb,
 html[data-raid-perf="lite"] .raid-orb {
   container-type: normal;
 }
-/* One board container replaces 36 orb containers on Android/lite. Its content
-   width minus five 4px grid gaps gives six actual cell widths, even inside a
-   narrow Telegram safe area or a height-constrained viewport. */
-html.android-app #board,
-html[data-raid-perf="lite"] #board {
-  container-type: inline-size;
-}
 html.android-app #board .skull-badge,
 html[data-raid-perf="lite"] #board .skull-badge {
-  font-size: calc((100cqw - 20px) * .03075 * var(--badge-scale, 1));
+  font-size: calc(clamp(9px, 2.7vw, 12.5px) * var(--badge-scale, 1));
 }
-html.android-app #board .raid-orb[data-type="skull"]:not(.phylactery) .orb-countdown,
-html[data-raid-perf="lite"] #board .raid-orb[data-type="skull"]:not(.phylactery) .orb-countdown {
-  font-size: calc((100cqw - 20px) * .0245 * var(--timer-scale, 1));
-}
+html.android-app .orb-countdown,
+html[data-raid-perf="lite"] .orb-countdown,
 html.android-app .orb-charge,
 html[data-raid-perf="lite"] .orb-charge {
   font-size: clamp(9px, 2.6vw, 12px);
