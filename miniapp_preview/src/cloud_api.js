@@ -9,7 +9,9 @@ import { ORB_ANIMATIONS, runScore } from './board_combat.js';
 import { TELEGRAM_APP, activeDrag, classEditor, pickerOpen, readTrophyRemaining, showClassPicker } from './modals_garage.js';
 import { closeGameSettings } from './init_onboarding.js';
 import { getBeerTabPitch, renderGarageComms, setStoryEvent } from './story_lore.js';
-import { applyCosmeticsToDom, getCosmeticBadgeGlyph, getCosmeticTitleLabel, isAdventModalOpen, mergeCloudCosmeticsAndAdvent, readAdventState, readCosmeticsState, renderAdventModal, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
+import { applyCosmeticsToDom, getAdventStampLabel, getCosmeticBadgeGlyph, getCosmeticTitleLabel,
+  getLeaderboardFrameHtml, getLeaderboardProfileHtml, isAdventModalOpen, mergeCloudCosmeticsAndAdvent,
+  readAdventState, readCosmeticsState, renderAdventModal, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
 import { applySeasonalTreeToDom, mergeCloudSeasonalState, pilotPortraitForFestiveGear, readSeasonalState, renderSeasonalGarageBanner } from './seasonal_event.js';
 // --- Cloud Profile Sync & Global Leaderboard (Open Beta) -------------------
 export const CLOUD_API_DEFAULT = 'https://expertbot-mgiw.onrender.com';
@@ -1331,6 +1333,7 @@ export function renderLeaderboardPayload(body, cat, data, period = LEADERBOARD_P
     ].filter(Boolean).join('');
     const cosBadge = getCosmeticBadgeGlyph(entry.badge);
     const cosTitle = getCosmeticTitleLabel(entry.title);
+    const badgeStamp = getAdventStampLabel(entry.badge_year), titleStamp = getAdventStampLabel(entry.title_year);
     const canChallenge = !!entry.challengeable;
     const beatenByNote = entry.is_me && beatenCount > 0 && entry.last_beaten_by
       ? `<div class="lb-beaten-by">${tx('Последний, кто побил твой сид: {name}', 'beerBeatenByNote', { name: escapeCloudHtml(entry.last_beaten_by) })}</div>`
@@ -1342,10 +1345,12 @@ export function renderLeaderboardPayload(body, cat, data, period = LEADERBOARD_P
         <span class="hr-rank${rankClass}">${rank}</span>
         <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy">
         <div class="hr-title-col">
-          <div class="hr-name-row">${cosBadge ? `<span class="lb-cos-badge" aria-hidden="true">${cosBadge}</span>` : ''}<h4>${escapeCloudHtml(safePilotDisplayName(entry.display_name))}</h4>${badges}</div>
-          ${cosTitle ? `<div class="lb-cos-title">«${escapeCloudHtml(cosTitle)}»</div>` : ''}
+          <div class="hr-name-row">${cosBadge ? `<span class="lb-cos-badge">${escapeCloudHtml(cosBadge)}</span>${badgeStamp ? `<span class="lb-cos-stamp">${escapeCloudHtml(badgeStamp)}</span>` : ''}` : ''}<h4>${escapeCloudHtml(safePilotDisplayName(entry.display_name))}</h4>${badges}</div>
+          ${cosTitle ? `<div class="lb-cos-title">«${escapeCloudHtml(cosTitle)}»${titleStamp ? ` · ${escapeCloudHtml(titleStamp)}` : ''}</div>` : ''}
+          ${getLeaderboardFrameHtml(entry)}
           <div class="hr-meta">${tx('{cls} · Ход {turn}{diff}', 'lbMetaTurn', { cls: escapeCloudHtml(cls.name), turn: Number(entry.turn || 1), diff: diffTag })}</div>
           ${beatenByNote}
+          ${getLeaderboardProfileHtml(entry)}
         </div>
         <div class="hr-score"><strong>${Number(entry.score || 0).toLocaleString(loc)}</strong><span>${ptsWord}</span></div>
       </div>
@@ -1731,6 +1736,7 @@ export function renderBeerChallengesPayload(body, mode, data) {
     const rankClass = rank >= 1 && rank <= 3 ? ` rank-${rank}` : '';
     const cosBadge = getCosmeticBadgeGlyph(entry.badge);
     const cosTitle = getCosmeticTitleLabel(entry.title);
+    const badgeStamp = getAdventStampLabel(entry.badge_year), titleStamp = getAdventStampLabel(entry.title_year);
     const frameTag = rank >= 1 && rank <= 3
       ? `<span class="hr-tag hr-tag-beer-frame rank-${rank}">${tx('Рамка', 'beerFrameShortTag')}</span>`
       : '';
@@ -1744,9 +1750,11 @@ export function renderBeerChallengesPayload(body, mode, data) {
       <div class="hr-top">
         <span class="hr-rank${rankClass}">${rank}</span>
         <div class="hr-title-col">
-          <div class="hr-name-row">${cosBadge ? `<span class="lb-cos-badge" aria-hidden="true">${cosBadge}</span>` : ''}<h4>${escapeCloudHtml(safePilotDisplayName(entry.display_name))}</h4>${badges}</div>
-          ${cosTitle ? `<div class="lb-cos-title">«${escapeCloudHtml(cosTitle)}»</div>` : ''}
+          <div class="hr-name-row">${cosBadge ? `<span class="lb-cos-badge">${escapeCloudHtml(cosBadge)}</span>${badgeStamp ? `<span class="lb-cos-stamp">${escapeCloudHtml(badgeStamp)}</span>` : ''}` : ''}<h4>${escapeCloudHtml(safePilotDisplayName(entry.display_name))}</h4>${badges}</div>
+          ${cosTitle ? `<div class="lb-cos-title">«${escapeCloudHtml(cosTitle)}»${titleStamp ? ` · ${escapeCloudHtml(titleStamp)}` : ''}</div>` : ''}
+          ${getLeaderboardFrameHtml(entry)}
           <div class="hr-meta">${tx('Запас очков: +{margin}', 'beerTotalMarginMeta', { margin: Number(entry.total_margin || 0).toLocaleString(loc) })}</div>
+          ${getLeaderboardProfileHtml(entry)}
         </div>
         <div class="hr-score"><strong>${Number(entry.wins || 0)}</strong><span>${tx('побито', 'beerWinsWord')}</span></div>
       </div>`;

@@ -4,6 +4,7 @@ Mounted on the existing aiohttp healthcheck server in app_setup.py.
 Completely isolated from Telegram bot handlers: any failure returns JSON
 errors without affecting the bot process.
 """
+import calendar
 from collections import defaultdict, deque
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
@@ -1121,6 +1122,43 @@ ADVENT_MONTH_SEASONS = {
 MAX_ADVENT_SOUVENIRS = 1200
 
 
+def _annual_advent_badge_year(cid: Any) -> int:
+    match = re.fullmatch(r'badge_advent_(\d{4})', cid) if isinstance(cid, str) else None
+    year = int(match.group(1)) if match else 0
+    return year if year >= 2026 else 0
+
+
+def _advent_cosmetic_first_month(cid: Any) -> str:
+    if not isinstance(cid, str):
+        return ''
+    year = _annual_advent_badge_year(cid)
+    return f'{year}-12' if year else ADVENT_COSMETIC_MONTHS.get(cid, '')
+
+
+def _sanitize_advent_stamps(raw: Any, unlocked: list[str] | None = None) -> dict[str, int]:
+    if not isinstance(raw, dict):
+        return {}
+    owned = None if unlocked is None else set(unlocked)
+    result: dict[str, int] = {}
+    for cid, year in list(raw.items())[:MAX_UNLOCKED_COSMETICS]:
+        first = _advent_cosmetic_first_month(cid)
+        # An annual badge's ID names its exclusive December; an actual later
+        # acquisition year is still a valid stamp and must survive cloud sync.
+        if (not first or (owned is not None and cid not in owned) or isinstance(year, bool)
+                or not isinstance(year, int) or year < int(first[:4]) or year > 9999):
+            continue
+        result[cid] = year
+    return result
+
+
+def _merge_advent_stamps(left: dict[str, int], right: dict[str, int]) -> dict[str, int]:
+    result = dict(left)
+    for cid, year in right.items():
+        if cid not in result or year < result[cid]:
+            result[cid] = year
+    return result
+
+
 def _advent_transition(now: datetime) -> tuple[str, str] | None:
     """UTC: the last three days of a season and the first four of the next."""
     month, year, day = now.month, now.year, now.day
@@ -1148,12 +1186,12 @@ def _sanitize_advent_souvenirs(raw: Any, unlocked: list[str]) -> dict[str, dict[
             continue
         cid = rec.get('id')
         chosen_at = rec.get('chosenAt')
-        if (not isinstance(cid, str) or cid not in owned or cid not in ADVENT_COSMETIC_MONTHS
+        first = _advent_cosmetic_first_month(cid)
+        if (not isinstance(cid, str) or cid not in owned or not first
                 or isinstance(chosen_at, bool) or not isinstance(chosen_at, int) or chosen_at <= 0):
             continue
         try:
             chosen = datetime.fromtimestamp(chosen_at / 1000, tz=timezone.utc)
-            first = ADVENT_COSMETIC_MONTHS[cid]
             season = ADVENT_MONTH_SEASONS[int(first[5:7])][0]
         except (ValueError, TypeError, OverflowError, OSError, KeyError):
             continue
@@ -1174,7 +1212,7 @@ def _merge_advent_souvenirs(left: dict[str, dict], right: dict[str, dict]) -> di
 
 def advent_cosmetic_available(cid: str, souvenirs: dict[str, dict], now: datetime | None = None) -> bool:
     """Filter worn Advent items for the leaderboard without changing storage."""
-    first = ADVENT_COSMETIC_MONTHS.get(cid)
+    first = _advent_cosmetic_first_month(cid)
     if not first:
         return True  # Event and legacy rewards are independent.
     current = now or datetime.now(timezone.utc)
@@ -1253,6 +1291,7 @@ def sanitize_cosmetics(raw: Any) -> dict[str, Any]:
         'unlocked': unlocked,
         'equipped': equipped,
         'souvenirs': _sanitize_advent_souvenirs(src.get('souvenirs'), unlocked),
+        'stamps': _sanitize_advent_stamps(src.get('stamps'), unlocked),
     }
 
 
@@ -1262,7 +1301,47 @@ MAX_ADVENT_MONTHS = 1200  # 100 years of monthly progress
 LEGACY_ADVENT_MONTH = '2026-12'
 
 
-def _sanitize_advent_days(raw_days: Any) -> dict[str, dict[str, Any]]:
+def _advent_claim_year(at: Any, month: str, day: int) -> int:
+    """Validate a receipt against the playable UTC window, including catch-up."""
+    if (isinstance(at, bool) or not isinstance(at, (int, float)) or not 0 < at <= 9_999_999_999_999
+            or at != int(at) or not isinstance(month, str)
+            or not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', month) or not 1 <= day <= ADVENT_DAYS_MAX):
+        return 0
+    try:
+        when = datetime.fromtimestamp(at / 1000, tz=timezone.utc)
+        year, number = int(month[:4]), int(month[5:])
+        first = f'{month}-{day:02d}'
+        last = f'{month}-{calendar.monthrange(year, number)[1]:02d}'
+        if number in (2, 5, 8, 11):
+            last = f'{year:04d}-{number + 1:02d}-04'
+        return when.year if first <= when.strftime('%Y-%m-%d') <= last else 0
+    except (ValueError, OverflowError, OSError):
+        return 0
+
+
+def _sanitize_advent_reward_claims(raw: Any, reward_ids: list[str], month: str, day: int) -> dict[str, int]:
+    if not isinstance(raw, dict):
+        return {}
+    ids = set(reward_ids)
+    return {cid: int(at) for cid, at in list(raw.items())[:16]
+            if cid in ids and _advent_cosmetic_first_month(cid) and _advent_claim_year(at, month, day)}
+
+
+def _merge_advent_reward_claims(left: dict[str, int], right: dict[str, int]) -> dict[str, int]:
+    out = dict(left)
+    for cid, at in right.items():
+        if cid not in out or at < out[cid]:
+            out[cid] = at
+    return out
+
+
+def _merge_advent_claim_times(left: int, right: int, month: str, day: int) -> int:
+    dates = [at for at in (left, right) if at > 0]
+    valid = [at for at in dates if _advent_claim_year(at, month, day)]
+    return min(valid or dates, default=0)
+
+
+def _sanitize_advent_days(raw_days: Any, month: str) -> dict[str, dict[str, Any]]:
     days: dict[str, dict[str, Any]] = {}
     src = raw_days if isinstance(raw_days, dict) else {}
     for day_num in range(1, ADVENT_DAYS_MAX + 1):
@@ -1277,6 +1356,10 @@ def _sanitize_advent_days(raw_days: Any) -> dict[str, dict[str, Any]]:
         claimed = bool(entry.get('claimed', False))
         claimed_at = _clamp_int(entry.get('claimedAt', 0), 0, 9_999_999_999_999, 0) if claimed else 0
         trophy_claimed = bool(entry.get('trophyClaimed', False))
+        raw_rewards = entry.get('rewardIds') if claimed and isinstance(entry.get('rewardIds'), list) else []
+        reward_ids = list(dict.fromkeys(cid for cid in raw_rewards
+                                       if isinstance(cid, str) and _advent_cosmetic_first_month(cid)))[:16]
+        reward_claimed_at = _sanitize_advent_reward_claims(entry.get('rewardClaimedAt'), reward_ids, month, day_num)
         if best_score or best_turn or won or completed or claimed or trophy_claimed:
             days[key] = {
                 'bestScore': best_score,
@@ -1287,6 +1370,10 @@ def _sanitize_advent_days(raw_days: Any) -> dict[str, dict[str, Any]]:
                 'claimedAt': claimed_at,
                 'trophyClaimed': trophy_claimed,
             }
+            if reward_ids:
+                days[key]['rewardIds'] = reward_ids
+            if reward_claimed_at:
+                days[key]['rewardClaimedAt'] = reward_claimed_at
     return days
 
 
@@ -1307,13 +1394,13 @@ def sanitize_advent(raw: Any) -> dict[str, Any]:
             bucket = raw_events.get(month_key)
             if not isinstance(bucket, dict):
                 continue
-            events[month_key] = {'days': _sanitize_advent_days(bucket.get('days'))}
+            events[month_key] = {'days': _sanitize_advent_days(bucket.get('days'), month_key)}
     elif isinstance(src.get('days'), dict):
-        days = _sanitize_advent_days(src.get('days'))
+        raw_best = src.get('dailyBest') if isinstance(src.get('dailyBest'), dict) else {}
+        seed_dates = sorted(k for k in raw_best.keys() if isinstance(k, str) and DAILY_DATE_RE.match(k))
+        legacy_month = seed_dates[-1][:7] if seed_dates else LEGACY_ADVENT_MONTH
+        days = _sanitize_advent_days(src.get('days'), legacy_month)
         if days:
-            raw_best = src.get('dailyBest') if isinstance(src.get('dailyBest'), dict) else {}
-            seed_dates = sorted(k for k in raw_best.keys() if isinstance(k, str) and DAILY_DATE_RE.match(k))
-            legacy_month = seed_dates[-1][:7] if seed_dates else LEGACY_ADVENT_MONTH
             events[legacy_month] = {'days': days}
     raw_daily_best = src.get('dailyBest') if isinstance(src.get('dailyBest'), dict) else {}
     daily_best: dict[str, dict[str, Any]] = {}
@@ -1582,7 +1669,11 @@ def merge_raid_profile(
     raw_inc_souvenirs = incoming['cosmetics'].get('souvenirs') if has_inc_cos else None
     inc_souvenirs = _sanitize_advent_souvenirs(raw_inc_souvenirs, merged_unlocked)
     merged_souvenirs = _merge_advent_souvenirs(prev_cos['souvenirs'], inc_souvenirs)
-    merged_cos = sanitize_cosmetics({'unlocked': merged_unlocked, 'equipped': raw_merged_eq, 'souvenirs': merged_souvenirs})
+    raw_inc_stamps = incoming['cosmetics'].get('stamps') if has_inc_cos else None
+    inc_stamps = _sanitize_advent_stamps(raw_inc_stamps, merged_unlocked)
+    merged_stamps = _merge_advent_stamps(prev_cos['stamps'], inc_stamps)
+    merged_cos = sanitize_cosmetics({'unlocked': merged_unlocked, 'equipped': raw_merged_eq,
+                                    'souvenirs': merged_souvenirs, 'stamps': merged_stamps})
 
     # Monotonic merge for Advent & daily progress, month by month: a device that
     # still only knows December must never drop January from the cloud document.
@@ -1602,16 +1693,22 @@ def merge_raid_profile(
             p = pd or {}
             c = cd or {}
             claimed = bool(p.get('claimed') or c.get('claimed'))
-            claimed_ts_candidates = [x for x in (p.get('claimedAt', 0), c.get('claimedAt', 0)) if x > 0]
             days_out[dk] = {
                 'bestScore': max(int(p.get('bestScore', 0)), int(c.get('bestScore', 0))),
                 'bestTurn': max(int(p.get('bestTurn', 0)), int(c.get('bestTurn', 0))),
                 'won': bool(p.get('won') or c.get('won')),
                 'completed': bool(p.get('completed') or c.get('completed') or p.get('won') or c.get('won')),
                 'claimed': claimed,
-                'claimedAt': min(claimed_ts_candidates) if (claimed and claimed_ts_candidates) else 0,
+                'claimedAt': _merge_advent_claim_times(p.get('claimedAt', 0), c.get('claimedAt', 0), month_key, day_num),
                 'trophyClaimed': bool(p.get('trophyClaimed') or c.get('trophyClaimed')),
             }
+            reward_ids = list(dict.fromkeys(p.get('rewardIds', []) + c.get('rewardIds', [])))[:16]
+            if claimed and reward_ids:
+                days_out[dk]['rewardIds'] = reward_ids
+            reward_claimed_at = _sanitize_advent_reward_claims(_merge_advent_reward_claims(
+                p.get('rewardClaimedAt', {}), c.get('rewardClaimedAt', {})), reward_ids, month_key, day_num)
+            if reward_claimed_at:
+                days_out[dk]['rewardClaimedAt'] = reward_claimed_at
         if days_out:
             merged_adv_events[month_key] = {'days': days_out}
     if len(merged_adv_events) > MAX_ADVENT_MONTHS:
@@ -2071,7 +2168,11 @@ async def fetch_beer_leaderboard_data(
             'best_margin': row['best_margin'],
             'reward_frame': _beer_reward_for_rank(rank),
             'badge': cos.get('badge', ''),
+            'badge_year': cos.get('badge_year', 0),
             'title': cos.get('title', ''),
+            'title_year': cos.get('title_year', 0),
+            'frame': cos.get('frame', ''),
+            'frame_year': cos.get('frame_year', 0),
             'is_me': bool(tg_id is not None and uid == tg_id),
         }
 
@@ -2166,12 +2267,12 @@ async def ack_challenge_notices(
 async def _load_profile_cosmetics_map(
     db_inst: Any,
     tg_ids: list[Any],
-) -> dict[Any, dict[str, str]]:
-    """Batch-load equipped badge & title for leaderboard entries."""
+) -> dict[Any, dict[str, Any]]:
+    """Batch-load visible appearance and earned Advent stamps for public rows."""
     unique_ids = list(dict.fromkeys(tid for tid in tg_ids if tid is not None))
     if not unique_ids or getattr(db_inst, 'raid_profiles', None) is None:
         return {}
-    out: dict[Any, dict[str, str]] = {}
+    out: dict[Any, dict[str, Any]] = {}
     try:
         cursor = db_inst.raid_profiles.find(
             {'_id': {'$in': unique_ids}},
@@ -2186,15 +2287,25 @@ async def _load_profile_cosmetics_map(
                 # bound without discarding their older awards.
                 unlocked = raw.get('unlocked') if isinstance(raw.get('unlocked'), list) else []
                 worn = raw.get('equipped') if isinstance(raw.get('equipped'), dict) else {}
-                pinned = [worn.get(slot) for slot in ('badge', 'title') if worn.get(slot) in unlocked]
+                pinned = [worn.get(slot) for slot in ('badge', 'title', 'frame') if worn.get(slot) in unlocked]
+                frames = worn.get('frames') if isinstance(worn.get('frames'), dict) else {}
+                pinned += [rec.get('id') for rec in frames.values()
+                           if isinstance(rec, dict) and rec.get('id') in unlocked]
                 raw = {**raw, 'unlocked': pinned + unlocked}
             cos = sanitize_cosmetics(raw)
             eq = cos.get('equipped') or {}
             souvenirs = cos.get('souvenirs') or {}
+            stamps = cos.get('stamps') or {}
             badge, title = eq.get('badge', ''), eq.get('title', '')
+            frame = next((eq['frames'][surface]['id'] for surface in FRAME_SURFACES
+                          if eq['frames'][surface]['on'] and eq['frames'][surface]['id']
+                          and advent_cosmetic_available(eq['frames'][surface]['id'], souvenirs)), '')
+            badge = badge if badge and advent_cosmetic_available(badge, souvenirs) else ''
+            title = title if title and advent_cosmetic_available(title, souvenirs) else ''
             out[doc.get('_id')] = {
-                'badge': badge if advent_cosmetic_available(badge, souvenirs) else '',
-                'title': title if advent_cosmetic_available(title, souvenirs) else '',
+                'badge': badge, 'badge_year': stamps.get(badge, 0),
+                'title': title, 'title_year': stamps.get(title, 0),
+                'frame': frame, 'frame_year': stamps.get(frame, 0),
             }
     except Exception:
         logger.warning('Не удалось подгрузить косметику игроков для лидерборда')
@@ -2379,7 +2490,11 @@ async def fetch_daily_leaderboard_data(
             'won': bool(row.get('won', False)),
             'finished_at': _clamp_int(row.get('finished_at', 0), 0, 9_999_999_999_999, 0),
             'badge': cos.get('badge', ''),
+            'badge_year': cos.get('badge_year', 0),
             'title': cos.get('title', ''),
+            'title_year': cos.get('title_year', 0),
+            'frame': cos.get('frame', ''),
+            'frame_year': cos.get('frame_year', 0),
             'is_me': bool(tg_id is not None and uid == tg_id),
         }
 
@@ -2533,7 +2648,11 @@ async def fetch_leaderboard_data(
             'last_beaten_by': str(bstat.get('last_beaten_by', '')),
             'beaten_by_me': bool(bstat.get('beaten_by_me', False)),
             'badge': cos.get('badge', ''),
+            'badge_year': cos.get('badge_year', 0),
             'title': cos.get('title', ''),
+            'title_year': cos.get('title_year', 0),
+            'frame': cos.get('frame', ''),
+            'frame_year': cos.get('frame_year', 0),
             'is_me': is_me,
         }
 

@@ -313,6 +313,80 @@ class RaidUnitTests(unittest.TestCase):
             self.assertFalse(available(cid, clean['souvenirs'], date('2027-12-05T00:00:00')))
             self.assertIn(cid, clean['unlocked'])
 
+    def test_annual_advent_stamps_and_receipts_merge_without_old_client_loss(self):
+        owned = ['frame_first_thaw', 'badge_advent_2027', 'badge_first_drop', 'trail_sparkler']
+        clean = raid_api.sanitize_cosmetics({
+            'unlocked': owned,
+            'stamps': {'frame_first_thaw': 2028, 'badge_advent_2027': 2027,
+                       'badge_first_drop': True, 'trail_sparkler': 2026,
+                       'badge_unowned': 2027},
+        })
+        self.assertEqual(clean['stamps'], {'frame_first_thaw': 2028, 'badge_advent_2027': 2027})
+        self.assertEqual(raid_api._sanitize_advent_stamps({'badge_advent_2027': 2028}, owned),
+                         {'badge_advent_2027': 2028}, 'the exclusive year is not necessarily the acquisition year')
+        self.assertEqual(raid_api._sanitize_advent_stamps({'badge_advent_2027': 2026}, owned), {})
+        user = {'tg_id': 77, 'display_name': 'Игрок', 'username': 'player'}
+        existing = {'cosmetics': clean, 'advent': {'events': {'2028-03': {'days': {
+            '2': {'claimed': True, 'completed': True, 'rewardIds': ['frame_first_thaw', 'trail_sparkler', 'frame_first_thaw']},
+        }}}}, 'client_updated_at': 2000}
+        incoming = {
+            # A partial save can date an item already in the cloud inventory.
+            'cosmetics': {'unlocked': [], 'stamps': {'frame_first_thaw': 2027, 'badge_first_drop': 2026}},
+            'advent': {'events': {'2028-03': {'days': {'2': {'claimed': True, 'rewardIds': ['badge_first_drop']}}}}},
+            'client_updated_at': 1000,
+        }
+        merged = raid_api.merge_raid_profile(existing, incoming, user, now_ms=4000)
+        self.assertEqual(merged['cosmetics']['stamps']['frame_first_thaw'], 2027)
+        self.assertNotIn('badge_first_drop', merged['cosmetics']['stamps'])  # before its release
+        self.assertEqual(merged['cosmetics']['stamps']['badge_advent_2027'], 2027)
+        self.assertEqual(merged['advent']['events']['2028-03']['days']['2']['rewardIds'],
+                         ['frame_first_thaw', 'badge_first_drop'])
+        stale = raid_api.merge_raid_profile(merged, {'cosmetics': {'unlocked': ['trail_sparkler']},
+            'advent': {'events': {'2028-03': {'days': {'2': {'claimed': True}}}}}}, user, now_ms=5000)
+        self.assertEqual(stale['cosmetics']['stamps'], merged['cosmetics']['stamps'])
+        self.assertIn('badge_advent_2027', stale['cosmetics']['unlocked'])
+        self.assertEqual(stale['advent']['events']['2028-03']['days']['2']['rewardIds'],
+                         ['frame_first_thaw', 'badge_first_drop'])
+        at = lambda s: datetime.fromisoformat(s).replace(tzinfo=timezone.utc)
+        chosen = {'2028-winter': {'id': 'badge_advent_2027', 'chosenAt': int(at('2028-02-27').timestamp() * 1000)}}
+        valid = raid_api.sanitize_cosmetics({'unlocked': owned, 'souvenirs': chosen})['souvenirs']
+        self.assertEqual(valid, chosen)
+        self.assertTrue(raid_api.advent_cosmetic_available('badge_advent_2027', valid, at('2028-06-01')))
+        self.assertFalse(raid_api.advent_cosmetic_available('badge_advent_2027', {}, at('2028-06-01')))
+        self.assertTrue(raid_api.advent_cosmetic_available('trail_sparkler', {}, at('2028-06-01')))
+
+    def test_annual_advent_receipt_timestamps_stay_paired_across_merge(self):
+        ts = lambda iso: int(datetime.fromisoformat(iso).replace(tzinfo=timezone.utc).timestamp() * 1000)
+        early, later = ts('2028-03-01T12:00:00'), ts('2028-03-02T12:00:00')
+        local = {'claimed': True, 'claimedAt': early, 'rewardIds': ['title_bridge_builder'],
+                 'rewardClaimedAt': {'title_bridge_builder': early, 'badge_first_drop': early}}
+        remote = {'claimed': True, 'claimedAt': 1,
+                  'rewardIds': ['badge_first_drop', 'ribbon_first_stream', 'title_bridge_builder'],
+                  'rewardClaimedAt': {'badge_first_drop': 1, 'ribbon_first_stream': later, 'title_bridge_builder': later}}
+        user = {'tg_id': 77, 'display_name': 'Игрок', 'username': 'player'}
+        wrap = lambda day: {'advent': {'events': {'2028-03': {'days': {'1': day}}}}}
+        for first, second in ((local, remote), (remote, local)):
+            with self.subTest(first=first):
+                merged = raid_api.merge_raid_profile(wrap(first), wrap(second), user, now_ms=5000)
+                rec = merged['advent']['events']['2028-03']['days']['1']
+                self.assertEqual(rec['claimedAt'], early)
+                self.assertEqual(set(rec['rewardIds']), {'title_bridge_builder', 'badge_first_drop', 'ribbon_first_stream'})
+                self.assertEqual(rec['rewardClaimedAt'], {'title_bridge_builder': early, 'ribbon_first_stream': later})
+                # An older client omits new fields, but cannot erase their paired evidence.
+                stale = raid_api.merge_raid_profile(merged, wrap({'claimed': True}), user, now_ms=6000)
+                self.assertEqual(stale['advent']['events']['2028-03']['days']['1']['rewardClaimedAt'], rec['rewardClaimedAt'])
+        for month, day, iso, expected in (
+            ('2028-02', 25, '2028-03-04T23:59:59', 2028),
+            ('2028-02', 25, '2028-03-05T00:00:00', 0),
+            ('2027-12', 25, '2028-01-02T12:00:00', 0),
+            ('2028-03', 9, '2028-03-08T23:59:59', 0),
+        ):
+            with self.subTest(month=month, iso=iso):
+                self.assertEqual(raid_api._advent_claim_year(ts(iso), month, day), expected)
+        invalid = wrap({'claimed': False, 'rewardIds': ['title_bridge_builder'],
+                        'rewardClaimedAt': {'title_bridge_builder': early}})
+        self.assertEqual(raid_api.sanitize_advent(invalid['advent'])['events']['2028-03']['days'], {})
+
     def test_merge_profile_is_monotonic(self):
         user = {'tg_id': 77, 'display_name': 'Игрок', 'username': 'player'}
         existing = {
@@ -1606,6 +1680,69 @@ class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
         saved = await self.fake_db.raid_profiles.find_one({'_id': 9901})
         self.assertEqual(saved['cosmetics']['equipped']['title'], 'title_ice_navigator', 'archive never mutates storage')
 
+    async def test_annual_stamps_survive_old_sync_and_show_only_on_active_public_appearance(self):
+        headers = {'X-Telegram-Init-Data': build_init_data(9905, first_name='Штамп', username='stamp')}
+        at = lambda iso: int(datetime.fromisoformat(iso).replace(tzinfo=timezone.utc).timestamp() * 1000)
+        badge, title, frame = 'badge_advent_2027', 'title_first_thaw', 'frame_first_thaw'
+        keepsake = {'2028-winter': {'id': badge, 'chosenAt': at('2028-02-27T12:00:00')}}
+        response = await self.client.post('/api/raid/profile/sync', headers=headers, json={
+            'cosmetics': {'unlocked': [badge, title, frame], 'stamps': {badge: 2027, title: 2028, frame: 2028},
+                'equipped': {'badge': badge, 'title': title, 'frames': {
+                    'arena': {'id': frame, 'on': False}, 'hud': {'id': frame, 'on': True}}}, 'souvenirs': keepsake},
+            'advent': {'events': {'2028-03': {'days': {'2': {'claimed': True,
+                'claimedAt': at('2028-03-02T12:00:00'), 'rewardIds': [title],
+                'rewardClaimedAt': {title: at('2028-03-02T12:00:00')}}}}}},
+            'client_updated_at': 2000,
+        })
+        self.assertEqual(response.status, 200)
+        old = await self.client.post('/api/raid/profile/sync', headers=headers, json={
+            'cosmetics': {'unlocked': [title], 'equipped': {'title': title}},
+            'advent': {'events': {'2028-03': {'days': {'2': {'claimed': True}}}}}, 'client_updated_at': 1000,
+        })
+        profile = (await old.json())['profile']
+        self.assertEqual(profile['cosmetics']['stamps'], {badge: 2027, title: 2028, frame: 2028})
+        self.assertEqual(profile['advent']['events']['2028-03']['days']['2']['rewardIds'], [title])
+        self.assertEqual(profile['advent']['events']['2028-03']['days']['2']['rewardClaimedAt'],
+                         {title: at('2028-03-02T12:00:00')})
+        self.assertEqual(profile['cosmetics']['souvenirs'], keepsake)
+        earlier = await self.client.post('/api/raid/profile/sync', headers=headers, json={
+            'cosmetics': {'unlocked': [], 'stamps': {title: 2027, frame: 2026}}, 'client_updated_at': 500,
+        })
+        self.assertEqual((await earlier.json())['profile']['cosmetics']['stamps'][title], 2027)
+
+        user = {'tg_id': 9905, 'display_name': 'Штамп', 'username': 'stamp'}
+        await raid_api.upsert_daily_run(self.fake_db, user, {
+            'daily_date': '2028-03-09', 'class_id': 'mage', 'score': 4200,
+            'turn': 78, 'kills': 24, 'won': False, 'finished_at': at('2028-03-09T12:00:00'),
+        }, rules='v3:double_boss')
+        run = await self.client.post('/api/raid/runs', headers=headers, json={
+            'history_id': 'stamp-test', 'category': 1, 'class_id': 'mage', 'difficulty': 1,
+            'score': 5500, 'turn': 90, 'kills': 30, 'xp': 120, 'gold': 80, 'upgrade': 10,
+            'won': False, 'skills': ['slash'], 'finished_at': int(time.time() * 1000),
+        })
+        self.assertEqual(run.status, 200)
+        await self.fake_db.raid_challenges.insert_one({
+            'challenge_id': 'stamp-weekly', 'week_key': raid_api._iso_week_key(),
+            'challenger_tg_id': 9905, 'challenger_name': 'Штамп', 'target_tg_id': 9906,
+            'target_history_id': 'rival-1', 'margin': 300, 'created_at': int(time.time() * 1000),
+        })
+        actual = raid_api.advent_cosmetic_available
+        for iso, active in [('2028-03-15', True), ('2028-06-05', False), ('2029-03-01', True)]:
+            now = datetime.fromisoformat(iso).replace(tzinfo=timezone.utc)
+            with self.subTest(date=iso), patch.object(raid_api, 'advent_cosmetic_available',
+                                                       side_effect=lambda cid, souvenirs: actual(cid, souvenirs, now)):
+                for path in ('/api/raid/leaderboard?category=1',
+                             '/api/raid/daily/v3/leaderboard?date=2028-03-09&daily_challenge=double_boss',
+                             '/api/raid/challenges/leaderboard?week=current'):
+                    board = await (await self.client.get(path, headers=headers)).json()
+                    row = board['me']
+                    self.assertEqual((row['badge'], row['badge_year']), (badge, 2027), path)
+                    self.assertEqual((row['title'], row['title_year']), (title, 2027) if active else ('', 0), path)
+                    self.assertEqual((row['frame'], row['frame_year']), (frame, 2028) if active else ('', 0), path)
+        saved = await self.fake_db.raid_profiles.find_one({'_id': 9905})
+        self.assertEqual(saved['cosmetics']['equipped']['frames']['hud']['id'], frame)
+        self.assertEqual(saved['cosmetics']['stamps'][frame], 2028)
+
     async def test_summer_souvenir_survives_older_cloud_sync_and_filters_the_v3_top(self):
         headers = {'X-Telegram-Init-Data': build_init_data(9903, first_name='Лето', username='summer')}
         at = lambda iso: int(datetime.fromisoformat(iso).replace(tzinfo=timezone.utc).timestamp() * 1000)
@@ -1653,6 +1790,40 @@ class RaidGuestCallsignResetTests(AioHTTPTestCase):
         app = web.Application()
         raid_api.register_raid_routes(app, db_inst=self.fake_db, bot_token=TEST_BOT_TOKEN)
         return app
+
+    async def test_annual_advent_guest_cloud_merge_keeps_individual_receipts_and_souvenir(self):
+        registration = await (await self.client.post('/api/raid/guest/register', json={})).json()
+        guest_token = registration['token']
+        guest_headers = {'Authorization': f'Bearer {guest_token}'}
+        target_headers = {'X-Telegram-Init-Data': build_init_data(55502, first_name='Пилот', username='annual')}
+        ts = lambda iso: int(datetime.fromisoformat(iso).replace(tzinfo=timezone.utc).timestamp() * 1000)
+        claim_at = ts('2028-03-01T12:00:00')
+        badge, undated, title = 'badge_advent_2027', 'badge_first_drop', 'title_bridge_builder'
+        souvenir = {'2028-winter': {'id': badge, 'chosenAt': ts('2028-02-27T12:00:00')}}
+        guest = await self.client.post('/api/raid/profile/sync', headers=guest_headers, json={
+            'cosmetics': {'unlocked': [badge, undated], 'stamps': {badge: 2027}, 'souvenirs': souvenir},
+            'advent': {'events': {'2028-03': {'days': {'1': {'claimed': True, 'claimedAt': 1,
+                'rewardIds': [undated], 'rewardClaimedAt': {undated: 1}}}}}},
+        })
+        self.assertEqual(guest.status, 200)
+        target = await self.client.post('/api/raid/profile/sync', headers=target_headers, json={
+            'cosmetics': {'unlocked': [title], 'stamps': {title: 2028}},
+            'advent': {'events': {'2028-03': {'days': {'1': {'claimed': True, 'claimedAt': claim_at,
+                'rewardIds': [title], 'rewardClaimedAt': {title: claim_at, undated: claim_at}}}}}},
+        })
+        self.assertEqual(target.status, 200)
+        merge = await self.client.post('/api/raid/guest/merge', headers=target_headers, json={'guest_token': guest_token})
+        self.assertEqual(merge.status, 200)
+        response = await self.client.get('/api/raid/profile', headers=target_headers)
+        self.assertEqual(response.status, 200)
+        profile = (await response.json())['profile']
+        self.assertEqual(set(profile['cosmetics']['unlocked']), {badge, undated, title})
+        self.assertEqual(profile['cosmetics']['souvenirs'], souvenir)
+        self.assertEqual(profile['cosmetics']['stamps'], {badge: 2027, title: 2028})
+        rec = profile['advent']['events']['2028-03']['days']['1']
+        self.assertEqual(rec['claimedAt'], claim_at)
+        self.assertEqual(set(rec['rewardIds']), {undated, title})
+        self.assertEqual(rec['rewardClaimedAt'], {title: claim_at})
 
     async def test_guest_register_callsign_merge_and_reset(self):
         # 1. Anonymous guest registration (no Telegram)

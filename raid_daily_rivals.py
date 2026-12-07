@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent
 HTML_FILE = ROOT / 'lunapark-raid-magitech.html'
 HARNESS_FILE = ROOT / 'raid_data' / 'daily_simulator_v1.js'
 PACK_DIR = ROOT / 'miniapp_preview' / 'content' / 'advent'
+ADVENT_COSMETIC_MONTHS = json.loads((PACK_DIR / 'cosmetic_catalog.json').read_text(encoding='utf-8'))
 BACKFILL_DAYS_PER_PASS = 1
 MAX_SIMULATION_RETRIES = 5
 
@@ -310,10 +311,20 @@ async def _grant_due_rewards(db_inst: Any, date: str, now_ms: int, *, rules: str
         uid, rewards = row['tg_id'], row['pending_rewards']
         if not pilot_name(uid) or not isinstance(rewards, list) or not rewards:
             continue
-        await profiles.update_one({'_id': uid}, {
+        year = int(date[:4])
+        stamps = {}
+        for cid in rewards:
+            first = ADVENT_COSMETIC_MONTHS.get(cid, '')
+            annual = re.fullmatch(r'badge_advent_(\d{4})', cid)
+            if (first and first <= date[:7]) or (annual and int(annual.group(1)) == year and date[5:7] == '12'):
+                stamps[f'cosmetics.stamps.{cid}'] = year
+        update = {
             '$setOnInsert': {'tg_id': uid, 'display_name': pilot_name(uid), 'username': ''},
             '$addToSet': {'cosmetics.unlocked': {'$each': rewards}},
-        }, upsert=True)
+        }
+        if stamps:
+            update['$min'] = stamps  # Earlier backfills retain the first acquisition year.
+        await profiles.update_one({'_id': uid}, update, upsert=True)
         # A later earned cosmetic cannot be displaced by an older backfill.
         for kind in ('badge', 'title'):
             chosen = next((item for item in reversed(rewards) if item.startswith(kind + '_')), None)

@@ -1,6 +1,6 @@
 // Monthly Advent packs: content lives in the repository (served from GitHub
 // Pages) instead of inside the APK. The app asks for the month it needs, caches
-// it, and falls back to the built-in December schedule when offline.
+// it, and can run the built-in December and recurring seasonal cycle offline.
 //
 // There is no push channel and no polling: the calendar requests its month,
 // while the wardrobe requests schedules for the cosmetics it displays.

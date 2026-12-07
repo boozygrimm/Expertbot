@@ -46,12 +46,12 @@
 | Слой | Файл | Что отвечает |
 |---|---|---|
 | Календарь и награды | `miniapp_preview/src/advent_cosmetics.js` | `ADVENT_TOTAL_DAYS = 25`, `ADVENT_DAYS_CONFIG`, `DAILY_SPRINT_TARGET_TURN = 50`, `DAILY_SPRINT_GOLD_TURN = 100`, `claimAdventDay`, `onDailyRunFinished` |
-| Каталог косметики | `miniapp_preview/src/advent_cosmetics.js` | `COSMETIC_FRAMES` (4), `COSMETIC_RIBBONS` (6), `COSMETIC_BADGES` (4), `COSMETIC_TITLES` (6), `COSMETIC_TRAILS` (6), `FRAME_SURFACES` (2) |
+| Каталог косметики | `miniapp_preview/src/advent_cosmetics.js` | `COSMETIC_FRAMES`, `COSMETIC_RIBBONS`, `COSMETIC_BADGES`, `COSMETIC_TITLES`, `COSMETIC_TRAILS`, `FRAME_SURFACES`; годовые значки распознаются отдельно |
 | Валидатор косметики | `miniapp_preview/src/advent_cosmetics.js` | `ALL_VALID_COSMETIC_IDS` — без него новый id не проходит `sanitize` |
-| Состояние косметики | `raid:cosmetics:v1` | `unlocked[]` + `equipped{ribbon,frame,frames,badge,title,trail,snow}` + `souvenirs{цикл: {id, chosenAt}}` |
-| Состояние адвента | `raid:advent:v2` | `events[YYYY-MM].days{1..25}{bestScore,bestTurn,won,completed,claimed,trophyClaimed}`, `dailyBest`; v1 мигрируется |
-| Сезоны Адвента | `advent_seasons.js`, `content/advent/cosmetic_catalog.json` | UTC-переход, первый месяц косметики, архив и выбор сувенира; сервер читает тот же индекс |
-| Доставка Адвента | `advent_packs.js`, `manifest-v3.json`, `raid_daily_rivals.py` | Текущий клиент и симулятор читают общий список месяцев; два старых манифеста и кэша оставлены прежним клиентам |
+| Состояние косметики | `raid:cosmetics:v1` | `unlocked[]`, `equipped`, `souvenirs{цикл: {id, chosenAt}}`, `stamps{id: год}` |
+| Состояние адвента | `raid:advent:v2` | `events[YYYY-MM].days{1..25}` с прогрессом, подтверждёнными `rewardIds` и их индивидуальными `rewardClaimedAt`; `dailyBest`; v1 мигрируется |
+| Сезоны Адвента | `advent_seasons.js`, `content/advent/cosmetic_catalog.json` | UTC-переход, первый месяц косметики, архив, сувенир и годовые знаки; сервер читает тот же индекс |
+| Доставка Адвента | `advent_packs.js`, `advent_cycle.js`, `manifest-v3.json`, `raid_daily_rivals.py` | Паки до ноября 2027; последующие месяцы встроены в годовой цикл; старые манифесты и кэши оставлены прежним клиентам |
 | Совместимость Дневного Топа | `raid_daily_rules.py`, `raid_daily_rivals.py`, `raid_api.py` | Маршруты v1/v2 сохранены, v3 выбирает безопасный старый Топ либо отдельную таблицу по фактическим условиям боя |
 | Второй контур | `miniapp_preview/src/seasonal_event.js` | `TREE_ORNAMENTS` (20), `TREE_MILESTONES`, `SEASONAL_WEEK_DAYS` (7), `HANGAR_GARLAND_ZONES`, `TREE_GARLAND_LIGHTS`, `FORTUNE_QUOTES` |
 | Состояние ивента | `raid:seasonal` | `events{'2026_new_year': {stage, items, stats}}`, `fortunes` |
@@ -76,10 +76,13 @@
 пак имеет приоритет, недостающие паки берутся из старого кэша, в том числе
 после отката. Известные уже полученные вещи восстанавливаются по
 `claimed_reward_recovery.json`. Выбранные вручную сувениры хранятся отдельно в
-профильной копии v2; v1 также читается на случай поздних выборов в старой
-сборке. Восстановление не назначает предмет без проверки владения. Перед будущим
-релизом проверить все выпущенные версии, кэш, восстановление, перенос гостя,
-сброс и симулятор.
+профильной копии v3; v2 и v1 также читаются на случай поздних выборов в старых
+сборках. Известные годы получения отдельно хранятся в `raid:adventStampsBackup:v1`.
+Восстановление не назначает сувенир без проверки владения и не придумывает год,
+если дата неизвестна. Подтверждение новой награды хранит отдельную дату на
+каждый id — общая дата окна после мержа не доказывает получение конкретной вещи.
+Перед будущим релизом проверить выпущенные версии, кэш, восстановление, перенос
+гостя, сброс, три топа и симулятор.
 
 ---
 

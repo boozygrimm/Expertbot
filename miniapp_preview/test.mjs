@@ -5627,12 +5627,16 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="137"[^]*?Лето и осень уже на карте Адвента/i);
-  assert.match(current, /25 окошек[^]*?девять звёздных испытаний/i);
-  assert.match(current, /Ёлочный ивент живёт отдельно/i);
+  assert.match(current, /data-release="138"[^]*?Адвент закольцевался/i);
+  assert.match(current, /25 окошек[^]*?звёздные испытания/i);
+  assert.match(current, /повтор ждёт капсула/i);
+  assert.match(current, /ёлочный ивент живёт отдельно/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[138], /25 windows and the familiar star challenges/i);
+  assert.match(LOCALE_EN.UPDATES[138], /repeats bring a capsule/i);
+  assert.match(LOCALE_EN.UPDATES[138], /tree event is separate/i);
   assert.match(LOCALE_EN.UPDATES[137], /25 windows, nine star challenges/i);
   assert.match(LOCALE_EN.UPDATES[137], /tree event remains separate/i);
   assert.match(LOCALE_EN.UPDATES[136], /25 windows each[^]*?nine star challenges/i);
@@ -5671,7 +5675,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="137"/);
+  assert.doesNotMatch(archive, /data-release="138"/);
+  assert.match(archive, /data-release="137"[^]*?Лето и осень уже на карте Адвента/i);
   assert.match(archive, /data-release="136"[^]*?Весна приходит в Адвент/i);
   assert.match(archive, /data-release="135"[^]*?След пальца и цепочка работают дружнее/i);
   assert.match(archive, /фоновые движения поля теперь вовремя ставятся на паузу/i);
@@ -6366,12 +6371,10 @@ test('seasonal Advent release index covers every monthly cosmetic and excludes e
 
 test('Advent capsules: a repeat of an owned item pays out, a story day never turns into a mech', async () => {
   const src = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
-  // A capsule is the fallback for "you already own every item of this window".
-  // It must not fire for a lore day (no item to repeat) or for a trophy day
-  // (which is a capsule by definition) — otherwise a story window silently
-  // becomes a free mech.
+  // A duplicate gets one capsule per window even if another item is new.
+  // A story has no item to repeat and must not silently become a free mech.
   assert.match(src, /const repeatDay = cfg\.kind !== 'trophy' && cfg\.kind !== 'lore'/, 'lore days are not repeat days');
-  assert.match(src, /cfg\.unlocks\.length > 0 && newlyUnlocked\.length === 0/, 'a repeat needs an item that was already owned');
+  assert.match(src, /regularIds\.some\(cid => cos\.unlocked\.includes\(cid\)\)/, 'a repeat needs an item that was already owned');
   assert.match(src, /function grantAdventTrophyReward\(\)/, 'the capsule payout exists');
   // The payout is a mech unlock first, a mech level second, honours last — and
   // honours are not an item, so the text must not promise one.
@@ -6380,12 +6383,13 @@ test('Advent capsules: a repeat of an owned item pays out, a story day never tur
   assert.ok(capsuleMsg.length > 10, 'capsule fallback has a message');
   assert.ok(!/Значок|Позывной|Рамка|Дуга/.test(capsuleMsg), 'capsule fallback does not pretend to grant a cosmetic');
   // Capsules are paid once per month day: `trophyClaimed` is per bucket, not global.
-  assert.match(src, /if \(\(cfg\.kind === 'trophy' \|\| repeatDay\) && !rec\.trophyClaimed\)/, 'one pay-out per window record');
+  assert.match(src, /cfg\.kind === 'trophy' \|\| repeatDay \|\| \(cfg\.kind === 'rotation' && !rotationId\)/, 'empty rotations and repeats pay a capsule');
+  assert.match(src, /&& !rec\.trophyClaimed/, 'one pay-out per window record');
 });
 
 test('modular ES source tree: every module exists under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
-    'advent_cosmetics.js', 'advent_packs.js', 'advent_seasons.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
+    'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
     'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
   ];

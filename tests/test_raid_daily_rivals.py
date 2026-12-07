@@ -224,6 +224,53 @@ class DailySimulationTests(TestCase):
         self.assertEqual(raid_api._submission_daily_rules('2027-01-23', ''), 'legacy')
         self.assertEqual(raid_api._submission_daily_rules('2027-01-23', 'fast_boss'), 'current')
 
+    def test_annual_cycle_simulator_plays_real_rotation_and_exclusive_rewards(self):
+        source = daily._simulation_source()
+        for date, salt, expected in (
+            ('2028-03-01', 0, ['title_thaw_pioneer']),
+            ('2027-12-25', 18, ['title_snap_lord', 'badge_advent_2027']),
+        ):
+            with self.subTest(date=date):
+                result = daily._play_one(date, salt)
+                cache = daily._pack_cache(date)
+                self.assertNotIn(date[:7], cache['packs'], 'annual content is available without a downloaded pack')
+                node = subprocess.run(['node'], input=source + '\nconsole.log(simulateDaily('
+                    + json.dumps(date) + ', ' + str(salt) + ', ' + json.dumps(cache) + '));\n',
+                    text=True, capture_output=True, check=True, timeout=45)
+                self.assertEqual(result, json.loads(node.stdout), 'QuickJS and the shipped browser run agree')
+                self.assertEqual(result['rewards'], expected)
+                self.assertGreaterEqual(result['turn'], result['contract']['targetTurn'])
+
+    def test_annual_cycle_router_matches_offline_game_for_every_window_and_tail(self):
+        # Compare the actual bundled client, not another copy of the schedule.
+        context = quickjs.Context()
+        context.eval(daily._simulation_source())
+        for year in (2028, 2029):
+            for month in range(1, 13):
+                stars = 0
+                for day in range(1, calendar.monthrange(year, month)[1] + 1):
+                    date = f'{year:04d}-{month:02d}-{day:02d}'
+                    with self.subTest(date=date):
+                        client = json.loads(context.eval(f'JSON.stringify(window.RAID.getDailyContract({json.dumps(date)}))'))
+                        latest, spring = daily.daily_rules(date), daily.spring_daily_rules(date)
+                        self.assertEqual((latest.current.day_num, latest.current.challenge),
+                                         (client['dayNum'], client['starChallenge']))
+                        self.assertIsNone(spring.current.day_num, '#136 cannot see recurring months')
+                        self.assertEqual(client['dayNum'], day if day <= 25 else None)
+                        stars += bool(client['starChallenge'])
+                        rules = daily.latest_board_rules(date, client['starChallenge'])
+                        self.assertIsNotNone(rules)
+                        # A shared historical board is valid only when the old
+                        # and current actual challenges are unambiguous.
+                        if rules == 'legacy':
+                            self.assertEqual(latest.legacy_challenges, frozenset({client['starChallenge']}))
+                        elif rules == 'current':
+                            self.assertEqual(spring.current.challenge, client['starChallenge'])
+                        else:
+                            self.assertEqual(rules, f"v3:{client['starChallenge']}")
+                        self.assertIsNone(daily.latest_board_rules(date, 'invented'))
+                self.assertEqual(stars, 9, f'{year}-{month:02d}')
+
     def test_summer_autumn_router_matches_every_shipped_window_and_isolates_unverifiable_rules(self):
         for month_num in range(6, 12):
             month = f'2027-{month_num:02d}'
@@ -581,6 +628,28 @@ class DailyScheduleTests(IsolatedAsyncioTestCase):
         self.assertNotIn('pending_rewards', await self.db.raid_daily_runs.find_one({'_id': 'old'}))
         self.assertNotIn('pending_rewards', await self.db.raid_daily_runs.find_one({'_id': 'new'}))
 
+    async def test_synthetic_rotation_and_annual_bonus_stamps_are_idempotent_when_backfilled(self):
+        uid = RIVAL_ID_BASE
+        async def insert(date, row_id, rewards):
+            when = int(datetime.fromisoformat(date).replace(tzinfo=timezone.utc).timestamp() * 1000)
+            await self.db.raid_daily_runs.insert_one({
+                '_id': row_id, 'daily_date': date, 'tg_id': uid, 'synthetic': True,
+                'finished_at': when, 'pending_rewards': rewards,
+            })
+            return when
+        await insert('2028-03-02', 'later', ['title_first_thaw'])
+        await insert('2027-12-25', 'annual', ['badge_advent_2027'])
+        await insert('2027-03-02', 'earlier', ['title_first_thaw'])
+        now = int(datetime(2029, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+        await daily._grant_due_rewards(self.db, '2028-03-02', now)
+        await daily._grant_due_rewards(self.db, '2027-12-25', now)
+        await daily._grant_due_rewards(self.db, '2027-03-02', now)
+        await daily._grant_due_rewards(self.db, '2027-03-02', now)
+        profile = await self.db.raid_profiles.find_one({'_id': uid})
+        self.assertEqual(profile['cosmetics']['stamps']['title_first_thaw'], 2027)
+        self.assertEqual(profile['cosmetics']['stamps']['badge_advent_2027'], 2027)
+        self.assertEqual(set(profile['cosmetics']['unlocked']), {'title_first_thaw', 'badge_advent_2027'})
+
     async def test_worn_rival_cosmetics_remain_visible_after_more_than_64_awards(self):
         uid = RIVAL_ID_BASE
         unlocked = [f'title_old_{n}' for n in range(70)] + ['badge_snowflake', 'title_snow_catcher']
@@ -588,7 +657,9 @@ class DailyScheduleTests(IsolatedAsyncioTestCase):
             'unlocked': unlocked, 'equipped': {'badge': 'badge_snowflake', 'title': 'title_snow_catcher'},
         }})
         cosmetics = await raid_api._load_profile_cosmetics_map(self.db, [uid])
-        self.assertEqual(cosmetics[uid], {'badge': 'badge_snowflake', 'title': 'title_snow_catcher'})
+        self.assertEqual(cosmetics[uid], {'badge': 'badge_snowflake', 'badge_year': 0,
+                                         'title': 'title_snow_catcher', 'title_year': 0,
+                                         'frame': '', 'frame_year': 0})
         self.assertEqual((await self.db.raid_profiles.find_one({'_id': uid}))['cosmetics']['unlocked'], unlocked)
 
     async def test_existing_daily_fixture_is_not_rewritten_by_a_new_star_schedule(self):

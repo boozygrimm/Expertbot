@@ -804,6 +804,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    138: "<b>Advent has come full circle!</b> From December 2027, the seasons keep turning even offline, with 25 windows and the familiar star challenges. Find missing seasonal items in the rotation; repeats bring a capsule. Each December finale has its own unique yearly badge, and the year you first earned an item appears in the Wardrobe and leaderboards. Catch-up and keepsakes stay as before; the hangar tree event is separate.",
     137: "<b>Summer and autumn are on the Advent map!</b> Six new months from June through November bring a sunny river, a midday wheel, a thunderstorm, amber leaves, misty lanterns and first frost. Each has 25 windows, nine star challenges, stories, arcs and its own frame. Keepsakes are chosen by hand during transition week; in Daily Top you can switch to the board matching the rules you played. The hangar tree event remains separate.",
     136: "<b>Spring is coming to Advent!</b> March brings the Thaw, April the Awakening and May the Bloom: 25 windows each, with new stories, arcs and frames. Every spring and winter month now has nine star challenges; the winter rewards already assigned stay right where they are. On days with different rules, old and updated versions have separate Daily Tops, and battles already started keep their original conditions.",
     135: "<b>Finger trails and chains work better together!</b> Background tile motion now pauses on time before a burst. The trail, flashes and rules are unchanged.",
@@ -2107,6 +2108,15 @@ export const LOCALE_EN = {
     adventTodayNoWindow: 'There is no Advent window today, {date}. The Daily Contract and Daily Top carry on!',
     adventTodayPlay: 'Play today’s contract',
     adventCapsuleTitle: 'Stasis Capsule',
+    adventRotationTitle: 'Archive find',
+    adventRotationNote: 'A seasonal item you do not own yet. If you have them all, receive a capsule instead.',
+    adventRotationReceived: 'From the archive: {name}.',
+    adventAnnualName: 'Advent badge {year}',
+    adventAnnualHint: 'Bonus: the unique {year} badge. Earn it only in this year’s December finale.',
+    adventAnnualReceived: 'Unique Advent badge {year} earned!',
+    cosmeticSince: 'since {year}',
+    pilotProfileSummary: 'Pilot appearance',
+    pilotProfileEmpty: 'This pilot has not equipped a badge, callsign or frame.',
     adventDayShort: 'Dec {day}',
     dailyTopTodayBtn: 'Today',
     dailyTopYesterdayBtn: 'Yesterday',

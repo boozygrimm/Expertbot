@@ -5,11 +5,14 @@ import { S, el, syncClassAchievements } from './state_storage.js';
 import { runScore } from './board_combat.js';
 import { queueCapsuleReveal, setStoryEvent, maybeShowCapsuleReveal } from './story_lore.js';
 import {
-  ADVENT_COSMETIC_MONTHS, ADVENT_SOUVENIR_BACKUP_KEY, LEGACY_ADVENT_SOUVENIR_BACKUP_KEY,
-  adventCosmeticHasArrived, adventCosmeticSeason, getAdventTransition,
-  isAdventCosmeticAvailable, mergeAdventSouvenirBackups, mergeAdventSouvenirs,
-  sanitizeAdventSouvenirs,
+  ADVENT_COSMETIC_MONTHS, ADVENT_SOUVENIR_BACKUP_KEY, PREVIOUS_ADVENT_SOUVENIR_BACKUP_KEY,
+  LEGACY_ADVENT_SOUVENIR_BACKUP_KEY, ADVENT_STAMP_BACKUP_KEY,
+  adventClaimYear, adventCosmeticFirstMonth, adventCosmeticHasArrived, adventCosmeticSeason,
+  adventRotationEligible, annualAdventBadgeYear, getAdventTransition,
+  isAdventCosmeticAvailable, mergeAdventClaimTimes, mergeAdventRewardClaims, mergeAdventSouvenirBackups, mergeAdventSouvenirs, mergeAdventStamps,
+  sanitizeAdventRewardClaims, sanitizeAdventSouvenirs, sanitizeAdventStamps,
 } from './advent_seasons.js';
+import { FIRST_RECURRING_MONTH, createRecurringAdventMonth, originalAdventRewards } from './advent_cycle.js';
 import REWARD_FIXES from '../content/advent/reward_fixes.json';
 import STAR_SCHEDULE_FIXES from '../content/advent/star_schedule_fixes.json';
 import CLAIMED_REWARD_RECOVERY from '../content/advent/claimed_reward_recovery.json';
@@ -26,8 +29,8 @@ export const ADVENT_TOTAL_DAYS = 25;
 // Keep the whole playable archive: 1200 months covers a century while still
 // bounding malformed profile data. Previously the seventeenth month was lost.
 export const MAX_ADVENT_EVENTS = 1200;
-// The month that ships inside the build: December 2026, the winter the current
-// season started in. Everything else arrives as a pack.
+// The first December ships inside the build. January–November 2027 use the
+// published packs; the annual cycle from December 2027 uses bundled templates.
 export const DECEMBER_MONTH_ID = '2026-12';
 // Built-in months. A month pack fetched from the CDN overrides these on the fly;
 // offline the app still runs on exactly this list.
@@ -433,6 +436,15 @@ export const ADVENT_RU = Object.freeze({
   adventTodayNoWindow: 'Сегодня, {date}, без окна Адвента. Контракт дня и Дневной Топ продолжаются!',
   adventTodayPlay: 'Сыграть сегодняшний контракт',
   adventCapsuleTitle: 'Стазис-капсула',
+  adventRotationTitle: 'Находка из архива',
+  adventRotationNote: 'Вещь этого сезона, которой у тебя ещё нет. Если всё собрано — капсула.',
+  adventRotationReceived: 'Из архива: {name}.',
+  adventAnnualName: 'Знак Адвента {year}',
+  adventAnnualHint: 'Дополнительно: уникальный знак {year}. Его можно получить только в декабрьском финале этого года.',
+  adventAnnualReceived: 'Уникальный знак Адвента {year} получен!',
+  cosmeticSince: 'с {year}',
+  pilotProfileSummary: 'Облик пилота',
+  pilotProfileEmpty: 'Пилот не выбрал значок, позывной или рамку.',
   adventDayShort: '{day} дек',
   dailyTopTodayBtn: 'Сегодня',
   dailyTopYesterdayBtn: 'Вчера',
@@ -783,6 +795,13 @@ const ALL_VALID_COSMETIC_IDS = new Set([
   ...COSMETIC_TITLES,
 ]);
 
+function isValidCosmeticId(id) {
+  return ALL_VALID_COSMETIC_IDS.has(id) || Boolean(annualAdventBadgeYear(id));
+}
+function isCosmeticBadge(id) {
+  return typeof id === 'string' && (Object.hasOwn(COSMETIC_BADGES, id) || Boolean(annualAdventBadgeYear(id)));
+}
+
 let ADVENT_OPEN = false;
 let ADVENT_TAB = 'contract'; // Advent tabs plus a standalone 'wardrobe' screen
 let ADVENT_SELECTED_DAY = 1;
@@ -886,11 +905,20 @@ export function getAdventYear(nowDate = new Date()) {
 // the window, so a new month is a config entry (or a fetched pack), not a code
 // change.
 let ADVENT_MONTHS_EXTRA = [];
+const RECURRING_MONTHS = new Map();
 
-export function getAdventMonths() {
+function recurringAdventMonth(id) {
+  if (!RECURRING_MONTHS.has(id)) {
+    const month = createRecurringAdventMonth(id, ADVENT_DAYS_CONFIG);
+    if (!month) return null;
+    RECURRING_MONTHS.set(id, month);
+    if (RECURRING_MONTHS.size > MAX_ADVENT_EVENTS) RECURRING_MONTHS.delete(RECURRING_MONTHS.keys().next().value);
+  }
+  return RECURRING_MONTHS.get(id);
+}
+
+export function getAdventMonths(referenceDate = getTodayUtcDateStr()) {
   const byId = new Map();
-  // Built-in months carry the compiled-in schedule, so offline behaviour is the
-  // same code path as a fetched pack.
   for (const m of ADVENT_MONTHS) {
     byId.set(m.id, {
       ...m,
@@ -898,8 +926,23 @@ export function getAdventMonths() {
       strings: m.strings || null,
     });
   }
-  // A pack may override a built-in month (it carries fresher text and rewards).
   for (const m of ADVENT_MONTHS_EXTRA) byId.set(m.id, m);
+  // Materialise only elapsed months, bounded like the profile archive. A real
+  // downloaded pack may override a template; an empty manifest placeholder
+  // cannot suppress the offline cycle. A requested historical date works too.
+  const match = /^(\d{4})-(0[1-9]|1[0-2])/.exec(String(referenceDate || ''));
+  if (match) {
+    const end = Number(match[1]) * 12 + Number(match[2]) - 1;
+    const first = Number(FIRST_RECURRING_MONTH.slice(0, 4)) * 12 + 11;
+    for (let index = Math.max(first, end - MAX_ADVENT_EVENTS + 1); index <= end; index++) {
+      const year = Math.floor(index / 12), number = index % 12 + 1;
+      const id = `${year}-${String(number).padStart(2, '0')}`;
+      const existing = byId.get(id);
+      if (!existing || !Array.isArray(existing.rewards) || existing.rewards.length !== ADVENT_TOTAL_DAYS) {
+        byId.set(id, recurringAdventMonth(id));
+      }
+    }
+  }
   return [...byId.values()].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
 }
 
@@ -927,7 +970,7 @@ export function isAdventMonthLoaded(monthId, month = null) {
 // that already started, so a catch-up week and a late reader still see something
 // rather than an empty calendar.
 export function getAdventMonthFor(dateStr = getTodayUtcDateStr()) {
-  const months = getAdventMonths();
+  const months = getAdventMonths(dateStr);
   const active = months.find(m => dateStr >= m.from && dateStr <= m.to);
   if (active) return active;
   const past = months.filter(m => m.to < dateStr);
@@ -936,7 +979,18 @@ export function getAdventMonthFor(dateStr = getTodayUtcDateStr()) {
 }
 
 export function getAdventMonthById(id) {
-  return getAdventMonths().find(m => m.id === id) || null;
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(id || '') && id >= FIRST_RECURRING_MONTH) {
+    // A profile can contain many years of claims. Looking up each one must
+    // not rebuild and sort every earlier month during recovery (quadratic).
+    for (let i = ADVENT_MONTHS_EXTRA.length - 1; i >= 0; i--) {
+      const m = ADVENT_MONTHS_EXTRA[i];
+      if (m.id !== id) continue;
+      if (Array.isArray(m.rewards) && m.rewards.length === ADVENT_TOTAL_DAYS) return m;
+      break; // An empty manifest placeholder cannot hide the bundled cycle.
+    }
+    return recurringAdventMonth(id);
+  }
+  return getAdventMonths(id).find(m => m.id === id) || null;
 }
 
 // The month the UI works with. Selection order: an explicit id, then the window
@@ -969,12 +1023,20 @@ function normalizeAdventDay(raw) {
 
 export function getAdventDayConfig(dayNum, month = null) {
   const d = Math.trunc(Number(dayNum) || 0);
-  const raw = getAdventDays(month).find(item => item?.day === d) || null;
-  return normalizeAdventDay(raw);
+  const m = month || getAdventMonth();
+  const raw = getAdventDays(m).find(item => item?.day === d) || null;
+  const cfg = normalizeAdventDay(raw);
+  if (!cfg) return null;
+  // The annual badge is an extra award: it must not suppress a capsule when
+  // the regular finale reward is already owned. It exists only in that year.
+  if (d === 25 && /^\d{4}-12$/.test(m?.id || '') && m.id >= DECEMBER_MONTH_ID) {
+    return { ...cfg, bonusUnlocks: [`badge_advent_${m.id.slice(0, 4)}`] };
+  }
+  return cfg;
 }
 
 function hasUnsupportedAdventReward(cfg) {
-  return Boolean(cfg && cfg.unlocks.some(id => !ALL_VALID_COSMETIC_IDS.has(id)));
+  return Boolean(cfg && [...cfg.unlocks, ...(cfg.bonusUnlocks || [])].some(id => !isValidCosmeticId(id)));
 }
 
 // Strings of a month: pack text (ru/en) with the built-in dictionary as a fallback.
@@ -983,18 +1045,15 @@ export function getAdventMonthStrings(month = null, lang = null) {
   const code = lang || (isEnglish() ? 'en' : 'ru');
   const packStrings = m?.strings?.[code];
   const base = adventDict();
-  if (!packStrings) {
-    if (m?.pack && !isAdventMonthLoaded(m.id, m)) {
-      const date = new Date(`${m.id}-01T00:00:00Z`);
-      const monthLabel = Number.isFinite(date.getTime())
-        ? new Intl.DateTimeFormat(code === 'en' ? 'en-US' : 'ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date)
-        : m.id;
-      return { ...base, modalTitle: fmt(base.adventPendingTitle, { month: monthLabel }),
-        adventKicker: base.adventPendingKicker, __monthLabel: monthLabel };
-    }
-    return { ...base, __monthLabel: m?.label || '' };
+  if (!packStrings && m?.pack && !isAdventMonthLoaded(m.id, m)) {
+    const date = new Date(`${m.id}-01T00:00:00Z`);
+    const monthLabel = Number.isFinite(date.getTime())
+      ? new Intl.DateTimeFormat(code === 'en' ? 'en-US' : 'ru-RU', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date)
+      : m.id;
+    return { ...base, modalTitle: fmt(base.adventPendingTitle, { month: monthLabel }),
+      adventKicker: base.adventPendingKicker, __monthLabel: monthLabel };
   }
-  return {
+  const result = !packStrings ? { ...base, __monthLabel: m?.label || '' } : {
     ...base,
     modalTitle: packStrings.modalTitle || base.modalTitle,
     adventKicker: packStrings.kicker || base.adventKicker,
@@ -1008,6 +1067,13 @@ export function getAdventMonthStrings(month = null, lang = null) {
     rewards: { ...packStrings.rewards },
     __monthLabel: packStrings.label || m?.label || '',
   };
+  if (m?.recurring) {
+    result.days = { ...result.days };
+    for (const reward of m.rewards) {
+      if (reward.kind === 'rotation') result.days[reward.day] = { title: base.adventRotationTitle, note: base.adventRotationNote };
+    }
+  }
+  return result;
 }
 
 function _monthFromDateStr(dateStr) {
@@ -1151,6 +1217,7 @@ function defaultCosmeticsState() {
   return {
     unlocked: [],
     souvenirs: {},
+    stamps: {},
     equipped: {
       ribbon: '',
       frame: '',
@@ -1180,7 +1247,7 @@ export function sanitizeCosmeticsState(raw) {
   const seen = new Set();
   if (Array.isArray(src.unlocked)) {
     for (const id of src.unlocked) {
-      if (typeof id === 'string' && ALL_VALID_COSMETIC_IDS.has(id) && !seen.has(id)) {
+      if (typeof id === 'string' && isValidCosmeticId(id) && !seen.has(id)) {
         seen.add(id);
         unlocked.push(id);
       }
@@ -1206,17 +1273,18 @@ export function sanitizeCosmeticsState(raw) {
     ribbon: typeof eq.ribbon === 'string' && seen.has(eq.ribbon) && COSMETIC_RIBBONS[eq.ribbon] ? eq.ribbon : '',
     frame: anyFrame,
     frames,
-    badge: typeof eq.badge === 'string' && seen.has(eq.badge) && COSMETIC_BADGES[eq.badge] ? eq.badge : '',
+    badge: typeof eq.badge === 'string' && seen.has(eq.badge) && isCosmeticBadge(eq.badge) ? eq.badge : '',
     title: typeof eq.title === 'string' && seen.has(eq.title) && COSMETIC_TITLES.includes(eq.title) ? eq.title : '',
     trail: typeof eq.trail === 'string' && seen.has(eq.trail) && COSMETIC_TRAILS[eq.trail] ? eq.trail : '',
     snow: Boolean(eq.snow && seen.has('snow_garage')),
   };
   const souvenirs = sanitizeAdventSouvenirs(src.souvenirs, unlocked);
-  return { unlocked, equipped, souvenirs };
+  const stamps = sanitizeAdventStamps(src.stamps, unlocked);
+  return { unlocked, equipped, souvenirs, stamps };
 }
 
 // One month bucket: the 25 day records of a single calendar month.
-function sanitizeMonthDays(rawDays) {
+function sanitizeMonthDays(rawDays, month) {
   const days = {};
   const src = rawDays && typeof rawDays === 'object' ? rawDays : {};
   for (let d = 1; d <= ADVENT_TOTAL_DAYS; d++) {
@@ -1230,8 +1298,14 @@ function sanitizeMonthDays(rawDays) {
     const claimed = Boolean(e.claimed);
     const claimedAt = claimed ? Math.max(0, Math.trunc(Number(e.claimedAt) || 0)) : 0;
     const trophyClaimed = Boolean(e.trophyClaimed);
+    const rewardIds = claimed && Array.isArray(e.rewardIds)
+      ? [...new Set(e.rewardIds.filter(id => typeof id === 'string' && isValidCosmeticId(id)
+          && adventCosmeticFirstMonth(id)))].slice(0, 16) : [];
+    const rewardClaimedAt = sanitizeAdventRewardClaims(e.rewardClaimedAt, rewardIds, month, d);
     if (bestScore || bestTurn || won || completed || claimed || trophyClaimed) {
-      days[k] = { bestScore, bestTurn, won, completed, claimed, claimedAt, trophyClaimed };
+      days[k] = { bestScore, bestTurn, won, completed, claimed, claimedAt, trophyClaimed,
+        ...(rewardIds.length ? { rewardIds } : {}),
+        ...(Object.keys(rewardClaimedAt).length ? { rewardClaimedAt } : {}) };
     }
   }
   return days;
@@ -1246,13 +1320,13 @@ export function sanitizeAdventState(raw) {
       if (!/^\d{4}-\d{2}$/.test(key)) continue;
       const bucket = rawEvents[key];
       if (!bucket || typeof bucket !== 'object') continue;
-      events[key] = { days: sanitizeMonthDays(bucket.days) };
+      events[key] = { days: sanitizeMonthDays(bucket.days, key) };
     }
   } else if (src.days && typeof src.days === 'object') {
     // Legacy flat state belonged to the month its seeds came from: December.
     const seedMonths = Object.keys(src.dailyBest && typeof src.dailyBest === 'object' ? src.dailyBest : {}).sort();
     const legacyId = _monthFromDateStr(seedMonths[seedMonths.length - 1]) || DECEMBER_MONTH_ID;
-    const days = sanitizeMonthDays(src.days);
+    const days = sanitizeMonthDays(src.days, legacyId);
     if (Object.keys(days).length) events[legacyId] = { days };
   }
   const dailyBest = {};
@@ -1314,6 +1388,7 @@ function cloneCosmeticsState(src) {
   return {
     unlocked: src.unlocked.slice(),
     souvenirs: Object.fromEntries(Object.entries(src.souvenirs || {}).map(([k, rec]) => [k, { ...rec }])),
+    stamps: { ...(src.stamps || {}) },
     equipped: {
       ...src.equipped,
       frames: Object.fromEntries(FRAME_SURFACES.map(s => [s.id, { ...src.equipped.frames[s.id] }])),
@@ -1374,10 +1449,13 @@ function readSouvenirBackup(unlocked = []) {
     try { return JSON.parse(profileStorage.getItem(key) || '{}'); }
     catch (e) { return {}; }
   };
-  // Read both even after migration: a player may make a winter/spring choice
-  // in #136 after downgrading. Never let an unowned old entry override one
-  // whose item is owned (including items just recovered from claimed windows).
-  return mergeAdventSouvenirBackups(read(SOUVENIR_BACKUP_STORAGE_KEY), read(LEGACY_ADVENT_SOUVENIR_BACKUP_KEY), unlocked);
+  // Read every generation even after migration: a player can make another
+  // choice while downgraded. Never let an unowned entry displace an owned one.
+  let merged = {};
+  for (const key of [SOUVENIR_BACKUP_STORAGE_KEY, PREVIOUS_ADVENT_SOUVENIR_BACKUP_KEY, LEGACY_ADVENT_SOUVENIR_BACKUP_KEY]) {
+    merged = mergeAdventSouvenirBackups(merged, read(key), unlocked);
+  }
+  return merged;
 }
 
 function saveSouvenirBackup(choices, unlocked, previous = readSouvenirBackup(unlocked)) {
@@ -1389,14 +1467,36 @@ function saveSouvenirBackup(choices, unlocked, previous = readSouvenirBackup(unl
   } catch (e) { /* the normal profile still works if storage is unavailable */ }
 }
 
+function readStampBackup() {
+  try { return sanitizeAdventStamps(JSON.parse(profileStorage.getItem(ADVENT_STAMP_BACKUP_KEY) || '{}')); }
+  catch (e) { return {}; }
+}
+
+function saveStampBackup(stamps) {
+  const merged = mergeAdventStamps(readStampBackup(), sanitizeAdventStamps(stamps));
+  if (!Object.keys(merged).length) return;
+  try {
+    const raw = JSON.stringify(merged);
+    if (profileStorage.getItem(ADVENT_STAMP_BACKUP_KEY) !== raw) profileStorage.setItem(ADVENT_STAMP_BACKUP_KEY, raw);
+  } catch (e) { /* cloud and the ordinary profile remain usable */ }
+}
+
 export function writeCosmeticsState(state, { sync = true } = {}) {
   const clean = sanitizeCosmeticsState(state);
+  const stamps = readStampBackup();
+  // A stamp is written only for an earned Advent item; it also restores an
+  // annual badge that an older offline build did not recognise and discarded.
+  for (const id of Object.keys(stamps)) {
+    if (isValidCosmeticId(id) && !clean.unlocked.includes(id)) clean.unlocked.push(id);
+  }
+  clean.stamps = mergeAdventStamps(clean.stamps, sanitizeAdventStamps(stamps, clean.unlocked));
   const backup = readSouvenirBackup(clean.unlocked);
   // Only an item actually owned in this profile can be restored as a choice.
   clean.souvenirs = mergeAdventSouvenirs(clean.souvenirs, sanitizeAdventSouvenirs(backup, clean.unlocked));
   const raw = JSON.stringify(clean);
   try { profileStorage.setItem(COSMETICS_STORAGE_KEY, raw); } catch (e) {}
   saveSouvenirBackup(clean.souvenirs, clean.unlocked, backup);
+  saveStampBackup(clean.stamps);
   COSMETICS_CACHE = { raw, state: clean };
   const active = getActiveCosmeticsState(clean);
   SNOW.enabled = Boolean(active.equipped.snow && active.unlocked.includes('snow_garage'));
@@ -1443,6 +1543,8 @@ export function mergeCloudCosmeticsAndAdvent(remoteCosmetics, remoteAdvent) {
     const remoteSouvenirs = sanitizeAdventSouvenirs(remoteCosmetics.souvenirs, mergedUnlocked);
     const souvenirs = mergeAdventSouvenirs(local.souvenirs, remoteSouvenirs);
     if (JSON.stringify(souvenirs) !== JSON.stringify(local.souvenirs)) changed = true;
+    const stamps = mergeAdventStamps(local.stamps, sanitizeAdventStamps(remoteCosmetics.stamps, mergedUnlocked));
+    if (JSON.stringify(stamps) !== JSON.stringify(local.stamps)) changed = true;
     const mergedEq = { ...local.equipped };
     for (const slot of ['ribbon', 'frame', 'badge', 'title', 'trail']) {
       if (!mergedEq[slot] && remote.equipped[slot]) {
@@ -1466,7 +1568,7 @@ export function mergeCloudCosmeticsAndAdvent(remoteCosmetics, remoteAdvent) {
       mergedEq.snow = true;
       changed = true;
     }
-    if (changed) writeCosmeticsState({ unlocked: mergedUnlocked, equipped: mergedEq, souvenirs }, { sync: false });
+    if (changed) writeCosmeticsState({ unlocked: mergedUnlocked, equipped: mergedEq, souvenirs, stamps }, { sync: false });
   }
   if (remoteAdvent && typeof remoteAdvent === 'object') {
     const local = readAdventState();
@@ -1489,9 +1591,15 @@ export function mergeCloudCosmeticsAndAdvent(remoteCosmetics, remoteAdvent) {
           won: Boolean(l.won || r.won),
           completed: Boolean(l.completed || r.completed || l.won || r.won),
           claimed: Boolean(l.claimed || r.claimed),
-          claimedAt: l.claimedAt && r.claimedAt ? Math.min(l.claimedAt, r.claimedAt) : (l.claimedAt || r.claimedAt || 0),
+          claimedAt: mergeAdventClaimTimes(l.claimedAt, r.claimedAt, monthId, d),
           trophyClaimed: Boolean(l.trophyClaimed || r.trophyClaimed),
         };
+        const rewardIds = [...new Set([...(l.rewardIds || []), ...(r.rewardIds || [])])].slice(0, 16);
+        if (next.claimed && rewardIds.length) next.rewardIds = rewardIds;
+        const rewardClaimedAt = sanitizeAdventRewardClaims(
+          mergeAdventRewardClaims(l.rewardClaimedAt, r.rewardClaimedAt), rewardIds, monthId, d,
+        );
+        if (Object.keys(rewardClaimedAt).length) next.rewardClaimedAt = rewardClaimedAt;
         if (JSON.stringify(next) !== JSON.stringify(l)) {
           days[k] = next;
           advChanged = true;
@@ -1540,10 +1648,55 @@ export function repairClaimedAdventRewards({ sync = true } = {}) {
     for (const [day, ids] of Object.entries(days)) {
       if (!adv.events?.[month]?.days?.[day]?.claimed) continue;
       for (const id of ids) {
-        if (ALL_VALID_COSMETIC_IDS.has(id) && !cos.unlocked.includes(id)) {
+        if (isValidCosmeticId(id) && !cos.unlocked.includes(id)) {
           cos.unlocked.push(id);
           changed = true;
         }
+      }
+    }
+  }
+  // Backups survive a downgrade that discarded an unfamiliar badge or field.
+  // A stamp is evidence of a prior grant, not a new random/capsule payout.
+  const savedStamps = readStampBackup();
+  for (const id of Object.keys(savedStamps)) {
+    if (isValidCosmeticId(id) && !cos.unlocked.includes(id)) { cos.unlocked.push(id); changed = true; }
+  }
+  const backedStamps = mergeAdventStamps(cos.stamps, sanitizeAdventStamps(savedStamps, cos.unlocked));
+  if (JSON.stringify(backedStamps) !== JSON.stringify(cos.stamps)) { cos.stamps = backedStamps; changed = true; }
+  for (const [month, bucket] of Object.entries(adv.events || {})) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
+    const year = Number(month.slice(0, 4));
+    const originals = originalAdventRewards(month, ADVENT_DAYS_CONFIG);
+    const recurring = month >= FIRST_RECURRING_MONTH ? getAdventMonthById(month) : null;
+    for (const [day, rec] of Object.entries(bucket.days || {})) {
+      if (!rec.claimed) continue;
+      const original = normalizeAdventDay(originals[Number(day) - 1]);
+      const config = recurring ? getAdventDayConfig(Number(day), recurring) : original;
+      const annualId = day === '25' && month.endsWith('-12') && month >= DECEMBER_MONTH_ID
+        ? `badge_advent_${year}` : '';
+      // Receipts record actual grants, not every reward displayed on the day.
+      // Validate them against that window so malformed saves cannot turn a
+      // rotation into a later-season item or another year's exclusive badge.
+      const receipt = (rec.rewardIds || []).filter(id => id === annualId
+        || config?.unlocks?.includes(id)
+        || (config?.kind === 'rotation' && adventRotationEligible(id, month)));
+      const ids = [...receipt, ...(original?.unlocks || []), ...(annualId ? [annualId] : [])];
+      const claimYear = adventClaimYear(rec.claimedAt, month, day);
+      for (const id of new Set(ids)) {
+        const first = adventCosmeticFirstMonth(id), annual = annualAdventBadgeYear(id);
+        if (!isValidCosmeticId(id) || !first || first > month
+            || (annual && (day !== '25' || month !== `${annual}-12`))) continue;
+        if (!cos.unlocked.includes(id)) { cos.unlocked.push(id); changed = true; }
+        // The per-item timestamp is paired with the actual grant. A day-level
+        // timestamp alone is safe only for the exclusive finale or an original
+        // fixed item in its release year; never date a merged rotation receipt
+        // using a different device's claim.
+        const receiptYear = receipt.includes(id) ? adventClaimYear(rec.rewardClaimedAt?.[id], month, day) : 0;
+        const earnedYear = receiptYear || ((id === annualId || (first === month && claimYear === year)) ? claimYear : 0);
+        if (!earnedYear) continue;
+        const stamp = sanitizeAdventStamps({ [id]: earnedYear }, cos.unlocked);
+        const merged = mergeAdventStamps(cos.stamps, stamp);
+        if (JSON.stringify(merged) !== JSON.stringify(cos.stamps)) { cos.stamps = merged; changed = true; }
       }
     }
   }
@@ -1554,7 +1707,10 @@ export function repairClaimedAdventRewards({ sync = true } = {}) {
     changed = true;
   }
   if (changed) writeCosmeticsState(cos, { sync });
-  else saveSouvenirBackup(cos.souvenirs, cos.unlocked, backup);
+  else {
+    saveSouvenirBackup(cos.souvenirs, cos.unlocked, backup);
+    saveStampBackup(cos.stamps);
+  }
   return changed;
 }
 
@@ -1594,7 +1750,7 @@ export function getCombatTrailCosmetics() {
 }
 
 export function unlockCosmeticId(id, { equip = false, sync = true } = {}) {
-  if (typeof id !== 'string' || !ALL_VALID_COSMETIC_IDS.has(id)) return false;
+  if (typeof id !== 'string' || !isValidCosmeticId(id)) return false;
   const cos = readCosmeticsState();
   let changed = false;
   if (!cos.unlocked.includes(id)) {
@@ -1605,7 +1761,7 @@ export function unlockCosmeticId(id, { equip = false, sync = true } = {}) {
     if (id === 'snow_garage') { cos.equipped.snow = true; changed = true; }
     else if (COSMETIC_RIBBONS[id]) { cos.equipped.ribbon = id; changed = true; }
     else if (COSMETIC_FRAMES[id]) { cos.equipped.frame = id; changed = true; }
-    else if (COSMETIC_BADGES[id]) { cos.equipped.badge = id; changed = true; }
+    else if (isCosmeticBadge(id)) { cos.equipped.badge = id; changed = true; }
     else if (COSMETIC_TRAILS[id]) { cos.equipped.trail = id; changed = true; }
     else if (COSMETIC_TITLES.includes(id)) { cos.equipped.title = id; changed = true; }
   }
@@ -1614,13 +1770,57 @@ export function unlockCosmeticId(id, { equip = false, sync = true } = {}) {
 }
 
 export function getCosmeticBadgeGlyph(badgeId) {
-  return badgeId && COSMETIC_BADGES[badgeId] ? COSMETIC_BADGES[badgeId].glyph : '';
+  const year = annualAdventBadgeYear(badgeId);
+  return year ? `✦ ${year}` : (typeof badgeId === 'string' && Object.hasOwn(COSMETIC_BADGES, badgeId) ? COSMETIC_BADGES[badgeId].glyph : '');
+}
+
+export function getCosmeticBadgeLabel(id) {
+  const year = annualAdventBadgeYear(id), dict = adventDict();
+  if (year) return fmt(dict.adventAnnualName, { year });
+  return typeof id === 'string' && Object.hasOwn(COSMETIC_BADGES, id) ? (dict.badges?.[id] || id) : '';
+}
+
+export function getCosmeticFrameLabel(id) {
+  return typeof id === 'string' && Object.hasOwn(COSMETIC_FRAMES, id) ? (adventDict().frames?.[id] || id) : '';
+}
+
+export function getAdventStampLabel(year) {
+  return Number.isInteger(year) && year >= 2026 && year <= 9999
+    ? fmt(adventDict().cosmeticSince, { year }) : '';
 }
 
 export function getCosmeticTitleLabel(titleId) {
   if (!titleId || !COSMETIC_TITLES.includes(titleId)) return '';
   const dict = getAdventMonthStrings();
   return dict?.titles?.[titleId] || ADVENT_RU.titles[titleId] || '';
+}
+
+// Public rows already carry an equipped appearance; the compact, expandable
+// profile exposes its individual stamps without requesting private inventory.
+export function getLeaderboardFrameHtml(entry) {
+  const frame = typeof entry?.frame === 'string' && Object.hasOwn(COSMETIC_FRAMES, entry.frame)
+    ? COSMETIC_FRAMES[entry.frame] : null;
+  const name = frame && getCosmeticFrameLabel(frame.id);
+  if (!frame || !name) return '';
+  const stamp = getAdventStampLabel(entry.frame_year);
+  return `<div class="lb-cos-frame"><span class="lb-cos-frame-art" aria-hidden="true" style="background-image:var(${frame.artVar})"></span>`
+    + `<span>${escapeHtml(name)}${stamp ? ` · ${escapeHtml(stamp)}` : ''}</span></div>`;
+}
+
+export function getLeaderboardProfileHtml(entry) {
+  const dict = adventDict();
+  const badge = getCosmeticBadgeLabel(entry?.badge), title = getCosmeticTitleLabel(entry?.title);
+  const frame = getCosmeticFrameLabel(entry?.frame);
+  const item = (label, name, year) => {
+    if (!name) return '';
+    const stamp = getAdventStampLabel(year);
+    return `<li>${escapeHtml(label)}: ${escapeHtml(name)}${stamp ? ` · ${escapeHtml(stamp)}` : ''}</li>`;
+  };
+  const items = item(dict.wardrobeItemBadge, badge, entry?.badge_year)
+    + item(dict.wardrobeItemTitle, title, entry?.title_year)
+    + item(dict.wardrobeItemFrame, frame, entry?.frame_year);
+  if (!items) return '';
+  return `<details class="lb-pilot-profile"><summary>${escapeHtml(dict.pilotProfileSummary)}</summary><ul>${items}</ul></details>`;
 }
 
 export function getEquippedTitleLabel() {
@@ -1868,6 +2068,21 @@ function grantAdventTrophyReward() {
   return dict.trophyMaxedMsg;
 }
 
+function pickAdventRotationReward(month, day, unlocked) {
+  if (!month?.recurring) return '';
+  const owned = new Set(unlocked || []);
+  const fixed = new Set(month.rewards.filter(r => r.kind !== 'rotation')
+    .flatMap(r => normalizeAdventDay(r)?.unlocks || []));
+  const candidates = Object.keys(ADVENT_COSMETIC_MONTHS).filter(id => adventRotationEligible(id, month.id)).sort();
+  if (!candidates.length) return '';
+  const year = Number(month.id.slice(0, 4)), number = Number(month.id.slice(5, 7));
+  const start = (year * 31 + number * 17 + day * 13) % candidates.length;
+  const ordered = candidates.slice(start).concat(candidates.slice(0, start));
+  // Prefer items not promised by a fixed window, but never hand out a capsule
+  // while any eligible seasonal item is still missing.
+  return ordered.find(id => !owned.has(id) && !fixed.has(id)) || ordered.find(id => !owned.has(id)) || '';
+}
+
 export function claimAdventDay(dayNum, monthId = null) {
   const d = Math.trunc(Number(dayNum) || 0);
   const month = monthId ? getAdventMonthById(monthId) : getAdventMonth();
@@ -1887,44 +2102,64 @@ export function claimAdventDay(dayNum, monthId = null) {
   if (rec.claimed) return { ok: false, reason: 'already_claimed', cfg };
 
   const cos = readCosmeticsState();
-  let newlyUnlocked = [];
-  for (const cid of cfg.unlocks) {
-    if (!cos.unlocked.includes(cid)) {
-      cos.unlocked.push(cid);
-      newlyUnlocked.push(cid);
-    }
-  }
-  // A day that hands out items, all of which the pilot already owns, becomes a
-  // capsule instead of an empty window. A story day has no item to repeat — its
-  // text is the reward — and a trophy day is a capsule by definition.
+  const rotationId = cfg.kind === 'rotation' ? pickAdventRotationReward(month, d, cos.unlocked) : '';
+  const regularIds = cfg.kind === 'rotation' ? (rotationId ? [rotationId] : []) : cfg.unlocks;
+  // A multi-item window can contain both a new item and a duplicate. A
+  // duplicate still earns one capsule for the window; the new item and the
+  // independent annual bonus must not hide it.
   const repeatDay = cfg.kind !== 'trophy' && cfg.kind !== 'lore'
-    && cfg.unlocks.length > 0 && newlyUnlocked.length === 0;
-  // Auto-enable snowfall when Day 1 is claimed for the first time (toggleable anytime).
+    && regularIds.some(cid => cos.unlocked.includes(cid));
+  const newlyUnlocked = [];
+  const claimedAt = Date.now();
+  const unlock = cid => {
+    if (cos.unlocked.includes(cid)) return;
+    cos.unlocked.push(cid);
+    newlyUnlocked.push(cid);
+    const stamp = sanitizeAdventStamps({ [cid]: getAdventYear(new Date(claimedAt)) }, cos.unlocked);
+    cos.stamps = mergeAdventStamps(cos.stamps, stamp);
+  };
+  for (const cid of regularIds) unlock(cid);
+  // A story has no item to repeat, and a trophy day is a capsule by definition.
+  // The annual bonus is independent of a repeated regular reward.
+  for (const cid of cfg.bonusUnlocks || []) unlock(cid);
   if (newlyUnlocked.includes('snow_garage') && isAdventCosmeticAvailable('snow_garage', cos.souvenirs)) {
     cos.equipped.snow = true;
   }
   writeCosmeticsState(cos, { sync: false });
 
-  let extraMessage = '';
-  if ((cfg.kind === 'trophy' || repeatDay) && !rec.trophyClaimed) {
-    extraMessage = grantAdventTrophyReward();
+  const messages = [];
+  const dict = adventDict();
+  if (rotationId) messages.push(fmt(dict.adventRotationReceived, { name: cosmeticDisplayName(rotationId, dict) }));
+  for (const id of newlyUnlocked) {
+    const year = annualAdventBadgeYear(id);
+    if (year) messages.push(fmt(dict.adventAnnualReceived, { year }));
+  }
+  let capsuleAwarded = false;
+  if ((cfg.kind === 'trophy' || repeatDay || (cfg.kind === 'rotation' && !rotationId)) && !rec.trophyClaimed) {
+    messages.push(grantAdventTrophyReward());
     rec.trophyClaimed = true;
+    capsuleAwarded = true;
   }
 
   // A legendary reward is earned like any other item. It is not a souvenir
   // unless the player explicitly chooses it during the transition week.
-
   rec.claimed = true;
-  rec.claimedAt = Date.now();
+  rec.claimedAt = claimedAt;
+  if (newlyUnlocked.length) {
+    rec.rewardIds = [...new Set([...(rec.rewardIds || []), ...newlyUnlocked])].slice(0, 16);
+    rec.rewardClaimedAt = { ...(rec.rewardClaimedAt || {}),
+      ...Object.fromEntries(newlyUnlocked.map(id => [id, claimedAt])) };
+  }
   bucket.days[String(d)] = rec;
   writeAdventState(adv, { sync: true });
 
   return {
     ok: true,
     day: d,
-    cfg,
+    cfg: { ...cfg, unlocks: [...regularIds, ...(cfg.bonusUnlocks || [])] },
     newlyUnlocked,
-    extraMessage,
+    capsuleAwarded,
+    extraMessage: messages.join(' '),
   };
 }
 
@@ -1972,6 +2207,8 @@ export function onDailyRunFinished(runState) {
       claimed: Boolean(prev.claimed),
       claimedAt: prev.claimedAt || 0,
       trophyClaimed: Boolean(prev.trophyClaimed),
+      ...(prev.rewardIds?.length ? { rewardIds: prev.rewardIds } : {}),
+      ...(Object.keys(prev.rewardClaimedAt || {}).length ? { rewardClaimedAt: prev.rewardClaimedAt } : {}),
     };
     becameClaimable = !wasCompleted && completed && !prev.claimed;
   }
@@ -2102,7 +2339,7 @@ function renderRewardBanner(claimRes) {
   const dayInfo = dict.days?.[claimRes.day] || ADVENT_RU.days[claimRes.day];
   const souvenirs = readCosmeticsState().souvenirs;
   const equippable = claimRes.cfg.unlocks.find(id => isAdventCosmeticAvailable(id, souvenirs) && (
-    COSMETIC_RIBBONS[id] || COSMETIC_FRAMES[id] || COSMETIC_BADGES[id] || COSMETIC_TITLES.includes(id)
+    COSMETIC_RIBBONS[id] || COSMETIC_FRAMES[id] || isCosmeticBadge(id) || COSMETIC_TITLES.includes(id)
   ));
   banner.hidden = false;
   banner.innerHTML = `
@@ -2129,12 +2366,12 @@ function renderRewardBanner(claimRes) {
         cos.equipped.frame = cid;
         changed = true;
       }
-      else if (COSMETIC_BADGES[cid]) { cos.equipped.badge = cid; changed = true; }
+      else if (isCosmeticBadge(cid)) { cos.equipped.badge = cid; changed = true; }
       else if (COSMETIC_TITLES.includes(cid)) { cos.equipped.title = cid; changed = true; }
     }
     if (changed) writeCosmeticsState(cos, { sync: true });
     banner.hidden = true;
-    if (claimRes.cfg.kind === 'trophy') {
+    if (claimRes.capsuleAwarded) {
       closeAdventModal();
       maybeShowCapsuleReveal();
     } else {
@@ -2143,7 +2380,7 @@ function renderRewardBanner(claimRes) {
   });
   banner.querySelector('.arb-ok-btn')?.addEventListener('click', () => {
     banner.hidden = true;
-    if (claimRes.cfg.kind === 'trophy') {
+    if (claimRes.capsuleAwarded) {
       closeAdventModal();
       maybeShowCapsuleReveal();
     }
@@ -2174,7 +2411,7 @@ function renderAdventMonthHead(body, dict, month, monthState) {
   head.innerHTML = `
     <div class="advent-month-row">
       <button type="button" class="advent-month-nav" id="advent-month-prev"${prevMonth ? '' : ' disabled'} aria-label="${escapeHtml(dict.monthPrev || '')}">‹</button>
-      <h4>${escapeHtml(dict.__monthLabel || month.label || '')}</h4>
+      <h4>${escapeHtml(dict.__monthLabel || month.label || '')} · ${escapeHtml(month.id.slice(0, 4))}</h4>
       <button type="button" class="advent-month-nav" id="advent-month-next"${nextMonth ? '' : ' disabled'} aria-label="${escapeHtml(dict.monthNext || '')}">›</button>
     </div>
     <p>${escapeHtml(fmt(dict.adventGridTitle, { claimed: claimedCount, total: ADVENT_TOTAL_DAYS }))} · ${escapeHtml(dict.adventGridHint)}</p>`;
@@ -2295,6 +2532,8 @@ function renderContractTab(body) {
       <span class="ahc-rew-ico">${dayCfg?.icon || '🎁'}</span>
       <div><strong>${escapeHtml(dayInfo?.title || '')}</strong>
         ${dayRec?.claimed ? `<p class="ahc-lore-read">${escapeHtml(dayInfo?.note || '')}</p>` : `<p class="ahc-rule">${escapeHtml(fmt(dict.contractRule, { target: dailyGiftTargetTurn(contract) }))}</p>`}
+        ${dayCfg?.kind === 'rotation' && !dayRec?.claimed ? `<p class="ahc-rule">${escapeHtml(dict.adventRotationNote)}</p>` : ''}
+        ${dayCfg?.bonusUnlocks?.length ? `<p class="ahc-rule">✦ ${escapeHtml(fmt(dict.adventAnnualHint, { year: month.id.slice(0, 4) }))}</p>` : ''}
       </div>
     </div>
     ${bestLineHtml}${ctaHtml}`;
@@ -2459,6 +2698,7 @@ function renderDailyTopTab(body) {
       const headSrc = CLASS_HEAD_ART[entry.class_id] || CLASS_HEAD_ART.adventurer;
       const badgeGlyph = getCosmeticBadgeGlyph(entry.badge);
       const titleLbl = getCosmeticTitleLabel(entry.title);
+      const badgeStamp = getAdventStampLabel(entry.badge_year), titleStamp = getAdventStampLabel(entry.title_year);
       const card = document.createElement('article');
       card.className = 'history-record history-run-card lb-row' + (entry.is_me ? ' is-me' : '');
       card.innerHTML = `
@@ -2467,13 +2707,15 @@ function renderDailyTopTab(body) {
           <img class="hr-mech-img" src="${headSrc}" alt="" loading="lazy" decoding="async">
           <div class="hr-title-col">
             <div class="hr-name-row">
-              ${badgeGlyph ? `<span class="lb-cos-badge" aria-hidden="true">${badgeGlyph}</span>` : ''}
+              ${badgeGlyph ? `<span class="lb-cos-badge">${escapeHtml(badgeGlyph)}</span>${badgeStamp ? `<span class="lb-cos-stamp">${escapeHtml(badgeStamp)}</span>` : ''}` : ''}
               <h4>${escapeHtml(entry.display_name || tx('Пилот', 'lbDefaultPilot'))}</h4>
               ${entry.is_me ? `<span class="lb-you-tag">${tx('Ты', 'lbYou')}</span>` : ''}
               ${entry.won ? `<span class="hr-tag hr-tag-win">★ 100</span>` : ''}
             </div>
-            ${titleLbl ? `<div class="lb-cos-title">«${escapeHtml(titleLbl)}»</div>` : ''}
+            ${titleLbl ? `<div class="lb-cos-title">«${escapeHtml(titleLbl)}»${titleStamp ? ` · ${escapeHtml(titleStamp)}` : ''}</div>` : ''}
+            ${getLeaderboardFrameHtml(entry)}
             <div class="hr-meta">${escapeHtml(rowCls.name)} · ${tx('Ход {turn}', 'dailyTopTurn', { turn: Number(entry.turn || 1) })}</div>
+            ${getLeaderboardProfileHtml(entry)}
           </div>
           <div class="hr-score"><strong>${Number(entry.score || 0).toLocaleString(loc)}</strong><span>${ptsWord}</span></div>
         </div>
@@ -2545,7 +2787,7 @@ function isSouvenir(id, cos) {
 }
 
 function archivedLabel(id, dict) {
-  const first = ADVENT_COSMETIC_MONTHS[id];
+  const first = adventCosmeticFirstMonth(id);
   const month = first ? new Intl.DateTimeFormat(langLocale(), { month: 'long', day: 'numeric', timeZone: 'UTC' })
     .format(new Date(`${first}-01T00:00:00Z`)) : '';
   return fmt(dict.wardrobeArchived, { month });
@@ -2582,6 +2824,7 @@ function frameChipRow({ surface, unlockedSet, dict, sources, cos, current }) {
     btn.dataset.frameId = frame.id;
     btn.innerHTML = `<span class="frame-chip-art" style="background-image:var(${frame.artVar})"></span>`
       + `<span class="frame-chip-name">${escapeHtml(frameName)}</span>`
+      + (owned && cos.stamps[frame.id] ? `<span class="cosmetic-stamp">${escapeHtml(getAdventStampLabel(cos.stamps[frame.id]))}</span>` : '')
       + (locked ? `<span class="frame-chip-unlock">${escapeHtml(unlockText)}</span>` : '')
       + (souvenir ? `<span class="frame-chip-souvenir">${escapeHtml(dict.wardrobeSouvenirTag)}</span>` : '');
     btn.addEventListener('click', () => {
@@ -2658,7 +2901,7 @@ function chipLabelUnlock(id, dict, sources) {
   return dict.wardrobeLockedUnknown || ADVENT_RU.wardrobeLockedUnknown;
 }
 
-function styleChip({ id, label, glyph, swatch, active, locked, archived, souvenir, souvenirText, unlockText }) {
+function styleChip({ id, label, glyph, swatch, active, locked, archived, souvenir, souvenirText, unlockText, stamp }) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'style-chip' + (active ? ' is-active' : '') + (locked ? ' is-locked' : '')
@@ -2668,6 +2911,7 @@ function styleChip({ id, label, glyph, swatch, active, locked, archived, souveni
   if (locked && unlockText) btn.title = unlockText;
   const marker = glyph || (swatch ? `<span class="style-chip-swatch" style="background:${swatch}"></span>` : '');
   btn.innerHTML = `${marker ? `<span aria-hidden="true">${marker}</span>` : ''}${escapeHtml(label)}`
+    + (stamp ? `<span class="cosmetic-stamp">${escapeHtml(stamp)}</span>` : '')
     + (locked && unlockText ? `<span class="style-chip-unlock">${escapeHtml(unlockText)}</span>` : '')
     + (souvenir ? `<span class="style-chip-souvenir">${escapeHtml(souvenirText)}</span>` : '');
   return btn;
@@ -2699,6 +2943,7 @@ function renderStyleTab(body, ctx) {
       label: dict.trails?.[tr.id] || ADVENT_RU.trails?.[tr.id] || tr.id,
       glyph: tr.glyph || '✨',
       active: cos.equipped.trail === tr.id,
+      stamp: owned ? getAdventStampLabel(cos.stamps[tr.id]) : '',
       locked, archived, souvenir: isSouvenir(tr.id, cos), souvenirText: dict.wardrobeSouvenirTag,
       unlockText: archived ? archivedLabel(tr.id, dict) : locked ? chipLabelUnlock(tr.id, dict, sources) : '',
     });
@@ -2737,6 +2982,7 @@ function renderStyleTab(body, ctx) {
       label: dict.ribbons?.[r.id] || r.id,
       swatch: r.swatch,
       active: cos.equipped.ribbon === r.id,
+      stamp: owned ? getAdventStampLabel(cos.stamps[r.id]) : '',
       locked, archived, souvenir: isSouvenir(r.id, cos), souvenirText: dict.wardrobeSouvenirTag,
       unlockText: archived ? archivedLabel(r.id, dict) : locked ? chipLabelUnlock(r.id, dict, sources) : '',
     });
@@ -2765,18 +3011,24 @@ function renderProfileTab(body, ctx) {
     renderAdventModal();
   });
   badgeChips.appendChild(noneBadge);
-  for (const b of Object.values(COSMETIC_BADGES)) {
+  const annualIds = cos.unlocked.filter(id => annualAdventBadgeYear(id));
+  const now = new Date();
+  if (now.getUTCMonth() === 11 && now.getUTCFullYear() >= 2026) annualIds.push(`badge_advent_${now.getUTCFullYear()}`);
+  const badges = [...Object.values(COSMETIC_BADGES), ...[...new Set(annualIds)].map(id => ({ id, glyph: getCosmeticBadgeGlyph(id) }))];
+  for (const b of badges) {
     if (!showWardrobeItem(b.id, cos)) continue;
     const owned = unlockedSet.has(b.id);
     const archived = owned && !isAdventCosmeticAvailable(b.id, cos.souvenirs);
     const locked = !owned || archived;
     const btn = styleChip({
       id: b.id,
-      label: dict.badges?.[b.id] || b.id,
+      label: getCosmeticBadgeLabel(b.id),
       glyph: b.glyph,
       active: cos.equipped.badge === b.id,
+      stamp: owned ? getAdventStampLabel(cos.stamps[b.id]) : '',
       locked, archived, souvenir: isSouvenir(b.id, cos), souvenirText: dict.wardrobeSouvenirTag,
-      unlockText: archived ? archivedLabel(b.id, dict) : locked ? chipLabelUnlock(b.id, dict, sources) : '',
+      unlockText: archived ? archivedLabel(b.id, dict) : locked && annualAdventBadgeYear(b.id)
+        ? fmt(dict.adventAnnualHint, { year: annualAdventBadgeYear(b.id) }) : locked ? chipLabelUnlock(b.id, dict, sources) : '',
     });
     if (!locked) {
       btn.addEventListener('click', () => {
@@ -2809,6 +3061,7 @@ function renderProfileTab(body, ctx) {
       id: tid,
       label: dict.titles?.[tid] || tid,
       active: cos.equipped.title === tid,
+      stamp: owned ? getAdventStampLabel(cos.stamps[tid]) : '',
       locked, archived, souvenir: isSouvenir(tid, cos), souvenirText: dict.wardrobeSouvenirTag,
       unlockText: archived ? archivedLabel(tid, dict) : locked ? chipLabelUnlock(tid, dict, sources) : '',
     });
@@ -2879,7 +3132,7 @@ function cosmeticDisplayName(id, dict) {
   if (id === 'snow_garage') return dict.wardrobeSnowLabel;
   if (COSMETIC_FRAMES[id]) return `${dict.wardrobeItemFrame} · ${dict.frames?.[id] || id}`;
   if (COSMETIC_RIBBONS[id]) return `${dict.wardrobeItemRibbon} · ${dict.ribbons?.[id] || id}`;
-  if (COSMETIC_BADGES[id]) return `${dict.wardrobeItemBadge} · ${dict.badges?.[id] || id}`;
+  if (isCosmeticBadge(id)) return `${dict.wardrobeItemBadge} · ${getCosmeticBadgeLabel(id)}`;
   if (COSMETIC_TITLES.includes(id)) return `${dict.wardrobeItemTitle} · ${dict.titles?.[id] || id}`;
   return id;
 }
@@ -2963,7 +3216,9 @@ function refreshWardrobeUnlockHints() {
   const sources = wardrobeAdventSources();
   for (const btn of body.querySelectorAll('.style-chip.is-locked[data-cosmetic-id], .frame-chip.is-locked[data-frame-id]')) {
     const id = btn.dataset.cosmeticId || btn.dataset.frameId;
-    const text = btn.classList.contains('is-archived') ? archivedLabel(id, dict) : chipLabelUnlock(id, dict, sources);
+    const text = btn.classList.contains('is-archived') ? archivedLabel(id, dict)
+      : annualAdventBadgeYear(id) ? fmt(dict.adventAnnualHint, { year: annualAdventBadgeYear(id) })
+      : chipLabelUnlock(id, dict, sources);
     const hint = btn.querySelector('.style-chip-unlock, .frame-chip-unlock');
     if (hint) hint.textContent = text;
     btn.title = btn.dataset.frameId ? `${btn.querySelector('.frame-chip-name')?.textContent || id} — ${text}` : text;

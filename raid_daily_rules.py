@@ -64,6 +64,21 @@ def _rule_for_date(date: str, *, current: bool, manifest: str = 'manifest-v3.jso
             return DailyRule(day, _challenge(_json('star_schedule_fixes.json')[DECEMBER], day))
         return DailyRule(day, 'fast_boss' if day in (6, 13, 20) else '')
 
+    # The newest client embeds an annual cycle after the last published v3
+    # month. The released v1/v2 indexes remain frozen, and v3 reports the
+    # actual challenge, so different old/offline fights still get safe boards.
+    if current and manifest == 'manifest-v3.json' and date[:7] >= '2027-12':
+        day = int(date[-2:])
+        if day > 25:
+            return DailyRule(None, '')
+        month = int(date[5:7])
+        if month == 12:
+            star_days = _json('star_schedule_fixes.json')[DECEMBER]
+        else:
+            suffix = '-v2' if month <= 2 else ''
+            star_days = _json(f'2027-{month:02d}{suffix}.json').get('starDays')
+        return DailyRule(day, _challenge(star_days, day))
+
     index = _json(manifest if current else 'manifest.json')
     months = index.get('months') if isinstance(index, dict) else None
     if not isinstance(months, list):
