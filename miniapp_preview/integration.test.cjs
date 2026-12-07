@@ -2323,7 +2323,7 @@ test('magitech orbs: a lethal Kamikaze and its unselected blast victims burst; a
     for (const id of victims) assert.ok(b.dom.window.document.querySelector(`.orb-burst[data-orb-id="${id}"]`), `burst ${id}`);
     assert.ok(alive.isConnected); assert.equal(alive.querySelector('img'), img);
     assert.equal(b.dom.window.getComputedStyle(dyingImg).width, '100%', 'a dying portrait must not revert to its intrinsic atlas size outside the hit socket');
-    assert.equal(b.dom.window.getComputedStyle(dying.querySelector('.orb-core')).inset, '3% 2% 16%');
+    assert.equal(b.dom.window.getComputedStyle(dying.querySelector('.orb-core')).inset, '4% 8% 30%', 'the burst keeps the portrait above its stat rail');
     assert.equal(b.dom.window.document.querySelector(`.orb-burst[data-orb-id="${alive.dataset.orbId}"]`), null);
     assert.equal(r.state.hero.hp, 50, 'on-kill blast is not the timeout HP penalty');
     b.dom.window.__orbTest.finish(); assert.equal(b.dom.window.document.querySelectorAll('.cell > .raid-orb').length, 36);
