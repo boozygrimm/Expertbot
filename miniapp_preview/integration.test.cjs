@@ -3335,7 +3335,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
   assert.ok(savedRun);
   seed.dom.window.close();
 
-  for (const [seen, expected] of [['128', ['134', '133', '132', '131', '130', '129']], ['129', ['134', '133', '132', '131', '130']], ['130', ['134', '133', '132', '131']], ['132', ['134', '133']], ['133', ['134']]]) {
+  for (const [seen, expected] of [['128', ['135', '134', '133', '132', '131', '130', '129']], ['129', ['135', '134', '133', '132', '131', '130']], ['130', ['135', '134', '133', '132', '131']], ['132', ['135', '134', '133']], ['133', ['135', '134']], ['134', ['135']]]) {
     const b = await openMagitech({
       saved: { ...initialStorage, [updatesKey]: '58a7284cd014', [updatesReleaseKey]: seen },
       start: false, dismissUpdates: false,
@@ -3354,7 +3354,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '134');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '135');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });
@@ -9014,6 +9014,77 @@ test('magitech cloud merge keeps per-surface frame picks from another device', a
     b.dom.window.close();
   }
 });
+
+// A chain surge must pause the same idle tile animations whether the Canvas
+// loop was started by the finger trail or by the surge itself. Exercise real
+// pointer selection and the generated page with controlled frames/timers.
+for (const [host, cores] of [['Android APK', 8], ['mobile WebView', 4]]) {
+  for (const mode of ['live', 'off', 'cooled']) test(`magitech surge and finger trail: ${host}, ${mode}`, async () => {
+    const b = await mobileRecoveryFixture({ host, cores, canvas: true });
+    try {
+      const w = b.dom.window, d = w.document, r = b.raid, h = w.__mobilePerf;
+      assert.equal(d.documentElement.dataset.raidPerf || 'normal', cores <= 4 ? 'lite' : 'normal');
+      const chain = [6, 0, 1, 2, 3, 4, 5, 11, 10, 9, 8, 7, 13, 14, 15, 16, 17, 23];
+      const selected = new Set(chain);
+      showOrbFixture(b, i => ({ type: selected.has(i) ? 'coin' : 'sword' }));
+      w.dispatchEvent(new w.Event('resize'));
+      assert.equal(r.unlockCosmeticId('trail_ember_comet', { equip: true, sync: false }), true);
+      assert.equal(r.getEquippedTrailConfig().id, 'trail_ember_comet');
+      r.setCursorTrailEnabled(mode !== 'off');
+      const board = d.querySelector('#board'), sword = orbAt(b, 35).querySelector('.weapon-art');
+      const cell = i => d.querySelector(`.cell[data-idx="${i}"]`);
+      const point = i => ({ clientX: 40 + (i % 6) * 60, clientY: 40 + Math.floor(i / 6) * 60, pointerType: 'touch' });
+      d.elementFromPoint = () => cell(chain[0]);
+      raidPointer(w, cell(chain[0]), 'pointerdown', 1, point(chain[0]));
+      for (const i of chain.slice(1)) {
+        d.elementFromPoint = () => cell(i);
+        raidPointer(w, w, 'pointermove', 1, point(i));
+        h.run(1, 16);
+      }
+      assert.deepEqual(Array.from(r.state.selected), chain);
+      const fx = r.getBoardFxState();
+      if (mode === 'cooled') h.run(55, 16); // No movement long enough for the trail to finish.
+      assert.equal(!!fx.raf, mode === 'live', 'only a live trail has an existing FX frame');
+      assert.equal(board.classList.contains('board-animating'), false);
+      assert.notEqual(w.getComputedStyle(sword).animationPlayState, 'paused');
+      const trail = JSON.stringify([fx.trailPts, fx.trailSparks, fx.trailColors, fx.trailStyle]);
+      const frame = fx.raf;
+      const before = JSON.stringify([r.state.board, r.state.hero, r.state.rngSeeds, r.state.turn]);
+      const gold = r.state.hero.gold;
+      raidPointer(w, w, 'pointerup', 1, point(chain.at(-1)));
+      assert.equal(r.state.resolving, true);
+      assert.equal(JSON.stringify([r.state.board, r.state.hero, r.state.rngSeeds, r.state.turn]), before);
+      assert.equal(JSON.stringify([fx.trailPts, fx.trailSparks, fx.trailColors, fx.trailStyle]), trail,
+        'releasing never shortens or changes the finger trail');
+      assert.equal(fx.trailActive, false);
+      if (mode === 'live') {
+        assert.equal(fx.raf, frame, 'the existing finger-trail frame is reused');
+        assert.ok(fx.trailSparks.length > 0); assert.equal(fx.trailStyle, 'ember');
+      }
+      const surge = fx.items.find(item => item.kind === 'surge');
+      assert.ok(surge); assert.equal(surge.dur, 405); assert.equal(surge.pts.length, chain.length);
+      assert.equal(board.classList.contains('board-animating'), true,
+        'idle tile animations pause as soon as the surge is queued');
+      assert.equal(w.getComputedStyle(sword).animationPlayState, 'paused');
+      h.run(25, 16); h.advance(19);
+      assert.equal(r.state.hero.gold, gold, 'settlement still waits for the original 420ms');
+      assert.equal(board.classList.contains('board-animating'), true);
+      h.advance(1);
+      assert.equal(r.state.hero.gold, gold + 44, 'the seeded 18-coin chain keeps its existing reward');
+      const bursts = Array.from(fx.items).filter(item => item.kind === 'burst').sort((a, z) => a.start - z.start);
+      assert.equal(bursts.length, chain.length);
+      assert.deepEqual(bursts.map(item => item.start - bursts[0].start), chain.map((_, i) => i * 36));
+      assert.ok(bursts.every(item => item.dur === 300));
+      h.run(230, 16);
+      assert.equal(r.state.turn, 1); assert.equal(r.state.resolving, false);
+      assert.equal(d.querySelectorAll('.orb-burst, [data-motion]').length, 0);
+      assert.equal(fx.items.length, 0); assert.equal(fx.raf, 0);
+      assert.equal(fx.trailPts.length, 0); assert.equal(fx.trailSparks.length, 0);
+      assert.equal(board.classList.contains('board-animating'), false, 'idle motion resumes after effects end');
+      assert.deepEqual(b.errors, []);
+    } finally { b.dom.window.close(); }
+  });
+}
 
 test('magitech long chain: reuse measured geometry through drag, surge, bursts and refill', async () => {
   const b = await mobileRecoveryFixture({ canvas: true });

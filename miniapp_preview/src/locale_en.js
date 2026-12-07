@@ -804,6 +804,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    135: "<b>Finger trails and chains work better together!</b> Background tile motion now pauses on time before a burst. The trail, flashes and rules are unchanged.",
     134: "<b>Attributes have their own icons!</b> Strength, luck and the other level-up choices now have pictures instead of letters. The rules and selection are unchanged.",
     133: "<b>The board has less work to do after a chain.</b> We removed extra work between the bursts and falling tiles; the flashes, movement and combat rules stay the same.",
     132: "<b>Enemy numbers are even smaller.</b> The background behind attack, armor and HP on the board is gone.",
