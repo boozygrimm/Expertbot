@@ -1991,6 +1991,9 @@ export function primeOrbChain(indices) {
   const colors = resolveChainEnergyPalette(cells, !!S.runeActive);
   BOARD_FX.items = BOARD_FX.items.filter(item => item.kind !== 'surge');
   BOARD_FX.items.push({ kind: 'surge', pts, segs, total, colors, rgb: parseOrbRgb(surgeRgb), start: performance.now(), dur: 405 });
+  // A live finger trail can already own the FX loop, in which case its early
+  // return cannot pause idle tile motion for this newly queued surge.
+  if (BOARD_FX.raf && !board.classList.contains('board-animating')) syncBoardAnimating();
   startBoardFxLoop();
 }
 export function addOrbBurstFx(boardRect, cx, cy, size, rgbStr, type, delay, orbId, opts = {}) {
