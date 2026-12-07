@@ -361,7 +361,7 @@ export function initFinishedRunNavigation() {
 // --- особые черепа: особенности по тапу на спец/босс ---
 // Спец-череп — элитность ×2/×2/×4 (оригинал); босс — ×3/×3/×6.
 // Сбор особого продвигает трофейный счётчик; выпадение — клеткой на поле.
-// Тап по врагу (без драга) открывает параметры; у особых и босса — ещё способности.
+// Тап по особому врагу или боссу (без цепочки) открывает параметры и способности.
 export function specialTypeName(skull) {
   const t = skull && skull.type;
   if (skull && skull.boss) return tx('Титан', 'enemyTitan');
@@ -370,6 +370,8 @@ export function specialTypeName(skull) {
 }
 
 export function showSkullModal(skull) {
+  // Regular enemies remain uninterrupted combat tiles, even for direct calls.
+  if (!skull || !(skull.special || skull.boss || skull.phylactery)) return;
   closeGameSettings(false);
   const runId = RUN_ID;
   const wrap = el('modal');
@@ -381,7 +383,6 @@ export function showSkullModal(skull) {
   const modalX = el('modal-x-close');
   if (modalX) modalX.hidden = false;
   const boss = !!skull.boss;
-  const regular = !boss && !skull.special && !skull.phylactery;
   wrap.classList.remove('level', 'shop', 'armor', 'trophy', 'gameover', 'skull');
   resetModalScroll();
   wrap.className = 'modal show skull';
@@ -390,8 +391,6 @@ export function showSkullModal(skull) {
     ? tx('ФИЛАКТЕРИЙ ЛИЧА', 'modalPhylacteryTitle')
     : boss
     ? tx('БОСС · ТИТАН', 'modalBossTitle')
-    : regular
-    ? tx('ОБЫЧНЫЙ ВРАГ', 'modalRegularEnemyTitle')
     : tx('ОСОБЫЙ · {name}', 'modalSpecialTitle', { name: specialTypeName(skull).toUpperCase() });
   body.innerHTML = '';
 
@@ -404,9 +403,7 @@ export function showSkullModal(skull) {
     img.className = 'skull-feat-art';
     img.src = raidPortrait(skull);
     img.dataset.portrait = raidPortraitKey(skull);
-    img.alt = boss ? tx('Босс: Титан', 'bossArtAlt')
-      : regular ? tx('Обычный враг', 'regularEnemyArtAlt')
-      : tx('Особый противник: {name}', 'specialArtAlt', { name: specialTypeName(skull) });
+    img.alt = boss ? tx('Босс: Титан', 'bossArtAlt') : tx('Особый противник: {name}', 'specialArtAlt', { name: specialTypeName(skull) });
     body.appendChild(img);
   }
 
@@ -456,8 +453,6 @@ export function showSkullModal(skull) {
     ], 'phylacteryFeats')
     : boss
     ? [titanList[0], titanList[1], ELEMENTAL_COMBAT ? titanList[2] : titanList[3]]
-    : regular
-    ? [tx('Обычный враг без особых способностей.', 'regularEnemyFeat')]
     : (skull.type && ENEMY_FEATS[skull.type] ? [...ENEMY_FEATS[skull.type].feats] : tData(['Особенность особого врага.', 'Броня не ниже 1.', 'Убийства особых врагов приближают трофей.'], 'defaultSpecialFeats'));
   const featEntries = rawItems.map(text => ({ text, nemesis: false }));
   if (nemesisText) {
@@ -1500,12 +1495,6 @@ export function runSpecialAbilities() {
 // --- pointer input -------------------------------------------------------- --------------------------------------------------------
 export let activeDrag = false, activePointerId = null;
 let dragBoardRect = null, dragLastIdx = -1, dragGeometryDirty = false;
-let dragStartX = null, dragStartY = null, dragMoved = false;
-function notePointerTravel(event) {
-  if (dragStartX === null || dragStartY === null || !Number.isFinite(event?.clientX) || !Number.isFinite(event?.clientY)) return;
-  const dx = event.clientX - dragStartX, dy = event.clientY - dragStartY;
-  if (dx * dx + dy * dy > 64) dragMoved = true;
-}
 function invalidatePointerGeometry() {
   if (!activeDrag) return;
   dragGeometryDirty = true;
@@ -1547,7 +1536,6 @@ function resolveDragCellIndex(e) {
 }
 export function onPointerMove(e) {
   if (!activeDrag || activePointerId != null && e.pointerId != null && e.pointerId !== activePointerId) return;
-  notePointerTravel(e);
   ensurePointerGeometry();
   if (dragBoardRect) pushCursorTrailPoint(e.clientX, e.clientY, dragBoardRect);
   const idx = resolveDragCellIndex(e);
@@ -1563,7 +1551,6 @@ export function onPointerMove(e) {
 export function cancelPointerGesture() {
   if (!activeDrag) return;
   activeDrag = false; activePointerId = null; dragBoardRect = null; dragLastIdx = -1; dragGeometryDirty = false;
-  dragStartX = dragStartY = null; dragMoved = false;
   endCursorTrail();
   clearChainGestureGeometry();
   window.removeEventListener('pointermove', onPointerMove);
@@ -1578,21 +1565,18 @@ export function onPointerEnd(event) {
   if (!activeDrag) return;
   // A resize or scroll may arrive immediately before the finger lifts.
   ensurePointerGeometry();
-  notePointerTravel(event);
-  const dragged = dragMoved;
   activeDrag = false; activePointerId = null; dragBoardRect = null; dragLastIdx = -1; dragGeometryDirty = false;
-  dragStartX = dragStartY = null; dragMoved = false;
   endCursorTrail();
   window.removeEventListener('pointermove', onPointerMove);
   window.removeEventListener('pointerup', onPointerEnd);
   window.removeEventListener('pointercancel', onPointerEnd);
   try {
-    // A single tap inspects even a regular enemy, so exceptionally large
-    // numbers remain readable on a small phone. A drag still builds a chain.
+    // Only special enemies and the boss have an inspectable details modal;
+    // a regular enemy tap follows the normal short-chain cancellation path.
     const chain = S.selected.slice();
     if (chain.length === 1) {
       const cell = S.board[chain[0]];
-      if (cell && cell.type === 'skull' && cell.skull && (!dragged || cell.skull.special || cell.skull.boss)) {
+      if (cell && cell.type === 'skull' && cell.skull && (cell.skull.special || cell.skull.boss)) {
         clearChain();
         showSkullModal(cell.skull);
         return;
@@ -1634,9 +1618,6 @@ export function initInput() {
     if (isNaN(idx)) return;
     refreshPointerGeometry();
     dragLastIdx = idx;
-    dragStartX = Number.isFinite(e.clientX) ? e.clientX : null;
-    dragStartY = Number.isFinite(e.clientY) ? e.clientY : null;
-    dragMoved = false;
     activeDrag = true; activePointerId = e.pointerId;
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerup', onPointerEnd);

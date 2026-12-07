@@ -5629,13 +5629,13 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.equal((current.match(/<li\b/g) || []).length, 1);
   assert.match(current, /data-release="129"[^]*?Враги больше не прячутся за цифрами/i);
   assert.match(current, /под портретом, длинные числа переносятся/i);
-  assert.match(current, /Тап по любому врагу покажет параметры крупнее без траты хода/i);
-  assert.match(current, /характеристики уровня получили свои медальоны; правила не изменились/i);
+  assert.doesNotMatch(current, /тап по любому врагу/i, 'ordinary enemies must not gain a modal');
+  assert.match(current, /характеристики уровня получили свои медальоны; правила боя не изменились/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
   assert.match(LOCALE_EN.UPDATES[129], /attack, armor and HP now sit below the portrait/i);
-  assert.match(LOCALE_EN.UPDATES[129], /tap any enemy for a larger view without spending a turn/i);
+  assert.doesNotMatch(LOCALE_EN.UPDATES[129], /tap any enemy/i);
   assert.match(LOCALE_EN.UPDATES[129], /level-up attributes have their own medallions/i);
   assert.match(LOCALE_EN.UPDATES[128], /small improvements are grouped by theme/i);
   assert.match(LOCALE_EN.UPDATES[128], /unread releases won't be lost/i);

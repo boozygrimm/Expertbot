@@ -2201,52 +2201,67 @@ test('magitech enemy stat rails keep exact values, adapt in place, and leave the
   } finally { b.dom.window.close(); }
 });
 
-test('magitech enemy stat rails: tap any enemy for exact large numbers without a turn; dragging remains a chain', async () => {
+test('magitech enemy input: ordinary taps never open a modal; special details and combat drags still work', async () => {
   const b = await orbFixture();
   try {
     const r = b.raid, w = b.dom.window, d = w.document;
-    const ordinary = Object.assign(r.makeSkull(false), { atk: 1e12, def: 987654321, hp: 123456789, maxHp: 123456789 });
-    const special = Object.assign(r.makeSkull(false, true, 3), { atk: 5, def: 4, hp: 50, maxHp: 50, countdown: 5 });
+    const large = { atk: 1e12, def: 987654321, hp: 123456789, maxHp: 123456789 };
+    const ordinary = Object.assign(r.makeSkull(false), large);
+    const special = Object.assign(r.makeSkull(false, true, 3), large, { countdown: 5 });
     const boss = r.makeSkull(true);
-    showOrbFixture(b, i => i < 3 ? { type: 'skull', skull: [ordinary, special, boss][i] } : { type: 'sword' });
+    const phylactery = Object.assign(r.makeSkull(false, true, 32), { phylactery: true });
+    showOrbFixture(b, i => i < 4 ? { type: 'skull', skull: [ordinary, special, boss, phylactery][i] } : { type: 'sword' });
     w.__orbTest.finish();
     const cell = index => d.querySelector(`.cell[data-idx="${index}"]`);
     const gameplay = () => JSON.stringify([r.state.turn, r.state.hero, r.state.board, r.state.rngSeeds, r.state.chainCount]);
     const before = gameplay();
-    const tap = index => {
-      raidPointer(w, cell(index), 'pointerdown', 1, { clientX: 30, clientY: 30 });
-      raidPointer(w, w, 'pointerup', 1, { clientX: 30, clientY: 30 });
-      assert.equal(r.state.pendingModal, 'skull');
+    const tap = (index, pointerType = 'touch') => {
+      raidPointer(w, cell(index), 'pointerdown', 1, { clientX: 30, clientY: 30, pointerType });
+      raidPointer(w, w, 'pointerup', 1, { clientX: 30, clientY: 30, pointerType });
     };
     const close = () => { d.querySelector('#modal-body > .btn').click(); assert.equal(r.state.pendingModal, null); };
-    tap(0);
-    assert.match(d.querySelector('#modal-title').textContent, /ОБЫЧНЫЙ ВРАГ/);
-    assert.match(d.querySelector('.skull-feat-stats').textContent, /1000000000000.*987654321.*123456789/);
-    assert.match(d.querySelector('.skull-feat-list').textContent, /без особых способностей/);
-    close(); assert.equal(gameplay(), before);
-    tap(1); assert.match(d.querySelector('#modal-title').textContent, /ОСОБЫЙ/);
-    assert.match(d.querySelector('.skull-feat-stats').textContent, /Таймер 5/); close();
+    assert.equal(orbAt(b, 0).querySelector('.skull-badge').textContent, '1000000000000·987654321·123456789');
+    for (const pointerType of ['touch', 'mouse']) for (let i = 0; i < 3; i++) {
+      tap(0, pointerType);
+      assert.equal(r.state.pendingModal, null, 'even repeated taps on a regular enemy must not interrupt play');
+      assert.equal(d.querySelector('#modal').classList.contains('show'), false);
+      assert.deepEqual(Array.from(r.state.selected), []);
+      assert.equal(gameplay(), before, 'a single tap neither changes the turn nor the board');
+    }
+    r.showSkullModal(ordinary);
+    assert.equal(r.state.pendingModal, null, 'a direct call cannot accidentally create a regular-enemy popup');
+    tap(1); assert.equal(r.state.pendingModal, 'skull');
+    assert.match(d.querySelector('#modal-title').textContent, /ОСОБЫЙ/);
+    assert.match(d.querySelector('.skull-feat-stats').textContent, /1000000000000.*987654321.*123456789.*Таймер 5/); close();
     tap(2); assert.match(d.querySelector('#modal-title').textContent, /ТИТАН/); close();
+    tap(3); assert.match(d.querySelector('#modal-title').textContent, /ФИЛАКТЕРИЙ/); close();
     assert.equal(gameplay(), before);
     r.setLanguage('en'); tap(0);
-    assert.match(d.querySelector('#modal-title').textContent, /REGULAR ENEMY/);
-    assert.match(d.querySelector('.skull-feat-stats').textContent, /Attack 1000000000000.*Armor 987654321.*HP 123456789/);
-    assert.match(d.querySelector('.skull-feat-list').textContent, /without special abilities/);
-    close(); tap(1); assert.match(d.querySelector('.skull-feat-stats').textContent, /Timer 5/);
+    assert.equal(r.state.pendingModal, null, 'the language must not change regular-enemy input');
+    tap(1);
+    assert.match(d.querySelector('.skull-feat-stats').textContent, /Attack 1000000000000.*Armor 987654321.*HP 123456789.*Timer 5/);
     close(); assert.equal(gameplay(), before);
-    // A failed drag from an ordinary enemy is not mistaken for a tap.
+    // A failed drag starting on a regular enemy also leaves the board free.
     d.elementFromPoint = () => cell(0);
     raidPointer(w, cell(0), 'pointerdown', 4, { clientX: 30, clientY: 30 });
     raidPointer(w, w, 'pointermove', 4, { clientX: 45, clientY: 30 });
     raidPointer(w, w, 'pointerup', 4, { clientX: 45, clientY: 30 });
     assert.equal(r.state.pendingModal, null); assert.deepEqual(Array.from(r.state.selected), []); assert.equal(gameplay(), before);
-    // A real multi-cell drag still builds the combat chain.
+
+    // A real three-cell drag beginning with a regular enemy commits normally.
+    const weak = Object.assign(r.makeSkull(false), { atk: 0, def: 0, hp: 2, maxHp: 2, enteredTurn: -1 });
+    showOrbFixture(b, i => i === 0 ? { type: 'skull', skull: weak } : { type: 'sword' });
+    w.__orbTest.finish();
+    const turn = r.state.turn, chains = r.state.chainCount;
     raidPointer(w, cell(0), 'pointerdown', 5, { clientX: 30, clientY: 30 });
     d.elementFromPoint = () => cell(1); raidPointer(w, w, 'pointermove', 5, { clientX: 90, clientY: 30 });
     d.elementFromPoint = () => cell(2); raidPointer(w, w, 'pointermove', 5, { clientX: 150, clientY: 30 });
     assert.deepEqual(Array.from(r.state.selected), [0, 1, 2]);
-    raidPointer(w, w, 'pointercancel', 5);
-    assert.equal(r.state.pendingModal, null); assert.equal(gameplay(), before);
+    raidPointer(w, w, 'pointerup', 5, { clientX: 150, clientY: 30 });
+    assert.equal(r.state.resolving, true); assert.equal(r.state.pendingModal, null);
+    await until(() => !r.state.resolving && r.state.turn === turn + 1);
+    assert.equal(r.state.chainCount, chains + 1); assert.equal(r.state.pendingModal, null);
+    assert.ok(r.state.skullsKilled > 0, 'the ordinary enemy participated in the resolved attack');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
@@ -3869,12 +3884,12 @@ test('magitech enemy details: Telegram Back follows the read-only portrait witho
   try {
     const doc = b.dom.window.document, r = b.raid;
     stub.calls.length = 0;
-    r.showSkullModal(r.makeSkull(false));
+    r.showSkullModal(r.makeSkull(false, true, 3));
     assert.ok(stub.calls.includes('back:show'));
     stub.back();
     assert.equal(r.state.pendingModal, null); assert.equal(r.state.turn, 0);
     assert.equal(stub.calls.at(-1), 'back:hide');
-    r.showSkullModal(r.makeSkull(false));
+    r.showSkullModal(r.makeSkull(false, true, 3));
     doc.querySelector('#modal-body > .btn').click();
     assert.equal(stub.calls.at(-1), 'back:hide', 'button close also updates Telegram Back');
     assert.deepEqual(b.errors, []);
