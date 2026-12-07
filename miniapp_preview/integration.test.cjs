@@ -1409,8 +1409,11 @@ test('built raid compact reward frame: stable title, scrolling body, small art a
     b.raid.state.hero.xp = 100; b.raid.checkLevelUp();
     assert.equal(style('.modal-card').display, 'flex');
     assert.equal(style('#modal-body').overflowY, 'auto');
-    assert.ok(parseFloat(style('.lv-chip').height) <= 40);
-    assert.ok(parseFloat(style('.lv-icon-box').width) <= 60);
+    assert.equal(doc.querySelectorAll('.lv-stat .lv-chip').length, 0, 'level stats no longer use text chips');
+    assert.equal(doc.querySelectorAll('.lv-stat .stat-glyph').length, 2, 'both stats have compact medallions');
+    assert.ok(parseFloat(style('.lv-stat .lv-icon-box').height) <= 45);
+    assert.ok(parseFloat(style('.lv-stat .lv-icon-box').width) <= 60);
+    assert.ok(parseFloat(style('.lv-skill .lv-icon-box').width) <= 60);
     assert.ok(parseFloat(style('.lv-card').minHeight) >= 44);
     assert.ok(parseFloat(style('.lv-confirm').minHeight) >= 44);
     assert.ok(parseFloat(style('.help-card .btn').minHeight) >= 44);
