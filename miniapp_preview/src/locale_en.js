@@ -804,6 +804,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    133: "<b>The board has less work to do after a chain.</b> We removed extra work between the bursts and falling tiles; the flashes, movement and combat rules stay the same.",
     132: "<b>Enemy numbers are even smaller.</b> The background behind attack, armor and HP on the board is gone.",
     131: "<b>Enemy numbers are smaller.</b> Attack, armor and HP on the board now take up less space. Combat rules are unchanged.",
     130: "<b>The previous stat visuals are back.</b> We rolled back the last change to enemy numbers, level-up icons and related touch handling. Combat rules and saves are unchanged.",

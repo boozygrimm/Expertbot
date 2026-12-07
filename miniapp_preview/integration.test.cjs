@@ -3248,7 +3248,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
   assert.ok(savedRun);
   seed.dom.window.close();
 
-  for (const [seen, expected] of [['128', ['132', '131', '130', '129']], ['129', ['132', '131', '130']], ['130', ['132', '131']]]) {
+  for (const [seen, expected] of [['128', ['133', '132', '131', '130', '129']], ['129', ['133', '132', '131', '130']], ['130', ['133', '132', '131']], ['132', ['133']]]) {
     const b = await openMagitech({
       saved: { ...initialStorage, [updatesKey]: '58a7284cd014', [updatesReleaseKey]: seen },
       start: false, dismissUpdates: false,
@@ -3267,7 +3267,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '132');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '133');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });
@@ -5044,6 +5044,171 @@ async function mobileRecoveryFixture({ host = 'Android APK', ...options } = {}) 
   assert.ok(doc.querySelector('#board .weapon-art'));
   return b;
 }
+
+// Real Android chain with controlled frame delivery: verify the waiting phase,
+// the single-pass refill, and the same gameplay/cleanup boundaries.
+for (const [host, cores] of [['Android APK', 8], ['mobile WebView', 4]]) test(`magitech transition #133: ${host} delayed falls keep their first frame without rewriting it`, async () => {
+  const b = await mobileRecoveryFixture({ host, cores, canvas: true });
+  const w = b.dom.window, d = w.document, r = b.raid, h = w.__mobilePerf;
+  const inner = Object.getOwnPropertyDescriptor(w.Element.prototype, 'innerHTML');
+  const transform = Object.getOwnPropertyDescriptor(w.CSSStyleDeclaration.prototype, 'transform');
+  const opacity = Object.getOwnPropertyDescriptor(w.CSSStyleDeclaration.prototype, 'opacity');
+  try {
+    const fill = i => ({ type: [24, 30, 31].includes(i) ? 'coin' : 'sword' });
+    showOrbFixture(b, fill); w.dispatchEvent(new w.Event('resize'));
+    const falling = orbAt(b, 18), survivors = [orbAt(b, 0), orbAt(b, 1)];
+    const victims = [24, 30, 31].map(i => orbAt(b, i).dataset.orbId);
+    let orbsBuilt = 0, separateCores = 0;
+    Object.defineProperty(w.Element.prototype, 'innerHTML', { ...inner, set(value) {
+      if (this.classList?.contains('raid-orb')) orbsBuilt++;
+      if (this.classList?.contains('orb-core')) separateCores++;
+      return inner.set.call(this, value);
+    } });
+    const cell = i => d.querySelector(`.cell[data-idx="${i}"]`);
+    const point = i => ({ clientX: 40 + i % 6 * 60, clientY: 40 + Math.floor(i / 6) * 60, pointerType: 'touch' });
+    d.elementFromPoint = () => cell(24);
+    raidPointer(w, cell(24), 'pointerdown', 1, point(24));
+    for (const i of [30, 31]) { d.elementFromPoint = () => cell(i); raidPointer(w, w, 'pointermove', 1, point(i)); }
+    assert.deepEqual(Array.from(r.state.selected), [24, 30, 31]);
+    const goldBefore = r.state.hero.gold;
+    raidPointer(w, w, 'pointerup', 1, point(31));
+    h.advance(419);
+    assert.equal(r.state.hero.gold, goldBefore, 'settlement still waits for the 420ms chain surge');
+    assert.equal(d.querySelectorAll('.orb-burst').length, 0);
+    h.advance(1);
+    assert.equal(r.state.hero.gold, goldBefore + 6);
+    assert.equal(orbAt(b, 30), falling, 'the surviving node still falls into the actual vacancy');
+    assert.equal(orbAt(b, 12), survivors[0]); assert.equal(orbAt(b, 7), survivors[1]);
+    assert.equal(orbsBuilt, 3, 'only the three incoming orbs are built');
+    assert.equal(separateCores, 0, 'incoming art is parsed with its orb, not in a second core update');
+    for (const id of victims) assert.ok(d.querySelector(`.orb-burst[data-orb-id="${id}"]`));
+    const fx = r.getBoardFxState().items;
+    const bursts = Array.from(fx).filter(item => item.kind === 'burst').sort((a, z) => a.start - z.start);
+    assert.equal(bursts.length, 3); assert.ok(fx.some(item => item.kind === 'detonate' && item.segs.length === 2));
+    assert.deepEqual(bursts.map(item => item.start - bursts[0].start), [0, 58, 116]);
+    assert.ok(bursts.every(item => item.dur === 300 && item.particles.length === (cores === 4 ? 7 : 10)));
+    assert.equal(JSON.parse(w.localStorage.getItem(magitechKey('raid:activeRun'))).next.phase, 'enemy');
+
+    const moving = [...d.querySelectorAll('#board .raid-orb[data-motion]')];
+    assert.ok(moving.length >= 3);
+    const styles = new Set(moving.map(node => node.style));
+    const first = moving.map(node => [node.style.transform, node.style.opacity]);
+    let writes = 0;
+    for (const [name, original] of [['transform', transform], ['opacity', opacity]]) {
+      Object.defineProperty(w.CSSStyleDeclaration.prototype, name, { ...original, set(value) {
+        if (styles.has(this)) writes++;
+        return original.set.call(this, value);
+      } });
+    }
+    h.run(5, 16); // all falls are still before their per-column delays
+    assert.deepEqual(moving.map(node => [node.style.transform, node.style.opacity]), first);
+    assert.equal(writes, 0, 'no repeated inline-style writes on a waiting fall');
+    // Preserve fill behavior if another animation changes the same properties.
+    falling.style.transform = 'translate3d(99px,0,0)'; falling.style.opacity = '0.25';
+    h.run(1, 16);
+    assert.deepEqual([falling.style.transform, falling.style.opacity], first[moving.indexOf(falling)]);
+    writes = 0;
+    h.run(6, 16); // 176ms since the first frame; the first column waits 189ms
+    assert.equal(writes, 0, 'unchanged waiting frames do not need restoring');
+    assert.deepEqual(moving.map(node => [node.style.transform, node.style.opacity]), first);
+    h.run(1, 16); // 192ms: the first fall starts, not sooner
+    assert.equal(falling.style.transform, 'translate3d(0.00px,-119.73px,0)');
+    assert.ok(writes > 0, 'falling starts at its normal time and speed');
+    h.run(120, 16);
+    assert.equal(r.state.turn, 1); assert.equal(r.state.resolving, false);
+    assert.equal(d.querySelectorAll('.orb-burst,[data-motion]').length, 0);
+    assert.equal(d.querySelectorAll('.cell > .raid-orb').length, 36);
+
+    // Cancellation while entries are still waiting must clean them without
+    // paying again or changing the already-saved action.
+    r.newGame(2718); showOrbFixture(b, fill); w.dispatchEvent(new w.Event('resize'));
+    for (const i of [24, 30, 31]) r.tryExtendChain(i);
+    r.resolveChain(); h.advance(420);
+    assert.ok(d.querySelectorAll('.orb-burst,[data-motion]').length > 0);
+    const before = orbGameplay(b), saved = w.localStorage.getItem(magitechKey('raid:activeRun'));
+    w.__orbTest.reduce(true);
+    assert.equal(orbGameplay(b), before);
+    assert.equal(w.localStorage.getItem(magitechKey('raid:activeRun')), saved);
+    assert.equal(d.querySelectorAll('.orb-burst,[data-motion]').length, 0);
+    h.run(5, 16); assert.equal(orbGameplay(b), before, 'stale callbacks do not restart a fall');
+    h.advance(1800);
+    assert.equal(r.state.turn, 1); assert.equal(r.state.resolving, false);
+    assert.deepEqual(b.errors, []);
+  } finally {
+    Object.defineProperty(w.Element.prototype, 'innerHTML', inner);
+    Object.defineProperty(w.CSSStyleDeclaration.prototype, 'transform', transform);
+    Object.defineProperty(w.CSSStyleDeclaration.prototype, 'opacity', opacity);
+    w.close();
+  }
+});
+
+test('magitech transition #133: refill art and tile labels keep every variant in both languages', async () => {
+  const b = await orbFixture();
+  try {
+    const r = b.raid, d = b.dom.window.document;
+    const phylactery = Object.assign(r.makeSkull(false, true, 32), { phylactery: true });
+    const enemy = Object.assign(r.makeSkull(false, false, 0), { atk: 7, def: 8, hp: 9, maxHp: 9 });
+    const cells = [
+      { type: 'sword' }, { type: 'arrow' }, { type: 'shield' },
+      { type: 'potion' }, { type: 'potion', acid: true }, { type: 'potion', mana: true },
+      { type: 'potion', explosive: true }, { type: 'coin' }, { type: 'chain' }, { type: 'trophy' },
+      { type: 'ornament', ornamentId: 'earth_owl' },
+      { type: 'ornament', festiveGear: { kind: 'hat', classId: 'adventurer' } },
+      { type: 'ornament', festiveGear: { kind: 'garland', classId: 'adventurer' } },
+      { type: 'skull', skull: phylactery }, { type: 'skull', skull: enemy },
+      { type: 'sword', magicSword: true, broken: true, frozen: true, burn: 4 },
+    ];
+    r.state.board = Array.from({ length: 36 }, (_, i) => cells[i] || { type: 'coin' });
+    r.renderBoard();
+    const icon = (i, selector) => assert.ok(orbAt(b, i).querySelector(`.orb-core ${selector}`), `tile ${i}: ${selector}`);
+    for (const [i, selector] of [[0,'.weapon-texture'],[1,'.arrow-art'],[2,'.shield-texture'],
+      [3,'.potion-art'],[4,'.potion-art'],[5,'.potion-art'],[6,'.potion-art'],[7,'.coin-3d svg'],
+      [8,'svg'],[9,'.trophy-art'],[10,'.ornament-art'],[11,'.festive-gear-art'],
+      [12,'.festive-gear-art'],[13,'.phylactery-art'],[14,'.skull-art']]) icon(i, selector);
+    const enemyImage = orbAt(b, 14).querySelector('.skull-art');
+    const label = i => d.querySelector(`.cell[data-idx="${i}"]`).getAttribute('aria-label');
+    const expected = {
+      ru: ['Стрела', 'Щит', 'Зелье', 'Кислотное зелье', 'Зелье маны', 'Зелье, взрывное', 'Монета', 'Цепь',
+        'Трофей: рост или открытие меха без хода врагов', 'Ёлочная игрушка: тапни, чтобы забрать без хода врагов',
+        'Шапочка для пилота Деда: тапни, чтобы забрать без хода врагов', 'Гирлянда для меха «Авантюрист»: тапни, чтобы забрать без хода врагов',
+        'Филактерий Лича: включи в цепочку из 3+ монет в следующем ходу, иначе Лич воскреснет'],
+      en: ['Arrow', 'Shield', 'Health potion', 'Acid potion', 'Mana potion', 'Health potion, explosive', 'Coin', 'Wildcard chain tile',
+        'Trophy (tap to collect)', 'Tree ornament (tap to collect without enemy turn)',
+        'Hat for pilot Old Man (tap to collect without enemy turn)', 'Garland for Adventurer (tap to collect without enemy turn)',
+        'Lich Phylactery: include in a 3+ coin chain next turn or the Lich resurrects'],
+    };
+    for (const lang of ['ru', 'en']) {
+      r.setLanguage(lang); r.renderBoard();
+      assert.deepEqual(Array.from({ length: 13 }, (_, i) => label(i + 1)), expected[lang]);
+      assert.match(label(0), lang === 'ru' ? /^Оружие: / : /^Weapon: /);
+      assert.match(label(15), lang === 'ru' ? /сила 5 мечей.*сломано.*заморожено.*горит/ : /power of 5 swords.*broken.*frozen.*burning/);
+      assert.match(label(14), /7.*8.*9/);
+      assert.equal(orbAt(b, 14).querySelector('.skull-art'), enemyImage, 'translations do not replace a surviving enemy portrait');
+      for (let i = 0; i < cells.length; i++) {
+        const cell = d.querySelector(`.cell[data-idx="${i}"]`);
+        assert.equal(cell.title, cell.getAttribute('aria-label'));
+      }
+    }
+    const sword = orbAt(b, 0), image = sword.querySelector('.weapon-texture');
+    const mace = Object.assign(r.makeItem('weapon'), { suffixIndex: 2, appearance: 37, name: 'Тяжёлая булава «Искра»' });
+    assert.equal(r.equipItem(mace), true);
+    r.setLanguage('ru'); r.renderBoard();
+    assert.equal(label(0), 'Оружие: Тяжёлая булава «Искра»');
+    assert.equal(orbAt(b, 0), sword); assert.equal(sword.querySelector('.weapon-texture'), image);
+    assert.equal(image.dataset.weaponArt, 'techno-mace-v2');
+    r.setLanguage('en'); r.renderBoard();
+    assert.equal(label(0), 'Weapon: Heavy Mace "Spark"');
+    // Unchanged coin tiles must not resolve a weapon name at all.
+    r.state.board = Array.from({ length: 36 }, () => ({ type: 'coin' })); r.renderBoard();
+    const equipment = r.state.equipment, find = equipment.find;
+    let weaponLookups = 0;
+    Object.defineProperty(equipment, 'find', { configurable: true, value(...args) { weaponLookups++; return find.apply(this, args); } });
+    r.renderBoard();
+    assert.equal(weaponLookups, 0, 'coin labels do not prepare unused weapon labels');
+    delete equipment.find;
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
 
 for (const host of ['Android APK', 'mobile WebView']) test(`magitech mobile motion: ${host} ignores legacy lite and startup spikes`, async () => {
   const b = await openMagitech({ start: false, setup(w) {
