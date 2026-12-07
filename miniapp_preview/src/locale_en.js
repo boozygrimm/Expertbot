@@ -804,6 +804,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    134: "<b>Attributes have their own icons!</b> Strength, luck and the other level-up choices now have pictures instead of letters. The rules and selection are unchanged.",
     133: "<b>The board has less work to do after a chain.</b> We removed extra work between the bursts and falling tiles; the flashes, movement and combat rules stay the same.",
     132: "<b>Enemy numbers are even smaller.</b> The background behind attack, armor and HP on the board is gone.",
     131: "<b>Enemy numbers are smaller.</b> Attack, armor and HP on the board now take up less space. Combat rules are unchanged.",
