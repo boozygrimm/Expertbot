@@ -220,6 +220,60 @@ export const UPDATES_BUILD = document.querySelector('meta[name="raid-build"]')?.
 export let UPDATES_READY = false, UPDATES_OPEN = false, UPDATES_SESSION = null;
 export let UPDATES_CATALOG = [], UPDATES_LATEST_RELEASE = 0;
 export const UPDATES_SHOWN = new Set();
+
+// Small, related polish passes get one readable summary. The individual release
+// IDs and their full notes remain inside the group: a group is used only when
+// ALL of its releases are on the same side of the player's read/unread marker.
+const UPDATE_GROUPS = [
+  {
+    id: 'labels', releases: [122, 121],
+    title: 'Подписи вернулись с разведки!', titleKey: 'updatesGroupLabelsTitle',
+    text: 'В топе бота мехов называют как в игре, а «Облик» показывает названия и источники наград; когда данные месяца недоступны, он не гадает. Очки от новой вывески, увы, не растут.', textKey: 'updatesGroupLabelsText',
+  },
+  {
+    id: 'outfits', releases: [118, 116, 113],
+    title: 'В ателье тесновато!', titleKey: 'updatesGroupOutfitsTitle',
+    text: 'Круглый щит переодели в сталь и бирюзу на поле, панели и в магазине, стрелу нарисовали заново и оставили неподвижной, а пилотам примерили праздничные шапки, которые можно скрыть. К защите и атаке новая мода бонусов не пришила.', textKey: 'updatesGroupOutfitsText',
+  },
+  {
+    id: 'frames', releases: [111, 110, 109],
+    title: 'Рамки прошли строевую!', titleKey: 'updatesGroupFramesTitle',
+    text: 'Сначала они стали видимыми и рисованными, затем съехали с игровых клеток. Награду вызовов можно носить вместе с рамками Облика; в следующих выпусках она превратилась в арку. Клетки рады: больше никто не стоит у них на ногах.', textKey: 'updatesGroupFramesText',
+  },
+  {
+    id: 'garage', releases: [107, 85, 56, 55],
+    title: 'Гараж разрулил парковку!', titleKey: 'updatesGroupGarageTitle',
+    text: 'Карточки «Продолжить» обзавелись мехом, режимом и локацией, Облик получил кнопку, а Настройки и «Что нового» перебрались наверх. Уведомление на Android тоже стало компактнее: шлагбаум не понадобился.', textKey: 'updatesGroupGarageText',
+  },
+  {
+    id: 'details', releases: [106, 104],
+    title: 'Досье без недомолвок!', titleKey: 'updatesGroupDetailsTitle',
+    text: 'Тап по пилоту, пассиву или изъяну открывает общее окно с полными боевыми описаниями. Многоточие отправлено в отпуск; Деду, впрочем, слова всё равно не закончились.', textKey: 'updatesGroupDetailsText',
+  },
+  {
+    id: 'medals', releases: [94, 93],
+    title: 'Медали поделили поровну!', titleKey: 'updatesGroupMedalsTitle',
+    text: 'Пять вкладок «Рекордов» получили общий металлический стиль и более просторные подписи, чтобы «Достижения» не прятались за троеточием даже на узком экране. Дополнительных очков за полировку не выдают.', textKey: 'updatesGroupMedalsText',
+  },
+  {
+    id: 'motion', releases: [79, 78, 77, 76, 46, 45, 44, 43, 42],
+    title: 'Плитки подружились с гравитацией!', titleKey: 'updatesGroupMotionTitle',
+    text: 'Цепочки стали хлопать по порядку, плитки — плавнее падать, а окна наград — ждать своей очереди. Попутно убрали лишние фильтры и заминки; обещать 60 кадров на любом телефоне даже механики постеснялись.', textKey: 'updatesGroupMotionText',
+  },
+  {
+    id: 'polish', releases: [49, 41, 40, 39, 38, 37, 27, 26, 13, 12],
+    title: 'Тряпка для полировки вышла на пенсию!', titleKey: 'updatesGroupPolishTitle',
+    text: 'Меч, мех и щит аккуратно расставили на панели, значки сделали понятнее, а оружию, плиткам, монетам и трофею добавили блеска. Локация появилась на карточке «Продолжить». К урону глянец не прибавляется.', textKey: 'updatesGroupPolishText',
+  },
+  {
+    id: 'sound', releases: [35, 34, 31, 25, 24, 22],
+    title: 'Оркестр плиток сыгрался!', titleKey: 'updatesGroupSoundTitle',
+    text: 'У мечей, зелий, щитов и монет появились отдельные звуки выбора и действия; умения сбора ресурсов тоже зазвучали, а длинный звон монет подстригли. Музыка Гаража и боя выключается отдельно. Крышки от кастрюль в оркестр не взяли.', textKey: 'updatesGroupSoundText',
+  },
+];
+const UPDATE_GROUP_BY_RELEASE = new Map(UPDATE_GROUPS.flatMap(group => group.releases.map(release => [release, group])));
+const UPDATE_GROUP_BY_ID = new Map(UPDATE_GROUPS.map(group => [group.id, group]));
+
 export function collectUpdatesCatalog() {
   const wrap = el('updates-modal');
   if (!wrap) return [];
@@ -257,38 +311,85 @@ export function partitionUpdates(seenBuild, seenRelease) {
   if (seenBuild === UPDATES_BUILD) return { unread: [], read: UPDATES_CATALOG.slice() };
   return { unread: UPDATES_CATALOG.slice(0, 1), read: UPDATES_CATALOG.slice(1) };
 }
-export function renderUpdateNotice(seenBuild, seenRelease) {
-  const current = el('updates-current');
-  const history = el('updates-history');
+function setUpdateDescription(unreadCount) {
   const desc = el('updates-description');
-  if (!current || !history || !UPDATES_CATALOG.length) return;
-  const recentList = history.querySelector('.updates-archive-previous');
-  const legacyList = history.querySelector('ol');
-  const { unread, read } = partitionUpdates(seenBuild, seenRelease);
+  if (!desc) return;
+  if (unreadCount === 0) desc.textContent = tx('Все обновления прочитаны. Полный список изменений — в истории ниже.', 'updatesAllRead');
+  else if (unreadCount === 1) desc.textContent = tx('Непрочитанное обновление. Предыдущие выпуски — в истории ниже.', 'updatesOneUnread');
+  else desc.textContent = tx('Непрочитанные обновления ({n}). Предыдущие выпуски — в истории ниже.', 'updatesManyUnread', { n: unreadCount });
+}
+function translateUpdateGroup(group, copy, summary) {
+  copy.querySelector('b').textContent = tx(group.title, group.titleKey);
+  copy.querySelector('span').textContent = tx(group.text, group.textKey);
+  summary.textContent = tx('Подробности выпусков ({n})', 'updatesGroupDetails', { n: group.releases.length });
+}
+function appendUpdateItems(list, items) {
+  const byRelease = new Map(items.map(item => [item.release, item]));
+  const renderedGroups = new Set();
   const cloneUpdateItem = item => {
     const li = item.template.cloneNode(true);
     li.innerHTML = localizedUpdateHtml(item.release, li.innerHTML);
     return li;
   };
+  for (const item of items) {
+    const group = UPDATE_GROUP_BY_RELEASE.get(item.release);
+    // A partial group would mix already-read and unread changes. Leave those
+    // notes separate until the whole group belongs to this list.
+    if (!group || !group.releases.every(release => byRelease.has(release))) {
+      list.appendChild(cloneUpdateItem(item));
+      continue;
+    }
+    if (renderedGroups.has(group.id)) continue;
+    renderedGroups.add(group.id);
+    const wrapper = document.createElement('li');
+    wrapper.className = 'updates-group';
+    const copy = document.createElement('p');
+    copy.className = 'updates-group-copy';
+    copy.append(document.createElement('b'), document.createTextNode(' '), document.createElement('span'));
+    const details = document.createElement('details');
+    details.className = 'updates-group-details';
+    details.dataset.updateGroup = group.id;
+    const summary = document.createElement('summary');
+    translateUpdateGroup(group, copy, summary);
+    const originals = document.createElement('ul');
+    for (const release of group.releases) originals.appendChild(cloneUpdateItem(byRelease.get(release)));
+    details.append(summary, originals);
+    wrapper.append(copy, details);
+    list.appendChild(wrapper);
+  }
+}
+
+export function renderUpdateNotice(seenBuild, seenRelease) {
+  const current = el('updates-current');
+  const history = el('updates-history');
+  if (!current || !history || !UPDATES_CATALOG.length) return;
+  const recentList = history.querySelector('.updates-archive-previous');
+  const legacyList = history.querySelector('ol');
+  const { unread, read } = partitionUpdates(seenBuild, seenRelease);
   current.innerHTML = '';
-  for (const item of unread) current.appendChild(cloneUpdateItem(item));
+  appendUpdateItems(current, unread);
   current.hidden = unread.length === 0;
   if (recentList) {
     recentList.innerHTML = '';
-    for (const item of read) if (item.bucket === 'recent') recentList.appendChild(cloneUpdateItem(item));
+    appendUpdateItems(recentList, read.filter(item => item.bucket === 'recent'));
     recentList.hidden = recentList.children.length === 0;
   }
   if (legacyList) {
     legacyList.innerHTML = '';
-    for (const item of read) if (item.bucket === 'legacy') legacyList.appendChild(cloneUpdateItem(item));
+    appendUpdateItems(legacyList, read.filter(item => item.bucket === 'legacy'));
     legacyList.hidden = legacyList.children.length === 0;
   }
-  if (desc) {
-    if (unread.length === 0) desc.textContent = tx('Все обновления прочитаны. Полный список изменений — в истории ниже.', 'updatesAllRead');
-    else if (unread.length === 1) desc.textContent = tx('Непрочитанное обновление. Предыдущие выпуски — в истории ниже.', 'updatesOneUnread');
-    else desc.textContent = tx('Непрочитанные обновления ({n}). Предыдущие выпуски — в истории ниже.', 'updatesManyUnread', { n: unread.length });
-  }
+  setUpdateDescription(unread.length);
   history.open = unread.length === 0;
+}
+function translateOpenUpdateNotice() {
+  // Translate in place: rebuilding the lists would discard keyboard focus,
+  // expanded <details>, and the browser's scroll anchor in a long history.
+  for (const details of el('updates-modal').querySelectorAll('.updates-group-details')) {
+    const group = UPDATE_GROUP_BY_ID.get(details.dataset.updateGroup);
+    if (group) translateUpdateGroup(group, details.previousElementSibling, details.querySelector('summary'));
+  }
+  setUpdateDescription(el('updates-current').querySelectorAll('li[data-release]').length);
 }
 export function updateNoticeStatus(text) {
   for (const id of ['picker-updates-status', 'menu-updates-status']) {
@@ -466,8 +567,7 @@ export function refreshUiForLanguage() {
   }
   if (HISTORY_OPEN) renderRunHistory();
   if (UPDATES_OPEN) {
-    const state = PROFILE_PREFIX === null ? { seenBuild: null, seenRelease: null } : readUpdateProgress();
-    renderUpdateNotice(state.seenBuild, state.seenRelease);
+    translateOpenUpdateNotice();
     const buildEl = el('updates-build');
     if (buildEl) buildEl.textContent = tx('Сборка {build}', 'updatesBuild', { build: UPDATES_BUILD });
   }
