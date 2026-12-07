@@ -3248,7 +3248,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
   assert.ok(savedRun);
   seed.dom.window.close();
 
-  for (const [seen, expected] of [['128', ['131', '130', '129']], ['129', ['131', '130']], ['130', ['131']]]) {
+  for (const [seen, expected] of [['128', ['132', '131', '130', '129']], ['129', ['132', '131', '130']], ['130', ['132', '131']]]) {
     const b = await openMagitech({
       saved: { ...initialStorage, [updatesKey]: '58a7284cd014', [updatesReleaseKey]: seen },
       start: false, dismissUpdates: false,
@@ -3267,7 +3267,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '131');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '132');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });
