@@ -2156,22 +2156,109 @@ test('magitech rollback #130: synthetic pointer events keep ordinary taps, speci
   } finally { b.dom.window.close(); }
 });
 
-test('magitech rollback #130: level-up attributes use the previous chips without applying the draft early', async () => {
+test('magitech level-up stat icons: all eight match their attributes in both languages without changing the draft or equipment', async () => {
   const b = await openMagitech();
   try {
     const r = b.raid, doc = b.dom.window.document;
+    const names = {
+      strength: ['Сила', 'Strength'], dexterity: ['Точность', 'Dexterity'],
+      vitality: ['Живучесть', 'Vitality'], luck: ['Удача', 'Luck'],
+      charisma: ['Все бонусы', 'All Bonus'], health: ['Здоровье', 'Health'],
+      damage: ['Урон', 'Damage'], defense: ['Защита', 'Defense'],
+    };
+    // Check a recognizable part of each drawing, not only the data-stat-art label.
+    const symbols = {
+      strength: 'path[d^="M35 57 L35 39"]', dexterity: 'circle[cx="53"][cy="43"][r="22"]',
+      vitality: 'path[d^="M56 64 C49 58"]', luck: 'path[d^="M55 43 C43 44"]',
+      charisma: 'path[d="M56 19 L72 36 L56 59 L40 36Z"]', health: 'rect[x="32"][y="29"]',
+      damage: 'path[d^="M38 57 L67 25"]', defense: 'path[d^="M56 19 L77 27"]',
+    };
+    r.newGame(2718); // A nonzero seed lets the real offer generator cover all eight stats.
+    const stats = {};
+    for (let i = 0; i < 512 && Object.keys(stats).length < 8; i++) {
+      for (const opt of r.chooseLevelOptions()) if (typeof opt.effects === 'function') stats[opt.id] = opt;
+    }
+    assert.deepEqual(Object.keys(stats).sort(), Object.keys(names).sort(), 'all real level-up stats are covered');
     r.state.hero.xp = 100; r.checkLevelUp();
-    const cards = [...doc.querySelectorAll('.lv-card.lv-stat')];
-    assert.equal(cards.length, 2);
-    assert.ok(cards.every(card => card.querySelector('.lv-chip')));
-    assert.equal(doc.querySelector('.stat-glyph'), null);
-    const beforeHero = JSON.stringify(r.state.hero);
-    const before = JSON.stringify([r.state.hero, r.state.skills, r.state.rngSeeds]);
+    const skills = Array.from(r.state.menuCandidates).filter(opt => typeof opt.effects !== 'function').slice(0, 2);
+    assert.equal(skills.length, 2);
+    const groups = [['strength', 'dexterity'], ['vitality', 'health'], ['charisma', 'damage'], ['luck', 'defense']];
+    const artwork = new Set();
+    const norm = svg => svg.outerHTML.replace(/rs\d+_/g, 'rsX_').replace(/data-stat-art="[^"]+"/, 'data-stat-art="x"');
+    const snapshot = () => JSON.stringify([r.state.hero, r.state.skills, r.state.skillLevels, r.state.skillCooldowns, r.state.rngSeeds]);
+
+    for (const ids of groups) {
+      r.setLanguage('ru');
+      r.state.menuCandidates = [...skills, ...ids.map(id => stats[id])];
+      r.state.levelDraft = [];
+      const before = snapshot();
+      assert.equal(r.saveRun(), true);
+      assert.equal(r.resumeSavedRun(), true);
+      assert.equal(snapshot(), before, 'restoring the offer does not apply the draft');
+      const icons = [];
+      for (const [index, card] of [...doc.querySelectorAll('.lv-card.lv-stat')].entries()) {
+        const id = ids[index], svg = card.querySelector('.lv-stat-icon > svg.stat-glyph');
+        assert.ok(svg, `${id} has an inline stat icon`);
+        assert.equal(svg.dataset.statArt, id);
+        assert.equal(svg.getAttribute('aria-hidden'), 'true');
+        assert.equal(svg.getAttribute('viewBox'), '0 0 112 84');
+        assert.equal(card.querySelector('.lv-chip'), null, `${id} has no letter chip`);
+        assert.equal(card.querySelector('.lv-name').textContent, `+ ${names[id][0]}`);
+        assert.ok(card.querySelector('.lv-desc').textContent && card.querySelector('.lv-line').textContent);
+        assert.ok(svg.querySelector(symbols[id]), `${id} contains the matching pictogram`);
+        const slotStyle = b.dom.window.getComputedStyle(svg.parentElement);
+        assert.equal(slotStyle.width, '40px'); assert.equal(slotStyle.height, '36px');
+        const ownIds = new Set([...svg.querySelectorAll('[id]')].map(node => node.id));
+        assert.ok(ownIds.size >= 6);
+        for (const [, ref] of svg.outerHTML.matchAll(/url\(#([^)]*)\)/g)) assert.ok(ownIds.has(ref), `${id}: ${ref} resolves inside its own SVG`);
+        const art = norm(svg); icons.push(art); artwork.add(art);
+      }
+      assert.equal(icons.length, 2);
+      const allIds = [...doc.querySelectorAll('#modal .lv-card svg [id]')].map(node => node.id);
+      assert.equal(new Set(allIds).size, allIds.length, 'stat and skill gradient IDs do not collide');
+      r.setLanguage('en');
+      const english = [...doc.querySelectorAll('.lv-card.lv-stat')];
+      assert.equal(english.length, 2);
+      english.forEach((card, index) => {
+        assert.equal(card.querySelector('.lv-name').textContent, `+ ${names[ids[index]][1]}`);
+        assert.equal(norm(card.querySelector('svg.stat-glyph')), icons[index], 'art does not depend on language');
+      });
+      assert.equal(snapshot(), before, 'language and icon rendering leave gameplay state alone');
+    }
+    assert.equal(artwork.size, 8, 'each attribute has its own drawing');
+
+    // The last pair is Luck and Defense: select, deselect, reselect and switch
+    // language before confirming, using the real saved/restored candidates.
+    let cards = [...doc.querySelectorAll('.lv-card.lv-stat')];
+    const before = snapshot(), oldStats = JSON.parse(JSON.stringify(r.state.hero.stats));
+    assert.equal(doc.querySelector('.lv-confirm').disabled, true);
     cards[0].click(); cards[1].click();
-    assert.equal(JSON.stringify([r.state.hero, r.state.skills, r.state.rngSeeds]), before);
+    assert.equal(snapshot(), before, 'selecting icons does not apply stats');
+    assert.equal(doc.querySelector('.lv-confirm').disabled, false);
+    assert.ok([...doc.querySelectorAll('.lv-card.lv-skill')].every(card => card.disabled));
+    cards[0].click();
+    assert.equal(doc.querySelector('.lv-confirm').disabled, true);
+    assert.ok([...doc.querySelectorAll('.lv-card.lv-skill')].every(card => !card.disabled));
+    cards[0].click();
+    r.setLanguage('ru');
+    cards = [...doc.querySelectorAll('.lv-card.lv-stat')];
+    assert.deepEqual(cards.map(card => card.getAttribute('aria-pressed')), ['true', 'true']);
+    assert.equal(snapshot(), before);
     doc.querySelector('.lv-confirm').click();
     assert.equal(r.state.pendingModal, null);
-    assert.notEqual(JSON.stringify(r.state.hero), beforeHero, 'confirm applies the selected attributes');
+    assert.deepEqual(JSON.parse(JSON.stringify(r.state.hero.stats)), { ...oldStats, luck: oldStats.luck + 1, defense: oldStats.defense + 1 });
+
+    r.state.upgradeBar = 100; r.checkUpgradeBar();
+    assert.equal(r.state.pendingModal, 'armor');
+    const gear = [...doc.querySelectorAll('.lv-card.lv-stat')];
+    assert.equal(gear.length, 4);
+    for (const card of gear) {
+      const chip = card.querySelector('.lv-chip');
+      assert.ok(chip && (chip.querySelector('img') || chip.querySelector('svg')), 'equipment keeps its item icon');
+      assert.equal(card.querySelector('.lv-stat-icon, .stat-glyph'), null);
+      const style = b.dom.window.getComputedStyle(chip);
+      assert.equal(style.width, '40px'); assert.equal(style.height, '36px');
+    }
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
@@ -3248,7 +3335,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
   assert.ok(savedRun);
   seed.dom.window.close();
 
-  for (const [seen, expected] of [['128', ['133', '132', '131', '130', '129']], ['129', ['133', '132', '131', '130']], ['130', ['133', '132', '131']], ['132', ['133']]]) {
+  for (const [seen, expected] of [['128', ['134', '133', '132', '131', '130', '129']], ['129', ['134', '133', '132', '131', '130']], ['130', ['134', '133', '132', '131']], ['132', ['134', '133']], ['133', ['134']]]) {
     const b = await openMagitech({
       saved: { ...initialStorage, [updatesKey]: '58a7284cd014', [updatesReleaseKey]: seen },
       start: false, dismissUpdates: false,
@@ -3267,7 +3354,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '133');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '134');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });

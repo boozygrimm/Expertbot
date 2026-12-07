@@ -2778,6 +2778,21 @@ html.android-app .garage-topbar { top:24px; }
   .skill { min-height: 60px; padding: 3px 2px 2px; }
   .skill .skill-icon { width: 46px; }
 }
+/* Level-up stat artwork takes the same 40×36 slot as the former text chip.
+   Equipment cards also use .lv-stat/.lv-chip, so leave their styles alone. */
+.lv-stat-icon {
+  width: 40px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.lv-stat-icon .stat-glyph {
+  display: block;
+  width: 40px;
+  height: 30px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
+}
 .lv-skill .lv-icon-box {
   width: 60px;
   height: 45px;
