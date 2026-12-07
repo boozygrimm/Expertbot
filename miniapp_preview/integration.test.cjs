@@ -11963,7 +11963,7 @@ for (const [monthId, ruTitle, enTitle, title, ribbon, badge, frame, enFrame] of 
 for (const [cycle, outgoing, incoming, initial, last, after, item, frame] of [
   ['2027-spring', '2027-05', '2027-06', '2027-06-01', '2027-06-04', '2027-06-05', 'title_first_bloom', 'frame_may_bloom'],
   ['2027-summer', '2027-08', '2027-09', '2027-09-01', '2027-09-04', '2027-09-05', 'title_horizon_watcher', 'frame_thunder_horizon'],
-  ['2027-autumn', '2027-11', null, '2027-12-01', '2027-12-04', '2027-12-05', 'title_frost_runner', 'frame_first_frost'],
+  ['2027-autumn', '2027-11', '2027-12', '2027-12-01', '2027-12-04', '2027-12-05', 'title_frost_runner', 'frame_first_frost'],
 ]) test(`summer/autumn Advent transition: ${cycle} keeps catch-up sequential and the manual keepsake`, async () => {
   const { manifest, packs } = summerAutumnFixtures();
   const done = { completed: true, bestTurn: 50, claimed: false };
@@ -11989,15 +11989,11 @@ for (const [cycle, outgoing, incoming, initial, last, after, item, frame] of [
     assert.equal(r.getAdventDayAccess(3, old).reason, 'sequence');
     assert.equal(r.getAdventDayAccess(25, old).next, 2);
     r.openAdventModal('contract');
-    if (incoming) {
-      assert.equal(r.getAdventMonth().id, incoming);
-      assert.ok(doc.querySelector('[data-catchup]'), 'the outgoing month is reachable beside the incoming calendar');
-      assert.equal(r.claimAdventDay(1, incoming).ok, true, 'today’s new calendar remains playable');
-      doc.querySelector('[data-catchup]').click();
-      assert.equal(r.getAdventMonth().id, outgoing);
-    } else {
-      assert.equal(r.getAdventMonth().id, outgoing, 'an unpublished December does not invent a new pack');
-    }
+    assert.equal(r.getAdventMonth().id, incoming);
+    assert.ok(doc.querySelector('[data-catchup]'), 'the outgoing month is reachable beside the incoming calendar');
+    assert.equal(r.claimAdventDay(1, incoming).ok, true, 'today’s new calendar remains playable, including offline December');
+    doc.querySelector('[data-catchup]').click();
+    assert.equal(r.getAdventMonth().id, outgoing);
     assert.equal(r.claimAdventDay(3, outgoing).reason, 'sequence');
     assert.equal(r.claimAdventDay(2, outgoing).ok, true);
     assert.equal(r.claimAdventDay(3, outgoing).ok, true);
