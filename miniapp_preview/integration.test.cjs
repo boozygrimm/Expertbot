@@ -2194,9 +2194,43 @@ test('magitech enemy stat rails keep exact values, adapt in place, and leave the
     assert.equal(badge.textContent, '1·0·7'); assert.equal(orb.dataset.statsLines, '1');
     assert.equal(orb.querySelectorAll('.skull-stat-line:not([hidden])').length, 1);
     assert.equal(orb.querySelector('.orb-countdown').hidden, true); assert.equal(orb.dataset.hasTimer, '0');
+    for (const [stats, count] of [
+      [{ atk: 123, def: 456, hp: 789 }, 2],
+      [{ atk: 1e12, def: 1e12, hp: 1e12 }, 3],
+      [{ atk: 1, def: 0, hp: 7 }, 1],
+    ]) {
+      Object.assign(r.state.board[1].skull, stats); r.renderBoard();
+      const lines = [...badge.querySelectorAll('.skull-stat-line')].filter(line => !line.hidden);
+      assert.equal(orbAt(b, 1), orb); assert.equal(lines.length, count); assert.equal(orb.dataset.statsLines, String(count));
+      assert.equal(lines.map(line => line.textContent).join(''), `${stats.atk}·${stats.def}·${stats.hp}`);
+    }
     r.setLanguage('en');
     assert.equal(badge.textContent, '1·0·7');
     assert.match(d.querySelector('.cell[data-idx="1"]').getAttribute('aria-label'), /atk 1, def 0, HP 7/);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech enemy stat updates avoid rewriting unchanged rail lines and layout attributes', async () => {
+  const b = await orbFixture();
+  try {
+    const r = b.raid, w = b.dom.window;
+    const skull = Object.assign(r.makeSkull(false, true, 3), { atk: 123, def: 456, hp: 789, maxHp: 789, countdown: 5 });
+    showOrbFixture(b, i => i === 0 ? { type: 'skull', skull } : { type: 'sword' });
+    const orb = orbAt(b, 0), badge = orb.querySelector('.skull-badge');
+    const lines = [...badge.querySelectorAll('.skull-stat-line')];
+    const firstText = lines[0].firstChild;
+    const observer = new w.MutationObserver(() => {});
+    observer.observe(orb, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-stats-lines', 'hidden', 'style'] });
+
+    r.state.board[0].skull.hp = 788; r.renderBoard();
+    const changes = observer.takeRecords(); observer.disconnect();
+    assert.equal(badge.textContent, '123·456·788');
+    assert.equal(lines[0].firstChild, firstText, 'the unchanged attack line is not replaced');
+    assert.equal(lines[1].textContent, '456·788');
+    assert.equal(changes.some(change => change.type === 'attributes' && change.attributeName === 'data-stats-lines'), false, 'unchanged line count does not invalidate layout');
+    assert.equal(changes.some(change => change.type === 'attributes' && change.target === badge && change.attributeName === 'style'), false, 'unchanged font scale is not rewritten');
+    assert.equal(changes.some(change => change.type === 'attributes' && change.attributeName === 'hidden' && lines.includes(change.target)), false, 'line visibility is not rewritten');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

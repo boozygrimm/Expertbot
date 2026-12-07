@@ -2148,8 +2148,9 @@ export function renderCell(cell, idx, view) {
     const img = orb.querySelector('img'), portrait = raidPortraitKey(s);
     if (img.dataset.portrait !== portrait) { img.decoding = 'async'; img.src = raidPortrait(s); img.dataset.portrait = portrait; }
     const badge = orb.querySelector('.skull-badge');
-    const values = [s.atk, s.def, s.hp].map(String), text = values.join('·');
+    const text = `${s.atk}·${s.def}·${s.hp}`;
     if (badge.textContent !== text) {
+      const values = [String(s.atk), String(s.def), String(s.hp)];
       // Keep every digit and its attack · armor · HP order. Long combinations
       // wrap at separators; extreme values get one line each in the same rail.
       // Never measure individual cells: that would force 36 layouts per update.
@@ -2161,15 +2162,21 @@ export function renderCell(cell, idx, view) {
         lines = width(afterArmor) <= width(afterAttack) ? afterArmor : afterAttack;
         if (width(lines) > 12) lines = [values[0] + '·', values[1] + '·', values[2]];
       }
-      const lineNodes = badge.querySelectorAll('.skull-stat-line');
-      lineNodes.forEach((node, index) => {
-        node.textContent = lines[index] || '';
-        node.hidden = index >= lines.length;
-      });
-      orb.dataset.statsLines = String(lines.length);
+      // HP changes often while attack, armor, wrapping and scale stay the
+      // same. Do not replace unchanged text nodes or invalidate CSS selectors
+      // for every enemy: the same rail also travels with the animated orb.
+      const lineNodes = badge.children;
+      for (let index = 0; index < lineNodes.length; index++) {
+        const node = lineNodes[index], value = lines[index] || '', hidden = index >= lines.length;
+        if (node.textContent !== value) node.textContent = value;
+        if (node.hidden !== hidden) node.hidden = hidden;
+      }
+      const lineCount = String(lines.length);
+      if (orb.dataset.statsLines !== lineCount) orb.dataset.statsLines = lineCount;
       const longest = Math.max(...lines.map(line => line.length));
       const maxScale = lines.length === 3 ? .6 : 1; // Three baselines fit the two-line rail.
-      badge.style.setProperty('--badge-scale', Math.min(maxScale, 7 / longest).toFixed(4));
+      const scale = Math.min(maxScale, 7 / longest).toFixed(4);
+      if (badge.style.getPropertyValue('--badge-scale') !== scale) badge.style.setProperty('--badge-scale', scale);
     }
     const badgeClass = 'skull-badge' + (boss ? ' boss' : special ? ' special' : '');
     if (badge.className !== badgeClass) badge.className = badgeClass;
