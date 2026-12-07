@@ -448,63 +448,6 @@ test('built raid saves: reload preserves the exact level draft, remaining reward
   } finally { b.dom.window.close(); }
 });
 
-test('built raid level stat medallions cover all eight attributes, survive restore and language, and apply only confirmed picks', async () => {
-  const b = await openRaid();
-  try {
-    const { raid: r, dom } = b, doc = dom.window.document;
-    r.newGame(2718); // Seed zero's native RNG repeats the same two attributes.
-    const groups = [
-      ['strength', 'dexterity'], ['vitality', 'health'],
-      ['charisma', 'damage'], ['luck', 'defense'],
-    ];
-    const byId = {};
-    for (let i = 0; i < 512 && Object.keys(byId).length < 8; i++) {
-      for (const option of r.chooseLevelOptions()) if (typeof option.effects === 'function') byId[option.id] = option;
-    }
-    assert.deepEqual(Object.keys(byId).sort(), groups.flat().sort());
-    r.state.hero.xp = 100; r.checkLevelUp();
-    const skills = r.state.menuCandidates.filter(option => typeof option.effects !== 'function').slice(0, 2);
-    assert.equal(skills.length, 2);
-    const artwork = new Set();
-    for (const ids of groups) {
-      const state = r.state;
-      state.menuCandidates = [...skills, ...ids.map(id => byId[id])]; state.levelDraft = [];
-      const before = JSON.stringify([state.hero, state.skills, state.rngSeeds]);
-      assert.equal(r.saveRun(), true); assert.equal(r.resumeSavedRun(), true);
-      assert.equal(JSON.stringify([r.state.hero, r.state.skills, r.state.rngSeeds]), before, 'restoring an offer does not apply or reroll it');
-      const cards = [...doc.querySelectorAll('.lv-card.lv-stat')];
-      assert.deepEqual(cards.map(card => card.dataset.statId), ids);
-      const renderedIds = [...doc.querySelectorAll('.lv-card svg [id]')].map(node => node.id);
-      assert.equal(new Set(renderedIds).size, renderedIds.length, 'skill and stat SVG gradients never collide');
-      cards.forEach((card, i) => {
-        const svg = card.querySelector('svg.stat-glyph');
-        assert.equal(svg?.dataset.statArt, ids[i]); assert.equal(svg.getAttribute('aria-hidden'), 'true');
-        assert.equal(svg.getAttribute('viewBox'), '0 0 112 84');
-        assert.equal(card.querySelector('.lv-chip'), null, 'the old text chip is gone, not the stat name or effects');
-        assert.match(card.querySelector('.lv-name').textContent, new RegExp(byId[ids[i]].name));
-        assert.ok(card.querySelector('.lv-effs').textContent.includes('>>'));
-        artwork.add(svg.outerHTML.replace(/rs\d+_/g, 'rsX_').replace(/data-stat-art="[^"]+"/, 'data-stat-art="x"'));
-      });
-    }
-    assert.equal(artwork.size, 8, 'each attribute has distinct artwork');
-    let cards = [...doc.querySelectorAll('.lv-card.lv-stat')];
-    const before = JSON.stringify([r.state.hero, r.state.skills, r.state.rngSeeds]);
-    const luck = r.state.hero.stats.luck, defense = r.state.hero.stats.defense;
-    cards[0].click(); cards[1].click();
-    assert.equal(JSON.stringify([r.state.hero, r.state.skills, r.state.rngSeeds]), before, 'picks remain a draft');
-    r.setLanguage('en');
-    cards = [...doc.querySelectorAll('.lv-card.lv-stat')];
-    assert.deepEqual(cards.map(card => card.dataset.statId), ['luck', 'defense']);
-    assert.match(cards[0].textContent, /Luck/); assert.match(cards[1].textContent, /Defense/);
-    assert.ok(cards.every(card => card.getAttribute('aria-pressed') === 'true'));
-    assert.ok(cards.every(card => card.querySelector('svg.stat-glyph')));
-    assert.equal(JSON.stringify([r.state.hero, r.state.skills, r.state.rngSeeds]), before);
-    doc.querySelector('.lv-confirm').click();
-    assert.equal(r.state.hero.stats.luck, luck + 1); assert.equal(r.state.hero.stats.defense, defense + 1);
-    assert.equal(r.state.pendingModal, null); assert.deepEqual(b.errors, []);
-  } finally { b.dom.window.close(); }
-});
-
 test('built raid saves: replacement requires confirmation, Escape cancels, and keyboard focus stays inside the dialog', async () => {
   let b = await openRaid();
   try {
@@ -1409,11 +1352,8 @@ test('built raid compact reward frame: stable title, scrolling body, small art a
     b.raid.state.hero.xp = 100; b.raid.checkLevelUp();
     assert.equal(style('.modal-card').display, 'flex');
     assert.equal(style('#modal-body').overflowY, 'auto');
-    assert.equal(doc.querySelectorAll('.lv-stat .lv-chip').length, 0, 'level stats no longer use text chips');
-    assert.equal(doc.querySelectorAll('.lv-stat .stat-glyph').length, 2, 'both stats have compact medallions');
-    assert.ok(parseFloat(style('.lv-stat .lv-icon-box').height) <= 45);
-    assert.ok(parseFloat(style('.lv-stat .lv-icon-box').width) <= 60);
-    assert.ok(parseFloat(style('.lv-skill .lv-icon-box').width) <= 60);
+    assert.ok(parseFloat(style('.lv-chip').height) <= 40);
+    assert.ok(parseFloat(style('.lv-icon-box').width) <= 60);
     assert.ok(parseFloat(style('.lv-card').minHeight) >= 44);
     assert.ok(parseFloat(style('.lv-confirm').minHeight) >= 44);
     assert.ok(parseFloat(style('.help-card .btn').minHeight) >= 44);
@@ -2161,164 +2101,77 @@ test('magitech orbs: every category is a circular animated glass orb; enemies sh
   } finally { b.dom.window.close(); }
 });
 
-test('magitech enemy stat rails keep exact values, adapt in place, and leave the Lich phylactery alone', async () => {
+test('magitech rollback #130: synthetic pointer events keep ordinary taps, special details and combat drags', async () => {
   const b = await orbFixture();
   try {
-    const r = b.raid, d = b.dom.window.document;
-    const ordinary = Object.assign(r.makeSkull(false), { atk: 0, def: 2, hp: 9, maxHp: 9 });
-    const special = Object.assign(r.makeSkull(false, true, 3), { atk: 123, def: 456, hp: 789, maxHp: 789, countdown: 5 });
-    const boss = Object.assign(r.makeSkull(true), { atk: 1e12, def: 1e12, hp: 1e12, maxHp: 1e12, countdown: 12 });
-    const phylactery = Object.assign(r.makeSkull(false, true, 32), { phylactery: true });
-    showOrbFixture(b, i => i < 4 ? { type: 'skull', skull: [ordinary, special, boss, phylactery][i] } : { type: 'sword' });
-    for (const [i, value, lineCount] of [[0, '0·2·9', 1], [1, '123·456·789', 2], [2, '1000000000000·1000000000000·1000000000000', 3]]) {
-      const orb = orbAt(b, i), badge = orb.querySelector('.skull-badge');
-      assert.equal(badge.textContent, value); assert.equal(badge.getAttribute('aria-hidden'), 'true');
-      const lines = [...badge.querySelectorAll('.skull-stat-line')].filter(line => !line.hidden);
-      assert.equal(lines.length, lineCount); assert.equal(lines.map(line => line.textContent).join(''), value);
-      assert.equal(orb.dataset.statsLines, String(lineCount));
-      assert.ok(Number(badge.style.getPropertyValue('--badge-scale')) > 0);
-      assert.match(d.querySelector(`.cell[data-idx="${i}"]`).getAttribute('aria-label'), /атака .*защита .*HP/);
-    }
-    assert.equal(orbAt(b, 1).querySelector('.orb-countdown').textContent, '5');
-    assert.equal(orbAt(b, 1).dataset.hasTimer, '1');
-    assert.equal(orbAt(b, 2).querySelector('.orb-countdown').textContent, '12');
-    assert.ok(Number(orbAt(b, 2).querySelector('.orb-countdown').style.getPropertyValue('--timer-scale')) < 1);
-    assert.equal(orbAt(b, 3).querySelector('.skull-badge'), null);
-    assert.ok(orbAt(b, 3).querySelector('.phylactery-art'));
-
-    const orb = orbAt(b, 1), image = orb.querySelector('img'), badge = orb.querySelector('.skull-badge');
-    Object.assign(r.state.board[1].skull, { atk: 1, def: 0, hp: 7, countdown: 0 });
-    const gameplay = orbGameplay(b); r.renderBoard();
-    assert.equal(orbGameplay(b), gameplay, 'rendering changing stats does not change gameplay');
-    assert.equal(orbAt(b, 1), orb); assert.equal(orb.querySelector('img'), image); assert.equal(orb.querySelector('.skull-badge'), badge);
-    assert.equal(badge.textContent, '1·0·7'); assert.equal(orb.dataset.statsLines, '1');
-    assert.equal(orb.querySelectorAll('.skull-stat-line:not([hidden])').length, 1);
-    assert.equal(orb.querySelector('.orb-countdown').hidden, true); assert.equal(orb.dataset.hasTimer, '0');
-    for (const [stats, count] of [
-      [{ atk: 123, def: 456, hp: 789 }, 2],
-      [{ atk: 1e12, def: 1e12, hp: 1e12 }, 3],
-      [{ atk: 1, def: 0, hp: 7 }, 1],
-    ]) {
-      Object.assign(r.state.board[1].skull, stats); r.renderBoard();
-      const lines = [...badge.querySelectorAll('.skull-stat-line')].filter(line => !line.hidden);
-      assert.equal(orbAt(b, 1), orb); assert.equal(lines.length, count); assert.equal(orb.dataset.statsLines, String(count));
-      assert.equal(lines.map(line => line.textContent).join(''), `${stats.atk}·${stats.def}·${stats.hp}`);
-    }
-    r.setLanguage('en');
-    assert.equal(badge.textContent, '1·0·7');
-    assert.match(d.querySelector('.cell[data-idx="1"]').getAttribute('aria-label'), /atk 1, def 0, HP 7/);
-    assert.deepEqual(b.errors, []);
-  } finally { b.dom.window.close(); }
-});
-
-test('magitech enemy stat updates avoid rewriting unchanged rail lines and layout attributes', async () => {
-  const b = await orbFixture();
-  try {
-    const r = b.raid, w = b.dom.window;
-    const skull = Object.assign(r.makeSkull(false, true, 3), { atk: 123, def: 456, hp: 789, maxHp: 789, countdown: 5 });
-    showOrbFixture(b, i => i === 0 ? { type: 'skull', skull } : { type: 'sword' });
-    const orb = orbAt(b, 0), badge = orb.querySelector('.skull-badge');
-    const lines = [...badge.querySelectorAll('.skull-stat-line')];
-    const firstText = lines[0].firstChild;
-    const observer = new w.MutationObserver(() => {});
-    observer.observe(orb, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-stats-lines', 'hidden', 'style'] });
-
-    r.state.board[0].skull.hp = 788; r.renderBoard();
-    const changes = observer.takeRecords(); observer.disconnect();
-    assert.equal(badge.textContent, '123·456·788');
-    assert.equal(lines[0].firstChild, firstText, 'the unchanged attack line is not replaced');
-    assert.equal(lines[1].textContent, '456·788');
-    assert.equal(changes.some(change => change.type === 'attributes' && change.attributeName === 'data-stats-lines'), false, 'unchanged line count does not invalidate layout');
-    assert.equal(changes.some(change => change.type === 'attributes' && change.target === badge && change.attributeName === 'style'), false, 'unchanged font scale is not rewritten');
-    assert.equal(changes.some(change => change.type === 'attributes' && change.attributeName === 'hidden' && lines.includes(change.target)), false, 'line visibility is not rewritten');
-    assert.deepEqual(b.errors, []);
-  } finally { b.dom.window.close(); }
-});
-
-test('magitech enemy input: ordinary taps never open a modal; special details and combat drags still work', async () => {
-  const b = await orbFixture();
-  try {
-    const r = b.raid, w = b.dom.window, d = w.document;
-    const large = { atk: 1e12, def: 987654321, hp: 123456789, maxHp: 123456789 };
-    const ordinary = Object.assign(r.makeSkull(false), large);
-    const special = Object.assign(r.makeSkull(false, true, 3), large, { countdown: 5 });
+    const r = b.raid, w = b.dom.window, doc = w.document;
+    const ordinary = Object.assign(r.makeSkull(false), { atk: 0, def: 2, hp: 24, maxHp: 24 });
+    const special = Object.assign(r.makeSkull(false, true, 3), { atk: 3, def: 4, hp: 50, maxHp: 50, countdown: 5 });
     const boss = r.makeSkull(true);
     const phylactery = Object.assign(r.makeSkull(false, true, 32), { phylactery: true });
     showOrbFixture(b, i => i < 4 ? { type: 'skull', skull: [ordinary, special, boss, phylactery][i] } : { type: 'sword' });
     w.__orbTest.finish();
-    const cell = index => d.querySelector(`.cell[data-idx="${index}"]`);
+    const cell = i => doc.querySelector(`.cell[data-idx="${i}"]`);
     const gameplay = () => JSON.stringify([r.state.turn, r.state.hero, r.state.board, r.state.rngSeeds, r.state.chainCount]);
     const before = gameplay();
-    const tap = (index, pointerType = 'touch') => {
-      raidPointer(w, cell(index), 'pointerdown', 1, { clientX: 30, clientY: 30, pointerType });
+    const tap = (i, pointerType) => {
+      raidPointer(w, cell(i), 'pointerdown', 1, { clientX: 30, clientY: 30, pointerType });
       raidPointer(w, w, 'pointerup', 1, { clientX: 30, clientY: 30, pointerType });
     };
-    const close = () => { d.querySelector('#modal-body > .btn').click(); assert.equal(r.state.pendingModal, null); };
-    assert.equal(orbAt(b, 0).querySelector('.skull-badge').textContent, '1000000000000·987654321·123456789');
-    for (const pointerType of ['touch', 'mouse']) for (let i = 0; i < 3; i++) {
+    const close = () => { doc.querySelector('#modal-body > .btn').click(); assert.equal(r.state.pendingModal, null); };
+    const badge = orbAt(b, 0).querySelector('.skull-badge');
+    assert.equal(badge.textContent, '0·2·24');
+    assert.equal(badge.querySelector('.skull-stat-line'), null, 'old text badge, not the reverted multi-node rail');
+    for (const pointerType of ['touch', 'mouse']) for (let i = 0; i < 2; i++) {
       tap(0, pointerType);
-      assert.equal(r.state.pendingModal, null, 'even repeated taps on a regular enemy must not interrupt play');
-      assert.equal(d.querySelector('#modal').classList.contains('show'), false);
+      assert.equal(r.state.pendingModal, null);
       assert.deepEqual(Array.from(r.state.selected), []);
-      assert.equal(gameplay(), before, 'a single tap neither changes the turn nor the board');
+      assert.equal(gameplay(), before, 'ordinary taps spend no turn and do not alter the board or RNG');
     }
-    r.showSkullModal(ordinary);
-    assert.equal(r.state.pendingModal, null, 'a direct call cannot accidentally create a regular-enemy popup');
-    tap(1); assert.equal(r.state.pendingModal, 'skull');
-    assert.match(d.querySelector('#modal-title').textContent, /ОСОБЫЙ/);
-    assert.match(d.querySelector('.skull-feat-stats').textContent, /1000000000000.*987654321.*123456789.*Таймер 5/); close();
-    tap(2); assert.match(d.querySelector('#modal-title').textContent, /ТИТАН/); close();
-    tap(3); assert.match(d.querySelector('#modal-title').textContent, /ФИЛАКТЕРИЙ/); close();
+    tap(1, 'touch'); assert.equal(r.state.pendingModal, 'skull');
+    assert.match(doc.querySelector('#modal-title').textContent, /ОСОБЫЙ/);
+    assert.match(doc.querySelector('.skull-feat-stats').textContent, /Атака 3.*Броня 4.*HP 50.*5/); close();
+    tap(2, 'touch'); assert.equal(r.state.pendingModal, 'skull');
+    assert.match(doc.querySelector('#modal-title').textContent, /ТИТАН/); close();
+    tap(3, 'touch'); assert.equal(r.state.pendingModal, 'skull');
+    assert.match(doc.querySelector('#modal-title').textContent, /ФИЛАКТЕРИЙ/); close();
+    assert.equal(gameplay(), before, 'reading details is free');
+    r.setLanguage('en'); tap(1, 'mouse');
+    assert.match(doc.querySelector('.skull-feat-stats').textContent, /Attack 3.*Armor 4.*HP 50.*5/); close();
     assert.equal(gameplay(), before);
-    r.setLanguage('en'); tap(0);
-    assert.equal(r.state.pendingModal, null, 'the language must not change regular-enemy input');
-    tap(1);
-    assert.match(d.querySelector('.skull-feat-stats').textContent, /Attack 1000000000000.*Armor 987654321.*HP 123456789.*Timer 5/);
-    close(); assert.equal(gameplay(), before);
-    // A failed drag starting on a regular enemy also leaves the board free.
-    d.elementFromPoint = () => cell(0);
-    raidPointer(w, cell(0), 'pointerdown', 4, { clientX: 30, clientY: 30 });
-    raidPointer(w, w, 'pointermove', 4, { clientX: 45, clientY: 30 });
-    raidPointer(w, w, 'pointerup', 4, { clientX: 45, clientY: 30 });
-    assert.equal(r.state.pendingModal, null); assert.deepEqual(Array.from(r.state.selected), []); assert.equal(gameplay(), before);
 
-    // A real three-cell drag beginning with a regular enemy commits normally.
     const weak = Object.assign(r.makeSkull(false), { atk: 0, def: 0, hp: 2, maxHp: 2, enteredTurn: -1 });
     showOrbFixture(b, i => i === 0 ? { type: 'skull', skull: weak } : { type: 'sword' });
     w.__orbTest.finish();
     const turn = r.state.turn, chains = r.state.chainCount;
     raidPointer(w, cell(0), 'pointerdown', 5, { clientX: 30, clientY: 30 });
-    d.elementFromPoint = () => cell(1); raidPointer(w, w, 'pointermove', 5, { clientX: 90, clientY: 30 });
-    d.elementFromPoint = () => cell(2); raidPointer(w, w, 'pointermove', 5, { clientX: 150, clientY: 30 });
+    doc.elementFromPoint = () => cell(1); raidPointer(w, w, 'pointermove', 5, { clientX: 90, clientY: 30 });
+    doc.elementFromPoint = () => cell(2); raidPointer(w, w, 'pointermove', 5, { clientX: 150, clientY: 30 });
     assert.deepEqual(Array.from(r.state.selected), [0, 1, 2]);
     raidPointer(w, w, 'pointerup', 5, { clientX: 150, clientY: 30 });
-    assert.equal(r.state.resolving, true); assert.equal(r.state.pendingModal, null);
     await until(() => !r.state.resolving && r.state.turn === turn + 1);
     assert.equal(r.state.chainCount, chains + 1); assert.equal(r.state.pendingModal, null);
-    assert.ok(r.state.skullsKilled > 0, 'the ordinary enemy participated in the resolved attack');
+    assert.ok(r.state.skullsKilled > 0);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
 
-test('magitech enemy stat rails travel with the same orb during a fall and never duplicate the reward', async () => {
-  const b = await orbFixture();
+test('magitech rollback #130: level-up attributes use the previous chips without applying the draft early', async () => {
+  const b = await openMagitech();
   try {
-    const r = b.raid, w = b.dom.window;
-    const skull = Object.assign(r.makeSkull(false, true, 3), { atk: 123, def: 456, hp: 789, maxHp: 789, countdown: 5 });
-    showOrbFixture(b, i => i === 0 ? { type: 'skull', skull } : { type: [24, 30, 31].includes(i) ? 'coin' : 'sword' });
-    const orb = orbAt(b, 0), badge = orb.querySelector('.skull-badge'), image = orb.querySelector('.skull-art');
-    [24, 30, 31].forEach(i => r.tryExtendChain(i)); r.resolveChain();
-    await until(() => r.state.hero.gold === 6);
-    assert.equal(orbAt(b, 12), orb, 'enemy falls by two cells without replacing its animation node');
-    assert.equal(orb.querySelector('.skull-badge'), badge); assert.equal(orb.querySelector('.skull-art'), image);
-    assert.equal(badge.textContent, '123·456·789'); assert.equal(orb.querySelector('.orb-countdown').textContent, '5');
-    assert.equal(orb.dataset.motion, 'fall');
-    const animation = w.__orbTest.created.find(a => a.target === orb);
-    assert.match(animation.frames[0].transform, /^translate3d\(0,/);
-    assert.ok(Math.abs(parseFloat(animation.frames[0].transform.split(',')[1]) + 120) < .001);
-    const before = orbGameplay(b); w.__orbTest.finish();
-    assert.equal(orbGameplay(b), before, 'finishing presentation cannot pay again or advance a turn');
-    assert.equal(orbAt(b, 12), orb); assert.equal(orb.querySelector('.skull-badge'), badge);
+    const r = b.raid, doc = b.dom.window.document;
+    r.state.hero.xp = 100; r.checkLevelUp();
+    const cards = [...doc.querySelectorAll('.lv-card.lv-stat')];
+    assert.equal(cards.length, 2);
+    assert.ok(cards.every(card => card.querySelector('.lv-chip')));
+    assert.equal(doc.querySelector('.stat-glyph'), null);
+    const beforeHero = JSON.stringify(r.state.hero);
+    const before = JSON.stringify([r.state.hero, r.state.skills, r.state.rngSeeds]);
+    cards[0].click(); cards[1].click();
+    assert.equal(JSON.stringify([r.state.hero, r.state.skills, r.state.rngSeeds]), before);
+    doc.querySelector('.lv-confirm').click();
+    assert.equal(r.state.pendingModal, null);
+    assert.notEqual(JSON.stringify(r.state.hero), beforeHero, 'confirm applies the selected attributes');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
@@ -2372,7 +2225,7 @@ test('magitech orbs: a lethal Kamikaze and its unselected blast victims burst; a
     for (const id of victims) assert.ok(b.dom.window.document.querySelector(`.orb-burst[data-orb-id="${id}"]`), `burst ${id}`);
     assert.ok(alive.isConnected); assert.equal(alive.querySelector('img'), img);
     assert.equal(b.dom.window.getComputedStyle(dyingImg).width, '100%', 'a dying portrait must not revert to its intrinsic atlas size outside the hit socket');
-    assert.equal(b.dom.window.getComputedStyle(dying.querySelector('.orb-core')).inset, '4% 8% 30%', 'the burst keeps the portrait above its stat rail');
+    assert.equal(b.dom.window.getComputedStyle(dying.querySelector('.orb-core')).inset, '3% 2% 16%');
     assert.equal(b.dom.window.document.querySelector(`.orb-burst[data-orb-id="${alive.dataset.orbId}"]`), null);
     assert.equal(r.state.hero.hp, 50, 'on-kill blast is not the timeout HP penalty');
     b.dom.window.__orbTest.finish(); assert.equal(b.dom.window.document.querySelectorAll('.cell > .raid-orb').length, 36);
@@ -3387,6 +3240,47 @@ test('magitech update notice: shows only unread releases since last seen release
   } finally { b.dom.window.close(); }
 });
 
+test('magitech rollback #130: players who saw #128 or #129 get an accurate notice without altering their saved run', async () => {
+  const seed = await openMagitech();
+  assert.equal(seed.raid.saveRun(), true);
+  const initialStorage = raidStorage(seed.dom.window), runKey = magitechKey('raid:activeRun');
+  const savedRun = initialStorage[runKey];
+  assert.ok(savedRun);
+  seed.dom.window.close();
+
+  for (const [seen, expected] of [['128', ['130', '129']], ['129', ['130']]]) {
+    const b = await openMagitech({
+      saved: { ...initialStorage, [updatesKey]: '58a7284cd014', [updatesReleaseKey]: seen },
+      start: false, dismissUpdates: false,
+    });
+    try {
+      const doc = b.dom.window.document;
+      assert.equal(updateLayer(b).hidden, false);
+      assert.equal(b.raid.state, null, 'the notice does not start or resume a run');
+      assert.deepEqual([...doc.querySelectorAll('#updates-current li[data-release]')].map(n => n.dataset.release), expected);
+      const notice = doc.querySelector('li[data-release="130"]');
+      const previous = doc.querySelector('li[data-release="129"]');
+      assert.match(notice.textContent, /Отменили последнее изменение/);
+      assert.match(previous.textContent, /Эти изменения отменены в выпуске #130/);
+      b.raid.setLanguage('en');
+      assert.match(notice.textContent, /rolled back the last change/i);
+      assert.match(previous.textContent, /these changes were rolled back in release #130/i);
+      assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
+      acknowledgeUpdate(b);
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '130');
+      assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
+      const saved = raidStorage(b.dom.window);
+      const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });
+      try {
+        assert.equal(updateLayer(reopened).hidden, true, 'acknowledged notice is not repeated');
+        assert.equal(reopened.dom.window.localStorage.getItem(runKey), savedRun);
+        assert.deepEqual(reopened.errors, []);
+      } finally { reopened.dom.window.close(); }
+      assert.deepEqual(b.errors, []);
+    } finally { b.dom.window.close(); }
+  }
+});
+
 test('magitech update notice: minor releases group without crossing read markers and keep localized details', async () => {
   const template = require('node:fs').readFileSync(require('node:path').join(__dirname, 'raid_magitech.html'), 'utf8');
   const expected = [...template.matchAll(/<li data-release="(\d+)">/g)].map(match => Number(match[1])).sort((a, b) => b - a);
@@ -3408,7 +3302,7 @@ test('magitech update notice: minor releases group without crossing read markers
         const positions = [...list.children].map(node => Number(node.dataset.release) || Math.max(...[...node.querySelectorAll('li[data-release]')].map(child => Number(child.dataset.release))));
         assert.deepEqual(positions, [...positions].sort((a, z) => z - a), 'each group occupies its newest release position');
       }
-      for (const id of [23, 33, 47, 54, 84, 89, 91, 96, 99, 100, 101, 108, 115, 120, 123, 124, 125, 126, 127, 128, 129]) {
+      for (const id of [23, 33, 47, 54, 84, 89, 91, 96, 99, 100, 101, 108, 115, 120, 123, 124, 125, 126, 127, 128]) {
         const note = doc.querySelector(`#updates-modal li[data-release="${id}"]`);
         assert.ok(note && !note.closest('.updates-group'), `important release ${id} stays separate`);
       }
@@ -3823,11 +3717,6 @@ test('magitech update notice: a compatibility click from the opening gesture can
     const doc = b.dom.window.document, close = doc.querySelector('#updates-close');
     const compatibilityClick = () => close.dispatchEvent(new b.dom.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     compatibilityClick(); assert.equal(updateLayer(b).hidden, false);
-    for (const target of [close, updateLayer(b)]) {
-      const zeroTouch = new b.dom.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 });
-      Object.defineProperty(zeroTouch, 'pointerType', { value: 'touch' });
-      target.dispatchEvent(zeroTouch); assert.equal(updateLayer(b).hidden, false, 'zero-detail touch is still a pointer click');
-    }
     assert.equal(b.dom.window.localStorage.getItem(updatesKey), null);
     raidPointer(b.dom.window, close, 'pointerdown'); raidPointer(b.dom.window, close, 'pointercancel');
     compatibilityClick(); assert.equal(updateLayer(b).hidden, false);
@@ -3843,92 +3732,21 @@ test('magitech update notice: a compatibility click from the opening gesture can
   } finally { b.dom.window.close(); }
 });
 
-test('magitech special details: opening compatibility clicks cannot dismiss the button, X or backdrop; explicit close is still free', async () => {
+test('magitech special details: touch compatibility click cannot immediately dismiss a newly opened portrait; an explicit close is still free', async () => {
   const b = await openMagitech();
   try {
-    const w = b.dom.window, doc = w.document, wrap = doc.querySelector('#modal'), x = doc.querySelector('#modal-x-close');
-    const click = node => node.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
-    const zeroTouchClick = (node, legacy = false) => {
-      const event = new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 });
-      Object.defineProperty(event, legacy ? 'sourceCapabilities' : 'pointerType', { value: legacy ? { firesTouchEvents: true } : 'touch' });
-      node.dispatchEvent(event);
-    };
-    const open = () => b.raid.showSkullModal(b.raid.makeSkull(false, true, 22));
-    const previousFocus = doc.querySelector('#stats-btn'); previousFocus.focus();
-    open();
-    const close = doc.querySelector('#modal-body > .btn'), state = JSON.stringify(b.raid.state);
-    assert.equal(x.hidden, false, 'the read-only portrait always exposes its X');
-    assert.equal(doc.activeElement, close, 'focus moves into the portrait so keyboard Escape works');
-    for (const target of [close, x, wrap]) {
-      click(target); zeroTouchClick(target); zeroTouchClick(target, true);
-      assert.equal(b.raid.state.pendingModal, 'skull'); assert.equal(JSON.stringify(b.raid.state), state);
-    }
-    raidPointer(w, wrap, 'pointerdown'); raidPointer(w, wrap, 'pointercancel'); click(wrap);
-    assert.equal(b.raid.state.pendingModal, 'skull', 'a cancelled backdrop gesture cannot close');
-    raidPointer(w, close, 'pointerdown'); zeroTouchClick(close);
+    const doc = b.dom.window.document;
+    b.raid.showSkullModal(b.raid.makeSkull(false, true, 22));
+    const close = doc.querySelector('#modal-body .btn'), state = JSON.stringify(b.raid.state);
+    close.dispatchEvent(new b.dom.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    assert.equal(b.raid.state.pendingModal, 'skull'); assert.equal(JSON.stringify(b.raid.state), state);
+    raidPointer(b.dom.window, close, 'pointerdown');
+    close.dispatchEvent(new b.dom.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     assert.equal(b.raid.state.pendingModal, null); assert.equal(b.raid.state.turn, 0);
-    assert.equal(doc.activeElement, previousFocus, 'the former focus is restored on close');
-    open(); raidPointer(w, wrap, 'pointerdown');
-    doc.querySelector('#modal-body > .btn').click(); open();
-    click(wrap); assert.equal(b.raid.state.pendingModal, 'skull', 'a stale gesture cannot close a new portrait session');
-    raidPointer(w, wrap, 'pointerdown'); zeroTouchClick(wrap, true);
-    assert.equal(b.raid.state.pendingModal, null, 'a new backdrop gesture dismisses normally');
-    open(); raidPointer(w, x, 'pointerdown'); zeroTouchClick(x);
-    assert.equal(b.raid.state.pendingModal, null, 'an explicit X gesture still works');
-    open(); doc.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    assert.equal(b.raid.state.pendingModal, null, 'Escape works from the focused control');
-    assert.equal(b.raid.state.turn, 0); assert.deepEqual(b.errors, []);
-  } finally { b.dom.window.close(); }
-});
-
-test('magitech read-only dismiss guards: stats and trophy accept their own pointer and keyboard; level remains mandatory', async () => {
-  const b = await openMagitech();
-  try {
-    const w = b.dom.window, doc = w.document, r = b.raid, wrap = doc.querySelector('#modal'), x = doc.querySelector('#modal-x-close');
-    const click = node => node.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
-    const gameplay = () => JSON.stringify([r.state.turn, r.state.hero, r.state.board, r.state.rngSeeds]);
-    const before = gameplay();
-    for (const [selector, kind] of [['#stats-btn', 'stats'], ['#hud-trophy', 'trophy-info']]) {
-      const open = () => { doc.querySelector(selector).click(); assert.equal(r.state.pendingModal, kind); };
-      open(); assert.equal(x.hidden, false);
-      click(x); click(wrap); assert.equal(r.state.pendingModal, kind, 'the opening compatibility click cannot dismiss');
-      raidPointer(w, x, 'pointerdown', 2, { isPrimary: false }); click(x);
-      assert.equal(r.state.pendingModal, kind, 'a secondary pointer cannot arm X');
-      raidPointer(w, x, 'pointerdown'); raidPointer(w, x, 'pointercancel'); click(x);
-      assert.equal(r.state.pendingModal, kind, 'a cancelled X gesture cannot close');
-      raidPointer(w, x, 'pointerdown'); click(x); assert.equal(r.state.pendingModal, null);
-      open(); raidPointer(w, wrap, 'pointerdown'); click(wrap); assert.equal(r.state.pendingModal, null);
-      open(); x.click(); assert.equal(r.state.pendingModal, null, 'keyboard/AT click still dismisses');
-      assert.equal(gameplay(), before);
-    }
-    r.state.hero.xp = 100; r.checkLevelUp();
-    assert.equal(r.state.pendingModal, 'level'); assert.equal(x.hidden, true);
-    const draft = JSON.stringify([r.state.hero, r.state.menuCandidates.map(option => option.id), r.state.levelDraft]);
-    raidPointer(w, wrap, 'pointerdown'); click(wrap); x.click();
-    wrap.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    assert.equal(r.state.pendingModal, 'level', 'reward choice cannot be dismissed by X, backdrop or Escape');
-    assert.equal(JSON.stringify([r.state.hero, r.state.menuCandidates.map(option => option.id), r.state.levelDraft]), draft);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
 
-test('magitech enemy details: Telegram Back follows the read-only portrait without changing the turn', async () => {
-  const stub = raidTelegramStub();
-  const b = await openMagitech({ url: telegramRaidUrl, setup(w) { w.Telegram = { WebApp: stub.tg }; } });
-  try {
-    const doc = b.dom.window.document, r = b.raid;
-    stub.calls.length = 0;
-    r.showSkullModal(r.makeSkull(false, true, 3));
-    assert.ok(stub.calls.includes('back:show'));
-    stub.back();
-    assert.equal(r.state.pendingModal, null); assert.equal(r.state.turn, 0);
-    assert.equal(stub.calls.at(-1), 'back:hide');
-    r.showSkullModal(r.makeSkull(false, true, 3));
-    doc.querySelector('#modal-body > .btn').click();
-    assert.equal(stub.calls.at(-1), 'back:hide', 'button close also updates Telegram Back');
-    assert.deepEqual(b.errors, []);
-  } finally { b.dom.window.close(); }
-});
 
 for (const region of ['fire', 'air', 'earth', 'water']) test(`magitech complete catalogue: ${region} Lich keeps its own art in details, phylactery, Continue and revival`, async () => {
   for (const version of [1]) {
@@ -4290,7 +4108,7 @@ for (const shells of [true, false]) for (const animations of [true, false]) test
     });
     for (const key of ['shells', 'animations']) assert.equal(d.querySelector(`#picker-visual-panel [data-raid-visual="${key}"]`).checked, key === 'shells' ? shells : animations);
     assert.equal(d.querySelectorAll('.cell.selected').length, 3); assert.ok(d.querySelector('#chain-line').children.length);
-    assert.equal(b.dom.window.getComputedStyle(orbs[8].querySelector('.skull-badge')).display, 'flex');
+    assert.equal(b.dom.window.getComputedStyle(orbs[8].querySelector('.skull-badge')).display, 'block');
     assert.notEqual(b.dom.window.getComputedStyle(orbs[9].querySelector('.orb-ice')).opacity, '0');
     assert.notEqual(b.dom.window.getComputedStyle(orbs[10].querySelector('.orb-crack')).opacity, '0');
     assert.deepEqual(b.errors, []);
