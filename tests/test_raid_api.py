@@ -247,6 +247,39 @@ class RaidUnitTests(unittest.TestCase):
                   for i in range(60)}
         self.assertEqual(len(raid_api.sanitize_advent({'events': months})['events']), 60)
 
+    def test_spring_advent_cosmetics_and_keepsakes_follow_the_shared_release_index(self):
+        date = lambda iso: datetime.fromisoformat(iso).replace(tzinfo=timezone.utc)
+        available = raid_api.advent_cosmetic_available
+        for cid, first in [('ribbon_first_stream', '2027-03'),
+                           ('badge_sprout_signal', '2027-04'),
+                           ('title_first_bloom', '2027-05'),
+                           ('frame_may_bloom', '2027-05')]:
+            self.assertEqual(raid_api.ADVENT_COSMETIC_MONTHS[cid], first)
+        self.assertFalse(available('ribbon_first_stream', {}, date('2027-02-28')))
+        self.assertTrue(available('ribbon_first_stream', {}, date('2027-03-01')))
+        self.assertFalse(available('badge_sprout_signal', {}, date('2027-03-31')))
+        self.assertTrue(available('badge_sprout_signal', {}, date('2027-04-01')))
+        self.assertFalse(available('title_first_bloom', {}, date('2027-04-30')))
+        self.assertTrue(available('title_first_bloom', {}, date('2027-05-01')))
+        self.assertTrue(available('title_first_bloom', {}, date('2027-06-04')))
+        self.assertFalse(available('title_first_bloom', {}, date('2027-06-05')))
+        self.assertFalse(available('title_first_bloom', {}, date('2028-04-30')))
+        self.assertTrue(available('title_first_bloom', {}, date('2028-05-01')))
+        ts = lambda iso: int(date(iso).timestamp() * 1000)
+        clean = raid_api.sanitize_cosmetics({
+            'unlocked': ['frame_polaris', 'ribbon_first_stream', 'title_first_bloom'],
+            'souvenirs': {
+                '2027-winter': {'id': 'frame_polaris', 'chosenAt': ts('2027-03-04')},
+                '2027-spring': {'id': 'ribbon_first_stream', 'chosenAt': ts('2027-06-04')},
+                '2028-spring': {'id': 'frame_polaris', 'chosenAt': ts('2028-06-04')},
+            },
+        })
+        self.assertEqual(set(clean['souvenirs']), {'2027-winter', '2027-spring'})
+        self.assertTrue(available('frame_polaris', clean['souvenirs'], date('2027-06-05')))
+        self.assertTrue(available('ribbon_first_stream', clean['souvenirs'], date('2027-06-05')))
+        self.assertFalse(available('title_first_bloom', clean['souvenirs'], date('2027-06-05')))
+        self.assertIn('title_first_bloom', clean['unlocked'], 'archiving never deletes a reward')
+
     def test_merge_profile_is_monotonic(self):
         user = {'tg_id': 77, 'display_name': 'Игрок', 'username': 'player'}
         existing = {

@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "months": [
+    {
+      "id": "2027-01",
+      "month": "2027-01",
+      "season": "winter",
+      "label": "Полюс",
+      "from": "2027-01-01",
+      "to": "2027-01-31",
+      "pack": "2027-01-v2.json",
+      "art": [
+        "assets/frames/frame_polaris.webp"
+      ]
+    },
+    {
+      "id": "2027-02",
+      "month": "2027-02",
+      "season": "winter",
+      "label": "Грани",
+      "from": "2027-02-01",
+      "to": "2027-02-28",
+      "pack": "2027-02-v2.json",
+      "art": [
+        "assets/frames/frame_ice_facet.webp",
+        "assets/frames/frame_aurora_veil.webp"
+      ]
+    },
+    {
+      "id": "2027-03",
+      "month": "2027-03",
+      "season": "spring",
+      "label": "Оттепель",
+      "from": "2027-03-01",
+      "to": "2027-03-31",
+      "pack": "2027-03.json",
+      "art": [
+        "assets/frames/frame_first_thaw.webp"
+      ]
+    },
+    {
+      "id": "2027-04",
+      "month": "2027-04",
+      "season": "spring",
+      "label": "Пробуждение",
+      "from": "2027-04-01",
+      "to": "2027-04-30",
+      "pack": "2027-04.json",
+      "art": [
+        "assets/frames/frame_spring_wake.webp"
+      ]
+    },
+    {
+      "id": "2027-05",
+      "month": "2027-05",
+      "season": "spring",
+      "label": "Цветение",
+      "from": "2027-05-01",
+      "to": "2027-05-31",
+      "pack": "2027-05.json",
+      "art": [
+        "assets/frames/frame_may_bloom.webp"
+      ]
+    }
+  ]
+}

@@ -25,6 +25,7 @@ from pymongo.errors import DuplicateKeyError
 from config import TELEGRAM_TOKEN
 import feedback_store
 import raid_daily_rivals
+import raid_daily_rules
 import raid_leaderboard_rivals
 
 logger = logging.getLogger(__name__)
@@ -649,12 +650,11 @@ async def update_user_callsign(
         except Exception:
             logger.warning('Не удалось обновить позывной в raid_runs для %s', uid)
 
-    daily_coll = getattr(db_inst, 'raid_daily_runs', None)
-    if daily_coll is not None:
+    for daily_coll in _all_daily_collections(db_inst):
         try:
             await daily_coll.update_many({'tg_id': uid}, {'$set': {'display_name': new_name}})
         except Exception:
-            logger.warning('Не удалось обновить позывной в raid_daily_runs для %s', uid)
+            logger.warning('Не удалось обновить позывной в дневном рейтинге для %s', uid)
 
     ch_coll = _challenges_collection(db_inst)
     if ch_coll is not None:
@@ -675,8 +675,8 @@ async def reset_user_profile(db_inst: Any, user: dict[str, Any]) -> dict[str, An
         await db_inst.raid_profiles.delete_one({'_id': uid})
     if getattr(db_inst, 'raid_runs', None) is not None:
         await db_inst.raid_runs.delete_many({'tg_id': uid})
-    if getattr(db_inst, 'raid_daily_runs', None) is not None:
-        await db_inst.raid_daily_runs.delete_many({'tg_id': uid})
+    for daily_coll in _all_daily_collections(db_inst):
+        await daily_coll.delete_many({'tg_id': uid})
     ch_coll = _challenges_collection(db_inst)
     if ch_coll is not None:
         await ch_coll.delete_many({'challenger_tg_id': uid})
@@ -755,8 +755,7 @@ async def merge_guest_into_user(
         await db_inst.raid_runs.delete_many({'tg_id': guest_id})
 
     merged_daily = 0
-    daily_coll = getattr(db_inst, 'raid_daily_runs', None)
-    if daily_coll is not None:
+    for daily_coll in _all_daily_collections(db_inst):
         guest_daily = await daily_coll.find({'tg_id': guest_id}).to_list(length=200)
         for row in guest_daily:
             ddate = row.get('daily_date')
@@ -1746,6 +1745,13 @@ def _daily_runs_collection(db_inst: Any) -> Any:
     return mongo_db['raid_daily_runs'] if mongo_db is not None else None
 
 
+def _all_daily_collections(db_inst: Any) -> list[Any]:
+    old = _daily_runs_collection(db_inst)
+    mongo_db = getattr(db_inst, 'db', None)
+    current = mongo_db['raid_daily_runs_v2'] if mongo_db is not None else getattr(db_inst, 'raid_daily_runs_v2', None)
+    return [coll for coll in (old, current) if coll is not None]
+
+
 def _challenges_collection(db_inst: Any) -> Any:
     coll = getattr(db_inst, 'raid_challenges', None)
     if coll is not None:
@@ -2230,17 +2236,33 @@ def validate_daily_run_payload(payload: Any) -> tuple[dict[str, Any] | None, str
     }, None
 
 
+def _submission_daily_rules(date: str, challenge: Any) -> str | None:
+    """Route the actual frozen contract, not the version of the running app."""
+    if not isinstance(challenge, str) or challenge not in raid_daily_rules.CHALLENGES:
+        return None
+    comparison = raid_daily_rules.daily_rules(date)
+    if challenge == comparison.current.challenge:
+        return 'current'
+    if comparison.isolated and challenge in comparison.legacy_challenges:
+        # Missing manifests and missing packs yield different legacy rules; both
+        # belong to the unverifiable legacy board, never the current one.
+        return 'legacy'
+    return None
+
+
 async def upsert_daily_run(
     db_inst: Any,
     user: dict[str, Any],
     run: dict[str, Any],
     now_ms: int | None = None,
+    *,
+    rules: str = 'legacy',
 ) -> tuple[bool, int]:
-    """Keep the player's best Daily Raid score for `daily_date`.
+    """Keep the player's best Daily Raid score for the date and ruleset.
 
     Returns (is_new_best, best_score).
     """
-    coll = _daily_runs_collection(db_inst)
+    coll = raid_daily_rivals.daily_collection(db_inst, run['daily_date'], rules)
     ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
     key = {'daily_date': run['daily_date'], 'tg_id': user['tg_id']}
     doc = {
@@ -2296,16 +2318,18 @@ async def fetch_daily_leaderboard_data(
     limit: int = 50,
     tg_id: int | None = None,
     now_ms: int | None = None,
+    *,
+    rules: str = 'legacy',
 ) -> dict[str, Any]:
-    """Return per-player best Daily Raid leaderboard for `daily_date`."""
+    """Return per-player best Daily Raid leaderboard for the selected rules."""
     lim = _clamp_int(limit, 1, MAX_LEADERBOARD_LIMIT, 50)
     ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
     try:
         # This only reads an existing fixture; actual gameplay stays off the request path.
-        await raid_daily_rivals.materialize_day(db_inst, daily_date, now_ms=ts)
+        await raid_daily_rivals.materialize_day(db_inst, daily_date, now_ms=ts, rules=rules)
     except Exception:
         logger.exception('Could not update Daily Contract leaderboard entries')
-    coll = _daily_runs_collection(db_inst)
+    coll = raid_daily_rivals.daily_collection(db_inst, daily_date, rules)
     cursor = coll.find({
         'daily_date': daily_date,
         '$or': [{'synthetic': {'$ne': True}}, {'finished_at': {'$lte': ts}}],
@@ -2832,22 +2856,39 @@ def register_raid_routes(
         if err_code or daily_run is None:
             return web.json_response({'ok': False, 'error': err_code or 'invalid_daily_run'}, status=400)
 
-        is_new_best, best_score = await upsert_daily_run(db_inst, user, daily_run)
+        is_current_api = request.path == '/api/raid/daily/v2/submit'
+        rules = 'legacy'
+        comparison = None
+        if is_current_api:
+            try:
+                comparison = raid_daily_rules.daily_rules(daily_run['daily_date'])
+                rules = _submission_daily_rules(daily_run['daily_date'], payload.get('daily_challenge'))
+            except (OSError, ValueError, KeyError, TypeError):
+                logger.exception('Could not read Daily Contract rules')
+                return web.json_response({'ok': False, 'error': 'daily_rules_unavailable'}, status=503)
+            if rules is None:
+                return web.json_response({'ok': False, 'error': 'daily_rules_mismatch'}, status=409)
+
+        is_new_best, best_score = await upsert_daily_run(db_inst, user, daily_run, rules=rules)
         board = await fetch_daily_leaderboard_data(
             db_inst,
             daily_run['daily_date'],
             limit=10,
             tg_id=user['tg_id'],
+            rules=rules,
         )
         me = board.get('me')
-        return web.json_response({
+        response = {
             'ok': True,
             'daily_date': daily_run['daily_date'],
             'is_new_best': is_new_best,
             'rank': me['rank'] if me else None,
             'best_score': best_score,
             'total_players': board['total_players'],
-        })
+        }
+        if is_current_api:
+            response['ruleset'] = rules if comparison.isolated else 'shared'
+        return web.json_response(response)
 
     async def handle_daily_leaderboard(request: web.Request) -> web.Response:
         user = await _auth_user(request)
@@ -2862,6 +2903,15 @@ def register_raid_routes(
             raw_date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
         if not DAILY_DATE_RE.match(raw_date):
             return web.json_response({'ok': False, 'error': 'invalid_daily_date'}, status=400)
+        is_current_api = request.path == '/api/raid/daily/v2/leaderboard'
+        if is_current_api:
+            if raid_daily_rivals._parse_day(raw_date) is None:
+                return web.json_response({'ok': False, 'error': 'invalid_daily_date'}, status=400)
+            try:
+                comparison = raid_daily_rules.daily_rules(raw_date)
+            except (OSError, ValueError, KeyError, TypeError):
+                logger.exception('Could not read Daily Contract rules')
+                return web.json_response({'ok': False, 'error': 'daily_rules_unavailable'}, status=503)
         raw_lim = request.query.get('limit', '50')
         lim = _clamp_int(raw_lim, 1, MAX_LEADERBOARD_LIMIT, 50)
         data = await fetch_daily_leaderboard_data(
@@ -2869,7 +2919,10 @@ def register_raid_routes(
             raw_date,
             limit=lim,
             tg_id=user['tg_id'] if user else None,
+            rules='current' if is_current_api else 'legacy',
         )
+        if is_current_api:
+            data['ruleset'] = 'current' if comparison.isolated else 'shared'
         return web.json_response(data)
 
     def _classify_feedback_attachment(content_type: str, filename: str) -> str | None:
@@ -3184,6 +3237,10 @@ def register_raid_routes(
     app.router.add_get('/api/raid/leaderboard', handle_leaderboard)
     app.router.add_post('/api/raid/daily/submit', handle_submit_daily_run)
     app.router.add_get('/api/raid/daily/leaderboard', handle_daily_leaderboard)
+    # A distinct route fails closed on an old server during a rolling deploy;
+    # an old handler cannot silently mix new scores into the old board.
+    app.router.add_post('/api/raid/daily/v2/submit', handle_submit_daily_run)
+    app.router.add_get('/api/raid/daily/v2/leaderboard', handle_daily_leaderboard)
     app.router.add_post('/api/raid/challenges/submit', handle_submit_challenge)
     app.router.add_get('/api/raid/challenges/leaderboard', handle_challenges_leaderboard)
     app.router.add_post('/api/raid/challenges/ack', handle_ack_challenges)

@@ -1,0 +1,329 @@
+{
+  "id": "2027-04",
+  "schema": 1,
+  "month": "2027-04",
+  "season": "spring",
+  "label": "Пробуждение",
+  "from": "2027-04-01",
+  "to": "2027-04-30",
+  "days": 25,
+  "review": "2027-04-24",
+  "starDays": [
+    {
+      "day": 6,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 9,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 12,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 15,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 18,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 21,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    },
+    {
+      "day": 23,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 24,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 25,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    }
+  ],
+  "rewards": [
+    {
+      "day": 1,
+      "kind": "title",
+      "id": "title_first_shoot",
+      "icon": "🏷️"
+    },
+    {
+      "day": 2,
+      "kind": "ribbon",
+      "id": "ribbon_green_pulse",
+      "icon": "✨"
+    },
+    {
+      "day": 3,
+      "kind": "lore",
+      "id": "lore_signal_in_soil",
+      "icon": "📻"
+    },
+    {
+      "day": 4,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 5,
+      "kind": "badge",
+      "id": "badge_sprout_signal",
+      "icon": "🌱"
+    },
+    {
+      "day": 6,
+      "kind": "ribbon",
+      "id": "ribbon_living_coil",
+      "icon": "✨"
+    },
+    {
+      "day": 7,
+      "kind": "title",
+      "id": "title_green_mechanic",
+      "icon": "🏷️"
+    },
+    {
+      "day": 8,
+      "kind": "lore",
+      "id": "lore_circuit_garden",
+      "icon": "📻"
+    },
+    {
+      "day": 9,
+      "kind": "badge",
+      "id": "badge_twin_leaves",
+      "icon": "🍃"
+    },
+    {
+      "day": 10,
+      "kind": "ribbon",
+      "id": "ribbon_morning_dew",
+      "icon": "✨"
+    },
+    {
+      "day": 11,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 12,
+      "kind": "title",
+      "id": "title_dew_technician",
+      "icon": "🏷️"
+    },
+    {
+      "day": 13,
+      "kind": "ribbon",
+      "id": "ribbon_bud_spark",
+      "icon": "✨"
+    },
+    {
+      "day": 14,
+      "kind": "lore",
+      "id": "lore_root_and_wire",
+      "icon": "📻"
+    },
+    {
+      "day": 15,
+      "kind": "badge",
+      "id": "badge_awakening",
+      "icon": "🌿"
+    },
+    {
+      "day": 16,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 17,
+      "kind": "title",
+      "id": "title_circuit_gardener",
+      "icon": "🏷️"
+    },
+    {
+      "day": 18,
+      "kind": "ribbon",
+      "id": "ribbon_spring_current",
+      "icon": "✨"
+    },
+    {
+      "day": 19,
+      "kind": "lore",
+      "id": "lore_watchful_garden",
+      "icon": "📻"
+    },
+    {
+      "day": 20,
+      "kind": "ribbon",
+      "id": "ribbon_clear_sky",
+      "icon": "✨"
+    },
+    {
+      "day": 21,
+      "kind": "title",
+      "id": "title_spring_sentinel",
+      "icon": "🏷️"
+    },
+    {
+      "day": 22,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 23,
+      "kind": "ribbon",
+      "id": "ribbon_sunlit_leaf",
+      "icon": "✨"
+    },
+    {
+      "day": 24,
+      "kind": "badge",
+      "id": "badge_green_signal",
+      "icon": "✨"
+    },
+    {
+      "day": 25,
+      "kind": "legendary",
+      "id": "frame_spring_wake",
+      "icon": "🖼️"
+    }
+  ],
+  "strings": {
+    "ru": {
+      "modalTitle": "Апрельский Адвент — Пробуждение",
+      "kicker": "🌱 АПРЕЛЬ · ПРОБУЖДЕНИЕ",
+      "label": "Пробуждение",
+      "rewards": {
+        "title_first_shoot": "Позывной «Первый росток»",
+        "ribbon_green_pulse": "Дуга «Зелёный импульс»",
+        "lore_signal_in_soil": "Байка: Сигнал в земле",
+        "badge_sprout_signal": "Значок Топа 🌱 Росток",
+        "ribbon_living_coil": "Дуга «Живая катушка»",
+        "title_green_mechanic": "Позывной «Зелёный механик»",
+        "lore_circuit_garden": "Байка: Сад на плате",
+        "badge_twin_leaves": "Значок Топа 🍃 Два листа",
+        "ribbon_morning_dew": "Дуга «Утренняя роса»",
+        "title_dew_technician": "Позывной «Техник росы»",
+        "ribbon_bud_spark": "Дуга «Искра почки»",
+        "lore_root_and_wire": "Байка: Корень и провод",
+        "badge_awakening": "Значок Топа 🌿 Пробуждение",
+        "title_circuit_gardener": "Позывной «Садовник схем»",
+        "ribbon_spring_current": "Дуга «Весенний ток»",
+        "lore_watchful_garden": "Байка: Сад на посту",
+        "ribbon_clear_sky": "Дуга «Ясное небо»",
+        "title_spring_sentinel": "Позывной «Страж пробуждения»",
+        "ribbon_sunlit_leaf": "Дуга «Свет на листьях»",
+        "badge_green_signal": "Значок Топа ✨ Зелёный сигнал",
+        "frame_spring_wake": "Рамка «Пробуждение»"
+      },
+      "days": {
+        "1": "«У мартовского моста показался росток. Механик поставил рядом табличку «не наступать», а тебе выдал позывной первооткрывателя.»",
+        "2": "«Катушка поймала слабый зелёный импульс у ворот. Вплели его в дугу: теперь каждая цепочка напоминает, что база просыпается.»",
+        "3": "«Датчик настойчиво пищал у клумбы. Мы искали провод, а нашли корень, обвивший старый маяк. Маяк всё ещё работал — только теперь мигал в такт ростку.»",
+        "4": "«Под ящиком для рассады обнаружилась капсула. Рассаду оставили на месте, капсулу принесли тебе.»",
+        "5": "«Росток добрался до транспондера — конечно, в виде значка. Пусть в Топе знают, кто заметил его первым.»",
+        "6": "«★ Быстрый босс пожаловал раньше проверки катушки. Дуга вспыхнет зелёным: у ростка и меха теперь общий ритм.»",
+        "7": "«Ты починил датчик и не повредил ни одного листа. Механик заявил, что это отдельная специальность, и вручил тебе позывной.»",
+        "8": "«На старой плате поселился мох. Мы вынули батарею, чтобы никого не щекотало током, и оставили плату саду. Сад пока доволен.»",
+        "9": "«★★ Два босса пришли одновременно, как два листа на одном стебле. Листья оставляем, боссов — тебе; значок ждёт в Топе.»",
+        "10": "«Роса на медных креплениях поймала голубой свет неба. Дуга стала прохладной и прозрачной, как первая минута утра.»",
+        "11": "«На ящике с семенами лежала капсула и записка «для пилота». Почерк механика, но он всё отрицает.»",
+        "12": "«★ Босс торопится, а капли на датчике ещё не высохли. Успей разобраться с обоими и забирай позывной техника росы.»",
+        "13": "«В почке прячется лист, а в катушке — искра. Соединили цвета, не трогая ни почку, ни настройки генератора.»",
+        "14": "«Корень и провод встретились у старого маяка. Механик отвёл провод в сторону, а корень продолжил расти. Иногда лучшее соединение — то, которое вовремя разъединили.»",
+        "15": "«★★ Двойной босс заявился к пробуждающемуся маяку. Защити его — и зелёный значок займёт своё место рядом с твоим именем.»",
+        "16": "«Капсулу нашли рядом с маяком, аккуратно укрытую от дождя. Кто позаботился о ней — неизвестно, но открывать можно смело.»",
+        "17": "«Ты знаешь, где нужна новая деталь, а где лучше оставить место для листа. За это в ангаре теперь полагается собственный позывной.»",
+        "18": "«★ Раньше срока выходит босс; раньше него проснулся и зелёный контур. Пусть весенний ток подсветит твою цепочку.»",
+        "19": "«Маяк снова виден с дороги. Листья вокруг него шевелятся даже в тихую погоду, и механик уверяет, что это вентиляция. Проверять мы не стали: пост работает.»",
+        "20": "«После дождя над ангаром открылось чистое небо. Добавили его синеву к зелёной дуге — ничего сушить не пришлось.»",
+        "21": "«★★★ Два босса торопятся к маяку одновременно. Удержи пост и забери позывной стража: весна проснулась не зря.»",
+        "22": "«Последняя апрельская капсула ждала в сухом ящике у маяка. Рядом пророс лист; он остаётся здесь, а капсула отправляется в ангар.»",
+        "23": "«★ Быстрый босс появился между маяком и мостом. Дуга поймала солнце на молодых листьях — проведи её сквозь разлом.»",
+        "24": "«★★ Два босса мешают маяку передать зелёный сигнал. Освободи путь и забери значок для Топа.»",
+        "25": "«★★★ Финал апреля: два босса выходят раньше срока. Рамка «Пробуждение» хранит бронзу механизма, молодую зелень и свет маяка. Теперь сигнал виден далеко.»"
+      }
+    },
+    "en": {
+      "modalTitle": "April Advent — Awakening",
+      "kicker": "🌱 APRIL · AWAKENING",
+      "label": "Awakening",
+      "rewards": {
+        "title_first_shoot": "Callsign \"First Shoot\"",
+        "ribbon_green_pulse": "Ribbon \"Green Pulse\"",
+        "lore_signal_in_soil": "Story: The Signal in the Soil",
+        "badge_sprout_signal": "Leaderboard Badge 🌱 Sprout",
+        "ribbon_living_coil": "Ribbon \"Living Coil\"",
+        "title_green_mechanic": "Callsign \"Green Mechanic\"",
+        "lore_circuit_garden": "Story: The Circuit Garden",
+        "badge_twin_leaves": "Leaderboard Badge 🍃 Twin Leaves",
+        "ribbon_morning_dew": "Ribbon \"Morning Dew\"",
+        "title_dew_technician": "Callsign \"Dew Technician\"",
+        "ribbon_bud_spark": "Ribbon \"Bud Spark\"",
+        "lore_root_and_wire": "Story: Root and Wire",
+        "badge_awakening": "Leaderboard Badge 🌿 Awakening",
+        "title_circuit_gardener": "Callsign \"Circuit Gardener\"",
+        "ribbon_spring_current": "Ribbon \"Spring Current\"",
+        "lore_watchful_garden": "Story: The Garden on Watch",
+        "ribbon_clear_sky": "Ribbon \"Clear Sky\"",
+        "title_spring_sentinel": "Callsign \"Awakening Sentinel\"",
+        "ribbon_sunlit_leaf": "Ribbon \"Sunlit Leaf\"",
+        "badge_green_signal": "Leaderboard Badge ✨ Green Signal",
+        "frame_spring_wake": "Frame \"Awakening\""
+      },
+      "days": {
+        "1": "\"A shoot appeared beside the March bridge. The mechanic put up a “do not step here” sign, and gave you a discoverer’s callsign.\"",
+        "2": "\"The coil caught a faint green pulse by the gate. We wove it into the arc, so every chain reminds us the base is waking up.\"",
+        "3": "\"A sensor kept beeping by the flower bed. We looked for a wire and found a root wrapped around an old beacon. The beacon still worked; now it blinked in time with the shoot.\"",
+        "4": "\"A capsule turned up beneath the seedling box. We left the seedlings where they were and brought the capsule to you.\"",
+        "5": "\"The shoot reached your transponder — as a badge, of course. Let the leaderboard know who noticed it first.\"",
+        "6": "\"★ An early boss arrived before we could test the coil. The arc flashes green; the shoot and the mech now share a rhythm.\"",
+        "7": "\"You fixed the sensor without damaging a single leaf. The mechanic declared that a speciality of its own and gave you a callsign.\"",
+        "8": "\"Moss settled on an old circuit board. We removed the battery so nobody would be tickled by current and left the board to the garden. The garden seems pleased.\"",
+        "9": "\"★★ Two bosses arrived together, like two leaves on one stem. We will keep the leaves; the bosses are yours. A badge awaits on the leaderboard.\"",
+        "10": "\"Dew on the copper fittings caught the blue light of the sky. The arc is cool and clear like the first minute of morning.\"",
+        "11": "\"A capsule and a note saying “for the pilot” sat on the seed box. It is the mechanic’s handwriting, but he denies everything.\"",
+        "12": "\"★ The boss is in a hurry and the drops on the sensor have not dried. Deal with both and claim the Dew Technician callsign.\"",
+        "13": "\"A leaf hides inside a bud, and a spark inside the coil. We combined their colours without touching the bud or the generator settings.\"",
+        "14": "\"A root and a wire met by the old beacon. The mechanic moved the wire aside and the root kept growing. Sometimes the best connection is the one you disconnect in time.\"",
+        "15": "\"★★ A double boss has come for the waking beacon. Protect it and a green badge will take its place beside your name.\"",
+        "16": "\"We found a capsule beside the beacon, carefully sheltered from the rain. No one knows who looked after it, but it is ready to open.\"",
+        "17": "\"You know where a new part is needed and where to leave room for a leaf. That earns you a callsign of your own in the hangar.\"",
+        "18": "\"★ The boss comes early, but the green circuit woke before it. Let the spring current light your chain.\"",
+        "19": "\"The beacon is visible from the road again. The leaves around it move even on calm days, and the mechanic insists it is the ventilation. We did not check; the watch is working.\"",
+        "20": "\"Clear sky opened over the hangar after the rain. We added its blue to the green arc; nothing needed drying.\"",
+        "21": "\"★★★ Two bosses hurry to the beacon at once. Hold the watch and claim the Sentinel callsign: spring did not wake in vain.\"",
+        "22": "\"The last April capsule waited in a dry box by the beacon. A leaf had sprouted beside it; the leaf stays here, and the capsule goes to the hangar.\"",
+        "23": "\"★ An early boss appeared between the beacon and the bridge. The arc caught sunlight on young leaves; carry it through the rift.\"",
+        "24": "\"★★ Two bosses are keeping the beacon from sending its green signal. Clear the way and claim a leaderboard badge.\"",
+        "25": "\"★★★ April finale: two bosses arrive early. The Awakening frame holds bronze machinery, fresh green leaves and the beacon’s light. Now the signal can be seen from afar.\""
+      }
+    }
+  },
+  "art": [
+    {
+      "id": "frame_spring_wake",
+      "file": "assets/frames/frame_spring_wake.webp",
+      "artVar": "--frame-art-spring-wake"
+    }
+  ]
+}

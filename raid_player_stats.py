@@ -101,6 +101,7 @@ async def get_raid_player_stats(mongo: Any, *, now_ms: int | None = None) -> Rai
     for collection, id_field, time_field in (
         ('raid_runs', 'tg_id', 'finished_at'),
         ('raid_daily_runs', 'tg_id', 'finished_at'),
+        ('raid_daily_runs_v2', 'tg_id', 'finished_at'),
         ('raid_challenges', 'challenger_tg_id', 'created_at'),
     ):
         await _merge_latest_results(mongo[collection], id_field, time_field, now, latest)

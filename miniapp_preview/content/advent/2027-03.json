@@ -1,0 +1,329 @@
+{
+  "id": "2027-03",
+  "schema": 1,
+  "month": "2027-03",
+  "season": "spring",
+  "label": "Оттепель",
+  "from": "2027-03-01",
+  "to": "2027-03-31",
+  "days": 25,
+  "review": "2027-03-24",
+  "starDays": [
+    {
+      "day": 6,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 9,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 12,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 15,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 18,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 21,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    },
+    {
+      "day": 23,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 24,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 25,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    }
+  ],
+  "rewards": [
+    {
+      "day": 1,
+      "kind": "title",
+      "id": "title_first_thaw",
+      "icon": "🏷️"
+    },
+    {
+      "day": 2,
+      "kind": "ribbon",
+      "id": "ribbon_first_stream",
+      "icon": "✨"
+    },
+    {
+      "day": 3,
+      "kind": "lore",
+      "id": "lore_under_ice",
+      "icon": "📻"
+    },
+    {
+      "day": 4,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 5,
+      "kind": "badge",
+      "id": "badge_first_drop",
+      "icon": "💧"
+    },
+    {
+      "day": 6,
+      "kind": "ribbon",
+      "id": "ribbon_ice_drift",
+      "icon": "✨"
+    },
+    {
+      "day": 7,
+      "kind": "title",
+      "id": "title_meltwater_scout",
+      "icon": "🏷️"
+    },
+    {
+      "day": 8,
+      "kind": "lore",
+      "id": "lore_sluice_gate",
+      "icon": "📻"
+    },
+    {
+      "day": 9,
+      "kind": "badge",
+      "id": "badge_ice_breaker",
+      "icon": "🧊"
+    },
+    {
+      "day": 10,
+      "kind": "ribbon",
+      "id": "ribbon_copper_thaw",
+      "icon": "✨"
+    },
+    {
+      "day": 11,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 12,
+      "kind": "title",
+      "id": "title_bridge_builder",
+      "icon": "🏷️"
+    },
+    {
+      "day": 13,
+      "kind": "ribbon",
+      "id": "ribbon_snowmelt_glow",
+      "icon": "✨"
+    },
+    {
+      "day": 14,
+      "kind": "lore",
+      "id": "lore_first_bridge",
+      "icon": "📻"
+    },
+    {
+      "day": 15,
+      "kind": "badge",
+      "id": "badge_river_spark",
+      "icon": "⚡"
+    },
+    {
+      "day": 16,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 17,
+      "kind": "title",
+      "id": "title_current_keeper",
+      "icon": "🏷️"
+    },
+    {
+      "day": 18,
+      "kind": "ribbon",
+      "id": "ribbon_river_pulse",
+      "icon": "✨"
+    },
+    {
+      "day": 19,
+      "kind": "lore",
+      "id": "lore_wet_map",
+      "icon": "📻"
+    },
+    {
+      "day": 20,
+      "kind": "ribbon",
+      "id": "ribbon_puddle_light",
+      "icon": "✨"
+    },
+    {
+      "day": 21,
+      "kind": "title",
+      "id": "title_thaw_pioneer",
+      "icon": "🏷️"
+    },
+    {
+      "day": 22,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 23,
+      "kind": "ribbon",
+      "id": "ribbon_river_dawn",
+      "icon": "✨"
+    },
+    {
+      "day": 24,
+      "kind": "badge",
+      "id": "badge_open_water",
+      "icon": "🌊"
+    },
+    {
+      "day": 25,
+      "kind": "legendary",
+      "id": "frame_first_thaw",
+      "icon": "🖼️"
+    }
+  ],
+  "strings": {
+    "ru": {
+      "modalTitle": "Мартовский Адвент — Оттепель",
+      "kicker": "🌊 МАРТ · ОТТЕПЕЛЬ",
+      "label": "Оттепель",
+      "rewards": {
+        "title_first_thaw": "Позывной «Первая оттепель»",
+        "ribbon_first_stream": "Дуга «Первый ручей»",
+        "lore_under_ice": "Байка: Вода подо льдом",
+        "badge_first_drop": "Значок Топа 💧 Первая капля",
+        "ribbon_ice_drift": "Дуга «Ледоход»",
+        "title_meltwater_scout": "Позывной «Разведчик ручьёв»",
+        "lore_sluice_gate": "Байка: Заслонка ручья",
+        "badge_ice_breaker": "Значок Топа 🧊 Ледокол",
+        "ribbon_copper_thaw": "Дуга «Тёплая медь»",
+        "title_bridge_builder": "Позывной «Наводящий мосты»",
+        "ribbon_snowmelt_glow": "Дуга «Солнечная кромка»",
+        "lore_first_bridge": "Байка: Первый мост",
+        "badge_river_spark": "Значок Топа ⚡ Искра ручья",
+        "title_current_keeper": "Позывной «Хранитель течения»",
+        "ribbon_river_pulse": "Дуга «Пульс реки»",
+        "lore_wet_map": "Байка: Мокрая карта",
+        "ribbon_puddle_light": "Дуга «Свет луж»",
+        "title_thaw_pioneer": "Позывной «Проводник оттепели»",
+        "ribbon_river_dawn": "Дуга «Рассвет у реки»",
+        "badge_open_water": "Значок Топа 🌊 Открытая вода",
+        "frame_first_thaw": "Рамка «Первая оттепель»"
+      },
+      "days": {
+        "1": "«У ворот ангара осел снег, а термометр впервые за зиму не спорит с механиком. Держи позывной: весна начинается с маленькой победы.»",
+        "2": "«Вчера здесь был лёд, сегодня по нему бежит вода. Перенастроил дугу цепочки на цвет первого ручья — пусть бежит вместе с тобой.»",
+        "3": "«В феврале талая вода звенела под настом. Ночью лёд треснул, и ручей добрался до ангара. Механик назвал это протечкой, а я — доставкой весны.»",
+        "4": "«Капсула застряла у водостока. Вытащили раньше, чем её унесло; открывай, пока внутри всё сухо.»",
+        "5": "«Первая капля с крыши попала прямо на транспондер. Настоящую мы вытерли, а значок для Топа оставили.»",
+        "6": "«★ Ледоход: босс явится раньше обычного. Держи дугу из холодных осколков и тёплой воды — сегодня цепочке придётся плыть быстро.»",
+        "7": "«Ты первым нашёл, куда ушла вода за складом. Разведчик ручьёв — это звучит лучше, чем человек, который ищет сухие носки.»",
+        "8": "«Старую заслонку заклинило льдом. Мы прогрели крепления, и ручей побежал мимо кабелей, а не через них. Механик впервые назвал воду союзником.»",
+        "9": "«★★ Двойной вызов: два босса сразу. Они загородили проход, но у тебя теперь есть значок ледокола и достаточно причин пройти насквозь.»",
+        "10": "«Медные трубки нагрелись на солнце и отдали тепло катушке. Дуга получилась ледяной снаружи и золотистой внутри.»",
+        "11": "«На сухой полке у шлюза обнаружилась капсула. На этот раз никто не спрашивает, как она туда попала: все слишком заняты тем, что она сухая.»",
+        "12": "«★ Быстрый босс не даст спокойно закончить мост. Перебирайся через разлом и забирай позывной для тех, кто соединяет берега.»",
+        "13": "«На кромке снега солнце оставляет тонкую золотую линию. Поймали её в дугу, пока она не растаяла вместе со снегом.»",
+        "14": "«Мост через ручей собрали из старой панели меха. Он выдержал пилота, механика и ящик инструментов; спорить о порядке испытаний никто не стал.»",
+        "15": "«★★ Два босса встали по обе стороны моста. Переберись через них — и искра ручья засияет рядом с именем в Топе.»",
+        "16": "«Под мостом проплыла капсула. Механик поймал её сачком для деталей и теперь утверждает, что всегда носил его ради этого.»",
+        "17": "«Ручей больше не грозит залить ангар: ты нашёл ему путь. Позывной тем, кто умеет направлять силу, а не только прибавлять мощность.»",
+        "18": "«★ Река прибавила ход, и босс тоже выйдет раньше. Новая дуга пульсирует бирюзой, будто течение нашло дорогу через катушку.»",
+        "19": "«Карту разлома намочило, и с неё смыло старые линии. Пришлось нарисовать берега заново — зато теперь на ней есть мост и дорога дальше.»",
+        "20": "«В луже у ворот отражаются небо и лампа ангара. Получилась дуга для тех, кто видит красивое даже по пути за инструментами.»",
+        "21": "«★★★ Два босса придут раньше срока. Проложи путь сквозь обоих и забери позывной проводника: за мостом уже ждёт новая дорога.»",
+        "22": "«Последняя мартовская капсула ждала на другом берегу. Кто-то подписал ящик «не мочить» и предусмотрительно поставил его повыше.»",
+        "23": "«★ На рассвете босс появляется раньше, чем успеет высохнуть мост. Дуга хранит холодную синь воды и первые тёплые лучи.»",
+        "24": "«★★ Двойной босс перекрыл реку у ворот. Покажи обоим дорогу и забери значок открытой воды для Топа.»",
+        "25": "«★★★ Финал марта: два босса, оба раньше срока. Рамка «Первая оттепель» собрана из льда, капель и тёплой меди. Ручей добрался до весны вместе с тобой.»"
+      }
+    },
+    "en": {
+      "modalTitle": "March Advent — The Thaw",
+      "kicker": "🌊 MARCH · THE THAW",
+      "label": "The Thaw",
+      "rewards": {
+        "title_first_thaw": "Callsign \"First Thaw\"",
+        "ribbon_first_stream": "Ribbon \"First Stream\"",
+        "lore_under_ice": "Story: Water Under the Ice",
+        "badge_first_drop": "Leaderboard Badge 💧 First Drop",
+        "ribbon_ice_drift": "Ribbon \"Ice Drift\"",
+        "title_meltwater_scout": "Callsign \"Stream Scout\"",
+        "lore_sluice_gate": "Story: The Stream Gate",
+        "badge_ice_breaker": "Leaderboard Badge 🧊 Icebreaker",
+        "ribbon_copper_thaw": "Ribbon \"Warm Copper\"",
+        "title_bridge_builder": "Callsign \"Bridge Builder\"",
+        "ribbon_snowmelt_glow": "Ribbon \"Sunlit Edge\"",
+        "lore_first_bridge": "Story: The First Bridge",
+        "badge_river_spark": "Leaderboard Badge ⚡ Stream Spark",
+        "title_current_keeper": "Callsign \"Keeper of the Current\"",
+        "ribbon_river_pulse": "Ribbon \"River Pulse\"",
+        "lore_wet_map": "Story: The Wet Map",
+        "ribbon_puddle_light": "Ribbon \"Puddle Light\"",
+        "title_thaw_pioneer": "Callsign \"Thaw Pathfinder\"",
+        "ribbon_river_dawn": "Ribbon \"River Dawn\"",
+        "badge_open_water": "Leaderboard Badge 🌊 Open Water",
+        "frame_first_thaw": "Frame \"First Thaw\""
+      },
+      "days": {
+        "1": "\"The snow outside the hangar has settled, and for once the thermometer agrees with the mechanic. Take a callsign: spring starts with a small victory.\"",
+        "2": "\"Yesterday this was ice; today water runs across it. I tuned the chain arc to the colour of the first stream, so it can run with you.\"",
+        "3": "\"In February, meltwater rang beneath the crust of snow. The ice cracked overnight and the stream reached the hangar. The mechanic called it a leak; I call it a spring delivery.\"",
+        "4": "\"A capsule got stuck by the drain. We pulled it out before the current could take it; open it while the inside is still dry.\"",
+        "5": "\"The first drop off the roof landed right on your transponder. We wiped the real one away and kept the leaderboard badge.\"",
+        "6": "\"★ Ice Drift: the boss arrives earlier than usual. Take an arc of cold shards and warm water; today your chain will have to move fast.\"",
+        "7": "\"You were first to find where the water went behind the storehouse. Stream Scout sounds better than the person looking for dry socks.\"",
+        "8": "\"Ice had jammed the old sluice gate. We warmed the fittings, and the stream ran past the cables instead of through them. The mechanic called water an ally for the first time.\"",
+        "9": "\"★★ Double challenge: two bosses at once. They are blocking the way, but you have an Icebreaker badge and every reason to push through.\"",
+        "10": "\"The copper pipes warmed in the sun and shared their heat with the coil. The arc came out icy on the outside and golden within.\"",
+        "11": "\"A capsule turned up on a dry shelf by the airlock. Nobody is asking how it got there; everyone is too busy celebrating that it is dry.\"",
+        "12": "\"★ An early boss will not let you finish the bridge in peace. Cross the rift and claim a callsign for those who connect the banks.\"",
+        "13": "\"The sun leaves a thin golden line along the edge of the snow. We caught it in the arc before it melted away.\"",
+        "14": "\"We built the bridge over the stream from an old mech panel. It held a pilot, a mechanic and a toolbox; nobody argued about the order of the tests.\"",
+        "15": "\"★★ Two bosses stand on opposite sides of the bridge. Get past them and a Stream Spark will shine beside your name on the leaderboard.\"",
+        "16": "\"A capsule floated under the bridge. The mechanic caught it with a parts net and claims this is why he always carries one.\"",
+        "17": "\"The stream no longer threatens to flood the hangar: you found it a path. A callsign for someone who guides power instead of just turning it up.\"",
+        "18": "\"★ The river is picking up speed, and the boss will come early too. Your new arc pulses turquoise, as if the current found its way through the coil.\"",
+        "19": "\"The rift map got wet and its old lines washed away. We had to redraw the banks, but now it shows the bridge and the road beyond.\"",
+        "20": "\"The puddle by the gate reflects the sky and the hangar lamp. An arc for anyone who spots something beautiful on the way to fetch tools.\"",
+        "21": "\"★★★ Two bosses arrive early. Forge a path through both and claim the Pathfinder callsign: a new road waits beyond the bridge.\"",
+        "22": "\"The last March capsule was waiting on the far bank. Someone labelled the box “keep dry” and wisely put it on a high shelf.\"",
+        "23": "\"★ At dawn the boss arrives before the bridge can dry. The arc keeps the cool blue of the water and the first warm rays.\"",
+        "24": "\"★★ A double boss has blocked the river by the gate. Show them both the way and claim the Open Water leaderboard badge.\"",
+        "25": "\"★★★ March finale: two bosses, both early. The First Thaw frame is made of ice, droplets and warm copper. The stream reached spring alongside you.\""
+      }
+    }
+  },
+  "art": [
+    {
+      "id": "frame_first_thaw",
+      "file": "assets/frames/frame_first_thaw.webp",
+      "artVar": "--frame-art-first-thaw"
+    }
+  ]
+}

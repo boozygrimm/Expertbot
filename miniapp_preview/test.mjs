@@ -5627,12 +5627,14 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="135"[^]*?След пальца и цепочка работают дружнее/i);
-  assert.match(current, /фоновые движения поля теперь вовремя ставятся на паузу/i);
-  assert.match(current, /сам след, вспышки и правила не менялись/i);
+  assert.match(current, /data-release="136"[^]*?Весна приходит в Адвент/i);
+  assert.match(current, /25 окошек[^]*?девять звёздных испытаний/i);
+  assert.match(current, /зимние награды остаются на месте/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[136], /25 windows each[^]*?nine star challenges/i);
+  assert.match(LOCALE_EN.UPDATES[136], /winter rewards already assigned stay/i);
   assert.match(LOCALE_EN.UPDATES[135], /background tile motion now pauses on time before a burst/i);
   assert.match(LOCALE_EN.UPDATES[135], /trail, flashes and rules are unchanged/i);
   assert.match(LOCALE_EN.UPDATES[134], /level-up choices now have pictures instead of letters/i);
@@ -5667,7 +5669,10 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="135"/);
+  assert.doesNotMatch(archive, /data-release="136"/);
+  assert.match(archive, /data-release="135"[^]*?След пальца и цепочка работают дружнее/i);
+  assert.match(archive, /фоновые движения поля теперь вовремя ставятся на паузу/i);
+  assert.match(archive, /сам след, вспышки и правила не менялись/i);
   assert.match(archive, /data-release="134"[^]*?У характеристик появились свои значки/i);
   assert.match(archive, /улучшения теперь отмечены рисунками вместо букв/i);
   assert.match(archive, /Правила и выбор не менялись/i);
@@ -6176,7 +6181,7 @@ test('release #66: chain-tip sits in .status-bar-slot above .board-wrap so it ne
 test('monthly Advent automation: date-driven months, v2 month buckets, lazy packs and ★ days', async () => {
   const advSrc = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
   const packSrc = readFileSync(new URL('./src/advent_packs.js', import.meta.url), 'utf8');
-  const manifest = JSON.parse(readFileSync(new URL('./content/advent/manifest.json', import.meta.url), 'utf8'));
+  const manifest = JSON.parse(readFileSync(new URL('./content/advent/manifest-v2.json', import.meta.url), 'utf8'));
 
   // 1. The month is decided by the date, never by a December-only constant.
   assert.match(advSrc, /export function getAdventMonthFor\(/, 'months are resolved from a date');
@@ -6203,9 +6208,13 @@ test('monthly Advent automation: date-driven months, v2 month buckets, lazy pack
     assert.equal(pack.id, month.id, `${month.pack} id matches the manifest`);
     assert.equal(pack.rewards.length, 25, `${month.pack} has 25 windows`);
     assert.ok(pack.rewards.every((r, i) => r.day === i + 1), `${month.pack} days are 1..25 in order`);
-    assert.ok(Array.isArray(pack.starDays) && pack.starDays.length === 3, `${month.pack} has three ★ days`);
-    const challenges = pack.starDays.map(d => d.challenge);
-    assert.deepEqual(challenges, ['fast_boss', 'double_boss', 'fast_double_boss'], `${month.pack} ★ days are the agreed three`);
+    const expectedStars = [
+      [6, 'fast_boss', 1], [9, 'double_boss', 2], [12, 'fast_boss', 1],
+      [15, 'double_boss', 2], [18, 'fast_boss', 1], [21, 'fast_double_boss', 3],
+      [23, 'fast_boss', 1], [24, 'double_boss', 2], [25, 'fast_double_boss', 3],
+    ];
+    assert.deepEqual(pack.starDays.map(d => [d.day, d.challenge, d.stars]), expectedStars,
+      `${month.pack} has the agreed nine ★ days`);
     assert.ok(pack.strings?.ru?.label && pack.strings?.en?.label, `${month.pack} is labelled in both languages`);
     // The finale hands out the month's frame, but choosing a souvenir is a
     // separate, explicit action during the season's transition week.
@@ -6226,9 +6235,109 @@ test('monthly Advent automation: date-driven months, v2 month buckets, lazy pack
   }
 });
 
+test('spring Advent 2027: complete bilingual stories, nine challenges, original cosmetics and real frame art', () => {
+  const manifest = JSON.parse(readFileSync(new URL('./content/advent/manifest-v2.json', import.meta.url), 'utf8'));
+  assert.deepEqual(manifest.months.map(m => m.id), ['2027-01', '2027-02', '2027-03', '2027-04', '2027-05']);
+  const expectedOpening = ['title_first_thaw', 'ribbon_first_stream', 'lore_under_ice', 'capsule', 'badge_first_drop', 'ribbon_ice_drift'];
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const build = readFileSync(new URL('./build_raid_magitech.py', import.meta.url), 'utf8');
+  const usedIds = new Set();
+  for (const [id, label, frame, variable] of [
+    ['2027-03', 'Оттепель', 'frame_first_thaw', '--frame-art-first-thaw'],
+    ['2027-04', 'Пробуждение', 'frame_spring_wake', '--frame-art-spring-wake'],
+    ['2027-05', 'Цветение', 'frame_may_bloom', '--frame-art-may-bloom'],
+  ]) {
+    const pack = JSON.parse(readFileSync(new URL(`./content/advent/${id}.json`, import.meta.url), 'utf8'));
+    assert.equal(pack.season, 'spring');
+    assert.equal(pack.strings.ru.label, label);
+    assert.equal(pack.rewards[24].id, frame);
+    assert.equal(pack.art[0].artVar, variable);
+    assert.ok(pack.rewards.filter(r => r.kind === 'lore').length >= 4);
+    assert.ok(pack.rewards.filter(r => r.kind === 'trophy').length >= 4);
+    for (const reward of pack.rewards) {
+      assert.doesNotMatch(reward.id, /^trail_/);
+      if (reward.id === 'capsule') continue;
+      assert.equal(usedIds.has(reward.id), false, `${reward.id} is unique to its month`);
+      usedIds.add(reward.id);
+    }
+    for (const lang of ['ru', 'en']) {
+      assert.ok(Object.values(pack.strings[lang].days).every(note => note.length > 50), `${id} has full ${lang} notes`);
+      for (const star of pack.starDays) {
+        assert.ok(pack.strings[lang].days[star.day].includes('★'.repeat(star.stars)), `${id} day ${star.day} ${lang} describes its challenge`);
+      }
+    }
+    assert.doesNotMatch(JSON.stringify(pack.strings.en), /[А-Яа-яЁё]/, `${id} English has no Russian text`);
+    const art = readFileSync(new URL(`./assets/frames/${frame}.webp`, import.meta.url));
+    assert.ok(art.length > 20_000 && art.toString('ascii', 0, 4) === 'RIFF', `${frame} has real WebP art`);
+    assert.ok(build.includes(`'${frame}'`), `${frame} is included in the build`);
+    for (const surface of ['arena', 'hud']) {
+      assert.ok(css.includes(`data-cosmetic-frame-${surface}="${frame}"`), `${frame} binds to ${surface}`);
+    }
+  }
+  const march = JSON.parse(readFileSync(new URL('./content/advent/2027-03.json', import.meta.url), 'utf8'));
+  assert.deepEqual(march.rewards.slice(0, 6).map(r => r.id), expectedOpening);
+  assert.match(march.strings.ru.days['3'], /феврале.*тал(ая|ую) вода/i, 'the story continues the February meltwater');
+});
+
+test('spring Advent compatibility: the old manifest stays frozen and claimed-item recovery matches every shipped pack', () => {
+  const json = file => JSON.parse(readFileSync(new URL(`./content/advent/${file}`, import.meta.url), 'utf8'));
+  const legacy = json('manifest.json');
+  const current = json('manifest-v2.json');
+  assert.deepEqual(legacy.months.map(m => m.id), ['2027-01', '2027-02'], 'older builds must not see unsupported spring cosmetics');
+  assert.deepEqual(legacy.months.map(({ pack, ...month }) => month),
+    current.months.slice(0, 2).map(({ pack, ...month }) => month), 'winter metadata remains available to both generations');
+  for (const [oldMonth, newMonth] of legacy.months.map((month, i) => [month, current.months[i]])) {
+    const oldPack = json(oldMonth.pack), newPack = json(newMonth.pack);
+    assert.notEqual(oldMonth.pack, newMonth.pack, 'older clients keep their original challenge rules');
+    assert.deepEqual(oldPack.rewards, newPack.rewards, 'neither generation loses or changes winter rewards');
+    assert.equal(oldPack.starDays.length, 3);
+    assert.equal(newPack.starDays.length, 9);
+  }
+  assert.deepEqual(current.months.map(m => m.id), ['2027-01', '2027-02', '2027-03', '2027-04', '2027-05']);
+  const recovery = json('claimed_reward_recovery.json');
+  assert.deepEqual(Object.keys(recovery), ['2027-03', '2027-04', '2027-05']);
+  for (const month of Object.keys(recovery)) {
+    const pack = json(`${month}.json`);
+    const expected = Object.fromEntries(pack.rewards
+      .filter(reward => !['trophy', 'lore'].includes(reward.kind))
+      .map(reward => [String(reward.day), reward.unlocks || [reward.id]]));
+    assert.deepEqual(recovery[month], expected, `${month} restores only its originally awarded cosmetic IDs`);
+  }
+  const src = readFileSync(new URL('./src/advent_packs.js', import.meta.url), 'utf8');
+  assert.match(src, /ADVENT_PACK_CACHE_KEY = 'raid:adventPack:v3'/);
+  assert.match(src, /LEGACY_PACK_CACHE_KEY = 'raid:adventPack:v2'/);
+  assert.match(src, /content\/advent\/manifest-v2\.json/);
+  const simulator = readFileSync(new URL('../raid_daily_rivals.py', import.meta.url), 'utf8');
+  assert.match(simulator, /PACK_DIR \/ 'manifest-v2\.json'/, 'server uses the same release index');
+});
+
+test('winter Advent star migration preserves existing challenges and schedules new December dates in the future', () => {
+  const fixes = JSON.parse(readFileSync(new URL('./content/advent/star_schedule_fixes.json', import.meta.url), 'utf8'));
+  const raid = raidBrowser({ start: false }).raid;
+  const december = raid.getAdventMonths().find(m => m.id === '2026-12');
+  const days = Array.from({ length: 25 }, (_, i) => i + 1)
+    .map(day => [day, raid.getAdventStarInfo(day, december)])
+    .filter(([, rule]) => rule);
+  assert.equal(days.length, 9);
+  for (const day of [6, 13, 20]) {
+    const rule = days.find(([n]) => n === day)[1];
+    assert.equal(rule.challenge, 'fast_boss');
+    assert.equal(rule.stars, 1);
+  }
+  assert.ok(days.filter(([day]) => ![6, 13, 20].includes(day)).every(([day]) => day > 6));
+  assert.deepEqual(days.map(([day, rule]) => [day, rule.challenge, rule.stars]),
+    fixes['2026-12'].map(rule => [rule.day, rule.challenge, rule.stars]));
+  for (const id of ['2027-01', '2027-02']) {
+    const pack = JSON.parse(readFileSync(new URL(`./content/advent/${id}-v2.json`, import.meta.url), 'utf8'));
+    assert.deepEqual(pack.starDays, fixes[id]);
+    assert.deepEqual(pack.starDays.slice(-3).map(d => [d.day, d.challenge]),
+      [[23, 'fast_boss'], [24, 'double_boss'], [25, 'fast_double_boss']]);
+  }
+});
+
 test('seasonal Advent release index covers every monthly cosmetic and excludes event trails', () => {
   const index = JSON.parse(readFileSync(new URL('./content/advent/cosmetic_catalog.json', import.meta.url), 'utf8'));
-  const manifest = JSON.parse(readFileSync(new URL('./content/advent/manifest.json', import.meta.url), 'utf8'));
+  const manifest = JSON.parse(readFileSync(new URL('./content/advent/manifest-v2.json', import.meta.url), 'utf8'));
   const raid = raidBrowser({ start: false }).raid;
   const december = raid.getAdventMonths().find(month => month.id === '2026-12');
   const schedules = [{ id: december.id, rewards: raid.getAdventDays(december) }];

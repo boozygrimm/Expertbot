@@ -1,0 +1,161 @@
+{
+  "2027-03": {
+    "1": [
+      "title_first_thaw"
+    ],
+    "2": [
+      "ribbon_first_stream"
+    ],
+    "5": [
+      "badge_first_drop"
+    ],
+    "6": [
+      "ribbon_ice_drift"
+    ],
+    "7": [
+      "title_meltwater_scout"
+    ],
+    "9": [
+      "badge_ice_breaker"
+    ],
+    "10": [
+      "ribbon_copper_thaw"
+    ],
+    "12": [
+      "title_bridge_builder"
+    ],
+    "13": [
+      "ribbon_snowmelt_glow"
+    ],
+    "15": [
+      "badge_river_spark"
+    ],
+    "17": [
+      "title_current_keeper"
+    ],
+    "18": [
+      "ribbon_river_pulse"
+    ],
+    "20": [
+      "ribbon_puddle_light"
+    ],
+    "21": [
+      "title_thaw_pioneer"
+    ],
+    "23": [
+      "ribbon_river_dawn"
+    ],
+    "24": [
+      "badge_open_water"
+    ],
+    "25": [
+      "frame_first_thaw"
+    ]
+  },
+  "2027-04": {
+    "1": [
+      "title_first_shoot"
+    ],
+    "2": [
+      "ribbon_green_pulse"
+    ],
+    "5": [
+      "badge_sprout_signal"
+    ],
+    "6": [
+      "ribbon_living_coil"
+    ],
+    "7": [
+      "title_green_mechanic"
+    ],
+    "9": [
+      "badge_twin_leaves"
+    ],
+    "10": [
+      "ribbon_morning_dew"
+    ],
+    "12": [
+      "title_dew_technician"
+    ],
+    "13": [
+      "ribbon_bud_spark"
+    ],
+    "15": [
+      "badge_awakening"
+    ],
+    "17": [
+      "title_circuit_gardener"
+    ],
+    "18": [
+      "ribbon_spring_current"
+    ],
+    "20": [
+      "ribbon_clear_sky"
+    ],
+    "21": [
+      "title_spring_sentinel"
+    ],
+    "23": [
+      "ribbon_sunlit_leaf"
+    ],
+    "24": [
+      "badge_green_signal"
+    ],
+    "25": [
+      "frame_spring_wake"
+    ]
+  },
+  "2027-05": {
+    "1": [
+      "title_first_bloom"
+    ],
+    "2": [
+      "ribbon_petal_breeze"
+    ],
+    "5": [
+      "badge_first_blossom"
+    ],
+    "6": [
+      "ribbon_blossom_surge"
+    ],
+    "7": [
+      "title_petal_pilot"
+    ],
+    "9": [
+      "badge_twin_blossoms"
+    ],
+    "10": [
+      "ribbon_amber_sun"
+    ],
+    "12": [
+      "title_may_pathfinder"
+    ],
+    "13": [
+      "ribbon_pollen_glow"
+    ],
+    "15": [
+      "badge_bloom_flare"
+    ],
+    "17": [
+      "title_summer_herald"
+    ],
+    "18": [
+      "ribbon_rose_current"
+    ],
+    "20": [
+      "ribbon_evening_gold"
+    ],
+    "21": [
+      "title_bloom_guardian"
+    ],
+    "23": [
+      "ribbon_last_spring_light"
+    ],
+    "24": [
+      "badge_bloom_crown"
+    ],
+    "25": [
+      "frame_may_bloom"
+    ]
+  }
+}

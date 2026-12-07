@@ -8,9 +8,18 @@ import {
   MAX_ADVENT_EVENTS, getAdventMonthFor, getAdventMonths, getTodayUtcDateStr, isAdventMonthLoaded, setAdventMonthPacks,
 } from './advent_cosmetics.js';
 import REWARD_FIXES from '../content/advent/reward_fixes.json';
+import STAR_SCHEDULE_FIXES from '../content/advent/star_schedule_fixes.json';
+import BUILT_MANIFEST from '../content/advent/manifest-v2.json';
 
-export const ADVENT_PACK_CACHE_KEY = 'raid:adventPack:v2';
+// Keep new manifests and packs out of the cache used by pre-spring clients.
+// Those clients cannot register a new cosmetic and would silently lose it on
+// claim; they continue using the frozen v1 manifest and their original cache.
+export const ADVENT_PACK_CACHE_KEY = 'raid:adventPack:v3';
+const LEGACY_PACK_CACHE_KEY = 'raid:adventPack:v2';
 const PACK_TTL_MS = 24 * 60 * 60 * 1000;
+// The build knows about its published month metadata. Old manifest caches must
+// be checked again after this release, even when their previous TTL is fresh.
+const MANIFEST_CACHE_REVISION = 2;
 // Same origin the Android Web-OTA already uses; a web build can override it.
 export const ADVENT_PACK_BASE_DEFAULT = 'https://boozygrimm.github.io/Expertbot/';
 const PACK_DIR = 'miniapp_preview/content/advent';
@@ -18,6 +27,7 @@ const PACK_DIR = 'miniapp_preview/content/advent';
 let PACKS = {};        // monthId -> pack (content that really arrived)
 let MANIFEST = [];     // month metadata from the manifest
 let INDEX_AT = 0;
+let INDEX_REVISION = 0;
 let INFLIGHT = null;
 const INFLIGHT_MONTHS = new Map();
 let LOADED_FROM_CACHE = false;
@@ -55,26 +65,32 @@ export function resolveAdventPackUrl(base, path) {
 function readCache() {
   const ls = storage();
   if (!ls) return null;
-  try {
-    const raw = ls.getItem(ADVENT_PACK_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return null;
-    return {
-      savedAt: Number(parsed.savedAt || 0),
-      months: Array.isArray(parsed.months) ? parsed.months : [],
-      packs: parsed.packs && typeof parsed.packs === 'object' ? parsed.packs : {},
-    };
-  } catch (e) {
-    return null;
+  // The v2 cache is read-only: retain old winter packs offline without ever
+  // exposing new rewards to an older build sharing this origin.
+  for (const key of [ADVENT_PACK_CACHE_KEY, LEGACY_PACK_CACHE_KEY]) {
+    try {
+      const raw = ls.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
+          || !Array.isArray(parsed.months) || !parsed.packs || typeof parsed.packs !== 'object' || Array.isArray(parsed.packs)) continue;
+      return {
+        savedAt: Number(parsed.savedAt || 0),
+        revision: Number(parsed.revision || 0),
+        months: parsed.months,
+        packs: parsed.packs,
+      };
+    } catch (e) { /* a corrupt new cache must not hide the intact old one */ }
   }
+  return null;
 }
 
 function writeCache() {
   const ls = storage();
   if (!ls) return;
   try {
-    ls.setItem(ADVENT_PACK_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), months: MANIFEST, packs: PACKS }));
+    // Downloading a single pack must not make an old manifest look fresh.
+    ls.setItem(ADVENT_PACK_CACHE_KEY, JSON.stringify({ savedAt: INDEX_AT, revision: INDEX_REVISION, months: MANIFEST, packs: PACKS }));
   } catch (e) { /* quota: the session still plays with the month it fetched */ }
 }
 
@@ -92,6 +108,17 @@ function monthFromManifest(entry) {
     rewards: [],
     strings: null,
   };
+}
+
+// Publish the current month's bundled metadata if the index is stale or the
+// network is down. The calendar can say "pack unavailable" instead of
+// mistaking a real window for a no-window day. Rewards still load on demand.
+function withBuiltCurrentMonth(months) {
+  if (!resolveAdventPackBase()) return months; // explicit frozen/offline build
+  const today = getTodayUtcDateStr();
+  const current = BUILT_MANIFEST.months.find(m => m.from <= today && today <= m.to);
+  if (!current || months.some(m => m?.id === current.id)) return months;
+  return [...months, { ...current }];
 }
 
 function sanitizePack(pack) {
@@ -153,6 +180,29 @@ function sanitizePack(pack) {
       en['25'] = '"★★★ Third challenge: two of them, both early. The January finale. Polaris is a frame cut from beacon metal, the first star that never moves."';
     }
   }
+  // A pre-update cached winter pack is playable offline too. Add the new
+  // challenges, but never replace a day that was already assigned in the
+  // downloaded pack; progress and rewards live in separate profile storage.
+  const additions = STAR_SCHEDULE_FIXES[id] || [];
+  const assigned = new Set(clean.starDays.map(item => typeof item === 'number' ? item : item?.day));
+  for (const rule of additions) {
+    if (!assigned.has(rule.day)) clean.starDays.push({ ...rule });
+  }
+  if (additions.length) {
+    clean.starDays.sort((a, b) => (typeof a === 'number' ? a : a.day) - (typeof b === 'number' ? b : b.day));
+    // These final days used to be called the first, second and third tests.
+    // Keep the rest of a cached note intact while removing that stale numbering.
+    const renames = {
+      ru: { 23: ['Первый вызов:', 'Финальный рывок:'], 24: ['Второй вызов:', 'Двойной вызов:'], 25: ['Третий вызов:', 'Финальный вызов:'] },
+      en: { 23: ['First challenge:', 'Final stretch:'], 24: ['Second challenge:', 'Double challenge:'], 25: ['Third challenge:', 'Final challenge:'] },
+    };
+    for (const [lang, days] of Object.entries(renames)) {
+      for (const [day, [before, after]] of Object.entries(days)) {
+        const notes = clean.strings[lang]?.days;
+        if (typeof notes?.[day] === 'string') notes[day] = notes[day].replace(before, after);
+      }
+    }
+  }
   return clean;
 }
 
@@ -168,18 +218,18 @@ function publish() {
   const packs = Object.values(PACKS);
   const pending = MANIFEST.filter(m => !PACKS[m.id]).map(monthFromManifest);
   if (packs.length || pending.length) setAdventMonthPacks([...packs, ...pending]);
-  INDEX_AT = Date.now();
 }
 
 function useCache(cached) {
   if (!cached) return false;
-  MANIFEST = cached.months;
+  MANIFEST = withBuiltCurrentMonth(cached.months);
   PACKS = {};
   for (const [id, raw] of Object.entries(cached.packs)) {
     const pack = sanitizePack(raw);
     if (pack && pack.id === id) PACKS[id] = pack;
   }
   INDEX_AT = cached.savedAt;
+  INDEX_REVISION = cached.revision;
   publish();
   LOADED_FROM_CACHE = true;
   return true;
@@ -188,7 +238,11 @@ function useCache(cached) {
 // Apply whatever is already cached, synchronously, before the first paint.
 export function applyCachedAdventPacks() {
   if (LOADED_FROM_CACHE) return true;
-  return useCache(readCache());
+  const cached = readCache();
+  if (cached) return useCache(cached);
+  MANIFEST = withBuiltCurrentMonth(MANIFEST);
+  if (MANIFEST.length) publish();
+  return false;
 }
 
 // The manifest itself: which months exist. Refreshed once a day.
@@ -197,13 +251,13 @@ export async function loadAdventManifest({ force = false } = {}) {
   if (!base) return null;
   const cached = readCache();
   if (INFLIGHT) return INFLIGHT;
-  if (!force && cached && Date.now() - cached.savedAt < PACK_TTL_MS) {
+  if (!force && cached && cached.revision === MANIFEST_CACHE_REVISION && Date.now() - cached.savedAt < PACK_TTL_MS) {
     if (!LOADED_FROM_CACHE) useCache(cached);
     return MANIFEST;
   }
   INFLIGHT = (async () => {
     try {
-      const index = await fetchJson(resolveAdventPackUrl(base, `${PACK_DIR}/manifest.json`));
+      const index = await fetchJson(resolveAdventPackUrl(base, `${PACK_DIR}/manifest-v2.json`));
       const months = Array.isArray(index?.months) ? index.months : [];
       const clean = months
         .filter(m => m && /^\d{4}-\d{2}$/.test(String(m.id)) && typeof m.pack === 'string')
@@ -217,7 +271,9 @@ export async function loadAdventManifest({ force = false } = {}) {
           art: Array.isArray(m.art) ? m.art : [],
         }));
       if (clean.length) {
-        MANIFEST = clean;
+        MANIFEST = withBuiltCurrentMonth(clean);
+        INDEX_AT = Date.now();
+        INDEX_REVISION = MANIFEST_CACHE_REVISION;
         writeCache();
         publish();
       }
@@ -242,7 +298,7 @@ export async function loadAdventMonth(monthId, { force = false } = {}) {
   const request = (async () => {
     if (!MANIFEST.length) await loadAdventManifest();
     const entry = MANIFEST.find(m => m && m.id === monthId && typeof m.pack === 'string');
-    if (!entry || !/^\d{4}-\d{2}\.json$/.test(entry.pack)) return PACKS[monthId] || null;
+    if (!entry || !/^\d{4}-\d{2}(?:-v2)?\.json$/.test(entry.pack)) return PACKS[monthId] || null;
     try {
       const pack = sanitizePack(await fetchJson(resolveAdventPackUrl(base, `${PACK_DIR}/${entry.pack}`)));
       if (!pack || pack.id !== monthId) return PACKS[monthId] || null;
@@ -281,11 +337,21 @@ export async function ensureAdventWardrobePacks(onLoaded) {
 // is not an error and never blocks the first frame.
 export async function ensureAdventMonth({ force = false } = {}) {
   applyCachedAdventPacks();
+  // A WebView may stay open across UTC midnight, including while offline.
+  const withCurrent = withBuiltCurrentMonth(MANIFEST);
+  if (withCurrent !== MANIFEST) { MANIFEST = withCurrent; publish(); }
   const cached = readCache();
-  const fresh = cached && Date.now() - cached.savedAt < PACK_TTL_MS;
-  if (force || !fresh) await loadAdventManifest({ force });
+  const fresh = cached && cached.revision === MANIFEST_CACHE_REVISION && Date.now() - cached.savedAt < PACK_TTL_MS;
+  // A slow manifest must not block the known current month's pack. Start both
+  // independently, then re-resolve in case the refreshed index added a month.
+  const today = getTodayUtcDateStr();
+  const known = getAdventMonthFor(today);
+  const monthRequest = known?.pack && known.from <= today && today <= known.to && !PACKS[known.id]
+    ? loadAdventMonth(known.id) : null;
+  const indexRequest = force || !fresh ? loadAdventManifest({ force }) : null;
+  await Promise.all([monthRequest, indexRequest]);
   const month = getAdventMonthFor(getTodayUtcDateStr());
-  if (month && !PACKS[month.id]) await loadAdventMonth(month.id);
+  if (month && !PACKS[month.id] && (!monthRequest || month.id !== known?.id)) await loadAdventMonth(month.id);
   return month;
 }
 
@@ -301,6 +367,7 @@ export function resetAdventPacksForTests() {
   PACKS = {};
   MANIFEST = [];
   INDEX_AT = 0;
+  INDEX_REVISION = 0;
   INFLIGHT = null;
   INFLIGHT_MONTHS.clear();
   LOADED_FROM_CACHE = false;
