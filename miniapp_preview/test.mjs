@@ -5627,13 +5627,15 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="126"[^]*?Соперничать стало ещё приятнее/i);
-  assert.match(current, /«Подержи моё пиво» сохраняет своё название/i);
-  assert.match(current, /аркой на нише меха: сам мех не сжимается, здоровье и имя остаются свободными/i);
-  assert.match(current, /правила и сохранения прежние/i);
+  assert.match(current, /data-release="127"[^]*?Золото чемпионов засияло теплее/i);
+  assert.match(current, /три искорки/i);
+  assert.match(current, /Мех не сжимается, здоровье и имя остаются свободными/i);
+  assert.match(current, /при уменьшении движения искорки неподвижны/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[127], /richer gold and three little glints/i);
+  assert.match(LOCALE_EN.UPDATES[127], /glints stay still in power-saving mode and with reduced motion/i);
   assert.match(LOCALE_EN.UPDATES[126], /Hold My Beer.*name|name.*Hold My Beer/i);
   assert.match(LOCALE_EN.UPDATES[126], /mech alcove.*mech is not squeezed/i);
   assert.match(LOCALE_EN.UPDATES[126], /rules and saves are unchanged/i);
@@ -5653,7 +5655,11 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="126"/);
+  assert.doesNotMatch(archive, /data-release="127"/);
+  assert.match(archive, /data-release="126"[^]*?Соперничать стало ещё приятнее/i);
+  assert.match(archive, /«Подержи моё пиво» сохраняет своё название/i);
+  assert.match(archive, /аркой на нише меха: сам мех не сжимается, здоровье и имя остаются свободными/i);
+  assert.match(archive, /правила и сохранения прежние/i);
   assert.match(archive, /data-release="125"[^]*?Длинные цепочки стали легче для поля/i);
   assert.match(archive, /след пальца, взрывы и падение новых плиток сохранились/i);
   assert.match(archive, /data-release="124"[^]*?Пламя больше не застревает на поле/i);
@@ -6546,8 +6552,23 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
     const file = readFileSync(new URL(`${name}.webp`, framesDir));
     assert.ok(file.length > 10_000, `${name} is painted artwork, not a placeholder`);
     assert.equal(file.subarray(0, 4).toString('ascii'), 'RIFF');
-    assert.equal(file.subarray(8, 16).toString('ascii'), 'WEBPVP8X');
-    assert.ok(file[20] & 0x10, `${name} includes an alpha channel`);
+    assert.equal(file.subarray(8, 12).toString('ascii'), 'WEBP');
+    const chunk = file.subarray(12, 16).toString('ascii');
+    assert.ok(chunk === 'VP8X' || chunk === 'VP8L', `${name} is extended or lossless WebP`);
+    let width, height;
+    if (chunk === 'VP8X') {
+      assert.ok(file[20] & 0x10, `${name} includes an alpha channel`);
+      width = 1 + file.readUIntLE(24, 3);
+      height = 1 + file.readUIntLE(27, 3);
+    } else {
+      // VP8L stores 14-bit width and height, then an alpha-is-used flag.
+      assert.equal(file[20], 0x2f, `${name} has a valid lossless signature`);
+      const header = file.readUInt32LE(21);
+      assert.ok(header & 0x10000000, `${name} lossless image includes alpha`);
+      width = 1 + (header & 0x3fff);
+      height = 1 + ((header >>> 14) & 0x3fff);
+    }
+    assert.deepEqual([width, height], [420, 479], `${name} retains the alcove artwork dimensions`);
     const digest = createHash('sha256').update(file).digest('hex');
     archHashes.add(digest);
     const ota = manifest.files.find(entry => entry.path === `miniapp_preview/assets/frames/${name}.webp`);
@@ -6575,6 +6596,24 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
   assert.match(css, /\.advent-reward-banner\s*\{[^}]*flex:\s*0 0 auto;/, 'reward banner stays unshrunk inside advent flex card');
   const skillsSrc = readFileSync(new URL('./src/skills_flow.js', import.meta.url), 'utf8');
   assert.match(skillsSrc, /closeAdventModal\(\)/, 'newGame closes Advent state cleanly via closeAdventModal()');
+});
+
+test('weekly gold challenge glints stay decorative, lightweight and motion-aware', () => {
+  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const glints = html.match(/<span class="hud-challenge-sparkles" aria-hidden="true">([\s\S]*?)<\/span>/)?.[1] || '';
+  assert.equal((glints.match(/<i><\/i>/g) || []).length, 3, 'exactly three decorative glints');
+  assert.match(css, /\.hud-challenge-sparkles \{[^}]*display: none;[^}]*position: absolute;[^}]*inset: 0;[^}]*pointer-events: none;/);
+  assert.match(css, /html\[data-beer-frame="beer_gold"\] \.hud-challenge-sparkles \{ display: block; \}/,
+    'only the enabled gold award reveals the layer');
+  assert.doesNotMatch(css, /html\[data-beer-frame="beer_(?:silver|bronze)"\] \.hud-challenge-sparkles/);
+  assert.match(css, /\.hud-challenge-sparkles > i \{[^}]*pointer-events: none;[^}]*animation: challenge-gold-twinkle/);
+  const frames = css.match(/@keyframes challenge-gold-twinkle \{([\s\S]*?)\n\}/)?.[1] || '';
+  const properties = [...new Set([...frames.matchAll(/([a-z-]+)\s*:/g)].map(match => match[1]))].sort();
+  assert.deepEqual(properties, ['opacity', 'transform'], 'twinkling never animates layout, filters or backgrounds');
+  assert.match(css, /html\[data-raid-perf="lite"\] \.hud-challenge-sparkles > i \{ animation: none; \}/);
+  assert.match(css, /html\[data-raid-idle="1"\] \.hud-challenge-sparkles > i \{ animation-play-state: paused; \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.hud-challenge-sparkles > i \{ animation: none; \}/);
 });
 
 test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-filter, localized in EN', async () => {

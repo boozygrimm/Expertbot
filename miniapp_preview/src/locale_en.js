@@ -803,6 +803,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    127: "<b>Champion gold shines warmer!</b> The first-place reward arch has richer gold and three little glints on its edges. The mech is not squeezed, and health and name stay clear. The glints stay still in power-saving mode and with reduced motion; silver, bronze and challenge rules are unchanged.",
     126: "<b>Friendly rivalry has a fresh look!</b> The name ‘Hold My Beer’ stays, while icons and banter put the focus on pilots and their records. The weekly Top-3 reward is now an arch on the mech alcove: the mech is not squeezed, and health and name stay clear. Gold, silver and bronze can be worn alongside arena and battle-panel frames or switched off; rules and saves are unchanged.",
     125: "<b>Long chains are lighter on the board!</b> The game avoids repeatedly remeasuring selected tiles while you draw a chain and set it off. The finger trail, bursts and falling tiles stay, and combat rules haven't changed.",
     124: "<b>Flames no longer stick to the board!</b> Fire now follows its burning tile and disappears after its tick; defeating Flaming does not erase burns that were already applied. We also stopped leftover flame layers and sound effects from piling up, so long battles do not burden your device unnecessarily.",

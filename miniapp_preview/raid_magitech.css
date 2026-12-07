@@ -9556,6 +9556,43 @@ html[data-beer-frame="beer_gold"] .hud-mech-alcove::after { content: 'I'; }
 html[data-beer-frame="beer_silver"] .hud-mech-alcove::after { content: 'II'; }
 html[data-beer-frame="beer_bronze"] .hud-mech-alcove::after { content: 'III'; }
 
+/* Three small, independent glints stay on the gold arch, never the portrait or
+   health/name. Only opacity and transform animate; lite/reduced-motion keep
+   the glints still, and idle pauses them just like the rest of the HUD. */
+.hud-challenge-sparkles {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+html[data-beer-frame="beer_gold"] .hud-challenge-sparkles { display: block; }
+.hud-challenge-sparkles > i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  pointer-events: none;
+  opacity: .7;
+  background:
+    linear-gradient(90deg, transparent, #fffbea, transparent) center / 100% 1.5px no-repeat,
+    linear-gradient(0deg, transparent, #fffbea, transparent) center / 1.5px 100% no-repeat,
+    radial-gradient(circle, #fffef1 0%, #fff0ae 22%, rgba(255, 207, 77, .36) 42%, transparent 70%);
+  animation: challenge-gold-twinkle 5.4s ease-in-out infinite;
+}
+.hud-challenge-sparkles > i:nth-child(1) { left: 17%; top: 10%; animation-delay: -1.1s; }
+.hud-challenge-sparkles > i:nth-child(2) { left: 5%; top: 62%; animation-delay: -3.0s; }
+.hud-challenge-sparkles > i:nth-child(3) { left: 95%; top: 57%; animation-delay: -4.7s; }
+@keyframes challenge-gold-twinkle {
+  0%, 30%, 100% { opacity: .4; transform: scale(.65); }
+  12%, 17% { opacity: 1; transform: scale(1); }
+}
+html[data-raid-perf="lite"] .hud-challenge-sparkles > i { animation: none; }
+html[data-raid-idle="1"] .hud-challenge-sparkles > i { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .hud-challenge-sparkles > i { animation: none; }
+}
+
 /* #99: Seasonal hangar tree installation, 7-day event & fortune cookies */
 .cell.type-ornament {
   color: #ffe8a3;
