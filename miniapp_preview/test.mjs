@@ -5627,11 +5627,14 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="132"[^]*?Цифры врагов стали ещё меньше/i);
-  assert.match(current, /убрали подложку под атакой, бронёй и здоровьем на поле/i);
+  assert.match(current, /data-release="133"[^]*?Полю стало легче после цепочки/i);
+  assert.match(current, /лишнюю работу между взрывом и падением плиток/i);
+  assert.match(current, /вспышки, движение и правила боя остались прежними/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[133], /extra work between the bursts and falling tiles/i);
+  assert.match(LOCALE_EN.UPDATES[133], /flashes, movement and combat rules stay the same/i);
   assert.match(LOCALE_EN.UPDATES[132], /enemy numbers are even smaller.*background.*gone/i);
   assert.match(LOCALE_EN.UPDATES[131], /enemy numbers are smaller/i);
   assert.match(LOCALE_EN.UPDATES[130], /rolled back the last change to enemy numbers, level-up icons and related touch handling/i);
@@ -5660,7 +5663,9 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="132"/);
+  assert.doesNotMatch(archive, /data-release="133"/);
+  assert.match(archive, /data-release="132"[^]*?Цифры врагов стали ещё меньше/i);
+  assert.match(archive, /data-release="132"[^]*?убрали подложку под атакой, бронёй и здоровьем на поле/i);
   assert.match(archive, /data-release="131"[^]*?Цифры врагов стали меньше/i);
   assert.match(archive, /data-release="130"[^]*?Вернули прежний вид характеристик/i);
   assert.match(archive, /data-release="129"[^]*?Враги больше не прячутся за цифрами[^]*?эти изменения отменены в выпуске #130/i);

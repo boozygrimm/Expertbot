@@ -778,8 +778,15 @@ function tickRafOrbs(now) {
     if (!entry.node.isConnected) { entry.finish(); continue; }
     if (entry.t0 === 0) entry.t0 = now;
     const elapsed = now - entry.t0 - entry.delay;
+    // The initial frame was applied synchronously. Avoid writing it again on
+    // every delayed frame, but restore it if an overlapping animation changed
+    // one of its properties in the meantime (the old fill behavior).
     if (elapsed < 0) {
-      applyRafFrame(entry.node, entry.kf[0], entry.kf[0], 0);
+      const style = entry.node.style;
+      if ((entry.startTransform !== null && style.transform !== entry.startTransform)
+        || (entry.startOpacity !== null && style.opacity !== entry.startOpacity)) {
+        applyRafFrame(entry.node, entry.kf[0], entry.kf[0], 0);
+      }
       continue;
     }
     if (elapsed >= entry.dur) {
@@ -808,8 +815,11 @@ function animateOrbRaf(node, frames, options, cleanup) {
   const maxMs = delayMs + durMs;
   // Apply the starting frame synchronously so the tile never flashes at its destination.
   applyRafFrame(node, kf[0], kf[0], 0);
+  const first = kf[0];
   const entry = {
     node, kf, delay: delayMs, dur: durMs,
+    startTransform: first.hasTx || first.hasSc || first.hasRot ? node.style.transform : null,
+    startOpacity: first.hasOp ? node.style.opacity : null,
     ease: resolveOrbEasing(options?.easing),
     t0: 0, done: false, finish: null,
   };
@@ -2126,19 +2136,21 @@ export function renderCell(cell, idx, view) {
   const key = `${cell.type}:${!!cell.acid}:${!!cell.mana}:${!!cell.explosive}:${!!cell.magicSword}:${isSkull ? s.uid : ''}:${cell.ornamentId || ''}:${cell.festiveGear?.kind || ''}:${cell.festiveGear?.classId || ''}`;
   if (view.key !== key) {
     const weapon = ['sword', 'arrow'].includes(cell.type);
+    // Parse each new orb and its resource art together, instead of reparsing an
+    // empty core for every tile in a refill. Enemy portraits retain their UID.
+    const symbol = isSkull ? '' : tileSymbol(cell, idx);
     orb.innerHTML = (weapon
       ? '<span class="orb-material orb-fog" aria-hidden="true"><i class="orb-fog-wisp"></i><i class="orb-fog-wisp orb-fog-back"></i></span>'
-      : '<span class="orb-material" aria-hidden="true"></span>') + '<span class="orb-core"></span>'
+      : '<span class="orb-material" aria-hidden="true"></span>') + '<span class="orb-core">' + symbol + '</span>'
       + (isSkull ? '<div class="skull-badge"></div><span class="orb-countdown"></span>' : cell.magicSword ? '<span class="orb-charge">5</span>' : '')
       + '<span class="orb-ice">' + ORB_ICE + '</span><span class="orb-fire" aria-hidden="true">' + ORB_FIRE + '</span><span class="orb-crack" aria-hidden="true"></span>';
     view.key = key;
-    const core = orb.querySelector('.orb-core');
     if (isSkull) {
       let img = SKULL_IMAGES.get(s.uid);
       if (!img) { img = document.createElement('img'); SKULL_IMAGES.set(s.uid, img); }
       img.className = 'skull-art'; img.alt = ''; img.draggable = false; img.decoding = 'async';
-      core.appendChild(img);
-    } else core.innerHTML = tileSymbol(cell, idx);
+      orb.querySelector('.orb-core').appendChild(img);
+    }
   }
   if (cell.type === 'sword') orb.querySelectorAll('.weapon-texture,.weapon-glint').forEach(syncRaidWeaponTexture);
   if (cell.type === 'arrow') orb.querySelectorAll('.weapon-texture,.weapon-glint').forEach(syncRaidArrowTexture);
@@ -2171,22 +2183,32 @@ export function renderCell(cell, idx, view) {
       + (ELEMENTAL_COMBAT ? ' · ' + combatElementLabel(s) + (boss ? tx(' (среднее двух стихий)', 'tileBossAvg') : '') : ' · ' + RAID_REGIONS[RUN_REGION || RAID_REGION].title);
     if (s.type === 7) label += tx(' · Опасность для героя — обычная атака Огненного (×2), она входит в общий залп. Каждый ход он также поджигает до 8 занятых соседних клеток: после залпа горящие соседи-враги получают урон, равный его атаке, но сам поджог герою не вредит. Убей Огненного, чтобы прекратить будущие поджоги.', 'tileFlamingNote');
   } else {
-    const wep = S.equipment.find(item => item.slot === 'weapon');
-    label = phylactery ? tx('Филактерий Лича: включи в цепочку из 3+ монет в следующем ходу, иначе Лич воскреснет', 'tilePhylacteryAria')
-      : {
-          sword: tx('Оружие: {name}', 'tileWeaponPrefix', { name: localizedItemName(wep) }),
-          arrow: tx('Стрела', 'tileArrow'),
-          shield: tx('Щит', 'tileShield'),
-          potion: cell.acid ? tx('Кислотное зелье', 'tilePotionAcid') : cell.mana ? tx('Зелье маны', 'tilePotionMana') : tx('Зелье', 'tilePotionHealth'),
-          coin: tx('Монета', 'tileCoin'),
-          chain: tx('Цепь', 'tileChainWild'),
-          trophy: tx('Трофей: рост или открытие меха без хода врагов', 'tileTrophy'),
-          ornament: cell.festiveGear?.kind === 'hat'
+    // Resolve only this tile's label. An eager object of translated values
+    // recalculated every other label (and the weapon name) for all 36 cells.
+    if (phylactery) {
+      label = tx('Филактерий Лича: включи в цепочку из 3+ монет в следующем ходу, иначе Лич воскреснет', 'tilePhylacteryAria');
+    } else {
+      switch (cell.type) {
+        case 'sword': {
+          const wep = S.equipment.find(item => item.slot === 'weapon');
+          label = tx('Оружие: {name}', 'tileWeaponPrefix', { name: localizedItemName(wep) }); break;
+        }
+        case 'arrow': label = tx('Стрела', 'tileArrow'); break;
+        case 'shield': label = tx('Щит', 'tileShield'); break;
+        case 'potion': label = cell.acid ? tx('Кислотное зелье', 'tilePotionAcid') : cell.mana ? tx('Зелье маны', 'tilePotionMana') : tx('Зелье', 'tilePotionHealth'); break;
+        case 'coin': label = tx('Монета', 'tileCoin'); break;
+        case 'chain': label = tx('Цепь', 'tileChainWild'); break;
+        case 'trophy': label = tx('Трофей: рост или открытие меха без хода врагов', 'tileTrophy'); break;
+        case 'ornament':
+          label = cell.festiveGear?.kind === 'hat'
             ? tx('Шапочка для пилота {pilot}: тапни, чтобы забрать без хода врагов', 'tileFestiveHat', { pilot: getFestivePilotNameFor(cell.festiveGear.classId) })
             : cell.festiveGear?.kind === 'garland'
               ? tx('Гирлянда для меха «{mech}»: тапни, чтобы забрать без хода врагов', 'tileFestiveGarland', { mech: CLASS_BY_ID[cell.festiveGear.classId]?.name || cell.festiveGear.classId })
-              : tx('Ёлочная игрушка: тапни, чтобы забрать без хода врагов', 'tileOrnament'),
-        }[cell.type] || '';
+              : tx('Ёлочная игрушка: тапни, чтобы забрать без хода врагов', 'tileOrnament');
+          break;
+        default: label = '';
+      }
+    }
     if (ELEMENTAL_COMBAT && ['sword', 'arrow'].includes(cell.type)) label += ' · ' + RAID_REGIONS[element].element + tx(' (×1,25 / ×1 / ×0,75 по цели)', 'tileElementMult');
     if (cell.magicSword) label += tx(', сила 5 мечей', 'tileMagicSword');
     if (cell.explosive) label += tx(', взрывное', 'tileExplosive');
