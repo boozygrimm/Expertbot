@@ -2129,7 +2129,7 @@ export function renderCell(cell, idx, view) {
     orb.innerHTML = (weapon
       ? '<span class="orb-material orb-fog" aria-hidden="true"><i class="orb-fog-wisp"></i><i class="orb-fog-wisp orb-fog-back"></i></span>'
       : '<span class="orb-material" aria-hidden="true"></span>') + '<span class="orb-core"></span>'
-      + (isSkull ? '<div class="skull-badge"></div><span class="orb-countdown"></span>' : cell.magicSword ? '<span class="orb-charge">5</span>' : '')
+      + (isSkull ? '<div class="skull-badge" aria-hidden="true"><span class="skull-stat-line"></span><span class="skull-stat-line" hidden></span><span class="skull-stat-line" hidden></span></div><span class="orb-countdown" aria-hidden="true"></span>' : cell.magicSword ? '<span class="orb-charge">5</span>' : '')
       + '<span class="orb-ice">' + ORB_ICE + '</span><span class="orb-fire" aria-hidden="true">' + ORB_FIRE + '</span><span class="orb-crack" aria-hidden="true"></span>';
     view.key = key;
     const core = orb.querySelector('.orb-core');
@@ -2148,20 +2148,40 @@ export function renderCell(cell, idx, view) {
     const img = orb.querySelector('img'), portrait = raidPortraitKey(s);
     if (img.dataset.portrait !== portrait) { img.decoding = 'async'; img.src = raidPortrait(s); img.dataset.portrait = portrait; }
     const badge = orb.querySelector('.skull-badge');
+    const values = [s.atk, s.def, s.hp].map(String), text = values.join('·');
+    if (badge.textContent !== text) {
+      // Keep every digit and its attack · armor · HP order. Long combinations
+      // wrap at separators; extreme values get one line each in the same rail.
+      // Never measure individual cells: that would force 36 layouts per update.
+      let lines = [text];
+      if (text.length > 9) {
+        const afterArmor = [values[0] + '·' + values[1] + '·', values[2]];
+        const afterAttack = [values[0] + '·', values[1] + '·' + values[2]];
+        const width = pair => Math.max(...pair.map(line => line.length));
+        lines = width(afterArmor) <= width(afterAttack) ? afterArmor : afterAttack;
+        if (width(lines) > 12) lines = [values[0] + '·', values[1] + '·', values[2]];
+      }
+      const lineNodes = badge.querySelectorAll('.skull-stat-line');
+      lineNodes.forEach((node, index) => {
+        node.textContent = lines[index] || '';
+        node.hidden = index >= lines.length;
+      });
+      orb.dataset.statsLines = String(lines.length);
+      const longest = Math.max(...lines.map(line => line.length));
+      const maxScale = lines.length === 3 ? .6 : 1; // Three baselines fit the two-line rail.
+      badge.style.setProperty('--badge-scale', Math.min(maxScale, 7 / longest).toFixed(4));
+    }
     const badgeClass = 'skull-badge' + (boss ? ' boss' : special ? ' special' : '');
     if (badge.className !== badgeClass) badge.className = badgeClass;
-    const text = `${s.atk}·${s.def}·${s.hp}`;
-    if (badge.textContent !== text) {
-      badge.textContent = text;
-      const badgePct = Math.min(19, 160 / text.length);
-      badge.style.setProperty('--badge-scale', (badgePct / 19).toFixed(3));
-      badge.style.setProperty('--badge-font', badgePct + 'cqw');
-    }
     const countdown = orb.querySelector('.orb-countdown');
     const cdText = s.countdown > 0 ? String(s.countdown) : '';
-    if (countdown.textContent !== cdText) countdown.textContent = cdText;
+    if (countdown.textContent !== cdText) {
+      countdown.textContent = cdText;
+      countdown.style.setProperty('--timer-scale', Math.min(1, 1.7 / (cdText.length || 1)).toFixed(4));
+    }
     const cdHidden = !(s.countdown > 0);
     if (countdown.hidden !== cdHidden) countdown.hidden = cdHidden;
+    if (orb.dataset.hasTimer !== (cdHidden ? '0' : '1')) orb.dataset.hasTimer = cdHidden ? '0' : '1';
     const cripple = clsRace() === 'Werewolf' && isCrippleTarget(s);
     cellEl.classList.toggle('cripple-target', cripple);
     const kind = boss ? tx('Титан', 'enemyTitan') : special ? ENEMY_FEATS[s.type]?.name || tx('Особый враг', 'enemySpecial') : tx('Враг', 'enemyRegular');

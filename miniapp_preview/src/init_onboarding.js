@@ -459,11 +459,16 @@ export function closeUpdateNotice() {
   syncTelegramChrome();
   scheduleStoryIntro();
 }
+function isPointerClick(event) {
+  // Some Chromium touch compatibility clicks have detail 0, just like a
+  // keyboard click. Pointer type / touch source still identifies those taps.
+  return event.detail > 0 || !!event.pointerType || event.sourceCapabilities?.firesTouchEvents === true;
+}
 export function bindReadOnlyDismiss(button, dismiss, session = () => button) {
   // Touch synthesizes click AFTER pointerup. If pointerup opened a new
   // portrait/late-SDK notice under the finger, that OLD gesture must not
-  // immediately press its new close button. Keyboard/AT click (detail 0)
-  // remains valid; a real pointer close must start on this button/session.
+  // immediately press its new close button. Keyboard/AT activation without a
+  // pointer source remains valid; a pointer must start on this button/session.
   let armed = null;
   button.addEventListener('pointerdown', event => {
     if (event.isPrimary !== false && !(event.button > 0)) armed = session();
@@ -471,7 +476,7 @@ export function bindReadOnlyDismiss(button, dismiss, session = () => button) {
   button.addEventListener('pointercancel', () => { armed = null; });
   button.addEventListener('click', event => {
     const ownGesture = armed !== null && armed === session(); armed = null;
-    if (event.detail > 0 && !ownGesture) return;
+    if (isPointerClick(event) && !ownGesture) return;
     dismiss();
   });
 }
@@ -491,7 +496,7 @@ export function initUpdateNotice() {
     updatesBackdrop.addEventListener('click', event => {
       const own = backdropArmed !== null && backdropArmed === UPDATES_SESSION; backdropArmed = null;
       if (event.target !== updatesBackdrop) return;
-      if (event.detail > 0 && !own) return;
+      if (isPointerClick(event) && !own) return;
       closeUpdateNotice();
     });
   }
@@ -942,14 +947,25 @@ export function init() {
   });
   const combatModal = el('modal');
   const modalXClose = el('modal-x-close');
+  // A portrait opens on pointerup. Its compatibility click may land on the
+  // new backdrop or X, not just the in-card close button. Arm only a pointer
+  // that STARTED on that control during this exact read-only modal session.
+  const combatReadOnlySession = () => isReadOnlyModal(S?.pendingModal) ? qs('#modal-body > .btn') : null;
   if (modalXClose) {
-    modalXClose.addEventListener('click', () => {
-      if (isReadOnlyModal(S?.pendingModal)) closeModal();
-    });
+    bindReadOnlyDismiss(modalXClose, () => {
+      if (combatReadOnlySession()) closeModal();
+    }, combatReadOnlySession);
   }
   if (combatModal) {
+    let backdropArmed = null;
+    combatModal.addEventListener('pointerdown', event => {
+      backdropArmed = event.target === combatModal && event.isPrimary !== false && !(event.button > 0) ? combatReadOnlySession() : null;
+    });
+    combatModal.addEventListener('pointercancel', () => { backdropArmed = null; });
     combatModal.addEventListener('click', event => {
-      if (event.target === combatModal && isReadOnlyModal(S?.pendingModal)) closeModal();
+      const session = combatReadOnlySession(), ownGesture = backdropArmed !== null && backdropArmed === session;
+      backdropArmed = null;
+      if (event.target === combatModal && session && (!isPointerClick(event) || ownGesture)) closeModal();
     });
     combatModal.addEventListener('keydown', event => {
       if (event.key === 'Escape' && isReadOnlyModal(S?.pendingModal)) {

@@ -448,6 +448,63 @@ test('built raid saves: reload preserves the exact level draft, remaining reward
   } finally { b.dom.window.close(); }
 });
 
+test('built raid level stat medallions cover all eight attributes, survive restore and language, and apply only confirmed picks', async () => {
+  const b = await openRaid();
+  try {
+    const { raid: r, dom } = b, doc = dom.window.document;
+    r.newGame(2718); // Seed zero's native RNG repeats the same two attributes.
+    const groups = [
+      ['strength', 'dexterity'], ['vitality', 'health'],
+      ['charisma', 'damage'], ['luck', 'defense'],
+    ];
+    const byId = {};
+    for (let i = 0; i < 512 && Object.keys(byId).length < 8; i++) {
+      for (const option of r.chooseLevelOptions()) if (typeof option.effects === 'function') byId[option.id] = option;
+    }
+    assert.deepEqual(Object.keys(byId).sort(), groups.flat().sort());
+    r.state.hero.xp = 100; r.checkLevelUp();
+    const skills = r.state.menuCandidates.filter(option => typeof option.effects !== 'function').slice(0, 2);
+    assert.equal(skills.length, 2);
+    const artwork = new Set();
+    for (const ids of groups) {
+      const state = r.state;
+      state.menuCandidates = [...skills, ...ids.map(id => byId[id])]; state.levelDraft = [];
+      const before = JSON.stringify([state.hero, state.skills, state.rngSeeds]);
+      assert.equal(r.saveRun(), true); assert.equal(r.resumeSavedRun(), true);
+      assert.equal(JSON.stringify([r.state.hero, r.state.skills, r.state.rngSeeds]), before, 'restoring an offer does not apply or reroll it');
+      const cards = [...doc.querySelectorAll('.lv-card.lv-stat')];
+      assert.deepEqual(cards.map(card => card.dataset.statId), ids);
+      const renderedIds = [...doc.querySelectorAll('.lv-card svg [id]')].map(node => node.id);
+      assert.equal(new Set(renderedIds).size, renderedIds.length, 'skill and stat SVG gradients never collide');
+      cards.forEach((card, i) => {
+        const svg = card.querySelector('svg.stat-glyph');
+        assert.equal(svg?.dataset.statArt, ids[i]); assert.equal(svg.getAttribute('aria-hidden'), 'true');
+        assert.equal(svg.getAttribute('viewBox'), '0 0 112 84');
+        assert.equal(card.querySelector('.lv-chip'), null, 'the old text chip is gone, not the stat name or effects');
+        assert.match(card.querySelector('.lv-name').textContent, new RegExp(byId[ids[i]].name));
+        assert.ok(card.querySelector('.lv-effs').textContent.includes('>>'));
+        artwork.add(svg.outerHTML.replace(/rs\d+_/g, 'rsX_').replace(/data-stat-art="[^"]+"/, 'data-stat-art="x"'));
+      });
+    }
+    assert.equal(artwork.size, 8, 'each attribute has distinct artwork');
+    let cards = [...doc.querySelectorAll('.lv-card.lv-stat')];
+    const before = JSON.stringify([r.state.hero, r.state.skills, r.state.rngSeeds]);
+    const luck = r.state.hero.stats.luck, defense = r.state.hero.stats.defense;
+    cards[0].click(); cards[1].click();
+    assert.equal(JSON.stringify([r.state.hero, r.state.skills, r.state.rngSeeds]), before, 'picks remain a draft');
+    r.setLanguage('en');
+    cards = [...doc.querySelectorAll('.lv-card.lv-stat')];
+    assert.deepEqual(cards.map(card => card.dataset.statId), ['luck', 'defense']);
+    assert.match(cards[0].textContent, /Luck/); assert.match(cards[1].textContent, /Defense/);
+    assert.ok(cards.every(card => card.getAttribute('aria-pressed') === 'true'));
+    assert.ok(cards.every(card => card.querySelector('svg.stat-glyph')));
+    assert.equal(JSON.stringify([r.state.hero, r.state.skills, r.state.rngSeeds]), before);
+    doc.querySelector('.lv-confirm').click();
+    assert.equal(r.state.hero.stats.luck, luck + 1); assert.equal(r.state.hero.stats.defense, defense + 1);
+    assert.equal(r.state.pendingModal, null); assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('built raid saves: replacement requires confirmation, Escape cancels, and keyboard focus stays inside the dialog', async () => {
   let b = await openRaid();
   try {
@@ -2101,6 +2158,119 @@ test('magitech orbs: every category is a circular animated glass orb; enemies sh
   } finally { b.dom.window.close(); }
 });
 
+test('magitech enemy stat rails keep exact values, adapt in place, and leave the Lich phylactery alone', async () => {
+  const b = await orbFixture();
+  try {
+    const r = b.raid, d = b.dom.window.document;
+    const ordinary = Object.assign(r.makeSkull(false), { atk: 0, def: 2, hp: 9, maxHp: 9 });
+    const special = Object.assign(r.makeSkull(false, true, 3), { atk: 123, def: 456, hp: 789, maxHp: 789, countdown: 5 });
+    const boss = Object.assign(r.makeSkull(true), { atk: 1e12, def: 1e12, hp: 1e12, maxHp: 1e12, countdown: 12 });
+    const phylactery = Object.assign(r.makeSkull(false, true, 32), { phylactery: true });
+    showOrbFixture(b, i => i < 4 ? { type: 'skull', skull: [ordinary, special, boss, phylactery][i] } : { type: 'sword' });
+    for (const [i, value, lineCount] of [[0, '0·2·9', 1], [1, '123·456·789', 2], [2, '1000000000000·1000000000000·1000000000000', 3]]) {
+      const orb = orbAt(b, i), badge = orb.querySelector('.skull-badge');
+      assert.equal(badge.textContent, value); assert.equal(badge.getAttribute('aria-hidden'), 'true');
+      const lines = [...badge.querySelectorAll('.skull-stat-line')].filter(line => !line.hidden);
+      assert.equal(lines.length, lineCount); assert.equal(lines.map(line => line.textContent).join(''), value);
+      assert.equal(orb.dataset.statsLines, String(lineCount));
+      assert.ok(Number(badge.style.getPropertyValue('--badge-scale')) > 0);
+      assert.match(d.querySelector(`.cell[data-idx="${i}"]`).getAttribute('aria-label'), /атака .*защита .*HP/);
+    }
+    assert.equal(orbAt(b, 1).querySelector('.orb-countdown').textContent, '5');
+    assert.equal(orbAt(b, 1).dataset.hasTimer, '1');
+    assert.equal(orbAt(b, 2).querySelector('.orb-countdown').textContent, '12');
+    assert.ok(Number(orbAt(b, 2).querySelector('.orb-countdown').style.getPropertyValue('--timer-scale')) < 1);
+    assert.equal(orbAt(b, 3).querySelector('.skull-badge'), null);
+    assert.ok(orbAt(b, 3).querySelector('.phylactery-art'));
+
+    const orb = orbAt(b, 1), image = orb.querySelector('img'), badge = orb.querySelector('.skull-badge');
+    Object.assign(r.state.board[1].skull, { atk: 1, def: 0, hp: 7, countdown: 0 });
+    const gameplay = orbGameplay(b); r.renderBoard();
+    assert.equal(orbGameplay(b), gameplay, 'rendering changing stats does not change gameplay');
+    assert.equal(orbAt(b, 1), orb); assert.equal(orb.querySelector('img'), image); assert.equal(orb.querySelector('.skull-badge'), badge);
+    assert.equal(badge.textContent, '1·0·7'); assert.equal(orb.dataset.statsLines, '1');
+    assert.equal(orb.querySelectorAll('.skull-stat-line:not([hidden])').length, 1);
+    assert.equal(orb.querySelector('.orb-countdown').hidden, true); assert.equal(orb.dataset.hasTimer, '0');
+    r.setLanguage('en');
+    assert.equal(badge.textContent, '1·0·7');
+    assert.match(d.querySelector('.cell[data-idx="1"]').getAttribute('aria-label'), /atk 1, def 0, HP 7/);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech enemy stat rails: tap any enemy for exact large numbers without a turn; dragging remains a chain', async () => {
+  const b = await orbFixture();
+  try {
+    const r = b.raid, w = b.dom.window, d = w.document;
+    const ordinary = Object.assign(r.makeSkull(false), { atk: 1e12, def: 987654321, hp: 123456789, maxHp: 123456789 });
+    const special = Object.assign(r.makeSkull(false, true, 3), { atk: 5, def: 4, hp: 50, maxHp: 50, countdown: 5 });
+    const boss = r.makeSkull(true);
+    showOrbFixture(b, i => i < 3 ? { type: 'skull', skull: [ordinary, special, boss][i] } : { type: 'sword' });
+    w.__orbTest.finish();
+    const cell = index => d.querySelector(`.cell[data-idx="${index}"]`);
+    const gameplay = () => JSON.stringify([r.state.turn, r.state.hero, r.state.board, r.state.rngSeeds, r.state.chainCount]);
+    const before = gameplay();
+    const tap = index => {
+      raidPointer(w, cell(index), 'pointerdown', 1, { clientX: 30, clientY: 30 });
+      raidPointer(w, w, 'pointerup', 1, { clientX: 30, clientY: 30 });
+      assert.equal(r.state.pendingModal, 'skull');
+    };
+    const close = () => { d.querySelector('#modal-body > .btn').click(); assert.equal(r.state.pendingModal, null); };
+    tap(0);
+    assert.match(d.querySelector('#modal-title').textContent, /ОБЫЧНЫЙ ВРАГ/);
+    assert.match(d.querySelector('.skull-feat-stats').textContent, /1000000000000.*987654321.*123456789/);
+    assert.match(d.querySelector('.skull-feat-list').textContent, /без особых способностей/);
+    close(); assert.equal(gameplay(), before);
+    tap(1); assert.match(d.querySelector('#modal-title').textContent, /ОСОБЫЙ/);
+    assert.match(d.querySelector('.skull-feat-stats').textContent, /Таймер 5/); close();
+    tap(2); assert.match(d.querySelector('#modal-title').textContent, /ТИТАН/); close();
+    assert.equal(gameplay(), before);
+    r.setLanguage('en'); tap(0);
+    assert.match(d.querySelector('#modal-title').textContent, /REGULAR ENEMY/);
+    assert.match(d.querySelector('.skull-feat-stats').textContent, /Attack 1000000000000.*Armor 987654321.*HP 123456789/);
+    assert.match(d.querySelector('.skull-feat-list').textContent, /without special abilities/);
+    close(); tap(1); assert.match(d.querySelector('.skull-feat-stats').textContent, /Timer 5/);
+    close(); assert.equal(gameplay(), before);
+    // A failed drag from an ordinary enemy is not mistaken for a tap.
+    d.elementFromPoint = () => cell(0);
+    raidPointer(w, cell(0), 'pointerdown', 4, { clientX: 30, clientY: 30 });
+    raidPointer(w, w, 'pointermove', 4, { clientX: 45, clientY: 30 });
+    raidPointer(w, w, 'pointerup', 4, { clientX: 45, clientY: 30 });
+    assert.equal(r.state.pendingModal, null); assert.deepEqual(Array.from(r.state.selected), []); assert.equal(gameplay(), before);
+    // A real multi-cell drag still builds the combat chain.
+    raidPointer(w, cell(0), 'pointerdown', 5, { clientX: 30, clientY: 30 });
+    d.elementFromPoint = () => cell(1); raidPointer(w, w, 'pointermove', 5, { clientX: 90, clientY: 30 });
+    d.elementFromPoint = () => cell(2); raidPointer(w, w, 'pointermove', 5, { clientX: 150, clientY: 30 });
+    assert.deepEqual(Array.from(r.state.selected), [0, 1, 2]);
+    raidPointer(w, w, 'pointercancel', 5);
+    assert.equal(r.state.pendingModal, null); assert.equal(gameplay(), before);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech enemy stat rails travel with the same orb during a fall and never duplicate the reward', async () => {
+  const b = await orbFixture();
+  try {
+    const r = b.raid, w = b.dom.window;
+    const skull = Object.assign(r.makeSkull(false, true, 3), { atk: 123, def: 456, hp: 789, maxHp: 789, countdown: 5 });
+    showOrbFixture(b, i => i === 0 ? { type: 'skull', skull } : { type: [24, 30, 31].includes(i) ? 'coin' : 'sword' });
+    const orb = orbAt(b, 0), badge = orb.querySelector('.skull-badge'), image = orb.querySelector('.skull-art');
+    [24, 30, 31].forEach(i => r.tryExtendChain(i)); r.resolveChain();
+    await until(() => r.state.hero.gold === 6);
+    assert.equal(orbAt(b, 12), orb, 'enemy falls by two cells without replacing its animation node');
+    assert.equal(orb.querySelector('.skull-badge'), badge); assert.equal(orb.querySelector('.skull-art'), image);
+    assert.equal(badge.textContent, '123·456·789'); assert.equal(orb.querySelector('.orb-countdown').textContent, '5');
+    assert.equal(orb.dataset.motion, 'fall');
+    const animation = w.__orbTest.created.find(a => a.target === orb);
+    assert.match(animation.frames[0].transform, /^translate3d\(0,/);
+    assert.ok(Math.abs(parseFloat(animation.frames[0].transform.split(',')[1]) + 120) < .001);
+    const before = orbGameplay(b); w.__orbTest.finish();
+    assert.equal(orbGameplay(b), before, 'finishing presentation cannot pay again or advance a turn');
+    assert.equal(orbAt(b, 12), orb); assert.equal(orb.querySelector('.skull-badge'), badge);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech orbs: the real chain drops the SAME identical-looking nodes down actual vacancies, refilling only from above', async () => {
   const b = await orbFixture();
   try {
@@ -3186,7 +3356,7 @@ test('magitech update notice: minor releases group without crossing read markers
         const positions = [...list.children].map(node => Number(node.dataset.release) || Math.max(...[...node.querySelectorAll('li[data-release]')].map(child => Number(child.dataset.release))));
         assert.deepEqual(positions, [...positions].sort((a, z) => z - a), 'each group occupies its newest release position');
       }
-      for (const id of [23, 33, 47, 54, 84, 89, 91, 96, 99, 100, 101, 108, 115, 120, 123, 124, 125, 126, 127, 128]) {
+      for (const id of [23, 33, 47, 54, 84, 89, 91, 96, 99, 100, 101, 108, 115, 120, 123, 124, 125, 126, 127, 128, 129]) {
         const note = doc.querySelector(`#updates-modal li[data-release="${id}"]`);
         assert.ok(note && !note.closest('.updates-group'), `important release ${id} stays separate`);
       }
@@ -3601,6 +3771,11 @@ test('magitech update notice: a compatibility click from the opening gesture can
     const doc = b.dom.window.document, close = doc.querySelector('#updates-close');
     const compatibilityClick = () => close.dispatchEvent(new b.dom.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     compatibilityClick(); assert.equal(updateLayer(b).hidden, false);
+    for (const target of [close, updateLayer(b)]) {
+      const zeroTouch = new b.dom.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 });
+      Object.defineProperty(zeroTouch, 'pointerType', { value: 'touch' });
+      target.dispatchEvent(zeroTouch); assert.equal(updateLayer(b).hidden, false, 'zero-detail touch is still a pointer click');
+    }
     assert.equal(b.dom.window.localStorage.getItem(updatesKey), null);
     raidPointer(b.dom.window, close, 'pointerdown'); raidPointer(b.dom.window, close, 'pointercancel');
     compatibilityClick(); assert.equal(updateLayer(b).hidden, false);
@@ -3616,21 +3791,92 @@ test('magitech update notice: a compatibility click from the opening gesture can
   } finally { b.dom.window.close(); }
 });
 
-test('magitech special details: touch compatibility click cannot immediately dismiss a newly opened portrait; an explicit close is still free', async () => {
+test('magitech special details: opening compatibility clicks cannot dismiss the button, X or backdrop; explicit close is still free', async () => {
   const b = await openMagitech();
   try {
-    const doc = b.dom.window.document;
-    b.raid.showSkullModal(b.raid.makeSkull(false, true, 22));
-    const close = doc.querySelector('#modal-body .btn'), state = JSON.stringify(b.raid.state);
-    close.dispatchEvent(new b.dom.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
-    assert.equal(b.raid.state.pendingModal, 'skull'); assert.equal(JSON.stringify(b.raid.state), state);
-    raidPointer(b.dom.window, close, 'pointerdown');
-    close.dispatchEvent(new b.dom.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    const w = b.dom.window, doc = w.document, wrap = doc.querySelector('#modal'), x = doc.querySelector('#modal-x-close');
+    const click = node => node.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    const zeroTouchClick = (node, legacy = false) => {
+      const event = new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 });
+      Object.defineProperty(event, legacy ? 'sourceCapabilities' : 'pointerType', { value: legacy ? { firesTouchEvents: true } : 'touch' });
+      node.dispatchEvent(event);
+    };
+    const open = () => b.raid.showSkullModal(b.raid.makeSkull(false, true, 22));
+    const previousFocus = doc.querySelector('#stats-btn'); previousFocus.focus();
+    open();
+    const close = doc.querySelector('#modal-body > .btn'), state = JSON.stringify(b.raid.state);
+    assert.equal(x.hidden, false, 'the read-only portrait always exposes its X');
+    assert.equal(doc.activeElement, close, 'focus moves into the portrait so keyboard Escape works');
+    for (const target of [close, x, wrap]) {
+      click(target); zeroTouchClick(target); zeroTouchClick(target, true);
+      assert.equal(b.raid.state.pendingModal, 'skull'); assert.equal(JSON.stringify(b.raid.state), state);
+    }
+    raidPointer(w, wrap, 'pointerdown'); raidPointer(w, wrap, 'pointercancel'); click(wrap);
+    assert.equal(b.raid.state.pendingModal, 'skull', 'a cancelled backdrop gesture cannot close');
+    raidPointer(w, close, 'pointerdown'); zeroTouchClick(close);
     assert.equal(b.raid.state.pendingModal, null); assert.equal(b.raid.state.turn, 0);
+    assert.equal(doc.activeElement, previousFocus, 'the former focus is restored on close');
+    open(); raidPointer(w, wrap, 'pointerdown');
+    doc.querySelector('#modal-body > .btn').click(); open();
+    click(wrap); assert.equal(b.raid.state.pendingModal, 'skull', 'a stale gesture cannot close a new portrait session');
+    raidPointer(w, wrap, 'pointerdown'); zeroTouchClick(wrap, true);
+    assert.equal(b.raid.state.pendingModal, null, 'a new backdrop gesture dismisses normally');
+    open(); raidPointer(w, x, 'pointerdown'); zeroTouchClick(x);
+    assert.equal(b.raid.state.pendingModal, null, 'an explicit X gesture still works');
+    open(); doc.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(b.raid.state.pendingModal, null, 'Escape works from the focused control');
+    assert.equal(b.raid.state.turn, 0); assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech read-only dismiss guards: stats and trophy accept their own pointer and keyboard; level remains mandatory', async () => {
+  const b = await openMagitech();
+  try {
+    const w = b.dom.window, doc = w.document, r = b.raid, wrap = doc.querySelector('#modal'), x = doc.querySelector('#modal-x-close');
+    const click = node => node.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    const gameplay = () => JSON.stringify([r.state.turn, r.state.hero, r.state.board, r.state.rngSeeds]);
+    const before = gameplay();
+    for (const [selector, kind] of [['#stats-btn', 'stats'], ['#hud-trophy', 'trophy-info']]) {
+      const open = () => { doc.querySelector(selector).click(); assert.equal(r.state.pendingModal, kind); };
+      open(); assert.equal(x.hidden, false);
+      click(x); click(wrap); assert.equal(r.state.pendingModal, kind, 'the opening compatibility click cannot dismiss');
+      raidPointer(w, x, 'pointerdown', 2, { isPrimary: false }); click(x);
+      assert.equal(r.state.pendingModal, kind, 'a secondary pointer cannot arm X');
+      raidPointer(w, x, 'pointerdown'); raidPointer(w, x, 'pointercancel'); click(x);
+      assert.equal(r.state.pendingModal, kind, 'a cancelled X gesture cannot close');
+      raidPointer(w, x, 'pointerdown'); click(x); assert.equal(r.state.pendingModal, null);
+      open(); raidPointer(w, wrap, 'pointerdown'); click(wrap); assert.equal(r.state.pendingModal, null);
+      open(); x.click(); assert.equal(r.state.pendingModal, null, 'keyboard/AT click still dismisses');
+      assert.equal(gameplay(), before);
+    }
+    r.state.hero.xp = 100; r.checkLevelUp();
+    assert.equal(r.state.pendingModal, 'level'); assert.equal(x.hidden, true);
+    const draft = JSON.stringify([r.state.hero, r.state.menuCandidates.map(option => option.id), r.state.levelDraft]);
+    raidPointer(w, wrap, 'pointerdown'); click(wrap); x.click();
+    wrap.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.equal(r.state.pendingModal, 'level', 'reward choice cannot be dismissed by X, backdrop or Escape');
+    assert.equal(JSON.stringify([r.state.hero, r.state.menuCandidates.map(option => option.id), r.state.levelDraft]), draft);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
 
+test('magitech enemy details: Telegram Back follows the read-only portrait without changing the turn', async () => {
+  const stub = raidTelegramStub();
+  const b = await openMagitech({ url: telegramRaidUrl, setup(w) { w.Telegram = { WebApp: stub.tg }; } });
+  try {
+    const doc = b.dom.window.document, r = b.raid;
+    stub.calls.length = 0;
+    r.showSkullModal(r.makeSkull(false));
+    assert.ok(stub.calls.includes('back:show'));
+    stub.back();
+    assert.equal(r.state.pendingModal, null); assert.equal(r.state.turn, 0);
+    assert.equal(stub.calls.at(-1), 'back:hide');
+    r.showSkullModal(r.makeSkull(false));
+    doc.querySelector('#modal-body > .btn').click();
+    assert.equal(stub.calls.at(-1), 'back:hide', 'button close also updates Telegram Back');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
 
 for (const region of ['fire', 'air', 'earth', 'water']) test(`magitech complete catalogue: ${region} Lich keeps its own art in details, phylactery, Continue and revival`, async () => {
   for (const version of [1]) {
@@ -3992,7 +4238,7 @@ for (const shells of [true, false]) for (const animations of [true, false]) test
     });
     for (const key of ['shells', 'animations']) assert.equal(d.querySelector(`#picker-visual-panel [data-raid-visual="${key}"]`).checked, key === 'shells' ? shells : animations);
     assert.equal(d.querySelectorAll('.cell.selected').length, 3); assert.ok(d.querySelector('#chain-line').children.length);
-    assert.equal(b.dom.window.getComputedStyle(orbs[8].querySelector('.skull-badge')).display, 'block');
+    assert.equal(b.dom.window.getComputedStyle(orbs[8].querySelector('.skull-badge')).display, 'flex');
     assert.notEqual(b.dom.window.getComputedStyle(orbs[9].querySelector('.orb-ice')).opacity, '0');
     assert.notEqual(b.dom.window.getComputedStyle(orbs[10].querySelector('.orb-crack')).opacity, '0');
     assert.deepEqual(b.errors, []);
