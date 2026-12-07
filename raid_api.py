@@ -756,12 +756,19 @@ async def merge_guest_into_user(
 
     merged_daily = 0
     for daily_coll in _all_daily_collections(db_inst):
-        guest_daily = await daily_coll.find({'tg_id': guest_id}).to_list(length=200)
-        for row in guest_daily:
+        # Daily results accumulate for years, including multiple challenges on
+        # one v3 date. A fixed 200-row read followed by delete_many would erase
+        # everything after the first page during account linking.
+        async for row in daily_coll.find({'tg_id': guest_id}):
             ddate = row.get('daily_date')
             if not ddate:
                 continue
-            existing = await daily_coll.find_one({'daily_date': ddate, 'tg_id': target_id})
+            key = {'daily_date': ddate, 'tg_id': target_id}
+            # v3 may have more than one challenge on the same date. Never
+            # merge an ordinary score into the target's starred board.
+            if 'daily_challenge' in row:
+                key['daily_challenge'] = row['daily_challenge']
+            existing = await daily_coll.find_one(key)
             if not existing or int(row.get('score', 0)) > int(existing.get('score', 0)):
                 cloned = {k: v for k, v in row.items() if k != '_id'}
                 cloned['tg_id'] = target_id
@@ -1746,10 +1753,14 @@ def _daily_runs_collection(db_inst: Any) -> Any:
 
 
 def _all_daily_collections(db_inst: Any) -> list[Any]:
-    old = _daily_runs_collection(db_inst)
     mongo_db = getattr(db_inst, 'db', None)
-    current = mongo_db['raid_daily_runs_v2'] if mongo_db is not None else getattr(db_inst, 'raid_daily_runs_v2', None)
-    return [coll for coll in (old, current) if coll is not None]
+    collections = [_daily_runs_collection(db_inst)]
+    for name in ('raid_daily_runs_v2', 'raid_daily_runs_v3'):
+        coll = getattr(db_inst, name, None)
+        if coll is None and mongo_db is not None:
+            coll = mongo_db[name]
+        collections.append(coll)
+    return [coll for coll in collections if coll is not None]
 
 
 def _challenges_collection(db_inst: Any) -> Any:
@@ -2240,7 +2251,9 @@ def _submission_daily_rules(date: str, challenge: Any) -> str | None:
     """Route the actual frozen contract, not the version of the running app."""
     if not isinstance(challenge, str) or challenge not in raid_daily_rules.CHALLENGES:
         return None
-    comparison = raid_daily_rules.daily_rules(date)
+    # This is the released #136 endpoint: its leaderboard must continue to
+    # select the same spring boards even after a newer manifest is published.
+    comparison = raid_daily_rules.spring_daily_rules(date)
     if challenge == comparison.current.challenge:
         return 'current'
     if comparison.isolated and challenge in comparison.legacy_challenges:
@@ -2248,6 +2261,14 @@ def _submission_daily_rules(date: str, challenge: Any) -> str | None:
         # belong to the unverifiable legacy board, never the current one.
         return 'legacy'
     return None
+
+
+def _latest_daily_ruleset(date: str, challenge: str, rules: str) -> str:
+    if challenge != raid_daily_rules.daily_rules(date).current.challenge:
+        return 'legacy'
+    if rules.startswith('v3:') or raid_daily_rules.spring_daily_rules(date).isolated:
+        return 'current'
+    return 'shared'
 
 
 async def upsert_daily_run(
@@ -2264,7 +2285,7 @@ async def upsert_daily_run(
     """
     coll = raid_daily_rivals.daily_collection(db_inst, run['daily_date'], rules)
     ts = int(time.time() * 1000) if now_ms is None else int(now_ms)
-    key = {'daily_date': run['daily_date'], 'tg_id': user['tg_id']}
+    key = {'daily_date': run['daily_date'], 'tg_id': user['tg_id'], **raid_daily_rivals.board_filter(rules)}
     doc = {
         **key,
         'display_name': user['display_name'],
@@ -2331,7 +2352,7 @@ async def fetch_daily_leaderboard_data(
         logger.exception('Could not update Daily Contract leaderboard entries')
     coll = raid_daily_rivals.daily_collection(db_inst, daily_date, rules)
     cursor = coll.find({
-        'daily_date': daily_date,
+        'daily_date': daily_date, **raid_daily_rivals.board_filter(rules),
         '$or': [{'synthetic': {'$ne': True}}, {'finished_at': {'$lte': ts}}],
     }).sort([('score', -1), ('updated_at', 1)])
     all_rows = await cursor.to_list(length=5000)
@@ -2856,13 +2877,19 @@ def register_raid_routes(
         if err_code or daily_run is None:
             return web.json_response({'ok': False, 'error': err_code or 'invalid_daily_run'}, status=400)
 
-        is_current_api = request.path == '/api/raid/daily/v2/submit'
+        is_v2 = request.path == '/api/raid/daily/v2/submit'
+        is_v3 = request.path == '/api/raid/daily/v3/submit'
         rules = 'legacy'
         comparison = None
-        if is_current_api:
+        challenge = payload.get('daily_challenge')
+        if is_v2 or is_v3:
             try:
-                comparison = raid_daily_rules.daily_rules(daily_run['daily_date'])
-                rules = _submission_daily_rules(daily_run['daily_date'], payload.get('daily_challenge'))
+                if is_v3:
+                    comparison = raid_daily_rules.daily_rules(daily_run['daily_date'])
+                    rules = raid_daily_rules.latest_board_rules(daily_run['daily_date'], challenge)
+                else:
+                    comparison = raid_daily_rules.spring_daily_rules(daily_run['daily_date'])
+                    rules = _submission_daily_rules(daily_run['daily_date'], challenge)
             except (OSError, ValueError, KeyError, TypeError):
                 logger.exception('Could not read Daily Contract rules')
                 return web.json_response({'ok': False, 'error': 'daily_rules_unavailable'}, status=503)
@@ -2886,7 +2913,9 @@ def register_raid_routes(
             'best_score': best_score,
             'total_players': board['total_players'],
         }
-        if is_current_api:
+        if is_v3:
+            response['ruleset'] = _latest_daily_ruleset(daily_run['daily_date'], challenge, rules)
+        elif is_v2:
             response['ruleset'] = rules if comparison.isolated else 'shared'
         return web.json_response(response)
 
@@ -2903,12 +2932,26 @@ def register_raid_routes(
             raw_date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
         if not DAILY_DATE_RE.match(raw_date):
             return web.json_response({'ok': False, 'error': 'invalid_daily_date'}, status=400)
-        is_current_api = request.path == '/api/raid/daily/v2/leaderboard'
-        if is_current_api:
+        is_v2 = request.path == '/api/raid/daily/v2/leaderboard'
+        is_v3 = request.path == '/api/raid/daily/v3/leaderboard'
+        rules, comparison, challenge = 'legacy', None, None
+        if is_v2 or is_v3:
             if raid_daily_rivals._parse_day(raw_date) is None:
                 return web.json_response({'ok': False, 'error': 'invalid_daily_date'}, status=400)
             try:
-                comparison = raid_daily_rules.daily_rules(raw_date)
+                if is_v3:
+                    # An explicit challenge makes the viewed board agree with
+                    # a frozen run even after a pack downloads or an update.
+                    if 'daily_challenge' not in request.query:
+                        return web.json_response({'ok': False, 'error': 'daily_challenge_required'}, status=400)
+                    challenge = request.query['daily_challenge']
+                    comparison = raid_daily_rules.daily_rules(raw_date)
+                    rules = raid_daily_rules.latest_board_rules(raw_date, challenge)
+                    if rules is None:
+                        return web.json_response({'ok': False, 'error': 'daily_rules_mismatch'}, status=409)
+                else:
+                    comparison = raid_daily_rules.spring_daily_rules(raw_date)
+                    rules = 'current'
             except (OSError, ValueError, KeyError, TypeError):
                 logger.exception('Could not read Daily Contract rules')
                 return web.json_response({'ok': False, 'error': 'daily_rules_unavailable'}, status=503)
@@ -2919,10 +2962,15 @@ def register_raid_routes(
             raw_date,
             limit=lim,
             tg_id=user['tg_id'] if user else None,
-            rules='current' if is_current_api else 'legacy',
+            rules=rules,
         )
-        if is_current_api:
+        if is_v3:
+            data['ruleset'] = _latest_daily_ruleset(raw_date, challenge, rules)
+            data['daily_challenge'] = challenge
+            data['available_challenges'] = sorted(raid_daily_rules.latest_challenges(raw_date))
+        elif is_v2:
             data['ruleset'] = 'current' if comparison.isolated else 'shared'
+
         return web.json_response(data)
 
     def _classify_feedback_attachment(content_type: str, filename: str) -> str | None:
@@ -3241,6 +3289,8 @@ def register_raid_routes(
     # an old handler cannot silently mix new scores into the old board.
     app.router.add_post('/api/raid/daily/v2/submit', handle_submit_daily_run)
     app.router.add_get('/api/raid/daily/v2/leaderboard', handle_daily_leaderboard)
+    app.router.add_post('/api/raid/daily/v3/submit', handle_submit_daily_run)
+    app.router.add_get('/api/raid/daily/v3/leaderboard', handle_daily_leaderboard)
     app.router.add_post('/api/raid/challenges/submit', handle_submit_challenge)
     app.router.add_get('/api/raid/challenges/leaderboard', handle_challenges_leaderboard)
     app.router.add_post('/api/raid/challenges/ack', handle_ack_challenges)

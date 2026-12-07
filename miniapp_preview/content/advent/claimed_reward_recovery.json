@@ -157,5 +157,323 @@
     "25": [
       "frame_may_bloom"
     ]
+  },
+  "2027-06": {
+    "1": [
+      "title_sunrise_runner"
+    ],
+    "2": [
+      "ribbon_solar_wake"
+    ],
+    "5": [
+      "badge_sunrise_signal"
+    ],
+    "6": [
+      "ribbon_river_sun"
+    ],
+    "7": [
+      "title_river_navigator"
+    ],
+    "9": [
+      "badge_twin_rays"
+    ],
+    "10": [
+      "ribbon_mirror_path"
+    ],
+    "12": [
+      "title_sun_pathfinder"
+    ],
+    "13": [
+      "ribbon_cool_breeze"
+    ],
+    "15": [
+      "badge_solar_spark"
+    ],
+    "17": [
+      "title_mirror_keeper"
+    ],
+    "18": [
+      "ribbon_sunlit_coil"
+    ],
+    "20": [
+      "ribbon_blue_horizon"
+    ],
+    "21": [
+      "title_sunlit_scout"
+    ],
+    "23": [
+      "ribbon_summer_signal"
+    ],
+    "24": [
+      "badge_river_sun"
+    ],
+    "25": [
+      "frame_sunlit_route"
+    ]
+  },
+  "2027-07": {
+    "1": [
+      "title_noon_pilot"
+    ],
+    "2": [
+      "ribbon_noon_flare"
+    ],
+    "5": [
+      "badge_midday_sun"
+    ],
+    "6": [
+      "ribbon_heatwave"
+    ],
+    "7": [
+      "title_shade_seeker"
+    ],
+    "9": [
+      "badge_twin_gears"
+    ],
+    "10": [
+      "ribbon_shade_current"
+    ],
+    "12": [
+      "title_coolant_tech"
+    ],
+    "13": [
+      "ribbon_cobalt_cool"
+    ],
+    "15": [
+      "badge_coolant_drop"
+    ],
+    "17": [
+      "title_sunwheel_guide"
+    ],
+    "18": [
+      "ribbon_sunwheel_pulse"
+    ],
+    "20": [
+      "ribbon_evening_vent"
+    ],
+    "21": [
+      "title_midday_warden"
+    ],
+    "23": [
+      "ribbon_distant_rain"
+    ],
+    "24": [
+      "badge_sunwheel_crown"
+    ],
+    "25": [
+      "frame_sunwheel"
+    ]
+  },
+  "2027-08": {
+    "1": [
+      "title_horizon_watcher"
+    ],
+    "2": [
+      "ribbon_stormline"
+    ],
+    "5": [
+      "badge_cloudline"
+    ],
+    "6": [
+      "ribbon_quick_flash"
+    ],
+    "7": [
+      "title_cloud_pilot"
+    ],
+    "9": [
+      "badge_twin_flashes"
+    ],
+    "10": [
+      "ribbon_rain_circuit"
+    ],
+    "12": [
+      "title_storm_conductor"
+    ],
+    "13": [
+      "ribbon_lilac_cloud"
+    ],
+    "15": [
+      "badge_rain_circuit"
+    ],
+    "17": [
+      "title_rain_pathfinder"
+    ],
+    "18": [
+      "ribbon_grounded_spark"
+    ],
+    "20": [
+      "ribbon_rainbow_trace"
+    ],
+    "21": [
+      "title_thunder_warden"
+    ],
+    "23": [
+      "ribbon_last_thunder"
+    ],
+    "24": [
+      "badge_storm_crown"
+    ],
+    "25": [
+      "frame_thunder_horizon"
+    ]
+  },
+  "2027-09": {
+    "1": [
+      "title_first_leaf"
+    ],
+    "2": [
+      "ribbon_amber_path"
+    ],
+    "5": [
+      "badge_first_leaf"
+    ],
+    "6": [
+      "ribbon_golden_gust"
+    ],
+    "7": [
+      "title_amber_scout"
+    ],
+    "9": [
+      "badge_twin_leaves_autumn"
+    ],
+    "10": [
+      "ribbon_leaf_signal"
+    ],
+    "12": [
+      "title_wind_tracker"
+    ],
+    "13": [
+      "ribbon_copper_canopy"
+    ],
+    "15": [
+      "badge_amber_signal"
+    ],
+    "17": [
+      "title_leaf_mapmaker"
+    ],
+    "18": [
+      "ribbon_september_sky"
+    ],
+    "20": [
+      "ribbon_maple_pulse"
+    ],
+    "21": [
+      "title_autumn_warden"
+    ],
+    "23": [
+      "ribbon_evening_leaves"
+    ],
+    "24": [
+      "badge_autumn_crown"
+    ],
+    "25": [
+      "frame_amber_leaves"
+    ]
+  },
+  "2027-10": {
+    "1": [
+      "title_fog_walker"
+    ],
+    "2": [
+      "ribbon_fog_lane"
+    ],
+    "5": [
+      "badge_fog_signal"
+    ],
+    "6": [
+      "ribbon_lantern_flicker"
+    ],
+    "7": [
+      "title_lantern_pilot"
+    ],
+    "9": [
+      "badge_twin_lanterns"
+    ],
+    "10": [
+      "ribbon_mist_coil"
+    ],
+    "12": [
+      "title_signal_keeper"
+    ],
+    "13": [
+      "ribbon_amber_haze"
+    ],
+    "15": [
+      "badge_mist_beacon"
+    ],
+    "17": [
+      "title_twilight_guide"
+    ],
+    "18": [
+      "ribbon_beacon_glow"
+    ],
+    "20": [
+      "ribbon_slate_twilight"
+    ],
+    "21": [
+      "title_mist_warden"
+    ],
+    "23": [
+      "ribbon_clear_signal"
+    ],
+    "24": [
+      "badge_lantern_crown"
+    ],
+    "25": [
+      "frame_lantern_mist"
+    ]
+  },
+  "2027-11": {
+    "1": [
+      "title_frost_runner"
+    ],
+    "2": [
+      "ribbon_frost_breath"
+    ],
+    "5": [
+      "badge_first_rime"
+    ],
+    "6": [
+      "ribbon_bright_rime"
+    ],
+    "7": [
+      "title_copper_warmer"
+    ],
+    "9": [
+      "badge_twin_crystals"
+    ],
+    "10": [
+      "ribbon_cold_copper"
+    ],
+    "12": [
+      "title_rime_mechanic"
+    ],
+    "13": [
+      "ribbon_fog_to_frost"
+    ],
+    "15": [
+      "badge_ember_frost"
+    ],
+    "17": [
+      "title_last_autumn_guard"
+    ],
+    "18": [
+      "ribbon_frost_signal"
+    ],
+    "20": [
+      "ribbon_ember_ice"
+    ],
+    "21": [
+      "title_winter_pathfinder"
+    ],
+    "23": [
+      "ribbon_winter_threshold"
+    ],
+    "24": [
+      "badge_frost_crown"
+    ],
+    "25": [
+      "frame_first_frost"
+    ]
   }
 }

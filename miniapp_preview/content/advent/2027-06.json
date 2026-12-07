@@ -1,0 +1,329 @@
+{
+  "id": "2027-06",
+  "schema": 1,
+  "month": "2027-06",
+  "season": "summer",
+  "label": "Солнечный путь",
+  "from": "2027-06-01",
+  "to": "2027-06-30",
+  "days": 25,
+  "review": "2027-06-24",
+  "starDays": [
+    {
+      "day": 6,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 9,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 12,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 15,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 18,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 21,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    },
+    {
+      "day": 23,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 24,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 25,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    }
+  ],
+  "rewards": [
+    {
+      "day": 1,
+      "kind": "title",
+      "id": "title_sunrise_runner",
+      "icon": "🏷️"
+    },
+    {
+      "day": 2,
+      "kind": "ribbon",
+      "id": "ribbon_solar_wake",
+      "icon": "✨"
+    },
+    {
+      "day": 3,
+      "kind": "lore",
+      "id": "lore_summer_reply",
+      "icon": "📻"
+    },
+    {
+      "day": 4,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 5,
+      "kind": "badge",
+      "id": "badge_sunrise_signal",
+      "icon": "🌅"
+    },
+    {
+      "day": 6,
+      "kind": "ribbon",
+      "id": "ribbon_river_sun",
+      "icon": "✨"
+    },
+    {
+      "day": 7,
+      "kind": "title",
+      "id": "title_river_navigator",
+      "icon": "🏷️"
+    },
+    {
+      "day": 8,
+      "kind": "lore",
+      "id": "lore_mirror_relay",
+      "icon": "📻"
+    },
+    {
+      "day": 9,
+      "kind": "badge",
+      "id": "badge_twin_rays",
+      "icon": "☀️"
+    },
+    {
+      "day": 10,
+      "kind": "ribbon",
+      "id": "ribbon_mirror_path",
+      "icon": "✨"
+    },
+    {
+      "day": 11,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 12,
+      "kind": "title",
+      "id": "title_sun_pathfinder",
+      "icon": "🏷️"
+    },
+    {
+      "day": 13,
+      "kind": "ribbon",
+      "id": "ribbon_cool_breeze",
+      "icon": "✨"
+    },
+    {
+      "day": 14,
+      "kind": "lore",
+      "id": "lore_river_vane",
+      "icon": "📻"
+    },
+    {
+      "day": 15,
+      "kind": "badge",
+      "id": "badge_solar_spark",
+      "icon": "⚡"
+    },
+    {
+      "day": 16,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 17,
+      "kind": "title",
+      "id": "title_mirror_keeper",
+      "icon": "🏷️"
+    },
+    {
+      "day": 18,
+      "kind": "ribbon",
+      "id": "ribbon_sunlit_coil",
+      "icon": "✨"
+    },
+    {
+      "day": 19,
+      "kind": "lore",
+      "id": "lore_sunwheel_message",
+      "icon": "📻"
+    },
+    {
+      "day": 20,
+      "kind": "ribbon",
+      "id": "ribbon_blue_horizon",
+      "icon": "✨"
+    },
+    {
+      "day": 21,
+      "kind": "title",
+      "id": "title_sunlit_scout",
+      "icon": "🏷️"
+    },
+    {
+      "day": 22,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 23,
+      "kind": "ribbon",
+      "id": "ribbon_summer_signal",
+      "icon": "✨"
+    },
+    {
+      "day": 24,
+      "kind": "badge",
+      "id": "badge_river_sun",
+      "icon": "🌊"
+    },
+    {
+      "day": 25,
+      "kind": "legendary",
+      "id": "frame_sunlit_route",
+      "icon": "🖼️"
+    }
+  ],
+  "strings": {
+    "ru": {
+      "modalTitle": "Июньский Адвент — Солнечный путь",
+      "kicker": "☀️ ИЮНЬ · СОЛНЕЧНЫЙ ПУТЬ",
+      "label": "Солнечный путь",
+      "rewards": {
+        "title_sunrise_runner": "Позывной «Первый луч»",
+        "ribbon_solar_wake": "Дуга «Солнечный след»",
+        "lore_summer_reply": "Байка: Ответ за мостом",
+        "badge_sunrise_signal": "Значок Топа 🌅 Рассветный сигнал",
+        "ribbon_river_sun": "Дуга «Солнце в воде»",
+        "title_river_navigator": "Позывной «Речной штурман»",
+        "lore_mirror_relay": "Байка: Зеркальный маяк",
+        "badge_twin_rays": "Значок Топа ☀️ Два луча",
+        "ribbon_mirror_path": "Дуга «Зеркальная дорога»",
+        "title_sun_pathfinder": "Позывной «Проводник солнца»",
+        "ribbon_cool_breeze": "Дуга «Прохладный ветер»",
+        "lore_river_vane": "Байка: Речная вертушка",
+        "badge_solar_spark": "Значок Топа ⚡ Солнечная искра",
+        "title_mirror_keeper": "Позывной «Хранитель зеркал»",
+        "ribbon_sunlit_coil": "Дуга «Солнечная катушка»",
+        "lore_sunwheel_message": "Байка: Весть о солнечном колесе",
+        "ribbon_blue_horizon": "Дуга «Синий горизонт»",
+        "title_sunlit_scout": "Позывной «Разведчик солнечного пути»",
+        "ribbon_summer_signal": "Дуга «Сигнал лета»",
+        "badge_river_sun": "Значок Топа 🌊 Солнце у реки",
+        "frame_sunlit_route": "Рамка «Солнечный путь»"
+      },
+      "days": {
+        "1": "«Майский сигнал наконец привёл нас на другой берег. Там утро начинается раньше, и первый луч уже нашёл твой мех.»",
+        "2": "«Мы поймали в катушку золото рассвета и синеву реки. Получилась дуга для дороги, которая только начинается.»",
+        "3": "«Ответ на майскую частоту пришёл от старого дорожного маяка. Он не разговаривает, зато исправно мигает, когда к нему идут друзья.»",
+        "4": "«Капсула ждала под мостом в тени. Механик оценил и содержимое, и человека, который не оставил её на солнце.»",
+        "5": "«Мы повторили вспышку маяка на маленьком значке. Теперь рассветный сигнал можно носить рядом с позывным.»",
+        "6": "«★ Быстрый босс выскочит к реке раньше обычного. Дуга напоминает отражение солнца в воде, но отдыхать пока рано.»",
+        "7": "«Ты провёл мех вдоль реки, не потеряв ни мост, ни сигнал. Штурману положен позывной, а карта у нас пока одна.»",
+        "8": "«Зеркало у маяка повернулось к солнцу и подсветило дорогу. Похоже, это не украшение, а очень вежливый указатель.»",
+        "9": "«★★ Два босса закрыли оба зеркала. Освободи их и забери значок с парой солнечных лучей.»",
+        "10": "«Отражённый свет пробежал по медной дорожке. Мы настроили дугу на тот же золотисто-голубой перелив.»",
+        "11": "«На солнечной станции нашлась капсула в прохладном ящике. На крышке написано только «для пилота».»",
+        "12": "«★ Босс спешит раньше, чем мы сверим карту. Проведи нас через световой коридор и забери позывной.»",
+        "13": "«У реки поднялся прохладный ветер. Цвета для дуги мы взяли у воды и неба, сам ветер оставили всем.»",
+        "14": "«Речная вертушка питает маяк, когда солнце прячется за облако. Механик горд: природе не пришлось подписывать инструкцию.»",
+        "15": "«★★ Два босса мешают вертушке вращаться. Освободи течение и получи солнечную искру для Топа.»",
+        "16": "«Капсулу закрепили на берегу над водой. Узел так хорош, что механик сначала сфотографировал его, а потом открыл ящик.»",
+        "17": "«Зеркала снова направляют свет туда, куда нужно. Их хранитель получает позывной и право не полировать их каждый день.»",
+        "18": "«★ Быстрый босс идёт к катушке раньше нас. Встречай его дугой солнечной энергии, не трогая исправные зеркала.»",
+        "19": "«Маяк передал координаты солнечного колеса дальше по дороге. Говорят, его старой системе охлаждения понадобится помощь в июле.»",
+        "20": "«За рекой открылся синий горизонт. Дуга хранит эту прохладу даже тогда, когда металлические ступени нагреты солнцем.»",
+        "21": "«★★★ Два босса придут раньше и попытаются перекрыть дорогу. Разведчик солнечного пути сумеет провести нас мимо обоих.»",
+        "22": "«Последнюю июньскую капсулу оставили у маяка с пометкой «дальше в путь». Можно открыть её до отправления.»",
+        "23": "«★ Быстрый босс перехватит летний сигнал. Освободи волну и забери дугу с золотыми и бирюзовыми искрами.»",
+        "24": "«★★ Два босса заняли берега у маяка. Верни сигналу путь и забери значок солнечной реки.»",
+        "25": "«★★★ Финал июня: два босса приходят раньше. Рамка «Солнечный путь» хранит реку, свет и первую летнюю дорогу.»"
+      }
+    },
+    "en": {
+      "modalTitle": "June Advent — Sunlit Route",
+      "kicker": "☀️ JUNE · SUNLIT ROUTE",
+      "label": "Sunlit Route",
+      "rewards": {
+        "title_sunrise_runner": "Callsign \"First Ray\"",
+        "ribbon_solar_wake": "Ribbon \"Solar Wake\"",
+        "lore_summer_reply": "Story: The Reply Beyond the Bridge",
+        "badge_sunrise_signal": "Leaderboard Badge 🌅 Dawn Signal",
+        "ribbon_river_sun": "Ribbon \"River Sun\"",
+        "title_river_navigator": "Callsign \"River Navigator\"",
+        "lore_mirror_relay": "Story: The Mirror Beacon",
+        "badge_twin_rays": "Leaderboard Badge ☀️ Twin Rays",
+        "ribbon_mirror_path": "Ribbon \"Mirror Path\"",
+        "title_sun_pathfinder": "Callsign \"Sun Pathfinder\"",
+        "ribbon_cool_breeze": "Ribbon \"Cool Breeze\"",
+        "lore_river_vane": "Story: The River Vane",
+        "badge_solar_spark": "Leaderboard Badge ⚡ Solar Spark",
+        "title_mirror_keeper": "Callsign \"Keeper of Mirrors\"",
+        "ribbon_sunlit_coil": "Ribbon \"Sunlit Coil\"",
+        "lore_sunwheel_message": "Story: Message of the Sunwheel",
+        "ribbon_blue_horizon": "Ribbon \"Blue Horizon\"",
+        "title_sunlit_scout": "Callsign \"Sunlit Scout\"",
+        "ribbon_summer_signal": "Ribbon \"Summer Signal\"",
+        "badge_river_sun": "Leaderboard Badge 🌊 River Sun",
+        "frame_sunlit_route": "Frame \"Sunlit Route\""
+      },
+      "days": {
+        "1": "\"The May signal finally led us across the river. Morning starts earlier here, and the first ray has already found your mech.\"",
+        "2": "\"We caught dawn gold and river blue in the coil. The arc is ready for a road that has only just begun.\"",
+        "3": "\"The reply to May’s frequency came from an old roadside beacon. It does not speak, but it flashes reliably when friends approach.\"",
+        "4": "\"A capsule waited in the shade beneath the bridge. The mechanic appreciated both its contents and whoever kept it out of the sun.\"",
+        "5": "\"We copied the beacon’s flash onto a small badge. Now the dawn signal can travel beside your callsign.\"",
+        "6": "\"★ An early boss reaches the river ahead of schedule. The arc reflects sunlight on water, but it is too soon to rest.\"",
+        "7": "\"You guided the mech along the river without losing the bridge or the signal. A navigator deserves a callsign; we only have one map.\"",
+        "8": "\"The beacon’s mirror turned toward the sun and lit the road. Apparently it is not decoration but a very polite signpost.\"",
+        "9": "\"★★ Two bosses have blocked both mirrors. Clear them and claim a badge with a pair of sunrays.\"",
+        "10": "\"Reflected light ran along the copper path. We tuned your arc to the same gold-and-blue shimmer.\"",
+        "11": "\"A capsule turned up in a cool box at the solar station. The lid simply says “for the pilot”.\"",
+        "12": "\"★ The boss arrives before we can check the map. Guide us through the corridor of light and claim your callsign.\"",
+        "13": "\"A cool breeze rose over the river. We borrowed the water and sky for your arc and left the breeze for everyone.\"",
+        "14": "\"A river vane powers the beacon when clouds hide the sun. The mechanic is proud: nature did not have to sign the manual.\"",
+        "15": "\"★★ Two bosses are stopping the vane. Free the current and earn a Solar Spark for the leaderboard.\"",
+        "16": "\"A capsule was tied above the water on the bank. The knot was so good the mechanic photographed it before opening the box.\"",
+        "17": "\"The mirrors are sending light where it belongs again. Their keeper gets a callsign and no obligation to polish them daily.\"",
+        "18": "\"★ An early boss is heading for the coil before us. Meet it with a sunlit arc and leave the working mirrors alone.\"",
+        "19": "\"The beacon sent coordinates for a sunwheel farther along the road. Its old cooling system may need our help in July.\"",
+        "20": "\"A blue horizon opened beyond the river. The arc keeps that cool colour even when the metal steps are warm.\"",
+        "21": "\"★★★ Two bosses arrive early and try to block the road. The Sunlit Scout can guide us past them both.\"",
+        "22": "\"The last June capsule was left by the beacon marked “for the road ahead”. You can open it before departure.\"",
+        "23": "\"★ An early boss intercepts the summer signal. Free the frequency and claim an arc of gold and turquoise sparks.\"",
+        "24": "\"★★ Two bosses occupy the banks by the beacon. Reopen the signal’s route and claim the River Sun badge.\"",
+        "25": "\"★★★ June finale: two bosses arrive early. The Sunlit Route frame holds the river, the light and the first road of summer.\""
+      }
+    }
+  },
+  "art": [
+    {
+      "id": "frame_sunlit_route",
+      "file": "assets/frames/frame_sunlit_route.webp",
+      "artVar": "--frame-art-sunlit-route"
+    }
+  ]
+}

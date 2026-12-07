@@ -4,6 +4,10 @@
 import COSMETIC_MONTHS from '../content/advent/cosmetic_catalog.json';
 
 export const ADVENT_COSMETIC_MONTHS = Object.freeze(COSMETIC_MONTHS);
+// #136 filters unknown cosmetics when it writes its v1 backup. Keep the new
+// backup separate, but continue reading v1 to migrate earlier manual choices.
+export const ADVENT_SOUVENIR_BACKUP_KEY = 'raid:adventSouvenirsBackup:v2';
+export const LEGACY_ADVENT_SOUVENIR_BACKUP_KEY = 'raid:adventSouvenirsBackup:v1';
 const MONTH_SEASONS = [
   null, ['winter', 1], ['winter', 2], ['spring', 0], ['spring', 1], ['spring', 2],
   ['summer', 0], ['summer', 1], ['summer', 2], ['autumn', 0], ['autumn', 1],

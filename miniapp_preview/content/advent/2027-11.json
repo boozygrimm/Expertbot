@@ -1,0 +1,329 @@
+{
+  "id": "2027-11",
+  "schema": 1,
+  "month": "2027-11",
+  "season": "autumn",
+  "label": "Первый иней",
+  "from": "2027-11-01",
+  "to": "2027-11-30",
+  "days": 25,
+  "review": "2027-11-24",
+  "starDays": [
+    {
+      "day": 6,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 9,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 12,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 15,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 18,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 21,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    },
+    {
+      "day": 23,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 24,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 25,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    }
+  ],
+  "rewards": [
+    {
+      "day": 1,
+      "kind": "title",
+      "id": "title_frost_runner",
+      "icon": "🏷️"
+    },
+    {
+      "day": 2,
+      "kind": "ribbon",
+      "id": "ribbon_frost_breath",
+      "icon": "✨"
+    },
+    {
+      "day": 3,
+      "kind": "lore",
+      "id": "lore_frosted_lantern",
+      "icon": "📻"
+    },
+    {
+      "day": 4,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 5,
+      "kind": "badge",
+      "id": "badge_first_rime",
+      "icon": "❄️"
+    },
+    {
+      "day": 6,
+      "kind": "ribbon",
+      "id": "ribbon_bright_rime",
+      "icon": "✨"
+    },
+    {
+      "day": 7,
+      "kind": "title",
+      "id": "title_copper_warmer",
+      "icon": "🏷️"
+    },
+    {
+      "day": 8,
+      "kind": "lore",
+      "id": "lore_warm_copper",
+      "icon": "📻"
+    },
+    {
+      "day": 9,
+      "kind": "badge",
+      "id": "badge_twin_crystals",
+      "icon": "💎"
+    },
+    {
+      "day": 10,
+      "kind": "ribbon",
+      "id": "ribbon_cold_copper",
+      "icon": "✨"
+    },
+    {
+      "day": 11,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 12,
+      "kind": "title",
+      "id": "title_rime_mechanic",
+      "icon": "🏷️"
+    },
+    {
+      "day": 13,
+      "kind": "ribbon",
+      "id": "ribbon_fog_to_frost",
+      "icon": "✨"
+    },
+    {
+      "day": 14,
+      "kind": "lore",
+      "id": "lore_rime_map",
+      "icon": "📻"
+    },
+    {
+      "day": 15,
+      "kind": "badge",
+      "id": "badge_ember_frost",
+      "icon": "🔥"
+    },
+    {
+      "day": 16,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 17,
+      "kind": "title",
+      "id": "title_last_autumn_guard",
+      "icon": "🏷️"
+    },
+    {
+      "day": 18,
+      "kind": "ribbon",
+      "id": "ribbon_frost_signal",
+      "icon": "✨"
+    },
+    {
+      "day": 19,
+      "kind": "lore",
+      "id": "lore_winter_frequency",
+      "icon": "📻"
+    },
+    {
+      "day": 20,
+      "kind": "ribbon",
+      "id": "ribbon_ember_ice",
+      "icon": "✨"
+    },
+    {
+      "day": 21,
+      "kind": "title",
+      "id": "title_winter_pathfinder",
+      "icon": "🏷️"
+    },
+    {
+      "day": 22,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 23,
+      "kind": "ribbon",
+      "id": "ribbon_winter_threshold",
+      "icon": "✨"
+    },
+    {
+      "day": 24,
+      "kind": "badge",
+      "id": "badge_frost_crown",
+      "icon": "❄️"
+    },
+    {
+      "day": 25,
+      "kind": "legendary",
+      "id": "frame_first_frost",
+      "icon": "🖼️"
+    }
+  ],
+  "strings": {
+    "ru": {
+      "modalTitle": "Ноябрьский Адвент — Первый иней",
+      "kicker": "❄️ НОЯБРЬ · ПЕРВЫЙ ИНЕЙ",
+      "label": "Первый иней",
+      "rewards": {
+        "title_frost_runner": "Позывной «Встречающий иней»",
+        "ribbon_frost_breath": "Дуга «Дыхание инея»",
+        "lore_frosted_lantern": "Байка: Фонарь в инее",
+        "badge_first_rime": "Значок Топа ❄️ Первый иней",
+        "ribbon_bright_rime": "Дуга «Светлый иней»",
+        "title_copper_warmer": "Позывной «Хранитель тёплой меди»",
+        "lore_warm_copper": "Байка: Тёплая медь",
+        "badge_twin_crystals": "Значок Топа 💎 Два кристалла",
+        "ribbon_cold_copper": "Дуга «Холодная медь»",
+        "title_rime_mechanic": "Позывной «Механик инея»",
+        "ribbon_fog_to_frost": "Дуга «От тумана к инею»",
+        "lore_rime_map": "Байка: Карта инея",
+        "badge_ember_frost": "Значок Топа 🔥 Тёплая искра",
+        "title_last_autumn_guard": "Позывной «Дозорный конца осени»",
+        "ribbon_frost_signal": "Дуга «Морозный сигнал»",
+        "lore_winter_frequency": "Байка: Зимняя частота",
+        "ribbon_ember_ice": "Дуга «Уголёк и лёд»",
+        "title_winter_pathfinder": "Позывной «Проводник к зиме»",
+        "ribbon_winter_threshold": "Дуга «Порог зимы»",
+        "badge_frost_crown": "Значок Топа ❄️ Корона инея",
+        "frame_first_frost": "Рамка «Первый иней»"
+      },
+      "days": {
+        "1": "«На октябрьском фонаре появился обещанный иней. Он ещё тонкий, а дорога впереди уже ждёт дозорного.»",
+        "2": "«Холодный воздух сделал свет у фонаря голубым. Мы сохранили этот оттенок в дуге вместе с тёплой медью.»",
+        "3": "«Стекло фонаря покрылось инеем, но сигнал не исчез. Мы очистили край линзы, оставив узоры там, где они не мешают свету.»",
+        "4": "«Капсула ждала внутри тёплого ящика. Ящик закрыли обратно, чтобы инструменты не начали жаловаться на погоду.»",
+        "5": "«Первый иней теперь есть на транспондере. Этот не растает, даже если рядом стоит нагретая катушка.»",
+        "6": "«★ Быстрый босс появится раньше, чем высохнет линза. Встречай его светлой дугой и не задень фонарь.»",
+        "7": "«Ты помог сохранить медные крепления тёплыми и связь ровной. Хранителю меди положен позывной.»",
+        "8": "«Механик обернул уязвимые трубы теплоизоляцией, а не шарфом пилота. Шарф вернули владельцу без лишних согласований.»",
+        "9": "«★★ Два босса скрылись за двумя кристаллами инея. Найди обоих и забери кристальный значок для Топа.»",
+        "10": "«Медь остыла, но сохранила янтарный отблеск. Дуга соединяет его с голубым светом холодного утра.»",
+        "11": "«Капсула лежала на полке рядом с запасными креплениями. Крепления пригодятся фонарям, капсула — тебе.»",
+        "12": "«★ Быстрый босс мешает механикам у фонаря. Освободи место и забери позывной механика инея.»",
+        "13": "«Туман отступил, оставив на рельсах узор инея. Его прохладный переход в янтарь появился и в дуге.»",
+        "14": "«На карту ветра добавили места, где первым появился иней. Так проще проверить трубы до настоящих холодов.»",
+        "15": "«★★ Два босса перекрыли тёплый контур. Верни фонарю питание и забери значок тёплой искры.»",
+        "16": "«Капсула ждала рядом с термосом механика. Термос не награда — его хозяин очень ясно это обозначил.»",
+        "17": "«Последние осенние листья держатся у дороги. Дозорный помогает им не мешать работе фонарей и получает позывной.»",
+        "18": "«★ Быстрый босс услышал морозный сигнал раньше нас. Дуга отвечает прохладным синим светом.»",
+        "19": "«Радио приняло зимнюю частоту за дальним поворотом. Мы добавили её на карту: теперь фонари передают путь дальше.»",
+        "20": "«Тёплый огонёк отражается в тонком льду у станции. Оба цвета остались в дуге, а станция осталась сухой.»",
+        "21": "«★★★ Два босса придут раньше и попытаются закрыть зимнюю частоту. Проводник к зиме удержит связь.»",
+        "22": "«Последняя ноябрьская капсула ждала у границы карты. Открывай сейчас; дорога дальше не требует спешки.»",
+        "23": "«★ Быстрый босс подоспел к порогу зимы. Дуга хранит свет осени и холодную синеву впереди.»",
+        "24": "«★★ Два босса заняли последние фонари осенней дороги. Освободи их и забери корону инея.»",
+        "25": "«★★★ Финал ноября: два ранних босса. Рамка «Первый иней» соединяет тёплую медь, листья и первые ледяные кристаллы.»"
+      }
+    },
+    "en": {
+      "modalTitle": "November Advent — First Frost",
+      "kicker": "❄️ NOVEMBER · FIRST FROST",
+      "label": "First Frost",
+      "rewards": {
+        "title_frost_runner": "Callsign \"Frost Runner\"",
+        "ribbon_frost_breath": "Ribbon \"Frost Breath\"",
+        "lore_frosted_lantern": "Story: The Frosted Lantern",
+        "badge_first_rime": "Leaderboard Badge ❄️ First Rime",
+        "ribbon_bright_rime": "Ribbon \"Bright Rime\"",
+        "title_copper_warmer": "Callsign \"Keeper of Warm Copper\"",
+        "lore_warm_copper": "Story: Warm Copper",
+        "badge_twin_crystals": "Leaderboard Badge 💎 Twin Crystals",
+        "ribbon_cold_copper": "Ribbon \"Cold Copper\"",
+        "title_rime_mechanic": "Callsign \"Rime Mechanic\"",
+        "ribbon_fog_to_frost": "Ribbon \"Mist to Frost\"",
+        "lore_rime_map": "Story: The Rime Map",
+        "badge_ember_frost": "Leaderboard Badge 🔥 Warm Ember",
+        "title_last_autumn_guard": "Callsign \"Late Autumn Guard\"",
+        "ribbon_frost_signal": "Ribbon \"Frost Signal\"",
+        "lore_winter_frequency": "Story: The Winter Frequency",
+        "ribbon_ember_ice": "Ribbon \"Ember and Ice\"",
+        "title_winter_pathfinder": "Callsign \"Winter Pathfinder\"",
+        "ribbon_winter_threshold": "Ribbon \"Winter Threshold\"",
+        "badge_frost_crown": "Leaderboard Badge ❄️ Frost Crown",
+        "frame_first_frost": "Frame \"First Frost\""
+      },
+      "days": {
+        "1": "\"The promised frost appeared on the October lantern. It is still thin, and the road ahead awaits its watcher.\"",
+        "2": "\"Cold air turned the lantern light blue. We kept that shade in your arc alongside warm copper.\"",
+        "3": "\"Frost covered the lantern glass, but the signal survived. We cleared the lens edge and left the patterns where they do not block light.\"",
+        "4": "\"A capsule waited inside a warm box. We closed it again so the tools would not complain about the weather.\"",
+        "5": "\"First Rime is now on your transponder. This one will not melt beside a warm coil.\"",
+        "6": "\"★ An early boss appears before the lens dries. Meet it with a bright arc and leave the lantern standing.\"",
+        "7": "\"You helped keep the copper fittings warm and the signal steady. The keeper of copper deserves a callsign.\"",
+        "8": "\"The mechanic wrapped the vulnerable pipes in insulation, not the pilot’s scarf. The scarf went back without extra paperwork.\"",
+        "9": "\"★★ Two bosses hide behind two frost crystals. Find both and claim the crystal badge for the leaderboard.\"",
+        "10": "\"The copper cooled but kept an amber glint. Your arc joins it to the blue light of a cold morning.\"",
+        "11": "\"A capsule lay on the shelf beside spare fittings. The fittings will help the lanterns; the capsule is yours.\"",
+        "12": "\"★ An early boss interrupts the mechanics at the lantern. Clear the space and claim the Rime Mechanic callsign.\"",
+        "13": "\"The mist withdrew, leaving frost patterns on the rails. Its cool transition into amber appears in your arc too.\"",
+        "14": "\"We added the first frosty spots to the wind map. That makes it easier to check the pipes before deeper cold arrives.\"",
+        "15": "\"★★ Two bosses blocked the warm circuit. Restore power to the lantern and claim the Warm Ember badge.\"",
+        "16": "\"A capsule waited beside the mechanic’s thermos. The thermos is not a reward; its owner made that very clear.\"",
+        "17": "\"The last autumn leaves cling beside the road. The guard keeps them clear of the lanterns and earns a callsign.\"",
+        "18": "\"★ An early boss heard the frost signal before us. Your arc answers with cool blue light.\"",
+        "19": "\"The radio caught a winter frequency beyond the far bend. We added it to the map, and the lanterns carry the route onward.\"",
+        "20": "\"A warm glow reflects in thin ice by the station. Both colours stayed in your arc, and the station stayed dry.\"",
+        "21": "\"★★★ Two bosses arrive early and try to block the winter frequency. The Winter Pathfinder will keep contact.\"",
+        "22": "\"The last November capsule waited at the edge of the map. Open it now; the road ahead does not require haste.\"",
+        "23": "\"★ An early boss reaches winter’s threshold. Your arc holds autumn light and the cool blue ahead.\"",
+        "24": "\"★★ Two bosses occupy the last lanterns on the autumn road. Free them and claim the Frost Crown.\"",
+        "25": "\"★★★ November finale: two early bosses. The First Frost frame joins warm copper, leaves and the first ice crystals.\""
+      }
+    }
+  },
+  "art": [
+    {
+      "id": "frame_first_frost",
+      "file": "assets/frames/frame_first_frost.webp",
+      "artVar": "--frame-art-first-frost"
+    }
+  ]
+}

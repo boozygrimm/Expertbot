@@ -8,7 +8,7 @@ import { finishOrbAnimations, orbReducedMotion, syncPerfRecoveryWithMotion } fro
 import { FLOAT_EFFECTS, FLOAT_FRAME, renderFloatEffects, repair, set_FLOAT_FRAME } from './skills_flow.js';
 import { pickerOpen, showClassPicker } from './modals_garage.js';
 import { maybeShowUpdateNotice, positionGameSettings } from './init_onboarding.js';
-import { mergeAdventSouvenirBackups, mergeAdventSouvenirs, sanitizeAdventSouvenirs } from './advent_seasons.js';
+import { ADVENT_SOUVENIR_BACKUP_KEY, LEGACY_ADVENT_SOUVENIR_BACKUP_KEY, mergeAdventSouvenirBackups, mergeAdventSouvenirs, sanitizeAdventSouvenirs } from './advent_seasons.js';
 import REWARD_FIXES from '../content/advent/reward_fixes.json';
 import CLAIMED_REWARD_RECOVERY from '../content/advent/claimed_reward_recovery.json';
 // A local namespace, NOT authentication. The public Pages client never
@@ -331,14 +331,14 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
       if (mergedRaw !== tRaw) writeRaw(targetPrefix, key, mergedRaw);
     } catch (e) {}
   };
-  for (const key of ['raid:cosmetics:v1', 'raid:advent:v2', 'raid:advent:v1', 'raid:seasonal', 'raid:beer:v1']) {
+  for (const key of ['raid:cosmetics:v1', 'raid:advent:v2', 'raid:advent:v1', 'raid:dailyTopRuleHistory:v1', 'raid:seasonal', 'raid:beer:v1']) {
     mergeJsonBlob(key);
   }
   // A downgraded guest may have lost an unknown cosmetic in its main blob.
   // Carry the validated choice backup into the target; the profile-switch
   // repair restores it only after its earned item is present again.
   try {
-    const key = 'raid:adventSouvenirsBackup:v1';
+    const key = ADVENT_SOUVENIR_BACKUP_KEY;
     const readJson = (prefix, name) => {
       try { return JSON.parse(readRaw(prefix, name) || '{}'); }
       catch (e) { return {}; }
@@ -357,7 +357,14 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
         if (advent.events?.[month]?.days?.[day]?.claimed) owned.add(fix.id);
       }
     }
-    const merged = mergeAdventSouvenirBackups(readJson(targetPrefix, key), readJson(guestPrefix, key), [...owned]);
+    // Merge both generations for each explicitly linked profile; never write
+    // new IDs into #136's backup, which that build may later overwrite.
+    let merged = {};
+    for (const prefix of [targetPrefix, guestPrefix]) {
+      for (const backupKey of [key, LEGACY_ADVENT_SOUVENIR_BACKUP_KEY]) {
+        merged = mergeAdventSouvenirBackups(merged, readJson(prefix, backupKey), [...owned]);
+      }
+    }
     if (Object.keys(merged).length) writeRaw(targetPrefix, key, JSON.stringify(merged));
   } catch (e) {}
   // Story lore: union the visited-region / read-chronicle / seen-capsule sets,

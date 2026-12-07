@@ -189,7 +189,7 @@ function simPlay(browser, random, tiredAt) {
 function simulateDaily(date, salt, packCache, legacyRule = null) {
   simEpoch = RealDate.parse(`${date}T12:00:00Z`);
   const raid = simBrowser.raid;
-  simStorage.set('raid:adventPack:v3', JSON.stringify(packCache));
+  simStorage.set('raid:adventPack:v4', JSON.stringify(packCache));
   raid._loadCachedAdventPacks();
   const contract = raid.getDailyContract(date);
   // Old clients receive their original contract on isolated days. The engine,

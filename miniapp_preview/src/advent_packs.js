@@ -9,17 +9,17 @@ import {
 } from './advent_cosmetics.js';
 import REWARD_FIXES from '../content/advent/reward_fixes.json';
 import STAR_SCHEDULE_FIXES from '../content/advent/star_schedule_fixes.json';
-import BUILT_MANIFEST from '../content/advent/manifest-v2.json';
+import BUILT_MANIFEST from '../content/advent/manifest-v3.json';
 
-// Keep new manifests and packs out of the cache used by pre-spring clients.
-// Those clients cannot register a new cosmetic and would silently lose it on
-// claim; they continue using the frozen v1 manifest and their original cache.
-export const ADVENT_PACK_CACHE_KEY = 'raid:adventPack:v3';
-const LEGACY_PACK_CACHE_KEY = 'raid:adventPack:v2';
+// Each released client only sees cosmetics it can register. Both earlier
+// caches are read-only: #135 uses v2 and #136 uses v3. Reusing either cache or
+// manifest would let an old build mark an unknown reward claimed and lose it.
+export const ADVENT_PACK_CACHE_KEY = 'raid:adventPack:v4';
+const LEGACY_PACK_CACHE_KEYS = ['raid:adventPack:v3', 'raid:adventPack:v2'];
 const PACK_TTL_MS = 24 * 60 * 60 * 1000;
 // The build knows about its published month metadata. Old manifest caches must
 // be checked again after this release, even when their previous TTL is fresh.
-const MANIFEST_CACHE_REVISION = 2;
+const MANIFEST_CACHE_REVISION = 3;
 // Same origin the Android Web-OTA already uses; a web build can override it.
 export const ADVENT_PACK_BASE_DEFAULT = 'https://boozygrimm.github.io/Expertbot/';
 const PACK_DIR = 'miniapp_preview/content/advent';
@@ -65,24 +65,29 @@ export function resolveAdventPackUrl(base, path) {
 function readCache() {
   const ls = storage();
   if (!ls) return null;
-  // The v2 cache is read-only: retain old winter packs offline without ever
-  // exposing new rewards to an older build sharing this origin.
-  for (const key of [ADVENT_PACK_CACHE_KEY, LEGACY_PACK_CACHE_KEY]) {
+  let newest = null;
+  const packs = {};
+  // Older clients may download a month after a downgrade. Read every generation
+  // without writing to either old cache: use the newest manifest and newest
+  // valid copy of each pack, filling gaps from intact older copies for offline.
+  for (const key of [ADVENT_PACK_CACHE_KEY, ...LEGACY_PACK_CACHE_KEYS]) {
     try {
       const raw = ls.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
           || !Array.isArray(parsed.months) || !parsed.packs || typeof parsed.packs !== 'object' || Array.isArray(parsed.packs)) continue;
-      return {
+      if (!newest) newest = {
         savedAt: Number(parsed.savedAt || 0),
         revision: Number(parsed.revision || 0),
         months: parsed.months,
-        packs: parsed.packs,
       };
+      for (const [id, pack] of Object.entries(parsed.packs).slice(0, MAX_ADVENT_EVENTS)) {
+        if (!Object.hasOwn(packs, id) && sanitizePack(pack)?.id === id) packs[id] = pack;
+      }
     } catch (e) { /* a corrupt new cache must not hide the intact old one */ }
   }
-  return null;
+  return newest ? { ...newest, packs } : null;
 }
 
 function writeCache() {
@@ -257,7 +262,7 @@ export async function loadAdventManifest({ force = false } = {}) {
   }
   INFLIGHT = (async () => {
     try {
-      const index = await fetchJson(resolveAdventPackUrl(base, `${PACK_DIR}/manifest-v2.json`));
+      const index = await fetchJson(resolveAdventPackUrl(base, `${PACK_DIR}/manifest-v3.json`));
       const months = Array.isArray(index?.months) ? index.months : [];
       const clean = months
         .filter(m => m && /^\d{4}-\d{2}$/.test(String(m.id)) && typeof m.pack === 'string')

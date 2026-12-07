@@ -5,18 +5,19 @@ import { S, el, syncClassAchievements } from './state_storage.js';
 import { runScore } from './board_combat.js';
 import { queueCapsuleReveal, setStoryEvent, maybeShowCapsuleReveal } from './story_lore.js';
 import {
-  ADVENT_COSMETIC_MONTHS, adventCosmeticHasArrived, adventCosmeticSeason, getAdventTransition,
+  ADVENT_COSMETIC_MONTHS, ADVENT_SOUVENIR_BACKUP_KEY, LEGACY_ADVENT_SOUVENIR_BACKUP_KEY,
+  adventCosmeticHasArrived, adventCosmeticSeason, getAdventTransition,
   isAdventCosmeticAvailable, mergeAdventSouvenirBackups, mergeAdventSouvenirs,
-  sanitizeAdventSouvenirBackup, sanitizeAdventSouvenirs,
+  sanitizeAdventSouvenirs,
 } from './advent_seasons.js';
 import REWARD_FIXES from '../content/advent/reward_fixes.json';
 import STAR_SCHEDULE_FIXES from '../content/advent/star_schedule_fixes.json';
 import CLAIMED_REWARD_RECOVERY from '../content/advent/claimed_reward_recovery.json';
 
 export const COSMETICS_STORAGE_KEY = 'raid:cosmetics:v1';
-// Pre-spring builds can overwrite their cosmetics blob without recognising new
-// souvenirs. This profile-scoped copy preserves only choices already made.
-export const SOUVENIR_BACKUP_STORAGE_KEY = 'raid:adventSouvenirsBackup:v1';
+// Earlier builds can rewrite the cosmetics blob and their v1 backup without
+// recognising newer souvenirs. This profile-scoped copy preserves real choices.
+export const SOUVENIR_BACKUP_STORAGE_KEY = ADVENT_SOUVENIR_BACKUP_KEY;
 // v2 buckets progress per month (`events[YYYY-MM].days`) so a new month can
 // never overwrite the previous one. v1 is still read and migrated.
 export const ADVENT_STORAGE_KEY = 'raid:advent:v2';
@@ -111,6 +112,49 @@ export const COSMETIC_RIBBONS = Object.freeze({
   ribbon_rose_current: { id: 'ribbon_rose_current', colors: [[255,158,189],[148,220,172],[255,224,215],[217,133,177]], swatch: 'linear-gradient(90deg,#ff9ebd,#94dcac,#d985b1)' },
   ribbon_evening_gold: { id: 'ribbon_evening_gold', colors: [[255,207,133],[236,155,121],[255,232,186],[212,147,184]], swatch: 'linear-gradient(90deg,#ffcf85,#ec9b79,#d493b8)' },
   ribbon_last_spring_light: { id: 'ribbon_last_spring_light', colors: [[255,192,204],[255,216,132],[255,240,217],[232,152,189]], swatch: 'linear-gradient(90deg,#ffc0cc,#ffd884,#e898bd)' },
+  // Summer and autumn Advent palettes: cosmetic only.
+  ribbon_solar_wake: { id: 'ribbon_solar_wake', colors: [[255,212,121],[233,154,86],[255,243,188],[105,207,213]], swatch: 'linear-gradient(90deg,#ffd479,#e99a56,#69cfd5)' },
+  ribbon_river_sun: { id: 'ribbon_river_sun', colors: [[255,211,107],[108,202,217],[255,245,197],[68,157,190]], swatch: 'linear-gradient(90deg,#ffd36b,#6ccad9,#449dbe)' },
+  ribbon_mirror_path: { id: 'ribbon_mirror_path', colors: [[248,199,108],[118,201,219],[255,241,170],[89,168,199]], swatch: 'linear-gradient(90deg,#f8c76c,#76c9db,#59a8c7)' },
+  ribbon_cool_breeze: { id: 'ribbon_cool_breeze', colors: [[184,232,237],[98,185,199],[229,251,244],[150,220,232]], swatch: 'linear-gradient(90deg,#b8e8ed,#62b9c7,#96dce8)' },
+  ribbon_sunlit_coil: { id: 'ribbon_sunlit_coil', colors: [[255,207,105],[236,155,79],[255,242,176],[88,201,207]], swatch: 'linear-gradient(90deg,#ffcf69,#ec9b4f,#58c9cf)' },
+  ribbon_blue_horizon: { id: 'ribbon_blue_horizon', colors: [[163,221,246],[92,170,213],[227,247,255],[124,218,203]], swatch: 'linear-gradient(90deg,#a3ddf6,#5caad5,#7cdacb)' },
+  ribbon_summer_signal: { id: 'ribbon_summer_signal', colors: [[255,214,99],[75,203,212],[255,244,185],[133,217,232]], swatch: 'linear-gradient(90deg,#ffd663,#4bcbd4,#85d9e8)' },
+  ribbon_noon_flare: { id: 'ribbon_noon_flare', colors: [[255,219,117],[239,152,78],[255,242,178],[112,184,232]], swatch: 'linear-gradient(90deg,#ffdb75,#ef984e,#70b8e8)' },
+  ribbon_heatwave: { id: 'ribbon_heatwave', colors: [[255,203,96],[238,120,75],[255,240,160],[245,162,110]], swatch: 'linear-gradient(90deg,#ffcb60,#ee784b,#f5a26e)' },
+  ribbon_shade_current: { id: 'ribbon_shade_current', colors: [[150,203,217],[71,126,170],[220,248,237],[104,181,182]], swatch: 'linear-gradient(90deg,#96cbd9,#477eaa,#68b5b6)' },
+  ribbon_cobalt_cool: { id: 'ribbon_cobalt_cool', colors: [[133,198,255],[76,137,207],[211,241,255],[104,196,217]], swatch: 'linear-gradient(90deg,#85c6ff,#4c89cf,#68c4d9)' },
+  ribbon_sunwheel_pulse: { id: 'ribbon_sunwheel_pulse', colors: [[255,218,104],[203,138,77],[255,240,168],[91,186,227]], swatch: 'linear-gradient(90deg,#ffda68,#cb8a4d,#5bbae3)' },
+  ribbon_evening_vent: { id: 'ribbon_evening_vent', colors: [[161,219,249],[106,171,218],[225,248,255],[130,213,225]], swatch: 'linear-gradient(90deg,#a1dbf9,#6aabda,#82d5e1)' },
+  ribbon_distant_rain: { id: 'ribbon_distant_rain', colors: [[155,183,220],[97,118,185],[220,228,255],[120,187,210]], swatch: 'linear-gradient(90deg,#9bb7dc,#6176b9,#78bbd2)' },
+  ribbon_stormline: { id: 'ribbon_stormline', colors: [[137,199,246],[111,127,197],[217,239,255],[169,155,232]], swatch: 'linear-gradient(90deg,#89c7f6,#6f7fc5,#a99be8)' },
+  ribbon_quick_flash: { id: 'ribbon_quick_flash', colors: [[160,220,255],[111,156,226],[229,251,255],[185,162,238]], swatch: 'linear-gradient(90deg,#a0dcff,#6f9ce2,#b9a2ee)' },
+  ribbon_rain_circuit: { id: 'ribbon_rain_circuit', colors: [[117,199,237],[100,118,188],[213,236,255],[135,184,223]], swatch: 'linear-gradient(90deg,#75c7ed,#6476bc,#87b8df)' },
+  ribbon_lilac_cloud: { id: 'ribbon_lilac_cloud', colors: [[201,178,239],[135,149,201],[236,226,255],[156,189,223]], swatch: 'linear-gradient(90deg,#c9b2ef,#8795c9,#9cbddf)' },
+  ribbon_grounded_spark: { id: 'ribbon_grounded_spark', colors: [[138,213,237],[121,125,212],[226,245,255],[181,162,232]], swatch: 'linear-gradient(90deg,#8ad5ed,#797dd4,#b5a2e8)' },
+  ribbon_rainbow_trace: { id: 'ribbon_rainbow_trace', colors: [[243,184,217],[164,216,242],[252,236,199],[176,217,195]], swatch: 'linear-gradient(90deg,#f3b8d9,#a4d8f2,#b0d9c3)' },
+  ribbon_last_thunder: { id: 'ribbon_last_thunder', colors: [[167,184,229],[119,113,187],[230,230,255],[129,197,231]], swatch: 'linear-gradient(90deg,#a7b8e5,#7771bb,#81c5e7)' },
+  ribbon_amber_path: { id: 'ribbon_amber_path', colors: [[249,197,105],[196,122,63],[255,233,173],[232,145,76]], swatch: 'linear-gradient(90deg,#f9c569,#c47a3f,#e8914c)' },
+  ribbon_golden_gust: { id: 'ribbon_golden_gust', colors: [[255,209,122],[228,151,69],[255,241,182],[186,112,69]], swatch: 'linear-gradient(90deg,#ffd17a,#e49745,#ba7045)' },
+  ribbon_leaf_signal: { id: 'ribbon_leaf_signal', colors: [[244,196,129],[154,103,76],[251,227,182],[232,150,88]], swatch: 'linear-gradient(90deg,#f4c481,#9a674c,#e89658)' },
+  ribbon_copper_canopy: { id: 'ribbon_copper_canopy', colors: [[220,161,108],[169,103,71],[255,224,166],[225,182,109]], swatch: 'linear-gradient(90deg,#dca16c,#a96747,#e1b66d)' },
+  ribbon_september_sky: { id: 'ribbon_september_sky', colors: [[164,204,232],[229,170,96],[234,246,255],[195,121,77]], swatch: 'linear-gradient(90deg,#a4cce8,#e5aa60,#c3794d)' },
+  ribbon_maple_pulse: { id: 'ribbon_maple_pulse', colors: [[255,193,95],[188,111,57],[255,229,163],[220,138,75]], swatch: 'linear-gradient(90deg,#ffc15f,#bc6f39,#dc8a4b)' },
+  ribbon_evening_leaves: { id: 'ribbon_evening_leaves', colors: [[232,175,117],[167,102,83],[255,226,180],[206,132,101]], swatch: 'linear-gradient(90deg,#e8af75,#a76653,#ce8465)' },
+  ribbon_fog_lane: { id: 'ribbon_fog_lane', colors: [[173,200,207],[108,141,153],[225,238,238],[208,163,102]], swatch: 'linear-gradient(90deg,#adc8cf,#6c8d99,#d0a366)' },
+  ribbon_lantern_flicker: { id: 'ribbon_lantern_flicker', colors: [[240,188,117],[135,110,100],[255,231,170],[157,183,186]], swatch: 'linear-gradient(90deg,#f0bc75,#876e64,#9db7ba)' },
+  ribbon_mist_coil: { id: 'ribbon_mist_coil', colors: [[149,197,203],[98,137,147],[214,233,227],[217,168,112]], swatch: 'linear-gradient(90deg,#95c5cb,#628993,#d9a870)' },
+  ribbon_amber_haze: { id: 'ribbon_amber_haze', colors: [[236,193,127],[184,132,85],[252,228,182],[140,171,176]], swatch: 'linear-gradient(90deg,#ecc17f,#b88455,#8cabb0)' },
+  ribbon_beacon_glow: { id: 'ribbon_beacon_glow', colors: [[249,204,120],[168,117,79],[255,237,184],[142,185,189]], swatch: 'linear-gradient(90deg,#f9cc78,#a8754f,#8eb9bd)' },
+  ribbon_slate_twilight: { id: 'ribbon_slate_twilight', colors: [[158,179,203],[94,113,140],[220,229,237],[190,161,124]], swatch: 'linear-gradient(90deg,#9eb3cb,#5e718c,#bea17c)' },
+  ribbon_clear_signal: { id: 'ribbon_clear_signal', colors: [[167,217,214],[112,153,157],[233,248,236],[234,196,137]], swatch: 'linear-gradient(90deg,#a7d9d6,#70999d,#eac489)' },
+  ribbon_frost_breath: { id: 'ribbon_frost_breath', colors: [[182,226,241],[197,149,108],[242,252,255],[121,185,215]], swatch: 'linear-gradient(90deg,#b6e2f1,#c5956c,#79b9d7)' },
+  ribbon_bright_rime: { id: 'ribbon_bright_rime', colors: [[210,239,248],[156,196,223],[255,255,255],[219,172,134]], swatch: 'linear-gradient(90deg,#d2eff8,#9cc4df,#dbac86)' },
+  ribbon_cold_copper: { id: 'ribbon_cold_copper', colors: [[210,177,142],[130,181,207],[247,230,210],[155,217,236]], swatch: 'linear-gradient(90deg,#d2b18e,#82b5cf,#9bd9ec)' },
+  ribbon_fog_to_frost: { id: 'ribbon_fog_to_frost', colors: [[194,225,229],[136,183,199],[233,248,246],[218,175,134]], swatch: 'linear-gradient(90deg,#c2e1e5,#88b7c7,#daaf86)' },
+  ribbon_frost_signal: { id: 'ribbon_frost_signal', colors: [[166,220,243],[117,165,210],[235,248,255],[185,207,230]], swatch: 'linear-gradient(90deg,#a6dcf3,#75a5d2,#b9cfe6)' },
+  ribbon_ember_ice: { id: 'ribbon_ember_ice', colors: [[241,183,124],[155,204,229],[255,232,204],[122,175,206]], swatch: 'linear-gradient(90deg,#f1b77c,#9bcce5,#7aafce)' },
+  ribbon_winter_threshold: { id: 'ribbon_winter_threshold', colors: [[189,222,244],[200,151,111],[240,250,255],[136,184,220]], swatch: 'linear-gradient(90deg,#bddef4,#c8976f,#88b8dc)' },
 });
 
 // Each frame previews the real painted artwork. `artVar` points at the CSS custom
@@ -141,6 +185,12 @@ export const COSMETIC_FRAMES = Object.freeze({
   frame_first_thaw: { id: 'frame_first_thaw', artVar: '--frame-art-first-thaw', swatch: 'linear-gradient(135deg,#a5edff,#42a6bd)' },
   frame_spring_wake: { id: 'frame_spring_wake', artVar: '--frame-art-spring-wake', swatch: 'linear-gradient(135deg,#a5efb8,#397d58)' },
   frame_may_bloom: { id: 'frame_may_bloom', artVar: '--frame-art-may-bloom', swatch: 'linear-gradient(135deg,#ffdb9a,#c46c86)' },
+  frame_sunlit_route: { id: 'frame_sunlit_route', artVar: '--frame-art-sunlit-route', swatch: 'linear-gradient(135deg,#ffd878,#59c9d6)' },
+  frame_sunwheel: { id: 'frame_sunwheel', artVar: '--frame-art-sunwheel', swatch: 'linear-gradient(135deg,#ffd470,#558ec1)' },
+  frame_thunder_horizon: { id: 'frame_thunder_horizon', artVar: '--frame-art-thunder-horizon', swatch: 'linear-gradient(135deg,#bca1e7,#659bd4)' },
+  frame_amber_leaves: { id: 'frame_amber_leaves', artVar: '--frame-art-amber-leaves', swatch: 'linear-gradient(135deg,#f4c777,#af6b39)' },
+  frame_lantern_mist: { id: 'frame_lantern_mist', artVar: '--frame-art-lantern-mist', swatch: 'linear-gradient(135deg,#e2bb81,#6d9da4)' },
+  frame_first_frost: { id: 'frame_first_frost', artVar: '--frame-art-first-frost', swatch: 'linear-gradient(135deg,#cce9f5,#b98363)' },
 });
 
 export const COSMETIC_BADGES = Object.freeze({
@@ -166,6 +216,30 @@ export const COSMETIC_BADGES = Object.freeze({
   badge_twin_blossoms: { id: 'badge_twin_blossoms', glyph: '🌺' },
   badge_bloom_flare: { id: 'badge_bloom_flare', glyph: '🌼' },
   badge_bloom_crown: { id: 'badge_bloom_crown', glyph: '🌻' },
+  badge_sunrise_signal: { id: 'badge_sunrise_signal', glyph: '🌅' },
+  badge_twin_rays: { id: 'badge_twin_rays', glyph: '☀️' },
+  badge_solar_spark: { id: 'badge_solar_spark', glyph: '⚡' },
+  badge_river_sun: { id: 'badge_river_sun', glyph: '🌊' },
+  badge_midday_sun: { id: 'badge_midday_sun', glyph: '☀️' },
+  badge_twin_gears: { id: 'badge_twin_gears', glyph: '⚙️' },
+  badge_coolant_drop: { id: 'badge_coolant_drop', glyph: '💧' },
+  badge_sunwheel_crown: { id: 'badge_sunwheel_crown', glyph: '🔆' },
+  badge_cloudline: { id: 'badge_cloudline', glyph: '☁️' },
+  badge_twin_flashes: { id: 'badge_twin_flashes', glyph: '⚡' },
+  badge_rain_circuit: { id: 'badge_rain_circuit', glyph: '🌧️' },
+  badge_storm_crown: { id: 'badge_storm_crown', glyph: '🌩️' },
+  badge_first_leaf: { id: 'badge_first_leaf', glyph: '🍂' },
+  badge_twin_leaves_autumn: { id: 'badge_twin_leaves_autumn', glyph: '🍁' },
+  badge_amber_signal: { id: 'badge_amber_signal', glyph: '🟠' },
+  badge_autumn_crown: { id: 'badge_autumn_crown', glyph: '🍁' },
+  badge_fog_signal: { id: 'badge_fog_signal', glyph: '🌫️' },
+  badge_twin_lanterns: { id: 'badge_twin_lanterns', glyph: '🏮' },
+  badge_mist_beacon: { id: 'badge_mist_beacon', glyph: '🔆' },
+  badge_lantern_crown: { id: 'badge_lantern_crown', glyph: '🕯️' },
+  badge_first_rime: { id: 'badge_first_rime', glyph: '❄️' },
+  badge_twin_crystals: { id: 'badge_twin_crystals', glyph: '💎' },
+  badge_ember_frost: { id: 'badge_ember_frost', glyph: '🔥' },
+  badge_frost_crown: { id: 'badge_frost_crown', glyph: '❄️' },
 });
 
 export const COSMETIC_TITLES = Object.freeze([
@@ -202,6 +276,36 @@ export const COSMETIC_TITLES = Object.freeze([
   'title_may_pathfinder',
   'title_summer_herald',
   'title_bloom_guardian',
+  'title_sunrise_runner',
+  'title_river_navigator',
+  'title_sun_pathfinder',
+  'title_mirror_keeper',
+  'title_sunlit_scout',
+  'title_noon_pilot',
+  'title_shade_seeker',
+  'title_coolant_tech',
+  'title_sunwheel_guide',
+  'title_midday_warden',
+  'title_horizon_watcher',
+  'title_cloud_pilot',
+  'title_storm_conductor',
+  'title_rain_pathfinder',
+  'title_thunder_warden',
+  'title_first_leaf',
+  'title_amber_scout',
+  'title_wind_tracker',
+  'title_leaf_mapmaker',
+  'title_autumn_warden',
+  'title_fog_walker',
+  'title_lantern_pilot',
+  'title_signal_keeper',
+  'title_twilight_guide',
+  'title_mist_warden',
+  'title_frost_runner',
+  'title_copper_warmer',
+  'title_rime_mechanic',
+  'title_last_autumn_guard',
+  'title_winter_pathfinder',
 ]);
 
 // Event-ready live finger/cursor trails drawn on #board-fx-canvas while chaining tiles.
@@ -337,6 +441,14 @@ export const ADVENT_RU = Object.freeze({
   dailyTopLoading: 'Загружаем Дневной Топ…',
   dailyTopError: 'Не удалось загрузить Дневной Топ.',
   dailyTopUpdating: 'Дневной Топ обновляется. Попробуй открыть его чуть позже.',
+  dailyTopRulesLabel: 'Условия Топа',
+  dailyTopRulesOrdinary: 'Обычный контракт',
+  dailyTopRulesFast: '★ Быстрый босс',
+  dailyTopRulesDouble: '★★ Два босса',
+  dailyTopRulesFastDouble: '★★★ Два быстрых босса',
+  dailyTopRulesLast: '{rule} · последний бой',
+  dailyTopRulesHint: 'Разные условия — разные Топы. Выбери правила нужного боя.',
+  dailyTopRulesPrevious: 'Этот Топ для других условий; текущий контракт может отличаться.',
   wardrobeIntro: 'Награды Адвента сохраняются навсегда: носи их в свой сезон, начиная с месяца награды. В переходную неделю можно оставить одну вещь сувениром навсегда.',
   wardrobeArchived: 'Архив · вернётся с {month}',
   wardrobeSouvenirTag: 'Сувенир',
@@ -447,6 +559,48 @@ export const ADVENT_RU = Object.freeze({
     ribbon_rose_current: "Розовый ток",
     ribbon_evening_gold: "Вечернее золото",
     ribbon_last_spring_light: "Последний свет весны",
+    ribbon_solar_wake: "Солнечный след",
+    ribbon_river_sun: "Солнце в воде",
+    ribbon_mirror_path: "Зеркальная дорога",
+    ribbon_cool_breeze: "Прохладный ветер",
+    ribbon_sunlit_coil: "Солнечная катушка",
+    ribbon_blue_horizon: "Синий горизонт",
+    ribbon_summer_signal: "Сигнал лета",
+    ribbon_noon_flare: "Полуденная вспышка",
+    ribbon_heatwave: "Тёплая волна",
+    ribbon_shade_current: "Теневой ток",
+    ribbon_cobalt_cool: "Кобальтовая прохлада",
+    ribbon_sunwheel_pulse: "Пульс колеса",
+    ribbon_evening_vent: "Вечерний поток",
+    ribbon_distant_rain: "Далёкий дождь",
+    ribbon_stormline: "Линия грозы",
+    ribbon_quick_flash: "Быстрая вспышка",
+    ribbon_rain_circuit: "Дождевой контур",
+    ribbon_lilac_cloud: "Сиреневое облако",
+    ribbon_grounded_spark: "Заземлённая искра",
+    ribbon_rainbow_trace: "Радужный след",
+    ribbon_last_thunder: "Последний гром",
+    ribbon_amber_path: "Янтарный путь",
+    ribbon_golden_gust: "Золотой порыв",
+    ribbon_leaf_signal: "Листовой сигнал",
+    ribbon_copper_canopy: "Медные кроны",
+    ribbon_september_sky: "Сентябрьское небо",
+    ribbon_maple_pulse: "Кленовый пульс",
+    ribbon_evening_leaves: "Вечерние листья",
+    ribbon_fog_lane: "Тропа в тумане",
+    ribbon_lantern_flicker: "Мерцание фонаря",
+    ribbon_mist_coil: "Катушка тумана",
+    ribbon_amber_haze: "Янтарная дымка",
+    ribbon_beacon_glow: "Свет маяка",
+    ribbon_slate_twilight: "Сланцевые сумерки",
+    ribbon_clear_signal: "Чистый сигнал",
+    ribbon_frost_breath: "Дыхание инея",
+    ribbon_bright_rime: "Светлый иней",
+    ribbon_cold_copper: "Холодная медь",
+    ribbon_fog_to_frost: "От тумана к инею",
+    ribbon_frost_signal: "Морозный сигнал",
+    ribbon_ember_ice: "Уголёк и лёд",
+    ribbon_winter_threshold: "Порог зимы",
   },
   frames: {
     frame_frost: 'Иней',
@@ -459,6 +613,12 @@ export const ADVENT_RU = Object.freeze({
     frame_first_thaw: "Первая оттепель",
     frame_spring_wake: "Пробуждение",
     frame_may_bloom: "Цветение",
+    frame_sunlit_route: "Солнечный путь",
+    frame_sunwheel: "Солнечное колесо",
+    frame_thunder_horizon: "Грозовой горизонт",
+    frame_amber_leaves: "Янтарные листья",
+    frame_lantern_mist: "Огни тумана",
+    frame_first_frost: "Первый иней",
   },
   badges: {
     badge_snowflake: 'Снежинка',
@@ -483,6 +643,30 @@ export const ADVENT_RU = Object.freeze({
     badge_twin_blossoms: "Два цветка",
     badge_bloom_flare: "Вспышка цветения",
     badge_bloom_crown: "Корона цветения",
+    badge_sunrise_signal: "Рассветный сигнал",
+    badge_twin_rays: "Два луча",
+    badge_solar_spark: "Солнечная искра",
+    badge_river_sun: "Солнце у реки",
+    badge_midday_sun: "Полуденное солнце",
+    badge_twin_gears: "Две шестерни",
+    badge_coolant_drop: "Капля охлаждения",
+    badge_sunwheel_crown: "Корона колеса",
+    badge_cloudline: "Край облака",
+    badge_twin_flashes: "Две вспышки",
+    badge_rain_circuit: "Дождевой контур",
+    badge_storm_crown: "Грозовая корона",
+    badge_first_leaf: "Первый лист",
+    badge_twin_leaves_autumn: "Два осенних листа",
+    badge_amber_signal: "Янтарный сигнал",
+    badge_autumn_crown: "Осенняя корона",
+    badge_fog_signal: "Сигнал в тумане",
+    badge_twin_lanterns: "Два фонаря",
+    badge_mist_beacon: "Туманный маяк",
+    badge_lantern_crown: "Корона фонарей",
+    badge_first_rime: "Первый иней",
+    badge_twin_crystals: "Два кристалла",
+    badge_ember_frost: "Тёплая искра",
+    badge_frost_crown: "Корона инея",
   },
   titles: {
     title_frost_scout: 'Морозный разведчик',
@@ -517,6 +701,36 @@ export const ADVENT_RU = Object.freeze({
     title_may_pathfinder: "Майский проводник",
     title_summer_herald: "Вестник лета",
     title_bloom_guardian: "Хранитель цветения",
+    title_sunrise_runner: "Первый луч",
+    title_river_navigator: "Речной штурман",
+    title_sun_pathfinder: "Проводник солнца",
+    title_mirror_keeper: "Хранитель зеркал",
+    title_sunlit_scout: "Разведчик солнечного пути",
+    title_noon_pilot: "Пилот полудня",
+    title_shade_seeker: "Искатель тени",
+    title_coolant_tech: "Техник охлаждения",
+    title_sunwheel_guide: "Проводник солнечного колеса",
+    title_midday_warden: "Страж полдня",
+    title_horizon_watcher: "Дозорный горизонта",
+    title_cloud_pilot: "Пилот облаков",
+    title_storm_conductor: "Проводник грозы",
+    title_rain_pathfinder: "Следопыт дождя",
+    title_thunder_warden: "Страж грозы",
+    title_first_leaf: "Первый лист",
+    title_amber_scout: "Янтарный разведчик",
+    title_wind_tracker: "Следопыт ветра",
+    title_leaf_mapmaker: "Хранитель листовой карты",
+    title_autumn_warden: "Страж осени",
+    title_fog_walker: "Идущий сквозь туман",
+    title_lantern_pilot: "Пилот фонарей",
+    title_signal_keeper: "Хранитель сигнала",
+    title_twilight_guide: "Сумеречный проводник",
+    title_mist_warden: "Страж тумана",
+    title_frost_runner: "Встречающий иней",
+    title_copper_warmer: "Хранитель тёплой меди",
+    title_rime_mechanic: "Механик инея",
+    title_last_autumn_guard: "Дозорный конца осени",
+    title_winter_pathfinder: "Проводник к зиме",
   },
   trails: {
     trail_sparkler: 'Бенгальский огонёк',
@@ -574,6 +788,29 @@ let ADVENT_TAB = 'contract'; // Advent tabs plus a standalone 'wardrobe' screen
 let ADVENT_SELECTED_DAY = 1;
 let DAILY_TOP_DATE_MODE = 'today'; // 'today' | 'yesterday'
 let DAILY_TOP_REQ_SEQ = 0;
+let DAILY_TOP_SELECTION = null;
+const DAILY_TOP_HISTORY_KEY = 'raid:dailyTopRuleHistory:v1';
+const DAILY_TOP_CHALLENGES = ['', 'fast_boss', 'double_boss', 'fast_double_boss'];
+
+// Remember the last *played* rules per profile, not merely the latest pack.
+// A fight finished with earlier/offline rules can open its actual board after a restart.
+function readDailyTopHistory() {
+  try {
+    const raw = JSON.parse(profileStorage.getItem(DAILY_TOP_HISTORY_KEY) || '{}');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    return Object.fromEntries(Object.entries(raw)
+      .filter(([date, challenge]) => /^\d{4}-\d{2}-\d{2}$/.test(date) && DAILY_TOP_CHALLENGES.includes(challenge))
+      .sort(([a], [b]) => a.localeCompare(b)).slice(-45));
+  } catch (e) { return {}; }
+}
+function rememberDailyTopRule(contract) {
+  const challenge = typeof contract.starChallenge === 'string' ? contract.starChallenge : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(contract.date || '') || !DAILY_TOP_CHALLENGES.includes(challenge)) return;
+  const history = readDailyTopHistory();
+  history[contract.date] = challenge;
+  try { profileStorage.setItem(DAILY_TOP_HISTORY_KEY, JSON.stringify(history)); } catch (e) {}
+  DAILY_TOP_SELECTION = { date: contract.date, challenge };
+}
 
 // Callbacks registered during init to avoid circular imports with skills_flow/cloud_api/modals_garage.
 const HOOKS = {
@@ -1132,12 +1369,18 @@ export function readCosmeticsState() {
   return state ? cloneCosmeticsState(state) : defaultCosmeticsState();
 }
 
-function readSouvenirBackup() {
-  try { return sanitizeAdventSouvenirBackup(JSON.parse(profileStorage.getItem(SOUVENIR_BACKUP_STORAGE_KEY) || '{}')); }
-  catch (e) { return {}; }
+function readSouvenirBackup(unlocked = []) {
+  const read = key => {
+    try { return JSON.parse(profileStorage.getItem(key) || '{}'); }
+    catch (e) { return {}; }
+  };
+  // Read both even after migration: a player may make a winter/spring choice
+  // in #136 after downgrading. Never let an unowned old entry override one
+  // whose item is owned (including items just recovered from claimed windows).
+  return mergeAdventSouvenirBackups(read(SOUVENIR_BACKUP_STORAGE_KEY), read(LEGACY_ADVENT_SOUVENIR_BACKUP_KEY), unlocked);
 }
 
-function saveSouvenirBackup(choices, unlocked, previous = readSouvenirBackup()) {
+function saveSouvenirBackup(choices, unlocked, previous = readSouvenirBackup(unlocked)) {
   const merged = mergeAdventSouvenirBackups(previous, choices, unlocked);
   if (!Object.keys(merged).length) return;
   try {
@@ -1148,7 +1391,7 @@ function saveSouvenirBackup(choices, unlocked, previous = readSouvenirBackup()) 
 
 export function writeCosmeticsState(state, { sync = true } = {}) {
   const clean = sanitizeCosmeticsState(state);
-  const backup = readSouvenirBackup();
+  const backup = readSouvenirBackup(clean.unlocked);
   // Only an item actually owned in this profile can be restored as a choice.
   clean.souvenirs = mergeAdventSouvenirs(clean.souvenirs, sanitizeAdventSouvenirs(backup, clean.unlocked));
   const raw = JSON.stringify(clean);
@@ -1304,7 +1547,7 @@ export function repairClaimedAdventRewards({ sync = true } = {}) {
       }
     }
   }
-  const backup = readSouvenirBackup();
+  const backup = readSouvenirBackup(cos.unlocked);
   const restored = mergeAdventSouvenirs(cos.souvenirs, sanitizeAdventSouvenirs(backup, cos.unlocked));
   if (JSON.stringify(restored) !== JSON.stringify(cos.souvenirs)) {
     cos.souvenirs = restored;
@@ -1736,6 +1979,7 @@ export function onDailyRunFinished(runState) {
 
   // Submit to cloud Daily Leaderboard ONLY for today's contract
   let cloudPromise = null;
+  if (contract.isToday) rememberDailyTopRule(contract);
   if (contract.isToday && typeof HOOKS.submitDailyCloud === 'function') {
     cloudPromise = HOOKS.submitDailyCloud({
       daily_date: contract.date,
@@ -2109,6 +2353,9 @@ function renderDailyTopTab(body) {
   const dict = adventDict();
   const targetDate = DAILY_TOP_DATE_MODE === 'yesterday' ? getYesterdayUtcDateStr() : getTodayUtcDateStr();
   const contract = getDailyContract(targetDate);
+  const lastRule = readDailyTopHistory()[targetDate];
+  const challenge = DAILY_TOP_SELECTION?.date === targetDate ? DAILY_TOP_SELECTION.challenge
+    : (lastRule ?? contract.starChallenge ?? '');
   const cls = CLASS_BY_ID[contract.classId] || CLASS_BY_ID.adventurer;
 
   const bar = document.createElement('div');
@@ -2123,11 +2370,16 @@ function renderDailyTopTab(body) {
   bar.querySelectorAll('.dtb-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       DAILY_TOP_DATE_MODE = btn.dataset.mode === 'yesterday' ? 'yesterday' : 'today';
+      DAILY_TOP_SELECTION = null;
       renderAdventModal();
     });
   });
   body.appendChild(bar);
 
+  const ruleControls = document.createElement('div');
+  ruleControls.className = 'daily-top-rules';
+  ruleControls.hidden = true;
+  body.appendChild(ruleControls);
   const listWrap = document.createElement('div');
   listWrap.className = 'daily-top-list';
   body.appendChild(listWrap);
@@ -2139,13 +2391,49 @@ function renderDailyTopTab(body) {
 
   listWrap.innerHTML = `<div class="lb-state"><p>${escapeHtml(dict.dailyTopLoading)}</p></div>`;
   const seq = ++DAILY_TOP_REQ_SEQ;
-  void HOOKS.fetchDailyLeaderboard(targetDate).then(res => {
+  void HOOKS.fetchDailyLeaderboard(targetDate, challenge).then(res => {
     if (seq !== DAILY_TOP_REQ_SEQ || !ADVENT_OPEN || ADVENT_TAB !== 'daily_top') return;
     if (!res || !res.ok) {
+      // A very old or malformed saved rule may no longer be supported. Do not
+      // trap the viewer there; the current contract is still accessible.
+      if (res?.error === 'daily_rules_mismatch' && challenge !== contract.starChallenge) {
+        DAILY_TOP_SELECTION = { date: targetDate, challenge: contract.starChallenge || '' };
+        renderAdventModal();
+        return;
+      }
       const message = res?.error === 'no_cloud' ? dict.dailyTopOffline
         : (res?.status === 404 || res?.error === 'daily_rules_unavailable') ? dict.dailyTopUpdating : dict.dailyTopError;
       listWrap.innerHTML = `<div class="lb-state"><p>${escapeHtml(message)}</p></div>`;
       return;
+    }
+    const available = DAILY_TOP_CHALLENGES.filter(rule => Array.isArray(res.available_challenges) && res.available_challenges.includes(rule));
+    if (available.length > 1) {
+      const names = {
+        '': dict.dailyTopRulesOrdinary, fast_boss: dict.dailyTopRulesFast,
+        double_boss: dict.dailyTopRulesDouble, fast_double_boss: dict.dailyTopRulesFastDouble,
+      };
+      const label = document.createElement('label');
+      label.textContent = dict.dailyTopRulesLabel;
+      const select = document.createElement('select');
+      select.className = 'daily-top-rule-select';
+      select.setAttribute('aria-label', dict.dailyTopRulesLabel);
+      for (const rule of available) {
+        const option = document.createElement('option');
+        option.value = rule;
+        option.textContent = rule === lastRule ? fmt(dict.dailyTopRulesLast, { rule: names[rule] }) : names[rule];
+        select.appendChild(option);
+      }
+      select.value = challenge;
+      select.addEventListener('change', () => {
+        DAILY_TOP_SELECTION = { date: targetDate, challenge: select.value };
+        renderAdventModal();
+      });
+      label.appendChild(select);
+      const hint = document.createElement('p');
+      hint.textContent = res.ruleset === 'legacy' ? dict.dailyTopRulesPrevious : dict.dailyTopRulesHint;
+      ruleControls.appendChild(label);
+      ruleControls.appendChild(hint);
+      ruleControls.hidden = false;
     }
     const entries = Array.isArray(res.entries) ? res.entries : [];
     const loc = langLocale();
@@ -2881,7 +3169,10 @@ export function initAdventCosmetics() {
   applyCosmeticsToDom();
   updateAdventGarageBadge();
   scheduleAdventDateRefresh();
-  document.addEventListener('raid:profile-switched', () => repairClaimedAdventRewards());
+  document.addEventListener('raid:profile-switched', () => {
+    DAILY_TOP_SELECTION = null;
+    repairClaimedAdventRewards();
+  });
 
   el('picker-advent')?.addEventListener('click', () => openAdventModal('contract'));
   el('picker-wardrobe')?.addEventListener('click', () => openAdventModal('wardrobe'));

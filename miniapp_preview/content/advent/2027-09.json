@@ -1,0 +1,329 @@
+{
+  "id": "2027-09",
+  "schema": 1,
+  "month": "2027-09",
+  "season": "autumn",
+  "label": "Янтарный путь",
+  "from": "2027-09-01",
+  "to": "2027-09-30",
+  "days": 25,
+  "review": "2027-09-24",
+  "starDays": [
+    {
+      "day": 6,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 9,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 12,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 15,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 18,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 21,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    },
+    {
+      "day": 23,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 24,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 25,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    }
+  ],
+  "rewards": [
+    {
+      "day": 1,
+      "kind": "title",
+      "id": "title_first_leaf",
+      "icon": "🏷️"
+    },
+    {
+      "day": 2,
+      "kind": "ribbon",
+      "id": "ribbon_amber_path",
+      "icon": "✨"
+    },
+    {
+      "day": 3,
+      "kind": "lore",
+      "id": "lore_leaf_after_storm",
+      "icon": "📻"
+    },
+    {
+      "day": 4,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 5,
+      "kind": "badge",
+      "id": "badge_first_leaf",
+      "icon": "🍂"
+    },
+    {
+      "day": 6,
+      "kind": "ribbon",
+      "id": "ribbon_golden_gust",
+      "icon": "✨"
+    },
+    {
+      "day": 7,
+      "kind": "title",
+      "id": "title_amber_scout",
+      "icon": "🏷️"
+    },
+    {
+      "day": 8,
+      "kind": "lore",
+      "id": "lore_amber_waymarks",
+      "icon": "📻"
+    },
+    {
+      "day": 9,
+      "kind": "badge",
+      "id": "badge_twin_leaves_autumn",
+      "icon": "🍁"
+    },
+    {
+      "day": 10,
+      "kind": "ribbon",
+      "id": "ribbon_leaf_signal",
+      "icon": "✨"
+    },
+    {
+      "day": 11,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 12,
+      "kind": "title",
+      "id": "title_wind_tracker",
+      "icon": "🏷️"
+    },
+    {
+      "day": 13,
+      "kind": "ribbon",
+      "id": "ribbon_copper_canopy",
+      "icon": "✨"
+    },
+    {
+      "day": 14,
+      "kind": "lore",
+      "id": "lore_wind_map",
+      "icon": "📻"
+    },
+    {
+      "day": 15,
+      "kind": "badge",
+      "id": "badge_amber_signal",
+      "icon": "🟠"
+    },
+    {
+      "day": 16,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 17,
+      "kind": "title",
+      "id": "title_leaf_mapmaker",
+      "icon": "🏷️"
+    },
+    {
+      "day": 18,
+      "kind": "ribbon",
+      "id": "ribbon_september_sky",
+      "icon": "✨"
+    },
+    {
+      "day": 19,
+      "kind": "lore",
+      "id": "lore_fog_lamps",
+      "icon": "📻"
+    },
+    {
+      "day": 20,
+      "kind": "ribbon",
+      "id": "ribbon_maple_pulse",
+      "icon": "✨"
+    },
+    {
+      "day": 21,
+      "kind": "title",
+      "id": "title_autumn_warden",
+      "icon": "🏷️"
+    },
+    {
+      "day": 22,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 23,
+      "kind": "ribbon",
+      "id": "ribbon_evening_leaves",
+      "icon": "✨"
+    },
+    {
+      "day": 24,
+      "kind": "badge",
+      "id": "badge_autumn_crown",
+      "icon": "🍁"
+    },
+    {
+      "day": 25,
+      "kind": "legendary",
+      "id": "frame_amber_leaves",
+      "icon": "🖼️"
+    }
+  ],
+  "strings": {
+    "ru": {
+      "modalTitle": "Сентябрьский Адвент — Янтарный путь",
+      "kicker": "🍂 СЕНТЯБРЬ · ЯНТАРНЫЙ ПУТЬ",
+      "label": "Янтарный путь",
+      "rewards": {
+        "title_first_leaf": "Позывной «Первый лист»",
+        "ribbon_amber_path": "Дуга «Янтарный путь»",
+        "lore_leaf_after_storm": "Байка: Лист после грозы",
+        "badge_first_leaf": "Значок Топа 🍂 Первый лист",
+        "ribbon_golden_gust": "Дуга «Золотой порыв»",
+        "title_amber_scout": "Позывной «Янтарный разведчик»",
+        "lore_amber_waymarks": "Байка: Янтарные метки",
+        "badge_twin_leaves_autumn": "Значок Топа 🍁 Два осенних листа",
+        "ribbon_leaf_signal": "Дуга «Листовой сигнал»",
+        "title_wind_tracker": "Позывной «Следопыт ветра»",
+        "ribbon_copper_canopy": "Дуга «Медные кроны»",
+        "lore_wind_map": "Байка: Карта ветра",
+        "badge_amber_signal": "Значок Топа 🟠 Янтарный сигнал",
+        "title_leaf_mapmaker": "Позывной «Хранитель листовой карты»",
+        "ribbon_september_sky": "Дуга «Сентябрьское небо»",
+        "lore_fog_lamps": "Байка: Фонари на карте",
+        "ribbon_maple_pulse": "Дуга «Кленовый пульс»",
+        "title_autumn_warden": "Позывной «Страж осени»",
+        "ribbon_evening_leaves": "Дуга «Вечерние листья»",
+        "badge_autumn_crown": "Значок Топа 🍁 Осенняя корона",
+        "frame_amber_leaves": "Рамка «Янтарные листья»"
+      },
+      "days": {
+        "1": "«Августовская гроза ушла, оставив на антенне янтарный лист. Первый осенний позывной уже нашёл своего пилота.»",
+        "2": "«Дорога за маяком стала золотистой от листьев. Мы сохранили её медный и янтарный свет в дуге.»",
+        "3": "«Тот самый лист с грозовой антенны указал направление ветра. По нему мы нашли тропу, которой не было на старой карте.»",
+        "4": "«Капсулу нашли на сухой стороне указателя. Листья аккуратно убрали обратно — они тоже помогают обозначить дорогу.»",
+        "5": "«Первый лист теперь есть и на транспондере. Настоящий мы оставили на ветке указателя.»",
+        "6": "«★ Быстрый босс налетел вместе с золотым ветром. Дуга подхватит искры, а листья пусть летят дальше.»",
+        "7": "«Ты нашёл янтарную отметку между двумя поворотами. Разведчик заслужил позывной и право первым читать новую карту.»",
+        "8": "«Старые маячки вдоль тропы светились сквозь листья. Мы почистили линзы и связали их с грозовой антенной.»",
+        "9": "«★★ Два босса закрыли соседние маячки. Освободи оба и забери пару осенних листьев для Топа.»",
+        "10": "«Сигнал пробежал сквозь кроны, как медная нить. Его цвет остался в дуге, а листья — на деревьях.»",
+        "11": "«Капсула лежала рядом с маячком под сухим навесом. Механик сказал, что погода умеет аккуратно упаковывать подарки.»",
+        "12": "«★ Быстрый босс попытается сбить дорожный флюгер. Обойди его и забери позывной следопыта ветра.»",
+        "13": "«Медные листья наверху стали отражать прохладный свет. Мы настроили дугу на осеннюю палитру кроны.»",
+        "14": "«На карте появились стрелки ветра и новые янтарные отметки. Теперь путь читается даже тогда, когда листья скрывают рельсы.»",
+        "15": "«★★ Два босса встали у новой отметки. Верни сигнал на карту и забери янтарный значок.»",
+        "16": "«Капсула застряла между ящиком карт и коробкой карандашей. На этот раз никто не пытался записать её как новый маршрут.»",
+        "17": "«Ты сохранил карту сухой, а новые пути — понятными. Её хранителю полагается позывной.»",
+        "18": "«★ Быстрый босс поднимет листья раньше ветра. Сентябрьская дуга уже готова показать ему чистое небо.»",
+        "19": "«На краю карты отмечены старые фонари. Их свет понадобится, когда по утрам на дорогу опустится октябрьский туман.»",
+        "20": "«Кленовый лист прошёл мимо катушки, и та ответила янтарной вспышкой. В дуге остался только свет.»",
+        "21": "«★★★ Два босса придут раньше и попытаются скрыть метки. Страж осени сохранит дорогу открытой.»",
+        "22": "«Последняя сентябрьская капсула ждала у сложенной карты. На ней нарисована стрелка к фонарям.»",
+        "23": "«★ Быстрый босс встретит нас в золотом вечернем свете. Дуга уже несёт цвета осенних листьев.»",
+        "24": "«★★ Два босса заняли оба края тропы. Освободи маячки и забери осеннюю корону для Топа.»",
+        "25": "«★★★ Финал сентября: два ранних босса. Рамка «Янтарные листья» хранит медь, кроны и найденную дорогу.»"
+      }
+    },
+    "en": {
+      "modalTitle": "September Advent — Amber Path",
+      "kicker": "🍂 SEPTEMBER · AMBER PATH",
+      "label": "Amber Path",
+      "rewards": {
+        "title_first_leaf": "Callsign \"First Leaf\"",
+        "ribbon_amber_path": "Ribbon \"Amber Path\"",
+        "lore_leaf_after_storm": "Story: The Leaf After the Storm",
+        "badge_first_leaf": "Leaderboard Badge 🍂 First Leaf",
+        "ribbon_golden_gust": "Ribbon \"Golden Gust\"",
+        "title_amber_scout": "Callsign \"Amber Scout\"",
+        "lore_amber_waymarks": "Story: Amber Waymarks",
+        "badge_twin_leaves_autumn": "Leaderboard Badge 🍁 Twin Autumn Leaves",
+        "ribbon_leaf_signal": "Ribbon \"Leaf Signal\"",
+        "title_wind_tracker": "Callsign \"Wind Tracker\"",
+        "ribbon_copper_canopy": "Ribbon \"Copper Canopy\"",
+        "lore_wind_map": "Story: The Wind Map",
+        "badge_amber_signal": "Leaderboard Badge 🟠 Amber Signal",
+        "title_leaf_mapmaker": "Callsign \"Leaf Map Keeper\"",
+        "ribbon_september_sky": "Ribbon \"September Sky\"",
+        "lore_fog_lamps": "Story: Lanterns on the Map",
+        "ribbon_maple_pulse": "Ribbon \"Maple Pulse\"",
+        "title_autumn_warden": "Callsign \"Autumn Warden\"",
+        "ribbon_evening_leaves": "Ribbon \"Evening Leaves\"",
+        "badge_autumn_crown": "Leaderboard Badge 🍁 Autumn Crown",
+        "frame_amber_leaves": "Frame \"Amber Leaves\""
+      },
+      "days": {
+        "1": "\"The August storm left an amber leaf on the antenna. The first autumn callsign has already found its pilot.\"",
+        "2": "\"The road beyond the beacon turned gold with leaves. We kept its copper and amber light in your arc.\"",
+        "3": "\"The leaf from the storm antenna showed the wind’s direction. It led us to a path missing from the old map.\"",
+        "4": "\"We found a capsule on the dry side of a signpost. The leaves went back where they were; they help mark the road too.\"",
+        "5": "\"The first leaf is now on your transponder too. We left the real one on the signpost branch.\"",
+        "6": "\"★ An early boss arrives with the golden wind. Your arc will catch the sparks; the leaves can fly onward.\"",
+        "7": "\"You found an amber marker between two bends. The scout earned a callsign and first look at the new map.\"",
+        "8": "\"Old beacons along the path glowed through the leaves. We cleaned their lenses and linked them to the storm antenna.\"",
+        "9": "\"★★ Two bosses blocked neighbouring beacons. Free both and claim a pair of autumn leaves for the leaderboard.\"",
+        "10": "\"A signal ran through the canopy like copper thread. Its colour stays in your arc and the leaves stay on the trees.\"",
+        "11": "\"A capsule lay beside the beacon under a dry shelter. The mechanic says the weather knows how to pack gifts neatly.\"",
+        "12": "\"★ An early boss tries to knock over the trail’s weather vane. Get past it and claim the Wind Tracker callsign.\"",
+        "13": "\"Copper leaves overhead began reflecting cooler light. We tuned your arc to the canopy’s autumn palette.\"",
+        "14": "\"The map gained wind arrows and new amber markers. The route is readable even when leaves cover the rails.\"",
+        "15": "\"★★ Two bosses stand at the new marker. Put the signal back on the map and claim the Amber Signal badge.\"",
+        "16": "\"A capsule got stuck between the map case and a box of pencils. This time nobody tried to record it as a new route.\"",
+        "17": "\"You kept the map dry and the new paths readable. Its keeper deserves a callsign.\"",
+        "18": "\"★ An early boss will lift the leaves before the wind does. Your September arc is ready to show it clear sky.\"",
+        "19": "\"Old lanterns are marked at the edge of the map. Their light will help when October fog settles over the road.\"",
+        "20": "\"A maple leaf drifted past the coil, which answered with an amber flash. Only the light remained in your arc.\"",
+        "21": "\"★★★ Two bosses arrive early and try to hide the markers. The Autumn Warden will keep the road open.\"",
+        "22": "\"The last September capsule waited beside the folded map. An arrow on it points toward the lanterns.\"",
+        "23": "\"★ An early boss meets us in the golden evening light. Your arc already carries autumn leaf colours.\"",
+        "24": "\"★★ Two bosses occupy both sides of the path. Free the beacons and claim the Autumn Crown for the leaderboard.\"",
+        "25": "\"★★★ September finale: two early bosses. The Amber Leaves frame holds copper, canopy and the road we found.\""
+      }
+    }
+  },
+  "art": [
+    {
+      "id": "frame_amber_leaves",
+      "file": "assets/frames/frame_amber_leaves.webp",
+      "artVar": "--frame-art-amber-leaves"
+    }
+  ]
+}

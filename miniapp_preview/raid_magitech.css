@@ -8619,6 +8619,10 @@ html.raid-lite-perf .story-dossier-sheet { animation: none; }
   color: #fff;
 }
 .dtb-meta { font-size: 11.5px; color: #9ec8dc; font-weight: 600; }
+.daily-top-rules:not([hidden]) { display: flex; flex-direction: column; gap: 4px; }
+.daily-top-rules label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: #cfe4e9; font-size: 11px; }
+.daily-top-rule-select { flex: 1 1 180px; min-width: 0; min-height: 34px; padding: 5px 7px; color: #e4f3fa; background: #102934; border: 1px solid #58827f; border-radius: 8px; }
+.daily-top-rules p { margin: 0; color: #bdd8e4; font-size: 11px; line-height: 1.35; }
 .daily-top-list { display: flex; flex-direction: column; gap: 7px; }
 
 .wardrobe-intro { margin: 0; font-size: 11.5px; line-height: 1.35; color: #bdd8e4; }
@@ -8902,6 +8906,12 @@ html {
   --frame-art-first-thaw: url("__RAID_FRAME_FRAME_FIRST_THAW__");
   --frame-art-spring-wake: url("__RAID_FRAME_FRAME_SPRING_WAKE__");
   --frame-art-may-bloom: url("__RAID_FRAME_FRAME_MAY_BLOOM__");
+  --frame-art-sunlit-route: url("__RAID_FRAME_FRAME_SUNLIT_ROUTE__");
+  --frame-art-sunwheel: url("__RAID_FRAME_FRAME_SUNWHEEL__");
+  --frame-art-thunder-horizon: url("__RAID_FRAME_FRAME_THUNDER_HORIZON__");
+  --frame-art-amber-leaves: url("__RAID_FRAME_FRAME_AMBER_LEAVES__");
+  --frame-art-lantern-mist: url("__RAID_FRAME_FRAME_LANTERN_MIST__");
+  --frame-art-first-frost: url("__RAID_FRAME_FRAME_FIRST_FROST__");
   /* Band thickness: the first 24% of the source is the corner rosette, so a
      24% slice maps each rosette onto a corner without clipping or doubling it. */
   --frame-band-arena: 20px;
@@ -8928,6 +8938,18 @@ html[data-cosmetic-frame-arena="frame_spring_wake"],
 html[data-cosmetic-frame-hud="frame_spring_wake"] { --frame-accent: rgba(110, 224, 151, .55); }
 html[data-cosmetic-frame-arena="frame_may_bloom"],
 html[data-cosmetic-frame-hud="frame_may_bloom"] { --frame-accent: rgba(255, 177, 156, .55); }
+html[data-cosmetic-frame-arena="frame_sunlit_route"],
+html[data-cosmetic-frame-hud="frame_sunlit_route"] { --frame-accent: rgba(255, 207, 102, .55); }
+html[data-cosmetic-frame-arena="frame_sunwheel"],
+html[data-cosmetic-frame-hud="frame_sunwheel"] { --frame-accent: rgba(255, 190, 91, .55); }
+html[data-cosmetic-frame-arena="frame_thunder_horizon"],
+html[data-cosmetic-frame-hud="frame_thunder_horizon"] { --frame-accent: rgba(150, 165, 235, .55); }
+html[data-cosmetic-frame-arena="frame_amber_leaves"],
+html[data-cosmetic-frame-hud="frame_amber_leaves"] { --frame-accent: rgba(230, 168, 96, .55); }
+html[data-cosmetic-frame-arena="frame_lantern_mist"],
+html[data-cosmetic-frame-hud="frame_lantern_mist"] { --frame-accent: rgba(157, 193, 186, .55); }
+html[data-cosmetic-frame-arena="frame_first_frost"],
+html[data-cosmetic-frame-hud="frame_first_frost"] { --frame-accent: rgba(163, 212, 232, .55); }
 
 /* Artwork binding. */
 html[data-cosmetic-frame-arena] #board,
@@ -8971,6 +8993,18 @@ html[data-cosmetic-frame-arena="frame_may_bloom"] #board { border-image-source: 
 html[data-cosmetic-frame-hud="frame_first_thaw"] .hud-console { border-image-source: var(--frame-art-first-thaw); }
 html[data-cosmetic-frame-hud="frame_spring_wake"] .hud-console { border-image-source: var(--frame-art-spring-wake); }
 html[data-cosmetic-frame-hud="frame_may_bloom"] .hud-console { border-image-source: var(--frame-art-may-bloom); }
+html[data-cosmetic-frame-arena="frame_sunlit_route"] #board { border-image-source: var(--frame-art-sunlit-route); }
+html[data-cosmetic-frame-hud="frame_sunlit_route"] .hud-console { border-image-source: var(--frame-art-sunlit-route); }
+html[data-cosmetic-frame-arena="frame_sunwheel"] #board { border-image-source: var(--frame-art-sunwheel); }
+html[data-cosmetic-frame-hud="frame_sunwheel"] .hud-console { border-image-source: var(--frame-art-sunwheel); }
+html[data-cosmetic-frame-arena="frame_thunder_horizon"] #board { border-image-source: var(--frame-art-thunder-horizon); }
+html[data-cosmetic-frame-hud="frame_thunder_horizon"] .hud-console { border-image-source: var(--frame-art-thunder-horizon); }
+html[data-cosmetic-frame-arena="frame_amber_leaves"] #board { border-image-source: var(--frame-art-amber-leaves); }
+html[data-cosmetic-frame-hud="frame_amber_leaves"] .hud-console { border-image-source: var(--frame-art-amber-leaves); }
+html[data-cosmetic-frame-arena="frame_lantern_mist"] #board { border-image-source: var(--frame-art-lantern-mist); }
+html[data-cosmetic-frame-hud="frame_lantern_mist"] .hud-console { border-image-source: var(--frame-art-lantern-mist); }
+html[data-cosmetic-frame-arena="frame_first_frost"] #board { border-image-source: var(--frame-art-first-frost); }
+html[data-cosmetic-frame-hud="frame_first_frost"] .hud-console { border-image-source: var(--frame-art-first-frost); }
 
 /* Arena glow, under the painted ring. */
 html[data-cosmetic-frame-arena] #board { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 0 16px var(--frame-accent); }

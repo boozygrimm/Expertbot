@@ -34,6 +34,7 @@ class Database:
         self.raid_runs = self.db.raid_runs
         self.raid_daily_runs = self.db.raid_daily_runs
         self.raid_daily_runs_v2 = self.db.raid_daily_runs_v2
+        self.raid_daily_runs_v3 = self.db.raid_daily_runs_v3
         self.raid_challenges = self.db.raid_challenges
         self.raid_auth_nonces = self.db.raid_auth_nonces
         self.raid_app_sessions = self.db.raid_app_sessions
@@ -95,6 +96,11 @@ class Database:
             for daily in (self.raid_daily_runs, self.raid_daily_runs_v2):
                 await daily.create_index([("daily_date", 1), ("tg_id", 1)], unique=True)
                 await daily.create_index([("daily_date", 1), ("score", -1), ("updated_at", 1)])
+            # A single date can have multiple frozen challenges on v3.
+            await self.raid_daily_runs_v3.create_index(
+                [("daily_date", 1), ("daily_challenge", 1), ("tg_id", 1)], unique=True)
+            await self.raid_daily_runs_v3.create_index(
+                [("daily_date", 1), ("daily_challenge", 1), ("score", -1), ("updated_at", 1)])
             await self.raid_challenges.create_index(
                 [("challenger_tg_id", 1), ("target_tg_id", 1), ("target_history_id", 1)],
                 unique=True,
@@ -114,6 +120,7 @@ class Database:
             (self.raid_runs, [('finished_at', 1), ('tg_id', 1)]),
             (self.raid_daily_runs, [('finished_at', 1), ('tg_id', 1)]),
             (self.raid_daily_runs_v2, [('finished_at', 1), ('tg_id', 1)]),
+            (self.raid_daily_runs_v3, [('finished_at', 1), ('tg_id', 1)]),
             (self.raid_challenges, [('created_at', 1), ('challenger_tg_id', 1)]),
         ):
             try:

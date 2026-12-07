@@ -1,0 +1,329 @@
+{
+  "id": "2027-08",
+  "schema": 1,
+  "month": "2027-08",
+  "season": "summer",
+  "label": "Грозовой горизонт",
+  "from": "2027-08-01",
+  "to": "2027-08-31",
+  "days": 25,
+  "review": "2027-08-24",
+  "starDays": [
+    {
+      "day": 6,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 9,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 12,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 15,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 18,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 21,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    },
+    {
+      "day": 23,
+      "challenge": "fast_boss",
+      "stars": 1
+    },
+    {
+      "day": 24,
+      "challenge": "double_boss",
+      "stars": 2
+    },
+    {
+      "day": 25,
+      "challenge": "fast_double_boss",
+      "stars": 3
+    }
+  ],
+  "rewards": [
+    {
+      "day": 1,
+      "kind": "title",
+      "id": "title_horizon_watcher",
+      "icon": "🏷️"
+    },
+    {
+      "day": 2,
+      "kind": "ribbon",
+      "id": "ribbon_stormline",
+      "icon": "✨"
+    },
+    {
+      "day": 3,
+      "kind": "lore",
+      "id": "lore_far_thunder",
+      "icon": "📻"
+    },
+    {
+      "day": 4,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 5,
+      "kind": "badge",
+      "id": "badge_cloudline",
+      "icon": "☁️"
+    },
+    {
+      "day": 6,
+      "kind": "ribbon",
+      "id": "ribbon_quick_flash",
+      "icon": "✨"
+    },
+    {
+      "day": 7,
+      "kind": "title",
+      "id": "title_cloud_pilot",
+      "icon": "🏷️"
+    },
+    {
+      "day": 8,
+      "kind": "lore",
+      "id": "lore_safe_ground",
+      "icon": "📻"
+    },
+    {
+      "day": 9,
+      "kind": "badge",
+      "id": "badge_twin_flashes",
+      "icon": "⚡"
+    },
+    {
+      "day": 10,
+      "kind": "ribbon",
+      "id": "ribbon_rain_circuit",
+      "icon": "✨"
+    },
+    {
+      "day": 11,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 12,
+      "kind": "title",
+      "id": "title_storm_conductor",
+      "icon": "🏷️"
+    },
+    {
+      "day": 13,
+      "kind": "ribbon",
+      "id": "ribbon_lilac_cloud",
+      "icon": "✨"
+    },
+    {
+      "day": 14,
+      "kind": "lore",
+      "id": "lore_rain_antenna",
+      "icon": "📻"
+    },
+    {
+      "day": 15,
+      "kind": "badge",
+      "id": "badge_rain_circuit",
+      "icon": "🌧️"
+    },
+    {
+      "day": 16,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 17,
+      "kind": "title",
+      "id": "title_rain_pathfinder",
+      "icon": "🏷️"
+    },
+    {
+      "day": 18,
+      "kind": "ribbon",
+      "id": "ribbon_grounded_spark",
+      "icon": "✨"
+    },
+    {
+      "day": 19,
+      "kind": "lore",
+      "id": "lore_first_amber_leaf",
+      "icon": "📻"
+    },
+    {
+      "day": 20,
+      "kind": "ribbon",
+      "id": "ribbon_rainbow_trace",
+      "icon": "✨"
+    },
+    {
+      "day": 21,
+      "kind": "title",
+      "id": "title_thunder_warden",
+      "icon": "🏷️"
+    },
+    {
+      "day": 22,
+      "kind": "trophy",
+      "id": "capsule",
+      "icon": "🎁"
+    },
+    {
+      "day": 23,
+      "kind": "ribbon",
+      "id": "ribbon_last_thunder",
+      "icon": "✨"
+    },
+    {
+      "day": 24,
+      "kind": "badge",
+      "id": "badge_storm_crown",
+      "icon": "🌩️"
+    },
+    {
+      "day": 25,
+      "kind": "legendary",
+      "id": "frame_thunder_horizon",
+      "icon": "🖼️"
+    }
+  ],
+  "strings": {
+    "ru": {
+      "modalTitle": "Августовский Адвент — Грозовой горизонт",
+      "kicker": "⛈️ АВГУСТ · ГРОЗОВОЙ ГОРИЗОНТ",
+      "label": "Грозовой горизонт",
+      "rewards": {
+        "title_horizon_watcher": "Позывной «Дозорный горизонта»",
+        "ribbon_stormline": "Дуга «Линия грозы»",
+        "lore_far_thunder": "Байка: Гром за станцией",
+        "badge_cloudline": "Значок Топа ☁️ Край облака",
+        "ribbon_quick_flash": "Дуга «Быстрая вспышка»",
+        "title_cloud_pilot": "Позывной «Пилот облаков»",
+        "lore_safe_ground": "Байка: Хорошая земля",
+        "badge_twin_flashes": "Значок Топа ⚡ Две вспышки",
+        "ribbon_rain_circuit": "Дуга «Дождевой контур»",
+        "title_storm_conductor": "Позывной «Проводник грозы»",
+        "ribbon_lilac_cloud": "Дуга «Сиреневое облако»",
+        "lore_rain_antenna": "Байка: Дождевая антенна",
+        "badge_rain_circuit": "Значок Топа 🌧️ Дождевой контур",
+        "title_rain_pathfinder": "Позывной «Следопыт дождя»",
+        "ribbon_grounded_spark": "Дуга «Заземлённая искра»",
+        "lore_first_amber_leaf": "Байка: Первый янтарный лист",
+        "ribbon_rainbow_trace": "Дуга «Радужный след»",
+        "title_thunder_warden": "Позывной «Страж грозы»",
+        "ribbon_last_thunder": "Дуга «Последний гром»",
+        "badge_storm_crown": "Значок Топа 🌩️ Грозовая корона",
+        "frame_thunder_horizon": "Рамка «Грозовой горизонт»"
+      },
+      "days": {
+        "1": "«Солнечное колесо прислало последнее ясное сообщение: над горизонтом собирается гроза. Дозорный уже на месте.»",
+        "2": "«Тонкая голубая линия разделила небо и тучу. Мы добавили её в дугу, не пытаясь поймать настоящую молнию.»",
+        "3": "«Гром, который слышали у июльской станции, оказался сигналом грозового фронта. Сначала защитим маяк, потом будем любоваться.»",
+        "4": "«Капсулу принесли в ангар до дождя. На коробке остались только две капли и очень довольная подпись механика.»",
+        "5": "«На транспондере появилось маленькое облако. Оно не дождевое — для этого у нас есть настоящее за окном.»",
+        "6": "«★ Быстрый босс пришёл раньше грозы. Дуга отвечает ему короткой голубой вспышкой.»",
+        "7": "«Ты провёл мех под краем тучи и вернул его сухим. Позывной пилота облаков вполне заслужен.»",
+        "8": "«Мы проверили заземление антенны и отвели провод подальше от моста. Механик назвал это скучным планом; все согласились, что скучный здесь лучше.»",
+        "9": "«★★ Два босса заслонили антенну с обеих сторон. Освободи её и забери значок двух вспышек.»",
+        "10": "«Дождевые дорожки на стекле похожи на электрическую схему. Дуга хранит их цвета, но внутри всё сухо.»",
+        "11": "«Капсула пряталась под непромокаемым чехлом. Чехол возвращаем станции, капсулу — пилоту.»",
+        "12": "«★ Босс ускорился вместе с ветром. Проведи нас мимо него и забери позывной проводника грозы.»",
+        "13": "«Облака стали сиреневыми перед дождём. Мы оставили этот оттенок в дуге для коротких ясных пауз.»",
+        "14": "«Антенна после проверки выдержала дождь и сохранила связь с колесом. Ни одной молнии в ящик инструментов не приглашали.»",
+        "15": "«★★ Два босса мешают проверить контур после ливня. Разберись с обоими и забери дождевой значок.»",
+        "16": "«На сухой полке после ливня обнаружилась капсула. Сам факт сухой полки уже стоит маленького праздника.»",
+        "17": "«После дождя ты нашёл дорогу среди отражений и луж. Следопыту дождя полагается позывной без резиновых сапог.»",
+        "18": "«★ Быстрый босс вышел к заземляющему контуру. Искры в дуге безопасные; за боссом всё равно присматривай.»",
+        "19": "«На антенну прилетел первый янтарный лист. Гроза уходит, а дорога за облаками уже ведёт к осени.»",
+        "20": "«Между тучами появилась радуга. Мы перенесли её мягкие цвета в дугу, а небо оставили себе рисовать дальше.»",
+        "21": "«★★★ Два босса придут раньше и попытаются сорвать связь. Страж грозы защитит антенну, пока фронт проходит.»",
+        "22": "«Последняя августовская капсула ждала у двери вместе с высохшей картой. Карту берём в дорогу, капсула твоя.»",
+        "23": "«★ Быстрый босс подоспел к последнему грому. Дуга вспыхивает лиловым и голубым, пока небо светлеет.»",
+        "24": "«★★ Два босса задержали грозовую антенну. Освободи путь сигналу и забери грозовую корону.»",
+        "25": "«★★★ Финал августа: два босса приходят раньше. Рамка «Грозовой горизонт» хранит облака, капли и свет уходящего лета.»"
+      }
+    },
+    "en": {
+      "modalTitle": "August Advent — Storm Horizon",
+      "kicker": "⛈️ AUGUST · STORM HORIZON",
+      "label": "Storm Horizon",
+      "rewards": {
+        "title_horizon_watcher": "Callsign \"Horizon Watcher\"",
+        "ribbon_stormline": "Ribbon \"Stormline\"",
+        "lore_far_thunder": "Story: Thunder Beyond the Station",
+        "badge_cloudline": "Leaderboard Badge ☁️ Cloudline",
+        "ribbon_quick_flash": "Ribbon \"Quick Flash\"",
+        "title_cloud_pilot": "Callsign \"Cloud Pilot\"",
+        "lore_safe_ground": "Story: A Good Ground",
+        "badge_twin_flashes": "Leaderboard Badge ⚡ Twin Flashes",
+        "ribbon_rain_circuit": "Ribbon \"Rain Circuit\"",
+        "title_storm_conductor": "Callsign \"Storm Conductor\"",
+        "ribbon_lilac_cloud": "Ribbon \"Lilac Cloud\"",
+        "lore_rain_antenna": "Story: The Rain Antenna",
+        "badge_rain_circuit": "Leaderboard Badge 🌧️ Rain Circuit",
+        "title_rain_pathfinder": "Callsign \"Rain Pathfinder\"",
+        "ribbon_grounded_spark": "Ribbon \"Grounded Spark\"",
+        "lore_first_amber_leaf": "Story: The First Amber Leaf",
+        "ribbon_rainbow_trace": "Ribbon \"Rainbow Trace\"",
+        "title_thunder_warden": "Callsign \"Thunder Warden\"",
+        "ribbon_last_thunder": "Ribbon \"Last Thunder\"",
+        "badge_storm_crown": "Leaderboard Badge 🌩️ Storm Crown",
+        "frame_thunder_horizon": "Frame \"Storm Horizon\""
+      },
+      "days": {
+        "1": "\"The sunwheel sent one last clear message: a storm is gathering on the horizon. The watcher is already here.\"",
+        "2": "\"A thin blue line divided the sky from the cloud. We added it to your arc without trying to catch real lightning.\"",
+        "3": "\"The thunder heard at the July station was the approaching storm front. We will protect the beacon first and admire it later.\"",
+        "4": "\"The capsule reached the hangar before the rain. Only two drops and the mechanic’s very pleased signature remain on the box.\"",
+        "5": "\"A little cloud appeared on your transponder. It will not rain; we already have a real one outside.\"",
+        "6": "\"★ An early boss arrived before the storm. Your arc answers it with a brief blue flash.\"",
+        "7": "\"You guided the mech beneath the edge of the cloud and brought it back dry. The Cloud Pilot callsign is well earned.\"",
+        "8": "\"We checked the antenna’s ground and routed the wire away from the bridge. The mechanic called it a boring plan; everyone agreed boring was better.\"",
+        "9": "\"★★ Two bosses block the antenna from both sides. Free it and claim the Twin Flashes badge.\"",
+        "10": "\"Rain trails on the glass look like an electric circuit. The arc keeps their colours while everything inside stays dry.\"",
+        "11": "\"A capsule was sheltered under a waterproof cover. The cover goes back to the station; the capsule goes to the pilot.\"",
+        "12": "\"★ The boss picked up speed with the wind. Guide us past it and claim the Storm Conductor callsign.\"",
+        "13": "\"The clouds turned lilac before the rain. We kept that shade in an arc for the brief clear pauses.\"",
+        "14": "\"After its inspection the antenna survived the rain and kept contact with the wheel. No lightning was invited into the toolbox.\"",
+        "15": "\"★★ Two bosses interrupt the post-rain circuit check. Deal with both and claim the rain badge.\"",
+        "16": "\"A capsule appeared on a dry shelf after the downpour. The dry shelf alone deserves a small celebration.\"",
+        "17": "\"After the rain you found the road among reflections and puddles. The Rain Pathfinder gets a callsign without rubber boots.\"",
+        "18": "\"★ An early boss reaches the grounding circuit. The sparks in your arc are safe; keep an eye on the boss anyway.\"",
+        "19": "\"The first amber leaf landed on the antenna. The storm is moving away, and the road beyond the clouds already leads toward autumn.\"",
+        "20": "\"A rainbow appeared between the clouds. We borrowed its soft colours for the arc and left the sky to keep painting.\"",
+        "21": "\"★★★ Two bosses arrive early and try to break contact. The Thunder Warden protects the antenna while the front passes.\"",
+        "22": "\"The last August capsule waited by the door with the now-dry map. We will take the map; the capsule is yours.\"",
+        "23": "\"★ An early boss arrives with the last thunder. The arc flashes lilac and blue while the sky brightens.\"",
+        "24": "\"★★ Two bosses have held the storm antenna. Clear the signal’s path and claim the Storm Crown.\"",
+        "25": "\"★★★ August finale: two bosses arrive early. The Storm Horizon frame holds clouds, raindrops and the light of summer’s end.\""
+      }
+    }
+  },
+  "art": [
+    {
+      "id": "frame_thunder_horizon",
+      "file": "assets/frames/frame_thunder_horizon.webp",
+      "artVar": "--frame-art-thunder-horizon"
+    }
+  ]
+}

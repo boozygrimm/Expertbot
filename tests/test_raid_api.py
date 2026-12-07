@@ -280,6 +280,39 @@ class RaidUnitTests(unittest.TestCase):
         self.assertFalse(available('title_first_bloom', clean['souvenirs'], date('2027-06-05')))
         self.assertIn('title_first_bloom', clean['unlocked'], 'archiving never deletes a reward')
 
+    def test_summer_autumn_keepsakes_respect_utc_release_archive_and_ownership(self):
+        date = lambda iso: datetime.fromisoformat(iso).replace(tzinfo=timezone.utc)
+        ts = lambda iso: int(date(iso).timestamp() * 1000)
+        available = raid_api.advent_cosmetic_available
+        for cid, first in [('title_sunrise_runner', '2027-06'), ('frame_sunwheel', '2027-07'),
+                           ('title_horizon_watcher', '2027-08'), ('frame_amber_leaves', '2027-09'),
+                           ('frame_lantern_mist', '2027-10'), ('title_frost_runner', '2027-11')]:
+            self.assertEqual(raid_api.ADVENT_COSMETIC_MONTHS[cid], first)
+        self.assertFalse(available('title_horizon_watcher', {}, date('2027-07-31T23:59:59')))
+        self.assertTrue(available('title_horizon_watcher', {}, date('2027-08-01T00:00:00')))
+        self.assertTrue(available('frame_thunder_horizon', {}, date('2027-09-04T23:59:59')))
+        self.assertFalse(available('frame_thunder_horizon', {}, date('2027-09-05T00:00:00')))
+        self.assertFalse(available('frame_thunder_horizon', {}, date('2028-07-31T23:59:59')))
+        self.assertTrue(available('frame_thunder_horizon', {}, date('2028-08-01T00:00:00')))
+        self.assertTrue(available('frame_first_frost', {}, date('2027-12-04T23:59:59')))
+        self.assertFalse(available('frame_first_frost', {}, date('2027-12-05T00:00:00')))
+        clean = raid_api.sanitize_cosmetics({
+            'unlocked': ['title_horizon_watcher', 'frame_thunder_horizon', 'title_frost_runner', 'frame_first_frost', 'trail_sparkler'],
+            'souvenirs': {
+                '2027-summer': {'id': 'title_horizon_watcher', 'chosenAt': ts('2027-08-29T00:00:00')},
+                '2027-autumn': {'id': 'title_frost_runner', 'chosenAt': ts('2027-12-04T23:59:59')},
+                '2028-summer': {'id': 'frame_sunwheel', 'chosenAt': ts('2028-08-29T00:00:00')},  # not owned
+                '2028-autumn': {'id': 'trail_sparkler', 'chosenAt': ts('2028-11-28T00:00:00')},  # separate event
+                '2029-summer': {'id': 'title_horizon_watcher', 'chosenAt': ts('2029-08-28T23:59:59')},  # too early
+            },
+        })
+        self.assertEqual(set(clean['souvenirs']), {'2027-summer', '2027-autumn'})
+        for cid in ('title_horizon_watcher', 'title_frost_runner', 'trail_sparkler'):
+            self.assertTrue(available(cid, clean['souvenirs'], date('2027-12-05T00:00:00')))
+        for cid in ('frame_thunder_horizon', 'frame_first_frost'):
+            self.assertFalse(available(cid, clean['souvenirs'], date('2027-12-05T00:00:00')))
+            self.assertIn(cid, clean['unlocked'])
+
     def test_merge_profile_is_monotonic(self):
         user = {'tg_id': 77, 'display_name': 'Игрок', 'username': 'player'}
         existing = {
@@ -1573,6 +1606,45 @@ class RaidDailyAndCosmeticsTests(AioHTTPTestCase):
         saved = await self.fake_db.raid_profiles.find_one({'_id': 9901})
         self.assertEqual(saved['cosmetics']['equipped']['title'], 'title_ice_navigator', 'archive never mutates storage')
 
+    async def test_summer_souvenir_survives_older_cloud_sync_and_filters_the_v3_top(self):
+        headers = {'X-Telegram-Init-Data': build_init_data(9903, first_name='Лето', username='summer')}
+        at = lambda iso: int(datetime.fromisoformat(iso).replace(tzinfo=timezone.utc).timestamp() * 1000)
+        keepsake = {'2027-summer': {'id': 'title_horizon_watcher', 'chosenAt': at('2027-08-30T12:00:00')}}
+        response = await self.client.post('/api/raid/profile/sync', headers=headers, json={
+            'cosmetics': {
+                'unlocked': ['title_horizon_watcher', 'badge_cloudline', 'frame_thunder_horizon'],
+                'equipped': {'badge': 'badge_cloudline', 'title': 'title_horizon_watcher'},
+                'souvenirs': keepsake,
+            },
+            'client_updated_at': 2000,
+        })
+        self.assertEqual(response.status, 200)
+        self.assertEqual((await response.json())['profile']['cosmetics']['souvenirs'], keepsake)
+        response = await self.client.post('/api/raid/profile/sync', headers=headers, json={
+            'cosmetics': {'unlocked': ['badge_snowflake'], 'equipped': {}}, 'client_updated_at': 1000,
+        })
+        cos = (await response.json())['profile']['cosmetics']
+        self.assertEqual(cos['souvenirs'], keepsake)
+        self.assertTrue({'title_horizon_watcher', 'badge_cloudline', 'frame_thunder_horizon'} <= set(cos['unlocked']))
+
+        user = {'tg_id': 9903, 'display_name': 'Лето', 'username': 'summer'}
+        await raid_api.upsert_daily_run(self.fake_db, user, {
+            'daily_date': '2027-08-25', 'class_id': 'mage', 'score': 4200,
+            'turn': 78, 'kills': 24, 'won': False, 'finished_at': at('2027-08-25T12:00:00'),
+        }, rules='v3:fast_double_boss')
+        actual = raid_api.advent_cosmetic_available
+        for iso, badge in [('2027-09-04T23:59:59', 'badge_cloudline'),
+                           ('2027-09-05T00:00:00', ''),
+                           ('2028-08-01T00:00:00', 'badge_cloudline')]:
+            now = datetime.fromisoformat(iso).replace(tzinfo=timezone.utc)
+            with self.subTest(date=iso), patch.object(raid_api, 'advent_cosmetic_available',
+                                                       side_effect=lambda cid, souvenirs: actual(cid, souvenirs, now)):
+                board = await (await self.client.get('/api/raid/daily/v3/leaderboard?date=2027-08-25&daily_challenge=fast_double_boss', headers=headers)).json()
+                self.assertEqual(board['me']['badge'], badge)
+                self.assertEqual(board['me']['title'], 'title_horizon_watcher')
+        saved = await self.fake_db.raid_profiles.find_one({'_id': 9903})
+        self.assertEqual(saved['cosmetics']['equipped']['badge'], 'badge_cloudline')
+        self.assertEqual(saved['cosmetics']['souvenirs'], keepsake)
 
 
 class RaidGuestCallsignResetTests(AioHTTPTestCase):

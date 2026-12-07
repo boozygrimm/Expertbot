@@ -1226,19 +1226,24 @@ export async function submitDailyRunToCloud(payload) {
   if (!resolveCloudApiUrl()) return { ok: false, error: 'no_cloud' };
   if (!hasCloudAuth()) await ensureGuestLeaderboardSession();
   if (!hasCloudAuth()) return { ok: false, error: 'no_cloud' };
-  // A new route cannot be mistaken for the legacy endpoint by a server that
-  // is still rolling out; old servers respond 404 instead of mixing results.
-  const res = await cloudFetchJson('/api/raid/daily/v2/submit', { method: 'POST', body: payload });
-  if (res.ok && payload?.daily_date) DAILY_LEADERBOARD_CACHE.delete(payload.daily_date);
+  // An older server responds 404 rather than putting the new seasonal rules
+  // into #136's board. Local progress remains intact until replay after rollout.
+  const res = await cloudFetchJson('/api/raid/daily/v3/submit', { method: 'POST', body: payload });
+  if (res.ok && payload?.daily_date) {
+    for (const key of DAILY_LEADERBOARD_CACHE.keys()) {
+      if (key.startsWith(`${payload.daily_date}:`)) DAILY_LEADERBOARD_CACHE.delete(key);
+    }
+  }
   return res;
 }
 
-export async function fetchDailyLeaderboard(dateStr, { force = false } = {}) {
+export async function fetchDailyLeaderboard(dateStr, { force = false, challenge = '' } = {}) {
   if (!resolveCloudApiUrl()) return { ok: false, error: 'no_cloud' };
-  const key = String(dateStr || '');
+  const date = String(dateStr || ''), rule = String(challenge || '');
+  const key = `${date}:${rule}`;
   const cached = !force ? DAILY_LEADERBOARD_CACHE.get(key) : null;
   if (cached && (Date.now() - cached.fetchedAt) < CLOUD_LEADERBOARD_TTL_MS) return cached.data;
-  const res = await cloudFetchJson(`/api/raid/daily/v2/leaderboard?date=${encodeURIComponent(key)}&limit=50`, {
+  const res = await cloudFetchJson(`/api/raid/daily/v3/leaderboard?date=${encodeURIComponent(date)}&daily_challenge=${encodeURIComponent(rule)}&limit=50`, {
     method: 'GET',
     authRequired: false,
   });
