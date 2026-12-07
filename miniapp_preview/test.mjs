@@ -5627,13 +5627,15 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="127"[^]*?Золото чемпионов засияло теплее/i);
-  assert.match(current, /три искорки/i);
-  assert.match(current, /Мех не сжимается, здоровье и имя остаются свободными/i);
-  assert.match(current, /при уменьшении движения искорки неподвижны/i);
+  assert.match(current, /data-release="128"[^]*?История обновлений прошла техосмотр/i);
+  assert.match(current, /мелкие доработки собрали по темам и пересказали с улыбкой/i);
+  assert.match(current, /важные изменения остались отдельно, подробности можно раскрыть/i);
+  assert.match(current, /непрочитанные выпуски не потеряются/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[128], /small improvements are grouped by theme/i);
+  assert.match(LOCALE_EN.UPDATES[128], /unread releases won't be lost/i);
   assert.match(LOCALE_EN.UPDATES[127], /richer gold and three little glints/i);
   assert.match(LOCALE_EN.UPDATES[127], /glints stay still in power-saving mode and with reduced motion/i);
   assert.match(LOCALE_EN.UPDATES[126], /Hold My Beer.*name|name.*Hold My Beer/i);
@@ -5655,7 +5657,11 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="127"/);
+  assert.doesNotMatch(archive, /data-release="128"/);
+  assert.match(archive, /data-release="127"[^]*?Золото чемпионов засияло теплее/i);
+  assert.match(archive, /три искорки/i);
+  assert.match(archive, /Мех не сжимается, здоровье и имя остаются свободными/i);
+  assert.match(archive, /при уменьшении движения искорки неподвижны/i);
   assert.match(archive, /data-release="126"[^]*?Соперничать стало ещё приятнее/i);
   assert.match(archive, /«Подержи моё пиво» сохраняет своё название/i);
   assert.match(archive, /аркой на нише меха: сам мех не сжимается, здоровье и имя остаются свободными/i);
@@ -5778,6 +5784,46 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.ok(releases.length >= 20, 'every release note carries a monotonic data-release number');
   for (let i = 1; i < releases.length; i++) assert.ok(releases[i - 1] > releases[i], 'release numbers decrease strictly; retired IDs are never reused');
   assert.equal(releases.at(-1), 1);
+});
+
+test('release notice groups only curated minor notes and translates every summary', async () => {
+  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');
+  const { LOCALE_EN } = await import('./src/locale_en.js');
+  const block = src.match(/const UPDATE_GROUPS = \[([\s\S]*?)\n\];/)?.[1] || '';
+  const definitions = [...block.matchAll(/id: '([a-z]+)', releases: \[([\d, ]+)\],([\s\S]*?)(?=\n  \},)/g)];
+  assert.equal(definitions.length, 9);
+  const known = new Set([...html.matchAll(/<li data-release="(\d+)">/g)].map(match => Number(match[1])));
+  const grouped = new Set();
+  for (const [, id, releases, copy] of definitions) {
+    const members = releases.split(',').map(Number);
+    assert.ok(members.length >= 2, `${id} combines at least two releases`);
+    assert.deepEqual(members, [...members].sort((a, b) => b - a), `${id} keeps its releases newest first`);
+    for (const release of members) {
+      assert.ok(known.has(release), `${id} points at existing release ${release}`);
+      assert.ok(!grouped.has(release), `${release} cannot occur in two groups`);
+      grouped.add(release);
+    }
+    for (const key of [...copy.matchAll(/(?:titleKey|textKey): '([^']+)'/g)].map(match => match[1])) {
+      assert.ok(LOCALE_EN.UI[key], `${id} summary has English copy for ${key}`);
+    }
+    assert.equal([...copy.matchAll(/(?:titleKey|textKey): '([^']+)'/g)].length, 2);
+  }
+  assert.equal(grouped.size, 41);
+  for (const release of [119, 120, 123, 124, 125, 126, 127, 128, 115, 108, 101, 100, 99, 96, 91, 89, 84, 82, 54, 53, 51, 47, 33, 23, 21, 20, 19, 18]) {
+    assert.ok(!grouped.has(release), `important or withdrawn release ${release} stays separate`);
+  }
+  assert.match(src, /group\.releases\.every\(release => byRelease\.has\(release\)\)/,
+    'groups never cross the read/unread marker');
+  assert.match(html, /id="updates-history-note"[^>]*>Это хроника/);
+  assert.match(LOCALE_EN.HTML['#updates-history-note'].text, /summaries combine releases.*newest one.*may have changed/i);
+  assert.match(LOCALE_EN.UPDATES[23], /Lich and phylactery.*three coins/i);
+  assert.match(LOCALE_EN.UPDATES[20], /30%.*20%.*25%.*\+5%.*do not increase further/i);
+  assert.match(LOCALE_EN.UPDATES[19], /Fire affinity penalizes water tiles, air penalizes fire, earth penalizes air, and water penalizes earth/i);
+  assert.match(LOCALE_EN.UPDATES[22], /music switches and sword sounds/i);
+  assert.match(LOCALE_EN.UPDATES[25], /coin-chain sound.*40%/i);
+  assert.match(LOCALE_EN.UPDATES[27], /trophy.*teal gem/i);
+  assert.match(LOCALE_EN.UPDATES[93], /Mechs<\/b>, and <b>Achievements<\/b>/);
 });
 
 test('the Flaming enemy uses a transient flame effect and clearly explains its actual threat', () => {

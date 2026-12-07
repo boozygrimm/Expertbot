@@ -756,8 +756,34 @@ export function readStoredLang() {
   return 'ru';
 }
 
+// Translating a long, open update history changes the heights of the entries
+// above the reader. Keep the focused (or first visible) entry in place rather
+// than restoring an obsolete pixel scroll offset from the other language.
+function captureUpdateScrollAnchor() {
+  if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return null;
+  const dialog = document.getElementById('updates-modal'), body = document.getElementById('updates-body');
+  if (!dialog?.classList?.contains('show') || !body?.getBoundingClientRect || !body.querySelectorAll) return null;
+  const view = body.getBoundingClientRect(), focused = document.activeElement;
+  const candidates = focused && focused !== body && body.contains(focused) ? [focused] : [];
+  candidates.push(...body.querySelectorAll('#updates-description, #updates-history > summary, #updates-history-note, #updates-boundary, .updates-group-copy, .updates-group-details > summary, li[data-release]'));
+  const anchor = candidates.find(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && rect.bottom > view.top && rect.top < view.bottom;
+  });
+  return { body, anchor, offset: anchor ? anchor.getBoundingClientRect().top - view.top : 0, scrollTop: body.scrollTop };
+}
+function restoreUpdateScrollAnchor(snapshot) {
+  if (!snapshot) return;
+  const { body, anchor, offset, scrollTop } = snapshot;
+  if (anchor?.isConnected && body.contains(anchor)) {
+    const newOffset = anchor.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    body.scrollTop += newOffset - offset;
+  } else body.scrollTop = scrollTop;
+}
+
 export function setLanguage(lang, { persist = true, notify = true } = {}) {
   const next = normalizeLang(lang) || 'ru';
+  const updateScroll = captureUpdateScrollAnchor();
   captureRuBaseline();
   currentLang = next;
   if (persist) {
@@ -770,6 +796,7 @@ export function setLanguage(lang, { persist = true, notify = true } = {}) {
   if (notify && typeof onChangeCallback === 'function') {
     onChangeCallback(next);
   }
+  restoreUpdateScrollAnchor(updateScroll);
   return next;
 }
 

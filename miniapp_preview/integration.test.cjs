@@ -3145,10 +3145,10 @@ test('magitech update notice: shows only unread releases since last seen release
   try {
     const doc = b.dom.window.document;
     assert.equal(updateLayer(b).hidden, false);
-    const unread = [...doc.querySelectorAll('#updates-current li')].map(n => Number(n.dataset.release));
+    const unread = [...doc.querySelectorAll('#updates-current li[data-release]')].map(n => Number(n.dataset.release));
     assert.deepEqual(unread, releases.slice(0, 2));
     assert.equal(doc.querySelector('#updates-history').open, false);
-    assert.ok([...doc.querySelectorAll('#updates-history li')].every(n => Number(n.dataset.release) <= previouslySeen));
+    assert.ok([...doc.querySelectorAll('#updates-history li[data-release]')].every(n => Number(n.dataset.release) <= previouslySeen));
     acknowledgeUpdate(b);
     assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), String(latest));
     assert.deepEqual(b.errors, []);
@@ -3165,6 +3165,150 @@ test('magitech update notice: shows only unread releases since last seen release
   } finally { b.dom.window.close(); }
 });
 
+test('magitech update notice: minor releases group without crossing read markers and keep localized details', async () => {
+  const template = require('node:fs').readFileSync(require('node:path').join(__dirname, 'raid_magitech.html'), 'utf8');
+  const expected = [...template.matchAll(/<li data-release="(\d+)">/g)].map(match => Number(match[1])).sort((a, b) => b - a);
+  const [latest, previous] = expected;
+  assert.equal(new Set(expected).size, expected.length, 'the source contains no duplicate release IDs');
+  const b = await openMagitech({
+    saved: { [updatesKey]: '000000000000', [updatesReleaseKey]: String(latest) },
+    start: false, dismissUpdates: false,
+  });
+  try {
+    const doc = b.dom.window.document, storage = b.dom.window.localStorage;
+    assert.equal(updateLayer(b).hidden, true, 'a read release does not reopen merely because the build changed');
+    doc.querySelector('#picker-updates').click();
+    const ids = selector => [...doc.querySelectorAll(`${selector} li[data-release]`)].map(node => Number(node.dataset.release)).sort((a, b) => b - a);
+    const verifyPartition = seen => {
+      assert.deepEqual(ids('#updates-current'), expected.filter(id => id > seen), 'every unread release is present exactly once');
+      assert.deepEqual(ids('#updates-history'), expected.filter(id => id <= seen), 'every read release remains in the history');
+      for (const list of doc.querySelectorAll('#updates-current, #updates-history .updates-archive-previous, #updates-history > ol')) {
+        const positions = [...list.children].map(node => Number(node.dataset.release) || Math.max(...[...node.querySelectorAll('li[data-release]')].map(child => Number(child.dataset.release))));
+        assert.deepEqual(positions, [...positions].sort((a, z) => z - a), 'each group occupies its newest release position');
+      }
+      for (const id of [23, 33, 47, 54, 84, 89, 91, 96, 99, 100, 101, 108, 115, 120, 123, 124, 125, 126, 127, 128]) {
+        const note = doc.querySelector(`#updates-modal li[data-release="${id}"]`);
+        assert.ok(note && !note.closest('.updates-group'), `important release ${id} stays separate`);
+      }
+    };
+    verifyPartition(latest);
+    const history = doc.querySelector('#updates-history');
+    assert.equal(history.open, true);
+    const groups = [...history.querySelectorAll('.updates-group-details')];
+    assert.equal(groups.length, 9);
+    assert.ok(groups.every(group => !group.open), 'details start collapsed');
+    assert.equal(groups.reduce((total, group) => total + group.querySelectorAll('li[data-release]').length, 0), 41);
+    const memberships = new Map(groups.map(group => [group.dataset.updateGroup,
+      [...group.querySelectorAll('li[data-release]')].map(node => Number(node.dataset.release))]));
+    let sound = history.querySelector('[data-update-group="sound"]');
+    assert.deepEqual([...sound.querySelectorAll('li[data-release]')].map(node => Number(node.dataset.release)), [35, 34, 31, 25, 24, 22]);
+    assert.match(sound.previousElementSibling.textContent, /Оркестр плиток сыгрался/);
+    const originalSound = sound, soundSummary = sound.querySelector('summary'), body = doc.querySelector('#updates-body');
+    soundSummary.click(); soundSummary.focus(); body.scrollTop = 3250;
+    // JSDOM has no layout: model a translated history that becomes 250px shorter
+    // above the focused summary, so a pixel-only restore would lose its place.
+    body.getBoundingClientRect = () => ({ top: 100, bottom: 600, width: 300, height: 500 });
+    soundSummary.getBoundingClientRect = () => {
+      const contentOffset = doc.documentElement.lang === 'en' ? 3300 : 3550;
+      const top = 100 + contentOffset - body.scrollTop;
+      return { top, bottom: top + 44, width: 200, height: 44 };
+    };
+    assert.equal(soundSummary.getBoundingClientRect().top, 400);
+    assert.equal(sound.open, true, 'the original release details can be opened');
+    assert.equal(doc.activeElement, soundSummary);
+    b.raid.setLanguage('en');
+    sound = doc.querySelector('#updates-history [data-update-group="sound"]');
+    assert.equal(sound, originalSound, 'language changes translate in place');
+    assert.equal(doc.activeElement, soundSummary, 'keyboard focus stays on the chosen details');
+    assert.equal(body.scrollTop, 3000, 'scroll adjusts to the translated content height');
+    assert.equal(soundSummary.getBoundingClientRect().top, 400, 'the focused entry stays in place');
+    assert.equal(doc.querySelector('#updates-history').open, true, 'language changes keep the history open');
+    assert.equal(sound.open, true, 'language changes keep the chosen details open');
+    assert.match(sound.previousElementSibling.textContent, /tile orchestra found its rhythm/i);
+    assert.match(sound.querySelector('summary').textContent, /Release details \(6\)/);
+    assert.match(sound.querySelector('li[data-release="22"]').textContent, /Separate music switches and sword sounds/i);
+    assert.ok(groups.every(group => !/[А-Яа-яЁё]/.test(group.previousElementSibling.textContent + group.querySelector('summary').textContent)), 'all summaries switch to English');
+    assert.match(doc.querySelector('#updates-history-note').textContent, /chronicle/i);
+    b.raid.setLanguage('ru');
+    sound = doc.querySelector('#updates-history [data-update-group="sound"]');
+    assert.equal(sound, originalSound);
+    assert.equal(doc.activeElement, soundSummary);
+    assert.equal(body.scrollTop, 3250);
+    assert.equal(soundSummary.getBoundingClientRect().top, 400);
+    assert.equal(sound.open, true);
+    assert.match(sound.querySelector('li[data-release="22"]').textContent, /Независимые настройки музыки и звуки мечей/);
+    body.focus();
+    b.raid.setLanguage('en');
+    assert.equal(doc.activeElement, body);
+    assert.equal(soundSummary.getBoundingClientRect().top, 400, 'the first visible entry anchors reading even without focus on a group');
+    b.raid.setLanguage('ru');
+    assert.equal(soundSummary.getBoundingClientRect().top, 400);
+    verifyPartition(latest);
+
+    const reopenAt = seen => {
+      acknowledgeUpdate(b);
+      storage.setItem(updatesReleaseKey, String(seen));
+      doc.querySelector('#picker-updates').click();
+      verifyPartition(seen);
+    };
+    reopenAt(1);
+    for (const [id, members] of memberships) {
+      const group = doc.querySelector(`#updates-current [data-update-group="${id}"]`);
+      assert.ok(group, `${id} groups fully unread releases`);
+      assert.deepEqual([...group.querySelectorAll('li[data-release]')].map(node => Number(node.dataset.release)), members);
+      assert.equal(doc.querySelector(`#updates-history [data-update-group="${id}"]`), null);
+    }
+    for (const [id, members] of memberships) {
+      const split = Math.floor((members[0] + members.at(-1)) / 2);
+      reopenAt(split);
+      assert.equal(doc.querySelector(`[data-update-group="${id}"]`), null, `${id} is not grouped across the read marker`);
+      for (const release of members) {
+        const list = release > split ? '#updates-current' : '#updates-history';
+        assert.equal(doc.querySelector(`${list} li[data-release="${release}"]`).closest('.updates-group'), null);
+      }
+    }
+    reopenAt(21);
+    const unreadSound = doc.querySelector('#updates-current [data-update-group="sound"]');
+    assert.ok(unreadSound, 'a fully unread group stays unread');
+    assert.equal(doc.querySelector('#updates-history [data-update-group="sound"]'), null);
+    assert.equal(doc.querySelector('#updates-history').open, false);
+    const unreadCount = expected.filter(id => id > 21).length;
+    assert.ok(doc.querySelector('#updates-description').textContent.includes(`(${unreadCount})`), 'the count is releases, not visible groups');
+    unreadSound.querySelector('summary').click(); unreadSound.querySelector('summary').focus();
+    b.raid.setLanguage('en');
+    assert.equal(doc.querySelector('#updates-history').open, false);
+    assert.equal(unreadSound.open, true);
+    assert.equal(doc.activeElement, unreadSound.querySelector('summary'));
+    assert.ok(doc.querySelector('#updates-description').textContent.includes(`Unread updates (${unreadCount})`));
+    assert.match(unreadSound.querySelector('li[data-release="22"]').textContent, /Separate music switches/i);
+    b.raid.setLanguage('ru');
+    assert.equal(unreadSound.open, true);
+    assert.ok(doc.querySelector('#updates-description').textContent.includes(`Непрочитанные обновления (${unreadCount})`));
+    reopenAt(25);
+    assert.equal(doc.querySelector('[data-update-group="sound"]'), null, 'a split group remains individual on both sides');
+    for (const id of [35, 34, 31, 25, 24, 22]) {
+      assert.equal(doc.querySelector(`li[data-release="${id}"]`).closest('.updates-group'), null);
+    }
+    reopenAt(35);
+    assert.ok(doc.querySelector('#updates-history [data-update-group="sound"]'), 'a fully read group moves to history');
+    assert.equal(doc.querySelector('#updates-current [data-update-group="sound"]'), null);
+    reopenAt(119);
+    assert.ok(doc.querySelector('#updates-current [data-update-group="labels"]'));
+    assert.equal(doc.querySelector('li[data-release="119"]'), null, 'the withdrawn ID stays retired');
+    reopenAt(121);
+    assert.equal(doc.querySelector('[data-update-group="labels"]'), null);
+    assert.ok(doc.querySelector('#updates-current li[data-release="122"]'));
+    assert.ok(doc.querySelector('#updates-history li[data-release="121"]'));
+    reopenAt(previous);
+    assert.deepEqual(ids('#updates-current'), [latest], 'only the latest release is unread');
+    acknowledgeUpdate(b);
+    assert.equal(storage.getItem(updatesReleaseKey), String(latest));
+    assert.equal(b.raid.state, null);
+    assert.equal(storage.getItem(magitechKey('raid:activeRun')), null);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech update notice: a withdrawn release stays absent and the next release is still shown', async () => {
   let b = await openMagitech({
     saved: { [updatesKey]: '000000000000', [updatesReleaseKey]: '119' },
@@ -3176,7 +3320,7 @@ test('magitech update notice: a withdrawn release stays absent and the next rele
     assert.equal(updateLayer(b).hidden, false, 'new releases are shown even if 119 was already seen');
     const newerReleases = [...doc.querySelectorAll('#updates-modal li[data-release]')]
       .map(n => Number(n.dataset.release)).filter(n => n > 119).sort((a, z) => z - a).map(String);
-    assert.deepEqual([...doc.querySelectorAll('#updates-current li')].map(n => n.dataset.release), newerReleases);
+    assert.deepEqual([...doc.querySelectorAll('#updates-current li[data-release]')].map(n => Number(n.dataset.release)).sort((a, z) => z - a).map(String), newerReleases);
     assert.ok(newerReleases.includes('120'), 'a later release remains unread after the withdrawn one');
     assert.equal(doc.querySelector('#updates-modal li[data-release="119"]'), null);
     acknowledgeUpdate(b);
