@@ -8205,6 +8205,42 @@ test('weekly challenge arch preserves old saved awards and its toggle across rel
   } finally { b.dom.window.close(); }
 });
 
+test('weekly gold challenge glints follow the real award toggle and motion mode', async () => {
+  const b = await openMagitech({ start: false });
+  try {
+    const doc = b.dom.window.document, root = doc.documentElement;
+    const layer = doc.querySelector('.hud-mech-alcove .hud-challenge-sparkles');
+    assert.ok(layer, 'glints live inside the mech alcove');
+    assert.equal(layer.getAttribute('aria-hidden'), 'true');
+    assert.equal(layer.children.length, 3);
+    const style = node => b.dom.window.getComputedStyle(node);
+    assert.equal(style(layer).position, 'absolute');
+    assert.equal(style(layer).pointerEvents, 'none');
+    assert.equal(style(layer).display, 'none', 'no award has no glints');
+    for (const rank of ['silver', 'bronze', 'gold']) {
+      b.raid.ingestBeerServerExtras({ beer_reward: { frame: `beer_${rank}`, rank: { gold: 1, silver: 2, bronze: 3 }[rank] } });
+      assert.equal(root.dataset.beerFrame, `beer_${rank}`);
+      assert.equal(style(layer).display, rank === 'gold' ? 'block' : 'none', `${rank} uses its intended decoration`);
+    }
+    assert.equal(style(layer.firstElementChild).pointerEvents, 'none');
+    delete root.dataset.raidPerf; // the normal profile has no data-raid-perf attribute
+    delete root.dataset.raidIdle;
+    assert.match(style(layer.firstElementChild).animation, /challenge-gold-twinkle/, 'normal mode animates only the glints');
+    root.dataset.raidIdle = '1';
+    assert.equal(style(layer.firstElementChild).animationPlayState, 'paused', 'idle pauses the glints');
+    delete root.dataset.raidIdle;
+    root.dataset.raidPerf = 'lite';
+    assert.equal(style(layer.firstElementChild).animation, 'none', 'lite keeps the visible glints still');
+    assert.equal(style(layer).display, 'block');
+    assert.equal(b.raid.toggleBeerFrameEnabled(), false);
+    assert.equal(style(layer).display, 'none', 'the award toggle hides its glints');
+    assert.equal(b.raid.readBeerLocalState().reward.frame, 'beer_gold', 'the earned reward remains saved');
+    assert.equal(b.raid.toggleBeerFrameEnabled(), true);
+    assert.equal(style(layer).display, 'block', 'the same reward restores its glints');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('magitech Advent frame & weekly beer frame actually paint on elements that exist', async () => {
   // Regression history: the CSS framed `.board-wrap` (no border of its own) and
   // `.hud-mech-btn` (a class that no longer exists), so the frame was invisible.
