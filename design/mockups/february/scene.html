@@ -83,16 +83,6 @@
   .banner h1{margin:0; font-size:17px; font-weight:700; letter-spacing:.2px}
   .banner p{margin:3px 0 0; font-size:12.5px; color:rgba(255,217,184,.86)}
 
-  .chip{
-    position:absolute; z-index:7;
-    top:calc(max(14px, env(safe-area-inset-top)) + 4px); right:16px;
-    padding:10px 16px; border-radius:999px; font-size:14px; font-weight:600;
-    background:rgba(8,16,18,.9); border:1px solid rgba(216,179,114,.35);
-    color:#ffd79e;
-  }
-  .chip b{color:#fff4dc}
-
-
 
   /* ---------- окно события ---------- */
   dialog.event{
@@ -185,8 +175,6 @@
       </span>
     </button>
   </div>
-  <div class="chip">Подарки <b><span class="found-count">4</span> / 20</b></div>
-
   <div class="stand-glow"></div>
   <div class="stand-stage" id="standStage">
     <img src="stage_v6.webp" alt="Изогнутая витрина с подарками на чёрном бархате" draggable="false">
@@ -196,31 +184,18 @@
   <div class="decor-layer" id="decorLayer">
     <div class="decor-box" id="decorBox">
       <!-- лучи софитов (под фикстурами) -->
-      <div class="di beam" data-zone="soffits" style="left:29.48%;top:4.75%;width:24.76%;height:69.62%"></div>
-      <div class="di beam" data-zone="soffits" style="left:50%;top:3.64%;width:27.12%;height:71.2%"></div>
-      <div class="di beam" data-zone="soffits" style="left:70.52%;top:4.75%;width:24.76%;height:69.62%"></div>
-
-      <!-- сердечные проекции на задней стене -->
-      <img class="di proj" data-zone="soffits" src="decor/heart.svg" alt=""
-           style="left:30.07%;top:54.59%;width:10.61%">
-      <img class="di proj" data-zone="soffits" src="decor/heart.svg" alt=""
-           style="left:69.93%;top:54.59%;width:10.61%">
+      <div class="di beam" data-zone="soffits" style="left:17.69%;top:26.11%;width:24.76%;height:53.01%"></div>
+      <div class="di beam" data-zone="soffits" style="left:82.31%;top:26.11%;width:24.76%;height:53.01%"></div>
 
       <!-- фикстуры софитов на арке -->
       <svg class="di soffit" data-zone="soffits" viewBox="0 0 64 44"
-           style="left:29.48%;top:2.69%;width:7.55%" aria-hidden="true">
+           style="left:17.69%;top:23.73%;width:7.55%" aria-hidden="true">
         <path d="M28 4h8v9h-8z" fill="#7a5b33" stroke="#d8b372" stroke-width="1.5"/>
         <path d="M18 13h28l-5 13H23z" fill="#5d4526" stroke="#d8b372" stroke-width="1.5"/>
         <ellipse cx="32" cy="27" rx="10" ry="3.6" fill="#ffe9c8"/>
       </svg>
       <svg class="di soffit" data-zone="soffits" viewBox="0 0 64 44"
-           style="left:50%;top:1.58%;width:7.55%" aria-hidden="true">
-        <path d="M28 4h8v9h-8z" fill="#7a5b33" stroke="#d8b372" stroke-width="1.5"/>
-        <path d="M18 13h28l-5 13H23z" fill="#5d4526" stroke="#d8b372" stroke-width="1.5"/>
-        <ellipse cx="32" cy="27" rx="10" ry="3.6" fill="#ffe9c8"/>
-      </svg>
-      <svg class="di soffit" data-zone="soffits" viewBox="0 0 64 44"
-           style="left:70.52%;top:2.69%;width:7.55%" aria-hidden="true">
+           style="left:82.31%;top:23.73%;width:7.55%" aria-hidden="true">
         <path d="M28 4h8v9h-8z" fill="#7a5b33" stroke="#d8b372" stroke-width="1.5"/>
         <path d="M18 13h28l-5 13H23z" fill="#5d4526" stroke="#d8b372" stroke-width="1.5"/>
         <ellipse cx="32" cy="27" rx="10" ry="3.6" fill="#ffe9c8"/>
@@ -247,10 +222,6 @@
            style="left:91.27%;top:32.83%;width:7.08%">
       <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
            style="left:91.27%;top:49.45%;width:7.08%">
-      <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
-           style="left:17.69%;top:25.32%;width:5.42%">
-      <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
-           style="left:82.31%;top:25.32%;width:5.42%">
 
       <!-- свечи на полках (зона candles) -->
       <img class="di candle" data-zone="candles" src="decor/item_candle.webp" alt=""
