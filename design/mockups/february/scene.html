@@ -133,7 +133,37 @@
   .reg.water i{background:#5fd0c4; box-shadow:0 0 8px rgba(95,208,196,.8)}
   .regs .count{margin-left:auto; font-size:12px; color:rgba(255,217,184,.7)}
 
+  [hidden]{display:none !important}
   .hidden{display:none !important}
+
+  /* полоса освещения — аналог статуса гирлянд ёлки */
+  .light-strip{display:flex; align-items:center; gap:7px; flex-wrap:wrap;
+    margin:0 16px 12px; padding:8px 11px; border-radius:12px;
+    background:rgba(255,255,255,.045); border:1px solid rgba(216,179,114,.25)}
+  .light-strip .ls-t{font-size:12px; font-weight:700; color:rgba(255,224,196,.9)}
+  .ls-zone{display:inline-flex; align-items:center; gap:5px; padding:3px 8px; border-radius:999px;
+    font-size:11px; font-weight:600; color:rgba(255,224,196,.6);
+    background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.09)}
+  .ls-zone .need{opacity:.7; font-weight:600}
+  .ls-zone.lit{color:#2a1c08; background:linear-gradient(180deg,#e8cf95,#c8a068);
+    border-color:rgba(255,246,220,.6); box-shadow:0 0 10px rgba(255,214,150,.35)}
+  .ls-zone.lit .need{opacity:.55}
+  .ls-count{margin-left:auto; font-size:12px; font-weight:700; color:var(--brass)}
+
+  /* вкладка «Находки»: 20 подарков, сгруппированы по стихиям */
+  .finds{margin:0 10px 12px; border-radius:14px; overflow:auto; max-height:52dvh;
+    background:rgba(255,255,255,.04); border:1px solid rgba(216,179,114,.22)}
+  .finds .fg + .fg{border-top:1px solid rgba(216,179,114,.14)}
+  .fg-head{display:flex; align-items:center; gap:8px; padding:9px 14px 5px;
+    font-size:12px; font-weight:700; letter-spacing:.3px; color:rgba(255,224,196,.88)}
+  .fg-head i{width:9px; height:9px; border-radius:50%; flex:0 0 auto}
+  .fg-head .n{margin-left:auto; font-size:11.5px; font-weight:600; color:rgba(255,217,184,.6)}
+  .frow{display:flex; align-items:center; gap:10px; padding:6px 14px 8px}
+  .frow img{width:32px; height:32px; object-fit:contain; flex:0 0 auto}
+  .frow .nm{font-size:13px; font-weight:600}
+  .frow .st{margin-left:auto; font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap}
+  .frow .st.yes{color:#8fe6b0; background:rgba(120,220,160,.14); border:1px solid rgba(140,230,175,.32)}
+  .frow .st.no{color:rgba(255,224,196,.5); background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1)}
 
 
   .stage-bar{
@@ -171,7 +201,7 @@
       <span class="dot"></span>
       <span>
         <h1>Февральское событие</h1>
-        <p>Подарки: <span class="found-count">4</span> / 20 · витрина в ангаре</p>
+        <p>Подарки: <span class="found-count">20</span> / 20 · 💡 <span class="light-count">0</span>/4 зоны · витрина в ангаре</p>
       </span>
     </button>
   </div>
@@ -250,6 +280,15 @@
       <button class="tab" role="tab" aria-selected="true" data-tab="showcase">🎁 Витрина</button>
       <button class="tab" role="tab" aria-selected="false" data-tab="finds">📋 Находки</button>
     </div>
+
+    <!-- статус зон освещения: по типу статуса гирлянд ёлки -->
+    <div class="light-strip" id="lightStrip">
+      <span class="ls-t">💡 Освещение</span>
+      <span class="ls-count"><span class="light-count">0</span>/4</span>
+    </div>
+
+    <!-- полный список находок, собирается скриптом из GIFTS/OWNED -->
+    <div class="finds" id="findsPanel" hidden aria-label="Находки"></div>
 
     <div class="scene" id="sceneWrap">
       <img src="stage_v6.webp" alt="Витрина крупнее">
@@ -333,8 +372,50 @@ const OWNED = new Set([
 const REGION_RU = {fire:'Огонь', air:'Воздух', earth:'Земля', water:'Вода'};
 const REGION_COLOR = {fire:'#ff7043', air:'#8fd3ff', earth:'#c9a227', water:'#5fd0c4'};
 
+// зоны освещения: порог = сколько подарков найдено (по типу зон гирлянд ёлки)
+const LIGHT_ZONES = [
+  {id:'candles', need:5,  icon:'🕯', label:'Свечи'},
+  {id:'hearts',  need:10, icon:'❤',  label:'Сердца'},
+  {id:'bows',    need:15, icon:'🎀', label:'Банты'},
+  {id:'soffits', need:20, icon:'✨', label:'Софиты'},
+];
+
+function litZoneCount(){ return LIGHT_ZONES.filter(z => OWNED.size >= z.need).length; }
+
 function paintCounts(){
   document.querySelectorAll('.found-count').forEach(el => el.textContent = OWNED.size);
+  document.querySelectorAll('.light-count').forEach(el => el.textContent = litZoneCount());
+}
+
+// список находок: 4 группы по стихиям, строка = подарок + состояние
+function buildFinds(){
+  const panel = document.getElementById('findsPanel');
+  if (!panel) return;
+  panel.innerHTML = ['fire','air','earth','water'].map(r => {
+    const items = GIFTS.filter(g => g.region === r);
+    const got = items.filter(g => OWNED.has(g.id)).length;
+    const c = REGION_COLOR[r];
+    const rows = items.map(g => {
+      const yes = OWNED.has(g.id);
+      return `<div class="frow"><img src="samples/${g.id}.webp" alt="">`
+           + `<span class="nm">${g.name}</span>`
+           + `<span class="st ${yes ? 'yes' : 'no'}">${yes ? 'найден' : 'не найден'}</span></div>`;
+    }).join('');
+    return `<div class="fg"><div class="fg-head">`
+         + `<i style="background:${c};box-shadow:0 0 7px ${c}"></i>${REGION_RU[r]}`
+         + `<span class="n">${got}/${items.length}</span></div>${rows}</div>`;
+  }).join('');
+}
+
+// полоса освещения: зоны с порогами, зажигаются вместе со сценой
+function buildLightStrip(){
+  const strip = document.getElementById('lightStrip');
+  if (!strip) return;
+  const n = OWNED.size;
+  const zones = LIGHT_ZONES.map(z =>
+    `<span class="ls-zone${n >= z.need ? ' lit' : ''}">${z.icon} ${z.label} <b class="need">${z.need}</b></span>`
+  ).join('');
+  strip.querySelector('.ls-count').insertAdjacentHTML('beforebegin', zones);
 }
 
 function buildHotspots(){
@@ -376,9 +457,11 @@ document.querySelectorAll('.tab').forEach(tab => {
   tab.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
     const name = tab.dataset.tab;
-    document.getElementById('sceneWrap').hidden = name !== 'showcase';
-    const insp = document.getElementById('inspect');
-    if (insp) insp.hidden = name !== 'showcase';
+    const showcase = name === 'showcase';
+    document.getElementById('sceneWrap').hidden = !showcase;
+    document.getElementById('inspect').hidden = !showcase;
+    document.querySelector('.regs').hidden = !showcase;
+    document.getElementById('findsPanel').hidden = showcase;
   });
 });
 
@@ -397,12 +480,6 @@ function syncDecorBox(){
   box.style.height = (ART_H * s) + 'px';
 }
 
-const LIGHT_ZONES = [
-  {id:'candles', need:5},
-  {id:'hearts',  need:10},
-  {id:'bows',    need:15},
-  {id:'soffits', need:20},
-];
 function paintLightZones(){
   const n = OWNED.size;
   document.querySelectorAll('[data-zone]').forEach(el => {
@@ -415,6 +492,8 @@ syncDecorBox();
 window.addEventListener('resize', syncDecorBox);
 window.addEventListener('orientationchange', syncDecorBox);
 paintLightZones();
+buildFinds();
+buildLightStrip();
 
 const decorToggle = document.getElementById('decorToggle');
 decorToggle.addEventListener('click', () => {
