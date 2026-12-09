@@ -21,11 +21,11 @@
 
 | Элемент | Как устроен |
 |---|---|
-| Баннер в HUD | Структура `.garage-seasonal-banner` → `.gsb-active-row` → `.gsb-btn` + `.gsb-music-btn valentine-music-btn` (играет `valentinemusicbox.opus`, цикл, `is-active`): `.gsb-title` с `.gsb-dot`, `.gsb-sub` `Подарки: N/20 · 💡 X/4 зоны`; клик по кнопке открывает диалог |
-| Диалог | Семейство `seasonal-modal`: карточка `valentine-card`, шапка `seasonal-header` + крестик `menu-x-close`, табы `valentine-tabs` (`🎁 Витрина` / `<span class="seasonal-dot">` + `📋 Задания`) — две вкладки, как у ёлки |
-| Тело витрины | Порядок как в просмотре ёлки (stage → info): **сцена первая** → `tree-progress-head` (счётчик + `tree-star-state` «Валентинки») → полоса-кнопка → `tree-inspect-card` → `tree-regions-box` → `tree-intro-note` |
+| Баннер в HUD | Структура `.garage-seasonal-banner` → `.gsb-active-row` → `.gsb-btn` + `.gsb-music-btn valentine-music-btn` (играет `valentinemusicbox.opus`, цикл, `is-active`): `.gsb-title` с `.gsb-dot`, `.gsb-sub` `Подарки: N/20 · 💡 X/8 зон`; клик по кнопке открывает диалог |
+| Диалог | Семейство `seasonal-modal`: карточка `seasonal-card valentine-card`, шапка `seasonal-header` + крестик `menu-x-close`, табы `seasonal-tabs`/`seasonal-tab` (`🎁 Витрина` / `📋 Задания`) — ровно две, как у ёлки; жёлтая точка не показывается, поскольку у февральских автозаданий нет награды для сбора |
+| Тело витрины | Порядок как в просмотре ёлки (stage → `.tree-viewer-info`): **сцена первая** → `tree-progress-head` (счётчик + `tree-star-state` «Валентинки») → полоса-кнопка → `tree-inspect-card` → `tree-regions-box` → `tree-intro-note` |
 | Полоса освещения | Кнопка `tree-garland-strip` (как у ёлки): подпись + лампы `tg-lamp` (8 зон), `is-all-lit` когда всё горит; **клик ведёт на вкладку «📋 Задания»** |
-| Задания освещения | Вкладка «📋 Задания»: заголовок «Задания: освещение ангара», счётчик, хинт + карточки **`seasonal-quest-card.is-garland` в оформлении заданий ёлки** (иконка 💡, название, `N/N`, цель, `sq-bar`, «Зажжена ✨»/«Зажигается N%»/«Ждёт заряда», `N/N 💡` — приборы зоны из FIXTURES). **Условия дословно из игры** `holiday_foundation/valentine_lights.mjs`: display=1, left-gallery=3, right-gallery=2 региона, arch=8, pillars=3 региона, upper-gallery=12, floor=16, finale=20; метрики `gifts`/`regions` |
+| Задания освещения | Вкладка «📋 Задания»: `seasonal-garland-section` (`sgs-head`/`sgs-count`, `seasonal-tab-intro`, `seasonal-quest-list sgs-list`) + карточки **`seasonal-quest-card.is-garland` в оформлении заданий ёлки** (иконка 💡, название, `N/N`, цель, `sq-bar`, «Зажжена ✨»/«Зажигается N%»/«Ждёт заряда», `N/N 💡` — приборы зоны из FIXTURES). **Условия дословно из игры** `holiday_foundation/valentine_lights.mjs`: display=1, left-gallery=3, right-gallery=2 региона, arch=8, pillars=3 региона, upper-gallery=12, floor=16, finale=20; метрики `gifts`/`regions` |
 | Вкладка «Витрина» | Сцена = весь ангар (`hangar_mech_room_v2.webp`, cover, `aspect-ratio:848/1264`) со стендом внизу — как просмотр ёлки; хотспоты 12 сверху / 8 снизу на стенде, **без рамок-подсветки**; инспекция подарка, регионы |
 | Слой украшений | **Временно удалён** (решение: размещение не удалось, переделываем полностью). Перед возвратом — привязка к прямоугольнику фона, см. арт-заметки |
 | Переключатель «Украшения» | Временно убран вместе со слоем; возвращается в `tree-switches-box` при переделке |
@@ -64,3 +64,18 @@
 - Параллакс, подсказки, нижняя CTA-кнопка — не добавлять.
 - Подарки стоят **на** стенде, не висят в воздухе.
 - Без явного разрешения не запускать тесты, не мержить, не открывать PR.
+
+
+## Структурный паритет: выполнено по чек-листу
+
+План и порядок работ: `STRUCTURE_PLAN.md` (записан и отправлен отдельным коммитом до реализации).
+В `scene.html` выровнены: порядок shell/tablist/panels как у сезонной модалки, классы `seasonal-card`,
+`seasonal-tabs`, `seasonal-tab`; две вкладки с ARIA-связями и клавиатурной навигацией;
+витрина `scene → tree-viewer-info`; секция заданий `seasonal-garland-section` с `sgs-head`,
+`sgs-count`, `seasonal-tab-intro`, `seasonal-quest-list sgs-list`; полоса переводит на «Задания».
+Точка `gsb-dot.inline` не добавлена: она в ёлке означает награду, которую можно забрать,
+а февральские приборы включаются автоматически и кнопки сбора награды нет.
+
+Проверено статически: разметка вкладок/панелей и ID/ARIA-связи, targets кнопок, inline JS syntax,
+две вкладки/две панели, отсутствие третьей вкладки/фиктивной точки/запрещённого слоя.
+Проектные тесты не запускались.

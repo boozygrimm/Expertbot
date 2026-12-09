@@ -103,29 +103,28 @@
     transition:transform .14s ease, border-color .14s ease, background .14s ease;
   }
   .seasonal-close-btn:active{transform:scale(.92)}
-  .valentine-body{display:flex; flex-direction:column; align-items:center; padding:10px 12px 14px}
-  .valentine-tabs{width:min(100%,380px); display:flex; gap:7px; margin-bottom:10px}
-  .valentine-tabs button{
-    flex:1 1 0; min-height:40px; padding:7px 5px;
-    border:1px solid rgba(165,141,107,.44); border-radius:9px;
-    background:#172e2b; color:#d9e6da;
-    font:600 12px system-ui,sans-serif; cursor:pointer;
+  /* вкладки и тело — те же классы и порядок, что у модалки ёлки */
+  .seasonal-tabs{display:flex; gap:6px; padding:8px 12px; background:rgba(0,0,0,.22)}
+  .seasonal-tab[hidden]{display:none !important}
+  .seasonal-tab{
+    flex:1 1 0; min-width:0; padding:7px 6px; border-radius:10px;
+    border:1px solid rgba(255,255,255,.12); background:rgba(20,36,44,.72);
+    color:#cfe4dc; font:600 11.5px system-ui,sans-serif; cursor:pointer;
   }
-  .valentine-tabs button[aria-selected="true"]{
-    border-color:#e7bb80; color:#fff0d5;
-    background:linear-gradient(135deg,#674631,#29423a);
+  .seasonal-tab.is-active{
+    border-color:rgba(255,215,112,.7);
+    background:linear-gradient(135deg,rgba(64,52,22,.92),rgba(28,46,38,.94)); color:#fff2c2;
   }
-  .valentine-tabs button:focus-visible{outline:2px solid #ffe3ad; outline-offset:2px}
+  .seasonal-tab:focus-visible{outline:2px solid #ffe3ad; outline-offset:2px}
+  .seasonal-body{padding:12px; overflow-y:auto; display:flex; flex-direction:column; gap:10px}
+  .valentine-body{align-items:center; padding:10px 12px 14px}
   .valentine-gifts-panel{width:min(100%,380px); display:flex; flex-direction:column; align-items:center}
 
-  /* вкладка «Освещение»: структура valentine-light-tasks из игры */
+  /* февральский контейнер держит ширину; содержание блока — сезонный kit */
   .valentine-light-tasks{width:min(100%,380px); color:#f5ecd9; font:400 12px/1.4 system-ui,sans-serif}
-  .valentine-light-tasks h4{margin:1px 0 4px; color:#ffe4bc; font:700 15px/1.3 system-ui,sans-serif}
-  .valentine-light-count{margin:0; color:#ffd99a; font-weight:700}
-  .valentine-light-hint{margin:6px 0 10px; color:#c8d9ce}
 
-  /* тело витрины — порядок и классы как в просмотре ёлки:
-     прогресс → полоса гирлянд → инспекция → переключатели → регионы → интро */
+  /* info-блок следует за сценой, как tree-viewer-info у ёлки:
+     прогресс → полоса → инспекция → коллекция → интро */
   .tree-progress-head{display:flex; flex-direction:column; gap:2px; margin-bottom:8px}
   .tree-star-state{font-size:11.5px; color:#9ec0b6}
   .tree-star-state.is-lit{color:#ffe07d; font-weight:700}
@@ -228,7 +227,7 @@
 
   .tree-intro-note,.seasonal-tab-intro{margin:0; font-size:11.5px; line-height:1.38; color:#a9c7be}
 
-  /* секция зон на вкладке «Находки» — структура seasonal-garland-section ёлки */
+  /* Задания: структура seasonal-garland-section ёлки. */
   .seasonal-garland-section{display:flex; flex-direction:column; gap:7px; padding:10px;
     border-radius:12px; border:1px solid rgba(255,214,102,.28); background:rgba(14,34,40,.62)}
   .sgs-head{display:flex; align-items:center; justify-content:space-between; gap:8px;
@@ -256,7 +255,7 @@
   .sq-garland-state.is-lit{color:#ffe082}
   .sq-garland-bulbs{color:#c2dad2; font-size:11px}
 
-  /* вкладка «Находки»: полный список в стиле панелей модалки */
+  /* Витрина и задания: сценарий события остаётся в этом автономном макете. */
 </style>
 </head>
 <body>
@@ -287,9 +286,9 @@
 
 </div>
 
-<!-- модалка: структура #valentine-modal из игры (семейство seasonal-modal) -->
+<!-- Модалка: shell и порядок элементов сезонной модалки игры. -->
 <div class="seasonal-modal valentine-modal" id="eventDialog" role="dialog" aria-modal="true" aria-labelledby="valentineTitle" hidden>
-  <div class="valentine-card">
+  <div class="seasonal-card valentine-card">
     <header class="seasonal-header">
       <h3 id="valentineTitle">Февральское событие</h3>
       <button type="button" class="menu-x-close seasonal-close-btn" id="closeEvent" aria-label="Закрыть окно события">
@@ -297,13 +296,13 @@
       </button>
     </header>
 
-    <div class="valentine-body">
-      <div class="valentine-tabs" role="tablist" aria-label="Февральское событие">
-        <button type="button" role="tab" id="tabShowcase" aria-controls="giftsPanel" aria-selected="true" data-tab="showcase">🎁 Витрина</button>
-        <button type="button" role="tab" id="tabLights" aria-controls="lightsPanel" aria-selected="false" data-tab="lights"><span class="seasonal-dot"></span>📋 Задания</button>
-      </div>
+    <div class="seasonal-tabs" id="eventTabs" role="tablist" aria-label="Февральское событие">
+      <button type="button" class="seasonal-tab is-active" role="tab" id="tabShowcase" aria-controls="giftsPanel" aria-selected="true" tabindex="0" data-tab="showcase">🎁 Витрина</button>
+      <button type="button" class="seasonal-tab" role="tab" id="tabLights" aria-controls="lightsPanel" aria-selected="false" tabindex="-1" data-tab="lights">📋 Задания</button>
+    </div>
 
-      <div class="valentine-gifts-panel" id="giftsPanel" role="tabpanel" aria-labelledby="tabShowcase" data-panel="showcase">
+    <div class="seasonal-body valentine-body">
+      <div class="valentine-gifts-panel" id="giftsPanel" role="tabpanel" aria-labelledby="tabShowcase" tabindex="0" data-panel="showcase">
         <!-- сцена первой — как в просмотре ёлки: сначала stage, затем info -->
         <div class="scene" id="sceneWrap">
           <div class="scene-stand" id="sceneStand">
@@ -312,13 +311,14 @@
           </div>
         </div>
 
-        <!-- прогресс: как tree-progress-head у ёлки (счётчик + статус-строка «звезда») -->
+        <div class="tree-viewer-info">
+        <!-- прогресс: как tree-progress-head у ёлки (счётчик + статус-строка) -->
         <div class="tree-progress-head">
           <strong>Подарки: <span class="found-count">20</span> / 20</strong>
           <span class="tree-star-state" id="valState">💌 Валентинки: открыты</span>
         </div>
 
-        <!-- полоса-кнопка: структура tree-garland-strip, ведёт на вкладку «Находки» (у ёлки — на «Задания») -->
+        <!-- Полоса-кнопка tree-garland-strip ведёт на вкладку «Задания», как у ёлки. -->
         <button type="button" class="tree-garland-strip" id="lightStrip">
           <span class="tgs-label" id="lightLabel">Освещение: 0/8 зон</span>
           <span class="tgs-lamps" id="lightLamps"></span>
@@ -340,16 +340,17 @@
         </div>
 
         <p class="tree-intro-note">Найдите 20 подарков в рейдах: освещение витрины открывается по мере находок. Когда собраны все — пилоты пришлют валентинки. Нажми на подарок, чтобы рассмотреть его поближе.</p>
+        </div>
       </div>
 
-
-      <!-- вкладка «Освещение»: задания из игры (valentine_lights.mjs) -->
-      <div class="valentine-light-tasks" id="lightsPanel" role="tabpanel" aria-labelledby="tabLights" data-panel="lights" hidden>
-        <h4>Задания: освещение ангара</h4>
-        <p class="valentine-light-count" id="lightTaskCount">Включено зон: 0 / 8</p>
-        <p class="valentine-light-hint">Возвращай подарки — приборы включатся автоматически. Регионы считаются по полке подарка, а не месту находки. Условия пока пробные.</p>
-        <div class="seasonal-quest-list" id="lightTaskList"></div>
-      </div>
+      <!-- Содержание сезонного блока заданий — тот же kit, что renderQuestsTab у ёлки. -->
+      <section class="valentine-light-tasks" id="lightsPanel" role="tabpanel" aria-labelledby="tabLights" tabindex="0" data-panel="lights" hidden>
+        <div class="seasonal-garland-section">
+          <div class="sgs-head"><strong>Задания: освещение ангара</strong><span class="sgs-count" id="lightTaskCount">0/8</span></div>
+          <p class="seasonal-tab-intro">Возвращай подарки — приборы включатся автоматически. Регионы считаются по полке подарка, а не месту находки. Условия пока пробные.</p>
+          <div class="seasonal-quest-list sgs-list" id="lightTaskList"></div>
+        </div>
+      </section>
     </div>
   </div>
 </div>
@@ -492,7 +493,7 @@ function regionRowsHtml(){
     const dots = items.map(g => {
       const yes = OWNED.has(g.id);
       if (yes) return `<button type="button" class="tree-reg-dot is-owned" data-region="${g.region}"`
-        + ` data-gift="${g.id}" title="${g.name}"><img class="tree-reg-art" src="samples/${g.id}.webp" alt=""></button>`;
+        + ` data-gift="${g.id}" title="${g.name}" aria-label="${g.name}"><img class="tree-reg-art" src="samples/${g.id}.webp" alt=""></button>`;
       return `<span class="tree-reg-dot" title="${g.name}">·</span>`;
     }).join('');
     return `<div class="tree-reg-row"><span>${REGION_RU[r]} <b>${got}/${items.length}</b></span>`
@@ -512,7 +513,7 @@ function buildLightTasks(){
   const count = document.getElementById('lightTaskCount');
   if (!host) return;
   const st = lightStatus();
-  if (count) count.textContent = `Включено зон: ${st.lit} / ${st.total}`;
+  if (count) count.textContent = `${st.lit}/${st.total}`;
   host.innerHTML = st.zones.map(z => {
     const title = LIGHT_ZONE_LABELS[z.id][0];
     const pct = Math.round(z.current / z.target * 100);
@@ -567,8 +568,21 @@ function inspect(g){
   small.style.color = OWNED.has(g.id) ? '' : REGION_COLOR[g.region];
 }
 
-/* ---------- модалка ---------- */
+/* ---------- модалка и управление, по сезонной модалке игры ---------- */
 const modal = document.getElementById('eventDialog');
+const eventTabs = [...document.querySelectorAll('#eventTabs [role="tab"]')];
+const eventPanels = [...document.querySelectorAll('#eventDialog [data-panel]')];
+function selectEventTab(tab, focus=false){
+  eventTabs.forEach(t => {
+    const active = t === tab;
+    t.classList.toggle('is-active', active);
+    t.setAttribute('aria-selected', String(active));
+    t.tabIndex = active ? 0 : -1;
+  });
+  const selected = tab.dataset.tab;
+  eventPanels.forEach(panel => { panel.hidden = panel.dataset.panel !== selected; });
+  if (focus) tab.focus();
+}
 function openModal(){
   modal.hidden = false;
   document.getElementById('closeEvent').focus();
@@ -580,20 +594,26 @@ function closeModal(){
 document.getElementById('openEvent').addEventListener('click', openModal);
 document.getElementById('closeEvent').addEventListener('click', closeModal);
 modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
-
-/* вкладки */
-document.querySelectorAll('.valentine-tabs [role="tab"]').forEach(tab => {
-  tab.addEventListener('click', () => {
-    document.querySelectorAll('.valentine-tabs [role="tab"]').forEach(t => {
-      t.setAttribute('aria-selected', String(t === tab));
-    });
-    const name = tab.dataset.tab;
-    document.querySelectorAll('[data-panel]').forEach(p => {
-      p.hidden = p.dataset.panel !== name;
-    });
-  });
+modal.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
+  const tab = e.target.closest('[role="tab"]');
+  if (tab && eventTabs.includes(tab) && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
+    e.preventDefault();
+    const i = eventTabs.indexOf(tab);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? eventTabs.length - 1
+      : (i + (e.key === 'ArrowRight' ? 1 : -1) + eventTabs.length) % eventTabs.length;
+    selectEventTab(eventTabs[next], true);
+    return;
+  }
+  if (e.key !== 'Tab') return;
+  const controls = [...modal.querySelectorAll('button:not(:disabled):not([tabindex="-1"]), [tabindex="0"]')]
+    .filter(node => node.getClientRects().length);
+  if (!controls.length) return;
+  const first = controls[0], last = controls[controls.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 });
+eventTabs.forEach(tab => tab.addEventListener('click', () => selectEventTab(tab)));
 
 paintCounts();
 buildLightStrip();
@@ -601,9 +621,9 @@ buildLightTasks();
 buildRegions();
 buildHotspots();
 
-/* полоса-кнопка → вкладка «Освещение» (у ёлки полоса ведёт на «Задания») */
+/* Полоса-кнопка → вкладка «Задания», как у полосы ёлки. */
 document.getElementById('lightStrip').addEventListener('click', () => {
-  document.getElementById('tabLights').click();
+  selectEventTab(document.getElementById('tabLights'));
 });
 
 /* музыка события: свой трек пака, как кнопка музыки в баннере игры */
