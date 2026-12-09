@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Музыка шкатулки — февральский ивент</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; background: #081316; color: #edf3eb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(ellipse at 50% 0, #193830, #081316 38rem); }
+    main { width: min(100% - 24px, 440px); margin: 0 auto; padding: 18px 0 32px; }
+    h1 { margin: 0; color: #fff0d5; font: 600 clamp(1.35rem, 6vw, 1.8rem)/1.2 Georgia, serif; }
+    .intro, .note { color: #b9ccc0; font-size: .88rem; line-height: 1.45; }
+    .intro { margin: 9px 0; }
+    .status { margin: 10px 0; min-height: 1.5em; color: #ffe5b1; font-size: .86rem; font-weight: 700; }
+    .garage { position: relative; width: min(100%, 393px); margin: 0 auto; line-height: 0; }
+    .garage-image { display: block; width: 100%; height: auto; border-radius: 8px; }
+    .music-button {
+      position: absolute;
+      left: 90.33%; top: 23.21%; transform: translate(-50%, -50%);
+      width: clamp(44px, 12.21%, 48px); aspect-ratio: 1;
+      display: flex; align-items: center; justify-content: center;
+      padding: 3px; border: 1px solid rgba(255, 214, 102, .48); border-radius: 12px;
+      background: linear-gradient(135deg, #1d2c34, #0d1822);
+      cursor: pointer; -webkit-tap-highlight-color: transparent;
+    }
+    .music-button img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+    .music-button[aria-pressed="true"] {
+      border-color: #ffe282;
+      background: linear-gradient(135deg, #5e3e12, #34200c);
+      box-shadow: 0 0 12px #ffce5e88;
+    }
+    .music-button:focus-visible { outline: 3px solid #fff0a8; outline-offset: 3px; }
+    .note { margin: 12px 0 0; font-size: .79rem; }
+    a { color: #f8dba8; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Шкатулка к февральскому ивенту</h1>
+    <p class="intro">Нажми на шкатулку справа от плашки — здесь можно послушать твою мелодию. Название ивента ещё не выбрано, подпись на плашке временная.</p>
+    <p class="status" id="music-status" role="status" aria-live="polite">Музыка выключена.</p>
+    <div class="garage">
+      <img class="garage-image" src="valentine_music_button_preview.png?v=temporary-title" width="786" height="1640" alt="Пробный вид Гаража для февральского события; плашка и счётчик показаны для примера.">
+      <button class="music-button" id="music-button" type="button" aria-label="Музыка шкатулки" aria-describedby="music-status" aria-pressed="false" title="Включить или выключить музыку шкатулки">
+        <img src="samples/val_water_shell_box.webp" width="192" height="192" alt="" aria-hidden="true" draggable="false">
+      </button>
+    </div>
+    <p class="note">Это отдельная проба: остальные элементы Гаража на изображении не нажимаются, а счётчик условный. Для события выбрана музыка в Гараже и в бою, но в самой игре февральский ивент ещё не подключён; новогодние «Колокольчики» не изменены. <a href="../../miniapp_preview/assets/valentinemusicbox.opus">Открыть файл мелодии</a>.</p>
+    <audio id="music" src="../../miniapp_preview/assets/valentinemusicbox.opus" preload="none" loop></audio>
+  </main>
+  <script>
+    const music = document.getElementById('music');
+    const button = document.getElementById('music-button');
+    const status = document.getElementById('music-status');
+    let pending = false, playbackError = false, generation = 0;
+    function syncMusic() {
+      const playing = !music.paused && !music.ended;
+      if (playing) playbackError = false;
+      button.setAttribute('aria-pressed', String(playing));
+      status.textContent = playing ? 'Мелодия шкатулки звучит.' : playbackError
+        ? 'Не удалось воспроизвести мелодию. Попробуй открыть файл по ссылке ниже.'
+        : 'Музыка выключена.';
+    }
+    button.addEventListener('click', async () => {
+      if (pending || !music.paused) {
+        generation++; pending = false;
+        music.pause(); syncMusic();
+        return;
+      }
+      const request = ++generation;
+      pending = true; playbackError = false;
+      status.textContent = 'Загружаем мелодию…';
+      try {
+        await music.play();
+        if (request === generation) syncMusic();
+      } catch (error) {
+        if (request === generation) { playbackError = true; syncMusic(); }
+      } finally {
+        if (request === generation) pending = false;
+      }
+    });
+    music.addEventListener('playing', syncMusic);
+    music.addEventListener('pause', syncMusic);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { generation++; pending = false; music.pause(); syncMusic(); }
+    });
+    window.addEventListener('pagehide', () => { generation++; pending = false; music.pause(); });
+  </script>
+</body>
+</html>

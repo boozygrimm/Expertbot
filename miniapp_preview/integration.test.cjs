@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const root = require('node:path').resolve(__dirname, '..');
 const BUILT_HTML = require('node:fs').readFileSync(require('node:path').join(root, 'lunapark-raid-magitech.html'), 'utf8');
+// The disabled February logic adds ~73 KiB; artwork/music remain separate.
+const MAX_STANDALONE_BYTES = 2000 * 1024;
 
 const _shardMatch = String(process.env.RAID_SHARD || '').match(/^(\d+)\/(\d+)$/);
 const _shardIndex = _shardMatch ? Number(_shardMatch[1]) - 1 : -1;
@@ -26,10 +28,10 @@ async function until(predicate, timeout = 7000) {
 
 // Use the GENERATED deliverable, including real CSS. Source-only DOM doubles
 // cannot detect display:grid overriding the browser's built-in [hidden] rule.
-async function openRaid({ saved = {}, start = true, setup, url = 'https://raid.test/', variant = 'magitech', dismissUpdates = true, dismissGuide = true, dismissStory = true } = {}) {
+async function openRaid({ saved = {}, start = true, setup, html = BUILT_HTML, url = 'https://raid.test/', variant = 'magitech', dismissUpdates = true, dismissGuide = true, dismissStory = true } = {}) {
   const errors = [], console = new VirtualConsole();
   console.on('jsdomError', error => errors.push(error.message));
-  const dom = new JSDOM(BUILT_HTML, {
+  const dom = new JSDOM(html, {
     url, runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: console,
     beforeParse(window) {
       window.HTMLMediaElement.prototype.play = function () { return Promise.resolve(); };
@@ -1679,7 +1681,7 @@ test('magitech build: standalone contains modular ES bundle, cache-busted assets
   const html = BUILT_HTML;
   const buildId = html.match(/<meta name="raid-build" content="([a-f0-9]+)">/)?.[1] || '';
   assert.ok(buildId.length === 12, 'built page declares a 12-char build fingerprint');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 1900 * 1024, 'externalized standalone bundle stays under 1.9 MB');
+  assert.ok(Buffer.byteLength(html, 'utf8') < MAX_STANDALONE_BYTES, 'externalized standalone bundle stays under 2000 KiB');
   const js = buildSync({ entryPoints: [path.join(root, 'miniapp_preview/src/main.js')], bundle: true, format: 'iife', target: 'es2020', charset: 'utf8', write: false }).outputFiles[0].text;
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
   assert.ok(js.length > 200000 && html.includes('function bootRaidApp()'));
@@ -5689,7 +5691,7 @@ test('magitech mobile performance #48: externalized cache-busted assets, zero ba
   const fs = require('node:fs'), path = require('node:path');
   const html = fs.readFileSync(path.join(root, 'lunapark-raid-magitech.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 1900 * 1024, 'bundle stays under 1.9 MB');
+  assert.ok(Buffer.byteLength(html, 'utf8') < MAX_STANDALONE_BYTES, 'bundle stays under 2000 KiB');
   assert.doesNotMatch(html, /data:audio\/mpeg;base64,/);
   assert.doesNotMatch(html, /data:image\/webp;base64,UklGR/, 'all WebP sprites and masks are externalized');
   assert.doesNotMatch(css, /backdrop-filter:/);
@@ -7272,6 +7274,7 @@ test('magitech #69: mortal-enemy modal warns Mage/Tactician about Unstable no-sw
 });
 
 for (const legacyTarget of [false, true]) test(`magitech Android bridge: guest mode, Telegram deep-link login with auto-merge, Web-OTA banner, Back and logout (${legacyTarget ? 'legacy' : 'monthly'} target)`, async () => {
+  const februaryGifts = require('../design/seasonal_holidays/gift_catalog.json').regions.flatMap(r => r.gifts.map(g => g.id));
   let storedToken = '';
   let storedUserJson = '';
   let openedUrl = '';
@@ -7285,6 +7288,13 @@ for (const legacyTarget of [false, true]) test(`magitech Android bridge: guest m
     url: 'https://appassets.androidplatform.net/lunapark-raid-magitech.html?android=1&api=https://cloud.example',
     saved: {
       'raid:magitech:classLevels': JSON.stringify({ mage: 3 }),
+      [magitechKey('raid:valentine:v1')]: JSON.stringify({ version: 1, years: {
+        2027: { stage: 'active', collected: februaryGifts, cards: ['val_card_19'] },
+      } }),
+      [magitechAccountKey(777, 'raid:valentine:v1')]: JSON.stringify({ version: 1, years: {
+        2027: { stage: 'surprise_pending', collected: ['val_water_shell_box'], cards: [] },
+        2028: { stage: 'artifact_found', collected: [] },
+      } }),
       [magitechKey('raid:cosmetics:v1')]: JSON.stringify({
         unlocked: ['ribbon_frost'], equipped: {}, stamps: { ribbon_frost: 2027 },
         souvenirs: {
@@ -7494,6 +7504,10 @@ for (const legacyTarget of [false, true]) test(`magitech Android bridge: guest m
     const syncCall = fetchCalls.find(c => c.path === '/api/raid/profile/sync' && c.auth === 'Bearer raid_app_test_token_1234567890abcdefghij');
     assert.ok(syncCall, 'auto-sync triggered after Android Telegram login');
     assert.equal(syncCall.body.class_levels.mage, 3, 'guest mage level merged and uploaded to Telegram cloud');
+    assert.equal(syncCall.body.valentine.years['2027'].stage, 'active', 'guest story cannot regress to the target pending stage');
+    assert.equal(syncCall.body.valentine.years['2027'].collected.length, 20);
+    assert.deepEqual(Array.from(syncCall.body.valentine.years['2027'].cards), ['val_card_19']);
+    assert.equal(syncCall.body.valentine.years['2028'].stage, 'artifact_found', 'target February progress is preserved');
     assert.equal(syncCall.body.cosmetics.souvenirs['2027-winter'].id, 'ribbon_frost', 'guest and account choices converge on the earlier pick');
     assert.equal(syncCall.body.cosmetics.souvenirs['2028-winter'].id, 'frame_polaris', 'invalid guest data cannot displace a valid account choice');
     assert.equal(syncCall.body.cosmetics.souvenirs['2027-spring'].id, 'title_first_thaw', 'guest keepsake survives an older build and account linking');
@@ -12695,4 +12709,571 @@ test('annual Advent: an old v2 souvenir rewrite cannot erase an exclusive keepsa
     assert.equal(restored.raid.isAdventCosmeticAvailable('badge_advent_2027', cos.souvenirs), true);
     assert.deepEqual(restored.errors, []);
   } finally { restored.dom.window.close(); }
+});
+
+test('February cloud: two current devices union each monster letter and never overwrite a future local version', async () => {
+  const id = 88126, key = magitechAccountKey(id, 'raid:valentine:v1'), requests = [];
+  const gifts = require('../design/seasonal_holidays/gift_catalog.json').regions.flatMap(r => r.gifts.map(g => g.id));
+  const original = card => ({ version: 1, years: { 2027: { stage: 'active', collected: gifts, cards: [card] } } });
+  let remote = null;
+  const setup = device => w => {
+    w.Telegram = { WebApp: {
+      initData: 'user=%7B%22id%22%3A88126%2C%22first_name%22%3A%22Pilot%22%7D&auth_date=1700000000&hash=ok',
+      initDataUnsafe: { user: { id, first_name: 'Pilot' } },
+    } };
+    w.fetch = async (url, init = {}) => {
+      if (!String(url).endsWith('/api/raid/profile/sync')) return { ok: false, status: 404, async json() { return {}; } };
+      const body = JSON.parse(init.body); requests.push({ device, body });
+      if (body.valentine) {
+        if (!remote) remote = structuredClone(body.valentine);
+        else for (const [year, bucket] of Object.entries(body.valentine.years)) {
+          if (!remote.years[year]) { remote.years[year] = structuredClone(bucket); continue; }
+          const previous = remote.years[year];
+          previous.collected = [...new Set([...previous.collected, ...bucket.collected])];
+          previous.cards = [...new Set([...previous.cards, ...bucket.cards])];
+          const stages = ['none', 'artifact_found', 'surprise_pending', 'active'];
+          previous.stage = stages[Math.max(stages.indexOf(previous.stage), stages.indexOf(bucket.stage))];
+        }
+      }
+      return { ok: true, status: 200, async json() { return { ok: true, profile: { valentine: structuredClone(remote) } }; } };
+    };
+  };
+  const a = await openMagitech({ start: false, url: 'https://raid.test/?telegram=1&api=https://cloud.example',
+    saved: { [key]: JSON.stringify(original('val_card_19')) }, setup: setup('A') });
+  const b = await openMagitech({ start: false, url: 'https://raid.test/?telegram=1&api=https://cloud.example',
+    saved: { [key]: JSON.stringify(original('val_card_29')) }, setup: setup('B') });
+  try {
+    await until(() => requests.some(req => req.device === 'A' && req.body.valentine));
+    await b.raid.syncCloudProfileNow();
+    await until(() => remote?.years?.['2027']?.cards?.includes('val_card_29'));
+    await a.raid.syncCloudProfileNow();
+    await until(() => JSON.parse(a.dom.window.localStorage.getItem(key)).years['2027'].cards.includes('val_card_29'));
+    const localA = JSON.parse(a.dom.window.localStorage.getItem(key));
+    assert.deepEqual(new Set(localA.years['2027'].cards), new Set(['val_card_19', 'val_card_29']));
+    assert.equal(localA.years['2027'].collected.length, 20);
+    const future = JSON.stringify({ version: 2, years: { 2027: { newlyAdded: 42 } } });
+    a.dom.window.localStorage.setItem(key, future);
+    const requestCount = requests.length;
+    await a.raid.syncCloudProfileNow();
+    await until(() => requests.length > requestCount);
+    const last = requests.filter(req => req.device === 'A').at(-1);
+    assert.equal(Object.hasOwn(last.body, 'valentine'), false, 'an incompatible document is not uploaded as empty');
+    assert.equal(a.dom.window.localStorage.getItem(key), future, 'cloud cannot overwrite a newer local format');
+    assert.deepEqual(new Set(remote.years['2027'].cards), new Set(['val_card_19', 'val_card_29']));
+    assert.deepEqual(a.errors, []); assert.deepEqual(b.errors, []);
+  } finally { a.dom.window.close(); b.dom.window.close(); }
+});
+
+
+test('February saves: real released client resumes the raid and an untouched drop returns after upgrading', async t => {
+  // This optional regression uses the actual released build predating the
+  // feature. Shallow source archives may not include the historical commit.
+  let legacyHtml;
+  try {
+    legacyHtml = require('node:child_process').execFileSync('git',
+      ['show', '7dbabcfe599d10972ae9c19b3fe120301cad0ffe:lunapark-raid-magitech.html'],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 4 * 1024 * 1024 });
+  } catch (_) { t.skip('released build unavailable in a shallow source archive'); return; }
+  const key = magitechKey('raid:activeRun');
+  const fresh = await openMagitech();
+  let raw;
+  try {
+    fresh.raid.state.board[7] = { type: 'ornament', valentineLoot: { kind: 'gift', id: 'val_water_shell_box', year: 2027 } };
+    fresh.raid.state.board[8] = { type: 'ornament', valentineLoot: { kind: 'card', id: 'val_card_29', year: 2027 } };
+    assert.equal(fresh.raid.saveRun(), true);
+    raw = fresh.dom.window.localStorage.getItem(key);
+    const cells = JSON.parse(raw).state.board;
+    assert.equal(cells[7].type, 'coin'); assert.equal(cells[8].type, 'coin');
+    assert.equal(Object.hasOwn(cells[7], 'valentineLoot'), false);
+  } finally { fresh.dom.window.close(); }
+  // If an old client has already committed a chain through the disguised
+  // coin, upgrading must finish that exact chain rather than invalidate the run.
+  const oldChain = await openMagitech({ start: false, html: legacyHtml, saved: { [key]: raw } });
+  let chainRaw;
+  try {
+    assert.equal(oldChain.raid.resumeSavedRun('classic'), true);
+    const marker = oldChain.raid.state.board[7];
+    oldChain.raid.state.board = Array.from({ length: 36 }, () => ({ type: 'coin' }));
+    oldChain.raid.state.board[7] = marker;
+    for (const idx of [6, 7, 8]) oldChain.raid.tryExtendChain(idx);
+    oldChain.raid.resolveChain();
+    assert.equal(oldChain.raid.saveRun(), true);
+    chainRaw = oldChain.dom.window.localStorage.getItem(key);
+    assert.equal(JSON.parse(chainRaw).next.phase, 'match-chain');
+  } finally { oldChain.dom.window.close(); }
+  const continued = await openMagitech({ start: false, saved: { [key]: chainRaw } });
+  try {
+    assert.equal(continued.raid.resumeSavedRun('classic'), true, 'committed old chain remains valid');
+    assert.equal(continued.raid.state.board[7].type, 'coin');
+    assert.equal(Object.hasOwn(continued.raid.state.board[7], 'valentineLoot'), false);
+    assert.deepEqual(continued.errors, []);
+  } finally { continued.dom.window.close(); }
+
+  const old = await openMagitech({ start: false, html: legacyHtml, saved: { [key]: raw } });
+  let oldRaw;
+  try {
+    assert.equal(old.raid.resumeSavedRun('classic'), true, 'the real old strict reader accepts the checkpoint');
+    assert.equal(old.raid.state.board[7].type, 'coin');
+    assert.equal(old.raid.state.board[8].type, 'coin');
+    // Simulate a surviving tile moving under gravity and a different tile
+    // already spent as an ordinary coin by the old game.
+    old.raid.state.board[14] = old.raid.state.board[7];
+    old.raid.state.board[7] = { type: 'sword' };
+    old.raid.state.board[8] = { type: 'coin' };
+    assert.equal(old.raid.saveRun(), true);
+    oldRaw = old.dom.window.localStorage.getItem(key);
+    assert.deepEqual(old.errors, []);
+  } finally { old.dom.window.close(); }
+  const upgraded = await openMagitech({ start: false, saved: { [key]: oldRaw } });
+  try {
+    assert.equal(upgraded.raid.resumeSavedRun('classic'), true);
+    assert.deepEqual(JSON.parse(JSON.stringify(upgraded.raid.state.board[14].valentineLoot)),
+      { kind: 'gift', id: 'val_water_shell_box', year: 2027 }, 'untouched marker follows gravity');
+    assert.equal(upgraded.raid.state.board[8].type, 'coin', 'a spent old-client coin is not a free Valentine');
+    assert.equal(upgraded.dom.window.localStorage.getItem(magitechKey('raid:valentine:v1')), null);
+    assert.deepEqual(upgraded.errors, []);
+  } finally { upgraded.dom.window.close(); }
+});
+
+test('February cloud: failed guest transfer keeps its token and local collection, and retries after restart', async () => {
+  const token = 'raid_app_guest_transfer_1234567890abcdef';
+  const guestSessionKey = 'raid:magitech:guestSession';
+  const guestKey = magitechKey('raid:valentine:v1'), targetKey = magitechAccountKey(777, 'raid:valentine:v1');
+  const box = 'val_water_shell_box';
+  const guest = { version: 1, years: { 2027: { stage: 'active', collected: [box, 'val_fire_rose'], cards: ['val_card_19'] } } };
+  const target = { version: 1, years: { 2027: { stage: 'active', collected: [box], cards: ['val_card_29'] } } };
+  let auth = '', userJson = '', mergeSucceeds = false;
+  const calls = [];
+  const setup = win => {
+    win.RaidAndroid = {
+      getAuthToken: () => auth, getUserJson: () => userJson, getDeviceLabel: () => 'Android',
+      setAuthSession: (t, u) => { auth = t; userJson = u; }, clearAuthSession: () => { auth = ''; userJson = ''; },
+      openExternalUrl: () => {}, getOtaStatusJson: () => '',
+    };
+    win.fetch = async (url, init = {}) => {
+      const path = new URL(url).pathname, body = init.body ? JSON.parse(init.body) : null;
+      calls.push({ path, body, auth: init.headers?.Authorization });
+      if (path === '/api/raid/auth/start') return { ok: true, status: 200, json: async () => ({ ok: true, nonce: 'nonce', poll_secret: 'secret', bot_url: 'https://t.me/test', expires_in: 600 }) };
+      if (path === '/api/raid/auth/poll') return { ok: true, status: 200, json: async () => ({ ok: true, status: 'approved', token: 'raid_app_target_1234567890abcdef', user: { tg_id: 777, display_name: 'Пилот', username: '' } }) };
+      if (path === '/api/raid/guest/merge') return { ok: mergeSucceeds, status: mergeSucceeds ? 200 : 503, json: async () => mergeSucceeds ? { ok: true, already_linked: true } : { ok: false, error: 'profile_busy' } };
+      if (path === '/api/raid/profile/sync') return { ok: true, status: 200, json: async () => ({ ok: true, profile: {} }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    };
+  };
+  const b = await openMagitech({ start: false, url: 'https://appassets.androidplatform.net/?android=1&api=https://cloud.example', setup, saved: {
+    [guestSessionKey]: JSON.stringify({ token, user: { tg_id: -4242424242, display_name: 'Гость' } }),
+    [guestKey]: JSON.stringify(guest), [targetKey]: JSON.stringify(target),
+  } });
+  let persisted = {};
+  try {
+    await b.raid.startAndroidTelegramLogin();
+    const result = await b.raid.pollAndroidLoginOnce();
+    assert.equal(result.guest_merge_pending, true);
+    const session = JSON.parse(b.dom.window.localStorage.getItem(guestSessionKey));
+    assert.equal(session.token, token);
+    assert.equal(session.mergeTarget, 777);
+    assert.match(b.dom.window.document.querySelector('#android-account-status').textContent, /перенос ещё не подтверждён/);
+    assert.deepEqual(JSON.parse(b.dom.window.localStorage.getItem(guestKey)), guest, 'the original guest remains intact');
+    const union = JSON.parse(b.dom.window.localStorage.getItem(targetKey)).years['2027'];
+    assert.deepEqual(new Set(union.collected), new Set([box, 'val_fire_rose']));
+    assert.deepEqual(new Set(union.cards), new Set(['val_card_19', 'val_card_29']));
+    for (let i = 0; i < b.dom.window.localStorage.length; i++) {
+      const key = b.dom.window.localStorage.key(i); persisted[key] = b.dom.window.localStorage.getItem(key);
+    }
+  } finally { b.dom.window.close(); }
+  mergeSucceeds = true;
+  const restored = await openMagitech({ start: false, url: 'https://appassets.androidplatform.net/?android=1&api=https://cloud.example', setup, saved: persisted });
+  try {
+    await until(() => restored.dom.window.localStorage.getItem(guestSessionKey) === null);
+    const attempts = calls.filter(c => c.path === '/api/raid/guest/merge');
+    assert.ok(attempts.length >= 2);
+    assert.equal(attempts.at(-1).body.guest_token, token);
+    assert.match(attempts.at(-1).auth, /^Bearer raid_app_target/);
+    assert.deepEqual(JSON.parse(restored.dom.window.localStorage.getItem(guestKey)), guest);
+    assert.deepEqual(new Set(JSON.parse(restored.dom.window.localStorage.getItem(targetKey)).years['2027'].cards), new Set(['val_card_19', 'val_card_29']));
+    assert.deepEqual(restored.errors, []);
+  } finally { restored.dom.window.close(); }
+});
+
+test('February cloud: future local guest data prevents cloud linking without overwriting either profile', async () => {
+  const guestSessionKey = 'raid:magitech:guestSession';
+  const guestKey = magitechKey('raid:valentine:v1'), targetKey = magitechAccountKey(778, 'raid:valentine:v1');
+  const future = { version: 2, years: { 2027: { secret_new_format: [1, 2] } } };
+  const target = { version: 1, years: { 2027: { stage: 'artifact_found', collected: [] } } };
+  let auth = '', userJson = '', mergeCalls = 0;
+  const b = await openMagitech({ start: false, url: 'https://appassets.androidplatform.net/?android=1&api=https://cloud.example', saved: {
+    [guestSessionKey]: JSON.stringify({ token: 'raid_app_guest_transfer_1234567890abcdef', user: { tg_id: -4242424243, display_name: 'Гость' } }),
+    [guestKey]: JSON.stringify(future), [targetKey]: JSON.stringify(target),
+  }, setup: win => {
+    win.RaidAndroid = {
+      getAuthToken: () => auth, getUserJson: () => userJson,
+      setAuthSession: (t, u) => { auth = t; userJson = u; }, clearAuthSession: () => { auth = ''; userJson = ''; },
+      openExternalUrl: () => {}, getOtaStatusJson: () => '',
+    };
+    win.fetch = async url => {
+      const path = new URL(url).pathname;
+      if (path === '/api/raid/auth/start') return { ok: true, status: 200, json: async () => ({ ok: true, nonce: 'nonce', poll_secret: 'secret', bot_url: 'https://t.me/test' }) };
+      if (path === '/api/raid/auth/poll') return { ok: true, status: 200, json: async () => ({ ok: true, status: 'approved', token: 'raid_app_target_1234567890abcdef', user: { tg_id: 778, display_name: 'Пилот', username: '' } }) };
+      if (path === '/api/raid/guest/merge') mergeCalls++;
+      return { ok: true, status: 200, json: async () => ({ ok: true, profile: {} }) };
+    };
+  } });
+  try {
+    await b.raid.startAndroidTelegramLogin();
+    assert.equal((await b.raid.pollAndroidLoginOnce()).guest_merge_pending, true);
+    assert.equal(mergeCalls, 0, 'do not close the server guest while local data cannot be combined');
+    assert.deepEqual(JSON.parse(b.dom.window.localStorage.getItem(guestKey)), future);
+    assert.deepEqual(JSON.parse(b.dom.window.localStorage.getItem(targetKey)), target);
+    assert.equal(JSON.parse(b.dom.window.localStorage.getItem(guestSessionKey)).mergeTarget, 778);
+    assert.match(b.dom.window.document.querySelector('#android-account-status').textContent, /перенос ещё не подтверждён/);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+for (const staleStatus of [200, 401]) test(`February cloud: in-flight old-account sync (${staleStatus}) cannot alter the new guest profile`, async () => {
+  const guestSessionKey = 'raid:magitech:guestSession', guestKey = magitechKey('raid:valentine:v1');
+  const guest = { version: 1, years: { 2027: { stage: 'artifact_found', collected: [] } } };
+  const account = { version: 1, years: { 2027: { stage: 'active', collected: ['val_water_shell_box'], cards: ['val_card_19'] } } };
+  let auth = 'raid_app_target_1234567890abcdef';
+  let userJson = JSON.stringify({ tg_id: 779, display_name: 'Пилот', username: '' });
+  let releaseOld, oldRequested = false;
+  const b = await openMagitech({ start: false, url: 'https://appassets.androidplatform.net/?android=1&api=https://cloud.example', saved: {
+    [guestSessionKey]: JSON.stringify({ token: 'raid_app_guest_transfer_1234567890abcdef', user: { tg_id: -4242424244, display_name: 'Гость' } }),
+    [guestKey]: JSON.stringify(guest), [magitechAccountKey(779, 'raid:valentine:v1')]: JSON.stringify(account),
+  }, setup: win => {
+    win.RaidAndroid = { getAuthToken: () => auth, getUserJson: () => userJson,
+      clearAuthSession: () => { auth = ''; userJson = ''; }, getOtaStatusJson: () => '' };
+    win.fetch = async (url, init = {}) => {
+      const path = new URL(url).pathname;
+      if (path === '/api/raid/profile/sync' && init.headers?.Authorization?.includes('target')) {
+        oldRequested = true;
+        return await new Promise(resolve => { releaseOld = resolve; });
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, profile: {} }) };
+    };
+  } });
+  try {
+    await until(() => oldRequested);
+    await b.raid.logoutAndroidTelegram();
+    releaseOld({ ok: staleStatus === 200, status: staleStatus, json: async () => staleStatus === 200
+      ? { ok: true, profile: { valentine: account } } : { ok: false, error: 'unauthorized' } });
+    await until(() => !b.raid.getCloudQueue().profileDirty);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.deepEqual(JSON.parse(b.dom.window.localStorage.getItem(guestKey)), guest);
+    assert.ok(b.dom.window.localStorage.getItem(guestSessionKey), 'a stale 401 cannot clear the new guest session');
+    assert.equal(auth, '');
+    assert.deepEqual(b.errors, []);
+  } finally { if (releaseOld) releaseOld({ ok: false, status: 503, json: async () => ({ ok: false }) }); b.dom.window.close(); }
+});
+
+test('February cloud: overlapping keepalive cannot unlock a pending sync or discard later progress and queued runs', async () => {
+  const id = 88128, queueKey = magitechAccountKey(id, 'raid:cloudQueue'), calls = [];
+  const response = { ok: true, status: 200, json: async () => ({ ok: true, profile: {} }) };
+  const b = await openMagitech({ start: false, url: 'https://raid.test/?telegram=1&api=https://cloud.example', setup: win => {
+    win.Telegram = { WebApp: { initData: `user=%7B%22id%22%3A${id}%7D&hash=ok`, initDataUnsafe: { user: { id } } } };
+    win.fetch = async (url, init = {}) => {
+      const path = new URL(url).pathname;
+      if (path === '/api/raid/profile/sync') {
+        const body = JSON.parse(init.body);
+        return await new Promise(resolve => calls.push({ body, keepalive: !!init.keepalive, resolve }));
+      }
+      return { ok: false, status: 503, json: async () => ({ ok: false }) };
+    };
+  } });
+  try {
+    await until(() => calls.length === 1);
+    assert.equal(calls[0].body.class_levels.mage, undefined);
+    b.raid.unlockClass('mage');
+    assert.equal(b.raid.getCloudQueue().profileDirty, true);
+    const keepalive = b.raid.syncCloudProfileNow({ keepalive: true });
+    await until(() => calls.length === 2);
+    assert.equal(calls[1].keepalive, true);
+    const q = JSON.parse(b.dom.window.localStorage.getItem(queueKey));
+    q.pendingRuns.push({ history_id: 'new-run-while-syncing', category: 1 });
+    b.dom.window.localStorage.setItem(queueKey, JSON.stringify(q));
+    calls[1].resolve(response);
+    await keepalive;
+    assert.equal(b.raid.getCloudQueue().profileDirty, true, 'an exit snapshot cannot acknowledge an older ordinary request');
+    assert.equal(b.raid.getCloudQueue().pendingRuns[0].history_id, 'new-run-while-syncing');
+    const blocked = await b.raid.syncCloudProfileNow();
+    assert.equal(blocked, null);
+    assert.equal(calls.length, 2, 'the ordinary in-flight guard remains held');
+    calls[0].resolve(response);
+    await until(() => calls.length === 3);
+    assert.equal(calls[2].body.class_levels.mage, 1, 'the deferred sync contains the newer unlock');
+    assert.equal(b.raid.getCloudQueue().profileDirty, true);
+    calls[2].resolve(response);
+    await until(() => !b.raid.getCloudQueue().profileDirty);
+    assert.equal(b.raid.getCloudQueue().pendingRuns[0].history_id, 'new-run-while-syncing', 'failed run stays in the latest queue');
+    assert.deepEqual(b.errors, []);
+  } finally {
+    for (const call of calls) call.resolve(response);
+    b.dom.window.close();
+  }
+});
+
+test('February cloud: an in-flight run queue cannot submit or overwrite records for a newly selected profile', async () => {
+  const id = 88129, guestSessionKey = 'raid:magitech:guestSession';
+  const accountQueue = magitechAccountKey(id, 'raid:cloudQueue'), guestQueue = magitechKey('raid:cloudQueue');
+  let auth = 'raid_app_target_queue_1234567890abcdef', userJson = JSON.stringify({ tg_id: id, display_name: 'Пилот', username: '' });
+  let releaseOld; const calls = [];
+  const b = await openMagitech({ start: false, url: 'https://appassets.androidplatform.net/?android=1&api=https://cloud.example', saved: {
+    [guestSessionKey]: JSON.stringify({ token: 'raid_app_guest_queue_1234567890abcdef', user: { tg_id: -4242424245, display_name: 'Гость' } }),
+    [accountQueue]: JSON.stringify({ profileDirty: false, backfilled: true, pendingRuns: [{ history_id: 'account-one' }, { history_id: 'account-two' }] }),
+    [guestQueue]: JSON.stringify({ profileDirty: false, backfilled: true, pendingRuns: [{ history_id: 'guest-only' }] }),
+  }, setup: win => {
+    win.RaidAndroid = { getAuthToken: () => auth, getUserJson: () => userJson,
+      clearAuthSession: () => { auth = ''; userJson = ''; }, getOtaStatusJson: () => '' };
+    win.fetch = async (url, init = {}) => {
+      const path = new URL(url).pathname, body = init.body ? JSON.parse(init.body) : null;
+      calls.push({ path, body, auth: init.headers?.Authorization });
+      if (path === '/api/raid/runs' && body?.history_id === 'account-one') {
+        return await new Promise(resolve => { releaseOld = resolve; });
+      }
+      if (path === '/api/raid/runs') return { ok: false, status: 503, json: async () => ({ ok: false }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true, profile: {} }) };
+    };
+  } });
+  try {
+    await until(() => releaseOld);
+    await b.raid.logoutAndroidTelegram();
+    releaseOld({ ok: true, status: 200, json: async () => ({ ok: true }) });
+    await new Promise(resolve => setTimeout(resolve, 80));
+    assert.equal(calls.some(c => c.path === '/api/raid/runs' && c.body?.history_id === 'account-two'
+      && c.auth === 'Bearer raid_app_guest_queue_1234567890abcdef'), false, 'old runs never use guest credentials');
+    const old = JSON.parse(b.dom.window.localStorage.getItem(accountQueue));
+    const guest = JSON.parse(b.dom.window.localStorage.getItem(guestQueue));
+    assert.deepEqual(old.pendingRuns.map(item => item.history_id), ['account-one', 'account-two']);
+    assert.deepEqual(guest.pendingRuns.map(item => item.history_id), ['guest-only']);
+    assert.deepEqual(b.errors, []);
+  } finally {
+    if (releaseOld) releaseOld({ ok: false, status: 503, json: async () => ({ ok: false }) });
+    b.dom.window.close();
+  }
+});
+
+test('February cloud: an unauthorized pending guest keeps its transfer receipt token and queued runs after logout', async () => {
+  const id = 88130, guestSessionKey = 'raid:magitech:guestSession';
+  const guestQueue = magitechKey('raid:cloudQueue');
+  const guestToken = 'raid_app_guest_receipt_1234567890abcdef';
+  let auth = 'raid_app_target_receipt_1234567890abcdef';
+  let userJson = JSON.stringify({ tg_id: id, display_name: 'Пилот', username: '' });
+  const calls = [];
+  const b = await openMagitech({ start: false, url: 'https://appassets.androidplatform.net/?android=1&api=https://cloud.example', saved: {
+    [guestSessionKey]: JSON.stringify({ token: guestToken, mergeTarget: id, user: { tg_id: -4242424246, display_name: 'Гость' } }),
+    [guestQueue]: JSON.stringify({ profileDirty: true, backfilled: true, pendingRuns: [{ history_id: 'guest-unsent' }] }),
+  }, setup: win => {
+    win.RaidAndroid = { getAuthToken: () => auth, getUserJson: () => userJson,
+      clearAuthSession: () => { auth = ''; userJson = ''; }, getOtaStatusJson: () => '' };
+    win.fetch = async (url, init = {}) => {
+      const path = new URL(url).pathname; calls.push({ path, auth: init.headers?.Authorization });
+      if (path === '/api/raid/guest/merge') return { ok: false, status: 503, json: async () => ({ ok: false }) };
+      if (init.headers?.Authorization === 'Bearer ' + guestToken && path.startsWith('/api/raid/')) {
+        return { ok: false, status: 401, json: async () => ({ ok: false, error: 'unauthorized' }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, profile: {} }) };
+    };
+  } });
+  try {
+    await until(() => calls.some(c => c.path === '/api/raid/guest/merge'));
+    await new Promise(resolve => setTimeout(resolve, 30));
+    await b.raid.logoutAndroidTelegram();
+    await b.raid.syncCloudProfileNow();
+    await b.raid.flushCloudQueue();
+    const guest = JSON.parse(b.dom.window.localStorage.getItem(guestSessionKey));
+    assert.equal(guest.token, guestToken, '401 may mean a closed guest awaiting an idempotent receipt');
+    assert.equal(guest.mergeTarget, id);
+    assert.deepEqual(JSON.parse(b.dom.window.localStorage.getItem(guestQueue)).pendingRuns.map(run => run.history_id), ['guest-unsent']);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('February cloud: foreground throttling skips a clean profile but not new local progress', async () => {
+  const id = 88131, calls = [];
+  const b = await openMagitech({ start: false, url: 'https://raid.test/?telegram=1&api=https://cloud.example', setup: win => {
+    win.Telegram = { WebApp: { initData: `user=%7B%22id%22%3A${id}%7D&hash=ok`, initDataUnsafe: { user: { id } } } };
+    win.fetch = async (url, init = {}) => {
+      if (new URL(url).pathname === '/api/raid/profile/sync') calls.push({ body: JSON.parse(init.body), keepalive: !!init.keepalive });
+      return { ok: true, status: 200, json: async () => ({ ok: true, profile: {} }) };
+    };
+  } });
+  try {
+    await until(() => calls.length > 0);
+    await new Promise(resolve => setTimeout(resolve, 60));
+    const before = calls.length, win = b.dom.window;
+    win.document.dispatchEvent(new win.Event('visibilitychange'));
+    await new Promise(resolve => setTimeout(resolve, 60));
+    assert.equal(calls.length, before, 'a clean immediate foreground return is still throttled');
+    b.raid.unlockClass('mage');
+    assert.equal(b.raid.getCloudQueue().profileDirty, true);
+    win.document.dispatchEvent(new win.Event('visibilitychange'));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.ok(calls.length > before, 'new profile progress bypasses the foreground throttle');
+    assert.equal(calls.at(-1).body.class_levels.mage, 1);
+    await until(() => !b.raid.getCloudQueue().profileDirty);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('February cloud: returning to the Garage does not trust an unconfirmed exit keepalive for a dirty run', async () => {
+  const id = 88132, calls = []; let releaseKeepalive;
+  const b = await openMagitech({ url: 'https://raid.test/?telegram=1&api=https://cloud.example', setup: win => {
+    win.Telegram = { WebApp: { initData: `user=%7B%22id%22%3A${id}%7D&hash=ok`, initDataUnsafe: { user: { id } } } };
+    win.fetch = async (url, init = {}) => {
+      if (new URL(url).pathname !== '/api/raid/profile/sync') return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      const entry = { body: JSON.parse(init.body), keepalive: !!init.keepalive };
+      calls.push(entry);
+      if (entry.keepalive) return await new Promise(resolve => { releaseKeepalive = resolve; });
+      return { ok: true, status: 200, json: async () => ({ ok: true, profile: {} }) };
+    };
+  } });
+  try {
+    await until(() => calls.length > 0);
+    await new Promise(resolve => setTimeout(resolve, 60));
+    await b.raid.syncCloudProfileNow();
+    await until(() => !b.raid.getCloudQueue().profileDirty);
+    b.raid.state.turn = 17;
+    assert.equal(b.raid.saveRun(), true);
+    assert.equal(b.raid.showClassPicker(), true);
+    const flush = b.raid.flushActiveRunOnExit({ keepalive: true });
+    await until(() => !!releaseKeepalive);
+    const before = calls.length, win = b.dom.window;
+    assert.equal(calls.at(-1).body.active_runs.classic.turn, 17);
+    win.document.dispatchEvent(new win.Event('visibilitychange'));
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.ok(calls.length > before, 'a pending exit request cannot suppress the foreground retry');
+    const retry = calls.find((entry, i) => i >= before && !entry.keepalive);
+    assert.equal(retry?.body.active_runs.classic.turn, 17);
+    await until(() => !b.raid.getCloudQueue().profileDirty);
+    releaseKeepalive({ ok: false, status: 503, json: async () => ({ ok: false }) });
+    await flush;
+    assert.equal(b.raid.getCloudQueue().profileDirty, false, 'late failed keepalive does not undo the newer successful sync');
+    assert.deepEqual(b.errors, []);
+  } finally {
+    if (releaseKeepalive) releaseKeepalive({ ok: false, status: 503, json: async () => ({ ok: false }) });
+    b.dom.window.close();
+  }
+});
+
+test('February cloud: returning to combat re-arms a quiet active-run sync after exit', async () => {
+  const id = 88133, calls = [], timers = []; let releaseKeepalive, captureTimers = false, now = Date.now();
+  const b = await openMagitech({ url: 'https://raid.test/?telegram=1&api=https://cloud.example', setup: win => {
+    win.Telegram = { WebApp: { initData: `user=%7B%22id%22%3A${id}%7D&hash=ok`, initDataUnsafe: { user: { id } } } };
+    win.Date.now = () => now;
+    const realSetTimeout = win.setTimeout.bind(win), realClearTimeout = win.clearTimeout.bind(win);
+    win.setTimeout = (callback, delay, ...args) => {
+      if (captureTimers && delay === 5000) {
+        const entry = { id: 1000000 + timers.length, callback, args, cleared: false };
+        timers.push(entry); return entry.id;
+      }
+      return realSetTimeout(callback, delay, ...args);
+    };
+    win.clearTimeout = id => {
+      const entry = timers.find(timer => timer.id === id);
+      if (entry) entry.cleared = true;
+      else realClearTimeout(id);
+    };
+    win.fetch = async (url, init = {}) => {
+      if (new URL(url).pathname !== '/api/raid/profile/sync') return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      const entry = { body: JSON.parse(init.body), keepalive: !!init.keepalive };
+      calls.push(entry);
+      if (entry.keepalive) return await new Promise(resolve => { releaseKeepalive = resolve; });
+      return { ok: true, status: 200, json: async () => ({ ok: true, profile: {} }) };
+    };
+  } });
+  try {
+    await until(() => calls.length > 0);
+    await new Promise(resolve => setTimeout(resolve, 60));
+    await b.raid.syncCloudProfileNow();
+    await until(() => !b.raid.getCloudQueue().profileDirty);
+    now += 61000;
+    b.raid.state.turn = 23;
+    assert.equal(b.raid.saveRun(), true);
+    const flush = b.raid.flushActiveRunOnExit({ keepalive: true });
+    await until(() => !!releaseKeepalive);
+    const before = calls.length, win = b.dom.window;
+    captureTimers = true;
+    win.document.dispatchEvent(new win.Event('visibilitychange'));
+    assert.equal(calls.length, before, 'the foreground event itself does not stall combat with a full sync');
+    assert.equal(timers.length, 1, 'the cleared active-run timer is re-armed');
+    captureTimers = false;
+    assert.equal(timers[0].cleared, false);
+    timers[0].callback(...timers[0].args);
+    await until(() => calls.length > before);
+    assert.equal(calls.at(-1).body.active_runs.classic.turn, 23);
+    releaseKeepalive({ ok: false, status: 503, json: async () => ({ ok: false }) });
+    await flush;
+    assert.deepEqual(b.errors, []);
+  } finally {
+    if (releaseKeepalive) releaseKeepalive({ ok: false, status: 503, json: async () => ({ ok: false }) });
+    b.dom.window.close();
+  }
+});
+
+for (const [label, url, flag] of [
+  ['published host ignores a forged preview flag', 'https://boozygrimm.github.io/Expertbot/?api=off&valentine=1', true],
+  ['sandbox host still requires the explicit preview flag', 'https://8750-test.e2b.app/?api=off&valentine=1', false],
+]) test(`February release gate: ${label}`, async () => {
+  const requests = [];
+  const b = await openMagitech({ start: false, url, saved: {
+    [magitechKey('raid:seasonal')]: JSON.stringify({ events: { '2026_new_year': {
+      stage: 'active', items: ['earth_owl'], surpriseShown: true, pilotHats: ['adventurer'], mechGarlands: ['adventurer'],
+    } }, fortunes: { unopened: 0, openedIds: [], favorites: [] } }),
+    [magitechKey('raid:valentine:v1')]: JSON.stringify({ version: 1, years: { 2027: { stage: 'active', collected: ['val_water_shell_box'] } } }),
+  }, setup: win => {
+    win.__RAID_VALENTINE_PREVIEW__ = flag;
+    win.Date.now = () => Date.parse('2027-02-08T12:00:00Z');
+    win.fetch = async url => { requests.push(String(url)); return { ok: false, status: 503, json: async () => ({ ok: false }) }; };
+  } });
+  try {
+    await new Promise(resolve => setTimeout(resolve, 60));
+    assert.equal(b.dom.window.document.querySelector('#garage-valentine-banner').hidden, true);
+    assert.equal(b.raid.getValentinePackStatus().state, 'idle', 'disabled builds do not initialize the loader');
+    assert.equal(requests.some(url => url.includes('/content/holidays/valentine/')), false, 'disabled builds make no pack requests');
+    assert.equal(b.dom.window.document.documentElement.getAttribute('data-raid-tree'), 'active', 'a preview override does not alter the live winter event');
+    assert.equal(b.raid.hasPilotSantaHat('Human'), true);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('winter archive: Android guest choice backup joins the account and cloud payload', async () => {
+  const token = 'raid_app_guest_tree_1234567890abcdef';
+  const earlier = { id: 'trail_stardust', chosenAt: 100 };
+  const later = { id: 'trail_frost_mist', chosenAt: 200 };
+  let auth = '', userJson = '';
+  const calls = [];
+  const b = await openMagitech({ start: false, url: 'https://appassets.androidplatform.net/?android=1&api=https://cloud.example', saved: {
+    'raid:magitech:guestSession': JSON.stringify({ token, user: { tg_id: -4242424242, display_name: 'Гость' } }),
+    [magitechKey('raid:seasonal')]: JSON.stringify({ events: { '2026_new_year': { stage: 'active', items: ['fire_orb'] } } }),
+    [magitechKey('raid:tree-souvenir:v1')]: JSON.stringify(earlier), // old build dropped it from seasonal
+    [magitechKey('raid:cosmetics:v1')]: JSON.stringify({ unlocked: [earlier.id], equipped: {} }),
+    [magitechAccountKey(777, 'raid:seasonal')]: JSON.stringify({ events: { '2026_new_year': { stage: 'active', items: ['earth_owl'], treeSouvenir: later } } }),
+    [magitechAccountKey(777, 'raid:tree-souvenir:v1')]: JSON.stringify(later),
+    [magitechAccountKey(777, 'raid:cosmetics:v1')]: JSON.stringify({ unlocked: [later.id], equipped: {} }),
+  }, setup: win => {
+    win.RaidAndroid = {
+      getAuthToken: () => auth, getUserJson: () => userJson, getDeviceLabel: () => 'Android',
+      setAuthSession: (t, u) => { auth = t; userJson = u; }, clearAuthSession: () => { auth = ''; userJson = ''; },
+      openExternalUrl: () => {}, getOtaStatusJson: () => '',
+    };
+    win.fetch = async (url, init = {}) => {
+      const path = new URL(url).pathname, body = init.body ? JSON.parse(init.body) : null;
+      calls.push({ path, body, auth: init.headers?.Authorization });
+      if (path === '/api/raid/auth/start') return { ok: true, status: 200, json: async () => ({ ok: true, nonce: 'nonce', poll_secret: 'secret', bot_url: 'https://t.me/test', expires_in: 600 }) };
+      if (path === '/api/raid/auth/poll') return { ok: true, status: 200, json: async () => ({ ok: true, status: 'approved', token: 'raid_app_target_1234567890abcdef', user: { tg_id: 777, display_name: 'Пилот' } }) };
+      if (path === '/api/raid/guest/merge') return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true, profile: {} }) };
+    };
+  } });
+  try {
+    await b.raid.startAndroidTelegramLogin();
+    await b.raid.pollAndroidLoginOnce();
+    const sync = calls.find(c => c.path === '/api/raid/profile/sync' && c.auth === 'Bearer raid_app_target_1234567890abcdef');
+    assert.ok(sync);
+    const ev = sync.body.seasonal.events['2026_new_year'];
+    assert.deepEqual(ev.treeSouvenir, earlier);
+    assert.deepEqual(new Set(ev.items), new Set(['fire_orb', 'earth_owl']));
+    assert.deepEqual(JSON.parse(b.dom.window.localStorage.getItem(magitechAccountKey(777, 'raid:tree-souvenir:v1'))), earlier);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
 });

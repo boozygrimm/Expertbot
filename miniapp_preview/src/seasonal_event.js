@@ -5,6 +5,22 @@ import { isEn } from './i18n.js';
 import { el } from './state_storage.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
 import { CLASSES, CLASS_BY_ID, isClassUnlocked, pilotArtPath, pilotArtSlug } from './config_data.js';
+import { februaryDates, recordValentineChain } from '../holiday_foundation/valentine.mjs';
+import { VALENTINE_CYCLE_YEAR, isValentineDevelopmentPreview } from './valentine_pack.mjs';
+import { isValentineEventWindow } from './valentine_event.js';
+import { TREE_SOUVENIR_BACKUP_KEY, TREE_TRAIL_IDS, mergeTreeSouvenirs, sanitizeTreeSouvenir } from '../holiday_foundation/tree_souvenir.mjs';
+
+// During the isolated February mock, the tree is already gone; its earned
+// state is retained. This is deliberately NOT the production 31 January
+// retirement or the as-yet-undecided souvenir choice window.
+export function isWinterHiddenInFebruaryPreview(nowMs = Date.now()) {
+  if (!isValentineDevelopmentPreview()) return false;
+  const dates = februaryDates(VALENTINE_CYCLE_YEAR);
+  // The previous tree does not reappear when the February window ends. This
+  // preview-only cutoff says nothing about the undecided January 31 boundary
+  // or about a future, separately configured winter season.
+  return nowMs >= dates.downloadAt;
+}
 
 export const SEASONAL_STORAGE_KEY = 'raid:seasonal';
 export const ACTIVE_SEASON_ID = '2026_new_year';
@@ -829,6 +845,7 @@ export function sanitizeSeasonalState(raw) {
       pilotHats,
       mechGarlands,
       showFestiveGear: ev.showFestiveGear !== false,
+      ...(sanitizeTreeSouvenir(ev.treeSouvenir) ? { treeSouvenir: sanitizeTreeSouvenir(ev.treeSouvenir) } : {}),
     };
   }
   const rf = raw.fortunes && typeof raw.fortunes === 'object' ? raw.fortunes : {};
@@ -848,24 +865,41 @@ export function sanitizeSeasonalState(raw) {
   return base;
 }
 
+// An old build can rewrite the seasonal blob without knowing this field.
+// Keep a profile-scoped backup, just as the independent Advent wardrobe does.
+function readTreeSouvenirBackup() {
+  try { return sanitizeTreeSouvenir(JSON.parse(profileStorage.getItem(TREE_SOUVENIR_BACKUP_KEY) || 'null')); }
+  catch (ignored) { return null; }
+}
+function retainTreeSouvenirBackup(state) {
+  const ev = state.events[ACTIVE_SEASON_ID];
+  const souvenir = mergeTreeSouvenirs(ev.treeSouvenir, readTreeSouvenirBackup());
+  if (souvenir) ev.treeSouvenir = souvenir;
+  return souvenir;
+}
+
 export function readSeasonalState() {
+  let state;
   try {
     const raw = profileStorage.getItem(SEASONAL_STORAGE_KEY);
-    return raw ? sanitizeSeasonalState(JSON.parse(raw)) : defaultSeasonalState();
-  } catch (ignored) {
-    return defaultSeasonalState();
-  }
+    state = raw ? sanitizeSeasonalState(JSON.parse(raw)) : defaultSeasonalState();
+  } catch (ignored) { state = defaultSeasonalState(); }
+  retainTreeSouvenirBackup(state);
+  return state;
 }
 
 export function writeSeasonalState(state, { sync = true, dom = true } = {}) {
   const clean = sanitizeSeasonalState(state);
+  const souvenir = retainTreeSouvenirBackup(clean);
   // The localStorage write is cheap and MUST always happen: cumulative
   // counters (e.g. stats.tilesCleared) gate garland zones and are re-read
   // from storage on the next readSeasonalState(), so skipping the persist
   // would silently discard their in-memory accumulation. DOM repaint and
   // cloud sync are the expensive parts and stay gated by the caller.
-  try { profileStorage.setItem(SEASONAL_STORAGE_KEY, JSON.stringify(clean)); }
-  catch (ignored) {}
+  try {
+    profileStorage.setItem(SEASONAL_STORAGE_KEY, JSON.stringify(clean));
+    if (souvenir) profileStorage.setItem(TREE_SOUVENIR_BACKUP_KEY, JSON.stringify(souvenir));
+  } catch (ignored) {}
   if (dom) {
     applySeasonalTreeToDom(clean);
     applyFestiveGearToDom(clean);
@@ -874,6 +908,34 @@ export function writeSeasonalState(state, { sync = true, dom = true } = {}) {
     _hooks.scheduleCloudSync();
   }
   return clean;
+}
+
+// The choice is demonstrated only in the February sandbox. The actual
+// January 31 transition and selection window remain disabled until agreed.
+export function getTreeSouvenir() {
+  return sanitizeTreeSouvenir(readSeasonalState().events[ACTIVE_SEASON_ID]?.treeSouvenir);
+}
+export function isTreeTrailAvailable(id, now = new Date()) {
+  if (!TREE_TRAIL_IDS.includes(id) || !isWinterHiddenInFebruaryPreview(now.getTime())) return true;
+  return getTreeSouvenir()?.id === id;
+}
+export function chooseTreeSouvenir(id) {
+  if (!isWinterHiddenInFebruaryPreview() || !TREE_TRAIL_IDS.includes(id)
+      || !readCosmeticsState().unlocked.includes(id)) return false;
+  try {
+    const raw = profileStorage.getItem(SEASONAL_STORAGE_KEY);
+    const saved = raw ? JSON.parse(raw) : defaultSeasonalState();
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return false;
+    const state = sanitizeSeasonalState(saved), event = state.events[ACTIVE_SEASON_ID];
+    if (retainTreeSouvenirBackup(state)) return false;
+    event.treeSouvenir = { id, chosenAt: Date.now() };
+    const serialized = JSON.stringify(sanitizeSeasonalState(state));
+    profileStorage.setItem(SEASONAL_STORAGE_KEY, serialized);
+    if (profileStorage.getItem(SEASONAL_STORAGE_KEY) !== serialized) return false;
+    try { profileStorage.setItem(TREE_SOUVENIR_BACKUP_KEY, JSON.stringify(event.treeSouvenir)); } catch (ignored) {}
+    _hooks.scheduleCloudSync?.();
+    return true;
+  } catch (ignored) { return false; }
 }
 
 // --- Post-20/20 Festive Dress-Up (Santa hats on pilots & garlands on unlocked mech cards) ---
@@ -908,6 +970,7 @@ export function getMissingFestiveGear(ev) {
 }
 
 export function hasPilotSantaHat(raceOrClassId, state = null) {
+  if (isWinterHiddenInFebruaryPreview()) return false;
   const cid = resolvePilotClassId(raceOrClassId);
   if (!cid || !isClassUnlocked(cid)) return false;
   const st = state || readSeasonalState();
@@ -928,6 +991,7 @@ export function pilotPortraitForFestiveGear(raceOrClassId, state = null) {
 }
 
 export function hasMechCardGarland(classId, state = null) {
+  if (isWinterHiddenInFebruaryPreview()) return false;
   if (!classId || !VALID_CLASS_IDS.has(classId) || !isClassUnlocked(classId)) return false;
   const st = state || readSeasonalState();
   const ev = getActiveTreeEvent(st);
@@ -1061,6 +1125,8 @@ export function mergeCloudSeasonalState(remoteRaw) {
     }
     if (r.starLit && !l.starLit) { l.starLit = true; changed = true; }
     if (r.surpriseShown && !l.surpriseShown) { l.surpriseShown = true; changed = true; }
+    const souvenir = mergeTreeSouvenirs(l.treeSouvenir, r.treeSouvenir);
+    if (souvenir && JSON.stringify(souvenir) !== JSON.stringify(l.treeSouvenir)) { l.treeSouvenir = souvenir; changed = true; }
   }
 
   for (const fid of remote.fortunes.openedIds) {
@@ -1151,6 +1217,7 @@ function awardFestiveGear(ev, pick) {
 // Roll physical seasonal loot on a special/boss kill. Nothing is added to the
 // collection until the player taps the corresponding board cell.
 export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false, boardOrnamentIds = [], boardFestiveGear = [], boardHasArtifact = false, canSpawn = true, runState = null, rng = Math.random } = {}) {
+  if (isWinterHiddenInFebruaryPreview()) return null;
   const reg = ['fire', 'air', 'earth', 'water'].includes(region) ? region : 'earth';
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
@@ -1333,6 +1400,16 @@ export function onSeasonalSpecialKill(options = {}) {
 }
 
 export function onSeasonalChainResolved(chainLen) {
+  // Record only February's independent counters; failure to save must never
+  // interrupt the already-confirmed combat chain or change the winter path.
+  try {
+    if (isValentineEventWindow()) {
+      const result = recordValentineChain(profileStorage, { year: VALENTINE_CYCLE_YEAR, chainLength: chainLen });
+      // Persist each chain locally but debounce the full profile request.
+      if (result.ok && result.changed) _hooks.scheduleCloudSync?.(10_000);
+    }
+  } catch (ignored) {}
+  if (isWinterHiddenInFebruaryPreview()) return false;
   const len = Math.floor(Number(chainLen) || 0);
   if (len <= 0) return false;
   const st = readSeasonalState();
@@ -1377,6 +1454,18 @@ export function completeAskDedArtifactDialog() {
 }
 
 export function onSeasonalGarageEntered({ showSurprisePopup = true } = {}) {
+  if (isWinterHiddenInFebruaryPreview()) {
+    // Retire only the appearance selection, never the earned inventory. This
+    // happens in the Garage; the combat screen itself is untouched.
+    const equipped = readCosmeticsState().equipped.trail;
+    if (equipped && !isTreeTrailAvailable(equipped)) equipCosmetic('trail', '');
+    applySeasonalTreeToDom(); applyFestiveGearToDom(); renderSeasonalGarageBanner();
+    if (_hooks.getMusicTheme?.() === 'newyear') {
+      _hooks.setMusicTheme?.('default', { autoplay: false, enableIfMuted: false });
+      _hooks.onMusicThemeChanged?.();
+    }
+    return false;
+  }
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
   let activatedNow = false;
@@ -1620,8 +1709,8 @@ export function applySeasonalTreeToDom(state = null) {
   if (typeof document === 'undefined') return;
   const st = state || readSeasonalState();
   const ev = getActiveTreeEvent(st);
-  const showTree = ev.stage === 'active' && ev.keepInGarage !== false;
-  if (ev.stage === 'active') preloadGarageTreeArt();
+  const showTree = !isWinterHiddenInFebruaryPreview() && ev.stage === 'active' && ev.keepInGarage !== false;
+  if (showTree) preloadGarageTreeArt();
   document.documentElement?.setAttribute('data-raid-tree', showTree ? 'active' : 'off');
   const overlay = el('garage-tree-overlay');
   if (overlay) {
@@ -1633,6 +1722,7 @@ export function applySeasonalTreeToDom(state = null) {
 export function renderSeasonalGarageBanner() {
   const host = el('garage-seasonal-banner');
   if (!host) return;
+  if (isWinterHiddenInFebruaryPreview()) { host.hidden = true; host.replaceChildren(); return; }
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
   const dict = sDict();
@@ -1744,6 +1834,7 @@ function showSeasonalModalContent(titleText, bodyBuilder, { showTabs = false } =
   if (!modal || !body) return;
   if (title) title.textContent = titleText;
   if (tabs) tabs.hidden = !showTabs;
+  body.classList.remove('seasonal-archive');
   body.innerHTML = '';
   bodyBuilder(body);
   modal.hidden = false;
@@ -1809,6 +1900,156 @@ export function openSeasonalSurpriseModal() {
   }, { showTabs: false });
 }
 
+// Archive presentation is deliberately separate from the live tree and Advent.
+// It is reachable only in the sandbox until the January boundary is agreed.
+export function canShowTreeArchive() {
+  if (!isWinterHiddenInFebruaryPreview()) return false;
+  const state = readSeasonalState(), ev = getActiveTreeEvent(state);
+  const trails = readCosmeticsState().unlocked;
+  return ev.stage !== 'none' || !!ev.firstArtifact || ev.items.length > 0
+    || ev.pilotHats.length > 0 || ev.mechGarlands.length > 0 || !!ev.treeSouvenir
+    || TREE_TRAIL_IDS.some(id => trails.includes(id))
+    || state.fortunes.unopened > 0 || state.fortunes.openedIds.length > 0;
+}
+
+export function openSeasonalArchiveModal() {
+  if (!canShowTreeArchive()) return false;
+  _seasonalTab = 'archive';
+  renderSeasonalTreeModal();
+  return true;
+}
+
+function renderSeasonalArchive(st, ev, dict) {
+  const en = isEn();
+  const unlocked = new Set(readCosmeticsState().unlocked);
+  const owned = TREE_TRAIL_IDS.filter(id => unlocked.has(id));
+  const chosen = getTreeSouvenir();
+  const title = en ? 'New Year archive' : 'Новогодний архив';
+  const addHeading = (body, text) => {
+    const h = document.createElement('h4'); h.textContent = text; body.appendChild(h);
+  };
+  showSeasonalModalContent(title, body => {
+    body.classList.add('seasonal-archive');
+    const intro = document.createElement('p');
+    intro.className = 'seasonal-tab-intro';
+    intro.textContent = en
+      ? 'Your winter finds are kept here. The tree and decorations are no longer displayed in the hangar.'
+      : 'Зимние находки хранятся здесь. Ёлка и украшения больше не появляются в ангаре.';
+    body.appendChild(intro);
+
+    const choice = document.createElement('section');
+    choice.className = 'tree-archive-choice';
+    addHeading(choice, en ? 'One trail to keep' : 'Один след на память');
+    const note = document.createElement('p');
+    if (chosen) {
+      note.textContent = (en ? 'Souvenir: ' : 'Сувенир: ') + trailLabel(chosen.id);
+      note.dataset.souvenirId = chosen.id;
+      choice.appendChild(note);
+      if (owned.includes(chosen.id)) {
+        const wear = document.createElement('button');
+        wear.type = 'button'; wear.className = 'btn secondary'; wear.id = 'tree-souvenir-wear';
+        wear.textContent = en ? 'Equip this trail' : 'Надеть этот след';
+        wear.addEventListener('click', () => { if (equipCosmetic('trail', chosen.id)) renderSeasonalTreeModal(); });
+        choice.appendChild(wear);
+      } else {
+        const missing = document.createElement('p');
+        missing.textContent = en ? 'Sync your profile to restore this earned trail.' : 'Синхронизируй профиль, чтобы восстановить этот полученный след.';
+        choice.appendChild(missing);
+      }
+    } else {
+      note.textContent = en
+        ? 'Choose one earned trail. In this preview the confirmed choice is final; the others stay in the archive.'
+        : 'Выбери один полученный след. В этой пробе подтверждённый выбор нельзя изменить; остальные останутся в архиве.';
+      choice.appendChild(note);
+      if (owned.length) {
+        const select = document.createElement('select');
+        select.id = 'tree-souvenir-select';
+        select.setAttribute('aria-label', en ? 'Choose a trail' : 'Выбрать след');
+        const placeholder = document.createElement('option'); placeholder.value = '';
+        placeholder.textContent = en ? 'Choose a trail…' : 'Выбери след…';
+        select.appendChild(placeholder);
+        for (const id of owned) {
+          const option = document.createElement('option'); option.value = id; option.textContent = trailLabel(id); select.appendChild(option);
+        }
+        const confirm = document.createElement('button');
+        confirm.type = 'button'; confirm.className = 'btn'; confirm.id = 'tree-souvenir-confirm';
+        confirm.textContent = en ? 'Keep as souvenir' : 'Оставить сувениром'; confirm.disabled = true;
+        const status = document.createElement('p'); status.setAttribute('role', 'status');
+        select.addEventListener('change', () => { confirm.disabled = !select.value; status.textContent = ''; });
+        confirm.addEventListener('click', () => {
+          if (chooseTreeSouvenir(select.value)) renderSeasonalTreeModal();
+          else status.textContent = en ? 'Could not save the choice. Check your profile and try again.' : 'Не удалось сохранить выбор. Проверь профиль и попробуй ещё раз.';
+        });
+        choice.append(select, confirm, status);
+      } else {
+        const empty = document.createElement('p'); empty.textContent = en ? 'No earned trails yet.' : 'Полученных следов пока нет.';
+        choice.appendChild(empty);
+      }
+    }
+    body.appendChild(choice);
+
+    const trails = document.createElement('section');
+    trails.className = 'tree-archive-section';
+    addHeading(trails, (en ? 'Trails' : 'Следы') + ` · ${owned.length}/6`);
+    const trailList = document.createElement('div'); trailList.className = 'tree-archive-tags';
+    for (const id of owned) {
+      const tag = document.createElement('span'); tag.dataset.archiveTrail = id;
+      tag.textContent = trailLabel(id) + (chosen?.id === id ? (en ? ' · souvenir' : ' · сувенир') : '');
+      trailList.appendChild(tag);
+    }
+    if (!owned.length) trailList.textContent = en ? 'Nothing collected yet.' : 'Пока ничего не получено.';
+    trails.appendChild(trailList); body.appendChild(trails);
+
+    const ornaments = document.createElement('section'); ornaments.className = 'tree-archive-section';
+    addHeading(ornaments, (en ? 'Ornaments' : 'Игрушки') + ` · ${ev.items.length}/20`);
+    const grid = document.createElement('div'); grid.className = 'tree-archive-ornaments';
+    for (const id of ev.items) {
+      const item = document.createElement('div'); item.className = 'tree-archive-ornament'; item.dataset.archiveOrnament = id;
+      item.innerHTML = `<img src="${esc(ornamentArtUrl(id))}" alt="" loading="lazy"><span>${esc(dict.ornaments[id] || id)}</span>`;
+      grid.appendChild(item);
+    }
+    if (!ev.items.length) grid.textContent = en ? 'Nothing collected yet.' : 'Пока ничего не получено.';
+    ornaments.appendChild(grid);
+    if (ev.firstArtifact && !ev.items.includes(ev.firstArtifact)) {
+      const found = document.createElement('p');
+      found.textContent = (en ? 'First find: ' : 'Первая находка: ') + (dict.ornaments[ev.firstArtifact] || ev.firstArtifact);
+      ornaments.appendChild(found);
+    }
+    body.appendChild(ornaments);
+
+    const gear = document.createElement('section'); gear.className = 'tree-archive-section';
+    addHeading(gear, en ? 'Pilot hats and mech garlands' : 'Шапочки пилотов и гирлянды мехов');
+    const gearList = document.createElement('div'); gearList.className = 'tree-archive-tags';
+    for (const [kind, ids] of [['hat', ev.pilotHats], ['garland', ev.mechGarlands]]) {
+      for (const id of ids) {
+        const tag = document.createElement('span'); tag.dataset.archiveGear = `${kind}:${id}`;
+        tag.textContent = kind === 'hat'
+          ? `🎅 ${getFestivePilotName(id, en)}`
+          : `✨ ${CLASS_BY_ID[id]?.name || id}`;
+        gearList.appendChild(tag);
+      }
+    }
+    if (!gearList.childNodes.length) gearList.textContent = en ? 'Nothing collected yet.' : 'Пока ничего не получено.';
+    gear.appendChild(gearList); body.appendChild(gear);
+
+    const lit = getGarlandZoneStatus(ev).zones.filter(z => z.lit);
+    if (ev.starLit || lit.length) {
+      const extras = document.createElement('section'); extras.className = 'tree-archive-section';
+      addHeading(extras, en ? 'Tree memories' : 'Праздничные огни');
+      const tags = document.createElement('div'); tags.className = 'tree-archive-tags';
+      if (ev.starLit) { const star = document.createElement('span'); star.textContent = en ? '⭐ Magitech star' : '⭐ Магитех-звезда'; tags.appendChild(star); }
+      for (const zone of lit) { const tag = document.createElement('span'); tag.textContent = `${zone.zone.icon} ${dict.garlandTitles[zone.id] || zone.id}`; tags.appendChild(tag); }
+      extras.appendChild(tags); body.appendChild(extras);
+    }
+    if (st.fortunes.unopened || st.fortunes.openedIds.length) {
+      const fortunes = document.createElement('button'); fortunes.type = 'button'; fortunes.className = 'btn secondary';
+      fortunes.id = 'tree-archive-fortunes'; fortunes.textContent = en ? '🥠 Fortune cookies' : '🥠 Печеньки с предсказаниями';
+      fortunes.addEventListener('click', () => { _seasonalTab = 'archive_fortunes'; renderSeasonalTreeModal(); });
+      body.appendChild(fortunes);
+    }
+  });
+}
+
 export function openSeasonalTreeModal(tab = 'tree') {
   const fortunesOpen = areFortunesAvailable();
   const allowed = fortunesOpen ? ['tree', 'quests', 'fortunes'] : ['tree', 'quests'];
@@ -1824,6 +2065,20 @@ export function renderSeasonalTreeModal() {
   if (!fortunesOpen && _seasonalTab === 'fortunes') _seasonalTab = 'tree';
 
   const tabsEl = el('seasonal-tabs');
+  if (isWinterHiddenInFebruaryPreview()) {
+    if (_seasonalTab === 'archive_fortunes') {
+      showSeasonalModalContent(isEn() ? 'Fortune cookies' : 'Печеньки с предсказаниями', body => {
+        const back = document.createElement('button');
+        back.type = 'button'; back.className = 'btn secondary';
+        back.textContent = isEn() ? '← Back to archive' : '← В архив';
+        back.addEventListener('click', () => openSeasonalArchiveModal());
+        body.appendChild(back);
+        renderFortunesTab(body, st, dict);
+      });
+    } else renderSeasonalArchive(st, ev, dict);
+    return;
+  }
+  if (_seasonalTab === 'archive' || _seasonalTab === 'archive_fortunes') _seasonalTab = 'tree';
   if (tabsEl) {
     const hasQuestDot = hasClaimableSeasonalReward(st);
     const cookieN = st.fortunes.unopened || 0;

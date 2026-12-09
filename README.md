@@ -602,6 +602,7 @@ python -m unittest discover -s tests -v
 - [Команды и обращения](COMMANDS.md)
 - [Правила работы с репозиторием](AGENTS.md)
 - [Текущий контекст и история последних релизов](SESSION_NOTES.md)
+- [Февральский макет: расположение и передача в новую сессию](SESSION_NOTES.md) — незавершённая работа в [отдельной ветке GitHub](https://github.com/boozygrimm/Expertbot/tree/arena/a730cd75-expertbot), не выпуск.
 - [Дорожная карта RAID: Магия стали](RAID_PLAN.md)
 - [Android APK для RAID: сборка и выпуск](android/README.md)
 - [Студия кружков и голосовых: архитектура и эксплуатация](video_prototype/README.md)

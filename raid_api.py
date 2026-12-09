@@ -530,7 +530,8 @@ async def verify_app_session_token(
     now = _utc_now(now_dt)
     token_hash = _sha256_hex(raw_token)
     doc = await sessions_coll.find_one({'_id': token_hash})
-    if not doc:
+    if not doc or doc.get('_raid_linked_to'):
+        # A short-lived link receipt permits an idempotent retry, not login.
         return None
     exp = _as_utc(doc.get('expires_at'))
     if exp is None or exp <= now:
@@ -615,6 +616,137 @@ async def create_guest_session(
     }
 
 
+class ProfileWriteConflict(Exception):
+    """A busy or removed profile must be retried rather than overwritten."""
+
+
+class ValentineProgressConflict(Exception):
+    """An incompatible collection cannot be acknowledged as saved."""
+
+
+class GuestRecordConflict(Exception):
+    """A guest record lacks a key needed for a lossless transfer."""
+
+
+def _profile_revision_filter(doc: dict[str, Any]) -> dict[str, Any]:
+    return {'_id': doc['_id'], '_raid_revision': doc['_raid_revision']} if '_raid_revision' in doc else {
+        '_id': doc['_id'], '_raid_revision': {'$exists': False},
+    }
+
+
+async def _merge_and_store_profile(
+    profiles: Any, user: dict[str, Any], incoming: dict[str, Any],
+    *, adjust: Callable[[dict[str, Any] | None, dict[str, Any]], None] | None = None,
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """Retry a profile union against the latest atomic revision.
+
+    An unconditional read/replace lets two devices both succeed while the
+    second erases the first one's earned IDs. A random internal revision also
+    protects the write against callsign edits that happen in the same millisecond.
+    """
+    collided = False
+    first_epoch: str | None = None
+    observed_epoch = False
+    for _ in range(16):
+        existing = await profiles.find_one({'_id': user['tg_id']})
+        if existing and existing.get('_raid_closed'):
+            # Even a request authorized before the guest was linked must not
+            # recreate or update that closed profile.
+            raise ProfileWriteConflict()
+        epoch = existing.get('_raid_reset_epoch') if existing else None
+        if '_raid_observed_reset_epoch' in user and epoch != user['_raid_observed_reset_epoch']:
+            # Authentication already observed an older generation. Do not
+            # accept a delayed request that first reads the profile only now.
+            raise ProfileWriteConflict()
+        if observed_epoch and epoch != first_epoch:
+            # The profile was explicitly reset while this request was running,
+            # even if a fresh sync has already populated the new generation.
+            raise ProfileWriteConflict()
+        if not observed_epoch:
+            first_epoch, observed_epoch = epoch, True
+        if existing is None and collided:
+            # A concurrent reset/deletion is not permission to resurrect the
+            # old request's stale profile. The client retains a dirty snapshot.
+            raise ProfileWriteConflict()
+        merged = merge_raid_profile(existing, incoming, user)
+        if not _guest_valentine_survives_transfer(incoming, existing, merged):
+            raise ValentineProgressConflict()
+        if adjust is not None:
+            adjust(existing, merged)
+        merged['_raid_revision'] = secrets.token_hex(16)
+        if epoch is not None:
+            merged['_raid_reset_epoch'] = epoch
+        if existing is None:
+            try:
+                await profiles.insert_one(merged)
+                return None, merged
+            except DuplicateKeyError:
+                collided = True
+                continue
+        result = await profiles.replace_one(_profile_revision_filter(existing), merged, upsert=False)
+        if result.matched_count == 1:
+            return existing, merged
+        collided = True
+    raise ProfileWriteConflict()
+
+
+def _guest_valentine_survives_transfer(guest: dict[str, Any], existing: dict[str, Any] | None, merged: dict[str, Any]) -> bool:
+    """Do not delete the sole copy of a future, invalid or oversized union."""
+    incoming = guest.get('valentine')
+    if incoming is None:
+        return True
+    known = sanitize_valentine(incoming)
+    if known is None or (existing and existing.get('valentine') is not None and sanitize_valentine(existing['valentine']) is None):
+        return False
+    out = sanitize_valentine(merged.get('valentine'))
+    if out is None:
+        return False
+    if any(out.get(key) != value for key, value in known.items() if key not in ('version', 'years')):
+        return False
+    for year, bucket in known['years'].items():
+        saved = out['years'].get(year)
+        if not saved or any(not set(bucket[field]).issubset(saved[field]) for field in ('collected', 'cards', 'shownCards')):
+            return False
+        if VALENTINE_STAGES.index(saved['stage']) < VALENTINE_STAGES.index(bucket['stage']):
+            return False
+        if 'combatStats' in bucket:
+            source_stats, saved_stats = bucket['combatStats'], saved.get('combatStats')
+            if not isinstance(saved_stats, dict):
+                return False
+            if any(field in source_stats and (field not in saved_stats or saved_stats[field] < source_stats[field])
+                   for field in VALENTINE_COMBAT_COUNTER_FIELDS):
+                return False
+            if 'regionsVisited' in source_stats and (
+                'regionsVisited' not in saved_stats
+                or not set(source_stats['regionsVisited']).issubset(saved_stats['regionsVisited'])
+            ):
+                return False
+            # Unknown nested data must survive too; JSON comparison keeps bools
+            # distinct from numbers, unlike Python's ordinary equality.
+            if any(key not in saved_stats or json.dumps(saved_stats[key], sort_keys=True, ensure_ascii=False)
+                   != json.dumps(value, sort_keys=True, ensure_ascii=False)
+                   for key, value in source_stats.items() if key not in VALENTINE_COMBAT_FIELDS):
+                return False
+        if any(saved.get(key) != value for key, value in bucket.items()
+               if key not in ('stage', 'collected', 'cards', 'shownCards', 'combatStats')):
+            return False
+    return True
+
+
+async def _merge_guest_profile_into_target(
+    profiles: Any, guest_prof: dict[str, Any], target_user: dict[str, Any],
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    guest_name = _clean_text(guest_prof.get('display_name'), 48) if guest_prof.get('custom_name') else ''
+
+    def adjust(existing: dict[str, Any] | None, merged: dict[str, Any]) -> None:
+        target_has_custom = bool(existing and existing.get('custom_name') and _clean_text(existing.get('display_name'), 48))
+        if not target_has_custom and guest_name:
+            merged['display_name'] = guest_name
+            merged['custom_name'] = True
+
+    return await _merge_and_store_profile(profiles, target_user, guest_prof, adjust=adjust)
+
+
 async def update_user_callsign(
     db_inst: Any,
     user: dict[str, Any],
@@ -626,24 +758,35 @@ async def update_user_callsign(
     uid = user['tg_id']
     ts = now_ms if now_ms is not None else int(time.time() * 1000)
 
+    if getattr(db_inst, 'raid_profiles', None) is not None:
+        profiles = db_inst.raid_profiles
+        changes = {'display_name': new_name, 'custom_name': True, 'updated_at': ts, '_raid_revision': secrets.token_hex(16)}
+        # An atomic $set bumps the same revision used by profile unions, so an
+        # in-flight sync cannot overwrite a newer name with a stale snapshot.
+        writable = {'_id': uid, '_raid_closed': {'$ne': True}}
+        if '_raid_observed_reset_epoch' in user:
+            # Mongo's equality-to-null also matches an old absent epoch.
+            writable['_raid_reset_epoch'] = user['_raid_observed_reset_epoch']
+        update = {'$set': changes, '$unset': {'_raid_reset': ''}}
+        result = await profiles.update_one(writable, update)
+        if not result.matched_count:
+            seeded = merge_raid_profile(None, {}, {**user, 'display_name': new_name}, now_ms=ts)
+            seeded.update(changes)
+            try:
+                await profiles.insert_one(seeded)
+            except DuplicateKeyError:
+                result = await profiles.update_one(writable, update)
+                if not result.matched_count:
+                    raise ProfileWriteConflict()
+
+    # Only update secondary copies after the profile's generation accepted the
+    # name; otherwise an old request could leak its callsign past a reset.
     sessions_coll = getattr(db_inst, 'raid_app_sessions', None)
     if sessions_coll is not None:
         try:
             await sessions_coll.update_many({'tg_id': uid}, {'$set': {'display_name': new_name}})
         except Exception:
             logger.warning('Не удалось обновить позывной в raid_app_sessions для %s', uid)
-
-    if getattr(db_inst, 'raid_profiles', None) is not None:
-        existing = await db_inst.raid_profiles.find_one({'_id': uid})
-        if existing:
-            await db_inst.raid_profiles.update_one(
-                {'_id': uid},
-                {'$set': {'display_name': new_name, 'custom_name': True, 'updated_at': ts}},
-            )
-        else:
-            seeded = merge_raid_profile(None, {}, {**user, 'display_name': new_name}, now_ms=ts)
-            seeded['custom_name'] = True
-            await db_inst.raid_profiles.replace_one({'_id': uid}, seeded, upsert=True)
 
     if getattr(db_inst, 'raid_runs', None) is not None:
         try:
@@ -673,7 +816,16 @@ async def reset_user_profile(db_inst: Any, user: dict[str, Any]) -> dict[str, An
     uid = user['tg_id']
     is_guest = uid < 0
     if getattr(db_inst, 'raid_profiles', None) is not None:
-        await db_inst.raid_profiles.delete_one({'_id': uid})
+        # Retain only a non-public generation marker, not player data. It
+        # prevents already-authorized writes from resurrecting a reset profile.
+        marker = {'_id': uid, '_raid_revision': secrets.token_hex(16),
+                  '_raid_reset_epoch': secrets.token_hex(16), '_raid_reset': True}
+        if is_guest:
+            marker['_raid_closed'] = True
+        try:
+            await db_inst.raid_profiles.replace_one({'_id': uid}, marker, upsert=True)
+        except DuplicateKeyError:
+            await db_inst.raid_profiles.replace_one({'_id': uid}, marker, upsert=False)
     if getattr(db_inst, 'raid_runs', None) is not None:
         await db_inst.raid_runs.delete_many({'tg_id': uid})
     for daily_coll in _all_daily_collections(db_inst):
@@ -687,6 +839,120 @@ async def reset_user_profile(db_inst: Any, user: dict[str, Any]) -> dict[str, An
     return {'deleted': True, 'was_guest': is_guest}
 
 
+async def _mark_guest_sessions_linked(db_inst: Any, guest_id: int, target_id: int) -> None:
+    sessions = getattr(db_inst, 'raid_app_sessions', None)
+    if sessions is None:
+        return
+    # Unlike a live session, this minimal, time-limited receipt cannot be used
+    # to authenticate; it only recognizes retries from the same target after a
+    # successful transfer whose HTTP response was lost.
+    await sessions.update_many({'tg_id': guest_id}, {
+        '$set': {'_raid_linked_to': target_id, 'expires_at': _utc_now() + timedelta(days=30)},
+        '$unset': {'display_name': '', 'username': '', 'device_label': '', 'last_used_at': ''},
+    })
+
+
+async def _move_guest_related_records(
+    db_inst: Any, guest_id: int, target_user: dict[str, Any], effective_name: str,
+) -> tuple[int, int]:
+    """Copy validated guest records one by one; a retry resumes safely."""
+    target_id = target_user['tg_id']
+    merged_runs = 0
+    if getattr(db_inst, 'raid_runs', None) is not None:
+        runs = db_inst.raid_runs
+        # Copy and remove each verified record, not the first 500 followed by a
+        # blanket delete. A transient insert failure leaves the source intact.
+        async for row in runs.find({'tg_id': guest_id}):
+            hid = row.get('history_id')
+            if not isinstance(hid, str) or not hid:
+                raise GuestRecordConflict()
+            key = {'tg_id': target_id, 'history_id': hid}
+            if not await runs.find_one(key, {'_id': 1}):
+                cloned = {k: v for k, v in row.items() if k != '_id'}
+                cloned.update(tg_id=target_id, display_name=effective_name, username=target_user['username'])
+                try:
+                    await runs.insert_one(cloned)
+                    merged_runs += 1
+                except DuplicateKeyError:
+                    if not await runs.find_one(key, {'_id': 1}):
+                        raise
+            await runs.delete_one({'_id': row['_id'], 'tg_id': guest_id})
+
+    merged_daily = 0
+    for daily_coll in _all_daily_collections(db_inst):
+        # Daily results accumulate across years and multiple v3 challenges.
+        async for row in daily_coll.find({'tg_id': guest_id}):
+            ddate = row.get('daily_date')
+            if not isinstance(ddate, str) or not ddate:
+                raise GuestRecordConflict()
+            key = {'daily_date': ddate, 'tg_id': target_id}
+            if 'daily_challenge' in row:
+                key['daily_challenge'] = row['daily_challenge']
+            cloned = {k: v for k, v in row.items() if k != '_id'}
+            cloned.update(tg_id=target_id, display_name=effective_name, username=target_user['username'])
+            for _ in range(16):
+                existing = await daily_coll.find_one(key)
+                if existing and int(row.get('score', 0)) <= int(existing.get('score', 0)):
+                    break
+                if existing:
+                    # A simultaneous better score cannot be replaced by an
+                    # older, weaker snapshot from this guest.
+                    observed_score = existing['score'] if 'score' in existing else {'$exists': False}
+                    result = await daily_coll.replace_one({'_id': existing['_id'], 'score': observed_score}, cloned)
+                    if result.matched_count:
+                        merged_daily += 1
+                        break
+                else:
+                    try:
+                        await daily_coll.insert_one(cloned)
+                        merged_daily += 1
+                        break
+                    except DuplicateKeyError:
+                        continue
+            else:
+                raise ProfileWriteConflict()
+            # A source score that changed after we read it remains recoverable.
+            observed_source_score = row['score'] if 'score' in row else {'$exists': False}
+            await daily_coll.delete_one({'_id': row['_id'], 'tg_id': guest_id, 'score': observed_source_score})
+
+    ch_coll = _challenges_collection(db_inst)
+    if ch_coll is not None:
+        async for row in ch_coll.find({'challenger_tg_id': guest_id}):
+            if not isinstance(row.get('target_tg_id'), int) or not isinstance(row.get('target_history_id'), str) or not row['target_history_id']:
+                raise GuestRecordConflict()
+            if row.get('target_tg_id') != target_id:
+                key = {'challenger_tg_id': target_id, 'target_tg_id': row.get('target_tg_id'),
+                       'target_history_id': row.get('target_history_id')}
+                if not await ch_coll.find_one(key, {'_id': 1}):
+                    cloned = {k: v for k, v in row.items() if k != '_id'}
+                    cloned.update(challenger_tg_id=target_id, challenger_name=effective_name)
+                    try:
+                        await ch_coll.insert_one(cloned)
+                    except DuplicateKeyError:
+                        if not await ch_coll.find_one(key, {'_id': 1}):
+                            raise
+            # A guest-vs-target result becomes a self-challenge after linking.
+            await ch_coll.delete_one({'_id': row['_id'], 'challenger_tg_id': guest_id})
+
+        async for row in ch_coll.find({'target_tg_id': guest_id}):
+            if not isinstance(row.get('challenger_tg_id'), int) or not isinstance(row.get('target_history_id'), str) or not row['target_history_id']:
+                raise GuestRecordConflict()
+            if row.get('challenger_tg_id') != target_id:
+                key = {'challenger_tg_id': row.get('challenger_tg_id'), 'target_tg_id': target_id,
+                       'target_history_id': row.get('target_history_id')}
+                if not await ch_coll.find_one(key, {'_id': 1}):
+                    cloned = {k: v for k, v in row.items() if k != '_id'}
+                    cloned.update(target_tg_id=target_id, target_name=effective_name)
+                    try:
+                        await ch_coll.insert_one(cloned)
+                    except DuplicateKeyError:
+                        if not await ch_coll.find_one(key, {'_id': 1}):
+                            raise
+            await ch_coll.delete_one({'_id': row['_id'], 'target_tg_id': guest_id})
+
+    return merged_runs, merged_daily
+
+
 async def merge_guest_into_user(
     db_inst: Any,
     target_user: dict[str, Any],
@@ -696,139 +962,81 @@ async def merge_guest_into_user(
     target_id = target_user['tg_id']
     if target_id <= 0:
         return {'ok': False, 'error': 'target_not_telegram'}
+    sessions = getattr(db_inst, 'raid_app_sessions', None)
+    if sessions is not None and isinstance(guest_token, str) and APK_TOKEN_RE.match(guest_token):
+        receipt = await sessions.find_one({'_id': _sha256_hex(guest_token)})
+        receipt_expiry = _as_utc(receipt.get('expires_at')) if receipt else None
+        if receipt and receipt.get('_raid_linked_to') == target_id and receipt_expiry and receipt_expiry > _utc_now():
+            return {'ok': True, 'already_linked': True, 'merged_runs': 0, 'merged_daily': 0}
     guest = await verify_app_session_token(db_inst, guest_token)
     if not guest or guest['tg_id'] >= 0:
         return {'ok': False, 'error': 'invalid_guest_token'}
     guest_id = guest['tg_id']
     effective_name = target_user['display_name']
-    effective_user = dict(target_user)
 
     profiles_coll = getattr(db_inst, 'raid_profiles', None)
     if profiles_coll is not None:
         guest_prof = await profiles_coll.find_one({'_id': guest_id})
-        target_prof = await profiles_coll.find_one({'_id': target_id})
-        target_has_custom = bool(isinstance(target_prof, dict) and target_prof.get('custom_name') and _clean_text(target_prof.get('display_name'), 48))
-        guest_custom_name = (
-            _clean_text(guest_prof.get('display_name'), 48)
-            if isinstance(guest_prof, dict) and guest_prof.get('custom_name')
-            else ''
-        )
-        if target_has_custom:
-            effective_name = _clean_text(target_prof.get('display_name'), 48)
-            effective_user['display_name'] = effective_name
-        elif guest_custom_name:
-            effective_name = guest_custom_name
-            effective_user['display_name'] = effective_name
-            if getattr(db_inst, 'raid_app_sessions', None) is not None:
+        if isinstance(guest_prof, dict) and guest_prof.get('_raid_closed') and guest_prof.get('_raid_merged_to') != target_id:
+            return {'ok': False, 'error': 'invalid_guest_token'}
+        if isinstance(guest_prof, dict) and not guest_prof.get('_raid_closed'):
+            guest_custom_name = _clean_text(guest_prof.get('display_name'), 48) if guest_prof.get('custom_name') else ''
+            try:
+                target_prof, merged_prof = await _merge_guest_profile_into_target(profiles_coll, guest_prof, target_user)
+            except ValentineProgressConflict:
+                return {'ok': False, 'error': 'guest_valentine_conflict'}
+            except ProfileWriteConflict:
+                return {'ok': False, 'error': 'profile_busy'}
+            effective_name = _clean_text(merged_prof.get('display_name'), 48) or effective_name
+            target_has_custom = bool(target_prof and target_prof.get('custom_name') and _clean_text(target_prof.get('display_name'), 48))
+            if not target_has_custom and guest_custom_name and getattr(db_inst, 'raid_app_sessions', None) is not None:
                 await db_inst.raid_app_sessions.update_many(
-                    {'tg_id': target_id},
-                    {'$set': {'display_name': effective_name}},
+                    {'tg_id': target_id}, {'$set': {'display_name': effective_name}},
                 )
-        if isinstance(guest_prof, dict):
-            base_prev = dict(target_prof) if isinstance(target_prof, dict) else {}
-            if not target_has_custom and guest_custom_name:
-                base_prev['display_name'] = guest_custom_name
-                base_prev['custom_name'] = True
-            merged_prof = merge_raid_profile(base_prev or None, guest_prof, effective_user)
-            if not target_has_custom and guest_custom_name:
-                merged_prof['display_name'] = guest_custom_name
-                merged_prof['custom_name'] = True
-            await profiles_coll.replace_one({'_id': target_id}, merged_prof, upsert=True)
+        else:
+            target_prof = await profiles_coll.find_one({'_id': target_id})
+            if isinstance(target_prof, dict) and target_prof.get('custom_name'):
+                effective_name = _clean_text(target_prof.get('display_name'), 48) or effective_name
 
-    merged_runs = 0
-    if getattr(db_inst, 'raid_runs', None) is not None:
-        guest_runs = await db_inst.raid_runs.find({'tg_id': guest_id}).to_list(length=500)
-        for row in guest_runs:
-            hid = row.get('history_id')
-            if not hid:
-                continue
-            exists = await db_inst.raid_runs.find_one({'tg_id': target_id, 'history_id': hid}, {'_id': 1})
-            if not exists:
-                cloned = {k: v for k, v in row.items() if k != '_id'}
-                cloned['tg_id'] = target_id
-                cloned['display_name'] = effective_name
-                cloned['username'] = target_user['username']
-                try:
-                    await db_inst.raid_runs.insert_one(cloned)
-                    merged_runs += 1
-                except Exception:
-                    pass
-        await db_inst.raid_runs.delete_many({'tg_id': guest_id})
-
-    merged_daily = 0
-    for daily_coll in _all_daily_collections(db_inst):
-        # Daily results accumulate for years, including multiple challenges on
-        # one v3 date. A fixed 200-row read followed by delete_many would erase
-        # everything after the first page during account linking.
-        async for row in daily_coll.find({'tg_id': guest_id}):
-            ddate = row.get('daily_date')
-            if not ddate:
-                continue
-            key = {'daily_date': ddate, 'tg_id': target_id}
-            # v3 may have more than one challenge on the same date. Never
-            # merge an ordinary score into the target's starred board.
-            if 'daily_challenge' in row:
-                key['daily_challenge'] = row['daily_challenge']
-            existing = await daily_coll.find_one(key)
-            if not existing or int(row.get('score', 0)) > int(existing.get('score', 0)):
-                cloned = {k: v for k, v in row.items() if k != '_id'}
-                cloned['tg_id'] = target_id
-                cloned['display_name'] = effective_name
-                cloned['username'] = target_user['username']
-                if existing:
-                    await daily_coll.replace_one({'_id': existing['_id']}, cloned)
-                else:
-                    try:
-                        await daily_coll.insert_one(cloned)
-                    except Exception:
-                        pass
-                merged_daily += 1
-        await daily_coll.delete_many({'tg_id': guest_id})
-
-    ch_coll = _challenges_collection(db_inst)
-    if ch_coll is not None:
-        guest_ch = await ch_coll.find({'challenger_tg_id': guest_id}).to_list(length=200)
-        for row in guest_ch:
-            if row.get('target_tg_id') == target_id:
-                continue
-            exists = await ch_coll.find_one({
-                'challenger_tg_id': target_id,
-                'target_tg_id': row.get('target_tg_id'),
-                'target_history_id': row.get('target_history_id'),
-            }, {'_id': 1})
-            if not exists:
-                cloned = {k: v for k, v in row.items() if k != '_id'}
-                cloned['challenger_tg_id'] = target_id
-                cloned['challenger_name'] = effective_name
-                try:
-                    await ch_coll.insert_one(cloned)
-                except Exception:
-                    pass
-        await ch_coll.delete_many({'challenger_tg_id': guest_id})
-
-        guest_targets = await ch_coll.find({'target_tg_id': guest_id}).to_list(length=200)
-        for row in guest_targets:
-            if row.get('challenger_tg_id') == target_id:
-                continue
-            exists = await ch_coll.find_one({
-                'challenger_tg_id': row.get('challenger_tg_id'),
-                'target_tg_id': target_id,
-                'target_history_id': row.get('target_history_id'),
-            }, {'_id': 1})
-            if not exists:
-                cloned = {k: v for k, v in row.items() if k != '_id'}
-                cloned['target_tg_id'] = target_id
-                cloned['target_name'] = effective_name
-                try:
-                    await ch_coll.insert_one(cloned)
-                except Exception:
-                    pass
-        await ch_coll.delete_many({'target_tg_id': guest_id})
+    merged_runs, merged_daily = await _move_guest_related_records(db_inst, guest_id, target_user, effective_name)
 
     if profiles_coll is not None:
-        await profiles_coll.delete_one({'_id': guest_id})
-    if getattr(db_inst, 'raid_app_sessions', None) is not None:
-        await db_inst.raid_app_sessions.delete_many({'tg_id': guest_id})
+        # Atomically close the precise revision already copied to the target.
+        # Keep an empty sentinel: deleting the document would let a previously
+        # authorized sync that observed an absent profile insert it again.
+        for _ in range(16):
+            latest_guest = await profiles_coll.find_one({'_id': guest_id})
+            if latest_guest and latest_guest.get('_raid_closed'):
+                if latest_guest.get('_raid_merged_to') != target_id:
+                    return {'ok': False, 'error': 'invalid_guest_token'}
+                break
+            if latest_guest is not None:
+                try:
+                    await _merge_guest_profile_into_target(profiles_coll, latest_guest, target_user)
+                except ValentineProgressConflict:
+                    return {'ok': False, 'error': 'guest_valentine_conflict'}
+                except ProfileWriteConflict:
+                    return {'ok': False, 'error': 'profile_busy'}
+            marker = {'_id': guest_id, '_raid_closed': True, '_raid_merged_to': target_id,
+                      '_raid_revision': secrets.token_hex(16)}
+            if latest_guest is None:
+                try:
+                    await profiles_coll.insert_one(marker)
+                    break
+                except DuplicateKeyError:
+                    continue
+            result = await profiles_coll.replace_one(_profile_revision_filter(latest_guest), marker, upsert=False)
+            if result.matched_count:
+                break
+        else:
+            return {'ok': False, 'error': 'profile_busy'}
+    # Closing blocks new guest requests. Sweep once more for records written
+    # while the first pass was in progress; if this fails, the same token can
+    # retry this target against the closed marker before we issue a receipt.
+    later_runs, later_daily = await _move_guest_related_records(db_inst, guest_id, target_user, effective_name)
+    merged_runs += later_runs
+    merged_daily += later_daily
+    await _mark_guest_sessions_linked(db_inst, guest_id, target_id)
 
     return {'ok': True, 'merged_runs': merged_runs, 'merged_daily': merged_daily}
 
@@ -1423,6 +1631,24 @@ SEASONAL_STAGE_RANK = {name: i for i, name in enumerate(SEASONAL_STAGES)}
 MAX_SEASONAL_EVENTS = 12
 MAX_SEASONAL_ITEMS = 64
 MAX_FORTUNE_IDS = 512
+TREE_TRAIL_IDS = frozenset({
+    'trail_frost_mist', 'trail_stardust', 'trail_ember_comet',
+    'trail_neon_blade', 'trail_sparkler', 'trail_firework',
+})
+
+
+def sanitize_tree_souvenir(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict) or not isinstance(raw.get('id'), str) or raw['id'] not in TREE_TRAIL_IDS:
+        return None
+    chosen_at = raw.get('chosenAt')
+    if isinstance(chosen_at, bool) or not isinstance(chosen_at, int) or not 0 < chosen_at <= 9_999_999_999_999:
+        return None
+    return {'id': raw['id'], 'chosenAt': chosen_at}
+
+
+def merge_tree_souvenirs(a: Any, b: Any) -> dict[str, Any] | None:
+    choices = [candidate for raw in (a, b) if (candidate := sanitize_tree_souvenir(raw))]
+    return min(choices, key=lambda choice: (choice['chosenAt'], choice['id'])) if choices else None
 
 
 def sanitize_seasonal(raw: Any) -> dict[str, Any]:
@@ -1498,6 +1724,9 @@ def sanitize_seasonal(raw: Any) -> dict[str, Any]:
             'mechGarlands': mech_garlands,
             'showFestiveGear': bool(ev_val.get('showFestiveGear', True)),
         }
+        souvenir = sanitize_tree_souvenir(ev_val.get('treeSouvenir'))
+        if souvenir:
+            events_out[ek]['treeSouvenir'] = souvenir
 
     raw_fort = raw.get('fortunes') if isinstance(raw.get('fortunes'), dict) else {}
     opened_ids: list[int] = []
@@ -1565,6 +1794,9 @@ def merge_seasonal(prev_raw: Any, inc_raw: Any, *, prefer_incoming_prefs: bool =
             'mechGarlands': list(dict.fromkeys(p.get('mechGarlands', []) + c.get('mechGarlands', []))),
             'showFestiveGear': c['showFestiveGear'] if prefer_incoming_prefs else p['showFestiveGear'],
         }
+        souvenir = merge_tree_souvenirs(p.get('treeSouvenir'), c.get('treeSouvenir'))
+        if souvenir:
+            merged_events[ek]['treeSouvenir'] = souvenir
 
     pf, cf = prev['fortunes'], inc['fortunes']
     merged_opened = list(dict.fromkeys(pf['openedIds'] + cf['openedIds']))[:MAX_FORTUNE_IDS]
@@ -1590,6 +1822,124 @@ def merge_seasonal(prev_raw: Any, inc_raw: Any, *, prefer_incoming_prefs: bool =
             'favorites': merged_favs,
         },
     }
+
+
+# February progress is a distinct versioned document, never a tree ornament or
+# Advent reward. The server does not need the artwork pack to union earned IDs.
+# Reject a malformed input wholesale instead of silently truncating a player's
+# collection; an older client that omits this field must not erase it.
+VALENTINE_STAGES = ('none', 'artifact_found', 'surprise_pending', 'active')
+VALENTINE_BOX = 'val_water_shell_box'
+MAX_VALENTINE_BYTES = 64 * 1024
+MAX_VALENTINE_YEARS = 64
+MAX_VALENTINE_IDS = 128
+VALENTINE_COMBAT_COUNTER_FIELDS = ('maxChain', 'chains5Plus', 'tilesCleared', 'specialsKilled')
+VALENTINE_COMBAT_FIELDS = frozenset((*VALENTINE_COMBAT_COUNTER_FIELDS, 'regionsVisited'))
+MAX_VALENTINE_COMBAT_REGIONS = 128
+MAX_VALENTINE_COMBAT_COUNT = 9_007_199_254_740_991  # JavaScript safe integer
+
+
+def _valid_valentine_combat_stats(raw: Any) -> bool:
+    if not isinstance(raw, dict):
+        return False
+    for field in VALENTINE_COMBAT_COUNTER_FIELDS:
+        if field in raw and (type(raw[field]) is not int or not 0 <= raw[field] <= MAX_VALENTINE_COMBAT_COUNT):
+            return False
+    if 'regionsVisited' in raw:
+        regions = raw['regionsVisited']
+        if not isinstance(regions, list) or len(regions) > MAX_VALENTINE_COMBAT_REGIONS or any(
+            not isinstance(region, str) or not re.fullmatch(r'[a-z0-9_]{1,40}', region) for region in regions
+        ):
+            return False
+    return True
+
+
+def _safe_valentine_json(raw: Any) -> bool:
+    def safe(value: Any, depth: int = 0) -> bool:
+        if depth > 8:
+            return False
+        if value is None or isinstance(value, (bool, int, float, str)):
+            return True
+        if isinstance(value, list):
+            return len(value) <= 256 and all(safe(item, depth + 1) for item in value)
+        if isinstance(value, dict):
+            return len(value) <= 256 and all(
+                isinstance(key, str) and 0 < len(key) <= 128
+                and '.' not in key and not key.startswith('$') and key not in ('__proto__', 'constructor', 'prototype')
+                and safe(item, depth + 1) for key, item in value.items()
+            )
+        return False
+    try:
+        return safe(raw) and len(json.dumps(raw, ensure_ascii=False, allow_nan=False).encode('utf-8')) <= MAX_VALENTINE_BYTES
+    except (ValueError, TypeError, OverflowError, RecursionError):
+        return False
+
+
+def sanitize_valentine(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict) or type(raw.get('version')) is not int or raw['version'] != 1 or not _safe_valentine_json(raw):
+        return None
+    years = raw.get('years')
+    if not isinstance(years, dict) or len(years) > MAX_VALENTINE_YEARS:
+        return None
+    out = {**raw, 'years': {}}
+    for year, bucket in years.items():
+        if not re.fullmatch(r'[1-9]\d{3}', year) or not isinstance(bucket, dict):
+            return None
+        clean = dict(bucket)
+        for field in ('collected', 'cards', 'shownCards'):
+            ids = bucket.get(field, [])
+            if not isinstance(ids, list) or len(ids) > MAX_VALENTINE_IDS or any(
+                not isinstance(item, str) or not re.fullmatch(r'[a-z0-9_]{1,40}', item) for item in ids
+            ):
+                return None
+            clean[field] = list(dict.fromkeys(ids))
+        stage = bucket.get('stage', 'active' if VALENTINE_BOX in clean['collected'] else 'none')
+        if stage not in VALENTINE_STAGES or (stage in ('active', 'surprise_pending') and VALENTINE_BOX not in clean['collected']):
+            return None
+        if 'combatStats' in bucket and not _valid_valentine_combat_stats(bucket['combatStats']):
+            return None
+        clean['stage'] = stage
+        out['years'][year] = clean
+    return out
+
+
+def merge_valentine(prev_raw: Any, inc_raw: Any) -> dict[str, Any] | None:
+    if prev_raw is None and inc_raw is None:
+        return None
+    prev = sanitize_valentine(prev_raw) if prev_raw is not None else {'version': 1, 'years': {}}
+    # Preserve existing data, including a version unknown to this server.
+    if prev is None:
+        return prev_raw
+    inc = sanitize_valentine(inc_raw) if inc_raw is not None else {'version': 1, 'years': {}}
+    if inc is None:
+        return prev if prev_raw is not None else None
+    years: dict[str, dict[str, Any]] = {}
+    for year in dict.fromkeys([*prev['years'], *inc['years']]):
+        a = prev['years'].get(year, {})
+        b = inc['years'].get(year, {})
+        merged = {**b, **a}
+        merged['collected'] = list(dict.fromkeys(a.get('collected', []) + b.get('collected', [])))
+        merged['cards'] = list(dict.fromkeys(a.get('cards', []) + b.get('cards', [])))
+        merged['shownCards'] = list(dict.fromkeys(a.get('shownCards', []) + b.get('shownCards', [])))
+        merged['stage'] = max((a.get('stage', 'none'), b.get('stage', 'none')), key=VALENTINE_STAGES.index)
+        if 'combatStats' in a or 'combatStats' in b:
+            left_stats, right_stats = a.get('combatStats', {}), b.get('combatStats', {})
+            stats = {**right_stats, **left_stats}
+            # As with the tree, max avoids double-counting overlapping saves;
+            # separately played offline increments are not added together.
+            for field in VALENTINE_COMBAT_COUNTER_FIELDS:
+                if field in left_stats or field in right_stats:
+                    stats[field] = max(left_stats.get(field, 0), right_stats.get(field, 0))
+            if 'regionsVisited' in left_stats or 'regionsVisited' in right_stats:
+                stats['regionsVisited'] = list(dict.fromkeys(
+                    left_stats.get('regionsVisited', []) + right_stats.get('regionsVisited', [])
+                ))
+            merged['combatStats'] = stats
+        years[year] = merged
+    merged = {**inc, **prev, 'version': 1, 'years': years}
+    # If two otherwise valid inputs exceed the limits together, retain the
+    # stored document; never truncate either collection into a misleading one.
+    return sanitize_valentine(merged) or (prev if prev_raw is not None else None)
 
 
 def merge_raid_profile(
@@ -1760,13 +2110,16 @@ def merge_raid_profile(
     }
     if has_custom_name:
         doc_out['custom_name'] = True
+    valentine = merge_valentine(prev.get('valentine'), incoming.get('valentine'))
+    if valentine is not None:
+        doc_out['valentine'] = valentine
     return doc_out
 
 
 def _public_profile_view(doc: dict[str, Any] | None) -> dict[str, Any] | None:
-    if not doc:
+    if not doc or doc.get('_raid_reset') or doc.get('_raid_closed'):
         return None
-    return {
+    result = {
         'tg_id': doc.get('tg_id', doc.get('_id')),
         'display_name': doc.get('display_name', ''),
         'custom_name': bool(doc.get('custom_name', False)),
@@ -1783,6 +2136,10 @@ def _public_profile_view(doc: dict[str, Any] | None) -> dict[str, Any] | None:
         'client_updated_at': _clamp_int(doc.get('client_updated_at', 0), 0, 9_999_999_999_999, 0),
         'updated_at': _clamp_int(doc.get('updated_at', 0), 0, 9_999_999_999_999, 0),
     }
+    valentine = doc.get('valentine')
+    if isinstance(valentine, dict) and _safe_valentine_json(valentine):
+        result['valentine'] = sanitize_valentine(valentine) or valentine
+    return result
 
 
 async def upsert_raid_run(
@@ -2780,8 +3137,13 @@ def register_raid_routes(
             try:
                 pdoc = await db_inst.raid_profiles.find_one(
                     {'_id': user['tg_id']},
-                    {'display_name': 1, 'custom_name': 1},
+                    {'display_name': 1, 'custom_name': 1, '_raid_closed': 1, '_raid_reset_epoch': 1},
                 )
+                if user['tg_id'] < 0 and pdoc and pdoc.get('_raid_closed'):
+                    return None
+                # Bind later writes to the generation that authenticated this
+                # request, not just the generation seen during a later read.
+                user = {**user, '_raid_observed_reset_epoch': pdoc.get('_raid_reset_epoch') if pdoc else None}
                 if pdoc and pdoc.get('custom_name') and pdoc.get('display_name'):
                     cleaned = _clean_text(pdoc.get('display_name'), 48)
                     if cleaned:
@@ -2888,10 +3250,18 @@ def register_raid_routes(
         payload, err_resp = await _read_json_body(request, max_bytes=MAX_PROFILE_JSON_BYTES)
         if err_resp is not None:
             return err_resp
+        if '_raid_observed_reset_epoch' not in user:
+            return web.json_response({'ok': False, 'error': 'profile_busy'}, status=503)
 
-        existing = await db_inst.raid_profiles.find_one({'_id': user['tg_id']})
-        merged = merge_raid_profile(existing, payload or {}, user)
-        await db_inst.raid_profiles.replace_one({'_id': user['tg_id']}, merged, upsert=True)
+        try:
+            existing, merged = await _merge_and_store_profile(db_inst.raid_profiles, user, payload or {})
+        except ProfileWriteConflict:
+            # The client keeps its local progress dirty and can retry later.
+            return web.json_response({'ok': False, 'error': 'profile_busy'}, status=503)
+        except ValentineProgressConflict:
+            # Do not acknowledge a future, malformed or oversized union as
+            # saved: the client must retain its own pending copy for recovery.
+            return web.json_response({'ok': False, 'error': 'valentine_conflict'}, status=409)
 
         # Refresh display_name / username on existing runs if user changed their TG name
         if existing and (
@@ -3288,8 +3658,15 @@ def register_raid_routes(
         guest_token = str((payload or {}).get('guest_token') or '').strip()
         if not guest_token:
             return web.json_response({'ok': False, 'error': 'missing_guest_token'}, status=400)
-        res = await merge_guest_into_user(db_inst, user, guest_token)
-        status = 200 if res.get('ok') else 400
+        if '_raid_observed_reset_epoch' not in user:
+            return web.json_response({'ok': False, 'error': 'profile_busy'}, status=503)
+        try:
+            res = await merge_guest_into_user(db_inst, user, guest_token)
+        except ProfileWriteConflict:
+            res = {'ok': False, 'error': 'profile_busy'}
+        except GuestRecordConflict:
+            res = {'ok': False, 'error': 'guest_record_conflict'}
+        status = 200 if res.get('ok') else 503 if res.get('error') == 'profile_busy' else 409 if res.get('error') == 'guest_record_conflict' else 400
         return web.json_response(res, status=status)
 
     async def handle_set_callsign(request: web.Request) -> web.Response:
@@ -3308,7 +3685,12 @@ def register_raid_routes(
         cleaned = _clean_callsign((payload or {}).get('display_name'))
         if not cleaned:
             return web.json_response({'ok': False, 'error': 'invalid_callsign'}, status=400)
-        saved = await update_user_callsign(db_inst, user, cleaned)
+        if '_raid_observed_reset_epoch' not in user:
+            return web.json_response({'ok': False, 'error': 'profile_busy'}, status=503)
+        try:
+            saved = await update_user_callsign(db_inst, user, cleaned)
+        except ProfileWriteConflict:
+            return web.json_response({'ok': False, 'error': 'profile_busy'}, status=503)
         return web.json_response({'ok': True, 'display_name': saved})
 
     async def handle_reset_profile(request: web.Request) -> web.Response:

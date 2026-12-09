@@ -851,6 +851,10 @@ const HOOKS = {
   ensureCurrentMonth: null,
   ensureWardrobePacks: null,
   isTreeReward: null,
+  isTreeTrailAvailable: null,
+  isTreeSouvenir: null,
+  canShowTreeArchive: null,
+  openTreeArchive: null,
 };
 
 export function registerAdventHooks(hooks) {
@@ -1548,6 +1552,8 @@ export function mergeCloudCosmeticsAndAdvent(remoteCosmetics, remoteAdvent) {
     const mergedEq = { ...local.equipped };
     for (const slot of ['ribbon', 'frame', 'badge', 'title', 'trail']) {
       if (!mergedEq[slot] && remote.equipped[slot]) {
+        // A retired tree trail is not restored as equipment by an older device.
+        if (slot === 'trail' && HOOKS.isTreeTrailAvailable?.(remote.equipped[slot]) === false) continue;
         mergedEq[slot] = remote.equipped[slot];
         changed = true;
       }
@@ -1757,7 +1763,7 @@ export function unlockCosmeticId(id, { equip = false, sync = true } = {}) {
     cos.unlocked.push(id);
     changed = true;
   }
-  if (equip && isAdventCosmeticAvailable(id, cos.souvenirs)) {
+  if (equip && isAdventCosmeticAvailable(id, cos.souvenirs) && HOOKS.isTreeTrailAvailable?.(id) !== false) {
     if (id === 'snow_garage') { cos.equipped.snow = true; changed = true; }
     else if (COSMETIC_RIBBONS[id]) { cos.equipped.ribbon = id; changed = true; }
     else if (COSMETIC_FRAMES[id]) { cos.equipped.frame = id; changed = true; }
@@ -1894,7 +1900,8 @@ export function equipCosmetic(slot, id) {
     return true;
   }
   if (!['ribbon', 'frame', 'badge', 'title', 'trail'].includes(slot)) return false;
-  if (id && (!cos.unlocked.includes(id) || !isAdventCosmeticAvailable(id, cos.souvenirs))) return false;
+  if (id && (!cos.unlocked.includes(id) || !isAdventCosmeticAvailable(id, cos.souvenirs)
+      || (slot === 'trail' && HOOKS.isTreeTrailAvailable?.(id) === false))) return false;
   cos.equipped[slot] = id || '';
   // Picking a frame in the generic slot applies it to every surface that has no
   // explicit choice yet, which keeps the old one-click behaviour for pilots who
@@ -2936,7 +2943,8 @@ function renderStyleTab(body, ctx) {
   for (const tr of Object.values(COSMETIC_TRAILS)) {
     if (!showWardrobeItem(tr.id, cos)) continue;
     const owned = unlockedSet.has(tr.id);
-    const archived = owned && !isAdventCosmeticAvailable(tr.id, cos.souvenirs);
+    const treeArchived = owned && HOOKS.isTreeTrailAvailable?.(tr.id) === false;
+    const archived = owned && (treeArchived || !isAdventCosmeticAvailable(tr.id, cos.souvenirs));
     const locked = !owned || archived;
     const btn = styleChip({
       id: tr.id,
@@ -2944,8 +2952,9 @@ function renderStyleTab(body, ctx) {
       glyph: tr.glyph || '✨',
       active: cos.equipped.trail === tr.id,
       stamp: owned ? getAdventStampLabel(cos.stamps[tr.id]) : '',
-      locked, archived, souvenir: isSouvenir(tr.id, cos), souvenirText: dict.wardrobeSouvenirTag,
-      unlockText: archived ? archivedLabel(tr.id, dict) : locked ? chipLabelUnlock(tr.id, dict, sources) : '',
+      locked, archived, souvenir: isSouvenir(tr.id, cos) || HOOKS.isTreeSouvenir?.(tr.id), souvenirText: dict.wardrobeSouvenirTag,
+      unlockText: treeArchived ? (isEnglish() ? 'New Year archive' : 'Новогодний архив')
+        : archived ? archivedLabel(tr.id, dict) : locked ? chipLabelUnlock(tr.id, dict, sources) : '',
     });
     if (!locked) {
       btn.addEventListener('click', () => {
@@ -3198,6 +3207,17 @@ function renderWardrobeTab(body) {
   intro.className = 'wardrobe-intro';
   intro.textContent = dict.wardrobeIntro;
   body.appendChild(intro);
+  // This is only a doorway: tree history and its souvenir are stored and
+  // rendered by the separate seasonal event, never in Advent's souvenirs.
+  if (HOOKS.canShowTreeArchive?.()) {
+    const archive = document.createElement('button');
+    archive.type = 'button';
+    archive.id = 'wardrobe-tree-archive';
+    archive.className = 'btn secondary wardrobe-tree-archive';
+    archive.textContent = isEnglish() ? '❄ New Year archive' : '❄ Новогодний архив';
+    archive.addEventListener('click', () => HOOKS.openTreeArchive?.());
+    body.appendChild(archive);
+  }
   renderSouvenirPanel(body, cos, dict);
   body.appendChild(wardrobeTabsBar(dict));
   if (WARDROBE_TAB === 'style') renderStyleTab(body, ctx);

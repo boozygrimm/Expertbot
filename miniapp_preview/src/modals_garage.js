@@ -13,6 +13,7 @@ import { GAME_SETTINGS, UPDATES_OPEN, bindReadOnlyDismiss, closeBeginnerGuide, c
 import { STORY_CAPSULE_OPEN, STORY_INTRO_OPEN, STORY_JOURNAL_OPEN, closeCapsuleReveal, closeStoryIntro, closeStoryJournal, getGameoverStoryRemark, maybeShowCapsuleReveal, maybeShowStoryIntro, noteRunFinishedStory, queueCapsuleReveal, renderGarageComms, setStoryEvent } from './story_lore.js';
 import { buildGameoverDailyCard, closeAdventModal, isAdventModalOpen, onDailyRunFinished, stopGarageSnow, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
 import { applyFestiveGearToDom, buildMechGarlandHtml, closeSeasonalModal, collectSeasonalOrnament, hasMechCardGarland, hasPilotSantaHat, isSeasonalModalOpen, onSeasonalGarageEntered, pilotPortraitForFestiveGear, resolvePilotClassId } from './seasonal_event.js';
+import { closeValentineModal, collectValentineBoardLoot, isValentineModalOpen, onValentineGarageEntered, refreshValentineUi } from './valentine_event.js';
 // --- modals ---------------------------------------------------------------
 export function resetModalScroll() {
   const card = qs('#modal .modal-card'), body = el('modal-body');
@@ -104,6 +105,7 @@ export function openModal(kind, restoredChoices = null) {
   // stack on top of the seasonal tree or advent calendar modal.
   closeSeasonalModal();
   closeAdventModal();
+  closeValentineModal({ restoreFocus: false });
   const runId = RUN_ID;
   S.pendingModal = kind;
   if (kind === 'level' && !restoredChoices) S.levelDraft = [];
@@ -312,7 +314,7 @@ export function resumeRewards() {
 // Finished results are navigation, NOT a mandatory reward or surrender.
 export function finishedRunView() {
   return !!S?.over && S.pendingModal === 'gameover' && telegramLayer('modal') && !pickerOpen
-    && !UPDATES_OPEN && !HISTORY_OPEN && !NEW_RUN_REQUEST && !TELEGRAM_EXIT
+    && !isValentineModalOpen() && !UPDATES_OPEN && !HISTORY_OPEN && !NEW_RUN_REQUEST && !TELEGRAM_EXIT
     && ![
       'menu-modal', 'help-modal', 'modes-help-modal',
       'advent-modal', 'seasonal-modal', 'story-intro-modal', 'story-capsule-modal', 'story-journal-modal',
@@ -563,7 +565,7 @@ export function claimOrnament(slot) {
   if (!S || UPDATES_OPEN || HISTORY_OPEN || RETUNE_DRAFT || S.over || S.resolving || S.pendingModal || !Number.isInteger(slot) || !ownsRunSlot()) return false;
   const cell = S.board[slot];
   if (!cell || cell.type !== 'ornament' || cell.frozen || cell.matched) return false;
-  const res = collectSeasonalOrnament(cell.ornamentId, {
+  const res = cell.valentineLoot ? collectValentineBoardLoot(cell.valentineLoot) : collectSeasonalOrnament(cell.ornamentId, {
     isArtifact: !!cell.isArtifact,
     festiveGear: cell.festiveGear || null,
     region: RUN_REGION || RAID_REGION || 'earth',
@@ -580,7 +582,13 @@ export function claimOrnament(slot) {
     markExistingSkullsOld();
     if (!hasLegalChain(S.board)) ensureChainable();
   });
-  if (res?.text) { flash(res.text); log(res.text); }
+  if (res?.text) {
+    // A monster letter uses the same pickup notification as winter gear, but
+    // must fit on a phone and stay up long enough to read its complete text.
+    const letter = res.kind === 'valentine_card';
+    flash(res.text, letter ? { multiline: true, durationMs: Math.max(5500, res.text.length * 55) } : undefined);
+    log(res.text);
+  }
   renderBoard(); renderHUD(); audioLevel(); saveRun();
   return true;
 }
@@ -2665,6 +2673,7 @@ export function showClassPicker() {
   if (S?.resolving || S?.pendingModal) return false;
   const picker = el('class-picker');
   if (!picker) { newGame(); return true; }
+  const wasOpen = picker.classList.contains('show');
   const vis = el('picker-visual'); if (vis?.open) vis.open = false;
   closeClassEditor(false); pickerAffinities.clear(); renderClassPicker(); pickerOpen = true;
   renderPickerResumeBar();
@@ -2678,11 +2687,13 @@ export function showClassPicker() {
   picker.classList.add('show');
   const card = el('picker-card'); if (card) card.scrollTop = 0;
   syncIntroMusic();
-  renderGarageComms();
+  renderGarageComms({ newEntry: !wasOpen });
   renderGarageBeerNotice();
   updateAdventGarageBadge();
   syncGarageSnow();
   onSeasonalGarageEntered({ showSurprisePopup: true });
+  onValentineGarageEntered();
+  refreshValentineUi();
   maybeShowCapsuleReveal();
   maybeShowStoryIntro();
   return true;
@@ -2793,7 +2804,7 @@ export function syncTelegramChrome() {
   // Back belongs to nested views only. At the board/reward root Telegram
   // must keep its native Close control, not trap the user in a menu loop.
   const back = UPDATES_OPEN || isCallsignModalOpen() || isResetProfileModalOpen() || isFeedbackModalOpen()
-    || isStatsInfoOpen() || isAdventModalOpen() || isSeasonalModalOpen()
+    || isStatsInfoOpen() || isAdventModalOpen() || isSeasonalModalOpen() || isValentineModalOpen()
     || STORY_JOURNAL_OPEN || STORY_CAPSULE_OPEN || STORY_INTRO_OPEN
     || !!GAME_SETTINGS || HISTORY_OPEN || !!RETUNE_DRAFT || !!classEditor || !!el('picker-visual')?.open || pickerOpen && live
     || ['help-modal', 'modes-help-modal', 'beginner-guide', 'restart-modal', 'menu-modal', 'exit-modal'].some(telegramLayer)
@@ -2848,6 +2859,7 @@ export function telegramBack() {
   if (isFeedbackModalOpen()) { closeFeedbackModal(); syncTelegramChrome(); return; }
   if (isStatsInfoOpen()) { closeStatsInfo({ restoreFocus: true }); syncTelegramChrome(); return; }
   if (UPDATES_OPEN) { closeUpdateNotice(); syncTelegramChrome(); return; }
+  if (isValentineModalOpen()) { closeValentineModal(); syncTelegramChrome(); return; }
   if (isSeasonalModalOpen()) { closeSeasonalModal(); syncTelegramChrome(); return; }
   if (isAdventModalOpen()) { closeAdventModal(); syncTelegramChrome(); return; }
   if (STORY_JOURNAL_OPEN) { closeStoryJournal(); syncTelegramChrome(); return; }
@@ -2876,6 +2888,7 @@ export function handleAndroidBack() {
   if (isResetProfileModalOpen()) { closeResetProfileModal(); syncTelegramChrome(); return true; }
   if (isFeedbackModalOpen()) { closeFeedbackModal(); syncTelegramChrome(); return true; }
   if (isStatsInfoOpen()) { closeStatsInfo({ restoreFocus: true }); return true; }
+  if (isValentineModalOpen()) { closeValentineModal(); syncTelegramChrome(); return true; }
   if (isSeasonalModalOpen()) { closeSeasonalModal(); syncTelegramChrome(); return true; }
   if (isAdventModalOpen()) { closeAdventModal(); syncTelegramChrome(); return true; }
   if (UPDATES_OPEN || STORY_JOURNAL_OPEN || STORY_CAPSULE_OPEN || STORY_INTRO_OPEN
@@ -2957,7 +2970,7 @@ export function initTelegramPreview() {
     // or touching any gameplay state. Mutations of host chrome are external.
     if (typeof window.MutationObserver === 'function') {
       const observer = new window.MutationObserver(syncTelegramChrome);
-      for (const id of ['class-picker', 'class-editor', 'history-modal', 'help-modal', 'modes-help-modal', 'beginner-guide', 'restart-modal', 'exit-modal', 'menu-modal', 'modal', 'updates-modal', 'game-settings', 'advent-modal', 'seasonal-modal', 'story-journal-modal', 'callsign-modal', 'reset-profile-modal', 'feedback-modal']) {
+      for (const id of ['class-picker', 'class-editor', 'history-modal', 'help-modal', 'modes-help-modal', 'beginner-guide', 'restart-modal', 'exit-modal', 'menu-modal', 'modal', 'updates-modal', 'game-settings', 'advent-modal', 'seasonal-modal', 'valentine-modal', 'story-journal-modal', 'callsign-modal', 'reset-profile-modal', 'feedback-modal']) {
         const node = el(id); if (node) observer.observe(node, { attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
       }
       const pickerVisual = el('picker-visual');

@@ -92,8 +92,10 @@ async def get_raid_player_stats(mongo: Any, *, now_ms: int | None = None) -> Rai
     """
     now = int(time.time() * 1000) if now_ms is None else int(now_ms)
     profiles = mongo['raid_profiles']
-    telegram = await profiles.count_documents(_real_id_query('_id', 'telegram'))
-    guests = await profiles.count_documents(_real_id_query('_id', 'guest'))
+    # Reset/link sentinels hold no player profile; they only reject stale writes.
+    hidden = {'_raid_reset': {'$ne': True}, '_raid_closed': {'$ne': True}}
+    telegram = await profiles.count_documents({**_real_id_query('_id', 'telegram'), **hidden})
+    guests = await profiles.count_documents({**_real_id_query('_id', 'guest'), **hidden})
 
     latest: dict[int, int | float] = {}
     # Beer challenges have no client finished_at; only the first successful

@@ -51,6 +51,7 @@ async def test_empty_stats_and_mixed_results_are_distinct_bounded_and_exclude_ri
     await db.raid_profiles.insert_many([
         {'_id': 101}, {'_id': 102}, {'_id': 5_000_000_000},
         {'_id': GUEST}, {'_id': OTHER_GUEST},
+        {'_id': 999_999, '_raid_reset': True}, {'_id': GUEST - 9, '_raid_closed': True},
         {'_id': rivals.RIVAL_ID_BASE},  # Daily reward profiles have no marker.
         {'_id': rivals.RIVAL_ID_BASE - 1, 'synthetic': True},
         {'_id': 99_001, 'synthetic': True}, {'_id': GUEST - 2, 'synthetic': True},

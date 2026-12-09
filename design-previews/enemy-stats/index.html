@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>RAID — варианты характеристик врагов</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #081817; color: #e9eee3; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 50% -12%, #274840 0, #101f20 44%, #081817 100%); }
+    main { width: min(100%, 1280px); margin: auto; padding: 30px 20px 64px; }
+    header { max-width: 800px; margin: 0 auto 30px; text-align: center; }
+    .eyebrow { margin: 0 0 10px; font-size: 11px; font-weight: 800; letter-spacing: .17em; text-transform: uppercase; color: #d3ba79; }
+    h1 { margin: 0; color: #fff4dc; font-family: Georgia, serif; font-size: clamp(28px, 5vw, 43px); line-height: 1.15; }
+    .intro { max-width: 660px; margin: 14px auto 18px; color: #b8cbc4; font-size: 15px; line-height: 1.6; }
+    .legend { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+    .legend span { display: inline-flex; gap: 6px; align-items: center; padding: 6px 10px; border: 1px solid #436257; border-radius: 999px; background: #102825; color: #e4e9df; font-size: 12px; font-weight: 650; }
+    .legend svg { width: 14px; height: 14px; flex: none; }
+    .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 335px), 1fr)); gap: 16px; align-items: stretch; }
+    article { min-width: 0; padding: 17px 0; background: #102824eF; border: 1px solid #496458; border-radius: 14px; box-shadow: 0 12px 32px #0004; }
+    .card-top { display: flex; align-items: flex-start; gap: 11px; min-height: 76px; margin: 0 17px; }
+    .number { display: grid; place-items: center; flex: none; width: 31px; height: 31px; border: 1px solid #9e9663; border-radius: 50%; color: #f5dca0; font: 700 15px Georgia, serif; }
+    h2 { margin: 0; font: 700 19px/1.2 Georgia, serif; color: #fff0d0; }
+    .blurb { margin: 5px 0 0; color: #adc4b9; font-size: 12px; line-height: 1.45; }
+    .detail { display: flex; align-items: center; gap: 13px; min-height: 94px; margin: 0 17px 13px; padding: 6px 11px; border: 1px solid #35554a; border-radius: 8px; background: #0b1e1c; }
+    .detail img { display: block; width: 80px; height: 80px; flex: none; }
+    .detail p { margin: 0; color: #d8d6bd; font-size: 12px; font-weight: 700; line-height: 1.4; }
+    .detail small { display: block; margin-top: 4px; color: #94afa3; font-size: 11px; font-weight: 400; }
+    .board { width: min(100%, 371px); margin: 3px auto 0; }
+    .board img { display: block; width: 100%; height: auto; border: 1px solid #7c8761; border-radius: 5px; }
+    .footnote { margin: 12px 17px 0; color: #a9c1b5; font-size: 12px; line-height: 1.55; }
+    .footnote strong { color: #e8d49e; }
+    .note { max-width: 900px; margin: 23px auto 0; padding: 16px 18px; border-left: 3px solid #c4a565; border-radius: 0 8px 8px 0; background: #142c27; color: #c6d5c7; font-size: 13px; line-height: 1.6; }
+    details { max-width: 430px; margin: 22px auto 0; color: #c9d9c8; }
+    summary { cursor: pointer; padding: 11px 4px; color: #ddcf9d; font-size: 13px; font-weight: 700; }
+    details .board { margin-top: 5px; }
+    @media (max-width: 520px) {
+      main { padding: 23px 12px 45px; }
+      header { margin-bottom: 22px; }
+      .intro { font-size: 14px; }
+      .choices { gap: 12px; }
+      article { padding: 14px 0; }
+      .card-top { min-height: 67px; margin: 0 14px; }
+      .detail { margin-inline: 14px; }
+      .footnote { margin-inline: 14px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">RAID · визуальные эскизы</p>
+    <h1>Где разместить числа врага?</h1>
+    <p class="intro">Три идеи на одном и том же игровом поле. Это статические макеты для сравнения, а не изменения в игре.</p>
+    <div class="legend" aria-label="Обозначения">
+      <span><svg viewBox="0 0 16 16" fill="#ff9d83" aria-hidden="true"><path d="M12.5 1 7.8 6 9.9 8 15 3.3 14.8 1.2 12.5 1ZM6.6 7.2l2.2 2.2-1 1-1-1-3.4 3.4.7.7-1 1-2.1-2.1 1-1 .7.7 3.4-3.4-1-1z"/></svg>Атака</span>
+      <span><svg viewBox="0 0 16 16" fill="#9bd8f8" aria-hidden="true"><path d="M8 .9 2.1 3v4.1c0 3.7 2.1 6.5 5.9 8 3.8-1.5 5.9-4.3 5.9-8V3L8 .9zm0 2L12 4v3.1c0 2.5-1.3 4.5-4 5.8-2.7-1.3-4-3.3-4-5.8V4l4-1.1z"/></svg>Защита</span>
+      <span><svg viewBox="0 0 16 16" fill="#ff9ba1" aria-hidden="true"><path d="M8 14.4 2.2 9c-3.6-3.5.9-8.6 5-5.5L8 4.1l.8-.6c4.1-3.1 8.6 2 5 5.5z"/></svg>Здоровье</span>
+    </div>
+  </header>
+
+  <section class="choices" aria-label="Варианты оформления">
+    <article id="orbit">
+      <div class="card-top"><span class="number">1</span><div><h2>Метки по кругу</h2><p class="blurb">Атака и защита по бокам, здоровье снизу.</p></div></div>
+      <div class="detail"><img src="orbit-detail.png" width="112" height="112" alt="Увеличенный жетон: атака слева, защита справа, здоровье снизу."><p>Один и тот же враг<small>Увеличено; на поле ниже — в масштабе игры</small></p></div>
+      <div class="board"><img src="orbit.png" width="742" height="742" alt="Игровое поле: на врагах раздельные метки атаки, защиты и здоровья по нижнему краю круга."></div>
+      <p class="footnote"><strong>Плюс:</strong> портрет крупнее, значения разделены. <strong>Компромисс:</strong> очень длинным числам по бокам тесно.</p>
+    </article>
+    <article id="health">
+      <div class="card-top"><span class="number">2</span><div><h2>Полоса здоровья</h2><p class="blurb">Атака и защита сверху, здоровье на короткой шкале.</p></div></div>
+      <div class="detail"><img src="health-detail.png" width="112" height="112" alt="Увеличенный жетон: атака и защита сверху, числовая шкала здоровья снизу."><p>Один и тот же враг<small>Увеличено; на поле ниже — в масштабе игры</small></p></div>
+      <div class="board"><img src="health.png" width="742" height="742" alt="Игровое поле: атака и защита по бокам портретов, внизу каждого врага короткая красная шкала с числом здоровья."></div>
+      <p class="footnote"><strong>Плюс:</strong> здоровье сразу видно и числом, и по заполнению. <strong>Компромисс:</strong> красная шкала заметнее остальных деталей.</p>
+    </article>
+    <article id="stack">
+      <div class="card-top"><span class="number">3</span><div><h2>Боковые флажки</h2><p class="blurb">Атака и защита слева друг под другом, здоровье справа снизу.</p></div></div>
+      <div class="detail"><img src="stack-detail.png" width="112" height="112" alt="Увеличенный жетон: атака и защита слева друг под другом, здоровье справа снизу."><p>Один и тот же враг<small>Увеличено; на поле ниже — в масштабе игры</small></p></div>
+      <div class="board"><img src="stack.png" width="742" height="742" alt="Игровое поле: значения атаки и защиты расположены друг под другом слева от портрета, здоровье справа снизу."></div>
+      <p class="footnote"><strong>Плюс:</strong> каждой цифре больше места по ширине. <strong>Компромисс:</strong> флажки частично перекрывают левый край портрета.</p>
+    </article>
+  </section>
+
+  <div class="note">Портреты здесь не перерисованы: используются настоящие игровые изображения. Можно отдельно нарисовать общую декоративную оправу, а числа оставить живым текстом. Примеры содержат числа до трёх цифр; длинные значения и скорость на телефонах нужно будет проверить отдельно.</div>
+  <details>
+    <summary>Для сравнения: как выглядит сейчас</summary>
+    <div class="board"><img src="current.png" width="742" height="742" alt="Текущее поле: атака, защита и здоровье в прямоугольной полосе под портретом."></div>
+  </details>
+</main>
+</body>
+</html>

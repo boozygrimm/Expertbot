@@ -14,6 +14,8 @@ import { ADVENT_SOUVENIR_BACKUP_KEY, PREVIOUS_ADVENT_SOUVENIR_BACKUP_KEY, LEGACY
   sanitizeAdventRewardClaims, sanitizeAdventSouvenirs, sanitizeAdventStamps } from './advent_seasons.js';
 import REWARD_FIXES from '../content/advent/reward_fixes.json';
 import CLAIMED_REWARD_RECOVERY from '../content/advent/claimed_reward_recovery.json';
+import { mergeValentineProgress, VALENTINE_PROGRESS_KEY } from '../holiday_foundation/valentine.mjs';
+import { TREE_SOUVENIR_BACKUP_KEY, mergeTreeSouvenirs } from '../holiday_foundation/tree_souvenir.mjs';
 // A local namespace, NOT authentication. The public Pages client never
 // validates an admission or sends initData to a server. Unknown Telegram
 // identities must not silently read/write the old shared browser profile.
@@ -116,6 +118,32 @@ export function connectLocalProfile() {
   profileNotice(tx('Профиль Telegram {id} · облачная синхронизация подключена.', 'profileCloudConnected', { id: PROFILE_ID }));
   maybeShowUpdateNotice();
   scheduleCloudInitialSync({ force: true });
+}
+
+// A local guest collection may be newer or damaged even if the server copy
+// is empty. Do not finish account linking until it has been safely combined.
+function mergeGuestValentineStorage(guestPrefix, targetPrefix) {
+  try {
+    const gKey = guestPrefix + VALENTINE_PROGRESS_KEY.slice(5);
+    const tKey = targetPrefix + VALENTINE_PROGRESS_KEY.slice(5);
+    const gRaw = localStorage.getItem(gKey), tRaw = localStorage.getItem(tKey);
+    if (!gRaw) return true;
+    const result = mergeValentineProgress(tRaw ? JSON.parse(tRaw) : null, JSON.parse(gRaw));
+    if (!result.ok) return false;
+    const merged = JSON.stringify(result.data);
+    if (merged !== tRaw) {
+      localStorage.setItem(tKey, merged);
+      if (localStorage.getItem(tKey) !== merged) return false;
+      if (PROFILE_PREFIX === targetPrefix) {
+        try { document.dispatchEvent(new CustomEvent('raid:valentine-local-merged')); } catch (e) {}
+      }
+    }
+    return true;
+  } catch (e) { return false; }
+}
+export function mergePendingGuestValentine(targetId) {
+  if (!Number.isSafeInteger(targetId) || targetId <= 0 || targetId >= 2 ** 52) return false;
+  return mergeGuestValentineStorage('raid:magitech:', localProfilePrefix(targetId));
 }
 
 function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
@@ -292,7 +320,16 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
     if (!tRaw) { writeRaw(targetPrefix, key, gRaw); return; }
     try {
       const guest = JSON.parse(gRaw), target = JSON.parse(tRaw);
-      const merged = mergeJsonDeep(guest, target);
+      let merged = mergeJsonDeep(guest, target);
+      if (key === TREE_SOUVENIR_BACKUP_KEY) merged = mergeTreeSouvenirs(guest, target);
+      if (key === 'raid:seasonal') {
+        for (const [eventId, event] of Object.entries(merged?.events || {})) {
+          if (!event || typeof event !== 'object') continue;
+          const souvenir = mergeTreeSouvenirs(guest?.events?.[eventId]?.treeSouvenir, target?.events?.[eventId]?.treeSouvenir);
+          if (souvenir) event.treeSouvenir = souvenir;
+          else delete event.treeSouvenir;
+        }
+      }
       if (key === 'raid:cosmetics:v1') {
         // Validate each source before resolving conflicts. A corrupt earlier
         // timestamp must not displace a valid choice from the other account.
@@ -349,9 +386,12 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
       if (mergedRaw !== tRaw) writeRaw(targetPrefix, key, mergedRaw);
     } catch (e) {}
   };
-  for (const key of ['raid:cosmetics:v1', 'raid:advent:v2', 'raid:advent:v1', 'raid:dailyTopRuleHistory:v1', 'raid:seasonal', 'raid:beer:v1']) {
+  for (const key of ['raid:cosmetics:v1', 'raid:advent:v2', 'raid:advent:v1', 'raid:dailyTopRuleHistory:v1', 'raid:seasonal', TREE_SOUVENIR_BACKUP_KEY, 'raid:beer:v1']) {
     mergeJsonBlob(key);
   }
+  // February progress needs a monotonic union, not target-wins. Failure
+  // leaves both copies intact and prevents the cloud guest from being closed.
+  mergeGuestValentineStorage(guestPrefix, targetPrefix);
   // A downgraded guest may have lost an unknown cosmetic in its main blob.
   // Carry the validated choice backup into the target; the profile-switch
   // repair restores it only after its earned item is present again.
@@ -433,7 +473,7 @@ export function switchAndroidAccount(nextTgId, { mergeGuest = false } = {}) {
   readRunHistory();
   if (HISTORY_OPEN) renderRunHistory();
   else if (pickerOpen) showClassPicker();
-  // Let the cosmetics / advent / seasonal / beer / story modules re-apply any
+  // Let the cosmetics / advent / seasonal / February / beer / story modules re-apply any
   // DOM that the merged guest progress (or a profile reset) changed.
   try { document.dispatchEvent(new CustomEvent('raid:profile-switched', { detail: { merged: Boolean(mergeGuest) } })); } catch (e) {}
   return true;

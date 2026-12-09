@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <!-- Fixed-width source for a static PNG, not the interactive mobile page. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Проба для просмотра на телефоне</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #091719; color: #f2ead8; font-family: system-ui, -apple-system, sans-serif; }
+    .sheet { width: 720px; padding: 28px; background: radial-gradient(ellipse at 90% 0, #304a38, transparent 500px), linear-gradient(155deg, #142d2b, #091719 64%, #191c1a); }
+    .eyebrow { color: #d9bc88; font-size: 18px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+    h1, h2 { font-family: Georgia, serif; color: #fff1dc; }
+    h1 { margin: 5px 0 4px; font-size: 43px; line-height: 1.1; }
+    h2 { margin: 22px 0 10px; font-size: 28px; line-height: 1.15; }
+    p { margin: 0; }
+    .subtitle { color: #b7c9bb; font-size: 21px; line-height: 1.3; }
+    .loot { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+    .loot-item { display: flex; align-items: center; min-width: 0; padding: 9px; border: 1px solid #5b6b57; border-radius: 14px; background: #142b27; }
+    .loot-item img { width: 120px; height: 120px; flex: 0 0 120px; object-fit: contain; }
+    .loot-item strong { display: block; color: #f7e5cf; font-size: 23px; line-height: 1.18; }
+    .loot-item span { display: block; margin-top: 5px; color: #b7c9bb; font-size: 19px; line-height: 1.2; }
+    .pilot { padding: 14px; border: 1px solid #536b59; border-radius: 14px; background: #142b27; }
+    .pilot-row { display: flex; align-items: center; gap: 14px; }
+    .face { margin: 0; text-align: center; }
+    .face img { display: block; width: 142px; height: 142px; border: 2px solid #d0aa71; border-radius: 50%; }
+    .face figcaption { margin-top: 4px; color: #bfcdbd; font-size: 18px; }
+    .detail { position: relative; width: 95px; height: 95px; overflow: hidden; flex: 0 0 95px; border: 1px solid #bd966d; border-radius: 10px; }
+    .detail img { position: absolute; width: 831.25px; height: 831.25px; max-width: none; left: -566.04px; top: -645.21px; }
+    .pilot-copy { color: #d1dfd1; font-size: 19px; line-height: 1.25; }
+    .pilot-copy strong { color: #f4e8d5; font-size: 20px; }
+    .mini { display: flex; align-items: center; gap: 9px; margin-top: 7px; }
+    .mini-face { position: relative; width: 54px; height: 54px; flex: 0 0 54px; }
+    .mini-face img { width: 100%; height: 100%; border: 1px solid #d1ad74; border-radius: 50%; }
+    .mini-face::after { content: '♥'; position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid #e1bf85; border-radius: 50%; background: #792f3a; color: #ffe5d2; font-size: 13px; }
+    .note { display: flex; align-items: start; gap: 13px; margin-top: 9px; padding: 13px 15px; border: 1px solid #8a6955; border-radius: 13px; background: linear-gradient(140deg, #51342c, #291e1c); }
+    .note img { flex: 0 0 55px; width: 55px; height: 55px; border: 1px solid #be9866; border-radius: 50%; }
+    .note strong { display: flex; align-items: center; gap: 6px; color: #efc997; font-size: 20px; line-height: 1.15; }
+    .note strong svg { flex: 0 0 26px; width: 26px; height: 26px; }
+    .note p { margin-top: 4px; color: #fff0d8; font-size: 22px; line-height: 1.23; }
+    .mechs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .mech { min-width: 0; padding: 9px 10px 11px; border: 1px solid #536b59; border-radius: 13px; background: #142b27; }
+    .when { color: #d4b887; font-size: 18px; font-weight: 750; text-transform: uppercase; }
+    .mech-art { position: relative; height: 150px; border-radius: 9px; background: radial-gradient(circle, #365d4b, #0c1d1c 75%); }
+    .mech-art > img:first-child { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .mech-art > img:last-child { position: absolute; right: 7px; top: 5px; width: 52px; height: 52px; }
+    .mech h3 { margin: 7px 0 3px; color: #f8e8ce; font-size: 22px; }
+    .mech p { color: #c2d2c4; font-size: 19px; line-height: 1.2; }
+    .mech-note { margin-top: 9px; color: #d2dfd0; font-size: 20px; line-height: 1.25; }
+    .footer { margin-top: 15px; padding-top: 10px; border-top: 1px solid #4a5e51; color: #a6baab; font-size: 18px; line-height: 1.25; }
+  </style>
+</head>
+<body>
+  <main class="sheet" id="sheet">
+    <div class="eyebrow">Проба после 20 подарков</div>
+    <h1>Почта для пилотов</h1>
+    <p class="subtitle">Валентинки для пилотов и отдельное украшение меха</p>
+    <div class="loot">
+      <div class="loot-item"><img src="samples/val_pilot_card_drop.webp" width="192" height="192" alt=""><div><strong>Конверт</strong><span>общая иконка находки</span></div></div>
+      <div class="loot-item"><img src="samples/val_mech_decoration.webp" width="192" height="192" alt=""><div><strong>Сердце меха</strong><span>отдельное украшение</span></div></div>
+    </div>
+    <h2>Снабженец: портрет и миниатюра</h2>
+    <div class="pilot">
+      <div class="pilot-row">
+        <figure class="face"><img src="references/quartermaster_portrait.webp" width="420" height="420" alt=""><figcaption>Оригинал</figcaption></figure>
+        <figure class="face"><img src="samples/quartermaster_valentine_composite.webp" width="420" height="420" alt=""><figcaption>С сердечком</figcaption></figure>
+        <div class="detail"><img src="samples/quartermaster_valentine_composite.webp" width="420" height="420" alt=""></div>
+        <div class="pilot-copy"><strong>Лицо не изменено</strong><br>Увеличен фрагмент плеча.<div class="mini"><div class="mini-face"><img src="samples/quartermaster_valentine_composite.webp" width="420" height="420" alt=""></div><span>Пробная метка на миниатюре</span></div></div>
+      </div>
+    </div>
+    <h2>Две валентинки от Вора</h2>
+    <div class="note" data-valentine-id="val_card_sauren_thief_01"><img src="references/thief_earth_special_13.webp" width="96" height="96" alt=""><div><strong><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="15" cy="14" r="10" fill="#a56a36" stroke="#e7c283" stroke-width="1.5"/><circle cx="15" cy="14" r="6" fill="#f1c773" opacity=".8"/><path d="M14.8 17.5c-5-3.4-3.3-6.9 0-4.8 3.3-2.1 5 1.4 0 4.8Z" fill="#7e2630"/></svg>01 · СЕРДЦЕ И МОНЕТЫ</strong><p>«Мы так похожи! Я стащил твоё сердце и две монеты. Сердце могу вернуть».</p></div></div>
+    <div class="note" data-valentine-id="val_card_sauren_thief_02"><img src="references/thief_earth_special_13.webp" width="96" height="96" alt=""><div><strong><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 23 7 10M14 23l7-13M14 23V8" fill="none" stroke="#c59a61" stroke-width="2" stroke-linecap="round"/><circle cx="7" cy="9" r="3.5" fill="#c86c78" stroke="#efb8a4"/><circle cx="14" cy="7" r="3.5" fill="#dc8b89" stroke="#efb8a4"/><circle cx="21" cy="9" r="3.5" fill="#c86c78" stroke="#efb8a4"/><path d="M10 21q4-4 8 0-4 4-8 0Z" fill="#bd7a69" stroke="#e4b18f"/></svg>02 · БУКЕТ С ДОСТАВКОЙ</strong><p>«С любовью оставил тебе букет. Монеты из вазы забрал за доставку».</p></div></div>
+    <h2>Если пилот пересядет</h2>
+    <div class="mechs">
+      <div class="mech"><div class="when">До</div><div class="mech-art"><img src="references/mech_rogue.webp" width="512" height="512" alt=""><img src="samples/val_mech_decoration.webp" width="192" height="192" alt=""></div><h3>Мех «Вор»</h3><p>Снабженец · 2 валентинки</p></div>
+      <div class="mech"><div class="when">После</div><div class="mech-art"><img src="references/mech_adventurer.webp" width="512" height="512" alt=""><img src="samples/val_mech_decoration.webp" width="192" height="192" alt=""></div><h3>Мех «Авантюрист»</h3><p>Снабженец · 2 валентинки</p></div>
+    </div>
+    <p class="mech-note">В примере оба меха уже украшены: украшения остаются на них, а валентинки — у пилота.</p>
+    <p class="footer">Неутверждённый визуальный макет, не игровой экран. Оба текста — черновики.</p>
+  </main>
+</body>
+</html>

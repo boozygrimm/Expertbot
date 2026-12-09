@@ -11,6 +11,7 @@ import { isReadOnlyModal, updateScrollLeechPreview } from './modals_garage.js';
 import { UPDATES_OPEN } from './init_onboarding.js';
 import { getCombatTrailCosmetics, getEquippedRibbonPalette } from './advent_cosmetics.js';
 import { festiveGearArtUrl, getFestivePilotNameFor, ornamentArtUrl } from './seasonal_event.js';
+import { valentineBoardArtUrl, valentineBoardLabel } from './valentine_event.js';
 // Original TileType order is POTION(0), SKULL(1), COIN(2), SHIELD(3), SWORD(4),
 // so a refill tile is a skull 1 time in 5 — the "20% of new tiles" rule.
 export function rollTileType() {
@@ -602,7 +603,9 @@ export function tileSymbol(cell, cellIdx = 0) {
   }
   if (cell.type === 'trophy') return `<img class="trophy-art" src="${TROPHY_IMAGE}" alt="" decoding="async">`;
   if (cell.type === 'ornament') {
-    const art = cell.festiveGear ? festiveGearArtUrl(cell.festiveGear.kind) : ornamentArtUrl(cell.ornamentId);
+    const art = cell.valentineLoot ? valentineBoardArtUrl(cell.valentineLoot)
+      : cell.festiveGear ? festiveGearArtUrl(cell.festiveGear.kind) : ornamentArtUrl(cell.ornamentId);
+    if (cell.valentineLoot && !art) return '<span class="valentine-loot-placeholder" aria-hidden="true">🎁</span>';
     return `<img class="ornament-art${cell.festiveGear ? ' festive-gear-art' : ''}" src="${art}" alt="" decoding="async">`;
   }
   if (cell.type === 'chain') return start + '<path d="m21 9-9 9a9 9 0 0 0 13 13l4-4m-10-6-4 4a9 9 0 0 0 13 13l9-9a9 9 0 0 0-13-13Z" stroke="#a6dce0" stroke-width="5" fill="none"/><path d="m17 30 14-14" stroke="#e9d597" stroke-width="3"/>' + end;
@@ -2136,7 +2139,7 @@ export function renderCell(cell, idx, view) {
     orb.style.setProperty('--orb-mid', look.mid); orb.style.setProperty('--orb-dark', look.dark);
     view.lookKey = lookKey;
   }
-  const key = `${cell.type}:${!!cell.acid}:${!!cell.mana}:${!!cell.explosive}:${!!cell.magicSword}:${isSkull ? s.uid : ''}:${cell.ornamentId || ''}:${cell.festiveGear?.kind || ''}:${cell.festiveGear?.classId || ''}`;
+  const key = `${cell.type}:${!!cell.acid}:${!!cell.mana}:${!!cell.explosive}:${!!cell.magicSword}:${isSkull ? s.uid : ''}:${cell.ornamentId || ''}:${cell.festiveGear?.kind || ''}:${cell.festiveGear?.classId || ''}:${cell.valentineLoot?.id || ''}:${cell.valentineLoot ? valentineBoardArtUrl(cell.valentineLoot) : ''}`;
   if (view.key !== key) {
     const weapon = ['sword', 'arrow'].includes(cell.type);
     // Parse each new orb and its resource art together, instead of reparsing an
@@ -2203,7 +2206,8 @@ export function renderCell(cell, idx, view) {
         case 'chain': label = tx('Цепь', 'tileChainWild'); break;
         case 'trophy': label = tx('Трофей: рост или открытие меха без хода врагов', 'tileTrophy'); break;
         case 'ornament':
-          label = cell.festiveGear?.kind === 'hat'
+          label = cell.valentineLoot ? valentineBoardLabel(cell.valentineLoot)
+            : cell.festiveGear?.kind === 'hat'
             ? tx('Шапочка для пилота {pilot}: тапни, чтобы забрать без хода врагов', 'tileFestiveHat', { pilot: getFestivePilotNameFor(cell.festiveGear.classId) })
             : cell.festiveGear?.kind === 'garland'
               ? tx('Гирлянда для меха «{mech}»: тапни, чтобы забрать без хода врагов', 'tileFestiveGarland', { mech: CLASS_BY_ID[cell.festiveGear.classId]?.name || cell.festiveGear.classId })

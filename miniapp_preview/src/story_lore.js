@@ -11,6 +11,7 @@ import { RUN_HISTORY_KEY, S, el, qs } from './state_storage.js';
 import { runScore } from './board_combat.js';
 import { consumePendingFestiveComms, getFestiveGearQuote, getFestivePilotName, hasMechCardGarland, hasPendingFestiveComms, hasPilotSantaHat, isSeasonalModalOpen, pilotPortraitForFestiveGear } from './seasonal_event.js';
 import { isAdventModalOpen } from './advent_cosmetics.js';
+import { getValentineComms, hasPendingValentineComms, isValentineModalOpen, markValentineCommsPresented, peekPendingValentineComms } from './valentine_event.js';
 
 export const STORY_INTRO_KEY = 'raid:storyIntroSeen';
 export const STORY_REGIONS_KEY = 'raid:storyVisitedRegions';
@@ -29,7 +30,7 @@ let lastEvent = null;
 let lastBanterKey = '';
 const recentBanterKeys = [];
 let commsAutoTimer = 0;
-let currentComms = null;
+let currentComms = null, currentCommsProfile = undefined;
 let storyBooted = false;
 const introShownForProfile = new Set();
 
@@ -614,6 +615,32 @@ function isGarageCommsVisible() {
   return !!picker && picker.classList.contains('show') && !picker.classList.contains('region-mode-open');
 }
 
+// Do not mark a letter shown underneath a modal, in another tab, or outside
+// the scrolled Garage viewport. The player's collection remains readable.
+function canPresentValentineComms() {
+  if (!isGarageCommsVisible() || STORY_INTRO_OPEN || STORY_CAPSULE_OPEN || STORY_JOURNAL_OPEN
+      || isSeasonalModalOpen() || isAdventModalOpen() || isValentineModalOpen()
+      || el('picker-visual')?.open
+      || document.querySelector('.menu-modal.show, .help-modal.show, .modal.show')) return false;
+  const bar = el('garage-comms-bar');
+  if (!bar) return false;
+  for (let node = bar; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (node.hidden || style.display === 'none' || style.visibility === 'hidden' || Number.parseFloat(style.opacity) === 0) return false;
+  }
+  const rect = bar.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.right <= 0
+      || rect.top >= window.innerHeight || rect.left >= window.innerWidth) return false;
+  // Test the middle of the visible portion, including clipping and an
+  // unfamiliar overlay. An environment without layout cannot prove it was
+  // displayed; leave the letter queued instead of guessing.
+  if (typeof document.elementFromPoint !== 'function') return true;
+  const x = (Math.max(0, rect.left) + Math.min(window.innerWidth, rect.right)) / 2;
+  const y = (Math.max(0, rect.top) + Math.min(window.innerHeight, rect.bottom)) / 2;
+  const top = document.elementFromPoint(x, y);
+  return !!top && (top === bar || bar.contains(top));
+}
+
 let lastCommsShownAt = 0;
 
 function scheduleGarageCommsAutoCycle() {
@@ -635,6 +662,8 @@ function scheduleGarageCommsAutoCycle() {
 function pickContextualComms() {
   const pack = L();
   const dedFace = pilotArtPath('Human', 'portrait');
+  const valentine = canPresentValentineComms() ? getValentineComms(peekPendingValentineComms()) : null;
+  if (valentine) return valentine;
   const festive = consumePendingFestiveComms();
   if (festive && CLASS_BY_ID[festive.classId]) {
     const cls = CLASS_BY_ID[festive.classId];
@@ -661,10 +690,16 @@ function pickContextualComms() {
   return pickRandomBanter();
 }
 
-export function renderGarageComms({ forceRandom = false, refreshSame = false, animated = false } = {}) {
+export function renderGarageComms({ forceRandom = false, refreshSame = false, animated = false, newEntry = false } = {}) {
   const bar = el('garage-comms-bar');
   if (!bar) return;
   const pack = L();
+  // Contextual radio must not carry a previous account's message into the
+  // next profile. The pending letters themselves live in profileStorage.
+  if (currentCommsProfile !== PROFILE_PREFIX) {
+    currentCommsProfile = PROFILE_PREFIX; currentComms = null; lastCommsShownAt = 0;
+  }
+  const pendingValentine = canPresentValentineComms() && hasPendingValentineComms();
   if (refreshSame && currentComms) {
     // Re-translate current comms key cleanly on language switch.
     const key = currentComms.key || '';
@@ -692,6 +727,8 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false, an
         speaker: pack.dossiers?.[cid]?.callsign || cls?.raceName || pack.dedShort,
         text: pack.pilotBanter?.[cid]?.[idx] || pack.dedBanter[0],
       };
+    } else if (key.startsWith('valentine:')) {
+      currentComms = getValentineComms(key.slice('valentine:'.length)) || currentComms;
     } else if (key.startsWith('festive:')) {
       const [, cid, kind] = key.split(':');
       const cls = CLASS_BY_ID[cid];
@@ -702,10 +739,11 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false, an
         text: getFestiveGearQuote(cid, kind === 'garland' ? 'garland' : 'hat'),
       };
     }
-  } else if (forceRandom) {
+  } else if (forceRandom && !pendingValentine) {
     currentComms = pickRandomBanter();
     lastCommsShownAt = Date.now();
-  } else if (!lastEvent && !hasPendingFestiveComms() && currentComms && (Date.now() - lastCommsShownAt) < 25000) {
+  } else if (!newEntry && currentComms && (Date.now() - lastCommsShownAt) < 25000
+      && (currentComms.key?.startsWith('valentine:') || (!lastEvent && !hasPendingFestiveComms() && !pendingValentine))) {
     // Keep the current line steady across quick Garage redraws unless a new
     // story event or an acquired festive item needs its pilot reaction.
   } else {
@@ -717,22 +755,28 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false, an
   const speaker = el('garage-comms-speaker');
   const text = el('garage-comms-text');
   const commsCid = currentComms.classId || 'adventurer';
-  if (avatar && currentComms.avatar) avatar.src = pilotPortraitForFestiveGear(commsCid);
+  const isValentine = currentComms.key?.startsWith('valentine:');
+  if (avatar && currentComms.avatar) avatar.src = isValentine ? currentComms.avatar : pilotPortraitForFestiveGear(commsCid);
   if (avatarWrap) {
     avatarWrap.dataset.pilotClass = commsCid;
-    avatarWrap.dataset.santaHat = hasPilotSantaHat(commsCid) ? '1' : '0';
+    avatarWrap.dataset.santaHat = !isValentine && hasPilotSantaHat(commsCid) ? '1' : '0';
   }
   if (speaker) speaker.textContent = currentComms.speaker;
   if (text) {
+    const entry = currentComms, profile = PROFILE_PREFIX;
+    const present = () => {
+      // A delayed animation from the previous account must never mark or show
+      // its letter in the newly selected profile.
+      if (currentComms !== entry || PROFILE_PREFIX !== profile) return;
+      text.classList.remove('is-swapping');
+      if (isValentine && !canPresentValentineComms()) return;
+      text.textContent = entry.text;
+      if (isValentine) markValentineCommsPresented(entry.key.slice('valentine:'.length));
+    };
     if (animated && typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
       text.classList.add('is-swapping');
-      window.setTimeout(() => {
-        text.textContent = currentComms.text;
-        text.classList.remove('is-swapping');
-      }, 150);
-    } else {
-      text.textContent = currentComms.text;
-    }
+      window.setTimeout(present, 150);
+    } else present();
   }
   updateJournalBadge();
   scheduleGarageCommsAutoCycle();
@@ -788,7 +832,7 @@ export function openStoryIntro(auto = false) {
   const modal = el('story-intro-modal');
   if (!modal) return false;
   // Collision guard: never stack on top of the seasonal / advent modals.
-  if (isSeasonalModalOpen() || isAdventModalOpen()) return false;
+  if (isSeasonalModalOpen() || isAdventModalOpen() || isValentineModalOpen()) return false;
   if (auto) {
     if (STORY_INTRO_OPEN || S || PROFILE_PREFIX === null) return false;
     if (TELEGRAM_PROFILE && telegramProfileId() !== PROFILE_ID) return false;
@@ -834,7 +878,7 @@ export function scheduleStoryIntro(delayMs = 80) {
 export function maybeShowStoryIntro() {
   // Collision guard: never stack a story modal on top of the seasonal tree or
   // advent calendar modal (both own the Garage focus).
-  if (isSeasonalModalOpen() || isAdventModalOpen()) return false;
+  if (isSeasonalModalOpen() || isAdventModalOpen() || isValentineModalOpen()) return false;
   if (autoIntroSuppressed || !storyBooted || STORY_INTRO_OPEN || STORY_CAPSULE_OPEN || STORY_JOURNAL_OPEN || S || PROFILE_PREFIX === null) return false;
   if (TELEGRAM_PROFILE && telegramProfileId() !== PROFILE_ID) return false;
   if (el('updates-modal')?.classList.contains('show')) return false;
@@ -885,7 +929,7 @@ export function showCapsuleReveal(clsId, { markSeen = true } = {}) {
   const modal = el('story-capsule-modal');
   if (!modal || !CLASS_BY_ID[clsId]) return false;
   // Collision guard: never stack on top of the seasonal / advent modals.
-  if (isSeasonalModalOpen() || isAdventModalOpen()) return false;
+  if (isSeasonalModalOpen() || isAdventModalOpen() || isValentineModalOpen()) return false;
   activeCapsuleClsId = clsId;
   STORY_CAPSULE_OPEN = true;
   if (markSeen) {
@@ -911,11 +955,11 @@ export function closeCapsuleReveal() {
   if (pendingCapsules.length) {
     const next = pendingCapsules.shift();
     showCapsuleReveal(next);
-  }
+  } else renderGarageComms();
 }
 
 export function maybeShowCapsuleReveal() {
-  if (isSeasonalModalOpen() || isAdventModalOpen()) return false;
+  if (isSeasonalModalOpen() || isAdventModalOpen() || isValentineModalOpen()) return false;
   if (STORY_INTRO_OPEN || STORY_CAPSULE_OPEN || STORY_JOURNAL_OPEN || !pendingCapsules.length) return false;
   if (el('updates-modal')?.classList.contains('show')) return false;
   const next = pendingCapsules.shift();
@@ -1239,7 +1283,7 @@ export function renderStoryJournal() {
 
 export function openStoryJournal(tab = 'chronicle') {
   // Collision guard: never stack on top of the seasonal / advent modals.
-  if (isSeasonalModalOpen() || isAdventModalOpen()) return false;
+  if (isSeasonalModalOpen() || isAdventModalOpen() || isValentineModalOpen()) return false;
   const modal = el('story-journal-modal');
   if (!modal) return false;
   journalTab = tab === 'dossiers' ? 'dossiers' : 'chronicle';
@@ -1259,6 +1303,7 @@ export function closeStoryJournal() {
   const modal = el('story-journal-modal');
   if (modal) { modal.classList.remove('show'); modal.hidden = true; }
   updateJournalBadge();
+  renderGarageComms();
 }
 
 export function refreshStoryUiForLanguage() {
@@ -1271,9 +1316,14 @@ export function refreshStoryUiForLanguage() {
 
 export function initStoryLore() {
   el('garage-journal-btn')?.addEventListener('click', () => { openStoryJournal('chronicle'); });
+  let commsScrollFrame = 0;
+  el('picker-card')?.addEventListener('scroll', () => {
+    if (commsScrollFrame || !hasPendingValentineComms() || !canPresentValentineComms()) return;
+    commsScrollFrame = window.requestAnimationFrame(() => { commsScrollFrame = 0; renderGarageComms(); });
+  }, { passive: true, capture: true });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') stopGarageCommsAutoCycle();
-    else scheduleGarageCommsAutoCycle();
+    else { renderGarageComms({ newEntry: true }); scheduleGarageCommsAutoCycle(); }
   });
 
   el('story-intro-next')?.addEventListener('click', () => {

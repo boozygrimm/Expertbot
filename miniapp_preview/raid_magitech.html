@@ -130,6 +130,7 @@
     <div class="picker-main" id="class-picker-main">
     <canvas id="garage-snow-canvas" class="garage-snow-canvas" aria-hidden="true" hidden></canvas>
     <div class="garage-tree-overlay" id="garage-tree-overlay" aria-hidden="true" hidden></div>
+    <div class="garage-valentine-overlay valentine-scene" id="garage-valentine-overlay" aria-hidden="true" hidden></div>
     <div class="raid-section-kicker"><span>01 / ПОДГОТОВКА</span><span>ОТКРЫТАЯ БЕТА · ОБЛАКО</span></div>
     <h3 class="picker-title" id="picker-title" tabindex="-1"><em>Гараж</em></h3>
     <p class="build-label">Сборка __RAID_BUILD__</p>
@@ -179,6 +180,7 @@
     <p class="save-note" id="picker-history-status" role="status" aria-live="polite" hidden></p>
     <div class="garage-beer-notice" id="garage-beer-notice" role="status" aria-live="polite" hidden></div>
     <div class="garage-seasonal-banner" id="garage-seasonal-banner" role="region" aria-label="Сезонное событие" hidden></div>
+    <div class="garage-seasonal-banner valentine-banner" id="garage-valentine-banner" role="region" aria-label="Февральское событие" hidden></div>
     <div class="picker-grid" id="picker-grid"></div>
     <p class="picker-foot">Мех «Авантюрист» доступен сразу, остальные открываются за трофеи. Игра в открытой бете — весь твой прогресс, достижения и рекорды сохраняются в облаке.</p>
     </div>
@@ -1098,6 +1100,31 @@
   </div>
 </div>
 <div class="seasonal-combat-toast" id="seasonal-combat-toast" role="status" aria-live="polite" hidden></div>
+
+<!-- Unreleased February display: artwork and music come from the separate pack. -->
+<div class="seasonal-modal valentine-modal" id="valentine-modal" role="dialog" aria-modal="true" aria-labelledby="valentine-title" hidden>
+  <div class="valentine-card">
+    <header class="seasonal-header">
+      <h3 id="valentine-title">Февральское событие</h3>
+      <button type="button" class="menu-x-close seasonal-close-btn" id="valentine-close" aria-label="Закрыть витрину">
+        <svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <div class="valentine-body">
+      <div class="valentine-story" id="valentine-story" hidden></div>
+      <div class="valentine-tabs" id="valentine-tabs" role="tablist" aria-label="Февральское событие" hidden>
+        <button type="button" role="tab" id="valentine-tab-gifts" data-valentine-tab="gifts" aria-controls="valentine-gifts-panel" aria-selected="true">🎁 Подарки</button>
+        <button type="button" role="tab" id="valentine-tab-lights" data-valentine-tab="lights" aria-controls="valentine-light-tasks" aria-selected="false" tabindex="-1">💡 Освещение</button>
+      </div>
+      <div class="valentine-gifts-panel" id="valentine-gifts-panel" role="tabpanel" aria-labelledby="valentine-tab-gifts">
+        <p class="valentine-gift-info" id="valentine-gift-info" role="status" aria-live="polite"></p>
+        <div class="valentine-scene" id="valentine-scene"></div>
+        <section class="valentine-cards" id="valentine-cards" aria-label="Валентинки для пилотов" hidden></section>
+      </div>
+      <section class="valentine-light-tasks" id="valentine-light-tasks" role="tabpanel" aria-labelledby="valentine-tab-lights" hidden></section>
+    </div>
+  </div>
+</div>
 
 <script>
 /*__SCRIPT__*/

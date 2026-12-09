@@ -148,7 +148,7 @@ let introMusicWanted = false, introMusicLastTime = 0, introMusicRecoverTimer = 0
 let introMusicReloading = false, introMusicCanPlayHandler = null, introMusicStallTimer = 0;
 let introMusicWatchdogTimer = 0, introMusicWatchdogTime = -1;
 let introMusicBlobUrl = null, introMusicBlobPromise = null, introMusicOrigSrc = '';
-let introMusicDefaultSrc = '', introMusicWinterSrc = '', introMusicNewYearSrc = '';
+let introMusicDefaultSrc = '', introMusicWinterSrc = '', introMusicNewYearSrc = '', introMusicValentineSrc = '';
 const introMusicBlobCache = new Map();
 export let musicTheme = 'default';
 export const INTRO_MUSIC_KEY = 'raid.magitech.introMusic.v1'; // legacy preference for migration
@@ -735,6 +735,21 @@ export function hasNewYearMusicTrack() {
   const src = introMusicNewYearSrc || el('raid-intro-music')?.getAttribute?.('data-newyear-src') || '';
   return !!src && !src.includes('__RAID_NEWYEAR_MUSIC__');
 }
+// Only a verified cached pack supplies this source. It is not an OTA asset,
+// and it never replaces the separately stored New Year bells track.
+export function setValentineMusicSource(src) {
+  introMusicValentineSrc = typeof src === 'string' && src.startsWith('blob:') ? src : '';
+}
+export function hasValentineMusicTrack() { return !!introMusicValentineSrc; }
+export function restoreValentineMusicPreference() {
+  try {
+    if (localStorage.getItem(MUSIC_THEME_KEY) !== 'valentine' || !hasValentineMusicTrack()) return false;
+    setMusicTheme('valentine', { autoplay: false, enableIfMuted: false });
+    // Respect the existing gesture, visibility and menu/battle mute settings.
+    syncIntroMusic();
+    return true;
+  } catch (ignored) { return false; }
+}
 export function setMusicTheme(theme, { autoplay = true, enableIfMuted = true } = {}) {
   const track = el('raid-intro-music');
   if (track && !introMusicDefaultSrc) {
@@ -748,10 +763,11 @@ export function setMusicTheme(theme, { autoplay = true, enableIfMuted = true } =
   }
   const wantWinter = theme === 'winter' && hasWinterMusicTrack();
   const wantNewYear = theme === 'newyear' && hasNewYearMusicTrack();
-  const wantSpecial = wantWinter || wantNewYear;
-  musicTheme = wantWinter ? 'winter' : (wantNewYear ? 'newyear' : 'default');
+  const wantValentine = theme === 'valentine' && hasValentineMusicTrack();
+  const wantSpecial = wantWinter || wantNewYear || wantValentine;
+  musicTheme = wantWinter ? 'winter' : (wantNewYear ? 'newyear' : (wantValentine ? 'valentine' : 'default'));
   try { localStorage.setItem(MUSIC_THEME_KEY, musicTheme); } catch (ignored) {}
-  const targetSrc = wantWinter ? introMusicWinterSrc : (wantNewYear ? introMusicNewYearSrc : introMusicDefaultSrc);
+  const targetSrc = wantWinter ? introMusicWinterSrc : (wantNewYear ? introMusicNewYearSrc : (wantValentine ? introMusicValentineSrc : introMusicDefaultSrc));
   if (!track || !targetSrc) return musicTheme;
   if (introMusicOrigSrc === targetSrc && (!wantSpecial || !enableIfMuted || activeMusicEnabled())) {
     if (autoplay && activeMusicEnabled() && introMusicAppVisible() && track.paused) {
@@ -762,7 +778,9 @@ export function setMusicTheme(theme, { autoplay = true, enableIfMuted = true } =
     return musicTheme;
   }
   introMusicOrigSrc = targetSrc;
-  introMusicBlobUrl = introMusicBlobCache.get(targetSrc) || null;
+  // February music already comes from a verified Blob. Treat it as ready on
+  // Android too; the normal MP3-fetch branch cannot fetch another Blob first.
+  introMusicBlobUrl = targetSrc.startsWith('blob:') ? targetSrc : (introMusicBlobCache.get(targetSrc) || null);
   introMusicBlobPromise = null;
   introMusicLastTime = 0;
   introMusicRetryCount = 0;
