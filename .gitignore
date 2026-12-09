@@ -13,3 +13,19 @@ __pycache__/
 # Node test dependencies for the RAID preview
 miniapp_preview/node_modules/
 pytest.log
+
+# February showcase mockup drafts: rehearsal renders and raw sprite sheets
+# are 126 MB of throwaway work. Only the shipped art is tracked.
+design/mockups/february/mockup_hangar_v*.png
+design/mockups/february/scale_sheet.png
+design/mockups/february/decor_full_v*.png
+design/mockups/february/decor_pov_dots.png
+design/mockups/february/decor_dots_fixed.png
+design/mockups/february/decor_mapped.png
+design/mockups/february/decor/raw_*.png
+design/mockups/february/*.png
+design/mockups/february/hangar_mech_room.png
+design/mockups/february/hangar_mech_fixed_v1.png
+design/mockups/february/hangar_hall_v1.png
+design/mockups/february/hangar_festive_v1.png
+!design/mockups/february/stage_v6.png

@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Февральское событие — витрина на чёрном бархате</title>
+<style>
+  :root{
+    color-scheme:dark;
+    --ink:#f3e7cd; --dim:#a9c0b7; --brass:#d8b372; --brass-2:#8a6a35;
+    --velvet:#0a0507; --velvet-hi:#14090d;
+    --gold:#ffe2a6;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#03090b;color:var(--ink);
+    font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+  body{display:grid;place-items:center}
+
+  /* ================= HANGAR (garage scene) ================= */
+  .garage{position:fixed;inset:0;z-index:0;overflow:hidden}
+  .garage img{width:100%;height:100%;object-fit:cover;object-position:50% 34%;
+    transform:scale(1.06);transition:transform .12s linear;will-change:transform}
+  .garage::after{content:"";position:absolute;inset:0;
+    background:radial-gradient(130% 80% at 50% 30%,#0000 40%,#03090bc9 74%,#03090bf2 100%)}
+
+  /* ================= THE STAND (curved, 10 + 10, two tiers) =================
+     The counter is wider than the phone (118%) and curled away at both ends,
+     so the centre reads farther from the camera than the edges. */
+  .stand{position:fixed;left:50%;bottom:14.5%;z-index:3;
+    width:118%;aspect-ratio:1.62/1;transform:translateX(-50%);
+    perspective:700px;perspective-origin:50% 42%;
+    transition:transform .18s ease-out}
+  .stand .cup{position:absolute;inset:0;transform-style:preserve-3d;
+    transform:translateZ(-30px) rotateX(4deg)}
+
+  /* velvet back wall, curved: two side panels rotated towards the viewer */
+  .panel{position:absolute;top:9%;bottom:26%;transform-style:preserve-3d;
+    background:
+      radial-gradient(80% 60% at 50% 4%,#ffd7a11f,#0000 60%),
+      repeating-linear-gradient(90deg,#12070c 0 7.4%,#0a0508 7.4% 8%),
+      linear-gradient(#150a10,#070305 78%);
+    box-shadow:inset 0 0 60px #000000e0,inset 0 -18px 34px #000000c0;
+    border-radius:6px}
+  .panel.mid{left:14%;right:14%;transform:translateZ(-52px)}
+  .panel.l{left:-2%;width:22%;transform-origin:100% 50%;
+    transform:translateZ(6px) rotateY(34deg)}
+  .panel.r{right:-2%;width:22%;transform-origin:0 50%;
+    transform:translateZ(6px) rotateY(-34deg)}
+
+  /* brass rails: the same curve */
+  .rail{position:absolute;height:11px;border-radius:6px;
+    background:linear-gradient(#f0d8a6,#b98f4e 42%,#6f5124 88%,#3a2910);
+    box-shadow:0 5px 12px #000a,0 1px 0 #fff4}
+  .rail.mid{left:12%;right:12%;transform:translateZ(-38px)}
+  .rail.l{left:-2%;width:22%;transform-origin:100% 50%;transform:translateZ(10px) rotateY(34deg)}
+  .rail.r{right:-2%;width:22%;transform-origin:0 50%;transform:translateZ(10px) rotateY(-34deg)}
+
+  /* gifts sit on their tier; the outer ones are pushed towards the camera */
+  .tier{position:absolute;left:0;right:0;height:0;transform-style:preserve-3d}
+  .gift{position:absolute;bottom:0;transform-style:preserve-3d;
+    transition:transform .18s ease,filter .18s ease;cursor:pointer}
+  .gift img{width:100%;height:auto;display:block;
+    filter:drop-shadow(0 4px 5px #000000d0) drop-shadow(0 0 9px #ffb67330)}
+  .gift.is-picked img{filter:drop-shadow(0 4px 5px #000000d0) drop-shadow(0 0 16px #ffd08a9c)}
+  .gift.is-picked::after{content:"";position:absolute;inset:-14% -22%;
+    background:radial-gradient(closest-side,#ffdca43d,#0000 72%);pointer-events:none}
+
+  /* warm lamps behind the crown of the stand */
+  .lamp{position:absolute;width:78px;height:40px;transform:translateX(-50%);
+    background:radial-gradient(closest-side,#ffe6b7,#ffaf5f4a 58%,#0000 80%);
+    border-radius:50%;pointer-events:none}
+
+  /* ================= HUD (same shape language as the tree event) ================= */
+  .hud{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;
+    justify-content:space-between;padding:max(12px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));
+    pointer-events:none}
+  .hud>*{pointer-events:auto}
+
+  .banner{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-radius:12px;
+    border:1px solid #d8b3728a;
+    background:linear-gradient(135deg,#34161ccc,#1a0f13e8);
+    color:#ffe9c8;text-align:left;cursor:pointer;font:inherit}
+  .banner b{font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:6px}
+  .banner span{font-size:11px;opacity:.86;line-height:1.25;color:#ffd9b8}
+  .banner .dot{width:8px;height:8px;border-radius:50%;background:#ff9d6b;box-shadow:0 0 8px #ff9d6b}
+
+  .top-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .counter{padding:7px 12px;border-radius:999px;background:#0a1113cc;font-size:12px;color:#e8dcc2;
+    box-shadow:0 0 0 1px #d8b3723d,0 8px 22px #0009;backdrop-filter:blur(6px);white-space:nowrap}
+  .counter b{color:#ffd79e;font-size:14px}
+
+  .bottom{display:grid;justify-items:center;gap:8px}
+  .cta{width:min(100%,420px);padding:13px 20px;border:0;border-radius:999px;
+    background:linear-gradient(180deg,#ecd095,#c29a56 58%,#8d6a34);color:#201607;
+    font:700 14px/1 system-ui,sans-serif;letter-spacing:.05em;
+    box-shadow:0 10px 26px #000b,inset 0 1px 0 #fff7;cursor:pointer}
+  .cta:active{transform:translateY(2px);filter:brightness(.94)}
+
+  /* ================= EVENT MODAL (like .seasonal-card) ================= */
+  dialog{width:min(440px,100%);margin:auto;padding:0;border:0;border-radius:18px;
+    background:linear-gradient(180deg,#15100f,#0a0709);color:#f0e3d6;
+    box-shadow:0 24px 70px #000d,0 0 0 1px #d8b3724d;overflow:hidden}
+  dialog::backdrop{background:#05080aee;backdrop-filter:blur(4px)}
+  .card{display:flex;flex-direction:column;max-height:92dvh}
+  .card header{display:flex;align-items:center;justify-content:space-between;
+    padding:12px 14px;border-bottom:1px solid #ffffff14}
+  .card header h2{margin:0;font:600 16px/1.2 Georgia,serif;color:#ffe3ad}
+  .card header button{border:1px solid #ebcc828f;border-radius:50%;width:32px;height:32px;
+    background:radial-gradient(circle at 35% 30%,#2a1a1c,#120b0d);color:#ffe7ad;cursor:pointer}
+  .tabs{display:flex;gap:6px;padding:8px 12px;background:#00000038}
+  .tab{flex:1 1 0;padding:7px 6px;border-radius:10px;border:1px solid #ffffff1f;
+    background:#160f12b8;color:#d9c8bb;font-size:11.5px;font-weight:600;cursor:pointer}
+  .tab.is-active{border-color:#ffd770b3;background:linear-gradient(135deg,#3a2418,#1c1410);color:#fff2c2}
+  .body{padding:12px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+
+  /* big scene inside the modal: same stand, larger and seen from the front */
+  .scene{position:relative;width:100%;aspect-ratio:56/46;border-radius:14px;overflow:hidden;
+    border:1px solid #d8b37252;
+    background:
+      radial-gradient(70% 46% at 50% 2%,#ffd8a01f,#0000 66%),
+      repeating-linear-gradient(90deg,#12070c 0 7.4%,#0a0508 7.4% 8%),
+      linear-gradient(#150a10,#070305 78%)}
+  .scene .rail{height:9px}
+  .scene .gift img{filter:drop-shadow(0 5px 6px #000000e0) drop-shadow(0 0 12px #ffbb7a44)}
+
+  .inspect{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;
+    background:#ffffff0a;box-shadow:inset 0 0 0 1px #ffffff14}
+  .inspect .art{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;
+    background:radial-gradient(circle at 50% 45%,#7a223044,#140a0d 88%);
+    box-shadow:inset 0 0 0 1px #ff9d6b66}
+  .inspect .art img{width:100%;height:100%;object-fit:contain}
+  .inspect strong{display:block;font-size:13px;color:#ffe9c6}
+  .inspect small{display:block;font-size:11px;color:#b8c8bd}
+
+  .regions{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:11px;background:#0000003d}
+  .reg-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#e6d9cd}
+  .dots{display:flex;gap:5px}
+  .dot-slot{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
+    border:1px solid #ffffff1f;background:#ffffff0a;font-size:10px;color:#ffffff59}
+  .dot-slot.is-owned[data-region="fire"]{background:radial-gradient(circle at 50% 45%,#ff762430,#1c0c08e0);border-color:#ff8c428f}
+  .dot-slot.is-owned[data-region="air"]{background:radial-gradient(circle at 50% 45%,#a2aeff5c,#101426e0);border-color:#b0bcff8f}
+  .dot-slot.is-owned[data-region="earth"]{background:radial-gradient(circle at 50% 45%,#38e88057,#0a1e14e0);border-color:#52eb8c8f}
+  .dot-slot.is-owned[data-region="water"]{background:radial-gradient(circle at 50% 45%,#22d6f05c,#081c28e0);border-color:#44dcf88f}
+  .dot-slot img{width:100%;height:100%;object-fit:contain;border-radius:50%}
+  .dot-slot.is-selected{box-shadow:0 0 0 2px #ffe082d9}
+
+  .hint{margin:0;font-size:11.5px;line-height:1.38;color:#a9c7be}
+
+  @media (prefers-reduced-motion:reduce){ .garage img,.stand,.gift{transition:none!important} }
+</style>
+</head>
+<body>
+
+<!-- ===== garage scene ===== -->
+<div class="garage"><img id="hangar" src="hangar_bg_february.png" alt=""></div>
+
+<!-- ===== the curved 10 + 10 stand, in the hangar ===== -->
+<div class="stand" id="stand" aria-label="Февральская витрина: двадцать подарков на чёрном бархате">
+  <div class="cup" id="cup">
+    <div class="panel mid"></div>
+    <div class="panel l"></div>
+    <div class="panel r"></div>
+    <div class="rail mid" style="top:24%"></div>
+    <div class="rail l" style="top:24%"></div>
+    <div class="rail r" style="top:24%"></div>
+    <div class="rail mid" style="top:62%"></div>
+    <div class="rail l" style="top:62%"></div>
+    <div class="rail r" style="top:62%"></div>
+    <!-- tiers are injected -->
+  </div>
+</div>
+
+<!-- ===== hud in hangar ===== -->
+<div class="hud">
+  <div class="top-row">
+    <button class="banner" id="openEvent" type="button">
+      <b><span class="dot"></span> Февральское событие</b>
+      <span>Подарки: <i id="countHangar">0</i> / 20 · витрина в ангаре</span>
+    </button>
+    <div class="counter">Подарки <b id="countChip">0</b> / 20</div>
+  </div>
+  <div class="bottom">
+    <button class="cta" id="openEvent2" type="button">К витрине с подарками</button>
+  </div>
+</div>
+
+<!-- ===== event modal ===== -->
+<dialog id="event">
+  <div class="card">
+    <header>
+      <h2>Февральское событие</h2>
+      <button type="button" id="closeEvent" aria-label="Закрыть">✕</button>
+    </header>
+    <div class="tabs" role="tablist">
+      <button class="tab is-active" data-tab="stand" role="tab" aria-selected="true">🎁 Витрина</button>
+      <button class="tab" data-tab="quests" role="tab" aria-selected="false">📋 Находки</button>
+    </div>
+    <div class="body" id="tabBody"></div>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  const ART = 'samples/';
+
+  // 20 gifts, 5 per region; the music box is the first find and lives in the Temple group
+  const REGIONS = [
+    { id: 'fire',  name: 'Кузня',  gifts: [
+      ['val_fire_rose','Сварная роза'], ['val_fire_lantern','Фонарь-сердце'],
+      ['val_fire_clockwork','Заводное сердце'], ['val_fire_chocolates','Шоколад с перцем'],
+      ['val_fire_mittens','Рукавицы'] ]},
+    { id: 'air',   name: 'Разлом', gifts: [
+      ['val_air_balloon','Воздушный шар'], ['val_air_bird','Заводная птичка'],
+      ['val_air_radios','Пара раций'], ['val_air_compass','Компас с сердцем'],
+      ['val_air_kite','Воздушный змей'] ]},
+    { id: 'earth', name: 'Лес',    gifts: [
+      ['val_earth_bouquet','Букет из гаек'], ['val_earth_teddy','Бронемишка'],
+      ['val_earth_ring','Кольцо из шайбы'], ['val_earth_cookies','Печенье-сердечки'],
+      ['val_earth_cushion','Подушка-сердце'] ]},
+    { id: 'water', name: 'Храм',   gifts: [
+      ['val_water_pearl','Жемчужная подвеска'], ['val_water_shell_box','Шкатулка-ракушка'],
+      ['val_water_globe','Снежный шар'], ['val_water_mugs','Кружки'],
+      ['val_water_mirror','Зеркало-сердце'] ]},
+  ];
+  const ALL = REGIONS.flatMap(r => r.gifts.map(([id, name]) => ({ id, name, region: r.id, regionName: r.name })));
+
+  // demo state: the first four finds are claimed
+  const owned = new Set(['val_water_shell_box','val_fire_rose','val_earth_teddy','val_air_compass']);
+  let selected = 'val_water_shell_box';
+
+  const hangar = document.getElementById('hangar');
+  const stand  = document.getElementById('stand');
+  const cup    = document.getElementById('cup');
+  const chip   = document.getElementById('countChip');
+  const chipH  = document.getElementById('countHangar');
+
+  /* ---------- build the two tiers of the hangar stand ----------
+     tier index 0 = upper (10 gifts), 1 = lower (10 gifts).
+     Each tier is split in three segments: left wing (curled towards camera),
+     middle (farther), right wing (curled towards camera). */
+  const SEGMENTS = [
+    { cls:'l',   left:0.6,  width:21,  z: 34, rotY: 34 },   // outer left, closest
+    { cls:'mid', left:15,   width:70,  z:-12, rotY: 0  },   // middle, farther away
+    { cls:'r',   left:79,   width:21,  z: 34, rotY:-34 },   // outer right, closest
+  ];
+  const SEG_ITEMS = [3, 4, 3];   // 10 gifts per tier
+
+  const TIER_TOP = [15, 53];     // % from the top of the stand
+  const GIFT_W_HANGAR = 7.2;     // % of the stand width -> ~72px on a 540px phone
+
+  function buildHangarStand() {
+    let idx = 0;
+    TIER_TOP.forEach((top, tier) => {
+      const row = document.createElement('div');
+      row.className = 'tier';
+      row.style.top = top + '%';
+      SEGMENTS.forEach((seg, s) => {
+        const n = SEG_ITEMS[s];
+        for (let k = 0; k < n; k++) {
+          const g = ALL[(tier * 10 + idx) % ALL.length];
+          const el = document.createElement('div');
+          el.className = 'gift';
+          el.dataset.id = g.id;
+          el.title = g.name;
+          // position inside its own segment, so the curve is respected
+          el.style.left = `calc(${seg.left}% + ${((k + 0.5) / n) * seg.width}% - ${GIFT_W_HANGAR / 2}%)`;
+          el.style.width = GIFT_W_HANGAR + '%';
+          el.style.transform = `translateZ(${seg.z}px)`;
+          el.style.transformOrigin = '50% 100%';
+          if (owned.has(g.id)) el.classList.add('is-picked');
+          const img = document.createElement('img');
+          img.src = ART + g.id + '.webp'; img.alt = g.name; img.loading = 'eager';
+          el.append(img);
+          el.addEventListener('click', () => { selected = g.id; openEvent(); });
+          row.append(el);
+          idx++;
+        }
+      });
+      cup.append(row);
+    });
+    // three warm lamps behind the upper crown
+    [26, 50, 74].forEach(p => {
+      const l = document.createElement('i');
+      l.className = 'lamp';
+      l.style.left = p + '%';
+      l.style.top = '3%';
+      cup.append(l);
+    });
+  }
+
+  /* ---------- counters ---------- */
+  function refreshCounters() {
+    const n = owned.size;
+    chip.textContent = n; chipH.textContent = n;
+  }
+
+  /* ---------- event modal ---------- */
+  const eventDlg = document.getElementById('event');
+  const tabBody  = document.getElementById('tabBody');
+  let tab = 'stand';
+
+  function bigScene() {
+    const wrap = document.createElement('div');
+    wrap.className = 'scene';
+    // same curved stand, larger: 2 tiers x 10, but 2x the gift size
+    const GW = 11.6;
+    let idx = 0;
+    TIER_TOP.forEach(top => {
+      const row = document.createElement('div');
+      row.className = 'tier';
+      row.style.top = (top + 6) + '%';
+      SEGMENTS.forEach((seg, s) => {
+        const n = SEG_ITEMS[s];
+        for (let k = 0; k < n; k++) {
+          const g = ALL[idx % ALL.length];
+          const el = document.createElement('div');
+          el.className = 'gift';
+          el.dataset.id = g.id;
+          el.style.left = `calc(${seg.left}% + ${((k + 0.5) / n) * seg.width}% - ${GW / 2}%)`;
+          el.style.width = GW + '%';
+          el.style.transform = `translateZ(${seg.z}px)`;
+          el.style.transformOrigin = '50% 100%';
+          if (owned.has(g.id)) el.classList.add('is-picked');
+          if (g.id === selected) el.style.outline = '2px solid #ffe082d9';
+          const img = document.createElement('img');
+          img.src = ART + g.id + '.webp'; img.alt = g.name;
+          el.append(img);
+          el.addEventListener('click', () => { selected = g.id; render(); });
+          row.append(el);
+          idx++;
+        }
+      });
+      // rails for the big scene
+      const railMid = document.createElement('div');
+      railMid.className = 'rail mid';
+      railMid.style.top = (top + 12) + '%';
+      wrap.append(railMid);
+      wrap.append(row);
+    });
+    return wrap;
+  }
+
+  function inspectCard() {
+    const g = ALL.find(x => x.id === selected) || ALL[0];
+    const has = owned.has(g.id);
+    const card = document.createElement('div');
+    card.className = 'inspect';
+    card.innerHTML = `
+      <span class="art"><img src="${ART}${g.id}.webp" alt=""></span>
+      <div>
+        <strong>${g.name}${has ? '' : ' · ещё не найден'}</strong>
+        <small>${g.regionName} · подарок ${ALL.indexOf(g) + 1} из 20</small>
+      </div>`;
+    return card;
+  }
+
+  function regionsCard() {
+    const box = document.createElement('div');
+    box.className = 'regions';
+    box.innerHTML = REGIONS.map(r => {
+      const have = r.gifts.filter(([id]) => owned.has(id)).length;
+      const dots = r.gifts.map(([id, name]) => {
+        const has = owned.has(id);
+        const sel = id === selected ? ' is-selected' : '';
+        return has
+          ? `<button class="dot-slot is-owned${sel}" data-region="${r.id}" data-pick="${id}" title="${name}"><img src="${ART}${id}.webp" alt=""></button>`
+          : `<span class="dot-slot" title="${name}">·</span>`;
+      }).join('');
+      return `<div class="reg-row"><span>${r.name} <b>${have}/5</b></span><div class="dots">${dots}</div></div>`;
+    }).join('');
+    box.querySelectorAll('[data-pick]').forEach(btn => {
+      btn.addEventListener('click', () => { selected = btn.dataset.pick; render(); });
+    });
+    return box;
+  }
+
+  function questsTab() {
+    const frag = document.createDocumentFragment();
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.textContent = 'Подарки выпадают с поля и подбираются без хода врага. Найденное остаётся на витрине навсегда.';
+    frag.append(p);
+    REGIONS.forEach(r => {
+      const row = document.createElement('div');
+      row.className = 'regions';
+      const have = r.gifts.filter(([id]) => owned.has(id)).length;
+      row.innerHTML = `<div class="reg-row"><span>${r.name}</span><b>${have}/5</b></div>`;
+      frag.append(row);
+    });
+    return frag;
+  }
+
+  function render() {
+    tabBody.replaceChildren();
+    if (tab === 'stand') {
+      tabBody.append(bigScene(), inspectCard(), regionsCard());
+    } else {
+      tabBody.append(questsTab());
+    }
+  }
+
+  function openEvent() {
+    render();
+    if (!eventDlg.open) eventDlg.showModal();
+  }
+
+  document.getElementById('openEvent').addEventListener('click', openEvent);
+  document.getElementById('openEvent2').addEventListener('click', openEvent);
+  document.getElementById('closeEvent').addEventListener('click', () => eventDlg.close());
+  eventDlg.addEventListener('click', e => { if (e.target === eventDlg) eventDlg.close(); });
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      tab = btn.dataset.tab;
+      document.querySelectorAll('.tab').forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      render();
+    });
+  });
+
+  /* ---------- gentle parallax, same idea as the tree scene ---------- */
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  let gx = 0, gy = 0, cx = 0, cy = 0;
+
+  function loop() {
+    cx += (gx - cx) * 0.1; cy += (gy - cy) * 0.1;
+    stand.style.transform = `translateX(calc(-50% + ${(cx * -10).toFixed(1)}px)) translateY(${(cy * -5).toFixed(1)}px)`;
+    cup.style.transform = `translateZ(-30px) rotateX(${(4 - cy * 2.5).toFixed(2)}deg) rotateY(${(cx * 4).toFixed(2)}deg)`;
+    hangar.style.transform = `scale(1.06) translate3d(${(cx * 8).toFixed(1)}px,${(cy * 5).toFixed(1)}px,0)`;
+    requestAnimationFrame(loop);
+  }
+
+  if (!coarse) {
+    addEventListener('pointermove', e => {
+      gx = (e.clientX / innerWidth - 0.5) * 2;
+      gy = (e.clientY / innerHeight - 0.5) * 2;
+    });
+  }
+  function tilt(e) {
+    if (e.gamma == null) return;
+    gx = Math.max(-1, Math.min(1, e.gamma / 26));
+    gy = Math.max(-1, Math.min(1, ((e.beta ?? 45) - 45) / 30));
+  }
+  function armTilt() {
+    if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') addEventListener('deviceorientation', tilt); }).catch(()=>{});
+    } else { addEventListener('deviceorientation', tilt); }
+    removeEventListener('pointerdown', armTilt);
+  }
+  if (coarse && !reduce) addEventListener('pointerdown', armTilt, { once: true });
+  if (!reduce) requestAnimationFrame(loop);
+
+  buildHangarStand();
+  refreshCounters();
+  render();
+})();
+</script>
+</body>
+</html>

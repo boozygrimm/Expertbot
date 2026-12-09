@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Февральское событие — витрина на чёрном бархате</title>
+<style>
+  :root{
+    --brass:#d8b372;
+    --brass-soft:rgba(216,179,114,.55);
+    --wine:#34161c;
+    --cream:#ffe9c8;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; height:100%; background:#050b0d; color:var(--cream);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    overscroll-behavior:none}
+  .garage{
+    position:relative; isolation:isolate; width:100%; min-height:100dvh; overflow:hidden;
+    background:#050b0d url(hangar_mech_room_v2.webp) center top/cover no-repeat;
+  }
+  /* сцена: стойка и её отражение */
+  .stand-stage{
+    position:absolute; left:50%; bottom:96px;
+    width:94%; max-width:none; transform:translateX(-50%);
+    z-index:3;
+  }
+  .stand-stage img{display:block; width:100%; height:auto; user-select:none; -webkit-user-drag:none}
+  .stand-glow{
+    position:absolute; left:50%; bottom:6%; width:104%; height:30%;
+    transform:translateX(-50%);
+    background:radial-gradient(ellipse at center, rgba(255,186,120,.34), rgba(255,140,80,.10) 45%, transparent 72%);
+    filter:blur(14px); pointer-events:none;
+  }
+  /* затемнение низа, чтобы стойка держалась в объёме */
+  .vignette{
+    position:absolute; inset:0; pointer-events:none;
+    background:
+      linear-gradient(to bottom, rgba(4,10,12,.55) 0%, transparent 22%, transparent 52%, rgba(3,9,11,.72) 88%, #050b0d 100%);
+  }
+
+  /* ---------- HUD ---------- */
+  .hud{position:relative; z-index:5; padding:max(14px, env(safe-area-inset-top)) 16px 0}
+  .banner{
+    display:flex; align-items:center; gap:12px;
+    padding:12px 16px; border-radius:16px;
+    background:linear-gradient(180deg, rgba(58,24,30,.96), rgba(40,16,21,.96));
+    border:1px solid var(--brass-soft);
+    box-shadow:0 10px 28px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,225,180,.13);
+  }
+  .banner .dot{width:11px; height:11px; border-radius:50%; flex:0 0 auto;
+    background:#ff9d6b; box-shadow:0 0 12px rgba(255,157,107,.9)}
+  .banner h1{margin:0; font-size:17px; font-weight:700; letter-spacing:.2px}
+  .banner p{margin:3px 0 0; font-size:12.5px; color:rgba(255,217,184,.86)}
+
+  .chip{
+    position:absolute; top:calc(max(14px, env(safe-area-inset-top)) + 4px); right:16px;
+    padding:10px 16px; border-radius:999px; font-size:14px; font-weight:600;
+    background:rgba(8,16,18,.9); border:1px solid rgba(216,179,114,.35);
+    color:#ffd79e;
+  }
+  .chip b{color:#fff4dc}
+
+
+
+  /* ---------- окно события ---------- */
+  dialog.event{
+    padding:0; border:0; background:transparent; width:min(460px, 100%);
+    max-height:100dvh; color:var(--cream);
+  }
+  dialog.event::backdrop{background:rgba(3,7,9,.86)}
+  .sheet{
+    margin:12px; border-radius:18px; overflow:hidden;
+    background:linear-gradient(180deg,#2a1218,#170a0e 60%,#120a0d);
+    border:1px solid rgba(216,179,114,.42);
+    box-shadow:0 24px 60px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,225,180,.1);
+    max-height:calc(100dvh - 24px); display:flex; flex-direction:column;
+  }
+  .sheet-head{display:flex; align-items:center; justify-content:space-between;
+    padding:14px 16px 10px; gap:10px}
+  .sheet-head h2{margin:0; font-size:16px; font-weight:700}
+  .sheet-head .x{background:none; border:0; color:rgba(255,217,184,.7); font-size:22px; line-height:1;
+    padding:4px 6px; cursor:pointer}
+  .tabs{display:flex; gap:8px; padding:0 16px 12px; flex-wrap:wrap}
+  .tab{padding:8px 14px; border-radius:999px; font-size:12.5px; font-weight:600; cursor:pointer;
+    background:rgba(255,255,255,.05); border:1px solid rgba(216,179,114,.25); color:rgba(255,224,196,.8)}
+  .tab[aria-selected="true"]{background:linear-gradient(180deg,#e8cf95,#c8a068); color:#2a1c08;
+    border-color:rgba(255,246,220,.6)}
+
+  .scene{position:relative; margin:0 10px; border-radius:14px; overflow:hidden;
+    background:#1a0d11; border:1px solid rgba(216,179,114,.22)}
+  .scene img{display:block; width:100%; height:auto}
+  .scene .hot{position:absolute; transform:translate(-50%,-50%); border-radius:10px;
+    background:transparent; border:0; cursor:pointer}
+  .scene .hot:focus-visible{outline:2px solid var(--brass); outline-offset:2px}
+  .scene .hot.is-owned{box-shadow:0 0 0 1px rgba(255,214,150,.55) inset;
+    background:radial-gradient(ellipse at center, rgba(255,196,120,.18), transparent 70%)}
+
+  .inspect{margin:10px 10px 0; padding:12px 14px; border-radius:12px;
+    background:rgba(255,255,255,.045); border:1px solid rgba(216,179,114,.22);
+    display:flex; gap:12px; align-items:center; min-height:64px}
+  .inspect img{width:46px; height:46px; object-fit:contain; flex:0 0 auto}
+  .inspect .t{font-size:14px; font-weight:700}
+  .inspect .s{font-size:12px; color:rgba(255,217,184,.72); margin-top:2px}
+
+  .regs{display:flex; gap:8px; padding:12px 14px 16px; flex-wrap:wrap; align-items:center}
+  .reg{display:flex; align-items:center; gap:6px; font-size:11.5px; color:rgba(255,224,196,.78)}
+  .reg i{width:10px; height:10px; border-radius:50%; display:block}
+  .reg.fire i{background:#ff7043; box-shadow:0 0 8px rgba(255,112,67,.8)}
+  .reg.air i{background:#8fd3ff; box-shadow:0 0 8px rgba(143,211,255,.8)}
+  .reg.earth i{background:#c9a227; box-shadow:0 0 8px rgba(201,162,39,.8)}
+  .reg.water i{background:#5fd0c4; box-shadow:0 0 8px rgba(95,208,196,.8)}
+  .regs .count{margin-left:auto; font-size:12px; color:rgba(255,217,184,.7)}
+
+  .hidden{display:none !important}
+
+
+  .stage-bar{
+    position:absolute; left:0; right:0; bottom:0; z-index:6;
+    display:flex; align-items:center; justify-content:center;
+    padding:10px 16px calc(12px + env(safe-area-inset-bottom));
+    background:linear-gradient(to top, rgba(4,9,11,.96) 30%, rgba(4,9,11,.55) 70%, transparent);
+  }
+</style>
+</head>
+<body>
+
+<div class="garage">
+  <div class="vignette"></div>
+
+  <div class="hud">
+    <button class="banner" id="openEvent" style="width:100%;text-align:left;color:inherit;font:inherit">
+      <span class="dot"></span>
+      <span>
+        <h1>Февральское событие</h1>
+        <p>Подарки: <span class="found-count">4</span> / 20 · витрина в ангаре</p>
+      </span>
+    </button>
+  </div>
+  <div class="chip">Подарки <b><span class="found-count">4</span> / 20</b></div>
+
+  <div class="stand-glow"></div>
+  <div class="stand-stage" id="standStage">
+    <img src="stage_v6.webp" alt="Изогнутая витрина с подарками на чёрном бархате" draggable="false">
+  </div>
+
+</div>
+
+<dialog class="event" id="eventDialog">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2>Февральское событие</h2>
+      <button class="x" id="closeEvent" aria-label="Закрыть">×</button>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true" data-tab="showcase">🎁 Витрина</button>
+      <button class="tab" role="tab" aria-selected="false" data-tab="finds">📋 Находки</button>
+    </div>
+
+    <div class="scene" id="sceneWrap">
+      <img src="stage_v6.webp" alt="Витрина крупнее">
+      <!-- hotspots ставит скрипт -->
+    </div>
+
+    <div class="inspect" id="inspect">
+      <img src="samples/val_water_shell_box.webp" alt="">
+      <div>
+        <div class="t">Шкатулка-ракушка</div>
+        <div class="s">Водная стихия · подарок события</div>
+      </div>
+    </div>
+
+    <div class="regs">
+      <span class="reg fire"><i></i>Огонь</span>
+      <span class="reg air"><i></i>Воздух</span>
+      <span class="reg earth"><i></i>Земля</span>
+      <span class="reg water"><i></i>Вода</span>
+      <span class="count">20 подарков</span>
+    </div>
+  </div>
+</dialog>
+
+<script>
+const GIFTS = [
+  {id:'val_fire_rose',        name:'Сварная роза',      region:'fire'},
+  {id:'val_fire_lantern',     name:'Фонарь-сердце',     region:'fire'},
+  {id:'val_fire_clockwork',   name:'Заводное сердце',   region:'fire'},
+  {id:'val_fire_chocolates',  name:'Шоколад с перцем',  region:'fire'},
+  {id:'val_fire_mittens',     name:'Рукавицы',          region:'fire'},
+  {id:'val_air_balloon',      name:'Воздушный шар',     region:'air'},
+  {id:'val_air_bird',         name:'Заводная птичка',   region:'air'},
+  {id:'val_air_radios',       name:'Пара раций',        region:'air'},
+  {id:'val_air_compass',      name:'Компас с сердцем',  region:'air'},
+  {id:'val_air_kite',         name:'Воздушный змей',    region:'air'},
+  {id:'val_earth_teddy',      name:'Бронемишка',        region:'earth'},
+  {id:'val_earth_bouquet',    name:'Букет из гаек',     region:'earth'},
+  {id:'val_earth_ring',       name:'Кольцо из шайбы',   region:'earth'},
+  {id:'val_earth_cookies',    name:'Печенье-сердечки',  region:'earth'},
+  {id:'val_earth_cushion',    name:'Подушка-сердце',    region:'earth'},
+  {id:'val_water_pearl',      name:'Жемчужная подвеска',region:'water'},
+  {id:'val_water_shell_box',  name:'Шкатулка-ракушка',  region:'water'},
+  {id:'val_water_globe',      name:'Снежный шар',       region:'water'},
+  {id:'val_water_mugs',       name:'Кружки',            region:'water'},
+  {id:'val_water_mirror',     name:'Зеркало-сердце',    region:'water'},
+];
+
+// координаты подарков в stand_gifts_v12b.png (1303×555), проценты
+const POS = [
+  [14.04,28.3,6.16,13.77],
+  [20.52,23.95,6.16,14.33],
+  [27.0,23.04,6.16,11.26],
+  [33.49,22.02,6.16,10.43],
+  [39.97,21.88,6.16,9.18],
+  [46.45,21.45,6.16,15.58],
+  [52.93,21.1,6.16,10.99],
+  [59.41,20.64,6.16,12.65],
+  [65.9,21.68,6.16,12.38],
+  [72.38,24.91,6.16,14.61],
+  [78.86,25.43,6.16,12.94],
+  [85.34,28.37,6.16,13.63],
+  [23.07,51.38,6.78,13.63],
+  [30.88,54.11,6.78,12.24],
+  [38.7,56.44,6.78,11.26],
+  [46.51,55.8,6.78,15.43],
+  [54.32,55.92,6.78,15.43],
+  [62.13,54.6,6.78,15.58],
+  [69.94,55.19,6.78,10.85],
+  [77.75,50.41,6.78,16.41]
+];
+
+// ДЕМО: полный набор, чтобы видеть все украшения зажжёнными.
+// Для реального состояния заменить на набор найденных подарков.
+const OWNED = new Set([
+  'val_fire_rose','val_fire_lantern','val_fire_clockwork','val_fire_chocolates','val_fire_mittens',
+  'val_air_balloon','val_air_bird','val_air_radios','val_air_compass','val_air_kite',
+  'val_earth_teddy','val_earth_bouquet','val_earth_ring','val_earth_cookies','val_earth_cushion',
+  'val_water_pearl','val_water_shell_box','val_water_globe','val_water_mugs','val_water_mirror',
+]);
+const REGION_RU = {fire:'Огонь', air:'Воздух', earth:'Земля', water:'Вода'};
+const REGION_COLOR = {fire:'#ff7043', air:'#8fd3ff', earth:'#c9a227', water:'#5fd0c4'};
+
+function paintCounts(){
+  document.querySelectorAll('.found-count').forEach(el => el.textContent = OWNED.size);
+}
+
+function buildHotspots(){
+  const wrap = document.getElementById('sceneWrap');
+  GIFTS.forEach((g, i) => {
+    const [x, y, pw, ph] = POS[i];
+    const btn = document.createElement('button');
+    btn.className = 'hot' + (OWNED.has(g.id) ? ' is-owned' : '');
+    btn.style.left = x + '%';
+    btn.style.top = y + '%';
+    btn.style.width = (pw * 1.18) + '%';
+    btn.style.height = (ph * 1.22) + '%';
+    btn.setAttribute('aria-label', g.name);
+    btn.addEventListener('click', () => inspect(g));
+    wrap.appendChild(btn);
+  });
+}
+
+function inspect(g){
+  const box = document.getElementById('inspect');
+  box.querySelector('img').src = `samples/${g.id}.webp`;
+  box.querySelector('.t').textContent = g.name;
+  const state = OWNED.has(g.id) ? 'найден' : 'ещё не найден';
+  box.querySelector('.s').textContent = `${REGION_RU[g.region]} стихия · ${state}`;
+  box.querySelector('.s').style.color = OWNED.has(g.id)
+    ? 'rgba(255,217,184,.72)' : REGION_COLOR[g.region];
+}
+
+
+/* ---------- окно ---------- */
+const dlg = document.getElementById('eventDialog');
+document.getElementById('openEvent').addEventListener('click', () => dlg.showModal());
+document.getElementById('closeEvent').addEventListener('click', () => dlg.close());
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+paintCounts();
+
+/* вкладки */
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+    const name = tab.dataset.tab;
+    document.getElementById('sceneWrap').hidden = name !== 'showcase';
+    document.getElementById('decimalGuard')?.remove();
+    const insp = document.getElementById('inspect');
+    if (insp) insp.hidden = name !== 'showcase';
+  });
+});
+</script>
+</body>
+</html>
