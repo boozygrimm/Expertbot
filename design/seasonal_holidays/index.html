@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Бархатная витрина — праздничная сортировочная</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #081316;
+      color: #e8efeb;
+      font-synthesis: none;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 75% 0%, rgba(76, 89, 75, .19), transparent 37rem),
+        linear-gradient(155deg, #0e2425, #081316 60%, #111517);
+    }
+    button { font: inherit; }
+    button:focus-visible { outline: 3px solid #fff0a8; outline-offset: 3px; }
+    .page { width: min(100% - 32px, 1000px); margin: 0 auto; padding: 27px 0 45px; }
+    .eyebrow {
+      margin: 0 0 7px;
+      color: #d4b689;
+      font-size: .7rem;
+      font-weight: 750;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 0; color: #fff4e2; font-family: Georgia, serif; font-size: clamp(1.7rem, 4vw, 2.5rem); font-weight: 600; line-height: 1.1; }
+    .intro { max-width: 42rem; margin: 10px 0 23px; color: #aabeb8; font-size: .92rem; line-height: 1.5; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 350px); align-items: start; gap: 20px; }
+    .preview {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: clamp(10px, 2vw, 18px);
+      border: 1px solid #3f5350;
+      border-radius: 20px;
+      background: linear-gradient(150deg, #17302f, #101d20 56%, #111a1d);
+      box-shadow: 0 18px 54px #0005;
+    }
+    .scene {
+      width: min(100%, 460px);
+      aspect-ratio: 1152 / 2064;
+      overflow: hidden;
+      border: 1px solid #52645b;
+      border-radius: 11px;
+      background: #07151a;
+      box-shadow: 0 16px 32px #0008;
+    }
+    .scene[data-surface="showcase"] { aspect-ratio: 680 / 850; }
+    .art { display: block; width: 100%; height: 100%; }
+    .art > image, .light-layer, .cabinet-glow-layer, .gift-aura, .gift-glint { pointer-events: none; }
+    .light-layer[data-visible="false"], .cabinet-glow-layer[data-visible="false"] { display: none; }
+    .cabinet-glow-layer { opacity: .78; animation: warm-glow 6s ease-in-out infinite; animation-delay: var(--glow-delay, 0s); }
+    .gift-aura { opacity: .42; animation: gift-shimmer 4.8s ease-in-out infinite; animation-delay: var(--aura-delay, 0s); }
+    .gift-glint { opacity: 0; animation: micro-glint 7.2s ease-in-out infinite; animation-delay: var(--glint-delay, 0s); }
+    #scene[data-motion="off"] .cabinet-glow-layer { animation: none; opacity: .78; }
+    #scene[data-motion="off"] .gift-aura { animation: none; opacity: .42; }
+    #scene[data-motion="off"] .gift-glint { animation: none; opacity: .18; }
+    @keyframes warm-glow {
+      0%, 100% { opacity: .52; }
+      50% { opacity: 1; }
+    }
+    @keyframes gift-shimmer {
+      0%, 100% { opacity: .08; }
+      50% { opacity: 1; }
+    }
+    @keyframes micro-glint {
+      0%, 68%, 100% { opacity: 0; }
+      78% { opacity: 1; }
+      88% { opacity: 0; }
+    }
+    .reduced-motion-note { display: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .cabinet-glow-layer { animation: none; opacity: .78; }
+      .gift-aura { animation: none; opacity: .42; }
+      .gift-glint { animation: none; opacity: .18; }
+      .reduced-motion-note { display: inline; }
+    }
+    .shelf-item { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .shelf-hit { fill: transparent; stroke: transparent; stroke-width: 4; pointer-events: all; }
+    /* No selection or touch frame; only keyboard focus needs a visible marker. */
+    .shelf-item:focus-visible .shelf-hit { fill: #ffe6bc12; stroke: #ffd68b; }
+    .shelf-item:focus { outline: none; }
+    .scene[data-surface="hangar"] .shelf-item { pointer-events: none; cursor: default; }
+    .scene-status { width: min(100%, 460px); margin: 0 0 9px; padding: 8px 10px; border: 1px solid #52645b; border-radius: 8px; background: #152a27; color: #e5eee1; font-size: .82rem; line-height: 1.4; }
+    .scene-caption { width: min(100%, 460px); margin: 5px 0 0; color: #9bb3a7; font-size: .75rem; line-height: 1.45; }
+    .panel {
+      padding: 21px;
+      border: 1px solid #43504a;
+      border-radius: 18px;
+      background: linear-gradient(165deg, #172927f5, #0f1c1ef5);
+      box-shadow: 0 16px 40px #0003;
+    }
+    .panel-head { margin: 0; color: #f6e7ce; font-family: Georgia, serif; font-size: 1.25rem; font-weight: 600; }
+    .panel-copy { margin: 7px 0 19px; color: #aac0b8; font-size: .84rem; line-height: 1.5; }
+    fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+    fieldset + fieldset { margin-top: 21px; padding-top: 18px; border-top: 1px solid #38504a; }
+    legend { display: block; width: 100%; margin: 0 0 9px; padding: 0; color: #e8d7bb; font-size: .82rem; font-weight: 750; }
+    .choices { display: flex; flex-wrap: wrap; gap: 6px; }
+    .choice {
+      min-width: 44px;
+      min-height: 44px;
+      flex: 1 1 44px;
+      padding: 7px 9px;
+      border: 1px solid #53645a;
+      border-radius: 9px;
+      background: #1a302d;
+      color: #c6d7ce;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .choice:hover { border-color: #c3a777; background: #283b34; }
+    .choice[aria-pressed="true"] { border-color: #e4c18a; background: #755037; color: #fff8e9; box-shadow: inset 0 1px #ffd69b55; }
+    .view-choices .choice { flex-basis: 100px; }
+    .stage-name { min-height: 1.35em; margin: 10px 0 0; color: #ffe0b6; font-size: .82rem; font-weight: 650; }
+    .light-caveat { margin: 5px 0 0; color: #b9cbbb; font-size: .75rem; line-height: 1.4; }
+    .hint { margin: 6px 0 0; color: #91a9a0; font-size: .76rem; line-height: 1.45; }
+    .note {
+      margin: 21px 0 0;
+      padding: 13px 14px;
+      border-left: 2px solid #c69a65;
+      border-radius: 0 9px 9px 0;
+      background: #d9aa6e0c;
+      color: #b8c8bd;
+      font-size: .8rem;
+      line-height: 1.5;
+    }
+    .note strong { color: #f1dfc3; }
+    .sample-toggle {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      margin-top: 12px;
+      color: #e2dfcf;
+      font-size: .82rem;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .sample-toggle input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: #ce946b; }
+    .motion-note { margin: 1px 0 0 30px; color: #a5b9af; font-size: .73rem; line-height: 1.4; }
+    #sample-gifts[data-visible="false"] { display: none; }
+    .samples { margin-top: 32px; }
+    .samples h2 { margin: 0; color: #fff4e2; font-family: Georgia, serif; font-size: 1.5rem; font-weight: 600; }
+    .samples-copy { max-width: 42rem; margin: 8px 0 15px; color: #aac0b8; font-size: .84rem; line-height: 1.5; }
+    .backdrop-choices { display: flex; gap: 7px; max-width: 300px; margin-bottom: 13px; }
+    .region + .region { margin-top: 22px; }
+    .region-title { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 9px; color: #f4dfbf; font-family: Georgia, serif; font-size: 1.1rem; font-weight: 600; }
+    .region-title small { align-self: center; color: #9eb6a8; font-family: system-ui, sans-serif; font-size: .72rem; font-weight: 600; }
+    .sample-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+    .sample-card { min-width: 0; overflow: hidden; border: 1px solid #40544b; border-radius: 13px; background: #142522; }
+    .sample-art { display: grid; place-items: center; aspect-ratio: 1; padding: 10px; background: radial-gradient(circle, #2b4840, #0c1b1c 72%); }
+    .samples[data-backdrop="light"] .sample-art:not(.pending-art) { background: #e8ded0; }
+    .sample-art img { display: block; width: min(100%, 150px); height: auto; aspect-ratio: 1; }
+    .sample-art.pending-art { background: repeating-linear-gradient(135deg, #1c302d 0 11px, #192a28 11px 22px); color: #779087; font-size: 2rem; letter-spacing: .15em; }
+    .sample-card[data-status="pending"] { border-style: dashed; }
+    .sample-label { padding: 11px 12px 13px; }
+    .sample-label small { display: block; margin-bottom: 4px; color: #baa982; font-size: .68rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+    .sample-label strong { color: #f3ead8; font-size: .85rem; overflow-wrap: anywhere; }
+    .tile-caption { margin: 19px 0 8px; color: #b8cbc0; font-size: .8rem; }
+    .tile-row { display: flex; flex-wrap: wrap; gap: 9px; }
+    .sample-tile { display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid #d6b667; border-radius: 4px; background: radial-gradient(ellipse, #1d5948, #12282a); }
+    .sample-tile img { width: 92%; height: 92%; object-fit: contain; }
+    .footer { margin: 17px 2px 0; color: #819a91; font-size: .75rem; line-height: 1.5; }
+    @media (max-width: 700px) {
+      .page { width: min(100% - 20px, 520px); padding-top: 16px; }
+      h1 { font-size: 1.3rem; }
+      .intro { margin: 6px 0 12px; font-size: .8rem; line-height: 1.4; }
+      .layout { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+      .panel { order: -1; padding: 10px; }
+      .scene-status { position: sticky; top: 6px; z-index: 2; box-shadow: 0 5px 14px #0008; }
+      .panel-head, .panel-copy, .note, .hint { display: none; }
+      legend { margin-bottom: 5px; font-size: .76rem; }
+      fieldset + fieldset { margin-top: 8px; padding-top: 8px; }
+      #stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; }
+      #stages .choice { min-width: 0; padding: 4px; }
+      .stage-name { margin-top: 5px; font-size: .76rem; }
+      .sample-toggle { margin-top: 2px; }
+      .preview { padding: 9px; border-radius: 15px; }
+      .samples { margin-top: 24px; }
+      .sample-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <p class="eyebrow">День влюблённых · проба витрины</p>
+    <h1>Бархатная витрина подарков</h1>
+    <p class="intro">Чёрный бархат за полками и подушечки под подарками. Ангар и сами подарки сохранены; все детали витрины наложены отдельно.</p>
+    <div class="layout">
+      <section class="preview" aria-label="Изображение сортировочной">
+        <p class="scene-status" id="gift-info" role="status" aria-live="polite">Нажмите на подарок, чтобы увидеть его название.</p>
+        <div class="scene" id="scene" data-surface="showcase" data-motion="on">
+          <svg class="art" id="art" viewBox="260 930 680 850" preserveAspectRatio="xMidYMid meet" role="group" aria-labelledby="art-title art-description" xmlns="http://www.w3.org/2000/svg">
+            <title id="art-title">Проба шкафа с чёрным бархатом и подушечками</title>
+            <desc id="art-description">Двадцать отдельных подарков с бордовыми подушечками на четырёх полках, на задней стенке чёрный бархат. На витрине можно нажать на подарок и узнать его название. Свечение, блики и сердечки — отдельные слои.</desc>
+            <defs>
+              <linearGradient id="gold-beam" x1="0" y1="0" x2=".35" y2="1">
+                <stop offset="0" stop-color="#fff3ca" stop-opacity=".38"/>
+                <stop offset=".26" stop-color="#ffc67c" stop-opacity=".24"/>
+                <stop offset=".72" stop-color="#ffbd69" stop-opacity=".12"/>
+                <stop offset="1" stop-color="#f99a61" stop-opacity="0"/>
+              </linearGradient>
+              <linearGradient id="rose-beam" x1="1" y1="0" x2=".35" y2="1">
+                <stop offset="0" stop-color="#ffe3c8" stop-opacity=".32"/>
+                <stop offset=".32" stop-color="#ffb88e" stop-opacity=".20"/>
+                <stop offset=".75" stop-color="#f78f7d" stop-opacity=".10"/>
+                <stop offset="1" stop-color="#ffbd8a" stop-opacity="0"/>
+              </linearGradient>
+              <radialGradient id="warm-pool">
+                <stop offset="0" stop-color="#fff0b9" stop-opacity=".40"/>
+                <stop offset=".36" stop-color="#ffd18d" stop-opacity=".18"/>
+                <stop offset="1" stop-color="#ffc77f" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="rose-pool">
+                <stop offset="0" stop-color="#ffc9aa" stop-opacity=".42"/>
+                <stop offset=".48" stop-color="#fa9d87" stop-opacity=".15"/>
+                <stop offset="1" stop-color="#f18b80" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="heart-fill" cx="50%" cy="42%" r="65%">
+                <stop offset="0" stop-color="#ffe1bc" stop-opacity=".30"/>
+                <stop offset=".72" stop-color="#ff9d8c" stop-opacity=".16"/>
+                <stop offset="1" stop-color="#ed7580" stop-opacity=".02"/>
+              </radialGradient>
+              <radialGradient id="lamp-halo">
+                <stop offset="0" stop-color="#fff0c0" stop-opacity=".55"/>
+                <stop offset=".28" stop-color="#ffd18c" stop-opacity=".32"/>
+                <stop offset="1" stop-color="#e5a45c" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="shelf-warmth">
+                <stop offset="0" stop-color="#f6c483" stop-opacity=".23"/>
+                <stop offset=".45" stop-color="#e6a86c" stop-opacity=".09"/>
+                <stop offset="1" stop-color="#c67d59" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="gift-aura-gradient">
+                <stop offset="0" stop-color="#ffc77e" stop-opacity=".45"/>
+                <stop offset=".48" stop-color="#ffc77e" stop-opacity=".32"/>
+                <stop offset=".75" stop-color="#ffc77e" stop-opacity=".12"/>
+                <stop offset="1" stop-color="#ffc77e" stop-opacity="0"/>
+              </radialGradient>
+              <radialGradient id="glint-halo">
+                <stop offset="0" stop-color="#fff5d4" stop-opacity=".85"/>
+                <stop offset=".3" stop-color="#ffe4ae" stop-opacity=".34"/>
+                <stop offset="1" stop-color="#f8b978" stop-opacity="0"/>
+              </radialGradient>
+              <g id="sparkle-shape">
+                <circle r="13" fill="url(#glint-halo)"/>
+                <path d="M0 -9 C.65 -3.2 1.4 -1.4 6.3 0 C1.4 1.4 .65 3.2 0 9 C-.65 3.2 -1.4 1.4 -6.3 0 C-1.4 -1.4 -.65 -3.2 0 -9 Z" fill="#fff8dc"/>
+                <circle r="1.4" fill="#fffefa"/>
+              </g>
+              <filter id="soft-beam" x="-20%" y="-10%" width="140%" height="120%" color-interpolation-filters="sRGB">
+                <feGaussianBlur stdDeviation="16"/>
+              </filter>
+              <filter id="soft-heart" x="-35%" y="-35%" width="170%" height="170%" color-interpolation-filters="sRGB">
+                <feGaussianBlur stdDeviation="5"/>
+              </filter>
+              <path id="heart" d="M0 18 C-30-13-61 5-61 32 C-61 57-35 79 0 104 C35 79 61 57 61 32 C61 5 30-13 0 18 Z"/>
+              <image id="pillow-shape" href="sorting_cabinet_pillow.webp" x="0" y="0" width="104" height="42" preserveAspectRatio="none"/>
+            </defs>
+            <!-- Фон, шкаф, бархат, каждая подушка и подарок и свет — отдельные слои. -->
+            <image href="valentine_mail_sorting_concept.png" x="0" y="0" width="1152" height="2064"/>
+            <image id="cabinet-layer" href="sorting_cabinet_v2.webp" x="140" y="900" width="870" height="960" preserveAspectRatio="none"/>
+            <image id="velvet-layer" href="sorting_cabinet_velvet.webp" x="140" y="900" width="870" height="960" preserveAspectRatio="none"/>
+            <!-- Тёплое свечение под нарисованными лампами плавно меняется. -->
+            <g id="cabinet-glow" aria-hidden="true" pointer-events="none">
+              <g class="cabinet-glow-layer" data-stage="1" data-visible="true" style="--glow-delay:-1.6s">
+                <ellipse cx="456" cy="961" rx="55" ry="35" fill="url(#lamp-halo)"/>
+                <ellipse cx="755" cy="974" rx="55" ry="35" fill="url(#lamp-halo)"/>
+                <ellipse cx="456" cy="1022" rx="110" ry="67" fill="url(#shelf-warmth)"/>
+                <ellipse cx="755" cy="1032" rx="110" ry="67" fill="url(#shelf-warmth)"/>
+              </g>
+              <g class="cabinet-glow-layer" data-stage="2" data-visible="true" style="--glow-delay:-4.9s">
+                <ellipse cx="455" cy="1161" rx="55" ry="30" fill="url(#lamp-halo)"/>
+                <ellipse cx="755" cy="1170" rx="55" ry="30" fill="url(#lamp-halo)"/>
+                <ellipse cx="455" cy="1224" rx="110" ry="65" fill="url(#shelf-warmth)"/>
+                <ellipse cx="755" cy="1234" rx="110" ry="65" fill="url(#shelf-warmth)"/>
+              </g>
+              <g class="cabinet-glow-layer" data-stage="3" data-visible="true" style="--glow-delay:-0.3s">
+                <ellipse cx="455" cy="1350" rx="55" ry="26" fill="url(#lamp-halo)"/>
+                <ellipse cx="755" cy="1352" rx="55" ry="26" fill="url(#lamp-halo)"/>
+                <ellipse cx="455" cy="1417" rx="110" ry="65" fill="url(#shelf-warmth)"/>
+                <ellipse cx="755" cy="1419" rx="110" ry="65" fill="url(#shelf-warmth)"/>
+              </g>
+              <g class="cabinet-glow-layer" data-stage="4" data-visible="true" style="--glow-delay:-6.5s">
+                <ellipse cx="755" cy="1537" rx="55" ry="26" fill="url(#lamp-halo)"/>
+                <ellipse cx="755" cy="1604" rx="120" ry="67" fill="url(#shelf-warmth)"/>
+              </g>
+            </g>
+            <g id="sample-gifts" data-visible="true">
+            <!-- BEGIN GENERATED SHELF GIFTS -->
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Кузня, Сварная роза" data-gift-id="val_fire_rose" data-name="Сварная роза" data-region="Кузня" data-selected="false">
+                <rect class="shelf-hit" x="320" y="947" width="112" height="180" rx="6"/>
+                <use class="gift-cushion" href="#pillow-shape" x="324" y="1083" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_fire_rose.webp" x="321" y="1010" width="110" height="110" pointer-events="none"/>
+                <use class="gift-glint" href="#sparkle-shape" x="383" y="1044" data-shelf="1" style="--glint-delay:-2.4s" pointer-events="none" aria-hidden="true"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Кузня, Кованый фонарь-сердце" data-gift-id="val_fire_lantern" data-name="Кованый фонарь-сердце" data-region="Кузня" data-selected="false">
+                <rect class="shelf-hit" x="432" y="950" width="112" height="180" rx="6"/>
+                <ellipse class="gift-aura" cx="488" cy="1055" rx="62" ry="59" fill="url(#gift-aura-gradient)" style="--aura-delay:0.0s" pointer-events="none" aria-hidden="true"/>
+                <use class="gift-cushion" href="#pillow-shape" x="436" y="1086" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_fire_lantern.webp" x="433" y="1005" width="110" height="110" pointer-events="none"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Кузня, Заводное сердце" data-gift-id="val_fire_clockwork" data-name="Заводное сердце" data-region="Кузня" data-selected="false">
+                <rect class="shelf-hit" x="544" y="953" width="112" height="180" rx="6"/>
+                <use class="gift-cushion" href="#pillow-shape" x="548" y="1089" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_fire_clockwork.webp" x="545" y="1008" width="110" height="110" pointer-events="none"/>
+                <use class="gift-glint" href="#sparkle-shape" x="620" y="1040" data-shelf="1" style="--glint-delay:-6.0s" pointer-events="none" aria-hidden="true"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Кузня, Шоколад с перцем" data-gift-id="val_fire_chocolates" data-name="Шоколад с перцем" data-region="Кузня" data-selected="false">
+                <rect class="shelf-hit" x="656" y="956" width="112" height="180" rx="6"/>
+                <ellipse class="gift-aura" cx="712" cy="1061" rx="62" ry="59" fill="url(#gift-aura-gradient)" style="--aura-delay:-2.4s" pointer-events="none" aria-hidden="true"/>
+                <use class="gift-cushion" href="#pillow-shape" x="660" y="1092" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_fire_chocolates.webp" x="657" y="1011" width="110" height="110" pointer-events="none"/>
+                <use class="gift-glint" href="#sparkle-shape" x="729" y="1049" data-shelf="1" style="--glint-delay:-0.6s" pointer-events="none" aria-hidden="true"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Кузня, Тёплые рукавицы" data-gift-id="val_fire_mittens" data-name="Тёплые рукавицы" data-region="Кузня" data-selected="false">
+                <rect class="shelf-hit" x="768" y="959" width="112" height="180" rx="6"/>
+                <use class="gift-cushion" href="#pillow-shape" x="772" y="1095" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_fire_mittens.webp" x="769" y="1014" width="110" height="110" pointer-events="none"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Разлом, Сердечный воздушный шар" data-gift-id="val_air_balloon" data-name="Сердечный воздушный шар" data-region="Разлом" data-selected="false">
+                <rect class="shelf-hit" x="320" y="1151" width="112" height="180" rx="6"/>
+                <ellipse class="gift-aura" cx="376" cy="1263" rx="62" ry="59" fill="url(#gift-aura-gradient)" style="--aura-delay:-0.6s" pointer-events="none" aria-hidden="true"/>
+                <use class="gift-cushion" href="#pillow-shape" x="324" y="1287" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_air_balloon.webp" x="321" y="1213" width="110" height="110" pointer-events="none"/>
+                <use class="gift-glint" href="#sparkle-shape" x="360" y="1231" data-shelf="2" style="--glint-delay:-5.4s" pointer-events="none" aria-hidden="true"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Разлом, Заводная птичка" data-gift-id="val_air_bird" data-name="Заводная птичка" data-region="Разлом" data-selected="false">
+                <rect class="shelf-hit" x="432" y="1151" width="112" height="180" rx="6"/>
+                <use class="gift-cushion" href="#pillow-shape" x="436" y="1287" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_air_bird.webp" x="433" y="1216" width="110" height="110" pointer-events="none"/>
+                <use class="gift-glint" href="#sparkle-shape" x="498" y="1251" data-shelf="2" style="--glint-delay:-1.2s" pointer-events="none" aria-hidden="true"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Разлом, Пара раций" data-gift-id="val_air_radios" data-name="Пара раций" data-region="Разлом" data-selected="false">
+                <rect class="shelf-hit" x="544" y="1151" width="112" height="180" rx="6"/>
+                <use class="gift-cushion" href="#pillow-shape" x="548" y="1287" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_air_radios.webp" x="545" y="1206" width="110" height="110" pointer-events="none"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Разлом, Компас с сердцем" data-gift-id="val_air_compass" data-name="Компас с сердцем" data-region="Разлом" data-selected="false">
+                <rect class="shelf-hit" x="656" y="1151" width="112" height="180" rx="6"/>
+                <ellipse class="gift-aura" cx="712" cy="1256" rx="62" ry="59" fill="url(#gift-aura-gradient)" style="--aura-delay:-3.6s" pointer-events="none" aria-hidden="true"/>
+                <use class="gift-cushion" href="#pillow-shape" x="660" y="1287" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_air_compass.webp" x="657" y="1206" width="110" height="110" pointer-events="none"/>
+                <use class="gift-glint" href="#sparkle-shape" x="727" y="1246" data-shelf="2" style="--glint-delay:-4.2s" pointer-events="none" aria-hidden="true"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Разлом, Воздушный змей" data-gift-id="val_air_kite" data-name="Воздушный змей" data-region="Разлом" data-selected="false">
+                <rect class="shelf-hit" x="768" y="1151" width="112" height="180" rx="6"/>
+                <use class="gift-cushion" href="#pillow-shape" x="772" y="1287" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_air_kite.webp" x="769" y="1221" width="110" height="110" pointer-events="none"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Лес, Букет из гаек" data-gift-id="val_earth_bouquet" data-name="Букет из гаек" data-region="Лес" data-selected="false">
+                <rect class="shelf-hit" x="320" y="1334" width="112" height="180" rx="6"/>
+                <ellipse class="gift-aura" cx="376" cy="1447" rx="62" ry="59" fill="url(#gift-aura-gradient)" style="--aura-delay:-1.2s" pointer-events="none" aria-hidden="true"/>
+                <use class="gift-cushion" href="#pillow-shape" x="324" y="1470" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_earth_bouquet.webp" x="321" y="1397" width="110" height="110" pointer-events="none"/>
+                <use class="gift-glint" href="#sparkle-shape" x="366" y="1432" data-shelf="3" style="--glint-delay:-3.0s" pointer-events="none" aria-hidden="true"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Лес, Бронемишка" data-gift-id="val_earth_teddy" data-name="Бронемишка" data-region="Лес" data-selected="false">
+                <rect class="shelf-hit" x="432" y="1334" width="112" height="180" rx="6"/>
+                <use class="gift-cushion" href="#pillow-shape" x="436" y="1470" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_earth_teddy.webp" x="433" y="1389" width="110" height="110" pointer-events="none"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Лес, Кольцо из шайбы" data-gift-id="val_earth_ring" data-name="Кольцо из шайбы" data-region="Лес" data-selected="false">
+                <rect class="shelf-hit" x="544" y="1334" width="112" height="180" rx="6"/>
+                <ellipse class="gift-aura" cx="600" cy="1439" rx="62" ry="59" fill="url(#gift-aura-gradient)" style="--aura-delay:-4.2s" pointer-events="none" aria-hidden="true"/>
+                <use class="gift-cushion" href="#pillow-shape" x="548" y="1470" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_earth_ring.webp" x="545" y="1389" width="110" height="110" pointer-events="none"/>
+                <use class="gift-glint" href="#sparkle-shape" x="593" y="1440" data-shelf="3" style="--glint-delay:0.0s" pointer-events="none" aria-hidden="true"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Лес, Банка печенья-сердечек" data-gift-id="val_earth_cookies" data-name="Банка печенья-сердечек" data-region="Лес" data-selected="false">
+                <rect class="shelf-hit" x="656" y="1334" width="112" height="180" rx="6"/>
+                <use class="gift-cushion" href="#pillow-shape" x="660" y="1470" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_earth_cookies.webp" x="657" y="1389" width="110" height="110" pointer-events="none"/>
+                <use class="gift-glint" href="#sparkle-shape" x="709" y="1421" data-shelf="3" style="--glint-delay:-6.6s" pointer-events="none" aria-hidden="true"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Лес, Подушка-сердце" data-gift-id="val_earth_cushion" data-name="Подушка-сердце" data-region="Лес" data-selected="false">
+                <rect class="shelf-hit" x="768" y="1334" width="112" height="180" rx="6"/>
+                <use class="gift-cushion" href="#pillow-shape" x="772" y="1470" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_earth_cushion.webp" x="769" y="1389" width="110" height="110" pointer-events="none"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Храм, Жемчужная подвеска" data-gift-id="val_water_pearl" data-name="Жемчужная подвеска" data-region="Храм" data-selected="false">
+                <rect class="shelf-hit" x="320" y="1536" width="112" height="180" rx="6"/>
+                <ellipse class="gift-aura" cx="376" cy="1641" rx="62" ry="59" fill="url(#gift-aura-gradient)" style="--aura-delay:-1.8s" pointer-events="none" aria-hidden="true"/>
+                <use class="gift-cushion" href="#pillow-shape" x="324" y="1672" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_water_pearl.webp" x="321" y="1591" width="110" height="110" pointer-events="none"/>
+                <use class="gift-glint" href="#sparkle-shape" x="357" y="1632" data-shelf="4" style="--glint-delay:-1.8s" pointer-events="none" aria-hidden="true"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Храм, Шкатулка-ракушка" data-gift-id="val_water_shell_box" data-name="Шкатулка-ракушка" data-region="Храм" data-selected="false">
+                <rect class="shelf-hit" x="432" y="1536" width="112" height="180" rx="6"/>
+                <use class="gift-cushion" href="#pillow-shape" x="436" y="1672" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_water_shell_box.webp" x="433" y="1591" width="110" height="110" pointer-events="none"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Храм, Снежный шар" data-gift-id="val_water_globe" data-name="Снежный шар" data-region="Храм" data-selected="false">
+                <rect class="shelf-hit" x="544" y="1536" width="112" height="180" rx="6"/>
+                <use class="gift-cushion" href="#pillow-shape" x="548" y="1672" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_water_globe.webp" x="545" y="1591" width="110" height="110" pointer-events="none"/>
+                <use class="gift-glint" href="#sparkle-shape" x="613" y="1677" data-shelf="4" style="--glint-delay:-4.8s" pointer-events="none" aria-hidden="true"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Храм, Кружки в спасательном круге" data-gift-id="val_water_mugs" data-name="Кружки в спасательном круге" data-region="Храм" data-selected="false">
+                <rect class="shelf-hit" x="656" y="1536" width="112" height="180" rx="6"/>
+                <use class="gift-cushion" href="#pillow-shape" x="660" y="1672" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_water_mugs.webp" x="657" y="1591" width="110" height="110" pointer-events="none"/>
+              </g>
+              <g class="shelf-item" role="button" tabindex="0" aria-pressed="false" aria-label="Посмотреть: Храм, Зеркало-сердце" data-gift-id="val_water_mirror" data-name="Зеркало-сердце" data-region="Храм" data-selected="false">
+                <rect class="shelf-hit" x="768" y="1536" width="112" height="180" rx="6"/>
+                <ellipse class="gift-aura" cx="824" cy="1649" rx="62" ry="59" fill="url(#gift-aura-gradient)" style="--aura-delay:-3.0s" pointer-events="none" aria-hidden="true"/>
+                <use class="gift-cushion" href="#pillow-shape" x="772" y="1672" pointer-events="none" aria-hidden="true"/>
+                <image class="gift-icon" href="samples/val_water_mirror.webp" x="769" y="1599" width="110" height="110" pointer-events="none"/>
+                <use class="gift-glint" href="#sparkle-shape" x="851" y="1621" data-shelf="4" style="--glint-delay:-3.6s" pointer-events="none" aria-hidden="true"/>
+              </g>
+            <!-- END GENERATED SHELF GIFTS -->
+            </g>
+            <g id="lights" aria-hidden="true">
+              <g class="light-layer" data-stage="1" data-visible="true">
+                <path d="M365 590 Q400 575 422 602 L775 1475 Q568 1535 240 1430 Z" fill="url(#gold-beam)" opacity=".64" filter="url(#soft-beam)"/>
+                <ellipse cx="406" cy="611" rx="57" ry="41" fill="url(#warm-pool)" opacity=".62"/>
+                <ellipse cx="560" cy="1260" rx="290" ry="98" fill="url(#warm-pool)" opacity=".36"/>
+                <ellipse cx="610" cy="1816" rx="265" ry="85" fill="url(#warm-pool)" opacity=".20"/>
+              </g>
+              <g class="light-layer" data-stage="2" data-visible="true">
+                <path d="M735 646 Q765 631 789 654 L916 1455 Q662 1515 315 1500 Z" fill="url(#rose-beam)" opacity=".62" filter="url(#soft-beam)"/>
+                <ellipse cx="758" cy="658" rx="55" ry="40" fill="url(#warm-pool)" opacity=".58"/>
+                <ellipse cx="585" cy="1450" rx="260" ry="78" fill="url(#rose-pool)" opacity=".29"/>
+                <g transform="translate(199 1156) rotate(-10) scale(.65 .77)" opacity=".58">
+                  <use href="#heart" fill="#ffa69d" opacity=".25" filter="url(#soft-heart)"/>
+                  <use href="#heart" fill="url(#heart-fill)" stroke="#ffd3bd" stroke-width="3" stroke-opacity=".46"/>
+                </g>
+              </g>
+              <g class="light-layer" data-stage="3" data-visible="true">
+                <ellipse cx="580" cy="1109" rx="365" ry="230" fill="url(#warm-pool)" opacity=".24"/>
+                <ellipse cx="588" cy="1591" rx="304" ry="62" fill="url(#warm-pool)" opacity=".28"/>
+                <g transform="translate(953 1161) rotate(9) scale(.56 .69)" opacity=".54">
+                  <use href="#heart" fill="#ffb0a3" opacity=".25" filter="url(#soft-heart)"/>
+                  <use href="#heart" fill="url(#heart-fill)" stroke="#ffd7c5" stroke-width="3" stroke-opacity=".45"/>
+                </g>
+              </g>
+              <g class="light-layer" data-stage="4" data-visible="true">
+                <ellipse cx="175" cy="766" rx="160" ry="340" fill="url(#warm-pool)" opacity=".18"/>
+                <ellipse cx="968" cy="832" rx="165" ry="340" fill="url(#rose-pool)" opacity=".18"/>
+                <g transform="translate(967 1437) rotate(8) scale(.40 .50)" opacity=".38">
+                  <use href="#heart" fill="url(#heart-fill)" stroke="#ffd7c5" stroke-width="3" stroke-opacity=".45"/>
+                </g>
+                <g transform="translate(185 1513) rotate(-8) scale(.38 .49)" opacity=".38">
+                  <use href="#heart" fill="url(#heart-fill)" stroke="#ffd7c5" stroke-width="3" stroke-opacity=".45"/>
+                </g>
+              </g>
+              <g class="light-layer" data-stage="5" data-visible="true">
+                <ellipse cx="585" cy="1937" rx="330" ry="115" fill="url(#rose-pool)" opacity=".34"/>
+                <g transform="translate(585 1877) scale(2.00 .55)" opacity=".74">
+                  <use href="#heart" fill="#ffb5a5" opacity=".28" filter="url(#soft-heart)"/>
+                  <use href="#heart" fill="url(#heart-fill)" stroke="#ffd8c2" stroke-width="3.3" stroke-opacity=".54"/>
+                </g>
+                <ellipse cx="575" cy="1714" rx="270" ry="80" fill="url(#warm-pool)" opacity=".20"/>
+              </g>
+            </g>
+          </svg>
+        </div>
+        <p class="scene-caption">Сверху вниз: Кузня, Разлом, Лес, Храм. Это проба размещения и нажатия, не игровая коллекция.</p>
+      </section>
+      <aside class="panel" aria-label="Управление пробой">
+        <h2 class="panel-head">Посмотреть освещение</h2>
+        <p class="panel-copy">Переключайте ракурс и ступени света: они меняются одновременно на витрине и в ангаре.</p>
+        <fieldset>
+          <legend>Ракурс</legend>
+          <div class="choices view-choices" id="views">
+            <button class="choice" type="button" data-view="hangar" aria-pressed="false">Ангар</button>
+            <button class="choice" type="button" data-view="showcase" aria-pressed="true">Витрина</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Пробные ступени света</legend>
+          <div class="choices" id="stages">
+            <button class="choice" type="button" data-stage-button="0" aria-pressed="false" aria-label="Исходный свет">0</button>
+            <button class="choice" type="button" data-stage-button="1" aria-pressed="false" aria-label="Первая ступень света">1</button>
+            <button class="choice" type="button" data-stage-button="2" aria-pressed="false" aria-label="Вторая ступень света">2</button>
+            <button class="choice" type="button" data-stage-button="3" aria-pressed="false" aria-label="Третья ступень света">3</button>
+            <button class="choice" type="button" data-stage-button="4" aria-pressed="false" aria-label="Четвёртая ступень света">4</button>
+            <button class="choice" type="button" data-stage-button="5" aria-pressed="true" aria-label="Всё освещение">5</button>
+          </div>
+          <p class="stage-name" id="stage-name" role="status" aria-live="polite">Всё освещение</p>
+          <p class="light-caveat">Лампы шкафа нарисованы и не гаснут; прежние лучи нужно подогнать.</p>
+          <p class="hint">Это переключатель для сравнения, не утверждённые игровые пороги.</p>
+        </fieldset>
+        <label class="sample-toggle"><input type="checkbox" id="samples-toggle" checked aria-controls="sample-gifts"> <span>Показать 20 подарков с подушечками</span></label>
+        <label class="sample-toggle"><input type="checkbox" id="motion-toggle" checked aria-controls="cabinet-glow sample-gifts" aria-describedby="motion-note"> <span>Анимация света и бликов</span></label>
+        <p class="motion-note" id="motion-note">Если выключить анимацию, свет останется неподвижным.<span class="reduced-motion-note"> В настройках устройства включено уменьшение движения: свет и блики неподвижны.</span></p>
+        <p class="note"><strong>Отдельные слои.</strong> Чёрный бархат и бордовые подушечки — проба оформления. Свет не заменяет подарки или украшения мехов; на общем виде ангара выберите «Витрина» для нажатий.</p>
+      </aside>
+    </div>
+    <!-- BEGIN GENERATED GIFT GALLERY -->
+    <section class="samples" id="samples" data-backdrop="dark" aria-labelledby="samples-title">
+      <p class="eyebrow">Пять разных подарков на каждую область</p>
+      <h2 id="samples-title">Подарки: 20 из 20</h2>
+      <p class="samples-copy">Состав и внешний вид полного набора согласованы как основа; проверка в игре ещё впереди. Это не игровой дроп и не готовые ассеты. Все показанные иконки отдельно вырезаны в 192×192 с прозрачным фоном.</p>
+      <div class="backdrop-choices" role="group" aria-label="Фон иконок">
+        <button class="choice" type="button" data-backdrop-button="dark" aria-pressed="true">Тёмный фон</button>
+        <button class="choice" type="button" data-backdrop-button="light" aria-pressed="false">Светлый фон</button>
+      </div>
+      <section class="region" aria-labelledby="region-fire">
+        <h3 class="region-title" id="region-fire"><span>Кузня</span><small>5 / 5 нарисовано</small></h3>
+        <div class="sample-grid">
+          <article class="sample-card" data-gift-id="val_fire_rose" data-status="ready">
+            <div class="sample-art"><img src="samples/val_fire_rose.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Кузня</small><strong>Сварная роза</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_fire_lantern" data-status="ready">
+            <div class="sample-art"><img src="samples/val_fire_lantern.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Кузня</small><strong>Кованый фонарь-сердце</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_fire_clockwork" data-status="ready">
+            <div class="sample-art"><img src="samples/val_fire_clockwork.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Кузня</small><strong>Заводное сердце</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_fire_chocolates" data-status="ready">
+            <div class="sample-art"><img src="samples/val_fire_chocolates.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Кузня</small><strong>Шоколад с перцем</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_fire_mittens" data-status="ready">
+            <div class="sample-art"><img src="samples/val_fire_mittens.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Кузня</small><strong>Тёплые рукавицы</strong></div>
+          </article>
+        </div>
+      </section>
+      <section class="region" aria-labelledby="region-air">
+        <h3 class="region-title" id="region-air"><span>Разлом</span><small>5 / 5 нарисовано</small></h3>
+        <div class="sample-grid">
+          <article class="sample-card" data-gift-id="val_air_balloon" data-status="ready">
+            <div class="sample-art"><img src="samples/val_air_balloon.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Разлом</small><strong>Сердечный воздушный шар</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_air_bird" data-status="ready">
+            <div class="sample-art"><img src="samples/val_air_bird.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Разлом</small><strong>Заводная птичка</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_air_radios" data-status="ready">
+            <div class="sample-art"><img src="samples/val_air_radios.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Разлом</small><strong>Пара раций</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_air_compass" data-status="ready">
+            <div class="sample-art"><img src="samples/val_air_compass.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Разлом</small><strong>Компас с сердцем</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_air_kite" data-status="ready">
+            <div class="sample-art"><img src="samples/val_air_kite.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Разлом</small><strong>Воздушный змей</strong></div>
+          </article>
+        </div>
+      </section>
+      <section class="region" aria-labelledby="region-earth">
+        <h3 class="region-title" id="region-earth"><span>Лес</span><small>5 / 5 нарисовано</small></h3>
+        <div class="sample-grid">
+          <article class="sample-card" data-gift-id="val_earth_bouquet" data-status="ready">
+            <div class="sample-art"><img src="samples/val_earth_bouquet.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Лес</small><strong>Букет из гаек</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_earth_teddy" data-status="ready">
+            <div class="sample-art"><img src="samples/val_earth_teddy.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Лес</small><strong>Бронемишка</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_earth_ring" data-status="ready">
+            <div class="sample-art"><img src="samples/val_earth_ring.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Лес</small><strong>Кольцо из шайбы</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_earth_cookies" data-status="ready">
+            <div class="sample-art"><img src="samples/val_earth_cookies.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Лес</small><strong>Банка печенья-сердечек</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_earth_cushion" data-status="ready">
+            <div class="sample-art"><img src="samples/val_earth_cushion.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Лес</small><strong>Подушка-сердце</strong></div>
+          </article>
+        </div>
+      </section>
+      <section class="region" aria-labelledby="region-water">
+        <h3 class="region-title" id="region-water"><span>Храм</span><small>5 / 5 нарисовано</small></h3>
+        <div class="sample-grid">
+          <article class="sample-card" data-gift-id="val_water_pearl" data-status="ready">
+            <div class="sample-art"><img src="samples/val_water_pearl.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Храм</small><strong>Жемчужная подвеска</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_water_shell_box" data-status="ready">
+            <div class="sample-art"><img src="samples/val_water_shell_box.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Храм</small><strong>Шкатулка-ракушка</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_water_globe" data-status="ready">
+            <div class="sample-art"><img src="samples/val_water_globe.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Храм</small><strong>Снежный шар</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_water_mugs" data-status="ready">
+            <div class="sample-art"><img src="samples/val_water_mugs.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Храм</small><strong>Кружки в спасательном круге</strong></div>
+          </article>
+          <article class="sample-card" data-gift-id="val_water_mirror" data-status="ready">
+            <div class="sample-art"><img src="samples/val_water_mirror.webp" width="192" height="192" alt=""></div>
+            <div class="sample-label"><small>Храм</small><strong>Зеркало-сердце</strong></div>
+          </article>
+        </div>
+      </section>
+      <p class="tile-caption">Проба на клетке 48×48 пикселей — для сравнения, не игровое поле.</p>
+      <div class="tile-row" aria-label="Готовые образцы на маленьких клетках">
+        <span class="sample-tile" data-gift-id="val_fire_rose"><img src="samples/val_fire_rose.webp" width="192" height="192" alt="Кузня: Сварная роза"></span>
+        <span class="sample-tile" data-gift-id="val_fire_lantern"><img src="samples/val_fire_lantern.webp" width="192" height="192" alt="Кузня: Кованый фонарь-сердце"></span>
+        <span class="sample-tile" data-gift-id="val_fire_clockwork"><img src="samples/val_fire_clockwork.webp" width="192" height="192" alt="Кузня: Заводное сердце"></span>
+        <span class="sample-tile" data-gift-id="val_fire_chocolates"><img src="samples/val_fire_chocolates.webp" width="192" height="192" alt="Кузня: Шоколад с перцем"></span>
+        <span class="sample-tile" data-gift-id="val_fire_mittens"><img src="samples/val_fire_mittens.webp" width="192" height="192" alt="Кузня: Тёплые рукавицы"></span>
+        <span class="sample-tile" data-gift-id="val_air_balloon"><img src="samples/val_air_balloon.webp" width="192" height="192" alt="Разлом: Сердечный воздушный шар"></span>
+        <span class="sample-tile" data-gift-id="val_air_bird"><img src="samples/val_air_bird.webp" width="192" height="192" alt="Разлом: Заводная птичка"></span>
+        <span class="sample-tile" data-gift-id="val_air_radios"><img src="samples/val_air_radios.webp" width="192" height="192" alt="Разлом: Пара раций"></span>
+        <span class="sample-tile" data-gift-id="val_air_compass"><img src="samples/val_air_compass.webp" width="192" height="192" alt="Разлом: Компас с сердцем"></span>
+        <span class="sample-tile" data-gift-id="val_air_kite"><img src="samples/val_air_kite.webp" width="192" height="192" alt="Разлом: Воздушный змей"></span>
+        <span class="sample-tile" data-gift-id="val_earth_bouquet"><img src="samples/val_earth_bouquet.webp" width="192" height="192" alt="Лес: Букет из гаек"></span>
+        <span class="sample-tile" data-gift-id="val_earth_teddy"><img src="samples/val_earth_teddy.webp" width="192" height="192" alt="Лес: Бронемишка"></span>
+        <span class="sample-tile" data-gift-id="val_earth_ring"><img src="samples/val_earth_ring.webp" width="192" height="192" alt="Лес: Кольцо из шайбы"></span>
+        <span class="sample-tile" data-gift-id="val_earth_cookies"><img src="samples/val_earth_cookies.webp" width="192" height="192" alt="Лес: Банка печенья-сердечек"></span>
+        <span class="sample-tile" data-gift-id="val_earth_cushion"><img src="samples/val_earth_cushion.webp" width="192" height="192" alt="Лес: Подушка-сердце"></span>
+        <span class="sample-tile" data-gift-id="val_water_pearl"><img src="samples/val_water_pearl.webp" width="192" height="192" alt="Храм: Жемчужная подвеска"></span>
+        <span class="sample-tile" data-gift-id="val_water_shell_box"><img src="samples/val_water_shell_box.webp" width="192" height="192" alt="Храм: Шкатулка-ракушка"></span>
+        <span class="sample-tile" data-gift-id="val_water_globe"><img src="samples/val_water_globe.webp" width="192" height="192" alt="Храм: Снежный шар"></span>
+        <span class="sample-tile" data-gift-id="val_water_mugs"><img src="samples/val_water_mugs.webp" width="192" height="192" alt="Храм: Кружки в спасательном круге"></span>
+        <span class="sample-tile" data-gift-id="val_water_mirror"><img src="samples/val_water_mirror.webp" width="192" height="192" alt="Храм: Зеркало-сердце"></span>
+      </div>
+    </section>
+    <!-- END GENERATED GIFT GALLERY -->
+    <p class="footer">Изолированная проба, не игровой экран. Набор подарков согласован как основа, размещение предварительно оценено как «в целом сойдёт»; свечение и способ выдачи ещё не утверждены. На настоящем поле и устройстве проверок пока не было. Украшения мехов здесь не показаны.</p>
+  </main>
+  <script>
+    (() => {
+      const scene = document.getElementById('scene');
+      const art = document.getElementById('art');
+      // Gift glows and sparkles remain visible even at stage zero; the
+      // light-stage controls only the additional beams and warm lamp glows.
+      const layers = [...document.querySelectorAll('.light-layer, .cabinet-glow-layer')];
+      const stageButtons = [...document.querySelectorAll('[data-stage-button]')];
+      const viewButtons = [...document.querySelectorAll('[data-view]')];
+      const backdropButtons = [...document.querySelectorAll('[data-backdrop-button]')];
+      const sampleGifts = document.getElementById('sample-gifts');
+      const samplesToggle = document.getElementById('samples-toggle');
+      const motionToggle = document.getElementById('motion-toggle');
+      const giftSlots = [...document.querySelectorAll('.shelf-item')];
+      const giftInfo = document.getElementById('gift-info');
+      const samples = document.getElementById('samples');
+      const stageName = document.getElementById('stage-name');
+      const names = ['Исходный свет', 'Первый софит', 'Второй софит и сердце', 'Тёплая витрина', 'Свет по ангару', 'Всё освещение'];
+      let selectedGift = null;
+
+      function updateGiftInfo() {
+        if (!samplesToggle.checked) {
+          giftInfo.textContent = 'Подарки скрыты. Включите их для просмотра.';
+        } else if (scene.dataset.surface !== 'showcase') {
+          giftInfo.textContent = 'Чтобы выбрать подарок, нажмите «Витрина» для крупного вида.';
+        } else if (selectedGift) {
+          giftInfo.textContent = `${selectedGift.dataset.region}: ${selectedGift.dataset.name}`;
+        } else {
+          giftInfo.textContent = 'Нажмите на подарок, чтобы увидеть его название.';
+        }
+      }
+
+      function updateSampleAccess() {
+        const selectable = samplesToggle.checked && scene.dataset.surface === 'showcase';
+        sampleGifts.setAttribute('aria-hidden', String(!selectable));
+        giftSlots.forEach(slot => { slot.setAttribute('tabindex', selectable ? '0' : '-1'); });
+      }
+
+      function selectGift(slot) {
+        if (!samplesToggle.checked || scene.dataset.surface !== 'showcase') return;
+        selectedGift = slot;
+        giftSlots.forEach(item => {
+          const selected = item === slot;
+          item.dataset.selected = String(selected);
+          item.setAttribute('aria-pressed', String(selected));
+        });
+        updateGiftInfo();
+      }
+
+      function setStage(stage) {
+        if (!Number.isInteger(stage) || stage < 0 || stage >= names.length) return;
+        layers.forEach(layer => { layer.dataset.visible = String(Number(layer.dataset.stage) <= stage); });
+        stageButtons.forEach(button => { button.setAttribute('aria-pressed', String(Number(button.dataset.stageButton) === stage)); });
+        stageName.textContent = names[stage];
+      }
+
+      function setView(view) {
+        if (view !== 'hangar' && view !== 'showcase') return;
+        scene.dataset.surface = view;
+        art.setAttribute('viewBox', view === 'showcase' ? '260 930 680 850' : '0 0 1152 2064');
+        viewButtons.forEach(button => { button.setAttribute('aria-pressed', String(button.dataset.view === view)); });
+        updateSampleAccess();
+        updateGiftInfo();
+      }
+
+      stageButtons.forEach(button => button.addEventListener('click', () => setStage(Number(button.dataset.stageButton))));
+      viewButtons.forEach(button => button.addEventListener('click', () => setView(button.dataset.view)));
+      giftSlots.forEach(slot => {
+        slot.addEventListener('click', () => selectGift(slot));
+        slot.addEventListener('keydown', event => {
+          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectGift(slot); }
+        });
+      });
+      samplesToggle.addEventListener('change', () => {
+        sampleGifts.dataset.visible = String(samplesToggle.checked);
+        updateSampleAccess();
+        updateGiftInfo();
+      });
+      function updateMotion() {
+        scene.dataset.motion = motionToggle.checked ? 'on' : 'off';
+      }
+      motionToggle.addEventListener('change', updateMotion);
+      backdropButtons.forEach(button => button.addEventListener('click', () => {
+        samples.dataset.backdrop = button.dataset.backdropButton;
+        backdropButtons.forEach(option => { option.setAttribute('aria-pressed', String(option === button)); });
+      }));
+      updateMotion();
+      setStage(5);
+      setView('showcase');
+    })();
+  </script>
+</body>
+</html>
