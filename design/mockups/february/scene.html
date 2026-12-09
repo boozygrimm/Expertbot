@@ -278,7 +278,7 @@
         <!-- прогресс: как tree-progress-head у ёлки (счётчик + статус-строка) -->
         <div class="tree-progress-head">
           <strong>Подарки: <span class="found-count">20</span> / 20</strong>
-          <span class="tree-star-state" id="valState">💌 Валентинки: открыты</span>
+          <span class="tree-star-state is-lit" id="valState">💌 Валентинки: 29 / 29 найдены</span>
         </div>
 
         <!-- карточка инспекции: структура tree-inspect-card -->
@@ -296,7 +296,7 @@
           <div id="regionsGrid"></div>
         </div>
 
-        <p class="tree-intro-note">Найдите 20 подарков в рейдах. Когда собраны все — пилоты пришлют валентинки. Нажми на подарок, чтобы рассмотреть его поближе.</p>
+        <p class="tree-intro-note">Подарки собраны. Монстры увидели коллекцию и начали присылать пилотам валентинки. Все 29 писем — во вкладке «💌 Валентинки». Нажми на подарок, чтобы рассмотреть его поближе.</p>
         </div>
       </div>
       <section class="valentine-cards" id="valentinesPanel" role="tabpanel" aria-labelledby="tabValentines" tabindex="0" data-panel="valentines" hidden aria-label="Валентинки для пилотов"></section>
@@ -381,12 +381,6 @@ let selectedCardPilot = '';
 
 function paintCounts(){
   document.querySelectorAll('.found-count').forEach(el => el.textContent = OWNED.size);
-  const vs = document.getElementById('valState');
-  if (vs) {
-    const full = OWNED.size >= 20;
-    vs.textContent = full ? '💌 Валентинки: открыты' : `💌 Валентинки: нужно ещё ${20 - OWNED.size} подарков`;
-    vs.classList.toggle('is-lit', full);
-  }
 }
 
 /* строки «Коллекция по локациям»: локации из игры + пилюли с артом — как в ёлке */
@@ -431,7 +425,7 @@ async function buildValentines(){
     host.hidden = false;
     const title = document.createElement('h4'); title.textContent = 'Валентинки для пилотов';
     const hint = document.createElement('p'); hint.className = 'valentine-cards-hint';
-    hint.textContent = 'Ищи валентинки от монстров в Портале.';
+    hint.textContent = 'Монстры увидели коллекцию подарков и начали присылать письма. Выбери пилота, чтобы прочитать его валентинки.';
     host.append(title, hint);
     return;
   }
@@ -448,7 +442,7 @@ function renderValentines(){
   const count = document.createElement('p'); count.className = 'valentine-cards-count';
   count.textContent = `Найдено для открытых пилотов: ${available.length} / ${available.length}`;
   const hint = document.createElement('p'); hint.className = 'valentine-cards-hint';
-  hint.textContent = 'Ищи валентинки от монстров в Портале.';
+  hint.textContent = 'Монстры увидели коллекцию подарков и начали присылать письма. Выбери пилота, чтобы прочитать его валентинки.';
   const withCards = PILOTS.filter(pilot => byPilot(pilot.id).length);
   if (!withCards.some(pilot => pilot.id === selectedCardPilot)) selectedCardPilot = withCards.at(-1)?.id || '';
   const grid = document.createElement('div'); grid.className = 'valentine-pilot-grid';
