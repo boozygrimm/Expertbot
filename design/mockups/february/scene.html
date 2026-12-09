@@ -130,15 +130,15 @@
   .tg-lamp.is-partial{background:#6ee7ff; border-color:#c9f7ff; box-shadow:0 0 6px rgba(110,231,255,.55)}
   .tg-lamp.is-lit{background:#ffd54f; border-color:#fff6c2; box-shadow:0 0 8px rgba(255,213,79,.78)}
 
-  /* сцена витрины (арт-специфика: ландшафтный стенд) */
-  .scene{position:relative; width:100%; border-radius:14px; overflow:hidden;
-    background:#1a0d11; border:1px solid rgba(140,219,193,.34); margin-bottom:8px}
-  .scene img{display:block; width:100%; height:auto}
+  /* сцена витрины: весь ангар целиком (как в просмотре ёлки), стенд внизу */
+  .scene{position:relative; width:100%; aspect-ratio:848/1264; border-radius:14px; overflow:hidden;
+    background:#050b0d url(hangar_mech_room_v2.webp) center top/cover no-repeat;
+    border:1px solid rgba(140,219,193,.34); margin-bottom:8px}
+  .scene-stand{position:absolute; left:50%; bottom:3.5%; width:90%; transform:translateX(-50%); z-index:1}
+  .scene-stand img{display:block; width:100%; height:auto}
   .scene .hot{position:absolute; transform:translate(-50%,-50%); border-radius:10px;
     background:transparent; border:0; cursor:pointer}
   .scene .hot:focus-visible{outline:2px solid var(--brass); outline-offset:2px}
-  .scene .hot.is-owned{box-shadow:0 0 0 1px rgba(255,214,150,.55) inset;
-    background:radial-gradient(ellipse at center, rgba(255,196,120,.18), transparent 70%)}
 
   /* карточка инспекции подарка */
   .tree-inspect-card{
@@ -272,7 +272,6 @@
         <!-- прогресс: как tree-progress-head у ёлки -->
         <div class="tree-progress-head">
           <strong>Подарки: <span class="found-count">20</span> / 20</strong>
-          <span class="tree-star-state is-lit">💡 Освещение: <span class="light-count">0</span>/4 зон</span>
         </div>
 
         <!-- полоса статуса: структура tree-garland-strip с лампами -->
@@ -282,8 +281,10 @@
         </div>
 
         <div class="scene" id="sceneWrap">
-          <img src="stage_v6.webp" alt="Витрина крупнее">
-          <!-- hotspots ставит скрипт -->
+          <div class="scene-stand" id="sceneStand">
+            <img src="stage_v6.webp" alt="Витрина с подарками на фоне ангара">
+            <!-- hotspots ставит скрипт -->
+          </div>
         </div>
 
         <!-- карточка инспекции: структура tree-inspect-card -->
@@ -441,7 +442,7 @@ function buildRegions(){
 }
 
 function buildHotspots(){
-  const wrap = document.getElementById('sceneWrap');
+  const wrap = document.getElementById('sceneStand');
   GIFTS.forEach((g, i) => {
     const [x, y, pw, ph] = POS[i];
     const btn = document.createElement('button');
