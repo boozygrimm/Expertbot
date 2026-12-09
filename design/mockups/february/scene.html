@@ -39,6 +39,36 @@
       linear-gradient(to bottom, rgba(4,10,12,.55) 0%, transparent 22%, transparent 52%, rgba(3,9,11,.72) 88%, #050b0d 100%);
   }
 
+  /* ---------- модули украшений, софиты и освещение ----------
+     Как гирлянды ёлки: зоны зажигаются по прогрессу коллекции.
+     Слой лежит в прямоугольнике фона после cover (syncDecorBox). */
+  .decor-layer{
+    position:absolute; inset:0; z-index:2; pointer-events:none;
+    transition:opacity .35s ease;
+  }
+  body.decor-off .decor-layer{opacity:0; visibility:hidden}
+  .decor-box{position:absolute; left:0; top:0}
+  .di{
+    position:absolute; transform:translate(-50%,0); pointer-events:none;
+    opacity:.13; filter:grayscale(.85) brightness(.45);
+    transition:opacity .5s ease, filter .5s ease;
+  }
+  .di.lit{opacity:1; filter:none}
+  .di.heart.lit{filter:drop-shadow(0 0 9px rgba(255,95,115,.85))}
+  .di.bow.lit{filter:drop-shadow(0 0 7px rgba(255,160,95,.7))}
+  .di.candle.lit{filter:drop-shadow(0 0 11px rgba(255,197,95,.95))}
+  .di.soffit.lit{filter:drop-shadow(0 0 8px rgba(255,228,175,.9))}
+  /* лучи софитов и сердечные проекции: свои состояния */
+  .beam{
+    transform:translateX(-50%);
+    clip-path:polygon(44% 0, 56% 0, 100% 100%, 0 100%);
+    background:linear-gradient(to bottom, rgba(255,216,160,.55), rgba(255,190,130,.12) 62%, transparent 96%);
+    mix-blend-mode:screen; opacity:0; filter:none;
+  }
+  .beam.lit{opacity:.5}
+  .proj{opacity:0; filter:none}
+  .proj.lit{opacity:.3; filter:drop-shadow(0 0 13px rgba(255,110,130,.9))}
+
   /* ---------- HUD ---------- */
   .hud{position:relative; z-index:5; padding:max(14px, env(safe-area-inset-top)) 16px 0}
   .banner{
@@ -54,7 +84,8 @@
   .banner p{margin:3px 0 0; font-size:12.5px; color:rgba(255,217,184,.86)}
 
   .chip{
-    position:absolute; top:calc(max(14px, env(safe-area-inset-top)) + 4px); right:16px;
+    position:absolute; z-index:7;
+    top:calc(max(14px, env(safe-area-inset-top)) + 4px); right:16px;
     padding:10px 16px; border-radius:999px; font-size:14px; font-weight:600;
     background:rgba(8,16,18,.9); border:1px solid rgba(216,179,114,.35);
     color:#ffd79e;
@@ -117,10 +148,27 @@
 
   .stage-bar{
     position:absolute; left:0; right:0; bottom:0; z-index:6;
-    display:flex; align-items:center; justify-content:center;
+    display:flex; align-items:center; justify-content:flex-start;
     padding:10px 16px calc(12px + env(safe-area-inset-bottom));
     background:linear-gradient(to top, rgba(4,9,11,.96) 30%, rgba(4,9,11,.55) 70%, transparent);
   }
+  .decor-toggle{
+    display:flex; align-items:center; gap:10px; padding:10px 18px; border-radius:999px;
+    background:linear-gradient(180deg,#f0d5a2,#d8b372); border:1px solid #8a6b3f;
+    color:#3a2c12; font:600 14px system-ui,sans-serif; cursor:pointer;
+    box-shadow:0 8px 20px rgba(0,0,0,.5);
+  }
+  .decor-toggle .knob{
+    width:34px; height:20px; border-radius:999px; background:#6d5129;
+    position:relative; transition:background .2s; flex:0 0 auto;
+  }
+  .decor-toggle .knob::after{
+    content:''; position:absolute; top:2px; left:16px; width:16px; height:16px;
+    border-radius:50%; background:#fff4dc; transition:left .2s;
+  }
+  .decor-toggle[aria-pressed="false"]{background:linear-gradient(180deg,#6a5a44,#4d4133); color:#d9cdb8}
+  .decor-toggle[aria-pressed="false"] .knob{background:#3a3128}
+  .decor-toggle[aria-pressed="false"] .knob::after{left:2px}
 </style>
 </head>
 <body>
@@ -142,6 +190,80 @@
   <div class="stand-glow"></div>
   <div class="stand-stage" id="standStage">
     <img src="stage_v6.webp" alt="Изогнутая витрина с подарками на чёрном бархате" draggable="false">
+  </div>
+
+  <!-- модули украшений + софиты + проекции; позиции в координатах фона (848×1264) -->
+  <div class="decor-layer" id="decorLayer">
+    <div class="decor-box" id="decorBox">
+      <!-- лучи софитов (под фикстурами) -->
+      <div class="di beam" data-zone="soffits" style="left:29.48%;top:4.75%;width:24.76%;height:69.62%"></div>
+      <div class="di beam" data-zone="soffits" style="left:50%;top:3.64%;width:27.12%;height:71.2%"></div>
+      <div class="di beam" data-zone="soffits" style="left:70.52%;top:4.75%;width:24.76%;height:69.62%"></div>
+
+      <!-- сердечные проекции на задней стене -->
+      <img class="di proj" data-zone="soffits" src="decor/heart.svg" alt=""
+           style="left:30.07%;top:54.59%;width:10.61%">
+      <img class="di proj" data-zone="soffits" src="decor/heart.svg" alt=""
+           style="left:69.93%;top:54.59%;width:10.61%">
+
+      <!-- фикстуры софитов на арке -->
+      <svg class="di soffit" data-zone="soffits" viewBox="0 0 64 44"
+           style="left:29.48%;top:2.69%;width:7.55%" aria-hidden="true">
+        <path d="M28 4h8v9h-8z" fill="#7a5b33" stroke="#d8b372" stroke-width="1.5"/>
+        <path d="M18 13h28l-5 13H23z" fill="#5d4526" stroke="#d8b372" stroke-width="1.5"/>
+        <ellipse cx="32" cy="27" rx="10" ry="3.6" fill="#ffe9c8"/>
+      </svg>
+      <svg class="di soffit" data-zone="soffits" viewBox="0 0 64 44"
+           style="left:50%;top:1.58%;width:7.55%" aria-hidden="true">
+        <path d="M28 4h8v9h-8z" fill="#7a5b33" stroke="#d8b372" stroke-width="1.5"/>
+        <path d="M18 13h28l-5 13H23z" fill="#5d4526" stroke="#d8b372" stroke-width="1.5"/>
+        <ellipse cx="32" cy="27" rx="10" ry="3.6" fill="#ffe9c8"/>
+      </svg>
+      <svg class="di soffit" data-zone="soffits" viewBox="0 0 64 44"
+           style="left:70.52%;top:2.69%;width:7.55%" aria-hidden="true">
+        <path d="M28 4h8v9h-8z" fill="#7a5b33" stroke="#d8b372" stroke-width="1.5"/>
+        <path d="M18 13h28l-5 13H23z" fill="#5d4526" stroke="#d8b372" stroke-width="1.5"/>
+        <ellipse cx="32" cy="27" rx="10" ry="3.6" fill="#ffe9c8"/>
+      </svg>
+
+      <!-- сердечки на цепях (зона hearts) -->
+      <img class="di heart" data-zone="hearts" src="decor/item_heart.webp" alt=""
+           style="left:20.05%;top:35.76%;width:6.37%">
+      <img class="di heart" data-zone="hearts" src="decor/item_heart.webp" alt=""
+           style="left:35.38%;top:20.73%;width:6.37%">
+      <img class="di heart" data-zone="hearts" src="decor/item_heart.webp" alt=""
+           style="left:56.13%;top:18.99%;width:6.37%">
+      <img class="di heart" data-zone="hearts" src="decor/item_heart.webp" alt=""
+           style="left:75.47%;top:20.25%;width:6.37%">
+      <img class="di heart" data-zone="hearts" src="decor/item_heart.webp" alt=""
+           style="left:82.19%;top:31.01%;width:6.37%">
+
+      <!-- банты на колоннах и у арки (зона bows) -->
+      <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
+           style="left:8.73%;top:32.83%;width:7.08%">
+      <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
+           style="left:8.73%;top:49.45%;width:7.08%">
+      <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
+           style="left:91.27%;top:32.83%;width:7.08%">
+      <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
+           style="left:91.27%;top:49.45%;width:7.08%">
+      <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
+           style="left:17.69%;top:25.32%;width:5.42%">
+      <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
+           style="left:82.31%;top:25.32%;width:5.42%">
+
+      <!-- свечи на полках (зона candles) -->
+      <img class="di candle" data-zone="candles" src="decor/item_candle.webp" alt=""
+           style="left:24.65%;top:44.78%;width:3.54%">
+      <img class="di candle" data-zone="candles" src="decor/item_candle.webp" alt=""
+           style="left:78.07%;top:44.78%;width:3.54%">
+    </div>
+  </div>
+
+  <div class="stage-bar">
+    <button class="decor-toggle" id="decorToggle" type="button" aria-pressed="true">
+      <span class="knob" aria-hidden="true"></span> Украшения
+    </button>
   </div>
 
 </div>
@@ -284,10 +406,49 @@ document.querySelectorAll('.tab').forEach(tab => {
     document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
     const name = tab.dataset.tab;
     document.getElementById('sceneWrap').hidden = name !== 'showcase';
-    document.getElementById('decimalGuard')?.remove();
     const insp = document.getElementById('inspect');
     if (insp) insp.hidden = name !== 'showcase';
   });
+});
+
+/* ---------- украшения, софиты, освещение ----------
+   Слой привязан к прямоугольнику фона после cover (как в замере 1.3915/(62,524)),
+   зоны зажигаются по прогрессу — по типу гирлянд ёлки. */
+const ART_W = 848, ART_H = 1264;
+function syncDecorBox(){
+  const g = document.querySelector('.garage');
+  const W = g.clientWidth, H = g.clientHeight;
+  const s = Math.max(W / ART_W, H / ART_H);
+  const box = document.getElementById('decorBox');
+  box.style.left = ((W - ART_W * s) / 2) + 'px';
+  box.style.top = '0px';
+  box.style.width = (ART_W * s) + 'px';
+  box.style.height = (ART_H * s) + 'px';
+}
+
+const LIGHT_ZONES = [
+  {id:'candles', need:5},
+  {id:'hearts',  need:10},
+  {id:'bows',    need:15},
+  {id:'soffits', need:20},
+];
+function paintLightZones(){
+  const n = OWNED.size;
+  document.querySelectorAll('[data-zone]').forEach(el => {
+    const zone = LIGHT_ZONES.find(z => z.id === el.dataset.zone);
+    el.classList.toggle('lit', !!zone && n >= zone.need);
+  });
+}
+
+syncDecorBox();
+window.addEventListener('resize', syncDecorBox);
+window.addEventListener('orientationchange', syncDecorBox);
+paintLightZones();
+
+const decorToggle = document.getElementById('decorToggle');
+decorToggle.addEventListener('click', () => {
+  const off = document.body.classList.toggle('decor-off');
+  decorToggle.setAttribute('aria-pressed', String(!off));
 });
 </script>
 </body>
