@@ -16,7 +16,7 @@ async function freePort() {
   return port;
 }
 
-test('winter archive keeps earned items and exactly one selected trail in the Garage preview', { skip }, async t => {
+test('winter trail selection closes at the cutoff and the archive keeps only eligible items', { skip }, async t => {
   const port = await freePort();
   const server = spawn('python3', ['design/seasonal_holidays/preview_game_server.py'], {
     cwd: path.resolve(__dirname, '../..'), env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'],
@@ -36,7 +36,7 @@ test('winter archive keeps earned items and exactly one selected trail in the Ga
     localStorage.setItem('winter-test-seeded', '1');
     localStorage.setItem('raid:magitech:seasonal', JSON.stringify({
       events: { '2026_new_year': { stage: 'active', firstArtifact: 'fire_orb', items: ['fire_orb', 'earth_owl'],
-        surpriseShown: true, pilotHats: ['adventurer'], mechGarlands: ['warrior'] } },
+        surpriseShown: true, starLit: true, pilotHats: ['adventurer'], mechGarlands: ['warrior'] } },
       fortunes: { unopened: 0, openedIds: [5], favorites: [5] },
     }));
     localStorage.setItem('raid:magitech:cosmetics:v1', JSON.stringify({
@@ -49,22 +49,31 @@ test('winter archive keeps earned items and exactly one selected trail in the Ga
   page.setDefaultTimeout(5000);
   page.on('pageerror', e => errors.push(e.message));
   const url = `http://127.0.0.1:${port}/game?preserve=1&api=off&adventBase=off`;
-  await page.goto(url);
+  const beforeCutoff = `${url}&utcMs=1801396800000`;
+  const atCutoff = `${url}&utcMs=1801440000000`;
+  await page.goto(beforeCutoff);
+  await page.evaluate(() => window.RAID.openSeasonalTreeModal('tree'));
+  await page.selectOption('#tree-preclose-souvenir-select', 'trail_stardust');
+  await page.locator('#tree-preclose-souvenir-confirm').click();
+  assert.equal(await page.locator('[data-souvenir-id="trail_stardust"]').count(), 1);
+  assert.equal(await page.locator('#tree-preclose-souvenir-select').count(), 0, 'the choice is final once confirmed');
+  await page.goto(atCutoff);
   await page.locator('#picker-wardrobe').click();
   await page.locator('#wardrobe-tree-archive').click();
   assert.equal(await page.locator('[data-archive-ornament]').count(), 2);
+  assert.equal(
+    await page.getByText('⭐ Магитех-звезда').count(), 0,
+    'the tree topper is not part of the retained item archive',
+  );
   assert.equal(await page.locator('[data-archive-gear="hat:adventurer"]').count(), 1);
   assert.equal(await page.locator('[data-archive-gear="garland:warrior"]').count(), 1);
-  assert.equal(await page.locator('#tree-souvenir-select option').count(), 3, 'only the two earned trails and placeholder');
+  assert.equal(await page.locator('#tree-souvenir-select').count(), 0, 'the archive cannot reopen a missed selection deadline');
+  assert.equal(await page.locator('[data-souvenir-id="trail_stardust"]').count(), 1);
   assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-raid-tree')), 'off');
   assert.equal(await page.evaluate(() => window.RAID.hasPilotSantaHat('Human')), false);
   assert.equal(await page.evaluate(() => window.RAID.hasMechCardGarland('warrior')), false);
   assert.equal(await page.evaluate(() => window.RAID.readCosmeticsState().equipped.trail), '');
   assert.equal(await page.evaluate(() => window.RAID.equipCosmetic('trail', 'trail_frost_mist')), false);
-  await page.selectOption('#tree-souvenir-select', 'trail_stardust');
-  await page.locator('#tree-souvenir-confirm').click();
-  assert.equal(await page.locator('[data-souvenir-id="trail_stardust"]').count(), 1);
-  assert.equal(await page.locator('#tree-souvenir-select').count(), 0, 'a second choice is not offered');
   await page.locator('#tree-souvenir-wear').click();
   assert.equal(await page.evaluate(() => window.RAID.readCosmeticsState().equipped.trail), 'trail_stardust');
   assert.equal(await page.evaluate(() => window.RAID.equipCosmetic('trail', 'trail_frost_mist')), false);
