@@ -40,32 +40,6 @@
       linear-gradient(to bottom, rgba(4,10,12,.55) 0%, transparent 22%, transparent 52%, rgba(3,9,11,.72) 88%, #050b0d 100%);
   }
 
-  /* ---------- модули украшений, софиты и освещение ----------
-     Как гирлянды ёлки: зоны зажигаются по прогрессу коллекции.
-     Слой лежит в прямоугольнике фона после cover (syncDecorBox). */
-  .decor-layer{
-    position:absolute; inset:0; z-index:2; pointer-events:none;
-    transition:opacity .35s ease;
-  }
-  body.decor-off .decor-layer{opacity:0; visibility:hidden}
-  .decor-box{position:absolute; left:0; top:0}
-  .di{
-    position:absolute; transform:translate(-50%,0); pointer-events:none;
-    opacity:.13; filter:grayscale(.85) brightness(.45);
-    transition:opacity .5s ease, filter .5s ease;
-  }
-  .di.lit{opacity:1; filter:none}
-  .di.heart.lit{filter:drop-shadow(0 0 9px rgba(255,95,115,.85))}
-  .di.bow.lit{filter:drop-shadow(0 0 7px rgba(255,160,95,.7))}
-  .di.candle.lit{filter:drop-shadow(0 0 11px rgba(255,197,95,.95))}
-  .di.soffit.lit{filter:drop-shadow(0 0 8px rgba(255,228,175,.9))}
-  .beam{
-    transform:translateX(-50%);
-    clip-path:polygon(44% 0, 56% 0, 100% 100%, 0 100%);
-    background:linear-gradient(to bottom, rgba(255,216,160,.55), rgba(255,190,130,.12) 62%, transparent 96%);
-    mix-blend-mode:screen; opacity:0; filter:none;
-  }
-  .beam.lit{opacity:.5}
 
   /* ============ UI-КИТ: перенесён один в один из ивента ёлки
      и февральской модалки игры (miniapp_preview/raid_magitech.css) ============ */
@@ -276,56 +250,6 @@
     <img src="stage_v6.webp" alt="Изогнутая витрина с подарками на чёрном бархате" draggable="false">
   </div>
 
-  <!-- модули украшений + софиты + лучи; позиции в координатах фона (848×1264) -->
-  <div class="decor-layer" id="decorLayer">
-    <div class="decor-box" id="decorBox">
-      <!-- лучи софитов (под фикстурами) -->
-      <div class="di beam" data-zone="soffits" style="left:17.69%;top:26.11%;width:24.76%;height:53.01%"></div>
-      <div class="di beam" data-zone="soffits" style="left:82.31%;top:26.11%;width:24.76%;height:53.01%"></div>
-
-      <!-- фикстуры софитов на арке -->
-      <svg class="di soffit" data-zone="soffits" viewBox="0 0 64 44"
-           style="left:17.69%;top:23.73%;width:7.55%" aria-hidden="true">
-        <path d="M28 4h8v9h-8z" fill="#7a5b33" stroke="#d8b372" stroke-width="1.5"/>
-        <path d="M18 13h28l-5 13H23z" fill="#5d4526" stroke="#d8b372" stroke-width="1.5"/>
-        <ellipse cx="32" cy="27" rx="10" ry="3.6" fill="#ffe9c8"/>
-      </svg>
-      <svg class="di soffit" data-zone="soffits" viewBox="0 0 64 44"
-           style="left:82.31%;top:23.73%;width:7.55%" aria-hidden="true">
-        <path d="M28 4h8v9h-8z" fill="#7a5b33" stroke="#d8b372" stroke-width="1.5"/>
-        <path d="M18 13h28l-5 13H23z" fill="#5d4526" stroke="#d8b372" stroke-width="1.5"/>
-        <ellipse cx="32" cy="27" rx="10" ry="3.6" fill="#ffe9c8"/>
-      </svg>
-
-      <!-- сердечки на цепях (зона hearts) -->
-      <img class="di heart" data-zone="hearts" src="decor/item_heart.webp" alt=""
-           style="left:20.05%;top:35.76%;width:6.37%">
-      <img class="di heart" data-zone="hearts" src="decor/item_heart.webp" alt=""
-           style="left:35.38%;top:20.73%;width:6.37%">
-      <img class="di heart" data-zone="hearts" src="decor/item_heart.webp" alt=""
-           style="left:56.13%;top:18.99%;width:6.37%">
-      <img class="di heart" data-zone="hearts" src="decor/item_heart.webp" alt=""
-           style="left:75.47%;top:20.25%;width:6.37%">
-      <img class="di heart" data-zone="hearts" src="decor/item_heart.webp" alt=""
-           style="left:82.19%;top:31.01%;width:6.37%">
-
-      <!-- банты на колоннах (зона bows) -->
-      <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
-           style="left:8.73%;top:32.83%;width:7.08%">
-      <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
-           style="left:8.73%;top:49.45%;width:7.08%">
-      <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
-           style="left:91.27%;top:32.83%;width:7.08%">
-      <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
-           style="left:91.27%;top:49.45%;width:7.08%">
-
-      <!-- свечи на полках (зона candles) -->
-      <img class="di candle" data-zone="candles" src="decor/item_candle.webp" alt=""
-           style="left:24.65%;top:44.78%;width:3.54%">
-      <img class="di candle" data-zone="candles" src="decor/item_candle.webp" alt=""
-           style="left:78.07%;top:44.78%;width:3.54%">
-    </div>
-  </div>
 </div>
 
 <!-- модалка: структура #valentine-modal из игры (семейство seasonal-modal) -->
@@ -371,13 +295,6 @@
           </div>
         </div>
 
-        <!-- переключатель украшений: бокс как у ёлки, внутри модалки -->
-        <div class="tree-switches-box">
-          <label class="settings-row tree-switch-row">
-            <span>Украшения в ангаре<small>Сердца на цепях, банты, свечи и софиты</small></span>
-            <input type="checkbox" id="decorToggle" role="switch" checked>
-          </label>
-        </div>
 
         <!-- регионы: бокс с пилюлями-артом, как tree-regions-box -->
         <div class="tree-regions-box">
@@ -385,7 +302,7 @@
           <div id="regionsGrid"></div>
         </div>
 
-        <p class="tree-intro-note">Найдите 20 подарков в рейдах: витрина и украшения зажигаются по мере находок. Когда собраны все — пилоты пришлют валентинки.</p>
+        <p class="tree-intro-note">Найдите 20 подарков в рейдах: освещение витрины открывается по мере находок. Когда собраны все — пилоты пришлют валентинки.</p>
       </div>
 
       <div class="finds" id="findsPanel" role="tabpanel" aria-labelledby="tabFinds" data-panel="finds" hidden aria-label="Находки"></div>
@@ -579,38 +496,6 @@ document.querySelectorAll('.valentine-tabs [role="tab"]').forEach(tab => {
   });
 });
 
-/* ---------- украшения, софиты, освещение ----------
-   Слой привязан к прямоугольнику фона после cover (как в замере 1.3915/(62,524)),
-   зоны зажигаются по прогрессу — по типу гирлянд ёлки. */
-const ART_W = 848, ART_H = 1264;
-function syncDecorBox(){
-  const g = document.querySelector('.garage');
-  const W = g.clientWidth, H = g.clientHeight;
-  const s = Math.max(W / ART_W, H / ART_H);
-  const box = document.getElementById('decorBox');
-  box.style.left = ((W - ART_W * s) / 2) + 'px';
-  box.style.top = '0px';
-  box.style.width = (ART_W * s) + 'px';
-  box.style.height = (ART_H * s) + 'px';
-}
-
-function paintLightZones(){
-  const n = OWNED.size;
-  document.querySelectorAll('[data-zone]').forEach(el => {
-    const zone = LIGHT_ZONES.find(z => z.id === el.dataset.zone);
-    el.classList.toggle('lit', !!zone && n >= zone.need);
-  });
-}
-
-const decorToggle = document.getElementById('decorToggle');
-decorToggle.addEventListener('change', () => {
-  document.body.classList.toggle('decor-off', !decorToggle.checked);
-});
-
-syncDecorBox();
-window.addEventListener('resize', syncDecorBox);
-window.addEventListener('orientationchange', syncDecorBox);
-paintLightZones();
 paintCounts();
 buildLightStrip();
 buildFinds();
