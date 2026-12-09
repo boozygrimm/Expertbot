@@ -53,9 +53,9 @@ Scope: `design/mockups/february/scene.html` only, plus this handoff/plan. This i
 ### 7. Finish gate (no tests unless the user explicitly authorizes them)
 - [x] Review the tree source and February mockup side-by-side against every item above; fix discrepancies before saying parity is complete.
 - [x] Static-only checks: HTML structure/IDs and button targets, inline JavaScript syntax, two-tab/two-panel counts, no forbidden decor/extra findings tab, and current preview serves the saved file. Do not run the project test suite.
-- [ ] Update this checklist with completion notes, commit and push the finished mockup on the current session branch. Keep February release/integration code untouched.
+- [x] Update this checklist with completion notes, commit and push the finished mockup on the current session branch. Keep February release/integration code untouched.
 
 ## Execution log
 
-- Plan recorded and pushed first in `0182ae8`; the mockup changes below follow the checklist in order.
+- Plan recorded and pushed first in `0182ae8`; implementation completed and pushed in `6026cc4`.
 - Implemented tree shell/tab order, two-tab ARIA/keyboard behavior, scene→info composition, tree task section/card kit, button routes, and static parity checks. No tests or main-code changes.
