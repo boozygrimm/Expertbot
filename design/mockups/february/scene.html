@@ -257,7 +257,6 @@
   .sq-garland-bulbs{color:#c2dad2; font-size:11px}
 
   /* вкладка «Находки»: полный список в стиле панелей модалки */
-  .finds{width:min(100%,380px); display:flex; flex-direction:column; gap:8px}
 </style>
 </head>
 <body>
@@ -301,7 +300,6 @@
     <div class="valentine-body">
       <div class="valentine-tabs" role="tablist" aria-label="Февральское событие">
         <button type="button" role="tab" id="tabShowcase" aria-controls="giftsPanel" aria-selected="true" data-tab="showcase">🎁 Витрина</button>
-        <button type="button" role="tab" id="tabFinds" aria-controls="findsPanel" aria-selected="false" data-tab="finds">📋 Находки</button>
         <button type="button" role="tab" id="tabLights" aria-controls="lightsPanel" aria-selected="false" data-tab="lights">💡 Освещение</button>
       </div>
 
@@ -341,17 +339,9 @@
           <div id="regionsGrid"></div>
         </div>
 
-        <p class="tree-intro-note">Найдите 20 подарков в рейдах: освещение витрины открывается по мере находок. Когда собраны все — пилоты пришлют валентинки.</p>
+        <p class="tree-intro-note">Найдите 20 подарков в рейдах: освещение витрины открывается по мере находок. Когда собраны все — пилоты пришлют валентинки. Нажми на подарок, чтобы рассмотреть его поближе.</p>
       </div>
 
-      <!-- находки: «Коллекция по локациям» — оформление как в ёлке -->
-      <div class="finds" id="findsPanel" role="tabpanel" aria-labelledby="tabFinds" data-panel="finds" hidden>
-        <div class="tree-regions-box">
-          <div class="tree-regions-title">Коллекция по локациям</div>
-          <div id="findsRegions"></div>
-        </div>
-        <p class="tree-intro-note">Нажми на подарок, чтобы рассмотреть его поближе. Ненайденные показаны точкой.</p>
-      </div>
 
       <!-- вкладка «Освещение»: задания из игры (valentine_lights.mjs) -->
       <div class="valentine-light-tasks" id="lightsPanel" role="tabpanel" aria-labelledby="tabLights" data-panel="lights" hidden>
@@ -514,12 +504,6 @@ function bindRegionPicks(host){
     btn.addEventListener('click', () => inspect(GIFTS.find(g => g.id === btn.dataset.gift)));
   });
 }
-function buildFindRegions(){
-  const host = document.getElementById('findsRegions');
-  if (!host) return;
-  host.innerHTML = regionRowsHtml();
-  bindRegionPicks(host);
-}
 
 /* задания освещения — карточки seasonal-quest-card, как «Задания» у ёлки:
    иконка + название + N/N, цель, градиентный прогресс, «Зажжена ✨» + приборы 💡 */
@@ -614,7 +598,6 @@ document.querySelectorAll('.valentine-tabs [role="tab"]').forEach(tab => {
 paintCounts();
 buildLightStrip();
 buildLightTasks();
-buildFindRegions();
 buildRegions();
 buildHotspots();
 
