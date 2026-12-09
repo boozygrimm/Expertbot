@@ -21,7 +21,7 @@
 
 | Элемент | Как устроен |
 |---|---|
-| Баннер в HUD | Структура `.garage-seasonal-banner` → `.gsb-active-row` → `.gsb-btn` + `.gsb-music-btn valentine-music-btn` (играет `valentinemusicbox.opus`, цикл, `is-active`): `.gsb-title` с `.gsb-dot`, `.gsb-sub` `Подарки: N/20 · 💡 X/8 зон`; клик по кнопке открывает диалог |
+| Баннер в HUD | Структура `.garage-seasonal-banner` → `.gsb-active-row` → `.gsb-btn` + `.gsb-music-btn valentine-music-btn` с артом шкатулки `samples/val_water_shell_box.webp` (играет `valentinemusicbox.opus`, цикл, `is-active`): `.gsb-title` с `.gsb-dot`, `.gsb-sub` `Подарки: N/20 · 💡 X/8 зон`; клик по кнопке открывает диалог |
 | Диалог | Семейство `seasonal-modal`: карточка `seasonal-card valentine-card`, шапка `seasonal-header` + крестик `menu-x-close`, табы `seasonal-tabs`/`seasonal-tab` (`🎁 Витрина` / `📋 Задания`) — ровно две, как у ёлки; жёлтая точка не показывается, поскольку у февральских автозаданий нет награды для сбора |
 | Тело витрины | Порядок как в просмотре ёлки (stage → `.tree-viewer-info`): **сцена первая** → `tree-progress-head` (счётчик + `tree-star-state` «Валентинки») → полоса-кнопка → `tree-inspect-card` → `tree-regions-box` → `tree-intro-note` |
 | Полоса освещения | Кнопка `tree-garland-strip` (как у ёлки): подпись + лампы `tg-lamp` (8 зон), `is-all-lit` когда всё горит; **клик ведёт на вкладку «📋 Задания»** |
