@@ -21,10 +21,10 @@
 | Элемент | Как устроен |
 |---|---|
 | Баннер в HUD | Структура `.garage-seasonal-banner` → `.gsb-active-row` → `.gsb-btn` + `.gsb-music-btn valentine-music-btn` (играет `valentinemusicbox.opus`, цикл, `is-active`): `.gsb-title` с `.gsb-dot`, `.gsb-sub` `Подарки: N/20 · 💡 X/4 зоны`; клик по кнопке открывает диалог |
-| Диалог | Семейство `seasonal-modal`: карточка `valentine-card`, шапка `seasonal-header` + крестик `menu-x-close`, табы `valentine-tabs` (`🎁 Витрина` / `📋 Находки`) |
+| Диалог | Семейство `seasonal-modal`: карточка `valentine-card`, шапка `seasonal-header` + крестик `menu-x-close`, табы `valentine-tabs` (`🎁 Витрина` / `📋 Находки` / `💡 Освещение`) |
 | Тело витрины | Порядок как в просмотре ёлки (stage → info): **сцена первая** → `tree-progress-head` (счётчик + `tree-star-state` «Валентинки») → полоса-кнопка → `tree-inspect-card` → `tree-regions-box` → `tree-intro-note` |
-| Полоса освещения | Кнопка `tree-garland-strip` (как у ёлки): подпись + лампы `tg-lamp`, `is-all-lit` когда всё горит; **клик ведёт на вкладку «Находки»** |
-| Секция зон | На вкладке «Находки»: `seasonal-garland-section` → `sgs-head` («💡 Освещение ангара» + `sgs-count`) → карточки `seasonal-quest-card.is-garland` (иконка, название, `cur/target`, описание, `sq-bar`, состояние, `N/N 💡`) — 4 зоны с порогами 5/10/15/20 |
+| Полоса освещения | Кнопка `tree-garland-strip` (как у ёлки): подпись + лампы `tg-lamp` (8 зон), `is-all-lit` когда всё горит; **клик ведёт на вкладку «💡 Освещение»** |
+| Задания освещения | Вкладка «💡 Освещение»: `valentine-light-tasks` (заголовок «Задания: освещение ангара», счётчик, хинт) + карточки `valentine-light-task` (название, `cur/target`, цель, `progress`, состояние). **Условия дословно из игры** `holiday_foundation/valentine_lights.mjs`: display=1 подарок, left-gallery=3, right-gallery=2 региона, arch=8, pillars=3 региона, upper-gallery=12, floor=16, finale=20. Метрики: `gifts` — собрано подарков, `regions` — сколько стихий среди собранного |
 | Вкладка «Витрина» | Сцена = весь ангар (`hangar_mech_room_v2.webp`, cover, `aspect-ratio:848/1264`) со стендом внизу — как просмотр ёлки; хотспоты 12 сверху / 8 снизу на стенде, **без рамок-подсветки**; инспекция подарка, регионы |
 | Вкладка «Находки» | 20 подарков, 4 группы по стихиям, строка = арт + имя + `найден`/`не найден` |
 | Слой украшений | **Временно удалён** (решение: размещение не удалось, переделываем полностью). Перед возвратом — привязка к прямоугольнику фона, см. арт-заметки |

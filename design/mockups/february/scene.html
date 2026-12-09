@@ -118,6 +118,22 @@
   .valentine-tabs button:focus-visible{outline:2px solid #ffe3ad; outline-offset:2px}
   .valentine-gifts-panel{width:min(100%,380px); display:flex; flex-direction:column; align-items:center}
 
+  /* вкладка «Освещение»: структура valentine-light-tasks из игры */
+  .valentine-light-tasks{width:min(100%,380px); color:#f5ecd9; font:400 12px/1.4 system-ui,sans-serif}
+  .valentine-light-tasks h4{margin:1px 0 4px; color:#ffe4bc; font:700 15px/1.3 system-ui,sans-serif}
+  .valentine-light-count{margin:0; color:#ffd99a; font-weight:700}
+  .valentine-light-hint{margin:6px 0 10px; color:#c8d9ce}
+  .valentine-light-list{display:grid; gap:8px}
+  .valentine-light-task{padding:10px; border:1px solid rgba(140,125,98,.4); border-radius:10px; background:#152927}
+  .valentine-light-task.is-lit{border-color:rgba(221,169,104,.66); background:linear-gradient(130deg,#413324,#1d342d)}
+  .valentine-light-task p{margin:5px 0; color:#d5e3d6}
+  .valentine-light-task progress{display:block; width:100%; height:7px; margin:8px 0 5px; accent-color:#dfae69}
+  .valentine-light-task-top{display:flex; gap:8px; align-items:baseline; justify-content:space-between}
+  .valentine-light-task-top strong{color:#ffe6c2; font-size:13px}
+  .valentine-light-task-top span{flex:none; color:#ffd894; font-weight:700}
+  .valentine-light-state{color:#b7c9bb; font-size:11px; font-weight:600}
+  .valentine-light-task.is-lit .valentine-light-state{color:#ffe3a3}
+
   /* тело витрины — порядок и классы как в просмотре ёлки:
      прогресс → полоса гирлянд → инспекция → переключатели → регионы → интро */
   .tree-progress-head{display:flex; flex-direction:column; gap:2px; margin-bottom:8px}
@@ -280,7 +296,7 @@
       <div class="gsb-active-row">
         <button type="button" class="gsb-btn" id="openEvent">
           <span class="gsb-title">Февральское событие<span class="gsb-dot" aria-hidden="true"></span></span>
-          <span class="gsb-sub">Подарки: <span class="found-count">20</span>/20 · 💡 <span class="light-count">0</span>/4 зоны</span>
+          <span class="gsb-sub">Подарки: <span class="found-count">20</span>/20 · 💡 <span class="light-count">0</span>/8 зон</span>
         </button>
         <button type="button" class="gsb-music-btn valentine-music-btn" id="musicBtn"
                 aria-pressed="false" aria-label="Музыка события" title="Музыка события">
@@ -311,6 +327,7 @@
       <div class="valentine-tabs" role="tablist" aria-label="Февральское событие">
         <button type="button" role="tab" id="tabShowcase" aria-controls="giftsPanel" aria-selected="true" data-tab="showcase">🎁 Витрина</button>
         <button type="button" role="tab" id="tabFinds" aria-controls="findsPanel" aria-selected="false" data-tab="finds">📋 Находки</button>
+        <button type="button" role="tab" id="tabLights" aria-controls="lightsPanel" aria-selected="false" data-tab="lights">💡 Освещение</button>
       </div>
 
       <div class="valentine-gifts-panel" id="giftsPanel" role="tabpanel" aria-labelledby="tabShowcase" data-panel="showcase">
@@ -330,7 +347,7 @@
 
         <!-- полоса-кнопка: структура tree-garland-strip, ведёт на вкладку «Находки» (у ёлки — на «Задания») -->
         <button type="button" class="tree-garland-strip" id="lightStrip">
-          <span class="tgs-label" id="lightLabel">Освещение: 0/4 зон</span>
+          <span class="tgs-label" id="lightLabel">Освещение: 0/8 зон</span>
           <span class="tgs-lamps" id="lightLamps"></span>
         </button>
 
@@ -353,14 +370,16 @@
       </div>
 
       <div class="finds" id="findsPanel" role="tabpanel" aria-labelledby="tabFinds" data-panel="finds" hidden>
-        <!-- секция зон: структура seasonal-garland-section (первая секция «Заданий» ёлки) -->
-        <div class="seasonal-garland-section">
-          <div class="sgs-head"><strong>💡 Освещение ангара</strong><span class="sgs-count" id="sgsCount">0/4</span></div>
-          <p class="seasonal-tab-intro">Зоны зажигаются по мере находок подарков в витрине.</p>
-          <div class="seasonal-quest-list" id="zoneCards"></div>
-        </div>
-        <p class="seasonal-tab-intro">Ниже — все 20 подарков: найденные и ещё не найденные.</p>
+        <p class="seasonal-tab-intro">Все 20 подарков: найденные и ещё не найденные.</p>
         <div class="finds-groups" id="findsGroups"></div>
+      </div>
+
+      <!-- вкладка «Освещение»: задания из игры (valentine_lights.mjs) -->
+      <div class="valentine-light-tasks" id="lightsPanel" role="tabpanel" aria-labelledby="tabLights" data-panel="lights" hidden>
+        <h4>Задания: освещение ангара</h4>
+        <p class="valentine-light-count" id="lightTaskCount">Включено зон: 0 / 8</p>
+        <p class="valentine-light-hint">Возвращай подарки — приборы включатся автоматически. Регионы считаются по полке подарка, а не месту находки. Условия пока пробные.</p>
+        <div class="valentine-light-list" id="lightTaskList"></div>
       </div>
     </div>
   </div>
@@ -425,19 +444,50 @@ const OWNED = new Set([
 const REGION_RU = {fire:'Огонь', air:'Воздух', earth:'Земля', water:'Вода'};
 const REGION_COLOR = {fire:'#ff7043', air:'#8fd3ff', earth:'#c9a227', water:'#5fd0c4'};
 
-// зоны освещения: порог = сколько подарков найдено (по типу зон гирлянд ёлки)
-const LIGHT_ZONES = [
-  {id:'candles', need:5,  icon:'🕯', label:'Свечи',  items:2, desc:'Свечи на полках по бокам витрины'},
-  {id:'hearts',  need:10, icon:'❤',  label:'Сердца', items:5, desc:'Сердца на цепях под аркой'},
-  {id:'bows',    need:15, icon:'🎀', label:'Банты',  items:4, desc:'Банты на колоннах ангара'},
-  {id:'soffits', need:20, icon:'✨', label:'Софиты', items:2, desc:'Софиты с лучами на арке'},
+// Задания освещения — дословно из игры (holiday_foundation/valentine_lights.mjs):
+// metric 'gifts' = сколько подарков собрано, 'regions' = сколько стихий встречено.
+const LIGHT_TASKS = [
+  {id:'display',       metric:'gifts',   target:1},
+  {id:'left-gallery',  metric:'gifts',   target:3},
+  {id:'right-gallery', metric:'regions', target:2},
+  {id:'arch',          metric:'gifts',   target:8},
+  {id:'pillars',       metric:'regions', target:3},
+  {id:'upper-gallery', metric:'gifts',   target:12},
+  {id:'floor',         metric:'gifts',   target:16},
+  {id:'finale',        metric:'gifts',   target:20},
 ];
+const LIGHT_ZONE_LABELS = {
+  display:       ['Софиты витрины',  'Включатся два софита у шкафа.'],
+  'left-gallery': ['Левая галерея',   'Включится софит на левой галерее.'],
+  'right-gallery':['Правая галерея',  'Включится прожектор на правой галерее.'],
+  arch:          ['Верхняя арка',    'Зажгутся софиты под аркой.'],
+  pillars:       ['Боковые опоры',   'Включатся прожекторы у опор.'],
+  'upper-gallery':['Дальние галереи', 'Зажгутся софиты галерей.'],
+  floor:         ['Пол ангара',      'Включатся напольные прожекторы.'],
+  finale:        ['Сердце на полу',  'Центральный прожектор подсветит сердце.'],
+};
 
-function litZoneCount(){ return LIGHT_ZONES.filter(z => OWNED.size >= z.need).length; }
+function lightStatus(){
+  const regions = new Set();
+  OWNED.forEach(id => { const g = GIFTS.find(x => x.id === id); if (g) regions.add(g.region); });
+  const zones = LIGHT_TASKS.map(t => {
+    const current = Math.min(t.target, t.metric === 'regions' ? regions.size : OWNED.size);
+    return {...t, current, lit: current >= t.target};
+  });
+  return {zones, lit: zones.filter(z => z.lit).length, total: zones.length};
+}
+
+function lightGoalText(t){
+  const n = t.target;
+  const goal = t.metric === 'regions'
+    ? `Найди подарки из ${n} разных регионов.`
+    : `Верни ${n} ${n === 1 ? 'подарок' : n === 3 ? 'подарка' : 'подарков'}.`;
+  return `${goal} ${LIGHT_ZONE_LABELS[t.id][1]}`;
+}
 
 function paintCounts(){
   document.querySelectorAll('.found-count').forEach(el => el.textContent = OWNED.size);
-  document.querySelectorAll('.light-count').forEach(el => el.textContent = litZoneCount());
+  document.querySelectorAll('.light-count').forEach(el => el.textContent = lightStatus().lit);
   const vs = document.getElementById('valState');
   if (vs) {
     const full = OWNED.size >= 20;
@@ -448,16 +498,16 @@ function paintCounts(){
 
 /* полоса освещения: лампы как у гирлянд ёлки */
 function buildLightStrip(){
-  const n = OWNED.size, lit = litZoneCount();
+  const st = lightStatus();
   const label = document.getElementById('lightLabel');
   const strip = document.getElementById('lightStrip');
   const lamps = document.getElementById('lightLamps');
   if (!label || !strip || !lamps) return;
-  label.textContent = `Освещение: ${lit}/${LIGHT_ZONES.length} зон`;
-  strip.classList.toggle('is-all-lit', lit === LIGHT_ZONES.length);
-  lamps.innerHTML = LIGHT_ZONES.map(z => {
-    const cls = n >= z.need ? 'is-lit' : (n > 0 ? 'is-partial' : '');
-    return `<span class="tg-lamp ${cls}" title="${z.label} (${Math.min(n, z.need)}/${z.need})" aria-hidden="true"></span>`;
+  label.textContent = `Освещение: ${st.lit}/${st.total} зон`;
+  strip.classList.toggle('is-all-lit', st.lit === st.total);
+  lamps.innerHTML = st.zones.map(z => {
+    const cls = z.lit ? 'is-lit' : (z.current > 0 ? 'is-partial' : '');
+    return `<span class="tg-lamp ${cls}" title="${LIGHT_ZONE_LABELS[z.id][0]} (${z.current}/${z.target})" aria-hidden="true"></span>`;
   }).join('');
 }
 
@@ -481,28 +531,21 @@ function buildFinds(){
   }).join('');
 }
 
-/* карточки зон: структура seasonal-quest-card.is-garland из «Заданий» ёлки */
-function buildZoneCards(){
-  const list = document.getElementById('zoneCards');
-  const count = document.getElementById('sgsCount');
-  if (!list) return;
-  const n = OWNED.size, lit = litZoneCount();
-  if (count) count.textContent = `${lit}/${LIGHT_ZONES.length}`;
-  list.innerHTML = LIGHT_ZONES.map(z => {
-    const cur = Math.min(n, z.need);
-    const pct = Math.round(cur / z.need * 100);
-    const isLit = n >= z.need;
-    const isPartial = !isLit && n > 0;
-    const state = isLit ? 'Загорелась' : (isPartial ? `В процессе · ${pct}%` : 'Ждёт находок');
-    const bulbs = isLit ? z.items : 0;
-    return `<div class="seasonal-quest-card is-garland${isLit ? ' is-lit' : isPartial ? ' is-partial' : ''}">`
-         + `<div class="sq-top"><span class="sq-day is-garland-tag">${z.icon}</span>`
-         + `<strong class="sq-title">${z.label}</strong><span class="sq-prog">${cur}/${z.need}</span></div>`
-         + `<p class="sq-desc">${z.desc}</p>`
-         + `<div class="sq-bar is-garland-bar"><span style="width:${pct}%"></span></div>`
-         + `<div class="sq-foot">`
-         + `<span class="sq-garland-state${isLit ? ' is-lit' : isPartial ? ' is-partial' : ''}">${state}</span>`
-         + `<span class="sq-garland-bulbs">${bulbs}/${z.items} 💡</span></div></div>`;
+/* задания освещения: структура valentine-light-task из игры */
+function buildLightTasks(){
+  const host = document.getElementById('lightTaskList');
+  const count = document.getElementById('lightTaskCount');
+  if (!host) return;
+  const st = lightStatus();
+  if (count) count.textContent = `Включено зон: ${st.lit} / ${st.total}`;
+  host.innerHTML = st.zones.map(z => {
+    const title = LIGHT_ZONE_LABELS[z.id][0];
+    return `<article class="valentine-light-task${z.lit ? ' is-lit' : ''}">`
+         + `<div class="valentine-light-task-top"><strong>${title}</strong>`
+         + `<span>${z.current} / ${z.target}</span></div>`
+         + `<p>${lightGoalText(z)}</p>`
+         + `<progress max="${z.target}" value="${z.current}" aria-label="${title}: ${z.current} / ${z.target}"></progress>`
+         + `<span class="valentine-light-state">${z.lit ? '✓ Включено' : 'Пока не включено'}</span></article>`;
   }).join('');
 }
 
@@ -585,14 +628,14 @@ document.querySelectorAll('.valentine-tabs [role="tab"]').forEach(tab => {
 
 paintCounts();
 buildLightStrip();
+buildLightTasks();
 buildFinds();
-buildZoneCards();
 buildRegions();
 buildHotspots();
 
-/* полоса-кнопка → вкладка «Находки» (у ёлки полоса ведёт на «Задания») */
+/* полоса-кнопка → вкладка «Освещение» (у ёлки полоса ведёт на «Задания») */
 document.getElementById('lightStrip').addEventListener('click', () => {
-  document.getElementById('tabFinds').click();
+  document.getElementById('tabLights').click();
 });
 
 /* музыка события: свой трек пака, как кнопка музыки в баннере игры */
