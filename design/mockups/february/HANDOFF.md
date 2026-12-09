@@ -20,10 +20,11 @@
 
 | Элемент | Как устроен |
 |---|---|
-| Баннер в HUD | Структура `.garage-seasonal-banner` → `.gsb-active-row` → `.gsb-btn` как в игре: `.gsb-title` с `.gsb-dot`, `.gsb-sub` `Подарки: N/20 · 💡 X/4 зоны`; клик открывает диалог |
+| Баннер в HUD | Структура `.garage-seasonal-banner` → `.gsb-active-row` → `.gsb-btn` + `.gsb-music-btn valentine-music-btn` (играет `valentinemusicbox.opus`, цикл, `is-active`): `.gsb-title` с `.gsb-dot`, `.gsb-sub` `Подарки: N/20 · 💡 X/4 зоны`; клик по кнопке открывает диалог |
 | Диалог | Семейство `seasonal-modal`: карточка `valentine-card`, шапка `seasonal-header` + крестик `menu-x-close`, табы `valentine-tabs` (`🎁 Витрина` / `📋 Находки`) |
-| Тело витрины | Порядок как в просмотре ёлки: `tree-progress-head` → полоса → сцена → `tree-inspect-card` → `tree-switches-box` → `tree-regions-box` → `tree-intro-note` |
-| Полоса освещения | Структура `tree-garland-strip`: подпись `Освещение: N/4 зон` + лампы `tg-lamp` (пороги: 🕯 Свечи 5, ❤ Сердца 10, 🎀 Банты 15, ✨ Софиты 20); `is-all-lit` когда всё горит |
+| Тело витрины | Порядок как в просмотре ёлки (stage → info): **сцена первая** → `tree-progress-head` (счётчик + `tree-star-state` «Валентинки») → полоса-кнопка → `tree-inspect-card` → `tree-regions-box` → `tree-intro-note` |
+| Полоса освещения | Кнопка `tree-garland-strip` (как у ёлки): подпись + лампы `tg-lamp`, `is-all-lit` когда всё горит; **клик ведёт на вкладку «Находки»** |
+| Секция зон | На вкладке «Находки»: `seasonal-garland-section` → `sgs-head` («💡 Освещение ангара» + `sgs-count`) → карточки `seasonal-quest-card.is-garland` (иконка, название, `cur/target`, описание, `sq-bar`, состояние, `N/N 💡`) — 4 зоны с порогами 5/10/15/20 |
 | Вкладка «Витрина» | Сцена = весь ангар (`hangar_mech_room_v2.webp`, cover, `aspect-ratio:848/1264`) со стендом внизу — как просмотр ёлки; хотспоты 12 сверху / 8 снизу на стенде, **без рамок-подсветки**; инспекция подарка, регионы |
 | Вкладка «Находки» | 20 подарков, 4 группы по стихиям, строка = арт + имя + `найден`/`не найден` |
 | Слой украшений | **Временно удалён** (решение: размещение не удалось, переделываем полностью). Перед возвратом — привязка к прямоугольнику фона, см. арт-заметки |
@@ -37,7 +38,8 @@
 Ассеты: фон `hangar_mech_room_v2.webp` (848×1264, без альфы), стенд
 `stage_v6.webp` (1298×719), арт подарков `samples/val_*.webp` (20 шт.),
 украшения `decor/item_heart.webp` (286×360), `item_bow.webp` (360×287),
-`item_candle.webp` (183×360).
+`item_candle.webp` (183×360) — слой временно удалён, см. таблицу.
+Музыка: `valentinemusicbox.opus` (1.6 МБ) — трек пака, играет кнопка в баннере.
 
 ## Арт-заметки
 
