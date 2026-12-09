@@ -1,5 +1,6 @@
 """Tests for RAID: Магия стали cloud API (raid_api.py) and public bot handlers (handlers/raid_public.py)."""
 from datetime import datetime, timezone
+import asyncio
 import hashlib
 import hmac
 import json
@@ -1790,6 +1791,448 @@ class RaidGuestCallsignResetTests(AioHTTPTestCase):
         app = web.Application()
         raid_api.register_raid_routes(app, db_inst=self.fake_db, bot_token=TEST_BOT_TOKEN)
         return app
+
+    async def test_february_simultaneous_profile_syncs_union_every_card(self):
+        # Force the two HTTP requests to read the very same revision before
+        # either writes. A simple read/replace silently loses one response.
+        class GatedProfiles:
+            def __init__(self, collection, uid):
+                self.collection, self.uid = collection, uid
+                self.reads = 0
+                self.ready = asyncio.Event()
+            def __getattr__(self, name):
+                return getattr(self.collection, name)
+            async def find_one(self, query, *args, **kwargs):
+                result = await self.collection.find_one(query, *args, **kwargs)
+                if query == {'_id': self.uid} and not args and not kwargs and self.reads < 2:
+                    self.reads += 1
+                    if self.reads == 2:
+                        self.ready.set()
+                    await asyncio.wait_for(self.ready.wait(), 3)
+                return result
+
+        base = self.fake_db.raid_profiles
+        box = 'val_water_shell_box'
+        for uid, seeded in ((55510, False), (55511, True)):
+            with self.subTest(existing_profile=seeded):
+                headers = {'X-Telegram-Init-Data': build_init_data(uid, first_name='Два устройства')}
+                if seeded:
+                    # Exercise migration from a real old profile without a revision.
+                    await base.insert_one({'_id': uid, 'tg_id': uid, 'display_name': 'Старый', 'username': ''})
+                self.fake_db.raid_profiles = GatedProfiles(base, uid)
+                a = {'version': 1, 'years': {'2027': {'stage': 'active', 'collected': [box, 'val_fire_rose'],
+                     'cards': ['val_card_19'], 'shownCards': ['val_card_19']}}}
+                b = {'version': 1, 'years': {'2027': {'stage': 'active', 'collected': [box, 'val_air_bird'],
+                     'cards': ['val_card_29'], 'shownCards': ['val_card_29']}}}
+                responses = await asyncio.gather(*(
+                    self.client.post('/api/raid/profile/sync', headers=headers, json={'valentine': progress})
+                    for progress in (a, b)
+                ))
+                self.assertEqual([response.status for response in responses], [200, 200])
+                self.assertEqual(self.fake_db.raid_profiles.reads, 2)
+                stored = await base.find_one({'_id': uid})
+                bucket = stored['valentine']['years']['2027']
+                self.assertEqual(set(bucket['collected']), {box, 'val_fire_rose', 'val_air_bird'})
+                self.assertEqual(set(bucket['cards']), {'val_card_19', 'val_card_29'})
+                self.assertEqual(set(bucket['shownCards']), {'val_card_19', 'val_card_29'})
+                self.assertRegex(stored['_raid_revision'], r'^[0-9a-f]{32}$')
+                self.assertNotIn('_raid_revision', raid_api._public_profile_view(stored))
+        self.fake_db.raid_profiles = base
+
+    async def test_concurrent_name_edit_is_not_reverted_by_profile_union(self):
+        uid = 55514
+        headers = {'X-Telegram-Init-Data': build_init_data(uid, first_name='Имя')}
+        self.assertEqual((await self.client.post('/api/raid/profile/sync', headers=headers, json={})).status, 200)
+        base = self.fake_db.raid_profiles
+        class GatedReplace:
+            def __init__(self, collection):
+                self.collection = collection
+                self.entered, self.release = asyncio.Event(), asyncio.Event()
+                self.blocked = False
+            def __getattr__(self, name):
+                return getattr(self.collection, name)
+            async def replace_one(self, query, *args, **kwargs):
+                if query.get('_id') == uid and not self.blocked:
+                    self.blocked = True
+                    self.entered.set()
+                    await asyncio.wait_for(self.release.wait(), 3)
+                return await self.collection.replace_one(query, *args, **kwargs)
+        gated = GatedReplace(base)
+        self.fake_db.raid_profiles = gated
+        try:
+            sync = asyncio.create_task(self.client.post('/api/raid/profile/sync', headers=headers,
+                                     json={'class_levels': {'mage': 2}}))
+            await asyncio.wait_for(gated.entered.wait(), 3)
+            rename = await self.client.post('/api/raid/profile/name', headers=headers, json={'display_name': 'Железный Кот'})
+            self.assertEqual(rename.status, 200)
+            gated.release.set()
+            response = await sync
+            self.assertEqual(response.status, 200)
+            profile = (await response.json())['profile']
+            self.assertEqual(profile['display_name'], 'Железный Кот')
+            self.assertTrue(profile['custom_name'])
+            self.assertEqual(profile['class_levels']['mage'], 2)
+        finally:
+            gated.release.set()
+            self.fake_db.raid_profiles = base
+
+    async def test_inflight_guest_sync_cannot_resurrect_profile_after_link(self):
+        for seeded in (False, True):
+            with self.subTest(existing_profile=seeded):
+                registration = await (await self.client.post('/api/raid/guest/register', json={})).json()
+                guest_id, token = registration['user']['tg_id'], registration['token']
+                guest_headers = {'Authorization': f'Bearer {token}'}
+                target_headers = {'X-Telegram-Init-Data': build_init_data(55600 + seeded)}
+                if seeded:
+                    self.assertEqual((await self.client.post('/api/raid/profile/sync', headers=guest_headers, json={})).status, 200)
+                base = self.fake_db.raid_profiles
+                class GateRead:
+                    def __init__(self, coll):
+                        self.coll = coll
+                        self.entered, self.release = asyncio.Event(), asyncio.Event()
+                        self.blocked = False
+                    def __getattr__(self, name):
+                        return getattr(self.coll, name)
+                    async def find_one(self, query, *args, **kwargs):
+                        doc = await self.coll.find_one(query, *args, **kwargs)
+                        # Authentication uses a projection; block the later sync
+                        # read after it already captured the old document/absence.
+                        if query == {'_id': guest_id} and not args and not kwargs and not self.blocked:
+                            self.blocked = True
+                            self.entered.set()
+                            await asyncio.wait_for(self.release.wait(), 5)
+                        return doc
+                gate = GateRead(base)
+                self.fake_db.raid_profiles = gate
+                try:
+                    progress = {'version': 1, 'years': {'2027': {'stage': 'artifact_found', 'collected': []}}}
+                    sync = asyncio.create_task(self.client.post('/api/raid/profile/sync', headers=guest_headers, json={'valentine': progress}))
+                    await asyncio.wait_for(gate.entered.wait(), 5)
+                    link = await self.client.post('/api/raid/guest/merge', headers=target_headers, json={'guest_token': token})
+                    self.assertEqual(link.status, 200)
+                    gate.release.set()
+                    response = await sync
+                    self.assertEqual(response.status, 503, 'the caller must retain and retry the unsaved local progress')
+                    closed = await base.find_one({'_id': guest_id})
+                    self.assertTrue(closed['_raid_closed'])
+                    self.assertNotIn('valentine', closed)
+                    self.assertEqual((await self.client.get('/api/raid/profile', headers=guest_headers)).status, 401)
+                finally:
+                    gate.release.set()
+                    self.fake_db.raid_profiles = base
+
+    async def test_inflight_sync_cannot_undo_explicit_profile_reset(self):
+        for seeded in (False, True):
+            uid = 55610 + seeded
+            headers = {'X-Telegram-Init-Data': build_init_data(uid)}
+            if seeded:
+                self.assertEqual((await self.client.post('/api/raid/profile/sync', headers=headers, json={})).status, 200)
+            base = self.fake_db.raid_profiles
+            class GateRead:
+                def __init__(self, coll):
+                    self.coll = coll
+                    self.entered, self.release = asyncio.Event(), asyncio.Event()
+                    self.blocked = False
+                def __getattr__(self, name):
+                    return getattr(self.coll, name)
+                async def find_one(self, query, *args, **kwargs):
+                    doc = await self.coll.find_one(query, *args, **kwargs)
+                    if query == {'_id': uid} and not args and not kwargs and not self.blocked:
+                        self.blocked = True
+                        self.entered.set()
+                        await asyncio.wait_for(self.release.wait(), 5)
+                    return doc
+            gate = GateRead(base)
+            self.fake_db.raid_profiles = gate
+            try:
+                progress = {'version': 1, 'years': {'2027': {'stage': 'artifact_found', 'collected': []}}}
+                stale = asyncio.create_task(self.client.post('/api/raid/profile/sync', headers=headers, json={'valentine': progress}))
+                await asyncio.wait_for(gate.entered.wait(), 5)
+                reset = await self.client.post('/api/raid/profile/reset', headers=headers, json={'confirm': True})
+                self.assertEqual(reset.status, 200)
+                empty = await self.client.get('/api/raid/profile', headers=headers)
+                self.assertIsNone((await empty.json())['profile'])
+                # A fresh sync may create the new profile before the old one
+                # resumes; the reset epoch still distinguishes them.
+                fresh = await self.client.post('/api/raid/profile/sync', headers=headers, json={})
+                self.assertEqual(fresh.status, 200)
+                gate.release.set()
+                self.assertEqual((await stale).status, 503)
+                stored = await base.find_one({'_id': uid})
+                self.assertNotIn('valentine', stored)
+                self.assertNotIn('_raid_reset_epoch', raid_api._public_profile_view(stored))
+            finally:
+                gate.release.set()
+                self.fake_db.raid_profiles = base
+
+    async def test_february_guest_write_during_link_is_merged_before_guest_deletion(self):
+        registration = await (await self.client.post('/api/raid/guest/register', json={})).json()
+        guest_id, token = registration['user']['tg_id'], registration['token']
+        guest_headers = {'Authorization': f'Bearer {token}'}
+        target_headers = {'X-Telegram-Init-Data': build_init_data(55512, first_name='Пилот')}
+        box = 'val_water_shell_box'
+        progress = lambda cards: {'version': 1, 'years': {'2027': {'stage': 'active', 'collected': [box], 'cards': cards}}}
+        self.assertEqual((await self.client.post('/api/raid/profile/sync', headers=guest_headers,
+                         json={'valentine': progress(['val_card_19'])})).status, 200)
+        base = self.fake_db.raid_profiles
+        class GatedDeletion:
+            def __init__(self, collection):
+                self.collection = collection
+                self.entered, self.release = asyncio.Event(), asyncio.Event()
+                self.blocked = False
+            def __getattr__(self, name):
+                return getattr(self.collection, name)
+            async def replace_one(self, query, replacement, *args, **kwargs):
+                if query.get('_id') == guest_id and replacement.get('_raid_closed') and not self.blocked:
+                    self.blocked = True
+                    self.entered.set()
+                    await asyncio.wait_for(self.release.wait(), 3)
+                return await self.collection.replace_one(query, replacement, *args, **kwargs)
+        gated = GatedDeletion(base)
+        self.fake_db.raid_profiles = gated
+        try:
+            merging = asyncio.create_task(self.client.post('/api/raid/guest/merge', headers=target_headers, json={'guest_token': token}))
+            await asyncio.wait_for(gated.entered.wait(), 3)
+            later = await self.client.post('/api/raid/profile/sync', headers=guest_headers,
+                                           json={'valentine': progress(['val_card_29'])})
+            self.assertEqual(later.status, 200)
+            gated.release.set()
+            response = await merging
+            self.assertEqual(response.status, 200)
+            target = await base.find_one({'_id': 55512})
+            self.assertEqual(set(target['valentine']['years']['2027']['cards']), {'val_card_19', 'val_card_29'})
+            marker = await base.find_one({'_id': guest_id})
+            self.assertTrue(marker['_raid_closed'])
+            self.assertNotIn('valentine', marker)
+            self.assertEqual((await self.client.get('/api/raid/profile', headers=guest_headers)).status, 401)
+        finally:
+            gated.release.set()
+            self.fake_db.raid_profiles = base
+
+    async def test_request_authorized_before_reset_cannot_restore_progress_or_callsign(self):
+        # Gate body reading, i.e. after authentication but before the first
+        # profile read. The reset may already be followed by a new sync.
+        for i, (path, body) in enumerate((
+            ('/api/raid/profile/sync', {'valentine': {'version': 1, 'years': {
+                '2027': {'stage': 'artifact_found', 'collected': []},
+            }}}),
+            ('/api/raid/profile/name', {'display_name': 'Старое имя'}),
+        )):
+            uid = 55710 + i
+            headers = {'X-Telegram-Init-Data': build_init_data(uid)}
+            self.assertEqual((await self.client.post('/api/raid/profile/sync', headers=headers, json={})).status, 200)
+            entered, release = asyncio.Event(), asyncio.Event()
+            read_body = raid_api._read_json_body
+            blocked = False
+
+            async def gated_body(request, *args, **kwargs):
+                nonlocal blocked
+                if request.path == path and not blocked:
+                    blocked = True
+                    entered.set()
+                    await asyncio.wait_for(release.wait(), 5)
+                return await read_body(request, *args, **kwargs)
+
+            with patch.object(raid_api, '_read_json_body', gated_body):
+                stale = asyncio.create_task(self.client.post(path, headers=headers, json=body))
+                try:
+                    await asyncio.wait_for(entered.wait(), 5)
+                    self.assertEqual((await self.client.post('/api/raid/profile/reset', headers=headers,
+                                                           json={'confirm': True})).status, 200)
+                    self.assertEqual((await self.client.post('/api/raid/profile/sync', headers=headers, json={})).status, 200)
+                    release.set()
+                    self.assertEqual((await stale).status, 503)
+                    saved = await self.fake_db.raid_profiles.find_one({'_id': uid})
+                    self.assertNotIn('valentine', saved)
+                    self.assertFalse(saved.get('custom_name', False))
+                finally:
+                    release.set()
+                    if not stale.done():
+                        await stale
+
+    async def test_guest_link_resumes_after_closing_profile_before_receipt(self):
+        registration = await (await self.client.post('/api/raid/guest/register', json={})).json()
+        guest_id, token = registration['user']['tg_id'], registration['token']
+        guest_headers = {'Authorization': f'Bearer {token}'}
+        target_headers = {'X-Telegram-Init-Data': build_init_data(55712)}
+        other_headers = {'X-Telegram-Init-Data': build_init_data(55713)}
+        await self.fake_db.raid_runs.insert_one({'tg_id': guest_id, 'history_id': 'before-close', 'score': 10})
+        with patch.object(raid_api, '_mark_guest_sessions_linked', new=AsyncMock(side_effect=RuntimeError('simulated crash'))):
+            failed = await self.client.post('/api/raid/guest/merge', headers=target_headers, json={'guest_token': token})
+        self.assertGreaterEqual(failed.status, 500)
+        self.assertTrue((await self.fake_db.raid_profiles.find_one({'_id': guest_id}))['_raid_closed'])
+        self.assertEqual((await self.client.get('/api/raid/profile', headers=guest_headers)).status, 401)
+        # An already-authorized request can finish during the lost response.
+        await self.fake_db.raid_runs.insert_one({'tg_id': guest_id, 'history_id': 'late-run', 'score': 20})
+        wrong = await self.client.post('/api/raid/guest/merge', headers=other_headers, json={'guest_token': token})
+        self.assertEqual(wrong.status, 400)
+        retried = await self.client.post('/api/raid/guest/merge', headers=target_headers, json={'guest_token': token})
+        self.assertEqual(retried.status, 200)
+        self.assertEqual(await self.fake_db.raid_runs.count_documents({'tg_id': guest_id}), 0)
+        self.assertEqual(await self.fake_db.raid_runs.count_documents({'tg_id': 55712}), 2)
+        self.assertTrue((await (await self.client.post('/api/raid/guest/merge', headers=target_headers,
+                                                       json={'guest_token': token})).json()).get('already_linked'))
+
+    async def test_guest_link_rejects_unidentifiable_records_without_closing_the_guest(self):
+        for i, collection in enumerate(('raid_runs', 'raid_daily_runs', 'raid_challenges')):
+            registration = await (await self.client.post('/api/raid/guest/register', json={})).json()
+            guest_id, token = registration['user']['tg_id'], registration['token']
+            guest_headers = {'Authorization': f'Bearer {token}'}
+            target_headers = {'X-Telegram-Init-Data': build_init_data(55720 + i)}
+            doc = {'challenger_tg_id': guest_id, 'target_tg_id': 91234} if collection == 'raid_challenges' else {'tg_id': guest_id, 'score': 10}
+            coll = getattr(self.fake_db, collection)
+            await coll.insert_one(doc)
+            response = await self.client.post('/api/raid/guest/merge', headers=target_headers, json={'guest_token': token})
+            self.assertEqual(response.status, 409)
+            self.assertEqual((await response.json())['error'], 'guest_record_conflict')
+            self.assertEqual(await coll.count_documents({'_id': doc['_id']}), 1)
+            self.assertEqual((await self.client.get('/api/raid/profile', headers=guest_headers)).status, 200)
+            marker = await self.fake_db.raid_profiles.find_one({'_id': guest_id})
+            self.assertFalse(marker and marker.get('_raid_closed'))
+
+    async def test_guest_link_retry_after_lost_response_is_idempotent_and_token_cannot_authenticate(self):
+        registration = await (await self.client.post('/api/raid/guest/register', json={})).json()
+        token = registration['token']
+        guest_headers = {'Authorization': f'Bearer {token}'}
+        headers = {'X-Telegram-Init-Data': build_init_data(55621)}
+        other_headers = {'X-Telegram-Init-Data': build_init_data(55622)}
+        self.assertEqual((await self.client.post('/api/raid/profile/sync', headers=guest_headers, json={'class_levels': {'mage': 3}})).status, 200)
+        first = await self.client.post('/api/raid/guest/merge', headers=headers, json={'guest_token': token})
+        self.assertEqual(first.status, 200)
+        # Retrying the same operation after a dropped HTTP response is safe;
+        # the old token must not regain normal guest access or work for a
+        # different Telegram user.
+        second = await self.client.post('/api/raid/guest/merge', headers=headers, json={'guest_token': token})
+        self.assertEqual(second.status, 200)
+        self.assertTrue((await second.json()).get('already_linked'))
+        self.assertEqual((await self.client.get('/api/raid/profile', headers=guest_headers)).status, 401)
+        wrong_target = await self.client.post('/api/raid/guest/merge', headers=other_headers, json={'guest_token': token})
+        self.assertEqual(wrong_target.status, 400)
+        target = await self.fake_db.raid_profiles.find_one({'_id': 55621})
+        self.assertEqual(target['class_levels']['mage'], 3)
+
+    async def test_guest_link_retries_after_partial_run_copy_failure_without_erasing_records(self):
+        registration = await (await self.client.post('/api/raid/guest/register', json={})).json()
+        guest_id, token = registration['user']['tg_id'], registration['token']
+        guest_headers = {'Authorization': f'Bearer {token}'}
+        headers = {'X-Telegram-Init-Data': build_init_data(55623)}
+        base = self.fake_db.raid_runs
+        await base.insert_many([
+            {'tg_id': guest_id, 'history_id': 'guest-first', 'category': 1, 'score': 100},
+            {'tg_id': guest_id, 'history_id': 'guest-second', 'category': 1, 'score': 200},
+        ])
+        class FailSecondCopy:
+            def __init__(self, coll): self.coll = coll
+            def __getattr__(self, name): return getattr(self.coll, name)
+            async def insert_one(self, doc, *args, **kwargs):
+                if doc.get('tg_id') == 55623 and doc.get('history_id') == 'guest-second':
+                    raise RuntimeError('temporary storage failure')
+                return await self.coll.insert_one(doc, *args, **kwargs)
+        self.fake_db.raid_runs = FailSecondCopy(base)
+        try:
+            failed = await self.client.post('/api/raid/guest/merge', headers=headers, json={'guest_token': token})
+            self.assertGreaterEqual(failed.status, 500)
+            self.assertIsNotNone(await base.find_one({'tg_id': guest_id, 'history_id': 'guest-second'}))
+            self.assertIsNotNone(await base.find_one({'tg_id': 55623, 'history_id': 'guest-first'}))
+            self.assertEqual((await self.client.get('/api/raid/profile', headers=guest_headers)).status, 200)
+        finally:
+            self.fake_db.raid_runs = base
+        resumed = await self.client.post('/api/raid/guest/merge', headers=headers, json={'guest_token': token})
+        self.assertEqual(resumed.status, 200)
+        self.assertEqual(await base.count_documents({'tg_id': 55623}), 2)
+        self.assertEqual(await base.count_documents({'tg_id': guest_id}), 0)
+
+    async def test_guest_link_does_not_drop_records_after_the_old_page_limits(self):
+        registration = await (await self.client.post('/api/raid/guest/register', json={})).json()
+        guest_id, token = registration['user']['tg_id'], registration['token']
+        headers = {'X-Telegram-Init-Data': build_init_data(55624)}
+        await self.fake_db.raid_runs.insert_many([
+            {'tg_id': guest_id, 'history_id': f'guest-run-{i:04}', 'category': 1, 'score': 100}
+            for i in range(501)
+        ])
+        await self.fake_db.raid_challenges.insert_many([
+            {'challenger_tg_id': guest_id, 'target_tg_id': 90000 + i, 'target_history_id': f'challenge-{i:04}'}
+            for i in range(201)
+        ])
+        result = await self.client.post('/api/raid/guest/merge', headers=headers, json={'guest_token': token})
+        self.assertEqual(result.status, 200)
+        self.assertEqual(await self.fake_db.raid_runs.count_documents({'tg_id': 55624}), 501)
+        self.assertEqual(await self.fake_db.raid_challenges.count_documents({'challenger_tg_id': 55624}), 201)
+        self.assertEqual(await self.fake_db.raid_runs.count_documents({'tg_id': guest_id}), 0)
+        self.assertEqual(await self.fake_db.raid_challenges.count_documents({'challenger_tg_id': guest_id}), 0)
+
+    async def test_february_guest_link_refuses_to_discard_unknown_or_oversized_progress(self):
+        registration = await (await self.client.post('/api/raid/guest/register', json={})).json()
+        guest_id, token = registration['user']['tg_id'], registration['token']
+        guest_headers = {'Authorization': f'Bearer {token}'}
+        target_headers = {'X-Telegram-Init-Data': build_init_data(55513, first_name='Пилот')}
+        # Two valid 128-ID documents cannot be truncated into one 128-ID
+        # document. The guest profile and token remain available for recovery.
+        ids = [f'val_unknown_{i:03}' for i in range(128)]
+        source = {'version': 1, 'years': {'2027': {'stage': 'none', 'collected': ['val_extra'], 'cards': []}}}
+        target = {'version': 1, 'years': {'2027': {'stage': 'none', 'collected': ids, 'cards': []}}}
+        for headers, progress in ((guest_headers, source), (target_headers, target)):
+            self.assertEqual((await self.client.post('/api/raid/profile/sync', headers=headers,
+                             json={'valentine': progress})).status, 200)
+        rejected = await self.client.post('/api/raid/guest/merge', headers=target_headers, json={'guest_token': token})
+        self.assertEqual(rejected.status, 400)
+        self.assertEqual((await rejected.json())['error'], 'guest_valentine_conflict')
+        self.assertIsNotNone(await self.fake_db.raid_profiles.find_one({'_id': guest_id}))
+        self.assertEqual((await self.client.get('/api/raid/profile', headers=guest_headers)).status, 200)
+        # A future-version target cannot be overwritten and the guest must not
+        # be deleted while the server cannot understand how to merge them.
+        future = {'version': 2, 'years': {'2027': {'new_field': 7}}}
+        await self.fake_db.raid_profiles.update_one({'_id': 55513}, {'$set': {'valentine': future}})
+        rejected = await self.client.post('/api/raid/guest/merge', headers=target_headers, json={'guest_token': token})
+        self.assertEqual((await rejected.json())['error'], 'guest_valentine_conflict')
+        self.assertIsNotNone(await self.fake_db.raid_profiles.find_one({'_id': guest_id}))
+        self.assertEqual((await self.fake_db.raid_profiles.find_one({'_id': 55513}))['valentine'], future)
+
+    async def test_february_guest_cloud_union_and_old_client_preserve_progress(self):
+        registration = await (await self.client.post('/api/raid/guest/register', json={})).json()
+        guest_token = registration['token']
+        guest_headers = {'Authorization': f'Bearer {guest_token}'}
+        target_headers = {'X-Telegram-Init-Data': build_init_data(55503, first_name='Пилот', username='february')}
+        box = 'val_water_shell_box'
+        guest = {'version': 1, 'years': {'2027': {'stage': 'active', 'collected': [box, 'val_fire_rose'],
+                 'cards': ['val_card_19'], 'shownCards': ['val_card_19'], 'unknownGuest': {'keep': 1}}}}
+        target = {'version': 1, 'years': {'2027': {'stage': 'surprise_pending', 'collected': [box, 'val_water_mirror'],
+                  'cards': ['val_card_29'], 'shownCards': ['val_card_29'], 'unknownTarget': 2}, '2028': {'stage': 'artifact_found', 'collected': []}}}
+        for headers, progress in [(guest_headers, guest), (target_headers, target)]:
+            response = await self.client.post('/api/raid/profile/sync', headers=headers, json={'valentine': progress})
+            self.assertEqual(response.status, 200)
+        response = await self.client.post('/api/raid/guest/merge', headers=target_headers, json={'guest_token': guest_token})
+        self.assertEqual(response.status, 200)
+        response = await self.client.get('/api/raid/profile', headers=target_headers)
+        merged = (await response.json())['profile']['valentine']
+        self.assertEqual(merged['years']['2027']['stage'], 'active')
+        self.assertEqual(set(merged['years']['2027']['collected']), {box, 'val_fire_rose', 'val_water_mirror'})
+        self.assertEqual(set(merged['years']['2027']['cards']), {'val_card_19', 'val_card_29'})
+        self.assertEqual(set(merged['years']['2027']['shownCards']), {'val_card_19', 'val_card_29'})
+        self.assertEqual(merged['years']['2027']['unknownGuest'], {'keep': 1})
+        self.assertEqual(merged['years']['2027']['unknownTarget'], 2)
+        self.assertIn('2028', merged['years'])
+        # An older client sends no February field and cannot erase progress.
+        response = await self.client.post('/api/raid/profile/sync', headers=target_headers, json={'class_levels': {'mage': 2}})
+        self.assertEqual((await response.json())['profile']['valentine'], merged)
+        # A malformed/future input is rejected, not silently acknowledged and
+        # marked synced while the user's local copy never made it to the cloud.
+        for payload in ({'valentine': {'version': 2, 'years': {}}},
+                        {'valentine': {'version': 1, 'years': {'2027': {'stage': 'active', 'collected': []}}}},
+                        {'valentine': {'version': 1, 'years': {'2027': {'stage': 'none', 'collected': [], 'unknownTarget': 99}}}}):
+            response = await self.client.post('/api/raid/profile/sync', headers=target_headers, json=payload)
+            self.assertEqual(response.status, 409)
+            self.assertEqual((await response.json())['error'], 'valentine_conflict')
+            self.assertEqual((await self.fake_db.raid_profiles.find_one({'_id': 55503}))['valentine'], merged)
+        # If an updated server encounters an unknown future save, keep its
+        # original bytes/data rather than writing the v1 client's empty state.
+        future = {'version': 2, 'years': {'2027': {'new_field': 7}}}
+        await self.fake_db.raid_profiles.update_one({'_id': 55503}, {'$set': {'valentine': future}})
+        response = await self.client.post('/api/raid/profile/sync', headers=target_headers, json={'valentine': guest})
+        self.assertEqual(response.status, 409)
+        self.assertEqual((await response.json())['error'], 'valentine_conflict')
+        stored = await self.fake_db.raid_profiles.find_one({'_id': 55503})
+        self.assertEqual(stored['valentine'], future)
 
     async def test_annual_advent_guest_cloud_merge_keeps_individual_receipts_and_souvenir(self):
         registration = await (await self.client.post('/api/raid/guest/register', json={})).json()

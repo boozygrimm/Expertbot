@@ -93,6 +93,13 @@ JS_SOURCES = (
     'src/advent_cycle.js',
     'src/advent_packs.js',
     'src/seasonal_event.js',
+    'src/valentine_pack.mjs',
+    'src/valentine_lighting.js',
+    'src/valentine_event.js',
+    'holiday_foundation/valentine.mjs',
+    'holiday_foundation/valentine_lights.mjs',
+    'holiday_foundation/valentine_save.mjs',
+    'holiday_foundation/tree_souvenir.mjs',
 )
 SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            *JS_SOURCES, 'content/advent/cosmetic_catalog.json', 'content/advent/reward_fixes.json',

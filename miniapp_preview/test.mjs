@@ -5,6 +5,16 @@ import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
+import {
+  VALENTINE_FIRST_GIFT, VALENTINE_PROGRESS_KEY, activateValentineDisplay, completeValentineIntroduction,
+  februaryCalendar, februaryDates, markValentineCardCommsShown, mergeValentineProgress, readPendingValentineCardComms,
+  readValentineCardIds, readValentineCollection, readValentineProgress,
+  readValentineStory, recordValentineArtifact, recordValentineCard, recordValentineGift,
+  requestFebruaryWhenReady, valentineCardIds, valentineGiftIds,
+} from './holiday_foundation/valentine.mjs';
+import { getValentineLightStatus } from './holiday_foundation/valentine_lights.mjs';
+import { createValentinePackLoader, VALENTINE_CYCLE_YEAR, VALENTINE_PACK_MANIFEST_SHA } from './src/valentine_pack.mjs';
+import { VALENTINE_SAVE_GIFTS_V1, restoreValentineBoardCell, saveValentineBoardCell } from './holiday_foundation/valentine_save.mjs';
 
 const _shardMatch = String(process.env.RAID_SHARD || '').match(/^(\d+)\/(\d+)$/);
 const _shardIndex = _shardMatch ? Number(_shardMatch[1]) - 1 : -1;
@@ -6392,6 +6402,7 @@ test('modular ES source tree: every module exists under miniapp_preview/src and 
     'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
     'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
+    'valentine_event.js',
   ];
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
@@ -7118,4 +7129,433 @@ test('summer and autumn Advent 2027: 150 original bilingual windows, registered 
   assert.match(read('2027-06.json').strings.ru.days['3'], /майск/i, 'June continues the spring signal');
   assert.match(read('2027-09.json').strings.ru.days['1'], /августовск/i, 'autumn continues the summer storm');
   assert.match(read('2027-11.json').strings.ru.days['19'], /зимн/i, 'November points toward winter without starting the tree event');
+});
+
+// February-event foundation is deliberately outside the built game until its
+// delivery, old-client compatibility and UI are ready together.
+function februaryFoundationCatalog() {
+  return JSON.parse(readFileSync(new URL('../design/seasonal_holidays/gift_catalog.json', import.meta.url), 'utf8'));
+}
+
+function februaryFoundationStore(initial = {}, prefix = 'raid:magitech:') {
+  const values = initial instanceof Map ? initial : new Map(Object.entries(initial));
+  const writes = [];
+  return {
+    values, writes,
+    profile: {
+      getItem(key) { return values.get(prefix + key.slice(5)) ?? null; },
+      setItem(key, value) { writes.push(key); values.set(prefix + key.slice(5), String(value)); },
+    },
+  };
+}
+
+test('February foundation: UTC preparation and event windows use separate yearly boundaries', () => {
+  const cases = [
+    ['2027-01-31T23:59:59.999Z', 'before_download', false],
+    ['2027-02-01T00:00:00.000Z', 'download_only', true],
+    ['2027-02-06T23:59:59.999Z', 'download_only', true],
+    ['2027-02-07T00:00:00.000Z', 'active_week', true],
+    ['2027-02-13T23:59:59.999Z', 'active_week', true],
+    ['2027-02-14T00:00:00.000Z', 'standing_week', true],
+    ['2027-02-20T23:59:59.999Z', 'standing_week', true],
+    ['2027-02-21T00:00:00.000Z', 'after_event_window', true],
+  ];
+  for (const [time, period, eligible] of cases) {
+    const calendar = februaryCalendar(2027, Date.parse(time));
+    assert.equal(calendar.period, period, time);
+    assert.equal(calendar.mayRequestPack, eligible, time);
+  }
+  assert.equal(februaryCalendar(2027, Date.parse('2027-02-01T03:00:00+03:00')).period, 'download_only');
+  assert.equal(februaryCalendar(2028, Date.parse('2028-01-31T23:59:59.999Z')).mayRequestPack, false);
+  assert.equal(februaryCalendar(2028, Date.parse('2028-02-01T00:00:00.000Z')).mayRequestPack, true);
+  assert.equal(februaryCalendar(2028, Date.parse('2028-02-21T00:00:00.000Z')).period, 'after_event_window');
+  assert.equal(new Date(februaryDates(2028).eventAt).toISOString(), '2028-02-07T00:00:00.000Z');
+  assert.throws(() => februaryDates(99), RangeError);
+  assert.throws(() => februaryCalendar(2027, NaN), RangeError);
+});
+
+test('February foundation: date gate makes no HTTP request before 1 February and permits retry after failure', async t => {
+  const { createServer } = await import('node:http');
+  let requests = 0;
+  let fail = true;
+  const server = createServer((req, res) => {
+    requests += 1;
+    if (fail) { res.writeHead(503, { Connection: 'close' }); res.end('try again'); return; }
+    res.writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' });
+    res.end(JSON.stringify({ fixture: 'not a published event pack' }));
+  });
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const url = `http://127.0.0.1:${server.address().port}/event-fixture`;
+  const request = async () => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('network unavailable');
+    return response.json();
+  };
+  assert.deepEqual(await requestFebruaryWhenReady(2027, Date.parse('2027-01-31T23:59:59.999Z'), request), { status: 'too_early' });
+  assert.equal(requests, 0);
+  assert.deepEqual(await requestFebruaryWhenReady(2027, Date.parse('2027-02-01T00:00:00.000Z'), request), { status: 'unavailable' });
+  assert.equal(requests, 1);
+  fail = false;
+  assert.deepEqual(await requestFebruaryWhenReady(2027, Date.parse('2027-02-01T00:00:01.000Z'), request), {
+    status: 'loaded', value: { fixture: 'not a published event pack' },
+  });
+  assert.equal(requests, 2);
+});
+
+test('February foundation: the approved four-region catalog must be complete and contain the music box', () => {
+  const catalog = februaryFoundationCatalog();
+  const ids = valentineGiftIds(catalog);
+  assert.equal(ids.size, 20);
+  assert.ok(ids.has(VALENTINE_FIRST_GIFT));
+  assert.equal(VALENTINE_FIRST_GIFT, 'val_water_shell_box');
+  const missingRegion = structuredClone(catalog);
+  missingRegion.regions.pop();
+  assert.equal(valentineGiftIds(missingRegion), null);
+  const duplicate = structuredClone(catalog);
+  duplicate.regions[0].gifts[1].id = duplicate.regions[0].gifts[0].id;
+  assert.equal(valentineGiftIds(duplicate), null);
+  const wrongRegion = structuredClone(catalog);
+  wrongRegion.regions[0].gifts[0].id = 'val_water_not_fire';
+  assert.equal(valentineGiftIds(wrongRegion), null);
+  const noBox = structuredClone(catalog);
+  noBox.regions.find(r => r.id === 'water').gifts.find(g => g.id === VALENTINE_FIRST_GIFT).id = 'val_water_replacement';
+  assert.equal(valentineGiftIds(noBox), null);
+  assert.equal(valentineGiftIds(null), null);
+});
+
+test('February foundation: unique picked gifts and annual buckets do not modify old tree or Advent saves', () => {
+  const catalog = februaryFoundationCatalog();
+  const ids = [...valentineGiftIds(catalog)];
+  const others = ids.filter(id => id !== VALENTINE_FIRST_GIFT);
+  const oldOrnaments = [
+    'fire_orb', 'fire_lantern', 'fire_ember', 'fire_anvil', 'fire_heart',
+    'air_crystal', 'air_icicle', 'air_chime', 'air_spark', 'air_feather',
+    'earth_cone', 'earth_lantern', 'earth_acorn', 'earth_leaf', 'earth_owl',
+    'water_pearl', 'water_star', 'water_coral', 'water_shell', 'water_angler',
+  ];
+  for (const oldCount of [0, 18, 20]) {
+    const old = {
+      'raid:magitech:seasonal': JSON.stringify({ events: { '2026_new_year': { stage: 'active', items: oldOrnaments.slice(0, oldCount), pilotHats: ['mage'], mechGarlands: ['mage'] } }, fortunes: { unopened: 3, openedIds: [4], favorites: [4] } }),
+      'raid:magitech:advent:v2': JSON.stringify({ events: { '2027-01': { days: { 1: { claimed: true } } } }, dailyBest: {} }),
+      'raid:magitech:cosmetics:v1': JSON.stringify({ unlocked: ['trail_frost_mist'], equipped: { trail: 'trail_frost_mist' } }),
+      'raid:magitech:activeRun': JSON.stringify({ board: [{ type: 'ornament', ornamentId: 'water_shell' }] }),
+    };
+    const store = februaryFoundationStore(old);
+    assert.deepEqual(readValentineCollection(store.profile, { year: 2027, catalog }), { ok: true, count: 0, complete: false });
+    assert.deepEqual(recordValentineGift(store.profile, { year: 2027, giftId: others[0], catalog }), { ok: false, reason: 'music_box_first' });
+    assert.equal(store.writes.length, 0);
+    assert.deepEqual(recordValentineGift(store.profile, { year: 2027, giftId: VALENTINE_FIRST_GIFT, catalog }), { ok: true, added: true, count: 1, complete: false });
+    assert.deepEqual(recordValentineGift(store.profile, { year: 2027, giftId: VALENTINE_FIRST_GIFT, catalog }), { ok: true, added: false, count: 1, complete: false });
+    for (let i = 0; i < others.length; i++) {
+      const actual = recordValentineGift(store.profile, { year: 2027, giftId: others[i], catalog });
+      assert.deepEqual(actual, { ok: true, added: true, count: i + 2, complete: i === others.length - 1 });
+    }
+    assert.deepEqual(readValentineCollection(store.profile, { year: 2027, catalog }), { ok: true, count: 20, complete: true });
+    assert.deepEqual(recordValentineGift(store.profile, { year: 2028, giftId: VALENTINE_FIRST_GIFT, catalog }), { ok: true, added: true, count: 1, complete: false });
+    assert.deepEqual(readValentineCollection(store.profile, { year: 2027, catalog }), { ok: true, count: 20, complete: true });
+    assert.deepEqual(readValentineCollection(store.profile, { year: 2028, catalog }), { ok: true, count: 1, complete: false });
+    assert.ok(store.writes.every(key => key === VALENTINE_PROGRESS_KEY));
+    for (const [key, value] of Object.entries(old)) assert.equal(store.values.get(key), value, `${oldCount} ornaments: ${key} unchanged`);
+  }
+});
+
+test('February foundation: unknown progress survives missing catalogs and corrupt or future data is never overwritten', () => {
+  const catalog = februaryFoundationCatalog();
+  const extraGift = 'val_future_kept_for_newer_client';
+  const original = { version: 1, extra: { keep: true }, years: { '2027': { collected: [VALENTINE_FIRST_GIFT, extraGift, VALENTINE_FIRST_GIFT], futureField: 'keep' }, '2026': { collected: ['from-another-cycle'] } } };
+  const raw = JSON.stringify(original);
+  const store = februaryFoundationStore({ 'raid:magitech:valentine:v1': raw });
+  assert.deepEqual(readValentineCollection(store.profile, { year: 2027, catalog }), { ok: true, count: 1, complete: false });
+  assert.deepEqual(recordValentineGift(store.profile, { year: 2027, giftId: 'val_fire_rose', catalog: null }), { ok: false, reason: 'catalog_unavailable' });
+  assert.equal(store.values.get('raid:magitech:valentine:v1'), raw, 'offline/missing package cannot rewrite progress');
+  assert.deepEqual(recordValentineGift(store.profile, { year: 2027, giftId: 'val_fire_rose', catalog }), { ok: true, added: true, count: 2, complete: false });
+  const updated = JSON.parse(store.values.get('raid:magitech:valentine:v1'));
+  assert.deepEqual(updated.extra, original.extra);
+  assert.equal(updated.years['2027'].futureField, 'keep');
+  assert.ok(updated.years['2027'].collected.includes(extraGift));
+  assert.deepEqual(updated.years['2026'], original.years['2026']);
+  for (const invalid of [
+    '{broken',
+    JSON.stringify({ version: 2, years: { '2027': { collected: [VALENTINE_FIRST_GIFT] } } }),
+    JSON.stringify({ version: 1, years: { '2027': null } }),
+    JSON.stringify({ version: 1, years: { '2027': { collected: 'not-an-array' } } }),
+  ]) {
+    const s = februaryFoundationStore({ 'raid:magitech:valentine:v1': invalid });
+    const result = recordValentineGift(s.profile, { year: 2027, giftId: VALENTINE_FIRST_GIFT, catalog });
+    assert.equal(result.ok, false);
+    assert.equal(s.values.get('raid:magitech:valentine:v1'), invalid);
+    assert.equal(s.writes.length, 0);
+  }
+  assert.equal(readValentineProgress({ getItem() { throw new Error('blocked'); } }).ok, false);
+  const denied = { getItem() { return null; }, setItem() { throw new Error('quota'); } };
+  assert.deepEqual(recordValentineGift(denied, { year: 2027, giftId: VALENTINE_FIRST_GIFT, catalog }), { ok: false, reason: 'storage_unavailable' });
+});
+
+test('February foundation: first box, Old Man and next Garage visit form a durable story', () => {
+  const catalog = februaryFoundationCatalog();
+  const store = februaryFoundationStore();
+  const args = { year: 2027, catalog };
+  assert.deepEqual(readValentineStory(store.profile, args), { ok: true, stage: 'none' });
+  assert.deepEqual(recordValentineArtifact(store.profile, args), { ok: true, stage: 'artifact_found' });
+  assert.equal(readValentineCollection(store.profile, args).count, 0, 'the box is not on the shelf before the conversation');
+  assert.equal(recordValentineArtifact(store.profile, args).reason, 'wrong_stage');
+  assert.equal(activateValentineDisplay(store.profile, args).reason, 'wrong_stage');
+  const before = store.values.get('raid:magitech:valentine:v1');
+  assert.equal(completeValentineIntroduction(store.profile, { year: 2027, catalog: null }).reason, 'catalog_unavailable');
+  assert.equal(store.values.get('raid:magitech:valentine:v1'), before);
+  assert.deepEqual(completeValentineIntroduction(store.profile, args), { ok: true, stage: 'surprise_pending' });
+  assert.equal(readValentineCollection(store.profile, args).count, 1);
+  assert.deepEqual(activateValentineDisplay(store.profile, args), { ok: true, stage: 'active' });
+  assert.deepEqual(readValentineStory(store.profile, args), { ok: true, stage: 'active' });
+  assert.equal(activateValentineDisplay(store.profile, args).reason, 'wrong_stage');
+  const legacy = februaryFoundationStore({ 'raid:magitech:valentine:v1': JSON.stringify({ version: 1, years: { 2027: { collected: [VALENTINE_FIRST_GIFT] } } }) });
+  assert.deepEqual(readValentineStory(legacy.profile, args), { ok: true, stage: 'active' }, 'old visual previews stay visible');
+  const damaged = februaryFoundationStore({ 'raid:magitech:valentine:v1': JSON.stringify({ version: 1, years: { 2027: { stage: 'active', collected: [] } } }) });
+  assert.equal(readValentineStory(damaged.profile, args).reason, 'invalid_progress');
+  assert.equal(recordValentineArtifact(damaged.profile, args).reason, 'invalid_progress');
+  assert.equal(damaged.writes.length, 0);
+});
+
+test('February foundation: profile data stays separate, media stays out of OTA and the event is unreleased', () => {
+  const catalog = februaryFoundationCatalog();
+  const shared = new Map();
+  const guest = februaryFoundationStore(shared, 'raid:magitech:');
+  const account = februaryFoundationStore(shared, 'raid:magitech:tg:42:');
+  assert.equal(recordValentineGift(guest.profile, { year: 2027, giftId: VALENTINE_FIRST_GIFT, catalog }).count, 1);
+  assert.equal(readValentineCollection(account.profile, { year: 2027, catalog }).count, 0);
+  assert.equal(shared.has('raid:magitech:tg:42:valentine:v1'), false);
+  const html = readFileSync(new URL('../lunapark-raid-magitech.html', import.meta.url), 'utf8');
+  const manifest = JSON.parse(readFileSync(new URL('../raid-manifest.json', import.meta.url), 'utf8'));
+  const builder = readFileSync(new URL('./build_raid_magitech.py', import.meta.url), 'utf8');
+  const event = readFileSync(new URL('./src/valentine_event.js', import.meta.url), 'utf8');
+  assert.ok(html.includes(VALENTINE_PROGRESS_KEY), 'the read-only event display is now part of the build');
+  assert.ok(html.includes(VALENTINE_FIRST_GIFT));
+  assert.ok(!html.includes('valentinemusicbox.opus'), 'audio stays in the separate content pack');
+  assert.ok(builder.includes('holiday_foundation/valentine.mjs'));
+  assert.match(event, /VALENTINE_RELEASE_ENABLED = false/, 'production event remains disabled until approved');
+  assert.ok(!manifest.files.some(file => /valentine|holiday_foundation|content\/holidays/i.test(file.path)));
+});
+
+function februaryPackFixture({ damage = false, fail = false } = {}) {
+  const root = 'https://holiday-fixture.test/v1/';
+  const requests = [];
+  const fetchImpl = async url => {
+    requests.push(String(url));
+    if (fail) throw new Error('offline');
+    const path = String(url).slice(root.length);
+    const bytes = readFileSync(new URL(`./content/holidays/valentine/v1/${path}`, import.meta.url));
+    if (damage && path === 'valentinemusicbox.opus') bytes[bytes.length - 1] ^= 1;
+    return new Response(bytes, { status: 200, headers: { 'Content-Length': String(bytes.length) } });
+  };
+  const store = {
+    value: null, writes: 0,
+    async get() { return this.value; },
+    async put(record) { this.writes++; this.value = record; },
+  };
+  return { root, requests, fetchImpl, store };
+}
+
+test('February foundation: profile merge unions gifts and individual cards without regressing stages', () => {
+  const left = { version: 1, years: {
+    2027: { stage: 'surprise_pending', collected: [VALENTINE_FIRST_GIFT, 'val_fire_rose'], cards: ['val_card_19'], localExtra: 1 },
+    2029: { stage: 'artifact_found', collected: [] },
+  } };
+  const right = { version: 1, years: {
+    2027: { stage: 'active', collected: [VALENTINE_FIRST_GIFT, 'val_water_mirror', 'future_gift'], cards: ['val_card_19', 'val_card_29'], remoteExtra: 2 },
+    2028: { stage: 'artifact_found', collected: [] },
+  } };
+  const before = JSON.stringify([left, right]);
+  const result = mergeValentineProgress(left, right);
+  assert.equal(result.ok, true); assert.equal(result.data.years['2027'].stage, 'active');
+  assert.deepEqual(new Set(result.data.years['2027'].collected), new Set([VALENTINE_FIRST_GIFT, 'val_fire_rose', 'val_water_mirror', 'future_gift']));
+  assert.deepEqual(result.data.years['2027'].cards, ['val_card_19', 'val_card_29']);
+  assert.equal(result.data.years['2027'].localExtra, 1); assert.equal(result.data.years['2027'].remoteExtra, 2);
+  assert.deepEqual(Object.keys(result.data.years).sort(), ['2027', '2028', '2029']);
+  assert.equal(JSON.stringify([left, right]), before, 'inputs are not mutated');
+  assert.equal(mergeValentineProgress(left, { version: 2, years: {} }).ok, false);
+  const newerA = { version: 1, extra: { kept: 1 }, years: { 2027: { collected: [], future: { value: 1 } } } };
+  const newerB = { version: 1, extra: { kept: 1 }, years: { 2027: { collected: [], future: { value: 2 } } } };
+  assert.equal(mergeValentineProgress(newerA, newerB).reason, 'unknown_field_conflict');
+  assert.equal(mergeValentineProgress(newerA, { ...newerA, extra: { kept: 2 } }).reason, 'unknown_field_conflict');
+  assert.equal(mergeValentineProgress(newerA, JSON.parse(JSON.stringify(newerA))).ok, true);
+  assert.equal(mergeValentineProgress({ version: 1, years: { 2027: { stage: 'active', collected: [] } } }, right).ok, false);
+  assert.equal(mergeValentineProgress(left, { version: 1, years: { 2027: { cards: {} } } }).ok, false);
+  assert.equal(mergeValentineProgress(null, { version: 1, years: { 2027: { collected: [VALENTINE_FIRST_GIFT] } } }).data.years['2027'].stage, 'active', 'old visual preview is not hidden');
+});
+
+test('February foundation: 29 distinct monster cards require all gifts and preserve every message', () => {
+  const giftCatalog = februaryFoundationCatalog();
+  const cardCatalog = JSON.parse(readFileSync(new URL('../design/seasonal_holidays/post_collection/valentine_cards.json', import.meta.url), 'utf8'));
+  assert.equal(valentineCardIds(cardCatalog).size, 29);
+  const alpha = cardCatalog.cards.find(c => c.id === 'val_card_29');
+  assert.equal(alpha.pilot, 'priest'); assert.equal(alpha.author_ru, 'Альфа');
+  assert.equal(alpha.text_ru, 'Приходи на свидание! Один приходи, мы тоже одни придём. Оружие не бери, у нас своё есть');
+  assert.deepEqual(cardCatalog.cards.filter(c => c.pilot === 'priest' && c.author_ru === 'Ассасин').map(c => c.id), ['val_card_07', 'val_card_08']);
+  for (const bad of [null, { ...cardCatalog, cards: cardCatalog.cards.slice(0, 28) },
+    { ...cardCatalog, cards: [...cardCatalog.cards.slice(0, 28), cardCatalog.cards[0]] }]) assert.equal(valentineCardIds(bad), null);
+  const store = februaryFoundationStore();
+  const gifts = [...valentineGiftIds(giftCatalog)];
+  assert.equal(recordValentineGift(store.profile, { year: 2027, giftId: VALENTINE_FIRST_GIFT, catalog: giftCatalog }).ok, true);
+  for (const giftId of gifts.filter(id => id !== VALENTINE_FIRST_GIFT).slice(0, 18)) recordValentineGift(store.profile, { year: 2027, giftId, catalog: giftCatalog });
+  const before = store.values.get('raid:magitech:valentine:v1');
+  assert.deepEqual(recordValentineCard(store.profile, { year: 2027, cardId: 'val_card_07', giftCatalog, cardCatalog }), { ok: false, reason: 'collection_incomplete' });
+  assert.equal(store.values.get('raid:magitech:valentine:v1'), before);
+  const last = gifts.filter(id => id !== VALENTINE_FIRST_GIFT).at(-1);
+  recordValentineGift(store.profile, { year: 2027, giftId: last, catalog: giftCatalog });
+  assert.deepEqual(recordValentineCard(store.profile, { year: 2027, cardId: 'val_card_07', giftCatalog, cardCatalog }), { ok: true, added: true, count: 1 });
+  assert.deepEqual(recordValentineCard(store.profile, { year: 2027, cardId: 'val_card_08', giftCatalog, cardCatalog }), { ok: true, added: true, count: 2 });
+  assert.deepEqual(recordValentineCard(store.profile, { year: 2027, cardId: 'val_card_07', giftCatalog, cardCatalog }), { ok: true, added: false, count: 2 });
+  assert.deepEqual(readValentineCardIds(store.profile, { year: 2027, cardCatalog }).ids, ['val_card_07', 'val_card_08']);
+  assert.deepEqual(readValentineCardIds(store.profile, { year: 2028, cardCatalog }).ids, []);
+  const raw = JSON.parse(store.values.get('raid:magitech:valentine:v1'));
+  raw.years['2027'].cards.push('future_card'); raw.years['2027'].extra = { keep: 1 };
+  store.values.set('raid:magitech:valentine:v1', JSON.stringify(raw));
+  assert.equal(recordValentineCard(store.profile, { year: 2027, cardId: 'val_card_29', giftCatalog, cardCatalog }).ok, true);
+  const saved = JSON.parse(store.values.get('raid:magitech:valentine:v1')).years['2027'];
+  assert.ok(saved.cards.includes('future_card')); assert.deepEqual(saved.extra, { keep: 1 });
+  saved.cards = { damaged: true };
+  const damaged = JSON.stringify({ version: 1, years: { 2027: saved } });
+  store.values.set('raid:magitech:valentine:v1', damaged);
+  assert.equal(recordValentineCard(store.profile, { year: 2027, cardId: 'val_card_01', giftCatalog, cardCatalog }).reason, 'invalid_progress');
+  assert.equal(store.values.get('raid:magitech:valentine:v1'), damaged);
+});
+
+test('February foundation: legacy-safe board markers round-trip every gift and card without awarding them', () => {
+  const catalog = februaryFoundationCatalog();
+  assert.deepEqual(new Set(VALENTINE_SAVE_GIFTS_V1), valentineGiftIds(catalog), 'save numbers cover the pinned pack');
+  const ids = [...VALENTINE_SAVE_GIFTS_V1.map(id => ({ kind: 'gift', id })),
+    ...Array.from({ length: 29 }, (_, i) => ({ kind: 'card', id: `val_card_${String(i + 1).padStart(2, '0')}` }))];
+  const markers = new Set();
+  for (const year of [1000, 2027, 9999]) for (const item of ids) {
+    const original = { type: 'ornament', valentineLoot: { ...item, year } };
+    const saved = saveValentineBoardCell(original);
+    assert.equal(saved.type, 'coin');
+    assert.deepEqual(Object.keys(saved).sort(), ['appearance', 'type'], 'released readers only see known fields');
+    assert.ok(Number.isSafeInteger(saved.appearance) && saved.appearance <= 1e12);
+    assert.ok(!markers.has(saved.appearance)); markers.add(saved.appearance);
+    assert.deepEqual(restoreValentineBoardCell(saved), original);
+    assert.deepEqual(restoreValentineBoardCell(saved, { committed: true }), { type: 'coin' }, 'old committed chain stays a coin');
+    assert.deepEqual(restoreValentineBoardCell({ ...saved, matched: true }), { type: 'coin', matched: true });
+    assert.deepEqual(original.valentineLoot, { ...item, year }, 'encoding does not change the live tile');
+  }
+  const ordinary = { type: 'coin', appearance: 0 };
+  assert.equal(restoreValentineBoardCell(ordinary), ordinary);
+  assert.throws(() => saveValentineBoardCell({ type: 'ornament', valentineLoot: { kind: 'gift', id: 'not_in_v1', year: 2027 } }));
+  assert.throws(() => saveValentineBoardCell({ type: 'ornament', appearance: 4, valentineLoot: { kind: 'card', id: 'val_card_19', year: 2027 } }));
+});
+
+test('February foundation: queued monster messages survive reload, profiles and cloud unions until shown', () => {
+  const cardCatalog = JSON.parse(readFileSync(new URL('../design/seasonal_holidays/post_collection/valentine_cards.json', import.meta.url), 'utf8'));
+  const giftCatalog = februaryFoundationCatalog();
+  const shared = new Map(), guest = februaryFoundationStore(shared, 'raid:magitech:'), account = februaryFoundationStore(shared, 'raid:magitech:tg:42:');
+  for (const giftId of [VALENTINE_FIRST_GIFT, ...[...valentineGiftIds(giftCatalog)].filter(id => id !== VALENTINE_FIRST_GIFT)]) {
+    assert.equal(recordValentineGift(guest.profile, { year: 2027, giftId, catalog: giftCatalog }).ok, true);
+  }
+  for (const cardId of ['val_card_19', 'val_card_20']) {
+    assert.equal(recordValentineCard(guest.profile, { year: 2027, cardId, giftCatalog, cardCatalog }).added, true);
+  }
+  const args = { year: 2027, cardCatalog };
+  assert.deepEqual(readPendingValentineCardComms(guest.profile, args).ids, ['val_card_19', 'val_card_20']);
+  assert.deepEqual(readPendingValentineCardComms(account.profile, args).ids, [], 'radio cannot leak to another profile');
+  assert.equal(markValentineCardCommsShown(guest.profile, { ...args, cardId: 'val_card_29' }).reason, 'not_pending');
+  assert.equal(markValentineCardCommsShown(guest.profile, { ...args, cardId: 'val_card_19' }).ok, true);
+  const reloaded = februaryFoundationStore(shared, 'raid:magitech:');
+  assert.deepEqual(readPendingValentineCardComms(reloaded.profile, args).ids, ['val_card_20']);
+  const local = readValentineProgress(reloaded.profile).data;
+  const remote = { version: 1, years: { 2027: { stage: 'active', collected: [VALENTINE_FIRST_GIFT], cards: ['val_card_20', 'val_card_24'], shownCards: ['val_card_20'] } } };
+  const merged = mergeValentineProgress(local, remote);
+  assert.deepEqual(merged.data.years['2027'].shownCards, ['val_card_19', 'val_card_20']);
+  reloaded.profile.setItem(VALENTINE_PROGRESS_KEY, JSON.stringify(merged.data));
+  assert.deepEqual(readPendingValentineCardComms(reloaded.profile, args).ids, ['val_card_24']);
+  assert.equal(mergeValentineProgress(local, { version: 1, years: { 2027: { shownCards: {} } } }).ok, false);
+  const broken = JSON.stringify({ version: 1, years: { 2027: { cards: ['val_card_19'], shownCards: {} } } });
+  reloaded.profile.setItem(VALENTINE_PROGRESS_KEY, broken);
+  assert.equal(markValentineCardCommsShown(reloaded.profile, { ...args, cardId: 'val_card_19' }).reason, 'invalid_progress');
+  assert.equal(reloaded.profile.getItem(VALENTINE_PROGRESS_KEY), broken, 'corrupt queue is not rewritten');
+});
+
+test('February lighting: zones derive from the unique saved gifts and their catalog regions', () => {
+  const catalog = februaryFoundationCatalog();
+  const fire = catalog.regions.find(region => region.id === 'fire').gifts.map(gift => gift.id);
+  const air = catalog.regions.find(region => region.id === 'air').gifts.map(gift => gift.id);
+  const box = VALENTINE_FIRST_GIFT;
+  const first = getValentineLightStatus(catalog, [box, box, 'unknown']);
+  assert.equal(first.lit, 1);
+  assert.equal(first.zones.find(zone => zone.id === 'right-gallery').current, 1, 'the box belongs to Temple regardless of drop location');
+  const threeRegions = getValentineLightStatus(catalog, [box, fire[0], air[0]]);
+  assert.equal(threeRegions.zones.find(zone => zone.id === 'pillars').lit, true);
+  assert.equal(threeRegions.zones.find(zone => zone.id === 'arch').lit, false, 'regions cannot fabricate gift progress');
+  const eight = getValentineLightStatus(catalog, [box, ...fire, ...air.slice(0, 2)]);
+  assert.equal(eight.lit, 5);
+  assert.equal(eight.zones.find(zone => zone.id === 'floor').current, 8);
+  const all = getValentineLightStatus(catalog, [...valentineGiftIds(catalog)]);
+  assert.equal(all.lit, all.total);
+  assert.equal(all.zones.find(zone => zone.id === 'finale').lit, true);
+  assert.equal(getValentineLightStatus(null, [box]), null);
+});
+
+test('February pack: real assets are fetched only from February 1, verified and restored offline', async () => {
+  const fixture = februaryPackFixture();
+  let now = Date.parse('2027-01-31T23:59:59.999Z');
+  const options = { ...fixture, subtle: crypto.subtle, now: () => now,
+    createUrl: URL.createObjectURL, revokeUrl: URL.revokeObjectURL };
+  const loader = createValentinePackLoader(options);
+  const manifestBytes = readFileSync(new URL('./content/holidays/valentine/v1/manifest.json', import.meta.url));
+  assert.equal(createHash('sha256').update(manifestBytes).digest('hex'), VALENTINE_PACK_MANIFEST_SHA);
+  assert.equal(VALENTINE_CYCLE_YEAR, 2027);
+  assert.equal((await loader.ensure()).state, 'not_due');
+  assert.equal(fixture.requests.length, 0);
+  now = Date.parse('2027-02-01T00:00:00.000Z');
+  assert.deepEqual(await loader.ensure(), { state: 'ready', source: 'network' });
+  assert.equal(fixture.requests.length, 31, 'one manifest and 30 verified assets');
+  assert.equal(fixture.store.writes, 1, 'the entire pack is committed once');
+  assert.ok(loader.getCatalog().regions.flatMap(r => r.gifts).some(g => g.id === VALENTINE_FIRST_GIFT));
+  assert.equal(loader.getCardCatalog().cards.length, 29);
+  assert.equal((await fetch(loader.getAssetUrl('envelope'))).headers.get('content-type'), 'image/webp');
+  assert.match(await loader.getAssetText('scene'), /data-gift-id="val_water_shell_box"/);
+  assert.equal((await fetch(loader.getAssetUrl('music'))).headers.get('content-type'), 'audio/ogg');
+  loader.dispose();
+  const offline = createValentinePackLoader({ ...options, fetchImpl: () => { throw new Error('offline'); } });
+  assert.deepEqual(await offline.ensure(), { state: 'ready', source: 'cache' });
+  assert.ok(offline.getAssetUrl('val_water_shell_box').startsWith('blob:'));
+  now = Date.parse('2027-02-21T00:00:00Z');
+  assert.equal((await offline.ensure()).state, 'not_due');
+  assert.ok(fixture.store.value, 'neither the cached pack nor progress is deleted');
+  now = Date.parse('2028-02-08T00:00:00Z');
+  assert.equal((await offline.ensure()).state, 'not_due', 'automatic recurrence was not agreed');
+  offline.dispose();
+});
+
+test('February pack: damaged or partial downloads never replace the cache and can be retried', async () => {
+  const fixture = februaryPackFixture({ damage: true });
+  const options = { ...fixture, subtle: crypto.subtle, now: () => Date.parse('2027-02-08T12:00:00Z') };
+  const broken = createValentinePackLoader(options);
+  assert.equal((await broken.ensure()).state, 'unavailable');
+  assert.equal(fixture.store.writes, 0);
+  assert.equal(fixture.store.value, null);
+  const healthy = februaryPackFixture();
+  const retried = createValentinePackLoader({ ...options, fetchImpl: healthy.fetchImpl });
+  assert.deepEqual(await retried.ensure(), { state: 'ready', source: 'network' });
+  assert.equal(fixture.store.writes, 1);
+  const record = fixture.store.value;
+  const damagedRecord = { ...record, assets: { ...record.assets, music: new Blob(['broken'], { type: 'audio/ogg' }) } };
+  fixture.store.value = damagedRecord;
+  const offline = createValentinePackLoader({ ...options, fetchImpl: () => { throw new Error('offline'); } });
+  assert.equal((await offline.ensure()).state, 'unavailable');
+  assert.equal(fixture.store.value, damagedRecord, 'no damaged-cache or partial-download overwrite');
+  assert.equal(fixture.store.writes, 1);
+});
+
+test('February pack: storage failures do not break the game or claim durable offline availability', async () => {
+  const fixture = februaryPackFixture();
+  const options = { ...fixture, subtle: crypto.subtle, now: () => Date.parse('2027-02-08T12:00:00Z') };
+  const unavailable = createValentinePackLoader({ ...options, store: { async get() { throw new Error('blocked'); } } });
+  assert.equal((await unavailable.ensure()).state, 'unsupported');
+  assert.equal(fixture.requests.length, 0, 'do not repeatedly download when storage cannot be read');
+  const quota = createValentinePackLoader({ ...options, store: {
+    async get() { return null; }, async put() { throw new Error('quota'); },
+  } });
+  assert.deepEqual(await quota.ensure(), { state: 'ready', source: 'memory' });
+  assert.ok(quota.getCatalog(), 'current session can use the verified media');
 });

@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Проба валентинок и украшения меха — RAID</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #081417; color: #e9eee8; font-synthesis: none; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 75% 0, #28423a66, transparent 37rem), linear-gradient(155deg, #102629, #091619 60%, #14191a); }
+    button, input { font: inherit; }
+    button:focus-visible, input:focus-visible { outline: 3px solid #fff0a8; outline-offset: 3px; }
+    .page { width: min(100% - 32px, 1040px); margin: auto; padding: 30px 0 48px; }
+    .eyebrow { margin: 0 0 8px; color: #d2b489; font-size: .7rem; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
+    h1, h2, h3, p { overflow-wrap: anywhere; }
+    h1, h2 { font-family: Georgia, serif; color: #fff2de; font-weight: 600; }
+    h1 { margin: 0; font-size: clamp(1.75rem, 4vw, 2.65rem); line-height: 1.1; }
+    h2 { margin: 0; font-size: clamp(1.35rem, 3vw, 1.8rem); }
+    .intro { max-width: 48rem; margin: 10px 0 20px; color: #afc3bb; line-height: 1.5; font-size: .92rem; }
+    .stage { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 13px 16px; border: 1px solid #856d4a; border-radius: 13px; background: #e0ad6810; color: #e7d7bc; font-size: .84rem; }
+    .stage strong { color: #fff0d1; }
+    .stage-arrow { color: #bda174; }
+    section { margin-top: 34px; }
+    .section-copy { max-width: 48rem; margin: 8px 0 15px; color: #abc1b6; font-size: .86rem; line-height: 1.5; }
+    .loot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .loot-card { display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; gap: 14px; min-width: 0; padding: 12px; border: 1px solid #42594e; border-radius: 15px; background: linear-gradient(145deg, #1b302d, #101e20); }
+    .loot-art { display: grid; place-items: center; aspect-ratio: 1; border-radius: 11px; background: radial-gradient(circle, #305047, #0c1c1d 72%); }
+    .loot-art > img { width: 100%; height: 100%; object-fit: contain; }
+    .loot-card h3 { margin: 0 0 5px; color: #f4e7d1; font-size: 1rem; }
+    .loot-card p { margin: 0; color: #b1c3b8; font-size: .8rem; line-height: 1.45; }
+    .tile-line { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: #91aaa0; font-size: .72rem; }
+    .board-tile { display: grid; place-items: center; width: 48px; height: 48px; flex: 0 0 48px; border: 1px solid #d5b764; border-radius: 4px; background: radial-gradient(ellipse, #1d5948, #12282a); }
+    .board-tile img { width: 92%; height: 92%; object-fit: contain; }
+    .pilot-panel { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 22px; padding: 16px; border: 1px solid #40574b; border-radius: 15px; background: #142723; }
+    .portrait-compare { display: flex; gap: 12px; }
+    .portrait-compare figure { margin: 0; text-align: center; }
+    .portrait-compare figcaption { margin-top: 7px; color: #b8c8b8; font-size: .72rem; }
+    .portrait { position: relative; flex: 0 0 auto; width: 150px; height: 150px; border: 2px solid #bd9870; border-radius: 50%; background: #132b2a; box-shadow: 0 0 0 3px #122320; }
+    .portrait img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+    .portrait .plain, .shoulder-detail .plain { display: none; }
+    .page[data-pilot-pin="false"] :is(.portrait, .shoulder-detail) .plain { display: block; }
+    .page[data-pilot-pin="false"] :is(.portrait, .shoulder-detail) .pin { display: none; }
+    .pilot-meta h3 { margin: 0 0 5px; color: #f7e7ce; font-size: 1.05rem; }
+    .pilot-meta p { margin: 0; color: #a9bfb4; font-size: .82rem; line-height: 1.45; }
+    .shoulder-zoom { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: #b9cbbd; font-size: .73rem; line-height: 1.4; }
+    .shoulder-detail { position: relative; flex: 0 0 74px; width: 74px; height: 74px; overflow: hidden; border: 1px solid #8f7455; border-radius: 9px; background: #132b2a; }
+    /* A 48×48 portion inside the round portrait, enlarged without its white outer corners. */
+    .shoulder-detail img { position: absolute; left: -440.92px; top: -502.58px; width: 647.5px; height: 647.5px; max-width: none; }
+    .toggle { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; margin-top: 4px; color: #d9e4d9; font-size: .79rem; font-weight: 650; cursor: pointer; }
+    .toggle input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: #c78668; }
+    .notes-head { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 10px; margin: 21px 0 10px; }
+    .notes-head h3 { margin: 0; color: #ead9be; font-size: .9rem; }
+    .language { display: flex; gap: 6px; }
+    .language button { min-width: 48px; min-height: 44px; padding: 7px 10px; border: 1px solid #506359; border-radius: 9px; background: #1a302d; color: #cbd9d0; font-weight: 700; cursor: pointer; }
+    .language button[aria-pressed="true"] { border-color: #e4c18a; background: #755037; color: #fff9e9; }
+    .note-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .note { position: relative; min-width: 0; padding: 17px; border: 1px solid #80624f; border-radius: 15px; background: linear-gradient(145deg, #4a3029, #261e1d 70%); box-shadow: inset 0 1px #e0b78b22; }
+    .note::before { content: ""; position: absolute; inset: 6px; pointer-events: none; border: 1px solid #d0aa7524; border-radius: 10px; }
+    .note-author { position: relative; display: flex; align-items: center; gap: 10px; }
+    .note-author img { width: 48px; height: 48px; flex: 0 0 48px; border: 1px solid #ab8b62; border-radius: 50%; object-fit: cover; background: #17231b; }
+    .note-author strong { display: block; color: #f6e5cb; font-size: .86rem; }
+    .note-author small { display: block; margin-top: 3px; color: #c5ac92; font-size: .72rem; }
+    .note-number { margin-left: auto; color: #eac999; font-family: Georgia, serif; font-size: 1.1rem; }
+    .note p { position: relative; min-height: 4.4em; margin: 15px 0 10px; color: #fff2dc; font-size: .89rem; line-height: 1.48; }
+    .note-mark { position: relative; display: flex; align-items: center; gap: 7px; color: #d9b484; font-size: .72rem; font-weight: 650; }
+    .note-mark svg { flex: 0 0 26px; width: 26px; height: 26px; }
+    .notes[data-language="ru"] [lang="en"], .notes[data-language="en"] [lang="ru"] { display: none; }
+    .separation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .transfer-state { min-width: 0; padding: 10px; border: 1px solid #455a4e; border-radius: 15px; background: #142522; }
+    .mech-kicker { margin: 0 0 8px; color: #c3a882; font-size: .69rem; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+    .mech-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .mech-card { min-width: 0; padding: 8px; border: 1px solid #3a5044; border-radius: 11px; background: #0d1e1c; }
+    .mech-visual { position: relative; height: 180px; overflow: hidden; border-radius: 8px; background: radial-gradient(circle at 50% 60%, #345748, #102222 72%); }
+    .mech-image { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .mech-decor { position: absolute; top: 5px; right: 5px; width: 42px; height: 42px; object-fit: contain; }
+    .page[data-mech-decor="false"] .mech-decor { display: none; }
+    .mech-label { margin: 9px 0 3px; color: #f2e7d2; font-size: .84rem; }
+    .mech-sub { margin: 0; color: #a9beb3; font-size: .72rem; line-height: 1.4; }
+    .assignment { display: flex; align-items: center; gap: 9px; min-height: 51px; margin-top: 9px; padding-top: 9px; border-top: 1px solid #3b5146; color: #e7e8d8; font-size: .73rem; line-height: 1.3; }
+    .assignment .portrait { width: 40px; height: 40px; border-width: 1px; box-shadow: none; }
+    .assignment .portrait::after { content: "♥"; position: absolute; right: -4px; bottom: -3px; display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid #dfbb7d; border-radius: 50%; background: #742c36; color: #ffe4ce; font: 10px/1 system-ui, sans-serif; }
+    .page[data-pilot-pin="false"] .assignment .portrait::after { display: none; }
+    .assignment strong { color: #f7dbc5; }
+    .assignment-empty { color: #9aafa3; }
+    .caption { margin: 10px 0 0; color: #92a99e; font-size: .76rem; line-height: 1.5; }
+    .footer { margin: 28px 0 0; padding-top: 15px; border-top: 1px solid #314a41; color: #8fa69b; font-size: .75rem; line-height: 1.5; }
+    @media (max-width: 700px) {
+      .page { width: min(100% - 20px, 520px); padding-top: 18px; }
+      .intro { font-size: .84rem; }
+      section { margin-top: 26px; }
+      .loot-card { grid-template-columns: 1fr; gap: 8px; padding: 9px; align-content: start; }
+      .loot-art { width: min(100%, 132px); margin: auto; }
+      .pilot-panel { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 12px; }
+      .portrait-compare { justify-content: center; }
+      .portrait { width: 112px; height: 112px; }
+      .note-grid { grid-template-columns: minmax(0, 1fr); }
+      .note p { min-height: 0; }
+      .separation { grid-template-columns: minmax(0, 1fr); }
+      .mech-visual { height: clamp(130px, 40vw, 190px); }
+      .mech-decor { width: 38px; height: 38px; top: 4px; right: 4px; }
+      .assignment { align-items: start; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page" id="page" data-pilot-pin="true" data-mech-decor="true">
+    <p class="eyebrow">День влюблённых · проба после сбора</p>
+    <h1>Почта для пилотов</h1>
+    <p class="intro">Два вида находок после подарков: валентинки для пилотов и отдельные украшения мехов. Это иллюстрация идеи, не готовый экран или игровая выдача.</p>
+    <div class="stage"><strong>20 / 20 подарков</strong><span class="stage-arrow" aria-hidden="true">→</span><span>Валентинки и украшения · два независимых вида</span></div>
+
+    <section aria-labelledby="loot-title">
+      <p class="eyebrow">Два отдельных предмета</p>
+      <h2 id="loot-title">Что можно найти</h2>
+      <p class="section-copy">Пробные вырезки на прозрачном фоне; маленькие клетки ниже — только имитация игрового масштаба.</p>
+      <div class="loot-grid">
+        <article class="loot-card">
+          <div class="loot-art"><img src="samples/val_pilot_card_drop.webp" width="192" height="192" alt=""></div>
+          <div><h3>Валентинка пилота</h3><p>Одна общая иконка находки; содержание и адресат задаются отдельно.</p><div class="tile-line"><span class="board-tile"><img src="samples/val_pilot_card_drop.webp" width="192" height="192" alt="Валентинка на клетке"></span><span>48 × 48</span></div></div>
+        </article>
+        <article class="loot-card">
+          <div class="loot-art"><img src="samples/val_mech_decoration.webp" width="192" height="192" alt=""></div>
+          <div><h3>Украшение меха</h3><p>Бронированное сердце для карточки меха — отдельная вещь.</p><div class="tile-line"><span class="board-tile"><img src="samples/val_mech_decoration.webp" width="192" height="192" alt="Украшение меха на клетке"></span><span>48 × 48</span></div></div>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="pilot-title">
+      <p class="eyebrow">Пример · Снабженец и Вор</p>
+      <h2 id="pilot-title">Два признания одному пилоту</h2>
+      <p class="section-copy">Снабженец получает две разные валентинки от Вора — своего заклятого врага. Это два предмета с разными ID и текстами, даже если иконка находки общая.</p>
+      <div class="pilot-panel">
+        <div class="portrait-compare">
+          <figure><div class="portrait"><img src="references/quartermaster_portrait.webp" width="420" height="420" alt=""></div><figcaption>Оригинал</figcaption></figure>
+          <figure><div class="portrait portrait-sample"><img class="plain" src="references/quartermaster_portrait.webp" width="420" height="420" alt=""><img class="pin" src="samples/quartermaster_valentine_composite.webp" width="420" height="420" alt=""></div><figcaption>Проба</figcaption></figure>
+        </div>
+        <div class="pilot-meta">
+          <h3>Снабженец</h3>
+          <p>Маленькое сердце на броне не закрывает лицо и монокль. Слева — оригинал, рядом — проба только со значком.</p>
+          <div class="shoulder-zoom"><div class="shoulder-detail" aria-hidden="true"><img class="plain" src="references/quartermaster_portrait.webp" width="420" height="420" alt=""><img class="pin" src="samples/quartermaster_valentine_composite.webp" width="420" height="420" alt=""></div><span>Увеличенный фрагмент плеча<br>На миниатюре ниже — отдельная пробная метка.</span></div>
+          <label class="toggle"><input id="pilot-pin-toggle" type="checkbox" checked> Показать сердце и метку</label>
+        </div>
+      </div>
+      <div class="notes" id="notes" data-language="ru">
+        <div class="notes-head"><h3>Две отдельные валентинки</h3><div class="language" role="group" aria-label="Язык текстов"><button type="button" data-language-button="ru" aria-pressed="true">RU</button><button type="button" data-language-button="en" aria-pressed="false">EN</button></div></div>
+        <div class="note-grid">
+          <article class="note" data-valentine-id="val_card_sauren_thief_01" data-recipient="Sauren" data-author-type="13">
+            <div class="note-author"><img src="references/thief_earth_special_13.webp" width="96" height="96" alt=""><span><strong>От Вора · Снабженцу</strong><small>Заклятый враг · монеты</small></span><span class="note-number">01</span></div>
+            <p lang="ru">«Мы так похожи! Я стащил твоё сердце и две монеты. Сердце могу вернуть».</p>
+            <p lang="en">“We’re so alike! I swiped your heart and two coins. You can have the heart back.”</p>
+            <div class="note-mark"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="15" cy="14" r="10" fill="#a56a36" stroke="#e7c283" stroke-width="1.5"/><circle cx="15" cy="14" r="6" fill="#f1c773" opacity=".8"/><path d="M14.8 17.5c-5-3.4-3.3-6.9 0-4.8 3.3-2.1 5 1.4 0 4.8Z" fill="#7e2630"/></svg><span>Сердце и монеты</span></div>
+          </article>
+          <article class="note" data-valentine-id="val_card_sauren_thief_02" data-recipient="Sauren" data-author-type="13">
+            <div class="note-author"><img src="references/thief_earth_special_13.webp" width="96" height="96" alt=""><span><strong>От Вора · Снабженцу</strong><small>Заклятый враг · букет</small></span><span class="note-number">02</span></div>
+            <p lang="ru">«С любовью оставил тебе букет. Монеты из вазы забрал за доставку».</p>
+            <p lang="en">“Left you a bouquet with love. I took the coins from the vase as a delivery fee.”</p>
+            <div class="note-mark"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 23 7 10M14 23l7-13M14 23V8" fill="none" stroke="#c59a61" stroke-width="2" stroke-linecap="round"/><circle cx="7" cy="9" r="3.5" fill="#c86c78" stroke="#efb8a4"/><circle cx="14" cy="7" r="3.5" fill="#dc8b89" stroke="#efb8a4"/><circle cx="21" cy="9" r="3.5" fill="#c86c78" stroke="#efb8a4"/><path d="M10 21q4-4 8 0-4 4-8 0Z" fill="#bd7a69" stroke="#e4b18f"/></svg><span>Букет с доставкой</span></div>
+          </article>
+        </div>
+      </div>
+      <p class="caption">Тексты и внешний вид — примеры. Сердце на плече очень маленькое в миниатюре, поэтому отдельно показана пробная метка на её краю. Ни значок, ни метка не ограничивают число валентинок; правило показа ещё выбирается.</p>
+    </section>
+
+    <section aria-labelledby="mech-title">
+      <p class="eyebrow">Пилот и мех — отдельно</p>
+      <h2 id="mech-title">Если пилот пересядет</h2>
+      <p class="section-copy">Для сравнения один образец украшения показан на двух разных мехах. В этом условном примере оба уже украшены: их знаки остаются на месте, а две валентинки — со Снабженцем.</p>
+      <label class="toggle"><input id="mech-decor-toggle" type="checkbox" checked> Показать украшения мехов</label>
+      <div class="separation">
+        <div class="transfer-state" data-phase="before">
+          <h3 class="mech-kicker">До пересадки · пример</h3>
+          <div class="mech-pair">
+            <article class="mech-card" data-mech-id="rogue" data-pilot-id="Sauren">
+              <div class="mech-visual"><img class="mech-image" src="references/mech_rogue.webp" width="512" height="512" alt=""><img class="mech-decor" src="samples/val_mech_decoration.webp" width="192" height="192" alt=""></div>
+              <h4 class="mech-label">Мех «Вор»</h4><p class="mech-sub">Своё украшение</p>
+              <div class="assignment"><div class="portrait"><img class="plain" src="references/quartermaster_portrait.webp" width="420" height="420" alt=""><img class="pin" src="samples/quartermaster_valentine_composite.webp" width="420" height="420" alt=""></div><span><strong>Снабженец</strong><br>2 валентинки</span></div>
+            </article>
+            <article class="mech-card" data-mech-id="adventurer" data-pilot-id="none">
+              <div class="mech-visual"><img class="mech-image" src="references/mech_adventurer.webp" width="512" height="512" alt=""><img class="mech-decor" src="samples/val_mech_decoration.webp" width="192" height="192" alt=""></div>
+              <h4 class="mech-label">Мех «Авантюрист»</h4><p class="mech-sub">Своё украшение</p>
+              <div class="assignment assignment-empty">Снабженец не в этом мехе</div>
+            </article>
+          </div>
+        </div>
+        <div class="transfer-state" data-phase="after">
+          <h3 class="mech-kicker">После пересадки · пример</h3>
+          <div class="mech-pair">
+            <article class="mech-card" data-mech-id="rogue" data-pilot-id="none">
+              <div class="mech-visual"><img class="mech-image" src="references/mech_rogue.webp" width="512" height="512" alt=""><img class="mech-decor" src="samples/val_mech_decoration.webp" width="192" height="192" alt=""></div>
+              <h4 class="mech-label">Мех «Вор»</h4><p class="mech-sub">Своё украшение осталось</p>
+              <div class="assignment assignment-empty">Снабженец пересел</div>
+            </article>
+            <article class="mech-card" data-mech-id="adventurer" data-pilot-id="Sauren">
+              <div class="mech-visual"><img class="mech-image" src="references/mech_adventurer.webp" width="512" height="512" alt=""><img class="mech-decor" src="samples/val_mech_decoration.webp" width="192" height="192" alt=""></div>
+              <h4 class="mech-label">Мех «Авантюрист»</h4><p class="mech-sub">Своё украшение осталось</p>
+              <div class="assignment"><div class="portrait"><img class="plain" src="references/quartermaster_portrait.webp" width="420" height="420" alt=""><img class="pin" src="samples/quartermaster_valentine_composite.webp" width="420" height="420" alt=""></div><span><strong>Снабженец</strong><br>2 валентинки</span></div>
+            </article>
+          </div>
+        </div>
+      </div>
+      <p class="caption">Вор — также название меха, не только монстра-автора. Это визуальное сравнение, не работающая пересадка. Для свободного выбора пилота и принимающего меха в игре нужны открытый пилот и 5-й уровень принимающего меха. Способы получения, количество и правила отображения украшений ещё не выбраны.</p>
+    </section>
+    <p class="footer">Изолированная проба: нет игрового дропа, сохранений и покупок. Макеты предметов, значка на портрете и украшения меха ещё не утверждены; мехи, пилот и портрет Вора взяты из существующих файлов игры.</p>
+  </main>
+  <script>
+    (() => {
+      const page = document.getElementById('page');
+      const notes = document.getElementById('notes');
+      document.getElementById('pilot-pin-toggle').addEventListener('change', event => {
+        page.dataset.pilotPin = String(event.target.checked);
+      });
+      document.getElementById('mech-decor-toggle').addEventListener('change', event => {
+        page.dataset.mechDecor = String(event.target.checked);
+      });
+      const languageButtons = [...document.querySelectorAll('[data-language-button]')];
+      languageButtons.forEach(button => button.addEventListener('click', () => {
+        notes.dataset.language = button.dataset.languageButton;
+        languageButtons.forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+      }));
+    })();
+  </script>
+</body>
+</html>

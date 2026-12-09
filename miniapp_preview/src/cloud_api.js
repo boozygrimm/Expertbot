@@ -1,6 +1,6 @@
 // miniapp_preview/src/cloud_api.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
-import { TELEGRAM_PROFILE, androidAuthUser, isAndroidApp, profileStorage, resetLocalProfileStorage, switchAndroidAccount } from './profile_visuals.js';
+import { PROFILE_PREFIX, TELEGRAM_PROFILE, androidAuthUser, isAndroidApp, mergePendingGuestValentine, profileStorage, resetLocalProfileStorage, switchAndroidAccount } from './profile_visuals.js';
 import { isEn, langLocale, tData, tx } from './i18n.js';
 import { CLASSES, CLASS_BY_ID, CLASS_CONFIG_KEY, CLASS_HEAD_ART, CLASS_LEVELS_KEY, RETUNE_DRAFT, SKILL_BY_ID, classConfigs, classLevels, normaliseClassConfig, raidModuleIcon, set_classConfigs, set_classLevels } from './config_data.js';
 import { HISTORY_FOCUS, HISTORY_METRIC_ICONS, HISTORY_OPEN, RUN_HISTORY_KEY, RUN_SAVE_MODES, S, decodeRunHistory, decodeRunSave, el, emptyRunHistory, formatHistoryDate, normalizeRunMode, readRunHistory, readRunSlot, renderAchievements, runSaveKeyForMode, saveSlotForState, set_HISTORY_FOCUS, set_HISTORY_OPEN, syncHistoryControlsUi } from './state_storage.js';
@@ -13,6 +13,8 @@ import { applyCosmeticsToDom, getAdventStampLabel, getCosmeticBadgeGlyph, getCos
   getLeaderboardFrameHtml, getLeaderboardProfileHtml, isAdventModalOpen, mergeCloudCosmeticsAndAdvent,
   readAdventState, readCosmeticsState, renderAdventModal, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
 import { applySeasonalTreeToDom, mergeCloudSeasonalState, pilotPortraitForFestiveGear, readSeasonalState, renderSeasonalGarageBanner } from './seasonal_event.js';
+import { mergeValentineProgress, readValentineProgress } from '../holiday_foundation/valentine.mjs';
+import { mergeCloudValentineProgress } from './valentine_event.js';
 // --- Cloud Profile Sync & Global Leaderboard (Open Beta) -------------------
 export const CLOUD_API_DEFAULT = 'https://expertbot-mgiw.onrender.com';
 export const CLOUD_QUEUE_KEY = 'raid:cloudQueue';
@@ -36,6 +38,7 @@ export const BEER_LB_CACHE = new Map();
 export let BEER_LB_REQ_SEQ = 0;
 export let BEER_WEEK_MODE = 'current';
 let GUEST_REG_PROMISE = null;
+let GUEST_MERGE_PROMISE = null, GUEST_MERGE_RETRY_AT = 0;
 
 export function resolveCloudApiUrl() {
   try {
@@ -69,6 +72,7 @@ export function readGuestSession() {
     if (!token || !Number.isSafeInteger(id) || id >= 0) return null;
     return {
       token,
+      mergeTarget: Number.isSafeInteger(parsed?.mergeTarget) && parsed.mergeTarget > 0 ? parsed.mergeTarget : 0,
       user: {
         tg_id: id,
         display_name: typeof parsed?.user?.display_name === 'string' ? parsed.user.display_name.trim() : '',
@@ -83,6 +87,7 @@ export function writeGuestSession(session) {
     if (!session?.token) { localStorage.removeItem(GUEST_SESSION_KEY); return; }
     localStorage.setItem(GUEST_SESSION_KEY, JSON.stringify({
       token: String(session.token).trim(),
+      ...(Number.isSafeInteger(session.mergeTarget) && session.mergeTarget > 0 ? { mergeTarget: session.mergeTarget } : {}),
       user: {
         tg_id: Number(session.user?.tg_id) || 0,
         display_name: String(session.user?.display_name || '').trim(),
@@ -195,6 +200,34 @@ export function writeCloudQueue(queue) {
     }));
   } catch (e) {}
 }
+// The guest token is kept only on this device until the server confirms the
+// transfer. A timeout may hide a successful response; server receipts make the
+// retry idempotent. Never retry it into a different Telegram account.
+async function retryPendingGuestMerge({ force = false } = {}) {
+  const session = readGuestSession(), targetId = androidAuthUser()?.tg_id;
+  if (!isAndroidApp() || !getAndroidAuthToken() || !session?.token || !session.mergeTarget
+      || session.mergeTarget !== targetId) return null;
+  if (GUEST_MERGE_PROMISE) return GUEST_MERGE_PROMISE;
+  if (!force && Date.now() < GUEST_MERGE_RETRY_AT) return { ok: false, error: 'retry_later' };
+  GUEST_MERGE_RETRY_AT = Date.now() + 90_000;
+  if (!mergePendingGuestValentine(targetId)) return { ok: false, error: 'local_valentine_conflict' };
+  const token = session.token, auth = getCloudAuthHeader();
+  GUEST_MERGE_PROMISE = (async () => {
+    const result = await cloudFetchJson('/api/raid/guest/merge', {
+      method: 'POST', body: { guest_token: token }, authRequired: true,
+    });
+    const current = readGuestSession();
+    if (result.ok && getCloudAuthHeader() === auth && current?.token === token && current.mergeTarget === targetId) {
+      clearGuestSession();
+      GUEST_MERGE_RETRY_AT = 0;
+      refreshAndroidAccountUi();
+    }
+    return result;
+  })();
+  try { return await GUEST_MERGE_PROMISE; }
+  finally { GUEST_MERGE_PROMISE = null; }
+}
+
 export async function cloudFetchJson(path, { method = 'GET', body = null, authRequired = false, keepalive = false, timeoutMs = 0 } = {}) {
   const base = resolveCloudApiUrl();
   if (!base || typeof fetch !== 'function') return { ok: false, error: 'disabled' };
@@ -217,15 +250,18 @@ export async function cloudFetchJson(path, { method = 'GET', body = null, authRe
     if (keepalive) reqInit.keepalive = true;
     const resp = await fetch(base + path, reqInit);
     const json = await resp.json().catch(() => null);
-    if (resp.status === 401 && authHeader.startsWith('Bearer ')) {
+    if (resp.status === 401 && authHeader.startsWith('Bearer ') && getCloudAuthHeader() === authHeader) {
       if (getAndroidAuthToken() && isAndroidApp()) {
         try { window.RaidAndroid?.clearAuthSession?.(); } catch (e) {}
         CLOUD_INITIAL_SYNCED = false;
         switchAndroidAccount(null);
         refreshAndroidAccountUi(tx('Сессия Telegram истекла — переключено в гостевой режим. Подключи облако снова для синхронизации.', 'androidSessionExpired'));
       } else if (getGuestAuthToken()) {
-        clearGuestSession();
+        // A pending transfer may already have closed the guest before its
+        // response was lost. The same token is needed to recover the receipt.
+        if (!readGuestSession()?.mergeTarget) clearGuestSession();
         CLOUD_INITIAL_SYNCED = false;
+        refreshAndroidAccountUi();
       }
     }
     if (!resp.ok || !json || json.ok === false) {
@@ -332,6 +368,11 @@ export function buildCloudProfileSnapshot(includeBackfill, { activeRunsOnlyMode 
     seasonal: readSeasonalState(),
     client_updated_at: Date.now(),
   };
+  // Omit missing, corrupt or future-version February data; an old/partial
+  // device must never upload an empty value that could erase the collection.
+  const valentine = readValentineProgress(profileStorage);
+  if (valentine.ok && Object.keys(valentine.data.years).length
+      && mergeValentineProgress(null, valentine.data).ok) payload.valentine = valentine.data;
   if (backfillRuns.length) payload.backfill_runs = backfillRuns.slice(0, 60);
   return payload;
 }
@@ -489,6 +530,7 @@ export function mergeCloudProfileIntoLocal(profile) {
     renderSeasonalGarageBanner();
     changed = true;
   }
+  if (profile.valentine && mergeCloudValentineProgress(profile.valentine)) changed = true;
   if (profile.custom_name && typeof profile.display_name === 'string' && profile.display_name.trim()) {
     try { profileStorage.setItem(CUSTOM_CALLSIGN_KEY, profile.display_name.trim()); } catch (e) {}
   }
@@ -518,37 +560,53 @@ export async function flushCloudQueue() {
   if (CLOUD_IN_FLIGHT) return false;
   if (!resolveCloudApiUrl() || !hasCloudAuth()) return false;
   CLOUD_IN_FLIGHT = true;
+  const sourcePrefix = PROFILE_PREFIX, sourceAuth = getCloudAuthHeader();
+  const sameProfile = () => sourcePrefix === PROFILE_PREFIX && sourceAuth === getCloudAuthHeader();
   try {
-    const queue = readCloudQueue();
-    const remaining = [];
-    for (const item of queue.pendingRuns) {
+    const pending = readCloudQueue().pendingRuns;
+    const completed = new Set();
+    for (const item of pending) {
+      // A request started for one account must never send the next queued run
+      // under another account's credentials, or write into its local queue.
+      if (!sameProfile()) return false;
       const res = await cloudFetchJson('/api/raid/runs', { method: 'POST', body: item, authRequired: true });
-      if (!res.ok) {
-        if (res.status && res.status >= 400 && res.status < 500 && res.status !== 429) continue;
-        remaining.push(item);
-      } else {
-        for (const p of VALID_LB_PERIODS) LEADERBOARD_CACHE.delete(`${item.category}:${p}`);
+      if (!sameProfile()) return false;
+      if (res.ok || (res.status && res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 429)) {
+        completed.add(item.history_id);
+        if (res.ok) for (const p of VALID_LB_PERIODS) LEADERBOARD_CACHE.delete(`${item.category}:${p}`);
       }
     }
-    queue.pendingRuns = remaining;
-    writeCloudQueue(queue);
-    return remaining.length === 0;
+    // Other game actions may have queued runs while fetch was in flight.
+    const latest = readCloudQueue();
+    latest.pendingRuns = latest.pendingRuns.filter(item => !completed.has(item.history_id));
+    writeCloudQueue(latest);
+    return latest.pendingRuns.length === 0;
   } finally {
     CLOUD_IN_FLIGHT = false;
   }
 }
 let CLOUD_PROFILE_SYNC_IN_FLIGHT = false;
 let CLOUD_PROFILE_RESYNC_NEEDED = false;
+let CLOUD_PROFILE_DIRTY_SEQ = 0, CLOUD_RUN_DIRTY_SEQ = 0;
 export async function syncCloudProfileNow({ forceBackfill = false, keepalive = false, activeRunOnly = false } = {}) {
   if (!resolveCloudApiUrl() || !hasCloudAuth()) return null;
+  // Page-exit keepalive requests may overlap but do not own the normal sync
+  // lock. Their response must not release or acknowledge another request.
   if (!keepalive && CLOUD_PROFILE_SYNC_IN_FLIGHT) {
     if (!activeRunOnly) CLOUD_PROFILE_RESYNC_NEEDED = true;
     return null;
   }
   if (CLOUD_ACTIVE_RUN_TIMER) { clearTimeout(CLOUD_ACTIVE_RUN_TIMER); CLOUD_ACTIVE_RUN_TIMER = null; }
-  CLOUD_PROFILE_SYNC_IN_FLIGHT = true;
+  if (!keepalive) CLOUD_PROFILE_SYNC_IN_FLIGHT = true;
+  const sourcePrefix = PROFILE_PREFIX, sourceAuth = getCloudAuthHeader();
   try {
+    if (!keepalive && !activeRunOnly) await retryPendingGuestMerge();
+    if (sourcePrefix !== PROFILE_PREFIX || sourceAuth !== getCloudAuthHeader()) {
+      if (!keepalive) CLOUD_PROFILE_RESYNC_NEEDED = true;
+      return null;
+    }
     const queue = readCloudQueue();
+    const dirtySeq = CLOUD_PROFILE_DIRTY_SEQ, runSeq = CLOUD_RUN_DIRTY_SEQ;
     const needBackfill = !keepalive && !activeRunOnly && (forceBackfill || !queue.backfilled);
     const activeSlot = S ? saveSlotForState(S) : null;
     let snapshot = buildCloudProfileSnapshot(needBackfill, activeRunOnly && activeSlot ? { activeRunsOnlyMode: activeSlot } : {});
@@ -561,37 +619,53 @@ export async function syncCloudProfileNow({ forceBackfill = false, keepalive = f
       authRequired: true,
       keepalive,
     });
+    if (sourcePrefix !== PROFILE_PREFIX || sourceAuth !== getCloudAuthHeader()) {
+      if (!keepalive) CLOUD_PROFILE_RESYNC_NEEDED = true;
+      return null;
+    }
     if (!res.ok) {
-      queue.profileDirty = true;
-      writeCloudQueue(queue);
+      // Exit keepalives are only best-effort. Their dirty state is retained
+      // until a normal sync, and a late failure must not undo a newer success.
+      if (keepalive) return null;
+      const latest = readCloudQueue();
+      latest.profileDirty = true;
+      writeCloudQueue(latest);
       CLOUD_STATUS_TEXT = tx('Облако временно недоступно — прогресс сохранён локально и синхронизируется позже.', 'cloudOffline');
       return null;
     }
+    // A keepalive may finish while the page stays alive. Leave its dirty bit
+    // for a later full sync, especially when its payload was size-trimmed.
+    if (keepalive) return res;
     CLOUD_INITIAL_SYNCED = true;
-    CLOUD_RUN_DIRTY = false;
+    if (runSeq === CLOUD_RUN_DIRTY_SEQ) CLOUD_RUN_DIRTY = false;
     CLOUD_LAST_RUN_SYNC_AT = Date.now();
-    if (needBackfill) queue.backfilled = true;
-    queue.profileDirty = false;
-    writeCloudQueue(queue);
+    const latest = readCloudQueue();
+    if (needBackfill) latest.backfilled = true;
+    if (!activeRunOnly && dirtySeq === CLOUD_PROFILE_DIRTY_SEQ && runSeq === CLOUD_RUN_DIRTY_SEQ) latest.profileDirty = false;
+    writeCloudQueue(latest);
     // During an active combat run, avoid mid-battle DOM/storage stalls from
     // full profile/history/cosmetics merges; they apply cleanly on garage/exit sync.
     const deferMidCombatMerge = activeRunOnly && !pickerOpen && !!S && !S.over && !HISTORY_OPEN;
-    if (!keepalive && !deferMidCombatMerge && res.profile && typeof document !== 'undefined') mergeCloudProfileIntoLocal(res.profile);
-    if (!keepalive && !deferMidCombatMerge && typeof document !== 'undefined') ingestBeerServerExtras(res);
+    if (!deferMidCombatMerge && res.profile && typeof document !== 'undefined') mergeCloudProfileIntoLocal(res.profile);
+    if (!deferMidCombatMerge && typeof document !== 'undefined') ingestBeerServerExtras(res);
     if (res.backfill_imported > 0) LEADERBOARD_CACHE.clear();
     CLOUD_STATUS_TEXT = tx('Облако синхронизировано.', 'cloudSynced');
-    if (!keepalive && !deferMidCombatMerge) await flushCloudQueue();
+    if (!deferMidCombatMerge) await flushCloudQueue();
     return res;
   } finally {
-    CLOUD_PROFILE_SYNC_IN_FLIGHT = false;
-    if (CLOUD_PROFILE_RESYNC_NEEDED) {
-      CLOUD_PROFILE_RESYNC_NEEDED = false;
-      void syncCloudProfileNow();
+    if (!keepalive) {
+      CLOUD_PROFILE_SYNC_IN_FLIGHT = false;
+      if (CLOUD_PROFILE_RESYNC_NEEDED) {
+        CLOUD_PROFILE_RESYNC_NEEDED = false;
+        void syncCloudProfileNow();
+      }
     }
   }
 }
+
 export function scheduleCloudProfileSync(delayMs = 2500) {
   if (!resolveCloudApiUrl() || !hasCloudAuth()) return;
+  CLOUD_PROFILE_DIRTY_SEQ++;
   const queue = readCloudQueue();
   queue.profileDirty = true;
   writeCloudQueue(queue);
@@ -602,6 +676,7 @@ export function scheduleCloudProfileSync(delayMs = 2500) {
   }, delayMs);
 }
 export function scheduleActiveRunCloudSync() {
+  CLOUD_RUN_DIRTY_SEQ++;
   CLOUD_RUN_DIRTY = true;
   if (!resolveCloudApiUrl() || !hasCloudAuth()) return;
   if (CLOUD_ACTIVE_RUN_TIMER) return;
@@ -628,14 +703,21 @@ export function flushActiveRunOnExit({ keepalive = true } = {}) {
   if (!CLOUD_RUN_DIRTY && !queue.profileDirty) return false;
   if (CLOUD_SYNC_TIMER) { clearTimeout(CLOUD_SYNC_TIMER); CLOUD_SYNC_TIMER = null; }
   if (CLOUD_ACTIVE_RUN_TIMER) { clearTimeout(CLOUD_ACTIVE_RUN_TIMER); CLOUD_ACTIVE_RUN_TIMER = null; }
-  CLOUD_RUN_DIRTY = false;
-  CLOUD_LAST_RUN_SYNC_AT = Date.now();
+  // Sending is not an acknowledgement: page-exit keepalive can be aborted,
+  // trimmed, or finish after the app is visible again. Leave the run dirty
+  // and the last-confirmed timestamp intact until an ordinary sync succeeds.
   return syncCloudProfileNow({ keepalive });
 }
 export function refreshCloudOnForeground() {
   if (!resolveCloudApiUrl() || !hasCloudAuth()) return;
-  if (!pickerOpen && S && !S.over) return;
-  if (Date.now() - CLOUD_LAST_RUN_SYNC_AT < CLOUD_FOREGROUND_REFRESH_MS) return;
+  if (!pickerOpen && S && !S.over) {
+    // Exit clears the active-run timer. Re-arm it rather than synchronizing in
+    // the middle of an active gesture/animation when the player returns.
+    if (CLOUD_RUN_DIRTY || readCloudQueue().profileDirty) scheduleActiveRunCloudSync();
+    return;
+  }
+  if (Date.now() - CLOUD_LAST_RUN_SYNC_AT < CLOUD_FOREGROUND_REFRESH_MS
+      && !CLOUD_RUN_DIRTY && !readCloudQueue().profileDirty) return;
   void syncCloudProfileNow();
 }
 export function scheduleCloudInitialSync({ force = false } = {}) {
@@ -691,12 +773,18 @@ export function refreshAndroidAccountUi(statusOverride = null) {
       statusEl.textContent = statusOverride;
     } else if (waiting) {
       statusEl.textContent = tx('Подтверди вход в Telegram-боте, затем вернись в приложение…', 'androidLoginWaiting');
+    } else if (user && readGuestSession()?.mergeTarget) {
+      statusEl.textContent = readGuestSession().mergeTarget === user.tg_id
+        ? tx('Облако подключено. Гостевой перенос ещё не подтверждён; данные сохранены, попробуем снова.', 'androidGuestMergePending')
+        : tx('Гостевой перенос ожидает прежний Telegram-аккаунт. Данные сохранены.', 'androidGuestMergeOtherAccount');
     } else if (user) {
       const label = pilotName || user.display_name || (user.username ? '@' + user.username : '#' + user.tg_id);
       statusEl.innerHTML = tx('Облако Telegram: <span class="account-callsign">{name}</span> · синхронизация активна', 'androidLinkedStatus', { name: escapeCloudHtml(label) });
     } else if (getTelegramInitData()) {
       const label = pilotName || tx('Пилот', 'lbDefaultPilot');
       statusEl.innerHTML = tx('Позывной: <span class="account-callsign">{name}</span> · облако Telegram активно', 'tmaPilotStatus', { name: escapeCloudHtml(label) });
+    } else if (readGuestSession()?.mergeTarget) {
+      statusEl.textContent = tx('Гостевой перенос не завершён. Войди в прежний Telegram-аккаунт, чтобы повторить. Прогресс на устройстве сохранён.', 'androidGuestMergeReconnect');
     } else if (pilotName) {
       statusEl.innerHTML = tx('Гостевой режим · позывной <span class="account-callsign">{name}</span> · Топ активен', 'androidGuestPilotStatus', { name: escapeCloudHtml(pilotName) });
     } else {
@@ -745,26 +833,25 @@ export async function pollAndroidLoginOnce() {
       return res;
     }
     if (res.ok && res.status === 'approved' && res.token && res.user?.tg_id) {
-      const prevGuestToken = getGuestAuthToken();
+      const guestSession = readGuestSession();
+      const sameTarget = !guestSession?.mergeTarget || guestSession.mergeTarget === res.user.tg_id;
+      if (guestSession && sameTarget) writeGuestSession({ ...guestSession, mergeTarget: res.user.tg_id });
       cancelAndroidTelegramLogin();
       try { window.RaidAndroid?.setAuthSession?.(res.token, JSON.stringify(res.user)); } catch (e) {}
       CLOUD_INITIAL_SYNCED = false;
-      switchAndroidAccount(res.user.tg_id, { mergeGuest: true });
-      if (prevGuestToken) {
-        await cloudFetchJson('/api/raid/guest/merge', {
-          method: 'POST',
-          body: { guest_token: prevGuestToken },
-          authRequired: true,
-        });
-        clearGuestSession();
-      }
+      switchAndroidAccount(res.user.tg_id, { mergeGuest: sameTarget });
+      const transferred = guestSession && sameTarget ? await retryPendingGuestMerge({ force: true }) : null;
       LEADERBOARD_CACHE.clear();
       DAILY_LEADERBOARD_CACHE.clear();
       const label = res.user.display_name || (res.user.username ? '@' + res.user.username : '#' + res.user.tg_id);
-      refreshAndroidAccountUi();
-      flash(tx('Облачные сохранения подключены ({name}) — прогресс объединён!', 'androidLoginLinkedFlash', { name: label }));
+      const pending = !!guestSession && (!sameTarget || !transferred?.ok);
+      refreshAndroidAccountUi(pending && !readGuestSession()?.mergeTarget
+        ? tx('Облако подключено. Гостевой перенос ещё не подтверждён; данные сохранены, попробуем снова.', 'androidGuestMergePending') : null);
+      flash(pending
+        ? tx('Облако подключено; гостевой перенос пока не подтверждён. Данные сохранены.', 'androidGuestMergePendingFlash')
+        : tx('Облачные сохранения подключены ({name}) — прогресс объединён!', 'androidLoginLinkedFlash', { name: label }));
       await syncCloudProfileNow({ forceBackfill: true });
-      return res;
+      return { ...res, ...(guestSession && (!sameTarget || !transferred?.ok) ? { guest_merge_pending: true } : {}) };
     }
     if (res.status === 404 || res.status === 410) {
       cancelAndroidTelegramLogin(tx('Ссылка для входа устарела. Нажми «Подключить облачные сохранения» снова.', 'androidLoginExpired'));
@@ -823,7 +910,7 @@ export async function logoutAndroidTelegram() {
   DAILY_LEADERBOARD_CACHE.clear();
   switchAndroidAccount(null);
   if (resolveCloudApiUrl()) await ensureGuestLeaderboardSession({ sync: false });
-  refreshAndroidAccountUi(tx('Облако отключено — гостевой режим (общий Топ активен).', 'androidLogoutDone'));
+  refreshAndroidAccountUi(readGuestSession()?.mergeTarget ? null : tx('Облако отключено — гостевой режим (общий Топ активен).', 'androidLogoutDone'));
   return true;
 }
 

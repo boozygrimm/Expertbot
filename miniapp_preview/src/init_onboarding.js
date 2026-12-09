@@ -6,15 +6,17 @@ import { HISTORY_OPEN, HISTORY_STATUS, NEW_RUN_REQUEST, RUN_HISTORY_KEY, RUN_ID,
 import { ackBeerChallengeNotices, applyAndroidOtaState, applyBeerRewardFrame, cancelAndroidTelegramLogin, clearFeedbackAttachment, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, collectLocalActiveRuns, confirmResetProfile, createPilotCallsignBar, ensureGuestLeaderboardSession, fetchBeerLeaderboard, fetchDailyLeaderboard, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, getCurrentPilotName, getLeaderboardPeriod, hasCloudAuth, hasTelegramCloudAuth, ingestBeerServerExtras, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, logoutAndroidTelegram, openBeerChallengesTab, openCallsignModal, openFeedbackModal, openResetProfileModal, openRunHistory, pollAndroidLoginOnce, readBeerLocalState, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderGarageBeerNotice, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, scheduleCloudProfileSync, setAndroidCloudHelpOpen, setFeedbackAttachmentFile, setFeedbackCategory, setLeaderboardPeriod, startAndroidTelegramLogin, startBeerChallengeFromEntry, submitBeerChallengeResult, submitCallsignChange, submitDailyRunToCloud, submitInAppFeedback, syncCloudProfileNow, syncFeedbackPlaceholders, toggleBeerFrameEnabled, triggerAndroidOtaAction } from './cloud_api.js';
 import { BOARD_FX, TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, chainTypeForCell, clearChain, createNewTile, createTile, effectiveChain, emitCursorTrailTileBurst, endCursorTrail, finishOrbAnimations, hasLegalChain, initIdleCoolDown, interiorCells, isAdjacentArrow, isPhylacteryCell, makeSkull, orbReducedMotion, placeNewTiles, pushCursorTrailPoint, renderBoard, renderChainTip, resolveCursorTrailStyle, resumeAndroidMotion, runScore, specialSpawnCount, swordDamage, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
-import { applyChainEffects, getMusicTheme, hasNewYearMusicTrack, hasWinterMusicTrack, initHaptics, initMaterialAudio, setMusicTheme, updateIntroMusicToggle } from './media_haptics.js';
+import { applyChainEffects, getMusicTheme, hasNewYearMusicTrack, hasWinterMusicTrack, initHaptics, initMaterialAudio, restoreValentineMusicPreference, setMusicTheme, setValentineMusicSource, updateIntroMusicToggle } from './media_haptics.js';
 import { damageHero, endEnemyTurn, enemyPhase, pretzelCrossings, pretzelPoints, processEnemyAttack, resolveChain } from './turn_resolution.js';
 import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelNewGame, cancelPointerGesture, cancelTelegramExit, checkGoldBox, checkLevelUp, checkTrophy, checkUpgradeBar, chooseLevelOptions, claimOrnament, claimTrophy, classEditor, classicScrollWord, closeClassEditor, closeModal, computeTrophyOutcome, enemyGetAttack, explodeKamikazeCell, handleAndroidBack, initFinishedRunNavigation, initInput, initTelegramPreview, isReadOnlyModal, isStatsInfoOpen, makeShopOffers, openClassEditor, openModal, pickerOpen, purchaseShopItem, refreshStatsInfoModal, renderClassPicker, renderEquipChoices, renderLevelChoices, renderUpgradeChoices, requestNewGame, requestTelegramClose, resumeFromClassPicker, resumeRewards, showClassPicker, showSkullModal, syncTelegramChrome, telegramLayer, trophyEligible, unstableTeleport } from './modals_garage.js';
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
 import { getStoryStateSnapshot, initStoryLore, openStoryIntro, openStoryJournal, refreshStoryUiForLanguage, renderGarageComms, scheduleStoryIntro, showCapsuleReveal, suppressAutoStoryIntro } from './story_lore.js';
 import { applyCachedAdventPacks, ensureAdventMonth, ensureAdventWardrobePacks, loadAdventMonth } from './advent_packs.js';
-import { COSMETIC_TRAILS, applyCosmeticsToDom, claimAdventDay, chooseAdventSouvenir, closeAdventModal, equipCosmetic, getActiveCosmeticsState, getAdventDayAccess, getAdventDayConfig, getAdventDays, getAdventMonth, getAdventMonthFor, getAdventMonthState, getAdventMonths, getAdventStarInfo, getDailyContract, getEquippedRibbonPalette, getEquippedTrailConfig, initAdventCosmetics, isAdventStarDay, openAdventModal, readAdventState, readCosmeticsState, readSurfaceFrames, refreshAdventUiForLanguage, registerAdventHooks, setAdventActiveMonth, setSurfaceFrame, syncAdventWinterMusicButton, mergeCloudCosmeticsAndAdvent, syncGarageSnow, unlockCosmeticId, updateAdventGarageBadge } from './advent_cosmetics.js';
+import { COSMETIC_TRAILS, applyCosmeticsToDom, claimAdventDay, chooseAdventSouvenir, closeAdventModal, equipCosmetic, getActiveCosmeticsState, getAdventDayAccess, getAdventDayConfig, getAdventDays, getAdventMonth, getAdventMonthFor, getAdventMonthState, getAdventMonths, getAdventStarInfo, getDailyContract, getEquippedRibbonPalette, getEquippedTrailConfig, initAdventCosmetics, isAdventModalOpen, isAdventStarDay, openAdventModal, readAdventState, readCosmeticsState, readSurfaceFrames, refreshAdventUiForLanguage, registerAdventHooks, setAdventActiveMonth, setSurfaceFrame, syncAdventWinterMusicButton, mergeCloudCosmeticsAndAdvent, syncGarageSnow, unlockCosmeticId, updateAdventGarageBadge } from './advent_cosmetics.js';
 import { getAdventTransition, isAdventCosmeticAvailable } from './advent_seasons.js';
-import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_MILESTONES, TREE_ORNAMENTS, applyFestiveGearToDom, areFortunesAvailable, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getFestiveGearQuote, getGarlandZoneStatus, getMissingFestiveGear, getUnlockedSeasonalClassIds, hasMechCardGarland, hasPilotSantaHat, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, rollSeasonalBoardOrnamentDrop, setKeepTreeInGarage, setShowFestiveGear, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
+import { initValentineEvent, refreshValentineUiForLanguage, registerValentineHooks, syncValentineMusicUi } from './valentine_event.js';
+import { getValentinePackStatus } from './valentine_pack.mjs';
+import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_MILESTONES, TREE_ORNAMENTS, applyFestiveGearToDom, areFortunesAvailable, canShowTreeArchive, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getFestiveGearQuote, getGarlandZoneStatus, getMissingFestiveGear, getTreeSouvenir, getUnlockedSeasonalClassIds, hasMechCardGarland, hasPilotSantaHat, initSeasonalEvent, isSeasonalModalOpen, isTreeTrailAvailable, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalArchiveModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, rollSeasonalBoardOrnamentDrop, setKeepTreeInGarage, setShowFestiveGear, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
 export function positionGameSettings() {
@@ -580,6 +582,7 @@ export function refreshUiForLanguage() {
   refreshStoryUiForLanguage();
   refreshAdventUiForLanguage();
   refreshSeasonalUiForLanguage();
+  refreshValentineUiForLanguage();
   syncTelegramChrome();
 }
 
@@ -1020,18 +1023,23 @@ export function init() {
     refreshGarageCards: () => { if (pickerOpen) renderClassPicker(); },
     flash,
     onClose: () => syncGarageSnow(),
-    onModalToggle: () => syncTelegramChrome(),
+    onModalToggle: () => { syncTelegramChrome(); if (pickerOpen) renderGarageComms(); },
     isOverlayAboveOpen: () => isCallsignModalOpen() || isResetProfileModalOpen() || isFeedbackModalOpen(),
     getMusicTheme,
     setMusicTheme,
     hasWinterMusicTrack,
     hasNewYearMusicTrack,
-    onMusicThemeChanged: () => syncSeasonalMusicUi(),
+    onMusicThemeChanged: () => { syncSeasonalMusicUi(); syncValentineMusicUi(); },
     ensureMonthPack: monthId => loadAdventMonth(monthId),
     ensureCurrentMonth: options => ensureAdventMonth(options),
     ensureWardrobePacks: onLoaded => ensureAdventWardrobePacks(onLoaded),
     isTreeReward: id => SEASONAL_WEEK_DAYS.some(day => day.rewardTrail === id)
       || TREE_MILESTONES.some(milestone => milestone.trail === id),
+    isTreeTrailAvailable,
+    isTreeSouvenir: id => SEASONAL_WEEK_DAYS.some(day => day.rewardTrail === id)
+      && canShowTreeArchive() && getTreeSouvenir()?.id === id,
+    canShowTreeArchive,
+    openTreeArchive: () => { closeAdventModal(); openSeasonalArchiveModal(); },
   });
   // Monthly packs: cached months go in before the first paint, then the pack
   // fetch is fire-and-forget so a slow GitHub Pages never delays the frame.
@@ -1040,13 +1048,23 @@ export function init() {
   ensureAdventMonth().catch(() => {});
   registerSeasonalHooks({
     scheduleCloudSync: scheduleCloudProfileSync,
-    onModalToggle: () => syncTelegramChrome(),
+    onModalToggle: () => { syncTelegramChrome(); if (pickerOpen) renderGarageComms(); },
     getMusicTheme,
     setMusicTheme,
     hasNewYearMusicTrack,
-    onMusicThemeChanged: () => syncAdventWinterMusicButton(),
+    onMusicThemeChanged: () => { syncAdventWinterMusicButton(); syncValentineMusicUi(); },
   });
   initSeasonalEvent();
+  registerValentineHooks({
+    getMusicTheme, setMusicTheme, setValentineMusicSource, restoreValentineMusicPreference,
+    onMusicThemeChanged: () => { syncSeasonalMusicUi(); syncAdventWinterMusicButton(); },
+    onModalToggle: () => { syncTelegramChrome(); if (pickerOpen) renderGarageComms(); },
+    isGarageOpen: () => pickerOpen,
+    canShowStory: () => !isSeasonalModalOpen() && !isAdventModalOpen() && !UPDATES_OPEN,
+    onPackChanged: () => { if (S && !S.over && !pickerOpen) renderBoard(); else if (pickerOpen) renderGarageComms(); },
+    onProgressChanged: scheduleCloudProfileSync,
+  });
+  initValentineEvent();
   showClassPicker();
   initUpdateNotice();
   initStoryLore();
@@ -1516,6 +1534,7 @@ const _RAID_PUBLIC_API = {
   applyFestiveGearToDom,
   areFortunesAvailable,
   rollSeasonalBoardOrnamentDrop,
+  getValentinePackStatus,
   getUnlockedSeasonalClassIds,
   getMissingFestiveGear,
   hasPilotSantaHat,

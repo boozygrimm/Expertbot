@@ -2,6 +2,7 @@
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { profileStorage } from './profile_visuals.js';
 import { reservedPilotCallsign } from './pilot_callsigns.js';
+import { restoreValentineBoardCell, saveValentineBoardCell } from '../holiday_foundation/valentine_save.mjs';
 import { langLocale, tData, tx } from './i18n.js';
 import { AFFINITY_RULES, BASE_DURABILITY, BASE_PIERCING, BOSS_EVERY_TURNS, BOSS_KEY, CELL_COUNT, CLASSES, CLASS_TRAITS, COLS, ELEMENTAL_COMBAT, ELEMENTAL_RULES, GOLD_PER_COIN, HP_PER_SHIELD_ARMOR, ITEM_KEYS, ITEM_SLOTS, RACE_INFO, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_RULES, RUN_REGION, SHIELD_UPGRADE_POINTS, SKILL_BY_ID, SPECIAL_SKULL_KEYS, START_HP, START_MAX_ARMOR, STATS, XP_PER_SKULL, activeSkillDefinitions, applyRaidRegion, classDefinition, classLevelOf, defaultClassConfig, describeUpgradeOffer, itemSlotById, itemValue, raidAchievementAvailable, rollWeaponElement, runPilotAffinity, runSaveVersion, saveRaidAppearance, set_ELEMENTAL_COMBAT, set_RUN_REGION } from './config_data.js';
 import { closeRunHistory, enqueueCloudRun, getLeaderboardPeriod, openRunHistory, renderRunHistory, scheduleActiveRunCloudSync, scheduleCloudProfileSync } from './cloud_api.js';
@@ -307,7 +308,7 @@ export function readSavedItem(value, offer = false) {
   return value;
 }
 export function readSavedCell(cell, elemental) {
-  saveObject(cell, ['type', 'skull', 'broken', 'mana', 'acid', 'explosive', 'magicSword', 'arrow', 'frozen', 'burn', 'fireDamage', 'fireSafe', 'stunned', 'frozenTurn', 'matched', 'appearance', 'ornamentId', 'isArtifact', 'festiveGear', ...(elemental ? ['element'] : [])], ['type']);
+  saveObject(cell, ['type', 'skull', 'broken', 'mana', 'acid', 'explosive', 'magicSword', 'arrow', 'frozen', 'burn', 'fireDamage', 'fireSafe', 'stunned', 'frozenTurn', 'matched', 'appearance', 'ornamentId', 'isArtifact', 'festiveGear', 'valentineLoot', ...(elemental ? ['element'] : [])], ['type']);
   const weapon = ['sword', 'arrow'].includes(cell.type);
   if (elemental && weapon) saveCheck(typeof cell.element === 'string' && RAID_ELEMENTS.includes(cell.element));
   else saveCheck(!Object.hasOwn(cell, 'element'));
@@ -322,16 +323,27 @@ export function readSavedCell(cell, elemental) {
       saveCheck(['hat', 'garland'].includes(value.kind) && !!classDefinition(value.classId));
       continue;
     }
+    if (key === 'valentineLoot') {
+      saveCheck(cell.type === 'ornament');
+      saveObject(value, ['kind', 'id', 'year']);
+      saveCheck(typeof value.id === 'string' && value.id.length <= 40
+        && (value.kind === 'gift' && /^val_(fire|air|earth|water)_[a-z0-9_]+$/.test(value.id)
+          || value.kind === 'card' && /^val_card_(0[1-9]|1[0-9]|2[0-9])$/.test(value.id)));
+      saveNumber(value.year, 1000, 9999, true);
+      continue;
+    }
     if (key === 'frozenTurn') saveNumber(value, -1, 1e12, true);
     else if (key === 'burn' && typeof value === 'number' || ['fireDamage', 'appearance'].includes(key)) saveNumber(value);
     else saveBool(value);
   }
   if (cell.type === 'ornament') {
-    // Old ornament/artifact saves remain unchanged; a new gear tile has one
-    // strictly validated payload instead, never both or an artifact marker.
+    // Every holiday cell has exactly one explicit payload. Older clients
+    // reject the new February payload rather than mistaking it for a tree toy.
     const hasOrnament = Object.hasOwn(cell, 'ornamentId');
     const hasGear = Object.hasOwn(cell, 'festiveGear');
-    saveCheck(hasOrnament !== hasGear && (!hasGear || !Object.hasOwn(cell, 'isArtifact')));
+    const hasValentine = Object.hasOwn(cell, 'valentineLoot');
+    saveCheck(Number(hasOrnament) + Number(hasGear) + Number(hasValentine) === 1
+      && (!(hasGear || hasValentine) || !Object.hasOwn(cell, 'isArtifact')));
   }
   if (cell.type !== 'skull') { saveCheck(!Object.hasOwn(cell, 'skull')); return cell; }
   const skull = cell.skull;
@@ -543,11 +555,25 @@ export function decodeRunSave(raw) {
   saveCheck(data.next === null || data.state.resolving);
   saveCheck(!data.state.scrollLeechLabel.inFlight || data.state.scrollLeechLabel.active && data.state.arrivals.some(event => event.kind === 'healing' && event.leech));
   if (data.leechFadeMs !== null) saveNumber(data.leechFadeMs, 0, 200);
+  // Validate a saved chain in its original old-client form first. Only then
+  // turn uncommitted compatibility coins back into February board loot.
+  const committedSlots = new Set(data.next?.phase === 'match-chain' ? data.next.chain : []);
+  data.state.board = data.state.board.map((cell, index) => {
+    const restored = restoreValentineBoardCell(cell, { committed: committedSlots.has(index) });
+    return restored === cell ? cell : readSavedCell(restored, elemental);
+  });
   return data;
 }
 export function encodeRunSave() {
   const state = {};
   for (const key of Object.keys(newGameState())) if (!RUN_SAVE_SKIP.has(key)) state[key] = S[key];
+  state.board = S.board.map(cell => {
+    if (!cell || !Object.hasOwn(cell, 'valentineLoot')) return cell;
+    // Validate before encoding, so the old-compatible representation cannot
+    // hide a malformed live tile from the normal checkpoint validation.
+    readSavedCell(cell, !!ELEMENTAL_COMBAT);
+    return saveValentineBoardCell(cell);
+  });
   state.equipment = S.equipment.map(savedItem);
   if (S.scrollNativeWords !== null) state.scrollNativeWords = Array.from({ length: 42 }, (_, n) => S.scrollNativeWords[n]);
   const results = [], resultRef = value => {

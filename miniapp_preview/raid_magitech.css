@@ -376,6 +376,7 @@ html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
   white-space: nowrap; max-width: 90%; text-overflow: ellipsis; overflow: hidden;
 }
 .flash.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.flash.flash-letter { width: min(90%, 360px); white-space: normal; overflow-wrap: anywhere; text-overflow: clip; line-height: 1.4; text-align: left; }
 .log-wrap {
   flex: none; font-size: 9px; color: var(--muted); line-height: 1.5;
   padding: 4px 2px; min-height: 34px;
@@ -1988,7 +1989,8 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .class-picker:not(.region-mode-open) .picker-main > .picker-foot { display:none !important; }
 .class-picker:not(.region-mode-open) .picker-main > .picker-title { order:1; flex:none; min-height:46px; display:flex; align-items:center; margin:0; padding:0 204px 0 3px; text-align:left; color:#f1e7c7; font:400 clamp(27px,7vw,36px)/1.06 Georgia,serif; text-shadow:0 2px 16px #000d; }
 .class-picker:not(.region-mode-open) .picker-main > #garage-comms-bar { order:2; margin:0; }
-.class-picker:not(.region-mode-open) .picker-main > #garage-seasonal-banner { order:2; margin:0; }
+.class-picker:not(.region-mode-open) .picker-main > #garage-seasonal-banner,
+.class-picker:not(.region-mode-open) .picker-main > #garage-valentine-banner { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > .telegram-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-profile-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status:not([data-save-alert="1"]) { display:none !important; }
@@ -9813,6 +9815,90 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
   color: #fff5cc;
   box-shadow: 0 0 12px rgba(255, 206, 94, 0.28);
 }
+/* February lives alongside the tree; the New Year bells chip stays unchanged. */
+.garage-seasonal-banner .valentine-music-btn {
+  width: 48px;
+  min-height: 48px;
+  padding: 3px;
+}
+.valentine-music-btn img { display:block; width:100%; height:100%; object-fit:contain; pointer-events:none; }
+.valentine-loot-placeholder { font-size:clamp(18px,5vw,30px); line-height:1; pointer-events:none; }
+.valentine-music-btn:focus-visible { outline:3px solid #fff0a8; outline-offset:2px; }
+.valentine-modal { z-index:96; }
+.valentine-card {
+  width:min(440px,100%);
+  max-height:calc(100dvh - 24px);
+  overflow:auto;
+  border:1px solid rgba(224,190,153,.52);
+  border-radius:18px;
+  background:linear-gradient(180deg,#1a2928,#101c1e);
+  color:#fff4e4;
+  box-shadow:0 20px 60px #0009;
+}
+.valentine-body { display:flex; flex-direction:column; align-items:center; padding:10px 12px 14px; }
+.valentine-tabs { width:min(100%,380px); display:flex; gap:7px; margin-bottom:10px; }
+.valentine-tabs[hidden],.valentine-gifts-panel[hidden],.valentine-light-tasks[hidden] { display:none !important; }
+.valentine-tabs button { flex:1 1 0; min-height:40px; padding:7px 5px; border:1px solid #a58d6b70; border-radius:9px; background:#172e2b; color:#d9e6da; font:600 12px system-ui,sans-serif; cursor:pointer; }
+.valentine-tabs button[aria-selected="true"] { border-color:#e7bb80; color:#fff0d5; background:linear-gradient(135deg,#674631,#29423a); }
+.valentine-tabs button:focus-visible,.valentine-light-disclosure summary:focus-visible { outline:2px solid #ffe3ad; outline-offset:2px; }
+.valentine-gifts-panel { width:min(100%,380px); display:flex; flex-direction:column; align-items:center; }
+.valentine-light-tasks { width:min(100%,380px); color:#f5ecd9; font:400 12px/1.4 system-ui,sans-serif; }
+.valentine-light-tasks h4 { margin:1px 0 4px; color:#ffe4bc; font:700 15px/1.3 system-ui,sans-serif; }
+.valentine-light-count { margin:0; color:#ffd99a; font-weight:700; }
+.valentine-light-hint { margin:6px 0 10px; color:#c8d9ce; }
+.valentine-light-disclosure { margin:0 0 10px; border:1px solid #a98b6680; border-radius:9px; background:#102322; }
+.valentine-light-disclosure summary { padding:9px 10px; color:#ffdeb0; font-weight:700; cursor:pointer; }
+.valentine-light-overview { margin:0 auto 10px; }
+.valentine-light-overview .art { pointer-events:none; }
+.valentine-light-list { display:grid; gap:8px; }
+.valentine-light-task { padding:10px; border:1px solid #8c7d6266; border-radius:10px; background:#152927; }
+.valentine-light-task.is-lit { border-color:#dda968a8; background:linear-gradient(130deg,#413324,#1d342d); }
+.valentine-light-task-top { display:flex; gap:8px; align-items:baseline; justify-content:space-between; }
+.valentine-light-task-top strong { color:#ffe6c2; font-size:13px; }
+.valentine-light-task-top span { flex:none; color:#ffd894; font-weight:700; }
+.valentine-light-task p { margin:5px 0; color:#d5e3d6; }
+.valentine-light-task progress { display:block; width:100%; height:7px; margin:8px 0 5px; accent-color:#dfae69; }
+.valentine-light-state { color:#b7c9bb; font-size:11px; font-weight:600; }
+.valentine-light-task.is-lit .valentine-light-state { color:#ffe3a3; }
+.valentine-story { width:100%; color:#fff4e4; font:400 14px/1.45 system-ui,sans-serif; }
+.valentine-story[hidden] { display:none !important; }
+.valentine-story .seasonal-story-head { margin-bottom:12px; }
+.valentine-story .valentine-story-direction { color:#cad7d1; font-style:italic; }
+.valentine-story .valentine-story-error { color:#ffb7aa; }
+.valentine-story .valentine-story-confirm { width:100%; margin-top:8px; }
+.valentine-gift-info { width:min(100%,380px); margin:0 0 8px; color:#e5eee1; font:400 12px/1.35 system-ui,sans-serif; }
+.valentine-scene { position:relative; width:min(100%,380px); aspect-ratio:680/850; overflow:hidden; border-radius:10px; background:#07151a; }
+.valentine-light-overview { width:min(100%,310px); aspect-ratio:1152/2064; }
+.valentine-scene > svg.valentine-light-rig { position:absolute; inset:0; z-index:2; display:block; width:100%; height:100%; pointer-events:none; }
+/* A readable, separate post-collection list; the approved display coordinates stay untouched. */
+.valentine-cards { width:min(100%,380px); margin-top:14px; padding:12px; border:1px solid #d5a77d66; border-radius:12px; background:#132524; }
+.valentine-cards[hidden] { display:none !important; }
+.valentine-cards h4 { margin:0; color:#ffe6c1; font:700 15px/1.3 system-ui,sans-serif; }
+.valentine-cards-count,.valentine-cards-hint { margin:5px 0; color:#c7d7ce; font:400 12px/1.4 system-ui,sans-serif; }
+.valentine-pilot-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin:10px 0; }
+.valentine-pilot { min-height:94px; padding:6px 4px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; border:1px solid #9d82635c; border-radius:9px; background:#1b3530; color:#f8e9d2; font:600 11px/1.2 system-ui,sans-serif; cursor:pointer; }
+.valentine-pilot[aria-pressed="true"] { border-color:#f1c790; background:#365044; }
+.valentine-pilot:disabled { opacity:.55; cursor:default; }
+.valentine-pilot:focus-visible { outline:2px solid #ffe7b4; outline-offset:2px; }
+.valentine-pilot img { width:42px; height:42px; object-fit:cover; border-radius:50%; }
+.valentine-messages { color:#e2e8dc; font:400 12px/1.45 system-ui,sans-serif; }
+.valentine-messages>p { margin:8px 0 0; }
+.valentine-message { padding:10px; margin-top:8px; border:1px solid #c49a6a55; border-radius:9px; background:#352b25; }
+.valentine-message strong { color:#ffdbac; }
+.valentine-message p { margin:5px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+/* An isolated stacking context puts the art behind every Garage control,
+   including unpositioned flex children, without changing their layout. */
+html[data-valentine-hangar="active"] .class-picker:not(.region-mode-open) .picker-main { isolation:isolate; }
+.garage-valentine-overlay {
+  position:absolute; inset:0; z-index:-1; width:auto; height:auto; aspect-ratio:auto;
+  border-radius:0; pointer-events:none; overflow:hidden;
+}
+.garage-valentine-overlay::after {
+  content:''; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(180deg,#06141190 0%,#0614117a 42%,#061411b8 100%);
+}
+/* Do not cover or replace an already active New Year tree. */
+html[data-raid-tree="active"] #garage-valentine-overlay { display:none !important; }
 .garage-seasonal-banner.is-artifact .gsb-btn {
   border-color: rgba(255, 214, 102, 0.78);
   background: linear-gradient(135deg, rgba(72, 46, 16, 0.94), rgba(32, 20, 12, 0.96));
@@ -10726,3 +10812,19 @@ html[data-raid-vivid="off"] .raid-orb[data-type="potion"] .potion-art,
 html[data-raid-vivid="off"] .raid-orb:is([data-type="sword"],[data-type="arrow"]):not([data-element]) .weapon-texture {
   opacity: .84;
 }
+
+/* The retired tree's history is a separate, read-only collection in the Garage. */
+.wardrobe-tree-archive { width: 100%; min-height: 38px; margin: 0; }
+.seasonal-archive h4 { margin: 0; color: #ffe3a3; font-size: 13px; }
+.tree-archive-choice, .tree-archive-section {
+  display: flex; flex-direction: column; gap: 8px; padding: 11px;
+  border: 1px solid #648b7d70; border-radius: 10px; background: #102b2b99;
+}
+.tree-archive-choice p, .tree-archive-section p { margin: 0; color: #c6dcd4; font-size: 12px; line-height: 1.4; }
+.tree-archive-choice select { width: 100%; min-height: 40px; padding: 7px; color: #f0f5e8; background: #102934; border: 1px solid #6c9c8c; border-radius: 8px; }
+.tree-archive-choice .btn, .seasonal-archive > .btn { min-height: 38px; margin: 0; }
+.tree-archive-tags { display: flex; flex-wrap: wrap; gap: 6px; color: #c6dcd4; font-size: 11px; }
+.tree-archive-tags span { padding: 5px 8px; border: 1px solid #5c7666; border-radius: 8px; background: #152f2c; }
+.tree-archive-ornaments { display: grid; grid-template-columns: repeat(auto-fill, minmax(85px, 1fr)); gap: 7px; color: #c6dcd4; font-size: 11px; }
+.tree-archive-ornament { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px; border-radius: 8px; background: #0c1c21; text-align: center; }
+.tree-archive-ornament img { width: 48px; height: 48px; object-fit: contain; }
