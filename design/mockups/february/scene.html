@@ -15,11 +15,13 @@
   html,body{margin:0; height:100%; background:#050b0d; color:var(--cream);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
     overscroll-behavior:none}
+  [hidden]{display:none !important}
+
+  /* ============ АРТ ВИТРИНЫ: ангара, стенд, украшения ============ */
   .garage{
     position:relative; isolation:isolate; width:100%; min-height:100dvh; overflow:hidden;
     background:#050b0d url(hangar_mech_room_v2.webp) center top/cover no-repeat;
   }
-  /* сцена: стойка и её отражение */
   .stand-stage{
     position:absolute; left:50%; bottom:28px;
     width:90%; max-width:none; transform:translateX(-50%);
@@ -32,7 +34,6 @@
     background:radial-gradient(ellipse at center, rgba(255,186,120,.34), rgba(255,140,80,.10) 45%, transparent 72%);
     filter:blur(14px); pointer-events:none;
   }
-  /* затемнение низа, чтобы стойка держалась в объёме */
   .vignette{
     position:absolute; inset:0; pointer-events:none;
     background:
@@ -58,7 +59,6 @@
   .di.bow.lit{filter:drop-shadow(0 0 7px rgba(255,160,95,.7))}
   .di.candle.lit{filter:drop-shadow(0 0 11px rgba(255,197,95,.95))}
   .di.soffit.lit{filter:drop-shadow(0 0 8px rgba(255,228,175,.9))}
-  /* лучи софитов и сердечные проекции: свои состояния */
   .beam{
     transform:translateX(-50%);
     clip-path:polygon(44% 0, 56% 0, 100% 100%, 0 100%);
@@ -66,50 +66,99 @@
     mix-blend-mode:screen; opacity:0; filter:none;
   }
   .beam.lit{opacity:.5}
-  .proj{opacity:0; filter:none}
-  .proj.lit{opacity:.3; filter:drop-shadow(0 0 13px rgba(255,110,130,.9))}
 
-  /* ---------- HUD ---------- */
+  /* ============ UI-КИТ: перенесён один в один из ивента ёлки
+     и февральской модалки игры (miniapp_preview/raid_magitech.css) ============ */
+
+  /* баннер в гараже */
   .hud{position:relative; z-index:5; padding:max(14px, env(safe-area-inset-top)) 16px 0}
-  .banner{
-    display:flex; align-items:center; gap:12px;
-    padding:12px 16px; border-radius:16px;
-    background:linear-gradient(180deg, rgba(58,24,30,.96), rgba(40,16,21,.96));
-    border:1px solid var(--brass-soft);
-    box-shadow:0 10px 28px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,225,180,.13);
+  .garage-seasonal-banner{margin:0 0 8px; position:relative; z-index:2}
+  .garage-seasonal-banner .gsb-btn{
+    width:100%; display:flex; flex-direction:column; align-items:flex-start; gap:2px;
+    padding:8px 12px; border-radius:12px;
+    border:1px solid rgba(126,232,180,.52);
+    background:linear-gradient(135deg, rgba(16,54,42,.92), rgba(14,30,34,.94));
+    color:#e6fff3; text-align:left; cursor:pointer; font:inherit;
   }
-  .banner .dot{width:11px; height:11px; border-radius:50%; flex:0 0 auto;
-    background:#ff9d6b; box-shadow:0 0 12px rgba(255,157,107,.9)}
-  .banner h1{margin:0; font-size:17px; font-weight:700; letter-spacing:.2px}
-  .banner p{margin:3px 0 0; font-size:12.5px; color:rgba(255,217,184,.86)}
+  .garage-seasonal-banner .gsb-active-row{display:flex; align-items:stretch; gap:6px}
+  .garage-seasonal-banner .gsb-active-row .gsb-btn{flex:1 1 auto; min-width:0}
+  .gsb-title{font-size:12.5px; font-weight:700; display:inline-flex; align-items:center; gap:6px}
+  .gsb-sub{font-size:11px; opacity:.86; line-height:1.25}
+  .gsb-dot{width:8px; height:8px; border-radius:50%; background:#ffcf4d; display:inline-block}
 
-
-  /* ---------- окно события ---------- */
-  dialog.event{
-    padding:0; border:0; background:transparent; width:min(460px, 100%);
-    max-height:100dvh; color:var(--cream);
+  /* модалка события */
+  .seasonal-modal{
+    position:fixed; inset:0; z-index:95;
+    display:flex; align-items:center; justify-content:center;
+    padding:12px; background:rgba(5,11,16,.84);
   }
-  dialog.event::backdrop{background:rgba(3,7,9,.86)}
-  .sheet{
-    margin:12px; border-radius:18px; overflow:hidden;
-    background:linear-gradient(180deg,#2a1218,#170a0e 60%,#120a0d);
-    border:1px solid rgba(216,179,114,.42);
-    box-shadow:0 24px 60px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,225,180,.1);
-    max-height:calc(100dvh - 24px); display:flex; flex-direction:column;
+  .valentine-card{
+    width:min(440px,100%); max-height:calc(100dvh - 24px); overflow:auto;
+    border:1px solid rgba(224,190,153,.52); border-radius:18px;
+    background:linear-gradient(180deg,#1a2928,#101c1e);
+    color:#fff4e4; box-shadow:0 20px 60px #0009;
   }
-  .sheet-head{display:flex; align-items:center; justify-content:space-between;
-    padding:14px 16px 10px; gap:10px}
-  .sheet-head h2{margin:0; font-size:16px; font-weight:700}
-  .sheet-head .x{background:none; border:0; color:rgba(255,217,184,.7); font-size:22px; line-height:1;
-    padding:4px 6px; cursor:pointer}
-  .tabs{display:flex; gap:8px; padding:0 16px 12px; flex-wrap:wrap}
-  .tab{padding:8px 14px; border-radius:999px; font-size:12.5px; font-weight:600; cursor:pointer;
-    background:rgba(255,255,255,.05); border:1px solid rgba(216,179,114,.25); color:rgba(255,224,196,.8)}
-  .tab[aria-selected="true"]{background:linear-gradient(180deg,#e8cf95,#c8a068); color:#2a1c08;
-    border-color:rgba(255,246,220,.6)}
+  .seasonal-header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:12px 14px; border-bottom:1px solid rgba(255,255,255,.08);
+  }
+  .seasonal-header h3{margin:0; font-size:16px; color:#ffe39e}
+  .menu-x-close{
+    flex:0 0 34px; width:34px; height:34px; padding:0; margin:0; line-height:0;
+    display:grid; place-items:center; border-radius:50%;
+    border:1px solid rgba(212,188,124,.48); background:rgba(8,22,21,.8);
+    color:#f2dfb0; cursor:pointer;
+  }
+  .menu-x-close svg{width:16px; height:16px; display:block; margin:0}
+  .menu-x-close:hover,.menu-x-close:focus-visible{border-color:#ffe299; background:rgba(34,66,58,.92)}
+  .seasonal-close-btn{
+    border-color:rgba(235,204,130,.62);
+    background:radial-gradient(circle at 35% 30%, rgba(42,72,64,.92), rgba(9,23,24,.94));
+    color:#ffe7ad; box-shadow:inset 0 1px 0 rgba(255,238,185,.24);
+    transition:transform .14s ease, border-color .14s ease, background .14s ease;
+  }
+  .seasonal-close-btn:active{transform:scale(.92)}
+  .valentine-body{display:flex; flex-direction:column; align-items:center; padding:10px 12px 14px}
+  .valentine-tabs{width:min(100%,380px); display:flex; gap:7px; margin-bottom:10px}
+  .valentine-tabs button{
+    flex:1 1 0; min-height:40px; padding:7px 5px;
+    border:1px solid rgba(165,141,107,.44); border-radius:9px;
+    background:#172e2b; color:#d9e6da;
+    font:600 12px system-ui,sans-serif; cursor:pointer;
+  }
+  .valentine-tabs button[aria-selected="true"]{
+    border-color:#e7bb80; color:#fff0d5;
+    background:linear-gradient(135deg,#674631,#29423a);
+  }
+  .valentine-tabs button:focus-visible{outline:2px solid #ffe3ad; outline-offset:2px}
+  .valentine-gifts-panel{width:min(100%,380px); display:flex; flex-direction:column; align-items:center}
 
-  .scene{position:relative; margin:0 10px; border-radius:14px; overflow:hidden;
-    background:#1a0d11; border:1px solid rgba(216,179,114,.22)}
+  /* тело витрины — порядок и классы как в просмотре ёлки:
+     прогресс → полоса гирлянд → инспекция → переключатели → регионы → интро */
+  .tree-progress-head{display:flex; flex-direction:column; gap:2px; margin-bottom:8px}
+  .tree-star-state{font-size:11.5px; color:#9ec0b6}
+  .tree-star-state.is-lit{color:#ffe07d; font-weight:700}
+
+  .tree-garland-strip{
+    width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding:7px 10px; margin-bottom:8px; border-radius:10px;
+    border:1px solid rgba(255,214,102,.28); background:rgba(24,44,48,.72);
+    color:#f4e6be; font-size:12px; font-weight:600; text-align:left;
+  }
+  .tree-garland-strip.is-all-lit{
+    border-color:rgba(255,214,102,.75);
+    background:linear-gradient(135deg, rgba(72,54,18,.56), rgba(20,44,42,.8));
+    color:#fff2be;
+  }
+  .tgs-lamps{display:inline-flex; align-items:center; gap:5px; flex:0 0 auto}
+  .tg-lamp{width:9px; height:9px; border-radius:50%;
+    background:rgba(154,184,188,.22); border:1px solid rgba(255,255,255,.16)}
+  .tg-lamp.is-partial{background:#6ee7ff; border-color:#c9f7ff; box-shadow:0 0 6px rgba(110,231,255,.55)}
+  .tg-lamp.is-lit{background:#ffd54f; border-color:#fff6c2; box-shadow:0 0 8px rgba(255,213,79,.78)}
+
+  /* сцена витрины (арт-специфика: ландшафтный стенд) */
+  .scene{position:relative; width:100%; border-radius:14px; overflow:hidden;
+    background:#1a0d11; border:1px solid rgba(140,219,193,.34); margin-bottom:8px}
   .scene img{display:block; width:100%; height:auto}
   .scene .hot{position:absolute; transform:translate(-50%,-50%); border-radius:10px;
     background:transparent; border:0; cursor:pointer}
@@ -117,78 +166,92 @@
   .scene .hot.is-owned{box-shadow:0 0 0 1px rgba(255,214,150,.55) inset;
     background:radial-gradient(ellipse at center, rgba(255,196,120,.18), transparent 70%)}
 
-  .inspect{margin:10px 10px 0; padding:12px 14px; border-radius:12px;
-    background:rgba(255,255,255,.045); border:1px solid rgba(216,179,114,.22);
-    display:flex; gap:12px; align-items:center; min-height:64px}
-  .inspect img{width:46px; height:46px; object-fit:contain; flex:0 0 auto}
-  .inspect .t{font-size:14px; font-weight:700}
-  .inspect .s{font-size:12px; color:rgba(255,217,184,.72); margin-top:2px}
+  /* карточка инспекции подарка */
+  .tree-inspect-card{
+    display:flex; align-items:center; gap:10px; width:100%;
+    padding:8px 10px; border-radius:11px; margin-bottom:8px;
+    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1);
+  }
+  .tree-inspect-card strong{font-size:13.5px}
+  .tree-inspect-card small{display:block; font-size:11px; opacity:.8}
+  .tree-inspect-glyph{
+    width:64px; height:64px; border-radius:14px; flex:0 0 auto; padding:4px;
+    display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(circle at 50% 48%, rgba(255,232,165,.32), rgba(14,38,40,.86));
+    border:1px solid rgba(255,218,128,.36);
+  }
+  .tree-inspect-glyph[data-region="fire"]{background:radial-gradient(circle at 50% 48%, rgba(255,118,36,.44), rgba(32,14,10,.88)); border-color:rgba(255,140,66,.62); box-shadow:0 0 12px rgba(255,96,26,.32)}
+  .tree-inspect-glyph[data-region="air"]{background:radial-gradient(circle at 50% 48%, rgba(162,174,255,.44), rgba(18,22,42,.88)); border-color:rgba(176,188,255,.62); box-shadow:0 0 12px rgba(132,124,255,.32)}
+  .tree-inspect-glyph[data-region="earth"]{background:radial-gradient(circle at 50% 48%, rgba(56,232,128,.42), rgba(10,32,22,.88)); border-color:rgba(82,235,140,.60); box-shadow:0 0 12px rgba(34,214,106,.30)}
+  .tree-inspect-glyph[data-region="water"]{background:radial-gradient(circle at 50% 48%, rgba(34,214,240,.44), rgba(8,28,40,.88)); border-color:rgba(68,220,248,.62); box-shadow:0 0 12px rgba(18,188,232,.32)}
+  .tree-inspect-art{width:100%; height:100%; object-fit:contain; display:block}
 
-  .regs{display:flex; gap:8px; padding:12px 14px 16px; flex-wrap:wrap; align-items:center}
-  .reg{display:flex; align-items:center; gap:6px; font-size:11.5px; color:rgba(255,224,196,.78)}
-  .reg i{width:10px; height:10px; border-radius:50%; display:block}
-  .reg.fire i{background:#ff7043; box-shadow:0 0 8px rgba(255,112,67,.8)}
-  .reg.air i{background:#8fd3ff; box-shadow:0 0 8px rgba(143,211,255,.8)}
-  .reg.earth i{background:#c9a227; box-shadow:0 0 8px rgba(201,162,39,.8)}
-  .reg.water i{background:#5fd0c4; box-shadow:0 0 8px rgba(95,208,196,.8)}
-  .regs .count{margin-left:auto; font-size:12px; color:rgba(255,217,184,.7)}
+  /* бокс переключателей — как в ёлке, внутри модалки */
+  .tree-switches-box{
+    display:flex; flex-direction:column; width:100%;
+    padding:2px 12px; margin-bottom:8px; border-radius:12px;
+    background:rgba(0,0,0,.24); border:1px solid rgba(255,255,255,.08);
+  }
+  .settings-row{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    min-height:48px; padding:4px 0; border-bottom:1px solid rgba(182,193,163,.12);
+    font-size:14px; line-height:1.25; cursor:pointer;
+  }
+  .settings-row span{min-width:0; overflow-wrap:anywhere}
+  .settings-row small{display:block; margin-top:3px; color:#b2c5b0; font-size:10px}
+  .settings-row input{
+    appearance:none; -webkit-appearance:none; position:relative; flex:none;
+    width:42px; height:24px; margin:0; border:1px solid rgba(145,170,143,.5);
+    border-radius:999px; background:#071f20; cursor:pointer;
+  }
+  .settings-row input::before{content:''; position:absolute; left:3px; top:3px;
+    width:16px; height:16px; border-radius:50%; background:#9cb09f}
+  .settings-row input:checked{background:#c5ba86; border-color:#e0d19e}
+  .settings-row input:checked::before{transform:translateX(18px); background:#1b3730}
+  .tree-switch-row{min-height:44px; padding:6px 0; font-size:13px; color:#e6f3ec}
+  .tree-switch-row:last-child{border-bottom:0}
+  .tree-switch-row small{margin-top:2px; font-size:10.5px; color:#9ec0b6}
 
-  [hidden]{display:none !important}
-  .hidden{display:none !important}
+  /* бокс регионов: пилюли с артом подарков, как у ёлки */
+  .tree-regions-box{
+    display:flex; flex-direction:column; gap:6px; width:100%;
+    padding:8px 10px; border-radius:11px; margin-bottom:8px;
+    background:rgba(0,0,0,.24);
+  }
+  .tree-regions-title{font-size:11.5px; font-weight:700; color:#cde8de}
+  .tree-reg-row{display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px}
+  .tree-reg-dots{display:flex; gap:5px}
+  .tree-reg-dot{
+    width:30px; height:30px; padding:2px; border-radius:50%;
+    border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.05);
+    color:rgba(255,255,255,.35); display:inline-flex; align-items:center; justify-content:center;
+    font-size:11px;
+  }
+  .tree-reg-dot.is-owned{background:radial-gradient(circle at 50% 45%, rgba(255,232,160,.18), rgba(10,28,28,.85)); cursor:pointer}
+  .tree-reg-dot.is-owned[data-region="fire"]{background:radial-gradient(circle at 50% 45%, rgba(255,118,36,.36), rgba(28,12,8,.88)); border-color:rgba(255,140,66,.68)}
+  .tree-reg-dot.is-owned[data-region="air"]{background:radial-gradient(circle at 50% 45%, rgba(162,174,255,.36), rgba(16,20,38,.88)); border-color:rgba(176,188,255,.68)}
+  .tree-reg-dot.is-owned[data-region="earth"]{background:radial-gradient(circle at 50% 45%, rgba(56,232,128,.34), rgba(10,30,20,.88)); border-color:rgba(82,235,140,.66)}
+  .tree-reg-dot.is-owned[data-region="water"]{background:radial-gradient(circle at 50% 45%, rgba(34,214,240,.36), rgba(8,26,36,.88)); border-color:rgba(68,220,248,.68)}
+  .tree-reg-art{width:100%; height:100%; object-fit:contain; display:block}
 
-  /* полоса освещения — аналог статуса гирлянд ёлки */
-  .light-strip{display:flex; align-items:center; gap:7px; flex-wrap:wrap;
-    margin:0 16px 12px; padding:8px 11px; border-radius:12px;
-    background:rgba(255,255,255,.045); border:1px solid rgba(216,179,114,.25)}
-  .light-strip .ls-t{font-size:12px; font-weight:700; color:rgba(255,224,196,.9)}
-  .ls-zone{display:inline-flex; align-items:center; gap:5px; padding:3px 8px; border-radius:999px;
-    font-size:11px; font-weight:600; color:rgba(255,224,196,.6);
-    background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.09)}
-  .ls-zone .need{opacity:.7; font-weight:600}
-  .ls-zone.lit{color:#2a1c08; background:linear-gradient(180deg,#e8cf95,#c8a068);
-    border-color:rgba(255,246,220,.6); box-shadow:0 0 10px rgba(255,214,150,.35)}
-  .ls-zone.lit .need{opacity:.55}
-  .ls-count{margin-left:auto; font-size:12px; font-weight:700; color:var(--brass)}
+  .tree-intro-note{margin:0; font-size:11.5px; line-height:1.38; color:#a9c7be}
 
-  /* вкладка «Находки»: 20 подарков, сгруппированы по стихиям */
-  .finds{margin:0 10px 12px; border-radius:14px; overflow:auto; max-height:52dvh;
-    background:rgba(255,255,255,.04); border:1px solid rgba(216,179,114,.22)}
-  .finds .fg + .fg{border-top:1px solid rgba(216,179,114,.14)}
+  /* вкладка «Находки»: полный список в стиле панелей модалки */
+  .finds{
+    width:min(100%,380px); border-radius:14px; overflow:auto; max-height:56dvh;
+    background:rgba(0,0,0,.24); border:1px solid rgba(255,255,255,.08);
+  }
+  .finds .fg + .fg{border-top:1px solid rgba(255,255,255,.08)}
   .fg-head{display:flex; align-items:center; gap:8px; padding:9px 14px 5px;
-    font-size:12px; font-weight:700; letter-spacing:.3px; color:rgba(255,224,196,.88)}
+    font-size:12px; font-weight:700; color:#cde8de}
   .fg-head i{width:9px; height:9px; border-radius:50%; flex:0 0 auto}
-  .fg-head .n{margin-left:auto; font-size:11.5px; font-weight:600; color:rgba(255,217,184,.6)}
+  .fg-head .n{margin-left:auto; font-size:11.5px; font-weight:600; color:rgba(255,231,173,.65)}
   .frow{display:flex; align-items:center; gap:10px; padding:6px 14px 8px}
   .frow img{width:32px; height:32px; object-fit:contain; flex:0 0 auto}
-  .frow .nm{font-size:13px; font-weight:600}
+  .frow .nm{font-size:13px; font-weight:600; color:#f5ecd9}
   .frow .st{margin-left:auto; font-size:10.5px; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap}
   .frow .st.yes{color:#8fe6b0; background:rgba(120,220,160,.14); border:1px solid rgba(140,230,175,.32)}
   .frow .st.no{color:rgba(255,224,196,.5); background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1)}
-
-
-  .stage-bar{
-    position:absolute; left:0; right:0; bottom:0; z-index:6;
-    display:flex; align-items:center; justify-content:flex-start;
-    padding:10px 16px calc(12px + env(safe-area-inset-bottom));
-    background:linear-gradient(to top, rgba(4,9,11,.96) 30%, rgba(4,9,11,.55) 70%, transparent);
-  }
-  .decor-toggle{
-    display:flex; align-items:center; gap:10px; padding:10px 18px; border-radius:999px;
-    background:linear-gradient(180deg,#f0d5a2,#d8b372); border:1px solid #8a6b3f;
-    color:#3a2c12; font:600 14px system-ui,sans-serif; cursor:pointer;
-    box-shadow:0 8px 20px rgba(0,0,0,.5);
-  }
-  .decor-toggle .knob{
-    width:34px; height:20px; border-radius:999px; background:#6d5129;
-    position:relative; transition:background .2s; flex:0 0 auto;
-  }
-  .decor-toggle .knob::after{
-    content:''; position:absolute; top:2px; left:16px; width:16px; height:16px;
-    border-radius:50%; background:#fff4dc; transition:left .2s;
-  }
-  .decor-toggle[aria-pressed="false"]{background:linear-gradient(180deg,#6a5a44,#4d4133); color:#d9cdb8}
-  .decor-toggle[aria-pressed="false"] .knob{background:#3a3128}
-  .decor-toggle[aria-pressed="false"] .knob::after{left:2px}
 </style>
 </head>
 <body>
@@ -196,21 +259,24 @@
 <div class="garage">
   <div class="vignette"></div>
 
+  <!-- баннер: структура .garage-seasonal-banner как в игре -->
   <div class="hud">
-    <button class="banner" id="openEvent" style="width:100%;text-align:left;color:inherit;font:inherit">
-      <span class="dot"></span>
-      <span>
-        <h1>Февральское событие</h1>
-        <p>Подарки: <span class="found-count">20</span> / 20 · 💡 <span class="light-count">0</span>/4 зоны · витрина в ангаре</p>
-      </span>
-    </button>
+    <div class="garage-seasonal-banner" id="garageBanner">
+      <div class="gsb-active-row">
+        <button type="button" class="gsb-btn" id="openEvent">
+          <span class="gsb-title">Февральское событие<span class="gsb-dot" aria-hidden="true"></span></span>
+          <span class="gsb-sub">Подарки: <span class="found-count">20</span>/20 · 💡 <span class="light-count">0</span>/4 зоны</span>
+        </button>
+      </div>
+    </div>
   </div>
+
   <div class="stand-glow"></div>
   <div class="stand-stage" id="standStage">
     <img src="stage_v6.webp" alt="Изогнутая витрина с подарками на чёрном бархате" draggable="false">
   </div>
 
-  <!-- модули украшений + софиты + проекции; позиции в координатах фона (848×1264) -->
+  <!-- модули украшений + софиты + лучи; позиции в координатах фона (848×1264) -->
   <div class="decor-layer" id="decorLayer">
     <div class="decor-box" id="decorBox">
       <!-- лучи софитов (под фикстурами) -->
@@ -243,7 +309,7 @@
       <img class="di heart" data-zone="hearts" src="decor/item_heart.webp" alt=""
            style="left:82.19%;top:31.01%;width:6.37%">
 
-      <!-- банты на колоннах и у арки (зона bows) -->
+      <!-- банты на колоннах (зона bows) -->
       <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
            style="left:8.73%;top:32.83%;width:7.08%">
       <img class="di bow" data-zone="bows" src="decor/item_bow.webp" alt=""
@@ -260,58 +326,72 @@
            style="left:78.07%;top:44.78%;width:3.54%">
     </div>
   </div>
-
-  <div class="stage-bar">
-    <button class="decor-toggle" id="decorToggle" type="button" aria-pressed="true">
-      <span class="knob" aria-hidden="true"></span> Украшения
-    </button>
-  </div>
-
 </div>
 
-<dialog class="event" id="eventDialog">
-  <div class="sheet">
-    <div class="sheet-head">
-      <h2>Февральское событие</h2>
-      <button class="x" id="closeEvent" aria-label="Закрыть">×</button>
-    </div>
+<!-- модалка: структура #valentine-modal из игры (семейство seasonal-modal) -->
+<div class="seasonal-modal valentine-modal" id="eventDialog" role="dialog" aria-modal="true" aria-labelledby="valentineTitle" hidden>
+  <div class="valentine-card">
+    <header class="seasonal-header">
+      <h3 id="valentineTitle">Февральское событие</h3>
+      <button type="button" class="menu-x-close seasonal-close-btn" id="closeEvent" aria-label="Закрыть окно события">
+        <svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>
+      </button>
+    </header>
 
-    <div class="tabs" role="tablist">
-      <button class="tab" role="tab" aria-selected="true" data-tab="showcase">🎁 Витрина</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="finds">📋 Находки</button>
-    </div>
-
-    <!-- статус зон освещения: по типу статуса гирлянд ёлки -->
-    <div class="light-strip" id="lightStrip">
-      <span class="ls-t">💡 Освещение</span>
-      <span class="ls-count"><span class="light-count">0</span>/4</span>
-    </div>
-
-    <!-- полный список находок, собирается скриптом из GIFTS/OWNED -->
-    <div class="finds" id="findsPanel" hidden aria-label="Находки"></div>
-
-    <div class="scene" id="sceneWrap">
-      <img src="stage_v6.webp" alt="Витрина крупнее">
-      <!-- hotspots ставит скрипт -->
-    </div>
-
-    <div class="inspect" id="inspect">
-      <img src="samples/val_water_shell_box.webp" alt="">
-      <div>
-        <div class="t">Шкатулка-ракушка</div>
-        <div class="s">Водная стихия · подарок события</div>
+    <div class="valentine-body">
+      <div class="valentine-tabs" role="tablist" aria-label="Февральское событие">
+        <button type="button" role="tab" id="tabShowcase" aria-controls="giftsPanel" aria-selected="true" data-tab="showcase">🎁 Витрина</button>
+        <button type="button" role="tab" id="tabFinds" aria-controls="findsPanel" aria-selected="false" data-tab="finds">📋 Находки</button>
       </div>
-    </div>
 
-    <div class="regs">
-      <span class="reg fire"><i></i>Огонь</span>
-      <span class="reg air"><i></i>Воздух</span>
-      <span class="reg earth"><i></i>Земля</span>
-      <span class="reg water"><i></i>Вода</span>
-      <span class="count">20 подарков</span>
+      <div class="valentine-gifts-panel" id="giftsPanel" role="tabpanel" aria-labelledby="tabShowcase" data-panel="showcase">
+        <!-- прогресс: как tree-progress-head у ёлки -->
+        <div class="tree-progress-head">
+          <strong>Подарки: <span class="found-count">20</span> / 20</strong>
+          <span class="tree-star-state is-lit">💡 Освещение: <span class="light-count">0</span>/4 зон</span>
+        </div>
+
+        <!-- полоса статуса: структура tree-garland-strip с лампами -->
+        <div class="tree-garland-strip" id="lightStrip">
+          <span class="tgs-label" id="lightLabel">Освещение: 0/4 зон</span>
+          <span class="tgs-lamps" id="lightLamps"></span>
+        </div>
+
+        <div class="scene" id="sceneWrap">
+          <img src="stage_v6.webp" alt="Витрина крупнее">
+          <!-- hotspots ставит скрипт -->
+        </div>
+
+        <!-- карточка инспекции: структура tree-inspect-card -->
+        <div class="tree-inspect-card" id="inspect">
+          <span class="tree-inspect-glyph" data-region="water"><img class="tree-inspect-art" src="samples/val_water_shell_box.webp" alt=""></span>
+          <div>
+            <strong>Шкатулка-ракушка</strong>
+            <small>Водная стихия · подарок события</small>
+          </div>
+        </div>
+
+        <!-- переключатель украшений: бокс как у ёлки, внутри модалки -->
+        <div class="tree-switches-box">
+          <label class="settings-row tree-switch-row">
+            <span>Украшения в ангаре<small>Сердца на цепях, банты, свечи и софиты</small></span>
+            <input type="checkbox" id="decorToggle" role="switch" checked>
+          </label>
+        </div>
+
+        <!-- регионы: бокс с пилюлями-артом, как tree-regions-box -->
+        <div class="tree-regions-box">
+          <div class="tree-regions-title">Стихии подарков</div>
+          <div id="regionsGrid"></div>
+        </div>
+
+        <p class="tree-intro-note">Найдите 20 подарков в рейдах: витрина и украшения зажигаются по мере находок. Когда собраны все — пилоты пришлют валентинки.</p>
+      </div>
+
+      <div class="finds" id="findsPanel" role="tabpanel" aria-labelledby="tabFinds" data-panel="finds" hidden aria-label="Находки"></div>
     </div>
   </div>
-</dialog>
+</div>
 
 <script>
 const GIFTS = [
@@ -387,7 +467,22 @@ function paintCounts(){
   document.querySelectorAll('.light-count').forEach(el => el.textContent = litZoneCount());
 }
 
-// список находок: 4 группы по стихиям, строка = подарок + состояние
+/* полоса освещения: лампы как у гирлянд ёлки */
+function buildLightStrip(){
+  const n = OWNED.size, lit = litZoneCount();
+  const label = document.getElementById('lightLabel');
+  const strip = document.getElementById('lightStrip');
+  const lamps = document.getElementById('lightLamps');
+  if (!label || !strip || !lamps) return;
+  label.textContent = `Освещение: ${lit}/${LIGHT_ZONES.length} зон`;
+  strip.classList.toggle('is-all-lit', lit === LIGHT_ZONES.length);
+  lamps.innerHTML = LIGHT_ZONES.map(z => {
+    const cls = n >= z.need ? 'is-lit' : (n > 0 ? 'is-partial' : '');
+    return `<span class="tg-lamp ${cls}" title="${z.label} (${Math.min(n, z.need)}/${z.need})" aria-hidden="true"></span>`;
+  }).join('');
+}
+
+/* список находок: 4 группы по стихиям, строка = арт + имя + состояние */
 function buildFinds(){
   const panel = document.getElementById('findsPanel');
   if (!panel) return;
@@ -407,15 +502,25 @@ function buildFinds(){
   }).join('');
 }
 
-// полоса освещения: зоны с порогами, зажигаются вместе со сценой
-function buildLightStrip(){
-  const strip = document.getElementById('lightStrip');
-  if (!strip) return;
-  const n = OWNED.size;
-  const zones = LIGHT_ZONES.map(z =>
-    `<span class="ls-zone${n >= z.need ? ' lit' : ''}">${z.icon} ${z.label} <b class="need">${z.need}</b></span>`
-  ).join('');
-  strip.querySelector('.ls-count').insertAdjacentHTML('beforebegin', zones);
+/* регионы: пилюли с артом подарков (как tree-reg-dot у ёлки) */
+function buildRegions(){
+  const host = document.getElementById('regionsGrid');
+  if (!host) return;
+  host.innerHTML = ['fire','air','earth','water'].map(r => {
+    const items = GIFTS.filter(g => g.region === r);
+    const got = items.filter(g => OWNED.has(g.id)).length;
+    const dots = items.map(g => {
+      const yes = OWNED.has(g.id);
+      if (yes) return `<button type="button" class="tree-reg-dot is-owned" data-region="${g.region}"`
+        + ` data-gift="${g.id}" title="${g.name}"><img class="tree-reg-art" src="samples/${g.id}.webp" alt=""></button>`;
+      return `<span class="tree-reg-dot" title="${g.name}">·</span>`;
+    }).join('');
+    return `<div class="tree-reg-row"><span>${REGION_RU[r]} <b>${got}/${items.length}</b></span>`
+         + `<div class="tree-reg-dots">${dots}</div></div>`;
+  }).join('');
+  host.querySelectorAll('[data-gift]').forEach(btn => {
+    btn.addEventListener('click', () => inspect(GIFTS.find(g => g.id === btn.dataset.gift)));
+  });
 }
 
 function buildHotspots(){
@@ -435,33 +540,42 @@ function buildHotspots(){
 }
 
 function inspect(g){
-  const box = document.getElementById('inspect');
-  box.querySelector('img').src = `samples/${g.id}.webp`;
-  box.querySelector('.t').textContent = g.name;
+  const card = document.getElementById('inspect');
+  const glyph = card.querySelector('.tree-inspect-glyph');
+  glyph.dataset.region = g.region;
+  glyph.querySelector('img').src = `samples/${g.id}.webp`;
+  card.querySelector('strong').textContent = g.name;
   const state = OWNED.has(g.id) ? 'найден' : 'ещё не найден';
-  box.querySelector('.s').textContent = `${REGION_RU[g.region]} стихия · ${state}`;
-  box.querySelector('.s').style.color = OWNED.has(g.id)
-    ? 'rgba(255,217,184,.72)' : REGION_COLOR[g.region];
+  const small = card.querySelector('small');
+  small.textContent = `${REGION_RU[g.region]} стихия · ${state}`;
+  small.style.color = OWNED.has(g.id) ? '' : REGION_COLOR[g.region];
 }
 
-
-/* ---------- окно ---------- */
-const dlg = document.getElementById('eventDialog');
-document.getElementById('openEvent').addEventListener('click', () => dlg.showModal());
-document.getElementById('closeEvent').addEventListener('click', () => dlg.close());
-dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
-paintCounts();
+/* ---------- модалка ---------- */
+const modal = document.getElementById('eventDialog');
+function openModal(){
+  modal.hidden = false;
+  document.getElementById('closeEvent').focus();
+}
+function closeModal(){
+  modal.hidden = true;
+  document.getElementById('openEvent').focus();
+}
+document.getElementById('openEvent').addEventListener('click', openModal);
+document.getElementById('closeEvent').addEventListener('click', closeModal);
+modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
 
 /* вкладки */
-document.querySelectorAll('.tab').forEach(tab => {
+document.querySelectorAll('.valentine-tabs [role="tab"]').forEach(tab => {
   tab.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+    document.querySelectorAll('.valentine-tabs [role="tab"]').forEach(t => {
+      t.setAttribute('aria-selected', String(t === tab));
+    });
     const name = tab.dataset.tab;
-    const showcase = name === 'showcase';
-    document.getElementById('sceneWrap').hidden = !showcase;
-    document.getElementById('inspect').hidden = !showcase;
-    document.querySelector('.regs').hidden = !showcase;
-    document.getElementById('findsPanel').hidden = showcase;
+    document.querySelectorAll('[data-panel]').forEach(p => {
+      p.hidden = p.dataset.panel !== name;
+    });
   });
 });
 
@@ -488,18 +602,20 @@ function paintLightZones(){
   });
 }
 
+const decorToggle = document.getElementById('decorToggle');
+decorToggle.addEventListener('change', () => {
+  document.body.classList.toggle('decor-off', !decorToggle.checked);
+});
+
 syncDecorBox();
 window.addEventListener('resize', syncDecorBox);
 window.addEventListener('orientationchange', syncDecorBox);
 paintLightZones();
-buildFinds();
+paintCounts();
 buildLightStrip();
-
-const decorToggle = document.getElementById('decorToggle');
-decorToggle.addEventListener('click', () => {
-  const off = document.body.classList.toggle('decor-off');
-  decorToggle.setAttribute('aria-pressed', String(!off));
-});
+buildFinds();
+buildRegions();
+buildHotspots();
 </script>
 </body>
 </html>
