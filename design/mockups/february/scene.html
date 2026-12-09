@@ -103,9 +103,34 @@
     transition:transform .14s ease, border-color .14s ease, background .14s ease;
   }
   .seasonal-close-btn:active{transform:scale(.92)}
+  .seasonal-tabs{display:flex; gap:6px; padding:8px 12px; background:rgba(0,0,0,.22)}
+  .seasonal-tab{
+    flex:1 1 0; min-width:0; padding:7px 6px; border-radius:10px;
+    border:1px solid rgba(255,255,255,.12); background:rgba(20,36,44,.72);
+    color:#cfe4dc; font:600 11.5px system-ui,sans-serif; cursor:pointer;
+  }
+  .seasonal-tab.is-active{
+    border-color:rgba(255,215,112,.7);
+    background:linear-gradient(135deg,rgba(64,52,22,.92),rgba(28,46,38,.94)); color:#fff2c2;
+  }
+  .seasonal-tab:focus-visible,.valentine-pilot:focus-visible{outline:2px solid #ffe3ad; outline-offset:2px}
   .seasonal-body{padding:12px; overflow-y:auto; display:flex; flex-direction:column; gap:10px}
   .valentine-body{align-items:center; padding:10px 12px 14px}
   .valentine-gifts-panel{width:min(100%,380px); display:flex; flex-direction:column; align-items:center}
+  /* Пилоты, счётчик и письма — существующий renderValentineCards из игры. */
+  .valentine-cards{width:min(100%,380px); margin-top:14px; padding:12px; border:1px solid #d5a77d66; border-radius:12px; background:#132524}
+  .valentine-cards h4{margin:0; color:#ffe6c1; font:700 15px/1.3 system-ui,sans-serif}
+  .valentine-cards-count,.valentine-cards-hint{margin:5px 0; color:#c7d7ce; font:400 12px/1.4 system-ui,sans-serif}
+  .valentine-pilot-grid{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin:10px 0}
+  .valentine-pilot{min-height:94px; padding:6px 4px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+    border:1px solid #9d82635c; border-radius:9px; background:#1b3530; color:#f8e9d2; font:600 11px/1.2 system-ui,sans-serif; cursor:pointer}
+  .valentine-pilot[aria-pressed="true"]{border-color:#f1c790; background:#365044}
+  .valentine-pilot img{width:42px; height:42px; object-fit:cover; border-radius:50%}
+  .valentine-messages{color:#e2e8dc; font:400 12px/1.45 system-ui,sans-serif}
+  .valentine-messages>p{margin:8px 0 0}
+  .valentine-message{padding:10px; margin-top:8px; border:1px solid #c49a6a55; border-radius:9px; background:#352b25}
+  .valentine-message strong{color:#ffdbac}
+  .valentine-message p{margin:5px 0 0; white-space:pre-wrap; overflow-wrap:anywhere}
 
   /* info-блок следует за сценой, как tree-viewer-info у ёлки:
      счётчик подарков → инспекция → коллекция → интро */
@@ -234,8 +259,13 @@
       </button>
     </header>
 
+    <div class="seasonal-tabs" id="eventTabs" role="tablist" aria-label="Февральское событие">
+      <button type="button" class="seasonal-tab is-active" role="tab" id="tabShowcase" aria-controls="giftsPanel" aria-selected="true" tabindex="0" data-tab="showcase">🎁 Витрина</button>
+      <button type="button" class="seasonal-tab" role="tab" id="tabValentines" aria-controls="valentinesPanel" aria-selected="false" tabindex="-1" data-tab="valentines">💌 Валентинки</button>
+    </div>
+
     <div class="seasonal-body valentine-body">
-      <div class="valentine-gifts-panel" id="giftsPanel">
+      <div class="valentine-gifts-panel" id="giftsPanel" role="tabpanel" aria-labelledby="tabShowcase" tabindex="0" data-panel="showcase">
         <!-- сцена первой — как в просмотре ёлки: сначала stage, затем info -->
         <div class="scene" id="sceneWrap">
           <div class="scene-stand" id="sceneStand">
@@ -269,7 +299,7 @@
         <p class="tree-intro-note">Найдите 20 подарков в рейдах. Когда собраны все — пилоты пришлют валентинки. Нажми на подарок, чтобы рассмотреть его поближе.</p>
         </div>
       </div>
-
+      <section class="valentine-cards" id="valentinesPanel" role="tabpanel" aria-labelledby="tabValentines" tabindex="0" data-panel="valentines" hidden aria-label="Валентинки для пилотов"></section>
     </div>
   </div>
 </div>
@@ -333,6 +363,22 @@ const OWNED = new Set([
 const REGION_RU = {fire:'🔥 Кузня', air:'💨 Разлом', earth:'🌿 Лес', water:'💧 Храм'};
 const REGION_COLOR = {fire:'#ff7043', air:'#8fd3ff', earth:'#c9a227', water:'#5fd0c4'};
 
+// Порядок, имена пилотов и портреты перенесены из CLASSES/FESTIVE_GEAR_QUOTES игры.
+const PILOTS = [
+  {id:'adventurer', name:'Дед', art:'mercenary'},
+  {id:'barbarian', name:'Штурмовик', art:'assault'},
+  {id:'mage', name:'Тактик', art:'tactician'},
+  {id:'ranger', name:'Биохимик', art:'biochemist'},
+  {id:'rogue', name:'Снабженец', art:'quartermaster'},
+  {id:'paladin', name:'Термит', art:'thermite'},
+  {id:'priest', name:'Выживальщик', art:'survivalist'},
+  {id:'raider', name:'Бронник', art:'armorer'},
+  {id:'warrior', name:'Проломщик', art:'breacher'},
+  {id:'assassin', name:'Перехватчик', art:'interceptor'},
+];
+let VALENTINE_CARDS = [];
+let selectedCardPilot = '';
+
 function paintCounts(){
   document.querySelectorAll('.found-count').forEach(el => el.textContent = OWNED.size);
   const vs = document.getElementById('valState');
@@ -372,6 +418,66 @@ function buildRegions(){
   bindRegionPicks(host);
 }
 
+async function buildValentines(){
+  const host = document.getElementById('valentinesPanel');
+  if (!host) return;
+  try {
+    const response = await fetch('cards.json');
+    if (!response.ok) throw new Error('cards catalog unavailable');
+    const catalog = await response.json();
+    VALENTINE_CARDS = catalog.cards;
+  } catch (error) {
+    host.replaceChildren();
+    host.hidden = false;
+    const title = document.createElement('h4'); title.textContent = 'Валентинки для пилотов';
+    const hint = document.createElement('p'); hint.className = 'valentine-cards-hint';
+    hint.textContent = 'Ищи валентинки от монстров в Портале.';
+    host.append(title, hint);
+    return;
+  }
+  renderValentines();
+}
+
+function renderValentines(){
+  const host = document.getElementById('valentinesPanel');
+  if (!host || !VALENTINE_CARDS.length) return;
+  host.replaceChildren();
+  const available = VALENTINE_CARDS.filter(card => PILOTS.some(pilot => pilot.id === card.pilot));
+  const byPilot = id => available.filter(card => card.pilot === id);
+  const title = document.createElement('h4'); title.textContent = 'Валентинки для пилотов';
+  const count = document.createElement('p'); count.className = 'valentine-cards-count';
+  count.textContent = `Найдено для открытых пилотов: ${available.length} / ${available.length}`;
+  const hint = document.createElement('p'); hint.className = 'valentine-cards-hint';
+  hint.textContent = 'Ищи валентинки от монстров в Портале.';
+  const withCards = PILOTS.filter(pilot => byPilot(pilot.id).length);
+  if (!withCards.some(pilot => pilot.id === selectedCardPilot)) selectedCardPilot = withCards.at(-1)?.id || '';
+  const grid = document.createElement('div'); grid.className = 'valentine-pilot-grid';
+  for (const pilot of PILOTS) {
+    const letters = byPilot(pilot.id), button = document.createElement('button');
+    button.type = 'button'; button.className = 'valentine-pilot';
+    button.disabled = letters.length === 0;
+    button.setAttribute('aria-pressed', String(pilot.id === selectedCardPilot));
+    const image = document.createElement('img'); image.src = `pilots/${pilot.art}_portrait.webp`;
+    image.alt = ''; image.draggable = false; image.loading = 'lazy';
+    const name = document.createElement('span'); name.textContent = pilot.name;
+    button.append(image, name);
+    button.addEventListener('click', () => {
+      selectedCardPilot = pilot.id; renderValentines();
+      host.querySelector(`[aria-pressed="true"]`)?.focus();
+    });
+    grid.appendChild(button);
+  }
+  const messages = document.createElement('div'); messages.className = 'valentine-messages';
+  messages.setAttribute('aria-live', 'polite');
+  for (const card of byPilot(selectedCardPilot)) {
+    const article = document.createElement('article'); article.className = 'valentine-message';
+    const from = document.createElement('strong'); from.textContent = `✉️ От кого: ${card.author_ru}`;
+    const text = document.createElement('p'); text.textContent = card.text_ru;
+    article.append(from, text); messages.appendChild(article);
+  }
+  host.append(title, count, hint, grid, messages);
+}
+
 function buildHotspots(){
   const wrap = document.getElementById('sceneStand');
   GIFTS.forEach((g, i) => {
@@ -402,6 +508,19 @@ function inspect(g){
 
 /* ---------- модалка события ---------- */
 const modal = document.getElementById('eventDialog');
+const eventTabs = [...document.querySelectorAll('#eventTabs [role="tab"]')];
+const eventPanels = [...document.querySelectorAll('#eventDialog [data-panel]')];
+function selectEventTab(tab, focus=false){
+  eventTabs.forEach(t => {
+    const active = t === tab;
+    t.classList.toggle('is-active', active);
+    t.setAttribute('aria-selected', String(active));
+    t.tabIndex = active ? 0 : -1;
+  });
+  const selected = tab.dataset.tab;
+  eventPanels.forEach(panel => { panel.hidden = panel.dataset.panel !== selected; });
+  if (focus) tab.focus();
+}
 function openModal(){
   modal.hidden = false;
   document.getElementById('closeEvent').focus();
@@ -415,6 +534,15 @@ document.getElementById('closeEvent').addEventListener('click', closeModal);
 modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
 modal.addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
+  const tab = e.target.closest('[role="tab"]');
+  if (tab && eventTabs.includes(tab) && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
+    e.preventDefault();
+    const i = eventTabs.indexOf(tab);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? eventTabs.length - 1
+      : (i + (e.key === 'ArrowRight' ? 1 : -1) + eventTabs.length) % eventTabs.length;
+    selectEventTab(eventTabs[next], true);
+    return;
+  }
   if (e.key !== 'Tab') return;
   const controls = [...modal.querySelectorAll('button:not(:disabled):not([tabindex="-1"]), [tabindex="0"]')]
     .filter(node => node.getClientRects().length);
@@ -423,10 +551,12 @@ modal.addEventListener('keydown', e => {
   if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
   else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 });
+eventTabs.forEach(tab => tab.addEventListener('click', () => selectEventTab(tab)));
 
 paintCounts();
 buildRegions();
 buildHotspots();
+void buildValentines();
 
 
 /* музыка события: свой трек пака, как кнопка музыки в баннере игры */
