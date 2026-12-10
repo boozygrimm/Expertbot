@@ -11,6 +11,7 @@ import { RUN_HISTORY_KEY, S, el, qs } from './state_storage.js';
 import { runScore } from './board_combat.js';
 import { consumePendingFestiveComms, getFestiveGearQuote, getFestivePilotName, hasMechCardGarland, hasPendingFestiveComms, hasPilotSantaHat, isSeasonalModalOpen, pilotPortraitForFestiveGear } from './seasonal_event.js';
 import { isAdventModalOpen } from './advent_cosmetics.js';
+import { getValentineComms, hasPendingValentineComms, markValentineCommsPresented, peekPendingValentineComms } from './valentine_event.js';
 
 export const STORY_INTRO_KEY = 'raid:storyIntroSeen';
 export const STORY_REGIONS_KEY = 'raid:storyVisitedRegions';
@@ -615,6 +616,56 @@ function isGarageCommsVisible() {
 }
 
 let lastCommsShownAt = 0;
+let commsTickerResizeBound = false;
+
+function setGarageCommsText(node, value) {
+  let inner = node.querySelector('.garage-comms-text-inner');
+  if (!inner) {
+    inner = document.createElement('span');
+    inner.className = 'garage-comms-text-inner';
+    node.replaceChildren(inner);
+  }
+  inner.textContent = value;
+}
+
+function measureGarageCommsTicker(node = el('garage-comms-text')) {
+  if (!node) return;
+  node.classList.remove('is-overflowing', 'is-marquee');
+  node.style.removeProperty('--garage-comms-marquee-distance');
+  node.style.removeProperty('--garage-comms-marquee-duration');
+  const measure = () => {
+    if (!node.isConnected) return;
+    const content = node.querySelector('.garage-comms-text-inner');
+    if (!content) return;
+    const overflowPx = Math.ceil(content.scrollHeight - node.clientHeight);
+    if (overflowPx <= 1) {
+      node.removeAttribute('tabindex');
+      node.removeAttribute('aria-label');
+      return;
+    }
+    node.classList.add('is-overflowing');
+    node.tabIndex = 0;
+    node.setAttribute('aria-label', content.textContent || '');
+    const reducedMotion = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) return;
+    node.style.setProperty('--garage-comms-marquee-distance', `-${overflowPx}px`);
+    node.style.setProperty('--garage-comms-marquee-duration', `${Math.min(28, Math.max(18, 16 + overflowPx / 8))}s`);
+    node.classList.add('is-marquee');
+  };
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(measure);
+  } else {
+    measure();
+  }
+}
+
+function bindGarageCommsTickerResize() {
+  if (commsTickerResizeBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+  window.addEventListener('resize', () => measureGarageCommsTicker(), { passive: true });
+  commsTickerResizeBound = true;
+}
 
 function scheduleGarageCommsAutoCycle() {
   stopGarageCommsAutoCycle();
@@ -635,6 +686,9 @@ function scheduleGarageCommsAutoCycle() {
 function pickContextualComms() {
   const pack = L();
   const dedFace = pilotArtPath('Human', 'portrait');
+  const pendingValentine = peekPendingValentineComms();
+  const valentine = pendingValentine ? getValentineComms(pendingValentine) : null;
+  if (valentine) return valentine;
   const festive = consumePendingFestiveComms();
   if (festive && CLASS_BY_ID[festive.classId]) {
     const cls = CLASS_BY_ID[festive.classId];
@@ -662,6 +716,7 @@ function pickContextualComms() {
 }
 
 export function renderGarageComms({ forceRandom = false, refreshSame = false, animated = false } = {}) {
+  bindGarageCommsTickerResize();
   const bar = el('garage-comms-bar');
   if (!bar) return;
   const pack = L();
@@ -692,6 +747,8 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false, an
         speaker: pack.dossiers?.[cid]?.callsign || cls?.raceName || pack.dedShort,
         text: pack.pilotBanter?.[cid]?.[idx] || pack.dedBanter[0],
       };
+    } else if (key.startsWith('valentine:card:')) {
+      currentComms = getValentineComms(key.slice('valentine:card:'.length)) || currentComms;
     } else if (key.startsWith('festive:')) {
       const [, cid, kind] = key.split(':');
       const cls = CLASS_BY_ID[cid];
@@ -702,10 +759,10 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false, an
         text: getFestiveGearQuote(cid, kind === 'garland' ? 'garland' : 'hat'),
       };
     }
-  } else if (forceRandom) {
+  } else if (forceRandom && !hasPendingValentineComms()) {
     currentComms = pickRandomBanter();
     lastCommsShownAt = Date.now();
-  } else if (!lastEvent && !hasPendingFestiveComms() && currentComms && (Date.now() - lastCommsShownAt) < 25000) {
+  } else if (!lastEvent && !hasPendingFestiveComms() && !hasPendingValentineComms() && currentComms && (Date.now() - lastCommsShownAt) < 25000) {
     // Keep the current line steady across quick Garage redraws unless a new
     // story event or an acquired festive item needs its pilot reaction.
   } else {
@@ -717,21 +774,37 @@ export function renderGarageComms({ forceRandom = false, refreshSame = false, an
   const speaker = el('garage-comms-speaker');
   const text = el('garage-comms-text');
   const commsCid = currentComms.classId || 'adventurer';
-  if (avatar && currentComms.avatar) avatar.src = pilotPortraitForFestiveGear(commsCid);
+  const hasCommsAvatar = !!currentComms.avatar;
+  if (avatar) {
+    avatar.hidden = !hasCommsAvatar;
+    if (hasCommsAvatar) avatar.src = pilotPortraitForFestiveGear(commsCid);
+  }
   if (avatarWrap) {
+    avatarWrap.style.display = hasCommsAvatar ? '' : 'none';
     avatarWrap.dataset.pilotClass = commsCid;
-    avatarWrap.dataset.santaHat = hasPilotSantaHat(commsCid) ? '1' : '0';
+    avatarWrap.dataset.santaHat = hasCommsAvatar && hasPilotSantaHat(commsCid) ? '1' : '0';
   }
   if (speaker) speaker.textContent = currentComms.speaker;
   if (text) {
+    const displayed = currentComms;
+    const markValentineIfVisible = () => {
+      if (displayed?.cardId && isGarageCommsVisible() && currentComms?.key === displayed.key) {
+        markValentineCommsPresented(displayed.cardId);
+      }
+    };
     if (animated && typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
       text.classList.add('is-swapping');
       window.setTimeout(() => {
-        text.textContent = currentComms.text;
+        if (currentComms?.key !== displayed.key) { text.classList.remove('is-swapping'); return; }
+        setGarageCommsText(text, displayed.text);
         text.classList.remove('is-swapping');
+        measureGarageCommsTicker(text);
+        markValentineIfVisible();
       }, 150);
     } else {
-      text.textContent = currentComms.text;
+      setGarageCommsText(text, displayed.text);
+      measureGarageCommsTicker(text);
+      markValentineIfVisible();
     }
   }
   updateJournalBadge();
@@ -1273,7 +1346,15 @@ export function initStoryLore() {
   el('garage-journal-btn')?.addEventListener('click', () => { openStoryJournal('chronicle'); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') stopGarageCommsAutoCycle();
-    else scheduleGarageCommsAutoCycle();
+    else {
+      if (isGarageCommsVisible() && hasPendingValentineComms()) renderGarageComms();
+      scheduleGarageCommsAutoCycle();
+    }
+  });
+  document.addEventListener('raid:profile-switched', () => {
+    currentComms = null;
+    lastCommsShownAt = 0;
+    if (isGarageCommsVisible()) renderGarageComms();
   });
 
   el('story-intro-next')?.addEventListener('click', () => {
