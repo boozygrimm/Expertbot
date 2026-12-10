@@ -162,9 +162,9 @@
   .letter-heart-frame{position:relative;isolation:isolate;width:100%;min-height:430px;margin:12px auto 10px;padding:78px 16% 94px;display:flex;align-items:center;justify-content:center}
   .letter-heart-outline{position:absolute;inset:0;width:100%;height:100%;z-index:-1;filter:drop-shadow(0 8px 20px #0008)}
   .letter-heart-outline path{fill:url(#heartPaper);stroke:#e7bb77;stroke-width:1.6}
-  .letter-heart-content{position:relative;width:100%;color:#f5ead7}
-  .letter-author{display:block;padding:0 0 8px;border-bottom:1px solid #e1c08a77;color:#ffdcaa;font:700 15px/1.35 system-ui,sans-serif}
-  .letter-copy{margin:12px 0 0;color:#f2eadc;font:500 14px/1.55 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
+  .letter-heart-content{position:relative;width:min(100%,290px);margin:auto;color:#f5ead7;text-align:center}
+  .letter-author{display:block;padding:0 0 8px;border-bottom:1px solid #e1c08a77;color:#ffdcaa;font:700 15px/1.35 system-ui,sans-serif;text-align:center;overflow-wrap:anywhere}
+  .letter-copy{margin:12px 0 0;color:#f2eadc;font:500 14px/1.55 system-ui,sans-serif;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
   .garage-reaction-frame{margin:0 0 12px;padding:12px 14px;border:1px solid #8bd8b377;border-left:4px solid #8bd8b3;border-radius:12px;background:linear-gradient(135deg,#14352f,#102421);box-shadow:0 5px 14px #0005}
   .garage-reaction-frame strong{display:block;margin-bottom:5px;color:#9ce7bd;font:800 10px/1.4 system-ui,sans-serif;letter-spacing:.13em}
   .garage-reaction-frame p{margin:0;color:#f0eadc;font:500 13px/1.5 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -321,12 +321,6 @@
   .repair-dialogue>strong{display:block;margin-top:7px;color:#ffe6c1;font:700 12px system-ui,sans-serif}
   .repair-dialogue p{margin:4px 0;color:#f0e8d9;font:500 13px/1.45 system-ui,sans-serif}
   .repair-dialogue small{color:#a9beb3;font:400 11px/1.4 system-ui,sans-serif}
-  .story-roadmap{padding:13px;border:1px solid #d5a77d55;border-radius:12px;background:#142321}
-  .story-roadmap h4{margin:0 0 4px;color:#ffe6c1;font:700 15px system-ui,sans-serif}
-  .story-roadmap>p{margin:0 0 10px;color:#b9c9c2;font:400 11px/1.45 system-ui,sans-serif}
-  .roadmap-step{position:relative;margin:0 0 9px;padding:8px 9px 8px 30px;border-radius:8px;background:#1d2c2a;color:#c7d7ce;font:400 11px/1.4 system-ui,sans-serif}
-  .roadmap-step:before{content:attr(data-step);position:absolute;left:8px;top:8px;color:#e3bd83;font-weight:700}
-  .roadmap-step strong{color:#ffe6c1}
   .preview-end-control{padding:12px;border:1px solid #d5a77d55;border-radius:12px;background:#142321;color:#d5e2db;font:400 11px/1.4 system-ui,sans-serif}
   .preview-end-control label{display:block;margin-bottom:5px;color:#ffe6c1;font-weight:700}
   .preview-end-control select,.preview-end-control button{min-height:36px;padding:7px 10px;border:1px solid #d5a77d77;border-radius:8px;background:#1c302d;color:#f5ead7;font:600 11px system-ui,sans-serif}
@@ -466,15 +460,6 @@
         </div>
       </div>
       <section class="stages-panel" id="valentinesPanel" role="tabpanel" aria-labelledby="tabValentines" tabindex="0" data-panel="valentines" hidden aria-label="Этапы события">
-        <section class="story-roadmap">
-          <h4>Этапы события</h4>
-          <div class="roadmap-step" data-step="0"><strong>Предзагрузка · 1–6 февраля 2027 UTC.</strong> Без анонса и видимого интерфейса.</div>
-          <div class="roadmap-step" data-step="1"><strong>Первая находка · с 7 февраля.</strong> В обычном рейде, в том числе при Дневном Контракте Адвента, первый особый враг/босс гарантированно оставляет шкатулку. Подбор касанием — без хода врага.</div>
-          <div class="roadmap-step" data-step="2"><strong>Шкатулка и доклад.</strong> Баннер «Спросить Деда» → первый разговор о шкатулке → при следующем входе в Гараж отдельный доклад о разбитом почтовом грузовике → «Посмотреть витрину».</div>
-          <div class="roadmap-step" data-step="3"><strong>Подарки · 20 всего, включая шкатулку.</strong> Кадры грузовика и реплики ремонта — только на порогах 4, 7, 10, 13, 16 и 19. На 1/20 окно сюрприза содержит первую реплику порога; отдельной строки ремонта на 1/20 и новой реплики/кадра на 20/20 нет.</div>
-          <div class="roadmap-step" data-step="4"><strong>Письма · 29 всего.</strong> До 20/20 — только закрытые конверты, без авторов и текста. После 20/20 письма сгруппированы по пилотам; подбор и реакция — одно сообщение Garage radio с пометкой «АНГАР · РЕАКЦИЯ». После 29/29 открываются печеньки судьбы в существующем игровом процессе; Адвент не меняется.</div>
-          <div class="roadmap-step" data-step="5"><strong>Завершение и следы.</strong> С 21 февраля — кнопка завершения во вкладке «Этапы», без всплывающего напоминания. Cutoff: 2 марта 2027, 00:00 UTC; бой не прерывается, дропы и подбор закрываются, финал — при следующем входе в Гараж. Ручной и автоматический финал одинаковы: безымянный водитель увозит грузовик с подарками; Дед предполагает, что через год монстры снова его разобьют. Витрина скрывается, музыка выключается. Один открытый след можно окончательно выбрать через «Облик» сейчас или позже, без срока; не надевается автоматически. Остальные открытые следы — только для просмотра в архиве. Если следов нет, выбора нет, финал есть.</div>
-        </section>
         <div id="trailRewardsHost"></div>
         <section class="preview-end-control" aria-label="Демонстрация даты завершения">
           <label for="previewEventDate">Демо-дата</label>
