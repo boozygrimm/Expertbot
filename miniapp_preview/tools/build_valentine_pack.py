@@ -19,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DESIGN = ROOT / 'design' / 'seasonal_holidays'
+FEBRUARY_MOCKUP = ROOT / 'design' / 'mockups' / 'february'
 PACK = ROOT / 'miniapp_preview' / 'content' / 'holidays' / 'valentine' / 'v1'
 MUSIC = ROOT / 'miniapp_preview' / 'assets' / 'valentinemusicbox.opus'
 REGIONS = ('fire', 'air', 'earth', 'water')
@@ -133,6 +134,7 @@ def file_specs(ids: list[str]) -> list[tuple[str, str, str]]:
         ('envelope', 'envelope.webp', 'image/webp'),
         ('scene', 'scene.svg', 'image/svg+xml'),
         ('scene_css', 'scene.css', 'text/css'),
+        *[(f'truck_stage_{i}', f'truck/truck_stage_{i}.webp', 'image/webp') for i in range(7)],
     ]
 
 
@@ -163,6 +165,16 @@ def make() -> None:
     (PACK / 'catalog.json').write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     (PACK / 'scene.svg').write_text(scene_template(ids), encoding='utf-8')
     (PACK / 'scene.css').write_text(SCENE_CSS, encoding='utf-8')
+    truck_dir = PACK / 'truck'
+    truck_dir.mkdir(exist_ok=True)
+    for stage in range(7):
+        source = FEBRUARY_MOCKUP / f'post_truck_stage_{stage}.webp'
+        with Image.open(source) as truck:
+            if truck.size != (1568, 1003) or 'A' not in truck.getbands():
+                raise ValueError(f'Unexpected truck stage art: {source.name}')
+            truck = truck.convert('RGBA')
+            truck.thumbnail((640, 410), Image.Resampling.LANCZOS)
+            truck.save(truck_dir / f'truck_stage_{stage}.webp', 'WEBP', quality=84, method=6)
     assets = []
     for asset_id, relative, mime in file_specs(ids):
         path = PACK / relative
@@ -199,6 +211,18 @@ def check() -> None:
             raise ValueError(f'Approved cabinet layer changed: {design_name}')
     if sha(ENVELOPE) != sha(PACK / 'envelope.webp'):
         raise ValueError('Approved common envelope changed')
+    from PIL import Image
+    for stage in range(7):
+        source = FEBRUARY_MOCKUP / f'post_truck_stage_{stage}.webp'
+        packed = PACK / 'truck' / f'truck_stage_{stage}.webp'
+        with Image.open(source) as image:
+            if image.size != (1568, 1003) or 'A' not in image.getbands():
+                raise ValueError(f'Unexpected approved truck stage: {source.name}')
+        with Image.open(packed) as image:
+            if image.size != (640, 409) or 'A' not in image.getbands():
+                raise ValueError(f'Invalid optimized truck stage: {packed.name}')
+    if sum(item['size'] for item in assets) > 5 * 1024 * 1024:
+        raise ValueError('Valentine pack exceeds the 5 MiB client cap')
     if json.loads((PACK / 'cards.json').read_text(encoding='utf-8')) != cards:
         raise ValueError('Bilingual monster messages do not match the source catalog')
     if sha(MUSIC) != sha(PACK / 'valentinemusicbox.opus'):

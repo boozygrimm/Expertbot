@@ -4,7 +4,7 @@
 import { februaryDates, valentineCardIds, valentineGiftIds } from '../holiday_foundation/valentine.mjs';
 
 // Pinned to the immutable v1 manifest. A changed pack requires a new version.
-export const VALENTINE_PACK_MANIFEST_SHA = '2eb21f7c1416f7e73c84d92c1d02f23e36a7e885ab408da0e224b1ab0292ebf4';
+export const VALENTINE_PACK_MANIFEST_SHA = '5ecc7c77dcb7247b5e8687663d96f855182e57f6847ba77d0ba13d35c5ada204';
 export const VALENTINE_PACK_ROOT = 'https://boozygrimm.github.io/Expertbot/miniapp_preview/content/holidays/valentine/v1/';
 // The next agreed event, not an assumption that it repeats every year.
 export const VALENTINE_CYCLE_YEAR = 2027;
@@ -20,6 +20,7 @@ const FIXED_MIMES = {
   background: 'image/webp', cabinet: 'image/webp', velvet: 'image/webp', cushion: 'image/webp',
   music: 'audio/ogg', catalog: 'application/json', card_catalog: 'application/json', envelope: 'image/webp',
   scene: 'image/svg+xml', scene_css: 'text/css',
+  ...Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`truck_stage_${i}`, 'image/webp'])),
 };
 
 // The unfinished event can be viewed only on a separate local/sandbox preview
@@ -137,7 +138,7 @@ async function parseManifest(bytes, subtle) {
       || await sha256(bytes, subtle) !== VALENTINE_PACK_MANIFEST_SHA) throw new Error('Manifest mismatch');
   const manifest = JSON.parse(new TextDecoder().decode(bytes));
   if (manifest?.schema !== 1 || manifest.event !== 'valentine' || manifest.pack !== 'v1'
-      || !Array.isArray(manifest.assets) || manifest.assets.length !== 30) throw new Error('Invalid manifest');
+      || !Array.isArray(manifest.assets) || manifest.assets.length !== 37) throw new Error('Invalid manifest');
   const ids = new Set(); const paths = new Set(); let total = 0;
   for (const asset of manifest.assets) {
     const gift = typeof asset?.id === 'string' && /^val_(fire|air|earth|water)_[a-z0-9_]+$/.test(asset.id);

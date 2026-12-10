@@ -212,6 +212,55 @@
       "mime": "text/css",
       "size": 2159,
       "sha256": "2e4cc9a6ce769adbc40c8e78885d069f392e0c091291dda62bdbe972f548868a"
+    },
+    {
+      "id": "truck_stage_0",
+      "path": "truck/truck_stage_0.webp",
+      "mime": "image/webp",
+      "size": 83268,
+      "sha256": "0b0651c262eca00ddb3ebf3702f39328bf9032cf80171f6d444e3d2aaa069afc"
+    },
+    {
+      "id": "truck_stage_1",
+      "path": "truck/truck_stage_1.webp",
+      "mime": "image/webp",
+      "size": 54630,
+      "sha256": "c046aa6f91cc80a1a63d81ad924baabe1b3de7e39265de87d838bd3e4df16c22"
+    },
+    {
+      "id": "truck_stage_2",
+      "path": "truck/truck_stage_2.webp",
+      "mime": "image/webp",
+      "size": 52804,
+      "sha256": "0f935d55eec5a3ea3d040ed6cbaaed0ecf6a6be3d010e5c512ce351deb4937d0"
+    },
+    {
+      "id": "truck_stage_3",
+      "path": "truck/truck_stage_3.webp",
+      "mime": "image/webp",
+      "size": 49874,
+      "sha256": "55eb77a27edb68c2663eef02dcc504cf53b91b4fc3c9b1031a6ae4f659e02539"
+    },
+    {
+      "id": "truck_stage_4",
+      "path": "truck/truck_stage_4.webp",
+      "mime": "image/webp",
+      "size": 51066,
+      "sha256": "b4ec4b48ce4c5b0884e3f8ed61b2b2f11cc653c24a1046d5e0ec42eec21ea208"
+    },
+    {
+      "id": "truck_stage_5",
+      "path": "truck/truck_stage_5.webp",
+      "mime": "image/webp",
+      "size": 63366,
+      "sha256": "6e235fe6cce2dfc67e40b5af910b8d64114331c5a767560aab7eaaaf565392e4"
+    },
+    {
+      "id": "truck_stage_6",
+      "path": "truck/truck_stage_6.webp",
+      "mime": "image/webp",
+      "size": 65208,
+      "sha256": "e63c9e24ff60ec5ef6fc1de546f4c610f31218a4b9dbc891878e878680093993"
     }
   ]
 }

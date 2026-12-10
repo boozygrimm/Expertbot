@@ -3,19 +3,64 @@
 import { profileStorage } from './profile_visuals.js';
 import { isEn } from './i18n.js';
 import { CLASS_BY_ID, isClassUnlocked, pilotArtPath } from './config_data.js';
+import { COSMETIC_TRAILS, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
 import { VALENTINE_FIRST_GIFT, activateValentineDisplay, completeValentineEvent, completeValentineIntroduction,
   februaryCalendar, februaryDates, markValentineCardCommsShown, readPendingValentineCardComms,
   readValentineCardIds, readValentineCollectedIds, readValentineProgress, readValentineTrailArchive,
   readValentineStory, recordValentineArtifact, recordValentineCard,
-  recordValentineGift, recordValentineSpecialKill, valentineCardIds, valentineGiftIds } from '../holiday_foundation/valentine.mjs';
+  recordValentineGift, recordValentineSpecialKill, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from '../holiday_foundation/valentine.mjs';
 import { VALENTINE_CYCLE_YEAR, ensureValentinePack, getValentineAssetUrl,
   getValentineCardCatalog, getValentinePackCatalog, getValentinePackStatus,
   initValentinePackLoader, isValentineDevelopmentPreview } from './valentine_pack.mjs';
 
 export const VALENTINE_RELEASE_ENABLED = false;
 const PROGRESS_KEY = 'raid:valentine:v1';
+const TRUCK_STOPS = [
+  { gifts: 1, stage: 0, ru: 'Нашли шкатулку — и тут же обнаружили этот грузовик. Я только взгляну, что с ним… Потом не говорите, что я сам вызвался.', en: 'We found the music box — and this truck right after it. I will only take a look… Do not say I volunteered.' },
+  { gifts: 4, stage: 1, ru: 'Стёкла целы, печать на месте. Кто поставил сердечко? Ладно. Выглядит лучше, чем дыра.', en: 'The glass is intact, the seal is in place. Who put a little heart there? Fine. It looks better than a hole.' },
+  { gifts: 7, stage: 2, ru: 'Окна уже светятся, панели встали ровно. Всё идёт по плану. Какому именно — решу позже.', en: 'The windows are glowing and the panels are straight. Everything is going to plan. Which plan, I will decide later.' },
+  { gifts: 10, stage: 3, ru: 'Грузовик снова похож на грузовик. Прекрасно. Теперь, пожалуйста, никто не предлагал бы его украсить.', en: 'The truck looks like a truck again. Excellent. Now, please, nobody suggest decorating it.' },
+  { gifts: 13, stage: 4, ru: 'Кто повесил гирлянду? …Ясно. Только не снимайте — теперь без неё как-то пусто.', en: 'Who put up the lights? …I see. Just do not take them down — it feels a little empty without them now.' },
+  { gifts: 16, stage: 5, ru: 'Я отвлёкся на минуту — и сердечки уже повсюду. Ремонт, говорили вы. Очень убедительно.', en: 'I looked away for one minute and hearts are everywhere. You said this was a repair. Very convincing.' },
+  { gifts: 19, stage: 6, ru: 'Ну вот: починили, украсили — теперь грузовик готов к почтовому рейсу. И нет, бантик ему больше не нужен.', en: 'There. Repaired and decorated — the truck is ready for its mail run. And no, it does not need another bow.' },
+];
+export const VALENTINE_TRAIL_REWARDS = Object.freeze([
+  { id: 'trail_valentine_address', titleRu: 'Сердце по адресу', titleEn: 'Heart, Correct Address', descRu: 'Коралловый шлейф с жемчужным световым ядром.', descEn: 'A coral trail with a pearl-white core.', metric: 'gifts', threshold: 10 },
+  { id: 'trail_valentine_delivery', titleRu: 'Доставлено с чувством', titleEn: 'Delivered with Feeling', descRu: 'Двойной розово-лиловый след с искрами на поворотах.', descEn: 'A double rose-and-lilac trail with sparks at each turn.', metric: 'gifts', threshold: 20 },
+  { id: 'trail_valentine_sonnet', titleRu: 'Письмо на одной ноте', titleEn: 'A Letter in One Key', descRu: 'Тройной опаловый шлейф с золотыми вспышками.', descEn: 'A triple opal trail with golden flashes.', metric: 'cards', threshold: 5 },
+]);
 let hooks = {};
 let UI_TIMER = 0;
+
+export function getValentineTruckMilestone(giftCount) {
+  const count = Math.max(0, Math.floor(Number(giftCount) || 0));
+  const stop = [...TRUCK_STOPS].reverse().find(item => count >= item.gifts);
+  return stop ? { gifts: stop.gifts, stage: stop.stage, ru: stop.ru, en: stop.en } : null;
+}
+
+export function getValentineTrailRewardProgress() {
+  const { result } = collection();
+  const cards = readValentineCardIds(profileStorage, { year: VALENTINE_CYCLE_YEAR, cardCatalog: cardCatalog() });
+  const progress = readValentineProgress(profileStorage);
+  const bucket = progress.ok ? progress.data.years[String(VALENTINE_CYCLE_YEAR)] || {} : {};
+  const claimed = new Set(Array.isArray(bucket.trailSouvenirs) ? bucket.trailSouvenirs : []);
+  return VALENTINE_TRAIL_REWARDS.map(reward => {
+    const current = reward.metric === 'gifts' ? (result.ok ? result.ids.length : 0) : (cards.ok ? cards.ids.length : 0);
+    return { ...reward, current, percent: Math.min(100, Math.round(current / reward.threshold * 100)),
+      ready: current >= reward.threshold, claimed: claimed.has(reward.id), owned: readCosmeticsState().unlocked.includes(reward.id) };
+  });
+}
+
+export function claimValentineTrailReward(id) {
+  if (!isValentineEventWindow() || getValentinePackStatus().state !== 'ready') return false;
+  const reward = getValentineTrailRewardProgress().find(item => item.id === id);
+  if (!reward || !reward.ready || !COSMETIC_TRAILS[id]) return false;
+  if (!reward.owned && !unlockCosmeticId(id, { sync: true })) return false;
+  const saved = recordValentineTrailSouvenir(profileStorage, { year: VALENTINE_CYCLE_YEAR, trailId: id });
+  if (!saved.ok) return false;
+  progressChanged();
+  return true;
+}
 
 export function registerValentineHooks(next) { hooks = { ...hooks, ...(next || {}) }; }
 function progressChanged() { hooks.onProgressChanged?.(); refreshValentineUi(); }
@@ -226,6 +271,51 @@ export function activateValentineGarageDisplay() {
   if (result.ok) progressChanged();
   return result.ok;
 }
+function appendValentineTruck(host, giftCount) {
+  const stop = getValentineTruckMilestone(giftCount);
+  if (!stop) return;
+  const section = document.createElement('section'); section.className = 'valentine-truck-progress';
+  const image = document.createElement('img');
+  image.src = getValentineAssetUrl(`truck_stage_${stop.stage}`);
+  image.alt = text(`Почтовый грузовик · этап ${stop.stage + 1} из 7`, `Mail truck · stage ${stop.stage + 1} of 7`);
+  image.decoding = 'async';
+  const caption = document.createElement('p'); caption.textContent = text(stop.ru, stop.en);
+  section.append(image, caption); host.appendChild(section);
+}
+
+function appendValentineTrailRewards(host) {
+  const section = document.createElement('section'); section.className = 'valentine-trail-rewards';
+  const heading = document.createElement('strong'); heading.textContent = text('Награды · следы пальца', 'Rewards · combat trails');
+  const intro = document.createElement('p'); intro.textContent = text(
+    'Прогресс копится за найденные подарки и подобранные валентинки.',
+    'Progress comes from collected gifts and picked-up letters.',
+  );
+  const list = document.createElement('div'); list.className = 'valentine-trail-reward-list';
+  for (const reward of getValentineTrailRewardProgress()) {
+    const card = document.createElement('article'); card.className = 'valentine-trail-reward';
+    const title = document.createElement('strong'); title.textContent = text(reward.titleRu, reward.titleEn);
+    const description = document.createElement('p'); description.textContent = text(reward.descRu, reward.descEn);
+    const current = Math.min(reward.current, reward.threshold);
+    const progressText = document.createElement('span'); progressText.textContent = text(
+      `${reward.metric === 'gifts' ? 'Подарки' : 'Валентинки'}: ${current}/${reward.threshold}`,
+      `${reward.metric === 'gifts' ? 'Gifts' : 'Letters'}: ${current}/${reward.threshold}`,
+    );
+    const bar = document.createElement('progress'); bar.max = reward.threshold; bar.value = current;
+    bar.setAttribute('aria-label', `${text(reward.titleRu, reward.titleEn)}: ${current}/${reward.threshold}`);
+    const button = document.createElement('button'); button.type = 'button';
+    if (reward.claimed && reward.owned) { button.disabled = true; button.textContent = text('✓ Получено', '✓ Claimed'); }
+    else if (reward.ready) {
+      button.textContent = text(reward.claimed ? 'Восстановить след' : reward.owned ? 'Сохранить награду' : 'Забрать след', reward.claimed ? 'Restore trail' : reward.owned ? 'Save reward' : 'Claim trail');
+      button.addEventListener('click', () => { claimValentineTrailReward(reward.id); refreshValentineUi(); });
+    } else {
+      button.disabled = true;
+      button.textContent = text(`Ещё ${reward.threshold - reward.current}`, `${reward.threshold - reward.current} more`);
+    }
+    card.append(title, description, progressText, bar, button); list.appendChild(card);
+  }
+  section.append(heading, intro, list); host.appendChild(section);
+}
+
 export function refreshValentineUi() {
   const host = typeof document === 'undefined' ? null : document.getElementById('garage-valentine-banner');
   if (!host) return;
@@ -256,7 +346,7 @@ export function refreshValentineUi() {
   };
   const status = getValentinePackStatus();
   const state = story();
-  const title = text('Февральское событие', 'February event');
+  const title = text('Любовь, почта и монстры', 'Love, Mail and Monsters');
   addText(title, 'strong');
   if (status.state !== 'ready') {
     addText(status.state === 'loading' ? text('Загружаются ресурсы события…', 'Loading event content…')
@@ -273,17 +363,23 @@ export function refreshValentineUi() {
     return;
   }
   if (state.stage === 'artifact_found') {
-    addText(text('Музыкальный ларец найден. Поговори со Стариком.', 'The music box is found. Talk to the Old Man.'));
+    addText(text('Музыкальная шкатулка', 'Music box'), 'strong');
+    addText(text('— Дай-ка шкатулку.', '— Let me see the music box.'));
+    addText(text('Дед открывает её и прислушивается к мелодии.', 'The Old Man opens it and listens to the melody.'));
+    addText(text('— Хм. Музыка ничего. Я не впечатлён — просто проверю, откуда она взялась. Пойду на разведку.', '— Hmm. Not bad. I am not impressed — I am just checking where it came from. I will scout ahead.'));
     const talk = document.createElement('button'); talk.type = 'button';
-    talk.textContent = text('Поговорить', 'Talk');
+    talk.textContent = text('Договорились!', 'All right!');
     talk.addEventListener('click', () => { completeValentineIntro(); });
     host.appendChild(talk);
     return;
   }
   if (state.stage === 'surprise_pending') {
-    addText(text('Сюрприз ждёт в ангаре.', 'A surprise is waiting in the Garage.'));
+    addText(text('Новости с разведки', 'Scouting report'), 'strong');
+    addText(text('— Разведка удалась. Нашёл разбитый почтовый грузовик: монстры полезли за подарками и разворотили его.', '— Scouting went well. I found a wrecked mail truck: the monsters went after the gifts and tore it apart.'));
+    addText(text('— Он вёз почту ко Дню святого Валентина. Мы с пилотами займёмся грузовиком.', '— It was carrying Valentine mail. The pilots and I will take care of the truck.'));
+    addText(text('— А ты поищи остальные подарки. На стенде явно больше одного места.', '— You look for the other gifts. There is clearly room for more than one on the display.'));
     const activate = document.createElement('button'); activate.type = 'button';
-    activate.textContent = text('Открыть витрину', 'Open display');
+    activate.textContent = text('Посмотреть витрину', 'View the display');
     activate.addEventListener('click', () => { activateValentineGarageDisplay(); });
     host.appendChild(activate);
     return;
@@ -302,6 +398,8 @@ export function refreshValentineUi() {
   const countText = result.ok ? text(`Подарки: ${result.ids.length}/20`, `Gifts: ${result.ids.length}/20`)
     : text('Коллекция недоступна.', 'Collection unavailable.');
   addText(countText + (cards.ok ? text(` · Письма: ${cards.ids.length}`, ` · Letters: ${cards.ids.length}`) : ''));
+  if (result.ok) appendValentineTruck(host, result.ids.length);
+  appendValentineTrailRewards(host);
   const details = document.createElement('details');
   const summary = document.createElement('summary'); summary.textContent = text('Коллекция', 'Collection');
   const list = document.createElement('p');

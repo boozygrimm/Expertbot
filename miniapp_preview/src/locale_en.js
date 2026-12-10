@@ -2439,6 +2439,9 @@ export const LOCALE_EN = {
       trail_steam_plume: 'Steam Plume',
       trail_crystal_shards: 'Crystal Shards',
       trail_facet_light: 'Facet Light',
+      trail_valentine_address: 'Heart, Correct Address',
+      trail_valentine_delivery: 'Delivered with Feeling',
+      trail_valentine_sonnet: 'A Letter in One Key',
     },
     days: {
       1: { title: 'Garage Snowfall', note: '"Hangar climate control is acting up again — light snow right under the rafters. Looks cozy though! Toggle it off anytime in Wardrobe."' },

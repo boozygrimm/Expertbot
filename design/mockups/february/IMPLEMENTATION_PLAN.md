@@ -19,13 +19,16 @@
 - [x] Located and reviewed `SEASONAL_EVENT_2027_INTEGRATION_PLAN.md` from commit `745ab8a` in Git history. Its parent is the current branch's original base. Applied that already-reviewed implementation commit onto this branch (without switching branches).
 - [x] Added the 29-letter catalog and Valentine event assets/pack under `miniapp_preview/content/holidays/valentine/v1/`.
 - [x] Added UTC lifecycle, profile progression/cloud merge, lazy verified pack, board drops/pickups, garage radio and production-off gate from the recovered implementation.
-- [x] Targeted checks: 7 Valentine unit tests, 2 Valentine API tests, standalone build and `check_build.py` passed.
+- [x] Integrated the current mockup title and exact RU truck-dialogue milestones; packed the 7 optimized transparent truck states (37 assets total, 2.61 MB, under the 5 MiB loader cap).
+- [x] Added three combat-trail cosmetic IDs from the user-approved motifs and thresholds (10 gifts, 20 gifts, 5 letters), profile claim tracking and garage claim controls.
+- [x] Targeted checks: 8 Valentine unit tests, 2 Valentine API tests, pack hash/size verification, standalone build and `check_build.py` passed.
 
 ### B. Remaining runtime integration
-- [ ] Finish implementing the three approved trail rewards in the cosmetic registry, inventory/equip UI and event claim flow. Preview thresholds are 10 gifts, 20 gifts and 5 letters; use only after confirming these match the selected reward plan. The earlier integration plan explicitly says not to blindly carry draft cosmetic IDs/balance into production.
-- [ ] Connect truck repair milestones at 3/6/9/12/15/18 gifts. Exact repair dialogue has not been approved; do not write/integrate it until owner review.
-- [ ] Integrate the already approved intro verbatim; keep letter content, garage reactions and truck narrative distinct.
-- [ ] Keep final event title unresolved until approved; do not invent a title.
+- [x] Register the three trail rewards, persistent claim tracking and claim actions in the cosmetics inventory flow; focus-test button→unlock→reload→Wardrobe before declaring complete.
+- [x] Connect the truck image/dialogue milestones exactly as the current mockup: total gifts 1/4/7/10/13/16/19, including the music box as gift one.
+- [x] Use the current mockup title verbatim: «Любовь, почта и монстры».
+- [x] Port the mockup's first Old Man and scouting dialogue verbatim in Russian, with English translations; keep letters and garage reactions separate.
+- [ ] Port and verify the final-event story/ending choice. The mockup has both individually claimable threshold trails and a final one-time souvenir-choice screen; confirm how these two flows should coexist before wiring the final choice.
 - [ ] Verify all release boundaries, drop/pickup flow, stored progress, cloud concurrency/guest migration and old-client compatibility with focused integration tests.
 - [ ] Visually validate pack/gallery/long letter behavior in phone-size browser and Android WebView; do not claim visual completion until viewed.
 

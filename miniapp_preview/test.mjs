@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { buildSync } from 'esbuild';
-import { completeValentineEvent, februaryCalendar, februaryDates, markValentineCardCommsShown, mergeValentineProgress, readPendingValentineCardComms, readValentineTrailArchive, valentineCardIds, valentineGiftIds } from './holiday_foundation/valentine.mjs';
+import { completeValentineEvent, februaryCalendar, februaryDates, markValentineCardCommsShown, mergeValentineProgress, readPendingValentineCardComms, readValentineTrailArchive, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from './holiday_foundation/valentine.mjs';
 import { createValentinePackLoader, VALENTINE_PACK_MANIFEST_SHA } from './src/valentine_pack.mjs';
 
 const require = createRequire(import.meta.url);
@@ -7187,12 +7187,36 @@ test('February 2027 event lifecycle uses the agreed UTC boundaries', () => {
   assert.throws(() => februaryCalendar(2027, NaN), RangeError);
 });
 
+test('February truck story and artwork follow the exact mockup gift milestones', () => {
+  const runtime = loadValentineRuntime({ preview: true });
+  const expected = [[1, 0], [4, 1], [7, 2], [10, 3], [13, 4], [16, 5], [19, 6]];
+  for (const [gifts, stage] of expected) {
+    const stop = runtime.getValentineTruckMilestone(gifts);
+    assert.equal(stop.gifts, gifts);
+    assert.equal(stop.stage, stage);
+    assert.ok(stop.ru && stop.en);
+    assert.ok(stop.ru.length > 30 && stop.en.length > 30);
+  }
+  assert.equal(runtime.getValentineTruckMilestone(0), null);
+  assert.equal(runtime.getValentineTruckMilestone(3).stage, 0);
+  assert.equal(runtime.getValentineTruckMilestone(20).stage, 6);
+  assert.deepEqual(Array.from(runtime.VALENTINE_TRAIL_REWARDS, ({ id, metric, threshold }) => [id, metric, threshold]), [
+    ['trail_valentine_address', 'gifts', 10],
+    ['trail_valentine_delivery', 'gifts', 20],
+    ['trail_valentine_sonnet', 'cards', 5],
+  ]);
+  const mockup = readFileSync(new URL('../design/mockups/february/scene.html', import.meta.url), 'utf8');
+  for (const { ru } of [1, 4, 7, 10, 13, 16, 19].map(gifts => runtime.getValentineTruckMilestone(gifts))) {
+    assert.ok(mockup.includes(ru), 'runtime text must match the authored Russian mockup line');
+  }
+});
+
 test('February v1 pack is pinned, validated and fetched only in its UTC window', async () => {
   const packDir = new URL('./content/holidays/valentine/v1/', import.meta.url);
   const manifestBytes = readFileSync(new URL('manifest.json', packDir));
   assert.equal(createHash('sha256').update(manifestBytes).digest('hex'), VALENTINE_PACK_MANIFEST_SHA);
   const manifest = JSON.parse(manifestBytes.toString('utf8'));
-  assert.equal(manifest.assets.length, 30);
+  assert.equal(manifest.assets.length, 37);
   for (const asset of manifest.assets) {
     const bytes = readFileSync(new URL(asset.path, packDir));
     assert.equal(bytes.length, asset.size, `${asset.id} size`);
@@ -7263,9 +7287,17 @@ test('February voluntary completion is available only in its agreed UTC window a
 
 test('February post-event archive exposes trail souvenirs only after the UTC cutoff', () => {
   const dates = februaryDates(2027);
-  assert.equal(readValentineTrailArchive(2027, dates.eventEndsAt - 1, ['trail_memory']), null);
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  const first = recordValentineTrailSouvenir(storage, { year: 2027, trailId: 'trail_valentine_address' });
+  assert.equal(first.ok, true);
+  assert.equal(first.added, true);
+  assert.equal(recordValentineTrailSouvenir(storage, { year: 2027, trailId: 'trail_valentine_address' }).added, false);
+  assert.equal(recordValentineTrailSouvenir(storage, { year: 2027, trailId: 'valentine_bad_id' }).ok, false);
+  const bucket = JSON.parse(values.get('raid:valentine:v1')).years['2027'];
+  assert.equal(readValentineTrailArchive(2027, dates.eventEndsAt - 1, bucket.trailSouvenirs), null);
   assert.deepEqual(readValentineTrailArchive(2027, dates.eventEndsAt,
-    ['trail_memory', 'val_card_01', 'val_water_shell_box', 'gift', 'trail_memory']), ['trail_memory']);
+    [...bucket.trailSouvenirs, 'val_card_01', 'val_water_shell_box', 'gift', 'trail_valentine_address']), ['trail_valentine_address']);
   assert.deepEqual(readValentineTrailArchive(2027, dates.eventEndsAt, null), []);
 });
 

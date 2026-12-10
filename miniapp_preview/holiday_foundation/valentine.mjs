@@ -85,6 +85,27 @@ export function completeValentineEvent(storage, { year, nowMs = Date.now() } = {
   return { ok: true, completedAt, changed: true };
 }
 
+export function recordValentineTrailSouvenir(storage, { year, trailId } = {}) {
+  if (!validYear(year)) return { ok: false, reason: 'invalid_year' };
+  if (typeof trailId !== 'string' || !/^trail_[a-z0-9_]{1,32}$/.test(trailId)) return { ok: false, reason: 'invalid_trail' };
+  const progress = readValentineProgress(storage);
+  if (!progress.ok) return progress;
+  const key = String(year), bucket = progress.data.years[key] || {};
+  if (!isRecord(bucket)) return { ok: false, reason: 'invalid_progress' };
+  const current = Object.hasOwn(bucket, 'trailSouvenirs') ? bucket.trailSouvenirs : [];
+  if (!Array.isArray(current) || current.some(id => typeof id !== 'string') || current.length > MAX_TRAIL_SOUVENIRS) {
+    return { ok: false, reason: 'invalid_progress' };
+  }
+  if (current.includes(trailId)) return { ok: true, added: false, ids: current };
+  if (current.length >= MAX_TRAIL_SOUVENIRS) return { ok: false, reason: 'too_many_trails' };
+  if (typeof storage.setItem !== 'function') return { ok: false, reason: 'storage_unavailable' };
+  const ids = [...current, trailId];
+  progress.data.years[key] = { ...bucket, trailSouvenirs: ids };
+  try { storage.setItem(VALENTINE_PROGRESS_KEY, JSON.stringify(progress.data)); }
+  catch (ignored) { return { ok: false, reason: 'storage_unavailable' }; }
+  return { ok: true, added: true, ids };
+}
+
 export function readValentineTrailArchive(year, nowMs, trailIds) {
   if (!validYear(year) || !Number.isFinite(nowMs) || nowMs < februaryDates(year).eventEndsAt) return null;
   if (!Array.isArray(trailIds)) return [];

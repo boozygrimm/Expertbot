@@ -18,8 +18,8 @@
 
 ## Still unresolved / do not invent
 
-- Three Valentine trail reward IDs/art/palette registration and final claim conditions. Mockup draft IDs are not automatically production-approved; confirm exact thresholds (10/20 gifts and 5 cards) while implementing.
-- Repair dialogue at 3/6/9/12/15/18 gifts and the final event title. The Git plan says these need owner approval; old rejected lines/titles must not return.
+- Final-end story choice: the mockup separately includes per-threshold claimable trails and a one-time post-event souvenir-choice/archive screen. Confirm how the end choice should interact with already claimed/unlocked trails before implementing that final interaction.
+- The mockup's start/return/final story panels need full production-flow integration and accessibility/focus checks. Russian authored dialogue has been ported for the initial Old Man/scouting panels; the English copies are translations.
 - Visual validation of the production event in phone-size browser and Android WebView.
 
 ## Guardrails
