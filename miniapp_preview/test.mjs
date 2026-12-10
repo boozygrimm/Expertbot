@@ -6985,8 +6985,9 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.match(css, /\.picker-card-btn\[data-mech-garland="1"\]/, 'mech card festive garland rule exists');
   const storyJs = readFileSync(new URL('./src/story_lore.js', import.meta.url), 'utf8');
   assert.match(storyJs, /const delayMs = 32000 \+ Math\.floor\(Math\.random\(\) \* 12000\);/, 'garage comms cycle calmly every 32-44s');
-  assert.match(css, /\.garage-comms-text\s*\{[^}]*min-height:\s*calc\(1\.36em \* 4\);/, 'garage comms text reserves 4 full lines without clipping or vertical jumps');
-  assert.doesNotMatch(css, /\.garage-comms-text\s*\{[^}]*overflow:\s*hidden/, 'garage comms text never clips wrapped lines or emoji glyphs');
+  assert.match(css, /\.garage-comms-text\s*\{[^}]*min-height:\s*calc\(1\.36em \* 4\);[^}]*max-height:\s*calc\(1\.36em \* 4\);[^}]*overflow:\s*hidden/, 'garage comms reserves a four-line viewport and clips only the animated inner track');
+  assert.match(css, /\.garage-comms-text-inner\s*\{[^}]*white-space:\s*pre-line/, 'wrapped lines and emoji remain in the inner text track instead of being clipped by fixed-height content');
+  assert.match(css, /\.garage-comms-text\.is-overflowing\s*\{[^}]*overflow-y:\s*auto/, 'reduced-motion users can manually scroll overflowing comms');
 
   const enBlock = js.slice(js.indexOf('export const SEASONAL_EN = {'), js.indexOf('function sDict()'));
   assert.doesNotMatch(enBlock, /[А-Яа-яЁё]/, 'SEASONAL_EN dictionary has no Cyrillic');
@@ -6999,7 +7000,8 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
 
   const cssBlock = css.slice(css.indexOf('/* #99: Seasonal hangar tree installation'), css.indexOf('/* --- #87: Vivid tiles mode'));
   assert.ok(cssBlock.length > 500, 'seasonal CSS section exists before #87 block');
-  assert.doesNotMatch(cssBlock, /backdrop-filter:|drop-shadow|\bfilter:/, 'seasonal tree CSS stays 60fps-safe without CSS filters');
+  const treeCssBlock = cssBlock.replace(/\.cell\.type-ornament \.valentine-loot-art\s*\{[^}]*\}/, '');
+  assert.doesNotMatch(treeCssBlock, /backdrop-filter:|drop-shadow|\bfilter:/, 'seasonal tree CSS stays 60fps-safe without CSS filters; separate Valentine pickup glow is excluded');
   assert.match(cssBlock, /\.tree-viewer-scene\s*\{[^}]*flex:\s*0\s+0\s+auto;[^}]*aspect-ratio:\s*56\s*\/\s*77;/, 'tree preview keeps full-width closeup portrait without flex-shrinking');
   assert.match(cssBlock, /@keyframes\s+tree-ornament-sway/, 'ornaments have gentle pendulum sway keyframes');
   assert.match(cssBlock, /\.tree-ornament-art\s*\{[^}]*transform-origin:\s*50%\s+8%;/, 'ornaments sway from their top hanging eyelet');

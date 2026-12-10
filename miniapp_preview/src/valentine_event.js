@@ -344,8 +344,21 @@ export function refreshValentineUi() {
     const progress = readValentineProgress(profileStorage);
     const bucket = progress.ok ? progress.data.years[String(VALENTINE_CYCLE_YEAR)] : null;
     const trails = valentineTrailSouvenirArchive({ nowMs, trailIds: bucket?.trailSouvenirs });
-    if (trails?.length) addArchiveText(trails.join(' · '));
-    else addArchiveText(text('Следов-сувениров пока нет.', 'No trail souvenirs recorded.'));
+    const selectedTrailId = bucket?.selectedTrailId;
+    if (bucket?.completedAt) {
+      addArchiveText(text('Прислали безымянного водителя, и тот увёз грузовик с подарками. Дед подозревает, что через год монстры снова его разобьют.',
+        'They sent an unnamed driver, who took the gift truck away. The Old Man suspects the monsters will wreck it again next year.'));
+      addArchiveText(text('Открытые следы доступны для одноразового выбора через «Облик» — сейчас или позже, без срока. Выбранный след не надевается автоматически; остальные открытые следы остаются в архиве только для просмотра. Если открытых следов нет, окна выбора не будет.',
+        'Unlocked trails are available for a one-time choice through Appearance, now or later, with no deadline. The selected trail is not equipped automatically; other unlocked trails remain view-only in the archive. If no trails were unlocked, no choice is offered.'));
+    }
+    if (trails?.length) {
+      const titles = trails.map(id => {
+        const reward = VALENTINE_TRAIL_REWARDS.find(item => item.id === id);
+        const label = reward ? text(reward.titleRu, reward.titleEn) : id;
+        return id === selectedTrailId ? `${label} · ${text('выбрано', 'selected')}` : label;
+      });
+      addArchiveText(titles.join(' · '));
+    } else addArchiveText(text('Следов-сувениров пока нет.', 'No trail souvenirs recorded.'));
     return;
   }
   if (!enabled() || calendar.period === 'before_download') { host.hidden = true; return; }
@@ -399,6 +412,10 @@ export function refreshValentineUi() {
   if (isPlayerValentineComplete()) {
     addText(text('Ты завершил событие. Уже выпавшую находку можно забрать до глобального срока.',
       'You completed the event. Existing board finds remain collectible until the global cutoff.'));
+    addText(text('Прислали безымянного водителя, и тот увёз грузовик с подарками. Дед подозревает, что через год монстры снова его разобьют.',
+      'They sent an unnamed driver, who took the gift truck away. The Old Man suspects the monsters will wreck it again next year.'));
+    addText(text('Открытые следы доступны для одноразового выбора через «Облик» — сейчас или позже, без срока. Выбранный след не надевается автоматически; остальные открытые следы остаются в архиве только для просмотра. Если открытых следов нет, окна выбора не будет.',
+      'Unlocked trails are available for a one-time choice through Appearance, now or later, with no deadline. The selected trail is not equipped automatically; other unlocked trails remain view-only in the archive. If no trails were unlocked, no choice is offered.'));
   } else if (calendar.canVoluntarilyComplete) {
     const finish = document.createElement('button'); finish.type = 'button';
     finish.textContent = text('Завершить событие', 'Complete event');
