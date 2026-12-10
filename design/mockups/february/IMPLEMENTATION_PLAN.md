@@ -30,7 +30,8 @@
 - [x] Port the mockup's first Old Man and scouting dialogue verbatim in Russian, with English translations; keep letters and garage reactions separate.
 - [x] Wire the final one-time trail choice: only one eligible trail can be selected, the selection is immutable and cloud-merged, and unselected eligible trails are view-only in the archive.
 - [x] In headless Chromium at 390×844, visually reviewed the completed-event panel and exercised final-choice button→profile save→cosmetic unlock→reload; verified one selected button, two archive-only options and no horizontal overflow.
-- [ ] Confirm the unlocked trail appears in the actual Wardrobe tab and can be equipped; separately repeat visual/focus checks in Android WebView.
+- [x] In headless Chromium at 390×844, selected a trail, reloaded, opened the Wardrobe «Дуга и след» tab, confirmed only the selected trail appears as unlocked, then equipped it and verified `equipped.trail` persistence.
+- [ ] Repeat visual/focus checks in Android WebView; the available Chromium run is not an Android WebView test.
 - [ ] Verify all release boundaries, drop/pickup flow, stored progress, cloud concurrency/guest migration and old-client compatibility with focused integration tests.
 - [ ] Visually validate pack/gallery/long letter behavior in phone-size browser and Android WebView; do not claim visual completion until viewed.
 
