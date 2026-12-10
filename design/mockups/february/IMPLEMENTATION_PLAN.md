@@ -12,13 +12,13 @@
 
 ### 0. Scope and safety baseline
 - [x] Record this plan in Git before changing implementation.
-- [ ] Map the production seasonal modal, persistent profile contract, cosmetics registry, and test/build commands.
+- [x] Map the production seasonal modal (`seasonal_event.js`), persistent profile key/API (`raid:seasonal`), cosmetic inventory APIs, and mini-app test/build commands.
 - [ ] Keep all work on the current branch; do not merge/open a PR or enable release.
 
 ### 1. Data and event contract
-- [ ] Identify where Valentine assets/content should live in the mini-app and validate the 29-letter catalog against the mockup/source.
-- [ ] Define stable event ID, date window/configuration, profile-save schema/version, gift milestones, letter-unlock rule, reward IDs and idempotent claim semantics.
-- [ ] Add pure validation/tests for migration, malformed state, boundaries, repeat claims, and event disabled/out-of-window behavior.
+- [x] Identify a production catalog location and copy the 29-letter catalog under `miniapp_preview/content/holidays/valentine/v1/`; retain the mockup copy temporarily and add a parity/shape test.
+- [ ] Define stable event ID, date window/configuration, profile-save schema/version, gift milestones, letter-unlock rule, reward IDs and idempotent claim semantics. Preview shows thresholds 10/20 gifts and 5 letters, but exact grant/earn rules and dates remain product decisions.
+- [ ] Add pure validation/tests for progression-state migration, malformed state, boundaries, repeat claims, and event disabled/out-of-window behavior after the contract is settled.
 - **Exit:** written contract and tests pass; no UI integration yet.
 
 ### 2. Persistent event progression

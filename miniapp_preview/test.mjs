@@ -7119,3 +7119,21 @@ test('summer and autumn Advent 2027: 150 original bilingual windows, registered 
   assert.match(read('2027-09.json').strings.ru.days['1'], /августовск/i, 'autumn continues the summer storm');
   assert.match(read('2027-11.json').strings.ru.days['19'], /зимн/i, 'November points toward winter without starting the tree event');
 });
+
+test('Valentine v1 content: 29 complete unique cards target supported pilots and match the preview source', () => {
+  const production = JSON.parse(readFileSync(new URL('./content/holidays/valentine/v1/cards.json', import.meta.url), 'utf8'));
+  const preview = JSON.parse(readFileSync(new URL('../design/mockups/february/cards.json', import.meta.url), 'utf8'));
+  const pilotIds = new Set(['adventurer', 'barbarian', 'mage', 'ranger', 'rogue', 'priest', 'paladin', 'raider', 'warrior', 'assassin']);
+  assert.equal(production.schema, 1);
+  assert.deepEqual(production, preview, 'production and preview must not drift before the preview consumes the production data');
+  assert.equal(production.cards.length, 29);
+  const ids = new Set();
+  for (const card of production.cards) {
+    assert.ok(card.id && !ids.has(card.id), `unique card id ${card.id}`); ids.add(card.id);
+    assert.ok(pilotIds.has(card.pilot), `${card.id} targets a supported class`);
+    for (const key of ['author_ru', 'author_en', 'symbol', 'text_ru', 'text_en', 'reaction_ru', 'reaction_en']) {
+      assert.equal(typeof card[key], 'string', `${card.id}.${key} is a string`);
+      assert.ok(card[key].trim(), `${card.id}.${key} is not empty`);
+    }
+  }
+});
