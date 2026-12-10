@@ -29,8 +29,12 @@
   }
   .stand-stage img{display:block; width:100%; height:auto; user-select:none; -webkit-user-drag:none}
   .postal-truck{position:absolute; left:50%; bottom:25%; width:min(78%,850px); transform:translateX(-50%); z-index:2; pointer-events:none; visibility:hidden}
+  .garage:not(.event-unlocked) .stand-stage,.garage:not(.event-unlocked) .stand-glow{display:none}
   .garage.event-unlocked .postal-truck{visibility:visible}
+  .garage:not(.event-unlocked) .valentine-music-btn{display:none}
   .garage.event-ended .garage-seasonal-banner,.garage.event-ended .postal-truck,.garage.event-ended .stand-stage,.garage.event-ended .stand-glow{display:none!important}
+  .relaunch-preview{position:absolute;z-index:12;right:16px;top:90px;padding:9px 12px;border:1px solid #d8b372;border-radius:9px;background:#172522;color:#ffe6c1;font:700 12px system-ui,sans-serif;box-shadow:0 4px 16px #0008}
+  .garage.event-unlocked .relaunch-preview{display:none}
   .postal-truck img{display:block; width:100%; height:auto; user-select:none; -webkit-user-drag:none;
     filter:brightness(.84) saturate(.84) contrast(.97) drop-shadow(0 7px 10px rgba(0,0,0,.34))}
   .stand-glow{
@@ -343,7 +347,7 @@
       <div class="gsb-active-row">
         <button type="button" class="gsb-btn" id="openEvent">
           <span class="gsb-title" id="bannerTitle">Спросить Деда<span class="gsb-dot" aria-hidden="true"></span></span>
-          <span class="gsb-sub" id="bannerSubtitle">Музыкальная шкатулка найдена · 1/20</span>
+          <span class="gsb-sub" id="bannerSubtitle">Найдено в рейде · поговорить с Дедом</span>
         </button>
         <button type="button" class="gsb-music-btn valentine-music-btn" id="musicBtn"
                 aria-pressed="false" aria-label="Музыка шкатулки" title="Музыка шкатулки">
@@ -353,6 +357,7 @@
     </div>
   </div>
 
+  <button type="button" class="relaunch-preview" id="relaunchPreview" hidden>Перезайти в игру</button>
   <div class="stand-glow"></div>
   <div class="postal-truck" aria-hidden="true"><img class="postal-truck-art" src="post_truck_stage_0.webp" alt="" draggable="false"></div>
   <div class="stand-stage" id="standStage">
@@ -844,7 +849,13 @@ document.getElementById('finalStoryDialog').addEventListener('keydown', event =>
   }
   if (event.key === 'Tab') { event.preventDefault(); document.getElementById('closeFinalStory').focus(); }
 });
+function unlockShowcaseGarage(){
+  document.querySelector('.garage').classList.add('event-unlocked');
+  document.getElementById('bannerTitle').firstChild.textContent = 'Любовь, почта и монстры';
+  document.getElementById('bannerSubtitle').textContent = `Подарки: ${OWNED.size}/20`;
+}
 function openPostScoutReport(){
+  unlockShowcaseGarage();
   document.getElementById('postScoutDialog').hidden = false;
   setStoryPhase('report_pending');
   document.getElementById('viewShowcase').focus();
@@ -853,9 +864,7 @@ function enterShowcase(){
   document.getElementById('postScoutDialog').hidden = true;
   if (storyPhase() !== 'event_shown') document.getElementById('grandpaTalkDialog').hidden = true;
   setStoryPhase('event_shown');
-  document.querySelector('.garage').classList.add('event-unlocked');
-  document.getElementById('bannerTitle').firstChild.textContent = 'Любовь, почта и монстры';
-  document.getElementById('bannerSubtitle').textContent = `Подарки: ${OWNED.size}/20`;
+  unlockShowcaseGarage();
   selectEventTab(document.getElementById('tabShowcase'));
   openModal();
 }
@@ -869,10 +878,15 @@ document.getElementById('openEvent').addEventListener('click', () => {
 function closeGrandpaTalk(){
   document.getElementById('grandpaTalkDialog').hidden = true;
   setStoryPhase('return_pending');
-  document.getElementById('bannerSubtitle').textContent = 'Загляни в Гараж позже';
+  document.getElementById('bannerSubtitle').textContent = 'Разведка Деда · перезайди в игру';
+  document.getElementById('relaunchPreview').hidden = false;
   document.getElementById('openEvent').focus();
 }
 document.getElementById('closeGrandpaTalk').addEventListener('click', closeGrandpaTalk);
+document.getElementById('relaunchPreview').addEventListener('click', () => {
+  setStoryPhase('report_pending');
+  location.reload();
+});
 document.getElementById('grandpaTalkDialog').addEventListener('keydown', event => {
   if (event.key === 'Escape') { event.preventDefault(); closeGrandpaTalk(); }
   if (event.key === 'Tab') { event.preventDefault(); document.getElementById('closeGrandpaTalk').focus(); }
@@ -1085,11 +1099,10 @@ syncPreviewEventEnd();
 if (storyPhase() === 'report_pending') {
   openPostScoutReport();
 } else if (storyPhase() === 'return_pending') {
-  document.getElementById('bannerSubtitle').textContent = 'Загляни в Гараж позже';
+  document.getElementById('bannerSubtitle').textContent = 'Разведка Деда · перезайди в игру';
+  document.getElementById('relaunchPreview').hidden = false;
 } else if (storyPhase() === 'event_shown') {
-  document.querySelector('.garage').classList.add('event-unlocked');
-  document.getElementById('bannerTitle').firstChild.textContent = 'Любовь, почта и монстры';
-  document.getElementById('bannerSubtitle').textContent = `Подарки: ${OWNED.size}/20`;
+  unlockShowcaseGarage();
 } else if (storyPhase() === 'event_ended') {
   finishPreviewEvent();
 } else if (storyPhase() === 'event_finished_seen') {
