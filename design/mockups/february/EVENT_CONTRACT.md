@@ -1,23 +1,29 @@
-# February / Valentine event contract (working draft)
+# February / Valentine event contract
 
-## Confirmed from the existing preview
+## Confirmed requirements
 
-- Event content currently contains 29 authored letters, each with a stable card ID, pilot target, monster author, Russian/English message, and Russian/English pilot reaction.
-- The mockup illustrates gift milestones at 10 and 20 gifts and a Valentine-letter milestone at 5; three reward previews are shown. These are reference thresholds, **not yet wired or approved as production grant rules**.
-- Gift inventory, truck stages, letter reading, reward claims, and progress in the HTML preview are simulated.
-- The production data copy lives at `miniapp_preview/content/holidays/valentine/v1/cards.json`; the mockup copy remains alongside `scene.html` until its server/data contract is integrated.
+- Gift acquisition and pickup must follow the existing Tree event's mechanics (user-confirmed).
+- Letters also drop as combat-board finds, like gifts (user-confirmed).
+- There are 20 unique gifts and 29 authored pilot-targeted letters.
+- Three rewards are new combat trails (user-confirmed). The mockup shows thresholds of 10 gifts, 20 gifts and 5 letters; confirm those exact conditions during reward wiring, before treating them as final production rules.
+- Dates and lifecycle are taken from `SEASONAL_EVENT_2027_INTEGRATION_PLAN.md`, which the user directed us to find in Git: pack available from 2027-02-01 00:00 UTC; gameplay starts 2027-02-07 00:00 UTC; active story week 7–13 Feb; standing display continues from 14 Feb; voluntary completion from 21 Feb; global close 2027-03-02 00:00 UTC. After global close, pending board loot is uncollectible and confirmed progress is retained.
+- Production release flag remains false until explicit approval.
 
-## Not yet specified; do not infer
+## Existing runtime implementation (cherry-picked and still to audit)
 
-1. What gameplay action earns each of the 20 gifts, whether there is randomness/duplicate behavior, and whether progress is shared across runs.
-2. Whether all 29 letters are delivered automatically, sequentially, randomly, by pilot, or through some other user-approved rule.
-3. The identities/IDs and exact inventory behavior of the three event rewards; preview SVG motifs do not constitute approved reward content.
-4. Event start/end dates, timezone, recurrence policy and what happens after expiry. The release gate must remain off until these are explicitly settled.
-5. Whether missed rewards/content remain claimable after the live event ends.
+- Stable profile progress key `raid:valentine:v1`, profile-cloud merge and UTC calendar rules.
+- First discovery is the seashell music box; after the intro/display sequence, unique gifts drop/pick up using the Tree-event cadence; after completing 20 gifts, eligible cards drop as board finds, respecting pilot unlocks.
+- Pack `v1` is immutable/lazy-loaded and checked with manifest hashes; assets include 20 gifts, 29 cards/reactions, music and scenery.
+- Existing implementation includes garage panel and letter radio; production remains off.
 
-## Data validation guarantees for catalog v1
+## Still unresolved / do not invent
 
-- Exactly 29 entries, unique non-empty `id`s, all English/Russian content non-empty.
-- Pilot identifiers are from the production pilot asset slug set.
-- No executable markup is interpreted from catalog strings; rendering must use text nodes/escaping.
-- Any future catalog revision requires an explicit schema version/migration decision.
+- Three Valentine trail reward IDs/art/palette registration and final claim conditions. Mockup draft IDs are not automatically production-approved; confirm exact thresholds (10/20 gifts and 5 cards) while implementing.
+- Repair dialogue at 3/6/9/12/15/18 gifts and the final event title. The Git plan says these need owner approval; old rejected lines/titles must not return.
+- Visual validation of the production event in phone-size browser and Android WebView.
+
+## Guardrails
+
+- Keep the removed lighting/eight-zones/tasks system and decoration layer out.
+- Do not change New Year tree behavior, fortune drops, unrelated saved progress or the combat screen.
+- Do not publish the pack or enable the production flag before explicit user approval.
