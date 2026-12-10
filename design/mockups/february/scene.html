@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Любовь, почта и монстры — локальный превью</title>
+<style>
+  :root{
+    --brass:#d8b372;
+    --brass-soft:rgba(216,179,114,.55);
+    --wine:#34161c;
+    --cream:#ffe9c8;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; height:100%; background:#050b0d; color:var(--cream);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    overscroll-behavior:none}
+  [hidden]{display:none !important}
+
+  /* ============ АРТ ВИТРИНЫ: ангара, стенд, украшения ============ */
+  .garage{
+    position:relative; isolation:isolate; width:100%; min-height:100dvh; overflow:hidden;
+    background:#050b0d url(hangar_mech_room_v2.webp) center top/cover no-repeat;
+  }
+  .stand-stage{
+    position:absolute; left:50%; bottom:28px;
+    width:90%; max-width:none; transform:translateX(-50%);
+    z-index:3;
+  }
+  .stand-stage img{display:block; width:100%; height:auto; user-select:none; -webkit-user-drag:none}
+  .postal-truck{position:absolute; left:50%; bottom:25%; width:min(78%,850px); transform:translateX(-50%); z-index:2; pointer-events:none; visibility:hidden}
+  .garage.event-unlocked .postal-truck{visibility:visible}
+  .garage.event-ended .garage-seasonal-banner,.garage.event-ended .postal-truck,.garage.event-ended .stand-stage,.garage.event-ended .stand-glow{display:none!important}
+  .postal-truck img{display:block; width:100%; height:auto; user-select:none; -webkit-user-drag:none;
+    filter:brightness(.84) saturate(.84) contrast(.97) drop-shadow(0 7px 10px rgba(0,0,0,.34))}
+  .stand-glow{
+    position:absolute; left:50%; bottom:3%; width:104%; height:30%;
+    transform:translateX(-50%);
+    background:radial-gradient(ellipse at center, rgba(255,186,120,.34), rgba(255,140,80,.10) 45%, transparent 72%);
+    filter:blur(14px); pointer-events:none;
+  }
+  .vignette{
+    position:absolute; inset:0; pointer-events:none;
+    background:
+      linear-gradient(to bottom, rgba(4,10,12,.55) 0%, transparent 22%, transparent 52%, rgba(3,9,11,.72) 88%, #050b0d 100%);
+  }
+
+
+  /* ============ UI-КИТ: перенесён один в один из ивента ёлки
+     и февральской модалки игры (miniapp_preview/raid_magitech.css) ============ */
+
+  /* баннер в гараже */
+  .hud{position:relative; z-index:5; padding:max(14px, env(safe-area-inset-top)) 16px 0}
+  .garage-seasonal-banner{margin:0 0 8px; position:relative; z-index:2}
+  .garage-seasonal-banner .gsb-btn{
+    width:100%; display:flex; flex-direction:column; align-items:flex-start; gap:2px;
+    padding:8px 12px; border-radius:12px;
+    border:1px solid rgba(126,232,180,.52);
+    background:linear-gradient(135deg, rgba(16,54,42,.92), rgba(14,30,34,.94));
+    color:#e6fff3; text-align:left; cursor:pointer; font:inherit;
+  }
+  .garage-seasonal-banner .gsb-active-row{display:flex; align-items:stretch; gap:6px}
+  .garage-seasonal-banner .gsb-active-row .gsb-btn{flex:1 1 auto; min-width:0}
+  .gsb-title{font-size:12.5px; font-weight:700; display:inline-flex; align-items:center; gap:6px}
+  .gsb-sub{font-size:11px; opacity:.86; line-height:1.25}
+  .gsb-dot{width:8px; height:8px; border-radius:50%; background:#ffcf4d; display:inline-block}
+  .garage-seasonal-banner .gsb-music-btn{flex:none; min-width:48px; padding:6px 10px;
+    border-radius:12px; border:1px solid rgba(255,214,102,.42);
+    background:linear-gradient(135deg, rgba(30,44,52,.92), rgba(14,24,34,.94));
+    color:#ffeab3; font:700 12px/1.1 system-ui,sans-serif; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; white-space:nowrap}
+  .garage-seasonal-banner .gsb-music-btn.is-active{border-color:rgba(255,216,102,.9);
+    background:linear-gradient(135deg, rgba(94,62,18,.95), rgba(52,32,12,.96));
+    color:#fff5cc; box-shadow:0 0 12px rgba(255,206,94,.28)}
+  .garage-seasonal-banner .valentine-music-btn{width:48px; min-height:48px; padding:3px}
+  .valentine-music-btn img{display:block; width:100%; height:100%; object-fit:contain; pointer-events:none}
+  .valentine-music-btn:focus-visible{outline:3px solid #fff0a8; outline-offset:2px}
+
+  /* модалка события */
+  .seasonal-modal{
+    position:fixed; inset:0; z-index:95;
+    display:flex; align-items:center; justify-content:center;
+    padding:12px; background:rgba(5,11,16,.84);
+  }
+  .valentine-card{
+    position:relative; width:min(440px,100%); max-height:calc(100dvh - 24px);
+    display:flex; flex-direction:column; overflow:hidden;
+    border-radius:18px; border:1px solid rgba(140,219,193,.36);
+    background:linear-gradient(180deg,#102028,#0b141a); color:#e8f5f0;
+    box-shadow:0 20px 60px #0009;
+  }
+  .grandpa-talk-body p{margin:2px 0 10px;color:#e4eadf;font:500 14px/1.55 system-ui,sans-serif}
+  .grandpa-story-head{display:flex;align-items:center;gap:9px;margin:0 0 10px;color:#ffe6c1;font:700 12px system-ui,sans-serif}
+  .grandpa-story-head img{width:42px;height:42px;object-fit:cover;border:1px solid #d8b37288;border-radius:50%}
+  .grandpa-talk-body .grandpa-story-direction{padding-left:12px;border-left:2px solid #d8b372;color:#b8c9c1;font-style:italic}
+  .grandpa-talk-close{min-height:40px;padding:8px 14px;border:1px solid #d8b372;border-radius:10px;background:linear-gradient(135deg,#79603a,#3a5147);color:#fff1d0;font:700 13px system-ui,sans-serif}
+  .seasonal-header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:12px 14px; border-bottom:1px solid rgba(255,255,255,.08);
+  }
+  .seasonal-header h3{margin:0; font-size:16px; color:#ffe39e}
+  .menu-x-close{
+    flex:0 0 34px; width:34px; height:34px; padding:0; margin:0; line-height:0;
+    display:grid; place-items:center; border-radius:50%;
+    border:1px solid rgba(212,188,124,.48); background:rgba(8,22,21,.8);
+    color:#f2dfb0; cursor:pointer;
+  }
+  .menu-x-close svg{width:16px; height:16px; display:block; margin:0}
+  .menu-x-close:hover,.menu-x-close:focus-visible{border-color:#ffe299; background:rgba(34,66,58,.92)}
+  .seasonal-close-btn{
+    border-color:rgba(235,204,130,.62);
+    background:radial-gradient(circle at 35% 30%, rgba(42,72,64,.92), rgba(9,23,24,.94));
+    color:#ffe7ad; box-shadow:inset 0 1px 0 rgba(255,238,185,.24);
+    transition:transform .14s ease, border-color .14s ease, background .14s ease;
+  }
+  .seasonal-close-btn:active{transform:scale(.92)}
+  .seasonal-tabs{display:flex; gap:6px; padding:8px 12px; background:rgba(0,0,0,.22)}
+  .seasonal-tab{
+    flex:1 1 0; min-width:0; padding:7px 6px; border-radius:10px;
+    border:1px solid rgba(255,255,255,.12); background:rgba(20,36,44,.72);
+    color:#cfe4dc; font:600 11.5px system-ui,sans-serif; cursor:pointer;
+  }
+  .seasonal-tab.is-active{
+    border-color:rgba(255,215,112,.7);
+    background:linear-gradient(135deg,rgba(64,52,22,.92),rgba(28,46,38,.94)); color:#fff2c2;
+  }
+  .seasonal-tab:focus-visible,.valentine-pilot:focus-visible{outline:2px solid #ffe3ad; outline-offset:2px}
+  .seasonal-body{padding:12px; overflow-y:auto; display:flex; flex-direction:column; gap:10px}
+  .valentine-body{align-items:center; padding:10px 12px 14px}
+  .valentine-gifts-panel{width:min(100%,380px); display:flex; flex-direction:column; align-items:center}
+  /* Пилоты, счётчик и письма — существующий renderValentineCards из игры. */
+  .valentine-cards{width:min(100%,380px); margin-top:14px; padding:12px; border:1px solid #d5a77d66; border-radius:12px; background:#132524}
+  .valentine-cards h4{margin:0; color:#ffe6c1; font:700 15px/1.3 system-ui,sans-serif}
+  .valentine-cards-count,.valentine-cards-hint{margin:5px 0; color:#c7d7ce; font:400 12px/1.4 system-ui,sans-serif}
+  .valentine-pilot-grid{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin:10px 0}
+  .valentine-pilot{min-height:94px; padding:6px 4px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+    border:1px solid #9d82635c; border-radius:9px; background:#1b3530; color:#f8e9d2; font:600 11px/1.2 system-ui,sans-serif; cursor:pointer}
+  .valentine-pilot[aria-pressed="true"]{border-color:#f1c790; background:#365044}
+  .valentine-pilot img{width:42px; height:42px; object-fit:cover; border-radius:50%}
+  .valentine-messages{color:#e2e8dc; font:400 12px/1.45 system-ui,sans-serif}
+  .valentine-messages>p{margin:8px 0 0}
+  .valentine-message{padding:10px; margin-top:8px; border:1px solid #c49a6a55; border-radius:9px; background:#352b25}
+  .valentine-message strong{color:#ffdbac}
+  .valentine-message p{margin:5px 0 0; white-space:pre-wrap; overflow-wrap:anywhere}
+  .valentine-trail-rewards{width:100%; margin-top:14px; padding:12px; border:1px solid #d5a77d66; border-radius:12px;
+    background:linear-gradient(160deg,rgba(35,38,48,.94),rgba(20,31,34,.98));}
+  .valentine-trail-rewards h4{margin:0; color:#ffe6c1; font:700 15px/1.3 system-ui,sans-serif}
+  .valentine-trail-intro{margin:4px 0 10px; color:#c7d7ce; font:400 11.5px/1.4 system-ui,sans-serif}
+  .valentine-trail-list{display:flex; flex-direction:column; gap:8px}
+  .valentine-trail-card{display:grid; grid-template-columns:96px minmax(0,1fr); gap:9px; align-items:center;
+    padding:8px; border:1px solid rgba(226,183,196,.22); border-radius:10px;
+    background:linear-gradient(115deg,rgba(48,36,49,.62),rgba(20,36,39,.82));}
+  .valentine-trail-card.is-ready{border-color:rgba(255,199,143,.72); box-shadow:inset 0 0 16px rgba(244,160,180,.08)}
+  .valentine-trail-card.is-claimed{border-color:rgba(126,232,180,.5); background:linear-gradient(115deg,rgba(33,54,49,.72),rgba(20,36,39,.82))}
+  .valentine-trail-sample{width:96px; height:54px; display:block; overflow:visible}
+  .valentine-trail-title{margin:0; color:#fff0e8; font:700 12px/1.3 system-ui,sans-serif}
+  .valentine-trail-condition{margin:3px 0 6px; color:#cbbbc2; font:500 10.5px/1.3 system-ui,sans-serif}
+  .valentine-trail-progress{height:4px; overflow:hidden; border-radius:9px; background:rgba(255,255,255,.1)}
+  .valentine-trail-progress span{display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#e98db4,#ffd9aa,#fff0e8)}
+  .valentine-trail-action{display:flex; justify-content:flex-end; margin-top:6px}
+  .valentine-trail-btn{min-height:28px; padding:4px 9px; border:1px solid rgba(255,205,168,.62); border-radius:8px;
+    background:linear-gradient(135deg,#8b4b65,#633a58); color:#fff1e7; font:700 10.5px/1.2 system-ui,sans-serif; cursor:pointer}
+  .valentine-trail-btn:disabled{border-color:rgba(255,255,255,.12); background:rgba(255,255,255,.05); color:#a8b6b0; cursor:default}
+  .valentine-trail-card.is-claimed .valentine-trail-btn{border-color:rgba(126,232,180,.42); color:#a4edc1}
+  .valentine-trail-btn:focus-visible{outline:2px solid #ffe3ad; outline-offset:2px}
+  .trail-path-glow{fill:none; stroke-width:11; stroke-linecap:round; opacity:.58; filter:blur(4px)}
+  .trail-path-main{fill:none; stroke-width:4.2; stroke-linecap:round; opacity:.94}
+  .trail-path-core{fill:none; stroke:rgba(255,250,246,.96); stroke-width:1.25; stroke-linecap:round; opacity:.84}
+  .trail-path-dash{fill:none; stroke:rgba(255,247,239,.85); stroke-width:2; stroke-linecap:round;
+    stroke-dasharray:1 9; animation:trail-spark-flow 1.7s linear infinite; animation-play-state:paused}
+  .trail-orbit{fill:none; stroke-width:1.5; stroke-dasharray:2 11; animation:trail-spark-flow 2.4s linear infinite; animation-play-state:paused}
+  .trail-tip{animation:trail-tip-pulse 1.4s ease-in-out infinite alternate; animation-play-state:paused; transform-box:fill-box; transform-origin:center}
+  .valentine-trail-card.is-motion-visible .trail-path-dash,.valentine-trail-card.is-motion-visible .trail-orbit,.valentine-trail-card.is-motion-visible .trail-tip{animation-play-state:running}
+  @keyframes trail-spark-flow{to{stroke-dashoffset:-40}}
+  @keyframes trail-tip-pulse{to{opacity:.42;transform:scale(.58)}}
+  @media (max-width:340px){.valentine-trail-card{grid-template-columns:80px minmax(0,1fr);gap:7px}.valentine-trail-sample{width:80px}}
+  @media (prefers-reduced-motion:reduce){.trail-path-dash,.trail-orbit,.trail-tip{animation:none}}
+
+  /* info-блок следует за сценой, как tree-viewer-info у ёлки:
+     счётчик подарков → инспекция → коллекция → интро */
+  .tree-progress-head{display:flex; flex-direction:column; gap:2px; margin-bottom:8px}
+  .tree-star-state{font-size:11.5px; color:#9ec0b6}
+  .tree-star-state.is-lit{color:#ffe07d; font-weight:700}
+
+  /* сцена витрины: весь ангар целиком (как в просмотре ёлки), стенд внизу */
+  .scene{position:relative; width:100%; aspect-ratio:848/1264; border-radius:14px; overflow:hidden;
+    background:#050b0d url(hangar_mech_room_v2.webp) center top/cover no-repeat;
+    border:1px solid rgba(140,219,193,.34); margin-bottom:8px}
+  .scene-truck{position:absolute; left:50%; bottom:25%; width:78%; transform:translateX(-50%); z-index:0; pointer-events:none}
+  .scene-truck img{display:block; width:100%; height:auto; user-select:none; -webkit-user-drag:none;
+    filter:brightness(.84) saturate(.84) contrast(.97) drop-shadow(0 5px 8px rgba(0,0,0,.34))}
+  .scene-repair-bubble{position:absolute;left:3%;top:4%;z-index:2;width:min(72%,300px);padding:8px 10px;border:1px solid rgba(216,179,114,.58);border-left:3px solid #d8b372;border-radius:9px;background:rgba(8,17,18,.88);box-shadow:0 4px 14px #0008;color:#eee7d9}
+  .scene-repair-bubble strong{display:block;color:#ffe2ac;font:700 10px/1.3 system-ui,sans-serif}
+  .scene-repair-bubble p{margin:3px 0 0;font:500 clamp(9px,2.6vw,12px)/1.35 system-ui,sans-serif}
+  .scene-stand{position:absolute; left:50%; bottom:3.5%; width:90%; transform:translateX(-50%); z-index:1}
+  .scene-stand>img,.stand-stage>img{display:block; width:100%; height:auto; user-select:none; -webkit-user-drag:none}
+  .stand-gifts{position:absolute; inset:0; pointer-events:none}
+  .stand-gift-contact{position:absolute; z-index:0; transform:translate(-50%,-50%); border-radius:50%;
+    background:radial-gradient(ellipse,rgba(0,0,0,.88) 0%,rgba(0,0,0,.46) 45%,transparent 76%); filter:blur(2px); pointer-events:none}
+  .stand-gift{position:absolute; z-index:1; display:block; transform:translate(-50%,-100%); object-fit:contain; object-position:50% 100%;
+    filter:drop-shadow(0 2px 2px rgba(0,0,0,.76)) drop-shadow(0 0 3px rgba(255,196,116,.28));
+    animation:gift-glow 3.6s ease-in-out infinite; animation-delay:var(--gift-delay,0s);
+    user-select:none; -webkit-user-drag:none}
+  @keyframes gift-glow{
+    0%,100%{filter:drop-shadow(0 2px 2px rgba(0,0,0,.76)) drop-shadow(0 0 3px rgba(255,196,116,.28))}
+    50%{filter:drop-shadow(0 2px 2px rgba(0,0,0,.76)) drop-shadow(0 0 8px rgba(255,196,116,.62)) drop-shadow(0 0 13px rgba(255,135,72,.26))}
+  }
+  @media (prefers-reduced-motion:reduce){.stand-gift{animation:none}}
+  .scene .hot{position:absolute; transform:translate(-50%,-50%); border-radius:10px;
+    background:transparent; border:0; cursor:pointer}
+  .scene .hot:focus-visible{outline:2px solid var(--brass); outline-offset:2px}
+  .scene .hot[hidden]{display:none}
+  .gift-progress-control{display:flex; flex-direction:column; gap:7px; margin:2px 0 8px; padding:10px 11px;
+    border:1px solid rgba(255,255,255,.1); border-radius:11px; background:rgba(0,0,0,.24)}
+  .gift-progress-label{display:flex; align-items:center; justify-content:space-between; gap:12px;
+    color:#e6f3ec; font-size:12px; font-weight:650}
+  .gift-progress-label output{color:#ffe07d; font-variant-numeric:tabular-nums}
+  .gift-progress-control input[type="range"]{width:100%; height:26px; margin:0; accent-color:#d8b372; cursor:pointer}
+  .gift-progress-control input[type="range"]:focus-visible{outline:2px solid #ffe3ad; outline-offset:3px}
+  .gift-progress-note{margin:0; color:#a9c7be; font-size:10.5px; line-height:1.35}
+
+  /* карточка инспекции подарка */
+  .tree-inspect-card{
+    display:flex; align-items:center; gap:10px; width:100%;
+    padding:8px 10px; border-radius:11px; margin-bottom:8px;
+    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1);
+  }
+  .tree-inspect-card strong{font-size:13.5px}
+  .tree-inspect-card small{display:block; font-size:11px; opacity:.8}
+  .tree-inspect-glyph{
+    width:64px; height:64px; border-radius:14px; flex:0 0 auto; padding:4px;
+    display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(circle at 50% 48%, rgba(255,232,165,.32), rgba(14,38,40,.86));
+    border:1px solid rgba(255,218,128,.36);
+  }
+  .tree-inspect-glyph[data-region="fire"]{background:radial-gradient(circle at 50% 48%, rgba(255,118,36,.44), rgba(32,14,10,.88)); border-color:rgba(255,140,66,.62); box-shadow:0 0 12px rgba(255,96,26,.32)}
+  .tree-inspect-glyph[data-region="air"]{background:radial-gradient(circle at 50% 48%, rgba(162,174,255,.44), rgba(18,22,42,.88)); border-color:rgba(176,188,255,.62); box-shadow:0 0 12px rgba(132,124,255,.32)}
+  .tree-inspect-glyph[data-region="earth"]{background:radial-gradient(circle at 50% 48%, rgba(56,232,128,.42), rgba(10,32,22,.88)); border-color:rgba(82,235,140,.60); box-shadow:0 0 12px rgba(34,214,106,.30)}
+  .tree-inspect-glyph[data-region="water"]{background:radial-gradient(circle at 50% 48%, rgba(34,214,240,.44), rgba(8,28,40,.88)); border-color:rgba(68,220,248,.62); box-shadow:0 0 12px rgba(18,188,232,.32)}
+  .tree-inspect-art{width:100%; height:100%; object-fit:contain; display:block}
+
+  /* бокс переключателей — как в ёлке, внутри модалки */
+  .tree-switches-box{
+    display:flex; flex-direction:column; width:100%;
+    padding:2px 12px; margin-bottom:8px; border-radius:12px;
+    background:rgba(0,0,0,.24); border:1px solid rgba(255,255,255,.08);
+  }
+  .settings-row{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    min-height:48px; padding:4px 0; border-bottom:1px solid rgba(182,193,163,.12);
+    font-size:14px; line-height:1.25; cursor:pointer;
+  }
+  .settings-row span{min-width:0; overflow-wrap:anywhere}
+  .settings-row small{display:block; margin-top:3px; color:#b2c5b0; font-size:10px}
+  .settings-row input{
+    appearance:none; -webkit-appearance:none; position:relative; flex:none;
+    width:42px; height:24px; margin:0; border:1px solid rgba(145,170,143,.5);
+    border-radius:999px; background:#071f20; cursor:pointer;
+  }
+  .settings-row input::before{content:''; position:absolute; left:3px; top:3px;
+    width:16px; height:16px; border-radius:50%; background:#9cb09f}
+  .settings-row input:checked{background:#c5ba86; border-color:#e0d19e}
+  .settings-row input:checked::before{transform:translateX(18px); background:#1b3730}
+  .tree-switch-row{min-height:44px; padding:6px 0; font-size:13px; color:#e6f3ec}
+  .tree-switch-row:last-child{border-bottom:0}
+  .tree-switch-row small{margin-top:2px; font-size:10.5px; color:#9ec0b6}
+
+  /* бокс регионов: пилюли с артом подарков, как у ёлки */
+  .tree-regions-box{
+    display:flex; flex-direction:column; gap:6px; width:100%;
+    padding:8px 10px; border-radius:11px; margin-bottom:8px;
+    background:rgba(0,0,0,.24);
+  }
+  .tree-regions-title{font-size:11.5px; font-weight:700; color:#cde8de}
+  .tree-reg-row{display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px}
+  .tree-reg-dots{display:flex; gap:5px}
+  .tree-reg-dot{
+    width:30px; height:30px; padding:2px; border-radius:50%;
+    border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.05);
+    color:rgba(255,255,255,.35); display:inline-flex; align-items:center; justify-content:center;
+    font-size:11px;
+  }
+  .tree-reg-dot.is-owned{background:radial-gradient(circle at 50% 45%, rgba(255,232,160,.18), rgba(10,28,28,.85)); cursor:pointer}
+  .tree-reg-dot.is-owned[data-region="fire"]{background:radial-gradient(circle at 50% 45%, rgba(255,118,36,.36), rgba(28,12,8,.88)); border-color:rgba(255,140,66,.68)}
+  .tree-reg-dot.is-owned[data-region="air"]{background:radial-gradient(circle at 50% 45%, rgba(162,174,255,.36), rgba(16,20,38,.88)); border-color:rgba(176,188,255,.68)}
+  .tree-reg-dot.is-owned[data-region="earth"]{background:radial-gradient(circle at 50% 45%, rgba(56,232,128,.34), rgba(10,30,20,.88)); border-color:rgba(82,235,140,.66)}
+  .tree-reg-dot.is-owned[data-region="water"]{background:radial-gradient(circle at 50% 45%, rgba(34,214,240,.36), rgba(8,26,36,.88)); border-color:rgba(68,220,248,.68)}
+  .tree-reg-art{width:100%; height:100%; object-fit:contain; display:block}
+
+  .tree-intro-note{margin:0; font-size:11.5px; line-height:1.38; color:#a9c7be}
+
+  .stages-panel{width:min(100%,380px); display:flex; flex-direction:column; gap:12px; padding-bottom:6px}
+  .repair-dialogue{margin:10px 0 4px;padding:12px 13px;border:1px solid rgba(216,179,114,.38);border-left:3px solid #d8b372;border-radius:10px;background:linear-gradient(130deg,#1b2a28,#111d20);color:#e8e5d9}
+  .repair-dialogue-heading{display:flex;justify-content:space-between;color:#d8b372;font:700 9px/1.4 system-ui,sans-serif;letter-spacing:.12em}
+  .repair-dialogue>strong{display:block;margin-top:7px;color:#ffe6c1;font:700 12px system-ui,sans-serif}
+  .repair-dialogue p{margin:4px 0;color:#f0e8d9;font:500 13px/1.45 system-ui,sans-serif}
+  .repair-dialogue small{color:#a9beb3;font:400 11px/1.4 system-ui,sans-serif}
+  .story-roadmap{padding:13px;border:1px solid #d5a77d55;border-radius:12px;background:#142321}
+  .story-roadmap h4{margin:0 0 4px;color:#ffe6c1;font:700 15px system-ui,sans-serif}
+  .story-roadmap>p{margin:0 0 10px;color:#b9c9c2;font:400 11px/1.45 system-ui,sans-serif}
+  .roadmap-step{position:relative;margin:0 0 9px;padding:8px 9px 8px 30px;border-radius:8px;background:#1d2c2a;color:#c7d7ce;font:400 11px/1.4 system-ui,sans-serif}
+  .roadmap-step:before{content:attr(data-step);position:absolute;left:8px;top:8px;color:#e3bd83;font-weight:700}
+  .roadmap-step strong{color:#ffe6c1}
+  .preview-end-control{padding:12px;border:1px solid #d5a77d55;border-radius:12px;background:#142321;color:#d5e2db;font:400 11px/1.4 system-ui,sans-serif}
+  .preview-end-control label{display:block;margin-bottom:5px;color:#ffe6c1;font-weight:700}
+  .preview-end-control select,.preview-end-control button{min-height:36px;padding:7px 10px;border:1px solid #d5a77d77;border-radius:8px;background:#1c302d;color:#f5ead7;font:600 11px system-ui,sans-serif}
+  .preview-end-control p{margin:7px 0;color:#b9c9c2}
+  #eventFinishedState{margin-top:9px;padding:9px;border-radius:8px;background:#20332b}
+  #eventFinishedState strong{color:#ffe2a6}
+  .appearance-entry{position:fixed;right:12px;bottom:12px;z-index:80}
+  .appearance-entry button{padding:9px 12px;border:1px solid #d8b372;border-radius:10px;background:#152622;color:#ffe6c1;font:700 12px system-ui,sans-serif;box-shadow:0 5px 18px #0008}
+  #appearanceOptions{display:grid;gap:7px;margin:9px 0}
+  #appearanceOptions button{min-height:38px;padding:8px 10px;border:1px solid #d5a77d66;border-radius:9px;background:#1c302d;color:#f5ead7;text-align:left;font:600 12px system-ui,sans-serif}
+  #appearanceOptions button:disabled{opacity:.72}
+  .stage-envelope-lock,.letter-stage-live,.fortune-stage{padding:13px; border:1px solid rgba(213,167,125,.4); border-radius:12px; background:linear-gradient(145deg,#172a28,#101c20)}
+  .stage-envelope-lock h4,.letter-stage-live h4{margin:4px 0; color:#ffe6c1; font:700 15px/1.3 system-ui,sans-serif}
+  .stage-envelope-lock p,.letter-stage-live p,.fortune-stage p{color:#c7d7ce; font:400 12px/1.45 system-ui,sans-serif}
+  .stage-kicker{color:#d6a87c; font:700 9px/1.4 system-ui,sans-serif; letter-spacing:.11em}
+  .stage-lock-progress{display:block; color:#ffe2a6; font-size:11px}
+  .stage-transition-copy{padding:10px; border-left:2px solid #df9b80; background:#1d2928; border-radius:0 8px 8px 0}
+  .letter-demo-control{display:flex; flex-direction:column; gap:5px; margin:8px 0; color:#dfd4c1; font:600 11px system-ui,sans-serif}
+  .letter-demo-control label{display:flex; justify-content:space-between; gap:8px}
+  .letter-demo-control output{color:#ffe2a6; font-variant-numeric:tabular-nums}
+  .letter-demo-control input{width:100%; accent-color:#d89087}
+  .letter-demo-control small{color:#9eb4ab; font:400 10px/1.4 system-ui,sans-serif}
+  .fortune-stage{border-color:#d5b46c77; background:linear-gradient(145deg,#28271d,#142323)}
+  .fortune-stage strong{color:#ffe2a6}
+  .letter-stage-live[hidden],.stage-envelope-lock[hidden],.fortune-stage[hidden]{display:none}
+  .letter-stage-live .valentine-trail-rewards{margin-top:0}
+  .valentine-message-reaction{margin-top:7px!important; padding-top:7px; border-top:1px solid #d6b98d44; color:#ffd6ad}
+
+  /* Витрина и коллекция остаются автономным макетом. */
+</style>
+</head>
+<body>
+
+<div class="garage">
+  <div class="vignette"></div>
+
+  <!-- баннер: структура .garage-seasonal-banner как в игре -->
+  <div class="hud">
+    <div class="garage-seasonal-banner" id="garageBanner">
+      <div class="gsb-active-row">
+        <button type="button" class="gsb-btn" id="openEvent">
+          <span class="gsb-title" id="bannerTitle">Спросить Деда<span class="gsb-dot" aria-hidden="true"></span></span>
+          <span class="gsb-sub" id="bannerSubtitle">Музыкальная шкатулка найдена · 1/20</span>
+        </button>
+        <button type="button" class="gsb-music-btn valentine-music-btn" id="musicBtn"
+                aria-pressed="false" aria-label="Музыка шкатулки" title="Музыка шкатулки">
+          <img src="samples/val_water_shell_box.webp" alt="" draggable="false">
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="stand-glow"></div>
+  <div class="postal-truck" aria-hidden="true"><img class="postal-truck-art" src="post_truck_stage_0.webp" alt="" draggable="false"></div>
+  <div class="stand-stage" id="standStage">
+    <img src="stage_v6_blank.webp" alt="Изогнутая пустая витрина на чёрном бархате" draggable="false">
+    <div class="stand-gifts" aria-hidden="true"></div>
+  </div>
+
+</div>
+
+<!-- Модалка: единая витрина события. -->
+<div class="seasonal-modal valentine-modal" id="eventDialog" role="dialog" aria-modal="true" aria-labelledby="valentineTitle" hidden>
+  <div class="seasonal-card valentine-card">
+    <header class="seasonal-header">
+      <h3 id="valentineTitle">Любовь, почта и монстры</h3>
+      <button type="button" class="menu-x-close seasonal-close-btn" id="closeEvent" aria-label="Закрыть окно события">
+        <svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+
+    <div class="seasonal-tabs" id="eventTabs" role="tablist" aria-label="Любовь, почта и монстры">
+      <button type="button" class="seasonal-tab is-active" role="tab" id="tabShowcase" aria-controls="giftsPanel" aria-selected="true" tabindex="0" data-tab="showcase">🎁 Витрина</button>
+      <button type="button" class="seasonal-tab" role="tab" id="tabValentines" aria-controls="valentinesPanel" aria-selected="false" tabindex="-1" data-tab="valentines">🧭 Этапы</button>
+    </div>
+
+    <div class="seasonal-body valentine-body">
+      <div class="valentine-gifts-panel" id="giftsPanel" role="tabpanel" aria-labelledby="tabShowcase" tabindex="0" data-panel="showcase">
+        <!-- сцена первой — как в просмотре ёлки: сначала stage, затем info -->
+        <div class="scene" id="sceneWrap">
+          <div class="scene-truck" aria-hidden="true"><img class="postal-truck-art" src="post_truck_stage_0.webp" alt="" draggable="false"></div>
+          <div class="scene-repair-bubble" id="sceneRepairBubble" aria-live="polite" hidden><strong id="sceneRepairSpeaker">Дед</strong><p id="sceneRepairLine"></p></div>
+          <div class="scene-stand" id="sceneStand">
+            <img src="stage_v6_blank.webp" alt="Витрина с подарками на фоне ангара">
+            <div class="stand-gifts" aria-hidden="true"></div>
+            <!-- подарки и hotspots расставляет скрипт -->
+          </div>
+        </div>
+
+        <div class="tree-viewer-info">
+        <!-- прогресс: как tree-progress-head у ёлки (счётчик + статус-строка) -->
+        <div class="tree-progress-head">
+          <strong>Подарки: <span class="found-count">1</span> / 20</strong>
+          <label class="gift-progress-control" for="giftFoundSlider">
+            <span class="gift-progress-label"><span>Обычные подарки</span><span><output id="regularFoundOutput">0</output> / 19</span></span>
+            <input id="giftFoundSlider" type="range" min="0" max="19" step="1" value="0"
+                   aria-describedby="giftProgressNote" aria-label="Число найденных обычных подарков">
+            <span class="gift-progress-note" id="giftProgressNote">Музыкальная шкатулка — первая из 20 находок. Кадр грузовика меняется на 4, 7, 10, 13, 16 и 19 подарках.</span>
+          </label>
+          <span class="tree-star-state" id="valState">Ремонт: исходное состояние</span>
+        </div>
+
+        <!-- карточка инспекции: структура tree-inspect-card -->
+        <div class="tree-inspect-card" id="inspect">
+          <span class="tree-inspect-glyph" data-region="water"><img class="tree-inspect-art" src="samples/val_water_shell_box.webp" alt=""></span>
+          <div>
+            <strong>Шкатулка-ракушка</strong>
+            <small>💧 Храм · подарок события</small>
+          </div>
+        </div>
+
+        <!-- регионы: бокс с пилюлями-артом, как tree-regions-box -->
+        <div class="tree-regions-box">
+          <div class="tree-regions-title">Коллекция по локациям</div>
+          <div id="regionsGrid"></div>
+        </div>
+
+        <p class="tree-intro-note">Демо-ползунок показывает найденные подарки. Кадр грузовика и реплика Деда меняются на согласованных порогах; на 1/20 и 20/20 отдельной реплики нет.</p>
+        </div>
+      </div>
+      <section class="stages-panel" id="valentinesPanel" role="tabpanel" aria-labelledby="tabValentines" tabindex="0" data-panel="valentines" hidden aria-label="Этапы события">
+        <section class="story-roadmap">
+          <h4>Этапы события</h4>
+          <div class="roadmap-step" data-step="0"><strong>Предзагрузка · 1–6 февраля 2027 UTC.</strong> Без анонса и видимого интерфейса.</div>
+          <div class="roadmap-step" data-step="1"><strong>Первая находка · с 7 февраля.</strong> В обычном рейде, в том числе при Дневном Контракте Адвента, первый особый враг/босс гарантированно оставляет шкатулку. Подбор касанием — без хода врага.</div>
+          <div class="roadmap-step" data-step="2"><strong>Шкатулка и доклад.</strong> Баннер «Спросить Деда» → первый разговор о шкатулке → при следующем входе в Гараж отдельный доклад о разбитом почтовом грузовике → «Посмотреть витрину».</div>
+          <div class="roadmap-step" data-step="3"><strong>Подарки · 20 всего, включая шкатулку.</strong> Кадры грузовика и реплики ремонта — только на порогах 4, 7, 10, 13, 16 и 19. На 1/20 окно сюрприза содержит первую реплику порога; отдельной строки ремонта на 1/20 и новой реплики/кадра на 20/20 нет.</div>
+          <div class="roadmap-step" data-step="4"><strong>Письма · 29 всего.</strong> До 20/20 — только закрытые конверты, без авторов и текста. После 20/20 письма сгруппированы по пилотам; подбор и реакция — одно сообщение Garage radio с пометкой «АНГАР · РЕАКЦИЯ». После 29/29 открываются печеньки судьбы в существующем игровом процессе; Адвент не меняется.</div>
+          <div class="roadmap-step" data-step="5"><strong>Завершение и следы.</strong> С 21 февраля — кнопка завершения во вкладке «Этапы», без всплывающего напоминания. Cutoff: 2 марта 2027, 00:00 UTC; бой не прерывается, дропы и подбор закрываются, финал — при следующем входе в Гараж. Ручной и автоматический финал одинаковы: безымянный водитель увозит грузовик с подарками; Дед предполагает, что через год монстры снова его разобьют. Витрина скрывается, музыка выключается. Один открытый след можно окончательно выбрать через «Облик» сейчас или позже, без срока; не надевается автоматически. Остальные открытые следы — только для просмотра в архиве. Если следов нет, выбора нет, финал есть.</div>
+        </section>
+        <div id="trailRewardsHost"></div>
+        <section class="preview-end-control" aria-label="Демонстрация даты завершения">
+          <label for="previewEventDate">Демо-дата</label>
+          <select id="previewEventDate"><option value="20">20 февраля</option><option value="21">21 февраля</option><option value="cutoff">2 марта · cutoff</option></select>
+          <p id="eventEndHint">До 21 февраля сбор продолжается.</p>
+          <button type="button" id="finishEventButton" hidden>Завершить событие</button>
+          <button type="button" id="resetPreviewStory">Сбросить сценарий</button>
+        </section>
+        <section class="stage-envelope-lock" id="letterStageLock" aria-live="polite">
+          <div class="stage-kicker">СЛЕДУЮЩИЙ ЭТАП · ПОСЛЕ 20 ПОДАРКОВ</div>
+          <h4>Письма от монстров</h4>
+          <p>До открытия — только закрытые конверты: ни авторов, ни текста писем.</p>
+          <div class="envelope-stack" aria-label="Закрытые конверты без автора и текста"><span>✉</span><span>✉</span><span>✉</span><span>✉</span><span>✉</span></div>
+          <strong class="stage-lock-progress">Откроется на 20/20 подарков</strong>
+        </section>
+        <section class="letter-stage-live" id="letterStageLive" hidden aria-label="Коллекция валентинок">
+          <p class="stage-transition-copy">После 20/20 подарков монстры начинают ронять валентинки в случайном порядке. Подобранное письмо и реакция пилота приходят одним сообщением в Garage radio с пометкой «АНГАР · РЕАКЦИЯ»; в этой вкладке найденные письма можно перечитать, сгруппировав по пилотам.</p>
+          <div class="letter-demo-control" id="letterDemoControl">
+            <label for="letterFoundSlider"><span>Найдено валентинок</span><output id="letterFoundOutput">0</output> / 29</label>
+            <input id="letterFoundSlider" type="range" min="0" max="29" step="1" value="0" aria-label="Число найденных валентинок">
+            <small>Ползунок в превью показывает число подобранных писем; их тексты взяты из каталога и сгруппированы по пилотам.</small>
+          </div>
+          <div id="letterGallery"></div>
+          <section class="fortune-stage" id="fortuneStage" hidden>
+            <strong>Печеньки судьбы открыты</strong>
+            <p>После 29/29 доступны привычные печеньки с существующими предсказаниями.</p>
+          </section>
+        </section>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="seasonal-modal" id="grandpaTalkDialog" role="dialog" aria-modal="true" aria-labelledby="grandpaTalkTitle" hidden>
+  <div class="seasonal-card valentine-card grandpa-talk-card">
+    <header class="seasonal-header"><h3 id="grandpaTalkTitle">Музыкальная шкатулка</h3></header>
+    <div class="seasonal-body grandpa-talk-body">
+      <div class="grandpa-story-head"><img src="pilots/mercenary_portrait.webp" alt="" draggable="false"><strong>Дед · Старший механик</strong></div>
+      <p>— Дай-ка шкатулку.</p>
+      <p class="grandpa-story-direction">Дед открывает её и прислушивается к мелодии.</p>
+      <p>— Хм. Музыка ничего. Я не впечатлён — просто проверю, откуда она взялась. Пойду на разведку.</p>
+      <button type="button" class="grandpa-talk-close" id="closeGrandpaTalk">Договорились!</button>
+    </div>
+  </div>
+</div>
+
+<div class="seasonal-modal" id="postScoutDialog" role="dialog" aria-modal="true" aria-labelledby="postScoutTitle" hidden>
+  <div class="seasonal-card valentine-card grandpa-talk-card">
+    <header class="seasonal-header"><h3 id="postScoutTitle">Новости с разведки</h3></header>
+    <div class="seasonal-body grandpa-talk-body">
+      <div class="grandpa-story-head"><img src="pilots/mercenary_portrait.webp" alt="" draggable="false"><strong>Дед · Старший механик</strong></div>
+      <p>— Разведка удалась. Нашёл разбитый почтовый грузовик: монстры полезли за подарками и разворотили его.</p>
+      <p>— Он вёз почту ко Дню святого Валентина. Мы с пилотами займёмся грузовиком.</p>
+      <p>— А ты поищи остальные подарки. На стенде явно больше одного места.</p>
+      <button type="button" class="grandpa-talk-close" id="viewShowcase">Посмотреть витрину</button>
+    </div>
+  </div>
+</div>
+
+<div class="seasonal-modal" id="finalStoryDialog" role="dialog" aria-modal="true" aria-labelledby="finalStoryTitle" hidden>
+  <div class="seasonal-card valentine-card grandpa-talk-card">
+    <header class="seasonal-header"><h3 id="finalStoryTitle">Финал события</h3></header>
+    <div class="seasonal-body grandpa-talk-body">
+      <div class="grandpa-story-head"><img src="pilots/mercenary_portrait.webp" alt="" draggable="false"><strong>Дед · Старший механик</strong></div>
+      <p>Прислали безымянного водителя, и тот увёз грузовик с подарками. Дед подозревает, что через год монстры снова его разобьют.</p>
+      <p>Открытые следы доступны для одноразового выбора через «Облик» — сейчас или позже, без срока. Выбранный след не надевается автоматически; остальные открытые следы остаются в архиве только для просмотра. Если открытых следов нет, окна выбора не будет.</p>
+      <button type="button" class="grandpa-talk-close" id="openAppearanceFromFinal" hidden>Выбрать след через «Облик»</button>
+      <button type="button" class="grandpa-talk-close" id="closeFinalStory">Закрыть</button>
+      <button type="button" class="preview-reset-after-end" id="resetPreviewAfterEnding">Сбросить сценарий</button>
+    </div>
+  </div>
+</div>
+
+<div class="appearance-entry" id="appearanceEntry" hidden>
+  <button type="button" id="openAppearance">Облик · выбор сувенира</button>
+</div>
+<div class="seasonal-modal" id="appearanceSouvenirDialog" role="dialog" aria-modal="true" aria-labelledby="appearanceTitle" hidden>
+  <div class="seasonal-card valentine-card grandpa-talk-card">
+    <header class="seasonal-header"><h3 id="appearanceTitle">Облик · сувенир события</h3></header>
+    <div class="seasonal-body grandpa-talk-body">
+      <p id="appearanceChoiceHint"></p>
+      <div id="appearanceOptions"></div>
+      <button type="button" class="grandpa-talk-close" id="closeAppearance">Закрыть</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const GIFTS = [
+  {id:'val_fire_rose',        name:'Сварная роза',      region:'fire'},
+  {id:'val_fire_lantern',     name:'Фонарь-сердце',     region:'fire'},
+  {id:'val_fire_clockwork',   name:'Заводное сердце',   region:'fire'},
+  {id:'val_fire_chocolates',  name:'Шоколад с перцем',  region:'fire'},
+  {id:'val_fire_mittens',     name:'Рукавицы',          region:'fire'},
+  {id:'val_air_balloon',      name:'Воздушный шар',     region:'air'},
+  {id:'val_air_bird',         name:'Заводная птичка',   region:'air'},
+  {id:'val_air_radios',       name:'Пара раций',        region:'air'},
+  {id:'val_air_compass',      name:'Компас с сердцем',  region:'air'},
+  {id:'val_air_kite',         name:'Воздушный змей',    region:'air'},
+  {id:'val_earth_teddy',      name:'Бронемишка',        region:'earth'},
+  {id:'val_earth_bouquet',    name:'Букет из гаек',     region:'earth'},
+  {id:'val_earth_ring',       name:'Кольцо из шайбы',   region:'earth'},
+  {id:'val_earth_cookies',    name:'Печенье-сердечки',  region:'earth'},
+  {id:'val_earth_cushion',    name:'Подушка-сердце',    region:'earth'},
+  {id:'val_water_pearl',      name:'Жемчужная подвеска',region:'water'},
+  {id:'val_water_shell_box',  name:'Шкатулка-ракушка',  region:'water'},
+  {id:'val_water_globe',      name:'Снежный шар',       region:'water'},
+  {id:'val_water_mugs',       name:'Кружки',            region:'water'},
+  {id:'val_water_mirror',     name:'Зеркало-сердце',    region:'water'},
+];
+
+// координаты подарков в stage_v6.json (та же раскладка), проценты
+const POS = [
+  [14.04,28.3,6.16,13.77],
+  [20.52,23.95,6.16,14.33],
+  [27.0,23.04,6.16,11.26],
+  [33.49,22.02,6.16,10.43],
+  [39.97,21.88,6.16,9.18],
+  [46.45,21.45,6.16,15.58],
+  [52.93,21.1,6.16,10.99],
+  [59.41,20.64,6.16,12.65],
+  [65.9,21.68,6.16,12.38],
+  [72.38,24.91,6.16,14.61],
+  [78.86,25.43,6.16,12.94],
+  [85.34,28.37,6.16,13.63],
+  [23.07,51.38,6.78,13.63],
+  [30.88,54.11,6.78,12.24],
+  [38.7,56.44,6.78,11.26],
+  [46.51,55.8,6.78,15.43],
+  [54.32,55.92,6.78,15.43],
+  [62.13,54.6,6.78,15.58],
+  [69.94,55.19,6.78,10.85],
+  [77.75,50.41,6.78,16.41]
+];
+
+// Шкатулка — отдельный постоянный подарок, не управляется ползунком.
+const SHELL_BOX_ID = 'val_water_shell_box';
+const REGULAR_GIFTS = GIFTS.filter(g => g.id !== SHELL_BOX_ID);
+const OWNED = new Set();
+let regularFoundCount = 0;
+const REGION_RU = {fire:'🔥 Кузня', air:'💨 Разлом', earth:'🌿 Лес', water:'💧 Храм'};
+function upperShelfBaseline(x){
+  const left = POS[0][0], right = POS[11][0];
+  const side = (x - (left + right) / 2) / ((right - left) / 2);
+  return 26 + 6 * side * side;
+}
+const REGION_COLOR = {fire:'#ff7043', air:'#8fd3ff', earth:'#c9a227', water:'#5fd0c4'};
+
+// Порядок, имена пилотов и портреты перенесены из CLASSES/FESTIVE_GEAR_QUOTES игры.
+const PILOTS = [
+  {id:'adventurer', name:'Дед', art:'mercenary'},
+  {id:'barbarian', name:'Штурмовик', art:'assault'},
+  {id:'mage', name:'Тактик', art:'tactician'},
+  {id:'ranger', name:'Биохимик', art:'biochemist'},
+  {id:'rogue', name:'Снабженец', art:'quartermaster'},
+  {id:'paladin', name:'Термит', art:'thermite'},
+  {id:'priest', name:'Выживальщик', art:'survivalist'},
+  {id:'raider', name:'Бронник', art:'armorer'},
+  {id:'warrior', name:'Проломщик', art:'breacher'},
+  {id:'assassin', name:'Перехватчик', art:'interceptor'},
+];
+let VALENTINE_CARDS = [];
+let foundValentineCount = 0;
+let selectedCardPilot = '';
+const claimedTrailRewards = new Set();
+let selectedSouvenir = '';
+const VALENTINE_TRAIL_REWARDS = [
+  {
+    id:'trail_blush_thread', title:'Сердце по адресу', desc:'Коралловый шлейф с жемчужным световым ядром.',
+    metric:'gifts', threshold:10, condition:'10 подарков',
+    svg:`<svg class="valentine-trail-sample" viewBox="0 0 180 56" role="img" aria-label="Кораллово-жемчужный след">
+      <defs><linearGradient id="trail-blush" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe8d9"/><stop offset=".45" stop-color="#f28eae"/><stop offset="1" stop-color="#ffc878"/></linearGradient></defs>
+      <path d="M8 43 C35 43 39 14 66 18 S97 49 122 31 149 11 172 16" class="trail-path-glow" stroke="url(#trail-blush)"/>
+      <path d="M8 43 C35 43 39 14 66 18 S97 49 122 31 149 11 172 16" class="trail-path-main trail-orbit" stroke="url(#trail-blush)"/>
+      <path d="M8 43 C35 43 39 14 66 18 S97 49 122 31 149 11 172 16" class="trail-path-core trail-path-dash"/>
+      <circle cx="172" cy="16" r="4.3" fill="#fff2df" class="trail-tip"/><circle cx="172" cy="16" r="8" fill="#f29ab5" opacity=".3"/>
+      <circle cx="49" cy="23" r="2" fill="#fff0df"/><circle cx="104" cy="37" r="1.7" fill="#ffe2ed"/><circle cx="139" cy="21" r="1.5" fill="#ffe7b9"/>
+    </svg>`,
+  },
+  {
+    id:'trail_silk_resonance', title:'Доставлено с чувством', desc:'Двойной розово-лиловый след с искрами на поворотах.',
+    metric:'gifts', threshold:20, condition:'20 подарков',
+    svg:`<svg class="valentine-trail-sample" viewBox="0 0 180 56" role="img" aria-label="Двойной розово-лиловый след">
+      <defs><linearGradient id="trail-silk-a" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#ffb7cb"/><stop offset=".55" stop-color="#db8be9"/><stop offset="1" stop-color="#fff0d6"/></linearGradient><linearGradient id="trail-silk-b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffd59f"/><stop offset=".56" stop-color="#ff91b3"/><stop offset="1" stop-color="#c2a2ff"/></linearGradient></defs>
+      <path d="M8 16 C42 17 37 43 70 41 S101 12 128 17 151 43 172 38" class="trail-path-glow" stroke="url(#trail-silk-a)"/>
+      <path d="M8 16 C42 17 37 43 70 41 S101 12 128 17 151 43 172 38" class="trail-path-main trail-orbit" stroke="url(#trail-silk-a)"/>
+      <path d="M8 16 C42 17 37 43 70 41 S101 12 128 17 151 43 172 38" class="trail-path-core trail-path-dash"/>
+      <path d="M8 24 C36 24 44 49 72 47 S105 20 132 25 154 49 172 45" fill="none" stroke="url(#trail-silk-b)" stroke-width="2.4" stroke-linecap="round" opacity=".9"/>
+      <circle cx="172" cy="38" r="4" fill="#fff4e9" class="trail-tip"/><circle cx="172" cy="38" r="8" fill="#e7a4e4" opacity=".25"/>
+      <circle cx="70" cy="41" r="2.3" fill="#fff1df"/><circle cx="128" cy="17" r="2" fill="#ffe8bd"/>
+    </svg>`,
+  },
+  {
+    id:'trail_sonnet_dawn', title:'Письмо на одной ноте', desc:'Тройной опаловый шлейф с золотыми вспышками.',
+    metric:'valentines', threshold:5, condition:'5 валентинок',
+    svg:`<svg class="valentine-trail-sample" viewBox="0 0 180 56" role="img" aria-label="Опаловый розово-золотой след">
+      <defs><linearGradient id="trail-sonnet" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#f5a5c8"/><stop offset=".35" stop-color="#d5a5ff"/><stop offset=".72" stop-color="#fff0c8"/><stop offset="1" stop-color="#ff9eaa"/></linearGradient></defs>
+      <path d="M8 41 C33 39 39 14 65 16 S92 47 116 39 143 12 172 14" class="trail-path-glow" stroke="url(#trail-sonnet)"/>
+      <path d="M8 41 C33 39 39 14 65 16 S92 47 116 39 143 12 172 14" class="trail-path-main trail-orbit" stroke="url(#trail-sonnet)"/>
+      <path d="M8 41 C33 39 39 14 65 16 S92 47 116 39 143 12 172 14" class="trail-path-core trail-path-dash"/>
+      <path d="M8 46 C37 47 46 25 69 25 S96 50 121 45 149 23 172 22" fill="none" stroke="#ffcf9d" stroke-width="1.8" stroke-linecap="round" opacity=".92"/>
+      <circle cx="172" cy="14" r="4.5" fill="#fff5dc" class="trail-tip"/><circle cx="172" cy="14" r="9" fill="#f1a5cc" opacity=".28"/>
+      <path d="M50 11v8m-4-4h8M120 29v7m-3.5-3.5h7" stroke="#fff0cf" stroke-width="1.4" stroke-linecap="round" opacity=".9"/>
+      <circle cx="89" cy="20" r="1.7" fill="#fff5df"/><circle cx="140" cy="34" r="1.5" fill="#ffdbad"/>
+    </svg>`,
+  },
+];
+
+function trailRewardProgress(reward, foundGifts, foundValentines){
+  const current = reward.metric === 'gifts' ? foundGifts : foundValentines;
+  return { current, target:reward.threshold, ready:current >= reward.threshold,
+    percent:Math.min(100, Math.round(current / reward.threshold * 100)) };
+}
+
+function renderTrailRewards(){
+  const section = document.createElement('section'); section.className = 'valentine-trail-rewards';
+  const heading = document.createElement('h4'); heading.textContent = 'Награды · следы пальца';
+  const intro = document.createElement('p'); intro.className = 'valentine-trail-intro';
+  intro.textContent = 'Три следа доступны с первого открытия вкладки; прогресс копится за подарки и подобранные валентинки.';
+  const list = document.createElement('div'); list.className = 'valentine-trail-list';
+  for (const reward of VALENTINE_TRAIL_REWARDS) {
+    const progress = trailRewardProgress(reward, OWNED.size, foundValentineCount);
+    const claimed = claimedTrailRewards.has(reward.id);
+    const card = document.createElement('article');
+    card.className = `valentine-trail-card${claimed ? ' is-claimed' : progress.ready ? ' is-ready' : ''}`;
+    card.dataset.reward = reward.id;
+    const sample = document.createElement('div'); sample.innerHTML = reward.svg;
+    const content = document.createElement('div');
+    const title = document.createElement('h5'); title.className = 'valentine-trail-title'; title.textContent = reward.title;
+    const condition = document.createElement('p'); condition.className = 'valentine-trail-condition';
+    const shown = Math.min(progress.current, progress.target);
+    condition.textContent = `${reward.condition} · ${shown}/${progress.target}`;
+    const bar = document.createElement('div'); bar.className = 'valentine-trail-progress';
+    bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', `${reward.title}: ${shown} из ${progress.target}`);
+    bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', String(progress.target));
+    bar.setAttribute('aria-valuenow', String(shown));
+    const fill = document.createElement('span'); fill.style.width = `${progress.percent}%`; bar.append(fill);
+    const actions = document.createElement('div'); actions.className = 'valentine-trail-action';
+    actions.setAttribute('aria-live', 'polite');
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'valentine-trail-btn';
+    if (claimed) { button.disabled = true; button.textContent = '✓ Получено'; }
+    else if (progress.ready) {
+      button.textContent = 'Забрать след';
+      button.addEventListener('click', () => {
+        claimedTrailRewards.add(reward.id);
+        rewardHost.replaceChildren(renderTrailRewards());
+        refreshTrailPreviewMotion();
+      });
+    } else { button.disabled = true; button.textContent = `🔒 ${progress.target - progress.current} ещё`; }
+    actions.appendChild(button); content.append(title, condition, bar, actions); card.append(sample, content); list.appendChild(card);
+  }
+  section.append(heading, intro, list);
+  return section;
+}
+
+function paintCounts(){
+  document.querySelectorAll('.found-count').forEach(el => el.textContent = OWNED.size);
+  const bannerSubtitle = document.getElementById('bannerSubtitle');
+  if (bannerSubtitle && document.querySelector('.garage')?.classList.contains('event-unlocked')) {
+    bannerSubtitle.textContent = `Подарки: ${OWNED.size}/20`;
+  }
+  const output = document.getElementById('regularFoundOutput');
+  if (output) output.value = regularFoundCount;
+  const truckStage = Math.min(6, Math.floor(Math.max(0, OWNED.size - 1) / 3));
+  document.querySelectorAll('.postal-truck-art').forEach(img => {
+    img.src = `post_truck_stage_${truckStage}.webp`;
+    img.dataset.stage = String(truckStage);
+  });
+}
+
+function renderStageGifts(){
+  document.querySelectorAll('.stand-gifts').forEach(layer => {
+    layer.replaceChildren();
+    GIFTS.forEach((gift, i) => {
+      if (!OWNED.has(gift.id)) return;
+      const [x, y, width, height] = POS[i];
+      const baseline = i < 12 ? upperShelfBaseline(x) : y + height / 2 + 1.6;
+      const contact = document.createElement('span');
+      contact.className = 'stand-gift-contact';
+      contact.style.left = `${x}%`;
+      contact.style.top = `${baseline}%`;
+      contact.style.width = `${width * 1.35}%`;
+      contact.style.height = '1.4%';
+      layer.appendChild(contact);
+      const art = document.createElement('img');
+      art.className = 'stand-gift';
+      art.src = `samples/${gift.id}.webp`;
+      art.alt = '';
+      art.draggable = false;
+      art.style.left = `${x}%`;
+      art.style.top = `${baseline}%`;
+      art.style.width = `${width}%`;
+      art.style.height = `${height}%`;
+      art.style.setProperty('--gift-delay', `${(i % 7) * 0.23}s`);
+      layer.appendChild(art);
+    });
+  });
+}
+
+function syncFoundState(){
+  OWNED.clear();
+  OWNED.add(SHELL_BOX_ID);
+  REGULAR_GIFTS.slice(0, regularFoundCount).forEach(gift => OWNED.add(gift.id));
+  paintCounts();
+  buildRegions();
+  renderStageGifts();
+  buildHotspots();
+}
+
+/* строки «Коллекция по локациям»: локации из игры + пилюли с артом — как в ёлке */
+function regionRowsHtml(){
+  return ['fire','air','earth','water'].map(r => {
+    const items = GIFTS.filter(g => g.region === r);
+    const got = items.filter(g => OWNED.has(g.id)).length;
+    const dots = items.map(g => {
+      const yes = OWNED.has(g.id);
+      if (yes) return `<button type="button" class="tree-reg-dot is-owned" data-region="${g.region}"`
+        + ` data-gift="${g.id}" title="${g.name}" aria-label="${g.name}"><img class="tree-reg-art" src="samples/${g.id}.webp" alt=""></button>`;
+      return `<span class="tree-reg-dot" title="${g.name}">·</span>`;
+    }).join('');
+    return `<div class="tree-reg-row"><span>${REGION_RU[r]} <b>${got}/${items.length}</b></span>`
+         + `<div class="tree-reg-dots">${dots}</div></div>`;
+  }).join('');
+}
+function bindRegionPicks(host){
+  host.querySelectorAll('[data-gift]').forEach(btn => {
+    btn.addEventListener('click', () => inspect(GIFTS.find(g => g.id === btn.dataset.gift)));
+  });
+}
+
+/* регионы: пилюли с артом подарков (как tree-reg-dot у ёлки) */
+function buildRegions(){
+  const host = document.getElementById('regionsGrid');
+  if (!host) return;
+  host.innerHTML = regionRowsHtml();
+  bindRegionPicks(host);
+}
+
+function buildHotspots(){
+  const wrap = document.getElementById('sceneStand');
+  wrap.querySelectorAll('.hot').forEach(button => button.remove());
+  GIFTS.forEach((g, i) => {
+    if (!OWNED.has(g.id)) return;
+    const [x, y, pw, ph] = POS[i];
+    const baseline = i < 12 ? upperShelfBaseline(x) : y + ph / 2 + 1.6;
+    const btn = document.createElement('button');
+    btn.className = 'hot is-owned';
+    btn.style.left = x + '%';
+    btn.style.top = (baseline - ph / 2) + '%';
+    btn.style.width = (pw * 1.18) + '%';
+    btn.style.height = (ph * 1.22) + '%';
+    btn.setAttribute('aria-label', g.name);
+    btn.addEventListener('click', () => inspect(g));
+    wrap.appendChild(btn);
+  });
+}
+
+function inspect(g){
+  const card = document.getElementById('inspect');
+  const glyph = card.querySelector('.tree-inspect-glyph');
+  glyph.dataset.region = g.region;
+  glyph.querySelector('img').src = `samples/${g.id}.webp`;
+  card.querySelector('strong').textContent = g.name;
+  const state = OWNED.has(g.id) ? 'найден' : 'ещё не найден';
+  const small = card.querySelector('small');
+  small.textContent = `${REGION_RU[g.region]} · ${state}`;
+  small.style.color = OWNED.has(g.id) ? '' : REGION_COLOR[g.region];
+}
+
+/* ---------- модалка события ---------- */
+const modal = document.getElementById('eventDialog');
+const eventTabs = [...document.querySelectorAll('#eventTabs [role="tab"]')];
+const eventPanels = [...document.querySelectorAll('#eventDialog [data-panel]')];
+function selectEventTab(tab, focus=false){
+  eventTabs.forEach(t => {
+    const active = t === tab;
+    t.classList.toggle('is-active', active);
+    t.setAttribute('aria-selected', String(active));
+    t.tabIndex = active ? 0 : -1;
+  });
+  const selected = tab.dataset.tab;
+  eventPanels.forEach(panel => { panel.hidden = panel.dataset.panel !== selected; });
+  if (focus) tab.focus();
+}
+function openModal(){
+  modal.hidden = false;
+  document.getElementById('closeEvent').focus();
+}
+function closeModal(){
+  modal.hidden = true;
+  document.getElementById('openEvent').focus();
+}
+const STORY_PHASE_KEY = 'february_showcase_story_phase_v2';
+const storyPhase = () => { try { return localStorage.getItem(STORY_PHASE_KEY) || 'first_talk'; } catch { return 'first_talk'; } };
+function setStoryPhase(value){ try { localStorage.setItem(STORY_PHASE_KEY, value); } catch {} }
+function resetPreviewProgress(){
+  try { localStorage.removeItem(STORY_PHASE_KEY); } catch {}
+  location.reload();
+}
+document.getElementById('resetPreviewStory').addEventListener('click', resetPreviewProgress);
+document.getElementById('resetPreviewAfterEnding').addEventListener('click', resetPreviewProgress);
+document.getElementById('closeFinalStory').addEventListener('click', () => {
+  document.getElementById('finalStoryDialog').hidden = true;
+  setStoryPhase('event_finished_seen');
+});
+document.getElementById('finalStoryDialog').addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    document.getElementById('closeFinalStory').click();
+  }
+  if (event.key === 'Tab') { event.preventDefault(); document.getElementById('closeFinalStory').focus(); }
+});
+function openPostScoutReport(){
+  document.getElementById('postScoutDialog').hidden = false;
+  setStoryPhase('report_pending');
+  document.getElementById('viewShowcase').focus();
+}
+function enterShowcase(){
+  document.getElementById('postScoutDialog').hidden = true;
+  if (storyPhase() !== 'event_shown') document.getElementById('grandpaTalkDialog').hidden = true;
+  setStoryPhase('event_shown');
+  document.querySelector('.garage').classList.add('event-unlocked');
+  document.getElementById('bannerTitle').firstChild.textContent = 'Любовь, почта и монстры';
+  document.getElementById('bannerSubtitle').textContent = `Подарки: ${OWNED.size}/20`;
+  selectEventTab(document.getElementById('tabShowcase'));
+  openModal();
+}
+document.getElementById('openEvent').addEventListener('click', () => {
+  const phase = storyPhase();
+  if (phase === 'first_talk') openGrandpaTalk();
+  else if (phase === 'return_pending') document.getElementById('bannerSubtitle').textContent = 'Загляни в Гараж позже';
+  else if (phase === 'report_pending') openPostScoutReport();
+  else enterShowcase();
+});
+function closeGrandpaTalk(){
+  document.getElementById('grandpaTalkDialog').hidden = true;
+  setStoryPhase('return_pending');
+  document.getElementById('bannerSubtitle').textContent = 'Загляни в Гараж позже';
+  document.getElementById('openEvent').focus();
+}
+document.getElementById('closeGrandpaTalk').addEventListener('click', closeGrandpaTalk);
+document.getElementById('grandpaTalkDialog').addEventListener('keydown', event => {
+  if (event.key === 'Escape') { event.preventDefault(); closeGrandpaTalk(); }
+  if (event.key === 'Tab') { event.preventDefault(); document.getElementById('closeGrandpaTalk').focus(); }
+});
+document.getElementById('viewShowcase').addEventListener('click', enterShowcase);
+document.getElementById('postScoutDialog').addEventListener('keydown', event => {
+  if (event.key === 'Escape') { event.preventDefault(); enterShowcase(); }
+  if (event.key === 'Tab') { event.preventDefault(); document.getElementById('viewShowcase').focus(); }
+});
+document.getElementById('closeEvent').addEventListener('click', closeModal);
+modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+modal.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
+  const tab = e.target.closest('[role="tab"]');
+  if (tab && eventTabs.includes(tab) && ['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) {
+    e.preventDefault();
+    const i = eventTabs.indexOf(tab);
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? eventTabs.length - 1
+      : (i + (e.key === 'ArrowRight' ? 1 : -1) + eventTabs.length) % eventTabs.length;
+    selectEventTab(eventTabs[next], true);
+    return;
+  }
+  if (e.key !== 'Tab') return;
+  const controls = [...modal.querySelectorAll('button:not(:disabled):not([tabindex="-1"]), [tabindex="0"]')]
+    .filter(node => node.getClientRects().length);
+  if (!controls.length) return;
+  const first = controls[0], last = controls[controls.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+eventTabs.forEach(tab => tab.addEventListener('click', () => selectEventTab(tab)));
+
+document.getElementById('giftFoundSlider').addEventListener('input', event => {
+  regularFoundCount = Number(event.currentTarget.value);
+  syncFoundState();
+});
+syncFoundState();
+// Превью этапов события: сначала только подарки, затем письма и предсказания.
+const stageLock = document.getElementById('letterStageLock');
+const letterLive = document.getElementById('letterStageLive');
+const rewardHost = document.getElementById('trailRewardsHost');
+const letterSlider = document.getElementById('letterFoundSlider');
+const previewEventDate = document.getElementById('previewEventDate');
+const finishEventButton = document.getElementById('finishEventButton');
+const eventEndHint = document.getElementById('eventEndHint');
+let previewEventFinished = false;
+function eligibleTrails(){
+  return VALENTINE_TRAIL_REWARDS.filter(reward => trailRewardProgress(reward, OWNED.size, foundValentineCount).ready);
+}
+function renderAppearanceChoices(){
+  const eligible = eligibleTrails();
+  const host = document.getElementById('appearanceOptions');
+  const hint = document.getElementById('appearanceChoiceHint');
+  host.replaceChildren();
+  if (selectedSouvenir) {
+    const selected = VALENTINE_TRAIL_REWARDS.find(reward => reward.id === selectedSouvenir);
+    hint.textContent = `Выбрано: ${selected?.title || selectedSouvenir}. След доступен в Гардеробе, но не надет автоматически. Выбор окончательный.`;
+    eligible.filter(reward => reward.id !== selectedSouvenir).forEach(reward => {
+      const item = document.createElement('button'); item.type = 'button'; item.disabled = true;
+      item.textContent = `${reward.title} · архив, только просмотр`; host.appendChild(item);
+    });
+    return;
+  }
+  hint.textContent = eligible.length
+    ? 'Выбери один открытый след сейчас или закрой это окно и вернись к выбору через «Облик» позже. Выбор не имеет срока.'
+    : 'Открытых следов нет, поэтому окно выбора сувенира не показывается.';
+  eligible.forEach(reward => {
+    const button = document.createElement('button'); button.type = 'button';
+    button.textContent = `Выбрать: ${reward.title}`;
+    button.addEventListener('click', () => {
+      selectedSouvenir = reward.id;
+      renderAppearanceChoices();
+      document.getElementById('appearanceEntry').querySelector('button').textContent = `Облик · ${reward.title}`;
+    });
+    host.appendChild(button);
+  });
+}
+function openAppearanceChoices(){
+  renderAppearanceChoices();
+  document.getElementById('appearanceSouvenirDialog').hidden = false;
+  document.getElementById('closeAppearance').focus();
+}
+document.getElementById('openAppearance').addEventListener('click', openAppearanceChoices);
+document.getElementById('openAppearanceFromFinal').addEventListener('click', () => {
+  document.getElementById('finalStoryDialog').hidden = true;
+  openAppearanceChoices();
+});
+document.getElementById('closeAppearance').addEventListener('click', () => {
+  document.getElementById('appearanceSouvenirDialog').hidden = true;
+});
+function finishPreviewEvent(){
+  if (previewEventFinished) return;
+  previewEventFinished = true;
+  const eligible = eligibleTrails();
+  document.getElementById('appearanceEntry').hidden = eligible.length === 0 && !selectedSouvenir;
+  document.getElementById('openAppearance').textContent = selectedSouvenir ? 'Облик · просмотр архива' : 'Облик · выбрать сувенир';
+  const appearanceButton = document.getElementById('openAppearanceFromFinal');
+  appearanceButton.hidden = eligible.length === 0 && !selectedSouvenir;
+  appearanceButton.textContent = selectedSouvenir ? 'Просмотреть сувенир через «Облик»' : 'Выбрать след через «Облик»';
+  renderAppearanceChoices();
+  document.getElementById('giftFoundSlider').disabled = true;
+  letterSlider.disabled = true;
+  previewEventDate.disabled = true;
+  finishEventButton.hidden = true;
+  eventEndHint.hidden = true;
+  const music = document.getElementById('musicBtn');
+  eventMusic.pause(); eventMusic.currentTime = 0;
+  music.classList.remove('is-active'); music.setAttribute('aria-pressed', 'false');
+  document.getElementById('eventDialog').hidden = true;
+  document.querySelector('.garage').classList.add('event-ended');
+  setStoryPhase('event_ended');
+  document.getElementById('finalStoryDialog').hidden = false;
+  document.getElementById('closeFinalStory').focus();
+}
+function syncPreviewEventEnd(){
+  if (previewEventFinished) return;
+  const value = previewEventDate.value;
+  if (value === 'cutoff') {
+    finishEventButton.hidden = true;
+    eventEndHint.textContent = 'Наступил cutoff: событие завершается автоматически.';
+    finishPreviewEvent();
+  } else if (value === '21') {
+    eventEndHint.hidden = false;
+    eventEndHint.textContent = 'С 21 февраля доступна кнопка завершения; сбор продолжается, пока её не нажмут.';
+    finishEventButton.hidden = false;
+  } else {
+    eventEndHint.hidden = false;
+    eventEndHint.textContent = 'До 21 февраля сбор продолжается.';
+    finishEventButton.hidden = true;
+  }
+}
+previewEventDate.addEventListener('change', syncPreviewEventEnd);
+finishEventButton.addEventListener('click', finishPreviewEvent);
+let trailPreviewObserver = null;
+const trailMotionMedia = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+const trailLowEnd = (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2)
+  || (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 2);
+function refreshTrailPreviewMotion(){
+  trailPreviewObserver?.disconnect();
+  trailPreviewObserver = null;
+  const cards = [...rewardHost.querySelectorAll('.valentine-trail-card')];
+  cards.forEach(card => card.classList.remove('is-motion-visible'));
+  if (trailMotionMedia?.matches || trailLowEnd || !('IntersectionObserver' in window)) return;
+  trailPreviewObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => entry.target.classList.toggle('is-motion-visible', entry.isIntersecting && document.visibilityState === 'visible'));
+  }, {root: document.querySelector('.seasonal-body'), threshold: 0.2});
+  cards.forEach(card => trailPreviewObserver.observe(card));
+}
+trailMotionMedia?.addEventListener?.('change', refreshTrailPreviewMotion);
+document.addEventListener('visibilitychange', refreshTrailPreviewMotion);
+function updatePreviewStages(){
+  foundValentineCount = Number(letterSlider.value);
+  const complete = regularFoundCount >= 19;
+  stageLock.hidden = complete;
+  letterLive.hidden = !complete;
+  rewardHost.replaceChildren(renderTrailRewards());
+  refreshTrailPreviewMotion();
+  const totalGifts = regularFoundCount + 1;
+  const repairStops = [4, 7, 10, 13, 16, 19];
+  // Exact approved dialogue belongs here; do not substitute invented lines.
+  document.getElementById('sceneRepairBubble').hidden = true;
+  const truckStage = totalGifts >= 19 ? 6 : totalGifts >= 16 ? 5 : totalGifts >= 13 ? 4 : totalGifts >= 10 ? 3 : totalGifts >= 7 ? 2 : totalGifts >= 4 ? 1 : 0;
+  document.getElementById('valState').textContent = totalGifts >= 20
+    ? '20/20 · грузовик готов'
+    : `Ремонт: следующий кадр на ${[4,7,10,13,16,19].find(n => n > totalGifts) || 20}/20`;
+  const count = foundValentineCount;
+  document.getElementById('letterFoundOutput').value = count;
+  document.getElementById('fortuneStage').hidden = count < 29;
+  const gallery = document.getElementById('letterGallery');
+  gallery.replaceChildren();
+  if (count < 1) return;
+  const catalog = VALENTINE_CARDS;
+  const groups = new Map();
+  catalog.slice(0, count).forEach(card => {
+    const list = groups.get(card.pilot) || []; list.push(card); groups.set(card.pilot, list);
+  });
+  for (const [pilotId, cards] of groups) {
+    const pilot = PILOTS.find(item => item.id === pilotId);
+    const section = document.createElement('section'); section.className = 'valentine-cards';
+    const heading = document.createElement('h4'); heading.textContent = pilot?.name || 'Пилот'; section.appendChild(heading);
+    cards.forEach(card => {
+      const article = document.createElement('article'); article.className = 'valentine-message';
+      const author = document.createElement('strong'); author.textContent = `✉ От кого: ${card.author_ru}`;
+      const text = document.createElement('p'); text.textContent = card.text_ru;
+      const reaction = document.createElement('p'); reaction.className = 'valentine-message-reaction';
+      reaction.textContent = card.reaction_ru || card.pilot_reaction_ru || '';
+      article.append(author, text); if (reaction.textContent) article.appendChild(reaction);
+      section.appendChild(article);
+    });
+    gallery.appendChild(section);
+  }
+}
+document.getElementById('giftFoundSlider').addEventListener('input', updatePreviewStages);
+letterSlider.addEventListener('input', updatePreviewStages);
+updatePreviewStages();
+syncPreviewEventEnd();
+if (storyPhase() === 'report_pending') {
+  openPostScoutReport();
+} else if (storyPhase() === 'return_pending') {
+  document.getElementById('bannerSubtitle').textContent = 'Загляни в Гараж позже';
+} else if (storyPhase() === 'event_shown') {
+  document.querySelector('.garage').classList.add('event-unlocked');
+  document.getElementById('bannerTitle').firstChild.textContent = 'Любовь, почта и монстры';
+  document.getElementById('bannerSubtitle').textContent = `Подарки: ${OWNED.size}/20`;
+} else if (storyPhase() === 'event_ended') {
+  finishPreviewEvent();
+} else if (storyPhase() === 'event_finished_seen') {
+  previewEventFinished = true;
+  document.querySelector('.garage').classList.add('event-ended');
+  document.getElementById('giftFoundSlider').disabled = true;
+  letterSlider.disabled = true;
+  previewEventDate.disabled = true;
+}
+fetch('cards.json').then(response => response.json()).then(catalog => {
+  VALENTINE_CARDS = catalog.cards || [];
+  letterSlider.max = String(VALENTINE_CARDS.length || 29);
+  document.getElementById('letterFoundOutput').value = letterSlider.value;
+  document.querySelector('.letter-demo-control label').lastChild.textContent = ` / ${VALENTINE_CARDS.length || 29}`;
+  updatePreviewStages();
+}).catch(() => {});
+
+
+/* музыка события: свой трек пака, как кнопка музыки в баннере игры */
+const musicBtn = document.getElementById('musicBtn');
+const eventMusic = new Audio('valentinemusicbox.opus');
+eventMusic.loop = true;
+musicBtn.addEventListener('click', () => {
+  if (eventMusic.paused) {
+    void eventMusic.play().then(() => {
+      musicBtn.classList.add('is-active');
+      musicBtn.setAttribute('aria-pressed', 'true');
+    }).catch(() => {});
+  } else {
+    eventMusic.pause();
+    musicBtn.classList.remove('is-active');
+    musicBtn.setAttribute('aria-pressed', 'false');
+  }
+});
+</script>
+</body>
+</html>
