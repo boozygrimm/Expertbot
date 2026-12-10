@@ -694,7 +694,8 @@ function paintCounts(){
   }
   const output = document.getElementById('regularFoundOutput');
   if (output) output.value = regularFoundCount;
-  const truckStage = Math.min(6, Math.floor(Math.max(0, OWNED.size - 1) / 3));
+  const totalGifts = OWNED.size;
+  const truckStage = totalGifts >= 19 ? 6 : totalGifts >= 16 ? 5 : totalGifts >= 13 ? 4 : totalGifts >= 10 ? 3 : totalGifts >= 7 ? 2 : totalGifts >= 4 ? 1 : 0;
   document.querySelectorAll('.postal-truck-art').forEach(img => {
     img.src = `post_truck_stage_${truckStage}.webp`;
     img.dataset.stage = String(truckStage);
@@ -1030,13 +1031,26 @@ function updatePreviewStages(){
   rewardHost.replaceChildren(renderTrailRewards());
   refreshTrailPreviewMotion();
   const totalGifts = regularFoundCount + 1;
-  const repairStops = [4, 7, 10, 13, 16, 19];
-  // Exact approved dialogue belongs here; do not substitute invented lines.
-  document.getElementById('sceneRepairBubble').hidden = true;
-  const truckStage = totalGifts >= 19 ? 6 : totalGifts >= 16 ? 5 : totalGifts >= 13 ? 4 : totalGifts >= 10 ? 3 : totalGifts >= 7 ? 2 : totalGifts >= 4 ? 1 : 0;
+  const repairLines = {
+    1: 'Нашли шкатулку — и тут же обнаружили этот грузовик. Я только взгляну, что с ним… Потом не говорите, что я сам вызвался.',
+    4: 'Стёкла целы, печать на месте. Кто поставил сердечко? Ладно. Выглядит лучше, чем дыра.',
+    7: 'Окна уже светятся, панели встали ровно. Всё идёт по плану. Какому именно — решу позже.',
+    10: 'Грузовик снова похож на грузовик. Прекрасно. Теперь, пожалуйста, никто не предлагал бы его украсить.',
+    13: 'Кто повесил гирлянду? …Ясно. Только не снимайте — теперь без неё как-то пусто.',
+    16: 'Я отвлёкся на минуту — и сердечки уже повсюду. Ремонт, говорили вы. Очень убедительно.',
+    19: 'Ну вот: починили, украсили — теперь грузовик готов к почтовому рейсу. И нет, бантик ему больше не нужен.'
+  };
+  const repairStops = [1, 4, 7, 10, 13, 16, 19];
+  const bubble = document.getElementById('sceneRepairBubble');
+  const repairLine = repairLines[totalGifts];
+  bubble.hidden = !repairLine || totalGifts >= 20;
+  if (repairLine && !bubble.hidden) {
+    document.getElementById('sceneRepairSpeaker').textContent = 'Дед';
+    document.getElementById('sceneRepairLine').textContent = repairLine;
+  }
   document.getElementById('valState').textContent = totalGifts >= 20
     ? '20/20 · грузовик готов'
-    : `Ремонт: следующий кадр на ${[4,7,10,13,16,19].find(n => n > totalGifts) || 20}/20`;
+    : `Ремонт: следующий кадр на ${repairStops.find(n => n > totalGifts) || 20}/20`;
   const count = foundValentineCount;
   document.getElementById('letterFoundOutput').value = count;
   document.getElementById('fortuneStage').hidden = count < 29;
