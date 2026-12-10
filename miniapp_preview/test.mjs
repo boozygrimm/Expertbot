@@ -7136,4 +7136,17 @@ test('Valentine v1 content: 29 complete unique cards target supported pilots and
       assert.ok(card[key].trim(), `${card.id}.${key} is not empty`);
     }
   }
+  const compiled = buildSync({
+    entryPoints: [fileURLToPath(new URL('./src/valentine_event.js', import.meta.url))],
+    bundle: true, format: 'cjs', platform: 'node', write: false,
+  }).outputFiles[0].text;
+  const loaded = { exports: {} };
+  new Function('module', 'exports', compiled)(loaded, loaded.exports);
+  const api = loaded.exports;
+  assert.equal(api.VALENTINE_CATALOG_VERSION, 1);
+  assert.equal(api.VALENTINE_CARD_COUNT, 29);
+  assert.deepEqual(api.getValentineCardsForPilot('ranger').map(card => card.id), production.cards.filter(card => card.pilot === 'ranger').map(card => card.id));
+  assert.equal(api.getValentineCardById('val_card_01').id, 'val_card_01');
+  assert.equal(api.getValentineCardById('missing'), null);
+  assert.deepEqual(api.getValentineCardsForPilot('missing'), []);
 });

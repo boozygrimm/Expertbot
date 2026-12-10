@@ -17,6 +17,7 @@
 
 ### 1. Data and event contract
 - [x] Identify a production catalog location and copy the 29-letter catalog under `miniapp_preview/content/holidays/valentine/v1/`; retain the mockup copy temporarily and add a parity/shape test.
+- [x] Add `src/valentine_event.js` as a read-only catalog API (get card/by pilot); keep progression/release behavior deliberately out until the rules are confirmed. Bundle/API tests pass.
 - [ ] Define stable event ID, date window/configuration, profile-save schema/version, gift milestones, letter-unlock rule, reward IDs and idempotent claim semantics. Preview shows thresholds 10/20 gifts and 5 letters, but exact grant/earn rules and dates remain product decisions.
 - [ ] Add pure validation/tests for progression-state migration, malformed state, boundaries, repeat claims, and event disabled/out-of-window behavior after the contract is settled.
 - **Exit:** written contract and tests pass; no UI integration yet.
