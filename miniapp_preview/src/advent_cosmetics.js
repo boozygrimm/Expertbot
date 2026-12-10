@@ -355,6 +355,9 @@ export const COSMETIC_TRAILS = Object.freeze({
     colors: [[255, 96, 132], [255, 216, 86], [82, 244, 172], [110, 196, 255]],
     swatch: 'linear-gradient(90deg,#ff5e84,#ffd856,#52f4ac,#6ec4ff)',
   },
+  trail_valentine_address: { id: 'trail_valentine_address', glyph: '💌', particleStyle: 'stardust', colors: [[255,232,217],[242,142,174],[255,200,120],[255,245,240]], swatch: 'linear-gradient(90deg,#ffe8d9,#f28eae,#ffc878)' },
+  trail_valentine_delivery: { id: 'trail_valentine_delivery', glyph: '💝', particleStyle: 'stardust', colors: [[255,183,203],[219,139,233],[255,213,159],[194,162,255]], swatch: 'linear-gradient(90deg,#ffb7cb,#db8be9,#c2a2ff)' },
+  trail_valentine_sonnet: { id: 'trail_valentine_sonnet', glyph: '✉️', particleStyle: 'stardust', colors: [[245,165,200],[213,165,255],[255,240,200],[255,158,170]], swatch: 'linear-gradient(90deg,#f5a5c8,#d5a5ff,#fff0c8,#ff9eaa)' },
   // Legacy IDs remain usable for anyone who already received them. They are
   // not granted by Advent or advertised as upcoming event rewards.
   trail_ice_cyclone: { id: 'trail_ice_cyclone', glyph: '☄️', particleStyle: 'frost', colors: [[188,232,255],[120,180,255],[236,250,255],[150,206,255]], swatch: 'linear-gradient(90deg,#bce8ff,#78b4ff,#96ceff)' },
@@ -755,6 +758,9 @@ export const ADVENT_RU = Object.freeze({
     trail_steam_plume: 'Паровой шлейф',
     trail_crystal_shards: 'Кристаллическая шрапнель',
     trail_facet_light: 'Свет граней',
+    trail_valentine_address: 'Сердце по адресу',
+    trail_valentine_delivery: 'Доставлено с чувством',
+    trail_valentine_sonnet: 'Письмо на одной ноте',
   },
   days: {
     1: { title: 'Снегопад в Гараже', note: '«Опять климат-контроль в ангаре чудит — пошёл мелкий снег прямо под потолком. Зато красиво! Если надоест — выключишь тумблером в Облике.»' },

@@ -7608,12 +7608,30 @@ html.mobile-webview[data-raid-perf="lite"] .raid-orb {
   font-size: 12px;
   line-height: 1.36;
   min-height: calc(1.36em * 4);
+  max-height: calc(1.36em * 4);
+  overflow: hidden;
   color: #e8f1eb;
-  white-space: normal;
+  white-space: pre-line;
   word-break: break-word;
   transition: opacity .22s ease;
 }
 .garage-comms-text.is-swapping { opacity: 0.25; }
+.garage-comms-text-inner { display: block; white-space: pre-line; }
+.garage-comms-text.is-marquee .garage-comms-text-inner {
+  animation: garage-comms-marquee var(--garage-comms-marquee-duration, 24s) linear infinite;
+}
+.garage-comms-msg { overflow: hidden; }
+.garage-comms-msg:hover .garage-comms-text.is-marquee .garage-comms-text-inner,
+.garage-comms-text.is-marquee:focus .garage-comms-text-inner { animation-play-state: paused; }
+@keyframes garage-comms-marquee {
+  0%, 10% { transform: translateY(0); }
+  45%, 55% { transform: translateY(var(--garage-comms-marquee-distance, -40px)); }
+  90%, 100% { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .garage-comms-text.is-marquee .garage-comms-text-inner { animation: none !important; }
+  .garage-comms-text.is-overflowing { overflow-y: auto; }
+}
 .garage-journal-btn {
   position: relative;
   flex: 0 0 auto;
@@ -8241,6 +8259,7 @@ html.raid-lite-perf .story-dossier-sheet { animation: none; }
     font-size: 11px;
     line-height: 1.34;
     min-height: calc(1.34em * 4);
+    max-height: calc(1.34em * 4);
   }
 }
 
@@ -9690,6 +9709,14 @@ html[data-raid-idle="1"] .hud-challenge-sparkles > i { animation-play-state: pau
   width: 110%;
   height: 110%;
 }
+.cell.type-ornament .valentine-loot-art {
+  filter: drop-shadow(0 0 5px rgba(255, 162, 197, .38));
+}
+.cell.type-ornament .valentine-loot-expired {
+  color: #b69aa7;
+  font: 700 1.5rem/1 system-ui, sans-serif;
+  opacity: .62;
+}
 .cell.type-ornament.frozen {
   border-color: #8fccef;
 }
@@ -9768,6 +9795,52 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
   position: relative;
   z-index: 2;
 }
+.garage-valentine-banner {
+  margin: 0 0 8px;
+  position: relative;
+  z-index: 2;
+  color: #ffeaf1;
+  border: 1px solid rgba(241, 151, 184, .46);
+  border-radius: 12px;
+  padding: 8px 11px;
+  background: linear-gradient(135deg, rgba(57, 30, 49, .94), rgba(27, 26, 43, .96));
+  font: 600 12px/1.4 system-ui, sans-serif;
+}
+.garage-valentine-banner[hidden] { display: none !important; }
+.garage-valentine-banner button {
+  margin-top: 5px;
+  padding: 5px 9px;
+  border: 1px solid rgba(255, 202, 219, .48);
+  border-radius: 8px;
+  color: #fff0f5;
+  background: rgba(150, 62, 108, .32);
+  font: inherit;
+}
+.garage-valentine-banner details { margin-top: 5px; }
+.valentine-truck-progress {
+  display: grid;
+  grid-template-columns: minmax(92px, 34%) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 2px;
+  padding: 7px;
+  border: 1px solid rgba(225, 185, 132, .35);
+  border-radius: 9px;
+  background: linear-gradient(135deg, rgba(34, 39, 42, .88), rgba(56, 37, 45, .68));
+}
+.valentine-truck-progress img { display: block; width: 100%; height: auto; object-fit: contain; }
+.valentine-truck-progress p { margin: 0; color: #ffe6cf; font: 600 11px/1.42 system-ui, sans-serif; }
+.valentine-trail-rewards { margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(255, 202, 219, .24); }
+.valentine-trail-rewards>strong { display: block; color: #ffe6cf; }
+.valentine-trail-rewards>p { margin: 3px 0 6px; color: #dbc8d0; font: 500 10px/1.4 system-ui, sans-serif; }
+.valentine-trail-reward-list { display: grid; gap: 6px; }
+.valentine-trail-reward { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 8px; padding: 7px; border: 1px solid rgba(241,151,184,.25); border-radius: 8px; background: rgba(12,23,27,.45); }
+.valentine-trail-reward>strong { color: #fff0e7; font: 700 11px/1.3 system-ui, sans-serif; }
+.valentine-trail-reward>p { grid-column: 1 / -1; margin: 0; color: #d6c5ca; font: 500 10px/1.35 system-ui, sans-serif; }
+.valentine-trail-reward>span { align-self: center; color: #f8d8c8; font: 600 10px/1.3 system-ui, sans-serif; }
+.valentine-trail-reward>progress { width: 100%; height: 6px; grid-column: 1 / -1; accent-color: #ef93b5; }
+.valentine-trail-reward>button { justify-self: end; margin-top: 0; padding: 4px 8px; font-size: 10px; }
+.valentine-trail-reward>button:disabled { opacity: .6; }
 .garage-seasonal-banner .gsb-btn,
 .garage-seasonal-banner .gsb-static {
   width: 100%;

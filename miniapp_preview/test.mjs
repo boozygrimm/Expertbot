@@ -4,8 +4,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { buildSync } from 'esbuild';
+import { createRequire } from 'node:module';
+import { build, buildSync } from 'esbuild';
+import { activateValentineDisplay, completeValentineEvent, completeValentineIntroduction, februaryCalendar, februaryDates, markValentineCardCommsShown, mergeValentineProgress, readPendingValentineCardComms, readValentineStory, readValentineTrailArchive, recordValentineArtifact, recordValentineCard, recordValentineGift, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from './holiday_foundation/valentine.mjs';
+import { createValentinePackLoader, VALENTINE_PACK_MANIFEST_SHA } from './src/valentine_pack.mjs';
 
+const require = createRequire(import.meta.url);
 const _shardMatch = String(process.env.RAID_SHARD || '').match(/^(\d+)\/(\d+)$/);
 const _shardIndex = _shardMatch ? Number(_shardMatch[1]) - 1 : -1;
 const _shardTotal = _shardMatch ? Number(_shardMatch[2]) : 0;
@@ -29,6 +33,70 @@ const RAID_BUNDLED_JS = buildSync({
   minifySyntax: true,
   write: false,
 }).outputFiles[0].text;
+const VALENTINE_TEST_PACK_STUB = `
+  export const VALENTINE_CYCLE_YEAR = 2027;
+  export function getValentinePackStatus() { return { state: 'ready', source: 'test-fixture' }; }
+  export function getValentinePackCatalog() { return JSON.parse(${JSON.stringify(readFileSync(new URL('./content/holidays/valentine/v1/catalog.json', import.meta.url), 'utf8'))}); }
+  export function getValentineCardCatalog() { return JSON.parse(${JSON.stringify(readFileSync(new URL('./content/holidays/valentine/v1/cards.json', import.meta.url), 'utf8'))}); }
+  export function getValentineAssetUrl(id) { return 'test-pack/' + id; }
+  export function ensureValentinePack() { return Promise.resolve({ state: 'ready' }); }
+  export function initValentinePackLoader() {}
+  export function isValentineDevelopmentPreview() { return true; }
+  export function resolveValentinePackRoot() { return 'https://preview.e2b.app/miniapp_preview/content/holidays/valentine/v1/'; }
+`;
+const VALENTINE_RAID_BUNDLE = (await build({
+  entryPoints: [fileURLToPath(new URL('./src/main.js', import.meta.url))],
+  absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2020',
+  charset: 'utf8',
+  minifyWhitespace: true,
+  minifySyntax: true,
+  write: false,
+  plugins: [{
+    name: 'valentine-pack-test-fixture',
+    setup(build) {
+      build.onResolve({ filter: /valentine_pack\.mjs$/ }, () => ({ path: 'fixture', namespace: 'valentine-test-pack' }));
+      build.onLoad({ filter: /.*/, namespace: 'valentine-test-pack' }, () => ({ contents: VALENTINE_TEST_PACK_STUB, loader: 'js' }));
+    },
+  }],
+})).outputFiles[0].text;
+const VALENTINE_EVENT_BUNDLE = buildSync({
+  entryPoints: [fileURLToPath(new URL('./src/valentine_event.js', import.meta.url))],
+  absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
+  bundle: true,
+  format: 'cjs',
+  platform: 'node',
+  target: 'es2020',
+  write: false,
+}).outputFiles[0].text;
+
+function loadValentineRuntime({ preview = true } = {}) {
+  const module = { exports: {} };
+  const document = {
+    querySelector: () => null, getElementById: () => null, addEventListener() {},
+    createElement: () => ({ setAttribute() {}, appendChild() {}, addEventListener() {} }),
+    body: { classList: { add() {}, remove() {} } },
+  };
+  const window = {
+    __RAID_VALENTINE_PREVIEW__: preview,
+    location: { hostname: 'preview.e2b.app' },
+    addEventListener() {}, dispatchEvent() {},
+  };
+  const context = {
+    module, exports: module.exports, require, console, setTimeout, clearTimeout, URL, window, document,
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    navigator: { userAgent: '' }, Image: function Image() {}, Blob, CustomEvent: function CustomEvent() {},
+    Date, Math, Promise, Set, Map, WeakMap, Array, Object, Number, String, Boolean, RegExp, JSON,
+    Error, TypeError, RangeError, Uint8Array, ArrayBuffer, TextDecoder, TextEncoder,
+    fetch: () => Promise.reject(new Error('offline')), crypto: globalThis.crypto,
+  };
+  context.globalThis = context;
+  vm.runInNewContext(VALENTINE_EVENT_BUNDLE, context);
+  return module.exports;
+}
 
 // Raid rules use the real source with a small, timer-controlled browser shell.
 // No jsdom/backend is required, and assertions run before/after the actual
@@ -51,17 +119,27 @@ function raidNode() {
     },
   };
 }
-function raidBrowser({ classId = 'adventurer', mode = 'classic', difficulty = 1, seed = 71, menus = false, saved = {}, start = true, fault = {}, variant = 'magitech' } = {}) {
+function raidBrowser({ classId = 'adventurer', mode = 'classic', difficulty = 1, seed = 71, menus = false, saved = {}, start = true, fault = {}, variant = 'magitech', valentine = false, nowMs = Date.UTC(2026, 11, 10) } = {}) {
   const elements = new Map([
     ['mode-select', { value: mode }], ['difficulty-select', { value: String(difficulty) }],
     ['dmg-text', { textContent: '', title: '' }],
   ]);
   if (menus) for (const id of ['modal', 'modal-title', 'modal-body']) elements.set(id, raidNode());
+  if (valentine) elements.set('seasonal-modal', raidNode());
   const storage = saved instanceof Map ? saved : new Map(Object.entries(saved));
   let now = 0, nextTimer = 1;
   const timers = new Map();
   const context = vm.createContext({
-    window: { addEventListener() {}, removeEventListener() {} },
+    window: {
+      __RAID_VALENTINE_PREVIEW__: valentine,
+      location: { hostname: valentine ? 'preview.e2b.app' : '', href: 'https://preview.e2b.app/' },
+      addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+    },
+    Date: class TestDate extends Date {
+      constructor(...args) { super(...(args.length ? args : [nowMs])); }
+      static now() { return nowMs; }
+    },
+    Math: valentine ? Object.assign(Object.create(Math), { random: () => 0 }) : Math,
     document: {
       readyState: 'loading', addEventListener() {},
       getElementById: id => elements.get(id) || null,
@@ -81,7 +159,7 @@ function raidBrowser({ classId = 'adventurer', mode = 'classic', difficulty = 1,
     },
     clearTimeout: id => timers.delete(id),
   });
-  vm.runInContext(RAID_BUNDLED_JS, context);
+  vm.runInContext(valentine ? VALENTINE_RAID_BUNDLE : RAID_BUNDLED_JS, context);
   const raid = context.window.RAID;
   if (start) {
     raid.unlockClass(classId);
@@ -6391,7 +6469,7 @@ test('modular ES source tree: every module exists under miniapp_preview/src and 
   const expected = [
     'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
-    'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
+    'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js', 'valentine_event.js',
   ];
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
@@ -6947,8 +7025,9 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.match(css, /\.picker-card-btn\[data-mech-garland="1"\]/, 'mech card festive garland rule exists');
   const storyJs = readFileSync(new URL('./src/story_lore.js', import.meta.url), 'utf8');
   assert.match(storyJs, /const delayMs = 32000 \+ Math\.floor\(Math\.random\(\) \* 12000\);/, 'garage comms cycle calmly every 32-44s');
-  assert.match(css, /\.garage-comms-text\s*\{[^}]*min-height:\s*calc\(1\.36em \* 4\);/, 'garage comms text reserves 4 full lines without clipping or vertical jumps');
-  assert.doesNotMatch(css, /\.garage-comms-text\s*\{[^}]*overflow:\s*hidden/, 'garage comms text never clips wrapped lines or emoji glyphs');
+  assert.match(css, /\.garage-comms-text\s*\{[^}]*min-height:\s*calc\(1\.36em \* 4\);[^}]*max-height:\s*calc\(1\.36em \* 4\);[^}]*overflow:\s*hidden/, 'garage comms reserves a four-line viewport and clips only the animated inner track');
+  assert.match(css, /\.garage-comms-text-inner\s*\{[^}]*white-space:\s*pre-line/, 'wrapped lines and emoji remain in the inner text track instead of being clipped by fixed-height content');
+  assert.match(css, /\.garage-comms-text\.is-overflowing\s*\{[^}]*overflow-y:\s*auto/, 'reduced-motion users can manually scroll overflowing comms');
 
   const enBlock = js.slice(js.indexOf('export const SEASONAL_EN = {'), js.indexOf('function sDict()'));
   assert.doesNotMatch(enBlock, /[А-Яа-яЁё]/, 'SEASONAL_EN dictionary has no Cyrillic');
@@ -6961,7 +7040,8 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
 
   const cssBlock = css.slice(css.indexOf('/* #99: Seasonal hangar tree installation'), css.indexOf('/* --- #87: Vivid tiles mode'));
   assert.ok(cssBlock.length > 500, 'seasonal CSS section exists before #87 block');
-  assert.doesNotMatch(cssBlock, /backdrop-filter:|drop-shadow|\bfilter:/, 'seasonal tree CSS stays 60fps-safe without CSS filters');
+  const treeCssBlock = cssBlock.replace(/\.cell\.type-ornament \.valentine-loot-art\s*\{[^}]*\}/, '');
+  assert.doesNotMatch(treeCssBlock, /backdrop-filter:|drop-shadow|\bfilter:/, 'seasonal tree CSS stays 60fps-safe without CSS filters; separate Valentine pickup glow is excluded');
   assert.match(cssBlock, /\.tree-viewer-scene\s*\{[^}]*flex:\s*0\s+0\s+auto;[^}]*aspect-ratio:\s*56\s*\/\s*77;/, 'tree preview keeps full-width closeup portrait without flex-shrinking');
   assert.match(cssBlock, /@keyframes\s+tree-ornament-sway/, 'ornaments have gentle pendulum sway keyframes');
   assert.match(cssBlock, /\.tree-ornament-art\s*\{[^}]*transform-origin:\s*50%\s+8%;/, 'ornaments sway from their top hanging eyelet');
@@ -7118,4 +7198,282 @@ test('summer and autumn Advent 2027: 150 original bilingual windows, registered 
   assert.match(read('2027-06.json').strings.ru.days['3'], /майск/i, 'June continues the spring signal');
   assert.match(read('2027-09.json').strings.ru.days['1'], /августовск/i, 'autumn continues the summer storm');
   assert.match(read('2027-11.json').strings.ru.days['19'], /зимн/i, 'November points toward winter without starting the tree event');
+});
+
+test('February 2027 event lifecycle uses the agreed UTC boundaries', () => {
+  const dates = februaryDates(2027);
+  assert.equal(dates.downloadAt, Date.parse('2027-02-01T00:00:00.000Z'));
+  assert.equal(dates.eventAt, Date.parse('2027-02-07T00:00:00.000Z'));
+  assert.equal(dates.activeWeekEndsAt, Date.parse('2027-02-14T00:00:00.000Z'));
+  assert.equal(dates.voluntaryCompletionAt, Date.parse('2027-02-21T00:00:00.000Z'));
+  assert.equal(dates.eventEndsAt, Date.parse('2027-03-02T00:00:00.000Z'));
+
+  const cases = [
+    ['2027-01-31T23:59:59.999Z', 'before_download', false, false, false, false],
+    ['2027-02-01T00:00:00.000Z', 'download_only', true, false, false, false],
+    ['2027-02-07T00:00:00.000Z', 'active_week', true, true, false, false],
+    ['2027-02-14T00:00:00.000Z', 'standing_week', true, true, false, false],
+    ['2027-02-21T00:00:00.000Z', 'extended_event', true, true, true, false],
+    ['2027-03-01T23:59:59.999Z', 'extended_event', true, true, true, false],
+    ['2027-03-02T00:00:00.000Z', 'after_event', false, false, false, true],
+  ];
+  for (const [time, period, mayRequestPack, canDropOrCollectLoot, canVoluntarilyComplete, ignorePendingLoot] of cases) {
+    assert.deepEqual(
+      (({ period: p, mayRequestPack: pack, canDropOrCollectLoot: loot, canVoluntarilyComplete: early, ignorePendingLoot: ignore }) => [p, pack, loot, early, ignore])(februaryCalendar(2027, Date.parse(time))),
+      [period, mayRequestPack, canDropOrCollectLoot, canVoluntarilyComplete, ignorePendingLoot],
+      `boundary ${time}`,
+    );
+  }
+  assert.equal(februaryCalendar(2027, Date.parse('2027-02-01T03:00:00+03:00')).period, 'download_only');
+  assert.throws(() => februaryDates(99), RangeError);
+  assert.throws(() => februaryCalendar(2027, NaN), RangeError);
+});
+
+test('February truck story and artwork follow the exact mockup gift milestones', () => {
+  const runtime = loadValentineRuntime({ preview: true });
+  const expected = [[1, 0], [4, 1], [7, 2], [10, 3], [13, 4], [16, 5], [19, 6]];
+  for (const [gifts, stage] of expected) {
+    const stop = runtime.getValentineTruckMilestone(gifts);
+    assert.equal(stop.gifts, gifts);
+    assert.equal(stop.stage, stage);
+    assert.ok(stop.ru && stop.en);
+    assert.ok(stop.ru.length > 30 && stop.en.length > 30);
+  }
+  assert.equal(runtime.getValentineTruckMilestone(0), null);
+  assert.equal(runtime.getValentineTruckMilestone(3).stage, 0);
+  assert.equal(runtime.getValentineTruckMilestone(20).stage, 6);
+  assert.deepEqual(Array.from(runtime.VALENTINE_TRAIL_REWARDS, ({ id, metric, threshold }) => [id, metric, threshold]), [
+    ['trail_valentine_address', 'gifts', 10],
+    ['trail_valentine_delivery', 'gifts', 20],
+    ['trail_valentine_sonnet', 'cards', 5],
+  ]);
+  const mockup = readFileSync(new URL('../design/mockups/february/scene.html', import.meta.url), 'utf8');
+  for (const { ru } of [1, 4, 7, 10, 13, 16, 19].map(gifts => runtime.getValentineTruckMilestone(gifts))) {
+    assert.ok(mockup.includes(ru), 'runtime text must match the authored Russian mockup line');
+  }
+});
+
+test('February v1 pack is pinned, validated and fetched only in its UTC window', async () => {
+  const packDir = new URL('./content/holidays/valentine/v1/', import.meta.url);
+  const manifestBytes = readFileSync(new URL('manifest.json', packDir));
+  assert.equal(createHash('sha256').update(manifestBytes).digest('hex'), VALENTINE_PACK_MANIFEST_SHA);
+  const manifest = JSON.parse(manifestBytes.toString('utf8'));
+  assert.equal(manifest.assets.length, 37);
+  for (const asset of manifest.assets) {
+    const bytes = readFileSync(new URL(asset.path, packDir));
+    assert.equal(bytes.length, asset.size, `${asset.id} size`);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), asset.sha256, `${asset.id} SHA-256`);
+  }
+
+  let requests = 0, cached = null, writes = 0;
+  const root = 'https://valentine-pack.test/';
+  const fetchImpl = async url => {
+    requests += 1;
+    const path = new URL(url).pathname.slice(1);
+    const bytes = readFileSync(new URL(path, packDir));
+    return new Response(bytes, { status: 200, headers: { 'content-length': String(bytes.length) } });
+  };
+  const store = { async get() { return cached; }, async put(record) { cached = record; writes += 1; } };
+  const makeLoader = now => createValentinePackLoader({
+    root, fetchImpl, subtle: globalThis.crypto.subtle, store, now: () => Date.parse(now),
+  });
+
+  const tooEarly = makeLoader('2027-01-31T23:59:59.999Z');
+  assert.deepEqual(await tooEarly.ensure(), { state: 'not_due' });
+  assert.equal(requests, 0);
+  const complete = makeLoader('2027-03-02T00:00:00.000Z');
+  assert.deepEqual(await complete.ensure(), { state: 'not_due' });
+  assert.equal(requests, 0, 'closed event does not fetch or replace pack cache');
+
+  const ready = makeLoader('2027-02-01T00:00:00.000Z');
+  assert.deepEqual(await ready.ensure(), { state: 'ready', source: 'network' });
+  assert.equal(requests, manifest.assets.length + 1);
+  assert.equal(writes, 1);
+  assert.equal(valentineGiftIds(ready.getCatalog()).size, 20);
+  assert.equal(valentineCardIds(ready.getCardCatalog()).size, 29);
+  assert.ok(await ready.getAssetText('scene'));
+  assert.ok(ready.getAssetUrl('music') === '', 'asset URLs are unavailable without an explicit object-URL factory');
+});
+
+test('February combat runtime drops loot onto board and records it only when claimed', () => {
+  const dates = februaryDates(2027);
+  const catalog = JSON.parse(readFileSync(new URL('./content/holidays/valentine/v1/catalog.json', import.meta.url), 'utf8'));
+  const firstProgress = { version: 1, years: { '2027': {
+    stage: 'active', collected: ['val_water_shell_box'], cards: [], shownCards: [], trailSouvenirs: [],
+  } } };
+  const saved = new Map([['raid:magitech:valentine:v1', JSON.stringify(firstProgress)]]);
+  const { raid, storage } = raidBrowser({
+    valentine: true, nowMs: dates.eventAt + 1000, saved,
+  });
+  const slot = 0;
+  raid.state.board[slot] = { type: 'skull', skull: raid.makeSkull(false, true, 2) };
+  raid.collectIndices([slot], { includeSpecial: true, noRefill: true });
+  const spawned = raid.state.board[slot];
+  assert.equal(spawned.type, 'ornament', 'real special-kill handling places an event drop into the freed board slot');
+  assert.equal(spawned.valentineLoot.kind, 'gift');
+  assert.notEqual(spawned.valentineLoot.id, 'val_water_shell_box');
+  assert.equal(JSON.parse(storage.get('raid:magitech:valentine:v1')).years['2027'].collected.length, 1,
+    'a drop is not awarded until the player claims its board cell');
+  assert.equal(raid.claimOrnament(slot), true);
+  const afterPickup = JSON.parse(storage.get('raid:magitech:valentine:v1')).years['2027'];
+  assert.equal(afterPickup.collected.length, 2);
+  assert.ok(afterPickup.collected.includes(spawned.valentineLoot.id));
+
+  raid.state.board[1] = { type: 'ornament', valentineLoot: spawned.valentineLoot };
+  assert.equal(raid.claimOrnament(1), true, 'duplicate board cell is consumed as a duplicate, not awarded again');
+  assert.equal(JSON.parse(storage.get('raid:magitech:valentine:v1')).years['2027'].collected.length, 2);
+
+  const cutoffSaved = new Map([['raid:magitech:valentine:v1', JSON.stringify({
+    version: 1, years: { '2027': { ...afterPickup, collected: [...afterPickup.collected] } },
+  })]]);
+  const cutoff = raidBrowser({ valentine: true, nowMs: dates.eventEndsAt, saved: cutoffSaved });
+  const pending = { kind: 'gift', id: catalog.regions[0].gifts[1].id, year: 2027 };
+  cutoff.raid.state.board[0] = { type: 'ornament', valentineLoot: pending };
+  assert.equal(cutoff.raid.claimOrnament(0), false);
+  assert.deepEqual(cutoff.raid.state.board[0].valentineLoot, pending,
+    'a pending drop stays inert on the board at the global cutoff');
+});
+
+test('February board runtime closes pending pickup at the global UTC cutoff', () => {
+  const dates = februaryDates(2027);
+  const previewRuntime = loadValentineRuntime({ preview: true });
+  assert.equal(previewRuntime.VALENTINE_RELEASE_ENABLED, true, 'release is enabled while UTC gates still enforce the scheduled start and cutoff');
+  assert.equal(previewRuntime.isValentineEventWindow(dates.eventAt), true);
+  assert.equal(previewRuntime.isValentineEventWindow(dates.eventEndsAt - 1), true);
+  assert.equal(previewRuntime.isValentineEventWindow(dates.eventEndsAt), false);
+  assert.equal(previewRuntime.rollValentineBoardDrop({ nowMs: dates.eventEndsAt }), null);
+  const pending = { kind: 'gift', id: 'val_fire_rose', year: 2027 };
+  const picked = previewRuntime.collectValentineBoardLoot(pending, { nowMs: dates.eventEndsAt });
+  assert.equal(picked.keepOnBoard, true, 'expired pending loot is ignored, not awarded');
+  const productionRuntime = loadValentineRuntime({ preview: false });
+  assert.equal(productionRuntime.isValentineEventWindow(dates.eventAt), true,
+    'production gameplay is available only inside the already-validated UTC event window');
+});
+
+test('February voluntary completion is available only in its agreed UTC window and preserves progress', () => {
+  const dates = februaryDates(2027);
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  assert.equal(completeValentineEvent(storage, { year: 2027, nowMs: dates.voluntaryCompletionAt - 1 }).ok, false);
+  const atStart = completeValentineEvent(storage, { year: 2027, nowMs: dates.voluntaryCompletionAt });
+  assert.equal(atStart.ok, true);
+  assert.equal(atStart.completedAt, dates.voluntaryCompletionAt);
+  const progress = JSON.parse(values.get('raid:valentine:v1'));
+  progress.years['2027'].collected = ['val_water_shell_box'];
+  values.set('raid:valentine:v1', JSON.stringify(progress));
+  assert.equal(completeValentineEvent(storage, { year: 2027, nowMs: dates.voluntaryCompletionAt + 1 }).changed, false);
+  assert.deepEqual(JSON.parse(values.get('raid:valentine:v1')).years['2027'].collected, ['val_water_shell_box']);
+  assert.equal(completeValentineEvent(storage, { year: 2027, nowMs: dates.eventEndsAt }).ok, false);
+});
+
+test('February gameplay progression requires artifact dialogue, counts unique pickups, then allows letters', () => {
+  const catalog = JSON.parse(readFileSync(new URL('./content/holidays/valentine/v1/catalog.json', import.meta.url), 'utf8'));
+  const cardCatalog = JSON.parse(readFileSync(new URL('./content/holidays/valentine/v1/cards.json', import.meta.url), 'utf8'));
+  const gifts = [...valentineGiftIds(catalog)];
+  const cards = [...valentineCardIds(cardCatalog)];
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  assert.equal(readValentineStory(storage, { year: 2027 }).stage, 'none');
+  assert.equal(recordValentineArtifact(storage, { year: 2027 }).stage, 'artifact_found');
+  assert.equal(recordValentineGift(storage, { year: 2027, giftId: gifts.find(id => id !== 'val_water_shell_box'), catalog }).reason, 'music_box_first');
+  assert.equal(completeValentineIntroduction(storage, { year: 2027, catalog }).stage, 'surprise_pending');
+  assert.deepEqual(JSON.parse(values.get('raid:valentine:v1')).years['2027'].collected, ['val_water_shell_box']);
+  assert.equal(activateValentineDisplay(storage, { year: 2027 }).stage, 'active');
+  const firstOtherGift = gifts.find(id => id !== 'val_water_shell_box');
+  const firstPickup = recordValentineGift(storage, { year: 2027, giftId: firstOtherGift, catalog });
+  assert.equal(firstPickup.added, true);
+  assert.equal(firstPickup.count, 2);
+  assert.equal(recordValentineGift(storage, { year: 2027, giftId: firstOtherGift, catalog }).added, false,
+    'repeated pickup cannot double-count a unique gift');
+  assert.equal(recordValentineCard(storage, { year: 2027, cardId: cards[0], giftCatalog: catalog, cardCatalog }).reason,
+    'collection_incomplete');
+  for (const giftId of gifts) recordValentineGift(storage, { year: 2027, giftId, catalog });
+  assert.equal(recordValentineCard(storage, { year: 2027, cardId: cards[0], giftCatalog: catalog, cardCatalog }).added, true);
+  assert.equal(recordValentineCard(storage, { year: 2027, cardId: cards[0], giftCatalog: catalog, cardCatalog }).added, false);
+  const reloaded = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  assert.equal(JSON.parse(values.get('raid:valentine:v1')).years['2027'].collected.length, 20);
+  assert.deepEqual(readValentineStory(reloaded, { year: 2027 }), { ok: true, stage: 'active' });
+});
+
+test('February post-event archive exposes trail souvenirs only after the UTC cutoff', () => {
+  const dates = februaryDates(2027);
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  const first = recordValentineTrailSouvenir(storage, { year: 2027, selectedTrailId: 'trail_valentine_address', availableTrailIds: ['trail_valentine_address', 'trail_blush_thread'] });
+  assert.equal(first.ok, true);
+  assert.equal(first.added, true);
+  assert.equal(recordValentineTrailSouvenir(storage, { year: 2027, selectedTrailId: 'trail_valentine_address', availableTrailIds: ['trail_valentine_address'] }).added, false);
+  assert.equal(recordValentineTrailSouvenir(storage, { year: 2027, selectedTrailId: 'trail_blush_thread', availableTrailIds: ['trail_blush_thread'] }).reason, 'already_chosen');
+  assert.equal(recordValentineTrailSouvenir(storage, { year: 2027, selectedTrailId: 'valentine_bad_id', availableTrailIds: [] }).ok, false);
+  assert.equal(recordValentineTrailSouvenir(storage, { year: 2027, selectedTrailId: 'trail_blush_thread', availableTrailIds: ['trail_blush_thread'] }).reason, 'already_chosen');
+  const bucket = JSON.parse(values.get('raid:valentine:v1')).years['2027'];
+  assert.equal(readValentineTrailArchive(2027, dates.eventEndsAt - 1, bucket.trailSouvenirs), null);
+  assert.deepEqual(readValentineTrailArchive(2027, dates.eventEndsAt,
+    [bucket.selectedTrailId, ...bucket.trailSouvenirs, 'val_card_01', 'val_water_shell_box', 'gift']), ['trail_valentine_address', 'trail_blush_thread']);
+  assert.deepEqual(readValentineTrailArchive(2027, dates.eventEndsAt, null), []);
+});
+
+test('February letter queue marks a card only after display and survives reload', () => {
+  const cardCatalog = JSON.parse(readFileSync(new URL('./content/holidays/valentine/v1/cards.json', import.meta.url), 'utf8'));
+  assert.equal(valentineCardIds(cardCatalog).size, 29);
+  assert.ok(cardCatalog.cards.every(card => card.reaction_ru?.trim() && card.reaction_en?.trim()),
+    'all letters have bilingual garage reactions');
+  assert.match(cardCatalog.cards.find(card => card.id === 'val_card_17').reaction_ru, /Тактик, он явно поговорить хочет!/);
+  assert.match(cardCatalog.cards.find(card => card.id === 'val_card_24').reaction_ru, /не добавляй эту монету в цепочку/);
+  const values = new Map([['raid:valentine:v1', JSON.stringify({ version: 1, years: { '2027': {
+    stage: 'active', collected: ['val_water_shell_box'], cards: ['val_card_01'], shownCards: [],
+  } } })]]);
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  assert.deepEqual(readPendingValentineCardComms(storage, { year: 2027, cardCatalog }).ids, ['val_card_01']);
+  assert.equal(markValentineCardCommsShown(storage, { year: 2027, cardId: 'val_card_01', cardCatalog }).ok, true);
+  assert.deepEqual(readPendingValentineCardComms(storage, { year: 2027, cardCatalog }).ids, []);
+  const reloaded = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  assert.deepEqual(readPendingValentineCardComms(reloaded, { year: 2027, cardCatalog }).ids, []);
+});
+
+test('Garage radio scrolls only when comms exceed its four-line window', () => {
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const story = readFileSync(new URL('./src/story_lore.js', import.meta.url), 'utf8');
+  assert.match(css, /\.garage-comms-text\s*\{[^}]*max-height:\s*calc\(1\.36em \* 4\)/);
+  assert.match(css, /\.garage-comms-text\.is-marquee[\s\S]*?animation:\s*garage-comms-marquee/);
+  assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*?\.garage-comms-text\.is-overflowing\s*\{[^}]*overflow-y:\s*auto/);
+  assert.match(story, /content\.scrollHeight - node\.clientHeight/);
+  assert.match(story, /node\.classList\.add\('is-marquee'\)/);
+});
+
+test('February cloud progress merge is monotonic for older client snapshots', () => {
+  const left = { version: 1, years: { '2027': {
+    stage: 'active', collected: ['val_water_shell_box', 'val_fire_rose'],
+    cards: ['val_card_01'], shownCards: ['val_card_01'], trailSouvenirs: ['trail_blush_thread'],
+    completedAt: februaryDates(2027).voluntaryCompletionAt,
+  } } };
+  const right = { version: 1, years: { '2027': {
+    stage: 'active', collected: ['val_water_shell_box', 'val_air_bird'], cards: ['val_card_02'], shownCards: ['val_card_02'], trailSouvenirs: ['trail_sonnet_dawn'],
+    completedAt: februaryDates(2027).voluntaryCompletionAt + 1000,
+  } } };
+  const merged = mergeValentineProgress(left, right);
+  assert.equal(merged.ok, true);
+  assert.deepEqual(merged.data.years['2027'].collected, ['val_water_shell_box', 'val_fire_rose', 'val_air_bird']);
+  assert.deepEqual(merged.data.years['2027'].cards, ['val_card_01', 'val_card_02']);
+  assert.deepEqual(merged.data.years['2027'].shownCards, ['val_card_01', 'val_card_02']);
+  assert.deepEqual(merged.data.years['2027'].trailSouvenirs, ['trail_blush_thread', 'trail_sonnet_dawn']);
+  assert.equal(merged.data.years['2027'].completedAt, februaryDates(2027).voluntaryCompletionAt);
+  const chosenLeft = { version: 1, years: { '2027': {
+    collected: ['val_water_shell_box', 'val_fire_rose'], cards: ['val_card_01'],
+    trailSouvenirs: ['trail_blush_thread'], selectedTrailId: 'trail_blush_thread',
+  } } };
+  const chosenRight = { version: 1, years: { '2027': {
+    collected: ['val_water_shell_box', 'val_air_bird'], cards: ['val_card_02'],
+    trailSouvenirs: ['trail_sonnet_dawn'], selectedTrailId: 'trail_sonnet_dawn',
+  } } };
+  const chosenMerge = mergeValentineProgress(chosenLeft, chosenRight);
+  assert.equal(chosenMerge.ok, true);
+  assert.equal(chosenMerge.data.years['2027'].selectedTrailId, 'trail_blush_thread');
+  assert.deepEqual(chosenMerge.data.years['2027'].collected, ['val_water_shell_box', 'val_fire_rose', 'val_air_bird']);
+  assert.deepEqual(chosenMerge.data.years['2027'].cards, ['val_card_01', 'val_card_02']);
+  assert.deepEqual(chosenMerge.data.years['2027'].trailSouvenirs, ['trail_blush_thread', 'trail_sonnet_dawn']);
+  assert.deepEqual(mergeValentineProgress(merged.data, null), merged,
+    'a stale/older client that omits this field does not clear progress');
+  assert.equal(mergeValentineProgress(merged.data, { version: 2, years: {} }).ok, false,
+    'unsupported future data is not guessed or overwritten');
 });

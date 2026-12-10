@@ -1,4 +1,5 @@
 """Tests for RAID: Магия стали cloud API (raid_api.py) and public bot handlers (handlers/raid_public.py)."""
+import asyncio
 from datetime import datetime, timezone
 import hashlib
 import hmac
@@ -420,6 +421,83 @@ class RaidUnitTests(unittest.TestCase):
         self.assertIn('mage', merged['class_configs'])
         self.assertIn('paladin', merged['class_configs'])
 
+    def test_valentine_progress_is_validated_and_merged_without_old_client_loss(self):
+        box = 'val_water_shell_box'
+        left = {
+            'version': 1,
+            'years': {'2027': {
+                'stage': 'active',
+                'collected': [box, 'val_fire_rose', box],
+                'cards': ['val_card_01'],
+                'shownCards': ['val_card_01'],
+                'trailSouvenirs': ['trail_blush_thread', 'trail_blush_thread'],
+                'selectedTrailId': 'trail_blush_thread',
+                'completedAt': int(datetime(2027, 2, 21, tzinfo=timezone.utc).timestamp() * 1000),
+                'combatStats': {'maxChain': 5, 'specialsKilled': 2, 'regionsVisited': ['fire']},
+            }},
+        }
+        right = {
+            'version': 1,
+            'years': {'2027': {
+                'stage': 'active',
+                'collected': ['val_air_bird', box],
+                'cards': ['val_card_02'],
+                'shownCards': ['val_card_02'],
+                'trailSouvenirs': ['trail_sonnet_dawn'],
+                'completedAt': int(datetime(2027, 2, 21, tzinfo=timezone.utc).timestamp() * 1000) + 1000,
+                'combatStats': {'maxChain': 8, 'specialsKilled': 1, 'regionsVisited': ['air']},
+            }},
+        }
+        clean = raid_api.sanitize_valentine(left)
+        self.assertEqual(clean['years']['2027']['collected'], [box, 'val_fire_rose'])
+        merged = raid_api.merge_valentine(left, right)
+        bucket = merged['years']['2027']
+        self.assertEqual(bucket['collected'], [box, 'val_fire_rose', 'val_air_bird'])
+        self.assertEqual(bucket['cards'], ['val_card_01', 'val_card_02'])
+        self.assertEqual(bucket['shownCards'], ['val_card_01', 'val_card_02'])
+        self.assertEqual(bucket['trailSouvenirs'], ['trail_blush_thread', 'trail_sonnet_dawn'])
+        self.assertEqual(bucket['selectedTrailId'], 'trail_blush_thread')
+        self.assertIsNone(raid_api.sanitize_valentine({'version': 1, 'years': {'2027': {
+            'trailSouvenirs': ['trail_blush_thread'], 'selectedTrailId': 'trail_sonnet_dawn',
+        }}}))
+        conflicting_choice = {'version': 1, 'years': {'2027': {
+            'collected': [box, 'val_air_bird'], 'cards': ['val_card_02'],
+            'trailSouvenirs': ['trail_sonnet_dawn'], 'selectedTrailId': 'trail_sonnet_dawn',
+        }}}
+        conflict_merged = raid_api.merge_valentine(left, conflicting_choice)
+        self.assertEqual(conflict_merged['years']['2027']['selectedTrailId'], 'trail_blush_thread')
+        self.assertEqual(conflict_merged['years']['2027']['collected'], [box, 'val_fire_rose', 'val_air_bird'])
+        self.assertEqual(conflict_merged['years']['2027']['cards'], ['val_card_01', 'val_card_02'])
+        self.assertEqual(conflict_merged['years']['2027']['trailSouvenirs'],
+                         ['trail_blush_thread', 'trail_sonnet_dawn'])
+        self.assertEqual(bucket['completedAt'], int(datetime(2027, 2, 21, tzinfo=timezone.utc).timestamp() * 1000))
+        self.assertEqual(bucket['combatStats'], {
+            'maxChain': 8, 'specialsKilled': 2, 'regionsVisited': ['fire', 'air'],
+        })
+        self.assertEqual(raid_api.merge_valentine(merged, None), merged, 'a client omitting the new field cannot erase it')
+        self.assertEqual(raid_api.merge_valentine(merged, {'version': 2, 'years': {}}), merged,
+                         'an unsupported client payload cannot replace valid saved progress')
+        unsupported = {'version': 2, 'years': {'2027': {'future': True}}}
+        self.assertIsNone(raid_api.sanitize_valentine(unsupported))
+        self.assertEqual(raid_api.merge_valentine(unsupported, right), unsupported,
+                         'unknown stored versions remain untouched')
+        self.assertIsNone(raid_api.sanitize_valentine({
+            'version': 1, 'years': {'2027': {'stage': 'active', 'collected': ['val_fire_rose']}},
+        }), 'active story requires the first music-box gift')
+        self.assertIsNone(raid_api.sanitize_valentine({
+            'version': 1, 'years': {'2027': {'stage': 'none', 'collected': [1]}},
+        }))
+        self.assertIsNone(raid_api.sanitize_valentine({
+            'version': 1, 'years': {'2027': {'completedAt': int(datetime(2027, 2, 20, tzinfo=timezone.utc).timestamp() * 1000)}},
+        }), 'personal completion cannot be claimed before the UTC window')
+
+        user = {'tg_id': 77, 'display_name': 'Игрок', 'username': 'player'}
+        profile = raid_api.merge_raid_profile({'valentine': left}, {'valentine': right}, user, now_ms=5000)
+        self.assertEqual(profile['valentine'], merged)
+        self.assertEqual(raid_api._public_profile_view(profile)['valentine'], merged)
+        old_client = raid_api.merge_raid_profile(profile, {}, user, now_ms=6000)
+        self.assertEqual(old_client['valentine'], merged)
+
     def test_merge_active_runs_conflict_resolution_and_sanitization(self):
         user = {'tg_id': 77, 'display_name': 'Игрок', 'username': 'player'}
         existing = {
@@ -466,6 +544,52 @@ class RaidUnitTests(unittest.TestCase):
             'classic': {'status': 'active', 'saved_at': 1000, 'history_id': 'big', 'turn': 1, 'raw': 'x' * (40 * 1024)},
         }, now_ms=5000)
         self.assertEqual(oversized, {})
+
+
+class RaidProfileConcurrencyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_concurrent_first_syncs_union_valentine_progress(self):
+        db = make_fake_db()
+        barrier = asyncio.Event()
+
+        class CoordinatedProfiles:
+            def __init__(self, collection):
+                self.collection = collection
+                self.first_reads = 0
+
+            def __getattr__(self, name):
+                return getattr(self.collection, name)
+
+            async def find_one(self, *args, **kwargs):
+                result = await self.collection.find_one(*args, **kwargs)
+                if self.first_reads < 2:
+                    self.first_reads += 1
+                    if self.first_reads == 2:
+                        barrier.set()
+                    else:
+                        await barrier.wait()
+                return result
+
+        profiles = CoordinatedProfiles(db.raid_profiles)
+        user = {'tg_id': 991, 'display_name': 'Пилот', 'username': 'pilot'}
+        box = 'val_water_shell_box'
+        payloads = [
+            {'valentine': {'version': 1, 'years': {'2027': {
+                'collected': [box, 'val_fire_rose'], 'cards': ['val_card_01'],
+                'trailSouvenirs': ['trail_blush_thread'], 'selectedTrailId': 'trail_blush_thread',
+            }}}},
+            {'valentine': {'version': 1, 'years': {'2027': {
+                'collected': [box, 'val_air_bird'], 'cards': ['val_card_02'],
+                'trailSouvenirs': ['trail_sonnet_dawn'], 'selectedTrailId': 'trail_sonnet_dawn',
+            }}}},
+        ]
+        await asyncio.gather(*(raid_api.merge_and_store_raid_profile(profiles, user, payload) for payload in payloads))
+        saved = await db.raid_profiles.find_one({'_id': user['tg_id']})
+        self.assertEqual(set(saved['valentine']['years']['2027']['collected']), {box, 'val_fire_rose', 'val_air_bird'})
+        self.assertEqual(set(saved['valentine']['years']['2027']['cards']), {'val_card_01', 'val_card_02'})
+        bucket = saved['valentine']['years']['2027']
+        self.assertIn(bucket['selectedTrailId'], {'trail_blush_thread', 'trail_sonnet_dawn'})
+        self.assertEqual(set(bucket['trailSouvenirs']), {'trail_blush_thread', 'trail_sonnet_dawn'})
+        self.assertTrue(saved.get('_raid_revision'))
 
 
 class RaidHttpApiTests(AioHTTPTestCase):

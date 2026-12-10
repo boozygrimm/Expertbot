@@ -1,0 +1,48 @@
+{
+  "regions": [
+    {
+      "id": "fire",
+      "name_ru": "Кузня",
+      "gifts": [
+        {"id": "val_fire_rose", "name_ru": "Сварная роза", "name_en": "Welded Rose", "ready": true},
+        {"id": "val_fire_lantern", "name_ru": "Кованый фонарь-сердце", "name_en": "Forged Heart Lantern", "ready": true},
+        {"id": "val_fire_clockwork", "name_ru": "Заводное сердце", "name_en": "Clockwork Heart", "ready": true},
+        {"id": "val_fire_chocolates", "name_ru": "Шоколад с перцем", "name_en": "Chili Chocolate Box", "ready": true},
+        {"id": "val_fire_mittens", "name_ru": "Тёплые рукавицы", "name_en": "Heart-Stitched Mittens", "ready": true}
+      ]
+    },
+    {
+      "id": "air",
+      "name_ru": "Разлом",
+      "gifts": [
+        {"id": "val_air_balloon", "name_ru": "Сердечный воздушный шар", "name_en": "Heart Balloon", "ready": true},
+        {"id": "val_air_bird", "name_ru": "Заводная птичка", "name_en": "Wind-Up Winged Bird", "ready": true},
+        {"id": "val_air_radios", "name_ru": "Пара раций", "name_en": "Gift-Wrapped Radios", "ready": true},
+        {"id": "val_air_compass", "name_ru": "Компас с сердцем", "name_en": "Heart Compass", "ready": true},
+        {"id": "val_air_kite", "name_ru": "Воздушный змей", "name_en": "Ribbon-Tailed Kite", "ready": true}
+      ]
+    },
+    {
+      "id": "earth",
+      "name_ru": "Лес",
+      "gifts": [
+        {"id": "val_earth_bouquet", "name_ru": "Букет из гаек", "name_en": "Bouquet of Nuts", "ready": true},
+        {"id": "val_earth_teddy", "name_ru": "Бронемишка", "name_en": "Armored Teddy", "ready": true},
+        {"id": "val_earth_ring", "name_ru": "Кольцо из шайбы", "name_en": "Washer Ring Box", "ready": true},
+        {"id": "val_earth_cookies", "name_ru": "Банка печенья-сердечек", "name_en": "Heart Cookie Tin", "ready": true},
+        {"id": "val_earth_cushion", "name_ru": "Подушка-сердце", "name_en": "Patched Heart Cushion", "ready": true}
+      ]
+    },
+    {
+      "id": "water",
+      "name_ru": "Храм",
+      "gifts": [
+        {"id": "val_water_pearl", "name_ru": "Жемчужная подвеска", "name_en": "Pearl Heart Pendant", "ready": true},
+        {"id": "val_water_shell_box", "name_ru": "Шкатулка-ракушка", "name_en": "Seashell Music Box", "ready": true},
+        {"id": "val_water_globe", "name_ru": "Снежный шар", "name_en": "Mech Snow Globe", "ready": true},
+        {"id": "val_water_mugs", "name_ru": "Кружки в спасательном круге", "name_en": "Lifebuoy Mugs", "ready": true},
+        {"id": "val_water_mirror", "name_ru": "Зеркало-сердце", "name_en": "Heart-Shaped Mirror", "ready": true}
+      ]
+    }
+  ]
+}

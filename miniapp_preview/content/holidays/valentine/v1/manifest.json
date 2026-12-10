@@ -1,0 +1,266 @@
+{
+  "schema": 1,
+  "event": "valentine",
+  "pack": "v1",
+  "assets": [
+    {
+      "id": "background",
+      "path": "background.webp",
+      "mime": "image/webp",
+      "size": 103724,
+      "sha256": "0894012b4cb4ab71beed94453ffb87b078e57f75c3d1a47369fed80c344290b5"
+    },
+    {
+      "id": "cabinet",
+      "path": "cabinet.webp",
+      "mime": "image/webp",
+      "size": 142540,
+      "sha256": "ec5f316df758561c2a5607de876d1324967b58a8d1da98395fe425604ae4da9d"
+    },
+    {
+      "id": "velvet",
+      "path": "velvet.webp",
+      "mime": "image/webp",
+      "size": 45880,
+      "sha256": "ca10302350de50d65be41c86e4e490cd5864b67fab1060f8c33c418687b45a2a"
+    },
+    {
+      "id": "cushion",
+      "path": "cushion.webp",
+      "mime": "image/webp",
+      "size": 12932,
+      "sha256": "6a2a6676a5dbb80679abdb77966c49665b999ce8dbdfa0a6417e8e64746686f5"
+    },
+    {
+      "id": "val_fire_rose",
+      "path": "gifts/val_fire_rose.webp",
+      "mime": "image/webp",
+      "size": 9014,
+      "sha256": "b9bb97c6efe342e18697d684e23b521da34c4f773670900cfbf46ba48b4218f4"
+    },
+    {
+      "id": "val_fire_lantern",
+      "path": "gifts/val_fire_lantern.webp",
+      "mime": "image/webp",
+      "size": 9688,
+      "sha256": "913af6e4562733228eaf29473131d142c42f0f86486eba02242c52787e0b07fd"
+    },
+    {
+      "id": "val_fire_clockwork",
+      "path": "gifts/val_fire_clockwork.webp",
+      "mime": "image/webp",
+      "size": 10972,
+      "sha256": "425e6e42eddaf882c8866031980e86e2f16f742aabec2170041ab5e9aee6a78b"
+    },
+    {
+      "id": "val_fire_chocolates",
+      "path": "gifts/val_fire_chocolates.webp",
+      "mime": "image/webp",
+      "size": 10014,
+      "sha256": "0db26570b2692917760e5c28e164f92deca77eb04cc2b906ed17d4f8df2ccfb4"
+    },
+    {
+      "id": "val_fire_mittens",
+      "path": "gifts/val_fire_mittens.webp",
+      "mime": "image/webp",
+      "size": 15018,
+      "sha256": "d635d283f14a2873f834c20e8ed1cd54430ec20c051ef6f3e73237ac55cdd11f"
+    },
+    {
+      "id": "val_air_balloon",
+      "path": "gifts/val_air_balloon.webp",
+      "mime": "image/webp",
+      "size": 8218,
+      "sha256": "3d2906e2a3ee94c0cfc464dd283a751bdbf53a7332bc01921ebacf7d356302d0"
+    },
+    {
+      "id": "val_air_bird",
+      "path": "gifts/val_air_bird.webp",
+      "mime": "image/webp",
+      "size": 9624,
+      "sha256": "c3eef02b68b2d836aa60bd2d763acd6d711b46274c4ed74f6b0670663e2a9ccf"
+    },
+    {
+      "id": "val_air_radios",
+      "path": "gifts/val_air_radios.webp",
+      "mime": "image/webp",
+      "size": 11082,
+      "sha256": "94f4c87e816b4bd408fa50268fb769a1c7650bafc24b8886acdad12f930fed5f"
+    },
+    {
+      "id": "val_air_compass",
+      "path": "gifts/val_air_compass.webp",
+      "mime": "image/webp",
+      "size": 13352,
+      "sha256": "5ebb5e613409c5d55d4320f67f93405f85082148cd95d7ae7e7bb715e7a65f32"
+    },
+    {
+      "id": "val_air_kite",
+      "path": "gifts/val_air_kite.webp",
+      "mime": "image/webp",
+      "size": 9906,
+      "sha256": "8cf554bd95ae4b417b4e9a2cfeca9bb39401069bf9799e6ebbc2607fb7adc46b"
+    },
+    {
+      "id": "val_earth_bouquet",
+      "path": "gifts/val_earth_bouquet.webp",
+      "mime": "image/webp",
+      "size": 9964,
+      "sha256": "367595f5f3101faaeb92d761200336a3416386535294c29864cb7d4b5f07282a"
+    },
+    {
+      "id": "val_earth_teddy",
+      "path": "gifts/val_earth_teddy.webp",
+      "mime": "image/webp",
+      "size": 10716,
+      "sha256": "b66db53e154ba0b215d97390319ea47d5650a4a0c6c207fa0ec06d133156064c"
+    },
+    {
+      "id": "val_earth_ring",
+      "path": "gifts/val_earth_ring.webp",
+      "mime": "image/webp",
+      "size": 8164,
+      "sha256": "541a0695952e09ba2bf15095ced21b8468baa1eb0116340f366159a3b279293f"
+    },
+    {
+      "id": "val_earth_cookies",
+      "path": "gifts/val_earth_cookies.webp",
+      "mime": "image/webp",
+      "size": 11168,
+      "sha256": "1c9bf902183a86f3a7e960abbdcdc5e90b20eb8037e14d3948cef80b25afea8b"
+    },
+    {
+      "id": "val_earth_cushion",
+      "path": "gifts/val_earth_cushion.webp",
+      "mime": "image/webp",
+      "size": 8086,
+      "sha256": "6d0195e298b98cdb1f0550e3e9ce5cf06da82d0466bd811f7403cb14be6fbdd2"
+    },
+    {
+      "id": "val_water_pearl",
+      "path": "gifts/val_water_pearl.webp",
+      "mime": "image/webp",
+      "size": 9892,
+      "sha256": "90f2a0578bd97596e874475fa9e2901a04f494f7f65a1fe37f5fd395d51b7b8e"
+    },
+    {
+      "id": "val_water_shell_box",
+      "path": "gifts/val_water_shell_box.webp",
+      "mime": "image/webp",
+      "size": 10992,
+      "sha256": "785c70940f1b771e07f652014cce5f1ef254981edbb55887c9be87529bbf1053"
+    },
+    {
+      "id": "val_water_globe",
+      "path": "gifts/val_water_globe.webp",
+      "mime": "image/webp",
+      "size": 11246,
+      "sha256": "432f07e7d40ccb8014b573f0891d021731a9594e48384b78c3fa761eb045dad7"
+    },
+    {
+      "id": "val_water_mugs",
+      "path": "gifts/val_water_mugs.webp",
+      "mime": "image/webp",
+      "size": 10258,
+      "sha256": "edee168bb1bf86c5fb3a30d637fc3a214d19d2122a7907e28c07093623732c5a"
+    },
+    {
+      "id": "val_water_mirror",
+      "path": "gifts/val_water_mirror.webp",
+      "mime": "image/webp",
+      "size": 7960,
+      "sha256": "ab9db31b34283b3961d4982210b2ee00e701213a99c4d188b117d0f34f98db07"
+    },
+    {
+      "id": "music",
+      "path": "valentinemusicbox.opus",
+      "mime": "audio/ogg",
+      "size": 1616041,
+      "sha256": "0a670c10712d14d6fafe6aa57ad14dbdb72d7023026b2c8ebb8a31bfb09b2700"
+    },
+    {
+      "id": "catalog",
+      "path": "catalog.json",
+      "mime": "application/json",
+      "size": 3919,
+      "sha256": "fb73d2eb42a06dda81abf1089b055670130b99b44a7f038ac46de1cd26ba71b7"
+    },
+    {
+      "id": "card_catalog",
+      "path": "cards.json",
+      "mime": "application/json",
+      "size": 22778,
+      "sha256": "225c893c769006e8d66bfbfa5c48c7fefe60f795de397957d49086046c486e24"
+    },
+    {
+      "id": "envelope",
+      "path": "envelope.webp",
+      "mime": "image/webp",
+      "size": 7846,
+      "sha256": "eec8d22427bacc7b754a476b5c3274bf1c0df6920207296af2ccdfba01a26578"
+    },
+    {
+      "id": "scene",
+      "path": "scene.svg",
+      "mime": "image/svg+xml",
+      "size": 27187,
+      "sha256": "2e311d4bcd658c33e90b0f04a4561ad66b55c578461f282be9ee58a0bc2c7f59"
+    },
+    {
+      "id": "scene_css",
+      "path": "scene.css",
+      "mime": "text/css",
+      "size": 2159,
+      "sha256": "2e4cc9a6ce769adbc40c8e78885d069f392e0c091291dda62bdbe972f548868a"
+    },
+    {
+      "id": "truck_stage_0",
+      "path": "truck/truck_stage_0.webp",
+      "mime": "image/webp",
+      "size": 83268,
+      "sha256": "0b0651c262eca00ddb3ebf3702f39328bf9032cf80171f6d444e3d2aaa069afc"
+    },
+    {
+      "id": "truck_stage_1",
+      "path": "truck/truck_stage_1.webp",
+      "mime": "image/webp",
+      "size": 54630,
+      "sha256": "c046aa6f91cc80a1a63d81ad924baabe1b3de7e39265de87d838bd3e4df16c22"
+    },
+    {
+      "id": "truck_stage_2",
+      "path": "truck/truck_stage_2.webp",
+      "mime": "image/webp",
+      "size": 52804,
+      "sha256": "0f935d55eec5a3ea3d040ed6cbaaed0ecf6a6be3d010e5c512ce351deb4937d0"
+    },
+    {
+      "id": "truck_stage_3",
+      "path": "truck/truck_stage_3.webp",
+      "mime": "image/webp",
+      "size": 49874,
+      "sha256": "55eb77a27edb68c2663eef02dcc504cf53b91b4fc3c9b1031a6ae4f659e02539"
+    },
+    {
+      "id": "truck_stage_4",
+      "path": "truck/truck_stage_4.webp",
+      "mime": "image/webp",
+      "size": 51066,
+      "sha256": "b4ec4b48ce4c5b0884e3f8ed61b2b2f11cc653c24a1046d5e0ec42eec21ea208"
+    },
+    {
+      "id": "truck_stage_5",
+      "path": "truck/truck_stage_5.webp",
+      "mime": "image/webp",
+      "size": 63366,
+      "sha256": "6e235fe6cce2dfc67e40b5af910b8d64114331c5a767560aab7eaaaf565392e4"
+    },
+    {
+      "id": "truck_stage_6",
+      "path": "truck/truck_stage_6.webp",
+      "mime": "image/webp",
+      "size": 65208,
+      "sha256": "e63c9e24ff60ec5ef6fc1de546f4c610f31218a4b9dbc891878e878680093993"
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import { applyCachedAdventPacks, ensureAdventMonth, ensureAdventWardrobePacks, l
 import { COSMETIC_TRAILS, applyCosmeticsToDom, claimAdventDay, chooseAdventSouvenir, closeAdventModal, equipCosmetic, getActiveCosmeticsState, getAdventDayAccess, getAdventDayConfig, getAdventDays, getAdventMonth, getAdventMonthFor, getAdventMonthState, getAdventMonths, getAdventStarInfo, getDailyContract, getEquippedRibbonPalette, getEquippedTrailConfig, initAdventCosmetics, isAdventStarDay, openAdventModal, readAdventState, readCosmeticsState, readSurfaceFrames, refreshAdventUiForLanguage, registerAdventHooks, setAdventActiveMonth, setSurfaceFrame, syncAdventWinterMusicButton, mergeCloudCosmeticsAndAdvent, syncGarageSnow, unlockCosmeticId, updateAdventGarageBadge } from './advent_cosmetics.js';
 import { getAdventTransition, isAdventCosmeticAvailable } from './advent_seasons.js';
 import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_MILESTONES, TREE_ORNAMENTS, applyFestiveGearToDom, areFortunesAvailable, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getFestiveGearQuote, getGarlandZoneStatus, getMissingFestiveGear, getUnlockedSeasonalClassIds, hasMechCardGarland, hasPilotSantaHat, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, rollSeasonalBoardOrnamentDrop, setKeepTreeInGarage, setShowFestiveGear, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
+import { initValentineEvent, registerValentineHooks, isValentineEventWindow, rollValentineBoardDrop, collectValentineBoardLoot, completeValentineVoluntarily, refreshValentineUi, valentineTrailSouvenirArchive } from './valentine_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
 export function positionGameSettings() {
@@ -580,6 +581,7 @@ export function refreshUiForLanguage() {
   refreshStoryUiForLanguage();
   refreshAdventUiForLanguage();
   refreshSeasonalUiForLanguage();
+  refreshValentineUi();
   syncTelegramChrome();
 }
 
@@ -1047,6 +1049,11 @@ export function init() {
     onMusicThemeChanged: () => syncAdventWinterMusicButton(),
   });
   initSeasonalEvent();
+  registerValentineHooks({
+    onProgressChanged: scheduleCloudProfileSync,
+    onCalendarChanged: () => { if (Array.isArray(S?.board) && S.board.some(cell => cell?.valentineLoot)) renderBoard(); },
+  });
+  initValentineEvent();
   showClassPicker();
   initUpdateNotice();
   initStoryLore();
@@ -1516,6 +1523,11 @@ const _RAID_PUBLIC_API = {
   applyFestiveGearToDom,
   areFortunesAvailable,
   rollSeasonalBoardOrnamentDrop,
+  isValentineEventWindow,
+  rollValentineBoardDrop,
+  collectValentineBoardLoot,
+  completeValentineVoluntarily,
+  valentineTrailSouvenirArchive,
   getUnlockedSeasonalClassIds,
   getMissingFestiveGear,
   hasPilotSantaHat,

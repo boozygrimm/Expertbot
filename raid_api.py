@@ -1592,6 +1592,190 @@ def merge_seasonal(prev_raw: Any, inc_raw: Any, *, prefer_incoming_prefs: bool =
     }
 
 
+# February progress is a distinct versioned document, never a tree ornament or
+# Advent reward. The server does not need the artwork pack to union earned IDs.
+# Reject a malformed input wholesale instead of silently truncating a player's
+# collection; an older client that omits this field must not erase it.
+VALENTINE_STAGES = ('none', 'artifact_found', 'surprise_pending', 'active')
+VALENTINE_BOX = 'val_water_shell_box'
+MAX_VALENTINE_BYTES = 64 * 1024
+MAX_VALENTINE_YEARS = 64
+MAX_VALENTINE_IDS = 128
+VALENTINE_COMBAT_COUNTER_FIELDS = ('maxChain', 'chains5Plus', 'tilesCleared', 'specialsKilled')
+VALENTINE_COMBAT_FIELDS = frozenset((*VALENTINE_COMBAT_COUNTER_FIELDS, 'regionsVisited'))
+MAX_VALENTINE_TRAIL_SOUVENIRS = 64
+MAX_VALENTINE_COMBAT_REGIONS = 128
+MAX_VALENTINE_COMBAT_COUNT = 9_007_199_254_740_991  # JavaScript safe integer
+
+
+def _valid_valentine_combat_stats(raw: Any) -> bool:
+    if not isinstance(raw, dict):
+        return False
+    for field in VALENTINE_COMBAT_COUNTER_FIELDS:
+        if field in raw and (type(raw[field]) is not int or not 0 <= raw[field] <= MAX_VALENTINE_COMBAT_COUNT):
+            return False
+    if 'regionsVisited' in raw:
+        regions = raw['regionsVisited']
+        if not isinstance(regions, list) or len(regions) > MAX_VALENTINE_COMBAT_REGIONS or any(
+            not isinstance(region, str) or not re.fullmatch(r'[a-z0-9_]{1,40}', region) for region in regions
+        ):
+            return False
+    return True
+
+
+def _safe_valentine_json(raw: Any) -> bool:
+    def safe(value: Any, depth: int = 0) -> bool:
+        if depth > 8:
+            return False
+        if value is None or isinstance(value, (bool, int, float, str)):
+            return True
+        if isinstance(value, list):
+            return len(value) <= 256 and all(safe(item, depth + 1) for item in value)
+        if isinstance(value, dict):
+            return len(value) <= 256 and all(
+                isinstance(key, str) and 0 < len(key) <= 128
+                and '.' not in key and not key.startswith('$') and key not in ('__proto__', 'constructor', 'prototype')
+                and safe(item, depth + 1) for key, item in value.items()
+            )
+        return False
+    try:
+        return safe(raw) and len(json.dumps(raw, ensure_ascii=False, allow_nan=False).encode('utf-8')) <= MAX_VALENTINE_BYTES
+    except (ValueError, TypeError, OverflowError, RecursionError):
+        return False
+
+
+def sanitize_valentine(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict) or type(raw.get('version')) is not int or raw['version'] != 1 or not _safe_valentine_json(raw):
+        return None
+    years = raw.get('years')
+    if not isinstance(years, dict) or len(years) > MAX_VALENTINE_YEARS:
+        return None
+    out = {**raw, 'years': {}}
+    for year, bucket in years.items():
+        if not re.fullmatch(r'[1-9]\d{3}', year) or not isinstance(bucket, dict):
+            return None
+        clean = dict(bucket)
+        for field in ('collected', 'cards', 'shownCards'):
+            ids = bucket.get(field, [])
+            if not isinstance(ids, list) or len(ids) > MAX_VALENTINE_IDS or any(
+                not isinstance(item, str) or not re.fullmatch(r'[a-z0-9_]{1,40}', item) for item in ids
+            ):
+                return None
+            clean[field] = list(dict.fromkeys(ids))
+        souvenirs = bucket.get('trailSouvenirs', [])
+        if not isinstance(souvenirs, list) or len(souvenirs) > MAX_VALENTINE_TRAIL_SOUVENIRS or any(
+            not isinstance(item, str) or not re.fullmatch(r'trail_[a-z0-9_]{1,32}', item) for item in souvenirs
+        ):
+            return None
+        clean['trailSouvenirs'] = list(dict.fromkeys(souvenirs))
+        if 'selectedTrailId' in bucket:
+            selected = bucket['selectedTrailId']
+            if not isinstance(selected, str) or not re.fullmatch(r'trail_[a-z0-9_]{1,32}', selected) or selected not in clean['trailSouvenirs']:
+                return None
+            clean['selectedTrailId'] = selected
+        if 'completedAt' in bucket:
+            completed_at = bucket['completedAt']
+            start = int(datetime(int(year), 2, 21, tzinfo=timezone.utc).timestamp() * 1000)
+            end = int(datetime(int(year), 3, 2, tzinfo=timezone.utc).timestamp() * 1000)
+            if type(completed_at) is not int or completed_at < start or completed_at >= end:
+                return None
+        stage = bucket.get('stage', 'active' if VALENTINE_BOX in clean['collected'] else 'none')
+        if stage not in VALENTINE_STAGES or (stage in ('active', 'surprise_pending') and VALENTINE_BOX not in clean['collected']):
+            return None
+        if 'combatStats' in bucket and not _valid_valentine_combat_stats(bucket['combatStats']):
+            return None
+        clean['stage'] = stage
+        out['years'][year] = clean
+    return out
+
+
+def merge_valentine(prev_raw: Any, inc_raw: Any) -> dict[str, Any] | None:
+    if prev_raw is None and inc_raw is None:
+        return None
+    prev = sanitize_valentine(prev_raw) if prev_raw is not None else {'version': 1, 'years': {}}
+    # Preserve existing data, including a version unknown to this server.
+    if prev is None:
+        return prev_raw
+    inc = sanitize_valentine(inc_raw) if inc_raw is not None else {'version': 1, 'years': {}}
+    if inc is None:
+        return prev if prev_raw is not None else None
+    years: dict[str, dict[str, Any]] = {}
+    for year in dict.fromkeys([*prev['years'], *inc['years']]):
+        a = prev['years'].get(year, {})
+        b = inc['years'].get(year, {})
+        # Keep the server's previous immutable choice on conflict, while still
+        # merging independent progress from the incoming profile snapshot.
+        merged = {**b, **a}
+        merged['collected'] = list(dict.fromkeys(a.get('collected', []) + b.get('collected', [])))
+        merged['cards'] = list(dict.fromkeys(a.get('cards', []) + b.get('cards', [])))
+        merged['shownCards'] = list(dict.fromkeys(a.get('shownCards', []) + b.get('shownCards', [])))
+        merged['trailSouvenirs'] = list(dict.fromkeys(a.get('trailSouvenirs', []) + b.get('trailSouvenirs', [])))
+        completion_times = [value for value in (a.get('completedAt'), b.get('completedAt')) if type(value) is int]
+        if completion_times:
+            merged['completedAt'] = min(completion_times)
+        else:
+            merged.pop('completedAt', None)
+        merged['stage'] = max((a.get('stage', 'none'), b.get('stage', 'none')), key=VALENTINE_STAGES.index)
+        if 'combatStats' in a or 'combatStats' in b:
+            left_stats, right_stats = a.get('combatStats', {}), b.get('combatStats', {})
+            stats = {**right_stats, **left_stats}
+            # As with the tree, max avoids double-counting overlapping saves;
+            # separately played offline increments are not added together.
+            for field in VALENTINE_COMBAT_COUNTER_FIELDS:
+                if field in left_stats or field in right_stats:
+                    stats[field] = max(left_stats.get(field, 0), right_stats.get(field, 0))
+            if 'regionsVisited' in left_stats or 'regionsVisited' in right_stats:
+                stats['regionsVisited'] = list(dict.fromkeys(
+                    left_stats.get('regionsVisited', []) + right_stats.get('regionsVisited', [])
+                ))
+            merged['combatStats'] = stats
+        years[year] = merged
+    merged = {**inc, **prev, 'version': 1, 'years': years}
+    # If two otherwise valid inputs exceed the limits together, retain the
+    # stored document; never truncate either collection into a misleading one.
+    return sanitize_valentine(merged) or (prev if prev_raw is not None else None)
+
+
+
+class ProfileWriteConflict(Exception):
+    """A profile changed repeatedly while a monotonic sync was being saved."""
+
+
+def _profile_revision_filter(existing: dict[str, Any]) -> dict[str, Any]:
+    query = {'_id': existing['_id']}
+    if '_raid_revision' in existing:
+        query['_raid_revision'] = existing['_raid_revision']
+    else:
+        query['_raid_revision'] = {'$exists': False}
+    return query
+
+
+async def merge_and_store_raid_profile(
+    profiles: Any, user: dict[str, Any], incoming: dict[str, Any], *, retries: int = 16,
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """Retry a monotonic profile merge if another sync wins the write race."""
+    collided = False
+    for _ in range(max(1, retries)):
+        existing = await profiles.find_one({'_id': user['tg_id']})
+        if existing is None and collided:
+            # A concurrent delete/reset is not permission to recreate stale state.
+            raise ProfileWriteConflict()
+        merged = merge_raid_profile(existing, incoming, user)
+        merged['_raid_revision'] = secrets.token_hex(16)
+        if existing is None:
+            try:
+                await profiles.insert_one(merged)
+                return None, merged
+            except DuplicateKeyError:
+                collided = True
+                continue
+        result = await profiles.replace_one(_profile_revision_filter(existing), merged, upsert=False)
+        if result.matched_count == 1:
+            return existing, merged
+        collided = True
+    raise ProfileWriteConflict()
+
+
 def merge_raid_profile(
     existing: dict[str, Any] | None,
     incoming: dict[str, Any],
@@ -1760,13 +1944,16 @@ def merge_raid_profile(
     }
     if has_custom_name:
         doc_out['custom_name'] = True
+    valentine = merge_valentine(prev.get('valentine'), incoming.get('valentine'))
+    if valentine is not None:
+        doc_out['valentine'] = valentine
     return doc_out
 
 
 def _public_profile_view(doc: dict[str, Any] | None) -> dict[str, Any] | None:
     if not doc:
         return None
-    return {
+    result = {
         'tg_id': doc.get('tg_id', doc.get('_id')),
         'display_name': doc.get('display_name', ''),
         'custom_name': bool(doc.get('custom_name', False)),
@@ -1783,6 +1970,10 @@ def _public_profile_view(doc: dict[str, Any] | None) -> dict[str, Any] | None:
         'client_updated_at': _clamp_int(doc.get('client_updated_at', 0), 0, 9_999_999_999_999, 0),
         'updated_at': _clamp_int(doc.get('updated_at', 0), 0, 9_999_999_999_999, 0),
     }
+    raw_valentine = doc.get('valentine')
+    if isinstance(raw_valentine, dict) and _safe_valentine_json(raw_valentine):
+        result['valentine'] = sanitize_valentine(raw_valentine) or raw_valentine
+    return result
 
 
 async def upsert_raid_run(
@@ -2889,9 +3080,12 @@ def register_raid_routes(
         if err_resp is not None:
             return err_resp
 
-        existing = await db_inst.raid_profiles.find_one({'_id': user['tg_id']})
-        merged = merge_raid_profile(existing, payload or {}, user)
-        await db_inst.raid_profiles.replace_one({'_id': user['tg_id']}, merged, upsert=True)
+        try:
+            existing, merged = await merge_and_store_raid_profile(
+                db_inst.raid_profiles, user, payload or {},
+            )
+        except ProfileWriteConflict:
+            return web.json_response({'ok': False, 'error': 'profile_busy'}, status=503)
 
         # Refresh display_name / username on existing runs if user changed their TG name
         if existing and (
