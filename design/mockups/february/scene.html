@@ -859,9 +859,9 @@ function closeModal(){
   modal.hidden = true;
   document.getElementById('openEvent').focus();
 }
-const STORY_PHASE_KEY = 'february_showcase_story_phase_v4';
-const storyPhase = () => { try { return localStorage.getItem(STORY_PHASE_KEY) || 'combat'; } catch { return 'combat'; } };
-function setStoryPhase(value){ try { localStorage.setItem(STORY_PHASE_KEY, value); } catch {} }
+let currentStoryPhase = 'combat';
+const storyPhase = () => currentStoryPhase;
+function setStoryPhase(value){ currentStoryPhase = value; }
 const combatPreview = document.getElementById('combatPreview');
 const garageScreen = document.getElementById('garageScreen');
 function showGarageScreen(){ combatPreview.hidden = true; garageScreen.hidden = false; }
@@ -877,10 +877,7 @@ document.getElementById('finishBattle').addEventListener('click', () => {
   document.getElementById('bannerTitle').firstChild.textContent = 'Спросить Деда';
   document.getElementById('bannerSubtitle').textContent = 'Найдено в рейде · поговорить с Дедом';
 });
-function resetPreviewProgress(){
-  try { localStorage.removeItem(STORY_PHASE_KEY); } catch {}
-  location.reload();
-}
+function resetPreviewProgress(){ location.reload(); }
 document.getElementById('resetPreviewStory').addEventListener('click', resetPreviewProgress);
 document.getElementById('resetPreviewAfterEnding').addEventListener('click', resetPreviewProgress);
 document.getElementById('closeFinalStory').addEventListener('click', () => {
@@ -1107,7 +1104,7 @@ function updatePreviewStages(){
   const repairStops = [1, 4, 7, 10, 13, 16, 19];
   const bubble = document.getElementById('sceneRepairBubble');
   const activeRepairStop = [...repairStops].reverse().find(stop => stop <= totalGifts);
-  const repairLine = totalGifts < 20 ? repairLines[activeRepairStop] : null;
+  const repairLine = repairLines[activeRepairStop];
   bubble.hidden = !repairLine;
   if (repairLine && !bubble.hidden) {
     document.getElementById('sceneRepairSpeaker').textContent = 'Дед';
