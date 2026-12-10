@@ -1034,6 +1034,7 @@ export const LOCALE_EN = {
     tileCoin: 'Coin',
     tileTrophy: 'Trophy (tap to collect)',
     tileOrnament: 'Tree ornament (tap to collect without enemy turn)',
+    tileEventLootPickup: ' (tap to collect without enemy turn)',
     tileFestiveHat: 'Hat for pilot {pilot} (tap to collect without enemy turn)',
     tileFestiveGarland: 'Garland for {mech} (tap to collect without enemy turn)',
     tileChainWild: 'Wildcard chain tile',

@@ -13,6 +13,7 @@ import { GAME_SETTINGS, UPDATES_OPEN, closeGameSettings, openBeginnerGuide, shou
 import { recordStoryRegionVisited } from './story_lore.js';
 import { closeAdventModal, stopGarageSnow } from './advent_cosmetics.js';
 import { closeSeasonalModal, rollSeasonalBoardOrnamentDrop, showSeasonalCombatToast } from './seasonal_event.js';
+import { isValentineEventWindow, rollValentineBoardDrop } from './valentine_event.js';
 // --- HUD ------------------------------------------------------------------
 export function fmt(n) { return String(Math.max(0, Math.round(n))); }
 
@@ -1296,7 +1297,18 @@ export function registerSkullEnd(s, slot) {
   // to normal raids only.
   const canSpawnOrnament = hasSeasonalModal && !S.dailyContract && !S.beerChallenge
     && Number.isInteger(slot) && (!S.board[slot] || S.board[slot].type === 'empty');
-  if (hasSeasonalModal) {
+  if (hasSeasonalModal && isValentineEventWindow()) {
+    const boardLoot = S.board.filter(cell => cell?.type === 'ornament' && cell.valentineLoot).map(cell => cell.valentineLoot);
+    const drop = rollValentineBoardDrop({
+      region: RUN_REGION || RAID_REGION || 'earth', isBoss: !!s.boss,
+      boardLoot, canSpawn: canSpawnOrnament, runState: S,
+    });
+    if (canSpawnOrnament && drop?.loot) {
+      S.board[slot] = { type: 'ornament', valentineLoot: { ...drop.loot } };
+      queueCombatHaptic('trophySpawn');
+      if (drop.toast) showSeasonalCombatToast(drop.toast);
+    }
+  } else if (hasSeasonalModal) {
     const boardOrnamentIds = [];
     const boardFestiveGear = [];
     let boardHasArtifact = false;

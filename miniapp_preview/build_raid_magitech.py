@@ -93,9 +93,11 @@ JS_SOURCES = (
     'src/advent_cycle.js',
     'src/advent_packs.js',
     'src/seasonal_event.js',
+    'src/valentine_event.js',
 )
 SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
-           *JS_SOURCES, 'content/advent/cosmetic_catalog.json', 'content/advent/reward_fixes.json',
+           *JS_SOURCES, 'holiday_foundation/valentine.mjs',
+           'content/advent/cosmetic_catalog.json', 'content/advent/reward_fixes.json',
            'content/advent/star_schedule_fixes.json', 'content/advent/claimed_reward_recovery.json',
            'content/advent/manifest-v3.json',
            *(f'content/advent/2027-{month:02d}{"-v2" if month <= 2 else ""}.json' for month in range(1, 12)),

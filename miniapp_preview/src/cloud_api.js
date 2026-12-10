@@ -13,6 +13,7 @@ import { applyCosmeticsToDom, getAdventStampLabel, getCosmeticBadgeGlyph, getCos
   getLeaderboardFrameHtml, getLeaderboardProfileHtml, isAdventModalOpen, mergeCloudCosmeticsAndAdvent,
   readAdventState, readCosmeticsState, renderAdventModal, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
 import { applySeasonalTreeToDom, mergeCloudSeasonalState, pilotPortraitForFestiveGear, readSeasonalState, renderSeasonalGarageBanner } from './seasonal_event.js';
+import { VALENTINE_PROGRESS_KEY, mergeValentineProgress, readValentineProgress } from '../holiday_foundation/valentine.mjs';
 // --- Cloud Profile Sync & Global Leaderboard (Open Beta) -------------------
 export const CLOUD_API_DEFAULT = 'https://expertbot-mgiw.onrender.com';
 export const CLOUD_QUEUE_KEY = 'raid:cloudQueue';
@@ -332,6 +333,8 @@ export function buildCloudProfileSnapshot(includeBackfill, { activeRunsOnlyMode 
     seasonal: readSeasonalState(),
     client_updated_at: Date.now(),
   };
+  const valentine = readValentineProgress(profileStorage);
+  if (valentine.ok && Object.keys(valentine.data.years).length) payload.valentine = valentine.data;
   if (backfillRuns.length) payload.backfill_runs = backfillRuns.slice(0, 60);
   return payload;
 }
@@ -488,6 +491,21 @@ export function mergeCloudProfileIntoLocal(profile) {
     applySeasonalTreeToDom();
     renderSeasonalGarageBanner();
     changed = true;
+  }
+  if (profile.valentine && typeof profile.valentine === 'object' && !Array.isArray(profile.valentine)) {
+    const local = readValentineProgress(profileStorage);
+    if (local.ok) {
+      const merged = mergeValentineProgress(local.data, profile.valentine);
+      if (merged.ok) {
+        try {
+          const serialized = JSON.stringify(merged.data);
+          if (profileStorage.getItem(VALENTINE_PROGRESS_KEY) !== serialized) {
+            profileStorage.setItem(VALENTINE_PROGRESS_KEY, serialized);
+            changed = true;
+          }
+        } catch (e) { /* malformed storage must not be replaced by a cloud snapshot */ }
+      }
+    }
   }
   if (profile.custom_name && typeof profile.display_name === 'string' && profile.display_name.trim()) {
     try { profileStorage.setItem(CUSTOM_CALLSIGN_KEY, profile.display_name.trim()); } catch (e) {}

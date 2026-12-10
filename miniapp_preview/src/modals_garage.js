@@ -13,6 +13,7 @@ import { GAME_SETTINGS, UPDATES_OPEN, bindReadOnlyDismiss, closeBeginnerGuide, c
 import { STORY_CAPSULE_OPEN, STORY_INTRO_OPEN, STORY_JOURNAL_OPEN, closeCapsuleReveal, closeStoryIntro, closeStoryJournal, getGameoverStoryRemark, maybeShowCapsuleReveal, maybeShowStoryIntro, noteRunFinishedStory, queueCapsuleReveal, renderGarageComms, setStoryEvent } from './story_lore.js';
 import { buildGameoverDailyCard, closeAdventModal, isAdventModalOpen, onDailyRunFinished, stopGarageSnow, syncGarageSnow, updateAdventGarageBadge } from './advent_cosmetics.js';
 import { applyFestiveGearToDom, buildMechGarlandHtml, closeSeasonalModal, collectSeasonalOrnament, hasMechCardGarland, hasPilotSantaHat, isSeasonalModalOpen, onSeasonalGarageEntered, pilotPortraitForFestiveGear, resolvePilotClassId } from './seasonal_event.js';
+import { collectValentineBoardLoot, onValentineGarageEntered, refreshValentineUi } from './valentine_event.js';
 // --- modals ---------------------------------------------------------------
 export function resetModalScroll() {
   const card = qs('#modal .modal-card'), body = el('modal-body');
@@ -563,7 +564,7 @@ export function claimOrnament(slot) {
   if (!S || UPDATES_OPEN || HISTORY_OPEN || RETUNE_DRAFT || S.over || S.resolving || S.pendingModal || !Number.isInteger(slot) || !ownsRunSlot()) return false;
   const cell = S.board[slot];
   if (!cell || cell.type !== 'ornament' || cell.frozen || cell.matched) return false;
-  const res = collectSeasonalOrnament(cell.ornamentId, {
+  const res = cell.valentineLoot ? collectValentineBoardLoot(cell.valentineLoot) : collectSeasonalOrnament(cell.ornamentId, {
     isArtifact: !!cell.isArtifact,
     festiveGear: cell.festiveGear || null,
     region: RUN_REGION || RAID_REGION || 'earth',
@@ -2683,6 +2684,8 @@ export function showClassPicker() {
   updateAdventGarageBadge();
   syncGarageSnow();
   onSeasonalGarageEntered({ showSurprisePopup: true });
+  onValentineGarageEntered();
+  refreshValentineUi();
   maybeShowCapsuleReveal();
   maybeShowStoryIntro();
   return true;
