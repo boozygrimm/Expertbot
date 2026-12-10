@@ -35,7 +35,8 @@
 - [x] Added full profile-level progression coverage: artifact → dialogue → display → unique gift pickup → 20/20 → letters; duplicate pickups/cards do not double-count, saved state survives reload, and letters are blocked until the 20-gift set is complete.
 - [x] Exercised concurrent first cloud syncs with different one-time trail choices: one choice remains immutable while independent gifts, letters and archive-eligible trails are unioned on client and server.
 - [x] Re-ran UTC boundary/cutoff tests; board runtime rejects new drops and pickup at the global cutoff.
-- [ ] Add an end-to-end combat-board test that actually spawns and picks up event loot in the game runtime; audit guest migration and old-client payload compatibility.
+- [x] End-to-end combat runtime test now drives a special kill through `collectIndices`/`registerSkullEnd`, verifies the event loot occupies the freed board slot, claims it through `claimOrnament`, rejects duplicate credit, and leaves pending loot inert at the global cutoff.
+- [ ] Audit Valentine profile behavior during guest migration and old-client payload compatibility.
 - [ ] Visually validate pack/gallery/long letter behavior in phone-size browser and Android WebView; do not claim visual completion until viewed.
 
 ### C. Release gate

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { buildSync } from 'esbuild';
+import { build, buildSync } from 'esbuild';
 import { activateValentineDisplay, completeValentineEvent, completeValentineIntroduction, februaryCalendar, februaryDates, markValentineCardCommsShown, mergeValentineProgress, readPendingValentineCardComms, readValentineStory, readValentineTrailArchive, recordValentineArtifact, recordValentineCard, recordValentineGift, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from './holiday_foundation/valentine.mjs';
 import { createValentinePackLoader, VALENTINE_PACK_MANIFEST_SHA } from './src/valentine_pack.mjs';
 
@@ -33,6 +33,36 @@ const RAID_BUNDLED_JS = buildSync({
   minifySyntax: true,
   write: false,
 }).outputFiles[0].text;
+const VALENTINE_TEST_PACK_STUB = `
+  export const VALENTINE_CYCLE_YEAR = 2027;
+  export function getValentinePackStatus() { return { state: 'ready', source: 'test-fixture' }; }
+  export function getValentinePackCatalog() { return JSON.parse(${JSON.stringify(readFileSync(new URL('./content/holidays/valentine/v1/catalog.json', import.meta.url), 'utf8'))}); }
+  export function getValentineCardCatalog() { return JSON.parse(${JSON.stringify(readFileSync(new URL('./content/holidays/valentine/v1/cards.json', import.meta.url), 'utf8'))}); }
+  export function getValentineAssetUrl(id) { return 'test-pack/' + id; }
+  export function ensureValentinePack() { return Promise.resolve({ state: 'ready' }); }
+  export function initValentinePackLoader() {}
+  export function isValentineDevelopmentPreview() { return true; }
+  export function resolveValentinePackRoot() { return 'https://preview.e2b.app/miniapp_preview/content/holidays/valentine/v1/'; }
+`;
+const VALENTINE_RAID_BUNDLE = (await build({
+  entryPoints: [fileURLToPath(new URL('./src/main.js', import.meta.url))],
+  absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
+  bundle: true,
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2020',
+  charset: 'utf8',
+  minifyWhitespace: true,
+  minifySyntax: true,
+  write: false,
+  plugins: [{
+    name: 'valentine-pack-test-fixture',
+    setup(build) {
+      build.onResolve({ filter: /valentine_pack\.mjs$/ }, () => ({ path: 'fixture', namespace: 'valentine-test-pack' }));
+      build.onLoad({ filter: /.*/, namespace: 'valentine-test-pack' }, () => ({ contents: VALENTINE_TEST_PACK_STUB, loader: 'js' }));
+    },
+  }],
+})).outputFiles[0].text;
 const VALENTINE_EVENT_BUNDLE = buildSync({
   entryPoints: [fileURLToPath(new URL('./src/valentine_event.js', import.meta.url))],
   absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
@@ -89,17 +119,27 @@ function raidNode() {
     },
   };
 }
-function raidBrowser({ classId = 'adventurer', mode = 'classic', difficulty = 1, seed = 71, menus = false, saved = {}, start = true, fault = {}, variant = 'magitech' } = {}) {
+function raidBrowser({ classId = 'adventurer', mode = 'classic', difficulty = 1, seed = 71, menus = false, saved = {}, start = true, fault = {}, variant = 'magitech', valentine = false, nowMs = Date.UTC(2026, 11, 10) } = {}) {
   const elements = new Map([
     ['mode-select', { value: mode }], ['difficulty-select', { value: String(difficulty) }],
     ['dmg-text', { textContent: '', title: '' }],
   ]);
   if (menus) for (const id of ['modal', 'modal-title', 'modal-body']) elements.set(id, raidNode());
+  if (valentine) elements.set('seasonal-modal', raidNode());
   const storage = saved instanceof Map ? saved : new Map(Object.entries(saved));
   let now = 0, nextTimer = 1;
   const timers = new Map();
   const context = vm.createContext({
-    window: { addEventListener() {}, removeEventListener() {} },
+    window: {
+      __RAID_VALENTINE_PREVIEW__: valentine,
+      location: { hostname: valentine ? 'preview.e2b.app' : '', href: 'https://preview.e2b.app/' },
+      addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+    },
+    Date: class TestDate extends Date {
+      constructor(...args) { super(...(args.length ? args : [nowMs])); }
+      static now() { return nowMs; }
+    },
+    Math: valentine ? Object.assign(Object.create(Math), { random: () => 0 }) : Math,
     document: {
       readyState: 'loading', addEventListener() {},
       getElementById: id => elements.get(id) || null,
@@ -119,7 +159,7 @@ function raidBrowser({ classId = 'adventurer', mode = 'classic', difficulty = 1,
     },
     clearTimeout: id => timers.delete(id),
   });
-  vm.runInContext(RAID_BUNDLED_JS, context);
+  vm.runInContext(valentine ? VALENTINE_RAID_BUNDLE : RAID_BUNDLED_JS, context);
   const raid = context.window.RAID;
   if (start) {
     raid.unlockClass(classId);
@@ -7253,6 +7293,45 @@ test('February v1 pack is pinned, validated and fetched only in its UTC window',
   assert.equal(valentineCardIds(ready.getCardCatalog()).size, 29);
   assert.ok(await ready.getAssetText('scene'));
   assert.ok(ready.getAssetUrl('music') === '', 'asset URLs are unavailable without an explicit object-URL factory');
+});
+
+test('February combat runtime drops loot onto board and records it only when claimed', () => {
+  const dates = februaryDates(2027);
+  const catalog = JSON.parse(readFileSync(new URL('./content/holidays/valentine/v1/catalog.json', import.meta.url), 'utf8'));
+  const firstProgress = { version: 1, years: { '2027': {
+    stage: 'active', collected: ['val_water_shell_box'], cards: [], shownCards: [], trailSouvenirs: [],
+  } } };
+  const saved = new Map([['raid:magitech:valentine:v1', JSON.stringify(firstProgress)]]);
+  const { raid, storage } = raidBrowser({
+    valentine: true, nowMs: dates.eventAt + 1000, saved,
+  });
+  const slot = 0;
+  raid.state.board[slot] = { type: 'skull', skull: raid.makeSkull(false, true, 2) };
+  raid.collectIndices([slot], { includeSpecial: true, noRefill: true });
+  const spawned = raid.state.board[slot];
+  assert.equal(spawned.type, 'ornament', 'real special-kill handling places an event drop into the freed board slot');
+  assert.equal(spawned.valentineLoot.kind, 'gift');
+  assert.notEqual(spawned.valentineLoot.id, 'val_water_shell_box');
+  assert.equal(JSON.parse(storage.get('raid:magitech:valentine:v1')).years['2027'].collected.length, 1,
+    'a drop is not awarded until the player claims its board cell');
+  assert.equal(raid.claimOrnament(slot), true);
+  const afterPickup = JSON.parse(storage.get('raid:magitech:valentine:v1')).years['2027'];
+  assert.equal(afterPickup.collected.length, 2);
+  assert.ok(afterPickup.collected.includes(spawned.valentineLoot.id));
+
+  raid.state.board[1] = { type: 'ornament', valentineLoot: spawned.valentineLoot };
+  assert.equal(raid.claimOrnament(1), true, 'duplicate board cell is consumed as a duplicate, not awarded again');
+  assert.equal(JSON.parse(storage.get('raid:magitech:valentine:v1')).years['2027'].collected.length, 2);
+
+  const cutoffSaved = new Map([['raid:magitech:valentine:v1', JSON.stringify({
+    version: 1, years: { '2027': { ...afterPickup, collected: [...afterPickup.collected] } },
+  })]]);
+  const cutoff = raidBrowser({ valentine: true, nowMs: dates.eventEndsAt, saved: cutoffSaved });
+  const pending = { kind: 'gift', id: catalog.regions[0].gifts[1].id, year: 2027 };
+  cutoff.raid.state.board[0] = { type: 'ornament', valentineLoot: pending };
+  assert.equal(cutoff.raid.claimOrnament(0), false);
+  assert.deepEqual(cutoff.raid.state.board[0].valentineLoot, pending,
+    'a pending drop stays inert on the board at the global cutoff');
 });
 
 test('February board runtime closes pending pickup at the global UTC cutoff', () => {
