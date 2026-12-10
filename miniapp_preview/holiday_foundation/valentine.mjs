@@ -488,9 +488,6 @@ export function mergeValentineProgress(leftRaw, rightRaw) {
     if (conflicts(a, b, new Set(['collected', 'cards', 'shownCards', 'trailSouvenirs', 'selectedTrailId', 'completedAt', 'stage', 'combatStats']))) {
       return { ok: false, reason: 'unknown_field_conflict' };
     }
-    if (a.selectedTrailId && b.selectedTrailId && a.selectedTrailId !== b.selectedTrailId) {
-      return { ok: false, reason: 'trail_selection_conflict' };
-    }
     const stage = bucket => Object.hasOwn(bucket, 'stage') ? bucket.stage
       : (bucket.collected?.includes(VALENTINE_FIRST_GIFT) ? 'active' : 'none');
     const selectedStage = STORY_STAGES[Math.max(STORY_STAGES.indexOf(stage(a)), STORY_STAGES.indexOf(stage(b)))];

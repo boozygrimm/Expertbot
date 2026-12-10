@@ -32,7 +32,10 @@
 - [x] In headless Chromium at 390×844, visually reviewed the completed-event panel and exercised final-choice button→profile save→cosmetic unlock→reload; verified one selected button, two archive-only options and no horizontal overflow.
 - [x] In headless Chromium at 390×844, selected a trail, reloaded, opened the Wardrobe «Дуга и след» tab, confirmed only the selected trail appears as unlocked, then equipped it and verified `equipped.trail` persistence.
 - [ ] Repeat visual/focus checks in Android WebView; the available Chromium run is not an Android WebView test.
-- [ ] Verify all release boundaries, drop/pickup flow, stored progress, cloud concurrency/guest migration and old-client compatibility with focused integration tests.
+- [x] Added full profile-level progression coverage: artifact → dialogue → display → unique gift pickup → 20/20 → letters; duplicate pickups/cards do not double-count, saved state survives reload, and letters are blocked until the 20-gift set is complete.
+- [x] Exercised concurrent first cloud syncs with different one-time trail choices: one choice remains immutable while independent gifts, letters and archive-eligible trails are unioned on client and server.
+- [x] Re-ran UTC boundary/cutoff tests; board runtime rejects new drops and pickup at the global cutoff.
+- [ ] Add an end-to-end combat-board test that actually spawns and picks up event loot in the game runtime; audit guest migration and old-client payload compatibility.
 - [ ] Visually validate pack/gallery/long letter behavior in phone-size browser and Android WebView; do not claim visual completion until viewed.
 
 ### C. Release gate

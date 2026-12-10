@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { buildSync } from 'esbuild';
-import { completeValentineEvent, februaryCalendar, februaryDates, markValentineCardCommsShown, mergeValentineProgress, readPendingValentineCardComms, readValentineTrailArchive, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from './holiday_foundation/valentine.mjs';
+import { activateValentineDisplay, completeValentineEvent, completeValentineIntroduction, februaryCalendar, februaryDates, markValentineCardCommsShown, mergeValentineProgress, readPendingValentineCardComms, readValentineStory, readValentineTrailArchive, recordValentineArtifact, recordValentineCard, recordValentineGift, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from './holiday_foundation/valentine.mjs';
 import { createValentinePackLoader, VALENTINE_PACK_MANIFEST_SHA } from './src/valentine_pack.mjs';
 
 const require = createRequire(import.meta.url);
@@ -7287,6 +7287,35 @@ test('February voluntary completion is available only in its agreed UTC window a
   assert.equal(completeValentineEvent(storage, { year: 2027, nowMs: dates.eventEndsAt }).ok, false);
 });
 
+test('February gameplay progression requires artifact dialogue, counts unique pickups, then allows letters', () => {
+  const catalog = JSON.parse(readFileSync(new URL('./content/holidays/valentine/v1/catalog.json', import.meta.url), 'utf8'));
+  const cardCatalog = JSON.parse(readFileSync(new URL('./content/holidays/valentine/v1/cards.json', import.meta.url), 'utf8'));
+  const gifts = [...valentineGiftIds(catalog)];
+  const cards = [...valentineCardIds(cardCatalog)];
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  assert.equal(readValentineStory(storage, { year: 2027 }).stage, 'none');
+  assert.equal(recordValentineArtifact(storage, { year: 2027 }).stage, 'artifact_found');
+  assert.equal(recordValentineGift(storage, { year: 2027, giftId: gifts.find(id => id !== 'val_water_shell_box'), catalog }).reason, 'music_box_first');
+  assert.equal(completeValentineIntroduction(storage, { year: 2027, catalog }).stage, 'surprise_pending');
+  assert.deepEqual(JSON.parse(values.get('raid:valentine:v1')).years['2027'].collected, ['val_water_shell_box']);
+  assert.equal(activateValentineDisplay(storage, { year: 2027 }).stage, 'active');
+  const firstOtherGift = gifts.find(id => id !== 'val_water_shell_box');
+  const firstPickup = recordValentineGift(storage, { year: 2027, giftId: firstOtherGift, catalog });
+  assert.equal(firstPickup.added, true);
+  assert.equal(firstPickup.count, 2);
+  assert.equal(recordValentineGift(storage, { year: 2027, giftId: firstOtherGift, catalog }).added, false,
+    'repeated pickup cannot double-count a unique gift');
+  assert.equal(recordValentineCard(storage, { year: 2027, cardId: cards[0], giftCatalog: catalog, cardCatalog }).reason,
+    'collection_incomplete');
+  for (const giftId of gifts) recordValentineGift(storage, { year: 2027, giftId, catalog });
+  assert.equal(recordValentineCard(storage, { year: 2027, cardId: cards[0], giftCatalog: catalog, cardCatalog }).added, true);
+  assert.equal(recordValentineCard(storage, { year: 2027, cardId: cards[0], giftCatalog: catalog, cardCatalog }).added, false);
+  const reloaded = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  assert.equal(JSON.parse(values.get('raid:valentine:v1')).years['2027'].collected.length, 20);
+  assert.deepEqual(readValentineStory(reloaded, { year: 2027 }), { ok: true, stage: 'active' });
+});
+
 test('February post-event archive exposes trail souvenirs only after the UTC cutoff', () => {
   const dates = februaryDates(2027);
   const values = new Map();
@@ -7350,9 +7379,20 @@ test('February cloud progress merge is monotonic for older client snapshots', ()
   assert.deepEqual(merged.data.years['2027'].shownCards, ['val_card_01', 'val_card_02']);
   assert.deepEqual(merged.data.years['2027'].trailSouvenirs, ['trail_blush_thread', 'trail_sonnet_dawn']);
   assert.equal(merged.data.years['2027'].completedAt, februaryDates(2027).voluntaryCompletionAt);
-  const chosenLeft = { version: 1, years: { '2027': { trailSouvenirs: ['trail_blush_thread'], selectedTrailId: 'trail_blush_thread' } } };
-  const chosenRight = { version: 1, years: { '2027': { trailSouvenirs: ['trail_sonnet_dawn'], selectedTrailId: 'trail_sonnet_dawn' } } };
-  assert.equal(mergeValentineProgress(chosenLeft, chosenRight).reason, 'trail_selection_conflict');
+  const chosenLeft = { version: 1, years: { '2027': {
+    collected: ['val_water_shell_box', 'val_fire_rose'], cards: ['val_card_01'],
+    trailSouvenirs: ['trail_blush_thread'], selectedTrailId: 'trail_blush_thread',
+  } } };
+  const chosenRight = { version: 1, years: { '2027': {
+    collected: ['val_water_shell_box', 'val_air_bird'], cards: ['val_card_02'],
+    trailSouvenirs: ['trail_sonnet_dawn'], selectedTrailId: 'trail_sonnet_dawn',
+  } } };
+  const chosenMerge = mergeValentineProgress(chosenLeft, chosenRight);
+  assert.equal(chosenMerge.ok, true);
+  assert.equal(chosenMerge.data.years['2027'].selectedTrailId, 'trail_blush_thread');
+  assert.deepEqual(chosenMerge.data.years['2027'].collected, ['val_water_shell_box', 'val_fire_rose', 'val_air_bird']);
+  assert.deepEqual(chosenMerge.data.years['2027'].cards, ['val_card_01', 'val_card_02']);
+  assert.deepEqual(chosenMerge.data.years['2027'].trailSouvenirs, ['trail_blush_thread', 'trail_sonnet_dawn']);
   assert.deepEqual(mergeValentineProgress(merged.data, null), merged,
     'a stale/older client that omits this field does not clear progress');
   assert.equal(mergeValentineProgress(merged.data, { version: 2, years: {} }).ok, false,

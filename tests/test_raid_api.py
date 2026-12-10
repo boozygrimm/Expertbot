@@ -461,9 +461,15 @@ class RaidUnitTests(unittest.TestCase):
             'trailSouvenirs': ['trail_blush_thread'], 'selectedTrailId': 'trail_sonnet_dawn',
         }}}))
         conflicting_choice = {'version': 1, 'years': {'2027': {
+            'collected': [box, 'val_air_bird'], 'cards': ['val_card_02'],
             'trailSouvenirs': ['trail_sonnet_dawn'], 'selectedTrailId': 'trail_sonnet_dawn',
         }}}
-        self.assertEqual(raid_api.merge_valentine(left, conflicting_choice), raid_api.sanitize_valentine(left))
+        conflict_merged = raid_api.merge_valentine(left, conflicting_choice)
+        self.assertEqual(conflict_merged['years']['2027']['selectedTrailId'], 'trail_blush_thread')
+        self.assertEqual(conflict_merged['years']['2027']['collected'], [box, 'val_fire_rose', 'val_air_bird'])
+        self.assertEqual(conflict_merged['years']['2027']['cards'], ['val_card_01', 'val_card_02'])
+        self.assertEqual(conflict_merged['years']['2027']['trailSouvenirs'],
+                         ['trail_blush_thread', 'trail_sonnet_dawn'])
         self.assertEqual(bucket['completedAt'], int(datetime(2027, 2, 21, tzinfo=timezone.utc).timestamp() * 1000))
         self.assertEqual(bucket['combatStats'], {
             'maxChain': 8, 'specialsKilled': 2, 'regionsVisited': ['fire', 'air'],
@@ -569,15 +575,20 @@ class RaidProfileConcurrencyTests(unittest.IsolatedAsyncioTestCase):
         payloads = [
             {'valentine': {'version': 1, 'years': {'2027': {
                 'collected': [box, 'val_fire_rose'], 'cards': ['val_card_01'],
+                'trailSouvenirs': ['trail_blush_thread'], 'selectedTrailId': 'trail_blush_thread',
             }}}},
             {'valentine': {'version': 1, 'years': {'2027': {
                 'collected': [box, 'val_air_bird'], 'cards': ['val_card_02'],
+                'trailSouvenirs': ['trail_sonnet_dawn'], 'selectedTrailId': 'trail_sonnet_dawn',
             }}}},
         ]
         await asyncio.gather(*(raid_api.merge_and_store_raid_profile(profiles, user, payload) for payload in payloads))
         saved = await db.raid_profiles.find_one({'_id': user['tg_id']})
         self.assertEqual(set(saved['valentine']['years']['2027']['collected']), {box, 'val_fire_rose', 'val_air_bird'})
         self.assertEqual(set(saved['valentine']['years']['2027']['cards']), {'val_card_01', 'val_card_02'})
+        bucket = saved['valentine']['years']['2027']
+        self.assertIn(bucket['selectedTrailId'], {'trail_blush_thread', 'trail_sonnet_dawn'})
+        self.assertEqual(set(bucket['trailSouvenirs']), {'trail_blush_thread', 'trail_sonnet_dawn'})
         self.assertTrue(saved.get('_raid_revision'))
 
 

@@ -1703,10 +1703,8 @@ def merge_valentine(prev_raw: Any, inc_raw: Any) -> dict[str, Any] | None:
     for year in dict.fromkeys([*prev['years'], *inc['years']]):
         a = prev['years'].get(year, {})
         b = inc['years'].get(year, {})
-        if a.get('selectedTrailId') and b.get('selectedTrailId') and a['selectedTrailId'] != b['selectedTrailId']:
-            # A final one-trail choice is immutable: concurrent distinct choices
-            # cannot be combined or silently replace the first server value.
-            return prev if prev_raw is not None else inc
+        # Keep the server's previous immutable choice on conflict, while still
+        # merging independent progress from the incoming profile snapshot.
         merged = {**b, **a}
         merged['collected'] = list(dict.fromkeys(a.get('collected', []) + b.get('collected', [])))
         merged['cards'] = list(dict.fromkeys(a.get('cards', []) + b.get('cards', [])))
