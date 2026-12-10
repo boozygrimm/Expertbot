@@ -431,6 +431,7 @@ class RaidUnitTests(unittest.TestCase):
                 'cards': ['val_card_01'],
                 'shownCards': ['val_card_01'],
                 'trailSouvenirs': ['trail_blush_thread', 'trail_blush_thread'],
+                'selectedTrailId': 'trail_blush_thread',
                 'completedAt': int(datetime(2027, 2, 21, tzinfo=timezone.utc).timestamp() * 1000),
                 'combatStats': {'maxChain': 5, 'specialsKilled': 2, 'regionsVisited': ['fire']},
             }},
@@ -455,6 +456,14 @@ class RaidUnitTests(unittest.TestCase):
         self.assertEqual(bucket['cards'], ['val_card_01', 'val_card_02'])
         self.assertEqual(bucket['shownCards'], ['val_card_01', 'val_card_02'])
         self.assertEqual(bucket['trailSouvenirs'], ['trail_blush_thread', 'trail_sonnet_dawn'])
+        self.assertEqual(bucket['selectedTrailId'], 'trail_blush_thread')
+        self.assertIsNone(raid_api.sanitize_valentine({'version': 1, 'years': {'2027': {
+            'trailSouvenirs': ['trail_blush_thread'], 'selectedTrailId': 'trail_sonnet_dawn',
+        }}}))
+        conflicting_choice = {'version': 1, 'years': {'2027': {
+            'trailSouvenirs': ['trail_sonnet_dawn'], 'selectedTrailId': 'trail_sonnet_dawn',
+        }}}
+        self.assertEqual(raid_api.merge_valentine(left, conflicting_choice), raid_api.sanitize_valentine(left))
         self.assertEqual(bucket['completedAt'], int(datetime(2027, 2, 21, tzinfo=timezone.utc).timestamp() * 1000))
         self.assertEqual(bucket['combatStats'], {
             'maxChain': 8, 'specialsKilled': 2, 'regionsVisited': ['fire', 'air'],

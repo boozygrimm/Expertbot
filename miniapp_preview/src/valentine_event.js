@@ -43,21 +43,27 @@ export function getValentineTrailRewardProgress() {
   const cards = readValentineCardIds(profileStorage, { year: VALENTINE_CYCLE_YEAR, cardCatalog: cardCatalog() });
   const progress = readValentineProgress(profileStorage);
   const bucket = progress.ok ? progress.data.years[String(VALENTINE_CYCLE_YEAR)] || {} : {};
-  const claimed = new Set(Array.isArray(bucket.trailSouvenirs) ? bucket.trailSouvenirs : []);
+  const selectedTrailId = typeof bucket.selectedTrailId === 'string' ? bucket.selectedTrailId : '';
   return VALENTINE_TRAIL_REWARDS.map(reward => {
     const current = reward.metric === 'gifts' ? (result.ok ? result.ids.length : 0) : (cards.ok ? cards.ids.length : 0);
     return { ...reward, current, percent: Math.min(100, Math.round(current / reward.threshold * 100)),
-      ready: current >= reward.threshold, claimed: claimed.has(reward.id), owned: readCosmeticsState().unlocked.includes(reward.id) };
+      ready: current >= reward.threshold, selected: selectedTrailId === reward.id,
+      owned: readCosmeticsState().unlocked.includes(reward.id) };
   });
 }
 
-export function claimValentineTrailReward(id) {
-  if (!isValentineEventWindow() || getValentinePackStatus().state !== 'ready') return false;
-  const reward = getValentineTrailRewardProgress().find(item => item.id === id);
-  if (!reward || !reward.ready || !COSMETIC_TRAILS[id]) return false;
-  if (!reward.owned && !unlockCosmeticId(id, { sync: true })) return false;
-  const saved = recordValentineTrailSouvenir(profileStorage, { year: VALENTINE_CYCLE_YEAR, trailId: id });
+export function chooseValentineTrailReward(id) {
+  const afterGlobalEnd = februaryCalendar(VALENTINE_CYCLE_YEAR, Date.now()).period === 'after_event';
+  if ((!isPlayerValentineComplete() && !afterGlobalEnd) || getValentinePackStatus().state !== 'ready') return false;
+  const rewards = getValentineTrailRewardProgress();
+  const reward = rewards.find(item => item.id === id);
+  const availableTrailIds = rewards.filter(item => item.ready).map(item => item.id);
+  if (!reward?.ready || !COSMETIC_TRAILS[id] || !availableTrailIds.length) return false;
+  const saved = recordValentineTrailSouvenir(profileStorage, {
+    year: VALENTINE_CYCLE_YEAR, selectedTrailId: id, availableTrailIds,
+  });
   if (!saved.ok) return false;
+  if (!readCosmeticsState().unlocked.includes(id) && !unlockCosmeticId(id, { sync: true })) return false;
   progressChanged();
   return true;
 }
@@ -286,12 +292,19 @@ function appendValentineTruck(host, giftCount) {
 function appendValentineTrailRewards(host) {
   const section = document.createElement('section'); section.className = 'valentine-trail-rewards';
   const heading = document.createElement('strong'); heading.textContent = text('Награды · следы пальца', 'Rewards · combat trails');
-  const intro = document.createElement('p'); intro.textContent = text(
-    'Прогресс копится за найденные подарки и подобранные валентинки.',
-    'Progress comes from collected gifts and picked-up letters.',
-  );
+  const complete = isPlayerValentineComplete() || februaryCalendar(VALENTINE_CYCLE_YEAR).period === 'after_event';
+  const rewards = getValentineTrailRewardProgress();
+  const selected = rewards.find(reward => reward.selected);
+  const eligible = rewards.filter(reward => reward.ready);
+  const intro = document.createElement('p'); intro.textContent = complete
+    ? selected
+      ? text('Выбран один сувенир. Остальные открытые следы остаются только в архиве.', 'One souvenir is selected. Other unlocked trails remain archive-only.')
+      : eligible.length
+        ? text('Событие завершено. Выбери один открытый след; выбор окончательный.', 'The event is complete. Choose one unlocked trail; the choice is final.')
+        : text('Событие завершено, но открытых следов для выбора нет.', 'The event is complete, but no trails were unlocked to choose from.')
+    : text('Прогресс копится за найденные подарки и подобранные валентинки. Достигнутые пороги откроют варианты для финального выбора.', 'Progress comes from collected gifts and picked-up letters. Reaching a threshold adds a choice for the final selection.');
   const list = document.createElement('div'); list.className = 'valentine-trail-reward-list';
-  for (const reward of getValentineTrailRewardProgress()) {
+  for (const reward of rewards) {
     const card = document.createElement('article'); card.className = 'valentine-trail-reward';
     const title = document.createElement('strong'); title.textContent = text(reward.titleRu, reward.titleEn);
     const description = document.createElement('p'); description.textContent = text(reward.descRu, reward.descEn);
@@ -303,14 +316,13 @@ function appendValentineTrailRewards(host) {
     const bar = document.createElement('progress'); bar.max = reward.threshold; bar.value = current;
     bar.setAttribute('aria-label', `${text(reward.titleRu, reward.titleEn)}: ${current}/${reward.threshold}`);
     const button = document.createElement('button'); button.type = 'button';
-    if (reward.claimed && reward.owned) { button.disabled = true; button.textContent = text('✓ Получено', '✓ Claimed'); }
-    else if (reward.ready) {
-      button.textContent = text(reward.claimed ? 'Восстановить след' : reward.owned ? 'Сохранить награду' : 'Забрать след', reward.claimed ? 'Restore trail' : reward.owned ? 'Save reward' : 'Claim trail');
-      button.addEventListener('click', () => { claimValentineTrailReward(reward.id); refreshValentineUi(); });
-    } else {
-      button.disabled = true;
-      button.textContent = text(`Ещё ${reward.threshold - reward.current}`, `${reward.threshold - reward.current} more`);
-    }
+    if (reward.selected && reward.owned) { button.disabled = true; button.textContent = text('✓ Выбрано', '✓ Selected'); }
+    else if (complete && reward.ready && !selected) {
+      button.textContent = text('Выбрать этот след', 'Choose this trail');
+      button.addEventListener('click', () => { chooseValentineTrailReward(reward.id); refreshValentineUi(); });
+    } else if (complete && reward.ready) { button.disabled = true; button.textContent = text('Архив · только просмотр', 'Archive · view only'); }
+    else if (reward.ready) { button.disabled = true; button.textContent = text('Открыто для финального выбора', 'Unlocked for final choice'); }
+    else { button.disabled = true; button.textContent = text(`Ещё ${reward.threshold - reward.current}`, `${reward.threshold - reward.current} more`); }
     card.append(title, description, progressText, bar, button); list.appendChild(card);
   }
   section.append(heading, intro, list); host.appendChild(section);

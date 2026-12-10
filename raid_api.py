@@ -1668,6 +1668,11 @@ def sanitize_valentine(raw: Any) -> dict[str, Any] | None:
         ):
             return None
         clean['trailSouvenirs'] = list(dict.fromkeys(souvenirs))
+        if 'selectedTrailId' in bucket:
+            selected = bucket['selectedTrailId']
+            if not isinstance(selected, str) or not re.fullmatch(r'trail_[a-z0-9_]{1,32}', selected) or selected not in clean['trailSouvenirs']:
+                return None
+            clean['selectedTrailId'] = selected
         if 'completedAt' in bucket:
             completed_at = bucket['completedAt']
             start = int(datetime(int(year), 2, 21, tzinfo=timezone.utc).timestamp() * 1000)
@@ -1698,6 +1703,10 @@ def merge_valentine(prev_raw: Any, inc_raw: Any) -> dict[str, Any] | None:
     for year in dict.fromkeys([*prev['years'], *inc['years']]):
         a = prev['years'].get(year, {})
         b = inc['years'].get(year, {})
+        if a.get('selectedTrailId') and b.get('selectedTrailId') and a['selectedTrailId'] != b['selectedTrailId']:
+            # A final one-trail choice is immutable: concurrent distinct choices
+            # cannot be combined or silently replace the first server value.
+            return prev if prev_raw is not None else inc
         merged = {**b, **a}
         merged['collected'] = list(dict.fromkeys(a.get('collected', []) + b.get('collected', [])))
         merged['cards'] = list(dict.fromkeys(a.get('cards', []) + b.get('cards', [])))

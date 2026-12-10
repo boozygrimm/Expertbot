@@ -6429,7 +6429,7 @@ test('modular ES source tree: every module exists under miniapp_preview/src and 
   const expected = [
     'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
-    'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js',
+    'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js', 'valentine_event.js',
   ];
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
@@ -7289,15 +7289,17 @@ test('February post-event archive exposes trail souvenirs only after the UTC cut
   const dates = februaryDates(2027);
   const values = new Map();
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
-  const first = recordValentineTrailSouvenir(storage, { year: 2027, trailId: 'trail_valentine_address' });
+  const first = recordValentineTrailSouvenir(storage, { year: 2027, selectedTrailId: 'trail_valentine_address', availableTrailIds: ['trail_valentine_address', 'trail_blush_thread'] });
   assert.equal(first.ok, true);
   assert.equal(first.added, true);
-  assert.equal(recordValentineTrailSouvenir(storage, { year: 2027, trailId: 'trail_valentine_address' }).added, false);
-  assert.equal(recordValentineTrailSouvenir(storage, { year: 2027, trailId: 'valentine_bad_id' }).ok, false);
+  assert.equal(recordValentineTrailSouvenir(storage, { year: 2027, selectedTrailId: 'trail_valentine_address', availableTrailIds: ['trail_valentine_address'] }).added, false);
+  assert.equal(recordValentineTrailSouvenir(storage, { year: 2027, selectedTrailId: 'trail_blush_thread', availableTrailIds: ['trail_blush_thread'] }).reason, 'already_chosen');
+  assert.equal(recordValentineTrailSouvenir(storage, { year: 2027, selectedTrailId: 'valentine_bad_id', availableTrailIds: [] }).ok, false);
+  assert.equal(recordValentineTrailSouvenir(storage, { year: 2027, selectedTrailId: 'trail_blush_thread', availableTrailIds: ['trail_blush_thread'] }).reason, 'already_chosen');
   const bucket = JSON.parse(values.get('raid:valentine:v1')).years['2027'];
   assert.equal(readValentineTrailArchive(2027, dates.eventEndsAt - 1, bucket.trailSouvenirs), null);
   assert.deepEqual(readValentineTrailArchive(2027, dates.eventEndsAt,
-    [...bucket.trailSouvenirs, 'val_card_01', 'val_water_shell_box', 'gift', 'trail_valentine_address']), ['trail_valentine_address']);
+    [bucket.selectedTrailId, ...bucket.trailSouvenirs, 'val_card_01', 'val_water_shell_box', 'gift']), ['trail_valentine_address', 'trail_blush_thread']);
   assert.deepEqual(readValentineTrailArchive(2027, dates.eventEndsAt, null), []);
 });
 
@@ -7346,6 +7348,9 @@ test('February cloud progress merge is monotonic for older client snapshots', ()
   assert.deepEqual(merged.data.years['2027'].shownCards, ['val_card_01', 'val_card_02']);
   assert.deepEqual(merged.data.years['2027'].trailSouvenirs, ['trail_blush_thread', 'trail_sonnet_dawn']);
   assert.equal(merged.data.years['2027'].completedAt, februaryDates(2027).voluntaryCompletionAt);
+  const chosenLeft = { version: 1, years: { '2027': { trailSouvenirs: ['trail_blush_thread'], selectedTrailId: 'trail_blush_thread' } } };
+  const chosenRight = { version: 1, years: { '2027': { trailSouvenirs: ['trail_sonnet_dawn'], selectedTrailId: 'trail_sonnet_dawn' } } };
+  assert.equal(mergeValentineProgress(chosenLeft, chosenRight).reason, 'trail_selection_conflict');
   assert.deepEqual(mergeValentineProgress(merged.data, null), merged,
     'a stale/older client that omits this field does not clear progress');
   assert.equal(mergeValentineProgress(merged.data, { version: 2, years: {} }).ok, false,

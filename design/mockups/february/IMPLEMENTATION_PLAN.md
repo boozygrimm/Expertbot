@@ -20,15 +20,16 @@
 - [x] Added the 29-letter catalog and Valentine event assets/pack under `miniapp_preview/content/holidays/valentine/v1/`.
 - [x] Added UTC lifecycle, profile progression/cloud merge, lazy verified pack, board drops/pickups, garage radio and production-off gate from the recovered implementation.
 - [x] Integrated the current mockup title and exact RU truck-dialogue milestones; packed the 7 optimized transparent truck states (37 assets total, 2.61 MB, under the 5 MiB loader cap).
-- [x] Added three combat-trail cosmetic IDs from the user-approved motifs and thresholds (10 gifts, 20 gifts, 5 letters), profile claim tracking and garage claim controls.
+- [x] Added three combat-trail cosmetic IDs from the user-approved motifs and thresholds (10 gifts, 20 gifts, 5 letters); thresholds unlock final-choice options, not separate claims.
 - [x] Targeted checks: 8 Valentine unit tests, 2 Valentine API tests, pack hash/size verification, standalone build and `check_build.py` passed.
 
 ### B. Remaining runtime integration
-- [x] Register the three trail rewards, persistent claim tracking and claim actions in the cosmetics inventory flow; focus-test button→unlock→reload→Wardrobe before declaring complete.
+- [x] Register the three trail rewards and persistent choice in profile/cloud progress; selecting one unlocks only that trail, while other unlocked options remain archive-view-only.
 - [x] Connect the truck image/dialogue milestones exactly as the current mockup: total gifts 1/4/7/10/13/16/19, including the music box as gift one.
 - [x] Use the current mockup title verbatim: «Любовь, почта и монстры».
 - [x] Port the mockup's first Old Man and scouting dialogue verbatim in Russian, with English translations; keep letters and garage reactions separate.
-- [ ] Port and verify the final-event story/ending choice. The mockup has both individually claimable threshold trails and a final one-time souvenir-choice screen; confirm how these two flows should coexist before wiring the final choice.
+- [x] Wire the final one-time trail choice: only one eligible trail can be selected, the selection is immutable and cloud-merged, and unselected eligible trails are view-only in the archive.
+- [ ] Focus-test final choice button→cosmetic unlock→reload→Wardrobe in a real browser/mobile WebView; do not mark visual QA complete without viewing that render.
 - [ ] Verify all release boundaries, drop/pickup flow, stored progress, cloud concurrency/guest migration and old-client compatibility with focused integration tests.
 - [ ] Visually validate pack/gallery/long letter behavior in phone-size browser and Android WebView; do not claim visual completion until viewed.
 

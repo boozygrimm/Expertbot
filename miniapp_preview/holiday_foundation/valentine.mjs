@@ -85,25 +85,30 @@ export function completeValentineEvent(storage, { year, nowMs = Date.now() } = {
   return { ok: true, completedAt, changed: true };
 }
 
-export function recordValentineTrailSouvenir(storage, { year, trailId } = {}) {
+export function recordValentineTrailSouvenir(storage, { year, selectedTrailId, availableTrailIds = [] } = {}) {
   if (!validYear(year)) return { ok: false, reason: 'invalid_year' };
-  if (typeof trailId !== 'string' || !/^trail_[a-z0-9_]{1,32}$/.test(trailId)) return { ok: false, reason: 'invalid_trail' };
+  const validTrail = id => typeof id === 'string' && /^trail_[a-z0-9_]{1,32}$/.test(id);
+  if (!validTrail(selectedTrailId) || !Array.isArray(availableTrailIds)
+      || availableTrailIds.length > 3 || availableTrailIds.some(id => !validTrail(id))) {
+    return { ok: false, reason: 'invalid_trail' };
+  }
+  const ids = [...new Set(availableTrailIds)];
+  if (!ids.includes(selectedTrailId)) return { ok: false, reason: 'selection_not_available' };
   const progress = readValentineProgress(storage);
   if (!progress.ok) return progress;
   const key = String(year), bucket = progress.data.years[key] || {};
   if (!isRecord(bucket)) return { ok: false, reason: 'invalid_progress' };
-  const current = Object.hasOwn(bucket, 'trailSouvenirs') ? bucket.trailSouvenirs : [];
-  if (!Array.isArray(current) || current.some(id => typeof id !== 'string') || current.length > MAX_TRAIL_SOUVENIRS) {
-    return { ok: false, reason: 'invalid_progress' };
-  }
-  if (current.includes(trailId)) return { ok: true, added: false, ids: current };
-  if (current.length >= MAX_TRAIL_SOUVENIRS) return { ok: false, reason: 'too_many_trails' };
+  const oldChoice = bucket.selectedTrailId;
+  if (oldChoice !== undefined && (!validTrail(oldChoice) || !Array.isArray(bucket.trailSouvenirs)
+      || !bucket.trailSouvenirs.includes(oldChoice))) return { ok: false, reason: 'invalid_progress' };
+  if (oldChoice) return oldChoice === selectedTrailId
+    ? { ok: true, added: false, selectedTrailId: oldChoice, ids: bucket.trailSouvenirs }
+    : { ok: false, reason: 'already_chosen', selectedTrailId: oldChoice };
   if (typeof storage.setItem !== 'function') return { ok: false, reason: 'storage_unavailable' };
-  const ids = [...current, trailId];
-  progress.data.years[key] = { ...bucket, trailSouvenirs: ids };
+  progress.data.years[key] = { ...bucket, trailSouvenirs: ids, selectedTrailId };
   try { storage.setItem(VALENTINE_PROGRESS_KEY, JSON.stringify(progress.data)); }
   catch (ignored) { return { ok: false, reason: 'storage_unavailable' }; }
-  return { ok: true, added: true, ids };
+  return { ok: true, added: true, selectedTrailId, ids };
 }
 
 export function readValentineTrailArchive(year, nowMs, trailIds) {
@@ -446,6 +451,9 @@ export function mergeValentineProgress(leftRaw, rightRaw) {
       if (Object.hasOwn(bucket, 'trailSouvenirs') && (!Array.isArray(bucket.trailSouvenirs)
           || bucket.trailSouvenirs.length > MAX_TRAIL_SOUVENIRS
           || bucket.trailSouvenirs.some(id => typeof id !== 'string' || !/^trail_[a-z0-9_]{1,32}$/.test(id)))) return null;
+      if (Object.hasOwn(bucket, 'selectedTrailId') && (typeof bucket.selectedTrailId !== 'string'
+          || !/^trail_[a-z0-9_]{1,32}$/.test(bucket.selectedTrailId)
+          || !bucket.trailSouvenirs?.includes(bucket.selectedTrailId))) return null;
       if (Object.hasOwn(bucket, 'completedAt')) {
         const dates = februaryDates(Number(year));
         if (!Number.isSafeInteger(bucket.completedAt) || bucket.completedAt < dates.voluntaryCompletionAt
@@ -477,8 +485,11 @@ export function mergeValentineProgress(leftRaw, rightRaw) {
   const years = {};
   for (const year of new Set([...Object.keys(left.years), ...Object.keys(right.years)])) {
     const a = left.years[year] || {}, b = right.years[year] || {};
-    if (conflicts(a, b, new Set(['collected', 'cards', 'shownCards', 'trailSouvenirs', 'completedAt', 'stage', 'combatStats']))) {
+    if (conflicts(a, b, new Set(['collected', 'cards', 'shownCards', 'trailSouvenirs', 'selectedTrailId', 'completedAt', 'stage', 'combatStats']))) {
       return { ok: false, reason: 'unknown_field_conflict' };
+    }
+    if (a.selectedTrailId && b.selectedTrailId && a.selectedTrailId !== b.selectedTrailId) {
+      return { ok: false, reason: 'trail_selection_conflict' };
     }
     const stage = bucket => Object.hasOwn(bucket, 'stage') ? bucket.stage
       : (bucket.collected?.includes(VALENTINE_FIRST_GIFT) ? 'active' : 'none');
@@ -491,6 +502,8 @@ export function mergeValentineProgress(leftRaw, rightRaw) {
       trailSouvenirs: [...new Set([...(a.trailSouvenirs || []), ...(b.trailSouvenirs || [])])],
       stage: selectedStage,
     };
+    const selectedTrailId = a.selectedTrailId || b.selectedTrailId;
+    if (selectedTrailId) years[year].selectedTrailId = selectedTrailId;
     const completedAt = [a.completedAt, b.completedAt].filter(Number.isSafeInteger);
     if (completedAt.length) years[year].completedAt = Math.min(...completedAt);
     if (Object.hasOwn(a, 'combatStats') || Object.hasOwn(b, 'combatStats')) {
