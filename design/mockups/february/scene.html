@@ -1106,8 +1106,9 @@ function updatePreviewStages(){
   };
   const repairStops = [1, 4, 7, 10, 13, 16, 19];
   const bubble = document.getElementById('sceneRepairBubble');
-  const repairLine = repairLines[totalGifts];
-  bubble.hidden = !repairLine || totalGifts >= 20;
+  const activeRepairStop = [...repairStops].reverse().find(stop => stop <= totalGifts);
+  const repairLine = totalGifts < 20 ? repairLines[activeRepairStop] : null;
+  bubble.hidden = !repairLine;
   if (repairLine && !bubble.hidden) {
     document.getElementById('sceneRepairSpeaker').textContent = 'Дед';
     document.getElementById('sceneRepairLine').textContent = repairLine;
