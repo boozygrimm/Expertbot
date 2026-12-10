@@ -7337,7 +7337,7 @@ test('February combat runtime drops loot onto board and records it only when cla
 test('February board runtime closes pending pickup at the global UTC cutoff', () => {
   const dates = februaryDates(2027);
   const previewRuntime = loadValentineRuntime({ preview: true });
-  assert.equal(previewRuntime.VALENTINE_RELEASE_ENABLED, false);
+  assert.equal(previewRuntime.VALENTINE_RELEASE_ENABLED, true, 'release is enabled while UTC gates still enforce the scheduled start and cutoff');
   assert.equal(previewRuntime.isValentineEventWindow(dates.eventAt), true);
   assert.equal(previewRuntime.isValentineEventWindow(dates.eventEndsAt - 1), true);
   assert.equal(previewRuntime.isValentineEventWindow(dates.eventEndsAt), false);
@@ -7346,8 +7346,8 @@ test('February board runtime closes pending pickup at the global UTC cutoff', ()
   const picked = previewRuntime.collectValentineBoardLoot(pending, { nowMs: dates.eventEndsAt });
   assert.equal(picked.keepOnBoard, true, 'expired pending loot is ignored, not awarded');
   const productionRuntime = loadValentineRuntime({ preview: false });
-  assert.equal(productionRuntime.isValentineEventWindow(dates.eventAt), false,
-    'the production release switch remains disabled');
+  assert.equal(productionRuntime.isValentineEventWindow(dates.eventAt), true,
+    'production gameplay is available only inside the already-validated UTC event window');
 });
 
 test('February voluntary completion is available only in its agreed UTC window and preserves progress', () => {

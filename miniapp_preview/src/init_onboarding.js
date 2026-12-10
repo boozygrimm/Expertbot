@@ -1051,7 +1051,7 @@ export function init() {
   initSeasonalEvent();
   registerValentineHooks({
     onProgressChanged: scheduleCloudProfileSync,
-    onCalendarChanged: () => renderBoard(),
+    onCalendarChanged: () => { if (Array.isArray(S?.board) && S.board.some(cell => cell?.valentineLoot)) renderBoard(); },
   });
   initValentineEvent();
   showClassPicker();

@@ -13,7 +13,7 @@ import { VALENTINE_CYCLE_YEAR, ensureValentinePack, getValentineAssetUrl,
   getValentineCardCatalog, getValentinePackCatalog, getValentinePackStatus,
   initValentinePackLoader, isValentineDevelopmentPreview } from './valentine_pack.mjs';
 
-export const VALENTINE_RELEASE_ENABLED = false;
+export const VALENTINE_RELEASE_ENABLED = true;
 const PROGRESS_KEY = 'raid:valentine:v1';
 const TRUCK_STOPS = [
   { gifts: 1, stage: 0, ru: 'Нашли шкатулку — и тут же обнаружили этот грузовик. Я только взгляну, что с ним… Потом не говорите, что я сам вызвался.', en: 'We found the music box — and this truck right after it. I will only take a look… Do not say I volunteered.' },
