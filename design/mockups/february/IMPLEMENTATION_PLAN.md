@@ -29,7 +29,8 @@
 - [x] Use the current mockup title verbatim: «Любовь, почта и монстры».
 - [x] Port the mockup's first Old Man and scouting dialogue verbatim in Russian, with English translations; keep letters and garage reactions separate.
 - [x] Wire the final one-time trail choice: only one eligible trail can be selected, the selection is immutable and cloud-merged, and unselected eligible trails are view-only in the archive.
-- [ ] Focus-test final choice button→cosmetic unlock→reload→Wardrobe in a real browser/mobile WebView; do not mark visual QA complete without viewing that render.
+- [x] In headless Chromium at 390×844, visually reviewed the completed-event panel and exercised final-choice button→profile save→cosmetic unlock→reload; verified one selected button, two archive-only options and no horizontal overflow.
+- [ ] Confirm the unlocked trail appears in the actual Wardrobe tab and can be equipped; separately repeat visual/focus checks in Android WebView.
 - [ ] Verify all release boundaries, drop/pickup flow, stored progress, cloud concurrency/guest migration and old-client compatibility with focused integration tests.
 - [ ] Visually validate pack/gallery/long letter behavior in phone-size browser and Android WebView; do not claim visual completion until viewed.
 
