@@ -829,7 +829,7 @@ function closeModal(){
   modal.hidden = true;
   document.getElementById('openEvent').focus();
 }
-const STORY_PHASE_KEY = 'february_showcase_story_phase_v2';
+const STORY_PHASE_KEY = 'february_showcase_story_phase_v3';
 const storyPhase = () => { try { return localStorage.getItem(STORY_PHASE_KEY) || 'first_talk'; } catch { return 'first_talk'; } };
 function setStoryPhase(value){ try { localStorage.setItem(STORY_PHASE_KEY, value); } catch {} }
 function resetPreviewProgress(){
