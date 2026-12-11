@@ -12831,6 +12831,11 @@ test('dev tools (debug gate): hidden in release, date shift and mech-level seedi
     const doc = b2.dom.window.document;
     const panel = doc.querySelector('#picker-dev-tools');
     assert.equal(panel.hidden, false, 'dev fieldset visible in debug builds');
+    const giftsSlider = doc.querySelector('#dev-gifts-slider');
+    const cardsSlider = doc.querySelector('#dev-cards-slider');
+    assert.ok(giftsSlider && cardsSlider, 'February gift and letter sliders live in the debug panel');
+    assert.equal(giftsSlider.disabled, true, 'gift slider waits for the event pack');
+    assert.equal(cardsSlider.disabled, true, 'letter slider waits for the event pack');
     const clockSlider = doc.querySelector('#dev-clock-slider');
     clockSlider.value = '90';
     clockSlider.dispatchEvent(new b2.dom.window.Event('input', { bubbles: true }));

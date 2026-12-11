@@ -14,7 +14,7 @@ import { VALENTINE_FIRST_GIFT, activateValentineDisplay, completeValentineEvent,
 import { VALENTINE_CYCLE_YEAR, ensureValentinePack, getValentineAssetUrl,
   getValentineCardCatalog, getValentinePackCatalog, getValentinePackStatus,
   initValentinePackLoader, isValentineDevelopmentPreview } from './valentine_pack.mjs';
-import { raidNowMs } from './dev_clock.js';
+import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
 
 export const VALENTINE_RELEASE_ENABLED = true;
 const PROGRESS_KEY = 'raid:valentine:v1';
@@ -707,6 +707,49 @@ export function initValentineEvent() {
 
 // Post-event projection deliberately exposes trail souvenirs only; gifts,
 // letters, scene assets and event progress are never copied into an archive.
+// --- Debug seeding (debug builds only) -------------------------------------
+// The developer panel sets an exact February collection and letter count.
+// Gifts go in catalog order with the music box first, so the written profile
+// stays a valid one; letters exist only on top of the full collection, as the
+// drop contract requires. Completion is cleared because the sliders describe a
+// fresh state, not a finished event.
+export function applyDevValentineProgress({ gifts = 0, cards = 0 } = {}) {
+  if (!isDevToolsEnabled()) return { ok: false, reason: 'dev_disabled' };
+  const giftIds = valentineGiftIds(getValentinePackCatalog());
+  const cardIds = valentineCardIds(getValentineCardCatalog());
+  if (!giftIds || !cardIds) return { ok: false, reason: 'pack_unavailable' };
+  const ordered = [VALENTINE_FIRST_GIFT, ...[...giftIds].filter(id => id !== VALENTINE_FIRST_GIFT)];
+  const wantGifts = Math.max(0, Math.min(ordered.length, Math.trunc(Number(gifts) || 0)));
+  const wantCards = wantGifts === ordered.length
+    ? Math.max(0, Math.min(cardIds.size, Math.trunc(Number(cards) || 0)))
+    : 0;
+  const progress = readValentineProgress(profileStorage);
+  if (!progress.ok) return progress;
+  if (typeof profileStorage.setItem !== 'function') return { ok: false, reason: 'storage_unavailable' };
+  const bucket = { ...(progress.data.years[String(VALENTINE_CYCLE_YEAR)] || {}) };
+  const letters = [...cardIds].slice(0, wantCards);
+  bucket.collected = ordered.slice(0, wantGifts);
+  bucket.stage = wantGifts > 0 ? 'active' : 'none';
+  bucket.cards = letters;
+  // Seeded letters arrive already read: opening the garage must not queue 29
+  // unread radio messages on top of whatever the tester wants to look at.
+  bucket.shownCards = letters;
+  delete bucket.completedAt;
+  delete bucket.selectedTrailId;
+  progress.data.years[String(VALENTINE_CYCLE_YEAR)] = bucket;
+  try { profileStorage.setItem(PROGRESS_KEY, JSON.stringify(progress.data)); }
+  catch (ignored) { return { ok: false, reason: 'storage_unavailable' }; }
+  refreshValentineUi();
+  return { ok: true, gifts: wantGifts, cards: wantCards };
+}
+
+export function readDevValentineProgress() {
+  const pack = getValentinePackStatus();
+  const { result } = collection();
+  const cards = readValentineCardIds(profileStorage, { year: VALENTINE_CYCLE_YEAR, cardCatalog: cardCatalog() });
+  return { pack: pack.state, gifts: result.ok ? result.ids.length : 0, cards: cards.ok ? cards.ids.length : 0 };
+}
+
 export function valentineTrailSouvenirArchive({ nowMs = raidNowMs(), trailIds = [] } = {}) {
   return readValentineTrailArchive(VALENTINE_CYCLE_YEAR, nowMs, trailIds);
 }

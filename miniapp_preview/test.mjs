@@ -7621,6 +7621,51 @@ test('February garage scene places the mockup gifts and advances the truck frame
   assert.equal(truckImg.src, 'test-pack/truck_stage_6', '19+ gifts show the repaired mail truck');
 });
 
+test('debug panel sliders seed February gifts and letters without breaking the contract', () => {
+  const h = valentineGarageHarness({ saved: valentineBucket({ stage: 'active', collected: ['val_water_shell_box'] }) });
+  const readBucket = () => JSON.parse(h.storedEntries.get('raid:magitech:valentine:v1')).years['2027'];
+
+  const partial = h.api.applyDevValentineProgress({ gifts: 7, cards: 5 });
+  assert.equal(partial.ok, true);
+  assert.equal(partial.gifts, 7);
+  assert.equal(partial.cards, 0, 'letters need the complete collection');
+  let bucket = readBucket();
+  assert.equal(bucket.collected.length, 7);
+  assert.equal(bucket.collected[0], 'val_water_shell_box', 'music box stays first');
+  assert.equal(bucket.stage, 'active');
+  assert.deepEqual(bucket.cards, []);
+  assert.equal(h.elements.get('garage-valentine-scene').hidden, false, 'the showcase follows the gift slider');
+
+  const full = h.api.applyDevValentineProgress({ gifts: 20, cards: 5 });
+  assert.equal(full.cards, 5);
+  bucket = readBucket();
+  assert.equal(bucket.cards.length, 5);
+  assert.deepEqual(bucket.shownCards, bucket.cards, 'seeded letters arrive already read: no radio flood');
+  assert.equal(bucket.stage, 'active');
+
+  const snapshot = h.api.readDevValentineProgress();
+  assert.deepEqual({ pack: snapshot.pack, gifts: snapshot.gifts, cards: snapshot.cards }, { pack: 'ready', gifts: 20, cards: 5 });
+
+  const cleared = h.api.applyDevValentineProgress({ gifts: 0, cards: 9 });
+  assert.equal(cleared.gifts, 0);
+  assert.equal(cleared.cards, 0);
+  bucket = readBucket();
+  assert.equal(bucket.stage, 'none', 'zero gifts return the profile to the silent pre-box stage');
+  assert.deepEqual(bucket.collected, []);
+  assert.deepEqual(bucket.cards, []);
+  assert.equal(h.elements.get('garage-valentine-scene').hidden, true);
+
+  const clamped = h.api.applyDevValentineProgress({ gifts: 99, cards: 99 });
+  assert.deepEqual({ gifts: clamped.gifts, cards: clamped.cards }, { gifts: 20, cards: 29 });
+});
+
+test('debug panel markup carries the February sliders', () => {
+  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  assert.match(html, /id="dev-gifts-slider"[^>]*min="0"[^>]*max="20"/, 'gift slider covers 0..20');
+  assert.match(html, /id="dev-cards-slider"[^>]*min="0"[^>]*max="29"/, 'letter slider covers 0..29');
+  assert.match(html, /id="dev-valentine-help"/, 'the panel explains that seeding overwrites February progress');
+});
+
 test('February post-event archive exposes trail souvenirs only after the UTC cutoff', () => {
   const dates = februaryDates(2027);
   const values = new Map();

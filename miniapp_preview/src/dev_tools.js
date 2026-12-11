@@ -7,6 +7,8 @@ import { tx, langLocale } from './i18n.js';
 import { CLASSES, classLevels, set_classLevels, saveClassLevels } from './config_data.js';
 import { isDevToolsEnabled, getDevClockOffsetMs, setDevClockOffsetMs, raidNow } from './dev_clock.js';
 import { pickerOpen, renderClassPicker } from './modals_garage.js';
+import { applyDevValentineProgress, readDevValentineProgress } from './valentine_event.js';
+import { ensureValentinePack } from './valentine_pack.mjs';
 
 const DAY_MS = 86_400_000;
 const LEVEL_MIN = 0;
@@ -61,6 +63,10 @@ export function initDevTools() {
   const clockReset = el('dev-clock-reset');
   const levelSlider = el('dev-level-slider');
   const levelValue = el('dev-level-value');
+  const giftsSlider = el('dev-gifts-slider');
+  const giftsValue = el('dev-gifts-value');
+  const cardsSlider = el('dev-cards-slider');
+  const cardsValue = el('dev-cards-value');
 
   const refreshClock = () => {
     const days = Math.round(getDevClockOffsetMs() / DAY_MS);
@@ -77,20 +83,59 @@ export function initDevTools() {
     }
   };
 
+  const refreshValentine = () => {
+    const state = readDevValentineProgress();
+    const ready = state.pack === 'ready';
+    const unavailable = tx('Пак не загружен', 'devValentinePackMissing');
+    if (giftsSlider) {
+      giftsSlider.disabled = !ready;
+      giftsSlider.value = String(state.gifts);
+    }
+    if (cardsSlider) {
+      cardsSlider.disabled = !ready || state.gifts < 20;
+      cardsSlider.value = String(state.gifts < 20 ? 0 : state.cards);
+    }
+    if (giftsValue) {
+      giftsValue.textContent = ready
+        ? tx('Собрано: {n}/20', 'devGiftsValue', { n: String(state.gifts) })
+        : unavailable;
+    }
+    if (cardsValue) {
+      cardsValue.textContent = ready
+        ? tx('Писем: {n}/29', 'devCardsValue', { n: String(state.cards) })
+        : unavailable;
+    }
+  };
+
   clockSlider?.addEventListener('input', () => {
     setDevClockOffsetMs(Number(clockSlider.value) * DAY_MS);
     refreshClock();
+    // Moving the calendar into the February window is what unlocks the pack,
+    // so reload it and repaint the showcase without a restart.
+    if (isDevToolsEnabled()) void ensureValentinePack().then(() => { refreshValentine(); });
   });
   clockReset?.addEventListener('click', () => {
     setDevClockOffsetMs(0);
     refreshClock();
+    refreshValentine();
   });
   levelSlider?.addEventListener('input', () => {
     applyDevMechLevel(levelSlider.value);
     refreshLevel();
   });
+  const seedValentine = () => {
+    applyDevValentineProgress({
+      gifts: Number(giftsSlider?.value) || 0,
+      cards: Number(cardsSlider?.value) || 0,
+    });
+    refreshValentine();
+  };
+  giftsSlider?.addEventListener('input', seedValentine);
+  cardsSlider?.addEventListener('input', seedValentine);
+  if (typeof window !== 'undefined') window.addEventListener('raid:valentine-pack-status', refreshValentine);
 
   refreshClock();
   refreshLevel();
+  refreshValentine();
   return true;
 }
