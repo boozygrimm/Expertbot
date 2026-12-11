@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Create/check the separate February event pack for GitHub Pages.
 
-The original approved preview and music are never changed. The produced files
+The scene art is the approved February mockup (design/mockups/february/scene.html):
+the clean hangar wall, the empty black-velvet stand and the seven mail-truck
+repair frames. The older sorting-cabinet concept is deliberately not packed.
+The original approved mockup and music are never changed. The produced files
 live under content/ rather than assets/ so the Android OTA manifest will not
 preload them. Once published, v1 must stay immutable; fixes need a new version.
 Run with Pillow installed (requirements.txt):
@@ -27,29 +30,6 @@ BOX = 'val_water_shell_box'
 CARDS = DESIGN / 'post_collection' / 'valentine_cards.json'
 ENVELOPE = DESIGN / 'post_collection' / 'samples' / 'val_pilot_card_drop.webp'
 PILOTS = {'adventurer', 'barbarian', 'mage', 'ranger', 'rogue', 'paladin', 'priest', 'raider', 'warrior', 'assassin'}
-
-# Same timings, opacities and keyboard-only focus as the approved V3 preview.
-# Scope selectors so the remotely delivered scene cannot style the rest of RAID.
-SCENE_CSS = '''.valentine-scene .art{display:block;width:100%;height:100%}
-.valentine-scene .art>image,.valentine-scene .light-layer,.valentine-scene .cabinet-glow-layer,.valentine-scene .gift-aura,.valentine-scene .gift-glint{pointer-events:none}
-.valentine-scene .light-layer[data-visible="false"],.valentine-scene .cabinet-glow-layer[data-visible="false"]{display:none}
-.valentine-scene .cabinet-glow-layer{opacity:.78;animation:val-warm-glow 6s ease-in-out infinite;animation-delay:var(--glow-delay,0s)}
-.valentine-scene .gift-aura{opacity:.42;animation:val-gift-shimmer 4.8s ease-in-out infinite;animation-delay:var(--aura-delay,0s)}
-.valentine-scene .gift-glint{opacity:0;animation:val-micro-glint 7.2s ease-in-out infinite;animation-delay:var(--glint-delay,0s)}
-.valentine-scene .shelf-item{cursor:pointer;-webkit-tap-highlight-color:transparent}
-.valentine-scene .shelf-hit{fill:transparent;stroke:transparent;stroke-width:4;pointer-events:all}
-.valentine-scene .shelf-item:focus-visible .shelf-hit{fill:#ffe6bc12;stroke:#ffd68b}
-.valentine-scene .shelf-item:focus{outline:none}
-@keyframes val-warm-glow{0%,100%{opacity:.52}50%{opacity:1}}
-@keyframes val-gift-shimmer{0%,100%{opacity:.08}50%{opacity:1}}
-@keyframes val-micro-glint{0%,68%,100%{opacity:0}78%{opacity:1}88%{opacity:0}}
-@media(prefers-reduced-motion:reduce){.valentine-scene .cabinet-glow-layer{animation:none;opacity:.78}.valentine-scene .gift-aura{animation:none;opacity:.42}.valentine-scene .gift-glint{animation:none;opacity:.18}}
-html[data-raid-motion="off"] .valentine-scene .cabinet-glow-layer,html[data-raid-perf="lite"] .valentine-scene .cabinet-glow-layer{animation:none;opacity:.78}
-html[data-raid-motion="off"] .valentine-scene .gift-aura,html[data-raid-perf="lite"] .valentine-scene .gift-aura{animation:none;opacity:.42}
-html[data-raid-motion="off"] .valentine-scene .gift-glint,html[data-raid-perf="lite"] .valentine-scene .gift-glint{animation:none;opacity:.18}
-html[data-raid-idle="1"] .garage-valentine-overlay .cabinet-glow-layer,html[data-raid-idle="1"] .garage-valentine-overlay .gift-aura,html[data-raid-idle="1"] .garage-valentine-overlay .gift-glint{animation-play-state:paused}
-'''
-
 
 def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -95,45 +75,15 @@ def card_catalog() -> dict:
     return catalog
 
 
-def scene_template(ids: list[str]) -> str:
-    source = (DESIGN / 'index.html').read_text(encoding='utf-8')
-    start = source.index('          <svg class="art" id="art"')
-    end = source.index('</svg>', start) + len('</svg>')
-    svg = source[start:end].strip() + '\n'
-    # The original HTML is design data; the packaged SVG contains no code and
-    # names assets instead of issuing requests. A future renderer maps them to
-    # verified Blob URLs, hides uncollected gifts and uses the unchanged layout.
-    replacements = {
-        'valentine_mail_sorting_concept.png': 'background',
-        'sorting_cabinet_v2.webp': 'cabinet',
-        'sorting_cabinet_velvet.webp': 'velvet',
-        'sorting_cabinet_pillow.webp': 'cushion',
-        **{f'samples/{gift_id}.webp': gift_id for gift_id in ids},
-    }
-    references = re.findall(r'\bhref="([^"]+)"', svg)
-    external = {ref for ref in references if not ref.startswith('#')}
-    if external != set(replacements):
-        raise ValueError(f'Unexpected scene references: {external ^ set(replacements)}')
-    for path, asset_id in replacements.items():
-        svg = svg.replace(f'href="{path}"', f'href="asset:{asset_id}"')
-    if re.search(r'<\s*(script|foreignObject|iframe)\b|\son\w+\s*=|javascript:', svg, re.I):
-        raise ValueError('Scene template must not contain executable content')
-    return svg
-
-
 def file_specs(ids: list[str]) -> list[tuple[str, str, str]]:
     return [
-        ('background', 'background.webp', 'image/webp'),
-        ('cabinet', 'cabinet.webp', 'image/webp'),
-        ('velvet', 'velvet.webp', 'image/webp'),
-        ('cushion', 'cushion.webp', 'image/webp'),
+        ('hangar', 'hangar.webp', 'image/webp'),
+        ('stand', 'stand.webp', 'image/webp'),
         *[(gift_id, f'gifts/{gift_id}.webp', 'image/webp') for gift_id in ids],
         ('music', 'valentinemusicbox.opus', 'audio/ogg'),
         ('catalog', 'catalog.json', 'application/json'),
         ('card_catalog', 'cards.json', 'application/json'),
         ('envelope', 'envelope.webp', 'image/webp'),
-        ('scene', 'scene.svg', 'image/svg+xml'),
-        ('scene_css', 'scene.css', 'text/css'),
         *[(f'truck_stage_{i}', f'truck/truck_stage_{i}.webp', 'image/webp') for i in range(7)],
     ]
 
@@ -145,26 +95,17 @@ def make() -> None:
     cards = card_catalog()
     PACK.mkdir(parents=True, exist_ok=True)
     (PACK / 'gifts').mkdir(exist_ok=True)
-    with Image.open(DESIGN / 'valentine_mail_sorting_concept.png') as image:
-        if image.size != (1152, 2064):
-            raise ValueError('Unexpected approved background dimensions')
-        image.resize((768, 1376), Image.Resampling.LANCZOS).save(
-            PACK / 'background.webp', 'WEBP', quality=82, method=6,
-        )
     for source, dest in (
-        ('sorting_cabinet_v2.webp', 'cabinet.webp'),
-        ('sorting_cabinet_velvet.webp', 'velvet.webp'),
-        ('sorting_cabinet_pillow.webp', 'cushion.webp'),
+        ('hangar_mech_room_v2.webp', 'hangar.webp'),
+        ('stage_v6_blank.webp', 'stand.webp'),
     ):
-        shutil.copyfile(DESIGN / source, PACK / dest)
+        shutil.copyfile(FEBRUARY_MOCKUP / source, PACK / dest)
     for gift_id in ids:
         shutil.copyfile(DESIGN / 'samples' / f'{gift_id}.webp', PACK / 'gifts' / f'{gift_id}.webp')
     shutil.copyfile(MUSIC, PACK / 'valentinemusicbox.opus')
     shutil.copyfile(ENVELOPE, PACK / 'envelope.webp')
     (PACK / 'cards.json').write_text(json.dumps(cards, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     (PACK / 'catalog.json').write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    (PACK / 'scene.svg').write_text(scene_template(ids), encoding='utf-8')
-    (PACK / 'scene.css').write_text(SCENE_CSS, encoding='utf-8')
     truck_dir = PACK / 'truck'
     truck_dir.mkdir(exist_ok=True)
     for stage in range(7):
@@ -185,6 +126,8 @@ def make() -> None:
 
 
 def check() -> None:
+    from PIL import Image
+
     _, ids = gift_catalog()
     cards = card_catalog()
     manifest_path = PACK / 'manifest.json'
@@ -202,16 +145,17 @@ def check() -> None:
     for gift_id in ids:
         if sha(PACK / 'gifts' / f'{gift_id}.webp') != sha(DESIGN / 'samples' / f'{gift_id}.webp'):
             raise ValueError(f'Approved gift changed: {gift_id}')
-    for design_name, pack_name in (
-        ('sorting_cabinet_v2.webp', 'cabinet.webp'),
-        ('sorting_cabinet_velvet.webp', 'velvet.webp'),
-        ('sorting_cabinet_pillow.webp', 'cushion.webp'),
+    for source, pack_name, size in (
+        ('hangar_mech_room_v2.webp', 'hangar.webp', (848, 1264)),
+        ('stage_v6_blank.webp', 'stand.webp', (1298, 719)),
     ):
-        if sha(DESIGN / design_name) != sha(PACK / pack_name):
-            raise ValueError(f'Approved cabinet layer changed: {design_name}')
+        if sha(FEBRUARY_MOCKUP / source) != sha(PACK / pack_name):
+            raise ValueError(f'Approved scene layer changed: {source}')
+        with Image.open(PACK / pack_name) as image:
+            if image.size != size:
+                raise ValueError(f'Unexpected approved scene layer size: {pack_name}')
     if sha(ENVELOPE) != sha(PACK / 'envelope.webp'):
         raise ValueError('Approved common envelope changed')
-    from PIL import Image
     for stage in range(7):
         source = FEBRUARY_MOCKUP / f'post_truck_stage_{stage}.webp'
         packed = PACK / 'truck' / f'truck_stage_{stage}.webp'
@@ -227,10 +171,6 @@ def check() -> None:
         raise ValueError('Bilingual monster messages do not match the source catalog')
     if sha(MUSIC) != sha(PACK / 'valentinemusicbox.opus'):
         raise ValueError('Music is not the original user file')
-    if (PACK / 'scene.svg').read_text(encoding='utf-8') != scene_template(ids):
-        raise ValueError('The scene no longer matches the approved layout')
-    if (PACK / 'scene.css').read_text(encoding='utf-8') != SCENE_CSS:
-        raise ValueError('The approved animation styles changed')
     print(f'Pack: {len(assets)} assets, {sum(x["size"] for x in assets):,} bytes')
     print(f'Manifest SHA-256: {sha(manifest_path)}')
 

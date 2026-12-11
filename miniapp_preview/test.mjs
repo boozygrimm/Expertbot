@@ -111,7 +111,8 @@ function loadValentineRuntime({ preview = true } = {}) {
 function valentineGarageHarness({ saved = new Map(), nowMs = Date.UTC(2027, 1, 10, 12) } = {}) {
   const makeEl = tag => {
     const el = {
-      tagName: tag, children: [], hidden: true, textContent: '', style: {}, dataset: {},
+      tagName: tag, children: [], hidden: true, textContent: '', dataset: {},
+      style: { setProperty(name, value) { this[name] = String(value); }, getPropertyValue(name) { return this[name] || ''; } },
       className: '', attrs: {}, listeners: {},
       classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
       setAttribute(name, value) { el.attrs[name] = String(value); },
@@ -128,7 +129,7 @@ function valentineGarageHarness({ saved = new Map(), nowMs = Date.UTC(2027, 1, 1
   };
   const elements = new Map(['garage-valentine-banner', 'valentine-garage-button', 'valentine-garage-label',
     'valentine-garage-progress', 'valentine-garage-pending', 'valentine-garage-pending-label',
-    'valentine-modal', 'valentine-close'].map(id => [id, makeEl(id)]));
+    'garage-valentine-scene', 'valentine-modal', 'valentine-close'].map(id => [id, makeEl(id)]));
   const storedEntries = new Map(saved);
   storedEntries.set('raid:dev:clockOffsetMs', String(nowMs - Date.now()));
   const localStorage = {
@@ -7385,7 +7386,7 @@ test('February v1 pack is pinned, validated and fetched only in its UTC window',
   const manifestBytes = readFileSync(new URL('manifest.json', packDir));
   assert.equal(createHash('sha256').update(manifestBytes).digest('hex'), VALENTINE_PACK_MANIFEST_SHA);
   const manifest = JSON.parse(manifestBytes.toString('utf8'));
-  assert.equal(manifest.assets.length, 37);
+  assert.equal(manifest.assets.length, 33);
   for (const asset of manifest.assets) {
     const bytes = readFileSync(new URL(asset.path, packDir));
     assert.equal(bytes.length, asset.size, `${asset.id} size`);
@@ -7418,7 +7419,7 @@ test('February v1 pack is pinned, validated and fetched only in its UTC window',
   assert.equal(writes, 1);
   assert.equal(valentineGiftIds(ready.getCatalog()).size, 20);
   assert.equal(valentineCardIds(ready.getCardCatalog()).size, 29);
-  assert.ok(await ready.getAssetText('scene'));
+  assert.ok(await ready.getAssetText('catalog'));
   assert.ok(ready.getAssetUrl('music') === '', 'asset URLs are unavailable without an explicit object-URL factory');
 });
 
@@ -7533,6 +7534,7 @@ test('February garage surfaces follow the ёлка rule: silent until the music 
   assert.equal(h.elements.get('valentine-garage-button').hidden, true);
   assert.equal(h.elements.get('valentine-garage-pending').hidden, true);
   assert.equal(h.elements.get('garage-valentine-banner').children.length, 0);
+  assert.equal(h.elements.get('garage-valentine-scene').hidden, true, 'no showcase before the box');
   h.api.openValentineEventModal();
   assert.equal(h.elements.get('valentine-modal').hidden, true, 'modal stays unreachable before the box');
 
@@ -7568,6 +7570,17 @@ test('February garage surfaces follow the ёлка rule: silent until the music 
   assert.equal(h.elements.get('valentine-garage-label').textContent, 'Любовь, почта и монстры');
   assert.match(h.elements.get('valentine-garage-progress').textContent, /1\/20/);
   assert.equal(h.elements.get('valentine-garage-pending').hidden, true);
+  const scene = h.elements.get('garage-valentine-scene');
+  assert.equal(scene.hidden, false, 'the active showcase renders the mockup scene');
+  const sceneStage = scene.children[0];
+  assert.equal(sceneStage.className, 'vs-stage');
+  const standNode = sceneStage.children.find(node => node.className === 'vs-stand');
+  const giftsLayer = standNode.children.find(node => node.className === 'vs-gifts');
+  assert.equal(giftsLayer.children.filter(node => node.className === 'vs-gift').length, 20);
+  assert.equal(giftsLayer.children.filter(node => node.className === 'vs-gift' && node.hidden === false).length, 1,
+    'only the music box stands on the shelving at 1/20');
+  const truckImg = sceneStage.children.find(node => node.className === 'vs-truck').children[0];
+  assert.equal(truckImg.src, 'test-pack/truck_stage_0');
 
   // 4) Never-found players stay silent even after the global cutoff…
   h = valentineGarageHarness({ nowMs: afterEvent,
@@ -7584,6 +7597,28 @@ test('February garage surfaces follow the ёлка rule: silent until the music 
   assert.equal(h.elements.get('valentine-garage-button').hidden, false);
   assert.equal(h.elements.get('valentine-garage-label').textContent, 'Любовь, почта и монстры');
   assert.equal(h.elements.get('valentine-garage-progress').textContent, 'Архив');
+  assert.equal(h.elements.get('garage-valentine-scene').hidden, true, 'the archive keeps no showcase');
+});
+
+test('February garage scene places the mockup gifts and advances the truck frames', () => {
+  const catalog = JSON.parse(readFileSync(new URL('./content/holidays/valentine/v1/catalog.json', import.meta.url), 'utf8'));
+  const allGifts = catalog.regions.flatMap(region => region.gifts.map(gift => gift.id));
+  assert.equal(allGifts.length, 20);
+  const h = valentineGarageHarness({ saved: valentineBucket({ stage: 'active', collected: allGifts }) });
+  h.api.refreshValentineUi();
+  const scene = h.elements.get('garage-valentine-scene');
+  assert.equal(scene.hidden, false);
+  const stageNode = scene.children[0];
+  const standNode = stageNode.children.find(node => node.className === 'vs-stand');
+  const giftsLayer = standNode.children.find(node => node.className === 'vs-gifts');
+  const arts = giftsLayer.children.filter(node => node.className === 'vs-gift');
+  assert.equal(arts.filter(node => node.hidden === false).length, 20, 'all collected gifts stand on the shelves');
+  const rose = arts.find(node => node.src === 'test-pack/val_fire_rose');
+  assert.equal(rose.style.left, '14.04%', 'mockup stand coordinate');
+  assert.ok(Math.abs(parseFloat(rose.style.top) - 32) < 1e-6, 'mockup convex arc for the upper row');
+  assert.equal(rose.style.getPropertyValue('--gift-delay'), '0s', 'gift glow staggers across the shelf');
+  const truckImg = stageNode.children.find(node => node.className === 'vs-truck').children[0];
+  assert.equal(truckImg.src, 'test-pack/truck_stage_6', '19+ gifts show the repaired mail truck');
 });
 
 test('February post-event archive exposes trail souvenirs only after the UTC cutoff', () => {
