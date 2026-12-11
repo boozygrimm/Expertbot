@@ -61,7 +61,10 @@ jobs:
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/apk-v* ]]; then
             VER="${GITHUB_REF#refs/tags/apk-v}"
-            CODE="${GITHUB_RUN_NUMBER}"
+            # versionCode/versionName берутся из дефолтов android/app/build.gradle.kts:
+            # run number непригоден — он меньше gradle-дефолта и ломает установку поверх
+            # уже выпущенных сборок (INSTALL_FAILED_VERSION_DOWNGRADE).
+            CODE=""
             PUBLISH="true"
             TAG="${GITHUB_REF_NAME}"
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
