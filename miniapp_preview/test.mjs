@@ -85,6 +85,7 @@ function loadValentineRuntime({ preview = true } = {}) {
   const document = {
     querySelector: () => null, getElementById: () => null, addEventListener() {},
     createElement: () => ({ setAttribute() {}, appendChild() {}, addEventListener() {} }),
+    createElementNS: (ns, tag) => ({ setAttribute(name, value) { if (name === 'class') this.className = String(value); }, appendChild() {}, style: {} }),
     body: { classList: { add() {}, remove() {} } },
   };
   const window = {
@@ -114,7 +115,7 @@ function valentineGarageHarness({ saved = new Map(), nowMs = Date.UTC(2027, 1, 1
       tagName: tag, children: [], hidden: true, textContent: '', style: {}, dataset: {},
       className: '', attrs: {}, listeners: {},
       classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-      setAttribute(name, value) { el.attrs[name] = String(value); },
+      setAttribute(name, value) { el.attrs[name] = String(value); if (name === 'class') el.className = String(value); },
       getAttribute(name) { return el.attrs[name] ?? null; },
       addEventListener(type, fn) { el.listeners[type] = [...(el.listeners[type] || []), fn]; },
       appendChild(child) { el.children.push(child); return child; },
@@ -146,6 +147,7 @@ function valentineGarageHarness({ saved = new Map(), nowMs = Date.UTC(2027, 1, 1
     querySelector: () => null,
     getElementById: id => elements.get(id) || null,
     createElement: tag => makeEl(tag),
+    createElementNS: (ns, tag) => makeEl(tag),
     addEventListener() {},
     body: { classList: { add() {}, remove() {} } },
   };
@@ -7581,9 +7583,15 @@ test('February garage surfaces follow the ёлка rule: silent until the music 
   assert.equal(overlay.dataset.built, '1');
   const giftNodes = overlay.querySelectorAll('.vgo-gift');
   assert.equal(giftNodes.length, 20);
-  assert.equal(giftNodes.find(n => n.dataset.giftId === 'val_water_shell_box').hidden, false);
-  assert.ok(giftNodes.filter(n => n.dataset.giftId !== 'val_water_shell_box').every(n => n.hidden === true),
+  assert.equal(giftNodes.find(n => n.getAttribute('data-gift-id') === 'val_water_shell_box').style.display, '');
+  assert.ok(giftNodes.filter(n => n.getAttribute('data-gift-id') !== 'val_water_shell_box').every(n => n.style.display === 'none'),
     'uncollected gifts stay off their cushions');
+  // One cushion per shelf slot, always present as an empty pedestal.
+  assert.equal(overlay.querySelectorAll('.vgo-cushion').length, 20);
+  // The truck stands in the hangar from the start and repairs by gift count.
+  const truck = overlay.querySelectorAll('.vgo-truck')[0];
+  assert.ok(truck, 'truck is part of the wall scene');
+  assert.match(truck.getAttribute('href'), /truck_stage_0$/, 'the wrecked truck stands in the hangar from the first gift');
 
   // 4) Never-found players stay silent even after the global cutoff…
   h = valentineGarageHarness({ nowMs: afterEvent,

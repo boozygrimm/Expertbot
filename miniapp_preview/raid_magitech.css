@@ -10848,33 +10848,13 @@ html.raid-lite-perf .picker-card-btn[data-mech-garland="1"] .mech-garland-strip 
 }
 .garage-valentine-overlay[hidden] { display: none !important; }
 html[data-valentine-open="1"] .garage-valentine-overlay { display: none !important; }
-.vgo-bg {
+.vgo-svg {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: 50% 10%;
-}
-.vgo-scrim {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(5, 17, 20, .55) 0%, rgba(5, 17, 20, .16) 26%, rgba(5, 17, 20, .14) 52%, rgba(5, 17, 20, .66) 100%);
-}
-.vgo-cabinet-wrap {
-  position: absolute;
-  left: 50%;
-  top: 4%;
-  height: 95%;
-  aspect-ratio: 680 / 850;
-  transform: translateX(-50%);
-}
-.vgo-layer {
-  position: absolute;
   display: block;
-  max-width: none;
 }
-.vgo-cabinet, .vgo-velvet { object-fit: fill; }
 .vgo-gift { transition: opacity .3s ease; }
 @media (prefers-reduced-motion: reduce) {
   .vgo-gift { transition: none; }

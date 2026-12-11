@@ -27,24 +27,45 @@ const TRUCK_STOPS = [
   { gifts: 16, stage: 5, ru: 'Я отвлёкся на минуту — и сердечки уже повсюду. Ремонт, говорили вы. Очень убедительно.', en: 'I looked away for one minute and hearts are everywhere. You said this was a repair. Very convincing.' },
   { gifts: 19, stage: 6, ru: 'Ну вот: починили, украсили — теперь грузовик готов к почтовому рейсу. И нет, бантик ему больше не нужен.', en: 'There. Repaired and decorated — the truck is ready for its mail run. And no, it does not need another bow.' },
 ];
-// Garage scene geometry (pack scene.svg coordinates; the visible crop is the
-// showcase viewBox 260 930 680 850). The full hangar backdrop comes from the
-// pack's own background.webp; the cabinet, velvet, cushions and gifts are
-// layered on top by applyValentineGarageScene().
-const GARAGE_SCENE_CROP = { x: 260, y: 930, w: 680, h: 850 };
-const GARAGE_SCENE_CABINET = { x: 140, y: 900, w: 870, h: 960 };
-const GARAGE_SCENE_GIFTS = [
-  ['val_fire_rose', 321, 1010], ['val_fire_lantern', 433, 1005], ['val_fire_clockwork', 545, 1008],
-  ['val_fire_chocolates', 657, 1011], ['val_fire_mittens', 769, 1014],
-  ['val_air_balloon', 321, 1213], ['val_air_bird', 433, 1216], ['val_air_radios', 545, 1206],
-  ['val_air_compass', 657, 1206], ['val_air_kite', 769, 1221],
-  ['val_earth_bouquet', 321, 1397], ['val_earth_teddy', 433, 1389], ['val_earth_ring', 545, 1389],
-  ['val_earth_cookies', 657, 1389], ['val_earth_cushion', 769, 1389],
-  ['val_water_pearl', 321, 1591], ['val_water_shell_box', 433, 1591], ['val_water_globe', 545, 1591],
-  ['val_water_mugs', 657, 1591], ['val_water_mirror', 769, 1599],
+// Garage scene geometry — the whole showcase is one SVG pinned to the pack's
+// own 768x1376 background art, so every layer lands on the painted cabinet by
+// construction (cabinet.webp 735x1218 is drawn at 0.68 scale over the painted
+// silhouette; velvet.webp shares the exact box). Gifts stand on the shelf
+// boards measured off cabinet.webp (art y), the truck waits on the hangar
+// floor and repairs itself stage by stage as gifts are collected.
+const GARAGE_ART = { w: 768, h: 1376 };
+const GARAGE_LAYER = { cabinetX: 131, cabinetY: 520, cabinetW: 500, cabinetH: 828, scale: 0.68 };
+const GARAGE_SCENE_COLS = [195, 280, 365, 450, 535]; // cabinet art x of the five shelf slots
+const GARAGE_SCENE_ROWS = [272, 548, 768, 968];        // cabinet art y of the four shelf boards
+export const GARAGE_SCENE_GIFTS = [
+  ['val_fire_rose', 0, 0], ['val_fire_lantern', 1, 0], ['val_fire_clockwork', 2, 0],
+  ['val_fire_chocolates', 3, 0], ['val_fire_mittens', 4, 0],
+  ['val_air_balloon', 0, 1], ['val_air_bird', 1, 1], ['val_air_radios', 2, 1],
+  ['val_air_compass', 3, 1], ['val_air_kite', 4, 1],
+  ['val_earth_bouquet', 0, 2], ['val_earth_teddy', 1, 2], ['val_earth_ring', 2, 2],
+  ['val_earth_cookies', 3, 2], ['val_earth_cushion', 4, 2],
+  ['val_water_pearl', 0, 3], ['val_water_shell_box', 1, 3], ['val_water_globe', 2, 3],
+  ['val_water_mugs', 3, 3], ['val_water_mirror', 4, 3],
 ];
-const GARAGE_SCENE_CUSHIONS = [324, 436, 548, 660, 772]
-  .flatMap(x => [1083, 1287, 1470, 1672].map(y => ({ x, y })));
+const GARAGE_SCENE_CUSHION = { w: 57, h: 23 };
+const GARAGE_SCENE_GIFT = { size: 72, sink: 12 };
+const GARAGE_SCENE_TRUCK = { x: 267, y: 1220, w: 235, h: 150 };
+const GARAGE_SCENE_SVG_NS = 'http://www.w3.org/2000/svg';
+
+// Gift count → repair stage from the story stops, and always at least the
+// wrecked stage: the truck is part of the scene from the very first gift.
+export function valentineTruckStage(gifts) {
+  let stage = 0;
+  for (const stop of TRUCK_STOPS) if (gifts >= stop.gifts) stage = stop.stage;
+  return stage;
+}
+// Cabinet-art coordinates → the 768x1376 background space.
+function garageScenePoint(artX, artY) {
+  return {
+    x: GARAGE_LAYER.cabinetX + artX * GARAGE_LAYER.scale,
+    y: GARAGE_LAYER.cabinetY + artY * GARAGE_LAYER.scale,
+  };
+}
 
 export const VALENTINE_TRAIL_REWARDS = Object.freeze([
   { id: 'trail_valentine_address', titleRu: 'Сердце по адресу', titleEn: 'Heart, Correct Address', descRu: 'Коралловый шлейф с жемчужным световым ядром.', descEn: 'A coral trail with a pearl-white core.', metric: 'gifts', threshold: 10 },
@@ -400,20 +421,27 @@ function valentineGarageVisibility(nowMs) {
   return { calendar, afterEvent, quietWindow, state, boxStage, visible, pending };
 }
 
-function garageScenePct(x, y, w, h) {
-  const c = GARAGE_SCENE_CROP;
-  const pct = (value, total) => `${(value / total * 100).toFixed(3)}%`;
-  return {
-    left: pct(x - c.x, c.w), top: pct(y - c.y, c.h),
-    width: pct(w, c.w), height: pct(h, c.h),
-  };
+function makeGarageSceneImage(svg, className, assetId, x, y, w, h, extra = {}) {
+  const img = document.createElementNS(GARAGE_SCENE_SVG_NS, 'image');
+  img.setAttribute('class', className);
+  img.setAttribute('href', getValentineAssetUrl(assetId));
+  img.setAttribute('x', String(Math.round(x)));
+  img.setAttribute('y', String(Math.round(y)));
+  img.setAttribute('width', String(Math.round(w)));
+  img.setAttribute('height', String(Math.round(h)));
+  for (const [key, value] of Object.entries(extra)) img.setAttribute(key, String(value));
+  svg.appendChild(img);
+  return img;
 }
 
-// The hangar wall for the active event: the pack's own illustration (mail-
-// truck cart in the hangar) with the velvet cabinet layered on it and the
-// collected gifts standing on their cushions. Same visibility rules as the
-// ёлка — only for a box-owning player inside the window, and never once the
-// event is over. Purely presentational; taps go through the garage bar.
+// The hangar wall for the active event: the pack's own illustration (arched
+// hangar) with the detailed showcase cabinet covering the painted one, the
+// velvet curtain inside, the collected gifts standing on their cushions and
+// the mail truck mid-repair on the floor — its frame advances with the gift
+// count, the same milestones as the story. Same visibility rules as the ёлка:
+// box-owning players inside the window only, never after the event, and the
+// scene yields while the modal is open. Purely presentational; taps go
+// through the garage bar.
 export function applyValentineGarageScene() {
   if (typeof document === 'undefined') return false;
   const host = document.getElementById('garage-valentine-overlay');
@@ -425,39 +453,46 @@ export function applyValentineGarageScene() {
     && calendar.period !== 'after_event' && getValentinePackStatus().state === 'ready';
   if (!show) { host.hidden = true; return false; }
   if (!host.dataset.built) {
-    host.replaceChildren();
-    const bg = document.createElement('img');
-    bg.className = 'vgo-bg'; bg.alt = ''; bg.decoding = 'async';
-    bg.src = getValentineAssetUrl('background');
-    host.appendChild(bg);
-    const scrim = document.createElement('div');
-    scrim.className = 'vgo-scrim';
-    host.appendChild(scrim);
-    const wrap = document.createElement('div');
-    wrap.className = 'vgo-cabinet-wrap';
-    const addLayer = (className, assetId, x, y, w, h) => {
-      const img = document.createElement('img');
-      img.className = `vgo-layer ${className}`;
-      img.alt = ''; img.decoding = 'async';
-      Object.assign(img.style, garageScenePct(x, y, w, h));
-      img.src = getValentineAssetUrl(assetId);
-      wrap.appendChild(img);
-      return img;
-    };
-    addLayer('vgo-cabinet', 'cabinet', GARAGE_SCENE_CABINET.x, GARAGE_SCENE_CABINET.y, GARAGE_SCENE_CABINET.w, GARAGE_SCENE_CABINET.h);
-    addLayer('vgo-velvet', 'velvet', GARAGE_SCENE_CABINET.x, GARAGE_SCENE_CABINET.y, GARAGE_SCENE_CABINET.w, GARAGE_SCENE_CABINET.h);
-    for (const cushion of GARAGE_SCENE_CUSHIONS) addLayer('vgo-cushion', 'cushion', cushion.x, cushion.y, 104, 42);
-    for (const [id, x, y] of GARAGE_SCENE_GIFTS) {
-      const gift = addLayer('vgo-gift', id, x, y, 110, 110);
-      gift.dataset.giftId = id;
-      gift.hidden = true;
+    host.textContent = '';
+    host.replaceChildren?.();
+    const svg = document.createElementNS(GARAGE_SCENE_SVG_NS, 'svg');
+    svg.setAttribute('class', 'vgo-svg');
+    svg.setAttribute('viewBox', `0 0 ${GARAGE_ART.w} ${GARAGE_ART.h}`);
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+    svg.setAttribute('aria-hidden', 'true');
+    makeGarageSceneImage(svg, 'vgo-bg', 'background', 0, 0, GARAGE_ART.w, GARAGE_ART.h);
+    makeGarageSceneImage(svg, 'vgo-cabinet', 'cabinet', GARAGE_LAYER.cabinetX, GARAGE_LAYER.cabinetY,
+      GARAGE_LAYER.cabinetW, GARAGE_LAYER.cabinetH);
+    makeGarageSceneImage(svg, 'vgo-velvet', 'velvet', GARAGE_LAYER.cabinetX, GARAGE_LAYER.cabinetY,
+      GARAGE_LAYER.cabinetW, GARAGE_LAYER.cabinetH);
+    for (const [id, col, row] of GARAGE_SCENE_GIFTS) {
+      const surf = garageScenePoint(GARAGE_SCENE_COLS[col], GARAGE_SCENE_ROWS[row]);
+      makeGarageSceneImage(svg, 'vgo-cushion', 'cushion',
+        surf.x - GARAGE_SCENE_CUSHION.w / 2, surf.y - GARAGE_SCENE_CUSHION.h,
+        GARAGE_SCENE_CUSHION.w, GARAGE_SCENE_CUSHION.h);
     }
-    host.appendChild(wrap);
+    for (const [id, col, row] of GARAGE_SCENE_GIFTS) {
+      const surf = garageScenePoint(GARAGE_SCENE_COLS[col], GARAGE_SCENE_ROWS[row]);
+      const gift = makeGarageSceneImage(svg, 'vgo-gift', id,
+        surf.x - GARAGE_SCENE_GIFT.size / 2, surf.y - GARAGE_SCENE_GIFT.sink - GARAGE_SCENE_GIFT.size,
+        GARAGE_SCENE_GIFT.size, GARAGE_SCENE_GIFT.size, { 'data-gift-id': id });
+      gift.style.display = 'none';
+    }
+    makeGarageSceneImage(svg, 'vgo-truck', `truck_stage_0`,
+      GARAGE_SCENE_TRUCK.x, GARAGE_SCENE_TRUCK.y, GARAGE_SCENE_TRUCK.w, GARAGE_SCENE_TRUCK.h);
+    host.appendChild(svg);
     host.dataset.built = '1';
+    host.dataset.truckStage = '0';
   }
   const owned = new Set(collection().result.ok ? collection().result.ids : []);
   for (const gift of host.querySelectorAll('.vgo-gift')) {
-    gift.hidden = !owned.has(gift.dataset.giftId);
+    gift.style.display = owned.has(gift.getAttribute('data-gift-id')) ? '' : 'none';
+  }
+  const stage = valentineTruckStage(owned.size);
+  if (host.dataset.truckStage !== String(stage)) {
+    const truck = host.querySelectorAll('.vgo-truck')[0];
+    if (truck) truck.setAttribute('href', getValentineAssetUrl(`truck_stage_${stage}`));
+    host.dataset.truckStage = String(stage);
   }
   host.hidden = false;
   return true;
