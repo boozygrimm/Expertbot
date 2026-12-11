@@ -77,6 +77,8 @@ JS_SOURCES = (
     'src/i18n.js',
     'src/locale_en.js',
     'src/profile_visuals.js',
+    'src/dev_clock.js',
+    'src/dev_tools.js',
     'src/config_data.js',
     'src/pilot_callsigns.js',
     'src/state_storage.js',

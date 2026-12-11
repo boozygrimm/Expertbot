@@ -17,6 +17,7 @@ import { FIRST_RECURRING_MONTH, createRecurringAdventMonth, originalAdventReward
 import REWARD_FIXES from '../content/advent/reward_fixes.json';
 import STAR_SCHEDULE_FIXES from '../content/advent/star_schedule_fixes.json';
 import CLAIMED_REWARD_RECOVERY from '../content/advent/claimed_reward_recovery.json';
+import { raidNow, raidNowMs } from './dev_clock.js';
 
 export const COSMETICS_STORAGE_KEY = 'raid:cosmetics:v1';
 // Earlier builds can rewrite the cosmetics blob and their v1 backup without
@@ -892,19 +893,19 @@ function escapeHtml(value) {
 }
 
 // --- Date & deterministic Daily Contract generator --------------------------
-export function getTodayUtcDateStr(nowDate = new Date()) {
+export function getTodayUtcDateStr(nowDate = raidNow()) {
   const y = nowDate.getUTCFullYear();
   const m = String(nowDate.getUTCMonth() + 1).padStart(2, '0');
   const d = String(nowDate.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
-export function getYesterdayUtcDateStr(nowDate = new Date()) {
+export function getYesterdayUtcDateStr(nowDate = raidNow()) {
   const prev = new Date(nowDate.getTime() - 86_400_000);
   return getTodayUtcDateStr(prev);
 }
 
-export function getAdventYear(nowDate = new Date()) {
+export function getAdventYear(nowDate = raidNow()) {
   return nowDate.getUTCFullYear();
 }
 
@@ -1108,7 +1109,7 @@ export function getAdventDayDateStr(dayNum, monthOrYear = null) {
 
 // Only this month is playable, with one exception: the final month of the
 // outgoing season remains open through the seven-day transition week.
-export function getMaxUnlockableAdventDay(nowDate = new Date(), month = null) {
+export function getMaxUnlockableAdventDay(nowDate = raidNow(), month = null) {
   const today = getTodayUtcDateStr(nowDate);
   const m = month || getAdventMonthFor(today);
   if (!m || today < m.from) return 0;
@@ -1119,7 +1120,7 @@ export function getMaxUnlockableAdventDay(nowDate = new Date(), month = null) {
   return Math.max(1, Math.min(ADVENT_TOTAL_DAYS, offset + 1));
 }
 
-export function getAdventDayAccess(dayNum, month, state = readAdventState(), now = new Date()) {
+export function getAdventDayAccess(dayNum, month, state = readAdventState(), now = raidNow()) {
   const d = Math.trunc(Number(dayNum) || 0);
   if (!month || d < 1 || d > ADVENT_TOTAL_DAYS || !isAdventMonthLoaded(month.id, month)) {
     return { allowed: false, reason: 'unavailable', catchup: false };
@@ -1141,7 +1142,7 @@ export function getAdventDayAccess(dayNum, month, state = readAdventState(), now
 
 // Day number of today's contract, or null when today is outside the window
 // (a catch-up day after the month, or before it starts).
-export function getTodayAdventDayNum(nowDate = new Date()) {
+export function getTodayAdventDayNum(nowDate = raidNow()) {
   // Only the first 25 days have a numbered Advent window. The daily contract
   // continues after that, even outside a season's transition week.
   return dayNumForDate(getTodayUtcDateStr(nowDate));
@@ -1406,10 +1407,10 @@ function cloneCosmeticsState(src) {
 
 // Store the pilot's last picks unchanged. This view hides archived equipment
 // from the game while letting it come back automatically in its own month.
-export function getActiveCosmeticsState(state = readCosmeticsState(), now = new Date()) {
+export function getActiveCosmeticsState(state = readCosmeticsState(), now = raidNow()) {
   const active = cloneCosmeticsState(state);
   const retire = treeRetireRecord();
-  const nowMs = now instanceof Date ? now.getTime() : Number(now) || Date.now();
+  const nowMs = now instanceof Date ? now.getTime() : Number(now) || raidNowMs();
   const available = id => !id
     || (isAdventCosmeticAvailable(id, active.souvenirs, now) && !isTreeTrailArchived(id, retire, nowMs));
   for (const slot of ['ribbon', 'badge', 'title', 'trail']) {
@@ -1725,7 +1726,7 @@ export function repairClaimedAdventRewards({ sync = true } = {}) {
   return changed;
 }
 
-export function chooseAdventSouvenir(id, now = new Date()) {
+export function chooseAdventSouvenir(id, now = raidNow()) {
   const transition = getAdventTransition(now);
   if (!transition) return { ok: false, reason: 'outside_transition' };
   const cos = readCosmeticsState();
@@ -2123,7 +2124,7 @@ export function claimAdventDay(dayNum, monthId = null) {
   const repeatDay = cfg.kind !== 'trophy' && cfg.kind !== 'lore'
     && regularIds.some(cid => cos.unlocked.includes(cid));
   const newlyUnlocked = [];
-  const claimedAt = Date.now();
+  const claimedAt = raidNowMs();
   const unlock = cid => {
     if (cos.unlocked.includes(cid)) return;
     cos.unlocked.push(cid);
@@ -2240,7 +2241,7 @@ export function onDailyRunFinished(runState) {
       turn,
       kills,
       won,
-      finished_at: Date.now(),
+      finished_at: raidNowMs(),
     });
   }
 
@@ -2301,7 +2302,7 @@ export function buildGameoverDailyCard(dailyResult) {
 // --- Garage Badge Dot -------------------------------------------------------
 export function hasAdventAttention() {
   const adv = readAdventState();
-  const now = new Date();
+  const now = raidNow();
   const month = getAdventMonthFor(getTodayUtcDateStr(now));
   const { days } = getAdventMonthState(month.id, adv);
   const transition = getAdventTransition(now);
@@ -2438,7 +2439,7 @@ function renderContractTab(body) {
   const adv = readAdventState();
   const month = getAdventMonth();
   const monthState = getAdventMonthState(month.id, adv);
-  const now = new Date(), today = getTodayUtcDateStr(now);
+  const now = raidNow(), today = getTodayUtcDateStr(now);
   // The Daily Contract continues on dates without a numbered Advent window,
   // even when the most recent calendar has already been archived.
   if (!getTodayAdventDayNum(now)) {
@@ -3041,7 +3042,7 @@ function renderProfileTab(body, ctx) {
   });
   badgeChips.appendChild(noneBadge);
   const annualIds = cos.unlocked.filter(id => annualAdventBadgeYear(id));
-  const now = new Date();
+  const now = raidNow();
   if (now.getUTCMonth() === 11 && now.getUTCFullYear() >= 2026) annualIds.push(`badge_advent_${now.getUTCFullYear()}`);
   const badges = [...Object.values(COSMETIC_BADGES), ...[...new Set(annualIds)].map(id => ({ id, glyph: getCosmeticBadgeGlyph(id) }))];
   for (const b of badges) {
@@ -3377,7 +3378,7 @@ export function openAdventModal(tab = 'contract', dayNum = undefined, monthId = 
   } else {
     const month = getAdventMonth();
     const { days } = getAdventMonthState(month.id);
-    const maxDay = getMaxUnlockableAdventDay(new Date(), month);
+    const maxDay = getMaxUnlockableAdventDay(raidNow(), month);
     // On transition week, the first unclaimed window is the only new one
     // playable; otherwise prefer a claimable window or today's contract.
     const transition = getAdventTransition();
@@ -3438,7 +3439,7 @@ function refreshAdventForDate() {
 
 function scheduleAdventDateRefresh() {
   if (ADVENT_DATE_TIMER) clearTimeout(ADVENT_DATE_TIMER);
-  const now = new Date();
+  const now = raidNow();
   const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
   ADVENT_DATE_TIMER = setTimeout(() => {
     ADVENT_DATE_TIMER = 0;

@@ -15,6 +15,7 @@ import { applyCachedAdventPacks, ensureAdventMonth, ensureAdventWardrobePacks, l
 import { COSMETIC_TRAILS, applyCosmeticsToDom, claimAdventDay, chooseAdventSouvenir, closeAdventModal, equipCosmetic, getActiveCosmeticsState, getAdventDayAccess, getAdventDayConfig, getAdventDays, getAdventMonth, getAdventMonthFor, getAdventMonthState, getAdventMonths, getAdventStarInfo, getDailyContract, getEquippedRibbonPalette, getEquippedTrailConfig, initAdventCosmetics, isAdventStarDay, openAdventModal, readAdventState, readCosmeticsState, readSurfaceFrames, refreshAdventUiForLanguage, registerAdventHooks, setAdventActiveMonth, setSurfaceFrame, syncAdventWinterMusicButton, mergeCloudCosmeticsAndAdvent, syncGarageSnow, unlockCosmeticId, updateAdventGarageBadge } from './advent_cosmetics.js';
 import { getAdventTransition, isAdventCosmeticAvailable } from './advent_seasons.js';
 import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_MILESTONES, TREE_ORNAMENTS, applyFestiveGearToDom, areFortunesAvailable, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getFestiveGearQuote, getGarlandZoneStatus, getMissingFestiveGear, getUnlockedSeasonalClassIds, hasMechCardGarland, hasPilotSantaHat, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, rollSeasonalBoardOrnamentDrop, setKeepTreeInGarage, setShowFestiveGear, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
+import { initDevTools } from './dev_tools.js';
 import { initValentineEvent, registerValentineHooks, isValentineEventWindow, rollValentineBoardDrop, collectValentineBoardLoot, completeValentineVoluntarily, refreshValentineUi, valentineTrailSouvenirArchive } from './valentine_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
@@ -878,6 +879,7 @@ export function init() {
     const target = event.shiftKey ? controls[controls.length - 1] : controls[0];
     if (controls.length && (event.shiftKey ? document.activeElement === controls[0] : document.activeElement === controls[controls.length - 1])) { event.preventDefault(); target.focus(); }
   });
+  initDevTools();
   const soundOn = el('sound-on'), menuSoundOn = el('menu-sound-on'), garageSoundOn = el('garage-sound-on');
   if (soundOn) {
     for (const mirror of [menuSoundOn, garageSoundOn].filter(Boolean)) {

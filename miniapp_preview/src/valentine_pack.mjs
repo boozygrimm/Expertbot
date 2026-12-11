@@ -2,6 +2,7 @@
 // contains this loader; the artwork, layout and music are not in Android OTA.
 // No gameplay is activated by downloading the pack.
 import { februaryDates, valentineCardIds, valentineGiftIds } from '../holiday_foundation/valentine.mjs';
+import { raidNowMs } from './dev_clock.js';
 
 // Pinned to the immutable v1 manifest. A changed pack requires a new version.
 export const VALENTINE_PACK_MANIFEST_SHA = '5ecc7c77dcb7247b5e8687663d96f855182e57f6847ba77d0ba13d35c5ada204';
@@ -283,6 +284,7 @@ function liveLoader() {
     fetchImpl: typeof fetch === 'function' ? fetch.bind(globalThis) : null,
     subtle: globalThis.crypto?.subtle,
     store: createContentStore(),
+    now: () => raidNowMs(),
     createUrl: typeof URL?.createObjectURL === 'function' ? URL.createObjectURL.bind(URL) : null,
     revokeUrl: typeof URL?.revokeObjectURL === 'function' ? URL.revokeObjectURL.bind(URL) : null,
   });

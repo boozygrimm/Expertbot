@@ -477,3 +477,42 @@ node --test miniapp_preview/integration.test.cjs
 - Продолжать работу от тестируемого живого пути сезонных дропов; условия, сейвы и ограничения после 20/20 описаны в разделе #115 выше.
 - Дальнейшие идеи по реликвиям, Ascension и интерактивным риск-наградным событиям описаны в [`RAID_PLAN.md`](RAID_PLAN.md).
 - Социальный режим «Подержи моё пиво» и Контракт дня уже реализованы; планировать поверх существующей системы, а не как совершенно новые функции.
+
+## Dev-инструменты debug-сборки (тестовый APK «RAID debug») — 2026-12-11
+
+Подготовлен режим служебных инструментов для тестовой сборки: в **релизе и в
+браузере секция «Инструменты разработчика» скрыта** и сдвиг даты игнорируется.
+Включается только нативом: `MainActivity.kt` выставляет JS-мост `RaidDebug`,
+`toolsEnabled()` возвращает `BuildConfig.DEBUG`. Веб-код (общий OTA-бандл)
+только проверяет мост — вынести врелиз нельзя даже локально отредактировав JS.
+
+Содержимое (первые два пункта v1, больше ничего):
+- **Сдвиг даты** — ползунок −180…+180 дней; кормим `raidNow()/raidNowMs()`
+  (новый `src/dev_clock.js`, ключ `raid:dev:clockOffsetMs` в raw localStorage,
+  вне профиля). Все календарные вызовы переведены на него: Advent/годовые
+  значки/сувениры, дерево и tree_retire, Valentine (окно, дроп, шкала,
+  музыка и lazy-pack через `valentine_pack.mjs` → `now`). Часовые метки
+  облачной синхронизации, чекпоинтов и боевого таймера остаются реальными.
+- **Общий уровень мехов** — ползунок 0–10 ставит всем мехам, кроме
+  Авантюриста, один уровень (0 = все кроме него закрыты); идёт через
+  `set_classLevels` + `saveClassLevels` + `syncClassAchievements`, карточки
+  перерисовываются через `renderClassPicker`.
+
+Файлы: `src/dev_clock.js`, `src/dev_tools.js` (новый), `raid_magitech.html`
+(скрытое `<fieldset id="picker-dev-tools">`), `raid_magitech.css`
+(`.dev-tools-fieldset` и др. — без `background:`/`border-color:`/`box-shadow:`,
+иначе падает тест ярких тайлов), `locale_en.js` (HTML- и UI-ключи),
+`build_raid_magitech.py` (`JS_SOURCES` — иначе build_id не изменится и OTA
+не довезёт бандл), `MainActivity.kt` (`RaidDebugBridge`).
+
+Проверки: `node --test test.mjs` 549/549 ✓, `node --test integration.test.cjs`
+385/385 ✓ (добавлен кейс «скрыто/видимо + сдвиг + засев уровней»),
+`python3 -m pytest tests/test_raid_api.py` 44 ✓, `check_build.py` ✓.
+
+**APK не пересобирался и не публиковался.** Чтобы получить тестовый APK:
+после merge в main запустить workflow «Сборка Android APK (RAID)» по
+`workflow_dispatch` (publish_release=false) и взять артефакт
+`raid-*-direct-debug.apk` (пакет `io.github.boozygrimm.raid.debug`, ставится
+рядом с боевым). Тестировать только гостем — засев/фейковые даты в облако не
+синкаются сами, но входить в debug-сборку под Telegram не стоит. После мержа
+ждёт проверки живого гаража на телефоне.

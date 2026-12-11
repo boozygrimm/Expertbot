@@ -1,4 +1,5 @@
 // miniapp_preview/src/tree_retire.js
+import { raidNowMs } from './dev_clock.js';
 // «Можно и убрать ёлочку» — добровольное выключение новогодней ёлки (с 2027-01-15 UTC).
 //
 // Игрок, у которого ёлка активна, с 15 января 2027 видит кнопку: ёлка, задания,
@@ -32,12 +33,12 @@ const TRAIL_SET = new Set(TREE_TRAIL_IDS);
 const MIN_VALID_TS = Date.UTC(2026, 0, 1);
 const MAX_VALID_TS = Date.UTC(2100, 0, 1);
 
-export function isTreeRetireOpen(nowMs = Date.now()) {
+export function isTreeRetireOpen(nowMs = raidNowMs()) {
   return Number.isFinite(nowMs) && nowMs >= TREE_RETIRE_AVAILABLE_AT;
 }
 
 // Архив «до следующего года» снимается автоматически 2027-12-01.
-export function isTreeArchiveExpired(nowMs = Date.now()) {
+export function isTreeArchiveExpired(nowMs = raidNowMs()) {
   return Number.isFinite(nowMs) && nowMs >= TREE_ARCHIVE_RETURN_AT;
 }
 
@@ -110,7 +111,7 @@ export function isTreeRetired(state) {
   return treeRetireOf(state) !== null;
 }
 
-export function isTreeTrailArchived(id, retire, nowMs = Date.now()) {
+export function isTreeTrailArchived(id, retire, nowMs = raidNowMs()) {
   if (typeof id !== 'string' || !TRAIL_SET.has(id)) return false;
   if (isTreeArchiveExpired(nowMs)) return false;
   const rec = retire === undefined ? null : sanitizeTreeRetire(retire);
