@@ -23,12 +23,20 @@
   `SESSION_NOTES`, `SEASONAL_EVENT_PLAYBOOK`, `ADVENT_*`) — на месте.
 - Полный дизайн-аудит зафиксировал отложенные пункты: H2 (callback-запросы
   вне AuthMiddleware — оставлено как есть по решению владельца), H3-бэкенд
-  (подпись OTA-манифеста), M1 (серверный anti-cheat), M4 (Markdown-фолбэк).
-- Коммит M3 (2026-12-11, после мержа #437): личный ID владельца убран из
-  репозитория — `config.py` требует `ADMIN_ID` из окружения и падает с понятной
-  ошибкой, если он не задан/некорректен; `.env.example` и `send_bulletin_preview.py`
-  используют плейсхолдер; `tests/conftest.py` задаёт `ADMIN_ID=12345` для набора.
-  В Render `ADMIN_ID` задан в Environment (значение не дублируем здесь) — поведение прода не меняется.
+  (подпись OTA-манифеста), M1 (серверный anti-cheat). M4 выполнен (#438).
+- PR #437 слит в main (8aa9230, 2026-12-11): фиксы фазы 0+1 (?api= только на
+  localhost/*.e2b.app, правый X-Forwarded-For, TTL initData 24ч, fail-closed APK,
+  bender_queue guard) + чистка + архив доков. Изменений в игровом UI нет.
+- PR #438 слит в main (ea22729, 2026-12-11): M3 (личный ID владельца убран из
+  репозитория, ADMIN_ID обязателен из env, fail-fast при старте; tests/conftest
+  задаёт ADMIN_ID=12345) + M3 follow-up 594513f (trial-скрипты без DEFAULT_OWNER)
+  + M4 (markdown_safe.escape_md; анахронизм, соц. ник, подпись /img экранированы;
+  LLM-текст фолбэком на plain; промокод и выбор персоны — parse_mode=Markdown)
+  + M5 (stage='none' + шкатулка нормализуется в 'active') + L (рестарт бота не
+  удаляет pending updates). Полный локальный прогон без ADMIN_ID: 1136 passed.
+  Веб-сборка RAID и APK не менялись.
+- Коммит M3 вошёл в PR #438 (см. выше). В Render `ADMIN_ID` задан в Environment
+  (значение не дублируем здесь) — поведение прода не меняется.
 
 ## 1. Состояние RAID
 

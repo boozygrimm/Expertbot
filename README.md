@@ -201,6 +201,10 @@ OPENROUTER_KEYS=
 PORT=7860
 ```
 
+**`ADMIN_ID` обязателен.** Это Telegram user id владельца бота (узнать можно у
+[@userinfobot](https://t.me/userinfobot)). Без него бот не стартует: конфигурация
+падает с понятной ошибкой при загрузке. В `.env.example` лежит плейсхолдер.
+
 Поддерживаются также альтернативные имена:
 
 - `GEMINI_API_KEYS` вместо `GEMINI_KEYS`
