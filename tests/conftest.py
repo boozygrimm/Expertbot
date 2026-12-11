@@ -1,8 +1,12 @@
 """Общая конфигурация pytest: автоматическая разметка медленных видео-тестов."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import pytest
+
+# Владелец для тестов: config.ADMIN_ID обязателен и personal id в репозитории нет.
+os.environ.setdefault('ADMIN_ID', '12345')
 
 from tests._suite_split import classify_test_file, ROOT
 
