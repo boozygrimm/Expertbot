@@ -612,3 +612,8 @@ python -m unittest discover -s tests -v
 - [Тесты](tests/README.md)
 - [Архив исторических документов](docs/archive/README.md)
 - [Исторический план и журнал проб видеокружков](docs/archive/VIDEO_NOTES_PLAN.md)
+
+## Лицензия
+
+Код проекта распространяется под [MIT License](LICENSE). Права на материалы
+(арт, музыка, тексты) зафиксированы в [docs/ASSETS.md](docs/ASSETS.md).
