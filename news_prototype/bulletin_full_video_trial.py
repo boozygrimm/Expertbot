@@ -20,7 +20,7 @@ from news_prototype import (bender_trial, bulletin_contract, bulletin_duo_conten
                             bulletin_full_dialogue_trial, bulletin_layered_video,
                             bulletin_preflight, bulletin_timing, podcast_audio_trial,
                             podcast_video_trial)
-from news_prototype.send_bulletin_preview import read_settings, DEFAULT_OWNER
+from news_prototype.send_bulletin_preview import read_settings
 from video_prototype.gemini_tts import NoRedirect
 
 BASE = bulletin_full_dialogue_trial.FOLDER
@@ -159,7 +159,7 @@ def send_video_once(video: Path, folder: Path, env: dict, *,
     settings = read_settings()
     token = (os.environ.get('BOT_TOKEN') or os.environ.get('TELEGRAM_TOKEN') or settings.get('BOT_TOKEN')
              or settings.get('TELEGRAM_TOKEN') or env.get('BOT_TOKEN') or env.get('TELEGRAM_TOKEN'))
-    chat = os.environ.get('ADMIN_ID') or settings.get('ADMIN_ID') or env.get('ADMIN_ID') or DEFAULT_OWNER
+    chat = os.environ.get('ADMIN_ID') or settings.get('ADMIN_ID') or env.get('ADMIN_ID') or ''
     if not token or not chat.isdigit() or int(chat) <= 0:
         return 'Видео сохранено, но настройки отправки не найдены.'
     if video.stat().st_size > MAX_VIDEO_BYTES:

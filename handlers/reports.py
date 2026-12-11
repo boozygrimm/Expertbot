@@ -10,6 +10,7 @@ from aiogram.exceptions import TelegramBadRequest
 from database import db
 from ai_logic import get_expert_report
 from config import get_msk_now
+from handlers.markdown_safe import escape_md
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -148,7 +149,10 @@ async def persona_callback(callback: types.CallbackQuery):
         return await callback.answer("Эксперт ушел в запой (не найден).")
     
     # Меняем сообщение, чтобы убрать кнопки
-    await callback.message.edit_text(f"✅ Выбран: **{persona['name']}** {persona['emoji']}\nГотовлю сводку за {count} сообщений...")
+    try:
+        await callback.message.edit_text(f"✅ Выбран: **{escape_md(persona['name'])}** {escape_md(persona.get('emoji', ''))}\nГотовлю сводку за {count} сообщений...", parse_mode="Markdown")
+    except Exception:
+        await callback.message.edit_text(f"✅ Выбран: {persona['name']} {persona.get('emoji', '')}\nГотовлю сводку за {count} сообщений...")
     await callback.answer()
     
     # Запускаем генерацию

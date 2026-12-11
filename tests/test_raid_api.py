@@ -547,6 +547,20 @@ class RaidUnitTests(unittest.TestCase):
 
 
 class RaidProfileConcurrencyTests(unittest.IsolatedAsyncioTestCase):
+    def test_valentine_none_stage_with_box_is_normalized_to_active(self):
+        box = 'val_water_shell_box'
+        clean = raid_api.sanitize_valentine({
+            'version': 1, 'years': {'2027': {'stage': 'none', 'collected': [box]}},
+        })
+        assert clean is not None
+        assert clean['years']['2027']['stage'] == 'active'
+        # Без шкатулки stage='none' остаётся валидным
+        clean_none = raid_api.sanitize_valentine({
+            'version': 1, 'years': {'2027': {'stage': 'none', 'collected': ['val_fire_rose']}},
+        })
+        assert clean_none is not None
+        assert clean_none['years']['2027']['stage'] == 'none'
+
     async def test_concurrent_first_syncs_union_valentine_progress(self):
         db = make_fake_db()
         barrier = asyncio.Event()

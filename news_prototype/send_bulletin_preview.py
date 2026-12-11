@@ -18,7 +18,6 @@ import urllib.request
 
 BLOB_URL = 'https://api.github.com/repos/boozygrimm/Expertbot/git/blobs/9f9beed0e7868889b118eccc7dbe2d526008a95d'
 SHA256 = 'e0d49cae4b5b049b7469d9fe73f97e70b0f73f6564ef9b1461254edf603f16aa'
-DEFAULT_OWNER = '980561369'  # Same fallback as config.py.
 
 
 def read_settings(path=Path('/data/video-prototype/.env')):
@@ -56,7 +55,7 @@ def main():
     settings = read_settings()
     token = (os.environ.get('BOT_TOKEN') or os.environ.get('TELEGRAM_TOKEN')
              or settings.get('BOT_TOKEN') or settings.get('TELEGRAM_TOKEN'))
-    chat = os.environ.get('ADMIN_ID') or settings.get('ADMIN_ID') or DEFAULT_OWNER
+    chat = os.environ.get('ADMIN_ID') or settings.get('ADMIN_ID') or ''
     if not token or not chat.isdigit() or int(chat) <= 0:
         raise SystemExit('Не найдены настройки бота или ID владельца. Ничего не отправлено.')
     try:

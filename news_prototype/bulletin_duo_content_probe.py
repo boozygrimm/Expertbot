@@ -17,7 +17,7 @@ import wave
 
 from video_prototype import gemini_tts
 from video_prototype.news_jobs import MAX_BULLETIN_BYTES, validate_bulletin
-from news_prototype.send_bulletin_preview import read_settings, DEFAULT_OWNER
+from news_prototype.send_bulletin_preview import read_settings
 
 MODEL = 'gemini-3.8-flash-tts'
 API = f'https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent'
@@ -118,7 +118,7 @@ def send_once(path: Path, folder: Path, env: dict[str, str]) -> str:
     settings = read_settings()
     token = (os.environ.get('BOT_TOKEN') or os.environ.get('TELEGRAM_TOKEN') or settings.get('BOT_TOKEN')
              or settings.get('TELEGRAM_TOKEN') or env.get('BOT_TOKEN') or env.get('TELEGRAM_TOKEN'))
-    chat = os.environ.get('ADMIN_ID') or settings.get('ADMIN_ID') or env.get('ADMIN_ID') or DEFAULT_OWNER
+    chat = os.environ.get('ADMIN_ID') or settings.get('ADMIN_ID') or env.get('ADMIN_ID') or ''
     if not token or not chat.isdigit() or int(chat) <= 0:
         return 'Аудио сохранено, но настройки отправки не найдены.'
     # Prefer a Telegram-playable MP3. If unavailable, send the WAV as a file.
