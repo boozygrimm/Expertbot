@@ -516,3 +516,16 @@ node --test miniapp_preview/integration.test.cjs
 рядом с боевым). Тестировать только гостем — засев/фейковые даты в облако не
 синкаются сами, но входить в debug-сборку под Telegram не стоит. После мержа
 ждёт проверки живого гаража на телефоне.
+
+**Мерж 2026-12-11:** PR #442 влит в main (коммит aa55649), все проверки
+зелёные — включая «Собрать Direct и RuStore APK» (2m47s) и интеграцию RAID.
+Тестовый debug APK нельзя собрать обычным `workflow_dispatch` с main: там
+ключ подписи присутствует, поэтому собираются **release** APK (у них
+`BuildConfig.DEBUG=false` → dev-инструменты скрыты). Правильный источник
+debug-сборки — артефакт прогонного workflow PR:
+`https://github.com/boozygrimm/Expertbot/actions/runs/48748172343` →
+`raid-android-apk-1.0.0-pr` (содержит `raid-1.0.0-pr-store-debug.apk` —
+без self-update и с `.debug` пакетом, ставится рядом с боевой; и
+`direct-debug.apk`). Артефакт живёт до 2027-03-11. Если понадобится свежий
+debug APK из main — нужен вход типа `build_debug` в android-apk.yml
+(отдельным PR), либо запуск workflow на пул-реквесте.
