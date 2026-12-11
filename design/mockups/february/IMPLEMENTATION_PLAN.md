@@ -9,7 +9,7 @@
 - Three rewards are new combat trails.
 - The existing event plan defines all dates in UTC: pack fetch window begins **1 Feb 2027 00:00 UTC**, event gameplay begins **7 Feb 00:00 UTC**, standing showcase continues from **14 Feb**, optional personal completion from **21 Feb**, and global close **2 Mar 2027 00:00 UTC**. User directed us to use that Git plan.
 - Existing plan says not to restore the removed lighting/zones/tasks or decoration layer. It also says no invented repair details/title and that the story beats/title need owner approval.
-- Event implementation remains gated off in production (`VALENTINE_RELEASE_ENABLED = false`); do not publish, deploy, or enable without explicit approval.
+- Event implementation is in the game: the garage showcase follows this mockup, the pack `v1` sits under `miniapp_preview/content/holidays/valentine/v1/`, and `VALENTINE_RELEASE_ENABLED` is on in the sources while the UTC window (1 Feb – 2 Mar 2027) keeps it inert. Publishing the pack, deploying and releasing remain the owner's decision.
 
 ## Work status
 

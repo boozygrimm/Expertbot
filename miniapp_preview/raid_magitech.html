@@ -90,11 +90,14 @@
           </fieldset>
           <fieldset class="dev-tools-fieldset" id="picker-dev-tools" hidden>
             <legend id="picker-dev-tools-legend">Инструменты разработчика</legend>
-            <p class="dev-tools-note" id="picker-dev-tools-note">Только для тестовой (debug) сборки · в релизе скрыт. Сюда попадают только календарь и уровни мехов.</p>
+            <p class="dev-tools-note" id="picker-dev-tools-note">Только для тестовой (debug) сборки · в релизе скрыт. Сюда попадают календарь, уровни мехов и февральский прогресс.</p>
             <label class="dev-tool-row" for="dev-clock-slider"><span class="dev-tool-label"><span id="dev-clock-label">Сдвиг даты</span><small id="dev-clock-value">В игре: —</small></span><input type="range" id="dev-clock-slider" min="-180" max="180" step="1" value="0" aria-label="Сдвиг игровой даты в днях"></label>
             <div class="dev-tool-actions"><button type="button" class="btn secondary small" id="dev-clock-reset">Сбросить дату</button></div>
             <label class="dev-tool-row" for="dev-level-slider"><span class="dev-tool-label"><span id="dev-level-label">Общий уровень мехов</span><small id="dev-level-value">Все, кроме Авантюриста · ур. —</small></span><input type="range" id="dev-level-slider" min="0" max="10" step="1" value="1" aria-label="Общий уровень мехов, кроме Авантюриста: ноль закрывает всех"></label>
             <p class="dev-tools-note" id="dev-level-help">0 закрывает всех мехов, кроме Авантюриста.</p>
+            <label class="dev-tool-row" for="dev-gifts-slider"><span class="dev-tool-label"><span id="dev-gifts-label">Февральские подарки</span><small id="dev-gifts-value">Собрано: —/20</small></span><input type="range" id="dev-gifts-slider" min="0" max="20" step="1" value="0" aria-label="Собрано февральских подарков: от 0 до 20"></label>
+            <label class="dev-tool-row" for="dev-cards-slider"><span class="dev-tool-label"><span id="dev-cards-label">Валентинки</span><small id="dev-cards-value">Писем: —/29</small></span><input type="range" id="dev-cards-slider" min="0" max="29" step="1" value="0" aria-label="Собрано валентинок-писем: от 0 до 29, только после всех подарков"></label>
+            <p class="dev-tools-note" id="dev-valentine-help">Ползунки перезаписывают февральский прогресс профиля: 0 подарков прячет витрину, письма открываются после всех 20 подарков.</p>
           </fieldset>
           <fieldset class="haptics-preference"><legend>Вибрация боя</legend><div class="haptics-row"><span class="haptics-title" aria-hidden="true">Вибрация</span><div class="haptics-segments" role="radiogroup" aria-label="Режим вибрации">
             <label title="Отключить тактильные отклики"><input type="radio" name="haptics-garage" value="off" data-raid-haptics aria-label="Выключена"><span>Выкл.</span></label>
@@ -187,8 +190,9 @@
     <p class="save-note" id="picker-history-status" role="status" aria-live="polite" hidden></p>
     <div class="garage-beer-notice" id="garage-beer-notice" role="status" aria-live="polite" hidden></div>
     <div class="garage-seasonal-banner" id="garage-seasonal-banner" role="region" aria-label="Сезонное событие" hidden></div>
-    <button type="button" class="valentine-garage-button" id="valentine-garage-button" hidden aria-controls="valentine-modal" aria-label="Открыть событие «Любовь, почта и монстры»"><span class="valentine-garage-icon" aria-hidden="true">📮</span><span class="valentine-garage-label" id="valentine-garage-label">Любовь, почта и монстры</span><span class="valentine-garage-meta" id="valentine-garage-progress"></span><span class="valentine-garage-caret" aria-hidden="true">›</span></button>
-    <div class="valentine-garage-button valentine-garage-static" id="valentine-garage-pending" hidden><span class="valentine-garage-icon" aria-hidden="true">📨</span><span class="valentine-garage-label" id="valentine-garage-pending-label">Дед и пилоты готовят сюрприз в ангаре…</span></div>
+    <button type="button" class="valentine-garage-button" id="valentine-garage-button" hidden aria-controls="valentine-modal" aria-label="Открыть событие «Любовь, почта и монстры»"><span class="valentine-garage-icon" aria-hidden="true">📮</span><span class="valentine-garage-text"><span class="valentine-garage-label" id="valentine-garage-label">Любовь, почта и монстры</span><span class="valentine-garage-meta" id="valentine-garage-progress"></span></span><span class="valentine-garage-caret" aria-hidden="true">›</span></button>
+    <div class="valentine-garage-button valentine-garage-static" id="valentine-garage-pending" hidden><span class="valentine-garage-icon" aria-hidden="true">📨</span><span class="valentine-garage-text"><span class="valentine-garage-label" id="valentine-garage-pending-label">Дед и пилоты готовят сюрприз в ангаре…</span></span></div>
+    <div class="garage-valentine-scene" id="garage-valentine-scene" aria-hidden="true" hidden></div>
     <div class="picker-grid" id="picker-grid"></div>
     <p class="picker-foot">Мех «Авантюрист» доступен сразу, остальные открываются за трофеи. Игра в открытой бете — весь твой прогресс, достижения и рекорды сохраняются в облаке.</p>
     </div>

@@ -26,4 +26,4 @@
 
 - Keep the removed lighting/eight-zones/tasks system and decoration layer out.
 - Do not change New Year tree behavior, fortune drops, unrelated saved progress or the combat screen.
-- Do not publish the pack or enable the production flag before explicit user approval.
+- Publishing the pack, deploying and releasing stay an explicit owner decision. The source flag is already on (2026-12-11) and the UTC calendar keeps the event inert outside 1 Feb – 2 Mar 2027.

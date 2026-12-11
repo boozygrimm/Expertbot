@@ -4,32 +4,18 @@
   "pack": "v1",
   "assets": [
     {
-      "id": "background",
-      "path": "background.webp",
+      "id": "hangar",
+      "path": "hangar.webp",
       "mime": "image/webp",
-      "size": 103724,
-      "sha256": "0894012b4cb4ab71beed94453ffb87b078e57f75c3d1a47369fed80c344290b5"
+      "size": 86932,
+      "sha256": "a400af195ec4873b2d8ab6796f690235454e0fb34c1d4e5d0daf8d9f049bdf63"
     },
     {
-      "id": "cabinet",
-      "path": "cabinet.webp",
+      "id": "stand",
+      "path": "stand.webp",
       "mime": "image/webp",
-      "size": 142540,
-      "sha256": "ec5f316df758561c2a5607de876d1324967b58a8d1da98395fe425604ae4da9d"
-    },
-    {
-      "id": "velvet",
-      "path": "velvet.webp",
-      "mime": "image/webp",
-      "size": 45880,
-      "sha256": "ca10302350de50d65be41c86e4e490cd5864b67fab1060f8c33c418687b45a2a"
-    },
-    {
-      "id": "cushion",
-      "path": "cushion.webp",
-      "mime": "image/webp",
-      "size": 12932,
-      "sha256": "6a2a6676a5dbb80679abdb77966c49665b999ce8dbdfa0a6417e8e64746686f5"
+      "size": 631680,
+      "sha256": "acc27ed72ac3e696adc51d06f627bce0e0872f25e697b1f945fab63b8388f2f8"
     },
     {
       "id": "val_fire_rose",
@@ -198,20 +184,6 @@
       "mime": "image/webp",
       "size": 7846,
       "sha256": "eec8d22427bacc7b754a476b5c3274bf1c0df6920207296af2ccdfba01a26578"
-    },
-    {
-      "id": "scene",
-      "path": "scene.svg",
-      "mime": "image/svg+xml",
-      "size": 27187,
-      "sha256": "2e311d4bcd658c33e90b0f04a4561ad66b55c578461f282be9ee58a0bc2c7f59"
-    },
-    {
-      "id": "scene_css",
-      "path": "scene.css",
-      "mime": "text/css",
-      "size": 2159,
-      "sha256": "2e4cc9a6ce769adbc40c8e78885d069f392e0c091291dda62bdbe972f548868a"
     },
     {
       "id": "truck_stage_0",

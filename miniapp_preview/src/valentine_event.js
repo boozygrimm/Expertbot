@@ -14,7 +14,7 @@ import { VALENTINE_FIRST_GIFT, activateValentineDisplay, completeValentineEvent,
 import { VALENTINE_CYCLE_YEAR, ensureValentinePack, getValentineAssetUrl,
   getValentineCardCatalog, getValentinePackCatalog, getValentinePackStatus,
   initValentinePackLoader, isValentineDevelopmentPreview } from './valentine_pack.mjs';
-import { raidNowMs } from './dev_clock.js';
+import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
 
 export const VALENTINE_RELEASE_ENABLED = true;
 const PROGRESS_KEY = 'raid:valentine:v1';
@@ -27,6 +27,38 @@ const TRUCK_STOPS = [
   { gifts: 16, stage: 5, ru: 'Я отвлёкся на минуту — и сердечки уже повсюду. Ремонт, говорили вы. Очень убедительно.', en: 'I looked away for one minute and hearts are everywhere. You said this was a repair. Very convincing.' },
   { gifts: 19, stage: 6, ru: 'Ну вот: починили, украсили — теперь грузовик готов к почтовому рейсу. И нет, бантик ему больше не нужен.', en: 'There. Repaired and decorated — the truck is ready for its mail run. And no, it does not need another bow.' },
 ];
+// The garage showcase is the approved February mockup
+// (design/mockups/february/scene.html): the clean hangar, the black-velvet stand
+// and the big mail truck behind it. Gift positions are the stand percentages
+// from stage_v6.json, in the same order the mockup lays its 20 gifts out.
+const SCENE_STAND_GIFTS = [
+  ['val_fire_rose', 14.04, 28.3, 6.16, 13.77],
+  ['val_fire_lantern', 20.52, 23.95, 6.16, 14.33],
+  ['val_fire_clockwork', 27.0, 23.04, 6.16, 11.26],
+  ['val_fire_chocolates', 33.49, 22.02, 6.16, 10.43],
+  ['val_fire_mittens', 39.97, 21.88, 6.16, 9.18],
+  ['val_air_balloon', 46.45, 21.45, 6.16, 15.58],
+  ['val_air_bird', 52.93, 21.1, 6.16, 10.99],
+  ['val_air_radios', 59.41, 20.64, 6.16, 12.65],
+  ['val_air_compass', 65.9, 21.68, 6.16, 12.38],
+  ['val_air_kite', 72.38, 24.91, 6.16, 14.61],
+  ['val_earth_teddy', 78.86, 25.43, 6.16, 12.94],
+  ['val_earth_bouquet', 85.34, 28.37, 6.16, 13.63],
+  ['val_earth_ring', 23.07, 51.38, 6.78, 13.63],
+  ['val_earth_cookies', 30.88, 54.11, 6.78, 12.24],
+  ['val_earth_cushion', 38.7, 56.44, 6.78, 11.26],
+  ['val_water_pearl', 46.51, 55.8, 6.78, 15.43],
+  ['val_water_shell_box', 54.32, 55.92, 6.78, 15.43],
+  ['val_water_globe', 62.13, 54.6, 6.78, 15.58],
+  ['val_water_mugs', 69.94, 55.19, 6.78, 10.85],
+  ['val_water_mirror', 77.75, 50.41, 6.78, 16.41],
+];
+// Upper row follows the mockup's convex arc on the velvet shelf.
+function sceneShelfBaseline(x) {
+  const left = SCENE_STAND_GIFTS[0][1], right = SCENE_STAND_GIFTS[11][1];
+  const side = (x - (left + right) / 2) / ((right - left) / 2);
+  return 26 + 6 * side * side;
+}
 export const VALENTINE_TRAIL_REWARDS = Object.freeze([
   { id: 'trail_valentine_address', titleRu: 'Сердце по адресу', titleEn: 'Heart, Correct Address', descRu: 'Коралловый шлейф с жемчужным световым ядром.', descEn: 'A coral trail with a pearl-white core.', metric: 'gifts', threshold: 10 },
   { id: 'trail_valentine_delivery', titleRu: 'Доставлено с чувством', titleEn: 'Delivered with Feeling', descRu: 'Двойной розово-лиловый след с искрами на поворотах.', descEn: 'A double rose-and-lilac trail with sparks at each turn.', metric: 'gifts', threshold: 20 },
@@ -39,6 +71,13 @@ export function getValentineTruckMilestone(giftCount) {
   const count = Math.max(0, Math.floor(Number(giftCount) || 0));
   const stop = [...TRUCK_STOPS].reverse().find(item => count >= item.gifts);
   return stop ? { gifts: stop.gifts, stage: stop.stage, ru: stop.ru, en: stop.en } : null;
+}
+
+export function valentineTruckStage(giftCount) {
+  const count = Math.max(0, Math.floor(Number(giftCount) || 0));
+  let stage = 0;
+  for (const stop of TRUCK_STOPS) if (count >= stop.gifts) stage = stop.stage;
+  return stage;
 }
 
 export function getValentineTrailRewardProgress() {
@@ -379,7 +418,98 @@ function valentineGarageVisibility(nowMs) {
   return { calendar, afterEvent, quietWindow, state, boxStage, visible, pending };
 }
 
+
+// --- Garage showcase: the approved mockup scene -----------------------------
+// A bottom-anchored 848x1264 stage (the mockup's own art ratio) inside a shorter
+// window, so the truck and the stand stay exactly where the mockup put them
+// while the frame fits the garage column. Purely presentational and pointer-
+// transparent; the bar keeps every action.
+let sceneRefs = null;
+
+function buildValentineScene(host) {
+  const stage = document.createElement('div'); stage.className = 'vs-stage';
+  const bg = document.createElement('img'); bg.className = 'vs-bg';
+  bg.src = getValentineAssetUrl('hangar'); bg.alt = ''; bg.decoding = 'async';
+  const glow = document.createElement('div'); glow.className = 'vs-glow';
+  const truck = document.createElement('div'); truck.className = 'vs-truck';
+  const truckImg = document.createElement('img');
+  truckImg.src = getValentineAssetUrl('truck_stage_0'); truckImg.alt = ''; truckImg.decoding = 'async';
+  truck.appendChild(truckImg);
+  const stand = document.createElement('div'); stand.className = 'vs-stand';
+  const standImg = document.createElement('img');
+  standImg.src = getValentineAssetUrl('stand'); standImg.alt = ''; standImg.decoding = 'async';
+  const gifts = document.createElement('div'); gifts.className = 'vs-gifts';
+  const giftEls = new Map();
+  SCENE_STAND_GIFTS.forEach(([id, x, y, w, h], index) => {
+    const baseline = index < 12 ? sceneShelfBaseline(x) : y + h / 2 + 1.6;
+    const contact = document.createElement('span'); contact.className = 'vs-gift-contact';
+    contact.style.left = `${x}%`; contact.style.top = `${baseline}%`;
+    contact.style.width = `${w * 1.35}%`; contact.style.height = '1.4%';
+    const art = document.createElement('img'); art.className = 'vs-gift';
+    art.src = getValentineAssetUrl(id); art.alt = ''; art.decoding = 'async';
+    art.style.left = `${x}%`; art.style.top = `${baseline}%`;
+    art.style.width = `${w}%`; art.style.height = `${h}%`;
+    art.style.setProperty('--gift-delay', `${(index % 7) * 0.23}s`);
+    art.hidden = true; contact.hidden = true;
+    gifts.append(contact, art);
+    giftEls.set(id, { art, contact });
+  });
+  stand.append(standImg, gifts);
+  const vignette = document.createElement('div'); vignette.className = 'vs-vignette';
+  stage.append(bg, glow, truck, stand, vignette);
+  if (typeof host.replaceChildren === 'function') host.replaceChildren();
+  else host.textContent = '';
+  host.appendChild(stage);
+  return { stage, truckImg, truckStage: -1, giftEls };
+}
+
+function updateValentineScene(refs, owned) {
+  for (const [id, el] of refs.giftEls) {
+    const shown = owned.has(id);
+    el.art.hidden = !shown; el.contact.hidden = !shown;
+  }
+  const stage = valentineTruckStage(owned.size);
+  if (refs.truckStage !== stage) {
+    refs.truckImg.src = getValentineAssetUrl(`truck_stage_${stage}`);
+    refs.truckStage = stage;
+  }
+}
+
+// Visible only for the active showcase: after the box is found, inside the UTC
+// window, with the verified pack in hand. The archive and the pre-box garage
+// stay silent, exactly like the ёлка.
+export function applyValentineGarageScene() {
+  if (typeof document === 'undefined') return false;
+  const host = document.getElementById('garage-valentine-scene');
+  const root = typeof document.documentElement !== 'undefined' ? document.documentElement : null;
+  if (!host) { root?.setAttribute('data-valentine-scene', '0'); return false; }
+  const nowMs = raidNowMs();
+  const calendar = februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs);
+  const state = story();
+  const show = enabled() && state.ok && state.stage === 'active'
+    && calendar.period !== 'after_event' && getValentinePackStatus().state === 'ready';
+  if (!show) {
+    host.hidden = true;
+    if (sceneRefs && sceneRefs.host === host) sceneRefs = null;
+    if (typeof host.replaceChildren === 'function') host.replaceChildren();
+    else host.textContent = '';
+    root?.setAttribute('data-valentine-scene', '0');
+    return false;
+  }
+  if (!sceneRefs || sceneRefs.host !== host) {
+    sceneRefs = { host, ...buildValentineScene(host) };
+  }
+  const { result } = collection();
+  updateValentineScene(sceneRefs, new Set(result.ok ? result.ids : []));
+  host.hidden = false;
+  root?.setAttribute('data-valentine-scene', '1');
+  return true;
+}
+
 export function refreshValentineUi() {
+  // The garage showcase is independent of the dialog body; a render failure
+  // there must never take the rest of the event UI down.
+  try { applyValentineGarageScene(); } catch (ignored) { /* presentational only */ }
   // `garage-valentine-banner` is the body of the #valentine-modal dialog; the
   // garage bar (#valentine-garage-button) and the static pending line are the
   // only always-visible surfaces. Ёлка rule: nothing shows before the player
@@ -577,6 +707,49 @@ export function initValentineEvent() {
 
 // Post-event projection deliberately exposes trail souvenirs only; gifts,
 // letters, scene assets and event progress are never copied into an archive.
+// --- Debug seeding (debug builds only) -------------------------------------
+// The developer panel sets an exact February collection and letter count.
+// Gifts go in catalog order with the music box first, so the written profile
+// stays a valid one; letters exist only on top of the full collection, as the
+// drop contract requires. Completion is cleared because the sliders describe a
+// fresh state, not a finished event.
+export function applyDevValentineProgress({ gifts = 0, cards = 0 } = {}) {
+  if (!isDevToolsEnabled()) return { ok: false, reason: 'dev_disabled' };
+  const giftIds = valentineGiftIds(getValentinePackCatalog());
+  const cardIds = valentineCardIds(getValentineCardCatalog());
+  if (!giftIds || !cardIds) return { ok: false, reason: 'pack_unavailable' };
+  const ordered = [VALENTINE_FIRST_GIFT, ...[...giftIds].filter(id => id !== VALENTINE_FIRST_GIFT)];
+  const wantGifts = Math.max(0, Math.min(ordered.length, Math.trunc(Number(gifts) || 0)));
+  const wantCards = wantGifts === ordered.length
+    ? Math.max(0, Math.min(cardIds.size, Math.trunc(Number(cards) || 0)))
+    : 0;
+  const progress = readValentineProgress(profileStorage);
+  if (!progress.ok) return progress;
+  if (typeof profileStorage.setItem !== 'function') return { ok: false, reason: 'storage_unavailable' };
+  const bucket = { ...(progress.data.years[String(VALENTINE_CYCLE_YEAR)] || {}) };
+  const letters = [...cardIds].slice(0, wantCards);
+  bucket.collected = ordered.slice(0, wantGifts);
+  bucket.stage = wantGifts > 0 ? 'active' : 'none';
+  bucket.cards = letters;
+  // Seeded letters arrive already read: opening the garage must not queue 29
+  // unread radio messages on top of whatever the tester wants to look at.
+  bucket.shownCards = letters;
+  delete bucket.completedAt;
+  delete bucket.selectedTrailId;
+  progress.data.years[String(VALENTINE_CYCLE_YEAR)] = bucket;
+  try { profileStorage.setItem(PROGRESS_KEY, JSON.stringify(progress.data)); }
+  catch (ignored) { return { ok: false, reason: 'storage_unavailable' }; }
+  refreshValentineUi();
+  return { ok: true, gifts: wantGifts, cards: wantCards };
+}
+
+export function readDevValentineProgress() {
+  const pack = getValentinePackStatus();
+  const { result } = collection();
+  const cards = readValentineCardIds(profileStorage, { year: VALENTINE_CYCLE_YEAR, cardCatalog: cardCatalog() });
+  return { pack: pack.state, gifts: result.ok ? result.ids.length : 0, cards: cards.ok ? cards.ids.length : 0 };
+}
+
 export function valentineTrailSouvenirArchive({ nowMs = raidNowMs(), trailIds = [] } = {}) {
   return readValentineTrailArchive(VALENTINE_CYCLE_YEAR, nowMs, trailIds);
 }
