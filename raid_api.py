@@ -1679,7 +1679,13 @@ def sanitize_valentine(raw: Any) -> dict[str, Any] | None:
             end = int(datetime(int(year), 3, 2, tzinfo=timezone.utc).timestamp() * 1000)
             if type(completed_at) is not int or completed_at < start or completed_at >= end:
                 return None
-        stage = bucket.get('stage', 'active' if VALENTINE_BOX in clean['collected'] else 'none')
+        stage = bucket.get('stage')
+        if stage is None:
+            stage = 'active' if VALENTINE_BOX in clean['collected'] else 'none'
+        elif stage == 'none' and VALENTINE_BOX in clean['collected']:
+            # Шкатулка собрана воедино при stage='none' — невозможный стейт
+            # (подделанный клиент): нормализуем в 'active'.
+            stage = 'active'
         if stage not in VALENTINE_STAGES or (stage in ('active', 'surprise_pending') and VALENTINE_BOX not in clean['collected']):
             return None
         if 'combatStats' in bucket and not _valid_valentine_combat_stats(bucket['combatStats']):

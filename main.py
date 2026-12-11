@@ -59,7 +59,9 @@ async def main():
         lambda queue, item: process_queued_video(queue, bot, item), idle_process=run_news_idle))
     cleanup_task = asyncio.create_task(run_choice_cleanup(bot))
     try:
-        await bot.delete_webhook(drop_pending_updates=True)
+        # Не выбрасываем сообщения, пришедшие за время простоя: боту они будут
+        # обработаны обычным порядком, а не молча удалены.
+        await bot.delete_webhook(drop_pending_updates=False)
         await dp.start_polling(bot)
     finally:
         # Порядок важен: сначала перестаём принимать новую работу, затем

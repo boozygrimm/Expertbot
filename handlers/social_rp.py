@@ -11,6 +11,7 @@ from database import db
 from ai_logic import try_groq
 from handlers.admin_cron import is_chat_admin
 from handlers.admin_panel import get_chat_feature_flags, set_feature_state
+from handlers.markdown_safe import escape_md
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -329,7 +330,7 @@ async def set_nickname(message: types.Message):
         {"$set": {"nickname": new_nick, "user_name": message.from_user.first_name}},
         upsert=True
     )
-    await message.reply(f"🏷 Ваш новый ник: **{new_nick}**", parse_mode="Markdown")
+    await message.reply(f"🏷 Ваш новый ник: **{escape_md(new_nick)}**", parse_mode="Markdown")
 
 # - СПРАВКА ПО МОДУЛЮ -
 @router.message(Command("соцсправка"))

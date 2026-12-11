@@ -9,6 +9,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 from database import db
 from ai_logic import generate_with_retry
 from config import get_msk_now
+from handlers.markdown_safe import escape_md
 from background import spawn
 
 router = Router()
@@ -201,7 +202,7 @@ async def start_anachronism(message: types.Message):
     fee_text = "Бесплатный вход" if fee == 0 else f"Сбор Архива: -{fee}"
     text = (
         f"🎩 **ПРОЕКТ «АНАХРОНИЗМ»**\n"
-        f"Игрок: {user_name}\n"
+        f"Игрок: {escape_md(user_name)}\n"
         f"Ставка: {bet} очков | {fee_text}\n\n"
         f"📜 **Контекст:**\n{question_doc.get('situation', '')}\n\n"
         f"Где здесь истина?\n"
@@ -211,7 +212,11 @@ async def start_anachronism(message: types.Message):
         text += f"**{i+1}.** {opt.get('text', '')}\n"
 
     await status_msg.delete()
-    game_msg = await message.answer(text, reply_markup=builder.as_markup(), parse_mode="Markdown")
+    try:
+        game_msg = await message.answer(text, reply_markup=builder.as_markup(), parse_mode="Markdown")
+    except Exception:
+        # Непарный Markdown в модели/имени игрока не должен ронять игру
+        game_msg = await message.answer(text, reply_markup=builder.as_markup())
     
     # Сохраняем стейт игры: ключ общий для всех записей этой партии.
     active_anachronism_games[game_msg.message_id] = {
@@ -272,6 +277,9 @@ async def process_anachronism_answer(callback: types.CallbackQuery):
         result_text += f"💸 Ваша ставка {bet} сгорела в Архиве."
         await callback.answer("Провал...", show_alert=False)
         
-    await callback.message.edit_text(result_text, parse_mode="Markdown")
+    try:
+        await callback.message.edit_text(result_text, parse_mode="Markdown")
+    except Exception:
+        await callback.message.edit_text(result_text)
     del active_anachronism_games[msg_id]
     
