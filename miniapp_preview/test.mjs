@@ -6469,7 +6469,7 @@ test('modular ES source tree: every module exists under miniapp_preview/src and 
   const expected = [
     'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
-    'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'turn_resolution.js', 'valentine_event.js',
+    'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'tree_retire.js', 'turn_resolution.js', 'valentine_event.js',
   ];
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
@@ -6992,7 +6992,7 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.ok(enQuotes.length >= 80, 'at least 80 curated fortune cookie aphorisms');
   for (const q of enQuotes) assert.doesNotMatch(q, /[А-Яа-яЁё]/, 'EN fortune quote has no Cyrillic');
   assert.match(js, /export function areFortunesAvailable\(/, 'fortunes availability gated on event completion or off-season');
-  assert.match(js, /if \(eventDoneBefore && !droppedCookie && missingGear\.length === 0 && rng\(\) < \(isBoss \? 1\.0 : 0\.25\)\)/, 'board combat drop suppresses fortune cookies until all 20 ornaments and unlocked mechs festive gear are collected');
+  assert.match(js, /if \(eventDoneBefore && !droppedCookie && missingGear\.length === 0 && canDropCookie && rng\(\) < \(isBoss \? 1\.0 : 0\.25\)\)/, 'board combat drop suppresses fortune cookies until all 20 ornaments and unlocked mechs festive gear are collected, and paces them like gifts');
   const festiveBlock = js.slice(js.indexOf('export const FESTIVE_GEAR_QUOTES = {'), js.indexOf('let _hooks = {'));
   assert.equal((festiveBlock.match(/hatRu:/g) || []).length, 10, 'all 10 pilots have unique RU Santa hat quotes');
   assert.equal((festiveBlock.match(/garlandRu:/g) || []).length, 10, 'all 10 pilots have unique RU mech garland quotes');
@@ -7046,6 +7046,65 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.match(cssBlock, /@keyframes\s+tree-ornament-sway/, 'ornaments have gentle pendulum sway keyframes');
   assert.match(cssBlock, /\.tree-ornament-art\s*\{[^}]*transform-origin:\s*50%\s+8%;/, 'ornaments sway from their top hanging eyelet');
   assert.match(js, /id="seasonal-newyear-music-toggle"\s+role="switch"/, 'New Year melody uses native pill switch toggle');
+});
+
+test('tree retirement «Можно и убрать ёлочку» (#100): gate, archive & cookies as trophy tiles', async () => {
+  const retire = await import('./src/tree_retire.js');
+  // Gate: opens 2027-01-15T00:00:00Z
+  assert.equal(retire.isTreeRetireOpen(Date.UTC(2027, 0, 14, 23, 59)), false);
+  assert.equal(retire.isTreeRetireOpen(Date.UTC(2027, 0, 15, 0, 0)), true);
+  // Archive auto-expires with the next tree (December 2027)
+  assert.equal(retire.isTreeArchiveExpired(Date.UTC(2027, 10, 30)), false);
+  assert.equal(retire.isTreeArchiveExpired(Date.UTC(2027, 11, 1)), true);
+  // Sanitizer: valid record kept, souvenir excluded from archive, junk dropped
+  const clean = retire.sanitizeTreeRetire({
+    retiredAt: Date.UTC(2027, 0, 20), souvenirKind: 'trail', souvenirId: 'trail_firework',
+    archivedTrails: ['trail_stardust', 'trail_firework', 'trail_neon_blade', 'bogus'],
+  });
+  assert.equal(clean.souvenirKind, 'trail');
+  assert.equal(clean.souvenirId, 'trail_firework');
+  assert.deepEqual(clean.archivedTrails, ['trail_stardust', 'trail_neon_blade']);
+  assert.equal(retire.sanitizeTreeRetire({ retiredAt: 123 }), null);
+  assert.equal(retire.sanitizeTreeRetire({ retiredAt: Date.UTC(2027, 0, 20), souvenirKind: 'trail', souvenirId: 'nope' }).souvenirId, '');
+  // Badge souvenir keeps every trail archived
+  const badgePick = retire.sanitizeTreeRetire({
+    retiredAt: Date.UTC(2027, 0, 20), souvenirKind: 'badge', souvenirId: 'badge_pine',
+    archivedTrails: ['trail_stardust'],
+  });
+  assert.equal(badgePick.archivedTrails.join(), 'trail_stardust');
+  // Merge: earliest record wins, archives union, souvenir removed everywhere
+  const merged = retire.mergeTreeRetireRecords(
+    { retiredAt: Date.UTC(2027, 0, 20), souvenirKind: 'trail', souvenirId: 'trail_stardust', archivedTrails: ['trail_stardust', 'trail_firework'] },
+    { retiredAt: Date.UTC(2027, 1, 1), souvenirKind: 'badge', souvenirId: 'badge_pine', archivedTrails: ['trail_neon_blade'] },
+  );
+  assert.equal(merged.souvenirId, 'trail_stardust');
+  assert.deepEqual(merged.archivedTrails, ['trail_firework', 'trail_neon_blade']);
+  assert.equal(retire.mergeTreeRetireRecords(null, merged).souvenirId, 'trail_stardust');
+  // Archive respects the explicit expiry boundary
+  assert.equal(retire.isTreeTrailArchived('trail_firework', merged, Date.UTC(2027, 10, 30)), true);
+  assert.equal(retire.isTreeTrailArchived('trail_firework', merged, Date.UTC(2027, 11, 1)), false);
+  assert.equal(retire.isTreeTrailArchived('trail_valentine_address', merged, Date.UTC(2027, 10, 30)), false);
+  assert.equal(retire.isTreeTrailArchived('trail_stardust', merged, Date.UTC(2027, 10, 30)), false, 'the chosen souvenir is never archived');
+  // Source-level guarantees: button, guards, cookie tile flow, wardrobe lock, server mirror
+  const seasonal = readFileSync(new URL('./src/seasonal_event.js', import.meta.url), 'utf8');
+  assert.match(seasonal, /id="seasonal-retire-btn"/, 'retire button lives in the tree tab');
+  assert.match(seasonal, /export function collectFortuneCookie\(/, 'cookie collection is a trophy-style tap');
+  assert.match(seasonal, /toastFortuneTile/, 'cookie drops announce themselves');
+  assert.match(seasonal, /isTreeRetired\(st\)/, 'retirement is honoured by guards/UI');
+  const skills = readFileSync(new URL('./src/skills_flow.js', import.meta.url), 'utf8');
+  assert.match(skills, /drop\.kind === 'fortune'/, 'cookie drop becomes a board tile');
+  const board = readFileSync(new URL('./src/board_combat.js', import.meta.url), 'utf8');
+  assert.match(board, /class="cookie-art"/, 'cookie tile has its own art');
+  assert.match(board, /tileFortuneCookie/, 'cookie tile has an aria label');
+  assert.match(board, /cell\.fortune \? 'fortune'/, 'tile render key changes for cookies');
+  const garage = readFileSync(new URL('./src/modals_garage.js', import.meta.url), 'utf8');
+  assert.match(garage, /cell\.fortune \? collectFortuneCookie\(\)/, 'tap collects without an enemy turn');
+  const cosmetics = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  assert.match(cosmetics, /isTreeTrailArchived\(tr\.id, retire\)/, 'wardrobe locks archived tree trails');
+  assert.match(cosmetics, /wardrobeTreeArchiveNote/, 'archived trails explain the December 2027 return');
+  const api = readFileSync(new URL('../raid_api.py', import.meta.url), 'utf8');
+  assert.match(api, /def sanitize_tree_retire\(/, 'server sanitizes the retire record');
+  assert.match(api, /merge_tree_retire\(prev\.get\('treeRetire'\), inc\.get\('treeRetire'\)\)/, 'server merge is monotonic');
 });
 
 test('budget mobile GPU lite perf profile (Honor X7b / Adreno 610 & mobile WebView fixes)', () => {

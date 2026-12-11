@@ -155,6 +155,7 @@ export function newGameState() {
     specialsPromoted: 0,
     specialsKilled: 0,            // total rewarded special collections this run
     seasonalOrnamentsDroppedThisRun: 0, // seasonal ornament/gear cells spawned during this raid
+    seasonalCookiesDroppedThisRun: 0,   // seasonal fortune cookie cells spawned during this raid (same discipline, own budget)
     seasonalOrnamentKillsSinceDrop: 8,  // 7 full special kills between drops; ready on the first eligible kill
     unlocksThisRun: 0,          // claimed unlocks, not the trophy-generation limit
     trophiesThisRun: 0,         // сколько трофеев забрано за забег
@@ -383,6 +384,7 @@ export function readSavedState(data, legacyId, elemental, retuning = false) {
   if (!Object.hasOwn(data, 'pretzelStats')) data.pretzelStats = data.mode === 'pretzel' && data.pretzelScore > 0 ? null : emptyPretzelStats();
   // Released checkpoints predate seasonal drop pacing; treat them as an untouched raid.
   if (!Object.hasOwn(data, 'seasonalOrnamentsDroppedThisRun')) data.seasonalOrnamentsDroppedThisRun = 0;
+  if (!Object.hasOwn(data, 'seasonalCookiesDroppedThisRun')) data.seasonalCookiesDroppedThisRun = 0;
   if (!Object.hasOwn(data, 'seasonalOrnamentKillsSinceDrop')) data.seasonalOrnamentKillsSinceDrop = 8;
   saveObject(data, keys);
   for (const key of keys) {
@@ -395,6 +397,7 @@ export function readSavedState(data, legacyId, elemental, retuning = false) {
   saveNumber(state.difficulty, 0, 3, true); saveNumber(state.seed, 0, 0xffffffff, true);
   saveNumber(state.turn, 0, 1e12, true); saveNumber(state.trophyRemaining, 0, 30, true);
   saveNumber(state.seasonalOrnamentsDroppedThisRun, 0, 3, true);
+  saveNumber(state.seasonalCookiesDroppedThisRun, 0, 3, true);
   saveNumber(state.seasonalOrnamentKillsSinceDrop, 0, 8, true);
   saveCheck(!state.over && !state.won && state.scrollPolicy === 'classic-memory-v1');
   saveConfig(state.classConfig, state.classId, retuning); readHistoryId(state.historyId); readPretzelStats(state.pretzelStats);

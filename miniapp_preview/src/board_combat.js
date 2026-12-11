@@ -603,6 +603,7 @@ export function tileSymbol(cell, cellIdx = 0) {
   }
   if (cell.type === 'trophy') return `<img class="trophy-art" src="${TROPHY_IMAGE}" alt="" decoding="async">`;
   if (cell.type === 'ornament') {
+    if (cell.fortune) return '<span class="cookie-art" aria-hidden="true">🍪</span>';
     if (cell.valentineLoot) {
       const art = valentineBoardArtUrl(cell.valentineLoot);
       return art ? `<img class="ornament-art valentine-loot-art" src="${art}" alt="" decoding="async">`
@@ -2142,7 +2143,7 @@ export function renderCell(cell, idx, view) {
     orb.style.setProperty('--orb-mid', look.mid); orb.style.setProperty('--orb-dark', look.dark);
     view.lookKey = lookKey;
   }
-  const key = `${cell.type}:${!!cell.acid}:${!!cell.mana}:${!!cell.explosive}:${!!cell.magicSword}:${isSkull ? s.uid : ''}:${cell.ornamentId || ''}:${cell.festiveGear?.kind || ''}:${cell.festiveGear?.classId || ''}:${cell.valentineLoot?.kind || ''}:${cell.valentineLoot?.id || ''}:${cell.valentineLoot?.year || ''}:${cell.valentineLoot ? valentineBoardLabel(cell.valentineLoot) : ''}`;
+  const key = `${cell.type}:${!!cell.acid}:${!!cell.mana}:${!!cell.explosive}:${!!cell.magicSword}:${isSkull ? s.uid : ''}:${cell.ornamentId || ''}:${cell.festiveGear?.kind || ''}:${cell.festiveGear?.classId || ''}:${cell.fortune ? 'fortune' : ''}:${cell.valentineLoot?.kind || ''}:${cell.valentineLoot?.id || ''}:${cell.valentineLoot?.year || ''}:${cell.valentineLoot ? valentineBoardLabel(cell.valentineLoot) : ''}`;
   if (view.key !== key) {
     const weapon = ['sword', 'arrow'].includes(cell.type);
     // Parse each new orb and its resource art together, instead of reparsing an
@@ -2209,7 +2210,9 @@ export function renderCell(cell, idx, view) {
         case 'chain': label = tx('Цепь', 'tileChainWild'); break;
         case 'trophy': label = tx('Трофей: рост или открытие меха без хода врагов', 'tileTrophy'); break;
         case 'ornament':
-          label = cell.valentineLoot
+          label = cell.fortune
+            ? tx('Печенька судьбы: тапни, чтобы забрать без хода врагов', 'tileFortuneCookie')
+            : cell.valentineLoot
             ? valentineBoardLabel(cell.valentineLoot) + (isValentineLootCollectible(cell.valentineLoot)
               ? tx(': тапни, чтобы забрать без хода врагов', 'tileEventLootPickup') : '')
             : cell.festiveGear?.kind === 'hat'

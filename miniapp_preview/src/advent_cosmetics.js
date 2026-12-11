@@ -1,6 +1,7 @@
 import { CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, RAID_REGIONS, classLevelOf, isClassUnlocked, levelUpClass, unlockClass } from './config_data.js';
 import { isEn as isEnglish, langLocale, tData, tx } from './i18n.js';
 import { profileStorage } from './profile_visuals.js';
+import { readTreeRetire, isTreeTrailArchived, treeSouvenirId } from './tree_retire.js';
 import { S, el, syncClassAchievements } from './state_storage.js';
 import { runScore } from './board_combat.js';
 import { queueCapsuleReveal, setStoryEvent, maybeShowCapsuleReveal } from './story_lore.js';
@@ -466,6 +467,7 @@ export const ADVENT_RU = Object.freeze({
   dailyTopRulesPrevious: 'Этот Топ для других условий; текущий контракт может отличаться.',
   wardrobeIntro: 'Награды Адвента сохраняются навсегда: носи их в свой сезон, начиная с месяца награды. В переходную неделю можно оставить одну вещь сувениром навсегда.',
   wardrobeArchived: 'Архив · вернётся с {month}',
+  wardrobeTreeArchiveNote: 'Архив · вернётся с декабря 2027',
   wardrobeSouvenirTag: 'Сувенир',
   wardrobeSouvenirTitle: 'Сувенир сезона',
   wardrobeSouvenirOff: 'В переходную неделю можно выбрать одну заработанную вещь уходящего сезона — она останется доступной всегда.',
@@ -1406,7 +1408,10 @@ function cloneCosmeticsState(src) {
 // from the game while letting it come back automatically in its own month.
 export function getActiveCosmeticsState(state = readCosmeticsState(), now = new Date()) {
   const active = cloneCosmeticsState(state);
-  const available = id => !id || isAdventCosmeticAvailable(id, active.souvenirs, now);
+  const retire = treeRetireRecord();
+  const nowMs = now instanceof Date ? now.getTime() : Number(now) || Date.now();
+  const available = id => !id
+    || (isAdventCosmeticAvailable(id, active.souvenirs, now) && !isTreeTrailArchived(id, retire, nowMs));
   for (const slot of ['ribbon', 'badge', 'title', 'trail']) {
     if (!available(active.equipped[slot])) active.equipped[slot] = '';
   }
@@ -1735,7 +1740,8 @@ export function chooseAdventSouvenir(id, now = new Date()) {
 // --- Cosmetic Accessors for Combat Canvas, CSS, Leaderboards & Radio --------
 function activeCombatCosmetic(state, slot, catalog) {
   const id = state?.equipped[slot];
-  return id && isAdventCosmeticAvailable(id, state.souvenirs) ? catalog[id] || null : null;
+  return id && isAdventCosmeticAvailable(id, state.souvenirs) && !isTreeTrailArchived(id, treeRetireRecord())
+    ? catalog[id] || null : null;
 }
 export function getEquippedRibbonPalette() {
   const ribbon = activeCombatCosmetic(readCachedCosmeticsState(), 'ribbon', COSMETIC_RIBBONS);
@@ -1900,7 +1906,8 @@ export function equipCosmetic(slot, id) {
     return true;
   }
   if (!['ribbon', 'frame', 'badge', 'title', 'trail'].includes(slot)) return false;
-  if (id && (!cos.unlocked.includes(id) || !isAdventCosmeticAvailable(id, cos.souvenirs))) return false;
+  if (id && (!cos.unlocked.includes(id) || !isAdventCosmeticAvailable(id, cos.souvenirs)
+      || (COSMETIC_TRAILS[id] && isTreeTrailArchived(id, treeRetireRecord())))) return false;
   cos.equipped[slot] = id || '';
   // Picking a frame in the generic slot applies it to every surface that has no
   // explicit choice yet, which keeps the old one-click behaviour for pilots who
@@ -2781,6 +2788,18 @@ function wardrobeTabsBar(dict) {
   return bar;
 }
 
+// Кэш записи «убрать ёлочку» по сырой строке хранилища: гардероб и бой
+// дёргают её часто, а JSON парсить каждый раз не хочется.
+let _treeRetireCache = { raw: undefined, value: null };
+function treeRetireRecord() {
+  let raw = null;
+  try { raw = profileStorage.getItem('raid:seasonal'); } catch { return null; }
+  if (raw !== _treeRetireCache.raw) {
+    _treeRetireCache = { raw, value: readTreeRetire(profileStorage) };
+  }
+  return _treeRetireCache.value;
+}
+
 const RETIRED_ADVENT_TRAILS = new Set(Object.values(REWARD_FIXES).flatMap(days => Object.values(days).map(fix => fix.old)));
 
 function showWardrobeItem(id, cos) {
@@ -2939,10 +2958,14 @@ function renderStyleTab(body, ctx) {
     renderAdventModal();
   });
   trailChips.appendChild(noneTrail);
+  const retire = treeRetireRecord();
+  const treeSouvenir = treeSouvenirId(retire);
   for (const tr of Object.values(COSMETIC_TRAILS)) {
     if (!showWardrobeItem(tr.id, cos)) continue;
     const owned = unlockedSet.has(tr.id);
-    const archived = owned && !isAdventCosmeticAvailable(tr.id, cos.souvenirs);
+    const adventArchived = owned && !isAdventCosmeticAvailable(tr.id, cos.souvenirs);
+    const treeArchived = owned && isTreeTrailArchived(tr.id, retire);
+    const archived = adventArchived || treeArchived;
     const locked = !owned || archived;
     const btn = styleChip({
       id: tr.id,
@@ -2950,8 +2973,8 @@ function renderStyleTab(body, ctx) {
       glyph: tr.glyph || '✨',
       active: cos.equipped.trail === tr.id,
       stamp: owned ? getAdventStampLabel(cos.stamps[tr.id]) : '',
-      locked, archived, souvenir: isSouvenir(tr.id, cos), souvenirText: dict.wardrobeSouvenirTag,
-      unlockText: archived ? archivedLabel(tr.id, dict) : locked ? chipLabelUnlock(tr.id, dict, sources) : '',
+      locked, archived, souvenir: isSouvenir(tr.id, cos) || tr.id === treeSouvenir, souvenirText: dict.wardrobeSouvenirTag,
+      unlockText: archived ? (treeArchived && !adventArchived ? (dict.wardrobeTreeArchiveNote || 'Archive') : archivedLabel(tr.id, dict)) : locked ? chipLabelUnlock(tr.id, dict, sources) : '',
     });
     if (!locked) {
       btn.addEventListener('click', () => {
@@ -3032,7 +3055,7 @@ function renderProfileTab(body, ctx) {
       glyph: b.glyph,
       active: cos.equipped.badge === b.id,
       stamp: owned ? getAdventStampLabel(cos.stamps[b.id]) : '',
-      locked, archived, souvenir: isSouvenir(b.id, cos), souvenirText: dict.wardrobeSouvenirTag,
+      locked, archived, souvenir: isSouvenir(b.id, cos) || b.id === treeSouvenirId(treeRetireRecord()), souvenirText: dict.wardrobeSouvenirTag,
       unlockText: archived ? archivedLabel(b.id, dict) : locked && annualAdventBadgeYear(b.id)
         ? fmt(dict.adventAnnualHint, { year: annualAdventBadgeYear(b.id) }) : locked ? chipLabelUnlock(b.id, dict, sources) : '',
     });
