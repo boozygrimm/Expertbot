@@ -1989,6 +1989,7 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .class-picker:not(.region-mode-open) .picker-main > .picker-title { order:1; flex:none; min-height:46px; display:flex; align-items:center; margin:0; padding:0 204px 0 3px; text-align:left; color:#f1e7c7; font:400 clamp(27px,7vw,36px)/1.06 Georgia,serif; text-shadow:0 2px 16px #000d; }
 .class-picker:not(.region-mode-open) .picker-main > #garage-comms-bar { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > #garage-seasonal-banner { order:2; margin:0; }
+.class-picker:not(.region-mode-open) .picker-main > #valentine-garage-button { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > .telegram-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-profile-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status:not([data-save-alert="1"]) { display:none !important; }
@@ -9850,28 +9851,32 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
   position: relative;
   z-index: 2;
 }
-.garage-valentine-banner {
-  margin: 0 0 8px;
-  position: relative;
-  z-index: 2;
-  color: #ffeaf1;
-  border: 1px solid rgba(241, 151, 184, .46);
-  border-radius: 12px;
-  padding: 8px 11px;
+.valentine-garage-button {
+  display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
+  margin: 0 0 8px; padding: 9px 12px;
+  border: 1px solid rgba(241, 151, 184, .46); border-radius: 12px;
   background: linear-gradient(135deg, rgba(57, 30, 49, .94), rgba(27, 26, 43, .96));
-  font: 600 12px/1.4 system-ui, sans-serif;
+  color: #ffeaf1; font: 600 12px/1.4 system-ui, sans-serif; text-align: left; cursor: pointer;
 }
-.garage-valentine-banner[hidden] { display: none !important; }
-.garage-valentine-banner button {
-  margin-top: 5px;
-  padding: 5px 9px;
-  border: 1px solid rgba(255, 202, 219, .48);
-  border-radius: 8px;
-  color: #fff0f5;
-  background: rgba(150, 62, 108, .32);
-  font: inherit;
-}
-.garage-valentine-banner details { margin-top: 5px; }
+.valentine-garage-button[hidden] { display: none !important; }
+.valentine-garage-icon { font-size: 17px; line-height: 1; }
+.valentine-garage-label { font-size: 13px; letter-spacing: .05em; text-transform: uppercase; color: #ffd3de; }
+.valentine-garage-meta { margin-left: auto; min-width: 0; font-size: 11px; color: #ffb9cb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 58%; }
+.valentine-garage-caret { font-size: 16px; line-height: 1; color: #ff9eb8; }
+.valentine-modal { position: fixed; inset: 0; z-index: 96; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(5, 11, 16, .84); }
+.valentine-modal[hidden] { display: none !important; }
+.valentine-card { width: min(440px, 100%); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; border-radius: 18px; border: 1px solid rgba(241, 151, 184, .4); background: linear-gradient(180deg, #2a1626, #1b1a2b); color: #ffeaf1; overflow: hidden; }
+.valentine-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.valentine-header h3 { margin: 0; font-size: 16px; color: #ffc9d8; }
+.valentine-close-btn { border-color: rgba(255, 202, 219, .52); background: radial-gradient(circle at 35% 30%, rgba(94, 42, 66, .92), rgba(30, 14, 26, .94)); color: #ffd7e2; box-shadow: inset 0 1px 0 rgba(255, 226, 236, .25); transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease; }
+.valentine-close-btn:hover, .valentine-close-btn:focus-visible { border-color: #ffc2d3; background: radial-gradient(circle at 35% 30%, rgba(122, 54, 88, .96), rgba(44, 18, 38, .96)); }
+.valentine-close-btn:active { transform: scale(0.92); }
+.valentine-body { padding: 12px 14px; overflow-y: auto; font-size: 12px; line-height: 1.45; color: #ffeaf1; }
+.valentine-body p { margin: 6px 0; }
+.valentine-body strong { color: #ffd3de; }
+.valentine-body summary { cursor: pointer; }
+.valentine-body button { margin-top: 5px; padding: 5px 9px; border: 1px solid rgba(255, 202, 219, .48); border-radius: 8px; color: #fff0f5; background: rgba(150, 62, 108, .32); font: inherit; }
+.valentine-body details { margin-top: 5px; }
 .valentine-truck-progress {
   display: grid;
   grid-template-columns: minmax(92px, 34%) minmax(0, 1fr);

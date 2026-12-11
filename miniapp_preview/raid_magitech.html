@@ -187,7 +187,7 @@
     <p class="save-note" id="picker-history-status" role="status" aria-live="polite" hidden></p>
     <div class="garage-beer-notice" id="garage-beer-notice" role="status" aria-live="polite" hidden></div>
     <div class="garage-seasonal-banner" id="garage-seasonal-banner" role="region" aria-label="Сезонное событие" hidden></div>
-    <div class="garage-valentine-banner" id="garage-valentine-banner" role="region" aria-label="Любовь, почта и монстры" hidden></div>
+    <button type="button" class="valentine-garage-button" id="valentine-garage-button" hidden aria-controls="valentine-modal" aria-label="Открыть событие «Почта»"><span class="valentine-garage-icon" aria-hidden="true">📮</span><span class="valentine-garage-label" id="valentine-garage-label">Почта</span><span class="valentine-garage-meta" id="valentine-garage-progress"></span><span class="valentine-garage-caret" aria-hidden="true">›</span></button>
     <div class="picker-grid" id="picker-grid"></div>
     <p class="picker-foot">Мех «Авантюрист» доступен сразу, остальные открываются за трофеи. Игра в открытой бете — весь твой прогресс, достижения и рекорды сохраняются в облаке.</p>
     </div>
@@ -1107,6 +1107,15 @@
   </div>
 </div>
 <div class="seasonal-combat-toast" id="seasonal-combat-toast" role="status" aria-live="polite" hidden></div>
+<div class="valentine-modal" id="valentine-modal" role="dialog" aria-modal="true" aria-labelledby="valentine-modal-title" hidden>
+  <div class="valentine-card">
+    <header class="valentine-header">
+      <h3 id="valentine-modal-title">📮 Любовь, почта и монстры</h3>
+      <button type="button" class="menu-x-close valentine-close-btn" id="valentine-close" aria-label="Закрыть окно события"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="valentine-body" id="garage-valentine-banner"></div>
+  </div>
+</div>
 
 <script>
 /*__SCRIPT__*/

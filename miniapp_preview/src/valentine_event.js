@@ -331,21 +331,53 @@ function appendValentineTrailRewards(host) {
   section.append(heading, intro, list); host.appendChild(section);
 }
 
+export function openValentineEventModal() {
+  if (typeof document === 'undefined') return;
+  const modal = document.getElementById('valentine-modal');
+  if (!modal) return;
+  refreshValentineUi();
+  modal.hidden = false;
+}
+
+export function closeValentineEventModal() {
+  if (typeof document === 'undefined') return;
+  const modal = document.getElementById('valentine-modal');
+  if (modal) modal.hidden = true;
+}
+
+function valentineGarageButtonEls() {
+  if (typeof document === 'undefined') return {};
+  return {
+    button: document.getElementById('valentine-garage-button'),
+    label: document.getElementById('valentine-garage-label'),
+    progress: document.getElementById('valentine-garage-progress')
+  };
+}
+
 export function refreshValentineUi() {
+  // `garage-valentine-banner` is now the body of the #valentine-modal dialog;
+  // the garage button (#valentine-garage-button, in the tree button's slot) is
+  // the only always-visible surface. Silent preload windows keep both hidden.
   const host = typeof document === 'undefined' ? null : document.getElementById('garage-valentine-banner');
   if (!host) return;
   host.replaceChildren();
   const nowMs = raidNowMs();
   const calendar = februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs);
-  if (calendar.period === 'after_event') {
-    host.hidden = false;
-    host.replaceChildren();
+  const { button, label, progress } = valentineGarageButtonEls();
+  const afterEvent = calendar.period === 'after_event';
+  const quietWindow = !enabled() || calendar.period === 'before_download' || calendar.period === 'download_only';
+  if (button) {
+    button.hidden = !afterEvent && quietWindow;
+    if (label) label.textContent = afterEvent ? text('Архив', 'Archive') : text('Почта', 'Mail');
+  }
+  if (afterEvent) {
+    if (progress) progress.textContent = text('Событие завершено', 'Event complete');
     const addArchiveText = (value, tag = 'p') => {
       const node = document.createElement(tag); node.textContent = value; host.appendChild(node); return node;
     };
     addArchiveText(text('Архив февральского события', 'February event archive'), 'strong');
-    const progress = readValentineProgress(profileStorage);
-    const bucket = progress.ok ? progress.data.years[String(VALENTINE_CYCLE_YEAR)] : null;
+    const stored = readValentineProgress(profileStorage);
+    const bucket = stored.ok ? stored.data.years[String(VALENTINE_CYCLE_YEAR)] : null;
     const trails = valentineTrailSouvenirArchive({ nowMs, trailIds: bucket?.trailSouvenirs });
     const selectedTrailId = bucket?.selectedTrailId;
     if (bucket?.completedAt) {
@@ -364,11 +396,10 @@ export function refreshValentineUi() {
     } else addArchiveText(text('Следов-сувениров пока нет.', 'No trail souvenirs recorded.'));
     return;
   }
-  // Quiet preload first: no banner during the early-download window
+  // Quiet preload first: no button during the early-download window
   // (Feb 1–6) — the pack loads in the background and the event
   // surfaces exactly like the tree did, from Feb 7 onwards.
-  if (!enabled() || calendar.period === 'before_download' || calendar.period === 'download_only') { host.hidden = true; return; }
-  host.hidden = false;
+  if (quietWindow) { if (progress) progress.textContent = ''; return; }
   const addText = (value, tag = 'p') => {
     const node = document.createElement(tag);
     node.textContent = value;
@@ -377,6 +408,14 @@ export function refreshValentineUi() {
   };
   const status = getValentinePackStatus();
   const state = story();
+  if (progress) {
+    if (status.state !== 'ready') {
+      progress.textContent = status.state === 'loading' ? text('Загрузка…', 'Loading…') : text('Недоступно', 'Unavailable');
+    } else {
+      const count = collection().result;
+      progress.textContent = count.ok ? text(`Подарки: ${count.ids.length}/20`, `Gifts: ${count.ids.length}/20`) : '';
+    }
+  }
   const title = text('Любовь, почта и монстры', 'Love, Mail and Monsters');
   addText(title, 'strong');
   if (status.state !== 'ready') {
@@ -470,6 +509,22 @@ function scheduleValentineBoundaries() {
 }
 
 export function initValentineEvent() {
+  if (typeof document !== 'undefined') {
+    const garageButton = document.getElementById('valentine-garage-button');
+    if (garageButton && !garageButton.dataset.bound) {
+      garageButton.dataset.bound = '1';
+      garageButton.addEventListener('click', () => openValentineEventModal());
+    }
+    const modal = document.getElementById('valentine-modal');
+    if (modal && !modal.dataset.bound) {
+      modal.dataset.bound = '1';
+      document.getElementById('valentine-close')?.addEventListener('click', () => closeValentineEventModal());
+      modal.addEventListener('click', event => { if (event.target === modal) closeValentineEventModal(); });
+      document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !modal.hidden) closeValentineEventModal();
+      });
+    }
+  }
   if (typeof window !== 'undefined' && enabled()) {
     initValentinePackLoader();
     window.addEventListener('raid:valentine-pack-status', () => { refreshValentineUi(); hooks.onCalendarChanged?.(); });

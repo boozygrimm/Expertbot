@@ -529,3 +529,42 @@ debug-сборки — артефакт прогонного workflow PR:
 `direct-debug.apk`). Артефакт живёт до 2027-03-11. Если понадобится свежий
 debug APK из main — нужен вход типа `build_debug` в android-apk.yml
 (отдельным PR), либо запуск workflow на пул-реквесте.
+
+## Релиз 1.2.0 — «гараж живет ёлкой» + фиксы сейвов (2026-12-11)
+
+Связка изменений одной волной перед перезаливкой на 4PDA:
+
+- **Сейвы живого пути.** `readSavedCell()` принимает тайлы-носители ивентов:
+  `valentineLoot {kind:'gift'|'card', id, year}` (id по строгим регуляркам) и
+  `fortune: true`; правило «ровно один payload на ornament-клетку», `isArtifact`
+  только с `ornamentId`. Раньше любая доска с валентинкой/печенькой роняла
+  валидатор и в баннере висело «Текущая точка не записана…». Регрессионный
+  тест: `integration.test.cjs` («event ornament cells … round-trip»).
+- **Тост «зажглась гирлянда» не показывается после 31 января** (решение
+  владельца, репорт с устройства): `SEASON_CELEBRATION_END_AT['2026_new_year']
+  = 2027-02-01T00:00:00Z`, `notifyNewlyLitGarlands()` молча выходит. До 31.01
+  тост как раньше; в декабре 2027 у новой ёлки поведение не сломано.
+- **Валентинка в гараже — кнопкой, не баннером.** Полноширинный розовый
+  баннер удалён; вместо него `#valentine-garage-button` (📮 «Почта») в том же
+  слоте picker-main, что и ёлка (`order:2`). Открывает `#valentine-modal`
+  («Любовь, почта и монстры»: сюжет, шкатулка, грузовик, коллекция). Скрыт до
+  7 февраля и в quiet-окне; после события — «Архив».
+- **Иконка приложения с шапкой Деда Мороза**: `activity-alias`
+  `MainActivityDefault` / `MainActivityTree`; переключение в `MainActivity`
+  (`updateLauncherIconIfNeeded`, 1 декабря – 31 января, даты по устройству,
+  без разрешений и без OTA). Новые ресурсы: `mipmap-anydpi-v26/
+  ic_launcher_tree{,_round}.xml`, `ic_launcher_tree{,_round}.png` +
+  `ic_launcher_tree_foreground.png` во всех плотностях; мастер
+  `design/icons/raid-ic-launcher-tree-1024.png`.
+- **Версия 1.2.0 (versionCode 120)** — дефолты в `android/app/build.gradle.kts`;
+  билд релиза идёт по тегу `apk-v1.2.0` (как v1.1.0).
+
+Проверки: `node --test test.mjs` 549/549 ✓, `node --test integration.test.cjs`
+386/386 ✓, `check_build.py` ✓ (build 05b4cc741b16 — код-пейлоад для 1.2.0).
+
+Android локально не компилируется (нет SDK); компиляцию проверит CI PR
+(`assembleDirectDebug`/`assembleStoreDebug` + unsigned release). Публикация
+APK на 4PDA — за владельцем: после merge в main запушить тег
+`apk-v1.2.0` (`git tag apk-v1.2.0 && git push origin apk-v1.2.0`) — workflow
+`android-apk.yml` соберёт подписанные `raid-1.2.0-direct-release.apk` (4PDA)
+и `raid-1.2.0-store-release.apk` (RuStore) и опубликует GitHub Release.

@@ -10,6 +10,13 @@ import { raidNowMs } from './dev_clock.js';
 
 export const SEASONAL_STORAGE_KEY = 'raid:seasonal';
 export const ACTIVE_SEASON_ID = '2026_new_year';
+// После 31 января новогоднее празднование окончено (решение владельца 2026-12-11,
+// репорт с устройства: тост появлялся в феврале). Прогресс гирлянд начисляется тихо,
+// но тост «зажглась гирлянда» больше не показывается. Конец привязан к id сезона:
+// незнакомый (будущий) сезон тостов не лишается.
+export const SEASON_CELEBRATION_END_AT = Object.freeze({
+  '2026_new_year': Date.UTC(2027, 1, 1), // 2027-02-01T00:00:00Z
+});
 export const SEASON_STAGE_ORDER = { none: 0, artifact_found: 1, surprise_pending: 2, active: 3 };
 
 const RACE_TO_CLASS_ID = {
@@ -1128,6 +1135,8 @@ function pickRandomUnownedOrnament(ownedSet, preferredRegion = '', rng = Math.ra
 }
 
 function notifyNewlyLitGarlands(beforeLitSet, ev) {
+  const celebrationEnd = SEASON_CELEBRATION_END_AT[ACTIVE_SEASON_ID] ?? Infinity;
+  if (raidNowMs() >= celebrationEnd) return;
   const dict = sDict();
   const status = getGarlandZoneStatus(ev);
   const newlyLit = status.zones.filter(z => z.lit && !beforeLitSet.has(z.id));

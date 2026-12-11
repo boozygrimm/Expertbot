@@ -308,7 +308,7 @@ export function readSavedItem(value, offer = false) {
   return value;
 }
 export function readSavedCell(cell, elemental) {
-  saveObject(cell, ['type', 'skull', 'broken', 'mana', 'acid', 'explosive', 'magicSword', 'arrow', 'frozen', 'burn', 'fireDamage', 'fireSafe', 'stunned', 'frozenTurn', 'matched', 'appearance', 'ornamentId', 'isArtifact', 'festiveGear', ...(elemental ? ['element'] : [])], ['type']);
+  saveObject(cell, ['type', 'skull', 'broken', 'mana', 'acid', 'explosive', 'magicSword', 'arrow', 'frozen', 'burn', 'fireDamage', 'fireSafe', 'stunned', 'frozenTurn', 'matched', 'appearance', 'ornamentId', 'isArtifact', 'festiveGear', 'valentineLoot', 'fortune', ...(elemental ? ['element'] : [])], ['type']);
   const weapon = ['sword', 'arrow'].includes(cell.type);
   if (elemental && weapon) saveCheck(typeof cell.element === 'string' && RAID_ELEMENTS.includes(cell.element));
   else saveCheck(!Object.hasOwn(cell, 'element'));
@@ -323,16 +323,30 @@ export function readSavedCell(cell, elemental) {
       saveCheck(['hat', 'garland'].includes(value.kind) && !!classDefinition(value.classId));
       continue;
     }
+    if (key === 'valentineLoot') {
+      saveCheck(cell.type === 'ornament');
+      // Board cell for the February event: structural twin of festiveGear.
+      saveObject(value, ['kind', 'id', 'year']);
+      saveCheck(['gift', 'card'].includes(value.kind));
+      const idOk = typeof value.id === 'string' && (value.kind === 'gift'
+        ? /^val_[a-z0-9_]{1,40}$/.test(value.id)
+        : /^val_card_(0[1-9]|1[0-9]|2[0-9])$/.test(value.id));
+      saveCheck(idOk);
+      saveNumber(value.year, 1000, 9999, true);
+      continue;
+    }
+    if (key === 'fortune') { saveCheck(cell.type === 'ornament'); saveBool(value); continue; }
     if (key === 'frozenTurn') saveNumber(value, -1, 1e12, true);
     else if (key === 'burn' && typeof value === 'number' || ['fireDamage', 'appearance'].includes(key)) saveNumber(value);
     else saveBool(value);
   }
   if (cell.type === 'ornament') {
-    // Old ornament/artifact saves remain unchanged; a new gear tile has one
-    // strictly validated payload instead, never both or an artifact marker.
-    const hasOrnament = Object.hasOwn(cell, 'ornamentId');
-    const hasGear = Object.hasOwn(cell, 'festiveGear');
-    saveCheck(hasOrnament !== hasGear && (!hasGear || !Object.hasOwn(cell, 'isArtifact')));
+    // Old ornament/artifact saves remain unchanged; event tiles (festive gear,
+    // valentine loot, fortune cookies) carry exactly one strictly validated
+    // payload, never two kinds and never the artifact marker.
+    const payloads = ['ornamentId', 'festiveGear', 'valentineLoot', 'fortune'].filter(k => Object.hasOwn(cell, k));
+    saveCheck(payloads.length === 1);
+    saveCheck(!Object.hasOwn(cell, 'isArtifact') || payloads[0] === 'ornamentId');
   }
   if (cell.type !== 'skull') { saveCheck(!Object.hasOwn(cell, 'skull')); return cell; }
   const skull = cell.skull;

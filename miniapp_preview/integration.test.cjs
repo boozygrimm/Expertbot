@@ -727,6 +727,29 @@ test('built raid achievements: menu reader blocks background skills, chains and 
   } finally { dom.window.close(); }
 });
 
+test('built raid run save: event ornament cells (festive gear, valentine loot, fortune cookie) round-trip through the checkpoint validator', async () => {
+  let b = await openRaid();
+  try {
+    const s = b.raid.state;
+    s.board[0] = { type: 'ornament', valentineLoot: { kind: 'gift', id: 'val_water_shell_box', year: 2027 } };
+    s.board[1] = { type: 'ornament', fortune: true };
+    s.board[2] = { type: 'ornament', festiveGear: { kind: 'garland', classId: 'adventurer' } };
+    s.board[3] = { type: 'ornament', ornamentId: 'tree_test_ornament', isArtifact: true };
+    assert.equal(b.raid.saveRun(), true, 'event ornament cells must not poison the checkpoint save');
+    const saved = raidStorageSnapshot(b.dom);
+    b.dom.window.close();
+    b = await openRaid({ saved, start: false });
+    b.dom.window.document.querySelector('#picker-resume').click();
+    const resumed = b.raid.state.board.map(cell => JSON.parse(JSON.stringify(cell)));
+    assert.deepEqual(resumed[0], { type: 'ornament', valentineLoot: { kind: 'gift', id: 'val_water_shell_box', year: 2027 } });
+    assert.deepEqual(resumed[1], { type: 'ornament', fortune: true });
+    assert.deepEqual(resumed[2], { type: 'ornament', festiveGear: { kind: 'garland', classId: 'adventurer' } });
+    assert.equal(resumed[3].ornamentId, 'tree_test_ornament');
+    assert.equal(resumed[3].isArtifact, true);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('built raid achievements: actual XP milestone notifies without stealing focus; a partial level draft cannot be bypassed by the reader', async () => {
   const b = await openRaid(), { raid, dom } = b, doc = dom.window.document;
   try {
