@@ -6467,7 +6467,7 @@ test('Advent capsules: a repeat of an owned item pays out, a story day never tur
 
 test('modular ES source tree: every module exists under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
-    'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'i18n.js',
+    'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'dev_clock.js', 'dev_tools.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
     'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'tree_retire.js', 'turn_resolution.js', 'valentine_event.js',
   ];

@@ -88,6 +88,14 @@
             <label class="settings-row"><span>Сочные тайлы<small>Крупнее и ярче щит, аптечка, меч и стрела</small></span><input type="checkbox" data-raid-vivid-toggle checked role="switch"></label>
             <label class="settings-row"><span>След от пальца<small>Свечение и искорки в бою</small></span><input type="checkbox" data-raid-trail-toggle checked role="switch"></label>
           </fieldset>
+          <fieldset class="dev-tools-fieldset" id="picker-dev-tools" hidden>
+            <legend id="picker-dev-tools-legend">Инструменты разработчика</legend>
+            <p class="dev-tools-note" id="picker-dev-tools-note">Только для тестовой (debug) сборки · в релизе скрыт. Сюда попадают только календарь и уровни мехов.</p>
+            <label class="dev-tool-row" for="dev-clock-slider"><span class="dev-tool-label"><span id="dev-clock-label">Сдвиг даты</span><small id="dev-clock-value">В игре: —</small></span><input type="range" id="dev-clock-slider" min="-180" max="180" step="1" value="0" aria-label="Сдвиг игровой даты в днях"></label>
+            <div class="dev-tool-actions"><button type="button" class="btn secondary small" id="dev-clock-reset">Сбросить дату</button></div>
+            <label class="dev-tool-row" for="dev-level-slider"><span class="dev-tool-label"><span id="dev-level-label">Общий уровень мехов</span><small id="dev-level-value">Все, кроме Авантюриста · ур. —</small></span><input type="range" id="dev-level-slider" min="0" max="10" step="1" value="1" aria-label="Общий уровень мехов, кроме Авантюриста: ноль закрывает всех"></label>
+            <p class="dev-tools-note" id="dev-level-help">0 закрывает всех мехов, кроме Авантюриста.</p>
+          </fieldset>
           <fieldset class="haptics-preference"><legend>Вибрация боя</legend><div class="haptics-row"><span class="haptics-title" aria-hidden="true">Вибрация</span><div class="haptics-segments" role="radiogroup" aria-label="Режим вибрации">
             <label title="Отключить тактильные отклики"><input type="radio" name="haptics-garage" value="off" data-raid-haptics aria-label="Выключена"><span>Выкл.</span></label>
             <label title="Режим помощника: мягко сигналит об откате навыка, появлении особого врага, босса, трофея, награде и опасном уроне — без шума при ведении цепи"><input type="radio" name="haptics-garage" value="important" data-raid-haptics aria-label="Важные события"><span>Помощник</span></label>

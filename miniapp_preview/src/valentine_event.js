@@ -14,6 +14,7 @@ import { VALENTINE_FIRST_GIFT, activateValentineDisplay, completeValentineEvent,
 import { VALENTINE_CYCLE_YEAR, ensureValentinePack, getValentineAssetUrl,
   getValentineCardCatalog, getValentinePackCatalog, getValentinePackStatus,
   initValentinePackLoader, isValentineDevelopmentPreview } from './valentine_pack.mjs';
+import { raidNowMs } from './dev_clock.js';
 
 export const VALENTINE_RELEASE_ENABLED = true;
 const PROGRESS_KEY = 'raid:valentine:v1';
@@ -55,7 +56,7 @@ export function getValentineTrailRewardProgress() {
 }
 
 export function chooseValentineTrailReward(id) {
-  const afterGlobalEnd = februaryCalendar(VALENTINE_CYCLE_YEAR, Date.now()).period === 'after_event';
+  const afterGlobalEnd = februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period === 'after_event';
   if ((!isPlayerValentineComplete() && !afterGlobalEnd) || getValentinePackStatus().state !== 'ready') return false;
   const rewards = getValentineTrailRewardProgress();
   const reward = rewards.find(item => item.id === id);
@@ -74,10 +75,10 @@ export function registerValentineHooks(next) { hooks = { ...hooks, ...(next || {
 function progressChanged() { hooks.onProgressChanged?.(); refreshValentineUi(); }
 
 function enabled() { return VALENTINE_RELEASE_ENABLED || isValentineDevelopmentPreview(); }
-export function isValentineEventWindow(nowMs = Date.now()) {
+export function isValentineEventWindow(nowMs = raidNowMs()) {
   return enabled() && februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs).canDropOrCollectLoot;
 }
-export function isValentinePackWindow(nowMs = Date.now()) {
+export function isValentinePackWindow(nowMs = raidNowMs()) {
   return enabled() && februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs).mayRequestPack;
 }
 
@@ -108,7 +109,7 @@ function giftName(catalog, id) {
 // Tuning remains provisional and this path cannot run in production while the
 // release switch is false.
 export function rollValentineBoardDrop({ region = 'earth', isBoss = false, boardLoot = [],
-  canSpawn = true, runState = null, rng = Math.random, nowMs = Date.now() } = {}) {
+  canSpawn = true, runState = null, rng = Math.random, nowMs = raidNowMs() } = {}) {
   const inWindow = isValentineEventWindow(nowMs);
   const playerCompleted = isPlayerValentineComplete();
   if (inWindow && !playerCompleted) {
@@ -170,7 +171,7 @@ export function rollValentineBoardDrop({ region = 'earth', isBoss = false, board
 
 // A board cell is consumed only after the matching record function succeeds.
 // At the global cutoff even an already spawned cell stays untouched on board.
-export function collectValentineBoardLoot(loot, { nowMs = Date.now() } = {}) {
+export function collectValentineBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
   const unavailable = text('Находку нельзя забрать сейчас.', 'This find cannot be collected now.');
   if (!isValentineEventWindow(nowMs) || getValentinePackStatus().state !== 'ready'
       || !loot || !['gift', 'card'].includes(loot.kind) || loot.year !== VALENTINE_CYCLE_YEAR) {
@@ -206,7 +207,7 @@ export function collectValentineBoardLoot(loot, { nowMs = Date.now() } = {}) {
   return { kind: 'valentine_gift', text: text(`Подарок: ${giftName(catalog, loot.id)} · ${saved.count}/20`, `Gift: ${giftName(catalog, loot.id)} · ${saved.count}/20`) };
 }
 
-export function isValentineLootCollectible(loot, nowMs = Date.now()) {
+export function isValentineLootCollectible(loot, nowMs = raidNowMs()) {
   return isValentineEventWindow(nowMs) && getValentinePackStatus().state === 'ready'
     && loot?.year === VALENTINE_CYCLE_YEAR && ['gift', 'card'].includes(loot?.kind);
 }
@@ -215,7 +216,7 @@ export function valentineBoardArtUrl(loot) {
   return loot?.kind === 'gift' ? getValentineAssetUrl(loot.id)
     : loot?.kind === 'card' ? getValentineAssetUrl('envelope') : '';
 }
-export function valentineBoardLabel(loot, nowMs = Date.now()) {
+export function valentineBoardLabel(loot, nowMs = raidNowMs()) {
   if (!loot || loot.year !== VALENTINE_CYCLE_YEAR) return '';
   if (!isValentineEventWindow(nowMs)) return text('Находка события закрыта', 'Event find closed');
   return loot.kind === 'card' ? text('Письмо-сюрприз', 'Surprise letter') : text('Подарок события', 'Event gift');
@@ -267,7 +268,7 @@ export function completeValentineIntro() {
   if (result.ok) progressChanged();
   return result.ok;
 }
-export function completeValentineVoluntarily({ nowMs = Date.now() } = {}) {
+export function completeValentineVoluntarily({ nowMs = raidNowMs() } = {}) {
   if (!enabled()) return false;
   const result = completeValentineEvent(profileStorage, { year: VALENTINE_CYCLE_YEAR, nowMs });
   if (result.ok && result.changed) progressChanged();
@@ -334,7 +335,7 @@ export function refreshValentineUi() {
   const host = typeof document === 'undefined' ? null : document.getElementById('garage-valentine-banner');
   if (!host) return;
   host.replaceChildren();
-  const nowMs = Date.now();
+  const nowMs = raidNowMs();
   const calendar = februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs);
   if (calendar.period === 'after_event') {
     host.hidden = false;
@@ -421,7 +422,7 @@ export function refreshValentineUi() {
   } else if (calendar.canVoluntarilyComplete) {
     const finish = document.createElement('button'); finish.type = 'button';
     finish.textContent = text('Завершить событие', 'Complete event');
-    finish.addEventListener('click', () => { completeValentineVoluntarily({ nowMs: Date.now() }); });
+    finish.addEventListener('click', () => { completeValentineVoluntarily({ nowMs: raidNowMs() }); });
     host.appendChild(finish);
   }
   const { catalog, result } = collection();
@@ -449,14 +450,14 @@ export function onValentineGarageEntered() {
 
 function scheduleValentineBoundaries() {
   if (UI_TIMER) clearTimeout(UI_TIMER);
-  const nowMs = Date.now(), dates = februaryDates(VALENTINE_CYCLE_YEAR);
+  const nowMs = raidNowMs(), dates = februaryDates(VALENTINE_CYCLE_YEAR);
   const next = [dates.downloadAt, dates.eventAt, dates.activeWeekEndsAt, dates.voluntaryCompletionAt, dates.eventEndsAt]
     .find(boundary => boundary > nowMs);
   if (!next) { UI_TIMER = 0; return; }
   const delay = Math.min(0x7fffffff, Math.max(1000, next - nowMs + 50));
   UI_TIMER = setTimeout(() => {
     UI_TIMER = 0;
-    const current = Date.now();
+    const current = raidNowMs();
     if (current >= next) {
       refreshValentineUi();
       hooks.onCalendarChanged?.();
@@ -482,7 +483,7 @@ export function initValentineEvent() {
 
 // Post-event projection deliberately exposes trail souvenirs only; gifts,
 // letters, scene assets and event progress are never copied into an archive.
-export function valentineTrailSouvenirArchive({ nowMs = Date.now(), trailIds = [] } = {}) {
+export function valentineTrailSouvenirArchive({ nowMs = raidNowMs(), trailIds = [] } = {}) {
   return readValentineTrailArchive(VALENTINE_CYCLE_YEAR, nowMs, trailIds);
 }
 

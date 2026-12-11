@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -144,6 +145,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.addJavascriptInterface(jsBridge, "RaidAndroid")
+        webView.addJavascriptInterface(RaidDebugBridge(), "RaidDebug")
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 webView: WebView?,
@@ -282,6 +284,14 @@ class MainActivity : AppCompatActivity() {
         scope.cancel()
         webView.destroy()
         super.onDestroy()
+    }
+
+    // Dev-tools gate for the web bundle. Only BuildConfig.DEBUG builds report
+    // toolsEnabled(); release and store builds report false, so the hidden
+    // Settings fieldset stays off and the date offset is ignored.
+    private inner class RaidDebugBridge {
+        @JavascriptInterface
+        fun toolsEnabled(): Boolean = BuildConfig.DEBUG
     }
 
     private class OtaFirstPathHandler(

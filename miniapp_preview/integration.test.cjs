@@ -12788,3 +12788,48 @@ test('annual Advent: an old v2 souvenir rewrite cannot erase an exclusive keepsa
     assert.deepEqual(restored.errors, []);
   } finally { restored.dom.window.close(); }
 });
+
+test('dev tools (debug gate): hidden in release, date shift and mech-level seeding work in debug', async () => {
+  // 1) Release/browser profile: fieldset exists but stays hidden and inert
+  const b1 = await openMagitech({ start: false });
+  try {
+    const doc = b1.dom.window.document;
+    assert.equal(doc.querySelector('#picker-dev-tools').hidden, true, 'dev fieldset hidden without the native debug bridge');
+    assert.equal(b1.dom.window.localStorage.getItem('raid:dev:clockOffsetMs'), null, 'no offset without debug');
+    assert.deepEqual(b1.errors, []);
+  } finally { b1.dom.window.close(); }
+
+  // 2) Debug build: bridge present → fieldset visible, sliders rewire calendar + mech levels
+  const b2 = await openMagitech({
+    start: false,
+    setup: window => { window.RaidDebug = { toolsEnabled: () => true }; },
+  });
+  try {
+    const doc = b2.dom.window.document;
+    const panel = doc.querySelector('#picker-dev-tools');
+    assert.equal(panel.hidden, false, 'dev fieldset visible in debug builds');
+    const clockSlider = doc.querySelector('#dev-clock-slider');
+    clockSlider.value = '90';
+    clockSlider.dispatchEvent(new b2.dom.window.Event('input', { bubbles: true }));
+    assert.equal(b2.dom.window.localStorage.getItem('raid:dev:clockOffsetMs'), String(90 * 86_400_000), 'date shift persists in localStorage');
+    assert.match(doc.querySelector('#dev-clock-value').textContent, /2027/, 'in-game date reflects the shift (Dec 2026 + 90d lands in 2027)');
+    doc.querySelector('#dev-clock-reset').click();
+    assert.equal(b2.dom.window.localStorage.getItem('raid:dev:clockOffsetMs'), null, 'reset clears the shift');
+
+    const levelsKey = magitechKey('raid:classLevels');
+    const levelSlider = doc.querySelector('#dev-level-slider');
+    levelSlider.value = '7';
+    levelSlider.dispatchEvent(new b2.dom.window.Event('input', { bubbles: true }));
+    const seeded = JSON.parse(b2.dom.window.localStorage.getItem(levelsKey) || '{}');
+    assert.equal(seeded.adventurer, 1, 'Adventurer untouched by the general slider');
+    for (const id of ['barbarian', 'mage', 'ranger', 'rogue', 'priest', 'paladin', 'raider', 'warrior', 'assassin']) {
+      assert.equal(seeded[id], 7, `mech ${id} seeded to level 7`);
+    }
+    levelSlider.value = '0';
+    levelSlider.dispatchEvent(new b2.dom.window.Event('input', { bubbles: true }));
+    const cleared = JSON.parse(b2.dom.window.localStorage.getItem(levelsKey) || '{}');
+    assert.equal(cleared.adventurer, 1, 'Adventurer remains unlocked at zero');
+    assert.equal(Object.keys(cleared).length, 1, 'zero locks every other mech');
+    assert.deepEqual(b2.errors, []);
+  } finally { b2.dom.window.close(); }
+});

@@ -6,6 +6,7 @@ import { el } from './state_storage.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId, writeCosmeticsState } from './advent_cosmetics.js';
 import { TREE_TRAIL_IDS, TREE_TOP_BADGE_ID, sanitizeTreeRetire, mergeTreeRetireRecords, isTreeRetired, isTreeRetireOpen } from './tree_retire.js';
 import { CLASSES, CLASS_BY_ID, isClassUnlocked, pilotArtPath, pilotArtSlug } from './config_data.js';
+import { raidNowMs } from './dev_clock.js';
 
 export const SEASONAL_STORAGE_KEY = 'raid:seasonal';
 export const ACTIVE_SEASON_ID = '2026_new_year';
@@ -1038,7 +1039,7 @@ export function countUniqueRegions(ev) {
   return regs.size;
 }
 
-export function getUnlockedEventDay(ev, nowMs = Date.now()) {
+export function getUnlockedEventDay(ev, nowMs = raidNowMs()) {
   if (!ev || ev.stage !== 'active') return 0;
   if (!ev.startedAt) return 1;
   const elapsedDays = Math.floor(Math.max(0, nowMs - ev.startedAt) / 86400000);
@@ -1441,7 +1442,7 @@ export function completeAskDedArtifactDialog() {
   const orn = TREE_ORNAMENT_BY_ID[firstId];
   if (orn && !ev.stats.regionsVisited.includes(orn.region)) ev.stats.regionsVisited.push(orn.region);
   ev.stage = 'surprise_pending';
-  if (!ev.startedAt) ev.startedAt = Date.now();
+  if (!ev.startedAt) ev.startedAt = raidNowMs();
   writeSeasonalState(st);
   renderSeasonalGarageBanner();
   return ev;
@@ -1457,7 +1458,7 @@ export function onSeasonalGarageEntered({ showSurprisePopup = true } = {}) {
   let activatedNow = false;
   if (ev.stage === 'surprise_pending') {
     ev.stage = 'active';
-    if (!ev.startedAt) ev.startedAt = Date.now();
+    if (!ev.startedAt) ev.startedAt = raidNowMs();
     activatedNow = true;
     writeSeasonalState(st);
   } else {
@@ -1481,7 +1482,7 @@ export function setKeepTreeInGarage(enabled) {
 }
 
 // --- Rewards (7-day quests + milestone fallback) --------------------------
-export function hasClaimableSeasonalReward(state = null, nowMs = Date.now()) {
+export function hasClaimableSeasonalReward(state = null, nowMs = raidNowMs()) {
   const st = state || readSeasonalState();
   const ev = getActiveTreeEvent(st);
   if (ev.stage !== 'active') return false;
@@ -1496,7 +1497,7 @@ export function hasClaimableSeasonalReward(state = null, nowMs = Date.now()) {
   return false;
 }
 
-export function claimSeasonalDayQuest(dayNum, nowMs = Date.now()) {
+export function claimSeasonalDayQuest(dayNum, nowMs = raidNowMs()) {
   const cfg = SEASONAL_WEEK_DAYS.find(d => d.day === dayNum);
   if (!cfg) return { ok: false, reason: 'invalid' };
   const st = readSeasonalState();
@@ -1966,7 +1967,7 @@ function applyTreeRetire(kind, id) {
   else if (kind === 'badge' && id === TREE_TOP_BADGE_ID && owned.has(id)) { souvenirKind = 'badge'; souvenirId = id; }
   // «Остальное в архив»: все owned ёлочные следы, кроме выбранного сувенира.
   const archivedTrails = TREE_TRAIL_IDS.filter(tid => owned.has(tid) && tid !== souvenirId);
-  st.treeRetire = { retiredAt: Date.now(), souvenirKind, souvenirId, archivedTrails };
+  st.treeRetire = { retiredAt: raidNowMs(), souvenirKind, souvenirId, archivedTrails };
   // Надетое уходит в архив — перевешиваем на сувенир (или снимаем).
   if (cos.equipped?.trail && archivedTrails.includes(cos.equipped.trail)) {
     cos.equipped.trail = souvenirKind === 'trail' ? souvenirId : '';
@@ -2210,7 +2211,7 @@ function renderTreeViewerTab(body, st, ev, dict) {
 }
 
 function renderQuestsTab(body, st, ev, dict) {
-  const nowMs = Date.now();
+  const nowMs = raidNowMs();
   const unlockedDay = getUnlockedEventDay(ev, nowMs);
   const cos = readCosmeticsState();
   const garlandStatus = getGarlandZoneStatus(ev);
