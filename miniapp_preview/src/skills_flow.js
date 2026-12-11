@@ -1328,10 +1328,12 @@ export function registerSkullEnd(s, slot) {
       canSpawn: canSpawnOrnament,
       runState: S,
     });
-    if (canSpawnOrnament && drop && ((drop.item && (drop.kind === 'artifact' || drop.kind === 'ornament')) || (drop.kind === 'festive_gear' && drop.gear))) {
+    if (canSpawnOrnament && drop && ((drop.item && (drop.kind === 'artifact' || drop.kind === 'ornament')) || (drop.kind === 'festive_gear' && drop.gear) || drop.kind === 'fortune')) {
       S.board[slot] = drop.kind === 'festive_gear'
         ? { type: 'ornament', festiveGear: { ...drop.gear } }
-        : { type: 'ornament', ornamentId: drop.item.id, ...(drop.isArtifact ? { isArtifact: true } : {}) };
+        : drop.kind === 'fortune'
+          ? { type: 'ornament', fortune: true }
+          : { type: 'ornament', ornamentId: drop.item.id, ...(drop.isArtifact ? { isArtifact: true } : {}) };
       queueCombatHaptic('trophySpawn');
       if (drop.toast) showSeasonalCombatToast(drop.toast);
     }

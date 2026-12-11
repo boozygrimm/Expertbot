@@ -1423,6 +1423,70 @@ SEASONAL_STAGE_RANK = {name: i for i, name in enumerate(SEASONAL_STAGES)}
 MAX_SEASONAL_EVENTS = 12
 MAX_SEASONAL_ITEMS = 64
 MAX_FORTUNE_IDS = 512
+TREE_TRAIL_IDS = ('trail_frost_mist', 'trail_stardust', 'trail_ember_comet', 'trail_neon_blade', 'trail_sparkler', 'trail_firework')
+TREE_TRAIL_ID_SET = frozenset(TREE_TRAIL_IDS)
+TREE_TOP_BADGE_ID = 'badge_pine'  # «Значок Топа 🎄 Ель»
+MIN_TREE_RETIRE_TS = 1767225600000  # 2026-01-01T00:00:00Z (мс)
+MAX_TREE_RETIRE_TS = 4102444800000  # 2100-01-01T00:00:00Z (мс)
+
+
+def sanitize_tree_retire(raw: Any) -> dict[str, Any] | None:
+    """Sanitize the «убрать ёлочку» voluntary retirement record (client ships it inside the seasonal blob)."""
+    if not isinstance(raw, dict):
+        return None
+    ts = raw.get('retiredAt')
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)):
+        return None
+    if not float(ts).is_integer():
+        return None
+    retired_at = int(ts)
+    if retired_at < MIN_TREE_RETIRE_TS or retired_at > MAX_TREE_RETIRE_TS:
+        return None
+    souvenir_kind = raw.get('souvenirKind') if raw.get('souvenirKind') in ('trail', 'badge') else ''
+    souvenir_id = raw.get('souvenirId') if isinstance(raw.get('souvenirId'), str) else ''
+    if souvenir_kind == 'trail':
+        if souvenir_id not in TREE_TRAIL_ID_SET:
+            souvenir_kind, souvenir_id = '', ''
+    elif souvenir_kind == 'badge':
+        if souvenir_id != TREE_TOP_BADGE_ID:
+            souvenir_kind, souvenir_id = '', ''
+    else:
+        souvenir_id = ''
+    archived_raw = raw.get('archivedTrails')
+    archived = list(dict.fromkeys(
+        cid for cid in (archived_raw if isinstance(archived_raw, list) else [])
+        if isinstance(cid, str) and cid in TREE_TRAIL_ID_SET
+    ))[:len(TREE_TRAIL_IDS)]
+    keep = souvenir_id if souvenir_kind == 'trail' else ''
+    archived = [cid for cid in archived if cid != keep]
+    return {
+        'retiredAt': retired_at,
+        'souvenirKind': souvenir_kind,
+        'souvenirId': souvenir_id,
+        'archivedTrails': archived,
+    }
+
+
+def merge_tree_retire(left: Any, right: Any) -> dict[str, Any] | None:
+    """Two devices may retire the tree independently: earliest record wins (tie — lower souvenir id), archives union."""
+    l = sanitize_tree_retire(left)
+    r = sanitize_tree_retire(right)
+    if not l:
+        return r
+    if not r:
+        return l
+    if r['retiredAt'] < l['retiredAt'] or (r['retiredAt'] == l['retiredAt'] and r['souvenirId'] < l['souvenirId']):
+        keep = r
+    else:
+        keep = l
+    union = list(dict.fromkeys(list(l['archivedTrails']) + list(r['archivedTrails'])))
+    souvenir = keep['souvenirId'] if keep['souvenirKind'] == 'trail' else ''
+    return sanitize_tree_retire({
+        'retiredAt': keep['retiredAt'],
+        'souvenirKind': keep['souvenirKind'],
+        'souvenirId': keep['souvenirId'],
+        'archivedTrails': [cid for cid in union if cid != souvenir],
+    })
 
 
 def sanitize_seasonal(raw: Any) -> dict[str, Any]:
@@ -1521,7 +1585,11 @@ def sanitize_seasonal(raw: Any) -> dict[str, Any]:
         'openedIds': opened_ids,
         'favorites': favorites,
     }
-    return {'events': events_out, 'fortunes': fortunes_out}
+    result: dict[str, Any] = {'events': events_out, 'fortunes': fortunes_out}
+    tree_retire = sanitize_tree_retire(raw.get('treeRetire'))
+    if tree_retire:
+        result['treeRetire'] = tree_retire
+    return result
 
 
 def merge_seasonal(prev_raw: Any, inc_raw: Any, *, prefer_incoming_prefs: bool = True) -> dict[str, Any]:
@@ -1582,7 +1650,7 @@ def merge_seasonal(prev_raw: Any, inc_raw: Any, *, prefer_incoming_prefs: bool =
         if prefer_incoming_prefs
         else max(cf['unopened'], max(0, pf['unopened'] - newly_opened_by_inc))
     )
-    return {
+    merged: dict[str, Any] = {
         'events': merged_events,
         'fortunes': {
             'unopened': merged_unopened,
@@ -1590,6 +1658,10 @@ def merge_seasonal(prev_raw: Any, inc_raw: Any, *, prefer_incoming_prefs: bool =
             'favorites': merged_favs,
         },
     }
+    tree_retire = merge_tree_retire(prev.get('treeRetire'), inc.get('treeRetire'))
+    if tree_retire:
+        merged['treeRetire'] = tree_retire
+    return merged
 
 
 # February progress is a distinct versioned document, never a tree ornament or

@@ -2394,6 +2394,64 @@ class RaidBeerChallengesTests(AioHTTPTestCase):
         self.assertEqual(prof['seasonal']['events']['2026_new_year']['items'], ['fire_orb', 'water_pearl'])
         self.assertEqual(prof['seasonal']['fortunes']['favorites'], [5])
 
+    async def test_tree_retire_record_sync_and_merge(self):
+        # Sanitizer: valid record survives; souvenir never stays in the archive
+        clean = raid_api.sanitize_seasonal({'treeRetire': {
+            'retiredAt': 1790000000000, 'souvenirKind': 'trail', 'souvenirId': 'trail_firework',
+            'archivedTrails': ['trail_stardust', 'trail_firework', 'bogus', 'trail_neon_blade'],
+        }})
+        self.assertEqual(clean['treeRetire']['retiredAt'], 1790000000000)
+        self.assertEqual(clean['treeRetire']['souvenirKind'], 'trail')
+        self.assertEqual(clean['treeRetire']['souvenirId'], 'trail_firework')
+        self.assertEqual(clean['treeRetire']['archivedTrails'], ['trail_stardust', 'trail_neon_blade'])
+
+        # A trail souvenir must be a real tree trail; a badge one only the Fir badge
+        bad = raid_api.sanitize_seasonal({'treeRetire': {
+            'retiredAt': 1790000000000, 'souvenirKind': 'trail', 'souvenirId': 'not_a_trail',
+            'archivedTrails': ['trail_stardust'],
+        }})
+        self.assertEqual(bad['treeRetire']['souvenirKind'], '')
+        self.assertEqual(bad['treeRetire']['souvenirId'], '')
+
+        # Garbage timestamps reject the record wholesale
+        self.assertNotIn('treeRetire', raid_api.sanitize_seasonal({'treeRetire': {'retiredAt': 123}}))
+
+        # Merge: earliest record wins, archives union, chosen souvenir is excluded
+        merged = raid_api.merge_seasonal(
+            {'treeRetire': {'retiredAt': 1790000000000, 'souvenirKind': 'trail', 'souvenirId': 'trail_stardust',
+                            'archivedTrails': ['trail_stardust', 'trail_firework']}},
+            {'treeRetire': {'retiredAt': 1791000000000, 'souvenirKind': 'badge', 'souvenirId': 'badge_pine',
+                            'archivedTrails': ['trail_neon_blade']}},
+        )
+        self.assertEqual(merged['treeRetire']['souvenirId'], 'trail_stardust')
+        self.assertEqual(merged['treeRetire']['souvenirKind'], 'trail')
+        self.assertEqual(merged['treeRetire']['archivedTrails'], ['trail_firework', 'trail_neon_blade'])
+
+        # An older client without the field must not erase the stored record
+        merged_keep = raid_api.merge_seasonal(
+            {'treeRetire': {'retiredAt': 1790000000000, 'souvenirKind': 'badge', 'souvenirId': 'badge_pine',
+                            'archivedTrails': ['trail_frost_mist']}},
+            {'fortunes': {'unopened': 3}},
+        )
+        self.assertEqual(merged_keep['treeRetire']['souvenirId'], 'badge_pine')
+
+        # Cloud sync endpoint persists and returns the record
+        u1 = build_init_data(72003, first_name='Fir', username='fir')
+        r_sync = await self.client.post(
+            '/api/raid/profile/sync',
+            headers={'X-Telegram-Init-Data': u1},
+            json={'seasonal': {'treeRetire': {
+                'retiredAt': 1790000000000, 'souvenirKind': 'badge', 'souvenirId': 'badge_pine',
+                'archivedTrails': ['trail_frost_mist'],
+            }}},
+        )
+        self.assertEqual(r_sync.status, 200)
+        prof = (await r_sync.json())['profile']
+        self.assertEqual(prof['seasonal']['treeRetire']['souvenirKind'], 'badge')
+        self.assertEqual(prof['seasonal']['treeRetire']['souvenirId'], 'badge_pine')
+        self.assertEqual(prof['seasonal']['treeRetire']['archivedTrails'], ['trail_frost_mist'])
+
+
     async def test_leaderboard_periods_day_week_all_and_beer_active_slot(self):
         """Global leaderboard supports day/week/all periods and profile sync preserves 'beer' active slot."""
         from datetime import datetime, timedelta, timezone

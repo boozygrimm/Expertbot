@@ -9717,8 +9717,63 @@ html[data-raid-idle="1"] .hud-challenge-sparkles > i { animation-play-state: pau
   font: 700 1.5rem/1 system-ui, sans-serif;
   opacity: .62;
 }
+.cell.type-ornament .cookie-art {
+  width: 92%;
+  height: 92%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 30px;
+  line-height: 1;
+  text-shadow: 0 0 10px rgba(255, 223, 128, .55), 0 2px 3px rgba(0, 0, 0, .6);
+  user-select: none;
+}
 .cell.type-ornament.frozen {
   border-color: #8fccef;
+}
+
+/* «Можно и убрать ёлочку» (#100): подтверждение выключения */
+.tree-retire-box {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(255, 255, 255, .18);
+  text-align: center;
+}
+.tree-retire-intro {
+  margin: 4px 0 10px;
+  color: #cfe4db;
+  line-height: 1.35;
+}
+.tree-retire-label,
+.tree-retire-none {
+  margin: 8px 0 6px;
+  font-weight: 600;
+  color: #ffe3a3;
+}
+.tree-retire-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.tree-retire-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .04);
+  cursor: pointer;
+}
+.tree-retire-option:hover {
+  border-color: rgba(255, 227, 163, .45);
+}
+.tree-retire-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 12px;
 }
 html[data-raid-tree="active"] {
   --raid-garage-background: var(--raid-garage-tree-background);
