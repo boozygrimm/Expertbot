@@ -568,3 +568,7 @@ APK на 4PDA — за владельцем: после merge в main запуш
 `apk-v1.2.0` (`git tag apk-v1.2.0 && git push origin apk-v1.2.0`) — workflow
 `android-apk.yml` соберёт подписанные `raid-1.2.0-direct-release.apk` (4PDA)
 и `raid-1.2.0-store-release.apk` (RuStore) и опубликует GitHub Release.
+
+**Обновление (PR #445):** после «убрать ёлочку» `onSeasonalChainResolved`
+не считает цепочки и не шлёт тост «зажглась гирлянда» — огни уходят в архив
+вместе с деревом, а не только с календарным концом сезона.

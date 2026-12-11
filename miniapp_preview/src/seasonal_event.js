@@ -1417,6 +1417,7 @@ export function onSeasonalChainResolved(chainLen) {
   const len = Math.floor(Number(chainLen) || 0);
   if (len <= 0) return false;
   const st = readSeasonalState();
+  if (isTreeRetired(st)) return false; // ёлочка убрана: огни в архиве, тоста нет
   const ev = getActiveTreeEvent(st);
   if (ev.stage !== 'active') return false;
   // Per-chain thrash guard: a chain that only adds plain stat counters must
