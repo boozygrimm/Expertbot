@@ -1,0 +1,121 @@
+# Ежедневный шифрованный бэкап MongoDB RAID в приватный репозиторий boozygrimm/Expertbot-backups.
+# Дамп: mongodump (BSON, gzip) -> симметричный AES-256 (gpg, пароль из BACKUP_PASSPHRASE) ->
+# релиз в приватном репозитории; старше последних 14 удаляются автоматически.
+# Проверка: gzip -t + контрольный размер на каждый запуск; по воскресеньям и вручную —
+# полное восстановление в одноразовую Mongo + подсчёт документов (>0).
+# При любом падении — сообщение владельцу через бота (Bot API).
+name: mongo-backup
+
+on:
+  schedule:
+    - cron: '23 4 * * *'   # каждый день 04:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    services:
+      # Одноразовая Mongo только для глубокой проверки (восстановление + подсчёт документов).
+      scratch-mongo:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+    env:
+      MONGO_URI: ${{ secrets.MONGO_URI }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Install mongodb database tools
+        run: |
+          set -eu
+          curl -fsSL https://www.mongodb.org/static/pgp/server-8.0.asc | gpg --dearmor -o /tmp/mongodb-server-8.0.asc.gpg
+          sudo install -m 644 /tmp/mongodb-server-8.0.asc.gpg /usr/share/keyrings/mongodb-server-8.0.gpg
+          echo 'deb [signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse' | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y mongodb-database-tools mongodb-mongosh
+
+      - name: Guards — secrets present
+        run: |
+          set -eu
+          [ -n "$MONGO_URI" ] || { echo 'MONGO_URI secret is not set (repo -> Settings -> Secrets and variables -> Actions)'; exit 1; }
+          [ -n "$BACKUP_PASSPHRASE" ] || { echo 'BACKUP_PASSPHRASE secret is not set'; exit 1; }
+
+      - name: Dump MongoDB (URI masked on failure)
+        run: |
+          set -eu
+          STAMP=$(date -u +%Y%m%d-%H%M%S)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          if ! mongodump --uri="$MONGO_URI" --gzip --quiet --archive="/tmp/expertbot-mongo-$STAMP.gz" 2>/tmp/dump.err; then
+            echo 'mongodump failed (credentials are masked):'
+            sed -E 's#(mongodb(\+srv)?)://[^@/" ]*@#\1://****:****@#g' /tmp/dump.err | tail -c 2000
+            exit 1
+          fi
+          test "$(stat -c%s /tmp/expertbot-mongo-$STAMP.gz)" -gt 1024 || { echo 'Dump is suspiciously small (<1 KB) — treating as failure'; exit 1; }
+          gzip -t "/tmp/expertbot-mongo-$STAMP.gz"
+          echo 'Daily checks passed: dump >= 1 KB and gzip archive is intact.'
+
+      - name: Deep check — restore into scratch Mongo and count documents
+        # Запускается на каждом прогоне: дешевле, чем ловить «бэкап пуст» месяц спустя.
+        run: |
+          set -eu
+          mongorestore --uri='mongodb://127.0.0.1:27017' --gzip --quiet --archive="/tmp/expertbot-mongo-$STAMP.gz"
+          mongosh --quiet 'mongodb://127.0.0.1:27017/admin' --eval '
+            let total = 0;
+            for (const d of db.getMongo().getDBNames()) {
+              if (["admin", "local", "config"].includes(d)) continue;
+              for (const c of db.getSiblingDB(d).getCollectionNames()) {
+                total += db.getSiblingDB(d).getCollection(c).countDocuments();
+              }
+            }
+            print("DOCS=" + total);
+            if (total === 0) quit(1);
+          '
+          echo 'Deep check passed: archive restores and contains documents.'
+
+      - name: Encrypt (AES-256)
+        run: |
+          set -eu
+          gpg --batch --yes --pinentry-mode loopback --cipher-algo AES256 \
+            --passphrase "$BACKUP_PASSPHRASE" \
+            -c "/tmp/expertbot-mongo-$STAMP.gz"
+          test "$(stat -c%s /tmp/expertbot-mongo-$STAMP.gz.gpg)" -gt 1024
+          echo 'Encrypted.'
+
+      - name: Publish to private backups repo and keep last 14
+        env:
+          GH_TOKEN: ${{ secrets.GH_BACKUP_TOKEN }}
+        run: |
+          set -eu
+          [ -n "$GH_TOKEN" ] || { echo 'GH_BACKUP_TOKEN secret is not set (fine-grained PAT -> boozygrimm/Expertbot-backups, Contents: Read and write)'; exit 1; }
+          gh release create "mongo-$STAMP" "/tmp/expertbot-mongo-$STAMP.gz.gpg" \
+            --repo boozygrimm/Expertbot-backups \
+            --title "Mongo dump $STAMP" \
+            --notes 'Encrypted mongodump (gpg AES-256). Restore: see README in this repo. Keep last 14.'
+          gh release list --repo boozygrimm/Expertbot-backups --limit 100 --json tagName -q '.[].tagName' \
+            | grep '^mongo-' | sort -r | tail -n +15 \
+            | while read -r tag; do
+                gh release delete "$tag" --repo boozygrimm/Expertbot-backups --yes --cleanup-tag
+              done
+          echo 'Published and pruned to the last 14 dumps.'
+
+  alert:
+    needs: dump
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify owner via bot
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          ADMIN_ID: ${{ secrets.ADMIN_ID }}
+        run: |
+          set -u
+          if [ -z "${BOT_TOKEN}" ] || [ -z "${ADMIN_ID}" ]; then
+            echo 'BOT_TOKEN/ADMIN_ID secrets are not set — cannot notify; see the failed run log.'
+            exit 1
+          fi
+          curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${ADMIN_ID}" \
+            --data-urlencode "text=⚠️ Бэкап Mongo упал: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --data-urlencode "disable_web_page_preview=true"
