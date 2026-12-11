@@ -9859,6 +9859,8 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
   color: #ffeaf1; font: 600 12px/1.4 system-ui, sans-serif; text-align: left; cursor: pointer;
 }
 .valentine-garage-button[hidden] { display: none !important; }
+.valentine-garage-static { cursor: default; }
+.valentine-garage-static .valentine-garage-label { text-transform: none; letter-spacing: normal; }
 .valentine-garage-icon { font-size: 17px; line-height: 1; }
 .valentine-garage-label { font-size: 13px; letter-spacing: .05em; text-transform: uppercase; color: #ffd3de; }
 .valentine-garage-meta { margin-left: auto; min-width: 0; font-size: 11px; color: #ffb9cb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 58%; }
