@@ -134,7 +134,12 @@ jobs:
           mkdir -p dist_apk
           VER="${{ steps.meta.outputs.version_name }}"
           if [ "${{ steps.meta.outputs.signed }}" = "true" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
-            cp android/app/build/outputs/apk/direct/release/app-direct-release.apk "dist_apk/raid-${VER}-direct-release.apk"
+            # Store-байты публикуются под обоими именами: в установленных 1.0.x–1.2.2
+            # фильтр апдейтера жёстко зашит на `*-direct-release.apk`, а Play Protect
+            # выносит вердикт по телу файла. Direct-байты (self-install) блокируются
+            # как «вредоносные»; store-байты (без REQUEST_INSTALL_PACKAGES) — зелёные.
+            # Так старые клиенты по кнопке «Скачать» получают чистое приложение.
+            cp android/app/build/outputs/apk/store/release/app-store-release.apk "dist_apk/raid-${VER}-direct-release.apk"
             cp android/app/build/outputs/apk/store/release/app-store-release.apk "dist_apk/raid-${VER}-store-release.apk"
           else
             cp android/app/build/outputs/apk/direct/debug/app-direct-debug.apk "dist_apk/raid-${VER}-direct-debug.apk"
