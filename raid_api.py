@@ -75,7 +75,7 @@ DEFAULT_CORS_ORIGINS = frozenset({
     'https://boozygrimm.github.io',
     'https://appassets.androidplatform.net',
 })
-INIT_DATA_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
+INIT_DATA_MAX_AGE_SECONDS = 24 * 60 * 60  # 24h: must stay short enough that leaked initData expires quickly
 APK_AUTH_NONCE_TTL_SECONDS = 10 * 60
 APK_SESSION_TTL_SECONDS = 90 * 24 * 60 * 60
 APK_SESSION_TOUCH_INTERVAL_SECONDS = 24 * 60 * 60
@@ -2872,7 +2872,12 @@ async def fetch_leaderboard_data(
 def _client_ip(request: web.Request) -> str:
     forwarded = request.headers.get('X-Forwarded-For', '')
     if forwarded:
-        return forwarded.split(',')[0].strip()
+        parts = [p.strip() for p in forwarded.split(',') if p.strip()]
+        if parts:
+            # Right-most entry is appended by the last (trusted) proxy; entries
+            # to its left are client-controlled and can be forged to dodge the
+            # rate limiter.
+            return parts[-1]
     return request.remote or 'unknown'
 
 

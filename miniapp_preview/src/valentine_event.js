@@ -1,5 +1,7 @@
-// February 2027 runtime. The production switch remains deliberately off;
-// only the isolated sandbox preview can exercise drops before release approval.
+// February 2027 runtime. VALENTINE_RELEASE_ENABLED is on; outside the
+// release window the UTC calendar gates keep the event inert. Dev previews
+// (localhost / 127.0.0.1 / *.e2b.app with window.__RAID_VALENTINE_PREVIEW__)
+// can exercise it before release approval.
 import { profileStorage } from './profile_visuals.js';
 import { isEn } from './i18n.js';
 import { CLASS_BY_ID, isClassUnlocked, pilotArtPath } from './config_data.js';

@@ -606,4 +606,5 @@ python -m unittest discover -s tests -v
 - [Android APK для RAID: сборка и выпуск](android/README.md)
 - [Студия кружков и голосовых: архитектура и эксплуатация](video_prototype/README.md)
 - [Тесты](tests/README.md)
-- [Исторический план и журнал проб видеокружков](VIDEO_NOTES_PLAN.md)
+- [Архив исторических документов](docs/archive/README.md)
+- [Исторический план и журнал проб видеокружков](docs/archive/VIDEO_NOTES_PLAN.md)

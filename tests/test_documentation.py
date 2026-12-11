@@ -101,7 +101,7 @@ print(json.dumps(sorted(names), ensure_ascii=False))
         self.assertEqual(sorted(used - documented), [], 'переменные без строки в .env.example')
 
     def test_local_documentation_links_exist(self):
-        for filename in ('README.md', 'COMMANDS.md', 'VIDEO_NOTES_PLAN.md',
+        for filename in ('README.md', 'COMMANDS.md', 'docs/archive/VIDEO_NOTES_PLAN.md',
                          'tests/README.md', 'video_prototype/README.md'):
             path = ROOT / filename
             for target in re.findall(r'\]\(([^ )]+)', path.read_text(encoding='utf-8')):
