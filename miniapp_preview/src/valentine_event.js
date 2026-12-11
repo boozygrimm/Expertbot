@@ -72,7 +72,12 @@ export function chooseValentineTrailReward(id) {
 }
 
 export function registerValentineHooks(next) { hooks = { ...hooks, ...(next || {}) }; }
-function progressChanged() { hooks.onProgressChanged?.(); refreshValentineUi(); }
+function progressChanged() {
+  // A background sync hook must never wedge the garage UI: rendering the
+  // event state is what keeps every story button alive.
+  try { hooks.onProgressChanged?.(); } catch (ignored) { /* storage/sync failure must not block the UI */ }
+  refreshValentineUi();
+}
 
 function enabled() { return VALENTINE_RELEASE_ENABLED || isValentineDevelopmentPreview(); }
 export function isValentineEventWindow(nowMs = raidNowMs()) {
@@ -295,7 +300,7 @@ function appendValentineTruck(host, giftCount) {
 function appendValentineTrailRewards(host) {
   const section = document.createElement('section'); section.className = 'valentine-trail-rewards';
   const heading = document.createElement('strong'); heading.textContent = text('Награды · следы пальца', 'Rewards · combat trails');
-  const complete = isPlayerValentineComplete() || februaryCalendar(VALENTINE_CYCLE_YEAR).period === 'after_event';
+  const complete = isPlayerValentineComplete() || februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period === 'after_event';
   const rewards = getValentineTrailRewardProgress();
   const selected = rewards.find(reward => reward.selected);
   const eligible = rewards.filter(reward => reward.ready);
@@ -333,10 +338,14 @@ function appendValentineTrailRewards(host) {
 
 export function openValentineEventModal() {
   if (typeof document === 'undefined') return;
+  // Ёлка rule: before the music box exists for this player there is no garage
+  // surface to open — the modal itself stays unreachable.
+  const nowMs = raidNowMs();
+  if (!valentineGarageVisibility(nowMs).visible) return;
   const modal = document.getElementById('valentine-modal');
   if (!modal) return;
+  modal.hidden = false; // open first: a render failure must not brick the dialog
   refreshValentineUi();
-  modal.hidden = false;
 }
 
 export function closeValentineEventModal() {
@@ -350,28 +359,55 @@ function valentineGarageButtonEls() {
   return {
     button: document.getElementById('valentine-garage-button'),
     label: document.getElementById('valentine-garage-label'),
-    progress: document.getElementById('valentine-garage-progress')
+    progress: document.getElementById('valentine-garage-progress'),
+    pending: document.getElementById('valentine-garage-pending')
   };
 }
 
+// Ёлка visibility rule: the February event is completely silent in the garage
+// until the player finds the music box. No bar, no hint, no archive, no count.
+// `visible` gates every garage surface; `pending` is the non-interactive
+// «Дед готовит сюрприз» line shown between the intro dialogue and the display.
+function valentineGarageVisibility(nowMs) {
+  const calendar = februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs);
+  const afterEvent = calendar.period === 'after_event';
+  const quietWindow = !enabled() || calendar.period === 'before_download' || calendar.period === 'download_only';
+  const state = story();
+  const boxStage = !!(state.ok && state.stage && state.stage !== 'none');
+  const visible = boxStage && (afterEvent || !quietWindow);
+  const pending = visible && !afterEvent && state.stage === 'surprise_pending';
+  return { calendar, afterEvent, quietWindow, state, boxStage, visible, pending };
+}
+
 export function refreshValentineUi() {
-  // `garage-valentine-banner` is now the body of the #valentine-modal dialog;
-  // the garage button (#valentine-garage-button, in the tree button's slot) is
-  // the only always-visible surface. Silent preload windows keep both hidden.
+  // `garage-valentine-banner` is the body of the #valentine-modal dialog; the
+  // garage bar (#valentine-garage-button) and the static pending line are the
+  // only always-visible surfaces. Ёлка rule: nothing shows before the player
+  // finds the music box; the quiet preload windows stay silent too.
   const host = typeof document === 'undefined' ? null : document.getElementById('garage-valentine-banner');
   if (!host) return;
   host.replaceChildren();
   const nowMs = raidNowMs();
-  const calendar = februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs);
-  const { button, label, progress } = valentineGarageButtonEls();
-  const afterEvent = calendar.period === 'after_event';
-  const quietWindow = !enabled() || calendar.period === 'before_download' || calendar.period === 'download_only';
+  const { calendar, afterEvent, quietWindow, state, visible, pending } = valentineGarageVisibility(nowMs);
+  const { button, label, progress, pending: pendingEl } = valentineGarageButtonEls();
+  if (pendingEl) pendingEl.hidden = !pending;
+  const artifactStage = state.ok && state.stage === 'artifact_found';
   if (button) {
-    button.hidden = !afterEvent && quietWindow;
-    if (label) label.textContent = afterEvent ? text('Архив', 'Archive') : text('Почта', 'Mail');
+    button.hidden = !visible || pending;
+    if (label) {
+      label.textContent = artifactStage
+        ? text('Поговорить с дедом о Находке', 'Talk to the Old Man about the Find')
+        : text('Любовь, почта и монстры', 'Love, Mail and Monsters');
+    }
+    button.setAttribute('aria-label', artifactStage
+      ? text('Поговорить с дедом о Находке', 'Talk to the Old Man about the Find')
+      : afterEvent
+        ? text('Открыть архив февральского события', 'Open the February event archive')
+        : text('Открыть событие «Любовь, почта и монстры»', 'Open the Love, Mail and Monsters event'));
   }
   if (afterEvent) {
-    if (progress) progress.textContent = text('Событие завершено', 'Event complete');
+    if (!visible) { if (progress) progress.textContent = ''; return; }
+    if (progress) progress.textContent = text('Архив', 'Archive');
     const addArchiveText = (value, tag = 'p') => {
       const node = document.createElement(tag); node.textContent = value; host.appendChild(node); return node;
     };
@@ -396,10 +432,9 @@ export function refreshValentineUi() {
     } else addArchiveText(text('Следов-сувениров пока нет.', 'No trail souvenirs recorded.'));
     return;
   }
-  // Quiet preload first: no button during the early-download window
-  // (Feb 1–6) — the pack loads in the background and the event
-  // surfaces exactly like the tree did, from Feb 7 onwards.
-  if (quietWindow) { if (progress) progress.textContent = ''; return; }
+  // Ёлка silence: no bar, no hint, not even an empty progress line before the
+  // box is found (or outside the window / while the event is disabled).
+  if (quietWindow || !visible) { if (progress) progress.textContent = ''; return; }
   const addText = (value, tag = 'p') => {
     const node = document.createElement(tag);
     node.textContent = value;
@@ -407,9 +442,10 @@ export function refreshValentineUi() {
     return node;
   };
   const status = getValentinePackStatus();
-  const state = story();
   if (progress) {
-    if (status.state !== 'ready') {
+    if (artifactStage) {
+      progress.textContent = '';
+    } else if (status.state !== 'ready') {
       progress.textContent = status.state === 'loading' ? text('Загрузка…', 'Loading…') : text('Недоступно', 'Unavailable');
     } else {
       const count = collection().result;

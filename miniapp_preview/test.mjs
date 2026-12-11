@@ -63,7 +63,7 @@ const VALENTINE_RAID_BUNDLE = (await build({
     },
   }],
 })).outputFiles[0].text;
-const VALENTINE_EVENT_BUNDLE = buildSync({
+const VALENTINE_EVENT_BUNDLE = (await build({
   entryPoints: [fileURLToPath(new URL('./src/valentine_event.js', import.meta.url))],
   absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
   bundle: true,
@@ -71,7 +71,14 @@ const VALENTINE_EVENT_BUNDLE = buildSync({
   platform: 'node',
   target: 'es2020',
   write: false,
-}).outputFiles[0].text;
+  plugins: [{
+    name: 'valentine-pack-test-fixture',
+    setup(buildApi) {
+      buildApi.onResolve({ filter: /valentine_pack\.mjs$/ }, () => ({ path: 'fixture', namespace: 'valentine-test-pack' }));
+      buildApi.onLoad({ filter: /.*/, namespace: 'valentine-test-pack' }, () => ({ contents: VALENTINE_TEST_PACK_STUB, loader: 'js' }));
+    },
+  }],
+})).outputFiles[0].text;
 
 function loadValentineRuntime({ preview = true } = {}) {
   const module = { exports: {} };
@@ -97,6 +104,67 @@ function loadValentineRuntime({ preview = true } = {}) {
   vm.runInNewContext(VALENTINE_EVENT_BUNDLE, context);
   return module.exports;
 }
+
+// The Valentine garage surfaces are driven through the real bundle with a
+// small fake DOM: the bar, the static pending line, the modal and the story
+// buttons all get asserted the way the player sees them.
+function valentineGarageHarness({ saved = new Map(), nowMs = Date.UTC(2027, 1, 10, 12) } = {}) {
+  const makeEl = tag => {
+    const el = {
+      tagName: tag, children: [], hidden: true, textContent: '', style: {}, dataset: {},
+      className: '', attrs: {}, listeners: {},
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      setAttribute(name, value) { el.attrs[name] = String(value); },
+      getAttribute(name) { return el.attrs[name] ?? null; },
+      addEventListener(type, fn) { el.listeners[type] = [...(el.listeners[type] || []), fn]; },
+      appendChild(child) { el.children.push(child); return child; },
+      append(...children) { el.children.push(...children); },
+      replaceChildren() { el.children = []; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      click() { (el.listeners.click || []).forEach(fn => fn({ target: el })); },
+    };
+    return el;
+  };
+  const elements = new Map(['garage-valentine-banner', 'valentine-garage-button', 'valentine-garage-label',
+    'valentine-garage-progress', 'valentine-garage-pending', 'valentine-garage-pending-label',
+    'valentine-modal', 'valentine-close'].map(id => [id, makeEl(id)]));
+  const storedEntries = new Map(saved);
+  storedEntries.set('raid:dev:clockOffsetMs', String(nowMs - Date.now()));
+  const localStorage = {
+    getItem: key => (storedEntries.has(key) ? storedEntries.get(key) : null),
+    setItem: (key, value) => storedEntries.set(key, String(value)),
+    removeItem: key => storedEntries.delete(key),
+  };
+  const document = {
+    querySelector: () => null,
+    getElementById: id => elements.get(id) || null,
+    createElement: tag => makeEl(tag),
+    addEventListener() {},
+    body: { classList: { add() {}, remove() {} } },
+  };
+  const window = {
+    __RAID_VALENTINE_PREVIEW__: true,
+    RaidDebug: { toolsEnabled: () => true },
+    location: { hostname: 'preview.e2b.app' },
+    addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+  };
+  const module = { exports: {} };
+  const context = {
+    module, exports: module.exports, require, console, setTimeout, clearTimeout, URL, window, document,
+    localStorage, navigator: { userAgent: '' }, Image: function Image() {}, Blob,
+    CustomEvent: function CustomEvent() {},
+    Date, Math, Promise, Set, Map, WeakMap, Array, Object, Number, String, Boolean, RegExp, JSON,
+    Error, TypeError, RangeError, Uint8Array, ArrayBuffer, TextDecoder, TextEncoder,
+    fetch: () => Promise.reject(new Error('offline')), crypto: globalThis.crypto,
+  };
+  context.globalThis = context;
+  vm.runInNewContext(VALENTINE_EVENT_BUNDLE, context);
+  return { api: module.exports, elements, storedEntries };
+}
+const valentineBucket = years => new Map([['raid:magitech:valentine:v1',
+  JSON.stringify({ version: 1, years: { '2027': years } })]]);
+const walkValentineNodes = node => (node ? [node, ...(node.children || []).flatMap(walkValentineNodes)] : []);
 
 // Raid rules use the real source with a small, timer-controlled browser shell.
 // No jsdom/backend is required, and assertions run before/after the actual
@@ -7452,6 +7520,70 @@ test('February gameplay progression requires artifact dialogue, counts unique pi
   const reloaded = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
   assert.equal(JSON.parse(values.get('raid:valentine:v1')).years['2027'].collected.length, 20);
   assert.deepEqual(readValentineStory(reloaded, { year: 2027 }), { ok: true, stage: 'active' });
+});
+
+test('February garage surfaces follow the ёлка rule: silent until the music box, full name afterwards', () => {
+  const dates = februaryDates(2027);
+  const inWindow = dates.eventAt + 3 * 86_400_000; // 10 Feb 2027
+  const afterEvent = Date.UTC(2027, 2, 5, 12);
+
+  // 1) Inside the event window, before the box: the garage is completely silent.
+  let h = valentineGarageHarness({ nowMs: inWindow });
+  h.api.refreshValentineUi();
+  assert.equal(h.elements.get('valentine-garage-button').hidden, true);
+  assert.equal(h.elements.get('valentine-garage-pending').hidden, true);
+  assert.equal(h.elements.get('garage-valentine-banner').children.length, 0);
+  h.api.openValentineEventModal();
+  assert.equal(h.elements.get('valentine-modal').hidden, true, 'modal stays unreachable before the box');
+
+  // 2) artifact_found: the garage offers "Поговорить с дедом о Находке".
+  h = valentineGarageHarness({ nowMs: inWindow,
+    saved: valentineBucket({ stage: 'artifact_found', collected: [] }) });
+  h.api.refreshValentineUi();
+  const foundButton = h.elements.get('valentine-garage-button');
+  assert.equal(foundButton.hidden, false);
+  assert.equal(h.elements.get('valentine-garage-label').textContent, 'Поговорить с дедом о Находке');
+  assert.equal(h.elements.get('valentine-garage-progress').textContent, '');
+  assert.equal(h.elements.get('valentine-garage-pending').hidden, true);
+  h.api.openValentineEventModal();
+  assert.equal(h.elements.get('valentine-modal').hidden, false);
+
+  // 3) The intro dialogue is clickable through the whole story CTA chain.
+  const talk = walkValentineNodes(h.elements.get('garage-valentine-banner'))
+    .find(n => n.textContent === 'Договорились!');
+  assert.ok(talk, 'intro dialogue renders the confirm button');
+  talk.click();
+  const afterIntro = JSON.parse(h.storedEntries.get('raid:magitech:valentine:v1')).years['2027'];
+  assert.equal(afterIntro.stage, 'surprise_pending');
+  assert.ok(afterIntro.collected.includes('val_water_shell_box'));
+  assert.equal(h.elements.get('valentine-garage-button').hidden, true);
+  assert.equal(h.elements.get('valentine-garage-pending').hidden, false, 'static pending line replaces the bar');
+  const view = walkValentineNodes(h.elements.get('garage-valentine-banner'))
+    .find(n => n.textContent === 'Посмотреть витрину');
+  assert.ok(view, 'scouting report renders the reveal button');
+  view.click();
+  const activeBucket = JSON.parse(h.storedEntries.get('raid:magitech:valentine:v1')).years['2027'];
+  assert.equal(activeBucket.stage, 'active');
+  assert.equal(h.elements.get('valentine-garage-button').hidden, false);
+  assert.equal(h.elements.get('valentine-garage-label').textContent, 'Любовь, почта и монстры');
+  assert.match(h.elements.get('valentine-garage-progress').textContent, /1\/20/);
+  assert.equal(h.elements.get('valentine-garage-pending').hidden, true);
+
+  // 4) Never-found players stay silent even after the global cutoff…
+  h = valentineGarageHarness({ nowMs: afterEvent,
+    saved: valentineBucket({ stage: 'none', collected: [] }) });
+  h.api.refreshValentineUi();
+  assert.equal(h.elements.get('valentine-garage-button').hidden, true);
+  assert.equal(h.elements.get('valentine-garage-pending').hidden, true);
+  assert.equal(h.elements.get('valentine-garage-progress').textContent, '');
+
+  // 5) …while box-finders keep the archive, carrying the full event name.
+  h = valentineGarageHarness({ nowMs: afterEvent,
+    saved: valentineBucket({ stage: 'active', collected: ['val_water_shell_box'] }) });
+  h.api.refreshValentineUi();
+  assert.equal(h.elements.get('valentine-garage-button').hidden, false);
+  assert.equal(h.elements.get('valentine-garage-label').textContent, 'Любовь, почта и монстры');
+  assert.equal(h.elements.get('valentine-garage-progress').textContent, 'Архив');
 });
 
 test('February post-event archive exposes trail souvenirs only after the UTC cutoff', () => {
