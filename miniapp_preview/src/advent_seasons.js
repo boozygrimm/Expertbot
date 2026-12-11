@@ -2,6 +2,7 @@
 // It distinguishes Advent cosmetics from independent event rewards even when
 // a monthly pack is not cached (or a future pack is already cached).
 import COSMETIC_MONTHS from '../content/advent/cosmetic_catalog.json';
+import { raidNow } from './dev_clock.js';
 
 export const ADVENT_COSMETIC_MONTHS = Object.freeze(COSMETIC_MONTHS);
 // #136 and #137 filter unknown cosmetics when writing their backups. Annual
@@ -40,7 +41,7 @@ export function adventCosmeticSeason(id) {
   return MONTH_SEASONS[month]?.[0] || '';
 }
 
-export function adventCosmeticHasArrived(id, now = new Date()) {
+export function adventCosmeticHasArrived(id, now = raidNow()) {
   const first = adventCosmeticFirstMonth(id);
   return !first || now.toISOString().slice(0, 7) >= first;
 }
@@ -128,7 +129,7 @@ export function mergeAdventRewardClaims(left, right) {
 
 // UTC dates: the last three calendar days of a season and the first four of
 // the next one. The cycle is named for the year in which that season ends.
-export function getAdventTransition(now = new Date()) {
+export function getAdventTransition(now = raidNow()) {
   const year = now.getUTCFullYear(), month = now.getUTCMonth() + 1, day = now.getUTCDate();
   let endMonth = 0;
   if ([2, 5, 8, 11].includes(month)) {
@@ -200,7 +201,7 @@ export function mergeAdventSouvenirBackups(left, right, unlocked) {
   return { ...fallback, ...owned };
 }
 
-export function isAdventCosmeticAvailable(id, souvenirs = {}, now = new Date()) {
+export function isAdventCosmeticAvailable(id, souvenirs = {}, now = raidNow()) {
   const first = adventCosmeticFirstMonth(id);
   if (!first) return true; // Event and legacy rewards have their own rules.
   if (!adventCosmeticHasArrived(id, now)) return false;

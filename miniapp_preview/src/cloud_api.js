@@ -38,12 +38,25 @@ export let BEER_LB_REQ_SEQ = 0;
 export let BEER_WEEK_MODE = 'current';
 let GUEST_REG_PROMISE = null;
 
+// Hosts where the ?api= override is honoured (local dev + in-app/preview test hosts).
+// Everywhere else (GitHub Pages, Android appassets, any untrusted origin) the override
+// is ignored so a crafted link cannot redirect initData to a foreign server.
+function isOverrideAllowedHost(hostName) {
+  const h = String(hostName || '').toLowerCase();
+  if (!h) return false;
+  if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === 'raid.test') return true;
+  return h.endsWith('.e2b.app');
+}
+
 export function resolveCloudApiUrl() {
   try {
     const params = typeof URLSearchParams === 'function' ? new URLSearchParams(window.location?.search || '') : null;
     const raw = (params?.get('api') || '').trim();
     if (raw === 'off' || raw === '0' || raw === 'none') return '';
-    if (raw && /^https?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s?#]*)?$/i.test(raw)) return raw.replace(/\/+$/, '');
+    if (raw && /^https?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s?#]*)?$/i.test(raw)) {
+      if (isOverrideAllowedHost(window.location?.hostname)) return raw.replace(/\/+$/, '');
+      return CLOUD_API_DEFAULT;
+    }
     if (window.location?.hostname === 'raid.test') return '';
     return CLOUD_API_DEFAULT;
   } catch (e) { return ''; }

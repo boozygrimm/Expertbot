@@ -1,6 +1,7 @@
 import { CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, RAID_REGIONS, classLevelOf, isClassUnlocked, levelUpClass, unlockClass } from './config_data.js';
 import { isEn as isEnglish, langLocale, tData, tx } from './i18n.js';
 import { profileStorage } from './profile_visuals.js';
+import { readTreeRetire, isTreeTrailArchived, treeSouvenirId } from './tree_retire.js';
 import { S, el, syncClassAchievements } from './state_storage.js';
 import { runScore } from './board_combat.js';
 import { queueCapsuleReveal, setStoryEvent, maybeShowCapsuleReveal } from './story_lore.js';
@@ -16,6 +17,7 @@ import { FIRST_RECURRING_MONTH, createRecurringAdventMonth, originalAdventReward
 import REWARD_FIXES from '../content/advent/reward_fixes.json';
 import STAR_SCHEDULE_FIXES from '../content/advent/star_schedule_fixes.json';
 import CLAIMED_REWARD_RECOVERY from '../content/advent/claimed_reward_recovery.json';
+import { raidNow, raidNowMs } from './dev_clock.js';
 
 export const COSMETICS_STORAGE_KEY = 'raid:cosmetics:v1';
 // Earlier builds can rewrite the cosmetics blob and their v1 backup without
@@ -466,6 +468,7 @@ export const ADVENT_RU = Object.freeze({
   dailyTopRulesPrevious: 'Этот Топ для других условий; текущий контракт может отличаться.',
   wardrobeIntro: 'Награды Адвента сохраняются навсегда: носи их в свой сезон, начиная с месяца награды. В переходную неделю можно оставить одну вещь сувениром навсегда.',
   wardrobeArchived: 'Архив · вернётся с {month}',
+  wardrobeTreeArchiveNote: 'Архив · вернётся с декабря 2027',
   wardrobeSouvenirTag: 'Сувенир',
   wardrobeSouvenirTitle: 'Сувенир сезона',
   wardrobeSouvenirOff: 'В переходную неделю можно выбрать одну заработанную вещь уходящего сезона — она останется доступной всегда.',
@@ -890,19 +893,19 @@ function escapeHtml(value) {
 }
 
 // --- Date & deterministic Daily Contract generator --------------------------
-export function getTodayUtcDateStr(nowDate = new Date()) {
+export function getTodayUtcDateStr(nowDate = raidNow()) {
   const y = nowDate.getUTCFullYear();
   const m = String(nowDate.getUTCMonth() + 1).padStart(2, '0');
   const d = String(nowDate.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
-export function getYesterdayUtcDateStr(nowDate = new Date()) {
+export function getYesterdayUtcDateStr(nowDate = raidNow()) {
   const prev = new Date(nowDate.getTime() - 86_400_000);
   return getTodayUtcDateStr(prev);
 }
 
-export function getAdventYear(nowDate = new Date()) {
+export function getAdventYear(nowDate = raidNow()) {
   return nowDate.getUTCFullYear();
 }
 
@@ -1106,7 +1109,7 @@ export function getAdventDayDateStr(dayNum, monthOrYear = null) {
 
 // Only this month is playable, with one exception: the final month of the
 // outgoing season remains open through the seven-day transition week.
-export function getMaxUnlockableAdventDay(nowDate = new Date(), month = null) {
+export function getMaxUnlockableAdventDay(nowDate = raidNow(), month = null) {
   const today = getTodayUtcDateStr(nowDate);
   const m = month || getAdventMonthFor(today);
   if (!m || today < m.from) return 0;
@@ -1117,7 +1120,7 @@ export function getMaxUnlockableAdventDay(nowDate = new Date(), month = null) {
   return Math.max(1, Math.min(ADVENT_TOTAL_DAYS, offset + 1));
 }
 
-export function getAdventDayAccess(dayNum, month, state = readAdventState(), now = new Date()) {
+export function getAdventDayAccess(dayNum, month, state = readAdventState(), now = raidNow()) {
   const d = Math.trunc(Number(dayNum) || 0);
   if (!month || d < 1 || d > ADVENT_TOTAL_DAYS || !isAdventMonthLoaded(month.id, month)) {
     return { allowed: false, reason: 'unavailable', catchup: false };
@@ -1139,7 +1142,7 @@ export function getAdventDayAccess(dayNum, month, state = readAdventState(), now
 
 // Day number of today's contract, or null when today is outside the window
 // (a catch-up day after the month, or before it starts).
-export function getTodayAdventDayNum(nowDate = new Date()) {
+export function getTodayAdventDayNum(nowDate = raidNow()) {
   // Only the first 25 days have a numbered Advent window. The daily contract
   // continues after that, even outside a season's transition week.
   return dayNumForDate(getTodayUtcDateStr(nowDate));
@@ -1404,9 +1407,12 @@ function cloneCosmeticsState(src) {
 
 // Store the pilot's last picks unchanged. This view hides archived equipment
 // from the game while letting it come back automatically in its own month.
-export function getActiveCosmeticsState(state = readCosmeticsState(), now = new Date()) {
+export function getActiveCosmeticsState(state = readCosmeticsState(), now = raidNow()) {
   const active = cloneCosmeticsState(state);
-  const available = id => !id || isAdventCosmeticAvailable(id, active.souvenirs, now);
+  const retire = treeRetireRecord();
+  const nowMs = now instanceof Date ? now.getTime() : Number(now) || raidNowMs();
+  const available = id => !id
+    || (isAdventCosmeticAvailable(id, active.souvenirs, now) && !isTreeTrailArchived(id, retire, nowMs));
   for (const slot of ['ribbon', 'badge', 'title', 'trail']) {
     if (!available(active.equipped[slot])) active.equipped[slot] = '';
   }
@@ -1720,7 +1726,7 @@ export function repairClaimedAdventRewards({ sync = true } = {}) {
   return changed;
 }
 
-export function chooseAdventSouvenir(id, now = new Date()) {
+export function chooseAdventSouvenir(id, now = raidNow()) {
   const transition = getAdventTransition(now);
   if (!transition) return { ok: false, reason: 'outside_transition' };
   const cos = readCosmeticsState();
@@ -1735,7 +1741,8 @@ export function chooseAdventSouvenir(id, now = new Date()) {
 // --- Cosmetic Accessors for Combat Canvas, CSS, Leaderboards & Radio --------
 function activeCombatCosmetic(state, slot, catalog) {
   const id = state?.equipped[slot];
-  return id && isAdventCosmeticAvailable(id, state.souvenirs) ? catalog[id] || null : null;
+  return id && isAdventCosmeticAvailable(id, state.souvenirs) && !isTreeTrailArchived(id, treeRetireRecord())
+    ? catalog[id] || null : null;
 }
 export function getEquippedRibbonPalette() {
   const ribbon = activeCombatCosmetic(readCachedCosmeticsState(), 'ribbon', COSMETIC_RIBBONS);
@@ -1900,7 +1907,8 @@ export function equipCosmetic(slot, id) {
     return true;
   }
   if (!['ribbon', 'frame', 'badge', 'title', 'trail'].includes(slot)) return false;
-  if (id && (!cos.unlocked.includes(id) || !isAdventCosmeticAvailable(id, cos.souvenirs))) return false;
+  if (id && (!cos.unlocked.includes(id) || !isAdventCosmeticAvailable(id, cos.souvenirs)
+      || (COSMETIC_TRAILS[id] && isTreeTrailArchived(id, treeRetireRecord())))) return false;
   cos.equipped[slot] = id || '';
   // Picking a frame in the generic slot applies it to every surface that has no
   // explicit choice yet, which keeps the old one-click behaviour for pilots who
@@ -2116,7 +2124,7 @@ export function claimAdventDay(dayNum, monthId = null) {
   const repeatDay = cfg.kind !== 'trophy' && cfg.kind !== 'lore'
     && regularIds.some(cid => cos.unlocked.includes(cid));
   const newlyUnlocked = [];
-  const claimedAt = Date.now();
+  const claimedAt = raidNowMs();
   const unlock = cid => {
     if (cos.unlocked.includes(cid)) return;
     cos.unlocked.push(cid);
@@ -2233,7 +2241,7 @@ export function onDailyRunFinished(runState) {
       turn,
       kills,
       won,
-      finished_at: Date.now(),
+      finished_at: raidNowMs(),
     });
   }
 
@@ -2294,7 +2302,7 @@ export function buildGameoverDailyCard(dailyResult) {
 // --- Garage Badge Dot -------------------------------------------------------
 export function hasAdventAttention() {
   const adv = readAdventState();
-  const now = new Date();
+  const now = raidNow();
   const month = getAdventMonthFor(getTodayUtcDateStr(now));
   const { days } = getAdventMonthState(month.id, adv);
   const transition = getAdventTransition(now);
@@ -2431,7 +2439,7 @@ function renderContractTab(body) {
   const adv = readAdventState();
   const month = getAdventMonth();
   const monthState = getAdventMonthState(month.id, adv);
-  const now = new Date(), today = getTodayUtcDateStr(now);
+  const now = raidNow(), today = getTodayUtcDateStr(now);
   // The Daily Contract continues on dates without a numbered Advent window,
   // even when the most recent calendar has already been archived.
   if (!getTodayAdventDayNum(now)) {
@@ -2781,6 +2789,18 @@ function wardrobeTabsBar(dict) {
   return bar;
 }
 
+// Кэш записи «убрать ёлочку» по сырой строке хранилища: гардероб и бой
+// дёргают её часто, а JSON парсить каждый раз не хочется.
+let _treeRetireCache = { raw: undefined, value: null };
+function treeRetireRecord() {
+  let raw = null;
+  try { raw = profileStorage.getItem('raid:seasonal'); } catch { return null; }
+  if (raw !== _treeRetireCache.raw) {
+    _treeRetireCache = { raw, value: readTreeRetire(profileStorage) };
+  }
+  return _treeRetireCache.value;
+}
+
 const RETIRED_ADVENT_TRAILS = new Set(Object.values(REWARD_FIXES).flatMap(days => Object.values(days).map(fix => fix.old)));
 
 function showWardrobeItem(id, cos) {
@@ -2939,10 +2959,14 @@ function renderStyleTab(body, ctx) {
     renderAdventModal();
   });
   trailChips.appendChild(noneTrail);
+  const retire = treeRetireRecord();
+  const treeSouvenir = treeSouvenirId(retire);
   for (const tr of Object.values(COSMETIC_TRAILS)) {
     if (!showWardrobeItem(tr.id, cos)) continue;
     const owned = unlockedSet.has(tr.id);
-    const archived = owned && !isAdventCosmeticAvailable(tr.id, cos.souvenirs);
+    const adventArchived = owned && !isAdventCosmeticAvailable(tr.id, cos.souvenirs);
+    const treeArchived = owned && isTreeTrailArchived(tr.id, retire);
+    const archived = adventArchived || treeArchived;
     const locked = !owned || archived;
     const btn = styleChip({
       id: tr.id,
@@ -2950,8 +2974,8 @@ function renderStyleTab(body, ctx) {
       glyph: tr.glyph || '✨',
       active: cos.equipped.trail === tr.id,
       stamp: owned ? getAdventStampLabel(cos.stamps[tr.id]) : '',
-      locked, archived, souvenir: isSouvenir(tr.id, cos), souvenirText: dict.wardrobeSouvenirTag,
-      unlockText: archived ? archivedLabel(tr.id, dict) : locked ? chipLabelUnlock(tr.id, dict, sources) : '',
+      locked, archived, souvenir: isSouvenir(tr.id, cos) || tr.id === treeSouvenir, souvenirText: dict.wardrobeSouvenirTag,
+      unlockText: archived ? (treeArchived && !adventArchived ? (dict.wardrobeTreeArchiveNote || 'Archive') : archivedLabel(tr.id, dict)) : locked ? chipLabelUnlock(tr.id, dict, sources) : '',
     });
     if (!locked) {
       btn.addEventListener('click', () => {
@@ -3018,7 +3042,7 @@ function renderProfileTab(body, ctx) {
   });
   badgeChips.appendChild(noneBadge);
   const annualIds = cos.unlocked.filter(id => annualAdventBadgeYear(id));
-  const now = new Date();
+  const now = raidNow();
   if (now.getUTCMonth() === 11 && now.getUTCFullYear() >= 2026) annualIds.push(`badge_advent_${now.getUTCFullYear()}`);
   const badges = [...Object.values(COSMETIC_BADGES), ...[...new Set(annualIds)].map(id => ({ id, glyph: getCosmeticBadgeGlyph(id) }))];
   for (const b of badges) {
@@ -3032,7 +3056,7 @@ function renderProfileTab(body, ctx) {
       glyph: b.glyph,
       active: cos.equipped.badge === b.id,
       stamp: owned ? getAdventStampLabel(cos.stamps[b.id]) : '',
-      locked, archived, souvenir: isSouvenir(b.id, cos), souvenirText: dict.wardrobeSouvenirTag,
+      locked, archived, souvenir: isSouvenir(b.id, cos) || b.id === treeSouvenirId(treeRetireRecord()), souvenirText: dict.wardrobeSouvenirTag,
       unlockText: archived ? archivedLabel(b.id, dict) : locked && annualAdventBadgeYear(b.id)
         ? fmt(dict.adventAnnualHint, { year: annualAdventBadgeYear(b.id) }) : locked ? chipLabelUnlock(b.id, dict, sources) : '',
     });
@@ -3354,7 +3378,7 @@ export function openAdventModal(tab = 'contract', dayNum = undefined, monthId = 
   } else {
     const month = getAdventMonth();
     const { days } = getAdventMonthState(month.id);
-    const maxDay = getMaxUnlockableAdventDay(new Date(), month);
+    const maxDay = getMaxUnlockableAdventDay(raidNow(), month);
     // On transition week, the first unclaimed window is the only new one
     // playable; otherwise prefer a claimable window or today's contract.
     const transition = getAdventTransition();
@@ -3415,7 +3439,7 @@ function refreshAdventForDate() {
 
 function scheduleAdventDateRefresh() {
   if (ADVENT_DATE_TIMER) clearTimeout(ADVENT_DATE_TIMER);
-  const now = new Date();
+  const now = raidNow();
   const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
   ADVENT_DATE_TIMER = setTimeout(() => {
     ADVENT_DATE_TIMER = 0;

@@ -727,6 +727,29 @@ test('built raid achievements: menu reader blocks background skills, chains and 
   } finally { dom.window.close(); }
 });
 
+test('built raid run save: event ornament cells (festive gear, valentine loot, fortune cookie) round-trip through the checkpoint validator', async () => {
+  let b = await openRaid();
+  try {
+    const s = b.raid.state;
+    s.board[0] = { type: 'ornament', valentineLoot: { kind: 'gift', id: 'val_water_shell_box', year: 2027 } };
+    s.board[1] = { type: 'ornament', fortune: true };
+    s.board[2] = { type: 'ornament', festiveGear: { kind: 'garland', classId: 'adventurer' } };
+    s.board[3] = { type: 'ornament', ornamentId: 'tree_test_ornament', isArtifact: true };
+    assert.equal(b.raid.saveRun(), true, 'event ornament cells must not poison the checkpoint save');
+    const saved = raidStorageSnapshot(b.dom);
+    b.dom.window.close();
+    b = await openRaid({ saved, start: false });
+    b.dom.window.document.querySelector('#picker-resume').click();
+    const resumed = b.raid.state.board.map(cell => JSON.parse(JSON.stringify(cell)));
+    assert.deepEqual(resumed[0], { type: 'ornament', valentineLoot: { kind: 'gift', id: 'val_water_shell_box', year: 2027 } });
+    assert.deepEqual(resumed[1], { type: 'ornament', fortune: true });
+    assert.deepEqual(resumed[2], { type: 'ornament', festiveGear: { kind: 'garland', classId: 'adventurer' } });
+    assert.equal(resumed[3].ornamentId, 'tree_test_ornament');
+    assert.equal(resumed[3].isArtifact, true);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('built raid achievements: actual XP milestone notifies without stealing focus; a partial level draft cannot be bypassed by the reader', async () => {
   const b = await openRaid(), { raid, dom } = b, doc = dom.window.document;
   try {
@@ -9712,9 +9735,13 @@ test('magitech releases #99/#102: seasonal artifact & paced ornaments drop throu
     assert.equal(b.raid.hasMechCardGarland('adventurer'), true);
     assert.equal(b.raid.hasPilotSantaHat('Werewolf'), false, 'locked assassin never receives festive gear');
 
-    // Now that all currently unlocked mechs are dressed, boss kills drop Rune Fortune Cookies.
+    // Now that all currently unlocked mechs are dressed, boss kills drop Rune Fortune Cookies —
+    // as a board trophy tile that a tap banks without an enemy turn (#100).
     const fc1 = b.raid.rollSeasonalBoardOrnamentDrop({ region: 'earth', isBoss: true, rng: () => 0.01 });
     assert.equal(fc1.cookie, true);
+    b.raid.state.board[9] = { type: 'ornament', fortune: true };
+    assert.equal(b.raid.claimOrnament(9), true, 'tapping the cookie trophy banks it');
+    assert.equal(b.raid.readSeasonalState().fortunes.unopened, 1, 'the tap, not the kill, banks the cookie');
     b.raid.openSeasonalTreeModal('fortunes');
     assert.equal(doc.querySelector('[data-seasonal-tab="fortunes"]').hidden, false, 'fortunes tab unlocks once all 20 event ornaments and unlocked mech gear are collected');
     const cracked = b.raid.crackFortuneCookie();
@@ -9792,6 +9819,88 @@ test('magitech releases #99/#102: seasonal artifact & paced ornaments drop throu
     assert.equal(b.raid.state.turn, turnBefore, 'claiming ornament does not advance enemy turn');
     assert.ok(b.raid.readSeasonalState().events['2026_new_year'].items.includes('earth_owl'), 'claimed ornament added to tree collection');
 
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('magitech #100: «Можно и убрать ёлочку» retires the tree, archives the unchosen trails and keeps cookie trophies', async () => {
+  let setNow;
+  const trails = ['trail_frost_mist', 'trail_stardust', 'trail_ember_comet', 'trail_neon_blade', 'trail_sparkler', 'trail_firework'];
+  const b = await openMagitech({
+    start: false,
+    saved: {
+      [magitechKey('raid:cosmetics:v1')]: JSON.stringify({
+        unlocked: [...trails, 'badge_pine'],
+        equipped: { trail: 'trail_firework', badge: 'badge_pine' },
+      }),
+    },
+    setup(w) {
+      setNow = mutableAdventClock(w, '2027-01-16T12:00:00Z');
+      w.fetch = () => Promise.reject(new Error('offline'));
+      w.HTMLCanvasElement.prototype.getContext = () => ({ setTransform() {}, clearRect() {}, beginPath() {}, moveTo() {}, arc() {}, fill() {} });
+    },
+  });
+  const doc = b.dom.window.document, r = b.raid;
+  try {
+    seedFestiveEvent(b, { ornaments: 20, hats: ['adventurer'], garlands: ['adventurer'] });
+    const seeded = r.readSeasonalState();
+    seeded.fortunes.unopened = 3;
+    b.dom.window.localStorage.setItem('raid:magitech:seasonal', JSON.stringify(seeded));
+
+    // Retire button shows only inside the tree tab after 2027-01-15.
+    r.openSeasonalTreeModal('tree');
+    const retireBtn = doc.querySelector('#seasonal-retire-btn');
+    assert.ok(retireBtn, 'retire button is visible to an active tree once the option opens');
+    retireBtn.click();
+    const confirmBtn = doc.querySelector('#tree-retire-confirm-btn');
+    assert.ok(confirmBtn, 'confirmation sheet opens');
+    const pick = doc.querySelector('input[name="tree-retire-souvenir"][value="trail:trail_stardust"]');
+    assert.ok(pick, 'the owned tree trail is offered as a souvenir');
+    assert.ok(doc.querySelector('input[name="tree-retire-souvenir"][value="badge:badge_pine"]'), 'the Fir badge is offered as a souvenir');
+    pick.checked = true;
+    confirmBtn.click();
+
+    const retired = r.readSeasonalState();
+    assert.ok(retired.treeRetire?.retiredAt > 0, 'retire record persisted in the seasonal blob');
+    assert.equal(retired.treeRetire.souvenirKind, 'trail');
+    assert.equal(retired.treeRetire.souvenirId, 'trail_stardust');
+    assert.deepEqual([...retired.treeRetire.archivedTrails].sort(), trails.filter(t => t !== 'trail_stardust').sort(), 'every unchosen tree trail is archived, the souvenir is not');
+    assert.equal(r.readCosmeticsState().equipped.trail, 'trail_stardust', 'an archived equipped trail is replaced by the chosen souvenir');
+    assert.equal(doc.documentElement.getAttribute('data-raid-tree'), 'off', 'the garage tree goes away');
+
+    // The tree modal collapses to the fortunes-only cookie jar.
+    r.openSeasonalTreeModal('tree');
+    assert.equal(doc.querySelector('[data-seasonal-tab="tree"]').hidden, true, 'tree tab hides after retirement');
+    assert.equal(doc.querySelector('[data-seasonal-tab="fortunes"]').hidden, false, 'fortunes stay available');
+    assert.equal(doc.querySelector('#seasonal-retire-btn'), null, 'retire button never shows again');
+    r.closeSeasonalModal();
+
+    // Cookie trophy: board tile renders, tap claims, no enemy turn passes.
+    r.newGame('adventurer', 1, 'normal');
+    const turnBefore = r.state.turn;
+    r.state.board[7] = { type: 'ornament', fortune: true };
+    r.renderBoard();
+    assert.ok(doc.querySelector('.cell[data-idx="7"] .cookie-art'), 'fortune cookie renders as a board trophy tile');
+    assert.equal(r.claimOrnament(7), true, 'tapping the cookie claims it');
+    assert.equal(r.readSeasonalState().fortunes.unopened, 4, 'claimed cookie lands in the jar');
+    assert.equal(r.state.turn, turnBefore, 'claiming the cookie does not advance the enemy turn');
+
+    // Wardrobe: unchosen tree trails are locked as «Архив», the souvenir stays usable.
+    r.openAdventModal('wardrobe');
+    doc.querySelectorAll('.wardrobe-tab')[1].click(); // «Дуга и след»
+    for (const id of trails) {
+      const chip = doc.querySelector(`.style-chip[data-cosmetic-id="${id}"]`);
+      assert.ok(chip, `chip rendered for ${id}`);
+      if (id === 'trail_stardust') {
+        assert.equal(chip.disabled, false, 'the chosen souvenir is never archived');
+        assert.match(chip.textContent, /Сувенир/i);
+      } else {
+        assert.equal(chip.disabled, true, `${id} is locked after retirement`);
+        assert.match(chip.textContent, /Архив · вернётся с декабря 2027/i);
+      }
+    }
+    assert.equal(r.equipCosmetic('trail', 'trail_firework'), false, 'archived trail cannot be equipped');
+    assert.equal(r.equipCosmetic('trail', 'trail_stardust'), true, 'souvenir stays equippable');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
@@ -10095,7 +10204,12 @@ test('magitech #115: real chain drops a hat, saves it across restart, and tap cl
     assert.equal(r.hasMechCardGarland('adventurer'), true);
     assert.equal(r.state.turn, garlandTurn);
     assert.equal(r.areFortunesAvailable(), true);
+    r.state.seasonalOrnamentKillsSinceDrop = 7; // the previous kill plus six more special kills, like every gift drop
     killFestiveBoss(b);
+    const cookieSlot = r.state.board.findIndex(c => c?.type === 'ornament' && c.fortune);
+    assert.ok(cookieSlot >= 0, 'the boss kill leaves a cookie trophy on the board');
+    assert.equal(r.readSeasonalState().fortunes.unopened, 0, 'the cookie is not banked until tapped');
+    assert.equal(r.claimOrnament(cookieSlot), true, 'tapping the cookie trophy banks it');
     assert.equal(r.readSeasonalState().fortunes.unopened, 1, 'cookies resume after all currently unlocked gear is collected');
 
     r.unlockClass('rogue');
@@ -12696,4 +12810,49 @@ test('annual Advent: an old v2 souvenir rewrite cannot erase an exclusive keepsa
     assert.equal(restored.raid.isAdventCosmeticAvailable('badge_advent_2027', cos.souvenirs), true);
     assert.deepEqual(restored.errors, []);
   } finally { restored.dom.window.close(); }
+});
+
+test('dev tools (debug gate): hidden in release, date shift and mech-level seeding work in debug', async () => {
+  // 1) Release/browser profile: fieldset exists but stays hidden and inert
+  const b1 = await openMagitech({ start: false });
+  try {
+    const doc = b1.dom.window.document;
+    assert.equal(doc.querySelector('#picker-dev-tools').hidden, true, 'dev fieldset hidden without the native debug bridge');
+    assert.equal(b1.dom.window.localStorage.getItem('raid:dev:clockOffsetMs'), null, 'no offset without debug');
+    assert.deepEqual(b1.errors, []);
+  } finally { b1.dom.window.close(); }
+
+  // 2) Debug build: bridge present → fieldset visible, sliders rewire calendar + mech levels
+  const b2 = await openMagitech({
+    start: false,
+    setup: window => { window.RaidDebug = { toolsEnabled: () => true }; },
+  });
+  try {
+    const doc = b2.dom.window.document;
+    const panel = doc.querySelector('#picker-dev-tools');
+    assert.equal(panel.hidden, false, 'dev fieldset visible in debug builds');
+    const clockSlider = doc.querySelector('#dev-clock-slider');
+    clockSlider.value = '90';
+    clockSlider.dispatchEvent(new b2.dom.window.Event('input', { bubbles: true }));
+    assert.equal(b2.dom.window.localStorage.getItem('raid:dev:clockOffsetMs'), String(90 * 86_400_000), 'date shift persists in localStorage');
+    assert.match(doc.querySelector('#dev-clock-value').textContent, /2027/, 'in-game date reflects the shift (Dec 2026 + 90d lands in 2027)');
+    doc.querySelector('#dev-clock-reset').click();
+    assert.equal(b2.dom.window.localStorage.getItem('raid:dev:clockOffsetMs'), null, 'reset clears the shift');
+
+    const levelsKey = magitechKey('raid:classLevels');
+    const levelSlider = doc.querySelector('#dev-level-slider');
+    levelSlider.value = '7';
+    levelSlider.dispatchEvent(new b2.dom.window.Event('input', { bubbles: true }));
+    const seeded = JSON.parse(b2.dom.window.localStorage.getItem(levelsKey) || '{}');
+    assert.equal(seeded.adventurer, 1, 'Adventurer untouched by the general slider');
+    for (const id of ['barbarian', 'mage', 'ranger', 'rogue', 'priest', 'paladin', 'raider', 'warrior', 'assassin']) {
+      assert.equal(seeded[id], 7, `mech ${id} seeded to level 7`);
+    }
+    levelSlider.value = '0';
+    levelSlider.dispatchEvent(new b2.dom.window.Event('input', { bubbles: true }));
+    const cleared = JSON.parse(b2.dom.window.localStorage.getItem(levelsKey) || '{}');
+    assert.equal(cleared.adventurer, 1, 'Adventurer remains unlocked at zero');
+    assert.equal(Object.keys(cleared).length, 1, 'zero locks every other mech');
+    assert.deepEqual(b2.errors, []);
+  } finally { b2.dom.window.close(); }
 });

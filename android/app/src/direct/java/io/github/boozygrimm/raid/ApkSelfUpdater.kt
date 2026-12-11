@@ -18,8 +18,9 @@ import java.net.URL
 /**
  * Self-updater for the `direct` flavor (4PDA / direct APK distribution).
  * Checks GitHub Releases API for newer `apk-vX.Y.Z` tags, downloads the
- * `-direct-release.apk` asset, verifies SHA-256 when `SHA256SUMS.txt` is
- * present, and launches the standard Android package installer via FileProvider.
+ * `-direct-release.apk` asset, verifies SHA-256 against `SHA256SUMS.txt`,
+ * and launches the standard Android package installer via FileProvider.
+ * Fails closed: the APK is refused unless a matching checksum is available.
  */
 class ApkSelfUpdater(private val context: Context) {
 
@@ -78,15 +79,16 @@ class ApkSelfUpdater(private val context: Context) {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val expectedSha = rel.sumsUrl?.let { fetchExpectedSha(it, rel.apkFileName) }
+                if (expectedSha == null) {
+                    throw SecurityException("APK integrity cannot be verified (no SHA-256 match) — refusing to install")
+                }
                 val outDir = File(context.cacheDir, "apk_updates").apply { mkdirs() }
                 val outFile = File(outDir, rel.apkFileName)
                 val bytes = httpGetBytes(rel.apkUrl)
                     ?: throw IllegalStateException("Download failed")
-                if (expectedSha != null) {
-                    val actual = OtaUpdater.sha256Hex(bytes)
-                    if (!actual.equals(expectedSha, ignoreCase = true)) {
-                        throw SecurityException("APK SHA-256 mismatch")
-                    }
+                val actual = OtaUpdater.sha256Hex(bytes)
+                if (!actual.equals(expectedSha, ignoreCase = true)) {
+                    throw SecurityException("APK SHA-256 mismatch")
                 }
                 outFile.writeBytes(bytes)
                 val uri: Uri = FileProvider.getUriForFile(
@@ -117,8 +119,11 @@ class ApkSelfUpdater(private val context: Context) {
         val text = httpGetString(sumsUrl) ?: return null
         for (line in text.lineSequence()) {
             val parts = line.trim().split(Regex("\\s+"))
-            if (parts.size >= 2 && parts[1].endsWith(fileName)) {
-                return parts[0]
+            if (parts.size >= 2) {
+                val name = parts[1].removePrefix("*")
+                if (name == fileName) {
+                    return parts[0]
+                }
             }
         }
         return null

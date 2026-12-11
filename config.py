@@ -8,7 +8,17 @@ load_dotenv()
 # Основные токены
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN", "")
 MONGO_URI = os.getenv("MONGO_URI", "")
-ADMIN_ID = int(os.getenv("ADMIN_ID", "980561369"))
+# Личный ID владельца в репозитории не хранится: задайте ADMIN_ID в окружении
+# (Render -> Environment). Без него бот падает с понятной ошибкой.
+_admin_id = os.getenv("ADMIN_ID", "").strip()
+if not _admin_id:
+    raise RuntimeError("ADMIN_ID не задан. Укажите Telegram user id владельца бота в .env или переменных окружения (см. .env.example).")
+try:
+    ADMIN_ID = int(_admin_id)
+except ValueError:
+    raise RuntimeError(f"ADMIN_ID должен быть числом (Telegram user id), получено: {_admin_id!r}") from None
+if ADMIN_ID <= 0:
+    raise RuntimeError(f"ADMIN_ID должен быть положительным Telegram user id, получено: {ADMIN_ID}")
 
 # Ключи Gemini (теперь используем единое имя GEMINI_KEYS)
 raw_keys = os.getenv("GEMINI_KEYS") or os.getenv("GEMINI_API_KEYS") or ""

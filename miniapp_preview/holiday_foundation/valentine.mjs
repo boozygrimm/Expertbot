@@ -1,3 +1,4 @@
+import { raidNowMs } from '../src/dev_clock.js';
 // February-event calendar and profile-scoped progress helpers. The unreleased
 // gameplay uses this local state; it must not be enabled before synchronization,
 // compatibility and the remaining release rules are completed and verified.
@@ -63,7 +64,7 @@ export function februaryCalendar(year, nowMs) {
 // Only a date gate, not the production GitHub loader or binary cache. The
 // caller owns the actual request and must not call it by another ungated path.
 // A failed request never modifies progress; a later call can retry.
-export function completeValentineEvent(storage, { year, nowMs = Date.now() } = {}) {
+export function completeValentineEvent(storage, { year, nowMs = raidNowMs() } = {}) {
   if (!validYear(year)) return { ok: false, reason: 'invalid_year' };
   const dates = februaryDates(year);
   if (!Number.isFinite(nowMs) || nowMs < dates.voluntaryCompletionAt || nowMs >= dates.eventEndsAt) {

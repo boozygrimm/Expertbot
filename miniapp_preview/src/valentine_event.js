@@ -1,5 +1,7 @@
-// February 2027 runtime. The production switch remains deliberately off;
-// only the isolated sandbox preview can exercise drops before release approval.
+// February 2027 runtime. VALENTINE_RELEASE_ENABLED is on; outside the
+// release window the UTC calendar gates keep the event inert. Dev previews
+// (localhost / 127.0.0.1 / *.e2b.app with window.__RAID_VALENTINE_PREVIEW__)
+// can exercise it before release approval.
 import { profileStorage } from './profile_visuals.js';
 import { isEn } from './i18n.js';
 import { CLASS_BY_ID, isClassUnlocked, pilotArtPath } from './config_data.js';
@@ -12,6 +14,7 @@ import { VALENTINE_FIRST_GIFT, activateValentineDisplay, completeValentineEvent,
 import { VALENTINE_CYCLE_YEAR, ensureValentinePack, getValentineAssetUrl,
   getValentineCardCatalog, getValentinePackCatalog, getValentinePackStatus,
   initValentinePackLoader, isValentineDevelopmentPreview } from './valentine_pack.mjs';
+import { raidNowMs } from './dev_clock.js';
 
 export const VALENTINE_RELEASE_ENABLED = true;
 const PROGRESS_KEY = 'raid:valentine:v1';
@@ -53,7 +56,7 @@ export function getValentineTrailRewardProgress() {
 }
 
 export function chooseValentineTrailReward(id) {
-  const afterGlobalEnd = februaryCalendar(VALENTINE_CYCLE_YEAR, Date.now()).period === 'after_event';
+  const afterGlobalEnd = februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period === 'after_event';
   if ((!isPlayerValentineComplete() && !afterGlobalEnd) || getValentinePackStatus().state !== 'ready') return false;
   const rewards = getValentineTrailRewardProgress();
   const reward = rewards.find(item => item.id === id);
@@ -72,10 +75,10 @@ export function registerValentineHooks(next) { hooks = { ...hooks, ...(next || {
 function progressChanged() { hooks.onProgressChanged?.(); refreshValentineUi(); }
 
 function enabled() { return VALENTINE_RELEASE_ENABLED || isValentineDevelopmentPreview(); }
-export function isValentineEventWindow(nowMs = Date.now()) {
+export function isValentineEventWindow(nowMs = raidNowMs()) {
   return enabled() && februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs).canDropOrCollectLoot;
 }
-export function isValentinePackWindow(nowMs = Date.now()) {
+export function isValentinePackWindow(nowMs = raidNowMs()) {
   return enabled() && februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs).mayRequestPack;
 }
 
@@ -106,7 +109,7 @@ function giftName(catalog, id) {
 // Tuning remains provisional and this path cannot run in production while the
 // release switch is false.
 export function rollValentineBoardDrop({ region = 'earth', isBoss = false, boardLoot = [],
-  canSpawn = true, runState = null, rng = Math.random, nowMs = Date.now() } = {}) {
+  canSpawn = true, runState = null, rng = Math.random, nowMs = raidNowMs() } = {}) {
   const inWindow = isValentineEventWindow(nowMs);
   const playerCompleted = isPlayerValentineComplete();
   if (inWindow && !playerCompleted) {
@@ -168,7 +171,7 @@ export function rollValentineBoardDrop({ region = 'earth', isBoss = false, board
 
 // A board cell is consumed only after the matching record function succeeds.
 // At the global cutoff even an already spawned cell stays untouched on board.
-export function collectValentineBoardLoot(loot, { nowMs = Date.now() } = {}) {
+export function collectValentineBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
   const unavailable = text('Находку нельзя забрать сейчас.', 'This find cannot be collected now.');
   if (!isValentineEventWindow(nowMs) || getValentinePackStatus().state !== 'ready'
       || !loot || !['gift', 'card'].includes(loot.kind) || loot.year !== VALENTINE_CYCLE_YEAR) {
@@ -204,7 +207,7 @@ export function collectValentineBoardLoot(loot, { nowMs = Date.now() } = {}) {
   return { kind: 'valentine_gift', text: text(`Подарок: ${giftName(catalog, loot.id)} · ${saved.count}/20`, `Gift: ${giftName(catalog, loot.id)} · ${saved.count}/20`) };
 }
 
-export function isValentineLootCollectible(loot, nowMs = Date.now()) {
+export function isValentineLootCollectible(loot, nowMs = raidNowMs()) {
   return isValentineEventWindow(nowMs) && getValentinePackStatus().state === 'ready'
     && loot?.year === VALENTINE_CYCLE_YEAR && ['gift', 'card'].includes(loot?.kind);
 }
@@ -213,7 +216,7 @@ export function valentineBoardArtUrl(loot) {
   return loot?.kind === 'gift' ? getValentineAssetUrl(loot.id)
     : loot?.kind === 'card' ? getValentineAssetUrl('envelope') : '';
 }
-export function valentineBoardLabel(loot, nowMs = Date.now()) {
+export function valentineBoardLabel(loot, nowMs = raidNowMs()) {
   if (!loot || loot.year !== VALENTINE_CYCLE_YEAR) return '';
   if (!isValentineEventWindow(nowMs)) return text('Находка события закрыта', 'Event find closed');
   return loot.kind === 'card' ? text('Письмо-сюрприз', 'Surprise letter') : text('Подарок события', 'Event gift');
@@ -265,7 +268,7 @@ export function completeValentineIntro() {
   if (result.ok) progressChanged();
   return result.ok;
 }
-export function completeValentineVoluntarily({ nowMs = Date.now() } = {}) {
+export function completeValentineVoluntarily({ nowMs = raidNowMs() } = {}) {
   if (!enabled()) return false;
   const result = completeValentineEvent(profileStorage, { year: VALENTINE_CYCLE_YEAR, nowMs });
   if (result.ok && result.changed) progressChanged();
@@ -328,21 +331,53 @@ function appendValentineTrailRewards(host) {
   section.append(heading, intro, list); host.appendChild(section);
 }
 
+export function openValentineEventModal() {
+  if (typeof document === 'undefined') return;
+  const modal = document.getElementById('valentine-modal');
+  if (!modal) return;
+  refreshValentineUi();
+  modal.hidden = false;
+}
+
+export function closeValentineEventModal() {
+  if (typeof document === 'undefined') return;
+  const modal = document.getElementById('valentine-modal');
+  if (modal) modal.hidden = true;
+}
+
+function valentineGarageButtonEls() {
+  if (typeof document === 'undefined') return {};
+  return {
+    button: document.getElementById('valentine-garage-button'),
+    label: document.getElementById('valentine-garage-label'),
+    progress: document.getElementById('valentine-garage-progress')
+  };
+}
+
 export function refreshValentineUi() {
+  // `garage-valentine-banner` is now the body of the #valentine-modal dialog;
+  // the garage button (#valentine-garage-button, in the tree button's slot) is
+  // the only always-visible surface. Silent preload windows keep both hidden.
   const host = typeof document === 'undefined' ? null : document.getElementById('garage-valentine-banner');
   if (!host) return;
   host.replaceChildren();
-  const nowMs = Date.now();
+  const nowMs = raidNowMs();
   const calendar = februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs);
-  if (calendar.period === 'after_event') {
-    host.hidden = false;
-    host.replaceChildren();
+  const { button, label, progress } = valentineGarageButtonEls();
+  const afterEvent = calendar.period === 'after_event';
+  const quietWindow = !enabled() || calendar.period === 'before_download' || calendar.period === 'download_only';
+  if (button) {
+    button.hidden = !afterEvent && quietWindow;
+    if (label) label.textContent = afterEvent ? text('Архив', 'Archive') : text('Почта', 'Mail');
+  }
+  if (afterEvent) {
+    if (progress) progress.textContent = text('Событие завершено', 'Event complete');
     const addArchiveText = (value, tag = 'p') => {
       const node = document.createElement(tag); node.textContent = value; host.appendChild(node); return node;
     };
     addArchiveText(text('Архив февральского события', 'February event archive'), 'strong');
-    const progress = readValentineProgress(profileStorage);
-    const bucket = progress.ok ? progress.data.years[String(VALENTINE_CYCLE_YEAR)] : null;
+    const stored = readValentineProgress(profileStorage);
+    const bucket = stored.ok ? stored.data.years[String(VALENTINE_CYCLE_YEAR)] : null;
     const trails = valentineTrailSouvenirArchive({ nowMs, trailIds: bucket?.trailSouvenirs });
     const selectedTrailId = bucket?.selectedTrailId;
     if (bucket?.completedAt) {
@@ -361,8 +396,10 @@ export function refreshValentineUi() {
     } else addArchiveText(text('Следов-сувениров пока нет.', 'No trail souvenirs recorded.'));
     return;
   }
-  if (!enabled() || calendar.period === 'before_download') { host.hidden = true; return; }
-  host.hidden = false;
+  // Quiet preload first: no button during the early-download window
+  // (Feb 1–6) — the pack loads in the background and the event
+  // surfaces exactly like the tree did, from Feb 7 onwards.
+  if (quietWindow) { if (progress) progress.textContent = ''; return; }
   const addText = (value, tag = 'p') => {
     const node = document.createElement(tag);
     node.textContent = value;
@@ -371,6 +408,14 @@ export function refreshValentineUi() {
   };
   const status = getValentinePackStatus();
   const state = story();
+  if (progress) {
+    if (status.state !== 'ready') {
+      progress.textContent = status.state === 'loading' ? text('Загрузка…', 'Loading…') : text('Недоступно', 'Unavailable');
+    } else {
+      const count = collection().result;
+      progress.textContent = count.ok ? text(`Подарки: ${count.ids.length}/20`, `Gifts: ${count.ids.length}/20`) : '';
+    }
+  }
   const title = text('Любовь, почта и монстры', 'Love, Mail and Monsters');
   addText(title, 'strong');
   if (status.state !== 'ready') {
@@ -419,7 +464,7 @@ export function refreshValentineUi() {
   } else if (calendar.canVoluntarilyComplete) {
     const finish = document.createElement('button'); finish.type = 'button';
     finish.textContent = text('Завершить событие', 'Complete event');
-    finish.addEventListener('click', () => { completeValentineVoluntarily({ nowMs: Date.now() }); });
+    finish.addEventListener('click', () => { completeValentineVoluntarily({ nowMs: raidNowMs() }); });
     host.appendChild(finish);
   }
   const { catalog, result } = collection();
@@ -447,14 +492,14 @@ export function onValentineGarageEntered() {
 
 function scheduleValentineBoundaries() {
   if (UI_TIMER) clearTimeout(UI_TIMER);
-  const nowMs = Date.now(), dates = februaryDates(VALENTINE_CYCLE_YEAR);
+  const nowMs = raidNowMs(), dates = februaryDates(VALENTINE_CYCLE_YEAR);
   const next = [dates.downloadAt, dates.eventAt, dates.activeWeekEndsAt, dates.voluntaryCompletionAt, dates.eventEndsAt]
     .find(boundary => boundary > nowMs);
   if (!next) { UI_TIMER = 0; return; }
   const delay = Math.min(0x7fffffff, Math.max(1000, next - nowMs + 50));
   UI_TIMER = setTimeout(() => {
     UI_TIMER = 0;
-    const current = Date.now();
+    const current = raidNowMs();
     if (current >= next) {
       refreshValentineUi();
       hooks.onCalendarChanged?.();
@@ -464,6 +509,22 @@ function scheduleValentineBoundaries() {
 }
 
 export function initValentineEvent() {
+  if (typeof document !== 'undefined') {
+    const garageButton = document.getElementById('valentine-garage-button');
+    if (garageButton && !garageButton.dataset.bound) {
+      garageButton.dataset.bound = '1';
+      garageButton.addEventListener('click', () => openValentineEventModal());
+    }
+    const modal = document.getElementById('valentine-modal');
+    if (modal && !modal.dataset.bound) {
+      modal.dataset.bound = '1';
+      document.getElementById('valentine-close')?.addEventListener('click', () => closeValentineEventModal());
+      modal.addEventListener('click', event => { if (event.target === modal) closeValentineEventModal(); });
+      document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !modal.hidden) closeValentineEventModal();
+      });
+    }
+  }
   if (typeof window !== 'undefined' && enabled()) {
     initValentinePackLoader();
     window.addEventListener('raid:valentine-pack-status', () => { refreshValentineUi(); hooks.onCalendarChanged?.(); });
@@ -480,7 +541,7 @@ export function initValentineEvent() {
 
 // Post-event projection deliberately exposes trail souvenirs only; gifts,
 // letters, scene assets and event progress are never copied into an archive.
-export function valentineTrailSouvenirArchive({ nowMs = Date.now(), trailIds = [] } = {}) {
+export function valentineTrailSouvenirArchive({ nowMs = raidNowMs(), trailIds = [] } = {}) {
   return readValentineTrailArchive(VALENTINE_CYCLE_YEAR, nowMs, trailIds);
 }
 

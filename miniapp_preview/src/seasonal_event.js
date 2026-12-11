@@ -3,11 +3,20 @@
 import { profileStorage } from './profile_visuals.js';
 import { isEn } from './i18n.js';
 import { el } from './state_storage.js';
-import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
+import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId, writeCosmeticsState } from './advent_cosmetics.js';
+import { TREE_TRAIL_IDS, TREE_TOP_BADGE_ID, sanitizeTreeRetire, mergeTreeRetireRecords, isTreeRetired, isTreeRetireOpen } from './tree_retire.js';
 import { CLASSES, CLASS_BY_ID, isClassUnlocked, pilotArtPath, pilotArtSlug } from './config_data.js';
+import { raidNowMs } from './dev_clock.js';
 
 export const SEASONAL_STORAGE_KEY = 'raid:seasonal';
 export const ACTIVE_SEASON_ID = '2026_new_year';
+// После 31 января новогоднее празднование окончено (решение владельца 2026-12-11,
+// репорт с устройства: тост появлялся в феврале). Прогресс гирлянд начисляется тихо,
+// но тост «зажглась гирлянда» больше не показывается. Конец привязан к id сезона:
+// незнакомый (будущий) сезон тостов не лишается.
+export const SEASON_CELEBRATION_END_AT = Object.freeze({
+  '2026_new_year': Date.UTC(2027, 1, 1), // 2027-02-01T00:00:00Z
+});
 export const SEASON_STAGE_ORDER = { none: 0, artifact_found: 1, surprise_pending: 2, active: 3 };
 
 const RACE_TO_CLASS_ID = {
@@ -469,6 +478,18 @@ export const SEASONAL_RU = {
   treeTapHint: 'Нажми на игрушку на ёлке, чтобы узнать её историю',
   treePilotNote: 'Повесили Дед и {pilot} · Локация: {region}',
   treeGarageToggle: '🎄 Ёлка в ангаре',
+  retireButton: 'Можно и убрать ёлочку',
+  retireTitle: 'Убрать ёлку до следующего года?',
+  retireIntro: 'Ёлка, задания, огни и украшения уйдут в архив до декабря 2027. Останется один сувенир на выбор — остальные следы пальца будут закрыты («архив · только просмотр»). Печеньки судьбы останутся и продолжат работать.',
+  retireSouvenirLabel: 'Один сувенир на память:',
+  retireSouvenirBadge: 'Значок Топа 🎄 Ель',
+  retireSouvenirNone: 'Открытых следов и значка «Ель» пока нет — сувенира не будет, но ёлку всё равно можно убрать.',
+  retireConfirm: 'Убрать ёлочку',
+  retireCancel: 'Оставить ёлку',
+  retireDone: 'Ёлочка убрана до декабря 2027. Сувенир ждёт в гардеробе.',
+  cookieBannerTitle: 'Печеньки судьбы',
+  cookieBannerSub: 'Припасено: {n}',
+  toastFortuneTile: '🍪 На доске появилась печенька судьбы!',
   treeRegionsTitle: 'Коллекция по локациям',
   regionNames: { fire: '🔥 Кузня', air: '💨 Разлом', earth: '🌿 Лес', water: '💧 Храм' },
   questsIntro: 'Недельная программа праздника: каждый день открывается новое задание (пропущенные не сгорают). Выполняй задания или просто украшай ёлку — откроешь все 6 следов от пальца!',
@@ -614,6 +635,18 @@ export const SEASONAL_EN = {
   treeTapHint: 'Tap an ornament on the tree to inspect who hung it',
   treePilotNote: 'Hung by Old Man & {pilot} · Region: {region}',
   treeGarageToggle: '🎄 Hangar tree',
+  retireButton: 'Put the tree away',
+  retireTitle: 'Put the tree away until next year?',
+  retireIntro: 'The tree, its quests, lights and ornaments will rest in the archive until December 2027. One souvenir stays with you — the other combat trails will be locked (archive · view only). Fortune cookies stay and keep working.',
+  retireSouvenirLabel: 'One souvenir to keep:',
+  retireSouvenirBadge: 'Top Badge 🎄 Fir',
+  retireSouvenirNone: 'No unlocked trails and no Fir Badge yet — no souvenir, but you can still put the tree away.',
+  retireConfirm: 'Put the tree away',
+  retireCancel: 'Keep the tree',
+  retireDone: 'Tree is put away until December 2027. Your souvenir awaits in the wardrobe.',
+  cookieBannerTitle: 'Fortune Cookies',
+  cookieBannerSub: 'Ready to crack: {n}',
+  toastFortuneTile: '🍪 A fortune cookie landed on the board!',
   treeRegionsTitle: 'Collection by Region',
   regionNames: { fire: '🔥 Forge', air: '💨 Rift', earth: '🌿 Forest', water: '💧 Temple' },
   questsIntro: '7-day holiday program: a fresh quest unlocks every day (missed days never expire). Complete quests or keep decorating to unlock all 6 combat finger trails!',
@@ -831,6 +864,9 @@ export function sanitizeSeasonalState(raw) {
       showFestiveGear: ev.showFestiveGear !== false,
     };
   }
+  const treeRetire = sanitizeTreeRetire(raw.treeRetire);
+  if (treeRetire) base.treeRetire = treeRetire;
+
   const rf = raw.fortunes && typeof raw.fortunes === 'object' ? raw.fortunes : {};
   const validFortuneIds = new Set(FORTUNE_QUOTES.map(q => q.id));
   const openedIds = Array.isArray(rf.openedIds)
@@ -1010,7 +1046,7 @@ export function countUniqueRegions(ev) {
   return regs.size;
 }
 
-export function getUnlockedEventDay(ev, nowMs = Date.now()) {
+export function getUnlockedEventDay(ev, nowMs = raidNowMs()) {
   if (!ev || ev.stage !== 'active') return 0;
   if (!ev.startedAt) return 1;
   const elapsedDays = Math.floor(Math.max(0, nowMs - ev.startedAt) / 86400000);
@@ -1077,6 +1113,13 @@ export function mergeCloudSeasonalState(remoteRaw) {
     changed = true;
   }
 
+  const mergedRetire = mergeTreeRetireRecords(local.treeRetire, remote.treeRetire);
+  if (JSON.stringify(local.treeRetire ?? null) !== JSON.stringify(mergedRetire ?? null)) {
+    if (mergedRetire) local.treeRetire = mergedRetire;
+    else delete local.treeRetire;
+    changed = true;
+  }
+
   if (changed) writeSeasonalState(local, { sync: false });
   return changed;
 }
@@ -1092,6 +1135,8 @@ function pickRandomUnownedOrnament(ownedSet, preferredRegion = '', rng = Math.ra
 }
 
 function notifyNewlyLitGarlands(beforeLitSet, ev) {
+  const celebrationEnd = SEASON_CELEBRATION_END_AT[ACTIVE_SEASON_ID] ?? Infinity;
+  if (raidNowMs() >= celebrationEnd) return;
   const dict = sDict();
   const status = getGarlandZoneStatus(ev);
   const newlyLit = status.zones.filter(z => z.lit && !beforeLitSet.has(z.id));
@@ -1156,6 +1201,46 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
   const ev = getActiveTreeEvent(st);
   const dict = sDict();
 
+  // Physical seasonal loot (ornaments, festive gear AND fortune cookies)
+  // shares one cadence: seven full special kills between spawns of any kind,
+  // advanced on every special kill whether or not the event is retired.
+  // The per-raid budget is per track — three gifts (ornaments/gear) and
+  // three cookies — so cookies never eat the progression gear's budget.
+  let runDropCount = 0;
+  let cookieDropCount = 0;
+  let killsSinceRunDrop = 8;
+  if (runState) {
+    runDropCount = Math.max(0, Math.min(3, Math.floor(Number(runState.seasonalOrnamentsDroppedThisRun) || 0)));
+    cookieDropCount = Math.max(0, Math.min(3, Math.floor(Number(runState.seasonalCookiesDroppedThisRun) || 0)));
+    killsSinceRunDrop = Math.max(0, Math.min(8, Math.floor(Number(runState.seasonalOrnamentKillsSinceDrop) || 0)));
+    killsSinceRunDrop = Math.min(8, killsSinceRunDrop + 1);
+    runState.seasonalOrnamentKillsSinceDrop = killsSinceRunDrop;
+  }
+  const canDrop = canSpawn && (!runState || (runDropCount < 3 && killsSinceRunDrop >= 8));
+  const canDropCookie = canSpawn && (!runState || (cookieDropCount < 3 && killsSinceRunDrop >= 8));
+  // Spend the gift budget — ornament or gear alike.
+  const spendDrop = () => {
+    if (!runState) return;
+    runState.seasonalOrnamentsDroppedThisRun = runDropCount + 1;
+    runState.seasonalOrnamentKillsSinceDrop = 0;
+  };
+  // Spend the cookie budget (shares the cooldown clock, not the gift count).
+  const spendCookieDrop = () => {
+    if (!runState) return;
+    runState.seasonalCookiesDroppedThisRun = cookieDropCount + 1;
+    runState.seasonalOrnamentKillsSinceDrop = 0;
+  };
+
+  // «Убрал ёлочку» — событие закрыто. Печеньки судьбы продолжают падать —
+  // но с тем же таймингом, что и подарки.
+  if (isTreeRetired(st)) {
+    if (canDropCookie && rng() < (isBoss ? 1.0 : 0.25)) {
+      spendCookieDrop();
+      return { kind: 'fortune', cookie: true, item: null, toast: dict.toastFortuneTile };
+    }
+    return null;
+  }
+
   if (ev.stage === 'none') {
     if (!canSpawn || boardHasArtifact) return null;
     const first = pickRandomUnownedOrnament(new Set(boardOrnamentIds), reg, rng) || TREE_ORNAMENTS[0];
@@ -1172,18 +1257,6 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
   const beforeLit = new Set(HANGAR_GARLAND_ZONES.filter(z => z.check(ev)).map(z => z.id));
   ev.stats.specialsKilled = (ev.stats.specialsKilled || 0) + 1;
   if (!ev.stats.regionsVisited.includes(reg)) ev.stats.regionsVisited.push(reg);
-
-  // Ornaments and festive gear share one cap and cooldown: at most three
-  // physical drops per raid, with seven full special kills between spawns.
-  let runDropCount = 0;
-  let killsSinceRunDrop = 8;
-  if (runState) {
-    runDropCount = Math.max(0, Math.min(3, Math.floor(Number(runState.seasonalOrnamentsDroppedThisRun) || 0)));
-    killsSinceRunDrop = Math.max(0, Math.min(8, Math.floor(Number(runState.seasonalOrnamentKillsSinceDrop) || 0)));
-    killsSinceRunDrop = Math.min(8, killsSinceRunDrop + 1);
-    runState.seasonalOrnamentKillsSinceDrop = killsSinceRunDrop;
-  }
-  const canDrop = canSpawn && (!runState || runDropCount < 3 && killsSinceRunDrop >= 8);
 
   const eventDoneBefore = (ev.items || []).length >= TREE_ORNAMENTS.length;
   const unavailable = new Set([...(ev.items || []), ...(boardOrnamentIds || [])]);
@@ -1206,23 +1279,19 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
       if (canDrop && available.length && rng() < dropChance) {
         boardGear = available[Math.floor(rng() * available.length)];
       }
-    } else if (rng() < dropChance) {
+    } else if (canDropCookie && rng() < dropChance) {
       ev.dupes = (ev.dupes || 0) + 1;
-      st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
       droppedCookie = true;
     }
   }
 
   // Pending gear is still missing until tapped, so cookies cannot overtake it.
-  if (eventDoneBefore && !droppedCookie && missingGear.length === 0 && rng() < (isBoss ? 1.0 : 0.25)) {
-    st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
+  if (eventDoneBefore && !droppedCookie && missingGear.length === 0 && canDropCookie && rng() < (isBoss ? 1.0 : 0.25)) {
     droppedCookie = true;
   }
 
-  if ((boardItem || boardGear) && runState) {
-    runState.seasonalOrnamentsDroppedThisRun = runDropCount + 1;
-    runState.seasonalOrnamentKillsSinceDrop = 0;
-  }
+  if (boardItem || boardGear) spendDrop();
+  else if (droppedCookie) spendCookieDrop();
   // Preserve the existing cloud sync for kill/region quest progress, even when
   // the reward is only lying on the board and no milestone has lit yet.
   writeSeasonalState(st);
@@ -1247,8 +1316,8 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
     };
   }
   if (droppedCookie) {
-    showSeasonalCombatToast(dict.toastFortune);
-    return { kind: 'fortune', item: null, cookie: true, toast: dict.toastFortune };
+    if (!canSpawn) return null;
+    return { kind: 'fortune', cookie: true, item: null, toast: dict.toastFortuneTile };
   }
   notifyNewlyLitGarlands(beforeLit, ev);
   return null;
@@ -1313,12 +1382,24 @@ export function collectSeasonalOrnament(ornamentId, { isArtifact = false, festiv
   return { kind: 'fortune', item, text: dict.toastFortune };
 }
 
+// Печенька на доске: забирается тапом, как трофей, без хода врагов (#100).
+// Печеньки доступны всегда — в том числе после «убрать ёлочку».
+export function collectFortuneCookie() {
+  const st = readSeasonalState();
+  st.fortunes.unopened = Math.min(500, (st.fortunes.unopened || 0) + 1);
+  writeSeasonalState(st);
+  renderSeasonalGarageBanner();
+  const dict = sDict();
+  return { kind: 'fortune', text: dict.toastFortune };
+}
+
 export function isSeasonalEventComplete(ev) {
   return !!ev && ev.stage === 'active' && Array.isArray(ev.items) && ev.items.length >= TREE_ORNAMENTS.length;
 }
 
 export function areFortunesAvailable(state = null) {
   const st = state || readSeasonalState();
+  if (isTreeRetired(st)) return true; // печеньки живут всегда
   const ev = getActiveTreeEvent(st);
   if (ev.stage === 'none') return true;
   if (!isSeasonalEventComplete(ev)) return false;
@@ -1370,7 +1451,7 @@ export function completeAskDedArtifactDialog() {
   const orn = TREE_ORNAMENT_BY_ID[firstId];
   if (orn && !ev.stats.regionsVisited.includes(orn.region)) ev.stats.regionsVisited.push(orn.region);
   ev.stage = 'surprise_pending';
-  if (!ev.startedAt) ev.startedAt = Date.now();
+  if (!ev.startedAt) ev.startedAt = raidNowMs();
   writeSeasonalState(st);
   renderSeasonalGarageBanner();
   return ev;
@@ -1379,10 +1460,14 @@ export function completeAskDedArtifactDialog() {
 export function onSeasonalGarageEntered({ showSurprisePopup = true } = {}) {
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
+  if (isTreeRetired(st)) {
+    renderSeasonalGarageBanner();
+    return false;
+  }
   let activatedNow = false;
   if (ev.stage === 'surprise_pending') {
     ev.stage = 'active';
-    if (!ev.startedAt) ev.startedAt = Date.now();
+    if (!ev.startedAt) ev.startedAt = raidNowMs();
     activatedNow = true;
     writeSeasonalState(st);
   } else {
@@ -1406,10 +1491,11 @@ export function setKeepTreeInGarage(enabled) {
 }
 
 // --- Rewards (7-day quests + milestone fallback) --------------------------
-export function hasClaimableSeasonalReward(state = null, nowMs = Date.now()) {
+export function hasClaimableSeasonalReward(state = null, nowMs = raidNowMs()) {
   const st = state || readSeasonalState();
   const ev = getActiveTreeEvent(st);
   if (ev.stage !== 'active') return false;
+  if (isTreeRetired(st)) return false;
   const unlockedDay = getUnlockedEventDay(ev, nowMs);
   for (const cfg of SEASONAL_WEEK_DAYS) {
     if (cfg.day <= unlockedDay && !ev.claimedDays.includes(cfg.day) && cfg.check(ev)) return true;
@@ -1420,12 +1506,13 @@ export function hasClaimableSeasonalReward(state = null, nowMs = Date.now()) {
   return false;
 }
 
-export function claimSeasonalDayQuest(dayNum, nowMs = Date.now()) {
+export function claimSeasonalDayQuest(dayNum, nowMs = raidNowMs()) {
   const cfg = SEASONAL_WEEK_DAYS.find(d => d.day === dayNum);
   if (!cfg) return { ok: false, reason: 'invalid' };
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
   if (ev.stage !== 'active') return { ok: false, reason: 'inactive' };
+  if (isTreeRetired(st)) return { ok: false, reason: 'retired' };
   if (dayNum > getUnlockedEventDay(ev, nowMs)) return { ok: false, reason: 'locked_day' };
   if (ev.claimedDays.includes(dayNum)) return { ok: false, reason: 'already_claimed' };
   if (!cfg.check(ev)) return { ok: false, reason: 'incomplete' };
@@ -1453,6 +1540,7 @@ export function claimTreeMilestone(count) {
   if (!ms) return { ok: false, reason: 'invalid' };
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
+  if (isTreeRetired(st)) return { ok: false, reason: 'retired' };
   if (ev.stage !== 'active' || ev.items.length < ms.count) return { ok: false, reason: 'incomplete' };
   if (ev.claimedMilestones.includes(ms.count)) return { ok: false, reason: 'already_claimed' };
   ev.claimedMilestones.push(ms.count);
@@ -1620,7 +1708,7 @@ export function applySeasonalTreeToDom(state = null) {
   if (typeof document === 'undefined') return;
   const st = state || readSeasonalState();
   const ev = getActiveTreeEvent(st);
-  const showTree = ev.stage === 'active' && ev.keepInGarage !== false;
+  const showTree = ev.stage === 'active' && ev.keepInGarage !== false && !isTreeRetired(st);
   if (ev.stage === 'active') preloadGarageTreeArt();
   document.documentElement?.setAttribute('data-raid-tree', showTree ? 'active' : 'off');
   const overlay = el('garage-tree-overlay');
@@ -1636,6 +1724,23 @@ export function renderSeasonalGarageBanner() {
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
   const dict = sDict();
+
+  // Ёлка убрана (#100): баннер только про печеньки; ёлки и музыки нет.
+  if (isTreeRetired(st)) {
+    const n = st.fortunes.unopened || 0;
+    if (n <= 0) { host.hidden = true; host.innerHTML = ''; return; }
+    host.hidden = false;
+    host.className = 'garage-seasonal-banner is-active is-cookies';
+    host.innerHTML = `
+      <div class="gsb-active-row">
+        <button type="button" class="gsb-btn" id="gsb-open-fortunes-btn">
+          <span class="gsb-title">🍪 ${esc(dict.cookieBannerTitle)}<span class="gsb-dot" aria-hidden="true"></span></span>
+          <span class="gsb-sub">${esc(fmt(dict.cookieBannerSub, { n }))}</span>
+        </button>
+      </div>`;
+    host.querySelector('#gsb-open-fortunes-btn')?.addEventListener('click', () => openSeasonalTreeModal('fortunes'));
+    return;
+  }
 
   if (ev.stage === 'none') {
     host.hidden = true;
@@ -1809,8 +1914,95 @@ export function openSeasonalSurpriseModal() {
   }, { showTabs: false });
 }
 
+// --- «Можно и убрать ёлочку» (#100): добровольное выключение с 2027-01-15 ---
+// Игрок выбирает один сувенир: след пальца из заработанных ёлкой либо значок
+// Топа «🎄 Ель». Остальные (owned) ёлочные следы уходят в архив и закрываются
+// в гардеробе до 2027-12-01. Печеньки судьбы не трогаем.
+export function openTreeRetireConfirm() {
+  const dict = sDict();
+  const st = readSeasonalState();
+  if (isTreeRetired(st) || !isTreeRetireOpen()) return;
+  const ev = getActiveTreeEvent(st);
+  if (ev?.stage !== 'active') return;
+  const cos = readCosmeticsState();
+  const owned = new Set(cos.unlocked || []);
+  const ownedTrails = TREE_TRAIL_IDS.filter(id => owned.has(id));
+  const badgeAvailable = owned.has(TREE_TOP_BADGE_ID);
+  const options = [
+    ...ownedTrails.map(id => ({ kind: 'trail', id, label: trailLabel(id) })),
+    ...(badgeAvailable ? [{ kind: 'badge', id: TREE_TOP_BADGE_ID, label: dict.retireSouvenirBadge }] : []),
+  ];
+  const optionsHtml = options.length
+    ? `<div class="tree-retire-options">${options.map((o, i) => `
+        <label class="tree-retire-option">
+          <input type="radio" name="tree-retire-souvenir" value="${esc(`${o.kind}:${o.id}`)}"${i === 0 ? ' checked' : ''}>
+          <span>${esc(o.label)}</span>
+        </label>`).join('')}</div>`
+    : `<p class="tree-retire-none">${esc(dict.retireSouvenirNone)}</p>`;
+  showSeasonalModalContent(dict.retireTitle, body => {
+    const wrap = document.createElement('div');
+    wrap.className = 'tree-retire-confirm';
+    wrap.innerHTML = `
+      <p class="tree-retire-intro">${esc(dict.retireIntro)}</p>
+      ${options.length ? `<div class="tree-retire-label">${esc(dict.retireSouvenirLabel)}</div>` : ''}
+      ${optionsHtml}
+      <div class="tree-retire-actions">
+        <button type="button" class="btn seasonal-primary-btn" id="tree-retire-confirm-btn">${esc(dict.retireConfirm)}</button>
+        <button type="button" class="seasonal-ghost-btn" id="tree-retire-cancel-btn">${esc(dict.retireCancel)}</button>
+      </div>`;
+    body.appendChild(wrap);
+    wrap.querySelector('#tree-retire-cancel-btn')?.addEventListener('click', () => { renderSeasonalTreeModal(); });
+    wrap.querySelector('#tree-retire-confirm-btn')?.addEventListener('click', () => {
+      const picked = wrap.querySelector('input[name="tree-retire-souvenir"]:checked')?.value || '';
+      const sep = picked.indexOf(':');
+      const kind = sep > 0 ? picked.slice(0, sep) : '';
+      const id = sep > 0 ? picked.slice(sep + 1) : '';
+      applyTreeRetire(kind === 'trail' || kind === 'badge' ? kind : '', id);
+    });
+  }, { showTabs: false });
+}
+
+function applyTreeRetire(kind, id) {
+  const dict = sDict();
+  const st = readSeasonalState();
+  if (isTreeRetired(st)) return;
+  const ev = getActiveTreeEvent(st);
+  if (!ev || ev.stage !== 'active') return;
+  const cos = readCosmeticsState();
+  const owned = new Set(cos.unlocked || []);
+  let souvenirKind = '';
+  let souvenirId = '';
+  if (kind === 'trail' && TREE_TRAIL_IDS.includes(id) && owned.has(id)) { souvenirKind = 'trail'; souvenirId = id; }
+  else if (kind === 'badge' && id === TREE_TOP_BADGE_ID && owned.has(id)) { souvenirKind = 'badge'; souvenirId = id; }
+  // «Остальное в архив»: все owned ёлочные следы, кроме выбранного сувенира.
+  const archivedTrails = TREE_TRAIL_IDS.filter(tid => owned.has(tid) && tid !== souvenirId);
+  st.treeRetire = { retiredAt: raidNowMs(), souvenirKind, souvenirId, archivedTrails };
+  // Надетое уходит в архив — перевешиваем на сувенир (или снимаем).
+  if (cos.equipped?.trail && archivedTrails.includes(cos.equipped.trail)) {
+    cos.equipped.trail = souvenirKind === 'trail' ? souvenirId : '';
+    writeCosmeticsState(cos, { sync: true });
+  }
+  // «Убрана ёлочка» — новогодние колокола тоже выключаем.
+  if (typeof _hooks.getMusicTheme === 'function' && _hooks.getMusicTheme() === 'newyear'
+      && typeof _hooks.setMusicTheme === 'function') {
+    _hooks.setMusicTheme('default', { autoplay: true, enableIfMuted: false });
+    syncSeasonalMusicUi();
+    _hooks.onMusicThemeChanged?.();
+  }
+  writeSeasonalState(st);
+  closeSeasonalModal();
+  renderSeasonalGarageBanner();
+  showSeasonalCombatToast(dict.retireDone);
+}
+
 export function openSeasonalTreeModal(tab = 'tree') {
-  const fortunesOpen = areFortunesAvailable();
+  const st = readSeasonalState();
+  if (isTreeRetired(st)) {
+    _seasonalTab = 'fortunes';
+    renderSeasonalTreeModal();
+    return;
+  }
+  const fortunesOpen = areFortunesAvailable(st);
   const allowed = fortunesOpen ? ['tree', 'quests', 'fortunes'] : ['tree', 'quests'];
   _seasonalTab = allowed.includes(tab) ? tab : 'tree';
   renderSeasonalTreeModal();
@@ -1820,8 +2012,10 @@ export function renderSeasonalTreeModal() {
   const dict = sDict();
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
+  const retired = isTreeRetired(st);
   const fortunesOpen = areFortunesAvailable(st);
-  if (!fortunesOpen && _seasonalTab === 'fortunes') _seasonalTab = 'tree';
+  if (retired) _seasonalTab = 'fortunes';
+  else if (!fortunesOpen && _seasonalTab === 'fortunes') _seasonalTab = 'tree';
 
   const tabsEl = el('seasonal-tabs');
   if (tabsEl) {
@@ -1829,7 +2023,8 @@ export function renderSeasonalTreeModal() {
     const cookieN = st.fortunes.unopened || 0;
     tabsEl.querySelectorAll('[data-seasonal-tab]').forEach(btn => {
       const t = btn.dataset.seasonalTab;
-      if (t === 'fortunes') btn.hidden = !fortunesOpen;
+      if (retired) btn.hidden = t !== 'fortunes';
+      else if (t === 'fortunes') btn.hidden = !fortunesOpen;
       const active = t === _seasonalTab;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-selected', String(active));
@@ -1839,11 +2034,11 @@ export function renderSeasonalTreeModal() {
     });
   }
 
-  showSeasonalModalContent(dict.modalTitle, body => {
+  showSeasonalModalContent(retired ? `🍪 ${dict.cookieBannerTitle}` : dict.modalTitle, body => {
     if (_seasonalTab === 'tree') renderTreeViewerTab(body, st, ev, dict);
     else if (_seasonalTab === 'quests') renderQuestsTab(body, st, ev, dict);
     else renderFortunesTab(body, st, dict);
-  }, { showTabs: true });
+  }, { showTabs: !retired });
 }
 
 function renderTreeViewerTab(body, st, ev, dict) {
@@ -1900,6 +2095,11 @@ function renderTreeViewerTab(body, st, ev, dict) {
     const title = `${dict.garlandTitles[z.id] || z.id} (${z.cur}/${z.target})`;
     return `<span class="tg-lamp ${cls}" title="${esc(title)}" aria-hidden="true"></span>`;
   }).join('');
+
+  const canRetire = ev.stage === 'active' && !isTreeRetired(st) && isTreeRetireOpen();
+  const retireHtml = canRetire
+    ? `<div class="tree-retire-box"><button type="button" class="seasonal-ghost-btn" id="seasonal-retire-btn">${esc(dict.retireButton)}</button></div>`
+    : '';
 
   const unlockedIds = getUnlockedSeasonalClassIds();
   const ownedHats = unlockedIds.filter(cid => (ev.pilotHats || []).includes(cid));
@@ -1979,6 +2179,7 @@ function renderTreeViewerTab(body, st, ev, dict) {
       ${nyMusicToggleHtml}
     </div>
     ${festiveSectionHtml}
+    ${retireHtml}
     <div class="tree-regions-box">
       <div class="tree-regions-title">${esc(dict.treeRegionsTitle)}</div>
       ${regionsGrid}
@@ -1998,6 +2199,9 @@ function renderTreeViewerTab(body, st, ev, dict) {
   info.querySelector('#seasonal-newyear-music-toggle')?.addEventListener('change', e => {
     toggleNewYearMusicTheme(Boolean(e.target.checked));
   });
+  info.querySelector('#seasonal-retire-btn')?.addEventListener('click', () => {
+    openTreeRetireConfirm();
+  });
   info.querySelectorAll('[data-festive-cid]').forEach(btn => {
     btn.addEventListener('click', () => {
       _selectedFestiveClassId = btn.dataset.festiveCid || '';
@@ -2016,7 +2220,7 @@ function renderTreeViewerTab(body, st, ev, dict) {
 }
 
 function renderQuestsTab(body, st, ev, dict) {
-  const nowMs = Date.now();
+  const nowMs = raidNowMs();
   const unlockedDay = getUnlockedEventDay(ev, nowMs);
   const cos = readCosmeticsState();
   const garlandStatus = getGarlandZoneStatus(ev);

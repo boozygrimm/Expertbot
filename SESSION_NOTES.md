@@ -1,6 +1,42 @@
 # SESSION_NOTES.md — актуальный контекст проекта
 
-> Обновлено: 2026-12-06. Точка ветвления — `7dbabcf` (PR #407); по просьбе владельца работа #129 из PR #427 откачена к состоянию после #128 (`eac491e`). Актуальная заметка рабочего checkout RAID — #138; это описание исходников, а не гарантия их публикации и доставки на устройство.
+> Обновлено: 2026-12-11. Точка ветвления — `7dbabcf` (PR #407); по просьбе владельца работа #129 из PR #427 откачена к состоянию после #128 (`eac491e`). Актуальная заметка рабочего checkout RAID — #138; это описание исходников, а не гарантия их публикации и доставки на устройство.
+
+## 0. Сессия 2026-12-11 — фиксы безопасности, чистка, архив доков
+
+- Коммит `5db32d2` (фиксы фазы 0+1): `?api=` оверрайд API принимается только на
+  localhost/127.0.0.1/::1/raid.test/*.e2b.app — на проде и любых чужих origin
+  оверрайд игнорируется (initData не утекает на фишинговые адреса); `_client_ip`
+  берёт правый (добавленный доверенным прокси) X-Forwarded-For, а не левый
+  клиентский; TTL Telegram initData 7д → 24ч; APK (direct-flavor) устанавливается
+  только при совпадении SHA-256 из SHA256SUMS.txt (fail-closed, точное сравнение
+  имени файла вместо endsWith); `bender_queue.py` — битый документ без `items`
+  больше не роняет `head()`; stale-комментарий про Valentine release flag поправлен.
+- Коммит `70b879b` (чистка А1): `.gitignore` +`*.log`, `.DS_Store`, `Thumbs.db`,
+  новые `design/**/*.png`/`*.webp` не коммитятся (старые остаются в истории,
+  намеренные — `git add -f`); дубль `valentinemusicbox.opus` удалён (1.6 МБ),
+  mockup ссылается на каноническую копию в `miniapp_preview/assets/`.
+- Документация: исторические планы уложены в `docs/archive/`
+  (VIDEO_NOTES_PLAN, NEWS_PLAN, FREE_CAPACITY_OPTIONS); ссылки в README,
+  video_prototype/README, news_prototype/README и `tests/test_documentation.py`
+  обновлены. Актуальные доки (`README`, `COMMANDS`, `AGENTS`, `RAID_PLAN`,
+  `SESSION_NOTES`, `SEASONAL_EVENT_PLAYBOOK`, `ADVENT_*`) — на месте.
+- Полный дизайн-аудит зафиксировал отложенные пункты: H2 (callback-запросы
+  вне AuthMiddleware — оставлено как есть по решению владельца), H3-бэкенд
+  (подпись OTA-манифеста), M1 (серверный anti-cheat). M4 выполнен (#438).
+- PR #437 слит в main (8aa9230, 2026-12-11): фиксы фазы 0+1 (?api= только на
+  localhost/*.e2b.app, правый X-Forwarded-For, TTL initData 24ч, fail-closed APK,
+  bender_queue guard) + чистка + архив доков. Изменений в игровом UI нет.
+- PR #438 слит в main (ea22729, 2026-12-11): M3 (личный ID владельца убран из
+  репозитория, ADMIN_ID обязателен из env, fail-fast при старте; tests/conftest
+  задаёт ADMIN_ID=12345) + M3 follow-up 594513f (trial-скрипты без DEFAULT_OWNER)
+  + M4 (markdown_safe.escape_md; анахронизм, соц. ник, подпись /img экранированы;
+  LLM-текст фолбэком на plain; промокод и выбор персоны — parse_mode=Markdown)
+  + M5 (stage='none' + шкатулка нормализуется в 'active') + L (рестарт бота не
+  удаляет pending updates). Полный локальный прогон без ADMIN_ID: 1136 passed.
+  Веб-сборка RAID и APK не менялись.
+- Коммит M3 вошёл в PR #438 (см. выше). В Render `ADMIN_ID` задан в Environment
+  (значение не дублируем здесь) — поведение прода не меняется.
 
 ## 1. Состояние RAID
 
@@ -441,3 +477,94 @@ node --test miniapp_preview/integration.test.cjs
 - Продолжать работу от тестируемого живого пути сезонных дропов; условия, сейвы и ограничения после 20/20 описаны в разделе #115 выше.
 - Дальнейшие идеи по реликвиям, Ascension и интерактивным риск-наградным событиям описаны в [`RAID_PLAN.md`](RAID_PLAN.md).
 - Социальный режим «Подержи моё пиво» и Контракт дня уже реализованы; планировать поверх существующей системы, а не как совершенно новые функции.
+
+## Dev-инструменты debug-сборки (тестовый APK «RAID debug») — 2026-12-11
+
+Подготовлен режим служебных инструментов для тестовой сборки: в **релизе и в
+браузере секция «Инструменты разработчика» скрыта** и сдвиг даты игнорируется.
+Включается только нативом: `MainActivity.kt` выставляет JS-мост `RaidDebug`,
+`toolsEnabled()` возвращает `BuildConfig.DEBUG`. Веб-код (общий OTA-бандл)
+только проверяет мост — вынести врелиз нельзя даже локально отредактировав JS.
+
+Содержимое (первые два пункта v1, больше ничего):
+- **Сдвиг даты** — ползунок −180…+180 дней; кормим `raidNow()/raidNowMs()`
+  (новый `src/dev_clock.js`, ключ `raid:dev:clockOffsetMs` в raw localStorage,
+  вне профиля). Все календарные вызовы переведены на него: Advent/годовые
+  значки/сувениры, дерево и tree_retire, Valentine (окно, дроп, шкала,
+  музыка и lazy-pack через `valentine_pack.mjs` → `now`). Часовые метки
+  облачной синхронизации, чекпоинтов и боевого таймера остаются реальными.
+- **Общий уровень мехов** — ползунок 0–10 ставит всем мехам, кроме
+  Авантюриста, один уровень (0 = все кроме него закрыты); идёт через
+  `set_classLevels` + `saveClassLevels` + `syncClassAchievements`, карточки
+  перерисовываются через `renderClassPicker`.
+
+Файлы: `src/dev_clock.js`, `src/dev_tools.js` (новый), `raid_magitech.html`
+(скрытое `<fieldset id="picker-dev-tools">`), `raid_magitech.css`
+(`.dev-tools-fieldset` и др. — без `background:`/`border-color:`/`box-shadow:`,
+иначе падает тест ярких тайлов), `locale_en.js` (HTML- и UI-ключи),
+`build_raid_magitech.py` (`JS_SOURCES` — иначе build_id не изменится и OTA
+не довезёт бандл), `MainActivity.kt` (`RaidDebugBridge`).
+
+Проверки: `node --test test.mjs` 549/549 ✓, `node --test integration.test.cjs`
+385/385 ✓ (добавлен кейс «скрыто/видимо + сдвиг + засев уровней»),
+`python3 -m pytest tests/test_raid_api.py` 44 ✓, `check_build.py` ✓.
+
+**APK не пересобирался и не публиковался.** Чтобы получить тестовый APK:
+после merge в main запустить workflow «Сборка Android APK (RAID)» по
+`workflow_dispatch` (publish_release=false) и взять артефакт
+`raid-*-direct-debug.apk` (пакет `io.github.boozygrimm.raid.debug`, ставится
+рядом с боевым). Тестировать только гостем — засев/фейковые даты в облако не
+синкаются сами, но входить в debug-сборку под Telegram не стоит. После мержа
+ждёт проверки живого гаража на телефоне.
+
+**Мерж 2026-12-11:** PR #442 влит в main (коммит aa55649), все проверки
+зелёные — включая «Собрать Direct и RuStore APK» (2m47s) и интеграцию RAID.
+Тестовый debug APK нельзя собрать обычным `workflow_dispatch` с main: там
+ключ подписи присутствует, поэтому собираются **release** APK (у них
+`BuildConfig.DEBUG=false` → dev-инструменты скрыты). Правильный источник
+debug-сборки — артефакт прогонного workflow PR:
+`https://github.com/boozygrimm/Expertbot/actions/runs/48748172343` →
+`raid-android-apk-1.0.0-pr` (содержит `raid-1.0.0-pr-store-debug.apk` —
+без self-update и с `.debug` пакетом, ставится рядом с боевой; и
+`direct-debug.apk`). Артефакт живёт до 2027-03-11. Если понадобится свежий
+debug APK из main — нужен вход типа `build_debug` в android-apk.yml
+(отдельным PR), либо запуск workflow на пул-реквесте.
+
+## Релиз 1.2.0 — «гараж живет ёлкой» + фиксы сейвов (2026-12-11)
+
+Связка изменений одной волной перед перезаливкой на 4PDA:
+
+- **Сейвы живого пути.** `readSavedCell()` принимает тайлы-носители ивентов:
+  `valentineLoot {kind:'gift'|'card', id, year}` (id по строгим регуляркам) и
+  `fortune: true`; правило «ровно один payload на ornament-клетку», `isArtifact`
+  только с `ornamentId`. Раньше любая доска с валентинкой/печенькой роняла
+  валидатор и в баннере висело «Текущая точка не записана…». Регрессионный
+  тест: `integration.test.cjs` («event ornament cells … round-trip»).
+- **Тост «зажглась гирлянда» не показывается после 31 января** (решение
+  владельца, репорт с устройства): `SEASON_CELEBRATION_END_AT['2026_new_year']
+  = 2027-02-01T00:00:00Z`, `notifyNewlyLitGarlands()` молча выходит. До 31.01
+  тост как раньше; в декабре 2027 у новой ёлки поведение не сломано.
+- **Валентинка в гараже — кнопкой, не баннером.** Полноширинный розовый
+  баннер удалён; вместо него `#valentine-garage-button` (📮 «Почта») в том же
+  слоте picker-main, что и ёлка (`order:2`). Открывает `#valentine-modal`
+  («Любовь, почта и монстры»: сюжет, шкатулка, грузовик, коллекция). Скрыт до
+  7 февраля и в quiet-окне; после события — «Архив».
+- **Иконка приложения с шапкой Деда Мороза**: `activity-alias`
+  `MainActivityDefault` / `MainActivityTree`; переключение в `MainActivity`
+  (`updateLauncherIconIfNeeded`, 1 декабря – 31 января, даты по устройству,
+  без разрешений и без OTA). Новые ресурсы: `mipmap-anydpi-v26/
+  ic_launcher_tree{,_round}.xml`, `ic_launcher_tree{,_round}.png` +
+  `ic_launcher_tree_foreground.png` во всех плотностях; мастер
+  `design/icons/raid-ic-launcher-tree-1024.png`.
+- **Версия 1.2.0 (versionCode 120)** — дефолты в `android/app/build.gradle.kts`;
+  билд релиза идёт по тегу `apk-v1.2.0` (как v1.1.0).
+
+Проверки: `node --test test.mjs` 549/549 ✓, `node --test integration.test.cjs`
+386/386 ✓, `check_build.py` ✓ (build 05b4cc741b16 — код-пейлоад для 1.2.0).
+
+Android локально не компилируется (нет SDK); компиляцию проверит CI PR
+(`assembleDirectDebug`/`assembleStoreDebug` + unsigned release). Публикация
+APK на 4PDA — за владельцем: после merge в main запушить тег
+`apk-v1.2.0` (`git tag apk-v1.2.0 && git push origin apk-v1.2.0`) — workflow
+`android-apk.yml` соберёт подписанные `raid-1.2.0-direct-release.apk` (4PDA)
+и `raid-1.2.0-store-release.apk` (RuStore) и опубликует GitHub Release.

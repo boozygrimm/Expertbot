@@ -72,7 +72,8 @@ class VideoQueue:
         doc = await self.collection.find_one(self.owned())
         if doc is None:
             raise LeaseLost()
-        return doc['items'][0] if doc['items'] else None
+        items = doc.get('items') or []
+        return items[0] if items else None
 
     async def update(self, item_id, **fields):
         result = await self.collection.update_one(

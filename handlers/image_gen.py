@@ -12,6 +12,7 @@ from database import db
 from config import ADMIN_ID, get_msk_now
 from ai_logic import generate_fast_image_prompt
 from handlers import image_providers
+from handlers.markdown_safe import escape_md
 from owner_preferences import current as get_owner_preferences
 
 router = Router()
@@ -129,9 +130,9 @@ async def process_image_request(message: types.Message, query: str):
 
                 if is_free:
                     remains = 1 - free_used
-                    caption = f"✨ **Успешно!** (Бесплатная генерация, осталось на сегодня: {remains})\nЗапрос: _{query}_"
+                    caption = f"✨ **Успешно!** (Бесплатная генерация, осталось на сегодня: {remains})\nЗапрос: _{escape_md(query)}_"
                 else:
-                    caption = f"✨ **Успешно!** (Стоимость: {IMAGE_PRICE} очков)\nЗапрос: _{query}_"
+                    caption = f"✨ **Успешно!** (Стоимость: {IMAGE_PRICE} очков)\nЗапрос: _{escape_md(query)}_"
 
                 await message.answer_photo(photo=photo, caption=caption, parse_mode="Markdown")
             except Exception as e:

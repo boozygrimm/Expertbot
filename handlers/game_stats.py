@@ -5,6 +5,7 @@ from database import db
 from handlers.pole_chudes import delete_after_delay 
 from config import ADMIN_ID, get_msk_now
 from background import spawn
+from handlers.markdown_safe import escape_md
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -104,5 +105,5 @@ async def admin_promo_code(message: types.Message):
         "date": get_msk_now()
     })
     
-    await message.answer(f"💰 **СИСТЕМНОЕ ПОПОЛНЕНИЕ!**\nИгроку **{target_user_name}** начислено **{amount}** очков.")
+    await message.answer(f"💰 **СИСТЕМНОЕ ПОПОЛНЕНИЕ!**\nИгроку **{escape_md(target_user_name)}** начислено **{amount}** очков.", parse_mode="Markdown")
     

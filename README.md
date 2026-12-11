@@ -201,6 +201,10 @@ OPENROUTER_KEYS=
 PORT=7860
 ```
 
+**`ADMIN_ID` обязателен.** Это Telegram user id владельца бота (узнать можно у
+[@userinfobot](https://t.me/userinfobot)). Без него бот не стартует: конфигурация
+падает с понятной ошибкой при загрузке. В `.env.example` лежит плейсхолдер.
+
 Поддерживаются также альтернативные имена:
 
 - `GEMINI_API_KEYS` вместо `GEMINI_KEYS`
@@ -606,4 +610,10 @@ python -m unittest discover -s tests -v
 - [Android APK для RAID: сборка и выпуск](android/README.md)
 - [Студия кружков и голосовых: архитектура и эксплуатация](video_prototype/README.md)
 - [Тесты](tests/README.md)
-- [Исторический план и журнал проб видеокружков](VIDEO_NOTES_PLAN.md)
+- [Архив исторических документов](docs/archive/README.md)
+- [Исторический план и журнал проб видеокружков](docs/archive/VIDEO_NOTES_PLAN.md)
+
+## Лицензия
+
+Код проекта распространяется под [MIT License](LICENSE). Права на материалы
+(арт, музыка, тексты) зафиксированы в [docs/ASSETS.md](docs/ASSETS.md).

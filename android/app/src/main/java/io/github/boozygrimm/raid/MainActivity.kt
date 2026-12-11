@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -28,9 +29,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import android.util.Log
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.FileInputStream
+import java.util.Calendar
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -64,6 +69,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        updateLauncherIconIfNeeded()
 
         val bgColor = Color.parseColor(APP_BG_HEX)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -144,6 +150,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.addJavascriptInterface(jsBridge, "RaidAndroid")
+        webView.addJavascriptInterface(RaidDebugBridge(), "RaidDebug")
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 webView: WebView?,
@@ -218,6 +225,40 @@ class MainActivity : AppCompatActivity() {
         runBackgroundUpdateChecks()
     }
 
+    /**
+     * Flips the launcher icon between the default emblem and the New-Year one while
+     * the Christmas-tree event window runs (1 December – 31 January, device-local date).
+     * Implemented with activity-alias toggles, so the switch happens entirely
+     * in-app — no reinstall, no permissions, no OTA. The aliases and both icons are
+     * baked into the APK; the launcher refreshes within seconds of the toggle.
+     */
+    private fun updateLauncherIconIfNeeded() {
+        try {
+            val pm = packageManager
+            val defaultAlias = ComponentName(this, "io.github.boozygrimm.raid.MainActivityDefault")
+            val treeAlias = ComponentName(this, "io.github.boozygrimm.raid.MainActivityTree")
+            val month = Calendar.getInstance().get(Calendar.MONTH)
+            val treeSeason = month == Calendar.DECEMBER || month == Calendar.JANUARY
+            fun effective(component: ComponentName, manifestDefault: Boolean): Boolean = when (
+                pm.getComponentEnabledSetting(component)
+            ) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false
+                else -> manifestDefault // COMPONENT_ENABLED_STATE_DEFAULT → manifest enabled= value
+            }
+            val treeOn = effective(treeAlias, false)
+            if (treeOn == treeSeason) return
+            val enable = if (treeSeason) treeAlias else defaultAlias
+            val disable = if (treeSeason) defaultAlias else treeAlias
+            pm.setComponentEnabledSetting(enable, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+            pm.setComponentEnabledSetting(disable, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+            Log.i(TAG, "launcher icon -> ${if (treeSeason) "tree" else "default"}")
+        } catch (e: Exception) {
+            // Icon toggle is cosmetic; never let it break startup.
+            Log.w(TAG, "launcher icon switch skipped: ${e.message}")
+        }
+    }
+
     fun reloadGameBundle() {
         val build = otaUpdater.currentActiveBuildId().orEmpty()
         val url = Uri.parse(LOCAL_ORIGIN + "lunapark-raid-magitech.html")
@@ -266,6 +307,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        updateLauncherIconIfNeeded()
         webView.onResume()
         webView.resumeTimers()
         if (webViewReady) {
@@ -282,6 +324,14 @@ class MainActivity : AppCompatActivity() {
         scope.cancel()
         webView.destroy()
         super.onDestroy()
+    }
+
+    // Dev-tools gate for the web bundle. Only BuildConfig.DEBUG builds report
+    // toolsEnabled(); release and store builds report false, so the hidden
+    // Settings fieldset stays off and the date offset is ignored.
+    private inner class RaidDebugBridge {
+        @JavascriptInterface
+        fun toolsEnabled(): Boolean = BuildConfig.DEBUG
     }
 
     private class OtaFirstPathHandler(
@@ -371,6 +421,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val TAG = "RAID"
         private const val LOCAL_ORIGIN = "https://appassets.androidplatform.net/"
         private const val APP_BG_HEX = "#071718"
     }

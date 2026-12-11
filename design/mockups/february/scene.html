@@ -1248,7 +1248,7 @@ fetch('cards.json').then(response => response.json()).then(catalog => {
 
 /* музыка события: свой трек пака, как кнопка музыки в баннере игры */
 const musicBtn = document.getElementById('musicBtn');
-const eventMusic = new Audio('valentinemusicbox.opus');
+const eventMusic = new Audio('../../../miniapp_preview/assets/valentinemusicbox.opus'); /* единая копия трека в assets/, копию в design/ удалили */
 eventMusic.loop = true;
 musicBtn.addEventListener('click', () => {
   if (eventMusic.paused) {
