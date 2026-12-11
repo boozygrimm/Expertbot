@@ -13,3 +13,13 @@ __pycache__/
 # Node test dependencies for the RAID preview
 miniapp_preview/node_modules/
 pytest.log
+
+# Логи и мусор ОС
+*.log
+.DS_Store
+Thumbs.db
+
+# Тяжёлые макеты design/ (история сохранена, новые не коммитим;
+# намеренное добавление: git add -f <file>)
+design/**/*.png
+design/**/*.webp
