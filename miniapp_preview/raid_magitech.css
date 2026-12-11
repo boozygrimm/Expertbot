@@ -769,7 +769,7 @@ html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
 .cell.type-trophy.frozen { border-color: #8fccef; }
 
 /* Next-run class configuration, deliberately separate from the reward modal. */
-.picker-main { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.picker-main { display: flex; flex-direction: column; gap: 12px; min-height: 0; position: relative; }
 .picker-main .picker-grid { min-height: 180px; }
 .picker-main .picker-modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 .picker-main .picker-modes select { width: 100%; min-width: 0; max-width: 100%; min-height: 44px; font-size: 11px; }
@@ -9860,10 +9860,11 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
 }
 .valentine-garage-button[hidden] { display: none !important; }
 .valentine-garage-static { cursor: default; }
-.valentine-garage-static .valentine-garage-label { text-transform: none; letter-spacing: normal; }
+.valentine-garage-static .valentine-garage-label { white-space: normal; }
+.valentine-garage-text { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; flex: 1 1 auto; min-width: 0; text-align: left; }
+.valentine-garage-label { font-size: 13px; font-weight: 700; letter-spacing: .02em; line-height: 1.25; color: #ffd3de; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .valentine-garage-icon { font-size: 17px; line-height: 1; }
-.valentine-garage-label { font-size: 13px; letter-spacing: .05em; text-transform: uppercase; color: #ffd3de; }
-.valentine-garage-meta { margin-left: auto; min-width: 0; font-size: 11px; color: #ffb9cb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 58%; }
+.valentine-garage-meta { font-size: 11px; line-height: 1.3; color: #ffb9cb; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .valentine-garage-caret { font-size: 16px; line-height: 1; color: #ff9eb8; }
 .valentine-modal { position: fixed; inset: 0; z-index: 96; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(5, 11, 16, .84); }
 .valentine-modal[hidden] { display: none !important; }
@@ -10837,6 +10838,47 @@ html.raid-lite-perf .picker-card-btn[data-mech-garland="1"] .mech-garland-strip 
   box-shadow: inset 0 0 10px rgba(var(--gear-tier), .12), 0 0 var(--gear-blur) rgba(var(--gear-tier), var(--gear-alpha));
 }
 .gear-card[data-gear-glow] { border-color: rgba(var(--gear-tier), .54); }
+
+.garage-valentine-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.garage-valentine-overlay[hidden] { display: none !important; }
+html[data-valentine-open="1"] .garage-valentine-overlay { display: none !important; }
+.vgo-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 10%;
+}
+.vgo-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(5, 17, 20, .55) 0%, rgba(5, 17, 20, .16) 26%, rgba(5, 17, 20, .14) 52%, rgba(5, 17, 20, .66) 100%);
+}
+.vgo-cabinet-wrap {
+  position: absolute;
+  left: 50%;
+  top: 4%;
+  height: 95%;
+  aspect-ratio: 680 / 850;
+  transform: translateX(-50%);
+}
+.vgo-layer {
+  position: absolute;
+  display: block;
+  max-width: none;
+}
+.vgo-cabinet, .vgo-velvet { object-fit: fill; }
+.vgo-gift { transition: opacity .3s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .vgo-gift { transition: none; }
+}
 
 /* --- #87: Vivid tiles mode (60fps Android safe: baked vivid WebP art + larger clean icons, zero CSS filters on Android) --- */
 html[data-raid-vivid="on"] .raid-orb[data-type="shield"] > .orb-core {

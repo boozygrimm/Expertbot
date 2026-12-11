@@ -27,6 +27,25 @@ const TRUCK_STOPS = [
   { gifts: 16, stage: 5, ru: 'Я отвлёкся на минуту — и сердечки уже повсюду. Ремонт, говорили вы. Очень убедительно.', en: 'I looked away for one minute and hearts are everywhere. You said this was a repair. Very convincing.' },
   { gifts: 19, stage: 6, ru: 'Ну вот: починили, украсили — теперь грузовик готов к почтовому рейсу. И нет, бантик ему больше не нужен.', en: 'There. Repaired and decorated — the truck is ready for its mail run. And no, it does not need another bow.' },
 ];
+// Garage scene geometry (pack scene.svg coordinates; the visible crop is the
+// showcase viewBox 260 930 680 850). The full hangar backdrop comes from the
+// pack's own background.webp; the cabinet, velvet, cushions and gifts are
+// layered on top by applyValentineGarageScene().
+const GARAGE_SCENE_CROP = { x: 260, y: 930, w: 680, h: 850 };
+const GARAGE_SCENE_CABINET = { x: 140, y: 900, w: 870, h: 960 };
+const GARAGE_SCENE_GIFTS = [
+  ['val_fire_rose', 321, 1010], ['val_fire_lantern', 433, 1005], ['val_fire_clockwork', 545, 1008],
+  ['val_fire_chocolates', 657, 1011], ['val_fire_mittens', 769, 1014],
+  ['val_air_balloon', 321, 1213], ['val_air_bird', 433, 1216], ['val_air_radios', 545, 1206],
+  ['val_air_compass', 657, 1206], ['val_air_kite', 769, 1221],
+  ['val_earth_bouquet', 321, 1397], ['val_earth_teddy', 433, 1389], ['val_earth_ring', 545, 1389],
+  ['val_earth_cookies', 657, 1389], ['val_earth_cushion', 769, 1389],
+  ['val_water_pearl', 321, 1591], ['val_water_shell_box', 433, 1591], ['val_water_globe', 545, 1591],
+  ['val_water_mugs', 657, 1591], ['val_water_mirror', 769, 1599],
+];
+const GARAGE_SCENE_CUSHIONS = [324, 436, 548, 660, 772]
+  .flatMap(x => [1083, 1287, 1470, 1672].map(y => ({ x, y })));
+
 export const VALENTINE_TRAIL_REWARDS = Object.freeze([
   { id: 'trail_valentine_address', titleRu: 'Сердце по адресу', titleEn: 'Heart, Correct Address', descRu: 'Коралловый шлейф с жемчужным световым ядром.', descEn: 'A coral trail with a pearl-white core.', metric: 'gifts', threshold: 10 },
   { id: 'trail_valentine_delivery', titleRu: 'Доставлено с чувством', titleEn: 'Delivered with Feeling', descRu: 'Двойной розово-лиловый след с искрами на поворотах.', descEn: 'A double rose-and-lilac trail with sparks at each turn.', metric: 'gifts', threshold: 20 },
@@ -345,6 +364,7 @@ export function openValentineEventModal() {
   const modal = document.getElementById('valentine-modal');
   if (!modal) return;
   modal.hidden = false; // open first: a render failure must not brick the dialog
+  if (document.documentElement) document.documentElement.setAttribute('data-valentine-open', '1');
   refreshValentineUi();
 }
 
@@ -352,6 +372,7 @@ export function closeValentineEventModal() {
   if (typeof document === 'undefined') return;
   const modal = document.getElementById('valentine-modal');
   if (modal) modal.hidden = true;
+  if (document.documentElement) document.documentElement.setAttribute('data-valentine-open', '0');
 }
 
 function valentineGarageButtonEls() {
@@ -379,7 +400,73 @@ function valentineGarageVisibility(nowMs) {
   return { calendar, afterEvent, quietWindow, state, boxStage, visible, pending };
 }
 
+function garageScenePct(x, y, w, h) {
+  const c = GARAGE_SCENE_CROP;
+  const pct = (value, total) => `${(value / total * 100).toFixed(3)}%`;
+  return {
+    left: pct(x - c.x, c.w), top: pct(y - c.y, c.h),
+    width: pct(w, c.w), height: pct(h, c.h),
+  };
+}
+
+// The hangar wall for the active event: the pack's own illustration (mail-
+// truck cart in the hangar) with the velvet cabinet layered on it and the
+// collected gifts standing on their cushions. Same visibility rules as the
+// ёлка — only for a box-owning player inside the window, and never once the
+// event is over. Purely presentational; taps go through the garage bar.
+export function applyValentineGarageScene() {
+  if (typeof document === 'undefined') return false;
+  const host = document.getElementById('garage-valentine-overlay');
+  if (!host) return false;
+  const nowMs = raidNowMs();
+  const calendar = februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs);
+  const state = story();
+  const show = enabled() && state.ok && state.stage === 'active'
+    && calendar.period !== 'after_event' && getValentinePackStatus().state === 'ready';
+  if (!show) { host.hidden = true; return false; }
+  if (!host.dataset.built) {
+    host.replaceChildren();
+    const bg = document.createElement('img');
+    bg.className = 'vgo-bg'; bg.alt = ''; bg.decoding = 'async';
+    bg.src = getValentineAssetUrl('background');
+    host.appendChild(bg);
+    const scrim = document.createElement('div');
+    scrim.className = 'vgo-scrim';
+    host.appendChild(scrim);
+    const wrap = document.createElement('div');
+    wrap.className = 'vgo-cabinet-wrap';
+    const addLayer = (className, assetId, x, y, w, h) => {
+      const img = document.createElement('img');
+      img.className = `vgo-layer ${className}`;
+      img.alt = ''; img.decoding = 'async';
+      Object.assign(img.style, garageScenePct(x, y, w, h));
+      img.src = getValentineAssetUrl(assetId);
+      wrap.appendChild(img);
+      return img;
+    };
+    addLayer('vgo-cabinet', 'cabinet', GARAGE_SCENE_CABINET.x, GARAGE_SCENE_CABINET.y, GARAGE_SCENE_CABINET.w, GARAGE_SCENE_CABINET.h);
+    addLayer('vgo-velvet', 'velvet', GARAGE_SCENE_CABINET.x, GARAGE_SCENE_CABINET.y, GARAGE_SCENE_CABINET.w, GARAGE_SCENE_CABINET.h);
+    for (const cushion of GARAGE_SCENE_CUSHIONS) addLayer('vgo-cushion', 'cushion', cushion.x, cushion.y, 104, 42);
+    for (const [id, x, y] of GARAGE_SCENE_GIFTS) {
+      const gift = addLayer('vgo-gift', id, x, y, 110, 110);
+      gift.dataset.giftId = id;
+      gift.hidden = true;
+    }
+    host.appendChild(wrap);
+    host.dataset.built = '1';
+  }
+  const owned = new Set(collection().result.ok ? collection().result.ids : []);
+  for (const gift of host.querySelectorAll('.vgo-gift')) {
+    gift.hidden = !owned.has(gift.dataset.giftId);
+  }
+  host.hidden = false;
+  return true;
+}
+
 export function refreshValentineUi() {
+  // The hangar wall scene is independent of the modal body — build/toggle it
+  // first, and never let it wedge the garage UI.
+  try { applyValentineGarageScene(); } catch (ignored) { /* presentational only */ }
   // `garage-valentine-banner` is the body of the #valentine-modal dialog; the
   // garage bar (#valentine-garage-button) and the static pending line are the
   // only always-visible surfaces. Ёлка rule: nothing shows before the player

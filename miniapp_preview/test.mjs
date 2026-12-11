@@ -121,14 +121,20 @@ function valentineGarageHarness({ saved = new Map(), nowMs = Date.UTC(2027, 1, 1
       append(...children) { el.children.push(...children); },
       replaceChildren() { el.children = []; },
       querySelector() { return null; },
-      querySelectorAll() { return []; },
+      querySelectorAll(selector) {
+        const classes = (selector.match(/\.[\w-]+/g) || []).map(name => name.slice(1));
+        const all = [];
+        const walk = node => { for (const child of node.children || []) { all.push(child); walk(child); } };
+        walk(el);
+        return all.filter(node => classes.every(c => String(node.className || '').split(' ').includes(c)));
+      },
       click() { (el.listeners.click || []).forEach(fn => fn({ target: el })); },
     };
     return el;
   };
   const elements = new Map(['garage-valentine-banner', 'valentine-garage-button', 'valentine-garage-label',
     'valentine-garage-progress', 'valentine-garage-pending', 'valentine-garage-pending-label',
-    'valentine-modal', 'valentine-close'].map(id => [id, makeEl(id)]));
+    'valentine-modal', 'valentine-close', 'garage-valentine-overlay'].map(id => [id, makeEl(id)]));
   const storedEntries = new Map(saved);
   storedEntries.set('raid:dev:clockOffsetMs', String(nowMs - Date.now()));
   const localStorage = {
@@ -7533,6 +7539,7 @@ test('February garage surfaces follow the ёлка rule: silent until the music 
   assert.equal(h.elements.get('valentine-garage-button').hidden, true);
   assert.equal(h.elements.get('valentine-garage-pending').hidden, true);
   assert.equal(h.elements.get('garage-valentine-banner').children.length, 0);
+  assert.equal(h.elements.get('garage-valentine-overlay').hidden, true, 'hangar wall scene stays hidden before the box');
   h.api.openValentineEventModal();
   assert.equal(h.elements.get('valentine-modal').hidden, true, 'modal stays unreachable before the box');
 
@@ -7568,6 +7575,15 @@ test('February garage surfaces follow the ёлка rule: silent until the music 
   assert.equal(h.elements.get('valentine-garage-label').textContent, 'Любовь, почта и монстры');
   assert.match(h.elements.get('valentine-garage-progress').textContent, /1\/20/);
   assert.equal(h.elements.get('valentine-garage-pending').hidden, true);
+  // The hangar wall appears with the reveal: cabinet built, only the box on the cushion.
+  const overlay = h.elements.get('garage-valentine-overlay');
+  assert.equal(overlay.hidden, false, 'hangar wall scene appears with the event');
+  assert.equal(overlay.dataset.built, '1');
+  const giftNodes = overlay.querySelectorAll('.vgo-gift');
+  assert.equal(giftNodes.length, 20);
+  assert.equal(giftNodes.find(n => n.dataset.giftId === 'val_water_shell_box').hidden, false);
+  assert.ok(giftNodes.filter(n => n.dataset.giftId !== 'val_water_shell_box').every(n => n.hidden === true),
+    'uncollected gifts stay off their cushions');
 
   // 4) Never-found players stay silent even after the global cutoff…
   h = valentineGarageHarness({ nowMs: afterEvent,
