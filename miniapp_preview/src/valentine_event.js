@@ -364,7 +364,10 @@ export function refreshValentineUi() {
     } else addArchiveText(text('Следов-сувениров пока нет.', 'No trail souvenirs recorded.'));
     return;
   }
-  if (!enabled() || calendar.period === 'before_download') { host.hidden = true; return; }
+  // Quiet preload first: no banner during the early-download window
+  // (Feb 1–6) — the pack loads in the background and the event
+  // surfaces exactly like the tree did, from Feb 7 onwards.
+  if (!enabled() || calendar.period === 'before_download' || calendar.period === 'download_only') { host.hidden = true; return; }
   host.hidden = false;
   const addText = (value, tag = 'p') => {
     const node = document.createElement(tag);
