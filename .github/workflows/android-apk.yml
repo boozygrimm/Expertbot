@@ -23,6 +23,10 @@ on:
         description: 'Опубликовать GitHub Release с APK'
         type: boolean
         default: false
+      debug_apk:
+        description: 'Собрать debug-APK с дебаг-панелью (RaidDebug) вместо подписанного релиза'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -86,7 +90,10 @@ jobs:
           PASS_CLEAN="$(printf '%s' "$KEYSTORE_PASS" | tr -d '\r\n')"
           ALIAS_CLEAN="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n')"
 
-          if [ "${{ github.event_name }}" != "pull_request" ] && [ -n "$KEYSTORE_B64" ] && [ -n "$PASS_CLEAN" ] && [ -n "$ALIAS_CLEAN" ]; then
+          # debug_apk=true keeps the build unsigned on purpose: debug variants are
+          # the only ones with the RaidDebug bridge, and signing them with the
+          # release keystore would silently produce a release-style APK.
+          if [ "${{ github.event_name }}" != "pull_request" ] && [ "${{ inputs.debug_apk }}" != "true" ] && [ -n "$KEYSTORE_B64" ] && [ -n "$PASS_CLEAN" ] && [ -n "$ALIAS_CLEAN" ]; then
             if ! printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/raid-release.jks"; then
               echo "::error::ANDROID_KEYSTORE_BASE64 не является корректной строкой Base64 — проверь, что скопирована только строка BASE64 без заголовков."
               exit 1

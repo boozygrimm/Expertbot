@@ -7659,6 +7659,18 @@ test('debug panel sliders seed February gifts and letters without breaking the c
   assert.deepEqual({ gifts: clamped.gifts, cards: clamped.cards }, { gifts: 20, cards: 29 });
 });
 
+test('valentine dialog body starts with the stage, never with a second event title', () => {
+  const h = valentineGarageHarness({ saved: valentineBucket({ stage: 'artifact_found' }) });
+  h.api.refreshValentineUi();
+  const body = h.elements.get('garage-valentine-banner');
+  assert.ok(body.children.length > 0, 'the artifact stage renders a body');
+  assert.equal(String(body.children[0].textContent).trim(), 'Музыкальная шкатулка',
+    'the header owns the event title; the body opens with the stage heading');
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.match(css, /\.valentine-body > strong \{ display: block;/,
+    'stage headings are block-level, so two of them can never glue into one line');
+});
+
 test('debug panel markup carries the February sliders', () => {
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   assert.match(html, /id="dev-gifts-slider"[^>]*min="0"[^>]*max="20"/, 'gift slider covers 0..20');

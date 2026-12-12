@@ -582,8 +582,8 @@ export function refreshValentineUi() {
       progress.textContent = count.ok ? text(`Подарки: ${count.ids.length}/20`, `Gifts: ${count.ids.length}/20`) : '';
     }
   }
-  const title = text('Любовь, почта и монстры', 'Love, Mail and Monsters');
-  addText(title, 'strong');
+  // The dialog header already carries the event name (#valentine-modal-title),
+  // so the body starts with the stage itself instead of repeating the title.
   if (status.state !== 'ready') {
     addText(status.state === 'loading' ? text('Загружаются ресурсы события…', 'Loading event content…')
       : text('Содержимое события пока недоступно.', 'Event content is currently unavailable.'));
