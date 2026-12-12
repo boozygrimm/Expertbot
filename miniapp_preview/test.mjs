@@ -5774,13 +5774,19 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="138"[^]*?Адвент закольцевался/i);
-  assert.match(current, /25 окошек[^]*?звёздные испытания/i);
-  assert.match(current, /повтор ждёт капсула/i);
-  assert.match(current, /ёлочный ивент живёт отдельно/i);
+  assert.match(current, /data-release="139"[^]*?Ёлка ушла в архив/i);
+  assert.match(current, /срока у выбора нет/i);
+  assert.match(current, /снегопад в Гараже теперь открыт всем/i);
+  assert.match(html, /data-release="138"[^]*?Адвент закольцевался/i, 'the previous release moves into the archive');
+  assert.match(html, /25 окошек[^]*?звёздные испытания/i);
+  assert.match(html, /повтор ждёт капсула/i);
+  assert.match(html, /ёлочный ивент живёт отдельно/i);
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[139], /tree is in the archive from 1 February/i);
+  assert.match(LOCALE_EN.UPDATES[139], /there is no deadline/i);
+  assert.match(LOCALE_EN.UPDATES[139], /snowfall is now open to everyone/i);
   assert.match(LOCALE_EN.UPDATES[138], /25 windows and the familiar star challenges/i);
   assert.match(LOCALE_EN.UPDATES[138], /repeats bring a capsule/i);
   assert.match(LOCALE_EN.UPDATES[138], /tree event is separate/i);
@@ -5822,7 +5828,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="138"/);
+  assert.doesNotMatch(archive, /data-release="139"/, 'the current release is not duplicated in history');
+  assert.match(archive, /data-release="138"[^]*?Адвент закольцевался/i);
   assert.match(archive, /data-release="137"[^]*?Лето и осень уже на карте Адвента/i);
   assert.match(archive, /data-release="136"[^]*?Весна приходит в Адвент/i);
   assert.match(archive, /data-release="135"[^]*?След пальца и цепочка работают дружнее/i);
@@ -7177,6 +7184,29 @@ test('tree retirement «Можно и убрать ёлочку» (#100): gate, 
   const api = readFileSync(new URL('../raid_api.py', import.meta.url), 'utf8');
   assert.match(api, /def sanitize_tree_retire\(/, 'server sanitizes the retire record');
   assert.match(api, /merge_tree_retire\(prev\.get\('treeRetire'\), inc\.get\('treeRetire'\)\)/, 'server merge is monotonic');
+});
+
+test('Ёлка уходит в архив сама 1 февраля, сувенир — окном в «Облике»', async () => {
+  const retire = await import('./src/tree_retire.js');
+  assert.equal(retire.TREE_EVENT_END_AT, Date.UTC(2027, 1, 1), 'event ends on 1 February 2027');
+  assert.equal(retire.isTreeEventOver(Date.UTC(2027, 0, 31, 23, 59)), false);
+  assert.equal(retire.isTreeEventOver(Date.UTC(2027, 1, 1)), true);
+  const seasonal = readFileSync(new URL('./src/seasonal_event.js', import.meta.url), 'utf8');
+  assert.match(seasonal, /'2026_new_year': TREE_EVENT_END_AT/, 'celebration end stays one constant');
+  assert.match(seasonal, /export function maybeAutoRetireTree\(/, 'auto archive exists');
+  assert.match(seasonal, /maybeAutoRetireTree\(\);\n  applySeasonalTreeToDom\(\)/, 'boot archives the tree before the first paint');
+  assert.match(seasonal, /export function chooseTreeSouvenir\(/, 'keepsake pick writes into the retire record');
+  assert.match(seasonal, /souvenirKind: '',\n    souvenirId: ''/, 'auto archive never assigns a keepsake by itself');
+  assert.match(seasonal, /const hasNyMusic = !isTreeEventOver\(\)/, 'bells disappear with the event');
+  const cosmetics = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  assert.match(cosmetics, /wardrobe-tree-souvenir-open/, 'wardrobe offers the keepsake window');
+  assert.match(cosmetics, /HOOKS\.chooseTreeSouvenir\('trail', id\)/, 'the window writes the choice through the hook');
+  assert.match(cosmetics, /const hasWinterTrack = winterNow/, 'winter music lives while Advent is in winter');
+  assert.match(cosmetics, /function snowAllowed\(/, 'snow availability is one rule');
+  assert.match(cosmetics, /export function enforceSeasonalMusicWindow\(/, 'seasonal music cannot outlive its toggle');
+  const init = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');
+  assert.match(init, /chooseTreeSouvenir: \(kind, id\) => chooseTreeSouvenir\(kind, id\)/, 'hook is registered at boot');
+  assert.match(init, /enforceSeasonalMusicWindow\(\);/, 'boot drops expired seasonal music');
 });
 
 test('budget mobile GPU lite perf profile (Honor X7b / Adreno 610 & mobile WebView fixes)', () => {

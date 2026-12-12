@@ -3358,7 +3358,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
   assert.ok(savedRun);
   seed.dom.window.close();
 
-  for (const [seen, expected] of [['128', ['138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['138', '137', '136', '135', '134', '133']], ['133', ['138', '137', '136', '135', '134']], ['134', ['138', '137', '136', '135']], ['135', ['138', '137', '136']]]) {
+  for (const [seen, expected] of [['128', ['139', '138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['139', '138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['139', '138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['139', '138', '137', '136', '135', '134', '133']], ['133', ['139', '138', '137', '136', '135', '134']], ['134', ['139', '138', '137', '136', '135']], ['135', ['139', '138', '137', '136']]]) {
     const b = await openMagitech({
       saved: { ...initialStorage, [updatesKey]: '58a7284cd014', [updatesReleaseKey]: seen },
       start: false, dismissUpdates: false,
@@ -3377,7 +3377,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '138');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '139');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });
@@ -10952,9 +10952,11 @@ test('seasonal Advent rules: a player chooses once, archives without loss and re
     assert.equal(archived.equipped.badge, '');
     assert.equal(archived.equipped.title, '');
     assert.equal(archived.equipped.snow, false);
-    assert.equal(archived.equipped.trail, 'trail_sparkler', 'event trail has its own rules');
+    // Ёлка кончилась 1 февраля: след ушёл в архив сам, поэтому в бою его нет.
+    assert.equal(archived.equipped.trail, '', 'the tree event is over: its trail waits in the tree archive');
     assert.equal(root.dataset.cosmeticFrameArena, undefined, 'already-painted CSS is refreshed at the date change');
-    assert.equal(r.getEquippedTrailConfig().id, 'trail_sparkler');
+    assert.equal(r.getEquippedTrailConfig(), null, 'the archived tree trail is not painted in combat');
+    assert.match(doc.querySelector('#wardrobe-tree-souvenir-open')?.textContent || '', /Выбрать сувенир/);
     assert.ok(r.getEquippedRibbonPalette());
     assert.equal(r.equipCosmetic('badge', 'badge_polar_flare'), false);
     assert.equal(r.setSurfaceFrame('arena', { id: 'frame_polaris' }), false);
@@ -10970,6 +10972,18 @@ test('seasonal Advent rules: a player chooses once, archives without loss and re
     r.setLanguage('ru');
     doc.querySelectorAll('.wardrobe-tab')[1].click();
     assert.match(doc.querySelector('[data-cosmetic-id="ribbon_frost"]').textContent, /Сувенир/);
+    // Сувенир ёлки: окно без срока, выбор пишется в запись уборки и делает след носимым.
+    doc.querySelector('#wardrobe-tree-souvenir-open').click();
+    assert.match(doc.querySelector('#advent-modal-title').textContent, /Ёлка · сувенир события/);
+    const treePick = doc.querySelector('.wardrobe-tree-souvenir-options .btn');
+    assert.match(treePick.textContent, /Выбрать: /);
+    treePick.click();
+    assert.match(doc.querySelector('#advent-body').textContent, /Выбрано: .*Выбор окончательный/);
+    const treeRetire = JSON.parse(b.dom.window.localStorage.getItem(magitechKey('raid:seasonal'))).treeRetire;
+    assert.equal(treeRetire.souvenirId, 'trail_sparkler', 'the tree keepsake is stored in the retire record');
+    assert.deepEqual(treeRetire.archivedTrails, []);
+    doc.getElementById('wardrobe-tree-souvenir-close').click();
+    assert.equal(doc.getElementById('wardrobe-tree-souvenir-open'), null, 'the window is gone once the keepsake is picked');
 
     setNow('2027-12-01T00:00:00Z');
     let active = r.getActiveCosmeticsState();
@@ -12089,6 +12103,8 @@ for (const [cycle, outgoing, incoming, initial, last, after, item, frame] of [
     saved: {
       'raid:adventPack:v4': JSON.stringify({ savedAt: Date.parse(initial), revision: 3, months: manifest.months, packs }),
       [magitechKey('raid:cosmetics:v1')]: JSON.stringify({ unlocked: [item, frame, 'trail_sparkler'], equipped: { title: item, trail: 'trail_sparkler', frames: { arena: { id: frame, on: true } } } }),
+      // Ёлка кончилась 1 февраля 2027: след носится дальше только как её сувенир.
+      [magitechKey('raid:seasonal')]: JSON.stringify({ treeRetire: { retiredAt: Date.UTC(2027, 1, 1), souvenirKind: 'trail', souvenirId: 'trail_sparkler', archivedTrails: [] } }),
       [magitechKey('raid:advent:v2')]: JSON.stringify({ events: {
         [outgoing]: { days: { '1': claimed, '2': done, '3': done, '25': done } },
         ...(incoming ? { [incoming]: { days: { '1': done } } } : {}),
@@ -12472,6 +12488,8 @@ test('annual Advent: a year-exclusive finale badge is separate from a repeated p
         unlocked: ['ribbon_snap_star', 'trail_sparkler'],
         stamps: { ribbon_snap_star: 2026 }, equipped: { trail: 'trail_sparkler' },
       }),
+      // Ёлка кончилась 1 февраля 2027: след носится дальше только как её сувенир.
+      [magitechKey('raid:seasonal')]: JSON.stringify({ treeRetire: { retiredAt: Date.UTC(2027, 1, 1), souvenirKind: 'trail', souvenirId: 'trail_sparkler', archivedTrails: [] } }),
       [magitechKey('raid:advent:v2')]: JSON.stringify({ events: {
         '2027-12': { days: { '25': { bestTurn: 60, completed: true } } },
       }, dailyBest: {} }),
