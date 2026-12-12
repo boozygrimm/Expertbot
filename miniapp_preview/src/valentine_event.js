@@ -5,12 +5,12 @@
 import { profileStorage } from './profile_visuals.js';
 import { isEn } from './i18n.js';
 import { CLASS_BY_ID, isClassUnlocked, pilotArtPath } from './config_data.js';
-import { COSMETIC_TRAILS, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
+import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
 import { VALENTINE_FIRST_GIFT, activateValentineDisplay, completeValentineEvent, completeValentineIntroduction,
   februaryCalendar, februaryDates, markValentineCardCommsShown, readPendingValentineCardComms,
   readValentineCardIds, readValentineCollectedIds, readValentineProgress, readValentineTrailArchive,
   readValentineStory, recordValentineArtifact, recordValentineCard,
-  recordValentineGift, recordValentineSpecialKill, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from '../holiday_foundation/valentine.mjs';
+  recordValentineGift, recordValentineSpecialKill, recordValentineTrailGrants, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from '../holiday_foundation/valentine.mjs';
 import { VALENTINE_CYCLE_YEAR, ensureValentinePack, getValentineAssetUrl,
   getValentineCardCatalog, getValentinePackCatalog, getValentinePackStatus,
   initValentinePackLoader, isValentineDevelopmentPreview } from './valentine_pack.mjs';
@@ -86,16 +86,64 @@ export function getValentineTrailRewardProgress() {
   const progress = readValentineProgress(profileStorage);
   const bucket = progress.ok ? progress.data.years[String(VALENTINE_CYCLE_YEAR)] || {} : {};
   const selectedTrailId = typeof bucket.selectedTrailId === 'string' ? bucket.selectedTrailId : '';
+  const cosmetics = readCosmeticsState();
   return VALENTINE_TRAIL_REWARDS.map(reward => {
     const current = reward.metric === 'gifts' ? (result.ok ? result.ids.length : 0) : (cards.ok ? cards.ids.length : 0);
     return { ...reward, current, percent: Math.min(100, Math.round(current / reward.threshold * 100)),
       ready: current >= reward.threshold, selected: selectedTrailId === reward.id,
-      owned: readCosmeticsState().unlocked.includes(reward.id) };
+      owned: cosmetics.unlocked.includes(reward.id),
+      equipped: cosmetics.equipped.trail === reward.id };
   });
+}
+
+// A trail is usable the moment its threshold is crossed: the grant pass runs on
+// every refresh while the event is live, so all unlocked trails can be worn at
+// once. After the event only the picked souvenir survives.
+let trailGrantBusy = false;
+export function syncValentineTrailRewards() {
+  if (trailGrantBusy || getValentinePackStatus().state !== 'ready') return [];
+  if (februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period === 'after_event') return [];
+  const rewards = getValentineTrailRewardProgress();
+  const pending = rewards.filter(reward => reward.ready && !reward.owned);
+  if (!pending.length) return [];
+  trailGrantBusy = true;
+  const granted = [];
+  try {
+    for (const reward of pending) {
+      if (COSMETIC_TRAILS[reward.id] && unlockCosmeticId(reward.id, { sync: true })) granted.push(reward.id);
+    }
+    if (granted.length) {
+      recordValentineTrailGrants(profileStorage, {
+        year: VALENTINE_CYCLE_YEAR, trailIds: rewards.filter(reward => reward.ready).map(reward => reward.id),
+      });
+    }
+  } finally {
+    trailGrantBusy = false;
+  }
+  return granted;
+}
+
+// After the event a valentine trail stays usable only if it was picked as the
+// souvenir; everything else is view-only in the wardrobe archive.
+export function isValentineTrailArchived(id) {
+  if (!VALENTINE_TRAIL_REWARDS.some(reward => reward.id === id)) return false;
+  if (februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period !== 'after_event') return false;
+  const progress = readValentineProgress(profileStorage);
+  const bucket = progress.ok ? progress.data.years[String(VALENTINE_CYCLE_YEAR)] : null;
+  const chosen = typeof bucket?.selectedTrailId === 'string' ? bucket.selectedTrailId : '';
+  return id !== chosen;
+}
+
+function dropArchivedValentineTrail() {
+  const worn = readCosmeticsState().equipped.trail;
+  if (!worn || !isValentineTrailArchived(worn)) return;
+  equipCosmetic('trail', '');
 }
 
 export function chooseValentineTrailReward(id) {
   const afterGlobalEnd = februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period === 'after_event';
+  // The souvenir pick belongs to the finish: the «Завершить событие» button or
+  // the archive week. Trails are already wearable before that.
   if ((!isPlayerValentineComplete() && !afterGlobalEnd) || getValentinePackStatus().state !== 'ready') return false;
   const rewards = getValentineTrailRewardProgress();
   const reward = rewards.find(item => item.id === id);
@@ -348,13 +396,15 @@ function appendValentineTrailRewards(host) {
   const rewards = getValentineTrailRewardProgress();
   const selected = rewards.find(reward => reward.selected);
   const eligible = rewards.filter(reward => reward.ready);
-  const intro = document.createElement('p'); intro.textContent = complete
-    ? selected
-      ? text('Выбран один сувенир. Остальные открытые следы остаются только в архиве.', 'One souvenir is selected. Other unlocked trails remain archive-only.')
-      : eligible.length
-        ? text('Событие завершено. Выбери один открытый след; выбор окончательный.', 'The event is complete. Choose one unlocked trail; the choice is final.')
+  const intro = document.createElement('p');
+  intro.textContent = selected
+    ? text('Сувенир выбран. Остальные открытые следы остаются только в архиве.', 'The souvenir is chosen. Other unlocked trails remain archive-only.')
+    : complete
+      ? eligible.length
+        ? text('Событие завершено. Выбери один открытый след; выбор окончательный, остальные уйдут в архив.', 'The event is complete. Choose one unlocked trail; the choice is final and the rest go to the archive.')
         : text('Событие завершено, но открытых следов для выбора нет.', 'The event is complete, but no trails were unlocked to choose from.')
-    : text('Прогресс копится за найденные подарки и подобранные валентинки. Достигнутые пороги откроют варианты для финального выбора.', 'Progress comes from collected gifts and picked-up letters. Reaching a threshold adds a choice for the final selection.');
+      : text('След открывается сразу, как только взят его порог: надевай его в «Облике» когда захочешь. Когда событие завершится, останется один сувенир, остальные уйдут в архив.',
+        'A trail unlocks the moment its threshold is crossed: wear it in Appearance whenever you like. When the event ends one souvenir stays and the rest go to the archive.');
   const list = document.createElement('div'); list.className = 'valentine-trail-reward-list';
   for (const reward of rewards) {
     const card = document.createElement('article'); card.className = 'valentine-trail-reward';
@@ -377,21 +427,24 @@ function appendValentineTrailRewards(host) {
     const bar = document.createElement('progress'); bar.max = reward.threshold; bar.value = current;
     bar.setAttribute('aria-label', `${text(reward.titleRu, reward.titleEn)}: ${current}/${reward.threshold}`);
     body.append(title, description, condition, bar);
-    // Progress is shown by the bar alone; a button exists only when the player
-    // can actually act on the row (final one-time choice or its archive state).
-    if (reward.selected && reward.owned) {
+    // While the event runs the trail is simply worn from «Облик» — no action on
+    // the card. The one-time souvenir pick shows up once the event is finished.
+    if (!complete) {
+      if (reward.ready) {
+        const state = document.createElement('span');
+        state.className = 'valentine-trail-state';
+        state.textContent = text('✓ Открыт · надевай в «Облике»', '✓ Unlocked · wear it in Appearance');
+        body.appendChild(state);
+      }
+    } else if (reward.selected && reward.owned) {
       const button = document.createElement('button'); button.type = 'button'; button.disabled = true;
       button.textContent = text('✓ Выбрано', '✓ Selected'); body.appendChild(button);
-    } else if (reward.ready && !complete) {
-      // Unlocked, but the one-time choice opens only after the event ends.
-      const button = document.createElement('button'); button.type = 'button'; button.disabled = true;
-      button.textContent = text('После завершения события', 'After the event ends'); body.appendChild(button);
-    } else if (complete && reward.ready && !selected) {
+    } else if (reward.ready && !selected) {
       const button = document.createElement('button'); button.type = 'button';
       button.textContent = text('Выбрать этот след', 'Choose this trail');
       button.addEventListener('click', () => { chooseValentineTrailReward(reward.id); refreshValentineUi(); });
       body.appendChild(button);
-    } else if (complete && reward.ready) {
+    } else if (reward.ready) {
       const button = document.createElement('button'); button.type = 'button'; button.disabled = true;
       button.textContent = text('Архив · только просмотр', 'Archive · view only'); body.appendChild(button);
     }
@@ -928,6 +981,10 @@ export function refreshValentineUi() {
   // finds the music box; the quiet preload windows stay silent too.
   const host = typeof document === 'undefined' ? null : document.getElementById('garage-valentine-banner');
   if (!host) return;
+  // Thresholds can be crossed offline (or in another tab) and the archive lock
+  // can arrive while a trail is worn, so this pass runs before anything draws.
+  try { syncValentineTrailRewards(); } catch (ignored) { /* a grant failure must not block the dialog */ }
+  try { dropArchivedValentineTrail(); } catch (ignored) { /* cosmetic cleanup is best-effort */ }
   host.replaceChildren();
   syncValentineTabs(false);
   const nowMs = raidNowMs();

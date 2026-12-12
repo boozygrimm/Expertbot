@@ -16,7 +16,7 @@ import { COSMETIC_TRAILS, applyCosmeticsToDom, claimAdventDay, chooseAdventSouve
 import { getAdventTransition, isAdventCosmeticAvailable } from './advent_seasons.js';
 import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_MILESTONES, TREE_ORNAMENTS, applyFestiveGearToDom, areFortunesAvailable, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getFestiveGearQuote, getGarlandZoneStatus, getMissingFestiveGear, getUnlockedSeasonalClassIds, hasMechCardGarland, hasPilotSantaHat, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, rollSeasonalBoardOrnamentDrop, setKeepTreeInGarage, setShowFestiveGear, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
 import { initDevTools } from './dev_tools.js';
-import { VALENTINE_TRAIL_REWARDS, initValentineEvent, registerValentineHooks, isValentineEventWindow, rollValentineBoardDrop, collectValentineBoardLoot, completeValentineVoluntarily, refreshValentineUi, valentineTrailSouvenirArchive } from './valentine_event.js';
+import { VALENTINE_TRAIL_REWARDS, isValentineTrailArchived, initValentineEvent, registerValentineHooks, isValentineEventWindow, rollValentineBoardDrop, collectValentineBoardLoot, completeValentineVoluntarily, refreshValentineUi, valentineTrailSouvenirArchive } from './valentine_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
 export function positionGameSettings() {
@@ -1037,6 +1037,7 @@ export function init() {
     isTreeReward: id => SEASONAL_WEEK_DAYS.some(day => day.rewardTrail === id)
       || TREE_MILESTONES.some(milestone => milestone.trail === id),
     isValentineReward: id => VALENTINE_TRAIL_REWARDS.some(reward => reward.id === id),
+    isValentineTrailArchived,
   });
   // Monthly packs: cached months go in before the first paint, then the pack
   // fetch is fire-and-forget so a slow GitHub Pages never delays the frame.

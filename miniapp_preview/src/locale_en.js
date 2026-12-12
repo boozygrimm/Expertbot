@@ -2166,6 +2166,7 @@ export const LOCALE_EN = {
     wardrobeIntro: 'Advent rewards are yours forever: wear them in their season, starting in each reward’s month. During transition week, keep one as a year-round keepsake.',
     wardrobeArchived: 'Archived · returns on {month}',
     wardrobeTreeArchiveNote: 'Archive · returns in December 2027',
+    wardrobeValentineArchiveNote: 'February archive · view only',
     wardrobeSouvenirTag: 'Keepsake',
     wardrobeSouvenirTitle: 'Season keepsake',
     wardrobeSouvenirOff: 'During transition week, choose one earned item from the outgoing Advent season to keep available forever.',
