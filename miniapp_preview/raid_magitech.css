@@ -9941,6 +9941,9 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
 .valentine-body { padding: 12px 14px; overflow-y: auto; font-size: 12px; line-height: 1.45; color: #ffeaf1; }
 .valentine-body p { margin: 6px 0; }
 .valentine-body strong { color: #ffd3de; }
+/* Stage headings are the first line of the dialog body: keep them on their
+   own line instead of letting two inline <strong>s run together. */
+.valentine-body > strong { display: block; margin: 2px 0 5px; font-size: 13px; }
 .valentine-body summary { cursor: pointer; }
 .valentine-body button { margin-top: 5px; padding: 5px 9px; border: 1px solid rgba(255, 202, 219, .48); border-radius: 8px; color: #fff0f5; background: rgba(150, 62, 108, .32); font: inherit; }
 .valentine-body details { margin-top: 5px; }
