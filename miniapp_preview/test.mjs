@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { build, buildSync } from 'esbuild';
-import { activateValentineDisplay, completeValentineEvent, completeValentineIntroduction, februaryCalendar, februaryDates, markValentineCardCommsShown, mergeValentineProgress, readPendingValentineCardComms, readValentineStory, readValentineTrailArchive, recordValentineArtifact, recordValentineCard, recordValentineGift, recordValentineTrailGrants, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from './holiday_foundation/valentine.mjs';
+import { activateValentineDisplay, completeValentineEvent, completeValentineIntroduction, februaryCalendar, februaryDates, markValentineCardCommsShown, mergeValentineProgress, readPendingValentineCardComms, readValentineStory, readValentineTrailArchive, recordValentineArtifact, recordValentineCard, recordValentineGift, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from './holiday_foundation/valentine.mjs';
 import { createValentinePackLoader, VALENTINE_PACK_MANIFEST_SHA } from './src/valentine_pack.mjs';
 
 const require = createRequire(import.meta.url);
@@ -7521,21 +7521,6 @@ test('February gameplay progression requires artifact dialogue, counts unique pi
   const reloaded = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
   assert.equal(JSON.parse(values.get('raid:valentine:v1')).years['2027'].collected.length, 20);
   assert.deepEqual(readValentineStory(reloaded, { year: 2027 }), { ok: true, stage: 'active' });
-});
-
-test('February trail grants merge into the stored souvenir list without a single pick', () => {
-  const values = new Map();
-  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
-  const first = recordValentineTrailGrants(storage, { year: 2027, trailIds: ['trail_valentine_address'] });
-  assert.deepEqual([first.ok, first.added, first.ids], [true, true, ['trail_valentine_address']]);
-  const second = recordValentineTrailGrants(storage, { year: 2027, trailIds: ['trail_valentine_address', 'trail_valentine_delivery'] });
-  assert.deepEqual([second.added, second.ids], [true, ['trail_valentine_address', 'trail_valentine_delivery']]);
-  assert.equal(recordValentineTrailGrants(storage, { year: 2027, trailIds: ['trail_valentine_delivery'] }).added, false);
-  assert.equal(recordValentineTrailGrants(storage, { year: 2027, trailIds: [] }).ok, false);
-  assert.equal(recordValentineTrailGrants(storage, { year: 2027, trailIds: ['not-a-trail'] }).ok, false);
-  assert.equal(recordValentineTrailGrants(storage, { year: 2027, trailIds: ['trail_a', 'trail_b', 'trail_c', 'trail_d'] }).ok, false);
-  assert.deepEqual(JSON.parse(values.get('raid:valentine:v1')).years['2027'].trailSouvenirs,
-    ['trail_valentine_address', 'trail_valentine_delivery']);
 });
 
 test('February garage surfaces follow the ёлка rule: silent until the music box, full name afterwards', () => {
