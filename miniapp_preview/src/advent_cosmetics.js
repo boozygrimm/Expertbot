@@ -864,6 +864,7 @@ const HOOKS = {
   ensureWardrobePacks: null,
   isTreeReward: null,
   isValentineReward: null,
+  isValentineTrailArchived: null,
 };
 
 export function registerAdventHooks(hooks) {
@@ -2974,7 +2975,8 @@ function renderStyleTab(body, ctx) {
     const owned = unlockedSet.has(tr.id);
     const adventArchived = owned && !isAdventCosmeticAvailable(tr.id, cos.souvenirs);
     const treeArchived = owned && isTreeTrailArchived(tr.id, retire);
-    const archived = adventArchived || treeArchived;
+    const valentineArchived = owned && HOOKS.isValentineTrailArchived?.(tr.id) === true;
+    const archived = adventArchived || treeArchived || valentineArchived;
     const locked = !owned || archived;
     const btn = styleChip({
       id: tr.id,
@@ -2983,7 +2985,10 @@ function renderStyleTab(body, ctx) {
       active: cos.equipped.trail === tr.id,
       stamp: owned ? getAdventStampLabel(cos.stamps[tr.id]) : '',
       locked, archived, souvenir: isSouvenir(tr.id, cos) || tr.id === treeSouvenir, souvenirText: dict.wardrobeSouvenirTag,
-      unlockText: archived ? (treeArchived && !adventArchived ? (dict.wardrobeTreeArchiveNote || 'Archive') : archivedLabel(tr.id, dict)) : locked ? chipLabelUnlock(tr.id, dict, sources) : '',
+      unlockText: archived
+        ? (valentineArchived ? (dict.wardrobeValentineArchiveNote || 'Архив ивента · только просмотр')
+          : treeArchived && !adventArchived ? (dict.wardrobeTreeArchiveNote || 'Archive') : archivedLabel(tr.id, dict))
+        : locked ? chipLabelUnlock(tr.id, dict, sources) : '',
     });
     if (!locked) {
       btn.addEventListener('click', () => {
