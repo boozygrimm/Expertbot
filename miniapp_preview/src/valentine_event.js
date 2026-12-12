@@ -387,12 +387,81 @@ function appendValentineTrailRewards(host) {
   section.append(heading, intro, list); host.appendChild(section);
 }
 
+// --- Event music --------------------------------------------------------
+// The pack ships the music-box track (audio/ogg, validated by the loader). The
+// garage bar gets the mockup's music-box button: looped playback, on demand,
+// with an active state — no autoplay, so no WebView gesture policy surprises.
+let valentineMusicAudio = null;
+let valentineMusicSrc = '';
+let valentineMusicOn = false;
+
+function valentineMusicEls() {
+  if (typeof document === 'undefined') return {};
+  return {
+    row: document.getElementById('valentine-garage-row'),
+    button: document.getElementById('valentine-music-btn'),
+    art: document.getElementById('valentine-music-art'),
+  };
+}
+
+function updateValentineMusicState() {
+  const { button } = valentineMusicEls();
+  if (!button) return;
+  button.classList.toggle('is-active', valentineMusicOn);
+  button.setAttribute('aria-pressed', valentineMusicOn ? 'true' : 'false');
+  button.setAttribute('aria-label', valentineMusicOn
+    ? text('Выключить музыку шкатулки', 'Turn the music box off')
+    : text('Включить музыку шкатулки', 'Turn the music box on'));
+}
+
+function stopValentineMusic() {
+  if (valentineMusicAudio) {
+    try { valentineMusicAudio.pause(); } catch (ignored) { /* playback is best-effort */ }
+  }
+  valentineMusicOn = false;
+  updateValentineMusicState();
+}
+
+export function toggleValentineMusic() {
+  const src = getValentineAssetUrl('music');
+  if (!src || typeof Audio === 'undefined') return false;
+  if (valentineMusicOn && valentineMusicAudio && !valentineMusicAudio.paused) {
+    stopValentineMusic();
+    return true;
+  }
+  if (!valentineMusicAudio || valentineMusicSrc !== src) {
+    stopValentineMusic();
+    valentineMusicAudio = new Audio(src);
+    valentineMusicAudio.loop = true;
+    valentineMusicAudio.preload = 'none';
+    valentineMusicAudio.volume = 0.6;
+    valentineMusicSrc = src;
+  }
+  // Flip the button right away: the WebView may take a moment to start audio,
+  // and a rejected play() rolls the state back.
+  valentineMusicOn = true;
+  updateValentineMusicState();
+  try {
+    const played = valentineMusicAudio.play();
+    if (played && typeof played.catch === 'function') {
+      played.catch(() => { valentineMusicOn = false; updateValentineMusicState(); });
+    }
+  } catch (ignored) {
+    valentineMusicOn = false;
+    updateValentineMusicState();
+  }
+  return true;
+}
+export function isValentineMusicPlaying() { return valentineMusicOn; }
+
 // --- Dialog tabs --------------------------------------------------------
 // The February dialog mirrors the ёлка anatomy: a tab strip under the header,
 // then one scrollable panel per tab inside the existing body element.
 const VALENTINE_TAB_IDS = ['showcase', 'gifts', 'letters'];
 let valentineTab = 'showcase';
 let valentineSelectedGift = '';
+let valentineLetterPilot = '';
+let valentineLetterIndex = 0;
 
 function valentineTabsEl() {
   return typeof document === 'undefined' ? null : document.getElementById('valentine-tabs');
@@ -557,13 +626,50 @@ function renderValentineGiftsTab(host, { catalog, ids }) {
   }
 }
 
+function valentinePilotName(classId) {
+  const cls = CLASS_BY_ID[classId];
+  if (!cls) return classId;
+  return cls.raceName || cls.name || classId;
+}
+
+function valentineLetterCountLabel(count) {
+  if (isEn()) return `${count} ${count === 1 ? 'letter' : 'letters'}`;
+  const mod10 = count % 10, mod100 = count % 100;
+  const word = mod10 === 1 && mod100 !== 11
+    ? 'письмо'
+    : (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? 'письма' : 'писем');
+  return `${count} ${word}`;
+}
+
+// The mockup wraps the letter by hand, so the parchment never carries a single
+// unbroken line across the frame.
+function wrapValentineCopy(value, width = 30) {
+  const words = String(value || '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    if (!line) { line = word; continue; }
+    if ((line + ' ' + word).length <= width) line += ' ' + word;
+    else { lines.push(line); line = word; }
+  }
+  if (line) lines.push(line);
+  return lines.join('\n');
+}
+
+function valentineLetterSignature(author) {
+  if (isEn()) return `— Yours, ${author}`;
+  const feminine = ['Стужа', 'Альфа', 'Смерть'].includes(author);
+  return `— ${feminine ? 'Твоя' : 'Твой'} ${author}`;
+}
+
 function renderValentineLettersTab(host, { cards, gifts }) {
   const catalog = cardCatalog();
   const all = Array.isArray(catalog?.cards) ? catalog.cards : [];
-  const owned = new Set(cards.ok ? cards.ids : []);
+  const ownedIds = new Set(cards.ok ? cards.ids : []);
+  const owned = all.filter(card => ownedIds.has(card.id));
   const counter = document.createElement('p');
   counter.className = 'valentine-count';
-  counter.textContent = text(`Письма: ${owned.size}/${all.length || 29}`, `Letters: ${owned.size}/${all.length || 29}`);
+  counter.textContent = text(`Письма: ${owned.length}/${all.length || 29}`, `Letters: ${owned.length}/${all.length || 29}`);
   host.appendChild(counter);
   if (gifts < 20) {
     const lock = document.createElement('section'); lock.className = 'valentine-letters-lock';
@@ -583,28 +689,92 @@ function renderValentineLettersTab(host, { cards, gifts }) {
     host.appendChild(lock);
     return;
   }
-  const list = document.createElement('div'); list.className = 'valentine-letter-list';
-  for (const card of all) {
-    const has = owned.has(card.id);
-    const row = document.createElement('article');
-    row.className = `valentine-letter ${has ? 'is-owned' : 'is-locked'}`;
-    const symbol = document.createElement('span'); symbol.className = 'valentine-letter-symbol';
-    symbol.textContent = has ? (card.symbol || '✉') : '✉';
-    const body = document.createElement('div'); body.className = 'valentine-letter-body';
-    const author = document.createElement('strong');
-    const line = document.createElement('p');
-    if (has) {
-      author.textContent = cardAuthor(card);
-      line.textContent = cardText(card);
-    } else {
-      author.textContent = text('Закрыто', 'Locked');
-      line.textContent = text('Письмо ещё не найдено.', 'This letter has not been found yet.');
-    }
-    body.append(author, line);
-    row.append(symbol, body);
-    list.appendChild(row);
+  if (!owned.length) {
+    host.appendChild(valentinePanelNote(text('Подбери письма — они появятся здесь по одному.',
+      'Pick up letters — they will appear here one by one.')));
+    return;
   }
-  host.appendChild(list);
+  const groups = new Map();
+  for (const card of owned) {
+    const list = groups.get(card.pilot) || [];
+    list.push(card);
+    groups.set(card.pilot, list);
+  }
+  if (!groups.has(valentineLetterPilot)) valentineLetterPilot = '';
+  if (!valentineLetterPilot) {
+    // Pilot picker: the mockup's `.valentine-cards` grid of portrait buttons.
+    const section = document.createElement('section'); section.className = 'valentine-letter-picker';
+    const heading = document.createElement('h4'); heading.textContent = text('Письма пилотам', 'Letters to pilots');
+    section.appendChild(heading);
+    const grid = document.createElement('div'); grid.className = 'valentine-pilot-grid';
+    for (const [pilotId, letters] of groups) {
+      const cls = CLASS_BY_ID[pilotId];
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'valentine-pilot';
+      if (cls) {
+        const portrait = document.createElement('img');
+        portrait.src = pilotArtPath(cls.race, 'portrait');
+        portrait.alt = '';
+        portrait.decoding = 'async';
+        button.appendChild(portrait);
+      }
+      const name = document.createElement('span'); name.textContent = valentinePilotName(pilotId);
+      const count = document.createElement('small'); count.textContent = valentineLetterCountLabel(letters.length);
+      button.append(name, count);
+      button.addEventListener('click', () => {
+        valentineLetterPilot = pilotId;
+        valentineLetterIndex = 0;
+        refreshValentineUi();
+      });
+      grid.appendChild(button);
+    }
+    section.appendChild(grid);
+    host.appendChild(section);
+    return;
+  }
+
+  const letters = groups.get(valentineLetterPilot);
+  valentineLetterIndex = Math.max(0, Math.min(valentineLetterIndex, letters.length - 1));
+  const letter = letters[valentineLetterIndex];
+  const section = document.createElement('section'); section.className = 'valentine-letter-view';
+  const heading = document.createElement('h4'); heading.className = 'valentine-letter-head';
+  heading.textContent = valentinePilotName(valentineLetterPilot);
+  const nav = document.createElement('div'); nav.className = 'valentine-letter-nav';
+  const back = document.createElement('button'); back.type = 'button'; back.textContent = text('‹ Все пилоты', '‹ All pilots');
+  back.addEventListener('click', () => { valentineLetterPilot = ''; valentineLetterIndex = 0; refreshValentineUi(); });
+  const previous = document.createElement('button'); previous.type = 'button'; previous.textContent = '‹';
+  previous.setAttribute('aria-label', text('Предыдущее письмо', 'Previous letter'));
+  previous.disabled = valentineLetterIndex === 0;
+  previous.addEventListener('click', () => { valentineLetterIndex -= 1; refreshValentineUi(); });
+  const position = document.createElement('span');
+  position.setAttribute('aria-live', 'polite');
+  position.textContent = `${valentineLetterIndex + 1} / ${letters.length}`;
+  const next = document.createElement('button'); next.type = 'button'; next.textContent = '›';
+  next.setAttribute('aria-label', text('Следующее письмо', 'Next letter'));
+  next.disabled = valentineLetterIndex >= letters.length - 1;
+  next.addEventListener('click', () => { valentineLetterIndex += 1; refreshValentineUi(); });
+  nav.append(back, previous, position, next);
+
+  const page = document.createElement('article'); page.className = 'valentine-letter-page';
+  const content = document.createElement('div'); content.className = 'valentine-letter-content';
+  const copy = document.createElement('p'); copy.className = 'valentine-letter-copy';
+  copy.textContent = wrapValentineCopy(cardText(letter));
+  copy.style.fontSize = `${Math.max(12, 13 - Math.max(0, String(cardText(letter)).length - 80) * 0.02).toFixed(2)}px`;
+  const signature = document.createElement('strong'); signature.className = 'valentine-letter-sign';
+  signature.textContent = valentineLetterSignature(cardAuthor(letter));
+  content.append(copy, signature);
+  page.appendChild(content);
+
+  // The mockup labels this block "АНГАР · РЕАКЦИЯ": the pilot's answer to the letter.
+  const reaction = document.createElement('section'); reaction.className = 'valentine-reaction';
+  const reactionTitle = document.createElement('strong'); reactionTitle.textContent = text('АНГАР · РЕАКЦИЯ', 'HANGAR · REACTION');
+  const reactionLine = document.createElement('p');
+  reactionLine.textContent = cardReaction(letter) || text('В Гараже пока молчат.', 'Quiet in the Garage for now.');
+  reaction.append(reactionTitle, reactionLine);
+
+  section.append(heading, nav, page, reaction);
+  host.appendChild(section);
 }
 
 export function openValentineEventModal() {
@@ -755,8 +925,10 @@ export function refreshValentineUi() {
   const { button, label, progress, pending: pendingEl } = valentineGarageButtonEls();
   if (pendingEl) pendingEl.hidden = !pending;
   const artifactStage = state.ok && state.stage === 'artifact_found';
+  const { row: valentineGarageRow, button: valentineMusicBtn, art: valentineMusicArt } = valentineMusicEls();
   if (button) {
     button.hidden = !visible || pending;
+    if (valentineGarageRow) valentineGarageRow.hidden = button.hidden;
     if (label) {
       label.textContent = artifactStage
         ? text('Поговорить с дедом о Находке', 'Talk to the Old Man about the Find')
@@ -768,7 +940,19 @@ export function refreshValentineUi() {
         ? text('Открыть архив февральского события', 'Open the February event archive')
         : text('Открыть событие «Любовь, почта и монстры»', 'Open the Love, Mail and Monsters event'));
   }
+  const musicReady = !afterEvent && state.ok && state.stage === 'active'
+    && getValentinePackStatus().state === 'ready';
+  if (valentineMusicBtn) {
+    valentineMusicBtn.hidden = !musicReady;
+    if (musicReady && valentineMusicArt) {
+      const artUrl = getValentineAssetUrl(VALENTINE_FIRST_GIFT);
+      if (artUrl && valentineMusicArt.src !== artUrl) valentineMusicArt.src = artUrl;
+    }
+    if (!musicReady && valentineMusicOn) stopValentineMusic();
+    updateValentineMusicState();
+  }
   if (afterEvent) {
+    if (valentineMusicBtn) valentineMusicBtn.hidden = true;
     if (!visible) { if (progress) progress.textContent = ''; return; }
     if (progress) progress.textContent = text('Архив', 'Archive');
     const addArchiveText = (value, tag = 'p') => {
@@ -903,6 +1087,11 @@ export function initValentineEvent() {
       modal.dataset.bound = '1';
       document.getElementById('valentine-close')?.addEventListener('click', () => closeValentineEventModal());
       modal.addEventListener('click', event => { if (event.target === modal) closeValentineEventModal(); });
+      const musicButton = document.getElementById('valentine-music-btn');
+      if (musicButton && !musicButton.dataset.bound) {
+        musicButton.dataset.bound = '1';
+        musicButton.addEventListener('click', () => { toggleValentineMusic(); });
+      }
       const tabs = document.getElementById('valentine-tabs');
       if (tabs && !tabs.dataset.bound) {
         tabs.dataset.bound = '1';

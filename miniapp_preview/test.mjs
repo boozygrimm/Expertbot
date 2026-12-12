@@ -7677,6 +7677,10 @@ test('February dialog mirrors the ёлка shell: tabs, region grid, letter list
     assert.match(html, new RegExp(`data-valentine-tab="${tab}"`), `the ${tab} tab exists in the dialog shell`);
   }
   assert.match(html, /class="valentine-tabs"[^>]*role="tablist"/, 'tabs sit under the dialog header');
+  assert.match(html, /class="valentine-garage-row"[^>]*>\s*<button[^>]*id="valentine-garage-button"/, 'the event bar sits in a row');
+  assert.match(html, /id="valentine-music-btn"[^>]*aria-pressed="false"/, 'the mockup music-box button lives beside the bar');
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.match(css, /\.valentine-music-btn\.is-active \{/, 'the music button has an active state');
 
   const catalog = JSON.parse(readFileSync(new URL('./content/holidays/valentine/v1/catalog.json', import.meta.url), 'utf8'));
   const allGifts = catalog.regions.flatMap(region => region.gifts.map(gift => gift.id));
@@ -7725,10 +7729,33 @@ test('February dialog mirrors the ёлка shell: tabs, region grid, letter list
   h = valentineGarageHarness({ saved: valentineBucket({ stage: 'active', collected: withBox(20), cards: ['val_card_01'] }) });
   h.api.setValentineDialogTab('letters');
   nodes = walkValentineNodes(bodyOf(h));
-  const letters = nodes.filter(node => String(node.className).startsWith('valentine-letter '));
-  assert.equal(letters.length, 29, 'all 29 valentines are listed');
-  assert.equal(letters.filter(node => node.className.includes('is-owned')).length, 1, 'found letters are marked');
   assert.match(nodes.find(node => node.className === 'valentine-count')?.textContent || '', /1\/29/);
+  const pilots = nodes.filter(node => node.className === 'valentine-pilot');
+  assert.equal(pilots.length, 1, 'the mockup pilot grid lists only pilots with found letters');
+  assert.ok(pilots[0].children.some(child => String(child.src).includes('_portrait.webp')), 'pilot buttons carry portraits');
+  assert.ok(pilots[0].children.some(child => /1 письмо/.test(child.textContent)), 'pilot button counts the letters');
+
+  // Opening a pilot shows the parchment letter with the hangar reaction block.
+  pilots[0].click();
+  nodes = walkValentineNodes(bodyOf(h));
+  const page = nodes.find(node => node.className === 'valentine-letter-page');
+  assert.ok(page, 'the letter is rendered on the mockup parchment frame');
+  assert.match(page.children[0].children[0].textContent, /Между нами такая химия/);
+  assert.match(page.children[0].children[1].textContent, /^— Твой Отравленный$/);
+  const reaction = nodes.find(node => node.className === 'valentine-reaction');
+  assert.equal(reaction.children[0].textContent, 'АНГАР · РЕАКЦИЯ', 'the reaction block keeps the mockup label');
+  assert.match(reaction.children[1].textContent, /АХАХА/, 'the pilot answers the letter');
+  assert.match(nodes.find(node => node.className === 'valentine-letter-nav')?.children?.[2]?.textContent || '', /^1 \/ 1$/);
+
+  // Several found letters group per pilot and stay paged.
+  h = valentineGarageHarness({ saved: valentineBucket({ stage: 'active', collected: withBox(20),
+    cards: ['val_card_01', 'val_card_02', 'val_card_09'] }) });
+  h.api.setValentineDialogTab('letters');
+  nodes = walkValentineNodes(bodyOf(h));
+  const grouped = nodes.filter(node => node.className === 'valentine-pilot');
+  assert.ok(grouped.length >= 2, 'letters are grouped by pilot');
+  assert.equal(grouped.reduce((sum, node) => sum + Number(String(node.children.at(-1).textContent).split(' ')[0]), 0), 3,
+    'every found letter belongs to exactly one pilot');
 });
 
 test('debug panel markup carries the February sliders', () => {
