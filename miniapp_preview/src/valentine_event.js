@@ -185,9 +185,9 @@ function giftName(catalog, id) {
   return gift ? (isEn() ? gift.name_en : gift.name_ru) : text('подарок', 'a gift');
 }
 
-// Drop selection is deliberately downstream of the UTC and verified-pack gates.
-// Tuning remains provisional and this path cannot run in production while the
-// release switch is false.
+// Drop selection is deliberately downstream of the UTC and verified-pack gates:
+// VALENTINE_RELEASE_ENABLED is true, so this path runs in production, but only
+// between downloadAt and eventEndsAt with a verified pack present.
 export function rollValentineBoardDrop({ region = 'earth', isBoss = false, boardLoot = [],
   canSpawn = true, runState = null, rng = Math.random, nowMs = raidNowMs() } = {}) {
   const inWindow = isValentineEventWindow(nowMs);

@@ -6552,6 +6552,41 @@ test('modular ES source tree: every module exists under miniapp_preview/src and 
   assert.ok(RAID_BUNDLED_JS.length > 200000);
 });
 
+test('every module that reaches the bundle also enters the build fingerprint', () => {
+  // The Android Web-OTA updater skips a download whose build_id equals the
+  // current one. A module bundled through an import but missing from
+  // JS_SOURCES changes the page without changing build_id — the fix ships on
+  // Pages and never reaches the APK. Parse the import graph, not a hand copy.
+  const builder = readFileSync(new URL('./build_raid_magitech.py', import.meta.url), 'utf8');
+  const hashed = new Set();
+  for (const marker of ['JS_SOURCES = (', 'SOURCES = (']) {
+    const lines = builder.split(/\r?\n/);
+    const from = lines.findIndex(line => line.startsWith(marker));
+    if (from < 0) continue;
+    for (const line of lines.slice(from + 1, lines.indexOf(')', from))) {
+      for (const match of line.matchAll(/'([^']+)'/g)) hashed.add(match[1]);
+    }
+  }
+  const pending = [new URL('./src/main.js', import.meta.url)], seen = new Set();
+  while (pending.length) {
+    const module = pending.pop();
+    if (seen.has(module.href)) continue;
+    seen.add(module.href);
+    for (const spec of readFileSync(module, 'utf8').matchAll(/(?:from\s+|import\s*\(\s*)['"](\.[^'"]+)['"]/g)) {
+      pending.push(new URL(spec[1], module));
+    }
+  }
+  const relative = [...seen].map(href => fileURLToPath(new URL(href)).split('/miniapp_preview/')[1])
+    .filter(name => /\.m?js$/.test(name));
+  assert.deepEqual(relative.filter(name => !hashed.has(name)), [],
+    'add these modules to JS_SOURCES in build_raid_magitech.py');
+  // Both are real bundled modules — the regression that motivated this test.
+  for (const name of ['src/tree_retire.js', 'src/valentine_pack.mjs']) {
+    assert.ok(hashed.has(name), `${name} is bundled and must be part of the fingerprint`);
+  }
+  assert.match(builder, /_check_fingerprint_covers_bundle\(\)/, 'the builder refuses a partial module list itself');
+});
+
 test('i18n release #67: LOCALE_EN covers every catalog, HTML selector, release note and tx()/tData() key with zero Cyrillic', async () => {
   const { LOCALE_EN } = await import('./src/locale_en.js');
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
