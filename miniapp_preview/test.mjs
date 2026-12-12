@@ -6962,7 +6962,10 @@ test('vivid tiles toggle (#87): 3 synced controls, zero drop-shadow/backdrop-fil
   }
   assert.match(html, /aria-label="Сочные тайлы: крупнее и ярче щит, аптечка, меч и стрела"/);
   assert.match(html, /<p><b>Сочные тайлы<\/b> — крупнее и ярче щит, аптечка, меч и стрела/);
-  const vividBlock = css.slice(css.indexOf('#87: Vivid tiles mode'));
+  // The February trail samples sit after this section and use a mockup blur halo;
+  // they are excluded so the vivid-tile guard keeps covering its own rules.
+  const februaryTrailBlock = css.slice(css.indexOf('/* --- February 2027: trail rewards'));
+  const vividBlock = css.slice(css.indexOf('#87: Vivid tiles mode')).replace(februaryTrailBlock, '');
   assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="shield"]'));
   assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb[data-type="potion"]'));
   assert.ok(vividBlock.includes('html[data-raid-vivid="on"] .raid-orb:is([data-type="sword"],[data-type="arrow"])'));
@@ -7713,8 +7716,8 @@ test('February dialog mirrors the ёлка shell: tabs, region grid, letter list
   const firstStage = nodes.find(node => node.className === 'valentine-viewer')?.children?.[0];
   assert.equal(firstStage?.className, 'vs-stage', 'the scene keeps the mockup stage');
   assert.match(nodes.find(node => node.className === 'valentine-count')?.textContent || '', /1\/20/);
-  assert.equal(nodes.filter(node => node.tagName === 'progress').length, 3, 'every trail reward row carries a bar');
-  assert.ok(!nodes.some(node => /Ещё \d/.test(String(node.textContent))), 'reward rows do not print "Ещё N"');
+  assert.equal(nodes.filter(node => node.className === 'valentine-trail-progress').length, 3, 'every trail reward row carries a bar');
+  assert.ok(nodes.some(node => /🔒 \d+ ещё/.test(String(node.textContent))), 'locked rows say how much is left (mockup)');
   const bubble = nodes.find(node => node.className === 'valentine-repair-bubble');
   assert.ok(bubble, 'the repair status hangs inside the scene window');
   assert.equal(bubble.children[0].textContent, 'Дед', 'the bubble is signed by the Old Man');

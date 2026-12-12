@@ -60,9 +60,9 @@ function sceneShelfBaseline(x) {
   return 26 + 6 * side * side;
 }
 export const VALENTINE_TRAIL_REWARDS = Object.freeze([
-  { id: 'trail_valentine_address', titleRu: 'Сердце по адресу', titleEn: 'Heart, Correct Address', descRu: 'Коралловый шлейф с жемчужным световым ядром.', descEn: 'A coral trail with a pearl-white core.', metric: 'gifts', threshold: 10 },
-  { id: 'trail_valentine_delivery', titleRu: 'Доставлено с чувством', titleEn: 'Delivered with Feeling', descRu: 'Двойной розово-лиловый след с искрами на поворотах.', descEn: 'A double rose-and-lilac trail with sparks at each turn.', metric: 'gifts', threshold: 20 },
-  { id: 'trail_valentine_sonnet', titleRu: 'Письмо на одной ноте', titleEn: 'A Letter in One Key', descRu: 'Тройной опаловый шлейф с золотыми вспышками.', descEn: 'A triple opal trail with golden flashes.', metric: 'cards', threshold: 5 },
+  { id: 'trail_valentine_address', titleRu: 'Сердце по адресу', titleEn: 'Heart, Correct Address', descRu: 'Коралловый шлейф с жемчужным световым ядром.', descEn: 'A coral trail with a pearl-white core.', metric: 'gifts', threshold: 10, conditionRu: '10 подарков', conditionEn: '10 gifts' },
+  { id: 'trail_valentine_delivery', titleRu: 'Доставлено с чувством', titleEn: 'Delivered with Feeling', descRu: 'Двойной розово-лиловый след с искрами на поворотах.', descEn: 'A double rose-and-lilac trail with sparks at each turn.', metric: 'gifts', threshold: 20, conditionRu: '20 подарков', conditionEn: '20 gifts' },
+  { id: 'trail_valentine_sonnet', titleRu: 'Письмо на одной ноте', titleEn: 'A Letter in One Key', descRu: 'Тройной опаловый шлейф с золотыми вспышками.', descEn: 'A triple opal trail with golden flashes.', metric: 'cards', threshold: 5, conditionRu: '5 валентинок', conditionEn: '5 letters' },
 ]);
 let hooks = {};
 let UI_TIMER = 0;
@@ -96,31 +96,19 @@ export function getValentineTrailRewardProgress() {
   });
 }
 
-// A trail is usable the moment its threshold is crossed: the grant pass runs on
-// every refresh while the event is live, so all unlocked trails can be worn at
-// once. After the event only the picked souvenir survives.
-let trailGrantBusy = false;
-export function syncValentineTrailRewards() {
-  if (trailGrantBusy || getValentinePackStatus().state !== 'ready') return [];
-  if (februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period === 'after_event') return [];
+// The mockup claims a trail from its card ("Забрать след"): the threshold is
+// only the condition, the tap puts the trail into the wardrobe for good.
+export function claimValentineTrailReward(id) {
+  if (getValentinePackStatus().state !== 'ready') return false;
   const rewards = getValentineTrailRewardProgress();
-  const pending = rewards.filter(reward => reward.ready && !reward.owned);
-  if (!pending.length) return [];
-  trailGrantBusy = true;
-  const granted = [];
-  try {
-    for (const reward of pending) {
-      if (COSMETIC_TRAILS[reward.id] && unlockCosmeticId(reward.id, { sync: true })) granted.push(reward.id);
-    }
-    if (granted.length) {
-      recordValentineTrailGrants(profileStorage, {
-        year: VALENTINE_CYCLE_YEAR, trailIds: rewards.filter(reward => reward.ready).map(reward => reward.id),
-      });
-    }
-  } finally {
-    trailGrantBusy = false;
-  }
-  return granted;
+  const reward = rewards.find(item => item.id === id);
+  if (!reward?.ready || reward.owned || !COSMETIC_TRAILS[id]) return false;
+  if (!unlockCosmeticId(id, { sync: true })) return false;
+  recordValentineTrailGrants(profileStorage, {
+    year: VALENTINE_CYCLE_YEAR, trailIds: rewards.filter(item => item.ready || item.id === id).map(item => item.id),
+  });
+  progressChanged();
+  return true;
 }
 
 // After the event a valentine trail stays usable only if it was picked as the
@@ -389,69 +377,215 @@ function appendValentineRepairBubble(host, giftCount) {
   host.appendChild(bubble);
 }
 
+// Mockup finish step: a hint line explains the collection window, and from
+// 21 February the finish button closes the event into the finale window.
+function appendValentineFinishStep(host, { complete, nowMs }) {
+  const calendar = februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs);
+  const hint = document.createElement('p'); hint.className = 'valentine-finish-hint';
+  if (complete) {
+    const pick = document.createElement('button'); pick.type = 'button'; pick.className = 'valentine-primary-btn';
+    pick.textContent = text('Облик · выбор сувенира', 'Appearance · souvenir pick');
+    pick.addEventListener('click', () => { closeValentineEventModal(); openValentineSouvenirModal(); });
+    host.appendChild(pick);
+    return;
+  }
+  if (calendar.canVoluntarilyComplete) {
+    hint.textContent = text('С 21 февраля доступна кнопка завершения; сбор продолжается, пока её не нажмут.',
+      'From 21 February the finish button is available; collection continues until it is pressed.');
+    const finish = document.createElement('button'); finish.type = 'button'; finish.className = 'valentine-primary-btn';
+    finish.textContent = text('Завершить событие', 'Complete event');
+    finish.addEventListener('click', () => {
+      if (!completeValentineVoluntarily({ nowMs: raidNowMs() })) return;
+      closeValentineEventModal();
+      openValentineFinalModal();
+    });
+    host.append(hint, finish);
+    return;
+  }
+  if (calendar.period === 'after_event') {
+    hint.textContent = text('Наступил cutoff: событие завершается автоматически.', 'The cutoff has passed: the event ends automatically.');
+    host.appendChild(hint);
+    return;
+  }
+  hint.textContent = text('До 21 февраля сбор продолжается.', 'Collection continues until 21 February.');
+  host.appendChild(hint);
+}
+
 function appendValentineTrailRewards(host) {
   const section = document.createElement('section'); section.className = 'valentine-trail-rewards';
-  const heading = document.createElement('strong'); heading.textContent = text('Награды · следы пальца', 'Rewards · combat trails');
+  const heading = document.createElement('h4'); heading.textContent = text('Награды · следы пальца', 'Rewards · combat trails');
   const complete = isPlayerValentineComplete() || februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period === 'after_event';
   const rewards = getValentineTrailRewardProgress();
-  const selected = rewards.find(reward => reward.selected);
-  const eligible = rewards.filter(reward => reward.ready);
-  const intro = document.createElement('p');
-  intro.textContent = selected
-    ? text('Сувенир выбран. Остальные открытые следы остаются только в архиве.', 'The souvenir is chosen. Other unlocked trails remain archive-only.')
-    : complete
-      ? eligible.length
-        ? text('Событие завершено. Выбери один открытый след; выбор окончательный, остальные уйдут в архив.', 'The event is complete. Choose one unlocked trail; the choice is final and the rest go to the archive.')
-        : text('Событие завершено, но открытых следов для выбора нет.', 'The event is complete, but no trails were unlocked to choose from.')
-      : text('След открывается сразу, как только взят его порог: надевай его в «Облике» когда захочешь. Когда событие завершится, останется один сувенир, остальные уйдут в архив.',
-        'A trail unlocks the moment its threshold is crossed: wear it in Appearance whenever you like. When the event ends one souvenir stays and the rest go to the archive.');
-  const list = document.createElement('div'); list.className = 'valentine-trail-reward-list';
+  const intro = document.createElement('p'); intro.className = 'valentine-trail-intro';
+  intro.textContent = text('Три следа доступны с первого открытия вкладки; прогресс копится за подарки и подобранные валентинки.',
+    'All three trails are visible from the first visit; progress comes from collected gifts and picked-up letters.');
+  const list = document.createElement('div'); list.className = 'valentine-trail-list';
   for (const reward of rewards) {
-    const card = document.createElement('article'); card.className = 'valentine-trail-reward';
-    const sample = COSMETIC_TRAILS[reward.id]?.sample;
-    if (sample) {
-      const art = document.createElement('div'); art.className = 'valentine-trail-art';
-      art.setAttribute('aria-hidden', 'true');
-      art.innerHTML = sample;
-      card.classList.add('has-art');
-      card.appendChild(art);
-    }
-    const body = document.createElement('div'); body.className = 'valentine-trail-body';
-    const title = document.createElement('strong'); title.textContent = text(reward.titleRu, reward.titleEn);
-    const description = document.createElement('p'); description.textContent = text(reward.descRu, reward.descEn);
     const current = Math.min(reward.current, reward.threshold);
-    const condition = document.createElement('span'); condition.className = 'valentine-trail-condition';
-    condition.textContent = reward.metric === 'gifts'
-      ? text(`${reward.threshold} подарков · ${current}/${reward.threshold}`, `${reward.threshold} gifts · ${current}/${reward.threshold}`)
-      : text(`${reward.threshold} валентинок · ${current}/${reward.threshold}`, `${reward.threshold} letters · ${current}/${reward.threshold}`);
-    const bar = document.createElement('progress'); bar.max = reward.threshold; bar.value = current;
-    bar.setAttribute('aria-label', `${text(reward.titleRu, reward.titleEn)}: ${current}/${reward.threshold}`);
-    body.append(title, description, condition, bar);
-    // While the event runs the trail is simply worn from «Облик» — no action on
-    // the card. The one-time souvenir pick shows up once the event is finished.
-    if (!complete) {
-      if (reward.ready) {
-        const state = document.createElement('span');
-        state.className = 'valentine-trail-state';
-        state.textContent = text('✓ Открыт · надевай в «Облике»', '✓ Unlocked · wear it in Appearance');
-        body.appendChild(state);
-      }
-    } else if (reward.selected && reward.owned) {
-      const button = document.createElement('button'); button.type = 'button'; button.disabled = true;
-      button.textContent = text('✓ Выбрано', '✓ Selected'); body.appendChild(button);
-    } else if (reward.ready && !selected) {
-      const button = document.createElement('button'); button.type = 'button';
-      button.textContent = text('Выбрать этот след', 'Choose this trail');
-      button.addEventListener('click', () => { chooseValentineTrailReward(reward.id); refreshValentineUi(); });
-      body.appendChild(button);
+    const percent = Math.min(100, Math.round(current / reward.threshold * 100));
+    const card = document.createElement('article');
+    card.className = 'valentine-trail-card'
+      + (reward.owned ? ' is-claimed' : reward.ready ? ' is-ready' : '');
+    card.dataset.reward = reward.id;
+    const sample = document.createElement('div'); sample.innerHTML = COSMETIC_TRAILS[reward.id]?.sample || '';
+    const content = document.createElement('div');
+    const title = document.createElement('h5'); title.className = 'valentine-trail-title';
+    title.textContent = text(reward.titleRu, reward.titleEn);
+    const condition = document.createElement('p'); condition.className = 'valentine-trail-condition';
+    const conditionLabel = text(reward.conditionRu, reward.conditionEn);
+    condition.textContent = `${conditionLabel} · ${current}/${reward.threshold}`;
+    const bar = document.createElement('div'); bar.className = 'valentine-trail-progress';
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', `${text(reward.titleRu, reward.titleEn)}: ${current} / ${reward.threshold}`);
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', String(reward.threshold));
+    bar.setAttribute('aria-valuenow', String(current));
+    const fill = document.createElement('span'); fill.style.width = `${percent}%`; bar.append(fill);
+    const actions = document.createElement('div'); actions.className = 'valentine-trail-action';
+    actions.setAttribute('aria-live', 'polite');
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'valentine-trail-btn';
+    if (reward.owned) {
+      button.disabled = true; button.textContent = text('✓ Получено', '✓ Claimed');
+    } else if (reward.ready && !complete) {
+      button.textContent = text('Забрать след', 'Claim trail');
+      button.addEventListener('click', () => { claimValentineTrailReward(reward.id); });
     } else if (reward.ready) {
-      const button = document.createElement('button'); button.type = 'button'; button.disabled = true;
-      button.textContent = text('Архив · только просмотр', 'Archive · view only'); body.appendChild(button);
+      // Finished event: the trail is no longer claimed from the card — the
+      // one-time souvenir pick lives in «Облик · сувенир события».
+      button.disabled = true; button.textContent = text('Выбор в «Облике»', 'Pick it in Appearance');
+    } else {
+      button.disabled = true;
+      button.textContent = `🔒 ${text(`${reward.threshold - current} ещё`, `${reward.threshold - current} to go`)}`;
     }
-    card.appendChild(body);
+    actions.append(button);
+    content.append(title, condition, bar, actions);
+    card.append(sample, content);
     list.appendChild(card);
   }
-  section.append(heading, intro, list); host.appendChild(section);
+  section.append(heading, intro, list);
+  host.appendChild(section);
+  armValentineTrailMotion(list);
+}
+
+// Samples follow the mockup: the dash flows, the orbit turns and the tip pulses
+// only while the card is on screen, the dialog is visible and the device can
+// afford it. Reduced motion and low-end devices keep the still frame.
+let trailMotionObserver = null;
+function armValentineTrailMotion(list) {
+  if (!list || typeof IntersectionObserver !== 'function') return;
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const nav = typeof navigator === 'undefined' ? {} : navigator;
+  if ((nav.deviceMemory > 0 && nav.deviceMemory <= 2) || (nav.hardwareConcurrency > 0 && nav.hardwareConcurrency <= 2)) return;
+  trailMotionObserver?.disconnect();
+  trailMotionObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      entry.target.classList.toggle('is-motion-visible',
+        entry.isIntersecting && document.visibilityState !== 'hidden');
+    }
+  }, { threshold: 0.2 });
+  for (const card of [...(list.children || [])]) trailMotionObserver.observe(card);
+}
+
+// --- Event finale & the one-time souvenir pick --------------------------
+// Mockup contract (scene.html): the finish closes the event dialog, opens the
+// «Финал события» talk window, and the souvenir pick lives in its own
+// «Облик · сувенир события» window with a one-time choice.
+function valentineEl(id) { return typeof document === 'undefined' ? null : document.getElementById(id); }
+
+export function valentineSouvenirChoices() {
+  return getValentineTrailRewardProgress().filter(reward => reward.ready);
+}
+
+function renderValentineFinal() {
+  const title = valentineEl('valentine-final-title');
+  const body = valentineEl('valentine-final-body');
+  if (!title || !body) return;
+  title.textContent = text('Финал события', 'Event finale');
+  body.replaceChildren();
+  const head = document.createElement('div'); head.className = 'valentine-final-head';
+  const portrait = document.createElement('img');
+  portrait.alt = ''; portrait.draggable = false; portrait.decoding = 'async';
+  const src = pilotArtPath('mercenary');
+  if (src) portrait.src = src; else portrait.hidden = true;
+  const speaker = document.createElement('strong'); speaker.textContent = text('Дед · Старший механик', 'The Old Man · Senior Mechanic');
+  head.append(portrait, speaker);
+  body.appendChild(head);
+  for (const line of [
+    text('Прислали безымянного водителя, и тот увёз грузовик с подарками. Дед подозревает, что через год монстры снова его разобьют.',
+      'They sent an unnamed driver, and he took the gift truck away. The Old Man suspects the monsters will wreck it again next year.'),
+    text('Открытые следы доступны для одноразового выбора через «Облик» — сейчас или позже, без срока. Выбранный след не надевается автоматически; остальные открытые следы остаются в архиве только для просмотра. Если открытых следов нет, окна выбора не будет.',
+      'Unlocked trails are available for a one-time pick through Appearance — now or later, with no deadline. The picked trail is not equipped automatically; the rest stay view-only in the archive. If nothing was unlocked, no pick is offered.'),
+  ]) {
+    const paragraph = document.createElement('p'); paragraph.textContent = line; body.appendChild(paragraph);
+  }
+  const choose = document.createElement('button'); choose.type = 'button'; choose.className = 'valentine-primary-btn';
+  choose.textContent = text('Выбрать след через «Облик»', 'Pick a trail through Appearance');
+  const eligible = valentineSouvenirChoices();
+  const settled = getValentineTrailRewardProgress().some(reward => reward.selected);
+  choose.hidden = !eligible.length && !settled;
+  choose.addEventListener('click', () => { closeValentineModal('valentine-final-modal'); openValentineSouvenirModal(); });
+  const done = document.createElement('button'); done.type = 'button'; done.className = 'valentine-secondary-btn';
+  done.textContent = text('Закрыть', 'Close');
+  done.addEventListener('click', () => closeValentineModal('valentine-final-modal'));
+  body.append(choose, done);
+}
+
+export function openValentineFinalModal() {
+  const modal = valentineEl('valentine-final-modal');
+  if (!modal) return;
+  renderValentineFinal();
+  modal.hidden = false;
+}
+
+function renderValentineSouvenir() {
+  const title = valentineEl('valentine-souvenir-title');
+  const body = valentineEl('valentine-souvenir-body');
+  if (!title || !body) return;
+  title.textContent = text('Облик · сувенир события', 'Appearance · event souvenir');
+  body.replaceChildren();
+  const hint = document.createElement('p'); hint.className = 'valentine-souvenir-hint';
+  const options = document.createElement('div'); options.className = 'valentine-souvenir-options';
+  const eligible = valentineSouvenirChoices();
+  const selected = getValentineTrailRewardProgress().find(reward => reward.selected);
+  if (selected) {
+    hint.textContent = text(`Выбрано: ${selected.titleRu}. След доступен в Гардеробе, но не надет автоматически. Выбор окончательный.`,
+      `Picked: ${selected.titleEn}. The trail is available in the wardrobe but is not equipped automatically. The pick is final.`);
+    for (const reward of eligible) {
+      if (reward.id === selected.id) continue;
+      const item = document.createElement('button'); item.type = 'button'; item.disabled = true;
+      item.textContent = text(`${reward.titleRu} · архив, только просмотр`, `${reward.titleEn} · archive, view only`);
+      options.appendChild(item);
+    }
+  } else {
+    hint.textContent = eligible.length
+      ? text('Выбери один открытый след сейчас или закрой это окно и вернись к выбору через «Облик» позже. Выбор не имеет срока.',
+        'Pick one unlocked trail now or close this window and return through Appearance later. The pick has no deadline.')
+      : text('Открытых следов нет, поэтому окно выбора сувенира не показывается.',
+        'No trails were unlocked, so no souvenir pick is offered.');
+    for (const reward of eligible) {
+      const item = document.createElement('button'); item.type = 'button';
+      item.textContent = text(`Выбрать: ${reward.titleRu}`, `Pick: ${reward.titleEn}`);
+      item.addEventListener('click', () => { chooseValentineTrailReward(reward.id); renderValentineSouvenir(); });
+      options.appendChild(item);
+    }
+  }
+  const done = document.createElement('button'); done.type = 'button'; done.className = 'valentine-secondary-btn';
+  done.textContent = text('Закрыть', 'Close');
+  done.addEventListener('click', () => closeValentineModal('valentine-souvenir-modal'));
+  body.append(hint, options, done);
+}
+
+export function openValentineSouvenirModal() {
+  const modal = valentineEl('valentine-souvenir-modal');
+  if (!modal) return;
+  renderValentineSouvenir();
+  modal.hidden = false;
+}
+
+export function closeValentineModal(id) {
+  const modal = valentineEl(id);
+  if (modal) modal.hidden = true;
 }
 
 // --- Event music --------------------------------------------------------
@@ -604,13 +738,7 @@ function renderValentineShowcaseTab(host, { ids, letters, complete, nowMs }) {
   }
 
   appendValentineTrailRewards(host);
-
-  if (!complete && februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs).canVoluntarilyComplete) {
-    const finish = document.createElement('button'); finish.type = 'button';
-    finish.textContent = text('Завершить событие', 'Complete event');
-    finish.addEventListener('click', () => { completeValentineVoluntarily({ nowMs: raidNowMs() }); });
-    host.appendChild(finish);
-  }
+  appendValentineFinishStep(host, { complete, nowMs });
 }
 
 function renderValentineGiftsTab(host, { catalog, ids }) {
@@ -981,9 +1109,8 @@ export function refreshValentineUi() {
   // finds the music box; the quiet preload windows stay silent too.
   const host = typeof document === 'undefined' ? null : document.getElementById('garage-valentine-banner');
   if (!host) return;
-  // Thresholds can be crossed offline (or in another tab) and the archive lock
-  // can arrive while a trail is worn, so this pass runs before anything draws.
-  try { syncValentineTrailRewards(); } catch (ignored) { /* a grant failure must not block the dialog */ }
+  // The archive lock can arrive while a trail is worn, so the cleanup runs
+  // before anything draws.
   try { dropArchivedValentineTrail(); } catch (ignored) { /* cosmetic cleanup is best-effort */ }
   host.replaceChildren();
   syncValentineTabs(false);
@@ -1036,6 +1163,12 @@ export function refreshValentineUi() {
       addArchiveText(text('Открытые следы доступны для одноразового выбора через «Облик» — сейчас или позже, без срока. Выбранный след не надевается автоматически; остальные открытые следы остаются в архиве только для просмотра. Если открытых следов нет, окна выбора не будет.',
         'Unlocked trails are available for a one-time choice through Appearance, now or later, with no deadline. The selected trail is not equipped automatically; other unlocked trails remain view-only in the archive. If no trails were unlocked, no choice is offered.'));
     }
+    // After the archive starts the game dialog is the only way back to the
+    // one-time pick, so the entry stays here (mockup: appearance entry).
+    const souvenir = document.createElement('button'); souvenir.type = 'button'; souvenir.className = 'valentine-primary-btn';
+    souvenir.textContent = text('Облик · выбор сувенира', 'Appearance · souvenir pick');
+    souvenir.addEventListener('click', () => { closeValentineEventModal(); openValentineSouvenirModal(); });
+    host.appendChild(souvenir);
     if (trails?.length) {
       const titles = trails.map(id => {
         const reward = VALENTINE_TRAIL_REWARDS.find(item => item.id === id);
@@ -1149,6 +1282,15 @@ export function initValentineEvent() {
       garageButton.dataset.bound = '1';
       garageButton.addEventListener('click', () => openValentineEventModal());
     }
+    for (const [closeId, modalId] of [['valentine-final-close', 'valentine-final-modal'],
+      ['valentine-souvenir-close', 'valentine-souvenir-modal']]) {
+      const closeBtn = document.getElementById(closeId);
+      const dialog = document.getElementById(modalId);
+      if (!closeBtn || !dialog || closeBtn.dataset.bound) continue;
+      closeBtn.dataset.bound = '1';
+      closeBtn.addEventListener('click', () => closeValentineModal(modalId));
+      dialog.addEventListener('click', event => { if (event.target === dialog) closeValentineModal(modalId); });
+    }
     const modal = document.getElementById('valentine-modal');
     if (modal && !modal.dataset.bound) {
       modal.dataset.bound = '1';
@@ -1169,7 +1311,12 @@ export function initValentineEvent() {
         });
       }
       document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !modal.hidden) closeValentineEventModal();
+        if (event.key !== 'Escape') return;
+        if (!modal.hidden) { closeValentineEventModal(); return; }
+        for (const id of ['valentine-souvenir-modal', 'valentine-final-modal']) {
+          const open = valentineEl(id);
+          if (open && !open.hidden) { closeValentineModal(id); return; }
+        }
       });
     }
   }
