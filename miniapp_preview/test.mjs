@@ -5774,9 +5774,12 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="139"[^]*?Ёлка ушла в архив/i);
-  assert.match(current, /срока у выбора нет/i);
-  assert.match(current, /снегопад в Гараже теперь открыт всем/i);
+  assert.match(current, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
+  assert.match(current, /нажимать «Убрать ёлочку» не обязательно/i);
+  assert.match(current, /Снегопад в Гараже зимой открыт всем/i);
+  // The current note must stay season-neutral: it is written ahead of the
+  // release, so a concrete date or year would go stale before players read it.
+  assert.doesNotMatch(current, /20\d\d|январ|феврал|март|апрел|декабр/i);
   assert.match(html, /data-release="138"[^]*?Адвент закольцевался/i, 'the previous release moves into the archive');
   assert.match(html, /25 окошек[^]*?звёздные испытания/i);
   assert.match(html, /повтор ждёт капсула/i);
@@ -5784,9 +5787,11 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
-  assert.match(LOCALE_EN.UPDATES[139], /tree is in the archive from 1 February/i);
+  assert.match(LOCALE_EN.UPDATES[140], /Holidays now leave on time/i);
+  assert.match(LOCALE_EN.UPDATES[140], /snowfall is open to everyone/i);
+  assert.doesNotMatch(LOCALE_EN.UPDATES[140], /20\d\d|January|February|March|April|December/i);
+  assert.match(LOCALE_EN.UPDATES[139], /no longer linger in the Wardrobe/i);
   assert.match(LOCALE_EN.UPDATES[139], /there is no deadline/i);
-  assert.match(LOCALE_EN.UPDATES[139], /snowfall is now open to everyone/i);
   assert.match(LOCALE_EN.UPDATES[138], /25 windows and the familiar star challenges/i);
   assert.match(LOCALE_EN.UPDATES[138], /repeats bring a capsule/i);
   assert.match(LOCALE_EN.UPDATES[138], /tree event is separate/i);
@@ -5828,7 +5833,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="139"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="140"/, 'the current release is not duplicated in history');
+  assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);
   assert.match(archive, /data-release="138"[^]*?Адвент закольцевался/i);
   assert.match(archive, /data-release="137"[^]*?Лето и осень уже на карте Адвента/i);
   assert.match(archive, /data-release="136"[^]*?Весна приходит в Адвент/i);

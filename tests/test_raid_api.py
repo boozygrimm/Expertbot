@@ -1963,6 +1963,46 @@ class RaidGuestCallsignResetTests(AioHTTPTestCase):
         self.assertEqual(set(rec['rewardIds']), {undated, title})
         self.assertEqual(rec['rewardClaimedAt'], {title: claim_at})
 
+    async def test_guest_merge_carries_valentine_progress_into_telegram_account(self):
+        """A guest who plays the February event keeps it after linking Telegram."""
+        registration = await (await self.client.post('/api/raid/guest/register', json={})).json()
+        guest_headers = {'Authorization': f"Bearer {registration['token']}"}
+        target_headers = {'X-Telegram-Init-Data': build_init_data(55503, first_name='Пилот', username='february')}
+        box, rose = 'val_water_shell_box', 'val_fire_rose'
+        completed_at = int(datetime(2027, 2, 21, 12, tzinfo=timezone.utc).timestamp() * 1000)
+        guest_progress = {'version': 1, 'years': {'2027': {
+            'stage': 'active',
+            'collected': [box, rose],
+            'cards': ['val_card_01'],
+            'trailSouvenirs': ['trail_blush_thread'],
+            'selectedTrailId': 'trail_blush_thread',
+            'completedAt': completed_at,
+            'combatStats': {'maxChain': 6, 'specialsKilled': 3, 'regionsVisited': ['water']},
+        }}}
+        guest = await self.client.post('/api/raid/profile/sync', headers=guest_headers,
+                                       json={'valentine': guest_progress})
+        self.assertEqual(guest.status, 200)
+        target = await self.client.post('/api/raid/profile/sync', headers=target_headers,
+                                        json={'valentine': {'version': 1, 'years': {'2027': {
+                                            'collected': ['val_air_bird'],
+                                        }}}})
+        self.assertEqual(target.status, 200)
+
+        merge = await self.client.post('/api/raid/guest/merge', headers=target_headers,
+                                       json={'guest_token': registration['token']})
+        self.assertEqual(merge.status, 200)
+        profile = (await (await self.client.get('/api/raid/profile', headers=target_headers)).json())['profile']
+        bucket = profile['valentine']['years']['2027']
+        self.assertEqual(set(bucket['collected']), {box, rose, 'val_air_bird'})
+        self.assertEqual(bucket['cards'], ['val_card_01'])
+        self.assertEqual(bucket['selectedTrailId'], 'trail_blush_thread')
+        self.assertEqual(bucket['completedAt'], completed_at)
+        self.assertEqual(bucket['combatStats']['maxChain'], 6)
+        # The guest session is gone after the merge, so its old token cannot write.
+        stale = await self.client.post('/api/raid/profile/sync', headers=guest_headers,
+                                       json={'valentine': guest_progress})
+        self.assertEqual(stale.status, 401)
+
     async def test_guest_register_callsign_merge_and_reset(self):
         # 1. Anonymous guest registration (no Telegram)
         reg = await self.client.post('/api/raid/guest/register', json={'device_label': 'Pixel 8'})

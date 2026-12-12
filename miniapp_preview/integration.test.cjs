@@ -3358,7 +3358,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
   assert.ok(savedRun);
   seed.dom.window.close();
 
-  for (const [seen, expected] of [['128', ['139', '138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['139', '138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['139', '138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['139', '138', '137', '136', '135', '134', '133']], ['133', ['139', '138', '137', '136', '135', '134']], ['134', ['139', '138', '137', '136', '135']], ['135', ['139', '138', '137', '136']]]) {
+  for (const [seen, expected] of [['128', ['140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['140', '139', '138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['140', '139', '138', '137', '136', '135', '134', '133']], ['133', ['140', '139', '138', '137', '136', '135', '134']], ['134', ['140', '139', '138', '137', '136', '135']], ['135', ['140', '139', '138', '137', '136']]]) {
     const b = await openMagitech({
       saved: { ...initialStorage, [updatesKey]: '58a7284cd014', [updatesReleaseKey]: seen },
       start: false, dismissUpdates: false,
@@ -3377,7 +3377,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '139');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '140');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });

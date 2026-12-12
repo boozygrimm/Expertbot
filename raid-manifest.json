@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "11d0d96d8c1a",
+  "build_id": "2eede2560d9b",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "1febe2ee8d93f0e6c67e77b51135a5b40a894d2eac106d8ff0df0b202e852a0d",
-    "size": 2093958
+    "sha256": "c162cda0cbf6191a9b7889e6dc4333866ca36264667ac8dac795e28142bd15fd",
+    "size": 2094938
   },
   "files": [
     {
