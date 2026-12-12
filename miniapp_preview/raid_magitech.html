@@ -141,6 +141,7 @@
     <div class="picker-main" id="class-picker-main">
     <canvas id="garage-snow-canvas" class="garage-snow-canvas" aria-hidden="true" hidden></canvas>
     <div class="garage-tree-overlay" id="garage-tree-overlay" aria-hidden="true" hidden></div>
+    <div class="garage-valentine-scene" id="garage-valentine-scene" aria-hidden="true" hidden></div>
     <div class="raid-section-kicker"><span>01 / ПОДГОТОВКА</span><span>ОТКРЫТАЯ БЕТА · ОБЛАКО</span></div>
     <h3 class="picker-title" id="picker-title" tabindex="-1"><em>Гараж</em></h3>
     <p class="build-label">Сборка __RAID_BUILD__</p>
@@ -192,7 +193,6 @@
     <div class="garage-seasonal-banner" id="garage-seasonal-banner" role="region" aria-label="Сезонное событие" hidden></div>
     <button type="button" class="valentine-garage-button" id="valentine-garage-button" hidden aria-controls="valentine-modal" aria-label="Открыть событие «Любовь, почта и монстры»"><span class="valentine-garage-icon" aria-hidden="true">📮</span><span class="valentine-garage-text"><span class="valentine-garage-label" id="valentine-garage-label">Любовь, почта и монстры</span><span class="valentine-garage-meta" id="valentine-garage-progress"></span></span><span class="valentine-garage-caret" aria-hidden="true">›</span></button>
     <div class="valentine-garage-button valentine-garage-static" id="valentine-garage-pending" hidden><span class="valentine-garage-icon" aria-hidden="true">📨</span><span class="valentine-garage-text"><span class="valentine-garage-label" id="valentine-garage-pending-label">Дед и пилоты готовят сюрприз в ангаре…</span></span></div>
-    <div class="garage-valentine-scene" id="garage-valentine-scene" aria-hidden="true" hidden></div>
     <div class="picker-grid" id="picker-grid"></div>
     <p class="picker-foot">Мех «Авантюрист» доступен сразу, остальные открываются за трофеи. Игра в открытой бете — весь твой прогресс, достижения и рекорды сохраняются в облаке.</p>
     </div>
@@ -1118,6 +1118,11 @@
       <h3 id="valentine-modal-title">📮 Любовь, почта и монстры</h3>
       <button type="button" class="menu-x-close valentine-close-btn" id="valentine-close" aria-label="Закрыть окно события"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
     </header>
+    <div class="valentine-tabs" id="valentine-tabs" role="tablist" aria-label="Любовь, почта и монстры" hidden>
+      <button type="button" class="valentine-tab is-active" role="tab" id="valentine-tab-showcase" aria-selected="true" aria-controls="garage-valentine-banner" data-valentine-tab="showcase">🎁 Витрина</button>
+      <button type="button" class="valentine-tab" role="tab" id="valentine-tab-gifts" aria-selected="false" aria-controls="garage-valentine-banner" data-valentine-tab="gifts">📦 Подарки<span class="valentine-tab-pill" id="valentine-tab-gifts-pill" hidden></span></button>
+      <button type="button" class="valentine-tab" role="tab" id="valentine-tab-letters" aria-selected="false" aria-controls="garage-valentine-banner" data-valentine-tab="letters">💌 Письма<span class="valentine-tab-pill" id="valentine-tab-letters-pill" hidden></span></button>
+    </div>
     <div class="valentine-body" id="garage-valentine-banner"></div>
   </div>
 </div>
