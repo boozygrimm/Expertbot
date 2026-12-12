@@ -324,16 +324,21 @@ export function activateValentineGarageDisplay() {
   if (result.ok) progressChanged();
   return result.ok;
 }
-function appendValentineTruckQuote(host, giftCount) {
+// The repair status hangs inside the scene window itself (mockup:
+// `.scene-repair-bubble`), so the line stays with the truck frame it describes.
+function appendValentineRepairBubble(host, giftCount) {
   const stop = getValentineTruckMilestone(giftCount);
   if (!stop) return;
-  const section = document.createElement('section'); section.className = 'valentine-truck-quote';
-  const image = document.createElement('img');
-  image.src = getValentineAssetUrl(`truck_stage_${stop.stage}`);
-  image.alt = text(`Почтовый грузовик · этап ${stop.stage + 1} из 7`, `Mail truck · stage ${stop.stage + 1} of 7`);
-  image.decoding = 'async';
-  const caption = document.createElement('p'); caption.textContent = text(stop.ru, stop.en);
-  section.append(image, caption); host.appendChild(section);
+  const bubble = document.createElement('div');
+  bubble.className = 'valentine-repair-bubble';
+  bubble.setAttribute('role', 'status');
+  bubble.setAttribute('aria-live', 'polite');
+  const speaker = document.createElement('strong');
+  speaker.textContent = text('Дед', 'The Old Man');
+  const line = document.createElement('p');
+  line.textContent = text(stop.ru, stop.en);
+  bubble.append(speaker, line);
+  host.appendChild(bubble);
 }
 
 function appendValentineTrailRewards(host) {
@@ -436,6 +441,7 @@ function renderValentineShowcaseTab(host, { ids, letters, complete, nowMs }) {
   viewer.className = 'valentine-viewer';
   const refs = buildValentineScene(viewer);
   updateValentineScene(refs, new Set(ids));
+  appendValentineRepairBubble(viewer, ids.length);
   host.appendChild(viewer);
 
   const counter = document.createElement('p');
@@ -465,7 +471,6 @@ function renderValentineShowcaseTab(host, { ids, letters, complete, nowMs }) {
     host.appendChild(done);
   }
 
-  appendValentineTruckQuote(host, ids.length);
   appendValentineTrailRewards(host);
 
   if (!complete && februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs).canVoluntarilyComplete) {

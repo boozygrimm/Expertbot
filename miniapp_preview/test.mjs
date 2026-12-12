@@ -7696,7 +7696,10 @@ test('February dialog mirrors the ёлка shell: tabs, region grid, letter list
   assert.match(nodes.find(node => node.className === 'valentine-count')?.textContent || '', /1\/20/);
   assert.equal(nodes.filter(node => node.tagName === 'progress').length, 3, 'every trail reward row carries a bar');
   assert.ok(!nodes.some(node => /Ещё \d/.test(String(node.textContent))), 'reward rows do not print "Ещё N"');
-  assert.ok(nodes.some(node => node.className === 'valentine-truck-quote'), 'the truck stage keeps its quote');
+  const bubble = nodes.find(node => node.className === 'valentine-repair-bubble');
+  assert.ok(bubble, 'the repair status hangs inside the scene window');
+  assert.equal(bubble.children[0].textContent, 'Дед', 'the bubble is signed by the Old Man');
+  assert.match(bubble.children[1].textContent, /шкатулку/, 'the line follows the current truck frame');
 
   // Gifts: 4 regions × 5 shelf slots with N/5 counters and an inspect card.
   h = valentineGarageHarness({ saved: valentineBucket({ stage: 'active', collected: withBox(7) }) });
