@@ -38,9 +38,22 @@ class ApkSelfUpdater(private val context: Context) {
     @Volatile
     private var downloading = false
 
+    /**
+     * Install a specific release the game asked for (the API already told the
+     * player a newer build exists). Still refuses anything not newer than the
+     * running version, so a stale or hostile response cannot downgrade the app.
+     */
+    fun prepareRelease(versionName: String, apkUrl: String, apkFileName: String, sumsUrl: String?): PendingRelease? {
+        val cleanVersion = versionName.trim()
+        val cleanUrl = apkUrl.trim()
+        if (cleanVersion.isEmpty() || !cleanUrl.startsWith("https://")) return null
+        if (!isNewerSemver(cleanVersion, BuildConfig.VERSION_NAME)) return null
+        return PendingRelease(cleanVersion, cleanUrl, apkFileName, sumsUrl).also { pendingRelease = it }
+    }
+
     suspend fun checkLatestRelease(): PendingRelease? = withContext(Dispatchers.IO) {
         try {
-            val body = httpGetString(BuildConfig.GITHUB_RELEASES_API) ?: return@withContext null
+            val body = httpGetString(BuildConfig.GITHUB_RELEASES_API) ?: return@withContext pendingRelease
             val release = JSONObject(body)
             val tag = release.optString("tag_name", "").trim()
             val remoteVer = tag.removePrefix("apk-v").removePrefix("v")
@@ -65,8 +78,10 @@ class ApkSelfUpdater(private val context: Context) {
             if (apkUrl == null) return@withContext null
             PendingRelease(remoteVer, apkUrl, apkName, sumsUrl).also { pendingRelease = it }
         } catch (exc: Exception) {
+            // A draft window or the anonymous API rate limit must not erase a
+            // release the game already discovered through our own API.
             Log.w(TAG, "APK release check failed: ${exc.message}")
-            null
+            pendingRelease
         }
     }
 

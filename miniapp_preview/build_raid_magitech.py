@@ -81,6 +81,7 @@ JS_SOURCES = (
     'src/profile_visuals.js',
     'src/dev_clock.js',
     'src/dev_tools.js',
+    'src/app_update.js',
     'src/config_data.js',
     'src/pilot_callsigns.js',
     'src/state_storage.js',
@@ -232,6 +233,20 @@ def _check_fingerprint_covers_bundle() -> None:
         )
 
 
+def compact_svg(markup: str) -> str:
+    """Tighten inline SVG markup (hand-written icon/illustration files).
+
+    Only whitespace between tags and repeated spaces *inside a tag* are touched,
+    so path data, text nodes and attributes keep their meaning. SVG is the one
+    place where the template spends real bytes on formatting.
+    """
+    def tight(match: re.Match) -> str:
+        block = re.sub(r'>\s+<', '><', match.group(0))
+        return re.sub(r'\s{2,}', ' ', block).replace(' />', '/>')
+
+    return re.sub(r'<svg\b.*?</svg>', tight, markup, flags=re.S)
+
+
 def collapse_markup_whitespace(markup: str) -> str:
     """Drop indentation-only whitespace *between* tags.
 
@@ -343,7 +358,7 @@ def main():
         localStorage.setItem(key, JSON.stringify(old));
       } catch (error) { console.warn('Pilot demo levels could not be prepared', error); }
     })();\n"""
-    html = collapse_markup_whitespace(html)
+    html = collapse_markup_whitespace(compact_svg(html))
     html = html.replace('__RAID_BUILD__', build_id)
     html = html.replace('/*__STYLE__*/', css).replace('/*__SCRIPT__*/', art_js + pilot_demo + js.replace('</', '<\\/'))
     target = ROOT / 'lunapark-raid-magitech.html'

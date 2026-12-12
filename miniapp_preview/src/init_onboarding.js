@@ -2,9 +2,10 @@
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, applyVisualPreferences, getCursorTrailEnabled, getVividTiles, initVisualPreferences, isAndroidApp, isMobileWebView, profileStorage, setCursorTrailEnabled, setVividTiles, telegramProfileId } from './profile_visuals.js';
 import { applyPerfSettings, initPerfSettings } from './perf_settings.js';
+import { initAppUpdate, registerAppUpdateContext } from './app_update.js';
 import { CLASSES, CLASS_BY_ID, CLASS_TRAITS, ENEMY_FEATS, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_SKILL_ICONS, RETUNE_DRAFT, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, equipItem, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, initRaidAppearance, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemModsText, itemStep, itemUpgradeAllowed, levelUpClass, makeItem, makeUpgradeOffer, normaliseRaidMode, raidEmptyModuleIcon, raidModuleIcon, randomItemUpgrade, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass, updateEquipmentStats } from './config_data.js';
 import { HISTORY_OPEN, HISTORY_STATUS, NEW_RUN_REQUEST, RUN_HISTORY_KEY, RUN_ID, RUN_SAVE_MODES, RUN_SAVE_STATUS, S, SAVE_CONFLICT, el, getLocalAchievements, historyStatus, openAchievements, openRunRecords, ownsRunSlot, qs, qsa, readRunHistory, readRunSlot, resumeSavedRun, retryRunHistory, runSaveKeyForMode, saveRun, saveStatus, savedRunInfo, savedRunsList } from './state_storage.js';
-import { ackBeerChallengeNotices, applyAndroidOtaState, applyBeerRewardFrame, cancelAndroidTelegramLogin, clearFeedbackAttachment, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, collectLocalActiveRuns, confirmResetProfile, createPilotCallsignBar, ensureGuestLeaderboardSession, fetchBeerLeaderboard, fetchDailyLeaderboard, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, getCurrentPilotName, getLeaderboardPeriod, hasCloudAuth, hasTelegramCloudAuth, ingestBeerServerExtras, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, logoutAndroidTelegram, openBeerChallengesTab, openCallsignModal, openFeedbackModal, openResetProfileModal, openRunHistory, pollAndroidLoginOnce, readBeerLocalState, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderGarageBeerNotice, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, scheduleCloudProfileSync, setAndroidCloudHelpOpen, setFeedbackAttachmentFile, setFeedbackCategory, setLeaderboardPeriod, startAndroidTelegramLogin, startBeerChallengeFromEntry, submitBeerChallengeResult, submitCallsignChange, submitDailyRunToCloud, submitInAppFeedback, syncCloudProfileNow, syncFeedbackPlaceholders, toggleBeerFrameEnabled, triggerAndroidOtaAction } from './cloud_api.js';
+import { ackBeerChallengeNotices, applyAndroidOtaState, applyBeerRewardFrame, cancelAndroidTelegramLogin, clearFeedbackAttachment, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, collectLocalActiveRuns, confirmResetProfile, createPilotCallsignBar, ensureGuestLeaderboardSession, fetchBeerLeaderboard, fetchDailyLeaderboard, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, getCurrentPilotName, getLeaderboardPeriod, hasCloudAuth, hasTelegramCloudAuth, ingestBeerServerExtras, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, logoutAndroidTelegram, openBeerChallengesTab, openCallsignModal, openFeedbackModal, openResetProfileModal, openRunHistory, pollAndroidLoginOnce, readBeerLocalState, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderGarageBeerNotice, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, scheduleCloudProfileSync, setAndroidCloudHelpOpen, setFeedbackAttachmentFile, setFeedbackCategory, setLeaderboardPeriod, startAndroidTelegramLogin, startBeerChallengeFromEntry, submitBeerChallengeResult, submitCallsignChange, submitDailyRunToCloud, submitInAppFeedback, syncCloudProfileNow, syncFeedbackPlaceholders, toggleBeerFrameEnabled } from './cloud_api.js';
 import { BOARD_FX, TROPHY_IMAGE, baseDamage, canChainSelect, chainAllows, chainPreview, chainTypeForCell, clearChain, createNewTile, createTile, effectiveChain, emitCursorTrailTileBurst, endCursorTrail, finishOrbAnimations, hasLegalChain, initIdleCoolDown, interiorCells, isAdjacentArrow, isPhylacteryCell, makeSkull, orbReducedMotion, placeNewTiles, pushCursorTrailPoint, renderBoard, renderChainTip, resolveCursorTrailStyle, resumeAndroidMotion, runScore, specialSpawnCount, swordDamage, tryExtendChain } from './board_combat.js';
 import { activateSkill, addResource, bonusPct, canActivateSkill, closeRetune, collectIndices, damageSkull, flash, hint, hitSkullAt, initRetune, installSkillOption, isSkillUnlocked, newGame, prepareSkillOption, refillRandomSkill, renderHUD, skillDuration, specialRewardTypes } from './skills_flow.js';
 import { applyChainEffects, getMusicTheme, hasNewYearMusicTrack, hasWinterMusicTrack, initHaptics, initMaterialAudio, setMusicTheme, updateIntroMusicToggle } from './media_haptics.js';
@@ -16,7 +17,7 @@ import { applyCachedAdventPacks, ensureAdventMonth, ensureAdventWardrobePacks, l
 import { COSMETIC_TRAILS, applyCosmeticsToDom, claimAdventDay, chooseAdventSouvenir, closeAdventModal, enforceSeasonalMusicWindow, equipCosmetic, getActiveCosmeticsState, getAdventDayAccess, getAdventDayConfig, getAdventDays, getAdventMonth, getAdventMonthFor, getAdventMonthState, getAdventMonths, getAdventStarInfo, getDailyContract, getEquippedRibbonPalette, getEquippedTrailConfig, initAdventCosmetics, isAdventStarDay, openAdventModal, readAdventState, readCosmeticsState, readSurfaceFrames, refreshAdventUiForLanguage, registerAdventHooks, setAdventActiveMonth, setSurfaceFrame, syncAdventWinterMusicButton, mergeCloudCosmeticsAndAdvent, syncGarageSnow, unlockCosmeticId, updateAdventGarageBadge } from './advent_cosmetics.js';
 import { getAdventTransition, isAdventCosmeticAvailable } from './advent_seasons.js';
 import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_MILESTONES, TREE_ORNAMENTS, applyFestiveGearToDom, areFortunesAvailable, claimSeasonalDayQuest, claimTreeMilestone, chooseTreeSouvenir, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getFestiveGearQuote, getGarlandZoneStatus, getMissingFestiveGear, getUnlockedSeasonalClassIds, hasMechCardGarland, hasPilotSantaHat, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, rollSeasonalBoardOrnamentDrop, setKeepTreeInGarage, setShowFestiveGear, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
-import { initDevTools } from './dev_tools.js';
+import { initDevTools, rerenderDevTools } from './dev_tools.js';
 import { VALENTINE_TRAIL_REWARDS, isValentineTrailArchived, initValentineEvent, registerValentineHooks, isValentineEventWindow, rollValentineBoardDrop, collectValentineBoardLoot, completeValentineVoluntarily, refreshValentineUi, valentineTrailSouvenirArchive } from './valentine_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
@@ -524,6 +525,7 @@ export function refreshUiForLanguage() {
   updateIntroMusicToggle();
   applyVisualPreferences();
   applyPerfSettings(); // status line and radios are generated, not snapshotted
+  rerenderDevTools(); // the debug panel is built in code too
   applyRaidRegion(RAID_REGION);
   syncRaidModeUi(readSavedRaidMode());
   if (!S) readRunSlot();
@@ -646,7 +648,8 @@ export function initAndroidBridge() {
   el('android-login-btn')?.addEventListener('click', () => { void startAndroidTelegramLogin(); });
   el('android-login-cancel-btn')?.addEventListener('click', () => { cancelAndroidTelegramLogin(); });
   el('android-logout-btn')?.addEventListener('click', () => { void logoutAndroidTelegram(); });
-  el('android-ota-apply-btn')?.addEventListener('click', () => { triggerAndroidOtaAction(); });
+  // The banner now opens the app-update dialog (app_update.js); it is wired
+  // for every platform, not only Android, so a browser can update too.
   window.__RAID_ANDROID_BACK__ = handleAndroidBack;
   window.__RAID_ANDROID_OTA_READY__ = raw => { applyAndroidOtaState(raw); };
   window.__RAID_ANDROID_APP_RESUMED__ = () => {
@@ -667,6 +670,8 @@ export function init() {
   initRaidAppearance();
   initVisualPreferences();
   initPerfSettings();
+  registerAppUpdateContext({ apiBase: resolveCloudApiUrl(), isAndroid: isAndroidApp });
+  initAppUpdate();
   initIdleCoolDown();
   initMaterialAudio();
   initGameSettings();

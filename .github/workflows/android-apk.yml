@@ -141,12 +141,16 @@ jobs:
           mkdir -p dist_apk
           VER="${{ steps.meta.outputs.version_name }}"
           if [ "${{ steps.meta.outputs.signed }}" = "true" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
-            # Store-байты публикуются под обоими именами: в установленных 1.0.x–1.2.2
-            # фильтр апдейтера жёстко зашит на `*-direct-release.apk`, а Play Protect
-            # выносит вердикт по телу файла. Direct-байты (self-install) блокируются
-            # как «вредоносные»; store-байты (без REQUEST_INSTALL_PACKAGES) — зелёные.
-            # Так старые клиенты по кнопке «Скачать» получают чистое приложение.
-            cp android/app/build/outputs/apk/store/release/app-store-release.apk "dist_apk/raid-${VER}-direct-release.apk"
+            # Direct flavor goes out as the real direct build again: it carries
+            # REQUEST_INSTALL_PACKAGES and ApkSelfUpdater, so an installed direct
+            # build can update itself. Publishing store bytes under this name
+            # (as 1.1.0-1.2.2 did) silently killed self-update for everyone who
+            # installed from here: the store stub reports no pending APK release.
+            #
+            # Known trade-off: Play Protect may flag a self-installing APK. This
+            # is the price of a working update channel; the store copy stays
+            # clean for RuStore review.
+            cp android/app/build/outputs/apk/direct/release/app-direct-release.apk "dist_apk/raid-${VER}-direct-release.apk"
             cp android/app/build/outputs/apk/store/release/app-store-release.apk "dist_apk/raid-${VER}-store-release.apk"
           else
             cp android/app/build/outputs/apk/direct/debug/app-direct-debug.apk "dist_apk/raid-${VER}-direct-debug.apk"
@@ -172,8 +176,8 @@ jobs:
           gh release create "$TAG" dist_apk/* \
             --title "RAID: Магия стали — Android v${VER}" \
             --notes "Две сборки Android:
-          - **\`raid-${VER}-direct-release.apk\`** — для прямой установки (4PDA / друзьям): Web-OTA + встроенное автообновление APK.
-          - **\`raid-${VER}-store-release.apk\`** — чистая сборка под RuStore (без разрешения на установку APK, с Web-OTA).
+          - **\`raid-${VER}-direct-release.apk\`** — для прямой установки (4PDA / друзьям): Web-OTA + встроенное автообновление APK. Обновляется сама: в игре появится кнопка «Обновить».
+          - **\`raid-${VER}-store-release.apk\`** — чистая сборка под RuStore (без разрешения на установку APK, с Web-OTA). Обновляется через магазин.
 
           Полностью оффлайн-гостевой режим + вход через Telegram для облачной синхронизации и общего Топа + встроенная обратная связь без Telegram." \
             || gh release upload "$TAG" dist_apk/* --clobber

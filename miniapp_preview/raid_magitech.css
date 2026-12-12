@@ -1131,7 +1131,6 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
   text-align: center;
   border: 1.5px solid rgba(132, 232, 168, 0.72);
   border-radius: 14px;
@@ -11026,14 +11025,6 @@ html[data-raid-vivid="off"] .raid-orb:is([data-type="sword"],[data-type="arrow"]
   opacity: .84;
 }
 /* Dev-only tools (debug builds). Hidden in release; never interactive there. */
-.dev-tools-fieldset { border: 1px solid #c5ba8626; border-radius: 10px; padding: 10px 10px 8px; margin-top: 12px; }
-.dev-tools-fieldset > legend { padding: 0 6px; color: #d8c98f; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
-.dev-tools-note { margin: 4px 0 8px; color: #b7cbb4; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
-.dev-tool-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; cursor: default; }
-.dev-tool-label { min-width: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.25; }
-.dev-tool-label small { display: block; margin-top: 3px; color: #b2c5b0; font-size: 10px; }
-.dev-tool-row input[type="range"] { flex: none; width: 120px; height: 22px; accent-color: #d8c98f; cursor: pointer; }
-.dev-tool-actions { display: flex; justify-content: flex-end; margin: 2px 0 6px; }
 
 /* --- February 2027: trail rewards, finale and souvenir pick (mockup scene.html) --- */
 /* Event finale + souvenir pick windows (mockup scene.html) */
@@ -11092,3 +11083,11 @@ html[data-raid-vivid="off"] .raid-orb:is([data-type="sword"],[data-type="arrow"]
 .style-chip.is-trail-chip>.style-chip-unlock,
 .style-chip.is-trail-chip>.cosmetic-stamp,
 .style-chip.is-trail-chip>.style-chip-souvenir { grid-column: 2; margin: 0; padding: 0; border: 0; text-align: left; white-space: normal; }
+.dev-tools-fieldset { border: 1px solid #c5ba8626; border-radius: 10px; padding: 10px 10px 8px; margin-top: 12px; }
+.dev-tools-fieldset > legend { padding: 0 6px; color: #d8c98f; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.dev-tools-note { margin: 4px 0 8px; color: #b7cbb4; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.dev-tool-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; cursor: default; }
+.dev-tool-label { min-width: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.25; }
+.dev-tool-label small { display: block; margin-top: 3px; color: #b2c5b0; font-size: 10px; }
+.dev-tool-row input[type="range"] { flex: none; width: 120px; height: 22px; accent-color: #d8c98f; cursor: pointer; }
+.dev-tool-actions { display: flex; justify-content: flex-end; margin: 2px 0 6px; }

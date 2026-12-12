@@ -5776,9 +5776,11 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="141"[^]*?Телефон больше не греется впустую/i);
-  assert.match(current, /можно выбрать 60 или 30 кадров/i);
-  assert.match(current, /Движение плиток и правила боя остаются прежними/i);
+  assert.match(current, /data-release="142"[^]*?Приложение теперь обновляется само/i);
+  assert.match(current, /обновление скачивается внутри игры/i);
+  assert.match(current, /прогресс и настройки остаются на месте/i);
+  // #141 is now history, not the current note.
+  assert.match(html, /data-release="141"[^]*?Телефон больше не греется впустую/i, 'the previous note moves into the archive');
   // Notes are written ahead of the release: a concrete date or year in the
   // current entry goes stale before players read it, so the test rejects one.
   assert.doesNotMatch(current, /20\d\d|январ|феврал|март|апрел|декабр/i);
@@ -5789,6 +5791,9 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[142], /update itself/i);
+  assert.match(LOCALE_EN.UPDATES[142], /downloads inside the game/i);
+  assert.doesNotMatch(LOCALE_EN.UPDATES[142], /20\d\d|January|February|March|April|December/i);
   assert.match(LOCALE_EN.UPDATES[141], /no longer heats up for nothing/i);
   assert.match(LOCALE_EN.UPDATES[141], /60 or 30 frames per second/i);
   assert.doesNotMatch(LOCALE_EN.UPDATES[141], /20\d\d|January|February|March|April|December/i);
@@ -5836,7 +5841,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="141"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="142"/, 'the current release is not duplicated in history');
+  assert.match(archive, /data-release="141"[^]*?Телефон больше не греется/i, 'the previous note moved here');
   assert.match(archive, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
   assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);
   assert.match(archive, /data-release="138"[^]*?Адвент закольцевался/i);
@@ -6553,7 +6559,7 @@ test('Advent capsules: a repeat of an owned item pays out, a story day never tur
 
 test('modular ES source tree: every module exists under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
-    'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'dev_clock.js', 'dev_tools.js', 'i18n.js',
+    'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'app_update.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'dev_clock.js', 'dev_tools.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
     'perf_settings.js', 'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'tree_retire.js', 'turn_resolution.js', 'valentine_event.js',
   ];
@@ -7919,11 +7925,14 @@ test('February dialog mirrors the ёлка shell: tabs, region grid, letter list
     'every found letter belongs to exactly one pilot');
 });
 
-test('debug panel markup carries the February sliders', () => {
-  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
-  assert.match(html, /id="dev-gifts-slider"[^>]*min="0"[^>]*max="20"/, 'gift slider covers 0..20');
-  assert.match(html, /id="dev-cards-slider"[^>]*min="0"[^>]*max="29"/, 'letter slider covers 0..29');
-  assert.match(html, /id="dev-valentine-help"/, 'the panel explains that seeding overwrites February progress');
+test('debug panel generator carries the February sliders', () => {
+  // The panel is debug-only, so it renders from code instead of shipping in
+  // every player's page. Check the generator's ranges and help text.
+  const src = readFileSync(new URL('./src/dev_tools.js', import.meta.url), 'utf8');
+  assert.match(src, /'dev-gifts-slider'[^\]]*?, 0, 20, 0,/, 'gift slider covers 0..20');
+  assert.match(src, /'dev-cards-slider'[^\]]*?, 0, 29, 0,/, 'letter slider covers 0..29');
+  assert.match(src, /id="\$\{id\}" min="\$\{min\}" max="\$\{max\}"/, 'the sliders get their range from the table');
+  assert.match(src, /id="dev-valentine-help"/, 'the panel explains that seeding overwrites February progress');
 });
 
 test('February post-event archive exposes trail souvenirs only after the UTC cutoff', () => {
