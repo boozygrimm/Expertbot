@@ -5774,9 +5774,12 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="139"[^]*?Ёлка ушла в архив/i);
-  assert.match(current, /срока у выбора нет/i);
-  assert.match(current, /снегопад в Гараже теперь открыт всем/i);
+  assert.match(current, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
+  assert.match(current, /нажимать «Убрать ёлочку» не обязательно/i);
+  assert.match(current, /Снегопад в Гараже зимой открыт всем/i);
+  // The current note must stay season-neutral: it is written ahead of the
+  // release, so a concrete date or year would go stale before players read it.
+  assert.doesNotMatch(current, /20\d\d|январ|феврал|март|апрел|декабр/i);
   assert.match(html, /data-release="138"[^]*?Адвент закольцевался/i, 'the previous release moves into the archive');
   assert.match(html, /25 окошек[^]*?звёздные испытания/i);
   assert.match(html, /повтор ждёт капсула/i);
@@ -5784,9 +5787,11 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
-  assert.match(LOCALE_EN.UPDATES[139], /tree is in the archive from 1 February/i);
+  assert.match(LOCALE_EN.UPDATES[140], /Holidays now leave on time/i);
+  assert.match(LOCALE_EN.UPDATES[140], /snowfall is open to everyone/i);
+  assert.doesNotMatch(LOCALE_EN.UPDATES[140], /20\d\d|January|February|March|April|December/i);
+  assert.match(LOCALE_EN.UPDATES[139], /no longer linger in the Wardrobe/i);
   assert.match(LOCALE_EN.UPDATES[139], /there is no deadline/i);
-  assert.match(LOCALE_EN.UPDATES[139], /snowfall is now open to everyone/i);
   assert.match(LOCALE_EN.UPDATES[138], /25 windows and the familiar star challenges/i);
   assert.match(LOCALE_EN.UPDATES[138], /repeats bring a capsule/i);
   assert.match(LOCALE_EN.UPDATES[138], /tree event is separate/i);
@@ -5828,7 +5833,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="139"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="140"/, 'the current release is not duplicated in history');
+  assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);
   assert.match(archive, /data-release="138"[^]*?Адвент закольцевался/i);
   assert.match(archive, /data-release="137"[^]*?Лето и осень уже на карте Адвента/i);
   assert.match(archive, /data-release="136"[^]*?Весна приходит в Адвент/i);
@@ -6550,6 +6556,41 @@ test('modular ES source tree: every module exists under miniapp_preview/src and 
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
   assert.ok(RAID_BUNDLED_JS.length > 200000);
+});
+
+test('every module that reaches the bundle also enters the build fingerprint', () => {
+  // The Android Web-OTA updater skips a download whose build_id equals the
+  // current one. A module bundled through an import but missing from
+  // JS_SOURCES changes the page without changing build_id — the fix ships on
+  // Pages and never reaches the APK. Parse the import graph, not a hand copy.
+  const builder = readFileSync(new URL('./build_raid_magitech.py', import.meta.url), 'utf8');
+  const hashed = new Set();
+  for (const marker of ['JS_SOURCES = (', 'SOURCES = (']) {
+    const lines = builder.split(/\r?\n/);
+    const from = lines.findIndex(line => line.startsWith(marker));
+    if (from < 0) continue;
+    for (const line of lines.slice(from + 1, lines.indexOf(')', from))) {
+      for (const match of line.matchAll(/'([^']+)'/g)) hashed.add(match[1]);
+    }
+  }
+  const pending = [new URL('./src/main.js', import.meta.url)], seen = new Set();
+  while (pending.length) {
+    const module = pending.pop();
+    if (seen.has(module.href)) continue;
+    seen.add(module.href);
+    for (const spec of readFileSync(module, 'utf8').matchAll(/(?:from\s+|import\s*\(\s*)['"](\.[^'"]+)['"]/g)) {
+      pending.push(new URL(spec[1], module));
+    }
+  }
+  const relative = [...seen].map(href => fileURLToPath(new URL(href)).split('/miniapp_preview/')[1])
+    .filter(name => /\.m?js$/.test(name));
+  assert.deepEqual(relative.filter(name => !hashed.has(name)), [],
+    'add these modules to JS_SOURCES in build_raid_magitech.py');
+  // Both are real bundled modules — the regression that motivated this test.
+  for (const name of ['src/tree_retire.js', 'src/valentine_pack.mjs']) {
+    assert.ok(hashed.has(name), `${name} is bundled and must be part of the fingerprint`);
+  }
+  assert.match(builder, /_check_fingerprint_covers_bundle\(\)/, 'the builder refuses a partial module list itself');
 });
 
 test('i18n release #67: LOCALE_EN covers every catalog, HTML selector, release note and tx()/tData() key with zero Cyrillic', async () => {

@@ -1,6 +1,7 @@
 """Build RAID: Магия стали standalone HTML page from modular ES sources."""
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -96,7 +97,13 @@ JS_SOURCES = (
     'src/advent_cycle.js',
     'src/advent_packs.js',
     'src/seasonal_event.js',
+    'src/tree_retire.js',
     'src/valentine_event.js',
+    # Bundled through imports, so esbuild pulls it into the page: every module
+    # that reaches the bundle must also reach the fingerprint, or a change to
+    # this file alone keeps the old build_id and the Android Web-OTA updater
+    # skips the update (remote build equals the current one).
+    'src/valentine_pack.mjs',
 )
 SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            *JS_SOURCES, 'holiday_foundation/valentine.mjs',
@@ -193,7 +200,39 @@ def _resolve_monster_portraits(portrait_ids: tuple[str, ...], build_id: str) -> 
     return urls, digests
 
 
+def _bundled_module_refs(entry: str) -> list[str]:
+    """Return every relative module the esbuild entry actually pulls in.
+
+    The fingerprint is only as good as `JS_SOURCES`: a module bundled through an
+    import but missing from that tuple changes the page without changing
+    `build_id`, and the Android Web-OTA updater treats the download as already
+    installed. Resolving the import graph here keeps that list honest.
+    """
+    pattern = re.compile(r"""(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]""")
+    pending, seen = [HERE / entry], set()
+    while pending:
+        module = pending.pop()
+        if module in seen or not module.is_file():
+            continue
+        seen.add(module)
+        for spec in pattern.findall(module.read_text(encoding='utf-8')):
+            if spec.startswith('.'):
+                pending.append((module.parent / spec).resolve())
+    return sorted(path.relative_to(HERE).as_posix() for path in seen)
+
+
+def _check_fingerprint_covers_bundle() -> None:
+    unhashed = [name for name in _bundled_module_refs('src/main.js') if name not in SOURCES]
+    if unhashed:
+        raise ValueError(
+            'Modules reach the bundle but not the build fingerprint: '
+            + ', '.join(unhashed)
+            + ' — add them to JS_SOURCES, otherwise build_id does not change'
+        )
+
+
 def main():
+    _check_fingerprint_covers_bundle()
     fingerprint = hashlib.sha256()
     for name in SOURCES:
         fingerprint.update(name.encode('utf-8') + b'\0' + (HERE / name).read_bytes() + b'\0')

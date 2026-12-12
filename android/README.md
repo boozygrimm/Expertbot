@@ -27,7 +27,7 @@
 
 ## Выпуск подписанного релизного APK
 
-Релизный ключ подписи настроен в секретах GitHub Actions (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Подписанные релизы публикуются в **GitHub Releases**. Версия APK задаётся в `android/app/build.gradle.kts` (на текущем checkout значения по умолчанию — `versionCode 110`, `versionName 1.1.0`); актуальную опубликованную версию сверяйте с GitHub Releases.
+Релизный ключ подписи настроен в секретах GitHub Actions (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`). Подписанные релизы публикуются в **GitHub Releases**. Версия APK задаётся в `android/app/build.gradle.kts` (на текущем checkout значения по умолчанию — `versionCode 122`, `versionName 1.2.2`; переопределяются `-PraidVersionCode`/`-PraidVersionName` или env `RAID_VERSION_CODE`/`RAID_VERSION_NAME`); актуальную опубликованную версию сверяйте с GitHub Releases.
 
 Чтобы выпустить новую версию APK (после изменений в `android/` и поднятия `versionCode`/`versionName` в `android/app/build.gradle.kts`):
 - либо запусти workflow вручную: **Actions → Сборка Android APK (RAID) → Run workflow** (с флагом `publish_release`),
