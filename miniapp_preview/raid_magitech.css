@@ -1674,6 +1674,30 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
 .raid-orb[data-motion] .weapon-glint,
 .raid-orb[data-motion] .weapon-tip-sparkle { display: none; }
 .raid-orb[data-motion] .coin-spin { animation-play-state: paused !important; }
+/* Calm mode: decorative loops off; tile movement and gameplay stay. */
+/* Calm effects (opt-in battery mode): stop the decorative loops that burn
+   battery while the player is only looking at the board. Tile movement,
+damage bursts and every gameplay timer stay exactly as they are — guessing
+   a move must never depend on a switch. The flag is set by perf_settings.js
+   from the same predicate the JS loops use,
+so CSS and JS cannot disagree. */
+/* Calm mode: decorative loops off; tile movement and gameplay stay. */
+html[data-raid-decor="off"] .coin-3d,
+html[data-raid-decor="off"] .coin-face::after,
+html[data-raid-decor="off"] .weapon-art,
+html[data-raid-decor="off"] .weapon-glint::before,
+html[data-raid-decor="off"] .weapon-tip-sparkle,
+html[data-raid-decor="off"] .potion-sparkle,
+html[data-raid-decor="off"] .potion-glass-sheen,
+html[data-raid-decor="off"] .potion-bubble,
+html[data-raid-decor="off"] .orb-fog-wisp,
+html[data-raid-decor="off"] .orb-water-layer,
+html[data-raid-decor="off"] .mech-portrait,
+html[data-raid-decor="off"] .mech-portrait-ring,
+html[data-raid-decor="off"] .hud-coin-3d,
+html[data-raid-decor="off"] .hud-xp-crystal {
+  animation-play-state: paused !important;
+}
 .raid-orb[data-motion] .weapon-texture,
 .orb-burst .orb-ghost .weapon-texture {
   filter: var(--weapon-tone,contrast(1.18) brightness(1.13)) var(--weapon-finish,brightness(1));
@@ -1890,6 +1914,11 @@ html[data-raid-motion="off"] *::before, html[data-raid-motion="off"] *::after {
 .haptics-segments label + label { border-left: 1px solid #72836d80; }
 .haptics-segments input { position:absolute; width:1px!important; height:1px!important; margin:0!important; opacity:0; }
 .haptics-segments label:has(input:checked) { color:#17241a; background:#c5ba86; font-weight:700; }
+.perf-preference { min-width:0; margin:0; padding:0; border:0; }
+.perf-preference legend { padding:0 0 6px; color:#b8c8b4; font-size:11px; }
+.perf-fps-row { display:flex; align-items:center; gap:8px; min-width:0; }
+.perf-fps-segments { flex:1 1 auto; }
+.menu-perf-fps { margin:4px 0 2px; }
 .haptics-segments label:has(input:focus-visible) { outline:2px solid #eed18f; outline-offset:-3px; z-index:1; }
 .haptics-combat-settings { padding: 7px 0; border-top:1px solid #b6c1a31f; }
 .haptics-combat-settings .haptics-segments { max-width: 240px; margin-left:auto; }

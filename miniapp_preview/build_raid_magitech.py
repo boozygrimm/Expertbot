@@ -96,6 +96,7 @@ JS_SOURCES = (
     'src/advent_seasons.js',
     'src/advent_cycle.js',
     'src/advent_packs.js',
+    'src/perf_settings.js',
     'src/seasonal_event.js',
     'src/tree_retire.js',
     'src/valentine_event.js',
@@ -231,6 +232,25 @@ def _check_fingerprint_covers_bundle() -> None:
         )
 
 
+def collapse_markup_whitespace(markup: str) -> str:
+    """Drop indentation-only whitespace *between* tags.
+
+    The page ships inside a 2 MiB budget and the hand-written template is
+    indented for humans. Every run here has a block-level element on at least
+    one side, so it renders identically; text nodes keep their single spaces,
+    and <pre>/<textarea>/comments are never touched.
+    """
+    protected: list[str] = []
+
+    def keep(match: re.Match) -> str:
+        protected.append(match.group(0))
+        return f'\u0000{len(protected) - 1}\u0000'
+
+    markup = re.sub(r'<!--.*?-->|<(pre|textarea|script|style)\b[^>]*>.*?</\1>', keep, markup, flags=re.S)
+    markup = re.sub(r'>[ \t]*\n[ \t]*(?=<)', '>', markup)
+    markup = re.sub(r'\n[ \t]+', '\n', markup)
+    return re.sub(r'\u0000(\d+)\u0000', lambda m: protected[int(m.group(1))], markup)
+
 def main():
     _check_fingerprint_covers_bundle()
     fingerprint = hashlib.sha256()
@@ -323,6 +343,7 @@ def main():
         localStorage.setItem(key, JSON.stringify(old));
       } catch (error) { console.warn('Pilot demo levels could not be prepared', error); }
     })();\n"""
+    html = collapse_markup_whitespace(html)
     html = html.replace('__RAID_BUILD__', build_id)
     html = html.replace('/*__STYLE__*/', css).replace('/*__SCRIPT__*/', art_js + pilot_demo + js.replace('</', '<\\/'))
     target = ROOT / 'lunapark-raid-magitech.html'

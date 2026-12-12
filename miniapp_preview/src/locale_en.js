@@ -826,6 +826,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    141: "<b>Your phone no longer heats up for nothing!</b> New frame-rate and calm-effect settings: pick 60 or 30 frames per second, or switch off the constant glints and particles with one toggle. Tile movement and battle rules stay exactly the same.",
     140: "<b>Holidays now leave on time!</b> When a winter event ends, its trails and melodies step out of the Wardrobe on their own — nobody has to press \"Put the tree away\". The most valued trail stays as your keepsake: pick it in the Wardrobe at any time. In winter the Garage snowfall is open to everyone, without waiting for an Advent window, and seasonal music leaves together with its season.",
     139: "<b>Festive trails no longer linger in the Wardrobe.</b> Once the celebration is over, trails and the Bells melody clear themselves, even if nobody pressed \"Put the tree away\". One trail stays as a keepsake — pick it at any time, there is no deadline. In winter the Garage snowfall is open to everyone, and winter music leaves with the Advent winter season.",
     138: "<b>Advent has come full circle!</b> Once the seasonal calendar is complete, the seasons keep turning even offline, with 25 windows and the familiar star challenges. Find missing seasonal items in the rotation; repeats bring a capsule. Each December finale has its own unique yearly badge, and the year you first earned an item appears in the Wardrobe and leaderboards. Catch-up and keepsakes stay as before; the hangar tree event is separate.",
@@ -981,6 +982,12 @@ export const LOCALE_EN = {
     motionReducedNote: 'System "Reduce Motion" (or battery saver) is enabled on this device: animations stay off regardless of the switch. Turn off "Remove animations" / battery saver in phone settings.',
     visualReadFail: 'Could not read display settings for this profile. Using defaults; raid save is untouched.',
     visualSaveFail: 'Could not save display settings for this profile. Choice applies to this window only; progress is untouched.',
+    perfStatusAuto: 'Auto: 60 frames in battle, 30 in menus.',
+    perfLegend: 'Battery', perfFpsTitle: 'Frames',
+    perfFpsAuto: 'Auto',
+    perfCalmRow: 'Calm<small>Fewer glints and particles</small>', perfCalm: 'Calm effects',
+    perfStatusCalm: 'Calm effects: fewer glints.',
+    perfStatusCap: 'Cap: {fps} fps.',
 
     // Music toggle
     musicDisableMenu: 'Mute menu music',

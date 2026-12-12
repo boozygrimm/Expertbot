@@ -1,6 +1,7 @@
 // miniapp_preview/src/init_onboarding.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { PROFILE_ID, PROFILE_PREFIX, TELEGRAM_PROFILE, applyVisualPreferences, getCursorTrailEnabled, getVividTiles, initVisualPreferences, isAndroidApp, isMobileWebView, profileStorage, setCursorTrailEnabled, setVividTiles, telegramProfileId } from './profile_visuals.js';
+import { applyPerfSettings, initPerfSettings } from './perf_settings.js';
 import { CLASSES, CLASS_BY_ID, CLASS_TRAITS, ENEMY_FEATS, MORTAL_BY_RACE, RACE_INFO, RAID_REGION, RAID_SKILL_ICONS, RETUNE_DRAFT, applyRaidRegion, applyUpgradeOffer, classEditorInfo, classLevelOf, classRules, classSkillPool, clsRace, defaultClassConfig, equipItem, equipmentTotals, getClassConfig, getSelectedClassId, hasFlaw, hasPerk, initRaidAppearance, isClassUnlocked, isRaceUnlocked, isTraitUnlocked, itemModsText, itemStep, itemUpgradeAllowed, levelUpClass, makeItem, makeUpgradeOffer, normaliseRaidMode, raidEmptyModuleIcon, raidModuleIcon, randomItemUpgrade, readSavedRaidMode, reduceItemModifier, renderCharacterSummary, saveClassConfig, setSelectedClassId, syncRaidModeUi, unlockClass, updateEquipmentStats } from './config_data.js';
 import { HISTORY_OPEN, HISTORY_STATUS, NEW_RUN_REQUEST, RUN_HISTORY_KEY, RUN_ID, RUN_SAVE_MODES, RUN_SAVE_STATUS, S, SAVE_CONFLICT, el, getLocalAchievements, historyStatus, openAchievements, openRunRecords, ownsRunSlot, qs, qsa, readRunHistory, readRunSlot, resumeSavedRun, retryRunHistory, runSaveKeyForMode, saveRun, saveStatus, savedRunInfo, savedRunsList } from './state_storage.js';
 import { ackBeerChallengeNotices, applyAndroidOtaState, applyBeerRewardFrame, cancelAndroidTelegramLogin, clearFeedbackAttachment, closeCallsignModal, closeFeedbackModal, closeResetProfileModal, closeRunHistory, collectLocalActiveRuns, confirmResetProfile, createPilotCallsignBar, ensureGuestLeaderboardSession, fetchBeerLeaderboard, fetchDailyLeaderboard, fetchLeaderboard, flushActiveRunOnExit, flushCloudQueue, getCurrentPilotName, getLeaderboardPeriod, hasCloudAuth, hasTelegramCloudAuth, ingestBeerServerExtras, isCallsignModalOpen, isFeedbackModalOpen, isResetProfileModalOpen, logoutAndroidTelegram, openBeerChallengesTab, openCallsignModal, openFeedbackModal, openResetProfileModal, openRunHistory, pollAndroidLoginOnce, readBeerLocalState, readCloudQueue, refreshAndroidAccountUi, refreshCloudOnForeground, renderGarageBeerNotice, renderRunHistory, resolveCloudApiUrl, scheduleCloudInitialSync, scheduleCloudProfileSync, setAndroidCloudHelpOpen, setFeedbackAttachmentFile, setFeedbackCategory, setLeaderboardPeriod, startAndroidTelegramLogin, startBeerChallengeFromEntry, submitBeerChallengeResult, submitCallsignChange, submitDailyRunToCloud, submitInAppFeedback, syncCloudProfileNow, syncFeedbackPlaceholders, toggleBeerFrameEnabled, triggerAndroidOtaAction } from './cloud_api.js';
@@ -522,6 +523,7 @@ export function initUpdateNotice() {
 export function refreshUiForLanguage() {
   updateIntroMusicToggle();
   applyVisualPreferences();
+  applyPerfSettings(); // status line and radios are generated, not snapshotted
   applyRaidRegion(RAID_REGION);
   syncRaidModeUi(readSavedRaidMode());
   if (!S) readRunSlot();
@@ -664,6 +666,7 @@ export function init() {
   initI18n(refreshUiForLanguage);
   initRaidAppearance();
   initVisualPreferences();
+  initPerfSettings();
   initIdleCoolDown();
   initMaterialAudio();
   initGameSettings();

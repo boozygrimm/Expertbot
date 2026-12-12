@@ -1,6 +1,6 @@
 // miniapp_preview/src/board_combat.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
-import { VISUAL_PREFERENCES, getCursorTrailEnabled, isAndroidApp, isMobileWebView, systemReducedMotion } from './profile_visuals.js';
+import { VISUAL_PREFERENCES, getCursorTrailEnabled, isAndroidApp, isMobileWebView, profileStorage, systemReducedMotion } from './profile_visuals.js';
 import { localizedItemName, tx } from './i18n.js';
 import { BASE_DAMAGE, BOSS_EVERY_TURNS, BOSS_KEY, BOSS_STATS, CELL_COUNT, CLASS_BY_ID, COLS, COUNTDOWN_TYPES, EARLY_TURNS, ELEMENTAL_COMBAT, ENEMY_FEATS, ENEMY_STAT_OVERRIDES, MORTAL_BY_RACE, RAID_ELEMENTS, RAID_REGION, RAID_REGIONS, REGULAR_SKULL_KEY, RETUNE_DRAFT, ROWS, RUN_REGION, SPAWN_EVERY_TURNS, SPECIAL_EVERY_TURNS, SPECIAL_SKULL_KEYS, clsRace, hasFlaw, hasPerk, raidArrowTexture, raidPortrait, raidPortraitKey, raidShieldTexture, raidWeaponTexture, runPilotAffinity, syncRaidArrowTexture, syncRaidShieldTexture, syncRaidWeaponTexture } from './config_data.js';
 import { HISTORY_OPEN, RESOURCE_BATCH, RUN_ID, S, SAVE_CONFLICT, SKULL_IMAGES, checkPromotionAchievement, combatElementLabel, el, inc_SKULL_UID, isAdjacent, noteChainRefill, qs, qsa, queueAchievement, queueRunSave, randInt, random, withSkullElement, withWeaponElement } from './state_storage.js';
@@ -9,6 +9,7 @@ import { audioBoss, audioCoinSelect, audioHostActive, audioPotionSelect, audioSh
 import { isCrippleTarget, pretzelCrossings, pretzelPoints } from './turn_resolution.js';
 import { isReadOnlyModal, updateScrollLeechPreview } from './modals_garage.js';
 import { UPDATES_OPEN } from './init_onboarding.js';
+import { frameBudgetMs, PROBE_MODE, perfFrameDue, registerCalmEffectHooks, registerPerfStorage, setAutoBattleLowEnd } from './perf_settings.js';
 import { getCombatTrailCosmetics, getEquippedRibbonPalette } from './advent_cosmetics.js';
 import { festiveGearArtUrl, getFestivePilotNameFor, ornamentArtUrl } from './seasonal_event.js';
 import { isValentineLootCollectible, valentineBoardArtUrl, valentineBoardLabel } from './valentine_event.js';
@@ -700,6 +701,31 @@ export function orbElementIndex(cell, idx) {
 }
 export function orbIdentity(cell) { return cell.type === 'skull' ? 'skull:' + cell.skull.uid : cell; }
 export function orbReducedMotion() { return !VISUAL_PREFERENCES.animations || systemReducedMotion(); }
+// Looping decorative work (coin sway, potion bubbles, fog, HUD glitter) is
+// what burns the battery while the player is just looking at the board.
+// Calm mode switches the whole decorative layer off through the same CSS
+// gate the OS "reduce motion" setting uses, without touching a single
+// gameplay timer. It is a separate switch from "Анимации": that one also
+// drops tile movement, which the player needs to read the board.
+let CALM_EFFECTS_ON = false;
+function calmModeOn() { return CALM_EFFECTS_ON; }
+export function decorativeMotionReduced() { return calmModeOn() || orbReducedMotion(); }
+export function isCalmEffectsActive() { return calmModeOn(); }
+// The calm switch pulls the existing lite profile in and pushes the CSS gate
+// that stops decorative loops. `undefined` means "restore what the hardware
+// rule wanted", never "force off": a weak GPU keeps its protective profile.
+function applyCalmProfile(on) {
+  CALM_EFFECTS_ON = !!on;
+  document.documentElement?.setAttribute('data-raid-calm', CALM_EFFECTS_ON ? 'on' : 'off');
+  // The CSS keyframes gate lives on the same attribute the JS reads, so the
+  // stylesheet needs no second selector to stay in sync with this switch.
+  document.documentElement?.setAttribute('data-raid-decor',
+    decorativeMotionReduced() ? 'off' : 'on');
+  setLitePerfProfile(CALM_EFFECTS_ON || HARDWARE_LOW_END || hasCachedLitePerf() || undefined);
+  setAutoBattleLowEnd(RAID_LOW_END);
+}
+registerCalmEffectHooks({ setLiteProfile: applyCalmProfile });
+registerPerfStorage(profileStorage);
 let ORB_GUARD_TIMER = 0;
 function scheduleOrbGuard(waitMs) {
   if (typeof setTimeout !== 'function') return;
@@ -780,6 +806,10 @@ function applyRafFrame(node, a, b, u) {
 }
 function tickRafOrbs(now) {
   RAF_ORB_ID = 0;
+  // Frame cap: a skipped frame is a skipped paint, not a skipped tick. Waiting
+  // falls still get their first frame restored (a long transition ending over
+  // them would otherwise show the previous animation's last frame).
+  const due = perfFrameDue(now, { battleActive: battleActiveNow(), mode: undefined, track: 'orbs' });
   for (const entry of [...RAF_ORB_ENTRIES]) {
     if (entry.done) { RAF_ORB_ENTRIES.delete(entry); continue; }
     if (!entry.node.isConnected) { entry.finish(); continue; }
@@ -796,6 +826,7 @@ function tickRafOrbs(now) {
       }
       continue;
     }
+    if (!due) continue;
     if (elapsed >= entry.dur) {
       entry.finish();
       continue;
@@ -1041,6 +1072,15 @@ const HARDWARE_LOW_END = (() => {
     || (Number.isFinite(mem) && mem > 0 && mem <= 3)
     || detectLowEndGpu();
 })();
+// A frame is "slow" only if it is clearly worse than the budget we asked
+// for. The old check was a hard-coded 32 ms, i.e. "worse than 60 fps":
+// once the player caps the frame rate at 30, every healthy 33 ms frame
+// looked like jank and the game quietly downgraded itself to lite. Keep
+// the 60 fps baseline when no cap is active, otherwise allow ~1.5x the
+// current budget before counting it against the device.
+function battleActiveNow() { return !!(S && !S.over && !document.hidden); }
+function frameBudgetForLoops() { return frameBudgetMs(PROBE_MODE); }
+function slowFrameMs(budgetMs) { return Math.max(32, Math.round((budgetMs || 1000 / 60) * 1.5)); }
 const LITE_RETRY_INITIAL_MS = 30000, LITE_RETRY_MAX_MS = 300000;
 const LITE_RECOVERY_RESET_MS = 120000, RECOVERY_PROBE_LIMIT_MS = 20000;
 let PERF_RECOVERY_READY = false, PERF_RECOVERY_TIMER = 0, PERF_RECOVERY_FRAME = 0;
@@ -1135,7 +1175,8 @@ function startLiteRecoveryProbe(phase) {
         if (dt < 0 || dt >= 900) { retryLiteRecovery(false); return; }
         if (dt > 0) {
           samples++; measuredMs += dt;
-          if (dt > 32) { slow++; slowMs += dt; slowStreak++; }
+          const slowLimit = slowFrameMs(frameBudgetForLoops());
+          if (dt > slowLimit) { slow++; slowMs += dt; slowStreak++; }
           else slowStreak = Math.max(0, slowStreak - 1);
           // Quickly protect the device if the restored effects cause sustained
           // jank, even if no Canvas effect happens to be active at the time.
@@ -1190,7 +1231,7 @@ function probeInitialMobileFrameRate() {
       const dt = now - last;
       if (dt > 0 && dt < 900) {
         samples++; measuredMs += dt;
-        if (dt > 32) slow++;
+        if (dt > slowFrameMs(frameBudgetForLoops())) slow++;
       }
     }
     last = now;
@@ -1627,15 +1668,21 @@ export function startBoardFxLoop() {
     BOARD_FX.raf = 0;
     if (!RAID_LOW_END && LAST_FX_TICK) {
       const dt = now - LAST_FX_TICK;
-      if (dt > 32 && dt < 900) {
+      if (dt > slowFrameMs(frameBudgetForLoops()) && dt < 900) {
         if (++SLOW_FRAME_COUNT >= 12) enableLitePerf();
-      } else if (dt > 0 && dt < 22 && SLOW_FRAME_COUNT > 0) {
+      } else if (dt > 0 && dt < Math.max(22, frameBudgetForLoops() * 0.7) && SLOW_FRAME_COUNT > 0) {
         SLOW_FRAME_COUNT--;
       }
     }
     LAST_FX_TICK = now;
     const ctx = BOARD_FX.ctx;
     if (!ctx || !BOARD_FX.canvas?.isConnected || orbReducedMotion()) { clearBoardFxCanvas(); return; }
+    // Frame cap: paint this burst only when its slot is due. The loop keeps
+    // running, so gameplay timing is untouched; we simply draw less often.
+    if (!perfFrameDue(now, { mode: undefined, battleActive: battleActiveNow(), track: 'fx' })) {
+      BOARD_FX.raf = requestAnimationFrame(tick);
+      return;
+    }
     const dpr = BOARD_FX.dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, BOARD_FX.w, BOARD_FX.h);
