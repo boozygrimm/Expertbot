@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "7aa83b9937a6",
+  "build_id": "b32603f90c22",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "4461a7be222c514702c221fc0aae4b161a257776693a90bae0b3a74daa0446c3",
-    "size": 2066111
+    "sha256": "334fb07471e960235b8d326310a5fcfee1f1eda67da4d026ec9526bd43390546",
+    "size": 2072446
   },
   "files": [
     {
@@ -1467,6 +1467,11 @@
       "path": "miniapp_preview/assets/upgrade.mp3",
       "sha256": "2e0111da72c4fbfa0b1b501a9fa190b65cd5cc6e21072ee4af4fa9e11b550640",
       "size": 21523
+    },
+    {
+      "path": "miniapp_preview/assets/valentine_letter_icon.webp",
+      "sha256": "f7a1088675ddb4b7ff21aa85f8fdb437190d70cdf85c1d851e420462ed193a2e",
+      "size": 9380
     },
     {
       "path": "miniapp_preview/intro_music.mp3",

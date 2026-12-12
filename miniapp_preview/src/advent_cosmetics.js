@@ -357,9 +357,11 @@ export const COSMETIC_TRAILS = Object.freeze({
     colors: [[255, 96, 132], [255, 216, 86], [82, 244, 172], [110, 196, 255]],
     swatch: 'linear-gradient(90deg,#ff5e84,#ffd856,#52f4ac,#6ec4ff)',
   },
-  trail_valentine_address: { id: 'trail_valentine_address', glyph: '💌', particleStyle: 'stardust', colors: [[255,232,217],[242,142,174],[255,200,120],[255,245,240]], swatch: 'linear-gradient(90deg,#ffe8d9,#f28eae,#ffc878)' },
-  trail_valentine_delivery: { id: 'trail_valentine_delivery', glyph: '💝', particleStyle: 'stardust', colors: [[255,183,203],[219,139,233],[255,213,159],[194,162,255]], swatch: 'linear-gradient(90deg,#ffb7cb,#db8be9,#c2a2ff)' },
-  trail_valentine_sonnet: { id: 'trail_valentine_sonnet', glyph: '✉️', particleStyle: 'stardust', colors: [[245,165,200],[213,165,255],[255,240,200],[255,158,170]], swatch: 'linear-gradient(90deg,#f5a5c8,#d5a5ff,#fff0c8,#ff9eaa)' },
+  // February event trails carry the mockup's SVG samples: the wardrobe and the
+  // event dialog both show the actual trail instead of a bare glyph.
+  trail_valentine_address: { id: 'trail_valentine_address', glyph: '💌', particleStyle: 'stardust', colors: [[255,232,217],[242,142,174],[255,200,120],[255,245,240]], swatch: 'linear-gradient(90deg,#ffe8d9,#f28eae,#ffc878)', sample: '<svg class="trail-sample" viewBox="0 0 180 56" role="img" aria-label="Кораллово-жемчужный след"><defs><linearGradient id="vtrail-blush" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe8d9"/><stop offset=".45" stop-color="#f28eae"/><stop offset="1" stop-color="#ffc878"/></linearGradient></defs><path d="M8 43 C35 43 39 14 66 18 S97 49 122 31 149 11 172 16" class="trail-path-glow" stroke="url(#vtrail-blush)"/><path d="M8 43 C35 43 39 14 66 18 S97 49 122 31 149 11 172 16" class="trail-path-main" stroke="url(#vtrail-blush)"/><path d="M8 43 C35 43 39 14 66 18 S97 49 122 31 149 11 172 16" class="trail-path-core"/><circle cx="172" cy="16" r="4.3" fill="#fff2df"/><circle cx="172" cy="16" r="8" fill="#f29ab5" opacity=".3"/><circle cx="49" cy="23" r="2" fill="#fff0df"/><circle cx="104" cy="37" r="1.7" fill="#ffe2ed"/><circle cx="139" cy="21" r="1.5" fill="#ffe7b9"/></svg>' },
+  trail_valentine_delivery: { id: 'trail_valentine_delivery', glyph: '💝', particleStyle: 'stardust', colors: [[255,183,203],[219,139,233],[255,213,159],[194,162,255]], swatch: 'linear-gradient(90deg,#ffb7cb,#db8be9,#c2a2ff)', sample: '<svg class="trail-sample" viewBox="0 0 180 56" role="img" aria-label="Двойной розово-лиловый след"><defs><linearGradient id="vsilk-a" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#ffb7cb"/><stop offset=".55" stop-color="#db8be9"/><stop offset="1" stop-color="#fff0d6"/></linearGradient><linearGradient id="vsilk-b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffd59f"/><stop offset=".56" stop-color="#ff91b3"/><stop offset="1" stop-color="#c2a2ff"/></linearGradient></defs><path d="M8 16 C42 17 37 43 70 41 S101 12 128 17 151 43 172 38" class="trail-path-glow" stroke="url(#vsilk-a)"/><path d="M8 16 C42 17 37 43 70 41 S101 12 128 17 151 43 172 38" class="trail-path-main" stroke="url(#vsilk-a)"/><path d="M8 16 C42 17 37 43 70 41 S101 12 128 17 151 43 172 38" class="trail-path-core"/><path d="M8 24 C36 24 44 49 72 47 S105 20 132 25 154 49 172 45" fill="none" stroke="url(#vsilk-b)" stroke-width="2.4" stroke-linecap="round" opacity=".9"/><circle cx="172" cy="38" r="4" fill="#fff4e9"/><circle cx="172" cy="38" r="8" fill="#e7a4e4" opacity=".25"/><circle cx="70" cy="41" r="2.3" fill="#fff1df"/><circle cx="128" cy="17" r="2" fill="#ffe8bd"/></svg>' },
+  trail_valentine_sonnet: { id: 'trail_valentine_sonnet', glyph: '✉️', particleStyle: 'stardust', colors: [[245,165,200],[213,165,255],[255,240,200],[255,158,170]], swatch: 'linear-gradient(90deg,#f5a5c8,#d5a5ff,#fff0c8,#ff9eaa)', sample: '<svg class="trail-sample" viewBox="0 0 180 56" role="img" aria-label="Опаловый розово-золотой след"><defs><linearGradient id="vsonnet" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#f5a5c8"/><stop offset=".35" stop-color="#d5a5ff"/><stop offset=".72" stop-color="#fff0c8"/><stop offset="1" stop-color="#ff9eaa"/></linearGradient></defs><path d="M8 41 C33 39 39 14 65 16 S92 47 116 39 143 12 172 14" class="trail-path-glow" stroke="url(#vsonnet)"/><path d="M8 41 C33 39 39 14 65 16 S92 47 116 39 143 12 172 14" class="trail-path-main" stroke="url(#vsonnet)"/><path d="M8 41 C33 39 39 14 65 16 S92 47 116 39 143 12 172 14" class="trail-path-core"/><path d="M8 46 C37 47 46 25 69 25 S96 50 121 45 149 23 172 22" fill="none" stroke="#ffcf9d" stroke-width="1.8" stroke-linecap="round" opacity=".92"/><circle cx="172" cy="14" r="4.5" fill="#fff5dc"/><circle cx="172" cy="14" r="9" fill="#f1a5cc" opacity=".28"/><path d="M50 11v8m-4-4h8M120 29v7m-3.5-3.5h7" stroke="#fff0cf" stroke-width="1.4" stroke-linecap="round" opacity=".9"/><circle cx="89" cy="20" r="1.7" fill="#fff5df"/><circle cx="140" cy="34" r="1.5" fill="#ffdbad"/></svg>' },
   // Legacy IDs remain usable for anyone who already received them. They are
   // not granted by Advent or advertised as upcoming event rewards.
   trail_ice_cyclone: { id: 'trail_ice_cyclone', glyph: '☄️', particleStyle: 'frost', colors: [[188,232,255],[120,180,255],[236,250,255],[150,206,255]], swatch: 'linear-gradient(90deg,#bce8ff,#78b4ff,#96ceff)' },
@@ -515,6 +517,7 @@ export const ADVENT_RU = Object.freeze({
   wardrobeEquip: 'Надеть',
   wardrobeLockedAdvent: 'Адвент · {month} · день {day}',
   wardrobeLockedEvent: 'Ивент: Ёлка',
+  wardrobeLockedValentine: 'Ивент: Любовь, почта и монстры',
   wardrobeLockedUnknown: 'Источник пока недоступен',
   rewardPopupTitle: 'Подарок дня #{day}',
   rewardPopupEquip: 'Надеть сразу',
@@ -860,6 +863,7 @@ const HOOKS = {
   ensureCurrentMonth: null,
   ensureWardrobePacks: null,
   isTreeReward: null,
+  isValentineReward: null,
 };
 
 export function registerAdventHooks(hooks) {
@@ -2924,19 +2928,23 @@ function chipLabelUnlock(id, dict, sources) {
   const source = sources.get(id);
   if (source) return fmt(dict.wardrobeLockedAdvent || ADVENT_RU.wardrobeLockedAdvent, source);
   if (HOOKS.isTreeReward?.(id)) return dict.wardrobeLockedEvent || ADVENT_RU.wardrobeLockedEvent;
+  if (HOOKS.isValentineReward?.(id)) return dict.wardrobeLockedValentine || ADVENT_RU.wardrobeLockedValentine;
   return dict.wardrobeLockedUnknown || ADVENT_RU.wardrobeLockedUnknown;
 }
 
 function styleChip({ id, label, glyph, swatch, active, locked, archived, souvenir, souvenirText, unlockText, stamp }) {
   const btn = document.createElement('button');
   btn.type = 'button';
+  // A trail marker is a full SVG sample: give it its own full-width row shape.
+  const isTrailSample = typeof glyph === 'string' && glyph.includes('trail-sample');
   btn.className = 'style-chip' + (active ? ' is-active' : '') + (locked ? ' is-locked' : '')
-    + (archived ? ' is-archived' : '') + (souvenir ? ' is-souvenir' : '');
+    + (archived ? ' is-archived' : '') + (souvenir ? ' is-souvenir' : '')
+    + (isTrailSample ? ' is-trail-chip' : '');
   btn.disabled = locked;
   if (id) btn.dataset.cosmeticId = id;
   if (locked && unlockText) btn.title = unlockText;
   const marker = glyph || (swatch ? `<span class="style-chip-swatch" style="background:${swatch}"></span>` : '');
-  btn.innerHTML = `${marker ? `<span aria-hidden="true">${marker}</span>` : ''}${escapeHtml(label)}`
+  btn.innerHTML = `${marker ? `<span aria-hidden="true">${marker}</span>` : ''}<span class="style-chip-label">${escapeHtml(label)}</span>`
     + (stamp ? `<span class="cosmetic-stamp">${escapeHtml(stamp)}</span>` : '')
     + (locked && unlockText ? `<span class="style-chip-unlock">${escapeHtml(unlockText)}</span>` : '')
     + (souvenir ? `<span class="style-chip-souvenir">${escapeHtml(souvenirText)}</span>` : '');
@@ -2971,7 +2979,7 @@ function renderStyleTab(body, ctx) {
     const btn = styleChip({
       id: tr.id,
       label: dict.trails?.[tr.id] || ADVENT_RU.trails?.[tr.id] || tr.id,
-      glyph: tr.glyph || '✨',
+      glyph: tr.sample || tr.glyph || '✨',
       active: cos.equipped.trail === tr.id,
       stamp: owned ? getAdventStampLabel(cos.stamps[tr.id]) : '',
       locked, archived, souvenir: isSouvenir(tr.id, cos) || tr.id === treeSouvenir, souvenirText: dict.wardrobeSouvenirTag,
