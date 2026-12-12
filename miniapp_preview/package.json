@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "test": "node run_checks.mjs",
+    "test:smoke": "node run_checks.mjs --smoke",
     "test:unit": "node --test test.mjs",
     "test:filter": "node run_checks.mjs --filter",
     "build": "python build_raid_magitech.py"
