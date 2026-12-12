@@ -3098,6 +3098,8 @@ def register_raid_routes(
             'version': latest,
             'tag': info.get('tag') or '',
             'download_url': info.get('download_url') or '',
+            'filename': info.get('filename') or '',
+            'sums_url': info.get('sums_url') or '',
             'release_url': info.get('release_url') or apk_release.raid_apk_releases_url(),
             'size': int(info.get('size') or 0),
             # The client decides whether to show the button; this spares it a

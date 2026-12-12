@@ -700,6 +700,33 @@ class RaidHttpApiTests(AioHTTPTestCase):
             self.assertFalse(down_data['ok'])
             self.assertIn('releases', down_data['releases_url'])
 
+    def test_redirect_release_lookup_always_names_the_checksum_file(self):
+        # Regression: the redirect path (preferred over the API) once returned
+        # metadata without sums_url, and every store->direct handoff was then
+        # refused by the installer for lack of a checksum.
+        import inspect
+
+        src = inspect.getsource(apk_release._fetch_apk_info_via_redirect)
+        self.assertIn("'sums_url'", src, 'redirect lookup must point at SHA256SUMS.txt')
+
+    async def test_android_release_exposes_checksum_so_install_can_verify(self):
+        # The Android side refuses to install an APK it cannot verify, so the
+        # endpoint must always carry the asset name and its SHA256SUMS.txt.
+        release = {
+            'tag': 'apk-v1.2.3',
+            'version': '1.2.3',
+            'filename': 'raid-1.2.3-direct-release.apk',
+            'download_url': 'https://github.com/x/raid-1.2.3-direct-release.apk',
+            'sums_url': 'https://github.com/x/SHA256SUMS.txt',
+            'release_url': 'https://github.com/x/releases/tag/apk-v1.2.3',
+            'size': 15_000_000,
+        }
+        with patch.object(apk_release, 'fetch_latest_android_apk_info', AsyncMock(return_value=release)):
+            resp = await self.client.get('/api/raid/android/release?installed=1.2.2')
+            data = await resp.json()
+        self.assertEqual(data['filename'], 'raid-1.2.3-direct-release.apk')
+        self.assertTrue(data['sums_url'].endswith('SHA256SUMS.txt'))
+
     async def test_apk_auth_full_lifecycle_and_shared_profile(self):
         # 1. Android APK starts auth flow
         start_resp = await self.client.post(

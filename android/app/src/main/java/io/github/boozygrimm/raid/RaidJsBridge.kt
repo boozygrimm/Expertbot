@@ -185,6 +185,11 @@ class RaidJsBridge(
         }
     }
 
+    /**
+     * Direct builds install silently after verifying SHA-256; store builds hand
+     * the same verified file to Android's own installer, which asks the user
+     * "Update app?". Same call, one difference the player can see.
+     */
     @JavascriptInterface
     fun installApkUpdate() {
         activity.runOnUiThread {
@@ -203,14 +208,15 @@ class RaidJsBridge(
         val prepared = apkUpdater.prepareRelease(
             versionName = versionName.orEmpty(),
             apkUrl = apkUrl.orEmpty(),
-            apkFileName = if (name.endsWith(".apk")) name else "raid-android.apk",
+            // The exact asset name matters: SHA256SUMS.txt is keyed by it.
+            apkFileName = if (name.endsWith(".apk")) name else "raid-${versionName.orEmpty()}-direct-release.apk",
             sumsUrl = sumsUrl?.trim()?.takeIf { it.startsWith("https://") },
         )
         if (prepared != null) pushOtaStatus()
         return prepared != null
     }
 
-    /** Opens the release page when the build cannot install APKs itself (store flavor). */
+    /** Fallback link, kept for a page that predates install-in-place. */
     @JavascriptInterface
     fun openApkReleasePage(url: String?) {
         openExternalUrl(url)

@@ -22,7 +22,10 @@ export function registerAppUpdateContext(context = {}) {
 }
 
 let RELEASE = null, INSTALLED = '', CAN_SELF_INSTALL = false;
-const el = id => document.getElementById(id);
+// A late check can resolve after the page/WebView is gone (the Android app is
+// closing). Returning null instead of throwing keeps that a no-op rather than
+// an unhandled rejection.
+const el = id => (typeof document !== 'undefined' && document ? document.getElementById(id) : null);
 
 async function fetchRelease() {
   // No API base means the page was told to stay offline (?api=off), so the
@@ -63,18 +66,19 @@ function closeAppUpdateDialog() {
 function startUpdate() {
   const bridge = window.RaidAndroid;
   const url = RELEASE?.release_url || RELEASE?.download_url || '';
-  // Direct build: the native installer re-checks the version, downloads and
-  // verifies SHA-256. Store builds and browsers get the page instead.
-  if (CAN_SELF_INSTALL && bridge?.prepareApkUpdate?.(RELEASE.version, RELEASE.download_url,
-    `${RELEASE.version}.apk`, null) && bridge?.installApkUpdate) {
-    closeAppUpdateDialog();
+  closeAppUpdateDialog();
+  // Inside the app both flavors download the APK itself: the native side
+  // verifies SHA-256 and starts the install. Direct installs at once, store
+  // hands the same file to Android's own installer, which asks the player.
+  // No page, no browser — the file lands where they tapped.
+  if (IS_ANDROID() && bridge?.prepareApkUpdate?.(RELEASE.version, RELEASE.download_url,
+    RELEASE.filename, RELEASE.sums_url) && bridge?.installApkUpdate) {
     bridge.installApkUpdate();
     return;
   }
-  closeAppUpdateDialog();
+  // Browser / Telegram: nothing can install for the player, so show the page.
   if (!url) return;
-  if (IS_ANDROID() && bridge?.openApkReleasePage) bridge.openApkReleasePage(url);
-  else if (window.Telegram?.WebApp?.openLink) window.Telegram.WebApp.openLink(url);
+  if (window.Telegram?.WebApp?.openLink) window.Telegram.WebApp.openLink(url);
   else window.open(url, '_blank', 'noopener');
 }
 
@@ -98,9 +102,12 @@ export function initAppUpdate() {
 
 async function checkForUpdate() {
   const info = await fetchRelease();
+  if (typeof document === 'undefined' || !document) return null;
   const fresh = info?.update_available === true;
   RELEASE = fresh ? {
     version: String(info.version || ''),
+    filename: String(info.filename || ''),
+    sums_url: String(info.sums_url || ''),
     download_url: String(info.download_url || ''),
     release_url: String(info.release_url || ''),
   } : null;

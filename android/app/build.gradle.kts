@@ -5,12 +5,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Defaults MUST match the gate in miniapp_preview/build_raid_magitech.py
+// (MIN_APK_VERSION_CODE). A local build has to be able to take the current page;
+// a default lower than the gate would silently freeze Web-OTA for it.
 val raidVersionCode = (project.findProperty("raidVersionCode") as String?)?.toIntOrNull()
     ?: System.getenv("RAID_VERSION_CODE")?.toIntOrNull()
-    ?: 122
+    ?: 123
 val raidVersionName = (project.findProperty("raidVersionName") as String?)?.takeIf { it.isNotBlank() }
     ?: System.getenv("RAID_VERSION_NAME")?.takeIf { it.isNotBlank() }
-    ?: "1.2.2"
+    ?: "1.2.3"
 
 val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
 val ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.trim() ?: ""

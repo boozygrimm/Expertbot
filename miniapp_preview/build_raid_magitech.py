@@ -74,6 +74,11 @@ ORNAMENT_IDS = (
     'water_pearl', 'water_star', 'water_coral', 'water_shell', 'water_angler',
 )
 ORNAMENT_ASSETS = tuple(f'assets/ornaments/{oid}.webp' for oid in ORNAMENT_IDS)
+# APK versionCode that this page expects: the release that added in-place APK
+# install for the store flavor. Bump together with the first APK release that
+# ships it; the Android OtaUpdater refuses anything older (fail-closed).
+MIN_APK_VERSION_CODE = 123
+
 JS_SOURCES = (
     'src/main.js',
     'src/i18n.js',
@@ -399,7 +404,12 @@ def _write_ota_manifest(entry_path: Path, build_id: str) -> dict:
     manifest = {
         'schema': 1,
         'build_id': build_id,
-        'min_apk_version_code': 1,
+        # The page now installs the APK in place (both flavors), and older
+        # builds would show a button that only opened a browser. Bumping the
+        # gate makes 1.2.2 and below keep their own last Web-OTA build instead
+        # of picking up a page whose button misbehaves — the honest trade is
+        # "old page, working" over "new page, broken button".
+        'min_apk_version_code': MIN_APK_VERSION_CODE,
         'entry': {
             'path': entry_path.name,
             'sha256': _file_sha256(entry_path),

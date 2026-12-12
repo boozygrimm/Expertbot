@@ -12839,10 +12839,14 @@ test('annual Advent: an old v2 souvenir rewrite cannot erase an exclusive keepsa
 test('app update notice: banner only when the API reports a newer build, dialog routes per flavor', async () => {
   const release = {
     ok: true, version: '1.2.3', update_available: true,
+    filename: 'raid-1.2.3-direct-release.apk',
     download_url: 'https://github.com/boozygrimm/Expertbot/releases/download/apk-v1.2.3/raid-1.2.3-direct-release.apk',
+    sums_url: 'https://github.com/boozygrimm/Expertbot/releases/download/apk-v1.2.3/SHA256SUMS.txt',
     release_url: 'https://github.com/boozygrimm/Expertbot/releases/tag/apk-v1.2.3',
   };
   const opened = [];
+  const prepared = [];
+  let installs = 0;
   const fetchCalls = [];
   const b = await openMagitech({
     start: false,
@@ -12860,6 +12864,11 @@ test('app update notice: banner only when the API reports a newer build, dialog 
       window.RaidAndroid = {
         getOtaStatusJson: () => JSON.stringify({ versionName: '1.2.0', flavor: 'store', selfUpdate: false }),
         openApkReleasePage: url => opened.push(url),
+        prepareApkUpdate: (version, url, filename, sums) => {
+          prepared.push({ version, url, filename, sums });
+          return true;
+        },
+        installApkUpdate: () => { installs += 1; },
       };
       window.open = url => { opened.push(url); return null; };
     },
@@ -12879,8 +12888,55 @@ test('app update notice: banner only when the API reports a newer build, dialog 
 
     doc.querySelector('#app-update-go').click();
     assert.equal(doc.querySelector('#app-update-modal').hidden, true, 'dialog closes after the action');
-    assert.deepEqual(opened, ['https://github.com/boozygrimm/Expertbot/releases/tag/apk-v1.2.3'],
-      'a store build opens the release page instead of installing');
+    // A store build no longer sends the player to a page: it downloads the APK
+    // and hands it to Android's installer, which asks "Update app?".
+    assert.deepEqual(opened, [], 'no page and no browser is opened');
+    assert.deepEqual(prepared, [{
+      version: '1.2.3',
+      url: 'https://github.com/boozygrimm/Expertbot/releases/download/apk-v1.2.3/raid-1.2.3-direct-release.apk',
+      filename: 'raid-1.2.3-direct-release.apk',
+      sums: 'https://github.com/boozygrimm/Expertbot/releases/download/apk-v1.2.3/SHA256SUMS.txt',
+    }], 'the game hands the exact asset and its checksum to the native side');
+    assert.equal(installs, 1, 'install is started after the target is armed');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('app update notice: a direct build uses the same in-place install path', async () => {
+  const prepared = [];
+  let installs = 0;
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          ok: true, version: '1.2.3', update_available: true,
+          filename: 'raid-1.2.3-direct-release.apk',
+          download_url: 'https://example.test/raid-1.2.3-direct-release.apk',
+          sums_url: 'https://example.test/SHA256SUMS.txt',
+          release_url: 'https://example.test/releases/apk-v1.2.3',
+        }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        getOtaStatusJson: () => JSON.stringify({ versionName: '1.2.0', flavor: 'direct', selfUpdate: true }),
+        prepareApkUpdate: (version, url, filename, sums) => { prepared.push({ version, filename, sums }); return true; },
+        installApkUpdate: () => { installs += 1; },
+      };
+      window.open = () => { throw new Error('a direct build must not open the browser'); };
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    await until(() => !doc.querySelector('#android-ota-banner').hidden, 4000);
+    doc.querySelector('#android-ota-apply-btn').click();
+    doc.querySelector('#app-update-go').click();
+    assert.deepEqual(prepared, [{
+      version: '1.2.3',
+      filename: 'raid-1.2.3-direct-release.apk',
+      sums: 'https://example.test/SHA256SUMS.txt',
+    }], 'direct and store share one prepare/install contract');
+    assert.equal(installs, 1, 'the native installer runs once');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

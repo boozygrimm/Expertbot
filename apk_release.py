@@ -115,6 +115,9 @@ async def _fetch_apk_info_via_redirect(repo: str) -> dict | None:
                 'version': version,
                 'filename': filename,
                 'download_url': download_url,
+                # The workflow always publishes SHA256SUMS.txt beside the APK;
+                # the installer refuses a file it cannot verify.
+                'sums_url': f'https://github.com/{repo}/releases/download/{tag}/SHA256SUMS.txt',
                 'release_url': release_url,
                 'size': size,
             }
