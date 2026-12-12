@@ -826,6 +826,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    139: "<b>The tree is in the archive from 1 February!</b> Combat trails and the Bells melody no longer clutter the Wardrobe once the celebration is over — even if nobody pressed \"Put the tree away\". One trail stays as your keepsake: pick it in the Wardrobe at any time, there is no deadline. In winter the Garage snowfall is now open to everyone, without waiting for the first Advent window, and the winter music leaves with the Advent winter season.",
     138: "<b>Advent has come full circle!</b> From December 2027, the seasons keep turning even offline, with 25 windows and the familiar star challenges. Find missing seasonal items in the rotation; repeats bring a capsule. Each December finale has its own unique yearly badge, and the year you first earned an item appears in the Wardrobe and leaderboards. Catch-up and keepsakes stay as before; the hangar tree event is separate.",
     137: "<b>Summer and autumn are on the Advent map!</b> Six new months from June through November bring a sunny river, a midday wheel, a thunderstorm, amber leaves, misty lanterns and first frost. Each has 25 windows, nine star challenges, stories, arcs and its own frame. Keepsakes are chosen by hand during transition week; in Daily Top you can switch to the board matching the rules you played. The hangar tree event remains separate.",
     136: "<b>Spring is coming to Advent!</b> March brings the Thaw, April the Awakening and May the Bloom: 25 windows each, with new stories, arcs and frames. Every spring and winter month now has nine star challenges; the winter rewards already assigned stay right where they are. On days with different rules, old and updated versions have separate Daily Tops, and battles already started keep their original conditions.",
@@ -2166,6 +2167,15 @@ export const LOCALE_EN = {
     wardrobeIntro: 'Advent rewards are yours forever: wear them in their season, starting in each reward’s month. During transition week, keep one as a year-round keepsake.',
     wardrobeArchived: 'Archived · returns on {month}',
     wardrobeTreeArchiveNote: 'Archive · returns in December 2027',
+    wardrobeTreeSouvenirTitle: 'Tree · event keepsake',
+    wardrobeTreeSouvenirEntryHint: 'The tree went into the archive on 1 February: its trails are view-only in the Wardrobe. Pick one keepsake — it stays with you forever.',
+    wardrobeTreeSouvenirOpen: 'Pick a keepsake',
+    wardrobeTreeSouvenirHint: 'Pick one unlocked trail now, or close this window and come back later. There is no deadline.',
+    wardrobeTreeSouvenirPick: 'Pick: {name}',
+    wardrobeTreeSouvenirDone: 'Picked: {name}. The trail is available in the Wardrobe but is not equipped automatically. The choice is final.',
+    wardrobeTreeSouvenirOther: '{name} · archive, view only',
+    wardrobeTreeSouvenirClose: 'Close',
+    wardrobeSnowWinterHint: 'In winter the Garage snowfall is open to everyone: switch it on and off at any time.',
     wardrobeValentineArchiveNote: 'February archive · view only',
     wardrobeSouvenirTag: 'Keepsake',
     wardrobeSouvenirTitle: 'Season keepsake',

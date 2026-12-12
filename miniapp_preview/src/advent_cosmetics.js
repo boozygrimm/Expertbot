@@ -1,7 +1,7 @@
 import { CLASSES, CLASS_BY_ID, CLASS_HEAD_ART, RAID_REGIONS, classLevelOf, isClassUnlocked, levelUpClass, unlockClass } from './config_data.js';
 import { isEn as isEnglish, langLocale, tData, tx } from './i18n.js';
 import { profileStorage } from './profile_visuals.js';
-import { readTreeRetire, isTreeTrailArchived, treeSouvenirId } from './tree_retire.js';
+import { readTreeRetire, isTreeTrailArchived, treeSouvenirId, TREE_TRAIL_IDS, isTreeEventOver } from './tree_retire.js';
 import { S, el, syncClassAchievements } from './state_storage.js';
 import { runScore } from './board_combat.js';
 import { queueCapsuleReveal, setStoryEvent, maybeShowCapsuleReveal } from './story_lore.js';
@@ -472,6 +472,15 @@ export const ADVENT_RU = Object.freeze({
   wardrobeArchived: 'Архив · вернётся с {month}',
   wardrobeTreeArchiveNote: 'Архив · вернётся с декабря 2027',
   wardrobeSouvenirTag: 'Сувенир',
+  wardrobeTreeSouvenirTitle: 'Ёлка · сувенир события',
+  wardrobeTreeSouvenirEntryHint: 'Ёлка ушла в архив 1 февраля: её следы в «Облике» теперь только для просмотра. Выбери один сувенир — он останется навсегда.',
+  wardrobeTreeSouvenirOpen: 'Выбрать сувенир',
+  wardrobeTreeSouvenirHint: 'Выбери один открытый след сейчас или закрой окно и вернись к выбору позже. Выбор не имеет срока.',
+  wardrobeTreeSouvenirPick: 'Выбрать: {name}',
+  wardrobeTreeSouvenirDone: 'Выбрано: {name}. След доступен в «Облике», но не надет автоматически. Выбор окончательный.',
+  wardrobeTreeSouvenirOther: '{name} · архив, только просмотр',
+  wardrobeTreeSouvenirClose: 'Закрыть',
+  wardrobeSnowWinterHint: 'Зимой снегопад в Гараже открыт всем: включай и выключай в любой момент.',
   wardrobeSouvenirTitle: 'Сувенир сезона',
   wardrobeSouvenirOff: 'В переходную неделю можно выбрать одну заработанную вещь уходящего сезона — она останется доступной всегда.',
   wardrobeSouvenirPrompt: 'До {date} включительно (UTC) выбери одну вещь уходящего сезона. Выбор окончательный; остальные вещи вернутся в свой месяц.',
@@ -865,6 +874,7 @@ const HOOKS = {
   isTreeReward: null,
   isValentineReward: null,
   isValentineTrailArchived: null,
+  chooseTreeSouvenir: null,
 };
 
 export function registerAdventHooks(hooks) {
@@ -1290,7 +1300,9 @@ export function sanitizeCosmeticsState(raw) {
     badge: typeof eq.badge === 'string' && seen.has(eq.badge) && isCosmeticBadge(eq.badge) ? eq.badge : '',
     title: typeof eq.title === 'string' && seen.has(eq.title) && COSMETIC_TITLES.includes(eq.title) ? eq.title : '',
     trail: typeof eq.trail === 'string' && seen.has(eq.trail) && COSMETIC_TRAILS[eq.trail] ? eq.trail : '',
-    snow: Boolean(eq.snow && seen.has('snow_garage')),
+    // Снег зимой открыт всем, поэтому храним сам выбор: показывать его или
+    // нет, решает getActiveCosmeticsState по сезону и владению.
+    snow: Boolean(eq.snow),
   };
   const souvenirs = sanitizeAdventSouvenirs(src.souvenirs, unlocked);
   const stamps = sanitizeAdventStamps(src.stamps, unlocked);
@@ -1410,6 +1422,20 @@ function cloneCosmeticsState(src) {
   };
 }
 
+// Снегопад в Гараже: с 2026-12-11 владелец решил, что зимой он открыт всем,
+// а не только тем, кто успел открыть первое окошко Адвента. Вне зимы работает
+// прежнее правило — снег остаётся лишь сувениром сезона.
+function isWinterMonth(now = raidNow()) {
+  const month = now.getUTCMonth() + 1;
+  return month === 12 || month === 1 || month === 2;
+}
+
+function snowAllowed(cos, now = raidNow()) {
+  const at = now instanceof Date ? now : new Date(Number(now) || raidNowMs());
+  if (!isAdventCosmeticAvailable('snow_garage', cos?.souvenirs || {}, at)) return false;
+  return isWinterMonth(at) || Boolean((cos?.unlocked || []).includes('snow_garage'));
+}
+
 // Store the pilot's last picks unchanged. This view hides archived equipment
 // from the game while letting it come back automatically in its own month.
 export function getActiveCosmeticsState(state = readCosmeticsState(), now = raidNow()) {
@@ -1426,7 +1452,7 @@ export function getActiveCosmeticsState(state = readCosmeticsState(), now = raid
     if (!available(rec.id)) rec.id = '';
   }
   active.equipped.frame = FRAME_SURFACES.map(s => active.equipped.frames[s.id].id).find(Boolean) || '';
-  if (!available('snow_garage')) active.equipped.snow = false;
+  if (!snowAllowed(active, now)) active.equipped.snow = false;
   return active;
 }
 
@@ -1447,8 +1473,7 @@ function readCachedCosmeticsState() {
     const state = COSMETICS_CACHE.state;
     // Reading one equipped slot must not season-check and clone every other
     // slot twice on every tile of a long battle chain.
-    SNOW.enabled = Boolean(state.equipped.snow && state.unlocked.includes('snow_garage')
-      && isAdventCosmeticAvailable('snow_garage', state.souvenirs));
+    SNOW.enabled = Boolean(state.equipped.snow && snowAllowed(state));
     return state;
   } catch (e) {
     COSMETICS_CACHE = { raw: null, state: null };
@@ -1516,7 +1541,7 @@ export function writeCosmeticsState(state, { sync = true } = {}) {
   saveStampBackup(clean.stamps);
   COSMETICS_CACHE = { raw, state: clean };
   const active = getActiveCosmeticsState(clean);
-  SNOW.enabled = Boolean(active.equipped.snow && active.unlocked.includes('snow_garage'));
+  SNOW.enabled = Boolean(active.equipped.snow && snowAllowed(active));
   applyCosmeticsToDom(clean);
   if (sync) HOOKS.syncCloud?.();
   return clean;
@@ -1847,14 +1872,14 @@ export function getEquippedTitleLabel() {
 
 export function isGarageSnowEnabled() {
   const cos = getActiveCosmeticsState();
-  return Boolean(cos.equipped.snow && cos.unlocked.includes('snow_garage'));
+  return Boolean(cos.equipped.snow && snowAllowed(cos));
 }
 
 export function applyCosmeticsToDom(state = readCosmeticsState()) {
   state = getActiveCosmeticsState(state);
   const root = document.documentElement;
   if (!root) return;
-  SNOW.enabled = Boolean(state.equipped?.snow && Array.isArray(state.unlocked) && state.unlocked.includes('snow_garage'));
+  SNOW.enabled = Boolean(state.equipped?.snow && snowAllowed(state));
   // One data attribute per surface, so the arena, the Garage roster and the
   // battle HUD can each wear a different frame — or none at all.
   for (const surface of FRAME_SURFACES) {
@@ -1905,8 +1930,7 @@ export function readSurfaceFrames() {
 export function equipCosmetic(slot, id) {
   const cos = readCosmeticsState();
   if (slot === 'snow') {
-    if (!cos.unlocked.includes('snow_garage')
-        || (id && !isAdventCosmeticAvailable('snow_garage', cos.souvenirs))) return false;
+    if (id && !snowAllowed(cos)) return false;
     cos.equipped.snow = Boolean(id);
     writeCosmeticsState(cos);
     return true;
@@ -2768,6 +2792,8 @@ function wardrobeAdventSources() {
 
 // --- Wardrobe: three compact tabs, no long scroll ---------------------------
 let WARDROBE_TAB = 'frames'; // frames | style | profile
+// «Облик» открывает окно выбора сувенира ёлки поверх вкладок: main | tree_souvenir
+let WARDROBE_VIEW = 'main';
 const WARDROBE_TAB_DEFS = [
   { id: 'frames', icon: '🖼️', key: 'wardrobeTabFrames', fallback: 'Рамки' },
   { id: 'style', icon: '✨', key: 'wardrobeTabStyle', fallback: 'Дуга и след' },
@@ -3124,9 +3150,12 @@ function renderProfileTab(body, ctx) {
 // setting, not a cosmetic, and it must not cost its own panel navigation.
 function renderAtmosphereSection(body, ctx) {
   const { dict, cos, unlockedSet } = ctx;
+  const now = raidNow();
   const snowOwned = unlockedSet.has('snow_garage');
-  const snowArchived = snowOwned && !isAdventCosmeticAvailable('snow_garage', cos.souvenirs);
-  const snowUnlocked = snowOwned && !snowArchived;
+  const snowArchived = snowOwned && !isAdventCosmeticAvailable('snow_garage', cos.souvenirs, now);
+  const winterNow = isWinterMonth(now);
+  // Зимой снег доступен всем, поэтому строка открыта и без адвент-подарка.
+  const snowUnlocked = snowAllowed(cos, now);
   const wrap = document.createElement('div');
   wrap.className = 'wardrobe-atmosphere';
   wrap.innerHTML = `<h4 class="wardrobe-atmosphere-title">${escapeHtml(dict.wardrobeAtmosphere || ADVENT_RU.wardrobeAtmosphere)}</h4>`;
@@ -3135,13 +3164,16 @@ function renderAtmosphereSection(body, ctx) {
   snowRow.className = 'wardrobe-toggle-row wardrobe-toggle-compact' + (snowUnlocked ? '' : ' is-locked');
   snowRow.innerHTML = `
     <input type="checkbox" role="switch" id="wardrobe-snow-toggle" ${cos.equipped.snow ? 'checked' : ''} ${snowUnlocked ? '' : 'disabled'}>
-    <div><strong>❄️ ${escapeHtml(dict.wardrobeSnowLabel)}${isSouvenir('snow_garage', cos) ? ` · ${escapeHtml(dict.wardrobeSouvenirTag)}` : ''}</strong><small>${escapeHtml(snowArchived ? archivedLabel('snow_garage', dict) : snowUnlocked ? dict.wardrobeSnowHint : dict.wardrobeSnowLocked)}</small></div>`;
+    <div><strong>❄️ ${escapeHtml(dict.wardrobeSnowLabel)}${isSouvenir('snow_garage', cos) ? ` · ${escapeHtml(dict.wardrobeSouvenirTag)}` : ''}</strong><small>${escapeHtml(snowArchived ? archivedLabel('snow_garage', dict) : !snowUnlocked ? dict.wardrobeSnowLocked : snowOwned ? dict.wardrobeSnowHint : dict.wardrobeSnowWinterHint)}</small></div>`;
   snowRow.querySelector('#wardrobe-snow-toggle')?.addEventListener('change', e => {
     equipCosmetic('snow', Boolean(e.target.checked));
   });
   wrap.appendChild(snowRow);
 
-  const hasWinterTrack = typeof HOOKS.hasWinterMusicTrack === 'function' ? HOOKS.hasWinterMusicTrack() : true;
+  // «Зимняя музыка» — общая зимняя тема: её тумблер живёт, пока Адвент в зимнем
+  // сезоне (декабрь–февраль), и уходит с переходом на весенний (с 1 марта).
+  const hasWinterTrack = winterNow
+    && (typeof HOOKS.hasWinterMusicTrack === 'function' ? HOOKS.hasWinterMusicTrack() : true);
   if (hasWinterTrack) {
     const winterActive = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'winter';
     const row = document.createElement('label');
@@ -3155,7 +3187,9 @@ function renderAtmosphereSection(body, ctx) {
     wrap.appendChild(row);
   }
 
-  const hasNewYearTrack = typeof HOOKS.hasNewYearMusicTrack === 'function' ? HOOKS.hasNewYearMusicTrack() : false;
+  // «Колокольчики» — тема ивента «Ёлка»: с 1 февраля тумблера больше нет.
+  const hasNewYearTrack = !isTreeEventOver(now.getTime())
+    && (typeof HOOKS.hasNewYearMusicTrack === 'function' ? HOOKS.hasNewYearMusicTrack() : false);
   if (hasNewYearTrack) {
     const newYearActive = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'newyear';
     const row = document.createElement('label');
@@ -3232,6 +3266,84 @@ function renderSouvenirPanel(body, cos, dict) {
   body.appendChild(panel);
 }
 
+// --- Ёлка после ивента: следы в архиве, сувенир выбирается без срока --------
+// Добровольная «Убрать ёлочку» писала сувенир сразу; авто-архив с 1 февраля
+// сувенир не назначает, поэтому выбор живёт отдельным окном в «Облике».
+function treeSouvenirPickable(cos) {
+  const retire = treeRetireRecord();
+  if (!retire || retire.souvenirKind) return null;
+  const owned = TREE_TRAIL_IDS.filter(id => cos.unlocked.includes(id));
+  return owned.length ? { retire, owned } : null;
+}
+
+function treeSouvenirName(id, dict) {
+  return dict.trails?.[id] || ADVENT_RU.trails?.[id] || id;
+}
+
+function renderTreeSouvenirEntry(body, cos, dict) {
+  if (!treeSouvenirPickable(cos)) return;
+  const panel = document.createElement('section');
+  panel.className = 'wardrobe-souvenir';
+  const heading = document.createElement('h4');
+  heading.textContent = `🎄 ${dict.wardrobeTreeSouvenirTitle}`;
+  const text = document.createElement('p');
+  text.textContent = dict.wardrobeTreeSouvenirEntryHint;
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'btn';
+  open.id = 'wardrobe-tree-souvenir-open';
+  open.textContent = dict.wardrobeTreeSouvenirOpen;
+  open.addEventListener('click', () => { WARDROBE_VIEW = 'tree_souvenir'; renderAdventModal(); });
+  panel.append(heading, text, open);
+  body.appendChild(panel);
+}
+
+function renderTreeSouvenirView(body, dict) {
+  const cos = readCosmeticsState();
+  const retire = treeRetireRecord();
+  const picked = retire?.souvenirKind === 'trail' ? retire.souvenirId : '';
+  const panel = document.createElement('section');
+  panel.className = 'wardrobe-souvenir';
+  // Заголовок окна уже называет сувенир события — внутри он не повторяется.
+  const text = document.createElement('p');
+  text.textContent = picked
+    ? fmt(dict.wardrobeTreeSouvenirDone, { name: treeSouvenirName(picked, dict) })
+    : dict.wardrobeTreeSouvenirHint;
+  panel.appendChild(text);
+  const owned = TREE_TRAIL_IDS.filter(id => cos.unlocked.includes(id));
+  const options = document.createElement('div');
+  options.className = 'wardrobe-tree-souvenir-options';
+  for (const id of owned) {
+    const name = treeSouvenirName(id, dict);
+    if (picked || !HOOKS.chooseTreeSouvenir) {
+      if (id === picked) continue;
+      const row = document.createElement('span');
+      row.className = 'wardrobe-tree-souvenir-archived';
+      row.textContent = fmt(dict.wardrobeTreeSouvenirOther, { name });
+      options.appendChild(row);
+      continue;
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn';
+    btn.dataset.treeSouvenirId = id;
+    btn.textContent = fmt(dict.wardrobeTreeSouvenirPick, { name });
+    btn.addEventListener('click', () => {
+      if (HOOKS.chooseTreeSouvenir('trail', id)) renderAdventModal();
+    });
+    options.appendChild(btn);
+  }
+  panel.appendChild(options);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'btn secondary';
+  close.id = 'wardrobe-tree-souvenir-close';
+  close.textContent = dict.wardrobeTreeSouvenirClose;
+  close.addEventListener('click', () => { WARDROBE_VIEW = 'main'; renderAdventModal(); });
+  panel.appendChild(close);
+  body.appendChild(panel);
+}
+
 function renderWardrobeTab(body) {
   const dict = adventDict();
   const cos = getActiveCosmeticsState();
@@ -3242,6 +3354,7 @@ function renderWardrobeTab(body) {
   intro.textContent = dict.wardrobeIntro;
   body.appendChild(intro);
   renderSouvenirPanel(body, cos, dict);
+  renderTreeSouvenirEntry(body, cos, dict);
   body.appendChild(wardrobeTabsBar(dict));
   if (WARDROBE_TAB === 'style') renderStyleTab(body, ctx);
   else if (WARDROBE_TAB === 'profile') renderProfileTab(body, ctx);
@@ -3283,10 +3396,23 @@ function refreshAfterMonthPack() {
   else renderAdventModal();
 }
 
+// Музыка сезона не должна играть, когда её тумблер уже убран: «Колокольчики»
+// живут до 1 февраля, «Зимняя музыка» — до перехода Адвента на весну.
+export function enforceSeasonalMusicWindow(now = raidNow()) {
+  const theme = typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default';
+  if (theme === 'default') return false;
+  const expired = theme === 'winter' ? !isWinterMonth(now)
+    : theme === 'newyear' ? isTreeEventOver(now.getTime()) : false;
+  if (!expired) return false;
+  HOOKS.setMusicTheme?.('default', { autoplay: false, enableIfMuted: false });
+  return true;
+}
+
 export function syncAdventWinterMusicButton() {
   const btn = el('advent-winter-music-btn');
   if (!btn) return;
-  const hasTrack = typeof HOOKS.hasWinterMusicTrack === 'function' ? HOOKS.hasWinterMusicTrack() : true;
+  const hasTrack = isWinterMonth()
+    && (typeof HOOKS.hasWinterMusicTrack === 'function' ? HOOKS.hasWinterMusicTrack() : true);
   btn.hidden = !hasTrack || ADVENT_TAB === 'wardrobe';
   if (!hasTrack) return;
   const active = (typeof HOOKS.getMusicTheme === 'function' ? HOOKS.getMusicTheme() : 'default') === 'winter';
@@ -3336,12 +3462,14 @@ export function renderAdventModal() {
   if (!modal || !body) return;
   const dict = getAdventMonthStrings();
   const wardrobeOnly = ADVENT_TAB === 'wardrobe';
+  const souvenirView = wardrobeOnly && WARDROBE_VIEW === 'tree_souvenir';
   modal.classList.toggle('wardrobe-mode', wardrobeOnly);
   const kicker = el('advent-modal-kicker');
   const titleEl = el('advent-modal-title');
   const closeBtn = el('advent-close');
   if (kicker) kicker.textContent = wardrobeOnly ? dict.wardrobeKicker : dict.adventKicker;
-  if (titleEl) titleEl.textContent = wardrobeOnly ? dict.tabWardrobe : dict.modalTitle;
+  if (titleEl) titleEl.textContent = souvenirView ? dict.wardrobeTreeSouvenirTitle
+    : wardrobeOnly ? dict.tabWardrobe : dict.modalTitle;
   if (closeBtn) closeBtn.setAttribute('aria-label', wardrobeOnly ? dict.closeWardrobe : dict.closeAdvent);
   const tabsEl = modal.querySelector('.advent-tabs');
   const musicBar = el('advent-winter-music-btn');
@@ -3364,7 +3492,8 @@ export function renderAdventModal() {
   });
 
   body.innerHTML = '';
-  if (ADVENT_TAB === 'daily_top') renderDailyTopTab(body);
+  if (souvenirView) renderTreeSouvenirView(body, dict);
+  else if (ADVENT_TAB === 'daily_top') renderDailyTopTab(body);
   else if (ADVENT_TAB === 'wardrobe') renderWardrobeTab(body);
   else renderContractTab(body);
 }
@@ -3377,6 +3506,7 @@ export function openAdventModal(tab = 'contract', dayNum = undefined, monthId = 
   const requested = monthId && getAdventMonthById(monthId);
   setAdventActiveMonth(requested && requested.from <= getTodayUtcDateStr() ? requested.id : '');
   ADVENT_TAB = ['contract', 'daily_top', 'wardrobe'].includes(tab) ? tab : 'contract';
+  WARDROBE_VIEW = 'main';
   // The calendar needs the current month; the wardrobe needs the schedules of
   // all displayed cosmetics and requests those separately after its first paint.
   const monthNow = getAdventMonth();
@@ -3420,6 +3550,7 @@ export function closeAdventModal() {
   const modal = el('advent-modal');
   if (!ADVENT_OPEN && !modal?.classList.contains('show')) return false;
   ADVENT_OPEN = false;
+  WARDROBE_VIEW = 'main';
   modal?.classList.remove('show');
   updateAdventGarageBadge();
   syncGarageSnow();

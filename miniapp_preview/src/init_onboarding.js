@@ -12,9 +12,9 @@ import { TELEGRAM_APP, TELEGRAM_EXIT, activeDrag, applySpecialAbilities, cancelN
 import { SUPPORTED_LANGS, getLang, initI18n, localizedUpdateHtml, setLanguage, tData, tx } from './i18n.js';
 import { getStoryStateSnapshot, initStoryLore, openStoryIntro, openStoryJournal, refreshStoryUiForLanguage, renderGarageComms, scheduleStoryIntro, showCapsuleReveal, suppressAutoStoryIntro } from './story_lore.js';
 import { applyCachedAdventPacks, ensureAdventMonth, ensureAdventWardrobePacks, loadAdventMonth } from './advent_packs.js';
-import { COSMETIC_TRAILS, applyCosmeticsToDom, claimAdventDay, chooseAdventSouvenir, closeAdventModal, equipCosmetic, getActiveCosmeticsState, getAdventDayAccess, getAdventDayConfig, getAdventDays, getAdventMonth, getAdventMonthFor, getAdventMonthState, getAdventMonths, getAdventStarInfo, getDailyContract, getEquippedRibbonPalette, getEquippedTrailConfig, initAdventCosmetics, isAdventStarDay, openAdventModal, readAdventState, readCosmeticsState, readSurfaceFrames, refreshAdventUiForLanguage, registerAdventHooks, setAdventActiveMonth, setSurfaceFrame, syncAdventWinterMusicButton, mergeCloudCosmeticsAndAdvent, syncGarageSnow, unlockCosmeticId, updateAdventGarageBadge } from './advent_cosmetics.js';
+import { COSMETIC_TRAILS, applyCosmeticsToDom, claimAdventDay, chooseAdventSouvenir, closeAdventModal, enforceSeasonalMusicWindow, equipCosmetic, getActiveCosmeticsState, getAdventDayAccess, getAdventDayConfig, getAdventDays, getAdventMonth, getAdventMonthFor, getAdventMonthState, getAdventMonths, getAdventStarInfo, getDailyContract, getEquippedRibbonPalette, getEquippedTrailConfig, initAdventCosmetics, isAdventStarDay, openAdventModal, readAdventState, readCosmeticsState, readSurfaceFrames, refreshAdventUiForLanguage, registerAdventHooks, setAdventActiveMonth, setSurfaceFrame, syncAdventWinterMusicButton, mergeCloudCosmeticsAndAdvent, syncGarageSnow, unlockCosmeticId, updateAdventGarageBadge } from './advent_cosmetics.js';
 import { getAdventTransition, isAdventCosmeticAvailable } from './advent_seasons.js';
-import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_MILESTONES, TREE_ORNAMENTS, applyFestiveGearToDom, areFortunesAvailable, claimSeasonalDayQuest, claimTreeMilestone, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getFestiveGearQuote, getGarlandZoneStatus, getMissingFestiveGear, getUnlockedSeasonalClassIds, hasMechCardGarland, hasPilotSantaHat, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, rollSeasonalBoardOrnamentDrop, setKeepTreeInGarage, setShowFestiveGear, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
+import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_MILESTONES, TREE_ORNAMENTS, applyFestiveGearToDom, areFortunesAvailable, claimSeasonalDayQuest, claimTreeMilestone, chooseTreeSouvenir, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getFestiveGearQuote, getGarlandZoneStatus, getMissingFestiveGear, getUnlockedSeasonalClassIds, hasMechCardGarland, hasPilotSantaHat, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, rollSeasonalBoardOrnamentDrop, setKeepTreeInGarage, setShowFestiveGear, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
 import { initDevTools } from './dev_tools.js';
 import { VALENTINE_TRAIL_REWARDS, isValentineTrailArchived, initValentineEvent, registerValentineHooks, isValentineEventWindow, rollValentineBoardDrop, collectValentineBoardLoot, completeValentineVoluntarily, refreshValentineUi, valentineTrailSouvenirArchive } from './valentine_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
@@ -1038,6 +1038,7 @@ export function init() {
       || TREE_MILESTONES.some(milestone => milestone.trail === id),
     isValentineReward: id => VALENTINE_TRAIL_REWARDS.some(reward => reward.id === id),
     isValentineTrailArchived,
+    chooseTreeSouvenir: (kind, id) => chooseTreeSouvenir(kind, id),
   });
   // Monthly packs: cached months go in before the first paint, then the pack
   // fetch is fire-and-forget so a slow GitHub Pages never delays the frame.
@@ -1053,6 +1054,8 @@ export function init() {
     onMusicThemeChanged: () => syncAdventWinterMusicButton(),
   });
   initSeasonalEvent();
+  // Ивент кончился — «Колокольчики» и зимняя тема не остаются включёнными.
+  enforceSeasonalMusicWindow();
   registerValentineHooks({
     onProgressChanged: scheduleCloudProfileSync,
     onCalendarChanged: () => { if (Array.isArray(S?.board) && S.board.some(cell => cell?.valentineLoot)) renderBoard(); },

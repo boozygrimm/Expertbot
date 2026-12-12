@@ -4,7 +4,7 @@ import { profileStorage } from './profile_visuals.js';
 import { isEn } from './i18n.js';
 import { el } from './state_storage.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId, writeCosmeticsState } from './advent_cosmetics.js';
-import { TREE_TRAIL_IDS, TREE_TOP_BADGE_ID, sanitizeTreeRetire, mergeTreeRetireRecords, isTreeRetired, isTreeRetireOpen } from './tree_retire.js';
+import { TREE_TRAIL_IDS, TREE_TOP_BADGE_ID, TREE_EVENT_END_AT, sanitizeTreeRetire, mergeTreeRetireRecords, isTreeRetired, isTreeRetireOpen, isTreeEventOver } from './tree_retire.js';
 import { CLASSES, CLASS_BY_ID, isClassUnlocked, pilotArtPath, pilotArtSlug } from './config_data.js';
 import { raidNowMs } from './dev_clock.js';
 
@@ -15,7 +15,7 @@ export const ACTIVE_SEASON_ID = '2026_new_year';
 // но тост «зажглась гирлянда» больше не показывается. Конец привязан к id сезона:
 // незнакомый (будущий) сезон тостов не лишается.
 export const SEASON_CELEBRATION_END_AT = Object.freeze({
-  '2026_new_year': Date.UTC(2027, 1, 1), // 2027-02-01T00:00:00Z
+  '2026_new_year': TREE_EVENT_END_AT, // 2027-02-01T00:00:00Z
 });
 export const SEASON_STAGE_ORDER = { none: 0, artifact_found: 1, surprise_pending: 2, active: 3 };
 
@@ -1777,7 +1777,9 @@ export function renderSeasonalGarageBanner() {
   const cookieTag = (fortunesOpen && (st.fortunes.unopened || 0) > 0)
     ? ` · ${fmt(dict.bannerCookieHint, { n: st.fortunes.unopened })}`
     : '';
-  const hasNyMusic = typeof _hooks.hasNewYearMusicTrack === 'function' ? _hooks.hasNewYearMusicTrack() : false;
+  // Колокольчики — тема ивента: с 1 февраля кнопки музыки в баннере нет.
+  const hasNyMusic = !isTreeEventOver()
+    && (typeof _hooks.hasNewYearMusicTrack === 'function' ? _hooks.hasNewYearMusicTrack() : false);
   const nyMusicOn = (typeof _hooks.getMusicTheme === 'function' ? _hooks.getMusicTheme() : 'default') === 'newyear';
   const musicBtnHtml = hasNyMusic
     ? `<button type="button" class="gsb-music-btn${nyMusicOn ? ' is-active' : ''}" id="gsb-newyear-music-btn" aria-pressed="${nyMusicOn ? 'true' : 'false'}" aria-label="${esc(dict.newYearMusicBannerAria)}" title="${esc(dict.newYearMusicLabel)}">${esc(nyMusicOn ? dict.newYearMusicBannerOn : dict.newYearMusicBannerOff)}</button>`
@@ -1919,6 +1921,53 @@ export function openSeasonalSurpriseModal() {
 // Игрок выбирает один сувенир: след пальца из заработанных ёлкой либо значок
 // Топа «🎄 Ель». Остальные (owned) ёлочные следы уходят в архив и закрываются
 // в гардеробе до 2027-12-01. Печеньки судьбы не трогаем.
+// Авто-архив ивента «Ёлка» с 1 февраля 2027 (решение владельца 2026-12-11):
+// если игрок так и не нажал «Убрать ёлочку», следы всё равно уходят в архив,
+// как только празднование кончилось. Сувенир при этом не назначается — его
+// выбирают в «Облике» без срока, так что выбора никто не лишает.
+export function maybeAutoRetireTree(nowMs = raidNowMs()) {
+  if (!isTreeEventOver(nowMs)) return false;
+  const st = readSeasonalState();
+  if (isTreeRetired(st)) return false;
+  const ev = getActiveTreeEvent(st);
+  const cos = readCosmeticsState();
+  const owned = new Set(cos.unlocked || []);
+  const ownedTrails = TREE_TRAIL_IDS.filter(id => owned.has(id));
+  // Игрок без ёлки ничего не архивирует: у него и так пусто.
+  if (ev.stage !== 'active' && !ownedTrails.length) return false;
+  st.treeRetire = sanitizeTreeRetire({
+    retiredAt: nowMs,
+    souvenirKind: '',
+    souvenirId: '',
+    archivedTrails: ownedTrails,
+  });
+  // Надетый ёлочный след снимаем: архивный след не носится, а сувенир ещё не выбран.
+  if (cos.equipped?.trail && ownedTrails.includes(cos.equipped.trail)) {
+    cos.equipped.trail = '';
+    writeCosmeticsState(cos, { sync: true });
+  }
+  writeSeasonalState(st);
+  return true;
+}
+
+// Одноразовый выбор сувенира ёлки после архива: пишем в ту же запись
+// `treeRetire`, что и ручная уборка. Выбор окончательный, срока нет.
+export function chooseTreeSouvenir(kind, id) {
+  const st = readSeasonalState();
+  const rec = sanitizeTreeRetire(st.treeRetire);
+  if (!rec || rec.souvenirKind) return false;
+  const cos = readCosmeticsState();
+  const owned = new Set(cos.unlocked || []);
+  let souvenirKind = '';
+  let souvenirId = '';
+  if (kind === 'trail' && TREE_TRAIL_IDS.includes(id) && owned.has(id)) { souvenirKind = 'trail'; souvenirId = id; }
+  else if (kind === 'badge' && id === TREE_TOP_BADGE_ID && owned.has(id)) { souvenirKind = 'badge'; souvenirId = id; }
+  else return false;
+  st.treeRetire = sanitizeTreeRetire({ ...rec, souvenirKind, souvenirId });
+  writeSeasonalState(st);
+  return true;
+}
+
 export function openTreeRetireConfirm() {
   const dict = sDict();
   const st = readSeasonalState();
@@ -2078,7 +2127,9 @@ function renderTreeViewerTab(body, st, ev, dict) {
     return `<div class="tree-reg-row"><span>${esc(dict.regionNames[reg])} <b>${have}/5</b></span><div class="tree-reg-dots">${pills}</div></div>`;
   }).join('');
 
-  const hasNyMusic = typeof _hooks.hasNewYearMusicTrack === 'function' ? _hooks.hasNewYearMusicTrack() : false;
+  // Колокольчики — тема ивента: с 1 февраля тумблера музыки в окне нет.
+  const hasNyMusic = !isTreeEventOver()
+    && (typeof _hooks.hasNewYearMusicTrack === 'function' ? _hooks.hasNewYearMusicTrack() : false);
   const nyMusicOn = (typeof _hooks.getMusicTheme === 'function' ? _hooks.getMusicTheme() : 'default') === 'newyear';
   const nyMusicToggleHtml = hasNyMusic
     ? `<label class="settings-row tree-switch-row">
@@ -2429,6 +2480,8 @@ export function initSeasonalEvent() {
       });
     });
   }
+  // Празднование кончилось — ёлка уходит в архив сама, до первой отрисовки.
+  maybeAutoRetireTree();
   applySeasonalTreeToDom();
   applyFestiveGearToDom();
   renderSeasonalGarageBanner();
