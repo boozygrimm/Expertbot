@@ -17,11 +17,12 @@
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { SMOKE_PATTERN } from './smoke_tests.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 
 function parseArgs(argv) {
-  const opts = { jobs: 0, shards: 6, unit: true, integration: true, filter: '' };
+  const opts = { jobs: 0, shards: 6, unit: true, integration: true, filter: '', smoke: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--jobs') opts.jobs = Number(argv[++i]) || 0;
@@ -29,12 +30,16 @@ function parseArgs(argv) {
     else if (arg === '--unit-only') opts.integration = false;
     else if (arg === '--integration-only') opts.unit = false;
     else if (arg === '--filter') opts.filter = String(argv[++i] || '');
+    else if (arg === '--smoke') opts.smoke = true;
     else if (arg === '--help' || arg === '-h') opts.help = true;
     else throw new Error(`Неизвестный аргумент: ${arg}`);
   }
   // Процессы шардов почти не заняты CPU: тесты ждут таймеры, кадры и промисы.
   // Поэтому на двух ядрах три шарда идут быстрее двух, но за памятью следим.
   opts.jobs = Math.max(1, opts.jobs || Math.min(4, Math.max(2, availableParallelism())));
+  // Smoke — это конкретный список тестов; он и есть фильтр, но не мешает
+  // дополнительно сузить прогон через --filter.
+  if (opts.smoke) opts.filter = opts.filter ? `(?=.*${SMOKE_PATTERN})(?=.*${opts.filter})` : SMOKE_PATTERN;
   return opts;
 }
 
@@ -84,21 +89,24 @@ function failuresOf(result) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
-    process.stdout.write('node miniapp_preview/run_checks.mjs [--jobs N] [--shards N] [--unit-only|--integration-only] [--filter PATTERN]\n');
+    process.stdout.write('node miniapp_preview/run_checks.mjs [--jobs N] [--shards N] [--smoke] [--unit-only|--integration-only] [--filter PATTERN]\n');
     return 0;
   }
   const started = Date.now();
   const tasks = [];
   if (opts.unit) {
     // Unit-набор тоже шардируется: четыре процесса вместо одного.
-    for (let i = 1; i <= 4; i += 1) tasks.push({ name: `unit ${i}/4`, file: 'test.mjs', shard: `${i}/4`, filter: opts.filter });
+    // Unit-набор целиком: он дешёвый и именно там живут правила, которые
+    // ломаются от правок в косметике, ивентах и датах. В smoke он не сужается.
+    for (let i = 1; i <= 4; i += 1) tasks.push({ name: `unit ${i}/4`, file: 'test.mjs', shard: `${i}/4`, filter: opts.smoke ? '' : opts.filter });
   }
   if (opts.integration) {
     for (let i = 1; i <= opts.shards; i += 1) {
       tasks.push({ name: `integration ${i}/${opts.shards}`, file: 'integration.test.cjs', shard: `${i}/${opts.shards}`, filter: opts.filter });
     }
   }
-  process.stdout.write(`Прогон: ${tasks.length} шардов, ${opts.jobs} параллельно${opts.filter ? `, фильтр «${opts.filter}»` : ''}\n`);
+  const label = opts.smoke ? 'smoke' : opts.filter ? `фильтр «${opts.filter}»` : 'полный';
+  process.stdout.write(`Прогон: ${label}, ${tasks.length} шардов, ${opts.jobs} параллельно\n`);
   const results = await runPool(tasks, opts.jobs);
   const failed = results.filter(r => r.code !== 0);
   const seconds = Math.round((Date.now() - started) / 1000);
