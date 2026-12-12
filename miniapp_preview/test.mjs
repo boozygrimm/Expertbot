@@ -7671,6 +7671,63 @@ test('valentine dialog body starts with the stage, never with a second event tit
     'stage headings are block-level, so two of them can never glue into one line');
 });
 
+test('February dialog mirrors the ёлка shell: tabs, region grid, letter list', () => {
+  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  for (const tab of ['showcase', 'gifts', 'letters']) {
+    assert.match(html, new RegExp(`data-valentine-tab="${tab}"`), `the ${tab} tab exists in the dialog shell`);
+  }
+  assert.match(html, /class="valentine-tabs"[^>]*role="tablist"/, 'tabs sit under the dialog header');
+
+  const catalog = JSON.parse(readFileSync(new URL('./content/holidays/valentine/v1/catalog.json', import.meta.url), 'utf8'));
+  const allGifts = catalog.regions.flatMap(region => region.gifts.map(gift => gift.id));
+  // The music box is always the first collected find.
+  const withBox = count => ['val_water_shell_box',
+    ...allGifts.filter(id => id !== 'val_water_shell_box').slice(0, count - 1)];
+  const bodyOf = h => h.elements.get('garage-valentine-banner');
+
+  // Showcase: a scene window, a counter and progress bars — never "Ещё N" buttons.
+  let h = valentineGarageHarness({ saved: valentineBucket({ stage: 'active', collected: ['val_water_shell_box'] }) });
+  h.api.setValentineDialogTab('showcase');
+  h.api.refreshValentineUi();
+  let nodes = walkValentineNodes(bodyOf(h));
+  assert.ok(nodes.some(node => node.className === 'valentine-viewer'), 'the showcase opens with the scene window');
+  const firstStage = nodes.find(node => node.className === 'valentine-viewer')?.children?.[0];
+  assert.equal(firstStage?.className, 'vs-stage', 'the scene keeps the mockup stage');
+  assert.match(nodes.find(node => node.className === 'valentine-count')?.textContent || '', /1\/20/);
+  assert.equal(nodes.filter(node => node.tagName === 'progress').length, 3, 'every trail reward row carries a bar');
+  assert.ok(!nodes.some(node => /Ещё \d/.test(String(node.textContent))), 'reward rows do not print "Ещё N"');
+  assert.ok(nodes.some(node => node.className === 'valentine-truck-quote'), 'the truck stage keeps its quote');
+
+  // Gifts: 4 regions × 5 shelf slots with N/5 counters and an inspect card.
+  h = valentineGarageHarness({ saved: valentineBucket({ stage: 'active', collected: withBox(7) }) });
+  h.api.setValentineDialogTab('gifts');
+  nodes = walkValentineNodes(bodyOf(h));
+  const regions = nodes.filter(node => node.className === 'valentine-region');
+  assert.equal(regions.length, catalog.regions.length, 'one row per gift region');
+  for (const region of regions) {
+    assert.equal(region.children.length, 2, 'a region row is head + slots');
+    assert.equal(region.children[1].children.length, 5, 'five slots per region');
+    assert.match(region.children[0].children[1].textContent, /^\d\/5$/, 'the row shows N/5');
+  }
+  assert.equal(nodes.filter(node => node.className === 'valentine-slot is-owned').length, 7, 'owned gifts fill their slots');
+  assert.ok(nodes.some(node => node.className === 'valentine-inspect'), 'the selected gift gets an inspect card');
+
+  // Letters: sealed before 20/20, the full 29-row list afterwards.
+  h = valentineGarageHarness({ saved: valentineBucket({ stage: 'active', collected: withBox(7) }) });
+  h.api.setValentineDialogTab('letters');
+  nodes = walkValentineNodes(bodyOf(h));
+  assert.ok(nodes.some(node => node.className === 'valentine-letters-lock'), 'letters stay sealed before 20/20 gifts');
+  assert.equal(nodes.filter(node => String(node.className).startsWith('valentine-letter ')).length, 0, 'no letter rows before the stage opens');
+
+  h = valentineGarageHarness({ saved: valentineBucket({ stage: 'active', collected: withBox(20), cards: ['val_card_01'] }) });
+  h.api.setValentineDialogTab('letters');
+  nodes = walkValentineNodes(bodyOf(h));
+  const letters = nodes.filter(node => String(node.className).startsWith('valentine-letter '));
+  assert.equal(letters.length, 29, 'all 29 valentines are listed');
+  assert.equal(letters.filter(node => node.className.includes('is-owned')).length, 1, 'found letters are marked');
+  assert.match(nodes.find(node => node.className === 'valentine-count')?.textContent || '', /1\/29/);
+});
+
 test('debug panel markup carries the February sliders', () => {
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   assert.match(html, /id="dev-gifts-slider"[^>]*min="0"[^>]*max="20"/, 'gift slider covers 0..20');

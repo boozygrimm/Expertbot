@@ -324,10 +324,10 @@ export function activateValentineGarageDisplay() {
   if (result.ok) progressChanged();
   return result.ok;
 }
-function appendValentineTruck(host, giftCount) {
+function appendValentineTruckQuote(host, giftCount) {
   const stop = getValentineTruckMilestone(giftCount);
   if (!stop) return;
-  const section = document.createElement('section'); section.className = 'valentine-truck-progress';
+  const section = document.createElement('section'); section.className = 'valentine-truck-quote';
   const image = document.createElement('img');
   image.src = getValentineAssetUrl(`truck_stage_${stop.stage}`);
   image.alt = text(`Почтовый грузовик · этап ${stop.stage + 1} из 7`, `Mail truck · stage ${stop.stage + 1} of 7`);
@@ -362,17 +362,244 @@ function appendValentineTrailRewards(host) {
     );
     const bar = document.createElement('progress'); bar.max = reward.threshold; bar.value = current;
     bar.setAttribute('aria-label', `${text(reward.titleRu, reward.titleEn)}: ${current}/${reward.threshold}`);
-    const button = document.createElement('button'); button.type = 'button';
-    if (reward.selected && reward.owned) { button.disabled = true; button.textContent = text('✓ Выбрано', '✓ Selected'); }
-    else if (complete && reward.ready && !selected) {
+    card.append(title, description, progressText, bar);
+    // Progress is shown by the bar alone; a button exists only when the player
+    // can actually act on the row (final one-time choice or its archive state).
+    if (reward.selected && reward.owned) {
+      const button = document.createElement('button'); button.type = 'button'; button.disabled = true;
+      button.textContent = text('✓ Выбрано', '✓ Selected'); card.appendChild(button);
+    } else if (complete && reward.ready && !selected) {
+      const button = document.createElement('button'); button.type = 'button';
       button.textContent = text('Выбрать этот след', 'Choose this trail');
       button.addEventListener('click', () => { chooseValentineTrailReward(reward.id); refreshValentineUi(); });
-    } else if (complete && reward.ready) { button.disabled = true; button.textContent = text('Архив · только просмотр', 'Archive · view only'); }
-    else if (reward.ready) { button.disabled = true; button.textContent = text('Открыто для финального выбора', 'Unlocked for final choice'); }
-    else { button.disabled = true; button.textContent = text(`Ещё ${reward.threshold - reward.current}`, `${reward.threshold - reward.current} more`); }
-    card.append(title, description, progressText, bar, button); list.appendChild(card);
+      card.appendChild(button);
+    } else if (complete && reward.ready) {
+      const button = document.createElement('button'); button.type = 'button'; button.disabled = true;
+      button.textContent = text('Архив · только просмотр', 'Archive · view only'); card.appendChild(button);
+    }
+    list.appendChild(card);
   }
   section.append(heading, intro, list); host.appendChild(section);
+}
+
+// --- Dialog tabs --------------------------------------------------------
+// The February dialog mirrors the ёлка anatomy: a tab strip under the header,
+// then one scrollable panel per tab inside the existing body element.
+const VALENTINE_TAB_IDS = ['showcase', 'gifts', 'letters'];
+let valentineTab = 'showcase';
+let valentineSelectedGift = '';
+
+function valentineTabsEl() {
+  return typeof document === 'undefined' ? null : document.getElementById('valentine-tabs');
+}
+
+function syncValentineTabs(visible, { gifts = 0, letters = 0 } = {}) {
+  const tabs = valentineTabsEl();
+  if (!tabs) return;
+  tabs.hidden = !visible;
+  if (!visible) return;
+  if (!VALENTINE_TAB_IDS.includes(valentineTab)) valentineTab = 'showcase';
+  for (const btn of tabs.querySelectorAll('[data-valentine-tab]')) {
+    const active = btn.dataset.valentineTab === valentineTab;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    btn.tabIndex = active ? 0 : -1;
+  }
+  const giftPill = document.getElementById('valentine-tab-gifts-pill');
+  if (giftPill) { giftPill.textContent = `${gifts}/20`; giftPill.hidden = false; }
+  const letterPill = document.getElementById('valentine-tab-letters-pill');
+  if (letterPill) { letterPill.textContent = `${letters}`; letterPill.hidden = letters <= 0; }
+}
+
+export function setValentineDialogTab(tab) {
+  if (!VALENTINE_TAB_IDS.includes(tab) || tab === valentineTab) return false;
+  valentineTab = tab;
+  refreshValentineUi();
+  return true;
+}
+export function getValentineDialogTab() { return valentineTab; }
+
+function valentinePanelNote(value) {
+  const note = document.createElement('p');
+  note.className = 'valentine-panel-note';
+  note.textContent = value;
+  return note;
+}
+
+function giftDisplayName(gift) {
+  return isEn() ? (gift.name_en || gift.name_ru || gift.id) : (gift.name_ru || gift.name_en || gift.id);
+}
+
+function renderValentineShowcaseTab(host, { ids, letters, complete, nowMs }) {
+  // Scene first, exactly like the tree viewer: the mockup window, then the info.
+  const viewer = document.createElement('div');
+  viewer.className = 'valentine-viewer';
+  const refs = buildValentineScene(viewer);
+  updateValentineScene(refs, new Set(ids));
+  host.appendChild(viewer);
+
+  const counter = document.createElement('p');
+  counter.className = 'valentine-count';
+  counter.textContent = text(`Подарки: ${ids.length}/20 · Письма: ${letters}/29`,
+    `Gifts: ${ids.length}/20 · Letters: ${letters}/29`);
+  host.appendChild(counter);
+
+  if (complete) {
+    const done = document.createElement('section');
+    done.className = 'valentine-complete-note';
+    const title = document.createElement('strong');
+    title.textContent = text('Событие завершено', 'Event complete');
+    done.appendChild(title);
+    for (const line of [
+      text('Ты завершил событие. Уже выпавшую находку можно забрать до глобального срока.',
+        'You completed the event. Existing board finds remain collectible until the global cutoff.'),
+      text('Прислали безымянного водителя, и тот увёз грузовик с подарками. Дед подозревает, что через год монстры снова его разобьют.',
+        'They sent an unnamed driver, who took the gift truck away. The Old Man suspects the monsters will wreck it again next year.'),
+      text('Открытые следы доступны для одноразового выбора через «Облик» — сейчас или позже, без срока. Выбранный след не надевается автоматически; остальные открытые следы остаются в архиве только для просмотра. Если открытых следов нет, окна выбора не будет.',
+        'Unlocked trails are available for a one-time choice through Appearance, now or later, with no deadline. The selected trail is not equipped automatically; other unlocked trails remain view-only in the archive. If no trails were unlocked, no choice is offered.'),
+    ]) {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = line;
+      done.appendChild(paragraph);
+    }
+    host.appendChild(done);
+  }
+
+  appendValentineTruckQuote(host, ids.length);
+  appendValentineTrailRewards(host);
+
+  if (!complete && februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs).canVoluntarilyComplete) {
+    const finish = document.createElement('button'); finish.type = 'button';
+    finish.textContent = text('Завершить событие', 'Complete event');
+    finish.addEventListener('click', () => { completeValentineVoluntarily({ nowMs: raidNowMs() }); });
+    host.appendChild(finish);
+  }
+}
+
+function renderValentineGiftsTab(host, { catalog, ids }) {
+  const owned = new Set(ids);
+  const regions = Array.isArray(catalog?.regions) ? catalog.regions : [];
+  const rows = document.createElement('div');
+  rows.className = 'valentine-regions';
+  const found = [];
+  for (const region of regions) {
+    const gifts = Array.isArray(region.gifts) ? region.gifts : [];
+    const have = gifts.filter(gift => owned.has(gift.id)).length;
+    const box = document.createElement('section'); box.className = 'valentine-region';
+    const head = document.createElement('div'); head.className = 'valentine-region-head';
+    const name = document.createElement('span');
+    name.className = 'valentine-region-name';
+    name.textContent = isEn() ? (region.name_en || region.name_ru) : region.name_ru;
+    const count = document.createElement('span');
+    count.className = 'valentine-region-count';
+    count.textContent = `${have}/${gifts.length}`;
+    head.append(name, count);
+    const slots = document.createElement('div'); slots.className = 'valentine-region-slots';
+    for (const gift of gifts) {
+      const label = giftDisplayName(gift);
+      if (owned.has(gift.id)) {
+        const slot = document.createElement('button');
+        slot.type = 'button';
+        slot.className = 'valentine-slot is-owned';
+        slot.dataset.giftId = gift.id;
+        slot.title = label;
+        slot.setAttribute('aria-label', label);
+        const art = document.createElement('img');
+        art.src = getValentineAssetUrl(gift.id); art.alt = ''; art.decoding = 'async';
+        slot.appendChild(art);
+        slots.appendChild(slot);
+        found.push({ id: gift.id, name: label, region: name.textContent });
+      } else {
+        const slot = document.createElement('span');
+        slot.className = 'valentine-slot is-locked';
+        slot.setAttribute('aria-label', text('Пустое место на стенде', 'Empty display slot'));
+        slots.appendChild(slot);
+      }
+    }
+    box.append(head, slots);
+    rows.appendChild(box);
+  }
+  host.appendChild(rows);
+  if (!found.length) {
+    host.appendChild(valentinePanelNote(text('Подарков пока нет: ищи находки в рейдах.',
+      'No gifts yet: look for finds in raids.')));
+    return;
+  }
+  const selected = found.find(item => item.id === valentineSelectedGift) || found[0];
+  valentineSelectedGift = selected.id;
+  for (const slot of rows.querySelectorAll('button.valentine-slot')) {
+    const isActive = slot.dataset.giftId === selected.id;
+    slot.classList.toggle('is-active', isActive);
+    slot.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  }
+  const card = document.createElement('article'); card.className = 'valentine-inspect';
+  const art = document.createElement('img');
+  art.src = getValentineAssetUrl(selected.id); art.alt = ''; art.decoding = 'async';
+  const body = document.createElement('div');
+  const title = document.createElement('strong'); title.textContent = selected.name;
+  const meta = document.createElement('p');
+  meta.textContent = text(`${selected.region} · на стенде`, `${selected.region} · on the display`);
+  body.append(title, meta);
+  card.append(art, body);
+  host.appendChild(card);
+  for (const slot of rows.querySelectorAll('button.valentine-slot')) {
+    slot.addEventListener('click', () => {
+      const giftId = slot.dataset.giftId;
+      if (!giftId || giftId === valentineSelectedGift) return;
+      valentineSelectedGift = giftId;
+      refreshValentineUi();
+    });
+  }
+}
+
+function renderValentineLettersTab(host, { cards, gifts }) {
+  const catalog = cardCatalog();
+  const all = Array.isArray(catalog?.cards) ? catalog.cards : [];
+  const owned = new Set(cards.ok ? cards.ids : []);
+  const counter = document.createElement('p');
+  counter.className = 'valentine-count';
+  counter.textContent = text(`Письма: ${owned.size}/${all.length || 29}`, `Letters: ${owned.size}/${all.length || 29}`);
+  host.appendChild(counter);
+  if (gifts < 20) {
+    const lock = document.createElement('section'); lock.className = 'valentine-letters-lock';
+    const kicker = document.createElement('span'); kicker.className = 'valentine-lock-kicker';
+    kicker.textContent = text('Следующий этап · после 20 подарков', 'Next stage · after 20 gifts');
+    const title = document.createElement('strong'); title.textContent = text('Письма от монстров', 'Letters from monsters');
+    const line = document.createElement('p');
+    line.textContent = text('До открытия — только закрытые конверты: ни авторов, ни текста писем.',
+      'Until then only sealed envelopes: no authors, no letter texts.');
+    const stack = document.createElement('div'); stack.className = 'valentine-envelope-stack';
+    stack.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 5; i += 1) { const mark = document.createElement('span'); mark.textContent = '✉'; stack.appendChild(mark); }
+    const progress = document.createElement('strong'); progress.className = 'valentine-lock-progress';
+    progress.textContent = text(`Откроется на 20/20 подарков · сейчас ${gifts}/20`,
+      `Unlocks at 20/20 gifts · currently ${gifts}/20`);
+    lock.append(kicker, title, line, stack, progress);
+    host.appendChild(lock);
+    return;
+  }
+  const list = document.createElement('div'); list.className = 'valentine-letter-list';
+  for (const card of all) {
+    const has = owned.has(card.id);
+    const row = document.createElement('article');
+    row.className = `valentine-letter ${has ? 'is-owned' : 'is-locked'}`;
+    const symbol = document.createElement('span'); symbol.className = 'valentine-letter-symbol';
+    symbol.textContent = has ? (card.symbol || '✉') : '✉';
+    const body = document.createElement('div'); body.className = 'valentine-letter-body';
+    const author = document.createElement('strong');
+    const line = document.createElement('p');
+    if (has) {
+      author.textContent = cardAuthor(card);
+      line.textContent = cardText(card);
+    } else {
+      author.textContent = text('Закрыто', 'Locked');
+      line.textContent = text('Письмо ещё не найдено.', 'This letter has not been found yet.');
+    }
+    body.append(author, line);
+    row.append(symbol, body);
+    list.appendChild(row);
+  }
+  host.appendChild(list);
 }
 
 export function openValentineEventModal() {
@@ -517,6 +744,7 @@ export function refreshValentineUi() {
   const host = typeof document === 'undefined' ? null : document.getElementById('garage-valentine-banner');
   if (!host) return;
   host.replaceChildren();
+  syncValentineTabs(false);
   const nowMs = raidNowMs();
   const { calendar, afterEvent, quietWindow, state, visible, pending } = valentineGarageVisibility(nowMs);
   const { button, label, progress, pending: pendingEl } = valentineGarageButtonEls();
@@ -620,31 +848,15 @@ export function refreshValentineUi() {
     host.appendChild(activate);
     return;
   }
-  if (isPlayerValentineComplete()) {
-    addText(text('Ты завершил событие. Уже выпавшую находку можно забрать до глобального срока.',
-      'You completed the event. Existing board finds remain collectible until the global cutoff.'));
-    addText(text('Прислали безымянного водителя, и тот увёз грузовик с подарками. Дед подозревает, что через год монстры снова его разобьют.',
-      'They sent an unnamed driver, who took the gift truck away. The Old Man suspects the monsters will wreck it again next year.'));
-    addText(text('Открытые следы доступны для одноразового выбора через «Облик» — сейчас или позже, без срока. Выбранный след не надевается автоматически; остальные открытые следы остаются в архиве только для просмотра. Если открытых следов нет, окна выбора не будет.',
-      'Unlocked trails are available for a one-time choice through Appearance, now or later, with no deadline. The selected trail is not equipped automatically; other unlocked trails remain view-only in the archive. If no trails were unlocked, no choice is offered.'));
-  } else if (calendar.canVoluntarilyComplete) {
-    const finish = document.createElement('button'); finish.type = 'button';
-    finish.textContent = text('Завершить событие', 'Complete event');
-    finish.addEventListener('click', () => { completeValentineVoluntarily({ nowMs: raidNowMs() }); });
-    host.appendChild(finish);
-  }
+  const complete = isPlayerValentineComplete();
   const { catalog, result } = collection();
   const cards = readValentineCardIds(profileStorage, { year: VALENTINE_CYCLE_YEAR, cardCatalog: cardCatalog() });
-  const countText = result.ok ? text(`Подарки: ${result.ids.length}/20`, `Gifts: ${result.ids.length}/20`)
-    : text('Коллекция недоступна.', 'Collection unavailable.');
-  addText(countText + (cards.ok ? text(` · Письма: ${cards.ids.length}`, ` · Letters: ${cards.ids.length}`) : ''));
-  if (result.ok) appendValentineTruck(host, result.ids.length);
-  appendValentineTrailRewards(host);
-  const details = document.createElement('details');
-  const summary = document.createElement('summary'); summary.textContent = text('Коллекция', 'Collection');
-  const list = document.createElement('p');
-  list.textContent = result.ok && catalog ? result.ids.map(id => giftName(catalog, id)).join(' · ') : text('Данные недоступны.', 'Data unavailable.');
-  details.append(summary, list); host.appendChild(details);
+  const ids = result.ok ? result.ids : [];
+  const letters = cards.ok ? cards.ids.length : 0;
+  syncValentineTabs(true, { gifts: ids.length, letters });
+  if (valentineTab === 'gifts') renderValentineGiftsTab(host, { catalog, ids });
+  else if (valentineTab === 'letters') renderValentineLettersTab(host, { cards, gifts: ids.length });
+  else renderValentineShowcaseTab(host, { ids, letters, complete, nowMs });
 }
 
 export function onValentineGarageEntered() {
@@ -686,6 +898,15 @@ export function initValentineEvent() {
       modal.dataset.bound = '1';
       document.getElementById('valentine-close')?.addEventListener('click', () => closeValentineEventModal());
       modal.addEventListener('click', event => { if (event.target === modal) closeValentineEventModal(); });
+      const tabs = document.getElementById('valentine-tabs');
+      if (tabs && !tabs.dataset.bound) {
+        tabs.dataset.bound = '1';
+        tabs.addEventListener('click', event => {
+          const btn = event.target?.closest?.('[data-valentine-tab]');
+          if (!btn) return;
+          setValentineDialogTab(btn.dataset.valentineTab);
+        });
+      }
       document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && !modal.hidden) closeValentineEventModal();
       });

@@ -769,7 +769,7 @@ html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
 .cell.type-trophy.frozen { border-color: #8fccef; }
 
 /* Next-run class configuration, deliberately separate from the reward modal. */
-.picker-main { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.picker-main { display: flex; flex-direction: column; gap: 12px; min-height: 0; isolation: isolate; }
 .picker-main .picker-grid { min-height: 180px; }
 .picker-main .picker-modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 .picker-main .picker-modes select { width: 100%; min-width: 0; max-width: 100%; min-height: 44px; font-size: 11px; }
@@ -9698,18 +9698,21 @@ html[data-raid-idle="1"] .hud-challenge-sparkles > i { animation-play-state: pau
    and the black-velvet stand keep the mockup's own coordinates while the block
    fits the garage column. Filters are fine here: the 60fps no-filter rule is
    the combat board's, not the garage's. */
+/* The showcase is the garage backdrop, exactly like the hangar tree: it sits
+   behind every card (negative z-index inside the column's stacking context)
+   and never takes layout space. */
 .garage-valentine-scene {
-  position: relative;
-  order: 2;
-  width: min(100%, 460px);
-  margin: 0 auto;
-  aspect-ratio: 848 / 740;
-  max-height: 46vh;
-  flex: 0 0 auto;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   overflow: hidden;
-  border: 1px solid rgba(241, 151, 184, .26);
-  border-radius: 14px;
-  background: #050b0d;
+  pointer-events: none;
+}
+.garage-valentine-scene .vs-bg { display: none; }
+/* Keep the whole mockup composition on screen: the stage never grows taller
+   than the column, so on wide displays it is centred instead of zooming in. */
+.garage-valentine-scene .vs-stage {
+  left: 50%; width: min(100%, 67vh); transform: translateX(-50%);
 }
 .garage-valentine-scene[hidden] { display: none !important; }
 .vs-stage { position: absolute; left: 0; bottom: 0; width: 100%; aspect-ratio: 848 / 1264; }
@@ -9947,9 +9950,22 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
 .valentine-body summary { cursor: pointer; }
 .valentine-body button { margin-top: 5px; padding: 5px 9px; border: 1px solid rgba(255, 202, 219, .48); border-radius: 8px; color: #fff0f5; background: rgba(150, 62, 108, .32); font: inherit; }
 .valentine-body details { margin-top: 5px; }
-.valentine-truck-progress {
+/* Dialog tabs: the ёлка strip anatomy in February colours. */
+.valentine-tabs { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid rgba(255, 255, 255, .07); background: rgba(0, 0, 0, .22); }
+.valentine-tabs[hidden] { display: none !important; }
+.valentine-tab { flex: 1 1 0; min-width: 0; padding: 7px 5px; white-space: nowrap; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(38, 22, 34, .72); color: #e8cfd8; font: 600 11.5px/1.2 system-ui, sans-serif; cursor: pointer; }
+.valentine-tab.is-active { border-color: rgba(255, 178, 203, .72); background: linear-gradient(135deg, rgba(96, 44, 66, .94), rgba(38, 26, 44, .94)); color: #ffe6ef; }
+.valentine-tab:focus-visible { outline: 2px solid #ffc2d3; outline-offset: 2px; }
+.valentine-tab-pill { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 8px; background: #f5b942; color: #241016; font-size: 10px; font-weight: 800; }
+.valentine-tab-pill[hidden] { display: none !important; }
+
+/* Showcase: the mockup window first, then the info column (tree-viewer order). */
+.valentine-viewer { position: relative; width: 100%; aspect-ratio: 848 / 740; overflow: hidden; border: 1px solid rgba(241, 151, 184, .26); border-radius: 14px; background: #050b0d; }
+.valentine-viewer .vs-stage { left: 50%; transform: translateX(-50%); }
+.valentine-count { margin: 8px 0 2px !important; color: #ffd9e4; font: 700 12px/1.3 system-ui, sans-serif; }
+.valentine-truck-quote {
   display: grid;
-  grid-template-columns: minmax(92px, 34%) minmax(0, 1fr);
+  grid-template-columns: 64px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   margin: 8px 0 2px;
@@ -9958,8 +9974,42 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
   border-radius: 9px;
   background: linear-gradient(135deg, rgba(34, 39, 42, .88), rgba(56, 37, 45, .68));
 }
-.valentine-truck-progress img { display: block; width: 100%; height: auto; object-fit: contain; }
-.valentine-truck-progress p { margin: 0; color: #ffe6cf; font: 600 11px/1.42 system-ui, sans-serif; }
+.valentine-truck-quote img { display: block; width: 100%; height: auto; object-fit: contain; }
+.valentine-truck-quote p { margin: 0; color: #ffe6cf; font: 600 11px/1.42 system-ui, sans-serif; }
+
+/* Gifts tab: four regions of five shelf slots with N/5 counters. */
+.valentine-regions { display: grid; gap: 7px; }
+.valentine-region { padding: 8px 9px; border: 1px solid rgba(241, 151, 184, .22); border-radius: 10px; background: rgba(12, 23, 27, .45); }
+.valentine-region-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.valentine-region-name { color: #ffe6ef; font: 700 12px/1.3 system-ui, sans-serif; }
+.valentine-region-count { color: #c8a7b2; font: 600 11px/1.3 system-ui, sans-serif; }
+.valentine-region-slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.valentine-slot { display: grid; place-items: center; min-height: 42px; padding: 4px; border-radius: 9px; border: 1px dashed rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .03); }
+.valentine-slot img { display: block; max-width: 100%; max-height: 36px; object-fit: contain; }
+button.valentine-slot.is-owned { border-style: solid; border-width: 1px; border-color: rgba(241, 151, 184, .4); background: rgba(60, 30, 44, .55); margin: 0; padding: 4px; cursor: pointer; }
+button.valentine-slot.is-active { border-color: #ffc2d3; box-shadow: 0 0 10px rgba(255, 151, 184, .35); }
+.valentine-inspect { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 9px; margin-top: 9px; padding: 9px; border: 1px solid rgba(255, 196, 116, .35); border-radius: 11px; background: linear-gradient(135deg, rgba(38, 44, 40, .9), rgba(52, 34, 44, .72)); }
+.valentine-inspect img { display: block; width: 100%; max-height: 58px; object-fit: contain; }
+.valentine-inspect strong { display: block; color: #fff1e4; font: 700 12.5px/1.3 system-ui, sans-serif; }
+.valentine-inspect p { margin: 2px 0 0; color: #d8c0c8; font: 500 10.5px/1.3 system-ui, sans-serif; }
+.valentine-panel-note { margin: 4px 0 0 !important; color: #d9c6cf; font: 500 11px/1.45 system-ui, sans-serif; }
+
+/* Letters tab: 29 collectibles, locked rows stay anonymous. */
+.valentine-letter-list { display: grid; gap: 6px; margin-top: 8px; }
+.valentine-letter { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; padding: 8px 9px; border: 1px solid rgba(241, 151, 184, .22); border-radius: 10px; background: rgba(12, 23, 27, .45); }
+.valentine-letter-symbol { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 196, 116, .12); font-size: 15px; }
+.valentine-letter strong { display: block; color: #ffe6ef; font: 700 11.5px/1.3 system-ui, sans-serif; }
+.valentine-letter p { margin: 2px 0 0; color: #e6d3da; font: 500 11px/1.4 system-ui, sans-serif; }
+.valentine-letter.is-locked { opacity: .55; }
+.valentine-letter.is-locked p { color: #b7a4ac; }
+.valentine-letters-lock { display: grid; gap: 6px; margin-top: 8px; padding: 12px; border: 1px dashed rgba(241, 151, 184, .4); border-radius: 12px; background: rgba(24, 16, 24, .5); text-align: center; }
+.valentine-lock-kicker { color: #ffb9cf; font: 800 9.5px/1.4 system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.valentine-letters-lock strong { color: #ffe6ef; font-size: 13px; }
+.valentine-letters-lock p { margin: 0; color: #d9c6cf; font: 500 11px/1.45 system-ui, sans-serif; }
+.valentine-envelope-stack { display: flex; justify-content: center; gap: 6px; color: #ffd0de; font-size: 18px; }
+.valentine-lock-progress { color: #ffcf8a; font: 700 11px/1.4 system-ui, sans-serif; }
+.valentine-complete-note { margin-top: 8px; padding: 8px 9px; border: 1px solid rgba(146, 231, 180, .3); border-radius: 10px; background: rgba(16, 44, 38, .5); }
+.valentine-complete-note strong { display: block; margin-bottom: 2px; }
 .valentine-trail-rewards { margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(255, 202, 219, .24); }
 .valentine-trail-rewards>strong { display: block; color: #ffe6cf; }
 .valentine-trail-rewards>p { margin: 3px 0 6px; color: #dbc8d0; font: 500 10px/1.4 system-ui, sans-serif; }
