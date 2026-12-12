@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+// Шардированный быстрый прогон RAID-проверок на одной машине.
+//
+// Зачем: интеграционный набор — это 300+ полноценных JSDOM-загрузок собранной
+// страницы, ~0.9 с каждая. Последовательно он идёт ~11 минут, и почти всё это
+// время процесс ждёт таймеры и кадры теста, а не жжёт CPU. Поэтому тот же файл
+// гоняется шардами (`RAID_SHARD=i/N`, как в CI) в нескольких процессах сразу.
+//
+//   node miniapp_preview/run_checks.mjs                  # unit + интеграция
+//   node miniapp_preview/run_checks.mjs --jobs 3         # сколько процессов разом
+//   node miniapp_preview/run_checks.mjs --integration-only
+//   node miniapp_preview/run_checks.mjs --unit-only
+//   node miniapp_preview/run_checks.mjs --filter 'seasonal'   # только подходящие тесты
+//
+// Код возврата — 1, если упал хотя бы один шард: локальная проверка не хуже CI.
+
+import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const HERE = fileURLToPath(new URL('.', import.meta.url));
+
+function parseArgs(argv) {
+  const opts = { jobs: 0, shards: 6, unit: true, integration: true, filter: '' };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--jobs') opts.jobs = Number(argv[++i]) || 0;
+    else if (arg === '--shards') opts.shards = Math.max(1, Number(argv[++i]) || 6);
+    else if (arg === '--unit-only') opts.integration = false;
+    else if (arg === '--integration-only') opts.unit = false;
+    else if (arg === '--filter') opts.filter = String(argv[++i] || '');
+    else if (arg === '--help' || arg === '-h') opts.help = true;
+    else throw new Error(`Неизвестный аргумент: ${arg}`);
+  }
+  // Процессы шардов почти не заняты CPU: тесты ждут таймеры, кадры и промисы.
+  // Поэтому на двух ядрах три шарда идут быстрее двух, но за памятью следим.
+  opts.jobs = Math.max(1, opts.jobs || Math.min(4, Math.max(2, availableParallelism())));
+  return opts;
+}
+
+function runNodeTest({ name, file, shard, filter }) {
+  const args = ['--test'];
+  if (filter) args.push(`--test-name-pattern=${filter}`);
+  args.push(file);
+  const env = { ...process.env };
+  if (shard) env.RAID_SHARD = shard;
+  const started = Date.now();
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, args, { cwd: HERE, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', chunk => { out += chunk; });
+    child.stderr.on('data', chunk => { out += chunk; });
+    child.on('close', code => resolve({ name, file, shard, code, out, ms: Date.now() - started }));
+  });
+}
+
+// Пул: держим `jobs` процессов одновременно, результаты собираем по мере готовности.
+async function runPool(tasks, jobs) {
+  const results = [];
+  let next = 0;
+  const workers = Array.from({ length: Math.min(jobs, tasks.length) }, async () => {
+    while (next < tasks.length) {
+      const task = tasks[next++];
+      const result = await runNodeTest(task);
+      const mark = result.code === 0 ? 'ok  ' : 'FAIL';
+      const summary = result.out.match(/^# (pass|fail) \d+/gm)?.map(s => s.replace(/^# /, '')).join(', ') || '';
+      process.stdout.write(`  ${mark} ${result.name.padEnd(26)} ${String(Math.round(result.ms / 1000)).padStart(4)}s  ${summary}\n`);
+      results.push(result);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+function failuresOf(result) {
+  const lines = result.out.split('\n');
+  const keep = [];
+  for (const line of lines) {
+    if (/^not ok /.test(line) || /^\s+(AssertionError|error:|location:)/.test(line)) keep.push(line);
+  }
+  return keep.slice(0, 12);
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  if (opts.help) {
+    process.stdout.write('node miniapp_preview/run_checks.mjs [--jobs N] [--shards N] [--unit-only|--integration-only] [--filter PATTERN]\n');
+    return 0;
+  }
+  const started = Date.now();
+  const tasks = [];
+  if (opts.unit) {
+    // Unit-набор тоже шардируется: четыре процесса вместо одного.
+    for (let i = 1; i <= 4; i += 1) tasks.push({ name: `unit ${i}/4`, file: 'test.mjs', shard: `${i}/4`, filter: opts.filter });
+  }
+  if (opts.integration) {
+    for (let i = 1; i <= opts.shards; i += 1) {
+      tasks.push({ name: `integration ${i}/${opts.shards}`, file: 'integration.test.cjs', shard: `${i}/${opts.shards}`, filter: opts.filter });
+    }
+  }
+  process.stdout.write(`Прогон: ${tasks.length} шардов, ${opts.jobs} параллельно${opts.filter ? `, фильтр «${opts.filter}»` : ''}\n`);
+  const results = await runPool(tasks, opts.jobs);
+  const failed = results.filter(r => r.code !== 0);
+  const seconds = Math.round((Date.now() - started) / 1000);
+  if (!failed.length) {
+    process.stdout.write(`\nВсё зелёное за ${seconds}s\n`);
+    return 0;
+  }
+  process.stdout.write(`\nУпало ${failed.length} из ${results.length} за ${seconds}s:\n`);
+  for (const result of failed) {
+    process.stdout.write(`\n--- ${result.name} (exit ${result.code}) ---\n`);
+    for (const line of failuresOf(result)) process.stdout.write(`${line}\n`);
+  }
+  // Подсказка: точечный прогон того же теста в один процесс.
+  process.stdout.write('\nОдин шард целиком: RAID_SHARD=1/1 node --test integration.test.cjs\n');
+  return 1;
+}
+
+main().then(code => { process.exitCode = code; }).catch(error => {
+  process.stderr.write(`${error.message}\n`);
+  process.exitCode = 1;
+});

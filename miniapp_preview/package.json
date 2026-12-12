@@ -2,7 +2,9 @@
   "name": "expertbot-lunapark-raid-preview",
   "private": true,
   "scripts": {
-    "test": "node --test test.mjs integration.test.cjs",
+    "test": "node run_checks.mjs",
+    "test:unit": "node --test test.mjs",
+    "test:filter": "node run_checks.mjs --filter",
     "build": "python build_raid_magitech.py"
   },
   "devDependencies": {
