@@ -9960,22 +9960,14 @@ html[data-seasonal-open="1"] #garage-tree-overlay {
 .valentine-tab-pill[hidden] { display: none !important; }
 
 /* Showcase: the mockup window first, then the info column (tree-viewer order). */
-.valentine-viewer { position: relative; width: 100%; aspect-ratio: 848 / 740; overflow: hidden; border: 1px solid rgba(241, 151, 184, .26); border-radius: 14px; background: #050b0d; }
+/* Portrait window, exactly the mockup scene ratio, so the whole hangar, truck
+   and stand fit and the repair bubble has room above the truck. */
+.valentine-viewer { position: relative; width: 100%; aspect-ratio: 848 / 1264; overflow: hidden; border: 1px solid rgba(241, 151, 184, .26); border-radius: 14px; background: #050b0d; }
 .valentine-viewer .vs-stage { left: 50%; transform: translateX(-50%); }
+.valentine-repair-bubble { position: absolute; left: 3%; top: 4%; z-index: 2; width: min(72%, 300px); padding: 8px 10px; border: 1px solid rgba(216, 179, 114, .58); border-left: 3px solid #d8b372; border-radius: 9px; background: rgba(8, 17, 18, .88); box-shadow: 0 4px 14px rgba(0, 0, 0, .53); color: #eee7d9; }
+.valentine-repair-bubble strong { display: block; color: #ffe2ac; font: 700 10px/1.3 system-ui, sans-serif; }
+.valentine-repair-bubble p { margin: 3px 0 0; color: #eee7d9; font: 500 clamp(9px, 2.6vw, 12px)/1.35 system-ui, sans-serif; }
 .valentine-count { margin: 8px 0 2px !important; color: #ffd9e4; font: 700 12px/1.3 system-ui, sans-serif; }
-.valentine-truck-quote {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0 2px;
-  padding: 7px;
-  border: 1px solid rgba(225, 185, 132, .35);
-  border-radius: 9px;
-  background: linear-gradient(135deg, rgba(34, 39, 42, .88), rgba(56, 37, 45, .68));
-}
-.valentine-truck-quote img { display: block; width: 100%; height: auto; object-fit: contain; }
-.valentine-truck-quote p { margin: 0; color: #ffe6cf; font: 600 11px/1.42 system-ui, sans-serif; }
 
 /* Gifts tab: four regions of five shelf slots with N/5 counters. */
 .valentine-regions { display: grid; gap: 7px; }
