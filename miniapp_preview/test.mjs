@@ -7568,7 +7568,7 @@ test('February garage surfaces follow the ёлка rule: silent until the music 
   assert.equal(activeBucket.stage, 'active');
   assert.equal(h.elements.get('valentine-garage-button').hidden, false);
   assert.equal(h.elements.get('valentine-garage-label').textContent, 'Любовь, почта и монстры');
-  assert.match(h.elements.get('valentine-garage-progress').textContent, /1\/20/);
+  assert.equal(h.elements.get('valentine-garage-progress').textContent, '', 'the bar carries no gift counter');
   assert.equal(h.elements.get('valentine-garage-pending').hidden, true);
   const scene = h.elements.get('garage-valentine-scene');
   assert.equal(scene.hidden, false, 'the active showcase renders the mockup scene');

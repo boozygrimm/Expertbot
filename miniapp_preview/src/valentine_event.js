@@ -358,30 +358,44 @@ function appendValentineTrailRewards(host) {
   const list = document.createElement('div'); list.className = 'valentine-trail-reward-list';
   for (const reward of rewards) {
     const card = document.createElement('article'); card.className = 'valentine-trail-reward';
+    const sample = COSMETIC_TRAILS[reward.id]?.sample;
+    if (sample) {
+      const art = document.createElement('div'); art.className = 'valentine-trail-art';
+      art.setAttribute('aria-hidden', 'true');
+      art.innerHTML = sample;
+      card.classList.add('has-art');
+      card.appendChild(art);
+    }
+    const body = document.createElement('div'); body.className = 'valentine-trail-body';
     const title = document.createElement('strong'); title.textContent = text(reward.titleRu, reward.titleEn);
     const description = document.createElement('p'); description.textContent = text(reward.descRu, reward.descEn);
     const current = Math.min(reward.current, reward.threshold);
-    const progressText = document.createElement('span'); progressText.textContent = text(
-      `${reward.metric === 'gifts' ? 'Подарки' : 'Валентинки'}: ${current}/${reward.threshold}`,
-      `${reward.metric === 'gifts' ? 'Gifts' : 'Letters'}: ${current}/${reward.threshold}`,
-    );
+    const condition = document.createElement('span'); condition.className = 'valentine-trail-condition';
+    condition.textContent = reward.metric === 'gifts'
+      ? text(`${reward.threshold} подарков · ${current}/${reward.threshold}`, `${reward.threshold} gifts · ${current}/${reward.threshold}`)
+      : text(`${reward.threshold} валентинок · ${current}/${reward.threshold}`, `${reward.threshold} letters · ${current}/${reward.threshold}`);
     const bar = document.createElement('progress'); bar.max = reward.threshold; bar.value = current;
     bar.setAttribute('aria-label', `${text(reward.titleRu, reward.titleEn)}: ${current}/${reward.threshold}`);
-    card.append(title, description, progressText, bar);
+    body.append(title, description, condition, bar);
     // Progress is shown by the bar alone; a button exists only when the player
     // can actually act on the row (final one-time choice or its archive state).
     if (reward.selected && reward.owned) {
       const button = document.createElement('button'); button.type = 'button'; button.disabled = true;
-      button.textContent = text('✓ Выбрано', '✓ Selected'); card.appendChild(button);
+      button.textContent = text('✓ Выбрано', '✓ Selected'); body.appendChild(button);
+    } else if (reward.ready && !complete) {
+      // Unlocked, but the one-time choice opens only after the event ends.
+      const button = document.createElement('button'); button.type = 'button'; button.disabled = true;
+      button.textContent = text('После завершения события', 'After the event ends'); body.appendChild(button);
     } else if (complete && reward.ready && !selected) {
       const button = document.createElement('button'); button.type = 'button';
       button.textContent = text('Выбрать этот след', 'Choose this trail');
       button.addEventListener('click', () => { chooseValentineTrailReward(reward.id); refreshValentineUi(); });
-      card.appendChild(button);
+      body.appendChild(button);
     } else if (complete && reward.ready) {
       const button = document.createElement('button'); button.type = 'button'; button.disabled = true;
-      button.textContent = text('Архив · только просмотр', 'Archive · view only'); card.appendChild(button);
+      button.textContent = text('Архив · только просмотр', 'Archive · view only'); body.appendChild(button);
     }
+    card.appendChild(body);
     list.appendChild(card);
   }
   section.append(heading, intro, list); host.appendChild(section);
@@ -995,8 +1009,8 @@ export function refreshValentineUi() {
     } else if (status.state !== 'ready') {
       progress.textContent = status.state === 'loading' ? text('Загрузка…', 'Loading…') : text('Недоступно', 'Unavailable');
     } else {
-      const count = collection().result;
-      progress.textContent = count.ok ? text(`Подарки: ${count.ids.length}/20`, `Gifts: ${count.ids.length}/20`) : '';
+      // The bar is a way in, not a dashboard: no counter text on the button.
+      progress.textContent = '';
     }
   }
   // The dialog header already carries the event name (#valentine-modal-title),

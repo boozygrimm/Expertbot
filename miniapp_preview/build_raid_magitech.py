@@ -14,6 +14,7 @@ GARAGE_TREE_BACKGROUND = 'assets/mech_garage_tree_bg.webp'
 LAUNCH_TEXTURE = 'assets/raid_launch_texture.webp'
 ROUND_BUTTON_TEXTURE = 'assets/raid_round_button_texture.webp'
 CONTINUE_TEXTURE = 'assets/raid_continue_texture.webp'
+VALENTINE_LETTER_ICON = 'assets/valentine_letter_icon.webp'
 INTRO_MUSIC = 'intro_music.mp3'
 WINTER_MUSIC = 'assets/Christmas_theme.mp3'
 NEWYEAR_MUSIC = 'assets/NovyGod_bells.mp3'
@@ -107,7 +108,7 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, WINTER_MUSIC, NEWYEAR_MUSIC, SWORD_TAKEN, SWORD_BLADE,
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
            CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,
-           PHYLACTERY_ART, TROPHY_ART, FESTIVE_HAT_ART, FESTIVE_GARLAND_ART,
+           PHYLACTERY_ART, TROPHY_ART, FESTIVE_HAT_ART, FESTIVE_GARLAND_ART, VALENTINE_LETTER_ICON,
            *COSMETIC_FRAME_ART.values(), *CHALLENGE_FRAME_ART.values(),
            'assets/raid_emblem.webp', 'assets/back_button_ornament.webp',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
@@ -231,6 +232,9 @@ def main():
     html = html.replace('__RAID_INTRO_MUSIC__', _asset_url(INTRO_MUSIC, build_id))
     html = html.replace('__RAID_WINTER_MUSIC__', _asset_url(WINTER_MUSIC, build_id))
     html = html.replace('__RAID_NEWYEAR_MUSIC__', _asset_url(NEWYEAR_MUSIC, build_id))
+    html = html.replace('__VALENTINE_LETTER_ICON__', _asset_url(VALENTINE_LETTER_ICON, build_id))
+    if '__VALENTINE_LETTER_ICON__' in html:
+        raise ValueError('Failed to inject the valentine letter icon')
     html = html.replace('__RAID_SWORDTAKEN__', _asset_url(SWORD_TAKEN, build_id))
     html = html.replace('__RAID_SWORDBLADE__', _asset_url(SWORD_BLADE, build_id))
     html = html.replace('__RAID_COINTAKEN__', _asset_url(COIN_TAKEN, build_id))

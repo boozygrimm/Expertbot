@@ -2224,6 +2224,7 @@ export const LOCALE_EN = {
     wardrobeEquip: 'Equip',
     wardrobeLockedAdvent: 'Advent · {month} · day {day}',
     wardrobeLockedEvent: 'Hangar Tree Event',
+    wardrobeLockedValentine: 'Love, Mail and Monsters Event',
     wardrobeLockedUnknown: 'Source unavailable',
     rewardPopupTitle: 'Day #{day} Gift',
     rewardPopupEquip: 'Equip Now',
