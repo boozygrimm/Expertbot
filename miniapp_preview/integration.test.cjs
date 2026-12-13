@@ -12969,6 +12969,41 @@ test('app update notice: the APK banner is not erased by the Web-OTA state refre
   } finally { b.dom.window.close(); }
 });
 
+test('app update notice: the dialog is not buried under a full-screen layer', async () => {
+  // The wardrobe/visual picker layer sits at z-index 121 and .menu-modal at 70,
+  // so the dialog opened UNDER a transparent overlay: the tap looked dead.
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          ok: true, version: '1.2.3', update_available: true, installed: '1.2.2',
+          filename: 'a.apk', download_url: 'https://example.test/a.apk',
+          sums_url: 'https://example.test/s.txt', release_url: 'https://example.test/tag',
+        }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        getOtaStatusJson: () => JSON.stringify({ ready: false, build: '', apkUpdate: false, apkVersion: '' }),
+        getAppVersion: () => '1.2.2', getFlavor: () => 'store',
+        openExternalUrl: () => {},
+      };
+      window.open = () => null;
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    const win = b.dom.window;
+    const modal = doc.querySelector('#app-update-modal');
+    const banner = doc.querySelector('#android-apk-banner');
+    const zModal = Number(win.getComputedStyle(modal).zIndex) || 0;
+    const zBanner = Number(win.getComputedStyle(banner).zIndex) || 0;
+    assert.ok(zModal > 160, `dialog must outrank every overlay, got z=${zModal}`);
+    assert.ok(zBanner > 121, `badge must outrank the picker layer, got z=${zBanner}`);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('app update notice: inside the app the link goes through openExternalUrl', async () => {
   // The Android WebView has no second window, so window.open() silently did
   // nothing when a 1.2.2 player tapped "Обновить". The app can open a real
