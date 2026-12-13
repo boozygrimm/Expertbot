@@ -709,6 +709,18 @@ class RaidHttpApiTests(AioHTTPTestCase):
         src = inspect.getsource(apk_release._fetch_apk_info_via_redirect)
         self.assertIn("'sums_url'", src, 'redirect lookup must point at SHA256SUMS.txt')
 
+    async def test_probe_prod_endpoint(self):
+        # ВРЕМЕННЫЙ пробник: узнать, смонтирован ли эндпоинт на проде.
+        import aiohttp
+        url = 'https://expertbot-mgiw.onrender.com/api/raid/android/release?installed=1.2.2'
+        try:
+            async with aiohttp.ClientSession() as s:
+                async with s.get(url, timeout=aiohttp.ClientTimeout(total=60)) as r:
+                    body = await r.text()
+                    print(f'\nPROBE status={r.status} body={body[:400]}\n')
+        except Exception as exc:
+            print(f'\nPROBE FAILED {type(exc).__name__}: {exc}\n')
+
     async def test_android_release_exposes_checksum_so_install_can_verify(self):
         # The Android side refuses to install an APK it cannot verify, so the
         # endpoint must always carry the asset name and its SHA256SUMS.txt.
