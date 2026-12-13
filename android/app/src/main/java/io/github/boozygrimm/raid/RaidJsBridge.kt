@@ -238,6 +238,39 @@ class RaidJsBridge(
         }
     }
 
+    /**
+     * Asks the panel to run at [fps] while the game is on screen.
+     *
+     * Only ever lowers the refresh rate. A high-refresh OLED panel refreshes at
+     * its own rate no matter how rarely the game paints, and 120-144 Hz of
+     * compositor work is most of the heat a battery-powered phone produces while
+     * the board sits still. Asking for the chosen cap therefore does double
+     * work: the game paints less often *and* the panel ticks less often.
+     *
+     * Never asks for more than the panel already runs: raising it is exactly
+     * what OEM skins (ColorOS/OxygenOS cap third-party apps, and their game
+     * spaces hold the panel high on their own) refuse, and a request they deny
+     * would be a no-op with a failed promise attached. [fps] = 0 drops the
+     * request and hands the display back to the system.
+     */
+    @JavascriptInterface
+    fun setPreferredFrameRate(fps: Int) {
+        activity.runOnUiThread { activity.applyPreferredFrameRate(fps) }
+    }
+
+    /**
+     * What the display is doing right now, so the settings note can name the
+     * real panel rate instead of guessing from a one-time rAF sample.
+     */
+    @JavascriptInterface
+    fun getDisplayFrameRate(): Float {
+        return try {
+            activity.display?.refreshRate ?: 0f
+        } catch (_: Exception) {
+            0f
+        }
+    }
+
     private fun getVibrator(context: Context): Vibrator? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager

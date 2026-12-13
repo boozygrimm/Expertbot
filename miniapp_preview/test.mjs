@@ -5779,8 +5779,9 @@ test('release notice shows one short current item and keeps older notes collapse
   // #144 shipped, so it moved to the archive and #145 (battle-screen heat) is
   // the note players see once.
   // #145 shipped, so #146 (leaderboard rows + the souvenir year rule) is current.
-  assert.match(current, /data-release="146"[^]*?Топы стали читаться/i);
-  assert.match(current, /Подпись с годом у сувениров убрана/i);
+  assert.match(current, /data-release="147"[^]*?держит заряд дольше/i);
+  assert.match(current, /экран работать спокойнее/i, 'the note names the display, not just our paints');
+  assert.match(html, /data-release="146"[^]*?Топы стали читаться/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="145"[^]*?В бою телефон греется меньше/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="144"[^]*?Настройки батареи стали аккуратными/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="143"[^]*?Кнопка «Обновить» больше не молчит/i, 'the previous note moves into the archive');
@@ -5796,6 +5797,9 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[147], /keeps its charge longer/i);
+  assert.match(LOCALE_EN.UPDATES[147], /asks the screen itself to run calmer/i);
+  assert.doesNotMatch(LOCALE_EN.UPDATES[147], /20\d\d|КоlorOS|ColorOS|OxygenOS/i, 'no vendor names in player copy');
   assert.match(LOCALE_EN.UPDATES[146], /leaderboards read at a glance/i);
   assert.match(LOCALE_EN.UPDATES[146], /year caption on souvenirs is gone/i);
   assert.doesNotMatch(LOCALE_EN.UPDATES[146], /20\d\d|January|February|March|April|December/i);
@@ -5856,7 +5860,7 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="146"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="147"/, 'the current release is not duplicated in history');
   assert.match(archive, /data-release="141"[^]*?Телефон больше не греется/i, 'the previous note moved here');
   assert.match(archive, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
   assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);
@@ -7365,6 +7369,45 @@ test('leaderboard: recorded fixtures reproduce completed real games in all six c
     assert.equal(expected.category, category);
     assert.deepEqual(simulate(expected), expected, `category ${category}: score, mech and enemy roster must come from the game`);
   }
+});
+
+test('the chosen cap also lowers the Android panel, never raises it', async () => {
+  // The cap only limits how often the game paints. A 120-144 Hz panel keeps
+  // refreshing — and heating — at its own rate with the board sitting still, so
+  // the APK is asked to drop the display to the chosen rate too. Asking for MORE
+  // than the panel runs is exactly what OEM skins refuse: ColorOS keeps
+  // third-party apps under a ceiling and its game space holds the panel high on
+  // its own, so a higher request would be a promise we cannot keep.
+  const perfSrc = readFileSync(new URL('./src/perf_settings.js', import.meta.url), 'utf8')
+    .replace("import { tx } from './i18n.js';", 'const tx = (_ru, en) => en || _ru;');
+  const perf = await import(`data:text/javascript;base64,${Buffer.from(perfSrc).toString('base64')}`);
+  assert.equal(perf.nativeFrameRateFor('60'), 60);
+  assert.equal(perf.nativeFrameRateFor('30'), 30);
+  assert.equal(perf.nativeFrameRateFor('auto'), 0, 'auto hands the display back to the system');
+  assert.equal(perf.nativeFrameRateFor('120'), 0, 'the cap has no 120 mode and must not invent one');
+  assert.ok(!Object.values(perf.NATIVE_FRAME_RATE).some(v => v > 60),
+    'no mode asks the panel for more than the largest cap we offer');
+
+  // The push must happen from the one place that owns the knobs, so a settings
+  // change cannot leave the panel on the old rate.
+  const applyBlock = perfSrc.slice(perfSrc.indexOf('export function applyPerfSettings'));
+  assert.match(applyBlock.slice(0, 900), /pushNativeFrameRate\(\)/,
+    'applying settings pushes the rate to the app');
+
+  const bridge = readFileSync(new URL('../android/app/src/main/java/io/github/boozygrimm/raid/RaidJsBridge.kt', import.meta.url), 'utf8');
+  assert.match(bridge, /fun setPreferredFrameRate\(fps: Int\)/, 'the APK exposes a frame-rate request');
+  assert.match(bridge, /fun getDisplayFrameRate\(\): Float/, 'the APK reports the real panel rate');
+
+  // Native side: lowering only, same resolution only, and it gives the display
+  // back on auto. Every one of those is a bug the reader would feel as a stuck
+  // or blurry screen, so they are asserted rather than trusted.
+  const activity = readFileSync(new URL('../android/app/src/main/java/io/github/boozygrimm/raid/MainActivity.kt', import.meta.url), 'utf8');
+  assert.match(activity, /it\.physicalWidth == current\.physicalWidth && it\.physicalHeight == current\.physicalHeight/,
+    'a mode switch must keep the resolution: only the refresh rate may change');
+  assert.match(activity, /it\.refreshRate <= rate \+ 0\.75f/, 'the request never targets a rate above the cap');
+  assert.match(activity, /if \(rate >= now - 0\.5f\)/, 'asking for more than the panel runs is skipped, not attempted');
+  assert.match(activity, /preferredDisplayModeId = 0/, 'auto returns the display to the system');
+  assert.match(activity, /applyRequestedFrameRate\(\)\n        /, 'a resume re-applies the request the window dropped while backgrounded');
 });
 
 test('battery settings: one frame budget for every drawing loop, and a 30 fps cap never self-downgrades', async () => {

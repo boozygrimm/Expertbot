@@ -10,10 +10,10 @@ plugins {
 // a default lower than the gate would silently freeze Web-OTA for it.
 val raidVersionCode = (project.findProperty("raidVersionCode") as String?)?.toIntOrNull()
     ?: System.getenv("RAID_VERSION_CODE")?.toIntOrNull()
-    ?: 123
+    ?: 124
 val raidVersionName = (project.findProperty("raidVersionName") as String?)?.takeIf { it.isNotBlank() }
     ?: System.getenv("RAID_VERSION_NAME")?.takeIf { it.isNotBlank() }
-    ?: "1.2.3"
+    ?: "1.2.4"
 
 val ksPath = System.getenv("ANDROID_KEYSTORE_PATH")?.trim()?.takeIf { it.isNotEmpty() }
 val ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.trim() ?: ""

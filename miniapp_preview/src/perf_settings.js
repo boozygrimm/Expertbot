@@ -86,6 +86,35 @@ export function paintedFrameRate(mode = PERF_SETTINGS.frameRate, battleActive = 
   return Math.min(Math.round(1000 / budgetMs), Math.round(1000 / (slots * frame)));
 }
 
+// The cap limits how often WE paint; the panel keeps refreshing at its own
+// rate. On a 120-144 Hz phone that leftover compositor work is most of the
+// heat, so the Android build is asked to drop the display to the chosen rate
+// as well. Only ever a request to go lower or stay: raising it is exactly what
+// OEM skins refuse (ColorOS keeps third-party apps under a ceiling and its game
+// space holds the panel high on its own). `auto` hands the display back.
+export const NATIVE_FRAME_RATE = { auto: 0, '60': 60, '30': 30 };
+
+export function nativeFrameRateFor(mode) {
+  return Object.prototype.hasOwnProperty.call(NATIVE_FRAME_RATE, mode) ? NATIVE_FRAME_RATE[mode] : 0;
+}
+
+function pushNativeFrameRate() {
+  const want = nativeFrameRateFor(PERF_SETTINGS.frameRate);
+  try {
+    window.RaidAndroid?.setPreferredFrameRate?.(want);
+  } catch (ignored) {
+    // A browser, an older APK without the method, or a skin that refuses the
+    // switch: the cap alone still works, so this is never an error path.
+    return;
+  }
+  // The mode switch lands a frame or two later, and the note reads the panel
+  // rate: re-render it after the display settles, or a player who just chose
+  // "60" still reads "экран 120 Гц".
+  if (typeof window !== 'undefined' && typeof window.setTimeout === 'function' && !isJsdomEnv()) {
+    window.setTimeout(refreshPerfStatusText, 260);
+  }
+}
+
 export function applyPerfSettings() {
   translatePanel();
   document.documentElement?.setAttribute('data-raid-fps', PERF_SETTINGS.frameRate);
@@ -93,6 +122,7 @@ export function applyPerfSettings() {
   for (const input of document.querySelectorAll('[data-raid-calm-toggle]')) input.checked = PERF_SETTINGS.calmEffects;
   refreshPerfStatusText();
   resetPerfFrameClock();
+  pushNativeFrameRate();
 }
 
 function savePrefs() {
@@ -207,6 +237,15 @@ const COMMON_HZ = [60, 90, 120, 144, 165];
 let DISPLAY_HZ = 0, HZ_SAMPLING = false;
 
 export function displayRefreshHz() { return DISPLAY_HZ; }
+
+// The APK can read the real display rate whenever it likes; the rAF sample is a
+// browser-only fallback and can be off by a whole step on adaptive panels.
+function nativeDisplayRefreshHz() {
+  try {
+    const hz = Number(window.RaidAndroid?.getDisplayFrameRate?.()) || 0;
+    return hz > 1 ? Math.round(hz) : 0;
+  } catch (ignored) { return 0; }
+}
 export function setDisplayRefreshHzForTests(hz) { DISPLAY_HZ = Number(hz) || 0; }
 
 function isJsdomEnv() {
@@ -257,6 +296,8 @@ function panelPhrase(rate) {
 
 export function refreshPerfStatusText() {
   const rate = PERF_SETTINGS.frameRate;
+  const nativeHz = nativeDisplayRefreshHz();
+  if (nativeHz) DISPLAY_HZ = nativeHz;
   // Name the display rate only when the panel runs above what the game paints:
   // on an ordinary 60 Hz screen the extra clause would be noise.
   const hz = DISPLAY_HZ > 60 ? DISPLAY_HZ : 0;
