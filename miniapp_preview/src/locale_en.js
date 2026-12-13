@@ -78,6 +78,12 @@ export const LOCALE_EN = {
     '#android-apk-text': { text: 'New version' },
     '#android-apk-apply-btn': { text: 'Update' },
     '#android-ota-apply-btn': { text: 'Update' },
+    // The app-update dialog opens over the Garage; it shipped with Russian-only
+    // copy, so an English player saw a half-translated window.
+    '#app-update-title': { text: 'Update the app?' },
+    '#app-update-close': { aria: 'Close' },
+    '#app-update-later': { text: 'Later' },
+    '#app-update-go': { text: 'Update' },
     '#picker-feedback-btn': { text: '💬 Feedback' },
     '#picker-reset-profile-btn': { text: '🗑 Delete Profile' },
     '#callsign-eyebrow': { text: 'GLOBAL & DAILY LEADERBOARD' },
@@ -827,6 +833,7 @@ export const LOCALE_EN = {
 
   UPDATES: {
     142: "<b>The app can now update itself.</b> A new build is announced right in the Garage: one button, and the update downloads inside the game — progress and settings stay in place. The store version updates through the store.",
+    143: "<b>The Update button no longer plays dead!</b> The update window used to open invisible and underneath the Garage screen. Now it is right in front of you, and every button does its own job: a downloaded build is applied right away, while a new app version is offered in its own window.",
     141: "<b>Your phone no longer heats up for nothing!</b> New frame-rate and calm-effect settings: pick 60 or 30 frames per second, or switch off the constant glints and particles with one toggle. Tile movement and battle rules stay exactly the same.",
     140: "<b>Holidays now leave on time!</b> When a winter event ends, its trails and melodies step out of the Wardrobe on their own — nobody has to press \"Put the tree away\". The most valued trail stays as your keepsake: pick it in the Wardrobe at any time. In winter the Garage snowfall is open to everyone, without waiting for an Advent window, and seasonal music leaves together with its season.",
     139: "<b>Festive trails no longer linger in the Wardrobe.</b> Once the celebration is over, trails and the Bells melody clear themselves, even if nobody pressed \"Put the tree away\". One trail stays as a keepsake — pick it at any time, there is no deadline. In winter the Garage snowfall is open to everyone, and winter music leaves with the Advent winter season.",
