@@ -12969,6 +12969,47 @@ test('app update notice: the APK banner is not erased by the Web-OTA state refre
   } finally { b.dom.window.close(); }
 });
 
+test('app update notice: inside the app the link goes through openExternalUrl', async () => {
+  // The Android WebView has no second window, so window.open() silently did
+  // nothing when a 1.2.2 player tapped "Обновить". The app can open a real
+  // browser through openExternalUrl(), which exists in that build.
+  const bridged = [];
+  const openedByJs = [];
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          ok: true, version: '1.2.3', update_available: true, installed: '1.2.2',
+          filename: 'raid-1.2.3-direct-release.apk',
+          download_url: 'https://example.test/raid-1.2.3-direct-release.apk',
+          sums_url: 'https://example.test/SHA256SUMS.txt',
+          release_url: 'https://example.test/releases/tag/apk-v1.2.3',
+        }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        getOtaStatusJson: () => JSON.stringify({ ready: false, build: '', apkUpdate: false, apkVersion: '' }),
+        getAppVersion: () => '1.2.2',
+        getFlavor: () => 'store',
+        applyOtaUpdate: () => {},
+        openExternalUrl: url => { bridged.push(url); },
+      };
+      window.open = url => { openedByJs.push(url); return null; };
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    await until(() => doc.querySelector('#android-apk-banner').hidden === false, 4000);
+    doc.querySelector('#android-apk-apply-btn').click();
+    doc.querySelector('#app-update-go').click();
+    assert.deepEqual(bridged, ['https://example.test/raid-1.2.3-direct-release.apk'],
+      'the app is asked to open the APK file in a real browser');
+    assert.deepEqual(openedByJs, [], 'window.open() stays unused inside the app');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('app update notice: 1.2.2 without a version in getOtaStatusJson still gets the offer', async () => {
   // Exactly what the shipped 1.2.2 bridge returns: no versionName, no
   // versionCode, no flavor. Without the getAppVersion() fallback the page sent
