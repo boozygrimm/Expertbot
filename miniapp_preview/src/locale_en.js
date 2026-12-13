@@ -75,6 +75,8 @@ export const LOCALE_EN = {
     '#android-login-cancel-btn': { text: 'Cancel' },
     '#android-logout-btn': { text: 'Disconnect Cloud' },
     '#android-ota-text': { text: 'Update ready' },
+    '#android-apk-text': { text: 'New version' },
+    '#android-apk-apply-btn': { text: 'Update' },
     '#android-ota-apply-btn': { text: 'Update' },
     '#picker-feedback-btn': { text: '💬 Feedback' },
     '#picker-reset-profile-btn': { text: '🗑 Delete Profile' },

@@ -1140,6 +1140,16 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.58), 0 0 16px rgba(96, 224, 152, 0.28);
 }
 .android-ota-banner[hidden] { display: none; }
+/* The APK badge is the primary "there is a new build" signal and sits on the
+   right, so it never hides under the Web-OTA badge on the left. */
+.android-apk-banner {
+  left: auto;
+  right: max(10px, env(safe-area-inset-right));
+  border-color: rgba(232, 200, 114, 0.72);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.58), 0 0 16px rgba(232, 200, 114, 0.28);
+}
+.android-apk-banner .android-ota-ico { color: #f0d68a; }
+.android-apk-banner .android-ota-btn { background: #e8c872; color: #17211c; }
 .class-picker.region-mode-open .android-ota-banner { display: none; }
 .android-ota-ico {
   font-size: 16px;
