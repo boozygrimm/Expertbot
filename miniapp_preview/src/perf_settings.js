@@ -63,6 +63,7 @@ export function setFrameRateMode(mode) {
   if (!FRAME_RATE_MODES.includes(mode)) return PERF_SETTINGS.frameRate;
   PERF_SETTINGS.frameRate = mode;
   savePrefs(); applyPerfSettings();
+  refreshPerfStatusText();
   return mode;
 }
 
@@ -121,16 +122,30 @@ export function initPerfSettings() {
 // Panel copy lives here, not in the EN HTML map: three surfaces share one
 // source, where the map would need ~30 selectors for the same words.
 function translatePanel() {
+  // Every Russian source string is spelled out here. Reading it back from the
+  // node made the switch one-way: after English the RU pass only saw "Battery"
+  // and "Auto" and wrote them straight back into the Russian UI.
+  const RU = {
+    legend: 'Батарея',
+    calm: 'Экономно<small>Меньше бликов и частиц</small>',
+    calmShort: 'Экономно',
+    title: 'Кадры',
+    auto: 'Авто',
+  };
   const each = (sel, apply) => document.querySelectorAll(sel).forEach(apply);
   each('[id$="-perf-fieldset"] .perf-calm-label', n => {
-    n.innerHTML = tx(n.innerHTML, 'perfCalmRow');
-    n.parentElement.querySelector('[data-raid-calm-toggle]').setAttribute('aria-label', tx('Экономно', 'perfCalm'));
+    n.innerHTML = tx(RU.calm, 'perfCalmRow');
+    n.parentElement.querySelector('[data-raid-calm-toggle]')?.setAttribute('aria-label', tx(RU.calmShort, 'perfCalm'));
   });
-  each('[id$="-perf-fieldset"] legend', n => { n.textContent = tx(n.textContent, 'perfLegend'); });
-  each('.perf-fps-title', n => { n.textContent = tx(n.textContent, 'perfFpsTitle'); });
+  each('[id$="-perf-fieldset"] legend', n => { n.textContent = tx(RU.legend, 'perfLegend'); });
+  each('.perf-fps-title', n => { n.textContent = tx(RU.title, 'perfFpsTitle'); });
   document.querySelectorAll('.perf-fps-segments').forEach(group => {
-    group.setAttribute('aria-label', tx('Кадры', 'perfFpsTitle'));
-    group.querySelectorAll('label span').forEach(span => { span.textContent = tx(span.textContent, 'perfFpsAuto'); });
+    group.setAttribute('aria-label', tx(RU.title, 'perfFpsTitle'));
+    // "60" and "30" are the same in both languages; only "Авто" translates.
+    for (const input of group.querySelectorAll('label input[value]')) {
+      const span = input.parentElement?.querySelector('span');
+      if (span) span.textContent = input.value === 'auto' ? tx(RU.auto, 'perfFps_auto') : input.value;
+    }
   });
 }
 
