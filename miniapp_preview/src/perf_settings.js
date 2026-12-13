@@ -86,34 +86,12 @@ export function paintedFrameRate(mode = PERF_SETTINGS.frameRate, battleActive = 
   return Math.min(Math.round(1000 / budgetMs), Math.round(1000 / (slots * frame)));
 }
 
-// The cap limits how often WE paint; the panel keeps refreshing at its own
-// rate. On a 120-144 Hz phone that leftover compositor work is most of the
-// heat, so the Android build is asked to drop the display to the chosen rate
-// as well. Only ever a request to go lower or stay: raising it is exactly what
-// OEM skins refuse (ColorOS keeps third-party apps under a ceiling and its game
-// space holds the panel high on its own). `auto` hands the display back.
-export const NATIVE_FRAME_RATE = { auto: 0, '60': 60, '30': 30 };
-
-export function nativeFrameRateFor(mode) {
-  return Object.prototype.hasOwnProperty.call(NATIVE_FRAME_RATE, mode) ? NATIVE_FRAME_RATE[mode] : 0;
-}
-
-function pushNativeFrameRate() {
-  const want = nativeFrameRateFor(PERF_SETTINGS.frameRate);
-  try {
-    window.RaidAndroid?.setPreferredFrameRate?.(want);
-  } catch (ignored) {
-    // A browser, an older APK without the method, or a skin that refuses the
-    // switch: the cap alone still works, so this is never an error path.
-    return;
-  }
-  // The mode switch lands a frame or two later, and the note reads the panel
-  // rate: re-render it after the display settles, or a player who just chose
-  // "60" still reads "экран 120 Гц".
-  if (typeof window !== 'undefined' && typeof window.setTimeout === 'function' && !isJsdomEnv()) {
-    window.setTimeout(refreshPerfStatusText, 260);
-  }
-}
+// NOTE: the app must never ask the display to change refresh rate.
+// 1.2.4 did (`RaidAndroid.setPreferredFrameRate`), and on OxygenOS the mode
+// switch made the phone run HOTTER than before: the compositor re-timed the
+// panel, missed vsync and doubled frames. The frame cap below only limits how
+// often WE paint, which is the safe half of the idea. Own device feedback
+// outranks the theory: this stays out.
 
 export function applyPerfSettings() {
   translatePanel();
@@ -122,7 +100,6 @@ export function applyPerfSettings() {
   for (const input of document.querySelectorAll('[data-raid-calm-toggle]')) input.checked = PERF_SETTINGS.calmEffects;
   refreshPerfStatusText();
   resetPerfFrameClock();
-  pushNativeFrameRate();
 }
 
 function savePrefs() {

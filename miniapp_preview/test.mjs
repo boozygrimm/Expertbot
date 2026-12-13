@@ -5779,9 +5779,12 @@ test('release notice shows one short current item and keeps older notes collapse
   // #144 shipped, so it moved to the archive and #145 (battle-screen heat) is
   // the note players see once.
   // #145 shipped, so #146 (leaderboard rows + the souvenir year rule) is current.
-  assert.match(current, /data-release="147"[^]*?держит заряд дольше/i);
-  assert.match(current, /экран работать спокойнее/i, 'the note names the display, not just our paints');
-  assert.match(html, /data-release="146"[^]*?Топы стали читаться/i, 'the previous note moves into the archive');
+  assert.match(current, /data-release="148"[^]*?свою же ошибку из 1\.2\.4/i);
+  assert.match(current, /Движение плиток и правила боя не менялись/i, 'the note says gameplay is untouched');
+  assert.match(current, /больше не сбрасывается/i, 'the note says the choice sticks');
+  assert.match(current, /Просьба убрана совсем/i, 'the note says the display request is gone');
+  assert.match(html, /data-release="147"[^]*?держит заряд дольше/i, 'the previous note moves into the archive');
+  assert.match(html, /data-release="146"[^]*?Топы стали читаться/i);
   assert.match(html, /data-release="145"[^]*?В бою телефон греется меньше/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="144"[^]*?Настройки батареи стали аккуратными/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="143"[^]*?Кнопка «Обновить» больше не молчит/i, 'the previous note moves into the archive');
@@ -5797,9 +5800,11 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[148], /Fixed my own mistake from 1\.2\.4/i);
+  assert.match(LOCALE_EN.UPDATES[148], /no longer resets/i);
+  assert.match(LOCALE_EN.UPDATES[148], /request is gone entirely/i);
   assert.match(LOCALE_EN.UPDATES[147], /keeps its charge longer/i);
-  assert.match(LOCALE_EN.UPDATES[147], /asks the screen itself to run calmer/i);
-  assert.doesNotMatch(LOCALE_EN.UPDATES[147], /20\d\d|КоlorOS|ColorOS|OxygenOS/i, 'no vendor names in player copy');
+  assert.doesNotMatch(LOCALE_EN.UPDATES[148], /20\d\d|ColorOS|OxygenOS|compositor/i, 'no vendor or engine jargon in player copy');
   assert.match(LOCALE_EN.UPDATES[146], /leaderboards read at a glance/i);
   assert.match(LOCALE_EN.UPDATES[146], /year caption on souvenirs is gone/i);
   assert.doesNotMatch(LOCALE_EN.UPDATES[146], /20\d\d|January|February|March|April|December/i);
@@ -5860,7 +5865,7 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="147"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="148"/, 'the current release is not duplicated in history');
   assert.match(archive, /data-release="141"[^]*?Телефон больше не греется/i, 'the previous note moved here');
   assert.match(archive, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
   assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);
@@ -6966,8 +6971,11 @@ test('winter advent, daily sprint contract & cosmetics wardrobe (#84): 25 gifts,
     'the battle ring dresses the bottom panel');
   assert.doesNotMatch(css, /html\[data-cosmetic-frame-hud\][^{]*\.hud-mech-alcove[^{]*\{[^}]*border-image-source/,
     'the battle ring never touches the mech alcove');
-  assert.match(css, /html\[data-cosmetic-frame-hud\] \.hud-console::after \{[^}]*hud-frame-sparkle/,
-    'the battle panel carries the sparkle animation');
+  // It used to animate `background-position` over the whole console frame on
+  // every frame; the breathing opacity loop reads the same and never repaints.
+  assert.match(css, /html\[data-cosmetic-frame-hud\] \.hud-console::after \{[^}]*hud-frame-breathe/,
+    'the battle panel carries its breathing glow');
+  assert.doesNotMatch(css, /hud-frame-sparkle/, 'no per-frame background repaint on the HUD frame');
   assert.match(css, /html\[data-raid-perf="lite"\] \.hud-console::after/,
     'sparkles switch off on lite devices');
   assert.doesNotMatch(css, /#board::after|#board::before/,
@@ -7371,44 +7379,90 @@ test('leaderboard: recorded fixtures reproduce completed real games in all six c
   }
 });
 
-test('the chosen cap also lowers the Android panel, never raises it', async () => {
-  // The cap only limits how often the game paints. A 120-144 Hz panel keeps
-  // refreshing — and heating — at its own rate with the board sitting still, so
-  // the APK is asked to drop the display to the chosen rate too. Asking for MORE
-  // than the panel runs is exactly what OEM skins refuse: ColorOS keeps
-  // third-party apps under a ceiling and its game space holds the panel high on
-  // its own, so a higher request would be a promise we cannot keep.
-  const perfSrc = readFileSync(new URL('./src/perf_settings.js', import.meta.url), 'utf8')
-    .replace("import { tx } from './i18n.js';", 'const tx = (_ru, en) => en || _ru;');
-  const perf = await import(`data:text/javascript;base64,${Buffer.from(perfSrc).toString('base64')}`);
-  assert.equal(perf.nativeFrameRateFor('60'), 60);
-  assert.equal(perf.nativeFrameRateFor('30'), 30);
-  assert.equal(perf.nativeFrameRateFor('auto'), 0, 'auto hands the display back to the system');
-  assert.equal(perf.nativeFrameRateFor('120'), 0, 'the cap has no 120 mode and must not invent one');
-  assert.ok(!Object.values(perf.NATIVE_FRAME_RATE).some(v => v > 60),
-    'no mode asks the panel for more than the largest cap we offer');
-
-  // The push must happen from the one place that owns the knobs, so a settings
-  // change cannot leave the panel on the old rate.
-  const applyBlock = perfSrc.slice(perfSrc.indexOf('export function applyPerfSettings'));
-  assert.match(applyBlock.slice(0, 900), /pushNativeFrameRate\(\)/,
-    'applying settings pushes the rate to the app');
-
-  const bridge = readFileSync(new URL('../android/app/src/main/java/io/github/boozygrimm/raid/RaidJsBridge.kt', import.meta.url), 'utf8');
-  assert.match(bridge, /fun setPreferredFrameRate\(fps: Int\)/, 'the APK exposes a frame-rate request');
-  assert.match(bridge, /fun getDisplayFrameRate\(\): Float/, 'the APK reports the real panel rate');
-
-  // Native side: lowering only, same resolution only, and it gives the display
-  // back on auto. Every one of those is a bug the reader would feel as a stuck
-  // or blurry screen, so they are asserted rather than trusted.
-  const activity = readFileSync(new URL('../android/app/src/main/java/io/github/boozygrimm/raid/MainActivity.kt', import.meta.url), 'utf8');
-  assert.match(activity, /it\.physicalWidth == current\.physicalWidth && it\.physicalHeight == current\.physicalHeight/,
-    'a mode switch must keep the resolution: only the refresh rate may change');
-  assert.match(activity, /it\.refreshRate <= rate \+ 0\.75f/, 'the request never targets a rate above the cap');
-  assert.match(activity, /if \(rate >= now - 0\.5f\)/, 'asking for more than the panel runs is skipped, not attempted');
-  assert.match(activity, /preferredDisplayModeId = 0/, 'auto returns the display to the system');
-  assert.match(activity, /applyRequestedFrameRate\(\)\n        /, 'a resume re-applies the request the window dropped while backgrounded');
+test('the frame-rate choice survives a profile reset and an account link', async () => {
+  // The cap is stored under the profile prefix (raid:magitech:tg:<id>:perfSettings),
+  // so it lives and dies with that profile. It was missing from the reset
+  // keep-list: wiping progress silently put the battery setting back to Auto and
+  // the next launch looked broken. Device preferences must outlive the pilot.
+  const src = readFileSync(new URL('./src/profile_visuals.js', import.meta.url), 'utf8');
+  const keep = src.slice(src.indexOf('const keepSuffixes = new Set(['), src.indexOf(']', src.indexOf('const keepSuffixes = new Set([')));
+  for (const suffix of ['visualPreferences', 'vividTiles', 'haptics', 'appearance', 'perfSettings']) {
+    assert.ok(keep.includes(suffix), `${suffix} is a device preference and must survive a reset`);
+  }
+  // Linking an account switches the prefix; the guest's on-screen choice is the
+  // one the player is looking at, so it has to travel with the merge.
+  const merge = src.slice(src.indexOf('function mergeGuestStorageIntoTarget'), src.indexOf('export function switchAndroidAccount'));
+  assert.match(merge, /readRaw\(guestPrefix, 'raid:perfSettings'\)/,
+    'the merge reads the guest preference');
+  assert.match(merge, /writeRaw\(targetPrefix, 'raid:perfSettings', perfG\)/,
+    'the merge carries it into the target profile');
+  // And nothing may clear it: a stale "reset" that drops the key would bring the
+  // disappearing setting straight back.
+  assert.doesNotMatch(src, /removeItem\([^)]*perfSettings/);
 });
+
+test('a 30 fps cap pauses decoration instead of slowing it down', async () => {
+  // Doubling `animation-duration` left every compositor loop running at the
+  // panel's own rate: the board paid for 120 Hz worth of painting while showing
+  // 30, so the cap cost the same and looked worse. The decoration must PAUSE.
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /animation-duration:\s*200%/,
+    'slowing a loop does not stop the compositor from ticking it every frame');
+  const start = css.indexOf('html[data-raid-fps="30"] :is(');
+  assert.ok(start > 0, 'the 30 fps cap has its own CSS gate');
+  const gate = css.slice(start, css.indexOf('}', css.indexOf('animation-play-state', start)) + 1);
+  assert.match(gate, /animation-play-state:\s*paused/);
+  for (const part of ['.coin-3d', '.weapon-art', '.potion-glass-sheen', '.hud-mech-art',
+    '.hud-xp-crystal svg', '.hud-trophy-badge', '.hud-armor-glow', '.mech-portrait']) {
+    assert.ok(gate.includes(part), `${part} is decoration and must pause at 30`);
+  }
+  // Warnings are read, not decoration: they keep running at every rate.
+  for (const ban of ['.cell.lethal', 'hud-low-hp', '.hud-heart-ic']) {
+    assert.ok(!gate.includes(ban), `${ban} is a warning and must stay animated at 30`);
+  }
+  // Filters repaint the whole element on every frame; the breathing loops that
+  // survive must stay on compositor-only properties.
+  const keyframes = name => {
+    const i = css.indexOf(`@keyframes ${name} {`);
+    if (i < 0) return '';
+    let depth = 0, j = css.indexOf('{', i);
+    for (; j < css.length; j++) {
+      if (css[j] === '{') depth++;
+      else if (css[j] === '}' && --depth === 0) break;
+    }
+    return css.slice(i, j + 1);
+  };
+  for (const name of ['hud-aura-breathe', 'hud-xp-twinkle']) {
+    assert.ok(keyframes(name).length, `${name} still exists`);
+    assert.doesNotMatch(keyframes(name), /filter:/, `${name} must not animate a filter`);
+  }
+  assert.ok(!css.includes('hud-frame-sparkle'),
+    'the HUD frame must not repaint a background every frame');
+});
+
+test('the app never asks the display to change refresh rate', async () => {
+  // 1.2.4 did, and on OxygenOS the mode switch made the phone run HOTTER than
+  // before: the compositor re-timed the panel, missed vsync and doubled frames.
+  // The cap may only limit how often WE paint. Own device feedback outranks the
+  // theory, so this is a guard against the "optimisation" coming back.
+  const perfSrc = readFileSync(new URL('./src/perf_settings.js', import.meta.url), 'utf8');
+  // The guard is on live code, not the comment that records why we removed it.
+  assert.doesNotMatch(perfSrc, /RaidAndroid\?\.setPreferredFrameRate/,
+    'the page must not ask the display to switch modes');
+  assert.doesNotMatch(perfSrc, /pushNativeFrameRate/);
+  assert.doesNotMatch(perfSrc, /preferredDisplayModeId/);
+  const bridge = readFileSync(new URL('../android/app/src/main/java/io/github/boozygrimm/raid/RaidJsBridge.kt', import.meta.url), 'utf8');
+  assert.doesNotMatch(bridge, /fun setPreferredFrameRate/,
+    'the APK must not expose a display-mode switch to the page');
+});
+
+
+
+
+
+
+
+
 
 test('battery settings: one frame budget for every drawing loop, and a 30 fps cap never self-downgrades', async () => {
   // Build the module on its own: importing it through the app graph would pull
@@ -7517,9 +7571,15 @@ test('battery settings: one frame budget for every drawing loop, and a 30 fps ca
   // running every board loop at the panel rate no matter what the player chose.
   const perfCss = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   assert.match(perfCss, /html\[data-raid-fps="30"\] :is\(/, 'a 30 fps cap slows the board CSS loops');
-  for (const ambient of ['.potion-glass-sheen', '.potion-sparkle', '.orb-fog-wisp', '.orb-material']) {
-    const capBlock = perfCss.slice(perfCss.indexOf('html[data-raid-fps="30"]'));
-    assert.ok(capBlock.slice(0, 1200).includes(ambient), `${ambient} listens to the frame cap`);
+  // The cap owns the whole decoration layer now, warnings excluded.
+  const capStart = perfCss.indexOf('html[data-raid-fps="30"]');
+  const capBlock = perfCss.slice(capStart, perfCss.indexOf('}', capStart) + 1);
+  for (const ambient of ['.potion-glass-sheen', '.potion-sparkle', '.orb-fog-wisp', '.orb-material',
+    '.coin-3d', '.hud-mech-art', '.hud-xp-crystal', '.mech-portrait']) {
+    assert.ok(capBlock.includes(ambient), `${ambient} listens to the frame cap`);
+  }
+  for (const warn of ['.cell.lethal', '.hud-heart-ic', 'hud-low-hp']) {
+    assert.ok(!capBlock.includes(warn), `${warn} is a warning and must not be capped`);
   }
   // Calm is the battery switch: every ambient loop on the field must stop, not
   // just the ones the idle list happened to mention.

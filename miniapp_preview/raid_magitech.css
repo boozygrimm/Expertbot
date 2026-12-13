@@ -3784,13 +3784,15 @@ html.android-app .class-picker {
   0%, 100% { transform: translateY(0) scale(1); }
   50% { transform: translateY(-1.5px) scale(1.016); }
 }
+/* Breathing armour used a `filter` on every frame; opacity reads the same and
+   never leaves the compositor. */
 @keyframes hud-aura-breathe {
-  0%, 100% { opacity: 0.84; filter: brightness(1); }
-  50% { opacity: 1; filter: brightness(1.18); }
+  0%, 100% { opacity: 0.84; }
+  50% { opacity: 1; }
 }
 @keyframes hud-xp-twinkle {
-  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 5px rgba(196, 107, 255, 0.66)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.78)); }
-  50% { transform: scale(1.07); filter: drop-shadow(0 0 9px rgba(232, 166, 255, 0.92)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.78)); }
+  0%, 100% { transform: scale(1); opacity: .78; }
+  50% { transform: scale(1.07); opacity: 1; }
 }
 @keyframes hud-tube-flow {
   0% { transform: translateY(85%); opacity: 0; }
@@ -9157,7 +9159,10 @@ html[data-cosmetic-frame-hud] .hud-console::after {
   mask-image: linear-gradient(#000, #000), radial-gradient(ellipse at 50% 50%, transparent 46%, #000 78%);
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
-  animation: hud-frame-sparkle 7s linear infinite, hud-frame-breathe 5.5s ease-in-out infinite;
+  /* Two shimmer layers were repainting `background-position` over the whole HUD
+     frame every frame. A single opacity breath reads the same and stays on the
+     compositor: same look, no repaint. */
+  animation: hud-frame-breathe 5.5s ease-in-out infinite;
 }
 /* ::before is already the console's inner hairline, so the halo breathes on the
    ::after layer together with the glints. */
@@ -9168,10 +9173,6 @@ html[data-raid-idle="1"] .hud-console::after {
 }
 @media (prefers-reduced-motion: reduce) {
   .hud-console::after { animation: none; }
-}
-@keyframes hud-frame-sparkle {
-  from { background-position: 0 0, 0 0, 0 0; }
-  to { background-position: 46px 38px, -62px 54px, 54px -47px; }
 }
 @keyframes hud-frame-breathe {
   0%, 100% { opacity: .22; }
@@ -11188,24 +11189,49 @@ html body .perf-preference .perf-fps-segments label:has(input:focus-visible) {
    it. Slowing those loops to the chosen rate keeps every gameplay cue — tile
    movement, lethal pulse, bursts — at full speed, while cutting the per-frame
    work the phone does while the player is just looking at the field.
-   `animation-duration` is doubled rather than paused so a capped board still
-   breathes instead of turning into a static picture. */
+   At 30 fps the decoration is PAUSED, not slowed: doubling `animation-duration`
+   left every compositor loop running at the panel's own rate, so the board kept
+   paying for frames it never showed — the cap cost the same and looked worse.
+   Warning loops (low HP pulse, lethal skull) stay live at every rate: the player
+   reads them. */
 html[data-raid-fps="30"] :is(
+  /* Tile decoration: idle sway, glints, coin spin, shield float. None of it
+     tells the player anything — the tile type does. */
+  .raid-orb .orb-core > .coin-3d,
+  .coin-face::after,
+  .raid-orb[data-type="shield"] .orb-core > .shield-texture,
+  .raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-art,
+  .raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-glint::before,
+  .weapon-tip-sparkle,
+  /* Tile material and fog: the two biggest per-tile loops on the field. Calm
+     already stops them; a 30 fps cap has to reach them too. */
+  .orb-material,
+  .orb-material::before,
+  .orb-fog-wisp,
   .cell.type-potion .potion-glass-sheen,
   .cell.type-potion .potion-sparkle,
   .cell.type-potion .potion-bubble,
   .cell.type-potion .potion-vessel[data-potion="explosive"],
   .cell.type-potion .explosive-core-glow,
   .cell.type-potion .explosive-ember,
-  .orb-fog-wisp,
-  .orb-material,
-  .orb-material::before,
-  .raid-orb .orb-core > .coin-3d,
-  .raid-orb[data-type="shield"] .shield-texture,
-  .raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-art,
-  .hud-xp-crystal,
-  .hud-coin-3d
-) { animation-duration: 200% !important; }
+  /* HUD decoration. The warning loops (low HP, lethal) are NOT here: they are
+     read, not decoration. */
+  .hud-mech-art,
+  .hud-weapon-glint::before,
+  .hud-coin-3d,
+  .hud-xp-crystal svg,
+  .hud-trophy-badge.is-on-board,
+  .hud-weapon-slot[data-boosted="1"] .hud-weapon-frame,
+  .hud-armor-glow .fill-armor,
+  .hud-console :is(.fill-hp, .fill-xp, .fill-upgrade)::after,
+  .hud-console .fill-gold::after,
+  .hud-challenge-sparkles > i,
+  .vs-gift,
+  /* Pilot portraits: ambience only. */
+  .mech-portrait,
+  .mech-portrait-ring,
+  .mech-detail-portrait img
+) { animation-play-state: paused !important; }
 /* Calm mode is the battery switch, so it must cover the whole board, not just
    the pieces the idle pause happened to list. On phones the potion sheen and
    sparkle keep running unless the device was measured as lite, and the second

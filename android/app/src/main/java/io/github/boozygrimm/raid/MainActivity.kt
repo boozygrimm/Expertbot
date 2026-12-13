@@ -5,7 +5,6 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
@@ -34,7 +33,6 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.FileInputStream
 import java.util.Locale
-import kotlin.math.abs
 
 class MainActivity : AppCompatActivity() {
 
@@ -47,11 +45,6 @@ class MainActivity : AppCompatActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var webViewReady = false
     private var pendingFilePathCallback: ValueCallback<Array<Uri>>? = null
-    // Frame rate the web page asked the panel for, in fps. 0 means the page has
-    // no opinion (Auto) and the system picks. Kept in a field because the mode
-    // is reset when the window goes to the background, and the page must not
-    // have to ask again after every resume.
-    private var requestedFrameRate = 0
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -247,76 +240,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Puts the display in a mode that actually matches the frame-rate cap the
-     * player chose. Called from the JS bridge and on resume.
-     *
-     * Only ever LOWERS the refresh rate, and only to a mode of the same
-     * resolution. Two reasons:
-     *  - Raising it is what OEM skins refuse (ColorOS/OxygenOS keep third-party
-     *    apps under a ceiling and their game spaces hold the panel high), so a
-     *    higher request is a promise we cannot keep;
-     *  - A different mode can carry a different resolution or density, which
-     *    moves the whole game, not just its cadence.
-     *
-     * The cap alone only limits how often the game paints: a 120-144 Hz panel
-     * keeps refreshing — and heating — at its own rate with the board sitting
-     * still. Dropping the panel to the chosen rate is where the battery saving
-     * actually comes from.
-     */
-    fun applyPreferredFrameRate(fps: Int) {
-        requestedFrameRate = if (fps > 0) minOf(fps, MAX_FRAME_RATE_REQUEST) else 0
-        applyRequestedFrameRate()
-    }
-
-    private fun applyRequestedFrameRate() {
-        if (!::webView.isInitialized) return
-        try {
-            val target = requestedFrameRate
-            if (target <= 0) {
-                // Hand the display back: preferredDisplayModeId 0 means "no
-                // preference", so the system returns to its adaptive rate.
-                window.attributes = window.attributes.apply {
-                    preferredDisplayModeId = 0
-                    preferredRefreshRate = 0f
-                }
-                postFrameRateHint(0f)
-                return
-            }
-            val rate = target.toFloat()
-            val display = this.display ?: return
-            val current = display.mode
-            val now = display.refreshRate
-            // The hint is free and OEMs honour it more often than the mode id;
-            // it never moves the resolution, so it is safe to set every time.
-            postFrameRateHint(rate)
-            if (rate >= now - 0.5f) {
-                // Asking for more than the panel runs today: nothing to gain and
-                // everything to lose if the request is refused and remembered.
-                window.attributes = window.attributes.apply { preferredDisplayModeId = 0 }
-                return
-            }
-            val lower = display.supportedModes
-                .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
-                .filter { it.refreshRate <= rate + 0.75f && it.refreshRate < now - 0.5f }
-                .minByOrNull { abs(it.refreshRate - rate) }
-            window.attributes = window.attributes.apply {
-                preferredDisplayModeId = lower?.modeId ?: 0
-            }
-        } catch (_: Exception) {
-            // A panel or skin that refuses to switch is not worth crashing over.
-        }
-    }
-
-    // View.setRequestedFrameRate() arrived in Android 15 and is the sanctioned
-    // way to state a rendering intention without touching the display mode.
-    private fun postFrameRateHint(rate: Float) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
-        try {
-            webView.setRequestedFrameRate(rate)
-        } catch (_: Exception) {
-        }
-    }
+    // The display mode is deliberately NOT switched here.
+    // 1.2.4 requested a panel mode for the chosen frame-rate cap; on OxygenOS
+    // the switch re-timed the compositor, missed vsync and doubled frames — the
+    // phone ran HOTTER than before. The web page caps how often it paints; the
+    // panel stays exactly as the system set it.
 
     private fun runBackgroundUpdateChecks() {
         scope.launch {
@@ -348,8 +276,6 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         webView.onResume()
         webView.resumeTimers()
-        // The window lost its display-mode request while backgrounded.
-        applyRequestedFrameRate()
         if (webViewReady) {
             webView.evaluateJavascript(
                 "if (typeof window.__RAID_ANDROID_APP_RESUMED__ === 'function') window.__RAID_ANDROID_APP_RESUMED__();",
@@ -463,8 +389,5 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val LOCAL_ORIGIN = "https://appassets.androidplatform.net/"
         private const val APP_BG_HEX = "#071718"
-        // 144 Hz is the highest mainstream phone panel; anything above it is a
-        // typo or a panel we have no business driving.
-        private const val MAX_FRAME_RATE_REQUEST = 144
     }
 }

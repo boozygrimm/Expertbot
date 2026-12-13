@@ -3371,11 +3371,11 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
     const apkBound = require('node:fs').readFileSync(require('node:path').join(__dirname, 'raid_magitech.html'), 'utf8');
     assert.match(apkBound, /data-release="147"[^]*?1\.2\.4/, 'the display-rate note names the app version that carries it');
     const gradle = require('node:fs').readFileSync(require('node:path').join(root, 'android', 'app', 'build.gradle.kts'), 'utf8');
-    assert.match(gradle, /\?: 124/, 'the APK version matches the note');
-    assert.match(gradle, /\?: "1\.2\.4"/);
+    assert.match(gradle, /\?: 125/, 'the APK version matches the current build');
+    assert.match(gradle, /\?: "1\.2\.5"/);
   }
 
-  for (const [seen, expected] of [['128', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133']], ['133', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134']], ['134', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135']], ['135', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136']]]) {
+  for (const [seen, expected] of [['128', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133']], ['133', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134']], ['134', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135']], ['135', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136']]]) {
     const b = await openMagitech({
       saved: { ...initialStorage, [updatesKey]: '58a7284cd014', [updatesReleaseKey]: seen },
       start: false, dismissUpdates: false,
@@ -3394,7 +3394,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '147');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '148');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });
@@ -9025,8 +9025,13 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
       'the opened mech card never wears a frame');
 
     // 4. Sparkles: CSS-only, and they yield to lite devices, idle state and reduced motion.
-    assert.match(BUILT_HTML, /html\[data-cosmetic-frame-hud\] \.hud-console:after\{[^}]*hud-frame-sparkle/,
-      'the battle panel carries the sparkle animation');
+    // The frame used to repaint `background-position` across the whole console
+    // on every frame. The breathing opacity loop looks the same and stays on the
+    // compositor, which is where a battery fix has to live.
+    assert.match(BUILT_HTML, /html\[data-cosmetic-frame-hud\] \.hud-console:after\{[^}]*hud-frame-breathe/,
+      'the battle panel carries its breathing glow');
+    assert.doesNotMatch(BUILT_HTML, /hud-frame-sparkle/,
+      'no per-frame background repaint on the HUD frame');
     assert.match(BUILT_HTML, /html\[data-raid-perf=lite\] \.hud-console:after/, 'sparkles stop on lite devices');
     assert.match(BUILT_HTML, /prefers-reduced-motion:reduce/, 'sparkles respect reduced motion');
     assert.doesNotMatch(BUILT_HTML, /requestAnimationFrame\([^)]*sparkle/i, 'sparkles are not JS-driven');
