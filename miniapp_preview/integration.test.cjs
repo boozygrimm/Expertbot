@@ -3371,11 +3371,11 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
     const apkBound = require('node:fs').readFileSync(require('node:path').join(__dirname, 'raid_magitech.html'), 'utf8');
     assert.match(apkBound, /data-release="147"[^]*?1\.2\.4/, 'the display-rate note names the app version that carries it');
     const gradle = require('node:fs').readFileSync(require('node:path').join(root, 'android', 'app', 'build.gradle.kts'), 'utf8');
-    assert.match(gradle, /\?: 124/, 'the APK version matches the note');
-    assert.match(gradle, /\?: "1\.2\.4"/);
+    assert.match(gradle, /\?: 125/, 'the APK version matches the current build');
+    assert.match(gradle, /\?: "1\.2\.5"/);
   }
 
-  for (const [seen, expected] of [['128', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133']], ['133', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134']], ['134', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135']], ['135', ['147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136']]]) {
+  for (const [seen, expected] of [['128', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133']], ['133', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134']], ['134', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135']], ['135', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136']]]) {
     const b = await openMagitech({
       saved: { ...initialStorage, [updatesKey]: '58a7284cd014', [updatesReleaseKey]: seen },
       start: false, dismissUpdates: false,
@@ -3394,7 +3394,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '147');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '148');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });

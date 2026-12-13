@@ -410,6 +410,12 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
   if (introG && !readRaw(targetPrefix, 'raid:storyIntroSeen')) {
     writeRaw(targetPrefix, 'raid:storyIntroSeen', introG);
   }
+  // Device preferences (frame-rate cap, calm effects): the guest's choice is
+  // what the player is looking at right now, so it wins over whatever the
+  // target account stored. Without this, linking a cloud account switched the
+  // battery setting back to Auto mid-session.
+  const perfG = readRaw(guestPrefix, 'raid:perfSettings');
+  if (perfG) writeRaw(targetPrefix, 'raid:perfSettings', perfG);
 }
 
 export function switchAndroidAccount(nextTgId, { mergeGuest = false } = {}) {
@@ -441,7 +447,13 @@ export function switchAndroidAccount(nextTgId, { mergeGuest = false } = {}) {
 
 export function resetLocalProfileStorage() {
   if (PROFILE_PREFIX === null) return false;
-  const keepSuffixes = new Set(['visualPreferences', 'vividTiles', 'updatesSeen', 'haptics', 'appearance']);
+  // Presentation choices belong to the DEVICE, not the pilot: a reset wipes
+  // progress, not the player's eyes. `perfSettings` (frame-rate cap + calm
+  // effects) was missing here, so a profile reset silently dropped the battery
+  // setting back to Auto and the game looked "reset" on the next launch.
+  const keepSuffixes = new Set([
+    'visualPreferences', 'vividTiles', 'updatesSeen', 'haptics', 'appearance', 'perfSettings',
+  ]);
   try {
     const keysToRemove = [];
     for (let i = 0; i < localStorage.length; i++) {
