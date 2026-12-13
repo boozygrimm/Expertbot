@@ -12860,9 +12860,11 @@ test('app update notice: banner only when the API reports a newer build, dialog 
         }
         return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
       };
-      // Store build: the game must never install an APK itself.
+      // Store build from the release that has a real in-place installer.
       window.RaidAndroid = {
-        getOtaStatusJson: () => JSON.stringify({ versionName: '1.2.0', flavor: 'store', selfUpdate: false }),
+        getOtaStatusJson: () => JSON.stringify({
+          versionName: '1.2.0', flavor: 'store', selfUpdate: false, canInstallApk: true,
+        }),
         openApkReleasePage: url => opened.push(url),
         prepareApkUpdate: (version, url, filename, sums) => {
           prepared.push({ version, url, filename, sums });
@@ -12902,6 +12904,47 @@ test('app update notice: banner only when the API reports a newer build, dialog 
   } finally { b.dom.window.close(); }
 });
 
+test('app update notice: a 1.2.2 store build falls back to the release page', async () => {
+  // 1.2.2's store flavor has an EMPTY installer: it must never be told to
+  // "install in place", or the button does nothing at all. The bridge reports
+  // canInstallApk only from the release that really has the installer.
+  const opened = [];
+  let nativeCalls = 0;
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          ok: true, version: '1.2.3', update_available: true,
+          filename: 'raid-1.2.3-store-release.apk',
+          download_url: 'https://example.test/raid-1.2.3-store-release.apk',
+          sums_url: 'https://example.test/SHA256SUMS.txt',
+          release_url: 'https://example.test/releases/apk-v1.2.3',
+        }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        // Exactly what 1.2.2 store reports: no self-update, no capability flag.
+        getOtaStatusJson: () => JSON.stringify({ versionName: '1.2.2', flavor: 'store', selfUpdate: false }),
+        prepareApkUpdate: () => { nativeCalls += 1; return true; },
+        installApkUpdate: () => { nativeCalls += 1; },
+        openApkReleasePage: url => opened.push(url),
+      };
+      window.open = url => { opened.push(url); return null; };
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    await until(() => !doc.querySelector('#android-ota-banner').hidden, 4000);
+    doc.querySelector('#android-ota-apply-btn').click();
+    doc.querySelector('#app-update-go').click();
+    assert.equal(nativeCalls, 0, 'an app with no installer is never asked to install');
+    assert.deepEqual(opened, ['https://example.test/releases/apk-v1.2.3'],
+      'it shows the release page, where the browser can download and install');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('app update notice: a direct build uses the same in-place install path', async () => {
   const prepared = [];
   let installs = 0;
@@ -12919,7 +12962,9 @@ test('app update notice: a direct build uses the same in-place install path', as
         }) })
         : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
       window.RaidAndroid = {
-        getOtaStatusJson: () => JSON.stringify({ versionName: '1.2.0', flavor: 'direct', selfUpdate: true }),
+        getOtaStatusJson: () => JSON.stringify({
+          versionName: '1.2.0', flavor: 'direct', selfUpdate: true, canInstallApk: true,
+        }),
         prepareApkUpdate: (version, url, filename, sums) => { prepared.push({ version, filename, sums }); return true; },
         installApkUpdate: () => { installs += 1; },
       };
@@ -12950,7 +12995,9 @@ test('app update notice: a current build shows no banner and no dialog', async (
         ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, version: '1.2.0', update_available: false }) })
         : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
       window.RaidAndroid = {
-        getOtaStatusJson: () => JSON.stringify({ versionName: '1.2.0', flavor: 'direct', selfUpdate: true }),
+        getOtaStatusJson: () => JSON.stringify({
+          versionName: '1.2.0', flavor: 'direct', selfUpdate: true, canInstallApk: true,
+        }),
       };
     },
   });

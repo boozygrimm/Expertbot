@@ -171,6 +171,11 @@ class RaidJsBridge(
         obj.put("versionCode", BuildConfig.VERSION_CODE)
         obj.put("flavor", BuildConfig.FLAVOR_NAME)
         obj.put("selfUpdate", BuildConfig.SELF_UPDATE_ENABLED)
+        // 1.2.2 shipped an EMPTY installer for the store flavor: it reports
+        // canInstall only from the release that actually has one, so the page
+        // never offers an in-place install to an app that would silently do
+        // nothing. Older builds fall back to the release page instead.
+        obj.put("canInstallApk", BuildConfig.SELF_UPDATE_ENABLED || BuildConfig.VERSION_CODE >= 123)
         obj.put("apkUpdate", apkRelease != null)
         obj.put("apkVersion", apkRelease?.versionName ?: "")
         return obj.toString()

@@ -74,10 +74,14 @@ ORNAMENT_IDS = (
     'water_pearl', 'water_star', 'water_coral', 'water_shell', 'water_angler',
 )
 ORNAMENT_ASSETS = tuple(f'assets/ornaments/{oid}.webp' for oid in ORNAMENT_IDS)
-# APK versionCode that this page expects: the release that added in-place APK
-# install for the store flavor. Bump together with the first APK release that
-# ships it; the Android OtaUpdater refuses anything older (fail-closed).
-MIN_APK_VERSION_CODE = 123
+# APK versionCode that this page expects. Kept at 1 on purpose: an installed
+# 1.2.2 (code 122) has an EMPTY ApkSelfUpdater for the store flavor, so it can
+# never install an APK itself — but it CAN show the update banner and send the
+# player to the release page, where the browser downloads and installs the file.
+# Gating it out here would strand those players with no Web-OTA and no banner.
+# Once everyone is on a flavor with real in-place install, this can go to the
+# current release code (fail-closed for older builds).
+MIN_APK_VERSION_CODE = 1
 
 JS_SOURCES = (
     'src/main.js',

@@ -21,7 +21,7 @@ export function registerAppUpdateContext(context = {}) {
   if (typeof context.isAndroid === 'function') IS_ANDROID = context.isAndroid;
 }
 
-let RELEASE = null, INSTALLED = '', CAN_SELF_INSTALL = false;
+let RELEASE = null, INSTALLED = '', CAN_SELF_INSTALL = false, CAN_INSTALL_APK = false;
 // A late check can resolve after the page/WebView is gone (the Android app is
 // closing). Returning null instead of throwing keeps that a no-op rather than
 // an unhandled rejection.
@@ -67,12 +67,13 @@ function startUpdate() {
   const bridge = window.RaidAndroid;
   const url = RELEASE?.release_url || RELEASE?.download_url || '';
   closeAppUpdateDialog();
-  // Inside the app both flavors download the APK itself: the native side
-  // verifies SHA-256 and starts the install. Direct installs at once, store
-  // hands the same file to Android's own installer, which asks the player.
-  // No page, no browser — the file lands where they tapped.
-  if (IS_ANDROID() && bridge?.prepareApkUpdate?.(RELEASE.version, RELEASE.download_url,
-    RELEASE.filename, RELEASE.sums_url) && bridge?.installApkUpdate) {
+  // Modern builds (code 123+) download the APK themselves: the native side
+  // verifies SHA-256 and starts the install, the store flavor handing the file
+  // to Android's own installer. No page, no browser — the file lands where they
+  // tapped. An older store build has no installer at all, so it takes the page
+  // path below and lets the browser do the job.
+  if (IS_ANDROID() && CAN_INSTALL_APK && bridge?.prepareApkUpdate?.(RELEASE.version,
+    RELEASE.download_url, RELEASE.filename, RELEASE.sums_url) && bridge?.installApkUpdate) {
     bridge.installApkUpdate();
     return;
   }
@@ -87,6 +88,10 @@ export function initAppUpdate() {
     const native = JSON.parse(window.RaidAndroid?.getOtaStatusJson?.() || 'null');
     INSTALLED = String(native?.versionName || '');
     CAN_SELF_INSTALL = native?.selfUpdate === true;
+    // Say yes only when the native side really has an in-place installer.
+    // 1.2.2 (store) reports nothing here, so it gets the release page: the
+    // browser can download and install the file even when the app cannot.
+    CAN_INSTALL_APK = native?.canInstallApk === true;
   } catch (ignored) {}
   const bannerBtn = el('android-ota-apply-btn');
   // A downloaded Web-OTA bundle is promoted at once; anything else opens the dialog.
