@@ -5779,10 +5779,10 @@ test('release notice shows one short current item and keeps older notes collapse
   // #144 shipped, so it moved to the archive and #145 (battle-screen heat) is
   // the note players see once.
   // #145 shipped, so #146 (leaderboard rows + the souvenir year rule) is current.
-  assert.match(current, /data-release="148"[^]*?свою же ошибку из 1\.2\.4/i);
+  assert.match(current, /data-release="148"[^]*?берегут телефон по-настоящему/i);
   assert.match(current, /Движение плиток и правила боя не менялись/i, 'the note says gameplay is untouched');
   assert.match(current, /больше не сбрасывается/i, 'the note says the choice sticks');
-  assert.match(current, /Просьба убрана совсем/i, 'the note says the display request is gone');
+  assert.match(current, /работает так, как решила система/i, 'the note says the screen is untouched');
   assert.match(html, /data-release="147"[^]*?держит заряд дольше/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="146"[^]*?Топы стали читаться/i);
   assert.match(html, /data-release="145"[^]*?В бою телефон греется меньше/i, 'the previous note moves into the archive');
@@ -5800,9 +5800,9 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
-  assert.match(LOCALE_EN.UPDATES[148], /Fixed my own mistake from 1\.2\.4/i);
+  assert.match(LOCALE_EN.UPDATES[148], /finally spare the phone/i);
   assert.match(LOCALE_EN.UPDATES[148], /no longer resets/i);
-  assert.match(LOCALE_EN.UPDATES[148], /request is gone entirely/i);
+  assert.match(LOCALE_EN.UPDATES[148], /exactly as the system decided/i);
   assert.match(LOCALE_EN.UPDATES[147], /keeps its charge longer/i);
   assert.doesNotMatch(LOCALE_EN.UPDATES[148], /20\d\d|ColorOS|OxygenOS|compositor/i, 'no vendor or engine jargon in player copy');
   assert.match(LOCALE_EN.UPDATES[146], /leaderboards read at a glance/i);
