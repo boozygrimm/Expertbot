@@ -5776,8 +5776,13 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="144"[^]*?Настройки батареи стали аккуратными/i);
-  assert.match(current, /компактная строка/i);
+  // #144 shipped, so it moved to the archive and #145 (battle-screen heat) is
+  // the note players see once.
+  assert.match(current, /data-release="145"[^]*?Нагрев в бою/i);
+  // The note must name the number the cap really reaches on a high-refresh
+  // panel, so a counter in another app no longer looks broken.
+  assert.match(current, /на \d+ Гц это \d+ кадров/i);
+  assert.match(html, /data-release="144"[^]*?Настройки батареи стали аккуратными/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="143"[^]*?Кнопка «Обновить» больше не молчит/i, 'the previous note moves into the archive');
   // #141 is now history, not the current note.
   assert.match(html, /data-release="141"[^]*?Телефон больше не греется впустую/i, 'the previous note moves into the archive');
@@ -5791,6 +5796,9 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[145], /battle-screen heat/i);
+  assert.match(LOCALE_EN.UPDATES[145], /\d+ on a \d+ Hz screen/i);
+  assert.doesNotMatch(LOCALE_EN.UPDATES[145], /20\d\d|January|February|March|April|December/i);
   assert.match(LOCALE_EN.UPDATES[144], /battery settings look tidy now/i);
   assert.match(LOCALE_EN.UPDATES[144], /no longer leaves English labels stuck/i);
   assert.doesNotMatch(LOCALE_EN.UPDATES[144], /20\d\d|January|February|March|April|December/i);
@@ -5845,7 +5853,7 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="144"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="145"/, 'the current release is not duplicated in history');
   assert.match(archive, /data-release="141"[^]*?Телефон больше не греется/i, 'the previous note moved here');
   assert.match(archive, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
   assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);
@@ -7356,6 +7364,41 @@ test('battery settings: one frame budget for every drawing loop, and a 30 fps ca
   assert.equal(perf.perfFrameDue(1000, { mode: '30' }), true);
   assert.equal(perf.perfFrameDue(1032, { mode: '30' }), true, '32.0 ms after a 33.3 ms budget is not a miss');
 
+  // High-refresh panels: the cap must never paint MORE than the chosen rate,
+  // and must stay steady rather than alternating two and three display frames.
+  // (A "grid" that averages 60 on a 144 Hz phone reads as judder and defeats
+  // the cap's whole point, which is heat.)
+  for (const [hz, cap, expected] of [[60, 60, 60], [60, 30, 30], [90, 60, 45], [90, 30, 30],
+    [120, 60, 60], [120, 30, 30], [144, 60, 48], [144, 30, 29], [165, 60, 55]]) {
+    const step = 1000 / hz;
+    perf.resetPerfFrameClock();
+    let paints = 0, first = true, lastPaint = 0, uneven = 0;
+    const gapsSeen = new Set();
+    for (let t = 0; t <= 3000; t += step) {
+      if (!perf.perfFrameDue(t, { mode: String(cap) })) continue;
+      if (first) { first = false; lastPaint = t; continue; }
+      gapsSeen.add(Math.round(t - lastPaint)); lastPaint = t; paints++;
+    }
+    const measured = paints / (3000 / 1000);
+    assert.ok(measured <= cap + 0.5, `${hz} Hz panel with a ${cap} fps cap paints ${measured.toFixed(1)} fps — never above the cap`);
+    assert.ok(Math.abs(measured - expected) <= expected * 0.06,
+      `${hz} Hz panel with a ${cap} fps cap paints ${measured.toFixed(1)} fps, expected ~${expected}`);
+    // Steady cadence: one display-frame step, not a mix of two.
+    assert.equal(gapsSeen.size, 1, `${hz} Hz / ${cap} fps keeps a single, even cadence (saw ${[...gapsSeen].join('/')} ms)`);
+  }
+  // The note must promise only what the panel can deliver.
+  assert.equal(perf.paintedFrameRate('60', true, 144), 48, 'a 144 Hz panel cannot paint a 60 cap evenly: it paints 48');
+  assert.equal(perf.paintedFrameRate('60', true, 120), 60, 'a 120 Hz panel reaches the 60 cap');
+  assert.equal(perf.paintedFrameRate('60', true, 90), 45, 'a 90 Hz panel paints 45 for a 60 cap');
+  assert.equal(perf.paintedFrameRate('30', true, 144), 29, 'a 144 Hz panel paints 29 for a 30 cap');
+  assert.equal(perf.paintedFrameRate('60', true, 0), 60, 'without a measured panel the cap itself is the answer');
+
+  // Jitter tolerance: a frame 1 ms short of the budget still counts, otherwise
+  // a perfectly healthy capped loop would halve itself.
+  perf.resetPerfFrameClock();
+  assert.equal(perf.perfFrameDue(1000, { mode: '30' }), true);
+  assert.equal(perf.perfFrameDue(1032, { mode: '30' }), true, '32.0 ms after a 33.3 ms budget is not a miss');
+
   // The 32 ms "slow frame" rule must follow the active budget, or the game
   // downgrades itself to lite the moment the player picks 30 fps.
   const board = readFileSync(new URL('./src/board_combat.js', import.meta.url), 'utf8');
@@ -7374,6 +7417,57 @@ test('battery settings: one frame budget for every drawing loop, and a 30 fps ca
   }
   assert.equal((html.match(/data-raid-calm-toggle/g) || []).length, 3, 'calm effects are reachable from every settings surface');
   assert.equal((html.match(/data-raid-perf-status/g) || []).length, 3, 'each surface explains what the choice does');
+  // A cap that JS honours but CSS ignores is a half-fix: the compositor kept
+  // running every board loop at the panel rate no matter what the player chose.
+  const perfCss = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.match(perfCss, /html\[data-raid-fps="30"\] :is\(/, 'a 30 fps cap slows the board CSS loops');
+  for (const ambient of ['.potion-glass-sheen', '.potion-sparkle', '.orb-fog-wisp', '.orb-material']) {
+    const capBlock = perfCss.slice(perfCss.indexOf('html[data-raid-fps="30"]'));
+    assert.ok(capBlock.slice(0, 1200).includes(ambient), `${ambient} listens to the frame cap`);
+  }
+  // Calm is the battery switch: every ambient loop on the field must stop, not
+  // just the ones the idle list happened to mention.
+  const calmStart = perfCss.indexOf('html[data-raid-decor="off"] :is(');
+  assert.ok(calmStart > 0, 'calm mode covers the board ambient layer');
+  const calmBlock = perfCss.slice(calmStart, calmStart + 1200);
+  for (const ambient of ['.potion-glass-sheen', '.potion-sparkle', '.potion-bubble', '.explosive-ember', '.orb-fog-wisp.orb-fog-back']) {
+    assert.ok(calmBlock.includes(ambient), `calm stops ${ambient} on the battlefield`);
+  }
+  // Gameplay cues must stay: the lethal warning and tile movement are how the
+  // player reads the board, so no cap or calm rule may touch them.
+  for (const cue of ['.cell.lethal', '.raid-orb']) {
+    assert.doesNotMatch(calmBlock, new RegExp(cue.replace('.', '\\.') + '(\\s|,|\\))'), `calm leaves ${cue} alone`);
+  }
+  // The note must not pretend a cap slows the display: on a 120 Hz phone the
+  // panel keeps refreshing at 120, we only paint less. A third-party counter
+  // showed the old blame-the-user result, so both numbers are named.
+  // Minimal document stub: the status note only needs querySelectorAll, and a
+  // real jsdom window would swap globals the rest of this test relies on.
+  const nodes = [{ textContent: '' }];
+  const previousDoc = globalThis.document;
+  const stubDoc = { querySelectorAll: sel => (sel === '[data-raid-perf-status]' ? nodes : []) };
+  stubDoc.documentElement = { setAttribute() {}, dataset: {} };
+  globalThis.document = stubDoc;
+  const probe = await import(`data:text/javascript;base64,${Buffer.from(perfSrc).toString('base64')}`);
+  probe.registerPerfStorage(null);
+  const dom = { querySelector: () => nodes[0] };
+  probe.setDisplayRefreshHzForTests(0);
+  probe.PERF_SETTINGS.frameRate = '30';
+  probe.refreshPerfStatusText();
+  // The module is loaded with tx() stubbed to return the EN key, so the key
+  // itself is the assertion: which template the note picks, not its wording.
+  assert.equal(dom.querySelector('[data-raid-perf-status]').textContent, 'perfStatusCap',
+    'a 60 Hz panel gets the short form without a second number');
+  probe.setDisplayRefreshHzForTests(120);
+  probe.refreshPerfStatusText();
+  assert.equal(dom.querySelector('[data-raid-perf-status]').textContent, 'perfStatusCapPanel',
+    'a high-refresh panel names its own rate next to the cap');
+  probe.PERF_SETTINGS.frameRate = 'auto';
+  probe.refreshPerfStatusText();
+  assert.equal(dom.querySelector('[data-raid-perf-status]').textContent, 'perfStatusAutoPanel', 'auto names the panel too');
+  probe.setDisplayRefreshHzForTests(0);
+  globalThis.document = previousDoc;
+
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const decorBlock = css.slice(css.indexOf('html[data-raid-decor="off"] .coin-3d,'),
     css.indexOf('animation-play-state: paused !important;', css.indexOf('html[data-raid-decor="off"] .coin-3d,')) + 40);

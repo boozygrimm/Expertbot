@@ -9,11 +9,14 @@ export const AUTO_IDLE_FPS = 30, AUTO_BATTLE_FPS = 60;
 export const PERF_SETTINGS = { frameRate: 'auto', calmEffects: false };
 
 let NOW = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
-let LAST_FRAME = 0, LOW_END = false;
+let LOW_END = false;
+// Grid state per drawing loop: `target` is the next paint time, `last` the last
+// accepted frame. The default (untracked) loop keeps its own entry.
+let LAST_STATE = null;
 let storage = null;
 
 export function setPerfClockForTests(nowFn) { NOW = typeof nowFn === 'function' ? nowFn : () => Date.now(); }
-export function resetPerfFrameClock() { LAST_FRAME = 0; LAST_BY_LOOP.clear(); }
+export function resetPerfFrameClock() { LAST_STATE = null; LAST_BY_LOOP.clear(); }
 export function setAutoBattleLowEnd(lowEnd) { LOW_END = !!lowEnd; }
 // Storage is injected: importing profile_visuals.js here would duplicate most
 // of the client inside the bundle.
@@ -33,17 +36,49 @@ export function frameBudgetMs(mode = PERF_SETTINGS.frameRate, battleActive = fal
 
 // 33.1 ms against a 33.3 ms budget must not be a miss, or a healthy capped
 // loop halves itself.
+//
+// The cap paints the first display frame at or after the budget, which keeps a
+// perfectly steady cadence: on a 120 Hz panel that is every second frame, on a
+// 144 Hz panel every third (48 fps), on a 90 Hz panel every second (45 fps).
+// A "grid" that alternates two and three display frames would average 60 on a
+// 144 Hz phone, but the 13.9/20.8 ms rhythm reads as judder — a steady cadence
+// below the cap looks smoother than an uneven one at the cap, and costs less
+// heat. `paintedFrameRate()` reports what the panel can actually do so the
+// settings note never promises a number the hardware cannot deliver.
+// Jitter tolerance: a frame 1-2 ms short of the budget is a hit, not a miss.
+// It has to stay tight — a "half a display frame" allowance overshoots the cap
+// itself (60 on a 144 Hz panel would paint every second frame = 72 fps).
+const TOLERANCE_MS = 2;
 const LAST_BY_LOOP = new Map();
 
 export function perfFrameDue(now = NOW(), { mode = PERF_SETTINGS.frameRate, battleActive = false, track = '' } = {}) {
   const budget = frameBudgetMs(mode, battleActive);
-  const last = track ? (LAST_BY_LOOP.get(track) || 0) : LAST_FRAME;
-  if (!last || now < last || now - last >= budget - 2) {
-    if (track) LAST_BY_LOOP.set(track, now);
-    else LAST_FRAME = now;
+  const state = track ? LAST_BY_LOOP.get(track) : LAST_STATE;
+  // A backwards clock (clock reset, suspend/resume) restarts instead of
+  // freezing the loop until wall time catches up with a stale mark.
+  if (!state || now < state.last || now - state.last > budget * 4) {
+    if (track) LAST_BY_LOOP.set(track, { last: now });
+    else LAST_STATE = { last: now };
+    return true;
+  }
+  // A 33.4 ms frame against a 33.3 ms budget is a full slot, not a miss.
+  if (now - state.last >= budget - TOLERANCE_MS) {
+    state.last = now;
     return true;
   }
   return false;
+}
+
+// What the cap really paints on this panel: the first display frame at or after
+// the budget, i.e. 48 fps for a 60 cap on 144 Hz. Display frames per slot come
+// from the measured panel rate, so the note can say it instead of guessing.
+export function paintedFrameRate(mode = PERF_SETTINGS.frameRate, battleActive = false, panelHz) {
+  const hz = Number(panelHz !== undefined && panelHz !== null ? panelHz : DISPLAY_HZ);
+  const budget = frameBudgetMs(mode, battleActive);
+  if (!(hz >= 30)) return Math.round(1000 / budget);
+  const frame = 1000 / hz;
+  const slots = Math.max(1, Math.ceil((budget - TOLERANCE_MS) / frame - 1e-9));
+  return Math.round(1000 / (slots * frame));
 }
 
 export function applyPerfSettings() {
@@ -111,6 +146,12 @@ export function initPerfSettings() {
   bindPrefs(document);
   applyPerfSettings();
   applyCalmEffectsProfile();
+  // Measure the panel once the first paint has settled, then let the note say
+  // "экран 120 Гц" instead of leaving the player to guess why a counter in a
+  // third-party overlay still shows more frames than the cap.
+  if (typeof window !== 'undefined' && typeof window.setTimeout === 'function' && !isJsdomEnv()) {
+    window.setTimeout(() => probeDisplayRefreshHz(refreshPerfStatusText), 400);
+  }
   window.addEventListener?.('storage', event => {
     if (event.key !== null && event.key !== storage?.key?.(PERF_SETTINGS_KEY)) return;
     loadPerfSettings();
@@ -149,13 +190,84 @@ function translatePanel() {
   });
 }
 
+// The panel has to answer the question the owner of a hot phone actually
+// asks: "did this do anything?". A cap only limits our paints; the display
+// keeps refreshing at its own rate, so the note names both numbers instead of
+// making a third-party frame counter look broken or unchanged.
+//
+// The display rate is measured, not guessed: there is no API for it, and a
+// wrong number would be worse than none. One short rAF sample on start-up and
+// whenever the panel opens, cached for the session.
+const COMMON_HZ = [60, 90, 120, 144, 165];
+let DISPLAY_HZ = 0, HZ_SAMPLING = false;
+
+export function displayRefreshHz() { return DISPLAY_HZ; }
+export function setDisplayRefreshHzForTests(hz) { DISPLAY_HZ = Number(hz) || 0; }
+
+function isJsdomEnv() {
+  const ua = typeof navigator === 'object' ? String(navigator.userAgent || '') : '';
+  return /jsdom/i.test(ua);
+}
+
+export function probeDisplayRefreshHz(done) {
+  const finish = hz => {
+    if (hz) DISPLAY_HZ = hz;
+    HZ_SAMPLING = false;
+    done?.(DISPLAY_HZ);
+  };
+  if (DISPLAY_HZ || HZ_SAMPLING) { done?.(DISPLAY_HZ); return; }
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') { finish(0); return; }
+  // Never sample under jsdom (tests count rAF calls) or while the tab is hidden:
+  // a background tab's frame gaps say nothing about the panel.
+  if (isJsdomEnv() || document.hidden) { finish(0); return; }
+  HZ_SAMPLING = true;
+  const gaps = [];
+  let last = 0, frames = 0;
+  const step = now => {
+    if (last) {
+      const gap = now - last;
+      // A background tab or a stalled first frame says nothing about the panel.
+      if (gap > 2 && gap < 60) gaps.push(gap);
+    }
+    last = now;
+    if (++frames < 30 && gaps.length < 28) { window.requestAnimationFrame(step); return; }
+    if (gaps.length < 10) { finish(0); return; }
+    gaps.sort((a, b) => a - b);
+    const median = gaps[Math.floor(gaps.length / 2)];
+    const raw = 1000 / median;
+    // Snap to the nearest panel rate: 8.33 ms frames are 120 Hz, not "119.9".
+    const snapped = COMMON_HZ.reduce((best, hz) => (Math.abs(hz - raw) < Math.abs(best - raw) ? hz : best), COMMON_HZ[0]);
+    finish(Math.abs(snapped - raw) <= snapped * 0.12 ? snapped : Math.round(raw));
+  };
+  window.requestAnimationFrame(step);
+}
+
+function panelPhrase(rate) {
+  if (rate === 'auto') {
+    const battle = LOW_END ? AUTO_IDLE_FPS : AUTO_BATTLE_FPS;
+    return tx('Авто: {battle} в бою, 30 в меню.', 'perfStatusAuto', { battle });
+  }
+  return tx('Потолок {fps} кадров.', 'perfStatusCap', { fps: rate });
+}
+
 export function refreshPerfStatusText() {
   const rate = PERF_SETTINGS.frameRate;
-  const text = PERF_SETTINGS.calmEffects
-    ? tx('Экономно: меньше бликов и частиц.', 'perfStatusCalm')
-    : rate === 'auto'
-      ? tx('Авто: 60 в бою, 30 в меню.', 'perfStatusAuto')
-      : tx('Потолок {fps} кадров.', 'perfStatusCap', { fps: rate });
+  // Name the display rate only when the panel runs above what the game paints:
+  // on an ordinary 60 Hz screen the extra clause would be noise.
+  const hz = DISPLAY_HZ > 60 ? DISPLAY_HZ : 0;
+  const painted = rate === 'auto' ? (LOW_END ? AUTO_IDLE_FPS : AUTO_BATTLE_FPS) : Number(rate);
+  let text;
+  if (PERF_SETTINGS.calmEffects) {
+    text = hz
+      ? tx('Экономно: меньше бликов и частиц · экран {hz} Гц.', 'perfStatusCalmPanel', { hz })
+      : tx('Экономно: меньше бликов и частиц.', 'perfStatusCalm');
+  } else if (hz && rate === 'auto') {
+    text = tx('Авто: {battle} в бою, 30 в меню · {real} из {hz} Гц.', 'perfStatusAutoPanel', { battle: painted, real: paintedFrameRate('auto', true), hz });
+  } else if (hz) {
+    text = tx('Потолок {fps} кадров · на {hz} Гц это {real} кадров.', 'perfStatusCapPanel', { fps: painted, real: paintedFrameRate(rate, true), hz });
+  } else {
+    text = panelPhrase(rate);
+  }
   for (const node of document.querySelectorAll('[data-raid-perf-status]')) {
     if (node.textContent !== text) node.textContent = text;
   }

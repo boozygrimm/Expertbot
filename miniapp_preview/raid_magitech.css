@@ -11139,3 +11139,46 @@ html body .perf-preference .perf-fps-segments label:has(input:checked) span { co
 html body .perf-preference .perf-fps-segments label:has(input:focus-visible) {
   outline:2px solid #eed18f; outline-offset:-2px; border-radius:999px;
 }
+
+/* --- Battle-screen heat: the frame cap also thins the board's own CSS loops ---
+   The frame-rate cap used to be invisible to CSS: `data-raid-fps` was written on
+   <html> and read by no rule, so a 120 Hz phone kept the compositor busy at the
+   panel rate whatever the player picked. Board decoration (potion sheen, crystal
+   sparkle, coin sway, weapon glints, fog) is ambient: nobody reads the board by
+   it. Slowing those loops to the chosen rate keeps every gameplay cue — tile
+   movement, lethal pulse, bursts — at full speed, while cutting the per-frame
+   work the phone does while the player is just looking at the field.
+   `animation-duration` is doubled rather than paused so a capped board still
+   breathes instead of turning into a static picture. */
+html[data-raid-fps="30"] :is(
+  .cell.type-potion .potion-glass-sheen,
+  .cell.type-potion .potion-sparkle,
+  .cell.type-potion .potion-bubble,
+  .cell.type-potion .potion-vessel[data-potion="explosive"],
+  .cell.type-potion .explosive-core-glow,
+  .cell.type-potion .explosive-ember,
+  .orb-fog-wisp,
+  .orb-material,
+  .orb-material::before,
+  .raid-orb .orb-core > .coin-3d,
+  .raid-orb[data-type="shield"] .shield-texture,
+  .raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-art,
+  .hud-xp-crystal,
+  .hud-coin-3d
+) { animation-duration: 200% !important; }
+/* Calm mode is the battery switch, so it must cover the whole board, not just
+   the pieces the idle pause happened to list. On phones the potion sheen and
+   sparkle keep running unless the device was measured as lite, and the second
+   fog layer was not covered at all. Calm now stops every ambient loop on the
+   field and leaves tile movement, the lethal warning and damage bursts alone. */
+html[data-raid-decor="off"] :is(
+  .cell.type-potion .potion-glass-sheen,
+  .cell.type-potion .potion-sparkle,
+  .cell.type-potion .potion-bubble,
+  .cell.type-potion .potion-vessel[data-potion="explosive"],
+  .cell.type-potion .explosive-core-glow,
+  .cell.type-potion .explosive-ember,
+  .cell.type-potion .explosive-ember-delay,
+  .orb-fog-wisp,
+  .orb-fog-wisp.orb-fog-back
+) { animation-play-state: paused !important; }
