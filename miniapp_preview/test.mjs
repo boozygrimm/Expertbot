@@ -5183,7 +5183,7 @@ test('magitech preparation flow: mech confirmation opens four-quadrant elemental
   for (const element of ['fire', 'air', 'earth', 'water']) assert.match(css, new RegExp(`data-selected-region="${element}"`));
 });
 
-test('magitech approved item motion: coin spins; sword uses restrained idle sway and a short slash only when collected', () => {
+test('magitech board items: coins spin and swords sway without perpetual glints', () => {
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   const js = RAID_RAW_SOURCES;
   const frames = name => {
@@ -5204,7 +5204,8 @@ test('magitech approved item motion: coin spins; sword uses restrained idle sway
   }
   assert.match(css, /animation:\s*coin-axial-turn 4\.8s ease-in-out infinite/);
   assert.match(css, /animation:\s*weapon-idle-sway 7\.2s ease-in-out infinite/);
-  assert.match(css, /animation:\s*weapon-natural-glint 5\.2s ease-in-out infinite/);
+  assert.match(css, /#board \.coin-face::after\s*\{\s*display:\s*none;\s*\}/, 'combat coin keeps its turn but has no independent sweeping highlight');
+  assert.match(css, /#board \.raid-orb\[data-type="sword"\] \.weapon-glint::before\s*\{\s*display:\s*none;\s*\}/, 'combat swords keep their sway but have no perpetual masked glint');
   assert.match(css, /\.raid-orb:is\(\[data-type="sword"\],\[data-type="arrow"\]\) \.weapon-art[\s\S]*?animation:weapon-idle-sway 7\.2s ease-in-out infinite/);
   assert.match(css, /\.raid-orb\.frozen\[data-type="sword"\] \.weapon-tip-sparkle/);
   assert.match(css, /weapon-glint\[data-weapon-art="techno-hammer-v2"\]::before[\s\S]*?animation-name:weapon-hammer-glint/);
@@ -5776,13 +5777,12 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  // #144 shipped, so it moved to the archive and #145 (battle-screen heat) is
-  // the note players see once.
-  // #145 shipped, so #146 (leaderboard rows + the souvenir year rule) is current.
-  assert.match(current, /data-release="148"[^]*?берегут телефон по-настоящему/i);
-  assert.match(current, /Движение плиток и правила боя не менялись/i, 'the note says gameplay is untouched');
-  assert.match(current, /больше не сбрасывается/i, 'the note says the choice sticks');
-  assert.match(current, /работает так, как решила система/i, 'the note says the screen is untouched');
+  // #149 is the one current note; #148 moved into the archive.
+  assert.match(current, /data-release="149"[^]*?Взрыв цепочки стал легче для поля/i);
+  assert.match(current, /Весь путь остаётся видимым/i, 'the note explains the quieter chain route');
+  assert.match(current, /новые плитки падают с правильной высоты/i, 'the note describes the refill correction');
+  assert.match(current, /Правила боя не менялись/i, 'the note says gameplay is untouched');
+  assert.match(html, /data-release="148"[^]*?берегут телефон по-настоящему/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="147"[^]*?держит заряд дольше/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="146"[^]*?Топы стали читаться/i);
   assert.match(html, /data-release="145"[^]*?В бою телефон греется меньше/i, 'the previous note moves into the archive');
@@ -5865,7 +5865,7 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="148"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="149"/, 'the current release is not duplicated in history');
   assert.match(archive, /data-release="141"[^]*?Телефон больше не греется/i, 'the previous note moved here');
   assert.match(archive, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
   assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);
@@ -6813,6 +6813,12 @@ test('snappy multi-color chain detonation & energy ribbon invariants (#79)', () 
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
   assert.match(js, /export const CHAIN_ENERGY_PALETTES = \{[\s\S]*?combat:[\s\S]*?coin:[\s\S]*?shield:[\s\S]*?potion:[\s\S]*?acid:[\s\S]*?mana:[\s\S]*?prism:/, 'multi-color energy palettes defined per chain type');
   assert.match(js, /export function drawChainDetonateFx\(/, 'live multi-color detonation arc links popping orbs');
+  const detonation = js.slice(js.indexOf('export function drawChainDetonateFx('), js.indexOf('export function drawOrbBurstFx('));
+  assert.match(detonation, /Keep the full route legible as one quiet stroke/);
+  assert.match(detonation, /for \(const s of segs\) \{\s*ctx\.moveTo\(s\.x0, s\.y0\);\s*ctx\.lineTo\(s\.x1, s\.y1\);/,
+    'the whole waiting route is drawn as one faint path, not one animated wave per future link');
+  assert.match(detonation, /if \(elapsed < t0\) continue;/, 'future links skip the per-frame plasma-wave work');
+  assert.doesNotMatch(detonation, /traceEnergyStrand\(ctx, s, 3\.6, 0\.14/, 'future links no longer each build a moving wave');
   assert.match(js, /const step = ordered\.length > 1 \? Math\.max\(36, 58 - Math\.max\(0, ordered\.length - 5\) \* 3\) : 0;/, 'chain pop-pop-pop cadence accelerated to 58..36ms');
   assert.match(js, /const corePopDur = 115;/, 'crisp 115ms orb pop collapse');
   assert.match(js, /grad\.setAttribute\('id', 'chain-energy-grad'\)/, 'renderChainLine applies a multi-stop SVG energy gradient');

@@ -832,6 +832,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    149: "<b>Chain bursts are lighter on the board.</b> The whole route stays visible, while the bright arc races along only the current link. Coins and swords no longer keep shining nonstop, and fresh tiles now fall from the right height. Combat rules are unchanged.",
     144: "<b>The battery settings look tidy now!</b> The frame-rate choice is one compact row right next to its own label, instead of stretched two-block buttons. Switching the language no longer leaves English labels stuck on the Russian panel.",
     142: "<b>The app can now update itself.</b> A new build is announced right in the Garage: one button, and the update downloads inside the game — progress and settings stay in place. The store version updates through the store.",
     143: "<b>The Update button no longer plays dead!</b> The update window used to open invisible and underneath the Garage screen. Now it is right in front of you, and every button does its own job: a downloaded build is applied right away, while a new app version is offered in its own window.",
