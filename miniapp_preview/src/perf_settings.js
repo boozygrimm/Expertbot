@@ -74,11 +74,16 @@ export function perfFrameDue(now = NOW(), { mode = PERF_SETTINGS.frameRate, batt
 // from the measured panel rate, so the note can say it instead of guessing.
 export function paintedFrameRate(mode = PERF_SETTINGS.frameRate, battleActive = false, panelHz) {
   const hz = Number(panelHz !== undefined && panelHz !== null ? panelHz : DISPLAY_HZ);
-  const budget = frameBudgetMs(mode, battleActive);
-  if (!(hz >= 30)) return Math.round(1000 / budget);
+  const budgetMs = frameBudgetMs(mode, battleActive);
+  if (!(hz >= 30)) return Math.round(1000 / budgetMs);
   const frame = 1000 / hz;
-  const slots = Math.max(1, Math.ceil((budget - TOLERANCE_MS) / frame - 1e-9));
-  return Math.round(1000 / (slots * frame));
+  const slots = Math.max(1, Math.ceil((budgetMs - TOLERANCE_MS) / frame - 1e-9));
+  // The note must never promise more than the player asked for: a 122 Hz panel
+  // measured by rAF is really a 120 Hz one, and rounding its slots gave "61 fps"
+  // for a 60 cap — a leak the player can read as a promise, not a measurement.
+  // Never promise more than the cap: a 122 Hz panel is a mis-measured 120 Hz one
+  // and rounding its slots gave "61 fps" for a 60 cap. Equal is fine (60 on 120).
+  return Math.min(Math.round(1000 / budgetMs), Math.round(1000 / (slots * frame)));
 }
 
 export function applyPerfSettings() {

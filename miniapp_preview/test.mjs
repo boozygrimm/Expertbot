@@ -7392,6 +7392,19 @@ test('battery settings: one frame budget for every drawing loop, and a 30 fps ca
   assert.equal(perf.paintedFrameRate('60', true, 90), 45, 'a 90 Hz panel paints 45 for a 60 cap');
   assert.equal(perf.paintedFrameRate('30', true, 144), 29, 'a 144 Hz panel paints 29 for a 30 cap');
   assert.equal(perf.paintedFrameRate('60', true, 0), 60, 'without a measured panel the cap itself is the answer');
+  // The note must never promise MORE than the chosen cap: a 122 Hz reading is a
+  // mis-measured 120 Hz panel, and rounding its slots once produced "61 fps"
+  // for a 60 cap — a leak the player reads as a broken promise.
+  for (const hz of [60, 90, 120, 122, 144, 165]) {
+    for (const [mode, cap] of [['60', 60], ['30', 30]]) {
+      const promised = perf.paintedFrameRate(mode, true, hz);
+      assert.ok(promised <= cap, `${hz} Hz panel promises ${promised} fps for a ${cap} cap`);
+      assert.ok(promised >= cap * 0.45, `${hz} Hz panel promises ${promised} fps — far below the ${cap} cap`);
+    }
+  }
+  // The panel that divides evenly must still report the cap exactly.
+  assert.equal(perf.paintedFrameRate('60', true, 120), 60);
+  assert.equal(perf.paintedFrameRate('60', true, 60), 60);
 
   // Jitter tolerance: a frame 1 ms short of the budget still counts, otherwise
   // a perfectly healthy capped loop would halve itself.
