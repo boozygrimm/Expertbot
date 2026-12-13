@@ -6,7 +6,10 @@
     "test:smoke": "node run_checks.mjs --smoke",
     "test:unit": "node --test test.mjs",
     "test:filter": "node run_checks.mjs --filter",
-    "build": "python build_raid_magitech.py"
+    "build": "python build_raid_magitech.py",
+    "test:changed": "node run_checks.mjs --changed",
+    "test:pr": "node run_checks.mjs --changed=pr",
+    "test:area": "node run_checks.mjs --area"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
