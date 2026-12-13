@@ -9025,8 +9025,13 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
       'the opened mech card never wears a frame');
 
     // 4. Sparkles: CSS-only, and they yield to lite devices, idle state and reduced motion.
-    assert.match(BUILT_HTML, /html\[data-cosmetic-frame-hud\] \.hud-console:after\{[^}]*hud-frame-sparkle/,
-      'the battle panel carries the sparkle animation');
+    // The frame used to repaint `background-position` across the whole console
+    // on every frame. The breathing opacity loop looks the same and stays on the
+    // compositor, which is where a battery fix has to live.
+    assert.match(BUILT_HTML, /html\[data-cosmetic-frame-hud\] \.hud-console:after\{[^}]*hud-frame-breathe/,
+      'the battle panel carries its breathing glow');
+    assert.doesNotMatch(BUILT_HTML, /hud-frame-sparkle/,
+      'no per-frame background repaint on the HUD frame');
     assert.match(BUILT_HTML, /html\[data-raid-perf=lite\] \.hud-console:after/, 'sparkles stop on lite devices');
     assert.match(BUILT_HTML, /prefers-reduced-motion:reduce/, 'sparkles respect reduced motion');
     assert.doesNotMatch(BUILT_HTML, /requestAnimationFrame\([^)]*sparkle/i, 'sparkles are not JS-driven');
