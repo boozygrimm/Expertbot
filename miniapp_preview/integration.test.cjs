@@ -12969,7 +12969,49 @@ test('app update notice: the APK banner is not erased by the Web-OTA state refre
   } finally { b.dom.window.close(); }
 });
 
-test('app update notice: a 1.2.2 store build falls back to the release page', async () => {
+test('app update notice: 1.2.2 without a version in getOtaStatusJson still gets the offer', async () => {
+  // Exactly what the shipped 1.2.2 bridge returns: no versionName, no
+  // versionCode, no flavor. Without the getAppVersion() fallback the page sent
+  // installed= (empty), the API could not say "newer", and no badge appeared —
+  // which is what the player saw for two days.
+  const opened = [];
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          ok: true, version: '1.2.3', update_available: true, installed: '1.2.2',
+          filename: 'raid-1.2.3-direct-release.apk',
+          download_url: 'https://example.test/raid-1.2.3-direct-release.apk',
+          sums_url: 'https://example.test/SHA256SUMS.txt',
+          release_url: 'https://example.test/releases/tag/apk-v1.2.3',
+        }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        getOtaStatusJson: () => JSON.stringify({ ready: false, build: '', apkUpdate: false, apkVersion: '' }),
+        getAppVersion: () => '1.2.2',
+        getFlavor: () => 'store',
+        applyOtaUpdate: () => {},
+      };
+      window.open = url => { opened.push(url); return null; };
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    await until(() => doc.querySelector('#android-apk-banner').hidden === false, 4000);
+    assert.match(doc.querySelector('#android-apk-text').textContent, /1\.2\.3/,
+      'the badge appears even though the bridge never reported a version');
+    doc.querySelector('#android-apk-apply-btn').click();
+    assert.equal(doc.querySelector('#app-update-modal').hidden, false, 'the dialog opens');
+    doc.querySelector('#app-update-go').click();
+    assert.deepEqual(opened, ['https://example.test/raid-1.2.3-direct-release.apk'],
+      'the button opens the APK FILE, not the release page');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('app update notice: a 1.2.2 store build gets the file link, not a page', async () => {
   // 1.2.2's store flavor has an EMPTY installer: it must never be told to
   // "install in place", or the button does nothing at all. The bridge reports
   // canInstallApk only from the release that really has the installer.
@@ -13004,8 +13046,8 @@ test('app update notice: a 1.2.2 store build falls back to the release page', as
     doc.querySelector('#android-apk-apply-btn').click();
     doc.querySelector('#app-update-go').click();
     assert.equal(nativeCalls, 0, 'an app with no installer is never asked to install');
-    assert.deepEqual(opened, ['https://example.test/releases/apk-v1.2.3'],
-      'it shows the release page, where the browser can download and install');
+    assert.deepEqual(opened, ['https://example.test/raid-1.2.3-store-release.apk'],
+      'it opens the APK file itself; the browser downloads and Android asks to install');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
