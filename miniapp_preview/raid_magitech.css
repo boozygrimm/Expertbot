@@ -8932,6 +8932,46 @@ html[data-cosmetic-frame-hud] .hud-console .hud-mech-art { width: 91%; height: 9
   line-height: 1.2;
   margin-top: 1px;
 }
+/* Leaderboard rows: the pilot name must never push the card sideways.
+   `.hr-name-row` is a flex row holding badge, callsign pill, name and tags; the
+   name inherited `white-space: nowrap` without a shrink rule, so a long or
+   short nickname either overflowed or (on a wide card) got all the free space
+   and stayed pinned left of the score. Now the name is the only flexible item,
+   it ellipsises, and every decoration keeps its intrinsic size. */
+.lb-row .hr-name-row { flex-wrap: nowrap; align-items: center; gap: 5px; min-width: 0; }
+.lb-row .hr-name-row > h4 {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+.lb-row .hr-name-row > .lb-cos-badge,
+.lb-row .hr-name-row > .lb-cos-stamp,
+.lb-row .hr-name-row > .lb-you-tag,
+.lb-row .hr-name-row > .hr-tag { flex: 0 0 auto; }
+/* The sparkle emoji carries its own colour; a text-shadow on the name bled onto
+   the badge and both looked blurred together. */
+.lb-cos-badge { display: inline-flex; align-items: center; filter: none; text-shadow: none; }
+/* One tidy stamp, not a gold blob glued to the name. */
+.lb-cos-stamp {
+  display: inline-flex; align-items: center;
+  padding: 0 5px; border-radius: 999px;
+  background: rgba(255, 217, 138, .14);
+  border: 1px solid rgba(255, 217, 138, .28);
+  font-size: 9px; letter-spacing: .01em;
+}
+/* The callsign title is a secondary line, so it may shrink and ellipsise too. */
+.lb-row .lb-cos-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Sprint and Advent rows share the shape: a fixed rank+avatar column, a gap-free
+   middle column and a score that stays aligned on the right edge. */
+.lb-row .hr-top { align-items: center; }
+.lb-row .hr-score { margin-left: auto; padding-left: 8px; }
+.lb-row .lb-cos-frame { min-width: 0; }
+.lb-row .lb-cos-frame > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lb-cos-frame { display: flex; align-items: center; gap: 4px; color: #bdd8e4; font-size: 10px; line-height: 1.2; }
 .lb-cos-frame-art { width: 21px; height: 21px; flex: 0 0 21px; background-size: 100% 100%; }
 .lb-pilot-profile { margin-top: 3px; color: #bdd8e4; font-size: 10px; line-height: 1.3; }

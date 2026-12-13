@@ -5778,10 +5778,10 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.equal((current.match(/<li\b/g) || []).length, 1);
   // #144 shipped, so it moved to the archive and #145 (battle-screen heat) is
   // the note players see once.
-  assert.match(current, /data-release="145"[^]*?В бою телефон греется меньше/i);
-  // The note must name the number the cap really reaches on a high-refresh
-  // panel, so a counter in another app no longer looks broken.
-  assert.match(current, /потолок кадров достаёт и до анимаций поля/i);
+  // #145 shipped, so #146 (leaderboard rows + the souvenir year rule) is current.
+  assert.match(current, /data-release="146"[^]*?Топы стали читаться/i);
+  assert.match(current, /Подпись с годом у сувениров убрана/i);
+  assert.match(html, /data-release="145"[^]*?В бою телефон греется меньше/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="144"[^]*?Настройки батареи стали аккуратными/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="143"[^]*?Кнопка «Обновить» больше не молчит/i, 'the previous note moves into the archive');
   // #141 is now history, not the current note.
@@ -5796,6 +5796,9 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[146], /leaderboards read at a glance/i);
+  assert.match(LOCALE_EN.UPDATES[146], /year caption on souvenirs is gone/i);
+  assert.doesNotMatch(LOCALE_EN.UPDATES[146], /20\d\d|January|February|March|April|December/i);
   assert.match(LOCALE_EN.UPDATES[145], /Less heat in battle/i);
   assert.match(LOCALE_EN.UPDATES[145], /now stops the whole battle decoration layer/i);
   assert.doesNotMatch(LOCALE_EN.UPDATES[145], /20\d\d|January|February|March|April|December/i);
@@ -5853,7 +5856,7 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="145"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="146"/, 'the current release is not duplicated in history');
   assert.match(archive, /data-release="141"[^]*?Телефон больше не греется/i, 'the previous note moved here');
   assert.match(archive, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
   assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);
@@ -6366,6 +6369,43 @@ test('release #66: chain-tip sits in .status-bar-slot above .board-wrap so it ne
   assert.match(css, /\.status-bar-slot\s*\{[^}]*position:\s*relative/);
   assert.match(css, /\.status-bar-slot \.chain-tip\s*\{[^}]*bottom:\s*0/);
   assert.ok(built.includes('<div class="status-bar-slot">'));
+});
+
+test('Advent souvenir year stamp appears only on a repeat pick', async () => {
+  const src = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  // The label used to print "since 2026" on everything earned in 2026, which is
+  // noise in every leaderboard row and wardrobe chip: the year is interesting
+  // only when the same souvenir came back for a later pick.
+  assert.match(src, /export function getAdventStampLabel\(year, originYear = 0\)/,
+    'the stamp takes the souvenir origin, not just the acquisition year');
+  const body = src.slice(src.indexOf('export function getAdventStampLabel'));
+  assert.match(body.slice(0, 700), /year > first/,
+    'a stamp is printed only for a year later than the origin');
+  assert.match(src, /export const FIRST_ADVENT_ORIGIN_YEAR = 2026/);
+  // Every renderer must go through the guard: a raw acquisition year printed
+  // next to a cosmetic would bring the noise straight back.
+  const renderers = [readFileSync(new URL('./src/cloud_api.js', import.meta.url), 'utf8'), src];
+  for (const file of renderers) {
+    assert.doesNotMatch(file, /· \$\{[^}]*_year\}/, 'no raw acquisition year is printed next to a cosmetic');
+  }
+});
+
+test('leaderboard rows keep the pilot name from stretching the card', async () => {
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  // The name inherited `white-space: nowrap` from the desktop history card with
+  // no shrink rule, so a long nickname pushed the row and a short one floated
+  // far away from the score.
+  const start = css.indexOf('.lb-row .hr-name-row {');
+  assert.ok(start > 0, 'leaderboard rows have their own name-row rule');
+  const block = css.slice(start, start + 1500);
+  assert.match(block, /text-overflow: ellipsis/, 'the pilot name ellipsises instead of stretching the row');
+  assert.match(block, /flex: 0 1 auto/, 'the name is the only flexible item');
+  for (const part of ['.lb-cos-badge', '.lb-cos-stamp', '.lb-you-tag', '.hr-tag']) {
+    assert.ok(block.includes(part), `${part} keeps its intrinsic width`);
+  }
+  // Sprint, Advent and beer rows share the classes, so one rule fixes all three.
+  assert.match(readFileSync(new URL('./src/cloud_api.js', import.meta.url), 'utf8'), /history-run-card lb-row/);
+  assert.match(readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8'), /history-run-card lb-row/);
 });
 
 test('monthly Advent automation: date-driven months, v2 month buckets, lazy packs and ★ days', async () => {

@@ -1827,10 +1827,21 @@ export function getCosmeticFrameLabel(id) {
   return typeof id === 'string' && Object.hasOwn(COSMETIC_FRAMES, id) ? (adventDict().frames?.[id] || id) : '';
 }
 
-export function getAdventStampLabel(year) {
-  return Number.isInteger(year) && year >= 2026 && year <= 9999
+// A year is only worth printing when it is NOT the year the souvenir was first
+// introduced: "с 2026" on a 2026 souvenir is noise in every list and profile.
+// It appears when the player picked the same souvenir again in a later year, so
+// it means something (a repeat), not "this is old".
+export function getAdventStampLabel(year, originYear = 0) {
+  const first = Number(originYear) >= 2026 && Number(originYear) <= 9999
+    ? Number(originYear) : FIRST_ADVENT_ORIGIN_YEAR;
+  return Number.isInteger(year) && year > first && year <= 9999
     ? fmt(adventDict().cosmeticSince, { year }) : '';
 }
+
+// The year an Advent souvenir first existed. Everything from that season is
+// assumed: a player who re-picks it in a later year gets the stamp, exactly the
+// case the label was meant for.
+export const FIRST_ADVENT_ORIGIN_YEAR = 2026;
 
 export function getCosmeticTitleLabel(titleId) {
   if (!titleId || !COSMETIC_TITLES.includes(titleId)) return '';
