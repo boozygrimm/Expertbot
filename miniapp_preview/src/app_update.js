@@ -59,14 +59,24 @@ export function openAppUpdateDialog() {
   if (body) body.textContent = `${INSTALLED || '—'} → ${RELEASE.version}`;
   const dialog = el('app-update-modal');
   if (!dialog) return false;
+  const title = el('app-update-title');
+  if (title) title.textContent = 'Обновить приложение?';
+  const go = el('app-update-go');
+  if (go) go.textContent = 'Обновить';
+  // .menu-modal is shown by the .show class: without it the element stays at
+  // opacity:0 / pointer-events:none, so the dialog was in the DOM but could
+  // neither be seen nor clicked. That is why a badge tap did nothing.
   dialog.hidden = false;
+  dialog.classList.add('show');
   el('app-update-go')?.focus?.();
   return true;
 }
 
 function closeAppUpdateDialog() {
   const dialog = el('app-update-modal');
-  if (dialog) dialog.hidden = true;
+  if (!dialog) return;
+  dialog.classList.remove('show');
+  dialog.hidden = true;
 }
 
 function startUpdate() {
@@ -114,12 +124,13 @@ export function initAppUpdate() {
     CAN_INSTALL_APK = native?.canInstallApk === true;
   } catch (ignored) {}
   el('android-apk-apply-btn')?.addEventListener('click', openAppUpdateDialog);
-  // The Web-OTA badge still needs its own handler. Splitting the two banners
-  // (so the APK offer stops being wiped) briefly left this button inert: a
-  // downloaded build showed up, but tapping "Обновить" did nothing.
+  // The Web-OTA badge promotes a build that this device already downloaded.
+  // It must NEVER fall through to the APK dialog: that opened the wrong window
+  // on top of everything and left the player with no way to close it.
   el('android-ota-apply-btn')?.addEventListener('click', () => {
-    if (RELEASE) openAppUpdateDialog();
-    else window.RaidAndroid?.applyOtaUpdate?.();
+    const ready = (() => { try { return JSON.parse(window.RaidAndroid?.getOtaStatusJson?.() || 'null')?.ready === true; } catch (e) { return false; } })();
+    if (ready) { try { window.RaidAndroid?.applyOtaUpdate?.(); } catch (e) {} return; }
+    openAppUpdateDialog();
   });
   el('app-update-go')?.addEventListener('click', startUpdate);
   for (const id of ['app-update-later', 'app-update-close']) el(id)?.addEventListener('click', closeAppUpdateDialog);

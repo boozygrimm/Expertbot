@@ -12969,9 +12969,11 @@ test('app update notice: the APK banner is not erased by the Web-OTA state refre
   } finally { b.dom.window.close(); }
 });
 
-test('app update notice: the dialog is not buried under a full-screen layer', async () => {
-  // The wardrobe/visual picker layer sits at z-index 121 and .menu-modal at 70,
-  // so the dialog opened UNDER a transparent overlay: the tap looked dead.
+test('app update notice: the dialog is visible above the Garage and closes on "Позже"', async () => {
+  // Two real defects this guards. The dialog is a .menu-modal, which stays at
+  // opacity:0 / pointer-events:none without .show, and it sits at z-index 70
+  // while the Garage screen is 90 — so it opened underneath the screen the
+  // button lives on. Either one makes a badge tap look like nothing happened.
   const b = await openMagitech({
     start: false,
     url: 'https://raid.test/?api=https://api.example.test',
@@ -12986,20 +12988,56 @@ test('app update notice: the dialog is not buried under a full-screen layer', as
       window.RaidAndroid = {
         getOtaStatusJson: () => JSON.stringify({ ready: false, build: '', apkUpdate: false, apkVersion: '' }),
         getAppVersion: () => '1.2.2', getFlavor: () => 'store',
-        openExternalUrl: () => {},
+        openExternalUrl: () => {}, applyOtaUpdate: () => {},
       };
       window.open = () => null;
     },
   });
   try {
     const doc = b.dom.window.document;
-    const win = b.dom.window;
     const modal = doc.querySelector('#app-update-modal');
-    const banner = doc.querySelector('#android-apk-banner');
-    const zModal = Number(win.getComputedStyle(modal).zIndex) || 0;
-    const zBanner = Number(win.getComputedStyle(banner).zIndex) || 0;
-    assert.ok(zModal > 160, `dialog must outrank every overlay, got z=${zModal}`);
-    assert.ok(zBanner > 121, `badge must outrank the picker layer, got z=${zBanner}`);
+    await until(() => doc.querySelector('#android-apk-banner').hidden === false, 4000);
+    doc.querySelector('#android-apk-apply-btn').click();
+    assert.equal(modal.classList.contains('show'), true, '.show is what makes a .menu-modal visible and clickable');
+    const style = node => b.dom.window.getComputedStyle(node);
+    assert.ok(Number(style(modal).zIndex) > Number(style(doc.querySelector('#class-picker')).zIndex),
+      'the dialog must paint above the Garage screen that carries the badge');
+    doc.querySelector('#app-update-later').click();
+    assert.equal(modal.hidden, true, 'a button inside the dialog closes it');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('app update notice: the build badge promotes a downloaded build instead of the APK dialog', async () => {
+  // The two banners used to share one handler, and the build badge fell into
+  // the APK dialog — a window about installing 1.2.3 instead of applying the
+  // build already on the device.
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          ok: true, version: '1.2.3', update_available: true, installed: '1.2.2',
+          filename: 'a.apk', download_url: 'https://example.test/a.apk',
+          sums_url: 'https://example.test/s.txt', release_url: 'https://example.test/tag',
+        }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        getOtaStatusJson: () => JSON.stringify({ ready: true, build: 'abcdef123456', apkUpdate: false, apkVersion: '' }),
+        getAppVersion: () => '1.2.2', getFlavor: () => 'store',
+        openExternalUrl: () => {},
+        applyOtaUpdate: () => { (window.__promoted = window.__promoted || []).push(1); },
+      };
+      window.open = () => null;
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    await until(() => doc.querySelector('#android-ota-banner').hidden === false, 4000);
+    doc.querySelector('#android-ota-apply-btn').click();
+    assert.equal(b.dom.window.__promoted?.length, 1, 'the downloaded build is promoted');
+    assert.equal(doc.querySelector('#app-update-modal').hidden, true, 'and no APK dialog opens over it');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

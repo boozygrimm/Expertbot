@@ -1149,15 +1149,16 @@ button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.58), 0 0 16px rgba(232, 200, 114, 0.28);
 }
 .android-apk-banner .android-ota-ico { color: #f0d68a; }
+/* The APK offer is a .menu-modal (z-index 70), but it is opened from the
+   Garage, whose class-picker sits at 90 — so the dialog rendered underneath it
+   and tapping "Обновить" looked like nothing happened. It has to clear the
+   Garage (90) and the badges (95) yet stay under the release notice (160):
+   with the notice on top its buttons stay reachable, and while the notice is
+   open its own click guard must not be swallowed by this layer. */
+#app-update-modal { z-index: 130; }
+
 .android-apk-banner .android-ota-btn { background: #e8c872; color: #17211c; }
 
-/* The badge and its dialog must sit above the wardrobe/visual pickers
-   (#picker-visual-panel is z-index 121, .menu-modal is 70). Without this the
-   dialog did open — underneath a transparent full-screen layer — so tapping
-   "Обновить" looked like nothing happened. Scoped to this one dialog on
-   purpose: the shared .menu-modal stays at 70 for every other window. */
-.android-apk-banner { z-index: 200; }
-#app-update-modal { z-index: 205; }
 .class-picker.region-mode-open .android-ota-banner { display: none; }
 .android-ota-ico {
   font-size: 16px;
