@@ -5776,9 +5776,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="143"[^]*?Кнопка «Обновить» больше не молчит/i);
-  assert.match(current, /Окно обновления открывалось невидимым/i);
-  assert.match(current, /каждая кнопка делает своё/i);
+  assert.match(current, /data-release="144"[^]*?Настройки батареи стали аккуратными/i);
+  assert.match(current, /компактная строка/i);
+  assert.match(html, /data-release="143"[^]*?Кнопка «Обновить» больше не молчит/i, 'the previous note moves into the archive');
   // #141 is now history, not the current note.
   assert.match(html, /data-release="141"[^]*?Телефон больше не греется впустую/i, 'the previous note moves into the archive');
   // Notes are written ahead of the release: a concrete date or year in the
@@ -5791,8 +5791,10 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[144], /battery settings look tidy now/i);
+  assert.match(LOCALE_EN.UPDATES[144], /no longer leaves English labels stuck/i);
+  assert.doesNotMatch(LOCALE_EN.UPDATES[144], /20\d\d|January|February|March|April|December/i);
   assert.match(LOCALE_EN.UPDATES[143], /Update button no longer plays dead/i);
-  assert.match(LOCALE_EN.UPDATES[143], /every button does its own job/i);
   assert.doesNotMatch(LOCALE_EN.UPDATES[143], /20\d\d|January|February|March|April|December/i);
   assert.match(LOCALE_EN.UPDATES[142], /update itself/i);
   assert.doesNotMatch(LOCALE_EN.UPDATES[142], /20\d\d|January|February|March|April|December/i);
@@ -5843,7 +5845,7 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="143"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="144"/, 'the current release is not duplicated in history');
   assert.match(archive, /data-release="141"[^]*?Телефон больше не греется/i, 'the previous note moved here');
   assert.match(archive, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
   assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);
@@ -7383,6 +7385,30 @@ test('battery settings: one frame budget for every drawing loop, and a 30 fps ca
   // Tile movement (data-motion) must never be silenced by the calm switch: it
   // is how the player reads the board, and calm is about decoration only.
   assert.ok(!decorBlock.includes('data-motion'), 'tile movement stays out of the calm gate');
+
+  // The frame-rate picker is its own compact control, not the haptics pill.
+  // Sharing `.haptics-segments` put its labels under a 24px track, clipped
+  // "Авто" to "А" and stacked the row into two blocks on every surface.
+  const picker = css.slice(css.indexOf('html body .perf-preference .perf-fps-segments'));
+  const pickerRow = picker.slice(0, picker.indexOf('}'));
+  assert.match(pickerRow, /border-radius:999px;/, 'the frame-rate control is a pill of its own');
+  assert.match(pickerRow, /grid-template-columns:1fr 1fr 1fr;/, 'three equal, unabridged segments');
+  assert.doesNotMatch(pickerRow, /1\.45fr/, 'the haptics weighting must not leak into it');
+  const pickerLabel = picker.slice(picker.indexOf('label {'), picker.indexOf('label + label'));
+  assert.match(pickerLabel, /flex-direction:row;/, 'labels sit inside the pill, not under a track');
+  assert.match(pickerLabel, /white-space:nowrap;/, 'no label is clipped to a single letter');
+  // One title, one compact row: the row is a settings line, not a stacked block.
+  for (const scope of ['menu', 'game', 'picker']) {
+    assert.match(html, new RegExp(`id="${scope}-perf-fieldset">[\\s\\S]{0,400}?class="perf-fps-title"`),
+      `${scope} settings label the frame-rate row`);
+  }
+  // Translation must be two-way: reading the rendered label back made English
+  // stick ("Auto | Auto | Auto"), because the RU pass only saw English text.
+  assert.match(perfSrc, /const RU = \{/, 'panel copy keeps its Russian source strings');
+  assert.match(perfSrc, /input\.value === 'auto' \? tx\(RU\.auto, 'perfFps_auto'\)/,
+    'option labels come from the value, not from the previous render');
+  assert.doesNotMatch(perfSrc, /tx\(span\.textContent, 'perfFpsAuto'\)/,
+    'labels are never re-translated from their own text');
 });
 
 test('leaderboard: a recorded challenge in every category can be beaten by legal play', async () => {

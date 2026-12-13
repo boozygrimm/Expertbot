@@ -832,6 +832,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    144: "<b>The battery settings look tidy now!</b> The frame-rate choice is one compact row right next to its own label, instead of stretched two-block buttons. Switching the language no longer leaves English labels stuck on the Russian panel.",
     142: "<b>The app can now update itself.</b> A new build is announced right in the Garage: one button, and the update downloads inside the game — progress and settings stay in place. The store version updates through the store.",
     143: "<b>The Update button no longer plays dead!</b> The update window used to open invisible and underneath the Garage screen. Now it is right in front of you, and every button does its own job: a downloaded build is applied right away, while a new app version is offered in its own window.",
     141: "<b>Your phone no longer heats up for nothing!</b> New frame-rate and calm-effect settings: pick 60 or 30 frames per second, or switch off the constant glints and particles with one toggle. Tile movement and battle rules stay exactly the same.",
@@ -993,6 +994,9 @@ export const LOCALE_EN = {
     perfStatusAuto: 'Auto: 60 frames in battle, 30 in menus.',
     perfLegend: 'Battery', perfFpsTitle: 'Frames',
     perfFpsAuto: 'Auto',
+    // The option VALUES drive translation: "60" and "30" read the same in both
+    // languages, only "Авто" needs a word.
+    perfFps_auto: 'Auto',
     perfCalmRow: 'Calm<small>Fewer glints and particles</small>', perfCalm: 'Calm effects',
     perfStatusCalm: 'Calm effects: fewer glints.', perfStatusCap: 'Cap: {fps} fps.',
     devToolsLegend: 'Developer tools', devResetDate: 'Reset date', devClockShift: 'Date shift',
