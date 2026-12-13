@@ -2,8 +2,11 @@
 // "Обновить приложение": corner badge in the Garage plus a dialog.
 //
 // direct build  -> in-app APK installer (self-update, SHA-256 verified natively)
-// store build   -> link to the release page; a store build never installs APKs
-// browser / TG  -> the same link
+// store build   -> the APK file itself; Android's installer asks "Install?"
+// browser / TG  -> the same file link
+//
+// The link points at the asset, never at the release page: a page asks the
+// player to choose between two builds, and this is meant to be one tap.
 //
 // The version comes from our own API, which caches GitHub for 15 minutes: many
 // players cost one request, and a GitHub rate limit cannot hide the update.
@@ -68,7 +71,10 @@ function closeAppUpdateDialog() {
 
 function startUpdate() {
   const bridge = window.RaidAndroid;
-  const url = RELEASE?.release_url || RELEASE?.download_url || '';
+  // The file first: a page makes the player pick between two APKs, while a
+  // direct asset link lands in the browser's normal download and Android's
+  // "Install?" prompt right after it.
+  const url = RELEASE?.download_url || RELEASE?.release_url || '';
   closeAppUpdateDialog();
   // Modern builds (code 123+) download the APK themselves: the native side
   // verifies SHA-256 and starts the install, the store flavor handing the file
@@ -89,11 +95,18 @@ function startUpdate() {
 export function initAppUpdate() {
   try {
     const native = JSON.parse(window.RaidAndroid?.getOtaStatusJson?.() || 'null');
-    INSTALLED = String(native?.versionName || '');
+    // 1.2.2 reports {ready, build, apkUpdate, apkVersion} without a version at
+    // all, so the check below compared the release against nothing and could
+    // never offer an update. getAppVersion() exists in that build and answers
+    // 1.2.2 — fall back to it before giving up.
+    let version = String(native?.versionName || '');
+    if (!version) {
+      try { version = String(window.RaidAndroid?.getAppVersion?.() || ''); } catch (ignored) {}
+    }
+    INSTALLED = version;
     CAN_SELF_INSTALL = native?.selfUpdate === true;
     // Say yes only when the native side really has an in-place installer.
-    // 1.2.2 (store) reports nothing here, so it gets the release page: the
-    // browser can download and install the file even when the app cannot.
+    // 1.2.2 has an empty one, so it takes the download link instead.
     CAN_INSTALL_APK = native?.canInstallApk === true;
   } catch (ignored) {}
   el('android-apk-apply-btn')?.addEventListener('click', openAppUpdateDialog);
