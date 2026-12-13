@@ -12904,6 +12904,36 @@ test('app update notice: banner only when the API reports a newer build, dialog 
   } finally { b.dom.window.close(); }
 });
 
+test('app update notice: the Web-OTA badge still promotes a downloaded build', async () => {
+  // Regression: while splitting the two banners the Web-OTA button lost its
+  // handler, so a pending build showed up but "Обновить" did nothing.
+  let applied = 0;
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({ ok: false }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        getOtaStatusJson: () => JSON.stringify({
+          versionName: '1.2.2', versionCode: 122, flavor: 'store', selfUpdate: false,
+          ready: true, build: 'd4629ef87bd9ab12',
+        }),
+        applyOtaUpdate: () => { applied += 1; },
+      };
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    const ota = doc.querySelector('#android-ota-banner');
+    await until(() => ota && ota.hidden === false, 4000);
+    ota.querySelector('#android-ota-apply-btn').click();
+    assert.equal(applied, 1, 'tapping the Web-OTA badge promotes the downloaded build');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('app update notice: the APK banner is not erased by the Web-OTA state refresh', async () => {
   // Regression: both banners used #android-apk-banner, and applyAndroidOtaState()
   // runs after checkForUpdate() and hides the element when no web bundle is

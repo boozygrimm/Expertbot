@@ -97,6 +97,13 @@ export function initAppUpdate() {
     CAN_INSTALL_APK = native?.canInstallApk === true;
   } catch (ignored) {}
   el('android-apk-apply-btn')?.addEventListener('click', openAppUpdateDialog);
+  // The Web-OTA badge still needs its own handler. Splitting the two banners
+  // (so the APK offer stops being wiped) briefly left this button inert: a
+  // downloaded build showed up, but tapping "Обновить" did nothing.
+  el('android-ota-apply-btn')?.addEventListener('click', () => {
+    if (RELEASE) openAppUpdateDialog();
+    else window.RaidAndroid?.applyOtaUpdate?.();
+  });
   el('app-update-go')?.addEventListener('click', startUpdate);
   for (const id of ['app-update-later', 'app-update-close']) el(id)?.addEventListener('click', closeAppUpdateDialog);
   el('app-update-modal')?.addEventListener('click', event => {
