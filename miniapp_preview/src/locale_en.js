@@ -835,6 +835,7 @@ export const LOCALE_EN = {
     144: "<b>The battery settings look tidy now!</b> The frame-rate choice is one compact row right next to its own label, instead of stretched two-block buttons. Switching the language no longer leaves English labels stuck on the Russian panel.",
     142: "<b>The app can now update itself.</b> A new build is announced right in the Garage: one button, and the update downloads inside the game — progress and settings stay in place. The store version updates through the store.",
     143: "<b>The Update button no longer plays dead!</b> The update window used to open invisible and underneath the Garage screen. Now it is right in front of you, and every button does its own job: a downloaded build is applied right away, while a new app version is offered in its own window.",
+    145: "<b>Battle-screen heat, taken seriously.</b> Thanks to a forum report: <b>Calm</b> no longer leaves battle glints and sparks running — the whole board decoration layer stops, while tile movement, the dangerous cell and damage stay exactly as they were. The frame cap now reaches the board animations too, not only the explosions, so choosing <b>30</b> really lowers the phone\’s work. And there was no way to explain why a frame counter in another app disagreed: the battery panel now shows what the game actually paints on your screen — \"Cap 60 fps · 48 on a 144 Hz screen\". Smoothness holds, because the game paints in an even step instead of two frames, then three.</",
     141: "<b>Your phone no longer heats up for nothing!</b> New frame-rate and calm-effect settings: pick 60 or 30 frames per second, or switch off the constant glints and particles with one toggle. Tile movement and battle rules stay exactly the same.",
     140: "<b>Holidays now leave on time!</b> When a winter event ends, its trails and melodies step out of the Wardrobe on their own — nobody has to press \"Put the tree away\". The most valued trail stays as your keepsake: pick it in the Wardrobe at any time. In winter the Garage snowfall is open to everyone, without waiting for an Advent window, and seasonal music leaves together with its season.",
     139: "<b>Festive trails no longer linger in the Wardrobe.</b> Once the celebration is over, trails and the Bells melody clear themselves, even if nobody pressed \"Put the tree away\". One trail stays as a keepsake — pick it at any time, there is no deadline. In winter the Garage snowfall is open to everyone, and winter music leaves with the Advent winter season.",
@@ -991,7 +992,7 @@ export const LOCALE_EN = {
     motionReducedNote: 'System "Reduce Motion" (or battery saver) is enabled on this device: animations stay off regardless of the switch. Turn off "Remove animations" / battery saver in phone settings.',
     visualReadFail: 'Could not read display settings for this profile. Using defaults; raid save is untouched.',
     visualSaveFail: 'Could not save display settings for this profile. Choice applies to this window only; progress is untouched.',
-    perfStatusAuto: 'Auto: 60 frames in battle, 30 in menus.',
+    perfStatusAuto: 'Auto: {battle} frames in battle, 30 in menus.',
     perfLegend: 'Battery', perfFpsTitle: 'Frames',
     perfFpsAuto: 'Auto',
     // The option VALUES drive translation: "60" and "30" read the same in both
@@ -999,6 +1000,14 @@ export const LOCALE_EN = {
     perfFps_auto: 'Auto',
     perfCalmRow: 'Calm<small>Fewer glints and particles</small>', perfCalm: 'Calm effects',
     perfStatusCalm: 'Calm effects: fewer glints.', perfStatusCap: 'Cap: {fps} fps.',
+    // Panel-rate variants: a cap limits our paints, not the display, so the
+    // note names both numbers on a high-refresh phone.
+    // The cap paints the first display frame after the budget, so a 60 cap on a
+    // 144 Hz panel is 48 fps. Saying both numbers stops a counter in another
+    // app from looking like the setting did nothing.
+    perfStatusAutoPanel: 'Auto: {battle} in battle, 30 in menus · {real} of {hz} Hz.',
+    perfStatusCapPanel: 'Cap: {fps} fps · {real} on a {hz} Hz screen.',
+    perfStatusCalmPanel: 'Calm effects: fewer glints · screen {hz} Hz.',
     devToolsLegend: 'Developer tools', devResetDate: 'Reset date', devClockShift: 'Date shift',
     devToolsNote: 'Debug builds only — hidden in release. Calendar, mech levels and February progress land here.',
     devLevelHelp: 'Zero locks every mech except the Adventurer.',
