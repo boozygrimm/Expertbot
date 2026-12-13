@@ -5776,9 +5776,9 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="142"[^]*?Приложение теперь обновляется само/i);
-  assert.match(current, /обновление скачивается внутри игры/i);
-  assert.match(current, /прогресс и настройки остаются на месте/i);
+  assert.match(current, /data-release="143"[^]*?Кнопка «Обновить» больше не молчит/i);
+  assert.match(current, /Окно обновления открывалось невидимым/i);
+  assert.match(current, /каждая кнопка делает своё/i);
   // #141 is now history, not the current note.
   assert.match(html, /data-release="141"[^]*?Телефон больше не греется впустую/i, 'the previous note moves into the archive');
   // Notes are written ahead of the release: a concrete date or year in the
@@ -5791,8 +5791,10 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[143], /Update button no longer plays dead/i);
+  assert.match(LOCALE_EN.UPDATES[143], /every button does its own job/i);
+  assert.doesNotMatch(LOCALE_EN.UPDATES[143], /20\d\d|January|February|March|April|December/i);
   assert.match(LOCALE_EN.UPDATES[142], /update itself/i);
-  assert.match(LOCALE_EN.UPDATES[142], /downloads inside the game/i);
   assert.doesNotMatch(LOCALE_EN.UPDATES[142], /20\d\d|January|February|March|April|December/i);
   assert.match(LOCALE_EN.UPDATES[141], /no longer heats up for nothing/i);
   assert.match(LOCALE_EN.UPDATES[141], /60 or 30 frames per second/i);
@@ -5841,7 +5843,7 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="142"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="143"/, 'the current release is not duplicated in history');
   assert.match(archive, /data-release="141"[^]*?Телефон больше не греется/i, 'the previous note moved here');
   assert.match(archive, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
   assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);

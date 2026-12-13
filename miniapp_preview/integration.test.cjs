@@ -3364,7 +3364,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
   assert.ok(savedRun);
   seed.dom.window.close();
 
-  for (const [seen, expected] of [['128', ['142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['142', '141', '140', '139', '138', '137', '136', '135', '134', '133']], ['133', ['142', '141', '140', '139', '138', '137', '136', '135', '134']], ['134', ['142', '141', '140', '139', '138', '137', '136', '135']], ['135', ['142', '141', '140', '139', '138', '137', '136']]]) {
+  for (const [seen, expected] of [['128', ['143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133']], ['133', ['143', '142', '141', '140', '139', '138', '137', '136', '135', '134']], ['134', ['143', '142', '141', '140', '139', '138', '137', '136', '135']], ['135', ['143', '142', '141', '140', '139', '138', '137', '136']]]) {
     const b = await openMagitech({
       saved: { ...initialStorage, [updatesKey]: '58a7284cd014', [updatesReleaseKey]: seen },
       start: false, dismissUpdates: false,
@@ -3383,7 +3383,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '142');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '143');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });
@@ -12904,6 +12904,88 @@ test('app update notice: banner only when the API reports a newer build, dialog 
   } finally { b.dom.window.close(); }
 });
 
+test('app update notice: the dialog really opens — .show, above the Garage, closable', async () => {
+  // A .menu-modal is opacity:0 / pointer-events:none without .show, so setting
+  // only `hidden = false` left the dialog invisible and untappable. And at
+  // z-index 70 it painted UNDER the Garage (#class-picker, 90) that carries the
+  // badge. Both defects made a badge tap look like nothing happened.
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          ok: true, version: '1.2.3', update_available: true, installed: '1.2.2',
+          filename: 'a.apk', download_url: 'https://example.test/a.apk',
+          sums_url: 'https://example.test/s.txt', release_url: 'https://example.test/tag',
+        }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        getOtaStatusJson: () => JSON.stringify({ ready: false, build: '', apkUpdate: false, apkVersion: '', versionName: '1.2.2' }),
+        getAppVersion: () => '1.2.2', getFlavor: () => 'store',
+        openExternalUrl: () => {}, applyOtaUpdate: () => {},
+      };
+      window.open = () => null;
+    },
+  });
+  try {
+    const doc = b.dom.window.document, win = b.dom.window;
+    await until(() => doc.querySelector('#android-apk-banner').hidden === false, 4000);
+    doc.querySelector('#android-apk-apply-btn').click();
+    const modal = doc.querySelector('#app-update-modal');
+    assert.equal(modal.hidden, false, 'the dialog is not hidden');
+    assert.equal(modal.classList.contains('show'), true, '.show is what makes a .menu-modal visible and clickable');
+    const style = node => win.getComputedStyle(node);
+    assert.equal(style(modal).pointerEvents, 'auto', 'the dialog accepts taps');
+    assert.notEqual(style(modal).opacity, '0', 'the dialog is not transparent');
+    assert.ok(Number(style(modal).zIndex) > Number(style(doc.querySelector('#class-picker')).zIndex),
+      'the dialog paints above the Garage screen that carries the badge');
+    assert.match(doc.querySelector('#app-update-body').textContent, /1\.2\.2 → 1\.2\.3/);
+    doc.querySelector('#app-update-later').click();
+    assert.equal(modal.hidden, true, 'a button inside the dialog closes it');
+    assert.equal(modal.classList.contains('show'), false, 'and it drops .show so it cannot linger');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('app update notice: a pending web build wins over the APK offer on the Web-OTA badge', async () => {
+  // Both offers can be live at once: a downloaded web build AND a newer APK.
+  // The handler used to open the APK dialog whenever RELEASE existed, so the
+  // tap asked about installing 1.2.3 while the build already on the device
+  // stayed unapplied.
+  let applied = 0;
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          ok: true, version: '1.2.3', update_available: true, installed: '1.2.2',
+          filename: 'a.apk', download_url: 'https://example.test/a.apk',
+          sums_url: 'https://example.test/s.txt', release_url: 'https://example.test/tag',
+        }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        getOtaStatusJson: () => JSON.stringify({
+          ready: true, build: 'd4629ef87bd9ab12', apkUpdate: false, apkVersion: '',
+          versionName: '1.2.2', versionCode: 122, flavor: 'store', selfUpdate: false,
+        }),
+        applyOtaUpdate: () => { applied += 1; }, openExternalUrl: () => {},
+      };
+      window.open = () => null;
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    await until(() => doc.querySelector('#android-ota-banner').hidden === false, 4000);
+    await until(() => doc.querySelector('#android-apk-banner').hidden === false, 4000);
+    doc.querySelector('#android-ota-apply-btn').click();
+    assert.equal(applied, 1, 'the Web-OTA badge applies the downloaded build');
+    assert.equal(doc.querySelector('#app-update-modal').hidden, true, 'and does not open the APK dialog');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('app update notice: the Web-OTA badge still promotes a downloaded build', async () => {
   // Regression: while splitting the two banners the Web-OTA button lost its
   // handler, so a pending build showed up but "Обновить" did nothing.
@@ -12969,9 +13051,12 @@ test('app update notice: the APK banner is not erased by the Web-OTA state refre
   } finally { b.dom.window.close(); }
 });
 
-test('app update notice: the dialog is not buried under a full-screen layer', async () => {
-  // The wardrobe/visual picker layer sits at z-index 121 and .menu-modal at 70,
-  // so the dialog opened UNDER a transparent overlay: the tap looked dead.
+test('app update notice: the dialog layers above the Garage but below the release notice', async () => {
+  // The Garage screen is z-index 90 and the visual-picker panel is 121, while
+  // the shared .menu-modal is 70 — so the dialog opened UNDER the screen that
+  // carries the badge and the tap looked dead. It must NOT be pushed above
+  // everything, though: the release notice at 160 owns its own click guard and
+  // the update offer silently swallowed its buttons once.
   const b = await openMagitech({
     start: false,
     url: 'https://raid.test/?api=https://api.example.test',
@@ -12994,12 +13079,13 @@ test('app update notice: the dialog is not buried under a full-screen layer', as
   try {
     const doc = b.dom.window.document;
     const win = b.dom.window;
-    const modal = doc.querySelector('#app-update-modal');
-    const banner = doc.querySelector('#android-apk-banner');
-    const zModal = Number(win.getComputedStyle(modal).zIndex) || 0;
-    const zBanner = Number(win.getComputedStyle(banner).zIndex) || 0;
-    assert.ok(zModal > 160, `dialog must outrank every overlay, got z=${zModal}`);
-    assert.ok(zBanner > 121, `badge must outrank the picker layer, got z=${zBanner}`);
+    const z = sel => Number(win.getComputedStyle(doc.querySelector(sel)).zIndex) || 0;
+    const zGarage = z('#class-picker'), zModal = z('#app-update-modal');
+    const zPicker = z('#picker-visual-panel'), zNotice = z('#updates-modal'), zBanner = z('#android-apk-banner');
+    assert.ok(zModal > zGarage, `dialog must outrank the Garage (${zGarage}), got z=${zModal}`);
+    assert.ok(zModal > zPicker, `dialog must outrank the visual picker (${zPicker}), got z=${zModal}`);
+    assert.ok(zNotice > zModal, `release notice (${zNotice}) must stay above the dialog (${zModal})`);
+    assert.ok(zBanner > zPicker, `badge must outrank the picker layer (${zPicker}), got z=${zBanner}`);
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

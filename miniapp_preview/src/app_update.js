@@ -30,6 +30,17 @@ let RELEASE = null, INSTALLED = '', CAN_SELF_INSTALL = false, CAN_INSTALL_APK = 
 // an unhandled rejection.
 const el = id => (typeof document !== 'undefined' && document ? document.getElementById(id) : null);
 
+// The Web-OTA badge itself is the source of truth: cloud_api.js unhides it
+// only when a downloaded build is pending. Asking the bridge on top of that
+// keeps older builds working and survives a late __RAID_ANDROID_OTA_READY__
+// push, which a boot-time snapshot would miss.
+function WEB_BUILD_READY() {
+  if (el('android-ota-banner')?.hidden === false) return true;
+  try {
+    return JSON.parse(window.RaidAndroid?.getOtaStatusJson?.() || 'null')?.ready === true;
+  } catch (ignored) { return false; }
+}
+
 async function fetchRelease() {
   // No API base means the page was told to stay offline (?api=off), so the
   // update check is intentionally silent: nothing to ask, nothing to show.
@@ -59,14 +70,20 @@ export function openAppUpdateDialog() {
   if (body) body.textContent = `${INSTALLED || '—'} → ${RELEASE.version}`;
   const dialog = el('app-update-modal');
   if (!dialog) return false;
+  // .menu-modal becomes visible and clickable only with .show: without it the
+  // element stays at opacity:0 / pointer-events:none, so the dialog was in the
+  // DOM but could neither be seen nor tapped. `hidden` alone is not enough.
   dialog.hidden = false;
+  dialog.classList.add('show');
   el('app-update-go')?.focus?.();
   return true;
 }
 
 function closeAppUpdateDialog() {
   const dialog = el('app-update-modal');
-  if (dialog) dialog.hidden = true;
+  if (!dialog) return;
+  dialog.classList.remove('show');
+  dialog.hidden = true;
 }
 
 function startUpdate() {
@@ -118,8 +135,12 @@ export function initAppUpdate() {
   // (so the APK offer stops being wiped) briefly left this button inert: a
   // downloaded build showed up, but tapping "Обновить" did nothing.
   el('android-ota-apply-btn')?.addEventListener('click', () => {
+    // The Web-OTA badge always means "a build is already downloaded here".
+    // Its button must promote that build. It used to fall through to the APK
+    // dialog whenever the API also had a newer APK, so the tap opened a window
+    // about a different update and the downloaded build stayed unapplied.
+    if (WEB_BUILD_READY()) { window.RaidAndroid?.applyOtaUpdate?.(); return; }
     if (RELEASE) openAppUpdateDialog();
-    else window.RaidAndroid?.applyOtaUpdate?.();
   });
   el('app-update-go')?.addEventListener('click', startUpdate);
   for (const id of ['app-update-later', 'app-update-close']) el(id)?.addEventListener('click', closeAppUpdateDialog);
