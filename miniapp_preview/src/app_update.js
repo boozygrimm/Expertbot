@@ -86,9 +86,13 @@ function startUpdate() {
     bridge.installApkUpdate();
     return;
   }
-  // Browser / Telegram: nothing can install for the player, so show the page.
+  // Browser / Telegram / a store build without an installer: hand the link out.
+  // Inside the app window.open() can never work — the WebView has no second
+  // window (no supportMultipleWindows, no onCreateWindow), so the tap vanished
+  // without a trace. openExternalUrl() exists in 1.2.2 and reaches the browser.
   if (!url) return;
-  if (window.Telegram?.WebApp?.openLink) window.Telegram.WebApp.openLink(url);
+  if (IS_ANDROID() && bridge?.openExternalUrl) bridge.openExternalUrl(url);
+  else if (window.Telegram?.WebApp?.openLink) window.Telegram.WebApp.openLink(url);
   else window.open(url, '_blank', 'noopener');
 }
 
