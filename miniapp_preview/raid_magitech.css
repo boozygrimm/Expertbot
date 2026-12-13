@@ -1546,6 +1546,10 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
   animation: coin-sheen-sway 4.8s ease-in-out infinite;
   animation-delay: var(--orb-phase,0ms);
 }
+/* Combat coins keep their axial turn; the independent sweeping highlight is
+   omitted so every coin does not run a second perpetual animation. HUD coins
+   retain their existing sheen. */
+#board .coin-face::after { display: none; }
 .coin-face svg { position: relative; z-index: 1; width: 60%; height: 60%; overflow: visible; filter: drop-shadow(0 1px 0 #fff0b3); }
 .raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-art {
   position:absolute; inset:0; display:block; transform-origin:50% 54%;
@@ -1569,6 +1573,9 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
   transform:translate3d(-110%,-110%,0);
   animation:weapon-natural-glint 5.2s ease-in-out infinite; animation-delay:var(--orb-phase,0ms);
 }
+/* Keep sword sway and impact slash, but remove the masked, perpetual sword
+   glint. Arrows and other uses, such as the HUD weapon, remain intact. */
+#board .raid-orb[data-type="sword"] .weapon-glint::before { display: none; }
 /* A hammer head is broad and blunt: give its metal a compact warm sheen over the head. */
 .raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-glint[data-weapon-art="techno-hammer-v2"]::before {
   background:linear-gradient(132deg,transparent 36%,rgba(255,228,162,.3) 45%,rgba(255,248,214,.78) 51%,rgba(255,220,144,.24) 57%,transparent 65%);

@@ -2312,8 +2312,12 @@ test('magitech orbs: the real chain drops the SAME identical-looking nodes down 
     assert.equal(fall.frames.at(-1).transform, 'translate3d(0,0,0)');
     assert.equal(fall.frames.length, 2, 'single continuous compositor fall without mid-flight stalls');
     const refill = b.dom.window.__orbTest.created.find(a => a.target === orbAt(b, 0));
-    assert.equal(refill.frames[0].transform, 'translate3d(0,-120px,0)');
+    assert.equal(refill.frames[0].transform, 'translate3d(0,-120px,0)', 'top refill tile falls from its own two-cell height');
+    assert.equal(refill.options.duration, 276, 'two-cell refill uses the matching gravity duration');
     assert.equal(refill.frames.length, 2);
+    const lowerRefill = b.dom.window.__orbTest.created.find(a => a.target === orbAt(b, 6));
+    assert.equal(lowerRefill.frames[0].transform, 'translate3d(0,-60px,0)', 'next refill tile starts one cell below it, not at the same point');
+    assert.equal(lowerRefill.options.duration, 195, 'one-cell refill does not run a two-cell fall');
     assert.equal(orbAt(b, 0).dataset.motion, 'refill');
     for (const id of victims) {
       const burst = b.dom.window.document.querySelector(`.orb-burst[data-orb-id="${id}"]`);
@@ -3375,7 +3379,9 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
     assert.match(gradle, /\?: "1\.2\.5"/);
   }
 
-  for (const [seen, expected] of [['128', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134', '133']], ['133', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135', '134']], ['134', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136', '135']], ['135', ['148', '147', '146', '145', '144', '143', '142', '141', '140', '139', '138', '137', '136']]]) {
+  const newestReleases = Array.from({ length: 21 }, (_, i) => String(149 - i));
+  for (const seen of ['128', '129', '130', '132', '133', '134', '135']) {
+    const expected = newestReleases.filter(release => Number(release) > Number(seen));
     const b = await openMagitech({
       saved: { ...initialStorage, [updatesKey]: '58a7284cd014', [updatesReleaseKey]: seen },
       start: false, dismissUpdates: false,
@@ -3394,7 +3400,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '148');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '149');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });

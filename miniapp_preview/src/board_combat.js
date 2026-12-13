@@ -1801,21 +1801,28 @@ export function drawChainDetonateFx(ctx, fx, t) {
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   const total = fx.total || 1;
   const phase = elapsed * 0.055;
+  // Keep the full route legible as one quiet stroke. The old waiting branch
+  // rebuilt a wavy path, sampled two colors and stroked each future segment on
+  // every frame (up to 35 independently glowing lines on a full board).
+  ctx.beginPath();
+  for (const s of segs) {
+    ctx.moveTo(s.x0, s.y0);
+    ctx.lineTo(s.x1, s.y1);
+  }
+  ctx.strokeStyle = `rgba(${samplePaletteRgb(colors, 0)},0.24)`;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i];
     const t0 = s.t0, t1 = s.t1;
-    // Segment glows ahead of detonation, arcs violently during hand-off, and burns out in 95ms.
+    // Future links stay quiet; only the current link gets the moving plasma arc.
+    if (elapsed < t0) continue;
     if (elapsed > t1 + 95) continue;
     const uMid = (s.start + s.len * 0.5) / total;
     const c1 = samplePaletteRgb(colors, uMid);
     const c2 = samplePaletteRgb(colors, (uMid + 0.35) % 1);
-    if (elapsed < t0) {
-      // Waiting segment: humming multi-color plasma ready to pop.
-      ctx.beginPath();
-      traceEnergyStrand(ctx, s, 3.6, 0.14, phase + i, 3);
-      ctx.strokeStyle = `rgba(${c1},0.52)`;
-      ctx.lineWidth = 3.2; ctx.stroke();
-    } else if (elapsed <= t1) {
+    if (elapsed <= t1) {
       // Active hand-off arc between two popping orbs!
       const p = t1 > t0 ? (elapsed - t0) / (t1 - t0) : 1;
       ctx.beginPath();
@@ -2506,7 +2513,12 @@ export function renderBoard(chainOrder = []) {
       if (moved && old?.width) animEndMs = Math.max(animEndMs, moveOrb(view, old.left - rect.left, old.top - rect.top, false, orbDelay, pitch));
       else if (!old) {
         const row = Math.floor(idx / COLS), count = incoming[col];
-        if (row < count) animEndMs = Math.max(animEndMs, moveOrb(view, 0, -pitch * count, true, orbDelay, pitch));
+        if (row < count) {
+          // Incoming tiles form a stack above the board: bottom-most new row
+          // starts one cell up, while each row above it starts one cell higher.
+          const rowsToFall = count - row;
+          animEndMs = Math.max(animEndMs, moveOrb(view, 0, -pitch * rowsToFall, true, orbDelay, pitch));
+        }
         else {
           const appearDelay = ordered.length ? baseColDelay : 0;
           if (animateOrb(view.node, [{ transform: 'scale(.72)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 260, delay: appearDelay, fill: 'both' })) {
