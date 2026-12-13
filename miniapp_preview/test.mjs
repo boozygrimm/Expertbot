@@ -5778,10 +5778,10 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.equal((current.match(/<li\b/g) || []).length, 1);
   // #144 shipped, so it moved to the archive and #145 (battle-screen heat) is
   // the note players see once.
-  assert.match(current, /data-release="145"[^]*?Нагрев в бою/i);
+  assert.match(current, /data-release="145"[^]*?В бою телефон греется меньше/i);
   // The note must name the number the cap really reaches on a high-refresh
   // panel, so a counter in another app no longer looks broken.
-  assert.match(current, /на \d+ Гц это \d+ кадров/i);
+  assert.match(current, /потолок кадров достаёт и до анимаций поля/i);
   assert.match(html, /data-release="144"[^]*?Настройки батареи стали аккуратными/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="143"[^]*?Кнопка «Обновить» больше не молчит/i, 'the previous note moves into the archive');
   // #141 is now history, not the current note.
@@ -5796,8 +5796,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
-  assert.match(LOCALE_EN.UPDATES[145], /battle-screen heat/i);
-  assert.match(LOCALE_EN.UPDATES[145], /\d+ on a \d+ Hz screen/i);
+  assert.match(LOCALE_EN.UPDATES[145], /Less heat in battle/i);
+  assert.match(LOCALE_EN.UPDATES[145], /now stops the whole battle decoration layer/i);
   assert.doesNotMatch(LOCALE_EN.UPDATES[145], /20\d\d|January|February|March|April|December/i);
   assert.match(LOCALE_EN.UPDATES[144], /battery settings look tidy now/i);
   assert.match(LOCALE_EN.UPDATES[144], /no longer leaves English labels stuck/i);
@@ -7392,6 +7392,19 @@ test('battery settings: one frame budget for every drawing loop, and a 30 fps ca
   assert.equal(perf.paintedFrameRate('60', true, 90), 45, 'a 90 Hz panel paints 45 for a 60 cap');
   assert.equal(perf.paintedFrameRate('30', true, 144), 29, 'a 144 Hz panel paints 29 for a 30 cap');
   assert.equal(perf.paintedFrameRate('60', true, 0), 60, 'without a measured panel the cap itself is the answer');
+  // The note must never promise MORE than the chosen cap: a 122 Hz reading is a
+  // mis-measured 120 Hz panel, and rounding its slots once produced "61 fps"
+  // for a 60 cap — a leak the player reads as a broken promise.
+  for (const hz of [60, 90, 120, 122, 144, 165]) {
+    for (const [mode, cap] of [['60', 60], ['30', 30]]) {
+      const promised = perf.paintedFrameRate(mode, true, hz);
+      assert.ok(promised <= cap, `${hz} Hz panel promises ${promised} fps for a ${cap} cap`);
+      assert.ok(promised >= cap * 0.45, `${hz} Hz panel promises ${promised} fps — far below the ${cap} cap`);
+    }
+  }
+  // The panel that divides evenly must still report the cap exactly.
+  assert.equal(perf.paintedFrameRate('60', true, 120), 60);
+  assert.equal(perf.paintedFrameRate('60', true, 60), 60);
 
   // Jitter tolerance: a frame 1 ms short of the budget still counts, otherwise
   // a perfectly healthy capped loop would halve itself.
