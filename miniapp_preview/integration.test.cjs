@@ -12877,13 +12877,13 @@ test('app update notice: banner only when the API reports a newer build, dialog 
   });
   try {
     const doc = b.dom.window.document;
-    await until(() => !doc.querySelector('#android-ota-banner').hidden, 4000);
+    await until(() => !doc.querySelector('#android-apk-banner').hidden, 4000);
     assert.ok(fetchCalls.some(url => url.includes('/api/raid/android/release?installed=1.2.0')),
       'the check reports the installed version so the API decides');
-    assert.equal(doc.querySelector('#android-ota-banner').hidden, false, 'banner shows for a newer build');
-    assert.match(doc.querySelector('#android-ota-text').textContent, /1\.2\.3/, 'banner carries the new version');
+    assert.equal(doc.querySelector('#android-apk-banner').hidden, false, 'banner shows for a newer build');
+    assert.match(doc.querySelector('#android-apk-text').textContent, /1\.2\.3/, 'banner carries the new version');
 
-    doc.querySelector('#android-ota-apply-btn').click();
+    doc.querySelector('#android-apk-apply-btn').click();
     assert.equal(doc.querySelector('#app-update-modal').hidden, false, 'click opens the dialog, it does not update silently');
     assert.match(doc.querySelector('#app-update-body').textContent, /1\.2\.0/, 'dialog shows the installed version');
     assert.match(doc.querySelector('#app-update-body').textContent, /1\.2\.3/, 'dialog shows the available version');
@@ -12900,6 +12900,41 @@ test('app update notice: banner only when the API reports a newer build, dialog 
       sums: 'https://github.com/boozygrimm/Expertbot/releases/download/apk-v1.2.3/SHA256SUMS.txt',
     }], 'the game hands the exact asset and its checksum to the native side');
     assert.equal(installs, 1, 'install is started after the target is armed');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('app update notice: the APK banner is not erased by the Web-OTA state refresh', async () => {
+  // Regression: both banners used #android-apk-banner, and applyAndroidOtaState()
+  // runs after checkForUpdate() and hides the element when no web bundle is
+  // pending — so the APK offer vanished on every launch.
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          ok: true, version: '1.2.3', update_available: true, installed: '1.2.2',
+          filename: 'raid-1.2.3-direct-release.apk',
+          download_url: 'https://example.test/a.apk', sums_url: 'https://example.test/s.txt',
+          release_url: 'https://example.test/tag',
+        }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        getOtaStatusJson: () => JSON.stringify({
+          versionName: '1.2.2', versionCode: 122, flavor: 'store', selfUpdate: false, ready: false,
+        }),
+        applyOtaUpdate: () => {},
+      };
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    await until(() => doc.querySelector('#android-apk-banner') && doc.querySelector('#android-apk-banner').hidden === false, 4000);
+    assert.equal(doc.querySelector('#android-apk-text').textContent, '1.2.3',
+      'the APK badge carries the version and lives in its own element');
+    assert.equal(doc.querySelector('#android-ota-banner').hidden, true,
+      'the Web-OTA badge stays hidden when no web bundle is pending');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
@@ -12935,8 +12970,8 @@ test('app update notice: a 1.2.2 store build falls back to the release page', as
   });
   try {
     const doc = b.dom.window.document;
-    await until(() => !doc.querySelector('#android-ota-banner').hidden, 4000);
-    doc.querySelector('#android-ota-apply-btn').click();
+    await until(() => !doc.querySelector('#android-apk-banner').hidden, 4000);
+    doc.querySelector('#android-apk-apply-btn').click();
     doc.querySelector('#app-update-go').click();
     assert.equal(nativeCalls, 0, 'an app with no installer is never asked to install');
     assert.deepEqual(opened, ['https://example.test/releases/apk-v1.2.3'],
@@ -12973,8 +13008,8 @@ test('app update notice: a direct build uses the same in-place install path', as
   });
   try {
     const doc = b.dom.window.document;
-    await until(() => !doc.querySelector('#android-ota-banner').hidden, 4000);
-    doc.querySelector('#android-ota-apply-btn').click();
+    await until(() => !doc.querySelector('#android-apk-banner').hidden, 4000);
+    doc.querySelector('#android-apk-apply-btn').click();
     doc.querySelector('#app-update-go').click();
     assert.deepEqual(prepared, [{
       version: '1.2.3',
@@ -13005,8 +13040,8 @@ test('app update notice: a current build shows no banner and no dialog', async (
     const doc = b.dom.window.document;
     // Give the check a moment to resolve, then assert nothing appeared.
     await new Promise(resolve => setTimeout(resolve, 500));
-    assert.equal(doc.querySelector('#android-ota-banner').hidden, true, 'no banner when already current');
-    doc.querySelector('#android-ota-apply-btn').click();
+    assert.equal(doc.querySelector('#android-apk-banner').hidden, true, 'no banner when already current');
+    doc.querySelector('#android-apk-apply-btn').click();
     assert.equal(doc.querySelector('#app-update-modal').hidden, true, 'no dialog without a release');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }

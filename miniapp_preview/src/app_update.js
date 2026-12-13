@@ -39,10 +39,13 @@ async function fetchRelease() {
   } catch (ignored) { return null; }
 }
 
+// Its own element on purpose: applyAndroidOtaState() drives #android-ota-banner
+// for downloaded web bundles and hides it whenever no bundle is pending. Sharing
+// one element meant the APK banner was wiped by that call every time.
 function setBanner(version) {
-  const banner = el('android-ota-banner');
+  const banner = el('android-apk-banner');
   if (!banner) return;
-  const text = el('android-ota-text');
+  const text = el('android-apk-text');
   if (text && version) text.textContent = version;
   banner.hidden = !version;
 }
@@ -93,9 +96,7 @@ export function initAppUpdate() {
     // browser can download and install the file even when the app cannot.
     CAN_INSTALL_APK = native?.canInstallApk === true;
   } catch (ignored) {}
-  const bannerBtn = el('android-ota-apply-btn');
-  // A downloaded Web-OTA bundle is promoted at once; anything else opens the dialog.
-  bannerBtn?.addEventListener('click', () => (RELEASE ? openAppUpdateDialog() : window.RaidAndroid?.applyOtaUpdate?.()));
+  el('android-apk-apply-btn')?.addEventListener('click', openAppUpdateDialog);
   el('app-update-go')?.addEventListener('click', startUpdate);
   for (const id of ['app-update-later', 'app-update-close']) el(id)?.addEventListener('click', closeAppUpdateDialog);
   el('app-update-modal')?.addEventListener('click', event => {

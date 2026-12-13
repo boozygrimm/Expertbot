@@ -1,2 +1,0 @@
-trigger: 2026-12-13T04:20Z
-reason: проверить, отдаёт ли прод эндпоинт /api/raid/android/release после мержа #466
