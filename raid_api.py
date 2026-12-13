@@ -24,6 +24,7 @@ from aiohttp import web
 from pymongo.errors import DuplicateKeyError
 
 from config import TELEGRAM_TOKEN
+import apk_release
 import feedback_store
 import raid_daily_rivals
 import raid_daily_rules
@@ -3071,6 +3072,42 @@ def register_raid_routes(
             'db': db_inst is not None,
         })
 
+    async def handle_android_release(request: web.Request) -> web.Response:
+        """Newest Android build, so the Mini App can offer an update.
+
+        Public on purpose: the player may not have Telegram (guest mode) and the
+        answer is the same for everyone. `installed` is the version the client
+        reports, never something we trust for anything but the comparison.
+        """
+        ip = _client_ip(request)
+        if not limiter.allow(f'android_release:{ip}', limit=30, window_seconds=60.0):
+            return web.json_response({'ok': False, 'error': 'rate_limited'}, status=429)
+
+        info = await apk_release.fetch_latest_android_apk_info()
+        if not info:
+            return web.json_response(
+                {'ok': False, 'error': 'release_unavailable', 'releases_url': apk_release.raid_apk_releases_url()},
+                status=503,
+                headers={'Cache-Control': 'public, max-age=60'},
+            )
+
+        installed = _clean_text(request.query.get('installed'), 24) or ''
+        latest = str(info.get('version') or '')
+        return web.json_response({
+            'ok': True,
+            'version': latest,
+            'tag': info.get('tag') or '',
+            'download_url': info.get('download_url') or '',
+            'filename': info.get('filename') or '',
+            'sums_url': info.get('sums_url') or '',
+            'release_url': info.get('release_url') or apk_release.raid_apk_releases_url(),
+            'size': int(info.get('size') or 0),
+            # The client decides whether to show the button; this spares it a
+            # second round trip and keeps one version-compare implementation.
+            'installed': installed,
+            'update_available': bool(installed) and apk_release.is_newer_version(latest, installed),
+        }, headers={'Cache-Control': 'public, max-age=300'})
+
     async def handle_auth_start(request: web.Request) -> web.Response:
         ip = _client_ip(request)
         if not limiter.allow(f'auth:start:{ip}', limit=15, window_seconds=60.0):
@@ -3667,6 +3704,7 @@ def register_raid_routes(
         return web.json_response({'ok': True, 'acked': acked})
 
     app.router.add_get('/api/raid/health', handle_health)
+    app.router.add_get('/api/raid/android/release', handle_android_release)
     app.router.add_post('/api/raid/auth/start', handle_auth_start)
     app.router.add_post('/api/raid/auth/poll', handle_auth_poll)
     app.router.add_post('/api/raid/auth/logout', handle_auth_logout)

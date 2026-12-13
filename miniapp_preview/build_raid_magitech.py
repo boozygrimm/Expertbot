@@ -74,6 +74,15 @@ ORNAMENT_IDS = (
     'water_pearl', 'water_star', 'water_coral', 'water_shell', 'water_angler',
 )
 ORNAMENT_ASSETS = tuple(f'assets/ornaments/{oid}.webp' for oid in ORNAMENT_IDS)
+# APK versionCode that this page expects. Kept at 1 on purpose: an installed
+# 1.2.2 (code 122) has an EMPTY ApkSelfUpdater for the store flavor, so it can
+# never install an APK itself — but it CAN show the update banner and send the
+# player to the release page, where the browser downloads and installs the file.
+# Gating it out here would strand those players with no Web-OTA and no banner.
+# Once everyone is on a flavor with real in-place install, this can go to the
+# current release code (fail-closed for older builds).
+MIN_APK_VERSION_CODE = 1
+
 JS_SOURCES = (
     'src/main.js',
     'src/i18n.js',
@@ -81,6 +90,7 @@ JS_SOURCES = (
     'src/profile_visuals.js',
     'src/dev_clock.js',
     'src/dev_tools.js',
+    'src/app_update.js',
     'src/config_data.js',
     'src/pilot_callsigns.js',
     'src/state_storage.js',
@@ -96,6 +106,7 @@ JS_SOURCES = (
     'src/advent_seasons.js',
     'src/advent_cycle.js',
     'src/advent_packs.js',
+    'src/perf_settings.js',
     'src/seasonal_event.js',
     'src/tree_retire.js',
     'src/valentine_event.js',
@@ -231,6 +242,39 @@ def _check_fingerprint_covers_bundle() -> None:
         )
 
 
+def compact_svg(markup: str) -> str:
+    """Tighten inline SVG markup (hand-written icon/illustration files).
+
+    Only whitespace between tags and repeated spaces *inside a tag* are touched,
+    so path data, text nodes and attributes keep their meaning. SVG is the one
+    place where the template spends real bytes on formatting.
+    """
+    def tight(match: re.Match) -> str:
+        block = re.sub(r'>\s+<', '><', match.group(0))
+        return re.sub(r'\s{2,}', ' ', block).replace(' />', '/>')
+
+    return re.sub(r'<svg\b.*?</svg>', tight, markup, flags=re.S)
+
+
+def collapse_markup_whitespace(markup: str) -> str:
+    """Drop indentation-only whitespace *between* tags.
+
+    The page ships inside a 2 MiB budget and the hand-written template is
+    indented for humans. Every run here has a block-level element on at least
+    one side, so it renders identically; text nodes keep their single spaces,
+    and <pre>/<textarea>/comments are never touched.
+    """
+    protected: list[str] = []
+
+    def keep(match: re.Match) -> str:
+        protected.append(match.group(0))
+        return f'\u0000{len(protected) - 1}\u0000'
+
+    markup = re.sub(r'<!--.*?-->|<(pre|textarea|script|style)\b[^>]*>.*?</\1>', keep, markup, flags=re.S)
+    markup = re.sub(r'>[ \t]*\n[ \t]*(?=<)', '>', markup)
+    markup = re.sub(r'\n[ \t]+', '\n', markup)
+    return re.sub(r'\u0000(\d+)\u0000', lambda m: protected[int(m.group(1))], markup)
+
 def main():
     _check_fingerprint_covers_bundle()
     fingerprint = hashlib.sha256()
@@ -323,6 +367,7 @@ def main():
         localStorage.setItem(key, JSON.stringify(old));
       } catch (error) { console.warn('Pilot demo levels could not be prepared', error); }
     })();\n"""
+    html = collapse_markup_whitespace(compact_svg(html))
     html = html.replace('__RAID_BUILD__', build_id)
     html = html.replace('/*__STYLE__*/', css).replace('/*__SCRIPT__*/', art_js + pilot_demo + js.replace('</', '<\\/'))
     target = ROOT / 'lunapark-raid-magitech.html'
@@ -363,7 +408,12 @@ def _write_ota_manifest(entry_path: Path, build_id: str) -> dict:
     manifest = {
         'schema': 1,
         'build_id': build_id,
-        'min_apk_version_code': 1,
+        # The page now installs the APK in place (both flavors), and older
+        # builds would show a button that only opened a browser. Bumping the
+        # gate makes 1.2.2 and below keep their own last Web-OTA build instead
+        # of picking up a page whose button misbehaves — the honest trade is
+        # "old page, working" over "new page, broken button".
+        'min_apk_version_code': MIN_APK_VERSION_CODE,
         'entry': {
             'path': entry_path.name,
             'sha256': _file_sha256(entry_path),

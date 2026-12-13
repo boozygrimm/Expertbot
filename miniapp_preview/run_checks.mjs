@@ -15,6 +15,9 @@
 // Код возврата — 1, если упал хотя бы один шард: локальная проверка не хуже CI.
 
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { SMOKE_PATTERN } from './smoke_tests.mjs';
@@ -22,7 +25,7 @@ import { SMOKE_PATTERN } from './smoke_tests.mjs';
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 
 function parseArgs(argv) {
-  const opts = { jobs: 0, shards: 6, unit: true, integration: true, filter: '', smoke: false };
+  const opts = { jobs: 0, shards: 6, unit: true, integration: true, filter: '', smoke: false, changed: false, changedScope: '', area: '' };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--jobs') opts.jobs = Number(argv[++i]) || 0;
@@ -31,6 +34,11 @@ function parseArgs(argv) {
     else if (arg === '--integration-only') opts.unit = false;
     else if (arg === '--filter') opts.filter = String(argv[++i] || '');
     else if (arg === '--smoke') opts.smoke = true;
+    else if (arg === '--changed' || arg.startsWith('--changed=')) {
+      opts.changed = true;
+      opts.changedScope = arg.includes('=') ? arg.split('=')[1] : '';
+    }
+    else if (arg === '--area') opts.area = String(argv[++i] || '');
     else if (arg === '--help' || arg === '-h') opts.help = true;
     else throw new Error(`Неизвестный аргумент: ${arg}`);
   }
@@ -41,6 +49,67 @@ function parseArgs(argv) {
   // дополнительно сузить прогон через --filter.
   if (opts.smoke) opts.filter = opts.filter ? `(?=.*${SMOKE_PATTERN})(?=.*${opts.filter})` : SMOKE_PATTERN;
   return opts;
+}
+
+// Адресный прогон: какой исходник какими тестами покрыт.
+//
+// Правило простое и намеренно грубое — если в тесте встречается имя файла
+// (`app_update`, `i18n`, `state_storage`...), тест считается привязанным к нему.
+// Так правка в одном файле не требует гонять весь набор, а промахнуться мимо
+// своего теста трудно: имя файла в тесте почти всегда упомянуто явно.
+const FILE_HINTS = {
+  'app_update.js': /app[- _]update|appUpdate|android\/release|apk/i,
+  'i18n.js': /locali[sz]|i18n|language|язык/i,
+  'locale_en.js': /locali[sz]|i18n|english|locale/i,
+  'state_storage.js': /save|storage|сохранени|quota/i,
+  'cloud_api.js': /cloud|облак|profile sync/i,
+  'board_combat.js': /combat|бой|chain|orb|цепоч/i,
+  'turn_resolution.js': /combat|turn|ход|defeat/i,
+  'perf_settings.js': /perf|fx|эффект|quality|frame|кадр/i,
+  'media_haptics.js': /haptic|вибро|vibrat/i,
+  'modals_garage.js': /garage|гараж|wardrobe|гардероб|modal/i,
+  'profile_visuals.js': /profile|профил|portrait|портрет|frame|рамк/i,
+  'seasonal_event.js': /seasonal|advent|адвент|ёлка|tree|snow/i,
+  'advent_cosmetics.js': /advent|cosmetic|frame|badge/i,
+  'advent_cycle.js': /advent|cycle|сезон/i,
+  'advent_packs.js': /advent|pack|набор/i,
+  'advent_seasons.js': /advent|season/i,
+  'tree_retire.js': /tree|ёлк|елк|retire/i,
+  'dev_tools.js': /dev tools|debug gate|dev[- ]panel/i,
+  'dev_clock.js': /dev tools|date shift|clock|время/i,
+  'story_lore.js': /lore|story|истори/i,
+  'skills_flow.js': /skill|навык/i,
+  'pilot_callsigns.js': /callsign|позывн|pilot/i,
+  'valentine_event.js': /valentine|валентин/i,
+  'init_onboarding.js': /onboarding|#51|start|запуск/i,
+  'config_data.js': /config|data|balance|баланс/i,
+  'main.js': /build|standalone|bundle/i,
+};
+
+function gitChangedFiles(scope) {
+  // По умолчанию — то, что правится прямо сейчас: последний коммит и дерево.
+  // `--changed=pr` берёт всю ветку (перед пушем).
+  const { execFileSync } = require('node:child_process');
+  const out = [];
+  const commands = scope === 'pr'
+    ? [['diff', '--name-only', 'origin/main...HEAD']]
+    : [['log', '-1', '--name-only', '--pretty=format:'], ['diff', '--name-only', 'HEAD'], ['diff', '--name-only', '--cached']];
+  for (const args of commands) {
+    try {
+      out.push(...execFileSync('git', args, { cwd: HERE, encoding: 'utf8' }).split('\n'));
+    } catch { /* нет такого ref — молча пропускаем */ }
+  }
+  return out.map(f => f.trim()).filter(Boolean);
+}
+
+function patternsFor(files, area) {
+  const picks = [];
+  if (area) picks.push(new RegExp(area, 'i'));
+  for (const file of files) {
+    const base = file.split('/').pop();
+    if (FILE_HINTS[base]) picks.push(FILE_HINTS[base]);
+  }
+  return picks;
 }
 
 function runNodeTest({ name, file, shard, filter }) {
@@ -94,6 +163,21 @@ async function main() {
   }
   const started = Date.now();
   const tasks = [];
+  if (opts.changed || opts.area) {
+    const files = opts.changed ? gitChangedFiles(opts.changedScope) : [];
+    const picks = patternsFor(files, opts.area);
+    if (!picks.length) {
+      process.stdout.write(`Нечего гонять: изменённые файлы не отнеслись ни к одной зоне (${files.join(', ') || 'пусто'}).\n`);
+      return 0;
+    }
+    // Один общий шаблон: Node применяет его к имени каждого теста.
+    opts.filter = picks.map(p => p.source).join('|');
+    // Адресный прогон не делится на много шардов: тестов и так мало.
+    opts.shards = 2;
+    process.stdout.write(`Зона: ${picks.map(p => p.source).join(' | ')}\n`);
+    if (files.length) process.stdout.write(`Изменено: ${files.join(', ')}\n`);
+  }
+
   if (opts.unit) {
     // Unit-набор тоже шардируется: четыре процесса вместо одного.
     // Unit-набор целиком: он дешёвый и именно там живут правила, которые

@@ -21,6 +21,7 @@ from aiohttp.test_utils import AioHTTPTestCase
 from mongomock_motor import AsyncMongoMockClient
 
 import raid_api
+import apk_release
 from handlers import raid_public
 
 TEST_BOT_TOKEN = '123456:TESTTOKEN_RAID'
@@ -653,6 +654,78 @@ class RaidHttpApiTests(AioHTTPTestCase):
             headers={'Origin': 'https://evil.example'},
         )
         self.assertIsNone(bad_resp.headers.get('Access-Control-Allow-Origin'))
+
+    async def test_android_release_endpoint_offers_update_without_auth(self):
+        release = {
+            'tag': 'apk-v1.2.2',
+            'version': '1.2.2',
+            'filename': 'raid-1.2.2-direct-release.apk',
+            'download_url': 'https://github.com/boozygrimm/Expertbot/releases/download/apk-v1.2.2/raid-1.2.2-direct-release.apk',
+            'release_url': 'https://github.com/boozygrimm/Expertbot/releases/tag/apk-v1.2.2',
+            'size': 15_258_329,
+        }
+        with patch.object(apk_release, 'fetch_latest_android_apk_info', AsyncMock(return_value=release)):
+            # A guest with no Telegram still gets an answer: the endpoint is public.
+            fresh = await self.client.get('/api/raid/android/release?installed=1.2.1')
+            self.assertEqual(fresh.status, 200)
+            fresh_data = await fresh.json()
+            self.assertTrue(fresh_data['ok'])
+            self.assertEqual(fresh_data['version'], '1.2.2')
+            self.assertTrue(fresh_data['update_available'])
+            self.assertTrue(fresh_data['download_url'].endswith('-direct-release.apk'))
+            self.assertEqual(fresh_data['size'], 15_258_329)
+
+            # Already current: no button, no second version-compare on the client.
+            current = await self.client.get('/api/raid/android/release?installed=1.2.2')
+            self.assertFalse((await current.json())['update_available'])
+
+            # Older local build than the published one: update offered.
+            older = await self.client.get('/api/raid/android/release?installed=1.0.2')
+            self.assertTrue((await older.json())['update_available'])
+
+            # No version reported (old build): never claim an update exists.
+            unknown = await self.client.get('/api/raid/android/release')
+            self.assertFalse((await unknown.json())['update_available'])
+
+        # 1.2.10 > 1.2.9 > 1.2.2: a plain string compare would get the first pair wrong.
+        self.assertTrue(apk_release.is_newer_version('1.2.10', '1.2.9'))
+        self.assertFalse(apk_release.is_newer_version('1.2.9', '1.2.10'))
+        self.assertFalse(apk_release.is_newer_version('1.2.2', '1.2.2'))
+        self.assertTrue(apk_release.is_newer_version('1.3', '1.2.9'))
+
+        with patch.object(apk_release, 'fetch_latest_android_apk_info', AsyncMock(return_value=None)):
+            down = await self.client.get('/api/raid/android/release?installed=1.0.0')
+            self.assertEqual(down.status, 503)
+            down_data = await down.json()
+            self.assertFalse(down_data['ok'])
+            self.assertIn('releases', down_data['releases_url'])
+
+    def test_redirect_release_lookup_always_names_the_checksum_file(self):
+        # Regression: the redirect path (preferred over the API) once returned
+        # metadata without sums_url, and every store->direct handoff was then
+        # refused by the installer for lack of a checksum.
+        import inspect
+
+        src = inspect.getsource(apk_release._fetch_apk_info_via_redirect)
+        self.assertIn("'sums_url'", src, 'redirect lookup must point at SHA256SUMS.txt')
+
+    async def test_android_release_exposes_checksum_so_install_can_verify(self):
+        # The Android side refuses to install an APK it cannot verify, so the
+        # endpoint must always carry the asset name and its SHA256SUMS.txt.
+        release = {
+            'tag': 'apk-v1.2.3',
+            'version': '1.2.3',
+            'filename': 'raid-1.2.3-direct-release.apk',
+            'download_url': 'https://github.com/x/raid-1.2.3-direct-release.apk',
+            'sums_url': 'https://github.com/x/SHA256SUMS.txt',
+            'release_url': 'https://github.com/x/releases/tag/apk-v1.2.3',
+            'size': 15_000_000,
+        }
+        with patch.object(apk_release, 'fetch_latest_android_apk_info', AsyncMock(return_value=release)):
+            resp = await self.client.get('/api/raid/android/release?installed=1.2.2')
+            data = await resp.json()
+        self.assertEqual(data['filename'], 'raid-1.2.3-direct-release.apk')
+        self.assertTrue(data['sums_url'].endswith('SHA256SUMS.txt'))
 
     async def test_apk_auth_full_lifecycle_and_shared_profile(self):
         # 1. Android APK starts auth flow
@@ -1538,12 +1611,13 @@ class RaidPublicBotHandlerTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('releases/latest', fb_markup.inline_keyboard[0][0].url)
             self.assertEqual(fb_markup.inline_keyboard[1][0].callback_data, 'raid_close')
 
-        # 4. Redirect lookup is preferred over REST API (avoids anonymous IP rate limits on Render)
-        raid_public._APK_RELEASE_CACHE['fetched_at'] = 0.0
-        raid_public._APK_RELEASE_CACHE['info'] = None
+        # 4. Redirect lookup is preferred over REST API (avoids anonymous IP rate limits on Render).
+        # The lookup itself lives in apk_release.py, shared with the Mini App endpoint.
+        apk_release._APK_RELEASE_CACHE['fetched_at'] = 0.0
+        apk_release._APK_RELEASE_CACHE['info'] = None
         api_fallback_mock = AsyncMock(return_value=None)
-        with patch.object(raid_public, '_fetch_apk_info_via_redirect', AsyncMock(return_value=release_v1)) as redir_mock, \
-                patch.object(raid_public, '_fetch_apk_info_via_api', api_fallback_mock):
+        with patch.object(apk_release, '_fetch_apk_info_via_redirect', AsyncMock(return_value=release_v1)) as redir_mock, \
+                patch.object(apk_release, '_fetch_apk_info_via_api', api_fallback_mock):
             resolved = await raid_public.fetch_latest_android_apk_info(force=True)
             self.assertEqual(resolved['tag'], 'apk-v1.1.0')
             redir_mock.assert_awaited_once()

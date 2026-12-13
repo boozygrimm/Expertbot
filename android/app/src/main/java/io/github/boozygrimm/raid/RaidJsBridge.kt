@@ -165,6 +165,17 @@ class RaidJsBridge(
         val obj = JSONObject()
         obj.put("ready", !webBuild.isNullOrBlank())
         obj.put("build", webBuild ?: "")
+        // The game needs its own version and flavor to ask the API whether a
+        // newer Android build exists, and which action fits (install vs store).
+        obj.put("versionName", BuildConfig.VERSION_NAME)
+        obj.put("versionCode", BuildConfig.VERSION_CODE)
+        obj.put("flavor", BuildConfig.FLAVOR_NAME)
+        obj.put("selfUpdate", BuildConfig.SELF_UPDATE_ENABLED)
+        // 1.2.2 shipped an EMPTY installer for the store flavor: it reports
+        // canInstall only from the release that actually has one, so the page
+        // never offers an in-place install to an app that would silently do
+        // nothing. Older builds fall back to the release page instead.
+        obj.put("canInstallApk", BuildConfig.SELF_UPDATE_ENABLED || BuildConfig.VERSION_CODE >= 123)
         obj.put("apkUpdate", apkRelease != null)
         obj.put("apkVersion", apkRelease?.versionName ?: "")
         return obj.toString()
@@ -179,11 +190,45 @@ class RaidJsBridge(
         }
     }
 
+    /**
+     * Direct builds install silently after verifying SHA-256; store builds hand
+     * the same verified file to Android's own installer, which asks the user
+     * "Update app?". Same call, one difference the player can see.
+     */
     @JavascriptInterface
     fun installApkUpdate() {
         activity.runOnUiThread {
             apkUpdater.downloadAndInstallPending(activity)
         }
+    }
+
+    /**
+     * The game asked our API, not GitHub, and found a newer build: register it so
+     * the install button has a target. Returns false when the build is unknown
+     * or the running app already is that version.
+     */
+    @JavascriptInterface
+    fun prepareApkUpdate(versionName: String?, apkUrl: String?, apkFileName: String?, sumsUrl: String?): Boolean {
+        val name = apkFileName?.trim().orEmpty()
+        val prepared = apkUpdater.prepareRelease(
+            versionName = versionName.orEmpty(),
+            apkUrl = apkUrl.orEmpty(),
+            // The exact asset name matters: SHA256SUMS.txt is keyed by it.
+            apkFileName = if (name.endsWith(".apk")) name else "raid-${versionName.orEmpty()}-direct-release.apk",
+            sumsUrl = sumsUrl?.trim()?.takeIf { it.startsWith("https://") },
+        )
+        if (prepared != null) pushOtaStatus()
+        return prepared != null
+    }
+
+    /** Fallback link, kept for a page that predates install-in-place. */
+    @JavascriptInterface
+    fun openApkReleasePage(url: String?) {
+        openExternalUrl(url)
+    }
+
+    private fun pushOtaStatus() {
+        activity.runOnUiThread { activity.pushOtaStatusToWeb() }
     }
 
     @JavascriptInterface

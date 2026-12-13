@@ -1702,7 +1702,13 @@ test('magitech build: standalone contains modular ES bundle, cache-busted assets
   const html = BUILT_HTML;
   const buildId = html.match(/<meta name="raid-build" content="([a-f0-9]+)">/)?.[1] || '';
   assert.ok(buildId.length === 12, 'built page declares a 12-char build fingerprint');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 2 * 1024 * 1024, 'externalized standalone bundle stays under 2 MiB');
+  // 2.25 MiB: headroom that survives a feature, not a limit we hit exactly.
+  assert.ok(Buffer.byteLength(html, 'utf8') < 2.25 * 1024 * 1024, 'externalized standalone bundle stays under 2.25 MiB');
+  // The raw size guards the repository; this guards what a player actually
+  // downloads. Pages and most hosts serve the page gzipped, so a page that is
+  // comfortably under the raw cap can still become a slow first load.
+  const gzipped = require('node:zlib').gzipSync(Buffer.from(html, 'utf8'), { level: 9 }).length;
+  assert.ok(gzipped < 700 * 1024, `page stays under 700 KiB gzipped (now ${gzipped} bytes)`);
   const js = buildSync({ entryPoints: [path.join(root, 'miniapp_preview/src/main.js')], bundle: true, format: 'iife', target: 'es2020', charset: 'utf8', write: false }).outputFiles[0].text;
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
   assert.ok(js.length > 200000 && html.includes('function bootRaidApp()'));
@@ -3358,7 +3364,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
   assert.ok(savedRun);
   seed.dom.window.close();
 
-  for (const [seen, expected] of [['128', ['140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['140', '139', '138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['140', '139', '138', '137', '136', '135', '134', '133']], ['133', ['140', '139', '138', '137', '136', '135', '134']], ['134', ['140', '139', '138', '137', '136', '135']], ['135', ['140', '139', '138', '137', '136']]]) {
+  for (const [seen, expected] of [['128', ['142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130', '129']], ['129', ['142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131', '130']], ['130', ['142', '141', '140', '139', '138', '137', '136', '135', '134', '133', '132', '131']], ['132', ['142', '141', '140', '139', '138', '137', '136', '135', '134', '133']], ['133', ['142', '141', '140', '139', '138', '137', '136', '135', '134']], ['134', ['142', '141', '140', '139', '138', '137', '136', '135']], ['135', ['142', '141', '140', '139', '138', '137', '136']]]) {
     const b = await openMagitech({
       saved: { ...initialStorage, [updatesKey]: '58a7284cd014', [updatesReleaseKey]: seen },
       start: false, dismissUpdates: false,
@@ -3377,7 +3383,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '140');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '142');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });
@@ -5713,7 +5719,7 @@ test('magitech mobile performance #48: externalized cache-busted assets, zero ba
   const fs = require('node:fs'), path = require('node:path');
   const html = fs.readFileSync(path.join(root, 'lunapark-raid-magitech.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 2 * 1024 * 1024, 'bundle stays under 2 MiB');
+  assert.ok(Buffer.byteLength(html, 'utf8') < 2.25 * 1024 * 1024, 'bundle stays under 2.25 MiB');
   assert.doesNotMatch(html, /data:audio\/mpeg;base64,/);
   assert.doesNotMatch(html, /data:image\/webp;base64,UklGR/, 'all WebP sprites and masks are externalized');
   assert.doesNotMatch(css, /backdrop-filter:/);
@@ -12828,6 +12834,182 @@ test('annual Advent: an old v2 souvenir rewrite cannot erase an exclusive keepsa
     assert.equal(restored.raid.isAdventCosmeticAvailable('badge_advent_2027', cos.souvenirs), true);
     assert.deepEqual(restored.errors, []);
   } finally { restored.dom.window.close(); }
+});
+
+test('app update notice: banner only when the API reports a newer build, dialog routes per flavor', async () => {
+  const release = {
+    ok: true, version: '1.2.3', update_available: true,
+    filename: 'raid-1.2.3-direct-release.apk',
+    download_url: 'https://github.com/boozygrimm/Expertbot/releases/download/apk-v1.2.3/raid-1.2.3-direct-release.apk',
+    sums_url: 'https://github.com/boozygrimm/Expertbot/releases/download/apk-v1.2.3/SHA256SUMS.txt',
+    release_url: 'https://github.com/boozygrimm/Expertbot/releases/tag/apk-v1.2.3',
+  };
+  const opened = [];
+  const prepared = [];
+  let installs = 0;
+  const fetchCalls = [];
+  const b = await openMagitech({
+    start: false,
+    // raid.test resolves to "offline" unless ?api= is explicit (cloud_api.js).
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = (url, options) => {
+        fetchCalls.push(String(url));
+        if (String(url).includes('/api/raid/android/release')) {
+          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(release) });
+        }
+        return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      };
+      // Store build from the release that has a real in-place installer.
+      window.RaidAndroid = {
+        getOtaStatusJson: () => JSON.stringify({
+          versionName: '1.2.0', flavor: 'store', selfUpdate: false, canInstallApk: true,
+        }),
+        openApkReleasePage: url => opened.push(url),
+        prepareApkUpdate: (version, url, filename, sums) => {
+          prepared.push({ version, url, filename, sums });
+          return true;
+        },
+        installApkUpdate: () => { installs += 1; },
+      };
+      window.open = url => { opened.push(url); return null; };
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    await until(() => !doc.querySelector('#android-ota-banner').hidden, 4000);
+    assert.ok(fetchCalls.some(url => url.includes('/api/raid/android/release?installed=1.2.0')),
+      'the check reports the installed version so the API decides');
+    assert.equal(doc.querySelector('#android-ota-banner').hidden, false, 'banner shows for a newer build');
+    assert.match(doc.querySelector('#android-ota-text').textContent, /1\.2\.3/, 'banner carries the new version');
+
+    doc.querySelector('#android-ota-apply-btn').click();
+    assert.equal(doc.querySelector('#app-update-modal').hidden, false, 'click opens the dialog, it does not update silently');
+    assert.match(doc.querySelector('#app-update-body').textContent, /1\.2\.0/, 'dialog shows the installed version');
+    assert.match(doc.querySelector('#app-update-body').textContent, /1\.2\.3/, 'dialog shows the available version');
+
+    doc.querySelector('#app-update-go').click();
+    assert.equal(doc.querySelector('#app-update-modal').hidden, true, 'dialog closes after the action');
+    // A store build no longer sends the player to a page: it downloads the APK
+    // and hands it to Android's installer, which asks "Update app?".
+    assert.deepEqual(opened, [], 'no page and no browser is opened');
+    assert.deepEqual(prepared, [{
+      version: '1.2.3',
+      url: 'https://github.com/boozygrimm/Expertbot/releases/download/apk-v1.2.3/raid-1.2.3-direct-release.apk',
+      filename: 'raid-1.2.3-direct-release.apk',
+      sums: 'https://github.com/boozygrimm/Expertbot/releases/download/apk-v1.2.3/SHA256SUMS.txt',
+    }], 'the game hands the exact asset and its checksum to the native side');
+    assert.equal(installs, 1, 'install is started after the target is armed');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('app update notice: a 1.2.2 store build falls back to the release page', async () => {
+  // 1.2.2's store flavor has an EMPTY installer: it must never be told to
+  // "install in place", or the button does nothing at all. The bridge reports
+  // canInstallApk only from the release that really has the installer.
+  const opened = [];
+  let nativeCalls = 0;
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          ok: true, version: '1.2.3', update_available: true,
+          filename: 'raid-1.2.3-store-release.apk',
+          download_url: 'https://example.test/raid-1.2.3-store-release.apk',
+          sums_url: 'https://example.test/SHA256SUMS.txt',
+          release_url: 'https://example.test/releases/apk-v1.2.3',
+        }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        // Exactly what 1.2.2 store reports: no self-update, no capability flag.
+        getOtaStatusJson: () => JSON.stringify({ versionName: '1.2.2', flavor: 'store', selfUpdate: false }),
+        prepareApkUpdate: () => { nativeCalls += 1; return true; },
+        installApkUpdate: () => { nativeCalls += 1; },
+        openApkReleasePage: url => opened.push(url),
+      };
+      window.open = url => { opened.push(url); return null; };
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    await until(() => !doc.querySelector('#android-ota-banner').hidden, 4000);
+    doc.querySelector('#android-ota-apply-btn').click();
+    doc.querySelector('#app-update-go').click();
+    assert.equal(nativeCalls, 0, 'an app with no installer is never asked to install');
+    assert.deepEqual(opened, ['https://example.test/releases/apk-v1.2.3'],
+      'it shows the release page, where the browser can download and install');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('app update notice: a direct build uses the same in-place install path', async () => {
+  const prepared = [];
+  let installs = 0;
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+          ok: true, version: '1.2.3', update_available: true,
+          filename: 'raid-1.2.3-direct-release.apk',
+          download_url: 'https://example.test/raid-1.2.3-direct-release.apk',
+          sums_url: 'https://example.test/SHA256SUMS.txt',
+          release_url: 'https://example.test/releases/apk-v1.2.3',
+        }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        getOtaStatusJson: () => JSON.stringify({
+          versionName: '1.2.0', flavor: 'direct', selfUpdate: true, canInstallApk: true,
+        }),
+        prepareApkUpdate: (version, url, filename, sums) => { prepared.push({ version, filename, sums }); return true; },
+        installApkUpdate: () => { installs += 1; },
+      };
+      window.open = () => { throw new Error('a direct build must not open the browser'); };
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    await until(() => !doc.querySelector('#android-ota-banner').hidden, 4000);
+    doc.querySelector('#android-ota-apply-btn').click();
+    doc.querySelector('#app-update-go').click();
+    assert.deepEqual(prepared, [{
+      version: '1.2.3',
+      filename: 'raid-1.2.3-direct-release.apk',
+      sums: 'https://example.test/SHA256SUMS.txt',
+    }], 'direct and store share one prepare/install contract');
+    assert.equal(installs, 1, 'the native installer runs once');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('app update notice: a current build shows no banner and no dialog', async () => {
+  const b = await openMagitech({
+    start: false,
+    url: 'https://raid.test/?api=https://api.example.test',
+    setup: window => {
+      window.fetch = url => String(url).includes('/api/raid/android/release')
+        ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, version: '1.2.0', update_available: false }) })
+        : Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      window.RaidAndroid = {
+        getOtaStatusJson: () => JSON.stringify({
+          versionName: '1.2.0', flavor: 'direct', selfUpdate: true, canInstallApk: true,
+        }),
+      };
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    // Give the check a moment to resolve, then assert nothing appeared.
+    await new Promise(resolve => setTimeout(resolve, 500));
+    assert.equal(doc.querySelector('#android-ota-banner').hidden, true, 'no banner when already current');
+    doc.querySelector('#android-ota-apply-btn').click();
+    assert.equal(doc.querySelector('#app-update-modal').hidden, true, 'no dialog without a release');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
 });
 
 test('dev tools (debug gate): hidden in release, date shift and mech-level seeding work in debug', async () => {

@@ -88,17 +88,7 @@
             <label class="settings-row"><span>Сочные тайлы<small>Крупнее и ярче щит, аптечка, меч и стрела</small></span><input type="checkbox" data-raid-vivid-toggle checked role="switch"></label>
             <label class="settings-row"><span>След от пальца<small>Свечение и искорки в бою</small></span><input type="checkbox" data-raid-trail-toggle checked role="switch"></label>
           </fieldset>
-          <fieldset class="dev-tools-fieldset" id="picker-dev-tools" hidden>
-            <legend id="picker-dev-tools-legend">Инструменты разработчика</legend>
-            <p class="dev-tools-note" id="picker-dev-tools-note">Только для тестовой (debug) сборки · в релизе скрыт. Сюда попадают календарь, уровни мехов и февральский прогресс.</p>
-            <label class="dev-tool-row" for="dev-clock-slider"><span class="dev-tool-label"><span id="dev-clock-label">Сдвиг даты</span><small id="dev-clock-value">В игре: —</small></span><input type="range" id="dev-clock-slider" min="-180" max="180" step="1" value="0" aria-label="Сдвиг игровой даты в днях"></label>
-            <div class="dev-tool-actions"><button type="button" class="btn secondary small" id="dev-clock-reset">Сбросить дату</button></div>
-            <label class="dev-tool-row" for="dev-level-slider"><span class="dev-tool-label"><span id="dev-level-label">Общий уровень мехов</span><small id="dev-level-value">Все, кроме Авантюриста · ур. —</small></span><input type="range" id="dev-level-slider" min="0" max="10" step="1" value="1" aria-label="Общий уровень мехов, кроме Авантюриста: ноль закрывает всех"></label>
-            <p class="dev-tools-note" id="dev-level-help">0 закрывает всех мехов, кроме Авантюриста.</p>
-            <label class="dev-tool-row" for="dev-gifts-slider"><span class="dev-tool-label"><span id="dev-gifts-label">Февральские подарки</span><small id="dev-gifts-value">Собрано: —/20</small></span><input type="range" id="dev-gifts-slider" min="0" max="20" step="1" value="0" aria-label="Собрано февральских подарков: от 0 до 20"></label>
-            <label class="dev-tool-row" for="dev-cards-slider"><span class="dev-tool-label"><span id="dev-cards-label">Валентинки</span><small id="dev-cards-value">Писем: —/29</small></span><input type="range" id="dev-cards-slider" min="0" max="29" step="1" value="0" aria-label="Собрано валентинок-писем: от 0 до 29, только после всех подарков"></label>
-            <p class="dev-tools-note" id="dev-valentine-help">Ползунки перезаписывают февральский прогресс профиля: 0 подарков прячет витрину, письма открываются после всех 20 подарков.</p>
-          </fieldset>
+          <fieldset class="perf-preference" id="picker-perf-fieldset"><legend>Батарея</legend><div class="perf-fps-row" role="radiogroup" aria-label="Кадры"><div class="haptics-segments perf-fps-segments"><label><input type="radio" name="picker-fps" value="auto" data-raid-fps><span>Авто</span></label><label><input type="radio" name="picker-fps" value="60" data-raid-fps><span>60</span></label><label><input type="radio" name="picker-fps" value="30" data-raid-fps><span>30</span></label></div></div><label class="settings-row"><span class="perf-calm-label">Экономно<small>Меньше бликов и частиц</small></span><input type="checkbox" data-raid-calm-toggle role="switch"></label><p class="settings-note" data-raid-perf-status role="status" aria-live="polite"></p></fieldset>
           <fieldset class="haptics-preference"><legend>Вибрация боя</legend><div class="haptics-row"><span class="haptics-title" aria-hidden="true">Вибрация</span><div class="haptics-segments" role="radiogroup" aria-label="Режим вибрации">
             <label title="Отключить тактильные отклики"><input type="radio" name="haptics-garage" value="off" data-raid-haptics aria-label="Выключена"><span>Выкл.</span></label>
             <label title="Режим помощника: мягко сигналит об откате навыка, появлении особого врага, босса, трофея, награде и опасном уроне — без шума при ведении цепи"><input type="radio" name="haptics-garage" value="important" data-raid-haptics aria-label="Важные события"><span>Помощник</span></label>
@@ -182,11 +172,7 @@
         <span class="garage-comms-text" id="garage-comms-text">«Авантюрист» прогрет, портал гудит.</span>
       </div>
     </div>
-    <div class="android-ota-banner" id="android-ota-banner" role="status" aria-live="polite" hidden>
-      <span class="android-ota-ico" aria-hidden="true">⟳</span>
-      <span class="android-ota-text" id="android-ota-text">Обновление готово</span>
-      <button type="button" class="btn small android-ota-btn" id="android-ota-apply-btn">Обновить</button>
-    </div>
+    <div class="android-ota-banner" id="android-ota-banner" role="status" aria-live="polite" hidden><span class="android-ota-ico" aria-hidden="true">⟳</span><span class="android-ota-text" id="android-ota-text">Доступно обновление</span><button type="button" class="btn small android-ota-btn" id="android-ota-apply-btn">Обновить</button></div>
     <p class="save-note" id="picker-updates-status" role="status" aria-live="polite" hidden></p>
     <p class="save-note" id="picker-history-status" role="status" aria-live="polite" hidden></p>
     <div class="garage-beer-notice" id="garage-beer-notice" role="status" aria-live="polite" hidden></div>
@@ -423,6 +409,7 @@
         <label class="settings-row"><span>Сочные тайлы<small>Крупнее и ярче щит, аптечка, меч и стрела</small></span><input type="checkbox" data-raid-vivid-toggle checked role="switch"></label>
         <label class="settings-row"><span>След от пальца<small>Свечение и искорки в бою</small></span><input type="checkbox" data-raid-trail-toggle checked role="switch"></label>
       </fieldset>
+      <fieldset class="perf-preference" id="game-perf-fieldset"><legend>Батарея</legend><div class="perf-fps-row" role="radiogroup" aria-label="Кадры"><div class="haptics-segments perf-fps-segments"><label><input type="radio" name="game-fps" value="auto" data-raid-fps><span>Авто</span></label><label><input type="radio" name="game-fps" value="60" data-raid-fps><span>60</span></label><label><input type="radio" name="game-fps" value="30" data-raid-fps><span>30</span></label></div></div><label class="settings-row"><span class="perf-calm-label">Экономно<small>Меньше бликов и частиц</small></span><input type="checkbox" data-raid-calm-toggle role="switch"></label><p class="settings-note" data-raid-perf-status role="status" aria-live="polite"></p></fieldset>
       <label class="settings-row"><span>Звуковые эффекты</span><input type="checkbox" id="sound-on" checked aria-label="Звуковые эффекты" role="switch"></label>
       <fieldset class="haptics-combat-settings"><legend>Вибрация боя</legend><div class="haptics-row"><span class="haptics-title" aria-hidden="true">Вибрация</span><div class="haptics-segments" role="radiogroup" aria-label="Режим вибрации">
         <label title="Отключить тактильные отклики"><input type="radio" name="haptics-combat" value="off" data-raid-haptics aria-label="Выключена"><span>Выкл.</span></label>
@@ -465,6 +452,7 @@
         <label class="menu-switch-tile"><span>Сочные тайлы</span><input type="checkbox" data-raid-vivid-toggle checked role="switch" aria-label="Сочные тайлы: крупнее и ярче щит, аптечка, меч и стрела"></label>
         <label class="menu-switch-tile"><span>След пальца</span><input type="checkbox" data-raid-trail-toggle checked role="switch" aria-label="След от пальца: свечение и искорки при выделении плиток"></label>
       </div>
+      <fieldset class="perf-preference menu-perf-fps" id="menu-perf-fieldset"><legend>Батарея</legend><div class="perf-fps-row" role="radiogroup" aria-label="Кадры"><div class="haptics-segments perf-fps-segments"><label><input type="radio" name="menu-fps" value="auto" data-raid-fps><span>Авто</span></label><label><input type="radio" name="menu-fps" value="60" data-raid-fps><span>60</span></label><label><input type="radio" name="menu-fps" value="30" data-raid-fps><span>30</span></label></div></div><label class="settings-row"><span class="perf-calm-label">Экономно<small>Меньше бликов и частиц</small></span><input type="checkbox" data-raid-calm-toggle role="switch"></label><p class="settings-note" data-raid-perf-status role="status" aria-live="polite"></p></fieldset>
       <fieldset class="haptics-preference menu-haptics"><legend>Вибрация боя</legend><div class="haptics-row"><span class="haptics-title" aria-hidden="true">Вибрация</span><div class="haptics-segments" role="radiogroup" aria-label="Режим вибрации">
         <label title="Отключить тактильные отклики"><input type="radio" name="haptics-menu" value="off" data-raid-haptics aria-label="Выключена"><span>Выкл.</span></label>
         <label title="Режим помощника: мягко сигналит об откате навыка, появлении особого врага, босса, трофея, награде и опасном уроне — без шума при ведении цепи"><input type="radio" name="haptics-menu" value="important" data-raid-haptics aria-label="Важные события"><span>Помощник</span></label>
@@ -547,12 +535,14 @@
     <div class="updates-body" id="updates-body" role="region" aria-label="Изменения и краткая история" tabindex="0">
       <p id="updates-description">Непрочитанное обновление. Предыдущие выпуски — в истории ниже.</p>
       <ul id="updates-current">
-        <li data-release="140"><b>Праздники теперь уходят вовремя!</b> Когда зимний ивент заканчивается, его следы и мелодии сами прячутся из «Облика» — нажимать «Убрать ёлочку» не обязательно. Самый ценный след остаётся сувениром: его можно выбрать в «Облике» в любой момент. Снегопад в Гараже зимой открыт всем, без ожидания окошка Адвента, а сезонная музыка уходит вместе со своим сезоном.</li>
+        <li data-release="142"><b>Приложение теперь обновляется само.</b> Новая сборка объявляется прямо в Гараже: одна кнопка — и обновление скачивается внутри игры, прогресс и настройки остаются на месте. Версия из магазина обновляется через магазин.</li>
       </ul>
       <details class="updates-history" id="updates-history">
         <summary>История обновлений</summary>
         <p class="updates-history-note" id="updates-history-note">Это хроника: сводки объединяют разные выпуски и стоят на месте самого нового. Старые правила и облик могли измениться позже.</p>
         <ul class="updates-archive-previous">
+        <li data-release="141"><b>Телефон больше не греется впустую!</b> В настройках можно выбрать 60 или 30 кадров в секунду, а «Авто» держит 60 в бою и 30 в меню. В свёрнутом виде игра замирает. Рядом — «Экономные эффекты»: меньше бликов и частиц. Движение плиток и правила боя остаются прежними.</li>
+        <li data-release="140"><b>Праздники теперь уходят вовремя!</b> Когда зимний ивент заканчивается, его следы и мелодии сами прячутся из «Облика» — нажимать «Убрать ёлочку» не обязательно. Самый ценный след остаётся сувениром: его можно выбрать в «Облике» в любой момент. Снегопад в Гараже зимой открыт всем, без ожидания окошка Адвента, а сезонная музыка уходит вместе со своим сезоном.</li>
         <li data-release="139"><b>Праздничные следы больше не задерживаются в «Облике».</b> После окончания празднования следы и «Колокольчики» убираются сами, даже если кнопку «Убрать ёлочку» никто не нажимал. Один след остаётся сувениром — выбрать его можно в любой момент, срока у выбора нет. Снегопад в Гараже зимой открыт всем, а зимняя музыка уходит вместе с зимним сезоном Адвента.</li>
         <li data-release="138"><b>Адвент закольцевался!</b> Когда календарь сезонов пройден, сезоны идут по кругу даже без сети: 25 окошек и знакомые звёздные испытания остаются. В ротации найдутся пропущенные сезонные вещи, а за повтор ждёт капсула. В декабрьском финале — уникальный знак года; год первого получения виден в Облике и топах. Догон и сувенир — как прежде, ёлочный ивент живёт отдельно.</li>
         <li data-release="137"><b>Лето и осень уже на карте Адвента!</b> С июня по ноябрь ждут шесть новых месяцев: солнечная река, полуденное колесо, гроза, янтарные листья, туманные фонари и первый иней. В каждом — 25 окошек, девять звёздных испытаний, байки, дуги и своя рамка. Сувениры выбираются вручную в переходную неделю; в Дневном Топе можно переключить таблицу под условия сыгранного боя. Ёлочный ивент живёт отдельно.</li>
@@ -754,6 +744,8 @@
     </footer>
   </section>
 </div>
+
+<div class="menu-modal" id="app-update-modal" role="dialog" aria-modal="true" aria-labelledby="app-update-title" hidden><section class="menu-card callsign-card"><header class="updates-heading"><h3 id="app-update-title" tabindex="-1">Обновить приложение?</h3><button type="button" class="picker-visual-close" id="app-update-close" aria-label="Закрыть">✕</button></header><p class="callsign-hint" id="app-update-body"></p><footer class="feedback-actions"><button type="button" class="btn secondary" id="app-update-later">Позже</button><button type="button" class="btn" id="app-update-go">Обновить</button></footer></section></div>
 
 <div class="menu-modal reset-profile-modal" id="reset-profile-modal" role="dialog" aria-modal="true" aria-labelledby="reset-profile-title" hidden>
   <section class="menu-card callsign-card">

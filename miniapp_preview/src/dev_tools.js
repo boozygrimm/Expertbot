@@ -52,9 +52,50 @@ function formatGameDate() {
   }
 }
 
-export function initDevTools() {
+// The panel markup lives here because it is debug-only: it never renders for a
+// player, so it does not belong in the shipped page. Labels are translated on
+// render, which also keeps `LOCALE_EN.HTML` free of 30 selectors.
+const DEV_FIELDS = [
+  ['dev-clock-slider', 'Сдвиг даты', 'devClockShift', 'dev-clock-value', '—', -180, 180, 0, 'Сдвиг игровой даты в днях'],
+  ['dev-level-slider', 'Общий уровень мехов', 'devMechLevels', 'dev-level-value', '—', 0, 10, 1, 'Общий уровень мехов, кроме Авантюриста: ноль закрывает всех'],
+  ['dev-gifts-slider', 'Февральские подарки', 'devGifts', 'dev-gifts-value', '—/20', 0, 20, 0, 'Собрано февральских подарков: от 0 до 20'],
+  ['dev-cards-slider', 'Валентинки', 'devCards', 'dev-cards-value', '—/29', 0, 29, 0, 'Собрано валентинок-писем: от 0 до 29, только после всех подарков'],
+];
+function devToolsHtml() {
+  const row = ([id, label, key, valueId, value, min, max, start, aria]) =>
+    `<label class="dev-tool-row" for="${id}"><span class="dev-tool-label"><span>${tx(label, key)}</span>`
+    + `<small id="${valueId}">${value}</small></span>`
+    + `<input type="range" id="${id}" min="${min}" max="${max}" step="1" value="${start}" aria-label="${aria}"></label>`;
+  return '<fieldset class="dev-tools-fieldset" id="picker-dev-tools" hidden>'
+    + `<legend>${tx('Инструменты разработчика', 'devToolsLegend')}</legend>`
+    + `<p class="dev-tools-note">${tx('Только для тестовой (debug) сборки · в релизе скрыт. Сюда попадают календарь, уровни мехов и февральский прогресс.', 'devToolsNote')}</p>`
+    + row(DEV_FIELDS[0])
+    + `<div class="dev-tool-actions"><button type="button" class="btn secondary small" id="dev-clock-reset">${tx('Сбросить дату', 'devResetDate')}</button></div>`
+    + row(DEV_FIELDS[1])
+    + `<p class="dev-tools-note" id="dev-level-help">${tx('0 закрывает всех мехов, кроме Авантюриста.', 'devLevelHelp')}</p>`
+    + row(DEV_FIELDS[2])
+    + row(DEV_FIELDS[3])
+    + `<p class="dev-tools-note" id="dev-valentine-help">${tx('Ползунки перезаписывают февральский прогресс профиля: 0 подарков прячет витрину, письма открываются после всех 20 подарков.', 'devValentineHelp')}</p></fieldset>`;
+}
+
+// Language switch: the panel text is generated, so re-render its labels.
+export function rerenderDevTools() {
   const panel = el('picker-dev-tools');
-  if (!panel) return false;
+  if (!panel) return;
+  panel.outerHTML = devToolsHtml();
+  initDevTools();
+}
+
+export function initDevTools() {
+  let panel = el('picker-dev-tools');
+  if (!panel) {
+    // Mounted into the same settings panel the markup used to sit in.
+    const host = el('picker-visual-panel');
+    if (!host) return false;
+    host.insertAdjacentHTML('beforeend', devToolsHtml());
+    panel = el('picker-dev-tools');
+    if (!panel) return false;
+  }
   if (!isDevToolsEnabled()) { panel.hidden = true; return false; }
   panel.hidden = false;
 

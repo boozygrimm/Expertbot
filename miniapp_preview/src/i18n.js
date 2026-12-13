@@ -265,7 +265,7 @@ export function captureRuBaseline() {
 
   ruHapticsSnapshot = [];
   if (typeof document.querySelectorAll === 'function') {
-    for (const seg of document.querySelectorAll('.haptics-segments')) {
+    for (const seg of document.querySelectorAll('.haptics-segments:not(.perf-fps-segments)')) {
       const segSnap = {
         node: seg,
         aria: getAttr(seg, 'aria-label'),

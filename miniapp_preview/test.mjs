@@ -5722,7 +5722,9 @@ test('magitech direct settings source: compact board overlay reuses preferences/
   assert.match(section, /activeDrag/); assert.match(section, /stopImmediatePropagation/); assert.match(section, /bindReadOnlyDismiss\(close, closeGameSettings/);
   assert.match(html, /id="settings-btn"[^>]*aria-haspopup="dialog"[^>]*aria-controls="game-settings"[^>]*aria-expanded="false"/);
   assert.equal((html.match(/id="sound-on"/g) || []).length, 1);
-  assert.equal((html.match(/role="switch"/g) || []).length, 19); // Board, garage and pause visual/audio/vivid/trail switches.
+  // Board, garage and pause visual/audio/vivid/trail switches plus the new
+  // calm-effects switch on all three settings surfaces.
+  assert.equal((html.match(/role="switch"/g) || []).length, 22);
   assert.match(css, /\.game-settings\s*\{[^}]*position:\s*fixed/);
   assert.match(css, /\.game-settings-card\s*\{[^}]*272px[^}]*border-radius:\s*28px/);
   assert.match(css, /\.settings-row\s*\{[^}]*min-height:\s*48px/);
@@ -5774,11 +5776,13 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  assert.match(current, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
-  assert.match(current, /нажимать «Убрать ёлочку» не обязательно/i);
-  assert.match(current, /Снегопад в Гараже зимой открыт всем/i);
-  // The current note must stay season-neutral: it is written ahead of the
-  // release, so a concrete date or year would go stale before players read it.
+  assert.match(current, /data-release="142"[^]*?Приложение теперь обновляется само/i);
+  assert.match(current, /обновление скачивается внутри игры/i);
+  assert.match(current, /прогресс и настройки остаются на месте/i);
+  // #141 is now history, not the current note.
+  assert.match(html, /data-release="141"[^]*?Телефон больше не греется впустую/i, 'the previous note moves into the archive');
+  // Notes are written ahead of the release: a concrete date or year in the
+  // current entry goes stale before players read it, so the test rejects one.
   assert.doesNotMatch(current, /20\d\d|январ|феврал|март|апрел|декабр/i);
   assert.match(html, /data-release="138"[^]*?Адвент закольцевался/i, 'the previous release moves into the archive');
   assert.match(html, /25 окошек[^]*?звёздные испытания/i);
@@ -5787,11 +5791,15 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.doesNotMatch(html, /<li data-release="119">|В общем топе прибавилось движения/);
   const { LOCALE_EN } = await import('./src/locale_en.js');
   assert.equal(LOCALE_EN.UPDATES[119], undefined);
+  assert.match(LOCALE_EN.UPDATES[142], /update itself/i);
+  assert.match(LOCALE_EN.UPDATES[142], /downloads inside the game/i);
+  assert.doesNotMatch(LOCALE_EN.UPDATES[142], /20\d\d|January|February|March|April|December/i);
+  assert.match(LOCALE_EN.UPDATES[141], /no longer heats up for nothing/i);
+  assert.match(LOCALE_EN.UPDATES[141], /60 or 30 frames per second/i);
+  assert.doesNotMatch(LOCALE_EN.UPDATES[141], /20\d\d|January|February|March|April|December/i);
   assert.match(LOCALE_EN.UPDATES[140], /Holidays now leave on time/i);
   assert.match(LOCALE_EN.UPDATES[140], /snowfall is open to everyone/i);
-  assert.doesNotMatch(LOCALE_EN.UPDATES[140], /20\d\d|January|February|March|April|December/i);
   assert.match(LOCALE_EN.UPDATES[139], /no longer linger in the Wardrobe/i);
-  assert.match(LOCALE_EN.UPDATES[139], /there is no deadline/i);
   assert.match(LOCALE_EN.UPDATES[138], /25 windows and the familiar star challenges/i);
   assert.match(LOCALE_EN.UPDATES[138], /repeats bring a capsule/i);
   assert.match(LOCALE_EN.UPDATES[138], /tree event is separate/i);
@@ -5833,7 +5841,9 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="140"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="142"/, 'the current release is not duplicated in history');
+  assert.match(archive, /data-release="141"[^]*?Телефон больше не греется/i, 'the previous note moved here');
+  assert.match(archive, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
   assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);
   assert.match(archive, /data-release="138"[^]*?Адвент закольцевался/i);
   assert.match(archive, /data-release="137"[^]*?Лето и осень уже на карте Адвента/i);
@@ -6549,9 +6559,9 @@ test('Advent capsules: a repeat of an owned item pays out, a story day never tur
 
 test('modular ES source tree: every module exists under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
-    'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'dev_clock.js', 'dev_tools.js', 'i18n.js',
+    'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'app_update.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'dev_clock.js', 'dev_tools.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
-    'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'tree_retire.js', 'turn_resolution.js', 'valentine_event.js',
+    'perf_settings.js', 'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'tree_retire.js', 'turn_resolution.js', 'valentine_event.js',
   ];
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
@@ -7305,6 +7315,74 @@ test('leaderboard: recorded fixtures reproduce completed real games in all six c
   }
 });
 
+test('battery settings: one frame budget for every drawing loop, and a 30 fps cap never self-downgrades', async () => {
+  // Build the module on its own: importing it through the app graph would pull
+  // JSON packs that Node needs import attributes for (esbuild handles that at
+  // bundle time, plain Node does not).
+  const perfSrc = readFileSync(new URL('./src/perf_settings.js', import.meta.url), 'utf8')
+    .replace("import { tx } from './i18n.js';", 'const tx = (_ru, en) => en || _ru;');
+  assert.doesNotMatch(perfSrc, /^import /m, 'perf settings must not pull the app graph into the bundle');
+  assert.match(perfSrc, /registerPerfStorage/, 'storage is injected, not imported: profile_visuals carries the whole client');
+  const perf = await import(`data:text/javascript;base64,${Buffer.from(perfSrc).toString('base64')}`);
+  perf.setPerfClockForTests(() => 0);
+  // A 30 fps cap must paint at 30 Hz, not "every other frame of 60" and never
+  // slower because of jitter: a 33.4 ms frame is a full slot, not a miss.
+  assert.equal(perf.frameBudgetMs('30'), 1000 / 30);
+  assert.equal(perf.frameBudgetMs('60'), 1000 / 60);
+  assert.ok(perf.frameBudgetMs('auto', false) > perf.frameBudgetMs('auto', true),
+    'auto paints less often outside battle');
+  perf.setAutoBattleLowEnd(true);
+  assert.equal(perf.frameBudgetMs('auto', true), 1000 / perf.AUTO_IDLE_FPS, 'a weak GPU is not asked for 60');
+  perf.setAutoBattleLowEnd(false);
+
+  let clock = 0;
+  perf.setPerfClockForTests(() => clock);
+  perf.resetPerfFrameClock();
+  const accepted = [];
+  for (let frame = 0; frame < 60; frame++) {
+    clock = frame * (1000 / 60); // display ticking at 60 Hz
+    if (perf.perfFrameDue(clock, { mode: '30' })) accepted.push(clock);
+  }
+  assert.ok(accepted.length >= 29 && accepted.length <= 31,
+    `a 30 fps cap accepts ~30 of 60 display frames, got ${accepted.length}`);
+
+  // Jitter tolerance: a frame 1 ms short of the budget still counts, otherwise
+  // a perfectly healthy capped loop would halve itself.
+  perf.resetPerfFrameClock();
+  assert.equal(perf.perfFrameDue(1000, { mode: '30' }), true);
+  assert.equal(perf.perfFrameDue(1032, { mode: '30' }), true, '32.0 ms after a 33.3 ms budget is not a miss');
+
+  // The 32 ms "slow frame" rule must follow the active budget, or the game
+  // downgrades itself to lite the moment the player picks 30 fps.
+  const board = readFileSync(new URL('./src/board_combat.js', import.meta.url), 'utf8');
+  assert.match(board, /function slowFrameMs\(budgetMs\)/, 'slow-frame threshold derives from the active budget');
+  assert.doesNotMatch(board, /dt > 32\b/, 'no hard-coded 32 ms slow-frame check survives');
+  assert.match(board, /slowFrameMs\(frameBudgetForLoops\(\)\)/, 'probes and the FX loop use it');
+  assert.match(board, /perfFrameDue\(now, \{ battleActive: battleActiveNow\(\), mode: undefined, track: 'orbs' \}\)/, 'orb animator honours the cap');
+  assert.match(board, /if \(!perfFrameDue\(now, \{ mode: undefined, battleActive: battleActiveNow\(\), track: 'fx' \}\)\) \{\n      BOARD_FX\.raf = requestAnimationFrame\(tick\);/, 'FX loop keeps running while it skips a paint');
+
+  // The settings module is the only owner of the two knobs.
+  assert.match(board, /registerCalmEffectHooks\(\{ setLiteProfile: applyCalmProfile \}\)/);
+  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
+  for (const scope of ['menu', 'game', 'picker']) {
+    assert.match(html, new RegExp(`name="${scope}-fps"`), `${scope} settings offer a frame-rate choice`);
+    assert.match(html, new RegExp(`id="${scope}-perf-fieldset"`), `${scope} settings group the battery options`);
+  }
+  assert.equal((html.match(/data-raid-calm-toggle/g) || []).length, 3, 'calm effects are reachable from every settings surface');
+  assert.equal((html.match(/data-raid-perf-status/g) || []).length, 3, 'each surface explains what the choice does');
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const decorBlock = css.slice(css.indexOf('html[data-raid-decor="off"] .coin-3d,'),
+    css.indexOf('animation-play-state: paused !important;', css.indexOf('html[data-raid-decor="off"] .coin-3d,')) + 40);
+  assert.ok(decorBlock.includes('animation-play-state: paused !important;'),
+    'calm mode pauses decorative loops');
+  for (const decorative of ['.coin-3d', '.potion-bubble', '.orb-fog-wisp', '.mech-portrait', '.hud-xp-crystal']) {
+    assert.ok(decorBlock.includes(`html[data-raid-decor="off"] ${decorative}`), `${decorative} stops in calm mode`);
+  }
+  // Tile movement (data-motion) must never be silenced by the calm switch: it
+  // is how the player reads the board, and calm is about decoration only.
+  assert.ok(!decorBlock.includes('data-motion'), 'tile movement stays out of the calm gate');
+});
+
 test('leaderboard: a recorded challenge in every category can be beaten by legal play', async () => {
   const pools = JSON.parse(readFileSync(new URL('../raid_data/leaderboard_runs_v1.json', import.meta.url), 'utf8')).categories;
   const { simulateBeerChallenge } = await import('./tools/generate_leaderboard_runs.mjs');
@@ -7847,11 +7925,14 @@ test('February dialog mirrors the ёлка shell: tabs, region grid, letter list
     'every found letter belongs to exactly one pilot');
 });
 
-test('debug panel markup carries the February sliders', () => {
-  const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
-  assert.match(html, /id="dev-gifts-slider"[^>]*min="0"[^>]*max="20"/, 'gift slider covers 0..20');
-  assert.match(html, /id="dev-cards-slider"[^>]*min="0"[^>]*max="29"/, 'letter slider covers 0..29');
-  assert.match(html, /id="dev-valentine-help"/, 'the panel explains that seeding overwrites February progress');
+test('debug panel generator carries the February sliders', () => {
+  // The panel is debug-only, so it renders from code instead of shipping in
+  // every player's page. Check the generator's ranges and help text.
+  const src = readFileSync(new URL('./src/dev_tools.js', import.meta.url), 'utf8');
+  assert.match(src, /'dev-gifts-slider'[^\]]*?, 0, 20, 0,/, 'gift slider covers 0..20');
+  assert.match(src, /'dev-cards-slider'[^\]]*?, 0, 29, 0,/, 'letter slider covers 0..29');
+  assert.match(src, /id="\$\{id\}" min="\$\{min\}" max="\$\{max\}"/, 'the sliders get their range from the table');
+  assert.match(src, /id="dev-valentine-help"/, 'the panel explains that seeding overwrites February progress');
 });
 
 test('February post-event archive exposes trail souvenirs only after the UTC cutoff', () => {

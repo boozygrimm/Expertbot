@@ -250,7 +250,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun pushOtaStatusToWeb() {
+    fun pushOtaStatusToWeb() {
         if (!webViewReady) return
         val json = jsBridge.getOtaStatusJson()
         val quoted = JSONObject.quote(json)

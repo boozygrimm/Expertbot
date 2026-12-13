@@ -1014,7 +1014,8 @@ export async function confirmResetProfile() {
 export function applyAndroidOtaState(rawOrObj = null) {
   const banner = el('android-ota-banner');
   if (!banner) return;
-  if (!isAndroidApp()) { banner.hidden = true; return; }
+  // A browser may update too, so the banner is no longer Android-only; it is
+  // driven by app_update.js and points at the release page there.
   let state = rawOrObj;
   if (state === null) {
     try {
@@ -1025,31 +1026,18 @@ export function applyAndroidOtaState(rawOrObj = null) {
     try { state = JSON.parse(state); } catch (e) { state = null; }
   }
   ANDROID_OTA_STATE = state && typeof state === 'object' ? state : null;
+  // A downloaded Web-OTA build is ready to promote. The APK case belongs to
+  // app_update.js, which knows the flavor and offers the right button.
+  if (!ANDROID_OTA_STATE?.ready) { banner.hidden = true; return; }
   const textEl = el('android-ota-text');
-  const btnEl = el('android-ota-apply-btn');
-  if (!ANDROID_OTA_STATE || (!ANDROID_OTA_STATE.ready && !ANDROID_OTA_STATE.apkUpdate)) {
-    banner.hidden = true;
-    return;
-  }
-  if (ANDROID_OTA_STATE.ready) {
-    if (textEl) textEl.textContent = tx('Сборка {build}', 'androidOtaWebReady', { build: String(ANDROID_OTA_STATE.build || '').slice(0, 12) });
-    if (btnEl) btnEl.textContent = tx('Обновить', 'androidOtaWebBtn');
-  } else if (ANDROID_OTA_STATE.apkUpdate) {
-    if (textEl) textEl.textContent = tx('APK {version}', 'androidOtaApkReady', { version: String(ANDROID_OTA_STATE.apkVersion || '') });
-    if (btnEl) btnEl.textContent = tx('Скачать', 'androidOtaApkBtn');
-  }
+  if (textEl) textEl.textContent = tx('Сборка {build}', 'androidOtaWebReady', { build: String(ANDROID_OTA_STATE.build || '').slice(0, 12) });
   banner.hidden = false;
 }
 
+// Promotes a downloaded Web-OTA build. APK installs live in app_update.js.
 export function triggerAndroidOtaAction() {
-  if (!isAndroidApp() || !ANDROID_OTA_STATE) return;
-  try {
-    if (ANDROID_OTA_STATE.ready && typeof window.RaidAndroid?.applyOtaUpdate === 'function') {
-      window.RaidAndroid.applyOtaUpdate();
-    } else if (ANDROID_OTA_STATE.apkUpdate && typeof window.RaidAndroid?.installApkUpdate === 'function') {
-      window.RaidAndroid.installApkUpdate();
-    }
-  } catch (e) {}
+  if (!isAndroidApp() || !ANDROID_OTA_STATE?.ready) return;
+  try { window.RaidAndroid?.applyOtaUpdate?.(); } catch (e) {}
 }
 
 // --- In-game Feedback Modal (works with OR without Telegram) ---------------
