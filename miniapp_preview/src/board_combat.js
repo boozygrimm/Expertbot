@@ -604,7 +604,7 @@ export function tileSymbol(cell, cellIdx = 0) {
   }
   if (cell.type === 'trophy') return `<img class="trophy-art" src="${TROPHY_IMAGE}" alt="" decoding="async">`;
   if (cell.type === 'ornament') {
-    if (cell.fortune) return '<span class="cookie-art" aria-hidden="true">🍪</span>';
+    if (cell.fortune) return '<img class="cookie-art" src="__RAID_FORTUNE_COOKIE__" alt="" decoding="async">';
     if (cell.valentineLoot) {
       const art = valentineBoardArtUrl(cell.valentineLoot);
       return art ? `<img class="ornament-art valentine-loot-art" src="${art}" alt="" decoding="async">`

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <defs>
+    <linearGradient id="dough" x1="18" y1="20" x2="75" y2="83" gradientUnits="userSpaceOnUse"><stop stop-color="#FFE8A0"/><stop offset=".42" stop-color="#DFA13E"/><stop offset=".78" stop-color="#A8541F"/><stop offset="1" stop-color="#6E3019"/></linearGradient>
+    <linearGradient id="inside" x1="36" y1="34" x2="68" y2="76" gradientUnits="userSpaceOnUse"><stop stop-color="#7A351B"/><stop offset="1" stop-color="#421E18"/></linearGradient>
+    <linearGradient id="paper" x1="57" y1="24" x2="77" y2="66" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF8DE"/><stop offset="1" stop-color="#E8D6A2"/></linearGradient>
+    <linearGradient id="gold" x1="20" y1="20" x2="77" y2="82" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF1B6"/><stop offset=".5" stop-color="#F4C65D"/><stop offset="1" stop-color="#B97823"/></linearGradient>
+  </defs>
+  <path d="M58 24c9-8 17-5 19 5l3 27-13 13-18-11 4-23 5-11Z" fill="url(#paper)" stroke="#B88C45" stroke-width="2"/>
+  <path d="m63 30 11-2m-12 7 12-2" stroke="#B69B67" stroke-width="1.6" stroke-linecap="round" opacity=".55"/>
+  <path d="M16 65c7-17 19-33 34-42 11-7 23-6 30 2-8 3-14 9-16 18-2 8 2 18 10 24-12 17-31 25-47 20-13-4-18-11-11-22Z" fill="url(#dough)" stroke="#74371B" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M21 66c8-14 19-26 31-34 6-4 12-5 17-4-6 6-9 12-10 19-1 8 2 14 7 20-10 11-23 17-35 14-9-2-14-7-10-15Z" fill="url(#gold)" stroke="#F8D77C" stroke-width="1.5"/>
+  <path d="M54 35c-8 8-15 17-20 28 8-5 16-8 25-9-2-7-3-13-5-19Z" fill="url(#inside)" opacity=".82"/>
+  <path d="M24 65c9-13 19-23 30-30m-26 38c9-9 18-15 29-18" stroke="#FFF0B2" stroke-width="2" stroke-linecap="round" opacity=".5"/>
+  <path d="M39 42c3-5 7-8 12-11m-26 45c2 3 5 5 9 6" stroke="#9C4F24" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+  <circle cx="71" cy="39" r="8.5" fill="#B32624" stroke="#F7D37B" stroke-width="1.6"/>
+  <path d="M67 35h8m-8 3h8m-8 3h8m-4-8v10" stroke="#FFE6A0" stroke-width="1.15" stroke-linecap="round"/>
+  <text x="71" y="42" text-anchor="middle" font-size="8" font-family="serif" font-weight="700" fill="#FFF3C4">福</text>
+  <path d="M13 82c13 8 34 8 48-1" stroke="#FFD66C" stroke-width="1.5" stroke-linecap="round" opacity=".75"/>
+</svg>

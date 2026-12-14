@@ -5777,12 +5777,12 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  // #150 is the one current note; #149 moved into the archive.
-  assert.match(current, /data-release="150"[^]*?Длинные цепочки стали легче для телефона/i);
-  assert.match(current, /Начиная с девяти плиток[^]*?меньше искр/i, 'the note explains the reduced particle count');
-  assert.match(current, /взрывы и падение плиток остаются на месте/i, 'the note says the main visuals are preserved');
-  assert.match(current, /Правила боя не менялись/i, 'the note says gameplay is untouched');
-  assert.match(html, /data-release="149"[^]*?Взрыв цепочки стал легче для поля/i, 'the previous note moves into the archive');
+  // #151 is the one current note; #150 and earlier releases stay archived.
+  assert.match(current, /data-release="151"[^]*?Печенька теперь с китайским пожеланием/i);
+  assert.match(current, /знак «福»[^]*?десятки настоящих афоризмов/i, 'the note describes the Chinese blessing and sourced quote pool');
+  assert.match(current, /именами авторов и источниками/i, 'the note promises transparent attributions');
+  assert.match(html, /data-release="150"[^]*?Длинные цепочки стали легче для телефона/i, 'the previous note moves into the archive');
+  assert.match(html, /data-release="149"[^]*?Взрыв цепочки стал легче для поля/i, 'older notes stay in the archive');
   assert.match(html, /data-release="148"[^]*?берегут телефон по-настоящему/i, 'older notes stay in the archive');
   assert.match(html, /data-release="147"[^]*?держит заряд дольше/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="146"[^]*?Топы стали читаться/i);
@@ -5837,6 +5837,8 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[134], /level-up choices now have pictures instead of letters/i);
   assert.match(LOCALE_EN.UPDATES[134], /rules and selection are unchanged/i);
   assert.match(LOCALE_EN.UPDATES[133], /extra work between the bursts and falling tiles/i);
+  assert.match(LOCALE_EN.UPDATES[151], /fortune cookie now carries a Chinese blessing/i);
+  assert.match(LOCALE_EN.UPDATES[151], /dozens of real aphorisms with named authors and sources/i);
   assert.match(LOCALE_EN.UPDATES[133], /flashes, movement and combat rules stay the same/i);
   assert.match(LOCALE_EN.UPDATES[132], /enemy numbers are even smaller.*background.*gone/i);
   assert.match(LOCALE_EN.UPDATES[131], /enemy numbers are smaller/i);
@@ -5866,7 +5868,7 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="150"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="151"/, 'the current release is not duplicated in history');
   assert.match(archive, /data-release="141"[^]*?Телефон больше не греется/i, 'the previous note moved here');
   assert.match(archive, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
   assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);
@@ -7164,7 +7166,7 @@ test('live finger/cursor trail engine & trail cosmetic slot (#98): 3 synced togg
   assert.match(moveFn, /emitCursorTrailTileBurst/, 'onPointerMove emits tile burst when chain extends');
 });
 
-test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments, 7-day quests, 32 RU/EN fortunes & 60fps CSS', async () => {
+test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments, 7-day quests, sourced non-repeating aphorisms & 60fps CSS', async () => {
   const { LOCALE_EN } = await import('./src/locale_en.js');
   const js = readFileSync(new URL('./src/seasonal_event.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
@@ -7188,9 +7190,20 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   assert.equal((daysBlock.match(/day:\s*\d+/g) || []).length, 7, '7-day weekly event quest chain');
   const garlandBlock = js.slice(js.indexOf('export const HANGAR_GARLAND_ZONES = ['), js.indexOf('export const SEASONAL_WEEK_DAYS'));
   assert.equal((garlandBlock.match(/id:\s*'\w+'/g) || []).length, 6, '6 progressive hangar garland zones');
-  const quotesBlock = js.slice(js.indexOf('export const FORTUNE_QUOTES = ['), js.indexOf('export const SEASONAL_RU'));
+  const quotesBlock = js.slice(js.indexOf('const LEGACY_FORTUNE_QUOTES = ['), js.indexOf('export const SEASONAL_RU'));
   const enQuotes = [...quotesBlock.matchAll(/en:\s*'([^']+)'/g)].map(m => m[1]);
-  assert.ok(enQuotes.length >= 80, 'at least 80 curated fortune cookie aphorisms');
+  const authoredCount = (quotesBlock.match(/authorRu:/g) || []).length;
+  assert.ok(enQuotes.length >= 80, 'legacy discoveries remain preserved alongside the curated pool');
+  assert.ok(authoredCount >= 80, 'the fresh discovery pool contains more than eighty sourced, attributed quotations');
+  const authoredIds = [...quotesBlock.matchAll(/id:\s*(\d+),/g)].map(m => m[1]).slice(-authoredCount);
+  assert.equal(authoredIds.length, authoredCount, 'every fresh quote has an ID');
+  assert.equal(new Set(authoredIds).size, authoredIds.length, 'all new quote IDs are unique');
+  assert.match(js, /AUTHORED_FORTUNE_QUOTES\.filter\(q => !openedSet\.has\(q\.id\)\)/, 'new cookies draw only from undiscovered aphorisms');
+  assert.match(js, /if \(!unseen\.length\) return \{ ok: false, reason: 'complete' \}/, 'an exhausted pool never repeats or spends a cookie');
+  assert.match(js, /allQuotesDiscovered \? esc\(dict\.fortunesComplete\)/, 'the UI reports when the unique pool is complete');
+  assert.match(js, /fortunesComplete: 'Все афоризмы найдены — повторов не будет!'/, 'Russian completion state is localized');
+  assert.match(js, /fortunesComplete: 'Every aphorism found — no repeats!'/, 'English completion state is localized');
+  assert.match(quotesBlock, /authorEn: 'Laozi'[\s\S]*?Tao Te Ching, ch\. 64/, 'classical source and author are recorded');
   for (const q of enQuotes) assert.doesNotMatch(q, /[А-Яа-яЁё]/, 'EN fortune quote has no Cyrillic');
   assert.match(js, /export function areFortunesAvailable\(/, 'fortunes availability gated on event completion or off-season');
   assert.match(js, /if \(eventDoneBefore && !droppedCookie && missingGear\.length === 0 && canDropCookie && rng\(\) < \(isBoss \? 1\.0 : 0\.25\)\)/, 'board combat drop suppresses fortune cookies until all 20 ornaments and unlocked mechs festive gear are collected, and paces them like gifts');
@@ -7295,7 +7308,9 @@ test('tree retirement «Можно и убрать ёлочку» (#100): gate, 
   const skills = readFileSync(new URL('./src/skills_flow.js', import.meta.url), 'utf8');
   assert.match(skills, /drop\.kind === 'fortune'/, 'cookie drop becomes a board tile');
   const board = readFileSync(new URL('./src/board_combat.js', import.meta.url), 'utf8');
-  assert.match(board, /class="cookie-art"/, 'cookie tile has its own art');
+  assert.match(board, /class="cookie-art" src="__RAID_FORTUNE_COOKIE__"/, 'cookie tile uses the custom traditional fortune-cookie art');
+  const cookieArt = readFileSync(new URL('./assets/fortune_cookie.svg', import.meta.url), 'utf8');
+  assert.match(cookieArt, /<text[^>]*>福<\/text>/, 'the traditional cookie carries the Chinese blessing 福');
   assert.match(board, /tileFortuneCookie/, 'cookie tile has an aria label');
   assert.match(board, /cell\.fortune \? 'fortune'/, 'tile render key changes for cookies');
   const garage = readFileSync(new URL('./src/modals_garage.js', import.meta.url), 'utf8');

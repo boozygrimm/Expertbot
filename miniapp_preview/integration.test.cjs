@@ -3379,7 +3379,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
     assert.match(gradle, /\?: "1\.2\.5"/);
   }
 
-  const newestReleases = Array.from({ length: 22 }, (_, i) => String(150 - i));
+  const newestReleases = Array.from({ length: 23 }, (_, i) => String(151 - i));
   for (const seen of ['128', '129', '130', '132', '133', '134', '135']) {
     const expected = newestReleases.filter(release => Number(release) > Number(seen));
     const b = await openMagitech({
@@ -3400,7 +3400,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '150');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '151');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });
@@ -9772,9 +9772,26 @@ test('magitech releases #99/#102: seasonal artifact & paced ornaments drop throu
     assert.equal(b.raid.readSeasonalState().fortunes.unopened, 1, 'the tap, not the kill, banks the cookie');
     b.raid.openSeasonalTreeModal('fortunes');
     assert.equal(doc.querySelector('[data-seasonal-tab="fortunes"]').hidden, false, 'fortunes tab unlocks once all 20 event ornaments and unlocked mech gear are collected');
+    const fortuneState = b.raid.readSeasonalState();
+    fortuneState.fortunes.unopened = 2;
+    b.dom.window.localStorage.setItem('raid:magitech:seasonal', JSON.stringify(fortuneState));
     const cracked = b.raid.crackFortuneCookie();
-    assert.equal(cracked.ok, true);
+    const secondCracked = b.raid.crackFortuneCookie();
+    assert.equal(cracked.ok, true); assert.equal(secondCracked.ok, true);
+    assert.notEqual(cracked.quote.id, secondCracked.quote.id, 'each unopened cookie reveals a different aphorism');
     assert.ok(cracked.quote?.ru && cracked.quote?.en);
+    assert.ok(cracked.quote?.authorRu && cracked.quote?.authorEn, 'new cookies feature a named author');
+    assert.ok(cracked.quote?.sourceRu && cracked.quote?.sourceEn, 'new cookies retain their literary or historical source');
+    const exhausted = b.raid.readSeasonalState();
+    exhausted.fortunes.unopened = 1;
+    exhausted.fortunes.openedIds = b.raid.FORTUNE_QUOTES.filter(q => q.authorRu).map(q => q.id);
+    b.dom.window.localStorage.setItem('raid:magitech:seasonal', JSON.stringify(exhausted));
+    const noRepeat = b.raid.crackFortuneCookie();
+    assert.equal(noRepeat.ok, false); assert.equal(noRepeat.reason, 'complete', 'an exhausted pool returns no duplicate and does not spend the cookie');
+    assert.equal(b.raid.readSeasonalState().fortunes.unopened, 1);
+    b.raid.openSeasonalTreeModal('fortunes');
+    assert.ok(Array.from(doc.querySelectorAll('.sf-quote-credit')).some(node => node.textContent.includes(cracked.quote.authorRu)), 'opened quote displays its author and source');
+    assert.equal(doc.querySelector('#sf-crack-btn').disabled, true, 'the UI disables cracking after all unique aphorisms were discovered');
     assert.equal(b.raid.toggleFavoriteFortune(cracked.quote.id), true);
     assert.ok(b.raid.readSeasonalState().fortunes.favorites.includes(cracked.quote.id));
     b.raid.closeSeasonalModal();

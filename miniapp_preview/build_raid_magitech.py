@@ -33,6 +33,7 @@ LEVEL_UP_SFX = 'assets/levelup.mp3'
 UPGRADE_SFX = 'assets/upgrade.mp3'
 PHYLACTERY_ART = 'assets/lich_phylactery.webp'
 TROPHY_ART = 'assets/raid_trophy.webp'
+FORTUNE_COOKIE_ART = 'assets/fortune_cookie.svg'
 FESTIVE_HAT_ART = 'assets/festive/pilot_santa_hat.webp'
 FESTIVE_GARLAND_ART = 'assets/festive/mech_garland.webp'
 # Advent cosmetic frames: nine-slice art (border-image) instead of flat CSS borders.
@@ -126,7 +127,7 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, WINTER_MUSIC, NEWYEAR_MUSIC, SWORD_TAKEN, SWORD_BLADE,
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
            CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,
-           PHYLACTERY_ART, TROPHY_ART, FESTIVE_HAT_ART, FESTIVE_GARLAND_ART, VALENTINE_LETTER_ICON,
+           PHYLACTERY_ART, TROPHY_ART, FORTUNE_COOKIE_ART, FESTIVE_HAT_ART, FESTIVE_GARLAND_ART, VALENTINE_LETTER_ICON,
            *COSMETIC_FRAME_ART.values(), *CHALLENGE_FRAME_ART.values(),
            'assets/raid_emblem.webp', 'assets/back_button_ornament.webp',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
@@ -340,6 +341,9 @@ def main():
         if replaced == js:
             raise ValueError(f'Expected bundled JS to contain {src_rel!r}')
         js = replaced
+    js = js.replace('__RAID_FORTUNE_COOKIE__', _asset_url(FORTUNE_COOKIE_ART, build_id))
+    if '__RAID_FORTUNE_COOKIE__' in js:
+        raise ValueError('Failed to inject the fortune-cookie art')
     for token, asset in (('__RAID_FESTIVE_HAT__', FESTIVE_HAT_ART),
                          ('__RAID_FESTIVE_GARLAND__', FESTIVE_GARLAND_ART)):
         js = js.replace(token, _asset_url(asset, build_id))
