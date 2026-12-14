@@ -810,7 +810,9 @@ function tickRafOrbs(now) {
   // falls still get their first frame restored (a long transition ending over
   // them would otherwise show the previous animation's last frame).
   const due = perfFrameDue(now, { battleActive: battleActiveNow(), mode: undefined, track: 'orbs' });
-  for (const entry of [...RAF_ORB_ENTRIES]) {
+  // Iterate the live Set directly: deleting the current entry is safe during
+  // Set iteration, and avoids allocating a snapshot on every display frame.
+  for (const entry of RAF_ORB_ENTRIES) {
     if (entry.done) { RAF_ORB_ENTRIES.delete(entry); continue; }
     if (!entry.node.isConnected) { entry.finish(); continue; }
     if (entry.t0 === 0) entry.t0 = now;
@@ -2062,7 +2064,9 @@ export function addOrbBurstFx(boardRect, cx, cy, size, rgbStr, type, delay, orbI
   const climax = !!opts.climax, boss = !!opts.boss, explosive = !!opts.explosive;
   const intensity = Math.max(.9, Math.min(1.4, opts.intensity ?? 1));
   const seed = Math.imul(Number(orbId) || 1, 2654435761) >>> 0;
-  const baseCount = boss || explosive ? 13 : climax ? 11 : opts.dense ? 7 : 10;
+  // Long chains create many burst records at once; keep their individual
+  // visuals legible but reduce particle work starting at nine removed orbs.
+  const baseCount = opts.longChain ? 5 : boss || explosive ? 13 : climax ? 11 : opts.dense ? 7 : 10;
   const count = RAID_LOW_END ? Math.max(4, Math.round(baseCount * .65)) : baseCount;
   const radius = size * (.72 + intensity * .22);
   const particles = [];
@@ -2111,7 +2115,7 @@ export function burstOrb(view, rect, boardRect, delay = 0, duration = 240, opts 
   const top = rect.top - boardRect.top - clientTop;
   const rgb = view.node.style.getPropertyValue('--orb-rgb');
   addOrbBurstFx(boardRect, left + rect.width / 2, top + rect.height / 2, rect.width, rgb, type, delay, view.node.dataset.orbId, {
-    intensity: opts.intensity, climax, boss, explosive, dense: opts.dense,
+    intensity: opts.intensity, climax, boss, explosive, dense: opts.dense, longChain: opts.longChain,
     rgb2: opts.rgb2, progress: opts.progress,
   });
   // Minimal 1-node DOM ghost for the collapsing orb; all sparks/rings/flashes render on the single canvas.
@@ -2433,7 +2437,7 @@ export function renderBoard(chainOrder = []) {
     }
     burstOrb(view, r, boardRect, d, coreDur, {
       intensity: chainIntensity + progress * .24,
-      climax, boss: isBoss, explosive: isExplosive, dense,
+      climax, boss: isBoss, explosive: isExplosive, dense, longChain: ordered.length >= 9,
       rgb2, progress,
       clientLeft: boardClientLeft, clientTop: boardClientTop, fragment: burstFrag,
     });

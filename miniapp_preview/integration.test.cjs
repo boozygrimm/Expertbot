@@ -3379,7 +3379,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
     assert.match(gradle, /\?: "1\.2\.5"/);
   }
 
-  const newestReleases = Array.from({ length: 21 }, (_, i) => String(149 - i));
+  const newestReleases = Array.from({ length: 22 }, (_, i) => String(150 - i));
   for (const seen of ['128', '129', '130', '132', '133', '134', '135']) {
     const expected = newestReleases.filter(release => Number(release) > Number(seen));
     const b = await openMagitech({
@@ -3400,7 +3400,7 @@ test('magitech rollback #130: players who saw #128 or #129 get an accurate notic
       assert.match(previous.textContent, /these changes were rolled back in release #130/i);
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun);
       acknowledgeUpdate(b);
-      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '149');
+      assert.equal(b.dom.window.localStorage.getItem(updatesReleaseKey), '150');
       assert.equal(b.dom.window.localStorage.getItem(runKey), savedRun, 'reading the rollback notice never rewrites the checkpoint');
       const saved = raidStorage(b.dom.window);
       const reopened = await openMagitech({ saved, start: false, dismissUpdates: false });
