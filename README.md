@@ -132,7 +132,9 @@ npm test --prefix miniapp_preview         # автотесты RAID (unit + jsdo
 версия задумана с простым интерфейсом и базовыми исходами; изометрический арт и
 цепные реакции отложены. Это концепт, не текущая функциональность и не решение
 начать разработку. Подробные принятые решения, отложенные вопросы и техническая
-оценка собраны в [`docs/SNOWBALL_GAME_CONCEPT.md`](docs/SNOWBALL_GAME_CONCEPT.md).
+оценка собраны в [`docs/SNOWBALL_GAME_CONCEPT.md`](docs/SNOWBALL_GAME_CONCEPT.md);
+план будущей реализации агента — в
+[`docs/SNOWBALL_GAME_AGENT_PLAN.md`](docs/SNOWBALL_GAME_AGENT_PLAN.md).
 
 ## Текущее состояние
 
@@ -617,6 +619,7 @@ python -m unittest discover -s tests -v
 ## Документация
 
 - [Концепт сезонной чат-игры «Снежки» (план, не реализован)](docs/SNOWBALL_GAME_CONCEPT.md)
+- [Детальный план будущей работы агента над «Снежками»](docs/SNOWBALL_GAME_AGENT_PLAN.md)
 - [Команды и обращения](COMMANDS.md)
 - [Правила работы с репозиторием](AGENTS.md)
 - [Текущий контекст и история последних релизов](SESSION_NOTES.md)
