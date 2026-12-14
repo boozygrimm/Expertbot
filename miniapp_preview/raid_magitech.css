@@ -9892,15 +9892,12 @@ html[data-valentine-scene="1"] .picker-main { overflow-y: auto; }
   opacity: .62;
 }
 .cell.type-ornament .cookie-art {
-  width: 92%;
-  height: 92%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 30px;
-  line-height: 1;
-  text-shadow: 0 0 10px rgba(255, 223, 128, .55), 0 2px 3px rgba(0, 0, 0, .6);
+  width: 94%;
+  height: 94%;
+  display: block;
+  object-fit: contain;
   user-select: none;
+  pointer-events: none;
 }
 .cell.type-ornament.frozen {
   border-color: #8fccef;
@@ -10794,6 +10791,7 @@ button.valentine-slot.is-active { border-color: #ffc2d3; box-shadow: 0 0 10px rg
   font-size: 12.5px;
   line-height: 1.4;
 }
+.sf-fresh-card > div { min-width: 0; }
 .sf-fresh-card p { margin: 0; }
 .sf-filter-row {
   display: flex;
@@ -10831,7 +10829,9 @@ button.valentine-slot.is-active { border-color: #ffc2d3; box-shadow: 0 0 10px rg
   font-size: 12px;
   line-height: 1.38;
 }
-.sf-quote-row p { margin: 0; flex: 1; }
+.sf-quote-copy { min-width: 0; flex: 1; }
+.sf-quote-row p { margin: 0; }
+.sf-quote-credit { display: block; margin-top: 6px; color: #d9bd76; font-size: .82em; line-height: 1.25; }
 .sf-fav-btn {
   border: none;
   background: transparent;

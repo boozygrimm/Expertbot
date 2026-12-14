@@ -832,6 +832,7 @@ export const LOCALE_EN = {
   },
 
   UPDATES: {
+    151: "<b>The fortune cookie now carries a Chinese blessing.</b> Its board art takes a traditional shape and bears 福 (good fortune), while the cookies bring dozens of real aphorisms with named authors and sources — from Confucius and Laozi to Austen and Einstein.",
     150: "<b>Long chains are lighter on your phone.</b> Starting at nine tiles, bursts leave fewer sparks — the explosions and falling tiles stay just as they are. Combat rules are unchanged.",
     149: "<b>Chain bursts are lighter on the board.</b> The whole route stays visible, while the bright arc races along only the current link. Coins and swords no longer keep shining nonstop, and fresh tiles now fall from the right height. Combat rules are unchanged.",
     144: "<b>The battery settings look tidy now!</b> The frame-rate choice is one compact row right next to its own label, instead of stretched two-block buttons. Switching the language no longer leaves English labels stuck on the Russian panel.",

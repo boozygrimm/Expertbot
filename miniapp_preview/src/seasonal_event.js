@@ -358,8 +358,8 @@ export const TREE_MILESTONES = [
   { count: 20, trail: 'trail_firework', star: true },
 ];
 
-// Off-season & post-event Fortune Cookies (84 curated aphorisms in RU + EN, zero external runtime fetches).
-export const FORTUNE_QUOTES = [
+// Previously shipped cookie texts remain available to preserve old favorites and saves.
+const LEGACY_FORTUNE_QUOTES = [
   { id: 1,  ru: 'Самая длинная цепочка начинается с плитки, которую все остальные не заметили.', en: 'The longest chain begins with the tile everyone else overlooked.' },
   { id: 2,  ru: 'Удачный ход — это не везение, а спокойствие за секунду до удара.', en: 'A lucky turn is not chance, but calm one second before the strike.' },
   { id: 3,  ru: 'Даже старая броня держит удар, если пилот не опускает щит.', en: 'Even worn armor holds the line when the pilot refuses to drop the shield.' },
@@ -445,6 +445,99 @@ export const FORTUNE_QUOTES = [
   { id: 83, ru: 'Там, где кончается привычка, начинается настоящий выбор.', en: 'Where habit ends, real choice begins.' },
   { id: 84, ru: 'Хороший день редко начинается идеальным — он становится таким по дороге.', en: 'A good day rarely starts out perfect — it becomes one along the way.' },
 ];
+
+
+// Primary-text quotations and traditional sayings, added as a fresh pool so
+// existing opened/favorited fortune IDs keep their original meaning.
+const AUTHORED_FORTUNE_QUOTES = [
+  { id: 101, ru: 'Путь в тысячу ли начинается с шага под ногами.', en: 'A journey of a thousand li begins beneath one’s feet.', authorRu: 'Лао-цзы', authorEn: 'Laozi', sourceRu: '«Дао дэ цзин», глава 64', sourceEn: 'Tao Te Ching, ch. 64' },
+  { id: 102, ru: 'Знающий других мудр; знающий себя просветлён.', en: 'Knowing others is wisdom; knowing yourself is enlightenment.', authorRu: 'Лао-цзы', authorEn: 'Laozi', sourceRu: '«Дао дэ цзин», глава 33', sourceEn: 'Tao Te Ching, ch. 33' },
+  { id: 103, ru: 'Не делай другим того, чего не желаешь себе.', en: 'Do not do to others what you would not wish for yourself.', authorRu: 'Конфуций', authorEn: 'Confucius', sourceRu: '«Лунь юй», 15.24', sourceEn: 'Analects, 15.24' },
+  { id: 104, ru: 'Увидев достойного, стремись стать ему равным; увидев недостойного — исследуй себя.', en: 'When you meet someone worthy, seek to equal them; when you meet the unworthy, examine yourself.', authorRu: 'Конфуций', authorEn: 'Confucius', sourceRu: '«Лунь юй», 4.17', sourceEn: 'Analects, 4.17' },
+  { id: 105, ru: 'Знай противника и знай себя — и не окажешься в опасности даже в сотне сражений.', en: 'Know your enemy and know yourself, and you need not fear the result of a hundred battles.', authorRu: 'Сунь-цзы', authorEn: 'Sun Tzu', sourceRu: '«Искусство войны», глава 3', sourceEn: 'The Art of War, ch. 3' },
+  { id: 106, ru: 'Жизнь без размышления о ней не стоит того, чтобы её прожить.', en: 'The unexamined life is not worth living.', authorRu: 'Сократ', authorEn: 'Socrates', sourceRu: 'Платон, «Апология Сократа», 38a', sourceEn: 'Plato, Apology, 38a' },
+  { id: 107, ru: 'Начало — важнейшая часть любого дела.', en: 'The beginning is the most important part of any work.', authorRu: 'Платон', authorEn: 'Plato', sourceRu: '«Государство», книга II, 377a', sourceEn: 'Republic, Book II, 377a' },
+  { id: 108, ru: 'Природа ничего не делает напрасно.', en: 'Nature does nothing in vain.', authorRu: 'Аристотель', authorEn: 'Aristotle', sourceRu: '«Политика», I.2', sourceEn: 'Politics, I.2' },
+  { id: 109, ru: 'Одни вещи зависят от нас, другие — нет.', en: 'Some things are up to us; others are not.', authorRu: 'Эпиктет', authorEn: 'Epictetus', sourceRu: '«Энхиридион», 1', sourceEn: 'Enchiridion, 1' },
+  { id: 110, ru: 'Людей тревожат не сами события, а их суждения о событиях.', en: 'People are disturbed not by things, but by the judgments they make about them.', authorRu: 'Эпиктет', authorEn: 'Epictetus', sourceRu: '«Энхиридион», 5', sourceEn: 'Enchiridion, 5' },
+  { id: 111, ru: 'Душа окрашивается цветом своих мыслей.', en: 'The soul is dyed the color of its thoughts.', authorRu: 'Марк Аврелий', authorEn: 'Marcus Aurelius', sourceRu: '«Размышления», 5.16', sourceEn: 'Meditations, 5.16' },
+  { id: 112, ru: 'Хватит спорить о том, каким должен быть хороший человек. Будь им.', en: 'Stop arguing about what a good person should be. Be one.', authorRu: 'Марк Аврелий', authorEn: 'Marcus Aurelius', sourceRu: '«Размышления», 10.16', sourceEn: 'Meditations, 10.16' },
+  { id: 113, ru: 'Ты можешь уединиться внутри себя — там найдёшь покой.', en: 'You can retire into yourself whenever you choose, and find peace there.', authorRu: 'Марк Аврелий', authorEn: 'Marcus Aurelius', sourceRu: '«Размышления», 4.3', sourceEn: 'Meditations, 4.3' },
+  { id: 114, ru: 'Мы чаще страдаем в воображении, чем наяву.', en: 'We suffer more often in imagination than in reality.', authorRu: 'Сенека', authorEn: 'Seneca', sourceRu: '«Нравственные письма к Луцилию», 13.4', sourceEn: 'Moral Letters to Lucilius, 13.4' },
+  { id: 115, ru: 'Не потому мы не решаемся, что трудно; трудно потому, что мы не решаемся.', en: 'It is not because things are difficult that we do not dare; they are difficult because we do not dare.', authorRu: 'Сенека', authorEn: 'Seneca', sourceRu: '«Нравственные письма к Луцилию», 104.26', sourceEn: 'Moral Letters to Lucilius, 104.26' },
+  { id: 116, ru: 'Препятствие на пути становится самим путём.', en: 'The impediment to action advances action. What stands in the way becomes the way.', authorRu: 'Марк Аврелий', authorEn: 'Marcus Aurelius', sourceRu: '«Размышления», 5.20', sourceEn: 'Meditations, 5.20' },
+  { id: 117, ru: 'Главное — будь верен самому себе.', en: 'This above all: to thine own self be true.', authorRu: 'Уильям Шекспир', authorEn: 'William Shakespeare', sourceRu: '«Гамлет», акт I, сцена 3', sourceEn: 'Hamlet, Act I, Scene 3' },
+  { id: 118, ru: 'Весь мир — театр, а люди в нём — актёры.', en: 'All the world’s a stage, and all the men and women merely players.', authorRu: 'Уильям Шекспир', authorEn: 'William Shakespeare', sourceRu: '«Как вам это понравится», акт II, сцена 7', sourceEn: 'As You Like It, Act II, Scene 7' },
+  { id: 119, ru: 'Мы знаем, кто мы, но не знаем, кем можем стать.', en: 'We know what we are, but know not what we may be.', authorRu: 'Уильям Шекспир', authorEn: 'William Shakespeare', sourceRu: '«Гамлет», акт IV, сцена 5', sourceEn: 'Hamlet, Act IV, Scene 5' },
+  { id: 120, ru: 'Некоторые рождаются великими, некоторые достигают величия, а на некоторых оно сваливается.', en: 'Some are born great, some achieve greatness, and some have greatness thrust upon them.', authorRu: 'Уильям Шекспир', authorEn: 'William Shakespeare', sourceRu: '«Двенадцатая ночь», акт II, сцена 5', sourceEn: 'Twelfth Night, Act II, Scene 5' },
+  { id: 121, ru: 'До этой минуты я и не знала себя.', en: 'Till this moment, I never knew myself.', authorRu: 'Джейн Остин', authorEn: 'Jane Austen', sourceRu: '«Гордость и предубеждение», глава 36', sourceEn: 'Pride and Prejudice, ch. 36' },
+  { id: 122, ru: 'Нет очарования сильнее сердечной доброты.', en: 'There is no charm equal to tenderness of heart.', authorRu: 'Джейн Остин', authorEn: 'Jane Austen', sourceRu: '«Эмма», том II, глава 13', sourceEn: 'Emma, Vol. II, ch. 13' },
+  { id: 123, ru: 'Ты пронзаешь мне душу. Я наполовину в муке, наполовину в надежде.', en: 'You pierce my soul. I am half agony, half hope.', authorRu: 'Джейн Остин', authorEn: 'Jane Austen', sourceRu: '«Доводы рассудка», письмо капитана Уэнтворта', sourceEn: 'Persuasion, Captain Wentworth’s letter' },
+  { id: 124, ru: 'Опыт — всего лишь имя, которое люди дают своим ошибкам.', en: 'Experience is merely the name people give to their mistakes.', authorRu: 'Оскар Уайльд', authorEn: 'Oscar Wilde', sourceRu: '«Портрет Дориана Грея», глава 4', sourceEn: 'The Picture of Dorian Gray, ch. 4' },
+  { id: 125, ru: 'Надежда — это пернатое существо, что живёт в душе.', en: '“Hope” is the thing with feathers that perches in the soul.', authorRu: 'Эмили Дикинсон', authorEn: 'Emily Dickinson', sourceRu: 'Стихотворение 314', sourceEn: 'Poem 314' },
+  { id: 126, ru: 'Хорошо сделанное лучше хорошо сказанного.', en: 'Well done is better than well said.', authorRu: 'Бенджамин Франклин', authorEn: 'Benjamin Franklin', sourceRu: '«Альманах простака Ричарда», 1737', sourceEn: 'Poor Richard’s Almanack, 1737' },
+  { id: 127, ru: 'Потерянное время уже не найти.', en: 'Lost time is never found again.', authorRu: 'Бенджамин Франклин', authorEn: 'Benjamin Franklin', sourceRu: '«Альманах простака Ричарда», 1746', sourceEn: 'Poor Richard’s Almanack, 1746' },
+  { id: 128, ru: 'Если нет борьбы, нет и прогресса.', en: 'If there is no struggle, there is no progress.', authorRu: 'Фредерик Дуглас', authorEn: 'Frederick Douglass', sourceRu: 'Речь в Канандаигуа, 3 августа 1857 года', sourceEn: 'Canandaigua speech, 3 Aug. 1857' },
+  { id: 129, ru: 'Никто не может заставить тебя чувствовать себя неполноценным без твоего согласия.', en: 'No one can make you feel inferior without your consent.', authorRu: 'Элеонора Рузвельт', authorEn: 'Eleanor Roosevelt', sourceRu: '«Это моя история», 1937', sourceEn: 'This Is My Story, 1937' },
+  { id: 130, ru: 'Единственное, чего нам следует бояться, — самого страха.', en: 'The only thing we have to fear is fear itself.', authorRu: 'Франклин Д. Рузвельт', authorEn: 'Franklin D. Roosevelt', sourceRu: 'Первая инаугурационная речь, 1933', sourceEn: 'First Inaugural Address, 1933' },
+  { id: 131, ru: 'Воображение важнее знания: знание ограничено, воображение охватывает мир.', en: 'Imagination is more important than knowledge. Knowledge is limited; imagination encircles the world.', authorRu: 'Альберт Эйнштейн', authorEn: 'Albert Einstein', sourceRu: 'Интервью The Saturday Evening Post, 1929', sourceEn: 'The Saturday Evening Post interview, 1929' },
+  { id: 132, ru: 'Меня могут изменить события, но я не позволю им сломить меня.', en: 'I can be changed by what happens to me, but I refuse to be reduced by it.', authorRu: 'Майя Энджелоу', authorEn: 'Maya Angelou', sourceRu: '«Письмо моей дочери», 2008', sourceEn: 'Letter to My Daughter, 2008' },
+  { id: 133, ru: 'Меня учили, что путь прогресса не бывает ни быстрым, ни лёгким.', en: 'I was taught that the way of progress was neither swift nor easy.', authorRu: 'Мария Кюри', authorEn: 'Marie Curie', sourceRu: '«Пьер Кюри с автобиографическими заметками», 1923', sourceEn: 'Pierre Curie with Autobiographical Notes, 1923' },
+  { id: 134, ru: 'Большие дела складываются из множества малых, собранных вместе.', en: 'Great things are done by a series of small things brought together.', authorRu: 'Винсент ван Гог', authorEn: 'Vincent van Gogh', sourceRu: 'Письмо брату Тео, 1882', sourceEn: 'Letter to his brother Theo, 1882' },
+  { id: 135, ru: 'Знать недостаточно — нужно применять; желать недостаточно — нужно действовать.', en: 'Knowing is not enough; we must apply. Willing is not enough; we must do.', authorRu: 'Иоганн Вольфганг фон Гёте', authorEn: 'Johann Wolfgang von Goethe', sourceRu: '«Годы учения Вильгельма Мейстера», 1829', sourceEn: 'Wilhelm Meisters Wanderjahre, 1829' },
+  { id: 136, ru: 'Ничего не бери на веру по виду; всё проверяй по свидетельствам.', en: 'Take nothing on its looks; take everything on evidence.', authorRu: 'Чарльз Диккенс', authorEn: 'Charles Dickens', sourceRu: '«Большие надежды», глава 40', sourceEn: 'Great Expectations, ch. 40' },
+  { id: 137, ru: 'Берегись: я бесстрашна, а потому сильна.', en: 'Beware; for I am fearless, and therefore powerful.', authorRu: 'Мэри Шелли', authorEn: 'Mary Shelley', sourceRu: '«Франкенштейн», глава 20', sourceEn: 'Frankenstein, ch. 20' },
+  { id: 138, ru: 'Как прекрасно: никому не нужно ждать ни минуты, чтобы начать делать мир лучше.', en: 'How wonderful it is that nobody need wait a single moment before starting to improve the world.', authorRu: 'Анна Франк', authorEn: 'Anne Frank', sourceRu: '«Дневник», 26 марта 1944 года', sourceEn: 'The Diary, 26 March 1944' },  { id: 139, ru: 'Мудро и медленно: спешащие часто спотыкаются.', en: 'Wisely and slow; they stumble that run fast.', authorRu: 'Уильям Шекспир', authorEn: 'William Shakespeare', sourceRu: '«Ромео и Джульетта», акт II, сцена 3', sourceEn: 'Romeo and Juliet, Act II, Scene 3' },
+  { id: 140, ru: 'Мы созданы из той же ткани, что и сны.', en: 'We are such stuff as dreams are made on.', authorRu: 'Уильям Шекспир', authorEn: 'William Shakespeare', sourceRu: '«Буря», акт IV, сцена 1', sourceEn: 'The Tempest, Act IV, Scene 1' },
+  { id: 141, ru: 'Виноваты не звёзды, дорогой Брут, а мы сами.', en: 'The fault, dear Brutus, is not in our stars, but in ourselves.', authorRu: 'Уильям Шекспир', authorEn: 'William Shakespeare', sourceRu: '«Юлий Цезарь», акт I, сцена 2', sourceEn: 'Julius Caesar, Act I, Scene 2' },
+  { id: 142, ru: 'Путь истинной любви никогда не был гладким.', en: 'The course of true love never did run smooth.', authorRu: 'Уильям Шекспир', authorEn: 'William Shakespeare', sourceRu: '«Сон в летнюю ночь», акт I, сцена 1', sourceEn: 'A Midsummer Night’s Dream, Act I, Scene 1' },
+  { id: 143, ru: 'Глупец считает себя мудрым, а мудрец знает, что он глупец.', en: 'The fool doth think he is wise, but the wise man knows himself to be a fool.', authorRu: 'Уильям Шекспир', authorEn: 'William Shakespeare', sourceRu: '«Как вам это понравится», акт V, сцена 1', sourceEn: 'As You Like It, Act V, Scene 1' },
+  { id: 144, ru: 'Нет ничего ни доброго, ни дурного: таким его делает наше мышление.', en: 'There is nothing either good or bad, but thinking makes it so.', authorRu: 'Уильям Шекспир', authorEn: 'William Shakespeare', sourceRu: '«Гамлет», акт II, сцена 2', sourceEn: 'Hamlet, Act II, Scene 2' },
+  { id: 145, ru: 'Из ничего ничего и не выйдет.', en: 'Nothing will come of nothing.', authorRu: 'Уильям Шекспир', authorEn: 'William Shakespeare', sourceRu: '«Король Лир», акт I, сцена 1', sourceEn: 'King Lear, Act I, Scene 1' },
+  { id: 146, ru: 'Если музыка — пища любви, играй дальше.', en: 'If music be the food of love, play on.', authorRu: 'Уильям Шекспир', authorEn: 'William Shakespeare', sourceRu: '«Двенадцатая ночь», акт I, сцена 1', sourceEn: 'Twelfth Night, Act I, Scene 1' },
+  { id: 147, ru: 'Я не боюсь бурь: я учусь управлять своим кораблём.', en: 'I’m not afraid of storms, for I’m learning how to sail my ship.', authorRu: 'Луиза Мэй Олкотт', authorEn: 'Louisa May Alcott', sourceRu: '«Маленькие женщины», глава 44', sourceEn: 'Little Women, ch. 44' },
+  { id: 148, ru: 'Я хочу совершить что-нибудь прекрасное, прежде чем уйду в свой замок.', en: 'I want to do something splendid before I go into my castle.', authorRu: 'Луиза Мэй Олкотт', authorEn: 'Louisa May Alcott', sourceRu: '«Маленькие женщины», глава 13', sourceEn: 'Little Women, ch. 13' },
+  { id: 149, ru: 'Я легко простила бы его гордость, если бы он не задел мою.', en: 'I could easily forgive his pride, if he had not mortified mine.', authorRu: 'Джейн Остин', authorEn: 'Jane Austen', sourceRu: '«Гордость и предубеждение», глава 5', sourceEn: 'Pride and Prejudice, ch. 5' },
+  { id: 150, ru: 'Дружба — лучшее лекарство от боли безответной любви.', en: 'Friendship is certainly the finest balm for the pangs of disappointed love.', authorRu: 'Джейн Остин', authorEn: 'Jane Austen', sourceRu: '«Нортенгерское аббатство», глава 4', sourceEn: 'Northanger Abbey, ch. 4' },
+  { id: 151, ru: 'Если бы я любила тебя меньше, я, возможно, могла бы говорить об этом больше.', en: 'If I loved you less, I might be able to talk about it more.', authorRu: 'Джейн Остин', authorEn: 'Jane Austen', sourceRu: '«Эмма», глава 49', sourceEn: 'Emma, ch. 49' },
+  { id: 152, ru: 'Одна половина мира не понимает радостей другой.', en: 'One half of the world cannot understand the pleasures of the other.', authorRu: 'Джейн Остин', authorEn: 'Jane Austen', sourceRu: '«Эмма», глава 9', sourceEn: 'Emma, ch. 9' },
+  { id: 153, ru: 'Счастье в браке — дело случая.', en: 'Happiness in marriage is entirely a matter of chance.', authorRu: 'Джейн Остин', authorEn: 'Jane Austen', sourceRu: '«Гордость и предубеждение», глава 6', sourceEn: 'Pride and Prejudice, ch. 6' },
+  { id: 154, ru: 'Большой доход — лучший рецепт счастья из всех, что я слышала.', en: 'A large income is the best recipe for happiness I ever heard of.', authorRu: 'Джейн Остин', authorEn: 'Jane Austen', sourceRu: '«Мэнсфилд-парк», глава 22', sourceEn: 'Mansfield Park, ch. 22' },
+  { id: 155, ru: 'Это было лучшее время, это было худшее время.', en: 'It was the best of times, it was the worst of times.', authorRu: 'Чарльз Диккенс', authorEn: 'Charles Dickens', sourceRu: '«Повесть о двух городах», книга I, глава 1', sourceEn: 'A Tale of Two Cities, Book I, ch. 1' },
+  { id: 156, ru: 'Я буду чтить Рождество в сердце своём и постараюсь хранить его весь год.', en: 'I will honour Christmas in my heart, and try to keep it all the year.', authorRu: 'Чарльз Диккенс', authorEn: 'Charles Dickens', sourceRu: '«Рождественская песнь», часть IV', sourceEn: 'A Christmas Carol, Stave IV' },
+  { id: 157, ru: 'Люди — вот моё дело. Общее благо — моё дело.', en: 'Mankind was my business. The common welfare was my business.', authorRu: 'Чарльз Диккенс', authorEn: 'Charles Dickens', sourceRu: '«Рождественская песнь», часть I', sourceEn: 'A Christmas Carol, Stave I' },
+  { id: 158, ru: 'Я любил её вопреки разуму, обещаниям, покою, надежде и счастью.', en: 'I loved her against reason, against promise, against peace, against hope, against happiness.', authorRu: 'Чарльз Диккенс', authorEn: 'Charles Dickens', sourceRu: '«Большие надежды», глава 29', sourceEn: 'Great Expectations, ch. 29' },
+  { id: 159, ru: 'Нам не нужно стыдиться слёз: они — дождь на ослепшей пыли земли.', en: 'We need never be ashamed of our tears, for they are rain upon the blinding dust of earth.', authorRu: 'Чарльз Диккенс', authorEn: 'Charles Dickens', sourceRu: '«Большие надежды», глава 19', sourceEn: 'Great Expectations, ch. 19' },
+  { id: 160, ru: 'Я должен был стать твоим Адамом, но стал скорее падшим ангелом.', en: 'I ought to be thy Adam, but I am rather the fallen angel.', authorRu: 'Мэри Шелли', authorEn: 'Mary Shelley', sourceRu: '«Франкенштейн», глава 10', sourceEn: 'Frankenstein, ch. 10' },
+  { id: 161, ru: 'Я был добр и благороден; страдание превратило меня в чудовище.', en: 'I was benevolent and good; misery made me a fiend.', authorRu: 'Мэри Шелли', authorEn: 'Mary Shelley', sourceRu: '«Франкенштейн», глава 10', sourceEn: 'Frankenstein, ch. 10' },
+  { id: 162, ru: 'Нет ничего мучительнее для ума, чем большая и внезапная перемена.', en: 'Nothing is so painful to the human mind as a great and sudden change.', authorRu: 'Мэри Шелли', authorEn: 'Mary Shelley', sourceRu: '«Франкенштейн», глава 23', sourceEn: 'Frankenstein, ch. 23' },
+  { id: 163, ru: 'На карте этого нет: настоящие места не нанесены на карту.', en: 'It is not down in any map; true places never are.', authorRu: 'Герман Мелвилл', authorEn: 'Herman Melville', sourceRu: '«Моби Дик», глава 12', sourceEn: 'Moby-Dick, ch. 12' },
+  { id: 164, ru: 'Не знаю, что ждёт впереди; но что бы ни случилось, я встречу это со смехом.', en: 'I know not all that may be coming, but be it what it will, I’ll go to it laughing.', authorRu: 'Герман Мелвилл', authorEn: 'Herman Melville', sourceRu: '«Моби Дик», глава 39', sourceEn: 'Moby-Dick, ch. 39' },
+  { id: 165, ru: 'И мы плывём дальше, лодки против течения, вновь и вновь уносимые в прошлое.', en: 'So we beat on, boats against the current, borne back ceaselessly into the past.', authorRu: 'Фрэнсис Скотт Фицджеральд', authorEn: 'F. Scott Fitzgerald', sourceRu: '«Великий Гэтсби», глава 9', sourceEn: 'The Great Gatsby, ch. 9' },
+  { id: 166, ru: '«Нельзя повторить прошлое?» — «Почему же? Конечно, можно!»', en: '“Can’t repeat the past?” “Why of course you can!”', authorRu: 'Фрэнсис Скотт Фицджеральд', authorEn: 'F. Scott Fitzgerald', sourceRu: '«Великий Гэтсби», глава 6', sourceEn: 'The Great Gatsby, ch. 6' },
+  { id: 167, ru: 'Осенью жизнь начинается заново, когда воздух становится свежим.', en: 'Life starts all over again when it gets crisp in the fall.', authorRu: 'Фрэнсис Скотт Фицджеральд', authorEn: 'F. Scott Fitzgerald', sourceRu: '«Великий Гэтсби», глава 7', sourceEn: 'The Great Gatsby, ch. 7' },
+  { id: 168, ru: 'Я не птица, и никакая сеть меня не удержит: я свободный человек с независимой волей.', en: 'I am no bird; and no net ensnares me; I am a free human being with an independent will.', authorRu: 'Шарлотта Бронте', authorEn: 'Charlotte Brontë', sourceRu: '«Джейн Эйр», глава 23', sourceEn: 'Jane Eyre, ch. 23' },
+  { id: 169, ru: 'Читатель, я вышла за него замуж.', en: 'Reader, I married him.', authorRu: 'Шарлотта Бронте', authorEn: 'Charlotte Brontë', sourceRu: '«Джейн Эйр», глава 38', sourceEn: 'Jane Eyre, ch. 38' },
+  { id: 170, ru: 'Чем одинокее я, тем больше обязана уважать себя.', en: 'The more solitary, the more friendless, the more unsustained I am, the more I will respect myself.', authorRu: 'Шарлотта Бронте', authorEn: 'Charlotte Brontë', sourceRu: '«Джейн Эйр», глава 27', sourceEn: 'Jane Eyre, ch. 27' },
+  { id: 171, ru: 'Кто я? Вот великая загадка!', en: 'Who in the world am I? Ah, that’s the great puzzle!', authorRu: 'Льюис Кэрролл', authorEn: 'Lewis Carroll', sourceRu: '«Алиса в Стране чудес», глава 2', sourceEn: 'Alice’s Adventures in Wonderland, ch. 2' },
+  { id: 172, ru: 'Всё страньше и страньше!', en: 'Curiouser and curiouser!', authorRu: 'Льюис Кэрролл', authorEn: 'Lewis Carroll', sourceRu: '«Алиса в Стране чудес», глава 2', sourceEn: 'Alice’s Adventures in Wonderland, ch. 2' },
+  { id: 173, ru: 'Иди дальше, пока не дойдёшь до конца; а там остановись.', en: 'And go on till you come to the end: then stop.', authorRu: 'Льюис Кэрролл', authorEn: 'Lewis Carroll', sourceRu: '«Алиса в Стране чудес», глава 12', sourceEn: 'Alice’s Adventures in Wonderland, ch. 12' },
+  { id: 174, ru: 'Из чего бы ни были созданы наши души, его душа и моя — из одного.', en: 'Whatever our souls are made of, his and mine are the same.', authorRu: 'Эмили Бронте', authorEn: 'Emily Brontë', sourceRu: '«Грозовой перевал», глава 9', sourceEn: 'Wuthering Heights, ch. 9' },
+  { id: 175, ru: 'Я хочу снова стать дикой и свободной девочкой — и смеяться над обидами, а не мучиться ими.', en: 'I wish I were a girl again, half-savage and hardy, and free; laughing at injuries, not maddening under them.', authorRu: 'Эмили Бронте', authorEn: 'Emily Brontë', sourceRu: '«Грозовой перевал», глава 12', sourceEn: 'Wuthering Heights, ch. 12' },
+  { id: 176, ru: 'Я велик, я вмещаю в себе множество.', en: 'I am large, I contain multitudes.', authorRu: 'Уолт Уитмен', authorEn: 'Walt Whitman', sourceRu: '«Листья травы», «Песня о себе», раздел 51', sourceEn: 'Leaves of Grass, “Song of Myself”, section 51' },
+  { id: 177, ru: 'Я себе противоречу? Что ж, я себе противоречу.', en: 'Do I contradict myself? Very well then I contradict myself.', authorRu: 'Уолт Уитмен', authorEn: 'Walt Whitman', sourceRu: '«Листья травы», «Песня о себе», раздел 51', sourceEn: 'Leaves of Grass, “Song of Myself”, section 51' },
+  { id: 178, ru: 'Я существую таким, какой я есть, — и этого достаточно.', en: 'I exist as I am, that is enough.', authorRu: 'Уолт Уитмен', authorEn: 'Walt Whitman', sourceRu: '«Листья травы», «Песня о себе», раздел 20', sourceEn: 'Leaves of Grass, “Song of Myself”, section 20' },
+  { id: 179, ru: 'Мы все в сточной канаве, но некоторые смотрят на звёзды.', en: 'We are all in the gutter, but some of us are looking at the stars.', authorRu: 'Оскар Уайльд', authorEn: 'Oscar Wilde', sourceRu: '«Веер леди Уиндермир», акт III', sourceEn: 'Lady Windermere’s Fan, Act III' },
+  { id: 180, ru: 'Единственный способ избавиться от искушения — поддаться ему.', en: 'The only way to get rid of temptation is to yield to it.', authorRu: 'Оскар Уайльд', authorEn: 'Oscar Wilde', sourceRu: '«Портрет Дориана Грея», глава 2', sourceEn: 'The Picture of Dorian Gray, ch. 2' },
+  { id: 181, ru: 'Циник знает цену всему, но не знает ценности ничего.', en: 'A cynic is a man who knows the price of everything and the value of nothing.', authorRu: 'Оскар Уайльд', authorEn: 'Oscar Wilde', sourceRu: '«Веер леди Уиндермир», акт III', sourceEn: 'Lady Windermere’s Fan, Act III' },
+  { id: 182, ru: 'Вечность складывается из мгновений.', en: 'Forever is composed of Nows.', authorRu: 'Эмили Дикинсон', authorEn: 'Emily Dickinson', sourceRu: 'Стихотворение 690', sourceEn: 'Poem 690' },
+  { id: 183, ru: 'Я живу в Возможности — доме прекраснее Прозы.', en: 'I dwell in Possibility — a fairer House than Prose.', authorRu: 'Эмили Дикинсон', authorEn: 'Emily Dickinson', sourceRu: 'Стихотворение 657', sourceEn: 'Poem 657' },
+  { id: 184, ru: 'У женщины должны быть деньги и своя комната, если она хочет писать прозу.', en: 'A woman must have money and a room of her own if she is to write fiction.', authorRu: 'Вирджиния Вулф', authorEn: 'Virginia Woolf', sourceRu: '«Своя комната», глава 1', sourceEn: 'A Room of One’s Own, ch. 1' },
+  { id: 186, ru: 'Драгоценный камень не отполировать без трения, а человека — без испытаний.', en: 'A gem cannot be polished without friction, nor a person perfected without trials.', authorRu: 'Китайская пословица', authorEn: 'Chinese proverb', sourceRu: 'Традиционная пословица; автор неизвестен', sourceEn: 'Traditional proverb; author unknown' },
+  { id: 187, ru: 'Когда пьёшь воду, помни об источнике.', en: 'When you drink the water, remember the source.', authorRu: 'Китайская пословица', authorEn: 'Chinese proverb', sourceRu: 'Традиционная пословица; автор неизвестен', sourceEn: 'Traditional proverb; author unknown' },
+];
+
+export const FORTUNE_QUOTES = [...LEGACY_FORTUNE_QUOTES, ...AUTHORED_FORTUNE_QUOTES];
 
 export const SEASONAL_RU = {
   bannerAskDed: '🔮 Спросить у Деда про странный артефакт',
@@ -562,10 +655,11 @@ export const SEASONAL_RU = {
   newYearMusicBannerAria: 'Включить или выключить новогоднюю музыку с колокольчиками',
   newYearMusicToastOn: '🔔 Включена новогодняя музыка с колокольчиками!',
   newYearMusicToastOff: '🎵 Возвращена стандартная музыка RAID',
-  fortunesIntro: 'Рунные печеньки судьбы открываются, когда все игрушки события собраны или между сезонами — разламывай их ради метких афоризмов и сохраняй лучшие в Избранное.',
+  fortunesIntro: 'Рунные печеньки судьбы открываются, когда все игрушки события собраны или между сезонами. В каждой — новый афоризм с автором и источником; уже открытые больше не повторяются.',
   fortunesCount: 'Нераскрытых печенек: {n} · Открыто цитат: {opened}/{total}',
   fortunesCrackBtn: '🥠 Разломить печеньку ({n})',
   fortunesEmptyBtn: 'Выбей печеньку с особого врага в бою',
+  fortunesComplete: 'Все афоризмы найдены — повторов не будет!',
   fortunesFavOnly: '★ Избранное ({n})',
   fortunesAll: 'Все открытые ({n})',
   fortunesNoneYet: 'Пока ни одной печеньки не открыто. Срази особого врага в бою — и загляни сюда!',
@@ -719,10 +813,11 @@ export const SEASONAL_EN = {
   newYearMusicBannerAria: 'Toggle New Year bells soundtrack',
   newYearMusicToastOn: '🔔 New Year bells soundtrack enabled!',
   newYearMusicToastOff: '🎵 Switched back to the standard RAID soundtrack',
-  fortunesIntro: 'Rune Fortune Cookies unlock once every event ornament is collected or between seasons — crack them open for sharp aphorisms and star your favorites.',
+  fortunesIntro: 'Rune Fortune Cookies unlock once every event ornament is collected or between seasons. Each brings a new, sourced aphorism; opened ones never repeat.',
   fortunesCount: 'Unopened cookies: {n} · Discovered: {opened}/{total}',
   fortunesCrackBtn: '🥠 Crack a Cookie ({n})',
   fortunesEmptyBtn: 'Defeat special enemies in combat for cookies',
+  fortunesComplete: 'Every aphorism found — no repeats!',
   fortunesFavOnly: '★ Favorites ({n})',
   fortunesAll: 'All Opened ({n})',
   fortunesNoneYet: 'No cookies cracked yet. Take down a special enemy in combat and check back here!',
@@ -1558,9 +1653,9 @@ export function crackFortuneCookie() {
   if ((st.fortunes.unopened || 0) <= 0) return { ok: false, reason: 'empty' };
   st.fortunes.unopened -= 1;
   const openedSet = new Set(st.fortunes.openedIds);
-  const unseen = FORTUNE_QUOTES.filter(q => !openedSet.has(q.id));
-  const pool = unseen.length ? unseen : FORTUNE_QUOTES;
-  const pick = pool[Math.floor(Math.random() * pool.length)];
+  const unseen = AUTHORED_FORTUNE_QUOTES.filter(q => !openedSet.has(q.id));
+  if (!unseen.length) return { ok: false, reason: 'complete' };
+  const pick = unseen[Math.floor(Math.random() * unseen.length)];
   if (!openedSet.has(pick.id)) st.fortunes.openedIds.push(pick.id);
   writeSeasonalState(st);
   return { ok: true, quote: pick, remaining: st.fortunes.unopened };
@@ -2411,13 +2506,15 @@ function renderFortunesTab(body, st, dict) {
   const f = st.fortunes;
   const wrap = document.createElement('div');
   wrap.className = 'seasonal-fortunes-wrap';
+  const discoveredCount = f.openedIds.filter(id => AUTHORED_FORTUNE_QUOTES.some(q => q.id === id)).length;
+  const allQuotesDiscovered = discoveredCount >= AUTHORED_FORTUNE_QUOTES.length;
   wrap.innerHTML = `
     <p class="seasonal-tab-intro">${esc(dict.fortunesIntro)}</p>
-    <div class="sf-stats">${esc(fmt(dict.fortunesCount, { n: f.unopened, opened: f.openedIds.length, total: FORTUNE_QUOTES.length }))}</div>
-    <button type="button" class="btn seasonal-primary-btn sf-crack-btn" id="sf-crack-btn"${f.unopened <= 0 ? ' disabled' : ''}>
-      ${esc(f.unopened > 0 ? fmt(dict.fortunesCrackBtn, { n: f.unopened }) : dict.fortunesEmptyBtn)}
+    <div class="sf-stats">${esc(fmt(dict.fortunesCount, { n: f.unopened, opened: discoveredCount, total: AUTHORED_FORTUNE_QUOTES.length }))}</div>
+    <button type="button" class="btn seasonal-primary-btn sf-crack-btn" id="sf-crack-btn"${f.unopened <= 0 || allQuotesDiscovered ? ' disabled' : ''}>
+      ${allQuotesDiscovered ? esc(dict.fortunesComplete) : esc(f.unopened > 0 ? fmt(dict.fortunesCrackBtn, { n: f.unopened }) : dict.fortunesEmptyBtn)}
     </button>
-    ${_lastCrackedQuote ? `<div class="sf-fresh-card"><span>🥠</span><p>${esc(isEn() ? _lastCrackedQuote.en : _lastCrackedQuote.ru)}</p></div>` : ''}
+    ${_lastCrackedQuote ? `<div class="sf-fresh-card"><span>🥠</span><div><p>${esc(isEn() ? _lastCrackedQuote.en : _lastCrackedQuote.ru)}</p>${_lastCrackedQuote.authorRu ? `<small class="sf-quote-credit">${esc(isEn() ? `${_lastCrackedQuote.authorEn} · ${_lastCrackedQuote.sourceEn}` : `${_lastCrackedQuote.authorRu} · ${_lastCrackedQuote.sourceRu}`)}</small>` : ''}</div></div>` : ''}
     <div class="sf-filter-row">
       <button type="button" class="sf-filter-btn${!_fortuneFavOnly ? ' is-active' : ''}" data-fav="0">${esc(fmt(dict.fortunesAll, { n: f.openedIds.length }))}</button>
       <button type="button" class="sf-filter-btn${_fortuneFavOnly ? ' is-active' : ''}" data-fav="1">${esc(fmt(dict.fortunesFavOnly, { n: f.favorites.length }))}</button>
@@ -2452,7 +2549,8 @@ function renderFortunesTab(body, st, dict) {
       const row = document.createElement('div');
       row.className = 'sf-quote-row';
       row.innerHTML = `
-        <p>${esc(isEn() ? q.en : q.ru)}</p>
+        <div class="sf-quote-copy"><p>${esc(isEn() ? q.en : q.ru)}</p>
+        ${q.authorRu ? `<small class="sf-quote-credit">${esc(isEn() ? `${q.authorEn} · ${q.sourceEn}` : `${q.authorRu} · ${q.sourceRu}`)}</small>` : ''}</div>
         <button type="button" class="sf-fav-btn${isFav ? ' is-fav' : ''}" aria-label="Favorite">${isFav ? '★' : '☆'}</button>
       `;
       row.querySelector('.sf-fav-btn')?.addEventListener('click', () => {
