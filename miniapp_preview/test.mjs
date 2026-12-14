@@ -5777,12 +5777,13 @@ test('release notice shows one short current item and keeps older notes collapse
   const html = readFileSync(new URL('./raid_magitech.html', import.meta.url), 'utf8');
   const current = html.match(/<ul id="updates-current">([\s\S]*?)<\/ul>/)?.[1] || '';
   assert.equal((current.match(/<li\b/g) || []).length, 1);
-  // #149 is the one current note; #148 moved into the archive.
-  assert.match(current, /data-release="149"[^]*?Взрыв цепочки стал легче для поля/i);
-  assert.match(current, /Весь путь остаётся видимым/i, 'the note explains the quieter chain route');
-  assert.match(current, /новые плитки падают с правильной высоты/i, 'the note describes the refill correction');
+  // #150 is the one current note; #149 moved into the archive.
+  assert.match(current, /data-release="150"[^]*?Длинные цепочки стали легче для телефона/i);
+  assert.match(current, /Начиная с девяти плиток[^]*?меньше искр/i, 'the note explains the reduced particle count');
+  assert.match(current, /взрывы и падение плиток остаются на месте/i, 'the note says the main visuals are preserved');
   assert.match(current, /Правила боя не менялись/i, 'the note says gameplay is untouched');
-  assert.match(html, /data-release="148"[^]*?берегут телефон по-настоящему/i, 'the previous note moves into the archive');
+  assert.match(html, /data-release="149"[^]*?Взрыв цепочки стал легче для поля/i, 'the previous note moves into the archive');
+  assert.match(html, /data-release="148"[^]*?берегут телефон по-настоящему/i, 'older notes stay in the archive');
   assert.match(html, /data-release="147"[^]*?держит заряд дольше/i, 'the previous note moves into the archive');
   assert.match(html, /data-release="146"[^]*?Топы стали читаться/i);
   assert.match(html, /data-release="145"[^]*?В бою телефон греется меньше/i, 'the previous note moves into the archive');
@@ -5865,7 +5866,7 @@ test('release notice shows one short current item and keeps older notes collapse
   assert.match(LOCALE_EN.UPDATES[114], /swords and potions come alive on phones/i);
   assert.match(LOCALE_EN.UPDATES[113], /the arrow stays still/i);
   const archive = html.match(/<details class="updates-history" id="updates-history">([\s\S]*?)<\/details>/)?.[1] || '';
-  assert.doesNotMatch(archive, /data-release="149"/, 'the current release is not duplicated in history');
+  assert.doesNotMatch(archive, /data-release="150"/, 'the current release is not duplicated in history');
   assert.match(archive, /data-release="141"[^]*?Телефон больше не греется/i, 'the previous note moved here');
   assert.match(archive, /data-release="140"[^]*?Праздники теперь уходят вовремя/i);
   assert.match(archive, /data-release="139"[^]*?Праздничные следы больше не задерживаются/i);
@@ -7562,6 +7563,8 @@ test('battery settings: one frame budget for every drawing loop, and a 30 fps ca
   assert.doesNotMatch(board, /dt > 32\b/, 'no hard-coded 32 ms slow-frame check survives');
   assert.match(board, /slowFrameMs\(frameBudgetForLoops\(\)\)/, 'probes and the FX loop use it');
   assert.match(board, /perfFrameDue\(now, \{ battleActive: battleActiveNow\(\), mode: undefined, track: 'orbs' \}\)/, 'orb animator honours the cap');
+  assert.match(board, /longChain: ordered\.length >= 9/, 'particle reduction starts at nine-orb chains');
+  assert.match(board, /const baseCount = opts\.longChain \? 5 :/, 'long-chain bursts use five particles per orb');
   assert.match(board, /if \(!perfFrameDue\(now, \{ mode: undefined, battleActive: battleActiveNow\(\), track: 'fx' \}\)\) \{\n      BOARD_FX\.raf = requestAnimationFrame\(tick\);/, 'FX loop keeps running while it skips a paint');
 
   // The settings module is the only owner of the two knobs.
