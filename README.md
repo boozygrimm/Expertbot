@@ -621,6 +621,7 @@ python -m unittest discover -s tests -v
 
 - [Концепт сезонной чат-игры «Снежки» (план, не реализован)](docs/SNOWBALL_GAME_CONCEPT.md)
 - [Детальный план будущей работы агента над «Снежками»](docs/SNOWBALL_GAME_AGENT_PLAN.md)
+- [Протокол и модель данных «Снежков» (Этап A)](docs/SNOWBALL_GAME_PROTOCOL.md)
 - [Команды и обращения](COMMANDS.md)
 - [Правила работы с репозиторием](AGENTS.md)
 - [Текущий контекст и история последних релизов](SESSION_NOTES.md)
