@@ -404,6 +404,7 @@ class ThrowResolution:
     counter: TargetResolved | None = None
     counter_outcome: Outcome | None = None
     counter_xp: XpResult | None = None
+    salvo_outcomes: list[Outcome] = field(default_factory=list)
     energy: EnergyResult = field(default_factory=EnergyResult)
     xp: XpResult = field(default_factory=XpResult)
     cooldown_registered: bool = False
@@ -413,6 +414,18 @@ class ThrowResolution:
 # Применение исходов
 # ---------------------------------------------------------------------------
 
+def _hit_xp(attacker: Profile, target: Profile, config: Config,
+            grant_xp: bool) -> XpResult:
+    """Опыт за попадание «Замёрз»: +10 бросающему и +5 цели (утверждено 2026-12-15)."""
+    xp = XpResult()
+    if grant_xp:
+        xp.caster = config.xp_attacker
+        xp.target = config.xp_target
+        attacker.seasonal_xp += xp.caster
+        target.seasonal_xp += xp.target
+    return xp
+
+
 def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSource,
                 config: Config, *, grant_energy: bool,
                 grant_xp: bool = True) -> TargetResolved:
@@ -420,9 +433,12 @@ def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSourc
     old_end = target.frozen_until if target.is_frozen(now) else None
     new_end = freeze_timer_after_freeze(old_end, now, config.base_freeze_seconds)
     if old_end is not None and new_end == old_end:
-        # Цель уже заморожена, новый эффект слабее или равен текущему.
+        # Цель уже заморожена, новый эффект слабее или равен текущему: таймер,
+        # эффект и Энергия не меняются, но попадание засчитывается (опыт +10/+5).
+        xp = _hit_xp(attacker, target, config, grant_xp)
         return TargetResolved(outcome=Outcome.FREEZE, applied=False,
-                              frozen_until_before=old_end, frozen_until_after=old_end)
+                              frozen_until_before=old_end, frozen_until_after=old_end,
+                              xp=xp)
     was_frozen = old_end is not None
     target.frozen_until = new_end
 
@@ -445,12 +461,7 @@ def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSourc
             energy.reasons.append('effect_new')
     attacker.energy += energy.total
 
-    xp = XpResult()
-    if grant_xp:
-        xp.caster = config.xp_attacker
-        xp.target = config.xp_target
-        attacker.seasonal_xp += xp.caster
-        target.seasonal_xp += xp.target
+    xp = _hit_xp(attacker, target, config, grant_xp)
 
     return TargetResolved(outcome=Outcome.FREEZE, applied=True,
                           frozen_until_before=old_end, frozen_until_after=new_end,
@@ -645,10 +656,12 @@ def run_salvo(caster: Profile, target: Profile, now: float, rng: RandomSource,
     outcomes = roll_salvo_outcomes(rng, count, config)
     final = next((o for o in outcomes if o is not Outcome.MISS), Outcome.MISS)
     if final is Outcome.MISS:
-        return ThrowResolution(outcome=Outcome.MISS)
-    return resolve_throw(caster, target, final, now, rng, config,
-                         chat_participants=chat_participants,
-                         register_cooldown=register_cooldown, grant_energy=True)
+        return ThrowResolution(outcome=Outcome.MISS, salvo_outcomes=list(outcomes))
+    resolution = resolve_throw(caster, target, final, now, rng, config,
+                               chat_participants=chat_participants,
+                               register_cooldown=register_cooldown, grant_energy=True)
+    resolution.salvo_outcomes = list(outcomes)
+    return resolution
 
 
 def free_counter_throw(thrower: Profile, victim: Profile, now: float, rng: RandomSource,

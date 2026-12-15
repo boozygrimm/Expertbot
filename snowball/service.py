@@ -1,0 +1,967 @@
+"""«Снежки» — доменный сервис команд: ядро + хранилище + идемпотентность.
+
+Этап C плана: «Если команда из бота и Mini App меняет одну запись, обе должны
+вызывать один серверный доменный сервис». Этот модуль — такой сервис:
+
+- берёт профили из `SnowballStore`, применяет правила `snowball.core`;
+- пишет изменённые профили через CAS (`replace_profile_cas` по `revision`),
+  чтобы две конкурентные команды не потратили один снежок дважды и не выдали
+  двойную награду: при проигранной гонке команда перечитывает профили и
+  переигрывает розыгрыш (журнал и участие пишутся только после успешной
+  записи профилей, а профили ядра мутируются лишь в памяти);
+- идемпотентность: ключ команды (`tg_update:{update_id}` для Telegram,
+  `app:{tg_id}:{action}:{target}:{season_id}` для Mini App) занимается один
+  раз; повтор возвращает кэшированный ответ; при отказе команды (ошибка
+  правил, профиль не изменён) ключ освобождается.
+
+Модуль не импортирует aiogram, motor и aiohttp: только `snowball.*`. Время,
+RNG и язык ответа передаются вызывающей стороной.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import random
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Callable, Sequence
+
+from . import core
+from .models import (
+    DEFAULT_CONFIG,
+    Config,
+    InvalidCommand,
+    NoTargetsAvailable,
+    Outcome,
+    Profile,
+    SeasonClosed,
+    SnowballError,
+)
+from .store import SnowballStore, journal_event
+
+logger = logging.getLogger(__name__)
+
+#: Сколько раз переигрывать команду при проигранной CAS-гонке.
+MAX_CAS_ATTEMPTS = 5
+#: Пауза между попытками (секунды); растёт линейно.
+CAS_RETRY_DELAY = 0.005
+
+
+class RaceExhausted(SnowballError):
+    """Не удалось записать результат после `MAX_CAS_ATTEMPTS` гонок подряд."""
+
+
+def tg_update_key(update_id: int) -> str:
+    """Ключ идемпотентности Telegram-команды (утверждено 2026-12-15)."""
+    return f'tg_update:{int(update_id)}'
+
+
+def app_key(tg_id: int, action: str, target_tg_id: int | None, season_id: int,
+            request_id: str | None = None) -> str:
+    """Ключ идемпотентности действия Mini App (протокол §10).
+
+    `request_id` — одноразовый идентификатор нажатия от клиента (решение
+    владельца 2026-12-15): повтор того же нажатия (повторная отправка, ретрай
+    сети) попадает в тот же ключ и получает кэш, новое нажатие — новый ключ.
+    Без `request_id` — базовый ключ протокола (однократное действие).
+    """
+    target = 'self' if target_tg_id is None else str(int(target_tg_id))
+    base = f'app:{int(tg_id)}:{action}:{target}:{int(season_id)}'
+    if request_id:
+        return f'{base}:{request_id}'
+    return base
+
+
+def _utc_now() -> float:
+    return datetime.now(timezone.utc).timestamp()
+
+
+def _single_outcomes(resolution: 'core.ThrowResolution') -> list[str]:
+    """Исходы одного снежка для журнала (§11): для контратаки — оба броска."""
+    outcomes = [resolution.outcome.value]
+    if resolution.outcome is Outcome.COUNTER and resolution.counter_outcome is not None:
+        outcomes.append(resolution.counter_outcome.value)
+    return outcomes
+
+
+@dataclass
+class CommandReport:
+    """Итог команды для рендера ответа и кэша идемпотентности."""
+
+    kind: str
+    outcome: str
+    outcomes: list[str] = field(default_factory=list)
+    salvo_size: int = 1
+    target_tg_id: int | None = None
+    dodge_target_tg_id: int | None = None
+    counter_outcome: str | None = None
+    effect_id: str | None = None
+    energy_granted: int = 0
+    xp_caster: int = 0
+    xp_target: int = 0
+    xp_others: dict[str, int] = field(default_factory=dict)
+    cooldown_registered: bool = False
+    stock_left: int | None = None
+    replayed: bool = False
+    per_target: list[dict[str, Any]] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            'kind': self.kind, 'outcome': self.outcome, 'outcomes': list(self.outcomes),
+            'salvo_size': self.salvo_size, 'target_tg_id': self.target_tg_id,
+            'dodge_target_tg_id': self.dodge_target_tg_id,
+            'counter_outcome': self.counter_outcome, 'effect_id': self.effect_id,
+            'energy_granted': self.energy_granted, 'xp_caster': self.xp_caster,
+            'xp_target': self.xp_target, 'xp_others': dict(self.xp_others),
+            'cooldown_registered': self.cooldown_registered,
+            'stock_left': self.stock_left, 'replayed': False,
+            'per_target': list(self.per_target),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> 'CommandReport':
+        return cls(
+            kind=data.get('kind', 'single'),
+            outcome=data.get('outcome', Outcome.MISS.value),
+            outcomes=list(data.get('outcomes') or []),
+            salvo_size=int(data.get('salvo_size') or 1),
+            target_tg_id=data.get('target_tg_id'),
+            dodge_target_tg_id=data.get('dodge_target_tg_id'),
+            counter_outcome=data.get('counter_outcome'),
+            effect_id=data.get('effect_id'),
+            energy_granted=int(data.get('energy_granted') or 0),
+            xp_caster=int(data.get('xp_caster') or 0),
+            xp_target=int(data.get('xp_target') or 0),
+            xp_others={str(k): int(v) for k, v in (data.get('xp_others') or {}).items()},
+            cooldown_registered=bool(data.get('cooldown_registered')),
+            stock_left=data.get('stock_left'),
+            replayed=False,
+            per_target=list(data.get('per_target') or []),
+        )
+
+
+class SnowballService:
+    """Единый серверный сервис «Снежков» для бота и Mini App (Этап C)."""
+
+    def __init__(self, store: SnowballStore, config: Config = DEFAULT_CONFIG, *,
+                 rng_factory: Callable[[], Any] | None = None,
+                 clock: Callable[[], float] | None = None):
+        self.store = store
+        self.config = config
+        self._rng_factory = rng_factory or (lambda: random.Random())
+        self._clock = clock or _utc_now
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    # ------------------------------------------------------------------
+    # Вспомогательное
+    # ------------------------------------------------------------------
+
+    def now(self) -> float:
+        return float(self._clock())
+
+    def _lock_for(self, tg_id: int, season_id: int) -> asyncio.Lock:
+        key = f'{int(tg_id)}:{int(season_id)}'
+        lock = self._locks.get(key)
+        if lock is None:
+            lock = self._locks[key] = asyncio.Lock()
+        return lock
+
+    async def _ensure_season(self, now: float) -> int:
+        season_id = core.season_id_for(now)
+        if season_id is None:
+            raise SeasonClosed('mezhsezon')
+        return season_id
+
+    async def _load_profile(self, tg_id: int, season_id: int, now: float, *,
+                            language: str = 'ru'
+                            ) -> tuple[Profile, int | None]:
+        """Профиль сезона + ревизия документа (`None` — профиля ещё нет).
+
+        Новый профиль получает язык из прошлых сезонов (переживает сброс, §3)
+        и догоняет состояние (`warm_profile`) — производство, лепка, эффект.
+        """
+        profile, revision, _ = await self._load_profile_with_changes(
+            tg_id, season_id, now, language=language)
+        return profile, revision
+
+    async def _load_profile_with_changes(self, tg_id: int, season_id: int,
+                                         now: float, *, language: str = 'ru'
+                                         ) -> tuple[Profile, int | None, bool]:
+        """То же, что `_load_profile`, плюс признак «догон изменил профиль»."""
+        found = await self.store.get_profile_with_revision(tg_id, season_id)
+        if found is not None:
+            profile, revision = found
+        else:
+            profile = core.new_profile(tg_id, season_id, now, self.config,
+                                       language=language)
+            old_language = await self.store.get_language(tg_id)
+            if old_language:
+                profile.language = old_language
+            revision = None
+        before = (profile.stock, profile.last_production_at, profile.frozen_until,
+                  profile.manual_craft, profile.effect)
+        core.warm_profile(profile, now, self.config)
+        after = (profile.stock, profile.last_production_at, profile.frozen_until,
+                 profile.manual_craft, profile.effect)
+        return profile, revision, before != after
+
+    async def _write_profile(self, profile: Profile, revision: int | None,
+                             now: float) -> int | None:
+        """CAS-запись профиля: новая ревизия или `None` при конфликте/гонке."""
+        profile.updated_at = now
+        if revision is None:
+            if await self.store.insert_profile(profile, revision=0):
+                return 0
+            return None
+        return await self.store.replace_profile_cas(profile, revision)
+
+    async def _sleep_retry(self, attempt: int) -> None:
+        if CAS_RETRY_DELAY > 0:
+            await asyncio.sleep(CAS_RETRY_DELAY * (attempt + 1))
+
+    async def _compensate(self, written: list[tuple[Profile, int | None, int]]) -> None:
+        """Откатить уже записанные профили команды, если часть записи не удалась.
+
+        `written` — список `(профиль-до, ревизия-до, новая-ревизия)`. Профиль,
+        которого раньше не было (`ревизия-до is None`), удаляется; существовавший
+        восстанавливается CAS-записью по новой ревизии. Ошибки отката не
+        поднимаются: команда всё равно переигрывается с чтения свежих состояний.
+        """
+        for before, revision_before, new_revision in reversed(written):
+            try:
+                if revision_before is None:
+                    await self.store.profiles.delete_one(
+                        {'tg_id': int(before.tg_id),
+                         'season_id': int(before.season_id),
+                         'revision': int(new_revision)})
+                else:
+                    await self.store.replace_profile_cas(before, new_revision)
+            except Exception:  # noqa: BLE001 - откат best-effort, повтор безопасен
+                pass
+
+    async def _write_checked(self, profile: Profile, revision: int | None, now: float,
+                             written: list[tuple[Profile, int | None, int]],
+                             snapshot: Profile) -> int | None:
+        """CAS-запись с запоминанием «до» для возможного отката.
+
+        `snapshot` — копия профиля до изменений команды: ею восстанавливается
+        документ, если запись другого участника команды проиграет гонку.
+        """
+        profile.updated_at = now
+        if revision is None:
+            if await self.store.insert_profile(profile, revision=0):
+                written.append((snapshot, None, 0))
+                return 0
+            return None
+        new_revision = await self.store.replace_profile_cas(profile, revision)
+        if new_revision is None:
+            return None
+        written.append((snapshot, revision, new_revision))
+        return new_revision
+
+    async def _write_mass_bookkeeping(self, events: list[dict[str, Any]],
+                                      touched: set[int], *, chat_id: int,
+                                      season_id: int, now: float) -> None:
+        await self.store.add_journal_events(events)
+        for tg_id in touched:
+            await self.store.touch_participant(tg_id, chat_id, season_id, now)
+
+    async def _bookkeeping_safe(self, coro: Any) -> None:
+        """Журнал/участие — после записи профилей и best-effort.
+
+        Награды и запас уже записаны CAS-записями; сбой журнала не должен
+        освобождать ключ команды и позволять повторить бросок с двойной
+        наградой. Ошибка логируется, команда остаётся выполненной.
+        """
+        try:
+            await coro
+        except Exception:  # noqa: BLE001 - best-effort после успешной записи
+            logger.exception('Снежки: не удалось записать журнал/участие')
+
+    # ------------------------------------------------------------------
+    # Публичное чтение (для Mini App и /крепость)
+    # ------------------------------------------------------------------
+
+    async def get_state(self, tg_id: int, *, now: float | None = None,
+                        language: str = 'ru', username: str | None = None,
+                        display_name: str | None = None) -> dict[str, Any]:
+        """Минимальное состояние крепости: только своё, без журнала других."""
+        moment = self.now() if now is None else float(now)
+        season_id = core.season_id_for(moment)
+        if season_id is None:
+            old_language = await self.store.get_language(tg_id)
+            return {'ok': True, 'season_active': False, 'season_id': None,
+                    'language': old_language or language}
+        async with self._lock_for(tg_id, season_id):
+            profile, revision, warmed = await self._load_profile_with_changes(
+                tg_id, season_id, moment, language=language)
+            changed = revision is None or warmed
+            if username is not None or display_name is not None:
+                changed = core.refresh_name(profile, moment, username=username,
+                                            display_name=display_name,
+                                            config=self.config) or changed
+            if changed and await self._write_profile(profile, revision, moment) is None:
+                # Кто-то записал профиль параллельно — показываем свежее состояние.
+                fresh = await self._load_profile(tg_id, season_id, moment,
+                                                 language=language)
+                profile = fresh[0]
+        return self._state_view(profile, moment)
+
+    def _state_view(self, profile: Profile, now: float) -> dict[str, Any]:
+        seconds_to_next = 0.0
+        if profile.capacity > profile.stock and profile.production_rate > 0:
+            seconds_to_next = 1.0 / profile.production_rate
+        craft = profile.manual_craft
+        craft_ends = None
+        if craft:
+            craft_ends = float(craft['started_at']) + float(craft['duration_ms']) / 1000.0
+        return {
+            'ok': True,
+            'season_active': True,
+            'season_id': profile.season_id,
+            'tg_id': profile.tg_id,
+            'language': profile.language,
+            'display_name': profile.display_name,
+            'username': profile.username,
+            'stock': profile.stock,
+            'capacity': profile.capacity,
+            'production_rate': profile.production_rate,
+            'last_production_at': profile.last_production_at,
+            'seconds_to_next_snowball': seconds_to_next,
+            'manual_craft': ({'started_at': craft['started_at'],
+                              'duration_ms': craft['duration_ms'],
+                              'ends_at': craft_ends} if craft else None),
+            'frozen_until': profile.frozen_until if profile.is_frozen(now) else None,
+            'is_frozen': profile.is_frozen(now),
+            'effect': profile.active_effect(now),
+            'seasonal_xp': profile.seasonal_xp,
+            'energy': profile.energy,
+            'rank': profile.rank,
+            'upgrades': profile.upgrades,
+            'seen_effects': list(profile.seen_effects),
+            'fortress_visible': profile.fortress_visible,
+        }
+
+    async def get_journal(self, tg_id: int, *, chat_id: int | None = None,
+                          now: float | None = None, limit: int = 50
+                          ) -> list[dict[str, Any]]:
+        """Журнал сезона: свой (по бросающему) или по беседе (для топа/крепости)."""
+        moment = self.now() if now is None else float(now)
+        season_id = core.season_id_for(moment)
+        if season_id is None:
+            return []
+        if chat_id is not None:
+            events = await self.store.list_journal(season_id, chat_id=chat_id,
+                                                   limit=limit)
+        else:
+            events = await self.store.list_journal(season_id, caster_tg_id=int(tg_id),
+                                                   limit=limit)
+        return [self._journal_view(event) for event in events]
+
+    @staticmethod
+    def _journal_view(event: dict[str, Any]) -> dict[str, Any]:
+        return {key: event.get(key) for key in (
+            'season_id', 'chat_id', 'caster_tg_id', 'target_tg_id', 'kind',
+            'salvo_size', 'outcomes', 'strongest_outcome', 'effect',
+            'energy_granted', 'energy_reason', 'created_at')}
+
+    async def chat_top(self, chat_id: int, *, now: float | None = None,
+                       limit: int = 10) -> list[dict[str, Any]]:
+        """Локальный топ беседы по сезону: только бросавшие/получавшие снежки."""
+        moment = self.now() if now is None else float(now)
+        season_id = core.season_id_for(moment)
+        if season_id is None:
+            return []
+        profiles = await self.store.chat_top(chat_id, season_id, limit=limit)
+        return [{
+            'tg_id': profile.tg_id,
+            'display_name': profile.display_name,
+            'username': profile.username,
+            'seasonal_xp': profile.seasonal_xp,
+            'rank': profile.rank,
+        } for profile in profiles]
+
+    # ------------------------------------------------------------------
+    # Ручная лепка (Mini App, синхронно)
+    # ------------------------------------------------------------------
+
+    async def start_manual_craft(self, tg_id: int, *, now: float | None = None,
+                                 language: str = 'ru',
+                                 command_key: str | None = None) -> dict[str, Any]:
+        """Запустить ручную лепку (Mini App). С ключом команды — идемпотентно."""
+        moment = self.now() if now is None else float(now)
+        season_id = await self._ensure_season(moment)
+        repeated = await self._begin_state_command(command_key, moment,
+                                                   caster_tg_id=tg_id)
+        if repeated is not None:
+            return repeated
+        try:
+            async with self._lock_for(tg_id, season_id):
+                profile, revision = await self._load_profile(tg_id, season_id, moment,
+                                                             language=language)
+                if profile.manual_craft:
+                    raise InvalidCommand('manual_craft_active', 'лепка уже идёт')
+                core.start_manual_craft(profile, moment, self.config)
+                if await self._write_profile(profile, revision, moment) is None:
+                    raise RaceExhausted('manual_craft_race')
+            state = self._state_view(profile, moment)
+        except BaseException:
+            if command_key:
+                await self.store.release_command(command_key)
+            raise
+        if command_key:
+            await self.store.complete_command(command_key, state)
+        return state
+
+    async def collect_manual_craft(self, tg_id: int, *, now: float | None = None,
+                                   language: str = 'ru',
+                                   command_key: str | None = None) -> dict[str, Any]:
+        """Догон лепки при чтении (без таймеров): завершилась — +1 и −10 с."""
+        moment = self.now() if now is None else float(now)
+        season_id = core.season_id_for(moment)
+        if season_id is None:
+            return {'ok': True, 'season_active': False}
+        async with self._lock_for(tg_id, season_id):
+            profile, revision, warmed = await self._load_profile_with_changes(
+                tg_id, season_id, moment, language=language)
+            completed = core.apply_manual_craft(profile, moment, self.config)
+            if completed or warmed or revision is None:
+                if await self._write_profile(profile, revision, moment) is None:
+                    fresh = await self._load_profile(tg_id, season_id, moment,
+                                                     language=language)
+                    profile = fresh[0]
+        return self._state_view(profile, moment)
+
+    # ------------------------------------------------------------------
+    # Идемпотентность
+    # ------------------------------------------------------------------
+
+    async def _claim(self, command_key: str, now: float, *,
+                     caster_tg_id: int | None = None,
+                     target_tg_id: int | None = None) -> tuple[bool, dict[str, Any] | None]:
+        """Занять ключ команды. При повторе вернуть кэшированный ответ, если готов."""
+        claimed = await self.store.claim_command(command_key, now=now,
+                                                 caster_tg_id=caster_tg_id,
+                                                 target_tg_id=target_tg_id)
+        if claimed:
+            return True, None
+        document = await self.store.get_command(command_key)
+        if document and document.get('done') and isinstance(document.get('response'), dict):
+            return False, document['response']
+        return False, None
+
+    async def _begin_command(self, command_key: str | None, now: float, *,
+                             caster_tg_id: int, target_tg_id: int | None = None
+                             ) -> CommandReport | None:
+        """Занять ключ. Возвращает кэшированный повторный отчёт или `None`."""
+        if not command_key:
+            return None
+        claimed, cached = await self._claim(command_key, now, caster_tg_id=caster_tg_id,
+                                            target_tg_id=target_tg_id)
+        if claimed:
+            return None
+        if cached is not None:
+            report = CommandReport.from_dict(cached)
+            report.replayed = True
+            return report
+        raise InvalidCommand('command_pending', 'команда уже выполняется')
+
+    async def _begin_state_command(self, command_key: str | None, now: float, *,
+                                   caster_tg_id: int) -> dict[str, Any] | None:
+        """Занять ключ для команды, возвращающей состояние (лепка Mini App)."""
+        if not command_key:
+            return None
+        claimed, cached = await self._claim(command_key, now,
+                                            caster_tg_id=caster_tg_id)
+        if claimed:
+            return None
+        if cached is not None:
+            result = dict(cached)
+            result['replayed'] = True
+            return result
+        raise InvalidCommand('command_pending', 'команда уже выполняется')
+
+    # ------------------------------------------------------------------
+    # Прицельный бросок / серия
+    # ------------------------------------------------------------------
+
+    async def throw(self, caster_tg_id: int, target_tg_id: int, *,
+                    now: float | None = None, count: int = 1,
+                    chat_id: int | None = None,
+                    chat_participant_ids: Sequence[int] | None = None,
+                    command_key: str | None = None, language: str = 'ru',
+                    caster_name: tuple[str | None, str | None] | None = None
+                    ) -> CommandReport:
+        """Прицельный бросок (`count=1`) или серия (`count>1`) по одной цели.
+
+        Порядок (протокол §6–§7): идемпотентность → сезон → self-throw →
+        профиль бросающего (заморозка, кулдаун, запас на всё N) → профиль цели
+        → розыгрыш → CAS-запись → журнал/участие → ключ.
+        """
+        moment = self.now() if now is None else float(now)
+        season_id = await self._ensure_season(moment)
+        if int(caster_tg_id) == int(target_tg_id):
+            raise InvalidCommand('self_throw', 'бросок в себя запрещён')
+        if count < 1 or count > self.config.salvo_max:
+            raise InvalidCommand('bad_salvo',
+                                 f'серия должна быть 1..{int(self.config.salvo_max)}')
+        repeated = await self._begin_command(command_key, moment,
+                                             caster_tg_id=caster_tg_id,
+                                             target_tg_id=target_tg_id)
+        if repeated is not None:
+            return repeated
+        try:
+            report = await self._throw_with_retries(
+                caster_tg_id, target_tg_id, moment, season_id=season_id, count=count,
+                chat_id=chat_id, chat_participant_ids=chat_participant_ids,
+                language=language, caster_name=caster_name)
+        except BaseException:
+            if command_key:
+                await self.store.release_command(command_key)
+            raise
+        if command_key:
+            await self.store.complete_command(command_key, report.to_dict())
+        return report
+
+    async def _throw_with_retries(self, caster_tg_id: int, target_tg_id: int,
+                                  now: float, *, season_id: int, count: int,
+                                  chat_id: int | None,
+                                  chat_participant_ids: Sequence[int] | None,
+                                  language: str,
+                                  caster_name: tuple[str | None, str | None] | None
+                                  ) -> CommandReport:
+        for attempt in range(MAX_CAS_ATTEMPTS):
+            rng = self._rng_factory()
+            async with self._lock_for(caster_tg_id, season_id):
+                caster, caster_revision = await self._load_profile(
+                    caster_tg_id, season_id, now, language=language)
+                if caster_name is not None:
+                    core.refresh_name(caster, now, username=caster_name[0],
+                                      display_name=caster_name[1], config=self.config)
+                core.ensure_can_throw(caster, now)
+                core.ensure_not_on_cooldown(caster, target_tg_id, now, self.config)
+                core.check_stock(caster, count, now, self.config)
+
+                target, target_revision = await self._load_target(
+                    target_tg_id, season_id, now, chat_id=chat_id)
+                participant_revisions: dict[int, int] = {}
+                participants = await self._load_participants(
+                    chat_participant_ids, season_id, now, caster, target,
+                    revisions=participant_revisions)
+
+                snapshots = {p.tg_id: p.copy() for p in participants}
+                snapshots[caster.tg_id] = caster.copy()
+                snapshots[target.tg_id] = target.copy()
+
+                if count == 1:
+                    resolution = core.run_single(
+                        caster, target, now, rng, config=self.config,
+                        chat_participants=participants)
+                    kind = 'single'
+                    outcomes = _single_outcomes(resolution)
+                else:
+                    resolution = core.run_salvo(
+                        caster, target, now, rng, count, config=self.config,
+                        chat_participants=participants)
+                    kind = 'salvo'
+                    outcomes = [outcome.value for outcome in resolution.salvo_outcomes]
+                core.spend_stock(caster, count, now, self.config)
+
+                written: list[tuple[Profile, int | None, int]] = []
+                if await self._write_checked(caster, caster_revision, now, written,
+                                             snapshots[caster.tg_id]) is None:
+                    await self._sleep_retry(attempt)
+                    continue
+                if await self._write_checked(target, target_revision, now, written,
+                                             snapshots[target.tg_id]) is None:
+                    await self._compensate(written)
+                    await self._sleep_retry(attempt)
+                    continue
+                # Случайная цель уворота — отдельный участник: тоже CAS-запись.
+                if resolution.dodge_target_id is not None:
+                    victim = next((p for p in participants
+                                   if p.tg_id == resolution.dodge_target_id), None)
+                    if victim is None or await self._write_checked(
+                            victim, participant_revisions.get(victim.tg_id), now,
+                            written, snapshots[victim.tg_id]) is None:
+                        await self._compensate(written)
+                        await self._sleep_retry(attempt)
+                        continue
+
+            report = self._build_report(kind=kind, resolution=resolution,
+                                        outcomes=outcomes, caster=caster,
+                                        target=target, count=count)
+            await self._bookkeeping_safe(
+                self._after_throw(caster, target, resolution, outcomes, report,
+                                  now, season_id=season_id, chat_id=chat_id,
+                                  kind=kind, salvo_size=count))
+            return report
+        raise RaceExhausted('throw_race')
+
+    async def _load_target(self, target_tg_id: int, season_id: int, now: float, *,
+                           chat_id: int | None) -> tuple[Profile, int | None]:
+        """Цель броска: профиль сезона (создаётся в беседе; в личке — только известная)."""
+        found = await self.store.get_profile_with_revision(target_tg_id, season_id)
+        if found is not None:
+            target, revision = found
+            core.warm_profile(target, now, self.config)
+            return target, revision
+        if chat_id is None and not await self.store.is_known_player(target_tg_id,
+                                                                     season_id):
+            raise InvalidCommand('unknown_target',
+                                 'цель ещё не встречалась в группе')
+        target = core.new_profile(target_tg_id, season_id, now, self.config)
+        return target, None
+
+    async def _load_participants(self, ids: Sequence[int] | None, season_id: int,
+                                 now: float, caster: Profile, target: Profile,
+                                 revisions: dict[int, int] | None = None
+                                 ) -> list[Profile]:
+        """Профили участников беседы (для случайной цели уворота).
+
+        `revisions` (если передан) пополняется ревизиями свежих участников —
+        чтобы потом CAS-записать случайную цель уворота.
+        """
+        if not ids:
+            return []
+        participants: list[Profile] = []
+        for profile, revision in await self.store.get_profiles_with_revision(
+                ids, season_id):
+            if profile.tg_id == target.tg_id:
+                participants.append(target)
+            elif profile.tg_id == caster.tg_id:
+                participants.append(caster)
+            else:
+                core.warm_profile(profile, now, self.config)
+                if revisions is not None:
+                    revisions[profile.tg_id] = revision
+                participants.append(profile)
+        return participants
+
+    @staticmethod
+    def _effect_id(resolution: core.ThrowResolution) -> str | None:
+        """Эффект, выпавший при попадании: у цели, у цели контр-снежка или уворота."""
+        for part in (resolution.target, resolution.counter, resolution.dodge_target):
+            if part is not None and part.effect_id:
+                return part.effect_id
+        return None
+
+    def _build_report(self, *, kind: str, resolution: core.ThrowResolution,
+                      outcomes: list[str], caster: Profile, target: Profile,
+                      count: int) -> CommandReport:
+        return CommandReport(
+            kind=kind,
+            outcome=resolution.outcome.value,
+            outcomes=outcomes,
+            salvo_size=count,
+            target_tg_id=int(target.tg_id),
+            dodge_target_tg_id=resolution.dodge_target_id,
+            counter_outcome=(resolution.counter_outcome.value
+                             if resolution.counter_outcome else None),
+            effect_id=self._effect_id(resolution),
+            energy_granted=resolution.energy.total,
+            xp_caster=resolution.xp.caster,
+            xp_target=resolution.xp.target,
+            xp_others={str(k): int(v) for k, v in resolution.xp.others.items()},
+            cooldown_registered=resolution.cooldown_registered,
+            stock_left=int(caster.stock),
+        )
+
+    @staticmethod
+    def _event_for(*, season_id: int, chat_id: int | None, caster_tg_id: int,
+                   target_tg_id: int, kind: str, salvo_size: int,
+                   outcomes: Sequence[str], effect: str | None,
+                   energy_granted: int, energy_reason: str | None,
+                   now: float) -> dict[str, Any]:
+        return journal_event(
+            season_id=season_id, chat_id=chat_id, caster_tg_id=caster_tg_id,
+            target_tg_id=target_tg_id, kind=kind, salvo_size=salvo_size,
+            outcomes=list(outcomes),
+            strongest_outcome=(outcomes[-1] if outcomes else Outcome.MISS.value),
+            effect=effect, energy_granted=energy_granted,
+            energy_reason=energy_reason, created_at=now)
+
+    async def _after_throw(self, caster: Profile, target: Profile,
+                           resolution: core.ThrowResolution, outcomes: list[str],
+                           report: CommandReport, now: float, *,
+                           season_id: int, chat_id: int | None, kind: str,
+                           salvo_size: int) -> None:
+        """Журнал и участие в чате — после успешной записи профилей."""
+        events = [self._event_for(
+            season_id=season_id, chat_id=chat_id, caster_tg_id=caster.tg_id,
+            target_tg_id=target.tg_id, kind=kind, salvo_size=salvo_size,
+            outcomes=outcomes, effect=report.effect_id,
+            energy_granted=resolution.energy.total,
+            energy_reason=(resolution.energy.reasons[0]
+                           if resolution.energy.reasons else None),
+            now=now)]
+        touched = [caster.tg_id, target.tg_id]
+        if resolution.dodge_target_id is not None:
+            sub = resolution.dodge_target
+            sub_outcome = sub.outcome.value if sub else Outcome.MISS.value
+            events.append(self._event_for(
+                season_id=season_id, chat_id=chat_id, caster_tg_id=caster.tg_id,
+                target_tg_id=resolution.dodge_target_id, kind='single', salvo_size=1,
+                outcomes=[sub_outcome], effect=(sub.effect_id if sub else None),
+                energy_granted=0, energy_reason=None, now=now))
+            touched.append(resolution.dodge_target_id)
+        await self.store.add_journal_events(events)
+        if chat_id is not None:
+            for tg_id in touched:
+                await self.store.touch_participant(tg_id, chat_id, season_id, now)
+
+    # ------------------------------------------------------------------
+    # Случайные команды: глобальный «рандом» и «в чат N»
+    # ------------------------------------------------------------------
+
+    async def throw_random(self, caster_tg_id: int, *, now: float | None = None,
+                           relation: str | None = None, chat_id: int | None = None,
+                           chat_participant_ids: Sequence[int] | None = None,
+                           command_key: str | None = None, language: str = 'ru'
+                           ) -> CommandReport:
+        """Глобальный «рандом»: случайная размороженная цель, мимо кулдауна,
+        без Энергии (§13 п.25). Списывает 1 снежок."""
+        moment = self.now() if now is None else float(now)
+        season_id = await self._ensure_season(moment)
+        repeated = await self._begin_command(command_key, moment,
+                                             caster_tg_id=caster_tg_id)
+        if repeated is not None:
+            return repeated
+        try:
+            report = await self._random_with_retries(
+                caster_tg_id, moment, season_id=season_id, relation=relation,
+                chat_id=chat_id, chat_participant_ids=chat_participant_ids,
+                language=language)
+        except BaseException:
+            if command_key:
+                await self.store.release_command(command_key)
+            raise
+        if command_key:
+            await self.store.complete_command(command_key, report.to_dict())
+        return report
+
+    async def _random_with_retries(self, caster_tg_id: int, now: float, *,
+                                   season_id: int, relation: str | None,
+                                   chat_id: int | None,
+                                   chat_participant_ids: Sequence[int] | None,
+                                   language: str) -> CommandReport:
+        for attempt in range(MAX_CAS_ATTEMPTS):
+            rng = self._rng_factory()
+            async with self._lock_for(caster_tg_id, season_id):
+                caster, caster_revision = await self._load_profile(
+                    caster_tg_id, season_id, now, language=language)
+                core.ensure_can_throw(caster, now)
+                core.check_stock(caster, 1, now, self.config)
+
+                states = await self.store.list_season_profiles_with_revision(season_id)
+                by_id = {profile.tg_id: (profile, revision)
+                         for profile, revision in states}
+                by_id[caster_tg_id] = (caster, caster_revision)
+                candidates = [profile for profile, _ in by_id.values()]
+                chosen = core.select_random_target(caster, candidates, now, rng,
+                                                   relation=relation)
+                if chosen is None:
+                    raise NoTargetsAvailable('нет подходящих целей')
+                target, target_revision = by_id[chosen.tg_id]
+                if target.tg_id != caster_tg_id:
+                    core.warm_profile(target, now, self.config)
+                participant_revisions: dict[int, int] = {}
+                participants = await self._load_participants(
+                    chat_participant_ids, season_id, now, caster, target,
+                    revisions=participant_revisions)
+
+                snapshots = {p.tg_id: p.copy() for p in participants}
+                snapshots[caster.tg_id] = caster.copy()
+                snapshots[target.tg_id] = target.copy()
+
+                resolution = core.run_single(
+                    caster, target, now, rng, config=self.config,
+                    chat_participants=participants,
+                    register_cooldown=False, grant_energy=False)
+                outcomes = _single_outcomes(resolution)
+                core.spend_stock(caster, 1, now, self.config)
+
+                written: list[tuple[Profile, int | None, int]] = []
+                if await self._write_checked(caster, caster_revision, now, written,
+                                             snapshots[caster.tg_id]) is None:
+                    await self._sleep_retry(attempt)
+                    continue
+                if await self._write_checked(target, target_revision, now, written,
+                                             snapshots[target.tg_id]) is None:
+                    await self._compensate(written)
+                    await self._sleep_retry(attempt)
+                    continue
+                if resolution.dodge_target_id is not None:
+                    victim = next((p for p in participants
+                                   if p.tg_id == resolution.dodge_target_id), None)
+                    if victim is None or await self._write_checked(
+                            victim, participant_revisions.get(victim.tg_id), now,
+                            written, snapshots[victim.tg_id]) is None:
+                        await self._compensate(written)
+                        await self._sleep_retry(attempt)
+                        continue
+
+            report = self._build_report(kind='single', resolution=resolution,
+                                        outcomes=outcomes, caster=caster,
+                                        target=target, count=1)
+            await self._bookkeeping_safe(
+                self._after_throw(caster, target, resolution, outcomes, report,
+                                  now, season_id=season_id, chat_id=chat_id,
+                                  kind='single', salvo_size=1))
+            return report
+        raise RaceExhausted('random_race')
+
+    async def throw_mass_chat(self, caster_tg_id: int, count: int, *, chat_id: int,
+                              participant_ids: Sequence[int],
+                              now: float | None = None, relation: str | None = None,
+                              command_key: str | None = None, language: str = 'ru'
+                              ) -> CommandReport:
+        """Массовый бросок «/снежок в чат N» (§8, §13 п.17).
+
+        Инициатор в выборку не входит; цели в кулдауне у бросающего заменяются
+        другими подходящими; замороженные допускаются (без Энергии). Требуется
+        боезапас на всё запрошенное N (иначе отмена целиком), а списывается по
+        решению владельца 2026-12-15 только за реальные цели (если подходящих
+        меньше N). Энергия не выдаётся, кулдаун не регистрируется.
+        """
+        moment = self.now() if now is None else float(now)
+        season_id = await self._ensure_season(moment)
+        if count < 1 or count > self.config.chat_max:
+            raise InvalidCommand('bad_mass_count',
+                                 f'целей должно быть 1..{int(self.config.chat_max)}')
+        repeated = await self._begin_command(command_key, moment,
+                                             caster_tg_id=caster_tg_id)
+        if repeated is not None:
+            return repeated
+        try:
+            report = await self._mass_with_retries(
+                caster_tg_id, count, moment, season_id=season_id, chat_id=chat_id,
+                participant_ids=participant_ids, relation=relation,
+                language=language)
+        except BaseException:
+            if command_key:
+                await self.store.release_command(command_key)
+            raise
+        if command_key:
+            await self.store.complete_command(command_key, report.to_dict())
+        return report
+
+    async def _mass_with_retries(self, caster_tg_id: int, count: int, now: float, *,
+                                 season_id: int, chat_id: int,
+                                 participant_ids: Sequence[int],
+                                 relation: str | None, language: str) -> CommandReport:
+        for attempt in range(MAX_CAS_ATTEMPTS):
+            rng = self._rng_factory()
+            async with self._lock_for(caster_tg_id, season_id):
+                caster, caster_revision = await self._load_profile(
+                    caster_tg_id, season_id, now, language=language)
+                core.ensure_can_throw(caster, now)
+                core.check_stock(caster, count, now, self.config)
+
+                states = await self.store.get_profiles_with_revision(participant_ids,
+                                                                       season_id)
+                revisions = {profile.tg_id: revision for profile, revision in states}
+                pool = []
+                participants: list[Profile] = []
+                for profile, _ in states:
+                    core.warm_profile(profile, now, self.config)
+                    participants.append(profile)
+                    pool.append(profile)
+                if not any(profile.tg_id == caster_tg_id for profile in participants):
+                    participants.append(caster)
+                targets = core.select_mass_chat_targets(
+                    caster, pool, count, now, rng, self.config, relation=relation)
+                if not targets:
+                    raise NoTargetsAvailable('в беседе нет подходящих целей')
+
+                snapshots = {p.tg_id: p.copy() for p in pool}
+                snapshots[caster.tg_id] = caster.copy()
+
+                resolutions: list[tuple[Profile, core.ThrowResolution]] = []
+                for target in targets:
+                    resolution = core.run_single(
+                        caster, target, now, rng, config=self.config,
+                        chat_participants=participants,
+                        register_cooldown=False, grant_energy=False)
+                    resolutions.append((target, resolution))
+                spent = len(resolutions)
+                core.check_stock(caster, spent, now, self.config)
+                core.spend_stock(caster, spent, now, self.config)
+
+                written: list[tuple[Profile, int | None, int]] = []
+                if await self._write_checked(caster, caster_revision, now, written,
+                                             snapshots[caster.tg_id]) is None:
+                    await self._sleep_retry(attempt)
+                    continue
+                conflict = False
+                for target, _ in resolutions:
+                    if await self._write_checked(
+                            target, revisions[target.tg_id], now, written,
+                            snapshots[target.tg_id]) is None:
+                        conflict = True
+                        break
+                if conflict:
+                    await self._compensate(written)
+                    await self._sleep_retry(attempt)
+                    continue
+
+            events: list[dict[str, Any]] = []
+            per_target: list[dict[str, Any]] = []
+            touched = {caster.tg_id}
+            for target, resolution in resolutions:
+                outcomes = _single_outcomes(resolution)
+                per_target.append({
+                    'target_tg_id': int(target.tg_id),
+                    'outcome': resolution.outcome.value,
+                    'dodge_target_tg_id': resolution.dodge_target_id,
+                    'counter_outcome': (resolution.counter_outcome.value
+                                        if resolution.counter_outcome else None),
+                    'effect_id': (resolution.target.effect_id
+                                  if resolution.target else None),
+                })
+                events.append(self._event_for(
+                    season_id=season_id, chat_id=chat_id, caster_tg_id=caster.tg_id,
+                    target_tg_id=target.tg_id, kind='mass_chat', salvo_size=1,
+                    outcomes=outcomes,
+                    effect=(resolution.target.effect_id if resolution.target else None),
+                    energy_granted=0, energy_reason=None, now=now))
+                touched.add(target.tg_id)
+                if resolution.dodge_target_id is not None:
+                    sub = resolution.dodge_target
+                    sub_outcome = sub.outcome.value if sub else Outcome.MISS.value
+                    events.append(self._event_for(
+                        season_id=season_id, chat_id=chat_id,
+                        caster_tg_id=caster.tg_id,
+                        target_tg_id=resolution.dodge_target_id, kind='mass_chat',
+                        salvo_size=1, outcomes=[sub_outcome],
+                        effect=(sub.effect_id if sub else None),
+                        energy_granted=0, energy_reason=None, now=now))
+                    touched.add(resolution.dodge_target_id)
+            await self._bookkeeping_safe(self._write_mass_bookkeeping(
+                events, touched, chat_id=chat_id, season_id=season_id, now=now))
+
+            total_caster_xp = sum(resolution.xp.caster
+                                  for _, resolution in resolutions)
+            return CommandReport(
+                kind='mass_chat',
+                outcome=(resolutions[0][1].outcome.value if resolutions
+                         else Outcome.MISS.value),
+                outcomes=[item['outcome'] for item in per_target],
+                salvo_size=len(resolutions), target_tg_id=None,
+                energy_granted=0, xp_caster=total_caster_xp, xp_target=0,
+                stock_left=int(caster.stock), per_target=per_target)
+        raise RaceExhausted('mass_chat_race')
+
+    # ------------------------------------------------------------------
+    # Сезонная смена (§3): очистка прошлых сезонов
+    # ------------------------------------------------------------------
+
+    async def purge_old_seasons(self, *, now: float | None = None) -> dict[str, int]:
+        """Удалить состояние сезонов старше текущего (архива нет, §3)."""
+        moment = self.now() if now is None else float(now)
+        season_id = core.season_id_for(moment)
+        if season_id is None:
+            # В межсезонье текущий сезон — ближайший будущий: чистим всё старше.
+            dt = datetime.fromtimestamp(moment, tz=timezone.utc)
+            season_id = dt.year if dt.month >= 5 else dt.year - 1
+        return await self.store.purge_seasons_before(season_id)

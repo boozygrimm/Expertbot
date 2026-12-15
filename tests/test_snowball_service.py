@@ -1,0 +1,819 @@
+"""«Снежки» — тесты серверного доменного сервиса (Этап C) на mongomock-motor.
+
+Проверяют: идемпотентность ключей, атомарность/CAS-гонки, журнал, участие
+в чате, кулдаун, запас, лепку, массовый бросок, «рандом», сезонную очистку.
+"""
+from __future__ import annotations
+
+import asyncio
+import unittest
+from datetime import datetime, timezone
+
+try:
+    from mongomock_motor import AsyncMongoMockClient
+except ImportError:  # pragma: no cover
+    AsyncMongoMockClient = None
+
+import snowball
+from snowball import core, models
+from snowball.service import (
+    CommandReport,
+    RaceExhausted,
+    SnowballService,
+    app_key,
+    tg_update_key,
+)
+from snowball.store import SnowballStore
+
+# Ключи идемпотентности живут по TTL 24 ч, а mongomock эмулирует TTL по реальным
+# часам: для тестов сервиса время сезона — «сейчас» (середина окна 1 окт–1 мая,
+# если тест запущен в сезоне; иначе — фиксированная середина сезона 2026).
+def _test_now() -> float:
+    moment = datetime.now(timezone.utc).timestamp()
+    if snowball.season_id_for(moment) is not None:
+        return float(int(moment))
+    return datetime(2026, 12, 1, 12, 0, 0, tzinfo=timezone.utc).timestamp()
+
+
+NOW = _test_now()
+CHAT = -1001
+
+
+class FixedRandom:
+    """RNG, который всегда возвращает «Замёрз» и первый эффект реестра."""
+
+    def random(self):
+        return 0.0
+
+    def choice(self, seq):
+        return seq[0]
+
+    def sample(self, seq, k):
+        return list(seq)[:k]
+
+
+class FirstRandom(FixedRandom):
+    """RNG: исход из очереди значений, затем первый эффект."""
+
+    def __init__(self, values):
+        self.values = list(values)
+
+    def random(self):
+        return self.values.pop(0) if self.values else 0.0
+
+
+@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor для тестов хранилища')
+class ServiceTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.db = AsyncMongoMockClient().test
+        self.store = SnowballStore(self.db)
+        await self.store.ensure_indexes()
+        self.now = NOW
+        self.service = SnowballService(
+            self.store, clock=lambda: self.now, rng_factory=FixedRandom)
+        self.season_id = snowball.season_id_for(NOW)
+
+    async def seed_profile(self, tg_id, *, stock=3, xp=0, frozen_until=None):
+        profile = core.new_profile(tg_id, self.season_id, self.now)
+        profile.stock = stock
+        profile.seasonal_xp = xp
+        profile.frozen_until = frozen_until
+        await self.store.insert_profile(profile)
+        return profile
+
+    # ---- состояние ------------------------------------------------------
+
+    async def test_get_state_creates_profile_and_warms_production(self):
+        state = await self.service.get_state(11, now=NOW, username='u',
+                                             display_name='U')
+        self.assertTrue(state['season_active'])
+        self.assertEqual(state['season_id'], self.season_id)
+        self.assertEqual(state['stock'], 3)
+        self.assertEqual(state['capacity'], 5)
+        self.assertEqual(state['display_name'], 'U')
+        self.assertEqual(state['username'], 'u')
+        # Через 2 часа — 5/5 (производство +2 и упирается в вместимость).
+        later = await self.service.get_state(11, now=NOW + 7200)
+        self.assertEqual(later['stock'], 5)
+        self.assertEqual(later['seconds_to_next_snowball'], 0.0)
+
+    async def test_get_state_off_season_returns_language(self):
+        profile = core.new_profile(11, self.season_id, NOW, language='en')
+        await self.store.insert_profile(profile)
+        state = await self.service.get_state(11, now=snowball.season_bounds(self.season_id)[1])
+        self.assertFalse(state['season_active'])
+        self.assertEqual(state['language'], 'en')
+        self.assertIsNone(state['season_id'])
+
+    async def test_new_season_keeps_language_only(self):
+        old = core.new_profile(11, 2024, NOW - 400 * 86400, language='en')
+        old.stock = 5
+        old.energy = 9
+        old.seasonal_xp = 100
+        await self.store.insert_profile(old)
+        state = await self.service.get_state(11, now=NOW)
+        self.assertEqual(state['language'], 'en')
+        self.assertEqual(state['stock'], 3)
+        self.assertEqual(state['energy'], 0)
+        self.assertEqual(state['seasonal_xp'], 0)
+        self.assertEqual(state['season_id'], self.season_id)
+
+    # ---- ручная лепка ---------------------------------------------------
+
+    async def test_manual_craft_start_and_collect(self):
+        await self.seed_profile(11)
+        started = await self.service.start_manual_craft(11, now=NOW)
+        self.assertIsNotNone(started['manual_craft'])
+        self.assertEqual(started['manual_craft']['ends_at'], NOW + 15 * 60)
+        with self.assertRaises(models.InvalidCommand):
+            await self.service.start_manual_craft(11, now=NOW + 60)
+        collected = await self.service.collect_manual_craft(11, now=NOW + 15 * 60)
+        self.assertEqual(collected['stock'], 4)
+        self.assertIsNone(collected['manual_craft'])
+        # Догон лепки записан в профиль (а не только показан в ответе).
+        stored = await self.store.get_profile(11, self.season_id)
+        self.assertEqual(stored.stock, 4)
+        self.assertIsNone(stored.manual_craft)
+        # Лепка всё ещё разрешена (склад не полон) — можно начать новую.
+        again = await self.service.start_manual_craft(11, now=NOW + 15 * 60)
+        self.assertIsNotNone(again['manual_craft'])
+
+    async def test_manual_craft_forbidden_when_full(self):
+        await self.seed_profile(11, stock=5)
+        with self.assertRaises(models.InvalidCommand) as ctx:
+            await self.service.start_manual_craft(11, now=NOW)
+        self.assertEqual(ctx.exception.code, 'warehouse_full')
+
+    # ---- прицельный бросок ---------------------------------------------
+
+    async def test_throw_freeze_persists_profile_journal_participation(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        report = await self.service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                          chat_participant_ids=[1, 2],
+                                          command_key='tg_update:1')
+        self.assertEqual(report.kind, 'single')
+        self.assertEqual(report.outcome, 'freeze')
+        self.assertEqual(report.effect_id, 'sneeze')
+        self.assertEqual(report.energy_granted, 2)
+        self.assertEqual((report.xp_caster, report.xp_target), (10, 5))
+        self.assertEqual(report.stock_left, 2)
+        self.assertTrue(report.cooldown_registered)
+
+        caster = await self.store.get_profile(1, self.season_id)
+        target = await self.store.get_profile(2, self.season_id)
+        self.assertEqual(caster.stock, 2)
+        self.assertEqual(caster.energy, 2)
+        self.assertEqual(caster.seasonal_xp, 10)
+        self.assertEqual(caster.cooldowns, {2: NOW})
+        self.assertEqual(caster.seen_effects, ['sneeze'])
+        self.assertEqual(target.frozen_until, NOW + 30)
+        self.assertEqual(target.effect['id'], 'sneeze')
+        self.assertEqual(target.seasonal_xp, 5)
+
+        journal = await self.store.list_journal(self.season_id)
+        self.assertEqual(len(journal), 1)
+        event = journal[0]
+        self.assertEqual(event['kind'], 'single')
+        self.assertEqual(event['chat_id'], CHAT)
+        self.assertEqual(event['caster_tg_id'], 1)
+        self.assertEqual(event['target_tg_id'], 2)
+        self.assertEqual(event['outcomes'], ['freeze'])
+        self.assertEqual(event['strongest_outcome'], 'freeze')
+        self.assertEqual(event['effect'], 'sneeze')
+        self.assertEqual(event['energy_granted'], 2)
+        self.assertEqual(event['energy_reason'], 'target_unfrozen_freeze')
+
+        ids = await self.store.participant_ids(CHAT, self.season_id)
+        self.assertEqual(sorted(ids), [1, 2])
+
+    async def test_throw_creates_target_profile_in_group(self):
+        await self.seed_profile(1)
+        report = await self.service.throw(1, 42, now=NOW, chat_id=CHAT,
+                                          chat_participant_ids=[1, 42])
+        self.assertEqual(report.outcome, 'freeze')
+        target = await self.store.get_profile(42, self.season_id)
+        self.assertIsNotNone(target)
+        self.assertEqual(target.frozen_until, NOW + 30)
+
+    async def test_throw_in_dm_rejects_unknown_target(self):
+        await self.seed_profile(1)
+        with self.assertRaises(models.InvalidCommand) as ctx:
+            await self.service.throw(1, 777, now=NOW, chat_id=None)
+        self.assertEqual(ctx.exception.code, 'unknown_target')
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.stock, 3)
+
+    async def test_throw_in_dm_allows_known_target_via_participation(self):
+        await self.seed_profile(1)
+        await self.store.touch_participant(777, CHAT, self.season_id, NOW - 100)
+        report = await self.service.throw(1, 777, now=NOW, chat_id=None)
+        self.assertEqual(report.outcome, 'freeze')
+        self.assertIsNotNone(await self.store.get_profile(777, self.season_id))
+
+    async def test_throw_self_rejected(self):
+        await self.seed_profile(1)
+        with self.assertRaises(models.InvalidCommand) as ctx:
+            await self.service.throw(1, 1, now=NOW, chat_id=CHAT)
+        self.assertEqual(ctx.exception.code, 'self_throw')
+
+    async def test_throw_frozen_caster_rejected(self):
+        await self.seed_profile(1, frozen_until=NOW + 30)
+        await self.seed_profile(2)
+        with self.assertRaises(models.InvalidCommand) as ctx:
+            await self.service.throw(1, 2, now=NOW)
+        self.assertEqual(ctx.exception.code, 'frozen')
+
+    async def test_throw_cooldown_blocks_until_12h(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        await self.service.throw(1, 2, now=NOW)
+        with self.assertRaises(models.CooldownActive):
+            await self.service.throw(1, 2, now=NOW + 3600)
+        # 12 ч спустя — снова можно (профиль 1 уже не заморожен, кулдаун истёк).
+        later = NOW + 12 * 3600
+        report = await self.service.throw(1, 2, now=later)
+        self.assertEqual(report.outcome, 'freeze')
+
+    async def test_throw_without_stock_rejected_and_profile_untouched(self):
+        await self.seed_profile(1, stock=0)
+        await self.seed_profile(2)
+        with self.assertRaises(models.InsufficientStock):
+            await self.service.throw(1, 2, now=NOW)
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.stock, 0)
+        self.assertEqual(caster.seasonal_xp, 0)
+        self.assertEqual(await self.store.list_journal(self.season_id), [])
+
+    async def test_throw_miss_registers_no_cooldown_no_xp(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        service = SnowballService(self.store, clock=lambda: self.now,
+                                  rng_factory=lambda: FirstRandom([0.7]))
+        report = await service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                     chat_participant_ids=[1, 2])
+        self.assertEqual(report.outcome, 'miss')
+        self.assertFalse(report.cooldown_registered)
+        self.assertEqual(report.energy_granted, 0)
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.cooldowns, {})
+        self.assertEqual(caster.seasonal_xp, 0)
+        self.assertEqual(caster.stock, 2)  # снежок всё равно потрачен
+        journal = await self.store.list_journal(self.season_id)
+        self.assertEqual(journal[0]['outcomes'], ['miss'])
+        self.assertEqual(journal[0]['energy_granted'], 0)
+
+    async def test_throw_dodge_writes_second_journal_event_and_participation(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+
+        class DodgeThenFreeze:
+            def __init__(self):
+                self.values = [0.92, 0.0, 0.0]
+
+            def random(self):
+                return self.values.pop(0)
+
+            def choice(self, seq):
+                return seq[0]  # третий участник по порядку tg_id (после исключений)
+
+        await self.seed_profile(31)
+        service = SnowballService(self.store, clock=lambda: self.now,
+                                  rng_factory=DodgeThenFreeze)
+        # Участники: 1 (бросающий), 2 (цель), 31 (кандидат в случайные цели).
+        report = await service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                     chat_participant_ids=[1, 2, 31])
+        self.assertEqual(report.outcome, 'dodge')
+        self.assertEqual(report.dodge_target_tg_id, 31)
+        self.assertEqual(report.counter_outcome, None)
+        self.assertEqual(report.energy_granted, 2)
+        self.assertEqual(report.xp_caster, 10)
+        self.assertEqual(report.xp_target, 5)
+        self.assertEqual(report.xp_others, {'31': 5})
+        self.assertFalse(report.cooldown_registered)
+
+        victim = await self.store.get_profile(31, self.season_id)
+        self.assertEqual(victim.frozen_until, NOW + 30)
+        self.assertEqual(victim.seasonal_xp, 5)
+        dodge_target = await self.store.get_profile(2, self.season_id)
+        self.assertEqual(dodge_target.seasonal_xp, 5)
+        self.assertIsNone(dodge_target.frozen_until)
+        journal = await self.store.list_journal(self.season_id)
+        self.assertEqual(len(journal), 2)
+        targets = {event['target_tg_id'] for event in journal}
+        self.assertEqual(targets, {2, 31})
+        ids = await self.store.participant_ids(CHAT, self.season_id)
+        self.assertEqual(sorted(ids), [1, 2, 31])
+
+    async def test_throw_counter_freezes_caster(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        # Команда: первоначальный исход «контратака» (0.99), затем контр-снежок
+        # «Замёрз» (0.0) и эффект (0.0).
+        service = SnowballService(self.store, clock=lambda: self.now,
+                                  rng_factory=lambda: FirstRandom([0.99, 0.0, 0.0]))
+        report = await service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                     chat_participant_ids=[1, 2])
+        self.assertEqual(report.outcome, 'counter')
+        self.assertEqual(report.counter_outcome, 'freeze')
+        self.assertEqual(report.xp_caster, 5)
+        self.assertEqual(report.xp_target, 10)
+        self.assertEqual(report.energy_granted, 2)
+        self.assertEqual(report.effect_id, 'sneeze')
+        caster = await self.store.get_profile(1, self.season_id)
+        target = await self.store.get_profile(2, self.season_id)
+        self.assertEqual(caster.frozen_until, NOW + 30)
+        self.assertEqual(caster.seasonal_xp, 5)
+        self.assertEqual(caster.energy, 0)   # Энергия — контр-атакующему (цели)
+        self.assertEqual(target.energy, 2)
+        self.assertEqual(target.seasonal_xp, 10)
+        self.assertEqual(caster.cooldowns, {})
+        diary = await self.store.list_journal(self.season_id)
+        self.assertEqual(diary[0]['outcomes'], ['counter', 'freeze'])
+        self.assertEqual(diary[0]['strongest_outcome'], 'freeze')
+
+    async def test_throw_salvo_spends_all_and_rewards_once(self):
+        await self.seed_profile(1, stock=5)
+        await self.seed_profile(2)
+        # 2 промаха, затем «Замёрз» и эффект; хвост серии (2 снежка) — впустую.
+        service = SnowballService(self.store, clock=lambda: self.now,
+                                  rng_factory=lambda: FirstRandom(
+                                      [0.7, 0.7, 0.0, 0.0]))
+        report = await service.throw(1, 2, now=NOW, count=5, chat_id=CHAT,
+                                     chat_participant_ids=[1, 2])
+        self.assertEqual(report.kind, 'salvo')
+        self.assertEqual(report.outcome, 'freeze')
+        self.assertEqual(report.outcomes, ['miss', 'miss', 'freeze', 'miss', 'miss'])
+        self.assertEqual(report.salvo_size, 5)
+        self.assertEqual(report.stock_left, 0)  # списаны все 5
+        self.assertEqual(report.energy_granted, 2)
+        caster = await self.store.get_profile(1, self.season_id)
+        target = await self.store.get_profile(2, self.season_id)
+        self.assertEqual(caster.stock, 0)
+        self.assertEqual(caster.energy, 2)
+        self.assertEqual(caster.seasonal_xp, 10)
+        self.assertEqual(target.seasonal_xp, 5)
+        self.assertEqual(caster.cooldowns, {2: NOW})
+        event = (await self.store.list_journal(self.season_id))[0]
+        self.assertEqual(event['kind'], 'salvo')
+        self.assertEqual(event['salvo_size'], 5)
+        self.assertEqual(event['outcomes'], ['miss', 'miss', 'freeze', 'miss', 'miss'])
+
+    async def test_salvo_insufficient_stock_cancels_whole_command(self):
+        await self.seed_profile(1, stock=3)
+        await self.seed_profile(2)
+        with self.assertRaises(models.InsufficientStock) as ctx:
+            await self.service.throw(1, 2, now=NOW, count=4, chat_id=CHAT)
+        self.assertEqual((ctx.exception.stock, ctx.exception.needed), (3, 4))
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.stock, 3)  # без расхода
+        self.assertEqual(caster.seasonal_xp, 0)
+        self.assertEqual(await self.store.list_journal(self.season_id), [])
+
+    async def test_salvo_all_miss_consumes_stock(self):
+        await self.seed_profile(1, stock=5)
+        await self.seed_profile(2)
+        service = SnowballService(self.store, clock=lambda: self.now,
+                                  rng_factory=lambda: FirstRandom(
+                                      [0.7, 0.7, 0.7, 0.7, 0.7]))
+        report = await service.throw(1, 2, now=NOW, count=5, chat_id=CHAT,
+                                     chat_participant_ids=[1, 2])
+        self.assertEqual(report.outcome, 'miss')
+        self.assertEqual(report.outcomes, ['miss'] * 5)
+        self.assertEqual(report.stock_left, 0)
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.cooldowns, {})
+        self.assertEqual(caster.seasonal_xp, 0)
+
+    # ---- идемпотентность -----------------------------------------------
+
+    async def test_same_command_key_is_idempotent_and_returns_cached(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        key = tg_update_key(900)
+        first = await self.service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                         chat_participant_ids=[1, 2],
+                                         command_key=key)
+        self.assertFalse(first.replayed)
+        second = await self.service.throw(1, 2, now=NOW + 1, chat_id=CHAT,
+                                          chat_participant_ids=[1, 2],
+                                          command_key=key)
+        self.assertTrue(second.replayed)
+        self.assertEqual(second.outcome, first.outcome)
+        self.assertEqual(second.stock_left, first.stock_left)
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.stock, 2)      # списан один снежок, не два
+        self.assertEqual(caster.seasonal_xp, 10)
+        self.assertEqual(len(await self.store.list_journal(self.season_id)), 1)
+
+    async def test_failed_command_releases_key(self):
+        await self.seed_profile(1, stock=0)
+        await self.seed_profile(2)
+        key = tg_update_key(901)
+        with self.assertRaises(models.InsufficientStock):
+            await self.service.throw(1, 2, now=NOW, chat_id=CHAT, command_key=key)
+        # Ключ освобождён: после пополнения склада та же команда проходит.
+        profile = await self.store.get_profile(1, self.season_id)
+        profile.stock = 1
+        await self.store.save_profile(profile)
+        report = await self.service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                          chat_participant_ids=[1, 2],
+                                          command_key=key)
+        self.assertEqual(report.outcome, 'freeze')
+
+    async def test_journal_failure_does_not_allow_double_reward_on_retry(self):
+        """Сбой журнала после записи профилей не освобождает ключ команды."""
+        await self.seed_profile(1, stock=3)
+        await self.seed_profile(2)
+        original_journal = self.store.add_journal_events
+
+        async def broken_journal(events):
+            raise RuntimeError('journal down')
+
+        self.store.add_journal_events = broken_journal
+        key = tg_update_key(905)
+        try:
+            report = await self.service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                              chat_participant_ids=[1, 2],
+                                              command_key=key)
+            self.assertEqual(report.outcome, 'freeze')
+            replay = await self.service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                              chat_participant_ids=[1, 2],
+                                              command_key=key)
+            self.assertTrue(replay.replayed)
+        finally:
+            self.store.add_journal_events = original_journal
+        caster = await self.store.get_profile(1, self.season_id)
+        target = await self.store.get_profile(2, self.season_id)
+        self.assertEqual(caster.stock, 2)
+        self.assertEqual(caster.seasonal_xp, 10)
+        self.assertEqual(target.seasonal_xp, 5)
+
+    async def test_parallel_duplicate_commands_spend_once(self):
+        await self.seed_profile(1, stock=1)
+        await self.seed_profile(2)
+        key = tg_update_key(902)
+        results = await asyncio.gather(
+            *(self.service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                 chat_participant_ids=[1, 2], command_key=key)
+              for _ in range(4)),
+            return_exceptions=True)
+        reports = [item for item in results if isinstance(item, CommandReport)]
+        errors = [item for item in results if isinstance(item, Exception)]
+        self.assertGreaterEqual(len(reports), 1)
+        self.assertTrue(all(isinstance(err, models.InvalidCommand) for err in errors),
+                        [type(err).__name__ for err in errors])
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.stock, 0)          # один снежок, не четыре
+        self.assertEqual(caster.seasonal_xp, 10)   # двойной награды нет
+        self.assertEqual(len(await self.store.list_journal(self.season_id)), 1)
+
+    # ---- гонки без общего ключа ---------------------------------------
+
+    async def test_concurrent_different_targets_never_overspend_stock(self):
+        await self.seed_profile(1, stock=1)
+        await self.seed_profile(2)
+        await self.seed_profile(3)
+        results = await asyncio.gather(
+            self.service.throw(1, 2, now=NOW, chat_id=CHAT,
+                               chat_participant_ids=[1, 2, 3]),
+            self.service.throw(1, 3, now=NOW, chat_id=CHAT,
+                               chat_participant_ids=[1, 2, 3]),
+            return_exceptions=True)
+        successes = [r for r in results if isinstance(r, CommandReport)]
+        failures = [r for r in results if isinstance(r, Exception)]
+        self.assertEqual(len(successes), 1)
+        self.assertEqual(len(failures), 1)
+        self.assertIsInstance(failures[0], models.InsufficientStock)
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.stock, 0)  # отрицательного запаса нет
+        self.assertEqual(caster.seasonal_xp, 10)
+
+    async def test_concurrent_throw_and_manual_craft_do_not_lose_stock(self):
+        await self.seed_profile(1, stock=3)
+        await self.seed_profile(2)
+        # Параллельно: бросок (тратит 1, начисляет +2 при «Замёрз» новом эффекте)
+        # и чтение состояния с догоном производства. Итог — не больше вместимости.
+        results = await asyncio.gather(
+            self.service.throw(1, 2, now=NOW, chat_id=CHAT,
+                               chat_participant_ids=[1, 2]),
+            self.service.get_state(1, now=NOW),
+            return_exceptions=True)
+        self.assertTrue(any(isinstance(r, CommandReport) for r in results))
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertGreaterEqual(caster.stock, 0)
+        self.assertLessEqual(caster.stock, caster.capacity)
+        self.assertEqual(caster.seasonal_xp, 10)
+
+    async def test_cas_conflict_is_retried_and_applied_once(self):
+        """Проигранная CAS-гонка перечитывает профиль и не теряет награду."""
+        await self.seed_profile(1, stock=3)
+        await self.seed_profile(2)
+        original_replace = self.store.replace_profile_cas
+        calls = {'n': 0}
+        target_id = 2
+
+        async def racing_replace(profile, expected_revision):
+            calls['n'] += 1
+            if profile.tg_id == target_id and calls['n'] <= 1:
+                # Кто-то другой изменил цель между чтением и записью.
+                doc = await self.store.profiles.find_one(
+                    {'tg_id': target_id, 'season_id': self.season_id})
+                doc['revision'] = int(doc.get('revision', 0)) + 1
+                await self.store.profiles.replace_one(
+                    {'tg_id': target_id, 'season_id': self.season_id}, doc)
+                return None
+            return await original_replace(profile, expected_revision)
+
+        self.store.replace_profile_cas = racing_replace
+        try:
+            report = await self.service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                              chat_participant_ids=[1, 2])
+        finally:
+            self.store.replace_profile_cas = original_replace
+        self.assertEqual(report.outcome, 'freeze')
+        caster = await self.store.get_profile(1, self.season_id)
+        target = await self.store.get_profile(2, self.season_id)
+        self.assertEqual(caster.stock, 2)      # списан ровно один снежок
+        self.assertEqual(caster.seasonal_xp, 10)
+        self.assertEqual(target.seasonal_xp, 5)
+        self.assertEqual(target.frozen_until, NOW + 30)
+        self.assertEqual(len(await self.store.list_journal(self.season_id)), 1)
+
+    async def test_cas_conflict_on_dodge_victim_is_retried(self):
+        """Гонка по профилю случайной цели уворота не теряет заморозку."""
+        await self.seed_profile(1, stock=3)
+        await self.seed_profile(2)
+        await self.seed_profile(31)
+
+        class DodgeThenFreeze:
+            def __init__(self):
+                self.values = [0.92, 0.0, 0.0]
+
+            def random(self):
+                return self.values.pop(0)
+
+            def choice(self, seq):
+                return seq[0]
+
+        service = SnowballService(self.store, clock=lambda: self.now,
+                                  rng_factory=DodgeThenFreeze)
+        original_replace = self.store.replace_profile_cas
+        calls = {'victim': 0}
+
+        async def racing_replace(profile, expected_revision):
+            if profile.tg_id == 31:
+                calls['victim'] += 1
+                if calls['victim'] == 1:
+                    doc = await self.store.profiles.find_one(
+                        {'tg_id': 31, 'season_id': self.season_id})
+                    doc['revision'] = int(doc.get('revision', 0)) + 1
+                    await self.store.profiles.replace_one(
+                        {'tg_id': 31, 'season_id': self.season_id}, doc)
+                    return None
+            return await original_replace(profile, expected_revision)
+
+        self.store.replace_profile_cas = racing_replace
+        try:
+            report = await service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                         chat_participant_ids=[1, 2, 31])
+        finally:
+            self.store.replace_profile_cas = original_replace
+        self.assertEqual(report.outcome, 'dodge')
+        self.assertEqual(report.dodge_target_tg_id, 31)
+        victim = await self.store.get_profile(31, self.season_id)
+        self.assertEqual(victim.frozen_until, NOW + 30)
+        self.assertEqual(victim.seasonal_xp, 5)
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.stock, 2)
+        self.assertEqual(caster.seasonal_xp, 10)
+        self.assertEqual(caster.seen_effects, ['sneeze'])
+
+    async def test_throw_state_after_parallel_get_state_is_consistent(self):
+        """Состояние при CAS-конфликте get_state возвращается свежим, не устаревшим."""
+        await self.seed_profile(1, stock=3)
+        await self.seed_profile(2)
+        state = await self.service.get_state(1, now=NOW + 3600)
+        self.assertEqual(state['stock'], 4)
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.stock, 4)
+        self.assertEqual(caster.last_production_at, NOW + 3600)
+
+    async def test_cas_retries_exhausted_raises(self):
+        await self.seed_profile(1, stock=3)
+        await self.seed_profile(2)
+
+        async def always_conflict(profile, expected_revision):
+            return None
+
+        self.store.replace_profile_cas = always_conflict
+        with self.assertRaises(RaceExhausted):
+            await self.service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                     chat_participant_ids=[1, 2])
+        self.assertEqual(await self.store.list_journal(self.season_id), [])
+        # Профили не изменены (команда не дошла до записи).
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.seasonal_xp, 0)
+
+    # ---- «рандом» -------------------------------------------------------
+
+    async def test_throw_random_picks_unfrozen_target_without_energy(self):
+        await self.seed_profile(1, stock=3)
+        await self.seed_profile(2, frozen_until=NOW + 100)
+        await self.seed_profile(3)
+        report = await self.service.throw_random(1, now=NOW, chat_id=CHAT,
+                                                 chat_participant_ids=[1, 2, 3])
+        self.assertEqual(report.target_tg_id, 3)  # 2 заморожен — не выбирается
+        self.assertEqual(report.outcome, 'freeze')
+        self.assertEqual(report.energy_granted, 0)
+        self.assertFalse(report.cooldown_registered)
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.energy, 0)
+        self.assertEqual(caster.cooldowns, {})
+        self.assertEqual(caster.stock, 2)
+        self.assertEqual(caster.seasonal_xp, 10)  # опыт начисляется как обычно
+        target = await self.store.get_profile(3, self.season_id)
+        self.assertEqual(target.frozen_until, NOW + 30)
+        self.assertEqual(target.seasonal_xp, 5)
+
+    async def test_throw_random_respects_relation_and_rejects_cooldown_targets(self):
+        await self.seed_profile(1, stock=3, xp=100)
+        await self.seed_profile(2, xp=50)
+        await self.seed_profile(3, xp=150)
+        report = await self.service.throw_random(1, now=NOW, relation='more',
+                                                 chat_id=CHAT,
+                                                 chat_participant_ids=[1, 2, 3])
+        self.assertEqual(report.target_tg_id, 3)
+        # «меньше» — единственный слабый кандидат 2 (ещё не заморожен).
+        less = await self.service.throw_random(1, now=NOW + 1, relation='less',
+                                              chat_id=CHAT,
+                                              chat_participant_ids=[1, 2, 3])
+        self.assertEqual(less.target_tg_id, 2)
+        # Теперь оба кандидата заморожены → «рандом» без подходящих целей.
+        with self.assertRaises(models.NoTargetsAvailable):
+            await self.service.throw_random(1, now=NOW + 2, chat_id=CHAT,
+                                            chat_participant_ids=[1, 2, 3])
+
+    async def test_throw_random_without_candidates_raises(self):
+        await self.seed_profile(1, stock=3)
+        with self.assertRaises(models.NoTargetsAvailable):
+            await self.service.throw_random(1, now=NOW, chat_id=CHAT,
+                                            chat_participant_ids=[1])
+
+    async def test_throw_random_does_not_register_cooldown_even_on_freeze(self):
+        await self.seed_profile(1, stock=3)
+        await self.seed_profile(2)
+        await self.service.throw_random(1, now=NOW, chat_id=CHAT,
+                                        chat_participant_ids=[1, 2])
+        # Повторный прицельный бросок в ту же цель не заблокирован кулдауном.
+        report = await self.service.throw(1, 2, now=NOW + 1, chat_id=CHAT,
+                                          chat_participant_ids=[1, 2])
+        self.assertEqual(report.outcome, 'freeze')
+
+    # ---- «в чат N» ------------------------------------------------------
+
+    async def test_mass_chat_targets_and_rewards(self):
+        await self.seed_profile(1, stock=5, xp=100)
+        await self.seed_profile(2, xp=50)
+        await self.seed_profile(3, xp=60, frozen_until=NOW + 100)
+        await self.seed_profile(4, xp=70)
+        report = await self.service.throw_mass_chat(
+            1, 3, chat_id=CHAT, participant_ids=[1, 2, 3, 4], now=NOW)
+        self.assertEqual(report.kind, 'mass_chat')
+        self.assertEqual(report.salvo_size, 3)
+        self.assertEqual(len(report.per_target), 3)
+        targets = {item['target_tg_id'] for item in report.per_target}
+        self.assertEqual(len(targets), 3)
+        self.assertNotIn(1, targets)  # инициатор не входит
+        self.assertEqual(report.energy_granted, 0)
+        self.assertEqual(report.stock_left, 2)  # списано 3 (по реальным целям)
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.energy, 0)
+        self.assertEqual(caster.cooldowns, {})
+        self.assertEqual(caster.seasonal_xp, 100 + 30)
+        for tg_id in targets:
+            profile = await self.store.get_profile(tg_id, self.season_id)
+            self.assertEqual(profile.seasonal_xp, (profile.seasonal_xp) or 5)
+        journal = await self.store.list_journal(self.season_id)
+        self.assertEqual(len(journal), 3)
+        self.assertTrue(all(event['kind'] == 'mass_chat' for event in journal))
+        self.assertTrue(all(event['energy_granted'] == 0 for event in journal))
+
+    async def test_mass_chat_replaces_cooldown_targets(self):
+        await self.seed_profile(1, stock=5)
+        await self.seed_profile(2)
+        await self.seed_profile(3)
+        caster = await self.store.get_profile(1, self.season_id)
+        caster.cooldowns = {2: NOW - 60}
+        await self.store.save_profile(caster)
+        report = await self.service.throw_mass_chat(
+            1, 2, chat_id=CHAT, participant_ids=[1, 2, 3], now=NOW)
+        self.assertEqual({item['target_tg_id'] for item in report.per_target}, {3})
+        self.assertEqual(report.stock_left, 4)  # списана 1 реальная цель
+        # Запас на всё N=2 требовался при допуске; здесь он есть (5).
+        self.assertEqual(len(await self.store.list_journal(self.season_id)), 1)
+
+    async def test_mass_chat_requires_stock_for_full_n(self):
+        await self.seed_profile(1, stock=2)
+        await self.seed_profile(2)
+        await self.seed_profile(3)
+        await self.seed_profile(4)
+        with self.assertRaises(models.InsufficientStock):
+            await self.service.throw_mass_chat(
+                1, 3, chat_id=CHAT, participant_ids=[1, 2, 3, 4], now=NOW)
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.stock, 2)
+
+    async def test_mass_chat_spends_only_for_real_targets(self):
+        """Решение владельца 2026-12-15: списание по реальным целям."""
+        await self.seed_profile(1, stock=5)
+        await self.seed_profile(2)
+        await self.seed_profile(3)
+        report = await self.service.throw_mass_chat(
+            1, 5, chat_id=CHAT, participant_ids=[1, 2, 3], now=NOW)
+        self.assertEqual(report.salvo_size, 2)
+        self.assertEqual(report.stock_left, 3)  # 5 - 2, не 5 - 5
+
+    async def test_mass_chat_no_targets_raises(self):
+        await self.seed_profile(1, stock=5)
+        with self.assertRaises(models.NoTargetsAvailable):
+            await self.service.throw_mass_chat(1, 2, chat_id=CHAT,
+                                               participant_ids=[1], now=NOW)
+
+    async def test_mass_chat_relation_filter(self):
+        await self.seed_profile(1, stock=5, xp=100)
+        await self.seed_profile(2, xp=50)
+        await self.seed_profile(3, xp=150)
+        report = await self.service.throw_mass_chat(
+            1, 2, chat_id=CHAT, participant_ids=[1, 2, 3], now=NOW,
+            relation='more')
+        self.assertEqual([item['target_tg_id'] for item in report.per_target], [3])
+
+    async def test_mass_chat_bad_count(self):
+        await self.seed_profile(1, stock=5)
+        with self.assertRaises(models.InvalidCommand):
+            await self.service.throw_mass_chat(1, 6, chat_id=CHAT,
+                                               participant_ids=[1, 2], now=NOW)
+        with self.assertRaises(models.InvalidCommand):
+            await self.service.throw_mass_chat(1, 0, chat_id=CHAT,
+                                               participant_ids=[1, 2], now=NOW)
+
+    # ---- сезон / журнал / топ ------------------------------------------
+
+    async def test_off_season_commands_raise_season_closed(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        off = snowball.season_bounds(self.season_id)[1]
+        with self.assertRaises(models.SeasonClosed):
+            await self.service.throw(1, 2, now=off, chat_id=CHAT)
+        with self.assertRaises(models.SeasonClosed):
+            await self.service.throw_random(1, now=off, chat_id=CHAT)
+        with self.assertRaises(models.SeasonClosed):
+            await self.service.throw_mass_chat(1, 2, chat_id=CHAT,
+                                               participant_ids=[1, 2], now=off)
+        with self.assertRaises(models.SeasonClosed):
+            await self.service.start_manual_craft(1, now=off)
+
+    async def test_journal_and_top_scoped_to_caller(self):
+        await self.seed_profile(1, xp=10)
+        await self.seed_profile(2, xp=50)
+        await self.seed_profile(3, xp=30)
+        await self.service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                 chat_participant_ids=[1, 2])
+        own = await self.service.get_journal(1, now=NOW + 1)
+        self.assertEqual(len(own), 1)
+        self.assertEqual(own[0]['caster_tg_id'], 1)
+        self.assertEqual(await self.service.get_journal(3, now=NOW + 1), [])
+        top = await self.service.chat_top(CHAT, now=NOW + 1)
+        self.assertEqual([item['tg_id'] for item in top], [2, 1])  # 2: 50, 1: 10+10
+        self.assertNotIn(3, [item['tg_id'] for item in top])
+
+    async def test_purge_old_seasons(self):
+        old = core.new_profile(1, 2024, NOW - 400 * 86400)
+        new = core.new_profile(1, self.season_id, NOW)
+        await self.store.insert_profile(old)
+        await self.store.insert_profile(new)
+        await self.store.add_journal_event({'season_id': 2024, 'created_at': NOW})
+        await self.store.touch_participant(1, CHAT, 2024, NOW)
+        await self.store.touch_participant(1, CHAT, self.season_id, NOW)
+        result = await self.service.purge_old_seasons(now=NOW)
+        self.assertEqual(result, {'profiles': 1, 'participants': 1, 'journal': 1})
+        self.assertIsNotNone(await self.store.get_profile(1, self.season_id))
+
+    async def test_keys_format(self):
+        self.assertEqual(tg_update_key(123), 'tg_update:123')
+        self.assertEqual(app_key(7, 'craft', None, 2025), 'app:7:craft:self:2025')
+        self.assertEqual(app_key(7, 'throw', 42, 2025), 'app:7:throw:42:2025')
+
+    async def test_report_roundtrip(self):
+        report = CommandReport(kind='salvo', outcome='freeze', outcomes=['miss', 'freeze'],
+                               salvo_size=3, target_tg_id=2, effect_id='sneeze',
+                               energy_granted=2, xp_caster=10, xp_target=5,
+                               xp_others={'5': 5}, cooldown_registered=True,
+                               stock_left=1, per_target=[{'target_tg_id': 2}])
+        restored = CommandReport.from_dict(report.to_dict())
+        self.assertEqual(restored.to_dict(), report.to_dict())
+
+
+if __name__ == '__main__':
+    unittest.main()

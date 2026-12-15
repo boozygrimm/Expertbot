@@ -288,6 +288,7 @@ async def start_healthcheck_server(port: int) -> web.AppRunner:
     from database import db
     from handlers.feedback import _notify_owner_new_feedback
     from raid_api import register_raid_routes
+    from snowball_api import register_snowball_routes
 
     async def _resolve_bot_username() -> str | None:
         try:
@@ -307,6 +308,9 @@ async def start_healthcheck_server(port: int) -> web.AppRunner:
         bot_username_resolver=_resolve_bot_username,
         feedback_notifier=_notify_feedback,
     )
+    # «Снежки»: отдельные маршруты /api/snowball/*; при SNOWBALL_ENABLED=0
+    # сервис не создаётся (маршруты отвечают 503 и ничего не читают).
+    register_snowball_routes(app, db)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", port)

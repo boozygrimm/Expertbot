@@ -2975,12 +2975,13 @@ async def _read_json_body(
     return data, None
 
 
-def create_raid_cors_middleware(origins: set[str] | None = None):
+def create_raid_cors_middleware(origins: set[str] | None = None,
+                                *, prefix: str = '/api/raid/'):
     allowed = origins if origins is not None else allowed_cors_origins()
 
     @web.middleware
     async def raid_cors_middleware(request: web.Request, handler):
-        if not request.path.startswith('/api/raid/'):
+        if not request.path.startswith(prefix):
             return await handler(request)
 
         origin = (request.headers.get('Origin') or '').rstrip('/')
@@ -3001,7 +3002,7 @@ def create_raid_cors_middleware(origins: set[str] | None = None):
                 exc.headers[k] = v
             raise
         except Exception:
-            logger.exception('Unexpected error in RAID API %s', request.path)
+            logger.exception('Unexpected error in API %s %s', prefix, request.path)
             response = web.json_response({'ok': False, 'error': 'internal_error'}, status=500)
 
         for k, v in cors_headers.items():

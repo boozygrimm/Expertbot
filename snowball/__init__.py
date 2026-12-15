@@ -44,6 +44,13 @@ from .core import (
     start_manual_craft,
     warm_profile,
 )
+from .service import (
+    CommandReport,
+    RaceExhausted,
+    SnowballService,
+    app_key,
+    tg_update_key,
+)
 from .models import (
     BASE_OUTCOME_WEIGHTS,
     DEFAULT_CONFIG,
@@ -86,4 +93,5 @@ __all__ = [
     "filter_targets", "ranked_targets", "ordered_targets", "choose_random_target",
     "select_mass_chat_targets", "select_random_target", "relation_from_token",
     "relation_matches", "xp_matches_relation",
+    "SnowballService", "CommandReport", "RaceExhausted", "tg_update_key", "app_key",
 ]

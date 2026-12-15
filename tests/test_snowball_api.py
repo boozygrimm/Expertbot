@@ -1,0 +1,442 @@
+"""«Снежки» — тесты HTTP API крепости (Этап C, `snowball_api.py`).
+
+Проверяют: auth по Telegram initData, отсутствие чужого журнала/профиля,
+идемпотентность действий Mini App по `request_id`, rate limits, границы
+payload, маппинг ошибок и CORS. Игровая логика — в `test_snowball_service.py`.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import time
+import unittest
+from datetime import datetime, timezone
+from unittest.mock import patch
+from urllib.parse import urlencode
+
+os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
+os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN_SNOWBALL')
+
+from aiohttp import web
+from aiohttp.test_utils import AioHTTPTestCase
+
+try:
+    from mongomock_motor import AsyncMongoMockClient
+except ImportError:  # pragma: no cover
+    AsyncMongoMockClient = None
+
+import snowball
+from snowball import core
+from snowball.service import SnowballService
+from snowball.store import SnowballStore
+import snowball_api
+
+TEST_BOT_TOKEN = '123456:TESTTOKEN_SNOWBALL'
+CHAT = -1001
+
+
+def _test_now() -> float:
+    moment = datetime.now(timezone.utc).timestamp()
+    if snowball.season_id_for(moment) is not None:
+        return float(int(moment))
+    return datetime(2026, 12, 1, 12, 0, 0, tzinfo=timezone.utc).timestamp()
+
+
+NOW = _test_now()
+
+
+class FixedRandom:
+    def random(self):
+        return 0.0
+
+    def choice(self, seq):
+        return seq[0]
+
+    def sample(self, seq, k):
+        return list(seq)[:k]
+
+
+def build_init_data(
+    user_id: int,
+    *,
+    first_name: str = 'Тест',
+    last_name: str = 'Снеговик',
+    username: str = 'snow_user',
+    auth_date: int | None = None,
+    bot_token: str = TEST_BOT_TOKEN,
+    tamper_hash: bool = False,
+) -> str:
+    user_json = json.dumps(
+        {'id': user_id, 'first_name': first_name, 'last_name': last_name,
+         'username': username},
+        separators=(',', ':'), ensure_ascii=False)
+    fields = {
+        'auth_date': str(int(time.time()) if auth_date is None else auth_date),
+        'query_id': 'AAHdF6IQAAAAAN0XohDhrOrc',
+        'user': user_json,
+    }
+    check_string = '\n'.join(f'{k}={fields[k]}' for k in sorted(fields))
+    secret = hmac.new(b'WebAppData', bot_token.encode('utf-8'), hashlib.sha256).digest()
+    digest = hmac.new(secret, check_string.encode('utf-8'), hashlib.sha256).hexdigest()
+    if tamper_hash:
+        digest = ('0' if digest[0] != '0' else '1') + digest[1:]
+    fields['hash'] = digest
+    return urlencode(fields)
+
+
+def auth_headers(tg_id: int, **kwargs) -> dict[str, str]:
+    init_data = build_init_data(tg_id, **kwargs)
+    return {'Authorization': f'tma {init_data}'}
+
+
+@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor')
+class SnowballApiTests(AioHTTPTestCase):
+    async def get_application(self):
+        self.db = AsyncMongoMockClient().test
+        self.store = SnowballStore(self.db)
+        await self.store.ensure_indexes()
+        self.now = NOW
+        self.season_id = snowball.season_id_for(NOW)
+        self.service = SnowballService(
+            self.store, clock=lambda: self.now, rng_factory=FixedRandom)
+        app = web.Application()
+        snowball_api.register_snowball_routes(
+            app, self.db, bot_token=TEST_BOT_TOKEN, service=self.service)
+        return app
+
+    async def seed_profile(self, tg_id: int, *, stock: int = 3, xp: int = 0):
+        profile = core.new_profile(tg_id, self.season_id, self.now)
+        profile.stock = stock
+        profile.seasonal_xp = xp
+        await self.store.insert_profile(profile)
+        return profile
+
+    async def post_json(self, path: str, body: dict, tg_id: int | None = 1,
+                        **kwargs):
+        headers = auth_headers(tg_id, **kwargs) if tg_id is not None else {}
+        return await self.client.post(path, json=body, headers=headers)
+
+    # ---- health / CORS --------------------------------------------------
+
+    async def test_health_without_auth_and_cors(self):
+        resp = await self.client.get(
+            '/api/snowball/health',
+            headers={'Origin': 'https://boozygrimm.github.io'})
+        self.assertEqual(resp.status, 200)
+        self.assertEqual(resp.headers.get('Access-Control-Allow-Origin'),
+                         'https://boozygrimm.github.io')
+        data = await resp.json()
+        self.assertTrue(data['ok'])
+        self.assertEqual(data['service'], 'snowball')
+        self.assertTrue(data['enabled'])
+
+        preflight = await self.client.options(
+            '/api/snowball/state',
+            headers={'Origin': 'https://boozygrimm.github.io'})
+        self.assertEqual(preflight.status, 204)
+        self.assertIn('Access-Control-Allow-Origin', preflight.headers)
+
+        evil = await self.client.get(
+            '/api/snowball/health', headers={'Origin': 'https://evil.example'})
+        self.assertIsNone(evil.headers.get('Access-Control-Allow-Origin'))
+
+    # ---- auth -----------------------------------------------------------
+
+    async def test_state_requires_valid_init_data(self):
+        no_auth = await self.client.get('/api/snowball/state')
+        self.assertEqual(no_auth.status, 401)
+        self.assertEqual((await no_auth.json())['error'], 'unauthorized')
+
+        tampered = await self.client.get(
+            '/api/snowball/state', headers=auth_headers(1, tamper_hash=True))
+        self.assertEqual(tampered.status, 401)
+
+        stale = await self.client.get(
+            '/api/snowball/state',
+            headers=auth_headers(1, auth_date=int(time.time()) - 3 * 24 * 3600))
+        self.assertEqual(stale.status, 401)
+
+        good = await self.client.get('/api/snowball/state', headers=auth_headers(1))
+        self.assertEqual(good.status, 200)
+        data = await good.json()
+        self.assertTrue(data['ok'])
+        self.assertTrue(data['season_active'])
+        self.assertEqual(data['tg_id'], 1)
+        self.assertEqual(data['stock'], 3)
+
+    async def test_x_telegram_init_data_header_also_accepted(self):
+        init_data = build_init_data(7)
+        resp = await self.client.get(
+            '/api/snowball/state',
+            headers={'X-Telegram-Init-Data': init_data})
+        self.assertEqual(resp.status, 200)
+        self.assertEqual((await resp.json())['tg_id'], 7)
+
+    async def test_state_uses_init_data_name_and_language(self):
+        resp = await self.post_json(
+            '/api/snowball/state', {'language': 'en'}, tg_id=5,
+            username='snowy', first_name='Снежа')
+        self.assertEqual(resp.status, 200)
+        data = await resp.json()
+        self.assertEqual(data['language'], 'en')
+        self.assertEqual(data['username'], 'snowy')
+        self.assertEqual(data['display_name'], 'Снежа Снеговик')
+
+    async def test_json_body_limits(self):
+        bad = await self.client.post(
+            '/api/snowball/state', data=b'not-json',
+            headers={**auth_headers(1), 'Content-Type': 'application/json'})
+        self.assertEqual(bad.status, 400)
+        self.assertEqual((await bad.json())['error'], 'invalid_json')
+
+        big = await self.client.post(
+            '/api/snowball/state', data=b'{"pad": "' + b'x' * 5000 + b'"}',
+            headers={**auth_headers(1), 'Content-Type': 'application/json'})
+        self.assertEqual(big.status, 413)
+        self.assertEqual((await big.json())['error'], 'payload_too_large')
+
+        non_object = await self.client.post(
+            '/api/snowball/state', data=b'[1, 2]',
+            headers={**auth_headers(1), 'Content-Type': 'application/json'})
+        self.assertEqual(non_object.status, 400)
+
+    # ---- ручная лепка и идемпотентность --------------------------------
+
+    async def test_craft_start_requires_request_id(self):
+        await self.seed_profile(1)
+        missing = await self.post_json('/api/snowball/craft/start', {}, tg_id=1)
+        self.assertEqual(missing.status, 400)
+        self.assertEqual((await missing.json())['error'], 'request_id_required')
+
+        bad = await self.post_json('/api/snowball/craft/start',
+                                   {'request_id': 'bad id with spaces'}, tg_id=1)
+        self.assertEqual(bad.status, 400)
+        self.assertEqual((await bad.json())['error'], 'bad_request_id')
+
+        short = await self.post_json('/api/snowball/craft/start',
+                                     {'request_id': 'abc'}, tg_id=1)
+        self.assertEqual(short.status, 400)
+
+    async def test_craft_start_collect_flow_and_idempotent_retry(self):
+        await self.seed_profile(1, stock=3)
+        started = await self.post_json(
+            '/api/snowball/craft/start', {'request_id': 'craft-00000001'}, tg_id=1)
+        self.assertEqual(started.status, 200)
+        state = await started.json()
+        self.assertIsNotNone(state['manual_craft'])
+        self.assertEqual(state['manual_craft']['ends_at'], self.now + 15 * 60)
+        self.assertNotIn('replayed', state)
+
+        # Повтор того же нажатия (ретрай сети) — кэш, а не ошибка «лепка идёт».
+        replay = await self.post_json(
+            '/api/snowball/craft/start', {'request_id': 'craft-00000001'}, tg_id=1)
+        self.assertEqual(replay.status, 200)
+        replayed = await replay.json()
+        self.assertTrue(replayed.get('replayed'))
+        self.assertEqual(replayed['manual_craft'], state['manual_craft'])
+
+        # Новое нажатие, пока лепка идёт, — отказ правил.
+        active = await self.post_json(
+            '/api/snowball/craft/start', {'request_id': 'craft-00000002'}, tg_id=1)
+        self.assertEqual(active.status, 409)
+        self.assertEqual((await active.json())['error'], 'manual_craft_active')
+
+        # Догон: лепка завершилась — +1 снежок, лепка снята.
+        self.now += 15 * 60
+        collected = await self.post_json('/api/snowball/craft/collect', {}, tg_id=1)
+        self.assertEqual(collected.status, 200)
+        collected_state = await collected.json()
+        self.assertEqual(collected_state['stock'], 4)
+        self.assertIsNone(collected_state['manual_craft'])
+
+        # То же нажатие после завершения — всё ещё кэш старого старта,
+        # новая лепка не начата (заморозки нет, таймер не сброшен).
+        again = await self.post_json(
+            '/api/snowball/craft/start', {'request_id': 'craft-00000001'}, tg_id=1)
+        self.assertEqual(again.status, 200)
+        again_state = await again.json()
+        self.assertTrue(again_state.get('replayed'))
+        after = await self.store.get_profile(1, self.season_id)
+        self.assertIsNone(after.manual_craft)
+
+        # Новое нажатие после завершения — новая лепка проходит.
+        fresh = await self.post_json(
+            '/api/snowball/craft/start', {'request_id': 'craft-00000003'}, tg_id=1)
+        self.assertEqual(fresh.status, 200)
+        self.assertIsNotNone((await fresh.json())['manual_craft'])
+
+    async def test_craft_start_conflict_mapping_when_full(self):
+        await self.seed_profile(1, stock=5)
+        resp = await self.post_json(
+            '/api/snowball/craft/start', {'request_id': 'craft-full-0001'}, tg_id=1)
+        self.assertEqual(resp.status, 409)
+        self.assertEqual((await resp.json())['error'], 'warehouse_full')
+
+    async def test_parallel_same_request_id_applies_once(self):
+        await self.seed_profile(1, stock=3)
+        headers = auth_headers(1)
+        responses = await asyncio_gather_posts(
+            self.client, '/api/snowball/craft/start',
+            {'request_id': 'craft-parallel-1'}, headers, count=4)
+        statuses = sorted(resp.status for resp in responses)
+        self.assertIn(200, statuses)
+        self.assertTrue(all(status in (200, 409) for status in statuses), statuses)
+        profile = await self.store.get_profile(1, self.season_id)
+        self.assertIsNotNone(profile.manual_craft)
+        started_at = profile.manual_craft['started_at']
+        self.assertEqual(started_at, self.now)
+
+    async def test_craft_start_rate_limited(self):
+        await self.seed_profile(1, stock=3)
+        last_status = None
+        for index in range(11):
+            resp = await self.post_json(
+                '/api/snowball/craft/start',
+                {'request_id': f'craft-limit-{index:04d}'}, tg_id=1)
+            last_status = resp.status
+            if index < 10:
+                self.assertIn(last_status, (200, 409), index)
+        self.assertEqual(last_status, 429)
+        self.assertEqual((await resp.json())['error'], 'rate_limited')
+
+    async def test_craft_start_replay_of_other_user_is_isolated(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        first = await self.post_json(
+            '/api/snowball/craft/start', {'request_id': 'shared-req-0001'}, tg_id=1)
+        self.assertEqual(first.status, 200)
+        # Тот же request_id другого игрока — другой ключ, своя лепка.
+        other = await self.post_json(
+            '/api/snowball/craft/start', {'request_id': 'shared-req-0001'}, tg_id=2)
+        self.assertEqual(other.status, 200)
+        other_state = await other.json()
+        self.assertNotIn('replayed', other_state)
+        self.assertEqual(other_state['tg_id'], 2)
+
+    # ---- журнал и топ: только ожидаемый контекст ------------------------
+
+    async def test_journal_is_only_own(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        await self.seed_profile(3)
+        await self.service.throw(1, 2, now=self.now, chat_id=CHAT,
+                                 chat_participant_ids=[1, 2])
+
+        own = await self.client.get('/api/snowball/journal', headers=auth_headers(1))
+        self.assertEqual(own.status, 200)
+        own_data = await own.json()
+        self.assertEqual(len(own_data['events']), 1)
+        self.assertEqual(own_data['events'][0]['caster_tg_id'], 1)
+        self.assertEqual(own_data['events'][0]['target_tg_id'], 2)
+
+        # Третий игрок не видит чужой журнал...
+        other = await self.client.get('/api/snowball/journal', headers=auth_headers(3))
+        self.assertEqual(other.status, 200)
+        self.assertEqual((await other.json())['events'], [])
+
+        # ...и параметр chat_id не открывает журнал беседы через API.
+        via_chat = await self.client.get(
+            f'/api/snowball/journal?chat_id={CHAT}', headers=auth_headers(3))
+        self.assertEqual(via_chat.status, 200)
+        self.assertEqual((await via_chat.json())['events'], [])
+
+    async def test_journal_limit_validation(self):
+        for bad in ('0', '-1', '101', 'abc'):
+            resp = await self.client.get(
+                f'/api/snowball/journal?limit={bad}', headers=auth_headers(1))
+            self.assertEqual(resp.status, 400, bad)
+            self.assertEqual((await resp.json())['error'], 'bad_limit')
+        good = await self.client.get(
+            '/api/snowball/journal?limit=10', headers=auth_headers(1))
+        self.assertEqual(good.status, 200)
+
+    async def test_top_requires_chat_and_returns_public_fields(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        await self.seed_profile(3)
+        await self.service.throw(1, 2, now=self.now, chat_id=CHAT,
+                                 chat_participant_ids=[1, 2])
+
+        missing = await self.client.get('/api/snowball/top', headers=auth_headers(1))
+        self.assertEqual(missing.status, 400)
+
+        bad_chat = await self.client.get(
+            '/api/snowball/top?chat_id=0', headers=auth_headers(1))
+        self.assertEqual(bad_chat.status, 400)
+
+        bad_limit = await self.client.get(
+            f'/api/snowball/top?chat_id={CHAT}&limit=51', headers=auth_headers(1))
+        self.assertEqual(bad_limit.status, 400)
+
+        resp = await self.client.get(
+            f'/api/snowball/top?chat_id={CHAT}', headers=auth_headers(1))
+        self.assertEqual(resp.status, 200)
+        entries = (await resp.json())['entries']
+        self.assertEqual([entry['tg_id'] for entry in entries], [1, 2])
+        self.assertEqual(entries[0]['seasonal_xp'], 10)
+        self.assertEqual(entries[1]['seasonal_xp'], 5)
+        for entry in entries:
+            self.assertEqual(set(entry), {
+                'tg_id', 'display_name', 'username', 'seasonal_xp', 'rank'})
+        self.assertNotIn(3, [entry['tg_id'] for entry in entries])
+
+    async def test_other_user_state_does_not_expose_first_user(self):
+        await self.seed_profile(1, stock=5, xp=70)
+        await self.seed_profile(2, stock=1)
+        resp = await self.client.get('/api/snowball/state', headers=auth_headers(2))
+        self.assertEqual(resp.status, 200)
+        data = await resp.json()
+        self.assertEqual(data['tg_id'], 2)
+        self.assertEqual(data['stock'], 1)
+        self.assertEqual(data['seasonal_xp'], 0)
+        self.assertNotIn('journal', data)
+
+
+@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor')
+class SnowballApiDisabledTests(AioHTTPTestCase):
+    async def get_application(self):
+        self.db = AsyncMongoMockClient().test
+        app = web.Application()
+        with patch.dict(os.environ, {'SNOWBALL_ENABLED': '1'}):
+            await SnowballStore(self.db).ensure_indexes()
+        # Регистрация с выключенным флагом: сервис не создаётся.
+        with patch.dict(os.environ, {'SNOWBALL_ENABLED': '0'}):
+            snowball_api.register_snowball_routes(
+                app, self.db, bot_token=TEST_BOT_TOKEN)
+        return app
+
+    async def test_health_reports_disabled(self):
+        resp = await self.client.get('/api/snowball/health')
+        self.assertEqual(resp.status, 200)
+        data = await resp.json()
+        self.assertFalse(data['enabled'])
+
+    async def test_disabled_module_returns_503_without_touching_storage(self):
+        resp = await self.client.get('/api/snowball/state', headers=auth_headers(1))
+        self.assertEqual(resp.status, 503)
+        self.assertEqual((await resp.json())['error'], 'module_disabled')
+        craft = await self.client.post(
+            '/api/snowball/craft/start',
+            json={'request_id': 'craft-disabled-1'}, headers=auth_headers(1))
+        self.assertEqual(craft.status, 503)
+        journal = await self.client.get(
+            '/api/snowball/journal', headers=auth_headers(1))
+        self.assertEqual(journal.status, 503)
+        self.assertIsNone(await self.db['snowball_profiles'].find_one({'tg_id': 1}))
+        self.assertIsNone(await self.db['snowball_command_keys'].find_one({}))
+
+    async def test_unauthorized_checked_before_module_state(self):
+        resp = await self.client.get('/api/snowball/state')
+        self.assertEqual(resp.status, 401)
+
+
+async def asyncio_gather_posts(client, path, body, headers, *, count=4):
+    import asyncio
+    return await asyncio.gather(*(
+        client.post(path, json=body, headers=headers) for _ in range(count)))
+
+
+if __name__ == '__main__':
+    unittest.main()

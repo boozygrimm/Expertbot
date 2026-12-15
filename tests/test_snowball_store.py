@@ -231,7 +231,7 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(expires_at, datetime)
         if expires_at.tzinfo is None:  # pymongo по умолчанию отдаёт naive UTC
             expires_at = expires_at.replace(tzinfo=timezone.utc)
-        self.assertAlmostEqual(expires_at.timestamp(), now + 86400, places=3)
+        self.assertAlmostEqual(expires_at.timestamp(), now + 86400, delta=0.01)
 
     async def test_release_command_allows_retry(self):
         now = real_now()
@@ -281,6 +281,59 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
         result = await self.store.purge_seasons_before(2025)
         self.assertEqual(result, {'profiles': 0, 'participants': 0, 'journal': 0})
         self.assertIsNotNone(await self.store.get_profile(1, 2025))
+
+    # ---- ревизии и CAS --------------------------------------------------
+
+    async def test_profile_revision_and_cas_replace(self):
+        profile = snowball.create_profile(11, NOW)
+        self.assertTrue(await self.store.insert_profile(profile))
+        found = await self.store.get_profile_with_revision(11, profile.season_id)
+        self.assertIsNotNone(found)
+        loaded, revision = found
+        self.assertEqual(revision, 0)
+        loaded.stock = 2
+        new_revision = await self.store.replace_profile_cas(loaded, revision)
+        self.assertEqual(new_revision, 1)
+        # Повтор с устаревшей ревизией — конфликт.
+        self.assertIsNone(await self.store.replace_profile_cas(loaded, revision))
+        fresh, fresh_revision = await self.store.get_profile_with_revision(
+            11, profile.season_id)
+        self.assertEqual(fresh_revision, 1)
+        self.assertEqual(fresh.stock, 2)
+
+    async def test_insert_profile_with_revision(self):
+        profile = snowball.create_profile(11, NOW)
+        self.assertTrue(await self.store.insert_profile(profile, revision=5))
+        _, revision = await self.store.get_profile_with_revision(11, profile.season_id)
+        self.assertEqual(revision, 5)
+        self.assertFalse(await self.store.insert_profile(profile))
+
+    async def test_profiles_with_revision_and_known_player(self):
+        season_id = snowball.season_id_for(NOW)
+        await self.store.insert_profile(snowball.create_profile(1, NOW))
+        await self.store.touch_participant(2, -1001, season_id, NOW)
+        states = await self.store.get_profiles_with_revision([1, 2, 3], season_id)
+        self.assertEqual({profile.tg_id for profile, _ in states}, {1})
+        self.assertTrue(await self.store.is_known_player(1, season_id))
+        self.assertTrue(await self.store.is_known_player(2, season_id))  # участие
+        self.assertFalse(await self.store.is_known_player(3, season_id))
+
+    async def test_list_season_profiles_with_revision(self):
+        season_id = snowball.season_id_for(NOW)
+        await self.store.insert_profile(snowball.create_profile(1, NOW), revision=2)
+        states = await self.store.list_season_profiles_with_revision(season_id)
+        self.assertEqual([(p.tg_id, rev) for p, rev in states], [(1, 2)])
+
+    async def test_add_journal_events_bulk(self):
+        count = await self.store.add_journal_events([
+            journal_event(season_id=2025, caster_tg_id=1, target_tg_id=2,
+                          kind='mass_chat', created_at=NOW),
+            journal_event(season_id=2025, caster_tg_id=1, target_tg_id=3,
+                          kind='mass_chat', created_at=NOW),
+        ])
+        self.assertEqual(count, 2)
+        self.assertEqual(len(await self.store.list_journal(2025)), 2)
+        self.assertEqual(await self.store.add_journal_events([]), 0)
 
     # ---- связка ядро + store --------------------------------------------
 

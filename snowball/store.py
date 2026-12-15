@@ -109,19 +109,61 @@ class SnowballStore:
         language = document.get('language')
         return language if language in ('ru', 'en') else None
 
-    async def insert_profile(self, profile: Profile) -> bool:
-        """Вставить новый профиль; `False`, если (tg_id, season_id) уже занят."""
+    async def insert_profile(self, profile: Profile, *, revision: int = 0) -> bool:
+        """Вставить новый профиль; `False`, если (tg_id, season_id) уже занят.
+
+        В документе хранится `revision` (0 при создании) — для CAS-обновлений
+        `replace_profile_cas`; сам `Profile` ревизию не содержит.
+        """
+        document = profile.to_document()
+        document['revision'] = int(revision)
         try:
-            await self.profiles.insert_one(profile.to_document())
+            await self.profiles.insert_one(document)
         except DuplicateKeyError:
             return False
         return True
 
     async def save_profile(self, profile: Profile) -> None:
-        """Полная запись профиля (replace_one с upsert) по ключу (tg_id, season_id)."""
+        """Полная запись профиля (replace_one с upsert) по ключу (tg_id, season_id).
+
+        Не меняет `revision` (без upsert документ мог не иметь её): для
+        конкурентных изменений использовать `replace_profile_cas`.
+        """
         await self.profiles.replace_one(
             {'tg_id': int(profile.tg_id), 'season_id': int(profile.season_id)},
             profile.to_document(), upsert=True)
+
+    async def get_profile_with_revision(self, tg_id: int, season_id: int
+                                        ) -> tuple[Profile, int] | None:
+        """Профиль вместе с текущей ревизией документа (для CAS)."""
+        document = await self.profiles.find_one(
+            {'tg_id': int(tg_id), 'season_id': int(season_id)})
+        if not document:
+            return None
+        return Profile.from_document(document), int(document.get('revision', 0))
+
+    async def replace_profile_cas(self, profile: Profile, expected_revision: int
+                                  ) -> int | None:
+        """Записать профиль, только если ревизия документа всё ещё `expected_revision`.
+
+        Возвращает новую ревизию (`expected_revision + 1`) или `None`, если
+        документ уже изменён кем-то другим (конкурентная команда). Документы без
+        поля `revision` считаются ревизией 0.
+        """
+        document = profile.to_document()
+        new_revision = int(expected_revision) + 1
+        document['revision'] = new_revision
+        key = {'tg_id': int(profile.tg_id), 'season_id': int(profile.season_id)}
+        result = await self.profiles.replace_one(
+            {**key, 'revision': int(expected_revision)}, document)
+        if result.matched_count:
+            return new_revision
+        if int(expected_revision) == 0:
+            result = await self.profiles.replace_one(
+                {**key, 'revision': {'$exists': False}}, document)
+            if result.matched_count:
+                return new_revision
+        return None
 
     async def list_season_profiles(self, season_id: int) -> list[Profile]:
         """Все профили сезона (известные игре игроки — для глобального «рандома»)."""
@@ -129,13 +171,36 @@ class SnowballStore:
             {'season_id': int(season_id)}).to_list(None)
         return [Profile.from_document(doc) for doc in documents]
 
+    async def list_season_profiles_with_revision(self, season_id: int
+                                                 ) -> list[tuple[Profile, int]]:
+        """Все профили сезона с ревизиями (для CAS при случайной цели)."""
+        documents = await self.profiles.find(
+            {'season_id': int(season_id)}).to_list(None)
+        return [(Profile.from_document(doc), int(doc.get('revision', 0)))
+                for doc in documents]
+
     async def get_profiles(self, tg_ids: Iterable[int], season_id: int) -> list[Profile]:
+        states = await self.get_profiles_with_revision(tg_ids, season_id)
+        return [profile for profile, _ in states]
+
+    async def get_profiles_with_revision(self, tg_ids: Iterable[int], season_id: int
+                                         ) -> list[tuple[Profile, int]]:
+        """Профили по списку tg_id с ревизиями (для CAS над целью/участниками)."""
         ids = [int(tg_id) for tg_id in tg_ids]
         if not ids:
             return []
         documents = await self.profiles.find(
             {'tg_id': {'$in': ids}, 'season_id': int(season_id)}).to_list(None)
-        return [Profile.from_document(doc) for doc in documents]
+        return [(Profile.from_document(doc), int(doc.get('revision', 0)))
+                for doc in documents]
+
+    async def is_known_player(self, tg_id: int, season_id: int) -> bool:
+        """Известен ли игрок игре в этом сезоне: профиль или запись участия (§5, §6 п.5)."""
+        if await self.profiles.find_one(
+                {'tg_id': int(tg_id), 'season_id': int(season_id)}, {'_id': 1}):
+            return True
+        return bool(await self.participants.find_one(
+            {'tg_id': int(tg_id), 'season_id': int(season_id)}, {'_id': 1}))
 
     # ------------------------------------------------------------------
     # Участие в чате (§5)
@@ -184,6 +249,14 @@ class SnowballStore:
         """Записать событие журнала. Возвращает `inserted_id`."""
         result = await self.journal.insert_one(dict(event))
         return result.inserted_id
+
+    async def add_journal_events(self, events: Sequence[dict[str, Any]]) -> int:
+        """Записать несколько событий журнала (массовый бросок). Возвращает число."""
+        items = [dict(event) for event in events]
+        if not items:
+            return 0
+        result = await self.journal.insert_many(items)
+        return len(result.inserted_ids)
 
     async def list_journal(self, season_id: int, *,
                            chat_id: Any = _UNSET,
