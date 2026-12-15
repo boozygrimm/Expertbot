@@ -98,6 +98,28 @@
 
 **Цель:** реализовать и протестировать логику как изолированные функции/сервис, прежде чем подключать реальные обработчики.
 
+**Структура кода (утверждена владельцем 2026-12-15):**
+
+```
+snowball/
+├── __init__.py       # публичный API ядра (из него импортирует handler)
+├── core.py           # чистая логика: запас, заморозка, исходы, энергия, опыт, серия, сезон
+├── models.py         # enums/dataclass: Outcome, Disease, Rank, ...
+└── store.py          # тонкая Mongo-оболочка (motor): doc I/O, индексы; без игровой логики
+handlers/snowball.py  # тонкий aiogram router: валидация команды → core → store → ответ
+tests/
+├── test_snowball_core.py    # полные юнит-тесты ядра (без Telegram/Mongo/aiogram)
+└── test_snowball_store.py   # отдельные тесты персистенции (mongomock-motor)
+```
+
+- **`core.py`** не импортирует aiogram, motor и Telegram; время передаётся явно (`now`), источник случайных исходов — параметром; поведение игрока не зависит от локальных часов.
+- **`core.py`** не знает про Mongo: принимает и возвращает простые dict/dataclass. Mongo живёт только в `store.py` как адаптер.
+- **`handlers/snowball.py`** — единственный Telegram-слой: парсит команду, проверяет флаг, вызывает ядро, рендерит ответ. Без игровой логики.
+- **Включение/выключение модуля (два уровня):**
+  - Module-level — env-флаг `SNOWBALL_ENABLED=0/1` в `.env.example` (сравнить `tests/test_documentation.py`), проверяется в `app_setup.py` при сборке dispatcher: при `0` router не регистрируется вообще. По умолчанию выключен.
+  - Chat-level — флаг `"snowball"` в `FEATURES` (`handlers/admin_panel.py`), как у `games`/`social`: чат включает игру через панель фич; `is_feature_enabled(chat_id, "snowball")` гейтит команды. По умолчанию выключен.
+- **Тесты отдельно в большинстве случаев:** `tests/test_snowball_core.py` импортирует только ядро — не aiogram, не motor, не токены; `python -m pytest tests/test_snowball_core.py -n auto -q` запускается в секунды без Mongo/сети. Студийный regex `tests/_suite_split.py` (`news_prototype/`/`video_prototype/`/`bender_`/`bulletin_`/`design/`) его не ловит — CI отнесёт его к `core` автоматически.
+
 Задачи:
 
 - Реализовать вычисление произведённых снежков по elapsed time и rate с ограничением capacity. Не создавать задачу или таймер на каждого пользователя.
