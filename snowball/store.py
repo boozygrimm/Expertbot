@@ -1,0 +1,282 @@
+"""«Снежки» — тонкая Mongo-оболочка (motor): doc I/O и индексы, без игровой логики.
+
+Правила — docs/SNOWBALL_GAME_PROTOCOL.md (§2, §3, §5, §10–§12).
+Коллекции: `snowball_profiles`, `snowball_chat_participants`, `snowball_journal`,
+`snowball_command_keys` (префикс `snowball_`, с RAID не пересекаются).
+
+Время в документах — секунды эпохи UTC (float), как в ядре. Для TTL-индекса
+ключей идемпотентности (86400 с, протокол §12) дополнительно пишется поле
+`expires_at` типа Date: MongoDB TTL работает только с датами — тот же приём,
+что у `raid_auth_nonces` (`expireAfterSeconds=0` по `expires_at`).
+
+Модуль не содержит правил игры (исходы, награды, заморозка) — только чтение и
+запись документов. Сервисный слой (Этап C) вызывает ядро и `SnowballStore`.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any, Iterable, Sequence
+
+from pymongo.errors import DuplicateKeyError
+
+from .models import Profile
+
+PROFILES = 'snowball_profiles'
+PARTICIPANTS = 'snowball_chat_participants'
+JOURNAL = 'snowball_journal'
+COMMAND_KEYS = 'snowball_command_keys'
+
+COMMAND_KEY_TTL_SECONDS = 86400  # технический TTL ключей идемпотентности (§10)
+
+_UNSET = object()
+
+
+def _utc_from_ts(ts: float) -> datetime:
+    return datetime.fromtimestamp(float(ts), tz=timezone.utc)
+
+
+class SnowballStore:
+    """Адаптер коллекций «Снежков» над переданной базой motor/mongomock.
+
+    `db` — база (например `database.db` или `AsyncMongoMockClient().test`).
+    Игровых решений здесь нет: только документы, индексы и запросы.
+    """
+
+    def __init__(self, db: Any):
+        self.db = db
+        self.profiles = db[PROFILES]
+        self.participants = db[PARTICIPANTS]
+        self.journal = db[JOURNAL]
+        self.command_keys = db[COMMAND_KEYS]
+
+    # ------------------------------------------------------------------
+    # Индексы (§12)
+    # ------------------------------------------------------------------
+
+    async def ensure_indexes(self) -> None:
+        """Создать индексы протокола (§12). Идемпотентно: повторный вызов безопасен."""
+        # snowball_profiles
+        await self.profiles.create_index(
+            [('tg_id', 1), ('season_id', 1)], unique=True, name='tg_season_unique')
+        await self.profiles.create_index(
+            [('season_id', 1), ('seasonal_xp', -1)], name='season_xp_desc')
+        await self.profiles.create_index(
+            [('season_id', 1), ('frozen_until', 1)], name='season_frozen_until')
+        # snowball_chat_participants
+        await self.participants.create_index(
+            [('tg_id', 1), ('chat_id', 1), ('season_id', 1)], unique=True,
+            name='tg_chat_season_unique')
+        await self.participants.create_index(
+            [('season_id', 1), ('chat_id', 1), ('last_interaction_at', -1)],
+            name='season_chat_activity')
+        # snowball_journal
+        await self.journal.create_index(
+            [('season_id', 1), ('chat_id', 1), ('created_at', -1)],
+            name='season_chat_history')
+        await self.journal.create_index(
+            [('season_id', 1), ('caster_tg_id', 1), ('target_tg_id', 1)],
+            name='season_caster_target')
+        # snowball_command_keys
+        await self.command_keys.create_index(
+            [('command_key', 1)], unique=True, name='command_key_unique')
+        # TTL по полю expires_at (Date): expireAfterSeconds=0 → удаление в момент
+        # expires_at = created_at + 24 ч (как raid_auth_nonces в RAID).
+        await self.command_keys.create_index(
+            [('expires_at', 1)], expireAfterSeconds=0, name='command_key_ttl')
+
+    # ------------------------------------------------------------------
+    # Профили
+    # ------------------------------------------------------------------
+
+    async def get_profile(self, tg_id: int, season_id: int) -> Profile | None:
+        document = await self.profiles.find_one(
+            {'tg_id': int(tg_id), 'season_id': int(season_id)})
+        return Profile.from_document(document) if document else None
+
+    async def get_latest_profile(self, tg_id: int) -> Profile | None:
+        """Самый свежий сезонный профиль игрока (для переноса `language`)."""
+        document = await self.profiles.find_one(
+            {'tg_id': int(tg_id)}, sort=[('season_id', -1)])
+        return Profile.from_document(document) if document else None
+
+    async def get_language(self, tg_id: int) -> str | None:
+        """Сохранённый язык игрока из последнего сезона (переживает сброс, §3)."""
+        document = await self.profiles.find_one(
+            {'tg_id': int(tg_id)}, {'language': 1},
+            sort=[('season_id', -1)])
+        if not document:
+            return None
+        language = document.get('language')
+        return language if language in ('ru', 'en') else None
+
+    async def insert_profile(self, profile: Profile) -> bool:
+        """Вставить новый профиль; `False`, если (tg_id, season_id) уже занят."""
+        try:
+            await self.profiles.insert_one(profile.to_document())
+        except DuplicateKeyError:
+            return False
+        return True
+
+    async def save_profile(self, profile: Profile) -> None:
+        """Полная запись профиля (replace_one с upsert) по ключу (tg_id, season_id)."""
+        await self.profiles.replace_one(
+            {'tg_id': int(profile.tg_id), 'season_id': int(profile.season_id)},
+            profile.to_document(), upsert=True)
+
+    async def list_season_profiles(self, season_id: int) -> list[Profile]:
+        """Все профили сезона (известные игре игроки — для глобального «рандома»)."""
+        documents = await self.profiles.find(
+            {'season_id': int(season_id)}).to_list(None)
+        return [Profile.from_document(doc) for doc in documents]
+
+    async def get_profiles(self, tg_ids: Iterable[int], season_id: int) -> list[Profile]:
+        ids = [int(tg_id) for tg_id in tg_ids]
+        if not ids:
+            return []
+        documents = await self.profiles.find(
+            {'tg_id': {'$in': ids}, 'season_id': int(season_id)}).to_list(None)
+        return [Profile.from_document(doc) for doc in documents]
+
+    # ------------------------------------------------------------------
+    # Участие в чате (§5)
+    # ------------------------------------------------------------------
+
+    async def touch_participant(self, tg_id: int, chat_id: int, season_id: int,
+                                now: float) -> None:
+        """Отметить участие игрока в беседе (upsert, `last_interaction_at` — не назад)."""
+        await self.participants.update_one(
+            {'tg_id': int(tg_id), 'chat_id': int(chat_id),
+             'season_id': int(season_id)},
+            {'$setOnInsert': {'tg_id': int(tg_id), 'chat_id': int(chat_id),
+                              'season_id': int(season_id)},
+             '$max': {'last_interaction_at': float(now)}},
+            upsert=True)
+
+    async def list_participants(self, chat_id: int, season_id: int,
+                                limit: int | None = None) -> list[dict[str, Any]]:
+        """Участники беседы сезона, свежие — первыми."""
+        cursor = self.participants.find(
+            {'chat_id': int(chat_id), 'season_id': int(season_id)}
+        ).sort('last_interaction_at', -1)
+        if limit is not None:
+            cursor = cursor.limit(int(limit))
+        return await cursor.to_list(None)
+
+    async def participant_ids(self, chat_id: int, season_id: int) -> list[int]:
+        participants = await self.list_participants(chat_id, season_id)
+        return [int(record['tg_id']) for record in participants]
+
+    async def chat_top(self, chat_id: int, season_id: int,
+                       limit: int = 10) -> list[Profile]:
+        """Локальный топ беседы: только участники, бросавшие/получавшие снежки (§5)."""
+        ids = await self.participant_ids(chat_id, season_id)
+        if not ids:
+            return []
+        profiles = await self.get_profiles(ids, season_id)
+        profiles.sort(key=lambda profile: (-int(profile.seasonal_xp), int(profile.tg_id)))
+        return profiles[:max(0, int(limit))]
+
+    # ------------------------------------------------------------------
+    # Журнал (§11)
+    # ------------------------------------------------------------------
+
+    async def add_journal_event(self, event: dict[str, Any]) -> Any:
+        """Записать событие журнала. Возвращает `inserted_id`."""
+        result = await self.journal.insert_one(dict(event))
+        return result.inserted_id
+
+    async def list_journal(self, season_id: int, *,
+                           chat_id: Any = _UNSET,
+                           caster_tg_id: int | None = None,
+                           target_tg_id: int | None = None,
+                           limit: int = 50) -> list[dict[str, Any]]:
+        """События журнала сезона (свежие первыми), с фильтрами."""
+        query: dict[str, Any] = {'season_id': int(season_id)}
+        if chat_id is not _UNSET:
+            query['chat_id'] = None if chat_id is None else int(chat_id)
+        if caster_tg_id is not None:
+            query['caster_tg_id'] = int(caster_tg_id)
+        if target_tg_id is not None:
+            query['target_tg_id'] = int(target_tg_id)
+        cursor = self.journal.find(query).sort('created_at', -1).limit(int(limit))
+        return await cursor.to_list(None)
+
+    # ------------------------------------------------------------------
+    # Идемпотентность (§10)
+    # ------------------------------------------------------------------
+
+    async def claim_command(self, command_key: str, *, now: float,
+                            caster_tg_id: int | None = None,
+                            target_tg_id: int | None = None) -> bool:
+        """Занять ключ команды. `False` — ключ уже был (повтор/дубль доставки)."""
+        document = {
+            'command_key': str(command_key),
+            'caster_tg_id': None if caster_tg_id is None else int(caster_tg_id),
+            'target_tg_id': None if target_tg_id is None else int(target_tg_id),
+            'created_at': float(now),
+            'expires_at': _utc_from_ts(float(now) + COMMAND_KEY_TTL_SECONDS),
+            'response': None,
+            'done': False,
+        }
+        try:
+            await self.command_keys.insert_one(document)
+        except DuplicateKeyError:
+            return False
+        return True
+
+    async def get_command(self, command_key: str) -> dict[str, Any] | None:
+        return await self.command_keys.find_one({'command_key': str(command_key)})
+
+    async def complete_command(self, command_key: str, response: Any = None) -> None:
+        """Сохранить кэшированный ответ для повтора ключа."""
+        await self.command_keys.update_one(
+            {'command_key': str(command_key)},
+            {'$set': {'response': response, 'done': True}})
+
+    async def release_command(self, command_key: str) -> None:
+        """Освободить ключ, если команда не состоялась (профиль не изменён)."""
+        await self.command_keys.delete_one({'command_key': str(command_key)})
+
+    # ------------------------------------------------------------------
+    # Сезонная смена (§3)
+    # ------------------------------------------------------------------
+
+    async def purge_seasons_before(self, season_id: int) -> dict[str, int]:
+        """Удалить игровое состояние сезонов старше `season_id` (архива нет, §3).
+
+        Удаляются профили старых сезонов, записи участия и журнал старых сезонов.
+        Ключи идемпотентности не трогаем — они живут по TTL 24 ч (§10).
+        Идемпотентно: повторный вызов с тем же `season_id` ничего не удалит.
+        """
+        query = {'season_id': {'$lt': int(season_id)}}
+        profiles = await self.profiles.delete_many(query)
+        participants = await self.participants.delete_many(query)
+        journal = await self.journal.delete_many(query)
+        return {
+            'profiles': int(profiles.deleted_count),
+            'participants': int(participants.deleted_count),
+            'journal': int(journal.deleted_count),
+        }
+
+
+def journal_event(*, season_id: int, caster_tg_id: int, target_tg_id: int,
+                  kind: str, created_at: float, salvo_size: int = 1,
+                  outcomes: Sequence[str] = (), strongest_outcome: str = 'miss',
+                  effect: str | None = None, energy_granted: int = 0,
+                  energy_reason: str | None = None,
+                  chat_id: int | None = None) -> dict[str, Any]:
+    """Собрать документ события `snowball_journal` по схеме протокола §11."""
+    return {
+        'season_id': int(season_id),
+        'chat_id': None if chat_id is None else int(chat_id),
+        'caster_tg_id': int(caster_tg_id),
+        'target_tg_id': int(target_tg_id),
+        'kind': str(kind),
+        'salvo_size': int(salvo_size),
+        'outcomes': [str(outcome) for outcome in outcomes],
+        'strongest_outcome': str(strongest_outcome),
+        'effect': effect,
+        'energy_granted': int(energy_granted),
+        'energy_reason': energy_reason,
+        'created_at': float(created_at),
+    }
