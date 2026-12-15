@@ -38,6 +38,12 @@ class Database:
         self.raid_challenges = self.db.raid_challenges
         self.raid_auth_nonces = self.db.raid_auth_nonces
         self.raid_app_sessions = self.db.raid_app_sessions
+
+        # КОЛЛЕКЦИИ ИГРЫ «СНЕЖКИ» (отдельное пространство snowball_*, не смешивается с RAID)
+        self.snowball_profiles = self.db.snowball_profiles
+        self.snowball_chat_participants = self.db.snowball_chat_participants
+        self.snowball_journal = self.db.snowball_journal
+        self.snowball_command_keys = self.db.snowball_command_keys
         
     async def ensure_message_retention(self):
         """Extend the existing message TTL without rebuilding its index.
@@ -88,6 +94,14 @@ class Database:
         await self.ex_response_choices.create_index("cleanup_at", sparse=True)
         # Индекс для авторизованных чатов
         await self.auth_chats.create_index("chat_id", unique=True)
+        # Индексы «Снежков» — только при SNOWBALL_ENABLED=1 (см. snowball/settings.py).
+        try:
+            from snowball.settings import snowball_enabled
+            if snowball_enabled():
+                from snowball.store import SnowballStore
+                await SnowballStore(self.db).ensure_indexes()
+        except Exception as exc:
+            logger.warning("Не удалось создать индексы «Снежков»: %s", type(exc).__name__)
         # Индексы для RAID (облако + общий лидерборд + APK-сессии) — не блокируют старт бота
         try:
             await self.raid_runs.create_index([("tg_id", 1), ("history_id", 1)], unique=True)

@@ -8,7 +8,7 @@ Telegram-бот на `aiogram` с несколькими режимами раб
 - музыка и расшифровка голосовых
 - мини-игры в чате
 - игра **RAID: Магия стали** (Telegram Mini App + Android APK с Web-OTA, облачными сохранениями и общим лидербордом)
-- сезонная чат-игра **«Снежки»** с отдельным Telegram Mini App (в разработке: готово чистое игровое ядро `snowball/`, команд и Mini App пока нет; см. [`docs/SNOWBALL_GAME_CONCEPT.md`](docs/SNOWBALL_GAME_CONCEPT.md))
+- сезонная чат-игра **«Снежки»** с отдельным Telegram Mini App (в разработке: готовы ядро `snowball/`, доменный сервис и HTTP API крепости; команд и Mini App пока нет; см. [`docs/SNOWBALL_GAME_CONCEPT.md`](docs/SNOWBALL_GAME_CONCEPT.md))
 
 Проект работает как long polling бот и одновременно поднимает HTTP-сервер через `aiohttp` (healthcheck + облачное API RAID в `raid_api.py`).
 
@@ -131,11 +131,14 @@ npm test --prefix miniapp_preview         # автотесты RAID (unit + jsdo
 останавливается, а игровой прогресс и результаты удаляются без архива. Первая
 версия задумана с простым интерфейсом и базовыми исходами (Замёрз / промах /
 уворот / контратака); изометрический арт и цепные отбивания отложены. Игра
-реализована пока только основа: **2026-12-15 владелец разрешил продолжить
-разработку**, и Этап B (чистое игровое ядро `snowball/` и тонкое хранилище
-`snowball/store.py`, тесты `tests/test_snowball_{core,store}.py`) уже в коде;
-команд `/снежок`/`/snowball`, обработчика `handlers/snowball.py`, Mini App и
-подключённых коллекций пока нет — это следующие этапы. Разработка
+реализована пока только серверная основа: **2026-12-15 владелец разрешил
+продолжить разработку**, и Этап B (чистое игровое ядро `snowball/` и тонкое
+хранилище `snowball/store.py`, тесты `tests/test_snowball_{core,store}.py`), а
+затем Этап C (доменный сервис `snowball/service.py`, HTTP API крепости
+`snowball_api.py` на `/api/snowball/*`, подключение коллекций `snowball_*` и
+индексов под `SNOWBALL_ENABLED=1`, тесты `tests/test_snowball_{service,api}.py`)
+уже в коде; команд `/снежок`/`/snowball`, обработчика `handlers/snowball.py` и
+Mini App пока нет — это следующие этапы (модуль по умолчанию выключен). Разработка
 RAID на паузе и не связана со снежной игрой (решение владельца, 2026-12-14).
 Принятые решения, отложенные вопросы и техническая оценка собраны в
 [`docs/SNOWBALL_GAME_CONCEPT.md`](docs/SNOWBALL_GAME_CONCEPT.md); план реализации —
@@ -624,7 +627,7 @@ python -m unittest discover -s tests -v
 
 ## Документация
 
-- [Концепт сезонной чат-игры «Снежки» (в разработке: готово ядро)](docs/SNOWBALL_GAME_CONCEPT.md)
+- [Концепт сезонной чат-игры «Снежки» (в разработке: готовы ядро и API крепости)](docs/SNOWBALL_GAME_CONCEPT.md)
 - [План работы агента над «Снежками» (Этапы A–H)](docs/SNOWBALL_GAME_AGENT_PLAN.md)
 - [Протокол и модель данных «Снежков» (Этап A)](docs/SNOWBALL_GAME_PROTOCOL.md)
 - [Команды и обращения](COMMANDS.md)

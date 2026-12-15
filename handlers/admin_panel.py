@@ -78,6 +78,12 @@ FEATURES = OrderedDict({
         "default": True,
         "hint": "Поле чудес, Виселица и Анахронизм."
     },
+    "snowball": {
+        "label": "Снежки",
+        "icon": "❄️",
+        "default": False,
+        "hint": "Сезонная игра «Снежки»: /снежок и /snowball. Нужен SNOWBALL_ENABLED=1 в окружении бота."
+    },
     "social": {
         "label": "Социал RP",
         "icon": "🎭",
@@ -410,6 +416,9 @@ def detect_message_feature(message: types.Message):
         return None
     if lower_text.startswith(("/vis", "/виселица", "/pole", "/anachronism", "/анахронизм", "/ставка", "/topgame", "/топигр", "/очки")):
         return "games"
+    if (lower_text.startswith(("/снежок", "/снежки", "/крепость", "/snowball"))
+            or lower_text == "+креп" or lower_text == "-креп"):
+        return "snowball"
     if lower_text.startswith(("/set_daily", "/cron", "/stop_daily")):
         return "daily_reports"
 
