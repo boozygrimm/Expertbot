@@ -402,13 +402,17 @@ class FreezeResolutionTests(unittest.TestCase):
         resolution = core.resolve_throw(caster, target, models.Outcome.FREEZE, NOW,
                                         SeqRandom([0.0]))
         self.assertFalse(resolution.target.applied)
-        self.assertEqual(resolution.target.xp.caster, 10)
-        self.assertEqual(resolution.target.xp.target, 5)
+        # Решение владельца 2026-12-16: слабое/равное попадание по замороженной
+        # цели (applied=False) не даёт опыта ни бросающему, ни цели.
+        self.assertEqual(resolution.target.xp.caster, 0)
+        self.assertEqual(resolution.target.xp.target, 0)
+        self.assertEqual(resolution.xp.caster, 0)
+        self.assertEqual(resolution.xp.target, 0)
         self.assertEqual(target.frozen_until, NOW + 120)
         self.assertEqual(target.effect['id'], 'frost')
-        self.assertEqual(target.seasonal_xp, 7 + 5)   # попадание засчитано
+        self.assertEqual(target.seasonal_xp, 7)
         self.assertEqual(caster.energy, 0)
-        self.assertEqual(caster.seasonal_xp, 10)
+        self.assertEqual(caster.seasonal_xp, 0)
         self.assertEqual(caster.seen_effects, [])
         self.assertEqual(target.frozen_until, resolution.target.frozen_until_after)
 

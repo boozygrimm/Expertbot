@@ -1,0 +1,800 @@
+"""«Снежки» — Telegram-команды (Этап D): тонкий слой над `SnowballService`.
+
+Парсит команду (`/снежок`, `/снежки`, `/snowball`), вызывает доменный сервис
+и рендерит ответ. Игровых правил здесь нет: исходы, награды, запас, кулдауны,
+профили и идемпотентность — в `snowball/service.py` и ядре `snowball/core.py`.
+
+Язык ответа выбирает алиас команды: `/снежок`/`/снежки` → RU, `/snowball` → EN
+(концепт §2). `+креп` / `-креп` — переключатель видимости крепости; язык ответа
+берётся из сохранённого языка профиля.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from aiogram import Router, types
+from aiogram.enums import MessageEntityType
+from aiogram.filters import Command
+from aiogram.filters.command import CommandObject
+
+from database import db
+from snowball import core
+from snowball.models import (
+    CooldownActive,
+    InsufficientStock,
+    InvalidCommand,
+    NoTargetsAvailable,
+    RELATION_TOKENS,
+    SeasonClosed,
+    SnowballError,
+    relation_from_token,
+)
+from snowball.service import SnowballService, tg_update_key
+from snowball.settings import build_service
+
+router = Router()
+logger = logging.getLogger(__name__)
+
+#: Кириллические алиасы команды (концепт §2, §3): `/snowball` регистрируется
+#: в меню Telegram, `/снежок` и `/снежки` — распознаваемые текстовые алиасы.
+RU_COMMANDS = {'снежок', 'снежки'}
+
+#: Приватность крепости (концепт §3): один MVP-флаг `fortress_visible`.
+FORTRESS_TOGGLES = {'+креп': True, '-креп': False}
+
+USERNAME_TOKEN_RE = re.compile(r'^@([A-Za-z0-9_]{2,32})$')
+
+TEXTS: dict[str, dict[str, str]] = {
+    'ru': {
+        'no_target': ('❄️ Нужна цель: ответь на сообщение игрока или напиши '
+                      '/снежок @username. Ещё есть /снежок рандом и /снежок в чат N.'),
+        'bad_syntax': ('❄️ Не понял команду. Примеры: /снежок (ответом на сообщение), '
+                       '/снежок @username 3, /снежок рандом меньше, /снежок в чат 3.'),
+        'bad_target': ('❄️ Цель — это ответ на сообщение или @username. '
+                       'Например: /снежок @username 3.'),
+        'bad_relation': ('❄️ Фильтр — меньше, больше или = (или less, more, equal). '
+                         'Например: /снежок рандом меньше.'),
+        'bad_salvo': '❄️ Серия — от 1 до 10 снежков: /снежок @username 3.',
+        'bad_mass_count': '❄️ В чат можно бросить от 1 до 5 снежков: /снежок в чат 3.',
+        'mass_private': '❄️ «В чат» работает только в группе.',
+        'self_throw': '❄️ В себя бросать нельзя.',
+        'unknown_username': ('❄️ Не знаю такого @username: бот видел этих людей только '
+                             'в чатах. Ответь на сообщение игрока или укажи ник того, '
+                             'кто писал в беседе.'),
+        'unknown_target': ('❄️ Этот игрок ещё не встречался боту в чатах — сначала '
+                           'кинь в него снежок в общей беседе.'),
+        'frozen': ('🧊 Ты заморожен — обычные броски пока недоступны. Можно лепить '
+                   'снежки вручную в крепости в личке бота.'),
+        'no_stock': ('❄️ Снежки кончились: нужно {needed}, а в запасе {stock}. Они '
+                     'лепятся сами в крепости в личке бота — загляни туда.'),
+        'cooldown': ('⏳ {target} недавно получил от тебя снежок: повторный прицельный '
+                     'бросок возможен через {left}.'),
+        'no_targets': ('❄️ Подходящих целей нет: все либо заморожены, либо не '
+                       'подходят по фильтру.'),
+        'off_season': '❄️ Снег растаял — возвращайся в октябре.',
+        'race': '❄️ Не получилось из-за одновременных команд — попробуй ещё раз.',
+        'pending': '❄️ Эта команда уже выполняется — подожди секунду.',
+        'error': '❄️ Что-то пошло не так — попробуй ещё раз.',
+        'fortress_visible': '🏰 Крепость открыта: другие игроки видят её и журнал.',
+        'fortress_hidden': '🏰 Крепость скрыта: другие игроки её не видят.',
+        'unknown_player': 'игрок #{id}',
+        'miss_single': '💨 Промах! Снежок пролетел мимо {target}.',
+        'miss_salvo': '💨 Промах! Все снежки ({n}) пролетели мимо {target}.',
+        'salvo_prefix': 'Серия из {n}: сработал снежок №{k}.',
+        'freeze': '🎯 {target} замёрз! ❄️',
+        'freeze_weak': ('❄️ {target} уже был заморожен — слабый снежок ничего не '
+                        'изменил, опыт не начислен.'),
+        'effect': 'Смешной эффект: «{effect}».',
+        'dodge': '🙃 {target} увернулся! Снежок снёс {dodge}.',
+        'dodge_empty': 'Снежок растаял — рядом никого подходящего не оказалось.',
+        'dodge_freeze': '{dodge} замёрз! ❄️',
+        'dodge_weak': '{dodge} уже был заморожен — слабый снежок ничего не изменил.',
+        'dodge_dodge': '{dodge} тоже увернулся — цепь не продолжается.',
+        'counter': '🔄 {target} контратаковал!',
+        'counter_freeze': '{victim} замёрз! ❄️',
+        'counter_weak': '{victim} уже был заморожен — слабый снежок ничего не изменил.',
+        'counter_miss': 'Контр-снежок промахнулся.',
+        'counter_dodge': '{victim} увернулся.',
+        'xp_line': 'Опыт: {parts}.',
+        'xp_you': '+{n} тебе',
+        'energy_line': 'Энергия: +{n} ({who}).',
+        'stock_line': 'Осталось снежков: {n}.',
+        'hint': 'Подсказка: ответь на сообщение игрока и напиши /снежок @{username}.',
+        'hours': '{h} ч {m} мин',
+        'minutes': '{m} мин',
+        'less_minute': 'меньше минуты',
+    },
+    'en': {
+        'no_target': ('❄️ A target is required: reply to a player’s message or write '
+                      '/snowball @username. Also try /snowball random and /snowball in chat N.'),
+        'bad_syntax': ('❄️ I did not get that command. Examples: /snowball (as a reply), '
+                       '/snowball @username 3, /snowball random less, /snowball in chat 3.'),
+        'bad_target': ('❄️ A target is a reply to a message or @username. '
+                       'For example: /snowball @username 3.'),
+        'bad_relation': ('❄️ The filter is less, more or = (or меньше, больше, =). '
+                         'For example: /snowball random less.'),
+        'bad_salvo': '❄️ A salvo is 1 to 10 snowballs: /snowball @username 3.',
+        'bad_mass_count': '❄️ You can throw at 1 to 5 players in chat: /snowball in chat 3.',
+        'mass_private': '❄️ “In chat” works only in a group.',
+        'self_throw': '❄️ You cannot throw a snowball at yourself.',
+        'unknown_username': ('❄️ I do not know that @username: the bot has only seen '
+                             'these people in chats. Reply to a player’s message or name '
+                             'someone who wrote in the chat.'),
+        'unknown_target': ('❄️ The bot has not met this player in any chat yet — first '
+                           'throw a snowball at them in a group.'),
+        'frozen': ('🧊 You are frozen — regular throws are unavailable for now. You '
+                   'can craft snowballs by hand in your fortress in the bot’s DM.'),
+        'no_stock': ('❄️ Out of snowballs: {needed} needed, {stock} in stock. They are '
+                     'made automatically in your fortress in the bot’s DM — take a look.'),
+        'cooldown': ('⏳ {target} recently got a snowball from you: the next aimed throw '
+                     'will be possible in {left}.'),
+        'no_targets': ('❄️ No suitable targets: everyone is either frozen or does not '
+                       'match the filter.'),
+        'off_season': '❄️ The snow has melted — come back in October.',
+        'race': '❄️ Simultaneous commands got in the way — please try again.',
+        'pending': '❄️ This command is already running — wait a second.',
+        'error': '❄️ Something went wrong — please try again.',
+        'fortress_visible': '🏰 Fortress visible: other players can see it and its journal.',
+        'fortress_hidden': '🏰 Fortress hidden: other players cannot see it.',
+        'unknown_player': 'player #{id}',
+        'miss_single': '💨 Miss! The snowball flew past {target}.',
+        'miss_salvo': '💨 Miss! All snowballs ({n}) flew past {target}.',
+        'salvo_prefix': 'Salvo of {n}: snowball #{k} landed.',
+        'freeze': '🎯 {target} is frozen! ❄️',
+        'freeze_weak': ('❄️ {target} was already frozen — the weak snowball changed '
+                        'nothing and no XP was granted.'),
+        'effect': 'Silly effect: “{effect}”.',
+        'dodge': '🙃 {target} dodged! The snowball knocked out {dodge}.',
+        'dodge_empty': 'The snowball melted — no suitable player was nearby.',
+        'dodge_freeze': '{dodge} is frozen! ❄️',
+        'dodge_weak': '{dodge} was already frozen — the weak snowball changed nothing.',
+        'dodge_dodge': '{dodge} dodged too — the chain stops here.',
+        'counter': '🔄 {target} counter-attacked!',
+        'counter_freeze': '{victim} is frozen! ❄️',
+        'counter_weak': '{victim} was already frozen — the weak snowball changed nothing.',
+        'counter_miss': 'The counter-snowball missed.',
+        'counter_dodge': '{victim} dodged.',
+        'xp_line': 'XP: {parts}.',
+        'xp_you': '+{n} for you',
+        'energy_line': 'Energy: +{n} ({who}).',
+        'stock_line': 'Snowballs left: {n}.',
+        'hint': 'Hint: reply to the player’s message and write /snowball @{username}.',
+        'hours': '{h} h {m} min',
+        'minutes': '{m} min',
+        'less_minute': 'less than a minute',
+    },
+}
+
+_service: SnowballService | None = None
+
+
+def get_service() -> SnowballService:
+    """Единый сервис «Снежков» над базой бота (ленивая сборка)."""
+    global _service
+    if _service is None:
+        _service = build_service(db)
+    return _service
+
+
+# ---------------------------------------------------------------------------
+# Разбор команды
+# ---------------------------------------------------------------------------
+
+@dataclass
+class ParsedSnowball:
+    mode: str = 'target'          # 'target' | 'random' | 'mass'
+    count: int = 1
+    relation: str | None = None
+    target_tg_id: int | None = None
+    username: str | None = None
+    mentioned_user: Any = None    # aiogram User из text_mention
+    error: str | None = None
+
+
+def _utf16_len(text: str) -> int:
+    return len(text.encode('utf-16-le')) // 2
+
+
+def _args_utf16_span(message: types.Message, raw_args: str) -> tuple[int, int] | None:
+    """Позиция `raw_args` в тексте сообщения (в единицах UTF-16 для entities)."""
+    text = message.text or ''
+    if not raw_args:
+        return None
+    tail = text.split(maxsplit=1)
+    if len(tail) < 2 or tail[1] != raw_args:
+        index = text.rfind(raw_args)
+        if index < 0:
+            return None
+        start = _utf16_len(text[:index])
+        return start, start + _utf16_len(raw_args)
+    start = _utf16_len(text[:len(text) - len(raw_args)])
+    return start, start + _utf16_len(raw_args)
+
+
+def _mention_in_args(message: types.Message, raw_args: str):
+    """`text_mention`-сущность внутри аргументов команды (пользователь без @ника)."""
+    span = _args_utf16_span(message, raw_args)
+    if span is None or not message.entities:
+        return None
+    start, end = span
+    for entity in message.entities:
+        if entity.type != MessageEntityType.TEXT_MENTION or entity.user is None:
+            continue
+        if start <= entity.offset and entity.offset + entity.length <= end:
+            return entity
+    return None
+
+
+def _parse_count(token: str) -> int | None:
+    if not token or not token.isdigit():
+        return None
+    return int(token)
+
+
+def parse_command(message: types.Message, command: CommandObject) -> ParsedSnowball:
+    """Разобрать аргументы `/снежок` в намерение (без обращения к сервису)."""
+    raw_args = (command.args or '').strip()
+    parsed = ParsedSnowball()
+
+    mention = _mention_in_args(message, raw_args) if raw_args else None
+    rest_text = raw_args
+    if mention is not None:
+        mention_text = mention.extract_from(message.text or '')
+        rest = raw_args.replace(mention_text, ' ', 1)
+        parsed.target_tg_id = int(mention.user.id)
+        parsed.mentioned_user = mention.user
+        rest_text = rest
+
+    tokens = rest_text.split()
+    lower = [token.lower() for token in tokens]
+
+    if mention is None and tokens:
+        first = lower[0]
+        if first == 'в' and len(lower) >= 2 and lower[1] == 'чат':
+            return _parse_mass(parsed, tokens[2:])
+        if first == 'in' and len(lower) >= 2 and lower[1] == 'chat':
+            return _parse_mass(parsed, tokens[2:])
+        if first in ('рандом', 'random'):
+            return _parse_relation(parsed, tokens[1:], mode='random')
+        if first in RELATION_TOKENS:
+            return _parse_relation(parsed, tokens, mode='random')
+
+    if mention is not None:
+        # Цель уже задана text_mention: дальше допускается только число серии.
+        if not tokens:
+            return parsed
+        if len(tokens) == 1:
+            count = _parse_count(tokens[0])
+            if count is None:
+                parsed.error = 'bad_syntax'
+                return parsed
+            parsed.count = count
+            return parsed
+        parsed.error = 'bad_syntax'
+        return parsed
+
+    if not tokens:
+        reply = message.reply_to_message
+        sender = reply.from_user if reply is not None else None
+        if sender is not None and not getattr(sender, 'is_bot', False):
+            parsed.target_tg_id = int(sender.id)
+            return parsed
+        parsed.error = 'no_target'
+        return parsed
+
+    # Прицельная команда: [цель | число серии при ответе] [N].
+    reply = message.reply_to_message
+    reply_sender = reply.from_user if reply is not None else None
+    reply_target = (int(reply_sender.id)
+                    if reply_sender is not None and not getattr(reply_sender, 'is_bot', False)
+                    else None)
+
+    first_token = tokens[0]
+    if first_token.isdigit():
+        if reply_target is None:
+            parsed.error = 'no_target'
+            return parsed
+        if len(tokens) > 1:
+            parsed.error = 'bad_syntax'
+            return parsed
+        parsed.target_tg_id = reply_target
+        parsed.count = int(first_token)
+        return parsed
+
+    match = USERNAME_TOKEN_RE.match(first_token)
+    if not match:
+        parsed.error = 'bad_target'
+        return parsed
+    parsed.username = match.group(1)
+    if len(tokens) > 2:
+        parsed.error = 'bad_syntax'
+        return parsed
+    if len(tokens) == 2:
+        count = _parse_count(tokens[1])
+        if count is None:
+            parsed.error = 'bad_syntax'
+            return parsed
+        parsed.count = count
+    return parsed
+
+
+def _parse_mass(parsed: ParsedSnowball, rest: list[str]) -> ParsedSnowball:
+    parsed.mode = 'mass'
+    if not rest:
+        parsed.error = 'bad_syntax'
+        return parsed
+    count = _parse_count(rest[0])
+    if count is None:
+        parsed.error = 'bad_mass_count'
+        return parsed
+    parsed.count = count
+    if len(rest) > 1:
+        if len(rest) > 2:
+            parsed.error = 'bad_syntax'
+            return parsed
+        try:
+            parsed.relation = relation_from_token(rest[1])
+        except InvalidCommand:
+            parsed.error = 'bad_relation'
+    return parsed
+
+
+def _parse_relation(parsed: ParsedSnowball, rest: list[str], *, mode: str) -> ParsedSnowball:
+    parsed.mode = mode
+    if not rest:
+        return parsed
+    if len(rest) > 1:
+        parsed.error = 'bad_syntax'
+        return parsed
+    try:
+        parsed.relation = relation_from_token(rest[0])
+    except InvalidCommand:
+        parsed.error = 'bad_relation'
+    return parsed
+
+
+# ---------------------------------------------------------------------------
+# Имена и тексты
+# ---------------------------------------------------------------------------
+
+def _display_name(user: Any) -> str | None:
+    if user is None:
+        return None
+    parts = [getattr(user, 'first_name', None), getattr(user, 'last_name', None)]
+    name = ' '.join(part for part in parts if part)
+    return name or getattr(user, 'username', None)
+
+
+def _remember_user(names: dict[int, dict[str, Any]], user: Any) -> None:
+    if user is None:
+        return
+    uid = getattr(user, 'id', None)
+    if not isinstance(uid, int):
+        return
+    _remember_entry(names, uid, _display_name(user), getattr(user, 'username', None))
+
+
+def _remember_entry(names: dict[int, dict[str, Any]], uid: int, display_name: str | None,
+                    username: str | None) -> None:
+    entry = names.get(int(uid))
+    if entry is None:
+        names[int(uid)] = {'display_name': display_name, 'username': username}
+        return
+    if not entry.get('display_name') and display_name:
+        entry['display_name'] = display_name
+    if not entry.get('username') and username:
+        entry['username'] = username
+
+
+def _name(names: dict[int, dict[str, Any]], tg_id: int | None, lang: str) -> str:
+    if tg_id is None:
+        return TEXTS[lang]['unknown_player'].format(id='?')
+    entry = names.get(int(tg_id)) or {}
+    if entry.get('display_name'):
+        return str(entry['display_name'])
+    if entry.get('username'):
+        return '@' + str(entry['username'])
+    return TEXTS[lang]['unknown_player'].format(id=int(tg_id))
+
+
+def _username_of(names: dict[int, dict[str, Any]], tg_id: int | None) -> str | None:
+    if tg_id is None:
+        return None
+    entry = names.get(int(tg_id)) or {}
+    username = entry.get('username')
+    return str(username).lstrip('@') if username else None
+
+
+def _effect_title(config: Any, effect_id: str | None, lang: str) -> str | None:
+    if not effect_id:
+        return None
+    effect = config.effect_by_id(effect_id) if hasattr(config, 'effect_by_id') else None
+    if effect is None:
+        return str(effect_id)
+    return effect.title_ru if lang == 'ru' else effect.title_en
+
+
+def _format_duration(seconds: float, lang: str) -> str:
+    t = TEXTS[lang]
+    total_minutes = int(max(0.0, seconds) // 60)
+    if total_minutes < 1:
+        return t['less_minute']
+    hours, minutes = divmod(total_minutes, 60)
+    if hours:
+        return t['hours'].format(h=hours, m=minutes)
+    return t['minutes'].format(m=minutes)
+
+
+def _counter_lines(item: dict[str, Any], *, victim_name: str, lang: str, config: Any) -> list[str]:
+    t = TEXTS[lang]
+    sub = item.get('counter_outcome')
+    lines: list[str] = []
+    if sub == 'freeze':
+        if item.get('counter_applied', True):
+            lines.append(t['counter_freeze'].format(victim=victim_name))
+            title = _effect_title(config, item.get('counter_effect_id'), lang)
+            if title:
+                lines.append(t['effect'].format(effect=title))
+        else:
+            lines.append(t['counter_weak'].format(victim=victim_name))
+    elif sub == 'dodge':
+        lines.append(t['counter_dodge'].format(victim=victim_name))
+    elif sub == 'miss':
+        lines.append(t['counter_miss'])
+    return lines
+
+
+def _render_item_lines(item: dict[str, Any], *, lang: str, names: dict[int, dict[str, Any]],
+                       caster_id: int, config: Any) -> list[str]:
+    """Строки исхода одной цели (общие для одиночного броска и «в чат»)."""
+    t = TEXTS[lang]
+    target_id = item.get('target_tg_id')
+    target_name = _name(names, target_id, lang)
+    caster_name = _name(names, caster_id, lang)
+    outcome = item.get('outcome')
+    lines: list[str] = []
+
+    if outcome == 'freeze':
+        if item.get('applied', True):
+            lines.append(t['freeze'].format(target=target_name))
+            title = _effect_title(config, item.get('effect_id'), lang)
+            if title:
+                lines.append(t['effect'].format(effect=title))
+        else:
+            lines.append(t['freeze_weak'].format(target=target_name))
+    elif outcome == 'dodge':
+        dodge_id = item.get('dodge_target_tg_id')
+        dodge_name = _name(names, dodge_id, lang)
+        lines.append(t['dodge'].format(target=target_name, dodge=dodge_name))
+        if dodge_id is None:
+            lines.append(t['dodge_empty'])
+        else:
+            sub = item.get('dodge_outcome')
+            if sub == 'freeze':
+                if item.get('dodge_applied', True):
+                    lines.append(t['dodge_freeze'].format(dodge=dodge_name))
+                    title = _effect_title(config, item.get('dodge_effect_id'), lang)
+                    if title:
+                        lines.append(t['effect'].format(effect=title))
+                else:
+                    lines.append(t['dodge_weak'].format(dodge=dodge_name))
+            elif sub == 'miss':
+                lines.append(t['dodge_empty'])
+            elif sub == 'dodge':
+                lines.append(t['dodge_dodge'].format(dodge=dodge_name))
+            elif sub == 'counter':
+                lines.append(t['counter'].format(target=dodge_name))
+                lines.extend(_counter_lines(item, victim_name=caster_name, lang=lang,
+                                            config=config))
+    elif outcome == 'counter':
+        lines.append(t['counter'].format(target=target_name))
+        lines.extend(_counter_lines(item, victim_name=caster_name, lang=lang, config=config))
+
+    xp_parts: list[str] = []
+    if item.get('xp_caster'):
+        xp_parts.append(t['xp_you'].format(n=int(item['xp_caster'])))
+    if item.get('xp_target'):
+        xp_parts.append(f"+{int(item['xp_target'])} {target_name}")
+    for other_id, value in (item.get('xp_others') or {}).items():
+        if value:
+            try:
+                other = int(other_id)
+            except (TypeError, ValueError):
+                other = None
+            xp_parts.append(f"+{int(value)} {_name(names, other, lang)}")
+    if xp_parts:
+        lines.append(t['xp_line'].format(parts=', '.join(xp_parts)))
+
+    hint_username = _hint_username(item, names, caster_id)
+    if hint_username:
+        lines.append(t['hint'].format(username=hint_username))
+    return lines
+
+
+def _hint_username(item: dict[str, Any], names: dict[int, dict[str, Any]],
+                   caster_id: int) -> str | None:
+    """Кого подсказать «ответить и кинуть в ответ» по итогу броска."""
+    outcome = item.get('outcome')
+    if outcome == 'counter':
+        # Получил caster → подсказываем ник цели, которая контратаковала.
+        return _username_of(names, item.get('target_tg_id'))
+    if outcome in ('freeze', 'dodge'):
+        # Получила цель (или случайный игрок) → подсказываем ник бросавшего.
+        return _username_of(names, caster_id)
+    return None
+
+
+def _item_from_report(report: Any) -> dict[str, Any]:
+    return {
+        'target_tg_id': report.target_tg_id,
+        'outcome': report.outcome,
+        'applied': report.applied,
+        'dodge_target_tg_id': report.dodge_target_tg_id,
+        'dodge_outcome': report.dodge_outcome,
+        'dodge_applied': report.dodge_applied,
+        'dodge_effect_id': report.dodge_effect_id,
+        'counter_outcome': report.counter_outcome,
+        'counter_applied': report.counter_applied,
+        'counter_effect_id': report.counter_effect_id,
+        'effect_id': report.effect_id,
+        'xp_caster': report.xp_caster,
+        'xp_target': report.xp_target,
+        'xp_others': report.xp_others,
+    }
+
+
+def _energy_recipient_name(report: Any, item: dict[str, Any], *, lang: str,
+                           names: dict[int, dict[str, Any]], caster_id: int) -> str:
+    if report.outcome == 'counter' and report.counter_outcome in ('freeze', 'dodge'):
+        return _name(names, report.target_tg_id, lang)
+    if report.outcome == 'dodge' and item.get('dodge_outcome') == 'counter':
+        return _name(names, item.get('dodge_target_tg_id'), lang)
+    return _name(names, caster_id, lang)
+
+
+def render_single_report(report: Any, *, lang: str, names: dict[int, dict[str, Any]],
+                         caster_id: int, config: Any) -> str:
+    """Текст ответа на одиночный/серийный/«рандом» бросок (одно сообщение)."""
+    t = TEXTS[lang]
+    item = _item_from_report(report)
+    target_name = _name(names, report.target_tg_id, lang)
+    lines: list[str] = []
+
+    if report.outcome == 'miss':
+        if report.kind == 'salvo':
+            lines.append(t['miss_salvo'].format(n=report.salvo_size, target=target_name))
+        else:
+            lines.append(t['miss_single'].format(target=target_name))
+    else:
+        if report.kind == 'salvo':
+            position = next((index + 1 for index, outcome in enumerate(report.outcomes)
+                             if outcome != 'miss'), 1)
+            lines.append(t['salvo_prefix'].format(n=report.salvo_size, k=position))
+        lines.extend(_render_item_lines(item, lang=lang, names=names, caster_id=caster_id,
+                                        config=config))
+
+    if report.energy_granted:
+        who = _energy_recipient_name(report, item, lang=lang, names=names, caster_id=caster_id)
+        lines.append(t['energy_line'].format(n=int(report.energy_granted), who=who))
+    if report.stock_left is not None:
+        lines.append(t['stock_line'].format(n=int(report.stock_left)))
+    return '\n'.join(lines)
+
+
+def render_mass_report(report: Any, *, lang: str, names: dict[int, dict[str, Any]],
+                       caster_id: int, config: Any) -> list[str]:
+    """Отдельное сообщение на каждую цель массового броска (концепт §3)."""
+    t = TEXTS[lang]
+    texts: list[str] = []
+    items = list(report.per_target or [])
+    for index, item in enumerate(items):
+        lines = _render_item_lines(item, lang=lang, names=names, caster_id=caster_id,
+                                   config=config)
+        if index == len(items) - 1 and report.stock_left is not None:
+            lines.append(t['stock_line'].format(n=int(report.stock_left)))
+        texts.append('\n'.join(lines))
+    return texts
+
+
+def error_text(exc: Exception, *, lang: str, names: dict[int, dict[str, Any]],
+               target_tg_id: int | None = None) -> str:
+    t = TEXTS[lang]
+    if isinstance(exc, SeasonClosed):
+        return t['off_season']
+    if isinstance(exc, CooldownActive):
+        return t['cooldown'].format(target=_name(names, target_tg_id, lang),
+                                    left=_format_duration(exc.remaining, lang))
+    if isinstance(exc, InsufficientStock):
+        return t['no_stock'].format(stock=exc.stock, needed=exc.needed)
+    if isinstance(exc, NoTargetsAvailable):
+        return t['no_targets']
+    if isinstance(exc, InvalidCommand):
+        key = _ERROR_CODES.get(exc.code)
+        if key:
+            return t[key]
+    return t['error']
+
+
+_ERROR_CODES = {
+    'self_throw': 'self_throw',
+    'bad_salvo': 'bad_salvo',
+    'bad_mass_count': 'bad_mass_count',
+    'bad_relation': 'bad_relation',
+    'unknown_target': 'unknown_target',
+    'frozen': 'frozen',
+    'no_stock': 'no_stock',
+    'command_pending': 'pending',
+}
+
+
+def _report_ids(report: Any) -> set[int]:
+    ids: set[int] = set()
+    if report.target_tg_id:
+        ids.add(int(report.target_tg_id))
+    if report.dodge_target_tg_id:
+        ids.add(int(report.dodge_target_tg_id))
+    for item in report.per_target or []:
+        for key in ('target_tg_id', 'dodge_target_tg_id'):
+            if item.get(key):
+                ids.add(int(item[key]))
+        for other_id in (item.get('xp_others') or {}):
+            try:
+                ids.add(int(other_id))
+            except (TypeError, ValueError):
+                continue
+    for other_id in (report.xp_others or {}):
+        try:
+            ids.add(int(other_id))
+        except (TypeError, ValueError):
+            continue
+    return ids
+
+
+async def _fill_names(service: SnowballService, names: dict[int, dict[str, Any]],
+                      ids: set[int]) -> None:
+    missing = [tg_id for tg_id in ids
+               if not (names.get(tg_id, {}).get('display_name')
+                       and names.get(tg_id, {}).get('username'))]
+    if not missing:
+        return
+    try:
+        extra = await service.profile_names(missing)
+    except Exception:  # noqa: BLE001 - подписи не должны ломать ответ
+        logger.warning('Снежки: не удалось прочитать имена профилей')
+        return
+    for tg_id, entry in (extra or {}).items():
+        _remember_entry(names, int(tg_id), entry.get('display_name'), entry.get('username'))
+
+
+# ---------------------------------------------------------------------------
+# Обработчики
+# ---------------------------------------------------------------------------
+
+@router.message(Command("снежок", "снежки", "snowball", ignore_case=True))
+async def cmd_snowball(message: types.Message, command: CommandObject,
+                       event_update: types.Update | None = None) -> None:
+    sender = message.from_user
+    if sender is None or getattr(sender, 'is_bot', False):
+        return
+    lang = 'ru' if (command.command or '').lower() in RU_COMMANDS else 'en'
+    t = TEXTS[lang]
+    parsed = parse_command(message, command)
+    if parsed.error:
+        await message.reply(t.get(parsed.error, t['bad_syntax']))
+        return
+
+    is_private = message.chat.type == 'private'
+    chat_id = None if is_private else int(message.chat.id)
+    caster_id = int(sender.id)
+    caster_username = getattr(sender, 'username', None)
+
+    names: dict[int, dict[str, Any]] = {}
+    _remember_user(names, sender)
+    if message.reply_to_message is not None:
+        _remember_user(names, message.reply_to_message.from_user)
+    if parsed.mentioned_user is not None:
+        _remember_user(names, parsed.mentioned_user)
+
+    service = get_service()
+    participants: list[int] = []
+    if chat_id is not None:
+        try:
+            history = await service.store.chat_message_users(chat_id)
+        except Exception:  # noqa: BLE001 - история беседы не должна ломать бросок
+            logger.warning('Снежки: не удалось прочитать историю беседы')
+            history = []
+        for entry in history or []:
+            uid = entry.get('user_id')
+            if not isinstance(uid, int):
+                continue
+            participants.append(uid)
+            _remember_entry(names, uid, entry.get('display_name'), entry.get('username'))
+
+    target_id = parsed.target_tg_id
+    if target_id is None and parsed.username:
+        season_id = core.season_id_for(service.now())
+        target_id = await service.store.find_user_id_by_username(
+            parsed.username, chat_id=chat_id, season_id=season_id)
+        if target_id is None:
+            await message.reply(t['unknown_username'])
+            return
+
+    if parsed.mode == 'mass' and chat_id is None:
+        await message.reply(t['mass_private'])
+        return
+
+    key = tg_update_key(int(event_update.update_id)) if event_update else None
+    try:
+        if parsed.mode == 'mass':
+            report = await service.throw_mass_chat(
+                caster_id, parsed.count, chat_id=chat_id,
+                participant_ids=participants, relation=parsed.relation,
+                command_key=key, language=lang)
+        elif parsed.mode == 'random':
+            report = await service.throw_random(
+                caster_id, relation=parsed.relation, chat_id=chat_id,
+                chat_participant_ids=participants or None,
+                command_key=key, language=lang)
+        else:
+            report = await service.throw(
+                caster_id, int(target_id), count=parsed.count, chat_id=chat_id,
+                chat_participant_ids=participants or None,
+                command_key=key, language=lang,
+                caster_name=(caster_username, _display_name(sender)))
+    except SnowballError as exc:
+        await message.reply(error_text(exc, lang=lang, names=names, target_tg_id=target_id))
+        return
+    except Exception:  # noqa: BLE001 - чужая ошибка не должна оставлять чат без ответа
+        logger.exception('Снежки: команда не выполнена')
+        await message.reply(t['error'])
+        return
+
+    if getattr(report, 'replayed', False):
+        # Повторная доставка того же update: no-op без второго сообщения.
+        return
+
+    await _fill_names(service, names, _report_ids(report))
+    config = service.config
+    if report.kind == 'mass_chat':
+        for text in render_mass_report(report, lang=lang, names=names,
+                                       caster_id=caster_id, config=config):
+            await message.reply(text)
+    else:
+        await message.reply(render_single_report(report, lang=lang, names=names,
+                                                 caster_id=caster_id, config=config))
+
+
+def _is_fortress_toggle(message: types.Message) -> bool:
+    return (message.text or '').strip().lower() in FORTRESS_TOGGLES
+
+
+@router.message(_is_fortress_toggle)
+async def cmd_fortress_toggle(message: types.Message,
+                              event_update: types.Update | None = None) -> None:
+    sender = message.from_user
+    if sender is None or getattr(sender, 'is_bot', False):
+        return
+    visible = FORTRESS_TOGGLES[(message.text or '').strip().lower()]
+    caster_id = int(sender.id)
+    service = get_service()
+    key = tg_update_key(int(event_update.update_id)) if event_update else None
+    try:
+        state = await service.set_fortress_visibility(
+            caster_id, visible, command_key=key,
+            username=getattr(sender, 'username', None),
+            display_name=_display_name(sender))
+    except SnowballError as exc:
+        await message.reply(error_text(exc, lang='ru', names={}))
+        return
+    except Exception:  # noqa: BLE001
+        logger.exception('Снежки: не удалось переключить видимость крепости')
+        await message.reply(TEXTS['ru']['error'])
+        return
+    if state.get('replayed'):
+        return
+    lang = state.get('language') if state.get('language') in TEXTS else 'ru'
+    text_key = 'fortress_visible' if state.get('fortress_visible') else 'fortress_hidden'
+    await message.reply(TEXTS[lang][text_key])

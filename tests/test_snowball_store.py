@@ -361,6 +361,82 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             (await self.store.get_profile(1, caster.season_id)).stock, 3)
 
+    # ---- история сообщений: @username и пул «в чат N» (Этап D) ----------
+
+    async def test_find_user_id_by_username_prefers_current_chat_then_profile(self):
+        season_id = snowball.season_id_for(NOW)
+        await self.store.messages.insert_many([
+            {'chat_id': -1, 'user_id': 10, 'username': 'Anya', 'username_lower': 'anya',
+             'user_name': 'Аня', 'is_bot': False},
+            {'chat_id': -2, 'user_id': 20, 'username': 'anya', 'username_lower': 'anya',
+             'user_name': 'Другая Аня', 'is_bot': False},
+            {'chat_id': -2, 'user_id': 30, 'username_lower': 'botty', 'is_bot': True},
+            {'chat_id': -2, 'user_id': 0, 'username_lower': 'channel'},
+        ])
+        # Текущая беседа важнее прочих.
+        self.assertEqual(await self.store.find_user_id_by_username(
+            '@anya', chat_id=-2), 20)
+        self.assertEqual(await self.store.find_user_id_by_username(
+            'ANYA', chat_id=-1), 10)
+        # Без подсказки по беседе — любое последнее упоминание не-бота.
+        self.assertIn(await self.store.find_user_id_by_username('anya'), {10, 20})
+        # Боты и записи без user_id не находятся.
+        self.assertIsNone(await self.store.find_user_id_by_username('botty', chat_id=-2))
+        self.assertIsNone(await self.store.find_user_id_by_username('channel'))
+        self.assertIsNone(await self.store.find_user_id_by_username(''))
+        # Профиль сезона (snowball_profiles.username) — запасной источник.
+        profile = snowball.create_profile(42, NOW)
+        profile.username = 'Petya'
+        await self.store.insert_profile(profile)
+        self.assertEqual(await self.store.find_user_id_by_username(
+            'petya', chat_id=-9, season_id=season_id), 42)
+
+    async def test_chat_message_users_returns_unique_recent_non_bots(self):
+        await self.store.messages.insert_many([
+            {'chat_id': -5, 'user_id': 1, 'user_name': 'Аня', 'username': 'anya',
+             'is_bot': False, 'createdAt': datetime(2025, 12, 1, 12, 0, 3, tzinfo=timezone.utc)},
+            {'chat_id': -5, 'user_id': 2, 'user_name': 'Борис', 'is_bot': False,
+             'createdAt': datetime(2025, 12, 1, 12, 0, 2, tzinfo=timezone.utc)},
+            {'chat_id': -5, 'user_id': 1, 'user_name': 'Аня', 'is_bot': False,
+             'createdAt': datetime(2025, 12, 1, 12, 0, 1, tzinfo=timezone.utc)},
+            {'chat_id': -5, 'user_id': 9, 'user_name': 'Бот', 'is_bot': True,
+             'createdAt': datetime(2025, 12, 1, 12, 0, 4, tzinfo=timezone.utc)},
+            {'chat_id': -5, 'user_id': 0, 'user_name': 'Канал',
+             'createdAt': datetime(2025, 12, 1, 12, 0, 5, tzinfo=timezone.utc)},
+            {'chat_id': -6, 'user_id': 7, 'user_name': 'Чужой', 'is_bot': False,
+             'createdAt': datetime(2025, 12, 1, 12, 0, 5, tzinfo=timezone.utc)},
+            {'chat_id': -5, 'user_name': 'Старое сообщение без user_id'},
+        ])
+        users = await self.store.chat_message_users(-5)
+        self.assertEqual([user['user_id'] for user in users], [1, 2])
+        self.assertEqual(users[0]['display_name'], 'Аня')
+        self.assertEqual(users[0]['username'], 'anya')
+        self.assertIsNone(users[1]['username'])
+
+    async def test_fortress_visibility_roundtrip_and_revision_bump(self):
+        season_id = snowball.season_id_for(NOW)
+        self.assertIsNone(await self.store.get_fortress_visible(1, season_id))
+        self.assertFalse(await self.store.set_fortress_visible(1, season_id, False, now=NOW))
+        profile = snowball.create_profile(1, NOW)
+        await self.store.insert_profile(profile)
+        self.assertTrue(await self.store.get_fortress_visible(1, season_id))
+        self.assertTrue(await self.store.set_fortress_visible(1, season_id, False, now=NOW))
+        self.assertFalse(await self.store.get_fortress_visible(1, season_id))
+        stored = await self.store.get_profile_with_revision(1, season_id)
+        self.assertEqual(stored[1], 1)  # ревизия увеличена атомарным update_one
+
+    async def test_store_unwraps_database_wrapper(self):
+        """`SnowballStore` принимает и обёртку `database.Database` (поле `.db`)."""
+        class Wrapper:
+            def __init__(self, inner):
+                self.db = inner
+
+        wrapped = SnowballStore(Wrapper(AsyncMongoMockClient().wrapped))
+        await wrapped.ensure_indexes()
+        profile = snowball.create_profile(5, NOW)
+        self.assertTrue(await wrapped.insert_profile(profile))
+        self.assertEqual((await wrapped.get_profile(5, profile.season_id)).tg_id, 5)
+
 
 def snowball_safe_rng():
     """RNG, всегда дающий «Замёрз» и первый эффект реестра (детерминированно)."""
