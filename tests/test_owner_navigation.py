@@ -110,7 +110,8 @@ class PrivateScreensTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('готово к проверке: 1', text)
         self.assertTrue({'owner_panel:news', 'gnews:home', 'news_panel:scripts', 'news_panel:editions',
                          'ovideo:open', 'owner_panel:status', 'owner_panel:group_menu',
-                         'owner_panel:media', 'owner_panel:help', 'owner_panel:raid_stats'} <= callbacks(markup))
+                         'owner_panel:media', 'owner_panel:help', 'owner_panel:raid_stats',
+                         'snowball_owner:home'} <= callbacks(markup))
         self.assertIn('❌ Закрыть', labels(markup))
         self.assertIn('🔄 Обновить', labels(markup))
 

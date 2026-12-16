@@ -49,6 +49,7 @@ async def home_content():
             '✉️ Сообщение в чат — текст, фото, GIF, видео или кружок от имени бота\n'
             '👥 Группы — доступ, расписания и очки\n'
             '🎮 Статистика RAID — профили и завершённые забеги\n'
+            '❄️ Снежки — статус, топы, сезоны, чаты и Mini App\n'
             '💬 Отзывы и тестеры — сводка для копирования и статистика тестеров\n'
             '🎨 Картинки и поиск — общие настройки всех чатов\n\n'
             'Настройки картинок и поиска действуют во всех чатах. '
@@ -66,6 +67,7 @@ async def home_content():
     builder.button(text='❓ Справка', callback_data='owner_panel:help')
     builder.adjust(1, 2, 2, 2, 2)
     builder.row(types.InlineKeyboardButton(text='🎮 Статистика RAID', callback_data='owner_panel:raid_stats'))
+    builder.row(types.InlineKeyboardButton(text='❄️ Снежки', callback_data='snowball_owner:home'))
     fb_label = f'💬 Отзывы и тестеры ({unread_fb})' if unread_fb else '💬 Отзывы и тестеры'
     builder.row(types.InlineKeyboardButton(text=fb_label, callback_data='fb_owner:home'))
     add_nav(builder, refresh='owner_panel:home')
@@ -114,6 +116,7 @@ COMMAND_GROUPS = (
         ('/menu', 'интерактивное меню пользователя'),
         ('/raid', 'открыть RAID: Магия стали'),
         ('/raid_top', 'общий рейтинг RAID'),
+        ('/snowball', 'открыть «Снежки»: Mini App в личке, в чатах — /снежок'),
         ('/feedback', 'оставить отзыв, баг или идею'),
         ('/feedback_summary', 'сводка отзывов и статистика тестеров (только ЛС владельца)'),
     ]),

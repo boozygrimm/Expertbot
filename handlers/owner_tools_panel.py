@@ -464,6 +464,20 @@ async def receive_input(message: types.Message, state: FSMContext):
             from handlers import news_owner_drafts
             await getattr(news_owner_drafts, handler)(proxy(message, message.from_user, text=content,
                                                              for_program=data.get('for_program', False)))
+        elif action == 'snowball_grant':
+            from handlers import snowball_owner_panel as snowball_panel
+            try:
+                target, kind, amount = snowball_panel.parse_grant(text)
+                tg_id, name = await snowball_panel.resolve_grant_target(db, target)
+            except ValueError as exc:
+                # Остаёмся в состоянии ввода: владелец может исправить сообщение.
+                return await message.answer(str(exc) + ' Исправь ввод или отмени.', parse_mode=None)
+            await state.clear()
+            symbol = snowball_panel.GRANT_SYMBOLS[kind]
+            await new_confirmation(message, message.from_user.id, 'snowball_grant',
+                f'Выдать {amount} {symbol} игроку {name} (ID {tg_id})? '
+                'Запишем в профиль текущего сезона; лимита суммы нет.',
+                target_tg_id=tg_id, target_name=name, kind=kind, amount=amount)
         elif action in ('points', 'points_amount'):
             parts = text.split() if action == 'points' else [str(data['player_id']), text]
             if len(parts) != 2 or not parts[0].isascii() or not parts[0].isdigit() or len(parts[0]) > 15:
@@ -893,6 +907,33 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
                         await owner_program.create(db.db, callback.from_user.id, program_id, data['draft_ids'])
                         program = await owner_program.get(db.db, callback.from_user.id, program_id)
                         await news_owner_drafts.show_program(message, program_id, program=program, panel_mode=True)
+            elif name == 'snowball_purge':
+                from handlers import snowball_owner_panel
+                report = await snowball_owner_panel.run_purge(db)
+                await message.answer(
+                    '🧹 Сезоны старше текущего удалены:\n'
+                    f'· профилей: {report.get("profiles", 0)}\n'
+                    f'· участников: {report.get("participants", 0)}\n'
+                    f'· журнала: {report.get("journal", 0)}', parse_mode=None)
+            elif name in ('snowball_chat_on', 'snowball_chat_off'):
+                from handlers import snowball_owner_panel
+                changed = await snowball_owner_panel.run_chat_toggle(db, name == 'snowball_chat_on')
+                await message.answer(
+                    f'💬 Бесед переключено: {changed}. Обнови экран «Беседы» в пульте.',
+                    parse_mode=None)
+            elif name == 'snowball_grant':
+                from handlers import snowball_owner_panel
+                try:
+                    result = await snowball_owner_panel.run_grant(
+                        db, data['target_tg_id'], data['kind'], data['amount'])
+                except ValueError as exc:
+                    await message.answer(str(exc), parse_mode=None)
+                else:
+                    symbol = snowball_owner_panel.GRANT_SYMBOLS[result['kind']]
+                    name_of = data.get('target_name') or str(result['tg_id'])
+                    await message.answer(
+                        f'➕ Выдано {result["amount"]} {symbol} игроку {name_of} — '
+                        f'сейчас {result["value"]} {symbol}.', parse_mode=None)
             else:
                 raise ValueError('Неизвестное действие')
             await db.db.owner_panel_confirmations.update_one({'_id': token, 'stage': 'running'}, {'$set': {'stage': 'done'}})
