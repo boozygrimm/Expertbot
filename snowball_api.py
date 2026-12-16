@@ -72,6 +72,7 @@ _ERROR_STATUS: dict[str, int] = {
     'request_id_required': 400,
     'bad_request_id': 400,
     'bad_limit': 400,
+    'bad_language': 400,
     'self_throw': 400,
     'bad_salvo': 400,
     'bad_mass_count': 400,
@@ -209,9 +210,12 @@ def register_snowball_routes(
                 request, max_bytes=MAX_COMMAND_BODY_BYTES)
             if err_resp is not None:
                 return err_resp
+            raw_language = payload.get('language')
+        else:
+            raw_language = request.query.get('language')
         try:
             state = await service.get_state(
-                user['tg_id'], language=_parse_language(payload.get('language')),
+                user['tg_id'], language=_parse_language(raw_language),
                 username=user.get('username') or None,
                 display_name=user.get('display_name') or None)
         except SnowballError as exc:
@@ -284,7 +288,22 @@ def register_snowball_routes(
             events = await service.get_journal(user['tg_id'], limit=limit)
         except SnowballError as exc:
             return _service_error_response(exc)
-        return web.json_response({'ok': True, 'events': events})
+        # Подписи участников для своего журнала: только имена профилей сезона
+        # (то, что и так видно в чатах), без чужих журналов и чужих крепостей.
+        ids: set[int] = {int(user['tg_id'])}
+        for event in events:
+            for key in ('caster_tg_id', 'target_tg_id'):
+                value = event.get(key)
+                if isinstance(value, int) and not isinstance(value, bool):
+                    ids.add(value)
+        try:
+            names = await service.profile_names(sorted(ids))
+        except Exception:  # noqa: BLE001 - подписи не должны ломать журнал
+            names = {}
+        return web.json_response({
+            'ok': True, 'events': events,
+            'names': {str(tg_id): entry for tg_id, entry in names.items()},
+        })
 
     async def handle_top(request: web.Request) -> web.Response:
         """Локальный топ беседы: имя, опыт, ранг участников-игроков этой беседы."""
@@ -309,6 +328,84 @@ def register_snowball_routes(
             return _service_error_response(exc)
         return web.json_response({'ok': True, 'entries': entries})
 
+    async def handle_top_latest(request: web.Request) -> web.Response:
+        """Топ последней беседы игрока (Mini App не выбирает чат вручную)."""
+        user = await _auth_user(request)
+        if user is None:
+            return web.json_response(_error_payload('unauthorized'), status=401)
+        if service is None:
+            return web.json_response(_error_payload('module_disabled'), status=503)
+        if not _limited(f'snowball:top:{user["tg_id"]}', limit=60):
+            return web.json_response(_error_payload('rate_limited'), status=429)
+        raw_limit = request.query.get('limit', '10')
+        limit = _parse_int(raw_limit)
+        if limit is None or limit < 1 or limit > 50:
+            return web.json_response(_error_payload('bad_limit'), status=400)
+        try:
+            latest = await service.latest_chat_top(user['tg_id'], limit=limit)
+        except SnowballError as exc:
+            return _service_error_response(exc)
+        return web.json_response({'ok': True, **latest})
+
+    async def handle_language(request: web.Request) -> web.Response:
+        """Сохранить язык Mini App в профиле игрока (RU/EN, переживает сброс)."""
+        user = await _auth_user(request)
+        if user is None:
+            return web.json_response(_error_payload('unauthorized'), status=401)
+        if service is None:
+            return web.json_response(_error_payload('module_disabled'), status=503)
+        if not _limited(f'snowball:language:{user["tg_id"]}', limit=30):
+            return web.json_response(_error_payload('rate_limited'), status=429)
+        payload, err_resp = await _read_json_body(
+            request, max_bytes=MAX_COMMAND_BODY_BYTES)
+        if err_resp is not None:
+            return err_resp
+        language = payload.get('language')
+        if not isinstance(language, str) or language.strip().lower() not in ('ru', 'en'):
+            return web.json_response(_error_payload('bad_language'), status=400)
+        try:
+            state = await service.set_language(
+                user['tg_id'], _parse_language(language),
+                username=user.get('username') or None,
+                display_name=user.get('display_name') or None)
+        except SnowballError as exc:
+            return _service_error_response(exc)
+        return web.json_response(state)
+
+    async def handle_fortress_visibility(request: web.Request) -> web.Response:
+        """Переключатель `+креп`/`-креп` из Mini App (один MVP-флаг)."""
+        user = await _auth_user(request)
+        if user is None:
+            return web.json_response(_error_payload('unauthorized'), status=401)
+        if service is None:
+            return web.json_response(_error_payload('module_disabled'), status=503)
+        if not _limited(f'snowball:fortress:{user["tg_id"]}', limit=30):
+            return web.json_response(_error_payload('rate_limited'), status=429)
+        payload, err_resp = await _read_json_body(
+            request, max_bytes=MAX_COMMAND_BODY_BYTES)
+        if err_resp is not None:
+            return err_resp
+        visible = payload.get('visible')
+        if not isinstance(visible, bool):
+            return web.json_response(_error_payload('bad_request', 'visible'), status=400)
+        request_id = payload.get('request_id')
+        command_key = None
+        if request_id is not None:
+            if not isinstance(request_id, str) or not REQUEST_ID_RE.match(request_id):
+                return web.json_response(_error_payload('bad_request_id'), status=400)
+            season_id = core.season_id_for(service.now())
+            command_key = (app_key(user['tg_id'], 'fortress', None, season_id, request_id)
+                           if season_id is not None else None)
+        try:
+            state = await service.set_fortress_visibility(
+                user['tg_id'], visible, language=_parse_language(payload.get('language')),
+                command_key=command_key,
+                username=user.get('username') or None,
+                display_name=user.get('display_name') or None)
+        except SnowballError as exc:
+            return _service_error_response(exc)
+        return web.json_response(state)
+
     app.router.add_get(f'{SNOWBALL_API_PREFIX}/health', handle_health)
     app.router.add_get(f'{SNOWBALL_API_PREFIX}/state', handle_state)
     app.router.add_post(f'{SNOWBALL_API_PREFIX}/state', handle_state)
@@ -316,3 +413,6 @@ def register_snowball_routes(
     app.router.add_post(f'{SNOWBALL_API_PREFIX}/craft/collect', handle_craft_collect)
     app.router.add_get(f'{SNOWBALL_API_PREFIX}/journal', handle_journal)
     app.router.add_get(f'{SNOWBALL_API_PREFIX}/top', handle_top)
+    app.router.add_get(f'{SNOWBALL_API_PREFIX}/top/latest', handle_top_latest)
+    app.router.add_post(f'{SNOWBALL_API_PREFIX}/language', handle_language)
+    app.router.add_post(f'{SNOWBALL_API_PREFIX}/fortress', handle_fortress_visibility)

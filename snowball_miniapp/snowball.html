@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ru" data-snowball-lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b2239">
+<meta name="snowball-build" content="__SNOWBALL_BUILD__">
+<title>Снежки · Крепость</title>
+<style>
+/*__STYLE__*/
+</style>
+</head>
+<body>
+<div id="app" class="app" data-screen="loading">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">❄️</span>
+      <div class="brand-text">
+        <strong id="brand-title">Снежки · Крепость</strong>
+        <span id="brand-sub" class="brand-sub"></span>
+      </div>
+    </div>
+    <div class="lang-switch" role="group" id="lang-switch">
+      <button type="button" class="lang-btn" data-lang="ru" id="lang-ru" aria-pressed="true">RU</button>
+      <button type="button" class="lang-btn" data-lang="en" id="lang-en" aria-pressed="false">EN</button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="card center" id="screen-loading">
+      <div class="big-emoji spin" aria-hidden="true">❄️</div>
+      <p id="loading-text"></p>
+    </section>
+
+    <section class="card center" id="screen-login" hidden>
+      <div class="big-emoji" aria-hidden="true">🧊</div>
+      <h2 id="login-title"></h2>
+      <p id="login-text"></p>
+    </section>
+
+    <section class="card center" id="screen-error" hidden>
+      <div class="big-emoji" aria-hidden="true">🌨️</div>
+      <p id="error-text"></p>
+      <button type="button" class="btn btn-primary" id="retry-btn"></button>
+    </section>
+
+    <section class="card center" id="screen-offseason" hidden>
+      <div class="big-emoji" aria-hidden="true">🌧️</div>
+      <h2 id="offseason-title"></h2>
+      <p id="offseason-body"></p>
+      <p class="hint muted" id="offseason-hint"></p>
+      <button type="button" class="btn btn-ghost" id="offseason-refresh-btn"></button>
+    </section>
+
+    <div id="screens-fortress" hidden>
+      <section class="card" id="card-storage">
+        <div class="card-head">
+          <h2 id="storage-title"></h2>
+          <span class="pill" id="frozen-pill" hidden></span>
+        </div>
+        <div class="stock-line">
+          <span class="stock-big" id="stock-big">0</span>
+          <span class="stock-of" id="stock-of"></span>
+        </div>
+        <div class="bar" id="stock-bar-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span id="stock-bar"></span>
+        </div>
+        <p class="hint" id="stock-progress"></p>
+        <p class="hint muted" id="production-hint"></p>
+        <button type="button" class="btn btn-primary" id="craft-btn"></button>
+        <p class="hint" id="craft-hint"></p>
+      </section>
+
+      <section class="card" id="card-status">
+        <div class="card-head"><h2 id="status-title"></h2></div>
+        <p id="frozen-line"></p>
+        <p id="effect-line"></p>
+      </section>
+
+      <section class="card stats-grid" id="card-stats">
+        <div class="stat">
+          <span class="stat-label" id="xp-label"></span>
+          <strong class="stat-value" id="xp-value">0</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label" id="rank-label"></span>
+          <strong class="stat-value" id="rank-value"></strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label" id="energy-label"></span>
+          <strong class="stat-value" id="energy-value">0</strong>
+        </div>
+        <p class="hint muted span-2" id="energy-hint"></p>
+      </section>
+
+      <section class="card" id="card-visibility">
+        <div class="card-head"><h2 id="visibility-title"></h2></div>
+        <p id="visibility-state"></p>
+        <button type="button" class="btn btn-ghost" id="visibility-btn"></button>
+      </section>
+
+      <section class="card" id="card-buildings">
+        <div class="card-head"><h2 id="buildings-title"></h2></div>
+        <div class="plates" id="buildings-plates"></div>
+        <p class="hint muted" id="buildings-hint"></p>
+      </section>
+
+      <section class="card" id="card-journal">
+        <div class="card-head"><h2 id="journal-title"></h2></div>
+        <ul class="rows" id="journal-rows"></ul>
+        <p class="hint muted" id="journal-empty" hidden></p>
+      </section>
+
+      <section class="card" id="card-top">
+        <div class="card-head"><h2 id="top-title"></h2></div>
+        <p class="hint muted" id="top-chat" hidden></p>
+        <ol class="rows" id="top-rows"></ol>
+        <p class="hint muted" id="top-empty" hidden></p>
+      </section>
+
+      <p class="foot hint muted" id="demo-notice" hidden></p>
+      <button type="button" class="btn btn-ghost" id="refresh-btn"></button>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+</div>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+/*__SCRIPT__*/
+</script>
+</body>
+</html>

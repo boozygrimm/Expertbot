@@ -8,7 +8,7 @@ Telegram-бот на `aiogram` с несколькими режимами раб
 - музыка и расшифровка голосовых
 - мини-игры в чате
 - игра **RAID: Магия стали** (Telegram Mini App + Android APK с Web-OTA, облачными сохранениями и общим лидербордом)
-- сезонная чат-игра **«Снежки»** с отдельным Telegram Mini App (в разработке: готовы ядро `snowball/`, доменный сервис, HTTP API крепости и чатовые команды `/снежок`/`/snowball`; Mini App пока нет; см. [`docs/SNOWBALL_GAME_CONCEPT.md`](docs/SNOWBALL_GAME_CONCEPT.md))
+- сезонная чат-игра **«Снежки»** с отдельным Telegram Mini App «Крепость» (`/крепость`, страница `snowball.html`, исходники `snowball_miniapp/`; см. [`docs/SNOWBALL_GAME_CONCEPT.md`](docs/SNOWBALL_GAME_CONCEPT.md))
 
 Проект работает как long polling бот и одновременно поднимает HTTP-сервер через `aiohttp` (healthcheck + облачное API RAID в `raid_api.py`).
 
@@ -18,7 +18,7 @@ Telegram-бот на `aiogram` с несколькими режимами раб
 
 ## RAID: Магия стали
 
-Единственное реализованное мини-приложение проекта — **RAID: Магия стали** (`/raid`, `/raid_top`,
+Первое и основное мини-приложение проекта — **RAID: Магия стали** (`/raid`, `/raid_top`,
 исходники `miniapp_preview/`, собранная страница `lunapark-raid-magitech.html`,
 манифест обновлений `raid-manifest.json`, Android-оболочка `android/`, облачное API
 и синхронизация в `raid_api.py`). Поддерживаются русский и английский интерфейсы,
@@ -122,31 +122,74 @@ npm test --prefix miniapp_preview         # автотесты RAID (unit + jsdo
 [`android/README.md`](android/README.md), про дорожную карту — в
 [`RAID_PLAN.md`](RAID_PLAN.md).
 
-## Планируемая игра «Снежки» (в разработке: команды готовы, Mini App ещё нет)
+### Пересборка снежной страницы («Снежки»)
 
-Готовится отдельная сезонная чат-игра по мотивам лабораторной прокачки и атак
-из «Био-войн»: игроки бросают снежки командами бота, развивают снежную крепость
+`snowball.html` в корне — тоже **собранный** артефакт, но отдельный от RAID:
+исходники лежат в `snowball_miniapp/` (`app.js`, `snowball.css`,
+`snowball.html`-шаблон), сборка — `python3 snowball_miniapp/build_snowball.py`
+(ей не нужен Node: если рядом есть `esbuild`, он сжимает JS/CSS, иначе скрипт
+делает это сам). Внутри страницы метка `<meta name="snowball-build">`, её
+читает `snowball/web.py` и подставляет `?v=<метка>` в кнопку Web App.
+
+```bash
+python3 snowball_miniapp/build_snowball.py   # собрать snowball.html в корень
+python3 snowball_miniapp/check_build.py      # проверить, что страница не устарела
+node --test snowball_miniapp/test.mjs        # тесты клиента (Node.js 20+, без зависимостей)
+```
+
+Страница не участвует в `raid-manifest.json` и Web-OTA Android. Публичный
+адрес по умолчанию — `https://boozygrimm.github.io/Expertbot/snowball.html`
+(переменная `SNOWBALL_PUBLIC_URL`). Предпросмотр без Telegram:
+`snowball.html?demo=1`.
+
+## Сезонная игра «Снежки» (Mini App «Крепость» готова)
+
+Отдельная сезонная чат-игра по мотивам лабораторной прокачки и атак из
+«Био-войн»: игроки бросают снежки командами бота, развивают снежную крепость
 в отдельном Telegram Mini App, получают сезонный опыт и тратят Энергию на
 улучшения. Сезон длится с 1 октября по 1 мая (UTC); в межсезонье игра
 останавливается, а игровой прогресс и результаты удаляются без архива. Первая
-версия задумана с простым интерфейсом и базовыми исходами (Замёрз / промах /
-уворот / контратака); изометрический арт и цепные отбивания отложены. Игра
-реализована пока только серверная основа: **2026-12-15 владелец разрешил
-продолжить разработку**, и Этап B (чистое игровое ядро `snowball/` и тонкое
-хранилище `snowball/store.py`, тесты `tests/test_snowball_{core,store}.py`), а
-затем Этап C (доменный сервис `snowball/service.py`, HTTP API крепости
-`snowball_api.py` на `/api/snowball/*`, подключение коллекций `snowball_*` и
-индексов под `SNOWBALL_ENABLED=1`, тесты `tests/test_snowball_{service,api}.py`)
-уже в коде; затем Этап D — чатовые команды `/снежок`/`/снежки` и `/snowball`
-(ответ на сообщение, `@username`, `рандом`, `в чат N`, `+креп`/`-креп`,
-обработчик `handlers/snowball.py`, тесты `tests/test_snowball_handlers.py`);
-Mini App пока нет — это следующий этап (модуль по умолчанию выключен:
-`SNOWBALL_ENABLED=0`, плюс модуль «Снежки» в панели чата). Разработка
-RAID на паузе и не связана со снежной игрой (решение владельца, 2026-12-14).
-Принятые решения, отложенные вопросы и техническая оценка собраны в
-[`docs/SNOWBALL_GAME_CONCEPT.md`](docs/SNOWBALL_GAME_CONCEPT.md); план реализации —
-в [`docs/SNOWBALL_GAME_AGENT_PLAN.md`](docs/SNOWBALL_GAME_AGENT_PLAN.md); протокол и
-модель данных — в [`docs/SNOWBALL_GAME_PROTOCOL.md`](docs/SNOWBALL_GAME_PROTOCOL.md).
+версия — простой интерфейс и базовые исходы (Замёрз / промах / уворот /
+контратака); изометрический арт и цепные отбивания отложены.
+
+Модуль по умолчанию выключен: `SNOWBALL_ENABLED=0`, плюс модуль «Снежки» в
+панели чата. Готовые этапы:
+
+- **B.** Чистое игровое ядро `snowball/` и тонкое хранилище `snowball/store.py`
+  (`tests/test_snowball_{core,store}.py`).
+- **C.** Доменный сервис `snowball/service.py`, HTTP API крепости
+  `snowball_api.py` на `/api/snowball/*`, коллекции `snowball_*` и индексы под
+  `SNOWBALL_ENABLED=1` (`tests/test_snowball_{service,api}.py`).
+- **D.** Чатовые команды `/снежок`/`/снежки` и `/snowball` (ответ на сообщение,
+  `@username`, `рандом`, `в чат N`), `+креп`/`-креп` в `handlers/snowball.py`
+  (`tests/test_snowball_handlers.py`).
+- **E.** Снежная Mini App «Крепость»: команда `/крепость` (и диплинк
+  `/start snowball`) в личке показывает карточку с Web App-кнопкой, та же
+  кнопка **❄️ Снежки** добавлена в `/menu` рядом с RAID (в группе — ссылка на
+  личку бота). Страница `snowball.html` в корне (публичный адрес
+  `https://boozygrimm.github.io/Expertbot/snowball.html`, переопределяется
+  `SNOWBALL_PUBLIC_URL`) собирается из `snowball_miniapp/` командой
+  `python3 snowball_miniapp/build_snowball.py`; отдельный шаг CI проверяет
+  сборку (`snowball_miniapp/check_build.py`) и гоняет `node --test
+  snowball_miniapp/test.mjs`. Сборка RAID (`miniapp_preview/`) снежную страницу
+  не знает, Android Web-OTA её не трогает. На экране: запас и вместимость,
+  таймер производства, ручная лепка (старт/забрать), заморозка и смешной
+  эффект, сезонный опыт, ранг, Энергия, переключатель видимости крепости,
+  журнал сезона, локальный топ последней беседы игрока, RU/EN (старт — язык
+  Telegram, выбор сохраняется в профиле) и экран «сезон закрыт» в межсезонье.
+  Постройки показаны «табличками» без цен — их механика в следующем этапе.
+  HTTP API для Mini App: `GET /api/snowball/state`, `POST /api/snowball/language`,
+  `GET /api/snowball/top/latest`, `POST /api/snowball/fortress` (к уже
+  существующим `craft/start`, `craft/collect`, `journal`, `top`).
+- **F–H** (опыт/лимиты, арт и изометрия, цепные отбивания) — по отдельному
+  подтверждению владельца.
+
+Разработка RAID на паузе и не связана со снежной игрой (решение владельца,
+2026-12-14). Принятые решения, отложенные вопросы и техническая оценка собраны
+в [`docs/SNOWBALL_GAME_CONCEPT.md`](docs/SNOWBALL_GAME_CONCEPT.md); план
+реализации — в [`docs/SNOWBALL_GAME_AGENT_PLAN.md`](docs/SNOWBALL_GAME_AGENT_PLAN.md);
+протокол и модель данных — в
+[`docs/SNOWBALL_GAME_PROTOCOL.md`](docs/SNOWBALL_GAME_PROTOCOL.md).
 
 ## Текущее состояние
 
@@ -630,7 +673,7 @@ python -m unittest discover -s tests -v
 
 ## Документация
 
-- [Концепт сезонной чат-игры «Снежки» (в разработке: готовы команды и API крепости)](docs/SNOWBALL_GAME_CONCEPT.md)
+- [Концепт сезонной чат-игры «Снежки» (команды, API и Mini App «Крепость»)](docs/SNOWBALL_GAME_CONCEPT.md)
 - [План работы агента над «Снежками» (Этапы A–H)](docs/SNOWBALL_GAME_AGENT_PLAN.md)
 - [Протокол и модель данных «Снежков» (Этап A)](docs/SNOWBALL_GAME_PROTOCOL.md)
 - [Команды и обращения](COMMANDS.md)

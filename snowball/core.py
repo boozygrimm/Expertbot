@@ -77,6 +77,13 @@ def season_bounds(season_id: int) -> tuple[float, float]:
     return start, end
 
 
+def next_season_start(now: float) -> float:
+    """Момент открытия следующего сезона (1 октября 00:00 UTC) начиная с `now`."""
+    dt = datetime.fromtimestamp(now, tz=timezone.utc)
+    year = dt.year + 1 if dt.month >= 10 else dt.year
+    return datetime(year, 10, 1, tzinfo=timezone.utc).timestamp()
+
+
 def current_season(now: float) -> int:
     """`:func:`season_id_for`, но с ошибкой :class:`SeasonClosed` в межсезонье."""
     season_id = season_id_for(now)

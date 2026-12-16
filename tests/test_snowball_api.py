@@ -382,6 +382,106 @@ class SnowballApiTests(AioHTTPTestCase):
                 'tg_id', 'display_name', 'username', 'seasonal_xp', 'rank'})
         self.assertNotIn(3, [entry['tg_id'] for entry in entries])
 
+    # ---- язык, последняя беседа, видимость крепости (Этап E) -----------
+
+    async def test_state_accepts_language_query_and_reports_timers(self):
+        resp = await self.client.get(
+            '/api/snowball/state?language=en', headers=auth_headers(1))
+        self.assertEqual(resp.status, 200)
+        data = await resp.json()
+        # Первый вход: профиля ещё нет, язык из query создаёт его сразу на en
+        # (так страница сохраняет язык Telegram на профиль).
+        self.assertEqual(data['language'], 'en')
+        self.assertEqual(data['server_now'], self.now)
+        self.assertAlmostEqual(data['next_snowball_at'], self.now + 3600, places=3)
+        self.assertIn('season_start', data)
+        self.assertIn('effect_title', data)
+
+    async def test_language_endpoint_persists_and_validates(self):
+        missing = await self.client.post(
+            '/api/snowball/language', json={}, headers=auth_headers(1))
+        self.assertEqual(missing.status, 400)
+        self.assertEqual((await missing.json())['error'], 'bad_language')
+
+        bad = await self.client.post(
+            '/api/snowball/language', json={'language': 'de'}, headers=auth_headers(1))
+        self.assertEqual(bad.status, 400)
+
+        noauth = await self.client.post('/api/snowball/language', json={'language': 'en'})
+        self.assertEqual(noauth.status, 401)
+
+        saved = await self.client.post(
+            '/api/snowball/language', json={'language': 'en'}, headers=auth_headers(1))
+        self.assertEqual(saved.status, 200)
+        state = await saved.json()
+        self.assertEqual(state['language'], 'en')
+        self.assertEqual(state['stock'], 3)
+
+        again = await self.client.get('/api/snowball/state', headers=auth_headers(1))
+        self.assertEqual((await again.json())['language'], 'en')
+
+    async def test_top_latest_uses_last_chat_of_user(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        empty = await self.client.get('/api/snowball/top/latest', headers=auth_headers(1))
+        self.assertEqual(empty.status, 200)
+        self.assertEqual(await empty.json(), {'ok': True, 'chat_id': None, 'entries': []})
+
+        await self.service.throw(1, 2, now=self.now, chat_id=CHAT,
+                                 chat_participant_ids=[1, 2])
+        resp = await self.client.get('/api/snowball/top/latest', headers=auth_headers(1))
+        self.assertEqual(resp.status, 200)
+        data = await resp.json()
+        self.assertEqual(data['chat_id'], CHAT)
+        self.assertEqual([entry['tg_id'] for entry in data['entries']], [1, 2])
+        self.assertEqual(data['entries'][0]['seasonal_xp'], 10)
+
+        bad_limit = await self.client.get(
+            '/api/snowball/top/latest?limit=0', headers=auth_headers(1))
+        self.assertEqual(bad_limit.status, 400)
+
+    async def test_journal_enriches_names_only_for_participants(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        await self.seed_profile(3)
+        profile = await self.store.get_profile(2, self.season_id)
+        profile.display_name = 'Цель'
+        profile.username = 'target_user'
+        await self.store.save_profile(profile)
+        await self.service.throw(1, 2, now=self.now, chat_id=CHAT,
+                                 chat_participant_ids=[1, 2])
+        resp = await self.client.get('/api/snowball/journal', headers=auth_headers(1))
+        data = await resp.json()
+        self.assertEqual(set(data['names']), {'1', '2'})
+        self.assertEqual(data['names']['2']['display_name'], 'Цель')
+        self.assertEqual(data['names']['2']['username'], 'target_user')
+        self.assertNotIn('3', data['names'])
+
+    async def test_fortress_toggle_is_idempotent_and_validated(self):
+        await self.seed_profile(1)
+        bad = await self.client.post(
+            '/api/snowball/fortress', json={'visible': 'yes'}, headers=auth_headers(1))
+        self.assertEqual(bad.status, 400)
+        bad_id = await self.client.post(
+            '/api/snowball/fortress', json={'visible': False, 'request_id': 'x'},
+            headers=auth_headers(1))
+        self.assertEqual(bad_id.status, 400)
+
+        body = {'visible': False, 'request_id': 'fortress-0001'}
+        first = await self.post_json('/api/snowball/fortress', body, tg_id=1)
+        self.assertEqual(first.status, 200)
+        state = await first.json()
+        self.assertFalse(state['fortress_visible'])
+        replay = await self.post_json('/api/snowball/fortress', body, tg_id=1)
+        self.assertEqual(replay.status, 200)
+        self.assertTrue((await replay.json()).get('replayed'))
+        # Другой игрок не может переключить чужую крепость.
+        other = await self.post_json(
+            '/api/snowball/fortress', {'visible': True}, tg_id=2)
+        self.assertEqual(other.status, 200)
+        mine = await self.client.get('/api/snowball/state', headers=auth_headers(1))
+        self.assertFalse((await mine.json())['fortress_visible'])
+
     async def test_other_user_state_does_not_expose_first_user(self):
         await self.seed_profile(1, stock=5, xp=70)
         await self.seed_profile(2, stock=1)

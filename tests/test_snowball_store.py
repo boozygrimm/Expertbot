@@ -122,6 +122,26 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.store.get_language(11), 'en')
         self.assertIsNone(await self.store.get_language(999))
 
+    async def test_set_language_updates_latest_season_profile(self):
+        old = snowball.create_profile(11, NOW - 400 * 86400, language='ru')
+        new = snowball.create_profile(11, NOW, language='ru')
+        await self.store.insert_profile(old)
+        await self.store.insert_profile(new)
+        self.assertTrue(await self.store.set_language(11, 'en', now=NOW + 5))
+        self.assertEqual(await self.store.get_language(11), 'en')
+        # Прошлый сезон не трогаем: меняется только последний профиль.
+        self.assertEqual((await self.store.get_profile(11, old.season_id)).language, 'ru')
+        stored, revision = await self.store.get_profile_with_revision(11, new.season_id)
+        self.assertEqual(stored.language, 'en')
+        self.assertEqual(revision, 1)  # insert_profile(..., revision=0) → update_one +1
+
+    async def test_set_language_validates_language_and_existing_profile(self):
+        await self.store.insert_profile(snowball.create_profile(11, NOW))
+        self.assertFalse(await self.store.set_language(11, 'de', now=NOW))
+        self.assertFalse(await self.store.set_language(999, 'en', now=NOW))
+        self.assertEqual(await self.store.get_language(11), 'ru')
+        self.assertIsNone(await self.store.get_language(999))
+
     async def test_list_and_get_profiles(self):
         for tg_id in (1, 2, 3):
             await self.store.insert_profile(snowball.create_profile(tg_id, NOW))
@@ -152,6 +172,21 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ids, [6, 5])  # свежие первыми
         self.assertEqual(await self.store.participant_ids(-2002, season_id), [5])
         self.assertEqual(await self.store.participant_ids(-1001, season_id + 1), [5])
+
+    async def test_latest_participant_chat_returns_last_interaction_chat(self):
+        season_id = snowball.season_id_for(NOW)
+        self.assertIsNone(await self.store.latest_participant_chat(5, season_id))
+        await self.store.touch_participant(5, -1001, season_id, NOW)
+        await self.store.touch_participant(5, -2002, season_id, NOW + 60)
+        await self.store.touch_participant(5, -1001, season_id, NOW + 30)  # назад — не свежее
+        await self.store.touch_participant(5, -3003, season_id + 1, NOW + 999)  # чужой сезон
+        self.assertEqual(await self.store.latest_participant_chat(5, season_id), -2002)
+        self.assertIsNone(await self.store.latest_participant_chat(6, season_id))
+        # Нулевой/нечисловой chat_id из битой записи не отдаётся как беседа.
+        await self.store.participants.insert_one(
+            {'tg_id': 7, 'chat_id': 0, 'season_id': season_id,
+             'last_interaction_at': NOW + 1000})
+        self.assertIsNone(await self.store.latest_participant_chat(7, season_id))
 
     async def test_chat_top_uses_only_participants_sorted_by_xp(self):
         season_id = snowball.season_id_for(NOW)

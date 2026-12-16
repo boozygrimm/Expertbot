@@ -310,7 +310,9 @@ class SnowballService:
         if season_id is None:
             old_language = await self.store.get_language(tg_id)
             return {'ok': True, 'season_active': False, 'season_id': None,
-                    'language': old_language or language}
+                    'language': old_language or language,
+                    'server_now': float(moment),
+                    'next_season_start': core.next_season_start(moment)}
         async with self._lock_for(tg_id, season_id):
             profile, revision, warmed = await self._load_profile_with_changes(
                 tg_id, season_id, moment, language=language)
@@ -326,18 +328,35 @@ class SnowballService:
                 profile = fresh[0]
         return self._state_view(profile, moment)
 
+    def effect_title(self, effect_id: str | None, language: str = 'ru') -> str | None:
+        """Название смешного эффекта из реестра на языке интерфейса."""
+        if not effect_id:
+            return None
+        effect = self.config.effect_by_id(effect_id)
+        if effect is None:
+            return str(effect_id)
+        return effect.title_en if language == 'en' else effect.title_ru
+
     def _state_view(self, profile: Profile, now: float) -> dict[str, Any]:
         seconds_to_next = 0.0
+        next_snowball_at = None
         if profile.capacity > profile.stock and profile.production_rate > 0:
-            seconds_to_next = 1.0 / profile.production_rate
+            next_snowball_at = float(profile.last_production_at) + 1.0 / profile.production_rate
+            seconds_to_next = max(0.0, next_snowball_at - float(now))
         craft = profile.manual_craft
         craft_ends = None
         if craft:
             craft_ends = float(craft['started_at']) + float(craft['duration_ms']) / 1000.0
+        active_effect = profile.active_effect(now)
+        season_start, season_end = core.season_bounds(profile.season_id)
         return {
             'ok': True,
             'season_active': True,
             'season_id': profile.season_id,
+            'season_start': season_start,
+            'season_end': season_end,
+            'server_now': float(now),
+            'next_season_start': core.next_season_start(now),
             'tg_id': profile.tg_id,
             'language': profile.language,
             'display_name': profile.display_name,
@@ -347,12 +366,15 @@ class SnowballService:
             'production_rate': profile.production_rate,
             'last_production_at': profile.last_production_at,
             'seconds_to_next_snowball': seconds_to_next,
+            'next_snowball_at': next_snowball_at,
             'manual_craft': ({'started_at': craft['started_at'],
                               'duration_ms': craft['duration_ms'],
                               'ends_at': craft_ends} if craft else None),
             'frozen_until': profile.frozen_until if profile.is_frozen(now) else None,
             'is_frozen': profile.is_frozen(now),
-            'effect': profile.active_effect(now),
+            'effect': active_effect,
+            'effect_title': self.effect_title(
+                active_effect.get('id') if active_effect else None, profile.language),
             'seasonal_xp': profile.seasonal_xp,
             'energy': profile.energy,
             'rank': profile.rank,
@@ -360,6 +382,59 @@ class SnowballService:
             'seen_effects': list(profile.seen_effects),
             'fortress_visible': profile.fortress_visible,
         }
+
+    async def set_language(self, tg_id: int, language: str, *,
+                           now: float | None = None,
+                           username: str | None = None,
+                           display_name: str | None = None) -> dict[str, Any]:
+        """Сохранить язык интерфейса Mini App в профиле игрока (Этап E).
+
+        В активном сезоне язык пишется в профиль сезона (создаётся при первом
+        обращении), в межсезонье — в последний существующий профиль игрока:
+        язык переживает сезонный сброс (протокол §3). Возвращает состояние
+        (`_state_view`) либо межсезонный ответ с выбранным языком.
+        """
+        if language not in ('ru', 'en'):
+            raise InvalidCommand('bad_language', 'язык — ru или en')
+        moment = self.now() if now is None else float(now)
+        season_id = core.season_id_for(moment)
+        if season_id is None:
+            await self.store.set_language(tg_id, language, now=moment)
+            return {'ok': True, 'season_active': False, 'season_id': None,
+                    'language': language, 'server_now': float(moment),
+                    'next_season_start': core.next_season_start(moment)}
+        for attempt in range(MAX_CAS_ATTEMPTS):
+            async with self._lock_for(tg_id, season_id):
+                profile, revision, _ = await self._load_profile_with_changes(
+                    tg_id, season_id, moment, language=language)
+                profile.language = language
+                if username is not None or display_name is not None:
+                    core.refresh_name(profile, moment, username=username,
+                                      display_name=display_name,
+                                      config=self.config)
+                if await self._write_profile(profile, revision, moment) is not None:
+                    return self._state_view(profile, moment)
+            await self._sleep_retry(attempt)
+        raise RaceExhausted('set_language_race')
+
+    async def latest_chat_id(self, tg_id: int, *, now: float | None = None
+                             ) -> int | None:
+        """Последняя беседа сезона, где игрок бросал или получал снежки."""
+        moment = self.now() if now is None else float(now)
+        season_id = core.season_id_for(moment)
+        if season_id is None:
+            return None
+        return await self.store.latest_participant_chat(tg_id, season_id)
+
+    async def latest_chat_top(self, tg_id: int, *, now: float | None = None,
+                              limit: int = 10) -> dict[str, Any]:
+        """Локальный топ последней беседы игрока (Mini App, без выбора чата)."""
+        moment = self.now() if now is None else float(now)
+        chat_id = await self.latest_chat_id(tg_id, now=moment)
+        if chat_id is None:
+            return {'chat_id': None, 'entries': []}
+        entries = await self.chat_top(chat_id, now=moment, limit=limit)
+        return {'chat_id': chat_id, 'entries': entries}
 
     async def get_journal(self, tg_id: int, *, chat_id: int | None = None,
                           now: float | None = None, limit: int = 50

@@ -1,5 +1,7 @@
 # Собранная страница RAID: её не ревьюят построчно, диффы бесполезны.
 lunapark-raid-magitech.html linguist-generated=true -diff
+# Собранная снежная Mini App («Снежки», исходники — snowball_miniapp/).
+snowball.html linguist-generated=true -diff
 
 # Ассеты и медиа — бинарники, git не должен пытаться их сливать.
 *.png  binary

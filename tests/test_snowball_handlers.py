@@ -569,6 +569,113 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(await self.store.get_profile(8, self.season_id))
 
 
+    # ---- вход в крепость (Этап E): /крепость и /start snowball -----------
+
+    async def test_fortress_command_in_private_sends_web_app_card(self):
+        await self.seed(1)
+        msg = self.message('/крепость', user_id=1, chat_id=1, chat_type='private',
+                           first_name='Аня')
+        sent_before = len(self.sent)
+        await snowball_handlers.cmd_fortress(msg)
+        texts = self.reply_texts()
+        self.assertEqual(len(texts), 1)
+        self.assertIn('Крепость', texts[0])
+        self.assertIn('/снежок', texts[0])
+        sent = [m for m in self.sent[sent_before:] if isinstance(m, SendMessage)]
+        markup = sent[-1].reply_markup
+        button = markup.inline_keyboard[0][0]
+        self.assertIsNotNone(button.web_app)
+        url = button.web_app.url
+        self.assertTrue(url.startswith('https://boozygrimm.github.io/Expertbot/snowball.html'))
+        self.assertIn('v=', url)
+        self.assertIn('❄️', button.text)
+
+    async def test_fortress_command_uses_profile_language(self):
+        await self.seed(1)
+        await self.service.set_language(1, 'en', now=SEASON_NOW)
+        msg = self.message('/fortress', user_id=1, chat_id=1, chat_type='private')
+        await snowball_handlers.cmd_fortress(msg)
+        texts = self.reply_texts()
+        self.assertEqual(len(texts), 1)
+        self.assertIn('Snowballs · Fortress', texts[0])
+        sent = [m for m in self.sent if isinstance(m, SendMessage)]
+        self.assertEqual(sent[-1].reply_markup.inline_keyboard[0][0].text,
+                         snowball_handlers.LAUNCHER_TEXTS['en']['button'])
+
+    async def test_fortress_command_in_group_points_to_bot_dm(self):
+        await self.seed(1)
+        msg = self.message('/крепость', user_id=1, chat_id=-1001,
+                           chat_type='supergroup')
+        with patch.object(self.bot, 'get_me', AsyncMock(
+                return_value=SimpleNamespace(username='expert_test_bot'))):
+            await snowball_handlers.cmd_fortress(msg)
+        texts = self.reply_texts()
+        self.assertEqual(len(texts), 1)
+        self.assertIn('в личке бота', texts[0])
+        sends = [m for m in self.sent if isinstance(m, SendMessage)]
+        button = sends[-1].reply_markup.inline_keyboard[0][0]
+        self.assertEqual(button.url, 'https://t.me/expert_test_bot?start=snowball')
+        self.assertIsNone(button.web_app)
+
+    async def test_fortress_command_ignores_bot_sender(self):
+        payload = {
+            'message_id': 10, 'date': int(SEASON_NOW),
+            'chat': {'id': 1, 'type': 'private'},
+            'from': {'id': 999, 'is_bot': True, 'first_name': 'Bot'},
+            'text': '/крепость',
+        }
+        msg = Message.model_validate(payload, context={'bot': self.bot})
+        await snowball_handlers.cmd_fortress(msg)
+        self.assertEqual(self.reply_texts(), [])
+
+    async def test_start_snowball_deeplink_opens_the_same_card(self):
+        await self.seed(1)
+        msg = self.message('/start snowball', user_id=1, chat_id=1, chat_type='private')
+        await snowball_handlers.cmd_start_snowball_deeplink(msg)
+        texts = self.reply_texts()
+        self.assertEqual(len(texts), 1)
+        self.assertIn('Крепость', texts[0])
+        sent = [m for m in self.sent if isinstance(m, SendMessage)]
+        self.assertIsNotNone(sent[-1].reply_markup.inline_keyboard[0][0].web_app)
+
+    async def test_launcher_keyboard_url_uses_public_url_env(self):
+        with patch.dict(os.environ, {'SNOWBALL_PUBLIC_URL': 'https://example.test/sb.html'}):
+            markup = snowball_handlers.snowball_launcher_keyboard('en')
+        button = markup.inline_keyboard[0][0]
+        self.assertEqual(button.web_app.url.split('?')[0], 'https://example.test/sb.html')
+        self.assertEqual(button.text, snowball_handlers.LAUNCHER_TEXTS['en']['button'])
+
+    async def test_launcher_card_replaces_previous_private_card(self):
+        await self.seed(1)
+        msg = self.message('/крепость', user_id=1, chat_id=1, chat_type='private')
+
+        async def fake_request(bot_arg, method, **kwargs):
+            self.sent.append(method)
+            return SimpleNamespace(message_id=77)
+
+        self.bot.session.make_request = fake_request
+        with patch.object(snowball_handlers, 'replace_private_card_message',
+                          AsyncMock()) as replace:
+            await snowball_handlers.cmd_fortress(msg)
+        replace.assert_awaited_once()
+        args = replace.await_args.args
+        self.assertEqual(args[1], 1)
+        self.assertEqual(args[2], snowball_handlers.SNOWBALL_LAUNCHER_MSG_KEY)
+        self.assertEqual(args[3], 77)
+
+    async def test_fortress_command_works_when_state_lookup_fails(self):
+        msg = self.message('/крепость', user_id=1, chat_id=1, chat_type='private')
+        with patch.object(self.service, 'get_state', AsyncMock(side_effect=RuntimeError('db'))):
+            await snowball_handlers.cmd_fortress(msg)
+        self.assertIn('Крепость', self.reply_texts()[0])
+
+    def test_launcher_texts_cover_ru_and_en(self):
+        self.assertEqual(set(snowball_handlers.LAUNCHER_TEXTS), {'ru', 'en'})
+        for lang in ('ru', 'en'):
+            self.assertEqual(set(snowball_handlers.LAUNCHER_TEXTS[lang]),
+                             {'private', 'button', 'group', 'group_button'})
+
+
 class SnowballLoggerIdentityTests(unittest.IsolatedAsyncioTestCase):
     async def test_chat_logger_stores_user_identity_for_snowball_lookups(self):
         from handlers import logger as chat_logger

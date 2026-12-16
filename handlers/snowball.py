@@ -1,4 +1,4 @@
-"""«Снежки» — Telegram-команды (Этап D): тонкий слой над `SnowballService`.
+"""«Снежки» — Telegram-команды (Этап D) и вход в снежную Mini App (Этап E).
 
 Парсит команду (`/снежок`, `/снежки`, `/snowball`), вызывает доменный сервис
 и рендерит ответ. Игровых правил здесь нет: исходы, награды, запас, кулдауны,
@@ -7,6 +7,10 @@
 Язык ответа выбирает алиас команды: `/снежок`/`/снежки` → RU, `/snowball` → EN
 (концепт §2). `+креп` / `-креп` — переключатель видимости крепости; язык ответа
 берётся из сохранённого языка профиля.
+
+Этап E: `/крепость` (и диплинк `/start snowball`) в личке показывает карточку
+с Web App-кнопкой «Снежки» (кнопка та же, что в `/menu`), в группе — подсказку
+открыть крепость в личке бота. Нижнее меню Telegram не меняется.
 """
 from __future__ import annotations
 
@@ -15,12 +19,13 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from aiogram import Router, types
+from aiogram import F, Router, types
 from aiogram.enums import MessageEntityType
 from aiogram.filters import Command
 from aiogram.filters.command import CommandObject
 
 from database import db
+from handlers.raid_public import replace_private_card_message
 from snowball import core
 from snowball.models import (
     CooldownActive,
@@ -34,6 +39,7 @@ from snowball.models import (
 )
 from snowball.service import SnowballService, tg_update_key
 from snowball.settings import build_service
+from snowball.web import snowball_public_launch_url
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -44,6 +50,55 @@ RU_COMMANDS = {'снежок', 'снежки'}
 
 #: Приватность крепости (концепт §3): один MVP-флаг `fortress_visible`.
 FORTRESS_TOGGLES = {'+креп': True, '-креп': False}
+
+#: Карточка входа в «крепость» в личке (`/крепость`, `/start snowball`).
+#: Хранится тот же ключ, что у меню: новая карточка заменяет старую.
+SNOWBALL_LAUNCHER_MSG_KEY = 'user_menu_msg_id'
+
+LAUNCHER_TEXTS: dict[str, dict[str, str]] = {
+    'ru': {
+        'private': (
+            '❄️ <b>Снежки · Крепость</b>\n\n'
+            'Здесь крепость управляется по-настоящему: запас снежков и склад, '
+            'ручная лепка, заморозка и смешной эффект, сезонный опыт и Энергия, '
+            'журнал сезона и топ твоей последней беседы.\n\n'
+            'В чатах бросай снежки командой <code>/снежок</code> (ответом на '
+            'сообщение или <code>@username</code>). Видимость крепости для '
+            'других — <code>+креп</code> и <code>-креп</code> в боте.\n\n'
+            'Открой крепость кнопкой ниже 👇'
+        ),
+        'button': '❄️ Открыть крепость',
+        'group': (
+            '❄️ <b>Снежки</b>\n\n'
+            'Крепость открывается в личке бота — нажми кнопку ниже или напиши '
+            'боту <code>/крепость</code>. Бросать снежки можно прямо здесь: '
+            '<code>/снежок</code> ответом на сообщение или '
+            '<code>/снежок @username</code>.'
+        ),
+        'group_button': '❄️ Открыть крепость в личке бота',
+    },
+    'en': {
+        'private': (
+            '❄️ <b>Snowballs · Fortress</b>\n\n'
+            'Manage the fortress here: snowball stock and warehouse, manual '
+            'crafting, freeze and silly effect, seasonal XP and Energy, season '
+            'journal and the top of your latest chat.\n\n'
+            'Throw snowballs in chats with <code>/snowball</code> (as a reply '
+            'or <code>@username</code>). Fortress visibility for others: '
+            '<code>+креп</code> and <code>-креп</code> in the bot.\n\n'
+            'Open the fortress with the button below 👇'
+        ),
+        'button': '❄️ Open the fortress',
+        'group': (
+            '❄️ <b>Snowballs</b>\n\n'
+            'The fortress opens in the bot’s private chat — press the button '
+            'below or send the bot <code>/крепость</code>. Throw snowballs '
+            'right here: <code>/snowball</code> as a reply or '
+            '<code>/snowball @username</code>.'
+        ),
+        'group_button': '❄️ Open the fortress in the bot’s DM',
+    },
+}
 
 USERNAME_TOKEN_RE = re.compile(r'^@([A-Za-z0-9_]{2,32})$')
 
@@ -798,3 +853,95 @@ async def cmd_fortress_toggle(message: types.Message,
     lang = state.get('language') if state.get('language') in TEXTS else 'ru'
     text_key = 'fortress_visible' if state.get('fortress_visible') else 'fortress_hidden'
     await message.reply(TEXTS[lang][text_key])
+
+
+# ---------------------------------------------------------------------------
+# Вход в крепость: /крепость и диплинк /start snowball (Этап E)
+# ---------------------------------------------------------------------------
+
+def _launcher_lang(state: dict[str, Any] | None) -> str:
+    """Язык карточки — сохранённый в профиле (по умолчанию русский)."""
+    language = (state or {}).get('language')
+    return language if language in LAUNCHER_TEXTS else 'ru'
+
+
+def snowball_launcher_keyboard(lang: str = 'ru') -> types.InlineKeyboardMarkup:
+    """Кнопка Web App «Снежки» (та же, что в `/menu`); без лишних кнопок."""
+    texts = LAUNCHER_TEXTS[lang if lang in LAUNCHER_TEXTS else 'ru']
+    return types.InlineKeyboardMarkup(inline_keyboard=[[
+        types.InlineKeyboardButton(
+            text=texts['button'],
+            web_app=types.WebAppInfo(url=snowball_public_launch_url()),
+        ),
+    ]])
+
+
+async def _send_snowball_launcher(message: types.Message) -> None:
+    """Личка: карточка с Web App-кнопкой; группа: подсказка открыть в личке."""
+    chat_type = getattr(getattr(message, 'chat', None), 'type', None)
+    sender = getattr(message, 'from_user', None)
+    user_id = int(sender.id) if sender is not None and getattr(sender, 'id', None) else None
+    lang = 'ru'
+    if user_id is not None:
+        try:
+            state = await get_service().get_state(
+                user_id, language='ru',
+                username=getattr(sender, 'username', None),
+                display_name=_display_name(sender))
+            lang = _launcher_lang(state)
+        except Exception:  # noqa: BLE001 - карточка входа не должна падать из-за БД
+            logger.warning('Снежки: не удалось прочитать состояние для карточки входа')
+    texts = LAUNCHER_TEXTS[lang]
+
+    if chat_type == 'private':
+        sent = await message.answer(
+            texts['private'], parse_mode='HTML',
+            reply_markup=snowball_launcher_keyboard(lang))
+        await replace_private_card_message(
+            getattr(message, 'bot', None),
+            getattr(message.chat, 'id', None),
+            SNOWBALL_LAUNCHER_MSG_KEY,
+            getattr(sent, 'message_id', None),
+            db_inst=db,
+        )
+        return
+
+    bot_username = None
+    bot = getattr(message, 'bot', None)
+    if bot is not None:
+        try:
+            me = await bot.get_me()
+            bot_username = getattr(me, 'username', None)
+        except Exception:  # noqa: BLE001
+            bot_username = None
+    rows: list[list[types.InlineKeyboardButton]] = []
+    if bot_username:
+        rows.append([types.InlineKeyboardButton(
+            text=texts['group_button'],
+            url=f'https://t.me/{bot_username}?start=snowball',
+        )])
+    await message.answer(
+        texts['group'], parse_mode='HTML',
+        reply_markup=types.InlineKeyboardMarkup(inline_keyboard=rows) if rows else None)
+
+
+@router.message(Command('крепость', 'fortress', ignore_case=True))
+async def cmd_fortress(message: types.Message) -> None:
+    """`/крепость`: личка — карточка с Web App-кнопкой; группа — подсказка."""
+    sender = message.from_user
+    if sender is None or getattr(sender, 'is_bot', False):
+        return
+    await _send_snowball_launcher(message)
+
+
+@router.message(
+    Command('start', ignore_case=True),
+    F.chat.type == 'private',
+    F.text.regexp(r'(?i)^/start(?:@[a-z0-9_]+)?\s+snowball\b'),
+)
+async def cmd_start_snowball_deeplink(message: types.Message) -> None:
+    """`/start snowball` из группы (ссылка-переход) — та же карточка входа."""
+    sender = message.from_user
+    if sender is None or getattr(sender, 'is_bot', False):
+        return
+    await _send_snowball_launcher(message)
