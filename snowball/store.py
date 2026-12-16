@@ -2,7 +2,8 @@
 
 Правила — docs/SNOWBALL_GAME_PROTOCOL.md (§2, §3, §5, §10–§12).
 Коллекции: `snowball_profiles`, `snowball_chat_participants`, `snowball_journal`,
-`snowball_command_keys` (префикс `snowball_`, с RAID не пересекаются).
+`snowball_command_keys`, `snowball_pending_deletes` (очередь автоочистки ответов,
+`cleanup.py`; префикс `snowball_`, с RAID не пересекаются).
 
 Время в документах — секунды эпохи UTC (float), как в ядре. Для TTL-индекса
 ключей идемпотентности (86400 с, протокол §12) дополнительно пишется поле
@@ -26,6 +27,7 @@ PROFILES = 'snowball_profiles'
 PARTICIPANTS = 'snowball_chat_participants'
 JOURNAL = 'snowball_journal'
 COMMAND_KEYS = 'snowball_command_keys'
+PENDING_DELETES = 'snowball_pending_deletes'
 
 COMMAND_KEY_TTL_SECONDS = 86400  # технический TTL ключей идемпотентности (§10)
 
@@ -69,6 +71,7 @@ class SnowballStore:
         self.participants = db[PARTICIPANTS]
         self.journal = db[JOURNAL]
         self.command_keys = db[COMMAND_KEYS]
+        self.pending_deletes = db[PENDING_DELETES]
         # История сообщений бота (`messages`) — только чтение: резолв @username
         # и пул целей «в чат N» (Этап D). Коллекция не принадлежит «Снежкам».
         self.messages = messages if messages is not None else db['messages']
@@ -107,6 +110,12 @@ class SnowballStore:
         # expires_at = created_at + 24 ч (как raid_auth_nonces в RAID).
         await self.command_keys.create_index(
             [('expires_at', 1)], expireAfterSeconds=0, name='command_key_ttl')
+        # snowball_pending_deletes (автоочистка ответов, cleanup.py):
+        # delete_at — выборка просроченных; expires_at — страховочный TTL.
+        await self.pending_deletes.create_index(
+            [('delete_at', 1)], name='pending_delete_due')
+        await self.pending_deletes.create_index(
+            [('expires_at', 1)], expireAfterSeconds=0, name='pending_delete_ttl')
 
     # ------------------------------------------------------------------
     # Профили

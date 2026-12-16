@@ -257,6 +257,26 @@ async def purge_snowball_old_seasons():
         logging.exception('Не удалось очистить прошлые сезоны «Снежков»')
 
 
+async def cleanup_snowball_messages():
+    """«Снежки»: автоочистка ответов бота в группах (раз в минуту).
+
+    Удаляет запланированные документы `snowball_pending_deletes` по интервалу
+    из настройки пульта (`snowball_auto_clean`, default 60 мин; 0 — выключить).
+    Инертна без `SNOWBALL_ENABLED=1`, как и остальные задачи «Снежков».
+    """
+    try:
+        from snowball.settings import snowball_enabled
+        if not snowball_enabled():
+            return
+        from database import db
+        from snowball.cleanup import run_due
+        stats = await run_due(db, bot=bot)
+        if stats.get('deleted') or stats.get('dropped') or stats.get('retry'):
+            logging.info('Снежки: автоочистка — %s', stats)
+    except Exception:
+        logging.exception('Не удалось выполнить автоочистку «Снежков»')
+
+
 async def stop_scheduler(scheduler: AsyncIOScheduler, timeout: float = 5.0) -> None:
     """Остановить планировщик по-настоящему, а не «поставить в очередь».
 
@@ -307,6 +327,11 @@ def create_scheduler() -> AsyncIOScheduler:
     # владельца 2026-12-16). Задача инертна без SNOWBALL_ENABLED=1.
     scheduler.add_job(purge_snowball_old_seasons, 'cron', month=5, day=1, hour=0, minute=5,
                       timezone=timezone.utc, max_instances=1, coalesce=True)
+    # «Снежки»: автоочистка ответов бота в группах — раз в минуту проверяет
+    # очередь `snowball_pending_deletes` (интервал — настройка пульта,
+    # решение владельца 2026-12-16). Инертна без SNOWBALL_ENABLED=1.
+    scheduler.add_job(cleanup_snowball_messages, 'interval', minutes=1,
+                      max_instances=1, coalesce=True)
     return scheduler
 
 

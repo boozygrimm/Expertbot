@@ -243,7 +243,8 @@ node --test snowball_miniapp/test.mjs        # тесты клиента (Node.j
 реализации — в [`docs/SNOWBALL_GAME_AGENT_PLAN.md`](docs/SNOWBALL_GAME_AGENT_PLAN.md);
 протокол и модель данных — в
 [`docs/SNOWBALL_GAME_PROTOCOL.md`](docs/SNOWBALL_GAME_PROTOCOL.md);
-админ-панель игры в пульте владельца — в
+админ-панель игры в пульте владельца (экраны, действия, настройка автоочистки
+ответов в чатах) — в
 [`docs/SNOWBALL_ADMIN_PANEL.md`](docs/SNOWBALL_ADMIN_PANEL.md).
 
 ## Текущее состояние

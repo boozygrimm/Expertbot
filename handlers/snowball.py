@@ -38,6 +38,7 @@ from snowball.models import (
     relation_from_token,
 )
 from snowball.service import SnowballService, tg_update_key
+from snowball.cleanup import schedule_auto_delete
 from snowball.settings import build_service
 from snowball.web import snowball_public_launch_url
 
@@ -725,6 +726,40 @@ async def _fill_names(service: SnowballService, names: dict[int, dict[str, Any]]
 
 
 # ---------------------------------------------------------------------------
+# Ответы в чат и автоочистка (решение владельца 2026-12-16)
+# ---------------------------------------------------------------------------
+
+async def _schedule_auto_clean(message: types.Message, sent: Any) -> None:
+    """Запланировать удаление ответа в группе по настройке пульта.
+
+    Ошибка планирования не должна ломать ответ игрока: автоочистка —
+    косметика. Личка, выключенный интервал и тестовые заглушки отфильтровываются
+    внутри `snowball.cleanup`.
+    """
+    try:
+        await schedule_auto_delete(
+            db,
+            getattr(getattr(message, 'chat', None), 'id', None),
+            getattr(sent, 'message_id', None))
+    except Exception:  # noqa: BLE001
+        logger.debug('Снежки: автоочистка не запланирована', exc_info=True)
+
+
+async def _reply_game(message: types.Message, *args: Any, **kwargs: Any) -> Any:
+    """`message.reply` + автоочистка в группах (отчёты, ошибки, toggle)."""
+    sent = await message.reply(*args, **kwargs)
+    await _schedule_auto_clean(message, sent)
+    return sent
+
+
+async def _answer_game(message: types.Message, *args: Any, **kwargs: Any) -> Any:
+    """`message.answer` + автоочистка в группах (подсказка крепости)."""
+    sent = await message.answer(*args, **kwargs)
+    await _schedule_auto_clean(message, sent)
+    return sent
+
+
+# ---------------------------------------------------------------------------
 # Обработчики
 # ---------------------------------------------------------------------------
 
@@ -738,7 +773,7 @@ async def cmd_snowball(message: types.Message, command: CommandObject,
     t = TEXTS[lang]
     parsed = parse_command(message, command)
     if parsed.error:
-        await message.reply(t.get(parsed.error, t['bad_syntax']))
+        await _reply_game(message, t.get(parsed.error, t['bad_syntax']))
         return
 
     is_private = message.chat.type == 'private'
@@ -774,11 +809,11 @@ async def cmd_snowball(message: types.Message, command: CommandObject,
         target_id = await service.store.find_user_id_by_username(
             parsed.username, chat_id=chat_id, season_id=season_id)
         if target_id is None:
-            await message.reply(t['unknown_username'])
+            await _reply_game(message, t['unknown_username'])
             return
 
     if parsed.mode == 'mass' and chat_id is None:
-        await message.reply(t['mass_private'])
+        await _reply_game(message, t['mass_private'])
         return
 
     key = tg_update_key(int(event_update.update_id)) if event_update else None
@@ -800,11 +835,12 @@ async def cmd_snowball(message: types.Message, command: CommandObject,
                 command_key=key, language=lang,
                 caster_name=(caster_username, _display_name(sender)))
     except SnowballError as exc:
-        await message.reply(error_text(exc, lang=lang, names=names, target_tg_id=target_id))
+        await _reply_game(message, error_text(exc, lang=lang, names=names,
+                                              target_tg_id=target_id))
         return
     except Exception:  # noqa: BLE001 - чужая ошибка не должна оставлять чат без ответа
         logger.exception('Снежки: команда не выполнена')
-        await message.reply(t['error'])
+        await _reply_game(message, t['error'])
         return
 
     if getattr(report, 'replayed', False):
@@ -816,10 +852,10 @@ async def cmd_snowball(message: types.Message, command: CommandObject,
     if report.kind == 'mass_chat':
         for text in render_mass_report(report, lang=lang, names=names,
                                        caster_id=caster_id, config=config):
-            await message.reply(text)
+            await _reply_game(message, text)
     else:
-        await message.reply(render_single_report(report, lang=lang, names=names,
-                                                 caster_id=caster_id, config=config))
+        await _reply_game(message, render_single_report(report, lang=lang, names=names,
+                                                        caster_id=caster_id, config=config))
 
 
 def _is_fortress_toggle(message: types.Message) -> bool:
@@ -842,17 +878,17 @@ async def cmd_fortress_toggle(message: types.Message,
             username=getattr(sender, 'username', None),
             display_name=_display_name(sender))
     except SnowballError as exc:
-        await message.reply(error_text(exc, lang='ru', names={}))
+        await _reply_game(message, error_text(exc, lang='ru', names={}))
         return
     except Exception:  # noqa: BLE001
         logger.exception('Снежки: не удалось переключить видимость крепости')
-        await message.reply(TEXTS['ru']['error'])
+        await _reply_game(message, TEXTS['ru']['error'])
         return
     if state.get('replayed'):
         return
     lang = state.get('language') if state.get('language') in TEXTS else 'ru'
     text_key = 'fortress_visible' if state.get('fortress_visible') else 'fortress_hidden'
-    await message.reply(TEXTS[lang][text_key])
+    await _reply_game(message, TEXTS[lang][text_key])
 
 
 # ---------------------------------------------------------------------------
@@ -920,8 +956,8 @@ async def _send_snowball_launcher(message: types.Message) -> None:
             text=texts['group_button'],
             url=f'https://t.me/{bot_username}?start=snowball',
         )])
-    await message.answer(
-        texts['group'], parse_mode='HTML',
+    await _answer_game(
+        message, texts['group'], parse_mode='HTML',
         reply_markup=types.InlineKeyboardMarkup(inline_keyboard=rows) if rows else None)
 
 

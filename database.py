@@ -44,6 +44,8 @@ class Database:
         self.snowball_chat_participants = self.db.snowball_chat_participants
         self.snowball_journal = self.db.snowball_journal
         self.snowball_command_keys = self.db.snowball_command_keys
+        # «Снежки»: очередь автоочистки ответов бота в группах (cleanup.py).
+        self.snowball_pending_deletes = self.db.snowball_pending_deletes
         
     async def ensure_message_retention(self):
         """Extend the existing message TTL without rebuilding its index.

@@ -1,8 +1,9 @@
 # Админ-панель «Снежки» в пульте владельца — сопроводиловка
 
-> **Статус:** выполнено и влито (PR #502, 2026-12-16). Раздел пульта владельца
-> для сезонной игры «Снежки»: чтение состояния игры, статистика, управление
-> беседами и подтверждаемые админ-действия, включая выдачу энергии/опыта.
+> **Статус:** выполнено и влито (PR #502, 2026-12-16; автоочистка — отдельный
+> PR 2026-12-16). Раздел пульта владельца для сезонной игры «Снежки»: чтение
+> состояния игры, статистика, управление беседами, подтверждаемые админ-действия
+> (включая выдачу энергии/опыта) и настройка автоочистки ответов в чатах.
 > Связанные документы: [`SNOWBALL_GAME_CONCEPT.md`](SNOWBALL_GAME_CONCEPT.md)
 > (требования), [`SNOWBALL_GAME_AGENT_PLAN.md`](SNOWBALL_GAME_AGENT_PLAN.md)
 > (Этап I), [`SNOWBALL_GAME_PROTOCOL.md`](SNOWBALL_GAME_PROTOCOL.md)
@@ -12,9 +13,10 @@
 
 - **Кто и где:** только владелец (`ADMIN_ID`) в личке с ботом; кнопка
   **❄️ Снежки** на главном экране пульта (`owner_panel:home`).
-- **Что это:** read-only экраны (статус, топы, сезоны, журнал, беседы, Mini App)
-  плюс три подтверждаемых админ-действия (очистка сезонов, общий тумблер чатов,
-  выдача энергии/опыта).
+- **Что это:** read-only экраны (статус, топы, сезоны, журнал, беседы, Mini App),
+  три подтверждаемых админ-действия (очистка сезонов, общий тумблер чатов,
+  выдача энергии/опыта) и настройка автоочистки ответов в чатах (FSM-ввод
+  без подтверждения — см. §5.1).
 - **Чего не делает:** не меняет численные значения игры (все числа на экранах —
   только показ `snowball.DEFAULT_CONFIG`), не включает сам модуль игры
   (`SNOWBALL_ENABLED` остаётся env-флагом), не пишет админ-действия в журнал
@@ -28,13 +30,15 @@
 | --- | --- |
 | `handlers/snowball_owner_panel.py` | сам модуль: роутер `snowball_owner:*`, экраны, `run_purge` / `run_chat_toggle` / `run_grant`, `parse_grant` / `resolve_grant_target` |
 | `handlers/owner_control_panel.py` | кнопка «❄️ Снежки» и строка-описание в `home_content`, `/snowball` в `COMMAND_GROUPS` |
-| `handlers/owner_tools_panel.py` | приём действий: ветки `snowball_purge`, `snowball_chat_on/off` в диспетчере `run`, ветка `snowball_grant` в `receive_input` |
-| `app_setup.py` | `dp.include_router(snowball_owner_panel.router)` — безусловно (работает и при `SNOWBALL_ENABLED=0`) |
+| `handlers/owner_tools_panel.py` | приём действий: ветки `snowball_purge`, `snowball_chat_on/off` в диспетчере `run`, ветки `snowball_grant` и `snowball_clean_interval` в `receive_input` |
+| `snowball/cleanup.py` | автоочистка ответов в чатах: `get_interval`/`set_interval` (`db.settings.snowball_auto_clean`), `schedule_auto_delete` → очередь `snowball_pending_deletes`, `run_due` (job раз в минуту) |
+| `app_setup.py` | `dp.include_router(snowball_owner_panel.router)` — безусловно (работает и при `SNOWBALL_ENABLED=0`); job `cleanup_snowball_messages` (interval, 1 мин, guard `snowball_enabled()`) |
 | `handlers/owner_nav.py` | `add_nav` (Обновить/Назад/Закрыть), `section_title` (крошки) |
 | `snowball/settings.py` | `snowball_enabled()`, `build_service(db)` |
 | `snowball/web.py` | `snowball_public_launch_url()`, `snowball_current_build_id()` |
-| `snowball/core.py`, `snowball/store.py` | сезоны (`season_id_for`, `season_bounds`, `next_season_start`), `SnowballStore.find_user_id_by_username` |
-| `tests/test_snowball_owner_panel.py` | тесты модуля (16) |
+| `snowball/core.py`, `snowball/store.py` | сезоны (`season_id_for`, `season_bounds`, `next_season_start`), `SnowballStore.find_user_id_by_username`, коллекция `snowball_pending_deletes` + индексы (`delete_at`, TTL `expires_at`) |
+| `tests/test_snowball_owner_panel.py` | тесты модуля (21) |
+| `tests/test_snowball_cleanup.py` | тесты автоочистки: интервал, очередь, job, обвязка `_reply_game`/`_answer_game` |
 | `tests/test_owner_control_panel.py`, `tests/test_owner_navigation.py` | ограничения главного экрана пульта (раскладка, callbacks, наличие кнопки) |
 
 ## 3. Экраны
@@ -45,11 +49,11 @@
 | Callback | Экран | Содержимое и источники данных |
 | --- | --- | --- |
 | `snowball_owner:home` | главный | статус env/сезона и счётчики (`panel_content`), кнопки всех подэкранов |
-| `snowball_owner:status` | 📊 Статус | `SNOWBALL_ENABLED`, сборка/URL Mini App (`snowball/web.py`), окно сезона и следующий старт, числа `DEFAULT_CONFIG`, счётчики четырёх коллекций, команды, cron-очистка |
+| `snowball_owner:status` | 📊 Статус | `SNOWBALL_ENABLED`, сборка/URL Mini App (`snowball/web.py`), окно сезона и следующий старт, числа `DEFAULT_CONFIG`, счётчики четырёх коллекций, команды, cron-очистка, строка автоочистки ответов (текущий интервал) |
 | `snowball_owner:tops` | 🏆 Топы | топ-5 бесед по событиям журнала (названия через `bot.get_chat`, ссылки `t.me/c/…` для супергрупп) и топ-10 игроков по `seasonal_xp` — только текущий сезон |
 | `snowball_owner:seasons` | 📅 Сезоны | окно сезона, следующий старт, счётчики текущего сезона, кнопка ручной очистки |
 | `snowball_owner:journal` | ❄️ Журнал | последние 8 событий `snowball_journal`: время UTC, беседа, «кто → кто» по именам профилей, тип (`single`/`salvo`/`mass_chat`), ❄️ у заморозки |
-| `snowball_owner:chats` | 💬 Беседы | известные беседы (история сообщений ∪ активность «Снежков» ∪ уже переключённые `feature_panel`), состояние фичи `snowball`, счётчик включённых, до 8 названий со ссылками; кнопки тумблера |
+| `snowball_owner:chats` | 💬 Беседы | известные беседы (история сообщений ∪ активность «Снежков» ∪ уже переключённые `feature_panel`), состояние фичи `snowball`, счётчик включённых, до 8 названий со ссылками; кнопки тумблера; кнопка **«⏱ Автоочистка: …»** (`snowball_owner:clean`) с текущим интервалом |
 | `snowball_owner:web` | 🚀 Mini App | публичный URL, метка сборки, кнопка запуска через `WebAppInfo` |
 | `snowball_owner:grant` | ➕ Начислить | не экран, а старт FSM-ввода (см. §6) |
 
@@ -83,6 +87,28 @@
 | `snowball_grant` | выдать энергию/опыт игроку (без лимита суммы — решение владельца 2026-12-16) | `run_grant(db, tg_id, kind, amount)` → `$inc` в профиль текущего сезона | `$inc` **и по полю, и по `revision`** (приём `store.set_language`): параллельная CAS-запись игрока видит новую ревизию, перечитывает профиль и не затирает начисление; повтор run не срабатывает |
 
 Отмена (`owner_tools:cancel`) удаляет подтверждение, действие не запускается.
+
+### 5.1 Настройка автоочистки — без подтверждения
+
+Решение владельца 2026-12-16: «чистить всё с интервалом в час, настройку — в
+пульт». Кнопка «⏱ Автоочистка» на экране «Беседы» → `owner_tools.ask`
+(`snowball_clean_interval`) → ввод одним целым числом часов **0–168**
+(0 — выключить) → `snowball.cleanup.parse_interval_hours` → `set_interval`
+в `db.settings` (`snowball_auto_clean`, глобально для ADMIN_ID) → отчёт
+«Автоочистка: раз в N ч — сохранено». Подтверждение не используется: настройка
+обратима и применяется сразу, как и тумблеры `snowball_chat_*`; неверный ввод
+остаётся в состоянии ввода (`ValueError` не чистит FSM). Действует на новые
+сообщения — уже запланированные удалятся по старому интервалу.
+
+Механика: каждый игровой ответ в группе проходит через `_reply_game` /
+`_answer_game` (`handlers/snowball.py`) → `schedule_auto_delete` (только
+`chat_id < 0`; интервал 0 — не планирует) → документ в `snowball_pending_deletes`
+(`_id = chat:message`, `delete_at`, `attempts`, страховочный `expires_at` +7 дней)
+→ job `cleanup_snowball_messages` (`app_setup.py`, interval 1 мин, guard
+`snowball_enabled()`) → `run_due`: просроченные удаляет через
+`bot.delete_message`, при ошибке `attempts++` и повтор, при 5 неудачах документ
+отбрасывается. Ошибка планирования никогда не ломает ответ игрока. Личка и
+личные сообщения бота не чистятся.
 
 ## 6. Выдача энергии/опыта — подробно
 
@@ -125,9 +151,12 @@
 | `snowball_command_keys` | только подсчёт в статусе |
 | `messages` | `distinct('chat_id')` — список известных бесед (как в `admin_cron.get_known_groups`) |
 | `settings` (`feature_panel`) | чтение флага `snowball`, запись при тумблере |
+| `settings` (`snowball_auto_clean`) | чтение/запись интервала автоочистки (`minutes`, глобально для ADMIN_ID; default 60 мин) |
+| `snowball_pending_deletes` | очередь автоочистки: upsert при планировании, выборка `delete_at ≤ now`, delete/retry в `run_due` (индексы `pending_delete_due` + TTL `pending_delete_ttl`) |
 | `owner_panel_confirmations` | все подтверждения (через `owner_tools_panel`) |
 
-Индексы и TTL не меняются; при `SNOWBALL_ENABLED=0` коллекции могут быть пусты —
+Индексы прежних коллекций не меняются; у `snowball_pending_deletes` созданы
+`delete_at` и TTL по `expires_at`. При `SNOWBALL_ENABLED=0` коллекции могут быть пусты —
 экраны это переживают (всё читается через `try`-безопасные запросы с нулевыми
 счётчиками).
 
@@ -141,14 +170,23 @@
 
 ## 9. Тесты и CI
 
-- **`tests/test_snowball_owner_panel.py` (16 тестов):** раскладка и callbacks
+- **`tests/test_snowball_owner_panel.py` (21 тест):** раскладка и callbacks
   главного экрана, навигация всех подэкранов, env/конфиг/счётчики статуса,
   топы и журнал с сидированными данными (проверка не зависит от даты — сезон
   патчится), подтверждения очистки (идемпотентность, сохранение текущего
   сезона), тумблер (чужие фичи сохраняются, счётчик изменений), полный флоу
   выдачи (ввод → подтверждение → `$inc`/`revision` → повтор), отказы по
   формату/профилю/межсезонью, отказы посторонним и неизвестным кнопкам,
-  `/snowball` в `COMMAND_GROUPS`.
+  `/snowball` в `COMMAND_GROUPS`; автоочистка (кнопка и строка статуса, ввод
+  часов → `minutes` в `db.settings` без подтверждения, отказ на мусорном вводе
+  с сохранением состояния).
+- **`tests/test_snowball_cleanup.py` (17 тестов):** настройка интервала
+  (default 60, roundtrip, границы 0–168 ч, битые значения → default, метки,
+  парсер ввода), очередь (личка/выключено/не-`int` не планируются, документ с
+  `delete_at`/`expires_at`, идемпотентность, индексы), job (`run_due` удаляет
+  просроченные и не трогает будущие, retry до `MAX_ATTEMPTS` с дропом,
+  статистика), обвязка хендлера (`_reply_game`/`_answer_game` зовут
+  `schedule_auto_delete` с `chat_id`/`message_id` и переживают сбой базы).
 - **Запуск:**
   ```bash
   ADMIN_ID=12345 MONGO_URI=mongodb://localhost:27017 \
@@ -204,4 +242,9 @@
 - названия бесед берутся у Telegram по 8 штук на открытие экрана (при ошибке —
   `Чат <id>`); админ-действия в журнал бросков не пишутся — следить за ними
   нужно по сообщениям подтверждений/отчётов;
-- в межсезонье начисление и топы недоступны по правилам игры (§3 протокола).
+- в межсезонье начисление и топы недоступны по правилам игры (§3 протокола);
+- автоочистке нужны права бота «Удаление сообщений» в каждой чистимой группе —
+  без них документы ретраятся до 5 раз и отбрасываются (ответы остаются);
+  интервал действует на новые сообщения, уже запланированные удалятся по
+  старому; при `SNOWBALL_ENABLED=0` job автоочистки инертен, очередь
+  `snowball_pending_deletes` копится до включения (TTL 7 дней страхует).

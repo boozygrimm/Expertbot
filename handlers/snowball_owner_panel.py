@@ -12,12 +12,23 @@
 - `tops` — активные беседы (события журнала) и топ игроков сезона;
 - `seasons` — окно сезона, следующий старт и ручная очистка старых сезонов;
 - `journal` — последние события журнала с именами игроков;
-- `chats` — известные беседы, состояние фичи `snowball` и общий тумблер;
+- `chats` — известные беседы, состояние фичи `snowball`, общий тумблер и
+  настройка автоочистки ответов (`snowball_clean_interval`, 0–168 ч, без
+  подтверждения: настройка обратима);
 - `web` — ссылка/сборка Mini App и кнопка запуска.
+
+Автоочистка (решение владельца 2026-12-16): все игровые ответы бота в группах
+удаляются по интервалу из `snowball.cleanup` (default 60 мин; 0 — выключить;
+личка не чистится). Интервал показан в статусе и на кнопке «⏱ Автоочистка» на
+экране «Беседы»; меняет его ввод в `owner_tools_panel.receive_input`
+(`snowball_clean_interval`), очередь `snowball_pending_deletes` чистит job
+раз в минуту (`app_setup.cleanup_snowball_messages`).
 
 Изменяющие действия идут через подтверждения `owner_tools_panel`
 (`snowball_purge`, `snowball_chat_on`, `snowball_chat_off`, `snowball_grant`) —
-свой механизм подтверждений здесь не изобретается. Начисление энергии/опыта
+свой механизм подтверждений здесь не изобретается. Исключение — настройка
+автоочистки: применяется сразу (как и `snowball_chat_*`), потому что
+обратима и не трогает данные. Начисление энергии/опыта
 (`parse_grant` → `resolve_grant_target` → `run_grant`) пишет `$inc` в профиль
 текущего сезона с подъёмом `revision` (параллельные CAS-записи игрока
 перечитают документ и не затрут начисление). Игровые числа не читаются и не
@@ -41,6 +52,7 @@ from database import db
 from handlers import owner_tools_panel
 from handlers.owner_nav import add_nav, section_title
 from snowball import DEFAULT_CONFIG, Outcome, season_bounds, season_id_for
+from snowball.cleanup import get_interval, interval_label
 from snowball.core import next_season_start
 from snowball.settings import build_service, snowball_enabled
 from snowball.store import SnowballStore
@@ -347,6 +359,9 @@ async def _status_text() -> str:
         f'журнал {counts["journal"]} · ключи {counts["keys"]}',
         '⌨️ Команды: в чатах /снежок, /снежки, +креп, -креп · в ЛС /snowball (Mini App)',
         '🧹 Очистка старых сезонов: cron 1 мая 00:05 UTC и ручная кнопка в «Сезонах».',
+        f'🧹 Автоочистка ответов в чатах: '
+        f'{interval_label(await get_interval(db))} (job раз в минуту; '
+        'интервал — кнопка «Беседы»).',
     ]
     return '\n'.join(lines)
 
@@ -446,10 +461,13 @@ async def _journal_text() -> str:
 
 async def _chats_content(bot):
     chat_ids = await _known_chat_ids()
+    clean_label = interval_label(await get_interval(db))
     lines = [
         section_title('💬', 'Беседы', 'Пульт', 'Снежки'),
         '',
         'Тумблер — фича «Снежки» в панели /panel каждой беседы (per-chat).',
+        f'🧹 Автоочистка ответов бота: {clean_label} '
+        '(новые сообщения; 0 — выключить, меняется кнопкой ниже).',
     ]
     states: dict[int, bool] = {}
     if not chat_ids:
@@ -467,12 +485,13 @@ async def _chats_content(bot):
         if len(chat_ids) > MAX_LIST:
             lines.append(f'… и ещё {len(chat_ids) - MAX_LIST} бесед — тумблер действует на все.')
     builder = InlineKeyboardBuilder()
+    builder.button(text=f'⏱ Автоочистка: {clean_label}',
+                   callback_data='snowball_owner:clean')
     if any(not state for state in states.values()):
         builder.button(text='🟢 Включить во всех беседах', callback_data='snowball_owner:chat_on')
     if any(states.values()):
         builder.button(text='🔴 Выключить во всех беседах', callback_data='snowball_owner:chat_off')
-    if states:
-        builder.adjust(1)
+    builder.adjust(1)
     add_nav(builder, back=HOME, refresh='snowball_owner:chats')
     return '\n'.join(lines), builder.as_markup()
 
@@ -570,6 +589,16 @@ async def control_action(callback: types.CallbackQuery, state: FSMContext = None
                 f'{verb} «Снежки» во всех известных беседах ({len(chat_ids)})? '
                 'Фича переключится в панели /panel каждой беседы; команды игры '
                 'перестанут обрабатываться там, где игра выключена.')
+            return
+        elif name == 'clean':
+            await owner_tools_panel.ask(
+                callback, state, 'snowball_clean_interval',
+                '⏱ Автоочистка ответов бота в группах.\n\n'
+                'Пришли интервал в часах одним целым числом: 0 — выключить, '
+                '1 — час, 24 — сутки, 168 — неделя.\n'
+                'Применяется сразу к новым сообщениям (настройка обратима, '
+                'подтверждение не нужно); уже запланированные удалятся по '
+                'старому интервалу. Личка не чистится.')
             return
         elif name == 'grant':
             await owner_tools_panel.ask(
