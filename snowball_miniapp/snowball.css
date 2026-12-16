@@ -140,3 +140,68 @@ body {
   z-index: 20;
 }
 .danger { color: var(--sb-danger); }
+
+/* Сцена крепости (Этап G): фон и слои — картинки, зоны и карточка — отдельно. */
+[hidden] { display: none !important; }
+.scene-card { padding: 12px; }
+.scene-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; margin: 0 2px 8px;
+}
+.scene-bar h2 {
+  margin: 0; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--sb-accent); font-weight: 700;
+}
+.scene-toggle {
+  width: auto; margin: 0; padding: 5px 10px; font-size: 12px;
+  border-radius: 999px; flex: none;
+}
+.scene-stage {
+  position: relative; width: 100%; aspect-ratio: 1376 / 768;
+  border-radius: 12px; overflow: hidden;
+  border: 1px solid var(--sb-card-border); background: #0d2a45;
+}
+.scene-bg, .scene-layer {
+  position: absolute; display: block;
+  user-select: none; -webkit-user-select: none; -webkit-user-drag: none;
+  pointer-events: none;
+}
+.scene-bg { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.scene-layers, .scene-hits { position: absolute; inset: 0; }
+.scene-layer { max-width: none; }
+.scene-hit {
+  position: absolute; appearance: none; box-sizing: border-box;
+  margin: 0; padding: 0; border: 1.5px dashed rgba(173, 216, 255, 0.22);
+  border-radius: 16px;
+  background: transparent; color: var(--sb-text); font: inherit; cursor: pointer;
+  display: flex; align-items: flex-end; justify-content: center;
+  transition: background 0.16s ease, border-color 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.scene-hit:focus-visible { outline: 2px solid var(--sb-accent); outline-offset: 2px; }
+.scene-hit:active, .scene-hit-selected {
+  background: rgba(127, 211, 255, 0.16); border-color: var(--sb-accent);
+}
+.scene-hit-building:not(.scene-hit-selected) { border-color: rgba(255, 210, 125, 0.42); }
+.scene-hit-label {
+  display: inline-block; margin-bottom: 4px; padding: 2px 7px; border-radius: 999px;
+  background: rgba(7, 24, 41, 0.72); border: 1px solid var(--sb-card-border);
+  font-size: 12px; font-weight: 700; line-height: 1.3; white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.scene-hit-selected .scene-hit-label { background: rgba(127, 211, 255, 0.24); color: #ffffff; }
+.scene-selected { position: relative; margin-top: 10px; }
+.scene-close {
+  position: absolute; top: 8px; right: 8px; z-index: 2;
+  width: 30px; height: 30px; padding: 0; border-radius: 999px;
+  border: 1px solid var(--sb-card-border); background: rgba(11, 34, 57, 0.9);
+  color: var(--sb-text); font-size: 13px; line-height: 1; cursor: pointer;
+}
+#scene-card .plate { padding: 0; border: 0; background: transparent; }
+@media (max-width: 380px) {
+  .scene-hit-label { font-size: 10px; padding: 1px 5px; margin-bottom: 2px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-hit, .bar span { transition: none !important; }
+  .spin { animation: none !important; }
+}
