@@ -118,6 +118,100 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state['seasonal_xp'], 0)
         self.assertEqual(state['season_id'], self.season_id)
 
+    async def test_state_view_exposes_season_clock_and_timer_target(self):
+        state = await self.service.get_state(11, now=NOW)
+        self.assertEqual(state['server_now'], NOW)
+        start, end = snowball.season_bounds(self.season_id)
+        self.assertEqual(state['season_start'], start)
+        self.assertEqual(state['season_end'], end)
+        self.assertEqual(state['next_season_start'],
+                         datetime(self.season_id + 1, 10, 1, tzinfo=timezone.utc).timestamp())
+        self.assertAlmostEqual(state['next_snowball_at'], NOW + 3600, places=3)
+        self.assertAlmostEqual(state['seconds_to_next_snowball'], 3600, places=3)
+        # У полного склада ждать нечего: цели таймера нет.
+        await self.service.get_state(11, now=NOW + 7200)
+        full = await self.service.get_state(11, now=NOW + 7200)
+        self.assertEqual(full['stock'], 5)
+        self.assertIsNone(full['next_snowball_at'])
+        self.assertEqual(full['seconds_to_next_snowball'], 0.0)
+
+    async def test_state_view_off_season_has_next_season_start(self):
+        moment = snowball.season_bounds(self.season_id)[1] + 60
+        state = await self.service.get_state(11, now=moment)
+        self.assertFalse(state['season_active'])
+        self.assertEqual(state['server_now'], moment)
+        self.assertEqual(state['next_season_start'],
+                         datetime(self.season_id + 1, 10, 1, tzinfo=timezone.utc).timestamp())
+
+    async def test_state_view_effect_title_follows_profile_language(self):
+        profile = await self.seed_profile(11)
+        profile.effect = {'id': 'sneeze', 'since': NOW, 'until': NOW + 6 * 3600}
+        await self.store.save_profile(profile)
+        ru = await self.service.get_state(11, now=NOW)
+        self.assertEqual(ru['effect']['id'], 'sneeze')
+        self.assertEqual(ru['effect_title'], 'Чихает')
+        await self.service.set_language(11, 'en', now=NOW)
+        en = await self.service.get_state(11, now=NOW)
+        self.assertEqual(en['effect_title'], 'Sneezing')
+
+    # ---- язык Mini App и последняя беседа (Этап E) ---------------------
+
+    async def test_set_language_persists_in_active_season(self):
+        state = await self.service.set_language(11, 'en', now=NOW,
+                                                username='snow', display_name='Snow')
+        self.assertTrue(state['season_active'])
+        self.assertEqual(state['language'], 'en')
+        self.assertEqual(state['username'], 'snow')
+        self.assertEqual((await self.store.get_profile(11, self.season_id)).language, 'en')
+        # Повторный вызов не плодит профили и не сбрасывает запас.
+        again = await self.service.set_language(11, 'ru', now=NOW + 5)
+        self.assertEqual(again['language'], 'ru')
+        self.assertEqual(again['stock'], 3)
+        self.assertEqual(len(await self.store.list_season_profiles(self.season_id)), 1)
+
+    async def test_set_language_rejects_unknown_language(self):
+        with self.assertRaises(models.InvalidCommand) as ctx:
+            await self.service.set_language(11, 'de', now=NOW)
+        self.assertEqual(ctx.exception.code, 'bad_language')
+        self.assertIsNone(await self.store.get_language(11))
+
+    async def test_set_language_off_season_updates_last_profile(self):
+        old = core.new_profile(11, 2024, NOW - 400 * 86400, language='ru')
+        await self.store.insert_profile(old)
+        moment = snowball.season_bounds(self.season_id)[1] + 60
+        state = await self.service.set_language(11, 'en', now=moment)
+        self.assertFalse(state['season_active'])
+        self.assertEqual(state['language'], 'en')
+        self.assertEqual((await self.store.get_profile(11, 2024)).language, 'en')
+        self.assertIsNone(await self.store.get_profile(11, self.season_id))
+
+    async def test_set_language_off_season_without_profiles_is_noop(self):
+        moment = snowball.season_bounds(self.season_id)[1] + 60
+        state = await self.service.set_language(42, 'en', now=moment)
+        self.assertEqual(state['language'], 'en')
+        self.assertIsNone(await self.store.get_language(42))
+
+    async def test_latest_chat_id_and_top_use_last_participation(self):
+        self.assertIsNone(await self.service.latest_chat_id(11, now=NOW))
+        empty = await self.service.latest_chat_top(11, now=NOW)
+        self.assertEqual(empty, {'chat_id': None, 'entries': []})
+        await self.store.touch_participant(11, -1001, self.season_id, NOW)
+        await self.store.touch_participant(5, -1001, self.season_id, NOW)
+        await self.store.touch_participant(11, -2002, self.season_id, NOW + 60)
+        await self.store.touch_participant(5, -2002, self.season_id, NOW + 61)
+        await self.service.get_state(5, now=NOW + 61)  # профиль второго участника
+        await self.service.get_state(11, now=NOW + 60)
+        self.assertEqual(await self.service.latest_chat_id(11, now=NOW + 61), -2002)
+        top = await self.service.latest_chat_top(11, now=NOW + 61, limit=5)
+        self.assertEqual(top['chat_id'], -2002)
+        # Поровну XP — порядок по tg_id; оба участника последней беседы.
+        self.assertEqual([entry['tg_id'] for entry in top['entries']], [5, 11])
+        # В межсезонье локального топа нет.
+        moment = snowball.season_bounds(self.season_id)[1] + 60
+        self.assertIsNone(await self.service.latest_chat_id(11, now=moment))
+        self.assertEqual(await self.service.latest_chat_top(11, now=moment),
+                         {'chat_id': None, 'entries': []})
+
     # ---- ручная лепка ---------------------------------------------------
 
     async def test_manual_craft_start_and_collect(self):

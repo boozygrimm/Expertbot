@@ -357,7 +357,8 @@ class GitRoutingTests(unittest.TestCase):
             with self.subTest(event=event):
                 outputs, _ = self.run_filter(head, event=event, **kwargs)
                 self.assertEqual(outputs, {'python_core': 'true', 'python_studio': 'true', 'python_studio_mode': 'full',
-                                           'python_scheduler_smoke': 'false', 'miniapp': 'true', 'miniapp_mode': 'full'})
+                                           'python_scheduler_smoke': 'false', 'miniapp': 'true', 'miniapp_mode': 'full',
+                                           'snowball_miniapp': 'true'})
 
     def test_actual_ci_filter_runs_full_when_routing_commands_fail(self):
         original = (split.ROOT / 'tests/_suite_split.py').read_text(encoding='utf-8')
@@ -369,7 +370,8 @@ class GitRoutingTests(unittest.TestCase):
                 head = self.commit(self.raid_head)
                 outputs, _ = self.run_filter(head, event='pull_request', base=self.raid_head)
                 self.assertEqual(outputs, {'python_core': 'true', 'python_studio': 'true', 'python_studio_mode': 'full',
-                                           'python_scheduler_smoke': 'false', 'miniapp': 'true', 'miniapp_mode': 'full'})
+                                           'python_scheduler_smoke': 'false', 'miniapp': 'true', 'miniapp_mode': 'full',
+                                           'snowball_miniapp': 'true'})
 
     def test_actual_ci_filter_uses_pr_merge_base_and_ignores_base_branch_changes(self):
         self.git('read-tree', '--reset', '-u', self.base)
@@ -414,7 +416,34 @@ class GitRoutingTests(unittest.TestCase):
         shallow = self.shallow_copy(head)
         outputs, _ = self.run_filter(head, event='pull_request', base='f' * 40, root=shallow)
         self.assertEqual(outputs, {'python_core': 'true', 'python_studio': 'true', 'python_studio_mode': 'full',
-                                   'python_scheduler_smoke': 'false', 'miniapp': 'true', 'miniapp_mode': 'full'})
+                                   'python_scheduler_smoke': 'false', 'miniapp': 'true', 'miniapp_mode': 'full',
+                                   'snowball_miniapp': 'true'})
+
+    def test_actual_ci_filter_routes_snowball_miniapp_separately(self):
+        self.put('snowball_miniapp/app.js', 'export const x = 1;\n')
+        self.put('snowball.html', '<!doctype html>\n')
+        head = self.commit(self.raid_head)
+        outputs, log = self.run_filter(head, event='pull_request', base=self.raid_head)
+        self.assertIn('snowball_miniapp/app.js', log)
+        self.assertEqual(outputs['snowball_miniapp'], 'true')
+        # Страница и её исходники — не RAID: его сборка/тесты не запускаются.
+        self.assertEqual(outputs['miniapp'], 'false')
+        self.assertEqual(outputs['python_studio'], 'false')
+        # Ядро Python всё же идёт: бот читает метку сборки снежной страницы
+        # (snowball/web.py) и зашивает её в v=<id> кнопки Web App.
+        self.assertEqual(outputs['python_core'], 'true')
+        # Правка только страницы (без исходников) тоже включает снежную сборку.
+        self.put('snowball.html', '<!doctype html><title>new</title>\n')
+        page_head = self.commit(head)
+        outputs, _ = self.run_filter(page_head, event='pull_request', base=head)
+        self.assertEqual(outputs['snowball_miniapp'], 'true')
+        self.assertEqual(outputs['miniapp'], 'false')
+        # Правки RAID снежную сборку не запускают.
+        self.put('miniapp_preview/app.js', '// raid\n')
+        raid_head = self.commit(page_head)
+        outputs, _ = self.run_filter(raid_head, event='pull_request', base=page_head)
+        self.assertEqual(outputs['miniapp'], 'true')
+        self.assertEqual(outputs['snowball_miniapp'], 'false')
 
     def test_actual_ci_filter_keeps_release_note_fast_and_runs_itself_full(self):
         self.put('miniapp_preview/raid_magitech.html', '<li data-release="118">Old</li>\n')

@@ -66,6 +66,7 @@ printf '%s\n' "$files" | python -m tests._suite_split studio-mode --pr --base "$
 - **RAID: Магия стали:**
   - клиентские правила, сборка, i18n и инварианты рендера в `miniapp_preview/test.mjs` и браузерные jsdom-сценарии в `miniapp_preview/integration.test.cjs` (запускаются отдельно через `npm test --prefix miniapp_preview`, нужен Node.js 20+ и `npm install --prefix miniapp_preview`, плюс `python3 miniapp_preview/check_build.py`);
   - серверное облачное API RAID, авторизация, синхронизация, лидерборд и сбор отзывов проверяются в Python-тестах (`tests/test_raid_api.py`, `tests/test_feedback.py` и `tests/test_user_menu.py`).
+- **«Снежки»:** ядро, хранилище, сервис, HTTP API, команды и вход в Mini App — `tests/test_snowball_{core,store,service,api,handlers}.py`; сборка снежной страницы `snowball.html`, метка `snowball-build`, `snowball/web.py`, `.gitattributes`/`.dockerignore` и отсутствие страницы в `raid-manifest.json` — `tests/test_snowball_miniapp.py`; клиентская логика Mini App (строки RU/EN, таймеры, лепка, язык, журнал, топ, демо-режим) — `node --test snowball_miniapp/test.mjs` (Node.js 20+, без npm-зависимостей) и `python3 snowball_miniapp/check_build.py`.
 - Соответствие документации, команд и `.env.example` коду (`tests/test_documentation.py`).
 - Social RP, профиль, склонение и ограничения частоты.
 - Права, настройки панели, меню и выбор формата, включая истечение и очистку.

@@ -23,6 +23,7 @@ jobs:
       python_scheduler_smoke: ${{ steps.filter.outputs.python_scheduler_smoke }}
       miniapp: ${{ steps.filter.outputs.miniapp }}
       miniapp_mode: ${{ steps.filter.outputs.miniapp_mode }}
+      snowball_miniapp: ${{ steps.filter.outputs.snowball_miniapp }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -191,6 +192,24 @@ jobs:
             fi
           fi
           exit "$status"
+
+  snowball-miniapp:
+    name: Снежная Mini App («Снежки»)
+    needs: changes
+    if: needs.changes.outputs.snowball_miniapp == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Проверить, что snowball.html собран из текущих исходников
+        run: python snowball_miniapp/check_build.py
+
+      - name: Прогнать тесты снежной Mini App
+        run: node --test snowball_miniapp/test.mjs
 
   miniapp-integration:
     name: Интеграция RAID (${{ matrix.group.name }})

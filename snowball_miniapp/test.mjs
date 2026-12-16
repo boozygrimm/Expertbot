@@ -1,0 +1,505 @@
+// Тесты клиента «Снежки · Крепость» (node --test, без внешних зависимостей).
+// Импортируют исходный app.js напрямую: модуль экспортирует чистые функции
+// и фабрику приложения, поэтому DOM нужен только для интеграционных сценариев.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+import {
+  STRINGS,
+  PLATE_KEYS,
+  normalizeLang,
+  formatDuration,
+  buildApiBase,
+  makeRequestId,
+  describeTimer,
+  eventSummary,
+  createApp,
+} from './app.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, '..');
+
+function fakeElement(tag = 'div') {
+  const el = {
+    tagName: tag.toUpperCase(),
+    className: '',
+    hidden: false,
+    disabled: false,
+    textContent: '',
+    style: {},
+    dataset: {},
+    attrs: {},
+    children: [],
+    listeners: {},
+    classList: {
+      _set: new Set(),
+      add(c) { this._set.add(c); },
+      toggle(c, on) { if (on) this._set.add(c); else this._set.delete(c); },
+      contains(c) { return this._set.has(c); },
+    },
+    appendChild(child) { this.children.push(child); return child; },
+    replaceChildren() { this.children = []; this.textContent = ''; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k]; },
+    addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+    click() { (this.listeners.click || []).forEach((fn) => fn()); },
+  };
+  return el;
+}
+
+function fakeDocument(ids) {
+  const nodes = {};
+  for (const id of ids) nodes[id] = fakeElement();
+  return {
+    title: '',
+    documentElement: Object.assign(fakeElement('html'), { lang: 'ru' }),
+    getElementById(id) { return nodes[id] || null; },
+    createElement(tag) { return fakeElement(tag); },
+    createTextNode(text) { return { nodeType: 3, textContent: text }; },
+    _nodes: nodes,
+  };
+}
+
+const ALL_IDS = [
+  'app', 'brand-title', 'brand-sub', 'lang-switch', 'lang-ru', 'lang-en', 'main',
+  'screen-loading', 'loading-text', 'screen-login', 'login-text', 'screen-error',
+  'error-text', 'retry-btn', 'screen-offseason', 'offseason-title', 'offseason-body',
+  'offseason-hint', 'offseason-refresh-btn', 'screens-fortress', 'storage-title',
+  'frozen-pill', 'stock-big', 'stock-of', 'stock-bar-wrap', 'stock-bar',
+  'stock-progress', 'production-hint', 'craft-btn', 'craft-hint', 'status-title',
+  'frozen-line', 'effect-line', 'xp-label', 'xp-value', 'rank-label', 'rank-value',
+  'energy-label', 'energy-value', 'energy-hint', 'visibility-title',
+  'visibility-state', 'visibility-btn', 'buildings-title', 'buildings-plates',
+  'buildings-hint', 'journal-title', 'journal-rows', 'journal-empty', 'top-title',
+  'top-chat', 'top-rows', 'top-empty', 'demo-notice', 'refresh-btn', 'toast',
+];
+
+const NOW = 1_765_000_000;
+
+function activeState(extra = {}) {
+  return {
+    ok: true,
+    season_active: true,
+    season_id: 2026,
+    season_start: NOW - 100,
+    season_end: NOW + 100_000,
+    server_now: NOW,
+    next_season_start: NOW + 500_000,
+    tg_id: 1,
+    language: 'ru',
+    display_name: 'Тестер',
+    username: 'tester',
+    stock: 3,
+    capacity: 5,
+    production_rate: 1 / 3600,
+    last_production_at: NOW - 100,
+    seconds_to_next_snowball: 3500,
+    next_snowball_at: NOW + 3500,
+    manual_craft: null,
+    frozen_until: null,
+    is_frozen: false,
+    effect: null,
+    effect_title: null,
+    seasonal_xp: 12,
+    energy: 1,
+    rank: 'player',
+    upgrades: {},
+    seen_effects: [],
+    fortress_visible: true,
+    ...extra,
+  };
+}
+
+function fakeStorage() {
+  const data = {};
+  return {
+    getItem: (k) => (k in data ? data[k] : null),
+    setItem: (k, v) => { data[k] = String(v); },
+  };
+}
+
+function createFakeWindow(search = '') {
+  return {
+    location: { search, protocol: 'https:' },
+    localStorage: fakeStorage(),
+    sessionStorage: fakeStorage(),
+    Telegram: { WebApp: { initData: 'query_id=1&user=%7B%7D&hash=abc', initDataUnsafe: { user: { language_code: 'ru' } }, ready() {}, expand() {} } },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Строки и форматирование
+// ---------------------------------------------------------------------------
+
+test('RU and EN string tables have the same keys', () => {
+  assert.deepEqual(Object.keys(STRINGS.ru).sort(), Object.keys(STRINGS.en).sort());
+});
+
+test('no leftover placeholder text in either language', () => {
+  for (const lang of ['ru', 'en']) {
+    for (const [key, value] of Object.entries(STRINGS[lang])) {
+      assert.ok(value.length > 0, `${lang}.${key} is empty`);
+    }
+  }
+});
+
+test('normalizeLang accepts Telegram language codes', () => {
+  assert.equal(normalizeLang('en'), 'en');
+  assert.equal(normalizeLang('en-US'), 'en');
+  assert.equal(normalizeLang('ru'), 'ru');
+  assert.equal(normalizeLang('de'), 'ru');
+  assert.equal(normalizeLang(undefined), 'ru');
+});
+
+test('formatDuration renders sec/min/hours/days in both languages', () => {
+  assert.equal(formatDuration(45, 'ru'), '45 с');
+  assert.equal(formatDuration(45, 'en'), '45 s');
+  assert.equal(formatDuration(60, 'ru'), '1 мин');
+  assert.equal(formatDuration(3720, 'ru'), '1 ч 2 мин');
+  assert.equal(formatDuration(90000, 'en'), '1 d 1 h');
+  assert.equal(formatDuration(-5, 'ru'), '0 с');
+});
+
+test('buildApiBase keeps the default for remote servers but allows local previews', () => {
+  assert.equal(buildApiBase('', null), 'https://expertbot-mgiw.onrender.com');
+  assert.equal(buildApiBase('?api=https://evil.example.com', null), 'https://expertbot-mgiw.onrender.com');
+  assert.equal(buildApiBase('?api=http://localhost:8080', { protocol: 'http:' }), 'http://localhost:8080');
+  assert.equal(buildApiBase('?api=https://1234-ab.e2b.app/x', null), 'https://1234-ab.e2b.app');
+  assert.equal(buildApiBase('?api=not a url', null), 'https://expertbot-mgiw.onrender.com');
+  assert.equal(buildApiBase('?api=http://localhost:8080', { protocol: 'https:' }), 'https://expertbot-mgiw.onrender.com');
+});
+
+test('makeRequestId produces valid ids accepted by the API regex', () => {
+  const id = makeRequestId();
+  assert.match(id, /^[A-Za-z0-9_-]{8,64}$/);
+  assert.notEqual(id, makeRequestId());
+});
+
+// ---------------------------------------------------------------------------
+// Чистые расчёты экрана
+// ---------------------------------------------------------------------------
+
+test('describeTimer shows stock progress and next snowball timer', () => {
+  const view = describeTimer(activeState(), 'ru', NOW);
+  assert.equal(view.stockPercent, 60);
+  assert.match(view.stockText, /До следующего снежка: 59 мин/);
+  assert.equal(view.frozen, false);
+  assert.equal(view.frozenText, STRINGS.ru.frozenNone);
+  assert.equal(view.effect, false);
+  assert.equal(view.craftAvailable, true);
+  assert.equal(view.craftLabel, STRINGS.ru.craftStart);
+});
+
+test('full warehouse says there is nothing left to wait for', () => {
+  const view = describeTimer(activeState({ stock: 5, next_snowball_at: null }), 'ru', NOW);
+  assert.equal(view.stockPercent, 100);
+  assert.equal(view.stockText, STRINGS.ru.stockProgressFull);
+});
+
+test('manual craft transitions from busy to ready at ends_at', () => {
+  const craft = { started_at: NOW - 100, duration_ms: 900000, ends_at: NOW + 800 };
+  const busy = describeTimer(activeState({ manual_craft: craft }), 'ru', NOW);
+  assert.equal(busy.craftAvailable, false);
+  assert.match(busy.craftLabel, /Лепится/);
+  const ready = describeTimer(activeState({ manual_craft: craft }), 'ru', NOW + 900);
+  assert.equal(ready.craftAvailable, true);
+  assert.equal(ready.craftLabel, STRINGS.ru.craftCollect);
+});
+
+test('freeze and effect lines are rendered when active', () => {
+  const state = activeState({
+    is_frozen: true, frozen_until: NOW + 20,
+    effect: { id: 'sneeze', since: NOW, until: NOW + 6 * 3600 },
+    effect_title: 'Чихает',
+  });
+  const view = describeTimer(state, 'ru', NOW);
+  assert.equal(view.frozen, true);
+  assert.equal(view.frozenUntilSeconds, 20);
+  assert.match(view.frozenText, /Заморозка ещё 20 с/);
+  assert.equal(view.effect, true);
+  assert.match(view.effectText, /Чихает/);
+  assert.match(view.effectText, /6 ч/);
+});
+
+test('eventSummary lists outcome and salvo size', () => {
+  const event = { kind: 'salvo', outcomes: ['miss', 'hit', 'freeze'] };
+  assert.equal(eventSummary(event, 'ru'), 'заморозил ×3');
+  assert.equal(eventSummary(event, 'en'), 'froze ×3');
+  assert.equal(eventSummary({ kind: 'mass_chat', outcomes: ['hit'] }, 'ru'), 'по чату · попал');
+  assert.equal(eventSummary({ kind: 'single', outcomes: [] }, 'en'), '');
+});
+
+// ---------------------------------------------------------------------------
+// Приложение целиком на фейковом DOM
+// ---------------------------------------------------------------------------
+
+function buildApp({ search = '', fetch, demo = false } = {}) {
+  const win = createFakeWindow(search);
+  if (demo) delete win.Telegram;
+  const doc = fakeDocument(ALL_IDS);
+  const app = createApp({
+    document: doc, window: win, demo,
+    fetch: fetch || (async () => ({ ok: true, json: async () => ({}) })),
+  });
+  return { app, doc, win };
+}
+
+test('start renders the fortress screen and all panels from state', async () => {
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push([url, init]);
+    if (url.includes('/state')) return { ok: true, json: async () => activeState() };
+    if (url.includes('/journal')) {
+      return {
+        ok: true,
+        json: async () => ({
+          events: [{ kind: 'salvo', outcomes: ['miss', 'freeze'], target_tg_id: 2, effect: 'sneeze', energy_granted: 1 }],
+          names: { '2': { display_name: 'Сосед' } },
+        }),
+      };
+    }
+    if (url.includes('/top')) {
+      return {
+        ok: true,
+        json: async () => ({
+          chat_id: -1001,
+          entries: [
+            { tg_id: 2, display_name: 'Сосед', seasonal_xp: 80 },
+            { tg_id: 1, display_name: 'Тестер', seasonal_xp: 12 },
+          ],
+        }),
+      };
+    }
+    return { ok: true, json: async () => ({ ok: true }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  app.start();
+  await app.refreshAll(true);
+
+  assert.equal(doc._nodes.app.dataset.screen, 'screens-fortress');
+  assert.equal(doc._nodes['stock-big'].textContent, '3');
+  assert.equal(doc._nodes['stock-of'].textContent, 'из 5 на складе');
+  assert.equal(doc._nodes['stock-bar'].style.width, '60%');
+  assert.equal(doc._nodes['xp-value'].textContent, '12');
+  assert.equal(doc._nodes['rank-value'].textContent, 'Игрок');
+  assert.equal(doc._nodes['energy-value'].textContent, '1');
+  assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
+  assert.equal(doc._nodes['journal-rows'].children.length, 1);
+  assert.equal(doc._nodes['top-rows'].children.length, 2);
+  assert.equal(doc._nodes['top-chat'].textContent, 'Беседа: -1001');
+  assert.equal(doc._nodes['journal-empty'].hidden, true);
+  assert.equal(doc._nodes['top-empty'].hidden, true);
+
+  const stateCall = calls.find(([url]) => url.includes('/state'));
+  assert.ok(stateCall[1].headers['X-Telegram-Init-Data'].startsWith('query_id='));
+  assert.match(stateCall[0], /\/api\/snowball\/state\?language=ru$/);
+});
+
+test('offseason state shows the closed-season screen instead of the fortress', async () => {
+  const fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      ok: true, season_active: false, season_id: null, language: 'en',
+      server_now: NOW, next_season_start: NOW + 3 * 86400,
+    }),
+  });
+  const { app, doc } = buildApp({ fetch });
+  const win = createFakeWindow();
+  app.applyLanguage('en', false);
+  await app.refreshAll(true);
+  assert.equal(doc._nodes.app.dataset.screen, 'screen-offseason');
+  assert.equal(doc._nodes['offseason-title'].textContent, STRINGS.en.offseasonTitle);
+  assert.match(doc._nodes['offseason-body'].textContent, /opens 3 d/);
+  assert.equal(doc._nodes['screens-fortress'].hidden, true);
+});
+
+test('missing Telegram initData leads to the login screen', async () => {
+  const fetch = async (url, init) => {
+    if (!init.headers['X-Telegram-Init-Data']) throw new Error('unauthorized');
+    return { ok: true, json: async () => activeState() };
+  };
+  const { app, doc, win } = buildApp({ fetch });
+  win.Telegram.WebApp.initData = '';
+  win.sessionStorage = fakeStorage();
+  await app.refreshAll(true);
+  assert.equal(doc._nodes.app.dataset.screen, 'screen-login');
+});
+
+test('language switch persists to the server and re-renders texts', async () => {
+  const posted = [];
+  const fetch = async (url, init) => {
+    if (url.includes('/language')) {
+      posted.push(JSON.parse(init.body));
+      return { ok: true, json: async () => activeState({ language: 'en' }) };
+    }
+    if (url.includes('/state')) return { ok: true, json: async () => activeState() };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+  };
+  const { app, doc, win } = buildApp({ fetch });
+  await app.refreshAll(true);
+  app.applyLanguage('en', true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(posted, [{ language: 'en' }]);
+  assert.equal(app.getLang(), 'en');
+  assert.equal(doc.documentElement.attrs['data-snowball-lang'], 'en');
+  assert.equal(doc._nodes['storage-title'].textContent, STRINGS.en.storage);
+  assert.equal(win.localStorage.getItem('snowball_lang'), 'en');
+});
+
+test('language switch in offseason still posts and renders English', async () => {
+  const posted = [];
+  const fetch = async (url, init) => {
+    if (url.includes('/language')) {
+      posted.push(JSON.parse(init.body));
+      return {
+        ok: true, json: async () => ({
+          ok: true, season_active: false, language: 'en',
+          server_now: NOW, next_season_start: NOW + 10 * 86400,
+        }),
+      };
+    }
+    return {
+      ok: true, json: async () => ({
+        ok: true, season_active: false, language: 'ru',
+        server_now: NOW, next_season_start: NOW + 10 * 86400,
+      }),
+    };
+  };
+  const { app, doc } = buildApp({ fetch });
+  await app.refreshAll(true);
+  assert.equal(doc._nodes.app.dataset.screen, 'screen-offseason');
+  app.applyLanguage('en', true);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(posted, [{ language: 'en' }]);
+  assert.equal(doc._nodes['offseason-title'].textContent, STRINGS.en.offseasonTitle);
+});
+
+test('craft button starts manual crafting with a one-time request_id', async () => {
+  const bodies = [];
+  let current = activeState();
+  const fetch = async (url, init) => {
+    if (url.endsWith('/craft/start')) {
+      const body = JSON.parse(init.body);
+      bodies.push(body);
+      assert.match(body.request_id, /^[A-Za-z0-9_-]{8,64}$/);
+      current = activeState({
+        manual_craft: { started_at: NOW, duration_ms: 900000, ends_at: NOW + 900 },
+      });
+      return { ok: true, json: async () => current };
+    }
+    if (url.includes('/state')) return { ok: true, json: async () => current };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  await app.refreshAll(true);
+  await app.craftAction();
+  assert.equal(bodies.length, 1);
+  assert.equal(bodies[0].language, 'ru');
+  assert.match(doc._nodes['craft-btn'].textContent, /Лепится/);
+  assert.equal(doc._nodes['craft-btn'].disabled, true);
+
+  await app.craftAction();
+  // Пока лепка идёт — повторный тап не отправляет /craft/start.
+  assert.equal(bodies.length, 1);
+});
+
+test('craft button collects a finished snowball', async () => {
+  const finished = {
+    started_at: NOW - 1000, duration_ms: 900000, ends_at: NOW - 100,
+  };
+  let current = activeState({ manual_craft: finished });
+  let collected = 0;
+  const fetch = async (url) => {
+    if (url.endsWith('/craft/collect')) {
+      collected += 1;
+      current = activeState({ stock: 4 });
+      return { ok: true, json: async () => current };
+    }
+    if (url.includes('/state')) return { ok: true, json: async () => current };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  await app.refreshAll(true);
+  assert.equal(doc._nodes['craft-btn'].textContent, STRINGS.ru.craftCollect);
+  await app.craftAction();
+  assert.equal(collected, 1);
+  assert.equal(doc._nodes['stock-big'].textContent, '4');
+});
+
+test('craft errors are shown as a toast and state is reloaded', async () => {
+  const fetch = async (url) => {
+    if (url.endsWith('/craft/start')) {
+      return { ok: false, status: 409, json: async () => ({ error: 'warehouse_full' }) };
+    }
+    if (url.includes('/state')) return { ok: true, json: async () => activeState() };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  await app.refreshAll(true);
+  await app.craftAction();
+  assert.equal(doc._nodes.toast.hidden, false);
+  assert.equal(doc._nodes.toast.textContent, STRINGS.ru.warehouseFull);
+});
+
+test('fortress visibility toggle posts the inverted flag', async () => {
+  let posted = null;
+  let current = activeState({ fortress_visible: true });
+  const fetch = async (url, init) => {
+    if (url.endsWith('/fortress')) {
+      posted = JSON.parse(init.body);
+      current = activeState({ fortress_visible: false });
+      return { ok: true, json: async () => current };
+    }
+    if (url.includes('/state')) return { ok: true, json: async () => current };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  await app.refreshAll(true);
+  assert.equal(doc._nodes['visibility-btn'].textContent, STRINGS.ru.visibilityHide);
+  await app.toggleVisibility();
+  assert.equal(posted.visible, false);
+  assert.equal(doc._nodes['visibility-state'].textContent, STRINGS.ru.visibilityHidden);
+  assert.equal(doc._nodes['visibility-btn'].textContent, STRINGS.ru.visibilityShow);
+});
+
+test('demo preview mode works without Telegram or network', async () => {
+  const { app, doc } = buildApp({ demo: true });
+  await app.refreshAll(true);
+  assert.equal(doc._nodes.app.dataset.screen, 'screens-fortress');
+  assert.equal(doc._nodes['stock-big'].textContent, '3');
+  assert.equal(doc._nodes['journal-rows'].children.length, 1);
+  assert.equal(doc._nodes['top-rows'].children.length, 2);
+});
+
+test('default API base is the production bot host', () => {
+  const { app } = buildApp();
+  assert.equal(app.getApiBase(), 'https://expertbot-mgiw.onrender.com');
+});
+
+test('page template keeps both placeholders and the build meta', () => {
+  const html = readFileSync(join(HERE, 'snowball.html'), 'utf-8');
+  assert.match(html, /<meta name="snowball-build" content="__SNOWBALL_BUILD__">/);
+  assert.ok(html.includes('/*__STYLE__*/'));
+  assert.ok(html.includes('/*__SCRIPT__*/'));
+  assert.ok(html.includes('telegram-web-app.js'));
+  for (const id of ['stock-big', 'craft-btn', 'visibility-btn', 'buildings-plates', 'journal-rows', 'top-rows']) {
+    assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
+  }
+});
+
+test('built snowball.html at the repo root is reproducible from sources', () => {
+  const html = readFileSync(join(ROOT, 'snowball.html'), 'utf-8');
+  assert.match(html, /<meta name="snowball-build" content="[0-9a-f]{8,16}">/);
+  assert.ok(!html.includes('__SNOWBALL_BUILD__'));
+  assert.ok(!html.includes('/*__STYLE__*/'));
+  assert.ok(!html.includes('/*__SCRIPT__*/'));
+  assert.ok(html.length < 400_000, 'bundle must stay small');
+});

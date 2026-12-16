@@ -30,6 +30,10 @@ miniapp_preview/content/*
 !miniapp_preview/content/advent/
 android
 
+# Исходники снежной Mini App: серверу нужна только собранная страница
+# snowball.html в корне (по ней бот считает метку сборки v=<id>).
+snowball_miniapp/*
+
 # Документация: бот её не читает, все тексты для чата живут в коде
 *.md
 

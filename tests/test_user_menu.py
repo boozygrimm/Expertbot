@@ -146,6 +146,33 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
             await user_menu.cmd_menu(msg2, self.state)
             msg2.bot.delete_message.assert_awaited_once_with(chat_id=777, message_id=501)
 
+    async def test_private_menu_shows_snowball_button_only_when_module_enabled(self):
+        # По умолчанию SNOWBALL_ENABLED=0: в меню одна Web App-кнопка (RAID).
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('SNOWBALL_ENABLED', None)
+            text, markup = user_menu.private_hub_content()
+        self.assertNotIn('Снежки', text)
+        web_apps = [b for b in _all_buttons(markup) if b.web_app is not None]
+        self.assertEqual(len(web_apps), 1)
+
+        with patch.dict(os.environ, {'SNOWBALL_ENABLED': '1'}):
+            text, markup = user_menu.private_hub_content()
+            web_apps = [b for b in _all_buttons(markup) if b.web_app is not None]
+            self.assertEqual(len(web_apps), 2)
+            self.assertIn('Снежки', text)
+            snowball_btn = [b for b in web_apps if 'snowball.html' in b.web_app.url][0]
+            self.assertIn('❄️ Снежки', snowball_btn.text)
+            self.assertTrue(snowball_btn.web_app.url.startswith(
+                'https://boozygrimm.github.io/Expertbot/snowball.html'))
+            # Английская подпись — если у пользователя выбран английский RAID.
+            en_text, en_markup = user_menu.private_hub_content(raid_lang='en')
+            en_web = [b for b in _all_buttons(en_markup) if b.web_app is not None]
+            en_btn = [b for b in en_web if 'snowball.html' in b.web_app.url][0]
+            self.assertEqual(en_btn.text, '❄️ Snowballs: Fortress')
+            # Описание экрана остаётся русским, как и остальные строки меню
+            # (от языка RAID зависит только подпись кнопки).
+            self.assertIn('❄️ <b>Снежки</b>', en_text)
+
     async def test_group_menu_renders_raid_deeplink_and_top(self):
         msg = SimpleNamespace(
             text='/menu',

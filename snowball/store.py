@@ -133,6 +133,24 @@ class SnowballStore:
         language = document.get('language')
         return language if language in ('ru', 'en') else None
 
+    async def set_language(self, tg_id: int, language: str, *, now: float) -> bool:
+        """Сохранить язык в последнем сезонном профиле игрока (переживает сброс, §3).
+
+        Используется в межсезонье, когда профиля текущего сезона ещё нет.
+        `True` — документ обновлён, `False` — профилей игрока нет или язык неверный.
+        """
+        if language not in ('ru', 'en'):
+            return False
+        latest = await self.profiles.find_one(
+            {'tg_id': int(tg_id)}, {'season_id': 1}, sort=[('season_id', -1)])
+        if not latest:
+            return False
+        result = await self.profiles.update_one(
+            {'tg_id': int(tg_id), 'season_id': int(latest['season_id'])},
+            {'$set': {'language': language, 'updated_at': float(now)},
+             '$inc': {'revision': 1}})
+        return bool(result.matched_count)
+
     async def insert_profile(self, profile: Profile, *, revision: int = 0) -> bool:
         """Вставить новый профиль; `False`, если (tg_id, season_id) уже занят.
 
@@ -311,6 +329,22 @@ class SnowballStore:
     # ------------------------------------------------------------------
     # Участие в чате (§5)
     # ------------------------------------------------------------------
+
+    async def latest_participant_chat(self, tg_id: int, season_id: int) -> int | None:
+        """ID последней беседы сезона, где игрок бросал или получал снежки.
+
+        Mini App не выбирает беседу вручную: локальный топ показывается для
+        последней беседы игрока (решение владельца 2026-12-16).
+        """
+        document = await self.participants.find_one(
+            {'tg_id': int(tg_id), 'season_id': int(season_id)},
+            {'chat_id': 1}, sort=[('last_interaction_at', -1)])
+        if not document:
+            return None
+        chat_id = document.get('chat_id')
+        if isinstance(chat_id, bool) or not isinstance(chat_id, int) or chat_id == 0:
+            return None
+        return int(chat_id)
 
     async def touch_participant(self, tg_id: int, chat_id: int, season_id: int,
                                 now: float) -> None:
