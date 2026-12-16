@@ -893,6 +893,20 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
                         await owner_program.create(db.db, callback.from_user.id, program_id, data['draft_ids'])
                         program = await owner_program.get(db.db, callback.from_user.id, program_id)
                         await news_owner_drafts.show_program(message, program_id, program=program, panel_mode=True)
+            elif name == 'snowball_purge':
+                from handlers import snowball_owner_panel
+                report = await snowball_owner_panel.run_purge(db)
+                await message.answer(
+                    '🧹 Сезоны старше текущего удалены:\n'
+                    f'· профилей: {report.get("profiles", 0)}\n'
+                    f'· участников: {report.get("participants", 0)}\n'
+                    f'· журнала: {report.get("journal", 0)}', parse_mode=None)
+            elif name in ('snowball_chat_on', 'snowball_chat_off'):
+                from handlers import snowball_owner_panel
+                changed = await snowball_owner_panel.run_chat_toggle(db, name == 'snowball_chat_on')
+                await message.answer(
+                    f'💬 Бесед переключено: {changed}. Обнови экран «Беседы» в пульте.',
+                    parse_mode=None)
             else:
                 raise ValueError('Неизвестное действие')
             await db.db.owner_panel_confirmations.update_one({'_id': token, 'stage': 'running'}, {'$set': {'stage': 'done'}})
