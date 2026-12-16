@@ -676,6 +676,38 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
                              {'private', 'button', 'group', 'group_button'})
 
 
+class SnowballSchedulerTests(unittest.TestCase):
+    def test_scheduler_registers_season_purge_job_on_may_first(self):
+        import app_setup
+        from apscheduler.triggers.cron import CronTrigger
+        scheduler = app_setup.create_scheduler()
+        job = next(job for job in scheduler.get_jobs()
+                   if job.func.__name__ == 'purge_snowball_old_seasons')
+        self.assertIsInstance(job.trigger, CronTrigger)
+        fields = {field.name: str(field) for field in job.trigger.fields}
+        self.assertEqual(fields['month'], '5')
+        self.assertEqual(fields['day'], '1')
+        self.assertEqual(fields['hour'], '0')
+        self.assertEqual(fields['minute'], '5')
+        self.assertEqual(job.max_instances, 1)
+        self.assertTrue(job.coalesce)
+        self.assertEqual(str(job.trigger.timezone), 'UTC')
+
+    def test_purge_job_is_inert_without_snowball_flag(self):
+        import app_setup
+        from snowball import settings as snowball_settings
+        from snowball.service import SnowballService
+        async def run(flag):
+            with patch.dict(os.environ, {'SNOWBALL_ENABLED': flag}):
+                with patch.object(SnowballService, 'purge_old_seasons', AsyncMock()) as purge:
+                    await app_setup.purge_snowball_old_seasons()
+                    return purge
+        purge_off = asyncio.run(run('0'))
+        purge_off.assert_not_awaited()
+        purge_on = asyncio.run(run('1'))
+        purge_on.assert_awaited_once()
+
+
 class SnowballLoggerIdentityTests(unittest.IsolatedAsyncioTestCase):
     async def test_chat_logger_stores_user_identity_for_snowball_lookups(self):
         from handlers import logger as chat_logger

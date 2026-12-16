@@ -48,6 +48,7 @@ from snowball.models import (
     InsufficientStock,
     InvalidCommand,
     NoTargetsAvailable,
+    NotEnoughEnergy,
     SeasonClosed,
     SnowballError,
 )
@@ -78,9 +79,13 @@ _ERROR_STATUS: dict[str, int] = {
     'bad_mass_count': 400,
     'unknown_target': 400,
     'bad_count': 400,
+    'bad_branch': 400,
     'command_pending': 409,
     'manual_craft_active': 409,
     'warehouse_full': 409,
+    'branch_complete': 409,
+    'build_in_progress': 409,
+    'not_enough_energy': 409,
     'frozen': 409,
     'cooldown': 409,
     'no_stock': 409,
@@ -92,6 +97,7 @@ _ERROR_STATUS: dict[str, int] = {
 #: Ошибки сервиса → код ответа (проверяются до общих `InvalidCommand`).
 _ERROR_CODES: tuple[tuple[type[SnowballError], str], ...] = (
     (InsufficientStock, 'no_stock'),
+    (NotEnoughEnergy, 'not_enough_energy'),
     (CooldownActive, 'cooldown'),
     (NoTargetsAvailable, 'no_targets'),
     (SeasonClosed, 'season_closed'),
@@ -119,7 +125,12 @@ def _service_error_response(exc: SnowballError) -> web.Response:
             code = exc.code or 'bad_request'
             message = str(exc) or None
     status = _ERROR_STATUS.get(code, 400)
-    return web.json_response(_error_payload(code, message), status=status)
+    payload = _error_payload(code, message)
+    if isinstance(exc, NotEnoughEnergy):
+        # Mini App показывает «нужно 5 ⚡, есть 1 ⚡» без разбора текста.
+        payload['price'] = int(exc.price)
+        payload['energy'] = int(exc.energy)
+    return web.json_response(payload, status=status)
 
 
 def _parse_int(value: Any) -> int | None:
@@ -406,6 +417,48 @@ def register_snowball_routes(
             return _service_error_response(exc)
         return web.json_response(state)
 
+    async def handle_upgrade(request: web.Request) -> web.Response:
+        """Купить подуровень постройки за Энергию (кнопка в карточке Mini App).
+
+        Идемпотентно по `request_id` нажатия (`app:{tg}:upgrade:{branch}:{season}:{request_id}`).
+        Ответ — свежее состояние крепости со всеми карточками построек.
+        """
+        user = await _auth_user(request)
+        if user is None:
+            return web.json_response(_error_payload('unauthorized'), status=401)
+        if service is None:
+            return web.json_response(_error_payload('module_disabled'), status=503)
+        if not _limited(f'snowball:upgrade:{user["tg_id"]}', limit=30):
+            return web.json_response(_error_payload('rate_limited'), status=429)
+        payload, err_resp = await _read_json_body(
+            request, max_bytes=MAX_COMMAND_BODY_BYTES)
+        if err_resp is not None:
+            return err_resp
+        branch = payload.get('branch')
+        if not isinstance(branch, str) or not branch.strip():
+            return web.json_response(_error_payload('bad_branch'), status=400)
+        request_id = payload.get('request_id')
+        if request_id is None or request_id == '':
+            return web.json_response(
+                _error_payload('request_id_required',
+                               'нужен одноразовый request_id нажатия'), status=400)
+        if not isinstance(request_id, str) or not REQUEST_ID_RE.match(request_id):
+            return web.json_response(_error_payload('bad_request_id'), status=400)
+        season_id = core.season_id_for(service.now())
+        command_key = (app_key(user['tg_id'], f'upgrade:{branch.strip()}', None,
+                               season_id, request_id)
+                       if season_id is not None else None)
+        try:
+            state = await service.buy_upgrade(
+                user['tg_id'], branch.strip(),
+                language=_parse_language(payload.get('language')),
+                command_key=command_key,
+                username=user.get('username') or None,
+                display_name=user.get('display_name') or None)
+        except SnowballError as exc:
+            return _service_error_response(exc)
+        return web.json_response(state)
+
     app.router.add_get(f'{SNOWBALL_API_PREFIX}/health', handle_health)
     app.router.add_get(f'{SNOWBALL_API_PREFIX}/state', handle_state)
     app.router.add_post(f'{SNOWBALL_API_PREFIX}/state', handle_state)
@@ -416,3 +469,4 @@ def register_snowball_routes(
     app.router.add_get(f'{SNOWBALL_API_PREFIX}/top/latest', handle_top_latest)
     app.router.add_post(f'{SNOWBALL_API_PREFIX}/language', handle_language)
     app.router.add_post(f'{SNOWBALL_API_PREFIX}/fortress', handle_fortress_visibility)
+    app.router.add_post(f'{SNOWBALL_API_PREFIX}/upgrade', handle_upgrade)

@@ -28,7 +28,12 @@ from typing import Any, Callable, Sequence
 
 from . import core
 from .models import (
+    BRANCH_TITLES,
+    BRANCH_UNITS,
     DEFAULT_CONFIG,
+    UPGRADE_BRANCHES,
+    UPGRADE_LEVEL_SHAPE,
+    UPGRADE_STEPS,
     Config,
     InvalidCommand,
     NoTargetsAvailable,
@@ -36,6 +41,14 @@ from .models import (
     Profile,
     SeasonClosed,
     SnowballError,
+    active_branch_steps,
+    branch_step_gain,
+    branch_step_price,
+    build_hours_for_step,
+    effective_capacity,
+    effective_production_rate,
+    is_level_end_step,
+    level_for_steps,
 )
 from .store import SnowballStore, journal_event
 
@@ -170,6 +183,7 @@ class SnowballService:
         self._rng_factory = rng_factory or (lambda: random.Random())
         self._clock = clock or _utc_now
         self._locks: dict[str, asyncio.Lock] = {}
+        self._purged_season: int | None = None
 
     # ------------------------------------------------------------------
     # Вспомогательное
@@ -184,6 +198,22 @@ class SnowballService:
         if lock is None:
             lock = self._locks[key] = asyncio.Lock()
         return lock
+
+    async def _lazy_purge(self, season_id: int) -> None:
+        """Ленивая очистка прошлых сезонов: один раз на сезон за процесс.
+
+        Дубль фоновой задачи 1 мая 00:05 UTC (`app_setup.purge_snowball_old_seasons`):
+        если бот не был запущен в момент смены сезона, первый же запрос к игре
+        в новом сезоне удалит состояние прошлых сезонов (архива нет, §3).
+        Ошибка очистки не мешает самому запросу.
+        """
+        if self._purged_season == int(season_id):
+            return
+        self._purged_season = int(season_id)
+        try:
+            await self.store.purge_seasons_before(season_id)
+        except Exception:  # noqa: BLE001 - очистка best-effort, запрос важнее
+            logger.exception('Снежки: ленивая очистка прошлых сезонов не удалась')
 
     async def _ensure_season(self, now: float) -> int:
         season_id = core.season_id_for(now)
@@ -208,6 +238,7 @@ class SnowballService:
                                          ) -> tuple[Profile, int | None, bool]:
         """То же, что `_load_profile`, плюс признак «догон изменил профиль»."""
         found = await self.store.get_profile_with_revision(tg_id, season_id)
+        old_language: str | None = None
         if found is not None:
             profile, revision = found
         else:
@@ -218,10 +249,12 @@ class SnowballService:
                 profile.language = old_language
             revision = None
         before = (profile.stock, profile.last_production_at, profile.frozen_until,
-                  profile.manual_craft, profile.effect)
+                  profile.manual_craft, profile.effect, profile.build)
         core.warm_profile(profile, now, self.config)
         after = (profile.stock, profile.last_production_at, profile.frozen_until,
-                 profile.manual_craft, profile.effect)
+                 profile.manual_craft, profile.effect, profile.build)
+        # Язык прошлого сезона уже перенесён — можно убрать прошлые сезоны.
+        await self._lazy_purge(season_id)
         return profile, revision, before != after
 
     async def _write_profile(self, profile: Profile, revision: int | None,
@@ -337,12 +370,61 @@ class SnowballService:
             return str(effect_id)
         return effect.title_en if language == 'en' else effect.title_ru
 
+    def _branch_view(self, profile: Profile, branch: str, now: float,
+                     language: str = 'ru') -> dict[str, Any]:
+        """Карточка постройки для Mini App: шаг, уровень, что даёт следующий шаг."""
+        steps = profile.branch_steps(branch)
+        active_steps = active_branch_steps(profile, branch, now)
+        price = branch_step_price(steps, self.config.upgrade_prices)
+        next_step = (steps + 1) if price is not None else None
+        build = (profile.build if profile.build
+                 and profile.build.get('branch') == branch
+                 and profile.pending_build(now) else None)
+        title_ru, title_en = BRANCH_TITLES.get(branch, (branch, branch))
+        view: dict[str, Any] = {
+            'key': branch,
+            'title': title_en if language == 'en' else title_ru,
+            'unit': BRANCH_UNITS.get(branch, ''),
+            'step': steps,
+            'max_step': UPGRADE_STEPS,
+            'level': level_for_steps(steps),
+            'max_level': len(UPGRADE_LEVEL_SHAPE),
+            'effect': branch_step_gain(branch, active_steps, self.config.upgrade_gains),
+            'next_step': next_step,
+            'next_price': price,
+            'next_gain': (float(self.config.upgrade_gains.get(branch, ())[steps])
+                          if next_step is not None
+                          and steps < len(self.config.upgrade_gains.get(branch, ()))
+                          else None),
+            'next_effect': (branch_step_gain(branch, active_steps + 1,
+                                             self.config.upgrade_gains)
+                            if next_step is not None else None),
+            'next_level': (level_for_steps(next_step)
+                           if next_step is not None else level_for_steps(steps)),
+            'next_is_jump': bool(next_step is not None and is_level_end_step(next_step)),
+            'next_build_hours': (build_hours_for_step(next_step, self.config.upgrade_build_hours)
+                                 if next_step is not None else 0.0),
+            'building': bool(build),
+            'build_ends_at': (float(build['ends_at']) if build else None),
+        }
+        if branch == 'polygon':
+            effect = (self.config.polygon_effect_at_step(next_step)
+                      if next_step is not None else None)
+            view['next_effect_title'] = (
+                (effect.title_en if language == 'en' else effect.title_ru)
+                if effect is not None else None)
+        return view
+
     def _state_view(self, profile: Profile, now: float) -> dict[str, Any]:
         seconds_to_next = 0.0
         next_snowball_at = None
-        if profile.capacity > profile.stock and profile.production_rate > 0:
-            next_snowball_at = float(profile.last_production_at) + 1.0 / profile.production_rate
+        language = profile.language
+        capacity = effective_capacity(self.config, profile, now)
+        rate = effective_production_rate(self.config, profile, now)
+        if capacity > profile.stock and rate > 0:
+            next_snowball_at = float(profile.last_production_at) + 1.0 / rate
             seconds_to_next = max(0.0, next_snowball_at - float(now))
+        pending_build = profile.pending_build(now)
         craft = profile.manual_craft
         craft_ends = None
         if craft:
@@ -362,8 +444,8 @@ class SnowballService:
             'display_name': profile.display_name,
             'username': profile.username,
             'stock': profile.stock,
-            'capacity': profile.capacity,
-            'production_rate': profile.production_rate,
+            'capacity': capacity,
+            'production_rate': rate,
             'last_production_at': profile.last_production_at,
             'seconds_to_next_snowball': seconds_to_next,
             'next_snowball_at': next_snowball_at,
@@ -379,6 +461,13 @@ class SnowballService:
             'energy': profile.energy,
             'rank': profile.rank,
             'upgrades': profile.upgrades,
+            'branches': [self._branch_view(profile, branch, now, language)
+                         for branch in UPGRADE_BRANCHES],
+            'build': ({'branch': pending_build['branch'],
+                       'step': int(pending_build['step']),
+                       'started_at': float(pending_build['started_at']),
+                       'ends_at': float(pending_build['ends_at'])}
+                      if pending_build else None),
             'seen_effects': list(profile.seen_effects),
             'fortress_visible': profile.fortress_visible,
         }
@@ -484,6 +573,52 @@ class SnowballService:
         return {int(profile.tg_id): {'display_name': profile.display_name,
                                      'username': profile.username}
                 for profile in profiles}
+
+    # ------------------------------------------------------------------
+    # Прокачка: покупка подуровня постройки (Mini App, дизайн v3)
+    # ------------------------------------------------------------------
+
+    async def buy_upgrade(self, tg_id: int, branch: str, *,
+                          now: float | None = None, language: str = 'ru',
+                          command_key: str | None = None,
+                          username: str | None = None,
+                          display_name: str | None = None) -> dict[str, Any]:
+        """Купить следующий подуровень ветки за Энергию (идемпотентно по ключу).
+
+        Возвращает состояние крепости (`_state_view`): в нём все карточки
+        построек, активный заказ стройки и остаток Энергии. Ошибки правил —
+        `InvalidCommand` с кодом (`bad_branch`, `branch_complete`,
+        `build_in_progress`, `not_enough_energy`) или `SeasonClosed`.
+        """
+        moment = self.now() if now is None else float(now)
+        season_id = await self._ensure_season(moment)
+        repeated = await self._begin_state_command(command_key, moment,
+                                                   caster_tg_id=tg_id)
+        if repeated is not None:
+            return repeated
+        try:
+            for attempt in range(MAX_CAS_ATTEMPTS):
+                async with self._lock_for(tg_id, season_id):
+                    profile, revision = await self._load_profile(
+                        tg_id, season_id, moment, language=language)
+                    if username is not None or display_name is not None:
+                        core.refresh_name(profile, moment, username=username,
+                                          display_name=display_name,
+                                          config=self.config)
+                    core.buy_upgrade(profile, branch, moment, self.config)
+                    if await self._write_profile(profile, revision, moment) is not None:
+                        state = self._state_view(profile, moment)
+                        break
+                await self._sleep_retry(attempt)
+            else:
+                raise RaceExhausted('upgrade_race')
+        except BaseException:
+            if command_key:
+                await self.store.release_command(command_key)
+            raise
+        if command_key:
+            await self.store.complete_command(command_key, state)
+        return state
 
     # ------------------------------------------------------------------
     # Ручная лепка (Mini App, синхронно)
@@ -1181,4 +1316,7 @@ class SnowballService:
             # В межсезонье текущий сезон — ближайший будущий: чистим всё старше.
             dt = datetime.fromtimestamp(moment, tz=timezone.utc)
             season_id = dt.year if dt.month >= 5 else dt.year - 1
-        return await self.store.purge_seasons_before(season_id)
+        result = await self.store.purge_seasons_before(season_id)
+        if core.season_id_for(moment) is not None:
+            self._purged_season = int(season_id)
+        return result

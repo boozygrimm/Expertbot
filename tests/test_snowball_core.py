@@ -929,10 +929,280 @@ class ProfileSerializationTests(unittest.TestCase):
                      'check_stock', 'spend_stock', 'season_id_for'):
             self.assertTrue(hasattr(snowball, name), name)
         self.assertEqual(models.UPGRADE_BRANCHES, (
-            'warehouse', 'workshop', 'range', 'press', 'heater', 'guardhouse'))
+            'warehouse', 'workshop', 'range', 'polygon', 'press', 'heater', 'walls'))
         self.assertEqual(models.OUTCOME_SEVERITY[models.Outcome.FREEZE], 3)
         self.assertFalse(models.Outcome.MISS.is_hit())
         self.assertTrue(models.Outcome.FREEZE.is_hit())
+
+
+class UpgradeEconomyTests(unittest.TestCase):
+    """Дизайн v3 (утверждено 2026-12-16): ветки, шаги, цены, эффекты, стройка."""
+
+    def test_tables_shapes_and_monotone_gains(self):
+        self.assertEqual(models.UPGRADE_LEVEL_SHAPE, (3, 4, 5, 6, 7))
+        self.assertEqual(models.UPGRADE_LEVEL_ENDS, (3, 7, 12, 18, 25))
+        self.assertEqual(models.UPGRADE_STEPS, 25)
+        for branch in models.UPGRADE_BRANCHES:
+            gains = models.UPGRADE_STEP_GAINS[branch]
+            self.assertEqual(len(gains), 25, branch)
+            for index in range(24):
+                self.assertGreaterEqual(gains[index], gains[index + 1],
+                                        f'{branch}: прирост должен убывать')
+        self.assertEqual(len(models.UPGRADE_STEP_PRICES), 25)
+        prices = models.UPGRADE_STEP_PRICES
+        self.assertTrue(all(prices[i] < prices[i + 1] for i in range(24)))
+        self.assertEqual(sum(prices), 576)
+        self.assertEqual(sum(prices) * len(models.UPGRADE_BRANCHES), 4032)
+
+    def test_level_totals_match_approved_design(self):
+        bases = {'warehouse': 5, 'workshop': 100, 'range': 65,
+                 'press': 30, 'heater': 0, 'walls': 0}
+        totals = {
+            'warehouse': [16, 24, 29, 35, 42],
+            'workshop': [290, 385, 428, 450, 464],
+            'range': [75, 80.5, 83.5, 86.5, 90],
+            'press': [119, 192, 231, 250, 260],
+            'heater': [48, 84, 102, 111, 118],
+            'walls': [10, 15.5, 18.5, 21.5, 25],
+        }
+        for branch, expected in totals.items():
+            for level, value in enumerate(expected, start=1):
+                self.assertAlmostEqual(
+                    bases[branch] + models.branch_step_gain(
+                        branch, models.UPGRADE_LEVEL_ENDS[level - 1]),
+                    float(value), msg=f'{branch} L{level}')
+        self.assertEqual(models.branch_step_gain('polygon', 25), 25.0)
+        self.assertEqual(models.level_for_steps(0), 0)
+        self.assertEqual(models.level_for_steps(3), 1)
+        self.assertEqual(models.level_for_steps(7), 2)
+        self.assertEqual(models.level_for_steps(25), 5)
+
+    def test_price_ladder_totals_per_level(self):
+        cum = 0
+        expected = [12, 30, 67, 148, 319]
+        for level, end in enumerate(models.UPGRADE_LEVEL_ENDS, start=1):
+            level_sum = sum(models.UPGRADE_STEP_PRICES[sum(models.UPGRADE_LEVEL_SHAPE[:level - 1]):end])
+            self.assertEqual(level_sum, expected[level - 1])
+            cum += level_sum
+        self.assertEqual(cum, 576)
+        self.assertIsNone(models.branch_step_price(25))
+        self.assertEqual(models.branch_step_price(0), 3)
+
+    def test_build_hours_for_level_jumps(self):
+        self.assertEqual([models.build_hours_for_step(step) for step in (1, 2, 3, 4, 7, 12, 18, 25)],
+                         [0, 0, 2.0, 0, 6.0, 12.0, 24.0, 48.0])
+        self.assertTrue(models.is_level_end_step(3))
+        self.assertFalse(models.is_level_end_step(4))
+
+    def test_base_effect_helpers_at_start(self):
+        profile = core.create_profile(1, NOW)
+        self.assertEqual(models.effective_capacity(models.DEFAULT_CONFIG, profile), 5)
+        self.assertAlmostEqual(models.effective_production_rate(models.DEFAULT_CONFIG, profile),
+                               1.0 / 3600.0)
+        self.assertEqual(models.effective_freeze_seconds(models.DEFAULT_CONFIG, profile, profile), 30)
+        self.assertEqual(models.freeze_chance_for(models.DEFAULT_CONFIG, profile, profile), 65.0)
+        weights = models.outcome_weights_for(models.DEFAULT_CONFIG, profile, profile)
+        self.assertEqual(weights, {models.Outcome.FREEZE: 65.0, models.Outcome.MISS: 25.0,
+                                   models.Outcome.DODGE: 5.0, models.Outcome.COUNTER: 5.0})
+
+    def _profile_with(self, **branches):
+        profile = core.create_profile(1, NOW)
+        profile.upgrades = {branch: {'level': steps, 'energy_spent': 0}
+                            for branch, steps in branches.items()}
+        return profile
+
+    def test_warehouse_and_workshop_scale_capacity_and_rate(self):
+        profile = self._profile_with(warehouse=3, workshop=3)
+        config = models.DEFAULT_CONFIG
+        self.assertEqual(models.effective_capacity(config, profile), 16)
+        self.assertAlmostEqual(models.effective_production_rate(config, profile),
+                               (1.0 / 3600.0) * 2.9)
+        # 10 часов с Мастерской I: 2.9/ч * 10 = 29 снежков, но склад 16.
+        profile.stock = 0
+        profile.last_production_at = NOW
+        produced = core.apply_production(profile, NOW + 10 * 3600, config)
+        self.assertEqual(produced, 16)
+        self.assertEqual(profile.stock, 16)
+
+    def test_range_and_walls_change_freeze_chance_within_bounds(self):
+        attacker = self._profile_with(range=3)
+        defender = self._profile_with(walls=3)
+        config = models.DEFAULT_CONFIG
+        self.assertEqual(models.freeze_chance_for(config, attacker, defender), 65.0)  # +10 −10
+        self.assertEqual(models.freeze_chance_for(config, attacker, None), 75.0)
+        self.assertEqual(models.freeze_chance_for(config, None, defender), 55.0)
+        weights = models.outcome_weights_for(config, attacker, None)
+        self.assertEqual(weights[models.Outcome.MISS], 100 - 75 - 10)
+        self.assertEqual(weights[models.Outcome.DODGE], 5.0)
+        self.assertEqual(weights[models.Outcome.COUNTER], 5.0)
+        # Пределы 40–90%: экстремальные значения обрезаются.
+        attacker.upgrades['range'] = {'level': 25, 'energy_spent': 576}
+        self.assertEqual(models.freeze_chance_for(config, attacker, None), 90.0)
+        defender.upgrades['walls'] = {'level': 25, 'energy_spent': 576}
+        self.assertEqual(models.freeze_chance_for(config, None, defender), 40.0)
+
+    def test_press_and_heater_change_freeze_duration_with_floor(self):
+        attacker = self._profile_with(press=3)
+        defender = self._profile_with(heater=3)
+        config = models.DEFAULT_CONFIG
+        self.assertEqual(models.effective_freeze_seconds(config, attacker, None), 119)
+        self.assertEqual(models.effective_freeze_seconds(config, None, defender), 10.0)  # 30−48 → 10
+        self.assertEqual(models.effective_freeze_seconds(config, attacker, defender), 71.0)
+        attacker.upgrades['press'] = {'level': 25, 'energy_spent': 576}
+        defender.upgrades['heater'] = {'level': 25, 'energy_spent': 576}
+        self.assertEqual(models.effective_freeze_seconds(config, attacker, defender), 142.0)
+
+    def test_freeze_uses_upgraded_duration_and_applies_it(self):
+        caster, target = make_pair()
+        caster.upgrades = {'press': {'level': 3, 'energy_spent': 12}}
+        resolution = core.resolve_throw(caster, target, models.Outcome.FREEZE, NOW,
+                                        SeqRandom([0.0]))
+        self.assertTrue(resolution.target.applied)
+        self.assertEqual(target.frozen_until, NOW + 119)
+
+    def test_defender_heater_reduces_incoming_freeze(self):
+        caster, target = make_pair()
+        target.upgrades = {'heater': {'level': 3, 'energy_spent': 12}}
+        core.resolve_throw(caster, target, models.Outcome.FREEZE, NOW, SeqRandom([0.0]))
+        self.assertEqual(target.frozen_until, NOW + 10)  # пол 10 с
+
+    def test_outcome_distribution_respects_upgrades(self):
+        caster, target = make_pair()
+        caster.upgrades = {'range': {'level': 7, 'energy_spent': 42}}
+        target.upgrades = {'walls': {'level': 7, 'energy_spent': 42}}
+        weights = models.outcome_weights_for(models.DEFAULT_CONFIG, caster, target)
+        self.assertEqual(weights[models.Outcome.FREEZE], 65.0)  # 65 + 15.5 − 15.5
+        config = models.Config(effects=(models.Effect('sneeze', 1.0, 'Чихает', 'Sneeze'),))
+        rng = SeqRandom([0.0, 0.66, 0.91, 0.96])
+        self.assertIs(core.choose_outcome(rng, config, weights=weights), models.Outcome.FREEZE)
+        self.assertIs(core.choose_outcome(rng, config, weights=weights), models.Outcome.MISS)
+        self.assertIs(core.choose_outcome(rng, config, weights=weights), models.Outcome.DODGE)
+        self.assertIs(core.choose_outcome(rng, config, weights=weights), models.Outcome.COUNTER)
+
+    def test_polygon_registry_has_25_new_effects_by_steps(self):
+        config = models.DEFAULT_CONFIG
+        self.assertEqual(config.polygon_step_count(), 25)
+        self.assertEqual(len(config.all_effects()), 9 + 25)
+        self.assertEqual(len(config.effects_for_polygon_steps(0)), 9)
+        self.assertEqual(len(config.effects_for_polygon_steps(3)), 12)
+        self.assertEqual(len(config.effects_for_polygon_steps(25)), 34)
+        self.assertEqual(len({effect.id for effect in config.all_effects()}), 34)
+        self.assertEqual([effect.title_ru for _, effect in models.POLYGON_EFFECTS[:3]],
+                         ['Сопля-сосулька', 'Замлевшие уши', 'Снеговик'])
+        self.assertEqual([effect.title_ru for _, effect in models.POLYGON_EFFECTS[18:20]],
+                         ['Замёрзшие пальцы', 'Синие губы'])
+        weights = [sum(effect.weight for _, effect in models.POLYGON_EFFECTS[start:end])
+                   for start, end in ((0, 3), (3, 7), (7, 12), (12, 18), (18, 25))]
+        self.assertEqual(weights, [14.0, 17.0, 18.0, 17.0, 19.0])
+        self.assertEqual(config.polygon_effect_at_step(1).id, 'snot_icicle')
+        self.assertEqual(config.polygon_effect_at_step(25).id, 'ice_cream_king')
+
+    def test_polygon_effect_lookup_works_for_any_steps(self):
+        config = models.DEFAULT_CONFIG
+        self.assertEqual(config.effect_by_id('ice_cream_king').title_ru, 'Айс-крем король')
+        caster, target = make_pair()
+        caster.upgrades = {'polygon': {'level': 25, 'energy_spent': 576}}
+        rng = random.Random(7)
+        counts = {}
+        for _ in range(5000):
+            effect_id = core.roll_effect_id(
+                rng, config, polygon_steps=caster.polygon_steps())
+            counts[effect_id] = counts.get(effect_id, 0) + 1
+        self.assertEqual(len(counts), 34)
+        self.assertGreater(counts['sneeze'], counts['ice_cream_king'])
+        # Новый эффект Полигона даёт бонус +1 ⚡ как «новый» (по seen_effects).
+        caster.seen_effects = []
+        caster.seen_effects.extend(e.id for e in config.all_effects() if e.id != 'ice_cream_king')
+        target.seen_effects = []
+        resolution = core.resolve_throw(
+            caster, target, models.Outcome.FREEZE, NOW, SeqRandom([0.999999]),
+            config=config)
+        self.assertEqual(resolution.target.effect_id, 'ice_cream_king')
+        self.assertEqual(resolution.energy.total, 2)  # 1 за разморозку + 1 за новый эффект
+
+    def test_buy_upgrade_sublevels_instant_cooldown_and_errors(self):
+        profile = core.create_profile(1, NOW)
+        profile.energy = 100
+        first = core.buy_upgrade(profile, 'press', NOW)
+        self.assertEqual((first.step, first.level, first.price), (1, 0, 3))
+        self.assertEqual(profile.energy, 97)
+        self.assertEqual(profile.upgrades['press'], {'level': 1, 'energy_spent': 3})
+        self.assertIsNone(profile.build)
+        second = core.buy_upgrade(profile, 'press', NOW)
+        self.assertEqual((second.step, second.price), (2, 4))
+        self.assertEqual(profile.upgrades['press']['energy_spent'], 7)
+        third = core.buy_upgrade(profile, 'press', NOW)
+        self.assertEqual((third.step, third.level, third.price), (3, 1, 5))
+        self.assertIsNotNone(profile.build)
+        self.assertEqual(profile.build['branch'], 'press')
+        self.assertEqual(profile.build['step'], 3)
+        self.assertEqual(profile.build['ends_at'], NOW + 2 * 3600)
+        # Пока скачок строится — один заказ за раз: новый скачок и та же ветка ждут.
+        with self.assertRaises(models.InvalidCommand) as ctx:
+            core.buy_upgrade(profile, 'press', NOW)
+        self.assertEqual(ctx.exception.code, 'build_in_progress')
+        profile.energy = 100
+        core.buy_upgrade(profile, 'range', NOW)
+        core.buy_upgrade(profile, 'range', NOW)
+        with self.assertRaises(models.InvalidCommand) as ctx:
+            core.buy_upgrade(profile, 'range', NOW)
+        self.assertEqual(ctx.exception.code, 'build_in_progress')
+        # Пока стройка идёт, действует на один шаг меньше.
+        self.assertEqual(models.active_branch_steps(profile, 'press', NOW), 2)
+        self.assertEqual(models.branch_step_gain(
+            'press', models.active_branch_steps(profile, 'press', NOW)), 60.0)
+        self.assertEqual(models.effective_freeze_seconds(models.DEFAULT_CONFIG, profile, None), 90)
+        # Через 2 часа стройка завершается лениво: заказ снят, эффект полный.
+        core.warm_profile(profile, NOW + 7200)
+        self.assertIsNone(profile.build)
+        self.assertEqual(models.active_branch_steps(profile, 'press', NOW + 7200), 3)
+        self.assertEqual(models.branch_step_gain('press', 3), 89.0)
+        fourth = core.buy_upgrade(profile, 'press', NOW + 7200)
+        self.assertEqual((fourth.step, fourth.price, fourth.level), (4, 6, 1))
+
+    def test_buy_upgrade_errors_and_custom_config(self):
+        profile = core.create_profile(1, NOW)
+        profile.energy = 2
+        with self.assertRaises(models.NotEnoughEnergy) as ctx:
+            core.buy_upgrade(profile, 'warehouse', NOW)
+        self.assertEqual(ctx.exception.code, 'not_enough_energy')
+        self.assertEqual((ctx.exception.energy, ctx.exception.price), (2, 3))
+        self.assertEqual(profile.energy, 2)
+        with self.assertRaises(models.InvalidCommand) as ctx:
+            core.buy_upgrade(profile, 'guardhouse', NOW)
+        self.assertEqual(ctx.exception.code, 'bad_branch')
+        profile.upgrades['warehouse'] = {'level': 25, 'energy_spent': 576}
+        with self.assertRaises(models.InvalidCommand) as ctx:
+            core.buy_upgrade(profile, 'warehouse', NOW)
+        self.assertEqual(ctx.exception.code, 'branch_complete')
+        # Кастомный Config: своя таблица приростов и «без Энергии» для тестов.
+        config = models.Config(upgrade_gains={'warehouse': (1,) * 25},
+                               upgrade_unlimited_energy=True)
+        fresh = core.create_profile(2, NOW, config)
+        fresh.energy = 0
+        purchase = core.buy_upgrade(fresh, 'warehouse', NOW, config)
+        self.assertEqual((purchase.step, purchase.price), (1, 3))
+        self.assertEqual(models.effective_capacity(config, fresh), 6)
+
+    def test_buy_upgrade_rejects_off_season(self):
+        profile = core.create_profile(1, NOW)
+        profile.energy = 10
+        with self.assertRaises(models.SeasonClosed):
+            core.buy_upgrade(profile, 'press', ts(2026, 6, 1))
+
+    def test_profile_build_field_roundtrip(self):
+        profile = core.create_profile(1, NOW)
+        profile.build = {'branch': 'press', 'step': 3, 'started_at': NOW,
+                         'ends_at': NOW + 7200}
+        profile.upgrades = {'press': {'level': 3, 'energy_spent': 12}}
+        restored = models.Profile.from_document(profile.to_document())
+        self.assertEqual(restored.build, profile.build)
+        self.assertEqual(restored.upgrades, {'press': {'level': 3, 'energy_spent': 12}})
+        self.assertEqual(restored.pending_build(NOW)['step'], 3)
+        self.assertIsNone(restored.pending_build(NOW + 7200))
+        clone = profile.copy()
+        clone.build['step'] = 9
+        self.assertEqual(profile.build['step'], 3)
 
 
 if __name__ == '__main__':

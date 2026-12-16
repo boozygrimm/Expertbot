@@ -37,6 +37,10 @@ from typing import Any, Mapping, Sequence
 
 from .models import (
     DEFAULT_CONFIG,
+    UPGRADE_BRANCHES,
+    NotEnoughEnergy,
+    UPGRADE_LEVEL_ENDS,
+    UPGRADE_STEPS,
     CooldownActive,
     Config,
     InsufficientStock,
@@ -44,9 +48,18 @@ from .models import (
     Outcome,
     Profile,
     SeasonClosed,
+    active_branch_steps,
+    branch_step_price,
+    build_hours_for_step,
+    effective_capacity,
+    effective_freeze_seconds,
+    effective_production_rate,
     filter_targets,
+    is_level_end_step,
+    level_for_steps,
     new_profile,
     ordered_targets,
+    outcome_weights_for,
     xp_matches_relation,
 )
 
@@ -135,7 +148,7 @@ def _apply_production_inplace(profile: Profile, now: float, config: Config) -> i
     сбрасывают таймер. Если склад упёрся в `capacity` — `last_production_at`
     становится `now`, избыток не накапливается.
     """
-    rate = float(config.production_rate)
+    rate = effective_production_rate(config, profile, now)
     last = float(profile.last_production_at or now)
     elapsed = now - last
     if elapsed <= 0 or rate <= 0:
@@ -143,7 +156,7 @@ def _apply_production_inplace(profile: Profile, now: float, config: Config) -> i
     produced_raw = int(elapsed * rate)
     if produced_raw <= 0:
         return 0
-    room = max(0, int(profile.capacity) - int(profile.stock))
+    room = max(0, effective_capacity(config, profile, now) - int(profile.stock))
     credited = min(produced_raw, room)
     profile.stock = int(profile.stock) + credited
     if produced_raw >= room:
@@ -173,7 +186,7 @@ def _apply_manual_craft_inplace(profile: Profile, now: float, config: Config) ->
     if now < started_at + duration_ms / 1000.0:
         return False
     # Завершённая лепка: +1 снежок (не выше вместимости), −10 с от заморозки.
-    profile.stock = min(int(profile.capacity), int(profile.stock) + 1)
+    profile.stock = min(effective_capacity(config, profile, now), int(profile.stock) + 1)
     if profile.frozen_until is not None:
         warmed = float(profile.frozen_until) - config.manual_craft_warm_seconds
         profile.frozen_until = warmed if warmed > now else None
@@ -189,7 +202,7 @@ def start_manual_craft(profile: Profile, now: float,
     _apply_production_inplace(profile, now, config)
     if profile.manual_craft:
         raise InvalidCommand('manual_craft_active', 'лепка уже идёт')
-    if profile.stock >= profile.capacity:
+    if profile.stock >= effective_capacity(config, profile, now):
         raise InvalidCommand('warehouse_full', 'склад полон')
     profile.manual_craft = {'started_at': float(now),
                             'duration_ms': config.manual_craft_seconds * 1000.0}
@@ -217,8 +230,88 @@ def apply_effect_expiry(profile: Profile, now: float, config: Config = DEFAULT_C
     return _apply_effect_expiry_inplace(profile, now)
 
 
+def _apply_build_completion_inplace(profile: Profile, now: float) -> bool:
+    """Снять завершённый заказ стройки скачка уровня (ленивый таймер).
+
+    Сам скачок вступает в силу сам собой: `active_branch_steps` перестаёт
+    вычитать последний шаг, как только `ends_at <= now`. Здесь заказ просто
+    закрывается, чтобы игрок мог заказать следующий.
+    """
+    build = profile.build
+    if not build:
+        return False
+    ends_at = build.get('ends_at')
+    if isinstance(ends_at, (int, float)) and float(ends_at) <= float(now):
+        profile.build = None
+        return True
+    return False
+
+
+def apply_build_completion(profile: Profile, now: float) -> bool:
+    return _apply_build_completion_inplace(profile, now)
+
+
+# ---------------------------------------------------------------------------
+# Прокачка: покупка подуровня и стройка скачка уровня (дизайн v3)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class UpgradePurchase:
+    """Итог покупки подуровня постройки (для ответа Mini App и сервиса)."""
+
+    branch: str
+    step: int              # 1-based номер купленного подуровня
+    level: int             # уровень после покупки (1..5)
+    price: int             # списано Энергии
+    energy_spent: int      # всего Энергии в ветке
+    build: dict[str, Any] | None = None  # заказ стройки скачка уровня, если начат
+
+
+def buy_upgrade(profile: Profile, branch: str, now: float,
+                config: Config = DEFAULT_CONFIG) -> UpgradePurchase:
+    """Купить следующий подуровень ветки за Энергию (дизайн v3, 2026-12-16).
+
+    - Энергия списывается сразу; `upgrades[branch] = {level, energy_spent}`;
+    - подуровни внутри уровня вступают в силу мгновенно;
+    - скачок уровня (шаги 3/7/12/18/25) строит робот: 2/6/12/24/48 ч, один
+      заказ за раз (`profile.build`); до конца стройки действует на один
+      подуровень меньше (`active_branch_steps`), таймер ленивый;
+    - коды ошибок: `bad_branch`, `branch_complete`, `build_in_progress`,
+      `not_enough_energy`.
+    """
+    if not is_season_active(now):
+        raise SeasonClosed('mezhsezon')
+    if branch not in UPGRADE_BRANCHES:
+        raise InvalidCommand('bad_branch', f'неизвестная ветка: {branch!r}')
+    _apply_build_completion_inplace(profile, now)
+    steps = profile.branch_steps(branch)
+    price = branch_step_price(steps, config.upgrade_prices)
+    if price is None:
+        raise InvalidCommand('branch_complete', 'ветка пройдена до конца')
+    step = steps + 1
+    is_jump = is_level_end_step(step)
+    pending = profile.pending_build(now)
+    if pending and (is_jump or pending.get('branch') == branch):
+        # Один заказ стройки за раз; ветка, чей скачок ещё строится, ждёт.
+        raise InvalidCommand('build_in_progress', 'робот ещё строит')
+    if not config.upgrade_unlimited_energy and int(profile.energy) < price:
+        raise NotEnoughEnergy(int(profile.energy), price)
+    if not config.upgrade_unlimited_energy:
+        profile.energy = int(profile.energy) - price
+    spent = profile.branch_energy_spent(branch) + price
+    profile.upgrades[branch] = {'level': step, 'energy_spent': spent}
+    hours = build_hours_for_step(step, config.upgrade_build_hours)
+    build = None
+    if hours > 0:
+        build = {'branch': branch, 'step': step, 'started_at': float(now),
+                 'ends_at': float(now) + hours * 3600.0}
+        profile.build = dict(build)
+    return UpgradePurchase(branch=branch, step=step, level=level_for_steps(step),
+                           price=price, energy_spent=spent, build=build)
+
+
 def warm_profile(profile: Profile, now: float, config: Config = DEFAULT_CONFIG) -> Profile:
-    """Догон состояния до `now`: производство, ручная лепка, истечение эффекта.
+    """Догон состояния до `now`: производство, ручная лепка, эффект, стройка.
 
     Вызывается на чтении/записи профиля вместо фоновых таймеров (§9).
     """
@@ -227,6 +320,7 @@ def warm_profile(profile: Profile, now: float, config: Config = DEFAULT_CONFIG) 
     _apply_production_inplace(profile, now, config)
     _apply_manual_craft_inplace(profile, now, config)
     _apply_effect_expiry_inplace(profile, now)
+    _apply_build_completion_inplace(profile, now)
     return profile
 
 
@@ -305,20 +399,29 @@ def choose_outcome(rng: RandomSource, config: Config = DEFAULT_CONFIG,
     return _weighted_pick(outcomes, [float(table.get(o, 0.0)) for o in outcomes], rng)
 
 
-def roll_effect_id(rng: RandomSource, config: Config = DEFAULT_CONFIG) -> str | None:
-    """Один случайный смешной эффект из реестра (веса разные); пустой реестр → None."""
-    effects = list(config.effects)
+def roll_effect_id(rng: RandomSource, config: Config = DEFAULT_CONFIG, *,
+                   polygon_steps: int | None = None) -> str | None:
+    """Один случайный смешной эффект из реестра (веса разные); пустой реестр → None.
+
+    `polygon_steps` — действующие подуровни Полигона атакующего: реестр
+    расширяется открытыми эффектами (дизайн v3). Без него — базовый реестр.
+    """
+    effects = list(config.effects if polygon_steps is None
+                   else config.effects_for_polygon_steps(polygon_steps))
     if not effects:
         return None
     return _weighted_pick([e.id for e in effects], [float(e.weight) for e in effects], rng)
 
 
-def choose_effect(rng: RandomSource, config: Config = DEFAULT_CONFIG) -> str | None:
-    return roll_effect_id(rng, config)
+def choose_effect(rng: RandomSource, config: Config = DEFAULT_CONFIG, *,
+                  polygon_steps: int | None = None) -> str | None:
+    return roll_effect_id(rng, config, polygon_steps=polygon_steps)
 
 
 def roll_salvo_outcomes(rng: RandomSource, count: int,
-                        config: Config = DEFAULT_CONFIG) -> list[Outcome]:
+                        config: Config = DEFAULT_CONFIG, *,
+                        weights: Mapping[Outcome, float] | None = None
+                        ) -> list[Outcome]:
     """Исходы серии (§7): разыгрываются, пока не выпадет первый не-«промах».
 
     Возвращает ровно `count` элементов: разыгранные исходы до первого
@@ -332,7 +435,7 @@ def roll_salvo_outcomes(rng: RandomSource, count: int,
         if finished:
             outcomes.append(Outcome.MISS)
             continue
-        outcome = choose_outcome(rng, config)
+        outcome = choose_outcome(rng, config, weights=weights)
         outcomes.append(outcome)
         if outcome is not Outcome.MISS:
             finished = True
@@ -442,7 +545,8 @@ def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSourc
     ничего и не даёт опыта (решение владельца 2026-12-16).
     """
     old_end = target.frozen_until if target.is_frozen(now) else None
-    new_end = freeze_timer_after_freeze(old_end, now, config.base_freeze_seconds)
+    freeze_seconds = effective_freeze_seconds(config, attacker, target, now)
+    new_end = freeze_timer_after_freeze(old_end, now, freeze_seconds)
     if old_end is not None and new_end == old_end:
         # Цель уже заморожена, новый эффект слабее или равен текущему: не меняется
         # ничего — ни таймер, ни смешной эффект, ни Энергия, ни опыт (решение
@@ -452,8 +556,10 @@ def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSourc
     was_frozen = old_end is not None
     target.frozen_until = new_end
 
-    # Смешной эффект: новый «Замёрз» заменяет текущий эффект цели новым случайным.
-    effect_id = roll_effect_id(rng, config)
+    # Смешной эффект: новый «Замёрз» заменяет текущий эффект цели новым случайным;
+    # реестр расширен действующими подуровнями Полигона атакующего (дизайн v3).
+    effect_id = roll_effect_id(rng, config,
+                               polygon_steps=active_branch_steps(attacker, 'polygon', now))
     if effect_id is not None:
         target.effect = {'id': effect_id, 'since': float(now),
                          'until': float(now) + config.effect_duration_seconds}
@@ -509,7 +615,8 @@ def _counter_throw(thrower: Profile, victim: Profile, now: float, rng: RandomSou
     `thrower`, `target` — `victim`.
     """
     resolution = ThrowResolution(outcome=Outcome.COUNTER)
-    outcome = choose_outcome(rng, config)
+    outcome = choose_outcome(rng, config,
+                             weights=outcome_weights_for(config, thrower, victim, now))
     if outcome is Outcome.COUNTER:
         resolution.counter_outcome = Outcome.MISS  # глубина 1: цепь не продолжается
         sub = _no_effect_result(victim, Outcome.MISS, now)
@@ -556,7 +663,8 @@ def _dodge_redirect(thrower: Profile, dodger: Profile, now: float, rng: RandomSo
         return resolution
     random_target = rng.choice(candidates)
     resolution.dodge_target_id = int(random_target.tg_id)
-    sub_outcome = choose_outcome(rng, config)
+    sub_outcome = choose_outcome(
+        rng, config, weights=outcome_weights_for(config, thrower, random_target, now))
     extra_xp = config.xp_target  # +5 случайной цели — всегда
     if sub_outcome is Outcome.FREEZE:
         sub = _freeze_hit(thrower, random_target, now, rng, config,
@@ -638,7 +746,8 @@ def run_single(caster: Profile, target: Profile, now: float, rng: RandomSource,
         raise SeasonClosed('mezhsezon')
     if int(caster.tg_id) == int(target.tg_id):
         raise InvalidCommand('self_throw', 'бросок в себя запрещён')
-    outcome = choose_outcome(rng, config)
+    outcome = choose_outcome(rng, config,
+                             weights=outcome_weights_for(config, caster, target, now))
     return resolve_throw(caster, target, outcome, now, rng, config,
                          chat_participants=chat_participants,
                          register_cooldown=register_cooldown,
@@ -663,7 +772,8 @@ def run_salvo(caster: Profile, target: Profile, now: float, rng: RandomSource,
     if count < 1 or count > config.salvo_max:
         raise InvalidCommand('bad_salvo', f'серия должна быть 1..{int(config.salvo_max)}')
 
-    outcomes = roll_salvo_outcomes(rng, count, config)
+    outcomes = roll_salvo_outcomes(
+        rng, count, config, weights=outcome_weights_for(config, caster, target, now))
     final = next((o for o in outcomes if o is not Outcome.MISS), Outcome.MISS)
     if final is Outcome.MISS:
         return ThrowResolution(outcome=Outcome.MISS, salvo_outcomes=list(outcomes))
