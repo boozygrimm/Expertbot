@@ -20,6 +20,8 @@ pytest.log
 Thumbs.db
 
 # Тяжёлые макеты design/ (история сохранена, новые не коммитим;
-# намеренное добавление: git add -f <file>)
+# намеренное добавление: git add -f <file>). Сюда же попадают исходники
+# арт-кита «Снежков» design/snowball_art_src/ с пурпурным фоном — в git идёт
+# только обработанный набор snowball_art/ (WebP + manifest.json).
 design/**/*.png
 design/**/*.webp
