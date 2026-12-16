@@ -50,14 +50,14 @@ STAGE_SCALE = {1: 1.0, 3: 1.05, 5: 1.10}
 #: из пропорции исходного спрайта. `base` — доля от верха сцены, где стоит
 #: нижняя кромка слоя; `cx` — горизонтальный центр.
 LAYOUT = (
-    {'id': 'walls', 'kind': 'building', 'branch': 'walls', 'cx': 0.56, 'base': 0.84, 'h': 0.38},
-    {'id': 'range', 'kind': 'building', 'branch': 'range', 'cx': 0.085, 'base': 0.87, 'h': 0.27},
-    {'id': 'polygon', 'kind': 'building', 'branch': 'polygon', 'cx': 0.935, 'base': 0.86, 'h': 0.30},
-    {'id': 'warehouse', 'kind': 'building', 'branch': 'warehouse', 'cx': 0.235, 'base': 0.99, 'h': 0.22},
-    {'id': 'workshop', 'kind': 'building', 'branch': 'workshop', 'cx': 0.375, 'base': 0.995, 'h': 0.25},
-    {'id': 'heater', 'kind': 'building', 'branch': 'heater', 'cx': 0.70, 'base': 0.975, 'h': 0.22},
-    {'id': 'press', 'kind': 'building', 'branch': 'press', 'cx': 0.86, 'base': 0.97, 'h': 0.25},
-    {'id': 'robot', 'kind': 'character', 'branch': None, 'cx': 0.50, 'base': 0.995, 'h': 0.34},
+    {'id': 'walls', 'kind': 'building', 'branch': 'walls', 'cx': 0.55, 'base': 0.82, 'h': 0.34},
+    {'id': 'range', 'kind': 'building', 'branch': 'range', 'cx': 0.115, 'base': 0.86, 'h': 0.22},
+    {'id': 'polygon', 'kind': 'building', 'branch': 'polygon', 'cx': 0.90, 'base': 0.80, 'h': 0.155},
+    {'id': 'warehouse', 'kind': 'building', 'branch': 'warehouse', 'cx': 0.27, 'base': 0.99, 'h': 0.20},
+    {'id': 'workshop', 'kind': 'building', 'branch': 'workshop', 'cx': 0.44, 'base': 0.995, 'h': 0.21},
+    {'id': 'heater', 'kind': 'building', 'branch': 'heater', 'cx': 0.70, 'base': 0.985, 'h': 0.20},
+    {'id': 'press', 'kind': 'building', 'branch': 'press', 'cx': 0.815, 'base': 0.975, 'h': 0.21},
+    {'id': 'robot', 'kind': 'character', 'branch': None, 'cx': 0.58, 'base': 0.995, 'h': 0.32},
 )
 
 
