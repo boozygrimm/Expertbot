@@ -58,11 +58,13 @@ class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Пульт › Снежки', text)
         self.assertIn('SNOWBALL_ENABLED', text)
         self.assertIn('Профили 0', text)
-        # Шесть разделов по одному в строке + обновить + назад/закрыть.
-        self.assertEqual([len(row) for row in markup.inline_keyboard], [1, 1, 1, 1, 1, 1, 1, 2])
+        # Семь разделов по одному в строке + обновить + назад/закрыть.
+        self.assertEqual([len(row) for row in markup.inline_keyboard],
+                         [1, 1, 1, 1, 1, 1, 1, 1, 2])
         self.assertEqual(callbacks(markup), {'snowball_owner:status', 'snowball_owner:tops',
                                             'snowball_owner:seasons', 'snowball_owner:journal',
-                                            'snowball_owner:chats', 'snowball_owner:web',
+                                            'snowball_owner:chats', 'snowball_owner:grant',
+                                            'snowball_owner:web',
                                             'snowball_owner:home', 'owner_panel:home', CLOSE_CALLBACK})
         self.state.clear.assert_awaited()
 
@@ -255,6 +257,97 @@ class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
         app_button = markup.inline_keyboard[0][0]
         self.assertIsNotNone(app_button.web_app)
         self.assertTrue(app_button.web_app.url.startswith('https://'))
+
+    async def test_grant_prompts_input_and_runs_through_confirmation(self):
+        with patch.object(sop, 'season_id_for', lambda ts: 2026):
+            await self.db.snowball_profiles.insert_one(
+                {'tg_id': 42, 'season_id': 2026, 'username': 'vasya',
+                 'display_name': 'Вася', 'energy': 3, 'seasonal_xp': 10, 'revision': 0})
+            # Кнопка панели открывает ввод owner_tools (FSM).
+            self.callback.data = 'snowball_owner:grant'
+            await sop.control_action(self.callback, self.state)
+            self.assertEqual(self.state.update_data.await_args.kwargs['action'],
+                             'snowball_grant')
+            self.assertIn('энергия', self.message.answer.await_args.args[0])
+
+            # Ввод @username → подтверждение с точными данными.
+            self.message.from_user = SimpleNamespace(id=sop.ADMIN_ID)
+            self.message.text = '@vasya энергия 25'
+            self.state.get_data.return_value = {'action': 'snowball_grant'}
+            self.message.answer.reset_mock()
+            await tools.receive_input(self.message, self.state)
+            conf = await self.db.owner_panel_confirmations.find_one(
+                {'action': 'snowball_grant'})
+            self.assertEqual(conf['data'], {'target_tg_id': 42, 'target_name': 'Вася',
+                                            'kind': 'energy', 'amount': 25})
+            self.assertIn('Выдать 25', self.message.answer.await_args.args[0])
+
+            # Запуск: $inc энергии и подъём revision (CAS игрока не затрёт).
+            self.callback.data = 'owner_tools:run:' + conf['_id']
+            await tools.action(self.callback, self.state, None)
+            await tools.action(self.callback, self.state, None)  # повтор не выполняется
+            profile = await self.db.snowball_profiles.find_one(
+                {'tg_id': 42, 'season_id': 2026})
+            self.assertEqual(profile['energy'], 28)
+            self.assertEqual(profile['revision'], 1)
+            self.assertIn('сейчас 28', self.message.answer.await_args.args[0])
+
+            # Опыт по числовому ID.
+            self.message.answer.reset_mock()
+            self.message.text = '42 опыт 100'
+            await tools.receive_input(self.message, self.state)
+            conf = await self.db.owner_panel_confirmations.find_one(
+                {'action': 'snowball_grant', 'stage': 'ready'})
+            self.callback.data = 'owner_tools:run:' + conf['_id']
+            await tools.action(self.callback, self.state, None)
+            profile = await self.db.snowball_profiles.find_one(
+                {'tg_id': 42, 'season_id': 2026})
+            self.assertEqual(profile['seasonal_xp'], 110)
+            self.assertIn('сейчас 110 XP', self.message.answer.await_args.args[0])
+
+    async def test_grant_rejects_bad_input_and_missing_profile(self):
+        self.message.from_user = SimpleNamespace(id=sop.ADMIN_ID)
+        self.state.get_data.return_value = {'action': 'snowball_grant'}
+        with patch.object(sop, 'season_id_for', lambda ts: 2026):
+            cases = (
+                ('vasya энергия', 'Формат'),
+                ('x энергия 5', 'Цель'),
+                ('@vasya сила 5', 'Второе слово'),
+                ('@vasya энергия 0', 'Сумма'),
+                ('@vasya энергия -5', 'Сумма'),
+                ('@nobody энергия 5', 'не найден'),
+                ('424242 энергия 5', 'нет профиля'),
+            )
+            for text, expected in cases:
+                with self.subTest(text=text):
+                    self.message.answer.reset_mock()
+                    self.state.clear.reset_mock()
+                    self.message.text = text
+                    await tools.receive_input(self.message, self.state)
+                    self.assertIn(expected, self.message.answer.await_args.args[0])
+                    # Ошибка не закрывает ввод — можно исправить сообщение.
+                    self.state.clear.assert_not_awaited()
+            # В межсезонье начисление недоступно.
+            with patch.object(sop, 'season_id_for', lambda ts: None):
+                self.message.answer.reset_mock()
+                self.message.text = '@anyone энергия 5'
+                await tools.receive_input(self.message, self.state)
+            self.assertIn('межсезонье', self.message.answer.await_args.args[0])
+        self.assertEqual(
+            await self.db.owner_panel_confirmations.count_documents({}), 0)
+
+    async def test_grant_run_reports_when_profile_disappeared(self):
+        # Подтверждение создано, но профиль удалён к моменту запуска.
+        await tools.new_confirmation(
+            self.message, sop.ADMIN_ID, 'snowball_grant', 'проверка',
+            target_tg_id=777, target_name='Призрак', kind='energy', amount=5)
+        conf = await self.db.owner_panel_confirmations.find_one({})
+        self.callback.data = 'owner_tools:run:' + conf['_id']
+        with patch.object(sop, 'season_id_for', lambda ts: 2026):
+            await tools.action(self.callback, self.state, None)
+        self.assertIn('не найден', self.message.answer.await_args.args[0])
+        self.assertEqual(
+            await self.db.owner_panel_confirmations.count_documents({'stage': 'done'}), 1)
 
     async def test_foreign_users_and_unknown_buttons_are_rejected(self):
         self.callback.from_user = SimpleNamespace(id=sop.ADMIN_ID + 1)

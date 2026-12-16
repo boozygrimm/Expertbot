@@ -16,8 +16,11 @@
 - `web` — ссылка/сборка Mini App и кнопка запуска.
 
 Изменяющие действия идут через подтверждения `owner_tools_panel`
-(`snowball_purge`, `snowball_chat_on`, `snowball_chat_off`) — свой механизм
-подтверждений здесь не изобретается. Игровые числа не читаются и не
+(`snowball_purge`, `snowball_chat_on`, `snowball_chat_off`, `snowball_grant`) —
+свой механизм подтверждений здесь не изобретается. Начисление энергии/опыта
+(`parse_grant` → `resolve_grant_target` → `run_grant`) пишет `$inc` в профиль
+текущего сезона с подъёмом `revision` (параллельные CAS-записи игрока
+перечитают документ и не затрут начисление). Игровые числа не читаются и не
 меняются: экраны только показывают `snowball.DEFAULT_CONFIG` и env.
 """
 from __future__ import annotations
@@ -31,6 +34,8 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from pymongo import ReturnDocument
+
 from config import ADMIN_ID, get_msk_now
 from database import db
 from handlers import owner_tools_panel
@@ -38,6 +43,7 @@ from handlers.owner_nav import add_nav, section_title
 from snowball import DEFAULT_CONFIG, Outcome, season_bounds, season_id_for
 from snowball.core import next_season_start
 from snowball.settings import build_service, snowball_enabled
+from snowball.store import SnowballStore
 from snowball.web import snowball_current_build_id, snowball_public_launch_url
 
 router = Router()
@@ -52,6 +58,14 @@ FEATURE_PANEL_SETTING = 'feature_panel'
 MAX_LIST = 8
 #: Типы событий журнала (`snowball/service.py`): single / salvo / mass_chat.
 KIND_LABELS = {'single': 'бросок', 'salvo': 'серия', 'mass_chat': 'массовый'}
+#: Слова для ввода начисления: слово → поле профиля (`energy` / `seasonal_xp`).
+GRANT_KINDS = {
+    'энергия': 'energy', 'энергию': 'energy', 'энерг': 'energy',
+    '⚡': 'energy', 'energy': 'energy',
+    'опыт': 'xp', 'xp': 'xp', 'experience': 'xp',
+}
+GRANT_FIELDS = {'energy': 'energy', 'xp': 'seasonal_xp'}
+GRANT_SYMBOLS = {'energy': '⚡', 'xp': 'XP'}
 #: Супергруппы Telegram: id `-100XXXXXXXXXX`, внутренний id — последние 10 цифр.
 SUPERGROUP_PREFIX = 10 ** 12
 
@@ -205,6 +219,77 @@ async def run_purge(database) -> dict[str, int]:
     return await build_service(database).purge_old_seasons()
 
 
+# ------------------------------------------------- Начисление энергии/опыта
+# ------------------------------------------------------------------
+
+def parse_grant(text: str) -> tuple[str, str, int]:
+    """Разобрать ввод начисления: `цель энергия|опыт сумма`.
+
+    Цель — `@username` или числовой Telegram ID; сумма — положительное
+    целое. `ValueError` с русским текстом — подсказка для владельца.
+    """
+    tokens = str(text or '').split()
+    if len(tokens) != 3:
+        raise ValueError('Формат: цель энергия|опыт сумма — одним сообщением.')
+    target, kind_token, amount_token = (token.strip() for token in tokens)
+    kind = GRANT_KINDS.get(kind_token.lower())
+    if kind is None:
+        raise ValueError('Второе слово — «энергия» или «опыт».')
+    if not amount_token.isdigit() or int(amount_token) < 1:
+        raise ValueError('Сумма — положительное целое число.')
+    if not (target.isdigit() or (target.startswith('@') and len(target) > 1)):
+        raise ValueError('Цель — @username или числовой Telegram ID.')
+    return target, kind, int(amount_token)
+
+
+async def resolve_grant_target(database, target: str) -> tuple[int, str]:
+    """`@username`/ID → (tg_id, имя) по профилю текущего сезона."""
+    season_id = season_id_for(time.time())
+    if season_id is None:
+        raise ValueError('В межсезонье профилей нет — начисление недоступно.')
+    if target.isdigit():
+        tg_id = int(target)
+    else:
+        tg_id = await SnowballStore(database).find_user_id_by_username(
+            target, season_id=season_id)
+        if tg_id is None:
+            raise ValueError(f'Игрок {target} не найден: нет ни профиля, ни сообщений бота.')
+    document = await database.db.snowball_profiles.find_one(
+        {'tg_id': int(tg_id), 'season_id': season_id})
+    if not document:
+        raise ValueError('У игрока нет профиля в текущем сезоне — пусть сначала сыграет.')
+    name = (document.get('display_name') or
+            (f"@{document['username']}" if document.get('username') else None) or
+            str(tg_id))
+    return int(tg_id), name
+
+
+async def run_grant(database, tg_id: int, kind: str, amount: int) -> dict:
+    """Начислить энергию/опыт в профиль текущего сезона; вернуть итог.
+
+    `$inc` по полю и по `revision` (приём `store.set_language`): конкурентная
+    CAS-запись игрока увидит новую ревизию, перечитает профиль и не затрёт
+    начисление. Лимита суммы нет (решение владельца 2026-12-16).
+    """
+    amount = int(amount)
+    if amount < 1:
+        raise ValueError('Сумма должна быть положительной.')
+    if kind not in GRANT_FIELDS:
+        raise ValueError('Неизвестный тип начисления.')
+    season_id = season_id_for(time.time())
+    if season_id is None:
+        raise ValueError('В межсезонье профилей нет — начисление недоступно.')
+    field = GRANT_FIELDS[kind]
+    document = await database.db.snowball_profiles.find_one_and_update(
+        {'tg_id': int(tg_id), 'season_id': season_id},
+        {'$inc': {field: amount, 'revision': 1}},
+        return_document=ReturnDocument.AFTER)
+    if document is None:
+        raise ValueError('Игрок не найден в текущем сезоне — начисление отменено.')
+    return {'tg_id': int(tg_id), 'kind': kind, 'amount': amount,
+            'value': int(document.get(field) or 0)}
+
+
 # ------------------------------------------------------------------ Экраны
 # ------------------------------------------------------------------
 
@@ -225,6 +310,7 @@ async def panel_content():
     builder.button(text='📅 Сезоны и очистка', callback_data='snowball_owner:seasons')
     builder.button(text='❄️ Последние броски', callback_data='snowball_owner:journal')
     builder.button(text='💬 Беседы и тумблер', callback_data='snowball_owner:chats')
+    builder.button(text='➕ Выдать энергию/опыт', callback_data='snowball_owner:grant')
     builder.button(text='🚀 Mini App', callback_data='snowball_owner:web')
     builder.adjust(1)
     add_nav(builder, back=PANEL_HOME, back_label='‹ Пульт', refresh=HOME)
@@ -484,6 +570,14 @@ async def control_action(callback: types.CallbackQuery, state: FSMContext = None
                 f'{verb} «Снежки» во всех известных беседах ({len(chat_ids)})? '
                 'Фича переключится в панели /panel каждой беседы; команды игры '
                 'перестанут обрабатываться там, где игра выключена.')
+            return
+        elif name == 'grant':
+            await owner_tools_panel.ask(
+                callback, state, 'snowball_grant',
+                '➕ Выдать энергию или опыт игроку.\n\n'
+                'Пришли одним сообщением: цель, «энергия» или «опыт», сумму.\n'
+                'Примеры: @vasya энергия 25 · 123456789 опыт 100.\n'
+                'Начисление только в текущем сезоне; после ввода будет подтверждение.')
             return
         else:
             await callback.answer('Неизвестная кнопка.', show_alert=True)
