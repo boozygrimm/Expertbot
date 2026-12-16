@@ -24,6 +24,8 @@ import {
   sceneHitBoxes,
   sceneHitLabel,
   artBaseUrl,
+  deviceLite,
+  initialViewMode,
   createApp,
 } from './app.js';
 
@@ -251,8 +253,9 @@ test('eventSummary lists outcome and salvo size', () => {
 // Приложение целиком на фейковом DOM
 // ---------------------------------------------------------------------------
 
-function buildApp({ search = '', fetch, demo = false } = {}) {
+function buildApp({ search = '', fetch, demo = false, navigator: navigatorLike } = {}) {
   const win = createFakeWindow(search);
+  if (navigatorLike) win.navigator = navigatorLike;
   if (demo) delete win.Telegram;
   const doc = fakeDocument(ALL_IDS);
   const app = createApp({
@@ -699,6 +702,64 @@ test('sceneHitBoxes grows small sprites to touch size and stays in frame', () =>
   assert.equal(hitLabel, '🏚️ III');
   assert.match(sceneHitLabel({ icon: '🛠️', level: 3, building: true }), /⚙️$/);
   assert.equal(sceneHitLabel(null), '');
+});
+
+test('deviceLite detects weak hardware and data saving, but not a normal phone', () => {
+  assert.equal(deviceLite({ navigator: { hardwareConcurrency: 8, deviceMemory: 8, connection: { effectiveType: '4g' } } }), false);
+  assert.equal(deviceLite({}), false);
+  assert.equal(deviceLite(null), false);
+  assert.equal(deviceLite({ navigator: { hardwareConcurrency: 2 } }), true);
+  assert.equal(deviceLite({ navigator: { deviceMemory: 2 } }), true);
+  assert.equal(deviceLite({ navigator: { hardwareConcurrency: 4, deviceMemory: 4 } }), false);
+  assert.equal(deviceLite({ navigator: { connection: { saveData: true } } }), true);
+  assert.equal(deviceLite({ navigator: { connection: { effectiveType: '2g' } } }), true);
+  assert.equal(deviceLite({ navigator: { connection: { effectiveType: '3g' } } }), false);
+  assert.equal(deviceLite({ navigator: { mozConnection: { saveData: true } } }), true);
+});
+
+test('initialViewMode prefers an explicit choice and only then the device', () => {
+  const weak = { navigator: { hardwareConcurrency: 2 }, localStorage: fakeStorage() };
+  assert.equal(initialViewMode(weak, false), 'list');
+  assert.equal(initialViewMode({ navigator: { hardwareConcurrency: 8 }, localStorage: fakeStorage() }, false), 'scene');
+  weak.localStorage.setItem('snowball_view', 'scene');
+  assert.equal(initialViewMode(weak, false), 'scene', 'выбор игрока важнее устройства');
+  const strong = { navigator: { hardwareConcurrency: 8 }, localStorage: fakeStorage() };
+  strong.localStorage.setItem('snowball_view', 'list');
+  assert.equal(initialViewMode(strong, false), 'list');
+  assert.equal(initialViewMode(strong, true), 'list', '?lite=1 — всегда список');
+  assert.equal(initialViewMode({ navigator: { hardwareConcurrency: 8 } }, true), 'list');
+});
+
+test('a weak device starts with the panel and skips scene art until asked', async () => {
+  const calls = [];
+  const { app, doc } = buildApp({
+    fetch: sceneFetch(calls), navigator: { hardwareConcurrency: 2 },
+  });
+  app.start();
+  await app.refreshAll(true);
+  await flushAsync();
+  assert.equal(app.getViewMode(), 'list');
+  assert.equal(calls.filter((call) => call.url.includes('snowball_art')).length, 0);
+  assert.equal(doc._nodes['card-buildings'].hidden, false);
+  assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
+  // Игрок может сам включить сцену: тогда арт грузится лениво.
+  doc._nodes['view-toggle'].click();
+  await flushAsync(3);
+  assert.equal(app.getViewMode(), 'scene');
+  assert.equal(calls.filter((call) => call.url.endsWith('snowball_art/manifest.json')).length, 1);
+});
+
+test('a normal phone starts with the scene and loads the art', async () => {
+  const calls = [];
+  const { app } = buildApp({
+    fetch: sceneFetch(calls),
+    navigator: { hardwareConcurrency: 8, deviceMemory: 8, connection: { effectiveType: '4g' } },
+  });
+  app.start();
+  await app.refreshAll(true);
+  await flushAsync();
+  assert.equal(app.getViewMode(), 'scene');
+  assert.equal(calls.filter((call) => call.url.endsWith('snowball_art/manifest.json')).length, 1);
 });
 
 test('artBaseUrl resolves the page directory on GitHub Pages', () => {

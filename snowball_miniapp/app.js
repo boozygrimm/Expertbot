@@ -726,10 +726,38 @@ function queryFlag(win, name) {
 
 function readStoredView(win) {
   try {
-    return win && win.localStorage && win.localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'scene';
+    const raw = win && win.localStorage && win.localStorage.getItem(VIEW_KEY);
+    return raw === 'list' || raw === 'scene' ? raw : '';
   } catch (_) {
-    return 'scene';
+    return '';
   }
+}
+
+// Дешёвый режим по железу и экономии трафика (как в RAID): слабое устройство,
+// мало памяти или включённая экономия не качают арт-кит сцены, пока игрок сам
+// не выберет «Сценой». Решение устройства — только про старт экрана.
+function deviceLite(win) {
+  const nav = win && win.navigator;
+  if (!nav) return false;
+  const conn = nav.connection || nav.mozConnection || nav.webkitConnection;
+  if (conn && (conn.saveData === true || /^(slow-2g|2g)$/i.test(String(conn.effectiveType || '')))) {
+    return true;
+  }
+  const cores = Number(nav.hardwareConcurrency);
+  if (Number.isFinite(cores) && cores > 0 && cores <= 2) return true;
+  const mem = Number(nav.deviceMemory);
+  if (Number.isFinite(mem) && mem > 0 && mem <= 2) return true;
+  return false;
+}
+
+// Стартовый вид построек: явный ?lite=1 — всегда список; сохранённый выбор
+// игрока важнее устройства (если не пуст и не «scene» — только явный 'list');
+// без выбора слабое устройство начинает со списка.
+function initialViewMode(win, lite) {
+  if (lite) return 'list';
+  const stored = readStoredView(win);
+  if (stored) return stored;
+  return deviceLite(win) ? 'list' : 'scene';
 }
 
 // База для ассетов сцены: каталог снежной страницы (на GitHub Pages —
@@ -811,7 +839,7 @@ function createApp(options) {
   let artManifest = null;
   let artRequested = false;
   let artFailed = false;
-  let viewMode = forcedLite ? 'list' : readStoredView(win);
+  let viewMode = initialViewMode(win, forcedLite);
   let selectedBranch = null;
   let sceneCardSig = '';
   const sceneLayerNodes = {};
@@ -1679,5 +1707,7 @@ export {
   sceneHitBoxes,
   sceneHitLabel,
   artBaseUrl,
+  deviceLite,
+  initialViewMode,
   createApp,
 };
