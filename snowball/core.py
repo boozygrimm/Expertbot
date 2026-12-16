@@ -429,16 +429,19 @@ def _hit_xp(attacker: Profile, target: Profile, config: Config,
 def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSource,
                 config: Config, *, grant_energy: bool,
                 grant_xp: bool = True) -> TargetResolved:
-    """«Замёрз»: таймер (продление на разницу), смешной эффект, Энергия, опыт."""
+    """«Замёрз»: таймер (продление на разницу), смешной эффект, Энергия, опыт.
+
+    Слабый/равный эффект по уже замороженной цели (`applied=False`) не меняет
+    ничего и не даёт опыта (решение владельца 2026-12-16).
+    """
     old_end = target.frozen_until if target.is_frozen(now) else None
     new_end = freeze_timer_after_freeze(old_end, now, config.base_freeze_seconds)
     if old_end is not None and new_end == old_end:
-        # Цель уже заморожена, новый эффект слабее или равен текущему: таймер,
-        # эффект и Энергия не меняются, но попадание засчитывается (опыт +10/+5).
-        xp = _hit_xp(attacker, target, config, grant_xp)
+        # Цель уже заморожена, новый эффект слабее или равен текущему: не меняется
+        # ничего — ни таймер, ни смешной эффект, ни Энергия, ни опыт (решение
+        # владельца 2026-12-16).
         return TargetResolved(outcome=Outcome.FREEZE, applied=False,
-                              frozen_until_before=old_end, frozen_until_after=old_end,
-                              xp=xp)
+                              frozen_until_before=old_end, frozen_until_after=old_end)
     was_frozen = old_end is not None
     target.frozen_until = new_end
 

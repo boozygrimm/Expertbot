@@ -4,18 +4,21 @@ from aiogram.types import BotCommand
 USER_PRIVATE_COMMAND_SPECS = [
     ("menu", "📱 Главное меню"),
     ("raid", "⚔️ Играть в RAID: Магия стали"),
+    ("snowball", "❄️ Снежки"),
 ]
 
 ADMIN_PRIVATE_COMMAND_SPECS = [
     ("panel", "🎛 Пульт владельца"),
     ("menu", "📱 Меню пользователя"),
     ("raid", "⚔️ Играть в RAID: Магия стали"),
+    ("snowball", "❄️ Снежки"),
 ]
 
 GROUP_COMMAND_SPECS = [
     ("menu", "📱 Меню чата"),
     ("raid", "⚔️ Играть в RAID: Магия стали"),
     ("raid_top", "🏆 Общий топ игроков RAID"),
+    ("snowball", "❄️ Снежки"),
     ("help", "Справка"),
     ("img", "Нарисовать картинку (2 беспл/день, далее 250 очков)"),
     ("gossip", "Сплетни чата"),

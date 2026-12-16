@@ -14,6 +14,7 @@
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any, Iterable, Sequence
 
@@ -35,6 +36,25 @@ def _utc_from_ts(ts: float) -> datetime:
     return datetime.fromtimestamp(float(ts), tz=timezone.utc)
 
 
+def _valid_user_id(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _unwrap_database(db: Any) -> Any:
+    """Достать motor/mongomock-базу из обёртки `database.Database`.
+
+    `database.Database` хранит базу в `db.db`, но сам не поддерживает `db[name]`;
+    motor-база и mongomock-база поддерживают. Поэтому обёртка разворачивается,
+    а сама база остаётся как есть.
+    """
+    if hasattr(db, '__getitem__'):
+        return db
+    inner = getattr(db, 'db', None)
+    if inner is not None and hasattr(inner, '__getitem__'):
+        return inner
+    return db
+
+
 class SnowballStore:
     """Адаптер коллекций «Снежков» над переданной базой motor/mongomock.
 
@@ -42,12 +62,16 @@ class SnowballStore:
     Игровых решений здесь нет: только документы, индексы и запросы.
     """
 
-    def __init__(self, db: Any):
+    def __init__(self, db: Any, *, messages: Any = None):
+        db = _unwrap_database(db)
         self.db = db
         self.profiles = db[PROFILES]
         self.participants = db[PARTICIPANTS]
         self.journal = db[JOURNAL]
         self.command_keys = db[COMMAND_KEYS]
+        # История сообщений бота (`messages`) — только чтение: резолв @username
+        # и пул целей «в чат N» (Этап D). Коллекция не принадлежит «Снежкам».
+        self.messages = messages if messages is not None else db['messages']
 
     # ------------------------------------------------------------------
     # Индексы (§12)
@@ -201,6 +225,88 @@ class SnowballStore:
             return True
         return bool(await self.participants.find_one(
             {'tg_id': int(tg_id), 'season_id': int(season_id)}, {'_id': 1}))
+
+    # ------------------------------------------------------------------
+    # Поиск целей по истории сообщений (Этап D)
+    # ------------------------------------------------------------------
+
+    async def find_user_id_by_username(self, username: str, *, chat_id: int | None = None,
+                                       season_id: int | None = None) -> int | None:
+        """Найти Telegram ID игрока по `@username` (без учёта регистра).
+
+        Bot API не умеет искать произвольные аккаунты по нику, поэтому источник —
+        история сообщений бота (`messages`, TTL 180 дней; поля `username_lower`,
+        `user_id`, `is_bot` пишет `ChatLoggerMiddleware`). Порядок: текущая
+        беседа → профили сезона (`snowball_profiles.username`) → любая беседа.
+        """
+        cleaned = str(username or '').strip().lstrip('@').lower()
+        if not cleaned:
+            return None
+        query: dict[str, Any] = {
+            'username_lower': cleaned,
+            'user_id': {'$gt': 0},
+            'is_bot': {'$ne': True},
+        }
+        if chat_id is not None:
+            found = await self.messages.find_one(
+                {**query, 'chat_id': int(chat_id)}, {'user_id': 1})
+            if found and _valid_user_id(found.get('user_id')):
+                return int(found['user_id'])
+        if season_id is not None:
+            found = await self.profiles.find_one(
+                {'season_id': int(season_id),
+                 'username': {'$regex': f'^{re.escape(cleaned)}$', '$options': 'i'}},
+                {'tg_id': 1})
+            if found and _valid_user_id(found.get('tg_id')):
+                return int(found['tg_id'])
+        found = await self.messages.find_one(query, {'user_id': 1})
+        if found and _valid_user_id(found.get('user_id')):
+            return int(found['user_id'])
+        return None
+
+    async def chat_message_users(self, chat_id: int, *, limit: int = 1000
+                                 ) -> list[dict[str, Any]]:
+        """Авторы последних сообщений беседы (свежие первыми, без повторов и ботов).
+
+        Пул целей `/снежок в чат N`: Telegram Bot API не отдаёт список участников
+        группы, поэтому состав выборки — те, кого бот видел в истории беседы.
+        """
+        cursor = self.messages.find(
+            {'chat_id': int(chat_id), 'user_id': {'$gt': 0}, 'is_bot': {'$ne': True}},
+            {'user_id': 1, 'user_name': 1, 'username': 1},
+        ).sort('createdAt', -1).limit(int(limit))
+        users: dict[int, dict[str, Any]] = {}
+        for document in await cursor.to_list(None):
+            user_id = document.get('user_id')
+            if not _valid_user_id(user_id) or int(user_id) in users:
+                continue
+            users[int(user_id)] = {
+                'user_id': int(user_id),
+                'display_name': document.get('user_name') or None,
+                'username': document.get('username') or None,
+            }
+        return list(users.values())
+
+    async def get_fortress_visible(self, tg_id: int, season_id: int) -> bool | None:
+        """Флаг приватности крепости (`+креп`/`-креп`); `None` — профиля нет."""
+        document = await self.profiles.find_one(
+            {'tg_id': int(tg_id), 'season_id': int(season_id)},
+            {'fortress_visible': 1})
+        if not document:
+            return None
+        return bool(document.get('fortress_visible', True))
+
+    async def set_fortress_visible(self, tg_id: int, season_id: int, visible: bool,
+                                   *, now: float) -> bool:
+        """Атомарно переключить видимость крепости в существующем профиле.
+
+        `True` — документ обновлён, `False` — профиля сезона ещё нет.
+        """
+        result = await self.profiles.update_one(
+            {'tg_id': int(tg_id), 'season_id': int(season_id)},
+            {'$set': {'fortress_visible': bool(visible), 'updated_at': float(now)},
+             '$inc': {'revision': 1}})
+        return bool(result.matched_count)
 
     # ------------------------------------------------------------------
     # Участие в чате (§5)

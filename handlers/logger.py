@@ -62,7 +62,8 @@ class ChatLoggerMiddleware(BaseMiddleware):
 
         # 2. Если всё ок - пишем в базу
         if should_log:
-            user_name = event.from_user.first_name if event.from_user else (event.sender_chat.title if event.sender_chat else "Кто-то")
+            sender = event.from_user
+            user_name = sender.first_name if sender else (event.sender_chat.title if event.sender_chat else "Кто-то")
             content = event.text or event.caption or ""
             
             has_media = False
@@ -98,6 +99,16 @@ class ChatLoggerMiddleware(BaseMiddleware):
                     "reactions": [],
                     "createdAt": get_msk_now(),
                 }
+                # Идентичность автора для игровых выборок («Снежки»: резолв
+                # @username и пул целей «в чат N»). Старые записи этих полей
+                # не имеют; у сообщений от имени чата/бота user_id не пишется.
+                if sender is not None and getattr(sender, "id", None):
+                    document["user_id"] = int(sender.id)
+                    document["is_bot"] = bool(getattr(sender, "is_bot", False))
+                    username = getattr(sender, "username", None)
+                    if username:
+                        document["username"] = username
+                        document["username_lower"] = str(username).lower()
                 if is_speech:
                     document["audio_status"] = "pending"
                 await db.messages.insert_one(document)

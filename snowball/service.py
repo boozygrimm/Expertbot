@@ -92,9 +92,15 @@ class CommandReport:
     outcome: str
     outcomes: list[str] = field(default_factory=list)
     salvo_size: int = 1
+    applied: bool = True
     target_tg_id: int | None = None
     dodge_target_tg_id: int | None = None
+    dodge_outcome: str | None = None
+    dodge_applied: bool = True
+    dodge_effect_id: str | None = None
     counter_outcome: str | None = None
+    counter_applied: bool = True
+    counter_effect_id: str | None = None
     effect_id: str | None = None
     energy_granted: int = 0
     xp_caster: int = 0
@@ -108,9 +114,16 @@ class CommandReport:
     def to_dict(self) -> dict[str, Any]:
         return {
             'kind': self.kind, 'outcome': self.outcome, 'outcomes': list(self.outcomes),
-            'salvo_size': self.salvo_size, 'target_tg_id': self.target_tg_id,
+            'salvo_size': self.salvo_size, 'applied': bool(self.applied),
+            'target_tg_id': self.target_tg_id,
             'dodge_target_tg_id': self.dodge_target_tg_id,
-            'counter_outcome': self.counter_outcome, 'effect_id': self.effect_id,
+            'dodge_outcome': self.dodge_outcome,
+            'dodge_applied': bool(self.dodge_applied),
+            'dodge_effect_id': self.dodge_effect_id,
+            'counter_outcome': self.counter_outcome,
+            'counter_applied': bool(self.counter_applied),
+            'counter_effect_id': self.counter_effect_id,
+            'effect_id': self.effect_id,
             'energy_granted': self.energy_granted, 'xp_caster': self.xp_caster,
             'xp_target': self.xp_target, 'xp_others': dict(self.xp_others),
             'cooldown_registered': self.cooldown_registered,
@@ -125,9 +138,15 @@ class CommandReport:
             outcome=data.get('outcome', Outcome.MISS.value),
             outcomes=list(data.get('outcomes') or []),
             salvo_size=int(data.get('salvo_size') or 1),
+            applied=bool(data.get('applied', True)),
             target_tg_id=data.get('target_tg_id'),
             dodge_target_tg_id=data.get('dodge_target_tg_id'),
+            dodge_outcome=data.get('dodge_outcome'),
+            dodge_applied=bool(data.get('dodge_applied', True)),
+            dodge_effect_id=data.get('dodge_effect_id'),
             counter_outcome=data.get('counter_outcome'),
+            counter_applied=bool(data.get('counter_applied', True)),
+            counter_effect_id=data.get('counter_effect_id'),
             effect_id=data.get('effect_id'),
             energy_granted=int(data.get('energy_granted') or 0),
             xp_caster=int(data.get('xp_caster') or 0),
@@ -381,6 +400,16 @@ class SnowballService:
             'rank': profile.rank,
         } for profile in profiles]
 
+    async def profile_names(self, tg_ids: Sequence[int]) -> dict[int, dict[str, str | None]]:
+        """Кэш имён профилей сезона (для подписей в ответах бота)."""
+        season_id = core.season_id_for(self.now())
+        if season_id is None:
+            return {}
+        profiles = await self.store.get_profiles(list(tg_ids), season_id)
+        return {int(profile.tg_id): {'display_name': profile.display_name,
+                                     'username': profile.username}
+                for profile in profiles}
+
     # ------------------------------------------------------------------
     # Ручная лепка (Mini App, синхронно)
     # ------------------------------------------------------------------
@@ -431,6 +460,44 @@ class SnowballService:
                                                      language=language)
                     profile = fresh[0]
         return self._state_view(profile, moment)
+
+    async def set_fortress_visibility(self, tg_id: int, visible: bool, *,
+                                       now: float | None = None,
+                                       language: str = 'ru',
+                                       command_key: str | None = None,
+                                       username: str | None = None,
+                                       display_name: str | None = None
+                                       ) -> dict[str, Any]:
+        """Приватность крепости: `+креп` / `-креп` (концепт §3, один MVP-флаг).
+
+        Возвращает состояние крепости (`_state_view`) с `fortress_visible`.
+        С ключом команды — идемпотентно, как ручная лепка Mini App.
+        """
+        moment = self.now() if now is None else float(now)
+        season_id = await self._ensure_season(moment)
+        repeated = await self._begin_state_command(command_key, moment,
+                                                   caster_tg_id=tg_id)
+        if repeated is not None:
+            return repeated
+        try:
+            async with self._lock_for(tg_id, season_id):
+                profile, revision = await self._load_profile(
+                    tg_id, season_id, moment, language=language)
+                if username is not None or display_name is not None:
+                    core.refresh_name(profile, moment, username=username,
+                                      display_name=display_name,
+                                      config=self.config)
+                profile.fortress_visible = bool(visible)
+                if await self._write_profile(profile, revision, moment) is None:
+                    raise RaceExhausted('fortress_visibility_race')
+            state = self._state_view(profile, moment)
+        except BaseException:
+            if command_key:
+                await self.store.release_command(command_key)
+            raise
+        if command_key:
+            await self.store.complete_command(command_key, state)
+        return state
 
     # ------------------------------------------------------------------
     # Идемпотентность
@@ -544,7 +611,7 @@ class SnowballService:
 
                 target, target_revision = await self._load_target(
                     target_tg_id, season_id, now, chat_id=chat_id)
-                participant_revisions: dict[int, int] = {}
+                participant_revisions: dict[int, int | None] = {}
                 participants = await self._load_participants(
                     chat_participant_ids, season_id, now, caster, target,
                     revisions=participant_revisions)
@@ -615,18 +682,22 @@ class SnowballService:
 
     async def _load_participants(self, ids: Sequence[int] | None, season_id: int,
                                  now: float, caster: Profile, target: Profile,
-                                 revisions: dict[int, int] | None = None
+                                 revisions: dict[int, int | None] | None = None
                                  ) -> list[Profile]:
         """Профили участников беседы (для случайной цели уворота).
 
         `revisions` (если передан) пополняется ревизиями свежих участников —
-        чтобы потом CAS-записать случайную цель уворота.
+        чтобы потом CAS-записать случайную цель уворота. Участник истории
+        беседы без профиля сезона получает свежий профиль в памяти (ревизия
+        `None`): он запишется, только если станет случайной целью уворота.
         """
         if not ids:
             return []
         participants: list[Profile] = []
+        known: set[int] = set()
         for profile, revision in await self.store.get_profiles_with_revision(
                 ids, season_id):
+            known.add(int(profile.tg_id))
             if profile.tg_id == target.tg_id:
                 participants.append(target)
             elif profile.tg_id == caster.tg_id:
@@ -636,6 +707,17 @@ class SnowballService:
                 if revisions is not None:
                     revisions[profile.tg_id] = revision
                 participants.append(profile)
+        for raw_id in ids:
+            try:
+                uid = int(raw_id)
+            except (TypeError, ValueError):
+                continue
+            if uid <= 0 or uid in known or uid in (int(caster.tg_id), int(target.tg_id)):
+                continue
+            known.add(uid)
+            if revisions is not None:
+                revisions[uid] = None
+            participants.append(core.new_profile(uid, season_id, now, self.config))
         return participants
 
     @staticmethod
@@ -654,10 +736,22 @@ class SnowballService:
             outcome=resolution.outcome.value,
             outcomes=outcomes,
             salvo_size=count,
+            applied=(bool(resolution.target.applied)
+                     if resolution.target is not None else True),
             target_tg_id=int(target.tg_id),
             dodge_target_tg_id=resolution.dodge_target_id,
+            dodge_outcome=(resolution.dodge_target.outcome.value
+                           if resolution.dodge_target else None),
+            dodge_applied=(bool(resolution.dodge_target.applied)
+                           if resolution.dodge_target is not None else True),
+            dodge_effect_id=(resolution.dodge_target.effect_id
+                             if resolution.dodge_target else None),
             counter_outcome=(resolution.counter_outcome.value
                              if resolution.counter_outcome else None),
+            counter_applied=(bool(resolution.counter.applied)
+                             if resolution.counter is not None else True),
+            counter_effect_id=(resolution.counter.effect_id
+                               if resolution.counter else None),
             effect_id=self._effect_id(resolution),
             energy_granted=resolution.energy.total,
             xp_caster=resolution.xp.caster,
@@ -765,7 +859,7 @@ class SnowballService:
                 target, target_revision = by_id[chosen.tg_id]
                 if target.tg_id != caster_tg_id:
                     core.warm_profile(target, now, self.config)
-                participant_revisions: dict[int, int] = {}
+                participant_revisions: dict[int, int | None] = {}
                 participants = await self._load_participants(
                     chat_participant_ids, season_id, now, caster, target,
                     revisions=participant_revisions)
@@ -867,6 +961,22 @@ class SnowballService:
                     core.warm_profile(profile, now, self.config)
                     participants.append(profile)
                     pool.append(profile)
+                # Участники, которых бот видел в истории беседы, но у кого ещё
+                # нет профиля сезона: свежий профиль (протокол §4 «первый бросок
+                # создаёт профиль цели»), записывается только если выбран целью.
+                known_ids = set(revisions)
+                for raw_id in participant_ids or ():
+                    try:
+                        uid = int(raw_id)
+                    except (TypeError, ValueError):
+                        continue
+                    if uid <= 0 or uid == int(caster_tg_id) or uid in known_ids:
+                        continue
+                    known_ids.add(uid)
+                    fresh = core.new_profile(uid, season_id, now, self.config)
+                    revisions[uid] = None
+                    participants.append(fresh)
+                    pool.append(fresh)
                 if not any(profile.tg_id == caster_tg_id for profile in participants):
                     participants.append(caster)
                 targets = core.select_mass_chat_targets(
@@ -894,12 +1004,28 @@ class SnowballService:
                     await self._sleep_retry(attempt)
                     continue
                 conflict = False
+                target_ids = {int(target.tg_id) for target, _ in resolutions}
                 for target, _ in resolutions:
                     if await self._write_checked(
                             target, revisions[target.tg_id], now, written,
                             snapshots[target.tg_id]) is None:
                         conflict = True
                         break
+                # Случайная цель уворота, не входящая в число целей броска:
+                # её заморозка/награда тоже должна сохраниться (CAS-запись).
+                if not conflict:
+                    for victim_id in dict.fromkeys(
+                            resolution.dodge_target_id
+                            for _, resolution in resolutions
+                            if resolution.dodge_target_id is not None
+                            and int(resolution.dodge_target_id) not in target_ids):
+                        victim = next((p for p in participants
+                                       if p.tg_id == victim_id), None)
+                        if victim is None or await self._write_checked(
+                                victim, revisions.get(victim.tg_id), now,
+                                written, snapshots[victim.tg_id]) is None:
+                            conflict = True
+                            break
                 if conflict:
                     await self._compensate(written)
                     await self._sleep_retry(attempt)
@@ -913,11 +1039,27 @@ class SnowballService:
                 per_target.append({
                     'target_tg_id': int(target.tg_id),
                     'outcome': resolution.outcome.value,
+                    'applied': (bool(resolution.target.applied)
+                                if resolution.target else False),
                     'dodge_target_tg_id': resolution.dodge_target_id,
+                    'dodge_outcome': (resolution.dodge_target.outcome.value
+                                      if resolution.dodge_target else None),
+                    'dodge_applied': (bool(resolution.dodge_target.applied)
+                                      if resolution.dodge_target is not None else True),
+                    'dodge_effect_id': (resolution.dodge_target.effect_id
+                                        if resolution.dodge_target else None),
                     'counter_outcome': (resolution.counter_outcome.value
                                         if resolution.counter_outcome else None),
+                    'counter_applied': (bool(resolution.counter.applied)
+                                        if resolution.counter is not None else True),
+                    'counter_effect_id': (resolution.counter.effect_id
+                                          if resolution.counter else None),
                     'effect_id': (resolution.target.effect_id
                                   if resolution.target else None),
+                    'xp_caster': int(resolution.xp.caster),
+                    'xp_target': int(resolution.xp.target),
+                    'xp_others': {str(k): int(v)
+                                  for k, v in resolution.xp.others.items()},
                 })
                 events.append(self._event_for(
                     season_id=season_id, chat_id=chat_id, caster_tg_id=caster.tg_id,
