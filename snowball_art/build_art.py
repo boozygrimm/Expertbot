@@ -55,8 +55,8 @@ LAYOUT = (
     {'id': 'polygon', 'kind': 'building', 'branch': 'polygon', 'cx': 0.90, 'base': 0.80, 'h': 0.155},
     {'id': 'warehouse', 'kind': 'building', 'branch': 'warehouse', 'cx': 0.27, 'base': 0.99, 'h': 0.20},
     {'id': 'workshop', 'kind': 'building', 'branch': 'workshop', 'cx': 0.44, 'base': 0.995, 'h': 0.21},
-    {'id': 'heater', 'kind': 'building', 'branch': 'heater', 'cx': 0.70, 'base': 0.985, 'h': 0.20},
-    {'id': 'press', 'kind': 'building', 'branch': 'press', 'cx': 0.815, 'base': 0.975, 'h': 0.21},
+    {'id': 'heater', 'kind': 'building', 'branch': 'heater', 'cx': 0.70, 'base': 0.985, 'h': 0.185},
+    {'id': 'press', 'kind': 'building', 'branch': 'press', 'cx': 0.89, 'base': 0.975, 'h': 0.195},
     {'id': 'robot', 'kind': 'character', 'branch': None, 'cx': 0.58, 'base': 0.995, 'h': 0.32},
 )
 

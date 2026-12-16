@@ -68,12 +68,6 @@ class SnowballArtManifestTests(unittest.TestCase):
     def test_kit_is_complete(self):
         # Приёмочный критерий Этапа G: у всех 7 построек есть стадии I/III/V,
         # робот на месте, недособранных исходников в манифесте нет.
-        if not self.manifest['complete']:
-            # Пока идёт генерация спрайтов по лимиту (10 картинок за ход),
-            # неполный набор пропускает только этот приёмочный тест; все
-            # остальные проверки манифеста и файлов остаются строгими.
-            self.skipTest('арт-кит ещё не полон: ' +
-                          ', '.join(self.manifest['missing'][:5]) + '…')
         self.assertTrue(self.manifest['complete'], self.manifest['missing'])
         self.assertEqual(self.manifest['missing'], [])
         self.assertEqual(self.manifest['stages'], [1, 3, 5])

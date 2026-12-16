@@ -12,15 +12,12 @@
     5
   ],
   "stages_ready": [
-    1
+    1,
+    3,
+    5
   ],
-  "complete": false,
-  "missing": [
-    "heater_3.png",
-    "heater_5.png",
-    "press_5.png",
-    "walls_5.png"
-  ],
+  "complete": true,
+  "missing": [],
   "level_to_stage": [
     1,
     1,
@@ -52,6 +49,11 @@
           "file": "sprites/walls_3.webp",
           "w": 0.3576,
           "h": 0.3568
+        },
+        "5": {
+          "file": "sprites/walls_5.webp",
+          "w": 0.3619,
+          "h": 0.3737
         }
       },
       "stage_scale": {
@@ -185,8 +187,18 @@
       "sprites": {
         "1": {
           "file": "sprites/heater_1.webp",
-          "w": 0.1613,
-          "h": 0.2005
+          "w": 0.1483,
+          "h": 0.1849
+        },
+        "3": {
+          "file": "sprites/heater_3.webp",
+          "w": 0.1483,
+          "h": 0.194
+        },
+        "5": {
+          "file": "sprites/heater_5.webp",
+          "w": 0.1977,
+          "h": 0.2031
         }
       },
       "stage_scale": {
@@ -199,18 +211,23 @@
       "id": "press",
       "kind": "building",
       "branch": "press",
-      "cx": 0.815,
+      "cx": 0.89,
       "base": 0.975,
       "sprites": {
         "1": {
           "file": "sprites/press_1.webp",
-          "w": 0.1875,
-          "h": 0.2096
+          "w": 0.1744,
+          "h": 0.1953
         },
         "3": {
           "file": "sprites/press_3.webp",
-          "w": 0.2224,
-          "h": 0.2201
+          "w": 0.2071,
+          "h": 0.2044
+        },
+        "5": {
+          "file": "sprites/press_5.webp",
+          "w": 0.2173,
+          "h": 0.2148
         }
       },
       "stage_scale": {
@@ -236,6 +253,7 @@
     "bg.webp": 65528,
     "sprites/walls_1.webp": 30008,
     "sprites/walls_3.webp": 37412,
+    "sprites/walls_5.webp": 40820,
     "sprites/range_1.webp": 16758,
     "sprites/range_3.webp": 21992,
     "sprites/range_5.webp": 26640,
@@ -248,10 +266,13 @@
     "sprites/workshop_1.webp": 10506,
     "sprites/workshop_3.webp": 14866,
     "sprites/workshop_5.webp": 21386,
-    "sprites/heater_1.webp": 5688,
-    "sprites/press_1.webp": 10624,
-    "sprites/press_3.webp": 13862,
+    "sprites/heater_1.webp": 5064,
+    "sprites/heater_3.webp": 6096,
+    "sprites/heater_5.webp": 10430,
+    "sprites/press_1.webp": 9908,
+    "sprites/press_3.webp": 12426,
+    "sprites/press_5.webp": 17324,
     "sprites/robot.webp": 14798
   },
-  "total_bytes": 365448
+  "total_bytes": 437342
 }
