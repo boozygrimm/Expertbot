@@ -242,7 +242,9 @@ node --test snowball_miniapp/test.mjs        # тесты клиента (Node.j
 в [`docs/SNOWBALL_GAME_CONCEPT.md`](docs/SNOWBALL_GAME_CONCEPT.md); план
 реализации — в [`docs/SNOWBALL_GAME_AGENT_PLAN.md`](docs/SNOWBALL_GAME_AGENT_PLAN.md);
 протокол и модель данных — в
-[`docs/SNOWBALL_GAME_PROTOCOL.md`](docs/SNOWBALL_GAME_PROTOCOL.md).
+[`docs/SNOWBALL_GAME_PROTOCOL.md`](docs/SNOWBALL_GAME_PROTOCOL.md);
+админ-панель игры в пульте владельца — в
+[`docs/SNOWBALL_ADMIN_PANEL.md`](docs/SNOWBALL_ADMIN_PANEL.md).
 
 ## Текущее состояние
 
@@ -729,6 +731,7 @@ python -m unittest discover -s tests -v
 - [Концепт сезонной чат-игры «Снежки» (команды, API и Mini App «Крепость»)](docs/SNOWBALL_GAME_CONCEPT.md)
 - [План работы агента над «Снежками» (Этапы A–H)](docs/SNOWBALL_GAME_AGENT_PLAN.md)
 - [Протокол и модель данных «Снежков» (Этап A)](docs/SNOWBALL_GAME_PROTOCOL.md)
+- [Админ-панель «Снежки» в пульте владельца (сопроводиловка модуля)](docs/SNOWBALL_ADMIN_PANEL.md)
 - [Команды и обращения](COMMANDS.md)
 - [Правила работы с репозиторием](AGENTS.md)
 - [Текущий контекст и история последних релизов](SESSION_NOTES.md)
