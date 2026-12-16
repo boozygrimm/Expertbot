@@ -18,6 +18,12 @@ import {
   describeBranches,
   describeBuild,
   eventSummary,
+  sceneStage,
+  sceneSpriteSpec,
+  sceneLayers,
+  sceneHitBoxes,
+  sceneHitLabel,
+  artBaseUrl,
   createApp,
 } from './app.js';
 
@@ -77,7 +83,14 @@ const ALL_IDS = [
   'visibility-state', 'visibility-btn', 'buildings-title', 'buildings-plates',
   'buildings-hint', 'build-banner', 'energy-pill', 'journal-title', 'journal-rows', 'journal-empty', 'top-title',
   'top-chat', 'top-rows', 'top-empty', 'demo-notice', 'refresh-btn', 'toast',
+  'card-buildings', 'card-scene', 'scene-bar', 'scene-title', 'view-toggle', 'scene-stage', 'scene-bg',
+  'scene-layers', 'scene-hits', 'scene-loading', 'scene-selected', 'scene-close',
+  'scene-card', 'scene-hint',
 ];
+
+const ART_MANIFEST = JSON.parse(
+  readFileSync(join(ROOT, 'snowball_art', 'manifest.json'), 'utf-8'),
+);
 
 const NOW = 1_765_000_000;
 
@@ -618,6 +631,270 @@ test('demo preview mode works without Telegram or network', async () => {
   assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
 });
 
+// ---------------------------------------------------------------------------
+// Сцена крепости (Этап G): раскладка слоёв и интеграция без DOM-картинок
+// ---------------------------------------------------------------------------
+
+test('sceneStage maps branch levels to I/III/V stages', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((lvl) => sceneStage(lvl)),
+    [1, 1, 1, 3, 3, 5]);
+  assert.deepEqual(ART_MANIFEST.level_to_stage, [1, 1, 1, 3, 3, 5, 5]);
+  assert.equal(sceneStage(99), 5);
+  assert.equal(sceneStage(-3), 1);
+});
+
+test('sceneSpriteSpec falls back to the nearest lower ready stage', () => {
+  const layer = ART_MANIFEST.layers.find((item) => item.branch === 'warehouse');
+  assert.equal(sceneSpriteSpec(layer, 0).file, 'sprites/warehouse_1.webp');
+  assert.equal(sceneSpriteSpec(layer, 3).file, 'sprites/warehouse_3.webp');
+  assert.equal(sceneSpriteSpec(layer, 5).file, 'sprites/warehouse_5.webp');
+  const onlyFirst = { kind: 'building', branch: 'x', sprites: { '1': { file: 'sprites/x_1.webp', w: 0.1, h: 0.1 } } };
+  assert.equal(sceneSpriteSpec(onlyFirst, 5).file, 'sprites/x_1.webp');
+  const robot = ART_MANIFEST.layers.find((item) => item.kind === 'character');
+  assert.equal(sceneSpriteSpec(robot, 5).file, 'sprites/robot.webp');
+});
+
+test('sceneLayers uses the real manifest layout in draw order', () => {
+  const branches = PLATE_KEYS.map((key) => ({
+    key, level: key === 'warehouse' ? 5 : key === 'workshop' ? 3 : 0,
+  }));
+  const layers = sceneLayers(ART_MANIFEST, branches);
+  assert.equal(layers.length, ART_MANIFEST.layers.length);
+  assert.equal(layers[0].id, 'walls');
+  assert.equal(layers[layers.length - 1].id, 'robot');
+  const warehouse = layers.find((layer) => layer.branch === 'warehouse');
+  assert.equal(warehouse.file, 'snowball_art/sprites/warehouse_5.webp');
+  assert.equal(warehouse.stage, 5);
+  const spec = ART_MANIFEST.layers.find((item) => item.branch === 'warehouse').sprites['5'];
+  assert.equal(warehouse.w, spec.w);
+  assert.equal(warehouse.h, spec.h);
+  const workshop = layers.find((layer) => layer.branch === 'workshop');
+  assert.equal(workshop.file, 'snowball_art/sprites/workshop_3.webp');
+  const walls = layers.find((layer) => layer.branch === 'walls');
+  assert.equal(walls.file, 'snowball_art/sprites/walls_1.webp');
+  const robot = layers.find((layer) => layer.kind === 'character');
+  assert.equal(robot.branch, null);
+  assert.equal(robot.file, 'snowball_art/sprites/robot.webp');
+  assert.equal(sceneLayers(ART_MANIFEST, []).length, ART_MANIFEST.layers.length);
+  assert.deepEqual(sceneLayers(null, branches), []);
+});
+
+test('sceneHitBoxes grows small sprites to touch size and stays in frame', () => {
+  const layers = sceneLayers(ART_MANIFEST, []);
+  const boxes = sceneHitBoxes(layers);
+  assert.equal(boxes.length, PLATE_KEYS.length);
+  for (const box of boxes) {
+    assert.ok(box.w >= 0.2 - 1e-9, box.branch);
+    assert.ok(box.h >= 0.22 - 1e-9, box.branch);
+    assert.ok(box.left >= 0 && box.left + box.w <= 1 + 1e-9, box.branch);
+    assert.ok(box.top >= 0 && box.top + box.h <= 1 + 1e-9, box.branch);
+  }
+  // Ближние к камере постройки идут последними — их тап получает первым.
+  const bases = boxes.map((box) => box.base);
+  assert.deepEqual(bases, [...bases].sort((a, b) => a - b));
+  const polygon = boxes.find((box) => box.branch === 'polygon');
+  assert.equal(polygon.w, 0.2);
+  assert.ok(polygon.left + polygon.w <= 1);
+  const hitLabel = sceneHitLabel({ icon: '🏚️', level: 3, building: false });
+  assert.equal(hitLabel, '🏚️ III');
+  assert.match(sceneHitLabel({ icon: '🛠️', level: 3, building: true }), /⚙️$/);
+  assert.equal(sceneHitLabel(null), '');
+});
+
+test('artBaseUrl resolves the page directory on GitHub Pages', () => {
+  assert.equal(artBaseUrl({ href: 'https://boozygrimm.github.io/Expertbot/snowball.html?v=abc' }),
+    'https://boozygrimm.github.io/Expertbot/');
+  assert.equal(artBaseUrl({ pathname: '/Expertbot/snowball.html' }),
+    '/Expertbot/');
+  assert.equal(artBaseUrl({ origin: 'https://example.test' }), 'https://example.test/');
+  assert.equal(artBaseUrl({ href: 'https://example.test/snowball.html' }), 'https://example.test/');
+  assert.equal(artBaseUrl(null), '');
+});
+
+function sceneFetch(calls, { manifest = ART_MANIFEST, current = activeState() } = {}) {
+  return async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith('snowball_art/manifest.json')) {
+      return { ok: true, json: async () => manifest };
+    }
+    if (url.endsWith('/upgrade')) {
+      return { ok: true, json: async () => current };
+    }
+    if (url.includes('/state') || url.endsWith('/language')) {
+      return { ok: true, json: async () => current };
+    }
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    if (url.includes('/top')) return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+    return { ok: true, json: async () => ({ ok: true }) };
+  };
+}
+
+async function flushAsync(rounds = 4) {
+  for (let i = 0; i < rounds; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+test('scene loads lazily, renders layers and hit areas, and falls back to the panel', async () => {
+  const calls = [];
+  const { app, doc } = buildApp({ fetch: sceneFetch(calls) });
+  app.start();
+  await app.refreshAll(true);
+  await flushAsync();
+  const artCalls = calls.filter((call) => call.url.endsWith('snowball_art/manifest.json'));
+  assert.equal(artCalls.length, 1, 'манифест сцены запрашивается один раз');
+  // Пока фон не загрузился — карточка сцены показывает заглушку, панель видна.
+  assert.equal(doc._nodes['card-scene'].hidden, false);
+  assert.equal(doc._nodes['scene-loading'].hidden, false);
+  assert.equal(doc._nodes['scene-loading'].textContent, STRINGS.ru.sceneLoading);
+  assert.equal(doc._nodes['card-buildings'].hidden, false);
+
+  const bg = doc._nodes['scene-bg'];
+  assert.equal(bg.src, 'snowball_art/bg.webp');
+  assert.ok(bg.listeners.load && bg.listeners.load.length === 1, 'ждём загрузку фона');
+  bg.listeners.load.forEach((fn) => fn());
+  await flushAsync(1);
+
+  assert.equal(doc._nodes['card-scene'].hidden, false);
+  assert.equal(doc._nodes['card-buildings'].hidden, true, 'панель скрыта за сценой');
+  assert.equal(doc._nodes['scene-stage'].hidden, false);
+  assert.equal(doc._nodes['view-toggle'].hidden, false);
+  assert.equal(doc._nodes['view-toggle'].textContent, STRINGS.ru.modeList);
+  assert.equal(doc._nodes['scene-layers'].children.length, ART_MANIFEST.layers.length);
+  assert.equal(doc._nodes['scene-hits'].children.length, PLATE_KEYS.length);
+  const hitKeys = doc._nodes['scene-hits'].children.map((node) => node.dataset.branch);
+  assert.deepEqual([...hitKeys].sort(), [...PLATE_KEYS].sort());
+  const warehouseLayer = doc._nodes['scene-layers'].children
+    .find((node) => node.dataset.layer === 'warehouse');
+  assert.equal(warehouseLayer.src, 'snowball_art/sprites/warehouse_1.webp');
+  assert.equal(warehouseLayer.style.left, '19.26%');
+
+  // Тап по зоне открывает карточку этой постройки.
+  const hit = doc._nodes['scene-hits'].children.find((node) => node.dataset.branch === 'press');
+  hit.click();
+  assert.equal(doc._nodes['scene-selected'].hidden, false);
+  assert.equal(doc._nodes['scene-card'].children.length, 1);
+  assert.equal(doc._nodes['scene-card'].children[0].dataset.branch, 'press');
+  assert.equal(hit.attrs['aria-pressed'], 'true');
+  assert.match(hit.attrs['aria-label'], /^Пресс · /);
+  assert.ok(hit.classList.contains('scene-hit-selected'));
+  assert.equal(doc._nodes['scene-close'].hidden, false);
+
+  // Повторный тап закрывает карточку.
+  hit.click();
+  assert.equal(doc._nodes['scene-selected'].hidden, true);
+  assert.equal(doc._nodes['scene-card'].children.length, 0);
+
+  // Переключатель «Списком» возвращает простую панель: сцена и зоны
+  // скрыты, шапка с кнопкой «Сценой» остаётся.
+  doc._nodes['view-toggle'].click();
+  assert.equal(doc._nodes['scene-stage'].hidden, true);
+  assert.equal(doc._nodes['scene-loading'].hidden, true);
+  assert.equal(doc._nodes['card-buildings'].hidden, false);
+  assert.equal(doc._nodes['view-toggle'].hidden, false);
+  assert.equal(doc._nodes['view-toggle'].textContent, STRINGS.ru.modeScene);
+});
+
+test('scene sprite follows the branch level and upgrades the layer image', async () => {
+  const calls = [];
+  const initial = activeState({
+    energy: 20,
+    branches: [
+      { key: 'warehouse', step: 3, max_step: 25, level: 1, effect: 5, next_step: 4,
+        next_price: 4, next_gain: 3, next_is_jump: false, next_build_hours: 0 },
+    ],
+  });
+  const upgraded = activeState({
+    energy: 16,
+    branches: [
+      { key: 'warehouse', step: 12, max_step: 25, level: 3, effect: 12, next_step: 13,
+        next_price: 6, next_gain: 3, next_is_jump: false, next_build_hours: 0 },
+    ],
+  });
+  let current = initial;
+  const fetch = async (url) => {
+    calls.push(url);
+    if (url.endsWith('snowball_art/manifest.json')) {
+      return { ok: true, json: async () => ART_MANIFEST };
+    }
+    if (url.endsWith('/upgrade')) { current = upgraded; return { ok: true, json: async () => current }; }
+    if (url.includes('/state')) return { ok: true, json: async () => current };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  app.start();
+  await app.refreshAll(true);
+  await flushAsync();
+  doc._nodes['scene-bg'].listeners.load.forEach((fn) => fn());
+  await flushAsync(1);
+  const warehouseLayer = () => doc._nodes['scene-layers'].children
+    .find((node) => node.dataset.layer === 'warehouse');
+  assert.equal(warehouseLayer().src, 'snowball_art/sprites/warehouse_1.webp');
+  assert.equal(warehouseLayer().dataset.stage, '1');
+  const hit = doc._nodes['scene-hits'].children.find((node) => node.dataset.branch === 'warehouse');
+  assert.equal(hit.children[0].textContent, '🏚️ I');
+
+  // Прокачка до III уровня меняет спрайт и подпись зоны без перезагрузки страницы.
+  await app.buyUpgrade('warehouse');
+  await flushAsync(1);
+  assert.equal(warehouseLayer().src, 'snowball_art/sprites/warehouse_3.webp');
+  assert.equal(warehouseLayer().dataset.stage, '3');
+  assert.equal(hit.children[0].textContent, '🏚️ III');
+});
+
+test('broken art keeps the simple panel and does not retry the manifest', async () => {
+  const calls = [];
+  const fetch = async (url) => {
+    calls.push(url);
+    if (url.endsWith('snowball_art/manifest.json')) throw new Error('offline');
+    if (url.includes('/state')) return { ok: true, json: async () => activeState() };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  app.start();
+  await app.refreshAll(true);
+  await flushAsync();
+  assert.equal(calls.filter((url) => url.endsWith('manifest.json')).length, 1);
+  assert.equal(doc._nodes['card-scene'].hidden, true);
+  assert.equal(doc._nodes['card-buildings'].hidden, false);
+  assert.equal(doc._nodes['view-toggle'].hidden, true, 'без арта переключателя вида нет');
+  assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
+  await app.refreshAll(false);
+  await flushAsync();
+  assert.equal(calls.filter((url) => url.endsWith('manifest.json')).length, 1, 'без повторов');
+});
+
+test('cheap mode (?lite=1) skips scene art until the scene is chosen by hand', async () => {
+  const calls = [];
+  const { app, doc } = buildApp({ search: '?lite=1', fetch: sceneFetch(calls) });
+  app.start();
+  await app.refreshAll(true);
+  await flushAsync();
+  assert.equal(app.getViewMode(), 'list');
+  assert.equal(calls.filter((call) => call.url.includes('snowball_art')).length, 0);
+  // В дешёвом режиме сцена спрятана целиком, но переключатель «Сценой»
+  // остаётся видимым (он в шапке экрана) — ручной выбор включает ленивую
+  // загрузку арта.
+  assert.equal(doc._nodes['card-scene'].hidden, true);
+  assert.equal(doc._nodes['card-buildings'].hidden, false);
+  assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
+  assert.equal(doc._nodes['view-toggle'].hidden, false);
+  assert.equal(doc._nodes['view-toggle'].textContent, STRINGS.ru.modeScene);
+  doc._nodes['view-toggle'].click();
+  await flushAsync(3);
+  assert.equal(app.getViewMode(), 'scene');
+  const artCalls = calls.filter((call) => call.url.endsWith('snowball_art/manifest.json'));
+  assert.equal(artCalls.length, 1);
+  doc._nodes['scene-bg'].listeners.load.forEach((fn) => fn());
+  await flushAsync(1);
+  assert.equal(doc._nodes['card-scene'].hidden, false);
+  assert.equal(doc._nodes['scene-stage'].hidden, false);
+  assert.equal(doc._nodes['scene-layers'].children.length, ART_MANIFEST.layers.length);
+  assert.equal(doc._nodes['card-buildings'].hidden, true);
+});
+
 test('default API base is the production bot host', () => {
   const { app } = buildApp();
   assert.equal(app.getApiBase(), 'https://expertbot-mgiw.onrender.com');
@@ -629,7 +906,8 @@ test('page template keeps both placeholders and the build meta', () => {
   assert.ok(html.includes('/*__STYLE__*/'));
   assert.ok(html.includes('/*__SCRIPT__*/'));
   assert.ok(html.includes('telegram-web-app.js'));
-  for (const id of ['stock-big', 'craft-btn', 'visibility-btn', 'buildings-plates', 'journal-rows', 'top-rows']) {
+  for (const id of ['stock-big', 'craft-btn', 'visibility-btn', 'buildings-plates', 'journal-rows', 'top-rows',
+    'card-scene', 'scene-stage', 'scene-layers', 'scene-hits', 'scene-selected', 'scene-card', 'view-toggle']) {
     assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
   }
 });

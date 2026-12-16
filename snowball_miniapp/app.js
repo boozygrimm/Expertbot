@@ -17,6 +17,13 @@ const BRANCH_UNITS = {
   warehouse: 'places', workshop: 'percent', range: 'pp', polygon: 'effects',
   press: 'seconds', heater: 'seconds', walls: 'pp',
 };
+// Арт-кит сцены (Этап G) лежит рядом со страницей на GitHub Pages:
+// снежная страница в корне, спрайты — в `snowball_art/` (см. manifest.json).
+const ART_DIR = 'snowball_art/';
+const ART_MANIFEST = ART_DIR + 'manifest.json';
+const VIEW_KEY = 'snowball_view';
+// Уровень ветки 0–5 → стадия спрайта; совпадает с manifest.level_to_stage.
+const DEFAULT_LEVEL_TO_STAGE = [1, 1, 1, 3, 3, 5, 5];
 
 const STRINGS = {
   ru: {
@@ -123,6 +130,14 @@ const STRINGS = {
     timeMin: '{m} мин',
     timeSec: '{s} с',
     timeDays: '{d} д {h} ч',
+    sceneTitle: 'Сцена крепости',
+    sceneHint: 'Нажми на постройку, чтобы открыть карточку прокачки.',
+    sceneLoading: 'Загружаем сцену…',
+    sceneBuilding: 'Строится… {time}',
+    closeCard: 'Закрыть',
+    modeList: 'Списком',
+    modeScene: 'Сценой',
+    modeLabel: 'Вид построек',
   },
   en: {
     title: 'Snowballs · Fortress',
@@ -228,6 +243,14 @@ const STRINGS = {
     timeMin: '{m} min',
     timeSec: '{s} s',
     timeDays: '{d} d {h} h',
+    sceneTitle: 'Fortress scene',
+    sceneHint: 'Tap a building to open its upgrade card.',
+    sceneLoading: 'Loading the scene…',
+    sceneBuilding: 'Building… {time}',
+    closeCard: 'Close',
+    modeList: 'As list',
+    modeScene: 'As scene',
+    modeLabel: 'Buildings view',
   },
 };
 
@@ -521,10 +544,11 @@ function describeBuild(state, lang, nowSeconds) {
   });
 }
 
-function renderBuildings(container, doc, state, lang, nowSeconds, onBuy) {
+function renderBuildings(container, doc, state, lang, nowSeconds, onBuy, onlyKey) {
   clearNode(container);
   const views = describeBranches(state || {}, lang || 'ru', nowSeconds);
   views.forEach((view) => {
+    if (onlyKey && view.key !== onlyKey) return;
     const card = doc.createElement('div');
     card.className = 'plate branch-card';
     card.dataset.branch = view.key;
@@ -588,6 +612,140 @@ function t_next(view, lang) {
   return STRINGS[lang].nextPrefix + ': ' + view.nextText;
 }
 
+// ---------------------------------------------------------------------------
+// Сцена крепости (Этап G): раскладка слоёв по manifest.json арт-кита.
+// Чистые функции — тестируются через node --test без DOM.
+// ---------------------------------------------------------------------------
+
+function sceneStage(level, table) {
+  const map = Array.isArray(table) && table.length ? table : DEFAULT_LEVEL_TO_STAGE;
+  const idx = Math.max(0, Math.min(map.length - 1, Math.round(Number(level) || 0)));
+  return Number(map[idx]) || 1;
+}
+
+// Слой манифеста → конкретный спрайт для уровня ветки (0–5). Если нужной
+// стадии в наборе нет, берём ближайшую готовую ниже (как в preview.py).
+function sceneSpriteSpec(layer, level, table) {
+  if (!layer) return null;
+  if (layer.kind === 'character' || !layer.sprites) return layer.sprite || null;
+  const want = sceneStage(level, table);
+  let spec = layer.sprites[String(want)] || null;
+  if (!spec) {
+    const lower = Object.keys(layer.sprites)
+      .map((key) => Number(key))
+      .filter((stage) => Number.isFinite(stage) && stage <= want)
+      .sort((a, b) => b - a);
+    spec = lower.length ? layer.sprites[String(lower[0])] : null;
+  }
+  return spec || null;
+}
+
+// Слои сцены к отрисовке: доли сцены (0–1) + файлы от корня страницы.
+// Порядок — порядок отрисовки из манифеста (стены сзади, робот спереди).
+function sceneLayers(manifest, branches) {
+  if (!manifest || !Array.isArray(manifest.layers)) return [];
+  const table = manifest.level_to_stage || DEFAULT_LEVEL_TO_STAGE;
+  const byKey = {};
+  (Array.isArray(branches) ? branches : []).forEach((item) => {
+    if (item && item.key) byKey[item.key] = item;
+  });
+  const out = [];
+  manifest.layers.forEach((layer) => {
+    if (!layer) return;
+    const level = layer.branch && byKey[layer.branch] ? Number(byKey[layer.branch].level || 0) : 0;
+    const spec = sceneSpriteSpec(layer, level, table);
+    if (!spec || !spec.file) return;
+    // w/h манифеста уже учитывают stage_scale (build_art.py растит спрайт сам).
+    out.push({
+      id: layer.id || layer.branch || 'layer',
+      kind: layer.kind || 'building',
+      branch: layer.branch || null,
+      cx: Number(layer.cx || 0),
+      base: Number(layer.base || 1),
+      file: ART_DIR + String(spec.file).replace(/^\/+/, ''),
+      w: Number(spec.w || 0),
+      h: Number(spec.h || 0),
+      stage: layer.kind === 'character' ? null : sceneStage(level, table),
+      level,
+    });
+  });
+  return out;
+}
+
+// Крупные hit-area постройки для пальца: прямоугольник вокруг спрайта,
+// расширенный до минимальной доли сцены и прижатый к границам кадра.
+function sceneHitBoxes(layers, minW = 0.2, minH = 0.22) {
+  return (Array.isArray(layers) ? layers : [])
+    .filter((layer) => layer && layer.kind === 'building' && layer.branch)
+    .map((layer) => {
+      const w = Math.min(1, Math.max(Number(minW) || 0, layer.w));
+      const h = Math.min(1, Math.max(Number(minH) || 0, layer.h));
+      let left = layer.cx - w / 2;
+      let top = layer.base - h;
+      left = Math.max(0, Math.min(1 - w, left));
+      top = Math.max(0, Math.min(1 - h, top));
+      return { branch: layer.branch, left, top, w, h, base: layer.base };
+    })
+    // Дальние зоны раньше ближних: при наложении тап получает ближний объект.
+    .sort((a, b) => a.base - b.base);
+}
+
+// Короткая подпись на зоне сцены: иконка, римский уровень и значок стройки.
+// Полное имя и цена — в карточке постройки, которую открывает тап.
+function sceneHitLabel(view) {
+  if (!view) return '';
+  const roman = Number(view.level) > 0 ? (LEVEL_ROMAN[Number(view.level)] || '') : '';
+  const parts = [view.icon || ''];
+  if (roman) parts.push(roman);
+  if (view.building) parts.push('⚙️');
+  return parts.filter(Boolean).join(' ');
+}
+
+function placeBox(node, box) {
+  if (!node || !box) return;
+  const spec = [
+    (box.left * 100).toFixed(2), (box.top * 100).toFixed(2),
+    (box.w * 100).toFixed(2), (box.h * 100).toFixed(2),
+  ].join(' ');
+  if (node.dataset && node.dataset.box === spec) return;
+  if (node.dataset) node.dataset.box = spec;
+  node.style.left = (box.left * 100).toFixed(2) + '%';
+  node.style.top = (box.top * 100).toFixed(2) + '%';
+  node.style.width = (box.w * 100).toFixed(2) + '%';
+  node.style.height = (box.h * 100).toFixed(2) + '%';
+}
+
+function queryFlag(win, name) {
+  try {
+    const search = (win && win.location && win.location.search) || '';
+    return new URLSearchParams(search).get(name) === '1';
+  } catch (_) {
+    return false;
+  }
+}
+
+function readStoredView(win) {
+  try {
+    return win && win.localStorage && win.localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'scene';
+  } catch (_) {
+    return 'scene';
+  }
+}
+
+// База для ассетов сцены: каталог снежной страницы (на GitHub Pages —
+// корень репозитория, где рядом лежат `snowball.html` и `snowball_art/`).
+function artBaseUrl(locationLike) {
+  const loc = locationLike || {};
+  const raw = String(loc.href || loc.pathname || '');
+  if (raw) {
+    const clean = raw.replace(/[?#].*$/, '');
+    if (/\/$/.test(clean)) return clean;
+    if (/\.[a-z0-9]+$/i.test(clean)) return clean.replace(/[^/]*$/, '');
+  }
+  if (loc.origin) return String(loc.origin).replace(/\/+$/, '') + '/';
+  return '';
+}
+
 function DEMO_BRANCHES(now) {
   const demoSteps = { warehouse: 2, workshop: 3, range: 3, polygon: 1, press: 0, heater: 0, walls: 0 };
   const demoTitles = {
@@ -646,6 +804,20 @@ function createApp(options) {
   let busy = false;
   let ticker = null;
   let loadedAtMs = Date.now();
+  // Сцена (Этап G): манифест и спрайты грузятся лениво с GitHub Pages,
+  // поля сцены — доли сцены (0–1), отдельно от картинки.
+  const artBase = artBaseUrl(win.location);
+  const forcedLite = queryFlag(win, 'lite');
+  let artManifest = null;
+  let artRequested = false;
+  let artFailed = false;
+  let viewMode = forcedLite ? 'list' : readStoredView(win);
+  let selectedBranch = null;
+  let sceneCardSig = '';
+  const sceneLayerNodes = {};
+  const sceneHitNodes = {};
+  let artBgLoaded = false;
+  let artBgStarted = false;
 
   function effectiveNow() {
     const base = Number((state && state.server_now) || 0);
@@ -821,12 +993,267 @@ function createApp(options) {
       'visibility-title': 'visibility', 'buildings-title': 'buildings',
       'buildings-hint': 'buildingsHint', 'journal-title': 'journal', 'journal-empty': 'journalEmpty',
       'top-title': 'top', 'top-empty': 'topEmpty', 'refresh-btn': 'refresh',
-      'demo-notice': 'demoNotice',
+      'demo-notice': 'demoNotice', 'scene-title': 'sceneTitle',
     };
     Object.keys(ids).forEach((id) => {
       const el = $(id);
       if (el) el.textContent = t(ids[id]);
     });
+    const toggle = $('view-toggle');
+    if (toggle) toggle.setAttribute('aria-label', t('modeLabel'));
+  }
+
+  // -------------------------------------------------------------------------
+  // Сцена крепости (Этап G)
+  // -------------------------------------------------------------------------
+
+  function artAvailable() {
+    return !!(artManifest && !artFailed);
+  }
+
+  function ensureArt() {
+    if (artRequested || artFailed) return;
+    artRequested = true;
+    if (typeof fetchImpl !== 'function') {
+      artFailed = true;
+      return;
+    }
+    let request;
+    try {
+      request = fetchImpl(artBase + ART_MANIFEST, { method: 'GET' });
+    } catch (_) {
+      artFailed = true;
+      return;
+    }
+    Promise.resolve(request)
+      .then((resp) => (resp && resp.ok ? resp.json() : null))
+      .then((manifest) => {
+        if (!manifest || !Array.isArray(manifest.layers) || !manifest.layers.length) {
+          artFailed = true;
+          return;
+        }
+        artManifest = manifest;
+        loadSceneBg();
+        if (state) renderState();
+      })
+      .catch(() => {
+        artFailed = true;
+        if (state) renderState();
+      });
+  }
+
+  function loadSceneBg() {
+    if (artBgStarted || !artManifest) return;
+    artBgStarted = true;
+    const bg = $('scene-bg');
+    if (!bg) return;
+    const done = () => {
+      artBgLoaded = true;
+      if (state) renderState();
+    };
+    const fail = () => {
+      artFailed = true;
+      if (state) renderState();
+    };
+    if (typeof bg.addEventListener === 'function') {
+      bg.addEventListener('load', done);
+      bg.addEventListener('error', fail);
+    }
+    const spec = (artManifest.scene && artManifest.scene.background) || 'bg.webp';
+    bg.src = artBase + ART_DIR + String(spec).replace(/^\/+/, '');
+    // Кэшированный WebP может завершиться раньше подписки — проверяем сами.
+    if (bg.complete && Number(bg.naturalWidth) > 0) done();
+  }
+
+  function pct(value) {
+    return (Number(value) * 100).toFixed(2) + '%';
+  }
+
+  function renderSceneLayers(layers) {
+    const container = $('scene-layers');
+    if (!container) return;
+    const seen = {};
+    layers.forEach((layer) => {
+      seen[layer.id] = true;
+      let entry = sceneLayerNodes[layer.id];
+      if (!entry) {
+        const img = doc.createElement('img');
+        img.className = 'scene-layer' + (layer.kind === 'character' ? ' scene-character' : '');
+        img.setAttribute('alt', '');
+        img.setAttribute('decoding', 'async');
+        img.setAttribute('draggable', 'false');
+        if (typeof img.addEventListener === 'function') {
+          img.addEventListener('error', () => { img.hidden = true; });
+        }
+        container.appendChild(img);
+        entry = { img, src: '' };
+        sceneLayerNodes[layer.id] = entry;
+      }
+      const src = artBase + layer.file;
+      if (entry.src !== src) {
+        entry.src = src;
+        entry.img.src = src;
+      }
+      if (entry.img.dataset) {
+        entry.img.dataset.layer = layer.id;
+        if (layer.branch) entry.img.dataset.branch = layer.branch;
+        if (layer.stage) entry.img.dataset.stage = String(layer.stage);
+      }
+      const box = [
+        pct(layer.cx - layer.w / 2), pct(layer.base - layer.h),
+        pct(layer.w), pct(layer.h),
+      ].join(' ');
+      if (entry.box === box) return;
+      entry.box = box;
+      entry.img.style.left = pct(layer.cx - layer.w / 2);
+      entry.img.style.top = pct(layer.base - layer.h);
+      entry.img.style.width = pct(layer.w);
+      entry.img.style.height = pct(layer.h);
+    });
+    Object.keys(sceneLayerNodes).forEach((id) => {
+      const entry = sceneLayerNodes[id];
+      if (!seen[id] && entry && entry.img) entry.img.hidden = true;
+    });
+  }
+
+  function renderSceneHits(views, layers) {
+    const container = $('scene-hits');
+    if (!container) return;
+    const byBranch = {};
+    views.forEach((view) => { byBranch[view.key] = view; });
+    sceneHitBoxes(layers).forEach((box) => {
+      const view = byBranch[box.branch];
+      if (!view) return;
+      let entry = sceneHitNodes[box.branch];
+      if (!entry) {
+        const button = doc.createElement('button');
+        button.type = 'button';
+        button.className = 'scene-hit';
+        button.dataset.branch = box.branch;
+        const label = doc.createElement('span');
+        label.className = 'scene-hit-label';
+        button.appendChild(label);
+        button.addEventListener('click', () => selectBranch(box.branch));
+        container.appendChild(button);
+        entry = { button, label };
+        sceneHitNodes[box.branch] = entry;
+      }
+      placeBox(entry.button, box);
+      entry.label.textContent = sceneHitLabel(view);
+      const aria = view.title + ' · ' + view.levelText +
+        (view.building ? ' · ' + t('sceneBuilding', { time: formatDuration(view.buildLeft, lang) }) : '');
+      entry.button.setAttribute('aria-label', aria);
+      entry.button.setAttribute('aria-pressed', String(selectedBranch === box.branch));
+      entry.button.classList.toggle('scene-hit-selected', selectedBranch === box.branch);
+      entry.button.classList.toggle('scene-hit-building', !!view.building);
+    });
+  }
+
+  function renderSceneCard(views, now) {
+    const wrap = $('scene-selected');
+    const slot = $('scene-card');
+    const close = $('scene-close');
+    if (!wrap || !slot) return;
+    const view = selectedBranch ? views.find((item) => item.key === selectedBranch) : null;
+    const open = !!view;
+    if (!open) selectedBranch = null;
+    wrap.hidden = !open;
+    if (close) {
+      close.textContent = '✕';
+      close.setAttribute('aria-label', t('closeCard'));
+      close.hidden = !open;
+    }
+    if (!open) {
+      sceneCardSig = '';
+      clearNode(slot);
+      return;
+    }
+    // Карточку пересобираем только когда меняются её данные: иначе тик
+    // таймера раз в секунду сбрасывал бы фокус на кнопке «Улучшить».
+    const sig = [
+      view.key, lang, view.step, view.level, view.price, view.affordable,
+      view.nextText, view.jumpHint, view.label, view.disabled,
+      view.building ? Math.ceil(view.buildLeft) : 0,
+    ].join('|');
+    if (sig === sceneCardSig) return;
+    sceneCardSig = sig;
+    renderBuildings(slot, doc, state, lang, now, buyUpgrade, selectedBranch);
+  }
+
+  function renderScene(now) {
+    const card = $('card-scene');
+    if (!card) return;
+    // Ленивая загрузка: арт запрашивается, только когда выбран режим сцены.
+    if (viewMode === 'scene' && !forcedLite && !artManifest && !artFailed) ensureArt();
+    const toggle = $('view-toggle');
+    const stage = $('scene-stage');
+    const loading = $('scene-loading');
+    const hint = $('scene-hint');
+    const buildingsCard = $('card-buildings');
+    const available = artAvailable();
+    const ready = available && artBgLoaded;
+    const sceneMode = ready && viewMode === 'scene';
+
+    // Шапка сцены (заголовок + переключатель) видна, пока арт не сломан:
+    // из дешёвого режима можно вернуться к сцене, и наоборот.
+    const bar = $('scene-bar');
+    if (bar) bar.hidden = artFailed;
+    if (toggle) {
+      toggle.hidden = artFailed;
+      toggle.textContent = sceneMode ? t('modeList') : t('modeScene');
+    }
+
+    if (sceneMode) {
+      card.hidden = false;
+      if (buildingsCard) buildingsCard.hidden = true;
+      if (stage) stage.hidden = false;
+      if (loading) {
+        loading.hidden = true;
+        loading.textContent = '';
+      }
+      if (hint) hint.textContent = t('sceneHint');
+      const views = describeBranches(state, lang, now);
+      const layers = sceneLayers(artManifest, views);
+      renderSceneLayers(layers);
+      renderSceneHits(views, layers);
+      renderSceneCard(views, now);
+      return;
+    }
+
+    // Не сцена: простая панель построек. Пока арт грузится — под шапкой
+    // заглушка; если арт ещё не запрашивали (?lite=1 или выбран список) —
+    // карточка сцены не показывается вовсе, шапка остаётся для перехода.
+    const loadingArt = !artFailed && artRequested && !artBgLoaded;
+    card.hidden = artFailed || !loadingArt;
+    if (buildingsCard) buildingsCard.hidden = false;
+    if (stage) stage.hidden = true;
+    const selected = $('scene-selected');
+    if (selected) selected.hidden = true;
+    if (loading) {
+      loading.hidden = !loadingArt;
+      loading.textContent = loadingArt ? t('sceneLoading') : '';
+    }
+    if (hint) hint.textContent = '';
+  }
+
+  function selectBranch(branch) {
+    selectedBranch = selectedBranch === branch ? null : branch;
+    if (state) renderState();
+    const wrap = $('scene-selected');
+    if (selectedBranch && wrap && typeof wrap.scrollIntoView === 'function') {
+      try {
+        wrap.scrollIntoView({ block: 'nearest' });
+      } catch (_) { /* ignore */ }
+    }
+  }
+
+  function setViewMode(mode) {
+    viewMode = mode === 'list' ? 'list' : 'scene';
+    try {
+      win.localStorage && win.localStorage.setItem(VIEW_KEY, viewMode);
+    } catch (_) { /* ignore */ }
+    if (viewMode === 'scene') ensureArt();
+    if (state) renderState();
   }
 
   function renderState() {
@@ -924,6 +1351,7 @@ function createApp(options) {
       buildBanner.textContent = text;
       buildBanner.hidden = !text;
     }
+    renderScene(now);
   }
 
   function renderJournal() {
@@ -1143,6 +1571,8 @@ function createApp(options) {
     on('refresh-btn', () => refreshAll(false));
     on('craft-btn', () => craftAction());
     on('visibility-btn', () => toggleVisibility());
+    on('view-toggle', () => setViewMode(viewMode === 'scene' ? 'list' : 'scene'));
+    on('scene-close', () => selectBranch(selectedBranch));
   }
 
   function start() {
@@ -1158,6 +1588,9 @@ function createApp(options) {
     lang = normalizeLang(saved || deviceLang || 'ru');
     applyLanguage(lang, false);
     showOnly('screen-loading');
+    // Сцена грузится лениво: только если она выбрана и не включён дешёвый
+    // режим (?lite=1). Если арт не загрузился, остаётся простая панель.
+    if (!forcedLite && viewMode === 'scene') ensureArt();
     // Первый вход без выбора пользователя: стартовый язык из Telegram
     // сохраняется на профиль (решение владельца 2026-12-16).
     refreshAll(true, !saved && !!deviceLang);
@@ -1183,6 +1616,9 @@ function createApp(options) {
     craftAction,
     toggleVisibility,
     buyUpgrade,
+    selectBranch,
+    setViewMode,
+    getViewMode: () => viewMode,
     showOnly,
     getState: () => state,
     getLang: () => lang,
@@ -1237,5 +1673,11 @@ export {
   describeBranches,
   describeBuild,
   eventSummary,
+  sceneStage,
+  sceneSpriteSpec,
+  sceneLayers,
+  sceneHitBoxes,
+  sceneHitLabel,
+  artBaseUrl,
   createApp,
 };

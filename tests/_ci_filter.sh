@@ -53,7 +53,7 @@ fi
 # Снежная Mini App («Снежки», snowball_miniapp/ → snowball.html): своя сборка и
 # свои node-тесты без зависимостей. Отдельный выход, чтобы правки RAID не
 # запускали снежную сборку, а снежные — RAID.
-if grep -qE '^(snowball_miniapp/|snowball\.html$|\.gitattributes$|\.github/workflows/checks\.yml$|tests/_ci_filter\.sh$|tests/_suite_split\.py$)' <<< "$FILES"; then
+if grep -qE '^(snowball_miniapp/|snowball_art/|snowball\.html$|\.gitattributes$|\.github/workflows/checks\.yml$|tests/_ci_filter\.sh$|tests/_suite_split\.py$)' <<< "$FILES"; then
   echo "snowball_miniapp=true" >> "$GITHUB_OUTPUT"
 else
   echo "snowball_miniapp=false" >> "$GITHUB_OUTPUT"

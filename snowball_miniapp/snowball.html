@@ -53,6 +53,24 @@
     </section>
 
     <div id="screens-fortress" hidden>
+      <div class="scene-bar" id="scene-bar" hidden>
+        <h2 id="scene-title"></h2>
+        <button type="button" class="btn btn-ghost scene-toggle" id="view-toggle" hidden></button>
+      </div>
+      <section class="card scene-card" id="card-scene" hidden>
+        <div class="scene-stage" id="scene-stage" hidden>
+          <img class="scene-bg" id="scene-bg" alt="" decoding="async" draggable="false">
+          <div class="scene-layers" id="scene-layers"></div>
+          <div class="scene-hits" id="scene-hits"></div>
+        </div>
+        <p class="hint muted" id="scene-loading" hidden></p>
+        <div class="scene-selected" id="scene-selected" hidden>
+          <button type="button" class="scene-close" id="scene-close" hidden></button>
+          <div id="scene-card"></div>
+        </div>
+        <p class="hint muted" id="scene-hint"></p>
+      </section>
+
       <section class="card" id="card-storage">
         <div class="card-head">
           <h2 id="storage-title"></h2>

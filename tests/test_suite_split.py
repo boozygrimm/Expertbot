@@ -444,6 +444,14 @@ class GitRoutingTests(unittest.TestCase):
         outputs, _ = self.run_filter(raid_head, event='pull_request', base=page_head)
         self.assertEqual(outputs['miniapp'], 'true')
         self.assertEqual(outputs['snowball_miniapp'], 'false')
+        # Арт-кит сцены (snowball_art/) — часть снежной страницы: его правка
+        # пересобирает снежную сборку, но не RAID.
+        self.put('snowball_art/manifest.json', '{"version": 1}\n')
+        art_head = self.commit(raid_head)
+        outputs, log = self.run_filter(art_head, event='pull_request', base=raid_head)
+        self.assertIn('snowball_art/manifest.json', log)
+        self.assertEqual(outputs['snowball_miniapp'], 'true')
+        self.assertEqual(outputs['miniapp'], 'false')
 
     def test_actual_ci_filter_keeps_release_note_fast_and_runs_itself_full(self):
         self.put('miniapp_preview/raid_magitech.html', '<li data-release="118">Old</li>\n')
