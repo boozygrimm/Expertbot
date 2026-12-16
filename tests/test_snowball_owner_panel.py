@@ -249,6 +249,62 @@ class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
                       self.callback.answer.await_args.args[0])
         self.assertTrue(self.callback.answer.await_args.kwargs['show_alert'])
 
+    # ---- автоочистка ответов (настройка интервала из пульта) -------------
+
+    async def test_chats_screen_shows_auto_clean_button(self):
+        args = await self.click('snowball_owner:chats')
+        text, markup = args.args[0], args.kwargs['reply_markup']
+        self.assertIn('Автоочистка ответов бота: раз в 1 ч', text)
+        first = markup.inline_keyboard[0][0]
+        self.assertEqual(first.callback_data, 'snowball_owner:clean')
+        self.assertEqual(first.text, '⏱ Автоочистка: раз в 1 ч')
+
+    async def test_status_shows_auto_clean_interval(self):
+        args = await self.click('snowball_owner:status')
+        self.assertIn('Автоочистка ответов в чатах: раз в 1 ч', args.args[0])
+
+    async def test_clean_interval_button_asks_for_hours(self):
+        self.callback.data = 'snowball_owner:clean'
+        await sop.control_action(self.callback, self.state)
+        self.assertEqual(self.state.update_data.await_args.kwargs['action'],
+                         'snowball_clean_interval')
+        prompt = self.message.answer.await_args.args[0]
+        self.assertIn('часах', prompt)
+        self.assertIn('подтверждение не нужно', prompt)
+
+    async def test_interval_input_saves_directly_without_confirmation(self):
+        self.callback.data = 'snowball_owner:clean'
+        await sop.control_action(self.callback, self.state)
+        # «2» часа → 120 минут; настройка обратима — сразу без подтверждения.
+        self.message.from_user = SimpleNamespace(id=sop.ADMIN_ID)
+        self.message.text = '2'
+        self.state.get_data.return_value = {'action': 'snowball_clean_interval'}
+        await tools.receive_input(self.message, self.state)
+        doc = await self.db.settings.find_one({'setting': 'snowball_auto_clean'})
+        self.assertEqual(doc['minutes'], 120)
+        self.assertIn('раз в 2 ч', self.message.answer.await_args.args[0])
+        self.state.clear.assert_awaited()
+
+        # «0» — выключить.
+        self.message.text = '0'
+        self.state.get_data.return_value = {'action': 'snowball_clean_interval'}
+        await tools.receive_input(self.message, self.state)
+        doc = await self.db.settings.find_one({'setting': 'snowball_auto_clean'})
+        self.assertEqual(doc['minutes'], 0)
+        self.assertIn('выключена', self.message.answer.await_args.args[0])
+
+    async def test_interval_input_rejects_garbage_and_keeps_state(self):
+        self.state.get_data.return_value = {'action': 'snowball_clean_interval'}
+        self.message.from_user = SimpleNamespace(id=sop.ADMIN_ID)
+        self.message.text = 'час'
+        await tools.receive_input(self.message, self.state)
+        answer = self.message.answer.await_args.args[0]
+        self.assertIn('целое число часов', answer)
+        self.state.clear.assert_not_awaited()  # владелец может исправить ввод
+        self.assertEqual(
+            await self.db.settings.count_documents(
+                {'setting': 'snowball_auto_clean'}), 0)
+
     async def test_web_screen_offers_the_built_page(self):
         args = await self.click('snowball_owner:web')
         text, markup = args.args[0], args.kwargs['reply_markup']

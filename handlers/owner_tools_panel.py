@@ -464,6 +464,23 @@ async def receive_input(message: types.Message, state: FSMContext):
             from handlers import news_owner_drafts
             await getattr(news_owner_drafts, handler)(proxy(message, message.from_user, text=content,
                                                              for_program=data.get('for_program', False)))
+        elif action == 'snowball_clean_interval':
+            # Автоочистка ответов в чатах: настройка обратима — применяется
+            # сразу, без подтверждения (как и тумблеры «Снежков»).
+            from snowball.cleanup import (interval_label, parse_interval_hours,
+                                         set_interval)
+            try:
+                minutes = parse_interval_hours(text)
+                await set_interval(db, minutes)
+            except ValueError as exc:
+                # Остаёмся в состоянии ввода: владелец может исправить сообщение.
+                return await message.answer(str(exc) + ' Исправь ввод или отмени.',
+                                            parse_mode=None)
+            await state.clear()
+            await message.answer(
+                f'🧹 Автоочистка: {interval_label(minutes)} — сохранено '
+                '(действует на новые сообщения; личка не чистится).',
+                parse_mode=None)
         elif action == 'snowball_grant':
             from handlers import snowball_owner_panel as snowball_panel
             try:
