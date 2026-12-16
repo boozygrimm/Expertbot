@@ -7,10 +7,15 @@ const API_PREFIX = '/api/snowball';
 const REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const LANG_KEY = 'snowball_lang';
 
-const PLATE_KEYS = ['warehouse', 'workshop', 'range', 'press', 'heater', 'guardhouse'];
+const PLATE_KEYS = ['warehouse', 'workshop', 'range', 'polygon', 'press', 'heater', 'walls'];
 const PLATE_ICONS = {
-  warehouse: '🏚️', workshop: '🛠️', range: '🎯',
-  press: '🧱', heater: '🔥', guardhouse: '🐕',
+  warehouse: '🏚️', workshop: '🛠️', range: '🎯', polygon: '🧪',
+  press: '🗜️', heater: '🔥', walls: '🧱',
+};
+const LEVEL_ROMAN = ['—', 'I', 'II', 'III', 'IV', 'V'];
+const BRANCH_UNITS = {
+  warehouse: 'places', workshop: 'percent', range: 'pp', polygon: 'effects',
+  press: 'seconds', heater: 'seconds', walls: 'pp',
 };
 
 const STRINGS = {
@@ -55,7 +60,41 @@ const STRINGS = {
     visibilityShow: 'Сделать открытой',
     visibilityHide: 'Скрыть крепость',
     buildings: 'Постройки',
-    buildingsHint: 'Постройки и улучшения — в следующем этапе. Пока только таблички.',
+    buildingsHint: 'Энергия тратится на постройки: подуровни вступают сразу, скачки уровня (I–V) робот строит по одному заказу.',
+    branch_warehouse: 'Склад',
+    branch_workshop: 'Мастерская',
+    branch_range: 'Тир',
+    branch_polygon: 'Полигон',
+    branch_press: 'Пресс',
+    branch_heater: 'Обогрев',
+    branch_walls: 'Стены',
+    curWarehouse: '{value} мест на складе',
+    curWorkshop: '+{value}% к производству',
+    curRange: '+{value} п.п. к шансу «Замёрз»',
+    curPolygon: 'открыто эффектов: {value} из 25',
+    curPress: '{value} с к заморозке',
+    curHeater: '−{value} с входящей заморозки',
+    curWalls: '−{value} п.п. к шансу «Замёрз» по тебе',
+    nextWarehouse: '+{gain} мест',
+    nextWorkshop: '+{gain}% к производству',
+    nextRange: '+{gain} п.п. к шансу «Замёрз»',
+    nextPolygon: 'новый эффект: {title}',
+    nextPress: '+{gain} с к заморозке',
+    nextHeater: '−{gain} с входящей заморозки',
+    nextWalls: '−{gain} п.п. к шансу «Замёрз» по тебе',
+    levelShort: 'Ур. {level}',
+    stepShort: 'шаг {step}/{max}',
+    nextPrefix: 'Далее',
+    nextNone: 'Ветка прокачана до предела',
+    buildButton: 'Улучшить · {price} ⚡',
+    upgradeDone: '{branch}: шаг {step} — готово!',
+    upgradeStarted: '{branch}: скачок уровня строится · {time}',
+    buildingHere: '⚙️ Строится… {time}',
+    buildBanner: '⚙️ Робот строит: {branch} до уровня {level} · осталось {time}',
+    buildJumpHint: 'скачок уровня: {time}',
+    notEnoughEnergy: 'Не хватает Энергии: нужно {price} ⚡, есть {energy} ⚡.',
+    branchComplete: 'Ветка уже прокачана до предела.',
+    buildInProgressError: 'Робот ещё строит — дождись окончания стройки.',
     journal: 'Журнал сезона',
     journalEmpty: 'Пока пусто: брось кому-нибудь снежок в чате.',
     top: 'Топ последней беседы',
@@ -126,7 +165,41 @@ const STRINGS = {
     visibilityShow: 'Make visible',
     visibilityHide: 'Hide the fortress',
     buildings: 'Buildings',
-    buildingsHint: 'Buildings and upgrades come in the next stage. Plates only for now.',
+    buildingsHint: 'Spend Energy on buildings: sublevels apply instantly, level jumps (I–V) are built by the robot one order at a time.',
+    branch_warehouse: 'Warehouse',
+    branch_workshop: 'Workshop',
+    branch_range: 'Range',
+    branch_polygon: 'Polygon',
+    branch_press: 'Press',
+    branch_heater: 'Heater',
+    branch_walls: 'Walls',
+    curWarehouse: '{value} warehouse slots',
+    curWorkshop: '+{value}% production',
+    curRange: '+{value} pp freeze chance',
+    curPolygon: 'effects unlocked: {value} of 25',
+    curPress: '+{value} s freeze',
+    curHeater: '−{value} s incoming freeze',
+    curWalls: '−{value} pp freeze chance on you',
+    nextWarehouse: '+{gain} slots',
+    nextWorkshop: '+{gain}% production',
+    nextRange: '+{gain} pp freeze chance',
+    nextPolygon: 'new effect: {title}',
+    nextPress: '+{gain} s freeze',
+    nextHeater: '−{gain} s incoming freeze',
+    nextWalls: '−{gain} pp freeze chance on you',
+    levelShort: 'Lv. {level}',
+    stepShort: 'step {step}/{max}',
+    nextPrefix: 'Next',
+    nextNone: 'Branch is fully upgraded',
+    buildButton: 'Upgrade · {price} ⚡',
+    upgradeDone: '{branch}: step {step} — done!',
+    upgradeStarted: '{branch}: level jump is being built · {time}',
+    buildingHere: '⚙️ Building… {time}',
+    buildBanner: '⚙️ Robot is building: {branch} to level {level} · {time} left',
+    buildJumpHint: 'level jump: {time}',
+    notEnoughEnergy: 'Not enough Energy: need {price} ⚡, have {energy} ⚡.',
+    branchComplete: 'This branch is already fully upgraded.',
+    buildInProgressError: 'The robot is still building — wait for it to finish.',
     journal: 'Season journal',
     journalEmpty: 'Nothing yet: throw a snowball at someone in a chat.',
     top: 'Top of your latest chat',
@@ -164,6 +237,9 @@ const ERROR_KEYS = {
   manual_craft_active: 'craftAlready',
   warehouse_full: 'warehouseFull',
   season_closed: 'seasonClosed',
+  not_enough_energy: 'notEnoughEnergy',
+  branch_complete: 'branchComplete',
+  build_in_progress: 'buildInProgressError',
 };
 
 function normalizeLang(raw) {
@@ -323,19 +399,227 @@ function clearNode(node) {
   }
 }
 
-function renderBuildings(container, doc) {
+function formatNumber(value, lang) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return String(value ?? '');
+  const rounded = Math.round(n * 10) / 10;
+  const text = String(rounded);
+  return lang === 'ru' ? text.replace('.', ',') : text;
+}
+
+function branchTitle(key, lang) {
+  const name = 'branch_' + key;
+  const table = STRINGS[lang];
+  return table[name] || key;
+}
+
+function branchUnit(key) {
+  return BRANCH_UNITS[key] || 'pp';
+}
+
+function formatGain(key, value, lang) {
+  const number = formatNumber(value, lang);
+  return branchUnit(key) === 'percent' ? number + '%' : number;
+}
+
+function branchCurrentText(view, lang) {
+  const value = formatNumber(view.effect, lang);
+  const key = 'cur' + view.key.charAt(0).toUpperCase() + view.key.slice(1);
+  return formatTemplate(STRINGS[lang][key] || '{value}', { value });
+}
+
+function branchNextText(view, lang) {
+  if (view.next_price == null) return STRINGS[lang].nextNone;
+  const key = 'next' + view.key.charAt(0).toUpperCase() + view.key.slice(1);
+  return formatTemplate(STRINGS[lang][key] || '+{gain}', {
+    gain: formatGain(view.key, view.next_gain, lang),
+    title: view.next_effect_title || '',
+  });
+}
+
+// Чистые представления карточек построек (тестируются через node --test).
+function describeBranches(state, lang, nowSeconds) {
+  const t = STRINGS[lang];
+  const now = Number.isFinite(nowSeconds) ? nowSeconds : Number(state.server_now || 0);
+  const fromServer = Array.isArray(state.branches) ? state.branches : [];
+  const byKey = {};
+  fromServer.forEach((item) => { if (item && item.key) byKey[item.key] = item; });
+  const upgrades = state.upgrades || {};
+  return PLATE_KEYS.map((key) => {
+    const raw = byKey[key] || {
+      key,
+      step: Number((upgrades[key] || {}).level || 0),
+      max_step: 25,
+      level: 0,
+      max_level: 5,
+      effect: 0,
+      next_step: null,
+      next_price: null,
+      next_gain: null,
+      next_effect: null,
+      next_is_jump: false,
+      next_build_hours: 0,
+      building: false,
+      build_ends_at: null,
+    };
+    const building = !!raw.building && Number(raw.build_ends_at) > now;
+    const buildLeft = building ? Math.max(0, Number(raw.build_ends_at) - now) : 0;
+    const price = raw.next_price == null ? null : Number(raw.next_price);
+    const energy = Number(state.energy || 0);
+    let label;
+    if (building) {
+      label = formatTemplate(t.buildingHere, { time: formatDuration(buildLeft, lang) });
+    } else if (price == null) {
+      label = t.nextNone;
+    } else {
+      label = formatTemplate(t.buildButton, { price });
+    }
+    const jumpHint = raw.next_is_jump && Number(raw.next_build_hours) > 0
+      ? formatTemplate(t.buildJumpHint, { time: formatDuration(Number(raw.next_build_hours) * 3600, lang) })
+      : '';
+    return {
+      key,
+      icon: PLATE_ICONS[key] || '🏗️',
+      title: branchTitle(key, lang),
+      level: Number(raw.level || 0),
+      levelText: formatTemplate(t.levelShort, { level: LEVEL_ROMAN[Number(raw.level || 0)] || '—' }),
+      step: Number(raw.step || 0),
+      maxStep: Number(raw.max_step || 25),
+      stepText: formatTemplate(t.stepShort, { step: Number(raw.step || 0), max: Number(raw.max_step || 25) }),
+      progressPercent: Math.round(Math.max(0, Math.min(100, (Number(raw.step || 0) / Number(raw.max_step || 25)) * 100))),
+      currentText: branchCurrentText(raw, lang),
+      nextText: branchNextText(raw, lang),
+      jumpHint,
+      price,
+      building,
+      buildLeft,
+      buildPercent: building && Number(raw.next_build_hours) > 0
+        ? Math.round(100 - Math.min(100, (buildLeft / (Number(raw.next_build_hours) * 3600)) * 100))
+        : 0,
+      label,
+      disabled: building || price == null || price > energy,
+      affordable: price != null && price <= energy && !building,
+    };
+  });
+}
+
+function describeBuild(state, lang, nowSeconds) {
+  const now = Number.isFinite(nowSeconds) ? nowSeconds : Number(state.server_now || 0);
+  const build = state.build;
+  if (!build || !(Number(build.ends_at) > now)) return '';
+  const title = branchTitle(build.branch, lang);
+  const level = Number(build.step || 0);
+  let roman = '';
+  const ends = [3, 7, 12, 18, 25];
+  for (let i = 0; i < ends.length; i += 1) {
+    if (level >= ends[i]) roman = LEVEL_ROMAN[i + 1] || '';
+  }
+  return formatTemplate(STRINGS[lang].buildBanner, {
+    branch: title,
+    level: roman || String(level),
+    time: formatDuration(Number(build.ends_at) - now, lang),
+  });
+}
+
+function renderBuildings(container, doc, state, lang, nowSeconds, onBuy) {
   clearNode(container);
-  PLATE_KEYS.forEach((key) => {
-    const plate = doc.createElement('div');
-    plate.className = 'plate';
-    plate.dataset.branch = key;
+  const views = describeBranches(state || {}, lang || 'ru', nowSeconds);
+  views.forEach((view) => {
+    const card = doc.createElement('div');
+    card.className = 'plate branch-card';
+    card.dataset.branch = view.key;
+    const head = doc.createElement('div');
+    head.className = 'branch-head';
     const icon = doc.createElement('span');
-    icon.textContent = PLATE_ICONS[key] || '🏗️';
-    const label = doc.createElement('b');
-    label.textContent = key;
-    plate.appendChild(icon);
-    plate.appendChild(label);
-    container.appendChild(plate);
+    icon.className = 'branch-icon';
+    icon.textContent = view.icon;
+    const title = doc.createElement('b');
+    title.textContent = view.title;
+    const level = doc.createElement('span');
+    level.className = 'branch-level';
+    level.textContent = view.levelText;
+    head.appendChild(icon);
+    head.appendChild(title);
+    head.appendChild(level);
+    card.appendChild(head);
+
+    const bar = doc.createElement('div');
+    bar.className = 'bar branch-bar';
+    const fill = doc.createElement('span');
+    fill.style.width = view.progressPercent + '%';
+    bar.appendChild(fill);
+    card.appendChild(bar);
+
+    const stepLine = doc.createElement('div');
+    stepLine.className = 'branch-step';
+    stepLine.textContent = view.stepText;
+    card.appendChild(stepLine);
+
+    const current = doc.createElement('div');
+    current.className = 'branch-current';
+    current.textContent = view.currentText;
+    card.appendChild(current);
+
+    const next = doc.createElement('div');
+    next.className = 'branch-next';
+    next.textContent = t_next(view, lang);
+    card.appendChild(next);
+
+    if (view.jumpHint) {
+      const jump = doc.createElement('div');
+      jump.className = 'branch-jump';
+      jump.textContent = view.jumpHint;
+      card.appendChild(jump);
+    }
+
+    const button = doc.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-buy' + (view.affordable ? ' btn-primary' : '');
+    button.dataset.branch = view.key;
+    button.textContent = view.label;
+    button.disabled = view.disabled;
+    button.addEventListener('click', () => { if (onBuy) onBuy(view.key); });
+    card.appendChild(button);
+    container.appendChild(card);
+  });
+}
+
+function t_next(view, lang) {
+  return STRINGS[lang].nextPrefix + ': ' + view.nextText;
+}
+
+function DEMO_BRANCHES(now) {
+  const demoSteps = { warehouse: 2, workshop: 3, range: 3, polygon: 1, press: 0, heater: 0, walls: 0 };
+  const demoTitles = {
+    ru: { warehouse: 'Склад', workshop: 'Мастерская', range: 'Тир', polygon: 'Полигон',
+      press: 'Пресс', heater: 'Обогрев', walls: 'Стены' },
+    en: { warehouse: 'Warehouse', workshop: 'Workshop', range: 'Range', polygon: 'Polygon',
+      press: 'Press', heater: 'Heater', walls: 'Walls' },
+  };
+  const gains = {
+    warehouse: [4, 4, 3], workshop: [80, 60, 50], range: [4, 3, 3], polygon: [1, 1, 1],
+    press: [30, 30, 29], heater: [18, 16, 14], walls: [4, 3, 3],
+  };
+  const prices = [3, 4, 5, 6, 7];
+  const units = { warehouse: 'places', workshop: 'percent', range: 'pp', polygon: 'effects',
+    press: 'seconds', heater: 'seconds', walls: 'pp' };
+  const ends = [3, 7, 12, 18, 25];
+  const demoEffects = ['Сопля-сосулька', 'Замлевшие уши', 'Снеговик'];
+  return PLATE_KEYS.map((key) => {
+    const step = demoSteps[key];
+    const level = ends.filter((end) => step >= end).length;
+    const nextStep = step < 25 ? step + 1 : null;
+    return {
+      key, title: demoTitles.ru[key], unit: units[key], step, max_step: 25,
+      level, max_level: 5, effect: gains[key].slice(0, step).reduce((a, b) => a + b, 0),
+      next_step: nextStep, next_price: nextStep ? prices[step] : null,
+      next_gain: nextStep ? gains[key][step] : null, next_effect: null, next_level: level,
+      next_is_jump: nextStep != null && ends.includes(nextStep),
+      next_build_hours: nextStep === 3 ? 2 : 0,
+      building: key === 'workshop' && step === 3,
+      build_ends_at: key === 'workshop' && step === 3 ? now + 3600 : null,
+      next_effect_title: key === 'polygon' ? demoEffects[step % demoEffects.length] : null,
+    };
   });
 }
 
@@ -395,7 +679,14 @@ function createApp(options) {
   }
 
   function errorMessage(err) {
-    if (err && err.code && ERROR_KEYS[err.code]) return t(ERROR_KEYS[err.code]);
+    if (err && err.code && ERROR_KEYS[err.code]) {
+      const key = ERROR_KEYS[err.code];
+      if (key === 'notEnoughEnergy' && (err.price != null || err.energy != null)) {
+        return t(key, { price: err.price ?? '?', energy: err.energy ?? '?' });
+      }
+      if (key === 'notEnoughEnergy') return err.detail || t('requestFailed');
+      return t(key);
+    }
     return t('requestFailed');
   }
 
@@ -417,6 +708,9 @@ function createApp(options) {
         const err = new Error((body && body.error) || ('http_' + resp.status));
         err.code = (body && body.error) || '';
         err.status = resp.status;
+        if (body && body.price != null) err.price = body.price;
+        if (body && body.energy != null) err.energy = body.energy;
+        if (body && body.message) err.detail = body.message;
         throw err;
       }
       return body || {};
@@ -433,7 +727,8 @@ function createApp(options) {
         stock: 3, capacity: 5, production_rate: 1 / 3600, last_production_at: now - 900,
         seconds_to_next_snowball: 2700, next_snowball_at: now + 2700,
         manual_craft: null, frozen_until: null, is_frozen: false, effect: null,
-        effect_title: null, seasonal_xp: 40, energy: 2, rank: 'player', upgrades: {},
+        effect_title: null, seasonal_xp: 40, energy: 12, rank: 'player',
+        upgrades: {}, branches: DEMO_BRANCHES(now), build: null,
         seen_effects: ['sneeze', 'shiver'], fortress_visible: true,
       });
     }
@@ -608,6 +903,8 @@ function createApp(options) {
     }
     const energy = $('energy-value');
     if (energy) energy.textContent = String(state.energy ?? 0);
+    const energyPill = $('energy-pill');
+    if (energyPill) energyPill.textContent = '⚡ ' + String(state.energy ?? 0);
 
     const visState = $('visibility-state');
     if (visState) {
@@ -620,7 +917,13 @@ function createApp(options) {
     }
 
     const plates = $('buildings-plates');
-    if (plates) renderBuildings(plates, doc);
+    if (plates) renderBuildings(plates, doc, state, lang, now, buyUpgrade);
+    const buildBanner = $('build-banner');
+    if (buildBanner) {
+      const text = describeBuild(state, lang, now);
+      buildBanner.textContent = text;
+      buildBanner.hidden = !text;
+    }
   }
 
   function renderJournal() {
@@ -797,6 +1100,37 @@ function createApp(options) {
     }
   }
 
+  async function buyUpgrade(branch) {
+    if (busy || !state) return;
+    busy = true;
+    renderState();
+    try {
+      state = await call('/upgrade', {
+        method: 'POST',
+        body: JSON.stringify({ branch, request_id: makeRequestId(), language: lang }),
+      });
+      const view = (state && Array.isArray(state.branches)
+        ? state.branches.find((item) => item.key === branch) : null) || null;
+      const title = (view && view.title) || branchTitle(branch, lang);
+      if (view && view.building && view.build_ends_at) {
+        toast(t('upgradeStarted', {
+          branch: title,
+          time: formatDuration(Number(view.build_ends_at) - effectiveNow(), lang),
+        }));
+      } else if (view) {
+        toast(t('upgradeDone', { branch: title, step: view.step }));
+      }
+    } catch (err) {
+      toast(errorMessage(err));
+      try {
+        state = await call('/state?language=' + encodeURIComponent(lang), { method: 'GET' });
+      } catch (_) { /* ignore */ }
+    } finally {
+      busy = false;
+      if (state) renderState();
+    }
+  }
+
   function bind() {
     const on = (id, fn) => {
       const el = $(id);
@@ -848,6 +1182,7 @@ function createApp(options) {
     applyLanguage,
     craftAction,
     toggleVisibility,
+    buyUpgrade,
     showOnly,
     getState: () => state,
     getLang: () => lang,
@@ -899,6 +1234,8 @@ export {
   buildApiBase,
   makeRequestId,
   describeTimer,
+  describeBranches,
+  describeBuild,
   eventSummary,
   createApp,
 };

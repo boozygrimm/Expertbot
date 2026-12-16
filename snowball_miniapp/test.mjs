@@ -15,6 +15,8 @@ import {
   buildApiBase,
   makeRequestId,
   describeTimer,
+  describeBranches,
+  describeBuild,
   eventSummary,
   createApp,
 } from './app.js';
@@ -73,7 +75,7 @@ const ALL_IDS = [
   'frozen-line', 'effect-line', 'xp-label', 'xp-value', 'rank-label', 'rank-value',
   'energy-label', 'energy-value', 'energy-hint', 'visibility-title',
   'visibility-state', 'visibility-btn', 'buildings-title', 'buildings-plates',
-  'buildings-hint', 'journal-title', 'journal-rows', 'journal-empty', 'top-title',
+  'buildings-hint', 'build-banner', 'energy-pill', 'journal-title', 'journal-rows', 'journal-empty', 'top-title',
   'top-chat', 'top-rows', 'top-empty', 'demo-notice', 'refresh-btn', 'toast',
 ];
 
@@ -470,6 +472,142 @@ test('fortress visibility toggle posts the inverted flag', async () => {
   assert.equal(doc._nodes['visibility-btn'].textContent, STRINGS.ru.visibilityShow);
 });
 
+test('branch cards describe level, step, current and next effect in both languages', () => {
+  const state = activeState({
+    energy: 12,
+    branches: [
+      { key: 'warehouse', step: 3, max_step: 25, level: 1, effect: 11, next_step: 4, next_price: 6,
+        next_gain: 3, next_is_jump: false, next_build_hours: 0 },
+      { key: 'workshop', step: 3, max_step: 25, level: 1, effect: 190, next_step: 4, next_price: 6,
+        next_gain: 35, next_is_jump: false, next_build_hours: 0,
+        building: true, build_ends_at: NOW + 3600 },
+      { key: 'polygon', step: 1, max_step: 25, level: 0, effect: 1, next_step: 2, next_price: 4,
+        next_gain: 1, next_effect_title: 'Замлевшие уши', next_is_jump: false, next_build_hours: 0 },
+      { key: 'press', step: 2, max_step: 25, level: 0, effect: 60, next_step: 3, next_price: 5,
+        next_gain: 29, next_is_jump: true, next_build_hours: 2 },
+      { key: 'walls', step: 25, max_step: 25, level: 5, effect: 25, next_step: null,
+        next_price: null, next_gain: null, next_is_jump: false, next_build_hours: 0 },
+    ],
+  });
+  const ru = describeBranches(state, 'ru', NOW);
+  assert.equal(ru.length, PLATE_KEYS.length);
+  const byKey = Object.fromEntries(ru.map((item) => [item.key, item]));
+  assert.equal(byKey.warehouse.title, 'Склад');
+  assert.equal(byKey.warehouse.levelText, 'Ур. I');
+  assert.equal(byKey.warehouse.stepText, 'шаг 3/25');
+  assert.equal(byKey.warehouse.currentText, '11 мест на складе');
+  assert.equal(byKey.warehouse.nextText, '+3 мест');
+  assert.equal(byKey.warehouse.label, 'Улучшить · 6 ⚡');
+  assert.equal(byKey.workshop.building, true);
+  assert.match(byKey.workshop.label, /Строится/);
+  assert.equal(byKey.workshop.disabled, true);
+  assert.equal(byKey.polygon.nextText, 'новый эффект: Замлевшие уши');
+  assert.match(byKey.press.jumpHint, /^скачок уровня: 2 ч/);
+  assert.equal(byKey.press.levelText, 'Ур. —');
+  assert.equal(byKey.walls.label, STRINGS.ru.nextNone);
+  assert.equal(byKey.walls.disabled, true);
+  // Нехватка Энергии: кнопка неактивна, когда цена выше остатка.
+  const poor = describeBranches(activeState({ energy: 2, branches: state.branches }), 'ru', NOW);
+  const poorWarehouse = poor.find((item) => item.key === 'warehouse');
+  assert.equal(poorWarehouse.affordable, false);
+  assert.equal(poorWarehouse.disabled, true);
+
+  const en = describeBranches(state, 'en', NOW);
+  const enByKey = Object.fromEntries(en.map((item) => [item.key, item]));
+  assert.equal(enByKey.warehouse.title, 'Warehouse');
+  assert.equal(enByKey.workshop.currentText, '+190% production');
+  assert.equal(enByKey.warehouse.label, 'Upgrade · 6 ⚡');
+  assert.match(enByKey.press.jumpHint, /^level jump: 2 h/);
+});
+
+test('build banner is shown only while a level jump is under construction', () => {
+  const state = activeState({
+    build: { branch: 'press', step: 3, started_at: NOW - 100, ends_at: NOW + 7000 },
+  });
+  const text = describeBuild(state, 'ru', NOW);
+  assert.match(text, /Робот строит: Пресс до уровня I/);
+  assert.match(text, /осталось/);
+  assert.equal(describeBuild(state, 'ru', NOW + 8000), '');
+  assert.equal(describeBuild(activeState({ build: null }), 'ru', NOW), '');
+});
+
+test('buildings render seven branches with buy buttons and post /upgrade', async () => {
+  let current = activeState({
+    energy: 10,
+    branches: [
+      { key: 'warehouse', step: 0, max_step: 25, level: 0, effect: 0, next_step: 1,
+        next_price: 3, next_gain: 4, next_is_jump: false, next_build_hours: 0 },
+      { key: 'workshop', step: 0, max_step: 25, level: 0, effect: 0, next_step: 1,
+        next_price: 3, next_gain: 80, next_is_jump: false, next_build_hours: 0 },
+      { key: 'range', step: 0, max_step: 25, level: 0, effect: 0, next_step: 1,
+        next_price: 3, next_gain: 4, next_is_jump: false, next_build_hours: 0 },
+      { key: 'polygon', step: 0, max_step: 25, level: 0, effect: 0, next_step: 1,
+        next_price: 3, next_gain: 1, next_effect_title: 'Сопля-сосулька',
+        next_is_jump: false, next_build_hours: 0 },
+      { key: 'press', step: 0, max_step: 25, level: 0, effect: 0, next_step: 1,
+        next_price: 3, next_gain: 30, next_is_jump: false, next_build_hours: 0 },
+      { key: 'heater', step: 0, max_step: 25, level: 0, effect: 0, next_step: 1,
+        next_price: 3, next_gain: 18, next_is_jump: false, next_build_hours: 0 },
+      { key: 'walls', step: 0, max_step: 25, level: 0, effect: 0, next_step: 1,
+        next_price: 3, next_gain: 4, next_is_jump: false, next_build_hours: 0 },
+    ],
+  });
+  const posted = [];
+  const fetch = async (url, init) => {
+    if (url.endsWith('/upgrade')) {
+      const body = JSON.parse(init.body);
+      posted.push(body);
+      assert.match(body.request_id, /^[A-Za-z0-9_-]{8,64}$/);
+      current = activeState({
+        energy: 7,
+        upgrades: { [body.branch]: { level: 1, energy_spent: 3 } },
+        branches: current.branches.map((item) => (item.key === body.branch
+          ? { ...item, step: 1, effect: item.next_gain, next_step: 2, next_price: 4 }
+          : item)),
+      });
+      return { ok: true, json: async () => current };
+    }
+    if (url.includes('/state')) return { ok: true, json: async () => current };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  await app.refreshAll(true);
+  const plates = doc._nodes['buildings-plates'];
+  assert.equal(plates.children.length, PLATE_KEYS.length);
+  const cards = plates.children;
+  const keys = cards.map((card) => card.dataset.branch);
+  assert.deepEqual(keys, PLATE_KEYS);
+  const first = cards[0];
+  assert.equal(first.dataset.branch, 'warehouse');
+  const button = first.children.find((child) => child.tagName === 'BUTTON');
+  assert.ok(button, 'у карточки есть кнопка «Улучшить»');
+  assert.equal(button.disabled, false);
+  await button.listeners.click[0]();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].branch, 'warehouse');
+  assert.equal(posted[0].language, 'ru');
+  assert.equal(doc._nodes['energy-value'].textContent, '7');
+});
+
+test('upgrade error is shown as a toast with price details', async () => {
+  const fetch = async (url) => {
+    if (url.endsWith('/upgrade')) {
+      return { ok: false, status: 409, json: async () => ({ ok: false, error: 'not_enough_energy', price: 5, energy: 1 }) };
+    }
+    if (url.includes('/state')) return { ok: true, json: async () => activeState({ energy: 1 }) };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  await app.refreshAll(true);
+  await app.buyUpgrade('press');
+  assert.equal(doc._nodes.toast.hidden, false);
+  assert.match(doc._nodes.toast.textContent, /Не хватает Энергии/);
+  assert.match(doc._nodes.toast.textContent, /5 ⚡/);
+});
+
 test('demo preview mode works without Telegram or network', async () => {
   const { app, doc } = buildApp({ demo: true });
   await app.refreshAll(true);
@@ -477,6 +615,7 @@ test('demo preview mode works without Telegram or network', async () => {
   assert.equal(doc._nodes['stock-big'].textContent, '3');
   assert.equal(doc._nodes['journal-rows'].children.length, 1);
   assert.equal(doc._nodes['top-rows'].children.length, 2);
+  assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
 });
 
 test('default API base is the production bot host', () => {

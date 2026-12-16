@@ -482,6 +482,61 @@ class SnowballApiTests(AioHTTPTestCase):
         mine = await self.client.get('/api/snowball/state', headers=auth_headers(1))
         self.assertFalse((await mine.json())['fortress_visible'])
 
+    async def test_upgrade_endpoint_buys_step_and_is_idempotent(self):
+        profile = await self.seed_profile(1, stock=3)
+        profile.energy = 20
+        await self.store.save_profile(profile)
+        body = {'branch': 'press', 'request_id': 'upgrade-0001', 'language': 'ru'}
+        resp = await self.post_json('/api/snowball/upgrade', body, tg_id=1)
+        self.assertEqual(resp.status, 200)
+        state = await resp.json()
+        self.assertEqual(state['energy'], 17)
+        self.assertEqual(state['upgrades']['press'], {'level': 1, 'energy_spent': 3})
+        press = next(item for item in state['branches'] if item['key'] == 'press')
+        self.assertEqual(press['step'], 1)
+        self.assertEqual(press['effect'], 30.0)
+        self.assertEqual(len(state['branches']), 7)
+        # Повтор того же нажатия — кэш, Энергия не списывается дважды.
+        replay = await self.post_json('/api/snowball/upgrade', body, tg_id=1)
+        self.assertEqual(replay.status, 200)
+        replayed = await replay.json()
+        self.assertTrue(replayed.get('replayed'))
+        self.assertEqual(replayed['energy'], 17)
+        stored = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(stored.energy, 17)
+        self.assertEqual(stored.upgrades['press']['level'], 1)
+
+    async def test_upgrade_endpoint_errors_and_validation(self):
+        profile = await self.seed_profile(1)
+        profile.energy = 1
+        await self.store.save_profile(profile)
+        no_branch = await self.post_json('/api/snowball/upgrade', {'request_id': 'u-000001'}, tg_id=1)
+        self.assertEqual(no_branch.status, 400)
+        self.assertEqual((await no_branch.json())['error'], 'bad_branch')
+        bad_branch = await self.post_json(
+            '/api/snowball/upgrade', {'branch': 'guardhouse', 'request_id': 'upgrade-0002'}, tg_id=1)
+        self.assertEqual(bad_branch.status, 400)
+        self.assertEqual((await bad_branch.json())['error'], 'bad_branch')
+        no_id = await self.post_json('/api/snowball/upgrade', {'branch': 'press'}, tg_id=1)
+        self.assertEqual(no_id.status, 400)
+        self.assertEqual((await no_id.json())['error'], 'request_id_required')
+        bad_id = await self.post_json(
+            '/api/snowball/upgrade', {'branch': 'press', 'request_id': 'x'}, tg_id=1)
+        self.assertEqual(bad_id.status, 400)
+        poor = await self.post_json(
+            '/api/snowball/upgrade', {'branch': 'press', 'request_id': 'upgrade-0003'}, tg_id=1)
+        self.assertEqual(poor.status, 409)
+        payload = await poor.json()
+        self.assertEqual(payload['error'], 'not_enough_energy')
+        self.assertEqual((payload['price'], payload['energy']), (3, 1))
+        stored = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(stored.energy, 1)
+        self.assertEqual(stored.upgrades, {})
+        # Без initData — 401.
+        anon = await self.client.post(
+            '/api/snowball/upgrade', json={'branch': 'press', 'request_id': 'upgrade-0004'})
+        self.assertEqual(anon.status, 401)
+
     async def test_other_user_state_does_not_expose_first_user(self):
         await self.seed_profile(1, stock=5, xp=70)
         await self.seed_profile(2, stock=1)

@@ -1048,6 +1048,144 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, {'profiles': 1, 'participants': 1, 'journal': 1})
         self.assertIsNotNone(await self.store.get_profile(1, self.season_id))
 
+    # ---- прогрессия: покупка подуровней и стройка (дизайн v3) ----------
+
+    async def _rich_profile(self, tg_id=11, energy=200):
+        profile = core.new_profile(tg_id, self.season_id, self.now)
+        profile.energy = energy
+        await self.store.insert_profile(profile)
+        return profile
+
+    async def test_state_view_lists_all_seven_branches_with_next_step(self):
+        await self._rich_profile(11, energy=10)
+        state = await self.service.get_state(11, now=NOW)
+        branches = state['branches']
+        self.assertEqual([item['key'] for item in branches],
+                         list(models.UPGRADE_BRANCHES))
+        self.assertEqual(len(branches), 7)
+        first = branches[0]
+        self.assertEqual(first['title'], 'Склад')
+        self.assertEqual(first['step'], 0)
+        self.assertEqual(first['level'], 0)
+        self.assertEqual(first['next_price'], 3)
+        self.assertEqual(first['next_gain'], 4.0)
+        self.assertEqual(first['next_step'], 1)
+        self.assertTrue(first['next_is_jump'] is False)
+        press = next(item for item in branches if item['key'] == 'press')
+        self.assertEqual(press['next_gain'], 30.0)
+        self.assertEqual(press['effect'], 0.0)
+        self.assertEqual(state['build'], None)
+        # Язык профиля — источник правды: после смены языка подписи EN.
+        en = await self.service.set_language(11, 'en', now=NOW)
+        self.assertEqual(en['branches'][0]['title'], 'Warehouse')
+
+    async def test_buy_upgrade_spends_energy_and_queues_level_jump(self):
+        await self._rich_profile(11, energy=100)
+        state = await self.service.buy_upgrade(11, 'press', now=self.now)
+        self.assertEqual(state['energy'], 97)
+        self.assertEqual(state['upgrades']['press'], {'level': 1, 'energy_spent': 3})
+        press = next(item for item in state['branches'] if item['key'] == 'press')
+        self.assertEqual(press['step'], 1)
+        self.assertEqual(press['effect'], 30.0)
+        self.assertEqual(press['next_price'], 4)
+        self.assertIsNone(state['build'])
+        await self.service.buy_upgrade(11, 'press', now=self.now)
+        third = await self.service.buy_upgrade(11, 'press', now=self.now)
+        self.assertEqual(third['upgrades']['press'], {'level': 3, 'energy_spent': 12})
+        self.assertEqual(third['energy'], 88)
+        self.assertEqual(third['build']['branch'], 'press')
+        self.assertEqual(third['build']['step'], 3)
+        self.assertEqual(third['build']['ends_at'], self.now + 2 * 3600)
+        press = next(item for item in third['branches'] if item['key'] == 'press')
+        self.assertTrue(press['building'])
+        self.assertEqual(press['level'], 1)
+        self.assertEqual(press['effect'], 60.0)  # действует на шаг меньше
+        # Один заказ за раз: пока скачок Пресса строится, шаги 1–2 Тира
+        # (мгновенные подуровни) купить можно, а скачок уровня — уже нет.
+        await self.service.buy_upgrade(11, 'range', now=self.now)
+        await self.service.buy_upgrade(11, 'range', now=self.now)
+        with self.assertRaises(models.InvalidCommand) as ctx:
+            await self.service.buy_upgrade(11, 'range', now=self.now)
+        self.assertEqual(ctx.exception.code, 'build_in_progress')
+        with self.assertRaises(models.InvalidCommand) as ctx:
+            await self.service.buy_upgrade(11, 'press', now=self.now)
+        self.assertEqual(ctx.exception.code, 'build_in_progress')
+        # Через 2 часа таймер ленивый: заказ закрыт, скачок действует.
+        later = self.now + 2 * 3600
+        state = await self.service.get_state(11, now=later)
+        self.assertIsNone(state['build'])
+        press = next(item for item in state['branches'] if item['key'] == 'press')
+        self.assertFalse(press['building'])
+        self.assertEqual(press['effect'], 89.0)
+
+    async def test_buy_upgrade_errors_and_idempotent_replay(self):
+        await self._rich_profile(11, energy=2)
+        with self.assertRaises(models.NotEnoughEnergy) as ctx:
+            await self.service.buy_upgrade(11, 'warehouse', now=self.now)
+        self.assertEqual(ctx.exception.code, 'not_enough_energy')
+        with self.assertRaises(models.InvalidCommand) as ctx:
+            await self.service.buy_upgrade(11, 'guardhouse', now=self.now)
+        self.assertEqual(ctx.exception.code, 'bad_branch')
+        self.assertIsNotNone(await self.store.get_profile(11, self.season_id))
+        # Идемпотентность: тот же request_id возвращает кэш и не списывает дважды.
+        await self._rich_profile(12, energy=50)
+        key = app_key(12, 'upgrade:warehouse', None, self.season_id, 'upg-00000001')
+        first = await self.service.buy_upgrade(12, 'warehouse', now=self.now, command_key=key)
+        replay = await self.service.buy_upgrade(12, 'warehouse', now=self.now, command_key=key)
+        self.assertEqual(first['energy'], 47)
+        self.assertEqual(replay['energy'], 47)
+        self.assertTrue(replay.get('replayed'))
+        profile = await self.store.get_profile(12, self.season_id)
+        self.assertEqual(profile.upgrades['warehouse'], {'level': 1, 'energy_spent': 3})
+        # Отказ правил освобождает ключ: новый запрос с тем же ключом проходит.
+        await self._rich_profile(13, energy=0)
+        bad_key = app_key(13, 'upgrade:press', None, self.season_id, 'upg-00000002')
+        with self.assertRaises(models.NotEnoughEnergy):
+            await self.service.buy_upgrade(13, 'press', now=self.now, command_key=bad_key)
+        self.assertIsNone(await self.store.get_command(bad_key))
+        profile13 = await self.store.get_profile(13, self.season_id)
+        profile13.energy = 5
+        await self.store.save_profile(profile13)
+        ok = await self.service.buy_upgrade(13, 'press', now=self.now, command_key=bad_key)
+        self.assertEqual(ok['upgrades']['press']['level'], 1)
+
+    async def test_buy_upgrade_off_season_and_lazy_build_completion_persists(self):
+        await self._rich_profile(11, energy=100)
+        await self.service.buy_upgrade(11, 'walls', now=self.now)
+        await self.service.buy_upgrade(11, 'walls', now=self.now)
+        await self.service.buy_upgrade(11, 'walls', now=self.now)
+        later = self.now + 2 * 3600
+        await self.service.get_state(11, now=later)
+        stored = await self.store.get_profile(11, self.season_id)
+        self.assertIsNone(stored.build)
+
+    async def test_upgrades_feed_production_capacity_and_freeze_effect(self):
+        profile = core.new_profile(1, self.season_id, self.now)
+        profile.energy = 100
+        profile.upgrades = {'workshop': {'level': 3, 'energy_spent': 12},
+                            'warehouse': {'level': 3, 'energy_spent': 12}}
+        profile.stock = 0
+        profile.last_production_at = self.now
+        await self.store.insert_profile(profile)
+        state = await self.service.get_state(1, now=self.now)
+        self.assertEqual(state['capacity'], 16)
+        self.assertAlmostEqual(state['production_rate'], (1.0 / 3600.0) * 2.9)
+        later = await self.service.get_state(1, now=self.now + 2 * 3600)
+        self.assertEqual(later['stock'], 5)  # floor(2*3600 * 2.9/3600) = 5
+        self.assertGreater(later['seconds_to_next_snowball'], 0.0)
+        self.assertLess(later['seconds_to_next_snowball'], 3600 / 2.9)
+
+    async def test_lazy_purge_removes_old_seasons_after_language_carryover(self):
+        old = core.new_profile(77, 2024, NOW - 400 * 86400, language='en')
+        old.energy = 50
+        old.upgrades = {'press': {'level': 5, 'energy_spent': 30}}
+        await self.store.insert_profile(old)
+        state = await self.service.get_state(77, now=NOW)
+        self.assertEqual(state['language'], 'en')
+        self.assertEqual(state['energy'], 0)
+        self.assertEqual(state['upgrades'], {})
+        self.assertIsNone(await self.store.get_profile(77, 2024))
+
     async def test_keys_format(self):
         self.assertEqual(tg_update_key(123), 'tg_update:123')
         self.assertEqual(app_key(7, 'craft', None, 2025), 'app:7:craft:self:2025')

@@ -7,6 +7,7 @@ from aiohttp import web
 from aiogram import Dispatcher, F, types
 from aiogram.filters import Command
 from aiogram.types import BotCommandScopeAllPrivateChats, BotCommandScopeAllGroupChats, BotCommandScopeChat
+from datetime import timezone
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.schedulers.base import SchedulerNotRunningError
 
@@ -236,6 +237,25 @@ async def update_raid_daily_leaderboard():
         logging.exception('Не удалось обновить дневной рейтинг RAID')
 
 
+async def purge_snowball_old_seasons():
+    """Снежки: очистка сезонов старше текущего (1 мая 00:05 UTC + ленивая).
+
+    Задача только запускает сервисную очистку (`SnowballService.purge_old_seasons`)
+    и не работает, если модуль выключен (`SNOWBALL_ENABLED != 1`). Та же
+    очистка выполняется лениво при первом обращении к игре в новом сезоне.
+    """
+    try:
+        from snowball.settings import snowball_enabled
+        if not snowball_enabled():
+            return
+        from database import db
+        from snowball.settings import build_service
+        result = await build_service(db).purge_old_seasons()
+        logging.info('Снежки: очистка прошлых сезонов — %s', result)
+    except Exception:
+        logging.exception('Не удалось очистить прошлые сезоны «Снежков»')
+
+
 async def stop_scheduler(scheduler: AsyncIOScheduler, timeout: float = 5.0) -> None:
     """Остановить планировщик по-настоящему, а не «поставить в очередь».
 
@@ -282,6 +302,10 @@ def create_scheduler() -> AsyncIOScheduler:
         scheduler.add_job(prepare_news_scripts, 'interval', minutes=5, max_instances=1, coalesce=True)
     if os.getenv('NEWS_REVIEW_ENABLED', '').strip() == '1':
         scheduler.add_job(deliver_news_review, 'interval', minutes=1, max_instances=1, coalesce=True)
+    # «Снежки»: очистка сезонов старше текущего — 1 мая 00:05 UTC (решение
+    # владельца 2026-12-16). Задача инертна без SNOWBALL_ENABLED=1.
+    scheduler.add_job(purge_snowball_old_seasons, 'cron', month=5, day=1, hour=0, minute=5,
+                      timezone=timezone.utc, max_instances=1, coalesce=True)
     return scheduler
 
 
