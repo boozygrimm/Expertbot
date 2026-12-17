@@ -1,0 +1,83 @@
+"""Добрые снежные реплики к существующим эффектам, без влияния на механику."""
+import random
+
+# В каждой записи: две русские и две английские реплики. Название и длительность
+# выводятся отдельно, так что текст остаётся понятным и при другой конфигурации.
+_EFFECT_LINES = {
+    'sneeze': (('Апчхи! Кажется, снежинки щекочут нос.', 'Апчхи! Сугроб вежливо желает здоровья.'),
+               ('Achoo! The snowflakes are tickling.', 'Achoo! The snowdrift wishes you well.')),
+    'shiver': (('Бр-р! Мороз включил маленький танец.', 'Дрожь устроила дискотеку без музыки.'),
+               ('Brr! Frost has started a little dance.', 'The shivers started a silent disco.')),
+    'frost': (('Иней нарисовал узоры без спроса, зато красиво.', 'Зима добавила немного сахарной пудры. Почти.'),
+              ('Frost drew a pattern without asking. Very artistic.', 'Winter added a dusting of almost-sugar.')),
+    'icicles': (('Сосульки позвякивают, как зимние колокольчики.', 'Новый аксессуар: сосульки. Не грызть!'),
+                ('Icicles jingle like tiny winter bells.', 'New accessory: icicles. Please do not nibble.')),
+    'red_nose': (('Нос сияет ярче зимнего фонарика.', 'Красный нос готов показывать дорогу оленям.'),
+                 ('A nose shines brighter than a winter lantern.', 'The red nose is ready to guide the reindeer.')),
+    'chattering': (('Зубы отбивают снежный рок-н-ролл.', 'Клац-клац! Оркестр просит горячего чая.'),
+                   ('Teeth are playing snowy rock and roll.', 'Chatter, chatter! The orchestra requests hot tea.')),
+    'snow_in_boot': (('В ботинке поселился крошечный сугроб.', 'Хлюп! Снег выбрал самый неожиданный курорт.'),
+                     ('A tiny snowdrift moved into a boot.', 'Squish! Snow picked an unusual holiday resort.')),
+    'hiccups': (('Ик! Даже снежинки подпрыгнули.', 'Ик! Зима репетирует смешную мелодию.'),
+                ('Hic! Even the snowflakes jumped.', 'Hic! Winter is rehearsing a silly tune.')),
+    'goosebumps': (('Мурашки выстроились в очередь за какао.', 'По коже пробежала команда маленьких снежинок.'),
+                   ('Goosebumps are queueing for cocoa.', 'A team of tiny snowflakes raced past.')),
+    'snot_icicle': (('Сосулька на носу качается в такт зиме.', 'Нос обзавёлся очень прохладной подвеской.'),
+                    ('A nose icicle sways to a winter tune.', 'The nose has acquired a very chilly pendant.')),
+    'numb_ears': (('Уши временно слушают только снег.', 'Мороз укутал уши в невидимые наушники.'),
+                  ('The ears are temporarily listening to snow.', 'Frost wrapped the ears in invisible headphones.')),
+    'snowman': (('Снеговики приняли в свою пушистую компанию!', 'Для полного комплекта не хватает только морковки.'),
+                ('The snowfolk welcome a new snowy friend!', 'Just add a carrot to complete the look.')),
+    'snow_mustache': (('Усы из снега придают невероятную важность.', 'Снежные усы готовы раскрыть зимнее дело.'),
+                      ('Snowy moustaches add instant importance.', 'The snowy moustache is ready to solve a winter mystery.')),
+    'icy_hair': (('Причёска держится сама. Спасибо морозу!', 'Зимний стилист снова забыл спросить разрешения.'),
+                 ('The hairdo holds itself up. Thanks, frost!', 'The winter stylist forgot to ask permission again.')),
+    'frozen_phone': (('Телефон перешёл в режим снежинки.', 'Экран просит тёплые варежки и какао.'),
+                     ('The phone switched to snowflake mode.', 'The screen requests warm mittens and cocoa.')),
+    'penguin_turn': (('Разворот пингвина выполнен с зимним изяществом.', 'Пингвин одобрительно машет ластом: отличный разворот!'),
+                     ('A penguin U-turn with winter elegance.', 'A penguin flaps approval: excellent turn!')),
+    'cold_coffee': (('Кофе внезапно стал холодным. Модным, между прочим.', 'Мороз приготовил айс-кофе без заказа.'),
+                    ('The coffee became iced. Very fashionable.', 'Frost made an iced coffee nobody ordered.')),
+    'penguin_walk': (('Пингвины приглашают на парад походок.', 'Шаг влево, шаг вправо — очаровательный пингвин!'),
+                     ('The penguins invite you to their walking parade.', 'A step left, a step right: delightful penguin style!')),
+    'snow_angel': (('На снегу появился ангел. Крылышки прилагаются!', 'Сугроб приготовил место для снежного ангела.'),
+                   ('A snow angel appears. Wings included!', 'The snowdrift saved a place for a snow angel.')),
+    'frosty_breath': (('Каждый выдох рисует маленькое облачко.', 'Морозный выдох: карманная фабрика облаков.'),
+                      ('Every breath draws a tiny cloud.', 'Frosty breath: a pocket-sized cloud factory.')),
+    'polar_bear': (('Белый медведь делится секретами зимнего уюта.', 'Где-то рядом медведь обнимает сугроб и одобрительно кивает.'),
+                   ('A polar bear shares cosy winter secrets.', 'Somewhere a bear hugs a snowdrift and nods approvingly.')),
+    'ice_brows': (('Брови покрылись инеем и выглядят очень серьёзно.', 'Ледяные брови готовы удивляться погоде.'),
+                  ('Frosty eyebrows look terribly serious.', 'Icy eyebrows are ready to be surprised by the weather.')),
+    'nose_icicle': (('Нос нашёл себе ледяной колпачок.', 'Сосулька на носу — зимняя мода без компромиссов.'),
+                    ('The nose found itself an icy cap.', 'An icicle nose: uncompromising winter fashion.')),
+    'snow_beard': (('Снежная борода добавляет загадочности.', 'Борода из снега готова рассказывать зимние сказки.'),
+                   ('A snowy beard adds a touch of mystery.', 'A snow beard is ready to tell winter tales.')),
+    'icy_sneakers': (('Кроссовки превратились в почти-коньки.', 'Осторожно: обувь придумала собственный танец на льду.'),
+                     ('The sneakers are almost ice skates now.', 'Careful: the shoes invented their own ice dance.')),
+    'snowflake_tongue': (('Снежинка оказалась очень прохладной на вкус.', 'Язык и мороз заключили временное перемирие.'),
+                        ('That snowflake tasted very chilly.', 'Tongue and frost have called a temporary truce.')),
+    'blizzard_head': (('В голове кружит миниатюрная метель.', 'Мысли устроили снежный хоровод.'),
+                     ('A miniature blizzard swirls about.', 'Thoughts are dancing in a snowy circle.')),
+    'cold_fingers': (('Пальцы требуют варежки и срочное какао.', 'Мороз потрогал пальцы и забыл вернуть тепло.'),
+                     ('Fingers demand mittens and urgent cocoa.', 'Frost borrowed the warmth from the fingertips.')),
+    'blue_lips': (('Губам срочно нужен тёплый чай.', 'Мороз выбрал необычный оттенок зимней улыбки.'),
+                  ('Those lips could use a warm cup of tea.', 'Frost picked an unusual shade for a winter smile.')),
+    'brain_freeze': (('Мысли на минутку спрятались под снежную шапку.', 'В голове прохладно, зато снежинкам просторно.'),
+                     ('Thoughts took shelter under a snowy hat.', 'A cool breeze gives the snowflakes room to dance.')),
+    'chilly_chair': (('Стул решил стать частью ледового дворца.', 'Место занято морозом. Тёплый плед уже в пути.'),
+                     ('The chair decided to join the ice palace.', 'Frost took the seat. A warm blanket is on its way.')),
+    'snow_hat': (('Снежная шапка сидит пушисто и немного прохладно.', 'Зима связала шапку. Спицы, кажется, не понадобились.'),
+                 ('The snow hat is fluffy and a little chilly.', 'Winter made a hat without knitting needles.')),
+    'icy_glasses': (('Очки показывают мир в снежных тонах.', 'Ледяные стёкла: теперь всё вокруг выглядит прохладнее.'),
+                    ('The glasses show the world in snowy shades.', 'Icy lenses make everything look a little cooler.')),
+    'ice_cream_king': (('Мороженое торжественно вручает снежную корону.', 'Дворец мороженого встречает почётного гостя!'),
+                       ('Ice cream presents a snow crown with ceremony.', 'The ice cream palace welcomes an honoured guest!')),
+}
+
+
+def effect_phrase(lang: str, effect_id: str | None) -> str | None:
+    """Выбрать оформление известного эффекта; неизвестный оставить как есть."""
+    variants = _EFFECT_LINES.get(effect_id)
+    if variants is None:
+        return None
+    return random.choice(variants[0 if lang == 'ru' else 1])
