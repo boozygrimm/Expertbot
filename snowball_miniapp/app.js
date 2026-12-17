@@ -8,10 +8,10 @@ const REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const LANG_KEY = 'snowball_lang';
 
 const PLATE_KEYS = ['warehouse', 'workshop', 'range', 'polygon', 'press', 'heater', 'walls'];
-const PLATE_ICONS = {
-  warehouse: '🏚️', workshop: '🛠️', range: '🎯', polygon: '🧪',
-  press: '🗜️', heater: '🔥', walls: '🧱',
-};
+// Вторичные карточки крепости: в режиме сцены они скрыты и открываются
+// шторками с рельса, в режиме «списком» показываются как обычный стек.
+const PANEL_CARDS = ['card-storage', 'card-status', 'card-visibility',
+  'card-buildings', 'card-journal', 'card-top'];
 const LEVEL_ROMAN = ['—', 'I', 'II', 'III', 'IV', 'V'];
 const BRANCH_UNITS = {
   warehouse: 'places', workshop: 'percent', range: 'pp', polygon: 'effects',
@@ -30,10 +30,10 @@ const STRINGS = {
     title: 'Снежки · Крепость',
     loading: 'Загружаем крепость…',
     loginTitle: 'Открой крепость из Telegram',
-    loginBody: 'Эта страница работает только внутри Telegram: нажми «❄️ Снежки» в меню бота или отправь боту /крепость.',
+    loginBody: 'Эта страница работает только внутри Telegram: нажми «Снежки» в меню бота или отправь боту /крепость.',
     errorTitle: 'Не получилось загрузить крепость',
     retry: 'Повторить',
-    refresh: '🔄 Обновить',
+    refresh: 'Обновить',
     demoNotice: 'Демо-режим предпросмотра: данные ненастоящие.',
     offseasonTitle: 'Сезон закрыт',
     offseasonBody: 'Снежки живут с 1 октября по 1 мая. Новый сезон откроется {when}.',
@@ -45,16 +45,16 @@ const STRINGS = {
     productionHint: 'Снежок лепится сам: {time} на штуку (≈ {perHour} в час).',
     perHourUnit: 'шт/ч',
     frozenPill: 'Заморожен',
-    craftStart: '🧤 Лепить снежок вручную',
+    craftStart: 'Лепить снежок вручную',
     craftBusy: 'Лепится… осталось {time}',
     craftReady: 'Лепка готова — забери снежок!',
-    craftCollect: '🧊 Забрать снежок',
+    craftCollect: 'Забрать снежок',
     craftHintWarm: 'Тёплая мастерская: −10 с к лепке вручную.',
     craftHintBase: 'Ручная лепка занимает {time}.',
     status: 'Состояние',
-    frozenLine: '❄️ Заморозка ещё {time} — обычные броски и серии в чатах под запретом. Производство и ручная лепка продолжаются.',
+    frozenLine: 'Заморозка ещё {time} — обычные броски и серии в чатах под запретом. Производство и ручная лепка продолжаются.',
     frozenNone: 'Не заморожен.',
-    effectLine: '😄 Эффект: {title} (ещё {time})',
+    effectLine: 'Эффект: {title} (ещё {time})',
     effectNone: 'Смешного эффекта нет.',
     xpLabel: 'Опыт сезона',
     rankLabel: 'Ранг',
@@ -93,13 +93,13 @@ const STRINGS = {
     stepShort: 'шаг {step}/{max}',
     nextPrefix: 'Далее',
     nextNone: 'Ветка прокачана до предела',
-    buildButton: 'Улучшить · {price} ⚡',
+    buildButton: 'Улучшить · {price}',
     upgradeDone: '{branch}: шаг {step} — готово!',
     upgradeStarted: '{branch}: скачок уровня строится · {time}',
-    buildingHere: '⚙️ Строится… {time}',
-    buildBanner: '⚙️ Робот строит: {branch} до уровня {level} · осталось {time}',
+    buildingHere: 'Строится… {time}',
+    buildBanner: 'Робот строит: {branch} до уровня {level} · осталось {time}',
     buildJumpHint: 'скачок уровня: {time}',
-    notEnoughEnergy: 'Не хватает Энергии: нужно {price} ⚡, есть {energy} ⚡.',
+    notEnoughEnergy: 'Не хватает Энергии: нужно {price}, есть {energy}.',
     branchComplete: 'Ветка уже прокачана до предела.',
     buildInProgressError: 'Робот ещё строит — дождись окончания стройки.',
     journal: 'Журнал сезона',
@@ -116,7 +116,7 @@ const STRINGS = {
     outcomeDodge: 'уклонился',
     streak: '×{n}',
     eventFreeze: 'заморожен',
-    eventEnergy: '+{n} ⚡',
+    eventEnergy: 'энергия +{n}',
     roomCraft: 'Лепка снежка',
     roomFrozen: 'Заморожен до {time}',
     roomFrozenEnded: 'тебя разморозили',
@@ -138,15 +138,22 @@ const STRINGS = {
     modeList: 'Списком',
     modeScene: 'Сценой',
     modeLabel: 'Вид построек',
+    railStorage: 'Склад',
+    railStatus: 'Состояние',
+    railVisibility: 'Крепость',
+    railBuildings: 'Постройки',
+    railJournal: 'Журнал',
+    railTop: 'Топ',
+    chipStock: 'Снежки {stock}/{cap}',
   },
   en: {
     title: 'Snowballs · Fortress',
     loading: 'Loading your fortress…',
     loginTitle: 'Open the fortress from Telegram',
-    loginBody: 'This page works only inside Telegram: tap “❄️ Снежки” in the bot menu or send /крепость to the bot.',
+    loginBody: 'This page works only inside Telegram: tap “Snowballs” in the bot menu or send /крепость to the bot.',
     errorTitle: 'Could not load the fortress',
     retry: 'Retry',
-    refresh: '🔄 Refresh',
+    refresh: 'Refresh',
     demoNotice: 'Preview demo mode: fake data.',
     offseasonTitle: 'Season is closed',
     offseasonBody: 'Snowballs live from October 1 to May 1. The new season opens {when}.',
@@ -158,16 +165,16 @@ const STRINGS = {
     productionHint: 'A snowball crafts itself every {time} (≈ {perHour} per hour).',
     perHourUnit: 'pcs/h',
     frozenPill: 'Frozen',
-    craftStart: '🧤 Craft a snowball manually',
+    craftStart: 'Craft a snowball manually',
     craftBusy: 'Crafting… {time} left',
     craftReady: 'Crafting is done — take the snowball!',
-    craftCollect: '🧊 Take the snowball',
+    craftCollect: 'Take the snowball',
     craftHintWarm: 'Warm workshop: −10 s off manual crafting.',
     craftHintBase: 'Manual crafting takes {time}.',
     status: 'Status',
-    frozenLine: '❄️ Frozen for {time} more.',
+    frozenLine: 'Frozen for {time} more.',
     frozenNone: 'Not frozen.',
-    effectLine: '😄 Effect: {title} ({time} left)',
+    effectLine: 'Effect: {title} ({time} left)',
     effectNone: 'No silly effect.',
     xpLabel: 'Season XP',
     rankLabel: 'Rank',
@@ -206,13 +213,13 @@ const STRINGS = {
     stepShort: 'step {step}/{max}',
     nextPrefix: 'Next',
     nextNone: 'Branch is fully upgraded',
-    buildButton: 'Upgrade · {price} ⚡',
+    buildButton: 'Upgrade · {price}',
     upgradeDone: '{branch}: step {step} — done!',
     upgradeStarted: '{branch}: level jump is being built · {time}',
-    buildingHere: '⚙️ Building… {time}',
-    buildBanner: '⚙️ Robot is building: {branch} to level {level} · {time} left',
+    buildingHere: 'Building… {time}',
+    buildBanner: 'Robot is building: {branch} to level {level} · {time} left',
     buildJumpHint: 'level jump: {time}',
-    notEnoughEnergy: 'Not enough Energy: need {price} ⚡, have {energy} ⚡.',
+    notEnoughEnergy: 'Not enough Energy: need {price}, have {energy}.',
     branchComplete: 'This branch is already fully upgraded.',
     buildInProgressError: 'The robot is still building — wait for it to finish.',
     journal: 'Season journal',
@@ -229,7 +236,7 @@ const STRINGS = {
     outcomeDodge: 'dodged',
     streak: '×{n}',
     eventFreeze: 'frozen',
-    eventEnergy: '+{n} ⚡',
+    eventEnergy: 'energy +{n}',
     roomCraft: 'Snowball crafting',
     roomFrozen: 'Frozen until {time}',
     roomFrozenEnded: 'the frost is gone',
@@ -251,6 +258,13 @@ const STRINGS = {
     modeList: 'As list',
     modeScene: 'As scene',
     modeLabel: 'Buildings view',
+    railStorage: 'Storage',
+    railStatus: 'Status',
+    railVisibility: 'Fortress',
+    railBuildings: 'Buildings',
+    railJournal: 'Journal',
+    railTop: 'Top',
+    chipStock: 'Snowballs {stock}/{cap}',
   },
 };
 
@@ -502,7 +516,6 @@ function describeBranches(state, lang, nowSeconds) {
       : '';
     return {
       key,
-      icon: PLATE_ICONS[key] || '🏗️',
       title: branchTitle(key, lang),
       level: Number(raw.level || 0),
       levelText: formatTemplate(t.levelShort, { level: LEVEL_ROMAN[Number(raw.level || 0)] || '—' }),
@@ -554,15 +567,11 @@ function renderBuildings(container, doc, state, lang, nowSeconds, onBuy, onlyKey
     card.dataset.branch = view.key;
     const head = doc.createElement('div');
     head.className = 'branch-head';
-    const icon = doc.createElement('span');
-    icon.className = 'branch-icon';
-    icon.textContent = view.icon;
     const title = doc.createElement('b');
     title.textContent = view.title;
     const level = doc.createElement('span');
     level.className = 'branch-level';
     level.textContent = view.levelText;
-    head.appendChild(icon);
     head.appendChild(title);
     head.appendChild(level);
     card.appendChild(head);
@@ -690,15 +699,13 @@ function sceneHitBoxes(layers, minW = 0.2, minH = 0.22) {
     .sort((a, b) => a.base - b.base);
 }
 
-// Короткая подпись на зоне сцены: иконка, римский уровень и значок стройки.
-// Полное имя и цена — в карточке постройки, которую открывает тап.
+// Короткая подпись на зоне сцены: название постройки и римский уровень —
+// текстом, без эмодзи (решение владельца 2026-12-17). Полное имя, цена
+// и «строится» — в карточке постройки, которую открывает тап.
 function sceneHitLabel(view) {
   if (!view) return '';
   const roman = Number(view.level) > 0 ? (LEVEL_ROMAN[Number(view.level)] || '') : '';
-  const parts = [view.icon || ''];
-  if (roman) parts.push(roman);
-  if (view.building) parts.push('⚙️');
-  return parts.filter(Boolean).join(' ');
+  return [view.title || '', roman].filter(Boolean).join(' ');
 }
 
 function placeBox(node, box) {
@@ -1022,6 +1029,12 @@ function createApp(options) {
       'buildings-hint': 'buildingsHint', 'journal-title': 'journal', 'journal-empty': 'journalEmpty',
       'top-title': 'top', 'top-empty': 'topEmpty', 'refresh-btn': 'refresh',
       'demo-notice': 'demoNotice', 'scene-title': 'sceneTitle',
+      'rail-storage': 'railStorage', 'rail-status': 'railStatus',
+      'rail-visibility': 'railVisibility', 'rail-buildings': 'railBuildings',
+      'rail-journal': 'railJournal', 'rail-top': 'railTop',
+      'close-storage': 'closeCard', 'close-status': 'closeCard',
+      'close-visibility': 'closeCard', 'close-buildings': 'closeCard',
+      'close-journal': 'closeCard', 'close-top': 'closeCard',
     };
     Object.keys(ids).forEach((id) => {
       const el = $(id);
@@ -1217,10 +1230,20 @@ function createApp(options) {
     const stage = $('scene-stage');
     const loading = $('scene-loading');
     const hint = $('scene-hint');
-    const buildingsCard = $('card-buildings');
     const available = artAvailable();
     const ready = available && artBgLoaded;
     const sceneMode = ready && viewMode === 'scene';
+
+    // Режим вида: со сценой вторичные карточки — шторки (закрыты, пока
+    // не нажат рельс), без сцены — обычный стек, как раньше.
+    const screens = $('screens-fortress');
+    if (screens && screens.dataset) screens.dataset.view = sceneMode ? 'scene' : 'list';
+    const rail = $('rail');
+    if (rail) rail.hidden = !sceneMode;
+    PANEL_CARDS.forEach((id) => {
+      const el = $(id);
+      if (el) el.hidden = sceneMode;
+    });
 
     // Шапка сцены (заголовок + переключатель) видна, пока арт не сломан:
     // из дешёвого режима можно вернуться к сцене, и наоборот.
@@ -1233,7 +1256,6 @@ function createApp(options) {
 
     if (sceneMode) {
       card.hidden = false;
-      if (buildingsCard) buildingsCard.hidden = true;
       if (stage) stage.hidden = false;
       if (loading) {
         loading.hidden = true;
@@ -1253,7 +1275,6 @@ function createApp(options) {
     // карточка сцены не показывается вовсе, шапка остаётся для перехода.
     const loadingArt = !artFailed && artRequested && !artBgLoaded;
     card.hidden = artFailed || !loadingArt;
-    if (buildingsCard) buildingsCard.hidden = false;
     if (stage) stage.hidden = true;
     const selected = $('scene-selected');
     if (selected) selected.hidden = true;
@@ -1273,6 +1294,17 @@ function createApp(options) {
         wrap.scrollIntoView({ block: 'nearest' });
       } catch (_) { /* ignore */ }
     }
+  }
+
+  // Шторка вторичной карточки: одна открытая за раз; в режиме «списком»
+  // карточки и так в стеке, поэтому переключение игнорируется.
+  function openSheet(id) {
+    const screens = $('screens-fortress');
+    if (screens && screens.dataset && screens.dataset.view !== 'scene') return;
+    PANEL_CARDS.forEach((cardId) => {
+      const el = $(cardId);
+      if (el) el.hidden = cardId !== id;
+    });
   }
 
   function setViewMode(mode) {
@@ -1301,6 +1333,12 @@ function createApp(options) {
     if (stockBig) stockBig.textContent = String(state.stock ?? 0);
     const stockOf = $('stock-of');
     if (stockOf) stockOf.textContent = t('stockOf', { cap: state.capacity ?? 0 });
+    const stockChip = $('stock-chip');
+    if (stockChip) {
+      stockChip.textContent = t('chipStock', {
+        stock: state.stock ?? 0, cap: state.capacity ?? 0,
+      });
+    }
     const barWrap = $('stock-bar-wrap');
     if (barWrap) barWrap.setAttribute('aria-valuenow', String(view.stockPercent));
     const bar = $('stock-bar');
@@ -1359,7 +1397,7 @@ function createApp(options) {
     const energy = $('energy-value');
     if (energy) energy.textContent = String(state.energy ?? 0);
     const energyPill = $('energy-pill');
-    if (energyPill) energyPill.textContent = '⚡ ' + String(state.energy ?? 0);
+    if (energyPill) energyPill.textContent = String(state.energy ?? 0);
 
     const visState = $('visibility-state');
     if (visState) {
@@ -1396,7 +1434,7 @@ function createApp(options) {
       title.className = 'row-title';
       const targetId = event.target_tg_id;
       const target = displayName(journalNames[String(targetId)], t('someone'));
-      title.textContent = '🎯 ' + target;
+      title.textContent = target;
       const sub = doc.createElement('div');
       sub.className = 'row-sub';
       sub.textContent = eventSummary(event, lang);
@@ -1406,7 +1444,6 @@ function createApp(options) {
       const extra = doc.createElement('div');
       extra.className = 'row-extra';
       const extras = [];
-      if (event.effect) extras.push('😄');
       if (event.energy_granted) extras.push(formatTemplate(t.eventEnergy, { n: event.energy_granted }));
       extra.textContent = extras.join(' ');
       li.appendChild(extra);
@@ -1601,6 +1638,27 @@ function createApp(options) {
     on('visibility-btn', () => toggleVisibility());
     on('view-toggle', () => setViewMode(viewMode === 'scene' ? 'list' : 'scene'));
     on('scene-close', () => selectBranch(selectedBranch));
+    // Рельс внизу: текстовые кнопки открывают шторки, чип склада — сразу
+    // карточку лепки; повторное нажатие или «Закрыть» прячет шторку.
+    const sheets = {
+      'rail-storage': 'card-storage',
+      'rail-status': 'card-status',
+      'rail-visibility': 'card-visibility',
+      'rail-buildings': 'card-buildings',
+      'rail-journal': 'card-journal',
+      'rail-top': 'card-top',
+      'stock-chip': 'card-storage',
+    };
+    Object.keys(sheets).forEach((btnId) => {
+      const sheetId = sheets[btnId];
+      on(btnId, () => {
+        const current = $(sheetId);
+        openSheet(current && !current.hidden ? null : sheetId);
+      });
+    });
+    ['storage', 'status', 'visibility', 'buildings', 'journal', 'top'].forEach((key) => {
+      on('close-' + key, () => openSheet(null));
+    });
   }
 
   function start() {

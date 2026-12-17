@@ -29,11 +29,11 @@ class SnowballArtManifestTests(unittest.TestCase):
 
     def test_scene_and_background_exist(self):
         scene = self.manifest['scene']
-        self.assertEqual((scene['width'], scene['height']), (1376, 768))
+        self.assertEqual((scene['width'], scene['height']), (1080, 1920))
         bg = ART / scene['background']
         self.assertTrue(bg.exists())
         with Image.open(bg) as img:
-            self.assertEqual(img.size, (1376, 768))
+            self.assertEqual(img.size, (1080, 1920))
             self.assertEqual(img.format, 'WEBP')
 
     def test_every_branch_and_robot_have_sprites(self):
@@ -154,7 +154,7 @@ class SnowballArtKeyingTests(unittest.TestCase):
             out = preview.compose({'warehouse': 25, 'workshop': 3},
                                   Path(tmp) / 'scene.png')
             with Image.open(out) as img:
-                self.assertEqual(img.size, (1376, 768))
+                self.assertEqual(img.size, (1080, 1920))
             out1 = preview.compose({}, Path(tmp) / 'scene0.png')
             self.assertNotEqual(out.read_bytes(), out1.read_bytes())
 

@@ -85,6 +85,7 @@ const ALL_IDS = [
   'visibility-state', 'visibility-btn', 'buildings-title', 'buildings-plates',
   'buildings-hint', 'build-banner', 'energy-pill', 'journal-title', 'journal-rows', 'journal-empty', 'top-title',
   'top-chat', 'top-rows', 'top-empty', 'demo-notice', 'refresh-btn', 'toast',
+  'stock-chip', 'rail',
   'card-buildings', 'card-scene', 'scene-bar', 'scene-title', 'view-toggle', 'scene-stage', 'scene-bg',
   'scene-layers', 'scene-hits', 'scene-loading', 'scene-selected', 'scene-close',
   'scene-card', 'scene-hint',
@@ -301,6 +302,7 @@ test('start renders the fortress screen and all panels from state', async () => 
   assert.equal(doc._nodes['stock-big'].textContent, '3');
   assert.equal(doc._nodes['stock-of'].textContent, 'из 5 на складе');
   assert.equal(doc._nodes['stock-bar'].style.width, '60%');
+  assert.equal(doc._nodes['stock-chip'].textContent, 'Снежки 3/5');
   assert.equal(doc._nodes['xp-value'].textContent, '12');
   assert.equal(doc._nodes['rank-value'].textContent, 'Игрок');
   assert.equal(doc._nodes['energy-value'].textContent, '1');
@@ -513,7 +515,7 @@ test('branch cards describe level, step, current and next effect in both languag
   assert.equal(byKey.warehouse.stepText, 'шаг 3/25');
   assert.equal(byKey.warehouse.currentText, '11 мест на складе');
   assert.equal(byKey.warehouse.nextText, '+3 мест');
-  assert.equal(byKey.warehouse.label, 'Улучшить · 6 ⚡');
+  assert.equal(byKey.warehouse.label, 'Улучшить · 6');
   assert.equal(byKey.workshop.building, true);
   assert.match(byKey.workshop.label, /Строится/);
   assert.equal(byKey.workshop.disabled, true);
@@ -532,7 +534,7 @@ test('branch cards describe level, step, current and next effect in both languag
   const enByKey = Object.fromEntries(en.map((item) => [item.key, item]));
   assert.equal(enByKey.warehouse.title, 'Warehouse');
   assert.equal(enByKey.workshop.currentText, '+190% production');
-  assert.equal(enByKey.warehouse.label, 'Upgrade · 6 ⚡');
+  assert.equal(enByKey.warehouse.label, 'Upgrade · 6');
   assert.match(enByKey.press.jumpHint, /^level jump: 2 h/);
 });
 
@@ -621,7 +623,7 @@ test('upgrade error is shown as a toast with price details', async () => {
   await app.buyUpgrade('press');
   assert.equal(doc._nodes.toast.hidden, false);
   assert.match(doc._nodes.toast.textContent, /Не хватает Энергии/);
-  assert.match(doc._nodes.toast.textContent, /5 ⚡/);
+  assert.match(doc._nodes.toast.textContent, /нужно 5/);
 });
 
 test('demo preview mode works without Telegram or network', async () => {
@@ -698,9 +700,11 @@ test('sceneHitBoxes grows small sprites to touch size and stays in frame', () =>
   const polygon = boxes.find((box) => box.branch === 'polygon');
   assert.equal(polygon.w, 0.2);
   assert.ok(polygon.left + polygon.w <= 1);
-  const hitLabel = sceneHitLabel({ icon: '🏚️', level: 3, building: false });
-  assert.equal(hitLabel, '🏚️ III');
-  assert.match(sceneHitLabel({ icon: '🛠️', level: 3, building: true }), /⚙️$/);
+  const hitLabel = sceneHitLabel({ title: 'Склад', level: 3, building: false });
+  assert.equal(hitLabel, 'Склад III');
+  // Подписи зон — только текст: без иконок-эмодзи и значка стройки.
+  assert.equal(sceneHitLabel({ title: 'Мастерская', level: 3, building: true }), 'Мастерская III');
+  assert.equal(sceneHitLabel({ title: 'Тир', level: 0, building: false }), 'Тир');
   assert.equal(sceneHitLabel(null), '');
 });
 
@@ -828,7 +832,9 @@ test('scene loads lazily, renders layers and hit areas, and falls back to the pa
   const warehouseLayer = doc._nodes['scene-layers'].children
     .find((node) => node.dataset.layer === 'warehouse');
   assert.equal(warehouseLayer.src, 'snowball_art/sprites/warehouse_1.webp');
-  assert.equal(warehouseLayer.style.left, '19.26%');
+  const warehouseSpec = ART_MANIFEST.layers.find((layer) => layer.branch === 'warehouse');
+  const warehouseLeft = ((warehouseSpec.cx - warehouseSpec.sprites['1'].w / 2) * 100).toFixed(2);
+  assert.equal(warehouseLayer.style.left, warehouseLeft + '%');
 
   // Тап по зоне открывает карточку этой постройки.
   const hit = doc._nodes['scene-hits'].children.find((node) => node.dataset.branch === 'press');
@@ -894,14 +900,14 @@ test('scene sprite follows the branch level and upgrades the layer image', async
   assert.equal(warehouseLayer().src, 'snowball_art/sprites/warehouse_1.webp');
   assert.equal(warehouseLayer().dataset.stage, '1');
   const hit = doc._nodes['scene-hits'].children.find((node) => node.dataset.branch === 'warehouse');
-  assert.equal(hit.children[0].textContent, '🏚️ I');
+  assert.equal(hit.children[0].textContent, 'Склад I');
 
   // Прокачка до III уровня меняет спрайт и подпись зоны без перезагрузки страницы.
   await app.buyUpgrade('warehouse');
   await flushAsync(1);
   assert.equal(warehouseLayer().src, 'snowball_art/sprites/warehouse_3.webp');
   assert.equal(warehouseLayer().dataset.stage, '3');
-  assert.equal(hit.children[0].textContent, '🏚️ III');
+  assert.equal(hit.children[0].textContent, 'Склад III');
 });
 
 test('broken art keeps the simple panel and does not retry the manifest', async () => {
@@ -968,7 +974,8 @@ test('page template keeps both placeholders and the build meta', () => {
   assert.ok(html.includes('/*__SCRIPT__*/'));
   assert.ok(html.includes('telegram-web-app.js'));
   for (const id of ['stock-big', 'craft-btn', 'visibility-btn', 'buildings-plates', 'journal-rows', 'top-rows',
-    'card-scene', 'scene-stage', 'scene-layers', 'scene-hits', 'scene-selected', 'scene-card', 'view-toggle']) {
+    'card-scene', 'scene-stage', 'scene-layers', 'scene-hits', 'scene-selected', 'scene-card', 'view-toggle',
+    'stock-chip', 'rail', 'card-stats', 'energy-hint']) {
     assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
   }
 });
