@@ -738,7 +738,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
 
     # ---- «рандом» -------------------------------------------------------
 
-    async def test_throw_random_picks_unfrozen_target_without_energy(self):
+    async def test_throw_random_picks_unfrozen_target_with_energy(self):
         await self.seed_profile(1, stock=3)
         await self.seed_profile(2, frozen_until=NOW + 100)
         await self.seed_profile(3)
@@ -746,16 +746,59 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
                                                  chat_participant_ids=[1, 2, 3])
         self.assertEqual(report.target_tg_id, 3)  # 2 заморожен — не выбирается
         self.assertEqual(report.outcome, 'freeze')
-        self.assertEqual(report.energy_granted, 0)
+        self.assertEqual(report.energy_granted, 2)
         self.assertFalse(report.cooldown_registered)
         caster = await self.store.get_profile(1, self.season_id)
-        self.assertEqual(caster.energy, 0)
+        self.assertEqual(caster.energy, 2)
         self.assertEqual(caster.cooldowns, {})
         self.assertEqual(caster.stock, 2)
         self.assertEqual(caster.seasonal_xp, 10)  # опыт начисляется как обычно
         target = await self.store.get_profile(3, self.season_id)
         self.assertEqual(target.frozen_until, NOW + 30)
         self.assertEqual(target.seasonal_xp, 5)
+
+    async def test_random_and_targeted_share_seen_effects(self):
+        await self.seed_profile(1, stock=5)
+        await self.seed_profile(2)
+        await self.seed_profile(3)
+        random_hit = await self.service.throw_random(1, now=NOW, chat_id=CHAT,
+                                                      chat_participant_ids=[1, 2, 3])
+        targeted_hit = await self.service.throw(1, 3, now=NOW + 1, chat_id=CHAT,
+                                                 chat_participant_ids=[1, 2, 3])
+        self.assertEqual((random_hit.energy_granted, targeted_hit.energy_granted), (2, 1))
+        self.assertEqual((await self.store.get_profile(1, self.season_id)).energy, 3)
+
+    async def test_random_counter_rewards_counterattacker_once(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        service = SnowballService(self.store, clock=lambda: self.now,
+                                  rng_factory=lambda: FirstRandom([0.99, 0.0, 0.0]))
+        kwargs = dict(now=NOW, chat_id=CHAT, chat_participant_ids=[1, 2],
+                      command_key='random-counter')
+        first = await service.throw_random(1, **kwargs)
+        replay = await service.throw_random(1, **kwargs)
+        self.assertEqual((first.outcome, first.counter_outcome, first.energy_granted),
+                         ('counter', 'freeze', 2))
+        self.assertEqual(replay.energy_granted, 2)
+        self.assertEqual((await self.store.get_profile(1, self.season_id)).energy, 0)
+        self.assertEqual((await self.store.get_profile(2, self.season_id)).energy, 2)
+        self.assertEqual(len(await self.store.list_journal(self.season_id)), 1)
+
+    async def test_mass_counter_rewards_counterattacker(self):
+        await self.seed_profile(1)
+        await self.seed_profile(2)
+        service = SnowballService(self.store, clock=lambda: self.now,
+                                  rng_factory=lambda: FirstRandom([0.99, 0.0, 0.0]))
+        kwargs = dict(chat_id=CHAT, participant_ids=[1, 2], now=NOW,
+                      command_key='mass-counter')
+        report = await service.throw_mass_chat(1, 1, **kwargs)
+        replay = await service.throw_mass_chat(1, 1, **kwargs)
+        self.assertEqual(replay.per_target[0]['energy_granted'], 2)
+        self.assertEqual(report.per_target[0]['energy_granted'], 2)
+        self.assertEqual(report.per_target[0]['counter_outcome'], 'freeze')
+        self.assertEqual((await self.store.get_profile(1, self.season_id)).energy, 0)
+        self.assertEqual((await self.store.get_profile(2, self.season_id)).energy, 2)
+        self.assertEqual((await self.store.list_journal(self.season_id))[0]['energy_granted'], 2)
 
     async def test_throw_random_respects_relation_and_rejects_cooldown_targets(self):
         await self.seed_profile(1, stock=3, xp=100)
@@ -806,10 +849,10 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         targets = {item['target_tg_id'] for item in report.per_target}
         self.assertEqual(len(targets), 3)
         self.assertNotIn(1, targets)  # инициатор не входит
-        self.assertEqual(report.energy_granted, 0)
+        self.assertEqual(report.energy_granted, 3)
         self.assertEqual(report.stock_left, 2)  # списано 3 (по реальным целям)
         caster = await self.store.get_profile(1, self.season_id)
-        self.assertEqual(caster.energy, 0)
+        self.assertEqual(caster.energy, 3)
         self.assertEqual(caster.cooldowns, {})
         # Цель 3 уже заморожена с остатком 100 с > базовых 30 с: слабый/равный
         # эффект не применяется (applied=False) и опыта не даёт (2026-12-16).
@@ -823,7 +866,8 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         journal = await self.store.list_journal(self.season_id)
         self.assertEqual(len(journal), 3)
         self.assertTrue(all(event['kind'] == 'mass_chat' for event in journal))
-        self.assertTrue(all(event['energy_granted'] == 0 for event in journal))
+        self.assertEqual(sorted(event['energy_granted'] for event in journal), [0, 1, 2])
+        self.assertEqual(sum(item['energy_granted'] for item in report.per_target), 3)
 
     async def test_throw_weak_hit_on_frozen_target_gives_no_xp(self):
         await self.seed_profile(1, stock=3)
@@ -944,6 +988,8 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(by_target[2]['outcome'], 'dodge')
         self.assertEqual(by_target[2]['dodge_target_tg_id'], 4)
         self.assertEqual(by_target[2]['dodge_outcome'], 'freeze')
+        self.assertEqual(by_target[2]['energy_granted'], 2)
+        self.assertEqual((await self.store.get_profile(1, self.season_id)).energy, 2)
         self.assertEqual(by_target[3]['outcome'], 'miss')
         victim = await self.store.get_profile(4, self.season_id)
         self.assertEqual(victim.frozen_until, NOW + 30)

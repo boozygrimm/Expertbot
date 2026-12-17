@@ -777,7 +777,7 @@ class MassChatTests(unittest.TestCase):
                                                config=models.Config(chat_max=5))
         self.assertEqual([p.tg_id for p in picked], [6])
 
-    def test_run_mass_chat_grants_no_energy_no_cooldown(self):
+    def test_run_mass_chat_grants_energy_without_cooldown(self):
         target_a, target_b = self.others[0], self.others[1]
         rng = SeqRandom([0.0, 0.0, 0.0, 0.0])  # оба «Замёрз» + эффект
         result = core.run_mass_chat(self.caster, [target_a, target_b], NOW, rng)
@@ -785,8 +785,8 @@ class MassChatTests(unittest.TestCase):
                          [target_a.tg_id, target_b.tg_id])
         for _, resolution in result.targets:
             self.assertIs(resolution.outcome, models.Outcome.FREEZE)
-            self.assertEqual(resolution.energy.total, 0)
-        self.assertEqual(self.caster.energy, 0)
+        self.assertEqual([r.energy.total for _, r in result.targets], [2, 1])
+        self.assertEqual(self.caster.energy, 3)
         self.assertEqual(self.caster.cooldowns, {})
         self.assertEqual(self.caster.seasonal_xp, 100 + 20)
         self.assertEqual(target_a.seasonal_xp, 5)

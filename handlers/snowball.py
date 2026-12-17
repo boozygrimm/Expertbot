@@ -14,6 +14,8 @@
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import logging
 import math
 import random
@@ -676,6 +678,13 @@ def render_mass_report(report: Any, *, lang: str, names: dict[int, dict[str, Any
     for index, item in enumerate(items):
         lines = _render_item_lines(item, lang=lang, names=names, caster_id=caster_id,
                                    config=config)
+        if item.get('energy_granted'):
+            who = _energy_recipient_name(
+                SimpleNamespace(outcome=item['outcome'],
+                                counter_outcome=item.get('counter_outcome'),
+                                target_tg_id=item['target_tg_id']),
+                item, lang=lang, names=names, caster_id=caster_id)
+            lines.append(t['energy_line'].format(n=int(item['energy_granted']), who=who))
         if index == len(items) - 1 and report.stock_left is not None:
             lines.append(t['stock_line'].format(n=int(report.stock_left)))
         texts.append('\n'.join(lines))
