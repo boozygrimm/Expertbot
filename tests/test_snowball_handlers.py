@@ -500,7 +500,7 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any('Вера' in text and '🧊 Заморозка: 30 с' in text for text in texts))
         self.assertIn('Осталось снежков: 3', texts[-1])
         self.assertTrue(any('Энергия: +2 (Аня)' in text for text in texts))
-        self.assertTrue(any('Энергия: +1 (Аня)' in text for text in texts))
+        self.assertTrue(all('Энергия: +2 (Аня)' in text for text in texts))
         # Подсказка в публичном ответе — ответить и написать /снежок @anya.
         self.assertTrue(any('/снежок @anya' in text for text in texts))
 

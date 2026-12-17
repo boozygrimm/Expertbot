@@ -6,7 +6,7 @@
 
 Термины:
 - «сильнее эффект» — новая заморозка длиннее оставшегося времени (протокол §8);
-- «новый эффект» (смешной) — id, которого нет в `seen_effects` атакующего.
+- «новый эффект» — эффект, который сейчас не действует на данной цели.
 
 Где протокол допускает толкование, ядро следует этим решениям (зафиксировано
 в тестах `tests/test_snowball_core.py`):
@@ -26,7 +26,7 @@
   продолжает (один обход, третьей цели нет).
 - «Контратака» на контр-снежке не создаёт новый снежок («отбит/пусто»,
   глубина контр-цепи = 1); «уворот» на контр-снежке — без третьей цели.
-- `seen_effects` пополняется при любом применённом новом смешном эффекте.
+- `seen_effects` сохраняется для совместимости и не определяет награду.
 """
 from __future__ import annotations
 
@@ -566,12 +566,16 @@ def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSourc
     # реестр расширен действующими подуровнями Полигона атакующего (дизайн v3).
     effect_id = roll_effect_id(rng, config,
                                polygon_steps=active_branch_steps(attacker, 'polygon', now))
+    previous_effect = target.effect or {}
+    same_effect_active = (previous_effect.get('id') == effect_id
+                          and float(previous_effect.get('until') or 0) > now)
+    effect_is_new = effect_id is not None and not same_effect_active
     if effect_id is not None:
         target.effect = {'id': effect_id, 'since': float(now),
                          'until': float(now) + config.effect_duration_seconds}
-    effect_is_new = effect_id is not None and effect_id not in attacker.seen_effects
-    if effect_is_new:
-        attacker.seen_effects.append(effect_id)
+        # Историческое поле остаётся совместимым со старыми профилями.
+        if effect_id not in attacker.seen_effects:
+            attacker.seen_effects.append(effect_id)
 
     energy = EnergyResult()
     if grant_energy:

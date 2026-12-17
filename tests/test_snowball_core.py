@@ -394,7 +394,7 @@ class FreezeResolutionTests(unittest.TestCase):
         core.resolve_throw(caster, target, models.Outcome.FREEZE, NOW, SeqRandom([0.0]),
                            config=config)
         caster.energy = 0
-        # Прошла заморозка цели; эффект «sneeze» уже в seen_effects.
+        # Заморозка закончилась, но тот же эффект ещё активен на цели.
         later = NOW + 100
         resolution = core.resolve_throw(caster, target, models.Outcome.FREEZE, later,
                                         SeqRandom([0.0]), config=config)
@@ -402,6 +402,51 @@ class FreezeResolutionTests(unittest.TestCase):
         self.assertEqual(resolution.energy.reasons, ['target_unfrozen_freeze'])
         self.assertEqual(caster.energy, 1)
         self.assertEqual(caster.seen_effects, ['sneeze'])
+
+    def test_expired_effect_is_rewarded_again_on_same_target(self):
+        caster, target = make_pair()
+        config = models.Config(effects=(models.Effect('sneeze', 1, 'Чихает', 'Sneeze'),),
+                               effect_duration_seconds=60)
+        core.resolve_throw(caster, target, models.Outcome.FREEZE, NOW, SeqRandom([0]), config)
+        # Повтор до истечения обновляет срок эффекта, но не даёт бонуса за него.
+        repeated = core.resolve_throw(caster, target, models.Outcome.FREEZE,
+                                      NOW + 59, SeqRandom([0]), config)
+        self.assertEqual(repeated.energy.total, 1)
+        # Ровно на границе обновлённого срока эффект больше не активен.
+        expired = core.resolve_throw(caster, target, models.Outcome.FREEZE,
+                                     NOW + 119, SeqRandom([0]), config)
+        self.assertEqual(expired.energy.total, 2)
+        self.assertIn('effect_new', expired.energy.reasons)
+
+    def test_effect_bonus_is_based_on_target_not_attacker_history(self):
+        caster, target = make_pair()
+        other = core.new_profile(777, caster.season_id, NOW)
+        config = models.Config(effects=(models.Effect('sneeze', 1, 'Чихает', 'Sneeze'),))
+        caster.seen_effects = ['sneeze']  # старый сезонный список не влияет
+        first = core.resolve_throw(caster, target, models.Outcome.FREEZE, NOW, SeqRandom([0]), config)
+        self.assertEqual(first.energy.total, 2)
+        # Второй атакующий не получает бонус за тот же действующий эффект.
+        second = core.resolve_throw(other, target, models.Outcome.FREEZE,
+                                    NOW + 31, SeqRandom([0]), config)
+        self.assertEqual(second.energy.total, 1)
+        # Другая цель учитывается независимо.
+        another_target = core.new_profile(778, caster.season_id, NOW)
+        third = core.resolve_throw(caster, another_target, models.Outcome.FREEZE,
+                                   NOW + 32, SeqRandom([0]), config)
+        self.assertEqual(third.energy.total, 2)
+
+    def test_different_active_effect_is_rewarded_and_replaces_previous(self):
+        caster, target = make_pair()
+        sneeze = models.Config(effects=(models.Effect('sneeze', 1, 'Чихает', 'Sneeze'),))
+        shiver = models.Config(effects=(models.Effect('shiver', 1, 'Дрожь', 'Shiver'),))
+        core.resolve_throw(caster, target, models.Outcome.FREEZE, NOW, SeqRandom([0]), sneeze)
+        switched = core.resolve_throw(caster, target, models.Outcome.FREEZE,
+                                      NOW + 10, SeqRandom([0]), shiver)
+        self.assertEqual(switched.energy.total, 1)  # цель ещё заморожена
+        self.assertEqual(target.effect['id'], 'shiver')
+        back = core.resolve_throw(caster, target, models.Outcome.FREEZE,
+                                  NOW + 20, SeqRandom([0]), sneeze)
+        self.assertEqual(back.energy.total, 1)
 
     def test_weaker_effect_on_frozen_target_changes_nothing(self):
         caster, target = make_pair()
@@ -785,8 +830,8 @@ class MassChatTests(unittest.TestCase):
                          [target_a.tg_id, target_b.tg_id])
         for _, resolution in result.targets:
             self.assertIs(resolution.outcome, models.Outcome.FREEZE)
-        self.assertEqual([r.energy.total for _, r in result.targets], [2, 1])
-        self.assertEqual(self.caster.energy, 3)
+        self.assertEqual([r.energy.total for _, r in result.targets], [2, 2])
+        self.assertEqual(self.caster.energy, 4)
         self.assertEqual(self.caster.cooldowns, {})
         self.assertEqual(self.caster.seasonal_xp, 100 + 20)
         self.assertEqual(target_a.seasonal_xp, 5)
