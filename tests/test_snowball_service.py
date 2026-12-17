@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import unittest
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock, patch
 
 try:
     from mongomock_motor import AsyncMongoMockClient
@@ -196,6 +197,36 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(again['stock'], 3)
         self.assertEqual(len(await self.store.list_season_profiles(self.season_id)), 1)
 
+    async def test_failed_language_preference_write_keeps_previous_visible_choice(self):
+        # Отказ между двумя документами не должен выдавать выбор как сохранённый.
+        await self.service.get_state(11, now=NOW, language='ru')
+        with patch.object(self.store, 'save_language_preference',
+                          AsyncMock(side_effect=RuntimeError('db unavailable'))):
+            with self.assertRaises(RuntimeError):
+                await self.service.set_language(11, 'en', now=NOW)
+        self.assertEqual(await self.store.get_language(11), 'ru')
+        self.assertEqual((await self.service.get_state(11, now=NOW))['language'], 'ru')
+        self.assertEqual((await self.service.set_language(11, 'en', now=NOW))['language'], 'en')
+        self.assertEqual((await self.service.get_state(11, now=NOW))['language'], 'en')
+
+    async def test_failed_first_language_write_does_not_advertise_unconfirmed_choice(self):
+        with patch.object(self.store, 'save_language_preference',
+                          AsyncMock(side_effect=RuntimeError('db unavailable'))):
+            with self.assertRaises(RuntimeError):
+                await self.service.set_language(12, 'en', now=NOW)
+        self.assertEqual(await self.store.get_language(12), 'ru')
+        self.assertEqual((await self.service.get_state(12, now=NOW))['language'], 'ru')
+
+    async def test_failed_offseason_language_write_keeps_previous_choice(self):
+        await self.service.get_state(11, now=NOW, language='ru')
+        moment = snowball.season_bounds(self.season_id)[1] + 60
+        with patch.object(self.store, 'save_language_preference',
+                          AsyncMock(side_effect=RuntimeError('db unavailable'))):
+            with self.assertRaises(RuntimeError):
+                await self.service.set_language(11, 'en', now=moment)
+        self.assertEqual((await self.service.get_state(11, now=moment))['language'], 'ru')
+        self.assertEqual((await self.service.get_state(11, now=NOW))['language'], 'ru')
+
     async def test_set_language_rejects_unknown_language(self):
         with self.assertRaises(models.InvalidCommand) as ctx:
             await self.service.set_language(11, 'de', now=NOW)
@@ -212,11 +243,15 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.store.get_profile(11, 2024)).language, 'en')
         self.assertIsNone(await self.store.get_profile(11, self.season_id))
 
-    async def test_set_language_off_season_without_profiles_is_noop(self):
+    async def test_set_language_off_season_without_profiles_is_saved(self):
         moment = snowball.season_bounds(self.season_id)[1] + 60
         state = await self.service.set_language(42, 'en', now=moment)
         self.assertEqual(state['language'], 'en')
-        self.assertIsNone(await self.store.get_language(42))
+        self.assertEqual(await self.store.get_language(42), 'en')
+        state = await self.service.get_state(42, now=moment, language='ru')
+        self.assertEqual(state['language'], 'en')
+        state = await self.service.get_state(42, now=NOW, language='ru')
+        self.assertEqual(state['language'], 'en')
 
     async def test_latest_chat_id_and_top_use_last_participation(self):
         self.assertIsNone(await self.service.latest_chat_id(11, now=NOW))
@@ -1168,6 +1203,9 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         # Язык профиля — источник правды: после смены языка подписи EN.
         en = await self.service.set_language(11, 'en', now=NOW)
         self.assertEqual(en['branches'][0]['title'], 'Warehouse')
+        polygon = next(item for item in en['branches'] if item['key'] == 'polygon')
+        self.assertEqual(polygon['next_effect_id'], 'snot_icicle')
+        self.assertEqual(polygon['next_effect_title'], 'Icicle Snot')
 
     async def test_buy_upgrade_spends_energy_and_queues_level_jump(self):
         await self._rich_profile(11, energy=100)
@@ -1275,6 +1313,14 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state['energy'], 0)
         self.assertEqual(state['upgrades'], {})
         self.assertIsNone(await self.store.get_profile(77, 2024))
+
+    async def test_first_player_purge_preserves_another_players_language(self):
+        await self.store.insert_profile(core.new_profile(71, 2024, NOW, language='ru'))
+        await self.store.insert_profile(core.new_profile(72, 2024, NOW, language='en'))
+        await self.service.get_state(71, now=NOW)
+        self.assertIsNone(await self.store.get_profile(72, 2024))
+        state = await self.service.get_state(72, now=NOW, language='ru')
+        self.assertEqual(state['language'], 'en')
 
     async def test_keys_format(self):
         self.assertEqual(tg_update_key(123), 'tg_update:123')

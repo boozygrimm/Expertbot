@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -13,6 +14,13 @@ import {
   TIP_INTERVAL_MS,
   PLATE_KEYS,
   normalizeLang,
+  LOCALE_PACKS,
+  LOCALE_EFFECT_IDS,
+  validateLocalePayload,
+  registerLocalePayload,
+  resetLocalePayload,
+  localeDirection,
+  createLocaleLoader,
   formatDuration,
   buildApiBase,
   makeRequestId,
@@ -76,7 +84,7 @@ function fakeDocument(ids) {
 }
 
 const ALL_IDS = [
-  'app', 'brand-avatar', 'brand-title', 'lang-btn', 'main',
+  'app', 'brand-avatar', 'brand-title', 'lang-btn', 'lang-picker', 'lang-ru', 'lang-en', 'lang-uk', 'lang-notice', 'main',
   'screen-loading', 'loading-text', 'screen-login', 'login-text', 'login-title', 'screen-error',
   'error-text', 'retry-btn', 'screen-offseason', 'offseason-title', 'offseason-body',
   'offseason-hint', 'offseason-refresh-btn', 'screens-fortress', 'storage-title',
@@ -1132,4 +1140,375 @@ test('built snowball.html at the repo root is reproducible from sources', () => 
   assert.ok(!html.includes('/*__STYLE__*/'));
   assert.ok(!html.includes('/*__SCRIPT__*/'));
   assert.ok(html.length < 400_000, 'bundle must stay small');
+});
+
+test('future locale packs require complete keys, correct placeholders and RTL direction', async () => {
+  const { makeLocaleTemplate, validateLocalePack, NEW_LANGUAGES } = await import('./locale_tools.mjs');
+  for (const lang of NEW_LANGUAGES) {
+    const empty = makeLocaleTemplate(lang);
+    assert.ok(validateLocalePack(empty).some(e => e.startsWith('missing string:')));
+    assert.ok(validateLocalePack(empty).some(e => e.startsWith('missing tip:')));
+    assert.ok(validateLocalePack(empty).some(e => e.startsWith('missing effect:')));
+    const pack = { ...empty, strings: { ...STRINGS.en }, tips: [...GAME_TIPS.en],
+      effects: Object.fromEntries(LOCALE_EFFECT_IDS.map(id => [id, id])) };
+    assert.deepEqual(validateLocalePack(pack), []);
+    pack.strings.effectLine = 'Effect: {missing}';
+    pack.strings.unexpected = 'extra';
+    pack.tips.pop();
+    assert.ok(validateLocalePack(pack).includes('incorrect placeholders: effectLine'));
+    assert.ok(validateLocalePack(pack).includes('unknown string: unexpected'));
+    assert.ok(validateLocalePack(pack).some(e => e.startsWith('tips must contain')));
+  }
+  assert.throws(() => makeLocaleTemplate('ru'));
+  const persian = makeLocaleTemplate('fa');
+  persian.direction = 'ltr';
+  assert.ok(validateLocalePack(persian).includes('invalid direction'));
+});
+
+
+test('Ukrainian draft has complete client strings and keeps working chat commands', async () => {
+  const { validateLocalePack } = await import('./locale_tools.mjs');
+  const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'uk.json'), 'utf8'));
+  assert.deepEqual(validateLocalePack(pack), []);
+  assert.equal(pack.language, 'uk');
+  assert.equal(pack.direction, 'ltr');
+  assert.match(pack.strings.loginBody, /\/крепость/);
+  assert.match(pack.tips[0], /снежок/);
+  assert.match(pack.tips[1], /снежок рандом/);
+  assert.match(pack.tips[2], /снежок в чат 3/);
+  assert.match(pack.tips[12], /-форт/);
+});
+
+
+test('locale loader is lazy, same-origin, versioned and coalesces requests', async () => {
+  const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'uk.json'), 'utf8'));
+  const raw = readFileSync(join(HERE, 'locales', 'uk.json'));
+  assert.equal(LOCALE_PACKS.uk.version, createHash('sha256').update(raw).digest('hex').slice(0, 12));
+  let calls = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const load = createLocaleLoader(async (url, options) => {
+    calls++;
+    assert.equal(url, 'https://example.test/Expertbot/snowball_miniapp/locales/uk.json?v=' + LOCALE_PACKS.uk.version);
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.credentials, 'same-origin');
+    await gate;
+    return { ok: true, json: async () => pack };
+  }, { href: 'https://example.test/Expertbot/snowball.html?demo=1' });
+  assert.equal(calls, 0);
+  const first = load('uk');
+  const second = load('uk');
+  assert.equal(calls, 1);
+  release();
+  assert.deepEqual(await first, pack);
+  assert.deepEqual(await second, pack);
+  assert.deepEqual(await load('uk'), pack);
+  assert.equal(calls, 1);
+  for (const code of ['ru', '../uk', '__proto__', 'https://elsewhere/pack.json']) {
+    await assert.rejects(load(code), /Locale unavailable/);
+  }
+  assert.equal(calls, 1);
+});
+
+test('locale loader rejects broken packs and can retry after network failure', async () => {
+  const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'uk.json'), 'utf8'));
+  let calls = 0;
+  const load = createLocaleLoader(async () => {
+    calls++;
+    if (calls === 1) throw new Error('network');
+    if (calls === 2) return { ok: false };
+    if (calls === 3) return { ok: true, json: async () => ({ ...pack, strings: {} }) };
+    if (calls === 4) return { ok: true, json: async () => null };
+    return { ok: true, json: async () => pack };
+  }, { href: 'https://example.test/Expertbot/snowball.html' });
+  await assert.rejects(load('uk'), /network/);
+  await assert.rejects(load('uk'), /Locale download failed/);
+  await assert.rejects(load('uk'), /Invalid locale pack/);
+  await assert.rejects(load('uk'), /Invalid locale pack/);
+  assert.equal((await load('uk')).language, 'uk');
+  assert.equal(calls, 5);
+});
+
+test('app startup does not fetch draft locale even with a Ukrainian Telegram language', async () => {
+  const calls = [];
+  const { app, win } = buildApp({
+    search: '?lite=1',
+    fetch: async (url) => {
+      calls.push(String(url));
+      if (String(url).includes('/state')) return { ok: true, json: async () => activeState() };
+      return { ok: true, json: async () => ({}) };
+    },
+  });
+  win.Telegram.WebApp.initDataUnsafe.user.language_code = 'uk';
+  app.start();
+  await flushAsync();
+  assert.equal(calls.some(url => url.includes('/locales/')), false);
+  assert.equal(win.localStorage.getItem('snowball_lang'), 'ru');
+  app.stop();
+});
+
+
+test('registered locale uses effect ids for active and upcoming effects without changing RU/EN', () => {
+  const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'uk.json'), 'utf8'));
+  registerLocalePayload(pack);
+  try {
+    const state = activeState({
+      effect: { id: 'sneeze', until: NOW + 100 }, effect_title: 'Sneezing',
+      branches: [{ key: 'polygon', next_effect_id: 'snowman',
+                   next_effect_title: 'Snowman', next_price: 3 }],
+    });
+    assert.match(describeTimer(state, 'uk', NOW).effectText, /Чхання/);
+    assert.match(describeBranches(state, 'uk', NOW).find(x => x.key === 'polygon').nextText, /Сніговик/);
+    assert.match(describeTimer(state, 'en', NOW).effectText, /Sneezing/);
+    assert.match(describeBranches(state, 'en', NOW).find(x => x.key === 'polygon').nextText, /Snowman/);
+    state.effect.id = 'unknown';
+    state.effect_title = 'Unknown effect';
+    assert.match(describeTimer(state, 'uk', NOW).effectText, /Unknown effect/);
+    const polygon = state.branches[0];
+    polygon.next_effect_id = 'unknown';
+    polygon.next_effect_title = 'Custom effect';
+    assert.match(describeBranches(state, 'uk', NOW).find(x => x.key === 'polygon').nextText, /Custom effect/);
+  } finally {
+    resetLocalePayload('uk');
+  }
+});
+
+
+test('Ukrainian preview is explicitly selected, downloaded and saved', async () => {
+  resetLocalePayload('uk');
+  const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'uk.json'), 'utf8'));
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push([String(url), init]);
+    if (String(url).includes('/locales/')) return { ok: true, json: async () => pack };
+    if (String(url).includes('/language')) return { ok: true, json: async () => activeState({ language: JSON.parse(init.body).language }) };
+    if (String(url).includes('/state')) return { ok: true, json: async () => activeState() };
+    return { ok: true, json: async () => ({ events: [], names: {}, entries: [] }) };
+  };
+  const { app, doc, win } = buildApp({ search: '?lite=1&locale_preview=1', fetch });
+  win.location.href = 'https://example.test/Expertbot/snowball.html?locale_preview=1';
+  win.Telegram.WebApp.initDataUnsafe.user.language_code = 'uk';
+  app.start(); await flushAsync();
+  assert.equal(app.getLang(), 'ru');
+  assert.equal(calls.some(([url]) => url.includes('/locales/')), false);
+  doc._nodes['lang-btn'].click();
+  assert.equal(doc._nodes['lang-picker'].hidden, false);
+  doc._nodes['lang-uk'].click(); await flushAsync();
+  assert.equal(app.getLang(), 'uk');
+  assert.equal(doc._nodes['storage-title'].textContent, pack.strings.storage);
+  assert.equal(win.localStorage.getItem('snowball_lang'), 'uk');
+  assert.equal(calls.filter(([url]) => url.includes('/locales/')).length, 1);
+  assert.deepEqual(JSON.parse(calls.find(([url]) => url.includes('/language'))[1].body), { language: 'uk' });
+  app.stop(); resetLocalePayload('uk');
+});
+
+test('Ukrainian preview restores server choice without overwriting and handles download failure', async () => {
+  resetLocalePayload('uk');
+  const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'uk.json'), 'utf8'));
+  const calls = [];
+  let fail = true;
+  const fetch = async (url, init) => {
+    calls.push([String(url), init]);
+    if (String(url).includes('/locales/')) {
+      if (fail) throw new Error('offline');
+      return { ok: true, json: async () => pack };
+    }
+    if (String(url).includes('/state')) return { ok: true, json: async () => activeState({ language: 'uk' }) };
+    return { ok: true, json: async () => ({ events: [], names: {}, entries: [] }) };
+  };
+  const { app, win } = buildApp({ search: '?lite=1&locale_preview=1', fetch });
+  win.location.href = 'https://example.test/Expertbot/snowball.html?locale_preview=1';
+  app.start(); await flushAsync();
+  assert.equal(app.getLang(), 'ru');
+  assert.equal(calls.some(([url]) => url.includes('/language')), false);
+  fail = false;
+  await app.refreshAll(true);
+  assert.equal(app.getLang(), 'uk');
+  assert.equal(calls.some(([url]) => url.includes('/language')), false);
+  app.stop(); resetLocalePayload('uk');
+});
+
+test('Ukrainian preview keeps current language on failure to save', async () => {
+  resetLocalePayload('uk');
+  const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'uk.json'), 'utf8'));
+  const fetch = async (url) => {
+    if (String(url).includes('/locales/')) return { ok: true, json: async () => pack };
+    if (String(url).includes('/language')) return { ok: false, status: 503, json: async () => ({ error: 'unavailable' }) };
+    if (String(url).includes('/state')) return { ok: true, json: async () => activeState() };
+    return { ok: true, json: async () => ({ events: [], names: {}, entries: [] }) };
+  };
+  const { app, win, doc } = buildApp({ search: '?lite=1&locale_preview=1', fetch });
+  win.location.href = 'https://example.test/Expertbot/snowball.html?locale_preview=1';
+  app.start(); await flushAsync();
+  assert.equal(await app.selectPreviewLanguage('uk'), false);
+  assert.equal(app.getLang(), 'ru');
+  assert.equal(win.localStorage.getItem('snowball_lang'), 'ru');
+  assert.match(doc._nodes.toast.textContent, /Не удалось/);
+  app.stop(); resetLocalePayload('uk');
+});
+
+test('saved Ukrainian choice survives temporary failure and is restored on retry', async () => {
+  resetLocalePayload('uk');
+  const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'uk.json'), 'utf8'));
+  let fail = true;
+  const fetch = async (url) => {
+    if (String(url).includes('/locales/')) {
+      if (fail) throw new Error('offline');
+      return { ok: true, json: async () => pack };
+    }
+    if (String(url).includes('/state')) return { ok: true, json: async () => activeState({ language: 'uk' }) };
+    return { ok: true, json: async () => ({ events: [], names: {}, entries: [] }) };
+  };
+  const { app, win } = buildApp({ search: '?lite=1&locale_preview=1', fetch });
+  win.location.href = 'https://example.test/Expertbot/snowball.html?locale_preview=1';
+  win.localStorage.setItem('snowball_lang', 'uk');
+  app.start(); await flushAsync();
+  assert.equal(app.getLang(), 'ru');
+  assert.equal(win.localStorage.getItem('snowball_lang'), 'uk');
+  fail = false;
+  await app.refreshAll(true);
+  assert.equal(app.getLang(), 'uk');
+  assert.equal(win.localStorage.getItem('snowball_lang'), 'uk');
+  app.stop(); resetLocalePayload('uk');
+});
+
+test('disabling preview does not overwrite Ukrainian preference on first device visit', async () => {
+  const posts = [];
+  const fetch = async (url, init) => {
+    if (String(url).includes('/language')) posts.push(JSON.parse(init.body));
+    if (String(url).includes('/state')) return { ok: true, json: async () => activeState({ language: 'uk' }) };
+    return { ok: true, json: async () => ({ events: [], names: {}, entries: [] }) };
+  };
+  const { app, win } = buildApp({ search: '?lite=1', fetch });
+  win.Telegram.WebApp.initDataUnsafe.user.language_code = 'en';
+  app.start(); await flushAsync();
+  assert.equal(app.getLang(), 'ru');
+  assert.deepEqual(posts, []);
+  app.stop();
+});
+
+test('a late state refresh cannot undo a successful explicit language choice', async () => {
+  resetLocalePayload('uk');
+  const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'uk.json'), 'utf8'));
+  let resolveState;
+  const pendingState = new Promise(resolve => { resolveState = resolve; });
+  const fetch = async (url, init) => {
+    if (String(url).includes('/locales/')) return { ok: true, json: async () => pack };
+    if (String(url).includes('/language')) return { ok: true, json: async () => activeState({ language: 'uk', energy: 9 }) };
+    if (String(url).includes('/state')) return pendingState;
+    return { ok: true, json: async () => ({ events: [], names: {}, entries: [] }) };
+  };
+  const { app, doc, win } = buildApp({ search: '?lite=1&locale_preview=1', fetch });
+  win.location.href = 'https://example.test/Expertbot/snowball.html?locale_preview=1';
+  app.start();
+  assert.equal(await app.selectPreviewLanguage('uk'), true);
+  resolveState({ ok: true, json: async () => activeState({ language: 'ru', energy: 1 }) });
+  await flushAsync();
+  assert.equal(app.getLang(), 'uk');
+  assert.equal(doc._nodes['energy-value'].textContent, '9');
+  assert.equal(win.localStorage.getItem('snowball_lang'), 'uk');
+  app.stop(); resetLocalePayload('uk');
+});
+
+test('preview serializes competing language selections while a save is pending', async () => {
+  resetLocalePayload('uk');
+  const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'uk.json'), 'utf8'));
+  let resolveSave;
+  const pendingSave = new Promise(resolve => { resolveSave = resolve; });
+  const posts = [];
+  const fetch = async (url, init) => {
+    if (String(url).includes('/locales/')) return { ok: true, json: async () => pack };
+    if (String(url).includes('/language')) { posts.push(JSON.parse(init.body)); return pendingSave; }
+    if (String(url).includes('/state')) return { ok: true, json: async () => activeState() };
+    return { ok: true, json: async () => ({ events: [], names: {}, entries: [] }) };
+  };
+  const { app, win, doc } = buildApp({ search: '?lite=1&locale_preview=1', fetch });
+  win.location.href = 'https://example.test/Expertbot/snowball.html?locale_preview=1';
+  app.start(); await flushAsync();
+  const first = app.selectPreviewLanguage('uk');
+  await flushAsync();
+  assert.equal(doc._nodes['lang-ru'].disabled, true);
+  assert.equal(await app.selectPreviewLanguage('en'), false);
+  resolveSave({ ok: true, json: async () => activeState({ language: 'uk' }) });
+  assert.equal(await first, true);
+  assert.deepEqual(posts, [{ language: 'uk' }]);
+  assert.equal(app.getLang(), 'uk');
+  assert.equal(doc._nodes['lang-en'].disabled, false);
+  app.stop(); resetLocalePayload('uk');
+});
+
+test('Ukrainian preview disclaimer explains how to report translation mistakes', async () => {
+  resetLocalePayload('uk');
+  const fetch = async (url, init) => {
+    if (String(url).includes('/locales/')) {
+      const file = String(url).split('/locales/')[1].split('?')[0];
+      const payload = JSON.parse(readFileSync(join(HERE, 'locales', file), 'utf8'));
+      return { ok: true, json: async () => payload };
+    }
+    if (String(url).includes('/language')) return { ok: true, json: async () => activeState({ language: JSON.parse(init.body).language }) };
+    if (String(url).includes('/state')) return { ok: true, json: async () => activeState() };
+    return { ok: true, json: async () => ({ events: [], names: {}, entries: [] }) };
+  };
+  const { app, doc, win } = buildApp({ search: '?lite=1&locale_preview=1', fetch });
+  win.location.href = 'https://example.test/Expertbot/snowball.html?locale_preview=1';
+  app.start(); await flushAsync();
+  assert.match(doc._nodes['lang-notice'].textContent, /переводы тестируются.*\/feedback/);
+  await app.selectPreviewLanguage('en');
+  assert.match(doc._nodes['lang-notice'].textContent, /translations are being tested.*\/feedback/);
+  await app.selectPreviewLanguage('uk');
+  assert.match(doc._nodes['lang-notice'].textContent, /переклади тестуються.*\/feedback/);
+  await app.selectPreviewLanguage('fa');
+  assert.match(doc._nodes['lang-notice'].textContent, /در حال آزمایش هستند.*\/feedback/);
+  await app.selectPreviewLanguage('it');
+  assert.match(doc._nodes['lang-notice'].textContent, /in fase di test.*\/feedback/);
+  await app.selectPreviewLanguage('es');
+  assert.match(doc._nodes['lang-notice'].textContent, /en prueba.*\/feedback/);
+  app.stop();
+  ['uk', 'fa', 'it', 'es'].forEach((code) => resetLocalePayload(code));
+});
+
+test('built page keeps the language picker above the stats bar', () => {
+  const html = readFileSync(join(ROOT, 'snowball.html'), 'utf8');
+  const style = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] || '';
+  const zIndex = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const rule = style.match(new RegExp(escaped + '\\s*\\{([^}]*)\\}'))?.[1] || '';
+    return Number(rule.match(/z-index\s*:\s*(\d+)/)?.[1]);
+  };
+  assert.ok(html.includes('id="lang-picker" hidden'));
+  assert.ok(html.includes('id="lang-notice"'));
+  assert.ok(zIndex('.topbar') > zIndex('.stats-band'));
+});
+
+test('draft Persian, Italian and Spanish packs are complete and versioned without automatic loading', async () => {
+  for (const code of ['fa', 'it', 'es']) {
+    const raw = readFileSync(join(HERE, 'locales', code + '.json'));
+    const pack = JSON.parse(raw);
+    assert.deepEqual(validateLocalePayload(pack), []);
+    assert.equal(pack.language, code);
+    assert.equal(pack.direction, code === 'fa' ? 'rtl' : 'ltr');
+    assert.equal(LOCALE_PACKS[code].version, createHash('sha256').update(raw).digest('hex').slice(0, 12));
+    assert.match(pack.strings.loginBody, /\/крепость/);
+    assert.match(pack.tips[1], /\/snowball random/);
+    assert.match(pack.tips[12], /-форт/);
+    let calls = 0;
+    const load = createLocaleLoader(async (url) => {
+      calls++;
+      assert.equal(url, 'https://example.test/Expertbot/snowball_miniapp/locales/' + code + '.json?v=' + LOCALE_PACKS[code].version);
+      return { ok: true, json: async () => pack };
+    }, { href: 'https://example.test/Expertbot/snowball.html' });
+    assert.equal(calls, 0);
+    assert.deepEqual(await load(code), pack);
+    assert.equal(calls, 1);
+  }
+});
+
+test('Persian draft declares RTL without changing the Russian and English defaults', () => {
+  const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'fa.json'), 'utf8'));
+  assert.equal(localeDirection('fa'), 'ltr');
+  registerLocalePayload(pack);
+  assert.equal(localeDirection('fa'), 'rtl');
+  assert.equal(localeDirection('ru'), 'ltr');
+  assert.equal(localeDirection('en'), 'ltr');
+  resetLocalePayload('fa');
 });

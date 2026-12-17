@@ -22,11 +22,27 @@ from handlers.raid_public import (
 )
 from raid_api import CATEGORY_META, fetch_leaderboard_data
 from snowball.settings import snowball_enabled
+from snowball.languages import available_ui_languages
+from handlers import menu_locale_drafts
 
 router = Router()
 logger = logging.getLogger(__name__)
 
 USER_MENU_PREFIX = 'umenu:'
+# Показываем только полностью готовые языки; черновики не доступны игрокам.
+MENU_LANGUAGES = {'ru': 'Русский', 'en': 'English'}
+
+
+def _menu_languages() -> dict[str, str]:
+    languages = dict(MENU_LANGUAGES)
+    for code, name in menu_locale_drafts.MENU_LANGUAGE_NAMES.items():
+        if menu_locale_drafts.is_draft(code) and code in available_ui_languages():
+            languages[code] = name
+    return languages
+
+
+def _draft(lang: str, key: str, fallback: str) -> str:
+    return menu_locale_drafts.text(lang, key, fallback)
 
 
 async def get_menu_lang(user) -> str:
@@ -41,7 +57,7 @@ async def get_menu_lang(user) -> str:
             # Старые версии писали user_id без chat_id. Не теряем выбор.
             doc = await asyncio.wait_for(db.settings.find_one(
                 {'setting': 'user_menu_lang', 'user_id': int(user.id), 'chat_id': {'$exists': False}}), timeout=1.5)
-        if doc and doc.get('value') in ('ru', 'en'):
+        if doc and doc.get('value') in _menu_languages():
             return doc['value']
     except Exception:
         logger.debug('Не удалось получить язык меню', exc_info=True)
@@ -86,16 +102,23 @@ def private_hub_content(raid_lang: str | None = None,
             '🎵 <b>Music</b> — search for and download tracks\n'
             '🎙️ <b>Voice messages</b> — transcription settings for this chat'
         )
+    if menu_locale_drafts.is_draft(lang):
+        text = menu_locale_drafts.text(lang, 'hub', '').format(
+            snowball=menu_locale_drafts.text(lang, 'hub_snowball_line', '')
+            if show_snowball else '')
+        text += '\n\n<i>' + menu_locale_drafts.preview_notice(lang) + '</i>'
     play_label = '⚔️ Play RAID: Magic of Steel' if lang == 'en' else '⚔️ Играть в RAID: Магия стали'
+    play_label = _draft(lang, 'raid_play', play_label)
     apk_label = '📱 Android APK'
     snowball_label = '❄️ Snowballs · game menu' if lang == 'en' else '❄️ Снежки · меню игры'
+    snowball_label = _draft(lang, 'snowball_menu', snowball_label)
     b = InlineKeyboardBuilder()
     b.row(types.InlineKeyboardButton(
         text=play_label,
         web_app=types.WebAppInfo(url=raid_public_launch_url(lang=raid_lang)),
     ))
     b.row(
-        types.InlineKeyboardButton(text='🏆 RAID leaderboard' if lang == 'en' else '🏆 Общий топ RAID', callback_data=f'{USER_MENU_PREFIX}raid_top:1'),
+        types.InlineKeyboardButton(text=_draft(lang, 'raid_top', '🏆 RAID leaderboard' if lang == 'en' else '🏆 Общий топ RAID'), callback_data=f'{USER_MENU_PREFIX}raid_top:1'),
         types.InlineKeyboardButton(text=apk_label, callback_data=RAID_APK_DOWNLOAD_CB),
     )
     if show_snowball:
@@ -103,22 +126,45 @@ def private_hub_content(raid_lang: str | None = None,
             text=snowball_label, callback_data=f'{USER_MENU_PREFIX}snowball',
         ))
     b.row(
-        types.InlineKeyboardButton(text='🎨 Create image' if lang == 'en' else '🎨 Нарисовать картинку', callback_data=f'{USER_MENU_PREFIX}ask:img'),
-        types.InlineKeyboardButton(text='🎵 Find music' if lang == 'en' else '🎵 Найти музыку', callback_data=f'{USER_MENU_PREFIX}ask:song'),
+        types.InlineKeyboardButton(text=_draft(lang, 'image', '🎨 Create image' if lang == 'en' else '🎨 Нарисовать картинку'), callback_data=f'{USER_MENU_PREFIX}ask:img'),
+        types.InlineKeyboardButton(text=_draft(lang, 'music', '🎵 Find music' if lang == 'en' else '🎵 Найти музыку'), callback_data=f'{USER_MENU_PREFIX}ask:song'),
     )
     b.row(
-        types.InlineKeyboardButton(text='🎙️ Voice messages' if lang == 'en' else '🎙️ Голосовые', callback_data=f'{USER_MENU_PREFIX}voice'),
-        types.InlineKeyboardButton(text='ℹ️ Help' if lang == 'en' else 'ℹ️ Справка', callback_data=f'{USER_MENU_PREFIX}help'),
+        types.InlineKeyboardButton(text=_draft(lang, 'voice', '🎙️ Voice messages' if lang == 'en' else '🎙️ Голосовые'), callback_data=f'{USER_MENU_PREFIX}voice'),
+        types.InlineKeyboardButton(text=_draft(lang, 'help', 'ℹ️ Help' if lang == 'en' else 'ℹ️ Справка'), callback_data=f'{USER_MENU_PREFIX}help'),
     )
+    b.row(types.InlineKeyboardButton(
+        text=_draft(lang, 'feedback', '💬 Feedback' if lang == 'en' else '💬 Обратная связь'), callback_data='fb:open'))
+    language_label = _draft(lang, 'language', 'Language' if lang == 'en' else 'Язык')
+    language_codes = ' · '.join(code.upper() for code in _menu_languages())
+    b.row(types.InlineKeyboardButton(
+        text=f'🌐 {language_label} · {language_codes}', callback_data=f'{USER_MENU_PREFIX}language'))
     b.row(
-        types.InlineKeyboardButton(text='💬 Feedback' if lang == 'en' else '💬 Обратная связь', callback_data='fb:open'),
-        types.InlineKeyboardButton(text='🌐 Русский' if lang == 'en' else '🌐 English', callback_data=f'{USER_MENU_PREFIX}language'),
-    )
-    b.row(
-        types.InlineKeyboardButton(text='🔄 Refresh' if lang == 'en' else '🔄 Обновить', callback_data=f'{USER_MENU_PREFIX}home'),
-        types.InlineKeyboardButton(text='❌ Close' if lang == 'en' else '❌ Закрыть', callback_data=f'{USER_MENU_PREFIX}close'),
+        types.InlineKeyboardButton(text=_draft(lang, 'refresh', '🔄 Refresh' if lang == 'en' else '🔄 Обновить'), callback_data=f'{USER_MENU_PREFIX}home'),
+        types.InlineKeyboardButton(text=_draft(lang, 'close', '❌ Close' if lang == 'en' else '❌ Закрыть'), callback_data=f'{USER_MENU_PREFIX}close'),
     )
     return text, b.as_markup()
+
+
+def language_menu_content(lang: str) -> tuple[str, types.InlineKeyboardMarkup]:
+    """Явный выбор доступного языка личного меню без изменения языка игр."""
+    text = ('🌐 <b>Language</b>\n\nChoose the language for this menu. '
+            'Game languages are configured separately.' if lang == 'en' else
+            '🌐 <b>Язык меню</b>\n\nВыбери язык этого меню. '
+            'Язык игр настраивается отдельно.')
+    if menu_locale_drafts.is_draft(lang):
+        text = menu_locale_drafts.text(lang, 'language_screen', text)
+    if _menu_languages().keys() - {'ru', 'en'}:
+        text += '\n\n<i>' + menu_locale_drafts.preview_notice(lang) + '</i>'
+    builder = InlineKeyboardBuilder()
+    for code, name in _menu_languages().items():
+        builder.row(types.InlineKeyboardButton(
+            text=f'{"✅ " if code == lang else ""}{name}',
+            callback_data=f'{USER_MENU_PREFIX}language:{code}'))
+    builder.row(types.InlineKeyboardButton(
+        text=_draft(lang, 'back', '‹ Main menu' if lang == 'en' else '‹ Главное меню'),
+        callback_data=f'{USER_MENU_PREFIX}home'))
+    return text, builder.as_markup()
 
 
 def _group_menu_content(bot_username: str | None) -> tuple[str, types.InlineKeyboardMarkup]:
@@ -154,8 +200,8 @@ def _raid_top_markup(active_category: int, lang: str = 'ru') -> types.InlineKeyb
         else:
             row2.append(btn)
     row3 = [
-        types.InlineKeyboardButton(text='‹ Main menu' if lang == 'en' else '‹ Главное меню', callback_data=f'{USER_MENU_PREFIX}home'),
-        types.InlineKeyboardButton(text='❌ Close' if lang == 'en' else '❌ Закрыть', callback_data=f'{USER_MENU_PREFIX}close'),
+        types.InlineKeyboardButton(text=_draft(lang, 'back', '‹ Main menu' if lang == 'en' else '‹ Главное меню'), callback_data=f'{USER_MENU_PREFIX}home'),
+        types.InlineKeyboardButton(text=_draft(lang, 'close', '❌ Close' if lang == 'en' else '❌ Закрыть'), callback_data=f'{USER_MENU_PREFIX}close'),
     ]
     return types.InlineKeyboardMarkup(inline_keyboard=[row1, row2, row3])
 
@@ -175,14 +221,18 @@ async def _voice_screen_content(chat_id: int, lang: str = 'ru') -> tuple[str, ty
         text = (f'🎙️ <b>Voice transcription</b>\n\n'
                 f'Transcriptions in this chat: <b>{status}</b>\n\n'
                 'When enabled, the bot posts transcripts of voice and video messages.')
+    if menu_locale_drafts.is_draft(lang):
+        text = menu_locale_drafts.text(lang, 'voice_screen', '').format(
+            status=menu_locale_drafts.text(
+                lang, 'voice_on' if enabled else 'voice_off', ''))
     b = InlineKeyboardBuilder()
     b.row(types.InlineKeyboardButton(
-        text=('🔴 Turn off' if enabled else '🟢 Turn on') if lang == 'en' else ('🔴 Выключить' if enabled else '🟢 Включить'),
+        text=_draft(lang, 'turn_off' if enabled else 'turn_on', ('🔴 Turn off' if enabled else '🟢 Turn on') if lang == 'en' else ('🔴 Выключить' if enabled else '🟢 Включить')),
         callback_data=f'{USER_MENU_PREFIX}voice_toggle:{"off" if enabled else "on"}',
     ))
     b.row(
-        types.InlineKeyboardButton(text='‹ Main menu' if lang == 'en' else '‹ Главное меню', callback_data=f'{USER_MENU_PREFIX}home'),
-        types.InlineKeyboardButton(text='❌ Close' if lang == 'en' else '❌ Закрыть', callback_data=f'{USER_MENU_PREFIX}close'),
+        types.InlineKeyboardButton(text=_draft(lang, 'back', '‹ Main menu' if lang == 'en' else '‹ Главное меню'), callback_data=f'{USER_MENU_PREFIX}home'),
+        types.InlineKeyboardButton(text=_draft(lang, 'close', '❌ Close' if lang == 'en' else '❌ Закрыть'), callback_data=f'{USER_MENU_PREFIX}close'),
     )
     return text, b.as_markup()
 
@@ -217,10 +267,12 @@ def _help_screen_content(lang: str = 'ru') -> tuple[str, types.InlineKeyboardMar
             '• <code>/img prompt</code> — generate an image.\n'
             '• <code>/song track</code> — find music.'
         )
+    if menu_locale_drafts.is_draft(lang):
+        text = menu_locale_drafts.text(lang, 'help_screen', text)
     b = InlineKeyboardBuilder()
     b.row(
-        types.InlineKeyboardButton(text='‹ Main menu' if lang == 'en' else '‹ Главное меню', callback_data=f'{USER_MENU_PREFIX}home'),
-        types.InlineKeyboardButton(text='❌ Close' if lang == 'en' else '❌ Закрыть', callback_data=f'{USER_MENU_PREFIX}close'),
+        types.InlineKeyboardButton(text=_draft(lang, 'back', '‹ Main menu' if lang == 'en' else '‹ Главное меню'), callback_data=f'{USER_MENU_PREFIX}home'),
+        types.InlineKeyboardButton(text=_draft(lang, 'close', '❌ Close' if lang == 'en' else '❌ Закрыть'), callback_data=f'{USER_MENU_PREFIX}close'),
     )
     return text, b.as_markup()
 
@@ -298,6 +350,12 @@ def _snowball_rules_content(lang: str, page: str = 'throws') -> tuple[str, types
             )
         next_label = '🏰 Крепость ›' if page == 'throws' else '‹ ❄️ Броски'
         back_label, close_label = '‹ Снежки', '❌ Закрыть'
+    if menu_locale_drafts.is_draft(lang):
+        text = menu_locale_drafts.text(lang, 'rules_' + page, text)
+        next_label = menu_locale_drafts.text(
+            lang, 'rules_to_fortress' if page == 'throws' else 'rules_to_throws', next_label)
+        back_label = menu_locale_drafts.text(lang, 'back_snowball', back_label)
+        close_label = menu_locale_drafts.text(lang, 'close', close_label)
     other = 'fortress' if page == 'throws' else 'throws'
     markup = types.InlineKeyboardMarkup(inline_keyboard=[[
         types.InlineKeyboardButton(text=next_label, callback_data=f'{USER_MENU_PREFIX}snowball_rules:{other}'),
@@ -367,18 +425,28 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
 
     lang = await get_menu_lang(callback.from_user)
     if op == 'language':
-        new_lang = 'ru' if lang == 'en' else 'en'
+        if len(parts) == 2:
+            await state.clear()
+            text, markup = language_menu_content(lang)
+            await _edit_or_send(callback.message, text, markup)
+            return await callback.answer()
+        if len(parts) != 3 or parts[2] not in _menu_languages():
+            return await callback.answer(_draft(lang, 'language_unavailable',
+                                         'Language unavailable.' if lang == 'en'
+                                         else 'Этот язык пока недоступен.'), show_alert=True)
+        new_lang = parts[2]
         try:
             await set_menu_lang(callback.from_user.id, new_lang)
         except Exception:
             logger.warning('Не удалось сохранить язык меню', exc_info=True)
-            return await callback.answer('Could not save language. Try again.' if lang == 'en'
-                                         else 'Не удалось сохранить язык. Попробуй ещё раз.', show_alert=True)
+            return await callback.answer(_draft(lang, 'language_save_error',
+                                         'Could not save language. Try again.' if lang == 'en'
+                                         else 'Не удалось сохранить язык. Попробуй ещё раз.'), show_alert=True)
         await state.clear()
         raid_lang = await get_user_raid_lang(callback.from_user.id)
         text, markup = private_hub_content(raid_lang=raid_lang, lang=new_lang)
         await _edit_or_send(callback.message, text, markup)
-        return await callback.answer('English' if new_lang == 'en' else 'Русский')
+        return await callback.answer(_menu_languages()[new_lang])
 
     if op == 'close':
         await state.clear()
@@ -403,11 +471,11 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
         raid_lang = await get_user_raid_lang(user_id)
         text, markup = private_hub_content(raid_lang=raid_lang, lang=lang)
         await _edit_or_send(callback.message, text, markup)
-        return await callback.answer('Cancelled' if lang == 'en' else 'Отменено')
+        return await callback.answer(_draft(lang, 'cancelled', 'Cancelled' if lang == 'en' else 'Отменено'))
 
     if op in ('snowball', 'snowball_rules'):
         if not snowball_enabled():
-            return await callback.answer('Snowballs is currently disabled.' if lang == 'en' else 'Игра «Снежки» сейчас выключена.', show_alert=True)
+            return await callback.answer(_draft(lang, 'snowball_disabled', 'Snowballs is currently disabled.' if lang == 'en' else 'Игра «Снежки» сейчас выключена.'), show_alert=True)
         await state.clear()
         from handlers.snowball import (LAUNCHER_TEXTS, snowball_launcher_keyboard)
         claimed = False
@@ -441,7 +509,7 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
             board = await fetch_leaderboard_data(db, cat, limit=10, tg_id=tg_id)
         except Exception:
             logger.exception('Не удалось загрузить общий топ RAID в /menu')
-            return await callback.answer('Could not load the leaderboard. Try again later.' if lang == 'en' else 'Не удалось загрузить рейтинг. Попробуй позже.', show_alert=False)
+            return await callback.answer(_draft(lang, 'top_error', 'Could not load the leaderboard. Try again later.' if lang == 'en' else 'Не удалось загрузить рейтинг. Попробуй позже.'), show_alert=False)
         await _edit_or_send(
             callback.message,
             format_leaderboard_html(board, lang=raid_lang),
@@ -465,7 +533,7 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
         )
         text, markup = await _voice_screen_content(callback.message.chat.id, lang)
         await _edit_or_send(callback.message, text, markup)
-        return await callback.answer(('Enabled ✅' if new_val else 'Disabled ❌') if lang == 'en' else ('Включено ✅' if new_val else 'Выключено ❌'))
+        return await callback.answer(_draft(lang, 'enabled' if new_val else 'disabled', ('Enabled ✅' if new_val else 'Disabled ❌') if lang == 'en' else ('Включено ✅' if new_val else 'Выключено ❌')))
 
     if op == 'help':
         await state.clear()
@@ -495,12 +563,15 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
             prompt = ('🎨 <b>Create an image</b>\n\nDescribe what to draw in a message.\n'
                       '<i>2 free generations per day, then 250 points.</i>' if kind == 'img'
                       else '🎵 <b>Find music</b>\n\nSend the song title or artist in a message.')
+        if menu_locale_drafts.is_draft(lang):
+            prompt = menu_locale_drafts.text(
+                lang, 'ask_image' if kind == 'img' else 'ask_song', prompt)
         b = InlineKeyboardBuilder()
-        b.row(types.InlineKeyboardButton(text='❌ Cancel' if lang == 'en' else '❌ Отмена', callback_data=f'{USER_MENU_PREFIX}cancel_input'))
+        b.row(types.InlineKeyboardButton(text=_draft(lang, 'cancel', '❌ Cancel' if lang == 'en' else '❌ Отмена'), callback_data=f'{USER_MENU_PREFIX}cancel_input'))
         await _edit_or_send(callback.message, prompt, b.as_markup())
         return await callback.answer()
 
-    await callback.answer('Unknown button.' if lang == 'en' else 'Неизвестная кнопка.', show_alert=False)
+    await callback.answer(_draft(lang, 'unknown_button', 'Unknown button.' if lang == 'en' else 'Неизвестная кнопка.'), show_alert=False)
 
 
 @router.message(UserMenuInput.waiting, F.chat.type == 'private', F.text, ~F.text.startswith('/'))

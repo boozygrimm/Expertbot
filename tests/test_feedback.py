@@ -174,6 +174,23 @@ class FeedbackHandlerTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('Thank you!', msg.answer.await_args.args[0])
             await self._saved_feedback_code()
 
+    async def test_ukrainian_feedback_menu_and_private_command(self):
+        with patch.object(feedback, 'db', self.fake_db), \
+                patch('handlers.user_menu.get_menu_lang', AsyncMock(return_value='uk')):
+            opened = self._cb('fb:open')
+            await feedback.user_feedback_callback(opened, self.state)
+            self.assertIn('Зворотний зв’язок', opened.message.edit_text.await_args.args[0])
+            category = self._cb('fb:cat:bug')
+            await feedback.user_feedback_callback(category, self.state)
+            self.assertIn('Відгук · Помилка', category.message.edit_text.await_args.args[0])
+            message = self._msg('Знайдено помилку')
+            await feedback.receive_user_feedback(message, self.state)
+            self.assertIn('Дякуємо!', message.answer.await_args.args[0])
+            command = self._msg('/feedback Є ідея')
+            await feedback.cmd_feedback(command, SimpleNamespace(args='Є ідея'), self.state)
+            self.assertIn('Дякуємо!', command.answer.await_args.args[0])
+            self.assertEqual(await self.fake_db.db[feedback_store.FEEDBACK_COLLECTION].count_documents({}), 2)
+
     async def test_interactive_flow_saves_and_notifies_owner(self):
         with patch.object(feedback, 'db', self.fake_db):
             cb_open = self._cb('fb:open')

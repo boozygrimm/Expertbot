@@ -73,7 +73,8 @@ body {
 /* --- Шапка-карточка --- */
 .topbar {
   position: relative;
-  z-index: 2;
+  /* Список языков должен перекрывать расположенные ниже показатели. */
+  z-index: 10;
   flex: none;
   display: flex;
   align-items: center;
@@ -123,6 +124,25 @@ body {
   cursor: pointer;
 }
 .lang-btn:active { background: rgba(127, 211, 255, 0.25); }
+.lang-wrap { position: relative; }
+.lang-picker {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
+  display: flex; flex-direction: column; min-width: 145px; padding: 5px;
+  border: 1px solid var(--sb-card-border); border-radius: 12px;
+  background: #102b46; box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+.lang-picker button {
+  border: 0; border-radius: 8px; color: var(--sb-text); background: transparent;
+  padding: 9px 10px; text-align: start; cursor: pointer; font-size: 14px;
+}
+.lang-picker button:focus-visible, .lang-picker button:hover { background: rgba(127, 211, 255, .2); }
+.lang-picker button:disabled { opacity: .55; cursor: wait; }
+.lang-notice {
+  width: min(220px, 65vw); margin: 5px 10px 8px;
+  color: var(--sb-text); opacity: .85; font-size: 12px; line-height: 1.35;
+}
+
+
 /* «Вид» — значок сверху, подпись снизу. */
 .scene-toggle {
   appearance: none;

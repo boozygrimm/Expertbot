@@ -135,12 +135,12 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stored.language, 'en')
         self.assertEqual(revision, 1)  # insert_profile(..., revision=0) → update_one +1
 
-    async def test_set_language_validates_language_and_existing_profile(self):
+    async def test_set_language_validates_and_supports_user_without_profile(self):
         await self.store.insert_profile(snowball.create_profile(11, NOW))
         self.assertFalse(await self.store.set_language(11, 'de', now=NOW))
-        self.assertFalse(await self.store.set_language(999, 'en', now=NOW))
+        self.assertTrue(await self.store.set_language(999, 'en', now=NOW))
         self.assertEqual(await self.store.get_language(11), 'ru')
-        self.assertIsNone(await self.store.get_language(999))
+        self.assertEqual(await self.store.get_language(999), 'en')
 
     async def test_list_and_get_profiles(self):
         for tg_id in (1, 2, 3):
@@ -310,6 +310,32 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
         again = await self.store.purge_seasons_before(current_season)
         self.assertEqual(again, {'profiles': 0, 'participants': 0, 'journal': 0})
         self.assertEqual(len(await self.store.list_journal(current_season)), 1)
+
+    async def test_purge_preserves_all_players_latest_and_explicit_languages(self):
+        await self.store.insert_profile(snowball.new_profile(1, 2023, NOW, language='ru'))
+        await self.store.insert_profile(snowball.new_profile(1, 2024, NOW, language='en'))
+        await self.store.insert_profile(snowball.new_profile(2, 2024, NOW, language='en'))
+        await self.store.insert_profile(snowball.new_profile(2, 2025, NOW, language='ru'))
+        await self.store.insert_profile(snowball.new_profile(3, 2024, NOW, language='en'))
+        await self.store.save_language_preference(3, 'ru', now=NOW)
+        await self.store.purge_seasons_before(2025)
+        self.assertEqual(await self.store.get_language(1), 'en')
+        self.assertEqual(await self.store.get_language(2), 'ru')
+        self.assertEqual(await self.store.get_language(3), 'ru')
+        await self.store.purge_seasons_before(2026)
+        self.assertEqual(await self.store.get_language(1), 'en')
+        self.assertEqual(await self.store.get_language(2), 'ru')
+
+    async def test_migration_failure_does_not_delete_profiles(self):
+        from unittest.mock import AsyncMock, patch
+        await self.store.insert_profile(snowball.new_profile(1, 2024, NOW, language='en'))
+        with patch.object(self.store, '_preserve_languages_before_purge',
+                          new=AsyncMock(side_effect=RuntimeError('unavailable'))):
+            with self.assertRaises(RuntimeError):
+                await self.store.purge_seasons_before(2025)
+        self.assertIsNotNone(await self.store.get_profile(1, 2024))
+        await self.store.purge_seasons_before(2025)
+        self.assertEqual(await self.store.get_language(1), 'en')
 
     async def test_purge_same_season_keeps_everything(self):
         await self.store.insert_profile(snowball.new_profile(1, 2025, NOW))

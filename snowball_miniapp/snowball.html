@@ -29,7 +29,15 @@
         <span class="view-ico" id="view-ico" aria-hidden="true">☰</span>
         <span class="view-cap" id="view-cap"></span>
       </button>
-      <button type="button" class="lang-btn lang-single" id="lang-btn" aria-pressed="false">EN</button>
+      <div class="lang-wrap">
+        <button type="button" class="lang-btn lang-single" id="lang-btn" aria-pressed="false" aria-haspopup="true" aria-expanded="false">EN</button>
+        <div class="lang-picker" id="lang-picker" hidden>
+          <button type="button" id="lang-ru">Русский</button>
+          <button type="button" id="lang-en">English</button>
+          <button type="button" id="lang-uk">Українська</button>
+          <p class="lang-notice" id="lang-notice"></p>
+        </div>
+      </div>
       <button type="button" class="refresh-btn" id="refresh-btn" aria-label="Обновить">↻</button>
     </div>
   </header>
