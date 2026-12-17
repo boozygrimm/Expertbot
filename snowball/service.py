@@ -515,6 +515,45 @@ class SnowballService:
             await self._sleep_retry(attempt)
         raise RaceExhausted('set_language_race')
 
+    async def fortress_overview(self, viewer_tg_id: int, target_tg_id: int,
+                                *, now: float | None = None) -> dict[str, Any]:
+        """Безопасная карточка крепости: чужие ресурсы и журнал не раскрываются.
+
+        Только существующий профиль текущего сезона; просмотр не создаёт и не
+        записывает профиль. Догон таймеров выполняется на локальной копии.
+        """
+        moment = self.now() if now is None else float(now)
+        season_id = core.current_season(moment)
+        profile = await self.store.get_profile(int(target_tg_id), season_id)
+        if profile is None:
+            return {'status': 'not_found'}
+        own = int(viewer_tg_id) == int(target_tg_id)
+        if not own and not profile.fortress_visible:
+            return {'status': 'hidden'}
+        core.warm_profile(profile, moment, self.config)
+        effect = profile.active_effect(moment)
+        branches = []
+        for branch in UPGRADE_BRANCHES:
+            steps = active_branch_steps(profile, branch, moment)
+            building = bool(profile.pending_build(moment) and profile.build.get('branch') == branch)
+            branches.append({'title': BRANCH_TITLES[branch][0], 'level': level_for_steps(steps),
+                             'steps': steps, 'building': building})
+        result = {
+            'status': 'ok', 'own': own, 'display_name': profile.display_name,
+            'username': profile.username, 'seasonal_xp': int(profile.seasonal_xp),
+            'freeze_seconds': max(0.0, float(profile.frozen_until) - moment)
+                              if profile.is_frozen(moment) else 0,
+            'effect_title': self.effect_title(effect.get('id'), 'ru') if effect else None,
+            'effect_seconds': max(0.0, float(effect.get('until', moment)) - moment)
+                              if effect else 0,
+            'branches': branches,
+        }
+        if own:
+            result['stock'] = int(profile.stock)
+            result['capacity'] = effective_capacity(self.config, profile, moment)
+            result['energy'] = int(profile.energy)
+        return result
+
     async def latest_chat_id(self, tg_id: int, *, now: float | None = None
                              ) -> int | None:
         """Последняя беседа сезона, где игрок бросал или получал снежки."""

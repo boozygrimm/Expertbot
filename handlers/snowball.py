@@ -137,8 +137,8 @@ TEXTS: dict[str, dict[str, str]] = {
         'race': '❄️ Не получилось из-за одновременных команд — попробуй ещё раз.',
         'pending': '❄️ Эта команда уже выполняется — подожди секунду.',
         'error': '❄️ Что-то пошло не так — попробуй ещё раз.',
-        'fortress_visible': '🏰 Крепость открыта для будущего просмотра. Просмотр чужих крепостей пока не реализован.',
-        'fortress_hidden': '🏰 Крепость скрыта для будущего просмотра. Просмотр чужих крепостей пока не реализован.',
+        'fortress_visible': '🏰 Крепость открыта: её карточку могут смотреть другие игроки.',
+        'fortress_hidden': '🏰 Крепость скрыта: другие игроки не могут смотреть её карточку.',
         'unknown_player': 'игрок #{id}',
         'miss_single': '💨 Промах! Снежок пролетел мимо {target}.',
         'miss_salvo': '💨 Промах! Все снежки ({n}) пролетели мимо {target}.',
@@ -197,8 +197,8 @@ TEXTS: dict[str, dict[str, str]] = {
         'race': '❄️ Simultaneous commands got in the way — please try again.',
         'pending': '❄️ This command is already running — wait a second.',
         'error': '❄️ Something went wrong — please try again.',
-        'fortress_visible': '🏰 Fortress visible for future viewing. Viewing other players’ fortresses is not available yet.',
-        'fortress_hidden': '🏰 Fortress hidden for future viewing. Viewing other players’ fortresses is not available yet.',
+        'fortress_visible': '🏰 Fortress visible: other players can view its card.',
+        'fortress_hidden': '🏰 Fortress hidden: other players cannot view its card.',
         'unknown_player': 'player #{id}',
         'miss_single': '💨 Miss! The snowball flew past {target}.',
         'miss_salvo': '💨 Miss! All snowballs ({n}) flew past {target}.',
@@ -942,6 +942,101 @@ async def cmd_snowball_without_slash(message: types.Message,
     command = CommandObject(prefix='', command=parts[0],
                             args=parts[1] if len(parts) > 1 else None)
     await cmd_snowball(message, command, event_update)
+
+
+def _fortress_card(view: dict[str, Any], fallback_name: str) -> str:
+    """Текстовая карточка; parse_mode=None при отправке защищает имена игроков."""
+    name = view.get('display_name') or (
+        '@' + view['username'] if view.get('username') else fallback_name)
+    lines = [f'🏰 Крепость: {name}', '',
+             f'⭐ Опыт сезона: {view["seasonal_xp"]}']
+    if view['freeze_seconds']:
+        lines.append(f'🧊 Заморозка: ещё {_format_duration(view["freeze_seconds"], "ru")}')
+    else:
+        lines.append('🧊 Заморозки нет')
+    if view.get('effect_title'):
+        lines.append(f'✨ {view["effect_title"]} · ещё '
+                     f'{_format_duration(view["effect_seconds"], "ru")}')
+    if view['own']:
+        lines.append(f'❄️ Запас: {view["stock"]}/{view["capacity"]} · ⚡ Энергия: {view["energy"]}')
+    lines.extend(['', '🏗 Постройки:'])
+    roman = ('—', 'I', 'II', 'III', 'IV', 'V')
+    for branch in view['branches']:
+        level = max(0, min(5, int(branch['level'])))
+        note = ' · строится' if branch['building'] else ''
+        lines.append(f'• {branch["title"]} · {roman[level]} · шаг {branch["steps"]}/25{note}')
+    return '\n'.join(lines)
+
+
+async def _show_fortress_card(message: types.Message, args: str = '') -> None:
+    sender = message.from_user
+    if sender is None or getattr(sender, 'is_bot', False):
+        return
+    service = get_service()
+    moment = service.now()
+    season_id = core.season_id_for(moment)
+    if season_id is None:
+        await _reply_game(message, TEXTS['ru']['off_season'], parse_mode=None)
+        return
+    args = (args or '').strip()
+    reply = message.reply_to_message
+    target = sender
+    target_id = int(sender.id)
+    if args:
+        entity = _mention_in_args(message, args)
+        if entity is not None and entity.extract_from(message.text or '').strip() == args:
+            target = entity.user
+            target_id = int(target.id)
+        elif USERNAME_TOKEN_RE.fullmatch(args):
+            chat_id = int(message.chat.id) if message.chat.type != 'private' else None
+            try:
+                target_id = await service.store.find_user_id_by_username(
+                    args, chat_id=chat_id, season_id=season_id)
+            except Exception:  # noqa: BLE001
+                logger.exception('Снежки: не удалось найти игрока по нику')
+                await _reply_game(message, TEXTS['ru']['error'], parse_mode=None)
+                return
+            target = None
+            if target_id is None:
+                await _reply_game(message, '🏰 Не удалось найти игрока по нику. Попробуй ответить на сообщение.', parse_mode=None)
+                return
+        else:
+            await _reply_game(message, '🏰 Напиши «форт», ответь им на сообщение или укажи @username.', parse_mode=None)
+            return
+    elif reply is not None:
+        target = reply.from_user
+        if target is None or getattr(target, 'is_bot', False):
+            await _reply_game(message, '🏰 Ответь на сообщение игрока, а не бота.', parse_mode=None)
+            return
+        target_id = int(target.id)
+    if target is not None and getattr(target, 'is_bot', False):
+        await _reply_game(message, '🏰 У ботов нет крепости.', parse_mode=None)
+        return
+    try:
+        view = await service.fortress_overview(int(sender.id), int(target_id), now=moment)
+    except Exception:  # noqa: BLE001 — чужие ошибки БД не ломают чат
+        logger.exception('Снежки: не удалось получить карточку крепости')
+        await _reply_game(message, TEXTS['ru']['error'], parse_mode=None)
+        return
+    if view['status'] == 'hidden':
+        text = '🔒 Крепость скрыта владельцем.'
+    elif view['status'] == 'not_found':
+        text = '🏰 У этого игрока пока нет крепости в текущем сезоне.'
+    else:
+        fallback = _display_name(target) if target is not None else f'игрок #{target_id}'
+        text = _fortress_card(view, fallback)
+    await _reply_game(message, text, parse_mode=None)
+
+
+@router.message(Command('креп', 'форт', ignore_case=True))
+async def cmd_fortress_card(message: types.Message, command: CommandObject) -> None:
+    await _show_fortress_card(message, command.args or '')
+
+
+@router.message(F.text.regexp(r'(?i)^\s*(?:креп|форт)(?:\s|$)'))
+async def cmd_fortress_card_without_slash(message: types.Message) -> None:
+    parts = (message.text or '').strip().split(maxsplit=1)
+    await _show_fortress_card(message, parts[1] if len(parts) > 1 else '')
 
 
 def _is_fortress_toggle(message: types.Message) -> bool:

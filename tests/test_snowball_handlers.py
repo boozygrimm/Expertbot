@@ -569,6 +569,59 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
 
     # ---- приватность крепости -------------------------------------------
 
+    async def test_fortress_card_self_and_reply_privacy(self):
+        await self.seed(1, display_name='Аня', xp=12)
+        target = await self.seed(2, display_name='Борис', xp=45)
+        target.energy = 999
+        await self.store.save_profile(target)
+        own = self.message('креп')
+        await snowball_handlers.cmd_fortress_card_without_slash(own)
+        self.assertIn('Крепость: Аня', self.reply_texts()[-1])
+        self.assertIn('Запас:', self.reply_texts()[-1])
+        msg = self.message('форт', reply_from={'id': 2, 'is_bot': False, 'first_name': 'Борис'})
+        await snowball_handlers.cmd_fortress_card_without_slash(msg)
+        text = self.reply_texts()[-1]
+        self.assertIn('Крепость: Борис', text)
+        self.assertIn('45', text)
+        self.assertIn('Постройки:', text)
+        self.assertNotIn('Запас:', text)
+        self.assertNotIn('Энергия:', text)
+        self.assertNotIn('999', text)
+        self.assertIsNone(self.sent[-1].parse_mode)
+        target.fortress_visible = False
+        await self.store.save_profile(target)
+        await snowball_handlers.cmd_fortress_card_without_slash(msg)
+        self.assertEqual(self.reply_texts()[-1], '🔒 Крепость скрыта владельцем.')
+        own_hidden = self.message('форт', user_id=2, first_name='Борис')
+        await snowball_handlers.cmd_fortress_card_without_slash(own_hidden)
+        self.assertIn('Крепость: Борис', self.reply_texts()[-1])
+
+    async def test_fortress_card_username_and_missing(self):
+        await self.seed(1)
+        await self.seed(2, display_name='Борис', username='boris')
+        msg = self.message('/форт @Boris')
+        cmd = Command('креп', 'форт').extract_command(msg.text)
+        await snowball_handlers.cmd_fortress_card(msg, cmd)
+        self.assertIn('Борис', self.reply_texts()[-1])
+        unknown = self.message('креп', reply_from={'id': 999, 'is_bot': False, 'first_name': 'Незнакомец'})
+        await snowball_handlers.cmd_fortress_card_without_slash(unknown)
+        self.assertIn('пока нет крепости', self.reply_texts()[-1])
+        self.assertIsNone(await self.store.get_profile(999, self.season_id))
+
+    async def test_fortress_card_text_mention_and_feature_detection(self):
+        from handlers import admin_panel
+        await self.seed(1)
+        await self.seed(2, display_name='Борис')
+        msg = self.message('форт Борис', entities=[{
+            'type': 'text_mention', 'offset': 5, 'length': 5,
+            'user': {'id': 2, 'is_bot': False, 'first_name': 'Борис'},
+        }])
+        await snowball_handlers.cmd_fortress_card_without_slash(msg)
+        self.assertIn('Крепость: Борис', self.reply_texts()[-1])
+        for text in ('форт', '/форт', 'креп @boris', '/креп@expert_bot'):
+            self.assertEqual(admin_panel.detect_message_feature(self.message(text)), 'snowball')
+        self.assertNotEqual(admin_panel.detect_message_feature(self.message('фортепиано')), 'snowball')
+
     async def test_fortress_toggle_switches_visibility(self):
         await self.seed(1, display_name='Аня', username='anya')
         msg = self.message('-креп', username='anya')
@@ -951,6 +1004,10 @@ async def run():
          patch.object(logger, 'db', fake):
         out = await send(1, 'снежок', reply_to=reply)
         assert len(out) == 1 and 'Борис' in out[0] and '🧊 Заморозка: 30 с' in out[0], out
+        # Карточка доступна по ответу и не раскрывает ресурсы цели.
+        card = await send(100, 'форт', reply_to=reply)
+        assert len(card) == 1 and 'Борис' in card[0] and 'Постройки:' in card[0], card
+        assert 'Энергия:' not in card[0] and 'Запас:' not in card[0], card
         # Повторная доставка того же update — no-op.
         out = await send(1, 'снежок', reply_to=reply)
         assert out == [], out
@@ -970,6 +1027,8 @@ async def run():
         assert (await store.get_profile(1, season_id)).fortress_visible is False
         out = await send(6, '+форт')
         assert (await store.get_profile(1, season_id)).fortress_visible is False
+        out = await send(7, 'форт', reply_to=reply)
+        assert out == [], out
     profile = await store.get_profile(1, season_id)
     assert profile.fortress_visible is False
     await bot.session.close()

@@ -416,7 +416,7 @@ def detect_message_feature(message: types.Message):
         return None
     if lower_text.startswith(("/vis", "/виселица", "/pole", "/anachronism", "/анахронизм", "/ставка", "/topgame", "/топигр", "/очки")):
         return "games"
-    if (re.match(r"^(?:снежок|снежки)(?:\s|$)", lower_text)
+    if (re.match(r"^/?(?:снежок|снежки|креп|форт)(?:@[a-z0-9_]+)?(?:\s|$)", lower_text)
             or lower_text.startswith(("/снежок", "/снежки", "/крепость", "/snowball"))
             or lower_text in ("+креп", "-креп", "+форт", "-форт")):
         return "snowball"
