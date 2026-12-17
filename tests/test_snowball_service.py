@@ -757,7 +757,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(target.frozen_until, NOW + 30)
         self.assertEqual(target.seasonal_xp, 5)
 
-    async def test_random_and_targeted_share_seen_effects(self):
+    async def test_random_and_targeted_reward_effect_per_target(self):
         await self.seed_profile(1, stock=5)
         await self.seed_profile(2)
         await self.seed_profile(3)
@@ -765,7 +765,24 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
                                                       chat_participant_ids=[1, 2, 3])
         targeted_hit = await self.service.throw(1, 3, now=NOW + 1, chat_id=CHAT,
                                                  chat_participant_ids=[1, 2, 3])
-        self.assertEqual((random_hit.energy_granted, targeted_hit.energy_granted), (2, 1))
+        self.assertEqual((random_hit.energy_granted, targeted_hit.energy_granted), (2, 2))
+        self.assertEqual((await self.store.get_profile(1, self.season_id)).energy, 4)
+
+    async def test_random_effect_bonus_uses_persisted_target_effect(self):
+        caster = await self.seed_profile(1, stock=5)
+        caster.seen_effects = ['sneeze']  # данные от старой сезонной механики
+        await self.store.save_profile(caster)
+        target = await self.seed_profile(2)
+        target.effect = {'id': 'sneeze', 'since': NOW - 1, 'until': NOW + 60}
+        await self.store.save_profile(target)
+        first = await self.service.throw_random(1, now=NOW, chat_id=CHAT,
+                                                  chat_participant_ids=[1, 2])
+        self.assertEqual(first.energy_granted, 1)  # эффект ещё действует
+        saved = await self.store.get_profile(2, self.season_id)
+        expires = saved.effect['until']  # повторное наложение обновило срок
+        second = await self.service.throw_random(1, now=expires, chat_id=CHAT,
+                                                   chat_participant_ids=[1, 2])
+        self.assertEqual(second.energy_granted, 2)  # на границе срока снова +1
         self.assertEqual((await self.store.get_profile(1, self.season_id)).energy, 3)
 
     async def test_random_counter_rewards_counterattacker_once(self):
@@ -849,10 +866,10 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         targets = {item['target_tg_id'] for item in report.per_target}
         self.assertEqual(len(targets), 3)
         self.assertNotIn(1, targets)  # инициатор не входит
-        self.assertEqual(report.energy_granted, 3)
+        self.assertEqual(report.energy_granted, 4)
         self.assertEqual(report.stock_left, 2)  # списано 3 (по реальным целям)
         caster = await self.store.get_profile(1, self.season_id)
-        self.assertEqual(caster.energy, 3)
+        self.assertEqual(caster.energy, 4)
         self.assertEqual(caster.cooldowns, {})
         # Цель 3 уже заморожена с остатком 100 с > базовых 30 с: слабый/равный
         # эффект не применяется (applied=False) и опыта не даёт (2026-12-16).
@@ -866,8 +883,8 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         journal = await self.store.list_journal(self.season_id)
         self.assertEqual(len(journal), 3)
         self.assertTrue(all(event['kind'] == 'mass_chat' for event in journal))
-        self.assertEqual(sorted(event['energy_granted'] for event in journal), [0, 1, 2])
-        self.assertEqual(sum(item['energy_granted'] for item in report.per_target), 3)
+        self.assertEqual(sorted(event['energy_granted'] for event in journal), [0, 2, 2])
+        self.assertEqual(sum(item['energy_granted'] for item in report.per_target), 4)
 
     async def test_throw_weak_hit_on_frozen_target_gives_no_xp(self):
         await self.seed_profile(1, stock=3)
