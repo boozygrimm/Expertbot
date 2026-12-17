@@ -12,9 +12,12 @@
 - `tops` — активные беседы (события журнала) и топ игроков сезона;
 - `seasons` — окно сезона, следующий старт и ручная очистка старых сезонов;
 - `journal` — последние события журнала с именами игроков;
-- `chats` — известные беседы, состояние фичи `snowball`, общий тумблер и
-  настройка автоочистки ответов (`snowball_clean_interval`, 0–168 ч, без
-  подтверждения: настройка обратима);
+- `chats` — известные беседы: каждая строка-кнопка ✅/❌ — пер-чатовый
+  тумблер (`snowball_owner:chat:<id>` → подтверждение `snowball_chat_one`),
+  ниже глобальные «во всех беседах» и настройка автоочистки
+  (`snowball_clean_interval`, 0–168 ч, без подтверждения: настройка
+  обратима); порядок экрана — счётчик → тумблеры → глобальные → автоочистка →
+  навигация (правка владельца 2026-12-17);
 - `web` — ссылка/сборка Mini App и кнопка запуска.
 
 Автоочистка (решение владельца 2026-12-16): все игровые ответы бота в группах
@@ -25,8 +28,9 @@
 раз в минуту (`app_setup.cleanup_snowball_messages`).
 
 Изменяющие действия идут через подтверждения `owner_tools_panel`
-(`snowball_purge`, `snowball_chat_on`, `snowball_chat_off`, `snowball_grant`) —
-свой механизм подтверждений здесь не изобретается. Исключение — настройка
+(`snowball_purge`, `snowball_chat_on`, `snowball_chat_off`, `snowball_chat_one`,
+`snowball_grant`) — свой механизм подтверждений здесь не изобретается.
+Исключение — настройка
 автоочистки: применяется сразу (как и `snowball_chat_*`), потому что
 обратима и не трогает данные. Начисление энергии/опыта
 (`parse_grant` → `resolve_grant_target` → `run_grant`) пишет `$inc` в профиль
@@ -224,6 +228,30 @@ async def run_chat_toggle(database, enabled: bool) -> int:
                 {'$set': {'features.snowball': False, 'updated_at': now}})
         changed += 1
     return changed
+
+
+async def run_chat_toggle_one(database, chat_id: int, enabled: bool) -> bool:
+    """Переключить фичу `snowball` в одной беседе; True — если состояние изменилось.
+
+    Тот же приём, что в `run_chat_toggle`: dot-path `$set` сохраняет чужие
+    фичи беседы. Вызывается из подтверждения `owner_tools_panel`
+    (`snowball_chat_one`), а не напрямую.
+    """
+    enabled = bool(enabled)
+    chat_id = int(chat_id)
+    if await _chat_flag(chat_id, database) == enabled:
+        return False
+    now = get_msk_now()
+    if enabled:
+        await database.settings.update_one(
+            {'setting': FEATURE_PANEL_SETTING, 'chat_id': chat_id},
+            {'$set': {'features.snowball': True, 'updated_at': now}},
+            upsert=True)
+    else:
+        await database.settings.update_one(
+            {'setting': FEATURE_PANEL_SETTING, 'chat_id': chat_id},
+            {'$set': {'features.snowball': False, 'updated_at': now}})
+    return True
 
 
 async def run_purge(database) -> dict[str, int]:
@@ -460,14 +488,19 @@ async def _journal_text() -> str:
 
 
 async def _chats_content(bot):
+    """Экран «Беседы» — порядок: счётчик → пер-чатовые тумблеры → глобальные
+    действия → автоочистка → навигация (правка владельца 2026-12-17:
+    «где тумблер? понапихано без нормального порядка»).
+
+    Строка списка — это сама кнопка: ✅/❌ показывает состояние, тап
+    переключает беседу (через подтверждение `snowball_chat_one`). Ссылки и
+    простыни объяснений убраны — работают кнопки, а не текст.
+    """
     chat_ids = await _known_chat_ids()
     clean_label = interval_label(await get_interval(db))
     lines = [
         section_title('💬', 'Беседы', 'Пульт', 'Снежки'),
         '',
-        'Тумблер — фича «Снежки» в панели /panel каждой беседы (per-chat).',
-        f'🧹 Автоочистка ответов бота: {clean_label} '
-        '(новые сообщения; 0 — выключить, меняется кнопкой ниже).',
     ]
     states: dict[int, bool] = {}
     if not chat_ids:
@@ -476,21 +509,23 @@ async def _chats_content(bot):
         for chat_id in chat_ids:
             states[chat_id] = await _chat_flag(chat_id)
         enabled_count = sum(states.values())
-        lines.append(f'Включено: {enabled_count} из {len(chat_ids)}')
-        for chat_id in chat_ids[:MAX_LIST]:
-            title = await _chat_title(bot, chat_id)
-            link = _chat_link(chat_id)
-            suffix = f' · {link}' if link else ''
-            lines.append(f'{"✅" if states[chat_id] else "❌"} {title}{suffix}')
+        lines.append(f'Включено: {enabled_count} из {len(chat_ids)} — '
+                     'нажми беседу, чтобы переключить.')
         if len(chat_ids) > MAX_LIST:
-            lines.append(f'… и ещё {len(chat_ids) - MAX_LIST} бесед — тумблер действует на все.')
+            lines.append(f'… и ещё {len(chat_ids) - MAX_LIST} бесед — '
+                         'переключаются в панели /panel своих чатов.')
     builder = InlineKeyboardBuilder()
+    for chat_id in chat_ids[:MAX_LIST]:
+        title = await _chat_title(bot, chat_id)
+        icon = '✅' if states[chat_id] else '❌'
+        builder.button(text=f'{icon} {title}',
+                       callback_data=f'snowball_owner:chat:{chat_id}')
+    if states and any(not state for state in states.values()):
+        builder.button(text='🟢 Включить во всех беседах', callback_data='snowball_owner:chat_on')
+    if states and any(states.values()):
+        builder.button(text='🔴 Выключить во всех беседах', callback_data='snowball_owner:chat_off')
     builder.button(text=f'⏱ Автоочистка: {clean_label}',
                    callback_data='snowball_owner:clean')
-    if any(not state for state in states.values()):
-        builder.button(text='🟢 Включить во всех беседах', callback_data='snowball_owner:chat_on')
-    if any(states.values()):
-        builder.button(text='🔴 Выключить во всех беседах', callback_data='snowball_owner:chat_off')
     builder.adjust(1)
     add_nav(builder, back=HOME, refresh='snowball_owner:chats')
     return '\n'.join(lines), builder.as_markup()
@@ -589,6 +624,28 @@ async def control_action(callback: types.CallbackQuery, state: FSMContext = None
                 f'{verb} «Снежки» во всех известных беседах ({len(chat_ids)})? '
                 'Фича переключится в панели /panel каждой беседы; команды игры '
                 'перестанут обрабатываться там, где игра выключена.')
+            return
+        elif name == 'chat':
+            # Пер-чатовый тумблер: строка списка на экране «Беседы».
+            try:
+                chat_id = int(parts[2])
+            except (IndexError, ValueError):
+                await callback.answer('Некорректная беседа.', show_alert=True)
+                return
+            if chat_id not in await _known_chat_ids():
+                await callback.answer('Неизвестная беседа.', show_alert=True)
+                return
+            current = await _chat_flag(chat_id)
+            title = await _chat_title(bot, chat_id)
+            await callback.answer()
+            verb = 'Выключить' if current else 'Включить'
+            await owner_tools_panel.new_confirmation(
+                callback.message, callback.from_user.id, 'snowball_chat_one',
+                f'{verb} «Снежки» в беседе «{title}» (ID {chat_id})? '
+                'Фича переключится только здесь: команды игры в этой беседе '
+                'перестанут обрабатываться (или снова заработают); чужие беседы '
+                'не меняются.',
+                chat_id=chat_id, enabled=not current, title=title)
             return
         elif name == 'clean':
             await owner_tools_panel.ask(
