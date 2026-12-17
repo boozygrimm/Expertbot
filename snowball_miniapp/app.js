@@ -10,7 +10,7 @@ const LANG_KEY = 'snowball_lang';
 const PLATE_KEYS = ['warehouse', 'workshop', 'range', 'polygon', 'press', 'heater', 'walls'];
 // Вторичные карточки крепости: в режиме сцены они скрыты и открываются
 // шторками с рельса, в режиме «списком» показываются как обычный стек.
-const PANEL_CARDS = ['card-storage', 'card-status', 'card-visibility',
+const PANEL_CARDS = ['card-storage', 'card-status',
   'card-buildings', 'card-journal', 'card-top'];
 const LEVEL_ROMAN = ['—', 'I', 'II', 'III', 'IV', 'V'];
 const BRANCH_UNITS = {
@@ -133,16 +133,16 @@ const STRINGS = {
     sceneLoading: 'Загружаем сцену…',
     sceneBuilding: 'Строится… {time}',
     closeCard: 'Закрыть',
-    modeList: 'Списком',
-    modeScene: 'Сценой',
+    modeList: '☰ Списком',
+    modeScene: '☰ Сценой',
     modeLabel: 'Вид построек',
     railStorage: 'Склад',
     railStatus: 'Состояние',
-    railVisibility: 'Крепость',
+    railScene: 'Крепость',
     railBuildings: 'Постройки',
     railJournal: 'Журнал',
     railTop: 'Топ',
-    chipStock: 'Снежки {stock}/{cap}',
+    chipTitle: 'Снежки',
   },
   en: {
     title: 'Snowballs · Fortress',
@@ -251,16 +251,16 @@ const STRINGS = {
     sceneLoading: 'Loading the scene…',
     sceneBuilding: 'Building… {time}',
     closeCard: 'Close',
-    modeList: 'As list',
-    modeScene: 'As scene',
+    modeList: '☰ As list',
+    modeScene: '☰ As scene',
     modeLabel: 'Buildings view',
     railStorage: 'Storage',
     railStatus: 'Status',
-    railVisibility: 'Fortress',
+    railScene: 'Fortress',
     railBuildings: 'Buildings',
     railJournal: 'Journal',
     railTop: 'Top',
-    chipStock: 'Snowballs {stock}/{cap}',
+    chipTitle: 'Snowballs',
   },
 };
 
@@ -991,12 +991,8 @@ function createApp(options) {
 
   function renderStaticTexts() {
     if (doc.title !== undefined) doc.title = t('title');
-    const brand = $('brand-title');
-    if (brand) brand.textContent = t('title');
     const sub = $('brand-sub');
-    if (sub && state) {
-      sub.textContent = displayName(state, '') || '';
-    }
+    if (sub) sub.textContent = t('title');
     const loading = $('loading-text');
     if (loading) loading.textContent = t('loading');
     const loginTitle = $('login-title');
@@ -1026,10 +1022,11 @@ function createApp(options) {
       'top-title': 'top', 'top-empty': 'topEmpty', 'refresh-btn': 'refresh',
       'demo-notice': 'demoNotice',
       'rail-storage': 'railStorage', 'rail-status': 'railStatus',
-      'rail-visibility': 'railVisibility', 'rail-buildings': 'railBuildings',
+      'rail-scene': 'railScene', 'rail-buildings': 'railBuildings',
       'rail-journal': 'railJournal', 'rail-top': 'railTop',
+      'stock-chip-label': 'chipTitle',
       'close-storage': 'closeCard', 'close-status': 'closeCard',
-      'close-visibility': 'closeCard', 'close-buildings': 'closeCard',
+      'close-buildings': 'closeCard',
       'close-journal': 'closeCard', 'close-top': 'closeCard',
     };
     Object.keys(ids).forEach((id) => {
@@ -1195,6 +1192,9 @@ function createApp(options) {
     const open = !!view;
     if (!open) selectedBranch = null;
     wrap.hidden = !open;
+    // Открытая карточка прячет подписи зон под ней (has-card).
+    const stage = $('scene-stage');
+    if (stage) stage.classList.toggle('has-card', open);
     if (close) {
       close.textContent = '✕';
       close.setAttribute('aria-label', t('closeCard'));
@@ -1239,6 +1239,9 @@ function createApp(options) {
       toggle.hidden = artFailed;
       toggle.textContent = sceneMode ? t('modeList') : t('modeScene');
     }
+    // Активная вкладка «Крепость» в нижней навигации — только в режиме сцены.
+    const railScene = $('rail-scene');
+    if (railScene) railScene.classList.toggle('active', sceneMode);
 
     if (sceneMode) {
       card.hidden = false;
@@ -1284,11 +1287,27 @@ function createApp(options) {
 
   // Шторка вторичной карточки: одна открытая за раз, работает и в сцене,
   // и в «списком» — на весь экран поверх фона, без скролла страницы.
+  // Карта «шторка → вкладка нижней навигации»: открытая шторка подсвечивает
+  // свою вкладку, закрытие снимает подсветку со всех.
+  const SHEET_TABS = {
+    'card-storage': 'rail-storage',
+    'card-status': 'rail-status',
+    'card-buildings': 'rail-buildings',
+    'card-journal': 'rail-journal',
+    'card-top': 'rail-top',
+  };
+
   function openSheet(id) {
     PANEL_CARDS.forEach((cardId) => {
       const el = $(cardId);
       if (el) el.hidden = cardId !== id;
     });
+    Object.keys(SHEET_TABS).forEach((cardId) => {
+      const tab = $(SHEET_TABS[cardId]);
+      if (tab) tab.classList.toggle('active', cardId === id);
+    });
+    const sceneTab = $('rail-scene');
+    if (sceneTab && id) sceneTab.classList.toggle('active', false);
   }
 
   function setViewMode(mode) {
@@ -1311,18 +1330,30 @@ function createApp(options) {
     showOnly('screens-fortress');
     const now = effectiveNow();
     const view = describeTimer(state, lang, now);
-    const sub = $('brand-sub');
-    if (sub) sub.textContent = displayName(state, '');
+    const title = $('brand-title');
+    const name = displayName(state, '');
+    if (title) title.textContent = name;
+    const avatar = $('brand-avatar');
+    if (avatar) avatar.textContent = name ? name.charAt(0).toUpperCase() : '';
 
     const stockBig = $('stock-big');
     if (stockBig) stockBig.textContent = String(state.stock ?? 0);
     const stockOf = $('stock-of');
     if (stockOf) stockOf.textContent = t('stockOf', { cap: state.capacity ?? 0 });
-    const stockChip = $('stock-chip');
-    if (stockChip) {
-      stockChip.textContent = t('chipStock', {
-        stock: state.stock ?? 0, cap: state.capacity ?? 0,
-      });
+    const chipCount = $('stock-chip-count');
+    if (chipCount) {
+      chipCount.textContent = `${state.stock ?? 0}/${state.capacity ?? 0}`;
+    }
+    const chipBar = $('stock-chip-bar');
+    if (chipBar) chipBar.style.width = view.stockPercent + '%';
+    const chipTimer = $('stock-chip-timer');
+    if (chipTimer) {
+      const full = (state.capacity ?? 0) > 0 && (state.stock ?? 0) >= state.capacity;
+      const left = state.next_snowball_at
+        ? Math.max(0, state.next_snowball_at - now)
+        : 0;
+      chipTimer.hidden = full || left <= 0;
+      chipTimer.textContent = full || left <= 0 ? '' : formatDuration(left, lang);
     }
     const barWrap = $('stock-bar-wrap');
     if (barWrap) barWrap.setAttribute('aria-valuenow', String(view.stockPercent));
@@ -1629,7 +1660,6 @@ function createApp(options) {
     const sheets = {
       'rail-storage': 'card-storage',
       'rail-status': 'card-status',
-      'rail-visibility': 'card-visibility',
       'rail-buildings': 'card-buildings',
       'rail-journal': 'card-journal',
       'rail-top': 'card-top',
@@ -1642,7 +1672,9 @@ function createApp(options) {
         openSheet(current && !current.hidden ? null : sheetId);
       });
     });
-    ['storage', 'status', 'visibility', 'buildings', 'journal', 'top'].forEach((key) => {
+    // Вкладка «Крепость» — это режим сцены, а не шторка.
+    on('rail-scene', () => setViewMode('scene'));
+    ['storage', 'status', 'buildings', 'journal', 'top'].forEach((key) => {
       on('close-' + key, () => openSheet(null));
     });
   }

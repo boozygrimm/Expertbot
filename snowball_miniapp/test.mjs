@@ -74,7 +74,7 @@ function fakeDocument(ids) {
 }
 
 const ALL_IDS = [
-  'app', 'brand-title', 'brand-sub', 'lang-switch', 'lang-ru', 'lang-en', 'main',
+  'app', 'brand-avatar', 'brand-title', 'brand-sub', 'lang-switch', 'lang-ru', 'lang-en', 'main',
   'screen-loading', 'loading-text', 'screen-login', 'login-text', 'screen-error',
   'error-text', 'retry-btn', 'screen-offseason', 'offseason-title', 'offseason-body',
   'offseason-hint', 'offseason-refresh-btn', 'screens-fortress', 'storage-title',
@@ -85,7 +85,8 @@ const ALL_IDS = [
   'visibility-state', 'visibility-btn', 'buildings-title', 'buildings-plates',
   'buildings-hint', 'build-banner', 'energy-pill', 'journal-title', 'journal-rows', 'journal-empty', 'top-title',
   'top-chat', 'top-rows', 'top-empty', 'demo-notice', 'refresh-btn', 'toast',
-  'stock-chip', 'rail',
+  'stock-chip', 'stock-chip-label', 'stock-chip-count', 'stock-chip-bar',
+  'stock-chip-timer', 'rail', 'rail-scene',
   'card-buildings', 'card-scene', 'view-toggle', 'scene-stage', 'scene-bg',
   'scene-layers', 'scene-hits', 'scene-loading', 'scene-selected', 'scene-close',
   'scene-card', 'scene-hint',
@@ -302,7 +303,10 @@ test('start renders the fortress screen and all panels from state', async () => 
   assert.equal(doc._nodes['stock-big'].textContent, '3');
   assert.equal(doc._nodes['stock-of'].textContent, 'из 5 на складе');
   assert.equal(doc._nodes['stock-bar'].style.width, '60%');
-  assert.equal(doc._nodes['stock-chip'].textContent, 'Снежки 3/5');
+  assert.equal(doc._nodes['stock-chip-count'].textContent, '3/5');
+  assert.equal(doc._nodes['stock-chip-label'].textContent, 'Снежки');
+  assert.equal(doc._nodes['brand-title'].textContent, 'Тестер');
+  assert.equal(doc._nodes['brand-avatar'].textContent, 'Т');
   assert.equal(doc._nodes['xp-value'].textContent, '12');
   assert.equal(doc._nodes['energy-value'].textContent, '1');
   assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
@@ -975,7 +979,8 @@ test('page template keeps both placeholders and the build meta', () => {
   assert.ok(html.includes('telegram-web-app.js'));
   for (const id of ['stock-big', 'craft-btn', 'visibility-btn', 'buildings-plates', 'journal-rows', 'top-rows',
     'card-scene', 'scene-stage', 'scene-layers', 'scene-hits', 'scene-selected', 'scene-card', 'view-toggle',
-    'stock-chip', 'rail', 'card-stats', 'energy-hint']) {
+    'stock-chip', 'stock-chip-count', 'stock-chip-label', 'stock-chip-bar', 'stock-chip-timer',
+    'rail', 'rail-scene', 'card-stats', 'brand-avatar', 'energy-hint']) {
     assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
   }
 });
