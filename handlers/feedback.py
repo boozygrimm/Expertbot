@@ -47,29 +47,33 @@ def _display_name(user: types.User | None) -> str:
     return name or (f'@{user.username}' if getattr(user, 'username', None) else f'ID {user.id}')
 
 
-def _category_picker_content(*, from_menu: bool = True) -> tuple[str, types.InlineKeyboardMarkup]:
+def _category_picker_content(*, from_menu: bool = True, lang: str = 'ru') -> tuple[str, types.InlineKeyboardMarkup]:
     text = (
         '💬 <b>Обратная связь</b>\n\n'
         'Поделись впечатлением, идеей или найденным багом — '
         'владелец читает все отзывы, а полезные репорты учитываются для наград тестеров 🏆\n\n'
         'Выбери категорию:'
     )
+    if lang == 'en':
+        text = ('💬 <b>Feedback</b>\n\nShare your experience, idea or a bug. '
+                'The owner reads all feedback, and helpful reports count towards tester rewards 🏆\n\n'
+                'Choose a category:')
     b = InlineKeyboardBuilder()
     b.row(
-        types.InlineKeyboardButton(text='🐛 Баг', callback_data=f'{FB_PREFIX}cat:bug'),
-        types.InlineKeyboardButton(text='💡 Идея', callback_data=f'{FB_PREFIX}cat:idea'),
+        types.InlineKeyboardButton(text='🐛 Bug' if lang == 'en' else '🐛 Баг', callback_data=f'{FB_PREFIX}cat:bug'),
+        types.InlineKeyboardButton(text='💡 Idea' if lang == 'en' else '💡 Идея', callback_data=f'{FB_PREFIX}cat:idea'),
     )
     b.row(
-        types.InlineKeyboardButton(text='⭐ Впечатление', callback_data=f'{FB_PREFIX}cat:review'),
-        types.InlineKeyboardButton(text='💬 Другое', callback_data=f'{FB_PREFIX}cat:other'),
+        types.InlineKeyboardButton(text='⭐ Review' if lang == 'en' else '⭐ Впечатление', callback_data=f'{FB_PREFIX}cat:review'),
+        types.InlineKeyboardButton(text='💬 Other' if lang == 'en' else '💬 Другое', callback_data=f'{FB_PREFIX}cat:other'),
     )
     if from_menu:
         b.row(
-            types.InlineKeyboardButton(text='‹ Главное меню', callback_data='umenu:home'),
-            types.InlineKeyboardButton(text='❌ Отмена', callback_data=f'{FB_PREFIX}cancel'),
+            types.InlineKeyboardButton(text='‹ Main menu' if lang == 'en' else '‹ Главное меню', callback_data='umenu:home'),
+            types.InlineKeyboardButton(text='❌ Cancel' if lang == 'en' else '❌ Отмена', callback_data=f'{FB_PREFIX}cancel'),
         )
     else:
-        b.row(types.InlineKeyboardButton(text='❌ Отмена', callback_data=f'{FB_PREFIX}cancel'))
+        b.row(types.InlineKeyboardButton(text='❌ Cancel' if lang == 'en' else '❌ Отмена', callback_data=f'{FB_PREFIX}cancel'))
     return text, b.as_markup()
 
 
@@ -104,15 +108,19 @@ async def maybe_send_feedback_nudge(message: types.Message) -> bool:
     if not due:
         return False
 
+    from handlers.user_menu import get_menu_lang
+    lang = await get_menu_lang(user)
     b = InlineKeyboardBuilder()
     b.row(
-        types.InlineKeyboardButton(text='📝 Оставить отзыв', callback_data=f'{FB_PREFIX}open'),
-        types.InlineKeyboardButton(text='🙅 Не напоминать', callback_data=f'{FB_PREFIX}dismiss_nudge'),
+        types.InlineKeyboardButton(text='📝 Leave feedback' if lang == 'en' else '📝 Оставить отзыв', callback_data=f'{FB_PREFIX}open'),
+        types.InlineKeyboardButton(text='🙅 Don’t remind me' if lang == 'en' else '🙅 Не напоминать', callback_data=f'{FB_PREFIX}dismiss_nudge'),
     )
     try:
         await message.answer(
-            '💬 <i>Если есть минутка — поделись впечатлением или найденным багом. '
-            'Активных тестеров будем отдельно награждать!</i>',
+            ('💬 <i>If you have a minute, share your experience or report a bug. '
+             'Active testers will be rewarded!</i>' if lang == 'en' else
+             '💬 <i>Если есть минутка — поделись впечатлением или найденным багом. '
+             'Активных тестеров будем отдельно награждать!</i>'),
             parse_mode='HTML',
             reply_markup=b.as_markup(),
             disable_notification=True,
@@ -216,6 +224,7 @@ async def _save_and_reply(
     category: str,
     body: str,
     source: str,
+    lang: str = 'ru',
 ) -> dict:
     user = message.from_user
     doc = await feedback_store.save_feedback(
@@ -228,11 +237,12 @@ async def _save_and_reply(
         source=source,
     )
     emoji, label = feedback_store.CATEGORIES.get(doc['category'], ('💬', 'Другое'))
-    await message.answer(
+    reply = (f'✅ <b>Thank you! Feedback #{doc["feedback_id"]}</b> saved.\n'
+             'The owner will receive it; helpful reports and ideas count towards tester rewards 🏆'
+             if lang == 'en' else
         f'✅ <b>Спасибо! Отзыв #{doc["feedback_id"]}</b> ({emoji} {label}) записан.\n'
-        'Владелец получит его в сводке, а полезные репорты и идеи учитываются для наград тестеров 🏆',
-        parse_mode='HTML',
-    )
+        'Владелец получит его в сводке, а полезные репорты и идеи учитываются для наград тестеров 🏆')
+    await message.answer(reply, parse_mode='HTML')
     if not user or user.id != ADMIN_ID:
         await _notify_owner_new_feedback(getattr(message, 'bot', None), doc)
     return doc
@@ -256,7 +266,7 @@ async def cmd_feedback(message: types.Message, command: CommandObject | None = N
     if getattr(message.chat, 'type', None) != 'private':
         await message.answer(
             '💬 Чтобы оставить отзыв, напиши <code>/feedback твой текст</code> здесь '
-            'или открой личку бота и нажми «💬 Оставить отзыв» в <code>/menu</code>.',
+            'или открой личку бота и нажми «💬 Обратная связь» в <code>/menu</code>.',
             parse_mode='HTML',
         )
         return
@@ -273,15 +283,18 @@ async def user_feedback_callback(callback: types.CallbackQuery, state: FSMContex
     parts = (callback.data or '').split(':')
     op = parts[1] if len(parts) > 1 else ''
 
+    from handlers.user_menu import get_menu_lang
+    lang = await get_menu_lang(callback.from_user)
+
     if op == 'open':
         await state.clear()
-        text, markup = _category_picker_content(from_menu=True)
+        text, markup = _category_picker_content(from_menu=True, lang=lang)
         await _edit_or_send(callback.message, text, markup)
         return await callback.answer()
 
     if op == 'cancel':
         await state.clear()
-        await callback.answer('Отменено')
+        await callback.answer('Cancelled' if lang == 'en' else 'Отменено')
         try:
             await callback.message.delete()
         except Exception:
@@ -292,7 +305,7 @@ async def user_feedback_callback(callback: types.CallbackQuery, state: FSMContex
         await state.clear()
         if callback.from_user:
             await feedback_store.dismiss_nudge(db.db, callback.from_user.id)
-        await callback.answer('Хорошо, больше не будем напоминать 👍')
+        await callback.answer('Okay, no more reminders 👍' if lang == 'en' else 'Хорошо, больше не будем напоминать 👍')
         try:
             await callback.message.delete()
         except Exception:
@@ -303,19 +316,20 @@ async def user_feedback_callback(callback: types.CallbackQuery, state: FSMContex
         cat = parts[2]
         emoji, label = feedback_store.CATEGORIES[cat]
         await state.set_state(FeedbackInput.waiting)
-        await state.update_data(category=cat)
+        await state.update_data(category=cat, lang=lang)
         b = InlineKeyboardBuilder()
-        b.row(types.InlineKeyboardButton(text='❌ Отмена', callback_data=f'{FB_PREFIX}cancel'))
-        await _edit_or_send(
-            callback.message,
-            f'{emoji} <b>Отзыв · {label}</b>\n\n'
-            'Напиши свой текст одним сообщением (до 2000 символов). '
-            'Можно подробно: где, что произошло или что хотелось бы улучшить.',
-            b.as_markup(),
-        )
+        b.row(types.InlineKeyboardButton(text='❌ Cancel' if lang == 'en' else '❌ Отмена', callback_data=f'{FB_PREFIX}cancel'))
+        if lang == 'en':
+            label = {'bug': 'Bug', 'idea': 'Idea', 'review': 'Review', 'other': 'Other'}[cat]
+            prompt = f'{emoji} <b>Feedback · {label}</b>\n\nSend your feedback in one message (up to 2000 characters).'
+        else:
+            prompt = (f'{emoji} <b>Отзыв · {label}</b>\n\n'
+                      'Напиши свой текст одним сообщением (до 2000 символов). '
+                      'Можно подробно: где, что произошло или что хотелось бы улучшить.')
+        await _edit_or_send(callback.message, prompt, b.as_markup())
         return await callback.answer()
 
-    await callback.answer('Неизвестная кнопка.')
+    await callback.answer('Unknown button.' if lang == 'en' else 'Неизвестная кнопка.')
 
 
 @router.message(FeedbackInput.waiting, F.chat.type == 'private', F.text, ~F.text.startswith('/'))
@@ -326,7 +340,7 @@ async def receive_user_feedback(message: types.Message, state: FSMContext) -> No
     await state.clear()
     if not body:
         return
-    await _save_and_reply(message, category=cat, body=body, source='menu')
+    await _save_and_reply(message, category=cat, body=body, source='menu', lang=data.get('lang', 'ru'))
 
 
 # --- Owner digest & tester stats -------------------------------------------

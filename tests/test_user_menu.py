@@ -64,6 +64,9 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
         self.client = AsyncMongoMockClient()
         self.fake_db = SimpleNamespace(settings=self.client.user_menu_test.settings)
         self.state = _FakeState()
+        patcher = patch.object(user_menu, 'db', self.fake_db)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def _private_message(self, text='/menu', user_id=777):
         return SimpleNamespace(
@@ -112,7 +115,7 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
                     'umenu:voice',
                     'umenu:help',
                     'fb:open',
-                    'umenu:support',
+                    'umenu:language',
                     'umenu:home',
                     'umenu:close',
                 },
@@ -135,7 +138,7 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
             markup = msg.answer.await_args.kwargs['reply_markup']
             web_apps = [b for b in _all_buttons(markup) if b.web_app is not None]
             self.assertEqual(len(web_apps), 1)
-            self.assertEqual(web_apps[0].text, '⚔️ Play RAID: Magic of Steel')
+            self.assertEqual(web_apps[0].text, '⚔️ Играть в RAID: Магия стали')
             self.assertIn('lang=en', web_apps[0].web_app.url)
             msg.bot.delete_message.assert_not_awaited()
 
@@ -145,6 +148,36 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
             msg2.answer.return_value = SimpleNamespace(message_id=502)
             await user_menu.cmd_menu(msg2, self.state)
             msg2.bot.delete_message.assert_awaited_once_with(chat_id=777, message_id=501)
+
+    async def test_language_toggle_persists_and_localizes_menu_screens(self):
+        cb = self._callback('umenu:language')
+        await user_menu.user_menu_callback(cb, self.state)
+        self.assertIn('Main menu', cb.message.edit_text.await_args.args[0])
+        markup = cb.message.edit_text.await_args.kwargs['reply_markup']
+        self.assertIn('💬 Feedback', [b.text for b in _all_buttons(markup)])
+        self.assertIn('umenu:language', _callbacks(markup))
+        self.assertNotIn('umenu:support', _callbacks(markup))
+        self.assertEqual(await user_menu.get_menu_lang(cb.from_user), 'en')
+        with patch('handlers.feedback.maybe_send_feedback_nudge', AsyncMock(return_value=False)):
+            msg = self._private_message()
+            await user_menu.cmd_menu(msg, self.state)
+            self.assertIn('Main menu', msg.answer.await_args.args[0])
+        for op, expected in [('help', 'Quick help'), ('voice', 'Voice transcription'),
+                             ('ask:img', 'Create an image'), ('ask:song', 'Find music')]:
+            sub = self._callback('umenu:' + op)
+            await user_menu.user_menu_callback(sub, self.state)
+            self.assertIn(expected, sub.message.edit_text.await_args.args[0])
+        back = self._callback('umenu:language')
+        await user_menu.user_menu_callback(back, self.state)
+        self.assertIn('Главное меню', back.message.edit_text.await_args.args[0])
+        self.assertEqual(await user_menu.get_menu_lang(back.from_user), 'ru')
+
+    async def test_language_save_failure_does_not_claim_success(self):
+        cb = self._callback('umenu:language')
+        with patch.object(user_menu, 'set_menu_lang', AsyncMock(side_effect=RuntimeError)):
+            await user_menu.user_menu_callback(cb, self.state)
+        self.assertTrue(cb.answer.await_args.kwargs['show_alert'])
+        cb.message.edit_text.assert_not_awaited()
 
     async def test_private_menu_shows_snowball_button_only_when_module_enabled(self):
         # По умолчанию SNOWBALL_ENABLED=0: в меню одна Web App-кнопка (RAID).
@@ -163,7 +196,7 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_snowball_menu_rules_back_and_disabled_guard(self):
         with patch.dict(os.environ, {'SNOWBALL_ENABLED': '1'}), \
-                patch('handlers.snowball.snowball_launcher_lang', AsyncMock(return_value='en')):
+                patch('handlers.user_menu.get_menu_lang', AsyncMock(return_value='en')):
             cb = self._callback('umenu:snowball')
             await user_menu.user_menu_callback(cb, self.state)
             markup = cb.message.edit_text.await_args.kwargs['reply_markup']
