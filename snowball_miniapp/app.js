@@ -548,10 +548,15 @@ function describeBuild(state, lang, nowSeconds) {
 }
 
 function renderBuildings(container, doc, state, lang, nowSeconds, onBuy, onlyKey) {
-  clearNode(container);
   const views = describeBranches(state || {}, lang || 'ru', nowSeconds);
-  views.forEach((view) => {
-    if (onlyKey && view.key !== onlyKey) return;
+  // Не заменяем DOM каждую секунду: это сбрасывает фокус и мешает прокрутке.
+  // buildLeft/buildPercent не выводятся в карточке; отображаемый таймер — label.
+  const visibleViews = views.filter((view) => !onlyKey || view.key === onlyKey);
+  const signature = JSON.stringify([lang, onlyKey, visibleViews.map(({ buildLeft, buildPercent, ...view }) => view)]);
+  if (!onlyKey && container._snowballBuildingsSignature === signature) return;
+  if (!onlyKey) container._snowballBuildingsSignature = signature;
+  clearNode(container);
+  visibleViews.forEach((view) => {
     const card = doc.createElement('div');
     card.className = 'plate branch-card';
     card.dataset.branch = view.key;

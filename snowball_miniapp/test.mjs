@@ -658,6 +658,44 @@ test('buildings render seven branches with buy buttons and post /upgrade', async
   assert.equal(doc._nodes['energy-value'].textContent, '7');
 });
 
+test('tile refresh preserves nodes until displayed building data changes', async () => {
+  let current = activeState({ energy: 1, branches: [{
+    key: 'warehouse', step: 0, max_step: 25, next_step: 1, next_price: 3,
+    next_gain: 1, effect: 0, level: 0,
+  }] });
+  const fetch = async (url) => {
+    if (url.includes('/state')) return { ok: true, json: async () => current };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  await app.refreshAll(true);
+  const grid = doc._nodes['buildings-plates'];
+  const first = grid.children[0];
+  assert.equal(first.children.find((node) => node.tagName === 'BUTTON').disabled, true);
+  await app.refreshAll(false);
+  assert.equal(grid.children[0], first, 'unchanged refresh must preserve scroll and focus');
+  current = { ...current, energy: 5 };
+  await app.refreshAll(false);
+  assert.notEqual(grid.children[0], first);
+  assert.equal(grid.children[0].children.find((node) => node.tagName === 'BUTTON').disabled, false);
+});
+
+test('tile styles allow scrolling and readable unclipped cards', () => {
+  const css = readFileSync(join(HERE, 'snowball.css'), 'utf8');
+  const rule = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const match = css.match(new RegExp(escaped + '\\s*\\{([^}]*)\\}'));
+    assert.ok(match, `missing ${selector}`);
+    return match[1];
+  };
+  assert.match(rule('.tiles-view'), /overflow-y:\s*auto/);
+  assert.match(rule('.tiles-grid'), /grid-auto-rows:\s*auto/);
+  assert.match(rule('.tiles-grid .plate'), /background:\s*#102c45/);
+  assert.match(rule('.tiles-grid .plate'), /overflow:\s*visible/);
+  assert.match(css, /@media\s*\(max-width:\s*300px\)/);
+});
+
 test('upgrade error is shown as a toast with price details', async () => {
   const fetch = async (url) => {
     if (url.endsWith('/upgrade')) {
@@ -902,6 +940,9 @@ test('scene loads lazily, renders layers and hit areas, and falls back to the pa
   hit.click();
   assert.equal(doc._nodes['scene-selected'].hidden, true);
   assert.equal(doc._nodes['scene-card'].children.length, 0);
+  hit.click();
+  assert.equal(doc._nodes['scene-card'].children.length, 1, 'same scene card reopens after closing');
+  hit.click();
 
   // Переключатель возвращает плитки: сцена и зоны скрыты, плитки видны,
   // кнопка вида остаётся в шапке.
