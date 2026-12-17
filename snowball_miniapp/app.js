@@ -25,6 +25,43 @@ const VIEW_KEY = 'snowball_view';
 // Уровень ветки 0–5 → стадия спрайта; совпадает с manifest.level_to_stage.
 const DEFAULT_LEVEL_TO_STAGE = [1, 1, 1, 3, 3, 5, 5];
 
+// Небольшие советы в одном и том же порядке на обоих языках.
+const TIP_INTERVAL_MS = 20000;
+const GAME_TIPS = {
+  ru: [
+    '❄️ Ответь на сообщение командой «снежок», чтобы бросить в игрока.',
+    '🎲 «снежок рандом» выбирает случайную размороженную цель.',
+    '👥 «снежок в чат 3» бросает максимум в трёх участников беседы.',
+    '🎯 Серия тратит все снежки и заканчивается на первом результате не «мимо».',
+    '⏳ После прицельной заморозки повторный прицельный бросок в цель — через 12 часов.',
+    '🧊 При заморозке бросать нельзя, но лепить и улучшать постройки можно.',
+    '🧤 Ручная лепка готовит снежок и сокращает оставшуюся заморозку на 10 секунд.',
+    '⚡ +1 энергия за заморозку размороженной цели; ещё +1 — за новый для неё эффект.',
+    '✨ Один и тот же активный эффект на цели не даёт повторный бонус энергии.',
+    '🏗️ Энергия улучшает постройки; скачки уровня строятся по одному заказу.',
+    '📦 Склад увеличивает запас, а Мастерская ускоряет производство.',
+    '🛡️ Стены снижают шанс заморозки, Обогрев сокращает её время.',
+    '🏰 «форт» показывает крепость, а «-форт» скрывает её от других.',
+    '📅 Сезон длится с 1 октября до 1 мая по UTC.',
+  ],
+  en: [
+    '❄️ Reply to a message with /snowball to throw at that player.',
+    '🎲 /snowball random picks a random unfrozen target.',
+    '👥 /snowball in chat 3 targets up to three chat members.',
+    '🎯 A series spends all snowballs and ends on the first result that is not a miss.',
+    '⏳ After a targeted freeze, wait 12 hours before targeting that player again.',
+    '🧊 While frozen, you cannot throw, but you can craft and upgrade buildings.',
+    '🧤 Manual crafting makes a snowball and reduces remaining freeze by 10 seconds.',
+    '⚡ Earn 1 energy for freezing an unfrozen target, plus 1 for an effect not active on them.',
+    '✨ Reapplying the same active effect to a target gives no extra effect energy.',
+    '🏗️ Spend energy on buildings; level jumps are built one at a time.',
+    '📦 The warehouse increases capacity; the workshop speeds up production.',
+    '🛡️ Walls reduce the chance of being frozen; the heater shortens freezes.',
+    '🏰 /форт shows a fortress; -форт hides yours from other players.',
+    '📅 The season runs from October 1 to May 1 UTC.',
+  ],
+};
+
 const STRINGS = {
   ru: {
     title: 'Снежки · Крепость',
@@ -833,6 +870,8 @@ function createApp(options) {
   let top = { chat_id: null, entries: [] };
   let busy = false;
   let ticker = null;
+  let tipTicker = null;
+  let tipIndex = 0;
   let loadedAtMs = Date.now();
   let nextSyncAttemptMs = 0;
 
@@ -1232,6 +1271,7 @@ function createApp(options) {
     const stage = $('scene-stage');
     const loading = $('scene-loading');
     const hint = $('scene-hint');
+    if (hint) hint.textContent = GAME_TIPS[lang][tipIndex % GAME_TIPS[lang].length];
     const available = artAvailable();
     const ready = available && artBgLoaded;
     const sceneMode = ready && viewMode === 'scene';
@@ -1258,7 +1298,6 @@ function createApp(options) {
         loading.hidden = true;
         loading.textContent = '';
       }
-      if (hint) hint.textContent = t('sceneHint');
       const views = describeBranches(state, lang, now);
       const layers = sceneLayers(artManifest, views);
       renderSceneLayers(layers);
@@ -1280,8 +1319,6 @@ function createApp(options) {
       loading.hidden = !loadingArt;
       loading.textContent = loadingArt ? t('sceneLoading') : '';
     }
-    // Подсказка внизу: в режиме плиток — текст «Построек».
-    if (hint) hint.textContent = t('buildingsHint');
   }
 
   function selectBranch(branch) {
@@ -1686,6 +1723,12 @@ function createApp(options) {
     });
   }
 
+  function advanceTip() {
+    tipIndex = (tipIndex + 1) % GAME_TIPS[lang].length;
+    const hint = $('scene-hint');
+    if (hint) hint.textContent = GAME_TIPS[lang][tipIndex];
+  }
+
   function start() {
     bind();
     const saved = (() => {
@@ -1705,6 +1748,10 @@ function createApp(options) {
     // Первый вход без выбора пользователя: стартовый язык из Telegram
     // сохраняется на профиль (решение владельца 2026-12-16).
     refreshAll(true, !saved && !!deviceLang);
+    if (!tipTicker) {
+      tipTicker = setInterval(advanceTip, TIP_INTERVAL_MS);
+      if (tipTicker && typeof tipTicker.unref === 'function') tipTicker.unref();
+    }
     if (!demo) {
       ticker = setInterval(() => {
         if (state && state.season_active) { renderState(); void syncDue(); }
@@ -1716,7 +1763,9 @@ function createApp(options) {
 
   function stop() {
     if (ticker) clearInterval(ticker);
+    if (tipTicker) clearInterval(tipTicker);
     ticker = null;
+    tipTicker = null;
   }
 
   return {
@@ -1736,7 +1785,7 @@ function createApp(options) {
     getApiBase: () => apiBase,
     setState,
     syncDue,
-    _internal: { describeTimer, eventSummary, buildApiBase, formatDuration, makeRequestId },
+    _internal: { describeTimer, eventSummary, buildApiBase, formatDuration, makeRequestId, advanceTip },
   };
 }
 
@@ -1776,6 +1825,8 @@ if (typeof document !== 'undefined') {
 
 export {
   STRINGS,
+  GAME_TIPS,
+  TIP_INTERVAL_MS,
   PLATE_KEYS,
   normalizeLang,
   formatDuration,

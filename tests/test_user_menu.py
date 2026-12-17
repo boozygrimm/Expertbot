@@ -216,6 +216,26 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
             cb.message.edit_text.assert_not_awaited()
             self.assertTrue(cb.answer.await_args.kwargs['show_alert'])
 
+    async def test_snowball_help_pages_ru_en_navigation(self):
+        with patch.dict(os.environ, {'SNOWBALL_ENABLED': '1'}):
+            for lang in ('ru', 'en'):
+                with self.subTest(lang=lang), patch.object(user_menu, 'get_menu_lang', AsyncMock(return_value=lang)):
+                    throws = self._callback('umenu:snowball_rules')
+                    await user_menu.user_menu_callback(throws, self.state)
+                    text = throws.message.edit_text.await_args.args[0]
+                    self.assertIn('(1/2)', text)
+                    self.assertIn('12', text)
+                    self.assertIn('umenu:snowball_rules:fortress', _callbacks(
+                        throws.message.edit_text.await_args.kwargs['reply_markup']))
+                    fortress = self._callback('umenu:snowball_rules:fortress')
+                    await user_menu.user_menu_callback(fortress, self.state)
+                    text = fortress.message.edit_text.await_args.args[0]
+                    self.assertIn('(2/2)', text)
+                    self.assertIn('+форт', text)
+                    self.assertIn('umenu:snowball_rules:throws', _callbacks(
+                        fortress.message.edit_text.await_args.kwargs['reply_markup']))
+                    self.assertLess(len(text), 1200)
+
     async def test_snowball_menu_rejects_group_callbacks(self):
         cb = self._callback('umenu:snowball', chat_type='supergroup')
         with patch.dict(os.environ, {'SNOWBALL_ENABLED': '1'}):

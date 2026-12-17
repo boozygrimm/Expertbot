@@ -9,6 +9,8 @@ import { dirname, join } from 'node:path';
 
 import {
   STRINGS,
+  GAME_TIPS,
+  TIP_INTERVAL_MS,
   PLATE_KEYS,
   normalizeLang,
   formatDuration,
@@ -330,6 +332,53 @@ test('start renders the fortress screen and all panels from state', async () => 
   const stateCall = calls.find(([url]) => url.includes('/state'));
   assert.ok(stateCall[1].headers['X-Telegram-Init-Data'].startsWith('query_id='));
   assert.match(stateCall[0], /\/api\/snowball\/state\?language=ru$/);
+});
+
+test('game tips rotate slowly, survive rerenders and translate without resetting', async () => {
+  assert.equal(TIP_INTERVAL_MS, 20000);
+  assert.equal(GAME_TIPS.ru.length, GAME_TIPS.en.length);
+  assert.ok(GAME_TIPS.ru.length >= 10);
+  assert.ok(GAME_TIPS.ru.every((tip) => tip.length <= 110));
+  assert.ok(GAME_TIPS.en.every((tip) => tip.length <= 110));
+  const { app, doc } = buildApp({ demo: true });
+  await app.refreshAll(true);
+  assert.equal(doc._nodes['scene-hint'].textContent, GAME_TIPS.ru[0]);
+  app._internal.advanceTip();
+  assert.equal(doc._nodes['scene-hint'].textContent, GAME_TIPS.ru[1]);
+  app.setViewMode('list');
+  assert.equal(doc._nodes['scene-hint'].textContent, GAME_TIPS.ru[1]);
+  app.applyLanguage('en', false);
+  assert.equal(doc._nodes['scene-hint'].textContent, GAME_TIPS.en[1]);
+  for (let i = 1; i < GAME_TIPS.en.length; i += 1) app._internal.advanceTip();
+  assert.equal(doc._nodes['scene-hint'].textContent, GAME_TIPS.en[0]);
+  app.stop();
+});
+
+test('tip timer starts once and is cleared when the app stops', async () => {
+  const oldSet = globalThis.setInterval;
+  const oldClear = globalThis.clearInterval;
+  const timers = [];
+  const cleared = [];
+  globalThis.setInterval = (fn, delay) => {
+    const handle = { fn, delay, unref() {} };
+    timers.push(handle);
+    return handle;
+  };
+  globalThis.clearInterval = (handle) => cleared.push(handle);
+  try {
+    const { app, doc } = buildApp({ demo: true });
+    app.start();
+    await app.refreshAll(true);
+    assert.equal(timers.length, 1);
+    assert.equal(timers[0].delay, 20000);
+    timers[0].fn();
+    assert.equal(doc._nodes['scene-hint'].textContent, GAME_TIPS.ru[1]);
+    app.stop();
+    assert.deepEqual(cleared, timers);
+  } finally {
+    globalThis.setInterval = oldSet;
+    globalThis.clearInterval = oldClear;
+  }
 });
 
 test('offseason state shows the closed-season screen instead of the fortress', async () => {
