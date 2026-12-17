@@ -74,20 +74,23 @@ function fakeDocument(ids) {
 }
 
 const ALL_IDS = [
-  'app', 'brand-avatar', 'brand-title', 'brand-sub', 'lang-switch', 'lang-ru', 'lang-en', 'main',
-  'screen-loading', 'loading-text', 'screen-login', 'login-text', 'screen-error',
+  'app', 'brand-avatar', 'brand-title', 'lang-btn', 'main',
+  'screen-loading', 'loading-text', 'screen-login', 'login-text', 'login-title', 'screen-error',
   'error-text', 'retry-btn', 'screen-offseason', 'offseason-title', 'offseason-body',
   'offseason-hint', 'offseason-refresh-btn', 'screens-fortress', 'storage-title',
   'frozen-pill', 'stock-big', 'stock-of', 'stock-bar-wrap', 'stock-bar',
   'stock-progress', 'production-hint', 'craft-btn', 'craft-hint', 'status-title',
-  'frozen-line', 'effect-line', 'xp-label', 'xp-value',
+  'frozen-line', 'effect-line',
   'energy-label', 'energy-value', 'energy-hint', 'visibility-title',
-  'visibility-state', 'visibility-btn', 'buildings-title', 'buildings-plates',
-  'buildings-hint', 'build-banner', 'energy-pill', 'journal-title', 'journal-rows', 'journal-empty', 'top-title',
+  'visibility-state', 'visibility-btn', 'buildings-plates',
+  'build-banner', 'journal-title', 'journal-rows', 'journal-empty', 'top-title',
   'top-chat', 'top-rows', 'top-empty', 'demo-notice', 'refresh-btn', 'toast',
-  'stock-chip', 'stock-chip-label', 'stock-chip-count', 'stock-chip-bar',
-  'stock-chip-timer', 'rail', 'rail-scene',
-  'card-buildings', 'card-scene', 'view-toggle', 'scene-stage', 'scene-bg',
+  'stats-band', 'stock-count', 'stock-mini-bar', 'craft-open',
+  'btn-top', 'btn-journal', 'btn-status', 'hint-box',
+  'tiles-view',
+  'card-storage', 'card-status', 'card-journal', 'card-top',
+  'close-storage', 'close-status', 'close-journal', 'close-top',
+  'card-scene', 'view-toggle', 'view-ico', 'view-cap', 'scene-stage', 'scene-bg',
   'scene-layers', 'scene-hits', 'scene-loading', 'scene-selected', 'scene-close',
   'scene-card', 'scene-hint',
 ];
@@ -303,11 +306,9 @@ test('start renders the fortress screen and all panels from state', async () => 
   assert.equal(doc._nodes['stock-big'].textContent, '3');
   assert.equal(doc._nodes['stock-of'].textContent, 'из 5 на складе');
   assert.equal(doc._nodes['stock-bar'].style.width, '60%');
-  assert.equal(doc._nodes['stock-chip-count'].textContent, '3/5');
-  assert.equal(doc._nodes['stock-chip-label'].textContent, 'Снежки');
+  assert.equal(doc._nodes['stock-count'].textContent, '3/5');
   assert.equal(doc._nodes['brand-title'].textContent, 'Тестер');
   assert.equal(doc._nodes['brand-avatar'].textContent, 'Т');
-  assert.equal(doc._nodes['xp-value'].textContent, '12');
   assert.equal(doc._nodes['energy-value'].textContent, '1');
   assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
   assert.equal(doc._nodes['journal-rows'].children.length, 1);
@@ -747,7 +748,7 @@ test('a weak device starts without the scene and skips art until asked', async (
   await flushAsync();
   assert.equal(app.getViewMode(), 'list');
   assert.equal(calls.filter((call) => call.url.includes('snowball_art')).length, 0);
-  assert.equal(doc._nodes['card-buildings'].hidden, true);
+  assert.equal(doc._nodes['tiles-view'].hidden, false);
   assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
   // Игрок может сам включить сцену: тогда арт грузится лениво.
   doc._nodes['view-toggle'].click();
@@ -816,7 +817,7 @@ test('scene loads lazily, renders layers and hit areas, and falls back to the pa
   assert.equal(doc._nodes['card-scene'].hidden, false);
   assert.equal(doc._nodes['scene-loading'].hidden, false);
   assert.equal(doc._nodes['scene-loading'].textContent, STRINGS.ru.sceneLoading);
-  assert.equal(doc._nodes['card-buildings'].hidden, true);
+  assert.equal(doc._nodes['tiles-view'].hidden, true);
 
   const bg = doc._nodes['scene-bg'];
   assert.equal(bg.src, 'snowball_art/bg.webp');
@@ -825,10 +826,11 @@ test('scene loads lazily, renders layers and hit areas, and falls back to the pa
   await flushAsync(1);
 
   assert.equal(doc._nodes['card-scene'].hidden, false);
-  assert.equal(doc._nodes['card-buildings'].hidden, true, 'панель скрыта за сценой');
+  assert.equal(doc._nodes['tiles-view'].hidden, true, 'плитки скрыты за сценой');
   assert.equal(doc._nodes['scene-stage'].hidden, false);
   assert.equal(doc._nodes['view-toggle'].hidden, false);
-  assert.equal(doc._nodes['view-toggle'].textContent, STRINGS.ru.modeList);
+  assert.equal(doc._nodes['view-ico'].textContent, '☰');
+  assert.equal(doc._nodes['view-cap'].textContent, STRINGS.ru.viewCap);
   assert.equal(doc._nodes['scene-layers'].children.length, ART_MANIFEST.layers.length);
   assert.equal(doc._nodes['scene-hits'].children.length, PLATE_KEYS.length);
   const hitKeys = doc._nodes['scene-hits'].children.map((node) => node.dataset.branch);
@@ -856,14 +858,15 @@ test('scene loads lazily, renders layers and hit areas, and falls back to the pa
   assert.equal(doc._nodes['scene-selected'].hidden, true);
   assert.equal(doc._nodes['scene-card'].children.length, 0);
 
-  // Переключатель «Списком» возвращает простую панель: сцена и зоны
-  // скрыты, шапка с кнопкой «Сценой» остаётся.
+  // Переключатель возвращает плитки: сцена и зоны скрыты, плитки видны,
+  // кнопка вида остаётся в шапке.
   doc._nodes['view-toggle'].click();
   assert.equal(doc._nodes['scene-stage'].hidden, true);
   assert.equal(doc._nodes['scene-loading'].hidden, true);
-  assert.equal(doc._nodes['card-buildings'].hidden, true);
+  assert.equal(doc._nodes['tiles-view'].hidden, false);
   assert.equal(doc._nodes['view-toggle'].hidden, false);
-  assert.equal(doc._nodes['view-toggle'].textContent, STRINGS.ru.modeScene);
+  assert.equal(doc._nodes['view-ico'].textContent, '🏔');
+  assert.equal(doc._nodes['view-cap'].textContent, STRINGS.ru.viewCap);
 });
 
 test('scene sprite follows the branch level and upgrades the layer image', async () => {
@@ -929,7 +932,7 @@ test('broken art keeps the simple panel and does not retry the manifest', async 
   await flushAsync();
   assert.equal(calls.filter((url) => url.endsWith('manifest.json')).length, 1);
   assert.equal(doc._nodes['card-scene'].hidden, true);
-  assert.equal(doc._nodes['card-buildings'].hidden, true);
+  assert.equal(doc._nodes['tiles-view'].hidden, false);
   assert.equal(doc._nodes['view-toggle'].hidden, true, 'без арта переключателя вида нет');
   assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
   await app.refreshAll(false);
@@ -949,10 +952,11 @@ test('cheap mode (?lite=1) skips scene art until the scene is chosen by hand', a
   // остаётся видимым (он в шапке экрана) — ручной выбор включает ленивую
   // загрузку арта.
   assert.equal(doc._nodes['card-scene'].hidden, true);
-  assert.equal(doc._nodes['card-buildings'].hidden, true);
+  assert.equal(doc._nodes['tiles-view'].hidden, false);
   assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
   assert.equal(doc._nodes['view-toggle'].hidden, false);
-  assert.equal(doc._nodes['view-toggle'].textContent, STRINGS.ru.modeScene);
+  assert.equal(doc._nodes['view-ico'].textContent, '🏔');
+  assert.equal(doc._nodes['view-cap'].textContent, STRINGS.ru.viewCap);
   doc._nodes['view-toggle'].click();
   await flushAsync(3);
   assert.equal(app.getViewMode(), 'scene');
@@ -963,7 +967,7 @@ test('cheap mode (?lite=1) skips scene art until the scene is chosen by hand', a
   assert.equal(doc._nodes['card-scene'].hidden, false);
   assert.equal(doc._nodes['scene-stage'].hidden, false);
   assert.equal(doc._nodes['scene-layers'].children.length, ART_MANIFEST.layers.length);
-  assert.equal(doc._nodes['card-buildings'].hidden, true);
+  assert.equal(doc._nodes['tiles-view'].hidden, true);
 });
 
 test('default API base is the production bot host', () => {
@@ -979,8 +983,9 @@ test('page template keeps both placeholders and the build meta', () => {
   assert.ok(html.includes('telegram-web-app.js'));
   for (const id of ['stock-big', 'craft-btn', 'visibility-btn', 'buildings-plates', 'journal-rows', 'top-rows',
     'card-scene', 'scene-stage', 'scene-layers', 'scene-hits', 'scene-selected', 'scene-card', 'view-toggle',
-    'stock-chip', 'stock-chip-count', 'stock-chip-label', 'stock-chip-bar', 'stock-chip-timer',
-    'rail', 'rail-scene', 'card-stats', 'brand-avatar', 'energy-hint']) {
+    'view-ico', 'view-cap', 'lang-btn', 'refresh-btn', 'stats-band', 'stock-count', 'stock-mini-bar',
+    'craft-open', 'btn-top', 'btn-journal', 'btn-status', 'tiles-view', 'hint-box',
+    'brand-avatar', 'energy-hint', 'demo-notice']) {
     assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
   }
 });

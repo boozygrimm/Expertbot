@@ -98,78 +98,122 @@ body {
   font-size: 15px;
   font-weight: 800;
 }
+/* Ник — без подзаголовка и без обрезки: переносится на две строки. */
 .brand-text { display: flex; flex-direction: column; min-width: 0; }
-#brand-title { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.brand-sub { color: var(--sb-muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#brand-title {
+  font-size: 15px;
+  font-weight: 700;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .topbar-actions { display: flex; align-items: center; gap: 7px; flex: none; }
-.lang-switch { display: inline-flex; border: 1px solid var(--sb-card-border); border-radius: 999px; overflow: hidden; flex: none; }
-.lang-btn { appearance: none; border: 0; background: transparent; color: var(--sb-muted); font-weight: 700; font-size: 12px; padding: 7px 11px; cursor: pointer; }
-.lang-btn[aria-pressed="true"] { background: var(--sb-accent); color: #06263e; }
-/* Переключатель вида — всегда в шапке: из «списком» видна «Сценой». */
+.lang-btn {
+  appearance: none;
+  border: 1px solid var(--sb-card-border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--sb-text);
+  font-weight: 700;
+  font-size: 12px;
+  padding: 7px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.lang-btn:active { background: rgba(127, 211, 255, 0.25); }
+/* «Вид» — значок сверху, подпись снизу. */
 .scene-toggle {
   appearance: none;
   margin: 0;
-  padding: 7px 11px;
-  font-size: 12px;
-  font-weight: 700;
-  border-radius: 999px;
+  padding: 4px 9px 5px;
+  border-radius: 12px;
   flex: none;
   cursor: pointer;
   color: var(--sb-text);
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid rgba(173, 216, 255, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  line-height: 1.1;
 }
 .scene-toggle:active { background: rgba(127, 211, 255, 0.25); }
-
-/* --- Показатели: одна карточка, три ячейки --- */
-.stats-strip { position: relative; z-index: 2; flex: none; padding: 8px 0 6px; }
-.stats-card {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  gap: 0;
-  margin: 0;
-  padding: 8px 6px;
-  background: var(--sb-panel);
-}
-.stat-cell {
+.view-ico { font-size: 15px; line-height: 1.1; }
+.view-cap { font-size: 9.5px; font-weight: 700; color: var(--sb-muted); }
+.refresh-btn {
   appearance: none;
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 2px 8px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  font: inherit;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--sb-card-border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--sb-text);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1;
 }
-button.stat-cell { cursor: pointer; }
-.stat-cell + .stat-cell { border-left: 1px solid rgba(173, 216, 255, 0.16); }
-.stat-ico { flex: none; font-size: 20px; line-height: 1; }
+.refresh-btn:active { background: rgba(127, 211, 255, 0.25); }
+
+/* --- Полоса показателей под шапкой (chrome) --- */
+.stats-band {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0 4px;
+}
+.band-left { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.band-right { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: none; }
+.band-stock { display: flex; align-items: center; gap: 8px; }
+.band-btns { display: flex; gap: 5px; flex-wrap: wrap; }
+.stat-window {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 58px;
+  padding: 6px 10px;
+  background: var(--sb-panel);
+  border: 1px solid var(--sb-card-border);
+  border-radius: 12px;
+}
+.stat-window strong { font-size: 18px; font-weight: 800; line-height: 1.1; }
+.stock-window { min-width: 74px; }
+.win-caption {
+  font-size: 9.5px;
+  color: var(--sb-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
 .snow-dot {
-  width: 20px;
-  height: 20px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: radial-gradient(circle at 34% 30%, #ffffff 0%, #dfeefb 55%, #a9c9e4 100%);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
-.stat-info { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
-.stat-label {
-  font-size: 9px;
-  color: var(--sb-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.stock-mini-bar { height: 4px; width: 100%; }
+.band-btn {
+  appearance: none;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--sb-card-border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--sb-text);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
 }
-.stat-value { font-size: 17px; font-weight: 800; line-height: 1.15; color: var(--sb-text); }
-.stat-timer { font-size: 10px; color: var(--sb-muted); }
-.stock-mini-bar { height: 5px; margin-top: 3px; }
-.stats-frozen { position: absolute; top: -9px; right: 10px; }
+.band-btn.active { background: rgba(127, 211, 255, 0.24); color: #ffffff; }
+.band-btn:active { background: rgba(127, 211, 255, 0.16); }
+.craft-open { width: auto; margin-top: 0; padding: 9px 16px; font-size: 14px; border-radius: 999px; }
 
 #main { position: relative; z-index: 2; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 #main > .card.center { margin: auto; width: 100%; }
@@ -216,6 +260,41 @@ button.stat-cell { cursor: pointer; }
 .btn-primary { background: linear-gradient(180deg, #8fd8ff, #5fb8ee); color: #04253c; border-color: transparent; }
 .btn-ghost { background: transparent; }
 .plates { display: grid; grid-template-columns: 1fr; gap: 10px; }
+/* Вид «плитки»: сетка 2 колонки, 7 карточек в один экран без скролла. */
+.tiles-view {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  overflow: hidden;
+}
+.tiles-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 6px;
+  align-content: stretch;
+}
+.tiles-grid .plate {
+  min-height: 0;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+}
+.tiles-grid .branch-head b { font-size: 12.5px; }
+.tiles-grid .branch-level { font-size: 10px; padding: 1px 6px; }
+.tiles-grid .branch-bar { height: 5px; flex: none; }
+.tiles-grid .branch-step { font-size: 10px; }
+.tiles-grid .branch-current { font-size: 11.5px; }
+.tiles-grid .branch-next { font-size: 11px; }
+.tiles-grid .branch-jump { font-size: 10px; }
+.tiles-grid .btn-buy { margin-top: auto; padding: 6px 8px; font-size: 12px; }
 .plate { border: 1px solid var(--sb-card-border); border-radius: 12px; padding: 12px 12px; color: var(--sb-muted); background: rgba(255, 255, 255, 0.035); }
 .branch-card { display: flex; flex-direction: column; gap: 6px; }
 .branch-head { display: flex; align-items: center; gap: 8px; }
@@ -278,17 +357,21 @@ button.stat-cell { cursor: pointer; }
   overflow: hidden;
   background: transparent;
 }
-.scene-note {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 12px;
-  z-index: 5;
-  width: auto;
+/* Подсказки — прямоугольный бокс внизу, не посередине экрана. */
+.hint-box {
+  flex: none;
+  position: relative;
+  z-index: 6;
+  margin-top: 6px;
+  padding: 7px 10px;
+  background: var(--sb-panel);
+  border: 1px solid var(--sb-card-border);
+  border-radius: 12px;
   text-align: center;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
 }
-#scene-loading { top: 50%; bottom: auto; transform: translateY(-50%); }
+.hint-box .hint { margin: 0; text-shadow: none; }
+.hint-box .hint + .hint { margin-top: 4px; }
+.hint-box .build-banner { margin: 0 0 5px; }
 .scene-layer {
   position: absolute;
   display: block;
@@ -410,7 +493,7 @@ button.stat-cell { cursor: pointer; }
 .sheet {
   position: absolute;
   inset: 0;
-  z-index: 12;
+  z-index: 18;
   margin: 0;
   padding: 12px;
   overflow-y: auto;
@@ -419,67 +502,10 @@ button.stat-cell { cursor: pointer; }
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
-/* --- Нижняя навигация (по мокапу) --- */
-.rail { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 2px; }
-.nav-main {
-  display: flex;
-  gap: 4px;
-  padding: 5px;
-  background: var(--sb-panel);
-  border: 1px solid var(--sb-card-border);
-  border-radius: 18px;
-}
-.nav-tab {
-  appearance: none;
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 7px 2px;
-  border: 0;
-  border-radius: 13px;
-  background: transparent;
-  color: var(--sb-muted);
-  font-size: 10.5px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.nav-tab::before { font-size: 17px; line-height: 1.1; }
-#rail-scene::before { content: "🏰"; }
-#rail-buildings::before { content: "🔨"; }
-#rail-storage::before { content: "🎒"; }
-#rail-top::before { content: "🏆"; }
-#rail-journal::before { content: "📜"; }
-.nav-tab.active { background: rgba(127, 211, 255, 0.24); color: #ffffff; }
-.nav-tab:active { background: rgba(127, 211, 255, 0.16); }
-.nav-sub { display: flex; justify-content: center; align-items: center; gap: 10px; }
-.nav-mini {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 0;
-  background: transparent;
-  color: var(--sb-muted);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 8px;
-  cursor: pointer;
-}
-.nav-mini::before { font-size: 13px; }
-#rail-status::before { content: "🛡️"; }
-#refresh-btn::before { content: "↻"; }
-.nav-mini:active { color: var(--sb-text); }
-
 @media (max-width: 380px) {
   .scene-hit-label { font-size: 10px; padding: 2px 6px; }
-  .nav-tab { font-size: 9.5px; }
-  .stat-ico { font-size: 17px; }
-  .stat-value { font-size: 15px; }
+  .band-btn { font-size: 10.5px; padding: 5px 8px; }
+  .stat-window strong { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .scene-hit, .bar span { transition: none !important; }

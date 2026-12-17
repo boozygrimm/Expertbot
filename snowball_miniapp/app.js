@@ -11,7 +11,7 @@ const PLATE_KEYS = ['warehouse', 'workshop', 'range', 'polygon', 'press', 'heate
 // Вторичные карточки крепости: в режиме сцены они скрыты и открываются
 // шторками с рельса, в режиме «списком» показываются как обычный стек.
 const PANEL_CARDS = ['card-storage', 'card-status',
-  'card-buildings', 'card-journal', 'card-top'];
+  'card-journal', 'card-top'];
 const LEVEL_ROMAN = ['—', 'I', 'II', 'III', 'IV', 'V'];
 const BRANCH_UNITS = {
   warehouse: 'places', workshop: 'percent', range: 'pp', polygon: 'effects',
@@ -46,6 +46,7 @@ const STRINGS = {
     perHourUnit: 'шт/ч',
     frozenPill: 'Заморожен',
     craftStart: 'Лепить снежок вручную',
+    craftOpen: 'Лепить',
     craftBusy: 'Лепится… осталось {time}',
     craftReady: 'Лепка готова — забери снежок!',
     craftCollect: 'Забрать снежок',
@@ -56,7 +57,6 @@ const STRINGS = {
     frozenNone: 'Не заморожен.',
     effectLine: 'Эффект: {title} (ещё {time})',
     effectNone: 'Смешного эффекта нет.',
-    xpLabel: 'Опыт сезона',
     energyLabel: 'Энергия',
     energyHint: 'Энергия — счётчик заморозок с новыми эффектами (1 за каждую).',
     visibility: 'Крепость для других',
@@ -64,7 +64,6 @@ const STRINGS = {
     visibilityHidden: 'Скрыта: другие не видят твою крепость.',
     visibilityShow: 'Сделать открытой',
     visibilityHide: 'Скрыть крепость',
-    buildings: 'Постройки',
     buildingsHint: 'Энергия тратится на постройки: подуровни вступают сразу, скачки уровня (I–V) робот строит по одному заказу.',
     branch_warehouse: 'Склад',
     branch_workshop: 'Мастерская',
@@ -133,16 +132,11 @@ const STRINGS = {
     sceneLoading: 'Загружаем сцену…',
     sceneBuilding: 'Строится… {time}',
     closeCard: 'Закрыть',
-    modeList: '☰ Списком',
-    modeScene: '☰ Сценой',
+    viewCap: 'Вид',
     modeLabel: 'Вид построек',
-    railStorage: 'Склад',
     railStatus: 'Состояние',
-    railScene: 'Крепость',
-    railBuildings: 'Постройки',
     railJournal: 'Журнал',
     railTop: 'Топ',
-    chipTitle: 'Снежки',
   },
   en: {
     title: 'Snowballs · Fortress',
@@ -164,6 +158,7 @@ const STRINGS = {
     perHourUnit: 'pcs/h',
     frozenPill: 'Frozen',
     craftStart: 'Craft a snowball manually',
+    craftOpen: 'Craft',
     craftBusy: 'Crafting… {time} left',
     craftReady: 'Crafting is done — take the snowball!',
     craftCollect: 'Take the snowball',
@@ -174,7 +169,6 @@ const STRINGS = {
     frozenNone: 'Not frozen.',
     effectLine: 'Effect: {title} ({time} left)',
     effectNone: 'No silly effect.',
-    xpLabel: 'Season XP',
     energyLabel: 'Energy',
     energyHint: 'Energy counts freezes with new effects (1 per new effect).',
     visibility: 'Fortress visibility',
@@ -182,7 +176,6 @@ const STRINGS = {
     visibilityHidden: 'Hidden: others cannot see your fortress.',
     visibilityShow: 'Make visible',
     visibilityHide: 'Hide the fortress',
-    buildings: 'Buildings',
     buildingsHint: 'Spend Energy on buildings: sublevels apply instantly, level jumps (I–V) are built by the robot one order at a time.',
     branch_warehouse: 'Warehouse',
     branch_workshop: 'Workshop',
@@ -251,16 +244,11 @@ const STRINGS = {
     sceneLoading: 'Loading the scene…',
     sceneBuilding: 'Building… {time}',
     closeCard: 'Close',
-    modeList: '☰ As list',
-    modeScene: '☰ As scene',
+    viewCap: 'View',
     modeLabel: 'Buildings view',
-    railStorage: 'Storage',
     railStatus: 'Status',
-    railScene: 'Fortress',
-    railBuildings: 'Buildings',
     railJournal: 'Journal',
     railTop: 'Top',
-    chipTitle: 'Snowballs',
   },
 };
 
@@ -970,10 +958,11 @@ function createApp(options) {
     if (tg && typeof tg.setHeaderColor === 'function') {
       try { tg.setHeaderColor('#0b2239'); } catch (_) { /* ignore */ }
     }
-    const ru = $('lang-ru');
-    const en = $('lang-en');
-    if (ru) ru.setAttribute('aria-pressed', String(lang === 'ru'));
-    if (en) en.setAttribute('aria-pressed', String(lang === 'en'));
+    const langBtn = $('lang-btn');
+    if (langBtn) {
+      langBtn.textContent = lang === 'ru' ? 'EN' : 'RU';
+      langBtn.setAttribute('aria-pressed', 'false');
+    }
     renderStaticTexts();
     if (state) renderState();
     renderJournal();
@@ -991,8 +980,6 @@ function createApp(options) {
 
   function renderStaticTexts() {
     if (doc.title !== undefined) doc.title = t('title');
-    const sub = $('brand-sub');
-    if (sub) sub.textContent = t('title');
     const loading = $('loading-text');
     if (loading) loading.textContent = t('loading');
     const loginTitle = $('login-title');
@@ -1015,18 +1002,16 @@ function createApp(options) {
     const offBtn = $('offseason-refresh-btn');
     if (offBtn) offBtn.textContent = t('refresh');
     const ids = {
-      'storage-title': 'storage', 'status-title': 'status', 'xp-label': 'xpLabel',
+      'storage-title': 'storage', 'status-title': 'status',
       'energy-label': 'energyLabel', 'energy-hint': 'energyHint',
-      'visibility-title': 'visibility', 'buildings-title': 'buildings',
-      'buildings-hint': 'buildingsHint', 'journal-title': 'journal', 'journal-empty': 'journalEmpty',
-      'top-title': 'top', 'top-empty': 'topEmpty', 'refresh-btn': 'refresh',
+      'visibility-title': 'visibility',
+      'journal-title': 'journal', 'journal-empty': 'journalEmpty',
+      'top-title': 'top', 'top-empty': 'topEmpty',
+      'view-cap': 'viewCap',
+      'btn-top': 'railTop', 'btn-journal': 'railJournal', 'btn-status': 'railStatus',
+      'craft-open': 'craftOpen',
       'demo-notice': 'demoNotice',
-      'rail-storage': 'railStorage', 'rail-status': 'railStatus',
-      'rail-scene': 'railScene', 'rail-buildings': 'railBuildings',
-      'rail-journal': 'railJournal', 'rail-top': 'railTop',
-      'stock-chip-label': 'chipTitle',
       'close-storage': 'closeCard', 'close-status': 'closeCard',
-      'close-buildings': 'closeCard',
       'close-journal': 'closeCard', 'close-top': 'closeCard',
     };
     Object.keys(ids).forEach((id) => {
@@ -1035,6 +1020,10 @@ function createApp(options) {
     });
     const toggle = $('view-toggle');
     if (toggle) toggle.setAttribute('aria-label', t('modeLabel'));
+    const refresh = $('refresh-btn');
+    if (refresh) refresh.setAttribute('aria-label', t('refresh'));
+    const langBtn = $('lang-btn');
+    if (langBtn) langBtn.textContent = lang === 'ru' ? 'EN' : 'RU';
   }
 
   // -------------------------------------------------------------------------
@@ -1237,15 +1226,17 @@ function createApp(options) {
     // Шторки (PANEL_CARDS) рендерер не трогает — их открывает только рельс.
     if (toggle) {
       toggle.hidden = artFailed;
-      toggle.textContent = sceneMode ? t('modeList') : t('modeScene');
+      const ico = $('view-ico');
+      if (ico) ico.textContent = sceneMode ? '☰' : '🏔';
+      const cap = $('view-cap');
+      if (cap) cap.textContent = t('viewCap');
     }
-    // Активная вкладка «Крепость» в нижней навигации — только в режиме сцены.
-    const railScene = $('rail-scene');
-    if (railScene) railScene.classList.toggle('active', sceneMode);
+    const tiles = $('tiles-view');
 
     if (sceneMode) {
       card.hidden = false;
       if (stage) stage.hidden = false;
+      if (tiles) tiles.hidden = true;
       if (loading) {
         loading.hidden = true;
         loading.textContent = '';
@@ -1259,19 +1250,21 @@ function createApp(options) {
       return;
     }
 
-    // Не сцена: простая панель построек. Пока арт грузится — под шапкой
-    // заглушка; если арт ещё не запрашивали (?lite=1 или выбран список) —
-    // карточка сцены не показывается вовсе, шапка остаётся для перехода.
+    // Не сцена: плитки построек в один экран. Пока арт грузится — заглушка
+    // сцены с текстом в подсказке; если арт сломан или не запрашивали
+    // (?lite=1) — сразу плитки.
     const loadingArt = !artFailed && artRequested && !artBgLoaded;
     card.hidden = artFailed || !loadingArt;
     if (stage) stage.hidden = true;
     const selected = $('scene-selected');
     if (selected) selected.hidden = true;
+    if (tiles) tiles.hidden = loadingArt;
     if (loading) {
       loading.hidden = !loadingArt;
       loading.textContent = loadingArt ? t('sceneLoading') : '';
     }
-    if (hint) hint.textContent = '';
+    // Подсказка внизу: в режиме плиток — текст «Построек».
+    if (hint) hint.textContent = t('buildingsHint');
   }
 
   function selectBranch(branch) {
@@ -1286,15 +1279,14 @@ function createApp(options) {
   }
 
   // Шторка вторичной карточки: одна открытая за раз, работает и в сцене,
-  // и в «списком» — на весь экран поверх фона, без скролла страницы.
-  // Карта «шторка → вкладка нижней навигации»: открытая шторка подсвечивает
-  // свою вкладку, закрытие снимает подсветку со всех.
+  // и в «плитках» — на весь экран поверх фона, без скролла страницы.
+  // Карта «шторка → кнопка в полосе»: открытая шторка подсвечивает
+  // свою кнопку, закрытие снимает подсветку со всех.
   const SHEET_TABS = {
-    'card-storage': 'rail-storage',
-    'card-status': 'rail-status',
-    'card-buildings': 'rail-buildings',
-    'card-journal': 'rail-journal',
-    'card-top': 'rail-top',
+    'card-storage': ['craft-open'],
+    'card-status': ['btn-status'],
+    'card-journal': ['btn-journal'],
+    'card-top': ['btn-top'],
   };
 
   function openSheet(id) {
@@ -1303,11 +1295,11 @@ function createApp(options) {
       if (el) el.hidden = cardId !== id;
     });
     Object.keys(SHEET_TABS).forEach((cardId) => {
-      const tab = $(SHEET_TABS[cardId]);
-      if (tab) tab.classList.toggle('active', cardId === id);
+      SHEET_TABS[cardId].forEach((tabId) => {
+        const tab = $(tabId);
+        if (tab) tab.classList.toggle('active', cardId === id);
+      });
     });
-    const sceneTab = $('rail-scene');
-    if (sceneTab && id) sceneTab.classList.toggle('active', false);
   }
 
   function setViewMode(mode) {
@@ -1340,21 +1332,12 @@ function createApp(options) {
     if (stockBig) stockBig.textContent = String(state.stock ?? 0);
     const stockOf = $('stock-of');
     if (stockOf) stockOf.textContent = t('stockOf', { cap: state.capacity ?? 0 });
-    const chipCount = $('stock-chip-count');
-    if (chipCount) {
-      chipCount.textContent = `${state.stock ?? 0}/${state.capacity ?? 0}`;
+    const stockCount = $('stock-count');
+    if (stockCount) {
+      stockCount.textContent = `${state.stock ?? 0}/${state.capacity ?? 0}`;
     }
-    const chipBar = $('stock-chip-bar');
-    if (chipBar) chipBar.style.width = view.stockPercent + '%';
-    const chipTimer = $('stock-chip-timer');
-    if (chipTimer) {
-      const full = (state.capacity ?? 0) > 0 && (state.stock ?? 0) >= state.capacity;
-      const left = state.next_snowball_at
-        ? Math.max(0, state.next_snowball_at - now)
-        : 0;
-      chipTimer.hidden = full || left <= 0;
-      chipTimer.textContent = full || left <= 0 ? '' : formatDuration(left, lang);
-    }
+    const stockMini = $('stock-mini-bar');
+    if (stockMini) stockMini.style.width = view.stockPercent + '%';
     const barWrap = $('stock-bar-wrap');
     if (barWrap) barWrap.setAttribute('aria-valuenow', String(view.stockPercent));
     const bar = $('stock-bar');
@@ -1403,12 +1386,8 @@ function createApp(options) {
       effectLine.className = view.effect ? '' : 'muted';
     }
 
-    const xp = $('xp-value');
-    if (xp) xp.textContent = String(state.seasonal_xp ?? 0);
     const energy = $('energy-value');
     if (energy) energy.textContent = String(state.energy ?? 0);
-    const energyPill = $('energy-pill');
-    if (energyPill) energyPill.textContent = String(state.energy ?? 0);
 
     const visState = $('visibility-state');
     if (visState) {
@@ -1518,10 +1497,6 @@ function createApp(options) {
         lang = serverLang;
         doc.documentElement.setAttribute('data-snowball-lang', lang);
         if (doc.documentElement.style) doc.documentElement.lang = lang;
-        const ru = $('lang-ru');
-        const en = $('lang-en');
-        if (ru) ru.setAttribute('aria-pressed', String(lang === 'ru'));
-        if (en) en.setAttribute('aria-pressed', String(lang === 'en'));
       }
       if (!state.season_active) {
         renderStaticTexts();
@@ -1646,8 +1621,7 @@ function createApp(options) {
       const el = $(id);
       if (el) el.addEventListener('click', fn);
     };
-    on('lang-ru', () => applyLanguage('ru', true));
-    on('lang-en', () => applyLanguage('en', true));
+    on('lang-btn', () => applyLanguage(lang === 'ru' ? 'en' : 'ru', true));
     on('retry-btn', () => refreshAll(true));
     on('offseason-refresh-btn', () => refreshAll(true));
     on('refresh-btn', () => refreshAll(false));
@@ -1655,15 +1629,13 @@ function createApp(options) {
     on('visibility-btn', () => toggleVisibility());
     on('view-toggle', () => setViewMode(viewMode === 'scene' ? 'list' : 'scene'));
     on('scene-close', () => selectBranch(selectedBranch));
-    // Рельс внизу: текстовые кнопки открывают шторки, чип склада — сразу
-    // карточку лепки; повторное нажатие или «Закрыть» прячет шторку.
+    // Кнопки полосы показателей открывают шторки; повторное нажатие
+    // или «Закрыть» прячет шторку. «Лепить» ведёт в Склад.
     const sheets = {
-      'rail-storage': 'card-storage',
-      'rail-status': 'card-status',
-      'rail-buildings': 'card-buildings',
-      'rail-journal': 'card-journal',
-      'rail-top': 'card-top',
-      'stock-chip': 'card-storage',
+      'craft-open': 'card-storage',
+      'btn-status': 'card-status',
+      'btn-journal': 'card-journal',
+      'btn-top': 'card-top',
     };
     Object.keys(sheets).forEach((btnId) => {
       const sheetId = sheets[btnId];
@@ -1672,9 +1644,7 @@ function createApp(options) {
         openSheet(current && !current.hidden ? null : sheetId);
       });
     });
-    // Вкладка «Крепость» — это режим сцены, а не шторка.
-    on('rail-scene', () => setViewMode('scene'));
-    ['storage', 'status', 'buildings', 'journal', 'top'].forEach((key) => {
+    ['storage', 'status', 'journal', 'top'].forEach((key) => {
       on('close-' + key, () => openSheet(null));
     });
   }

@@ -15,53 +15,51 @@
   <!-- Фон-задник всего приложения: рисунок крепости во весь экран. -->
   <img class="app-bg" id="scene-bg" alt="" decoding="async" draggable="false">
 
-  <!-- Шапка-карточка: аватар, имя, переключатель вида, язык. -->
+  <!-- Шапка: аватар, ник без подзаголовка, «Вид» (значок + подпись),
+       одна кнопка языка, обновление ↻. -->
   <header class="topbar">
     <div class="brand">
       <span class="avatar" id="brand-avatar" aria-hidden="true"></span>
       <div class="brand-text">
         <strong id="brand-title">Снежки · Крепость</strong>
-        <span id="brand-sub" class="brand-sub">Снежки · Крепость</span>
       </div>
     </div>
     <div class="topbar-actions">
-      <button type="button" class="scene-toggle" id="view-toggle" hidden></button>
-      <div class="lang-switch" role="group" id="lang-switch">
-        <button type="button" class="lang-btn" data-lang="ru" id="lang-ru" aria-pressed="true">RU</button>
-        <button type="button" class="lang-btn" data-lang="en" id="lang-en" aria-pressed="false">EN</button>
-      </div>
+      <button type="button" class="scene-toggle" id="view-toggle" hidden>
+        <span class="view-ico" id="view-ico" aria-hidden="true">☰</span>
+        <span class="view-cap" id="view-cap"></span>
+      </button>
+      <button type="button" class="lang-btn lang-single" id="lang-btn" aria-pressed="false">EN</button>
+      <button type="button" class="refresh-btn" id="refresh-btn" aria-label="Обновить">↻</button>
     </div>
   </header>
 
-  <!-- Показатели: одна карточка, три ячейки с иконками. Энергия —
-       просто число (без деления на максимум, решение владельца). -->
-  <div class="stats-strip" id="stats-strip">
-    <section class="card stats-card" id="card-stats">
-      <div class="stat-cell">
-        <span class="stat-ico" aria-hidden="true">🏅</span>
-        <div class="stat-info">
-          <span class="stat-label" id="xp-label"></span>
-          <strong class="stat-value" id="xp-value">0</strong>
-        </div>
+  <!-- Полоса показателей под шапкой: слева окошко энергии + подпись и
+       кнопки Топ/Журнал/Состояние, справа окошко 3/5 + «Лепить» и пилюля
+       «Заморожен». Без XP и таймера на главном (решение владельца). -->
+  <div class="stats-band" id="stats-band">
+    <div class="band-left">
+      <div class="stat-window">
+        <strong id="energy-value">0</strong>
       </div>
-      <div class="stat-cell">
-        <span class="stat-ico" aria-hidden="true">⚡</span>
-        <div class="stat-info">
-          <span class="stat-label" id="energy-label"></span>
-          <strong class="stat-value" id="energy-value">0</strong>
-        </div>
+      <span class="win-caption" id="energy-label"></span>
+      <div class="band-btns">
+        <button type="button" class="band-btn" id="btn-top"></button>
+        <button type="button" class="band-btn" id="btn-journal"></button>
+        <button type="button" class="band-btn" id="btn-status"></button>
       </div>
-      <button type="button" class="stat-cell stock-cell" id="stock-chip">
-        <span class="stat-ico snow-dot" aria-hidden="true"></span>
-        <div class="stat-info">
-          <span class="stat-label" id="stock-chip-label"></span>
-          <strong class="stat-value" id="stock-chip-count">0/0</strong>
-          <div class="bar stock-mini-bar"><span id="stock-chip-bar"></span></div>
-          <span class="stat-timer" id="stock-chip-timer"></span>
+    </div>
+    <div class="band-right">
+      <div class="band-stock">
+        <div class="stat-window stock-window">
+          <span class="snow-dot" aria-hidden="true"></span>
+          <strong id="stock-count">0/0</strong>
+          <div class="bar stock-mini-bar"><span id="stock-mini-bar"></span></div>
         </div>
-      </button>
-      <span class="pill frozen stats-frozen" id="frozen-pill" hidden></span>
-    </section>
+        <button type="button" class="btn craft-open" id="craft-open"></button>
+      </div>
+      <span class="pill frozen" id="frozen-pill" hidden></span>
+    </div>
   </div>
 
   <main id="main">
@@ -95,14 +93,18 @@
             <div class="scene-layers" id="scene-layers"></div>
             <div class="scene-hits" id="scene-hits"></div>
           </div>
-          <p class="hint muted scene-note" id="scene-loading" hidden></p>
-          <p class="hint muted scene-note" id="scene-hint"></p>
         </section>
 
         <div class="scene-selected" id="scene-selected" hidden>
           <button type="button" class="scene-close" id="scene-close" hidden></button>
           <div id="scene-card"></div>
         </div>
+
+        <!-- Вид «плитки»: 7 построек компактной сеткой в один экран,
+             без скролла и без отдельной шторки. -->
+        <section class="tiles-view" id="tiles-view" hidden>
+          <div class="plates tiles-grid" id="buildings-plates"></div>
+        </section>
 
         <section class="card sheet" id="card-storage" hidden>
           <div class="sheet-head">
@@ -137,17 +139,6 @@
           </div>
         </section>
 
-        <section class="card sheet" id="card-buildings" hidden>
-          <div class="sheet-head">
-            <h2 id="buildings-title"></h2>
-            <button type="button" class="sheet-x" id="close-buildings"></button>
-          </div>
-          <span class="pill hidden" id="energy-pill"></span>
-          <p class="build-banner" id="build-banner" hidden></p>
-          <div class="plates" id="buildings-plates"></div>
-          <p class="hint muted" id="buildings-hint"></p>
-        </section>
-
         <section class="card sheet" id="card-journal" hidden>
           <div class="sheet-head">
             <h2 id="journal-title"></h2>
@@ -168,21 +159,13 @@
         </section>
       </div>
 
-      <!-- Нижняя навигация по мокапу: 5 вкладок + вторичная строка. -->
-      <nav class="rail" id="rail">
-        <div class="nav-main">
-          <button type="button" class="nav-tab" id="rail-scene"></button>
-          <button type="button" class="nav-tab" id="rail-buildings" data-sheet="card-buildings"></button>
-          <button type="button" class="nav-tab" id="rail-storage" data-sheet="card-storage"></button>
-          <button type="button" class="nav-tab" id="rail-top" data-sheet="card-top"></button>
-          <button type="button" class="nav-tab" id="rail-journal" data-sheet="card-journal"></button>
-        </div>
-        <div class="nav-sub">
-          <button type="button" class="nav-mini" id="rail-status" data-sheet="card-status"></button>
-          <button type="button" class="nav-mini" id="refresh-btn"></button>
-        </div>
-        <p class="foot" id="demo-notice" hidden></p>
-      </nav>
+      <!-- Подсказки: прямоугольный бокс внизу (не посередине экрана). -->
+      <div class="hint-box" id="hint-box">
+        <p class="build-banner" id="build-banner" hidden></p>
+        <p class="hint" id="scene-hint"></p>
+        <p class="hint muted" id="scene-loading" hidden></p>
+      </div>
+      <p class="foot" id="demo-notice" hidden></p>
     </div>
   </main>
 
