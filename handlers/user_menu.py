@@ -236,6 +236,74 @@ def _support_screen_content() -> tuple[str, types.InlineKeyboardMarkup]:
     return text, b.as_markup()
 
 
+def _snowball_rules_content(lang: str, page: str = 'throws') -> tuple[str, types.InlineKeyboardMarkup]:
+    """Короткие страницы правил с навигацией внутри меню игры."""
+    page = 'fortress' if page == 'fortress' else 'throws'
+    if lang == 'en':
+        if page == 'throws':
+            text = (
+                '❄️ <b>Snowballs · Throws</b> (1/2)\n\n'
+                '• Reply with <code>/snowball</code> or use <code>/snowball @username</code> '
+                'for a player known to the bot.\n'
+                '• <code>/snowball random</code> picks a random player; '
+                '<code>/snowball in chat 3</code> picks up to 3 chat members.\n'
+                '• <code>/snowball @username 3</code> throws a series: '
+                'all 3 are spent; the first non-miss ends it.\n'
+                '• A targeted freeze blocks another targeted throw at that player for 12 hours.\n'
+                '• A frozen player cannot throw, but can still craft.'
+            )
+        else:
+            text = (
+                '🏰 <b>Snowballs · Fortress</b> (2/2)\n\n'
+                '• Open the fortress from the game menu. Snowballs are made automatically; '
+                'manual crafting also works while frozen.\n'
+                '• Earn 1 energy for freezing an unfrozen target and 1 for an effect '
+                'not currently active on that target.\n'
+                '• Spend energy on buildings. Level jumps take time; only one build runs at once.\n'
+                '• <code>/форт</code> shows your fortress; reply or add @username to view another. '
+                '<code>+форт</code> / <code>-форт</code> opens / hides yours.\n'
+                '• The season runs October 1–May 1 (UTC); progress resets afterwards.'
+            )
+        next_label = '🏰 Fortress ›' if page == 'throws' else '‹ ❄️ Throws'
+        back_label, close_label = '‹ Snowballs', '❌ Close'
+    else:
+        if page == 'throws':
+            text = (
+                '❄️ <b>Снежки · Броски</b> (1/2)\n\n'
+                '• Ответь игроку командой <code>снежок</code> или напиши <code>снежок @username</code> '
+                '(бот должен знать этот ник).\n'
+                '• <code>снежок рандом</code> выбирает случайную цель; '
+                '<code>снежок в чат 3</code> — до трёх участников беседы.\n'
+                '• <code>снежок @username 3</code> — серия: тратятся все три, '
+                'а первый исход не «мимо» её завершает.\n'
+                '• После прицельной заморозки нельзя прицельно бросать в эту цель 12 часов.\n'
+                '• При заморозке бросать нельзя, но лепить снежки можно.\n\n'
+                '<i>Команды без / в группе работают, если бот получает обычные сообщения.</i>'
+            )
+        else:
+            text = (
+                '🏰 <b>Снежки · Крепость</b> (2/2)\n\n'
+                '• Открой крепость из меню игры. Снежки появляются сами; '
+                'ручная лепка доступна и при заморозке.\n'
+                '• +1 энергия за заморозку размороженной цели и +1 за эффект, '
+                'который на ней сейчас не действует.\n'
+                '• Энергия нужна для построек. Скачки уровня строятся по одному заказу.\n'
+                '• <code>форт</code> показывает свою крепость; ответ или @username — чужую. '
+                '<code>+форт</code> / <code>-форт</code> открывает / скрывает твою.\n'
+                '• Сезон: с 1 октября до 1 мая (UTC), затем прогресс обнуляется.'
+            )
+        next_label = '🏰 Крепость ›' if page == 'throws' else '‹ ❄️ Броски'
+        back_label, close_label = '‹ Снежки', '❌ Закрыть'
+    other = 'fortress' if page == 'throws' else 'throws'
+    markup = types.InlineKeyboardMarkup(inline_keyboard=[[
+        types.InlineKeyboardButton(text=next_label, callback_data=f'{USER_MENU_PREFIX}snowball_rules:{other}'),
+    ], [
+        types.InlineKeyboardButton(text=back_label, callback_data=f'{USER_MENU_PREFIX}snowball'),
+        types.InlineKeyboardButton(text=close_label, callback_data=f'{USER_MENU_PREFIX}close'),
+    ]])
+    return text, markup
+
+
 async def _edit_or_send(message: types.Message, text: str, reply_markup: types.InlineKeyboardMarkup) -> None:
     try:
         await message.edit_text(text, parse_mode='HTML', reply_markup=reply_markup)
@@ -342,32 +410,7 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
             text = LAUNCHER_TEXTS[lang]['private']
             markup = snowball_launcher_keyboard(lang)
         else:
-            if lang == 'en':
-                text = ('❄️ <b>Snowballs · How to play</b>\n\n'
-                        '• In a group, reply with <code>/snowball</code> or use '
-                        '<code>/snowball @username</code>.\n'
-                        '• Try <code>/snowball random</code> or '
-                        '<code>/snowball in chat 3</code>.\n'
-                        '• Open the fortress to craft snowballs, upgrade buildings, '
-                        'and see your journal and latest chat leaderboard.\n'
-                        '• The season runs from October 1 to May 1 (UTC).')
-            else:
-                text = ('❄️ <b>Снежки · Как играть</b>\n\n'
-                        '• В беседе ответь на сообщение командой <code>/снежок</code> '
-                        'или напиши <code>/снежок @username</code>.\n'
-                        '• Попробуй <code>/снежок рандом</code> или '
-                        '<code>/снежок в чат 3</code>.\n'
-                        '• В крепости можно лепить снежки, улучшать постройки и '
-                        'смотреть журнал и топ последней беседы.\n'
-                        '• Сезон длится с 1 октября до 1 мая (UTC).')
-            markup = types.InlineKeyboardMarkup(inline_keyboard=[[
-                types.InlineKeyboardButton(
-                    text='‹ Снежки' if lang == 'ru' else '‹ Snowballs',
-                    callback_data=f'{USER_MENU_PREFIX}snowball'),
-                types.InlineKeyboardButton(
-                    text='❌ Закрыть' if lang == 'ru' else '❌ Close',
-                    callback_data=f'{USER_MENU_PREFIX}close'),
-            ]])
+            text, markup = _snowball_rules_content(lang, parts[2] if len(parts) > 2 else 'throws')
         await _edit_or_send(callback.message, text, markup)
         return await callback.answer()
 
