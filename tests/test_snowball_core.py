@@ -140,6 +140,15 @@ class ProductionTests(unittest.TestCase):
         self.assertEqual(core.apply_production(profile, NOW + 15 * 3600), 0)
         self.assertEqual(profile.stock, 5)
 
+    def test_full_warehouse_never_banks_partial_production(self):
+        profile = core.create_profile(1, NOW)
+        profile.stock = 5
+        core.warm_profile(profile, NOW + 1800)
+        self.assertEqual(profile.last_production_at, NOW + 1800)
+        profile.stock = 4
+        self.assertEqual(core.apply_production(profile, NOW + 3600), 0)
+        self.assertEqual(core.apply_production(profile, NOW + 5400), 1)
+
     def test_fractional_hour_is_carried_forward(self):
         profile = core.create_profile(1, NOW)
         # Частые обращения не сбрасывают производство: дробный остаток копится.

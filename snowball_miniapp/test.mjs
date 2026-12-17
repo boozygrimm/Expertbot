@@ -221,6 +221,16 @@ test('full warehouse says there is nothing left to wait for', () => {
   assert.equal(view.stockText, STRINGS.ru.stockProgressFull);
 });
 
+test('expired production timer never claims an empty warehouse is full', () => {
+  for (const lang of ['ru', 'en']) {
+    const view = describeTimer(activeState({ stock: 0, next_snowball_at: NOW - 1 }), lang, NOW);
+    assert.equal(view.stockText, STRINGS[lang].stockProgressUpdating);
+    assert.notEqual(view.stockText, STRINGS[lang].stockProgressFull);
+    const unknown = describeTimer(activeState({ stock: 0, next_snowball_at: null }), lang, NOW);
+    assert.equal(unknown.stockText, STRINGS[lang].stockProgressUnknown);
+  }
+});
+
 test('manual craft transitions from busy to ready at ends_at', () => {
   const craft = { started_at: NOW - 100, duration_ms: 900000, ends_at: NOW + 800 };
   const busy = describeTimer(activeState({ manual_craft: craft }), 'ru', NOW);
@@ -430,6 +440,41 @@ test('craft button starts manual crafting with a one-time request_id', async () 
   await app.craftAction();
   // Пока лепка идёт — повторный тап не отправляет /craft/start.
   assert.equal(bodies.length, 1);
+});
+
+test('manual craft is available while frozen and shows actual production rate', async () => {
+  let started = false;
+  const current = activeState({ stock: 0, production_rate: 1 / 2040,
+    frozen_until: NOW + 20, is_frozen: true });
+  const fetch = async (url) => {
+    if (url.includes('/craft/start')) { started = true; return { ok: true, json: async () => current }; }
+    if (url.includes('/state')) return { ok: true, json: async () => current };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [] }) };
+    return { ok: true, json: async () => ({ entries: [] }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  await app.refreshAll(true);
+  assert.equal(doc._nodes['craft-btn'].disabled, false);
+  assert.match(doc._nodes['production-hint'].textContent, /1\.76 шт\/ч/);
+  assert.doesNotMatch(doc._nodes['production-hint'].textContent, /шт\/ч в час/);
+  assert.match(doc._nodes['craft-hint'].textContent, /заморозку на 10 с/);
+  await app.craftAction();
+  assert.equal(started, true);
+});
+
+test('expired production or craft timer refreshes from server once', async () => {
+  let calls = 0;
+  const fetch = async (url) => {
+    if (url.includes('/state')) calls += 1;
+    return { ok: true, json: async () => activeState({ stock: 1 }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  app.setState(activeState({ stock: 0, next_snowball_at: NOW - 1,
+    manual_craft: { started_at: NOW - 901, duration_ms: 900000, ends_at: NOW - 1 } }));
+  await Promise.all([app.syncDue(), app.syncDue()]);
+  assert.equal(calls, 1);
+  assert.equal(app.getState().stock, 1);
+  assert.equal(doc._nodes['stock-big'].textContent, '1');
 });
 
 test('craft button collects a finished snowball', async () => {

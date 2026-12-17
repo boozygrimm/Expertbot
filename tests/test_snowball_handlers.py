@@ -257,6 +257,29 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('✨ Sneezing — 6 h 0 min', text)
         self.assertIn('XP: +10 for you, +5 Boris', text)
 
+    async def test_snowball_without_slash_uses_same_throw(self):
+        await self.seed(1)
+        await self.seed(2, display_name='Борис')
+        msg = self.message('Снежок', reply_from={'id': 2, 'is_bot': False, 'first_name': 'Борис'})
+        await snowball_handlers.cmd_snowball_without_slash(msg, SimpleNamespace(update_id=601))
+        self.assertIn('Борис', self.reply_texts()[0])
+        self.assertEqual((await self.store.get_profile(1, self.season_id)).stock, 2)
+
+    async def test_snowball_without_slash_supports_random(self):
+        await self.seed(1)
+        await self.seed(2, display_name='Борис')
+        msg = self.message('снежок рандом')
+        await snowball_handlers.cmd_snowball_without_slash(msg, SimpleNamespace(update_id=602))
+        self.assertIn('Борис', self.reply_texts()[0])
+
+    async def test_fort_privacy_aliases(self):
+        await self.seed(1)
+        for text, visible in (('-форт', False), ('+ФОРТ', True)):
+            msg = self.message(text)
+            self.assertTrue(snowball_handlers._is_fortress_toggle(msg))
+            await snowball_handlers.cmd_fortress_toggle(msg)
+            self.assertEqual((await self.store.get_profile(1, self.season_id)).fortress_visible, visible)
+
     async def test_username_target_resolved_from_message_history(self):
         await self.seed(1)
         await self.seed(2, display_name='Борис', username='boris')
@@ -926,20 +949,27 @@ async def run():
     with patch.object(snowball_handlers, '_service', service), \
          patch.object(auth, 'db', fake), patch.object(admin_panel, 'db', fake), \
          patch.object(logger, 'db', fake):
-        out = await send(1, '/снежок', reply_to=reply)
+        out = await send(1, 'снежок', reply_to=reply)
         assert len(out) == 1 and 'Борис' in out[0] and '🧊 Заморозка: 30 с' in out[0], out
         # Повторная доставка того же update — no-op.
-        out = await send(1, '/снежок', reply_to=reply)
+        out = await send(1, 'снежок', reply_to=reply)
         assert out == [], out
         # Борис в 12-часовом кулдауне после прицельного попадания: массовая
         # выборка заменяет его другим участником (остаётся одна Вера).
         out = await send(2, '/snowball in chat 2')
         assert len(out) == 1 and 'Вера' in out[0] and '🧊 Frozen: 30 sec' in out[0], out
         assert 'Snowballs left: 1' in out[0], out
-        out = await send(3, '-креп')
+        out = await send(3, '-форт')
         assert len(out) == 1 and 'Крепость скрыта' in out[0], out
         out = await send(4, '/снежок рандом')
         assert len(out) == 1 and ('🧊 Заморозка:' in out[0] or 'Подходящих целей нет' in out[0]), out
+        await database.settings.update_one({'setting': 'feature_panel', 'chat_id': -101},
+                                           {'$set': {'features.snowball': False}})
+        out = await send(5, 'снежок', reply_to=reply)
+        assert not any('Заморозка:' in text for text in out), out
+        assert (await store.get_profile(1, season_id)).fortress_visible is False
+        out = await send(6, '+форт')
+        assert (await store.get_profile(1, season_id)).fortress_visible is False
     profile = await store.get_profile(1, season_id)
     assert profile.fortress_visible is False
     await bot.session.close()

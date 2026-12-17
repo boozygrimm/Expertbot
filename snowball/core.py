@@ -151,6 +151,11 @@ def _apply_production_inplace(profile: Profile, now: float, config: Config) -> i
     rate = effective_production_rate(config, profile, now)
     last = float(profile.last_production_at or now)
     elapsed = now - last
+    # На полном складе время производства не копится, даже если с момента
+    # последней проверки прошло меньше периода изготовления одного снежка.
+    if elapsed > 0 and int(profile.stock) >= effective_capacity(config, profile, now):
+        profile.last_production_at = float(now)
+        return 0
     if elapsed <= 0 or rate <= 0:
         return 0
     produced_raw = int(elapsed * rate)

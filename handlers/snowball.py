@@ -1,11 +1,11 @@
 """«Снежки» — Telegram-команды (Этап D) и вход в снежную Mini App (Этап E).
 
-Парсит команду (`/снежок`, `/снежки`, `/snowball`), вызывает доменный сервис
+Парсит команду (`/снежок`, `/снежки`, `снежок`, `снежки`, `/snowball`), вызывает доменный сервис
 и рендерит ответ. Игровых правил здесь нет: исходы, награды, запас, кулдауны,
 профили и идемпотентность — в `snowball/service.py` и ядре `snowball/core.py`.
 
 Язык ответа выбирает алиас команды: `/снежок`/`/снежки` → RU, `/snowball` → EN
-(концепт §2). `+креп` / `-креп` — переключатель видимости крепости; язык ответа
+(концепт §2). `+креп` / `-креп` и `+форт` / `-форт` — переключатель видимости крепости; язык ответа
 берётся из сохранённого языка профиля.
 
 Этап E: `/крепость` (и диплинк `/start snowball`) в личке показывает карточку
@@ -53,7 +53,7 @@ logger = logging.getLogger(__name__)
 RU_COMMANDS = {'снежок', 'снежки'}
 
 #: Приватность крепости (концепт §3): один MVP-флаг `fortress_visible`.
-FORTRESS_TOGGLES = {'+креп': True, '-креп': False}
+FORTRESS_TOGGLES = {'+креп': True, '-креп': False, '+форт': True, '-форт': False}
 
 #: Карточка входа в «крепость» в личке (`/крепость`, `/start snowball`).
 #: Хранится тот же ключ, что у меню: новая карточка заменяет старую.
@@ -137,8 +137,8 @@ TEXTS: dict[str, dict[str, str]] = {
         'race': '❄️ Не получилось из-за одновременных команд — попробуй ещё раз.',
         'pending': '❄️ Эта команда уже выполняется — подожди секунду.',
         'error': '❄️ Что-то пошло не так — попробуй ещё раз.',
-        'fortress_visible': '🏰 Крепость открыта: другие игроки видят её и журнал.',
-        'fortress_hidden': '🏰 Крепость скрыта: другие игроки её не видят.',
+        'fortress_visible': '🏰 Крепость открыта для будущего просмотра. Просмотр чужих крепостей пока не реализован.',
+        'fortress_hidden': '🏰 Крепость скрыта для будущего просмотра. Просмотр чужих крепостей пока не реализован.',
         'unknown_player': 'игрок #{id}',
         'miss_single': '💨 Промах! Снежок пролетел мимо {target}.',
         'miss_salvo': '💨 Промах! Все снежки ({n}) пролетели мимо {target}.',
@@ -197,8 +197,8 @@ TEXTS: dict[str, dict[str, str]] = {
         'race': '❄️ Simultaneous commands got in the way — please try again.',
         'pending': '❄️ This command is already running — wait a second.',
         'error': '❄️ Something went wrong — please try again.',
-        'fortress_visible': '🏰 Fortress visible: other players can see it and its journal.',
-        'fortress_hidden': '🏰 Fortress hidden: other players cannot see it.',
+        'fortress_visible': '🏰 Fortress visible for future viewing. Viewing other players’ fortresses is not available yet.',
+        'fortress_hidden': '🏰 Fortress hidden for future viewing. Viewing other players’ fortresses is not available yet.',
         'unknown_player': 'player #{id}',
         'miss_single': '💨 Miss! The snowball flew past {target}.',
         'miss_salvo': '💨 Miss! All snowballs ({n}) flew past {target}.',
@@ -930,6 +930,18 @@ async def cmd_snowball(message: types.Message, command: CommandObject,
     else:
         await _reply_game(message, render_single_report(report, lang=lang, names=names,
                                                         caster_id=caster_id, config=config))
+
+
+@router.message(F.text.regexp(r'(?i)^\s*(?:снежок|снежки)(?:\s|$)'))
+async def cmd_snowball_without_slash(message: types.Message,
+                                     event_update: types.Update | None = None) -> None:
+    """Те же игровые команды, если слово «снежок» написано без / в начале."""
+    parts = (message.text or '').strip().split(maxsplit=1)
+    if not parts:
+        return
+    command = CommandObject(prefix='', command=parts[0],
+                            args=parts[1] if len(parts) > 1 else None)
+    await cmd_snowball(message, command, event_update)
 
 
 def _is_fortress_toggle(message: types.Message) -> bool:

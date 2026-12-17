@@ -42,7 +42,9 @@ const STRINGS = {
     stockOf: 'из {cap} на складе',
     stockProgressFull: 'Склад полон — бросай снежки в чатах!',
     stockProgressNext: 'До следующего снежка: {time}',
-    productionHint: 'Снежок лепится сам: {time} на штуку (≈ {perHour} в час).',
+    stockProgressUpdating: 'Обновляем запас…',
+    stockProgressUnknown: 'Обнови данные, чтобы увидеть таймер.',
+    productionHint: 'Снежок лепится сам: {time} на штуку (≈ {perHour}).',
     perHourUnit: 'шт/ч',
     frozenPill: 'Заморожен',
     craftStart: 'Лепить снежок вручную',
@@ -50,7 +52,7 @@ const STRINGS = {
     craftBusy: 'Лепится… осталось {time}',
     craftReady: 'Лепка готова — забери снежок!',
     craftCollect: 'Забрать снежок',
-    craftHintWarm: 'Тёплая мастерская: −10 с к лепке вручную.',
+    craftHintWarm: 'Готовая лепка сокращает оставшуюся заморозку на 10 с.',
     craftHintBase: 'Ручная лепка занимает {time}.',
     status: 'Состояние',
     frozenLine: 'Заморозка ещё {time} — обычные броски и серии в чатах под запретом. Производство и ручная лепка продолжаются.',
@@ -60,8 +62,8 @@ const STRINGS = {
     energyLabel: 'Энергия',
     energyHint: 'Энергия — счётчик заморозок с новыми эффектами (1 за каждую).',
     visibility: 'Крепость для других',
-    visibilityVisible: 'Открыта: другие видят твою крепость.',
-    visibilityHidden: 'Скрыта: другие не видят твою крепость.',
+    visibilityVisible: 'Открыта для будущего просмотра; просмотр чужих крепостей пока недоступен.',
+    visibilityHidden: 'Скрыта для будущего просмотра; просмотр чужих крепостей пока недоступен.',
     visibilityShow: 'Сделать открытой',
     visibilityHide: 'Скрыть крепость',
     buildingsHint: 'Энергия тратится на постройки: подуровни вступают сразу, скачки уровня (I–V) робот строит по одному заказу.',
@@ -154,7 +156,9 @@ const STRINGS = {
     stockOf: 'of {cap} in the warehouse',
     stockProgressFull: 'Warehouse is full — throw snowballs in chats!',
     stockProgressNext: 'Next snowball in {time}',
-    productionHint: 'A snowball crafts itself every {time} (≈ {perHour} per hour).',
+    stockProgressUpdating: 'Updating stock…',
+    stockProgressUnknown: 'Refresh to see the production timer.',
+    productionHint: 'A snowball crafts itself every {time} (≈ {perHour}).',
     perHourUnit: 'pcs/h',
     frozenPill: 'Frozen',
     craftStart: 'Craft a snowball manually',
@@ -162,7 +166,7 @@ const STRINGS = {
     craftBusy: 'Crafting… {time} left',
     craftReady: 'Crafting is done — take the snowball!',
     craftCollect: 'Take the snowball',
-    craftHintWarm: 'Warm workshop: −10 s off manual crafting.',
+    craftHintWarm: 'A completed craft reduces any remaining freeze by 10 s.',
     craftHintBase: 'Manual crafting takes {time}.',
     status: 'Status',
     frozenLine: 'Frozen for {time} more.',
@@ -172,8 +176,8 @@ const STRINGS = {
     energyLabel: 'Energy',
     energyHint: 'Energy counts freezes with new effects (1 per new effect).',
     visibility: 'Fortress visibility',
-    visibilityVisible: 'Visible: others can see your fortress.',
-    visibilityHidden: 'Hidden: others cannot see your fortress.',
+    visibilityVisible: 'Visible for future viewing; visiting other fortresses is not available yet.',
+    visibilityHidden: 'Hidden for future viewing; visiting other fortresses is not available yet.',
     visibilityShow: 'Make visible',
     visibilityHide: 'Hide the fortress',
     buildingsHint: 'Spend Energy on buildings: sublevels apply instantly, level jumps (I–V) are built by the robot one order at a time.',
@@ -377,7 +381,9 @@ function describeTimer(state, lang, nowSeconds) {
     const left = Math.max(0, Number(state.next_snowball_at) - now);
     result.stockText = left > 0.5
       ? formatTemplate(t.stockProgressNext, { time: formatDuration(left, lang) })
-      : t.stockProgressFull;
+      : t.stockProgressUpdating;
+  } else {
+    result.stockText = t.stockProgressUnknown;
   }
   const craft = state.manual_craft;
   if (craft && Number(craft.ends_at)) {
@@ -823,6 +829,12 @@ function createApp(options) {
   let busy = false;
   let ticker = null;
   let loadedAtMs = Date.now();
+  let nextSyncAttemptMs = 0;
+
+  function setState(next) {
+    state = next;
+    loadedAtMs = Date.now();
+  }
   // Сцена (Этап G): манифест и спрайты грузятся лениво с GitHub Pages,
   // поля сцены — доли сцены (0–1), отдельно от картинки.
   const artBase = artBaseUrl(win.location);
@@ -971,7 +983,7 @@ function createApp(options) {
       const body = JSON.stringify({ language: lang });
       call('/language', { method: 'POST', body }).then((next) => {
         if (next && next.ok) {
-          state = next;
+          setState(next);
           renderState();
         }
       }).catch(() => { /* язык останется на клиенте */ });
@@ -1347,7 +1359,7 @@ function createApp(options) {
     const produ = $('production-hint');
     if (produ) {
       const rate = Number(state.production_rate || 0);
-      const perHour = rate > 0 ? Math.round(rate * 3600) : 0;
+      const perHour = rate > 0 ? Math.round(rate * 3600 * 100) / 100 : 0;
       const period = rate > 0 ? 1 / rate : 3600;
       produ.textContent = t('productionHint', {
         time: formatDuration(period, lang), perHour: perHour + ' ' + t('perHourUnit'),
@@ -1357,16 +1369,16 @@ function createApp(options) {
     const craftBtn = $('craft-btn');
     if (craftBtn) {
       craftBtn.textContent = view.craftLabel;
-      craftBtn.disabled = busy || !view.craftAvailable || !!state.is_frozen;
+      craftBtn.disabled = busy || !view.craftAvailable ||
+        (!state.manual_craft && Number(state.stock) >= Number(state.capacity));
     }
     const craftHint = $('craft-hint');
     if (craftHint) {
       const craft = state.manual_craft;
       const durationMs = craft ? Number(craft.duration_ms) : 900000;
-      const warm = durationMs && durationMs < 900000;
-      craftHint.textContent = warm ? t('craftHintWarm') : t('craftHintBase', {
+      craftHint.textContent = t('craftHintBase', {
         time: formatDuration(durationMs / 1000, lang),
-      });
+      }) + ' ' + t('craftHintWarm');
     }
 
     const frozenPill = $('frozen-pill');
@@ -1478,8 +1490,7 @@ function createApp(options) {
     if (initial) showOnly('screen-loading');
     try {
       const next = await call('/state?language=' + encodeURIComponent(lang), { method: 'GET' });
-      state = next;
-      loadedAtMs = Date.now();
+      setState(next);
       // GET /state сам по себе не сохраняет язык (только создаёт профиль):
       // если язык профиля разошёлся с выбранным, сохраняем выбор после загрузки.
       if (state.ok && state.season_active && normalizeLang(state.language) !== lang) {
@@ -1487,7 +1498,7 @@ function createApp(options) {
       }
       if (persistLanguage && state.ok && state.season_active) {
         call('/language', { method: 'POST', body: JSON.stringify({ language: lang }) })
-          .then((saved) => { if (saved && saved.ok) { state = saved; loadedAtMs = Date.now(); } })
+          .then((saved) => { if (saved && saved.ok) { setState(saved); } })
           .catch(() => { /* язык сохранится при следующем переключении */ });
       }
       const serverLang = normalizeLang(state.language);
@@ -1539,17 +1550,17 @@ function createApp(options) {
         return;
       }
       if (craft) {
-        state = await call('/craft/collect', { method: 'POST', body: JSON.stringify({ language: lang }) });
+        setState(await call('/craft/collect', { method: 'POST', body: JSON.stringify({ language: lang }) }));
       } else {
-        state = await call('/craft/start', {
+        setState(await call('/craft/start', {
           method: 'POST',
           body: JSON.stringify({ request_id: makeRequestId(), language: lang }),
-        });
+        }));
       }
     } catch (err) {
       toast(errorMessage(err));
       try {
-        state = await call('/state?language=' + encodeURIComponent(lang), { method: 'GET' });
+        setState(await call('/state?language=' + encodeURIComponent(lang), { method: 'GET' }));
       } catch (_) { /* ignore */ }
     } finally {
       busy = false;
@@ -1562,14 +1573,14 @@ function createApp(options) {
     busy = true;
     renderState();
     try {
-      state = await call('/fortress', {
+      setState(await call('/fortress', {
         method: 'POST',
         body: JSON.stringify({
           visible: !state.fortress_visible,
           request_id: makeRequestId(),
           language: lang,
         }),
-      });
+      }));
       toast(state.fortress_visible ? t('visibilityVisible') : t('visibilityHidden'));
     } catch (err) {
       toast(errorMessage(err));
@@ -1584,10 +1595,10 @@ function createApp(options) {
     busy = true;
     renderState();
     try {
-      state = await call('/upgrade', {
+      setState(await call('/upgrade', {
         method: 'POST',
         body: JSON.stringify({ branch, request_id: makeRequestId(), language: lang }),
-      });
+      }));
       const view = (state && Array.isArray(state.branches)
         ? state.branches.find((item) => item.key === branch) : null) || null;
       const title = (view && view.title) || branchTitle(branch, lang);
@@ -1602,9 +1613,30 @@ function createApp(options) {
     } catch (err) {
       toast(errorMessage(err));
       try {
-        state = await call('/state?language=' + encodeURIComponent(lang), { method: 'GET' });
+        setState(await call('/state?language=' + encodeURIComponent(lang), { method: 'GET' }));
       } catch (_) { /* ignore */ }
     } finally {
+      busy = false;
+      if (state) renderState();
+    }
+  }
+
+  // Когда локальный таймер истёк, запрашиваем сервер: именно он начисляет
+  // производство и завершённую лепку. При ошибке повторяем не чаще 10 секунд.
+  async function syncDue() {
+    if (demo || busy || !state || !state.season_active || Date.now() < nextSyncAttemptMs) return;
+    const now = effectiveNow();
+    const productionDue = Number(state.stock) < Number(state.capacity) &&
+      Number(state.next_snowball_at) > 0 && Number(state.next_snowball_at) <= now;
+    const craftDue = state.manual_craft && Number(state.manual_craft.ends_at) > 0 &&
+      Number(state.manual_craft.ends_at) <= now;
+    if (!productionDue && !craftDue) return;
+    busy = true;
+    nextSyncAttemptMs = Date.now() + 10000;
+    try {
+      setState(await call('/state?language=' + encodeURIComponent(lang), { method: 'GET' }));
+    } catch (_) { /* оставляем корректное сообщение ожидания до повтора */ }
+    finally {
       busy = false;
       if (state) renderState();
     }
@@ -1670,7 +1702,7 @@ function createApp(options) {
     refreshAll(true, !saved && !!deviceLang);
     if (!demo) {
       ticker = setInterval(() => {
-        if (state && state.season_active) renderState();
+        if (state && state.season_active) { renderState(); void syncDue(); }
       }, 1000);
       // В node --test таймер не должен держать процесс живым.
       if (ticker && typeof ticker.unref === 'function') ticker.unref();
@@ -1697,7 +1729,8 @@ function createApp(options) {
     getState: () => state,
     getLang: () => lang,
     getApiBase: () => apiBase,
-    setState: (next) => { state = next; },
+    setState,
+    syncDue,
     _internal: { describeTimer, eventSummary, buildApiBase, formatDuration, makeRequestId },
   };
 }
