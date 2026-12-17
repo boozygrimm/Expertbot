@@ -83,6 +83,33 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
 
     # ---- состояние ------------------------------------------------------
 
+    async def test_fortress_overview_privacy_and_no_writes(self):
+        profile = await self.seed_profile(11, stock=2, xp=42, frozen_until=NOW + 30)
+        profile.energy = 99
+        profile.effect = {'id': 'sneeze', 'since': NOW, 'until': NOW + 300}
+        await self.store.save_profile(profile)
+        before = await self.db.snowball_profiles.find_one({'tg_id': 11})
+        result = await self.service.fortress_overview(12, 11, now=NOW)
+        self.assertEqual(result['status'], 'ok')
+        self.assertEqual(result['seasonal_xp'], 42)
+        self.assertEqual(result['freeze_seconds'], 30)
+        self.assertEqual(result['effect_title'], 'Чихает')
+        self.assertEqual(result['effect_seconds'], 300)
+        self.assertEqual(len(result['branches']), 7)
+        for key in ('stock', 'capacity', 'energy', 'journal'):
+            self.assertNotIn(key, result)
+        self.assertEqual(before, await self.db.snowball_profiles.find_one({'tg_id': 11}))
+        profile.fortress_visible = False
+        await self.store.save_profile(profile)
+        self.assertEqual(await self.service.fortress_overview(12, 11, now=NOW), {'status': 'hidden'})
+        own = await self.service.fortress_overview(11, 11, now=NOW)
+        self.assertEqual(own['stock'], 2)
+        self.assertEqual(own['energy'], 99)
+        self.assertEqual(await self.service.fortress_overview(11, 999, now=NOW), {'status': 'not_found'})
+        self.assertIsNone(await self.store.get_profile(999, self.season_id))
+        with self.assertRaises(models.SeasonClosed):
+            await self.service.fortress_overview(11, 11, now=snowball.season_bounds(self.season_id)[1] + 1)
+
     async def test_get_state_creates_profile_and_warms_production(self):
         state = await self.service.get_state(11, now=NOW, username='u',
                                              display_name='U')
