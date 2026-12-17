@@ -499,8 +499,24 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any('Борис' in text and '🧊 Заморозка: 30 с' in text for text in texts))
         self.assertTrue(any('Вера' in text and '🧊 Заморозка: 30 с' in text for text in texts))
         self.assertIn('Осталось снежков: 3', texts[-1])
+        self.assertTrue(any('Энергия: +2 (Аня)' in text for text in texts))
+        self.assertTrue(any('Энергия: +1 (Аня)' in text for text in texts))
         # Подсказка в публичном ответе — ответить и написать /снежок @anya.
         self.assertTrue(any('/снежок @anya' in text for text in texts))
+
+    async def test_mass_report_names_energy_recipient_for_counter_and_dodge(self):
+        names = {1: {'display_name': 'Аня'}, 2: {'display_name': 'Борис'},
+                 3: {'display_name': 'Вера'}}
+        report = SimpleNamespace(stock_left=None, per_target=[
+            {'target_tg_id': 2, 'outcome': 'counter', 'counter_outcome': 'freeze',
+             'energy_granted': 2},
+            {'target_tg_id': 2, 'outcome': 'dodge', 'dodge_target_tg_id': 3,
+             'dodge_outcome': 'counter', 'counter_outcome': 'freeze', 'energy_granted': 1},
+        ])
+        texts = snowball_handlers.render_mass_report(report, lang='ru', names=names,
+                                                       caster_id=1, config=core.DEFAULT_CONFIG)
+        self.assertIn('Энергия: +2 (Борис)', texts[0])
+        self.assertIn('Энергия: +1 (Вера)', texts[1])
 
     async def test_mass_chat_partial_pool_and_insufficient_stock(self):
         await self.seed(1, stock=5)

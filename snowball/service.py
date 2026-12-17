@@ -1081,7 +1081,7 @@ class SnowballService:
                            command_key: str | None = None, language: str = 'ru'
                            ) -> CommandReport:
         """Глобальный «рандом»: случайная размороженная цель, мимо кулдауна,
-        без Энергии (§13 п.25). Списывает 1 снежок."""
+        с обычным начислением Энергии. Списывает 1 снежок."""
         moment = self.now() if now is None else float(now)
         season_id = await self._ensure_season(moment)
         repeated = await self._begin_command(command_key, moment,
@@ -1138,7 +1138,7 @@ class SnowballService:
                 resolution = core.run_single(
                     caster, target, now, rng, config=self.config,
                     chat_participants=participants,
-                    register_cooldown=False, grant_energy=False)
+                    register_cooldown=False)
                 outcomes = _single_outcomes(resolution)
                 core.spend_stock(caster, 1, now, self.config)
 
@@ -1180,10 +1180,10 @@ class SnowballService:
         """Массовый бросок «/снежок в чат N» (§8, §13 п.17).
 
         Инициатор в выборку не входит; цели в кулдауне у бросающего заменяются
-        другими подходящими; замороженные допускаются (без Энергии). Требуется
+        другими подходящими; замороженные допускаются. Требуется
         боезапас на всё запрошенное N (иначе отмена целиком), а списывается по
         решению владельца 2026-12-15 только за реальные цели (если подходящих
-        меньше N). Энергия не выдаётся, кулдаун не регистрируется.
+        меньше N). Энергия начисляется обычно, кулдаун не регистрируется.
         """
         moment = self.now() if now is None else float(now)
         season_id = await self._ensure_season(moment)
@@ -1259,7 +1259,7 @@ class SnowballService:
                     resolution = core.run_single(
                         caster, target, now, rng, config=self.config,
                         chat_participants=participants,
-                        register_cooldown=False, grant_energy=False)
+                        register_cooldown=False)
                     resolutions.append((target, resolution))
                 spent = len(resolutions)
                 core.check_stock(caster, spent, now, self.config)
@@ -1305,6 +1305,7 @@ class SnowballService:
                 outcomes = _single_outcomes(resolution)
                 per_target.append({
                     'target_tg_id': int(target.tg_id),
+                    'energy_granted': resolution.energy.total,
                     'outcome': resolution.outcome.value,
                     'applied': (bool(resolution.target.applied)
                                 if resolution.target else False),
@@ -1336,7 +1337,9 @@ class SnowballService:
                     target_tg_id=target.tg_id, kind='mass_chat', salvo_size=1,
                     outcomes=outcomes,
                     effect=(resolution.target.effect_id if resolution.target else None),
-                    energy_granted=0, energy_reason=None, now=now))
+                    energy_granted=resolution.energy.total,
+                    energy_reason=(resolution.energy.reasons[0]
+                                   if resolution.energy.reasons else None), now=now))
                 touched.add(target.tg_id)
                 if resolution.dodge_target_id is not None:
                     sub = resolution.dodge_target
@@ -1360,7 +1363,8 @@ class SnowballService:
                          else Outcome.MISS.value),
                 outcomes=[item['outcome'] for item in per_target],
                 salvo_size=len(resolutions), target_tg_id=None,
-                energy_granted=0, xp_caster=total_caster_xp, xp_target=0,
+                energy_granted=sum(r.energy.total for _, r in resolutions),
+                xp_caster=total_caster_xp, xp_target=0,
                 stock_left=int(caster.stock), per_target=per_target)
         raise RaceExhausted('mass_chat_race')
 
