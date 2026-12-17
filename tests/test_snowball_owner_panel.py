@@ -201,12 +201,24 @@ class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
         args = await self.click('snowball_owner:chats')
         text, markup = args.args[0], args.kwargs['reply_markup']
         self.assertIn('Включено: 1 из 3', text)
-        self.assertIn('❌ Чат -1001', text)
-        self.assertIn('✅ Чат -1002', text)
-        self.assertIn('❌ Чат -1003', text)
+        self.assertNotIn('https://t.me/c/', text)  # ссылки убраны — не понапихано
+        # Каждая беседа — своя кнопка-тумблер: ✅/❌ = состояние, тап = переключить.
+        row_buttons = [b for row in markup.inline_keyboard for b in row]
+        by_cb = {b.callback_data: b.text for b in row_buttons}
+        self.assertEqual(by_cb.get('snowball_owner:chat:-1001'), '❌ Чат -1001')
+        self.assertEqual(by_cb.get('snowball_owner:chat:-1002'), '✅ Чат -1002')
+        self.assertEqual(by_cb.get('snowball_owner:chat:-1003'), '❌ Чат -1003')
         cbs = callbacks(markup)
         self.assertIn('snowball_owner:chat_on', cbs)
         self.assertIn('snowball_owner:chat_off', cbs)
+        # Порядок экрана: тумблеры бесед → глобальные → автоочистка → навигация.
+        order = [b.callback_data for b in row_buttons]
+        self.assertLess(order.index('snowball_owner:chat:-1001'),
+                        order.index('snowball_owner:chat_on'))
+        self.assertLess(order.index('snowball_owner:chat_off'),
+                        order.index('snowball_owner:clean'))
+        self.assertLess(order.index('snowball_owner:clean'),
+                        order.index('snowball_owner:home'))
 
         fake = SimpleNamespace(db=self.db, settings=self.db.settings)
         changed_on = await sop.run_chat_toggle(fake, True)
@@ -241,6 +253,52 @@ class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(doc['features']['snowball'])
         self.assertIn('переключено', self.message.answer.await_args.args[0])
 
+    async def test_per_chat_toggle_flips_only_that_chat(self):
+        await self.db.messages.insert_many([{'chat_id': -1001}, {'chat_id': -1003}])
+        await self.db.settings.insert_one(
+            {'setting': 'feature_panel', 'chat_id': -1002,
+             'features': {'snowball': True, 'daily_reports': True}})
+        # Тап по выключенной беседе → подтверждение snowball_chat_one.
+        self.callback.data = 'snowball_owner:chat:-1001'
+        await sop.control_action(self.callback, self.state)
+        conf = await self.db.owner_panel_confirmations.find_one(
+            {'action': 'snowball_chat_one'})
+        self.assertIsNotNone(conf)
+        self.assertEqual(conf['data']['chat_id'], -1001)
+        self.assertTrue(conf['data']['enabled'])
+        self.assertIn('Включить', self.message.answer.await_args.args[0])
+
+        # Запуск: переключается только -1001, чужие фичи и беседы целы.
+        self.message.answer.reset_mock()
+        self.callback.data = 'owner_tools:run:' + conf['_id']
+        await tools.action(self.callback, self.state, None)
+        doc = await self.db.settings.find_one({'setting': 'feature_panel',
+                                               'chat_id': -1001})
+        self.assertTrue(doc['features']['snowball'])
+        other = await self.db.settings.find_one({'setting': 'feature_panel',
+                                                 'chat_id': -1002})
+        self.assertTrue(other['features']['daily_reports'])
+        untouched = await self.db.settings.find_one(
+            {'setting': 'feature_panel', 'chat_id': -1003})
+        self.assertFalse((untouched or {}).get('features', {}).get('snowball',
+                                                                   False))
+        self.assertIn('переключено', self.message.answer.await_args.args[0])
+
+        # Тап по включённой беседе → выключение; неизвестный id — отказ.
+        self.callback.data = 'snowball_owner:chat:-1002'
+        await sop.control_action(self.callback, self.state)
+        conf2 = await self.db.owner_panel_confirmations.find_one(
+            {'action': 'snowball_chat_one', 'stage': 'ready'})
+        self.assertFalse(conf2['data']['enabled'])
+        self.assertIn('Выключить', self.message.answer.await_args.args[0])
+
+        self.callback.answer.reset_mock()
+        self.callback.data = 'snowball_owner:chat:999999'
+        await sop.control_action(self.callback, self.state)
+        self.assertIn('Неизвестная беседа',
+                      self.callback.answer.await_args.args[0])
+        self.assertTrue(self.callback.answer.await_args.kwargs['show_alert'])
+
     async def test_chats_toggle_without_known_chats_alerts(self):
         self.callback.data = 'snowball_owner:chat_on'
         await sop.control_action(self.callback, self.state)
@@ -253,8 +311,8 @@ class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_chats_screen_shows_auto_clean_button(self):
         args = await self.click('snowball_owner:chats')
-        text, markup = args.args[0], args.kwargs['reply_markup']
-        self.assertIn('Автоочистка ответов бота: раз в 1 ч', text)
+        markup = args.kwargs['reply_markup']
+        # Бесед нет → первый экран: сразу кнопка автоочистки.
         first = markup.inline_keyboard[0][0]
         self.assertEqual(first.callback_data, 'snowball_owner:clean')
         self.assertEqual(first.text, '⏱ Автоочистка: раз в 1 ч')

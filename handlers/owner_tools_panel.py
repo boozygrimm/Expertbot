@@ -938,6 +938,16 @@ async def action(callback: types.CallbackQuery, state: FSMContext, bot):
                 await message.answer(
                     f'💬 Бесед переключено: {changed}. Обнови экран «Беседы» в пульте.',
                     parse_mode=None)
+            elif name == 'snowball_chat_one':
+                from handlers import snowball_owner_panel
+                changed = await snowball_owner_panel.run_chat_toggle_one(
+                    db, int(data['chat_id']), bool(data['enabled']))
+                title = data.get('title') or data['chat_id']
+                await message.answer(
+                    f'💬 Беседа «{title}»: '
+                    + ('переключено. Обнови экран «Беседы» в пульте.'
+                       if changed else 'уже была в нужном состоянии.'),
+                    parse_mode=None)
             elif name == 'snowball_grant':
                 from handlers import snowball_owner_panel
                 try:
