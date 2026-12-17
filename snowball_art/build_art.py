@@ -55,16 +55,17 @@ STAGE_SCALE = {1: 1.0, 3: 1.05, 5: 1.10}
 #: из пропорции исходного спрайта. `base` — доля от верха сцены, где стоит
 #: нижняя кромка слоя; `cx` — горизонтальный центр.
 #: Портрет 9:16: постройки стоят колоннами по бокам, крепость в центре,
-#: робот спереди; `base` возрастают в порядке отрисовки.
+#: робот спереди; `base` возрастают в порядке отрисовки. Нижняя треть
+#: оставлена под подписи под кнопками и плавающий рельс (base ≤ 0.84).
 LAYOUT = (
-    {'id': 'walls', 'kind': 'building', 'branch': 'walls', 'cx': 0.50, 'base': 0.52, 'h': 0.17},
-    {'id': 'range', 'kind': 'building', 'branch': 'range', 'cx': 0.16, 'base': 0.64, 'h': 0.075},
-    {'id': 'polygon', 'kind': 'building', 'branch': 'polygon', 'cx': 0.845, 'base': 0.66, 'h': 0.07},
-    {'id': 'warehouse', 'kind': 'building', 'branch': 'warehouse', 'cx': 0.175, 'base': 0.80, 'h': 0.08},
-    {'id': 'workshop', 'kind': 'building', 'branch': 'workshop', 'cx': 0.835, 'base': 0.82, 'h': 0.078},
-    {'id': 'heater', 'kind': 'building', 'branch': 'heater', 'cx': 0.16, 'base': 0.93, 'h': 0.065},
-    {'id': 'press', 'kind': 'building', 'branch': 'press', 'cx': 0.84, 'base': 0.94, 'h': 0.068},
-    {'id': 'robot', 'kind': 'character', 'branch': None, 'cx': 0.51, 'base': 0.985, 'h': 0.13},
+    {'id': 'walls', 'kind': 'building', 'branch': 'walls', 'cx': 0.50, 'base': 0.40, 'h': 0.155},
+    {'id': 'range', 'kind': 'building', 'branch': 'range', 'cx': 0.155, 'base': 0.52, 'h': 0.085},
+    {'id': 'polygon', 'kind': 'building', 'branch': 'polygon', 'cx': 0.84, 'base': 0.54, 'h': 0.08},
+    {'id': 'warehouse', 'kind': 'building', 'branch': 'warehouse', 'cx': 0.17, 'base': 0.67, 'h': 0.09},
+    {'id': 'workshop', 'kind': 'building', 'branch': 'workshop', 'cx': 0.83, 'base': 0.69, 'h': 0.088},
+    {'id': 'heater', 'kind': 'building', 'branch': 'heater', 'cx': 0.165, 'base': 0.79, 'h': 0.075},
+    {'id': 'press', 'kind': 'building', 'branch': 'press', 'cx': 0.835, 'base': 0.80, 'h': 0.078},
+    {'id': 'robot', 'kind': 'character', 'branch': None, 'cx': 0.51, 'base': 0.84, 'h': 0.14},
 )
 
 

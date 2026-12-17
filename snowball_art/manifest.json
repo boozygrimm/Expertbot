@@ -38,22 +38,22 @@
       "kind": "building",
       "branch": "walls",
       "cx": 0.5,
-      "base": 0.52,
+      "base": 0.4,
       "sprites": {
         "1": {
           "file": "sprites/walls_1.webp",
-          "w": 0.5431,
-          "h": 0.17
+          "w": 0.4952,
+          "h": 0.155
         },
         "3": {
           "file": "sprites/walls_3.webp",
-          "w": 0.5698,
-          "h": 0.1785
+          "w": 0.5197,
+          "h": 0.1628
         },
         "5": {
           "file": "sprites/walls_5.webp",
-          "w": 0.5769,
-          "h": 0.187
+          "w": 0.526,
+          "h": 0.1705
         }
       },
       "stage_scale": {
@@ -66,23 +66,23 @@
       "id": "range",
       "kind": "building",
       "branch": "range",
-      "cx": 0.16,
-      "base": 0.64,
+      "cx": 0.155,
+      "base": 0.52,
       "sprites": {
         "1": {
           "file": "sprites/range_1.webp",
-          "w": 0.2233,
-          "h": 0.075
+          "w": 0.253,
+          "h": 0.085
         },
         "3": {
           "file": "sprites/range_3.webp",
-          "w": 0.2438,
-          "h": 0.0788
+          "w": 0.2763,
+          "h": 0.0893
         },
         "5": {
           "file": "sprites/range_5.webp",
-          "w": 0.2476,
-          "h": 0.0825
+          "w": 0.2806,
+          "h": 0.0935
         }
       },
       "stage_scale": {
@@ -95,23 +95,23 @@
       "id": "polygon",
       "kind": "building",
       "branch": "polygon",
-      "cx": 0.845,
-      "base": 0.66,
+      "cx": 0.84,
+      "base": 0.54,
       "sprites": {
         "1": {
           "file": "sprites/polygon_1.webp",
-          "w": 0.068,
-          "h": 0.07
+          "w": 0.0777,
+          "h": 0.08
         },
         "3": {
           "file": "sprites/polygon_3.webp",
-          "w": 0.2237,
-          "h": 0.0735
+          "w": 0.2557,
+          "h": 0.084
         },
         "5": {
           "file": "sprites/polygon_5.webp",
-          "w": 0.2477,
-          "h": 0.077
+          "w": 0.283,
+          "h": 0.088
         }
       },
       "stage_scale": {
@@ -124,23 +124,23 @@
       "id": "warehouse",
       "kind": "building",
       "branch": "warehouse",
-      "cx": 0.175,
-      "base": 0.8,
+      "cx": 0.17,
+      "base": 0.67,
       "sprites": {
         "1": {
           "file": "sprites/warehouse_1.webp",
-          "w": 0.1967,
-          "h": 0.08
+          "w": 0.2213,
+          "h": 0.09
         },
         "3": {
           "file": "sprites/warehouse_3.webp",
-          "w": 0.2736,
-          "h": 0.084
+          "w": 0.3078,
+          "h": 0.0945
         },
         "5": {
           "file": "sprites/warehouse_5.webp",
-          "w": 0.287,
-          "h": 0.088
+          "w": 0.3228,
+          "h": 0.099
         }
       },
       "stage_scale": {
@@ -153,23 +153,23 @@
       "id": "workshop",
       "kind": "building",
       "branch": "workshop",
-      "cx": 0.835,
-      "base": 0.82,
+      "cx": 0.83,
+      "base": 0.69,
       "sprites": {
         "1": {
           "file": "sprites/workshop_1.webp",
-          "w": 0.2067,
-          "h": 0.078
+          "w": 0.2332,
+          "h": 0.088
         },
         "3": {
           "file": "sprites/workshop_3.webp",
-          "w": 0.243,
-          "h": 0.0819
+          "w": 0.2741,
+          "h": 0.0924
         },
         "5": {
           "file": "sprites/workshop_5.webp",
-          "w": 0.2327,
-          "h": 0.0858
+          "w": 0.2625,
+          "h": 0.0968
         }
       },
       "stage_scale": {
@@ -182,23 +182,23 @@
       "id": "heater",
       "kind": "building",
       "branch": "heater",
-      "cx": 0.16,
-      "base": 0.93,
+      "cx": 0.165,
+      "base": 0.79,
       "sprites": {
         "1": {
           "file": "sprites/heater_1.webp",
-          "w": 0.166,
-          "h": 0.065
+          "w": 0.1915,
+          "h": 0.075
         },
         "3": {
           "file": "sprites/heater_3.webp",
-          "w": 0.1662,
-          "h": 0.0683
+          "w": 0.1918,
+          "h": 0.0788
         },
         "5": {
           "file": "sprites/heater_5.webp",
-          "w": 0.2216,
-          "h": 0.0715
+          "w": 0.2557,
+          "h": 0.0825
         }
       },
       "stage_scale": {
@@ -211,23 +211,23 @@
       "id": "press",
       "kind": "building",
       "branch": "press",
-      "cx": 0.84,
-      "base": 0.94,
+      "cx": 0.835,
+      "base": 0.8,
       "sprites": {
         "1": {
           "file": "sprites/press_1.webp",
-          "w": 0.1934,
-          "h": 0.068
+          "w": 0.2219,
+          "h": 0.078
         },
         "3": {
           "file": "sprites/press_3.webp",
-          "w": 0.2304,
-          "h": 0.0714
+          "w": 0.2643,
+          "h": 0.0819
         },
         "5": {
           "file": "sprites/press_5.webp",
-          "w": 0.241,
-          "h": 0.0748
+          "w": 0.2764,
+          "h": 0.0858
         }
       },
       "stage_scale": {
@@ -241,11 +241,11 @@
       "kind": "character",
       "branch": null,
       "cx": 0.51,
-      "base": 0.985,
+      "base": 0.84,
       "sprite": {
         "file": "sprites/robot.webp",
-        "w": 0.1466,
-        "h": 0.13
+        "w": 0.1578,
+        "h": 0.14
       }
     }
   ],

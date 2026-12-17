@@ -57,8 +57,6 @@ const STRINGS = {
     effectLine: 'Эффект: {title} (ещё {time})',
     effectNone: 'Смешного эффекта нет.',
     xpLabel: 'Опыт сезона',
-    rankLabel: 'Ранг',
-    rankPlayer: 'Игрок',
     energyLabel: 'Энергия',
     energyHint: 'Энергия — счётчик заморозок с новыми эффектами (1 за каждую).',
     visibility: 'Крепость для других',
@@ -177,8 +175,6 @@ const STRINGS = {
     effectLine: 'Effect: {title} ({time} left)',
     effectNone: 'No silly effect.',
     xpLabel: 'Season XP',
-    rankLabel: 'Rank',
-    rankPlayer: 'Player',
     energyLabel: 'Energy',
     energyHint: 'Energy counts freezes with new effects (1 per new effect).',
     visibility: 'Fortress visibility',
@@ -1024,7 +1020,7 @@ function createApp(options) {
     if (offBtn) offBtn.textContent = t('refresh');
     const ids = {
       'storage-title': 'storage', 'status-title': 'status', 'xp-label': 'xpLabel',
-      'rank-label': 'rankLabel', 'energy-label': 'energyLabel', 'energy-hint': 'energyHint',
+      'energy-label': 'energyLabel', 'energy-hint': 'energyHint',
       'visibility-title': 'visibility', 'buildings-title': 'buildings',
       'buildings-hint': 'buildingsHint', 'journal-title': 'journal', 'journal-empty': 'journalEmpty',
       'top-title': 'top', 'top-empty': 'topEmpty', 'refresh-btn': 'refresh',
@@ -1389,11 +1385,6 @@ function createApp(options) {
 
     const xp = $('xp-value');
     if (xp) xp.textContent = String(state.seasonal_xp ?? 0);
-    const rank = $('rank-value');
-    if (rank) {
-      const rk = state.rank || 'player';
-      rank.textContent = rk === 'player' ? t('rankPlayer') : rk;
-    }
     const energy = $('energy-value');
     if (energy) energy.textContent = String(state.energy ?? 0);
     const energyPill = $('energy-pill');

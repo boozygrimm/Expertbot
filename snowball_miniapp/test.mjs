@@ -80,7 +80,7 @@ const ALL_IDS = [
   'offseason-hint', 'offseason-refresh-btn', 'screens-fortress', 'storage-title',
   'frozen-pill', 'stock-big', 'stock-of', 'stock-bar-wrap', 'stock-bar',
   'stock-progress', 'production-hint', 'craft-btn', 'craft-hint', 'status-title',
-  'frozen-line', 'effect-line', 'xp-label', 'xp-value', 'rank-label', 'rank-value',
+  'frozen-line', 'effect-line', 'xp-label', 'xp-value',
   'energy-label', 'energy-value', 'energy-hint', 'visibility-title',
   'visibility-state', 'visibility-btn', 'buildings-title', 'buildings-plates',
   'buildings-hint', 'build-banner', 'energy-pill', 'journal-title', 'journal-rows', 'journal-empty', 'top-title',
@@ -304,7 +304,6 @@ test('start renders the fortress screen and all panels from state', async () => 
   assert.equal(doc._nodes['stock-bar'].style.width, '60%');
   assert.equal(doc._nodes['stock-chip'].textContent, 'Снежки 3/5');
   assert.equal(doc._nodes['xp-value'].textContent, '12');
-  assert.equal(doc._nodes['rank-value'].textContent, 'Игрок');
   assert.equal(doc._nodes['energy-value'].textContent, '1');
   assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
   assert.equal(doc._nodes['journal-rows'].children.length, 1);
