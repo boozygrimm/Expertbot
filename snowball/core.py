@@ -331,7 +331,9 @@ def warm_profile(profile: Profile, now: float, config: Config = DEFAULT_CONFIG) 
 def ensure_can_throw(profile: Profile, now: float) -> None:
     """Замороженный игрок не может начинать «обычные броски» (протокол §4, §8)."""
     if profile.is_frozen(now):
-        raise InvalidCommand('frozen', 'игрок заморожен')
+        error = InvalidCommand('frozen', 'игрок заморожен')
+        error.remaining = max(0.0, float(profile.frozen_until) - now)
+        raise error
 
 
 def check_stock(profile: Profile, needed: int, now: float,

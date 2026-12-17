@@ -228,8 +228,9 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         texts = self.reply_texts()
         self.assertEqual(len(texts), 1)
         text = texts[0]
-        self.assertIn('Борис замёрз', text)
-        self.assertIn('Смешной эффект', text)
+        self.assertIn('Борис', text)
+        self.assertIn('🧊 Заморозка: 30 с', text)
+        self.assertIn('✨ Чихает — 6 ч 0 мин', text)
         self.assertIn('Опыт: +10 тебе, +5 Борис', text)
         self.assertIn('Энергия: +2', text)
         self.assertIn('Осталось снежков: 2', text)
@@ -251,8 +252,9 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         await snowball_handlers.cmd_snowball(msg, _command(msg.text),
                                              SimpleNamespace(update_id=102))
         text = self.reply_texts()[0]
-        self.assertIn('Boris is frozen', text)
-        self.assertIn('Silly effect', text)
+        self.assertIn('Boris', text)
+        self.assertIn('🧊 Frozen: 30 sec', text)
+        self.assertIn('✨ Sneezing — 6 h 0 min', text)
         self.assertIn('XP: +10 for you, +5 Boris', text)
 
     async def test_username_target_resolved_from_message_history(self):
@@ -265,7 +267,7 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         msg = self.message('/снежок @Boris')
         await snowball_handlers.cmd_snowball(msg, _command(msg.text),
                                              SimpleNamespace(update_id=103))
-        self.assertIn('Борис замёрз', self.reply_texts()[0])
+        self.assertIn('🧊 Заморозка: 30 с', self.reply_texts()[0])
         target = await self.store.get_profile(2, self.season_id)
         self.assertEqual(target.seasonal_xp, 5)
 
@@ -309,7 +311,8 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         await snowball_handlers.cmd_snowball(msg, _command(msg.text),
                                              SimpleNamespace(update_id=107))
         text = self.reply_texts()[0]
-        self.assertIn('Все снежки (3) пролетели мимо Борис', text)
+        self.assertIn('3', text)
+        self.assertIn('Борис', text)
         self.assertIn('Осталось снежков: 0', text)
         self.assertNotIn('Опыт', text)
 
@@ -321,7 +324,7 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         await snowball_handlers.cmd_snowball(msg, _command(msg.text),
                                              SimpleNamespace(update_id=108))
         text = self.reply_texts()[0]
-        self.assertIn('уже был заморожен', text)
+        self.assertIn('уже подо льдом', text)
         self.assertNotIn('Опыт', text)
 
     async def test_dodge_message_mentions_random_victim(self):
@@ -337,9 +340,9 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         await snowball_handlers.cmd_snowball(msg, _command(msg.text),
                                              SimpleNamespace(update_id=109))
         text = self.reply_texts()[0]
-        self.assertIn('Борис увернулся', text)
-        self.assertIn('Снежок снёс Вера', text)
-        self.assertIn('Вера замёрз', text)
+        self.assertIn('Борис', text)
+        self.assertIn('Вера', text)
+        self.assertIn('🧊 Заморозка: 30 с', text)
         self.assertIn('Опыт: +10 тебе, +5 Борис, +5 Вера', text)
 
     async def test_counter_message_mentions_attacker_frozen(self):
@@ -351,8 +354,9 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         await snowball_handlers.cmd_snowball(msg, _command(msg.text),
                                              SimpleNamespace(update_id=110))
         text = self.reply_texts()[0]
-        self.assertIn('Борис контратаковал', text)
-        self.assertIn('Аня замёрз', text)
+        self.assertIn('Борис', text)
+        self.assertIn('Аня', text)
+        self.assertIn('🧊 Заморозка: 30 с', text)
         self.assertIn('/снежок @boris', text)
 
     # ---- ошибки правил --------------------------------------------------
@@ -364,7 +368,7 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         await snowball_handlers.cmd_snowball(msg, _command(msg.text),
                                              SimpleNamespace(update_id=111))
         text = self.reply_texts()[0]
-        self.assertIn('заморожен', text)
+        self.assertIn('30 с', text)
 
     async def test_no_stock_message_suggests_fortress(self):
         await self.seed(1, stock=0)
@@ -452,7 +456,8 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         msg = self.message('/снежок рандом больше')
         await snowball_handlers.cmd_snowball(msg, _command(msg.text),
                                              SimpleNamespace(update_id=201))
-        self.assertIn('Сильный замёрз', self.reply_texts()[0])
+        self.assertIn('Сильный', self.reply_texts()[0])
+        self.assertIn('🧊 Заморозка: 30 с', self.reply_texts()[0])
 
     async def test_mass_chat_sends_one_message_per_target(self):
         await self.seed(1, stock=5, display_name='Аня')
@@ -468,8 +473,8 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
                                              SimpleNamespace(update_id=202))
         texts = self.reply_texts()
         self.assertEqual(len(texts), 2)
-        self.assertTrue(any('Борис замёрз' in text for text in texts))
-        self.assertTrue(any('Вера замёрз' in text for text in texts))
+        self.assertTrue(any('Борис' in text and '🧊 Заморозка: 30 с' in text for text in texts))
+        self.assertTrue(any('Вера' in text and '🧊 Заморозка: 30 с' in text for text in texts))
         self.assertIn('Осталось снежков: 3', texts[-1])
         # Подсказка в публичном ответе — ответить и написать /снежок @anya.
         self.assertTrue(any('/снежок @anya' in text for text in texts))
@@ -519,7 +524,8 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         await snowball_handlers.cmd_snowball(msg, _command(msg.text),
                                              SimpleNamespace(update_id=206))
         text = self.reply_texts()[0]
-        self.assertIn('Boris is frozen', text)
+        self.assertIn('Boris', text)
+        self.assertIn('🧊 Frozen: 30 sec', text)
         self.assertIn('Snowballs left: 4', text)
 
     # ---- идемпотентность ------------------------------------------------
@@ -619,6 +625,76 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(button.web_app.url.startswith(
             'https://boozygrimm.github.io/Expertbot/snowball.html'))
         self.assertIn('Открыть крепость', button.text)
+
+    async def test_private_snowball_with_username_throws(self):
+        await self.seed(1)
+        await self.seed(2, display_name='Boris', username='boris')
+        msg = self.message('/snowball @boris', chat_id=1, chat_type='private')
+        await snowball_handlers.cmd_snowball(msg, _command(msg.text),
+                                             SimpleNamespace(update_id=501))
+        self.assertIn('🧊 Frozen: 30 sec', self.reply_texts()[0])
+        self.assertEqual((await self.store.get_profile(1, self.season_id)).stock, 2)
+
+    async def test_private_snowball_reply_throws(self):
+        await self.seed(1)
+        await self.seed(2, display_name='Boris')
+        msg = self.message('/snowball', chat_id=1, chat_type='private',
+                           reply_from={'id': 2, 'is_bot': False, 'first_name': 'Boris'})
+        await snowball_handlers.cmd_snowball(msg, _command(msg.text),
+                                             SimpleNamespace(update_id=502))
+        self.assertIn('🧊 Frozen: 30 sec', self.reply_texts()[0])
+        self.assertEqual((await self.store.get_profile(1, self.season_id)).stock, 2)
+
+    async def test_private_snowball_random_throws(self):
+        await self.seed(1)
+        await self.seed(2, display_name='Boris')
+        msg = self.message('/snowball random', chat_id=1, chat_type='private')
+        await snowball_handlers.cmd_snowball(msg, _command(msg.text),
+                                             SimpleNamespace(update_id=503))
+        self.assertIn('🧊 Frozen: 30 sec', self.reply_texts()[0])
+        self.assertEqual((await self.store.get_profile(1, self.season_id)).stock, 2)
+
+    async def test_hint_first_hit_then_rare_and_new_season(self):
+        item = {'target_tg_id': 2, 'outcome': 'freeze', 'applied': True}
+        names = {1: {'username': 'anya'}}
+        with patch.object(snowball_handlers.random, 'randrange', return_value=1):
+            self.assertTrue(await snowball_handlers._show_hit_hint(self.service, item, names, 1))
+            self.assertFalse(await snowball_handlers._show_hit_hint(self.service, item, names, 1))
+        with patch.object(snowball_handlers.random, 'randrange', return_value=0):
+            self.assertTrue(await snowball_handlers._show_hit_hint(self.service, item, names, 1))
+        self.assertFalse(await snowball_handlers._show_hit_hint(
+            self.service, {'outcome': 'miss', 'target_tg_id': 3}, names, 1))
+        self.assertFalse(await snowball_handlers._show_hit_hint(
+            self.service, {'outcome': 'freeze', 'target_tg_id': 3, 'applied': False}, names, 1))
+        await self.store.purge_seasons_before(self.season_id + 1)
+        self.assertEqual(await self.store.hint_seen.count_documents({}), 0)
+
+    async def test_first_hint_does_not_require_username(self):
+        item = {'target_tg_id': 2, 'outcome': 'freeze', 'applied': True}
+        self.assertTrue(await snowball_handlers._show_hit_hint(self.service, item, {}, 1))
+        item['show_hint'] = True
+        lines = snowball_handlers._render_item_lines(
+            item, lang='ru', names={}, caster_id=1, config=self.service.config)
+        self.assertTrue(any('/снежок' in line for line in lines))
+
+    async def test_dodge_counter_hint_targets_counterattacker(self):
+        item = {'target_tg_id': 2, 'outcome': 'dodge', 'dodge_target_tg_id': 3,
+                'dodge_outcome': 'counter', 'counter_outcome': 'freeze'}
+        names = {1: {'username': 'anya'}, 3: {'username': 'vera'}}
+        self.assertEqual(snowball_handlers._hit_recipient(item, 1), 1)
+        self.assertEqual(snowball_handlers._hint_username(item, names, 1), 'vera')
+
+    def test_duration_precision_and_phrase_coverage(self):
+        from snowball.messages import PHRASES
+        self.assertEqual(snowball_handlers._format_duration(91, 'ru'), '1 мин 31 с')
+        self.assertEqual(snowball_handlers._format_duration(30, 'en'), '30 sec')
+        for key in ('freeze', 'miss_single', 'dodge', 'counter', 'frozen_error'):
+            self.assertGreaterEqual(len(PHRASES['ru'][key]), 8)
+            self.assertGreaterEqual(len(PHRASES['en'][key]), 4)
+        for language, groups in PHRASES.items():
+            for key, templates in groups.items():
+                for template in templates:
+                    template.format(target='A', dodge='B', left='30 с', n=3)
 
     async def test_fortress_command_in_group_points_to_bot_dm(self):
         await self.seed(1)
@@ -849,19 +925,19 @@ async def run():
          patch.object(auth, 'db', fake), patch.object(admin_panel, 'db', fake), \
          patch.object(logger, 'db', fake):
         out = await send(1, '/снежок', reply_to=reply)
-        assert len(out) == 1 and 'Борис замёрз' in out[0], out
+        assert len(out) == 1 and 'Борис' in out[0] and '🧊 Заморозка: 30 с' in out[0], out
         # Повторная доставка того же update — no-op.
         out = await send(1, '/снежок', reply_to=reply)
         assert out == [], out
         # Борис в 12-часовом кулдауне после прицельного попадания: массовая
         # выборка заменяет его другим участником (остаётся одна Вера).
         out = await send(2, '/snowball in chat 2')
-        assert len(out) == 1 and 'Вера is frozen' in out[0], out
+        assert len(out) == 1 and 'Вера' in out[0] and '🧊 Frozen: 30 sec' in out[0], out
         assert 'Snowballs left: 1' in out[0], out
         out = await send(3, '-креп')
         assert len(out) == 1 and 'Крепость скрыта' in out[0], out
         out = await send(4, '/снежок рандом')
-        assert len(out) == 1 and ('замёрз' in out[0] or 'Подходящих целей нет' in out[0]), out
+        assert len(out) == 1 and ('🧊 Заморозка:' in out[0] or 'Подходящих целей нет' in out[0]), out
     profile = await store.get_profile(1, season_id)
     assert profile.fortress_visible is False
     await bot.session.close()
