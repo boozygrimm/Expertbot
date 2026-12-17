@@ -1,4 +1,4 @@
-/* «Снежки» · Крепость — один экран без скролла. Редизайн по мокапу
+/* «Снежки» · Крепость — адаптивный экран. Редизайн по мокапу
    владельца (2026-12-17): фон-задник всего приложения, шапка-карточка
    с аватаром и именем, единая панель показателей, подписи-кнопки построек
    с иконкой и стрелкой улучшения, нижняя навигация из вкладок. */
@@ -260,7 +260,7 @@ body {
 .btn-primary { background: linear-gradient(180deg, #8fd8ff, #5fb8ee); color: #04253c; border-color: transparent; }
 .btn-ghost { background: transparent; }
 .plates { display: grid; grid-template-columns: 1fr; gap: 10px; }
-/* Вид «плитки»: сетка 2 колонки, 7 карточек в один экран без скролла. */
+/* Плитки прокручиваются независимо от шапки и не сжимаются по высоте. */
 .tiles-view {
   position: absolute;
   inset: 0;
@@ -268,33 +268,42 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
-  overflow: hidden;
+  padding: 8px 8px 16px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  overflow-anchor: none;
 }
 .tiles-grid {
-  flex: 1 1 auto;
-  min-height: 0;
+  flex: none;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
-  gap: 6px;
-  align-content: stretch;
+  grid-auto-rows: auto;
+  gap: 8px;
+  align-content: start;
 }
 .tiles-grid .plate {
+  min-width: 0;
   min-height: 0;
-  padding: 7px 9px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  overflow: hidden;
+  gap: 5px;
+  overflow: visible;
+  background: #102c45;
+  border-color: rgba(173, 216, 255, 0.35);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25);
+  overflow-wrap: anywhere;
 }
-.tiles-grid .branch-head b { font-size: 12.5px; }
+.tiles-grid .branch-head b { font-size: 14px; }
 .tiles-grid .branch-level { font-size: 10px; padding: 1px 6px; }
 .tiles-grid .branch-bar { height: 5px; flex: none; }
-.tiles-grid .branch-step { font-size: 10px; }
-.tiles-grid .branch-current { font-size: 11.5px; }
-.tiles-grid .branch-next { font-size: 11px; }
-.tiles-grid .branch-jump { font-size: 10px; }
-.tiles-grid .btn-buy { margin-top: auto; padding: 6px 8px; font-size: 12px; }
+.tiles-grid .branch-step { font-size: 12px; color: #c5dced; }
+.tiles-grid .branch-current { font-size: 13px; }
+.tiles-grid .branch-next { font-size: 12px; }
+.tiles-grid .branch-jump { font-size: 12px; }
+.tiles-grid .btn-buy { margin-top: auto; min-height: 42px; padding: 8px; font-size: 12px; }
+.tiles-grid .btn-buy:disabled { opacity: 1; color: #d1e2ef; background: #24465e; border-color: #59788e; }
 .plate { border: 1px solid var(--sb-card-border); border-radius: 12px; padding: 12px 12px; color: var(--sb-muted); background: rgba(255, 255, 255, 0.035); }
 .branch-card { display: flex; flex-direction: column; gap: 6px; }
 .branch-head { display: flex; align-items: center; gap: 8px; }
@@ -502,6 +511,9 @@ body {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
+@media (max-width: 300px) {
+  .tiles-grid { grid-template-columns: 1fr; }
+}
 @media (max-width: 380px) {
   .scene-hit-label { font-size: 10px; padding: 2px 6px; }
   .band-btn { font-size: 10.5px; padding: 5px 8px; }
