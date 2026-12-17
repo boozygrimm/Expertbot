@@ -160,6 +160,20 @@ class FeedbackHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(docs), 1, 'expected exactly one saved feedback')
         return docs[0]['feedback_id']
 
+    async def test_english_feedback_flow_from_menu(self):
+        with patch.object(feedback, 'db', self.fake_db), \
+                patch('handlers.user_menu.get_menu_lang', AsyncMock(return_value='en')):
+            opened = self._cb('fb:open')
+            await feedback.user_feedback_callback(opened, self.state)
+            self.assertIn('Choose a category', opened.message.edit_text.await_args.args[0])
+            category = self._cb('fb:cat:bug')
+            await feedback.user_feedback_callback(category, self.state)
+            self.assertIn('Feedback · Bug', category.message.edit_text.await_args.args[0])
+            msg = self._msg('Found a bug')
+            await feedback.receive_user_feedback(msg, self.state)
+            self.assertIn('Thank you!', msg.answer.await_args.args[0])
+            await self._saved_feedback_code()
+
     async def test_interactive_flow_saves_and_notifies_owner(self):
         with patch.object(feedback, 'db', self.fake_db):
             cb_open = self._cb('fb:open')
