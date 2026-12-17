@@ -12,133 +12,160 @@
 </head>
 <body>
 <div id="app" class="app" data-screen="loading">
+  <!-- Фон-задник всего приложения: рисунок крепости во весь экран. -->
+  <img class="app-bg" id="scene-bg" alt="" decoding="async" draggable="false">
+
+  <!-- Шапка: аватар, ник без подзаголовка, «Вид» (значок + подпись),
+       одна кнопка языка, обновление ↻. -->
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">❄️</span>
+      <span class="avatar" id="brand-avatar" aria-hidden="true"></span>
       <div class="brand-text">
         <strong id="brand-title">Снежки · Крепость</strong>
-        <span id="brand-sub" class="brand-sub"></span>
       </div>
     </div>
-    <div class="lang-switch" role="group" id="lang-switch">
-      <button type="button" class="lang-btn" data-lang="ru" id="lang-ru" aria-pressed="true">RU</button>
-      <button type="button" class="lang-btn" data-lang="en" id="lang-en" aria-pressed="false">EN</button>
+    <div class="topbar-actions">
+      <button type="button" class="scene-toggle" id="view-toggle" hidden>
+        <span class="view-ico" id="view-ico" aria-hidden="true">☰</span>
+        <span class="view-cap" id="view-cap"></span>
+      </button>
+      <button type="button" class="lang-btn lang-single" id="lang-btn" aria-pressed="false">EN</button>
+      <button type="button" class="refresh-btn" id="refresh-btn" aria-label="Обновить">↻</button>
     </div>
   </header>
 
+  <!-- Полоса показателей под шапкой: слева окошко энергии + подпись и
+       кнопки Топ/Журнал/Состояние, справа окошко 3/5 + «Лепить» и пилюля
+       «Заморожен». Без XP и таймера на главном (решение владельца). -->
+  <div class="stats-band" id="stats-band">
+    <div class="band-left">
+      <div class="stat-window">
+        <strong id="energy-value">0</strong>
+      </div>
+      <span class="win-caption" id="energy-label"></span>
+      <div class="band-btns">
+        <button type="button" class="band-btn" id="btn-top"></button>
+        <button type="button" class="band-btn" id="btn-journal"></button>
+        <button type="button" class="band-btn" id="btn-status"></button>
+      </div>
+    </div>
+    <div class="band-right">
+      <div class="band-stock">
+        <div class="stat-window stock-window">
+          <span class="snow-dot" aria-hidden="true"></span>
+          <strong id="stock-count">0/0</strong>
+          <div class="bar stock-mini-bar"><span id="stock-mini-bar"></span></div>
+        </div>
+        <button type="button" class="btn craft-open" id="craft-open"></button>
+      </div>
+      <span class="pill frozen" id="frozen-pill" hidden></span>
+    </div>
+  </div>
+
   <main id="main">
     <section class="card center" id="screen-loading">
-      <div class="big-emoji spin" aria-hidden="true">❄️</div>
       <p id="loading-text"></p>
     </section>
 
     <section class="card center" id="screen-login" hidden>
-      <div class="big-emoji" aria-hidden="true">🧊</div>
       <h2 id="login-title"></h2>
       <p id="login-text"></p>
     </section>
 
     <section class="card center" id="screen-error" hidden>
-      <div class="big-emoji" aria-hidden="true">🌨️</div>
       <p id="error-text"></p>
       <button type="button" class="btn btn-primary" id="retry-btn"></button>
     </section>
 
     <section class="card center" id="screen-offseason" hidden>
-      <div class="big-emoji" aria-hidden="true">🌧️</div>
       <h2 id="offseason-title"></h2>
       <p id="offseason-body"></p>
       <p class="hint muted" id="offseason-hint"></p>
       <button type="button" class="btn btn-ghost" id="offseason-refresh-btn"></button>
     </section>
 
-    <div id="screens-fortress" hidden>
-      <div class="scene-bar" id="scene-bar" hidden>
-        <h2 id="scene-title"></h2>
-        <button type="button" class="btn btn-ghost scene-toggle" id="view-toggle" hidden></button>
-      </div>
-      <section class="card scene-card" id="card-scene" hidden>
-        <div class="scene-stage" id="scene-stage" hidden>
-          <img class="scene-bg" id="scene-bg" alt="" decoding="async" draggable="false">
-          <div class="scene-layers" id="scene-layers"></div>
-          <div class="scene-hits" id="scene-hits"></div>
-        </div>
-        <p class="hint muted" id="scene-loading" hidden></p>
+    <!-- Один экран без скролла: фон во всё приложение, сцена с кнопками-
+         постройками по бокам, вторичные карточки — шторки. -->
+    <div id="screens-fortress" hidden data-view="scene">
+      <div class="stage-wrap">
+        <section class="card scene-card" id="card-scene" hidden>
+          <div class="scene-stage" id="scene-stage" hidden>
+            <div class="scene-layers" id="scene-layers"></div>
+            <div class="scene-hits" id="scene-hits"></div>
+          </div>
+        </section>
+
         <div class="scene-selected" id="scene-selected" hidden>
           <button type="button" class="scene-close" id="scene-close" hidden></button>
           <div id="scene-card"></div>
         </div>
-        <p class="hint muted" id="scene-hint"></p>
-      </section>
 
-      <section class="card" id="card-storage">
-        <div class="card-head">
-          <h2 id="storage-title"></h2>
-          <span class="pill" id="frozen-pill" hidden></span>
-        </div>
-        <div class="stock-line">
-          <span class="stock-big" id="stock-big">0</span>
-          <span class="stock-of" id="stock-of"></span>
-        </div>
-        <div class="bar" id="stock-bar-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <span id="stock-bar"></span>
-        </div>
-        <p class="hint" id="stock-progress"></p>
-        <p class="hint muted" id="production-hint"></p>
-        <button type="button" class="btn btn-primary" id="craft-btn"></button>
-        <p class="hint" id="craft-hint"></p>
-      </section>
+        <!-- Вид «плитки»: 7 построек компактной сеткой в один экран,
+             без скролла и без отдельной шторки. -->
+        <section class="tiles-view" id="tiles-view" hidden>
+          <div class="plates tiles-grid" id="buildings-plates"></div>
+        </section>
 
-      <section class="card" id="card-status">
-        <div class="card-head"><h2 id="status-title"></h2></div>
-        <p id="frozen-line"></p>
-        <p id="effect-line"></p>
-      </section>
+        <section class="card sheet" id="card-storage" hidden>
+          <div class="sheet-head">
+            <h2 id="storage-title"></h2>
+            <button type="button" class="sheet-x" id="close-storage"></button>
+          </div>
+          <div class="stock-line">
+            <span class="stock-big" id="stock-big">0</span>
+            <span class="stock-of" id="stock-of"></span>
+          </div>
+          <div class="bar" id="stock-bar-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <span id="stock-bar"></span>
+          </div>
+          <p class="hint" id="stock-progress"></p>
+          <p class="hint muted" id="production-hint"></p>
+          <button type="button" class="btn btn-primary" id="craft-btn"></button>
+          <p class="hint" id="craft-hint"></p>
+        </section>
 
-      <section class="card stats-grid" id="card-stats">
-        <div class="stat">
-          <span class="stat-label" id="xp-label"></span>
-          <strong class="stat-value" id="xp-value">0</strong>
-        </div>
-        <div class="stat">
-          <span class="stat-label" id="rank-label"></span>
-          <strong class="stat-value" id="rank-value"></strong>
-        </div>
-        <div class="stat">
-          <span class="stat-label" id="energy-label"></span>
-          <strong class="stat-value" id="energy-value">0</strong>
-        </div>
-        <p class="hint muted span-2" id="energy-hint"></p>
-      </section>
+        <section class="card sheet" id="card-status" hidden>
+          <div class="sheet-head">
+            <h2 id="status-title"></h2>
+            <button type="button" class="sheet-x" id="close-status"></button>
+          </div>
+          <p id="frozen-line"></p>
+          <p id="effect-line"></p>
+          <p class="hint muted" id="energy-hint"></p>
+          <div class="status-block">
+            <h3 id="visibility-title"></h3>
+            <p id="visibility-state"></p>
+            <button type="button" class="btn btn-ghost" id="visibility-btn"></button>
+          </div>
+        </section>
 
-      <section class="card" id="card-visibility">
-        <div class="card-head"><h2 id="visibility-title"></h2></div>
-        <p id="visibility-state"></p>
-        <button type="button" class="btn btn-ghost" id="visibility-btn"></button>
-      </section>
+        <section class="card sheet" id="card-journal" hidden>
+          <div class="sheet-head">
+            <h2 id="journal-title"></h2>
+            <button type="button" class="sheet-x" id="close-journal"></button>
+          </div>
+          <ul class="rows" id="journal-rows"></ul>
+          <p class="hint muted" id="journal-empty" hidden></p>
+        </section>
 
-      <section class="card" id="card-buildings">
-        <div class="card-head"><h2 id="buildings-title"></h2><span class="pill hidden" id="energy-pill"></span></div>
+        <section class="card sheet" id="card-top" hidden>
+          <div class="sheet-head">
+            <h2 id="top-title"></h2>
+            <button type="button" class="sheet-x" id="close-top"></button>
+          </div>
+          <p class="hint muted" id="top-chat" hidden></p>
+          <ol class="rows" id="top-rows"></ol>
+          <p class="hint muted" id="top-empty" hidden></p>
+        </section>
+      </div>
+
+      <!-- Подсказки: прямоугольный бокс внизу (не посередине экрана). -->
+      <div class="hint-box" id="hint-box">
         <p class="build-banner" id="build-banner" hidden></p>
-        <div class="plates" id="buildings-plates"></div>
-        <p class="hint muted" id="buildings-hint"></p>
-      </section>
-
-      <section class="card" id="card-journal">
-        <div class="card-head"><h2 id="journal-title"></h2></div>
-        <ul class="rows" id="journal-rows"></ul>
-        <p class="hint muted" id="journal-empty" hidden></p>
-      </section>
-
-      <section class="card" id="card-top">
-        <div class="card-head"><h2 id="top-title"></h2></div>
-        <p class="hint muted" id="top-chat" hidden></p>
-        <ol class="rows" id="top-rows"></ol>
-        <p class="hint muted" id="top-empty" hidden></p>
-      </section>
-
-      <p class="foot hint muted" id="demo-notice" hidden></p>
-      <button type="button" class="btn btn-ghost" id="refresh-btn"></button>
+        <p class="hint" id="scene-hint"></p>
+        <p class="hint muted" id="scene-loading" hidden></p>
+      </div>
+      <p class="foot" id="demo-notice" hidden></p>
     </div>
   </main>
 

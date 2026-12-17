@@ -602,6 +602,24 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent[-1].reply_markup.inline_keyboard[0][0].text,
                          snowball_handlers.LAUNCHER_TEXTS['en']['button'])
 
+    async def test_snowball_command_in_private_opens_fortress_tab(self):
+        # Вкладка меню (правка владельца 2026-12-17): в ЛС `/snowball` —
+        # карточка крепости с крупной кнопкой, как `/raid`, а не игровой ответ.
+        await self.seed(1)
+        msg = self.message('/snowball', user_id=1, chat_id=1, chat_type='private',
+                           first_name='Аня')
+        await snowball_handlers.cmd_snowball(msg, _command(msg.text),
+                                             SimpleNamespace(update_id=107))
+        texts = self.reply_texts()
+        self.assertEqual(len(texts), 1)
+        self.assertIn('Крепость', texts[0])
+        sent = [m for m in self.sent if isinstance(m, SendMessage)]
+        button = sent[-1].reply_markup.inline_keyboard[0][0]
+        self.assertIsNotNone(button.web_app)
+        self.assertTrue(button.web_app.url.startswith(
+            'https://boozygrimm.github.io/Expertbot/snowball.html'))
+        self.assertIn('Открыть крепость', button.text)
+
     async def test_fortress_command_in_group_points_to_bot_dm(self):
         await self.seed(1)
         msg = self.message('/крепость', user_id=1, chat_id=-1001,

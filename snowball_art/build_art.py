@@ -4,7 +4,8 @@
 Исходники (PNG, фон #FF00FF) лежат локально в `design/snowball_art_src/`
 (каталог `design/**/*.png` не коммитится — см. `.gitignore`). Скрипт
 вырезает спрайты, убирает пурпурную кайму (decontamination), уменьшает их
-под макет сцены 1376×768 и пишет в `snowball_art/`:
+под макет сцены 1080×1920 (портрет 9:16, решение владельца 2026-12-17) и
+пишет в `snowball_art/`:
 
 - `bg.webp` — общий фон (город на горизонте, снежное поле);
 - `sprites/<имя>.webp` — робот-мастер и 7 построек по стадиям I/III/V;
@@ -16,6 +17,10 @@
 `tests/test_snowball_art.py` проверяют манифест, размеры и вес набора.
 
 Запуск: `python snowball_art/build_art.py`
+
+В репозитории PNG-исходников нет, поэтому при смене макета сцены достаточно
+`python snowball_art/build_art.py --manifest-only`: он пересчитывает доли
+`w`/`h` в `manifest.json` по уже лежащим WebP-файлам, не трогая спрайты.
 """
 from __future__ import annotations
 
@@ -31,7 +36,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 DEFAULT_SOURCES = ROOT / 'design' / 'snowball_art_src'
 
-SCENE_W, SCENE_H = 1376, 768
+SCENE_W, SCENE_H = 1080, 1920
 WEBP_QUALITY = 82
 #: Пурпурный ключ: d = min(R, B) - G. У фона d ≈ 190..240, у палитры < 45.
 KEY_LO, KEY_HI = 45.0, 150.0
@@ -49,15 +54,19 @@ STAGE_SCALE = {1: 1.0, 3: 1.05, 5: 1.10}
 #: `h` — высота слоя на стадии I в долях высоты сцены; ширина считается
 #: из пропорции исходного спрайта. `base` — доля от верха сцены, где стоит
 #: нижняя кромка слоя; `cx` — горизонтальный центр.
+#: Портрет 9:16 (правка владельца 2026-12-17): постройки — КРУПНЫЕ кнопки
+#: в две ровные колонки по бокам (левая cx=0.19, правая cx=0.81, ряды на
+#: одной высоте), крепость в центре сверху, робот в центре снизу. Под каждой
+#: кнопкой остаётся место под подпись, нижняя зона — под рельс (base ≤ 0.855).
 LAYOUT = (
-    {'id': 'walls', 'kind': 'building', 'branch': 'walls', 'cx': 0.55, 'base': 0.82, 'h': 0.34},
-    {'id': 'range', 'kind': 'building', 'branch': 'range', 'cx': 0.115, 'base': 0.86, 'h': 0.22},
-    {'id': 'polygon', 'kind': 'building', 'branch': 'polygon', 'cx': 0.90, 'base': 0.80, 'h': 0.155},
-    {'id': 'warehouse', 'kind': 'building', 'branch': 'warehouse', 'cx': 0.27, 'base': 0.99, 'h': 0.20},
-    {'id': 'workshop', 'kind': 'building', 'branch': 'workshop', 'cx': 0.44, 'base': 0.995, 'h': 0.21},
-    {'id': 'heater', 'kind': 'building', 'branch': 'heater', 'cx': 0.70, 'base': 0.985, 'h': 0.185},
-    {'id': 'press', 'kind': 'building', 'branch': 'press', 'cx': 0.89, 'base': 0.975, 'h': 0.195},
-    {'id': 'robot', 'kind': 'character', 'branch': None, 'cx': 0.58, 'base': 0.995, 'h': 0.32},
+    {'id': 'walls', 'kind': 'building', 'branch': 'walls', 'cx': 0.50, 'base': 0.36, 'h': 0.17},
+    {'id': 'range', 'kind': 'building', 'branch': 'range', 'cx': 0.19, 'base': 0.49, 'h': 0.11},
+    {'id': 'polygon', 'kind': 'building', 'branch': 'polygon', 'cx': 0.81, 'base': 0.49, 'h': 0.10},
+    {'id': 'warehouse', 'kind': 'building', 'branch': 'warehouse', 'cx': 0.19, 'base': 0.65, 'h': 0.11},
+    {'id': 'workshop', 'kind': 'building', 'branch': 'workshop', 'cx': 0.81, 'base': 0.65, 'h': 0.105},
+    {'id': 'heater', 'kind': 'building', 'branch': 'heater', 'cx': 0.19, 'base': 0.81, 'h': 0.10},
+    {'id': 'press', 'kind': 'building', 'branch': 'press', 'cx': 0.81, 'base': 0.81, 'h': 0.10},
+    {'id': 'robot', 'kind': 'character', 'branch': None, 'cx': 0.50, 'base': 0.855, 'h': 0.15},
 )
 
 
@@ -233,14 +242,92 @@ def build(sources: Path = DEFAULT_SOURCES, out: Path = HERE) -> dict:
     return manifest
 
 
+def rebuild_manifest(out: Path) -> dict:
+    """Пересобрать `manifest.json` по уже лежащим в `out` WebP-файлам.
+
+    Нужно при смене макета сцены: доли `w`/`h` считаются от текущих
+    SCENE_W/SCENE_H, а PNG-исходников в репозитории нет — готовые спрайты
+    и фон не трогаем, только геометрию и веса.
+    """
+    sizes: dict[str, int] = {}
+    bg = out / 'bg.webp'
+    if bg.exists():
+        sizes['bg.webp'] = bg.stat().st_size
+    layers = []
+    missing: list[str] = []
+    missing_stages: set[int] = set()
+    for slot in LAYOUT:
+        entry = {'id': slot['id'], 'kind': slot['kind'], 'branch': slot['branch'],
+                 'cx': slot['cx'], 'base': slot['base']}
+        if slot['kind'] == 'character':
+            rel = f'sprites/{slot["id"]}.webp'
+            path = out / rel
+            if not path.exists():
+                missing.append(rel)
+                continue
+            with Image.open(path) as img:
+                fw, fh = img.size
+            h = round(slot['h'], 4)
+            w = round(h * (SCENE_H / SCENE_W) * (fw / fh), 4)
+            sizes[rel] = path.stat().st_size
+            entry['sprite'] = {'file': rel, 'w': w, 'h': h}
+        else:
+            sprites = {}
+            for stage in STAGES:
+                rel = f'sprites/{slot["branch"]}_{stage}.webp'
+                path = out / rel
+                if not path.exists():
+                    missing_stages.add(stage)
+                    missing.append(rel)
+                    continue
+                with Image.open(path) as img:
+                    fw, fh = img.size
+                h = round(slot['h'] * STAGE_SCALE[stage], 4)
+                w = round(h * (SCENE_H / SCENE_W) * (fw / fh), 4)
+                sizes[rel] = path.stat().st_size
+                sprites[str(stage)] = {'file': rel, 'w': w, 'h': h}
+            if sprites:
+                entry['sprites'] = sprites
+                entry['stage_scale'] = STAGE_SCALE
+        layers.append(entry)
+    total = sum(sizes.values())
+    present_stages = [stage for stage in STAGES if stage not in missing_stages]
+    manifest = {
+        'version': 1,
+        'generated_by': 'snowball_art/build_art.py',
+        'scene': {'width': SCENE_W, 'height': SCENE_H, 'background': 'bg.webp'},
+        'stages': list(STAGES),
+        'stages_ready': present_stages,
+        'complete': not missing,
+        'missing': sorted(missing),
+        'level_to_stage': list(LEVEL_TO_STAGE),
+        'stage_scale': STAGE_SCALE,
+        'layers': layers,
+        'bytes': sizes,
+        'total_bytes': total,
+    }
+    (out / 'manifest.json').write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    if missing:
+        print('Нет файлов: ' + ', '.join(missing), file=sys.stderr)
+    print(f'Арт-кит: {len(sizes)} файлов, {total} байт '
+          f'({total / 1024:.0f} КБ, бюджет {MAX_TOTAL_BYTES // 1024} КБ)')
+    return manifest
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--sources', type=Path, default=DEFAULT_SOURCES)
     parser.add_argument('--out', type=Path, default=HERE)
     parser.add_argument('--allow-incomplete', action='store_true',
                         help='не падать, если каких-то стадий ещё нет')
+    parser.add_argument('--manifest-only', action='store_true',
+                        help='пересчитать manifest.json по готовым WebP (без PNG-исходников)')
     args = parser.parse_args()
-    manifest = build(args.sources, args.out)
+    if args.manifest_only:
+        manifest = rebuild_manifest(args.out)
+    else:
+        manifest = build(args.sources, args.out)
     if manifest['total_bytes'] > MAX_TOTAL_BYTES:
         print('Набор тяжелее бюджета WebP', file=sys.stderr)
         return 1
