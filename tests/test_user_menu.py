@@ -150,7 +150,14 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
             msg2.bot.delete_message.assert_awaited_once_with(chat_id=777, message_id=501)
 
     async def test_language_toggle_persists_and_localizes_menu_screens(self):
-        cb = self._callback('umenu:language')
+        picker = self._callback('umenu:language')
+        await user_menu.user_menu_callback(picker, self.state)
+        self.assertIn('Язык меню', picker.message.edit_text.await_args.args[0])
+        markup = picker.message.edit_text.await_args.kwargs['reply_markup']
+        self.assertIn('umenu:language:en', _callbacks(markup))
+        self.assertIn('umenu:language:ru', _callbacks(markup))
+        self.assertEqual(await user_menu.get_menu_lang(picker.from_user), 'ru')
+        cb = self._callback('umenu:language:en')
         await user_menu.user_menu_callback(cb, self.state)
         self.assertIn('Main menu', cb.message.edit_text.await_args.args[0])
         markup = cb.message.edit_text.await_args.kwargs['reply_markup']
@@ -167,17 +174,45 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
             sub = self._callback('umenu:' + op)
             await user_menu.user_menu_callback(sub, self.state)
             self.assertIn(expected, sub.message.edit_text.await_args.args[0])
-        back = self._callback('umenu:language')
+        back = self._callback('umenu:language:ru')
         await user_menu.user_menu_callback(back, self.state)
         self.assertIn('Главное меню', back.message.edit_text.await_args.args[0])
         self.assertEqual(await user_menu.get_menu_lang(back.from_user), 'ru')
 
     async def test_language_save_failure_does_not_claim_success(self):
-        cb = self._callback('umenu:language')
+        cb = self._callback('umenu:language:en')
         with patch.object(user_menu, 'set_menu_lang', AsyncMock(side_effect=RuntimeError)):
             await user_menu.user_menu_callback(cb, self.state)
         self.assertTrue(cb.answer.await_args.kwargs['show_alert'])
         cb.message.edit_text.assert_not_awaited()
+
+    async def test_language_is_one_row_with_available_codes(self):
+        for lang in ('ru', 'en'):
+            _, markup = user_menu.private_hub_content(lang=lang)
+            rows = [row for row in markup.inline_keyboard
+                    if any(b.callback_data == 'umenu:language' for b in row)]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(len(rows[0]), 1)
+            self.assertIn('RU · EN', rows[0][0].text)
+            self.assertIn('Язык' if lang == 'ru' else 'Language', rows[0][0].text)
+        text, picker = user_menu.language_menu_content('en')
+        self.assertIn('Game languages are configured separately', text)
+        self.assertIn('✅ English', [button.text for button in _all_buttons(picker)])
+        self.assertNotIn('umenu:language:uk', _callbacks(picker))
+
+    async def test_language_picker_rejects_unavailable_and_back_is_safe(self):
+        await self.state.set_state('waiting')
+        picker = self._callback('umenu:language')
+        await user_menu.user_menu_callback(picker, self.state)
+        self.assertIsNone(self.state.state)
+        invalid = self._callback('umenu:language:uk')
+        await user_menu.user_menu_callback(invalid, self.state)
+        self.assertTrue(invalid.answer.await_args.kwargs['show_alert'])
+        self.assertEqual(await user_menu.get_menu_lang(invalid.from_user), 'ru')
+        self.assertIsNone(await self.fake_db.settings.find_one({'setting': 'user_menu_lang'}))
+        back = self._callback('umenu:home')
+        await user_menu.user_menu_callback(back, self.state)
+        self.assertIn('Главное меню', back.message.edit_text.await_args.args[0])
 
     async def test_private_menu_shows_snowball_button_only_when_module_enabled(self):
         # По умолчанию SNOWBALL_ENABLED=0: в меню одна Web App-кнопка (RAID).

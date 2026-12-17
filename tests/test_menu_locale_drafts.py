@@ -1,0 +1,27 @@
+"""Пока недоступные переводы: структура, команды и подстановки."""
+import json
+from pathlib import Path
+from string import Formatter
+
+import pytest
+
+from handlers.menu_locale_uk import TEXT
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def fields(value):
+    return {name for _, name, _, _ in Formatter().parse(value) if name}
+
+
+@pytest.mark.parametrize('code', ['fa', 'it', 'es'])
+def test_menu_draft_covers_keys_placeholders_and_existing_commands(code):
+    values = json.loads((ROOT / 'handlers' / 'locale_drafts' / f'{code}.json').read_text(encoding='utf-8'))
+    assert set(values) == set(TEXT)
+    for key, source in TEXT.items():
+        assert isinstance(values[key], str) and values[key].strip(), key
+        assert fields(values[key]) == fields(source), key
+    for command in ('снежок', 'снежок рандом', 'снежок в чат 3', '@username'):
+        assert command in values['rules_throws']
+    for command in ('форт', '+форт', '-форт'):
+        assert command in values['rules_fortress']

@@ -384,6 +384,43 @@ class SnowballApiTests(AioHTTPTestCase):
 
     # ---- язык, последняя беседа, видимость крепости (Этап E) -----------
 
+    async def test_uk_language_requires_preview_and_persists_across_sessions(self):
+        with patch.dict(os.environ, {'SNOWBALL_UK_PREVIEW': '0'}):
+            rejected = await self.post_json('/api/snowball/language', {'language': 'uk'}, tg_id=91)
+            self.assertEqual(rejected.status, 400)
+        with patch.dict(os.environ, {'SNOWBALL_UK_PREVIEW': '1'}):
+            chosen = await self.post_json('/api/snowball/language', {'language': 'uk'}, tg_id=91)
+            self.assertEqual(chosen.status, 200)
+            self.assertEqual((await chosen.json())['language'], 'uk')
+            other_device = await self.client.get('/api/snowball/state?language=ru', headers=auth_headers(91))
+            data = await other_device.json()
+            self.assertEqual(data['language'], 'uk')
+            polygon = next(item for item in data['branches'] if item['key'] == 'polygon')
+            self.assertEqual(polygon['next_effect_id'], 'snot_icicle')
+        self.assertEqual(await self.store.get_language(91), 'uk')
+
+    async def test_new_draft_languages_require_preview_and_persist(self):
+        for index, code in enumerate(('fa', 'it', 'es')):
+            tg_id = 93 + index
+            with patch.dict(os.environ, {'SNOWBALL_LOCALE_PREVIEW': '0'}):
+                rejected = await self.post_json('/api/snowball/language', {'language': code}, tg_id=tg_id)
+                self.assertEqual(rejected.status, 400)
+            with patch.dict(os.environ, {'SNOWBALL_LOCALE_PREVIEW': '1'}):
+                chosen = await self.post_json('/api/snowball/language', {'language': code}, tg_id=tg_id)
+                self.assertEqual(chosen.status, 200)
+                self.assertEqual((await chosen.json())['language'], code)
+                self.assertEqual(await self.store.get_language(tg_id), code)
+
+    async def test_uk_preview_preference_works_off_season_without_profile(self):
+        self.now = snowball.season_bounds(self.season_id)[1] + 60
+        with patch.dict(os.environ, {'SNOWBALL_UK_PREVIEW': '1'}):
+            result = await self.post_json('/api/snowball/language', {'language': 'uk'}, tg_id=92)
+            self.assertEqual(result.status, 200)
+            self.assertEqual((await result.json())['language'], 'uk')
+            self.assertEqual(await self.store.get_language(92), 'uk')
+            state = await self.client.get('/api/snowball/state?language=ru', headers=auth_headers(92))
+            self.assertEqual((await state.json())['language'], 'uk')
+
     async def test_state_accepts_language_query_and_reports_timers(self):
         resp = await self.client.get(
             '/api/snowball/state?language=en', headers=auth_headers(1))

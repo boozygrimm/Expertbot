@@ -19,6 +19,8 @@ RNG и язык ответа передаются вызывающей стор�
 """
 from __future__ import annotations
 
+from .languages import available_ui_languages
+
 import asyncio
 import logging
 import random
@@ -218,9 +220,9 @@ class SnowballService:
         """
         if self._purged_season == int(season_id):
             return
-        self._purged_season = int(season_id)
         try:
             await self.store.purge_seasons_before(season_id)
+            self._purged_season = int(season_id)
         except Exception:  # noqa: BLE001 - очистка best-effort, запрос важнее
             logger.exception('Снежки: ленивая очистка прошлых сезонов не удалась')
 
@@ -368,6 +370,12 @@ class SnowballService:
                 fresh = await self._load_profile(tg_id, season_id, moment,
                                                  language=language)
                 profile = fresh[0]
+            # Предпочтение — источник истины. Профиль и настройка записываются
+            # раздельно: при сбое второй записи старый выбор нельзя подменить
+            # частично обновлённым профилем. На диск здесь это не записываем.
+            preferred_language = await self.store.get_language(tg_id)
+            if preferred_language:
+                profile.language = preferred_language
         return self._state_view(profile, moment)
 
     def effect_title(self, effect_id: str | None, language: str = 'ru') -> str | None:
@@ -419,6 +427,7 @@ class SnowballService:
         if branch == 'polygon':
             effect = (self.config.polygon_effect_at_step(next_step)
                       if next_step is not None else None)
+            view['next_effect_id'] = effect.id if effect is not None else None
             view['next_effect_title'] = (
                 (effect.title_en if language == 'en' else effect.title_ru)
                 if effect is not None else None)
@@ -487,13 +496,13 @@ class SnowballService:
                            display_name: str | None = None) -> dict[str, Any]:
         """Сохранить язык интерфейса Mini App в профиле игрока (Этап E).
 
-        В активном сезоне язык пишется в профиль сезона (создаётся при первом
-        обращении), в межсезонье — в последний существующий профиль игрока:
-        язык переживает сезонный сброс (протокол §3). Возвращает состояние
+        Явный выбор записывается отдельно от сезонных данных; профиль сезона
+        тоже обновляется, если он есть. В межсезонье профиль не создаётся.
+        Язык переживает сезонный сброс (протокол §3). Возвращает состояние
         (`_state_view`) либо межсезонный ответ с выбранным языком.
         """
-        if language not in ('ru', 'en'):
-            raise InvalidCommand('bad_language', 'язык — ru или en')
+        if language not in available_ui_languages():
+            raise InvalidCommand('bad_language', 'язык недоступен')
         moment = self.now() if now is None else float(now)
         season_id = core.season_id_for(moment)
         if season_id is None:
@@ -505,12 +514,17 @@ class SnowballService:
             async with self._lock_for(tg_id, season_id):
                 profile, revision, _ = await self._load_profile_with_changes(
                     tg_id, season_id, moment, language=language)
+                original_language = await self.store.get_language(tg_id)
+                if original_language is None:
+                    original_language = profile.language if revision is not None else 'ru'
+                await self.store.ensure_language_preference(tg_id, original_language)
                 profile.language = language
                 if username is not None or display_name is not None:
                     core.refresh_name(profile, moment, username=username,
                                       display_name=display_name,
                                       config=self.config)
                 if await self._write_profile(profile, revision, moment) is not None:
+                    await self.store.save_language_preference(tg_id, language, now=moment)
                     return self._state_view(profile, moment)
             await self._sleep_retry(attempt)
         raise RaceExhausted('set_language_race')

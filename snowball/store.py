@@ -2,7 +2,7 @@
 
 Правила — docs/SNOWBALL_GAME_PROTOCOL.md (§2, §3, §5, §10–§12).
 Коллекции: `snowball_profiles`, `snowball_chat_participants`, `snowball_journal`,
-`snowball_command_keys`, `snowball_pending_deletes` (очередь автоочистки ответов,
+`snowball_command_keys`, `snowball_language_preferences`, `snowball_pending_deletes` (очередь автоочистки ответов,
 `cleanup.py`; префикс `snowball_`, с RAID не пересекаются).
 
 Время в документах — секунды эпохи UTC (float), как в ядре. Для TTL-индекса
@@ -22,6 +22,7 @@ from typing import Any, Iterable, Sequence
 from pymongo.errors import DuplicateKeyError
 
 from .models import Profile
+from .languages import STORED_UI_LANGUAGES
 
 PROFILES = 'snowball_profiles'
 PARTICIPANTS = 'snowball_chat_participants'
@@ -29,6 +30,7 @@ JOURNAL = 'snowball_journal'
 COMMAND_KEYS = 'snowball_command_keys'
 PENDING_DELETES = 'snowball_pending_deletes'
 HINT_SEEN = 'snowball_hint_seen'
+LANGUAGE_PREFERENCES = 'snowball_language_preferences'
 
 COMMAND_KEY_TTL_SECONDS = 86400  # технический TTL ключей идемпотентности (§10)
 
@@ -74,6 +76,7 @@ class SnowballStore:
         self.command_keys = db[COMMAND_KEYS]
         self.pending_deletes = db[PENDING_DELETES]
         self.hint_seen = db[HINT_SEEN]
+        self.language_preferences = db[LANGUAGE_PREFERENCES]
         # История сообщений бота (`messages`) — только чтение: резолв @username
         # и пул целей «в чат N» (Этап D). Коллекция не принадлежит «Снежкам».
         self.messages = messages if messages is not None else db['messages']
@@ -137,32 +140,78 @@ class SnowballStore:
         return Profile.from_document(document) if document else None
 
     async def get_language(self, tg_id: int) -> str | None:
-        """Сохранённый язык игрока из последнего сезона (переживает сброс, §3)."""
+        """Выбранный язык, с fallback на старый сезонный профиль (протокол §3)."""
+        preference = await self.language_preferences.find_one({'_id': int(tg_id)})
+        if preference and preference.get('language') in STORED_UI_LANGUAGES:
+            return preference['language']
         document = await self.profiles.find_one(
             {'tg_id': int(tg_id)}, {'language': 1},
             sort=[('season_id', -1)])
         if not document:
             return None
         language = document.get('language')
-        return language if language in ('ru', 'en') else None
+        return language if language in STORED_UI_LANGUAGES else None
+
+    async def ensure_language_preference(self, tg_id: int, language: str) -> None:
+        """До изменения профиля сохранить исходный выбор, не трогая существующий."""
+        if language not in STORED_UI_LANGUAGES or not _valid_user_id(tg_id):
+            raise ValueError('invalid language preference')
+        try:
+            await self.language_preferences.update_one(
+                {'_id': int(tg_id)}, {'$setOnInsert': {'language': language}}, upsert=True)
+        except DuplicateKeyError:
+            # Параллельный выбор уже создал настройку; его нельзя затирать.
+            pass
+
+    async def save_language_preference(self, tg_id: int, language: str, *, now: float) -> None:
+        """Явный выбор языка независимо от сезонного игрового профиля."""
+        if language not in STORED_UI_LANGUAGES or not _valid_user_id(tg_id):
+            raise ValueError('invalid language preference')
+        await self.language_preferences.update_one(
+            {'_id': int(tg_id)}, {'$set': {'language': language, 'updated_at': float(now)}},
+            upsert=True)
 
     async def set_language(self, tg_id: int, language: str, *, now: float) -> bool:
-        """Сохранить язык в последнем сезонном профиле игрока (переживает сброс, §3).
-
-        Используется в межсезонье, когда профиля текущего сезона ещё нет.
-        `True` — документ обновлён, `False` — профилей игрока нет или язык неверный.
-        """
-        if language not in ('ru', 'en'):
+        """Сохранить выбор даже без профиля; если профиль есть, обновить и его."""
+        if language not in STORED_UI_LANGUAGES or not _valid_user_id(tg_id):
             return False
+        original = await self.get_language(tg_id) or 'ru'
+        await self.ensure_language_preference(tg_id, original)
         latest = await self.profiles.find_one(
             {'tg_id': int(tg_id)}, {'season_id': 1}, sort=[('season_id', -1)])
-        if not latest:
-            return False
-        result = await self.profiles.update_one(
-            {'tg_id': int(tg_id), 'season_id': int(latest['season_id'])},
-            {'$set': {'language': language, 'updated_at': float(now)},
-             '$inc': {'revision': 1}})
-        return bool(result.matched_count)
+        if latest:
+            await self.profiles.update_one(
+                {'tg_id': int(tg_id), 'season_id': int(latest['season_id'])},
+                {'$set': {'language': language, 'updated_at': float(now)},
+                 '$inc': {'revision': 1}})
+        await self.save_language_preference(tg_id, language, now=now)
+        return True
+
+    async def _preserve_languages_before_purge(self, season_id: int) -> None:
+        """Перенести языки старых профилей до удаления; существующий выбор важнее.
+
+        Сканируем последние профили всех игроков по одному, без загрузки базы в
+        память. При ошибке очистка прерывается, а при повторе upsert идемпотентен.
+        """
+        if not await self.profiles.find_one({'season_id': {'$lt': int(season_id)}}, {'_id': 1}):
+            return
+        previous = None
+        cursor = self.profiles.find({}, {'tg_id': 1, 'season_id': 1, 'language': 1}).sort(
+            [('tg_id', 1), ('season_id', -1)])
+        async for doc in cursor:
+            tg_id = doc.get('tg_id')
+            if not _valid_user_id(tg_id) or tg_id == previous:
+                continue
+            previous = tg_id
+            language = doc.get('language')
+            if language not in STORED_UI_LANGUAGES:
+                continue
+            try:
+                await self.language_preferences.update_one(
+                    {'_id': tg_id}, {'$setOnInsert': {'language': language}}, upsert=True)
+            except DuplicateKeyError:
+                # Другой процесс одновременно сохранил предпочтение — оно важнее.
+                pass
 
     async def insert_profile(self, profile: Profile, *, revision: int = 0) -> bool:
         """Вставить новый профиль; `False`, если (tg_id, season_id) уже занят.
@@ -474,6 +523,7 @@ class SnowballStore:
         Ключи идемпотентности не трогаем — они живут по TTL 24 ч (§10).
         Идемпотентно: повторный вызов с тем же `season_id` ничего не удалит.
         """
+        await self._preserve_languages_before_purge(season_id)
         query = {'season_id': {'$lt': int(season_id)}}
         profiles = await self.profiles.delete_many(query)
         participants = await self.participants.delete_many(query)

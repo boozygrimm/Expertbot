@@ -43,6 +43,7 @@ from raid_api import (
     verify_telegram_init_data,
 )
 from snowball import core
+from snowball.languages import available_ui_languages
 from snowball.models import (
     CooldownActive,
     InsufficientStock,
@@ -159,9 +160,8 @@ def _parse_chat_id(value: Any) -> int | None:
 
 
 def _parse_language(value: Any) -> str:
-    if isinstance(value, str) and value.strip().lower() == 'en':
-        return 'en'
-    return 'ru'
+    code = value.strip().lower() if isinstance(value, str) else ''
+    return code if code in available_ui_languages() else 'ru'
 
 
 def register_snowball_routes(
@@ -359,7 +359,7 @@ def register_snowball_routes(
         return web.json_response({'ok': True, **latest})
 
     async def handle_language(request: web.Request) -> web.Response:
-        """Сохранить язык Mini App в профиле игрока (RU/EN, переживает сброс)."""
+        """Сохранить язык Mini App в профиле игрока (RU/EN, в preview — uk/fa/it/es)."""
         user = await _auth_user(request)
         if user is None:
             return web.json_response(_error_payload('unauthorized'), status=401)
@@ -372,7 +372,7 @@ def register_snowball_routes(
         if err_resp is not None:
             return err_resp
         language = payload.get('language')
-        if not isinstance(language, str) or language.strip().lower() not in ('ru', 'en'):
+        if not isinstance(language, str) or language.strip().lower() not in available_ui_languages():
             return web.json_response(_error_payload('bad_language'), status=400)
         try:
             state = await service.set_language(

@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+from .languages import STORED_UI_LANGUAGES
+
 from dataclasses import dataclass, field, fields
 from enum import Enum
 from typing import Any, Iterable, Mapping, Sequence
@@ -640,7 +642,7 @@ def new_profile(tg_id: int, season_id: int, now: float,
                 username: str | None = None,
                 display_name: str | None = None) -> Profile:
     """Свежий профиль сезона: склад 3/5, 1 снежок/час, ноль опыта и Энергии."""
-    lang = language if language in ('ru', 'en') else 'ru'
+    lang = language if language in STORED_UI_LANGUAGES else 'ru'
     return Profile(
         tg_id=int(tg_id),
         season_id=int(season_id),

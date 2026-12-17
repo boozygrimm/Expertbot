@@ -912,11 +912,16 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
             await snowball_handlers.cmd_fortress(msg)
         self.assertIn('Крепость', self.reply_texts()[0])
 
-    def test_launcher_texts_cover_ru_and_en(self):
-        self.assertEqual(set(snowball_handlers.LAUNCHER_TEXTS), {'ru', 'en'})
-        for lang in ('ru', 'en'):
+    def test_launcher_texts_cover_supported_languages(self):
+        codes = {'ru', 'en', 'uk', 'fa', 'it', 'es'}
+        self.assertEqual(set(snowball_handlers.LAUNCHER_TEXTS), codes)
+        for lang in codes:
             self.assertEqual(set(snowball_handlers.LAUNCHER_TEXTS[lang]),
                              {'private', 'button', 'group', 'group_button'})
+        self.assertEqual(set(snowball_handlers.LAUNCHER_BUTTON_TEXTS), codes)
+        for lang in codes:
+            self.assertEqual(set(snowball_handlers.LAUNCHER_BUTTON_TEXTS[lang]),
+                             {'rules', 'back', 'close'})
 
 
 class SnowballSchedulerTests(unittest.TestCase):

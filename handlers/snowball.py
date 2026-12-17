@@ -32,6 +32,7 @@ from database import db
 from handlers.raid_public import replace_private_card_message
 from snowball import core
 from snowball.messages import phrase
+from snowball.languages import available_ui_languages
 from snowball.effect_messages import effect_phrase
 from snowball.models import (
     CooldownActive,
@@ -84,6 +85,24 @@ LAUNCHER_TEXTS: dict[str, dict[str, str]] = {
         ),
         'group_button': '❄️ Открыть крепость в личке бота',
     },
+    'uk': {
+        'private': (
+            '❄️ <b>Сніжки · Фортеця</b>\n\n'
+            'Тут можна керувати фортецею: запасом сніжок і складом, ручним ліпленням, '
+            'спорудами, сезонним досвідом та Енергією.\n\n'
+            'Кидай сніжки в чатах командою <code>/снежок</code> у відповідь '
+            'на повідомлення або з <code>@username</code>. '
+            'Видимість фортеці: <code>+форт</code> і <code>-форт</code>.\n\n'
+            'Відкрий фортецю кнопкою нижче 👇'
+        ),
+        'button': '❄️ Відкрити фортецю',
+        'group': (
+            '❄️ <b>Сніжки</b>\n\nФортеця відкривається в особистому чаті бота. '
+            'У цьому чаті кидай сніжки командою <code>/снежок</code> у відповідь '
+            'на повідомлення або з <code>@username</code>.'
+        ),
+        'group_button': '❄️ Відкрити фортецю в особистому чаті бота',
+    },
     'en': {
         'private': (
             '❄️ <b>Snowballs · Fortress</b>\n\n'
@@ -105,6 +124,81 @@ LAUNCHER_TEXTS: dict[str, dict[str, str]] = {
         ),
         'group_button': '❄️ Open the fortress in the bot’s DM',
     },
+    'fa': {
+        'private': (
+            '❄️ <b>گلوله‌برفی · قلعه</b>\n\n'
+            'اینجا قلعه را واقعی مدیریت کن: ذخیره گلوله‌برفی و انبار، '
+            'ساخت دستی، یخ‌زدگی و اثر خنده‌دار، تجربه فصلی و انرژی، '
+            'ژورنال فصل و برترین‌های آخرین گفتگو.\n\n'
+            'در چت‌ها با دستور <code>снежок</code> پرتاب کن (پاسخ به '
+            'پیام یا <code>@username</code>). نمایانی قلعه: '
+            '<code>+форт</code> و <code>-форт</code>.\n\n'
+            'قلعه را با دکمه پایین باز کن 👇'
+        ),
+        'button': '❄️ باز کردن قلعه',
+        'group': (
+            '❄️ <b>گلوله‌برفی</b>\n\n'
+            'قلعه در چت خصوصی ربات باز می‌شود — دکمه پایین را بزن یا به '
+            'ربات <code>/крепость</code> را بفرست. پرتاب در همین چت: '
+            '<code>снежок</code> پاسخ به پیام یا '
+            '<code>снежок @username</code>.'
+        ),
+        'group_button': '❄️ باز کردن قلعه در چت خصوصی ربات',
+    },
+    'it': {
+        'private': (
+            '❄️ <b>Palle di neve · Fortezza</b>\n\n'
+            'Qui la fortezza si gestisce davvero: scorte di palle e '
+            'magazzino, creazione manuale, congelamento e effetto buffo, '
+            'esperienza stagionale ed Energia, diario della stagione e top '
+            'della tua ultima chat.\n\n'
+            'In chat lancia con <code>снежок</code> (rispondi a un '
+            'messaggio o usa <code>@username</code>). Visibilità della '
+            'fortezza: <code>+форт</code> e <code>-форт</code>.\n\n'
+            'Apri la fortezza con il pulsante qui sotto 👇'
+        ),
+        'button': '❄️ Apri la fortezza',
+        'group': (
+            '❄️ <b>Palle di neve</b>\n\n'
+            'La fortezza si apre nel chat privato del bot: tocca il '
+            'pulsante qui sotto o invia <code>/крепость</code>. Lancia qui: '
+            '<code>снежок</code> come risposta o '
+            '<code>снежок @username</code>.'
+        ),
+        'group_button': '❄️ Apri la fortezza nel chat privato del bot',
+    },
+    'es': {
+        'private': (
+            '❄️ <b>Bolas de nieve · Fortaleza</b>\n\n'
+            'Aquí la fortaleza se gestiona de verdad: reserva de bolas y '
+            'almacén, fabricación manual, congelación y efecto gracioso, '
+            'experiencia de temporada y Energía, diario de la temporada y '
+            'top de tu último chat.\n\n'
+            'En los chats lanza con <code>снежок</code> (responde a un '
+            'mensaje o usa <code>@username</code>). Visibilidad: '
+            '<code>+форт</code> y <code>-форт</code>.\n\n'
+            'Abre la fortaleza con el botón de abajo 👇'
+        ),
+        'button': '❄️ Abrir la fortaleza',
+        'group': (
+            '❄️ <b>Bolas de nieve</b>\n\n'
+            'La fortaleza se abre en el chat privado del bot: pulsa el '
+            'botón de abajo o envía <code>/крепость</code>. Lanza aquí: '
+            '<code>снежок</code> como respuesta o '
+            '<code>снежок @username</code>.'
+        ),
+        'group_button': '❄️ Abrir la fortaleza en el chat privado del bot',
+    },
+}
+
+#: Подписи кнопок карточки входа (правила, возврат, закрыть).
+LAUNCHER_BUTTON_TEXTS: dict[str, dict[str, str]] = {
+    'ru': {'rules': '📖 Как играть', 'back': '‹ Главное меню', 'close': '❌ Закрыть'},
+    'en': {'rules': '📖 How to play', 'back': '‹ Main menu', 'close': '❌ Close'},
+    'uk': {'rules': '📖 Як грати', 'back': '‹ Головне меню', 'close': '❌ Закрити'},
+    'fa': {'rules': '📖 راهنمای بازی', 'back': '‹ منوی اصلی', 'close': '❌ بستن'},
+    'it': {'rules': '📖 Come si gioca', 'back': '‹ Menu principale', 'close': '❌ Chiudi'},
+    'es': {'rules': '📖 Cómo jugar', 'back': '‹ Menú principal', 'close': '❌ Cerrar'},
 }
 
 USERNAME_TOKEN_RE = re.compile(r'^@([A-Za-z0-9_]{2,32})$')
@@ -1099,12 +1193,15 @@ async def cmd_fortress_toggle(message: types.Message,
 def _launcher_lang(state: dict[str, Any] | None) -> str:
     """Язык карточки — сохранённый в профиле (по умолчанию русский)."""
     language = (state or {}).get('language')
-    return language if language in LAUNCHER_TEXTS else 'ru'
+    # Незавершённые переводы не активируются настройкой профиля.
+    return language if language in available_ui_languages() else 'ru'
 
 
 def snowball_launcher_keyboard(lang: str = 'ru') -> types.InlineKeyboardMarkup:
     """Меню игры в личке: запуск крепости, правила и возврат к меню."""
-    texts = LAUNCHER_TEXTS[lang if lang in LAUNCHER_TEXTS else 'ru']
+    code = lang if lang in LAUNCHER_TEXTS else 'ru'
+    texts = LAUNCHER_TEXTS[code]
+    buttons = LAUNCHER_BUTTON_TEXTS.get(code, LAUNCHER_BUTTON_TEXTS['ru'])
     return types.InlineKeyboardMarkup(inline_keyboard=[[
         types.InlineKeyboardButton(
             text=texts['button'],
@@ -1112,14 +1209,14 @@ def snowball_launcher_keyboard(lang: str = 'ru') -> types.InlineKeyboardMarkup:
         ),
     ], [
         types.InlineKeyboardButton(
-            text='📖 Как играть' if lang == 'ru' else '📖 How to play',
+            text=buttons['rules'],
             callback_data='umenu:snowball_rules'),
     ], [
         types.InlineKeyboardButton(
-            text='‹ Главное меню' if lang == 'ru' else '‹ Main menu',
+            text=buttons['back'],
             callback_data='umenu:home'),
         types.InlineKeyboardButton(
-            text='❌ Закрыть' if lang == 'ru' else '❌ Close',
+            text=buttons['close'],
             callback_data='umenu:close'),
     ]])
 
@@ -1155,6 +1252,9 @@ async def _send_snowball_launcher(message: types.Message) -> None:
             text, markup = LAUNCHER_TEXTS[lang]['private'], snowball_launcher_keyboard(lang)
     else:
         lang = await snowball_launcher_lang(sender)
+        # Групповые ответы остаются RU/EN независимо от языка Mini App.
+        if lang not in ('ru', 'en'):
+            lang = 'ru'
     texts = LAUNCHER_TEXTS[lang]
 
     if chat_type == 'private':
