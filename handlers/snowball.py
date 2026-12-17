@@ -769,6 +769,12 @@ async def cmd_snowball(message: types.Message, command: CommandObject,
     sender = message.from_user
     if sender is None or getattr(sender, 'is_bot', False):
         return
+    # Вкладка меню (правка владельца 2026-12-17): в ЛС `/snowball` открывает
+    # карточку крепости с крупной кнопкой — как `/raid`, а не отвечает игровым
+    # «нужна цель». Броски в группах и RU-алиасы `/снежок` в ЛС не меняются.
+    if (command.command or '').lower() == 'snowball' and message.chat.type == 'private':
+        await _send_snowball_launcher(message)
+        return
     lang = 'ru' if (command.command or '').lower() in RU_COMMANDS else 'en'
     t = TEXTS[lang]
     parsed = parse_command(message, command)
