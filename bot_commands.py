@@ -4,14 +4,14 @@ from aiogram.types import BotCommand
 USER_PRIVATE_COMMAND_SPECS = [
     ("menu", "📱 Главное меню"),
     ("raid", "⚔️ Играть в RAID: Магия стали"),
-    ("snowball", "❄️ Снежки: Открыть крепость"),
+    ("snowball", "❄️ Снежки: меню игры"),
 ]
 
 ADMIN_PRIVATE_COMMAND_SPECS = [
     ("panel", "🎛 Пульт владельца"),
     ("menu", "📱 Меню пользователя"),
     ("raid", "⚔️ Играть в RAID: Магия стали"),
-    ("snowball", "❄️ Снежки: Открыть крепость"),
+    ("snowball", "❄️ Снежки: меню игры"),
 ]
 
 GROUP_COMMAND_SPECS = [

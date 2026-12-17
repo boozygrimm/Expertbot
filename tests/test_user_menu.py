@@ -156,22 +156,39 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(web_apps), 1)
 
         with patch.dict(os.environ, {'SNOWBALL_ENABLED': '1'}):
-            text, markup = user_menu.private_hub_content()
-            web_apps = [b for b in _all_buttons(markup) if b.web_app is not None]
-            self.assertEqual(len(web_apps), 2)
+            text, markup = user_menu.private_hub_content(raid_lang='en')
             self.assertIn('Снежки', text)
-            snowball_btn = [b for b in web_apps if 'snowball.html' in b.web_app.url][0]
-            self.assertIn('❄️ Снежки', snowball_btn.text)
-            self.assertTrue(snowball_btn.web_app.url.startswith(
-                'https://boozygrimm.github.io/Expertbot/snowball.html'))
-            # Английская подпись — если у пользователя выбран английский RAID.
-            en_text, en_markup = user_menu.private_hub_content(raid_lang='en')
-            en_web = [b for b in _all_buttons(en_markup) if b.web_app is not None]
-            en_btn = [b for b in en_web if 'snowball.html' in b.web_app.url][0]
-            self.assertEqual(en_btn.text, '❄️ Snowballs: Fortress')
-            # Описание экрана остаётся русским, как и остальные строки меню
-            # (от языка RAID зависит только подпись кнопки).
-            self.assertIn('❄️ <b>Снежки</b>', en_text)
+            self.assertIn('umenu:snowball', _callbacks(markup))
+            self.assertEqual(len([b for b in _all_buttons(markup) if b.web_app]), 1)
+
+    async def test_snowball_menu_rules_back_and_disabled_guard(self):
+        with patch.dict(os.environ, {'SNOWBALL_ENABLED': '1'}), \
+                patch('handlers.snowball.snowball_launcher_lang', AsyncMock(return_value='en')):
+            cb = self._callback('umenu:snowball')
+            await user_menu.user_menu_callback(cb, self.state)
+            markup = cb.message.edit_text.await_args.kwargs['reply_markup']
+            self.assertIn('Snowballs', cb.message.edit_text.await_args.args[0])
+            self.assertIn('umenu:snowball_rules', _callbacks(markup))
+            self.assertIn('umenu:home', _callbacks(markup))
+            self.assertTrue(any(b.web_app and 'snowball.html' in b.web_app.url
+                                for b in _all_buttons(markup)))
+            rules = self._callback('umenu:snowball_rules')
+            await user_menu.user_menu_callback(rules, self.state)
+            self.assertIn('/snowball random', rules.message.edit_text.await_args.args[0])
+            self.assertIn('umenu:snowball', _callbacks(
+                rules.message.edit_text.await_args.kwargs['reply_markup']))
+        with patch.dict(os.environ, {'SNOWBALL_ENABLED': '0'}):
+            cb = self._callback('umenu:snowball')
+            await user_menu.user_menu_callback(cb, self.state)
+            cb.message.edit_text.assert_not_awaited()
+            self.assertTrue(cb.answer.await_args.kwargs['show_alert'])
+
+    async def test_snowball_menu_rejects_group_callbacks(self):
+        cb = self._callback('umenu:snowball', chat_type='supergroup')
+        with patch.dict(os.environ, {'SNOWBALL_ENABLED': '1'}):
+            await user_menu.user_menu_callback(cb, self.state)
+        cb.message.edit_text.assert_not_awaited()
+        self.assertTrue(cb.answer.await_args.kwargs['show_alert'])
 
     async def test_group_menu_renders_raid_deeplink_and_top(self):
         msg = SimpleNamespace(

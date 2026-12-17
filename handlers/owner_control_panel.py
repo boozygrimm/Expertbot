@@ -38,38 +38,33 @@ async def home_content():
     image = 'Cloudflare + OVHcloud' if prefs['image_provider'] == 'cloudflare' else 'Pollinations'
     search = 'включены' if prefs['search_images'] else 'выключены'
     text = ('🎛 Пульт владельца\nПульт › Главная\n\n'
-            'Состояние\n'
-            f'· Сбор Crypto Sensei и RSS · {"включён" if daily else "выключен"}\n'
-            f'· Сценарии · {"включены" if drafts else "выключены"} · готово к проверке: {ready}\n'
-            f'· Отзывы пользователей · новых: {unread_fb}\n'
-            f'· Рисование · {image}\n'
-            f'· Картинки в поиске · {search}\n\n'
-            'Разделы\n'
-            '📰 Новости — сбор, сценарии и выпуски\n'
-            '✉️ Сообщение в чат — текст, фото, GIF, видео или кружок от имени бота\n'
-            '👥 Группы — доступ, расписания и очки\n'
-            '🎮 Статистика RAID — профили и завершённые забеги\n'
-            '❄️ Снежки — статус, топы, сезоны, чаты и Mini App\n'
-            '💬 Отзывы и тестеры — сводка для копирования и статистика тестеров\n'
-            '🎨 Картинки и поиск — общие настройки всех чатов\n\n'
-            'Настройки картинок и поиска действуют во всех чатах. '
-            'Модули группы — через /panel в этой группе.\n'
-            'В каждом разделе есть «Назад», «Обновить» и «Закрыть».')
+            '📌 Сейчас\n'
+            f'· Сбор новостей: {"включён" if daily else "выключен"}\n'
+            f'· Сценарии: {"включены" if drafts else "выключены"} · готово к проверке: {ready}\n'
+            f'· Новых отзывов: {unread_fb}\n'
+            f'· Рисование: {image} · картинки в поиске: {search}\n\n'
+            'Разделы: новости и выпуски, игры («Статистика RAID» и «Снежки»), группы, настройки и «Сообщение в чат».\n'
+            'Картинки и поиск настраиваются во всех чатах; модули группы — через /panel в её чате.')
     builder = InlineKeyboardBuilder()
-    builder.button(text='📰 Новости', callback_data='owner_panel:news')
-    builder.button(text='🌍 Общая подборка', callback_data='gnews:home')
-    builder.button(text='📝 Сценарии', callback_data='news_panel:scripts')
-    builder.button(text='🎞 Вестники и выпуски', callback_data='news_panel:editions')
-    builder.button(text='✉️ Сообщение в чат', callback_data='ovideo:open')
-    builder.button(text='📊 Статус', callback_data='owner_panel:status')
-    builder.button(text='👥 Группы', callback_data='owner_panel:group_menu')
-    builder.button(text='🎨 Картинки и поиск', callback_data='owner_panel:media')
-    builder.button(text='❓ Справка', callback_data='owner_panel:help')
-    builder.adjust(1, 2, 2, 2, 2)
-    builder.row(types.InlineKeyboardButton(text='🎮 Статистика RAID', callback_data='owner_panel:raid_stats'))
-    builder.row(types.InlineKeyboardButton(text='❄️ Снежки', callback_data='snowball_owner:home'))
+    # В каждой строке — связанные разделы; прежние callback-адреса сохранены.
+    builder.row(types.InlineKeyboardButton(text='📰 Новости', callback_data='owner_panel:news'))
+    builder.row(
+        types.InlineKeyboardButton(text='🌍 Общая подборка', callback_data='gnews:home'),
+        types.InlineKeyboardButton(text='📝 Сценарии', callback_data='news_panel:scripts'))
+    builder.row(
+        types.InlineKeyboardButton(text='🎞 Выпуски', callback_data='news_panel:editions'),
+        types.InlineKeyboardButton(text='✉️ Сообщение в чат', callback_data='ovideo:open'))
+    builder.row(
+        types.InlineKeyboardButton(text='🎮 RAID · статистика', callback_data='owner_panel:raid_stats'),
+        types.InlineKeyboardButton(text='❄️ Снежки', callback_data='snowball_owner:home'))
+    builder.row(
+        types.InlineKeyboardButton(text='👥 Группы', callback_data='owner_panel:group_menu'),
+        types.InlineKeyboardButton(text='🎨 Картинки и поиск', callback_data='owner_panel:media'))
     fb_label = f'💬 Отзывы и тестеры ({unread_fb})' if unread_fb else '💬 Отзывы и тестеры'
     builder.row(types.InlineKeyboardButton(text=fb_label, callback_data='fb_owner:home'))
+    builder.row(
+        types.InlineKeyboardButton(text='📊 Статус', callback_data='owner_panel:status'),
+        types.InlineKeyboardButton(text='❓ Справка', callback_data='owner_panel:help'))
     add_nav(builder, refresh='owner_panel:home')
     return text, builder.as_markup()
 
