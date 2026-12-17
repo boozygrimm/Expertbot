@@ -12,6 +12,9 @@
 </head>
 <body>
 <div id="app" class="app" data-screen="loading">
+  <!-- Фон-задник всего приложения: рисунок крепости во весь экран,
+       под всеми панелями (по образцу RAID). -->
+  <img class="app-bg" id="scene-bg" alt="" decoding="async" draggable="false">
   <header class="topbar">
     <div class="brand">
       <div class="brand-text">
@@ -19,9 +22,12 @@
         <span id="brand-sub" class="brand-sub"></span>
       </div>
     </div>
-    <div class="lang-switch" role="group" id="lang-switch">
-      <button type="button" class="lang-btn" data-lang="ru" id="lang-ru" aria-pressed="true">RU</button>
-      <button type="button" class="lang-btn" data-lang="en" id="lang-en" aria-pressed="false">EN</button>
+    <div class="topbar-actions">
+      <button type="button" class="scene-toggle" id="view-toggle" hidden></button>
+      <div class="lang-switch" role="group" id="lang-switch">
+        <button type="button" class="lang-btn" data-lang="ru" id="lang-ru" aria-pressed="true">RU</button>
+        <button type="button" class="lang-btn" data-lang="en" id="lang-en" aria-pressed="false">EN</button>
+      </div>
     </div>
   </header>
 
@@ -72,12 +78,7 @@
     <div id="screens-fortress" hidden data-view="scene">
       <div class="stage-wrap">
         <section class="card scene-card" id="card-scene" hidden>
-          <div class="scene-bar" id="scene-bar" hidden>
-            <h2 id="scene-title"></h2>
-            <button type="button" class="btn btn-ghost scene-toggle" id="view-toggle" hidden></button>
-          </div>
           <div class="scene-stage" id="scene-stage" hidden>
-            <img class="scene-bg" id="scene-bg" alt="" decoding="async" draggable="false">
             <div class="scene-layers" id="scene-layers"></div>
             <div class="scene-hits" id="scene-hits"></div>
           </div>
@@ -157,7 +158,7 @@
         </section>
       </div>
 
-      <nav class="rail" id="rail" hidden>
+      <nav class="rail" id="rail">
         <button type="button" class="rail-btn" id="rail-storage" data-sheet="card-storage"></button>
         <button type="button" class="rail-btn" id="rail-status" data-sheet="card-status"></button>
         <button type="button" class="rail-btn" id="rail-visibility" data-sheet="card-visibility"></button>
@@ -165,9 +166,8 @@
         <button type="button" class="rail-btn" id="rail-journal" data-sheet="card-journal"></button>
         <button type="button" class="rail-btn" id="rail-top" data-sheet="card-top"></button>
         <button type="button" class="rail-btn rail-ghost" id="refresh-btn"></button>
+        <p class="foot" id="demo-notice" hidden></p>
       </nav>
-
-      <p class="foot hint muted" id="demo-notice" hidden></p>
     </div>
   </main>
 

@@ -86,7 +86,7 @@ const ALL_IDS = [
   'buildings-hint', 'build-banner', 'energy-pill', 'journal-title', 'journal-rows', 'journal-empty', 'top-title',
   'top-chat', 'top-rows', 'top-empty', 'demo-notice', 'refresh-btn', 'toast',
   'stock-chip', 'rail',
-  'card-buildings', 'card-scene', 'scene-bar', 'scene-title', 'view-toggle', 'scene-stage', 'scene-bg',
+  'card-buildings', 'card-scene', 'view-toggle', 'scene-stage', 'scene-bg',
   'scene-layers', 'scene-hits', 'scene-loading', 'scene-selected', 'scene-close',
   'scene-card', 'scene-hint',
 ];
@@ -733,7 +733,7 @@ test('initialViewMode prefers an explicit choice and only then the device', () =
   assert.equal(initialViewMode({ navigator: { hardwareConcurrency: 8 } }, true), 'list');
 });
 
-test('a weak device starts with the panel and skips scene art until asked', async () => {
+test('a weak device starts without the scene and skips art until asked', async () => {
   const calls = [];
   const { app, doc } = buildApp({
     fetch: sceneFetch(calls), navigator: { hardwareConcurrency: 2 },
@@ -743,7 +743,7 @@ test('a weak device starts with the panel and skips scene art until asked', asyn
   await flushAsync();
   assert.equal(app.getViewMode(), 'list');
   assert.equal(calls.filter((call) => call.url.includes('snowball_art')).length, 0);
-  assert.equal(doc._nodes['card-buildings'].hidden, false);
+  assert.equal(doc._nodes['card-buildings'].hidden, true);
   assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
   // Игрок может сам включить сцену: тогда арт грузится лениво.
   doc._nodes['view-toggle'].click();
@@ -807,11 +807,12 @@ test('scene loads lazily, renders layers and hit areas, and falls back to the pa
   await flushAsync();
   const artCalls = calls.filter((call) => call.url.endsWith('snowball_art/manifest.json'));
   assert.equal(artCalls.length, 1, 'манифест сцены запрашивается один раз');
-  // Пока фон не загрузился — карточка сцены показывает заглушку, панель видна.
+  // Пока фон не загрузился — карточка сцены показывает заглушку; панели
+  // в любом режиме живут шторками и открываются только с рельса.
   assert.equal(doc._nodes['card-scene'].hidden, false);
   assert.equal(doc._nodes['scene-loading'].hidden, false);
   assert.equal(doc._nodes['scene-loading'].textContent, STRINGS.ru.sceneLoading);
-  assert.equal(doc._nodes['card-buildings'].hidden, false);
+  assert.equal(doc._nodes['card-buildings'].hidden, true);
 
   const bg = doc._nodes['scene-bg'];
   assert.equal(bg.src, 'snowball_art/bg.webp');
@@ -856,7 +857,7 @@ test('scene loads lazily, renders layers and hit areas, and falls back to the pa
   doc._nodes['view-toggle'].click();
   assert.equal(doc._nodes['scene-stage'].hidden, true);
   assert.equal(doc._nodes['scene-loading'].hidden, true);
-  assert.equal(doc._nodes['card-buildings'].hidden, false);
+  assert.equal(doc._nodes['card-buildings'].hidden, true);
   assert.equal(doc._nodes['view-toggle'].hidden, false);
   assert.equal(doc._nodes['view-toggle'].textContent, STRINGS.ru.modeScene);
 });
@@ -924,7 +925,7 @@ test('broken art keeps the simple panel and does not retry the manifest', async 
   await flushAsync();
   assert.equal(calls.filter((url) => url.endsWith('manifest.json')).length, 1);
   assert.equal(doc._nodes['card-scene'].hidden, true);
-  assert.equal(doc._nodes['card-buildings'].hidden, false);
+  assert.equal(doc._nodes['card-buildings'].hidden, true);
   assert.equal(doc._nodes['view-toggle'].hidden, true, 'без арта переключателя вида нет');
   assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
   await app.refreshAll(false);
@@ -944,7 +945,7 @@ test('cheap mode (?lite=1) skips scene art until the scene is chosen by hand', a
   // остаётся видимым (он в шапке экрана) — ручной выбор включает ленивую
   // загрузку арта.
   assert.equal(doc._nodes['card-scene'].hidden, true);
-  assert.equal(doc._nodes['card-buildings'].hidden, false);
+  assert.equal(doc._nodes['card-buildings'].hidden, true);
   assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
   assert.equal(doc._nodes['view-toggle'].hidden, false);
   assert.equal(doc._nodes['view-toggle'].textContent, STRINGS.ru.modeScene);

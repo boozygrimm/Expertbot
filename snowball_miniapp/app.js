@@ -1024,7 +1024,7 @@ function createApp(options) {
       'visibility-title': 'visibility', 'buildings-title': 'buildings',
       'buildings-hint': 'buildingsHint', 'journal-title': 'journal', 'journal-empty': 'journalEmpty',
       'top-title': 'top', 'top-empty': 'topEmpty', 'refresh-btn': 'refresh',
-      'demo-notice': 'demoNotice', 'scene-title': 'sceneTitle',
+      'demo-notice': 'demoNotice',
       'rail-storage': 'railStorage', 'rail-status': 'railStatus',
       'rail-visibility': 'railVisibility', 'rail-buildings': 'railBuildings',
       'rail-journal': 'railJournal', 'rail-top': 'railTop',
@@ -1230,21 +1230,11 @@ function createApp(options) {
     const ready = available && artBgLoaded;
     const sceneMode = ready && viewMode === 'scene';
 
-    // Режим вида: со сценой вторичные карточки — шторки (закрыты, пока
-    // не нажат рельс), без сцены — обычный стек, как раньше.
     const screens = $('screens-fortress');
     if (screens && screens.dataset) screens.dataset.view = sceneMode ? 'scene' : 'list';
-    const rail = $('rail');
-    if (rail) rail.hidden = !sceneMode;
-    PANEL_CARDS.forEach((id) => {
-      const el = $(id);
-      if (el) el.hidden = sceneMode;
-    });
-
-    // Шапка сцены (заголовок + переключатель) видна, пока арт не сломан:
-    // из дешёвого режима можно вернуться к сцене, и наоборот.
-    const bar = $('scene-bar');
-    if (bar) bar.hidden = artFailed;
+    // Переключатель вида живёт в шапке приложения и виден из любого
+    // режима, пока арт не сломан: из «списком» всегда есть кнопка «Сценой».
+    // Шторки (PANEL_CARDS) рендерер не трогает — их открывает только рельс.
     if (toggle) {
       toggle.hidden = artFailed;
       toggle.textContent = sceneMode ? t('modeList') : t('modeScene');
@@ -1292,11 +1282,9 @@ function createApp(options) {
     }
   }
 
-  // Шторка вторичной карточки: одна открытая за раз; в режиме «списком»
-  // карточки и так в стеке, поэтому переключение игнорируется.
+  // Шторка вторичной карточки: одна открытая за раз, работает и в сцене,
+  // и в «списком» — на весь экран поверх фона, без скролла страницы.
   function openSheet(id) {
-    const screens = $('screens-fortress');
-    if (screens && screens.dataset && screens.dataset.view !== 'scene') return;
     PANEL_CARDS.forEach((cardId) => {
       const el = $(cardId);
       if (el) el.hidden = cardId !== id;
@@ -1305,6 +1293,7 @@ function createApp(options) {
 
   function setViewMode(mode) {
     viewMode = mode === 'list' ? 'list' : 'scene';
+    openSheet(null);
     try {
       win.localStorage && win.localStorage.setItem(VIEW_KEY, viewMode);
     } catch (_) { /* ignore */ }
@@ -1616,6 +1605,12 @@ function createApp(options) {
   }
 
   function bind() {
+    // Шторки закрыты с самого старта: в реальном DOM это атрибут hidden,
+    // здесь (и в тестовой заглушке) выставляем явно — рендерер их не трогает.
+    PANEL_CARDS.forEach((id) => {
+      const el = $(id);
+      if (el) el.hidden = true;
+    });
     const on = (id, fn) => {
       const el = $(id);
       if (el) el.addEventListener('click', fn);
