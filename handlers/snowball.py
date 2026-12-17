@@ -1131,13 +1131,31 @@ async def _send_snowball_launcher(message: types.Message) -> None:
     """Личка: карточка с Web App-кнопкой; группа: подсказка открыть в личке."""
     chat_type = getattr(getattr(message, 'chat', None), 'type', None)
     sender = getattr(message, 'from_user', None)
-    lang = await snowball_launcher_lang(sender)
+    claimed = False
+    if chat_type == 'private' and sender:
+        from snowball.onboarding import claim_welcome, release_welcome, welcome_content
+        claimed = await claim_welcome(db, sender.id)
+        if claimed:
+            from handlers.user_menu import get_menu_lang
+            lang = await get_menu_lang(sender)
+            text, markup = welcome_content(lang)
+        else:
+            lang = await snowball_launcher_lang(sender)
+            text, markup = LAUNCHER_TEXTS[lang]['private'], snowball_launcher_keyboard(lang)
+    else:
+        lang = await snowball_launcher_lang(sender)
     texts = LAUNCHER_TEXTS[lang]
 
     if chat_type == 'private':
-        sent = await message.answer(
-            texts['private'], parse_mode='HTML',
-            reply_markup=snowball_launcher_keyboard(lang))
+        if not sender:
+            text, markup = texts['private'], snowball_launcher_keyboard(lang)
+        try:
+            sent = await message.answer(
+                text, parse_mode='HTML', reply_markup=markup)
+        except Exception:
+            if claimed:
+                await release_welcome(db, sender.id)
+            raise
         await replace_private_card_message(
             getattr(message, 'bot', None),
             getattr(message.chat, 'id', None),
