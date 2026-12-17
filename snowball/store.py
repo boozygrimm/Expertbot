@@ -28,6 +28,7 @@ PARTICIPANTS = 'snowball_chat_participants'
 JOURNAL = 'snowball_journal'
 COMMAND_KEYS = 'snowball_command_keys'
 PENDING_DELETES = 'snowball_pending_deletes'
+HINT_SEEN = 'snowball_hint_seen'
 
 COMMAND_KEY_TTL_SECONDS = 86400  # технический TTL ключей идемпотентности (§10)
 
@@ -72,6 +73,7 @@ class SnowballStore:
         self.journal = db[JOURNAL]
         self.command_keys = db[COMMAND_KEYS]
         self.pending_deletes = db[PENDING_DELETES]
+        self.hint_seen = db[HINT_SEEN]
         # История сообщений бота (`messages`) — только чтение: резолв @username
         # и пул целей «в чат N» (Этап D). Коллекция не принадлежит «Снежкам».
         self.messages = messages if messages is not None else db['messages']
@@ -103,6 +105,8 @@ class SnowballStore:
         await self.journal.create_index(
             [('season_id', 1), ('caster_tg_id', 1), ('target_tg_id', 1)],
             name='season_caster_target')
+        # Подсказки хранятся только до сезонной очистки.
+        await self.hint_seen.create_index([('season_id', 1)], name='hint_season')
         # snowball_command_keys
         await self.command_keys.create_index(
             [('command_key', 1)], unique=True, name='command_key_unique')
@@ -474,6 +478,7 @@ class SnowballStore:
         profiles = await self.profiles.delete_many(query)
         participants = await self.participants.delete_many(query)
         journal = await self.journal.delete_many(query)
+        await self.hint_seen.delete_many(query)
         return {
             'profiles': int(profiles.deleted_count),
             'participants': int(participants.deleted_count),

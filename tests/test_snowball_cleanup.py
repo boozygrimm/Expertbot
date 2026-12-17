@@ -58,9 +58,16 @@ class CleanupIntervalTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await set_interval(self.db, -1)
         with self.assertRaises(ValueError):
-            await set_interval(self.db, 169 * 60)  # больше недели
-        await set_interval(self.db, 168 * 60)
-        self.assertEqual(await get_interval(self.db), 168 * 60)
+            await set_interval(self.db, 48 * 60)  # лимит Telegram
+        await set_interval(self.db, 47 * 60)
+        self.assertEqual(await get_interval(self.db), 47 * 60)
+
+    async def test_old_setting_is_clamped_for_new_messages(self):
+        from config import ADMIN_ID
+        await self.db.settings.insert_one({'setting': cleanup.SETTING,
+                                           'chat_id': ADMIN_ID,
+                                           'minutes': 168 * 60})
+        self.assertEqual(await get_interval(self.db), 47 * 60)
 
     async def test_corrupt_settings_fall_back_to_default(self):
         from config import ADMIN_ID
@@ -78,8 +85,8 @@ class CleanupIntervalTests(unittest.IsolatedAsyncioTestCase):
     def test_parse_interval_hours_from_panel(self):
         self.assertEqual(parse_interval_hours('1'), 60)
         self.assertEqual(parse_interval_hours('0'), 0)
-        self.assertEqual(parse_interval_hours('168'), 168 * 60)
-        for bad in ('', 'abc', '1 2', '-1', '1.5', '169', 'час'):
+        self.assertEqual(parse_interval_hours('47'), 47 * 60)
+        for bad in ('', 'abc', '1 2', '-1', '1.5', '48', '169', 'час'):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 parse_interval_hours(bad)
 
@@ -153,6 +160,21 @@ class CleanupQueueTests(unittest.IsolatedAsyncioTestCase):
         bot.delete_message.assert_awaited_once_with(chat_id=GROUP, message_id=1)
         self.assertIsNone(await coll.find_one({'_id': f'{GROUP}:1'}))
         self.assertIsNotNone(await coll.find_one({'_id': f'{GROUP}:2'}))
+
+    async def test_old_long_interval_is_capped_for_existing_queue(self):
+        now = time.time()
+        coll = self.db.snowball_pending_deletes
+        await coll.insert_many([
+            {'_id': 'old', 'chat_id': GROUP, 'message_id': 3,
+             'created_at': now - 47 * 3600 - 1, 'delete_at': now + 3600},
+            {'_id': 'new', 'chat_id': GROUP, 'message_id': 4,
+             'created_at': now - 46 * 3600, 'delete_at': now + 3600},
+        ])
+        bot = mock.AsyncMock()
+        stats = await run_due(self.db, bot=bot)
+        self.assertEqual(stats['deleted'], 1)
+        bot.delete_message.assert_awaited_once_with(chat_id=GROUP, message_id=3)
+        self.assertIsNotNone(await coll.find_one({'_id': 'new'}))
 
     async def test_run_due_counts_zero_when_nothing_due(self):
         bot = mock.AsyncMock()

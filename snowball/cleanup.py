@@ -24,7 +24,7 @@ from typing import Any
 from config import ADMIN_ID
 
 DEFAULT_INTERVAL_MINUTES = 60
-MAX_INTERVAL_MINUTES = 168 * 60  # неделя — верхняя граница ввода в пульте
+MAX_INTERVAL_MINUTES = 47 * 60  # запас в час до ограничения Telegram в 48 часов
 SETTING = 'snowball_auto_clean'
 MAX_ATTEMPTS = 5
 TTL_SECONDS = 7 * 24 * 3600  # страховочный срок жизни документа
@@ -59,7 +59,7 @@ async def set_interval(database: Any, minutes: int) -> int:
     """Сохранить интервал (в пульте подтверждение не нужно: настройка обратима)."""
     value = int(minutes)
     if value < 0 or value > MAX_INTERVAL_MINUTES:
-        raise ValueError('Интервал вне диапазона 0…168 часов.')
+        raise ValueError('Интервал вне диапазона 0…47 часов.')
     await database.settings.update_one(
         {'setting': SETTING, 'chat_id': ADMIN_ID},
         {'$set': {'minutes': value, 'updated_at': datetime.now(timezone.utc)}},
@@ -75,7 +75,7 @@ def parse_interval_hours(text: Any) -> int:
             'Нужно одно целое число часов: 0 — выключить, 1 — час, 24 — сутки.')
     hours = int(tokens[0])
     if hours * 60 > MAX_INTERVAL_MINUTES:
-        raise ValueError('Не больше 168 часов (неделя).')
+        raise ValueError('Не больше 47 часов: Telegram ограничивает удаление 48 часами.')
     return hours * 60
 
 
@@ -117,7 +117,12 @@ async def run_due(database: Any, *, bot: Any) -> dict[str, int]:
     moment = float(time.time())
     pending = database.snowball_pending_deletes
     stats = {'deleted': 0, 'retry': 0, 'dropped': 0}
-    due = await pending.find({'delete_at': {'$lte': moment}}).to_list(None)
+    # Старые записи могли быть запланированы на срок до недели. Не ждём их
+    # прежнего delete_at: пытаемся удалить их не позднее нового максимума.
+    due = await pending.find({'$or': [
+        {'delete_at': {'$lte': moment}},
+        {'created_at': {'$lte': moment - MAX_INTERVAL_MINUTES * 60}},
+    ]}).to_list(None)
     for doc in due:
         try:
             await bot.delete_message(chat_id=int(doc['chat_id']),

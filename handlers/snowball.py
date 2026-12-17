@@ -15,6 +15,8 @@
 from __future__ import annotations
 
 import logging
+import math
+import random
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -27,6 +29,7 @@ from aiogram.filters.command import CommandObject
 from database import db
 from handlers.raid_public import replace_private_card_message
 from snowball import core
+from snowball.messages import phrase
 from snowball.models import (
     CooldownActive,
     InsufficientStock,
@@ -122,7 +125,7 @@ TEXTS: dict[str, dict[str, str]] = {
                              'кто писал в беседе.'),
         'unknown_target': ('❄️ Этот игрок ещё не встречался боту в чатах — сначала '
                            'кинь в него снежок в общей беседе.'),
-        'frozen': ('🧊 Ты заморожен — обычные броски пока недоступны. Можно лепить '
+        'frozen': ('🧊 Лёд пока не отпускает — обычные броски недоступны. Можно лепить '
                    'снежки вручную в крепости в личке бота.'),
         'no_stock': ('❄️ Снежки кончились: нужно {needed}, а в запасе {stock}. Они '
                      'лепятся сами в крепости в личке бота — загляни туда.'),
@@ -140,25 +143,26 @@ TEXTS: dict[str, dict[str, str]] = {
         'miss_single': '💨 Промах! Снежок пролетел мимо {target}.',
         'miss_salvo': '💨 Промах! Все снежки ({n}) пролетели мимо {target}.',
         'salvo_prefix': 'Серия из {n}: сработал снежок №{k}.',
-        'freeze': '🎯 {target} замёрз! ❄️',
-        'freeze_weak': ('❄️ {target} уже был заморожен — слабый снежок ничего не '
+        'freeze': '🎯 {target} подо льдом! ❄️',
+        'freeze_weak': ('❄️ {target} уже подо льдом — слабый снежок ничего не '
                         'изменил, опыт не начислен.'),
-        'effect': 'Смешной эффект: «{effect}».',
-        'dodge': '🙃 {target} увернулся! Снежок снёс {dodge}.',
+        'effect': '✨ {effect}',
+        'dodge': '🙃 {target} уходит от снежка! Следующая цель — {dodge}.',
         'dodge_empty': 'Снежок растаял — рядом никого подходящего не оказалось.',
-        'dodge_freeze': '{dodge} замёрз! ❄️',
-        'dodge_weak': '{dodge} уже был заморожен — слабый снежок ничего не изменил.',
-        'dodge_dodge': '{dodge} тоже увернулся — цепь не продолжается.',
-        'counter': '🔄 {target} контратаковал!',
-        'counter_freeze': '{victim} замёрз! ❄️',
-        'counter_weak': '{victim} уже был заморожен — слабый снежок ничего не изменил.',
+        'dodge_freeze': '{dodge} подо льдом! ❄️',
+        'dodge_weak': '{dodge} уже подо льдом — слабый снежок ничего не изменил.',
+        'dodge_dodge': '{dodge} тоже уходит от снежка — цепь не продолжается.',
+        'counter': '🔄 {target} отвечает снежком!',
+        'counter_freeze': '{victim} подо льдом! ❄️',
+        'counter_weak': '{victim} уже подо льдом — слабый снежок ничего не изменил.',
         'counter_miss': 'Контр-снежок промахнулся.',
-        'counter_dodge': '{victim} увернулся.',
+        'counter_dodge': '{victim} уходит от ответного снежка.',
         'xp_line': 'Опыт: {parts}.',
         'xp_you': '+{n} тебе',
         'energy_line': 'Энергия: +{n} ({who}).',
         'stock_line': 'Осталось снежков: {n}.',
-        'hint': 'Подсказка: ответь на сообщение игрока и напиши /снежок @{username}.',
+        'hint': '💡 Ответь на сообщение соперника командой /снежок или напиши /снежок @{username}.',
+        'hint_no_username': '💡 Ответь на сообщение соперника командой /снежок.',
         'hours': '{h} ч {m} мин',
         'minutes': '{m} мин',
         'less_minute': 'меньше минуты',
@@ -217,7 +221,8 @@ TEXTS: dict[str, dict[str, str]] = {
         'xp_you': '+{n} for you',
         'energy_line': 'Energy: +{n} ({who}).',
         'stock_line': 'Snowballs left: {n}.',
-        'hint': 'Hint: reply to the player’s message and write /snowball @{username}.',
+        'hint': '💡 Reply to a player with /snowball or write /snowball @{username}.',
+        'hint_no_username': '💡 Reply to a player with /snowball.',
         'hours': '{h} h {m} min',
         'minutes': '{m} min',
         'less_minute': 'less than a minute',
@@ -474,14 +479,31 @@ def _effect_title(config: Any, effect_id: str | None, lang: str) -> str | None:
 
 
 def _format_duration(seconds: float, lang: str) -> str:
-    t = TEXTS[lang]
-    total_minutes = int(max(0.0, seconds) // 60)
-    if total_minutes < 1:
-        return t['less_minute']
-    hours, minutes = divmod(total_minutes, 60)
+    total = max(1, math.ceil(max(0.0, seconds)))
+    hours, remainder = divmod(total, 3600)
+    minutes, secs = divmod(remainder, 60)
+    parts = []
     if hours:
-        return t['hours'].format(h=hours, m=minutes)
-    return t['minutes'].format(m=minutes)
+        parts.append(f"{hours} {'ч' if lang == 'ru' else 'h'}")
+    if minutes or hours:
+        parts.append(f'{minutes} мин' if lang == 'ru' else f'{minutes} min')
+    if secs:
+        parts.append(f"{secs} {'с' if lang == 'ru' else 'sec'}")
+    return ' '.join(parts)
+
+
+def _freeze_lines(item: dict[str, Any], *, prefix: str, name: str,
+                  lang: str, config: Any) -> list[str]:
+    lines = [phrase(lang, 'freeze', target=name)]
+    seconds = item.get(prefix + 'freeze_seconds')
+    if seconds is not None:
+        label = '🧊 Заморозка' if lang == 'ru' else '🧊 Frozen'
+        lines.append(f'{label}: {_format_duration(seconds, lang)}')
+    title = _effect_title(config, item.get(prefix + 'effect_id'), lang)
+    if title:
+        duration = _format_duration(config.effect_duration_seconds, lang)
+        lines.append(f'✨ {title} — {duration}')
+    return lines
 
 
 def _counter_lines(item: dict[str, Any], *, victim_name: str, lang: str, config: Any) -> list[str]:
@@ -490,10 +512,8 @@ def _counter_lines(item: dict[str, Any], *, victim_name: str, lang: str, config:
     lines: list[str] = []
     if sub == 'freeze':
         if item.get('counter_applied', True):
-            lines.append(t['counter_freeze'].format(victim=victim_name))
-            title = _effect_title(config, item.get('counter_effect_id'), lang)
-            if title:
-                lines.append(t['effect'].format(effect=title))
+            lines.extend(_freeze_lines(item, prefix='counter_', name=victim_name,
+                                       lang=lang, config=config))
         else:
             lines.append(t['counter_weak'].format(victim=victim_name))
     elif sub == 'dodge':
@@ -513,40 +533,40 @@ def _render_item_lines(item: dict[str, Any], *, lang: str, names: dict[int, dict
     outcome = item.get('outcome')
     lines: list[str] = []
 
-    if outcome == 'freeze':
+    if outcome == 'miss':
+        lines.append(phrase(lang, 'miss_single', target=target_name))
+    elif outcome == 'freeze':
         if item.get('applied', True):
-            lines.append(t['freeze'].format(target=target_name))
-            title = _effect_title(config, item.get('effect_id'), lang)
-            if title:
-                lines.append(t['effect'].format(effect=title))
+            lines.extend(_freeze_lines(item, prefix='', name=target_name,
+                                       lang=lang, config=config))
         else:
             lines.append(t['freeze_weak'].format(target=target_name))
     elif outcome == 'dodge':
         dodge_id = item.get('dodge_target_tg_id')
         dodge_name = _name(names, dodge_id, lang)
-        lines.append(t['dodge'].format(target=target_name, dodge=dodge_name))
         if dodge_id is None:
-            lines.append(t['dodge_empty'])
+            lines.append(('🙃 ' + target_name + ' уходит от снежка!' if lang == 'ru'
+                          else '🙃 ' + target_name + ' dodges the snowball!'))
+            lines.append(phrase(lang, 'dodge_empty'))
         else:
+            lines.append(phrase(lang, 'dodge', target=target_name, dodge=dodge_name))
             sub = item.get('dodge_outcome')
             if sub == 'freeze':
                 if item.get('dodge_applied', True):
-                    lines.append(t['dodge_freeze'].format(dodge=dodge_name))
-                    title = _effect_title(config, item.get('dodge_effect_id'), lang)
-                    if title:
-                        lines.append(t['effect'].format(effect=title))
+                    lines.extend(_freeze_lines(item, prefix='dodge_', name=dodge_name,
+                                               lang=lang, config=config))
                 else:
                     lines.append(t['dodge_weak'].format(dodge=dodge_name))
             elif sub == 'miss':
-                lines.append(t['dodge_empty'])
+                lines.append(phrase(lang, 'miss_single', target=dodge_name))
             elif sub == 'dodge':
                 lines.append(t['dodge_dodge'].format(dodge=dodge_name))
             elif sub == 'counter':
-                lines.append(t['counter'].format(target=dodge_name))
+                lines.append(phrase(lang, 'counter', target=dodge_name))
                 lines.extend(_counter_lines(item, victim_name=caster_name, lang=lang,
                                             config=config))
     elif outcome == 'counter':
-        lines.append(t['counter'].format(target=target_name))
+        lines.append(phrase(lang, 'counter', target=target_name))
         lines.extend(_counter_lines(item, victim_name=caster_name, lang=lang, config=config))
 
     xp_parts: list[str] = []
@@ -565,8 +585,9 @@ def _render_item_lines(item: dict[str, Any], *, lang: str, names: dict[int, dict
         lines.append(t['xp_line'].format(parts=', '.join(xp_parts)))
 
     hint_username = _hint_username(item, names, caster_id)
-    if hint_username:
-        lines.append(t['hint'].format(username=hint_username))
+    if item.get('show_hint'):
+        lines.append(t['hint'].format(username=hint_username) if hint_username
+                     else t['hint_no_username'])
     return lines
 
 
@@ -574,6 +595,8 @@ def _hint_username(item: dict[str, Any], names: dict[int, dict[str, Any]],
                    caster_id: int) -> str | None:
     """Кого подсказать «ответить и кинуть в ответ» по итогу броска."""
     outcome = item.get('outcome')
+    if outcome == 'dodge' and item.get('dodge_outcome') == 'counter':
+        return _username_of(names, item.get('dodge_target_tg_id'))
     if outcome == 'counter':
         # Получил caster → подсказываем ник цели, которая контратаковала.
         return _username_of(names, item.get('target_tg_id'))
@@ -596,6 +619,10 @@ def _item_from_report(report: Any) -> dict[str, Any]:
         'counter_applied': report.counter_applied,
         'counter_effect_id': report.counter_effect_id,
         'effect_id': report.effect_id,
+        'freeze_seconds': getattr(report, 'freeze_seconds', None),
+        'dodge_freeze_seconds': getattr(report, 'dodge_freeze_seconds', None),
+        'counter_freeze_seconds': getattr(report, 'counter_freeze_seconds', None),
+        'show_hint': getattr(report, 'show_hint', False),
         'xp_caster': report.xp_caster,
         'xp_target': report.xp_target,
         'xp_others': report.xp_others,
@@ -621,9 +648,9 @@ def render_single_report(report: Any, *, lang: str, names: dict[int, dict[str, A
 
     if report.outcome == 'miss':
         if report.kind == 'salvo':
-            lines.append(t['miss_salvo'].format(n=report.salvo_size, target=target_name))
+            lines.append(phrase(lang, 'miss_salvo', n=report.salvo_size, target=target_name))
         else:
-            lines.append(t['miss_single'].format(target=target_name))
+            lines.append(phrase(lang, 'miss_single', target=target_name))
     else:
         if report.kind == 'salvo':
             position = next((index + 1 for index, outcome in enumerate(report.outcomes)
@@ -669,6 +696,8 @@ def error_text(exc: Exception, *, lang: str, names: dict[int, dict[str, Any]],
         return t['no_targets']
     if isinstance(exc, InvalidCommand):
         key = _ERROR_CODES.get(exc.code)
+        if key == 'frozen' and hasattr(exc, 'remaining'):
+            return phrase(lang, 'frozen_error', left=_format_duration(exc.remaining, lang))
         if key:
             return t[key]
     return t['error']
@@ -707,6 +736,37 @@ def _report_ids(report: Any) -> set[int]:
         except (TypeError, ValueError):
             continue
     return ids
+
+
+def _hit_recipient(item: dict[str, Any], caster_id: int) -> int | None:
+    outcome = item.get('outcome')
+    if outcome == 'freeze' and item.get('applied', True):
+        return item.get('target_tg_id')
+    if outcome == 'dodge' and item.get('dodge_outcome') == 'freeze' and item.get('dodge_applied', True):
+        return item.get('dodge_target_tg_id')
+    if (outcome == 'counter' or (outcome == 'dodge' and item.get('dodge_outcome') == 'counter')):
+        if item.get('counter_outcome') == 'freeze' and item.get('counter_applied', True):
+            return caster_id
+    return None
+
+
+async def _show_hit_hint(service: SnowballService, item: dict[str, Any],
+                         names: dict[int, dict[str, Any]], caster_id: int) -> bool:
+    """Первое попадание в игрока за сезон, потом примерно 1 из 20."""
+    recipient = _hit_recipient(item, caster_id)
+    if not recipient:
+        return False
+    try:
+        season_id = core.season_id_for(service.now())
+        if season_id is None:
+            return False
+        result = await service.store.hint_seen.update_one(
+            {'_id': f'{season_id}:{int(recipient)}'},
+            {'$setOnInsert': {'season_id': season_id}}, upsert=True)
+        return result.upserted_id is not None or random.randrange(20) == 0
+    except Exception:
+        logger.warning('Снежки: не удалось проверить подсказку', exc_info=True)
+        return False
 
 
 async def _fill_names(service: SnowballService, names: dict[int, dict[str, Any]],
@@ -772,7 +832,10 @@ async def cmd_snowball(message: types.Message, command: CommandObject,
     # Вкладка меню (правка владельца 2026-12-17): в ЛС `/snowball` открывает
     # карточку крепости с крупной кнопкой — как `/raid`, а не отвечает игровым
     # «нужна цель». Броски в группах и RU-алиасы `/снежок` в ЛС не меняются.
-    if (command.command or '').lower() == 'snowball' and message.chat.type == 'private':
+    if ((command.command or '').lower() == 'snowball'
+            and message.chat.type == 'private'
+            and not (command.args or '').strip()
+            and not message.reply_to_message):
         await _send_snowball_launcher(message)
         return
     lang = 'ru' if (command.command or '').lower() in RU_COMMANDS else 'en'
@@ -855,6 +918,11 @@ async def cmd_snowball(message: types.Message, command: CommandObject,
 
     await _fill_names(service, names, _report_ids(report))
     config = service.config
+    if report.kind == 'mass_chat':
+        for item in report.per_target or []:
+            item['show_hint'] = await _show_hit_hint(service, item, names, caster_id)
+    else:
+        report.show_hint = await _show_hit_hint(service, _item_from_report(report), names, caster_id)
     if report.kind == 'mass_chat':
         for text in render_mass_report(report, lang=lang, names=names,
                                        caster_id=caster_id, config=config):

@@ -115,6 +115,9 @@ class CommandReport:
     counter_applied: bool = True
     counter_effect_id: str | None = None
     effect_id: str | None = None
+    freeze_seconds: float | None = None
+    dodge_freeze_seconds: float | None = None
+    counter_freeze_seconds: float | None = None
     energy_granted: int = 0
     xp_caster: int = 0
     xp_target: int = 0
@@ -137,6 +140,9 @@ class CommandReport:
             'counter_applied': bool(self.counter_applied),
             'counter_effect_id': self.counter_effect_id,
             'effect_id': self.effect_id,
+            'freeze_seconds': self.freeze_seconds,
+            'dodge_freeze_seconds': self.dodge_freeze_seconds,
+            'counter_freeze_seconds': self.counter_freeze_seconds,
             'energy_granted': self.energy_granted, 'xp_caster': self.xp_caster,
             'xp_target': self.xp_target, 'xp_others': dict(self.xp_others),
             'cooldown_registered': self.cooldown_registered,
@@ -161,6 +167,9 @@ class CommandReport:
             counter_applied=bool(data.get('counter_applied', True)),
             counter_effect_id=data.get('counter_effect_id'),
             effect_id=data.get('effect_id'),
+            freeze_seconds=data.get('freeze_seconds'),
+            dodge_freeze_seconds=data.get('dodge_freeze_seconds'),
+            counter_freeze_seconds=data.get('counter_freeze_seconds'),
             energy_granted=int(data.get('energy_granted') or 0),
             xp_caster=int(data.get('xp_caster') or 0),
             xp_target=int(data.get('xp_target') or 0),
@@ -867,7 +876,7 @@ class SnowballService:
 
             report = self._build_report(kind=kind, resolution=resolution,
                                         outcomes=outcomes, caster=caster,
-                                        target=target, count=count)
+                                        target=target, count=count, now=now)
             await self._bookkeeping_safe(
                 self._after_throw(caster, target, resolution, outcomes, report,
                                   now, season_id=season_id, chat_id=chat_id,
@@ -938,9 +947,15 @@ class SnowballService:
                 return part.effect_id
         return None
 
+    @staticmethod
+    def _freeze_remaining(part: core.TargetResolved | None, now: float) -> float | None:
+        if part is None or part.frozen_until_after is None:
+            return None
+        return max(0.0, part.frozen_until_after - now)
+
     def _build_report(self, *, kind: str, resolution: core.ThrowResolution,
                       outcomes: list[str], caster: Profile, target: Profile,
-                      count: int) -> CommandReport:
+                      count: int, now: float) -> CommandReport:
         return CommandReport(
             kind=kind,
             outcome=resolution.outcome.value,
@@ -963,6 +978,9 @@ class SnowballService:
             counter_effect_id=(resolution.counter.effect_id
                                if resolution.counter else None),
             effect_id=self._effect_id(resolution),
+            freeze_seconds=self._freeze_remaining(resolution.target, now),
+            dodge_freeze_seconds=self._freeze_remaining(resolution.dodge_target, now),
+            counter_freeze_seconds=self._freeze_remaining(resolution.counter, now),
             energy_granted=resolution.energy.total,
             xp_caster=resolution.xp.caster,
             xp_target=resolution.xp.target,
@@ -1107,7 +1125,7 @@ class SnowballService:
 
             report = self._build_report(kind='single', resolution=resolution,
                                         outcomes=outcomes, caster=caster,
-                                        target=target, count=1)
+                                        target=target, count=1, now=now)
             await self._bookkeeping_safe(
                 self._after_throw(caster, target, resolution, outcomes, report,
                                   now, season_id=season_id, chat_id=chat_id,
@@ -1266,6 +1284,9 @@ class SnowballService:
                                           if resolution.counter else None),
                     'effect_id': (resolution.target.effect_id
                                   if resolution.target else None),
+                    'freeze_seconds': self._freeze_remaining(resolution.target, now),
+                    'dodge_freeze_seconds': self._freeze_remaining(resolution.dodge_target, now),
+                    'counter_freeze_seconds': self._freeze_remaining(resolution.counter, now),
                     'xp_caster': int(resolution.xp.caster),
                     'xp_target': int(resolution.xp.target),
                     'xp_others': {str(k): int(v)
