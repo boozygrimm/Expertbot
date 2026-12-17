@@ -32,6 +32,7 @@ from database import db
 from handlers.raid_public import replace_private_card_message
 from snowball import core
 from snowball.messages import phrase
+from snowball.effect_messages import effect_phrase
 from snowball.models import (
     CooldownActive,
     InsufficientStock,
@@ -129,8 +130,7 @@ TEXTS: dict[str, dict[str, str]] = {
                            'кинь в него снежок в общей беседе.'),
         'frozen': ('🧊 Лёд пока не отпускает — обычные броски недоступны. Можно лепить '
                    'снежки вручную в крепости в личке бота.'),
-        'no_stock': ('❄️ Снежки кончились: нужно {needed}, а в запасе {stock}. Они '
-                     'лепятся сами в крепости в личке бота — загляни туда.'),
+        'no_stock': '❄️ Не хватает снежков: нужно {needed}, в запасе {stock}.',
         'cooldown': ('⏳ {target} недавно получил от тебя снежок: повторный прицельный '
                      'бросок возможен через {left}.'),
         'no_targets': ('❄️ Подходящих целей нет: все либо заморожены, либо не '
@@ -189,8 +189,7 @@ TEXTS: dict[str, dict[str, str]] = {
                            'throw a snowball at them in a group.'),
         'frozen': ('🧊 You are frozen — regular throws are unavailable for now. You '
                    'can craft snowballs by hand in your fortress in the bot’s DM.'),
-        'no_stock': ('❄️ Out of snowballs: {needed} needed, {stock} in stock. They are '
-                     'made automatically in your fortress in the bot’s DM — take a look.'),
+        'no_stock': '❄️ Not enough snowballs: {needed} needed, {stock} in stock.',
         'cooldown': ('⏳ {target} recently got a snowball from you: the next aimed throw '
                      'will be possible in {left}.'),
         'no_targets': ('❄️ No suitable targets: everyone is either frozen or does not '
@@ -505,6 +504,9 @@ def _freeze_lines(item: dict[str, Any], *, prefix: str, name: str,
     if title:
         duration = _format_duration(config.effect_duration_seconds, lang)
         lines.append(f'✨ {title} — {duration}')
+        comment = effect_phrase(lang, item.get(prefix + 'effect_id'))
+        if comment:
+            lines.append(comment)
     return lines
 
 
@@ -526,7 +528,7 @@ def _counter_lines(item: dict[str, Any], *, victim_name: str, lang: str, config:
 
 
 def _render_item_lines(item: dict[str, Any], *, lang: str, names: dict[int, dict[str, Any]],
-                       caster_id: int, config: Any) -> list[str]:
+                       caster_id: int, config: Any, include_hit_invite: bool = True) -> list[str]:
     """Строки исхода одной цели (общие для одиночного броска и «в чат»)."""
     t = TEXTS[lang]
     target_id = item.get('target_tg_id')
@@ -590,6 +592,8 @@ def _render_item_lines(item: dict[str, Any], *, lang: str, names: dict[int, dict
     if item.get('show_hint'):
         lines.append(t['hint'].format(username=hint_username) if hint_username
                      else t['hint_no_username'])
+        if include_hit_invite:
+            lines.append(phrase(lang, 'hit_invite'))
     return lines
 
 
@@ -659,13 +663,15 @@ def render_single_report(report: Any, *, lang: str, names: dict[int, dict[str, A
                              if outcome != 'miss'), 1)
             lines.append(t['salvo_prefix'].format(n=report.salvo_size, k=position))
         lines.extend(_render_item_lines(item, lang=lang, names=names, caster_id=caster_id,
-                                        config=config))
+                                        config=config, include_hit_invite=report.stock_left != 0))
 
     if report.energy_granted:
         who = _energy_recipient_name(report, item, lang=lang, names=names, caster_id=caster_id)
         lines.append(t['energy_line'].format(n=int(report.energy_granted), who=who))
     if report.stock_left is not None:
         lines.append(t['stock_line'].format(n=int(report.stock_left)))
+        if report.stock_left == 0:
+            lines.append(phrase(lang, 'empty_invite'))
     return '\n'.join(lines)
 
 
@@ -676,8 +682,10 @@ def render_mass_report(report: Any, *, lang: str, names: dict[int, dict[str, Any
     texts: list[str] = []
     items = list(report.per_target or [])
     for index, item in enumerate(items):
+        is_last = index == len(items) - 1
         lines = _render_item_lines(item, lang=lang, names=names, caster_id=caster_id,
-                                   config=config)
+                                   config=config,
+                                   include_hit_invite=not (is_last and report.stock_left == 0))
         if item.get('energy_granted'):
             who = _energy_recipient_name(
                 SimpleNamespace(outcome=item['outcome'],
@@ -685,8 +693,10 @@ def render_mass_report(report: Any, *, lang: str, names: dict[int, dict[str, Any
                                 target_tg_id=item['target_tg_id']),
                 item, lang=lang, names=names, caster_id=caster_id)
             lines.append(t['energy_line'].format(n=int(item['energy_granted']), who=who))
-        if index == len(items) - 1 and report.stock_left is not None:
+        if is_last and report.stock_left is not None:
             lines.append(t['stock_line'].format(n=int(report.stock_left)))
+            if report.stock_left == 0:
+                lines.append(phrase(lang, 'empty_invite'))
         texts.append('\n'.join(lines))
     return texts
 
@@ -700,7 +710,8 @@ def error_text(exc: Exception, *, lang: str, names: dict[int, dict[str, Any]],
         return t['cooldown'].format(target=_name(names, target_tg_id, lang),
                                     left=_format_duration(exc.remaining, lang))
     if isinstance(exc, InsufficientStock):
-        return t['no_stock'].format(stock=exc.stock, needed=exc.needed)
+        text = t['no_stock'].format(stock=exc.stock, needed=exc.needed)
+        return text + ('\n' + phrase(lang, 'empty_invite') if exc.stock == 0 else '')
     if isinstance(exc, NoTargetsAvailable):
         return t['no_targets']
     if isinstance(exc, InvalidCommand):

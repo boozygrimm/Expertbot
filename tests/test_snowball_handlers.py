@@ -401,9 +401,63 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         await snowball_handlers.cmd_snowball(msg, _command(msg.text),
                                              SimpleNamespace(update_id=112))
         text = self.reply_texts()[0]
-        self.assertIn('Снежки кончились', text)
-        self.assertIn('в крепости в личке бота', text)
+        self.assertIn('в запасе 0', text)
+        self.assertIn('@bugbibot', text)
+        self.assertIn('«Снежки»', text)
         self.assertIsNone(self.sent[-1].reply_markup)
+
+    async def test_last_snowball_invites_once_even_with_first_hit_hint(self):
+        await self.seed(1, stock=1)
+        await self.seed(2, display_name='Борис')
+        msg = self.message('/снежок', reply_from={'id': 2, 'is_bot': False,
+                                                   'first_name': 'Борис'})
+        await snowball_handlers.cmd_snowball(msg, _command(msg.text),
+                                             SimpleNamespace(update_id=120))
+        text = self.reply_texts()[0]
+        self.assertIn('Осталось снежков: 0', text)
+        self.assertIn('/снежок @anya', text)
+        self.assertEqual(text.count('@bugbibot'), 1)
+
+    async def test_first_hit_invites_without_empty_stock(self):
+        await self.seed(1, stock=3)
+        await self.seed(2, display_name='Борис')
+        msg = self.message('/снежок', reply_from={'id': 2, 'is_bot': False,
+                                                   'first_name': 'Борис'})
+        await snowball_handlers.cmd_snowball(msg, _command(msg.text),
+                                             SimpleNamespace(update_id=121))
+        text = self.reply_texts()[0]
+        self.assertIn('Осталось снежков: 2', text)
+        self.assertIn('@bugbibot', text)
+        self.assertIn('/снежок @anya', text)
+
+    async def test_mass_last_snowball_invitation_is_not_duplicated(self):
+        report = SimpleNamespace(stock_left=0, per_target=[
+            {'target_tg_id': 2, 'outcome': 'freeze', 'show_hint': True},
+            {'target_tg_id': 3, 'outcome': 'freeze', 'show_hint': True},
+        ])
+        texts = snowball_handlers.render_mass_report(
+            report, lang='ru', names={}, caster_id=1, config=core.DEFAULT_CONFIG)
+        self.assertEqual(len(texts), 2)
+        self.assertEqual(texts[0].count('@bugbibot'), 1)
+        self.assertEqual(texts[1].count('@bugbibot'), 1)
+        self.assertIn('Осталось снежков: 0', texts[1])
+
+    def test_invite_variations_are_short_and_available_in_both_languages(self):
+        from snowball.messages import PHRASES
+        for lang in ('ru', 'en'):
+            for key in ('empty_invite', 'hit_invite'):
+                variants = PHRASES[lang][key]
+                self.assertGreaterEqual(len(set(variants)), 5)
+                for line in variants:
+                    self.assertIn('@bugbibot', line)
+                    self.assertLess(len(line), 130)
+        for lang in ('ru', 'en'):
+            text = snowball_handlers.error_text(
+                snowball.InsufficientStock(0, 1), lang=lang, names={})
+            self.assertEqual(text.count('@bugbibot'), 1)
+            text = snowball_handlers.error_text(
+                snowball.InsufficientStock(1, 2), lang=lang, names={})
+            self.assertNotIn('@bugbibot', text)
 
     async def test_cooldown_message_names_target_and_remaining_time(self):
         await self.seed(1)
@@ -543,8 +597,9 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
                                              SimpleNamespace(update_id=204))
         texts = self.reply_texts()[2:]
         self.assertEqual(len(texts), 1)
-        self.assertIn('Снежки кончились', texts[0])
-        self.assertIn('нужно 3, а в запасе 1', texts[0])
+        self.assertIn('Не хватает снежков', texts[0])
+        self.assertIn('нужно 3, в запасе 1', texts[0])
+        self.assertNotIn('@bugbibot', texts[0])
 
     async def test_mass_chat_in_private_is_rejected(self):
         await self.seed(1)
