@@ -976,31 +976,46 @@ def _launcher_lang(state: dict[str, Any] | None) -> str:
 
 
 def snowball_launcher_keyboard(lang: str = 'ru') -> types.InlineKeyboardMarkup:
-    """Кнопка Web App «Снежки» (та же, что в `/menu`); без лишних кнопок."""
+    """Меню игры в личке: запуск крепости, правила и возврат к меню."""
     texts = LAUNCHER_TEXTS[lang if lang in LAUNCHER_TEXTS else 'ru']
     return types.InlineKeyboardMarkup(inline_keyboard=[[
         types.InlineKeyboardButton(
             text=texts['button'],
             web_app=types.WebAppInfo(url=snowball_public_launch_url()),
         ),
+    ], [
+        types.InlineKeyboardButton(
+            text='📖 Как играть' if lang == 'ru' else '📖 How to play',
+            callback_data='umenu:snowball_rules'),
+    ], [
+        types.InlineKeyboardButton(
+            text='‹ Главное меню' if lang == 'ru' else '‹ Main menu',
+            callback_data='umenu:home'),
+        types.InlineKeyboardButton(
+            text='❌ Закрыть' if lang == 'ru' else '❌ Close',
+            callback_data='umenu:close'),
     ]])
+
+
+async def snowball_launcher_lang(sender: Any) -> str:
+    """Язык из профиля «Снежков», независимо от настроек RAID."""
+    if sender is None or not getattr(sender, 'id', None):
+        return 'ru'
+    try:
+        state = await get_service().get_state(
+            int(sender.id), language='ru', username=getattr(sender, 'username', None),
+            display_name=_display_name(sender))
+        return _launcher_lang(state)
+    except Exception:  # noqa: BLE001 — меню доступно и при ошибке чтения профиля
+        logger.warning('Снежки: не удалось прочитать язык карточки входа')
+        return 'ru'
 
 
 async def _send_snowball_launcher(message: types.Message) -> None:
     """Личка: карточка с Web App-кнопкой; группа: подсказка открыть в личке."""
     chat_type = getattr(getattr(message, 'chat', None), 'type', None)
     sender = getattr(message, 'from_user', None)
-    user_id = int(sender.id) if sender is not None and getattr(sender, 'id', None) else None
-    lang = 'ru'
-    if user_id is not None:
-        try:
-            state = await get_service().get_state(
-                user_id, language='ru',
-                username=getattr(sender, 'username', None),
-                display_name=_display_name(sender))
-            lang = _launcher_lang(state)
-        except Exception:  # noqa: BLE001 - карточка входа не должна падать из-за БД
-            logger.warning('Снежки: не удалось прочитать состояние для карточки входа')
+    lang = await snowball_launcher_lang(sender)
     texts = LAUNCHER_TEXTS[lang]
 
     if chat_type == 'private':

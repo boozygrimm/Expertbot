@@ -21,7 +21,6 @@ from handlers.raid_public import (
 )
 from raid_api import CATEGORY_META, fetch_leaderboard_data
 from snowball.settings import snowball_enabled
-from snowball.web import snowball_public_launch_url
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -37,16 +36,15 @@ def private_hub_content(raid_lang: str | None = None,
                         *, snowball: bool | None = None) -> tuple[str, types.InlineKeyboardMarkup]:
     """Главный экран меню в личке: RAID, «Снежки» (при SNOWBALL_ENABLED=1) и сервисы.
 
-    Кнопка «Снежки» — отдельная Web App-кнопка рядом с RAID (Этап E); при
-    выключенном модуле (`SNOWBALL_ENABLED=0`) её нет. Нижнее меню Telegram не
-    меняется.
+    У «Снежков» отдельный экран с запуском крепости и правилами; при
+    выключенном модуле (`SNOWBALL_ENABLED=0`) вход скрыт.
     """
     show_snowball = snowball_enabled() if snowball is None else bool(snowball)
     text = (
         '📱 <b>Эксперт · Главное меню</b>\n\n'
-        'Всё нужное — по кнопкам ниже, без запоминания команд:\n'
-        '⚔️ <b>RAID: Магия стали</b> — игра в Telegram или Android APK с общими облачными сейвами и топом\n'
-        + ('❄️ <b>Снежки</b> — сезонная игра: крепость, запас снежков и журнал сезона\n'
+        'Выбери игру или действие:\n\n'
+        '⚔️ <b>RAID</b> — игра, рейтинг и Android-приложение.\n'
+        + ('❄️ <b>Снежки</b> — меню игры и крепость.\n'
            if show_snowball else '')
         + '🎨 <b>Картинка</b> — генерация изображения по твоему описанию\n'
         '🎵 <b>Музыка</b> — поиск и скачивание треков\n'
@@ -54,21 +52,20 @@ def private_hub_content(raid_lang: str | None = None,
     )
     play_label = '⚔️ Play RAID: Magic of Steel' if raid_lang == 'en' else '⚔️ Играть в RAID: Магия стали'
     apk_label = '📱 Android APK'
-    snowball_label = '❄️ Snowballs: Fortress' if raid_lang == 'en' else '❄️ Снежки: Крепость'
+    snowball_label = '❄️ Снежки · меню игры'
     b = InlineKeyboardBuilder()
     b.row(types.InlineKeyboardButton(
         text=play_label,
         web_app=types.WebAppInfo(url=raid_public_launch_url(lang=raid_lang)),
     ))
-    if show_snowball:
-        b.row(types.InlineKeyboardButton(
-            text=snowball_label,
-            web_app=types.WebAppInfo(url=snowball_public_launch_url()),
-        ))
     b.row(
         types.InlineKeyboardButton(text='🏆 Общий топ RAID', callback_data=f'{USER_MENU_PREFIX}raid_top:1'),
         types.InlineKeyboardButton(text=apk_label, callback_data=RAID_APK_DOWNLOAD_CB),
     )
+    if show_snowball:
+        b.row(types.InlineKeyboardButton(
+            text=snowball_label, callback_data=f'{USER_MENU_PREFIX}snowball',
+        ))
     b.row(
         types.InlineKeyboardButton(text='🎨 Нарисовать картинку', callback_data=f'{USER_MENU_PREFIX}ask:img'),
         types.InlineKeyboardButton(text='🎵 Найти музыку', callback_data=f'{USER_MENU_PREFIX}ask:song'),
@@ -156,7 +153,8 @@ def _help_screen_content() -> tuple[str, types.InlineKeyboardMarkup]:
         '• Открой <code>/menu</code> — здесь все функции по кнопкам\n'
         '• Напиши <code>Экс, вопрос</code> (или ответь на сообщение бота) — диалог с ИИ\n'
         '• <code>/raid</code> — запуск игры RAID: Магия стали\n'
-        '• <code>/raid_top</code> — общий рейтинг игроков\n\n'
+        '• <code>/raid_top</code> — общий рейтинг игроков\n'
+        '• <code>/snowball</code> — меню «Снежков» и крепость\n\n'
         '<b>В группах:</b>\n'
         '• <code>/pole</code>, <code>/vis</code>, <code>/anachronism</code> — игры чата\n'
         '• <code>/gossip</code> — краткая сводка последних сообщений\n'
@@ -267,6 +265,46 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
         text, markup = private_hub_content(raid_lang=raid_lang)
         await _edit_or_send(callback.message, text, markup)
         return await callback.answer('Отменено')
+
+    if op in ('snowball', 'snowball_rules'):
+        if not snowball_enabled():
+            return await callback.answer('Игра «Снежки» сейчас выключена.', show_alert=True)
+        await state.clear()
+        from handlers.snowball import (LAUNCHER_TEXTS, snowball_launcher_keyboard,
+                                       snowball_launcher_lang)
+        lang = await snowball_launcher_lang(callback.from_user)
+        if op == 'snowball':
+            text = LAUNCHER_TEXTS[lang]['private']
+            markup = snowball_launcher_keyboard(lang)
+        else:
+            if lang == 'en':
+                text = ('❄️ <b>Snowballs · How to play</b>\n\n'
+                        '• In a group, reply with <code>/snowball</code> or use '
+                        '<code>/snowball @username</code>.\n'
+                        '• Try <code>/snowball random</code> or '
+                        '<code>/snowball in chat 3</code>.\n'
+                        '• Open the fortress to craft snowballs, upgrade buildings, '
+                        'and see your journal and latest chat leaderboard.\n'
+                        '• The season runs from October 1 to May 1 (UTC).')
+            else:
+                text = ('❄️ <b>Снежки · Как играть</b>\n\n'
+                        '• В беседе ответь на сообщение командой <code>/снежок</code> '
+                        'или напиши <code>/снежок @username</code>.\n'
+                        '• Попробуй <code>/снежок рандом</code> или '
+                        '<code>/снежок в чат 3</code>.\n'
+                        '• В крепости можно лепить снежки, улучшать постройки и '
+                        'смотреть журнал и топ последней беседы.\n'
+                        '• Сезон длится с 1 октября до 1 мая (UTC).')
+            markup = types.InlineKeyboardMarkup(inline_keyboard=[[
+                types.InlineKeyboardButton(
+                    text='‹ Снежки' if lang == 'ru' else '‹ Snowballs',
+                    callback_data=f'{USER_MENU_PREFIX}snowball'),
+                types.InlineKeyboardButton(
+                    text='❌ Закрыть' if lang == 'ru' else '❌ Close',
+                    callback_data=f'{USER_MENU_PREFIX}close'),
+            ]])
+        await _edit_or_send(callback.message, text, markup)
+        return await callback.answer()
 
     if op == 'raid_top':
         await state.clear()

@@ -595,6 +595,8 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(url.startswith('https://boozygrimm.github.io/Expertbot/snowball.html'))
         self.assertIn('v=', url)
         self.assertIn('❄️', button.text)
+        callbacks = {b.callback_data for row in markup.inline_keyboard for b in row}
+        self.assertTrue({'umenu:snowball_rules', 'umenu:home', 'umenu:close'} <= callbacks)
 
     async def test_fortress_command_uses_profile_language(self):
         await self.seed(1)
