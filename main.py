@@ -7,6 +7,8 @@ from app_setup import (configure_dispatcher, create_scheduler, set_commands, sta
 from bot_instance import bot 
 from personas import init_personas
 from database import db
+from config import ADMIN_ID
+from health_monitor import monitor
 from handlers.bender_clip import process_queued_video, video_queue
 from handlers.response_choice import run_choice_cleanup
 from background import wait_background
@@ -58,12 +60,15 @@ async def main():
     queue_task = asyncio.create_task(video_queue.run(
         lambda queue, item: process_queued_video(queue, bot, item), idle_process=run_news_idle))
     cleanup_task = asyncio.create_task(run_choice_cleanup(bot))
+    monitor_task = asyncio.create_task(monitor.run(db, bot, ADMIN_ID))
     try:
         # Не выбрасываем сообщения, пришедшие за время простоя: боту они будут
         # обработаны обычным порядком, а не молча удалены.
         await bot.delete_webhook(drop_pending_updates=False)
+        monitor.polling_active = True
         await dp.start_polling(bot)
     finally:
+        monitor.polling_active = False
         # Порядок важен: сначала перестаём принимать новую работу, затем
         # отменяем текущую и дожидаемся фоновых задач, и только потом гасим
         # HTTP-сервер.
@@ -73,7 +78,8 @@ async def main():
             logging.warning('Планировщик не остановился за 5 с; выходим')
         queue_task.cancel()
         cleanup_task.cancel()
-        await asyncio.gather(queue_task, cleanup_task, return_exceptions=True)
+        monitor_task.cancel()
+        await asyncio.gather(queue_task, cleanup_task, monitor_task, return_exceptions=True)
         try:
             await wait_background(timeout=10)
         except TimeoutError:

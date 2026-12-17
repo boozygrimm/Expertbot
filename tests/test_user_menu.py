@@ -357,3 +357,19 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class PersonalLanguageIndexTests(unittest.IsolatedAsyncioTestCase):
+    async def test_multiple_users_and_legacy_value(self):
+        collection = AsyncMongoMockClient().test.settings
+        await collection.create_index([('setting', 1), ('chat_id', 1)], unique=True)
+        await collection.insert_one({'setting': 'user_menu_lang', 'user_id': 1, 'value': 'en'})
+        with patch.object(user_menu.db, 'settings', collection):
+            user = lambda uid: SimpleNamespace(id=uid, language_code='ru')
+            self.assertEqual(await user_menu.get_menu_lang(user(1)), 'en')
+            await user_menu.set_menu_lang(2, 'en')
+            await user_menu.set_menu_lang(3, 'ru')
+            await user_menu.set_menu_lang(1, 'ru')
+            self.assertEqual(await user_menu.get_menu_lang(user(1)), 'ru')
+            self.assertEqual(await user_menu.get_menu_lang(user(2)), 'en')
+            self.assertEqual(await user_menu.get_menu_lang(user(3)), 'ru')
+            self.assertEqual((await collection.find_one({'user_id': 1}))['value'], 'en')

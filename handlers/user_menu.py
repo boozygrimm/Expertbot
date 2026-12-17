@@ -36,7 +36,11 @@ async def get_menu_lang(user) -> str:
         return fallback
     try:
         doc = await asyncio.wait_for(db.settings.find_one(
-            {'setting': 'user_menu_lang', 'user_id': int(user.id)}), timeout=1.5)
+            {'setting': 'user_menu_lang', 'chat_id': int(user.id)}), timeout=1.5)
+        if not doc:
+            # Старые версии писали user_id без chat_id. Не теряем выбор.
+            doc = await asyncio.wait_for(db.settings.find_one(
+                {'setting': 'user_menu_lang', 'user_id': int(user.id), 'chat_id': {'$exists': False}}), timeout=1.5)
         if doc and doc.get('value') in ('ru', 'en'):
             return doc['value']
     except Exception:
@@ -46,7 +50,7 @@ async def get_menu_lang(user) -> str:
 
 async def set_menu_lang(user_id: int, lang: str) -> None:
     await asyncio.wait_for(db.settings.update_one(
-        {'setting': 'user_menu_lang', 'user_id': int(user_id)},
+        {'setting': 'user_menu_lang', 'chat_id': int(user_id)},
         {'$set': {'value': lang}}, upsert=True), timeout=1.5)
 
 
@@ -406,12 +410,23 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
             return await callback.answer('Snowballs is currently disabled.' if lang == 'en' else 'Игра «Снежки» сейчас выключена.', show_alert=True)
         await state.clear()
         from handlers.snowball import (LAUNCHER_TEXTS, snowball_launcher_keyboard)
+        claimed = False
         if op == 'snowball':
-            text = LAUNCHER_TEXTS[lang]['private']
-            markup = snowball_launcher_keyboard(lang)
+            from snowball.onboarding import claim_welcome, release_welcome, welcome_content
+            claimed = await claim_welcome(db, callback.from_user.id)
+            if claimed:
+                text, markup = welcome_content(lang)
+            else:
+                text = LAUNCHER_TEXTS[lang]['private']
+                markup = snowball_launcher_keyboard(lang)
         else:
             text, markup = _snowball_rules_content(lang, parts[2] if len(parts) > 2 else 'throws')
-        await _edit_or_send(callback.message, text, markup)
+        try:
+            await _edit_or_send(callback.message, text, markup)
+        except Exception:
+            if claimed:
+                await release_welcome(db, callback.from_user.id)
+            raise
         return await callback.answer()
 
     if op == 'raid_top':

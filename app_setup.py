@@ -339,6 +339,12 @@ async def handle_healthcheck(request):
     return web.Response(text="Бот онлайн. Меню настроено.", status=200)
 
 
+async def handle_readiness(request):
+    from health_monitor import monitor
+    return web.Response(text='ready' if monitor.ready else 'not ready',
+                        status=200 if monitor.ready else 503)
+
+
 async def start_healthcheck_server(port: int) -> web.AppRunner:
     from bot_instance import bot
     from database import db
@@ -358,6 +364,7 @@ async def start_healthcheck_server(port: int) -> web.AppRunner:
 
     app = web.Application(client_max_size=25 * 1024 * 1024)
     app.router.add_get("/", handle_healthcheck)
+    app.router.add_get("/ready", handle_readiness)
     register_raid_routes(
         app,
         db,

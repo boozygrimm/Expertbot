@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from aiogram import F, Router, types
+from aiogram.filters import Command
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -24,6 +25,14 @@ _input_state_lock = asyncio.Lock()
 def authorized(callback) -> bool:
     return bool(callback.from_user and callback.from_user.id == ADMIN_ID and callback.message
                 and callback.message.chat.type == 'private' and callback.message.chat.id == ADMIN_ID)
+
+
+@router.message(Command('health_owner', ignore_case=True), F.chat.type == 'private')
+async def owner_health_command(message: types.Message) -> None:
+    if not message.from_user or message.from_user.id != ADMIN_ID or message.chat.id != ADMIN_ID:
+        return
+    from health_monitor import monitor
+    await message.answer(monitor.owner_text(), parse_mode=None)
 
 
 async def home_content():
@@ -318,7 +327,9 @@ async def status_content():
         'uncertain': 'результат не подтверждён', 'already_claimed': 'новость уже обрабатывалась',
         'throttled': 'ожидание следующего интервала', 'busy': 'редактор занят', 'off': 'отбор выключен'}
     image = 'Cloudflare + OVHcloud' if prefs['image_provider'] == 'cloudflare' else 'Pollinations'
+    from health_monitor import monitor
     text = ('📊 Статус пульта\nПульт › Статус\n\n'
+            + monitor.owner_text() + '\n\n'
             'Общая подборка\n'
             f'Автоотбор · {"включён" if automatic else "выключен"}\n'
             f'Категории · {categories} из {len(general_editorial.LABELS)}\n'
