@@ -846,9 +846,10 @@ function sceneLayers(manifest, branches) {
 // Крупные hit-area постройки для пальца: прямоугольник вокруг спрайта,
 // расширенный до минимальной доли сцены и прижатый к границам кадра.
 // Минимальная высота не должна заставлять соседние ряды пересекаться:
-// между рядами оставляем 1% сцены для рамки и focus outline.
+// между рядами оставляем 0.5% сцены для рамки и focus outline. Подписи
+// находятся вне hit-area и имеют собственный отступ в CSS.
 function sceneHitBoxes(layers, minW = 0.2, minH = 0.22) {
-  const rowGap = 0.01;
+  const rowGap = 0.005;
   const boxes = (Array.isArray(layers) ? layers : [])
     .filter((layer) => layer && layer.kind === 'building' && layer.branch)
     .map((layer) => {

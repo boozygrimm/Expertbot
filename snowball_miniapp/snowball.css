@@ -438,37 +438,60 @@ body {
 .scene-hit:active { background: rgba(7, 24, 41, 0.25); }
 .scene-hit-selected { background: rgba(127, 211, 255, 0.14); border-color: var(--sb-accent); }
 
-/* Подпись — «табличка» внутри нижней части кнопки: иконка постройки +
-   имя + уровень. Она не выходит за зону и не накрывает соседнюю кнопку. */
+/* Подпись находится вне спрайта, а не поверх рисунка постройки.
+   Ширина зависит от колонки сцены, а не от узкой hit-area; длинный текст
+   переносится, а не обрезается многоточием. */
 .scene-hit-label {
+  --scene-label-gap: 3px;
   position: absolute;
-  bottom: 4px;
+  top: calc(100% + var(--scene-label-gap));
+  bottom: auto;
   left: 50%;
+  right: auto;
   transform: translateX(-50%);
   z-index: 15;
   display: inline-block;
-  max-width: calc(100% - 8px);
+  width: max-content;
+  max-width: min(40vw, 220px);
   margin: 0;
-  padding: 3px 9px;
-  overflow: hidden;
+  padding: 0 5px;
+  overflow: visible;
+  border: 0;
   border-radius: 999px;
   background: rgba(7, 24, 41, 0.86);
-  border: 1px solid rgba(173, 216, 255, 0.3);
-  font-size: 12px;
+  box-shadow: 0 0 0 1px rgba(173, 216, 255, 0.3);
+  font-size: clamp(7px, 2.5vw, 11px);
   font-weight: 700;
-  line-height: 1.3;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  line-height: 1.1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
 }
-.scene-hit[data-branch="warehouse"] .scene-hit-label::before { content: "📦 "; }
-.scene-hit[data-branch="workshop"] .scene-hit-label::before { content: "🔧 "; }
-.scene-hit[data-branch="range"] .scene-hit-label::before { content: "🎯 "; }
-.scene-hit[data-branch="polygon"] .scene-hit-label::before { content: "🧪 "; }
-.scene-hit[data-branch="press"] .scene-hit-label::before { content: "⚙️ "; }
-.scene-hit[data-branch="heater"] .scene-hit-label::before { content: "🔥 "; }
-.scene-hit[data-branch="walls"] .scene-hit-label::before { content: "🛡️ "; }
+/* Стены — первый дальний ряд: подпись над спрайтом, остальные — под ним.
+   Отступ компенсирует рамку кнопки и не даёт подписи касаться рисунка. */
+.scene-hit[data-branch="walls"] .scene-hit-label {
+  top: auto;
+  bottom: calc(100% + var(--scene-label-gap));
+}
+/* Левые и правые колонки выравниваются по внешнему краю hit-area,
+   чтобы длинные названия не наезжали друг на друга. */
+.scene-hit[data-branch="range"] .scene-hit-label,
+.scene-hit[data-branch="warehouse"] .scene-hit-label,
+.scene-hit[data-branch="heater"] .scene-hit-label {
+  left: 0;
+  right: auto;
+  transform: none;
+}
+.scene-hit[data-branch="polygon"] .scene-hit-label,
+.scene-hit[data-branch="workshop"] .scene-hit-label,
+.scene-hit[data-branch="press"] .scene-hit-label {
+  left: auto;
+  right: 0;
+  transform: none;
+}
 .scene-hit-up .scene-hit-label::after { content: " ↑"; color: var(--sb-up); font-weight: 900; }
 .scene-hit-selected .scene-hit-label { background: rgba(127, 211, 255, 0.3); color: #ffffff; }
 /* Пока открыта карточка постройки — подписи не мешают. */
@@ -541,9 +564,38 @@ body {
   .tiles-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 380px) {
-  .scene-hit-label { font-size: 10px; padding: 2px 6px; }
+  .scene-hit-label { padding: 0 4px; }
   .band-btn { font-size: 10.5px; padding: 5px 8px; }
   .stat-window strong { font-size: 16px; }
+}
+/* На низком или узком экране между рядами меньше места: компактнее и текст,
+   и зазор, чтобы длинная подпись не попадала на следующий спрайт. */
+@media (max-width: 340px), (max-height: 700px) {
+  .scene-hit-label {
+    --scene-label-gap: 2px;
+    font-size: clamp(7px, 2.5vw, 9px);
+  }
+}
+/* На экстремально узком экране нижняя левая подпись не должна залезать
+   на робота: разрешаем ей переноситься, а не уменьшать шрифт дальше. */
+@media (max-width: 220px) {
+  .scene-hit-label { line-height: 1; }
+  .scene-hit[data-branch="heater"] .scene-hit-label { max-width: 30vw; }
+}
+/* На низком экране вся сцена не помещается без наложений. Оставляем
+   пропорции арт-кита и даём пользователю прокрутить её внутри stage-wrap. */
+@media (max-height: 550px) {
+  .stage-wrap {
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .scene-card {
+    position: relative;
+    inset: auto;
+    height: 520px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .scene-hit, .bar span { transition: none !important; }
