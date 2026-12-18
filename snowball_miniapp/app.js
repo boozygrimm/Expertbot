@@ -991,8 +991,8 @@ function createApp(options) {
   const tg = win.Telegram && win.Telegram.WebApp ? win.Telegram.WebApp : null;
   const demo = !!opts.demo;
   const fetchImpl = opts.fetch || (typeof fetch !== 'undefined' ? fetch.bind(win) : null);
-  const localePreview = queryFlag(win, 'locale_preview');
-  const previewCodes = localePreview ? ['ru', 'en', ...PLANNED_LOCALES] : ['ru', 'en'];
+  // Все языки доступны сразу: пакеты uk/fa/it/es догружаются по запросу.
+  const languageCodes = ['ru', 'en', ...PLANNED_LOCALES];
   const loadLocale = createLocaleLoader(fetchImpl, win.location);
   let languageBusy = false;
   let languageRevision = 0;
@@ -1142,8 +1142,7 @@ function createApp(options) {
   }
 
   function applyLanguage(next, persist, preserveStorage) {
-    lang = localePreview && PLANNED_LOCALES.includes(next) && STRINGS[next]
-      ? next : normalizeLang(next);
+    lang = normalizeLang(next);
     doc.documentElement.setAttribute('data-snowball-lang', lang);
     doc.documentElement.setAttribute('dir', localeDirection(lang));
     doc.documentElement.style && (doc.documentElement.lang = lang);
@@ -1155,7 +1154,7 @@ function createApp(options) {
     }
     const langBtn = $('lang-btn');
     if (langBtn) {
-      langBtn.textContent = localePreview ? '🌐 ' + lang.toUpperCase() : (lang === 'ru' ? 'EN' : 'RU');
+      langBtn.textContent = '🌐 ' + lang.toUpperCase();
       langBtn.setAttribute('aria-pressed', 'false');
     }
     renderStaticTexts();
@@ -1173,7 +1172,7 @@ function createApp(options) {
     }
   }
 
-  const PREVIEW_NOTICES = {
+  const LANGUAGE_NOTICES = {
     ru: 'Украинский, персидский, итальянский и испанский переводы тестируются. Об ошибках напиши через «Обратная связь» в меню бота или командой /feedback в личке.',
     en: 'The Ukrainian, Persian, Italian and Spanish translations are being tested. Report mistakes through Feedback in the bot menu or with /feedback in a private chat.',
     uk: 'Український, перський, італійський та іспанський переклади тестуються. Про помилки напиши через «Зворотний зв’язок» у меню бота або командою /feedback в особистому чаті.',
@@ -1200,11 +1199,11 @@ function createApp(options) {
     es: 'No se pudo cargar el idioma. Inténtalo de nuevo.',
   };
 
-  async function selectPreviewLanguage(code) {
-    if (!localePreview || languageBusy || !previewCodes.includes(code)) return false;
+  async function selectLanguage(code) {
+    if (languageBusy || !languageCodes.includes(code)) return false;
     languageBusy = true;
     languageRevision++;
-    previewCodes.forEach(id => { const btn = $('lang-' + id); if (btn) btn.disabled = true; });
+    languageCodes.forEach(id => { const btn = $('lang-' + id); if (btn) btn.disabled = true; });
     try {
       if (PLANNED_LOCALES.includes(code) && !STRINGS[code]) {
         registerLocalePayload(await loadLocale(code));
@@ -1225,14 +1224,14 @@ function createApp(options) {
       return false;
     } finally {
       languageBusy = false;
-      previewCodes.forEach(id => { const btn = $('lang-' + id); if (btn) btn.disabled = false; });
+      languageCodes.forEach(id => { const btn = $('lang-' + id); if (btn) btn.disabled = false; });
     }
   }
 
   function renderStaticTexts() {
     const notice = $('lang-notice');
     if (notice) {
-      notice.textContent = PREVIEW_NOTICES[lang] || PREVIEW_NOTICES.ru;
+      notice.textContent = LANGUAGE_NOTICES[lang] || LANGUAGE_NOTICES.ru;
     }
     if (doc.title !== undefined) doc.title = t('title');
     const loading = $('loading-text');
@@ -1278,7 +1277,7 @@ function createApp(options) {
     const refresh = $('refresh-btn');
     if (refresh) refresh.setAttribute('aria-label', t('refresh'));
     const langBtn = $('lang-btn');
-    if (langBtn) langBtn.textContent = localePreview ? '🌐 ' + lang.toUpperCase() : (lang === 'ru' ? 'EN' : 'RU');
+    if (langBtn) langBtn.textContent = '🌐 ' + lang.toUpperCase();
   }
 
   // -------------------------------------------------------------------------
@@ -1727,17 +1726,17 @@ function createApp(options) {
     });
   }
 
-  async function refreshAll(initial, persistLanguage) {
+  async function refreshAll(initial) {
     const revision = languageRevision;
     if (initial) showOnly('screen-loading');
     try {
       const next = await call('/state?language=' + encodeURIComponent(lang), { method: 'GET' });
       // Старый GET не должен затирать свежий ответ сохранения языка.
-      if (!localePreview || revision === languageRevision || !state) setState(next);
-      if (localePreview && !languageBusy && revision === languageRevision) {
+      if (revision === languageRevision || !state) setState(next);
+      if (!languageBusy && revision === languageRevision) {
         // Предпочтение профиля важнее локального хранилища на другом устройстве.
         // Ошибка загрузки пакета не меняет и не перезаписывает серверный выбор.
-        const savedLanguage = previewCodes.includes(state.language) ? state.language : 'ru';
+        const savedLanguage = languageCodes.includes(state.language) ? state.language : 'ru';
         if (PLANNED_LOCALES.includes(savedLanguage) && !STRINGS[savedLanguage]) {
           try { registerLocalePayload(await loadLocale(savedLanguage)); }
           catch (_) {
@@ -1747,26 +1746,6 @@ function createApp(options) {
         if (!languageBusy && revision === languageRevision &&
             (!PLANNED_LOCALES.includes(savedLanguage) || STRINGS[savedLanguage])) {
           applyLanguage(savedLanguage, false);
-        }
-      } else if (!localePreview) {
-        // GET /state сам по себе не сохраняет язык (только создаёт профиль):
-        // если язык профиля разошёлся с выбранным, сохраняем выбор после загрузки.
-        if (state.ok && state.season_active && normalizeLang(state.language) !== lang) {
-          persistLanguage = true;
-        }
-        // После выключения предпросмотра fallback не является явным выбором.
-        if (persistLanguage && state.ok && state.season_active && state.language !== 'uk') {
-          call('/language', { method: 'POST', body: JSON.stringify({ language: lang }) })
-            .then((saved) => { if (saved && saved.ok) { setState(saved); } })
-            .catch(() => { /* язык сохранится при следующем переключении */ });
-        }
-        const serverLang = normalizeLang(state.language);
-        if (serverLang !== lang) {
-          // Язык профиля — источник правды после первого входа.
-          try { win.localStorage && win.localStorage.setItem(LANG_KEY, serverLang); } catch (_) { /* ignore */ }
-          lang = serverLang;
-          doc.documentElement.setAttribute('data-snowball-lang', lang);
-          if (doc.documentElement.style) doc.documentElement.lang = lang;
         }
       }
       if (!state.season_active) {
@@ -1861,7 +1840,8 @@ function createApp(options) {
       }));
       const view = (state && Array.isArray(state.branches)
         ? state.branches.find((item) => item.key === branch) : null) || null;
-      const title = localePreview && lang === 'uk' ? branchTitle(branch, lang) : ((view && view.title) || branchTitle(branch, lang));
+      const title = (PLANNED_LOCALES.includes(lang) && STRINGS[lang])
+        ? branchTitle(branch, lang) : ((view && view.title) || branchTitle(branch, lang));
       if (view && view.building && view.build_ends_at) {
         toast(t('upgradeStarted', {
           branch: title,
@@ -1916,7 +1896,6 @@ function createApp(options) {
       if (el) el.addEventListener('click', fn);
     };
     on('lang-btn', () => {
-      if (!localePreview) return applyLanguage(lang === 'ru' ? 'en' : 'ru', true);
       const picker = $('lang-picker');
       if (picker) {
         picker.hidden = !picker.hidden;
@@ -1924,7 +1903,7 @@ function createApp(options) {
         if (button) button.setAttribute('aria-expanded', String(!picker.hidden));
       }
     });
-    ['ru', 'en', 'uk'].forEach(code => on('lang-' + code, () => { void selectPreviewLanguage(code); }));
+    languageCodes.forEach(code => on('lang-' + code, () => { void selectLanguage(code); }));
     on('retry-btn', () => refreshAll(true));
     on('offseason-refresh-btn', () => refreshAll(true));
     on('refresh-btn', () => refreshAll(false));
@@ -1969,16 +1948,16 @@ function createApp(options) {
     // при первом входе сохраняется на профиль: GET /state создаёт профиль
     // с языком из ?language=, а дальше источник правды — язык профиля.
     lang = normalizeLang(saved || deviceLang || 'ru');
-    // До загрузки украинского пакета показываем fallback, но не стираем
-    // сохранённый выбор при временной ошибке сети или авторизации.
-    applyLanguage(lang, false, localePreview && saved === 'uk');
+    // До загрузки пакета дополнительного языка показываем fallback, но не
+    // стираем сохранённый выбор при временной ошибке сети или авторизации.
+    applyLanguage(lang, false, !!saved && PLANNED_LOCALES.includes(saved));
     showOnly('screen-loading');
     // Сцена грузится лениво: только если она выбрана и не включён дешёвый
     // режим (?lite=1). Если арт не загрузился, остаётся простая панель.
     if (!forcedLite && viewMode === 'scene') ensureArt();
     // Первый вход без выбора пользователя: стартовый язык из Telegram
     // сохраняется на профиль (решение владельца 2026-12-16).
-    refreshAll(true, !saved && !!deviceLang);
+    refreshAll(true);
     if (!tipTicker) {
       tipTicker = setInterval(advanceTip, TIP_INTERVAL_MS);
       if (tipTicker && typeof tipTicker.unref === 'function') tipTicker.unref();
@@ -2004,7 +1983,7 @@ function createApp(options) {
     stop,
     refreshAll,
     applyLanguage,
-    selectPreviewLanguage,
+    selectLanguage,
     craftAction,
     toggleVisibility,
     buyUpgrade,

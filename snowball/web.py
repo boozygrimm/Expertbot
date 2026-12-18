@@ -24,8 +24,6 @@ import re
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from snowball.languages import draft_ui_languages
-
 ROOT = Path(__file__).resolve().parent.parent
 
 #: Собранная страница «крепости» (источник — `snowball_miniapp/`).
@@ -57,8 +55,6 @@ def snowball_public_launch_url() -> str:
         build_id = snowball_current_build_id()
         if build_id:
             query['v'] = build_id
-    if draft_ui_languages():
-        query['locale_preview'] = '1'
     api_override = (os.getenv('SNOWBALL_API_URL') or '').strip().rstrip('/')
     if api_override:
         query['api'] = api_override

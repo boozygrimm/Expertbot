@@ -1,4 +1,4 @@
-"""Черновик UI можно проверить, не открывая язык для игроков."""
+"""Дополнительные языки UI: меню, обратная связь и launcher."""
 import os
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -17,7 +17,7 @@ def _buttons(markup):
     return [button for row in markup.inline_keyboard for button in row]
 
 
-def test_draft_hub_matches_paths_and_is_not_an_enabled_language():
+def test_extra_hub_matches_paths_and_is_selectable():
     text, keyboard = user_menu.private_hub_content(lang='uk', snowball=True)
     assert 'Головне меню' in text and 'Сніжки' in text
     callbacks = {button.callback_data for button in _buttons(keyboard)}
@@ -25,8 +25,8 @@ def test_draft_hub_matches_paths_and_is_not_an_enabled_language():
     assert 'uk' not in user_menu.MENU_LANGUAGES
     text, keyboard = user_menu.language_menu_content('uk')
     assert 'Мова меню' in text
-    assert 'umenu:language:uk' not in {button.callback_data for button in _buttons(keyboard)}
-    assert snowball._launcher_lang({'language': 'uk'}) == 'ru'
+    assert 'umenu:language:uk' in {button.callback_data for button in _buttons(keyboard)}
+    assert snowball._launcher_lang({'language': 'uk'}) == 'uk'
 
 
 def test_uk_rules_and_welcome_keep_existing_commands():
@@ -77,7 +77,7 @@ async def test_uk_draft_input_prompt_and_disabled_game_callback():
 
 
 @pytest.mark.asyncio
-async def test_closed_preview_selects_uk_menu_only_by_explicit_choice():
+async def test_uk_menu_selected_only_by_explicit_choice():
     from mongomock_motor import AsyncMongoMockClient
     client = AsyncMongoMockClient()
     fake_db = SimpleNamespace(settings=client.uk_menu.settings)
@@ -86,7 +86,7 @@ async def test_closed_preview_selects_uk_menu_only_by_explicit_choice():
     callback = SimpleNamespace(message=message, from_user=user,
                                data='umenu:language:uk', answer=AsyncMock())
     state = SimpleNamespace(clear=AsyncMock())
-    with patch.dict(os.environ, {'SNOWBALL_UK_PREVIEW': '1'}), patch.object(user_menu, 'db', fake_db):
+    with patch.object(user_menu, 'db', fake_db):
         assert await user_menu.get_menu_lang(user) == 'ru'
         with patch.object(user_menu, 'get_user_raid_lang', AsyncMock(return_value='en')):
             await user_menu.user_menu_callback(callback, state)
@@ -94,7 +94,7 @@ async def test_closed_preview_selects_uk_menu_only_by_explicit_choice():
         assert 'Головне меню' in message.edit_text.await_args.args[0]
         keyboard = message.edit_text.await_args.kwargs['reply_markup']
         label = next(b.text for b in _buttons(keyboard) if b.callback_data == 'umenu:language')
-        assert 'RU · EN · UK' in label
+        assert 'RU · EN · UK · FA · IT · ES' in label
         assert snowball._launcher_lang({'language': 'uk'}) == 'uk'
 
 
@@ -106,19 +106,16 @@ def test_feedback_uk_preview_keeps_callbacks():
     assert 'fb:cat:bug' in {b.callback_data for b in _buttons(keyboard)}
 
 
-def test_uk_disclaimer_and_feedback_are_shown_only_when_available():
-    with patch.dict(os.environ, {'SNOWBALL_UK_PREVIEW': '0'}):
-        assert 'тестируется' not in user_menu.language_menu_content('ru')[0]
-    with patch.dict(os.environ, {'SNOWBALL_UK_PREVIEW': '1'}):
-        ru, _ = user_menu.language_menu_content('ru')
-        en, _ = user_menu.language_menu_content('en')
-        uk, _ = user_menu.language_menu_content('uk')
-        assert 'переводы тестируются' in ru and 'Обратная связь' in ru
-        assert 'translations are being tested' in en and 'Feedback' in en
-        assert 'переклади тестуються' in uk and 'Зворотний зв’язок' in uk
-        hub, keyboard = user_menu.private_hub_content(lang='uk')
-        assert 'переклади тестуються' in hub and 'Зворотний зв’язок' in hub
-        assert 'fb:open' in {button.callback_data for button in _buttons(keyboard)}
+def test_extra_disclaimer_and_feedback_are_shown():
+    ru, _ = user_menu.language_menu_content('ru')
+    en, _ = user_menu.language_menu_content('en')
+    uk, _ = user_menu.language_menu_content('uk')
+    assert 'переводы тестируются' in ru and 'Обратная связь' in ru
+    assert 'translations are being tested' in en and 'Feedback' in en
+    assert 'переклади тестуються' in uk and 'Зворотний зв’язок' in uk
+    hub, keyboard = user_menu.private_hub_content(lang='uk')
+    assert 'переклади тестуються' in hub and 'Зворотний зв’язок' in hub
+    assert 'fb:open' in {button.callback_data for button in _buttons(keyboard)}
 
 
 @pytest.mark.parametrize('code,menu_title,lang_title,rules_title,launch_label,skip_label,feedback_title', [
@@ -126,14 +123,13 @@ def test_uk_disclaimer_and_feedback_are_shown_only_when_available():
     ('it', 'Menu principale', 'Lingua del menu', 'Lanci', '🏰 Apri la fortezza', 'Salta', 'Feedback'),
     ('es', 'Menú principal', 'Idioma del menú', 'Lanzamientos', '🏰 Abrir la fortaleza', 'Omitir', 'Comentarios'),
 ])
-def test_new_draft_languages_render_menu_rules_welcome_and_feedback(
+def test_extra_languages_render_menu_rules_welcome_and_feedback(
         code, menu_title, lang_title, rules_title, launch_label, skip_label, feedback_title):
     hub, keyboard = user_menu.private_hub_content(lang=code, snowball=True)
     assert menu_title in hub and 'Снежки' not in hub
     assert {'umenu:language', 'umenu:snowball', 'umenu:help', 'fb:open'} <= {
         button.callback_data for button in _buttons(keyboard)}
-    with patch.dict(os.environ, {'SNOWBALL_LOCALE_PREVIEW': '1'}):
-        screen, keyboard = user_menu.language_menu_content(code)
+    screen, keyboard = user_menu.language_menu_content(code)
     assert lang_title in screen and 'umenu:language:' + code in {
         button.callback_data for button in _buttons(keyboard)}
     throws, nav = user_menu._snowball_rules_content(code, 'throws')
@@ -158,7 +154,7 @@ def test_new_draft_languages_render_menu_rules_welcome_and_feedback(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('code', ['fa', 'it', 'es'])
-async def test_new_draft_language_is_selected_only_explicitly(code):
+async def test_extra_language_is_selected_only_explicitly(code):
     from mongomock_motor import AsyncMongoMockClient
     client = AsyncMongoMockClient()
     fake_db = SimpleNamespace(settings=client.uk_menu.settings)
@@ -167,12 +163,8 @@ async def test_new_draft_language_is_selected_only_explicitly(code):
     callback = SimpleNamespace(message=message, from_user=user,
                                data='umenu:language:' + code, answer=AsyncMock())
     state = SimpleNamespace(clear=AsyncMock())
-    with patch.dict(os.environ, {'SNOWBALL_LOCALE_PREVIEW': '0'}), \
-            patch.object(user_menu, 'db', fake_db):
+    with patch.object(user_menu, 'db', fake_db):
         assert await user_menu.get_menu_lang(user) == 'ru'
-        assert snowball._launcher_lang({'language': code}) == 'ru'
-    with patch.dict(os.environ, {'SNOWBALL_LOCALE_PREVIEW': '1'}), \
-            patch.object(user_menu, 'db', fake_db):
         with patch.object(user_menu, 'get_user_raid_lang', AsyncMock(return_value='en')):
             await user_menu.user_menu_callback(callback, state)
         assert await user_menu.get_menu_lang(user) == code

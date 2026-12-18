@@ -141,6 +141,8 @@ body {
   width: min(220px, 65vw); margin: 5px 10px 8px;
   color: var(--sb-text); opacity: .85; font-size: 12px; line-height: 1.35;
 }
+/* В RTL панель открывается влево от кнопки. */
+[dir="rtl"] .lang-picker { right: auto; left: 0; }
 
 
 /* «Вид» — значок сверху, подпись снизу. */

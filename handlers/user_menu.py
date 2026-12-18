@@ -29,7 +29,7 @@ router = Router()
 logger = logging.getLogger(__name__)
 
 USER_MENU_PREFIX = 'umenu:'
-# Показываем только полностью готовые языки; черновики не доступны игрокам.
+# Базовые RU/EN плюс дополнительные языки с черновым переводом (дисклеймер).
 MENU_LANGUAGES = {'ru': 'Русский', 'en': 'English'}
 
 
