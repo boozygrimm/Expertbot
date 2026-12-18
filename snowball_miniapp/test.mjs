@@ -829,16 +829,21 @@ test('sceneLayers uses the real manifest layout in draw order', () => {
   assert.deepEqual(sceneLayers(null, branches), []);
 });
 
-test('sceneHitBoxes keeps building touch areas separate and in frame', () => {
-  for (const level of [0, 3, 5]) {
+test('sceneHitBoxes keeps building touch areas separate, in frame and over sprites', () => {
+  for (const level of [0, 1, 2, 3, 4, 5]) {
     const branches = PLATE_KEYS.map((key) => ({ key, level }));
-    const boxes = sceneHitBoxes(sceneLayers(ART_MANIFEST, branches));
+    const layers = sceneLayers(ART_MANIFEST, branches);
+    const boxes = sceneHitBoxes(layers);
     assert.equal(boxes.length, PLATE_KEYS.length);
     for (const box of boxes) {
+      const layer = layers.find((item) => item.branch === box.branch);
       assert.ok(box.w >= 0.2 - 1e-9, box.branch);
       assert.ok(box.h >= 0.1 - 1e-9, box.branch);
       assert.ok(box.left >= 0 && box.left + box.w <= 1 + 1e-9, box.branch);
       assert.ok(box.top >= 0 && box.top + box.h <= 1 + 1e-9, box.branch);
+      // Touch area must not lose the top of a large stage-V sprite.
+      assert.ok(box.top <= layer.base - layer.h + 1e-9,
+        `${box.branch} misses its sprite at level ${level}`);
     }
     // Рамки соседних построек не должны пересекаться ни по вертикали,
     // ни по горизонтали — в том числе на самых больших стадиях V.
@@ -868,15 +873,24 @@ test('sceneHitBoxes keeps building touch areas separate and in frame', () => {
   assert.equal(sceneHitLabel(null), '');
 });
 
-test('scene button labels and focus rings stay inside their contours', () => {
+test('scene labels stay outside sprites and wrap without clipping', () => {
   const css = readFileSync(join(HERE, 'snowball.css'), 'utf8');
   const label = css.match(/\.scene-hit-label\s*\{([^}]*)\}/);
   assert.ok(label, 'missing scene hit label rule');
-  assert.match(label[1], /bottom:\s*4px/);
-  assert.match(label[1], /max-width:\s*calc\(100% - 8px\)/);
-  assert.match(label[1], /overflow:\s*hidden/);
-  assert.match(label[1], /pointer-events:\s*none/);
-  assert.doesNotMatch(label[1], /top:\s*100%/);
+  assert.match(label[1], /--scene-label-gap:\s*3px/);
+  assert.match(label[1], /top:\s*calc\(100% \+ var\(--scene-label-gap\)\)/);
+  assert.match(label[1], /max-width:\s*min\(40vw, 220px\)/);
+  assert.match(label[1], /overflow:\s*visible/);
+  assert.match(label[1], /white-space:\s*normal/);
+  assert.match(label[1], /overflow-wrap:\s*anywhere/);
+  assert.match(label[1], /pointer-events:\s*auto/);
+  assert.doesNotMatch(label[1], /overflow:\s*hidden/);
+  assert.doesNotMatch(label[1], /text-overflow:\s*ellipsis/);
+  assert.doesNotMatch(label[1], /white-space:\s*nowrap/);
+  const walls = css.match(/\.scene-hit\[data-branch="walls"\] \.scene-hit-label\s*\{([^}]*)\}/);
+  assert.ok(walls, 'missing walls label rule');
+  assert.match(walls[1], /bottom:\s*calc\(100% \+ var\(--scene-label-gap\)\)/);
+  assert.doesNotMatch(css, /scene-hit-label::before/, 'labels must remain text-only');
   const focus = css.match(/\.scene-hit:focus-visible\s*\{([^}]*)\}/);
   assert.ok(focus, 'missing scene focus rule');
   assert.match(focus[1], /outline-offset:\s*-2px/);
