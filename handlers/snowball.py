@@ -46,7 +46,7 @@ from snowball.models import (
 )
 from snowball.service import SnowballService, tg_update_key
 from snowball.cleanup import schedule_auto_delete
-from snowball.settings import build_service
+from snowball.settings import build_service, get_loud_mode
 from snowball.web import snowball_public_launch_url
 
 router = Router()
@@ -545,14 +545,25 @@ def _remember_entry(names: dict[int, dict[str, Any]], uid: int, display_name: st
         entry['username'] = username
 
 
-def _name(names: dict[int, dict[str, Any]], tg_id: int | None, lang: str) -> str:
+def _name(names: dict[int, dict[str, Any]], tg_id: int | None, lang: str,
+          loud: bool = False) -> str:
+    """Имя игрока для текста ответа.
+
+    Тихий режим (по умолчанию) — отображаемое имя; громкий (`loud=True`) —
+    `@username`, чтобы человек в чате получил заметное упоминание. Если
+    юзернейма нет (или имени в громком режиме), берётся то, что доступно.
+    """
     if tg_id is None:
         return TEXTS[lang]['unknown_player'].format(id='?')
     entry = names.get(int(tg_id)) or {}
+    username = entry.get('username')
+    mention = '@' + str(username).lstrip('@') if username else None
+    if loud and mention:
+        return mention
     if entry.get('display_name'):
         return str(entry['display_name'])
-    if entry.get('username'):
-        return '@' + str(entry['username'])
+    if mention:
+        return mention
     return TEXTS[lang]['unknown_player'].format(id=int(tg_id))
 
 
@@ -622,12 +633,13 @@ def _counter_lines(item: dict[str, Any], *, victim_name: str, lang: str, config:
 
 
 def _render_item_lines(item: dict[str, Any], *, lang: str, names: dict[int, dict[str, Any]],
-                       caster_id: int, config: Any, include_hit_invite: bool = True) -> list[str]:
+                       caster_id: int, config: Any, include_hit_invite: bool = True,
+                       loud: bool = False) -> list[str]:
     """Строки исхода одной цели (общие для одиночного броска и «в чат»)."""
     t = TEXTS[lang]
     target_id = item.get('target_tg_id')
-    target_name = _name(names, target_id, lang)
-    caster_name = _name(names, caster_id, lang)
+    target_name = _name(names, target_id, lang, loud)
+    caster_name = _name(names, caster_id, lang, loud)
     outcome = item.get('outcome')
     lines: list[str] = []
 
@@ -641,7 +653,7 @@ def _render_item_lines(item: dict[str, Any], *, lang: str, names: dict[int, dict
             lines.append(t['freeze_weak'].format(target=target_name))
     elif outcome == 'dodge':
         dodge_id = item.get('dodge_target_tg_id')
-        dodge_name = _name(names, dodge_id, lang)
+        dodge_name = _name(names, dodge_id, lang, loud)
         if dodge_id is None:
             lines.append(('🙃 ' + target_name + ' уходит от снежка!' if lang == 'ru'
                           else '🙃 ' + target_name + ' dodges the snowball!'))
@@ -678,7 +690,7 @@ def _render_item_lines(item: dict[str, Any], *, lang: str, names: dict[int, dict
                 other = int(other_id)
             except (TypeError, ValueError):
                 other = None
-            xp_parts.append(f"+{int(value)} {_name(names, other, lang)}")
+            xp_parts.append(f"+{int(value)} {_name(names, other, lang, loud)}")
     if xp_parts:
         lines.append(t['xp_line'].format(parts=', '.join(xp_parts)))
 
@@ -730,20 +742,21 @@ def _item_from_report(report: Any) -> dict[str, Any]:
 
 
 def _energy_recipient_name(report: Any, item: dict[str, Any], *, lang: str,
-                           names: dict[int, dict[str, Any]], caster_id: int) -> str:
+                           names: dict[int, dict[str, Any]], caster_id: int,
+                           loud: bool = False) -> str:
     if report.outcome == 'counter' and report.counter_outcome in ('freeze', 'dodge'):
-        return _name(names, report.target_tg_id, lang)
+        return _name(names, report.target_tg_id, lang, loud)
     if report.outcome == 'dodge' and item.get('dodge_outcome') == 'counter':
-        return _name(names, item.get('dodge_target_tg_id'), lang)
-    return _name(names, caster_id, lang)
+        return _name(names, item.get('dodge_target_tg_id'), lang, loud)
+    return _name(names, caster_id, lang, loud)
 
 
 def render_single_report(report: Any, *, lang: str, names: dict[int, dict[str, Any]],
-                         caster_id: int, config: Any) -> str:
+                         caster_id: int, config: Any, loud: bool = False) -> str:
     """Текст ответа на одиночный/серийный/«рандом» бросок (одно сообщение)."""
     t = TEXTS[lang]
     item = _item_from_report(report)
-    target_name = _name(names, report.target_tg_id, lang)
+    target_name = _name(names, report.target_tg_id, lang, loud)
     lines: list[str] = []
 
     if report.outcome == 'miss':
@@ -757,10 +770,12 @@ def render_single_report(report: Any, *, lang: str, names: dict[int, dict[str, A
                              if outcome != 'miss'), 1)
             lines.append(t['salvo_prefix'].format(n=report.salvo_size, k=position))
         lines.extend(_render_item_lines(item, lang=lang, names=names, caster_id=caster_id,
-                                        config=config, include_hit_invite=report.stock_left != 0))
+                                        config=config, include_hit_invite=report.stock_left != 0,
+                                        loud=loud))
 
     if report.energy_granted:
-        who = _energy_recipient_name(report, item, lang=lang, names=names, caster_id=caster_id)
+        who = _energy_recipient_name(report, item, lang=lang, names=names, caster_id=caster_id,
+                                     loud=loud)
         lines.append(t['energy_line'].format(n=int(report.energy_granted), who=who))
     if report.stock_left is not None:
         lines.append(t['stock_line'].format(n=int(report.stock_left)))
@@ -770,7 +785,7 @@ def render_single_report(report: Any, *, lang: str, names: dict[int, dict[str, A
 
 
 def render_mass_report(report: Any, *, lang: str, names: dict[int, dict[str, Any]],
-                       caster_id: int, config: Any) -> list[str]:
+                       caster_id: int, config: Any, loud: bool = False) -> list[str]:
     """Отдельное сообщение на каждую цель массового броска (концепт §3)."""
     t = TEXTS[lang]
     texts: list[str] = []
@@ -779,13 +794,14 @@ def render_mass_report(report: Any, *, lang: str, names: dict[int, dict[str, Any
         is_last = index == len(items) - 1
         lines = _render_item_lines(item, lang=lang, names=names, caster_id=caster_id,
                                    config=config,
-                                   include_hit_invite=not (is_last and report.stock_left == 0))
+                                   include_hit_invite=not (is_last and report.stock_left == 0),
+                                   loud=loud)
         if item.get('energy_granted'):
             who = _energy_recipient_name(
                 SimpleNamespace(outcome=item['outcome'],
                                 counter_outcome=item.get('counter_outcome'),
                                 target_tg_id=item['target_tg_id']),
-                item, lang=lang, names=names, caster_id=caster_id)
+                item, lang=lang, names=names, caster_id=caster_id, loud=loud)
             lines.append(t['energy_line'].format(n=int(item['energy_granted']), who=who))
         if is_last and report.stock_left is not None:
             lines.append(t['stock_line'].format(n=int(report.stock_left)))
@@ -796,12 +812,12 @@ def render_mass_report(report: Any, *, lang: str, names: dict[int, dict[str, Any
 
 
 def error_text(exc: Exception, *, lang: str, names: dict[int, dict[str, Any]],
-               target_tg_id: int | None = None) -> str:
+               target_tg_id: int | None = None, loud: bool = False) -> str:
     t = TEXTS[lang]
     if isinstance(exc, SeasonClosed):
         return t['off_season']
     if isinstance(exc, CooldownActive):
-        return t['cooldown'].format(target=_name(names, target_tg_id, lang),
+        return t['cooldown'].format(target=_name(names, target_tg_id, lang, loud),
                                     left=_format_duration(exc.remaining, lang))
     if isinstance(exc, InsufficientStock):
         text = t['no_stock'].format(stock=exc.stock, needed=exc.needed)
@@ -902,6 +918,22 @@ async def _fill_names(service: SnowballService, names: dict[int, dict[str, Any]]
 # ---------------------------------------------------------------------------
 # Ответы в чат и автоочистка (решение владельца 2026-12-16)
 # ---------------------------------------------------------------------------
+
+async def _loud_mode(service: SnowballService) -> bool:
+    """Громкий режим из пульта: вместо имён — @username.
+
+    Читается из той же базы, что и сервис (в тестах это mongomock), поэтому
+    ошибка БД не должна ломать ответ игрока — тогда остаётся тихий режим.
+    """
+    database = getattr(getattr(service, 'store', None), 'db', None)
+    if database is None:
+        return False
+    try:
+        return bool(await get_loud_mode(database))
+    except Exception:  # noqa: BLE001 — подписи не должны ронять бросок
+        logger.debug('Снежки: не удалось прочитать громкий режим', exc_info=True)
+        return False
+
 
 async def _schedule_auto_clean(message: types.Message, sent: Any) -> None:
     """Запланировать удаление ответа в группе по настройке пульта.
@@ -1018,8 +1050,9 @@ async def cmd_snowball(message: types.Message, command: CommandObject,
                 command_key=key, language=lang,
                 caster_name=(caster_username, _display_name(sender)))
     except SnowballError as exc:
+        loud = await _loud_mode(service)
         await _reply_game(message, error_text(exc, lang=lang, names=names,
-                                              target_tg_id=target_id))
+                                              target_tg_id=target_id, loud=loud))
         return
     except Exception:  # noqa: BLE001 - чужая ошибка не должна оставлять чат без ответа
         logger.exception('Снежки: команда не выполнена')
@@ -1032,6 +1065,7 @@ async def cmd_snowball(message: types.Message, command: CommandObject,
 
     await _fill_names(service, names, _report_ids(report))
     config = service.config
+    loud = await _loud_mode(service)
     if report.kind == 'mass_chat':
         for item in report.per_target or []:
             item['show_hint'] = await _show_hit_hint(service, item, names, caster_id)
@@ -1039,11 +1073,12 @@ async def cmd_snowball(message: types.Message, command: CommandObject,
         report.show_hint = await _show_hit_hint(service, _item_from_report(report), names, caster_id)
     if report.kind == 'mass_chat':
         for text in render_mass_report(report, lang=lang, names=names,
-                                       caster_id=caster_id, config=config):
+                                       caster_id=caster_id, config=config, loud=loud):
             await _reply_game(message, text)
     else:
         await _reply_game(message, render_single_report(report, lang=lang, names=names,
-                                                        caster_id=caster_id, config=config))
+                                                        caster_id=caster_id, config=config,
+                                                        loud=loud))
 
 
 @router.message(F.text.regexp(r'(?i)^\s*(?:снежок|снежки)(?:\s|$)'))
