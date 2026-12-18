@@ -198,14 +198,15 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
         text, picker = user_menu.language_menu_content('en')
         self.assertIn('Game languages are configured separately', text)
         self.assertIn('✅ English', [button.text for button in _all_buttons(picker)])
-        self.assertNotIn('umenu:language:uk', _callbacks(picker))
+        self.assertIn('umenu:language:uk', _callbacks(picker))
+        self.assertIn('umenu:language:fa', _callbacks(picker))
 
     async def test_language_picker_rejects_unavailable_and_back_is_safe(self):
         await self.state.set_state('waiting')
         picker = self._callback('umenu:language')
         await user_menu.user_menu_callback(picker, self.state)
         self.assertIsNone(self.state.state)
-        invalid = self._callback('umenu:language:uk')
+        invalid = self._callback('umenu:language:xx')
         await user_menu.user_menu_callback(invalid, self.state)
         self.assertTrue(invalid.answer.await_args.kwargs['show_alert'])
         self.assertEqual(await user_menu.get_menu_lang(invalid.from_user), 'ru')

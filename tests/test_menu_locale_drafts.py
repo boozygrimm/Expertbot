@@ -25,3 +25,11 @@ def test_menu_draft_covers_keys_placeholders_and_existing_commands(code):
         assert command in values['rules_throws']
     for command in ('форт', '+форт', '-форт'):
         assert command in values['rules_fortress']
+
+
+def test_all_ui_languages_are_always_available(monkeypatch):
+    from snowball.languages import AVAILABLE_UI_LANGUAGES, available_ui_languages
+    monkeypatch.delenv('SNOWBALL_LOCALE_PREVIEW', raising=False)
+    monkeypatch.delenv('SNOWBALL_UK_PREVIEW', raising=False)
+    assert available_ui_languages() == frozenset({'ru', 'en', 'uk', 'fa', 'it', 'es'})
+    assert AVAILABLE_UI_LANGUAGES == available_ui_languages()

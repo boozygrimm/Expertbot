@@ -113,16 +113,9 @@ class SnowballWebUrlTests(unittest.TestCase):
         self.assertIn('api=https%3A%2F%2Fapi.example.test', url)
         self.assertIn('v=', url)
 
-    def test_uk_preview_launch_url_is_opt_in(self):
-        with patch.dict(os.environ, {'SNOWBALL_LOCALE_PREVIEW': '0', 'SNOWBALL_UK_PREVIEW': '0',
-                                     'SNOWBALL_PUBLIC_URL': 'https://example.test/sb.html'}):
+    def test_launch_url_has_no_locale_preview_flag(self):
+        with patch.dict(os.environ, {'SNOWBALL_PUBLIC_URL': 'https://example.test/sb.html'}):
             self.assertNotIn('locale_preview=', web.snowball_public_launch_url())
-        with patch.dict(os.environ, {'SNOWBALL_LOCALE_PREVIEW': '1',
-                                     'SNOWBALL_PUBLIC_URL': 'https://example.test/sb.html'}):
-            self.assertIn('locale_preview=1', web.snowball_public_launch_url())
-        with patch.dict(os.environ, {'SNOWBALL_UK_PREVIEW': '1',
-                                     'SNOWBALL_PUBLIC_URL': 'https://example.test/sb.html'}):
-            self.assertIn('locale_preview=1', web.snowball_public_launch_url())
 
     def test_launch_url_keeps_explicit_version(self):
         with patch.dict(os.environ, {
