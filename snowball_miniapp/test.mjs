@@ -829,19 +829,34 @@ test('sceneLayers uses the real manifest layout in draw order', () => {
   assert.deepEqual(sceneLayers(null, branches), []);
 });
 
-test('sceneHitBoxes grows small sprites to touch size and stays in frame', () => {
-  const layers = sceneLayers(ART_MANIFEST, []);
-  const boxes = sceneHitBoxes(layers);
-  assert.equal(boxes.length, PLATE_KEYS.length);
-  for (const box of boxes) {
-    assert.ok(box.w >= 0.2 - 1e-9, box.branch);
-    assert.ok(box.h >= 0.22 - 1e-9, box.branch);
-    assert.ok(box.left >= 0 && box.left + box.w <= 1 + 1e-9, box.branch);
-    assert.ok(box.top >= 0 && box.top + box.h <= 1 + 1e-9, box.branch);
+test('sceneHitBoxes keeps building touch areas separate and in frame', () => {
+  for (const level of [0, 3, 5]) {
+    const branches = PLATE_KEYS.map((key) => ({ key, level }));
+    const boxes = sceneHitBoxes(sceneLayers(ART_MANIFEST, branches));
+    assert.equal(boxes.length, PLATE_KEYS.length);
+    for (const box of boxes) {
+      assert.ok(box.w >= 0.2 - 1e-9, box.branch);
+      assert.ok(box.h >= 0.1 - 1e-9, box.branch);
+      assert.ok(box.left >= 0 && box.left + box.w <= 1 + 1e-9, box.branch);
+      assert.ok(box.top >= 0 && box.top + box.h <= 1 + 1e-9, box.branch);
+    }
+    // Рамки соседних построек не должны пересекаться ни по вертикали,
+    // ни по горизонтали — в том числе на самых больших стадиях V.
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        const a = boxes[i];
+        const b = boxes[j];
+        const overlapX = Math.min(a.left + a.w, b.left + b.w) - Math.max(a.left, b.left);
+        const overlapY = Math.min(a.top + a.h, b.top + b.h) - Math.max(a.top, b.top);
+        assert.ok(overlapX <= 1e-9 || overlapY <= 1e-9,
+          `${a.branch} and ${b.branch} overlap at level ${level}`);
+      }
+    }
+    // Ближние к камере постройки идут последними — их тап получает первым.
+    const bases = boxes.map((box) => box.base);
+    assert.deepEqual(bases, [...bases].sort((a, b) => a - b));
   }
-  // Ближние к камере постройки идут последними — их тап получает первым.
-  const bases = boxes.map((box) => box.base);
-  assert.deepEqual(bases, [...bases].sort((a, b) => a - b));
+  const boxes = sceneHitBoxes(sceneLayers(ART_MANIFEST, []));
   const polygon = boxes.find((box) => box.branch === 'polygon');
   assert.equal(polygon.w, 0.2);
   assert.ok(polygon.left + polygon.w <= 1);
@@ -851,6 +866,20 @@ test('sceneHitBoxes grows small sprites to touch size and stays in frame', () =>
   assert.equal(sceneHitLabel({ title: 'Мастерская', level: 3, building: true }), 'Мастерская III');
   assert.equal(sceneHitLabel({ title: 'Тир', level: 0, building: false }), 'Тир');
   assert.equal(sceneHitLabel(null), '');
+});
+
+test('scene button labels and focus rings stay inside their contours', () => {
+  const css = readFileSync(join(HERE, 'snowball.css'), 'utf8');
+  const label = css.match(/\.scene-hit-label\s*\{([^}]*)\}/);
+  assert.ok(label, 'missing scene hit label rule');
+  assert.match(label[1], /bottom:\s*4px/);
+  assert.match(label[1], /max-width:\s*calc\(100% - 8px\)/);
+  assert.match(label[1], /overflow:\s*hidden/);
+  assert.match(label[1], /pointer-events:\s*none/);
+  assert.doesNotMatch(label[1], /top:\s*100%/);
+  const focus = css.match(/\.scene-hit:focus-visible\s*\{([^}]*)\}/);
+  assert.ok(focus, 'missing scene focus rule');
+  assert.match(focus[1], /outline-offset:\s*-2px/);
 });
 
 test('deviceLite detects weak hardware and data saving, but not a normal phone', () => {
