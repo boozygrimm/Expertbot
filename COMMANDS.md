@@ -104,9 +104,10 @@ Telegram-меню показывает только часть команд: е�
 синхронизируются через единое облачное API (`raid_api.py` на Render + MongoDB):
 
 1. **Telegram Mini App** — команда `/raid` в личке с ботом (или кнопка
-   **«🎮 Играть в RAID»** в `/start` / `/menu`). Открывает единую сборку
-   `lunapark-raid-magitech.html?telegram=1` с GitHub Pages. Авторизация идёт
-   автоматически по подписанному `Telegram.WebApp.initData`.
+   **«⚔️ RAID»** в `/start` / `/menu`, затем **«Играть в RAID: Магия стали»**).
+   В этой вкладке также доступны общий топ и Android APK. Mini App открывает
+   единую сборку `lunapark-raid-magitech.html?telegram=1` с GitHub Pages.
+   Авторизация идёт автоматически по подписанному `Telegram.WebApp.initData`.
 2. **Android-приложение (APK)** — нативная оболочка `android/` с локальной
    отдачей всех ассетов (работает полностью офлайн, включая музыку и звуки) и
    автоматическим Web-OTA обновлением игры по `raid-manifest.json`.

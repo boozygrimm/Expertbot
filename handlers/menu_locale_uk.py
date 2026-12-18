@@ -13,6 +13,7 @@ TEXT = {
     'hub_snowball_line': '❄️ <b>Сніжки</b> — меню гри та фортеця.\n',
     'raid_play': '⚔️ Грати в RAID: Magic of Steel',
     'raid_top': '🏆 Загальний топ RAID',
+    'raid_screen': '⚔️ <b>RAID: Magic of Steel</b>\n\nОбери дію:',
     'snowball_menu': '❄️ Сніжки · меню гри',
     'image': '🎨 Створити зображення',
     'music': '🎵 Знайти музику',
