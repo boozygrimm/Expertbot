@@ -102,14 +102,14 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
             markup = msg.answer.await_args.kwargs['reply_markup']
             self.assertIn('Главное меню', text)
             buttons = _all_buttons(markup)
-            web_apps = [b for b in buttons if b.web_app is not None]
-            self.assertEqual(len(web_apps), 1)
-            self.assertIn('lunapark-raid-magitech.html', web_apps[0].web_app.url)
+            self.assertEqual([b for b in buttons if b.web_app is not None], [])
+            raid_buttons = [b for b in buttons if b.callback_data == 'umenu:raid']
+            self.assertEqual(len(raid_buttons), 1)
+            self.assertEqual(raid_buttons[0].text, '⚔️ RAID')
             self.assertEqual(
                 _callbacks(markup),
                 {
-                    'umenu:raid_top:1',
-                    'raid_apk_dl',
+                    'umenu:raid',
                     'umenu:ask:img',
                     'umenu:ask:song',
                     'umenu:voice',
@@ -136,7 +136,13 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
             msg.answer.return_value = SimpleNamespace(message_id=501)
             await user_menu.cmd_menu(msg, self.state)
             markup = msg.answer.await_args.kwargs['reply_markup']
-            web_apps = [b for b in _all_buttons(markup) if b.web_app is not None]
+            self.assertIn('umenu:raid', _callbacks(markup))
+            self.assertFalse([b for b in _all_buttons(markup) if b.web_app is not None])
+
+            raid_cb = self._callback('umenu:raid', user_id=777)
+            await user_menu.user_menu_callback(raid_cb, self.state)
+            raid_markup = raid_cb.message.edit_text.await_args.kwargs['reply_markup']
+            web_apps = [b for b in _all_buttons(raid_markup) if b.web_app is not None]
             self.assertEqual(len(web_apps), 1)
             self.assertEqual(web_apps[0].text, '⚔️ Играть в RAID: Магия стали')
             self.assertIn('lang=en', web_apps[0].web_app.url)
@@ -216,19 +222,19 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Главное меню', back.message.edit_text.await_args.args[0])
 
     async def test_private_menu_shows_snowball_button_only_when_module_enabled(self):
-        # По умолчанию SNOWBALL_ENABLED=0: в меню одна Web App-кнопка (RAID).
+        # RAID открывается отдельной вкладкой, поэтому Web App в главном меню нет.
         with patch.dict(os.environ, {}, clear=False):
             os.environ.pop('SNOWBALL_ENABLED', None)
             text, markup = user_menu.private_hub_content()
         self.assertNotIn('Снежки', text)
-        web_apps = [b for b in _all_buttons(markup) if b.web_app is not None]
-        self.assertEqual(len(web_apps), 1)
+        self.assertIn('umenu:raid', _callbacks(markup))
+        self.assertEqual([b for b in _all_buttons(markup) if b.web_app is not None], [])
 
         with patch.dict(os.environ, {'SNOWBALL_ENABLED': '1'}):
             text, markup = user_menu.private_hub_content(raid_lang='en')
             self.assertIn('Снежки', text)
             self.assertIn('umenu:snowball', _callbacks(markup))
-            self.assertEqual(len([b for b in _all_buttons(markup) if b.web_app]), 1)
+            self.assertEqual(len([b for b in _all_buttons(markup) if b.web_app]), 0)
 
     async def test_snowball_menu_rules_back_and_disabled_guard(self):
         with patch.dict(os.environ, {'SNOWBALL_ENABLED': '1'}), \
@@ -292,6 +298,33 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
         buttons = _all_buttons(markup)
         self.assertTrue(any(b.url == 'https://t.me/expert_bot?start=raid' for b in buttons))
         self.assertIn('raid_top:1', _callbacks(markup))
+
+    async def test_raid_menu_groups_game_top_apk_and_returns_home(self):
+        _, main_markup = user_menu.private_hub_content()
+        main_callbacks = _callbacks(main_markup)
+        self.assertIn('umenu:raid', main_callbacks)
+        self.assertNotIn('umenu:raid_top:1', main_callbacks)
+        self.assertNotIn('raid_apk_dl', main_callbacks)
+
+        cb = self._callback('umenu:raid')
+        with patch.object(user_menu, 'get_user_raid_lang', AsyncMock(return_value=None)):
+            await user_menu.user_menu_callback(cb, self.state)
+        text = cb.message.edit_text.await_args.args[0]
+        markup = cb.message.edit_text.await_args.kwargs['reply_markup']
+        self.assertIn('RAID', text)
+        self.assertEqual(_callbacks(markup), {
+            'umenu:raid_top:1', 'raid_apk_dl', 'umenu:home', 'umenu:close',
+        })
+        web_apps = [b for b in _all_buttons(markup) if b.web_app is not None]
+        self.assertEqual(len(web_apps), 1)
+        self.assertIn('lunapark-raid-magitech.html', web_apps[0].web_app.url)
+
+        back = self._callback('umenu:home')
+        with patch.object(user_menu, 'get_user_raid_lang', AsyncMock(return_value=None)):
+            await user_menu.user_menu_callback(back, self.state)
+        self.assertIn('Главное меню', back.message.edit_text.await_args.args[0])
+        self.assertIn('umenu:raid', _callbacks(
+            back.message.edit_text.await_args.kwargs['reply_markup']))
 
     async def test_raid_top_screen_loads_leaderboard_with_back_navigation(self):
         fake_board = {

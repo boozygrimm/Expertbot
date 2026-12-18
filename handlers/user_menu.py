@@ -74,12 +74,14 @@ class UserMenuInput(StatesGroup):
     waiting = State()
 
 
-def private_hub_content(raid_lang: str | None = None,
-                        *, snowball: bool | None = None, lang: str = 'ru') -> tuple[str, types.InlineKeyboardMarkup]:
+def private_hub_content(raid_lang: str | None = None, *,
+                        snowball: bool | None = None, lang: str = 'ru') -> tuple[str, types.InlineKeyboardMarkup]:
     """Главный экран меню в личке: RAID, «Снежки» (при SNOWBALL_ENABLED=1) и сервисы.
 
     У «Снежков» отдельный экран с запуском крепости и правилами; при
-    выключенном модуле (`SNOWBALL_ENABLED=0`) вход скрыт.
+    выключенном модуле (`SNOWBALL_ENABLED=0`) вход скрыт. Параметр `raid_lang`
+    оставлен для совместимости с прежними вызовами: ссылку Mini App теперь
+    формирует `raid_menu_content` при открытии вкладки RAID.
     """
     show_snowball = snowball_enabled() if snowball is None else bool(snowball)
     text = (
@@ -107,20 +109,13 @@ def private_hub_content(raid_lang: str | None = None,
             snowball=menu_locale_drafts.text(lang, 'hub_snowball_line', '')
             if show_snowball else '')
         text += '\n\n<i>' + menu_locale_drafts.preview_notice(lang) + '</i>'
-    play_label = '⚔️ Play RAID: Magic of Steel' if lang == 'en' else '⚔️ Играть в RAID: Магия стали'
-    play_label = _draft(lang, 'raid_play', play_label)
-    apk_label = '📱 Android APK'
     snowball_label = '❄️ Snowballs · game menu' if lang == 'en' else '❄️ Снежки · меню игры'
     snowball_label = _draft(lang, 'snowball_menu', snowball_label)
     b = InlineKeyboardBuilder()
     b.row(types.InlineKeyboardButton(
-        text=play_label,
-        web_app=types.WebAppInfo(url=raid_public_launch_url(lang=raid_lang)),
+        text='⚔️ RAID',
+        callback_data=f'{USER_MENU_PREFIX}raid',
     ))
-    b.row(
-        types.InlineKeyboardButton(text=_draft(lang, 'raid_top', '🏆 RAID leaderboard' if lang == 'en' else '🏆 Общий топ RAID'), callback_data=f'{USER_MENU_PREFIX}raid_top:1'),
-        types.InlineKeyboardButton(text=apk_label, callback_data=RAID_APK_DOWNLOAD_CB),
-    )
     if show_snowball:
         b.row(types.InlineKeyboardButton(
             text=snowball_label, callback_data=f'{USER_MENU_PREFIX}snowball',
@@ -142,6 +137,45 @@ def private_hub_content(raid_lang: str | None = None,
     b.row(
         types.InlineKeyboardButton(text=_draft(lang, 'refresh', '🔄 Refresh' if lang == 'en' else '🔄 Обновить'), callback_data=f'{USER_MENU_PREFIX}home'),
         types.InlineKeyboardButton(text=_draft(lang, 'close', '❌ Close' if lang == 'en' else '❌ Закрыть'), callback_data=f'{USER_MENU_PREFIX}close'),
+    )
+    return text, b.as_markup()
+
+
+def raid_menu_content(raid_lang: str | None = None,
+                      lang: str = 'ru') -> tuple[str, types.InlineKeyboardMarkup]:
+    """Отдельная вкладка RAID внутри личного меню.
+
+    Запуск Mini App, общий топ и Android APK собраны здесь, чтобы главный
+    экран не перегружался тремя RAID-кнопками. Язык Mini App берётся из
+    сохранённых настроек RAID отдельно от языка интерфейса меню.
+    """
+    text = (
+        '⚔️ <b>RAID: Magic of Steel</b>\n\nChoose an action:'
+        if lang == 'en' else
+        '⚔️ <b>RAID: Магия стали</b>\n\nВыбери действие:'
+    )
+    text = _draft(lang, 'raid_screen', text)
+    play_label = '⚔️ Play RAID: Magic of Steel' if lang == 'en' else '⚔️ Играть в RAID: Магия стали'
+    play_label = _draft(lang, 'raid_play', play_label)
+    top_label = _draft(lang, 'raid_top', '🏆 RAID leaderboard' if lang == 'en' else '🏆 Общий топ RAID')
+    b = InlineKeyboardBuilder()
+    b.row(types.InlineKeyboardButton(
+        text=play_label,
+        web_app=types.WebAppInfo(url=raid_public_launch_url(lang=raid_lang)),
+    ))
+    b.row(
+        types.InlineKeyboardButton(text=top_label, callback_data=f'{USER_MENU_PREFIX}raid_top:1'),
+        types.InlineKeyboardButton(text='📱 Android APK', callback_data=RAID_APK_DOWNLOAD_CB),
+    )
+    b.row(
+        types.InlineKeyboardButton(
+            text=_draft(lang, 'back', '‹ Main menu' if lang == 'en' else '‹ Главное меню'),
+            callback_data=f'{USER_MENU_PREFIX}home',
+        ),
+        types.InlineKeyboardButton(
+            text=_draft(lang, 'close', '❌ Close' if lang == 'en' else '❌ Закрыть'),
+            callback_data=f'{USER_MENU_PREFIX}close',
+        ),
     )
     return text, b.as_markup()
 
@@ -380,9 +414,7 @@ async def cmd_menu(message: types.Message, state: FSMContext | None = None) -> N
         await state.clear()
     chat_type = getattr(getattr(message, 'chat', None), 'type', None)
     if chat_type == 'private':
-        user_id = message.from_user.id if getattr(message, 'from_user', None) else None
-        raid_lang = await get_user_raid_lang(user_id)
-        text, markup = private_hub_content(raid_lang=raid_lang, lang=await get_menu_lang(message.from_user))
+        text, markup = private_hub_content(lang=await get_menu_lang(message.from_user))
         sent = await message.answer(text, parse_mode='HTML', reply_markup=markup)
         await replace_private_card_message(
             getattr(message, 'bot', None),
@@ -443,8 +475,7 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
                                          'Could not save language. Try again.' if lang == 'en'
                                          else 'Не удалось сохранить язык. Попробуй ещё раз.'), show_alert=True)
         await state.clear()
-        raid_lang = await get_user_raid_lang(callback.from_user.id)
-        text, markup = private_hub_content(raid_lang=raid_lang, lang=new_lang)
+        text, markup = private_hub_content(lang=new_lang)
         await _edit_or_send(callback.message, text, markup)
         return await callback.answer(_menu_languages()[new_lang])
 
@@ -459,17 +490,13 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
 
     if op == 'home':
         await state.clear()
-        user_id = callback.from_user.id if callback.from_user else None
-        raid_lang = await get_user_raid_lang(user_id)
-        text, markup = private_hub_content(raid_lang=raid_lang, lang=lang)
+        text, markup = private_hub_content(lang=lang)
         await _edit_or_send(callback.message, text, markup)
         return await callback.answer()
 
     if op == 'cancel_input':
         await state.clear()
-        user_id = callback.from_user.id if callback.from_user else None
-        raid_lang = await get_user_raid_lang(user_id)
-        text, markup = private_hub_content(raid_lang=raid_lang, lang=lang)
+        text, markup = private_hub_content(lang=lang)
         await _edit_or_send(callback.message, text, markup)
         return await callback.answer(_draft(lang, 'cancelled', 'Cancelled' if lang == 'en' else 'Отменено'))
 
@@ -495,6 +522,14 @@ async def user_menu_callback(callback: types.CallbackQuery, state: FSMContext) -
             if claimed:
                 await release_welcome(db, callback.from_user.id)
             raise
+        return await callback.answer()
+
+    if op == 'raid' and len(parts) == 2:
+        await state.clear()
+        user_id = callback.from_user.id if callback.from_user else None
+        raid_lang = await get_user_raid_lang(user_id)
+        text, markup = raid_menu_content(raid_lang=raid_lang, lang=lang)
+        await _edit_or_send(callback.message, text, markup)
         return await callback.answer()
 
     if op == 'raid_top':
