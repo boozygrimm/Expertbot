@@ -244,6 +244,67 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.sent[-1].chat_id, -1001)
         self.assertEqual(self.sent[-1].reply_parameters.message_id, 10)
 
+    async def test_loud_mode_mentions_usernames_instead_of_names(self):
+        from snowball.settings import set_loud_mode
+        await self.seed(1, display_name='Аня', username='anya')
+        await self.seed(2, display_name='Борис', username='boris')
+        await set_loud_mode(self.db, True)
+        msg = self.message('/снежок', reply_from={'id': 2, 'is_bot': False,
+                                                   'first_name': 'Борис'})
+        await snowball_handlers.cmd_snowball(msg, _command(msg.text),
+                                             SimpleNamespace(update_id=131))
+        text = self.reply_texts()[0]
+        self.assertIn('@boris', text)
+        self.assertNotIn('Борис', text)
+        self.assertIn('+5 @boris', text)
+        self.assertIn('/снежок @anya', text)
+        # Тихий режим возвращает имена.
+        await set_loud_mode(self.db, False)
+        msg = self.message('/снежок', reply_from={'id': 2, 'is_bot': False,
+                                                   'first_name': 'Борис'})
+        await snowball_handlers.cmd_snowball(msg, _command(msg.text),
+                                             SimpleNamespace(update_id=132))
+        quiet_text = self.reply_texts()[-1]
+        self.assertIn('Борис', quiet_text)
+        self.assertNotIn('@boris', quiet_text)
+
+    async def test_loud_mode_falls_back_to_name_without_username(self):
+        await self.seed(1, display_name='Аня', username='anya')
+        await self.seed(2, display_name='Борис')
+        item = {'target_tg_id': 2, 'outcome': 'freeze', 'applied': True}
+        names = {1: {'display_name': 'Аня', 'username': 'anya'},
+                 2: {'display_name': 'Борис'}}
+        lines = snowball_handlers._render_item_lines(
+            item, lang='ru', names=names, caster_id=1,
+            config=self.service.config, loud=True)
+        joined = '\n'.join(lines)
+        self.assertIn('Борис', joined)
+        self.assertNotIn('@None', joined)
+        self.assertEqual(snowball_handlers._name(names, None, 'ru', loud=True), 'игрок #?')
+        self.assertEqual(snowball_handlers._name({}, 7, 'ru', loud=True), 'игрок #7')
+
+    async def test_loud_mode_uses_mentions_in_mass_report_and_cooldown(self):
+        item = {'target_tg_id': 2, 'outcome': 'freeze', 'applied': True}
+        report = SimpleNamespace(stock_left=1, per_target=[item])
+        names = {1: {'display_name': 'Аня', 'username': 'anya'},
+                 2: {'display_name': 'Борис', 'username': 'boris'}}
+        texts = snowball_handlers.render_mass_report(
+            report, lang='ru', names=names, caster_id=1,
+            config=self.service.config, loud=True)
+        self.assertIn('@boris', texts[0])
+        self.assertNotIn('Борис', texts[0])
+        exc = snowball.CooldownActive(120)
+        message = snowball_handlers.error_text(
+            exc, lang='ru', names=names, target_tg_id=2, loud=True)
+        self.assertIn('@boris', message)
+
+    async def test_loud_mode_read_error_keeps_quiet_mode(self):
+        service = SimpleNamespace(store=SimpleNamespace(db=None))
+        self.assertFalse(await snowball_handlers._loud_mode(service))
+        broken = SimpleNamespace(store=SimpleNamespace(db=SimpleNamespace(
+            settings=SimpleNamespace(find_one=AsyncMock(side_effect=RuntimeError('db'))))))
+        self.assertFalse(await snowball_handlers._loud_mode(broken))
+
     async def test_english_alias_answers_in_english(self):
         await self.seed(1, username='anya')
         await self.seed(2, display_name='Boris', username='boris')

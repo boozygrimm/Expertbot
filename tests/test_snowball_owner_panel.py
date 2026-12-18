@@ -58,13 +58,13 @@ class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Пульт › Снежки', text)
         self.assertIn('SNOWBALL_ENABLED', text)
         self.assertIn('Профили 0', text)
-        # Семь разделов по одному в строке + обновить + назад/закрыть.
+        # Разделы по одному в строке + тумблер режима + обновить + назад/закрыть.
         self.assertEqual([len(row) for row in markup.inline_keyboard],
-                         [1, 1, 1, 1, 1, 1, 1, 1, 2])
+                         [1, 1, 1, 1, 1, 1, 1, 1, 1, 2])
         self.assertEqual(callbacks(markup), {'snowball_owner:status', 'snowball_owner:tops',
                                             'snowball_owner:seasons', 'snowball_owner:journal',
-                                            'snowball_owner:chats', 'snowball_owner:grant',
-                                            'snowball_owner:web',
+                                            'snowball_owner:chats', 'snowball_owner:loud',
+                                            'snowball_owner:grant', 'snowball_owner:web',
                                             'snowball_owner:home', 'owner_panel:home', CLOSE_CALLBACK})
         self.state.clear.assert_awaited()
 
@@ -307,6 +307,29 @@ class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
                       self.callback.answer.await_args.args[0])
         self.assertTrue(self.callback.answer.await_args.kwargs['show_alert'])
 
+    # ---- громкий режим ответов (тумблер в главном экране «Снежков») ------
+
+    async def test_loud_mode_toggle_flips_setting_without_confirmation(self):
+        args = await self.click('snowball_owner:home')
+        labels = [b.text for row in args.kwargs['reply_markup'].inline_keyboard for b in row]
+        self.assertIn('🔇 Режим ответов: тихий (имена)', labels)
+
+        await self.click('snowball_owner:loud')
+        doc = await self.db.settings.find_one({'setting': 'snowball_loud_mode'})
+        self.assertTrue(doc['enabled'])
+        self.assertIn('громкий (@username)', self.callback.answer.await_args.args[0])
+        markup = self.message.edit_text.await_args.kwargs['reply_markup']
+        labels = [b.text for row in markup.inline_keyboard for b in row]
+        self.assertIn('📢 Режим ответов: громкий (@username)', labels)
+
+        status = await self.click('snowball_owner:status')
+        self.assertIn('Режим ответов в чатах: громкий (@username)', status.args[0])
+
+        await self.click('snowball_owner:loud')
+        doc = await self.db.settings.find_one({'setting': 'snowball_loud_mode'})
+        self.assertFalse(doc['enabled'])
+        self.assertIn('тихий (имена)', self.callback.answer.await_args.args[0])
+
     # ---- автоочистка ответов (настройка интервала из пульта) -------------
 
     async def test_chats_screen_shows_auto_clean_button(self):
@@ -320,6 +343,7 @@ class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
     async def test_status_shows_auto_clean_interval(self):
         args = await self.click('snowball_owner:status')
         self.assertIn('Автоочистка ответов в чатах: раз в 1 ч', args.args[0])
+        self.assertIn('Режим ответов в чатах: тихий (имена)', args.args[0])
 
     async def test_clean_interval_button_asks_for_hours(self):
         self.callback.data = 'snowball_owner:clean'

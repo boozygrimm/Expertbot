@@ -58,7 +58,8 @@ from handlers.owner_nav import add_nav, section_title
 from snowball import DEFAULT_CONFIG, Outcome, season_bounds, season_id_for
 from snowball.cleanup import get_interval, interval_label
 from snowball.core import next_season_start
-from snowball.settings import build_service, snowball_enabled
+from snowball.settings import (build_service, get_loud_mode, loud_mode_label,
+                                set_loud_mode, snowball_enabled)
 from snowball.store import SnowballStore
 from snowball.web import snowball_current_build_id, snowball_public_launch_url
 
@@ -333,10 +334,16 @@ async def run_grant(database, tg_id: int, kind: str, amount: int) -> dict:
 # ------------------------------------------------------------------ Экраны
 # ------------------------------------------------------------------
 
+def _loud_button_label(enabled: bool) -> str:
+    icon = '📢' if enabled else '🔇'
+    return f'{icon} Режим ответов: {loud_mode_label(enabled)}'
+
+
 async def panel_content():
     enabled = snowball_enabled()
     season_id = season_id_for(time.time())
     counts = await _counts()
+    loud = await get_loud_mode(db)
     text = section_title(
         '❄️', 'Снежки', 'Пульт',
         note=(f'Игра: {"включена" if enabled else "выключена"} · '
@@ -350,6 +357,7 @@ async def panel_content():
     builder.button(text='📅 Сезоны и очистка', callback_data='snowball_owner:seasons')
     builder.button(text='❄️ Последние броски', callback_data='snowball_owner:journal')
     builder.button(text='💬 Беседы и тумблер', callback_data='snowball_owner:chats')
+    builder.button(text=_loud_button_label(loud), callback_data='snowball_owner:loud')
     builder.button(text='➕ Выдать энергию/опыт', callback_data='snowball_owner:grant')
     builder.button(text='🚀 Mini App', callback_data='snowball_owner:web')
     builder.adjust(1)
@@ -390,6 +398,8 @@ async def _status_text() -> str:
         f'🧹 Автоочистка ответов в чатах: '
         f'{interval_label(await get_interval(db))} (job раз в минуту; '
         'интервал — кнопка «Беседы»).',
+        f'📢 Режим ответов в чатах: {loud_mode_label(await get_loud_mode(db))} '
+        '(переключается тумблером на главном экране «Снежков»).',
     ]
     return '\n'.join(lines)
 
@@ -646,6 +656,16 @@ async def control_action(callback: types.CallbackQuery, state: FSMContext = None
                 'перестанут обрабатываться (или снова заработают); чужие беседы '
                 'не меняются.',
                 chat_id=chat_id, enabled=not current, title=title)
+            return
+        elif name == 'loud':
+            # Тумблер «тихий ↔ громкий»: обратимая настройка, применяется
+            # сразу, без подтверждения (как и интервал автоочистки).
+            loud = not await get_loud_mode(db)
+            await set_loud_mode(db, loud)
+            text, markup = await panel_content()
+            await edit_panel(callback.message, text, markup)
+            await callback.answer(
+                f'Режим ответов: {loud_mode_label(loud)}')
             return
         elif name == 'clean':
             await owner_tools_panel.ask(

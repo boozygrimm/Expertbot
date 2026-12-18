@@ -32,6 +32,7 @@
 | `handlers/owner_control_panel.py` | кнопка «❄️ Снежки» и строка-описание в `home_content`, `/snowball` в `COMMAND_GROUPS` |
 | `handlers/owner_tools_panel.py` | приём действий: ветки `snowball_purge`, `snowball_chat_on/off`, `snowball_chat_one` в диспетчере `run`, ветки `snowball_grant` и `snowball_clean_interval` в `receive_input` |
 | `snowball/cleanup.py` | автоочистка ответов в чатах: `get_interval`/`set_interval` (`db.settings.snowball_auto_clean`), `schedule_auto_delete` → очередь `snowball_pending_deletes`, `run_due` (job раз в минуту) |
+| `snowball/settings.py` | громкий режим ответов: `get_loud_mode`/`set_loud_mode` (`db.settings.snowball_loud_mode`, default выключен), `loud_mode_label` |
 | `app_setup.py` | `dp.include_router(snowball_owner_panel.router)` — безусловно (работает и при `SNOWBALL_ENABLED=0`); job `cleanup_snowball_messages` (interval, 1 мин, guard `snowball_enabled()`) |
 | `handlers/owner_nav.py` | `add_nav` (Обновить/Назад/Закрыть), `section_title` (крошки) |
 | `snowball/settings.py` | `snowball_enabled()`, `build_service(db)` |
@@ -55,6 +56,7 @@
 | `snowball_owner:journal` | ❄️ Журнал | последние 8 событий `snowball_journal`: время UTC, беседа, «кто → кто» по именам профилей, тип (`single`/`salvo`/`mass_chat`), ❄️ у заморозки |
 | `snowball_owner:chats` | 💬 Беседы | известные беседы (история сообщений ∪ активность «Снежков» ∪ уже переключённые `feature_panel`); порядок экрана: счётчик включённых → **кнопки-тумблеры по каждой беседе до 8** (`✅/❌ Название` = состояние, тап → `snowball_owner:chat:<id>` → подтверждение `snowball_chat_one`) → глобальные «во всех беседах» → **«⏱ Автоочистка: …»** (`snowball_owner:clean`) → навигация. Ссылки и пояснительные простыни убраны (правка владельца 2026-12-17: «понапихано без нормального порядка»); беседы сверх лимита переключаются в панели /panel своих чатов |
 | `snowball_owner:web` | 🚀 Mini App | публичный URL, метка сборки, кнопка запуска через `WebAppInfo` |
+| главный экран | тумблер `snowball_owner:loud` | «🔇 Режим ответов: тихий (имена)» ↔ «📢 Режим ответов: громкий (@username)»; переключает `snowball_loud_mode` сразу, без подтверждения; строка режима также в «Статусе» |
 | `snowball_owner:grant` | ➕ Начислить | не экран, а старт FSM-ввода (см. §6) |
 
 Сезон в межсезонье (1 мая — 30 сентября) отображается как «межсезонье», топы и
@@ -113,6 +115,19 @@
 отбрасывается. Ошибка планирования никогда не ломает ответ игрока. Личка и
 личные сообщения бота не чистятся.
 
+### 5.2 Громкий режим ответов — без подтверждения
+
+Решение владельца 2026-12-18: «сейчас в сообщениях о попаданиях тихий режим с
+именем цели; нужен тумблер громкого режима — вместо никнеймов @юзернеймы».
+Кнопка на главном экране «Снежков» (`snowball_owner:loud`) переключает
+`db.settings` (`snowball_loud_mode`, глобально для ADMIN_ID, default выключен).
+Настройка обратима — применяется сразу, без подтверждения (как интервал
+автоочистки). В громком режиме `handlers/snowball.py` подставляет в отчёты
+`@username` вместо отображаемого имени (`_name(..., loud=True)`): попадания,
+промахи, уворот/контратака, опыт, энергия, кулдаун; если юзернейма нет, берётся
+имя (и наоборот). Ошибка чтения настройки не ломает бросок — остаётся тихий.
+Строка режима показана на экране «Статус».
+
 ## 6. Выдача энергии/опыта — подробно
 
 **Ввод** (FSM `OwnerInput.waiting`, `owner_tools.ask` с action `snowball_grant`):
@@ -155,6 +170,7 @@
 | `messages` | `distinct('chat_id')` — список известных бесед (как в `admin_cron.get_known_groups`) |
 | `settings` (`feature_panel`) | чтение флага `snowball`, запись при тумблере |
 | `settings` (`snowball_auto_clean`) | чтение/запись интервала автоочистки (`minutes`, глобально для ADMIN_ID; default 60 мин) |
+| `settings` (`snowball_loud_mode`) | чтение/запись громкого режима ответов (`enabled`, глобально для ADMIN_ID; default false — имена) |
 | `snowball_pending_deletes` | очередь автоочистки: upsert при планировании, выборка `delete_at ≤ now`, delete/retry в `run_due` (индексы `pending_delete_due` + TTL `pending_delete_ttl`) |
 | `owner_panel_confirmations` | все подтверждения (через `owner_tools_panel`) |
 
@@ -173,7 +189,7 @@
 
 ## 9. Тесты и CI
 
-- **`tests/test_snowball_owner_panel.py` (22 теста):** раскладка и callbacks
+- **`tests/test_snowball_owner_panel.py` (23 теста):** раскладка и callbacks
   главного экрана, навигация всех подэкранов, env/конфиг/счётчики статуса,
   топы и журнал с сидированными данными (проверка не зависит от даты — сезон
   патчится), подтверждения очистки (идемпотентность, сохранение текущего
@@ -184,7 +200,8 @@
   формату/профилю/межсезонью, отказы посторонним и неизвестным кнопкам,
   `/snowball` в `COMMAND_GROUPS`; автоочистка (кнопка и строка статуса, ввод
   часов → `minutes` в `db.settings` без подтверждения, отказ на мусорном вводе
-  с сохранением состояния).
+  с сохранением состояния), громкий режим (тумблер на главном экране
+  переключает `snowball_loud_mode`, метка и строка «Статуса»).
 - **`tests/test_snowball_cleanup.py` (17 тестов):** настройка интервала
   (default 60, roundtrip, границы 0–47 ч, битые значения → default, метки,
   парсер ввода), очередь (личка/выключено/не-`int` не планируются, документ с
