@@ -845,8 +845,11 @@ function sceneLayers(manifest, branches) {
 
 // Крупные hit-area постройки для пальца: прямоугольник вокруг спрайта,
 // расширенный до минимальной доли сцены и прижатый к границам кадра.
+// Минимальная высота не должна заставлять соседние ряды пересекаться:
+// между рядами оставляем 1% сцены для рамки и focus outline.
 function sceneHitBoxes(layers, minW = 0.2, minH = 0.22) {
-  return (Array.isArray(layers) ? layers : [])
+  const rowGap = 0.01;
+  const boxes = (Array.isArray(layers) ? layers : [])
     .filter((layer) => layer && layer.kind === 'building' && layer.branch)
     .map((layer) => {
       const w = Math.min(1, Math.max(Number(minW) || 0, layer.w));
@@ -859,6 +862,16 @@ function sceneHitBoxes(layers, minW = 0.2, minH = 0.22) {
     })
     // Дальние зоны раньше ближних: при наложении тап получает ближний объект.
     .sort((a, b) => a.base - b.base);
+  const rowBases = [...new Set(boxes.map((box) => box.base))].sort((a, b) => a - b);
+  boxes.forEach((box) => {
+    const row = rowBases.indexOf(box.base);
+    if (row < 1) return;
+    const available = box.base - rowBases[row - 1] - rowGap;
+    if (available <= 0) return;
+    box.h = Math.min(box.h, available);
+    box.top = box.base - box.h;
+  });
+  return boxes;
 }
 
 // Короткая подпись на зоне сцены: название постройки и римский уровень —
