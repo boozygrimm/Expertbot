@@ -28,6 +28,7 @@ import {
   describeBranches,
   describeBuild,
   eventSummary,
+  displayName,
   sceneStage,
   sceneSpriteSpec,
   sceneLayers,
@@ -267,6 +268,30 @@ test('freeze and effect lines are rendered when active', () => {
   assert.match(view.effectText, /6 ч/);
 });
 
+test('journal missing-name fallback is translated in all six UI languages', () => {
+  const fallbackNames = {
+    ru: STRINGS.ru.someone,
+    en: STRINGS.en.someone,
+  };
+  for (const lang of ['uk', 'fa', 'it', 'es']) {
+    const pack = JSON.parse(readFileSync(join(HERE, 'locales', `${lang}.json`), 'utf8'));
+    fallbackNames[lang] = pack.strings.someone;
+  }
+  assert.deepEqual(Object.keys(fallbackNames).sort(), ['en', 'es', 'fa', 'it', 'ru', 'uk']);
+  for (const [lang, value] of Object.entries(fallbackNames)) {
+    assert.equal(typeof value, 'string', `${lang} missing-name fallback`);
+    assert.ok(value.trim(), `${lang} empty missing-name fallback`);
+    assert.ok(!/^(?:undefined|null|none)$/i.test(value.trim()), `${lang} invalid fallback`);
+  }
+});
+
+test('journal names never expose missing or stringified-null values', () => {
+  assert.equal(displayName({ display_name: 'undefined', username: 'real_name' }, 'игрок'), '@real_name');
+  assert.equal(displayName({ display_name: '  NULL  ', username: null }, 'игрок'), 'игрок');
+  assert.equal(displayName({ display_name: '  Игрок  ' }, 'игрок'), 'Игрок');
+  assert.equal(displayName(null, 'player'), 'player');
+});
+
 test('eventSummary lists outcome and salvo size', () => {
   const event = { kind: 'salvo', outcomes: ['miss', 'hit', 'freeze'] };
   assert.equal(eventSummary(event, 'ru'), 'заморозил ×3');
@@ -341,6 +366,28 @@ test('start renders the fortress screen and all panels from state', async () => 
   const stateCall = calls.find(([url]) => url.includes('/state'));
   assert.ok(stateCall[1].headers['X-Telegram-Init-Data'].startsWith('query_id='));
   assert.match(stateCall[0], /\/api\/snowball\/state\?language=ru$/);
+});
+
+test('journal uses a safe fallback when a profile name is the string undefined', async () => {
+  const fetch = async (url) => {
+    if (url.includes('/state')) return { ok: true, json: async () => activeState() };
+    if (url.includes('/journal')) {
+      return {
+        ok: true,
+        json: async () => ({
+          events: [{ kind: 'single', outcomes: ['freeze'], target_tg_id: 2 }],
+          names: { '2': { display_name: 'undefined', username: null } },
+        }),
+      };
+    }
+    if (url.includes('/top')) return { ok: true, json: async () => ({ entries: [] }) };
+    return { ok: true, json: async () => ({ ok: true }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  await app.refreshAll(true);
+  const title = doc._nodes['journal-rows'].children[0].children[0].children[0];
+  assert.equal(title.textContent, 'игрок');
+  assert.notEqual(title.textContent, 'undefined');
 });
 
 test('game tips rotate slowly, survive rerenders and translate without resetting', async () => {

@@ -502,11 +502,20 @@ function makeRequestId() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+function usableName(value) {
+  if (typeof value !== 'string') return '';
+  const name = value.trim();
+  return /^(?:undefined|null|none)$/i.test(name) ? '' : name;
+}
+
 function displayName(entry, fallback) {
-  if (!entry) return fallback;
-  if (entry.display_name) return entry.display_name;
-  if (entry.username) return '@' + entry.username;
-  return fallback;
+  if (entry && typeof entry === 'object') {
+    const display = usableName(entry.display_name);
+    if (display) return display;
+    const username = usableName(entry.username);
+    if (username) return '@' + username.replace(/^@/, '');
+  }
+  return usableName(fallback);
 }
 
 function eventSummary(event, lang) {
@@ -2010,7 +2019,7 @@ function createApp(options) {
     getApiBase: () => apiBase,
     setState,
     syncDue,
-    _internal: { describeTimer, eventSummary, buildApiBase, formatDuration, makeRequestId, advanceTip },
+    _internal: { describeTimer, eventSummary, displayName, buildApiBase, formatDuration, makeRequestId, advanceTip },
   };
 }
 
@@ -2069,6 +2078,7 @@ export {
   describeBranches,
   describeBuild,
   eventSummary,
+  displayName,
   sceneStage,
   sceneSpriteSpec,
   sceneLayers,
