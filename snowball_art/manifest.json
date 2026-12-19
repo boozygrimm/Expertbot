@@ -250,7 +250,7 @@
     }
   ],
   "bytes": {
-    "bg.webp": 156428,
+    "bg.webp": 139248,
     "sprites/walls_1.webp": 30008,
     "sprites/walls_3.webp": 37412,
     "sprites/walls_5.webp": 40820,
@@ -274,5 +274,5 @@
     "sprites/press_5.webp": 17324,
     "sprites/robot.webp": 14798
   },
-  "total_bytes": 528242
+  "total_bytes": 511062
 }

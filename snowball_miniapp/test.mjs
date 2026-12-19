@@ -925,6 +925,13 @@ test('sceneHitBoxes keeps building touch areas separate, in frame and over sprit
   assert.equal(sceneHitLabel(null), '');
 });
 
+test('scene card reserves room so the close button cannot cover the level badge', () => {
+  const css = readFileSync(join(HERE, 'snowball.css'), 'utf8');
+  const head = css.match(/#scene-card \.branch-head\s*\{([^}]*)\}/);
+  assert.ok(head, 'missing scene-card header spacing');
+  assert.match(head[1], /padding-right:\s*44px/);
+});
+
 test('scene labels stay outside sprites and wrap without clipping', () => {
   const css = readFileSync(join(HERE, 'snowball.css'), 'utf8');
   const label = css.match(/\.scene-hit-label\s*\{([^}]*)\}/);
