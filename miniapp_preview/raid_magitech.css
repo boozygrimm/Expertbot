@@ -10069,7 +10069,7 @@ img.valentine-garage-icon { width: 24px; height: 24px; flex: 0 0 auto; object-fi
 .valentine-tabs { display: flex; gap: 6px; padding: 8px 12px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid rgba(255, 255, 255, .07); background: rgba(0, 0, 0, .22); }
 .valentine-tabs::-webkit-scrollbar { display: none; }
 .valentine-tabs[hidden] { display: none !important; }
-.valentine-tab { flex: 1 1 auto; min-width: max-content; padding: 7px 6px; white-space: nowrap; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(38, 22, 34, .72); color: #e8cfd8; font: 600 11.5px/1.2 system-ui, sans-serif; cursor: pointer; }
+.valentine-tab { display: flex; align-items: center; justify-content: center; flex: 1 1 auto; min-width: max-content; min-height: 44px; padding: 7px 6px; white-space: nowrap; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(38, 22, 34, .72); color: #e8cfd8; font: 600 11.5px/1.15 system-ui, sans-serif; cursor: pointer; }
 .valentine-tab.is-active { border-color: rgba(255, 178, 203, .72); background: linear-gradient(135deg, rgba(96, 44, 66, .94), rgba(38, 26, 44, .94)); color: #ffe6ef; }
 .valentine-tab:focus-visible { outline: 2px solid #ffc2d3; outline-offset: 2px; }
 

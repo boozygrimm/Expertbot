@@ -24,7 +24,7 @@ export function registerAppUpdateContext(context = {}) {
   if (typeof context.isAndroid === 'function') IS_ANDROID = context.isAndroid;
 }
 
-let RELEASE = null, INSTALLED = '', CAN_SELF_INSTALL = false, CAN_INSTALL_APK = false;
+let RELEASE = null, INSTALLED = '', CAN_SELF_INSTALL = false, CAN_INSTALL_APK = false, DEBUG_BUILD = false;
 // A late check can resolve after the page/WebView is gone (the Android app is
 // closing). Returning null instead of throwing keeps that a no-op rather than
 // an unhandled rejection.
@@ -125,6 +125,10 @@ export function initAppUpdate() {
       try { version = String(window.RaidAndroid?.getAppVersion?.() || ''); } catch (ignored) {}
     }
     INSTALLED = version;
+    // Stable release APKs have a different application id from debug builds
+    // (.debug suffix). Never offer one as an update to a debug install; older
+    // bridges identify debug builds via the version-name suffix.
+    DEBUG_BUILD = native?.debugBuild === true || /(?:^|-)debug(?:-|$)/i.test(version);
     CAN_SELF_INSTALL = native?.selfUpdate === true;
     // Say yes only when the native side really has an in-place installer.
     // 1.2.2 has an empty one, so it takes the download link instead.
@@ -147,8 +151,11 @@ export function initAppUpdate() {
   el('app-update-modal')?.addEventListener('click', event => {
     if (event.target === el('app-update-modal')) closeAppUpdateDialog();
   });
-  // One check per load; no storage marker (it would leak between accounts).
-  void checkForUpdate();
+  // Debug builds use a different package id and have no public debug-release
+  // channel. A stable APK would install as a separate app, not update this one.
+  // Suppress the stable offer until a matching debug artifact is available.
+  if (DEBUG_BUILD) setBanner('');
+  else void checkForUpdate();
 }
 
 async function checkForUpdate() {

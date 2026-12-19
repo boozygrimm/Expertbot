@@ -683,6 +683,11 @@ class RaidHttpApiTests(AioHTTPTestCase):
             older = await self.client.get('/api/raid/android/release?installed=1.0.2')
             self.assertTrue((await older.json())['update_available'])
 
+            # Debug APKs have a different package id. Do not offer the public
+            # release APK, including to older clients that only trust this flag.
+            debug = await self.client.get('/api/raid/android/release?installed=1.2.3-debug-debug')
+            self.assertFalse((await debug.json())['update_available'])
+
             # No version reported (old build): never claim an update exists.
             unknown = await self.client.get('/api/raid/android/release')
             self.assertFalse((await unknown.json())['update_available'])

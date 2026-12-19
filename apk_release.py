@@ -220,6 +220,11 @@ def version_tuple(raw: str) -> tuple[int, ...]:
     return tuple(out)
 
 
+def is_debug_build_version(local: str) -> bool:
+    """Debug APKs use Gradle's `-debug` version suffix and have a separate package id."""
+    return bool(re.search(r'(?:^|-)debug(?:-|$)', str(local or '').strip(), flags=re.IGNORECASE))
+
+
 def is_newer_version(remote: str, local: str) -> bool:
     """True when `remote` is strictly newer than `local` (semver-ish compare)."""
     r = version_tuple(remote)
