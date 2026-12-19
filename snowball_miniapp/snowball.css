@@ -513,6 +513,9 @@ body {
   border-radius: 14px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
+/* Оставляем место под крестик в заголовке карточки постройки, чтобы он
+   не перекрывал бейдж уровня справа. */
+#scene-card .branch-head { padding-right: 44px; }
 .scene-close {
   position: absolute;
   top: 8px;
