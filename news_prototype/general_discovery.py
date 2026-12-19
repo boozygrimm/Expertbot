@@ -34,7 +34,7 @@ CHANNELS = {
     # monitored on the bot server, not assumed from the registry.
     'habr_news': ('Хабр Новости', 'habr_com_news', 'technology'),
     'rozetked': ('Rozetked', 'rozetked', 'technology'),
-    'd_code': ('Код.ру', 'd_code', 'internet'),
+    'd_code': ('Код.ру', 'kod_ru', 'internet'),
     'stopgame': ('StopGame', 'stopgamenews', 'games'),
     'nakedscience': ('Naked Science', 'nsmag', 'science'),
     'rgo': ('РГО', 'rgo1845', 'nature'),
@@ -138,7 +138,14 @@ async def collect(*, now: datetime | None = None, fetch=None, sources=None) -> t
     for source, result in zip(records, results):
         source_id = source['id']
         if isinstance(result, BaseException):
-            logger.warning('Общий источник %s недоступен: %s', source_id, type(result).__name__)
+            reason = type(result).__name__
+            # Our own controlled messages (channel page could not be parsed,
+            # HTTP status, redirect, size) are safe to log; other exceptions
+            # may contain URLs or response data, so only their type is logged.
+            if isinstance(result, (news_sources.FeedError, owner_discovery.DiscoveryFetchError, ValueError)):
+                logger.warning('Общий источник %s недоступен: %s (%s)', source_id, reason, result)
+            else:
+                logger.warning('Общий источник %s недоступен: %s', source_id, reason)
             failed.append(source_id)
         else:
             combined.extend(result)

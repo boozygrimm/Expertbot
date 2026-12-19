@@ -100,7 +100,7 @@ async def test_new_topic_feeds_collect_and_reclassify_without_network():
     now = datetime(2026, 1, 2, 12, tzinfo=timezone.utc)
     all_sources = {s['id']: s for s in general_sources.builtin_sources()}
     selected = [all_sources['d_code'], all_sources['guardian_animals']]
-    html = b'''<div class="tgme_widget_message" data-post="d_code/12">
+    html = b'''<div class="tgme_widget_message" data-post="kod_ru/12">
         <div class="tgme_widget_message_text js-message_text">New service update</div>
         <time datetime="2026-01-02T11:00:00Z"></time></div>'''
     rss = b'''<rss><channel><item><title>Birds return to forests</title>
