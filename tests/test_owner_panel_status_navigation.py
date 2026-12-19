@@ -154,3 +154,76 @@ async def test_source_card_and_video_format_navigation(ctx):
     await video.action(ctx.cb, ctx.state, bot)
     assert {'ovideo:back', 'owner_panel:close'} <= callbacks(ctx.msg.answer.await_args.kwargs['reply_markup'])
     bot.delete_message.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_auth_cleanup_stale_does_not_deny_or_leave_chats(ctx):
+    from handlers import auth
+    from aiogram.methods import GetChat
+
+    await ctx.db.auth_chats.insert_many([
+        {'chat_id': -1001, 'title': 'Живой чат', 'status': 'approved'},
+        {'chat_id': -1002, 'title': 'Кикнули', 'status': 'approved'},
+    ])
+
+    async def _get_chat(cid):
+        if cid == -1001:
+            return SimpleNamespace(id=-1001, type='supergroup', title='Живой чат')
+        raise auth.TelegramBadRequest(method=GetChat(chat_id=cid), message='Bad Request: chat not found')
+
+    async def _get_member(cid, uid):
+        if cid == -1001:
+            return SimpleNamespace(status='administrator', is_member=True)
+        return SimpleNamespace(status='kicked', is_member=False)
+
+    bot = SimpleNamespace(
+        get_me=AsyncMock(return_value=SimpleNamespace(id=9999, username='expert_bot')),
+        get_chat=AsyncMock(side_effect=_get_chat),
+        get_chat_member=AsyncMock(side_effect=_get_member),
+        send_message=AsyncMock(),
+        leave_chat=AsyncMock(),
+    )
+    ctx.cb.data = 'auth_cleanup_stale'
+    await auth.cleanup_stale_chats_cb(ctx.cb, bot)
+    assert 'Удалено старых: 1' in ctx.cb.answer.await_args.args[0]
+    remaining = {doc['chat_id'] for doc in await ctx.db.auth_chats.find().to_list(50)}
+    assert remaining == {-1001}
+    # Чистка старых групп не должна никого блокировать и выгонять из чата.
+    bot.send_message.assert_not_awaited()
+    bot.leave_chat.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_auth_deny_marks_chat_and_leaves_it(ctx):
+    from handlers import auth
+
+    await ctx.db.auth_chats.insert_one({'chat_id': -2001, 'title': 'Чужой чат', 'status': 'pending'})
+    bot = SimpleNamespace(send_message=AsyncMock(), leave_chat=AsyncMock())
+    ctx.cb.data = 'auth_deny:-2001'
+    await auth.deny_access(ctx.cb, bot)
+    doc = await ctx.db.auth_chats.find_one({'chat_id': -2001})
+    assert doc['status'] == 'denied'
+    assert 'заблокирован' in ctx.msg.edit_text.await_args.args[0].lower()
+    assert ctx.cb.answer.await_args.args[0] == 'Заблокировано.'
+    bot.send_message.assert_awaited_once_with(-2001, '❌ Владелец отклонил доступ. Прощайте!')
+    bot.leave_chat.assert_awaited_once_with(-2001)
+
+
+@pytest.mark.asyncio
+async def test_auth_allow_and_deny_reject_foreign_user_and_bad_callback(ctx):
+    from handlers import auth
+
+    bot = SimpleNamespace(send_message=AsyncMock(), leave_chat=AsyncMock())
+    for handler, data in ((auth.approve_access, 'auth_allow:-1'), (auth.deny_access, 'auth_deny:-1')):
+        ctx.cb.data = data
+        ctx.cb.from_user = SimpleNamespace(id=panel.ADMIN_ID + 1)
+        await handler(ctx.cb, bot)
+        assert 'владельц' in ctx.cb.answer.await_args.args[0].lower()
+    # Владелец, но кривой callback — не падаем молча с IndexError, а отвечаем.
+    ctx.cb.from_user = SimpleNamespace(id=panel.ADMIN_ID)
+    for handler, data in ((auth.approve_access, 'auth_allow:'), (auth.deny_access, 'auth_deny:x')):
+        ctx.cb.data = data
+        await handler(ctx.cb, bot)
+        assert ctx.cb.answer.await_args.args[0] == 'Ошибка в данных кнопки.'
+    bot.send_message.assert_not_awaited()
+    bot.leave_chat.assert_not_awaited()
