@@ -268,20 +268,22 @@ test('freeze and effect lines are rendered when active', () => {
   assert.match(view.effectText, /6 ч/);
 });
 
-test('journal missing-name fallback is translated in all six UI languages', () => {
-  const fallbackNames = {
-    ru: STRINGS.ru.someone,
-    en: STRINGS.en.someone,
+test('journal labels are translated in all six UI languages', () => {
+  const labels = {
+    ru: STRINGS.ru,
+    en: STRINGS.en,
   };
   for (const lang of ['uk', 'fa', 'it', 'es']) {
     const pack = JSON.parse(readFileSync(join(HERE, 'locales', `${lang}.json`), 'utf8'));
-    fallbackNames[lang] = pack.strings.someone;
+    labels[lang] = pack.strings;
   }
-  assert.deepEqual(Object.keys(fallbackNames).sort(), ['en', 'es', 'fa', 'it', 'ru', 'uk']);
-  for (const [lang, value] of Object.entries(fallbackNames)) {
-    assert.equal(typeof value, 'string', `${lang} missing-name fallback`);
-    assert.ok(value.trim(), `${lang} empty missing-name fallback`);
-    assert.ok(!/^(?:undefined|null|none)$/i.test(value.trim()), `${lang} invalid fallback`);
+  assert.deepEqual(Object.keys(labels).sort(), ['en', 'es', 'fa', 'it', 'ru', 'uk']);
+  for (const [lang, strings] of Object.entries(labels)) {
+    assert.equal(typeof strings.someone, 'string', `${lang} missing-name fallback`);
+    assert.ok(strings.someone.trim(), `${lang} empty missing-name fallback`);
+    assert.ok(!/^(?:undefined|null|none)$/i.test(strings.someone.trim()), `${lang} invalid fallback`);
+    assert.equal(typeof strings.eventEnergy, 'string', `${lang} energy label`);
+    assert.ok(strings.eventEnergy.includes('{n}'), `${lang} energy interpolation`);
   }
 });
 
@@ -358,6 +360,7 @@ test('start renders the fortress screen and all panels from state', async () => 
   assert.equal(doc._nodes['energy-value'].textContent, '1');
   assert.equal(doc._nodes['buildings-plates'].children.length, PLATE_KEYS.length);
   assert.equal(doc._nodes['journal-rows'].children.length, 1);
+  assert.equal(doc._nodes['journal-rows'].children[0].children[1].textContent, 'энергия +1');
   assert.equal(doc._nodes['top-rows'].children.length, 2);
   assert.equal(doc._nodes['top-chat'].textContent, 'Беседа: -1001');
   assert.equal(doc._nodes['journal-empty'].hidden, true);
@@ -375,7 +378,7 @@ test('journal uses a safe fallback when a profile name is the string undefined',
       return {
         ok: true,
         json: async () => ({
-          events: [{ kind: 'single', outcomes: ['freeze'], target_tg_id: 2 }],
+          events: [{ kind: 'single', outcomes: ['freeze'], target_tg_id: 2, energy_granted: 'undefined' }],
           names: { '2': { display_name: 'undefined', username: null } },
         }),
       };
@@ -388,6 +391,8 @@ test('journal uses a safe fallback when a profile name is the string undefined',
   const title = doc._nodes['journal-rows'].children[0].children[0].children[0];
   assert.equal(title.textContent, 'игрок');
   assert.notEqual(title.textContent, 'undefined');
+  const extra = doc._nodes['journal-rows'].children[0].children[1];
+  assert.equal(extra.textContent, '');
 });
 
 test('game tips rotate slowly, survive rerenders and translate without resetting', async () => {

@@ -1709,7 +1709,10 @@ function createApp(options) {
       const extra = doc.createElement('div');
       extra.className = 'row-extra';
       const extras = [];
-      if (event.energy_granted) extras.push(formatTemplate(t.eventEnergy, { n: event.energy_granted }));
+      const energyGranted = event.energy_granted;
+      if (typeof energyGranted === 'number' && Number.isFinite(energyGranted) && energyGranted > 0) {
+        extras.push(t('eventEnergy', { n: energyGranted }));
+      }
       extra.textContent = extras.join(' ');
       li.appendChild(extra);
       rows.appendChild(li);
