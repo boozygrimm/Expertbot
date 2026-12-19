@@ -12875,6 +12875,44 @@ test('annual Advent: an old v2 souvenir rewrite cannot erase an exclusive keepsa
   } finally { restored.dom.window.close(); }
 });
 
+test('app update notice: never offers a stable APK to debug builds', async () => {
+  for (const nativeInfo of [
+    // Older APKs do not report debugBuild, but their Gradle suffix identifies them.
+    { versionName: '1.2.3-debug-debug', flavor: 'direct', selfUpdate: true, canInstallApk: true },
+    // Newer bridges report the build type explicitly.
+    { versionName: '1.2.5', debugBuild: true, flavor: 'direct', selfUpdate: true, canInstallApk: true },
+  ]) {
+    const fetchCalls = [];
+    const b = await openMagitech({
+      start: false,
+      url: 'https://raid.test/?api=https://api.example.test',
+      setup: window => {
+        window.fetch = url => {
+          fetchCalls.push(String(url));
+          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+            ok: true, version: '1.2.5', update_available: true,
+            filename: 'raid-1.2.5-direct-release.apk',
+            download_url: 'https://github.com/boozygrimm/Expertbot/releases/download/apk-v1.2.5/raid-1.2.5-direct-release.apk',
+          }) });
+        };
+        window.RaidAndroid = { getOtaStatusJson: () => JSON.stringify(nativeInfo) };
+      },
+    });
+    try {
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const doc = b.dom.window.document;
+      assert.equal(fetchCalls.some(url => url.includes('/api/raid/android/release')), false,
+        `debug builds do not query the stable APK release channel: ${fetchCalls.join(', ')}`);
+      assert.equal(doc.querySelector('#android-apk-banner').hidden, true,
+        'no stable release banner is shown for a debug install');
+      doc.querySelector('#android-apk-apply-btn').click();
+      assert.equal(doc.querySelector('#app-update-modal').hidden, true,
+        'the debug app cannot open a stable-release update dialog');
+      assert.deepEqual(b.errors, []);
+    } finally { b.dom.window.close(); }
+  }
+});
+
 test('app update notice: banner only when the API reports a newer build, dialog routes per flavor', async () => {
   const release = {
     ok: true, version: '1.2.3', update_available: true,
@@ -13316,6 +13354,18 @@ test('app update notice: a current build shows no banner and no dialog', async (
     assert.equal(doc.querySelector('#android-apk-banner').hidden, true, 'no banner when already current');
     doc.querySelector('#android-apk-apply-btn').click();
     assert.equal(doc.querySelector('#app-update-modal').hidden, true, 'no dialog without a release');
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('Valentine tabs center their labels inside touch-sized buttons', async () => {
+  const b = await openMagitech({ start: false });
+  try {
+    const style = b.dom.window.getComputedStyle(b.dom.window.document.querySelector('.valentine-tab'));
+    assert.equal(style.display, 'flex');
+    assert.equal(style.alignItems, 'center');
+    assert.equal(style.justifyContent, 'center');
+    assert.equal(style.minHeight, '44px');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });

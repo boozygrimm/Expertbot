@@ -168,6 +168,7 @@ class RaidJsBridge(
         // The game needs its own version and flavor to ask the API whether a
         // newer Android build exists, and which action fits (install vs store).
         obj.put("versionName", BuildConfig.VERSION_NAME)
+        obj.put("debugBuild", BuildConfig.DEBUG)
         obj.put("versionCode", BuildConfig.VERSION_CODE)
         obj.put("flavor", BuildConfig.FLAVOR_NAME)
         obj.put("selfUpdate", BuildConfig.SELF_UPDATE_ENABLED)

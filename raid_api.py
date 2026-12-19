@@ -3106,7 +3106,11 @@ def register_raid_routes(
             # The client decides whether to show the button; this spares it a
             # second round trip and keeps one version-compare implementation.
             'installed': installed,
-            'update_available': bool(installed) and apk_release.is_newer_version(latest, installed),
+            'update_available': (
+                bool(installed)
+                and not apk_release.is_debug_build_version(installed)
+                and apk_release.is_newer_version(latest, installed)
+            ),
         }, headers={'Cache-Control': 'public, max-age=300'})
 
     async def handle_auth_start(request: web.Request) -> web.Response:
