@@ -482,7 +482,9 @@ async def news_card(message, item, token, index):
               'skipped': 'редактор пропустил', 'editor_failed': 'не удалось подготовить', 'id_conflict': 'конфликт номера'}
     text = (f'📰 {_plain(general_translation.display_title(item), 180)}\nИсточник: {_plain(item.get("source"), 100)}\n'
             f'Состояние: {stages.get(item.get("stage"), "неизвестно")}.'
-            + ('\nНовость убрана из общего списка.' if hidden else ''))
+            + ('\nНовость убрана из общего списка.' if hidden else '')
+            + ('\nСкрыта автоматически: старше 30 дней. Можно вернуть кнопкой ниже.'
+               if hidden and item.get('hidden_reason') == 'retention' else ''))
     if general_translation.display_title(item) != item.get('title'):
         text += '\nОригинал: ' + _plain(item.get('title'), 180) + '\nПеревод автоматический, возможны ошибки.'
     elif untranslated:

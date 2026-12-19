@@ -70,12 +70,41 @@ async def poll(db, *, now: datetime | None = None, fetch=None) -> tuple[int, lis
         result = await db.news_general_candidates.update_one(
             {'_id': key}, {'$setOnInsert': {**candidate, 'stage': 'collected', 'first_seen_at': now}}, upsert=True)
         inserted += int(result.upserted_id is not None)
-    # Collected records are retained until the owner hides them; never purge by age.
-    # Hidden records remain tombstones and prevent the same URL reappearing.
+    # Records are never deleted: the owner hides them, and old collected items
+    # are only hidden by hide_stale(). Hidden records stay tombstones.
     await db.news_general_state.update_one({'_id': 'last_poll'},
         {'$set': {'at': now, 'failed': [s for s in failed if s in active],
                   'inserted': inserted}}, upsert=True)
+    await hide_stale(db, now=now)
     return inserted, failed
+
+
+KEEP_DAYS = 30
+
+
+async def hide_stale(db, *, now: datetime | None = None) -> int:
+    """Hide collected candidates older than KEEP_DAYS; records are never deleted.
+
+    Manual links, restored items, items that already left the `collected`
+    stage (drafts, attempts) and items chosen for a bulletin basket stay
+    visible. Hidden records remain tombstones, so the same URL is not
+    collected again.
+    """
+    now = _utc(now)
+    cutoff = now - timedelta(days=KEEP_DAYS)
+    keep = set()
+    async for row in db.news_general_bulletin_baskets.find({}, {'ids': 1}):
+        ids = row.get('ids')
+        if isinstance(ids, list):
+            keep.update(i for i in ids if isinstance(i, str))
+    query = {'stage': 'collected', 'hidden': {'$ne': True}, 'manual': {'$ne': True},
+             'keep': {'$ne': True}, 'draft_id': {'$exists': False},
+             'first_seen_at': {'$lt': cutoff}}
+    if keep:
+        query['_id'] = {'$nin': sorted(keep)}
+    result = await db.news_general_candidates.update_many(
+        query, {'$set': {'hidden': True, 'hidden_reason': 'retention', 'hidden_at': now}})
+    return result.modified_count
 
 
 async def add_news(db, url: str, *, now: datetime | None = None) -> str:
@@ -94,7 +123,8 @@ async def add_news(db, url: str, *, now: datetime | None = None) -> str:
            'source': urlsplit(url).hostname, 'topic_hint': 'general',
            'published_at': '', 'stage': 'collected', 'first_seen_at': now, 'manual': True}
     await db.news_general_candidates.update_one({'_id': key},
-        {'$setOnInsert': doc, '$set': {'hidden': False}}, upsert=True)
+        {'$setOnInsert': doc, '$set': {'hidden': False, 'keep': True},
+         '$unset': {'hidden_reason': '', 'hidden_at': ''}}, upsert=True)
     return key
 
 
