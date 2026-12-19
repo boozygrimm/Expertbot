@@ -43,6 +43,7 @@ CHANNELS = {
 }
 FEEDS = {
     'openai': (*news_sources.FEEDS['openai'], 'technology'),
+    'deepmind': (*news_sources.FEEDS['deepmind'], 'technology'),
     'huggingface': (*news_sources.FEEDS['huggingface'], 'technology'),
     'cointelegraph': (*news_sources.FEEDS['cointelegraph'], 'crypto'),
     'decrypt': (*news_sources.FEEDS['decrypt'], 'crypto'),

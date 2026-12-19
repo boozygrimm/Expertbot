@@ -180,7 +180,8 @@ async def test_international_registry_topics_and_large_bounded_collection():
                      'pcgamer', 'polygon', 'guardian_animals', 'mongabay',
                      'space_com', 'variety_film', 'billboard_music', 'positive_news'}
     by_id = {s['id']: s for s in sources}
-    assert len(sources) == 43 and international <= by_id.keys()
+    assert len(sources) == 44 and international <= by_id.keys()
+    assert by_id['deepmind']['location'] == 'https://deepmind.google/blog/rss.xml'
     assert not {'who', 'eurogamer', 'pbs_nature', 'bbc_sport', 'sport', 'restofworld',
                 'sciencedaily_birds'} & by_id.keys()
     assert {by_id[i]['topic_hint'] for i in international} >= {'internet', 'technology', 'science',
@@ -199,7 +200,7 @@ async def test_international_registry_topics_and_large_bounded_collection():
             active -= 1
     now = datetime(2026, 1, 2, 12, tzinfo=timezone.utc)
     items, failed = await asyncio.wait_for(general_discovery.collect(now=now, sources=sources, fetch=fetch), timeout=2)
-    assert items == [] and len(failed) == 43
+    assert items == [] and len(failed) == 44
     assert peak == general_discovery.SOURCE_CONCURRENCY == 8
 
 
@@ -209,7 +210,7 @@ async def test_all_builtin_sources_timeout_individually_instead_of_cancelling_ba
         await asyncio.Event().wait()
     with patch.object(general_discovery, 'SOURCE_TIMEOUT', 0.01):
         items, failures = await asyncio.wait_for(general_discovery.collect(fetch=hang), timeout=2)
-    assert items == [] and len(failures) == 43
+    assert items == [] and len(failures) == 44
 
 
 @pytest.mark.asyncio
