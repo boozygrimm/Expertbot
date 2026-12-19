@@ -225,14 +225,33 @@ async def back_to_list(callback: types.CallbackQuery):
     await callback.answer()
     await callback.message.delete()
 
+def _parse_chat_id(data: str | None) -> int | None:
+    """Достать chat_id из callback вида `prefix:-100…`; иначе None."""
+    parts = (data or "").split(":")
+    if len(parts) != 2:
+        return None
+    try:
+        return int(parts[1])
+    except ValueError:
+        return None
+
+
 @router.callback_query(F.data.startswith("auth_allow:"))
 async def approve_access(callback: types.CallbackQuery, bot: Bot):
-    if callback.from_user.id != ADMIN_ID: return # Защита от чужих нажатий
-    
-    chat_id = int(callback.data.split(":")[1])
+    if not callback.from_user or callback.from_user.id != ADMIN_ID:
+        await callback.answer("Только для владельца.", show_alert=True)
+        return
+
+    chat_id = _parse_chat_id(callback.data)
+    if chat_id is None:
+        await callback.answer("Ошибка в данных кнопки.", show_alert=True)
+        return
     await db.auth_chats.update_one({"chat_id": chat_id}, {"$set": {"status": "approved"}})
     await callback.answer("Готово!")
-    await callback.message.edit_text(f"✅ Чат `{chat_id}` теперь авторизован.")
+    try:
+        await callback.message.edit_text(f"✅ Чат `{chat_id}` теперь авторизован.")
+    except Exception as e:
+        logger.debug("Failed to update approval message for chat %s: %s", chat_id, e)
     try:
         await bot.send_message(chat_id, "🎉 Доступ разрешен! Бот готов к работе.")
     except Exception as e:
@@ -240,11 +259,25 @@ async def approve_access(callback: types.CallbackQuery, bot: Bot):
 
 @router.callback_query(F.data.startswith("auth_deny:"))
 async def deny_access(callback: types.CallbackQuery, bot: Bot):
-    if callback.from_user.id != ADMIN_ID: return # Защита от чужих нажатий
-    
-    chat_id = int(callback.data.split(":")[1])
+    if not callback.from_user or callback.from_user.id != ADMIN_ID:
+        await callback.answer("Только для владельца.", show_alert=True)
+        return
+
+    chat_id = _parse_chat_id(callback.data)
+    if chat_id is None:
+        await callback.answer("Ошибка в данных кнопки.", show_alert=True)
+        return
     await db.auth_chats.update_one({"chat_id": chat_id}, {"$set": {"status": "denied"}})
     await callback.answer("Заблокировано.")
+    try:
+        await callback.message.edit_text(f"🔴 Чат `{chat_id}` заблокирован. Бот выйдет из него.")
+    except Exception as e:
+        logger.debug("Failed to update deny message for chat %s: %s", chat_id, e)
+    try:
+        await bot.send_message(chat_id, "❌ Владелец отклонил доступ. Прощайте!")
+        await bot.leave_chat(chat_id)
+    except Exception as e:
+        logger.debug("Failed to deny and leave chat %s: %s", chat_id, e)
 
 
 @router.callback_query(F.data.startswith("auth_delete:"))
@@ -286,10 +319,4 @@ async def cleanup_stale_chats_cb(callback: types.CallbackQuery, bot: Bot):
         await callback.message.delete()
     except Exception:
         pass
-    await callback.message.edit_text(f"🔴 Чат `{chat_id}` заблокирован. Бот выйдет из него.")
-    try: 
-        await bot.send_message(chat_id, "❌ Владелец отклонил доступ. Прощайте!")
-        await bot.leave_chat(chat_id)
-    except Exception as e:
-        logger.debug("Failed to deny and leave chat %s: %s", chat_id, e)
-    
+
