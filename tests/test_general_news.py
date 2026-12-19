@@ -84,6 +84,40 @@ async def test_storage_dedup_claim_and_old_cleanup():
 
 
 @pytest.mark.asyncio
+async def test_hide_stale_hides_old_collected_and_keeps_manual_drafts_and_basket():
+    db = AsyncMongoMockClient().test
+    await queue.poll(db, now=NOW, fetch=AsyncMock(return_value=([item('https://example.com/old')], [])))
+    old_key = (await db.news_general_candidates.find_one({}))['_id']
+    manual = await queue.add_news(db, 'https://example.com/manual', now=NOW)
+    later = NOW + timedelta(days=queue.KEEP_DAYS + 1)
+    await queue.poll(db, now=later, fetch=AsyncMock(return_value=([], [])))
+    doc = await db.news_general_candidates.find_one({'_id': old_key})
+    assert doc['hidden'] is True and doc['hidden_reason'] == 'retention'
+    assert (await db.news_general_candidates.find_one({'_id': manual})).get('hidden') is False
+    # Restored/returned news is not hidden again by the next retention pass.
+    await queue.add_news(db, doc['url'], now=later)
+    await queue.poll(db, now=later + timedelta(minutes=30), fetch=AsyncMock(return_value=([], [])))
+    assert (await db.news_general_candidates.find_one({'_id': old_key})).get('hidden') is False
+    assert await db.news_general_candidates.count_documents({}) == 2
+
+
+@pytest.mark.asyncio
+async def test_hide_stale_keeps_basket_and_draft_ready_items():
+    db = AsyncMongoMockClient().test
+    await queue.poll(db, now=NOW, fetch=AsyncMock(return_value=(
+        [item('https://example.com/a'), item('https://example.com/b')], [])))
+    docs = await db.news_general_candidates.find({}).to_list(length=10)
+    chosen = next(d for d in docs if d['url'].endswith('/a'))
+    ready = next(d for d in docs if d['url'].endswith('/b'))
+    await db.news_general_bulletin_baskets.insert_one({'_id': 123, 'ids': [chosen['_id']]})
+    await db.news_general_candidates.update_one({'_id': ready['_id']},
+        {'$set': {'stage': 'draft_ready', 'draft_id': 800000000000001, 'owner_id': 123}})
+    later = NOW + timedelta(days=queue.KEEP_DAYS + 1)
+    assert await queue.hide_stale(db, now=later) == 0
+    assert await db.news_general_candidates.count_documents({'hidden': True}) == 0
+
+
+@pytest.mark.asyncio
 async def test_collected_news_is_retained_and_bad_inputs_rejected():
     db = AsyncMongoMockClient().test
     await queue.poll(db, now=NOW, fetch=AsyncMock(return_value=([item('https://example.com/a')], [])))

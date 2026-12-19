@@ -27,7 +27,6 @@ CHANNELS = {
     '3dnews': ('3DNews', 'ru3dnews', 'technology'),
     'kinopoisk': ('Кинопоиск', 'kinopoisk', 'culture'),
     'afisha': ('Афиша Daily', 'afishadaily', 'culture'),
-    'sport': ('РИА Новости Спорт', 'sportrian', 'sport'),
     'kommersant': ('Коммерсантъ', 'kommersant', 'general'),
     'tass': ('ТАСС', 'tass_agency', 'general'),
     'doctor': ('Доктор', 'doctv_official', 'health'),
@@ -35,7 +34,7 @@ CHANNELS = {
     # monitored on the bot server, not assumed from the registry.
     'habr_news': ('Хабр Новости', 'habr_com_news', 'technology'),
     'rozetked': ('Rozetked', 'rozetked', 'technology'),
-    'd_code': ('Код Дурова', 'd_code', 'internet'),
+    'd_code': ('Код.ру', 'kod_ru', 'internet'),
     'stopgame': ('StopGame', 'stopgamenews', 'games'),
     'nakedscience': ('Naked Science', 'nsmag', 'science'),
     'rgo': ('РГО', 'rgo1845', 'nature'),
@@ -44,6 +43,7 @@ CHANNELS = {
 }
 FEEDS = {
     'openai': (*news_sources.FEEDS['openai'], 'technology'),
+    'deepmind': (*news_sources.FEEDS['deepmind'], 'technology'),
     'huggingface': (*news_sources.FEEDS['huggingface'], 'technology'),
     'cointelegraph': (*news_sources.FEEDS['cointelegraph'], 'crypto'),
     'decrypt': (*news_sources.FEEDS['decrypt'], 'crypto'),
@@ -51,29 +51,23 @@ FEEDS = {
     'sciencedaily': ('ScienceDaily', 'https://www.sciencedaily.com/rss/all.xml', 'science'),
     'nature': ('Nature', 'https://www.nature.com/nature.rss', 'science'),
     'quanta': ('Quanta Magazine', 'https://www.quantamagazine.org/feed/', 'science'),
-    'who': ('ВОЗ', 'https://www.who.int/rss-feeds/news-english.xml?paged=1', 'health'),
-    'sciencedaily_birds': ('ScienceDaily: птицы', 'https://www.sciencedaily.com/rss/plants_animals/birds.xml', 'animals'),
     # International editorial sources across regions and topics, not a claim of
     # uptime, complete texts, independent verification, or permission for media.
     'verge': ('The Verge', 'https://www.theverge.com/rss/index.xml', 'internet'),
     'techcrunch': ('TechCrunch', 'https://techcrunch.com/feed/', 'technology'),
     'wired': ('WIRED', 'https://www.wired.com/feed/rss', 'technology'),
     'engadget': ('Engadget', 'https://www.engadget.com/rss.xml', 'technology'),
-    'restofworld': ('Rest of World', 'https://restofworld.org/feed/latest', 'internet'),
     'techcabal': ('TechCabal', 'https://techcabal.com/feed/', 'technology'),
     'inc42': ('Inc42', 'https://inc42.com/feed/', 'technology'),
     'science_japan': ('Science Japan', 'https://sj.jst.go.jp/feed/rss.xml', 'science'),
     'scmp_tech': ('South China Morning Post: технологии', 'https://www.scmp.com/rss/36/feed', 'technology'),
-    'eurogamer': ('Eurogamer: новости', 'https://www.eurogamer.net/feed/news', 'games'),
     'pcgamer': ('PC Gamer', 'https://www.pcgamer.com/feeds.xml', 'games'),
     'polygon': ('Polygon: игры', 'https://www.polygon.com/rss/gaming/index.xml', 'games'),
     'guardian_animals': ('The Guardian: животные', 'https://www.theguardian.com/world/animals/rss', 'animals'),
     'mongabay': ('Mongabay', 'https://news.mongabay.com/feed/', 'nature'),
-    'pbs_nature': ('PBS Nature', 'https://www.pbs.org/wnet/nature/blog/feed/', 'animals'),
     'space_com': ('Space.com', 'https://www.space.com/feeds/all', 'space'),
     'variety_film': ('Variety: кино', 'https://variety.com/v/film/feed/', 'cinema'),
     'billboard_music': ('Billboard: музыка', 'https://www.billboard.com/c/music/feed/', 'culture'),
-    'bbc_sport': ('BBC Sport', 'https://feeds.bbci.co.uk/sport/rss.xml', 'sport'),
     'positive_news': ('Positive News', 'https://www.positive.news/feed/', 'general'),
 }
 PARSE_FEEDS = {key: (name, url) for key, (name, url, _) in FEEDS.items()}
@@ -145,7 +139,14 @@ async def collect(*, now: datetime | None = None, fetch=None, sources=None) -> t
     for source, result in zip(records, results):
         source_id = source['id']
         if isinstance(result, BaseException):
-            logger.warning('Общий источник %s недоступен: %s', source_id, type(result).__name__)
+            reason = type(result).__name__
+            # Our own controlled messages (channel page could not be parsed,
+            # HTTP status, redirect, size) are safe to log; other exceptions
+            # may contain URLs or response data, so only their type is logged.
+            if isinstance(result, (news_sources.FeedError, owner_discovery.DiscoveryFetchError, ValueError)):
+                logger.warning('Общий источник %s недоступен: %s (%s)', source_id, reason, result)
+            else:
+                logger.warning('Общий источник %s недоступен: %s', source_id, reason)
             failed.append(source_id)
         else:
             combined.extend(result)

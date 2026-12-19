@@ -20,6 +20,15 @@ async def test_one_time_politics_migration_preserves_other_preferences_and_reena
     fresh = AsyncMongoMockClient().test
     await general_auto.migrate_politics_preference(fresh)
     assert await general_auto.disabled_categories(fresh) == {'politics_society'}
+    sport_db = AsyncMongoMockClient().test
+    await sport_db.news_general_state.insert_one({'_id': 'categories', 'disabled': ['games']})
+    await asyncio.gather(*(general_auto.migrate_sport_preference(sport_db) for _ in range(4)))
+    assert await general_auto.disabled_categories(sport_db) == {'games', 'sport'}
+    await general_auto.set_category_enabled(sport_db, 'sport', True)
+    await general_auto.migrate_sport_preference(sport_db)
+    assert await general_auto.disabled_categories(sport_db) == {'games'}
+    await general_auto.migrate_sport_preference(fresh)
+    assert await general_auto.disabled_categories(fresh) == {'politics_society', 'sport'}
 
 
 @pytest.mark.asyncio
@@ -72,7 +81,7 @@ async def test_new_builtin_does_not_reenable_or_duplicate_existing_custom():
 
 @pytest.mark.asyncio
 async def test_new_source_records_have_valid_definitions_and_explicit_topics():
-    ids = {'habr_news', 'rozetked', 'd_code', 'stopgame', 'nakedscience', 'rgo', 'mospriroda', 'vetlife', 'sciencedaily_birds'}
+    ids = {'habr_news', 'rozetked', 'd_code', 'stopgame', 'nakedscience', 'rgo', 'mospriroda', 'vetlife'}
     sources = {s['id']: s for s in general_sources.builtin_sources()}
     assert ids <= sources.keys()
     assert {sources[i]['topic_hint'] for i in ids} >= {'internet', 'animals', 'games', 'nature', 'science'}
@@ -90,8 +99,8 @@ def test_nonpolitical_star_wars_is_not_blocked():
 async def test_new_topic_feeds_collect_and_reclassify_without_network():
     now = datetime(2026, 1, 2, 12, tzinfo=timezone.utc)
     all_sources = {s['id']: s for s in general_sources.builtin_sources()}
-    selected = [all_sources['d_code'], all_sources['sciencedaily_birds']]
-    html = b'''<div class="tgme_widget_message" data-post="d_code/12">
+    selected = [all_sources['d_code'], all_sources['guardian_animals']]
+    html = b'''<div class="tgme_widget_message" data-post="kod_ru/12">
         <div class="tgme_widget_message_text js-message_text">New service update</div>
         <time datetime="2026-01-02T11:00:00Z"></time></div>'''
     rss = b'''<rss><channel><item><title>Birds return to forests</title>
@@ -104,9 +113,9 @@ async def test_new_topic_feeds_collect_and_reclassify_without_network():
     inserted, failed = await general_queue.poll(db, now=now, fetch=mock_collect)
     assert (inserted, failed) == (2, [])
     docs = await db.news_general_candidates.find({}).to_list(length=10)
-    assert {d['source_id'] for d in docs} == {'d_code', 'sciencedaily_birds'}
+    assert {d['source_id'] for d in docs} == {'d_code', 'guardian_animals'}
     topics = {d['source_id']: general_editorial.assess_item(d)['topics'] for d in docs}
-    assert 'internet' in topics['d_code'] and 'animals' in topics['sciencedaily_birds']
+    assert 'internet' in topics['d_code'] and 'animals' in topics['guardian_animals']
 
 
 @pytest.mark.asyncio
@@ -118,10 +127,35 @@ async def test_politics_migration_recovers_malformed_category_list():
 
 
 @pytest.mark.asyncio
+async def test_sport_migration_recovers_malformed_category_list():
+    db = AsyncMongoMockClient().test
+    await db.news_general_state.insert_one({'_id': 'categories', 'disabled': 'invalid'})
+    await general_auto.migrate_sport_preference(db)
+    assert await general_auto.disabled_categories(db) == {'sport'}
+
+
+@pytest.mark.asyncio
+async def test_sport_signal_excludes_sports_from_auto_even_with_other_topic():
+    db = AsyncMongoMockClient().test
+    await general_auto.migrate_sport_preference(db)
+    now = datetime(2026, 1, 2, 8, tzinfo=timezone.utc)
+    sport = await general_queue.add_news(db, 'https://example.com/sport', now=now)
+    safe = await general_queue.add_news(db, 'https://example.com/animals', now=now)
+    await db.news_general_candidates.update_one({'_id': sport}, {'$set': {
+        'title': 'Футбол: клуб объявил о переходе', 'topic_hint': 'general', 'published_at': now.isoformat()}})
+    await db.news_general_candidates.update_one({'_id': safe}, {'$set': {
+        'title': 'В лес вернулся редкий пингвин', 'published_at': now.isoformat()}})
+    assert (await general_auto.pick(db, now))['_id'] == safe
+    await general_auto.set_category_enabled(db, 'sport', True)
+    await general_auto.set_category_enabled(db, 'animals', False)
+    assert (await general_auto.pick(db, now))['_id'] == sport
+
+
+@pytest.mark.asyncio
 async def test_slow_source_does_not_cancel_other_sources():
     now = datetime(2026, 1, 2, 12, tzinfo=timezone.utc)
     all_sources = {s['id']: s for s in general_sources.builtin_sources()}
-    selected = [all_sources['d_code'], all_sources['sciencedaily_birds']]
+    selected = [all_sources['d_code'], all_sources['guardian_animals']]
     rss = b'''<rss><channel><item><title>Birds fly</title><link>https://example.com/birds</link>
         <pubDate>Fri, 02 Jan 2026 11:00:00 GMT</pubDate></item></channel></rss>'''
     async def fetch(session, url):
@@ -131,7 +165,7 @@ async def test_slow_source_does_not_cancel_other_sources():
     with patch.object(general_discovery, 'SOURCE_TIMEOUT', 0.01):
         items, failed = await general_discovery.collect(now=now, sources=selected, fetch=fetch)
     assert failed == ['d_code']
-    assert [i['source_id'] for i in items] == ['sciencedaily_birds']
+    assert [i['source_id'] for i in items] == ['guardian_animals']
 
 
 @pytest.mark.parametrize('title', ['WhatsApp добавил новую функцию', 'Обновление Телеграма', 'Discord меняет настройки'])
@@ -142,13 +176,16 @@ def test_internet_headlines(title):
 @pytest.mark.asyncio
 async def test_international_registry_topics_and_large_bounded_collection():
     sources = general_sources.builtin_sources()
-    international = {'verge', 'restofworld', 'techcabal', 'inc42', 'science_japan', 'scmp_tech',
-                     'eurogamer', 'pcgamer', 'polygon', 'guardian_animals', 'mongabay',
-                     'pbs_nature', 'space_com', 'variety_film', 'billboard_music', 'bbc_sport', 'positive_news'}
+    international = {'verge', 'techcabal', 'inc42', 'science_japan', 'scmp_tech',
+                     'pcgamer', 'polygon', 'guardian_animals', 'mongabay',
+                     'space_com', 'variety_film', 'billboard_music', 'positive_news'}
     by_id = {s['id']: s for s in sources}
-    assert len(sources) == 50 and international <= by_id.keys()
+    assert len(sources) == 44 and international <= by_id.keys()
+    assert by_id['deepmind']['location'] == 'https://deepmind.google/blog/rss.xml'
+    assert not {'who', 'eurogamer', 'pbs_nature', 'bbc_sport', 'sport', 'restofworld',
+                'sciencedaily_birds'} & by_id.keys()
     assert {by_id[i]['topic_hint'] for i in international} >= {'internet', 'technology', 'science',
-        'games', 'animals', 'nature', 'space', 'cinema', 'culture', 'sport', 'general'}
+        'games', 'animals', 'nature', 'space', 'cinema', 'culture', 'general'}
     for source in sources:
         general_sources.validate_source(source['kind'], source['name'], source['location'], source['topic_hint'])
     active = peak = 0
@@ -163,17 +200,17 @@ async def test_international_registry_topics_and_large_bounded_collection():
             active -= 1
     now = datetime(2026, 1, 2, 12, tzinfo=timezone.utc)
     items, failed = await asyncio.wait_for(general_discovery.collect(now=now, sources=sources, fetch=fetch), timeout=2)
-    assert items == [] and len(failed) == 50
+    assert items == [] and len(failed) == 44
     assert peak == general_discovery.SOURCE_CONCURRENCY == 8
 
 
 @pytest.mark.asyncio
-async def test_all_fifty_timeout_individually_instead_of_cancelling_batch():
+async def test_all_builtin_sources_timeout_individually_instead_of_cancelling_batch():
     async def hang(session, url):
         await asyncio.Event().wait()
     with patch.object(general_discovery, 'SOURCE_TIMEOUT', 0.01):
         items, failures = await asyncio.wait_for(general_discovery.collect(fetch=hang), timeout=2)
-    assert items == [] and len(failures) == 50
+    assert items == [] and len(failures) == 44
 
 
 @pytest.mark.asyncio
