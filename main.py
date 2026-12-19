@@ -32,8 +32,9 @@ async def main():
     
     await db.setup()
     # Apply the owner-requested political auto-filter before jobs can start.
-    from news_prototype.general_auto import migrate_politics_preference
+    from news_prototype.general_auto import migrate_politics_preference, migrate_sport_preference
     await migrate_politics_preference(db.db)
+    await migrate_sport_preference(db.db)
     await init_personas()
     await set_commands(bot)
     try:

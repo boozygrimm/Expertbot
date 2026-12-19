@@ -76,6 +76,20 @@ def political_signal(item: dict) -> bool:
     return assess(title, item.get('topic_hint', 'general'))['topics'] == ['politics_society']
 
 
+def sport_signal(item: dict) -> bool:
+    """Conservative veto signal, even if another topic scored higher.
+
+    Not a semantic classifier; false positives and missed sports are possible.
+    """
+    if item.get('category_override') == 'sport':
+        return True
+    title = item.get('title') if isinstance(item.get('title'), str) else ''
+    if any(pattern.search(title) for pattern in COMPILED['sport']):
+        return True
+    return (item.get('topic_hint') == 'sport'
+            or assess(title, item.get('topic_hint', 'general'))['topics'] == ['sport'])
+
+
 def choose_topic(assessment: dict, topic_counts: Counter) -> str:
     topics = assessment.get('topics') or ['general']
     return min(topics, key=lambda topic: (topic_counts[topic], topics.index(topic)))
