@@ -398,7 +398,7 @@ class SnowballApiTests(AioHTTPTestCase):
         self.assertEqual(await self.store.get_language(91), 'uk')
 
     async def test_extra_languages_persist(self):
-        for index, code in enumerate(('fa', 'it', 'es')):
+        for index, code in enumerate(('fa', 'it', 'es', 'pt', 'fr', 'de')):
             tg_id = 93 + index
             chosen = await self.post_json('/api/snowball/language', {'language': code}, tg_id=tg_id)
             self.assertEqual(chosen.status, 200)
@@ -435,7 +435,7 @@ class SnowballApiTests(AioHTTPTestCase):
         self.assertEqual((await missing.json())['error'], 'bad_language')
 
         bad = await self.client.post(
-            '/api/snowball/language', json={'language': 'de'}, headers=auth_headers(1))
+            '/api/snowball/language', json={'language': 'xx'}, headers=auth_headers(1))
         self.assertEqual(bad.status, 400)
 
         noauth = await self.client.post('/api/snowball/language', json={'language': 'en'})

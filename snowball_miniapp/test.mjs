@@ -16,6 +16,7 @@ import {
   normalizeLang,
   LOCALE_PACKS,
   LOCALE_EFFECT_IDS,
+  LOCALE_ACHIEVEMENT_IDS,
   validateLocalePayload,
   registerLocalePayload,
   resetLocalePayload,
@@ -291,16 +292,17 @@ test('effect stack from the server is joined into one line', () => {
   assert.match(view.effectText, /1 ч/);
 });
 
-test('journal labels are translated in all six UI languages', () => {
+test('journal labels are translated in all nine UI languages', () => {
   const labels = {
     ru: STRINGS.ru,
     en: STRINGS.en,
   };
-  for (const lang of ['uk', 'fa', 'it', 'es']) {
+  for (const lang of ['uk', 'fa', 'it', 'es', 'pt', 'fr', 'de']) {
     const pack = JSON.parse(readFileSync(join(HERE, 'locales', `${lang}.json`), 'utf8'));
     labels[lang] = pack.strings;
   }
-  assert.deepEqual(Object.keys(labels).sort(), ['en', 'es', 'fa', 'it', 'ru', 'uk']);
+  assert.deepEqual(Object.keys(labels).sort(),
+    ['de', 'en', 'es', 'fa', 'fr', 'it', 'pt', 'ru', 'uk']);
   for (const [lang, strings] of Object.entries(labels)) {
     assert.equal(typeof strings.someone, 'string', `${lang} missing-name fallback`);
     assert.ok(strings.someone.trim(), `${lang} empty missing-name fallback`);
@@ -1275,8 +1277,11 @@ test('future locale packs require complete keys, correct placeholders and RTL di
     assert.ok(validateLocalePack(empty).some(e => e.startsWith('missing string:')));
     assert.ok(validateLocalePack(empty).some(e => e.startsWith('missing tip:')));
     assert.ok(validateLocalePack(empty).some(e => e.startsWith('missing effect:')));
+    assert.ok(validateLocalePack(empty).some(e => e.startsWith('missing achievement')));
     const pack = { ...empty, strings: { ...STRINGS.en }, tips: [...GAME_TIPS.en],
-      effects: Object.fromEntries(LOCALE_EFFECT_IDS.map(id => [id, id])) };
+      effects: Object.fromEntries(LOCALE_EFFECT_IDS.map(id => [id, id])),
+      achievements: Object.fromEntries(LOCALE_ACHIEVEMENT_IDS.map(
+        id => [id, { title: id, desc: id }])) };
     assert.deepEqual(validateLocalePack(pack), []);
     pack.strings.effectLine = 'Effect: {missing}';
     pack.strings.unexpected = 'extra';
@@ -1593,11 +1598,17 @@ test('disclaimer explains how to report translation mistakes', async () => {
   assert.match(doc._nodes['lang-notice'].textContent, /in fase di test.*\/feedback/);
   await app.selectLanguage('es');
   assert.match(doc._nodes['lang-notice'].textContent, /en prueba.*\/feedback/);
+  await app.selectLanguage('pt');
+  assert.match(doc._nodes['lang-notice'].textContent, /em teste.*\/feedback/);
+  await app.selectLanguage('fr');
+  assert.match(doc._nodes['lang-notice'].textContent, /sont en test.*\/feedback/);
+  await app.selectLanguage('de');
+  assert.match(doc._nodes['lang-notice'].textContent, /im Test.*\/feedback/);
   app.stop();
-  ['uk', 'fa', 'it', 'es'].forEach((code) => resetLocalePayload(code));
+  ['uk', 'fa', 'it', 'es', 'pt', 'fr', 'de'].forEach((code) => resetLocalePayload(code));
 });
 
-test('all six languages are selectable without a preview flag and Persian sets RTL', async () => {
+test('all nine languages are selectable without a preview flag and Persian sets RTL', async () => {
   resetLocalePayload('fa');
   const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'fa.json'), 'utf8'));
   const fetch = async (url, init) => {
@@ -1628,14 +1639,14 @@ test('built page keeps the language picker above the stats bar', () => {
   };
   assert.ok(html.includes('id="lang-picker" hidden'));
   assert.ok(html.includes('id="lang-notice"'));
-  for (const code of ['ru', 'en', 'uk', 'fa', 'it', 'es']) {
+  for (const code of ['ru', 'en', 'uk', 'fa', 'it', 'es', 'pt', 'fr', 'de']) {
     assert.ok(html.includes('id="lang-' + code + '"'), code);
   }
   assert.ok(zIndex('.topbar') > zIndex('.stats-band'));
 });
 
-test('draft Persian, Italian and Spanish packs are complete and versioned without automatic loading', async () => {
-  for (const code of ['fa', 'it', 'es']) {
+test('draft packs are complete and versioned without automatic loading', async () => {
+  for (const code of ['fa', 'it', 'es', 'pt', 'fr', 'de']) {
     const raw = readFileSync(join(HERE, 'locales', code + '.json'));
     const pack = JSON.parse(raw);
     assert.deepEqual(validateLocalePayload(pack), []);
@@ -1684,6 +1695,24 @@ function sampleAchievements() {
       current: 12, goal: 250 },
   ];
 }
+
+test('achievementRow prefers pack translations for titles and descriptions', () => {
+  const app = createApp({
+    document: fakeDocument(ALL_IDS), window: createFakeWindow(),
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+  });
+  const row = app._internal.achievementRow;
+  const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'pt.json'), 'utf8'));
+  const item = sampleAchievements()[0]; // first_throw
+  const plain = row(item);
+  assert.equal(plain.title, '🥌 Первый снежок');
+  const translated = row(item, pack.achievements);
+  assert.equal(translated.title, '🥌 ' + pack.achievements.first_throw.title);
+  assert.equal(translated.sub, pack.achievements.first_throw.desc);
+  // Незнакомый id пакета не ломает строку — остаётся серверный текст.
+  const unknown = row({ ...item, id: 'nope' }, pack.achievements);
+  assert.equal(unknown.title, '🥌 Первый снежок');
+});
 
 test('achievementRow shows a checkmark for unlocked and progress for locked', () => {
   const app = createApp({

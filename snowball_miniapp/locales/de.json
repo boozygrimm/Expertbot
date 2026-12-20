@@ -1,0 +1,273 @@
+{
+  "language": "de",
+  "direction": "ltr",
+  "strings": {
+    "title": "Schneebälle · Festung",
+    "loading": "Deine Festung wird geladen…",
+    "loginTitle": "Öffne die Festung aus Telegram",
+    "loginBody": "Diese Seite funktioniert nur in Telegram: tippe auf „Schneebälle“ im Bot-Menü oder schick dem Bot /крепость.",
+    "errorTitle": "Festung konnte nicht geladen werden",
+    "retry": "Nochmal versuchen",
+    "refresh": "Aktualisieren",
+    "demoNotice": "Demo-Modus: Fake-Daten.",
+    "offseasonTitle": "Saison geschlossen",
+    "offseasonBody": "Schneebälle leben vom 1. Oktober bis zum 1. Mai. Die neue Saison beginnt {when}.",
+    "offseasonHint": "Das alte Saison-Journal bleibt in den Chats; das Lager startet bei null.",
+    "storage": "Schneebälle-Lager",
+    "stockOf": "von {cap} im Warehouse",
+    "stockProgressFull": "Warehouse voll — wirf Schneebälle in die Chats!",
+    "stockProgressNext": "Nächster Ball in {time}",
+    "stockProgressUpdating": "Lager wird aktualisiert…",
+    "stockProgressUnknown": "Aktualisiere, um den Produktionstimer zu sehen.",
+    "productionHint": "Ein Ball fertigt sich alle {time} selbst (≈ {perHour}).",
+    "perHourUnit": "Stk/h",
+    "frozenPill": "Eingefroren",
+    "craftStart": "Schneeball manuell fertigen",
+    "craftOpen": "Fertigen",
+    "craftBusy": "Fertigung… noch {time}",
+    "craftReady": "Fertigung fertig — nimm den Ball!",
+    "craftCollect": "Ball nehmen",
+    "craftHintWarm": "Eine fertige Fertigung reduziert jeden verbleibenden Frost um 10 s.",
+    "craftHintBase": "Manuelle Fertigung dauert {time}.",
+    "status": "Status",
+    "frozenLine": "Noch {time} eingefroren.",
+    "frozenNone": "Nicht eingefroren.",
+    "effectLine": "Effekt: {title} (noch {time})",
+    "effectNone": "Kein lustiger Effekt.",
+    "energyLabel": "Energie",
+    "energyHint": "Energie: +1 fürs Einfrieren eines nicht eingefrorenen Ziels und +1 für einen Effekt, der darauf noch nicht aktiv ist.",
+    "visibility": "Sichtbarkeit der Festung",
+    "visibilityVisible": "Sichtbar: Andere Spieler können deine Festungskarte ansehen.",
+    "visibilityHidden": "Versteckt: Andere Spieler sehen deine Festungskarte nicht.",
+    "visibilityShow": "Sichtbar machen",
+    "visibilityHide": "Festung verstecken",
+    "buildingsHint": "Gib Energie für Gebäude aus: Unterstufen greifen sofort, Levelsprünge (I–V) baut der Roboter Auftrag für Auftrag.",
+    "branch_warehouse": "Warehouse",
+    "branch_workshop": "Werkstatt",
+    "branch_range": "Schießstand",
+    "branch_polygon": "Polygon",
+    "branch_press": "Presse",
+    "branch_heater": "Ofen",
+    "branch_walls": "Mauern",
+    "curWarehouse": "{value} Lagerplätze",
+    "curWorkshop": "+{value}% Produktion",
+    "curRange": "+{value} Pp. Frostchance",
+    "curPolygon": "freigeschaltete Effekte: {value} von 25",
+    "curPress": "+{value} s Frost",
+    "curHeater": "−{value} s erhaltener Frost",
+    "curWalls": "−{value} Pp. Frostchance auf dich",
+    "nextWarehouse": "+{gain} Plätze",
+    "nextWorkshop": "+{gain}% Produktion",
+    "nextRange": "+{gain} Pp. Frostchance",
+    "nextPolygon": "neuer Effekt: {title}",
+    "nextPress": "+{gain} s Frost",
+    "nextHeater": "−{gain} s erhaltener Frost",
+    "nextWalls": "−{gain} Pp. Frostchance auf dich",
+    "levelShort": "St. {level}",
+    "stepShort": "Schritt {step}/{max}",
+    "nextPrefix": "Nächste",
+    "nextNone": "Zweig komplett ausgebaut",
+    "buildButton": "Ausbauen · {price}",
+    "upgradeDone": "{branch}: Schritt {step} — fertig!",
+    "upgradeStarted": "{branch}: Levelsprung wird gebaut · {time}",
+    "buildingHere": "Baue… {time}",
+    "buildBanner": "Der Roboter baut: {branch} auf Stufe {level} · noch {time}",
+    "buildJumpHint": "Levelsprung: {time}",
+    "notEnoughEnergy": "Nicht genug Energie: nötig {price}, vorhanden {energy}.",
+    "branchComplete": "Dieser Zweig ist schon komplett ausgebaut.",
+    "buildInProgressError": "Der Roboter baut noch — warte, bis er fertig ist.",
+    "journal": "Saison-Journal",
+    "journalEmpty": "Noch nichts: wirf jemandem im Chat einen Schneeball zu.",
+    "top": "Top deines letzten Chats",
+    "topEmpty": "Du hast in dieser Saison noch keine Schneebälle in Chats geworfen.",
+    "topChat": "Chat: {chat}",
+    "topXp": "{xp} XP",
+    "massChat": "in den Chat",
+    "someone": "Spieler",
+    "outcomeMiss": "Fehlwurf",
+    "outcomeHit": "Treffer",
+    "outcomeFreeze": "eingefroren",
+    "outcomeDodge": "ausgewichen",
+    "streak": "×{n}",
+    "eventFreeze": "eingefroren",
+    "eventEnergy": "Energie +{n}",
+    "roomCraft": "Schneeball-Fertigung",
+    "roomFrozen": "Eingefroren bis {time}",
+    "roomFrozenEnded": "der Frost ist weg",
+    "requestFailed": "Etwas ist schiefgelaufen, versuch es nochmal.",
+    "moduleDisabled": "Schneebälle sind gerade deaktiviert.",
+    "rateLimited": "Zu oft, warte einen Moment.",
+    "craftAlready": "Fertigung läuft bereits.",
+    "warehouseFull": "Das Warehouse ist voll.",
+    "seasonClosed": "Die Saison ist geschlossen.",
+    "timeHours": "{h} Std {m} Min",
+    "timeMin": "{m} Min",
+    "timeSec": "{s} S",
+    "timeDays": "{d} T {h} Std",
+    "sceneTitle": "Festungs-Szene",
+    "sceneHint": "Tippe auf ein Gebäude, um seine Ausbaukarte zu öffnen.",
+    "sceneLoading": "Szene wird geladen…",
+    "sceneBuilding": "Baue… {time}",
+    "closeCard": "Schließen",
+    "viewCap": "Ansehen",
+    "modeLabel": "Gebäudeansicht",
+    "railStatus": "Status",
+    "railJournal": "Journal",
+    "railTop": "Top",
+    "railAchievements": "Erfolge",
+    "achievements": "Erfolge",
+    "achievementsSummary": "{n} von {m} freigeschaltet",
+    "achievementsEmpty": "Noch keine Erfolge — wirf Schneebälle und baue deine Festung.",
+    "achievementNew": "🏅 Neuer Erfolg: {title}"
+  },
+  "tips": [
+    "❄️ Antworte auf eine Nachricht mit /snowball, um gegen diesen Spieler zu werfen.",
+    "🎲 /snowball random wählt ein zufälliges nicht eingefrorenes Ziel.",
+    "👥 /snowball in chat 3 visiert bis zu drei Chatmitglieder an.",
+    "🎯 Eine Serie verbraucht alle Bälle und endet beim ersten Ergebnis, das kein Fehlwurf ist.",
+    "⏳ Nach einem gezielten Frost warte 12 Stunden, bevor du dieses Ziel wieder anvisierst.",
+    "🧊 Eingefroren kannst du nicht werfen, aber fertigen und Gebäude ausbauen.",
+    "🧤 Manuelle Fertigung macht einen Ball und reduziert den verbleibenden Frost um 10 Sekunden.",
+    "⚡ Verdien 1 Energie fürs Einfrieren eines nicht eingefrorenen Ziels, plus 1 für einen Effekt, der darauf noch nicht aktiv ist.",
+    "✨ Derselbe aktive Effekt nochmal bringt keine Extra-Effekt-Energie.",
+    "🏗️ Gib Energie für Gebäude aus; Levelsprünge werden einzeln gebaut.",
+    "📦 Das Warehouse erhöht die Kapazität; die Werkstatt beschleunigt die Produktion.",
+    "🛡️ Mauern senken die Chance, eingefroren zu werden; der Ofen verkürzt den Frost.",
+    "🏰 /форт zeigt die Festung; -форт verbirgt sie vor anderen Spielern.",
+    "📅 Die Saison läuft vom 1. Oktober bis zum 1. Mai (UTC)."
+  ],
+  "effects": {
+    "sneeze": "Niesen",
+    "shiver": "Zittern",
+    "frost": "Frostbeule",
+    "icicles": "Eiszapfen",
+    "red_nose": "Rote Nase",
+    "chattering": "Zähneklappern",
+    "snow_in_boot": "Schnee im Schuh",
+    "hiccups": "Schluckauf",
+    "goosebumps": "Gänsehaut",
+    "snot_icicle": "Schnodder-Eiszunge",
+    "numb_ears": "Taube Ohren",
+    "snowman": "Schneemann",
+    "snow_mustache": "Schnee-Schnurrbart",
+    "icy_hair": "Eis-Frisur",
+    "frozen_phone": "Gefrorenes Handy",
+    "penguin_turn": "Pinguin-Drehung",
+    "cold_coffee": "Kalter Kaffee",
+    "penguin_walk": "Pinguin-Gang",
+    "snow_angel": "Schneeengel",
+    "frosty_breath": "Frostiger Atem",
+    "polar_bear": "Eisbär",
+    "ice_brows": "Eis-Augenbrauen",
+    "nose_icicle": "Eiszapfen-Nase",
+    "snow_beard": "Schnee-Bart",
+    "icy_sneakers": "Eis-Sneaker",
+    "snowflake_tongue": "Flocken-Zunge",
+    "blizzard_head": "Blizzard im Kopf",
+    "cold_fingers": "Eisige Finger",
+    "blue_lips": "Blaue Lippen",
+    "brain_freeze": "Gehirnfrost",
+    "chilly_chair": "Kalter Stuhl",
+    "snow_hat": "Schnee-Hut",
+    "icy_glasses": "Eis-Brille",
+    "ice_cream_king": "Eiskönig"
+  },
+  "achievements": {
+    "first_throw": {
+      "title": "Saison eröffnet",
+      "desc": "Der erste Schneeboll ist ins Chat geflogen — der Winter pünktlich bis zum 1. Mai."
+    },
+    "throws_10": {
+      "title": "Schneefall im Chat",
+      "desc": "Zehn Würfe — der Chat-Moderator wird schon nervös."
+    },
+    "throws_50": {
+      "title": "Schneesturm",
+      "desc": "Fünfzig Würfe — das Festungsjournal kommt nicht mehr hinterher."
+    },
+    "throws_250": {
+      "title": "Blizzard",
+      "desc": "Zweihundertfünfzig Würfe — die Wetterforschung bittet höflich, aufzuhören."
+    },
+    "first_freeze": {
+      "title": "Dreißig Sekunden",
+      "desc": "Erstes Gefrieren: Das Opfer lag exakt nach Regel unter dem Eis."
+    },
+    "freezes_25": {
+      "title": "Die Heizung macht nichts",
+      "desc": "Fünfundzwanzig Gefrieren — selbst der Ofen in der Festung sieht weg."
+    },
+    "freezes_100": {
+      "title": "Blauer Chat",
+      "desc": "Hundert Gefrieren — die Hälfte des Chats läuft mit „Blauen Lippen“ herum."
+    },
+    "many_targets": {
+      "title": "Schlange am Gefrierfach",
+      "desc": "Zehn verschiedene eingefroren — die Schlange wie in der Kantine."
+    },
+    "dodge_10": {
+      "title": "Nee nee",
+      "desc": "Zehn Ausweicher — jedes Mal traf es einen Zufälligen aus dem Chat."
+    },
+    "counter_10": {
+      "title": "Rückadresse",
+      "desc": "Zehn Gegenbälle: geschickt und sofort zurück bekommen."
+    },
+    "seen_base_effects": {
+      "title": "Niesen und Zittern",
+      "desc": "Alle Starteffekte: Niesen, Zittern, Frostbeule — das Basis-Horror."
+    },
+    "seen_20_effects": {
+      "title": "Die Garderobe des Frosts",
+      "desc": "Zwanzig Effekte — Schnee-Schnurrbart, Eis-Augenbrauen, Pinguin-Drehung."
+    },
+    "seen_all_effects": {
+      "title": "Blizzard im Kopf",
+      "desc": "Alle 34 Effekte — von der Schnodder-Eiszunge bis zum Blizzard im Kopf."
+    },
+    "effect_dupe": {
+      "title": "Déjà vu",
+      "desc": "Ein Effekt gefallen, den das Opfer schon hat — 5 Mal."
+    },
+    "triple_wrap": {
+      "title": "Dreifach-Paket",
+      "desc": "Lege dem Opfer drei Effekte gleichzeitig an."
+    },
+    "stack_master": {
+      "title": "Meister des Packens",
+      "desc": "Baue das Dreifach-Paket 20 Mal."
+    },
+    "first_upgrade": {
+      "title": "Der Roboter ist zufrieden",
+      "desc": "Erste Unterstufe — der Bau-Roboter nickt zufrieden und klickt den Schlüssel."
+    },
+    "energy_100": {
+      "title": "Der Akku ist voll",
+      "desc": "Hundert ⚡ — der Bau-Roboter sieht deinen Geldbeutel schon hungrig an."
+    },
+    "energy_1000": {
+      "title": "Wintervorrat",
+      "desc": "Tausend ⚡ — reicht für den ganzen Winter bis zum Saisonende am 1. Mai."
+    },
+    "craft_10": {
+      "title": "Fünfzehn Minuten",
+      "desc": "Zehn Bälle von Hand — laut Anleitung 15 Minuten pro Stück."
+    },
+    "xp_500": {
+      "title": "Nur ein Rang",
+      "desc": "Fünfhundert XP — es gibt nur einen Rang, aber Ruhm will man mehr."
+    },
+    "xp_2000": {
+      "title": "Legenden-Journal",
+      "desc": "Zweitausend XP — deine Würfe gehören ins Journal unter Glas."
+    },
+    "branch_max": {
+      "title": "Das Häkchen im Heft",
+      "desc": "Ein Zweig auf Max — der Roboter ist zufrieden, die anderen sechs in die Reihe."
+    },
+    "fortress_master": {
+      "title": "Sieben von sieben",
+      "desc": "Lager, Werkstatt, Schießstand, Presse, Ofen und Mauern — alles auf Max."
+    }
+  }
+}

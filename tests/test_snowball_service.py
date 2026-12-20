@@ -242,7 +242,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_set_language_rejects_unknown_language(self):
         with self.assertRaises(models.InvalidCommand) as ctx:
-            await self.service.set_language(11, 'de', now=NOW)
+            await self.service.set_language(11, 'xx', now=NOW)
         self.assertEqual(ctx.exception.code, 'bad_language')
         self.assertIsNone(await self.store.get_language(11))
 

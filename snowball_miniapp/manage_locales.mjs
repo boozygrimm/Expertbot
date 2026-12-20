@@ -16,7 +16,7 @@ try {
       console.log(`${pack.language}: клиентские строки и подсказки проверены`);
     }
   } else {
-    console.error('Usage: node manage_locales.mjs template <uk|fa|it|es> | check <file>');
+    console.error('Usage: node manage_locales.mjs template <uk|fa|it|es|pt|fr|de> | check <file>');
     process.exitCode = 2;
   }
 } catch (error) {

@@ -60,6 +60,32 @@ WELCOME_TEXTS: dict[str, dict[str, str]] = {
                  'El juego es de temporada: detalles en las reglas.'),
         'launch': '🏰 Abrir la fortaleza', 'rules': '📖 Cómo jugar', 'skip': 'Omitir',
     },
+    'pt': {
+        'text': ('❄️ <b>Bem-vindo às «Bolas de neve»!</b>\n\n'
+                 '1. Abre a fortaleza: as bolas já estão no armazém.\n'
+                 '2. No grupo, responde a um jogador com <code>снежок</code>.\n'
+                 '3. Ganha energia e melhora a fortaleza.\n\n'
+                 'O jogo é de temporada: detalhes nas regras.'),
+        'launch': '🏰 Abrir a fortaleza', 'rules': '📖 Como jogar', 'skip': 'Pular',
+    },
+    'fr': {
+        'text': ('❄️ <b>Bienvenue dans « Boules de neige » !</b>\n\n'
+                 '1. Ouvre la forteresse : les boules t’attendent déjà.\n'
+                 '2. Dans le groupe, réponds à un joueur avec '
+                 '<code>снежок</code>.\n'
+                 '3. Gagne de l’énergie et améliore la forteresse.\n\n'
+                 'Le jeu est saisonnier : détails dans les règles.'),
+        'launch': '🏰 Ouvrir la forteresse', 'rules': '📖 Comment jouer', 'skip': 'Passer',
+    },
+    'de': {
+        'text': ('❄️ <b>Willkommen bei „Schneebälle“!</b>\n\n'
+                 '1. Öffne die Festung: Die Bälle warten schon im Lager.\n'
+                 '2. Antworte in der Gruppe einem Spieler mit '
+                 '<code>снежок</code>.\n'
+                 '3. Sammle Energie und verbessere die Festung.\n\n'
+                 'Das Spiel ist saisonal: Details in den Regeln.'),
+        'launch': '🏰 Festung öffnen', 'rules': '📖 So spielst du', 'skip': 'Überspringen',
+    },
 }
 
 

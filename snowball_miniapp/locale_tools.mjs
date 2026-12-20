@@ -1,5 +1,5 @@
 // Проверка будущих загружаемых пакетов без изменения работающего RU/EN клиента.
-import { STRINGS, GAME_TIPS, PLANNED_LOCALES, LOCALE_EFFECT_IDS, validateLocalePayload } from './app.js';
+import { STRINGS, GAME_TIPS, PLANNED_LOCALES, LOCALE_EFFECT_IDS, LOCALE_ACHIEVEMENT_IDS, validateLocalePayload } from './app.js';
 
 export const NEW_LANGUAGES = PLANNED_LOCALES;
 
@@ -13,6 +13,8 @@ export function makeLocaleTemplate(code) {
     strings: Object.fromEntries(Object.keys(STRINGS.en).map(key => [key, ''])),
     tips: GAME_TIPS.en.map(() => ''),
     effects: Object.fromEntries(LOCALE_EFFECT_IDS.map(id => [id, ''])),
+    achievements: Object.fromEntries(LOCALE_ACHIEVEMENT_IDS.map(
+      id => [id, { title: '', desc: '' }])),
   };
 }
 

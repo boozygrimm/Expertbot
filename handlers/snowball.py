@@ -193,6 +193,73 @@ LAUNCHER_TEXTS: dict[str, dict[str, str]] = {
         ),
         'group_button': '❄️ Abrir la fortaleza en el chat privado del bot',
     },
+    'pt': {
+        'private': (
+            '❄️ <b>Bolas de neve · Fortaleza</b>\n\n'
+            'Aqui a fortaleza é gerida a sério: estoque de bolas e armazém, '
+            'fabricação manual, congelamento e efeito engraçado, XP de '
+            'temporada e Energia, diário da temporada e o top do teu último '
+            'chat.\n\n'
+            'Lança bolas nos chats com <code>снежок</code> (em resposta a '
+            'uma mensagem ou com <code>@username</code>). Visibilidade da '
+            'fortaleza: <code>+форт</code> e <code>-форт</code>.\n\n'
+            'Abre a fortaleza com o botão abaixo 👇'
+        ),
+        'button': '❄️ Abrir a fortaleza',
+        'group': (
+            '❄️ <b>Bolas de neve</b>\n\n'
+            'A fortaleza abre no chat privado do bot — carrega no botão '
+            'abaixo ou manda <code>/крепость</code>. Lança aqui mesmo: '
+            '<code>снежок</code> em resposta a uma mensagem ou '
+            '<code>снежок @username</code>.'
+        ),
+        'group_button': '❄️ Abrir a fortaleza no privado do bot',
+    },
+    'fr': {
+        'private': (
+            '❄️ <b>Boules de neige · Forteresse</b>\n\n'
+            "Ici la forteresse se gère vraiment : stock de boules et "
+            'entrepôt, fabrication manuelle, gel et effet rigolo, XP de '
+            'saison et Énergie, journal de saison et le top de ton dernier '
+            'chat.\n\n'
+            'Lance des boules dans les chats avec <code>снежок</code> (en '
+            'réponse à un message ou avec <code>@username</code>). '
+            'Visibilité de la forteresse : <code>+форт</code> et '
+            '<code>-форт</code>.\n\n'
+            'Ouvre la forteresse avec le bouton ci-dessous 👇'
+        ),
+        'button': '❄️ Ouvrir la forteresse',
+        'group': (
+            '❄️ <b>Boules de neige</b>\n\n'
+            'La forteresse s’ouvre dans le chat privé du bot — appuie sur '
+            'le bouton ci-dessous ou envoie <code>/крепость</code>. Lance '
+            'ici même : <code>снежок</code> en réponse à un message ou '
+            '<code>снежок @username</code>.'
+        ),
+        'group_button': '❄️ Ouvrir la forteresse dans le DM du bot',
+    },
+    'de': {
+        'private': (
+            '❄️ <b>Schneebälle · Festung</b>\n\n'
+            'Hier wird die Festung echt verwaltet: Schneebälle-Lager und '
+            'Warehouse, Handwerk, Frost und lustiger Effekt, saisonale XP '
+            'und Energie, Saison-Journal und die Top deines letzten Chats.\n\n'
+            'Wirf Schneebälle in Chats mit <code>снежок</code> (als Antwort '
+            'auf eine Nachricht oder mit <code>@username</code>). '
+            'Sichtbarkeit der Festung: <code>+форт</code> und '
+            '<code>-форт</code>.\n\n'
+            'Öffne die Festung mit dem Knopf unten 👇'
+        ),
+        'button': '❄️ Festung öffnen',
+        'group': (
+            '❄️ <b>Schneebälle</b>\n\n'
+            'Die Festung öffnet sich im Privatchat des Bots — drücke den '
+            'Knopf unten oder schick <code>/крепость</code>. Wirf direkt '
+            'hier: <code>снежок</code> als Antwort auf eine Nachricht oder '
+            '<code>снежок @username</code>.'
+        ),
+        'group_button': '❄️ Festung im DM des Bots öffnen',
+    },
 }
 
 #: Подписи кнопок карточки входа (правила, возврат, закрыть).
@@ -203,6 +270,9 @@ LAUNCHER_BUTTON_TEXTS: dict[str, dict[str, str]] = {
     'fa': {'rules': '📖 راهنمای بازی', 'back': '‹ منوی اصلی', 'close': '❌ بستن'},
     'it': {'rules': '📖 Come si gioca', 'back': '‹ Menu principale', 'close': '❌ Chiudi'},
     'es': {'rules': '📖 Cómo jugar', 'back': '‹ Menú principal', 'close': '❌ Cerrar'},
+    'pt': {'rules': '📖 Como jogar', 'back': '‹ Menu principal', 'close': '❌ Fechar'},
+    'fr': {'rules': '📖 Comment jouer', 'back': '‹ Menu principal', 'close': '❌ Fermer'},
+    'de': {'rules': '📖 So spielst du', 'back': '‹ Hauptmenü', 'close': '❌ Schließen'},
 }
 
 USERNAME_TOKEN_RE = re.compile(r'^@([A-Za-z0-9_]{2,32})$')

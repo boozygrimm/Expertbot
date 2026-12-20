@@ -1,0 +1,273 @@
+{
+  "language": "fr",
+  "direction": "ltr",
+  "strings": {
+    "title": "Boules de neige · Forteresse",
+    "loading": "Chargement de ta forteresse…",
+    "loginTitle": "Ouvre la forteresse depuis Telegram",
+    "loginBody": "Cette page fonctionne que dans Telegram : appuie sur « Boules de neige » dans le menu du bot ou envoie /крепость au bot.",
+    "errorTitle": "Impossible de charger la forteresse",
+    "retry": "Réessayer",
+    "refresh": "Actualiser",
+    "demoNotice": "Mode démonstration : données fictives.",
+    "offseasonTitle": "Saison fermée",
+    "offseasonBody": "Les Boules de neige vivent du 1er octobre au 1er mai. La nouvelle saison ouvre {when}.",
+    "offseasonHint": "L’ancien journal de saison reste dans les chats ; le stock repart de zéro.",
+    "storage": "Stock de boules",
+    "stockOf": "sur {cap} à l’entrepôt",
+    "stockProgressFull": "Entrepôt plein — lance des boules dans les chats !",
+    "stockProgressNext": "Prochaine boule dans {time}",
+    "stockProgressUpdating": "Mise à jour du stock…",
+    "stockProgressUnknown": "Actualise pour voir le minuteur de production.",
+    "productionHint": "Une boule se fabrique toute seule toutes les {time} (≈ {perHour}).",
+    "perHourUnit": "u/h",
+    "frozenPill": "Gelé",
+    "craftStart": "Fabriquer une boule à la main",
+    "craftOpen": "Fabriquer",
+    "craftBusy": "Fabrication… {time} restantes",
+    "craftReady": "Fabrication terminée — prends la boule !",
+    "craftCollect": "Prendre la boule",
+    "craftHintWarm": "Une fabrication terminée réduit tout gel restant de 10 s.",
+    "craftHintBase": "La fabrication manuelle prend {time}.",
+    "status": "État",
+    "frozenLine": "Encore gelé {time}.",
+    "frozenNone": "Pas gelé.",
+    "effectLine": "Effet : {title} (plus que {time})",
+    "effectNone": "Pas d’effet rigolo.",
+    "energyLabel": "Énergie",
+    "energyHint": "Énergie : +1 pour geler une cible non gelée et +1 pour un effet qui n’est pas encore actif dessus.",
+    "visibility": "Visibilité de la forteresse",
+    "visibilityVisible": "Visible : les autres joueurs peuvent voir ta carte de forteresse.",
+    "visibilityHidden": "Cachée : les autres joueurs ne voient pas ta carte de forteresse.",
+    "visibilityShow": "Rendre visible",
+    "visibilityHide": "Cacher la forteresse",
+    "buildingsHint": "Dépense de l’Énergie en bâtiments : les sous-niveaux s’appliquent aussitôt, les sauts de niveau (I–V) sont construits par le robot, une commande à la fois.",
+    "branch_warehouse": "Entrepôt",
+    "branch_workshop": "Atelier",
+    "branch_range": "Stand de tir",
+    "branch_polygon": "Polygone",
+    "branch_press": "Presse",
+    "branch_heater": "Poêle",
+    "branch_walls": "Murs",
+    "curWarehouse": "{value} emplacements d’entrepôt",
+    "curWorkshop": "+{value}% de production",
+    "curRange": "+{value} p.p. de chance de gel",
+    "curPolygon": "effets débloqués : {value} sur 25",
+    "curPress": "+{value} s de gel",
+    "curHeater": "−{value} s de gel reçu",
+    "curWalls": "−{value} p.p. de chance de gel sur toi",
+    "nextWarehouse": "+{gain} emplacements",
+    "nextWorkshop": "+{gain}% de production",
+    "nextRange": "+{gain} p.p. de chance de gel",
+    "nextPolygon": "nouvel effet : {title}",
+    "nextPress": "+{gain} s de gel",
+    "nextHeater": "−{gain} s de gel reçu",
+    "nextWalls": "−{gain} p.p. de chance de gel sur toi",
+    "levelShort": "Niv. {level}",
+    "stepShort": "étape {step}/{max}",
+    "nextPrefix": "Suivant",
+    "nextNone": "Branche entièrement améliorée",
+    "buildButton": "Améliorer · {price}",
+    "upgradeDone": "{branch} : étape {step} — fait !",
+    "upgradeStarted": "{branch} : saut de niveau en cours · {time}",
+    "buildingHere": "Construction… {time}",
+    "buildBanner": "Le robot construit : {branch} au niveau {level} · {time} restantes",
+    "buildJumpHint": "saut de niveau : {time}",
+    "notEnoughEnergy": "Énergie insuffisante : il faut {price}, tu as {energy}.",
+    "branchComplete": "Cette branche est déjà entièrement améliorée.",
+    "buildInProgressError": "Le robot construit encore — attends la fin.",
+    "journal": "Journal de saison",
+    "journalEmpty": "Rien pour l’instant : lance une boule à quelqu’un dans un chat.",
+    "top": "Top de ton dernier chat",
+    "topEmpty": "Tu n’as pas encore lancé de boules dans les chats cette saison.",
+    "topChat": "Chat : {chat}",
+    "topXp": "{xp} XP",
+    "massChat": "vers le chat",
+    "someone": "joueur",
+    "outcomeMiss": "raté",
+    "outcomeHit": "touché",
+    "outcomeFreeze": "gelé",
+    "outcomeDodge": "esquivé",
+    "streak": "×{n}",
+    "eventFreeze": "gelé",
+    "eventEnergy": "énergie +{n}",
+    "roomCraft": "Fabrication de boules",
+    "roomFrozen": "Gelé jusqu’à {time}",
+    "roomFrozenEnded": "le froid est passé",
+    "requestFailed": "Un souci est survenu, réessaie.",
+    "moduleDisabled": "Les Boules de neige sont désactivées pour le moment.",
+    "rateLimited": "Trop souvent, attends un peu.",
+    "craftAlready": "La fabrication est déjà en cours.",
+    "warehouseFull": "L’entrepôt est plein.",
+    "seasonClosed": "La saison est fermée.",
+    "timeHours": "{h} h {m} min",
+    "timeMin": "{m} min",
+    "timeSec": "{s} s",
+    "timeDays": "{d} j {h} h",
+    "sceneTitle": "Scène de la forteresse",
+    "sceneHint": "Touche un bâtiment pour ouvrir sa carte d’amélioration.",
+    "sceneLoading": "Chargement de la scène…",
+    "sceneBuilding": "Construction… {time}",
+    "closeCard": "Fermer",
+    "viewCap": "Voir",
+    "modeLabel": "Vue des bâtiments",
+    "railStatus": "État",
+    "railJournal": "Journal",
+    "railTop": "Top",
+    "railAchievements": "Succès",
+    "achievements": "Succès",
+    "achievementsSummary": "{n} débloqués sur {m}",
+    "achievementsEmpty": "Pas encore de succès — lance des boules et construis ta forteresse.",
+    "achievementNew": "🏅 Nouveau succès : {title}"
+  },
+  "tips": [
+    "❄️ Réponds à un message avec /snowball pour lancer contre ce joueur.",
+    "🎲 /snowball random choisit une cible non gelée au hasard.",
+    "👥 /snowball in chat 3 vise jusqu’à trois membres du chat.",
+    "🎯 Une série dépense toutes les boules et s’arrête au premier résultat qui n’est pas un raté.",
+    "⏳ Après un gel ciblé, attends 12 heures avant de viser ce joueur à nouveau.",
+    "🧊 Gelé, tu ne peux pas lancer, mais tu peux fabriquer et améliorer les bâtiments.",
+    "🧤 La fabrication manuelle fait une boule et réduit le gel restant de 10 secondes.",
+    "⚡ Gagne 1 énergie pour geler une cible non gelée, plus 1 pour un effet pas encore actif dessus.",
+    "✨ Reproduire le même effet actif sur une cible ne donne pas d’énergie d’effet en plus.",
+    "🏗️ Dépense l’énergie en bâtiments ; les sauts de niveau se construisent un à la fois.",
+    "📦 L’entrepôt augmente la capacité ; l’atelier accélère la production.",
+    "🛡️ Les murs réduisent la chance d’être gelé ; le poêle raccourcit les gels.",
+    "🏰 /форт montre la forteresse ; -форт cache la tienne aux autres joueurs.",
+    "📅 La saison va du 1er octobre au 1er mai (UTC)."
+  ],
+  "effects": {
+    "sneeze": "Éternuement",
+    "shiver": "Frissons",
+    "frost": "Gelure",
+    "icicles": "Icicles",
+    "red_nose": "Nez rouge",
+    "chattering": "Dents qui claquent",
+    "snow_in_boot": "Neige dans la botte",
+    "hiccups": "Hoquets",
+    "goosebumps": "Chair de poule",
+    "snot_icicle": "Moucheron glacé",
+    "numb_ears": "Oreilles engourdies",
+    "snowman": "Bonhomme de neige",
+    "snow_mustache": "Moustache de neige",
+    "icy_hair": "Coiffure glacée",
+    "frozen_phone": "Téléphone gelé",
+    "penguin_turn": "Dérive du pingouin",
+    "cold_coffee": "Café froid",
+    "penguin_walk": "Marche du pingouin",
+    "snow_angel": "Ange de neige",
+    "frosty_breath": "Haleine givrée",
+    "polar_bear": "Ours polaire",
+    "ice_brows": "Sourcils glacés",
+    "nose_icicle": "Nez en icicle",
+    "snow_beard": "Barbe de neve",
+    "icy_sneakers": "Baskets glacées",
+    "snowflake_tongue": "Langue glacée",
+    "blizzard_head": "Blizzard dans la tête",
+    "cold_fingers": "Doigts gelés",
+    "blue_lips": "Lèvres bleues",
+    "brain_freeze": "Glacé au cerveau",
+    "chilly_chair": "Chaise froide",
+    "snow_hat": "Chapeau de neige",
+    "icy_glasses": "Lunettes glacées",
+    "ice_cream_king": "Roi de la glace"
+  },
+  "achievements": {
+    "first_throw": {
+      "title": "Saison ouverte",
+      "desc": "La première boule de neige a volé dans le chat — l’hiver est dans les temps jusqu’au 1er mai."
+    },
+    "throws_10": {
+      "title": "Chute de neige dans le chat",
+      "desc": "Dix lancements — le modérateur du chat est déjà nerveux."
+    },
+    "throws_50": {
+      "title": "Bourrasque",
+      "desc": "Cinquante lancements — le journal de la forteresse n’a pas le temps de tout noter."
+    },
+    "throws_250": {
+      "title": "Tempête de neige",
+      "desc": "Deux cent cinquante lancements — les météos demandent poliment d’arrêter."
+    },
+    "first_freeze": {
+      "title": "Trente secondes",
+      "desc": "Premier gel : la victime est restée sous la glace exactement dans les règles."
+    },
+    "freezes_25": {
+      "title": "Le chauffage ne sert à rien",
+      "desc": "Vingt-cinq gels — même le Poêle de la forteresse regarde ailleurs."
+    },
+    "freezes_100": {
+      "title": "Chat bleu",
+      "desc": "Cent gels — la moitié du chat traîne avec « les Lèvres bleues »."
+    },
+    "many_targets": {
+      "title": "La file du congélateur",
+      "desc": "Dix victimes différentes — la file, comme à la cantine."
+    },
+    "dodge_10": {
+      "title": "Sans déconner",
+      "desc": "Dix esquives — à chaque fois, c’est un pauvre type du chat."
+    },
+    "counter_10": {
+      "title": "Adresse de retour",
+      "desc": "Dix boules de réponse : envoyées et reçues en retour sur-le-champ."
+    },
+    "seen_base_effects": {
+      "title": "Éternuement et frissons",
+      "desc": "Tous les effets de départ : Éternuement, Frissons, Gelure — l’horreur de base."
+    },
+    "seen_20_effects": {
+      "title": "La garde-robe du froid",
+      "desc": "Vingt effets — Moustaches de neige, Sourcils glacés, Dérive du pingouin."
+    },
+    "seen_all_effects": {
+      "title": "Blizzard dans la tête",
+      "desc": "Les 34 effets — du Moucheron glacé au Blizzard dans la tête."
+    },
+    "effect_dupe": {
+      "title": "Déjà vu",
+      "desc": "Tombé un effet que la victime a déjà — 5 fois."
+    },
+    "triple_wrap": {
+      "title": "Emballage triple",
+      "desc": "Mets à la victime trois effets en même temps."
+    },
+    "stack_master": {
+      "title": "Maître de l’emballage",
+      "desc": "Fais l’emballage triple 20 fois."
+    },
+    "first_upgrade": {
+      "title": "Le robot est content",
+      "desc": "Premier sous-niveau — le robot-maçon approuve en cliquant sa clé."
+    },
+    "energy_100": {
+      "title": "La charge est là",
+      "desc": "Cent ⚡ — le robot-maçon regarde déjà ton portefeuille avec convoitise."
+    },
+    "energy_1000": {
+      "title": "Réserve d’hiver",
+      "desc": "Mille ⚡ — de quoi tenir tout l’hiver jusqu’à la clôture de la saison le 1er mai."
+    },
+    "craft_10": {
+      "title": "Quinze minutes",
+      "desc": "Dix boules à la main — selon la notice, 15 minutes chacune."
+    },
+    "xp_500": {
+      "title": "Un seul rang",
+      "desc": "Cinq cents XP — il n’y a qu’un rang, mais la gloire en veut plus."
+    },
+    "xp_2000": {
+      "title": "Journal de légendes",
+      "desc": "Deux mille XP — tes lancements méritent le journal sous verre."
+    },
+    "branch_max": {
+      "title": "La coche au cahier",
+      "desc": "Une branche au max — le robot est content, les six autres font la queue."
+    },
+    "fortress_master": {
+      "title": "Sept sur sept",
+      "desc": "Entrepôt, Atelier, Polygone, Presse, Poêle et Murs — tout au max."
+    }
+  }
+}

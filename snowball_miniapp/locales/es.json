@@ -171,5 +171,103 @@
     "snow_hat": "Gorro de nieve",
     "icy_glasses": "Gafas heladas",
     "ice_cream_king": "Corona de helado"
+  },
+  "achievements": {
+    "first_throw": {
+      "title": "Temporada abierta",
+      "desc": "La primera bola de nieve salió volando al chat — el invierno va en horario hasta el 1 de mayo."
+    },
+    "throws_10": {
+      "title": "Nevada en el chat",
+      "desc": "Diez lanzamientos — el moderador del chat ya está nervioso."
+    },
+    "throws_50": {
+      "title": "Ventisca",
+      "desc": "Cincuenta lanzamientos — el diario de la fortaleza no da abasto."
+    },
+    "throws_250": {
+      "title": "Tormenta de nieve",
+      "desc": "Doscientos cincuenta lanzamientos — los meteorólogos piden cortésmente que pares."
+    },
+    "first_freeze": {
+      "title": "Treinta segundos",
+      "desc": "Primera congelación: la víctima estuvo bajo el hielo exactamente según las reglas."
+    },
+    "freezes_25": {
+      "title": "La calefacción no sirve",
+      "desc": "Veinticinco congelaciones — hasta la Estufa de la fortaleza mira hacia otro lado."
+    },
+    "freezes_100": {
+      "title": "Chat azul",
+      "desc": "Cien congelaciones — media del chat anda con «los labios azules»."
+    },
+    "many_targets": {
+      "title": "Cola al congelador",
+      "desc": "Diez distintos congelados — la cola, como en la cafetería."
+    },
+    "dodge_10": {
+      "title": "Ni hablar",
+      "desc": "Diez esquivas — cada vez le tocaba a un aleatorio del chat."
+    },
+    "counter_10": {
+      "title": "Dirección de vuelta",
+      "desc": "Diez bolas de respuesta: enviadas y recibidas de vuelta al instante."
+    },
+    "seen_base_effects": {
+      "title": "Estornudo y temblor",
+      "desc": "Todos los efectos iniciales: Estornudo, Temblor, Escarcha — el horror básico."
+    },
+    "seen_20_effects": {
+      "title": "El armario del frío",
+      "desc": "Veinte efectos — Bigotes de nieve, Cejas heladas, Giro del pingüino."
+    },
+    "seen_all_effects": {
+      "title": "Ventisca en la cabeza",
+      "desc": "Los 34 efectos — de Mocos helados a Ventisca en la cabeza."
+    },
+    "effect_dupe": {
+      "title": "Déjà vu",
+      "desc": "Salió un efecto que la víctima ya tiene puesto — 5 veces."
+    },
+    "triple_wrap": {
+      "title": "Envoltorio triple",
+      "desc": "Pon a la víctima tres efectos a la vez."
+    },
+    "stack_master": {
+      "title": "Maestro del envoltorio",
+      "desc": "Haz el envoltorio triple 20 veces."
+    },
+    "first_upgrade": {
+      "title": "El robot está contento",
+      "desc": "Primer subnivel — el robot constructor aprueba con un clic de llave."
+    },
+    "energy_100": {
+      "title": "Hay carga",
+      "desc": "Cien ⚡ — el robot constructor ya mira tu cartera con deseo."
+    },
+    "energy_1000": {
+      "title": "Reserva de invierno",
+      "desc": "Mil ⚡ — alcanza para todo el invierno hasta cerrar la temporada el 1 de mayo."
+    },
+    "craft_10": {
+      "title": "Quince minutos",
+      "desc": "Diez bolas a mano — según el manual, 15 minutos cada una."
+    },
+    "xp_500": {
+      "title": "Un solo rango",
+      "desc": "Quinientos XP — solo hay un rango, pero la fama pide más."
+    },
+    "xp_2000": {
+      "title": "Diario de leyendas",
+      "desc": "Dos mil XP — tus lanzamientos merecen el diario bajo cristal."
+    },
+    "branch_max": {
+      "title": "Palomita en el cuaderno",
+      "desc": "Una rama al máximo — el robot contento, las otras seis en fila."
+    },
+    "fortress_master": {
+      "title": "Siete de siete",
+      "desc": "Almacén, Taller, Rango, Polígono, Prensa, Estufa y Muros — todo al máximo."
+    }
   }
 }
