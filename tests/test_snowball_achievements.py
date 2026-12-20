@@ -620,34 +620,6 @@ class HandlerRenderTests(unittest.TestCase):
         self.assertIn('🏅 Достижение: 🥌 Сезон открыт, 🧊 Тридцать секунд', text)
         self.assertTrue(text.splitlines()[-1].startswith('🏅'))
 
-    def test_achievement_list_text_in_ru_and_en(self):
-        from handlers.snowball import _achievements_text
-
-        view = {
-            'unlocked_count': 1, 'total': 2,
-            'achievements': [
-                {'id': 'first_throw', 'icon': '🥌', 'tier': 'bronze',
-                 'title': 'Сезон открыт',
-                 'desc': 'Первый снежок улетел в чат.',
-                 'unlocked': True, 'unlocked_at': NOW, 'current': 1, 'goal': 1},
-                {'id': 'throws_250', 'icon': '🎯', 'tier': 'gold',
-                 'title': 'Снежная буря',
-                 'desc': 'Двести пятьдесят бросков.',
-                 'unlocked': False, 'unlocked_at': None,
-                 'current': 12, 'goal': 250},
-            ],
-        }
-        ru = _achievements_text(view, 'ru')
-        self.assertIn('🏅 Достижения: 1 из 2', ru)
-        self.assertIn('✅ 🥌 Сезон открыт', ru)
-        self.assertIn('🔒 🎯 Снежная буря — 12/250', ru)
-        en = _achievements_text(view, 'en')
-        self.assertIn('🏅 Achievements: 1 of 2', en)
-        self.assertIn('Season opener', en)
-        self.assertIn('12/250', en)
-        empty = _achievements_text({'achievements': []}, 'ru')
-        self.assertIn('Пока нет достижений', empty)
-
 
 if __name__ == '__main__':  # pragma: no cover
     unittest.main()

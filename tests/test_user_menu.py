@@ -50,9 +50,12 @@ class CommandMenuCleanupTests(unittest.TestCase):
         admin_cmds = [cmd for cmd, _ in bot_commands.ADMIN_PRIVATE_COMMAND_SPECS]
         group_cmds = [cmd for cmd, _ in bot_commands.GROUP_COMMAND_SPECS]
 
-        self.assertEqual(user_cmds, ['menu', 'raid', 'snowball', 'achievements'])
-        self.assertEqual(admin_cmds,
-                         ['panel', 'menu', 'raid', 'snowball', 'achievements'])
+        self.assertEqual(user_cmds, ['menu', 'raid', 'snowball'])
+        self.assertEqual(admin_cmds, ['panel', 'menu', 'raid', 'snowball'])
+        # Команда достижений не нужна в списке быстрых (решение владельца
+        # 2026-12-21) — ни в ЛС, ни в группе.
+        for cmds in (user_cmds, admin_cmds, group_cmds):
+            self.assertNotIn('achievements', cmds)
         self.assertIn('menu', group_cmds)
         self.assertIn('raid', group_cmds)
         self.assertIn('snowball', group_cmds)
