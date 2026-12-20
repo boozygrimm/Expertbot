@@ -342,7 +342,7 @@ class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_status_shows_auto_clean_interval(self):
         args = await self.click('snowball_owner:status')
-        self.assertIn('Автоочистка ответов в чатах: раз в 1 ч', args.args[0])
+        self.assertIn('Автоочистка (ответы и команды) в чатах: раз в 1 ч', args.args[0])
         self.assertIn('Режим ответов в чатах: тихий (имена)', args.args[0])
 
     async def test_clean_interval_button_asks_for_hours(self):

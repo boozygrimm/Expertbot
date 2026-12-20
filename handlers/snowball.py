@@ -995,19 +995,22 @@ async def _loud_mode(service: SnowballService) -> bool:
 
 
 async def _schedule_auto_clean(message: types.Message, sent: Any) -> None:
-    """Запланировать удаление ответа в группе по настройке пульта.
+    """Запланировать удаление ответа и самой команды в группе по настройке пульта.
 
-    Ошибка планирования не должна ломать ответ игрока: автоочистка —
-    косметика. Личка, выключенный интервал и тестовые заглушки отфильтровываются
-    внутри `snowball.cleanup`.
+    Правка владельца 2026-12-20 («почему не удалять команды тоже»): через час
+    в чате не остаётся ни ответа бота, ни следа команды игрока. Ошибка
+    планирования не должна ломать ответ игрока: автоочистка — косметика.
+    Личка, выключенный интервал и тестовые заглушки отфильтровываются
+    внутри `snowball.cleanup`; чужое сообщение бот удалит только при правах
+    админа на удаление — иначе job повторит и отбросит документ.
     """
-    try:
-        await schedule_auto_delete(
-            db,
-            getattr(getattr(message, 'chat', None), 'id', None),
-            getattr(sent, 'message_id', None))
-    except Exception:  # noqa: BLE001
-        logger.debug('Снежки: автоочистка не запланирована', exc_info=True)
+    chat_id = getattr(getattr(message, 'chat', None), 'id', None)
+    for message_id in (getattr(sent, 'message_id', None),
+                       getattr(message, 'message_id', None)):
+        try:
+            await schedule_auto_delete(db, chat_id, message_id)
+        except Exception:  # noqa: BLE001
+            logger.debug('Снежки: автоочистка не запланирована', exc_info=True)
 
 
 async def _reply_game(message: types.Message, *args: Any, **kwargs: Any) -> Any:

@@ -4,7 +4,8 @@
 mongomock-motor. Проверяют настройку интервала из пульта (default 60 мин,
 0 — выключить), планирование только для групп, job `run_due` (удаление
 просроченных, повтор до MAX_ATTEMPTS, потом документ отбрасывается) и
-обвязку `_reply_game`/`_answer_game` в хендлере.
+обвязку `_reply_game`/`_answer_game` в хендлере — в очередь уходят и ответ,
+и команда игрока (правка владельца 2026-12-20).
 """
 from __future__ import annotations
 
@@ -215,18 +216,22 @@ class CleanupQueueTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CleanupHandlerWiringTests(unittest.IsolatedAsyncioTestCase):
-    """Обвязка хендлера: `_reply_game` планирует и не падает при сбое."""
+    """Обвязка хендлера: `_reply_game` планирует ответ и команду, не падает при сбое."""
 
-    async def test_reply_game_schedules_with_chat_and_message_ids(self):
+    async def test_reply_game_schedules_reply_and_command_ids(self):
         from handlers import snowball as snowball_handlers
         sent = types.SimpleNamespace(message_id=555)
         message = types.SimpleNamespace(
-            chat=types.SimpleNamespace(id=GROUP),
+            chat=types.SimpleNamespace(id=GROUP), message_id=42,
             reply=mock.AsyncMock(return_value=sent))
         with mock.patch.object(snowball_handlers, 'schedule_auto_delete',
                                new=mock.AsyncMock()) as scheduled:
             result = await snowball_handlers._reply_game(message, 'текст')
-        scheduled.assert_awaited_once_with(snowball_handlers.db, GROUP, 555)
+        # В очередь уходят и ответ бота, и команда игрока (2026-12-20).
+        self.assertEqual(
+            scheduled.await_args_list,
+            [mock.call(snowball_handlers.db, GROUP, 555),
+             mock.call(snowball_handlers.db, GROUP, 42)])
         message.reply.assert_awaited_once_with('текст')
         self.assertIs(result, sent)
 
@@ -234,7 +239,7 @@ class CleanupHandlerWiringTests(unittest.IsolatedAsyncioTestCase):
         from handlers import snowball as snowball_handlers
         sent = types.SimpleNamespace(message_id=556)
         message = types.SimpleNamespace(
-            chat=types.SimpleNamespace(id=GROUP),
+            chat=types.SimpleNamespace(id=GROUP), message_id=43,
             reply=mock.AsyncMock(return_value=sent))
         with mock.patch.object(
                 snowball_handlers, 'schedule_auto_delete',
@@ -242,16 +247,49 @@ class CleanupHandlerWiringTests(unittest.IsolatedAsyncioTestCase):
             result = await snowball_handlers._reply_game(message, 'текст')
         self.assertIs(result, sent)
 
-    async def test_answer_game_schedules_group_hint(self):
+    async def test_reply_game_schedules_command_even_if_reply_fails(self):
+        # Сбой планирования ответа не должен оставить команду в чате навсегда.
+        from handlers import snowball as snowball_handlers
+        sent = types.SimpleNamespace(message_id=557)
+        message = types.SimpleNamespace(
+            chat=types.SimpleNamespace(id=GROUP), message_id=44,
+            reply=mock.AsyncMock(return_value=sent))
+        with mock.patch.object(
+                snowball_handlers, 'schedule_auto_delete',
+                new=mock.AsyncMock(side_effect=[RuntimeError('сбой'), None])) as scheduled:
+            result = await snowball_handlers._reply_game(message, 'текст')
+        self.assertIs(result, sent)
+        self.assertEqual(scheduled.await_count, 2)
+
+    async def test_answer_game_schedules_group_hint_and_command(self):
         from handlers import snowball as snowball_handlers
         sent = types.SimpleNamespace(message_id=777)
         message = types.SimpleNamespace(
-            chat=types.SimpleNamespace(id=GROUP),
+            chat=types.SimpleNamespace(id=GROUP), message_id=45,
             answer=mock.AsyncMock(return_value=sent))
         with mock.patch.object(snowball_handlers, 'schedule_auto_delete',
                                new=mock.AsyncMock()) as scheduled:
             await snowball_handlers._answer_game(message, 'подсказка')
-        scheduled.assert_awaited_once_with(snowball_handlers.db, GROUP, 777)
+        self.assertEqual(
+            scheduled.await_args_list,
+            [mock.call(snowball_handlers.db, GROUP, 777),
+             mock.call(snowball_handlers.db, GROUP, 45)])
+
+    @unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor для тестов')
+    async def test_reply_game_queues_both_ids_idempotently(self):
+        # Реальная очередь: ответ + команда; повтор (массовый бросок) не плодит доки.
+        from handlers import snowball as snowball_handlers
+        sent = types.SimpleNamespace(message_id=558)
+        message = types.SimpleNamespace(
+            chat=types.SimpleNamespace(id=GROUP), message_id=46,
+            reply=mock.AsyncMock(return_value=sent))
+        db = AsyncMongoMockClient().test
+        with mock.patch.object(snowball_handlers, 'db', db):
+            await snowball_handlers._reply_game(message, 'ответ 1')
+            await snowball_handlers._reply_game(message, 'ответ 2')
+        ids = {doc['_id'] for doc in
+               await db.snowball_pending_deletes.find().to_list(None)}
+        self.assertEqual(ids, {f'{GROUP}:558', f'{GROUP}:46'})
 
 
 if __name__ == '__main__':
