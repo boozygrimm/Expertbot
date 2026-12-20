@@ -201,7 +201,9 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(len(rows[0]), 1)
             self.assertIn('RU · EN', rows[0][0].text)
-            self.assertIn('Язык' if lang == 'ru' else 'Language', rows[0][0].text)
+            # Слово «Язык» убрано из кнопки — только глобус и коды (просьба владельца).
+            self.assertNotIn('Язык' if lang == 'ru' else 'Language', rows[0][0].text)
+            self.assertTrue(rows[0][0].text.startswith('🌐 '))
         text, picker = user_menu.language_menu_content('en')
         self.assertIn('Game languages are configured separately', text)
         self.assertIn('✅ English', [button.text for button in _all_buttons(picker)])

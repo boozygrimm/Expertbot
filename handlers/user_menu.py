@@ -130,10 +130,9 @@ def private_hub_content(raid_lang: str | None = None, *,
     )
     b.row(types.InlineKeyboardButton(
         text=_draft(lang, 'feedback', '💬 Feedback' if lang == 'en' else '💬 Обратная связь'), callback_data='fb:open'))
-    language_label = _draft(lang, 'language', 'Language' if lang == 'en' else 'Язык')
     language_codes = ' · '.join(code.upper() for code in _menu_languages())
     b.row(types.InlineKeyboardButton(
-        text=f'🌐 {language_label} · {language_codes}', callback_data=f'{USER_MENU_PREFIX}language'))
+        text=f'🌐 {language_codes}', callback_data=f'{USER_MENU_PREFIX}language'))
     b.row(
         types.InlineKeyboardButton(text=_draft(lang, 'refresh', '🔄 Refresh' if lang == 'en' else '🔄 Обновить'), callback_data=f'{USER_MENU_PREFIX}home'),
         types.InlineKeyboardButton(text=_draft(lang, 'close', '❌ Close' if lang == 'en' else '❌ Закрыть'), callback_data=f'{USER_MENU_PREFIX}close'),
