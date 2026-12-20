@@ -618,13 +618,19 @@ def _freeze_lines(item: dict[str, Any], *, prefix: str, name: str,
                   lang: str, config: Any) -> list[str]:
     lines = [phrase(lang, 'freeze', target=name)]
     seconds = item.get(prefix + 'freeze_seconds')
-    if seconds is not None:
+    title = _effect_title(config, item.get(prefix + 'effect_id'), lang)
+    duration = _format_duration(config.effect_duration_seconds, lang) if title else None
+    if seconds is not None and title:
+        # Лёд и эффект одной строкой: отчёт о броске короче (решение
+        # владельца 2026-12-20, показывать в чате только свежее).
+        label = '🧊 Заморозка' if lang == 'ru' else '🧊 Frozen'
+        lines.append(f'{label}: {_format_duration(seconds, lang)} · ✨ {title} — {duration}')
+    elif seconds is not None:
         label = '🧊 Заморозка' if lang == 'ru' else '🧊 Frozen'
         lines.append(f'{label}: {_format_duration(seconds, lang)}')
-    title = _effect_title(config, item.get(prefix + 'effect_id'), lang)
-    if title:
-        duration = _format_duration(config.effect_duration_seconds, lang)
+    elif title:
         lines.append(f'✨ {title} — {duration}')
+    if title:
         comment = effect_phrase(lang, item.get(prefix + 'effect_id'))
         if comment:
             lines.append(comment)
@@ -650,8 +656,12 @@ def _counter_lines(item: dict[str, Any], *, victim_name: str, lang: str, config:
 
 def _render_item_lines(item: dict[str, Any], *, lang: str, names: dict[int, dict[str, Any]],
                        caster_id: int, config: Any, include_hit_invite: bool = True,
-                       loud: bool = False) -> list[str]:
-    """Строки исхода одной цели (общие для одиночного броска и «в чат»)."""
+                       loud: bool = False, stats: list[str] | None = None) -> list[str]:
+    """Строки исхода одной цели (общие для одиночного броска и «в чат»).
+
+    `stats` — аккумулятор строк-цифров (опыт/энергия/запас): вызывающий
+    склеивает их в одну итоговую строку отчёта.
+    """
     t = TEXTS[lang]
     target_id = item.get('target_tg_id')
     target_name = _name(names, target_id, lang, loud)
@@ -708,7 +718,11 @@ def _render_item_lines(item: dict[str, Any], *, lang: str, names: dict[int, dict
                 other = None
             xp_parts.append(f"+{int(value)} {_name(names, other, lang, loud)}")
     if xp_parts:
-        lines.append(t['xp_line'].format(parts=', '.join(xp_parts)))
+        xp_text = t['xp_line'].format(parts=', '.join(xp_parts))
+        if stats is None:
+            lines.append(xp_text)
+        else:
+            stats.append(xp_text.rstrip('.'))
 
     hint_username = _hint_username(item, names, caster_id)
     if item.get('show_hint'):
@@ -774,6 +788,7 @@ def render_single_report(report: Any, *, lang: str, names: dict[int, dict[str, A
     item = _item_from_report(report)
     target_name = _name(names, report.target_tg_id, lang, loud)
     lines: list[str] = []
+    stats: list[str] = []
 
     if report.outcome == 'miss':
         if report.kind == 'salvo':
@@ -787,16 +802,19 @@ def render_single_report(report: Any, *, lang: str, names: dict[int, dict[str, A
             lines.append(t['salvo_prefix'].format(n=report.salvo_size, k=position))
         lines.extend(_render_item_lines(item, lang=lang, names=names, caster_id=caster_id,
                                         config=config, include_hit_invite=report.stock_left != 0,
-                                        loud=loud))
+                                        loud=loud, stats=stats))
 
+    # Опыт, энергия и запас — одной строкой цифр (отчёт короче).
     if report.energy_granted:
         who = _energy_recipient_name(report, item, lang=lang, names=names, caster_id=caster_id,
                                      loud=loud)
-        lines.append(t['energy_line'].format(n=int(report.energy_granted), who=who))
+        stats.append(t['energy_line'].format(n=int(report.energy_granted), who=who).rstrip('.'))
     if report.stock_left is not None:
-        lines.append(t['stock_line'].format(n=int(report.stock_left)))
-        if report.stock_left == 0:
-            lines.append(phrase(lang, 'empty_invite'))
+        stats.append(t['stock_line'].format(n=int(report.stock_left)).rstrip('.'))
+    if stats:
+        lines.append(' · '.join(stats))
+    if report.stock_left == 0:
+        lines.append(phrase(lang, 'empty_invite'))
     # Строка о новых достижениях — последней (решение владельца 2026-12-20).
     unlocked_line = format_unlocked_lines(getattr(report, 'unlocked', None) or [],
                                           lang)
@@ -813,21 +831,25 @@ def render_mass_report(report: Any, *, lang: str, names: dict[int, dict[str, Any
     items = list(report.per_target or [])
     for index, item in enumerate(items):
         is_last = index == len(items) - 1
+        stats: list[str] = []
         lines = _render_item_lines(item, lang=lang, names=names, caster_id=caster_id,
                                    config=config,
                                    include_hit_invite=not (is_last and report.stock_left == 0),
-                                   loud=loud)
+                                   loud=loud, stats=stats)
         if item.get('energy_granted'):
             who = _energy_recipient_name(
                 SimpleNamespace(outcome=item['outcome'],
                                 counter_outcome=item.get('counter_outcome'),
                                 target_tg_id=item['target_tg_id']),
                 item, lang=lang, names=names, caster_id=caster_id, loud=loud)
-            lines.append(t['energy_line'].format(n=int(item['energy_granted']), who=who))
+            stats.append(t['energy_line'].format(n=int(item['energy_granted']), who=who).rstrip('.'))
         if is_last and report.stock_left is not None:
-            lines.append(t['stock_line'].format(n=int(report.stock_left)))
-            if report.stock_left == 0:
-                lines.append(phrase(lang, 'empty_invite'))
+            stats.append(t['stock_line'].format(n=int(report.stock_left)).rstrip('.'))
+        # Цифры одной строкой в конце сообщения по цели.
+        if stats:
+            lines.append(' · '.join(stats))
+        if is_last and report.stock_left == 0:
+            lines.append(phrase(lang, 'empty_invite'))
         texts.append('\n'.join(lines))
     # Новые достижения — в первое сообщение, чтобы игрок увидел их сразу.
     unlocked_line = format_unlocked_lines(getattr(report, 'unlocked', None) or [],
