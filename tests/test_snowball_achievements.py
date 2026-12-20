@@ -122,7 +122,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(view['first_throw']['current'], 1)
         self.assertFalse(view['first_throw']['unlocked'])
         en = {item['id']: item for item in achievements.view(profile, 'en')}
-        self.assertEqual(en['first_throw']['title'], 'Snowball away')
+        self.assertEqual(en['first_throw']['title'], 'Season opener')
 
     def test_format_unlocked_lines_caps_and_joins(self):
         text = achievements.format_unlocked_lines(
@@ -131,7 +131,7 @@ class RegistryTests(unittest.TestCase):
         self.assertIn(',', text)
         self.assertTrue(text.endswith('…'))
         short = achievements.format_unlocked_lines(['first_throw'], 'en')
-        self.assertEqual(short, '🥌 Snowball away')
+        self.assertEqual(short, '🥌 Season opener')
         self.assertEqual(achievements.format_unlocked_lines([]), '')
 
     def test_special_stats_count_from_profile_state(self):
@@ -550,7 +550,7 @@ class ApiAchievementTests(unittest.IsolatedAsyncioTestCase):
         data = await resp.json()
         self.assertEqual(data['language'], 'en')
         first = data['achievements'][0]
-        self.assertEqual(first['title'], 'Snowball away')
+        self.assertEqual(first['title'], 'Season opener')
 
     async def test_achievements_rate_limited(self):
         statuses = []
@@ -592,7 +592,7 @@ class HandlerRenderTests(unittest.TestCase):
                                                        'first_freeze'])
         text = render_single_report(report, lang='ru', names={}, caster_id=1,
                                     config=models.DEFAULT_CONFIG)
-        self.assertIn('🏅 Достижение: 🥌 Снежок улетел, 🧊 Жертва посинела', text)
+        self.assertIn('🏅 Достижение: 🥌 Сезон открыт, 🧊 Тридцать секунд', text)
         self.assertTrue(text.splitlines()[-1].startswith('🏅'))
 
     def test_achievement_list_text_in_ru_and_en(self):
@@ -602,23 +602,23 @@ class HandlerRenderTests(unittest.TestCase):
             'unlocked_count': 1, 'total': 2,
             'achievements': [
                 {'id': 'first_throw', 'icon': '🥌', 'tier': 'bronze',
-                 'title': 'Снежок улетел',
-                 'desc': 'Первый бросок сезона — назад дороги нет.',
+                 'title': 'Сезон открыт',
+                 'desc': 'Первый снежок улетел в чат.',
                  'unlocked': True, 'unlocked_at': NOW, 'current': 1, 'goal': 1},
                 {'id': 'throws_250', 'icon': '🎯', 'tier': 'gold',
-                 'title': 'Снежкомёт',
-                 'desc': 'Двести пятьдесят бросков; рука не отвалилась.',
+                 'title': 'Снежная буря',
+                 'desc': 'Двести пятьдесят бросков.',
                  'unlocked': False, 'unlocked_at': None,
                  'current': 12, 'goal': 250},
             ],
         }
         ru = _achievements_text(view, 'ru')
         self.assertIn('🏅 Достижения: 1 из 2', ru)
-        self.assertIn('✅ 🥌 Снежок улетел', ru)
-        self.assertIn('🔒 🎯 Снежкомёт — 12/250', ru)
+        self.assertIn('✅ 🥌 Сезон открыт', ru)
+        self.assertIn('🔒 🎯 Снежная буря — 12/250', ru)
         en = _achievements_text(view, 'en')
         self.assertIn('🏅 Achievements: 1 of 2', en)
-        self.assertIn('Snowball away', en)
+        self.assertIn('Season opener', en)
         self.assertIn('12/250', en)
         empty = _achievements_text({'achievements': []}, 'ru')
         self.assertIn('Пока нет достижений', empty)
