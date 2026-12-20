@@ -316,6 +316,23 @@ def register_snowball_routes(
             'names': {str(tg_id): entry for tg_id, entry in names.items()},
         })
 
+    async def handle_achievements(request: web.Request) -> web.Response:
+        """Свои достижения сезона: реестр с прогрессом и моментами выдачи."""
+        user = await _auth_user(request)
+        if user is None:
+            return web.json_response(_error_payload('unauthorized'), status=401)
+        if service is None:
+            return web.json_response(_error_payload('module_disabled'), status=503)
+        if not _limited(f'snowball:achievements:{user["tg_id"]}', limit=60):
+            return web.json_response(_error_payload('rate_limited'), status=429)
+        try:
+            payload = await service.achievements_view(
+                user['tg_id'],
+                language=_parse_language(request.query.get('language')))
+        except SnowballError as exc:
+            return _service_error_response(exc)
+        return web.json_response(payload)
+
     async def handle_top(request: web.Request) -> web.Response:
         """Локальный топ беседы: имя, опыт, ранг участников-игроков этой беседы."""
         user = await _auth_user(request)
@@ -465,6 +482,7 @@ def register_snowball_routes(
     app.router.add_post(f'{SNOWBALL_API_PREFIX}/craft/start', handle_craft_start)
     app.router.add_post(f'{SNOWBALL_API_PREFIX}/craft/collect', handle_craft_collect)
     app.router.add_get(f'{SNOWBALL_API_PREFIX}/journal', handle_journal)
+    app.router.add_get(f'{SNOWBALL_API_PREFIX}/achievements', handle_achievements)
     app.router.add_get(f'{SNOWBALL_API_PREFIX}/top', handle_top)
     app.router.add_get(f'{SNOWBALL_API_PREFIX}/top/latest', handle_top_latest)
     app.router.add_post(f'{SNOWBALL_API_PREFIX}/language', handle_language)

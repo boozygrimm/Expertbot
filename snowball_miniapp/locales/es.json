@@ -113,7 +113,12 @@
     "modeLabel": "Vista de edificios",
     "railStatus": "Estado",
     "railJournal": "Diario",
-    "railTop": "Clasificación"
+    "railTop": "Clasificación",
+    "railAchievements": "Logros",
+    "achievements": "Logros",
+    "achievementsSummary": "Desbloqueados {n} de {m}",
+    "achievementsEmpty": "Aún no hay logros — lanza bolas de nieve y construye la fortaleza.",
+    "achievementNew": "🏅 Nuevo logro: {title}"
   },
   "tips": [
     "❄️ Responde a un mensaje con /snowball para lanzar a esa persona.",

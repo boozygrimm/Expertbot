@@ -31,6 +31,10 @@ from aiogram.filters.command import CommandObject
 from database import db
 from handlers.raid_public import replace_private_card_message
 from snowball import core
+from snowball.achievements import (
+    achievement_by_id,
+    format_unlocked_lines,
+)
 from snowball.messages import phrase
 from snowball.languages import available_ui_languages
 from snowball.effect_messages import effect_phrase
@@ -257,6 +261,12 @@ TEXTS: dict[str, dict[str, str]] = {
         'xp_you': '+{n} тебе',
         'energy_line': 'Энергия: +{n} ({who}).',
         'stock_line': 'Осталось снежков: {n}.',
+        'ach_unlocked_line': '🏅 Достижение: {line}',
+        'ach_header': '🏅 Достижения: {unlocked} из {total}',
+        'ach_done': '✅ {icon} {title} — {desc}',
+        'ach_locked': '🔒 {icon} {title} — {current}/{goal}',
+        'ach_empty': ('🏅 Пока нет достижений — бросай снежки в чатах '
+                      'и строй крепость.'),
         'hint': '💡 Ответь на сообщение соперника командой /снежок или напиши /снежок @{username}.',
         'hint_no_username': '💡 Ответь на сообщение соперника командой /снежок.',
         'hours': '{h} ч {m} мин',
@@ -316,6 +326,12 @@ TEXTS: dict[str, dict[str, str]] = {
         'xp_you': '+{n} for you',
         'energy_line': 'Energy: +{n} ({who}).',
         'stock_line': 'Snowballs left: {n}.',
+        'ach_unlocked_line': '🏅 Achievement: {line}',
+        'ach_header': '🏅 Achievements: {unlocked} of {total}',
+        'ach_done': '✅ {icon} {title} — {desc}',
+        'ach_locked': '🔒 {icon} {title} — {current}/{goal}',
+        'ach_empty': ('🏅 No achievements yet — throw snowballs in chats '
+                      'and build your fortress.'),
         'hint': '💡 Reply to a player with /snowball or write /snowball @{username}.',
         'hint_no_username': '💡 Reply to a player with /snowball.',
         'hours': '{h} h {m} min',
@@ -781,6 +797,11 @@ def render_single_report(report: Any, *, lang: str, names: dict[int, dict[str, A
         lines.append(t['stock_line'].format(n=int(report.stock_left)))
         if report.stock_left == 0:
             lines.append(phrase(lang, 'empty_invite'))
+    # Строка о новых достижениях — последней (решение владельца 2026-12-20).
+    unlocked_line = format_unlocked_lines(getattr(report, 'unlocked', None) or [],
+                                          lang)
+    if unlocked_line:
+        lines.append(t['ach_unlocked_line'].format(line=unlocked_line))
     return '\n'.join(lines)
 
 
@@ -808,6 +829,11 @@ def render_mass_report(report: Any, *, lang: str, names: dict[int, dict[str, Any
             if report.stock_left == 0:
                 lines.append(phrase(lang, 'empty_invite'))
         texts.append('\n'.join(lines))
+    # Новые достижения — в первое сообщение, чтобы игрок увидел их сразу.
+    unlocked_line = format_unlocked_lines(getattr(report, 'unlocked', None) or [],
+                                          lang)
+    if unlocked_line and texts:
+        texts[0] = texts[0] + '\n' + t['ach_unlocked_line'].format(line=unlocked_line)
     return texts
 
 
@@ -1099,6 +1125,11 @@ def _fortress_card(view: dict[str, Any], fallback_name: str) -> str:
         '@' + view['username'] if view.get('username') else fallback_name)
     lines = [f'🏰 Крепость: {name}', '',
              f'⭐ Опыт сезона: {view["seasonal_xp"]}']
+    achievements_total = int(view.get('achievements_total') or 0)
+    if achievements_total:
+        lines.append(f'🏅 Достижений: '
+                     f'{int(view.get("achievements_unlocked") or 0)}/'
+                     f'{achievements_total}')
     if view['freeze_seconds']:
         lines.append(f'🧊 Заморозка: ещё {_format_duration(view["freeze_seconds"], "ru")}')
     else:
@@ -1186,6 +1217,60 @@ async def cmd_fortress_card(message: types.Message, command: CommandObject) -> N
 async def cmd_fortress_card_without_slash(message: types.Message) -> None:
     parts = (message.text or '').strip().split(maxsplit=1)
     await _show_fortress_card(message, parts[1] if len(parts) > 1 else '')
+
+
+#: Алиасы команды достижений (правило языка §2): кириллица → RU, латиница → EN.
+RU_ACHIEVEMENT_COMMANDS = {'достижения'}
+
+
+def _achievements_text(view: dict[str, Any], lang: str) -> str:
+    """Список своих достижений: заголовок со счётчиком и строки прогресса.
+
+    Названия берутся из реестра на языке алиаса команды — так заголовок и
+    строки гарантированно одного языка, независимо от языка профиля.
+    """
+    t = TEXTS[lang]
+    items = view.get('achievements') or []
+    if not items:
+        return t['ach_empty']
+    lines = [t['ach_header'].format(
+        unlocked=int(view.get('unlocked_count') or 0),
+        total=int(view.get('total') or len(items)))]
+    for item in items:
+        entry = achievement_by_id(str(item.get('id') or ''))
+        if entry is not None:
+            title, icon = entry.title(lang), entry.icon
+        else:  # неизвестный id из старого кэша — показываем как есть
+            title = str(item.get('title') or item.get('id') or '')
+            icon = str(item.get('icon') or '')
+        if item.get('unlocked'):
+            desc = entry.description(lang) if entry is not None else str(item.get('desc') or '')
+            lines.append(t['ach_done'].format(icon=icon, title=title, desc=desc))
+        else:
+            lines.append(t['ach_locked'].format(
+                icon=icon, title=title,
+                current=int(item.get('current') or 0),
+                goal=int(item.get('goal') or 0)))
+    return '\n'.join(lines)
+
+
+@router.message(Command('достижения', 'achievements', ignore_case=True))
+async def cmd_achievements(message: types.Message, command: CommandObject) -> None:
+    sender = message.from_user
+    if sender is None or getattr(sender, 'is_bot', False):
+        return
+    lang = 'ru' if (command.command or '').lower() in RU_ACHIEVEMENT_COMMANDS else 'en'
+    service = get_service()
+    try:
+        view = await service.achievements_view(int(sender.id), language=lang)
+    except Exception:  # noqa: BLE001 - чужая ошибка БД не ломает чат
+        logger.exception('Снежки: не удалось получить достижения')
+        await _reply_game(message, TEXTS[lang]['error'], parse_mode=None)
+        return
+    if not view.get('season_active'):
+        await _reply_game(message, TEXTS[lang]['off_season'], parse_mode=None)
+        return
+    await _reply_game(message, _achievements_text(view, lang), parse_mode=None)
 
 
 def _is_fortress_toggle(message: types.Message) -> bool:

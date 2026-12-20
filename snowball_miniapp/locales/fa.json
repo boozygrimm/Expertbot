@@ -113,7 +113,12 @@
     "modeLabel": "نمای ساختمان‌ها",
     "railStatus": "وضعیت",
     "railJournal": "دفتر",
-    "railTop": "جدول"
+    "railTop": "جدول",
+    "railAchievements": "دستاوردها",
+    "achievements": "دستاوردها",
+    "achievementsSummary": "{n} از {m} دریافت شد",
+    "achievementsEmpty": "فعلاً هیچ دستاوردی نیست — سنجاب‌ها پرتاب کن و قلعه بساز.",
+    "achievementNew": "🏅 دستاورد جدید: {title}"
   },
   "tips": [
     "❄️ برای پرتاب به یک بازیکن، به پیام او با /snowball پاسخ بده.",

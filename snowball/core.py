@@ -195,6 +195,9 @@ def _apply_manual_craft_inplace(profile: Profile, now: float, config: Config) ->
         warmed = float(profile.frozen_until) - config.manual_craft_warm_seconds
         profile.frozen_until = warmed if warmed > now else None
     profile.manual_craft = None
+    # Счётчик ручных лепок достижений: `manual_craft` уже снят, поэтому
+    # повторный warm того же документа не удваивает ни снежок, ни счётчик.
+    profile.bump_stat('crafted')
     return True
 
 
@@ -304,6 +307,8 @@ def buy_upgrade(profile: Profile, branch: str, now: float,
         profile.energy = int(profile.energy) - price
     spent = profile.branch_energy_spent(branch) + price
     profile.upgrades[branch] = {'level': step, 'energy_spent': spent}
+    # Счётчик покупок достижений (покупка необратима — счётчик не откатывается).
+    profile.bump_stat('upgrades')
     hours = build_hours_for_step(step, config.upgrade_build_hours)
     build = None
     if hours > 0:
@@ -357,9 +362,14 @@ def check_stock(profile: Profile, needed: int, now: float,
 
 def spend_stock(profile: Profile, amount: int, now: float,
                 config: Config = DEFAULT_CONFIG) -> int:
-    """Списать `amount` снежков после проверки; возвращает остаток."""
+    """Списать `amount` снежков после проверки; возвращает остаток.
+
+    Вызывается только путями броска, поэтому здесь же растёт счётчик
+    бросков достижений (`throws`).
+    """
     check_stock(profile, amount, now, config)
     profile.stock = int(profile.stock) - int(amount)
+    profile.bump_stat('throws', int(amount))
     return int(profile.stock)
 
 
@@ -562,6 +572,11 @@ def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSourc
     was_frozen = old_end is not None
     target.frozen_until = new_end
 
+    # Счётчики достижений (см. snowball/achievements.py): заморозка засчитана,
+    # цель запоминается для «10 разных игроков».
+    attacker.bump_stat('freezes')
+    attacker.remember_frozen_target(int(target.tg_id))
+
     # Смешной эффект: новый «Замёрз» заменяет текущий эффект цели новым случайным;
     # реестр расширен действующими подуровнями Полигона атакующего (дизайн v3).
     effect_id = roll_effect_id(rng, config,
@@ -586,6 +601,8 @@ def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSourc
             energy.total += config.energy_new_effect_bonus
             energy.reasons.append('effect_new')
     attacker.energy += energy.total
+    if energy.total:
+        attacker.bump_stat('energy_earned', int(energy.total))
 
     xp = _hit_xp(attacker, target, config, grant_xp)
 
@@ -633,6 +650,8 @@ def _counter_throw(thrower: Profile, victim: Profile, now: float, rng: RandomSou
     elif outcome is Outcome.DODGE:
         resolution.counter_outcome = Outcome.DODGE
         sub = _no_effect_result(victim, Outcome.DODGE, now)
+        # Уворот от контр-снежка — в счётчик уворотов жертвы (достижения).
+        victim.bump_stat('dodges')
         # Без третьей цели уворот даёт только +10 бросавшему и +5 увернувшемуся.
         resolution.xp = XpResult(caster=config.xp_attacker, target=config.xp_target)
         thrower.seasonal_xp += config.xp_attacker
@@ -663,6 +682,8 @@ def _dodge_redirect(thrower: Profile, dodger: Profile, now: float, rng: RandomSo
     thrower.seasonal_xp += xp.caster
     dodger.seasonal_xp += xp.target
     resolution.xp = xp
+    # Уворот жертвы — в её счётчик уворотов (достижения).
+    dodger.bump_stat('dodges')
 
     if not chat_participants:
         return resolution  # в личке или в пустой беседе второго попадания нет
@@ -683,6 +704,8 @@ def _dodge_redirect(thrower: Profile, dodger: Profile, now: float, rng: RandomSo
     elif sub_outcome is Outcome.COUNTER:
         # Случайная цель бросает контр-снежок обратно бросавшему (глубина 1).
         sub = _no_effect_result(random_target, Outcome.COUNTER, now)
+        # Контр-снежок случайной цели — в её счётчик контратак (достижения).
+        random_target.bump_stat('counters')
         counter = _counter_throw(random_target, thrower, now, rng, config,
                                  grant_energy=grant_energy)
         resolution.counter = counter.counter
@@ -690,6 +713,9 @@ def _dodge_redirect(thrower: Profile, dodger: Profile, now: float, rng: RandomSo
         resolution.counter_xp = counter.xp
         resolution.energy = counter.energy
     else:
+        if sub_outcome is Outcome.DODGE:
+            # Уворот случайной цели — в её счётчик уворотов (достижения).
+            random_target.bump_stat('dodges')
         sub = _no_effect_result(random_target, sub_outcome, now)
 
     random_target.seasonal_xp += extra_xp
@@ -737,6 +763,8 @@ def resolve_throw(caster: Profile, target: Profile, outcome: Outcome, now: float
                                grant_energy=grant_energy)
 
     # Контратака: цель бросает бесплатный снежок обратно атакующему.
+    # Счётчик контратак цели (достижения): исход исходного броска — «контратака».
+    target.bump_stat('counters')
     counter = _counter_throw(target, caster, now, rng, config,
                              grant_energy=grant_energy)
     counter.outcome = Outcome.COUNTER  # исход исходного броска

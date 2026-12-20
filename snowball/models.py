@@ -526,6 +526,15 @@ class Profile:
     cooldowns: dict[int, float] = field(default_factory=dict)
     seen_effects: list[str] = field(default_factory=list)
     fortress_visible: bool = True  # MVP-флаг приватности `+креп` / `-креп`
+    #: Счётчики достижений сезона (см. `snowball/achievements.py`): броски,
+    #: заморозки, увороты, контратаки, лепка, покупки, накопленная Энергия.
+    #: Начинаются с нуля с момента выпуска достижений (2026-12-20).
+    stats: dict[str, int] = field(default_factory=dict)
+    #: Выданные достижения: id → момент выдачи (секунды эпохи UTC).
+    achievements: dict[str, float] = field(default_factory=dict)
+    #: Кого игрок заморожен хотя бы раз (для «10 разных целей»); дедупликация
+    #: и потолок — в `remember_frozen_target`.
+    frozen_targets: list[int] = field(default_factory=list)
     created_at: float = 0.0
     updated_at: float = 0.0
 
@@ -559,6 +568,12 @@ class Profile:
         document['cooldowns'] = {str(int(target)): float(ts)
                                  for target, ts in (self.cooldowns or {}).items()}
         document['seen_effects'] = list(self.seen_effects or [])
+        document['stats'] = {str(key): int(value)
+                             for key, value in (self.stats or {}).items()}
+        document['achievements'] = {str(key): float(value)
+                                    for key, value in (self.achievements or {}).items()}
+        document['frozen_targets'] = [int(value)
+                                      for value in (self.frozen_targets or [])]
         document['upgrades'] = {key: dict(value)
                                 for key, value in (self.upgrades or {}).items()}
         document['manual_craft'] = (dict(self.manual_craft) if self.manual_craft else None)
@@ -599,6 +614,29 @@ class Profile:
                              'started_at': float(build['started_at']),
                              'ends_at': float(build['ends_at'])}
         data['seen_effects'] = list(data.get('seen_effects') or [])
+        stats_raw = data.get('stats') or {}
+        data['stats'] = {}
+        for key, value in stats_raw.items():
+            try:
+                data['stats'][str(key)] = max(0, int(value))
+            except (TypeError, ValueError):
+                continue
+        achievements_raw = data.get('achievements') or {}
+        data['achievements'] = {}
+        for key, value in achievements_raw.items():
+            try:
+                data['achievements'][str(key)] = float(value)
+            except (TypeError, ValueError):
+                continue
+        frozen_raw = data.get('frozen_targets') or []
+        data['frozen_targets'] = []
+        for value in frozen_raw:
+            try:
+                uid = int(value)
+            except (TypeError, ValueError):
+                continue
+            if uid not in data['frozen_targets']:
+                data['frozen_targets'].append(uid)
         if 'tg_id' in data:
             data['tg_id'] = int(data['tg_id'])
         if 'season_id' in data:
@@ -625,6 +663,39 @@ class Profile:
     def polygon_steps(self) -> int:
         """Открытые подуровни Полигона (сколько эффектов реестра добавлено)."""
         return self.branch_steps('polygon')
+
+    # ---- счётчики достижений (см. snowball/achievements.py) --------------
+
+    def stat(self, key: str) -> int:
+        """Счётчик сезона (0 — не накапливался или профиль до достижений)."""
+        try:
+            return max(0, int((self.stats or {}).get(key, 0)))
+        except (TypeError, ValueError):
+            return 0
+
+    def bump_stat(self, key: str, amount: int = 1) -> int:
+        """Увеличить счётчик и вернуть новое значение (0 не уменьшает)."""
+        if self.stats is None:
+            self.stats = {}
+        value = max(0, self.stat(key) + int(amount))
+        self.stats[str(key)] = value
+        return value
+
+    #: Потолок списка замороженных целей: 1000 уникарных id (~8 КБ документа).
+    FROZEN_TARGETS_LIMIT = 1000
+
+    def remember_frozen_target(self, tg_id: int) -> None:
+        """Запомнить замороженную цель (дедупликация, потолок — без потери свежих)."""
+        if self.frozen_targets is None:
+            self.frozen_targets = []
+        uid = int(tg_id)
+        if uid in self.frozen_targets:
+            return
+        if len(self.frozen_targets) >= self.FROZEN_TARGETS_LIMIT:
+            # Потолок: достижение «10 разных» достигается задолго до него;
+            # новые цели важнее старых — вытесняем первую запись.
+            self.frozen_targets.pop(0)
+        self.frozen_targets.append(uid)
 
     def pending_build(self, now: float) -> dict[str, Any] | None:
         """Заказ стройки, который ещё идёт (`ends_at > now`), иначе `None`."""

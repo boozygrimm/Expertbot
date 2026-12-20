@@ -609,6 +609,9 @@ class SnowballApiDisabledTests(AioHTTPTestCase):
         journal = await self.client.get(
             '/api/snowball/journal', headers=auth_headers(1))
         self.assertEqual(journal.status, 503)
+        achievements = await self.client.get(
+            '/api/snowball/achievements', headers=auth_headers(1))
+        self.assertEqual(achievements.status, 503)
         self.assertIsNone(await self.db['snowball_profiles'].find_one({'tg_id': 1}))
         self.assertIsNone(await self.db['snowball_command_keys'].find_one({}))
 

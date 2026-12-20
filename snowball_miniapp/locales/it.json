@@ -113,7 +113,12 @@
     "modeLabel": "Vista edifici",
     "railStatus": "Stato",
     "railJournal": "Diario",
-    "railTop": "Classifica"
+    "railTop": "Classifica",
+    "railAchievements": "Traguardi",
+    "achievements": "Traguardi",
+    "achievementsSummary": "Sbloccati {n} su {m}",
+    "achievementsEmpty": "Nessun traguardo ancora — lancia palloni di neve e costruisci la fortezza.",
+    "achievementNew": "🏅 Nuovo traguardo: {title}"
   },
   "tips": [
     "❄️ Rispondi a un messaggio con /snowball per lanciare a quella persona.",

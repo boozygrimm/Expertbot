@@ -4,6 +4,19 @@
 а не из внутренних модулей. MongoDB-обвязка — только в `store.py` (Этап C).
 Документация: docs/SNOWBALL_GAME_PROTOCOL.md.
 """
+from .achievements import (
+    ACHIEVEMENTS,
+    ACHIEVEMENT_IDS,
+    Achievement,
+    achievement_by_id,
+    achievement_value,
+    evaluate as evaluate_achievements,
+    format_unlocked_lines,
+    progress as achievement_progress,
+    unlock as unlock_achievements,
+    unlocked_ids,
+    view as achievement_view,
+)
 from .core import (
     EnergyResult,
     MassResolution,
@@ -99,6 +112,10 @@ from .models import (
 )
 
 __all__ = [
+    "ACHIEVEMENTS", "ACHIEVEMENT_IDS", "Achievement",
+    "achievement_by_id", "achievement_value", "achievement_progress",
+    "achievement_view", "evaluate_achievements", "unlock_achievements",
+    "unlocked_ids", "format_unlocked_lines",
     "BASE_OUTCOME_WEIGHTS", "DEFAULT_CONFIG", "DEFAULT_EFFECTS", "OUTCOME_SEVERITY",
     "PLAYER_RANK", "UPGRADE_BRANCHES",
     "Config", "Effect", "Outcome", "Profile",

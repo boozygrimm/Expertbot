@@ -326,3 +326,40 @@ else:
 Stage A — точка останова для значений и неоднозначностей из §13. **2026-12-15 владелец разрешил продолжить разработку и утвердил структуру кода Этапа B** (`snowball/{__init__,core,models,store}.py`, `handlers/snowball.py`, `tests/test_snowball_{core,store}.py`; см. план, Этап B). **Этап B выполнен 2026-12-15:** ядро `snowball/core.py` и `snowball/models.py` (без Telegram/Mongo, время и RNG — параметры, нерешённые значения — поля `Config`), тонкое хранилище `snowball/store.py` (коллекции `snowball_*`, индексы/TTL §12), тесты `tests/test_snowball_core.py` и `tests/test_snowball_store.py` (mongomock-motor). Обработчик `handlers/snowball.py`, подключение к `database.py`, API и Mini App — этапы C–E.
 
 **Этап C выполнен 2026-12-15** (решение владельца «Да, начинай Этап C»; API — только «крепость» Mini App): доменный сервис `snowball/service.py` (`SnowballService` — единый серверный сервис для будущего Telegram-обработчика и Mini App: броски, серия, «рандом», «в чат N», ручная лепка, чтение состояния/журнала/топа, сезонная очистка), настройки `snowball/settings.py` (`SNOWBALL_ENABLED=1` включает модуль и создание индексов `snowball_*` в `database.py`; по умолчанию выключен; в панели фич — фича «snowball» по умолчанию выключена), HTTP-роуты `/api/snowball/*` (`snowball_api.py`, подключены в `app_setup.start_healthcheck_server` рядом с RAID): `GET /health`, `GET|POST /state`, `POST /craft/start`, `POST /craft/collect`, `GET /journal` (только свой), `GET /top?chat_id=…` (локальный топ беседы). Личность — только из `Telegram.WebApp.initData`, проверенного `raid_api.verify_telegram_init_data`; rate limits и лимит JSON-тела 4 КБ; CORS — те же origin, что у RAID. Тесты: `tests/test_snowball_service.py`, `tests/test_snowball_api.py`. Telegram-обработчик `handlers/snowball.py` и Mini App — этапы D–E; **Этап D выполнен 2026-12-16**: `handlers/snowball.py` (роутер подключается в `app_setup.configure_dispatcher()` только при `SNOWBALL_ENABLED=1`), команды `/снежок`/`/снежки`/`/snowball`, `+креп`/`-креп`; `ChatLoggerMiddleware` пишет `user_id`/`username`/`username_lower`/`is_bot` в `messages` для резолва `@username` и пула «в чат N» (`SnowballStore.find_user_id_by_username`, `chat_message_users`); `SnowballService.set_fortress_visibility` и создание профилей участников истории беседы при случайной цели; тесты `tests/test_snowball_handlers.py`. Снежная Mini App — этап E.
+
+## 16. Достижения (сезонные, 2026-12-20)
+
+Решение владельца 2026-12-20: сезонные (сбрасываются 1 мая вместе с
+профилем), объявление — строкой в отчёте о броске, набор реестра — на
+усмотрение агента (владелец поправит после первого показа).
+
+- **Реестр** — `snowball/achievements.py`: 21 достижение, тиры
+  bronze/silver/gold, условие `stat ≥ goal` (или особый стат для эффектов и
+  построек), подписи RU/EN. Порядок реестра — порядок показа в боте и Mini
+  App. Проверка реестра — `validate_registry()` (тест).
+- **Счётчики** — `Profile.stats` (сериализуется в документ профиля):
+  `throws` (в `spend_stock` — списание = брошенный снежок), `freezes` и
+  `energy_earned` (в `_freeze_hit`, при `applied=True`), `dodges`
+  (`_dodge_redirect`, `_counter_throw` — уворот засчитан жертве),
+  `counters` (`resolve_throw`/`_dodge_redirect` — контратака засчитана
+  бросавшему её), `crafted` (в `_apply_manual_craft_inplace`),
+  `upgrades` (в `buy_upgrade`). Отдельные поля профиля:
+  `frozen_targets` — уникальные замороженные цели (потолок 1000, для
+  «Знакомый всем»), `achievements` — id → момент выдачи (UTC).
+- **Особые статы** читаются из состояния профиля: `seasonal_xp`,
+  `seen_effects` (все/стартовые), лучшая ветка, число веток на максимуме —
+  поэтому достижения опыта, эффектов и построек доступны профилям,
+  созданным до выпуска фичи; счётчики действий начинаются с нуля.
+- **Выдача** — `achievements.unlock(profile, now)` идемпотентна; в сервисе
+  вызывается **до** CAS-записи профилей в циклах броска, при покупке
+  подуровня, при завершении лепки и при чтении (`get_state`,
+  `achievements_view`): проигранная гонка перечитывает профили и применяет
+  выдачу заново без дублей. Новые id бросающего попадают в
+  `CommandReport.unlocked` (переживает кэш идемпотентности) и рендерятся
+  строкой «🏅 Достижение: …» в ответе чата.
+- **Показ:** `/достижения` / `/achievements` (язык — по алиасу, как у
+  `/снежок`/`/snowball`), строка `🏅 Достижений: X/Y` в карточке крепости,
+  Mini App — кнопка «Достижения» (шторка со списком и прогрессом, тост о
+  новом достижении после покупки/лепки), API —
+  `GET /api/snowball/achievements` (реестр с прогрессом и моментами
+  выдачи; межсезонье — пустой список без профиля).
