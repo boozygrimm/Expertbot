@@ -426,6 +426,7 @@ class SnowballApiTests(AioHTTPTestCase):
         self.assertAlmostEqual(data['next_snowball_at'], self.now + 3600, places=3)
         self.assertIn('season_start', data)
         self.assertIn('effect_title', data)
+        self.assertIn('effects', data)
 
     async def test_language_endpoint_persists_and_validates(self):
         missing = await self.client.post(
@@ -609,6 +610,9 @@ class SnowballApiDisabledTests(AioHTTPTestCase):
         journal = await self.client.get(
             '/api/snowball/journal', headers=auth_headers(1))
         self.assertEqual(journal.status, 503)
+        achievements = await self.client.get(
+            '/api/snowball/achievements', headers=auth_headers(1))
+        self.assertEqual(achievements.status, 503)
         self.assertIsNone(await self.db['snowball_profiles'].find_one({'tg_id': 1}))
         self.assertIsNone(await self.db['snowball_command_keys'].find_one({}))
 

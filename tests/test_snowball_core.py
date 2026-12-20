@@ -245,6 +245,18 @@ class EffectExpiryTests(unittest.TestCase):
         self.assertIsNone(profile.effect)
         self.assertIsNone(profile.active_effect(NOW + 6 * 3600))
 
+    def test_stack_expiry_removes_only_ended_effects(self):
+        profile = core.create_profile(1, NOW)
+        profile.effects = [
+            {'id': 'sneeze', 'since': NOW, 'until': NOW + 100},
+            {'id': 'shiver', 'since': NOW + 1, 'until': NOW + 200},
+        ]
+        self.assertFalse(core.apply_effect_expiry(profile, NOW + 50))
+        self.assertTrue(core.apply_effect_expiry(profile, NOW + 150))
+        self.assertEqual([entry['id'] for entry in profile.effects], ['shiver'])
+        self.assertEqual(profile.effect['id'], 'shiver')
+        self.assertEqual(profile.active_effect(NOW + 150)['id'], 'shiver')
+
 
 class OutcomeRollTests(unittest.TestCase):
     def test_base_weights_are_65_25_5_5(self):
@@ -435,7 +447,7 @@ class FreezeResolutionTests(unittest.TestCase):
                                    NOW + 32, SeqRandom([0]), config)
         self.assertEqual(third.energy.total, 2)
 
-    def test_different_active_effect_is_rewarded_and_replaces_previous(self):
+    def test_different_active_effect_is_rewarded_and_stacks(self):
         caster, target = make_pair()
         sneeze = models.Config(effects=(models.Effect('sneeze', 1, 'Чихает', 'Sneeze'),))
         shiver = models.Config(effects=(models.Effect('shiver', 1, 'Дрожь', 'Shiver'),))
@@ -444,9 +456,43 @@ class FreezeResolutionTests(unittest.TestCase):
                                       NOW + 10, SeqRandom([0]), shiver)
         self.assertEqual(switched.energy.total, 1)  # цель ещё заморожена
         self.assertEqual(target.effect['id'], 'shiver')
+        # Разные эффекты складываются в стак, а не заменяют друг друга
+        # (решение владельца 2026-12-20).
+        self.assertEqual([entry['id'] for entry in target.effects],
+                         ['sneeze', 'shiver'])
+        # Повтор уже висящего эффекта — дубль в стаке: без бонуса за «новый
+        # эффект», но срок этого эффекта продлевается.
         back = core.resolve_throw(caster, target, models.Outcome.FREEZE,
                                   NOW + 20, SeqRandom([0]), sneeze)
-        self.assertEqual(back.energy.total, 1)
+        self.assertEqual(back.energy.total, 0)
+        self.assertEqual([entry['id'] for entry in target.effects],
+                         ['sneeze', 'shiver'])
+        refreshed = next(entry for entry in target.effects
+                         if entry['id'] == 'sneeze')
+        self.assertEqual(refreshed['until'], NOW + 20 + 6 * 3600)
+        self.assertEqual(caster.stat('effect_duplicates'), 1)
+
+    def test_effect_stack_caps_at_limit_and_counts_combo(self):
+        caster, target = make_pair()
+        effects = tuple(models.Effect(f'e{index}', 1, f'Эффект {index}',
+                                      f'Effect {index}')
+                        for index in range(1, 6))
+        config = models.Config(effects=effects)
+        resolutions = []
+        for index, roll in enumerate((0.1, 0.3, 0.5, 0.7, 0.9)):
+            resolutions.append(core.resolve_throw(
+                caster, target, models.Outcome.FREEZE, NOW + index * 10,
+                SeqRandom([roll]), config=config))
+        # Лимит 3: старейшие вытесняются, порядок — хронологический.
+        self.assertEqual([entry['id'] for entry in target.effects],
+                         ['e3', 'e4', 'e5'])
+        # Комбо засчитано ровно один раз — когда стак вырос до полного.
+        self.assertEqual(caster.stat('stacks_3'), 1)
+        combo = resolutions[2].target.combo_effect_ids
+        self.assertEqual(combo, ('e1', 'e2', 'e3'))
+        self.assertEqual(resolutions[3].target.combo_effect_ids, ())
+        # Все эффекты разные — дежавю не было.
+        self.assertEqual(caster.stat('effect_duplicates'), 0)
 
     def test_weaker_effect_on_frozen_target_changes_nothing(self):
         caster, target = make_pair()
@@ -948,6 +994,19 @@ class ProfileSerializationTests(unittest.TestCase):
         self.assertEqual(restored.seen_effects, ['sneeze'])
         self.assertEqual(restored.upgrades, {'workshop': {'level': 1, 'energy_spent': 3}})
         self.assertEqual((restored.seasonal_xp, restored.energy), (15, 4))
+
+    def test_legacy_single_effect_document_migrates_to_stack(self):
+        document = models.new_profile(3, 2026, NOW).to_document()
+        document.pop('effects', None)
+        document['effect'] = {'id': 'sneeze', 'since': 1.0, 'until': 2.0}
+        profile = models.Profile.from_document(document)
+        self.assertEqual([entry['id'] for entry in profile.effects], ['sneeze'])
+        self.assertEqual(profile.effect['id'], 'sneeze')
+        # Новый документ пишет и стак, и старый ключ.
+        profile.effects.append({'id': 'shiver', 'since': 3.0, 'until': 4.0})
+        saved = profile.to_document()
+        self.assertEqual(len(saved['effects']), 2)
+        self.assertEqual(saved['effect']['id'], 'shiver')
 
     def test_from_document_ignores_unknown_fields(self):
         document = {'tg_id': 1, 'season_id': 2025, 'stock': 2, '_id': 'x', 'extra': True}

@@ -113,7 +113,12 @@
     "modeLabel": "Вигляд споруд",
     "railStatus": "Стан",
     "railJournal": "Журнал",
-    "railTop": "Топ"
+    "railTop": "Топ",
+    "railAchievements": "Досягнення",
+    "achievements": "Досягнення",
+    "achievementsSummary": "Отримано {n} із {m}",
+    "achievementsEmpty": "Поки що жодного досягнення — кидай сніжки й будуй фортецю.",
+    "achievementNew": "🏅 Нове досягнення: {title}"
   },
   "tips": [
     "❄️ Відповідай на повідомлення командою «снежок», щоб кинути в гравця.",

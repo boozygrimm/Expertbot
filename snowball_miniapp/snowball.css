@@ -348,6 +348,18 @@ body {
 .row-extra { flex: none; font-weight: 700; color: var(--sb-warm); font-size: 13px; white-space: nowrap; }
 .top-rank { color: var(--sb-accent); font-weight: 800; margin-right: 6px; }
 .top-me { color: var(--sb-accent-strong); font-weight: 700; }
+/* Достижения: цветная полоска тира слева, закрытые приглушены. */
+.ach-row { position: relative; padding-left: 10px; }
+.ach-row::before {
+  content: ''; position: absolute; left: 0; top: 2px; bottom: 2px;
+  width: 3px; border-radius: 2px; background: transparent;
+}
+.ach-row.ach-bronze::before { background: #d79a5b; }
+.ach-row.ach-silver::before { background: #c9d4e0; }
+.ach-row.ach-gold::before { background: var(--sb-warm); }
+.ach-row.ach-locked .row-title { color: var(--sb-muted); }
+.ach-row.ach-locked .row-extra { color: var(--sb-muted); }
+.ach-row.ach-done .row-extra { color: var(--sb-up); }
 .toast {
   position: fixed;
   left: 50%;

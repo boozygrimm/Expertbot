@@ -195,6 +195,9 @@ def _apply_manual_craft_inplace(profile: Profile, now: float, config: Config) ->
         warmed = float(profile.frozen_until) - config.manual_craft_warm_seconds
         profile.frozen_until = warmed if warmed > now else None
     profile.manual_craft = None
+    # Счётчик ручных лепок достижений: `manual_craft` уже снят, поэтому
+    # повторный warm того же документа не удваивает ни снежок, ни счётчик.
+    profile.bump_stat('crafted')
     return True
 
 
@@ -219,14 +222,16 @@ def apply_manual_craft(profile: Profile, now: float, config: Config = DEFAULT_CO
 
 
 def _apply_effect_expiry_inplace(profile: Profile, now: float) -> bool:
-    effect = profile.effect
-    if not effect:
+    """Снять из стака истёкшие эффекты. `True` — если стак изменился."""
+    if not profile.effects:
         return False
-    until = effect.get('until')
-    if isinstance(until, (int, float)) and until <= now:
-        profile.effect = None
-        return True
-    return False
+    remaining = [entry for entry in profile.effects
+                 if not (isinstance(entry.get('until'), (int, float))
+                         and float(entry.get('until')) <= now)]
+    if len(remaining) == len(profile.effects):
+        return False
+    profile.effects = remaining
+    return True
 
 
 def apply_effect_expiry(profile: Profile, now: float, config: Config = DEFAULT_CONFIG) -> bool:
@@ -304,6 +309,8 @@ def buy_upgrade(profile: Profile, branch: str, now: float,
         profile.energy = int(profile.energy) - price
     spent = profile.branch_energy_spent(branch) + price
     profile.upgrades[branch] = {'level': step, 'energy_spent': spent}
+    # Счётчик покупок достижений (покупка необратима — счётчик не откатывается).
+    profile.bump_stat('upgrades')
     hours = build_hours_for_step(step, config.upgrade_build_hours)
     build = None
     if hours > 0:
@@ -357,9 +364,14 @@ def check_stock(profile: Profile, needed: int, now: float,
 
 def spend_stock(profile: Profile, amount: int, now: float,
                 config: Config = DEFAULT_CONFIG) -> int:
-    """Списать `amount` снежков после проверки; возвращает остаток."""
+    """Списать `amount` снежков после проверки; возвращает остаток.
+
+    Вызывается только путями броска, поэтому здесь же растёт счётчик
+    бросков достижений (`throws`).
+    """
     check_stock(profile, amount, now, config)
     profile.stock = int(profile.stock) - int(amount)
+    profile.bump_stat('throws', int(amount))
     return int(profile.stock)
 
 
@@ -501,6 +513,10 @@ class TargetResolved:
     frozen_until_after: float | None = None
     effect_id: str | None = None
     effect_until: float | None = None
+    #: Стак жертвы в момент комбо «вырос до полного» (решение владельца
+    #: 2026-12-20): три id подряд — повод для реплики в отчёте. Пусто,
+    #: если комбо не случилось.
+    combo_effect_ids: tuple[str, ...] = ()
     energy: EnergyResult = field(default_factory=EnergyResult)
     xp: XpResult = field(default_factory=XpResult)
 
@@ -562,17 +578,46 @@ def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSourc
     was_frozen = old_end is not None
     target.frozen_until = new_end
 
-    # Смешной эффект: новый «Замёрз» заменяет текущий эффект цели новым случайным;
-    # реестр расширен действующими подуровнями Полигона атакующего (дизайн v3).
+    # Счётчики достижений (см. snowball/achievements.py): заморозка засчитана,
+    # цель запоминается для «10 разных игроков».
+    attacker.bump_stat('freezes')
+    attacker.remember_frozen_target(int(target.tg_id))
+
+    # Смешной эффект: стак до `effect_stack_limit` одновременно (решение
+    # владельца 2026-12-20); реестр расширен подуровнями Полигона атакующего
+    # (дизайн v3). Повтор уже висящего эффекта продлевает его срок и не даёт
+    # бонуса за «новый эффект»: дубликат = эффект уже есть в стаке жертвы.
     effect_id = roll_effect_id(rng, config,
                                polygon_steps=active_branch_steps(attacker, 'polygon', now))
-    previous_effect = target.effect or {}
-    same_effect_active = (previous_effect.get('id') == effect_id
-                          and float(previous_effect.get('until') or 0) > now)
-    effect_is_new = effect_id is not None and not same_effect_active
+    # Истёкшие записи снимаются сразу — в проверке дубликата они не участвуют.
+    target.effects = [entry for entry in (target.effects or [])
+                      if float(entry.get('until') or 0) > now]
+    stack_ids = [str(entry.get('id')) for entry in target.effects]
+    effect_is_new = effect_id is not None and effect_id not in stack_ids
+    effect_until_value: float | None = None
+    combo_ids: tuple[str, ...] = ()
     if effect_id is not None:
-        target.effect = {'id': effect_id, 'since': float(now),
-                         'until': float(now) + config.effect_duration_seconds}
+        if effect_is_new:
+            entry = {'id': effect_id, 'since': float(now),
+                     'until': float(now) + config.effect_duration_seconds}
+            target.effects.append(entry)
+            while len(target.effects) > config.effect_stack_limit:
+                target.effects.pop(0)  # вытесняется самый старый эффект
+            effect_until_value = float(entry['until'])
+        else:
+            for entry in target.effects:
+                if str(entry.get('id')) == effect_id:
+                    entry['until'] = float(now) + config.effect_duration_seconds
+                    effect_until_value = float(entry['until'])
+                    break
+        # Комбо «тройная упаковка»: стак вырос до полного объёма — реплика
+        # в отчёте и счётчики достижений (`stacks_3`).
+        if (len(target.effects) >= config.effect_stack_limit
+                and len(stack_ids) < config.effect_stack_limit):
+            combo_ids = tuple(str(entry.get('id')) for entry in target.effects)
+            attacker.bump_stat('stacks_3')
+        if not effect_is_new:
+            attacker.bump_stat('effect_duplicates')
         # Историческое поле остаётся совместимым со старыми профилями.
         if effect_id not in attacker.seen_effects:
             attacker.seen_effects.append(effect_id)
@@ -586,13 +631,16 @@ def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSourc
             energy.total += config.energy_new_effect_bonus
             energy.reasons.append('effect_new')
     attacker.energy += energy.total
+    if energy.total:
+        attacker.bump_stat('energy_earned', int(energy.total))
 
     xp = _hit_xp(attacker, target, config, grant_xp)
 
     return TargetResolved(outcome=Outcome.FREEZE, applied=True,
                           frozen_until_before=old_end, frozen_until_after=new_end,
                           effect_id=effect_id,
-                          effect_until=target.effect['until'] if target.effect else None,
+                          effect_until=effect_until_value,
+                          combo_effect_ids=combo_ids,
                           energy=energy, xp=xp)
 
 
@@ -633,6 +681,8 @@ def _counter_throw(thrower: Profile, victim: Profile, now: float, rng: RandomSou
     elif outcome is Outcome.DODGE:
         resolution.counter_outcome = Outcome.DODGE
         sub = _no_effect_result(victim, Outcome.DODGE, now)
+        # Уворот от контр-снежка — в счётчик уворотов жертвы (достижения).
+        victim.bump_stat('dodges')
         # Без третьей цели уворот даёт только +10 бросавшему и +5 увернувшемуся.
         resolution.xp = XpResult(caster=config.xp_attacker, target=config.xp_target)
         thrower.seasonal_xp += config.xp_attacker
@@ -663,6 +713,8 @@ def _dodge_redirect(thrower: Profile, dodger: Profile, now: float, rng: RandomSo
     thrower.seasonal_xp += xp.caster
     dodger.seasonal_xp += xp.target
     resolution.xp = xp
+    # Уворот жертвы — в её счётчик уворотов (достижения).
+    dodger.bump_stat('dodges')
 
     if not chat_participants:
         return resolution  # в личке или в пустой беседе второго попадания нет
@@ -683,6 +735,8 @@ def _dodge_redirect(thrower: Profile, dodger: Profile, now: float, rng: RandomSo
     elif sub_outcome is Outcome.COUNTER:
         # Случайная цель бросает контр-снежок обратно бросавшему (глубина 1).
         sub = _no_effect_result(random_target, Outcome.COUNTER, now)
+        # Контр-снежок случайной цели — в её счётчик контратак (достижения).
+        random_target.bump_stat('counters')
         counter = _counter_throw(random_target, thrower, now, rng, config,
                                  grant_energy=grant_energy)
         resolution.counter = counter.counter
@@ -690,6 +744,9 @@ def _dodge_redirect(thrower: Profile, dodger: Profile, now: float, rng: RandomSo
         resolution.counter_xp = counter.xp
         resolution.energy = counter.energy
     else:
+        if sub_outcome is Outcome.DODGE:
+            # Уворот случайной цели — в её счётчик уворотов (достижения).
+            random_target.bump_stat('dodges')
         sub = _no_effect_result(random_target, sub_outcome, now)
 
     random_target.seasonal_xp += extra_xp
@@ -737,6 +794,8 @@ def resolve_throw(caster: Profile, target: Profile, outcome: Outcome, now: float
                                grant_energy=grant_energy)
 
     # Контратака: цель бросает бесплатный снежок обратно атакующему.
+    # Счётчик контратак цели (достижения): исход исходного броска — «контратака».
+    target.bump_stat('counters')
     counter = _counter_throw(target, caster, now, rng, config,
                              grant_energy=grant_energy)
     counter.outcome = Outcome.COUNTER  # исход исходного броска

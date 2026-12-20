@@ -98,9 +98,11 @@ const ALL_IDS = [
   'build-banner', 'journal-title', 'journal-rows', 'journal-empty', 'top-title',
   'top-chat', 'top-rows', 'top-empty', 'demo-notice', 'refresh-btn', 'toast',
   'stats-band', 'stock-count', 'stock-mini-bar', 'craft-open',
-  'btn-top', 'btn-journal', 'btn-status', 'hint-box',
+  'btn-top', 'btn-journal', 'btn-status', 'btn-achievements', 'hint-box',
   'tiles-view',
-  'card-storage', 'card-status', 'card-journal', 'card-top',
+  'card-storage', 'card-status', 'card-journal', 'card-achievements', 'card-top',
+  'achievements-title', 'achievements-summary', 'achievement-rows',
+  'achievements-empty', 'close-achievements',
   'close-storage', 'close-status', 'close-journal', 'close-top',
   'card-scene', 'view-toggle', 'view-ico', 'view-cap', 'scene-stage', 'scene-bg',
   'scene-layers', 'scene-hits', 'scene-loading', 'scene-selected', 'scene-close',
@@ -137,11 +139,14 @@ function activeState(extra = {}) {
     is_frozen: false,
     effect: null,
     effect_title: null,
+    effects: [],
     seasonal_xp: 12,
     energy: 1,
     rank: 'player',
     upgrades: {},
     seen_effects: [],
+    achievements_unlocked: [],
+    achievements_total: 24,
     fortress_visible: true,
     ...extra,
   };
@@ -266,6 +271,24 @@ test('freeze and effect lines are rendered when active', () => {
   assert.equal(view.effect, true);
   assert.match(view.effectText, /Чихает/);
   assert.match(view.effectText, /6 ч/);
+});
+
+test('effect stack from the server is joined into one line', () => {
+  const state = activeState({
+    is_frozen: true, frozen_until: NOW + 20,
+    effect: { id: 'shiver', since: NOW + 5, until: NOW + 6 * 3600 },
+    effect_title: 'Дрожь',
+    // Сервер шлёт стак свежим первым (решение владельца 2026-12-20).
+    effects: [
+      { id: 'shiver', until: NOW + 6 * 3600 },
+      { id: 'sneeze', until: NOW + 3600 },
+    ],
+  });
+  const view = describeTimer(state, 'ru', NOW);
+  assert.equal(view.effect, true);
+  assert.match(view.effectText, /Дрожь · /);
+  // «ещё» считается по самому раннему истечению из стака.
+  assert.match(view.effectText, /1 ч/);
 });
 
 test('journal labels are translated in all six UI languages', () => {
@@ -1642,4 +1665,93 @@ test('Persian draft declares RTL without changing the Russian and English defaul
   assert.equal(localeDirection('ru'), 'ltr');
   assert.equal(localeDirection('en'), 'ltr');
   resetLocalePayload('fa');
+});
+
+// ---------------------------------------------------------------------------
+// Достижения
+// ---------------------------------------------------------------------------
+
+function sampleAchievements() {
+  return [
+    { id: 'first_throw', icon: '🥌', tier: 'bronze', title: 'Первый снежок',
+      desc: 'Брось свой первый снежок в чате.', unlocked: true, unlocked_at: NOW - 50,
+      current: 1, goal: 1 },
+    { id: 'first_upgrade', icon: '🔨', tier: 'bronze', title: 'Первый кирпич',
+      desc: 'Купи первый подуровень постройки.', unlocked: false, unlocked_at: null,
+      current: 0, goal: 1 },
+    { id: 'throws_250', icon: '🎯', tier: 'gold', title: 'Снежный снайпер',
+      desc: 'Соверши 250 бросков.', unlocked: false, unlocked_at: null,
+      current: 12, goal: 250 },
+  ];
+}
+
+test('achievementRow shows a checkmark for unlocked and progress for locked', () => {
+  const app = createApp({
+    document: fakeDocument(ALL_IDS), window: createFakeWindow(),
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+  });
+  const row = app._internal.achievementRow;
+  const done = row(sampleAchievements()[0]);
+  assert.equal(done.unlocked, true);
+  assert.equal(done.extra, '✓');
+  assert.equal(done.title, '🥌 Первый снежок');
+  assert.equal(done.tier, 'bronze');
+  const locked = row(sampleAchievements()[2]);
+  assert.equal(locked.unlocked, false);
+  assert.equal(locked.extra, '12/250');
+  assert.equal(locked.tier, 'gold');
+  assert.equal(locked.sub, 'Соверши 250 бросков.');
+});
+
+test('start fetches achievements and renders the sheet with summary', async () => {
+  const fetch = async (url) => {
+    if (url.includes('/state')) return { ok: true, json: async () => activeState() };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    if (url.includes('/achievements')) {
+      return { ok: true, json: async () => ({ ok: true, unlocked_count: 1, total: 3, achievements: sampleAchievements() }) };
+    }
+    return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  app.start(); // bind() вешает обработчики кнопок шторок
+  await app.refreshAll(true);
+  assert.equal(doc._nodes['achievement-rows'].children.length, 3);
+  assert.equal(doc._nodes['achievements-summary'].textContent, 'Получено 1 из 3');
+  assert.equal(doc._nodes['achievements-summary'].hidden, false);
+  assert.equal(doc._nodes['achievements-empty'].hidden, true);
+  assert.match(doc._nodes['achievement-rows'].children[0].className, /ach-done/);
+  assert.match(doc._nodes['achievement-rows'].children[1].className, /ach-locked/);
+  // Полоса рельса: кнопка достижений подписана и открывает свою шторку.
+  assert.equal(doc._nodes['btn-achievements'].textContent, 'Достижения');
+  doc._nodes['btn-achievements'].click();
+  assert.equal(doc._nodes['card-achievements'].hidden, false);
+  assert.equal(doc._nodes['card-journal'].hidden, true);
+});
+
+test('new achievements after an upgrade are toasted without a refetch', async () => {
+  const fetch = async (url) => {
+    if (url.endsWith('/upgrade')) {
+      return { ok: true, json: async () => activeState({
+        achievements_unlocked: ['first_upgrade'], energy: 0,
+      }) };
+    }
+    if (url.includes('/state')) return { ok: true, json: async () => activeState() };
+    if (url.includes('/journal')) return { ok: true, json: async () => ({ events: [], names: {} }) };
+    if (url.includes('/achievements')) {
+      return { ok: true, json: async () => ({ ok: true, unlocked_count: 1, total: 3, achievements: sampleAchievements() }) };
+    }
+    return { ok: true, json: async () => ({ chat_id: null, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ fetch });
+  await app.refreshAll(true);
+  // В фейковом DOM тост стартует видимым (в HTML атрибут hidden не моделируется).
+  doc._nodes.toast.hidden = true;
+  await app.buyUpgrade('warehouse');
+  assert.equal(doc._nodes.toast.hidden, false);
+  assert.match(doc._nodes.toast.textContent, /Новое достижение/);
+  assert.match(doc._nodes.toast.textContent, /Первый кирпич/);
+  // Повторное состояние с тем же списком — без повторного тоста.
+  doc._nodes.toast.hidden = true;
+  await app.buyUpgrade('warehouse');
+  assert.equal(doc._nodes.toast.hidden, true);
 });

@@ -407,6 +407,9 @@ class Config:
 
     # Смешной эффект: 6 часов (утверждено 2026-12-15 временно, до балансировки).
     effect_duration_seconds: float = 6.0 * 3600.0
+    #: Сколько эффектов может висеть на жертве одновременно (стак; решение
+    #: владельца 2026-12-20). При переполнении вытесняется самый старый.
+    effect_stack_limit: int = 3
 
     # Кулдаун 12 ч на пару «бросающий → цель» (утверждено 2026-12-14).
     cooldown_seconds: float = 12.0 * 3600.0
@@ -513,7 +516,11 @@ class Profile:
     last_production_at: float = 0.0
     manual_craft: dict[str, float] | None = None
     frozen_until: float | None = None
-    effect: dict[str, Any] | None = None
+    #: Стак смешных эффектов жертвы (решение владельца 2026-12-20): до
+    #: `Config.effect_stack_limit` записей `{'id', 'since', 'until'}` в
+    #: порядке накопления. Свойство `effect` — последний элемент стака
+    #: (совместимость со старым одиночным слотом).
+    effects: list[dict[str, Any]] = field(default_factory=list)
     seasonal_xp: int = 0
     energy: int = 0
     upgrades: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -526,6 +533,15 @@ class Profile:
     cooldowns: dict[int, float] = field(default_factory=dict)
     seen_effects: list[str] = field(default_factory=list)
     fortress_visible: bool = True  # MVP-флаг приватности `+креп` / `-креп`
+    #: Счётчики достижений сезона (см. `snowball/achievements.py`): броски,
+    #: заморозки, увороты, контратаки, лепка, покупки, накопленная Энергия.
+    #: Начинаются с нуля с момента выпуска достижений (2026-12-20).
+    stats: dict[str, int] = field(default_factory=dict)
+    #: Выданные достижения: id → момент выдачи (секунды эпохи UTC).
+    achievements: dict[str, float] = field(default_factory=dict)
+    #: Кого игрок заморожен хотя бы раз (для «10 разных целей»); дедупликация
+    #: и потолок — в `remember_frozen_target`.
+    frozen_targets: list[int] = field(default_factory=list)
     created_at: float = 0.0
     updated_at: float = 0.0
 
@@ -534,14 +550,31 @@ class Profile:
     def is_frozen(self, now: float) -> bool:
         return self.frozen_until is not None and self.frozen_until > now
 
+    @property
+    def effect(self) -> dict[str, Any] | None:
+        """Самый свежий эффект стака (совместимость со старым слотом `effect`)."""
+        if not self.effects:
+            return None
+        return max(self.effects, key=lambda entry: float(entry.get('since') or 0))
+
+    @effect.setter
+    def effect(self, value: dict[str, Any] | None) -> None:
+        # Запись в «старый слот» заменяет стак записью из одного эффекта.
+        self.effects = [dict(value)] if value else []
+
+    def active_effects(self, now: float) -> list[dict[str, Any]]:
+        """Эффекты стака, которые ещё действуют (в порядке накопления)."""
+        active: list[dict[str, Any]] = []
+        for entry in self.effects:
+            until = entry.get('until')
+            if isinstance(until, (int, float)) and until > now:
+                active.append(entry)
+        return active
+
     def active_effect(self, now: float) -> dict[str, Any] | None:
-        effect = self.effect
-        if not effect:
-            return None
-        until = effect.get('until')
-        if isinstance(until, (int, float)) and until <= now:
-            return None
-        return effect
+        """Последний действующий эффект (для отображения одной строки)."""
+        active = self.active_effects(now)
+        return active[-1] if active else None
 
     def has_manual_craft(self) -> bool:
         return bool(self.manual_craft)
@@ -559,9 +592,17 @@ class Profile:
         document['cooldowns'] = {str(int(target)): float(ts)
                                  for target, ts in (self.cooldowns or {}).items()}
         document['seen_effects'] = list(self.seen_effects or [])
+        document['stats'] = {str(key): int(value)
+                             for key, value in (self.stats or {}).items()}
+        document['achievements'] = {str(key): float(value)
+                                    for key, value in (self.achievements or {}).items()}
+        document['frozen_targets'] = [int(value)
+                                      for value in (self.frozen_targets or [])]
         document['upgrades'] = {key: dict(value)
                                 for key, value in (self.upgrades or {}).items()}
         document['manual_craft'] = (dict(self.manual_craft) if self.manual_craft else None)
+        document['effects'] = [dict(entry) for entry in (self.effects or [])]
+        # Старый ключ — последний элемент стака (совместимость при откате).
         document['effect'] = dict(self.effect) if self.effect else None
         document['build'] = dict(self.build) if self.build else None
         return document
@@ -578,11 +619,21 @@ class Profile:
             craft = data['manual_craft']
             data['manual_craft'] = {'started_at': float(craft['started_at']),
                                     'duration_ms': float(craft['duration_ms'])}
-        if data.get('effect') is not None:
-            effect = data['effect']
-            data['effect'] = {'id': str(effect['id']),
-                              'since': float(effect['since']),
-                              'until': float(effect['until'])}
+        # Стак эффектов: новый ключ `effects`; старые документы с одним
+        # `effect` мигрируют в стак из одного элемента при чтении.
+        raw_effects = data.get('effects')
+        if raw_effects is None:
+            legacy = document.get('effect')
+            raw_effects = [legacy] if legacy else []
+        stack: list[dict[str, Any]] = []
+        for entry in raw_effects or []:
+            try:
+                stack.append({'id': str(entry['id']),
+                              'since': float(entry['since']),
+                              'until': float(entry['until'])})
+            except (KeyError, TypeError, ValueError):
+                continue
+        data['effects'] = stack
         upgrades: dict[str, dict[str, Any]] = {}
         for key, value in (data.get('upgrades') or {}).items():
             entry = dict(value)
@@ -599,6 +650,29 @@ class Profile:
                              'started_at': float(build['started_at']),
                              'ends_at': float(build['ends_at'])}
         data['seen_effects'] = list(data.get('seen_effects') or [])
+        stats_raw = data.get('stats') or {}
+        data['stats'] = {}
+        for key, value in stats_raw.items():
+            try:
+                data['stats'][str(key)] = max(0, int(value))
+            except (TypeError, ValueError):
+                continue
+        achievements_raw = data.get('achievements') or {}
+        data['achievements'] = {}
+        for key, value in achievements_raw.items():
+            try:
+                data['achievements'][str(key)] = float(value)
+            except (TypeError, ValueError):
+                continue
+        frozen_raw = data.get('frozen_targets') or []
+        data['frozen_targets'] = []
+        for value in frozen_raw:
+            try:
+                uid = int(value)
+            except (TypeError, ValueError):
+                continue
+            if uid not in data['frozen_targets']:
+                data['frozen_targets'].append(uid)
         if 'tg_id' in data:
             data['tg_id'] = int(data['tg_id'])
         if 'season_id' in data:
@@ -625,6 +699,39 @@ class Profile:
     def polygon_steps(self) -> int:
         """Открытые подуровни Полигона (сколько эффектов реестра добавлено)."""
         return self.branch_steps('polygon')
+
+    # ---- счётчики достижений (см. snowball/achievements.py) --------------
+
+    def stat(self, key: str) -> int:
+        """Счётчик сезона (0 — не накапливался или профиль до достижений)."""
+        try:
+            return max(0, int((self.stats or {}).get(key, 0)))
+        except (TypeError, ValueError):
+            return 0
+
+    def bump_stat(self, key: str, amount: int = 1) -> int:
+        """Увеличить счётчик и вернуть новое значение (0 не уменьшает)."""
+        if self.stats is None:
+            self.stats = {}
+        value = max(0, self.stat(key) + int(amount))
+        self.stats[str(key)] = value
+        return value
+
+    #: Потолок списка замороженных целей: 1000 уникарных id (~8 КБ документа).
+    FROZEN_TARGETS_LIMIT = 1000
+
+    def remember_frozen_target(self, tg_id: int) -> None:
+        """Запомнить замороженную цель (дедупликация, потолок — без потери свежих)."""
+        if self.frozen_targets is None:
+            self.frozen_targets = []
+        uid = int(tg_id)
+        if uid in self.frozen_targets:
+            return
+        if len(self.frozen_targets) >= self.FROZEN_TARGETS_LIMIT:
+            # Потолок: достижение «10 разных» достигается задолго до него;
+            # новые цели важнее старых — вытесняем первую запись.
+            self.frozen_targets.pop(0)
+        self.frozen_targets.append(uid)
 
     def pending_build(self, now: float) -> dict[str, Any] | None:
         """Заказ стройки, который ещё идёт (`ends_at > now`), иначе `None`."""
@@ -656,7 +763,6 @@ def new_profile(tg_id: int, season_id: int, now: float,
         last_production_at=now,
         manual_craft=None,
         frozen_until=None,
-        effect=None,
         seasonal_xp=0,
         energy=0,
         upgrades={},

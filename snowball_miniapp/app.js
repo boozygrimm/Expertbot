@@ -11,7 +11,7 @@ const PLATE_KEYS = ['warehouse', 'workshop', 'range', 'polygon', 'press', 'heate
 // Вторичные карточки крепости: в режиме сцены они скрыты и открываются
 // шторками с рельса, в режиме «списком» показываются как обычный стек.
 const PANEL_CARDS = ['card-storage', 'card-status',
-  'card-journal', 'card-top'];
+  'card-journal', 'card-achievements', 'card-top'];
 const LEVEL_ROMAN = ['—', 'I', 'II', 'III', 'IV', 'V'];
 const BRANCH_UNITS = {
   warehouse: 'places', workshop: 'percent', range: 'pp', polygon: 'effects',
@@ -176,6 +176,11 @@ const STRINGS = {
     railStatus: 'Состояние',
     railJournal: 'Журнал',
     railTop: 'Топ',
+    railAchievements: 'Достижения',
+    achievements: 'Достижения',
+    achievementsSummary: 'Получено {n} из {m}',
+    achievementsEmpty: 'Пока нет ни одного достижения — бросай снежки и строй крепость.',
+    achievementNew: '🏅 Новое достижение: {title}',
   },
   en: {
     title: 'Snowballs · Fortress',
@@ -290,6 +295,11 @@ const STRINGS = {
     railStatus: 'Status',
     railJournal: 'Journal',
     railTop: 'Top',
+    railAchievements: 'Achievements',
+    achievements: 'Achievements',
+    achievementsSummary: 'Unlocked {n} of {m}',
+    achievementsEmpty: 'No achievements yet — throw snowballs and build your fortress.',
+    achievementNew: '🏅 New achievement: {title}',
   },
 };
 
@@ -317,10 +327,10 @@ function normalizeLang(raw) {
 // Черновые пакеты не появляются в выборе и не загружаются при старте.
 // Версия совпадает с первыми 12 символами sha256 файла и проверяется тестом.
 const LOCALE_PACKS = Object.freeze({
-  uk: Object.freeze({ path: 'snowball_miniapp/locales/uk.json', version: '39188fcee487' }),
-  fa: Object.freeze({ path: 'snowball_miniapp/locales/fa.json', version: '60b905f4fd18' }),
-  it: Object.freeze({ path: 'snowball_miniapp/locales/it.json', version: '5055c5cd02f0' }),
-  es: Object.freeze({ path: 'snowball_miniapp/locales/es.json', version: '7448bfa6549e' }),
+  uk: Object.freeze({ path: 'snowball_miniapp/locales/uk.json', version: '6ef61acc6aa5' }),
+  fa: Object.freeze({ path: 'snowball_miniapp/locales/fa.json', version: '6b81952283fa' }),
+  it: Object.freeze({ path: 'snowball_miniapp/locales/it.json', version: '96bdfc4ad8f8' }),
+  es: Object.freeze({ path: 'snowball_miniapp/locales/es.json', version: 'c1d0dccdc725' }),
 });
 const PLANNED_LOCALES = Object.freeze(['uk', 'fa', 'it', 'es']);
 // Сверяется с серверным реестром эффектов отдельным тестом.
@@ -580,15 +590,24 @@ function describeTimer(state, lang, nowSeconds) {
     result.frozenUntilSeconds = Math.max(0, Number(state.frozen_until) - now);
     result.frozenText = formatTemplate(t.frozenLine, { time: formatDuration(result.frozenUntilSeconds, lang) });
   }
-  const effect = state.effect;
-  if (effect && effect.id) {
-    const title = localizedEffectTitle(effect.id, lang, state.effect_title || effect.title);
-    const until = Number(effect.until || 0);
-    const left = until ? Math.max(0, until - now) : 0;
+  // Стак эффектов (решение владельца 2026-12-20): сервер присылает свежий
+  // первый; без поля `effects` — старый одиночный `state.effect`.
+  const effectStack = (Array.isArray(state.effects) && state.effects.length)
+    ? state.effects.filter((entry) => entry && entry.id)
+    : ((state.effect && state.effect.id) ? [state.effect] : []);
+  if (effectStack.length) {
+    const titles = effectStack.map((entry, index) =>
+      localizedEffectTitle(entry.id, lang,
+        index === 0 ? (state.effect_title || entry.title) : entry.title));
+    const untils = effectStack
+      .map((entry) => Number(entry.until || 0))
+      .filter((value) => value > 0);
+    const left = untils.length ? Math.max(0, Math.min(...untils) - now) : 0;
     result.effect = true;
-    result.effectText = left > 0
-      ? formatTemplate(t.effectLine, { title, time: formatDuration(left, lang) })
-      : formatTemplate(t.effectLine, { title, time: formatDuration(0, lang) });
+    result.effectText = formatTemplate(t.effectLine, {
+      title: titles.join(' · '),
+      time: formatDuration(left, lang),
+    });
   }
   return result;
 }
@@ -1026,6 +1045,7 @@ function createApp(options) {
   let journal = [];
   let journalNames = {};
   let top = { chat_id: null, entries: [] };
+  let achievementsList = [];
   let busy = false;
   let ticker = null;
   let tipTicker = null;
@@ -1284,12 +1304,15 @@ function createApp(options) {
       'visibility-title': 'visibility',
       'journal-title': 'journal', 'journal-empty': 'journalEmpty',
       'top-title': 'top', 'top-empty': 'topEmpty',
+      'achievements-title': 'achievements', 'achievements-empty': 'achievementsEmpty',
       'view-cap': 'viewCap',
       'btn-top': 'railTop', 'btn-journal': 'railJournal', 'btn-status': 'railStatus',
+      'btn-achievements': 'railAchievements',
       'craft-open': 'craftOpen',
       'demo-notice': 'demoNotice',
       'close-storage': 'closeCard', 'close-status': 'closeCard',
       'close-journal': 'closeCard', 'close-top': 'closeCard',
+      'close-achievements': 'closeCard',
     };
     Object.keys(ids).forEach((id) => {
       const el = $(id);
@@ -1561,6 +1584,7 @@ function createApp(options) {
     'card-storage': ['craft-open'],
     'card-status': ['btn-status'],
     'card-journal': ['btn-journal'],
+    'card-achievements': ['btn-achievements'],
     'card-top': ['btn-top'],
   };
 
@@ -1752,6 +1776,79 @@ function createApp(options) {
     });
   }
 
+  // Достижения: чистая строка списка (заголовок, описание, прогресс/галочка)
+  // — вынесена для тестов без DOM.
+  function achievementRow(item) {
+    const unlocked = !!(item && item.unlocked);
+    const icon = (item && item.icon) || '';
+    const title = (item && (item.title || item.id)) || '';
+    return {
+      title: icon ? icon + ' ' + title : title,
+      sub: (item && item.desc) || '',
+      extra: unlocked ? '✓'
+        : `${Number((item && item.current) || 0)}/${Number((item && item.goal) || 0)}`,
+      unlocked,
+      tier: (item && item.tier) || '',
+    };
+  }
+
+  function renderAchievements() {
+    const rows = $('achievement-rows');
+    if (!rows) return;
+    clearNode(rows);
+    const unlockedCount = achievementsList.filter((item) => item && item.unlocked).length;
+    const summary = $('achievements-summary');
+    if (summary) {
+      summary.hidden = achievementsList.length === 0;
+      summary.textContent = achievementsList.length
+        ? t('achievementsSummary', { n: unlockedCount, m: achievementsList.length })
+        : '';
+    }
+    const empty = $('achievements-empty');
+    if (empty) empty.hidden = achievementsList.length > 0;
+    achievementsList.forEach((item) => {
+      const row = achievementRow(item);
+      const li = doc.createElement('li');
+      li.className = 'ach-row ' + (row.unlocked ? 'ach-done' : 'ach-locked');
+      if (row.tier) li.classList.add('ach-' + row.tier);
+      const main = doc.createElement('div');
+      main.className = 'row-main';
+      const title = doc.createElement('div');
+      title.className = 'row-title';
+      title.textContent = row.title;
+      const sub = doc.createElement('div');
+      sub.className = 'row-sub';
+      sub.textContent = row.sub;
+      main.appendChild(title);
+      main.appendChild(sub);
+      li.appendChild(main);
+      const extra = doc.createElement('div');
+      extra.className = 'row-extra';
+      extra.textContent = row.extra;
+      li.appendChild(extra);
+      rows.appendChild(li);
+    });
+  }
+
+  // Новые достижения после действия в Mini App: тост по разнице списков
+  // (список из `state.achievements_unlocked`; первоначальная загрузка — без
+  // тоста, чтобы не оповещать о старых выдачах).
+  function toastNewAchievements(before, after) {
+    const previous = new Set(Array.isArray(before) ? before : []);
+    const fresh = (Array.isArray(after) ? after : [])
+      .filter((id) => id && !previous.has(id));
+    if (!fresh.length) return;
+    // Оптимистично помечаем выданным — список шторки не перезапрашиваем.
+    achievementsList.forEach((entry) => {
+      if (entry && fresh.includes(entry.id)) entry.unlocked = true;
+    });
+    fresh.slice(0, 3).forEach((id) => {
+      const item = achievementsList.find((entry) => entry && entry.id === id);
+      toast(t('achievementNew', { title: item ? item.title : id }));
+    });
+    renderAchievements();
+  }
+
   async function refreshAll(initial) {
     const revision = languageRevision;
     if (initial) showOnly('screen-loading');
@@ -1781,9 +1878,11 @@ function createApp(options) {
       }
       renderStaticTexts();
       renderState();
-      const [journalResp, topResp] = await Promise.all([
+      const [journalResp, topResp, achievementsResp] = await Promise.all([
         call('/journal?limit=20', { method: 'GET' }).catch(() => ({ events: [], names: {} })),
         call('/top/latest?limit=10', { method: 'GET' }).catch(() => ({ chat_id: null, entries: [] })),
+        call('/achievements?language=' + encodeURIComponent(lang), { method: 'GET' })
+          .catch(() => null),
       ]);
       journal = Array.isArray(journalResp.events) ? journalResp.events : [];
       journalNames = journalResp.names || {};
@@ -1791,8 +1890,11 @@ function createApp(options) {
         chat_id: topResp.chat_id ?? null,
         entries: Array.isArray(topResp.entries) ? topResp.entries : [],
       };
+      achievementsList = (achievementsResp && Array.isArray(achievementsResp.achievements))
+        ? achievementsResp.achievements : [];
       renderJournal();
       renderTop();
+      renderAchievements();
     } catch (err) {
       if (err && err.code === 'no_init_data') {
         showOnly('screen-login');
@@ -1808,6 +1910,7 @@ function createApp(options) {
     if (busy || !state) return;
     busy = true;
     renderState();
+    const beforeUnlocked = (state && state.achievements_unlocked) || [];
     try {
       const craft = state.manual_craft;
       if (craft && Number(craft.ends_at) > effectiveNow()) {
@@ -1822,6 +1925,7 @@ function createApp(options) {
           body: JSON.stringify({ request_id: makeRequestId(), language: lang }),
         }));
       }
+      toastNewAchievements(beforeUnlocked, state && state.achievements_unlocked);
     } catch (err) {
       toast(errorMessage(err));
       try {
@@ -1859,6 +1963,7 @@ function createApp(options) {
     if (busy || !state) return;
     busy = true;
     renderState();
+    const beforeUnlocked = (state && state.achievements_unlocked) || [];
     try {
       setState(await call('/upgrade', {
         method: 'POST',
@@ -1876,6 +1981,7 @@ function createApp(options) {
       } else if (view) {
         toast(t('upgradeDone', { branch: title, step: view.step }));
       }
+      toastNewAchievements(beforeUnlocked, state && state.achievements_unlocked);
     } catch (err) {
       toast(errorMessage(err));
       try {
@@ -1943,6 +2049,7 @@ function createApp(options) {
       'craft-open': 'card-storage',
       'btn-status': 'card-status',
       'btn-journal': 'card-journal',
+      'btn-achievements': 'card-achievements',
       'btn-top': 'card-top',
     };
     Object.keys(sheets).forEach((btnId) => {
@@ -1952,7 +2059,7 @@ function createApp(options) {
         openSheet(current && !current.hidden ? null : sheetId);
       });
     });
-    ['storage', 'status', 'journal', 'top'].forEach((key) => {
+    ['storage', 'status', 'journal', 'achievements', 'top'].forEach((key) => {
       on('close-' + key, () => openSheet(null));
     });
   }
@@ -2022,7 +2129,7 @@ function createApp(options) {
     getApiBase: () => apiBase,
     setState,
     syncDue,
-    _internal: { describeTimer, eventSummary, displayName, buildApiBase, formatDuration, makeRequestId, advanceTip },
+    _internal: { describeTimer, eventSummary, displayName, buildApiBase, formatDuration, makeRequestId, advanceTip, achievementRow },
   };
 }
 

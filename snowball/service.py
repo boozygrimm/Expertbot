@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Sequence
 
-from . import core
+from . import achievements, core
 from .models import (
     BRANCH_TITLES,
     BRANCH_UNITS,
@@ -128,6 +128,12 @@ class CommandReport:
     stock_left: int | None = None
     replayed: bool = False
     per_target: list[dict[str, Any]] = field(default_factory=list)
+    #: Новые достижения бросающего за эту команду (id из реестра) — строка
+    #: «🏅 Достижение: …» в ответе чата (решение владельца 2026-12-20).
+    unlocked: list[str] = field(default_factory=list)
+    #: Комбо «тройная упаковка»: стак жертвы вырос до полного — реплика
+    #: в отчёте (решение владельца 2026-12-20). Пусто, если комбо не было.
+    combo_effect_ids: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -150,6 +156,8 @@ class CommandReport:
             'cooldown_registered': self.cooldown_registered,
             'stock_left': self.stock_left, 'replayed': False,
             'per_target': list(self.per_target),
+            'unlocked': list(self.unlocked),
+            'combo_effect_ids': list(self.combo_effect_ids),
         }
 
     @classmethod
@@ -180,6 +188,8 @@ class CommandReport:
             stock_left=data.get('stock_left'),
             replayed=False,
             per_target=list(data.get('per_target') or []),
+            unlocked=list(data.get('unlocked') or []),
+            combo_effect_ids=list(data.get('combo_effect_ids') or []),
         )
 
 
@@ -365,6 +375,9 @@ class SnowballService:
                 changed = core.refresh_name(profile, moment, username=username,
                                             display_name=display_name,
                                             config=self.config) or changed
+            # Заслуженные достижения (например, накопленные до выпуска фичи)
+            # выдаются при чтении состояния — списком `achievements_unlocked`.
+            changed = bool(achievements.unlock(profile, moment)) or changed
             if changed and await self._write_profile(profile, revision, moment) is None:
                 # Кто-то записал профиль параллельно — показываем свежее состояние.
                 fresh = await self._load_profile(tg_id, season_id, moment,
@@ -475,6 +488,10 @@ class SnowballService:
             'effect': active_effect,
             'effect_title': self.effect_title(
                 active_effect.get('id') if active_effect else None, profile.language),
+            # Стак эффектов жертвы: свежий первый (решение владельца 2026-12-20),
+            # полный список — только в Mini App.
+            'effects': [{'id': str(entry['id']), 'until': float(entry['until'])}
+                        for entry in reversed(profile.active_effects(now))],
             'seasonal_xp': profile.seasonal_xp,
             'energy': profile.energy,
             'rank': profile.rank,
@@ -487,6 +504,8 @@ class SnowballService:
                        'ends_at': float(pending_build['ends_at'])}
                       if pending_build else None),
             'seen_effects': list(profile.seen_effects),
+            'achievements_unlocked': achievements.unlocked_ids(profile),
+            'achievements_total': len(achievements.ACHIEVEMENTS),
             'fortress_visible': profile.fortress_visible,
         }
 
@@ -561,6 +580,9 @@ class SnowballService:
             'effect_seconds': max(0.0, float(effect.get('until', moment)) - moment)
                               if effect else 0,
             'branches': branches,
+            # Достижения видны и в чужой карточке — как сезонный опыт.
+            'achievements_unlocked': int(len(profile.achievements or {})),
+            'achievements_total': len(achievements.ACHIEVEMENTS),
         }
         if own:
             result['stock'] = int(profile.stock)
@@ -636,6 +658,49 @@ class SnowballService:
                                      'username': profile.username}
                 for profile in profiles}
 
+    async def achievements_view(self, tg_id: int, *, now: float | None = None,
+                                language: str = 'ru') -> dict[str, Any]:
+        """Свои достижения сезона для бота и Mini App.
+
+        Чтение с догоном: заслуженные, но не выданные достижения (например,
+        накопленные до выпуска фичи XP/эффекты) выдаются здесь же и сохраняются
+        — как `get_state` догоняет производство. В межсезонье список пуст,
+        профиль не создаётся.
+        """
+        moment = self.now() if now is None else float(now)
+        season_id = core.season_id_for(moment)
+        if season_id is None:
+            old_language = await self.store.get_language(tg_id)
+            return {
+                'ok': True, 'season_active': False, 'season_id': None,
+                'language': old_language or language,
+                'server_now': float(moment),
+                'next_season_start': core.next_season_start(moment),
+                'unlocked_count': 0, 'total': len(achievements.ACHIEVEMENTS),
+                'unlocked': [], 'achievements': [],
+            }
+        async with self._lock_for(tg_id, season_id):
+            profile, revision, warmed = await self._load_profile_with_changes(
+                tg_id, season_id, moment, language=language)
+            gained = achievements.unlock(profile, moment)
+            if (gained or revision is None or warmed) and \
+                    await self._write_profile(profile, revision, moment) is None:
+                # Кто-то записал профиль параллельно — показываем свежее состояние.
+                fresh = await self._load_profile(tg_id, season_id, moment,
+                                                 language=language)
+                profile = fresh[0]
+            preferred_language = await self.store.get_language(tg_id)
+            if preferred_language:
+                profile.language = preferred_language
+        summary = achievements.summary(profile, profile.language)
+        return {
+            'ok': True, 'season_active': True, 'season_id': season_id,
+            'server_now': float(moment),
+            'next_season_start': core.next_season_start(moment),
+            'language': profile.language,
+            **summary,
+        }
+
     # ------------------------------------------------------------------
     # Прокачка: покупка подуровня постройки (Mini App, дизайн v3)
     # ------------------------------------------------------------------
@@ -668,6 +733,9 @@ class SnowballService:
                                           display_name=display_name,
                                           config=self.config)
                     core.buy_upgrade(profile, branch, moment, self.config)
+                    # Достижения («первый кирпич», «ветка на максимум» и т.п.)
+                    # выдаются той же записью, что и покупка.
+                    achievements.unlock(profile, moment)
                     if await self._write_profile(profile, revision, moment) is not None:
                         state = self._state_view(profile, moment)
                         break
@@ -726,7 +794,10 @@ class SnowballService:
             profile, revision, warmed = await self._load_profile_with_changes(
                 tg_id, season_id, moment, language=language)
             completed = core.apply_manual_craft(profile, moment, self.config)
-            if completed or warmed or revision is None:
+            # Выдача при любом поводе к записи: завершённую лепку мог закрыть
+            # уже `warm` при чтении — счётчик `crafted` вырос не в `completed`.
+            gained = achievements.unlock(profile, moment)
+            if completed or warmed or gained or revision is None:
                 if await self._write_profile(profile, revision, moment) is None:
                     fresh = await self._load_profile(tg_id, season_id, moment,
                                                      language=language)
@@ -906,6 +977,19 @@ class SnowballService:
                     outcomes = [outcome.value for outcome in resolution.salvo_outcomes]
                 core.spend_stock(caster, count, now, self.config)
 
+                # Достижения: выдать до CAS-записи (см. `_unlock_profiles`).
+                ach_profiles: dict[int, Profile] = {
+                    int(caster.tg_id): caster,
+                    int(target.tg_id): target,
+                }
+                if resolution.dodge_target_id is not None:
+                    dodge_victim = next(
+                        (p for p in participants
+                         if p.tg_id == resolution.dodge_target_id), None)
+                    if dodge_victim is not None:
+                        ach_profiles[int(dodge_victim.tg_id)] = dodge_victim
+                unlocked = self._unlock_profiles(ach_profiles.values(), now)
+
                 written: list[tuple[Profile, int | None, int]] = []
                 if await self._write_checked(caster, caster_revision, now, written,
                                              snapshots[caster.tg_id]) is None:
@@ -930,6 +1014,7 @@ class SnowballService:
             report = self._build_report(kind=kind, resolution=resolution,
                                         outcomes=outcomes, caster=caster,
                                         target=target, count=count, now=now)
+            report.unlocked = list(unlocked.get(int(caster.tg_id), []))
             await self._bookkeeping_safe(
                 self._after_throw(caster, target, resolution, outcomes, report,
                                   now, season_id=season_id, chat_id=chat_id,
@@ -1001,6 +1086,14 @@ class SnowballService:
         return None
 
     @staticmethod
+    def _combo_ids(resolution: core.ThrowResolution) -> list[str]:
+        """Стак жертвы, если именно этот бросок собрал полное комбо."""
+        for part in (resolution.target, resolution.dodge_target, resolution.counter):
+            if part is not None and part.combo_effect_ids:
+                return list(part.combo_effect_ids)
+        return []
+
+    @staticmethod
     def _freeze_remaining(part: core.TargetResolved | None, now: float) -> float | None:
         if part is None or part.frozen_until_after is None:
             return None
@@ -1040,6 +1133,7 @@ class SnowballService:
             xp_others={str(k): int(v) for k, v in resolution.xp.others.items()},
             cooldown_registered=resolution.cooldown_registered,
             stock_left=int(caster.stock),
+            combo_effect_ids=self._combo_ids(resolution),
         )
 
     @staticmethod
@@ -1055,6 +1149,22 @@ class SnowballService:
             strongest_outcome=(outcomes[-1] if outcomes else Outcome.MISS.value),
             effect=effect, energy_granted=energy_granted,
             energy_reason=energy_reason, created_at=now)
+
+    @staticmethod
+    def _unlock_profiles(profiles: Any, now: float) -> dict[int, list[str]]:
+        """Выдать заслуженные достижения перед CAS-записью профилей.
+
+        Вызывать после розыгрыша (статистика уже накоплена ядром) и до записи:
+        выдача сохраняется тем же CAS-документом. При проигранной гонке профили
+        перечитываются и выдача применяется заново — `achievements.unlock`
+        идемпотентен, дублей не бывает. Возвращает только новые id по tg_id.
+        """
+        gained: dict[int, list[str]] = {}
+        for profile in profiles:
+            ids = achievements.unlock(profile, now)
+            if ids:
+                gained[int(profile.tg_id)] = ids
+        return gained
 
     async def _after_throw(self, caster: Profile, target: Profile,
                            resolution: core.ThrowResolution, outcomes: list[str],
@@ -1156,6 +1266,19 @@ class SnowballService:
                 outcomes = _single_outcomes(resolution)
                 core.spend_stock(caster, 1, now, self.config)
 
+                # Достижения: выдать до CAS-записи (см. `_unlock_profiles`).
+                ach_profiles: dict[int, Profile] = {
+                    int(caster.tg_id): caster,
+                    int(target.tg_id): target,
+                }
+                if resolution.dodge_target_id is not None:
+                    dodge_victim = next(
+                        (p for p in participants
+                         if p.tg_id == resolution.dodge_target_id), None)
+                    if dodge_victim is not None:
+                        ach_profiles[int(dodge_victim.tg_id)] = dodge_victim
+                unlocked = self._unlock_profiles(ach_profiles.values(), now)
+
                 written: list[tuple[Profile, int | None, int]] = []
                 if await self._write_checked(caster, caster_revision, now, written,
                                              snapshots[caster.tg_id]) is None:
@@ -1179,6 +1302,7 @@ class SnowballService:
             report = self._build_report(kind='single', resolution=resolution,
                                         outcomes=outcomes, caster=caster,
                                         target=target, count=1, now=now)
+            report.unlocked = list(unlocked.get(int(caster.tg_id), []))
             await self._bookkeeping_safe(
                 self._after_throw(caster, target, resolution, outcomes, report,
                                   now, season_id=season_id, chat_id=chat_id,
@@ -1279,6 +1403,19 @@ class SnowballService:
                 core.check_stock(caster, spent, now, self.config)
                 core.spend_stock(caster, spent, now, self.config)
 
+                # Достижения: выдать до CAS-записи (см. `_unlock_profiles`).
+                # Имя другое, чем `touched` ниже — там набор tg_id для журнала.
+                ach_profiles: dict[int, Profile] = {int(caster.tg_id): caster}
+                for ach_target, ach_resolution in resolutions:
+                    ach_profiles[int(ach_target.tg_id)] = ach_target
+                    if ach_resolution.dodge_target_id is not None:
+                        dodge_victim = next(
+                            (p for p in participants
+                             if p.tg_id == ach_resolution.dodge_target_id), None)
+                        if dodge_victim is not None:
+                            ach_profiles[int(dodge_victim.tg_id)] = dodge_victim
+                unlocked = self._unlock_profiles(ach_profiles.values(), now)
+
                 written: list[tuple[Profile, int | None, int]] = []
                 if await self._write_checked(caster, caster_revision, now, written,
                                              snapshots[caster.tg_id]) is None:
@@ -1345,6 +1482,7 @@ class SnowballService:
                     'xp_target': int(resolution.xp.target),
                     'xp_others': {str(k): int(v)
                                   for k, v in resolution.xp.others.items()},
+                    'combo_effect_ids': self._combo_ids(resolution),
                 })
                 events.append(self._event_for(
                     season_id=season_id, chat_id=chat_id, caster_tg_id=caster.tg_id,
@@ -1379,7 +1517,8 @@ class SnowballService:
                 salvo_size=len(resolutions), target_tg_id=None,
                 energy_granted=sum(r.energy.total for _, r in resolutions),
                 xp_caster=total_caster_xp, xp_target=0,
-                stock_left=int(caster.stock), per_target=per_target)
+                stock_left=int(caster.stock), per_target=per_target,
+                unlocked=list(unlocked.get(int(caster.tg_id), [])))
         raise RaceExhausted('mass_chat_race')
 
     # ------------------------------------------------------------------

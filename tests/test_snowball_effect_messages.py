@@ -31,9 +31,10 @@ def test_effect_and_freeze_durations_preserved_for_direct_and_redirected_hits():
             item = {prefix + 'effect_id': 'sneeze', prefix + 'freeze_seconds': 30}
             with patch('snowball.effect_messages.random.choice', side_effect=lambda xs: xs[0]):
                 lines = _freeze_lines(item, prefix=prefix, name='Игрок', lang=lang, config=config)
+            # Лёд и эффект теперь одной строкой, реплика — следом.
             assert duration in lines[1]
-            assert effect_duration in lines[2]
-            assert lines[3] == _EFFECT_LINES['sneeze'][0 if lang == 'ru' else 1][0]
+            assert effect_duration in lines[1]
+            assert lines[2] == _EFFECT_LINES['sneeze'][0 if lang == 'ru' else 1][0]
 
 
 def test_unknown_or_absent_effect_has_no_misleading_comment():
@@ -41,7 +42,7 @@ def test_unknown_or_absent_effect_has_no_misleading_comment():
     assert effect_phrase('ru', 'custom') is None
     lines = _freeze_lines({'effect_id': 'custom', 'freeze_seconds': 30},
                           prefix='', name='Игрок', lang='ru', config=config)
-    assert len(lines) == 3
+    assert len(lines) == 2
     assert 'Свой эффект' in lines[-1]
     lines = _freeze_lines({'freeze_seconds': 30}, prefix='', name='Игрок', lang='ru', config=config)
     assert len(lines) == 2
@@ -70,6 +71,37 @@ def test_effect_comment_follows_actual_recipient_in_throw_paths():
         with patch('snowball.effect_messages.random.choice', side_effect=lambda xs: xs[0]):
             lines = _render_item_lines(item, lang='ru', names=names, caster_id=1, config=Config())
         assert any(recipient in line for line in lines)
-        assert '🧊 Заморозка: 30 с' in lines
-        assert '✨ Икота — 6 ч 0 мин' in lines
+        assert any('🧊 Заморозка: 30 с' in line for line in lines)
+        assert any('✨ Икота — 6 ч 0 мин' in line for line in lines)
         assert _EFFECT_LINES['hiccups'][0][0] in lines
+
+
+# ---- Комбо «тройная упаковка» -----------------------------------------------
+
+def test_combo_stack_appends_quip_with_effect_titles():
+    item = {'target_tg_id': 2, 'outcome': 'freeze', 'applied': True,
+            'effect_id': 'sneeze', 'freeze_seconds': 30,
+            'combo_effect_ids': ['sneeze', 'shiver', 'frost']}
+    lines = _render_item_lines(item, lang='ru', names={}, caster_id=1,
+                               config=Config())
+    quip_index = next((index for index, line in enumerate(lines)
+                       if line.startswith(('🧱', '🎁', '📦'))), None)
+    assert quip_index is not None, lines
+    assert 'Чихает, Дрожь, Изморозь' in lines[quip_index]
+    ice_index = next(index for index, line in enumerate(lines)
+                     if line.startswith('🧊'))
+    assert quip_index > ice_index  # после блока заморозки/эффекта
+    # Без комбо реплики нет — свежесть чата сохраняется.
+    item.pop('combo_effect_ids')
+    plain = _render_item_lines(item, lang='ru', names={}, caster_id=1,
+                               config=Config())
+    assert not any(line.startswith(('🧱', '🎁', '📦')) for line in plain)
+
+
+def test_combo_quip_ignores_partial_stacks():
+    item = {'target_tg_id': 2, 'outcome': 'freeze', 'applied': True,
+            'effect_id': 'sneeze', 'freeze_seconds': 30,
+            'combo_effect_ids': ['sneeze', 'shiver']}
+    lines = _render_item_lines(item, lang='ru', names={}, caster_id=1,
+                               config=Config())
+    assert not any(line.startswith(('🧱', '🎁', '📦')) for line in lines)

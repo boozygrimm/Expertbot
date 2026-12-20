@@ -57,6 +57,7 @@
       <div class="band-btns">
         <button type="button" class="band-btn" id="btn-top"></button>
         <button type="button" class="band-btn" id="btn-journal"></button>
+        <button type="button" class="band-btn" id="btn-achievements"></button>
         <button type="button" class="band-btn" id="btn-status"></button>
       </div>
     </div>
@@ -156,6 +157,16 @@
           </div>
           <ul class="rows" id="journal-rows"></ul>
           <p class="hint muted" id="journal-empty" hidden></p>
+        </section>
+
+        <section class="card sheet" id="card-achievements" hidden>
+          <div class="sheet-head">
+            <h2 id="achievements-title"></h2>
+            <button type="button" class="sheet-x" id="close-achievements"></button>
+          </div>
+          <p class="hint muted" id="achievements-summary" hidden></p>
+          <ul class="rows" id="achievement-rows"></ul>
+          <p class="hint muted" id="achievements-empty" hidden></p>
         </section>
 
         <section class="card sheet" id="card-top" hidden>
