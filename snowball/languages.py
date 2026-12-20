@@ -5,7 +5,7 @@ from __future__ import annotations
 BASE_UI_LANGUAGES = frozenset({'ru', 'en'})
 #: Дополнительные языки: доступны всегда, но их перевод ещё проходит
 #: пользовательскую вычитку, поэтому в меню и Mini App показывается дисклеймер.
-EXTRA_UI_LANGUAGES = frozenset({'uk', 'fa', 'it', 'es'})
+EXTRA_UI_LANGUAGES = frozenset({'uk', 'fa', 'it', 'es', 'pt', 'fr', 'de'})
 
 #: Все языки, которые можно выбрать в интерфейсе.
 AVAILABLE_UI_LANGUAGES = BASE_UI_LANGUAGES | EXTRA_UI_LANGUAGES

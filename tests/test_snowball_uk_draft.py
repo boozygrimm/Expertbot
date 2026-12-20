@@ -94,7 +94,7 @@ async def test_uk_menu_selected_only_by_explicit_choice():
         assert 'Головне меню' in message.edit_text.await_args.args[0]
         keyboard = message.edit_text.await_args.kwargs['reply_markup']
         label = next(b.text for b in _buttons(keyboard) if b.callback_data == 'umenu:language')
-        assert 'RU · EN · UK · FA · IT · ES' in label
+        assert 'RU · EN · UK · FA · IT · ES · PT · FR · DE' in label
         assert snowball._launcher_lang({'language': 'uk'}) == 'uk'
 
 
@@ -122,6 +122,9 @@ def test_extra_disclaimer_and_feedback_are_shown():
     ('fa', 'منوی اصلی', 'زبان منو', 'پرتاب', '🏰 باز کردن قلعه', 'رد کردن', 'بازخورد'),
     ('it', 'Menu principale', 'Lingua del menu', 'Lanci', '🏰 Apri la fortezza', 'Salta', 'Feedback'),
     ('es', 'Menú principal', 'Idioma del menú', 'Lanzamientos', '🏰 Abrir la fortaleza', 'Omitir', 'Comentarios'),
+    ('pt', 'Menu principal', 'Idioma do menu', 'Lanços', '🏰 Abrir a fortaleza', 'Pular', 'Feedback'),
+    ('fr', 'Menu principal', 'Langue du menu', 'Lancers', '🏰 Ouvrir la forteresse', 'Passer', 'Retour'),
+    ('de', 'Hauptmenü', 'Menüsprache', 'Würfe', '🏰 Festung öffnen', 'Überspringen', 'Feedback'),
 ])
 def test_extra_languages_render_menu_rules_welcome_and_feedback(
         code, menu_title, lang_title, rules_title, launch_label, skip_label, feedback_title):
@@ -144,7 +147,8 @@ def test_extra_languages_render_menu_rules_welcome_and_feedback(
     launcher = _buttons(snowball.snowball_launcher_keyboard(code))
     assert any(button.text.endswith(launch_label.split(' ', 1)[1]) for button in launcher)
     rules_label = {'fa': '📖 راهنمای بازی', 'it': '📖 Come si gioca',
-                   'es': '📖 Cómo jugar'}[code]
+                   'es': '📖 Cómo jugar', 'pt': '📖 Como jogar',
+                   'fr': '📖 Comment jouer', 'de': '📖 So spielst du'}[code]
     assert rules_label in [button.text for button in launcher]
     feedback_text, feedback_keyboard = __import__(
         'handlers.feedback', fromlist=['_category_picker_content'])._category_picker_content(lang=code)
@@ -153,7 +157,7 @@ def test_extra_languages_render_menu_rules_welcome_and_feedback(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('code', ['fa', 'it', 'es'])
+@pytest.mark.parametrize('code', ['fa', 'it', 'es', 'pt', 'fr', 'de'])
 async def test_extra_language_is_selected_only_explicitly(code):
     from mongomock_motor import AsyncMongoMockClient
     client = AsyncMongoMockClient()

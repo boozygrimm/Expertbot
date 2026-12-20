@@ -51,12 +51,25 @@ class SnowballMiniAppBuildTests(unittest.TestCase):
         from snowball.models import DEFAULT_EFFECTS, POLYGON_EFFECTS
         ids = {effect.id for effect in DEFAULT_EFFECTS}
         ids.update(effect.id for _, effect in POLYGON_EFFECTS)
-        for code in ('fa', 'it', 'es'):
+        for code in ('fa', 'it', 'es', 'pt', 'fr', 'de'):
             with self.subTest(code=code):
                 pack = json.loads((MINIAPP / 'locales' / f'{code}.json').read_text(encoding='utf-8'))
                 self.assertEqual(set(pack['effects']), ids)
                 self.assertTrue(all(isinstance(value, str) and value.strip()
                                     for value in pack['effects'].values()))
+
+    def test_draft_packs_cover_all_server_achievements(self):
+        from snowball.achievements import ACHIEVEMENTS
+        expected = {achievement.id for achievement in ACHIEVEMENTS}
+        self.assertEqual(len(expected), 24)
+        for code in ('uk', 'fa', 'it', 'es', 'pt', 'fr', 'de'):
+            with self.subTest(code=code):
+                pack = json.loads((MINIAPP / 'locales' / f'{code}.json').read_text(encoding='utf-8'))
+                self.assertEqual(set(pack['achievements']), expected)
+                self.assertTrue(all(
+                    isinstance(value.get('title'), str) and value['title'].strip()
+                    and isinstance(value.get('desc'), str) and value['desc'].strip()
+                    for value in pack['achievements'].values()))
 
     def test_check_build_script_passes(self):
         result = subprocess.run(

@@ -1,0 +1,273 @@
+{
+  "language": "pt",
+  "direction": "ltr",
+  "strings": {
+    "title": "Bolas de neve · Fortaleza",
+    "loading": "A carregar a tua fortaleza…",
+    "loginTitle": "Abre a fortaleza a partir do Telegram",
+    "loginBody": "Esta página só funciona dentro do Telegram: toca em «Bolas de neve» no menu do bot ou manda /крепость ao bot.",
+    "errorTitle": "Não foi possível carregar a fortaleza",
+    "retry": "Tentar de novo",
+    "refresh": "Atualizar",
+    "demoNotice": "Modo de demonstração: dados falsos.",
+    "offseasonTitle": "Temporada fechada",
+    "offseasonBody": "As Bolas de neve vivem de 1 de outubro a 1 de maio. A nova temporada abre {when}.",
+    "offseasonHint": "O diário da temporada antiga fica nos chats; o estoque começa de zero.",
+    "storage": "Estoque de bolas",
+    "stockOf": "de {cap} no armazém",
+    "stockProgressFull": "Armazém cheio — lança bolas nos chats!",
+    "stockProgressNext": "Próxima bola em {time}",
+    "stockProgressUpdating": "A atualizar o estoque…",
+    "stockProgressUnknown": "Atualiza para ver o cronómetro de produção.",
+    "productionHint": "Uma bola fabrica-se sozinha a cada {time} (≈ {perHour}).",
+    "perHourUnit": "un/h",
+    "frozenPill": "Congelado",
+    "craftStart": "Fabricar uma bola manualmente",
+    "craftOpen": "Fabricar",
+    "craftBusy": "A fabricar… falta {time}",
+    "craftReady": "Fabricação concluída — pega na bola!",
+    "craftCollect": "Pegar na bola",
+    "craftHintWarm": "Uma fabricação concluída reduz qualquer congelamento restante em 10 s.",
+    "craftHintBase": "A fabricação manual demora {time}.",
+    "status": "Estado",
+    "frozenLine": "Congelado por mais {time}.",
+    "frozenNone": "Não congelado.",
+    "effectLine": "Efeito: {title} (faltam {time})",
+    "effectNone": "Sem efeito engraçado.",
+    "energyLabel": "Energia",
+    "energyHint": "Energia: +1 por congelar um alvo não congelado e +1 por um efeito que ainda não esteja ativo nele.",
+    "visibility": "Visibilidade da fortaleza",
+    "visibilityVisible": "Visível: outros jogadores podem ver o teu cartão da fortaleza.",
+    "visibilityHidden": "Escondida: outros jogadores não veem o teu cartão da fortaleza.",
+    "visibilityShow": "Tornar visível",
+    "visibilityHide": "Esconder a fortaleza",
+    "buildingsHint": "Gasta Energia em construções: subniveis aplicam-se de imediato, os saltos de nível (I–V) são construídos pelo robô, uma encomenda de cada vez.",
+    "branch_warehouse": "Armazém",
+    "branch_workshop": "Oficina",
+    "branch_range": "Campo de tiro",
+    "branch_polygon": "Polígono",
+    "branch_press": "Prensa",
+    "branch_heater": "Aquecedor",
+    "branch_walls": "Muros",
+    "curWarehouse": "{value} espaços de armazém",
+    "curWorkshop": "+{value}% produção",
+    "curRange": "+{value} p.p. chance de congelamento",
+    "curPolygon": "efeitos desbloqueados: {value} de 25",
+    "curPress": "+{value} s de congelamento",
+    "curHeater": "−{value} s de congelamento recebido",
+    "curWalls": "−{value} p.p. de chance de congelamento sobre ti",
+    "nextWarehouse": "+{gain} espaços",
+    "nextWorkshop": "+{gain}% produção",
+    "nextRange": "+{gain} p.p. chance de congelamento",
+    "nextPolygon": "novo efeito: {title}",
+    "nextPress": "+{gain} s de congelamento",
+    "nextHeater": "−{gain} s de congelamento recebido",
+    "nextWalls": "−{gain} p.p. de chance de congelamento sobre ti",
+    "levelShort": "Nv. {level}",
+    "stepShort": "passo {step}/{max}",
+    "nextPrefix": "Seguinte",
+    "nextNone": "Ramo totalmente melhorado",
+    "buildButton": "Melhorar · {price}",
+    "upgradeDone": "{branch}: passo {step} — feito!",
+    "upgradeStarted": "{branch}: a construir salto de nível · {time}",
+    "buildingHere": "A construir… {time}",
+    "buildBanner": "O robô está a construir: {branch} para o nível {level} · faltam {time}",
+    "buildJumpHint": "salto de nível: {time}",
+    "notEnoughEnergy": "Energia insuficiente: precisas de {price}, tens {energy}.",
+    "branchComplete": "Este ramo já está totalmente melhorado.",
+    "buildInProgressError": "O robô ainda está a construir — espera que termine.",
+    "journal": "Diário da temporada",
+    "journalEmpty": "Ainda nada: lança uma bola a alguém num chat.",
+    "top": "Top do teu último chat",
+    "topEmpty": "Ainda não lançaste bolas nos chats esta temporada.",
+    "topChat": "Chat: {chat}",
+    "topXp": "{xp} XP",
+    "massChat": "para o chat",
+    "someone": "jogador",
+    "outcomeMiss": "erro",
+    "outcomeHit": "acerto",
+    "outcomeFreeze": "congelou",
+    "outcomeDodge": "desviou",
+    "streak": "×{n}",
+    "eventFreeze": "congelado",
+    "eventEnergy": "energia +{n}",
+    "roomCraft": "Fabricação de bolas",
+    "roomFrozen": "Congelado até {time}",
+    "roomFrozenEnded": "o frio acabou",
+    "requestFailed": "Algo correu mal, tenta de novo.",
+    "moduleDisabled": "As Bolas de neve estão desativadas de momento.",
+    "rateLimited": "Demasiado rápido, espera um pouco.",
+    "craftAlready": "A fabricação já está em curso.",
+    "warehouseFull": "O armazém está cheio.",
+    "seasonClosed": "A temporada está fechada.",
+    "timeHours": "{h} h {m} min",
+    "timeMin": "{m} min",
+    "timeSec": "{s} s",
+    "timeDays": "{d} d {h} h",
+    "sceneTitle": "Cena da fortaleza",
+    "sceneHint": "Toca numa construção para abrir o cartão de melhoria.",
+    "sceneLoading": "A carregar a cena…",
+    "sceneBuilding": "A construir… {time}",
+    "closeCard": "Fechar",
+    "viewCap": "Ver",
+    "modeLabel": "Vista de construções",
+    "railStatus": "Estado",
+    "railJournal": "Diário",
+    "railTop": "Top",
+    "railAchievements": "Conquistas",
+    "achievements": "Conquistas",
+    "achievementsSummary": "Desbloqueadas {n} de {m}",
+    "achievementsEmpty": "Ainda sem conquistas — lança bolas e constrói a tua fortaleza.",
+    "achievementNew": "🏅 Nova conquista: {title}"
+  },
+  "tips": [
+    "❄️ Responde a uma mensagem com /snowball para lançar contra esse jogador.",
+    "🎲 /snowball random escolhe um alvo não congelado ao acaso.",
+    "👥 /snowball in chat 3 mira até três membros do chat.",
+    "🎯 Uma série gasta todas as bolas e termina no primeiro resultado que não seja erro.",
+    "⏳ Após um congelamento com mira, espera 12 horas antes de mirar esse jogador outra vez.",
+    "🧊 Congelado, não podes lançar, mas podes fabricar e melhorar construções.",
+    "🧤 A fabricação manual faz uma bola e reduze o congelamento restante em 10 segundos.",
+    "⚡ Ganha 1 energia por congelar um alvo não congelado, mais 1 por um efeito ainda não ativo nele.",
+    "✨ Repetir o mesmo efeito ativo num alvo não dá energia extra de efeito.",
+    "🏗️ Gasta energia em construções; os saltos de nível constroem-se um de cada vez.",
+    "📦 O armazém aumenta a capacidade; a oficina acelera a produção.",
+    "🛡️ Os muros reduzem a chance de seres congelado; o aquecedor encurta os congelamentos.",
+    "🏰 /форт mostra a fortaleza; -форт esconde a tua aos outros jogadores.",
+    "📅 A temporada vai de 1 de outubro a 1 de maio (UTC)."
+  ],
+  "effects": {
+    "sneeze": "Espirro",
+    "shiver": "Arrepio",
+    "frost": "Escarcha",
+    "icicles": "Cachos de gelo",
+    "red_nose": "Nariz vermelho",
+    "chattering": "Dentes a estalar",
+    "snow_in_boot": "Neve no sapato",
+    "hiccups": "Soluços",
+    "goosebumps": "Arrepios",
+    "snot_icicle": "Icicle de catarro",
+    "numb_ears": "Orelhas dormentes",
+    "snowman": "Boneco de neve",
+    "snow_mustache": "Bigode de neve",
+    "icy_hair": "Penteado gelado",
+    "frozen_phone": "Telemóvel congelado",
+    "penguin_turn": "Curva do pinguim",
+    "cold_coffee": "Café frio",
+    "penguin_walk": "Andar do pinguim",
+    "snow_angel": "Anjo de neve",
+    "frosty_breath": "Sopro gélido",
+    "polar_bear": "Urso polar",
+    "ice_brows": "Sobrancelhas de gelo",
+    "nose_icicle": "Nariz icicle",
+    "snow_beard": "Barba de neve",
+    "icy_sneakers": "Ténis gelados",
+    "snowflake_tongue": "Língua com flocos",
+    "blizzard_head": "Vendaval na cabeça",
+    "cold_fingers": "Dedos gelados",
+    "blue_lips": "Lábios azuis",
+    "brain_freeze": "Congelamento cerebral",
+    "chilly_chair": "Cadeira fria",
+    "snow_hat": "Chapéu de neve",
+    "icy_glasses": "Óculos gelados",
+    "ice_cream_king": "Rei do gelado"
+  },
+  "achievements": {
+    "first_throw": {
+      "title": "Temporada aberta",
+      "desc": "A primeira bola de neve voou para o chat — o inverno está no horário até 1 de maio."
+    },
+    "throws_10": {
+      "title": "Nevasca no chat",
+      "desc": "Dez lançamentos — o moderador do chat já está nervoso."
+    },
+    "throws_50": {
+      "title": "Ventania",
+      "desc": "Cinquenta lançamentos — o diário da fortaleza não dá conta."
+    },
+    "throws_250": {
+      "title": "Tempestade de neve",
+      "desc": "Duzentos e cinquenta lançamentos — os meteorologistas pedem educadamente que pares."
+    },
+    "first_freeze": {
+      "title": "Primeiro congelamento",
+      "desc": "A vítima ficou sob o gelo exatamente pelas regras."
+    },
+    "freezes_25": {
+      "title": "Aquecimento inútil",
+      "desc": "Vinte e cinco congelamentos — até o Aquecedor da fortaleza olha para o lado."
+    },
+    "freezes_100": {
+      "title": "Chat azul",
+      "desc": "Cem congelamentos — metade do chat anda de «Lábios Azuis»."
+    },
+    "many_targets": {
+      "title": "Fila do congelador",
+      "desc": "Dez diferentes congelados — a fila, como na cantina."
+    },
+    "dodge_10": {
+      "title": "Nem pensar",
+      "desc": "Dez esquivas — sempre caía num aleatório do chat."
+    },
+    "counter_10": {
+      "title": "Endereço de volta",
+      "desc": "Dez bolas de resposta: enviadas e recebidas de volta na hora."
+    },
+    "seen_base_effects": {
+      "title": "Espirro e arrepio",
+      "desc": "Todos os efeitos iniciais: Espirro, Arrepio, Escarcha — o horror básico."
+    },
+    "seen_20_effects": {
+      "title": "Guarda-roupa do frio",
+      "desc": "Vinte efeitos — Bigodes de Neve, Sobrancelhas de Gelo, Curva do Pinguim."
+    },
+    "seen_all_effects": {
+      "title": "Vendaval na cabeça",
+      "desc": "Os 34 efeitos — de Nariz-ICicle ao Vendaval na cabeça."
+    },
+    "effect_dupe": {
+      "title": "Déjà vu",
+      "desc": "Saiu um efeito que a vítima já tem — 5 vezes."
+    },
+    "triple_wrap": {
+      "title": "Embalagem tripla",
+      "desc": "Põe à vítima três efeitos ao mesmo tempo."
+    },
+    "stack_master": {
+      "title": "Mestre da embalagem",
+      "desc": "Faz a embalagem tripla 20 vezes."
+    },
+    "first_upgrade": {
+      "title": "O robô está contente",
+      "desc": "Primeiro subnível — o robó-construtor aprova a estalar a chave."
+    },
+    "energy_100": {
+      "title": "Carga existe",
+      "desc": "Cem ⚡ — o robó-construtor já olha para a tua carteira com ganância."
+    },
+    "energy_1000": {
+      "title": "Reserva de inverno",
+      "desc": "Mil ⚡ — chega para o inverno todo até fechar a temporada em 1 de maio."
+    },
+    "craft_10": {
+      "title": "Quinze minutos",
+      "desc": "Dez bolas à mão — pelo manual, 15 minutos cada."
+    },
+    "xp_500": {
+      "title": "Um só posto",
+      "desc": "Quinhentos XP — há só um posto, mas a glória quer mais."
+    },
+    "xp_2000": {
+      "title": "Diário de lendas",
+      "desc": "Dois mil XP — os teus lançamentos merecem o diário sob vidro."
+    },
+    "branch_max": {
+      "title": "Viquinha no caderno",
+      "desc": "Um ramo no máximo — o robô contente, os outros seis na fila."
+    },
+    "fortress_master": {
+      "title": "Sete de sete",
+      "desc": "Armazém, Oficina, Polígono, Prensa, Aquecedor e Muros — tudo no máximo."
+    }
+  }
+}

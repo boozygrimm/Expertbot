@@ -137,7 +137,7 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_set_language_validates_and_supports_user_without_profile(self):
         await self.store.insert_profile(snowball.create_profile(11, NOW))
-        self.assertFalse(await self.store.set_language(11, 'de', now=NOW))
+        self.assertFalse(await self.store.set_language(11, 'xx', now=NOW))
         self.assertTrue(await self.store.set_language(999, 'en', now=NOW))
         self.assertEqual(await self.store.get_language(11), 'ru')
         self.assertEqual(await self.store.get_language(999), 'en')

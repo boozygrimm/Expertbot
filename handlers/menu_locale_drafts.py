@@ -1,7 +1,7 @@
-"""Чернові переклади особистого меню та обратной связи (uk/fa/it/es).
+"""Чернові переклади особистого меню та обратной связи (uk/fa/it/es/pt/fr/de).
 
-Український текст лежить в `handlers/menu_locale_uk.py`, нові три — у
-`handlers/locale_drafts/*.json`. Файли сами не включают язык: `uk/fa/it/es`
+Український текст лежить в `handlers/menu_locale_uk.py`, нові — у
+`handlers/locale_drafts/*.json`. Файли сами не включают язык: `uk/fa/it/es/pt/fr/de`
 доступны всегда (см. `available_ui_languages()` в `snowball.languages`), но их
 перевод ещё проходит пользовательскую вычитку, поэтому показывается дисклеймер.
 Тексты команд (`/menu`, `снежок`, `+форт`) остаются теми, что реально понимает бот.
@@ -24,16 +24,21 @@ MENU_LANGUAGE_NAMES = {
     'fa': 'فارسی',
     'it': 'Italiano',
     'es': 'Español',
+    'pt': 'Português',
+    'fr': 'Français',
+    'de': 'Deutsch',
 }
 
 #: Языки, переведённые через `locale_drafts/*.json` (украинский — отдельно).
-JSON_DRAFT_CODES = ('fa', 'it', 'es')
+JSON_DRAFT_CODES = ('fa', 'it', 'es', 'pt', 'fr', 'de')
 
 PREVIEW_NOTICES = {
-    'ru': ('Украинский, персидский, итальянский и испанский переводы '
-           'тестируются. Об ошибках можно написать через «💬 Обратная связь» в меню.'),
-    'en': ('The Ukrainian, Persian, Italian and Spanish translations are being '
-           'tested. Please report mistakes using «💬 Feedback» in the menu.'),
+    'ru': ('Украинский, персидский, итальянский, испанский, португальский, '
+           'французский и немецкий переводы тестируются. Об ошибках можно '
+           'написать через «💬 Обратная связь» в меню.'),
+    'en': ('The Ukrainian, Persian, Italian, Spanish, Portuguese, French and '
+           'German translations are being tested. Please report mistakes '
+           'using «💬 Feedback» in the menu.'),
 }
 
 #: Тексты обратной связи для новых черновиков. Украинский остался в
@@ -110,6 +115,82 @@ FEEDBACK_TEXTS = {
                    'Escribe tu comentario en un mensaje (hasta 2000 caracteres).'),
         'dismiss_ok': 'Bien, no volveré a recordarlo 👍',
         'unknown': 'Botón desconocido.',
+    },
+    'pt': {
+        'picker': ('💬 <b>Feedback</b>\n\n'
+                   'Compartilha a experiência, uma ideia ou um bug: o dono '
+                   'lê todos os feedbacks e os relatos úteis contam para as '
+                   'recompensas dos testadores 🏆\n\n'
+                   'Escolhe uma categoria:'),
+        'bug': '🐛 Bug',
+        'idea': '💡 Ideia',
+        'review': '⭐ Experiência',
+        'other': '💬 Outro',
+        'back': '‹ Menu principal',
+        'cancel': '❌ Cancelar',
+        'nudge_leave': '📝 Deixar feedback',
+        'nudge_dismiss': '🙅 Não me lembrar',
+        'nudge_text': ('💬 <i>Se tens um minuto, partilha a tua experiência '
+                       'ou reporta um bug. Os testadores ativos recebem '
+                       'recompensas!</i>'),
+        'thanks': ('✅ <b>Obrigado! Feedback #{id}</b> guardado.\n'
+                   'O dono vai recebê-lo; relatos e ideias úteis contam para '
+                   'as recompensas dos testadores 🏆'),
+        'prompt': ('{emoji} <b>Feedback · {label}</b>\n\n'
+                   'Escreve o feedback numa mensagem (até 2000 caracteres).'),
+        'dismiss_ok': 'Tudo bem, não volto a lembrar 👍',
+        'unknown': 'Botão desconhecido.',
+    },
+    'fr': {
+        'picker': ('💬 <b>Retour</b>\n\n'
+                   'Partage ton expérience, une idée ou un bug : le '
+                   'propriétaire lit tous les retours et les rapports utiles '
+                   'comptent pour les récompenses des testeurs 🏆\n\n'
+                   'Choisis une catégorie :'),
+        'bug': '🐛 Bug',
+        'idea': '💡 Idée',
+        'review': '⭐ Expérience',
+        'other': '💬 Autre',
+        'back': '‹ Menu principal',
+        'cancel': '❌ Annuler',
+        'nudge_leave': '📝 Laisser un retour',
+        'nudge_dismiss': '🙅 Ne plus me le rappeler',
+        'nudge_text': ('💬 <i>Si tu as une minute, partage ton expérience ou '
+                       'signale un bug. Les testeurs actifs reçoivent des '
+                       'récompenses !</i>'),
+        'thanks': ('✅ <b>Merci ! Retour #{id}</b> enregistré.\n'
+                   'Le propriétaire le recevra ; les rapports et idées utiles '
+                   'comptent pour les récompenses des testeurs 🏆'),
+        'prompt': ('{emoji} <b>Retour · {label}</b>\n\n'
+                   'Écris ton retour dans un message (2000 caractères max).'),
+        'dismiss_ok': "D'accord, je ne te le rappellerai plus 👍",
+        'unknown': 'Bouton inconnu.',
+    },
+    'de': {
+        'picker': ('💬 <b>Feedback</b>\n\n'
+                   'Teile deine Erfahrung, eine Idee oder einen Fehler: Der '
+                   'Besitzer liest alles und hilfreiche Reports zählen für '
+                   'die Tester-Belohnungen 🏆\n\n'
+                   'Wähle eine Kategorie:'),
+        'bug': '🐛 Fehler',
+        'idea': '💡 Idee',
+        'review': '⭐ Erfahrung',
+        'other': '💬 Sonstiges',
+        'back': '‹ Hauptmenü',
+        'cancel': '❌ Abbrechen',
+        'nudge_leave': '📝 Feedback geben',
+        'nudge_dismiss': '🙅 Nicht mehr erinnern',
+        'nudge_text': ('💬 <i>Falls du eine Minute hast, teile deine '
+                       'Erfahrung oder melde einen Fehler. Aktive Tester '
+                       'bekommen Belohnungen!</i>'),
+        'thanks': ('✅ <b>Danke! Feedback #{id}</b> gespeichert.\n'
+                   'Der Besitzer bekommt es; hilfreiche Reports und Ideen '
+                   'zählen für die Tester-Belohnungen 🏆'),
+        'prompt': ('{emoji} <b>Feedback · {label}</b>\n\n'
+                   'Schreib dein Feedback in eine Nachricht (max. 2000 '
+                   'Zeichen).'),
+        'dismiss_ok': 'Passt, ich erinnere dich nicht mehr 👍',
+        'unknown': 'Unbekannter Knopf.',
     },
 }
 

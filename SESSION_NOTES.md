@@ -831,3 +831,27 @@ unlock теперь при любом поводе к записи.
 - Тесты: обвязка планирует оба id (reply и answer), сбой первого не блокирует
   второй, реальная очередь идемпотентна при повторе (массовый бросок);
   `tests/test_snowball_cleanup.py`.
+
+## 2026-12-20 — 3 новых языка (PT/FR/DE) и переводы достижений «Снежков»
+
+- По запросу владельца: языки меню и Mini App `pt`, `fr`, `de` наравне с
+  `uk/fa/it/es` (полный паритет) + перевод текстов 24 достижений на все 8
+  неродных языков («достижения в игре снежки без перевода»).
+- Сервер: `snowball/languages.py` (9 языков), `FEEDBACK_TEXTS`, launcher
+  (`LAUNCHER_TEXTS`/`LAUNCHER_BUTTON_TEXTS`), онбординг `welcome_content`,
+  черновики `handlers/locale_drafts/{pt,fr,de}.json` (39 ключей), uk-драйвер
+  `menu_locale_uk.py` — 9 языков, `RU · EN · UK · FA · IT · ES · PT · FR · DE`,
+  `preview_notice` переформулирован в 7 языках («переводы тестируются»).
+- Mini App: пакеты `locales/{pt,fr,de}.json` полные (117 строк, 14 советов,
+  34 эффекта, 24 достижения); секция `achievements` добавлена во все 7 пакетов;
+  `app.js`: `LOCALE_ACHIEVEMENT_IDS`/`LOCALE_ACHIEVEMENT_TEXTS`, валидация пакета
+  требует ровно 24 id, `achievementRow`/тост/`renderAchievements` используют
+  переводы пакета с откатом на серверный RU/EN; `applyLanguage` перерисовывает
+  список достижений. Кнопки `lang-pt/fr/de`, `locale_tools.mjs` шаблон с
+  achievements, `manage_locales.mjs` usage.
+- Тесты: тесты меню/черновиков/онбординга на 9 языков, `test.mjs` 76/76
+  (новый тест подмены текста достижения), Python: сверка 24 id достижений по
+  всем пакетам, точные множества языков; `bad_language` в api-тесте теперь `xx`.
+- Документация: README (9 языков), COMMANDS (`RU/EN/UK/FA/IT/ES/PT/FR/DE`),
+  SNOWBALL_I18N_PLAN, locales/README (117 строк + 24 достижения).
+- Чат «Снежков» и `/достижения` остаются на RU/EN — без изменений.

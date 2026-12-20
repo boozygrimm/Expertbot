@@ -327,12 +327,15 @@ function normalizeLang(raw) {
 // Черновые пакеты не появляются в выборе и не загружаются при старте.
 // Версия совпадает с первыми 12 символами sha256 файла и проверяется тестом.
 const LOCALE_PACKS = Object.freeze({
-  uk: Object.freeze({ path: 'snowball_miniapp/locales/uk.json', version: '6ef61acc6aa5' }),
-  fa: Object.freeze({ path: 'snowball_miniapp/locales/fa.json', version: '6b81952283fa' }),
-  it: Object.freeze({ path: 'snowball_miniapp/locales/it.json', version: '96bdfc4ad8f8' }),
-  es: Object.freeze({ path: 'snowball_miniapp/locales/es.json', version: 'c1d0dccdc725' }),
+  uk: Object.freeze({ path: 'snowball_miniapp/locales/uk.json', version: 'd2acd64b39de' }),
+  fa: Object.freeze({ path: 'snowball_miniapp/locales/fa.json', version: '92ccc857309e' }),
+  it: Object.freeze({ path: 'snowball_miniapp/locales/it.json', version: '85684e9ef3d9' }),
+  es: Object.freeze({ path: 'snowball_miniapp/locales/es.json', version: '71a9e496e6f3' }),
+  pt: Object.freeze({ path: 'snowball_miniapp/locales/pt.json', version: '7d5872866670' }),
+  fr: Object.freeze({ path: 'snowball_miniapp/locales/fr.json', version: '86ed8121a386' }),
+  de: Object.freeze({ path: 'snowball_miniapp/locales/de.json', version: '0f884599f3e3' }),
 });
-const PLANNED_LOCALES = Object.freeze(['uk', 'fa', 'it', 'es']);
+const PLANNED_LOCALES = Object.freeze(['uk', 'fa', 'it', 'es', 'pt', 'fr', 'de']);
 // Сверяется с серверным реестром эффектов отдельным тестом.
 const LOCALE_EFFECT_IDS = Object.freeze([
   'sneeze', 'shiver', 'frost', 'icicles', 'red_nose', 'chattering', 'snow_in_boot', 'hiccups', 'goosebumps',
@@ -341,7 +344,18 @@ const LOCALE_EFFECT_IDS = Object.freeze([
   'snow_beard', 'icy_sneakers', 'snowflake_tongue', 'blizzard_head', 'cold_fingers', 'blue_lips',
   'brain_freeze', 'chilly_chair', 'snow_hat', 'icy_glasses', 'ice_cream_king',
 ]);
+// Сверяется с серверным реестром `snowball/achievements.py` отдельным тестом.
+const LOCALE_ACHIEVEMENT_IDS = Object.freeze([
+  'first_throw', 'throws_10', 'throws_50', 'throws_250',
+  'first_freeze', 'freezes_25', 'freezes_100', 'many_targets',
+  'dodge_10', 'counter_10',
+  'seen_base_effects', 'seen_20_effects', 'seen_all_effects',
+  'effect_dupe', 'triple_wrap', 'stack_master',
+  'first_upgrade', 'energy_100', 'energy_1000', 'craft_10',
+  'xp_500', 'xp_2000', 'branch_max', 'fortress_master',
+]);
 const LOCALE_EFFECT_TITLES = Object.create(null);
+const LOCALE_ACHIEVEMENT_TEXTS = Object.create(null);
 const LOCALE_DIRECTIONS = Object.create(null);
 
 function localeVariables(text) {
@@ -379,6 +393,27 @@ function validateLocalePayload(pack) {
       if (!LOCALE_EFFECT_IDS.includes(id)) errors.push(`unknown effect: ${id}`);
     }
   }
+  const achievements = pack.achievements;
+  if (!achievements || typeof achievements !== 'object' || Array.isArray(achievements)) {
+    errors.push('achievements must be an object');
+  } else {
+    for (const id of LOCALE_ACHIEVEMENT_IDS) {
+      const entry = achievements[id];
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        errors.push(`missing achievement: ${id}`);
+        continue;
+      }
+      if (typeof entry.title !== 'string' || !entry.title.trim()) {
+        errors.push(`missing achievement title: ${id}`);
+      }
+      if (typeof entry.desc !== 'string' || !entry.desc.trim()) {
+        errors.push(`missing achievement desc: ${id}`);
+      }
+    }
+    for (const id of Object.keys(achievements)) {
+      if (!LOCALE_ACHIEVEMENT_IDS.includes(id)) errors.push(`unknown achievement: ${id}`);
+    }
+  }
   if (!Array.isArray(pack.tips) || pack.tips.length !== GAME_TIPS.en.length) {
     errors.push(`tips must contain ${GAME_TIPS.en.length} items`);
   } else {
@@ -399,6 +434,7 @@ function registerLocalePayload(pack) {
   STRINGS[pack.language] = { ...pack.strings };
   GAME_TIPS[pack.language] = [...pack.tips];
   LOCALE_EFFECT_TITLES[pack.language] = { ...pack.effects };
+  LOCALE_ACHIEVEMENT_TEXTS[pack.language] = { ...pack.achievements };
   LOCALE_DIRECTIONS[pack.language] = pack.direction;
 }
 
@@ -406,6 +442,7 @@ function resetLocalePayload(code) {
   delete STRINGS[code];
   delete GAME_TIPS[code];
   delete LOCALE_EFFECT_TITLES[code];
+  delete LOCALE_ACHIEVEMENT_TEXTS[code];
   delete LOCALE_DIRECTIONS[code];
 }
 
@@ -1204,6 +1241,7 @@ function createApp(options) {
     if (state) renderState();
     renderJournal();
     renderTop();
+    renderAchievements();
     if (persist && !demo) {
       const body = JSON.stringify({ language: lang });
       call('/language', { method: 'POST', body }).then((next) => {
@@ -1216,12 +1254,15 @@ function createApp(options) {
   }
 
   const LANGUAGE_NOTICES = {
-    ru: 'Украинский, персидский, итальянский и испанский переводы тестируются. Об ошибках напиши через «Обратная связь» в меню бота или командой /feedback в личке.',
-    en: 'The Ukrainian, Persian, Italian and Spanish translations are being tested. Report mistakes through Feedback in the bot menu or with /feedback in a private chat.',
-    uk: 'Український, перський, італійський та іспанський переклади тестуються. Про помилки напиши через «Зворотний зв’язок» у меню бота або командою /feedback в особистому чаті.',
-    fa: 'ترجمه‌های اوکراینی، فارسی، ایتالیایی و اسپانیایی در حال آزمایش هستند. درباره اشتباهات از طریق «بازخورد» در منوی ربات یا با دستور /feedback در چت خصوصی بنویس.',
-    it: 'Le traduzioni ucraina, persiana, italiana e spagnola sono in fase di test. Segnala gli errori tramite «Feedback» nel menu del bot o con /feedback in chat privata.',
-    es: 'Las traducciones ucraniana, persa, italiana y española están en prueba. Informa de los errores desde «Comentarios» en el menú del bot o con /feedback en el chat privado.',
+    ru: 'Украинский, персидский, итальянский, испанский, португальский, французский и немецкий переводы тестируются. Об ошибках напиши через «Обратная связь» в меню бота или командой /feedback в личке.',
+    en: 'The Ukrainian, Persian, Italian, Spanish, Portuguese, French and German translations are being tested. Report mistakes through Feedback in the bot menu or with /feedback in a private chat.',
+    uk: 'Український, персидський, італійський, іспанський, португальський, французький і німецький переклади тестуються. Про помилки напиши через «Зворотний зв’язок» у меню бота або командою /feedback в особистому чаті.',
+    fa: 'ترجمه‌های اوکراینی، فارسی، ایتالیایی، اسپانیایی، پرتغالی، فرانسوی و آلمانی در حال آزمایش هستند. درباره اشتباهات از طریق «بازخورد» در منوی ربات یا با دستور /feedback در چت خصوصی بنویس.',
+    it: 'Le traduzioni ucraina, persiana, italiana, spagnola, portoghese, francese e tedesca sono in fase di test. Segnala gli errori tramite «Feedback» nel menu del bot o con /feedback in chat privata.',
+    es: 'Las traducciones ucraniana, persa, italiana, española, portuguesa, francesa y alemana están en prueba. Informa de los errores desde «Comentarios» en el menú del bot o con /feedback en el chat privado.',
+    pt: 'As traduções ucraniana, persa, italiana, española, portuguesa, francesa e alemã estão em teste. Reporta erros através de «Feedback» no menu do bot ou com /feedback no chat privado.',
+    fr: 'Les traductions ukrainienne, persane, italienne, espagnole, portugaise, française et allemande sont en test. Signale les erreurs via « Retour » dans le menu du bot ou avec /feedback en chat privé.',
+    de: 'Die ukrainischen, persischen, italienischen, spanischen, portugiesischen, französischen und deutschen Übersetzungen sind im Test. Melde Fehler über „Feedback“ im Bot-Menü oder mit /feedback im Privatchat.',
   };
 
   const LANGUAGE_ERRORS = {
@@ -1231,6 +1272,9 @@ function createApp(options) {
     fa: 'تغییر زبان انجام نشد. دوباره تلاش کن.',
     it: 'Impossibile cambiare lingua. Riprova.',
     es: 'No se pudo cambiar el idioma. Inténtalo de nuevo.',
+    pt: 'Não foi possível mudar o idioma. Tenta outra vez.',
+    fr: 'Impossible de changer la langue. Réessaie.',
+    de: 'Sprache konnte nicht gewechselt werden. Versuch es erneut.',
   };
 
   const LANGUAGE_LOAD_ERRORS = {
@@ -1240,6 +1284,9 @@ function createApp(options) {
     fa: 'بارگذاری زبان انجام نشد. دوباره تلاش کن.',
     it: 'Impossibile caricare la lingua. Riprova.',
     es: 'No se pudo cargar el idioma. Inténtalo de nuevo.',
+    pt: 'Não foi possível carregar o idioma. Tenta outra vez.',
+    fr: 'Impossible de charger la langue. Réessaie.',
+    de: 'Sprache konnte nicht geladen werden. Versuch es erneut.',
   };
 
   async function selectLanguage(code) {
@@ -1778,13 +1825,15 @@ function createApp(options) {
 
   // Достижения: чистая строка списка (заголовок, описание, прогресс/галочка)
   // — вынесена для тестов без DOM.
-  function achievementRow(item) {
+  function achievementRow(item, texts) {
     const unlocked = !!(item && item.unlocked);
     const icon = (item && item.icon) || '';
-    const title = (item && (item.title || item.id)) || '';
+    const id = (item && item.id) || '';
+    const translated = (texts && id && texts[id]) || null;
+    const title = (item && ((translated && translated.title) || item.title || item.id)) || '';
     return {
       title: icon ? icon + ' ' + title : title,
-      sub: (item && item.desc) || '',
+      sub: (translated && translated.desc) || (item && item.desc) || '',
       extra: unlocked ? '✓'
         : `${Number((item && item.current) || 0)}/${Number((item && item.goal) || 0)}`,
       unlocked,
@@ -1807,7 +1856,7 @@ function createApp(options) {
     const empty = $('achievements-empty');
     if (empty) empty.hidden = achievementsList.length > 0;
     achievementsList.forEach((item) => {
-      const row = achievementRow(item);
+      const row = achievementRow(item, LOCALE_ACHIEVEMENT_TEXTS[lang]);
       const li = doc.createElement('li');
       li.className = 'ach-row ' + (row.unlocked ? 'ach-done' : 'ach-locked');
       if (row.tier) li.classList.add('ach-' + row.tier);
@@ -1844,7 +1893,11 @@ function createApp(options) {
     });
     fresh.slice(0, 3).forEach((id) => {
       const item = achievementsList.find((entry) => entry && entry.id === id);
-      toast(t('achievementNew', { title: item ? item.title : id }));
+      const texts = LOCALE_ACHIEVEMENT_TEXTS[lang];
+      const translated = (texts && texts[id]) || null;
+      toast(t('achievementNew', {
+        title: (translated && translated.title) || (item ? item.title : id),
+      }));
     });
     renderAchievements();
   }
@@ -2176,6 +2229,7 @@ export {
   LOCALE_PACKS,
   PLANNED_LOCALES,
   LOCALE_EFFECT_IDS,
+  LOCALE_ACHIEVEMENT_IDS,
   registerLocalePayload,
   resetLocalePayload,
   localeDirection,

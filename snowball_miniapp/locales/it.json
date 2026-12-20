@@ -171,5 +171,103 @@
     "snow_hat": "Cappello di neve",
     "icy_glasses": "Occhiali ghiacciati",
     "ice_cream_king": "Corona di gelato"
+  },
+  "achievements": {
+    "first_throw": {
+      "title": "Stagione aperta",
+      "desc": "La prima palla di neve è volata in chat — l’inverno è in orario fino al 1° maggio."
+    },
+    "throws_10": {
+      "title": "Neve in chat",
+      "desc": "Dieci lanci — il moderatore della chat è già nervoso."
+    },
+    "throws_50": {
+      "title": "Bufera",
+      "desc": "Cinquanta lanci — il diario della fortezza non fa in tempo a scrivere."
+    },
+    "throws_250": {
+      "title": "Tempesta di neve",
+      "desc": "Duecentocinquanta lanci — i meteo chiedono cortesemente di smetterla."
+    },
+    "first_freeze": {
+      "title": "Trenta secondi",
+      "desc": "Primo congelamento: la vittima è rimasta sotto il ghiaccio esattamente a regola."
+    },
+    "freezes_25": {
+      "title": "La stufa è inutile",
+      "desc": "Venticinque congelamenti — anche la Stufa nella fortezza guarda altrove."
+    },
+    "freezes_100": {
+      "title": "Chat blu",
+      "desc": "Cento congelamenti — metà della chat gira con «le labbra blu»."
+    },
+    "many_targets": {
+      "title": "La coda al congelatore",
+      "desc": "Dieci vittime diverse — la coda, come in mensa."
+    },
+    "dodge_10": {
+      "title": "No way",
+      "desc": "Dieci schivate — ogni volta tocca a un caso a caso della chat."
+    },
+    "counter_10": {
+      "title": "Indirizzo di ritorno",
+      "desc": "Dieci palle di risposta: inviate e ricevute subito indietro."
+    },
+    "seen_base_effects": {
+      "title": "Starnuto e brividi",
+      "desc": "Tutti gli effetti iniziali: Starnuto, Brivido, Gelaccio — l’horror di base."
+    },
+    "seen_20_effects": {
+      "title": "L’armadio del gelo",
+      "desc": "Venti effetti — Baffi di neve, Sopracciglia ghiacciate, Curva del pinguino."
+    },
+    "seen_all_effects": {
+      "title": "Bufera in testa",
+      "desc": "Tutti gli 34 effetti — dal Moccio-ghiacciolo alla Bufera in testa."
+    },
+    "effect_dupe": {
+      "title": "Déjà vu",
+      "desc": "È uscito un effetto che la vittima ha già addosso — 5 volte."
+    },
+    "triple_wrap": {
+      "title": "Tripla confezione",
+      "desc": "Metti alla vittima tre effetti contemporaneamente."
+    },
+    "stack_master": {
+      "title": "Maestro di confezioni",
+      "desc": "Crea la tripla confezione 20 volte."
+    },
+    "first_upgrade": {
+      "title": "Il robot è contento",
+      "desc": "Primo sottolivello — il robot muratore approva sclicchiando la chiave."
+    },
+    "energy_100": {
+      "title": "Carica presente",
+      "desc": "Cento ⚡ — il robot muratore già occhieggia il tuo portafoglio."
+    },
+    "energy_1000": {
+      "title": "Riserva invernale",
+      "desc": "Mille ⚡ — bastano per tutto l’inverno fino alla chiusura del 1° maggio."
+    },
+    "craft_10": {
+      "title": "Quindici minuti",
+      "desc": "Dieci palle a mano — secondo le istruzioni, 15 minuti ciascuna."
+    },
+    "xp_500": {
+      "title": "Un solo rango",
+      "desc": "Cinquecento XP — c’è un solo rango, ma la gloria vuoi di più."
+    },
+    "xp_2000": {
+      "title": "Giornale di leggende",
+      "desc": "Duemila XP — i tuoi lanci vanno appesi al giornale sotto vetro."
+    },
+    "branch_max": {
+      "title": "Spunta sul quaderno",
+      "desc": "Un ramo al massimo — il robot è contento, gli altri sei in fila."
+    },
+    "fortress_master": {
+      "title": "Sette su sette",
+      "desc": "Magazzino, Officina, Poligono, Pressa, Stufa e Muri — tutto al massimo."
+    }
   }
 }

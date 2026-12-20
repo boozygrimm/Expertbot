@@ -975,7 +975,7 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Крепость', self.reply_texts()[0])
 
     def test_launcher_texts_cover_supported_languages(self):
-        codes = {'ru', 'en', 'uk', 'fa', 'it', 'es'}
+        codes = {'ru', 'en', 'uk', 'fa', 'it', 'es', 'pt', 'fr', 'de'}
         self.assertEqual(set(snowball_handlers.LAUNCHER_TEXTS), codes)
         for lang in codes:
             self.assertEqual(set(snowball_handlers.LAUNCHER_TEXTS[lang]),
