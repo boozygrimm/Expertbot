@@ -1103,7 +1103,8 @@ async def run():
         await store.insert_profile(profile)
     fake = SimpleNamespace(db=database, settings=database.settings,
                            auth_chats=database.auth_chats,
-                           messages=database.messages)
+                           messages=database.messages,
+                           snowball_pending_deletes=database.snowball_pending_deletes)
     await database.auth_chats.insert_one({'chat_id': -101, 'status': 'approved'})
     await database.settings.insert_one({'setting': 'feature_panel', 'chat_id': -101,
                                         'features': {'snowball': True}})
@@ -1138,6 +1139,7 @@ async def run():
         return [m.text for m in sent[before:] if isinstance(m, SendMessage)]
 
     with patch.object(snowball_handlers, '_service', service), \
+         patch.object(snowball_handlers, 'db', fake), \
          patch.object(auth, 'db', fake), patch.object(admin_panel, 'db', fake), \
          patch.object(logger, 'db', fake):
         out = await send(1, 'снежок', reply_to=reply)

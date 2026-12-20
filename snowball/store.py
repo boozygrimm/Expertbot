@@ -2,7 +2,7 @@
 
 Правила — docs/SNOWBALL_GAME_PROTOCOL.md (§2, §3, §5, §10–§12).
 Коллекции: `snowball_profiles`, `snowball_chat_participants`, `snowball_journal`,
-`snowball_command_keys`, `snowball_language_preferences`, `snowball_pending_deletes` (очередь автоочистки ответов,
+`snowball_command_keys`, `snowball_language_preferences`, `snowball_pending_deletes` (очередь автоочистки ответов и команд,
 `cleanup.py`; префикс `snowball_`, с RAID не пересекаются).
 
 Время в документах — секунды эпохи UTC (float), как в ядре. Для TTL-индекса
@@ -117,7 +117,7 @@ class SnowballStore:
         # expires_at = created_at + 24 ч (как raid_auth_nonces в RAID).
         await self.command_keys.create_index(
             [('expires_at', 1)], expireAfterSeconds=0, name='command_key_ttl')
-        # snowball_pending_deletes (автоочистка ответов, cleanup.py):
+        # snowball_pending_deletes (автоочистка ответов и команд, cleanup.py):
         # delete_at — выборка просроченных; expires_at — страховочный TTL.
         await self.pending_deletes.create_index(
             [('delete_at', 1)], name='pending_delete_due')

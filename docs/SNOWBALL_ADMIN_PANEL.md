@@ -31,7 +31,7 @@
 | `handlers/snowball_owner_panel.py` | сам модуль: роутер `snowball_owner:*`, экраны, `run_purge` / `run_chat_toggle` / `run_chat_toggle_one` / `run_grant`, `parse_grant` / `resolve_grant_target` |
 | `handlers/owner_control_panel.py` | кнопка «❄️ Снежки» и строка-описание в `home_content`, `/snowball` в `COMMAND_GROUPS` |
 | `handlers/owner_tools_panel.py` | приём действий: ветки `snowball_purge`, `snowball_chat_on/off`, `snowball_chat_one` в диспетчере `run`, ветки `snowball_grant` и `snowball_clean_interval` в `receive_input` |
-| `snowball/cleanup.py` | автоочистка ответов в чатах: `get_interval`/`set_interval` (`db.settings.snowball_auto_clean`), `schedule_auto_delete` → очередь `snowball_pending_deletes`, `run_due` (job раз в минуту) |
+| `snowball/cleanup.py` | автоочистка ответов и команд в чатах: `get_interval`/`set_interval` (`db.settings.snowball_auto_clean`), `schedule_auto_delete` → очередь `snowball_pending_deletes`, `run_due` (job раз в минуту) |
 | `snowball/settings.py` | громкий режим ответов: `get_loud_mode`/`set_loud_mode` (`db.settings.snowball_loud_mode`, default выключен), `loud_mode_label` |
 | `app_setup.py` | `dp.include_router(snowball_owner_panel.router)` — безусловно (работает и при `SNOWBALL_ENABLED=0`); job `cleanup_snowball_messages` (interval, 1 мин, guard `snowball_enabled()`) |
 | `handlers/owner_nav.py` | `add_nav` (Обновить/Назад/Закрыть), `section_title` (крошки) |
@@ -94,7 +94,9 @@
 ### 5.1 Настройка автоочистки — без подтверждения
 
 Решение владельца 2026-12-16: «чистить всё с интервалом в час, настройку — в
-пульт». Кнопка «⏱ Автоочистка» на экране «Беседы» → `owner_tools.ask`
+пульт». Правка владельца 2026-12-20: в очередь автоочистки попадает и сама
+команда игрока (тот же интервал) — без этого через час в чате остаются
+одинокие `/снежок …`; для чужих сообщений нужен бот-админ с правом удаления. Кнопка «⏱ Автоочистка» на экране «Беседы» → `owner_tools.ask`
 (`snowball_clean_interval`) → ввод одним целым числом часов **0–47**
 (0 — выключить) → `snowball.cleanup.parse_interval_hours` → `set_interval`
 в `db.settings` (`snowball_auto_clean`, глобально для ADMIN_ID) → отчёт
