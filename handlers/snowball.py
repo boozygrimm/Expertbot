@@ -705,6 +705,16 @@ def _render_item_lines(item: dict[str, Any], *, lang: str, names: dict[int, dict
         lines.append(phrase(lang, 'counter', target=target_name))
         lines.extend(_counter_lines(item, victim_name=caster_name, lang=lang, config=config))
 
+    # Комбо «тройная упаковка»: редкая реплика сразу после исхода —
+    # в чате только свежее (решение владельца 2026-12-20).
+    combo_ids = item.get('combo_effect_ids') or []
+    if len(combo_ids) >= 3:
+        titles = [title for title in
+                  (_effect_title(config, combo_id, lang) for combo_id in combo_ids)
+                  if title]
+        if titles:
+            lines.append(phrase(lang, 'combo', list=', '.join(titles)))
+
     xp_parts: list[str] = []
     if item.get('xp_caster'):
         xp_parts.append(t['xp_you'].format(n=int(item['xp_caster'])))
@@ -768,6 +778,7 @@ def _item_from_report(report: Any) -> dict[str, Any]:
         'xp_caster': report.xp_caster,
         'xp_target': report.xp_target,
         'xp_others': report.xp_others,
+        'combo_effect_ids': getattr(report, 'combo_effect_ids', None) or [],
     }
 
 

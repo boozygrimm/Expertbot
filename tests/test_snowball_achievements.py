@@ -75,8 +75,14 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(achievements.validate_registry(), [])
         ids = [item.id for item in achievements.ACHIEVEMENTS]
         self.assertEqual(len(ids), len(set(ids)))
-        self.assertEqual(len(ids), 21)
+        self.assertEqual(len(ids), 24)
         self.assertEqual(set(ids), set(achievements.ACHIEVEMENT_IDS))
+
+    def test_tier_counts_are_eight_each(self):
+        counts = {tier: sum(1 for item in achievements.ACHIEVEMENTS
+                            if item.tier == tier)
+                  for tier in achievements.TIERS}
+        self.assertEqual(counts, {'bronze': 8, 'silver': 8, 'gold': 8})
 
     def test_effect_and_branch_goals_match_core_registries(self):
         self.assertEqual(achievements.GOAL_SEEN_BASE_EFFECTS,
@@ -168,6 +174,25 @@ class ProfileStatsTests(unittest.TestCase):
         self.assertEqual(profile.bump_stat('throws', 4), 5)
         self.assertEqual(profile.bump_stat('throws', -100), 0)
         self.assertEqual(profile.stat('unknown_stat'), 0)
+
+    def test_combo_stats_drive_new_achievements(self):
+        profile = models.new_profile(1, 2026, NOW)
+        profile.bump_stat('stacks_3', 20)
+        profile.bump_stat('effect_duplicates', 5)
+        view = {item['id']: item for item in achievements.view(profile, 'ru')}
+        # view показывает прогресс с ограничением целью.
+        self.assertEqual(view['triple_wrap']['current'],
+                         view['triple_wrap']['goal'])
+        self.assertEqual(view['stack_master']['current'], 20)
+        self.assertEqual(view['effect_dupe']['current'], 5)
+        self.assertTrue(all(view[key]['unlocked'] is False
+                            for key in ('triple_wrap', 'stack_master',
+                                        'effect_dupe')))
+        # Выдача — отдельным шагом (unlock), а не при построении view.
+        gained = achievements.unlock(profile, now=NOW)
+        self.assertEqual(set(gained), {'triple_wrap', 'stack_master',
+                                       'effect_dupe'})
+        self.assertTrue(profile.achievements.get('stack_master'))
 
     def test_document_roundtrip_keeps_achievement_fields(self):
         profile = models.new_profile(1, 2026, NOW)
@@ -574,9 +599,9 @@ class HandlerRenderTests(unittest.TestCase):
                 'stock': 3, 'capacity': 5, 'energy': 7,
                 'branches': [{'title': 'Склад', 'level': 1, 'steps': 3,
                               'building': False}],
-                'achievements_unlocked': 5, 'achievements_total': 21}
+                'achievements_unlocked': 5, 'achievements_total': 24}
         text = _fortress_card(view, 'fallback')
-        self.assertIn('🏅 Достижений: 5/21', text)
+        self.assertIn('🏅 Достижений: 5/24', text)
         # Старая карточка без полей достижений не падает.
         del view['achievements_unlocked']
         del view['achievements_total']

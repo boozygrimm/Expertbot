@@ -74,3 +74,34 @@ def test_effect_comment_follows_actual_recipient_in_throw_paths():
         assert any('🧊 Заморозка: 30 с' in line for line in lines)
         assert any('✨ Икота — 6 ч 0 мин' in line for line in lines)
         assert _EFFECT_LINES['hiccups'][0][0] in lines
+
+
+# ---- Комбо «тройная упаковка» -----------------------------------------------
+
+def test_combo_stack_appends_quip_with_effect_titles():
+    item = {'target_tg_id': 2, 'outcome': 'freeze', 'applied': True,
+            'effect_id': 'sneeze', 'freeze_seconds': 30,
+            'combo_effect_ids': ['sneeze', 'shiver', 'frost']}
+    lines = _render_item_lines(item, lang='ru', names={}, caster_id=1,
+                               config=Config())
+    quip_index = next((index for index, line in enumerate(lines)
+                       if line.startswith(('🧱', '🎁', '📦'))), None)
+    assert quip_index is not None, lines
+    assert 'Чихает, Дрожь, Изморозь' in lines[quip_index]
+    ice_index = next(index for index, line in enumerate(lines)
+                     if line.startswith('🧊'))
+    assert quip_index > ice_index  # после блока заморозки/эффекта
+    # Без комбо реплики нет — свежесть чата сохраняется.
+    item.pop('combo_effect_ids')
+    plain = _render_item_lines(item, lang='ru', names={}, caster_id=1,
+                               config=Config())
+    assert not any(line.startswith(('🧱', '🎁', '📦')) for line in plain)
+
+
+def test_combo_quip_ignores_partial_stacks():
+    item = {'target_tg_id': 2, 'outcome': 'freeze', 'applied': True,
+            'effect_id': 'sneeze', 'freeze_seconds': 30,
+            'combo_effect_ids': ['sneeze', 'shiver']}
+    lines = _render_item_lines(item, lang='ru', names={}, caster_id=1,
+                               config=Config())
+    assert not any(line.startswith(('🧱', '🎁', '📦')) for line in lines)

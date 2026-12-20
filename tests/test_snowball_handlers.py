@@ -904,7 +904,8 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         for language, groups in PHRASES.items():
             for key, templates in groups.items():
                 for template in templates:
-                    template.format(target='A', dodge='B', left='30 с', n=3)
+                    template.format(target='A', dodge='B', left='30 с', n=3,
+                                     list='X, Y, Z')
 
     async def test_fortress_command_in_group_points_to_bot_dm(self):
         await self.seed(1)

@@ -139,13 +139,14 @@ function activeState(extra = {}) {
     is_frozen: false,
     effect: null,
     effect_title: null,
+    effects: [],
     seasonal_xp: 12,
     energy: 1,
     rank: 'player',
     upgrades: {},
     seen_effects: [],
     achievements_unlocked: [],
-    achievements_total: 21,
+    achievements_total: 24,
     fortress_visible: true,
     ...extra,
   };
@@ -270,6 +271,24 @@ test('freeze and effect lines are rendered when active', () => {
   assert.equal(view.effect, true);
   assert.match(view.effectText, /Чихает/);
   assert.match(view.effectText, /6 ч/);
+});
+
+test('effect stack from the server is joined into one line', () => {
+  const state = activeState({
+    is_frozen: true, frozen_until: NOW + 20,
+    effect: { id: 'shiver', since: NOW + 5, until: NOW + 6 * 3600 },
+    effect_title: 'Дрожь',
+    // Сервер шлёт стак свежим первым (решение владельца 2026-12-20).
+    effects: [
+      { id: 'shiver', until: NOW + 6 * 3600 },
+      { id: 'sneeze', until: NOW + 3600 },
+    ],
+  });
+  const view = describeTimer(state, 'ru', NOW);
+  assert.equal(view.effect, true);
+  assert.match(view.effectText, /Дрожь · /);
+  // «ещё» считается по самому раннему истечению из стака.
+  assert.match(view.effectText, /1 ч/);
 });
 
 test('journal labels are translated in all six UI languages', () => {

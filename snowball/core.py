@@ -222,14 +222,16 @@ def apply_manual_craft(profile: Profile, now: float, config: Config = DEFAULT_CO
 
 
 def _apply_effect_expiry_inplace(profile: Profile, now: float) -> bool:
-    effect = profile.effect
-    if not effect:
+    """Снять из стака истёкшие эффекты. `True` — если стак изменился."""
+    if not profile.effects:
         return False
-    until = effect.get('until')
-    if isinstance(until, (int, float)) and until <= now:
-        profile.effect = None
-        return True
-    return False
+    remaining = [entry for entry in profile.effects
+                 if not (isinstance(entry.get('until'), (int, float))
+                         and float(entry.get('until')) <= now)]
+    if len(remaining) == len(profile.effects):
+        return False
+    profile.effects = remaining
+    return True
 
 
 def apply_effect_expiry(profile: Profile, now: float, config: Config = DEFAULT_CONFIG) -> bool:
@@ -511,6 +513,10 @@ class TargetResolved:
     frozen_until_after: float | None = None
     effect_id: str | None = None
     effect_until: float | None = None
+    #: Стак жертвы в момент комбо «вырос до полного» (решение владельца
+    #: 2026-12-20): три id подряд — повод для реплики в отчёте. Пусто,
+    #: если комбо не случилось.
+    combo_effect_ids: tuple[str, ...] = ()
     energy: EnergyResult = field(default_factory=EnergyResult)
     xp: XpResult = field(default_factory=XpResult)
 
@@ -577,17 +583,41 @@ def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSourc
     attacker.bump_stat('freezes')
     attacker.remember_frozen_target(int(target.tg_id))
 
-    # Смешной эффект: новый «Замёрз» заменяет текущий эффект цели новым случайным;
-    # реестр расширен действующими подуровнями Полигона атакующего (дизайн v3).
+    # Смешной эффект: стак до `effect_stack_limit` одновременно (решение
+    # владельца 2026-12-20); реестр расширен подуровнями Полигона атакующего
+    # (дизайн v3). Повтор уже висящего эффекта продлевает его срок и не даёт
+    # бонуса за «новый эффект»: дубликат = эффект уже есть в стаке жертвы.
     effect_id = roll_effect_id(rng, config,
                                polygon_steps=active_branch_steps(attacker, 'polygon', now))
-    previous_effect = target.effect or {}
-    same_effect_active = (previous_effect.get('id') == effect_id
-                          and float(previous_effect.get('until') or 0) > now)
-    effect_is_new = effect_id is not None and not same_effect_active
+    # Истёкшие записи снимаются сразу — в проверке дубликата они не участвуют.
+    target.effects = [entry for entry in (target.effects or [])
+                      if float(entry.get('until') or 0) > now]
+    stack_ids = [str(entry.get('id')) for entry in target.effects]
+    effect_is_new = effect_id is not None and effect_id not in stack_ids
+    effect_until_value: float | None = None
+    combo_ids: tuple[str, ...] = ()
     if effect_id is not None:
-        target.effect = {'id': effect_id, 'since': float(now),
-                         'until': float(now) + config.effect_duration_seconds}
+        if effect_is_new:
+            entry = {'id': effect_id, 'since': float(now),
+                     'until': float(now) + config.effect_duration_seconds}
+            target.effects.append(entry)
+            while len(target.effects) > config.effect_stack_limit:
+                target.effects.pop(0)  # вытесняется самый старый эффект
+            effect_until_value = float(entry['until'])
+        else:
+            for entry in target.effects:
+                if str(entry.get('id')) == effect_id:
+                    entry['until'] = float(now) + config.effect_duration_seconds
+                    effect_until_value = float(entry['until'])
+                    break
+        # Комбо «тройная упаковка»: стак вырос до полного объёма — реплика
+        # в отчёте и счётчики достижений (`stacks_3`).
+        if (len(target.effects) >= config.effect_stack_limit
+                and len(stack_ids) < config.effect_stack_limit):
+            combo_ids = tuple(str(entry.get('id')) for entry in target.effects)
+            attacker.bump_stat('stacks_3')
+        if not effect_is_new:
+            attacker.bump_stat('effect_duplicates')
         # Историческое поле остаётся совместимым со старыми профилями.
         if effect_id not in attacker.seen_effects:
             attacker.seen_effects.append(effect_id)
@@ -609,7 +639,8 @@ def _freeze_hit(attacker: Profile, target: Profile, now: float, rng: RandomSourc
     return TargetResolved(outcome=Outcome.FREEZE, applied=True,
                           frozen_until_before=old_end, frozen_until_after=new_end,
                           effect_id=effect_id,
-                          effect_until=target.effect['until'] if target.effect else None,
+                          effect_until=effect_until_value,
+                          combo_effect_ids=combo_ids,
                           energy=energy, xp=xp)
 
 

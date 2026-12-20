@@ -182,6 +182,19 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         en = await self.service.get_state(11, now=NOW)
         self.assertEqual(en['effect_title'], 'Sneezing')
 
+    async def test_state_view_exposes_effect_stack_fresh_first(self):
+        profile = await self.seed_profile(11)
+        profile.effects = [
+            {'id': 'sneeze', 'since': NOW - 100, 'until': NOW + 3600},
+            {'id': 'shiver', 'since': NOW - 50, 'until': NOW + 6 * 3600},
+        ]
+        await self.store.save_profile(profile)
+        state = await self.service.get_state(11, now=NOW)
+        self.assertEqual([entry['id'] for entry in state['effects']],
+                         ['shiver', 'sneeze'])  # свежий первым
+        self.assertEqual(state['effect']['id'], 'shiver')
+        self.assertEqual(state['effect_title'], 'Дрожь')
+
     # ---- язык Mini App и последняя беседа (Этап E) ---------------------
 
     async def test_set_language_persists_in_active_season(self):
@@ -301,6 +314,25 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ctx.exception.code, 'warehouse_full')
 
     # ---- прицельный бросок ---------------------------------------------
+
+    async def test_throw_by_full_stack_carries_combo_for_report(self):
+        await self.seed_profile(1)
+        target = await self.seed_profile(2)
+        target.effects = [
+            {'id': 'shiver', 'since': NOW - 100, 'until': NOW + 6 * 3600},
+            {'id': 'frost', 'since': NOW - 50, 'until': NOW + 6 * 3600},
+        ]
+        await self.store.save_profile(target)
+        report = await self.service.throw(1, 2, now=NOW, chat_id=CHAT,
+                                          chat_participant_ids=[1, 2],
+                                          command_key='tg_update:combo1')
+        # Третий эффект добрал стак — отчёт несёт id для реплики комбо.
+        self.assertEqual(report.combo_effect_ids, ['shiver', 'frost', 'sneeze'])
+        caster = await self.store.get_profile(1, self.season_id)
+        self.assertEqual(caster.stat('stacks_3'), 1)
+        # Кэш идемпотентности переживает новое поле.
+        restored = CommandReport.from_dict(report.to_dict())
+        self.assertEqual(restored.combo_effect_ids, ['shiver', 'frost', 'sneeze'])
 
     async def test_throw_freeze_persists_profile_journal_participation(self):
         await self.seed_profile(1)

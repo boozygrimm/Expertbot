@@ -19,6 +19,12 @@ PHRASES = {
             '🧤 Где живут снежки? @bugbibot → «Снежки» → «Открыть крепость».',
             '🌨️ Пингвин зовёт в крепость: @bugbibot → «Снежки» → «Открыть крепость».',
         ),
+        'combo': (
+            '🧱 Тройная упаковка: {list} — жертва готова к отправке!',
+            '🎁 Тройной набор: {list}. Снегопад доволен!',
+            '🧱 Жертва в тройной упаковке: {list}. Развернуть нельзя!',
+            '📦 Комплект «зима» собран: {list}. Доставка — мгновенная.',
+        ),
         'freeze': (
             '🎯 {target}, доставка снежка! Подпись не требуется.',
             '❄️ {target} встречает снежок лицом. Снежок доволен.',
@@ -149,6 +155,11 @@ PHRASES = {
             '☃️ Your fortress awaits: @bugbibot → Snowballs → Open fortress.',
             '🧤 Where do snowballs live? @bugbibot → Snowballs → Open fortress.',
             '🌨️ A penguin invites you to @bugbibot → Snowballs → Open fortress.',
+        ),
+        'combo': (
+            '🧱 Triple wrap: {list} — gift-ready target!',
+            '🎁 The {list} stack is complete. Winter approves!',
+            '🧱 Three layers deep: {list}. Do not open until New Year!',
         ),
         'freeze': ('🎯 Snowball delivery for {target}! No signature required.',
                    '❄️ {target} meets a snowball. The snowball is delighted.',

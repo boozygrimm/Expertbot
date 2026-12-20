@@ -426,6 +426,7 @@ class SnowballApiTests(AioHTTPTestCase):
         self.assertAlmostEqual(data['next_snowball_at'], self.now + 3600, places=3)
         self.assertIn('season_start', data)
         self.assertIn('effect_title', data)
+        self.assertIn('effects', data)
 
     async def test_language_endpoint_persists_and_validates(self):
         missing = await self.client.post(

@@ -590,15 +590,24 @@ function describeTimer(state, lang, nowSeconds) {
     result.frozenUntilSeconds = Math.max(0, Number(state.frozen_until) - now);
     result.frozenText = formatTemplate(t.frozenLine, { time: formatDuration(result.frozenUntilSeconds, lang) });
   }
-  const effect = state.effect;
-  if (effect && effect.id) {
-    const title = localizedEffectTitle(effect.id, lang, state.effect_title || effect.title);
-    const until = Number(effect.until || 0);
-    const left = until ? Math.max(0, until - now) : 0;
+  // Стак эффектов (решение владельца 2026-12-20): сервер присылает свежий
+  // первый; без поля `effects` — старый одиночный `state.effect`.
+  const effectStack = (Array.isArray(state.effects) && state.effects.length)
+    ? state.effects.filter((entry) => entry && entry.id)
+    : ((state.effect && state.effect.id) ? [state.effect] : []);
+  if (effectStack.length) {
+    const titles = effectStack.map((entry, index) =>
+      localizedEffectTitle(entry.id, lang,
+        index === 0 ? (state.effect_title || entry.title) : entry.title));
+    const untils = effectStack
+      .map((entry) => Number(entry.until || 0))
+      .filter((value) => value > 0);
+    const left = untils.length ? Math.max(0, Math.min(...untils) - now) : 0;
     result.effect = true;
-    result.effectText = left > 0
-      ? formatTemplate(t.effectLine, { title, time: formatDuration(left, lang) })
-      : formatTemplate(t.effectLine, { title, time: formatDuration(0, lang) });
+    result.effectText = formatTemplate(t.effectLine, {
+      title: titles.join(' · '),
+      time: formatDuration(left, lang),
+    });
   }
   return result;
 }

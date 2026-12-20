@@ -131,6 +131,9 @@ class CommandReport:
     #: Новые достижения бросающего за эту команду (id из реестра) — строка
     #: «🏅 Достижение: …» в ответе чата (решение владельца 2026-12-20).
     unlocked: list[str] = field(default_factory=list)
+    #: Комбо «тройная упаковка»: стак жертвы вырос до полного — реплика
+    #: в отчёте (решение владельца 2026-12-20). Пусто, если комбо не было.
+    combo_effect_ids: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -154,6 +157,7 @@ class CommandReport:
             'stock_left': self.stock_left, 'replayed': False,
             'per_target': list(self.per_target),
             'unlocked': list(self.unlocked),
+            'combo_effect_ids': list(self.combo_effect_ids),
         }
 
     @classmethod
@@ -185,6 +189,7 @@ class CommandReport:
             replayed=False,
             per_target=list(data.get('per_target') or []),
             unlocked=list(data.get('unlocked') or []),
+            combo_effect_ids=list(data.get('combo_effect_ids') or []),
         )
 
 
@@ -483,6 +488,10 @@ class SnowballService:
             'effect': active_effect,
             'effect_title': self.effect_title(
                 active_effect.get('id') if active_effect else None, profile.language),
+            # Стак эффектов жертвы: свежий первый (решение владельца 2026-12-20),
+            # полный список — только в Mini App.
+            'effects': [{'id': str(entry['id']), 'until': float(entry['until'])}
+                        for entry in reversed(profile.active_effects(now))],
             'seasonal_xp': profile.seasonal_xp,
             'energy': profile.energy,
             'rank': profile.rank,
@@ -1077,6 +1086,14 @@ class SnowballService:
         return None
 
     @staticmethod
+    def _combo_ids(resolution: core.ThrowResolution) -> list[str]:
+        """Стак жертвы, если именно этот бросок собрал полное комбо."""
+        for part in (resolution.target, resolution.dodge_target, resolution.counter):
+            if part is not None and part.combo_effect_ids:
+                return list(part.combo_effect_ids)
+        return []
+
+    @staticmethod
     def _freeze_remaining(part: core.TargetResolved | None, now: float) -> float | None:
         if part is None or part.frozen_until_after is None:
             return None
@@ -1116,6 +1133,7 @@ class SnowballService:
             xp_others={str(k): int(v) for k, v in resolution.xp.others.items()},
             cooldown_registered=resolution.cooldown_registered,
             stock_left=int(caster.stock),
+            combo_effect_ids=self._combo_ids(resolution),
         )
 
     @staticmethod
@@ -1464,6 +1482,7 @@ class SnowballService:
                     'xp_target': int(resolution.xp.target),
                     'xp_others': {str(k): int(v)
                                   for k, v in resolution.xp.others.items()},
+                    'combo_effect_ids': self._combo_ids(resolution),
                 })
                 events.append(self._event_for(
                     season_id=season_id, chat_id=chat_id, caster_tg_id=caster.tg_id,
