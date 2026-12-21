@@ -164,6 +164,18 @@ def _check_simulation(result: Any, date: str) -> dict[str, Any]:
     return result
 
 
+@lru_cache(maxsize=2)
+def _compiled_source(source: str) -> bytes:
+    """Байткод симуляции: компилируем один раз на исходник, а не парсим 1,5 МБ JS на каждую игру.
+
+    Контекст остаётся свежим на каждый _play_one (изоляция обязательна:
+    переиспользуемый контекст падает на второй игре), экономится только парсинг.
+    """
+    import quickjs  # deployed wheel; not needed to serve real-player scores
+
+    return quickjs.Context().compile(source)
+
+
 def _play_one(date: str, salt: int, source: str | None = None, packs: str | None = None, *,
               legacy: bool = False, rule: DailyRule | None = None) -> dict[str, Any]:
     import quickjs  # deployed wheel; not needed to serve real-player scores
@@ -178,7 +190,7 @@ def _play_one(date: str, salt: int, source: str | None = None, packs: str | None
     context.set_memory_limit(128 * 1024 * 1024)
     context.set_max_stack_size(8 * 1024 * 1024)
     context.set_time_limit(15)
-    context.eval(source)
+    context.eval_bytecode(_compiled_source(source))
     raw = context.eval(f'simulateDaily({json.dumps(date)}, {salt}, {packs}, {json.dumps(snapshot)})')
     return _check_simulation(json.loads(raw), date)
 
