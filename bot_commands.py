@@ -5,7 +5,6 @@ USER_PRIVATE_COMMAND_SPECS = [
     ("menu", "📱 Главное меню"),
     ("raid", "⚔️ Играть в RAID: Магия стали"),
     ("snowball", "❄️ Снежки: меню игры"),
-    ("achievements", "🏅 Достижения Снежков"),
 ]
 
 ADMIN_PRIVATE_COMMAND_SPECS = [
@@ -13,7 +12,6 @@ ADMIN_PRIVATE_COMMAND_SPECS = [
     ("menu", "📱 Меню пользователя"),
     ("raid", "⚔️ Играть в RAID: Магия стали"),
     ("snowball", "❄️ Снежки: меню игры"),
-    ("achievements", "🏅 Достижения Снежков"),
 ]
 
 GROUP_COMMAND_SPECS = [

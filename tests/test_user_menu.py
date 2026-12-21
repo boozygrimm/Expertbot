@@ -50,9 +50,12 @@ class CommandMenuCleanupTests(unittest.TestCase):
         admin_cmds = [cmd for cmd, _ in bot_commands.ADMIN_PRIVATE_COMMAND_SPECS]
         group_cmds = [cmd for cmd, _ in bot_commands.GROUP_COMMAND_SPECS]
 
-        self.assertEqual(user_cmds, ['menu', 'raid', 'snowball', 'achievements'])
-        self.assertEqual(admin_cmds,
-                         ['panel', 'menu', 'raid', 'snowball', 'achievements'])
+        self.assertEqual(user_cmds, ['menu', 'raid', 'snowball'])
+        self.assertEqual(admin_cmds, ['panel', 'menu', 'raid', 'snowball'])
+        # Команда достижений не нужна в списке быстрых (решение владельца
+        # 2026-12-21) — ни в ЛС, ни в группе.
+        for cmds in (user_cmds, admin_cmds, group_cmds):
+            self.assertNotIn('achievements', cmds)
         self.assertIn('menu', group_cmds)
         self.assertIn('raid', group_cmds)
         self.assertIn('snowball', group_cmds)
@@ -201,7 +204,9 @@ class UserMenuTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(len(rows[0]), 1)
             self.assertIn('RU · EN', rows[0][0].text)
-            self.assertIn('Язык' if lang == 'ru' else 'Language', rows[0][0].text)
+            # Слово «Язык» убрано из кнопки — только глобус и коды (просьба владельца).
+            self.assertNotIn('Язык' if lang == 'ru' else 'Language', rows[0][0].text)
+            self.assertTrue(rows[0][0].text.startswith('🌐 '))
         text, picker = user_menu.language_menu_content('en')
         self.assertIn('Game languages are configured separately', text)
         self.assertIn('✅ English', [button.text for button in _all_buttons(picker)])
