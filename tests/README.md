@@ -6,7 +6,7 @@
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt -r requirements-test.txt
-# Быстрый прогон без тяжёлого FFmpeg-рендера видео (~25–30 с):
+# Быстрый прогон без тяжёлого FFmpeg-рендера видео:
 python -m pytest -m "not video_slow" -n auto -q
 # Полный прогон вместе с покадровым рендером студии:
 python -m pytest -n auto -q
@@ -82,7 +82,7 @@ printf '%s\n' "$files" | python -m tests._suite_split studio-mode --pr --base "$
   `mongodb://127.0.0.1:27017`); без доступной базы такие тесты пропускаются
   (`SkipTest`). В CI база поднимается сервис-контейнером `mongo:7`.
 
-`requirements-test.txt` обязателен: без него pytest не соберёт 21 модуль,
+`requirements-test.txt` обязателен: без него pytest не соберёт модули,
 которые импортируют `imageio_ffmpeg` на уровне модуля.
 
 Тесты не требуют реальных ключей, Telegram или AI-провайдеров. MongoDB —
