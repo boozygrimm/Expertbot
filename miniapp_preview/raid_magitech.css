@@ -1459,7 +1459,7 @@ html[data-raid-motion="off"] .mech-portrait,html[data-raid-motion="off"] .mech-p
 .state-gas .orb-material { background: radial-gradient(ellipse at 28% 32%,rgb(var(--orb-rgb) / .6),transparent 57%),radial-gradient(ellipse at 70% 65%,#d8ecff55,transparent 57%); animation: orb-fx-mist 22s ease-in-out infinite; }
 .state-liquid .orb-material { background: radial-gradient(ellipse at 35% 72%,rgb(var(--orb-rgb) / .7),transparent 66%); animation: orb-fx-flow 18s ease-in-out infinite; }
 .state-liquid .orb-material::before { inset: 35% -10% -10%; border-top: 1px solid rgb(var(--orb-rgb) / .28); border-radius: 45%; background: linear-gradient(transparent,rgb(var(--orb-rgb) / .3)); }
-.state-sand .orb-material { background-image: radial-gradient(circle,rgb(var(--orb-rgb) / .5) .6px,transparent 1.25px); background-size: 8px 10px; animation: orb-fx-grain 32s linear infinite; }
+.state-sand .orb-material { inset: -35% -12%; border-radius: 0; background-image: radial-gradient(circle,rgb(var(--orb-rgb) / .5) .6px,transparent 1.25px); background-size: 8px 10px; animation: orb-fx-grain 32s linear infinite; }
 .state-solid .orb-material { background: linear-gradient(130deg,transparent 25%,rgb(var(--orb-rgb) / .4) 26% 36%,transparent 37% 60%,#dbe8e333 61% 70%,transparent 71%); }
 .state-solid .orb-material::before { background: radial-gradient(ellipse at 35% 28%,#e2eeeb55,transparent 60%); animation: orb-fx-sheen 28s ease-in-out infinite; }
 .state-organic .orb-material { background: radial-gradient(ellipse at 45% 60%,rgb(var(--orb-rgb) / .6),transparent 64%); animation: orb-fx-sap 24s ease-in-out infinite; }
@@ -1763,7 +1763,7 @@ html[data-raid-decor="off"] .hud-xp-crystal {
 @keyframes orb-fx-heat { 0%,100% { transform: translateY(1%); } 50% { transform: translateY(-1%); } }
 @keyframes orb-fx-mist { 0%,100% { transform: translate(-1%,1%); } 50% { transform: translate(1%,-1%); } }
 @keyframes orb-fx-flow { 0%,100% { transform: translate(-1%,.5%); } 50% { transform: translate(1%,-.5%); } }
-@keyframes orb-fx-grain { from { background-position: 0 0; } to { background-position: 0 10px; } }
+@keyframes orb-fx-grain { from { transform: translateY(0); } to { transform: translateY(10px); } }
 @keyframes orb-fx-sheen { 0%,100% { transform: translateX(-1%); } 50% { transform: translateX(1%); } }
 @keyframes orb-fx-sap { 0%,100% { transform: translateY(.5%); } 50% { transform: translateY(-.5%); } }
 @keyframes orb-fog-drift { 0%,100% { transform: translate(-3%,2%); } 50% { transform: translate(3%,-2%); } }
@@ -3231,9 +3231,18 @@ html.android-app .class-picker {
 .hud-trophy-badge:hover { filter: brightness(1.12); }
 .hud-trophy-badge:active { transform: scale(.95); }
 .hud-trophy-badge.is-on-board {
+  position: relative;
   border-color: #fff0a8;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.75), 0 0 12px rgba(255, 214, 92, 0.72);
-  animation: hud-trophy-glow 2.2s ease-in-out infinite;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+}
+.hud-trophy-badge.is-on-board::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 15px rgba(255, 232, 136, 0.92);
+  animation: hud-trophy-glow-o 2.2s ease-in-out infinite;
 }
 .hud-trophy-img {
   position: static;
@@ -3420,10 +3429,30 @@ html.android-app .class-picker {
   background: linear-gradient(132deg, transparent 36%, rgba(255, 228, 162, 0.36) 45%, rgba(255, 248, 214, 0.92) 51%, rgba(255, 220, 144, 0.28) 57%, transparent 65%);
   animation-name: weapon-hammer-glint;
 }
+.hud-weapon-slot[data-boosted="1"] {
+  position: relative;
+}
+.hud-weapon-slot[data-boosted="1"]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  pointer-events: none;
+  box-shadow: 0 0 16px rgba(255, 214, 78, 0.64);
+  animation: hud-boost-outer-o 1.9s ease-in-out infinite;
+}
 .hud-weapon-slot[data-boosted="1"] .hud-weapon-frame {
   border-color: rgba(255, 222, 114, 0.82);
-  box-shadow: inset 0 0 14px rgba(255, 206, 72, 0.28), 0 0 12px rgba(255, 198, 62, 0.36);
-  animation: hud-boost-glow 1.9s ease-in-out infinite;
+  box-shadow: inset 0 0 12px rgba(255, 206, 72, 0.22), 0 0 9px rgba(255, 198, 62, 0.3);
+}
+.hud-weapon-slot[data-boosted="1"] .hud-weapon-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 18px rgba(255, 224, 104, 0.44);
+  animation: hud-boost-inset-o 1.9s ease-in-out infinite;
 }
 .hud-weapon-stats {
   position: relative;
@@ -3742,7 +3771,26 @@ html.android-app .class-picker {
   box-shadow: inset 0 0 12px rgba(255, 48, 72, 0.28), 0 0 10px rgba(255, 48, 72, 0.3);
 }
 .hud-mech-zone[data-low-hp="1"] .hud-hp-plate {
+  position: relative;
   animation: hud-low-hp-pulse 1.15s ease-in-out infinite;
+}
+.hud-mech-zone[data-low-hp="1"] .hud-hp-plate::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 0 rgba(255, 226, 230, 0.68);
+  animation: hud-lowhp-inset-o 1.15s ease-in-out infinite;
+}
+.hud-mech-zone[data-low-hp="1"] .hud-hp-plate::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 10px rgba(255, 58, 86, 0.75);
+  animation: hud-lowhp-outer-o 1.15s ease-in-out infinite;
 }
 .hud-mech-zone[data-low-hp="1"] .hud-heart-ic {
   animation: hud-heart-beat 0.85s ease-in-out infinite;
@@ -3812,17 +3860,29 @@ html.android-app .class-picker {
   78% { opacity: 0.85; }
   95% { transform: translateY(-80%); opacity: 0; }
 }
-@keyframes hud-trophy-glow {
-  0%, 100% { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.75), 0 0 8px rgba(255, 214, 92, 0.55); }
-  50% { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.8), 0 0 15px rgba(255, 232, 136, 0.92); }
+@keyframes hud-trophy-glow-o {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
 }
-@keyframes hud-boost-glow {
-  0%, 100% { box-shadow: inset 0 0 12px rgba(255, 206, 72, 0.22), 0 0 9px rgba(255, 198, 62, 0.3); }
-  50% { box-shadow: inset 0 0 18px rgba(255, 224, 104, 0.44), 0 0 16px rgba(255, 214, 78, 0.64); }
+@keyframes hud-boost-inset-o {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 0.5; }
+}
+@keyframes hud-boost-outer-o {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 0.53; }
 }
 @keyframes hud-low-hp-pulse {
-  0%, 100% { filter: brightness(1); box-shadow: inset 0 1px 0 rgba(255, 196, 204, 0.38), 0 2px 5px rgba(0, 0, 0, 0.55); }
-  50% { filter: brightness(1.24); box-shadow: inset 0 1px 0 rgba(255, 226, 230, 0.68), 0 0 10px rgba(255, 58, 86, 0.75); }
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.24); }
+}
+@keyframes hud-lowhp-inset-o {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 0.44; }
+}
+@keyframes hud-lowhp-outer-o {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
 }
 @keyframes hud-heart-beat {
   0%, 100% { transform: scale(1); }
@@ -3942,6 +4002,7 @@ html[data-raid-perf="lite"] .hud-coin-3d {
   animation: none !important;
 }
 html[data-raid-perf="lite"] .coin-obverse { transform: none !important; }
+html[data-raid-perf="lite"] .orb-material { mix-blend-mode: normal; }
 html[data-raid-perf="lite"] .raid-orb:is([data-type="sword"],[data-type="arrow"]) .weapon-art,
 html[data-raid-perf="lite"] .raid-orb[data-type="shield"] .shield-texture,
 html[data-raid-perf="lite"] .cell.type-potion .potion-lower-motion,
@@ -4003,6 +4064,10 @@ html[data-raid-idle="1"] .hud-weapon-glint::before,
 html[data-raid-idle="1"] .hud-xp-crystal,
 html[data-raid-idle="1"] .hud-tube-track > i::after,
 html[data-raid-idle="1"] .mech-portrait,
+html[data-raid-idle="1"] .orb-material,
+html[data-raid-idle="1"] .orb-material::before,
+html[data-raid-idle="1"] .orb-material::after,
+html[data-raid-idle="1"] .orb-fog-wisp,
 html[data-raid-idle="1"] .mech-portrait-ring {
   animation-play-state: paused !important;
 }

@@ -969,7 +969,7 @@ export function sweepStaleOrbAnimations() {
 export const BOARD_FX = {
   canvas: null, ctx: null, w: 0, h: 0, dpr: 1, raf: 0, items: [],
   trailPts: [], trailSparks: [], trailActive: false, trailStyle: 'default', trailColors: null,
-  trailLastSparkX: 0, trailLastSparkY: 0,
+  trailLastSparkX: 0, trailLastSparkY: 0, glowSprites: new Map(), clearBox: null,
 };
 export let LAST_BOARD_ANIM_END = 0, LAST_BURST_END = 0;
 export let DEFER_MODAL_REVEAL = false, MODAL_REVEAL_AT = 0, MODAL_REVEAL_TIMER = 0, FRESH_CELL_TIMER = 0;
@@ -1014,6 +1014,7 @@ export function clearBoardFxCanvas() {
   BOARD_FX.trailPts.length = 0;
   BOARD_FX.trailSparks.length = 0;
   BOARD_FX.trailActive = false;
+  BOARD_FX.clearBox = null;
   if (BOARD_FX.raf) { cancelAnimationFrame(BOARD_FX.raf); BOARD_FX.raf = 0; }
   if (BOARD_FX.ctx && BOARD_FX.canvas) {
     BOARD_FX.ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1331,6 +1332,7 @@ function resizeBoardFxCanvas(canvas, width, height) {
   const w = Math.round(width), h = Math.round(height);
   if (BOARD_FX.w !== w || BOARD_FX.h !== h || BOARD_FX.dpr !== dpr) {
     BOARD_FX.w = w; BOARD_FX.h = h; BOARD_FX.dpr = dpr;
+    BOARD_FX.clearBox = null;
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
   }
@@ -1514,6 +1516,82 @@ export function emitCursorTrailTileBurst(cellIdx, boardRect) {
 export function endCursorTrail() {
   BOARD_FX.trailActive = false;
 }
+const GLOW_SPRITE_PX = 128;
+// Baked radial-glow sprites: several draw sites (trail tip, surge comet,
+// detonation hand-off, orb bursts) re-create a radial gradient every painted
+// frame. Baking each color scheme once and scaling it with drawImage gives
+// the same radial falloff without per-frame gradient allocation; globalAlpha
+// replaces the per-stop alpha scaling. Falls back to live gradients wherever
+// canvas sprites are unavailable (tests, exotic WebViews).
+function glowSprite(key, stops) {
+  const cache = BOARD_FX.glowSprites;
+  let spr = cache.get(key);
+  if (spr) return spr;
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+  const c = document.createElement('canvas');
+  c.width = GLOW_SPRITE_PX; c.height = GLOW_SPRITE_PX;
+  const g = typeof c.getContext === 'function' ? c.getContext('2d') : null;
+  if (!g || typeof g.createRadialGradient !== 'function') return null;
+  const half = GLOW_SPRITE_PX / 2;
+  const grad = g.createRadialGradient(half, half, 0, half, half, half);
+  for (const [offset, color] of stops) grad.addColorStop(offset, color);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, GLOW_SPRITE_PX, GLOW_SPRITE_PX);
+  if (cache.size >= 160) cache.clear();
+  cache.set(key, c);
+  return c;
+}
+function fillGlowSprite(ctx, x, y, r, alpha, spr) {
+  if (!spr || typeof ctx.drawImage !== 'function') return false;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(spr, x - r, y - r, r * 2, r * 2);
+  ctx.restore();
+  return true;
+}
+// Bounding box (CSS px) of everything the FX tick is about to paint, so the
+// tick clears only the union of the previous and current boxes instead of
+// the whole board each frame. Null means the caller paints a full clear.
+function boardFxDrawBox(now) {
+  let box = null;
+  const grow = (x0, y0, x1, y1) => {
+    box = box
+      ? [Math.min(box[0], x0), Math.min(box[1], y0), Math.max(box[2], x1), Math.max(box[3], y1)]
+      : [x0, y0, x1, y1];
+  };
+  for (const fx of BOARD_FX.items) {
+    if (now < fx.start) continue;
+    if ((now - fx.start) / fx.dur >= 1) continue;
+    if (fx.kind === 'burst') {
+      const scale = (fx.climax || fx.boss || fx.explosive ? 1.28 : 1.04) + (fx.popBoost || 0) * 0.16;
+      let reach = fx.r * 1.9 * scale + 6;
+      for (const p of fx.particles || []) {
+        reach = Math.max(reach, Math.abs(p.dx) + Math.abs(p.dy) + Math.abs(p.grav) + p.sz * 2 + 4);
+      }
+      grow(fx.cx - reach, fx.cy - reach, fx.cx + reach, fx.cy + reach);
+    } else {
+      const pad = fx.kind === 'surge' ? 30 : 24;
+      for (const s of fx.segs || []) {
+        grow(Math.min(s.x0, s.x1) - pad, Math.min(s.y0, s.y1) - pad,
+          Math.max(s.x0, s.x1) + pad, Math.max(s.y0, s.y1) + pad);
+      }
+      if (fx.kind === 'surge') {
+        for (const p of fx.pts || []) grow(p.x - pad, p.y - pad, p.x + pad, p.y + pad);
+      }
+    }
+  }
+  for (const p of BOARD_FX.trailPts) grow(p.x - 26, p.y - 26, p.x + 26, p.y + 26);
+  for (const sp of BOARD_FX.trailSparks) {
+    const ageMs = now - sp.born;
+    if (ageMs < 0 || ageMs >= sp.dur) continue;
+    const e = ageMs * 0.001;
+    const px = sp.x + sp.vx * e;
+    const py = sp.y + sp.vy * e + 0.5 * sp.gravity * e * e;
+    const m = Math.max(14, sp.size * 2 + 10);
+    grow(px - m, py - m, px + m, py + m);
+  }
+  return box;
+}
 export function drawCursorTrailFx(ctx, now) {
   const pts = BOARD_FX.trailPts;
   while (pts.length && (now - pts[0].t) > TRAIL_POINT_TTL_MS) pts.shift();
@@ -1575,7 +1653,11 @@ export function drawCursorTrailFx(ctx, now) {
         ctx.beginPath(); ctx.arc(tip.x, tip.y, r * 0.85, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = `rgba(255,255,255,${(0.9 * age).toFixed(3)})`;
         ctx.beginPath(); ctx.arc(tip.x, tip.y, r * 0.34, 0, Math.PI * 2); ctx.fill();
-      } else {
+      } else if (!fillGlowSprite(ctx, tip.x, tip.y, r, age, glowSprite(`tip|${tipRgb}`, [
+        [0, 'rgba(255,255,255,0.96)'],
+        [0.42, `rgba(${tipRgb},0.72)`],
+        [1, `rgba(${tipRgb},0)`],
+      ]))) {
         const g = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, r);
         g.addColorStop(0, `rgba(255,255,255,${(0.96 * age).toFixed(3)})`);
         g.addColorStop(0.42, `rgba(${tipRgb},${(0.72 * age).toFixed(3)})`);
@@ -1687,7 +1769,17 @@ export function startBoardFxLoop() {
     }
     const dpr = BOARD_FX.dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, BOARD_FX.w, BOARD_FX.h);
+    const drawBox = boardFxDrawBox(now);
+    if (!BOARD_FX.clearBox || !drawBox) {
+      ctx.clearRect(0, 0, BOARD_FX.w, BOARD_FX.h);
+    } else {
+      const cx0 = Math.max(0, Math.min(BOARD_FX.clearBox[0], drawBox[0]));
+      const cy0 = Math.max(0, Math.min(BOARD_FX.clearBox[1], drawBox[1]));
+      const cx1 = Math.min(BOARD_FX.w, Math.max(BOARD_FX.clearBox[2], drawBox[2]));
+      const cy1 = Math.min(BOARD_FX.h, Math.max(BOARD_FX.clearBox[3], drawBox[3]));
+      ctx.clearRect(cx0, cy0, Math.max(0, cx1 - cx0), Math.max(0, cy1 - cy0));
+    }
+    BOARD_FX.clearBox = drawBox;
     const alive = [];
     for (const fx of BOARD_FX.items) {
       if (now < fx.start) { alive.push(fx); continue; }
@@ -1701,7 +1793,7 @@ export function startBoardFxLoop() {
     BOARD_FX.items = alive;
     drawCursorTrailFx(ctx, now);
     if (hasBoardFxWork()) BOARD_FX.raf = requestAnimationFrame(tick);
-    else { LAST_FX_TICK = 0; ctx.clearRect(0, 0, BOARD_FX.w, BOARD_FX.h); syncBoardAnimating(); }
+    else { LAST_FX_TICK = 0; BOARD_FX.clearBox = null; ctx.clearRect(0, 0, BOARD_FX.w, BOARD_FX.h); syncBoardAnimating(); }
   };
   BOARD_FX.raf = requestAnimationFrame(tick);
 }
@@ -1786,12 +1878,18 @@ export function drawChainSurgeFx(ctx, fx, t) {
   if (tailStarted) {
     const headRgb = samplePaletteRgb(colors, eased);
     const r = 13 + 4 * fade;
-    const g = ctx.createRadialGradient(headX, headY, 0, headX, headY, r);
-    g.addColorStop(0, `rgba(255,255,255,${(0.98 * fade).toFixed(3)})`);
-    g.addColorStop(0.42, `rgba(${headRgb},${(0.82 * fade).toFixed(3)})`);
-    g.addColorStop(1, `rgba(${headRgb},0)`);
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(headX, headY, r, 0, Math.PI * 2); ctx.fill();
+    if (!fillGlowSprite(ctx, headX, headY, r, fade, glowSprite(`surge|${headRgb}`, [
+      [0, 'rgba(255,255,255,0.98)'],
+      [0.42, `rgba(${headRgb},0.82)`],
+      [1, `rgba(${headRgb},0)`],
+    ]))) {
+      const g = ctx.createRadialGradient(headX, headY, 0, headX, headY, r);
+      g.addColorStop(0, `rgba(255,255,255,${(0.98 * fade).toFixed(3)})`);
+      g.addColorStop(0.42, `rgba(${headRgb},${(0.82 * fade).toFixed(3)})`);
+      g.addColorStop(1, `rgba(${headRgb},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(headX, headY, r, 0, Math.PI * 2); ctx.fill();
+    }
   }
   ctx.restore();
 }
@@ -1836,12 +1934,18 @@ export function drawChainDetonateFx(ctx, fx, t) {
       ctx.strokeStyle = 'rgba(255,255,255,0.96)';
       ctx.lineWidth = 1.9; ctx.stroke();
       const sx = s.x0 + (s.x1 - s.x0) * p, sy = s.y0 + (s.y1 - s.y0) * p;
-      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 12);
-      g.addColorStop(0, 'rgba(255,255,255,0.98)');
-      g.addColorStop(0.5, `rgba(${c2},0.78)`);
-      g.addColorStop(1, `rgba(${c1},0)`);
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.fill();
+      if (!fillGlowSprite(ctx, sx, sy, 12, 1, glowSprite(`det|${c1}|${c2}`, [
+        [0, 'rgba(255,255,255,0.98)'],
+        [0.5, `rgba(${c2},0.78)`],
+        [1, `rgba(${c1},0)`],
+      ]))) {
+        const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, 12);
+        g.addColorStop(0, 'rgba(255,255,255,0.98)');
+        g.addColorStop(0.5, `rgba(${c2},0.78)`);
+        g.addColorStop(1, `rgba(${c1},0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(sx, sy, 12, 0, Math.PI * 2); ctx.fill();
+      }
     } else {
       // Rapid burnout trail behind the pop.
       const fade = 1 - (elapsed - t1) / 95;
@@ -1865,13 +1969,20 @@ export function drawOrbBurstFx(ctx, fx, t) {
     const ft = t / .58;
     const alpha = (ft < .2 ? ft / .2 : 1 - (ft - .2) / .8) * .94;
     const fr = r * (.46 + ft * 1.12) * scale;
-    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, fr);
-    grad.addColorStop(0, `rgba(255,255,255,${alpha.toFixed(3)})`);
-    grad.addColorStop(.36, `rgba(${rgb},${(alpha * .88).toFixed(3)})`);
-    grad.addColorStop(.72, `rgba(${alt},${(alpha * .48).toFixed(3)})`);
-    grad.addColorStop(1, `rgba(${alt},0)`);
-    ctx.fillStyle = grad;
-    ctx.beginPath(); ctx.arc(cx, cy, fr, 0, Math.PI * 2); ctx.fill();
+    if (!fillGlowSprite(ctx, cx, cy, fr, alpha, glowSprite(`burst|${rgb}|${alt}`, [
+      [0, 'rgba(255,255,255,1)'],
+      [.36, `rgba(${rgb},0.88)`],
+      [.72, `rgba(${alt},0.48)`],
+      [1, `rgba(${alt},0)`],
+    ]))) {
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, fr);
+      grad.addColorStop(0, `rgba(255,255,255,${alpha.toFixed(3)})`);
+      grad.addColorStop(.36, `rgba(${rgb},${(alpha * .88).toFixed(3)})`);
+      grad.addColorStop(.72, `rgba(${alt},${(alpha * .48).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${alt},0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(cx, cy, fr, 0, Math.PI * 2); ctx.fill();
+    }
   }
   // 2. Primary expanding shockwave ring
   if (t < .84) {
