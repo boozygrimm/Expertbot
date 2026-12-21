@@ -81,7 +81,7 @@ print(json.dumps(sorted(names), ensure_ascii=False))
         if os.getenv('SNOWBALL_ENABLED', '').strip() != '1':
             # «Снежки» router is attached only with SNOWBALL_ENABLED=1.
             expected -= {'snowball', 'снежок', 'снежки', 'крепость', 'fortress',
-                         'креп', 'форт'}
+                         'креп', 'форт', 'бойкот', 'boycott'}
         self.assertTrue(expected <= attached)
 
     def test_env_example_lists_every_variable_the_code_reads(self):

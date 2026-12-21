@@ -36,6 +36,7 @@ from .models import (
     UPGRADE_BRANCHES,
     UPGRADE_LEVEL_SHAPE,
     UPGRADE_STEPS,
+    BoycottedPlayer,
     Config,
     InvalidCommand,
     NoTargetsAvailable,
@@ -892,6 +893,39 @@ class SnowballService:
         raise InvalidCommand('command_pending', 'команда уже выполняется')
 
     # ------------------------------------------------------------------
+    # Бойкот (решение владельца 2026-12-21): исключённые из «Снежков» не
+    # бросают сами и не попадают ни в одну выборку целей — ни прицельно, ни
+    # случайно («рандом»/«в чат N»/жертвы уворота). Проверка — в начале каждой
+    # публичной команды броска и при фильтрации пулов внутри ретраев.
+    # ------------------------------------------------------------------
+
+    async def _boycott_ids(self) -> set[int]:
+        method = getattr(self.store, 'boycott_ids', None)
+        if method is None:  # старые fake-сторы в тестах без бойкота
+            return set()
+        return {int(tg_id) for tg_id in await method()}
+
+    @staticmethod
+    def _exclude_boycotted(ids: Sequence[Any] | None,
+                           boycotted: set[int]) -> list[Any]:
+        """`ids` без бойкотированных (нечисловые записи пропускаем как раньше)."""
+        result: list[Any] = []
+        for raw_id in ids or ():
+            try:
+                uid = int(raw_id)
+            except (TypeError, ValueError):
+                result.append(raw_id)
+                continue
+            if uid not in boycotted:
+                result.append(raw_id)
+        return result
+
+    async def _ensure_caster_not_boycotted(self, caster_tg_id: int,
+                                           boycotted: set[int]) -> None:
+        if int(caster_tg_id) in boycotted:
+            raise BoycottedPlayer(caster_tg_id, is_target=False)
+
+    # ------------------------------------------------------------------
     # Прицельный бросок / серия
     # ------------------------------------------------------------------
 
@@ -915,6 +949,12 @@ class SnowballService:
         if count < 1 or count > self.config.salvo_max:
             raise InvalidCommand('bad_salvo',
                                  f'серия должна быть 1..{int(self.config.salvo_max)}')
+        # Бойкот проверяем до занятия ключа идемпотентности: после снятия
+        # бойкота та же команда (тот же update) сможет выполниться.
+        boycotted = await self._boycott_ids()
+        await self._ensure_caster_not_boycotted(caster_tg_id, boycotted)
+        if int(target_tg_id) in boycotted:
+            raise BoycottedPlayer(target_tg_id, is_target=True)
         repeated = await self._begin_command(command_key, moment,
                                              caster_tg_id=caster_tg_id,
                                              target_tg_id=target_tg_id)
@@ -954,9 +994,13 @@ class SnowballService:
 
                 target, target_revision = await self._load_target(
                     target_tg_id, season_id, now, chat_id=chat_id)
+                # Пул уворота/контр-снежка — без бойкотированных (цель сюда и
+                # так не бойкот: проверена в `throw` до ключа команды).
+                pool_ids = self._exclude_boycotted(
+                    chat_participant_ids, await self._boycott_ids())
                 participant_revisions: dict[int, int | None] = {}
                 participants = await self._load_participants(
-                    chat_participant_ids, season_id, now, caster, target,
+                    pool_ids, season_id, now, caster, target,
                     revisions=participant_revisions)
 
                 snapshots = {p.tg_id: p.copy() for p in participants}
@@ -1208,6 +1252,8 @@ class SnowballService:
         с обычным начислением Энергии. Списывает 1 снежок."""
         moment = self.now() if now is None else float(now)
         season_id = await self._ensure_season(moment)
+        await self._ensure_caster_not_boycotted(
+            caster_tg_id, await self._boycott_ids())
         repeated = await self._begin_command(command_key, moment,
                                              caster_tg_id=caster_tg_id)
         if repeated is not None:
@@ -1238,11 +1284,14 @@ class SnowballService:
                 core.ensure_can_throw(caster, now)
                 core.check_stock(caster, 1, now, self.config)
 
+                boycotted = await self._boycott_ids()
                 states = await self.store.list_season_profiles_with_revision(season_id)
                 by_id = {profile.tg_id: (profile, revision)
                          for profile, revision in states}
                 by_id[caster_tg_id] = (caster, caster_revision)
-                candidates = [profile for profile, _ in by_id.values()]
+                # Бойкотированные не участвуют в «рандоме» ни целью, ни жертвой.
+                candidates = [profile for profile, _ in by_id.values()
+                              if profile.tg_id not in boycotted]
                 chosen = core.select_random_target(caster, candidates, now, rng,
                                                    relation=relation)
                 if chosen is None:
@@ -1252,7 +1301,8 @@ class SnowballService:
                     core.warm_profile(target, now, self.config)
                 participant_revisions: dict[int, int | None] = {}
                 participants = await self._load_participants(
-                    chat_participant_ids, season_id, now, caster, target,
+                    self._exclude_boycotted(chat_participant_ids, boycotted),
+                    season_id, now, caster, target,
                     revisions=participant_revisions)
 
                 snapshots = {p.tg_id: p.copy() for p in participants}
@@ -1328,6 +1378,8 @@ class SnowballService:
         if count < 1 or count > self.config.chat_max:
             raise InvalidCommand('bad_mass_count',
                                  f'целей должно быть 1..{int(self.config.chat_max)}')
+        await self._ensure_caster_not_boycotted(
+            caster_tg_id, await self._boycott_ids())
         repeated = await self._begin_command(command_key, moment,
                                              caster_tg_id=caster_tg_id)
         if repeated is not None:
@@ -1357,6 +1409,9 @@ class SnowballService:
                 core.ensure_can_throw(caster, now)
                 core.check_stock(caster, count, now, self.config)
 
+                # Бойкотированные исключены из выборки «в чат» целиком.
+                participant_ids = self._exclude_boycotted(
+                    participant_ids, await self._boycott_ids())
                 states = await self.store.get_profiles_with_revision(participant_ids,
                                                                        season_id)
                 revisions = {profile.tg_id: revision for profile, revision in states}

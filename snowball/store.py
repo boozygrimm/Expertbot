@@ -3,7 +3,9 @@
 Правила — docs/SNOWBALL_GAME_PROTOCOL.md (§2, §3, §5, §10–§12).
 Коллекции: `snowball_profiles`, `snowball_chat_participants`, `snowball_journal`,
 `snowball_command_keys`, `snowball_language_preferences`, `snowball_pending_deletes` (очередь автоочистки ответов и команд,
-`cleanup.py`; префикс `snowball_`, с RAID не пересекаются).
+`cleanup.py`), `snowball_boycotts` (глобальный список исключённых из игры
+админской `/бойкот`; не сезонный — переживает сброс 1 мая);
+префикс `snowball_`, с RAID не пересекаются.
 
 Время в документах — секунды эпохи UTC (float), как в ядре. Для TTL-индекса
 ключей идемпотентности (86400 с, протокол §12) дополнительно пишется поле
@@ -31,6 +33,7 @@ COMMAND_KEYS = 'snowball_command_keys'
 PENDING_DELETES = 'snowball_pending_deletes'
 HINT_SEEN = 'snowball_hint_seen'
 LANGUAGE_PREFERENCES = 'snowball_language_preferences'
+BOYCOTTS = 'snowball_boycotts'
 
 COMMAND_KEY_TTL_SECONDS = 86400  # технический TTL ключей идемпотентности (§10)
 
@@ -77,6 +80,7 @@ class SnowballStore:
         self.pending_deletes = db[PENDING_DELETES]
         self.hint_seen = db[HINT_SEEN]
         self.language_preferences = db[LANGUAGE_PREFERENCES]
+        self.boycotts = db[BOYCOTTS]
         # История сообщений бота (`messages`) — только чтение: резолв @username
         # и пул целей «в чат N» (Этап D). Коллекция не принадлежит «Снежкам».
         self.messages = messages if messages is not None else db['messages']
@@ -123,6 +127,8 @@ class SnowballStore:
             [('delete_at', 1)], name='pending_delete_due')
         await self.pending_deletes.create_index(
             [('expires_at', 1)], expireAfterSeconds=0, name='pending_delete_ttl')
+        # snowball_boycotts: один документ на исключённого игрока (_id = tg_id).
+        await self.boycotts.create_index([('tg_id', 1)], unique=True, name='boycott_tg_unique')
 
     # ------------------------------------------------------------------
     # Профили
@@ -305,6 +311,52 @@ class SnowballStore:
             return True
         return bool(await self.participants.find_one(
             {'tg_id': int(tg_id), 'season_id': int(season_id)}, {'_id': 1}))
+
+    # ------------------------------------------------------------------
+    # Бойкот: глобальный список исключённых из «Снежков» (решение владельца
+    # 2026-12-21). Не сезонный: запись переживает смену сезона, профиль игрока
+    # при этом не удаляется — снятие бойкота возвращает его в игру как был.
+    # ------------------------------------------------------------------
+
+    async def boycott_ids(self) -> set[int]:
+        """Все tg_id в бойкоте (список короткий; читается на каждый бросок)."""
+        documents = await self.boycotts.find({}, {'tg_id': 1}).to_list(None)
+        return {int(doc['tg_id']) for doc in documents
+                if _valid_user_id(doc.get('tg_id'))}
+
+    async def is_boycotted(self, tg_id: int) -> bool:
+        if not _valid_user_id(tg_id):
+            return False
+        return bool(await self.boycotts.find_one(
+            {'tg_id': int(tg_id)}, {'_id': 1}))
+
+    async def add_boycott(self, tg_id: int, *, added_by: int | None = None,
+                            chat_id: int | None = None, username: str | None = None,
+                            display_name: str | None = None,
+                            now: float | None = None) -> bool:
+        """Исключить игрока из «Снежков». `True` — запись создана (не было)."""
+        if not _valid_user_id(tg_id):
+            return False
+        moment = float(now) if now is not None else None
+        result = await self.boycotts.update_one(
+            {'_id': int(tg_id)},
+            {'$setOnInsert': {
+                'tg_id': int(tg_id),
+                'added_by': added_by,
+                'chat_id': chat_id,
+                'username': username,
+                'display_name': display_name,
+                'created_at': moment,
+            }},
+            upsert=True)
+        return result.upserted_id is not None
+
+    async def remove_boycott(self, tg_id: int) -> bool:
+        """Снять бойкот. `True` — запись была и удалена."""
+        if not _valid_user_id(tg_id):
+            return False
+        result = await self.boycotts.delete_one({'_id': int(tg_id)})
+        return result.deleted_count > 0
 
     # ------------------------------------------------------------------
     # Поиск целей по истории сообщений (Этап D)

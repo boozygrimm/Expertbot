@@ -293,6 +293,22 @@ class NoTargetsAvailable(InvalidCommand):
         super().__init__('no_targets', message)
 
 
+class BoycottedPlayer(InvalidCommand):
+    """Игрок в бойкоте «Снежков» (решение владельца 2026-12-21): исключён из
+    игры админской командой `/бойкот` — не бросает сам и не может стать целью.
+
+    `is_target=True` — снежком метили в него; иначе бросок пытался сделать он
+    сам. Текст ошибки в чат строится без упоминания (@), чтобы не тегать
+    игрока ещё и отказом.
+    """
+
+    def __init__(self, tg_id: int, *, is_target: bool):
+        self.tg_id = int(tg_id)
+        self.is_target = bool(is_target)
+        code = 'boycotted_target' if self.is_target else 'boycotted_caster'
+        super().__init__(code, f'игрок {int(tg_id)} в бойкоте')
+
+
 class CooldownActive(InvalidCommand):
     """Цель на 12-часовом кулдауне у бросающего."""
 
