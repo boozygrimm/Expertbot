@@ -1691,7 +1691,7 @@ def _valid_valentine_combat_stats(raw: Any) -> bool:
     if not isinstance(raw, dict):
         return False
     for field in VALENTINE_COMBAT_COUNTER_FIELDS:
-        if field in raw and (type(raw[field]) is not int or not 0 <= raw[field] <= MAX_VALENTINE_COMBAT_COUNT):
+        if field in raw and (not isinstance(raw[field], int) or isinstance(raw[field], bool) or not 0 <= raw[field] <= MAX_VALENTINE_COMBAT_COUNT):
             return False
     if 'regionsVisited' in raw:
         regions = raw['regionsVisited']
@@ -1724,7 +1724,7 @@ def _safe_valentine_json(raw: Any) -> bool:
 
 
 def sanitize_valentine(raw: Any) -> dict[str, Any] | None:
-    if not isinstance(raw, dict) or type(raw.get('version')) is not int or raw['version'] != 1 or not _safe_valentine_json(raw):
+    if not isinstance(raw, dict) or not isinstance(raw.get('version'), int) or isinstance(raw.get('version'), bool) or raw['version'] != 1 or not _safe_valentine_json(raw):
         return None
     years = raw.get('years')
     if not isinstance(years, dict) or len(years) > MAX_VALENTINE_YEARS:
@@ -1756,7 +1756,7 @@ def sanitize_valentine(raw: Any) -> dict[str, Any] | None:
             completed_at = bucket['completedAt']
             start = int(datetime(int(year), 2, 21, tzinfo=timezone.utc).timestamp() * 1000)
             end = int(datetime(int(year), 3, 2, tzinfo=timezone.utc).timestamp() * 1000)
-            if type(completed_at) is not int or completed_at < start or completed_at >= end:
+            if not isinstance(completed_at, int) or isinstance(completed_at, bool) or completed_at < start or completed_at >= end:
                 return None
         stage = bucket.get('stage')
         if stage is None:
@@ -1795,9 +1795,9 @@ def merge_valentine(prev_raw: Any, inc_raw: Any) -> dict[str, Any] | None:
         merged['cards'] = list(dict.fromkeys(a.get('cards', []) + b.get('cards', [])))
         merged['shownCards'] = list(dict.fromkeys(a.get('shownCards', []) + b.get('shownCards', [])))
         merged['trailSouvenirs'] = list(dict.fromkeys(a.get('trailSouvenirs', []) + b.get('trailSouvenirs', [])))
-        completion_times = [value for value in (a.get('completedAt'), b.get('completedAt')) if type(value) is int]
+        completion_times = [value for value in (a.get('completedAt'), b.get('completedAt')) if isinstance(value, int) and not isinstance(value, bool)]
         if completion_times:
-            merged['completedAt'] = min(completion_times)
+            merged['completedAt'] = int(min(completion_times))
         else:
             merged.pop('completedAt', None)
         merged['stage'] = max((a.get('stage', 'none'), b.get('stage', 'none')), key=VALENTINE_STAGES.index)

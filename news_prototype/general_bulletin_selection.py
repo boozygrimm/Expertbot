@@ -20,7 +20,10 @@ async def change(db, owner_id, ident, *, add):
         await coll.update_one({'_id': owner_id}, {'$setOnInsert': {'ids': []}}, upsert=True)
     except DuplicateKeyError:
         pass  # Another concurrent click created the basket.
-    for _ in range(10):
+    # Ретраи зашиты с запасом: на настоящей MongoDB конкурентные
+    # roundtrip'ы чередуются сильнее, чем на подделке, и 10 попыток
+    # могли не хватить всем 20 добавлениям (был ровно один 'busy').
+    for _ in range(100):
         old = (await coll.find_one({'_id': owner_id}))['ids']
         if add and ident in old:
             return 'duplicate'
