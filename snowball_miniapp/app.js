@@ -1308,6 +1308,9 @@ function createApp(options) {
       if (picker) picker.hidden = true;
       const button = $('lang-btn');
       if (button) button.setAttribute('aria-expanded', 'false');
+      // Данные с сервера загружены на старом языке — перечитываем на новом
+      // (сбой списка не должен отменять успешный выбор языка).
+      await refreshLists().catch(() => {});
       return true;
     } catch (_) {
       toast(LANGUAGE_ERRORS[lang] || LANGUAGE_ERRORS.ru);
@@ -1902,6 +1905,29 @@ function createApp(options) {
     renderAchievements();
   }
 
+  // Списки с сервера (журнал, топ, достижения) зависят от языка запроса.
+  // Вызывается и при старте, и после смены языка — иначе шторка достижений
+  // остаётся на прежнем языке (запрос владельца 2026-12-21).
+  async function refreshLists() {
+    const [journalResp, topResp, achievementsResp] = await Promise.all([
+      call('/journal?limit=20', { method: 'GET' }).catch(() => ({ events: [], names: {} })),
+      call('/top/latest?limit=10', { method: 'GET' }).catch(() => ({ chat_id: null, entries: [] })),
+      call('/achievements?language=' + encodeURIComponent(lang), { method: 'GET' })
+        .catch(() => null),
+    ]);
+    journal = Array.isArray(journalResp.events) ? journalResp.events : [];
+    journalNames = journalResp.names || {};
+    top = {
+      chat_id: topResp.chat_id ?? null,
+      entries: Array.isArray(topResp.entries) ? topResp.entries : [],
+    };
+    achievementsList = (achievementsResp && Array.isArray(achievementsResp.achievements))
+      ? achievementsResp.achievements : [];
+    renderJournal();
+    renderTop();
+    renderAchievements();
+  }
+
   async function refreshAll(initial) {
     const revision = languageRevision;
     if (initial) showOnly('screen-loading');
@@ -1931,23 +1957,7 @@ function createApp(options) {
       }
       renderStaticTexts();
       renderState();
-      const [journalResp, topResp, achievementsResp] = await Promise.all([
-        call('/journal?limit=20', { method: 'GET' }).catch(() => ({ events: [], names: {} })),
-        call('/top/latest?limit=10', { method: 'GET' }).catch(() => ({ chat_id: null, entries: [] })),
-        call('/achievements?language=' + encodeURIComponent(lang), { method: 'GET' })
-          .catch(() => null),
-      ]);
-      journal = Array.isArray(journalResp.events) ? journalResp.events : [];
-      journalNames = journalResp.names || {};
-      top = {
-        chat_id: topResp.chat_id ?? null,
-        entries: Array.isArray(topResp.entries) ? topResp.entries : [],
-      };
-      achievementsList = (achievementsResp && Array.isArray(achievementsResp.achievements))
-        ? achievementsResp.achievements : [];
-      renderJournal();
-      renderTop();
-      renderAchievements();
+      await refreshLists();
     } catch (err) {
       if (err && err.code === 'no_init_data') {
         showOnly('screen-login');

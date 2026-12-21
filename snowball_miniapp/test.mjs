@@ -1572,6 +1572,50 @@ test('language selections are serialized while a save is pending', async () => {
   app.stop(); resetLocalePayload('uk');
 });
 
+test('switching to English refetches achievements so the sheet leaves the old language', async () => {
+  // Регрессия к запросу владельца 2026-12-21: на английском в шторке
+  // оставались русские названия — списки не перезапрашивались после смены.
+  const base = { id: 'first_throw', icon: '🥌', tier: 'bronze',
+    unlocked: true, unlocked_at: NOW, current: 1, goal: 1 };
+  const ruItem = { ...base, title: 'Сезон открыт',
+    desc: 'Первый снежок улетел в чат.' };
+  const enItem = { ...base, title: 'Season opener',
+    desc: 'First throw landed in chat.' };
+  const seen = [];
+  const fetch = async (url) => {
+    const u = String(url);
+    seen.push(u);
+    if (u.includes('/language')) {
+      return { ok: true, json: async () => activeState({ language: 'en' }) };
+    }
+    if (u.includes('/state')) {
+      return { ok: true, json: async () => activeState({ language: 'ru' }) };
+    }
+    if (u.includes('/achievements')) {
+      const english = u.includes('language=en');
+      return { ok: true, json: async () => ({
+        ok: true, unlocked_count: 1, total: 1,
+        achievements: [english ? enItem : ruItem],
+      }) };
+    }
+    return { ok: true, json: async () => ({ events: [], names: {}, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ search: '?lite=1', fetch });
+  app.start(); await flushAsync();
+  // Стартовая загрузка — на языке по умолчанию (ru).
+  assert.ok(seen.some((u) => u.includes('/achievements?language=ru')));
+  // li > .row-main > .row-title (в фейковом DOM текст не агрегируется вверх).
+  const firstTitle = () => doc._nodes['achievement-rows']
+    .children[0].children[0].children[0].textContent;
+  assert.match(firstTitle(), /Сезон открыт/);
+  seen.length = 0;
+  assert.equal(await app.selectLanguage('en'), true);
+  assert.ok(seen.some((u) => u.includes('/achievements?language=en')),
+    'achievements must be refetched in the new language');
+  assert.match(firstTitle(), /Season opener/);
+  app.stop();
+});
+
 test('disclaimer explains how to report translation mistakes', async () => {
   resetLocalePayload('uk');
   const fetch = async (url, init) => {
