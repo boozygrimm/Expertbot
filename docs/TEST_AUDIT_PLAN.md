@@ -188,4 +188,4 @@ News (эксперименты): `test_news_trial_bootstrap`, `test_news_trial_d
   места не меняются.
 - [x] Проверка локально: рейд-файл 47,55 -> 46,56 с, 37 passed (выигрыш
   python-only тестов ~12%; остальной шум — Node-подпроцессы).
-- [ ] CI и merge PR по этой задаче.
+- [x] CI и merge PR по этой задаче (core pass на настоящей MongoDB).
