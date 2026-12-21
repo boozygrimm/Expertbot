@@ -2312,12 +2312,12 @@ test('magitech orbs: the real chain drops the SAME identical-looking nodes down 
     assert.equal(fall.frames.at(-1).transform, 'translate3d(0,0,0)');
     assert.equal(fall.frames.length, 2, 'single continuous compositor fall without mid-flight stalls');
     const refill = b.dom.window.__orbTest.created.find(a => a.target === orbAt(b, 0));
-    assert.equal(refill.frames[0].transform, 'translate3d(0,-120px,0)', 'top refill tile falls from its own two-cell height');
+    assert.equal(refill.frames[0].transform, 'translate3d(0,-120px,0)', 'top refill tile enters with the stack above the board');
     assert.equal(refill.options.duration, 276, 'two-cell refill uses the matching gravity duration');
     assert.equal(refill.frames.length, 2);
     const lowerRefill = b.dom.window.__orbTest.created.find(a => a.target === orbAt(b, 6));
-    assert.equal(lowerRefill.frames[0].transform, 'translate3d(0,-60px,0)', 'next refill tile starts one cell below it, not at the same point');
-    assert.equal(lowerRefill.options.duration, 195, 'one-cell refill does not run a two-cell fall');
+    assert.equal(lowerRefill.frames[0].transform, 'translate3d(0,-120px,0)', 'lower refill tile starts in the same rigid stack, not inside the board');
+    assert.equal(lowerRefill.options.duration, 276, 'every refill tile falls the full stack height');
     assert.equal(orbAt(b, 0).dataset.motion, 'refill');
     for (const id of victims) {
       const burst = b.dom.window.document.querySelector(`.orb-burst[data-orb-id="${id}"]`);

@@ -2518,10 +2518,13 @@ export function renderBoard(chainOrder = []) {
       else if (!old) {
         const row = Math.floor(idx / COLS), count = incoming[col];
         if (row < count) {
-          // Incoming tiles form a stack above the board: bottom-most new row
-          // starts one cell up, while each row above it starts one cell higher.
-          const rowsToFall = count - row;
-          animEndMs = Math.max(animEndMs, moveOrb(view, 0, -pitch * rowsToFall, true, orbDelay, pitch));
+          // Incoming tiles form one rigid stack above the board: every new
+          // tile starts `count` cells above the top row and falls the same
+          // distance, so spacing never stretches and no tile starts inside
+          // the board crossing a socket another new tile is headed to.
+          // (Per-row start heights made lower tiles spawn inside the field
+          // and slip through their neighbours.)
+          animEndMs = Math.max(animEndMs, moveOrb(view, 0, -pitch * count, true, orbDelay, pitch));
         }
         else {
           const appearDelay = ordered.length ? baseColDelay : 0;
