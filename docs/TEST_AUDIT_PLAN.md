@@ -176,3 +176,16 @@ News (эксперименты): `test_news_trial_bootstrap`, `test_news_trial_d
 - `test_sensei_voice_launcher` → `news_prototype.start_podcast_audio_trial`,
   `start_sensei_audition`
 - `test_video_stress` → `video_prototype.stress`
+
+## Последующая задача (решение владельца 2026-12-21): байткод в _play_one
+
+- [x] Проба: compile + eval_bytecode в свежем контексте — результаты
+  идентичны eval на 6 играх; 0,72 -> 0,61 с/игру. Переиспользуемый живой
+  контекст опровергнут пробой: вторая игра падает («did not record its
+  finished Daily Contract»), как и Node-батчинг.
+- [x] Реализация: `_compiled_source` (lru_cache) в `raid_daily_rivals.py`;
+  `_play_one` исполняет байткод в свежем контексте; сигнатура и вызывающие
+  места не меняются.
+- [x] Проверка локально: рейд-файл 47,55 -> 46,56 с, 37 passed (выигрыш
+  python-only тестов ~12%; остальной шум — Node-подпроцессы).
+- [x] CI и merge PR по этой задаче (core pass на настоящей MongoDB).
