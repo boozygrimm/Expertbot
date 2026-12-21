@@ -6,7 +6,8 @@
 
 Язык ответа выбирает алиас команды: `/снежок`/`/снежки` → RU, `/snowball` → EN
 (концепт §2). `+креп` / `-креп` и `+форт` / `-форт` — переключатель видимости крепости; язык ответа
-берётся из сохранённого языка профиля.
+берётся из сохранённого языка профиля. `/бойкот` (админ беседы или владелец)
+исключает игрока из игры целиком — он не бросает и не становится целью.
 
 Этап E: `/крепость` (и диплинк `/start snowball`) в личке показывает карточку
 с Web App-кнопкой «Снежки» (кнопка та же, что в `/menu`), в группе — подсказку
@@ -28,7 +29,9 @@ from aiogram.enums import MessageEntityType
 from aiogram.filters import Command
 from aiogram.filters.command import CommandObject
 
+from config import ADMIN_ID
 from database import db
+from handlers.admin_panel import is_chat_admin
 from handlers.raid_public import replace_private_card_message
 from snowball import core
 from snowball.achievements import format_unlocked_lines
@@ -36,6 +39,7 @@ from snowball.messages import phrase
 from snowball.languages import available_ui_languages
 from snowball.effect_messages import effect_phrase
 from snowball.models import (
+    BoycottedPlayer,
     CooldownActive,
     InsufficientStock,
     InvalidCommand,
@@ -304,6 +308,22 @@ TEXTS: dict[str, dict[str, str]] = {
         'race': '❄️ Не получилось из-за одновременных команд — попробуй ещё раз.',
         'pending': '❄️ Эта команда уже выполняется — подожди секунду.',
         'error': '❄️ Что-то пошло не так — попробуй ещё раз.',
+        'boycotted_caster': ('🚫 Ты в бойкоте «Снежков» — бросать снежки пока '
+                             'нельзя. Бойкот снимает админ командой /бойкот снять.'),
+        'boycotted_target': ('🚫 {target} в бойкоте — снежком не достать, и бот '
+                             'его больше не тегает.'),
+        'boycott_done': ('🚫 {target} исключён из «Снежков» (бойкот): снежки '
+                         'его больше не тегают.'),
+        'boycott_already': '🚫 {target} уже в бойкоте.',
+        'boycott_removed': '✅ {target} убран из бойкота — снова в игре.',
+        'boycott_not_active': 'ℹ️ {target} и так не в бойкоте.',
+        'boycott_forbidden': '🚫 Бойкот могут ставить только админы этой беседы.',
+        'boycott_not_found': ('❄️ Не знаю такого игрока: ответь на его сообщение '
+                              'или укажи @username того, кто писал в беседе.'),
+        'boycott_protected': '🚫 Ботов и владельца бота в бойкот ставить нельзя.',
+        'boycott_usage': ('❄️ Бойкот: /бойкот ответом на сообщение игрока, '
+                          '/бойкот @username или /бойкот без цели (сам). '
+                          'Снятие: /бойкот снять …'),
         'fortress_visible': '🏰 Крепость открыта: её карточку могут смотреть другие игроки.',
         'fortress_hidden': '🏰 Крепость скрыта: другие игроки не могут смотреть её карточку.',
         'unknown_player': 'игрок #{id}',
@@ -364,6 +384,24 @@ TEXTS: dict[str, dict[str, str]] = {
         'race': '❄️ Simultaneous commands got in the way — please try again.',
         'pending': '❄️ This command is already running — wait a second.',
         'error': '❄️ Something went wrong — please try again.',
+        'boycotted_caster': ('🚫 You are boycotted from Snowballs — you cannot '
+                             'throw snowballs for now. A chat admin can lift it '
+                             'with /boycott remove.'),
+        'boycotted_target': ('🚫 {target} is boycotted — you cannot reach them '
+                             'with a snowball, and the bot will not tag them.'),
+        'boycott_done': ('🚫 {target} is out of Snowballs (boycott): snowballs '
+                         'will not tag them anymore.'),
+        'boycott_already': '🚫 {target} is already boycotted.',
+        'boycott_removed': '✅ {target} is out of the boycott — back in the game.',
+        'boycott_not_active': 'ℹ️ {target} is not boycotted anyway.',
+        'boycott_forbidden': '🚫 Only admins of this chat can boycott a player.',
+        'boycott_not_found': ('❄️ I do not know that player: reply to their '
+                              'message or give the @username of someone who '
+                              'wrote in the chat.'),
+        'boycott_protected': '🚫 Bots and the bot owner cannot be boycotted.',
+        'boycott_usage': ('❄️ Boycott: /boycott as a reply to a player, '
+                          '/boycott @username, or /boycott with no target (you). '
+                          'Lift it with /boycott remove …'),
         'fortress_visible': '🏰 Fortress visible: other players can view its card.',
         'fortress_hidden': '🏰 Fortress hidden: other players cannot view its card.',
         'unknown_player': 'player #{id}',
@@ -940,6 +978,12 @@ def error_text(exc: Exception, *, lang: str, names: dict[int, dict[str, Any]],
         return text + ('\n' + phrase(lang, 'empty_invite') if exc.stock == 0 else '')
     if isinstance(exc, NoTargetsAvailable):
         return t['no_targets']
+    if isinstance(exc, BoycottedPlayer):
+        # Намеренно без громкого режима: отказ тоже не должен тегать игрока.
+        if exc.is_target:
+            return t['boycotted_target'].format(
+                target=_name(names, exc.tg_id, lang, loud=False))
+        return t['boycotted_caster']
     if isinstance(exc, InvalidCommand):
         key = _ERROR_CODES.get(exc.code)
         if key == 'frozen' and hasattr(exc, 'remaining'):
@@ -1343,6 +1387,145 @@ async def cmd_fortress_toggle(message: types.Message,
     lang = state.get('language') if state.get('language') in TEXTS else 'ru'
     text_key = 'fortress_visible' if state.get('fortress_visible') else 'fortress_hidden'
     await _reply_game(message, TEXTS[lang][text_key])
+
+
+# ---------------------------------------------------------------------------
+# Бойкот: исключение игрока из «Снежков» (решение владельца 2026-12-21)
+# ---------------------------------------------------------------------------
+
+#: Кириллический алиас команды бойкота (правило языка §2).
+RU_BOYCOTT_COMMANDS = {'бойкот'}
+
+_BOYCOTT_REMOVE_TOKENS = {'снять', 'убрать', 'стоп', 'off', 'remove'}
+
+
+async def _sender_can_boycott(message: types.Message) -> bool:
+    """Бойкот ставят админы этой беседы (Telegram) и владелец бота."""
+    sender = message.from_user
+    if sender is None:
+        return False
+    if int(sender.id) == ADMIN_ID:
+        return True
+    bot = getattr(message, 'bot', None)
+    if bot is None:
+        return False
+    try:
+        return bool(await is_chat_admin(bot, int(message.chat.id), int(sender.id)))
+    except Exception:  # noqa: BLE001 - сбой проверки прав не даёт поставить бойкот
+        logger.debug('Снежки: не удалось проверить права админа для /бойкот',
+                     exc_info=True)
+        return False
+
+
+def _boycott_label(lang: str, tg_id: int, user: Any = None,
+                   display_name: str | None = None) -> str:
+    """Имя для ответа без упоминания: сырой `@username` в текст не попадает."""
+    label = display_name or _display_name(user)
+    if label and not str(label).strip().startswith('@'):
+        return str(label).strip()
+    return TEXTS[lang]['unknown_player'].format(id=int(tg_id))
+
+
+@router.message(Command('бойкот', 'boycott', ignore_case=True))
+async def cmd_boycott(message: types.Message, command: CommandObject) -> None:
+    """`/бойкот [снять] [@username]` — исключить игрока из «Снежков».
+
+    Цель: явный `@username`/text_mention, иначе автор сообщения, на которое
+    дан ответ, иначе сам отправитель. Только для админов беседы (и владельца
+    бота). Бойкотированный не бросает снежки сам и не может стать целью ни
+    одним способом — бот его больше не тегает. Снятие: `/бойкот снять …`.
+    """
+    sender = message.from_user
+    if sender is None or getattr(sender, 'is_bot', False):
+        return
+    lang = 'ru' if (command.command or '').lower() in RU_BOYCOTT_COMMANDS else 'en'
+    t = TEXTS[lang]
+    if not await _sender_can_boycott(message):
+        await _reply_game(message, t['boycott_forbidden'], parse_mode=None)
+        return
+
+    raw_args = (command.args or '').strip()
+    tokens = raw_args.split()
+    remove = False
+    if tokens and tokens[0].lower() in _BOYCOTT_REMOVE_TOKENS:
+        remove = True
+        tokens = tokens[1:]
+    if len(tokens) > 1:
+        await _reply_game(message, t['boycott_usage'], parse_mode=None)
+        return
+
+    service = get_service()
+    store = service.store
+    target_user: Any = None
+    target_id: int | None = None
+    target_username: str | None = None
+
+    mention = _mention_in_args(message, raw_args) if tokens else None
+    if mention is not None and mention.user is not None:
+        target_user = mention.user
+        target_id = int(mention.user.id)
+        target_username = getattr(mention.user, 'username', None)
+    elif tokens:
+        token = tokens[0]
+        if not USERNAME_TOKEN_RE.fullmatch(token):
+            await _reply_game(message, t['boycott_usage'], parse_mode=None)
+            return
+        target_username = token[1:]
+        try:
+            season_id = core.season_id_for(service.now())
+            target_id = await store.find_user_id_by_username(
+                token, chat_id=int(message.chat.id)
+                if message.chat.type != 'private' else None,
+                season_id=season_id)
+        except Exception:  # noqa: BLE001 — чужая ошибка БД не ломает чат
+            logger.exception('Снежки: не удалось найти игрока для бойкота по нику')
+            await _reply_game(message, t['error'], parse_mode=None)
+            return
+        if target_id is None:
+            await _reply_game(message, t['boycott_not_found'], parse_mode=None)
+            return
+    elif message.reply_to_message is not None and message.reply_to_message.from_user is not None:
+        target_user = message.reply_to_message.from_user
+        target_id = int(target_user.id)
+        target_username = getattr(target_user, 'username', None)
+    else:
+        target_user = sender
+        target_id = int(sender.id)
+        target_username = getattr(sender, 'username', None)
+
+    if target_id == ADMIN_ID or getattr(target_user, 'is_bot', False):
+        await _reply_game(message, t['boycott_protected'], parse_mode=None)
+        return
+
+    display_name = None
+    if target_user is None:
+        try:
+            entry = (await service.profile_names([target_id])).get(int(target_id)) or {}
+            display_name = entry.get('display_name')
+            target_username = target_username or entry.get('username')
+        except Exception:  # noqa: BLE001 - подпись не должна ломать команду
+            logger.debug('Снежки: не удалось прочитать имя для /бойкот', exc_info=True)
+    label = _boycott_label(lang, int(target_id), target_user, display_name)
+
+    try:
+        if remove:
+            existed = await store.remove_boycott(int(target_id))
+            key = 'boycott_removed' if existed else 'boycott_not_active'
+        else:
+            created = await store.add_boycott(
+                int(target_id), added_by=int(sender.id),
+                chat_id=int(message.chat.id)
+                if message.chat.type != 'private' else None,
+                username=target_username,
+                display_name=(display_name
+                              or (label if label != t['unknown_player'].format(id=int(target_id)) else None)),
+                now=service.now())
+            key = 'boycott_done' if created else 'boycott_already'
+    except Exception:  # noqa: BLE001 — чужая ошибка БД не ломает чат
+        logger.exception('Снежки: не удалось изменить бойкот')
+        await _reply_game(message, t['error'], parse_mode=None)
+        return
+    await _reply_game(message, t[key].format(target=label), parse_mode=None)
 
 
 # ---------------------------------------------------------------------------
