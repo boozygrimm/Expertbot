@@ -1616,6 +1616,61 @@ test('switching to English refetches achievements so the sheet leaves the old la
   app.stop();
 });
 
+test('stale list response does not overwrite lists after a language switch', async () => {
+  // Гонка: refreshAll на старом языке ещё ждёт /achievements, а владелец
+  // уже сменил язык (selectLanguage перечитал списки на новом). Поздний
+  // ответ старого запроса не должен вернуть шторку на прежний язык.
+  const base = { id: 'first_throw', icon: '🥌', tier: 'bronze',
+    unlocked: true, unlocked_at: NOW, current: 1, goal: 1 };
+  const ruItem = { ...base, title: 'Сезон открыт',
+    desc: 'Первый снежок улетел в чат.' };
+  const enItem = { ...base, title: 'Season opener',
+    desc: 'First throw landed in chat.' };
+  let releaseStale = null;
+  let holdStale = false;
+  const fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/language')) {
+      return { ok: true, json: async () => activeState({ language: 'en' }) };
+    }
+    if (u.includes('/state')) {
+      return { ok: true, json: async () => activeState({ language: 'ru' }) };
+    }
+    if (u.includes('/achievements')) {
+      const english = u.includes('language=en');
+      const payload = { ok: true, unlocked_count: 1, total: 1,
+        achievements: [english ? enItem : ruItem] };
+      if (holdStale && !english) {
+        // Этот ответ придёт только по releaseStale() — после смены языка.
+        return new Promise((resolve) => {
+          releaseStale = () => resolve({ ok: true, json: async () => payload });
+        });
+      }
+      return { ok: true, json: async () => payload };
+    }
+    return { ok: true, json: async () => ({ events: [], names: {}, entries: [] }) };
+  };
+  const { app, doc } = buildApp({ search: '?lite=1', fetch });
+  app.start(); await flushAsync();
+  const firstTitle = () => doc._nodes['achievement-rows']
+    .children[0].children[0].children[0].textContent;
+  assert.match(firstTitle(), /Сезон открыт/);
+  // Ручное обновление на ru зависает на /achievements; пока оно в полёте,
+  // меняем язык — selectLanguage сам перечитает списки на en.
+  holdStale = true;
+  const refreshing = app.refreshAll(false);
+  await flushAsync(8);
+  assert.ok(releaseStale, 'stale achievements request must be in flight');
+  assert.equal(await app.selectLanguage('en'), true);
+  assert.match(firstTitle(), /Season opener/);
+  releaseStale();
+  await refreshing;
+  await flushAsync();
+  assert.match(firstTitle(), /Season opener/,
+    'stale ru response must not overwrite the en list');
+  app.stop();
+});
+
 test('disclaimer explains how to report translation mistakes', async () => {
   resetLocalePayload('uk');
   const fetch = async (url, init) => {

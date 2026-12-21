@@ -1909,12 +1909,18 @@ function createApp(options) {
   // Вызывается и при старте, и после смены языка — иначе шторка достижений
   // остаётся на прежнем языке (запрос владельца 2026-12-21).
   async function refreshLists() {
+    const revision = languageRevision;
+    const forLang = lang;
     const [journalResp, topResp, achievementsResp] = await Promise.all([
       call('/journal?limit=20', { method: 'GET' }).catch(() => ({ events: [], names: {} })),
       call('/top/latest?limit=10', { method: 'GET' }).catch(() => ({ chat_id: null, entries: [] })),
-      call('/achievements?language=' + encodeURIComponent(lang), { method: 'GET' })
+      call('/achievements?language=' + encodeURIComponent(forLang), { method: 'GET' })
         .catch(() => null),
     ]);
+    // Пока летали запросы, язык могли сменить: устаревший ответ не должен
+    // затирать списки, уже перечитанные selectLanguage на новом языке
+    // (иначе шторка достижений снова останется на старом языке).
+    if (revision !== languageRevision || lang !== forLang) return;
     journal = Array.isArray(journalResp.events) ? journalResp.events : [];
     journalNames = journalResp.names || {};
     top = {

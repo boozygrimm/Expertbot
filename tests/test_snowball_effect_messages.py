@@ -77,6 +77,15 @@ def test_effect_comment_follows_actual_recipient_in_throw_paths():
 
 
 # ---- Комбо «тройная упаковка» -----------------------------------------------
+# Комбо-реплику ищем по перечислению названий эффектов, а не по префиксу
+# эмодзи: случайная freeze-фраза тоже может начинаться с 🎁 («Для … прибыл
+# сюрприз…»), и проверка по префиксу падала в ~3,4% рендеров (CI на мёржде
+# PR #532, 2026-12-21). Перечисление «Чихает, Дрожь» встречается только в
+# шаблонах combo.
+
+def _combo_lines(lines):
+    return [line for line in lines if 'Чихает, Дрожь' in line]
+
 
 def test_combo_stack_appends_quip_with_effect_titles():
     item = {'target_tg_id': 2, 'outcome': 'freeze', 'applied': True,
@@ -84,10 +93,11 @@ def test_combo_stack_appends_quip_with_effect_titles():
             'combo_effect_ids': ['sneeze', 'shiver', 'frost']}
     lines = _render_item_lines(item, lang='ru', names={}, caster_id=1,
                                config=Config())
-    quip_index = next((index for index, line in enumerate(lines)
-                       if line.startswith(('🧱', '🎁', '📦'))), None)
-    assert quip_index is not None, lines
-    assert 'Чихает, Дрожь, Изморозь' in lines[quip_index]
+    combo = _combo_lines(lines)
+    assert len(combo) == 1, lines
+    assert combo[0].startswith(('🧱', '🎁', '📦'))
+    assert 'Чихает, Дрожь, Изморозь' in combo[0]
+    quip_index = lines.index(combo[0])
     ice_index = next(index for index, line in enumerate(lines)
                      if line.startswith('🧊'))
     assert quip_index > ice_index  # после блока заморозки/эффекта
@@ -95,7 +105,7 @@ def test_combo_stack_appends_quip_with_effect_titles():
     item.pop('combo_effect_ids')
     plain = _render_item_lines(item, lang='ru', names={}, caster_id=1,
                                config=Config())
-    assert not any(line.startswith(('🧱', '🎁', '📦')) for line in plain)
+    assert _combo_lines(plain) == []
 
 
 def test_combo_quip_ignores_partial_stacks():
@@ -104,4 +114,4 @@ def test_combo_quip_ignores_partial_stacks():
             'combo_effect_ids': ['sneeze', 'shiver']}
     lines = _render_item_lines(item, lang='ru', names={}, caster_id=1,
                                config=Config())
-    assert not any(line.startswith(('🧱', '🎁', '📦')) for line in lines)
+    assert _combo_lines(lines) == []
