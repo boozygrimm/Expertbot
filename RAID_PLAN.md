@@ -22,7 +22,8 @@
 
 ## 2. Облачный бэкенд, лидерборды и Android
 
-Сервер — `aiohttp` + MongoDB `motor` (`raid_api.py`, `database.py`). API содержит 18 маршрутов `/api/raid/*`:
+Сервер — `aiohttp` + MongoDB на PyMongo Async API (`pymongo>=4.9,<5`;
+`raid_api.py`, `database.py`). API содержит 18 маршрутов `/api/raid/*`:
 
 - **Служебный и Android auth:** `GET /health`; `POST /auth/start`, `/auth/poll`, `/auth/logout`.
 - **Гостевой профиль:** `POST /guest/register`, `/guest/merge`.
