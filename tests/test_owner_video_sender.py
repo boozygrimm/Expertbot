@@ -8,13 +8,13 @@ os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from handlers import owner_video_sender as sender, owner_tools_panel as tools, owner_control_panel
 
 
 @pytest.fixture
 def ctx():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     fake = SimpleNamespace(db=db, auth_chats=db.auth_chats)
     user = SimpleNamespace(id=tools.ADMIN_ID)
     message = SimpleNamespace(chat=SimpleNamespace(id=user.id, type='private'), from_user=user,
@@ -197,13 +197,13 @@ from unittest.mock import AsyncMock, patch
 from aiogram import Bot
 from aiogram.methods import SendMessage
 from aiogram.types import Update, Message
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from app_setup import configure_dispatcher
 from config import ADMIN_ID
 from handlers import owner_video_sender as sender, owner_tools_panel as tools, logger, voice_rec
 
 async def run():
-    database = AsyncMongoMockClient().test
+    database = make_test_db()
     fake = SimpleNamespace(db=database, auth_chats=database.auth_chats, settings=database.settings,
                            messages=database.messages)
     await database.auth_chats.insert_one({'chat_id':-101,'title':'Друзья','status':'approved'})

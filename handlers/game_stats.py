@@ -28,8 +28,8 @@ async def show_global_top(message: types.Message):
             {"$limit": 15} 
         ]
         
-        # motor отдаёт курсор синхронно; сначала берём его, потом уже ждём.
-        cursor = db.economy.aggregate(pipeline)
+        # В PyMongo Async aggregate() — корутина: сначала await, потом to_list.
+        cursor = await db.economy.aggregate(pipeline)
         top_players = await cursor.to_list(length=15)
         
         if not top_players:

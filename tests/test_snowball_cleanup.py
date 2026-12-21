@@ -14,10 +14,7 @@ import types
 import unittest
 from unittest import mock
 
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:  # pragma: no cover - зависимость только для тестов
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from snowball import cleanup
 from snowball.cleanup import (
@@ -36,12 +33,12 @@ GROUP = -1001234567890
 PM = 123456789
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor для тестов')
+@unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
 class CleanupIntervalTests(unittest.IsolatedAsyncioTestCase):
     """Настройка интервала: чтение/запись в `db.settings` и метки."""
 
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
 
     async def test_default_interval_is_one_hour(self):
         self.assertEqual(DEFAULT_INTERVAL_MINUTES, 60)
@@ -92,12 +89,12 @@ class CleanupIntervalTests(unittest.IsolatedAsyncioTestCase):
                 parse_interval_hours(bad)
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor для тестов')
+@unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
 class CleanupQueueTests(unittest.IsolatedAsyncioTestCase):
     """Очередь `snowball_pending_deletes` и job удаления."""
 
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.store = SnowballStore(self.db)
         await self.store.ensure_indexes()
 
@@ -275,7 +272,7 @@ class CleanupHandlerWiringTests(unittest.IsolatedAsyncioTestCase):
             [mock.call(snowball_handlers.db, GROUP, 777),
              mock.call(snowball_handlers.db, GROUP, 45)])
 
-    @unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor для тестов')
+    @unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
     async def test_reply_game_queues_both_ids_idempotently(self):
         # Реальная очередь: ответ + команда; повтор (массовый бросок) не плодит доки.
         from handlers import snowball as snowball_handlers
@@ -283,7 +280,7 @@ class CleanupHandlerWiringTests(unittest.IsolatedAsyncioTestCase):
         message = types.SimpleNamespace(
             chat=types.SimpleNamespace(id=GROUP), message_id=46,
             reply=mock.AsyncMock(return_value=sent))
-        db = AsyncMongoMockClient().test
+        db = make_test_db()
         with mock.patch.object(snowball_handlers, 'db', db):
             await snowball_handlers._reply_game(message, 'ответ 1')
             await snowball_handlers._reply_game(message, 'ответ 2')

@@ -2,7 +2,7 @@ import asyncio
 from io import BytesIO
 import unittest
 from unittest.mock import AsyncMock
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from PIL import Image
 from news_prototype import owner_bulletin, owner_bulletin_sources as sources, news_image_codec
 from tests.test_bulletin_foundation import response
@@ -20,7 +20,7 @@ def thumbnail():
 
 class SourceCollectionTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.owner, self.number = 123, 99
 
     async def test_up_to_20_no_story_editor_and_only_one_claim(self):
@@ -114,7 +114,7 @@ class SourceCollectionTests(unittest.IsolatedAsyncioTestCase):
 
 class TelegramVideoSourceReviewTests(unittest.IsolatedAsyncioTestCase):
     async def test_video_status_is_bound_to_source_revision_but_never_sneaks_into_v1_render(self):
-        db = AsyncMongoMockClient().test
+        db = make_test_db()
         picked = [{'url': 'https://t.me/ExampleNews/102', 'title': 'Пост'},
                   {'url': 'https://example.com/story/2', 'title': 'Сайт'}]
         await sources.create(db, 123, 77, picked)
@@ -139,7 +139,7 @@ class TelegramVideoSourceReviewTests(unittest.IsolatedAsyncioTestCase):
             await owner_bulletin.approved_payload(db, 123, 77, reviewed['revision'])
 
     async def test_unknown_or_forged_hint_does_not_add_video(self):
-        db = AsyncMongoMockClient().test
+        db = make_test_db()
         picked = [{'url': 'https://t.me/ExampleNews/102', 'title': 'Пост'},
                   {'url': 'https://example.com/story/2', 'title': 'Сайт'}]
         await sources.create(db, 123, 78, picked)
@@ -152,7 +152,7 @@ class TelegramVideoSourceReviewTests(unittest.IsolatedAsyncioTestCase):
 
 class SourceChangesTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         await sources.create(self.db, 123, 99, choices(3))
         async def fetch(url):
             if url.endswith('/1'): raise OSError('offline')

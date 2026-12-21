@@ -94,7 +94,7 @@ async def process_image_request(message: types.Message, query: str):
                 {"$group": {"_id": "$user_id", "total_score": {"$sum": "$score"}}},
             ]
             try:
-                cursor = db.economy.aggregate(pipeline)
+                cursor = await db.economy.aggregate(pipeline)
                 result = await cursor.to_list(length=1)
                 balance = result[0]["total_score"] if result else 0
             except Exception as e:

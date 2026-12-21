@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import imageio_ffmpeg
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from news_prototype import (bulletin_dialogue_audio, bulletin_pipeline, bulletin_timing,
     bulletin_video_candidate, bulletin_video_pipeline, news_queue, owner_bulletin,
@@ -49,7 +49,7 @@ async def setup_review(db, original):
 
 @pytest.mark.asyncio
 async def test_owner_approval_frozen_job_and_actual_video_pipeline(tmp_path, source_mp4):
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     owner, number, item, acquire = await setup_review(db, source_mp4)
     rev = item['revision']
     assert await owner_bulletin_video_review.approve_for_bulletin(db, owner, number, rev, 1) == 'not_reviewed'
@@ -96,7 +96,7 @@ async def test_owner_approval_frozen_job_and_actual_video_pipeline(tmp_path, sou
 
 @pytest.mark.asyncio
 async def test_source_or_revision_change_fails_closed_before_tts(tmp_path, source_mp4):
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     owner, number, item, acquire = await setup_review(db, source_mp4)
     with patch.object(bulletin_video_candidate, 'acquire', side_effect=acquire):
         assert await owner_bulletin_video_review.deliver(db, owner, number, item['revision'], 1, AsyncMock(return_value=55)) == 'sent'
@@ -124,7 +124,7 @@ async def test_source_or_revision_change_fails_closed_before_tts(tmp_path, sourc
 async def test_queue_will_not_send_video_to_old_worker():
     from bender_queue import VideoQueue
     from tests.test_bulletin_dialogue_audio import payload as bulletin_payload
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     queue = VideoQueue(db.media, owner='test'); await queue.ensure(); await queue.acquire()
     data = bulletin_payload(2)
     data['video'] = {'section_id': 1, 'post_url': 'https://t.me/ExampleNews/102',

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from handlers import owner_bulletin_panel as panel, owner_tools_panel as tools
 from news_prototype import bulletin_video_candidate as candidate, owner_bulletin, owner_bulletin_sources
 from news_prototype import owner_bulletin_video_review as review
@@ -18,7 +18,7 @@ from tests.test_owner_drafts import SOURCE
 
 class OwnerVideoReviewTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.owner = tools.ADMIN_ID
         self.number = 42
         await owner_bulletin_sources.create(self.db, self.owner, self.number, [
@@ -79,7 +79,7 @@ class OwnerVideoReviewTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(candidate, 'acquire', side_effect=bad):
             self.assertEqual(await review.deliver(self.db, self.owner, self.number, self.rev, 1, send), 'failed')
         send.assert_not_awaited()
-        db = AsyncMongoMockClient().test
+        db = make_test_db()
         with patch.object(candidate, 'acquire', AsyncMock()) as acquire:
             self.assertEqual(await review.deliver(db, self.owner, self.number, self.rev, 1, send), 'stale')
         acquire.assert_not_awaited()

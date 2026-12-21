@@ -4,7 +4,7 @@ import os
 from unittest.mock import AsyncMock
 
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
@@ -34,7 +34,7 @@ def answer(status='issues', quote='небольшой группе участн�
 
 @pytest.mark.asyncio
 async def test_review_is_bound_to_revision_and_shows_issues():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     item = await ready(db)
     request = AsyncMock(return_value=answer())
     assert await story_review.check(db, 123, 9, request=request) == 'issues'
@@ -60,7 +60,7 @@ async def test_review_is_bound_to_revision_and_shows_issues():
 ])
 @pytest.mark.asyncio
 async def test_invalid_or_fabricated_review_fails_closed(response):
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await ready(db)
     assert await story_review.check(db, 123, 9, request=AsyncMock(return_value=response)) == 'unavailable'
     item = await owner_drafts.get(db, 123, 9)
@@ -70,7 +70,7 @@ async def test_invalid_or_fabricated_review_fails_closed(response):
 
 @pytest.mark.asyncio
 async def test_provider_failure_does_not_approve_or_retry():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await ready(db)
     request = AsyncMock(side_effect=TimeoutError('sensitive body'))
     assert await story_review.check(db, 123, 9, request=request) == 'unavailable'
@@ -82,7 +82,7 @@ async def test_provider_failure_does_not_approve_or_retry():
 
 @pytest.mark.asyncio
 async def test_concurrent_review_and_edit_cannot_store_stale_result():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     item = await ready(db)
     entered, release = asyncio.Event(), asyncio.Event()
     async def request(system, material):
@@ -105,7 +105,7 @@ async def test_concurrent_review_and_edit_cannot_store_stale_result():
 
 @pytest.mark.asyncio
 async def test_source_changed_during_check_cannot_attach_old_result():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await ready(db)
     entered, release = asyncio.Event(), asyncio.Event()
     async def request(system, material):
@@ -159,7 +159,7 @@ async def test_panel_shows_remarks_on_the_same_card():
     from types import SimpleNamespace
     from unittest.mock import patch
     from handlers import news_owner_drafts, owner_news_actions
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await ready(db)
     await story_review.check(db, 123, 9, request=AsyncMock(return_value=answer()))
     item = await owner_drafts.get(db, 123, 9)

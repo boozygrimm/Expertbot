@@ -8,7 +8,7 @@ os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN_RAID')
 
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from database import Database
 from handlers import owner_control_panel as panel
@@ -25,7 +25,7 @@ OTHER_GUEST = -9_999_999_998
 
 
 def database_with_raid_collections():
-    mongo = AsyncMongoMockClient().test
+    mongo = make_test_db()
     return SimpleNamespace(
         db=mongo,
         settings=mongo.settings,
@@ -226,7 +226,7 @@ async def test_guest_merge_and_reset_are_reflected_without_duplicates():
 
 @pytest.mark.asyncio
 async def test_partial_database_failure_propagates_instead_of_returning_incomplete_totals():
-    mongo = AsyncMongoMockClient().test
+    mongo = make_test_db()
     collections = {name: mongo[name] for name in (
         'raid_profiles', 'raid_runs', 'raid_daily_runs', 'raid_challenges',
     )}
@@ -247,7 +247,7 @@ def database_for_setup(mongo):
 
 @pytest.mark.asyncio
 async def test_stats_indexes_exist_and_failure_does_not_skip_other_indexes(caplog):
-    mongo = AsyncMongoMockClient().test
+    mongo = make_test_db()
     db = database_for_setup(mongo)
     original = db.raid_runs.create_index
 

@@ -7,10 +7,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 
 from PIL import Image
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import (article_fetch, news_image_codec as codec, news_image_fetch,
                             news_picture, news_queue, owner_drafts, story_audio, telegram_post)
 from tests.test_owner_drafts import URL, SOURCE, DRAFT
@@ -147,10 +144,10 @@ class LocalRenderedPictureTest(unittest.TestCase):
             self.assertGreater(r, 180); self.assertLess(g, 60); self.assertLess(b, 60)
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'mongomock-motor optional')
+@unittest.skipIf(not AVAILABLE, 'needs a test MongoDB (TEST_MONGO_URI)')
 class MediaFlowTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.thumb = codec.make_thumbnail(picture_bytes())
         self.article = {'summary': SOURCE, 'media': {'url': 'https://cdn4.telesco.pe/file/good.jpg', 'kind': 'photo'}}
 

@@ -13,19 +13,16 @@ from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from PIL import Image
 from news_prototype import owner_drafts, owner_program, owner_trial, news_queue, news_picture, news_image_codec
 from tests.test_owner_drafts import URL, SOURCE, DRAFT, SCRIPT
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'mongomock-motor optional')
+@unittest.skipIf(not AVAILABLE, 'needs a test MongoDB (TEST_MONGO_URI)')
 class ProgramTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.flags = patch.dict(os.environ, {'NEWS_OWNER_TRIAL_ENABLED': '1', 'NEWS_OWNER_DRAFT_ENABLED': '1',
                          **{k:'0' for k in owner_trial.OTHER_FLAGS}})
         self.flags.start(); self.addCleanup(self.flags.stop)

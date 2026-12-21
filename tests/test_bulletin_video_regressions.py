@@ -2,7 +2,7 @@ import copy
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import bulletin_video_candidate, owner_bulletin, owner_bulletin_sources
 from news_prototype import telegram_public_source as source, article_fetch
 from tests.test_bulletin_foundation import response
@@ -41,7 +41,7 @@ async def test_incomplete_caption_does_not_advertise_candidate():
 
 @pytest.mark.asyncio
 async def test_candidate_rejects_incomplete_caption_without_downloading(tmp_path):
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     choices = [{'url': 'https://t.me/ExampleNews/102', 'title': 'Пост'},
                {'url': 'https://example.com/x', 'title': 'Новость'}]
     await owner_bulletin_sources.create(db, 123, 99, choices)
@@ -59,7 +59,7 @@ async def test_candidate_rejects_incomplete_caption_without_downloading(tmp_path
 
 @pytest.mark.asyncio
 async def test_candidate_checks_source_revision_of_same_snapshot_not_an_earlier_read():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     choices = [{'url': 'https://t.me/ExampleNews/102', 'title': 'Пост'},
                {'url': 'https://example.com/x', 'title': 'Новость'}]
     await owner_bulletin_sources.create(db, 123, 99, choices)

@@ -22,10 +22,7 @@ os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN_SNOWBALL')
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
 
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:  # pragma: no cover
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 import snowball
 from snowball import core
@@ -91,10 +88,10 @@ def auth_headers(tg_id: int, **kwargs) -> dict[str, str]:
     return {'Authorization': f'tma {init_data}'}
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor')
+@unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
 class SnowballApiTests(AioHTTPTestCase):
     async def get_application(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.store = SnowballStore(self.db)
         await self.store.ensure_indexes()
         self.now = NOW
@@ -580,10 +577,10 @@ class SnowballApiTests(AioHTTPTestCase):
         self.assertNotIn('journal', data)
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor')
+@unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
 class SnowballApiDisabledTests(AioHTTPTestCase):
     async def get_application(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         app = web.Application()
         with patch.dict(os.environ, {'SNOWBALL_ENABLED': '1'}):
             await SnowballStore(self.db).ensure_indexes()

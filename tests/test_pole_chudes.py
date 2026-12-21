@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, Mock, patch
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from handlers import pole_chudes
 
@@ -129,7 +129,7 @@ class LetterTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         pole_chudes.active_games.clear()
         self.addCleanup(pole_chudes.active_games.clear)
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         patch.object(pole_chudes, 'db', self.db).start()
         self.addCleanup(patch.stopall)
         patch.object(pole_chudes, 'spawn', lambda coro, **kw: coro.close()).start()

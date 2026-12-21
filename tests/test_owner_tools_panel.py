@@ -5,13 +5,13 @@ from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from handlers import owner_tools_panel as tools, admin_cron, owner_control_panel
 
 
 class OwnerToolsTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.dbpatch = patch.object(tools, 'db', SimpleNamespace(db=self.db))
         self.dbpatch.start(); self.addCleanup(self.dbpatch.stop)
         self.user = SimpleNamespace(id=tools.ADMIN_ID)
@@ -69,13 +69,13 @@ from unittest.mock import AsyncMock, patch
 from aiogram import Bot
 from aiogram.methods import SendMessage
 from aiogram.types import Update
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from config import ADMIN_ID
 from app_setup import configure_dispatcher
 from handlers import owner_tools_panel as tools, owner_control_panel, news_owner_drafts, logger
 
 async def run():
-    database = AsyncMongoMockClient().test
+    database = make_test_db()
     fake = SimpleNamespace(db=database, settings=database.settings, messages=database.messages)
     bot = Bot('123456:TESTTOKEN')
     sent = []
@@ -360,13 +360,13 @@ from unittest.mock import AsyncMock, patch
 from aiogram import Bot
 from aiogram.methods import SendMessage, DeleteMessage, AnswerCallbackQuery
 from aiogram.types import Update
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from config import ADMIN_ID
 from app_setup import configure_dispatcher
 from handlers import owner_tools_panel, image_gen
 
 async def run():
-    database = AsyncMongoMockClient().test
+    database = make_test_db()
     fake = SimpleNamespace(db=database, settings=database.settings)
     bot = Bot('123456:TESTTOKEN')
     calls = []

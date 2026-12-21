@@ -28,10 +28,7 @@ from aiogram.filters import Command
 from aiogram.methods import SendMessage
 from aiogram.types import Message, Update
 
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:  # pragma: no cover
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 import snowball
 from snowball import core
@@ -79,10 +76,10 @@ def _command(text: str):
     return filter_.extract_command(text)
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor')
+@unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
 class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().snowball_handlers
+        self.db = make_test_db()
         self.store = SnowballStore(self.db)
         await self.store.ensure_indexes()
         self.service = SnowballService(self.store, clock=lambda: SEASON_NOW,
@@ -98,6 +95,11 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.bot.session.make_request = fake_request
         self._patches = [
             patch.object(snowball_handlers, '_service', self.service),
+            # Лаунчер крепости ходит в модульный db (claim_welcome): без этого
+            # на живой базе он видит пустой beleyakov_db и шлёт welcome-карточку
+            # вместо лаунчера. Подменяем db-обёртку тестовой базой.
+            patch.object(snowball_handlers, 'db',
+                         SimpleNamespace(db=self.db, settings=self.db.settings)),
         ]
         for item in self._patches:
             item.start()
@@ -969,6 +971,9 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args[3], 77)
 
     async def test_fortress_command_works_when_state_lookup_fails(self):
+        # Игрок уже в игре: иначе claim_welcome на живой тестовой базе
+        # legitimately покажет welcome-карточку вместо лаунчера.
+        await self.seed(1)
         msg = self.message('/крепость', user_id=1, chat_id=1, chat_type='private')
         with patch.object(self.service, 'get_state', AsyncMock(side_effect=RuntimeError('db'))):
             await snowball_handlers.cmd_fortress(msg)
@@ -1022,7 +1027,7 @@ class SnowballLoggerIdentityTests(unittest.IsolatedAsyncioTestCase):
     async def test_chat_logger_stores_user_identity_for_snowball_lookups(self):
         from handlers import logger as chat_logger
 
-        database = AsyncMongoMockClient().logger_identity
+        database = make_test_db()
         fake = SimpleNamespace(messages=database.messages)
         msg = Message.model_validate({
             'message_id': 7, 'date': 1760000000,
@@ -1072,7 +1077,7 @@ from unittest.mock import patch
 from aiogram import Bot
 from aiogram.methods import SendMessage, GetMe
 from aiogram.types import Update, User
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from app_setup import configure_dispatcher
 from handlers import admin_panel, auth, logger
 from handlers import snowball as snowball_handlers
@@ -1091,7 +1096,7 @@ class Fixed:
     def sample(self, seq, k): return list(seq)[:k]
 
 async def run():
-    database = AsyncMongoMockClient().integration
+    database = make_test_db()
     store = SnowballStore(database)
     await store.ensure_indexes()
     service = SnowballService(store, clock=lambda: NOW, rng_factory=Fixed)

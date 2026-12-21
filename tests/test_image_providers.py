@@ -346,7 +346,9 @@ class ImageHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.status = SimpleNamespace(edit_text=AsyncMock(), delete=AsyncMock())
         self.message.reply.return_value = self.status
         self.db = SimpleNamespace(game_data=SimpleNamespace(find_one=AsyncMock(return_value=None), update_one=AsyncMock()),
-                                  economy=SimpleNamespace(aggregate=MagicMock(), insert_one=AsyncMock()))
+                                  economy=SimpleNamespace(
+                                  aggregate=AsyncMock(return_value=SimpleNamespace(to_list=AsyncMock(return_value=[]))),
+                                  insert_one=AsyncMock()))
         self.sleep = patch.object(image_gen.asyncio, 'sleep', new=AsyncMock())
         self.db_patch = patch.object(image_gen, 'db', self.db)
         self.prompt = patch.object(image_gen, 'get_smart_prompt', new=AsyncMock(return_value='translated'))

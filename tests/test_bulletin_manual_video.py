@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 import aiohttp
 import imageio_ffmpeg
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from bender_queue import VideoQueue
 from news_prototype import (bulletin_contract, bulletin_dialogue_audio, bulletin_manual_media as media,
@@ -95,7 +95,7 @@ async def test_upload_endpoint_auth_and_existing_client(tmp_path, source_mp4):
 
 @pytest.mark.asyncio
 async def test_confirmed_manual_fragment_renders_and_keeps_queue_compatibility(tmp_path, source_mp4):
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await owner_bulletin_sources.create(db, 123, 47, [
         {'url':'https://t.me/ExampleNews/102','title':'Видео'},
         {'url':'https://example.com/story','title':'Новость'}])
@@ -146,7 +146,7 @@ async def test_manual_input_confirms_exact_clip_before_selection():
     os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
     from handlers import owner_tools_panel as tools, owner_bulletin_panel as panel
     from news_prototype import owner_trial, news_worker_client
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     fake_db = SimpleNamespace(db=db)
     owner = tools.ADMIN_ID
     await owner_bulletin_sources.create(db, owner, 47, [
@@ -221,7 +221,7 @@ from unittest.mock import AsyncMock, patch
 from aiogram import Bot
 from aiogram.types import Update, Message
 from aiogram.methods import SendMessage, SendPhoto
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from app_setup import configure_dispatcher
 from config import ADMIN_ID
 from handlers import owner_bulletin_panel as panel, owner_tools_panel as tools, logger
@@ -230,7 +230,7 @@ from tests.test_bulletin_foundation import response
 from tests.test_owner_drafts import SOURCE
 
 async def run():
-    db=AsyncMongoMockClient().test
+    db=make_test_db()
     fake=SimpleNamespace(db=db, settings=db.settings, messages=db.messages)
     await owner_bulletin_sources.create(db,ADMIN_ID,47,[{'url':'https://t.me/ExampleNews/102','title':'Видео'},
                                                       {'url':'https://example.com/2','title':'Новость'}])
@@ -344,7 +344,7 @@ async def test_edit_warns_and_unmodified_edit_retains_video_and_render_warns():
     os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
     from handlers import owner_tools_panel as tools, owner_bulletin_panel as panel
     from news_prototype import owner_trial
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     owner = tools.ADMIN_ID
     await owner_bulletin_sources.create(db, owner, 47, [
         {'url': 'https://t.me/ExampleNews/102', 'title': 'Видео'},
@@ -386,7 +386,7 @@ async def test_edit_warns_and_unmodified_edit_retains_video_and_render_warns():
 async def test_verified_channel_name_survives_collection_and_revalidation():
     from news_prototype import bulletin_editor
     import json
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await owner_bulletin_sources.create(db, 123, 47, [
         {'url': 'https://t.me/ExampleNews/102', 'title': 'Видео'},
         {'url': 'https://example.com/other', 'title': 'Сайт'}])

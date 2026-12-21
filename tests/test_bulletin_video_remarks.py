@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import imageio_ffmpeg
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from news_prototype import (bulletin_contract, bulletin_dialogue_audio, bulletin_editor, bulletin_pipeline,
     bulletin_timing, bulletin_video_candidate, bulletin_video_pipeline, news_queue, owner_bulletin,
@@ -47,7 +47,7 @@ def test_editor_only_adds_bounded_nonfact_comments_to_one_detected_video():
 
 @pytest.mark.asyncio
 async def test_comments_are_revision_bound_and_not_rendered_without_selection(tmp_path, source_mp4):
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     owner, number, item, acquire = await setup_review(db, source_mp4)
     text = '\n'.join(f'{t["speaker"]}: {t["text"]}' for t in REMARKS)
     assert await owner_bulletin.change_video_remarks(db, owner, number, item['revision'], 1, text) == 'saved'
@@ -70,7 +70,7 @@ async def test_comments_are_revision_bound_and_not_rendered_without_selection(tm
 
 @pytest.mark.asyncio
 async def test_editing_comments_after_video_selection_invalidates_approval(tmp_path, source_mp4):
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     owner, number, item, acquire = await setup_review(db, source_mp4)
     with patch.object(bulletin_video_candidate, 'acquire', side_effect=acquire):
         assert await owner_bulletin_video_review.deliver(db, owner, number, item['revision'], 1, AsyncMock(return_value=55)) == 'sent'
@@ -136,7 +136,7 @@ def test_long_remarks_extend_clip_but_not_speech_and_respect_entire_budget(tmp_p
 async def test_queue_requires_overlay_capability():
     from bender_queue import VideoQueue
     from types import SimpleNamespace
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     queue = VideoQueue(db.media, owner='test'); await queue.ensure(); await queue.acquire()
     await news_queue.enqueue_bulletin(db.jobs, 'owner-reviewed', video_data())
     client = SimpleNamespace(supports_bulletins=AsyncMock(return_value=True),
@@ -154,7 +154,7 @@ async def test_queue_requires_overlay_capability():
 async def test_generated_remarks_survive_editor_to_owner_review(tmp_path, source_mp4):
     from news_prototype import owner_bulletin_sources
     from tests.test_owner_drafts import SOURCE
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await owner_bulletin_sources.create(db, 123, 88, [
         {'url': 'https://t.me/ExampleNews/102', 'title': 'Видео'},
         {'url': 'https://example.com/news', 'title': 'Ещё новость'}])

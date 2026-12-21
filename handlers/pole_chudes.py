@@ -539,7 +539,7 @@ async def show_top(message: types.Message):
         match_stage["date"] = {"$gte": get_msk_now() - timedelta(days=days)}
         
     try:
-        cursor_wins = db.pole_stats.aggregate([
+        cursor_wins = await db.pole_stats.aggregate([
             {"$match": match_stage},
             {"$group": {"_id": "$user_id", "user_name": {"$first": "$user_name"}, "wins": {"$sum": 1}}},
             {"$sort": {"wins": -1}},
@@ -547,7 +547,7 @@ async def show_top(message: types.Message):
         ])
         top_wins = await cursor_wins.to_list(length=25)
         
-        cursor_score = db.pole_stats.aggregate([
+        cursor_score = await db.pole_stats.aggregate([
             {"$match": match_stage},
             {"$group": {"_id": "$user_id", "user_name": {"$first": "$user_name"}, "total_score": {"$sum": "$score"}}},
             {"$sort": {"total_score": -1}},

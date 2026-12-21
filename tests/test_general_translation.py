@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import general_translation as tr, general_queue, general_bulletin_selection as basket
 
 
@@ -19,7 +19,7 @@ def test_language_detection_and_stale_cache():
 
 @pytest.mark.asyncio
 async def test_cache_reuse_original_and_cooldown():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     now = datetime(2026, 1, 2, tzinfo=timezone.utc)
     items = [{'_id': 'a', 'title': 'Birds return'}, {'_id': 'b', 'title': 'Новости Apple'}]
     await db.news_general_candidates.insert_many(items)
@@ -45,7 +45,7 @@ async def test_cache_reuse_original_and_cooldown():
 
 @pytest.mark.asyncio
 async def test_title_change_during_request_cannot_attach_stale_translation():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     item = {'_id': 'a', 'title': 'Old title'}
     await db.news_general_candidates.insert_one(item)
     async def translate(titles):
@@ -121,7 +121,7 @@ async def test_provider_limits_response_and_never_follows_redirects():
 
 @pytest.mark.asyncio
 async def test_failure_cooldown_does_not_suppress_changed_title():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     now = datetime(2026, 1, 2, tzinfo=timezone.utc)
     item = {'_id': 'a', 'title': 'Old title'}
     await db.news_general_candidates.insert_one(item)

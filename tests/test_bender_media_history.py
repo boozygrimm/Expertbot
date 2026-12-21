@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from bender_worker_client import WorkerUploadUncertain
 from handlers import audio_transcription, bender_clip, recent_context, voice_context
 from tests.test_bender_clip import FakeQueue
@@ -17,7 +17,7 @@ from tests.test_bender_clip import FakeQueue
 
 class MediaHistoryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.database = AsyncMongoMockClient().test
+        self.database = make_test_db()
         self.db = SimpleNamespace(messages=self.database.messages,
                                   personas=SimpleNamespace(find_one=AsyncMock(return_value={'prompt': 'Бендер'})))
         self.queue = FakeQueue()

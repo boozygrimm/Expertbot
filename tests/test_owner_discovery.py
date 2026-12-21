@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import owner_discovery as discovery, news_sources
 from tests.test_editor_client import Response, Session
 
@@ -58,7 +58,7 @@ class DiscoveryTests(unittest.TestCase):
 
 class AsyncDiscoveryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
 
     async def test_all_sources_parallel_partial_failures_and_caps(self):
         started = []

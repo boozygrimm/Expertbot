@@ -146,9 +146,9 @@ class ImageDeliveryTests(unittest.IsolatedAsyncioTestCase):
         old.assert_not_awaited()
 
     async def test_saved_search_setting_drives_real_search_flow(self):
-        from mongomock_motor import AsyncMongoMockClient
+        from tests._testmongo import AVAILABLE, make_test_client, make_test_db
         import owner_preferences
-        database = AsyncMongoMockClient().test
+        database = make_test_db()
         await owner_preferences.set_search_images(database.settings, True)
         async def saved_preferences():
             return await owner_preferences.get(database.settings)

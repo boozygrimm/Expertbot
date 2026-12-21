@@ -12,7 +12,7 @@ os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 os.environ.setdefault('ADMIN_ID', '12345')
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017/test')
 
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 import feedback_store
 from handlers import feedback
@@ -43,8 +43,7 @@ def _callbacks(markup):
 
 class FeedbackStoreTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.client = AsyncMongoMockClient()
-        self.db = self.client.feedback_store_test
+        self.db = make_test_db()
 
     async def test_save_rate_rank_and_format_digest(self):
         d1 = await feedback_store.save_feedback(
@@ -122,8 +121,7 @@ class FeedbackStoreTests(unittest.IsolatedAsyncioTestCase):
 
 class FeedbackHandlerTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.client = AsyncMongoMockClient()
-        self.fake_db = SimpleNamespace(db=self.client.feedback_handler_test)
+        self.fake_db = SimpleNamespace(db=make_test_db())
         self.state = _FakeState()
         self.bot = SimpleNamespace(send_message=AsyncMock())
 

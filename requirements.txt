@@ -5,7 +5,10 @@
 # aiogram 3.26+ не работает на Python 3.11 (внутри typing ломается
 # `TypeError: unhashable type: 'FailFast'`), а локальные тесты идут и на 3.11.
 aiogram>=3.15,<3.26
-motor>=3.6,<4
+# Прямой пин вместо прежнего транзитивного через motor (миграция на
+# PyMongo Async 2026-12-21): AsyncMongoClient есть с pymongo 4.9, верхняя
+# граница <5 — как раньше приходила через motor>=3.6,<4.
+pymongo>=4.9,<5
 google-genai>=1.0,<4
 python-dotenv>=1.0,<2
 aiohttp>=3.10,<4

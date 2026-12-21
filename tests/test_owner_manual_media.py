@@ -15,7 +15,7 @@ from PIL import Image
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from news_prototype import (bulletin_timing, news_image_codec, owner_drafts, owner_trial,
                             podcast_audio_trial, story_audio, story_video_insert,
@@ -43,7 +43,7 @@ async def ready_draft(db, number=10):
 
 @pytest.mark.asyncio
 async def test_manual_picture_replaces_image_drops_focus_and_bumps_revision():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     item = await ready_draft(db)
     script = dict(item['script'], image_b64=news_image_codec.make_thumbnail(png()),
                   image_regions=[[0, 0, 400, 400]])
@@ -63,7 +63,7 @@ async def test_manual_picture_replaces_image_drops_focus_and_bumps_revision():
 
 @pytest.mark.asyncio
 async def test_manual_picture_rejects_garbage_and_non_ready_drafts():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     item = await ready_draft(db)
     with pytest.raises(ValueError):
         await owner_drafts.set_image(db, OWNER, 10, item['revision'], b'<html>')
@@ -75,7 +75,7 @@ async def test_manual_picture_rejects_garbage_and_non_ready_drafts():
 
 @pytest.mark.asyncio
 async def test_manual_video_digest_is_validated_and_can_be_removed():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     item = await ready_draft(db)
     digest = hashlib.sha256(b'fragment').hexdigest()
     for invalid in ('not-a-digest', digest.upper(), digest[:-1], None, 42):
@@ -212,7 +212,7 @@ async def test_rejected_fragment_names_the_worker_gap_and_points_to_the_check():
     """ "Not supported" alone left the owner with no next step."""
     from handlers import owner_control_panel, owner_tools_panel as tools
     from news_prototype import news_worker_client
-    database = AsyncMongoMockClient().test
+    database = make_test_db()
     await database.owner_news_cards.insert_one({'_id': 'tok', 'owner_id': tools.ADMIN_ID, 'kind': 'draft',
                                                 'number': 5, 'revision': 'a' * 64, 'stage': 'draft_ready',
                                                 'for_program': False})

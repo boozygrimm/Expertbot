@@ -189,8 +189,8 @@ def _database():
     uri = os.getenv('MONGO_URI', '').strip()
     if not uri:
         raise ValueError('Не настроен доступ к общей очереди')
-    from motor.motor_asyncio import AsyncIOMotorClient
-    client = AsyncIOMotorClient(uri, serverSelectionTimeoutMS=10000)
+    from pymongo import AsyncMongoClient
+    client = AsyncMongoClient(uri, serverSelectionTimeoutMS=10000)
     return client, client[DB_NAME]
 
 
@@ -244,7 +244,7 @@ async def _main(args) -> str:
                 await bot.session.close()
         raise ValueError('Неизвестная команда')
     finally:
-        connection.close()
+        await connection.close()
 
 
 def main() -> None:

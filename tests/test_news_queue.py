@@ -1,18 +1,15 @@
 import unittest
 from unittest.mock import AsyncMock
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from bender_queue import VideoQueue
 from news_prototype import news_queue
 from news_prototype.news_worker_client import NewsBusy, NewsUncertain
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'install mongomock-motor for MongoDB queue tests')
+@unittest.skipIf(not AVAILABLE, 'needs a test MongoDB (TEST_MONGO_URI)')
 class NewsQueueTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        db = AsyncMongoMockClient().test
+        db = make_test_db()
         self.jobs = db.news_jobs; self.queue = VideoQueue(db.media, owner='owner')
         await self.queue.ensure(); self.assertTrue(await self.queue.acquire())
         self.script = {'turns':[{'speaker':'Бендер','text':'Тест'},

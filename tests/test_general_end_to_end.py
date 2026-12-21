@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
@@ -22,7 +22,7 @@ TEXT = ('В публикации сообщается о проверяемом 
 @pytest.mark.asyncio
 async def test_full_flow_collection_diversity_draft_review_and_panel():
     now = datetime.now(timezone.utc).replace(microsecond=0)
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     for source in general_sources.builtin_sources():
         await general_sources.remove_source(db, source['id'])
     await general_sources.add_source(db, 'telegram', 'Sport News', '@sport_wire', 'general')
@@ -95,7 +95,7 @@ async def test_full_flow_collection_diversity_draft_review_and_panel():
 
 @pytest.mark.asyncio
 async def test_source_prefix_does_not_truncate_long_first_turn_and_aligns_evidence():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     key = await general_queue.add_news(db, 'https://example.com/article')
     fetch = AsyncMock(return_value={'title': 'Статья', 'summary': TEXT,
                                     'resolved_url': 'https://source.example.org/story'})
@@ -112,7 +112,7 @@ async def test_source_prefix_does_not_truncate_long_first_turn_and_aligns_eviden
 
 @pytest.mark.asyncio
 async def test_telegram_missing_display_name_uses_verified_post_username():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     key = await general_queue.add_news(db, 'https://t.me/Good_Channel/42')
     fetch = AsyncMock(return_value={'title': 'Пост', 'summary': TEXT})
     draft = AsyncMock(return_value={'decision': 'draft', 'verification': 'needs_review',
@@ -125,7 +125,7 @@ async def test_telegram_missing_display_name_uses_verified_post_username():
 
 @pytest.mark.asyncio
 async def test_one_button_real_queue_editor_review_and_category_selection():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     game = await general_queue.add_news(db, 'https://example.com/game')
     politics = await general_queue.add_news(db, 'https://example.com/politics')
     await db.news_general_candidates.update_one({'_id': game}, {'$set': {'title': 'Видеоигра вышла'}})

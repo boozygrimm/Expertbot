@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 
 import imageio_ffmpeg
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from bender_queue import VideoQueue
 from news_prototype import (bulletin_dialogue_audio, bulletin_job, news_queue, owner_bulletin,
     owner_bulletin_admission, owner_bulletin_sources, owner_trial, review_delivery)
@@ -22,7 +22,7 @@ from video_prototype import news_jobs, worker
 
 @pytest.mark.asyncio
 async def test_owner_review_to_actual_worker_video_and_private_delivery():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     owner, number = 123, 99
     choices = [{'url': f'https://example.com/news/{i}', 'title': f'Новость {i}'} for i in range(1, 4)]
     await owner_bulletin_sources.create(db, owner, number, choices)

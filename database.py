@@ -1,4 +1,4 @@
-from motor.motor_asyncio import AsyncIOMotorClient
+from pymongo import AsyncMongoClient
 from config import MONGO_URI
 import logging
 import math
@@ -9,7 +9,7 @@ MESSAGE_RETENTION_SECONDS = 180 * 24 * 60 * 60
 
 class Database:
     def __init__(self):
-        self.client = AsyncIOMotorClient(MONGO_URI)
+        self.client = AsyncMongoClient(MONGO_URI)
         # Подключаемся к твоей базе данных
         self.db = self.client.beleyakov_db
         
@@ -47,6 +47,10 @@ class Database:
         # «Снежки»: очередь автоочистки ответов бота в группах (cleanup.py).
         self.snowball_pending_deletes = self.db.snowball_pending_deletes
         
+    async def close(self):
+        """Аккуратное закрытие соединения при остановке бота."""
+        await self.client.close()
+
     async def ensure_message_retention(self):
         """Extend the existing message TTL without rebuilding its index.
 

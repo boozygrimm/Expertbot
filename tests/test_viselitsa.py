@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, Mock, patch
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from handlers import viselitsa
 
@@ -41,7 +41,7 @@ class FakeState:
 
 class HangmanTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.dbpatch = patch.object(viselitsa, 'db', self.db)
         self.dbpatch.start()
         self.addCleanup(self.dbpatch.stop)

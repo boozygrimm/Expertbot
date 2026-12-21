@@ -7,14 +7,14 @@ from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from handlers import owner_legacy_news as legacy, owner_tools_panel as tools, news_intake, news_owner_panel
 from news_prototype import owner_trial
 
 
 class LegacyPanelTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         fake = SimpleNamespace(db=self.db, settings=self.db.settings)
         for module in (legacy, tools, news_intake, news_owner_panel):
             p = patch.object(module, 'db', fake); p.start(); self.addCleanup(p.stop)
@@ -172,13 +172,13 @@ from unittest.mock import AsyncMock, patch
 from aiogram import Bot
 from aiogram.types import Update
 from aiogram.methods import SendMessage
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from config import ADMIN_ID
 from app_setup import configure_dispatcher
 from handlers import owner_legacy_news, owner_tools_panel, news_intake, logger
 
 async def run():
-    database = AsyncMongoMockClient().test
+    database = make_test_db()
     fake = SimpleNamespace(db=database, settings=database.settings, messages=database.messages,
                            )
     bot = Bot('123456:TESTTOKEN')

@@ -78,9 +78,8 @@ async def test_uk_draft_input_prompt_and_disabled_game_callback():
 
 @pytest.mark.asyncio
 async def test_uk_menu_selected_only_by_explicit_choice():
-    from mongomock_motor import AsyncMongoMockClient
-    client = AsyncMongoMockClient()
-    fake_db = SimpleNamespace(settings=client.uk_menu.settings)
+    from tests._testmongo import AVAILABLE, make_test_client, make_test_db
+    fake_db = SimpleNamespace(settings=make_test_db().settings)
     user = SimpleNamespace(id=17, language_code='uk')
     message = SimpleNamespace(chat=SimpleNamespace(type='private', id=17), edit_text=AsyncMock())
     callback = SimpleNamespace(message=message, from_user=user,
@@ -159,9 +158,8 @@ def test_extra_languages_render_menu_rules_welcome_and_feedback(
 @pytest.mark.asyncio
 @pytest.mark.parametrize('code', ['fa', 'it', 'es', 'pt', 'fr', 'de'])
 async def test_extra_language_is_selected_only_explicitly(code):
-    from mongomock_motor import AsyncMongoMockClient
-    client = AsyncMongoMockClient()
-    fake_db = SimpleNamespace(settings=client.uk_menu.settings)
+    from tests._testmongo import AVAILABLE, make_test_client, make_test_db
+    fake_db = SimpleNamespace(settings=make_test_db().settings)
     user = SimpleNamespace(id=18, language_code=code)
     message = SimpleNamespace(chat=SimpleNamespace(type='private', id=18), edit_text=AsyncMock())
     callback = SimpleNamespace(message=message, from_user=user,

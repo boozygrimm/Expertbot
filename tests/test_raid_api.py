@@ -18,7 +18,7 @@ os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN_RAID')
 
 from aiohttp import web
 from aiohttp.test_utils import AioHTTPTestCase
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 import raid_api
 import apk_release
@@ -62,8 +62,7 @@ def build_init_data(
 
 
 def make_fake_db():
-    client = AsyncMongoMockClient()
-    base = client['raid_test_db']
+    base = make_test_db()
     return SimpleNamespace(
         db=base,
         raid_profiles=base['raid_profiles'],

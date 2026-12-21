@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 import ai_logic
 import database
 import personas
@@ -17,7 +17,7 @@ from tests.test_bender_clip import FakeQueue
 
 class PersonaTests(unittest.IsolatedAsyncioTestCase):
     async def test_existing_persona_is_updated_on_startup(self):
-        collection = AsyncMongoMockClient().test.personas
+        collection = make_test_db().personas
         await collection.insert_one({'p_id': 'bender', 'prompt': 'старый характер', 'loading': ['старое']})
         with patch.object(personas, 'db', SimpleNamespace(personas=collection)):
             await personas.init_personas()
@@ -27,7 +27,7 @@ class PersonaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved['loading'], personas.INITIAL_PERSONAS[0]['loading'])
 
     async def test_empty_collection_is_initialized(self):
-        collection = AsyncMongoMockClient().test.personas
+        collection = make_test_db().personas
         with patch.object(personas, 'db', SimpleNamespace(personas=collection)):
             await personas.init_personas()
             original = await collection.find_one({'p_id': 'bender'})

@@ -10,10 +10,7 @@ from datetime import datetime, timezone
 
 from pymongo.errors import DuplicateKeyError
 
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:  # pragma: no cover - зависимость только для тестов
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 import snowball
 from snowball.store import (
@@ -34,10 +31,10 @@ def real_now() -> float:
     return datetime.now(timezone.utc).timestamp()
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor для тестов хранилища')
+@unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
 class StoreTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.store = SnowballStore(self.db)
         await self.store.ensure_indexes()
 
@@ -492,7 +489,7 @@ class StoreTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self, inner):
                 self.db = inner
 
-        wrapped = SnowballStore(Wrapper(AsyncMongoMockClient().wrapped))
+        wrapped = SnowballStore(Wrapper(make_test_db()))
         await wrapped.ensure_indexes()
         profile = snowball.create_profile(5, NOW)
         self.assertTrue(await wrapped.insert_profile(profile))

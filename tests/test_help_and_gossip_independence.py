@@ -11,7 +11,7 @@ os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 from aiogram import Bot
 from aiogram.methods import GetChat, SendMessage
 from aiogram.types import Update, User
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from app_setup import configure_dispatcher
 from handlers import admin_panel, auth, ex_logic, logger, reports
@@ -19,7 +19,7 @@ from handlers import admin_panel, auth, ex_logic, logger, reports
 
 class HelpAndGossipIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_dispatcher_gossip_help_authorization_and_deep_links(self):
-        database = AsyncMongoMockClient().test
+        database = make_test_db()
         db = SimpleNamespace(settings=database.settings, auth_chats=database.auth_chats,
                              personas=database.personas, messages=database.messages,
                              )

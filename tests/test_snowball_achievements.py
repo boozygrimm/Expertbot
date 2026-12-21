@@ -19,10 +19,7 @@ os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 os.environ.setdefault('ADMIN_ID', '12345')
 
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:  # pragma: no cover
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 import snowball
 from snowball import achievements, core, models
@@ -321,10 +318,10 @@ class CoreStatsTests(unittest.TestCase):
 # Сервис: выдача с CAS-записью
 # ---------------------------------------------------------------------------
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor')
+@unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
 class ServiceAchievementTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.store = SnowballStore(self.db)
         await self.store.ensure_indexes()
         self.now = NOW
@@ -520,14 +517,14 @@ def auth_headers(tg_id: int) -> dict[str, str]:
     return {'Authorization': f'tma {build_init_data(tg_id)}'}
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor')
+@unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
 class ApiAchievementTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         from aiohttp import web
         from aiohttp.test_utils import TestClient, TestServer
         import snowball_api
 
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.store = SnowballStore(self.db)
         await self.store.ensure_indexes()
         self.now = NOW
