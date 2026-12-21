@@ -1,6 +1,8 @@
 import ast
+import functools
 from importlib import metadata
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -8,6 +10,28 @@ import unittest
 from pathlib import Path
 
 from tests import _suite_split as split
+
+_ORIGINAL_LIST_TEST_FILES = split.list_test_files
+_ORIGINAL_CLASSIFY_TEST_FILE = split.classify_test_file
+_LIST_TEST_FILES_CACHE = functools.lru_cache(maxsize=None)(_ORIGINAL_LIST_TEST_FILES)
+_CLASSIFY_TEST_FILE_CACHE = functools.lru_cache(maxsize=None)(_ORIGINAL_CLASSIFY_TEST_FILE)
+
+
+def setUpModule():
+    # Аудит тестов (этап 2): классификация в _suite_split парсит каждый
+    # тест-файл заново на каждый вызов (4 листинга в одном тесте = ~800
+    # парсингов). Кэш живёт только на время этого модуля; во временных
+    # репозиториях GitRoutingTests пути уникальны, чужих результатов нет.
+    def _cached_list(bucket, root=split.ROOT):
+        return list(_LIST_TEST_FILES_CACHE(bucket, root))
+
+    split.list_test_files = _cached_list
+    split.classify_test_file = _CLASSIFY_TEST_FILE_CACHE
+
+
+def tearDownModule():
+    split.list_test_files = _ORIGINAL_LIST_TEST_FILES
+    split.classify_test_file = _ORIGINAL_CLASSIFY_TEST_FILE
 
 
 # Fixed examples: later changes to app_setup.py must fall back to normal routing,
@@ -154,6 +178,7 @@ class SuiteSplitTests(unittest.TestCase):
                      'tests/test_raid_daily_rivals.py', 'tests/test_raid_leaderboard_rivals.py'}
         raw = split._git_output(split.ROOT, 'ls-files', '-z', '--cached', '--', '*.py')
         self.assertIsNotNone(raw)
+        job_markers = tuple(name.encode() for name in split.RAID_SCHEDULER_JOBS)
         for raw_path in raw.split(b'\0'):
             if not raw_path:
                 continue
@@ -161,8 +186,15 @@ class SuiteSplitTests(unittest.TestCase):
             path = split.ROOT / rel
             if not path.is_file():
                 continue
+            raw_bytes = path.read_bytes()
+            # Аудит тестов (этап 2): AST нужен лишь файлам с маркерами;
+            # остальные заведомо не импортируют quickjs и не зовут джобы.
+            needs_quickjs = rel not in quickjs_users and (b'quickjs' in raw_bytes or b'_quickjs' in raw_bytes)
+            needs_job = rel not in job_users and any(marker in raw_bytes for marker in job_markers)
+            if not needs_quickjs and not needs_job:
+                continue
             with self.subTest(path=rel):
-                tree = ast.parse(path.read_bytes(), filename=rel)
+                tree = ast.parse(raw_bytes, filename=rel)
                 if rel not in quickjs_users:
                     self.assertFalse(_quickjs_imports(tree), f'{rel} now imports a RAID-only module')
                 if rel not in job_users:
@@ -241,42 +273,72 @@ class SuiteSplitTests(unittest.TestCase):
             DocumentationTests('test_env_example_lists_every_variable_the_code_reads').debug()
 
 
+def _git(root, *args):
+    return subprocess.run(
+        ['git', '-C', str(root), '-c', 'user.name=CI test', '-c', 'user.email=ci@example.invalid', *args],
+        text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
+    ).stdout.strip()
+
+
+def _put(root, path, content):
+    target = root / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding='utf-8')
+
+
+def _commit(root, parent=None):
+    # commit-tree creates isolated Git objects but no branches or refs.
+    _git(root, 'add', '--all')
+    tree = _git(root, 'write-tree')
+    return _git(root, 'commit-tree', tree, *(['-p', parent] if parent else []), '-m', 'test')
+
+
 class GitRoutingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Аудит тестов (этап 2): шаблонный репозиторий строится один раз на
+        # класс; каждый тест получает копию вместо полной пересборки (init +
+        # серия git-команд в каждом setUp).
+        # Use the actual classifier in a tiny repository, so the CLI and Git
+        # snapshots are tested together without a network or branch changes.
+        cls._template_dir = tempfile.TemporaryDirectory()
+        root = Path(cls._template_dir.name) / 'repo'
+        root.mkdir(parents=True)
+        _git(root, 'init', '-q')
+        _put(root, '.gitignore', '__pycache__/\n')
+        _put(root, 'tests/__init__.py', '')
+        _put(root, 'tests/_suite_split.py', (split.ROOT / 'tests/_suite_split.py').read_text(encoding='utf-8'))
+        _put(root, 'tests/_ci_filter.sh', (split.ROOT / 'tests/_ci_filter.sh').read_text(encoding='utf-8'))
+        _put(root, 'app_setup.py', SCHEDULER_BEFORE)
+        _put(root, 'requirements.txt', 'motor>=3.6,<4\naiohttp>=3.10,<4\n')
+        base = _commit(root)
+        _put(root, 'app_setup.py', SCHEDULER_AFTER)
+        _put(root, 'requirements.txt', 'motor>=3.6,<4\naiohttp>=3.10,<4\nquickjs-ng==0.18.0.2\n')
+        _put(root, 'raid_daily_rivals.py', 'pass\n')
+        cls._template_root = root
+        cls._template_base = base
+        cls._template_raid_head = _commit(root, base)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._template_dir.cleanup()
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
-        self.git('init', '-q')
-        # Use the actual classifier in a tiny repository, so the CLI and Git
-        # snapshots are tested together without a network or branch changes.
-        self.put('.gitignore', '__pycache__/\n')
-        self.put('tests/__init__.py', '')
-        self.put('tests/_suite_split.py', (split.ROOT / 'tests/_suite_split.py').read_text(encoding='utf-8'))
-        self.put('tests/_ci_filter.sh', (split.ROOT / 'tests/_ci_filter.sh').read_text(encoding='utf-8'))
-        self.put('app_setup.py', SCHEDULER_BEFORE)
-        self.put('requirements.txt', 'motor>=3.6,<4\naiohttp>=3.10,<4\n')
-        self.base = self.commit()
-        self.put('app_setup.py', SCHEDULER_AFTER)
-        self.put('requirements.txt', 'motor>=3.6,<4\naiohttp>=3.10,<4\nquickjs-ng==0.18.0.2\n')
-        self.put('raid_daily_rivals.py', 'pass\n')
-        self.raid_head = self.commit(self.base)
+        self.root = Path(self.tmp.name) / 'repo'
+        shutil.copytree(self._template_root, self.root)
+        self.base = self._template_base
+        self.raid_head = self._template_raid_head
 
     def git(self, *args):
-        return subprocess.run(
-            ['git', '-C', str(self.root), '-c', 'user.name=CI test', '-c', 'user.email=ci@example.invalid', *args],
-            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True,
-        ).stdout.strip()
+        return _git(self.root, *args)
 
     def put(self, path, content):
-        target = self.root / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding='utf-8')
+        _put(self.root, path, content)
 
     def commit(self, parent=None):
-        # commit-tree creates isolated Git objects but no branches or refs.
-        self.git('add', '--all')
-        tree = self.git('write-tree')
-        return self.git('commit-tree', tree, *(['-p', parent] if parent else []), '-m', 'test')
+        return _commit(self.root, parent)
 
     def files(self, head, base=None):
         return split.changed_files_for_revisions(base or self.base, head, root=self.root)
