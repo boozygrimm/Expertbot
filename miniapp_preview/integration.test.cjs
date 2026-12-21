@@ -13394,13 +13394,41 @@ test('dev tools (debug gate): hidden in release, date shift and mech-level seedi
     assert.ok(giftsSlider && cardsSlider, 'February gift and letter sliders live in the debug panel');
     assert.equal(giftsSlider.disabled, true, 'gift slider waits for the event pack');
     assert.equal(cardsSlider.disabled, true, 'letter slider waits for the event pack');
-    const clockSlider = doc.querySelector('#dev-clock-slider');
-    clockSlider.value = '90';
-    clockSlider.dispatchEvent(new b2.dom.window.Event('input', { bubbles: true }));
-    assert.equal(b2.dom.window.localStorage.getItem('raid:dev:clockOffsetMs'), String(90 * 86_400_000), 'date shift persists in localStorage');
-    assert.match(doc.querySelector('#dev-clock-value').textContent, /2027/, 'in-game date reflects the shift (Dec 2026 + 90d lands in 2027)');
+    assert.equal(doc.querySelector('#dev-clock-slider'), null, 'clock slider replaced by date drums');
+    const yearDrum = doc.querySelector('#dev-drum-year');
+    const monthDrum = doc.querySelector('#dev-drum-month');
+    assert.ok(yearDrum && monthDrum && doc.querySelector('#dev-drum-day'), 'day/month/year drums are live');
+    const settleDrumTo = (drum, value) => {
+      const items = [...drum.querySelectorAll('.dev-drum-item')];
+      const idx = items.findIndex(item => item.dataset.value === String(value));
+      assert.ok(idx >= 0, `drum option ${value} exists`);
+      drum.scrollTop = idx * 36;
+      drum.dispatchEvent(new b2.dom.window.Event('scrollend'));
+    };
+    settleDrumTo(yearDrum, 2027);
+    settleDrumTo(monthDrum, new Date().getMonth() === 2 ? 4 : 3);
+    const storedOffset = Number(b2.dom.window.localStorage.getItem('raid:dev:clockOffsetMs'));
+    assert.ok(Number.isFinite(storedOffset) && storedOffset !== 0, 'drum date persists as a clock offset');
+    assert.match(doc.querySelector('#dev-clock-value').textContent, /2027/, 'in-game date reflects the drums');
     doc.querySelector('#dev-clock-reset').click();
     assert.equal(b2.dom.window.localStorage.getItem('raid:dev:clockOffsetMs'), null, 'reset clears the shift');
+    const springSlider = doc.querySelector('#dev-spring-slider');
+    assert.ok(springSlider, 'spring pot slider lives in the debug panel');
+    assert.equal(springSlider.disabled, false, 'spring seeding needs no pack (bundled foundation catalog)');
+    springSlider.value = '5';
+    springSlider.dispatchEvent(new b2.dom.window.Event('input', { bubbles: true }));
+    assert.match(doc.querySelector('#dev-spring-value').textContent, /5\/21/, 'spring slider label reflects seeded pots');
+    let springCollected = null;
+    for (let i = 0; i < b2.dom.window.localStorage.length; i += 1) {
+      const key = b2.dom.window.localStorage.key(i);
+      try {
+        const parsed = JSON.parse(b2.dom.window.localStorage.getItem(key));
+        const bucket = parsed?.years && Object.values(parsed.years).find(y => Array.isArray(y?.collected));
+        if (bucket) { springCollected = bucket.collected; break; }
+      } catch (ignored) { /* not JSON progress */ }
+    }
+    assert.ok(Array.isArray(springCollected), 'spring slider writes progress storage');
+    assert.equal(springCollected.length, 5, 'five spring pots seeded by the slider');
 
     const levelsKey = magitechKey('raid:classLevels');
     const levelSlider = doc.querySelector('#dev-level-slider');

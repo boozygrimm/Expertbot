@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { build, buildSync } from 'esbuild';
 import { activateValentineDisplay, completeValentineEvent, completeValentineIntroduction, februaryCalendar, februaryDates, markValentineCardCommsShown, mergeValentineProgress, readPendingValentineCardComms, readValentineStory, readValentineTrailArchive, recordValentineArtifact, recordValentineCard, recordValentineGift, recordValentineTrailGrants, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from './holiday_foundation/valentine.mjs';
 import { createValentinePackLoader, VALENTINE_PACK_MANIFEST_SHA } from './src/valentine_pack.mjs';
+import { applyDevSpringProgress, completeSpringEvent, readDevSpringProgress, readSpringCollection, recordSpringSeed, SPRING_POT_IDS, SPRING_POTS, springBouquetsUnlocked, springCalendar, springDates, springStageForCount } from './holiday_foundation/spring.mjs';
 
 const require = createRequire(import.meta.url);
 const _shardMatch = String(process.env.RAID_SHARD || '').match(/^(\d+)\/(\d+)$/);
@@ -7810,6 +7811,70 @@ test('February 2027 event lifecycle uses the agreed UTC boundaries', () => {
   assert.equal(februaryCalendar(2027, Date.parse('2027-02-01T03:00:00+03:00')).period, 'download_only');
   assert.throws(() => februaryDates(99), RangeError);
   assert.throws(() => februaryCalendar(2027, NaN), RangeError);
+});
+
+test('Spring 2027 event lifecycle uses the agreed UTC boundaries', () => {
+  const dates = springDates(2027);
+  assert.equal(dates.downloadAt, Date.parse('2027-03-01T00:00:00.000Z'));
+  assert.equal(dates.eventAt, Date.parse('2027-03-05T00:00:00.000Z'));
+  assert.equal(dates.bouquetAt, Date.parse('2027-03-08T00:00:00.000Z'));
+  assert.equal(dates.voluntaryCompletionAt, Date.parse('2027-04-15T00:00:00.000Z'));
+  assert.equal(dates.eventEndsAt, Date.parse('2027-05-01T00:00:00.000Z'));
+
+  const cases = [
+    ['2027-02-28T23:59:59.999Z', 'before_download', false, false, false, false],
+    ['2027-03-01T00:00:00.000Z', 'download_only', true, false, false, false],
+    ['2027-03-05T00:00:00.000Z', 'event', true, true, false, false],
+    ['2027-03-08T12:00:00.000Z', 'event', true, true, false, true],
+    ['2027-04-15T00:00:00.000Z', 'extended_event', true, true, true, false],
+    ['2027-04-30T23:59:59.999Z', 'extended_event', true, true, true, false],
+    ['2027-05-01T00:00:00.000Z', 'after_event', false, false, false, false],
+  ];
+  for (const [time, period, pack, loot, early, bouquet] of cases) {
+    const cal = springCalendar(2027, Date.parse(time));
+    assert.deepEqual(
+      [cal.period, cal.mayRequestPack, cal.canDropOrCollectLoot, cal.canVoluntarilyComplete, cal.isBouquetDay],
+      [period, pack, loot, early, bouquet],
+      `boundary ${time}`,
+    );
+  }
+  assert.throws(() => springDates(99), RangeError);
+  assert.throws(() => springCalendar(2027, NaN), RangeError);
+});
+
+test('Spring catalog has 21 pots by region and progress records seeds safely', () => {
+  assert.equal(SPRING_POTS.length, 21);
+  assert.equal(new Set(SPRING_POT_IDS).size, 21);
+  const byRegion = {};
+  for (const pot of SPRING_POTS) byRegion[pot.region] = (byRegion[pot.region] || 0) + 1;
+  assert.deepEqual(byRegion, { earth: 5, water: 5, air: 5, fire: 5, spring: 1 });
+  for (const pot of SPRING_POTS) {
+    assert.ok(pot.x >= 0 && pot.x <= 100 && pot.y >= 0 && pot.y <= 100, `${pot.id} on the stand`);
+    assert.ok(pot.nameRu && pot.nameEn, `${pot.id} named`);
+  }
+  assert.equal(springStageForCount(0).id, 'shelf');
+  assert.equal(springStageForCount(6).id, 'sprouts');
+  assert.equal(springStageForCount(7).id, 'leaves');
+  assert.equal(springStageForCount(21).id, 'greenhouse');
+  assert.deepEqual(springBouquetsUnlocked(6), []);
+  assert.equal(springBouquetsUnlocked(7).length, 1);
+  assert.equal(springBouquetsUnlocked(21).length, 3);
+
+  const mem = new Map();
+  const storage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
+  assert.deepEqual(recordSpringSeed(storage, { seedId: 'spr_nope' }), { ok: false, reason: 'unknown_seed' });
+  assert.deepEqual(recordSpringSeed(storage, { seedId: 'spr_earth_partisan' }), { ok: true, added: true, count: 1, complete: false });
+  assert.equal(recordSpringSeed(storage, { seedId: 'spr_earth_partisan' }).added, false);
+  assert.equal(readSpringCollection(storage).count, 1);
+  assert.deepEqual(completeSpringEvent(storage, { nowMs: Date.parse('2027-03-10T00:00:00.000Z') }), { ok: false, reason: 'too_early' });
+  const done = completeSpringEvent(storage, { nowMs: Date.parse('2027-04-20T00:00:00.000Z') });
+  assert.equal(done.ok, true);
+  assert.equal(done.alreadyCompleted, false);
+  const again = completeSpringEvent(storage, { nowMs: Date.parse('2027-04-21T00:00:00.000Z') });
+  assert.equal(again.alreadyCompleted, true);
+  assert.equal(again.completedAt, done.completedAt);
+  assert.equal(readDevSpringProgress(storage).pots, 1);
+  assert.deepEqual(applyDevSpringProgress(storage, { pots: 5 }), { ok: false, reason: 'dev_disabled' }, 'dev seeding needs the debug gate');
 });
 
 test('February truck story and artwork follow the exact mockup gift milestones', () => {
