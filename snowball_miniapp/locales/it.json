@@ -106,6 +106,7 @@
     "timeDays": "{d} g {h} h",
     "sceneTitle": "Scena della fortezza",
     "sceneHint": "Tocca un edificio per aprire la scheda di potenziamento.",
+    "sceneRobot": "Robot costruttore — toccalo e lancerà una palla di neve dritta sullo schermo",
     "sceneLoading": "Caricamento della scena…",
     "sceneBuilding": "Costruzione… {time}",
     "closeCard": "Chiudi",
