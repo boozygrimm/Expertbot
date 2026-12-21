@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 try:
     from news_prototype import manual_news, story_video, podcast_audio_trial, podcast_video_trial
-    from tests.test_podcast_video_trial import make_segment
+    from tests._trial_helpers import make_segment
 except ImportError:
     story_video = None
 

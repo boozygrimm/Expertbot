@@ -7,7 +7,7 @@ from unittest.mock import patch
 try:
     import imageio_ffmpeg
     from news_prototype import story_audio, story_video
-    from tests.test_podcast_video_trial import make_segment
+    from tests._trial_helpers import make_segment
 except ImportError:
     story_audio = None
 

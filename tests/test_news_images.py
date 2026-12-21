@@ -124,7 +124,7 @@ class LocalRenderedPictureTest(unittest.TestCase):
         except ImportError:
             self.skipTest('imageio-ffmpeg optional')
         from news_prototype import story_pipeline
-        from tests.test_podcast_video_trial import make_segment
+        from tests._trial_helpers import make_segment
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'job'
             value = codec.make_thumbnail(picture_bytes())

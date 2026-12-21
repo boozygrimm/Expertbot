@@ -339,7 +339,7 @@ class ProgramWorkerTests(unittest.TestCase):
         except ImportError:
             self.skipTest('imageio-ffmpeg optional')
         from news_prototype import program_job, story_audio
-        from tests.test_podcast_video_trial import make_segment
+        from tests._trial_helpers import make_segment
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)/str(uuid.uuid4()); folder.mkdir()
             from PIL import ImageDraw
