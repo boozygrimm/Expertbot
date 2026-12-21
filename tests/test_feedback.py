@@ -43,8 +43,7 @@ def _callbacks(markup):
 
 class FeedbackStoreTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.client = make_test_client()
-        self.db = self.client.feedback_store_test
+        self.db = make_test_db()
 
     async def test_save_rate_rank_and_format_digest(self):
         d1 = await feedback_store.save_feedback(
@@ -122,8 +121,7 @@ class FeedbackStoreTests(unittest.IsolatedAsyncioTestCase):
 
 class FeedbackHandlerTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.client = make_test_client()
-        self.fake_db = SimpleNamespace(db=self.client.feedback_handler_test)
+        self.fake_db = SimpleNamespace(db=make_test_db())
         self.state = _FakeState()
         self.bot = SimpleNamespace(send_message=AsyncMock())
 

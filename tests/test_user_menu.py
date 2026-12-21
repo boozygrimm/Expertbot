@@ -65,8 +65,7 @@ class CommandMenuCleanupTests(unittest.TestCase):
 
 class UserMenuTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.client = make_test_client()
-        self.fake_db = SimpleNamespace(settings=self.client.user_menu_test.settings)
+        self.fake_db = SimpleNamespace(settings=make_test_db().settings)
         self.state = _FakeState()
         patcher = patch.object(user_menu, 'db', self.fake_db)
         patcher.start()

@@ -98,6 +98,9 @@ jobs:
             grep -E '^(FAILED|ERROR)' pytest.log | head -25 | while IFS= read -r line; do
               echo "::error::$line"
             done
+            grep -E '^_+ .* _+$|^E ' pytest.log | head -80 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
           fi
           exit "$status"
 
@@ -154,6 +157,9 @@ jobs:
           tail -25 pytest.log
           if [ "$status" -ne 0 ]; then
             grep -E '^(FAILED|ERROR)' pytest.log | head -25 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            grep -E '^_+ .* _+$|^E ' pytest.log | head -80 | while IFS= read -r line; do
               echo "::error::$line"
             done
           fi

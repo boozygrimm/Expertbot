@@ -93,8 +93,10 @@ async def test_timeout_consumes_attempt_and_does_not_replay_claimed_candidate():
     async def hanging(db, ident, owner):
         assert await general_queue.reserve(db, ident, owner)
         await asyncio.Event().wait()
+    # WORK_TIMEOUT: на настоящей MongoDB reserve — сетевой раундтрип и
+    # 0.01 с не хватает, чтобы успеть до таймаута (на подделке успевал).
     with patch.object(general_auto, 'keys_ready', return_value=True), \
-         patch.object(general_auto, 'WORK_TIMEOUT', 0.01), \
+         patch.object(general_auto, 'WORK_TIMEOUT', 2.0), \
          patch.object(owner_trial, 'drafts_enabled', AsyncMock(return_value=True)):
         await general_auto.set_enabled(db, True)
         assert await general_auto.tick(db, 123, now=NOW, prepare=hanging) == 'timeout_uncertain'

@@ -288,8 +288,14 @@ def _sha256_hex(value: str) -> str:
     return hashlib.sha256(value.encode('utf-8')).hexdigest()
 
 
+# Базовый класс datetime: тесты патчат raid_api.datetime подклассом
+# (FrozenDatetime), а MongoDB возвращает обычные datetime — isinstance
+# против подкласса отсёк бы все значения с настоящей базы.
+_DT_BASE = datetime
+
+
 def _as_utc(value: Any) -> datetime | None:
-    if not isinstance(value, datetime):
+    if not isinstance(value, _DT_BASE):
         return None
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
