@@ -91,7 +91,7 @@ jobs:
             )
           fi
           echo "Running ${#CORE_TESTS[@]} core files and selected tests..."
-          python -m pytest -n auto "${CORE_TESTS[@]}" -q > pytest.log 2>&1
+          python -m pytest -W error::RuntimeWarning -W error::pytest.PytestUnraisableExceptionWarning -n auto "${CORE_TESTS[@]}" -q > pytest.log 2>&1
           status=$?
           tail -25 pytest.log
           if [ "$status" -ne 0 ]; then
@@ -152,7 +152,7 @@ jobs:
           fi
           mapfile -t STUDIO_TESTS < <(python3 -m tests._suite_split list "$BUCKET")
           echo "Running ${#STUDIO_TESTS[@]} studio test files (mode=$MODE, bucket=$BUCKET) with xdist..."
-          python -m pytest -n auto "${STUDIO_TESTS[@]}" -q > pytest.log 2>&1
+          python -m pytest -W error::RuntimeWarning -W error::pytest.PytestUnraisableExceptionWarning -n auto "${STUDIO_TESTS[@]}" -q > pytest.log 2>&1
           status=$?
           tail -25 pytest.log
           if [ "$status" -ne 0 ]; then
