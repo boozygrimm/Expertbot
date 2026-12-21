@@ -8,9 +8,10 @@ import { CLASSES, classLevels, set_classLevels, saveClassLevels } from './config
 import { isDevToolsEnabled, getDevClockOffsetMs, setDevClockOffsetMs, raidNow } from './dev_clock.js';
 import { pickerOpen, renderClassPicker } from './modals_garage.js';
 import { applyDevValentineProgress, readDevValentineProgress } from './valentine_event.js';
+import { profileStorage } from './profile_visuals.js';
+import { applyDevSpringProgress, readDevSpringProgress, SPRING_POT_COUNT } from '../holiday_foundation/spring.mjs';
 import { ensureValentinePack } from './valentine_pack.mjs';
 
-const DAY_MS = 86_400_000;
 const LEVEL_MIN = 0;
 const LEVEL_MAX = 10;
 const LEVEL_MIXED = -1;
@@ -55,12 +56,20 @@ function formatGameDate() {
 // The panel markup lives here because it is debug-only: it never renders for a
 // player, so it does not belong in the shipped page. Labels are translated on
 // render, which also keeps `LOCALE_EN.HTML` free of 30 selectors.
-const DEV_FIELDS = [
-  ['dev-clock-slider', 'Сдвиг даты', 'devClockShift', 'dev-clock-value', '—', -180, 180, 0, 'Сдвиг игровой даты в днях'],
-  ['dev-level-slider', 'Общий уровень мехов', 'devMechLevels', 'dev-level-value', '—', 0, 10, 1, 'Общий уровень мехов, кроме Авантюриста: ноль закрывает всех'],
-  ['dev-gifts-slider', 'Февральские подарки', 'devGifts', 'dev-gifts-value', '—/20', 0, 20, 0, 'Собрано февральских подарков: от 0 до 20'],
-  ['dev-cards-slider', 'Валентинки', 'devCards', 'dev-cards-value', '—/29', 0, 29, 0, 'Собрано валентинок-писем: от 0 до 29, только после всех подарков'],
-];
+const DEV_FIELDS = {
+  level: ['dev-level-slider', 'Общий уровень мехов', 'devMechLevels', 'dev-level-value', '—', 0, 10, 1, 'Общий уровень мехов, кроме Авантюриста: ноль закрывает всех'],
+  gifts: ['dev-gifts-slider', 'Февральские подарки', 'devGifts', 'dev-gifts-value', '—/20', 0, 20, 0, 'Собрано февральских подарков: от 0 до 20'],
+  cards: ['dev-cards-slider', 'Валентинки', 'devCards', 'dev-cards-value', '—/29', 0, 29, 0, 'Собрано валентинок-писем: от 0 до 29, только после всех подарков'],
+  spring: ['dev-spring-slider', 'Весенние горшочки', 'devSpringPots', 'dev-spring-value', `—/${SPRING_POT_COUNT}`, 0, SPRING_POT_COUNT, 0, 'Горшочки «Первой поляны»: от 0 до 21'],
+};
+function devDrumsHtml() {
+  const drum = (id, labelKey, labelDefault) => `<div class="dev-drum" id="${id}" tabindex="0" role="listbox" aria-label="${tx(labelDefault, labelKey)}"><div class="dev-drum-track"></div></div>`;
+  return '<div class="dev-drums" role="group" aria-label="' + tx('Дата игры', 'devDateDrums') + '">'
+    + drum('dev-drum-day', 'devDay', 'День')
+    + drum('dev-drum-month', 'devMonth', 'Месяц')
+    + drum('dev-drum-year', 'devYear', 'Год')
+    + '</div>';
+}
 function devToolsHtml() {
   const row = ([id, label, key, valueId, value, min, max, start, aria]) =>
     `<label class="dev-tool-row" for="${id}"><span class="dev-tool-label"><span>${tx(label, key)}</span>`
@@ -68,14 +77,17 @@ function devToolsHtml() {
     + `<input type="range" id="${id}" min="${min}" max="${max}" step="1" value="${start}" aria-label="${aria}"></label>`;
   return '<fieldset class="dev-tools-fieldset" id="picker-dev-tools" hidden>'
     + `<legend>${tx('Инструменты разработчика', 'devToolsLegend')}</legend>`
-    + `<p class="dev-tools-note">${tx('Только для тестовой (debug) сборки · в релизе скрыт. Сюда попадают календарь, уровни мехов и февральский прогресс.', 'devToolsNote')}</p>`
-    + row(DEV_FIELDS[0])
+    + `<p class="dev-tools-note">${tx('Только для тестовой (debug) сборки · в релизе скрыт. Сюда попадают календарь, уровни мехов и прогресс ивентов.', 'devToolsNote')}</p>`
+    + `<div class="dev-tool-row"><span class="dev-tool-label"><span>${tx('Игровая дата', 'devDateLabel')}</span><small id="dev-clock-value">—</small></span></div>`
+    + devDrumsHtml()
     + `<div class="dev-tool-actions"><button type="button" class="btn secondary small" id="dev-clock-reset">${tx('Сбросить дату', 'devResetDate')}</button></div>`
-    + row(DEV_FIELDS[1])
+    + row(DEV_FIELDS.level)
     + `<p class="dev-tools-note" id="dev-level-help">${tx('0 закрывает всех мехов, кроме Авантюриста.', 'devLevelHelp')}</p>`
-    + row(DEV_FIELDS[2])
-    + row(DEV_FIELDS[3])
-    + `<p class="dev-tools-note" id="dev-valentine-help">${tx('Ползунки перезаписывают февральский прогресс профиля: 0 подарков прячет витрину, письма открываются после всех 20 подарков.', 'devValentineHelp')}</p></fieldset>`;
+    + row(DEV_FIELDS.gifts)
+    + row(DEV_FIELDS.cards)
+    + `<p class="dev-tools-note" id="dev-valentine-help">${tx('Ползунки перезаписывают февральский прогресс профиля: 0 подарков прячет витрину, письма открываются после всех 20 подарков.', 'devValentineHelp')}</p>`
+    + row(DEV_FIELDS.spring)
+    + `<p class="dev-tools-note" id="dev-spring-help">${tx('Ползунок перезаписывает весенний прогресс: горшочки сажаются слева направо по полкам.', 'devSpringHelp')}</p></fieldset>`;
 }
 
 // Language switch: the panel text is generated, so re-render its labels.
@@ -99,7 +111,6 @@ export function initDevTools() {
   if (!isDevToolsEnabled()) { panel.hidden = true; return false; }
   panel.hidden = false;
 
-  const clockSlider = el('dev-clock-slider');
   const clockValue = el('dev-clock-value');
   const clockReset = el('dev-clock-reset');
   const levelSlider = el('dev-level-slider');
@@ -108,11 +119,111 @@ export function initDevTools() {
   const giftsValue = el('dev-gifts-value');
   const cardsSlider = el('dev-cards-slider');
   const cardsValue = el('dev-cards-value');
+  const springSlider = el('dev-spring-slider');
+  const springValue = el('dev-spring-value');
+
+  // Date drums: three scroll-snapping wheels (day/month/year). The chosen
+  // calendar date becomes an offset from real now, keeping the exact storage
+  // semantics the old ±180-day slider had (offset ms in localStorage).
+  // ITEM_PX must stay in sync with .dev-drum-item height in raid_magitech.css.
+  const DRUM_ITEM_PX = 36;
+  const drums = { day: el('dev-drum-day'), month: el('dev-drum-month'), year: el('dev-drum-year') };
+  const drumState = { day: 1, month: 1, year: 2026 };
+  let drumSettleTimer = 0;
+  const drumDaysInMonth = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const drumMonthLabel = m0 => {
+    try { return new Intl.DateTimeFormat(langLocale(), { month: 'short' }).format(new Date(2027, m0, 1)); }
+    catch (ignored) { return String(m0 + 1); }
+  };
+  const drumYears = () => [...new Set([2026, 2027, 2028, raidNow().getFullYear()])].sort((a, b) => a - b);
+  const drumOptions = kind => {
+    if (kind === 'year') return drumYears().map(y => [y, String(y)]);
+    if (kind === 'month') return Array.from({ length: 12 }, (_, i) => [i + 1, drumMonthLabel(i)]);
+    return Array.from({ length: drumDaysInMonth(drumState.year, drumState.month) }, (_, i) => [i + 1, String(i + 1)]);
+  };
+  const markDrumSelection = (kind, idx) => {
+    drums[kind]?.querySelectorAll('.dev-drum-item').forEach((item, i) => item.classList.toggle('is-selected', i === idx));
+  };
+  const renderDrum = kind => {
+    const node = drums[kind];
+    const track = node?.firstElementChild;
+    if (!node || !track) return;
+    const opts = drumOptions(kind);
+    track.innerHTML = opts.map(([value, label]) => `<div class="dev-drum-item" role="option" data-value="${value}">${label}</div>`).join('');
+    const idx = Math.max(0, opts.findIndex(([value]) => value === drumState[kind]));
+    markDrumSelection(kind, idx);
+    node.scrollTop = idx * DRUM_ITEM_PX;
+  };
+  const syncDrumsToGameDate = () => {
+    const now = raidNow();
+    drumState.year = now.getFullYear();
+    drumState.month = now.getMonth() + 1;
+    drumState.day = now.getDate();
+    renderDrum('year');
+    renderDrum('month');
+    renderDrum('day');
+  };
+  const drumIndexFromScroll = kind => {
+    const node = drums[kind];
+    if (!node) return 0;
+    const len = drumOptions(kind).length;
+    return Math.max(0, Math.min(len - 1, Math.round(node.scrollTop / DRUM_ITEM_PX)));
+  };
+  const applyDrumDate = () => {
+    const dim = drumDaysInMonth(drumState.year, drumState.month);
+    drumState.day = Math.min(drumState.day, dim);
+    const target = new Date();
+    target.setFullYear(drumState.year, drumState.month - 1, drumState.day);
+    setDevClockOffsetMs(target.getTime() - Date.now());
+    refreshClock();
+    // Moving the calendar into an event window is what unlocks its pack, so
+    // reload packs and repaint showcases without a restart.
+    if (isDevToolsEnabled()) void ensureValentinePack().then(() => { refreshValentine(); });
+  };
+  const settleDrum = kind => {
+    const idx = drumIndexFromScroll(kind);
+    const picked = drumOptions(kind)[idx];
+    if (!picked) return;
+    markDrumSelection(kind, idx);
+    const [value] = picked;
+    if (drumState[kind] === value) return;
+    drumState[kind] = value;
+    if (kind !== 'day') renderDrum('day');
+    applyDrumDate();
+  };
+  const wireDrum = kind => {
+    const node = drums[kind];
+    if (!node) return;
+    node.addEventListener('scroll', () => {
+      clearTimeout(drumSettleTimer);
+      drumSettleTimer = setTimeout(() => settleDrum(kind), 90);
+    }, { passive: true });
+    node.addEventListener('scrollend', () => settleDrum(kind));
+    node.addEventListener('click', event => {
+      const item = event.target?.closest?.('.dev-drum-item');
+      if (!item) return;
+      const items = [...node.querySelectorAll('.dev-drum-item')];
+      const idx = items.indexOf(item);
+      if (idx < 0) return;
+      node.scrollTop = idx * DRUM_ITEM_PX;
+      settleDrum(kind);
+    });
+    node.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      const opts = drumOptions(kind);
+      const next = Math.max(0, Math.min(opts.length - 1, drumIndexFromScroll(kind) + (event.key === 'ArrowDown' ? 1 : -1)));
+      node.scrollTop = next * DRUM_ITEM_PX;
+      settleDrum(kind);
+    });
+  };
+  wireDrum('day');
+  wireDrum('month');
+  wireDrum('year');
 
   const refreshClock = () => {
-    const days = Math.round(getDevClockOffsetMs() / DAY_MS);
-    if (clockSlider) clockSlider.value = String(days);
     if (clockValue) clockValue.textContent = tx('В игре: {date}', 'devClockValue', { date: formatGameDate() });
+    syncDrumsToGameDate();
   };
   const refreshLevel = () => {
     const uniform = uniformDevMechLevel();
@@ -148,13 +259,6 @@ export function initDevTools() {
     }
   };
 
-  clockSlider?.addEventListener('input', () => {
-    setDevClockOffsetMs(Number(clockSlider.value) * DAY_MS);
-    refreshClock();
-    // Moving the calendar into the February window is what unlocks the pack,
-    // so reload it and repaint the showcase without a restart.
-    if (isDevToolsEnabled()) void ensureValentinePack().then(() => { refreshValentine(); });
-  });
   clockReset?.addEventListener('click', () => {
     setDevClockOffsetMs(0);
     refreshClock();
@@ -173,10 +277,20 @@ export function initDevTools() {
   };
   giftsSlider?.addEventListener('input', seedValentine);
   cardsSlider?.addEventListener('input', seedValentine);
+  const refreshSpring = () => {
+    const state = readDevSpringProgress(profileStorage);
+    if (springSlider) springSlider.value = String(state.pots);
+    if (springValue) springValue.textContent = tx('Горшочков: {n}/21', 'devSpringValue', { n: String(state.pots) });
+  };
+  springSlider?.addEventListener('input', () => {
+    applyDevSpringProgress(profileStorage, { pots: Number(springSlider.value) || 0 });
+    refreshSpring();
+  });
   if (typeof window !== 'undefined') window.addEventListener('raid:valentine-pack-status', refreshValentine);
 
   refreshClock();
   refreshLevel();
   refreshValentine();
+  refreshSpring();
   return true;
 }
