@@ -2862,7 +2862,7 @@ async def fetch_leaderboard_data(
         {'$sort': {'score': -1, 'created_at': 1}},
     ]
 
-    cursor = db_inst.raid_runs.aggregate(pipeline)
+    cursor = await db_inst.raid_runs.aggregate(pipeline)
     all_rows = await cursor.to_list(length=5000)
     total_players = len(all_rows)
 

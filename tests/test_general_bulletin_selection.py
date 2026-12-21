@@ -7,7 +7,7 @@ os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from handlers import general_news_panel as panel, owner_bulletin_panel as bulletin, owner_tools_panel as tools
 from news_prototype import general_bulletin_selection as basket, owner_trial, article_fetch, news_image_fetch
 from tests.test_owner_drafts import SOURCE
@@ -16,7 +16,7 @@ from tests.test_bulletin_foundation import response
 
 @pytest.fixture
 def ctx():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     fake = SimpleNamespace(db=db)
     user = SimpleNamespace(id=tools.ADMIN_ID)
     msg = SimpleNamespace(chat=SimpleNamespace(id=user.id, type='private'), message_id=123,
@@ -192,14 +192,14 @@ from unittest.mock import AsyncMock, patch
 from aiogram import Bot
 from aiogram.methods import EditMessageText
 from aiogram.types import Update
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from config import ADMIN_ID
 from app_setup import configure_dispatcher
 from handlers import general_news_panel, owner_bulletin_panel, owner_tools_panel
 from news_prototype import owner_trial
 
 async def run():
-    database = AsyncMongoMockClient().test
+    database = make_test_db()
     fake = SimpleNamespace(db=database)
     for n, topic in enumerate(('games','science')):
         await database.news_general_candidates.insert_one({'_id':str(n), 'url':f'https://example.com/{n}',

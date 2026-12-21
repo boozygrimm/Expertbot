@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import AsyncMock
 from types import SimpleNamespace
 from http.server import ThreadingHTTPServer
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from bender_queue import VideoQueue
 from news_prototype import news_queue, review_delivery
 from news_prototype.news_worker_client import NewsWorkerClient, NewsBusy, NewsUncertain
@@ -17,7 +17,7 @@ from tests.test_bulletin_pipeline import payload
 
 class BulletinQueueTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.queue = VideoQueue(self.db.media, owner='test'); await self.queue.ensure(); await self.queue.acquire()
         self.jobs = self.db.jobs
         self.client = SimpleNamespace(supports_bulletins=AsyncMock(return_value=True),

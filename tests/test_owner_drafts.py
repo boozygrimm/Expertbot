@@ -6,10 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import article_fetch, editor_client, owner_drafts, owner_trial, story_editor
 
 URL = 'https://t.me/ExampleNews/102'
@@ -21,10 +18,10 @@ DRAFT = {'decision': 'draft', 'verification': 'needs_review', 'script': SCRIPT,
          'evidence': [{'kind': 'fact', 'quote': 'перестала принимать статичные изображения'}]}
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'mongomock-motor optional')
+@unittest.skipIf(not AVAILABLE, 'needs a test MongoDB (TEST_MONGO_URI)')
 class DraftFlowTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.fetch = AsyncMock(return_value={'title': 'Источник', 'summary': SOURCE,
                                               'resolved_url': URL + '?embed=1'})
         self.draft = AsyncMock(return_value=DRAFT)
@@ -229,10 +226,10 @@ class DraftFlowTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError): owner_drafts.editable_message(10, URL, bad)
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'mongomock-motor optional')
+@unittest.skipIf(not AVAILABLE, 'needs a test MongoDB (TEST_MONGO_URI)')
 class DraftHandlerTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         from handlers import news_owner_drafts
         self.handler = news_owner_drafts
         self.patchers = [patch.object(news_owner_drafts, 'ADMIN_ID', 123),

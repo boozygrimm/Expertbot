@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import imageio_ffmpeg
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from news_prototype import (bulletin_contract, bulletin_dialogue_audio, bulletin_editor, bulletin_pipeline,
     bulletin_timing, bulletin_video_candidate, bulletin_video_pipeline, news_queue, owner_bulletin,
@@ -57,7 +57,7 @@ def test_cut_contract_and_editor_reject_invalid_placement():
 
 @pytest.mark.asyncio
 async def test_owner_edits_reviews_and_freezes_cut_position(tmp_path, source_mp4):
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     owner, number, item, acquire = await setup_review(db, source_mp4)
     text = 'Строка: Видеоновость\nБендер: Подводка.\nКиберсенсей: Продолжение.\nВидео после: 1'
     assert await owner_bulletin.change_section(db, owner, number, item['revision'], 1, text=text) == 'saved'
@@ -140,7 +140,7 @@ def test_refuse_early_without_continuation_request_and_keep_audio(tmp_path, sour
 async def test_cut_task_waits_for_compatible_worker():
     from bender_queue import VideoQueue
     from types import SimpleNamespace
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     queue = VideoQueue(db.media, owner='test'); await queue.ensure(); await queue.acquire()
     await news_queue.enqueue_bulletin(db.jobs, 'owner-approved-cut', video_data())
     client = SimpleNamespace(supports_bulletins=AsyncMock(return_value=True),

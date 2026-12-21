@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from handlers import owner_control_panel as panel
 from handlers import owner_tools_panel as tools
@@ -30,7 +30,7 @@ def callbacks(markup):
 
 class SnowballOwnerPanelTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         fake = SimpleNamespace(db=self.db, settings=self.db.settings)
         for module in (sop, tools):
             p = patch.object(module, 'db', fake)

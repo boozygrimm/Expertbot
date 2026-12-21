@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from PIL import Image
 from handlers import owner_bulletin_panel as panel, owner_tools_panel as tools, news_owner_panel
 from news_prototype import owner_bulletin, owner_drafts, owner_trial, news_image_codec
@@ -23,7 +23,7 @@ def thumbnail():
 
 class BulletinPanelTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         fake = SimpleNamespace(db=self.db)
         for module in (panel, tools, news_owner_panel):
             p = patch.object(module, 'db', fake); p.start(); self.addCleanup(p.stop)
@@ -312,7 +312,7 @@ from unittest.mock import AsyncMock, patch
 from aiogram import Bot
 from aiogram.types import Update, Message
 from aiogram.methods import SendMessage, SendPhoto
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from app_setup import configure_dispatcher
 from config import ADMIN_ID
 from handlers import owner_bulletin_panel as panel, owner_tools_panel as tools, news_owner_panel
@@ -321,7 +321,7 @@ from tests.test_bulletin_foundation import response
 from tests.test_owner_drafts import SOURCE, DRAFT
 
 async def run():
-    database = AsyncMongoMockClient().test
+    database = make_test_db()
     fake = SimpleNamespace(db=database, settings=database.settings)
     bot = Bot('123456:TESTTOKEN')
     sent = []
@@ -449,7 +449,7 @@ asyncio.run(run())
 
 class BulletinVideoHintReviewTests(unittest.IsolatedAsyncioTestCase):
     async def test_shows_video_hint_without_claiming_it_will_be_rendered(self):
-        database = AsyncMongoMockClient().test
+        database = make_test_db()
         message = SimpleNamespace(answer=AsyncMock(return_value=SimpleNamespace(message_id=50)),
                                   answer_photo=AsyncMock(), answer_video=AsyncMock())
         section = {'id': 1, 'url': 'https://t.me/ExampleNews/102', 'ticker': 'Новость',

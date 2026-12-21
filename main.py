@@ -86,6 +86,10 @@ async def main():
         except TimeoutError:
             logging.warning('Фоновые задачи не завершились за 10 с; выходим')
         await runner.cleanup()
+        try:
+            await db.close()
+        except Exception as exc:
+            logging.warning('Не удалось закрыть соединение с MongoDB: %s', type(exc).__name__)
 
 if __name__ == "__main__":
     asyncio.run(main())

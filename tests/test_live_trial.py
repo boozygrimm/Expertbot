@@ -6,19 +6,16 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from news_prototype import live_trial
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'mongomock-motor optional')
+@unittest.skipIf(not AVAILABLE, 'needs a test MongoDB (TEST_MONGO_URI)')
 class LiveTrialTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.temp=tempfile.TemporaryDirectory(); self.root=Path(self.temp.name)
-        self.folder=self.root/'trial'; self.db=AsyncMongoMockClient().beleyakov_db
+        self.folder=self.root/'trial'; self.db=make_test_db()
         self.text='Публичный источник сообщает подробности о новой технологии. ' * 3
         self.draft={'decision':'draft', 'verification':'needs_review', 'evidence':[],
                     'script':{'turns':[{'speaker':'Бендер','text':'Первая реплика'},

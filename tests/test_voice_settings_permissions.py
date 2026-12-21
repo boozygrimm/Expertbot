@@ -10,13 +10,13 @@ os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 from aiogram import Bot, Dispatcher
 from aiogram.filters import Command
 from aiogram.types import Update
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from handlers import admin_panel, auth, voice_rec
 
 
 class VoiceSettingsPermissionTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        database = AsyncMongoMockClient().test
+        database = make_test_db()
         self.db = SimpleNamespace(settings=database.settings, auth_chats=database.auth_chats)
         patcher = patch.object(voice_rec, 'db', self.db)
         patcher.start(); self.addCleanup(patcher.stop)

@@ -22,10 +22,7 @@ from aiogram.filters import Command
 from aiogram.methods import SendMessage
 from aiogram.types import Message
 
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:  # pragma: no cover
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 import snowball
 from snowball import core, models
@@ -60,10 +57,10 @@ class FixedRandom:
         return list(seq)[:k]
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor')
+@unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
 class BoycottStoreServiceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().snowball_boycott
+        self.db = make_test_db()
         self.store = SnowballStore(self.db)
         await self.store.ensure_indexes()
         self.service = SnowballService(
@@ -158,10 +155,10 @@ def _boycott_command(text: str):
     return filter_.extract_command(text)
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor')
+@unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
 class BoycottHandlerTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().snowball_boycott_handlers
+        self.db = make_test_db()
         self.store = SnowballStore(self.db)
         await self.store.ensure_indexes()
         self.service = SnowballService(

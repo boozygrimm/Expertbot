@@ -11,7 +11,7 @@ os.environ.setdefault('BOT_TOKEN', '123456:TESTTOKEN')
 os.environ.setdefault('ADMIN_ID', '12345')
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017/test')
 
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 import bot_commands
 from handlers import user_menu
@@ -65,7 +65,7 @@ class CommandMenuCleanupTests(unittest.TestCase):
 
 class UserMenuTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.client = AsyncMongoMockClient()
+        self.client = make_test_client()
         self.fake_db = SimpleNamespace(settings=self.client.user_menu_test.settings)
         self.state = _FakeState()
         patcher = patch.object(user_menu, 'db', self.fake_db)
@@ -435,7 +435,7 @@ if __name__ == '__main__':
 
 class PersonalLanguageIndexTests(unittest.IsolatedAsyncioTestCase):
     async def test_multiple_users_and_legacy_value(self):
-        collection = AsyncMongoMockClient().test.settings
+        collection = make_test_db().settings
         await collection.create_index([('setting', 1), ('chat_id', 1)], unique=True)
         await collection.insert_one({'setting': 'user_menu_lang', 'user_id': 1, 'value': 'en'})
         with patch.object(user_menu.db, 'settings', collection):

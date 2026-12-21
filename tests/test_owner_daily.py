@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import owner_daily, owner_discovery, owner_trial, news_scheduler
 
 DAY = datetime(2026, 1, 2, 0, 0, tzinfo=timezone.utc)  # 03:00 Moscow
@@ -19,7 +19,7 @@ ITEMS = [
 
 class DailyTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.bot = SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(message_id=101)))
         self.fetch = AsyncMock(return_value=(ITEMS, ['Decrypt']))
         self.translate = AsyncMock(return_value=['Новости ИИ', 'Новая модель ИИ'])
@@ -33,7 +33,7 @@ class DailyTests(unittest.IsolatedAsyncioTestCase):
             with patch.dict(os.environ, {'NEWS_OWNER_DAILY_ENABLED': '1'}):
                 await owner_daily.set_enabled(self.db, False)
                 self.assertFalse(await owner_daily.enabled(self.db))
-        fresh = AsyncMongoMockClient().test
+        fresh = make_test_db()
         old_flags = {'NEWS_OWNER_DAILY_ENABLED': '1', 'NEWS_OWNER_TRIAL_ENABLED': '1',
                      'NEWS_OWNER_DRAFT_ENABLED': '1', **{name: '0' for name in owner_trial.OTHER_FLAGS}}
         with patch.dict(os.environ, old_flags):
@@ -213,7 +213,7 @@ print(json.dumps(sorted(names)))
 
     async def test_handlers_private_owner_only_and_preview_is_pickable(self):
         from handlers import news_owner_drafts as handlers
-        db = AsyncMongoMockClient().test
+        db = make_test_db()
         owner = handlers.ADMIN_ID
         message = SimpleNamespace(from_user=SimpleNamespace(id=owner), chat=SimpleNamespace(type='private'),
                                   message_id=55, answer=AsyncMock())
@@ -241,7 +241,7 @@ print(json.dumps(sorted(names)))
     async def test_jobs_do_not_fetch_or_send_when_off(self):
         import app_setup
         import database
-        db = AsyncMongoMockClient().test
+        db = make_test_db()
         with patch.dict(os.environ, {'NEWS_OWNER_DAILY_ENABLED': '0'}), \
              patch.object(database, 'db', SimpleNamespace(db=db)), \
              patch.object(owner_daily, 'poll', AsyncMock()) as poll, \

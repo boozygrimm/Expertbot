@@ -8,7 +8,7 @@ os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
 from PIL import Image
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 import ai_logic
 from handlers import admin_panel, auth, bender_clip, ex_logic, photo_context, response_choice
 
@@ -70,7 +70,7 @@ class VisionTests(unittest.IsolatedAsyncioTestCase):
 
 class PhotoRoutingTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.database = AsyncMongoMockClient().test
+        self.database = make_test_db()
         self.db = SimpleNamespace(personas=self.database.personas, ex_response_choices=self.database.ex_response_choices,
                                   auth_chats=self.database.auth_chats)
         await self.db.personas.insert_one({'p_id': 'bender', 'name': 'Бендер', 'emoji': '🤖'})

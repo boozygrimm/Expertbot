@@ -1,4 +1,4 @@
-"""«Снежки» — тонкая Mongo-оболочка (motor): doc I/O и индексы, без игровой логики.
+"""«Снежки» — тонкая Mongo-оболочка (PyMongo Async): doc I/O и индексы, без игровой логики.
 
 Правила — docs/SNOWBALL_GAME_PROTOCOL.md (§2, §3, §5, §10–§12).
 Коллекции: `snowball_profiles`, `snowball_chat_participants`, `snowball_journal`,

@@ -4,7 +4,7 @@ import os
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
@@ -28,7 +28,7 @@ async def mark_done(db, key, owner):
 
 @pytest.mark.asyncio
 async def test_disabled_defaults_missing_keys_and_drafts_stop_work():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     work = AsyncMock(side_effect=mark_done)
     with patch.object(general_auto, 'keys_ready', return_value=False), \
          patch.object(owner_trial, 'drafts_enabled', AsyncMock(return_value=True)):
@@ -46,7 +46,7 @@ async def test_disabled_defaults_missing_keys_and_drafts_stop_work():
 
 @pytest.mark.asyncio
 async def test_daily_budget_counts_attempts_and_resets_at_moscow_midnight():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     for i in range(12):
         await add(db, i)
     work = AsyncMock(side_effect=mark_done)
@@ -67,7 +67,7 @@ async def test_daily_budget_counts_attempts_and_resets_at_moscow_midnight():
 
 @pytest.mark.asyncio
 async def test_concurrent_workers_and_cadence_do_not_duplicate_work():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await add(db, 1); await add(db, 2)
     entered, release = asyncio.Event(), asyncio.Event()
     async def prepare(db, key, owner):
@@ -88,7 +88,7 @@ async def test_concurrent_workers_and_cadence_do_not_duplicate_work():
 
 @pytest.mark.asyncio
 async def test_timeout_consumes_attempt_and_does_not_replay_claimed_candidate():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     key = await add(db, 1)
     async def hanging(db, ident, owner):
         assert await general_queue.reserve(db, ident, owner)
@@ -105,7 +105,7 @@ async def test_timeout_consumes_attempt_and_does_not_replay_claimed_candidate():
 
 @pytest.mark.asyncio
 async def test_suspected_repeats_are_deferred_not_deleted_and_manual_override_allowed():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     first = await add(db, 1, title='Учёные обнаружили новый редкий минерал на Луне')
     second = await add(db, 2, title='Учёные обнаружили новый редкий минерал на Луне!')
     await db.news_general_candidates.update_one({'_id': first}, {'$set': {'stage': 'draft_ready'}})
@@ -119,7 +119,7 @@ async def test_suspected_repeats_are_deferred_not_deleted_and_manual_override_al
 
 @pytest.mark.asyncio
 async def test_collection_is_off_and_uses_existing_lock_when_enabled():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     fetch = AsyncMock(return_value=(2, []))
     with patch.object(general_queue, 'poll', fetch), patch.object(general_auto, 'keys_ready', return_value=True), \
          patch.object(owner_trial, 'drafts_enabled', AsyncMock(return_value=True)):
@@ -137,7 +137,7 @@ async def test_scheduler_jobs_registered_but_off_do_not_call_collect_or_editor()
     import app_setup
     import database
     from types import SimpleNamespace
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     with patch.object(database, 'db', SimpleNamespace(db=db)), \
          patch.object(general_queue, 'poll', AsyncMock()) as poll, \
          patch.object(general_queue, 'prepare_reserved', AsyncMock()) as prepare:
@@ -155,7 +155,7 @@ async def test_scheduler_jobs_registered_but_off_do_not_call_collect_or_editor()
 async def test_background_creates_one_draft_and_runs_independent_review():
     from news_prototype import article_fetch, owner_drafts, story_review
     from handlers import news_owner_drafts
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     key = await add(db, 1)
     fetch = AsyncMock(return_value={'title': 'Наука', 'summary': 'Проверяемый текст источника. ' * 5})
     editor = AsyncMock(return_value={'decision': 'draft', 'verification': 'needs_review',
@@ -180,7 +180,7 @@ async def test_background_creates_one_draft_and_runs_independent_review():
 
 @pytest.mark.asyncio
 async def test_auto_considers_diverse_candidate_beyond_first_250():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     bulk = [{'_id': f'politics-{i}', 'stage': 'collected', 'source_id': 'tass',
              'title': 'Путин рассказал о решении', 'topic_hint': 'general',
              'first_seen_at': NOW - timedelta(seconds=i), 'published_at': NOW.isoformat()}
@@ -198,7 +198,7 @@ async def test_auto_considers_diverse_candidate_beyond_first_250():
 
 @pytest.mark.asyncio
 async def test_auto_respects_selected_categories_and_owner_override():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     politics = await add(db, 1, title='Путин сделал заявление', topic='general', source='tass')
     game = await add(db, 2, title='Новая видеоигра вышла', topic='games', source='igromania')
     await general_auto.set_category_enabled(db, 'politics_society', False)
@@ -220,7 +220,7 @@ async def test_auto_respects_selected_categories_and_owner_override():
 
 @pytest.mark.asyncio
 async def test_disabled_category_cannot_crowd_out_selected_category():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await db.news_general_candidates.insert_many([
         {'_id': f'p{i}', 'stage': 'collected', 'source_id': 'tass',
          'title': 'Путин ответил', 'topic_hint': 'general', 'first_seen_at': NOW - timedelta(seconds=i),
@@ -234,7 +234,7 @@ async def test_disabled_category_cannot_crowd_out_selected_category():
 
 @pytest.mark.asyncio
 async def test_multi_topic_eligible_if_one_category_is_enabled():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     key = await add(db, 1, title='Вакцина для животных', source='nplusone')
     await general_auto.set_category_enabled(db, 'health', False)
     choice = await general_auto.pick(db, NOW)
@@ -245,7 +245,7 @@ async def test_multi_topic_eligible_if_one_category_is_enabled():
 
 @pytest.mark.asyncio
 async def test_button_batch_collects_and_prepares_selected_categories_without_enabling_auto():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     for i in range(5):
         key = await general_queue.add_news(db, f'https://example.com/batch{i}')
         await db.news_general_candidates.update_one({'_id': key}, {'$set': {
@@ -268,7 +268,7 @@ async def test_button_batch_collects_and_prepares_selected_categories_without_en
 
 @pytest.mark.asyncio
 async def test_button_batch_shared_budget_and_no_implicit_retry_of_ambiguous_work():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     for i in range(3):
         await general_queue.add_news(db, f'https://example.com/limited{i}')
     today = general_auto.day_key(datetime.now(timezone.utc))
@@ -280,7 +280,7 @@ async def test_button_batch_shared_budget_and_no_implicit_retry_of_ambiguous_wor
     assert result['status'] == 'budget_exhausted' and result['attempts'] == 1
     assert await general_auto.usage(db) == 10
     prepare.assert_awaited_once()
-    db2 = AsyncMongoMockClient().test
+    db2 = make_test_db()
     key = await general_queue.add_news(db2, 'https://example.com/uncertain')
     async def unknown(db, ident, owner):
         await general_queue.reserve(db, ident, owner)
@@ -295,7 +295,7 @@ async def test_button_batch_shared_budget_and_no_implicit_retry_of_ambiguous_wor
 
 @pytest.mark.asyncio
 async def test_button_batch_no_overlap_and_no_drafts_when_collection_fails():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await general_queue.add_news(db, 'https://example.com/concurrent')
     entered, release = asyncio.Event(), asyncio.Event()
     async def collect(db):
@@ -317,7 +317,7 @@ async def test_button_batch_no_overlap_and_no_drafts_when_collection_fails():
 
 @pytest.mark.asyncio
 async def test_button_and_automatic_editor_share_lock():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await general_queue.add_news(db, 'https://example.com/locked')
     lock = await general_auto._claim_lock(db, datetime.now(timezone.utc))
     assert lock

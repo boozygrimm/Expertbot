@@ -25,3 +25,36 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             cache[path] = is_slow
         if is_slow:
             item.add_marker(marker)
+
+
+def _sweep_test_dbs() -> None:
+    """Снести временные базы testdb_* (только настоящий режим, не fake).
+
+    Страховка от мусора после падений: тесты deliberately не чистят базы
+    сами (клиент привязан к loop теста), а уникальные имена не дают
+    тестам мешать друг другу во время прогона.
+    """
+    from tests._testmongo import FAKE_MODE, TEST_MONGO_URI
+
+    if FAKE_MODE:
+        return
+    try:
+        from pymongo import MongoClient
+
+        client = MongoClient(TEST_MONGO_URI, serverSelectionTimeoutMS=2000)
+        try:
+            for name in client.list_database_names():
+                if name.startswith("testdb_"):
+                    client.drop_database(name)
+        finally:
+            client.close()
+    except Exception:
+        pass
+
+
+def pytest_sessionstart(session) -> None:
+    _sweep_test_dbs()
+
+
+def pytest_sessionfinish(session, exitstatus) -> None:
+    _sweep_test_dbs()

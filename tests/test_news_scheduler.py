@@ -1,16 +1,13 @@
 import asyncio
 import unittest
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import news_scheduler
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'mongomock-motor optional')
+@unittest.skipIf(not AVAILABLE, 'needs a test MongoDB (TEST_MONGO_URI)')
 class NewsSchedulerTests(unittest.IsolatedAsyncioTestCase):
     async def test_distinct_callers_do_not_run_same_task_concurrently(self):
-        locks=AsyncMongoMockClient().test.locks
+        locks=make_test_db().locks
         started,release=asyncio.Event(),asyncio.Event(); calls=[]
         async def work():
             calls.append('started'); started.set(); await release.wait()
@@ -23,7 +20,7 @@ class NewsSchedulerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(calls,['started','started'])
 
     async def test_releases_lease_even_on_failure(self):
-        locks=AsyncMongoMockClient().test.locks
+        locks=make_test_db().locks
         async def fail(): raise RuntimeError('error')
         with self.assertRaises(RuntimeError): await news_scheduler._locked(locks,'edit',fail)
         calls=[]

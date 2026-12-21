@@ -16,7 +16,7 @@ from http.server import ThreadingHTTPServer
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from bender_worker_client import BenderWorkerClient
 from handlers import bender_clip
 from tests.test_bender_clip import FakeQueue
@@ -62,7 +62,7 @@ class StudioIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.addCleanup(server.shutdown)
             port = server.server_port
             client = BenderWorkerClient(f'http://127.0.0.1:{port}', secret, poll_interval=.02, total_timeout=10)
-            database = AsyncMongoMockClient().test
+            database = make_test_db()
             db = SimpleNamespace(messages=database.messages, personas=SimpleNamespace(find_one=AsyncMock(return_value={'prompt': 'Бендер'})))
             bot = SimpleNamespace(send_message=AsyncMock(), edit_message_text=AsyncMock(), delete_message=AsyncMock(),
                                   send_voice=AsyncMock(return_value=SimpleNamespace(message_id=123)), send_video_note=AsyncMock())

@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 
 import imageio_ffmpeg
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from bender_queue import VideoQueue
 from news_prototype import (bulletin_contract, bulletin_dialogue_audio, bulletin_pipeline,
@@ -45,7 +45,7 @@ def test_multi_contract_is_ordered_unique_and_backward_compatible():
 
 @pytest.mark.asyncio
 async def test_independent_review_revision_queue_and_edits(tmp_path, source_mp4):
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     owner, number = 123, 47
     await owner_bulletin_sources.create(db, owner, number, [
         {'url': f'https://t.me/ExampleNews/{100+i}', 'title': f'Новость {i}'} for i in (1, 2)])
@@ -78,7 +78,7 @@ async def test_independent_review_revision_queue_and_edits(tmp_path, source_mp4)
 
 @pytest.mark.asyncio
 async def test_old_worker_cannot_receive_multi_video():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     queue = VideoQueue(db.media, owner='test'); await queue.ensure(); await queue.acquire()
     await news_queue.enqueue_bulletin(db.jobs, 'approved-multi', multi_data())
     client = SimpleNamespace(supports_bulletins=AsyncMock(return_value=True),
@@ -263,7 +263,7 @@ def test_second_changed_hash_with_real_acquisition_blocks_all_tts(tmp_path, sour
 
 @pytest.mark.asyncio
 async def test_edit_of_one_comment_revokes_both_media_but_keeps_other_comment(tmp_path, source_mp4):
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     owner, number = 123, 48
     await owner_bulletin_sources.create(db, owner, number, [
         {'url': f'https://t.me/ExampleNews/{100+i}', 'title': f'Новость {i}'} for i in (1, 2)])

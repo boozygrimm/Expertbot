@@ -9,7 +9,7 @@ os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
 from aiogram.types import ContentType, Message
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from handlers import audio_transcription as audio, admin_panel, auth, bender_clip, ex_logic, logger, recent_context, response_choice, voice_context, voice_rec
 
 
@@ -32,7 +32,7 @@ def event(kind='voice', *, mid=50, chat=-101, thread=None, caption=None):
 
 class VoiceHistoryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.database = AsyncMongoMockClient().test
+        self.database = make_test_db()
         self.db = SimpleNamespace(messages=self.database.messages, settings=self.database.settings)
         self.feature = AsyncMock(return_value=True)
         self.flags = {'voice': True, 'assistant': True}
@@ -433,7 +433,7 @@ class VoiceHistoryTests(unittest.IsolatedAsyncioTestCase):
 
 class RecentContextTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.collection = AsyncMongoMockClient().test.messages
+        self.collection = make_test_db().messages
         self.now = datetime.now(timezone.utc)
         self.message = event(mid=100)
         self.message.text = 'Экс, ответь'
@@ -513,7 +513,7 @@ class RecentContextTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_choice_passes_history_to_text_and_video(self):
         await self.insert(1, 'недавняя тема')
-        database = AsyncMongoMockClient().test
+        database = make_test_db()
         db = SimpleNamespace(messages=self.collection, personas=database.personas,
                              ex_response_choices=database.ex_response_choices, auth_chats=database.auth_chats)
         await db.auth_chats.insert_one({'chat_id': -101, 'status': 'approved'})

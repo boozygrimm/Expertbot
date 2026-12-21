@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock, patch
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 from aiogram import types
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from handlers import owner_control_panel as panel, news_owner_panel
 from handlers.owner_nav import CLOSE_CALLBACK, add_nav, ensure_nav, section_title
@@ -63,7 +63,7 @@ class NavigationHelperTests(unittest.TestCase):
 
 class PrivateScreensTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         fake = SimpleNamespace(db=self.db, settings=self.db.settings)
         for module in (panel, news_owner_panel):
             p = patch.object(module, 'db', fake)

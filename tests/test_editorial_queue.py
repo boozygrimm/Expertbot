@@ -1,16 +1,13 @@
 import unittest
 from unittest.mock import AsyncMock
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import editorial_queue
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'mongomock-motor optional')
+@unittest.skipIf(not AVAILABLE, 'needs a test MongoDB (TEST_MONGO_URI)')
 class EditorialQueueTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        db=AsyncMongoMockClient().test; self.candidates=db.candidates; self.jobs=db.jobs
+        db=make_test_db(); self.candidates=db.candidates; self.jobs=db.jobs
         self.record={'_id':'item-1','status':'candidate','title':'Заголовок',
                      'summary':'Компания сообщила важную новость. ' * 4,'collected_at':'2026-01-01'}
         self.result={'decision':'draft','verification':'needs_review','evidence':[],

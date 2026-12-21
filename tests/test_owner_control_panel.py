@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 import owner_preferences
 from handlers import admin_panel, news_owner_panel, owner_control_panel as panel, image_gen, image_providers, ex_logic, web_search
@@ -14,7 +14,7 @@ from news_prototype import owner_trial
 
 class OwnerControlTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.database = SimpleNamespace(db=self.db, settings=self.db.settings)
         p = patch.object(panel, 'db', self.database)
         p.start(); self.addCleanup(p.stop)
@@ -92,7 +92,7 @@ class OwnerControlTests(unittest.IsolatedAsyncioTestCase):
         for provider in ('legacy', 'cloudflare'):
             for search in ('', 'enabled'):
                 with self.subTest(provider=provider, search=search):
-                    db = AsyncMongoMockClient().test
+                    db = make_test_db()
                     with patch.dict(os.environ, {'IMAGE_PROVIDER_MODE': provider, 'SEARCH_IMAGES': search}):
                         before = await owner_preferences.get(db.settings)
                         await owner_preferences.migrate(db.settings)
@@ -174,13 +174,13 @@ from unittest.mock import AsyncMock, patch
 from aiogram import Bot
 from aiogram.methods import SendMessage, EditMessageText, DeleteMessage
 from aiogram.types import Update
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from config import ADMIN_ID
 from app_setup import configure_dispatcher
 from handlers import owner_control_panel, news_owner_panel
 
 async def run():
-    database = AsyncMongoMockClient().test
+    database = make_test_db()
     fake = SimpleNamespace(db=database, settings=database.settings)
     bot = Bot('123456:TESTTOKEN')
     sent = []
@@ -246,7 +246,7 @@ def callbacks(markup):
 
 class OwnerNavigationTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         fake = SimpleNamespace(db=self.db, settings=self.db.settings)
         self.patches = [patch.object(panel, 'db', fake), patch.object(news_owner_panel, 'db', fake)]
         for p in self.patches:

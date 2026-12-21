@@ -11,15 +11,14 @@ from aiogram import types
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from config import ADMIN_ID
 from handlers import owner_control_panel as panel, owner_post_sender as sender, owner_tools_panel as tools
 
 
 def make_fake_db():
-    client = AsyncMongoMockClient()
-    raw = client['owner_post_test']
+    raw = make_test_db()
     return SimpleNamespace(db=raw, auth_chats=raw['auth_chats'], settings=raw['settings'])
 
 

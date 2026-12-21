@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from unittest.mock import AsyncMock
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import owner_bulletin, owner_drafts
 from tests.test_owner_drafts import SOURCE, DRAFT
 from tests.test_bulletin_foundation import response
@@ -9,7 +9,7 @@ from tests.test_bulletin_foundation import response
 
 class OwnerBulletinTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         for number in (10, 11):
             await owner_drafts.create(self.db, 123, number, f'https://example.com/news/{number}', '')
             await owner_drafts.process_new(self.db, 123, number,

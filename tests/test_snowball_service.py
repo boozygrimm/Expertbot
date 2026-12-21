@@ -10,10 +10,7 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
 
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:  # pragma: no cover
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 import snowball
 from snowball import core, models
@@ -63,10 +60,10 @@ class FirstRandom(FixedRandom):
         return self.values.pop(0) if self.values else 0.0
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'нужен mongomock-motor для тестов хранилища')
+@unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
 class ServiceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.store = SnowballStore(self.db)
         await self.store.ensure_indexes()
         self.now = NOW

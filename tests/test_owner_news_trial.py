@@ -10,10 +10,7 @@ from http.server import ThreadingHTTPServer
 
 os.environ.setdefault('MONGO_URI','mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN','123456:TESTTOKEN')
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import owner_trial, review_delivery
 from bender_queue import VideoQueue
 
@@ -27,10 +24,10 @@ TEXT = '''/news_trial
 '''
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'mongomock-motor optional')
+@unittest.skipIf(not AVAILABLE, 'needs a test MongoDB (TEST_MONGO_URI)')
 class OwnerTrialTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db=AsyncMongoMockClient().test
+        self.db=make_test_db()
         self.flags=patch.dict(os.environ, {'NEWS_OWNER_TRIAL_ENABLED':'1', **{k:'0' for k in owner_trial.OTHER_FLAGS}})
         self.flags.start()
     async def asyncTearDown(self): self.flags.stop()

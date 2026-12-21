@@ -42,6 +42,18 @@ jobs:
     needs: changes
     if: needs.changes.outputs.python_core == 'true'
     runs-on: ubuntu-latest
+    # Настоящая MongoDB для тестов (tests/_testmongo.py): с миграции
+    # Motor -> PyMongo Async тесты больше не используют подделку.
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v5
 
@@ -65,6 +77,7 @@ jobs:
           TELEGRAM_TOKEN: 123456:TESTTOKEN
           PYTHON_DOTENV_DISABLED: '1'
           PYTHONPATH: .
+          TEST_MONGO_URI: mongodb://localhost:27017
           CI_SCHEDULER_SMOKE: ${{ needs.changes.outputs.python_scheduler_smoke }}
         run: |
           set +e
@@ -93,6 +106,18 @@ jobs:
     needs: changes
     if: needs.changes.outputs.python_studio == 'true'
     runs-on: ubuntu-latest
+    # Настоящая MongoDB для тестов (tests/_testmongo.py): с миграции
+    # Motor -> PyMongo Async тесты больше не используют подделку.
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v5
 
@@ -113,6 +138,7 @@ jobs:
           TELEGRAM_TOKEN: 123456:TESTTOKEN
           PYTHON_DOTENV_DISABLED: '1'
           PYTHONPATH: .
+          TEST_MONGO_URI: mongodb://localhost:27017
         run: |
           set +e
           MODE="${{ needs.changes.outputs.python_studio_mode }}"

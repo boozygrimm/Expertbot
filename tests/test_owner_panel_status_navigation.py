@@ -7,7 +7,7 @@ os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from handlers import auth, general_news_panel as general, news_owner_panel as news, owner_control_panel as panel, owner_video_sender as video
 from news_prototype import general_auto, general_queue, owner_daily, owner_trial
 
@@ -18,7 +18,7 @@ def callbacks(markup):
 
 @pytest.fixture
 def ctx():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     fake = SimpleNamespace(db=db, settings=db.settings, auth_chats=db.auth_chats, messages=db.messages)
     msg = SimpleNamespace(chat=SimpleNamespace(type='private', id=panel.ADMIN_ID), message_id=22,
                           answer=AsyncMock(), edit_text=AsyncMock(), delete=AsyncMock())

@@ -20,7 +20,7 @@ os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
 from aiohttp import web
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from bender_worker_client import BenderWorkerClient, WorkerBusy, WorkerUnavailable, WorkerUploadUncertain
 from handlers import admin_panel, bender_clip, ex_logic, response_choice, voice_rec
 from tests.test_bender_clip import FakeQueue
@@ -258,7 +258,7 @@ class VoiceClientTests(unittest.IsolatedAsyncioTestCase):
 
 class VoiceChoiceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        database = AsyncMongoMockClient().test
+        database = make_test_db()
         self.db = SimpleNamespace(ex_response_choices=database.choices, auth_chats=database.auth_chats, personas=database.personas)
         await self.db.auth_chats.insert_one({'chat_id': -1001, 'status': 'approved'})
         await self.db.personas.insert_one({'p_id': 'bender', 'name': 'Бендер', 'emoji': '🤖'})
@@ -450,7 +450,7 @@ class VoiceEndToEndTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         from tests.test_voice_history_context import event
         self.event = event
-        database = AsyncMongoMockClient().test
+        database = make_test_db()
         self.db = SimpleNamespace(messages=database.messages, settings=database.settings,
                                   personas=database.personas, ex_response_choices=database.choices,
                                   auth_chats=database.auth_chats)

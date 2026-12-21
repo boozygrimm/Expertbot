@@ -6,14 +6,14 @@ from unittest.mock import AsyncMock, patch
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from handlers import admin_panel, news_owner_panel as panel, news_owner_drafts, owner_control_panel
 from news_prototype import owner_daily, owner_discovery, owner_trial
 
 
 class PanelTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.db_patch = patch.object(panel, 'db', SimpleNamespace(db=self.db))
         self.db_patch.start()
         self.addCleanup(self.db_patch.stop)
@@ -185,7 +185,7 @@ if __name__ == '__main__': unittest.main()
 
 class NewsSectionsTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         p = patch.object(panel, 'db', SimpleNamespace(db=self.db))
         p.start(); self.addCleanup(p.stop)
         self.message = SimpleNamespace(chat=SimpleNamespace(type='private', id=panel.ADMIN_ID), message_id=44,
@@ -235,7 +235,7 @@ class NewsSectionsTests(unittest.IsolatedAsyncioTestCase):
 
 class NewsStatusDisplayTests(unittest.IsolatedAsyncioTestCase):
     async def test_collection_diagnostics_are_kept_in_their_section(self):
-        db = AsyncMongoMockClient().test
+        db = make_test_db()
         now = datetime.now(timezone.utc)
         await db.news_owner_daily_state.insert_one({'_id': 'last_poll', 'at': now, 'failed': ['telegram']})
         await db.news_owner_daily_items.insert_one({'_id': 'item', 'published_at': now.isoformat()})

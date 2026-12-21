@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import bulletin_video_candidate as candidates, owner_bulletin, owner_bulletin_sources
 from news_prototype import telegram_public_source as source
 from tests.test_bulletin_foundation import response
@@ -18,7 +18,7 @@ class VideoCandidateTests(unittest.IsolatedAsyncioTestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         await owner_bulletin_sources.create(self.db, 123, 99, [
             {'url': 'https://t.me/s/ExampleNews/102?single=1', 'title': 'Пост'},
             {'url': 'https://example.com/news', 'title': 'Другая новость'}])

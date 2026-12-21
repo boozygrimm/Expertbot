@@ -2,17 +2,14 @@ from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import review_delivery
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'mongomock-motor optional')
+@unittest.skipIf(not AVAILABLE, 'needs a test MongoDB (TEST_MONGO_URI)')
 class ReviewDeliveryTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        db=AsyncMongoMockClient().test; self.jobs=db.jobs; self.candidates=db.candidates
+        db=make_test_db(); self.jobs=db.jobs; self.candidates=db.candidates
         await self.jobs.insert_one({'_id':'job','stage':'ready_for_review','request_id':'uuid','candidate_id':'article','created_at':1})
         await self.candidates.insert_one({'_id':'article','title':'Новость','url':'https://example.com'})
         self.client=SimpleNamespace(download=AsyncMock(side_effect=self.download))

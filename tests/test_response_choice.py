@@ -8,14 +8,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from handlers import response_choice as choice, ex_logic, bender_clip, admin_panel
 
 
 class ChoiceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        client = AsyncMongoMockClient()
-        database = client.test
+        database = make_test_db()
         self.db = SimpleNamespace(ex_response_choices=database.ex_response_choices,
                                   auth_chats=database.auth_chats, personas=database.personas)
         await self.db.auth_chats.insert_one({'chat_id': -1001, 'status': 'approved'})

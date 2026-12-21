@@ -6,10 +6,7 @@ import threading
 import unittest
 from unittest.mock import AsyncMock
 from http.server import ThreadingHTTPServer
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from bender_queue import VideoQueue
 from video_prototype import worker, news_jobs
 from news_prototype import editorial_queue, news_queue, review_delivery
@@ -17,7 +14,7 @@ from types import SimpleNamespace
 from news_prototype.news_worker_client import NewsWorkerClient
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'mongomock-motor optional')
+@unittest.skipIf(not AVAILABLE, 'needs a test MongoDB (TEST_MONGO_URI)')
 class EndToEndNewsTests(unittest.IsolatedAsyncioTestCase):
     async def test_candidate_to_recoverable_video_with_no_real_tts_or_delivery(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -31,7 +28,7 @@ class EndToEndNewsTests(unittest.IsolatedAsyncioTestCase):
             server=ThreadingHTTPServer(('127.0.0.1',0),worker.handler_for(shared,'secret',news))
             thread=threading.Thread(target=server.serve_forever,daemon=True); thread.start()
             try:
-                db=AsyncMongoMockClient().test
+                db=make_test_db()
                 queue=VideoQueue(db.media,owner='tester'); await queue.ensure(); await queue.acquire()
                 candidate={'_id':'article','status':'candidate','title':'Тест',
                            'summary':'Компания рассказала о выпуске новой технологии. ' * 3,'collected_at':'2026'}

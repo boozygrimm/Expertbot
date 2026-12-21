@@ -72,7 +72,7 @@ async def _merge_latest_results(
         {'$match': query},
         {'$group': {'_id': f'${id_field}', 'latest': {'$max': f'${time_field}'}}},
     ]
-    async for row in collection.aggregate(pipeline, allowDiskUse=True):
+    async for row in await collection.aggregate(pipeline, allowDiskUse=True):
         player_id = row['_id']
         timestamp = row['latest']
         if (isinstance(player_id, bool) or not isinstance(player_id, int)

@@ -10,7 +10,7 @@ os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
 from PIL import Image, ImageDraw
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import image_vision, image_focus, news_image_codec, news_picture, owner_drafts, owner_program, story_audio, story_editor
 from tests.test_editor_client import Response, Session
 from tests.test_owner_drafts import DRAFT, SOURCE, URL
@@ -67,7 +67,7 @@ class VisionClientTests(unittest.IsolatedAsyncioTestCase):
 
 class VisionFlowTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         self.image = thumbnail()
         self.fetch = AsyncMock(return_value={'summary': SOURCE, 'media': {'kind': 'photo', 'url': 'https://cdn4.telesco.pe/file/x'}})
         self.fetch_image = AsyncMock(return_value=self.image)

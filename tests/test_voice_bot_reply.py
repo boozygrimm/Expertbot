@@ -9,14 +9,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from handlers import admin_panel, audio_transcription, auth, bender_clip, ex_logic, logger, response_choice, voice_context, voice_rec
 from tests.test_voice_history_context import event
 
 
 class VoiceBotReplyTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        database = AsyncMongoMockClient().test
+        database = make_test_db()
         self.db = SimpleNamespace(messages=database.messages, settings=database.settings,
                                   personas=database.personas, auth_chats=database.auth_chats,
                                   ex_response_choices=database.choices)

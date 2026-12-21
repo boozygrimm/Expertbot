@@ -1,7 +1,7 @@
 """Public article image discovery, bounded downloads and owner review path."""
 import unittest
 from unittest.mock import AsyncMock, patch
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import article_fetch, news_image_fetch, news_image_codec, owner_drafts
 from tests.test_news_images import picture_bytes
 from tests.test_owner_drafts import SOURCE, DRAFT
@@ -47,7 +47,7 @@ class ArticleImagesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(article['media'], {'kind': 'article_image', 'url': 'https://example.com/photos/cover.png'})
         image_session = Session([Response(picture_bytes(), mime='image/png')])
         with patch.object(news_image_fetch.aiohttp, 'ClientSession', return_value=image_session):
-            db = AsyncMongoMockClient().test
+            db = make_test_db()
             await owner_drafts.create(db, 123, 10, 'https://example.com/news/story', '')
             await owner_drafts.process_new(db, 123, 10, AsyncMock(return_value=article),
                 AsyncMock(return_value=DRAFT), news_image_fetch.fetch_thumbnail)

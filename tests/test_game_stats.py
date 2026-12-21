@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
 
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 from config import ADMIN_ID
 from handlers import game_stats
@@ -25,7 +25,7 @@ def message(text, user_id=ADMIN_ID, reply_to=None):
 
 class GameStatsTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         patch.object(game_stats, 'db', self.db).start()
         self.addCleanup(patch.stopall)
         # `spawn` внутри модуля подменён, чтобы таймеры удаления не висели.

@@ -7,8 +7,8 @@ pytest>=7.0,<10
 pytest-asyncio>=0.21,<2
 pytest-xdist>=3.5,<4
 
-# Optional MongoDB simulator for persistent video queue tests.
-mongomock-motor>=0.0.36
+# Тесты ходят в настоящую MongoDB (tests/_testmongo.py, TEST_MONGO_URI);
+# в CI её поднимает service-контейнер в .github/workflows/checks.yml.
 
 # Бинарник ffmpeg для видео-тестов. 21 модуль импортирует этот пакет на уровне
 # модуля, поэтому без него pytest падает на сборке (не skip), а тесты, которым

@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
@@ -13,7 +13,7 @@ from news_prototype import general_queue, general_sources, owner_drafts, owner_t
 
 @pytest.fixture
 def context():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     fake = SimpleNamespace(db=db)
     patches = [patch.object(m, 'db', fake) for m in (panel, tools, news_owner_drafts, owner_news_actions)]
     patches += [patch.object(panel, 'ADMIN_ID', 123), patch.object(tools, 'ADMIN_ID', 123),

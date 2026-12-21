@@ -942,3 +942,13 @@ unlock теперь при любом поводе к записи.
 - Локали: ключ `sceneRobot` RU/EN + 7 пакетов (uk/fa/it/es/pt/fr/de), версии-хеши пересчитаны.
 - Проверки: `node --test snowball_miniapp/test.mjs` — 81/81 (3 новых: масштаб/место, полёт, интеграция ходьба+бросок на фейковом DOM); `build_snowball.py` → `snowball.html` build `52456913f364`; `check_build.py` OK. Игровая логика не тронута (чистый визуал).
 - Грабли: параллельные `edit_file` в один файл могут теряться — правки одного файла наносить по одной и верифицировать grep'ом.
+
+## 2026-12-21 — Миграция Motor → PyMongo Async API
+
+План с отметками выполнения: `docs/PYMONGO_ASYNC_MIGRATION_PLAN.md`. Решения владельца: тесты сразу на настоящей MongoDB (подделку и Motor — совсем), проверка локально имитацией + настоящая Mongo в CI, аккуратное закрытие при остановке.
+
+- Продакшен: `database.py` — `AsyncMongoClient` вместо `AsyncIOMotorClient` + `Database.close()`; `main.py` — `await db.close()` в shutdown; `news_prototype/live_trial.py` — новый клиент + `await connection.close()`; `await` перед `aggregate()` в 7 местах (anachronism, game_stats, image_gen, pole_chudes ×2, raid_api, raid_player_stats). `io_loop`/`to_list(0)`/`each`/сессий/GridFS/`list_indexes` в проекте не было — проверять нечего.
+- Тесты: `mongomock-motor` выброшен. Новый `tests/_testmongo.py` (`TEST_MONGO_URI`, уникальная временная БД на тест, `SkipTest` без базы, fake-режим). Переписаны 78 файлов. Особые случаи: фиксированные имена БД → уникальные; мок `aggregate` в `test_image_providers` → AsyncMock с курсором (иначе `await` на MagicMock и зависание очереди); в снежковом харнессе `handlers.db` подменён тестовой базой (иначе welcome-claim на живой БД ломает лаунчер-тесты) + seed в тесте про отказ lookup'а. `tests/conftest.py` — чистка `testdb_*` в начале/конце прогона (настоящий режим).
+- Локальная проверка: FerretDB в песочницу не доставить (релизные хосты GitHub режется egress; в PyPI/npm готового сервера нет) — вместо неё имитация в `/tmp/fakeapi` (mongomock-motor с патчами `aggregate`/`close` → корутины под форму PyMongo Async). Полный набор: 1628 passed, 3 skipped, 2839 subtests; строгий mongo-поднабор (`-W error::RuntimeWarning` + PytestUnraisable): 345 passed чисто.
+- Зависимости/CI: `requirements.txt` — `motor>=3.6,<4` → `pymongo>=4.9,<5`; `requirements-test.txt` — без mongomock-motor; `checks.yml` — service `mongo:7` в pytest-core и pytest-studio + `TEST_MONGO_URI`. Чистое окружение: `import motor` падает, `import database` работает. Node-тесты 81/81.
+- Риск до CI: настоящая MongoDB vs имитация (TTL-монитор ~60 с против eager-подделки; отдельные операторы) — финальная правда за CI-прогоном PR с сервисом Mongo.

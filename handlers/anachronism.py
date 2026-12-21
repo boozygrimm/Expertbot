@@ -109,7 +109,7 @@ async def start_anachronism(message: types.Message):
         {"$match": {"user_id": user_id, "chat_id": chat_id}},
         {"$group": {"_id": None, "balance": {"$sum": "$score"}}}
     ]
-    cursor = db.economy.aggregate(pipeline)
+    cursor = await db.economy.aggregate(pipeline)
     res = await cursor.to_list(length=1)
     balance = res[0]["balance"] if res else 0
     

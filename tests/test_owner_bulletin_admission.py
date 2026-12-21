@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from unittest.mock import AsyncMock, patch
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 from news_prototype import owner_bulletin, owner_bulletin_sources, owner_bulletin_admission as admission, owner_trial, news_queue
 from tests.test_owner_drafts import SOURCE
 from tests.test_bulletin_foundation import response
@@ -9,7 +9,7 @@ from tests.test_bulletin_foundation import response
 
 class AdmissionTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.db = AsyncMongoMockClient().test
+        self.db = make_test_db()
         p = patch.object(owner_trial, 'runtime_enabled', AsyncMock(return_value=True)); p.start(); self.addCleanup(p.stop)
 
     async def prepare(self, count=2, number=99):
@@ -22,7 +22,7 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
     async def test_2_5_10_20_atomic_admission_once_and_exact_snapshot(self):
         for count in (2, 5, 10, 20):
             with self.subTest(count=count):
-                self.db = AsyncMongoMockClient().test
+                self.db = make_test_db()
                 item = await self.prepare(count)
                 expected = await owner_bulletin.approved_payload(self.db, 123, 99, item['revision'])
                 result = await asyncio.gather(*[admission.approve(self.db, 123, 99, item['revision']) for _ in range(3)])

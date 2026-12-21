@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import os
 
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
@@ -55,7 +55,7 @@ def test_fallback_multitopic_and_ad_markers():
 
 @pytest.mark.asyncio
 async def test_topic_balance_uses_headline_not_just_publisher():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     ai_key = await general_queue.add_news(db, 'https://example.com/ai', now=NOW)
     sport_key = await general_queue.add_news(db, 'https://example.com/sport', now=NOW)
     await db.news_general_candidates.update_one({'_id': ai_key}, {'$set': {
@@ -70,7 +70,7 @@ async def test_topic_balance_uses_headline_not_just_publisher():
 
 @pytest.mark.asyncio
 async def test_ads_and_similar_stories_are_deferred_but_manually_selectable():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     first = await general_queue.add_news(db, 'https://example.com/first', now=NOW)
     duplicate = await general_queue.add_news(db, 'https://example.com/duplicate', now=NOW)
     advert = await general_queue.add_news(db, 'https://example.com/advert', now=NOW)

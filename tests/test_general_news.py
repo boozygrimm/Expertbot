@@ -4,7 +4,7 @@ import os
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from mongomock_motor import AsyncMongoMockClient
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 os.environ.setdefault('MONGO_URI', 'mongodb://localhost:27017')
 os.environ.setdefault('TELEGRAM_TOKEN', '123456:TESTTOKEN')
@@ -64,7 +64,7 @@ def item(url, source='openai', title='A story', at=NOW-timedelta(hours=1)):
 
 @pytest.mark.asyncio
 async def test_storage_dedup_claim_and_old_cleanup():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     sample = [item('https://example.com/news?utm_source=one'), item('https://example.com/news?utm_source=two'),
               item('https://t.me/SenseiDurova/20', 'cointelegraph'),
               item('https://t.me/s/SenseiDurova/21', 'cointelegraph'),
@@ -85,7 +85,7 @@ async def test_storage_dedup_claim_and_old_cleanup():
 
 @pytest.mark.asyncio
 async def test_hide_stale_hides_old_collected_and_keeps_manual_drafts_and_basket():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await queue.poll(db, now=NOW, fetch=AsyncMock(return_value=([item('https://example.com/old')], [])))
     old_key = (await db.news_general_candidates.find_one({}))['_id']
     manual = await queue.add_news(db, 'https://example.com/manual', now=NOW)
@@ -103,7 +103,7 @@ async def test_hide_stale_hides_old_collected_and_keeps_manual_drafts_and_basket
 
 @pytest.mark.asyncio
 async def test_hide_stale_keeps_basket_and_draft_ready_items():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await queue.poll(db, now=NOW, fetch=AsyncMock(return_value=(
         [item('https://example.com/a'), item('https://example.com/b')], [])))
     docs = await db.news_general_candidates.find({}).to_list(length=10)
@@ -119,7 +119,7 @@ async def test_hide_stale_keeps_basket_and_draft_ready_items():
 
 @pytest.mark.asyncio
 async def test_collected_news_is_retained_and_bad_inputs_rejected():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await queue.poll(db, now=NOW, fetch=AsyncMock(return_value=([item('https://example.com/a')], [])))
     await queue.poll(db, now=NOW+timedelta(days=8), fetch=AsyncMock(return_value=([], [])))
     assert await db.news_general_candidates.count_documents({}) == 1
@@ -142,7 +142,7 @@ def test_fairness_uses_topic_before_source_but_not_invented_story_dedup():
 @pytest.mark.asyncio
 async def test_prepare_creates_one_unverified_owner_draft_without_render():
     from news_prototype import owner_drafts
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await queue.poll(db, now=NOW, fetch=AsyncMock(return_value=([item('https://example.com/a')], [])))
     record = await db.news_general_candidates.find_one({})
     fetch = AsyncMock(return_value={'title': 'A story', 'summary': 'Достоверный материал. ' * 10})
@@ -164,7 +164,7 @@ async def test_prepare_creates_one_unverified_owner_draft_without_render():
 @pytest.mark.asyncio
 async def test_prepare_does_not_reuse_existing_draft_or_replay_after_failure():
     from news_prototype import owner_drafts
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await queue.poll(db, now=NOW, fetch=AsyncMock(return_value=([item('https://example.com/a')], [])))
     record = await db.news_general_candidates.find_one({})
     ident = queue.draft_id_for(record['_id'])
@@ -178,7 +178,7 @@ async def test_prepare_does_not_reuse_existing_draft_or_replay_after_failure():
 @pytest.mark.asyncio
 async def test_ambiguous_draft_creation_is_not_retried():
     from news_prototype import owner_drafts
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     await queue.poll(db, now=NOW, fetch=AsyncMock(return_value=([item('https://example.com/a')], [])))
     record = await db.news_general_candidates.find_one({})
     with patch.object(owner_drafts, 'create', new=AsyncMock(side_effect=OSError('lost response'))) as create:
@@ -192,7 +192,7 @@ async def test_ambiguous_draft_creation_is_not_retried():
 @pytest.mark.asyncio
 async def test_source_add_remove_restore_and_no_draft_deletion():
     from news_prototype import general_sources
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     channel = await general_sources.add_source(db, 'telegram', 'Канал', 'https://t.me/s/ExampleNews', 'culture')
     same = await general_sources.add_source(db, 'telegram', 'Канал', '@examplenews', 'culture')
     assert same == channel
@@ -228,7 +228,7 @@ def test_invalid_sources_are_rejected(kind, location):
 @pytest.mark.asyncio
 async def test_custom_sources_collected_and_removed_during_fetch():
     from news_prototype import general_sources
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     for builtin in general_sources.builtin_sources():
         await general_sources.remove_source(db, builtin['id'])
     custom = await general_sources.add_source(db, 'rss', 'Свой сайт', 'https://example.com/feed')
@@ -253,7 +253,7 @@ async def test_custom_sources_collected_and_removed_during_fetch():
 
 @pytest.mark.asyncio
 async def test_add_and_remove_single_news_without_refetch_or_duplicate():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     key = await queue.add_news(db, 'https://example.com/article?utm_source=test', now=NOW)
     item1 = await db.news_general_candidates.find_one({'_id': key})
     assert item1['source'] == 'example.com' and item1['published_at'] == ''
@@ -275,7 +275,7 @@ async def test_add_and_remove_single_news_without_refetch_or_duplicate():
 async def test_prepare_can_run_independent_check_after_draft():
     import json
     from news_prototype import owner_drafts, story_review
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     key = await queue.add_news(db, 'https://example.com/a', now=NOW)
     fetch = AsyncMock(return_value={'title': 'Новость', 'summary': 'Достоверный материал. ' * 10})
     draft = AsyncMock(return_value={'decision': 'draft', 'verification': 'needs_review',
@@ -294,7 +294,7 @@ async def test_prepare_can_run_independent_check_after_draft():
 
 @pytest.mark.asyncio
 async def test_owner_removed_news_survives_retention_and_repoll():
-    db = AsyncMongoMockClient().test
+    db = make_test_db()
     one = item('https://example.com/removed')
     await queue.poll(db, now=NOW, fetch=AsyncMock(return_value=([one], [])))
     saved = await db.news_general_candidates.find_one({})

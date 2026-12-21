@@ -257,11 +257,11 @@ class TelegramPostTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_editor_receives_selected_post_and_accent(self):
         try:
-            from mongomock_motor import AsyncMongoMockClient
+            from tests._testmongo import AVAILABLE, make_test_client, make_test_db
             from news_prototype import editorial_queue
         except ImportError:
             self.skipTest('mongomock-motor is optional')
-        db=AsyncMongoMockClient().test
+        db=make_test_db()
         await db.candidates.insert_one({'_id':'manual:1:2', 'status':'candidate', 'source_id':'manual',
                                         'url':'https://t.me/ExampleNews/102', 'accent':'сроки', 'collected_at':'2026'})
         title, body = telegram_post.extract_post(PAGE, 'ExampleNews/102')
@@ -277,11 +277,11 @@ class TelegramPostTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_failed_or_short_post_is_not_sent_to_model(self):
         try:
-            from mongomock_motor import AsyncMongoMockClient
+            from tests._testmongo import AVAILABLE, make_test_client, make_test_db
             from news_prototype import editorial_queue
         except ImportError:
             self.skipTest('mongomock-motor is optional')
-        db=AsyncMongoMockClient().test
+        db=make_test_db()
         await db.candidates.insert_one({'_id':'manual:1:2', 'status':'candidate', 'source_id':'manual',
                                         'url':'https://t.me/ExampleNews/102', 'accent':'сроки', 'collected_at':'2026'})
         draft=AsyncMock()

@@ -4,16 +4,13 @@ import unittest
 
 from bender_queue import QUEUE_ID, QUEUE_LIMIT, LeaseLost, VideoQueue, now
 
-try:
-    from mongomock_motor import AsyncMongoMockClient
-except ImportError:
-    AsyncMongoMockClient = None
+from tests._testmongo import AVAILABLE, make_test_client, make_test_db
 
 
-@unittest.skipIf(AsyncMongoMockClient is None, 'install mongomock-motor for MongoDB queue tests')
+@unittest.skipIf(not AVAILABLE, 'needs a test MongoDB (TEST_MONGO_URI)')
 class QueueTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.collection = AsyncMongoMockClient().test.video_queue
+        self.collection = make_test_db().video_queue
         self.first = VideoQueue(self.collection, owner='first')
         self.second = VideoQueue(self.collection, owner='second')
         await self.first.ensure()
