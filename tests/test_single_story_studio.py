@@ -11,7 +11,7 @@ from PIL import Image
 
 from news_prototype import (bulletin_layered_video, bulletin_wide_screen, news_image_codec,
                             podcast_audio_trial, story_audio, story_pipeline, story_studio_video)
-from tests.test_podcast_video_trial import make_segment
+from tests._trial_helpers import make_segment
 from tests.test_owner_drafts import DRAFT
 
 

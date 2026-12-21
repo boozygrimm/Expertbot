@@ -7,7 +7,7 @@ from news_prototype import (bender_trial, bulletin_layered_video as video,
                             bulletin_timing, bulletin_wide_screen, combined_trial,
                             podcast_audio_trial, podcast_video_trial)
 from tests.test_bulletin_pipeline import payload
-from tests.test_podcast_video_trial import make_segment
+from tests._trial_helpers import make_segment
 
 
 class BulletinLayeredVideoTests(unittest.TestCase):

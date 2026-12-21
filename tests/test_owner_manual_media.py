@@ -22,7 +22,7 @@ from news_prototype import (bulletin_timing, news_image_codec, owner_drafts, own
                             telegram_public_source)
 from tests.test_owner_drafts import DRAFT, SOURCE, URL
 from tests.test_bulletin_video_worker_integration import source_mp4  # noqa: F401  (pytest fixture)
-from tests.test_podcast_video_trial import make_segment
+from tests._trial_helpers import make_segment
 
 OWNER = 123
 
