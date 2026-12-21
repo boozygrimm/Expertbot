@@ -106,6 +106,7 @@
     "timeDays": "{d} T {h} Std",
     "sceneTitle": "Festungs-Szene",
     "sceneHint": "Tippe auf ein Gebäude, um seine Ausbaukarte zu öffnen.",
+    "sceneRobot": "Bauroboter — tippe ihn an und er wirft einen Schneeball direkt auf den Bildschirm",
     "sceneLoading": "Szene wird geladen…",
     "sceneBuilding": "Baue… {time}",
     "closeCard": "Schließen",

@@ -168,6 +168,7 @@ const STRINGS = {
     timeDays: '{d} д {h} ч',
     sceneTitle: 'Сцена крепости',
     sceneHint: 'Нажми на постройку, чтобы открыть карточку прокачки.',
+    sceneRobot: 'Робот-строитель — нажми, и он кинет снежок прямо в экран',
     sceneLoading: 'Загружаем сцену…',
     sceneBuilding: 'Строится… {time}',
     closeCard: 'Закрыть',
@@ -287,6 +288,7 @@ const STRINGS = {
     timeDays: '{d} d {h} h',
     sceneTitle: 'Fortress scene',
     sceneHint: 'Tap a building to open its upgrade card.',
+    sceneRobot: 'Builder robot — tap it and it will throw a snowball at the screen',
     sceneLoading: 'Loading the scene…',
     sceneBuilding: 'Building… {time}',
     closeCard: 'Close',
@@ -327,13 +329,13 @@ function normalizeLang(raw) {
 // Черновые пакеты не появляются в выборе и не загружаются при старте.
 // Версия совпадает с первыми 12 символами sha256 файла и проверяется тестом.
 const LOCALE_PACKS = Object.freeze({
-  uk: Object.freeze({ path: 'snowball_miniapp/locales/uk.json', version: 'd2acd64b39de' }),
-  fa: Object.freeze({ path: 'snowball_miniapp/locales/fa.json', version: '92ccc857309e' }),
-  it: Object.freeze({ path: 'snowball_miniapp/locales/it.json', version: '85684e9ef3d9' }),
-  es: Object.freeze({ path: 'snowball_miniapp/locales/es.json', version: '71a9e496e6f3' }),
-  pt: Object.freeze({ path: 'snowball_miniapp/locales/pt.json', version: '7d5872866670' }),
-  fr: Object.freeze({ path: 'snowball_miniapp/locales/fr.json', version: '86ed8121a386' }),
-  de: Object.freeze({ path: 'snowball_miniapp/locales/de.json', version: '0f884599f3e3' }),
+  uk: Object.freeze({ path: 'snowball_miniapp/locales/uk.json', version: 'e6a74368bf44' }),
+  fa: Object.freeze({ path: 'snowball_miniapp/locales/fa.json', version: '8247f2bb9aa8' }),
+  it: Object.freeze({ path: 'snowball_miniapp/locales/it.json', version: '7de6e962b6f1' }),
+  es: Object.freeze({ path: 'snowball_miniapp/locales/es.json', version: 'af8dfd08ec06' }),
+  pt: Object.freeze({ path: 'snowball_miniapp/locales/pt.json', version: '806e22878ffe' }),
+  fr: Object.freeze({ path: 'snowball_miniapp/locales/fr.json', version: '31a5b1bc9d81' }),
+  de: Object.freeze({ path: 'snowball_miniapp/locales/de.json', version: '6c7b66d06c36' }),
 });
 const PLANNED_LOCALES = Object.freeze(['uk', 'fa', 'it', 'es', 'pt', 'fr', 'de']);
 // Сверяется с серверным реестром эффектов отдельным тестом.
@@ -903,6 +905,9 @@ function sceneLayers(manifest, branches) {
       h: Number(spec.h || 0),
       stage: layer.kind === 'character' ? null : sceneStage(level, table),
       level,
+      // Идёт ли стройка: спрайт слегка «работает» (CSS), а робот по прибытии
+      // к такой постройке подпрыгивает рядом.
+      building: !!(layer.branch && byKey[layer.branch] && byKey[layer.branch].building),
     });
   });
   return out;
@@ -947,6 +952,61 @@ function sceneHitLabel(view) {
   if (!view) return '';
   const roman = Number(view.level) > 0 ? (LEVEL_ROMAN[Number(view.level)] || '') : '';
   return [view.title || '', roman].filter(Boolean).join(' ');
+}
+
+// Анимации сцены: робот-строитель ходит к выбранной постройке и кидает
+// снежок «в экран» по нажатию на себя (решение владельца 2026-12-21).
+// Чистая математика вынесена из createApp и тестируется без DOM.
+
+function clamp01(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(1, n));
+}
+
+function easeInOutCubic(t) {
+  const x = clamp01(t);
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
+// Перспективный масштаб робота по глубине ряда: у дальней стены (base 0.36)
+// он заметно меньше домашнего переднего места (base робота из манифеста).
+function robotScaleForBase(base, homeBase) {
+  const home = Number(homeBase) || 0.855;
+  const t = clamp01((Number(base) - 0.36) / Math.max(0.05, home - 0.36));
+  return 0.68 + 0.32 * t;
+}
+
+// Место, где робот встаёт рядом с постройкой: сбоку, с той стороны, откуда
+// пришёл (стена в центре — к ближайшему краю), чуть впереди её основания.
+function robotStandSpot(building, robot, fromCx) {
+  const scale = robotScaleForBase(building.base, robot.base);
+  const half = (Number(robot.w || 0) * scale) / 2;
+  const side = Number(fromCx) <= Number(building.cx || 0) ? -1 : 1;
+  const wanted = Number(building.cx || 0) +
+    side * (Number(building.w || 0) / 2 + half + 0.012);
+  return {
+    cx: Math.max(half, Math.min(1 - half, wanted)),
+    base: Math.min(0.97, Number(building.base || 0) + 0.015),
+    scale,
+  };
+}
+
+// Точка полёта снежка «в экран»: квадратичная кривая Безье с подъёмом дуги,
+// размер растёт к концу (снежок приближается к зрителю). Все доли сцены:
+// from/to — {x, y} центры, size — ширина от ширины сцены.
+function snowballFlightPoint(from, to, t) {
+  const k = clamp01(t);
+  const cx = (Number(from.x) + Number(to.x)) / 2;
+  const cy = Math.min(Number(from.y), Number(to.y)) - 0.14;
+  const a = (1 - k) * (1 - k);
+  const b = 2 * (1 - k) * k;
+  const c = k * k;
+  return {
+    x: a * Number(from.x) + b * cx + c * Number(to.x),
+    y: a * Number(from.y) + b * cy + c * Number(to.y),
+    size: 0.045 + 0.255 * k * k,
+  };
 }
 
 function placeBox(node, box) {
@@ -1106,6 +1166,20 @@ function createApp(options) {
   let sceneCardSig = '';
   const sceneLayerNodes = {};
   const sceneHitNodes = {};
+  // Робот-строитель: домашняя позиция — из манифеста; robotPos — текущая
+  // (null = дом). lastSceneLayers — последний рендер сцены для маршрутов.
+  let robotLayer = null;
+  let robotPos = null;
+  let robotWalk = null;
+  let robotWalkRaf = null;
+  let robotThrowRaf = null;
+  let robotThrowing = false;
+  let robotSplatTimer = null;
+  let robotArriveTimer = null;
+  let robotHitEntry = null;
+  let sceneFxBall = null;
+  let sceneFxSplat = null;
+  let lastSceneLayers = [];
   let artBgLoaded = false;
   let artBgStarted = false;
 
@@ -1448,6 +1522,10 @@ function createApp(options) {
     const seen = {};
     layers.forEach((layer) => {
       seen[layer.id] = true;
+      if (layer.kind === 'character') {
+        robotLayer = { id: layer.id, cx: layer.cx, base: layer.base,
+          w: layer.w, h: layer.h };
+      }
       let entry = sceneLayerNodes[layer.id];
       if (!entry) {
         const img = doc.createElement('img');
@@ -1472,6 +1550,10 @@ function createApp(options) {
         if (layer.branch) entry.img.dataset.branch = layer.branch;
         if (layer.stage) entry.img.dataset.stage = String(layer.stage);
       }
+      // Строящаяся постройка слегка «работает» (CSS-вигл у основания).
+      if (entry.img.classList) {
+        entry.img.classList.toggle('scene-building-inprogress', !!layer.building);
+      }
       const box = [
         pct(layer.cx - layer.w / 2), pct(layer.base - layer.h),
         pct(layer.w), pct(layer.h),
@@ -1487,6 +1569,9 @@ function createApp(options) {
       const entry = sceneLayerNodes[id];
       if (!seen[id] && entry && entry.img) entry.img.hidden = true;
     });
+    // Рендер по тику не должен сбрасывать робота на дом посреди ходьбы:
+    // возвращаем текущую анимированную позицию поверх домашних координат.
+    if (robotLayer && robotPos) applyRobotPos(robotPos, !!robotWalk);
   }
 
   function renderSceneHits(views, layers) {
@@ -1520,6 +1605,28 @@ function createApp(options) {
       entry.button.classList.toggle('scene-hit-selected', selectedBranch === box.branch);
       entry.button.classList.toggle('scene-hit-building', !!view.building);
     });
+    // Кнопка робота — поверх построек и всегда над его текущей позицией:
+    // нажатие запускает бросок снежка «в экран» (см. robotThrowSnowball).
+    if (robotLayer) {
+      if (!robotHitEntry) {
+        const button = doc.createElement('button');
+        button.type = 'button';
+        button.className = 'scene-hit scene-robot-hit';
+        button.dataset.robot = '1';
+        button.addEventListener('click', () => robotThrowSnowball());
+        container.appendChild(button);
+        robotHitEntry = { button };
+      }
+      robotHitEntry.button.setAttribute('aria-label', t('sceneRobot'));
+      const pos = currentRobotPos();
+      if (pos) {
+        const w = robotLayer.w * pos.scale;
+        const h = robotLayer.h * pos.scale;
+        placeBox(robotHitEntry.button, {
+          left: pos.cx - w / 2, top: pos.base - h, w, h, base: pos.base,
+        });
+      }
+    }
   }
 
   function renderSceneCard(views, now) {
@@ -1594,6 +1701,7 @@ function createApp(options) {
       }
       const views = describeBranches(state, lang, now);
       const layers = sceneLayers(artManifest, views);
+      lastSceneLayers = layers;
       renderSceneLayers(layers);
       renderSceneHits(views, layers);
       renderSceneCard(views, now);
@@ -1618,11 +1726,264 @@ function createApp(options) {
   function selectBranch(branch) {
     selectedBranch = selectedBranch === branch ? null : branch;
     if (state) renderState();
+    // Робот идёт к выбранной постройке (или домой при закрытии карточки) —
+    // пока карточка открыта, он стоит рядом и «работает».
+    if (robotLayer) {
+      const from = currentRobotPos();
+      if (selectedBranch) {
+        const layer = (lastSceneLayers || []).find(
+          (item) => item.branch === selectedBranch && item.kind === 'building');
+        if (layer && from) {
+          walkRobotTo(robotStandSpot(layer, robotLayer, from.cx), selectedBranch);
+        }
+      } else {
+        walkRobotTo(robotHomePos(), null);
+      }
+    }
     const wrap = $('scene-selected');
     if (selectedBranch && wrap && typeof wrap.scrollIntoView === 'function') {
       try {
         wrap.scrollIntoView({ block: 'nearest' });
       } catch (_) { /* ignore */ }
+    }
+  }
+
+  // --- Анимации робота-строителя: ходьба к постройкам и бросок в экран ---
+  // Позиция обновляется каждый кадр (доли сцены), покачивание/наклон —
+  // CSS-классами на спрайтах; математика — чистые функции выше файла.
+
+  function sceneNowMs() {
+    return (win.performance && typeof win.performance.now === 'function')
+      ? win.performance.now() : Date.now();
+  }
+
+  function sceneRaf(callback) {
+    if (typeof win.requestAnimationFrame === 'function') {
+      return win.requestAnimationFrame(callback);
+    }
+    return setTimeout(() => callback(Date.now()), 16);
+  }
+
+  function sceneCancelRaf(id) {
+    if (id === null || id === undefined) return;
+    if (typeof win.cancelAnimationFrame === 'function') win.cancelAnimationFrame(id);
+    else clearTimeout(id);
+  }
+
+  function robotHomePos() {
+    if (!robotLayer) return null;
+    return { cx: robotLayer.cx, base: robotLayer.base, scale: 1 };
+  }
+
+  function currentRobotPos() {
+    if (robotPos) return { ...robotPos };
+    return robotHomePos();
+  }
+
+  function robotImgNode() {
+    if (!robotLayer) return null;
+    const entry = sceneLayerNodes[robotLayer.id];
+    return entry ? entry.img : null;
+  }
+
+  function applyRobotPos(pos, walking) {
+    if (!pos || !robotLayer) return;
+    robotPos = { cx: pos.cx, base: pos.base, scale: pos.scale };
+    const w = robotLayer.w * pos.scale;
+    const h = robotLayer.h * pos.scale;
+    const left = pos.cx - w / 2;
+    const top = pos.base - h;
+    const img = robotImgNode();
+    if (img) {
+      img.style.left = pct(left);
+      img.style.top = pct(top);
+      img.style.width = pct(w);
+      img.style.height = pct(h);
+      if (img.classList) img.classList.toggle('scene-robot-walking', !!walking);
+    }
+    if (robotHitEntry) {
+      placeBox(robotHitEntry.button, { left, top, w, h, base: pos.base });
+    }
+  }
+
+  function cancelRobotWalk() {
+    if (robotWalkRaf !== null) sceneCancelRaf(robotWalkRaf);
+    robotWalkRaf = null;
+    robotWalk = null;
+    const img = robotImgNode();
+    if (img && img.classList) img.classList.toggle('scene-robot-walking', false);
+  }
+
+  function cancelRobotAnimations() {
+    cancelRobotWalk();
+    if (robotThrowRaf !== null) sceneCancelRaf(robotThrowRaf);
+    robotThrowRaf = null;
+    robotThrowing = false;
+    if (robotSplatTimer) clearTimeout(robotSplatTimer);
+    robotSplatTimer = null;
+    if (robotArriveTimer) clearTimeout(robotArriveTimer);
+    robotArriveTimer = null;
+    if (sceneFxBall) sceneFxBall.hidden = true;
+    if (sceneFxSplat) {
+      sceneFxSplat.hidden = true;
+      if (sceneFxSplat.classList) sceneFxSplat.classList.toggle('scene-splat-show', false);
+    }
+    const img = robotImgNode();
+    if (img && img.classList) {
+      img.classList.toggle('scene-robot-throw', false);
+      img.classList.toggle('scene-robot-happy', false);
+    }
+  }
+
+  function robotArrivedAt(branch) {
+    const img = robotImgNode();
+    if (img && img.classList) {
+      img.classList.toggle('scene-robot-happy', true);
+      if (robotArriveTimer) clearTimeout(robotArriveTimer);
+      robotArriveTimer = setTimeout(() => {
+        robotArriveTimer = null;
+        if (img.classList) img.classList.toggle('scene-robot-happy', false);
+      }, 600);
+    }
+    const entry = branch ? sceneLayerNodes[branch] : null;
+    if (entry && entry.img && entry.img.classList) {
+      entry.img.classList.toggle('scene-building-arrived', true);
+      setTimeout(() => {
+        if (entry.img.classList) entry.img.classList.toggle('scene-building-arrived', false);
+      }, 950);
+    }
+  }
+
+  function walkRobotTo(dest, branch) {
+    const from = currentRobotPos();
+    if (!from || !dest) return;
+    cancelRobotWalk();
+    if (robotThrowing) {
+      // Бросок важнее ходьбы: прерываем его анимацию жеста, снежок долетит сам.
+      if (robotThrowRaf !== null) sceneCancelRaf(robotThrowRaf);
+      robotThrowRaf = null;
+      robotThrowing = false;
+      const img0 = robotImgNode();
+      if (img0 && img0.classList) img0.classList.toggle('scene-robot-throw', false);
+      if (sceneFxBall) sceneFxBall.hidden = true;
+    }
+    const dx = dest.cx - from.cx;
+    const dy = dest.base - from.base;
+    const dist = Math.hypot(dx, dy);
+    const to = { cx: dest.cx, base: dest.base,
+      scale: dest.scale || robotScaleForBase(dest.base, robotLayer.base) };
+    if (dist < 0.005) {
+      applyRobotPos(to, false);
+      if (branch) robotArrivedAt(branch);
+      return;
+    }
+    const dur = Math.max(420, Math.min(1700, (dist / 0.55) * 1000));
+    const started = sceneNowMs();
+    robotWalk = { from, to, started, dur, branch: branch || null };
+    applyRobotPos(from, true);
+    const step = (ts) => {
+      if (!robotWalk) return;
+      const stamp = (typeof ts === 'number' && Number.isFinite(ts)) ? ts : sceneNowMs();
+      const t = clamp01((stamp - started) / dur);
+      const e = easeInOutCubic(t);
+      applyRobotPos({
+        cx: from.cx + (to.cx - from.cx) * e,
+        base: from.base + (to.base - from.base) * e,
+        scale: from.scale + (to.scale - from.scale) * e,
+      }, t < 1);
+      if (t < 1) {
+        robotWalkRaf = sceneRaf(step);
+      } else {
+        const arrivedBranch = robotWalk.branch;
+        robotWalk = null;
+        robotWalkRaf = null;
+        applyRobotPos(to, false);
+        if (arrivedBranch) robotArrivedAt(arrivedBranch);
+      }
+    };
+    robotWalkRaf = sceneRaf(step);
+  }
+
+  function ensureSceneFx() {
+    const stage = $('scene-stage');
+    if (!stage) return null;
+    if (!sceneFxBall) {
+      sceneFxBall = doc.createElement('div');
+      sceneFxBall.className = 'scene-snowball';
+      sceneFxBall.hidden = true;
+      stage.appendChild(sceneFxBall);
+      sceneFxSplat = doc.createElement('div');
+      sceneFxSplat.className = 'scene-splat';
+      sceneFxSplat.hidden = true;
+      stage.appendChild(sceneFxSplat);
+    }
+    return { ball: sceneFxBall, splat: sceneFxSplat };
+  }
+
+  function finishRobotThrow(to) {
+    const fx = ensureSceneFx();
+    robotThrowRaf = null;
+    robotThrowing = false;
+    const img = robotImgNode();
+    if (img && img.classList) img.classList.toggle('scene-robot-throw', false);
+    if (!fx) return;
+    fx.ball.hidden = true;
+    fx.splat.style.left = (to.x * 100).toFixed(2) + '%';
+    fx.splat.style.top = (to.y * 100).toFixed(2) + '%';
+    if (fx.splat.classList) fx.splat.classList.toggle('scene-splat-show', false);
+    fx.splat.hidden = false;
+    // Перезапуск CSS-анимации всплеска при повторных бросках.
+    if (typeof fx.splat.offsetWidth === 'number') void fx.splat.offsetWidth;
+    if (fx.splat.classList) fx.splat.classList.toggle('scene-splat-show', true);
+    if (robotSplatTimer) clearTimeout(robotSplatTimer);
+    robotSplatTimer = setTimeout(() => {
+      robotSplatTimer = null;
+      fx.splat.hidden = true;
+      if (fx.splat.classList) fx.splat.classList.toggle('scene-splat-show', false);
+    }, 1500);
+  }
+
+  function robotThrowSnowball() {
+    if (robotThrowing || !robotLayer) return;
+    const fx = ensureSceneFx();
+    const img = robotImgNode();
+    const pos = currentRobotPos();
+    if (!fx || !img || !pos) return;
+    cancelRobotWalk();
+    prepRobotThrow(img);
+    robotThrowing = true;
+    if (robotSplatTimer) clearTimeout(robotSplatTimer);
+    robotSplatTimer = null;
+    fx.splat.hidden = true;
+    if (fx.splat.classList) fx.splat.classList.toggle('scene-splat-show', false);
+    const rw = robotLayer.w * pos.scale;
+    const rh = robotLayer.h * pos.scale;
+    const from = { x: pos.cx + rw * 0.3, y: pos.base - rh * 0.52 };
+    const to = { x: 0.36 + Math.random() * 0.28, y: 0.3 + Math.random() * 0.26 };
+    const dur = 640;
+    const started = sceneNowMs();
+    fx.ball.hidden = false;
+    const step = (ts) => {
+      if (!robotThrowing) return;
+      const stamp = (typeof ts === 'number' && Number.isFinite(ts)) ? ts : sceneNowMs();
+      const t = clamp01((stamp - started) / dur);
+      const point = snowballFlightPoint(from, to, t);
+      fx.ball.style.left = (point.x * 100).toFixed(2) + '%';
+      fx.ball.style.top = (point.y * 100).toFixed(2) + '%';
+      fx.ball.style.width = (point.size * 100).toFixed(2) + '%';
+      if (t < 1) {
+        robotThrowRaf = sceneRaf(step);
+      } else {
+        finishRobotThrow(to);
+      }
+    };
+    robotThrowRaf = sceneRaf(step);
+  }
+
+  function prepRobotThrow(img) {
+    if (img.classList) {
+      img.classList.toggle('scene-robot-happy', false);
+      img.classList.toggle('scene-robot-throw', true);
     }
   }
 
@@ -2178,6 +2539,7 @@ function createApp(options) {
     if (tipTicker) clearInterval(tipTicker);
     ticker = null;
     tipTicker = null;
+    cancelRobotAnimations();
   }
 
   return {
@@ -2264,6 +2626,10 @@ export {
   sceneLayers,
   sceneHitBoxes,
   sceneHitLabel,
+  robotScaleForBase,
+  robotStandSpot,
+  snowballFlightPoint,
+  easeInOutCubic,
   artBaseUrl,
   deviceLite,
   initialViewMode,

@@ -106,6 +106,7 @@
     "timeDays": "{d} j {h} h",
     "sceneTitle": "Scène de la forteresse",
     "sceneHint": "Touche un bâtiment pour ouvrir sa carte d’amélioration.",
+    "sceneRobot": "Robot constructeur — touchez-le et il lancera une boule de neige droit sur l’écran",
     "sceneLoading": "Chargement de la scène…",
     "sceneBuilding": "Construction… {time}",
     "closeCard": "Fermer",

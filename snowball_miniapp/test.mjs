@@ -35,6 +35,10 @@ import {
   sceneLayers,
   sceneHitBoxes,
   sceneHitLabel,
+  robotScaleForBase,
+  robotStandSpot,
+  snowballFlightPoint,
+  easeInOutCubic,
   artBaseUrl,
   deviceLite,
   initialViewMode,
@@ -950,6 +954,42 @@ test('sceneHitBoxes keeps building touch areas separate, in frame and over sprit
   assert.equal(sceneHitLabel(null), '');
 });
 
+test('robot scale shrinks toward back rows and stand spot sits beside a building', () => {
+  assert.equal(robotScaleForBase(0.855, 0.855), 1);
+  assert.ok(Math.abs(robotScaleForBase(0.36, 0.855) - 0.68) < 1e-9);
+  const mid = robotScaleForBase(0.65, 0.855);
+  assert.ok(mid > 0.68 && mid < 1, 'middle rows are between back and home scale');
+  const warehouse = { cx: 0.19, base: 0.65, w: 0.3762 };
+  const robot = { cx: 0.5, base: 0.855, w: 0.1691, h: 0.15 };
+  // С центра робот подходит к левой постройке справа от неё, чуть впереди.
+  const spot = robotStandSpot(warehouse, robot, 0.5);
+  assert.ok(spot.cx > warehouse.cx, 'stands on the near side of a left building');
+  assert.ok(Math.abs(spot.base - 0.665) < 1e-9);
+  assert.ok(spot.cx + (robot.w * spot.scale) / 2 <= 1, 'fits inside the frame');
+  assert.ok(Math.abs(spot.scale - mid) < 1e-9);
+  // Центральная стена: подход с той стороны, откуда идём.
+  const walls = { cx: 0.5, base: 0.36, w: 0.5769 };
+  assert.ok(robotStandSpot(walls, robot, 0.2).cx < 0.5);
+  assert.ok(robotStandSpot(walls, robot, 0.8).cx > 0.5);
+});
+
+test('snowball flight arcs upward and grows toward the screen', () => {
+  const from = { x: 0.55, y: 0.78 };
+  const to = { x: 0.5, y: 0.4 };
+  const a = snowballFlightPoint(from, to, 0);
+  const b = snowballFlightPoint(from, to, 1);
+  const m = snowballFlightPoint(from, to, 0.5);
+  assert.deepEqual([a.x, a.y], [from.x, from.y]);
+  assert.deepEqual([b.x, b.y], [to.x, to.y]);
+  assert.ok(Math.abs(a.size - 0.045) < 1e-9);
+  assert.ok(Math.abs(b.size - 0.3) < 1e-9);
+  assert.ok(m.y < (from.y + to.y) / 2, 'arc rises above the straight line');
+  assert.ok(m.size > a.size && m.size < b.size);
+  assert.equal(easeInOutCubic(0), 0);
+  assert.equal(easeInOutCubic(1), 1);
+  assert.ok(Math.abs(easeInOutCubic(0.5) - 0.5) < 1e-9);
+});
+
 test('scene card reserves room so the close button cannot cover the level badge', () => {
   const css = readFileSync(join(HERE, 'snowball.css'), 'utf8');
   const head = css.match(/#scene-card \.branch-head\s*\{([^}]*)\}/);
@@ -1100,8 +1140,10 @@ test('scene loads lazily, renders layers and hit areas, and falls back to the pa
   assert.equal(doc._nodes['view-ico'].textContent, '☰');
   assert.equal(doc._nodes['view-cap'].textContent, STRINGS.ru.viewCap);
   assert.equal(doc._nodes['scene-layers'].children.length, ART_MANIFEST.layers.length);
-  assert.equal(doc._nodes['scene-hits'].children.length, PLATE_KEYS.length);
-  const hitKeys = doc._nodes['scene-hits'].children.map((node) => node.dataset.branch);
+  // Постройки + отдельная зона робота (бросок снежка по клику на него).
+  assert.equal(doc._nodes['scene-hits'].children.length, PLATE_KEYS.length + 1);
+  const hitKeys = doc._nodes['scene-hits'].children
+    .map((node) => node.dataset.branch).filter(Boolean);
   assert.deepEqual([...hitKeys].sort(), [...PLATE_KEYS].sort());
   const warehouseLayer = doc._nodes['scene-layers'].children
     .find((node) => node.dataset.layer === 'warehouse');
@@ -1186,6 +1228,50 @@ test('scene sprite follows the branch level and upgrades the layer image', async
   assert.equal(warehouseLayer().src, 'snowball_art/sprites/warehouse_3.webp');
   assert.equal(warehouseLayer().dataset.stage, '3');
   assert.equal(hit.children[0].textContent, 'Склад III');
+});
+
+test('robot walks to the tapped building and throws a snowball at the screen', async () => {
+  const calls = [];
+  const { app, doc } = buildApp({ fetch: sceneFetch(calls) });
+  app.start();
+  await app.refreshAll(true);
+  await flushAsync();
+  doc._nodes['scene-bg'].listeners.load.forEach((fn) => fn());
+  await flushAsync(1);
+
+  const robotImg = () => doc._nodes['scene-layers'].children
+    .find((node) => node.dataset.layer === 'robot');
+  assert.ok(String(robotImg().className).includes('scene-character'));
+  const robotHit = doc._nodes['scene-hits'].children
+    .find((node) => node.dataset.robot === '1');
+  assert.ok(robotHit, 'у робота есть своя зона нажатия поверх построек');
+  assert.equal(robotHit.attrs['aria-label'], STRINGS.ru.sceneRobot);
+  const homeLeft = robotImg().style.left;
+
+  // Тап по складу: карточка открыта, робот сразу идёт к постройке.
+  const hit = doc._nodes['scene-hits'].children
+    .find((node) => node.dataset.branch === 'warehouse');
+  hit.click();
+  assert.equal(doc._nodes['scene-card'].children[0].dataset.branch, 'warehouse');
+  assert.ok(robotImg().classList.contains('scene-robot-walking'),
+    'робот стартует к выбранной постройке');
+  await new Promise((resolve) => setTimeout(resolve, 1900));
+  assert.ok(!robotImg().classList.contains('scene-robot-walking'), 'ходьба завершена');
+  assert.notEqual(robotImg().style.left, homeLeft, 'робот стоит у постройки, не дома');
+
+  // Клик по роботу: замах и снежок в полёте к «экрану».
+  robotHit.click();
+  assert.ok(robotImg().classList.contains('scene-robot-throw'));
+  const ball = doc._nodes['scene-stage'].children
+    .find((node) => node.className === 'scene-snowball');
+  assert.ok(ball && ball.hidden === false, 'снежок летит');
+  await new Promise((resolve) => setTimeout(resolve, 850));
+  const splat = doc._nodes['scene-stage'].children
+    .find((node) => node.className === 'scene-splat');
+  assert.ok(splat && splat.hidden === false, 'всплеск на экране показан');
+  assert.ok(splat.classList.contains('scene-splat-show'));
+  assert.ok(!robotImg().classList.contains('scene-robot-throw'), 'замах завершён');
+  app.stop();
 });
 
 test('broken art keeps the simple panel and does not retry the manifest', async () => {

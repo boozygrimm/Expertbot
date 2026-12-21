@@ -106,6 +106,7 @@
     "timeDays": "{d} d {h} h",
     "sceneTitle": "Cena da fortaleza",
     "sceneHint": "Toca numa construção para abrir o cartão de melhoria.",
+    "sceneRobot": "Robô construtor — toca-lhe e ele lançará uma bola de neve direta ao ecrã",
     "sceneLoading": "A carregar a cena…",
     "sceneBuilding": "A construir… {time}",
     "closeCard": "Fechar",
