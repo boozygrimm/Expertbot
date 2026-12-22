@@ -111,11 +111,13 @@ JS_SOURCES = (
     'src/seasonal_event.js',
     'src/tree_retire.js',
     'src/valentine_event.js',
+    'src/spring_event.js',
     # Bundled through imports, so esbuild pulls it into the page: every module
     # that reaches the bundle must also reach the fingerprint, or a change to
     # this file alone keeps the old build_id and the Android Web-OTA updater
     # skips the update (remote build equals the current one).
     'src/valentine_pack.mjs',
+    'src/spring_pack.mjs',
 )
 SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            *JS_SOURCES, 'holiday_foundation/valentine.mjs', 'holiday_foundation/spring.mjs',

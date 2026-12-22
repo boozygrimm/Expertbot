@@ -132,6 +132,7 @@
     <canvas id="garage-snow-canvas" class="garage-snow-canvas" aria-hidden="true" hidden></canvas>
     <div class="garage-tree-overlay" id="garage-tree-overlay" aria-hidden="true" hidden></div>
     <div class="garage-valentine-scene" id="garage-valentine-scene" aria-hidden="true" hidden></div>
+    <div class="garage-spring-scene" id="garage-spring-scene" aria-hidden="true" hidden></div>
     <div class="raid-section-kicker"><span>01 / ПОДГОТОВКА</span><span>ОТКРЫТАЯ БЕТА · ОБЛАКО</span></div>
     <h3 class="picker-title" id="picker-title" tabindex="-1"><em>Гараж</em></h3>
     <p class="build-label">Сборка __RAID_BUILD__</p>
@@ -183,6 +184,11 @@
     <button type="button" class="valentine-music-btn" id="valentine-music-btn" hidden aria-pressed="false" aria-label="Музыка шкатулки" title="Музыка шкатулки"><img id="valentine-music-art" alt="" draggable="false"></button>
     </div>
     <div class="valentine-garage-button valentine-garage-static" id="valentine-garage-pending" hidden><span class="valentine-garage-icon" aria-hidden="true">📨</span><span class="valentine-garage-text"><span class="valentine-garage-label" id="valentine-garage-pending-label">Дед и пилоты готовят сюрприз в ангаре…</span></span></div>
+    <div class="spring-garage-row" id="spring-garage-row" hidden>
+    <button type="button" class="spring-garage-button" id="spring-garage-button" hidden aria-controls="spring-modal" aria-label="Открыть событие «Вирус икебаны»"><span class="spring-garage-icon" aria-hidden="true">🌷</span><span class="spring-garage-text"><span class="spring-garage-label" id="spring-garage-label">Вирус икебаны</span><span class="spring-garage-meta" id="spring-garage-progress"></span></span><span class="spring-garage-caret" aria-hidden="true">›</span></button>
+    <button type="button" class="spring-music-btn" id="spring-music-btn" hidden aria-pressed="false" aria-label="Музыка поляны" title="Музыка поляны"><img id="spring-music-art" alt="" draggable="false"></button>
+    </div>
+    <div class="spring-garage-button spring-garage-static" id="spring-garage-pending" hidden><span class="spring-garage-icon" aria-hidden="true">🌱</span><span class="spring-garage-text"><span class="spring-garage-label" id="spring-garage-pending-label">Дед и пилоты готовят сюрприз в ангаре…</span></span></div>
     <div class="picker-grid" id="picker-grid"></div>
     <p class="picker-foot">Мех «Авантюрист» доступен сразу, остальные открываются за трофеи. Игра в открытой бете — весь твой прогресс, достижения и рекорды сохраняются в облаке.</p>
     </div>
@@ -1154,6 +1160,65 @@
     <div class="valentine-body" id="valentine-souvenir-body"></div>
   </div>
 </div>
+
+
+<!-- Spring 2027 «Virus Ikebany»: event window, capsule, surprise, finale and souvenir -->
+<div class="spring-modal" id="spring-modal" role="dialog" aria-modal="true" aria-labelledby="spring-modal-title" hidden>
+  <div class="spring-card">
+    <header class="spring-header">
+      <h3 id="spring-modal-title">🌷 Вирус икебаны</h3>
+      <button type="button" class="menu-x-close spring-close-btn" id="spring-close" aria-label="Закрыть окно события"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
+    </header>
+        <div class="spring-tabs" id="spring-tabs" role="tablist" aria-label="Вирус икебаны" hidden>
+      <button type="button" class="spring-tab is-active" role="tab" id="spring-tab-showcase" aria-selected="true" aria-controls="garage-spring-banner" data-spring-tab="showcase">🌷 Витрина</button>
+      <button type="button" class="spring-tab" role="tab" id="spring-tab-flowers" aria-selected="false" aria-controls="garage-spring-banner" data-spring-tab="flowers">🪴 Цветы</button>
+      <button type="button" class="spring-tab" role="tab" id="spring-tab-quests" aria-selected="false" aria-controls="garage-spring-banner" data-spring-tab="quests">📋 Задания</button>
+      <button type="button" class="spring-tab" role="tab" id="spring-tab-ikebana" aria-selected="false" aria-controls="garage-spring-banner" data-spring-tab="ikebana">🌸 Икебаны</button>
+    </div>
+    <div class="spring-body" id="garage-spring-banner"></div>
+  </div>
+</div>
+
+<div class="spring-modal" id="spring-capsule-modal" role="dialog" aria-modal="true" aria-labelledby="spring-capsule-title" hidden>
+  <div class="spring-card">
+    <header class="spring-header">
+      <h3 id="spring-capsule-title"></h3>
+      <button type="button" class="menu-x-close spring-close-btn" id="spring-capsule-close" aria-label="Закрыть капсулу"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="spring-body" id="spring-capsule-body"></div>
+  </div>
+</div>
+
+<div class="spring-modal" id="spring-surprise-modal" role="dialog" aria-modal="true" aria-labelledby="spring-surprise-title" hidden>
+  <div class="spring-card">
+    <header class="spring-header">
+      <h3 id="spring-surprise-title"></h3>
+      <button type="button" class="menu-x-close spring-close-btn" id="spring-surprise-close" aria-label="Закрыть сюрприз"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="spring-body" id="spring-surprise-body"></div>
+  </div>
+</div>
+
+<div class="spring-modal" id="spring-final-modal" role="dialog" aria-modal="true" aria-labelledby="spring-final-title" hidden>
+  <div class="spring-card">
+    <header class="spring-header">
+      <h3 id="spring-final-title"></h3>
+      <button type="button" class="menu-x-close spring-close-btn" id="spring-final-close" aria-label="Закрыть окно финала"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="spring-body" id="spring-final-body"></div>
+  </div>
+</div>
+
+<div class="spring-modal" id="spring-souvenir-modal" role="dialog" aria-modal="true" aria-labelledby="spring-souvenir-title" hidden>
+  <div class="spring-card">
+    <header class="spring-header">
+      <h3 id="spring-souvenir-title"></h3>
+      <button type="button" class="menu-x-close spring-close-btn" id="spring-souvenir-close" aria-label="Закрыть окно выбора сувенира"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="spring-body" id="spring-souvenir-body"></div>
+  </div>
+</div>
+<div class="spring-pot-zoom" id="spring-pot-zoom" hidden><img id="spring-pot-zoom-img" alt=""></div>
 
 <script>
 /*__SCRIPT__*/

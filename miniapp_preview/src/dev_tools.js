@@ -9,7 +9,8 @@ import { isDevToolsEnabled, getDevClockOffsetMs, setDevClockOffsetMs, raidNow } 
 import { pickerOpen, renderClassPicker } from './modals_garage.js';
 import { applyDevValentineProgress, readDevValentineProgress } from './valentine_event.js';
 import { profileStorage } from './profile_visuals.js';
-import { applyDevSpringProgress, readDevSpringProgress, SPRING_POT_COUNT } from '../holiday_foundation/spring.mjs';
+import { readDevSpringProgress, SPRING_POT_COUNT } from '../holiday_foundation/spring.mjs';
+import { applyDevSpringProgress } from './spring_event.js';
 import { ensureValentinePack } from './valentine_pack.mjs';
 
 const LEVEL_MIN = 0;
@@ -60,7 +61,7 @@ const DEV_FIELDS = {
   level: ['dev-level-slider', 'Общий уровень мехов', 'devMechLevels', 'dev-level-value', '—', 0, 10, 1, 'Общий уровень мехов, кроме Авантюриста: ноль закрывает всех'],
   gifts: ['dev-gifts-slider', 'Февральские подарки', 'devGifts', 'dev-gifts-value', '—/20', 0, 20, 0, 'Собрано февральских подарков: от 0 до 20'],
   cards: ['dev-cards-slider', 'Валентинки', 'devCards', 'dev-cards-value', '—/29', 0, 29, 0, 'Собрано валентинок-писем: от 0 до 29, только после всех подарков'],
-  spring: ['dev-spring-slider', 'Весенние горшочки', 'devSpringPots', 'dev-spring-value', `—/${SPRING_POT_COUNT}`, 0, SPRING_POT_COUNT, 0, 'Горшочки «Первой поляны»: от 0 до 21'],
+  spring: ['dev-spring-slider', 'Весенние горшочки', 'devSpringPots', 'dev-spring-value', `—/${SPRING_POT_COUNT}`, 0, SPRING_POT_COUNT, 0, `Горшочки «Первой поляны»: от 0 до ${SPRING_POT_COUNT}`],
 };
 function devDrumsHtml() {
   const drum = (id, labelKey, labelDefault) => `<div class="dev-drum" id="${id}" tabindex="0" role="listbox" aria-label="${tx(labelDefault, labelKey)}"><div class="dev-drum-track"></div></div>`;
@@ -280,10 +281,10 @@ export function initDevTools() {
   const refreshSpring = () => {
     const state = readDevSpringProgress(profileStorage);
     if (springSlider) springSlider.value = String(state.pots);
-    if (springValue) springValue.textContent = tx('Горшочков: {n}/21', 'devSpringValue', { n: String(state.pots) });
+    if (springValue) springValue.textContent = tx('Горшочков: {n}/{max}', 'devSpringValue', { n: String(state.pots), max: String(SPRING_POT_COUNT) });
   };
   springSlider?.addEventListener('input', () => {
-    applyDevSpringProgress(profileStorage, { pots: Number(springSlider.value) || 0 });
+    applyDevSpringProgress({ pots: Number(springSlider.value) || 0 });
     refreshSpring();
   });
   if (typeof window !== 'undefined') window.addEventListener('raid:valentine-pack-status', refreshValentine);
