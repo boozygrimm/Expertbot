@@ -131,18 +131,18 @@
 
   /* v3.29 animations & backlights */
   .pot .ledbeam{position:absolute; left:6%; width:88%; top:var(--ledy); height:23%; pointer-events:none;
-    background:linear-gradient(180deg, color-mix(in srgb, var(--tint-solid) 20%, transparent), transparent 78%);
+    background:linear-gradient(180deg, color-mix(in srgb, var(--tint-solid) 32%, transparent), transparent 78%);
     clip-path:polygon(7% 0, 93% 0, 100% 100%, 0 100%); opacity:.55; animation:ledPulse var(--led-dur,3.4s) ease-in-out infinite; animation-delay:var(--led-delay,calc(var(--shelf,0) * -0.45s))}
   .pot .led{position:absolute; left:9%; width:82%; top:var(--ledy); height:5px; transform:translateY(-50%); border-radius:999px; pointer-events:none;
     background:linear-gradient(90deg, transparent, var(--tint-solid) 16%, #fff6e0 50%, var(--tint-solid) 84%, transparent);
-    box-shadow:0 0 12px 2px color-mix(in srgb, var(--tint-solid) 65%, transparent); opacity:.8; animation:ledPulse var(--led-dur,3.4s) ease-in-out infinite; animation-delay:var(--led-delay,calc(var(--shelf,0) * -0.45s))}
-  @keyframes ledPulse{0%,100%{opacity:.55}50%{opacity:.85}}
+    box-shadow:0 0 16px 3px color-mix(in srgb, var(--tint-solid) 85%, transparent); opacity:.8; animation:ledPulse var(--led-dur,3.4s) ease-in-out infinite; animation-delay:var(--led-delay,calc(var(--shelf,0) * -0.45s))}
+  @keyframes ledPulse{0%,100%{opacity:.45}50%{opacity:1}}
   .pot .halo{position:absolute; left:var(--cx); top:calc(var(--cy) - 7.5%); width:50%; aspect-ratio:1; transform:translate(-50%,-50%) scale(.6);
     border-radius:50%; pointer-events:none; opacity:0; transition:opacity .6s, transform .6s;
-    background:radial-gradient(circle, color-mix(in srgb, var(--tint-solid) 30%, transparent) 0%, color-mix(in srgb, var(--tint-solid) 10%, transparent) 45%, transparent 68%)}
+    background:radial-gradient(circle, color-mix(in srgb, var(--tint-solid) 48%, transparent) 0%, color-mix(in srgb, var(--tint-solid) 20%, transparent) 45%, transparent 68%)}
   .pot.st-sprout .halo{opacity:.45; transform:translate(-50%,-50%) scale(.75)}
   .pot.st-flower .halo{opacity:.85; transform:translate(-50%,-50%) scale(1); animation:haloPulse var(--halo-dur,3.8s) ease-in-out infinite; animation-delay:var(--halo-delay,calc(var(--cab,0) * -0.9s + var(--shelf,0) * -0.4s))}
-  @keyframes haloPulse{0%,100%{opacity:.72}50%{opacity:.92}}
+  @keyframes haloPulse{0%,100%{opacity:.55;transform:translate(-50%,-50%) scale(.94)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}}
   .pot.st-flower .flowerimg{animation:sway var(--sway-dur,4.6s) ease-in-out infinite; transform-origin:var(--tip) 100%; animation-delay:var(--sway-delay,calc(var(--cab,0) * -1.1s + var(--shelf,0) * -0.55s))}
   .pot.st-sprout .flowerimg{animation:swaySoft calc(var(--sway-dur,4.6s) * 0.8) ease-in-out infinite; transform-origin:var(--tip) 100%; animation-delay:var(--sway-delay,calc(var(--cab,0) * -0.8s + var(--shelf,0) * -0.5s))}
   @keyframes sway{0%,100%{transform:rotate(-0.9deg)}50%{transform:rotate(0.9deg)}}
@@ -483,6 +483,10 @@
   /* v3.60 decor on floor below cabinets (owner): scene band extended to bg bottom (y190..1264), cabinets keep px size, sacks/can sit under cabinet bases without covering pots */
   #panel-showcase .row-zone{aspect-ratio:848/1074}
   #panel-showcase .scene-bg{top:-17.69%}
+  /* v3.61 animations per owner: ikebana big art floats (up/down) and breathes light (glow pulse); flowers glow strengthened above, sway untouched */
+  .iv-art img{animation:ivFloat 4.6s ease-in-out infinite; will-change:transform,filter}
+  @keyframes ivFloat{0%,100%{transform:translateY(0) scale(1); filter:drop-shadow(0 8px 14px rgba(0,0,0,.45)) brightness(1)}50%{transform:translateY(-8px) scale(1.02); filter:drop-shadow(0 14px 24px rgba(255,230,160,.28)) brightness(1.08)}}
+  @media (prefers-reduced-motion: reduce){.iv-art img{animation:none !important}}
 </style>
 </head>
 <body>
