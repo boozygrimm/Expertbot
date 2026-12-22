@@ -487,6 +487,12 @@
   .iv-art img{animation:ivFloat 4.6s ease-in-out infinite; will-change:transform,filter}
   @keyframes ivFloat{0%,100%{transform:translateY(0) scale(1); filter:drop-shadow(0 8px 14px rgba(0,0,0,.45)) brightness(1)}50%{transform:translateY(-8px) scale(1.02); filter:drop-shadow(0 14px 24px rgba(255,230,160,.28)) brightness(1.08)}}
   @media (prefers-reduced-motion: reduce){.iv-art img{animation:none !important}}
+  /* v3.62 flower close-up in Flowers tab (owner): tile click opens image-only zoom instead of the small detail card */
+  .pot-zoom{position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;background:rgba(3,8,10,.92);cursor:pointer}
+  .pot-zoom[hidden]{display:none !important}
+  .pot-zoom img{max-width:94vw;max-height:92dvh;object-fit:contain;filter:drop-shadow(0 10px 24px rgba(0,0,0,.6))}
+  .pot-zoom-close{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:1px solid rgba(216,179,114,.55);background:rgba(10,18,14,.85);color:#ffe9c8;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+  .pot-zoom-close svg{width:15px;height:15px}
 </style>
 </head>
 <body>
@@ -639,10 +645,10 @@
 
         <section class="spring-panel" id="panel-pots" role="tabpanel" aria-labelledby="spring-tab-pots" hidden>
           <div class="potlist" id="potlist"></div>
-          <section class="pot-detail" id="pot-detail">
-            <img id="pd-img" alt="">
-            <div><div class="pd-name" id="pd-name"></div><div class="pd-meta" id="pd-meta"></div></div>
-          </section>
+          <div class="pot-zoom" id="pot-zoom" hidden role="dialog" aria-label="Крупный план">
+            <button type="button" class="pot-zoom-close" id="pot-zoom-close" aria-label="Закрыть"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 3 L13 13 M13 3 L3 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+            <img id="pot-zoom-img" alt="">
+          </div>
         </section>
 
         <section class="spring-panel" id="panel-quests" role="tabpanel" aria-labelledby="spring-tab-quests" hidden>
@@ -918,24 +924,32 @@ const potTileEls = [];
 const regionCountEls = [];
 const STAGE_LABEL = { flower: 'цветок', seed: 'зерно · 1-й день', sprout: 'росток · дни 2–3', empty: 'пусто · семя ещё не упало' };
 let selectedPotIdx = 0;
-const pdImg = document.getElementById('pd-img');
-const pdName = document.getElementById('pd-name');
-const pdMeta = document.getElementById('pd-meta');
-function refreshPotDetail() {
-  const i = selectedPotIdx;
+const potZoomEl = document.getElementById('pot-zoom');
+const potZoomImg = document.getElementById('pot-zoom-img');
+function potZoomFor(i) {
   const cabIdx = Math.floor(i / 5);
-  const shelfIdx = i % 5;
-  const cab = CABINETS[cabIdx];
-  const [id, glyph, name] = cab.pots[shelfIdx];
   const stage = stageOf(i, currentN);
-  pdImg.src = 'data:image/webp;base64,' + (stage === 'flower' ? FLOWER_IMGS[i] : stage === 'sprout' ? SPROUT_IMGS[cabIdx] : SEED_IMGS[cabIdx]);
-  pdImg.alt = stage === 'flower' ? name : cab.label;
-  pdImg.style.filter = stage === 'empty' ? 'grayscale(1)' : '';
-  pdName.textContent = stage === 'flower' ? glyph + ' ' + name : stage === 'seed' ? 'Неизвестное зерно' : stage === 'sprout' ? 'Неизвестный росток' : 'Ещё пусто';
-  pdMeta.textContent = cab.label + ' · полка ' + (shelfIdx + 1) + ' снизу · ' + STAGE_LABEL[stage];
+  return { stage, src: 'data:image/webp;base64,' + (stage === 'flower' ? FLOWER_IMGS[i] : stage === 'sprout' ? SPROUT_IMGS[cabIdx] : SEED_IMGS[cabIdx]) };
+}
+function openPotZoom(i) {
+  selectedPotIdx = i;
+  const z = potZoomFor(i);
+  potZoomImg.src = z.src;
+  potZoomImg.alt = '';
+  potZoomImg.style.filter = z.stage === 'empty' ? 'grayscale(1)' : '';
+  potZoomEl.hidden = false;
   potTileEls.forEach((it, ti) => it.tile.classList.toggle('is-selected', ti === i));
 }
-function selectPot(i) { selectedPotIdx = i; refreshPotDetail(); }
+function refreshPotDetail() {
+  potTileEls.forEach((it, ti) => it.tile.classList.toggle('is-selected', ti === selectedPotIdx));
+  if (potZoomEl && !potZoomEl.hidden) {
+    const z = potZoomFor(selectedPotIdx);
+    potZoomImg.src = z.src;
+    potZoomImg.style.filter = z.stage === 'empty' ? 'grayscale(1)' : '';
+  }
+}
+function selectPot(i) { openPotZoom(i); }
+potZoomEl.addEventListener('click', () => { potZoomEl.hidden = true; });
 CABINETS.forEach((cab, cabIdx) => {
   const section = document.createElement('section');
   section.className = 'pot-region';
