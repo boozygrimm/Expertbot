@@ -464,14 +464,15 @@
   #spring-window .spring-header h3{font-size:18px}
   #spring-window .spring-close-btn{width:34px;height:34px}
   #spring-window .spring-close-btn svg{width:15px;height:15px}
-  /* v3.57 window showcase = garage look: scene cropped to cabinet band, bigger cabinets, no region shelf glow, counter without scroll */
+  /* v3.57 window showcase = garage look: scene cropped to cabinet band, bigger cabinets, counter without scroll */
   #panel-showcase .row-zone{width:100%;margin:4px 0 10px;aspect-ratio:848/1005;overflow:hidden;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.55)}
   #panel-showcase .scene-bg{position:absolute;left:0;top:-18.9%;width:100%;height:auto;border-radius:0;box-shadow:none}
-  #panel-showcase .cabinet{filter:drop-shadow(0 10px 16px rgba(0,0,0,.5))}
   .trail-section{padding:8px 10px;margin-top:8px}
   .ts-intro{font-size:11px;margin:0 0 6px}
   .trail-card{padding:7px 10px}
   .finish-step{margin-top:8px;padding-top:8px}
+  /* v3.58 shelf glow stays and now shines in BOTH places (owner): garage cabinets get the same region tint filter as window cabinets */
+  .garage-cabinet{filter:drop-shadow(0 0 12px color-mix(in srgb, var(--tint-solid) 40%, transparent)) drop-shadow(0 10px 16px rgba(0,0,0,.5))}
 </style>
 </head>
 <body>
@@ -891,7 +892,7 @@ CABINETS.forEach((cab, cabIdx) => {
     el.style.setProperty('--led-dur', (3.0 + ((pi * 37) % 11) / 11 * 1.7).toFixed(2) + 's');
     el.style.setProperty('--led-delay', (-((pi * 47) % 19) / 19 * 2.8).toFixed(2) + 's');
     el.title = name;
-    el.innerHTML = '<span class="flower"><img class="flowerimg" alt=""></span><img class="seedimg" src="data:image/webp;base64,' + SEED_IMGS[cabIdx] + '" alt=""><span class="glow"></span>';
+    el.innerHTML = '<span class="ledbeam"></span><span class="led"></span><span class="halo"></span><span class="flower"><img class="flowerimg" alt=""></span><img class="seedimg" src="data:image/webp;base64,' + SEED_IMGS[cabIdx] + '" alt=""><span class="glow"></span><span class="spark s1"></span><span class="spark s2"></span><span class="spark s3"></span>';
     cabEl.appendChild(el);
     potEls.push(el);
   });
@@ -1191,6 +1192,7 @@ CABINETS.forEach((cab, cabIdx) => {
   const T = TOWERS[cabIdx];
   const cabEl = document.createElement('div');
   cabEl.className = 'garage-cabinet';
+  cabEl.style.setProperty('--tint-solid', cab.solid);
   cabEl.innerHTML = '<img class="cab-sprite" src="data:image/webp;base64,' + CABINET_B64 + '" alt="">';
   cab.pots.forEach(([id, glyph, name], shelfIdx) => {
     const C = T.cells[shelfIdx];
@@ -1211,7 +1213,7 @@ CABINETS.forEach((cab, cabIdx) => {
     el.style.setProperty('--halo-delay', (-((pi * 43) % 23) / 23 * 3.2).toFixed(2) + 's');
     el.style.setProperty('--led-dur', (3.0 + ((pi * 37) % 11) / 11 * 1.7).toFixed(2) + 's');
     el.style.setProperty('--led-delay', (-((pi * 47) % 19) / 19 * 2.8).toFixed(2) + 's');
-    el.innerHTML = '<span class="flower"><img class="flowerimg" alt=""></span><img class="seedimg" src="data:image/webp;base64,' + SEED_IMGS[cabIdx] + '" alt=""><span class="glow"></span>';
+    el.innerHTML = '<span class="ledbeam"></span><span class="led"></span><span class="halo"></span><span class="flower"><img class="flowerimg" alt=""></span><img class="seedimg" src="data:image/webp;base64,' + SEED_IMGS[cabIdx] + '" alt=""><span class="glow"></span><span class="spark s1"></span><span class="spark s2"></span><span class="spark s3"></span>';
     cabEl.appendChild(el);
     garagePotEls.push(el);
   });
