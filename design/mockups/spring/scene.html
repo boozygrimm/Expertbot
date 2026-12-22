@@ -473,6 +473,13 @@
   .finish-step{margin-top:8px;padding-top:8px}
   /* v3.58 shelf glow stays and now shines in BOTH places (owner): garage cabinets get the same region tint filter as window cabinets */
   .garage-cabinet{filter:drop-shadow(0 0 12px color-mix(in srgb, var(--tint-solid) 40%, transparent)) drop-shadow(0 10px 16px rgba(0,0,0,.5))}
+  /* v3.59 thinner chrome strips (owner): header and tab folders both reduced, freed height goes to the window body */
+  #spring-window .spring-header{padding:4px 12px}
+  #spring-window .spring-header h3{font-size:16px}
+  #spring-window .spring-close-btn{width:28px;height:28px}
+  #spring-window .spring-close-btn svg{width:13px;height:13px}
+  #spring-window .spring-tabs{padding:4px 10px 0}
+  #spring-window .spring-tab{min-height:32px;padding:5px 3px;font-size:clamp(10px,2.8vw,12.5px)}
 </style>
 </head>
 <body>
