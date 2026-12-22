@@ -493,6 +493,9 @@
   .pot-zoom img{max-width:94vw;max-height:92dvh;object-fit:contain;filter:drop-shadow(0 10px 24px rgba(0,0,0,.6))}
   .pot-zoom-close{position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:1px solid rgba(216,179,114,.55);background:rgba(10,18,14,.85);color:#ffe9c8;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
   .pot-zoom-close svg{width:15px;height:15px}
+  /* v3.63 sim bar fits phone width with the ikebana test button: five equal buttons in one row */
+  .mockbar .sim{width:100%}
+  .mockbar .sim button{flex:1 1 0;min-width:0;padding:6px 2px;font-size:11px}
 </style>
 </head>
 <body>
@@ -503,6 +506,7 @@
     <button data-n="7" aria-pressed="false">7 горшочков</button>
     <button data-n="14" aria-pressed="false">14 горшочков</button>
     <button data-n="20" aria-pressed="false">Вся поляна</button>
+    <button type="button" id="simIkebana">+1 икебана</button>
   </div>
   </div>
 
@@ -1131,11 +1135,11 @@ function setCount(n) {
   const ikc = document.getElementById('count-ikebana'); if (ikc) ikc.textContent = String(unlockedBouquets);
   const ikc2 = document.getElementById('ikebana-count'); if (ikc2) ikc2.textContent = 'Икебаны: ' + unlockedBouquets + '/41';
   const bannerSub = document.getElementById('bannerSubtitle'); if (bannerSub && springStage === 'unlocked') bannerSub.textContent = 'Горшочки: ' + n + '/20 · Икебаны: ' + unlockedBouquets + '/41';
-  document.querySelectorAll('.sim button').forEach(btn => {
+  document.querySelectorAll('.sim button[data-n]').forEach(btn => {
     btn.setAttribute('aria-pressed', String(Number(btn.dataset.n) === n));
   });
 }
-document.querySelectorAll('.sim button').forEach(btn => {
+document.querySelectorAll('.sim button[data-n]').forEach(btn => {
   btn.addEventListener('click', () => setCount(Number(btn.dataset.n)));
 });
 
@@ -1308,6 +1312,12 @@ musicBtn.addEventListener('click', () => {
 });
 
 const bonusUnlocked = new Set();
+document.getElementById('simIkebana').addEventListener('click', () => {
+  const rest = BOUQUETS.map((_, i) => i).filter(i => !bonusUnlocked.has(i));
+  if (!rest.length) return;
+  bonusUnlocked.add(rest[Math.floor(Math.random() * rest.length)]);
+  setCount(currentN);
+});
 let capsuleIkebanaIdx = -1;
 document.getElementById('capsuleImg').src = 'data:image/webp;base64,' + CAPSULE_IMGS[1];
 document.getElementById('capsuleBigImg').src = 'data:image/webp;base64,' + CAPSULE_IMGS[1];
