@@ -1161,6 +1161,11 @@ CABINETS.forEach((cab, cabIdx) => {
     cabEl.appendChild(el);
     garagePotEls.push(el);
   });
+  const frontEl = document.createElement('img');
+  frontEl.className = 'pot-fronts';
+  frontEl.src = 'data:image/webp;base64,' + POTFRONT_B64;
+  frontEl.alt = '';
+  cabEl.appendChild(frontEl);
   garageCabinetsEl.appendChild(cabEl);
 });
 function unlockSpringGarage() {
