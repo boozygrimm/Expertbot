@@ -483,6 +483,9 @@ export const ADVENT_RU = Object.freeze({
   wardrobeTreeSouvenirDone: 'Выбрано: {name}. След доступен в «Облике», но не надет автоматически. Выбор окончательный.',
   wardrobeTreeSouvenirOther: '{name} · архив, только просмотр',
   wardrobeTreeSouvenirClose: 'Закрыть',
+  wardrobeValentineSouvenirTitle: 'Любовь, почта и монстры · сувенир события',
+  wardrobeValentineSouvenirEntryHint: 'Заработанные следы февральского ивента доступны для одноразового выбора сувенира — сейчас или позже, без срока.',
+  wardrobeValentineSouvenirOpen: 'Выбрать сувенир',
   wardrobeSnowWinterHint: 'Зимой снегопад в Гараже открыт всем: включай и выключай в любой момент.',
   wardrobeSouvenirTitle: 'Сувенир сезона',
   wardrobeSouvenirOff: 'В переходную неделю можно выбрать одну заработанную вещь уходящего сезона — она останется доступной всегда.',
@@ -881,6 +884,8 @@ const HOOKS = {
   isValentineReward: null,
   isValentineTrailArchived: null,
   chooseTreeSouvenir: null,
+  valentineSouvenirChoices: null,
+  openValentineSouvenir: null,
 };
 
 export function registerAdventHooks(hooks) {
@@ -3315,6 +3320,33 @@ function renderTreeSouvenirEntry(body, cos, dict) {
   body.appendChild(panel);
 }
 
+// --- Валентинки после ивента: выбор сувенира живёт в «Облике» -------------
+// Запись появляется только когда есть что выбирать; само окно выбора гейтится
+// внутри valentine_event (пустое окно не открывается ниоткуда).
+function valentineSouvenirPickable() {
+  if (!HOOKS.valentineSouvenirChoices || !HOOKS.openValentineSouvenir) return null;
+  const choices = HOOKS.valentineSouvenirChoices();
+  return Array.isArray(choices) && choices.length ? choices : null;
+}
+
+function renderValentineSouvenirEntry(body, dict) {
+  if (!valentineSouvenirPickable()) return;
+  const panel = document.createElement('section');
+  panel.className = 'wardrobe-souvenir';
+  const heading = document.createElement('h4');
+  heading.textContent = `💌 ${dict.wardrobeValentineSouvenirTitle}`;
+  const text = document.createElement('p');
+  text.textContent = dict.wardrobeValentineSouvenirEntryHint;
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'btn';
+  open.id = 'wardrobe-valentine-souvenir-open';
+  open.textContent = dict.wardrobeValentineSouvenirOpen;
+  open.addEventListener('click', () => { closeAdventModal(); HOOKS.openValentineSouvenir(); });
+  panel.append(heading, text, open);
+  body.appendChild(panel);
+}
+
 function renderTreeSouvenirView(body, dict) {
   const cos = readCosmeticsState();
   const retire = treeRetireRecord();
@@ -3372,6 +3404,7 @@ function renderWardrobeTab(body) {
   body.appendChild(intro);
   renderSouvenirPanel(body, cos, dict);
   renderTreeSouvenirEntry(body, cos, dict);
+  renderValentineSouvenirEntry(body, dict);
   body.appendChild(wardrobeTabsBar(dict));
   if (WARDROBE_TAB === 'style') renderStyleTab(body, ctx);
   else if (WARDROBE_TAB === 'profile') renderProfileTab(body, ctx);
