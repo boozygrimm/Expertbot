@@ -415,6 +415,18 @@
 
   /* v3.46 flower motion: per-pot periods/phases (JS vars), gentler sway; scene 96% centered */
   .row-zone{width:96%;margin-left:auto;margin-right:auto}
+
+  /* v3.47 valentine chrome (owner crop diff): one-line folder tabs, subtle close, wider Ded bubble */
+  .spring-close-btn{width:40px;height:40px;border:1px solid rgba(216,179,114,.4);background:rgba(10,18,14,.85)}
+  .spring-close-btn svg{width:16px;height:16px}
+  .spring-close-btn svg path{stroke-width:1.7}
+  .spring-tabs{gap:6px;padding:8px 10px 0;background:transparent;border-bottom:1px solid rgba(255,255,255,.09)}
+  .spring-tab{display:flex;align-items:center;justify-content:center;gap:3px;min-height:40px;padding:7px 3px;border-radius:12px 12px 0 0;border-bottom:none;font-size:clamp(10.5px,3vw,13px);white-space:nowrap}
+  .spring-tab.is-active{margin-bottom:-1px}
+  .tab-ico{font-size:11px;line-height:1}
+  .ded-bubble{left:5%;top:8%;width:78%;background:rgba(8,16,12,.92)}
+  .row-zone{margin-top:4px}
+  .spring-body{padding-top:6px}
 </style>
 </head>
 <body>
@@ -535,10 +547,10 @@
         <button type="button" class="spring-close-btn" id="spring-close" aria-label="Закрыть окно события"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
       </header>
       <nav class="spring-tabs" role="tablist" aria-label="Вирус икебаны">
-        <button type="button" class="spring-tab is-active" role="tab" id="spring-tab-showcase" aria-selected="true" aria-controls="panel-showcase" data-spring-tab="showcase">🌷 Витрина</button>
-        <button type="button" class="spring-tab" role="tab" id="spring-tab-pots" aria-selected="false" aria-controls="panel-pots" data-spring-tab="pots" tabindex="-1">🪴 Горшочки</button>
-        <button type="button" class="spring-tab" role="tab" id="spring-tab-quests" aria-selected="false" aria-controls="panel-quests" data-spring-tab="quests" tabindex="-1">📋 Задания</button>
-        <button type="button" class="spring-tab" role="tab" id="spring-tab-ikebana" aria-selected="false" aria-controls="panel-ikebana" data-spring-tab="ikebana" tabindex="-1">🌸 Икебаны</button>
+        <button type="button" class="spring-tab is-active" role="tab" id="spring-tab-showcase" aria-selected="true" aria-controls="panel-showcase" data-spring-tab="showcase"><span class="tab-ico">🌷</span>Витрина</button>
+        <button type="button" class="spring-tab" role="tab" id="spring-tab-pots" aria-selected="false" aria-controls="panel-pots" data-spring-tab="pots" tabindex="-1"><span class="tab-ico">🪴</span>Горшочки</button>
+        <button type="button" class="spring-tab" role="tab" id="spring-tab-quests" aria-selected="false" aria-controls="panel-quests" data-spring-tab="quests" tabindex="-1"><span class="tab-ico">📋</span>Задания</button>
+        <button type="button" class="spring-tab" role="tab" id="spring-tab-ikebana" aria-selected="false" aria-controls="panel-ikebana" data-spring-tab="ikebana" tabindex="-1"><span class="tab-ico">🌸</span>Икебаны</button>
       </nav>
       <div class="spring-body" id="spring-body">
         <section class="spring-panel" id="panel-showcase" role="tabpanel" aria-labelledby="spring-tab-showcase">
