@@ -97,7 +97,7 @@ export function springDates(year) {
   if (!validYear(year)) throw new RangeError('Invalid spring event year');
   return {
     year,
-    downloadAt: Date.UTC(year, 2, 1),
+    downloadAt: Date.UTC(year, 1, 26), // lazy preload: one week before eventAt, pack ready by activation day
     eventAt: Date.UTC(year, 2, 5),
     bouquetAt: Date.UTC(year, 2, 8),
     voluntaryCompletionAt: Date.UTC(year, 3, 15),
