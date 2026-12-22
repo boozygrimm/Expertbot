@@ -284,7 +284,7 @@ export function initDevTools() {
     if (springValue) springValue.textContent = tx('Горшочков: {n}/{max}', 'devSpringValue', { n: String(state.pots), max: String(SPRING_POT_COUNT) });
   };
   springSlider?.addEventListener('input', () => {
-    applyDevSpringProgress(profileStorage, { pots: Number(springSlider.value) || 0 });
+    applyDevSpringProgress({ pots: Number(springSlider.value) || 0 });
     refreshSpring();
   });
   if (typeof window !== 'undefined') window.addEventListener('raid:valentine-pack-status', refreshValentine);
