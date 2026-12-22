@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { build, buildSync } from 'esbuild';
 import { activateValentineDisplay, completeValentineEvent, completeValentineIntroduction, februaryCalendar, februaryDates, markValentineCardCommsShown, mergeValentineProgress, readPendingValentineCardComms, readValentineStory, readValentineTrailArchive, recordValentineArtifact, recordValentineCard, recordValentineGift, recordValentineTrailGrants, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from './holiday_foundation/valentine.mjs';
 import { createValentinePackLoader, VALENTINE_PACK_MANIFEST_SHA } from './src/valentine_pack.mjs';
-import { applyDevSpringProgress, completeSpringEvent, readDevSpringProgress, readSpringCollection, recordSpringSeed, SPRING_POT_IDS, SPRING_POTS, springBouquetsUnlocked, springCalendar, springDates, springStageForCount } from './holiday_foundation/spring.mjs';
+import { applyDevSpringProgress, completeSpringEvent, readDevSpringProgress, readSpringCollection, recordSpringSeed, SPRING_POT_IDS, SPRING_POTS, SPRING_IKEBANAS, SPRING_TRAILS, springIkebanasUnlocked, springStageForPot, springTrailsUnlocked, recordSpringIkebana, readSpringIkebanaIds, springCalendar, springDates } from './holiday_foundation/spring.mjs';
 
 const require = createRequire(import.meta.url);
 const _shardMatch = String(process.env.RAID_SHARD || '').match(/^(\d+)\/(\d+)$/);
@@ -7842,30 +7842,74 @@ test('Spring 2027 event lifecycle uses the agreed UTC boundaries', () => {
   assert.throws(() => springCalendar(2027, NaN), RangeError);
 });
 
-test('Spring catalog has 21 pots by region and progress records seeds safely', () => {
-  assert.equal(SPRING_POTS.length, 21);
-  assert.equal(new Set(SPRING_POT_IDS).size, 21);
+test('Spring catalog has 20 pots by region and per-pot growth stages', () => {
+  assert.equal(SPRING_POTS.length, 20);
+  assert.equal(new Set(SPRING_POT_IDS).size, 20);
+  assert.equal(SPRING_POT_IDS.includes('spr_spring_rex'), false);
   const byRegion = {};
   for (const pot of SPRING_POTS) byRegion[pot.region] = (byRegion[pot.region] || 0) + 1;
-  assert.deepEqual(byRegion, { earth: 5, water: 5, air: 5, fire: 5, spring: 1 });
+  assert.deepEqual(byRegion, { fire: 5, air: 5, earth: 5, water: 5 });
+  const slots = new Set();
   for (const pot of SPRING_POTS) {
-    assert.ok(pot.x >= 0 && pot.x <= 100 && pot.y >= 0 && pot.y <= 100, `${pot.id} on the stand`);
     assert.ok(pot.nameRu && pot.nameEn, `${pot.id} named`);
+    assert.ok(Number.isInteger(pot.cabinet) && pot.cabinet >= 0 && pot.cabinet <= 3, `${pot.id} cabinet`);
+    assert.ok(Number.isInteger(pot.shelf) && pot.shelf >= 0 && pot.shelf <= 4, `${pot.id} shelf`);
+    slots.add(pot.cabinet + ':' + pot.shelf);
   }
-  assert.equal(springStageForCount(0).id, 'shelf');
-  assert.equal(springStageForCount(6).id, 'sprouts');
-  assert.equal(springStageForCount(7).id, 'leaves');
-  assert.equal(springStageForCount(21).id, 'greenhouse');
-  assert.deepEqual(springBouquetsUnlocked(6), []);
-  assert.equal(springBouquetsUnlocked(7).length, 1);
-  assert.equal(springBouquetsUnlocked(21).length, 3);
+  assert.equal(slots.size, 20);
+  const t0 = Date.parse('2027-03-06T12:00:00.000Z');
+  const H = 3_600_000;
+  const D = 86_400_000;
+  assert.equal(springStageForPot(null, t0).id, 'empty');
+  assert.equal(springStageForPot(undefined, t0).id, 'empty');
+  assert.equal(springStageForPot(t0, t0 + H).id, 'seed');
+  assert.equal(springStageForPot(t0, t0 + D - 1).id, 'seed');
+  assert.equal(springStageForPot(t0, t0 + D).id, 'sprout');
+  assert.equal(springStageForPot(t0, t0 + 3 * D - 1).id, 'sprout');
+  assert.equal(springStageForPot(t0, t0 + 3 * D).id, 'flower');
+  assert.equal(springStageForPot(t0 + D, t0).id, 'seed', 'future planting clamps to seed');
+});
 
+test('Spring ikebana catalog has 41 capsule-only entries and 3 trails', () => {
+  assert.equal(SPRING_IKEBANAS.length, 41);
+  assert.equal(new Set(SPRING_IKEBANAS.map(b => b.id)).size, 41);
+  assert.equal(SPRING_IKEBANAS.filter(b => b.kind === 'pilot').length, 10);
+  assert.equal(SPRING_IKEBANAS.filter(b => b.kind === 'monster').length, 31);
+  for (const b of SPRING_IKEBANAS) {
+    assert.ok(b.nameRu && b.nameEn && b.authorRu && b.authorEn && b.textRu && b.textEn, `${b.id} bilingual`);
+  }
+  assert.deepEqual(
+    springIkebanasUnlocked(['spr_ikebana_03', 'spr_nope', 'spr_ikebana_01']).map(b => b.id),
+    ['spr_ikebana_01', 'spr_ikebana_03'],
+  );
+  assert.deepEqual(SPRING_TRAILS.map(t => [t.metric, t.threshold]), [['pots', 5], ['pots', 15], ['ikebana', 5]]);
+  const t0 = Date.parse('2027-03-06T12:00:00.000Z');
+  const D = 86_400_000;
+  const flowered = (n) => Object.fromEntries(SPRING_POT_IDS.slice(0, n).map(id => [id, t0 - 3 * D]));
+  assert.deepEqual(springTrailsUnlocked(flowered(4), [], t0), []);
+  assert.deepEqual(springTrailsUnlocked(flowered(5), [], t0).map(t => t.id), ['spr_trail_pollen']);
+  assert.deepEqual(springTrailsUnlocked(flowered(15), [], t0).map(t => t.id), ['spr_trail_pollen', 'spr_trail_petals']);
+  assert.equal(springTrailsUnlocked(flowered(15), SPRING_IKEBANAS.slice(0, 5).map(b => b.id), t0).length, 3);
+});
+
+test('Spring progress records per-pot planting and ikebanas safely', () => {
   const mem = new Map();
   const storage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
-  assert.deepEqual(recordSpringSeed(storage, { seedId: 'spr_nope' }), { ok: false, reason: 'unknown_seed' });
-  assert.deepEqual(recordSpringSeed(storage, { seedId: 'spr_earth_partisan' }), { ok: true, added: true, count: 1, complete: false });
-  assert.equal(recordSpringSeed(storage, { seedId: 'spr_earth_partisan' }).added, false);
+  const t0 = Date.parse('2027-03-06T12:00:00.000Z');
+  assert.deepEqual(recordSpringSeed(storage, { potId: 'spr_nope', nowMs: t0 }), { ok: false, reason: 'unknown_pot' });
+  assert.deepEqual(
+    recordSpringSeed(storage, { potId: 'spr_fire_pyromaniac', nowMs: t0 }),
+    { ok: true, added: true, count: 1, complete: false, plantedAt: t0 },
+  );
+  const dup = recordSpringSeed(storage, { potId: 'spr_fire_pyromaniac', nowMs: t0 + 999 });
+  assert.equal(dup.added, false);
+  assert.equal(dup.plantedAt, t0, 'first planting wins');
   assert.equal(readSpringCollection(storage).count, 1);
+  assert.equal(readSpringCollection(storage).planted.spr_fire_pyromaniac, t0);
+  assert.deepEqual(recordSpringIkebana(storage, { ikebanaId: 'spr_nope' }), { ok: false, reason: 'unknown_ikebana' });
+  assert.deepEqual(recordSpringIkebana(storage, { ikebanaId: 'spr_ikebana_03' }), { ok: true, added: true, count: 1 });
+  assert.equal(recordSpringIkebana(storage, { ikebanaId: 'spr_ikebana_03' }).added, false);
+  assert.deepEqual(readSpringIkebanaIds(storage).ids, ['spr_ikebana_03']);
   assert.deepEqual(completeSpringEvent(storage, { nowMs: Date.parse('2027-03-10T00:00:00.000Z') }), { ok: false, reason: 'too_early' });
   const done = completeSpringEvent(storage, { nowMs: Date.parse('2027-04-20T00:00:00.000Z') });
   assert.equal(done.ok, true);
@@ -7873,8 +7917,21 @@ test('Spring catalog has 21 pots by region and progress records seeds safely', (
   const again = completeSpringEvent(storage, { nowMs: Date.parse('2027-04-21T00:00:00.000Z') });
   assert.equal(again.alreadyCompleted, true);
   assert.equal(again.completedAt, done.completedAt);
-  assert.equal(readDevSpringProgress(storage).pots, 1);
   assert.deepEqual(applyDevSpringProgress(storage, { pots: 5 }), { ok: false, reason: 'dev_disabled' }, 'dev seeding needs the debug gate');
+});
+
+test('Spring legacy v1 progress migrates collected seeds to grown pots', () => {
+  const mem = new Map();
+  mem.set('raid:spring:v1', JSON.stringify({
+    version: 1,
+    years: { 2027: { collected: ['spr_fire_poppy', 'spr_nope'], bouquetsShown: ['spr_bouquet_cloves'] } },
+  }));
+  const storage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
+  const migrated = readSpringCollection(storage);
+  assert.equal(migrated.ok, true);
+  assert.equal(migrated.count, 1);
+  assert.equal(migrated.planted.spr_fire_poppy, 0);
+  assert.deepEqual(migrated.ikebanaIds, []);
 });
 
 test('February truck story and artwork follow the exact mockup gift milestones', () => {

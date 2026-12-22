@@ -1080,7 +1080,7 @@ export const LOCALE_EN = {
     devLevelMixed: 'Levels differ across mechs',
     devGiftsValue: 'Collected: {n}/20',
     devCardsValue: 'Letters: {n}/29',
-    devSpringValue: 'Pots: {n}/21',
+    devSpringValue: 'Pots: {n}/{max}',
     devValentinePackMissing: 'Pack not loaded',
     histTurnMeta: 'Turn {turn} · {date}{diff}',
     finishTurnFirst: 'Finish your turn and reward picks first',
