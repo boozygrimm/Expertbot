@@ -9,7 +9,8 @@ import { isDevToolsEnabled, getDevClockOffsetMs, setDevClockOffsetMs, raidNow } 
 import { pickerOpen, renderClassPicker } from './modals_garage.js';
 import { applyDevValentineProgress, readDevValentineProgress } from './valentine_event.js';
 import { profileStorage } from './profile_visuals.js';
-import { applyDevSpringProgress, readDevSpringProgress, SPRING_POT_COUNT } from '../holiday_foundation/spring.mjs';
+import { readDevSpringProgress, SPRING_POT_COUNT } from '../holiday_foundation/spring.mjs';
+import { applyDevSpringProgress } from './spring_event.js';
 import { ensureValentinePack } from './valentine_pack.mjs';
 
 const LEVEL_MIN = 0;

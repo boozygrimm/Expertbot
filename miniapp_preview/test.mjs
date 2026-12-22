@@ -6627,7 +6627,7 @@ test('modular ES source tree: every module exists under miniapp_preview/src and 
   const expected = [
     'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'app_update.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'dev_clock.js', 'dev_tools.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
-    'perf_settings.js', 'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'state_storage.js', 'story_lore.js', 'tree_retire.js', 'turn_resolution.js', 'valentine_event.js',
+    'perf_settings.js', 'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'spring_event.js', 'state_storage.js', 'story_lore.js', 'tree_retire.js', 'turn_resolution.js', 'valentine_event.js',
   ];
   const actual = readdirSync(new URL('./src', import.meta.url)).filter(f => f.endsWith('.js')).sort();
   assert.deepEqual(actual, expected);
@@ -7840,6 +7840,199 @@ test('Spring 2027 event lifecycle uses the agreed UTC boundaries', () => {
   }
   assert.throws(() => springDates(99), RangeError);
   assert.throws(() => springCalendar(2027, NaN), RangeError);
+});
+
+// Spring event runtime harness: the real spring_event.js bundled with a
+// ready-pack stub, driven through a small fake DOM (the Valentine garage
+// harness pattern). Time flows through the dev clock offset key, exactly
+// like the shipped debug tooling.
+const SPRING_TEST_PACK_STUB = `
+  export const SPRING_CYCLE_YEAR = 2027;
+  export const SPRING_PACK_MANIFEST_SHA = 'test-fixture';
+  export const SPRING_PACK_ROOT = 'https://preview.e2b.app/miniapp_preview/content/holidays/spring/v1/';
+  export function getSpringPackStatus() { return { state: 'ready', source: 'test-fixture' }; }
+  export function getSpringAssetUrl(id) { return 'test-pack/' + id; }
+  export function ensureSpringPack() { return Promise.resolve({ state: 'ready' }); }
+  export function initSpringPackLoader() {}
+  export function isSpringDevelopmentPreview() { return true; }
+  export function resolveSpringPackRoot() { return SPRING_PACK_ROOT; }
+`;
+const SPRING_EVENT_BUNDLE = (await build({
+  entryPoints: [fileURLToPath(new URL('./src/spring_event.js', import.meta.url))],
+  absWorkingDir: fileURLToPath(new URL('..', import.meta.url)),
+  bundle: true,
+  format: 'cjs',
+  platform: 'node',
+  target: 'es2020',
+  write: false,
+  plugins: [{
+    name: 'spring-pack-test-fixture',
+    setup(buildApi) {
+      buildApi.onResolve({ filter: /spring_pack\.mjs$/ }, () => ({ path: 'fixture', namespace: 'spring-test-pack' }));
+      buildApi.onLoad({ filter: /.*/, namespace: 'spring-test-pack' }, () => ({ contents: SPRING_TEST_PACK_STUB, loader: 'js' }));
+    },
+  }],
+})).outputFiles[0].text;
+
+function loadSpringRuntime({ saved = new Map(), nowMs = Date.UTC(2027, 2, 10, 12) } = {}) {
+  const makeEl = tag => {
+    const el = {
+      tagName: tag, children: [], hidden: true, textContent: '', dataset: {},
+      style: { setProperty(name, value) { this[name] = String(value); }, getPropertyValue(name) { return this[name] || ''; } },
+      className: '', attrs: {}, listeners: {},
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+      setAttribute(name, value) { el.attrs[name] = String(value); },
+      getAttribute(name) { return el.attrs[name] ?? null; },
+      addEventListener(type, fn) { el.listeners[type] = [...(el.listeners[type] || []), fn]; },
+      appendChild(child) { el.children.push(child); return child; },
+      append(...children) { el.children.push(...children); },
+      replaceChildren() { el.children = []; },
+      remove() {},
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      click() { (el.listeners.click || []).forEach(fn => fn({ target: el })); },
+    };
+    return el;
+  };
+  const springIds = ['garage-spring-banner', 'spring-garage-row', 'spring-garage-button', 'spring-garage-label',
+    'spring-garage-progress', 'spring-garage-pending', 'spring-garage-pending-label', 'garage-spring-scene',
+    'spring-music-btn', 'spring-music-art', 'spring-modal', 'spring-tabs', 'spring-close',
+    'spring-final-modal', 'spring-final-close', 'spring-final-title', 'spring-final-body',
+    'spring-souvenir-modal', 'spring-souvenir-close', 'spring-souvenir-title', 'spring-souvenir-body',
+    'spring-capsule-modal', 'spring-capsule-close', 'spring-capsule-title', 'spring-capsule-body',
+    'spring-surprise-modal', 'spring-surprise-close', 'spring-surprise-title', 'spring-surprise-body',
+    'spring-pot-zoom', 'spring-pot-zoom-img',
+    'spring-tab-showcase', 'spring-tab-flowers', 'spring-tab-quests', 'spring-tab-ikebana'];
+  const elements = new Map(springIds.map(id => [id, makeEl(id)]));
+  const storedEntries = new Map(saved);
+  storedEntries.set('raid:dev:clockOffsetMs', String(nowMs - Date.now()));
+  const localStorage = {
+    getItem: key => (storedEntries.has(key) ? storedEntries.get(key) : null),
+    setItem: (key, value) => storedEntries.set(key, String(value)),
+    removeItem: key => storedEntries.delete(key),
+  };
+  const document = {
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    getElementById: id => elements.get(id) || null,
+    createElement: tag => makeEl(tag),
+    addEventListener() {},
+    documentElement: makeEl('html'),
+    body: { classList: { add() {}, remove() {} } },
+  };
+  const window = {
+    __RAID_SPRING_PREVIEW__: true,
+    RaidDebug: { toolsEnabled: () => true },
+    location: { hostname: 'preview.e2b.app', href: 'https://preview.e2b.app/' },
+    addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+  };
+  const module = { exports: {} };
+  const context = {
+    module, exports: module.exports, require, console, setTimeout, clearTimeout, URL, window, document,
+    localStorage, navigator: { userAgent: '' }, Image: function Image() {},
+    Audio: function Audio() { return { play: () => Promise.reject(new Error('no-audio')), pause() {}, addEventListener() {} }; },
+    Blob, CustomEvent: function CustomEvent() {},
+    Date, Math, Promise, Set, Map, WeakMap, Array, Object, Number, String, Boolean, RegExp, JSON,
+    Error, TypeError, RangeError, Uint8Array, ArrayBuffer, TextDecoder, TextEncoder,
+    fetch: () => Promise.reject(new Error('offline')), crypto: globalThis.crypto,
+  };
+  context.globalThis = context;
+  vm.runInNewContext(SPRING_EVENT_BUNDLE, context);
+  return { api: module.exports, elements, storedEntries };
+}
+
+function springFindStored(storedEntries, key) {
+  const visit = node => {
+    if (!node || typeof node !== 'object') return null;
+    if (Object.hasOwn(node, key)) return node;
+    for (const value of Object.values(node)) { const hit = visit(value); if (hit) return hit; }
+    return null;
+  };
+  for (const value of storedEntries.values()) {
+    try { const hit = visit(JSON.parse(value)); if (hit) return hit; } catch (ignored) { /* keep scanning */ }
+  }
+  return null;
+}
+
+test('Spring first drop is a guaranteed regional seed and collecting it opens the story', () => {
+  const { api, storedEntries } = loadSpringRuntime({ nowMs: Date.UTC(2027, 2, 10, 12) });
+  const drop = api.rollSpringBoardDrop({ region: 'fire', isBoss: false, boardLoot: [], canSpawn: true, runState: {}, rng: () => 0.99 });
+  assert.equal(drop?.loot?.kind, 'seed');
+  assert.equal(drop.loot.id, 'spr_fire_pyromaniac');
+  assert.equal(api.collectSpringBoardLoot(drop.loot).kind, 'spring_artifact');
+  const bucket = springFindStored(storedEntries, 'planted');
+  assert.ok(bucket?.planted?.spr_fire_pyromaniac, 'first fire pot planted');
+  assert.equal(bucket.stage, 'artifact_found');
+  assert.equal(api.collectSpringBoardLoot(drop.loot).kind, 'duplicate');
+});
+
+test('Spring capsules roll only after all 20 pots and reveal an unowned ikebana of the capsule kind', () => {
+  const { api, storedEntries } = loadSpringRuntime({ nowMs: Date.UTC(2027, 2, 10, 12) });
+  assert.equal(api.applyDevSpringProgress({ pots: 20 }).ok, true);
+  const runState = { seasonalOrnamentsDroppedThisRun: 0, seasonalOrnamentKillsSinceDrop: 8 };
+  const drop = api.rollSpringBoardDrop({ region: 'earth', isBoss: true, boardLoot: [], canSpawn: true, runState, rng: () => 0 });
+  assert.equal(drop?.loot?.kind, 'capsule');
+  assert.equal(drop.loot.capsuleKind, 'pilot');
+  assert.equal(api.collectSpringBoardLoot(drop.loot).kind, 'spring_capsule');
+  const bucket = springFindStored(storedEntries, 'pendingCapsule');
+  assert.ok(bucket?.pendingCapsule, 'capsule pending in the bucket');
+  assert.equal(bucket.pendingCapsule.capsuleKind, 'pilot');
+  assert.match(bucket.pendingCapsule.ikebanaId, /^spr_ikebana_(0[1-9]|10)$/);
+  assert.equal(api.collectSpringBoardLoot(drop.loot).keepOnBoard, true, 'a second capsule waits for the first');
+});
+
+test('Spring day-2 quest needs two regions and a second day, then grants the pollen trail once', () => {
+  const startMs = Date.UTC(2027, 2, 5, 12);
+  const first = loadSpringRuntime({ nowMs: startMs });
+  assert.equal(first.api.applyDevSpringProgress({ pots: 6 }).ok, true);
+  assert.equal(first.api.claimSpringQuest(2), false, 'day 2 is still locked on day 1');
+  const nextDay = loadSpringRuntime({ saved: first.storedEntries, nowMs: startMs + 86_400_000 });
+  const progress = nextDay.api.getSpringQuestProgress().find(quest => quest.day === 2);
+  assert.equal(progress.done, true);
+  assert.equal(progress.locked, false);
+  assert.equal(nextDay.api.claimSpringQuest(2), true);
+  assert.equal(nextDay.api.claimSpringQuest(2), false, 'a claimed quest cannot be claimed again');
+  assert.ok([...nextDay.storedEntries.values()].some(value => value.includes('spr_trail_pollen')));
+});
+
+test('Spring drops stay inert outside the event window', () => {
+  const { api } = loadSpringRuntime({ nowMs: Date.UTC(2027, 5, 1, 12) });
+  assert.equal(api.rollSpringBoardDrop({
+    region: 'fire', isBoss: true, boardLoot: [], canSpawn: true, runState: {}, rng: () => 0,
+  }), null);
+});
+
+test('Spring pack loader validates the pinned real v1 pack served from disk', async () => {
+  const { createSpringPackLoader } = await import('./src/spring_pack.mjs');
+  const manifest = JSON.parse(readFileSync(new URL('./content/holidays/spring/v1/manifest.json', import.meta.url), 'utf8'));
+  assert.equal(manifest.assets.length, 77);
+  const fetchImpl = async url => {
+    const relative = decodeURIComponent(new URL(url).pathname.split('/v1/')[1]);
+    const bytes = readFileSync(new URL(`./content/holidays/spring/v1/${relative}`, import.meta.url));
+    return {
+      ok: true,
+      headers: { get: () => String(bytes.length) },
+      body: null,
+      arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    };
+  };
+  const memory = new Map();
+  const makeLoader = now => createSpringPackLoader({
+    root: 'https://boozygrimm.github.io/Expertbot/miniapp_preview/content/holidays/spring/v1/',
+    fetchImpl,
+    subtle: globalThis.crypto.subtle,
+    store: { get: async () => memory.get('pack') || null, put: async record => { memory.set('pack', record); } },
+    now,
+    createUrl: () => 'blob:spring-test',
+    revokeUrl: () => {},
+  });
+  assert.deepEqual(await makeLoader(() => Date.UTC(2027, 1, 1, 12)).ensure(), { state: 'not_due' });
+  const loader = makeLoader(() => Date.UTC(2027, 2, 10, 12));
+  assert.deepEqual(await loader.ensure(), { state: 'ready', source: 'network' });
+  assert.equal(loader.getAssetUrl('cabinet'), 'blob:spring-test');
+  assert.equal(loader.getAssetUrl('spr_ikebana_41'), 'blob:spring-test');
+  assert.equal(loader.getAssetUrl('music'), 'blob:spring-test');
+  assert.equal(loader.getAssetUrl('unknown_asset'), '');
 });
 
 test('Spring catalog has 20 pots by region and per-pot growth stages', () => {

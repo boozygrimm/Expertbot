@@ -14,6 +14,7 @@ import { recordStoryRegionVisited } from './story_lore.js';
 import { closeAdventModal, stopGarageSnow } from './advent_cosmetics.js';
 import { closeSeasonalModal, rollSeasonalBoardOrnamentDrop, showSeasonalCombatToast } from './seasonal_event.js';
 import { isValentineEventWindow, rollValentineBoardDrop } from './valentine_event.js';
+import { isSpringEventWindow, rollSpringBoardDrop } from './spring_event.js';
 // --- HUD ------------------------------------------------------------------
 export function fmt(n) { return String(Math.max(0, Math.round(n))); }
 
@@ -1336,6 +1337,18 @@ export function registerSkullEnd(s, slot) {
           : { type: 'ornament', ornamentId: drop.item.id, ...(drop.isArtifact ? { isArtifact: true } : {}) };
       queueCombatHaptic('trophySpawn');
       if (drop.toast) showSeasonalCombatToast(drop.toast);
+    }
+  }
+  if (hasSeasonalModal && isSpringEventWindow() && (!S.board[slot] || S.board[slot].type === 'empty')) {
+    const springBoardLoot = S.board.filter(cell => cell?.type === 'ornament' && cell.springLoot).map(cell => cell.springLoot);
+    const springDrop = rollSpringBoardDrop({
+      region: RUN_REGION || RAID_REGION || 'earth', isBoss: !!s.boss,
+      boardLoot: springBoardLoot, canSpawn: canSpawnOrnament, runState: S,
+    });
+    if (canSpawnOrnament && springDrop?.loot && (!S.board[slot] || S.board[slot].type === 'empty')) {
+      S.board[slot] = { type: 'ornament', springLoot: { ...springDrop.loot } };
+      queueCombatHaptic('trophySpawn');
+      if (springDrop.toast) showSeasonalCombatToast(springDrop.toast);
     }
   }
   // Seasonal physical loot gets first use of the killed enemy's cell. If a

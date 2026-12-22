@@ -11327,3 +11327,369 @@ html[data-raid-decor="off"] :is(
   .orb-fog-wisp,
   .orb-fog-wisp.orb-fog-back
 ) { animation-play-state: paused !important; }
+
+/* --- March 2027 «Ikebana Virus» showcase CSS: ported from the approved mockup scene.html (v3.66), simulator-only rules dropped --- */
+.spring-modal, #garage-spring-scene { --brass:#d8b372; --brass-soft:rgba(216,179,114,.55); --cream:#ffe9c8; --fire:#ff8a5c; --air:#7fd0e8; --earth:#8fce74; --water:#5cb8e8; --spring:#f2d35c }
+header {text-align:center}
+header h1 {margin:0; font-size:24px; color:#fff3d9; text-shadow:0 2px 10px #000}
+.stage-note {text-align:center; color:#ecdc9e; font-size:14px; min-height:22px; margin-top:8px; text-shadow:0 1px 6px #000}
+.counter {text-align:center; font-size:13px; color:#cfe0c8; margin-top:2px; text-shadow:0 1px 6px #000}
+.counter b {color:#fff3d9}
+.row-zone {position:relative; margin-top:16px; margin-bottom:36px; container-type:inline-size}
+.scene-bg {display:block; width:100%; height:auto; border-radius:14px; box-shadow:0 18px 50px rgba(0,0,0,.55)}
+.cabinet {position:absolute; z-index:4; filter:drop-shadow(0 0 12px color-mix(in srgb, var(--tint-solid) 40%, transparent)) drop-shadow(0 10px 16px rgba(0,0,0,.5))}
+.cabinet-sprite {display:block; width:100%; height:100%}
+.pot-fronts {position:absolute; inset:0; width:100%; height:100%; z-index:6; pointer-events:none}
+.pot {position:absolute; inset:0; pointer-events:none; z-index:5 }
+.potimg {display:block; width:100%; height:auto; filter:drop-shadow(0 3px 4px rgba(0,0,0,.55))}
+.pot .flower {position:absolute; left:var(--cx); top:var(--cy); width:var(--fw); line-height:0; filter:drop-shadow(0 3px 5px rgba(0,0,0,.6));
+    transform:translate(calc(var(--tip)*-1),-100%) scale(.45); transform-origin:var(--tip) 100%; transition:transform .7s cubic-bezier(.2,1.4,.4,1)}
+.pot .glow {position:absolute; left:var(--cx); top:var(--cy); width:28%; aspect-ratio:13/4; border-radius:50%;
+    background:radial-gradient(ellipse at center, rgba(255,230,160,.95), rgba(255,190,90,.45) 55%, transparent 72%);
+    filter:blur(1px); opacity:0; transition:opacity .4s; transform:translate(-50%,-50%)}
+.pot .flower {line-height:0}
+.pot .flowerimg {display:block; width:100%; height:auto; filter:drop-shadow(0 3px 5px rgba(0,0,0,.6))}
+.pot.st-seed .glow {animation:flicker 1.7s ease-in-out infinite}
+@keyframes flicker {0%,100%{opacity:.45; transform:translate(-50%,-50%) scaleX(.92)}38%{opacity:1; transform:translate(-50%,-50%) scaleX(1.08)}62%{opacity:.65; transform:translate(-50%,-50%)}80%{opacity:.95; transform:translate(-50%,-50%) scaleX(1.02)}}
+.pot.st-empty {visibility:hidden}
+.pot.st-seed .flower {transform:translate(calc(var(--tip)*-1),-100%) scale(0)}
+.pot.st-sprout .flower {transform:translate(calc(var(--tip)*-1),-97%) scale(1)}
+.pot.st-flower .flower {transform:translate(calc(var(--tip)*-1),-100%) scale(1.02)}
+h2 {font-size:16px; color:#fff3d9; margin:28px 0 10px; text-align:center; text-shadow:0 1px 6px #000}
+.region-flags {font-size:11px; color:#9db3a4; margin-top:5px}
+.tabs {display:flex; gap:8px; justify-content:center; margin-top:6px}
+.tab {padding:9px 16px; border-radius:999px; border:1px solid var(--brass-soft); font-weight:700; font-size:13px;
+    background:rgba(22,36,30,.9); color:#b7cbb4}
+.bouquets {display:grid; grid-template-columns:1fr 1fr; gap:10px; max-width:560px; margin:12px auto 0}
+.bouquet {border:1px solid rgba(216,179,114,.35); border-radius:14px; padding:10px 12px;
+    background:linear-gradient(180deg,rgba(23,40,31,.92),rgba(15,29,22,.92)); opacity:.5; filter:grayscale(.75); transition:all .5s}
+.bouquet.unlocked {opacity:1; filter:none; border-color:var(--brass); box-shadow:0 0 16px rgba(216,179,114,.16)}
+.bouquet .b-name {font-weight:800; font-size:13px; color:#fff3d9}
+.bouquet .b-from {font-size:11px; color:var(--brass); margin-top:2px}
+.bouquet .b-text {font-size:12px; line-height:1.4; margin-top:6px; color:#e6eeda}
+.bouquet .b-lock {font-size:11px; color:#9db3a4; margin-top:6px}
+.bouquet.unlocked .b-lock {display:none}
+.bouquet.monster {border-style:dashed}
+footer {max-width:620px; margin:22px auto 0; font-size:12px; line-height:1.55; color:#a9bfb0; text-align:center; text-shadow:0 1px 6px #000}
+button.tab {font:inherit; cursor:pointer}
+.bouquet-head {grid-column:1/-1; font-weight:800; font-size:13px; color:var(--brass); letter-spacing:.05em; margin-top:10px}
+.pot .seedimg {position:absolute; left:var(--cx); top:var(--cy); width:22%; transform:translate(-50%,-50%) scale(0); opacity:0;
+    transition:transform .6s cubic-bezier(.2,1.4,.4,1), opacity .3s; filter:drop-shadow(0 2px 4px rgba(0,0,0,.6))}
+.pot.st-seed .seedimg {transform:translate(-50%,-50%) scale(1); opacity:1; animation:seedGlow 1.7s ease-in-out infinite}
+@keyframes seedGlow {0%,100%{filter:brightness(1.18) drop-shadow(0 2px 4px rgba(0,0,0,.6))}40%{filter:brightness(1.28) drop-shadow(0 2px 5px rgba(255,200,110,.25))}70%{filter:brightness(1.05) drop-shadow(0 2px 4px rgba(255,200,110,.2))}}
+.potlist {display:grid; grid-template-columns:1fr 1fr; gap:10px; max-width:560px; margin:12px auto 0}
+.pot-item {display:flex; gap:10px; align-items:center; border:1px solid rgba(216,179,114,.32); border-radius:14px; padding:8px 10px;
+    background:linear-gradient(180deg,rgba(23,40,31,.92),rgba(15,29,22,.92)); opacity:.55; transition:opacity .4s, border-color .4s}
+.pot-item.is-planted {opacity:1; border-color:var(--brass)}
+.pot-thumb {flex:0 0 56px; width:56px; height:68px; position:relative; overflow:hidden; border-radius:10px; padding:0;
+    border:1px solid var(--brass-soft); background:radial-gradient(ellipse at 50% 88%, rgba(90,58,32,.85) 0 34%, rgba(18,30,24,.9) 62%, rgba(10,18,14,.95) 100%); cursor:pointer}
+.pot-thumb:disabled {cursor:default}
+.pot-thumb .thumb-img {position:absolute; left:50%; bottom:5px; transform:translateX(-50%); height:94%; width:auto; max-width:96%; object-fit:contain; filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))}
+.pot-thumb.is-sprout .thumb-img {height:58%}
+.pot-thumb.is-seed .thumb-img {height:76%; bottom:4px}
+.pot-thumb.is-empty::after {content:'\1F512'; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:15px; opacity:.75}
+.pi-name {font-weight:800; font-size:12.5px; color:#fff3d9; line-height:1.3}
+.pi-meta {font-size:11px; color:var(--brass); margin-top:2px}
+.pi-stage {font-size:11px; color:#b7cbb4; margin-top:3px}
+.pot .ledbeam {position:absolute; left:6%; width:88%; top:var(--ledy); height:23%; pointer-events:none;
+    background:linear-gradient(180deg, color-mix(in srgb, var(--tint-solid) 32%, transparent), transparent 78%);
+    clip-path:polygon(7% 0, 93% 0, 100% 100%, 0 100%); opacity:.55; animation:ledPulse var(--led-dur,3.4s) ease-in-out infinite; animation-delay:var(--led-delay,calc(var(--shelf,0) * -0.45s))}
+.pot .led {position:absolute; left:9%; width:82%; top:var(--ledy); height:5px; transform:translateY(-50%); border-radius:999px; pointer-events:none;
+    background:linear-gradient(90deg, transparent, var(--tint-solid) 16%, #fff6e0 50%, var(--tint-solid) 84%, transparent);
+    box-shadow:0 0 16px 3px color-mix(in srgb, var(--tint-solid) 85%, transparent); opacity:.8; animation:ledPulse var(--led-dur,3.4s) ease-in-out infinite; animation-delay:var(--led-delay,calc(var(--shelf,0) * -0.45s))}
+@keyframes ledPulse {0%,100%{opacity:.45}50%{opacity:1}}
+.pot .halo {position:absolute; left:var(--cx); top:calc(var(--cy) - 7.5%); width:50%; aspect-ratio:1; transform:translate(-50%,-50%) scale(.6);
+    border-radius:50%; pointer-events:none; opacity:0; transition:opacity .6s, transform .6s;
+    background:radial-gradient(circle, color-mix(in srgb, var(--tint-solid) 48%, transparent) 0%, color-mix(in srgb, var(--tint-solid) 20%, transparent) 45%, transparent 68%)}
+.pot.st-sprout .halo {opacity:.45; transform:translate(-50%,-50%) scale(.75)}
+.pot.st-flower .halo {opacity:.85; transform:translate(-50%,-50%) scale(1); animation:haloPulse var(--halo-dur,3.8s) ease-in-out infinite; animation-delay:var(--halo-delay,calc(var(--cab,0) * -0.9s + var(--shelf,0) * -0.4s))}
+@keyframes haloPulse {0%,100%{opacity:.55;transform:translate(-50%,-50%) scale(.94)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}}
+.pot.st-flower .flowerimg {animation:sway var(--sway-dur,4.6s) ease-in-out infinite; transform-origin:var(--tip) 100%; animation-delay:var(--sway-delay,calc(var(--cab,0) * -1.1s + var(--shelf,0) * -0.55s))}
+.pot.st-sprout .flowerimg {animation:swaySoft calc(var(--sway-dur,4.6s) * 0.8) ease-in-out infinite; transform-origin:var(--tip) 100%; animation-delay:var(--sway-delay,calc(var(--cab,0) * -0.8s + var(--shelf,0) * -0.5s))}
+@keyframes sway {0%,100%{transform:rotate(-0.9deg)}50%{transform:rotate(0.9deg)}}
+@keyframes swaySoft {0%,100%{transform:rotate(-0.5deg)}50%{transform:rotate(0.5deg)}}
+.pot .spark {position:absolute; top:var(--cy); width:5px; height:5px; border-radius:50%; pointer-events:none; opacity:0;
+    background:radial-gradient(circle, #fff3c4 0%, color-mix(in srgb, var(--tint-solid) 80%, transparent) 55%, transparent 75%)}
+.pot .spark.s1 {left:calc(var(--cx) - 3.5%)}
+.pot .spark.s2 {left:calc(var(--cx) + 0.5%)}
+.pot .spark.s3 {left:calc(var(--cx) + 4%)}
+.pot.st-seed .spark {animation:sparkRise 2.3s ease-in infinite}
+.pot.st-seed .spark.s2 {animation-delay:-0.8s}
+.pot.st-seed .spark.s3 {animation-delay:-1.5s}
+@keyframes sparkRise {0%{transform:translate(-50%,-4px) scale(.5); opacity:0}22%{opacity:.95}100%{transform:translate(-50%,-34px) scale(1.1); opacity:0}}
+.bouquet.unlocked {animation:bqGlow 3.4s ease-in-out infinite}
+@keyframes bqGlow {0%,100%{box-shadow:0 0 14px rgba(216,179,114,.13)}50%{box-shadow:0 0 24px rgba(216,179,114,.32)}}
+@media (prefers-reduced-motion: reduce) {
+.pot .led,.pot .ledbeam,.pot .halo,.pot .flowerimg,.pot .spark,.bouquet.unlocked {animation:none !important}
+}
+.bouquet .b-img {height:150px; display:flex; align-items:flex-end; justify-content:center; margin-bottom:9px}
+.bouquet .b-img img {max-height:100%; max-width:94%; object-fit:contain; filter:drop-shadow(0 4px 8px rgba(0,0,0,.55))}
+.trail-card {opacity:.5; filter:grayscale(.7)}
+.trail-card.unlocked {opacity:1; filter:none; border-color:var(--brass); box-shadow:0 0 16px rgba(216,179,114,.18); animation:bqGlow 3.4s ease-in-out infinite}
+.trail-card .t-at {font-size:11px; color:var(--brass); margin-top:5px; font-weight:700}
+.decor-item {position:absolute; pointer-events:none; filter:drop-shadow(0 4px 8px rgba(0,0,0,.55))}
+.d-chain {left:2%; top:1%; width:96%; z-index:7}
+.d-can {left:16.5%; bottom:0; width:8.5%; z-index:7}
+.d-tools {left:80%; bottom:0; width:5.5%; z-index:7}
+.d-sacks {left:0; bottom:0; width:16%; z-index:7}
+.d-pots {right:0; bottom:0; width:12%; z-index:7}
+.d-tags {left:47.2%; bottom:0; width:5.2%; z-index:7}
+.quest-list {max-width:560px; margin:12px auto 0; display:grid; gap:10px}
+.quest-card {border:1px solid rgba(216,179,114,.32); border-radius:14px; padding:10px 12px;
+    background:linear-gradient(180deg,rgba(23,40,31,.92),rgba(15,29,22,.92)); opacity:.78}
+.quest-card.is-ready {border-color:var(--brass); opacity:1; box-shadow:0 0 16px rgba(216,179,114,.18)}
+.quest-card.is-claimed {opacity:.6}
+.quest-card.is-locked {filter:grayscale(.45)}
+.q-top {display:flex; align-items:baseline; gap:8px}
+.q-day {font-size:11px; color:var(--brass); font-weight:800; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap}
+.q-title {font-weight:800; font-size:13px; color:#fff3d9; flex:1}
+.q-prog {font-size:12px; color:#ecdc9e; font-weight:800; white-space:nowrap}
+.q-desc {font-size:12px; line-height:1.4; color:#cfe0c8; margin-top:4px}
+.q-bar {height:8px; border-radius:999px; background:rgba(255,255,255,.08); margin-top:8px; overflow:hidden}
+.q-bar>span {display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#8fce74,#f2d35c)}
+.q-foot {display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:8px}
+.q-reward {font-size:11.5px; color:#ecdc9e}
+.q-btn {min-height:34px; padding:6px 12px; border-radius:9px; border:1px solid var(--brass-soft);
+    background:linear-gradient(180deg,#80643d,#4a3a20); color:#fff; font:700 12px system-ui, sans-serif; cursor:pointer; white-space:nowrap}
+.q-btn:disabled {opacity:.55; cursor:default}
+.q-lock,.q-done {font-size:11px; color:#9db3a4; font-weight:700; white-space:nowrap}
+.spring-header {display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.08)}
+.spring-header h3 {margin:0;font-size:16px;color:#ffe9c8}
+.spring-close-btn {width:32px;height:32px;border-radius:9px;border:1px solid rgba(216,179,114,.55);background:radial-gradient(circle at 35% 30%,rgba(66,84,52,.92),rgba(14,26,18,.94));color:#ffe7ad;display:grid;place-items:center;cursor:pointer;flex:none}
+.spring-close-btn:active {transform:scale(.92)}
+.spring-close-btn svg {width:16px;height:16px}
+.spring-tabs {display:flex;gap:6px;padding:8px 12px;background:rgba(0,0,0,.22);border-bottom:1px solid rgba(255,255,255,.07)}
+.spring-tab {flex:1 1 0;min-width:0;padding:7px 6px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(20,36,30,.72);color:#d8ead2;font:600 11.5px/1.15 system-ui,sans-serif;cursor:pointer}
+.spring-tab.is-active {border-color:rgba(216,179,114,.72);background:linear-gradient(135deg,rgba(96,76,36,.94),rgba(36,58,40,.94));color:#fff3d9}
+.spring-tab:focus-visible {outline:2px solid var(--brass);outline-offset:2px}
+.spring-body {padding:2px 12px 14px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.spring-panel[hidden] {display:none !important}
+.spring-body h2 {margin:16px 0 8px}
+.spring-count {text-align:center;font-size:13px;color:#cfe0c8;margin:10px 0 0}
+.spring-count b {color:#fff3d9}
+.finish-step {border-top:1px solid rgba(216,179,114,.3);margin-top:16px;padding-top:10px;text-align:center}
+.finish-hint {font-size:11.5px;line-height:1.5;color:#9db3a4;max-width:400px;margin:0 auto 8px}
+.finish-btn:disabled {opacity:.55;cursor:default}
+.t-cond {font-size:11px;color:var(--brass);margin-top:6px;font-weight:700}
+.trail-card .q-btn {margin-top:8px}
+.spring-header h3 {font-size:20px}
+.spring-close-btn {width:42px;height:42px;border-radius:50%}
+.spring-close-btn svg {width:18px;height:18px}
+.spring-tabs {gap:8px;padding:10px 12px 0}
+.spring-tab {min-height:52px;padding:10px 4px;border-radius:16px 16px 12px 12px;font-size:14px}
+.spring-tab.is-active {background:linear-gradient(180deg,rgba(122,96,40,.95),rgba(70,84,44,.95));border-color:rgba(255,226,160,.75);color:#fff6dd}
+.spring-body {padding-top:10px}
+.spring-body .counter {text-align:left;font-size:16px;margin:12px 2px 0;color:#eaffea}
+.spring-count {text-align:left;font-size:16px;margin:12px 2px 8px}
+.ded-bubble {position:absolute;left:4%;top:11%;width:60%;z-index:8;background:rgba(8,16,12,.86);border:1px solid rgba(216,179,114,.65);border-radius:12px;padding:8px 11px;pointer-events:none}
+.trail-section {border:1px solid rgba(216,179,114,.35);border-radius:16px;padding:12px 14px;margin-top:14px;background:rgba(13,26,20,.45)}
+.ts-title {font-size:18px;color:#ffe9c8;margin:2px 0 6px}
+.ts-intro {font-size:13.5px;color:#b7cbb4;margin:0 0 10px;line-height:1.45}
+.trail-grid {display:flex;flex-direction:column;gap:10px;max-width:none;margin:0}
+.trail-card {text-align:left}
+.t-top {display:flex;gap:12px;align-items:center}
+.t-preview {width:88px;height:56px;flex:none;display:grid;place-items:center;font-size:30px;border-radius:12px;background:radial-gradient(ellipse at center,rgba(242,211,92,.18),rgba(255,255,255,.02) 70%)}
+.t-main {flex:1;min-width:0}
+.trail-card .t-name {font-size:16px}
+.trail-card .q-btn {display:block;margin:8px 0 0 auto;background:transparent;border:1px solid rgba(143,206,116,.65);color:#9fe870;border-radius:10px;padding:7px 14px;font-size:13.5px}
+.trail-card .q-btn:disabled {color:#8fa596;border-color:rgba(255,255,255,.25)}
+.finish-step {text-align:left}
+.finish-hint {max-width:none;margin:14px 2px 10px;font-size:13.5px;color:#cfe0c8;text-align:left}
+.finish-btn {width:100%;min-height:50px;font-size:16px;border-radius:12px;background:linear-gradient(180deg,#7a5a28,#4a3a1c);color:#fff3d9;border:1px solid rgba(255,226,160,.5)}
+.pot-region {border:1px solid rgba(216,179,114,.35);border-radius:16px;padding:12px 14px;margin-top:12px;background:rgba(13,26,20,.45)}
+.pr-head {display:flex;justify-content:space-between;align-items:baseline;font-size:16px;font-weight:700;color:#fff3d9;margin-bottom:10px}
+.pr-head .pr-count {font-size:15px;color:#ecdc9e}
+.pr-tiles {display:flex;gap:8px}
+.pr-tile {flex:1 1 0;aspect-ratio:1/1.08;border-radius:12px;border:1px solid rgba(216,179,114,.3);background:rgba(255,255,255,.04);padding:6px;cursor:pointer;overflow:hidden}
+.pr-tile img {width:100%;height:100%;object-fit:contain}
+.pr-tile.is-selected {border-color:#ffe9c8;box-shadow:0 0 0 1px #ffe9c8 inset}
+.pr-tile.is-empty img {filter:grayscale(1);opacity:.35}
+.pr-tile.is-sprout img {transform:scale(.62)}
+.pot-detail {display:flex;gap:12px;align-items:center;border:1px solid rgba(216,179,114,.45);border-radius:16px;padding:12px 14px;margin-top:12px;background:linear-gradient(180deg,rgba(80,96,52,.35),rgba(13,26,20,.6))}
+.pot-detail img {width:64px;height:76px;object-fit:contain;flex:none}
+.pd-name {font-size:17px;font-weight:800;color:#fff3d9}
+.pd-meta {font-size:13.5px;color:#b7cbb4;margin-top:3px;line-height:1.45}
+.ikebana-picker-head {font-size:17px;color:#ffe9c8;margin:14px 0 8px}
+.bouquets {grid-template-columns:repeat(3,1fr);gap:8px;max-width:none}
+.picker-card {cursor:pointer;text-align:center;padding:12px 6px}
+.picker-card .b-img {height:76px;margin-bottom:8px}
+.picker-card .b-img img {width:76px;height:76px;max-width:100%;object-fit:cover;border-radius:50%;border:1px solid rgba(216,179,114,.5)}
+.b-author {font-weight:800;font-size:13px;color:#fff3d9;line-height:1.25}
+.b-kind {font-size:11.5px;color:#b7cbb4;margin-top:4px}
+.spring-ikebana-view {border:1px solid rgba(216,179,114,.4);border-radius:16px;padding:12px 14px;margin-top:12px;background:rgba(13,26,20,.5)}
+.iv-back {background:transparent;border:1px solid rgba(216,179,114,.5);color:#ffe9c8}
+.iv-nav {display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+.iv-nav .q-btn {min-width:44px;min-height:40px}
+.iv-art {height:230px;display:flex;align-items:flex-end;justify-content:center;margin:6px 0 10px}
+.iv-art img {max-height:100%;max-width:92%;object-fit:contain}
+.iv-name {font-weight:800;font-size:16px;color:#fff3d9}
+.iv-from {font-size:12.5px;color:var(--brass);margin-top:2px}
+.iv-text {font-size:13.5px;line-height:1.5;color:#e6eeda;margin-top:8px}
+.iv-lock {font-size:12px;color:#9db3a4;margin-top:8px}
+.potlist {display:flex;flex-direction:column;gap:0;max-width:none}
+[hidden] {display:none !important}
+.garage {position:relative;isolation:isolate;width:100%;min-height:100dvh;overflow:hidden;background:#050b0d}
+.garage-bg {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
+.vignette {position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(to bottom,rgba(4,10,12,.55) 0%,transparent 22%,transparent 52%,rgba(3,9,11,.72) 88%,#050b0d 100%)}
+.spring-garage-cabinets {position:absolute;left:50%;bottom:0;width:94%;transform:translateX(-50%);display:flex;gap:2.5%;z-index:2}
+.garage-cabinet {position:relative;flex:1}
+.garage-cabinet .cab-sprite {display:block;width:100%;height:auto}
+.garage-cabinet .pot {position:absolute;inset:0;pointer-events:none}
+.ss-body {padding:2px 16px 16px;overflow-y:auto;font-size:13.5px;line-height:1.55}
+.ss-body p {margin:8px 0}
+.ss-who {font-size:11px;font-weight:800;color:var(--brass);letter-spacing:.06em;text-transform:uppercase;margin:10px 0 2px}
+.ss-action {font-style:italic;color:#9db3a4;text-align:center}
+.spring-body {padding-bottom:64px}
+.spring-garage-cabinets {bottom:56px}
+.trail-card .q-bar {width:170px;max-width:65%;height:6px}
+.t-preview {width:72px;height:46px;font-size:24px}
+.trail-card {padding:10px 12px}
+.trail-grid {gap:8px}
+.row-zone {margin-top:8px;margin-bottom:12px}
+.spring-body .counter {font-size:13.5px;margin:8px 2px 0}
+.trail-section {padding:10px 12px;margin-top:10px}
+.ts-title {font-size:15px;margin:0 0 2px}
+.ts-intro {font-size:11.5px;margin:0 0 8px}
+.trail-grid {gap:6px}
+.trail-card {display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px}
+.trail-card .t-top {flex:1 1 auto;min-width:0;display:flex;gap:8px;align-items:center}
+.t-preview {width:40px;height:36px;font-size:19px;border-radius:10px}
+.trail-card .t-name {font-size:12px;line-height:1.2}
+.trail-card .t-cond {font-size:11px;margin-top:2px;white-space:nowrap}
+.trail-card .q-bar {width:110px;max-width:100%;height:4px;margin-top:4px}
+.trail-card .q-btn {display:block;margin:0;flex:none;padding:4px 8px;font-size:11px;border-radius:9px;min-height:28px;white-space:nowrap}
+.finish-step {margin-top:10px;padding-top:8px}
+.finish-hint {font-size:12px;line-height:1.4;margin:6px 2px 8px}
+.finish-btn {min-height:44px}
+.row-zone {width:96%;margin-left:auto;margin-right:auto}
+.spring-close-btn {width:40px;height:40px;border:1px solid rgba(216,179,114,.4);background:rgba(10,18,14,.85)}
+.spring-close-btn svg {width:16px;height:16px}
+.spring-close-btn svg path {stroke-width:1.7}
+.spring-tabs {gap:6px;padding:8px 10px 0;background:transparent;border-bottom:1px solid rgba(255,255,255,.09)}
+.spring-tab {display:flex;align-items:center;justify-content:center;gap:3px;min-height:40px;padding:7px 3px;border-radius:12px 12px 0 0;border-bottom:none;font-size:clamp(10.5px,3vw,13px);white-space:nowrap}
+.spring-tab.is-active {margin-bottom:-1px}
+.ded-bubble {left:5%;top:8%;width:78%;background:rgba(8,16,12,.92)}
+.row-zone {margin-top:4px}
+.spring-body {padding-top:6px}
+.ss-head {display:flex;align-items:center;gap:10px;margin:10px 0 6px}
+.ss-portrait {width:42px;height:42px;flex:none;border-radius:50%;object-fit:cover;border:1px solid rgba(216,179,114,.6)}
+.ss-head strong {font-size:14px;color:#ffe9c8}
+.ikebana-picker-head {margin:2px 0 8px}
+.bouquets {grid-template-columns:repeat(3,minmax(0,1fr))}
+.picker-card {min-width:0}
+.b-author,.b-kind {overflow-wrap:anywhere}
+.picker-card {padding:10px 4px}
+.picker-card .b-author {font-size:11px;hyphens:auto}
+.pot-region {padding:8px 10px;margin-top:8px}
+.pr-head {font-size:14px;margin-bottom:6px}
+.pr-tile {aspect-ratio:auto;height:44px;padding:4px}
+.pot-detail {padding:8px 10px;margin-top:8px;gap:10px}
+.pot-detail img {width:44px;height:52px}
+.pd-name {font-size:15px}
+.pd-meta {font-size:12px;margin-top:2px}
+.pr-tile.is-sprout img {transform:none}
+.spring-ikebana-empty {border:1px solid rgba(216,179,114,.35);border-radius:16px;padding:14px;color:#b7cbb4;font-size:13px;line-height:1.55;background:rgba(13,26,20,.45)}
+.spring-ikebana-empty strong {color:#fff3d9}
+button {touch-action:manipulation}
+.spring-panel .tabs {gap:6px;margin-top:0}
+.spring-panel .tab {flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 4px;font-size:11px;line-height:1.15;min-height:40px}
+#spring-modal .spring-header {padding:6px 12px}
+#spring-modal .spring-header h3 {font-size:18px}
+#spring-modal .spring-close-btn {width:34px;height:34px}
+#spring-modal .spring-close-btn svg {width:15px;height:15px}
+#garage-spring-banner .row-zone {width:100%;margin:4px 0 10px;aspect-ratio:848/1005;overflow:hidden;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.55)}
+#garage-spring-banner .scene-bg {position:absolute;left:0;top:-18.9%;width:100%;height:auto;border-radius:0;box-shadow:none}
+.trail-section {padding:8px 10px;margin-top:8px}
+.ts-intro {font-size:11px;margin:0 0 6px}
+.trail-card {padding:7px 10px}
+.finish-step {margin-top:8px;padding-top:8px}
+.garage-cabinet {filter:drop-shadow(0 0 12px color-mix(in srgb, var(--tint-solid) 40%, transparent)) drop-shadow(0 10px 16px rgba(0,0,0,.5))}
+#spring-modal .spring-header {padding:4px 12px}
+#spring-modal .spring-header h3 {font-size:16px}
+#spring-modal .spring-close-btn {width:28px;height:28px}
+#spring-modal .spring-close-btn svg {width:13px;height:13px}
+#spring-modal .spring-tabs {padding:4px 10px 0}
+#spring-modal .spring-tab {min-height:32px;padding:5px 3px;font-size:clamp(10px,2.8vw,12.5px)}
+#garage-spring-banner .row-zone {aspect-ratio:848/1074}
+#garage-spring-banner .scene-bg {top:-17.69%}
+.iv-art img {animation:ivFloat 4.6s ease-in-out infinite; will-change:transform,filter}
+@keyframes ivFloat {0%,100%{transform:translateY(0) scale(1); filter:drop-shadow(0 8px 14px rgba(0,0,0,.45)) brightness(1)}50%{transform:translateY(-8px) scale(1.02); filter:drop-shadow(0 14px 24px rgba(255,230,160,.28)) brightness(1.08)}}
+@media (prefers-reduced-motion: reduce) {
+.iv-art img {animation:none !important}
+}
+.spring-pot-zoom {position:fixed;inset:0;z-index:120;display:flex;align-items:center;justify-content:center;background:rgba(3,8,10,.92);cursor:pointer}
+.spring-pot-zoom[hidden] {display:none !important}
+.spring-pot-zoom img {max-width:94vw;max-height:92dvh;object-fit:contain;filter:drop-shadow(0 10px 24px rgba(0,0,0,.6))}
+.spring-pot-zoom-close {position:absolute;top:14px;right:14px;width:36px;height:36px;border-radius:50%;border:1px solid rgba(216,179,114,.55);background:rgba(10,18,14,.85);color:#ffe9c8;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.spring-pot-zoom-close svg {width:15px;height:15px}
+
+/* --- March 2027 «Ikebana Virus»: modal frame, buttons, garage row, board loot --- */
+/* Board loot art (seed in a pod / capsule on the killed enemy's cell). */
+.cell.type-ornament .spring-loot-art { filter: drop-shadow(0 0 5px rgba(143, 206, 116, .5)); }
+.cell.type-ornament .spring-loot-expired { color: #9db894; font: 700 1.5rem/1 system-ui, sans-serif; opacity: .62; }
+
+/* Garage scene host: the hangar backdrop with cabinets, behind the picker column. */
+.garage-spring-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.garage-spring-scene[hidden] { display: none !important; }
+.spring-garage-bg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+
+/* Garage event bar + clearing music button (Valentine row anatomy, spring colours). */
+.spring-garage-row { display: flex; align-items: stretch; gap: 6px; margin: 0 0 8px; }
+.spring-garage-row[hidden] { display: none !important; }
+.spring-garage-button { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; margin: 0 0 8px; padding: 9px 12px; border: 1px solid rgba(143, 206, 116, .46); border-radius: 12px; background: linear-gradient(135deg, rgba(43, 66, 38, .94), rgba(20, 35, 22, .96)); color: #eef3df; font: 600 12px/1.4 system-ui, sans-serif; text-align: left; cursor: pointer; }
+.spring-garage-row .spring-garage-button { margin: 0; }
+.spring-music-btn { flex: none; width: 48px; min-height: 44px; padding: 4px; display: grid; place-items: center; border: 1px solid rgba(216, 179, 114, .42); border-radius: 12px; background: linear-gradient(135deg, rgba(26, 44, 30, .92), rgba(14, 24, 16, .94)); cursor: pointer; }
+.spring-music-btn[hidden] { display: none !important; }
+.spring-music-btn img { display: block; width: 100%; max-height: 40px; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+.spring-music-btn.is-active { border-color: rgba(255, 216, 102, .9); background: linear-gradient(135deg, rgba(94, 62, 18, .95), rgba(52, 32, 12, .96)); box-shadow: 0 0 12px rgba(255, 206, 94, .28); }
+.spring-music-btn:focus-visible { outline: 2px solid #f2d35c; outline-offset: 2px; }
+.spring-garage-button[hidden] { display: none !important; }
+.spring-garage-static { cursor: default; }
+.spring-garage-static .spring-garage-label { text-transform: none; letter-spacing: normal; }
+.spring-garage-icon { font-size: 17px; line-height: 1; flex: 0 0 auto; }
+.spring-garage-text { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; flex: 1 1 auto; min-width: 0; text-align: left; }
+.spring-garage-label { font-size: 13px; font-weight: 700; letter-spacing: .02em; line-height: 1.25; color: #dcefcb; white-space: normal; }
+.spring-garage-meta { font-size: 11px; line-height: 1.3; color: #a9c98f; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.spring-garage-caret { font-size: 16px; line-height: 1; color: #8fce74; }
+
+/* Modal frame: fixed backdrop + card (window body/tabs/header come from the mockup CSS). */
+.spring-modal { position: fixed; inset: 0; z-index: 98; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(4, 10, 6, .84); }
+.spring-modal[hidden] { display: none !important; }
+.spring-card { width: min(440px, 100%); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; border-radius: 18px; border: 1px solid rgba(216, 179, 114, .45); background: linear-gradient(180deg, #1d2a1c, #121e12); color: #e7efdc; overflow: hidden; }
+.spring-tabs { overflow-x: auto; scrollbar-width: none; }
+.spring-tabs::-webkit-scrollbar { display: none; }
+.spring-tabs[hidden] { display: none !important; }
+.spring-primary-btn { min-height: 36px; width: 100%; margin-top: 6px; padding: 8px 12px; border: 1px solid rgba(255, 213, 140, .72); border-radius: 10px; background: linear-gradient(135deg, #4a6b35, #2f4d28); color: #f7fae9; font: 700 12px/1.2 system-ui, sans-serif; cursor: pointer; }
+.spring-secondary-btn { min-height: 34px; width: 100%; margin-top: 8px; padding: 7px 12px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 10px; background: rgba(255, 255, 255, .05); color: #dce8cf; font: 600 12px/1.2 system-ui, sans-serif; cursor: pointer; }
+.spring-primary-btn[hidden], .spring-secondary-btn[hidden] { display: none !important; }
+
+/* Finale, one-time souvenir pick, capsule reveal, story dialogs. */
+.spring-final-head { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+.spring-final-head img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(216, 179, 114, .6); }
+.spring-final-head strong { color: #ffe2a6; font: 700 13px/1.3 system-ui, sans-serif; }
+.spring-body > .spring-final-head + p, #spring-final-body p { margin: 0 0 8px; color: #e2ecd2; font: 500 12px/1.5 system-ui, sans-serif; }
+.spring-souvenir-hint { margin: 0 0 9px; color: #cfe0c8; font: 500 12px/1.5 system-ui, sans-serif; }
+.spring-souvenir-options { display: grid; gap: 7px; margin: 0 0 4px; }
+.spring-souvenir-options button { min-height: 38px; padding: 8px 10px; border: 1px solid rgba(216, 179, 114, .4); border-radius: 9px; background: #1c3020; color: #f5ead7; text-align: left; font: 600 12px/1.2 system-ui, sans-serif; cursor: pointer; }
+.spring-souvenir-options button:disabled { opacity: .72; cursor: default; }
+.spring-complete-note { margin-top: 8px; padding: 8px 9px; border: 1px solid rgba(143, 206, 116, .3); border-radius: 10px; background: rgba(24, 44, 26, .5); }
+.spring-complete-note strong { display: block; margin-bottom: 2px; }
+.spring-capsule-art { display: block; margin: 2px auto 6px; width: min(180px, 72%); height: auto; }
+.spring-capsule-line { margin: 6px 0; color: #e7efdc; font: 500 12px/1.5 system-ui, sans-serif; text-align: center; }
+.spring-dialog-speaker { display: block; color: #ffe2a6; font: 700 12px/1.3 system-ui, sans-serif; margin-bottom: 2px; }
+
+/* Showcase + Flowers/ Ikebana glue (classes the renderer adds around the mockup blocks). */
+.spring-viewer { position: relative; width: 100%; }
+.pr-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+.pr-img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.pd-img { display: block; width: 52px; height: 52px; flex: 0 0 auto; object-fit: contain; }
+.trail-card .t-note { font-size: 11.5px; color: #b7cbb4; margin-top: 4px; line-height: 1.45; }
+.ikebana-heading { margin: 0; color: #ffe9c8; font: 700 13px/1.3 system-ui, sans-serif; }
+.ikebana-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.ikebana-chip { min-height: 30px; padding: 5px 10px; border-radius: 999px; border: 1px solid rgba(216, 179, 114, .35); background: rgba(255, 255, 255, .04); color: #d8e6c8; font: 600 11px/1.2 system-ui, sans-serif; cursor: pointer; }
+.ikebana-chip.is-active { border-color: rgba(242, 211, 92, .75); background: rgba(74, 107, 53, .55); color: #f5f9e8; }
+.iv-counter { text-align: center; color: #b7cbb4; font-size: 11px; line-height: 1.35; margin-top: 6px; }
+.spring-ikebana-view-wrap { display: flex; flex-direction: column; min-height: 0; }
+.spring-trail-sample { width: 96px; height: 54px; display: block; overflow: visible; }
+.trail-card .spring-trail-sample { width: 100%; height: auto; max-width: 110px; }
+.style-chip .spring-trail-sample { width: 44px; height: 26px; flex: 0 0 auto; }
