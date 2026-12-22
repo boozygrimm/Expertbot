@@ -19,7 +19,7 @@ import { getAdventTransition, isAdventCosmeticAvailable } from './advent_seasons
 import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEEK_DAYS, TREE_MILESTONES, TREE_ORNAMENTS, applyFestiveGearToDom, areFortunesAvailable, claimSeasonalDayQuest, claimTreeMilestone, chooseTreeSouvenir, closeSeasonalModal, completeAskDedArtifactDialog, crackFortuneCookie, getFestiveGearQuote, getGarlandZoneStatus, getMissingFestiveGear, getUnlockedSeasonalClassIds, hasMechCardGarland, hasPilotSantaHat, initSeasonalEvent, isSeasonalModalOpen, onSeasonalChainResolved, onSeasonalGarageEntered, onSeasonalSpecialKill, openAskDedArtifactModal, openSeasonalTreeModal, readSeasonalState, refreshSeasonalUiForLanguage, registerSeasonalHooks, rollSeasonalBoardOrnamentDrop, setKeepTreeInGarage, setShowFestiveGear, syncSeasonalMusicUi, toggleFavoriteFortune, toggleNewYearMusicTheme } from './seasonal_event.js';
 import { initDevTools, rerenderDevTools } from './dev_tools.js';
 import { VALENTINE_TRAIL_REWARDS, isValentineTrailArchived, initValentineEvent, registerValentineHooks, isValentineEventWindow, rollValentineBoardDrop, collectValentineBoardLoot, completeValentineVoluntarily, refreshValentineUi, valentineTrailSouvenirArchive, valentineSouvenirChoices, openValentineSouvenirModal } from './valentine_event.js';
-import { SPRING_TRAIL_REWARDS, initSpringEvent, isSpringEventWindow, isSpringTrailArchived, registerSpringHooks, rollSpringBoardDrop, collectSpringBoardLoot, completeSpringVoluntarily, springTrailSouvenirArchive } from './spring_event.js';
+import { SPRING_TRAIL_REWARDS, initSpringEvent, isSpringEventWindow, isSpringTrailArchived, registerSpringHooks, rollSpringBoardDrop, collectSpringBoardLoot, completeSpringVoluntarily, springTrailSouvenirArchive, springSouvenirChoices, openSpringSouvenirModal } from './spring_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
 export function positionGameSettings() {
@@ -1052,6 +1052,8 @@ export function init() {
     chooseTreeSouvenir: (kind, id) => chooseTreeSouvenir(kind, id),
     valentineSouvenirChoices: () => valentineSouvenirChoices(),
     openValentineSouvenir: () => openValentineSouvenirModal(),
+    springSouvenirChoices: () => springSouvenirChoices(),
+    openSpringSouvenir: () => openSpringSouvenirModal(),
   });
   // Monthly packs: cached months go in before the first paint, then the pack
   // fetch is fire-and-forget so a slow GitHub Pages never delays the frame.

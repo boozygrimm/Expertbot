@@ -7987,7 +7987,9 @@ test('Spring day-2 quest needs two regions and a second day, then grants the pol
   const first = loadSpringRuntime({ nowMs: startMs });
   assert.equal(first.api.applyDevSpringProgress({ pots: 6 }).ok, true);
   assert.equal(first.api.claimSpringQuest(2), false, 'day 2 is still locked on day 1');
-  const nextDay = loadSpringRuntime({ saved: first.storedEntries, nowMs: startMs + 86_400_000 });
+  // +60s buffer: startedAt is seeded a few real milliseconds after startMs,
+  // so exactly +24h sits on the day-boundary floor and flips with machine speed.
+  const nextDay = loadSpringRuntime({ saved: first.storedEntries, nowMs: startMs + 86_400_000 + 60_000 });
   const progress = nextDay.api.getSpringQuestProgress().find(quest => quest.day === 2);
   assert.equal(progress.done, true);
   assert.equal(progress.locked, false);
@@ -8001,6 +8003,60 @@ test('Spring drops stay inert outside the event window', () => {
   assert.equal(api.rollSpringBoardDrop({
     region: 'fire', isBoss: true, boardLoot: [], canSpawn: true, runState: {}, rng: () => 0,
   }), null);
+});
+
+test('Spring souvenir pick follows claimed trails and never opens empty', () => {
+  const afterSpring = Date.UTC(2027, 4, 5, 12);
+  const springBucket = years => new Map([['raid:magitech:spring:v1',
+    JSON.stringify({ version: 1, years: { '2027': years } })]]);
+  // Claimed trails are recorded in the bucket; metrics stay at zero here, so
+  // the pick list must come from the recorded claims, not live counters.
+  let h = loadSpringRuntime({ nowMs: afterSpring,
+    saved: springBucket({ stage: 'active', claimedTrails: ['spr_trail_pollen', 'spr_trail_vine'] }) });
+  assert.equal(JSON.stringify(h.api.springSouvenirChoices().map(reward => reward.id)),
+    JSON.stringify(['spr_trail_pollen', 'spr_trail_vine']));
+  const modal = h.elements.get('spring-souvenir-modal');
+  const body = h.elements.get('spring-souvenir-body');
+  h.api.openSpringSouvenirModal();
+  assert.equal(modal.hidden, false, 'claimed trails open the pick window');
+  const walk = node => (node ? [node, ...(node.children || []).flatMap(walk)] : []);
+  const texts = walk(body).map(node => node.textContent || '');
+  assert.ok(texts.some(t => t.includes('Выбрать: Пыльца')), 'each claimed trail is offered');
+  assert.ok(!texts.some(t => t.includes('Открытых следов нет')), 'no empty-state copy while trails exist');
+  const pick = walk(body).find(node => (node.textContent || '').includes('Выбрать: Пыльца'));
+  pick.click();
+  assert.equal(springFindStored(h.storedEntries, 'selectedTrailId')?.selectedTrailId, 'spr_trail_pollen',
+    'the pick is recorded as the one-time souvenir');
+  modal.hidden = true;
+  h.api.openSpringSouvenirModal();
+  assert.equal(modal.hidden, true, 'after the pick there is nothing to choose: the window stays shut');
+
+  // Nothing claimed or earned: no choices, and the window never appears at all.
+  h = loadSpringRuntime({ nowMs: afterSpring,
+    saved: springBucket({ stage: 'active', claimedTrails: [] }) });
+  assert.equal(JSON.stringify(h.api.springSouvenirChoices()), '[]');
+  h.api.openSpringSouvenirModal();
+  assert.equal(h.elements.get('spring-souvenir-modal').hidden, true,
+    'with nothing to pick the souvenir window does not appear');
+});
+
+test('Spring garage row leaves at the cutoff', () => {
+  const h = loadSpringRuntime({ nowMs: Date.UTC(2027, 4, 5, 12),
+    saved: new Map([['raid:magitech:spring:v1',
+      JSON.stringify({ version: 1, years: { '2027': { stage: 'active', claimedTrails: [] } } })]]) });
+  h.api.refreshSpringUi();
+  assert.equal(h.elements.get('spring-garage-button').hidden, true,
+    'no archive row hangs in the garage after the event');
+  assert.equal(h.elements.get('spring-garage-progress').textContent, '');
+});
+
+test('Spring souvenir pick is wired into Appearance and gated on choices', () => {
+  const cosmetics = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  const onboarding = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');
+  assert.match(cosmetics, /wardrobe-spring-souvenir-open/);
+  assert.match(cosmetics, /springSouvenirPickable/);
+  assert.match(onboarding, /springSouvenirChoices:/);
+  assert.match(onboarding, /openSpringSouvenir:/);
 });
 
 test('Spring pack loader validates the pinned real v1 pack served from disk', async () => {
