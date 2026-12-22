@@ -7815,15 +7815,15 @@ test('February 2027 event lifecycle uses the agreed UTC boundaries', () => {
 
 test('Spring 2027 event lifecycle uses the agreed UTC boundaries', () => {
   const dates = springDates(2027);
-  assert.equal(dates.downloadAt, Date.parse('2027-03-01T00:00:00.000Z'));
+  assert.equal(dates.downloadAt, Date.parse('2027-02-26T00:00:00.000Z'));
   assert.equal(dates.eventAt, Date.parse('2027-03-05T00:00:00.000Z'));
   assert.equal(dates.bouquetAt, Date.parse('2027-03-08T00:00:00.000Z'));
   assert.equal(dates.voluntaryCompletionAt, Date.parse('2027-04-15T00:00:00.000Z'));
   assert.equal(dates.eventEndsAt, Date.parse('2027-05-01T00:00:00.000Z'));
 
   const cases = [
-    ['2027-02-28T23:59:59.999Z', 'before_download', false, false, false, false],
-    ['2027-03-01T00:00:00.000Z', 'download_only', true, false, false, false],
+    ['2027-02-25T23:59:59.999Z', 'before_download', false, false, false, false],
+    ['2027-02-26T00:00:00.000Z', 'download_only', true, false, false, false],
     ['2027-03-05T00:00:00.000Z', 'event', true, true, false, false],
     ['2027-03-08T12:00:00.000Z', 'event', true, true, false, true],
     ['2027-04-15T00:00:00.000Z', 'extended_event', true, true, true, false],
