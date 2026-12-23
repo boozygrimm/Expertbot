@@ -2230,7 +2230,7 @@ export const LOCALE_EN = {
     dailyTopRulesPrevious: 'This leaderboard uses different rules from the current contract.',
     wardrobeIntro: 'Advent rewards are yours forever: wear them in their season, starting in each reward’s month. During transition week, keep one as a year-round keepsake.',
     wardrobeArchived: 'Archived · returns on {month}',
-    wardrobeTreeArchiveNote: 'Archive · returns in December 2027',
+    wardrobeTreeArchiveNote: 'Archive · returns next December',
     wardrobeTreeSouvenirTitle: 'Tree · event keepsake',
     wardrobeTreeSouvenirEntryHint: 'The tree went into the archive on 1 February: its trails are view-only in the Wardrobe. Pick one keepsake — it stays with you forever.',
     wardrobeTreeSouvenirOpen: 'Pick a keepsake',

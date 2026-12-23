@@ -11,16 +11,19 @@ import { isEn } from './i18n.js';
 import { pilotArtPath } from './config_data.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
 import { SPRING_IKEBANAS, SPRING_POTS, SPRING_POT_COUNT, SPRING_POT_IDS, SPRING_PROGRESS_KEY,
-  SPRING_TRAILS, completeSpringEvent, readSpringCollection, readSpringProgress,
+  SPRING_TRAILS, completeSpringEvent, readSpringCollection, readSpringProgress, springCycleYearAt,
   recordSpringIkebana, recordSpringSeed, springCalendar, springDates, springStageForPot,
   springTrailsUnlocked } from '../holiday_foundation/spring.mjs';
-import { SPRING_CYCLE_YEAR, ensureSpringPack, getSpringAssetUrl, getSpringPackStatus,
+import { ensureSpringPack, getSpringAssetUrl, getSpringPackStatus,
   initSpringPackLoader, isSpringDevelopmentPreview } from './spring_pack.mjs';
 import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
 import { applyDevSpringProgress as applyDevSpringProgressToStorage,
   readDevSpringProgress as readDevSpringProgressFromStorage } from '../holiday_foundation/spring.mjs';
 
 export const SPRING_RELEASE_ENABLED = true;
+// Annual cycle by current date (see springCycleYearAt): every spring the
+// event launches by season without a code change.
+const cycleYear = (nowMs = raidNowMs()) => springCycleYearAt(nowMs);
 const PROGRESS_KEY = SPRING_PROGRESS_KEY;
 const DAY_MS = 86_400_000;
 
@@ -100,17 +103,17 @@ function progressChanged() {
 
 function enabled() { return SPRING_RELEASE_ENABLED || isSpringDevelopmentPreview(); }
 export function isSpringEventWindow(nowMs = raidNowMs()) {
-  return enabled() && springCalendar(SPRING_CYCLE_YEAR, nowMs).canDropOrCollectLoot;
+  return enabled() && springCalendar(cycleYear(nowMs), nowMs).canDropOrCollectLoot;
 }
 export function isSpringPackWindow(nowMs = raidNowMs()) {
-  return enabled() && springCalendar(SPRING_CYCLE_YEAR, nowMs).mayRequestPack;
+  return enabled() && springCalendar(cycleYear(nowMs), nowMs).mayRequestPack;
 }
 
 function text(ru, en) { return isEn() ? en : ru; }
 function readBucket() {
   const progress = readSpringProgress(profileStorage);
   if (!progress.ok) return { ok: false, progress, bucket: {} };
-  const bucket = progress.data.years[String(SPRING_CYCLE_YEAR)];
+  const bucket = progress.data.years[String(cycleYear())];
   return { ok: true, progress, bucket: bucket && typeof bucket === 'object' ? bucket : {} };
 }
 function writeBucket(patch) {
@@ -118,13 +121,13 @@ function writeBucket(patch) {
   if (!state.ok) return { ok: false };
   const data = state.progress.data;
   const bucket = { ...state.bucket, ...(patch || {}) };
-  data.years[String(SPRING_CYCLE_YEAR)] = bucket;
+  data.years[String(cycleYear())] = bucket;
   try { profileStorage.setItem(PROGRESS_KEY, JSON.stringify(data)); }
   catch (ignored) { return { ok: false }; }
   return { ok: true, bucket };
 }
 function collection() {
-  return readSpringCollection(profileStorage, { year: SPRING_CYCLE_YEAR });
+  return readSpringCollection(profileStorage, { year: cycleYear() });
 }
 // The story stage lives in the profile bucket next to the foundation fields
 // (the foundation preserves unknown bucket fields verbatim). A seeded or
@@ -184,9 +187,9 @@ export function rollSpringBoardDrop({ region = 'earth', isBoss = false, boardLoo
   const stage = springStoryStage();
   const metrics = springMetrics(nowMs);
   if (!metrics.result.ok) return null;
-  const pending = new Set((boardLoot || []).filter(item => item?.year === SPRING_CYCLE_YEAR).map(item => item.id));
+  const pending = new Set((boardLoot || []).filter(item => item?.year === cycleYear(nowMs)).map(item => item.id));
   const unplanted = SPRING_POT_IDS.filter(id => !Object.hasOwn(metrics.planted, id));
-  const seedLoot = id => ({ kind: 'seed', id, year: SPRING_CYCLE_YEAR });
+  const seedLoot = id => ({ kind: 'seed', id, year: cycleYear(nowMs) });
   if (stage === 'none') {
     if (!canSpawn || !unplanted.length) return null;
     const regional = unplanted.find(id => potRecord(id).region === region);
@@ -221,7 +224,7 @@ export function rollSpringBoardDrop({ region = 'earth', isBoss = false, boardLoo
   if (capsulePhase) {
     let kind = rng() < 0.5 ? 'pilot' : 'monster';
     if (!pool.some(entry => entry.kind === kind)) kind = kind === 'pilot' ? 'monster' : 'pilot';
-    loot = { kind: 'capsule', capsuleKind: kind, year: SPRING_CYCLE_YEAR };
+    loot = { kind: 'capsule', capsuleKind: kind, year: cycleYear(nowMs) };
   } else {
     const options = regionalSeeds.length ? regionalSeeds : pool;
     const pick = options[Math.max(0, Math.min(options.length - 1, Math.floor(rng() * options.length)))];
@@ -261,7 +264,7 @@ function springPlantedCount(planted = {}) {
 export function collectSpringBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
   const unavailable = text('Находку нельзя забрать сейчас.', 'This find cannot be collected now.');
   if (!isSpringEventWindow(nowMs) || getSpringPackStatus().state !== 'ready'
-      || !loot || !['seed', 'capsule'].includes(loot.kind) || loot.year !== SPRING_CYCLE_YEAR) {
+      || !loot || !['seed', 'capsule'].includes(loot.kind) || loot.year !== cycleYear(nowMs)) {
     return { keepOnBoard: true, text: unavailable };
   }
   const stage = springStoryStage();
@@ -301,7 +304,7 @@ export function collectSpringBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
     return { kind: 'duplicate', text: text('Это семечко уже посажено.', 'This seed is already planted.') };
   }
   if (stage !== 'none' && stage !== 'active') return { keepOnBoard: true, text: unavailable };
-  const saved = recordSpringSeed(profileStorage, { year: SPRING_CYCLE_YEAR, potId: pot.id, nowMs });
+  const saved = recordSpringSeed(profileStorage, { year: cycleYear(nowMs), potId: pot.id, nowMs });
   if (!saved.ok) return { keepOnBoard: true, text: unavailable };
   if (!saved.added) return { kind: 'duplicate', text: text('Это семечко уже посажено.', 'This seed is already planted.') };
   if (stage === 'none') writeBucket({ stage: 'artifact_found' });
@@ -313,7 +316,7 @@ export function collectSpringBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
 
 export function isSpringLootCollectible(loot, nowMs = raidNowMs()) {
   return isSpringEventWindow(nowMs) && getSpringPackStatus().state === 'ready'
-    && loot?.year === SPRING_CYCLE_YEAR && ['seed', 'capsule'].includes(loot?.kind);
+    && loot?.year === cycleYear() && ['seed', 'capsule'].includes(loot?.kind);
 }
 export function springBoardArtUrl(loot) {
   if (!isSpringLootCollectible(loot)) return '';
@@ -322,7 +325,7 @@ export function springBoardArtUrl(loot) {
   return pot ? getSpringAssetUrl(`seed_${pot.region}`) : '';
 }
 export function springBoardLabel(loot, nowMs = raidNowMs()) {
-  if (!loot || loot.year !== SPRING_CYCLE_YEAR) return '';
+  if (!loot || loot.year !== cycleYear()) return '';
   if (!isSpringEventWindow(nowMs)) return text('Находка события закрыта', 'Event find closed');
   return loot.kind === 'capsule'
     ? text('Капсула икебаны', 'Ikebana capsule')
@@ -412,7 +415,7 @@ function takeSpringCapsule() {
   const pending = pendingCapsuleFromBucket();
   if (!pending) { closeSpringCapsuleModal(); return; }
   if (springPlantedCount(springMetrics(raidNowMs()).planted) < SPRING_POT_IDS.length) { closeSpringCapsuleModal(); return; }
-  const saved = recordSpringIkebana(profileStorage, { year: SPRING_CYCLE_YEAR, ikebanaId: pending.ikebanaId });
+  const saved = recordSpringIkebana(profileStorage, { year: cycleYear(), ikebanaId: pending.ikebanaId });
   writeBucket({ pendingCapsule: null });
   capsuleRevealed = false;
   closeSpringCapsuleModal();
@@ -438,7 +441,7 @@ export function activateSpringGarageDisplay() {
 }
 export function completeSpringVoluntarily({ nowMs = raidNowMs() } = {}) {
   if (!enabled()) return false;
-  const result = completeSpringEvent(profileStorage, { year: SPRING_CYCLE_YEAR, nowMs });
+  const result = completeSpringEvent(profileStorage, { year: cycleYear(nowMs), nowMs });
   if (result.ok && !result.alreadyCompleted) progressChanged();
   return result.ok;
 }
@@ -496,7 +499,7 @@ export function claimSpringTrailReward(id) {
 }
 export function isSpringTrailArchived(id) {
   if (!SPRING_TRAIL_REWARDS.some(reward => reward.id === id)) return false;
-  if (springCalendar(SPRING_CYCLE_YEAR, raidNowMs()).period !== 'after_event') return false;
+  if (springCalendar(cycleYear(), raidNowMs()).period !== 'after_event') return false;
   const { bucket } = readBucket();
   const chosen = typeof bucket.selectedTrailId === 'string' ? bucket.selectedTrailId : '';
   return id !== chosen;
@@ -518,7 +521,7 @@ export function isSpringSouvenirPending() {
   return !settled && springSouvenirChoices().length > 0;
 }
 export function chooseSpringTrailReward(id) {
-  const afterGlobalEnd = springCalendar(SPRING_CYCLE_YEAR, raidNowMs()).period === 'after_event';
+  const afterGlobalEnd = springCalendar(cycleYear(), raidNowMs()).period === 'after_event';
   // The pick only writes the bucket and the cosmetics unlock and renders no
   // pack art, so an unloaded pack must not make the button dead.
   if (!isPlayerSpringComplete() && !afterGlobalEnd) return false;
@@ -531,7 +534,7 @@ export function chooseSpringTrailReward(id) {
   return true;
 }
 export function springTrailSouvenirArchive({ nowMs = raidNowMs(), trailIds = [] } = {}) {
-  if (!Number.isFinite(nowMs) || nowMs < springDates(SPRING_CYCLE_YEAR).eventEndsAt) return null;
+  if (!Number.isFinite(nowMs) || nowMs < springDates(cycleYear(nowMs)).eventEndsAt) return null;
   if (!Array.isArray(trailIds)) return [];
   const valid = new Set(SPRING_TRAIL_REWARDS.map(reward => reward.id));
   return [...new Set(trailIds.filter(id => valid.has(id)))];
@@ -816,7 +819,7 @@ export function applySpringGarageScene() {
   const root = document.documentElement;
   if (!host) { root?.setAttribute('data-spring-scene', '0'); return false; }
   const nowMs = raidNowMs();
-  const calendar = springCalendar(SPRING_CYCLE_YEAR, nowMs);
+  const calendar = springCalendar(cycleYear(nowMs), nowMs);
   const show = enabled() && springStoryStage() === 'active'
     && calendar.period !== 'after_event' && getSpringPackStatus().state === 'ready';
   if (!show) {
@@ -847,7 +850,7 @@ function appendSpringTrailRewards(host) {
   const list = document.createElement('div');
   list.className = 'trail-grid';
   const complete = isPlayerSpringComplete()
-    || springCalendar(SPRING_CYCLE_YEAR, raidNowMs()).period === 'after_event';
+    || springCalendar(cycleYear(), raidNowMs()).period === 'after_event';
   for (const reward of getSpringTrailRewardProgress()) {
     const current = reward.current;
     const card = document.createElement('article');
@@ -916,7 +919,7 @@ function armSpringTrailMotion(list) {
 }
 
 function appendSpringFinishStep(host, { complete, nowMs }) {
-  const calendar = springCalendar(SPRING_CYCLE_YEAR, nowMs);
+  const calendar = springCalendar(cycleYear(nowMs), nowMs);
   const section = document.createElement('section');
   section.className = 'finish-step';
   const hint = document.createElement('p');
@@ -1522,7 +1525,7 @@ function springGarageButtonEls() {
 // `pending` is the non-interactive «Дед готовит сюрприз» line shown between
 // the intro dialogue and the display activation.
 function springGarageVisibility(nowMs) {
-  const calendar = springCalendar(SPRING_CYCLE_YEAR, nowMs);
+  const calendar = springCalendar(cycleYear(nowMs), nowMs);
   const afterEvent = calendar.period === 'after_event';
   const quietWindow = !enabled() || calendar.period === 'before_download' || calendar.period === 'download_only';
   const stage = springStoryStage();
@@ -1704,7 +1707,7 @@ export function onSpringGarageEntered() {
 
 function scheduleSpringBoundaries() {
   if (UI_TIMER) clearTimeout(UI_TIMER);
-  const nowMs = raidNowMs(), dates = springDates(SPRING_CYCLE_YEAR);
+  const nowMs = raidNowMs(), dates = springDates(cycleYear());
   const next = [dates.downloadAt, dates.eventAt, dates.voluntaryCompletionAt, dates.eventEndsAt]
     .find(boundary => boundary > nowMs);
   if (!next) { UI_TIMER = 0; return; }

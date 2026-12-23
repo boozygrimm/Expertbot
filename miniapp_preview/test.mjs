@@ -7276,6 +7276,19 @@ test('tree retirement «Можно и убрать ёлочку» (#100): gate, 
   // Archive auto-expires with the next tree (December 2027)
   assert.equal(retire.isTreeArchiveExpired(Date.UTC(2027, 10, 30)), false);
   assert.equal(retire.isTreeArchiveExpired(Date.UTC(2027, 11, 1)), true);
+  // Annual cycles: the same gates resolve in ANY year (2256 included).
+  assert.equal(retire.treeSeasonYearAt(Date.UTC(2256, 0, 20)), 2255, 'January belongs to the December-start season');
+  assert.equal(retire.treeSeasonYearAt(Date.UTC(2256, 11, 5)), 2256);
+  assert.equal(retire.activeTreeSeasonId(Date.UTC(2256, 11, 5)), '2256_new_year');
+  assert.equal(retire.isTreeEventNotStarted(Date.UTC(2256, 10, 30, 23, 59)), true, '2256 season still sleeps before Dec 1');
+  assert.equal(retire.isTreeEventNotStarted(Date.UTC(2256, 11, 1)), false, '2256 season opens Dec 1');
+  assert.equal(retire.isTreeEventOver(Date.UTC(2257, 0, 31, 23, 59)), false);
+  assert.equal(retire.isTreeEventOver(Date.UTC(2257, 1, 1)), true, '2256 season ends Feb 1 2257');
+  assert.equal(retire.isTreeRetireOpen(Date.UTC(2257, 0, 14, 23, 59)), false);
+  assert.equal(retire.isTreeRetireOpen(Date.UTC(2257, 0, 15)), true, 'retire opens Jan 15 of the closing year');
+  assert.equal(retire.isTreeArchiveExpired(Date.UTC(2257, 10, 30), Date.UTC(2257, 0, 20)), false);
+  assert.equal(retire.isTreeArchiveExpired(Date.UTC(2257, 11, 1), Date.UTC(2257, 0, 20)), true, 'archive lifts with the next December');
+  assert.ok(retire.sanitizeTreeRetire({ retiredAt: Date.UTC(2257, 0, 20) }), 'far-future retire records stay valid');
   // Sanitizer: valid record kept, souvenir excluded from archive, junk dropped
   const clean = retire.sanitizeTreeRetire({
     retiredAt: Date.UTC(2027, 0, 20), souvenirKind: 'trail', souvenirId: 'trail_firework',
@@ -8044,6 +8057,17 @@ test('Spring capsules cannot be collected before all 20 pots are planted', () =>
   assert.match(src, /function takeSpringCapsule\(\) \{[\s\S]*?springPlantedCount/, 'claiming a pending capsule also waits for all pots');
 });
 
+test('Spring event launches in any year by season (annual cycle)', () => {
+  const { api, storedEntries } = loadSpringRuntime({ nowMs: Date.UTC(2256, 2, 10, 12) });
+  assert.equal(api.isSpringEventWindow(Date.UTC(2256, 2, 10, 12)), true, 'March 2256 is inside the event window');
+  assert.equal(api.isSpringEventWindow(Date.UTC(2256, 5, 1, 12)), false, 'summer sleeps');
+  const storage = { data: new Map(), getItem(k) { return this.data.get(k) ?? null; }, setItem(k, v) { this.data.set(k, String(v)); }, removeItem(k) { this.data.delete(k); } };
+  assert.equal(recordSpringSeed(storage, { year: 2256, potId: SPRING_POT_IDS[0], nowMs: Date.UTC(2256, 2, 10, 12) }).ok, true);
+  assert.equal(recordSpringSeed(storage, { year: 2256, potId: SPRING_POT_IDS[1], nowMs: Date.UTC(2256, 2, 10, 12) }).ok, true);
+  const bucket = JSON.parse(storage.data.get('raid:spring:v1')).years['2256'];
+  assert.equal(Object.keys(bucket.planted).length, 2, 'progress lands in the 2256 cycle bucket');
+});
+
 test('Spring day-2 quest needs two regions and a second day, then grants the pollen trail once', () => {
   const startMs = Date.UTC(2027, 2, 5, 12);
   const first = loadSpringRuntime({ nowMs: startMs });
@@ -8356,7 +8380,7 @@ test('Tree pack is pinned, lazy-loaded and evicted after the season', async () =
     createUrl: () => 'blob:x', revokeUrl: () => {},
   });
   assert.deepEqual(await early.ensure(), { state: 'not_due' });
-  assert.equal(earlyDeleted, 0, 'pre-season ensure does not touch the cache');
+  assert.equal(earlyDeleted, 1, 'off-season gap evicts the stale cache without fetching');
 
   const failing = createTreePackLoader({
     root: 'https://example.test/tree/', fetchImpl: noFetch,
@@ -8434,25 +8458,25 @@ test('Spring progress records per-pot planting and ikebanas safely', () => {
   const mem = new Map();
   const storage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
   const t0 = Date.parse('2027-03-06T12:00:00.000Z');
-  assert.deepEqual(recordSpringSeed(storage, { potId: 'spr_nope', nowMs: t0 }), { ok: false, reason: 'unknown_pot' });
+  assert.deepEqual(recordSpringSeed(storage, { year: 2027, potId: 'spr_nope', nowMs: t0 }), { ok: false, reason: 'unknown_pot' });
   assert.deepEqual(
-    recordSpringSeed(storage, { potId: 'spr_fire_pyromaniac', nowMs: t0 }),
+    recordSpringSeed(storage, { year: 2027, potId: 'spr_fire_pyromaniac', nowMs: t0 }),
     { ok: true, added: true, count: 1, complete: false, plantedAt: t0 },
   );
-  const dup = recordSpringSeed(storage, { potId: 'spr_fire_pyromaniac', nowMs: t0 + 999 });
+  const dup = recordSpringSeed(storage, { year: 2027, potId: 'spr_fire_pyromaniac', nowMs: t0 + 999 });
   assert.equal(dup.added, false);
   assert.equal(dup.plantedAt, t0, 'first planting wins');
-  assert.equal(readSpringCollection(storage).count, 1);
-  assert.equal(readSpringCollection(storage).planted.spr_fire_pyromaniac, t0);
-  assert.deepEqual(recordSpringIkebana(storage, { ikebanaId: 'spr_nope' }), { ok: false, reason: 'unknown_ikebana' });
-  assert.deepEqual(recordSpringIkebana(storage, { ikebanaId: 'spr_ikebana_03' }), { ok: true, added: true, count: 1 });
-  assert.equal(recordSpringIkebana(storage, { ikebanaId: 'spr_ikebana_03' }).added, false);
-  assert.deepEqual(readSpringIkebanaIds(storage).ids, ['spr_ikebana_03']);
-  assert.deepEqual(completeSpringEvent(storage, { nowMs: Date.parse('2027-03-10T00:00:00.000Z') }), { ok: false, reason: 'too_early' });
-  const done = completeSpringEvent(storage, { nowMs: Date.parse('2027-04-20T00:00:00.000Z') });
+  assert.equal(readSpringCollection(storage, { year: 2027 }).count, 1);
+  assert.equal(readSpringCollection(storage, { year: 2027 }).planted.spr_fire_pyromaniac, t0);
+  assert.deepEqual(recordSpringIkebana(storage, { year: 2027, ikebanaId: 'spr_nope' }), { ok: false, reason: 'unknown_ikebana' });
+  assert.deepEqual(recordSpringIkebana(storage, { year: 2027, ikebanaId: 'spr_ikebana_03' }), { ok: true, added: true, count: 1 });
+  assert.equal(recordSpringIkebana(storage, { year: 2027, ikebanaId: 'spr_ikebana_03' }).added, false);
+  assert.deepEqual(readSpringIkebanaIds(storage, { year: 2027 }).ids, ['spr_ikebana_03']);
+  assert.deepEqual(completeSpringEvent(storage, { year: 2027, nowMs: Date.parse('2027-03-10T00:00:00.000Z') }), { ok: false, reason: 'too_early' });
+  const done = completeSpringEvent(storage, { year: 2027, nowMs: Date.parse('2027-04-20T00:00:00.000Z') });
   assert.equal(done.ok, true);
   assert.equal(done.alreadyCompleted, false);
-  const again = completeSpringEvent(storage, { nowMs: Date.parse('2027-04-21T00:00:00.000Z') });
+  const again = completeSpringEvent(storage, { year: 2027, nowMs: Date.parse('2027-04-21T00:00:00.000Z') });
   assert.equal(again.alreadyCompleted, true);
   assert.equal(again.completedAt, done.completedAt);
   assert.deepEqual(applyDevSpringProgress(storage, { pots: 5 }), { ok: false, reason: 'dev_disabled' }, 'dev seeding needs the debug gate');
@@ -8465,7 +8489,7 @@ test('Spring legacy v1 progress migrates collected seeds to grown pots', () => {
     years: { 2027: { collected: ['spr_fire_poppy', 'spr_nope'], bouquetsShown: ['spr_bouquet_cloves'] } },
   }));
   const storage = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
-  const migrated = readSpringCollection(storage);
+  const migrated = readSpringCollection(storage, { year: 2027 });
   assert.equal(migrated.ok, true);
   assert.equal(migrated.count, 1);
   assert.equal(migrated.planted.spr_fire_poppy, 0);
@@ -8809,6 +8833,20 @@ test('February garage scene places the mockup gifts and advances the truck frame
   assert.equal(rose.style.getPropertyValue('--gift-delay'), '0s', 'gift glow staggers across the shelf');
   const truckImg = stageNode.children.find(node => node.className === 'vs-truck').children[0];
   assert.equal(truckImg.src, 'test-pack/truck_stage_6', '19+ gifts show the repaired mail truck');
+});
+
+test('February event launches in any year by season (annual cycle)', () => {
+  const h = valentineGarageHarness({ nowMs: Date.UTC(2256, 1, 10, 12) });
+  assert.equal(h.api.isValentineEventWindow(Date.UTC(2256, 1, 10, 12)), true, 'February 2256 is inside the event window');
+  assert.equal(h.api.isValentineEventWindow(Date.UTC(2256, 0, 10, 12)), false, 'January still sleeps');
+  const catalog = JSON.parse(readFileSync(new URL('./content/holidays/valentine/v1/catalog.json', import.meta.url), 'utf8'));
+  const storage = { data: new Map(), getItem(k) { return this.data.get(k) ?? null; }, setItem(k, v) { this.data.set(k, String(v)); }, removeItem(k) { this.data.delete(k); } };
+  storage.data.set('raid:valentine:v1', JSON.stringify({ version: 1, years: { '2256': { stage: 'active', collected: ['val_water_shell_box'], cards: [], shownCards: [], trailSouvenirs: [] } } }));
+  for (const giftId of [...valentineGiftIds(catalog)].filter(id => id !== 'val_water_shell_box').slice(0, 3)) {
+    assert.equal(recordValentineGift(storage, { year: 2256, giftId, catalog }).ok, true);
+  }
+  const bucket = JSON.parse(storage.data.get('raid:valentine:v1')).years['2256'];
+  assert.equal(bucket.collected.length, 4, 'progress lands in the 2256 cycle bucket');
 });
 
 test('debug panel sliders seed February gifts and letters without breaking the contract', () => {

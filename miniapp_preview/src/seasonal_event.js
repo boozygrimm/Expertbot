@@ -4,13 +4,13 @@ import { profileStorage } from './profile_visuals.js';
 import { isEn } from './i18n.js';
 import { el } from './state_storage.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId, writeCosmeticsState } from './advent_cosmetics.js';
-import { TREE_TRAIL_IDS, TREE_TOP_BADGE_ID, TREE_EVENT_END_AT, sanitizeTreeRetire, mergeTreeRetireRecords, isTreeRetired, isTreeRetireOpen, isTreeEventOver, isTreeEventNotStarted } from './tree_retire.js';
+import { TREE_TRAIL_IDS, TREE_TOP_BADGE_ID, TREE_EVENT_END_AT, activeTreeSeasonId, treeSeasonDates, treeSeasonYearAt, sanitizeTreeRetire, mergeTreeRetireRecords, isTreeRetired, isTreeRetireOpen, isTreeEventOver, isTreeEventNotStarted } from './tree_retire.js';
 import { CLASSES, CLASS_BY_ID, isClassUnlocked, pilotArtPath, pilotArtSlug } from './config_data.js';
 import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
-import { getTreeAssetUrl, getTreePackStatus, initTreePackLoader, TREE_PACK_DOWNLOAD_AT, TREE_PACK_PILOT_IDS } from './tree_pack.mjs';
+import { getTreeAssetUrl, getTreePackStatus, initTreePackLoader, TREE_PACK_PILOT_IDS } from './tree_pack.mjs';
 
 export const SEASONAL_STORAGE_KEY = 'raid:seasonal';
-export const ACTIVE_SEASON_ID = '2026_new_year';
+export const ACTIVE_SEASON_ID = '2026_new_year'; // legacy first-season id; runtime resolves the season by date
 // После 31 января новогоднее празднование окончено (решение владельца 2026-12-11,
 // репорт с устройства: тост появлялся в феврале). Прогресс гирлянд начисляется тихо,
 // но тост «зажглась гирлянда» больше не показывается. Конец привязан к id сезона:
@@ -18,6 +18,12 @@ export const ACTIVE_SEASON_ID = '2026_new_year';
 export const SEASON_CELEBRATION_END_AT = Object.freeze({
   '2026_new_year': TREE_EVENT_END_AT, // 2027-02-01T00:00:00Z
 });
+// Annual seasons celebrate until their own Feb 1 (resolved by date).
+export function seasonCelebrationEndAt(seasonId, nowMs = raidNowMs()) {
+  const currentId = activeTreeSeasonId(nowMs);
+  if (seasonId === currentId) return treeSeasonDates(treeSeasonYearAt(nowMs)).endAt;
+  return SEASON_CELEBRATION_END_AT[seasonId] ?? Infinity;
+}
 export const SEASON_STAGE_ORDER = { none: 0, artifact_found: 1, surprise_pending: 2, active: 3 };
 
 const RACE_TO_CLASS_ID = {
@@ -587,13 +593,13 @@ export const SEASONAL_RU = {
   treeGarageToggle: '🎄 Ёлка в ангаре',
   retireButton: 'Можно и убрать ёлочку',
   retireTitle: 'Убрать ёлку до следующего года?',
-  retireIntro: 'Ёлка, задания, огни и украшения уйдут в архив до декабря 2027. Останется один сувенир на выбор — остальные следы пальца будут закрыты («архив · только просмотр»). Печеньки судьбы останутся и продолжат работать.',
+  retireIntro: 'Ёлка, задания, огни и украшения уйдут в архив до следующего декабря. Останется один сувенир на выбор — остальные следы пальца будут закрыты («архив · только просмотр»). Печеньки судьбы останутся и продолжат работать.',
   retireSouvenirLabel: 'Один сувенир на память:',
   retireSouvenirBadge: 'Значок Топа 🎄 Ель',
   retireSouvenirNone: 'Открытых следов и значка «Ель» пока нет — сувенира не будет, но ёлку всё равно можно убрать.',
   retireConfirm: 'Убрать ёлочку',
   retireCancel: 'Оставить ёлку',
-  retireDone: 'Ёлочка убрана до декабря 2027. Сувенир ждёт в гардеробе.',
+  retireDone: 'Ёлочка убрана до следующего декабря. Сувенир ждёт в гардеробе.',
   cookieBannerTitle: 'Печеньки судьбы',
   cookieBannerSub: 'Припасено: {n}',
   toastFortuneTile: '🍪 На доске появилась печенька судьбы!',
@@ -745,13 +751,13 @@ export const SEASONAL_EN = {
   treeGarageToggle: '🎄 Hangar tree',
   retireButton: 'Put the tree away',
   retireTitle: 'Put the tree away until next year?',
-  retireIntro: 'The tree, its quests, lights and ornaments will rest in the archive until December 2027. One souvenir stays with you — the other combat trails will be locked (archive · view only). Fortune cookies stay and keep working.',
+  retireIntro: 'The tree, its quests, lights and ornaments will rest in the archive until next December. One souvenir stays with you — the other combat trails will be locked (archive · view only). Fortune cookies stay and keep working.',
   retireSouvenirLabel: 'One souvenir to keep:',
   retireSouvenirBadge: 'Top Badge 🎄 Fir',
   retireSouvenirNone: 'No unlocked trails and no Fir Badge yet — no souvenir, but you can still put the tree away.',
   retireConfirm: 'Put the tree away',
   retireCancel: 'Keep the tree',
-  retireDone: 'Tree is put away until December 2027. Your souvenir awaits in the wardrobe.',
+  retireDone: 'Tree is put away until next December. Your souvenir awaits in the wardrobe.',
   cookieBannerTitle: 'Fortune Cookies',
   cookieBannerSub: 'Ready to crack: {n}',
   toastFortuneTile: '🍪 A fortune cookie landed on the board!',
@@ -921,7 +927,7 @@ function defaultEventEntry() {
 
 export function defaultSeasonalState() {
   return {
-    events: { [ACTIVE_SEASON_ID]: defaultEventEntry() },
+    events: { [activeTreeSeasonId()]: defaultEventEntry() },
     fortunes: { unopened: 0, openedIds: [], favorites: [] },
   };
 }
@@ -1150,8 +1156,9 @@ export function applyFestiveGearToDom(state = null) {
 
 export function getActiveTreeEvent(state = null) {
   const st = state || readSeasonalState();
-  if (!st.events[ACTIVE_SEASON_ID]) st.events[ACTIVE_SEASON_ID] = defaultEventEntry();
-  return st.events[ACTIVE_SEASON_ID];
+  const seasonId = activeTreeSeasonId();
+  if (!st.events[seasonId]) st.events[seasonId] = defaultEventEntry();
+  return st.events[seasonId];
 }
 
 export function countUniqueRegions(ev) {
@@ -1252,7 +1259,7 @@ function pickRandomUnownedOrnament(ownedSet, preferredRegion = '', rng = Math.ra
 }
 
 function notifyNewlyLitGarlands(beforeLitSet, ev) {
-  const celebrationEnd = SEASON_CELEBRATION_END_AT[ACTIVE_SEASON_ID] ?? Infinity;
+  const celebrationEnd = seasonCelebrationEndAt(activeTreeSeasonId());
   if (raidNowMs() >= celebrationEnd) return;
   const dict = sDict();
   const status = getGarlandZoneStatus(ev);
@@ -2613,7 +2620,7 @@ const DEV_TREE_GARLAND_MAX_CHAIN = [0, 6, 8, 8, 8, 10, 12];
 // slider may move from the pack preload (2026-11-24) until the eviction
 // (2027-02-01); the event itself still sleeps until Dec 1 by the start gate.
 function isTreePackWindow(nowMs = raidNowMs()) {
-  return nowMs >= TREE_PACK_DOWNLOAD_AT && !isTreeEventOver(nowMs);
+  return nowMs >= treeSeasonDates(treeSeasonYearAt(nowMs)).downloadAt && !isTreeEventOver(nowMs);
 }
 
 function treeLitGarlandZones(ev) {

@@ -5,16 +5,18 @@
 // (2027-02-01): post-season souvenir picks and the wardrobe run without it.
 // No gameplay is activated by downloading the pack.
 import { raidNowMs } from './dev_clock.js';
-import { TREE_EVENT_END_AT } from './tree_retire.js';
+import { treeSeasonDates, treeSeasonYearAt } from './tree_retire.js';
 
 // Pinned to the immutable v1 manifest (content/holidays/tree/v1, built by
 // tools/build_tree_pack.py). A changed pack requires a new version.
 export const TREE_PACK_MANIFEST_SHA = 'c3dc076bd2d5b3eb192b9b7b3ad425679677cafcbdc9ba4bc2fe025f05dc51a0';
 export const TREE_PACK_ROOT = 'https://boozygrimm.github.io/Expertbot/miniapp_preview/content/holidays/tree/v1/';
-// The 2026-27 New Year season (ACTIVE_SEASON_ID '2026_new_year').
-export const TREE_CYCLE_YEAR = 2026;
+// Annual New Year seasons ('<december-year>_new_year', resolved in
+// tree_retire.js): the pack preloads every late November and is dropped
+// after each Feb 1, in any year.
+export const TREE_CYCLE_YEAR = 2026; // legacy value; runtime resolves by date
 // Lazy preload: one week before December, ready by the season start.
-export const TREE_PACK_DOWNLOAD_AT = Date.UTC(2026, 10, 24);
+export const TREE_PACK_DOWNLOAD_AT = Date.UTC(2026, 10, 24); // legacy 2026-season value
 const PACK_RELATIVE = 'miniapp_preview/content/holidays/tree/v1/';
 const DB_NAME = 'raid:holiday-content:v1';
 const DB_STORE = 'packs';
@@ -242,7 +244,8 @@ export function createTreePackLoader({
     const time = now();
     if (!Number.isFinite(time)) return Promise.resolve(setStatus({ state: 'unavailable' }));
     // Load only from the late-November preload through the season end.
-    if (time >= TREE_EVENT_END_AT) {
+    const seasonDates = treeSeasonDates(treeSeasonYearAt(time));
+    if (time >= seasonDates.endAt) {
       // Season over: drop the cached pack. Post-event souvenir picks and the
       // wardrobe run without pack art, so nothing needs it kept on device.
       if (store && typeof store.delete === 'function') {
@@ -250,7 +253,7 @@ export function createTreePackLoader({
       }
       return Promise.resolve(setStatus({ state: 'not_due' }));
     }
-    if (time < TREE_PACK_DOWNLOAD_AT) return Promise.resolve(setStatus({ state: 'not_due' }));
+    if (time < seasonDates.downloadAt) return Promise.resolve(setStatus({ state: 'not_due' }));
     if (!root) return Promise.resolve(setStatus({ state: 'disabled' }));
     if (current) return Promise.resolve(setStatus({ state: 'ready', source: status.source || 'memory' }));
     if (inflight) return inflight;

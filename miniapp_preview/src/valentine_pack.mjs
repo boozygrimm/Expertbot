@@ -1,14 +1,14 @@
 // February event content is hosted separately on GitHub Pages. The game only
 // contains this loader; the artwork, layout and music are not in Android OTA.
 // No gameplay is activated by downloading the pack.
-import { februaryDates, valentineCardIds, valentineGiftIds } from '../holiday_foundation/valentine.mjs';
+import { februaryCycleYearAt, februaryDates, valentineCardIds, valentineGiftIds } from '../holiday_foundation/valentine.mjs';
 import { raidNowMs } from './dev_clock.js';
 
 // Pinned to the immutable v1 manifest. A changed pack requires a new version.
 export const VALENTINE_PACK_MANIFEST_SHA = '91279fc6f2bdc3590edf8be28736ce837b6afa3006f5df2803ffb793a72835cb';
 export const VALENTINE_PACK_ROOT = 'https://boozygrimm.github.io/Expertbot/miniapp_preview/content/holidays/valentine/v1/';
 // The next agreed event, not an assumption that it repeats every year.
-export const VALENTINE_CYCLE_YEAR = 2027;
+export const VALENTINE_CYCLE_YEAR = 2027; // legacy default only; runtime resolves the cycle by date
 const PACK_RELATIVE = 'miniapp_preview/content/holidays/valentine/v1/';
 const DB_NAME = 'raid:holiday-content:v1';
 const DB_STORE = 'packs';
@@ -226,7 +226,7 @@ export function createValentinePackLoader({
   const ensure = () => {
     const time = now();
     if (!Number.isFinite(time)) return Promise.resolve(setStatus({ state: 'unavailable' }));
-    const dates = februaryDates(VALENTINE_CYCLE_YEAR);
+    const dates = februaryDates(februaryCycleYearAt(time));
     // Load only from the agreed UTC preload date through the global event end.
     // The Feb 21 personal-completion option does not close the shared event;
     // after Mar 2 neither new downloads nor cache replacement are allowed.

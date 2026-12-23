@@ -1,7 +1,7 @@
 // Spring event content is hosted separately on GitHub Pages. The game only
 // contains this loader; the artwork and music are not in Android OTA.
 // No gameplay is activated by downloading the pack.
-import { SPRING_IKEBANA_IDS, SPRING_POT_IDS, springDates } from '../holiday_foundation/spring.mjs';
+import { SPRING_IKEBANA_IDS, SPRING_POT_IDS, springCycleYearAt, springDates } from '../holiday_foundation/spring.mjs';
 import { raidNowMs } from './dev_clock.js';
 
 // Pinned to the immutable v1 manifest (content/holidays/spring/v1, built by
@@ -9,7 +9,7 @@ import { raidNowMs } from './dev_clock.js';
 export const SPRING_PACK_MANIFEST_SHA = '01b359cdd514e7dcbfff6b66eb5a2c85f79fa55f9dc447e235858fce0232ce9b';
 export const SPRING_PACK_ROOT = 'https://boozygrimm.github.io/Expertbot/miniapp_preview/content/holidays/spring/v1/';
 // The next agreed event, not an assumption that it repeats every year.
-export const SPRING_CYCLE_YEAR = 2027;
+export const SPRING_CYCLE_YEAR = 2027; // legacy default only; runtime resolves the cycle by date
 const PACK_RELATIVE = 'miniapp_preview/content/holidays/spring/v1/';
 const DB_NAME = 'raid:holiday-content:v1';
 const DB_STORE = 'packs';
@@ -236,7 +236,7 @@ export function createSpringPackLoader({
   const ensure = () => {
     const time = now();
     if (!Number.isFinite(time)) return Promise.resolve(setStatus({ state: 'unavailable' }));
-    const dates = springDates(SPRING_CYCLE_YEAR);
+    const dates = springDates(springCycleYearAt(time));
     // Load only from the agreed UTC preload date through the global event end.
     if (time >= dates.eventEndsAt) {
       // Season over: drop the cached pack. Post-event souvenir picks and the

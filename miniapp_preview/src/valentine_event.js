@@ -7,17 +7,20 @@ import { isEn } from './i18n.js';
 import { CLASS_BY_ID, isClassUnlocked, pilotArtPath } from './config_data.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
 import { VALENTINE_FIRST_GIFT, activateValentineDisplay, completeValentineEvent, completeValentineIntroduction,
-  februaryCalendar, februaryDates, markValentineCardCommsShown, readPendingValentineCardComms,
+  februaryCalendar, februaryCycleYearAt, februaryDates, markValentineCardCommsShown, readPendingValentineCardComms,
   readValentineCardIds, readValentineCollectedIds, readValentineProgress, readValentineTrailArchive,
   readValentineStory, recordValentineArtifact, recordValentineCard,
   recordValentineGift, recordValentineSpecialKill, recordValentineTrailGrants, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from '../holiday_foundation/valentine.mjs';
-import { VALENTINE_CYCLE_YEAR, ensureValentinePack, getValentineAssetUrl,
+import { ensureValentinePack, getValentineAssetUrl,
   getValentineCardCatalog, getValentinePackCatalog, getValentinePackStatus,
   initValentinePackLoader, isValentineDevelopmentPreview } from './valentine_pack.mjs';
 import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
 
 export const VALENTINE_RELEASE_ENABLED = true;
 const PROGRESS_KEY = 'raid:valentine:v1';
+// Annual cycle by current date (see februaryCycleYearAt): every February
+// the event launches by season without a code change.
+const cycleYear = (nowMs = raidNowMs()) => februaryCycleYearAt(nowMs);
 const TRUCK_STOPS = [
   { gifts: 1, stage: 0, ru: 'Нашли шкатулку — и тут же обнаружили этот грузовик. Я только взгляну, что с ним… Потом не говорите, что я сам вызвался.', en: 'We found the music box — and this truck right after it. I will only take a look… Do not say I volunteered.' },
   { gifts: 4, stage: 1, ru: 'Стёкла целы, печать на месте. Кто поставил сердечко? Ладно. Выглядит лучше, чем дыра.', en: 'The glass is intact, the seal is in place. Who put a little heart there? Fine. It looks better than a hole.' },
@@ -82,9 +85,9 @@ export function valentineTruckStage(giftCount) {
 
 export function getValentineTrailRewardProgress() {
   const { result } = collection();
-  const cards = readValentineCardIds(profileStorage, { year: VALENTINE_CYCLE_YEAR, cardCatalog: cardCatalog() });
+  const cards = readValentineCardIds(profileStorage, { year: cycleYear(), cardCatalog: cardCatalog() });
   const progress = readValentineProgress(profileStorage);
-  const bucket = progress.ok ? progress.data.years[String(VALENTINE_CYCLE_YEAR)] || {} : {};
+  const bucket = progress.ok ? progress.data.years[String(cycleYear())] || {} : {};
   const selectedTrailId = typeof bucket.selectedTrailId === 'string' ? bucket.selectedTrailId : '';
   const cosmetics = readCosmeticsState();
   return VALENTINE_TRAIL_REWARDS.map(reward => {
@@ -105,7 +108,7 @@ export function claimValentineTrailReward(id) {
   if (!reward?.ready || reward.owned || !COSMETIC_TRAILS[id]) return false;
   if (!unlockCosmeticId(id, { sync: true })) return false;
   recordValentineTrailGrants(profileStorage, {
-    year: VALENTINE_CYCLE_YEAR, trailIds: rewards.filter(item => item.ready || item.id === id).map(item => item.id),
+    year: cycleYear(), trailIds: rewards.filter(item => item.ready || item.id === id).map(item => item.id),
   });
   progressChanged();
   return true;
@@ -115,9 +118,9 @@ export function claimValentineTrailReward(id) {
 // souvenir; everything else is view-only in the wardrobe archive.
 export function isValentineTrailArchived(id) {
   if (!VALENTINE_TRAIL_REWARDS.some(reward => reward.id === id)) return false;
-  if (februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period !== 'after_event') return false;
+  if (februaryCalendar(cycleYear(), raidNowMs()).period !== 'after_event') return false;
   const progress = readValentineProgress(profileStorage);
-  const bucket = progress.ok ? progress.data.years[String(VALENTINE_CYCLE_YEAR)] : null;
+  const bucket = progress.ok ? progress.data.years[String(cycleYear())] : null;
   const chosen = typeof bucket?.selectedTrailId === 'string' ? bucket.selectedTrailId : '';
   return id !== chosen;
 }
@@ -129,7 +132,7 @@ function dropArchivedValentineTrail() {
 }
 
 export function chooseValentineTrailReward(id) {
-  const afterGlobalEnd = februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period === 'after_event';
+  const afterGlobalEnd = februaryCalendar(cycleYear(), raidNowMs()).period === 'after_event';
   // The souvenir pick belongs to the finish: the «Завершить событие» button or
   // the archive week. Trails are already wearable before that. The pick only
   // writes the progress bucket and the cosmetics unlock and renders no pack
@@ -138,7 +141,7 @@ export function chooseValentineTrailReward(id) {
   const availableTrailIds = valentineSouvenirChoices().map(item => item.id);
   if (!availableTrailIds.includes(id) || !COSMETIC_TRAILS[id]) return false;
   const saved = recordValentineTrailSouvenir(profileStorage, {
-    year: VALENTINE_CYCLE_YEAR, selectedTrailId: id, availableTrailIds,
+    year: cycleYear(), selectedTrailId: id, availableTrailIds,
   });
   if (!saved.ok) return false;
   if (!readCosmeticsState().unlocked.includes(id) && !unlockCosmeticId(id, { sync: true })) return false;
@@ -156,20 +159,20 @@ function progressChanged() {
 
 function enabled() { return VALENTINE_RELEASE_ENABLED || isValentineDevelopmentPreview(); }
 export function isValentineEventWindow(nowMs = raidNowMs()) {
-  return enabled() && februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs).canDropOrCollectLoot;
+  return enabled() && februaryCalendar(cycleYear(nowMs), nowMs).canDropOrCollectLoot;
 }
 export function isValentinePackWindow(nowMs = raidNowMs()) {
-  return enabled() && februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs).mayRequestPack;
+  return enabled() && februaryCalendar(cycleYear(nowMs), nowMs).mayRequestPack;
 }
 
-function story() { return readValentineStory(profileStorage, { year: VALENTINE_CYCLE_YEAR }); }
+function story() { return readValentineStory(profileStorage, { year: cycleYear() }); }
 function isPlayerValentineComplete() {
   const progress = readValentineProgress(profileStorage);
-  return !!(progress.ok && progress.data.years[String(VALENTINE_CYCLE_YEAR)]?.completedAt);
+  return !!(progress.ok && progress.data.years[String(cycleYear())]?.completedAt);
 }
 function collection() {
   const catalog = getValentinePackCatalog();
-  return { catalog, result: readValentineCollectedIds(profileStorage, { year: VALENTINE_CYCLE_YEAR, catalog }) };
+  return { catalog, result: readValentineCollectedIds(profileStorage, { year: cycleYear(), catalog }) };
 }
 function cardCatalog() { return getValentineCardCatalog(); }
 function giftRecord(catalog, id) {
@@ -196,19 +199,19 @@ export function rollValentineBoardDrop({ region = 'earth', isBoss = false, board
     // Combat callers invoke once per special kill. Keep the counter independent
     // from pack availability and never consume the drop RNG for it.
     try {
-      const result = recordValentineSpecialKill(profileStorage, { year: VALENTINE_CYCLE_YEAR, region });
+      const result = recordValentineSpecialKill(profileStorage, { year: cycleYear(), region });
       if (result.ok && result.changed) progressChanged();
     } catch (ignored) {}
   }
   if (!inWindow || playerCompleted || getValentinePackStatus().state !== 'ready') return null;
   const state = story(), { catalog, result } = collection();
   if (!state.ok || !result.ok || !valentineGiftIds(catalog)) return null;
-  const pending = new Set((boardLoot || []).filter(item => item?.year === VALENTINE_CYCLE_YEAR).map(item => item.id));
-  const giftDrop = id => ({ loot: { kind: 'gift', id, year: VALENTINE_CYCLE_YEAR },
+  const pending = new Set((boardLoot || []).filter(item => item?.year === cycleYear(nowMs)).map(item => item.id));
+  const giftDrop = id => ({ loot: { kind: 'gift', id, year: cycleYear(nowMs) },
     toast: text(`Подарок: ${giftName(catalog, id)}`, `Gift: ${giftName(catalog, id)}`) });
   if (state.stage === 'none') {
     return canSpawn && !pending.has(VALENTINE_FIRST_GIFT)
-      ? { loot: { kind: 'gift', id: VALENTINE_FIRST_GIFT, year: VALENTINE_CYCLE_YEAR },
+      ? { loot: { kind: 'gift', id: VALENTINE_FIRST_GIFT, year: cycleYear(nowMs) },
         toast: text('Находка из февральского события!', 'A February event find!') } : null;
   }
   if (state.stage !== 'active') return null;
@@ -217,7 +220,7 @@ export function rollValentineBoardDrop({ region = 'earth', isBoss = false, board
   const complete = result.ids.length === 20;
   if (complete) {
     const cards = cardCatalog();
-    const owned = readValentineCardIds(profileStorage, { year: VALENTINE_CYCLE_YEAR, cardCatalog: cards });
+    const owned = readValentineCardIds(profileStorage, { year: cycleYear(), cardCatalog: cards });
     if (!owned.ok || !valentineCardIds(cards)) return null;
     const unavailable = new Set([...owned.ids, ...pending]);
     pool = cards.cards.filter(card => isClassUnlocked(card.pilot) && !unavailable.has(card.id));
@@ -244,7 +247,7 @@ export function rollValentineBoardDrop({ region = 'earth', isBoss = false, board
     runState.seasonalOrnamentKillsSinceDrop = 0;
   }
   return complete
-    ? { loot: { kind: 'card', id: pick.id, year: VALENTINE_CYCLE_YEAR },
+    ? { loot: { kind: 'card', id: pick.id, year: cycleYear(nowMs) },
       toast: text(`Письмо для ${CLASS_BY_ID[pick.pilot]?.name || pick.pilot}`, `A letter for ${CLASS_BY_ID[pick.pilot]?.name || pick.pilot}`) }
     : giftDrop(pick.id);
 }
@@ -254,7 +257,7 @@ export function rollValentineBoardDrop({ region = 'earth', isBoss = false, board
 export function collectValentineBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
   const unavailable = text('Находку нельзя забрать сейчас.', 'This find cannot be collected now.');
   if (!isValentineEventWindow(nowMs) || getValentinePackStatus().state !== 'ready'
-      || !loot || !['gift', 'card'].includes(loot.kind) || loot.year !== VALENTINE_CYCLE_YEAR) {
+      || !loot || !['gift', 'card'].includes(loot.kind) || loot.year !== cycleYear(nowMs)) {
     return { keepOnBoard: true, text: unavailable };
   }
   const state = story(), { catalog } = collection();
@@ -262,7 +265,7 @@ export function collectValentineBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
   if (loot.kind === 'card') {
     const cards = cardCatalog(), card = valentineCardIds(cards) ? cards.cards.find(row => row.id === loot.id) : null;
     if (!card || state.stage !== 'active' || !isClassUnlocked(card.pilot)) return { keepOnBoard: true, text: unavailable };
-    const saved = recordValentineCard(profileStorage, { year: VALENTINE_CYCLE_YEAR, cardId: card.id,
+    const saved = recordValentineCard(profileStorage, { year: cycleYear(), cardId: card.id,
       giftCatalog: catalog, cardCatalog: cards });
     if (!saved.ok) return { keepOnBoard: true, text: unavailable };
     if (!saved.added) return { kind: 'duplicate', text: text('Это письмо уже собрано.', 'This letter is already collected.') };
@@ -271,7 +274,7 @@ export function collectValentineBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
   }
   if (!valentineGiftIds(catalog).has(loot.id)) return { keepOnBoard: true, text: unavailable };
   if (loot.id === VALENTINE_FIRST_GIFT && state.stage === 'none') {
-    const saved = recordValentineArtifact(profileStorage, { year: VALENTINE_CYCLE_YEAR });
+    const saved = recordValentineArtifact(profileStorage, { year: cycleYear(nowMs) });
     if (!saved.ok) return { keepOnBoard: true, text: unavailable };
     progressChanged();
     return { kind: 'valentine_artifact', text: text('Найден музыкальный ларец. Загляни в ангар.', 'A music box found. Visit the Garage.') };
@@ -280,7 +283,7 @@ export function collectValentineBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
     return { kind: 'duplicate', text: text('Музыкальный ларец уже найден.', 'The music box is already found.') };
   }
   if (state.stage !== 'active') return { keepOnBoard: true, text: unavailable };
-  const saved = recordValentineGift(profileStorage, { year: VALENTINE_CYCLE_YEAR, giftId: loot.id, catalog });
+  const saved = recordValentineGift(profileStorage, { year: cycleYear(), giftId: loot.id, catalog });
   if (!saved.ok) return { keepOnBoard: true, text: unavailable };
   if (!saved.added) return { kind: 'duplicate', text: text('Этот подарок уже собран.', 'This gift is already collected.') };
   progressChanged();
@@ -289,7 +292,7 @@ export function collectValentineBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
 
 export function isValentineLootCollectible(loot, nowMs = raidNowMs()) {
   return isValentineEventWindow(nowMs) && getValentinePackStatus().state === 'ready'
-    && loot?.year === VALENTINE_CYCLE_YEAR && ['gift', 'card'].includes(loot?.kind);
+    && loot?.year === cycleYear() && ['gift', 'card'].includes(loot?.kind);
 }
 export function valentineBoardArtUrl(loot) {
   if (!isValentineLootCollectible(loot)) return '';
@@ -297,7 +300,7 @@ export function valentineBoardArtUrl(loot) {
     : loot?.kind === 'card' ? getValentineAssetUrl('envelope') : '';
 }
 export function valentineBoardLabel(loot, nowMs = raidNowMs()) {
-  if (!loot || loot.year !== VALENTINE_CYCLE_YEAR) return '';
+  if (!loot || loot.year !== cycleYear()) return '';
   if (!isValentineEventWindow(nowMs)) return text('Находка события закрыта', 'Event find closed');
   return loot.kind === 'card' ? text('Письмо-сюрприз', 'Surprise letter') : text('Подарок события', 'Event gift');
 }
@@ -312,7 +315,7 @@ function cardReaction(card) { return isEn() ? card.reaction_en : card.reaction_r
 function nextPendingValentineCardId() {
   if (!isValentineEventWindow() || getValentinePackStatus().state !== 'ready') return '';
   const catalog = cardCatalog();
-  const pending = readPendingValentineCardComms(profileStorage, { year: VALENTINE_CYCLE_YEAR, cardCatalog: catalog });
+  const pending = readPendingValentineCardComms(profileStorage, { year: cycleYear(), cardCatalog: catalog });
   return pending.ok ? pending.ids.find(id => findValentineCard(id, catalog)) || '' : '';
 }
 export function hasPendingValentineComms() { return !!nextPendingValentineCardId(); }
@@ -333,7 +336,7 @@ export function getValentineComms(cardId) {
 export function markValentineCommsPresented(cardId) {
   if (!isValentineEventWindow() || !findValentineCard(cardId)) return false;
   const result = markValentineCardCommsShown(profileStorage, {
-    year: VALENTINE_CYCLE_YEAR, cardId, cardCatalog: cardCatalog(),
+    year: cycleYear(), cardId, cardCatalog: cardCatalog(),
   });
   if (!result.ok) return false;
   progressChanged();
@@ -344,19 +347,19 @@ export function markValentineCommsPresented(cardId) {
 // a profile if the event window or the verified content is unavailable.
 export function completeValentineIntro() {
   if (!isValentineEventWindow() || getValentinePackStatus().state !== 'ready') return false;
-  const result = completeValentineIntroduction(profileStorage, { year: VALENTINE_CYCLE_YEAR, catalog: getValentinePackCatalog() });
+  const result = completeValentineIntroduction(profileStorage, { year: cycleYear(), catalog: getValentinePackCatalog() });
   if (result.ok) progressChanged();
   return result.ok;
 }
 export function completeValentineVoluntarily({ nowMs = raidNowMs() } = {}) {
   if (!enabled()) return false;
-  const result = completeValentineEvent(profileStorage, { year: VALENTINE_CYCLE_YEAR, nowMs });
+  const result = completeValentineEvent(profileStorage, { year: cycleYear(nowMs), nowMs });
   if (result.ok && result.changed) progressChanged();
   return result.ok;
 }
 export function activateValentineGarageDisplay() {
   if (!isValentineEventWindow()) return false;
-  const result = activateValentineDisplay(profileStorage, { year: VALENTINE_CYCLE_YEAR });
+  const result = activateValentineDisplay(profileStorage, { year: cycleYear() });
   if (result.ok) progressChanged();
   return result.ok;
 }
@@ -380,7 +383,7 @@ function appendValentineRepairBubble(host, giftCount) {
 // Mockup finish step: a hint line explains the collection window, and from
 // 21 February the finish button closes the event into the finale window.
 function appendValentineFinishStep(host, { complete, nowMs }) {
-  const calendar = februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs);
+  const calendar = februaryCalendar(cycleYear(nowMs), nowMs);
   const hint = document.createElement('p'); hint.className = 'valentine-finish-hint';
   if (complete) {
     const settled = getValentineTrailRewardProgress().some(reward => reward.selected);
@@ -417,7 +420,7 @@ function appendValentineFinishStep(host, { complete, nowMs }) {
 function appendValentineTrailRewards(host) {
   const section = document.createElement('section'); section.className = 'valentine-trail-rewards';
   const heading = document.createElement('h4'); heading.textContent = text('Награды · следы пальца', 'Rewards · combat trails');
-  const complete = isPlayerValentineComplete() || februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period === 'after_event';
+  const complete = isPlayerValentineComplete() || februaryCalendar(cycleYear(), raidNowMs()).period === 'after_event';
   const rewards = getValentineTrailRewardProgress();
   const list = document.createElement('div'); list.className = 'valentine-trail-list';
   for (const reward of rewards) {
@@ -498,7 +501,7 @@ export function valentineSouvenirChoices() {
   // the archive shows. A trail recorded then stays pickable even if the live
   // gift/letter counters read below the threshold afterwards.
   const progress = readValentineProgress(profileStorage);
-  const bucket = progress.ok ? progress.data.years[String(VALENTINE_CYCLE_YEAR)] : null;
+  const bucket = progress.ok ? progress.data.years[String(cycleYear())] : null;
   const recorded = new Set(Array.isArray(bucket?.trailSouvenirs) ? bucket.trailSouvenirs : []);
   return getValentineTrailRewardProgress().filter(reward => reward.ready || recorded.has(reward.id));
 }
@@ -1015,7 +1018,7 @@ function valentineGarageButtonEls() {
 // `visible` gates every garage surface; `pending` is the non-interactive
 // «Дед готовит сюрприз» line shown between the intro dialogue and the display.
 function valentineGarageVisibility(nowMs) {
-  const calendar = februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs);
+  const calendar = februaryCalendar(cycleYear(nowMs), nowMs);
   const afterEvent = calendar.period === 'after_event';
   const quietWindow = !enabled() || calendar.period === 'before_download' || calendar.period === 'download_only';
   const state = story();
@@ -1091,7 +1094,7 @@ export function applyValentineGarageScene() {
   const root = typeof document.documentElement !== 'undefined' ? document.documentElement : null;
   if (!host) { root?.setAttribute('data-valentine-scene', '0'); return false; }
   const nowMs = raidNowMs();
-  const calendar = februaryCalendar(VALENTINE_CYCLE_YEAR, nowMs);
+  const calendar = februaryCalendar(cycleYear(nowMs), nowMs);
   const state = story();
   const show = enabled() && state.ok && state.stage === 'active'
     && calendar.period !== 'after_event' && getValentinePackStatus().state === 'ready';
@@ -1228,7 +1231,7 @@ export function refreshValentineUi() {
   }
   const complete = isPlayerValentineComplete();
   const { catalog, result } = collection();
-  const cards = readValentineCardIds(profileStorage, { year: VALENTINE_CYCLE_YEAR, cardCatalog: cardCatalog() });
+  const cards = readValentineCardIds(profileStorage, { year: cycleYear(), cardCatalog: cardCatalog() });
   const ids = result.ok ? result.ids : [];
   const letters = cards.ok ? cards.ids.length : 0;
   syncValentineTabs(true, { gifts: ids.length, letters });
@@ -1248,7 +1251,7 @@ export function onValentineGarageEntered() {
 
 function scheduleValentineBoundaries() {
   if (UI_TIMER) clearTimeout(UI_TIMER);
-  const nowMs = raidNowMs(), dates = februaryDates(VALENTINE_CYCLE_YEAR);
+  const nowMs = raidNowMs(), dates = februaryDates(cycleYear());
   const next = [dates.downloadAt, dates.eventAt, dates.activeWeekEndsAt, dates.voluntaryCompletionAt, dates.eventEndsAt]
     .find(boundary => boundary > nowMs);
   if (!next) { UI_TIMER = 0; return; }
@@ -1345,7 +1348,7 @@ export function applyDevValentineProgress({ gifts = 0, cards = 0 } = {}) {
   const progress = readValentineProgress(profileStorage);
   if (!progress.ok) return progress;
   if (typeof profileStorage.setItem !== 'function') return { ok: false, reason: 'storage_unavailable' };
-  const bucket = { ...(progress.data.years[String(VALENTINE_CYCLE_YEAR)] || {}) };
+  const bucket = { ...(progress.data.years[String(cycleYear())] || {}) };
   const letters = [...cardIds].slice(0, wantCards);
   bucket.collected = ordered.slice(0, wantGifts);
   bucket.stage = wantGifts > 0 ? 'active' : 'none';
@@ -1355,7 +1358,7 @@ export function applyDevValentineProgress({ gifts = 0, cards = 0 } = {}) {
   bucket.shownCards = letters;
   delete bucket.completedAt;
   delete bucket.selectedTrailId;
-  progress.data.years[String(VALENTINE_CYCLE_YEAR)] = bucket;
+  progress.data.years[String(cycleYear())] = bucket;
   try { profileStorage.setItem(PROGRESS_KEY, JSON.stringify(progress.data)); }
   catch (ignored) { return { ok: false, reason: 'storage_unavailable' }; }
   refreshValentineUi();
@@ -1365,12 +1368,12 @@ export function applyDevValentineProgress({ gifts = 0, cards = 0 } = {}) {
 export function readDevValentineProgress() {
   const pack = getValentinePackStatus();
   const { result } = collection();
-  const cards = readValentineCardIds(profileStorage, { year: VALENTINE_CYCLE_YEAR, cardCatalog: cardCatalog() });
+  const cards = readValentineCardIds(profileStorage, { year: cycleYear(), cardCatalog: cardCatalog() });
   return { pack: pack.state, gifts: result.ok ? result.ids.length : 0, cards: cards.ok ? cards.ids.length : 0, inWindow: isValentinePackWindow() };
 }
 
 export function valentineTrailSouvenirArchive({ nowMs = raidNowMs(), trailIds = [] } = {}) {
-  return readValentineTrailArchive(VALENTINE_CYCLE_YEAR, nowMs, trailIds);
+  return readValentineTrailArchive(cycleYear(nowMs), nowMs, trailIds);
 }
 
 export { PROGRESS_KEY as VALENTINE_PROGRESS_STORAGE_KEY };
