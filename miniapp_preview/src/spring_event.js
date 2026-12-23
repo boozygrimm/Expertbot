@@ -504,7 +504,9 @@ export function springSouvenirChoices() {
 }
 export function chooseSpringTrailReward(id) {
   const afterGlobalEnd = springCalendar(SPRING_CYCLE_YEAR, raidNowMs()).period === 'after_event';
-  if ((!isPlayerSpringComplete() && !afterGlobalEnd) || getSpringPackStatus().state !== 'ready') return false;
+  // The pick only writes the bucket and the cosmetics unlock and renders no
+  // pack art, so an unloaded pack must not make the button dead.
+  if (!isPlayerSpringComplete() && !afterGlobalEnd) return false;
   const availableTrailIds = springSouvenirChoices().map(item => item.id);
   if (!availableTrailIds.includes(id) || !COSMETIC_TRAILS[id]) return false;
   const saved = writeBucket({ selectedTrailId: id, trailSouvenirs: availableTrailIds });

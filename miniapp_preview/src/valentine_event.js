@@ -131,8 +131,10 @@ function dropArchivedValentineTrail() {
 export function chooseValentineTrailReward(id) {
   const afterGlobalEnd = februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period === 'after_event';
   // The souvenir pick belongs to the finish: the «Завершить событие» button or
-  // the archive week. Trails are already wearable before that.
-  if ((!isPlayerValentineComplete() && !afterGlobalEnd) || getValentinePackStatus().state !== 'ready') return false;
+  // the archive week. Trails are already wearable before that. The pick only
+  // writes the progress bucket and the cosmetics unlock and renders no pack
+  // art, so an unloaded pack must not make the button dead.
+  if (!isPlayerValentineComplete() && !afterGlobalEnd) return false;
   const availableTrailIds = valentineSouvenirChoices().map(item => item.id);
   if (!availableTrailIds.includes(id) || !COSMETIC_TRAILS[id]) return false;
   const saved = recordValentineTrailSouvenir(profileStorage, {
