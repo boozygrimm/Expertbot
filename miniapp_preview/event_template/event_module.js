@@ -4,12 +4,12 @@
 //  - banner/modal/drop refuse outside the window even with an active save;
 //  - souvenir choice works WITHOUT the pack loaded (§19.7);
 //  - the souvenir window never opens empty or after settlement (§19.9);
-//  - dev seeding sets EXACTLY N (§19.11).
+//  - dev seeding sets EXACTLY N and only inside the pack window (§19.11).
 import { profileStorage } from './profile_visuals.js';
 import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
 import {
   YOUR_EVENT_END_AT, YOUR_EVENT_START_AT,
-  isYourEventNotStarted, isYourEventOver,
+  isYourEventNotStarted, isYourEventOver, mayRequestYourEventPack,
 } from '../holiday_foundation/your_event.mjs';
 import {
   ensureYourEventPack, getYourEventAssetUrl, getYourEventPackStatus, initYourEventPackLoader,
@@ -66,6 +66,13 @@ export function isYourEventLive(state = readYourEventState()) {
   return state.stage === 'active' && !isYourEventNotStarted() && !isYourEventOver();
 }
 
+// The dev-panel window: same predicate as the loader's fetch window.
+// Uniform panel contract — every seasonal slider lives only inside its
+// pack window with a ready pack (see dev_tools.js registry registration).
+export function isYourEventPackWindow(nowMs = raidNowMs()) {
+  return mayRequestYourEventPack(nowMs);
+}
+
 // Board drop hook: return null outside the window, whatever the save says.
 // (Fortune-cookie-style side drops are a separate explicit decision.)
 export function rollYourEventBoardDrop() {
@@ -120,6 +127,7 @@ export function yourEventArtUrl(id) {
 
 export function applyDevYourEventProgress({ items } = {}) {
   if (!isDevToolsEnabled()) return { ok: false, reason: 'dev_disabled' };
+  if (!isYourEventPackWindow()) return { ok: false, reason: 'not_in_window' };
   const state = readYourEventState();
   const want = Math.max(0, Math.min(YOUR_EVENT_ITEM_IDS.length, Math.trunc(Number(items) || 0)));
   state.items = YOUR_EVENT_ITEM_IDS.slice(0, want); // exactly N, never N+2
@@ -133,7 +141,7 @@ export function applyDevYourEventProgress({ items } = {}) {
 
 export function readDevYourEventProgress() {
   const state = readYourEventState();
-  return { pack: getYourEventPackStatus().state, items: state.items.length };
+  return { pack: getYourEventPackStatus().state, items: state.items.length, inWindow: isYourEventPackWindow() };
 }
 
 // --- UI refresh + init ------------------------------------------------------
