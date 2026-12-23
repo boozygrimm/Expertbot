@@ -273,6 +273,7 @@ test('raid build contains the current modular ES bundle and no unresolved templa
     .replaceAll('"assets/lich_phylactery.webp"', `"miniapp_preview/assets/lich_phylactery.webp?v=${buildId}"`)
     .replaceAll('"assets/raid_trophy.webp"', `"miniapp_preview/assets/raid_trophy.webp?v=${buildId}"`)
     .replaceAll('"miniapp_preview/assets/raid_shield_1.webp"', `"miniapp_preview/assets/raid_shield_1.webp?v=${buildId}"`)
+    .replaceAll('"assets/spring_music_achoo.webp"', `"miniapp_preview/assets/spring_music_achoo.webp?v=${buildId}"`)
     .replaceAll('__RAID_FESTIVE_HAT__', `miniapp_preview/assets/festive/pilot_santa_hat.webp?v=${buildId}`)
     .replaceAll('__RAID_FESTIVE_GARLAND__', `miniapp_preview/assets/festive/mech_garland.webp?v=${buildId}`)
     .replaceAll('__RAID_FORTUNE_COOKIE__', `miniapp_preview/assets/fortune_cookie.svg?v=${buildId}`)
@@ -8095,6 +8096,23 @@ test('Spring dev slider plants exactly the chosen pot count', () => {
   assert.equal(h.api.applyDevSpringProgress({ pots: 0 }).ok, true);
   assert.equal(Object.keys(springFindStored(h.storedEntries, 'planted')?.planted).length, 0,
     'slider back to 0 clears the pots');
+});
+
+test('Spring garage scene dimmed, modal backdrop solid, tabs roomy, music art is the Achoo cover', () => {
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const scene = css.match(/\.garage-spring-scene \{([^}]*)\}/)?.[1] || '';
+  assert.match(scene, /opacity:\s*0?\.\d+/, 'garage scene is dimmed by opacity');
+  assert.match(scene, /brightness\(/, 'garage scene is darkened');
+  const modal = css.match(/\.spring-modal \{([^}]*)\}/)?.[1] || '';
+  const alpha = Number(modal.match(/rgba\(4, 10, 6, ([\d.]+)\)/)?.[1] || 0);
+  assert.ok(alpha >= 0.95, `modal backdrop hides the garage behind it (alpha=${alpha})`);
+  const tab = css.match(/#spring-modal \.spring-tab \{([^}]*)\}/)?.[1] || '';
+  const minH = Number(tab.match(/min-height:(\d+)px/)?.[1] || 0);
+  assert.ok(minH >= 40, `modal tabs keep headroom for large system fonts (min-height=${minH}px)`);
+  const js = readFileSync(new URL('./src/spring_event.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('assets/spring_music_achoo.webp'), 'music button uses the generated Achoo cover');
+  assert.ok(!js.includes("getSpringAssetUrl('capsule_monster')"), 'music button no longer shows the capsule');
+  assert.ok(js.includes('музыку «Апчхи»'), 'the track is named «Апчхи»');
 });
 
 test('Spring souvenir pick is wired into Appearance and gated on choices', () => {

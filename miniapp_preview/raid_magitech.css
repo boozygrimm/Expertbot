@@ -11608,8 +11608,8 @@ button {touch-action:manipulation}
 #spring-modal .spring-header h3 {font-size:16px}
 #spring-modal .spring-close-btn {width:28px;height:28px}
 #spring-modal .spring-close-btn svg {width:13px;height:13px}
-#spring-modal .spring-tabs {padding:4px 10px 0}
-#spring-modal .spring-tab {min-height:32px;padding:5px 3px;font-size:clamp(10px,2.8vw,12.5px)}
+#spring-modal .spring-tabs {padding:10px 10px 2px}
+#spring-modal .spring-tab {min-height:42px;padding:9px 3px;line-height:1.3;font-size:clamp(10px,2.8vw,12.5px)}
 #garage-spring-banner .row-zone {aspect-ratio:848/1074}
 #garage-spring-banner .scene-bg {top:-17.69%}
 .iv-art img {animation:ivFloat 4.6s ease-in-out infinite; will-change:transform,filter}
@@ -11629,7 +11629,7 @@ button {touch-action:manipulation}
 .cell.type-ornament .spring-loot-expired { color: #9db894; font: 700 1.5rem/1 system-ui, sans-serif; opacity: .62; }
 
 /* Garage scene host: the hangar backdrop with cabinets, behind the picker column. */
-.garage-spring-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.garage-spring-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: .52; filter: brightness(.68) saturate(.85); }
 .garage-spring-scene[hidden] { display: none !important; }
 .spring-garage-bg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
 
@@ -11653,7 +11653,7 @@ button {touch-action:manipulation}
 .spring-garage-caret { font-size: 16px; line-height: 1; color: #8fce74; }
 
 /* Modal frame: fixed backdrop + card (window body/tabs/header come from the mockup CSS). */
-.spring-modal { position: fixed; inset: 0; z-index: 98; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(4, 10, 6, .84); }
+.spring-modal { position: fixed; inset: 0; z-index: 98; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(4, 10, 6, .965); }
 .spring-modal[hidden] { display: none !important; }
 .spring-card { width: min(440px, 100%); max-height: calc(100dvh - 24px); display: flex; flex-direction: column; border-radius: 18px; border: 1px solid rgba(216, 179, 114, .45); background: linear-gradient(180deg, #1d2a1c, #121e12); color: #e7efdc; overflow: hidden; }
 .spring-tabs { overflow-x: auto; scrollbar-width: none; }

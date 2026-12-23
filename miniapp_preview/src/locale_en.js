@@ -180,7 +180,7 @@ export const LOCALE_EN = {
     '#spring-garage-label': { text: 'Ikebana Virus' },
     '#spring-garage-pending-label': { text: 'Grandpa and the pilots are preparing a surprise in the hangar…' },
     '#spring-garage-button': { aria: 'Open the Ikebana Virus event' },
-    '#spring-music-btn': { aria: 'Clearing music', title: 'Clearing music' },
+    '#spring-music-btn': { aria: '“Achoo” music', title: '“Achoo” music' },
     '#spring-modal-title': { text: '🌷 Ikebana Virus' },
     '#spring-tabs': { aria: 'Ikebana Virus' },
     '#spring-tab-showcase': { text: '🌷 Showcase' },

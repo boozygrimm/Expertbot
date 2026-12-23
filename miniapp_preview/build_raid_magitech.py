@@ -16,6 +16,7 @@ LAUNCH_TEXTURE = 'assets/raid_launch_texture.webp'
 ROUND_BUTTON_TEXTURE = 'assets/raid_round_button_texture.webp'
 CONTINUE_TEXTURE = 'assets/raid_continue_texture.webp'
 VALENTINE_LETTER_ICON = 'assets/valentine_letter_icon.webp'
+SPRING_MUSIC_ART = 'assets/spring_music_achoo.webp'
 INTRO_MUSIC = 'intro_music.mp3'
 WINTER_MUSIC = 'assets/Christmas_theme.mp3'
 NEWYEAR_MUSIC = 'assets/NovyGod_bells.mp3'
@@ -129,7 +130,7 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, WINTER_MUSIC, NEWYEAR_MUSIC, SWORD_TAKEN, SWORD_BLADE,
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
            CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,
-           PHYLACTERY_ART, TROPHY_ART, FORTUNE_COOKIE_ART, FESTIVE_HAT_ART, FESTIVE_GARLAND_ART, VALENTINE_LETTER_ICON,
+           PHYLACTERY_ART, TROPHY_ART, FORTUNE_COOKIE_ART, FESTIVE_HAT_ART, FESTIVE_GARLAND_ART, VALENTINE_LETTER_ICON, SPRING_MUSIC_ART,
            *COSMETIC_FRAME_ART.values(), *CHALLENGE_FRAME_ART.values(),
            'assets/raid_emblem.webp', 'assets/back_button_ornament.webp',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
@@ -337,6 +338,7 @@ def main():
     # browser/WebView caches cannot keep showing its previous bronze artwork.
     for src_rel, asset_rel in (('assets/lich_phylactery.webp', PHYLACTERY_ART),
                                ('assets/raid_trophy.webp', TROPHY_ART),
+                               ('assets/spring_music_achoo.webp', SPRING_MUSIC_ART),
                                ('miniapp_preview/assets/raid_shield_1.webp', SHIELD_ASSETS[1])):
         asset_url = _asset_url(asset_rel, build_id)
         replaced = js.replace(f"'{src_rel}'", f"'{asset_url}'").replace(f'"{src_rel}"', f'"{asset_url}"')
