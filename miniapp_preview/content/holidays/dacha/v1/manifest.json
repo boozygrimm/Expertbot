@@ -1,0 +1,196 @@
+{
+  "schema": 1,
+  "event": "dacha",
+  "pack": "v1",
+  "assets": [
+    {
+      "id": "hangar",
+      "path": "hangar.webp",
+      "mime": "image/webp",
+      "size": 88124,
+      "sha256": "58d4cefacfbe6c3c0309bb4e0010886e7c351151dcf18aacd937eba2332daa37"
+    },
+    {
+      "id": "mangal",
+      "path": "mangal.webp",
+      "mime": "image/webp",
+      "size": 61328,
+      "sha256": "52885f8acb86a0b9bc9dc645a3fb9523960164437d7291227accf5e614f8197b"
+    },
+    {
+      "id": "sun",
+      "path": "sun.webp",
+      "mime": "image/webp",
+      "size": 11950,
+      "sha256": "b1d5836ab2ddbe4287b5d81ba27d6b04af3b2f0367e978d481441b179b35e710"
+    },
+    {
+      "id": "loungers",
+      "path": "loungers.webp",
+      "mime": "image/webp",
+      "size": 58050,
+      "sha256": "a08bd4407c67ab078d07ec87fd8e77dc8c3b4bac03a4171ba15d3e2e6f39d73f"
+    },
+    {
+      "id": "recipe_scroll",
+      "path": "recipe_scroll.webp",
+      "mime": "image/webp",
+      "size": 83272,
+      "sha256": "24ff299f2305b8c97e196af10a4fe64e690f20a5dc373080e93fe92b619aa330"
+    },
+    {
+      "id": "tale_book",
+      "path": "tale_book.webp",
+      "mime": "image/webp",
+      "size": 90032,
+      "sha256": "9d058f8757626468018a6739a8817bfd48f5bdb45f2a4ac231c4dc6578a1faac"
+    },
+    {
+      "id": "dac_fire_embers",
+      "path": "dac_fire_embers.webp",
+      "mime": "image/webp",
+      "size": 88800,
+      "sha256": "f0dbcdda277534b2a5955ef80e7773a596cd530da94cefd6f8274081d34fa20c"
+    },
+    {
+      "id": "dac_fire_grate",
+      "path": "dac_fire_grate.webp",
+      "mime": "image/webp",
+      "size": 108986,
+      "sha256": "dccbc00198a61f0735d6351c4ee6419305f566cbf3b4064161dc0e67a7890beb"
+    },
+    {
+      "id": "dac_fire_skewers",
+      "path": "dac_fire_skewers.webp",
+      "mime": "image/webp",
+      "size": 68514,
+      "sha256": "ebf0da23cd5f27bb9f1d5a1f8a5569d7f50d081ae22592454852ec0d81de24ce"
+    },
+    {
+      "id": "dac_fire_moss",
+      "path": "dac_fire_moss.webp",
+      "mime": "image/webp",
+      "size": 58516,
+      "sha256": "0a9aea233abedce9950a50f471ee793f167c7322de4161ea549f062f9df5bd37"
+    },
+    {
+      "id": "dac_fire_kettle",
+      "path": "dac_fire_kettle.webp",
+      "mime": "image/webp",
+      "size": 98882,
+      "sha256": "d3d98831b075a33da4b336329756878825568f559541d2eb4f10f8d024d7252d"
+    },
+    {
+      "id": "dac_air_bellows",
+      "path": "dac_air_bellows.webp",
+      "mime": "image/webp",
+      "size": 47536,
+      "sha256": "46810f2d6beee7c8780ea9fc22b1c9442e43ec9a98d19faac7b9c5824af9ce96"
+    },
+    {
+      "id": "dac_air_fan",
+      "path": "dac_air_fan.webp",
+      "mime": "image/webp",
+      "size": 111150,
+      "sha256": "b8cfc23363d962109b312f6e932adaf6a202faf9154a030d44612ee11a3734ca"
+    },
+    {
+      "id": "dac_air_sail",
+      "path": "dac_air_sail.webp",
+      "mime": "image/webp",
+      "size": 60588,
+      "sha256": "058b6b6bda4c2643a14524c0c6c4d66080d072bf4a2edadc30b14f55c2b10472"
+    },
+    {
+      "id": "dac_air_hammock",
+      "path": "dac_air_hammock.webp",
+      "mime": "image/webp",
+      "size": 48292,
+      "sha256": "4c80c43a66839c041f41002990a475fcb7eaf56d22c43f4da821df48f2862009"
+    },
+    {
+      "id": "dac_air_pipe",
+      "path": "dac_air_pipe.webp",
+      "mime": "image/webp",
+      "size": 36876,
+      "sha256": "26e7637f7c6d267cb1c1d29e653a167336bfba0f809e430da2693191a1136d2e"
+    },
+    {
+      "id": "dac_earth_beds",
+      "path": "dac_earth_beds.webp",
+      "mime": "image/webp",
+      "size": 62208,
+      "sha256": "541ec19c04e3e82501fe53bb7550bafab3de9b769e3574266bcf87f8f8fdd7d3"
+    },
+    {
+      "id": "dac_earth_table",
+      "path": "dac_earth_table.webp",
+      "mime": "image/webp",
+      "size": 45012,
+      "sha256": "4361d5829dd07b7292ed55ca4c4025225d18d8096cdfa8c95ad8a38d76926325"
+    },
+    {
+      "id": "dac_earth_chairs",
+      "path": "dac_earth_chairs.webp",
+      "mime": "image/webp",
+      "size": 62524,
+      "sha256": "97d4ac7625c4e33793dd577c85189cb5949aa33c0f2b303c8c40efd676a06a9b"
+    },
+    {
+      "id": "dac_earth_hearth",
+      "path": "dac_earth_hearth.webp",
+      "mime": "image/webp",
+      "size": 74584,
+      "sha256": "de40fe55b81830516686bb8cf944bcff435fce86d976fdc4480bb4e0af76facb"
+    },
+    {
+      "id": "dac_earth_wood",
+      "path": "dac_earth_wood.webp",
+      "mime": "image/webp",
+      "size": 59350,
+      "sha256": "ab5bee740cc04749029fdd25783577663e40b58868340db0397eabc21e0b361b"
+    },
+    {
+      "id": "dac_water_barrel",
+      "path": "dac_water_barrel.webp",
+      "mime": "image/webp",
+      "size": 65286,
+      "sha256": "07667b604c7adc6cbacfce51ebbc30fb7b23415de0406da65bfc0bb62284b5d1"
+    },
+    {
+      "id": "dac_water_icebox",
+      "path": "dac_water_icebox.webp",
+      "mime": "image/webp",
+      "size": 93236,
+      "sha256": "25bb5f492c799f2eecd3ceec2a5c34dff114a64d000e5f0c8775d27687d31424"
+    },
+    {
+      "id": "dac_water_washer",
+      "path": "dac_water_washer.webp",
+      "mime": "image/webp",
+      "size": 97096,
+      "sha256": "618588f2fe8151a2358639e6d341ddfbbe08ac072124e8f030c0c8ccb61c3e6f"
+    },
+    {
+      "id": "dac_water_kvass",
+      "path": "dac_water_kvass.webp",
+      "mime": "image/webp",
+      "size": 44972,
+      "sha256": "cd3ab431465b4ec464fab8430cff3812612e415c8f7be8e09d6f7c10d05248dd"
+    },
+    {
+      "id": "dac_water_cucumbers",
+      "path": "dac_water_cucumbers.webp",
+      "mime": "image/webp",
+      "size": 87050,
+      "sha256": "5e8e32b2ee1d0def022d879d03fa058152dee84ddf3eb037d6e70ffcf21ff304"
+    },
+    {
+      "id": "music",
+      "path": "music.opus",
+      "mime": "audio/ogg",
+      "size": 1721351,
+      "sha256": "444d3c6f936b1c51ebc298c3d17f6eb100d61b9d0640be490a65b55c504bf791"
+    }
+  ]
+}

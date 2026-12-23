@@ -58,14 +58,14 @@ const PLOT_SLOTS = Object.freeze({
   dac_water_icebox: { x: 66, bottom: 12, w: 15 },
   dac_fire_grate: { x: 58, bottom: 9, w: 12 },
   dac_fire_kettle: { x: 61, bottom: 16, w: 10 },
-  dac_water_cucumbers: { x: 72, bottom: 17, w: 10 },
-  dac_air_bellows: { x: 31, bottom: 17, w: 10 },
-  dac_earth_hearth: { x: 37, bottom: 21, w: 11 },
+  dac_water_cucumbers: { x: 74, bottom: 8, w: 10 },
+  dac_air_bellows: { x: 30, bottom: 13, w: 10 },
+  dac_earth_hearth: { x: 39, bottom: 15, w: 11 },
   dac_air_hammock: { x: 84, bottom: 23, w: 23 },
-  dac_water_washer: { x: 90, bottom: 28, w: 10 },
-  dac_air_fan: { x: 76, bottom: 33, w: 12 },
+  dac_water_washer: { x: 88, bottom: 14, w: 11 },
+  dac_air_fan: { x: 78, bottom: 16, w: 11 },
   dac_air_pipe: { x: 93, bottom: 42, w: 8 },
-  dac_air_sail: { x: 50, bottom: 54, w: 34 },
+  dac_air_sail: { x: 50, bottom: 62, w: 30 },
 });
 const MANGAL_SLOT = Object.freeze({ x: 47, bottom: 8, w: 16 });
 const LOUNGERS_SLOT = Object.freeze({ x: 50, bottom: 18, w: 46 });
