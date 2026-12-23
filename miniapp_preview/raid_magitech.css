@@ -11629,7 +11629,8 @@ button {touch-action:manipulation}
 .cell.type-ornament .spring-loot-expired { color: #9db894; font: 700 1.5rem/1 system-ui, sans-serif; opacity: .62; }
 
 /* Garage scene host: the hangar backdrop with cabinets, behind the picker column. */
-.garage-spring-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: .52; filter: brightness(.68) saturate(.85); }
+.garage-spring-scene { position: absolute; left: 0; right: 0; top: 0; height: 100dvh; z-index: -1; overflow: hidden; pointer-events: none; opacity: .52; filter: brightness(.68) saturate(.85); }
+.garage-spring-scene .decor-item { bottom: 10px; }
 .garage-spring-scene[hidden] { display: none !important; }
 .spring-garage-bg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
 

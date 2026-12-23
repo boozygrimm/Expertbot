@@ -833,11 +833,6 @@ function appendSpringTrailRewards(host) {
   section.className = 'spring-panel-showcase trail-section';
   const heading = document.createElement('h4');
   heading.textContent = text('Награды · следы пальца', 'Rewards · combat trails');
-  const intro = document.createElement('p');
-  intro.className = 'ts-intro';
-  intro.textContent = text(
-    'Три следа доступны с первого открытия вкладки; прогресс копится за цветущие горшочки поляны и собранные икебаны.',
-    'All three trails are visible from the first visit; progress comes from flowering pots and found ikebanas.');
   const list = document.createElement('div');
   list.className = 'trail-grid';
   const complete = isPlayerSpringComplete()
@@ -854,8 +849,6 @@ function appendSpringTrailRewards(host) {
     const main = document.createElement('div'); main.className = 't-main';
     const title = document.createElement('div'); title.className = 't-name';
     title.textContent = text(reward.titleRu, reward.titleEn);
-    const desc = document.createElement('div'); desc.className = 't-note';
-    desc.textContent = text(reward.descRu, reward.descEn);
     const condition = document.createElement('div'); condition.className = 't-cond';
     condition.textContent = `${text(reward.conditionRu, reward.conditionEn)} · ${current}/${reward.threshold}`;
     const bar = document.createElement('div'); bar.className = 'q-bar';
@@ -867,7 +860,7 @@ function appendSpringTrailRewards(host) {
     const fill = document.createElement('span');
     fill.style.width = `${reward.percent}%`;
     bar.appendChild(fill);
-    main.append(title, desc, condition, bar);
+    main.append(title, condition, bar);
     top.append(preview, main);
     const button = document.createElement('button');
     button.type = 'button';
@@ -888,7 +881,7 @@ function appendSpringTrailRewards(host) {
     card.append(top, button);
     list.appendChild(card);
   }
-  section.append(heading, intro, list);
+  section.append(heading, list);
   host.appendChild(section);
   armSpringTrailMotion(list);
   return metrics;

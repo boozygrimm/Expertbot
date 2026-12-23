@@ -8103,6 +8103,7 @@ test('Spring garage scene dimmed, modal backdrop solid, tabs roomy, music art is
   const scene = css.match(/\.garage-spring-scene \{([^}]*)\}/)?.[1] || '';
   assert.match(scene, /opacity:\s*0?\.\d+/, 'garage scene is dimmed by opacity');
   assert.match(scene, /brightness\(/, 'garage scene is darkened');
+  assert.match(scene, /height:\s*100dvh/, 'garage scene is one viewport tall so its decor is not sliced by the fold');
   const modal = css.match(/\.spring-modal \{([^}]*)\}/)?.[1] || '';
   const alpha = Number(modal.match(/rgba\(4, 10, 6, ([\d.]+)\)/)?.[1] || 0);
   assert.ok(alpha >= 0.95, `modal backdrop hides the garage behind it (alpha=${alpha})`);
@@ -8113,6 +8114,29 @@ test('Spring garage scene dimmed, modal backdrop solid, tabs roomy, music art is
   assert.ok(js.includes('assets/spring_music_achoo.webp'), 'music button uses the generated Achoo cover');
   assert.ok(!js.includes("getSpringAssetUrl('capsule_monster')"), 'music button no longer shows the capsule');
   assert.ok(js.includes('музыку «Апчхи»'), 'the track is named «Апчхи»');
+  const rewardsFn = js.slice(js.indexOf('function appendSpringTrailRewards'), js.indexOf('function armSpringTrailMotion'));
+  assert.ok(!rewardsFn.includes('t-note') && !rewardsFn.includes('ts-intro'), 'trail rows carry no description sentences');
+});
+
+test('Wardrobe lists only cosmetics usable right now and hides empty tabs/sections', () => {
+  const advSrc = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  // Every list renderer skips items that are not owned-and-usable now, instead
+  // of rendering a locked chip with an unavailable-source hint.
+  for (const idAnchor of ['id: tr.id', 'id: r.id', 'id: b.id', 'id: tid']) {
+    const at = advSrc.indexOf(idAnchor);
+    assert.ok(at > 0, `wardrobe renderer builds chip ${idAnchor}`);
+    assert.ok(advSrc.slice(Math.max(0, at - 220), at).includes('if (locked) continue;'),
+      `locked item is skipped before chip ${idAnchor}`);
+  }
+  const frameAt = advSrc.indexOf('const souvenir = isSouvenir(frame.id, cos);');
+  assert.ok(frameAt > 0 && advSrc.slice(Math.max(0, frameAt - 220), frameAt).includes('if (locked) continue;'),
+    'locked frames are skipped');
+  for (const gate of ['if (trailCount > 0)', 'if (ribbonCount > 0)', 'if (badgeCount > 0)', 'if (titleCount > 0)', 'if (!anyUnlocked) return;']) {
+    assert.ok(advSrc.includes(gate), `empty wardrobe section is hidden (${gate})`);
+  }
+  assert.ok(advSrc.includes('function wardrobeVisibleTabs'), 'tab visibility is computed from usable items');
+  assert.ok(advSrc.includes('!visibleTabs.has(tab.id)'), 'tabs with nothing usable are not rendered');
+  assert.ok(advSrc.includes('if (snowUnlocked) {'), 'locked snowfall row is not rendered');
 });
 
 test('Spring souvenir pick is wired into Appearance and gated on choices', () => {

@@ -2827,11 +2827,12 @@ const WARDROBE_TAB_DEFS = [
   { id: 'profile', icon: '🏷️', key: 'wardrobeTabProfile', fallback: 'Значки' },
 ];
 
-function wardrobeTabsBar(dict) {
+function wardrobeTabsBar(dict, visibleTabs) {
   const bar = document.createElement('div');
   bar.className = 'wardrobe-tabs';
   bar.setAttribute('role', 'tablist');
   for (const tab of WARDROBE_TAB_DEFS) {
+    if (visibleTabs && !visibleTabs.has(tab.id)) continue;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'wardrobe-tab' + (WARDROBE_TAB === tab.id ? ' is-active' : '');
@@ -2866,6 +2867,18 @@ function showWardrobeItem(id, cos) {
   return adventCosmeticHasArrived(id);
 }
 
+// The wardrobe lists only cosmetics usable right now: owned, arrived and not
+// archived for this season. Everything else stays out of the list entirely.
+function adventUsableNow(id, cos, unlockedSet) {
+  return showWardrobeItem(id, cos) && unlockedSet.has(id)
+    && isAdventCosmeticAvailable(id, cos.souvenirs);
+}
+function trailUsableNow(tr, cos, unlockedSet, retire) {
+  return adventUsableNow(tr.id, cos, unlockedSet)
+    && !isTreeTrailArchived(tr.id, retire)
+    && HOOKS.isValentineTrailArchived?.(tr.id) !== true;
+}
+
 function isSouvenir(id, cos) {
   return Object.values(cos.souvenirs).some(rec => rec.id === id);
 }
@@ -2889,6 +2902,7 @@ function frameChipRow({ surface, unlockedSet, dict, sources, cos, current }) {
     const owned = unlockedSet.has(frame.id);
     const archived = owned && !isAdventCosmeticAvailable(frame.id, cos.souvenirs);
     const locked = !owned || archived;
+    if (locked) continue;
     const souvenir = isSouvenir(frame.id, cos);
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -2954,7 +2968,8 @@ function surfaceSwitchRow(surface, rec, dict, unlockedSet, framesAvailable) {
 function renderFramesTab(body, ctx) {
   const { dict, unlockedSet, sources, cos } = ctx;
   const frames = cos.equipped.frames;
-  const anyUnlocked = Object.values(COSMETIC_FRAMES).some(f => unlockedSet.has(f.id) && isAdventCosmeticAvailable(f.id, cos.souvenirs));
+  const anyUnlocked = Object.values(COSMETIC_FRAMES).some(f => adventUsableNow(f.id, cos, unlockedSet));
+  if (!anyUnlocked) return;
   const intro = document.createElement('p');
   intro.className = 'wardrobe-intro';
   intro.textContent = dict.wardrobeFramesIntro || ADVENT_RU.wardrobeFramesIntro;
@@ -3023,6 +3038,7 @@ function renderStyleTab(body, ctx) {
   trailChips.appendChild(noneTrail);
   const retire = treeRetireRecord();
   const treeSouvenir = treeSouvenirId(retire);
+  let trailCount = 0;
   for (const tr of Object.values(COSMETIC_TRAILS)) {
     if (!showWardrobeItem(tr.id, cos)) continue;
     const owned = unlockedSet.has(tr.id);
@@ -3031,6 +3047,7 @@ function renderStyleTab(body, ctx) {
     const valentineArchived = owned && HOOKS.isValentineTrailArchived?.(tr.id) === true;
     const archived = adventArchived || treeArchived || valentineArchived;
     const locked = !owned || archived;
+    if (locked) continue;
     const btn = styleChip({
       id: tr.id,
       label: dict.trails?.[tr.id] || ADVENT_RU.trails?.[tr.id] || tr.id,
@@ -3050,9 +3067,12 @@ function renderStyleTab(body, ctx) {
       });
     }
     trailChips.appendChild(btn);
+    trailCount += 1;
   }
-  trailRow.appendChild(trailChips);
-  body.appendChild(trailRow);
+  if (trailCount > 0) {
+    trailRow.appendChild(trailChips);
+    body.appendChild(trailRow);
+  }
 
   const ribbonRow = document.createElement('div');
   ribbonRow.className = 'wardrobe-section';
@@ -3068,11 +3088,13 @@ function renderStyleTab(body, ctx) {
     renderAdventModal();
   });
   ribbonChips.appendChild(noneRibbon);
+  let ribbonCount = 0;
   for (const r of Object.values(COSMETIC_RIBBONS)) {
     if (!showWardrobeItem(r.id, cos)) continue;
     const owned = unlockedSet.has(r.id);
     const archived = owned && !isAdventCosmeticAvailable(r.id, cos.souvenirs);
     const locked = !owned || archived;
+    if (locked) continue;
     const btn = styleChip({
       id: r.id,
       label: dict.ribbons?.[r.id] || r.id,
@@ -3089,9 +3111,12 @@ function renderStyleTab(body, ctx) {
       });
     }
     ribbonChips.appendChild(btn);
+    ribbonCount += 1;
   }
-  ribbonRow.appendChild(ribbonChips);
-  body.appendChild(ribbonRow);
+  if (ribbonCount > 0) {
+    ribbonRow.appendChild(ribbonChips);
+    body.appendChild(ribbonRow);
+  }
 }
 
 function renderProfileTab(body, ctx) {
@@ -3111,11 +3136,13 @@ function renderProfileTab(body, ctx) {
   const now = raidNow();
   if (now.getUTCMonth() === 11 && now.getUTCFullYear() >= 2026) annualIds.push(`badge_advent_${now.getUTCFullYear()}`);
   const badges = [...Object.values(COSMETIC_BADGES), ...[...new Set(annualIds)].map(id => ({ id, glyph: getCosmeticBadgeGlyph(id) }))];
+  let badgeCount = 0;
   for (const b of badges) {
     if (!showWardrobeItem(b.id, cos)) continue;
     const owned = unlockedSet.has(b.id);
     const archived = owned && !isAdventCosmeticAvailable(b.id, cos.souvenirs);
     const locked = !owned || archived;
+    if (locked) continue;
     const btn = styleChip({
       id: b.id,
       label: getCosmeticBadgeLabel(b.id),
@@ -3133,9 +3160,12 @@ function renderProfileTab(body, ctx) {
       });
     }
     badgeChips.appendChild(btn);
+    badgeCount += 1;
   }
-  badgeRow.appendChild(badgeChips);
-  body.appendChild(badgeRow);
+  if (badgeCount > 0) {
+    badgeRow.appendChild(badgeChips);
+    body.appendChild(badgeRow);
+  }
 
   const titleRow = document.createElement('div');
   titleRow.className = 'wardrobe-section';
@@ -3148,11 +3178,13 @@ function renderProfileTab(body, ctx) {
     renderAdventModal();
   });
   titleChips.appendChild(noneTitle);
+  let titleCount = 0;
   for (const tid of COSMETIC_TITLES) {
     if (!showWardrobeItem(tid, cos)) continue;
     const owned = unlockedSet.has(tid);
     const archived = owned && !isAdventCosmeticAvailable(tid, cos.souvenirs);
     const locked = !owned || archived;
+    if (locked) continue;
     const btn = styleChip({
       id: tid,
       label: dict.titles?.[tid] || tid,
@@ -3168,9 +3200,12 @@ function renderProfileTab(body, ctx) {
       });
     }
     titleChips.appendChild(btn);
+    titleCount += 1;
   }
-  titleRow.appendChild(titleChips);
-  body.appendChild(titleRow);
+  if (titleCount > 0) {
+    titleRow.appendChild(titleChips);
+    body.appendChild(titleRow);
+  }
 }
 
 // Atmosphere (snow, music, bells) lives at the bottom of every tab: it is a
@@ -3179,7 +3214,6 @@ function renderAtmosphereSection(body, ctx) {
   const { dict, cos, unlockedSet } = ctx;
   const now = raidNow();
   const snowOwned = unlockedSet.has('snow_garage');
-  const snowArchived = snowOwned && !isAdventCosmeticAvailable('snow_garage', cos.souvenirs, now);
   const winterNow = isWinterMonth(now);
   // Зимой снег доступен всем, поэтому строка открыта и без адвент-подарка.
   const snowUnlocked = snowAllowed(cos, now);
@@ -3187,15 +3221,17 @@ function renderAtmosphereSection(body, ctx) {
   wrap.className = 'wardrobe-atmosphere';
   wrap.innerHTML = `<h4 class="wardrobe-atmosphere-title">${escapeHtml(dict.wardrobeAtmosphere || ADVENT_RU.wardrobeAtmosphere)}</h4>`;
 
-  const snowRow = document.createElement('label');
-  snowRow.className = 'wardrobe-toggle-row wardrobe-toggle-compact' + (snowUnlocked ? '' : ' is-locked');
-  snowRow.innerHTML = `
-    <input type="checkbox" role="switch" id="wardrobe-snow-toggle" ${cos.equipped.snow ? 'checked' : ''} ${snowUnlocked ? '' : 'disabled'}>
-    <div><strong>❄️ ${escapeHtml(dict.wardrobeSnowLabel)}${isSouvenir('snow_garage', cos) ? ` · ${escapeHtml(dict.wardrobeSouvenirTag)}` : ''}</strong><small>${escapeHtml(snowArchived ? archivedLabel('snow_garage', dict) : !snowUnlocked ? dict.wardrobeSnowLocked : snowOwned ? dict.wardrobeSnowHint : dict.wardrobeSnowWinterHint)}</small></div>`;
-  snowRow.querySelector('#wardrobe-snow-toggle')?.addEventListener('change', e => {
-    equipCosmetic('snow', Boolean(e.target.checked));
-  });
-  wrap.appendChild(snowRow);
+  if (snowUnlocked) {
+    const snowRow = document.createElement('label');
+    snowRow.className = 'wardrobe-toggle-row wardrobe-toggle-compact';
+    snowRow.innerHTML = `
+      <input type="checkbox" role="switch" id="wardrobe-snow-toggle" ${cos.equipped.snow ? 'checked' : ''}>
+      <div><strong>❄️ ${escapeHtml(dict.wardrobeSnowLabel)}${isSouvenir('snow_garage', cos) ? ` · ${escapeHtml(dict.wardrobeSouvenirTag)}` : ''}</strong><small>${escapeHtml(snowOwned ? dict.wardrobeSnowHint : dict.wardrobeSnowWinterHint)}</small></div>`;
+    snowRow.querySelector('#wardrobe-snow-toggle')?.addEventListener('change', e => {
+      equipCosmetic('snow', Boolean(e.target.checked));
+    });
+    wrap.appendChild(snowRow);
+  }
 
   // «Зимняя музыка» — общая зимняя тема: её тумблер живёт, пока Адвент в зимнем
   // сезоне (декабрь–февраль), и уходит с переходом на весенний (с 1 марта).
@@ -3229,7 +3265,7 @@ function renderAtmosphereSection(body, ctx) {
     });
     wrap.appendChild(row);
   }
-  body.appendChild(wrap);
+  if (wrap.querySelector('.wardrobe-toggle-row')) body.appendChild(wrap);
 }
 
 function cosmeticDisplayName(id, dict) {
@@ -3423,6 +3459,22 @@ function renderTreeSouvenirView(body, dict) {
   body.appendChild(panel);
 }
 
+function wardrobeVisibleTabs(ctx) {
+  const { cos, unlockedSet } = ctx;
+  const visible = new Set();
+  if (Object.values(COSMETIC_FRAMES).some(frame => adventUsableNow(frame.id, cos, unlockedSet))) visible.add('frames');
+  const retire = treeRetireRecord();
+  if (Object.values(COSMETIC_TRAILS).some(tr => trailUsableNow(tr, cos, unlockedSet, retire))
+    || Object.values(COSMETIC_RIBBONS).some(r => adventUsableNow(r.id, cos, unlockedSet))) visible.add('style');
+  const annualIds = cos.unlocked.filter(id => annualAdventBadgeYear(id));
+  const now = raidNow();
+  if (now.getUTCMonth() === 11 && now.getUTCFullYear() >= 2026) annualIds.push(`badge_advent_${now.getUTCFullYear()}`);
+  const badges = [...Object.values(COSMETIC_BADGES), ...[...new Set(annualIds)].map(id => ({ id }))];
+  if (badges.some(b => adventUsableNow(b.id, cos, unlockedSet))
+    || COSMETIC_TITLES.some(id => adventUsableNow(id, cos, unlockedSet))) visible.add('profile');
+  return visible;
+}
+
 function renderWardrobeTab(body) {
   const dict = adventDict();
   const cos = getActiveCosmeticsState();
@@ -3436,7 +3488,12 @@ function renderWardrobeTab(body) {
   renderTreeSouvenirEntry(body, cos, dict);
   renderValentineSouvenirEntry(body, dict);
   renderSpringSouvenirEntry(body, dict);
-  body.appendChild(wardrobeTabsBar(dict));
+  const visibleTabs = wardrobeVisibleTabs(ctx);
+  if (!visibleTabs.has(WARDROBE_TAB)) {
+    WARDROBE_TAB = WARDROBE_TAB_DEFS.find(tab => visibleTabs.has(tab.id))?.id || 'frames';
+  }
+  const tabsBar = wardrobeTabsBar(dict, visibleTabs);
+  if (tabsBar.children.length) body.appendChild(tabsBar);
   if (WARDROBE_TAB === 'style') renderStyleTab(body, ctx);
   else if (WARDROBE_TAB === 'profile') renderProfileTab(body, ctx);
   else renderFramesTab(body, ctx);
