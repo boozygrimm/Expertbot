@@ -7,7 +7,7 @@ import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId, w
 import { TREE_TRAIL_IDS, TREE_TOP_BADGE_ID, TREE_EVENT_END_AT, sanitizeTreeRetire, mergeTreeRetireRecords, isTreeRetired, isTreeRetireOpen, isTreeEventOver, isTreeEventNotStarted } from './tree_retire.js';
 import { CLASSES, CLASS_BY_ID, isClassUnlocked, pilotArtPath, pilotArtSlug } from './config_data.js';
 import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
-import { getTreeAssetUrl, getTreePackStatus, initTreePackLoader, TREE_PACK_PILOT_IDS } from './tree_pack.mjs';
+import { getTreeAssetUrl, getTreePackStatus, initTreePackLoader, TREE_PACK_DOWNLOAD_AT, TREE_PACK_PILOT_IDS } from './tree_pack.mjs';
 
 export const SEASONAL_STORAGE_KEY = 'raid:seasonal';
 export const ACTIVE_SEASON_ID = '2026_new_year';
@@ -2609,12 +2609,20 @@ function renderFortunesTab(body, st, dict) {
 // souvenir pick) is never rewritten by seeding.
 const DEV_TREE_GARLAND_MAX_CHAIN = [0, 6, 8, 8, 8, 10, 12];
 
+// The tree pack window, mirroring the other holidays' mayRequestPack: the
+// slider may move from the pack preload (2026-11-24) until the eviction
+// (2027-02-01); the event itself still sleeps until Dec 1 by the start gate.
+function isTreePackWindow(nowMs = raidNowMs()) {
+  return nowMs >= TREE_PACK_DOWNLOAD_AT && !isTreeEventOver(nowMs);
+}
+
 function treeLitGarlandZones(ev) {
   return HANGAR_GARLAND_ZONES.filter(zone => zone.check(ev)).length;
 }
 
 export function applyDevTreeProgress({ ornaments, garlands } = {}) {
   if (!isDevToolsEnabled()) return { ok: false, reason: 'dev_disabled' };
+  if (!isTreePackWindow()) return { ok: false, reason: 'not_in_window' };
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
   if (ornaments !== undefined) {
@@ -2647,6 +2655,7 @@ export function readDevTreeProgress() {
     pack: getTreePackStatus().state,
     ornaments: ev.items.length,
     garlands: treeLitGarlandZones(ev),
+    inWindow: isTreePackWindow(),
   };
 }
 
