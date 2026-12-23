@@ -7429,6 +7429,52 @@ test('the frame-rate choice survives a profile reset and an account link', async
   assert.doesNotMatch(src, /removeItem\([^)]*perfSettings/);
 });
 
+test('frame-rate choice lives on the device key and migrates from the profile key', async () => {
+  // The cap is a device preference, but it was stored under the mutable
+  // profile prefix: bridge timing at launch or an account switch stranded
+  // the saved choice under a prefix the next launch never read, so the
+  // setting reset to Auto on re-entry.
+  const rawSrc = readFileSync(new URL('./src/perf_settings.js', import.meta.url), 'utf8');
+  const makePerf = suffix => import(`data:text/javascript;base64,${Buffer.from(
+    rawSrc.replace("import { tx } from './i18n.js';", 'const tx = (_ru, en) => en || _ru;') + suffix).toString('base64')}`);
+  const fakeStore = () => {
+    const map = new Map();
+    return {
+      getItem: k => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => { map.set(k, String(v)); },
+      key: k => k,
+    };
+  };
+  const previousDoc = globalThis.document;
+  globalThis.document = {
+    documentElement: { setAttribute() {}, style: { setProperty() {} } },
+    querySelectorAll: () => [],
+  };
+  try {
+    const device = fakeStore();
+    const legacy = fakeStore();
+    legacy.setItem('raid:perfSettings', JSON.stringify({ version: 1, frameRate: '30', calmEffects: true }));
+    const perf = await makePerf('//launch-1');
+    perf.registerPerfStorage(device, legacy);
+    perf.loadPerfSettings();
+    assert.equal(perf.PERF_SETTINGS.frameRate, '30', 'legacy profile choice adopted on first device-key launch');
+    assert.equal(perf.PERF_SETTINGS.calmEffects, true);
+    assert.ok(device.getItem('raid:perfSettings')?.includes('"frameRate":"30"'), 'choice migrated to the device key');
+    perf.setFrameRateMode('60');
+    assert.ok(device.getItem('raid:perfSettings').includes('"frameRate":"60"'), 'later saves write the device key');
+    assert.ok(legacy.getItem('raid:perfSettings').includes('"frameRate":"30"'), 'legacy key is left untouched after migration');
+    // Next launch under a different profile prefix: the legacy store is a
+    // different empty namespace, the device key still wins.
+    const perf2 = await makePerf('//launch-2');
+    perf2.registerPerfStorage(device, fakeStore());
+    perf2.loadPerfSettings();
+    assert.equal(perf2.PERF_SETTINGS.frameRate, '60', 'choice survives across profiles');
+    assert.equal(perf2.PERF_SETTINGS.calmEffects, true);
+  } finally {
+    globalThis.document = previousDoc;
+  }
+});
+
 test('a 30 fps cap pauses decoration instead of slowing it down', async () => {
   // Doubling `animation-duration` left every compositor loop running at the
   // panel's own rate: the board paid for 120 Hz worth of painting while showing
