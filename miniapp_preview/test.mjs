@@ -273,6 +273,7 @@ test('raid build contains the current modular ES bundle and no unresolved templa
     .replaceAll('"assets/lich_phylactery.webp"', `"miniapp_preview/assets/lich_phylactery.webp?v=${buildId}"`)
     .replaceAll('"assets/raid_trophy.webp"', `"miniapp_preview/assets/raid_trophy.webp?v=${buildId}"`)
     .replaceAll('"miniapp_preview/assets/raid_shield_1.webp"', `"miniapp_preview/assets/raid_shield_1.webp?v=${buildId}"`)
+    .replaceAll('"assets/spring_music_achoo.webp"', `"miniapp_preview/assets/spring_music_achoo.webp?v=${buildId}"`)
     .replaceAll('__RAID_FESTIVE_HAT__', `miniapp_preview/assets/festive/pilot_santa_hat.webp?v=${buildId}`)
     .replaceAll('__RAID_FESTIVE_GARLAND__', `miniapp_preview/assets/festive/mech_garland.webp?v=${buildId}`)
     .replaceAll('__RAID_FORTUNE_COOKIE__', `miniapp_preview/assets/fortune_cookie.svg?v=${buildId}`)
