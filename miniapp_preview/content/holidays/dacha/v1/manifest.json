@@ -14,176 +14,176 @@
       "id": "mangal",
       "path": "mangal.webp",
       "mime": "image/webp",
-      "size": 61328,
-      "sha256": "52885f8acb86a0b9bc9dc645a3fb9523960164437d7291227accf5e614f8197b"
+      "size": 67466,
+      "sha256": "e9feb79fa9a7a71d8afb5c410612a5e40f25a98fc329f1e6331471f6a1b0023c"
     },
     {
       "id": "sun",
       "path": "sun.webp",
       "mime": "image/webp",
-      "size": 11950,
-      "sha256": "b1d5836ab2ddbe4287b5d81ba27d6b04af3b2f0367e978d481441b179b35e710"
+      "size": 14612,
+      "sha256": "b349cc26c0201e406083a3cd1ce82d381031534b658bc9c73bb8cd782cd9a660"
     },
     {
       "id": "loungers",
       "path": "loungers.webp",
       "mime": "image/webp",
-      "size": 58050,
-      "sha256": "a08bd4407c67ab078d07ec87fd8e77dc8c3b4bac03a4171ba15d3e2e6f39d73f"
+      "size": 63238,
+      "sha256": "4aaac64e9817ec8d7b45840e2372cc9063c132669ed1b42e540b39fdd1bafde9"
     },
     {
       "id": "recipe_scroll",
       "path": "recipe_scroll.webp",
       "mime": "image/webp",
-      "size": 83272,
-      "sha256": "24ff299f2305b8c97e196af10a4fe64e690f20a5dc373080e93fe92b619aa330"
+      "size": 86856,
+      "sha256": "83d3cc64491d73764153605fd1bc150987b0b965f8c9c4dc6e1d86de72a7d790"
     },
     {
       "id": "tale_book",
       "path": "tale_book.webp",
       "mime": "image/webp",
-      "size": 90032,
-      "sha256": "9d058f8757626468018a6739a8817bfd48f5bdb45f2a4ac231c4dc6578a1faac"
+      "size": 93032,
+      "sha256": "3560c27c808a816a06471f04dc7b28825991b347b203d533c1d15f129b5fce6d"
     },
     {
       "id": "dac_fire_embers",
       "path": "dac_fire_embers.webp",
       "mime": "image/webp",
-      "size": 88800,
-      "sha256": "f0dbcdda277534b2a5955ef80e7773a596cd530da94cefd6f8274081d34fa20c"
+      "size": 97310,
+      "sha256": "b1599d3ca2b9321da4846bad14b6e6219151fa1538fb2cd02709384027d5118b"
     },
     {
       "id": "dac_fire_grate",
       "path": "dac_fire_grate.webp",
       "mime": "image/webp",
-      "size": 108986,
-      "sha256": "dccbc00198a61f0735d6351c4ee6419305f566cbf3b4064161dc0e67a7890beb"
+      "size": 113968,
+      "sha256": "162111ede7917356c498dce4900aff3171f9abc2c4c7835f465a3379a885ad1d"
     },
     {
       "id": "dac_fire_skewers",
       "path": "dac_fire_skewers.webp",
       "mime": "image/webp",
-      "size": 68514,
-      "sha256": "ebf0da23cd5f27bb9f1d5a1f8a5569d7f50d081ae22592454852ec0d81de24ce"
+      "size": 70818,
+      "sha256": "89de2b04cabd3ca1431f22b15160856a6579e3aa7ee7e5b12fede166fa8ad0b2"
     },
     {
       "id": "dac_fire_moss",
       "path": "dac_fire_moss.webp",
       "mime": "image/webp",
-      "size": 58516,
-      "sha256": "0a9aea233abedce9950a50f471ee793f167c7322de4161ea549f062f9df5bd37"
+      "size": 67304,
+      "sha256": "3ec7fcf56e6247a397b47d498874abe360acfc256289d0c8a1c6770fb8c50d6d"
     },
     {
       "id": "dac_fire_kettle",
       "path": "dac_fire_kettle.webp",
       "mime": "image/webp",
-      "size": 98882,
-      "sha256": "d3d98831b075a33da4b336329756878825568f559541d2eb4f10f8d024d7252d"
+      "size": 102682,
+      "sha256": "727eb98858eee400358afb6d5ec1386ce30f5ce4044aac76cbc1e88f85e7f7c2"
     },
     {
       "id": "dac_air_bellows",
       "path": "dac_air_bellows.webp",
       "mime": "image/webp",
-      "size": 47536,
-      "sha256": "46810f2d6beee7c8780ea9fc22b1c9442e43ec9a98d19faac7b9c5824af9ce96"
+      "size": 50656,
+      "sha256": "ccf5fbc82d3dd4ef32fdeca8c9704ed9b02056d9dbfbd9d193fb81914d113f95"
     },
     {
       "id": "dac_air_fan",
       "path": "dac_air_fan.webp",
       "mime": "image/webp",
-      "size": 111150,
-      "sha256": "b8cfc23363d962109b312f6e932adaf6a202faf9154a030d44612ee11a3734ca"
+      "size": 117568,
+      "sha256": "e486a07dcbefea9070b9e768ec83d593b9c90420df1a525a590ccd32297183a6"
     },
     {
       "id": "dac_air_sail",
       "path": "dac_air_sail.webp",
       "mime": "image/webp",
-      "size": 60588,
-      "sha256": "058b6b6bda4c2643a14524c0c6c4d66080d072bf4a2edadc30b14f55c2b10472"
+      "size": 67758,
+      "sha256": "ed590b81f06a43af90fdad09dd32e7f39ffd82ba619f1f82d84f5b91f0896ffa"
     },
     {
       "id": "dac_air_hammock",
       "path": "dac_air_hammock.webp",
       "mime": "image/webp",
-      "size": 48292,
-      "sha256": "4c80c43a66839c041f41002990a475fcb7eaf56d22c43f4da821df48f2862009"
+      "size": 47928,
+      "sha256": "f5eb0b92a9150ee23577df867f7cfe2e98a2eaff7906cf0d14053c50559ec7db"
     },
     {
       "id": "dac_air_pipe",
       "path": "dac_air_pipe.webp",
       "mime": "image/webp",
-      "size": 36876,
-      "sha256": "26e7637f7c6d267cb1c1d29e653a167336bfba0f809e430da2693191a1136d2e"
+      "size": 34012,
+      "sha256": "d523a25e86b6a4b524067f1acd4ec86d568f697f83972704a08467f97e9a8b6e"
     },
     {
       "id": "dac_earth_beds",
       "path": "dac_earth_beds.webp",
       "mime": "image/webp",
-      "size": 62208,
-      "sha256": "541ec19c04e3e82501fe53bb7550bafab3de9b769e3574266bcf87f8f8fdd7d3"
+      "size": 67910,
+      "sha256": "7d2f577ad59a7368a91840e112c1437e9acdc391f34f47ccaf4ffcd6a4ea7a21"
     },
     {
       "id": "dac_earth_table",
       "path": "dac_earth_table.webp",
       "mime": "image/webp",
-      "size": 45012,
-      "sha256": "4361d5829dd07b7292ed55ca4c4025225d18d8096cdfa8c95ad8a38d76926325"
+      "size": 47282,
+      "sha256": "902c7bc467514cf9b180695083fc678c20304a47792d504d3606937417a26aef"
     },
     {
       "id": "dac_earth_chairs",
       "path": "dac_earth_chairs.webp",
       "mime": "image/webp",
-      "size": 62524,
-      "sha256": "97d4ac7625c4e33793dd577c85189cb5949aa33c0f2b303c8c40efd676a06a9b"
+      "size": 68976,
+      "sha256": "36d885f5f40753294c1ec9e735c8ab539781e1ec0d8f9a888f632c9924720df9"
     },
     {
       "id": "dac_earth_hearth",
       "path": "dac_earth_hearth.webp",
       "mime": "image/webp",
-      "size": 74584,
-      "sha256": "de40fe55b81830516686bb8cf944bcff435fce86d976fdc4480bb4e0af76facb"
+      "size": 82952,
+      "sha256": "30e14bfde224eb090e3f6774be4e5670d9c6d975796153afae85cd868396444f"
     },
     {
       "id": "dac_earth_wood",
       "path": "dac_earth_wood.webp",
       "mime": "image/webp",
-      "size": 59350,
-      "sha256": "ab5bee740cc04749029fdd25783577663e40b58868340db0397eabc21e0b361b"
+      "size": 60782,
+      "sha256": "395153b54c354a117300e9cc0b830bb050756b3bebe803ffb703907805bf0e56"
     },
     {
       "id": "dac_water_barrel",
       "path": "dac_water_barrel.webp",
       "mime": "image/webp",
-      "size": 65286,
-      "sha256": "07667b604c7adc6cbacfce51ebbc30fb7b23415de0406da65bfc0bb62284b5d1"
+      "size": 66516,
+      "sha256": "910ef05387ccdc1c49b27bc567afc6fbc845b113dbf2de5dd7783fdbb8c514cc"
     },
     {
       "id": "dac_water_icebox",
       "path": "dac_water_icebox.webp",
       "mime": "image/webp",
-      "size": 93236,
-      "sha256": "25bb5f492c799f2eecd3ceec2a5c34dff114a64d000e5f0c8775d27687d31424"
+      "size": 93324,
+      "sha256": "392e3acb971106fc67e58edfdab0344c7ee5652dc97bd78e76c261a2109189bb"
     },
     {
       "id": "dac_water_washer",
       "path": "dac_water_washer.webp",
       "mime": "image/webp",
-      "size": 97096,
-      "sha256": "618588f2fe8151a2358639e6d341ddfbbe08ac072124e8f030c0c8ccb61c3e6f"
+      "size": 102988,
+      "sha256": "67cbc7aac05ea22d48684911a2b42aeaceb8a6bb7f47f65d61db4885f6a5ba7a"
     },
     {
       "id": "dac_water_kvass",
       "path": "dac_water_kvass.webp",
       "mime": "image/webp",
-      "size": 44972,
-      "sha256": "cd3ab431465b4ec464fab8430cff3812612e415c8f7be8e09d6f7c10d05248dd"
+      "size": 44838,
+      "sha256": "819b8ea719777e2e257b279604c981be62681ab96e928af9c46e8285e33b95de"
     },
     {
       "id": "dac_water_cucumbers",
       "path": "dac_water_cucumbers.webp",
       "mime": "image/webp",
-      "size": 87050,
-      "sha256": "5e8e32b2ee1d0def022d879d03fa058152dee84ddf3eb037d6e70ffcf21ff304"
+      "size": 86982,
+      "sha256": "2165e2e5d2038276d1a6bd997b1d37f6250ee8dffc2cf183524c208a66347243"
     },
     {
       "id": "music",

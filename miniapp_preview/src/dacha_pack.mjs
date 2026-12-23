@@ -6,7 +6,7 @@ import { raidNowMs } from './dev_clock.js';
 
 // Pinned to the immutable v1 manifest (content/holidays/dacha/v1, built by
 // tools/build_dacha_pack.py). A changed pack requires a new version.
-export const DACHA_PACK_MANIFEST_SHA = '986984b620f47ecb3b92a0441d0de6fb1be2df464d6f48d3a40ae8e61946efcd';
+export const DACHA_PACK_MANIFEST_SHA = '138902851e3354bd5ef6d3d4963f76013cdf9e74a817489e6e5d4f03747bae89';
 export const DACHA_PACK_ROOT = 'https://boozygrimm.github.io/Expertbot/miniapp_preview/content/holidays/dacha/v1/';
 const PACK_RELATIVE = 'miniapp_preview/content/holidays/dacha/v1/';
 const DB_NAME = 'raid:holiday-content:v1';

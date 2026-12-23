@@ -46,11 +46,11 @@ const TALE_BY_ID = new Map(DACHA_TALES.map(entry => [entry.id, entry]));
 // mangal anchors the plot center-front; props fill around it as collected.
 // The full plot matches the approved scene mockup composition.
 const PLOT_SLOTS = Object.freeze({
-  dac_earth_wood: { x: 7, bottom: 7, w: 14 },
+  dac_earth_wood: { x: 9, bottom: 7, w: 14 },
   dac_water_barrel: { x: 15, bottom: 2, w: 12 },
   dac_fire_moss: { x: 28, bottom: 5, w: 10 },
   dac_water_kvass: { x: 27, bottom: 14, w: 9 },
-  dac_earth_beds: { x: 86, bottom: 1, w: 25 },
+  dac_earth_beds: { x: 83, bottom: 2, w: 23 },
   dac_fire_embers: { x: 47, bottom: 2, w: 12 },
   dac_fire_skewers: { x: 36, bottom: 10, w: 10 },
   dac_earth_chairs: { x: 19, bottom: 11, w: 16 },
@@ -61,10 +61,10 @@ const PLOT_SLOTS = Object.freeze({
   dac_water_cucumbers: { x: 74, bottom: 8, w: 10 },
   dac_air_bellows: { x: 30, bottom: 13, w: 10 },
   dac_earth_hearth: { x: 39, bottom: 15, w: 11 },
-  dac_air_hammock: { x: 84, bottom: 23, w: 23 },
-  dac_water_washer: { x: 88, bottom: 14, w: 11 },
+  dac_air_hammock: { x: 82, bottom: 23, w: 23 },
+  dac_water_washer: { x: 86, bottom: 14, w: 11 },
   dac_air_fan: { x: 78, bottom: 16, w: 11 },
-  dac_air_pipe: { x: 93, bottom: 42, w: 8 },
+  dac_air_pipe: { x: 91, bottom: 42, w: 8 },
   dac_air_sail: { x: 50, bottom: 62, w: 30 },
 });
 const MANGAL_SLOT = Object.freeze({ x: 47, bottom: 8, w: 16 });
