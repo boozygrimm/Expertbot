@@ -8015,6 +8015,7 @@ test('Spring souvenir pick follows claimed trails and never opens empty', () => 
     saved: springBucket({ stage: 'active', claimedTrails: ['spr_trail_pollen', 'spr_trail_vine'] }) });
   assert.equal(JSON.stringify(h.api.springSouvenirChoices().map(reward => reward.id)),
     JSON.stringify(['spr_trail_pollen', 'spr_trail_vine']));
+  assert.equal(h.api.isSpringSouvenirPending(), true, 'pending while trails wait unpicked');
   const modal = h.elements.get('spring-souvenir-modal');
   const body = h.elements.get('spring-souvenir-body');
   h.api.openSpringSouvenirModal();
@@ -8027,6 +8028,7 @@ test('Spring souvenir pick follows claimed trails and never opens empty', () => 
   pick.click();
   assert.equal(springFindStored(h.storedEntries, 'selectedTrailId')?.selectedTrailId, 'spr_trail_pollen',
     'the pick is recorded as the one-time souvenir');
+  assert.equal(h.api.isSpringSouvenirPending(), false, 'no longer pending once picked');
   modal.hidden = true;
   h.api.openSpringSouvenirModal();
   assert.equal(modal.hidden, true, 'after the pick there is nothing to choose: the window stays shut');
@@ -8035,6 +8037,7 @@ test('Spring souvenir pick follows claimed trails and never opens empty', () => 
   h = loadSpringRuntime({ nowMs: afterSpring,
     saved: springBucket({ stage: 'active', claimedTrails: [] }) });
   assert.equal(JSON.stringify(h.api.springSouvenirChoices()), '[]');
+  assert.equal(h.api.isSpringSouvenirPending(), false, 'nothing earned, nothing pending');
   h.api.openSpringSouvenirModal();
   assert.equal(h.elements.get('spring-souvenir-modal').hidden, true,
     'with nothing to pick the souvenir window does not appear');
@@ -8067,7 +8070,7 @@ test('Spring souvenir pick is wired into Appearance and gated on choices', () =>
   const onboarding = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');
   assert.match(cosmetics, /wardrobe-spring-souvenir-open/);
   assert.match(cosmetics, /springSouvenirPickable/);
-  assert.match(onboarding, /springSouvenirChoices:/);
+  assert.match(onboarding, /springSouvenirPending:/);
   assert.match(onboarding, /openSpringSouvenir:/);
 });
 
@@ -8464,6 +8467,7 @@ test('February souvenir pick follows the recorded trails and never opens empty',
     saved: valentineBucket({ stage: 'active', completedAt: Date.UTC(2027, 1, 25, 12),
       collected: ['val_water_shell_box'], cards: [], trailSouvenirs: recorded }) });
   assert.equal(JSON.stringify(h.api.valentineSouvenirChoices().map(reward => reward.id)), JSON.stringify(recorded));
+  assert.equal(h.api.isValentineSouvenirPending(), true, 'pending while trails wait unpicked');
   const modal = h.elements.get('valentine-souvenir-modal');
   const body = h.elements.get('valentine-souvenir-body');
   h.api.openValentineSouvenirModal();
@@ -8475,6 +8479,7 @@ test('February souvenir pick follows the recorded trails and never opens empty',
   pick.click();
   assert.equal(JSON.parse(h.storedEntries.get('raid:magitech:valentine:v1')).years['2027'].selectedTrailId,
     'trail_valentine_address', 'the pick is recorded as the one-time souvenir');
+  assert.equal(h.api.isValentineSouvenirPending(), false, 'no longer pending once picked');
   modal.hidden = true;
   h.api.openValentineSouvenirModal();
   assert.equal(modal.hidden, true, 'after the pick there is nothing to choose: the window stays shut');
@@ -8484,6 +8489,7 @@ test('February souvenir pick follows the recorded trails and never opens empty',
     saved: valentineBucket({ stage: 'active', completedAt: Date.UTC(2027, 1, 25, 12),
       collected: ['val_water_shell_box'], cards: [], trailSouvenirs: [] }) });
   assert.equal(JSON.stringify(h.api.valentineSouvenirChoices()), '[]');
+  assert.equal(h.api.isValentineSouvenirPending(), false, 'nothing earned, nothing pending');
   h.api.openValentineSouvenirModal();
   assert.equal(h.elements.get('valentine-souvenir-modal').hidden, true,
     'with nothing to pick the souvenir window does not appear');
@@ -8507,7 +8513,7 @@ test('February souvenir pick is wired into Appearance and gated on choices', () 
   const onboarding = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');
   assert.match(cosmetics, /wardrobe-valentine-souvenir-open/);
   assert.match(cosmetics, /valentineSouvenirPickable/);
-  assert.match(onboarding, /valentineSouvenirChoices:/);
+  assert.match(onboarding, /valentineSouvenirPending:/);
   assert.match(onboarding, /openValentineSouvenir:/);
 });
 
