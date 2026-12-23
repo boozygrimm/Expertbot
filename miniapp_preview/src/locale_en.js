@@ -1103,6 +1103,8 @@ export const LOCALE_EN = {
     devTreeOrnamentsValue: 'Ornaments: {n}/20',
     devTreeGarlandsValue: 'Garlands: {n}/6',
     devValentinePackMissing: 'Pack not loaded',
+    devSpringPackMissing: 'Pack not loaded',
+    devSpringOutOfSeason: 'Out of season',
     histTurnMeta: 'Turn {turn} · {date}{diff}',
     finishTurnFirst: 'Finish your turn and reward picks first',
     finishChainFirst: 'Finish the chain and reward picks first',

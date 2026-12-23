@@ -8,9 +8,8 @@ import { CLASSES, classLevels, set_classLevels, saveClassLevels } from './config
 import { isDevToolsEnabled, getDevClockOffsetMs, setDevClockOffsetMs, raidNow } from './dev_clock.js';
 import { pickerOpen, renderClassPicker } from './modals_garage.js';
 import { applyDevValentineProgress, readDevValentineProgress } from './valentine_event.js';
-import { profileStorage } from './profile_visuals.js';
-import { readDevSpringProgress, SPRING_POT_COUNT } from '../holiday_foundation/spring.mjs';
-import { applyDevSpringProgress } from './spring_event.js';
+import { SPRING_POT_COUNT } from '../holiday_foundation/spring.mjs';
+import { applyDevSpringProgress, readDevSpringProgress } from './spring_event.js';
 import { applyDevTreeProgress, readDevTreeProgress } from './seasonal_event.js';
 import { ensureValentinePack } from './valentine_pack.mjs';
 
@@ -102,11 +101,16 @@ const DEV_EVENT_BLOCKS = [
     help: 'Ползунок перезаписывает весенний прогресс: горшочки сажаются слева направо по полкам.',
     helpKey: 'devSpringHelp', helpId: 'dev-spring-help',
     statusEvent: 'raid:spring-pack-status',
-    read: () => readDevSpringProgress(profileStorage),
+    read: () => readDevSpringProgress(),
     fields: [
       { id: 'dev-spring-slider', valueId: 'dev-spring-value', label: 'Весенние горшочки', labelKey: 'devSpringPots', min: 0, max: SPRING_POT_COUNT, main: true,
         get: state => state.pots,
-        getText: state => tx('Горшочков: {n}/{max}', 'devSpringValue', { n: String(state.pots), max: String(SPRING_POT_COUNT) }),
+        getText: state => !state.inWindow
+          ? tx('Вне сезона', 'devSpringOutOfSeason')
+          : state.pack === 'ready'
+            ? tx('Горшочков: {n}/{max}', 'devSpringValue', { n: String(state.pots), max: String(SPRING_POT_COUNT) })
+            : tx('Пак не загружен', 'devSpringPackMissing'),
+        enabled: state => state.inWindow && state.pack === 'ready',
         apply: value => applyDevSpringProgress({ pots: value }) },
     ],
   },
