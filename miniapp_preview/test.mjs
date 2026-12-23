@@ -274,8 +274,6 @@ test('raid build contains the current modular ES bundle and no unresolved templa
     .replaceAll('"assets/raid_trophy.webp"', `"miniapp_preview/assets/raid_trophy.webp?v=${buildId}"`)
     .replaceAll('"miniapp_preview/assets/raid_shield_1.webp"', `"miniapp_preview/assets/raid_shield_1.webp?v=${buildId}"`)
     .replaceAll('"assets/spring_music_achoo.webp"', `"miniapp_preview/assets/spring_music_achoo.webp?v=${buildId}"`)
-    .replaceAll('__RAID_FESTIVE_HAT__', `miniapp_preview/assets/festive/pilot_santa_hat.webp?v=${buildId}`)
-    .replaceAll('__RAID_FESTIVE_GARLAND__', `miniapp_preview/assets/festive/mech_garland.webp?v=${buildId}`)
     .replaceAll('__RAID_FORTUNE_COOKIE__', `miniapp_preview/assets/fortune_cookie.svg?v=${buildId}`)
     .replaceAll('</', '<\\/');
   assert.ok(html.includes(expectedJs));
@@ -7224,6 +7222,7 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
   const built = readFileSync(new URL('../lunapark-raid-magitech.html', import.meta.url), 'utf8');
   const buildId = built.match(/<meta name="raid-build" content="([0-9a-f]{12})">/)?.[1];
   const hashes = new Set();
+  const packManifest = JSON.parse(readFileSync(new URL('./content/holidays/tree/v1/manifest.json', import.meta.url), 'utf8'));
   for (const slug of ['mercenary', 'biochemist', 'breacher', 'quartermaster', 'survivalist', 'assault', 'armorer', 'interceptor', 'thermite', 'tactician']) {
     const rel = `miniapp_preview/assets/pilots/${slug}_festive.webp`;
     const art = readFileSync(new URL(`./assets/pilots/${slug}_festive.webp`, import.meta.url));
@@ -7234,10 +7233,13 @@ test('seasonal hangar tree event & fortune cookies (#99): 20 regional ornaments,
     assert.ok(art.length <= 250 * 1024, `${slug} stays within the portrait budget`);
     const hash = createHash('sha256').update(art).digest('hex');
     hashes.add(hash);
+    // Festive pilot art left the OTA bundle: it ships in the lazy tree pack.
     const entry = manifest.files.find(item => item.path === rel);
-    assert.equal(entry?.sha256, hash, `${slug} is included in Android OTA`);
-    assert.equal(entry?.size, art.length);
-    assert.ok(built.includes(`${rel}?v=${buildId}`), `${slug} has a cache-busted runtime URL`);
+    assert.equal(entry, undefined, `${slug} festive art is not in Android OTA`);
+    assert.ok(!built.includes(`${rel}?v=`), `${slug} has no bundled festive URL`);
+    const packEntry = packManifest.assets.find(asset => asset.id === `pilot_festive_${slug}`);
+    assert.equal(packEntry?.sha256, hash, `${slug} festive art is pinned in the tree pack`);
+    assert.equal(packEntry?.size, art.length);
   }
   assert.equal(hashes.size, 10, 'each pilot has distinct festive art');
   assert.match(css, /\.picker-card-btn\[data-mech-garland="1"\]/, 'mech card festive garland rule exists');
@@ -8194,6 +8196,113 @@ test('Spring pack loader validates the pinned real v1 pack served from disk', as
   assert.equal(loader.getAssetUrl('spr_ikebana_41'), 'blob:spring-test');
   assert.equal(loader.getAssetUrl('music'), 'blob:spring-test');
   assert.equal(loader.getAssetUrl('unknown_asset'), '');
+});
+
+test('Holiday packs evict their cache once the season ends', async () => {
+  const { createSpringPackLoader } = await import('./src/spring_pack.mjs');
+  const noFetch = async () => { throw new Error('must not fetch outside the window'); };
+  let springDeleted = 0;
+  const springStore = {
+    get: async () => null, put: async () => {},
+    delete: async () => { springDeleted += 1; },
+  };
+  const spring = createSpringPackLoader({
+    root: 'https://example.test/spring/', fetchImpl: noFetch,
+    subtle: globalThis.crypto.subtle, store: springStore,
+    now: () => Date.UTC(2027, 4, 2, 12), // after spring eventEndsAt (May 1)
+    createUrl: () => 'blob:x', revokeUrl: () => {},
+  });
+  assert.deepEqual(await spring.ensure(), { state: 'not_due' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(springDeleted, 1, 'spring pack cache is deleted after the season');
+
+  let valentineDeleted = 0;
+  const valentineStore = {
+    get: async () => null, put: async () => {},
+    delete: async () => { valentineDeleted += 1; },
+  };
+  const valentine = createValentinePackLoader({
+    root: 'https://example.test/valentine/', fetchImpl: noFetch,
+    subtle: globalThis.crypto.subtle, store: valentineStore,
+    now: () => Date.UTC(2027, 2, 2, 12), // after valentine eventEndsAt (Mar 2)
+    createUrl: () => 'blob:x', revokeUrl: () => {},
+  });
+  assert.deepEqual(await valentine.ensure(), { state: 'not_due' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(valentineDeleted, 1, 'valentine pack cache is deleted after the season');
+
+  // Before the preload window nothing is deleted (and nothing fetched).
+  let earlyDeleted = 0;
+  const early = createValentinePackLoader({
+    root: 'https://example.test/valentine/', fetchImpl: noFetch,
+    subtle: globalThis.crypto.subtle,
+    store: { get: async () => null, put: async () => {}, delete: async () => { earlyDeleted += 1; } },
+    now: () => Date.UTC(2027, 0, 31, 12),
+    createUrl: () => 'blob:x', revokeUrl: () => {},
+  });
+  assert.deepEqual(await early.ensure(), { state: 'not_due' });
+  assert.equal(earlyDeleted, 0, 'pre-season ensure does not touch the cache');
+});
+
+test('Tree pack is pinned, lazy-loaded and evicted after the season', async () => {
+  const { createTreePackLoader, TREE_PACK_MANIFEST_SHA, TREE_PACK_DOWNLOAD_AT, TREE_PACK_ORNAMENT_IDS, TREE_PACK_PILOT_IDS } = await import('./src/tree_pack.mjs');
+  const { TREE_EVENT_END_AT } = await import('./src/tree_retire.js');
+  const manifestBytes = readFileSync(new URL('./content/holidays/tree/v1/manifest.json', import.meta.url));
+  const manifest = JSON.parse(manifestBytes.toString('utf8'));
+  assert.equal(createHash('sha256').update(manifestBytes).digest('hex'), TREE_PACK_MANIFEST_SHA, 'tree pack manifest is pinned');
+  assert.equal(manifest.event, 'tree');
+  assert.equal(manifest.assets.length, 33, 'tree pack ships bg + hat + garland + 20 ornaments + 10 pilots');
+  const ids = new Set(manifest.assets.map(asset => asset.id));
+  for (const id of ['tree_bg', 'hat', 'garland', ...TREE_PACK_ORNAMENT_IDS, ...TREE_PACK_PILOT_IDS]) assert.ok(ids.has(id), `pack has ${id}`);
+  assert.equal(TREE_PACK_DOWNLOAD_AT, Date.UTC(2026, 10, 24), 'tree pack preloads a week before December');
+  assert.equal(TREE_EVENT_END_AT, Date.UTC(2027, 1, 1), 'tree season ends 2027-02-01');
+
+  const noFetch = async () => { throw new Error('must not fetch outside the window'); };
+  const fakeStore = onDelete => ({
+    get: async () => null, put: async () => {},
+    delete: async () => { onDelete(); },
+  });
+  let deleted = 0;
+  const postSeason = createTreePackLoader({
+    root: 'https://example.test/tree/', fetchImpl: noFetch,
+    subtle: globalThis.crypto.subtle, store: fakeStore(() => { deleted += 1; }),
+    now: () => Date.UTC(2027, 1, 2, 12),
+    createUrl: () => 'blob:x', revokeUrl: () => {},
+  });
+  assert.deepEqual(await postSeason.ensure(), { state: 'not_due' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(deleted, 1, 'tree pack cache is deleted after the season');
+
+  let earlyDeleted = 0;
+  const early = createTreePackLoader({
+    root: 'https://example.test/tree/', fetchImpl: noFetch,
+    subtle: globalThis.crypto.subtle, store: fakeStore(() => { earlyDeleted += 1; }),
+    now: () => Date.UTC(2026, 10, 20, 12),
+    createUrl: () => 'blob:x', revokeUrl: () => {},
+  });
+  assert.deepEqual(await early.ensure(), { state: 'not_due' });
+  assert.equal(earlyDeleted, 0, 'pre-season ensure does not touch the cache');
+
+  const failing = createTreePackLoader({
+    root: 'https://example.test/tree/', fetchImpl: noFetch,
+    subtle: globalThis.crypto.subtle, store: fakeStore(() => {}),
+    now: () => Date.UTC(2026, 11, 1, 12),
+    createUrl: () => 'blob:x', revokeUrl: () => {},
+  });
+  assert.deepEqual(await failing.ensure(), { state: 'unavailable' }, 'in-window fetch failure degrades without crashing');
+});
+
+test('Tree pack ornament ids mirror TREE_ORNAMENTS and art left the OTA sources', async () => {
+  const { TREE_PACK_ORNAMENT_IDS } = await import('./src/tree_pack.mjs');
+  const js = readFileSync(new URL('./src/seasonal_event.js', import.meta.url), 'utf8');
+  const ornBlock = js.slice(js.indexOf('export const TREE_ORNAMENTS = ['), js.indexOf('export const TREE_GARLAND_LIGHTS'));
+  const gameIds = [...ornBlock.matchAll(/id:\s*'(\w+)'/g)].map(m => m[1]);
+  assert.deepEqual([...TREE_PACK_ORNAMENT_IDS], gameIds, 'pack ornament ids mirror the game catalog');
+  assert.doesNotMatch(js, /__RAID_FESTIVE_HAT__|__RAID_FESTIVE_GARLAND__/, 'festive art comes from the pack, not bundle tokens');
+  const builder = readFileSync(new URL('./build_raid_magitech.py', import.meta.url), 'utf8');
+  assert.doesNotMatch(builder, /\*ORNAMENT_ASSETS|FESTIVE_PILOT_ASSETS\.values|GARAGE_TREE_BACKGROUND,/, 'tree art is out of the OTA sources');
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.match(css, /--raid-garage-tree-background: url\('__RAID_GARAGE_BACKGROUND__'\);/, 'garage tree background defaults to the plain garage until the pack sets it');
 });
 
 test('Spring catalog has 20 pots by region and per-pot growth stages', () => {

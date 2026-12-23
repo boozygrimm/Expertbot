@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "event": "tree",
+  "pack": "v1",
+  "assets": [
+    {
+      "id": "tree_bg",
+      "path": "tree_bg.webp",
+      "mime": "image/webp",
+      "size": 168912,
+      "sha256": "73e246f387b3a1e4303553ee221579d8e5fc80690a6c1a36a5d60deba7203cb2"
+    },
+    {
+      "id": "hat",
+      "path": "hat.webp",
+      "mime": "image/webp",
+      "size": 172094,
+      "sha256": "6af4b6df4879e6d8db884ff52d409b2cc074a6a56efe16d3f8c6d58463c46cbb"
+    },
+    {
+      "id": "garland",
+      "path": "garland.webp",
+      "mime": "image/webp",
+      "size": 247018,
+      "sha256": "0d6654f0b5c570542ba57571268144cf6d78d2093f6031caf12e0e4cffb32e26"
+    },
+    {
+      "id": "fire_orb",
+      "path": "fire_orb.webp",
+      "mime": "image/webp",
+      "size": 10282,
+      "sha256": "a04cc89e7c8476b4fbc6651622a453cec954fd0517f6409003e16714af77b767"
+    },
+    {
+      "id": "fire_lantern",
+      "path": "fire_lantern.webp",
+      "mime": "image/webp",
+      "size": 6178,
+      "sha256": "c2197265f0c7a3c750a8a7444fc6b10ef7cd975d1480b1f9851c90668ad3f92a"
+    },
+    {
+      "id": "fire_ember",
+      "path": "fire_ember.webp",
+      "mime": "image/webp",
+      "size": 9802,
+      "sha256": "a983f4c71400ec2ab3eaa03826645013240d2165344fd5645b555ea90fd2ed0b"
+    },
+    {
+      "id": "fire_anvil",
+      "path": "fire_anvil.webp",
+      "mime": "image/webp",
+      "size": 11842,
+      "sha256": "afad6acaed43a33e0ddbd2e1306d6f3ea18ef21e8f3d4372ac5581142b94dd90"
+    },
+    {
+      "id": "fire_heart",
+      "path": "fire_heart.webp",
+      "mime": "image/webp",
+      "size": 10670,
+      "sha256": "cfa76857775c0da01f1f41e2828547a6b1d72e18c87c2e7329997aaca96e1313"
+    },
+    {
+      "id": "air_crystal",
+      "path": "air_crystal.webp",
+      "mime": "image/webp",
+      "size": 8404,
+      "sha256": "cb3b317fc5bd061e4ab2c6c1654b59f4e7dbc1bbfc1d78a4acfe981e69217da4"
+    },
+    {
+      "id": "air_icicle",
+      "path": "air_icicle.webp",
+      "mime": "image/webp",
+      "size": 5318,
+      "sha256": "e2e19a6af3a4257a7cac860ffacf5bb78efbd6abf9d08fd397df9e3a94308fe4"
+    },
+    {
+      "id": "air_chime",
+      "path": "air_chime.webp",
+      "mime": "image/webp",
+      "size": 8718,
+      "sha256": "8131eec232e0adab1ce2933c7c8b92c66d32f4aa5a503c38775d2cbaabbf8f9a"
+    },
+    {
+      "id": "air_spark",
+      "path": "air_spark.webp",
+      "mime": "image/webp",
+      "size": 9788,
+      "sha256": "60159a8d68736702b53dcae7c2e0feecb9f69ae279b0bb2f9c6d61c20c28903e"
+    },
+    {
+      "id": "air_feather",
+      "path": "air_feather.webp",
+      "mime": "image/webp",
+      "size": 9748,
+      "sha256": "482279ab4b6afbe515192be492d52c521a4ef5e11be1d674f43e3073b5aae783"
+    },
+    {
+      "id": "earth_cone",
+      "path": "earth_cone.webp",
+      "mime": "image/webp",
+      "size": 8540,
+      "sha256": "72d4783ab9c30ce805589bff242acac2f2fb37b9daffb54d3d89ca3046fbb9d9"
+    },
+    {
+      "id": "earth_lantern",
+      "path": "earth_lantern.webp",
+      "mime": "image/webp",
+      "size": 5640,
+      "sha256": "80779d624151649df7e44861e5d603fa143b37a41aa65fb66e0fe6eb4ec834af"
+    },
+    {
+      "id": "earth_acorn",
+      "path": "earth_acorn.webp",
+      "mime": "image/webp",
+      "size": 8012,
+      "sha256": "e50b218fc80b3f6fc72d4330d1108713c10a591b9774b9985971a954ec3697f0"
+    },
+    {
+      "id": "earth_leaf",
+      "path": "earth_leaf.webp",
+      "mime": "image/webp",
+      "size": 7612,
+      "sha256": "58679d09a90ddb69b791494a362d943f60bbdfa6be4b66d821a4cc1e50645ae5"
+    },
+    {
+      "id": "earth_owl",
+      "path": "earth_owl.webp",
+      "mime": "image/webp",
+      "size": 10490,
+      "sha256": "6af1e4fbc923aadd57fe35efe92802608897449ac81b323b4870882385c13f5f"
+    },
+    {
+      "id": "water_pearl",
+      "path": "water_pearl.webp",
+      "mime": "image/webp",
+      "size": 9668,
+      "sha256": "40cbbb6ca11f23c3a93e736214dd4831ad52d59b1cc117d06d9e14eef659347a"
+    },
+    {
+      "id": "water_star",
+      "path": "water_star.webp",
+      "mime": "image/webp",
+      "size": 10464,
+      "sha256": "9ee1f2ea9617b116b426c0d013bc13eb8817351be1ce18729b5510237513533c"
+    },
+    {
+      "id": "water_coral",
+      "path": "water_coral.webp",
+      "mime": "image/webp",
+      "size": 9866,
+      "sha256": "d2efe1a239990ed9d3b97e622e367c7b9396a808e9e2bf971f855d30d86208f8"
+    },
+    {
+      "id": "water_shell",
+      "path": "water_shell.webp",
+      "mime": "image/webp",
+      "size": 9882,
+      "sha256": "10da26f482e9bc937f562f6ec6c6645c941c3d8d93714adbfab8162cc6e4585b"
+    },
+    {
+      "id": "water_angler",
+      "path": "water_angler.webp",
+      "mime": "image/webp",
+      "size": 11262,
+      "sha256": "ba6f3bfaaa83181d89de41de63ca3b9e6370fad6700ba898f0accd626d2cf836"
+    },
+    {
+      "id": "pilot_festive_armorer",
+      "path": "pilot_festive_armorer.webp",
+      "mime": "image/webp",
+      "size": 205798,
+      "sha256": "9978fbf6c7515eb3af856c6ef7786c6d457aab4637611485ddf5814424a21463"
+    },
+    {
+      "id": "pilot_festive_assault",
+      "path": "pilot_festive_assault.webp",
+      "mime": "image/webp",
+      "size": 158660,
+      "sha256": "e2dd6ae4448c38f25b770dbd71ee0f7bad8cb79e9632e33ea47124f93016fb0c"
+    },
+    {
+      "id": "pilot_festive_biochemist",
+      "path": "pilot_festive_biochemist.webp",
+      "mime": "image/webp",
+      "size": 211316,
+      "sha256": "d9a0bd4416f0483313d63d633bc3893ecc7491fa3494b2f774d163314b4021bf"
+    },
+    {
+      "id": "pilot_festive_breacher",
+      "path": "pilot_festive_breacher.webp",
+      "mime": "image/webp",
+      "size": 166608,
+      "sha256": "83b7fedf749876d8354cb2eadecf1407c825f74ce040a2e121c5941220656bfd"
+    },
+    {
+      "id": "pilot_festive_interceptor",
+      "path": "pilot_festive_interceptor.webp",
+      "mime": "image/webp",
+      "size": 237816,
+      "sha256": "fc3b8f12b50ba6f270a60ec27114a7f29b9cfb9f008db0aaea478664cc4a77ab"
+    },
+    {
+      "id": "pilot_festive_mercenary",
+      "path": "pilot_festive_mercenary.webp",
+      "mime": "image/webp",
+      "size": 206716,
+      "sha256": "65e6befa26e56b5436de5f04897244e48a5998afb4406468cf3e4ac31242468f"
+    },
+    {
+      "id": "pilot_festive_quartermaster",
+      "path": "pilot_festive_quartermaster.webp",
+      "mime": "image/webp",
+      "size": 158794,
+      "sha256": "ad55a648e0718c4becbede93a3f3d49e55848f12f53c4bcc7b64b1f909feb264"
+    },
+    {
+      "id": "pilot_festive_survivalist",
+      "path": "pilot_festive_survivalist.webp",
+      "mime": "image/webp",
+      "size": 214290,
+      "sha256": "905d25493e9312f7326d7d4fbb14e7bdaffdc585e02fd4547126146e2d179445"
+    },
+    {
+      "id": "pilot_festive_tactician",
+      "path": "pilot_festive_tactician.webp",
+      "mime": "image/webp",
+      "size": 210634,
+      "sha256": "e8697dd5b7563f42533455312788b60588a5b864b5b0329f7d81a07f16e342a0"
+    },
+    {
+      "id": "pilot_festive_thermite",
+      "path": "pilot_festive_thermite.webp",
+      "mime": "image/webp",
+      "size": 150494,
+      "sha256": "d7377e0bb759048f32799859d583794088fdd999b40269a3ffc373094aa997db"
+    }
+  ]
+}

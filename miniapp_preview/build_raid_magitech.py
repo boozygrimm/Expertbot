@@ -11,7 +11,6 @@ ROOT = HERE.parent
 SCENES = {element: f'assets/raid_magitech_{element}.webp'
           for element in ('fire', 'air', 'earth', 'water')}
 GARAGE_BACKGROUND = 'assets/mech_garage_bg.webp'
-GARAGE_TREE_BACKGROUND = 'assets/mech_garage_tree_bg.webp'
 LAUNCH_TEXTURE = 'assets/raid_launch_texture.webp'
 ROUND_BUTTON_TEXTURE = 'assets/raid_round_button_texture.webp'
 CONTINUE_TEXTURE = 'assets/raid_continue_texture.webp'
@@ -35,8 +34,10 @@ UPGRADE_SFX = 'assets/upgrade.mp3'
 PHYLACTERY_ART = 'assets/lich_phylactery.webp'
 TROPHY_ART = 'assets/raid_trophy.webp'
 FORTUNE_COOKIE_ART = 'assets/fortune_cookie.svg'
-FESTIVE_HAT_ART = 'assets/festive/pilot_santa_hat.webp'
-FESTIVE_GARLAND_ART = 'assets/festive/mech_garland.webp'
+# Tree/New Year art (ornaments, garage backdrop, festive gear and pilot
+# portraits) is no longer bundled: it ships in the lazy tree pack under
+# content/holidays/tree/v1 (tools/build_tree_pack.py) and is evicted from
+# the device cache after the season.
 # Advent cosmetic frames: nine-slice art (border-image) instead of flat CSS borders.
 COSMETIC_FRAME_ART = {frame: f'assets/frames/{frame}.webp' for frame in (
     'frame_frost', 'frame_bronze_pine', 'frame_polar_crystal', 'frame_solstice_crown',
@@ -56,7 +57,6 @@ PILOT_SLUGS = ('mercenary', 'biochemist', 'breacher', 'quartermaster', 'survival
                'assault', 'armorer', 'interceptor', 'thermite', 'tactician')
 PILOT_ASSETS = tuple(f'assets/pilots/{slug}_{kind}.webp'
                      for slug in PILOT_SLUGS for kind in ('portrait', 'seated'))
-FESTIVE_PILOT_ASSETS = {slug: f'assets/pilots/{slug}_festive.webp' for slug in PILOT_SLUGS}
 MECH_SLUGS = ('adventurer', 'barbarian', 'mage', 'ranger', 'rogue',
               'priest', 'paladin', 'raider', 'warrior', 'assassin')
 MECH_ASSETS = tuple(f'assets/mech_{mech}.webp' for mech in MECH_SLUGS)
@@ -69,13 +69,6 @@ ARROW_ASSET = 'assets/raid_weapon_arrow_0.webp'
 EQUIPMENT_ASSETS = tuple(f'assets/equipment/{slot}_{index}.webp'
                          for slot in ('helmet', 'armour', 'accessory') for index in range(5))
 ORB_FOG_MASK = 'assets/orb_fog_mask.webp'
-ORNAMENT_IDS = (
-    'fire_orb', 'fire_lantern', 'fire_ember', 'fire_anvil', 'fire_heart',
-    'air_crystal', 'air_icicle', 'air_chime', 'air_spark', 'air_feather',
-    'earth_cone', 'earth_lantern', 'earth_acorn', 'earth_leaf', 'earth_owl',
-    'water_pearl', 'water_star', 'water_coral', 'water_shell', 'water_angler',
-)
-ORNAMENT_ASSETS = tuple(f'assets/ornaments/{oid}.webp' for oid in ORNAMENT_IDS)
 # APK versionCode that this page expects. Kept at 1 on purpose: an installed
 # 1.2.2 (code 122) has an EMPTY ApkSelfUpdater for the store flavor, so it can
 # never install an APK itself — but it CAN show the update banner and send the
@@ -119,6 +112,7 @@ JS_SOURCES = (
     # skips the update (remote build equals the current one).
     'src/valentine_pack.mjs',
     'src/spring_pack.mjs',
+    'src/tree_pack.mjs',
 )
 SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            *JS_SOURCES, 'holiday_foundation/valentine.mjs', 'holiday_foundation/spring.mjs',
@@ -126,17 +120,17 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            'content/advent/star_schedule_fixes.json', 'content/advent/claimed_reward_recovery.json',
            'content/advent/manifest-v3.json',
            *(f'content/advent/2027-{month:02d}{"-v2" if month <= 2 else ""}.json' for month in range(1, 12)),
-           'raid_monsters.json', GARAGE_BACKGROUND, GARAGE_TREE_BACKGROUND, LAUNCH_TEXTURE,
+           'raid_monsters.json', GARAGE_BACKGROUND, LAUNCH_TEXTURE,
            ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, WINTER_MUSIC, NEWYEAR_MUSIC, SWORD_TAKEN, SWORD_BLADE,
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
            CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,
-           PHYLACTERY_ART, TROPHY_ART, FORTUNE_COOKIE_ART, FESTIVE_HAT_ART, FESTIVE_GARLAND_ART, VALENTINE_LETTER_ICON, SPRING_MUSIC_ART,
+           PHYLACTERY_ART, TROPHY_ART, FORTUNE_COOKIE_ART, VALENTINE_LETTER_ICON, SPRING_MUSIC_ART,
            *COSMETIC_FRAME_ART.values(), *CHALLENGE_FRAME_ART.values(),
            'assets/raid_emblem.webp', 'assets/back_button_ornament.webp',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
-           *MONSTER_ASSETS, *PILOT_ASSETS, *FESTIVE_PILOT_ASSETS.values(), *MECH_ASSETS, *MECH_HEAD_ASSETS,
+           *MONSTER_ASSETS, *PILOT_ASSETS, *MECH_ASSETS, *MECH_HEAD_ASSETS,
            *POTION_ASSETS, *SHIELD_ASSETS, *WEAPON_ASSETS, ARROW_ASSET, *EQUIPMENT_ASSETS, ORB_FOG_MASK,
-           *ORNAMENT_ASSETS, *SCENES.values())
+           *SCENES.values())
 
 
 def _esbuild_bin() -> str:
@@ -306,7 +300,6 @@ def main():
     for element, name in SCENES.items():
         css = css.replace(f'__RAID_SCENE_{element.upper()}__', _asset_url(name, build_id))
     css = css.replace('__RAID_GARAGE_BACKGROUND__', _asset_url(GARAGE_BACKGROUND, build_id))
-    css = css.replace('__RAID_GARAGE_TREE_BACKGROUND__', _asset_url(GARAGE_TREE_BACKGROUND, build_id))
     css = css.replace('__RAID_LAUNCH_TEXTURE__', _asset_url(LAUNCH_TEXTURE, build_id))
     css = css.replace('__RAID_ROUND_BUTTON_TEXTURE__', _asset_url(ROUND_BUTTON_TEXTURE, build_id))
     css = css.replace('__RAID_CONTINUE_TEXTURE__', _asset_url(CONTINUE_TEXTURE, build_id))
@@ -348,18 +341,10 @@ def main():
     js = js.replace('__RAID_FORTUNE_COOKIE__', _asset_url(FORTUNE_COOKIE_ART, build_id))
     if '__RAID_FORTUNE_COOKIE__' in js:
         raise ValueError('Failed to inject the fortune-cookie art')
-    for token, asset in (('__RAID_FESTIVE_HAT__', FESTIVE_HAT_ART),
-                         ('__RAID_FESTIVE_GARLAND__', FESTIVE_GARLAND_ART)):
-        js = js.replace(token, _asset_url(asset, build_id))
-        if token in js:
-            raise ValueError(f'Failed to inject festive asset {token} into JS bundle')
-    ornament_urls = {oid: _asset_url(f'assets/ornaments/{oid}.webp', build_id) for oid in ORNAMENT_IDS}
-    festive_pilot_urls = {slug: _asset_url(rel, build_id) for slug, rel in FESTIVE_PILOT_ASSETS.items()}
+    if '__RAID_FESTIVE_' in js:
+        raise ValueError('Festive art must come from the tree pack, not bundled tokens')
     art_js = ('window.RAID_MONSTER_CATALOG = ' + json.dumps(catalog, separators=(',', ':')) + ';\n'
-              + 'window.RAID_MONSTER_ART = ' + json.dumps(monster_urls, separators=(',', ':')) + ';\n'
-              + 'window.RAID_ORNAMENT_ART = ' + json.dumps(ornament_urls, separators=(',', ':')) + ';\n'
-              + 'window.RAID_FESTIVE_PILOT_ART = ' + json.dumps(festive_pilot_urls, separators=(',', ':')) + ';\n'
-              + 'window.RAID_GARAGE_TREE_ART = ' + json.dumps(_asset_url(GARAGE_TREE_BACKGROUND, build_id)) + ';\n')
+              + 'window.RAID_MONSTER_ART = ' + json.dumps(monster_urls, separators=(',', ':')) + ';\n')
     # Explicit visual-test switch: preview with every mech at least level 5 to inspect
     # the pilot carousel. It is inert unless ?pilot-demo=1 is requested.
     pilot_demo = """(function(){

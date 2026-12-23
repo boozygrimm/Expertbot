@@ -617,6 +617,7 @@ export function tileSymbol(cell, cellIdx = 0) {
         : '<span class="valentine-loot-expired" aria-hidden="true">♡</span>';
     }
     const art = cell.festiveGear ? festiveGearArtUrl(cell.festiveGear.kind) : ornamentArtUrl(cell.ornamentId);
+    if (!art) return '<span class="tree-loot-expired" aria-hidden="true">🎄</span>';
     return `<img class="ornament-art${cell.festiveGear ? ' festive-gear-art' : ''}" src="${art}" alt="" decoding="async">`;
   }
   if (cell.type === 'chain') return start + '<path d="m21 9-9 9a9 9 0 0 0 13 13l4-4m-10-6-4 4a9 9 0 0 0 13 13l9-9a9 9 0 0 0-13-13Z" stroke="#a6dce0" stroke-width="5" fill="none"/><path d="m17 30 14-14" stroke="#e9d597" stroke-width="3"/>' + end;

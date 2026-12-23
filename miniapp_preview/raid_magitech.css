@@ -889,7 +889,7 @@ html[data-raid-motion="off"] .explosive-ember { animation: none !important; }
   --raid-scene-air: url('__RAID_SCENE_AIR__');
   --raid-scene-water: url('__RAID_SCENE_WATER__');
   --raid-garage-background: url('__RAID_GARAGE_BACKGROUND__');
-  --raid-garage-tree-background: url('__RAID_GARAGE_TREE_BACKGROUND__');
+  --raid-garage-tree-background: url('__RAID_GARAGE_BACKGROUND__');
   --raid-launch-texture: url('__RAID_LAUNCH_TEXTURE__');
   --raid-round-button-texture: url('__RAID_ROUND_BUTTON_TEXTURE__');
   --raid-continue-texture: url('__RAID_CONTINUE_TEXTURE__');
@@ -9955,6 +9955,11 @@ html[data-valentine-scene="1"] .picker-main { overflow-y: auto; }
 }
 .cell.type-ornament .valentine-loot-expired {
   color: #b69aa7;
+  font: 700 1.5rem/1 system-ui, sans-serif;
+  opacity: .62;
+}
+.cell.type-ornament .tree-loot-expired {
+  color: #d8b25c;
   font: 700 1.5rem/1 system-ui, sans-serif;
   opacity: .62;
 }

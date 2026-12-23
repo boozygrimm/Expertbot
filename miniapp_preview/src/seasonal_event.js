@@ -7,6 +7,7 @@ import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId, w
 import { TREE_TRAIL_IDS, TREE_TOP_BADGE_ID, TREE_EVENT_END_AT, sanitizeTreeRetire, mergeTreeRetireRecords, isTreeRetired, isTreeRetireOpen, isTreeEventOver } from './tree_retire.js';
 import { CLASSES, CLASS_BY_ID, isClassUnlocked, pilotArtPath, pilotArtSlug } from './config_data.js';
 import { raidNowMs } from './dev_clock.js';
+import { getTreeAssetUrl, initTreePackLoader, TREE_PACK_PILOT_IDS } from './tree_pack.mjs';
 
 export const SEASONAL_STORAGE_KEY = 'raid:seasonal';
 export const ACTIVE_SEASON_ID = '2026_new_year';
@@ -169,9 +170,11 @@ export const TREE_ORNAMENTS = [
 export const TREE_ORNAMENT_BY_ID = Object.fromEntries(TREE_ORNAMENTS.map(o => [o.id, o]));
 
 export function ornamentArtUrl(id) {
+  const packed = getTreeAssetUrl(id);
+  if (packed) return packed;
   const map = typeof window !== 'undefined' ? window.RAID_ORNAMENT_ART : null;
   if (map && typeof map[id] === 'string' && map[id]) return map[id];
-  return `miniapp_preview/assets/ornaments/${id}.webp`;
+  return '';
 }
 
 let _preloadedTreeArtUrl = '';
@@ -191,10 +194,21 @@ function preloadGarageTreeArt() {
 }
 
 function garageTreeArtUrl() {
+  const packed = getTreeAssetUrl('tree_bg');
+  if (packed) return packed;
   if (typeof window !== 'undefined' && typeof window.RAID_GARAGE_TREE_ART === 'string' && window.RAID_GARAGE_TREE_ART) {
     return window.RAID_GARAGE_TREE_ART;
   }
-  return 'miniapp_preview/assets/mech_garage_tree_bg.webp';
+  return '';
+}
+
+// The garage tree backdrop is a CSS background; point the CSS variable at the
+// packed artwork once the tree pack is ready (stylesheet default is the plain
+// garage background, so an empty value just drops the inline override).
+function syncGarageTreeBackgroundVar() {
+  if (typeof document === 'undefined') return;
+  const url = garageTreeArtUrl();
+  document.documentElement?.style.setProperty('--raid-garage-tree-background', url ? `url(${JSON.stringify(url)})` : '');
 }
 
 // Refined magitech fairy-light palette matching mech_garage_tree_bg.webp (warm champagne gold, amber, candlelight ivory & arcane frost cyan).
@@ -1054,8 +1068,15 @@ export function pilotPortraitForFestiveGear(raceOrClassId, state = null) {
   const race = CLASS_BY_ID[cid]?.race || raceOrClassId;
   if (!cid || !hasPilotSantaHat(cid, state)) return pilotArtPath(race, 'portrait');
   const slug = pilotArtSlug(race);
+  const packId = `pilot_festive_${slug}`;
+  if (TREE_PACK_PILOT_IDS.includes(packId)) {
+    const packed = getTreeAssetUrl(packId);
+    if (packed) return packed;
+  }
   const versioned = typeof window !== 'undefined' ? window.RAID_FESTIVE_PILOT_ART?.[slug] : null;
-  return versioned || pilotArtPath(race, 'festive');
+  // Without the seasonal pack the festive portrait is not bundled any more;
+  // the ordinary portrait (plus the hat gear overlay) is shown instead.
+  return versioned || pilotArtPath(race, 'portrait');
 }
 
 export function hasMechCardGarland(classId, state = null) {
@@ -1102,7 +1123,8 @@ export function setShowFestiveGear(show) {
 }
 
 export function buildMechGarlandHtml() {
-  return '<img class="mech-garland-strip" src="__RAID_FESTIVE_GARLAND__" alt="" aria-hidden="true">';
+  const url = getTreeAssetUrl('garland');
+  return url ? `<img class="mech-garland-strip" src="${url}" alt="" aria-hidden="true">` : '';
 }
 
 export function applyFestiveGearToDom(state = null) {
@@ -1268,7 +1290,9 @@ export function getGarlandZoneStatus(ev) {
 // explicit gear payload is validated in run saves; older builds reject a save
 // with an unknown payload instead of mistaking a hat for a tree ornament.
 export function festiveGearArtUrl(kind) {
-  return kind === 'hat' ? '__RAID_FESTIVE_HAT__' : '__RAID_FESTIVE_GARLAND__';
+  if (kind === 'hat') return getTreeAssetUrl('hat');
+  if (kind === 'garland') return getTreeAssetUrl('garland');
+  return '';
 }
 
 function awardFestiveGear(ev, pick) {
@@ -1784,9 +1808,10 @@ function buildTreeSvgMarkup(ev, { interactive = false, selectedId = '' } = {}) {
     const glowFill = `url(#${uid}-glow-${o.region})`;
     const swayDur = (3.8 + (i % 5) * 0.34).toFixed(2);
     const swayDelay = ((i * 0.73) % 4.4).toFixed(2);
+    const artUrl = ornamentArtUrl(o.id);
     return `<g class="tree-ornament-node${interactive ? ' is-interactive' : ''}${isSel ? ' is-selected' : ''}" data-ornament-id="${o.id}" data-region="${o.region}" transform="translate(${o.x} ${o.y})">
       <circle class="tree-ornament-glow" cx="0" cy="0" r="${glowR}" fill="${glowFill}"/>
-      <image class="tree-ornament-art" href="${esc(ornamentArtUrl(o.id))}" x="-${half}" y="-${half}" width="${sz.toFixed(2)}" height="${sz.toFixed(2)}" preserveAspectRatio="xMidYMid meet" style="animation-duration:${swayDur}s;animation-delay:-${swayDelay}s"/>
+      ${artUrl ? `<image class="tree-ornament-art" href="${esc(artUrl)}" x="-${half}" y="-${half}" width="${sz.toFixed(2)}" height="${sz.toFixed(2)}" preserveAspectRatio="xMidYMid meet" style="animation-duration:${swayDur}s;animation-delay:-${swayDelay}s"/>` : ''}
     </g>`;
   }).join('');
 
@@ -1807,6 +1832,7 @@ export function applySeasonalTreeToDom(state = null) {
   const ev = getActiveTreeEvent(st);
   const showTree = ev.stage === 'active' && ev.keepInGarage !== false && !isTreeRetired(st);
   if (ev.stage === 'active') preloadGarageTreeArt();
+  syncGarageTreeBackgroundVar();
   document.documentElement?.setAttribute('data-raid-tree', showTree ? 'active' : 'off');
   const overlay = el('garage-tree-overlay');
   if (overlay) {
@@ -1970,12 +1996,13 @@ export function openAskDedArtifactModal() {
   showSeasonalModalContent(dict.askModalTitle, body => {
     const card = document.createElement('div');
     card.className = 'seasonal-story-card';
+    const artifactArt = ornamentArtUrl(orn.id);
     card.innerHTML = `
       <div class="seasonal-story-head">
         <img class="seasonal-ded-avatar" data-pilot-class="adventurer" src="${esc(pilotPortraitForFestiveGear('adventurer'))}" alt="" decoding="async">
         <div class="seasonal-story-meta">
           <strong>${esc(dict.askModalSpeaker)}</strong>
-          <span class="seasonal-artifact-chip" style="border-color:${orn.color};color:${orn.accent}"><img class="seasonal-artifact-art" src="${esc(ornamentArtUrl(orn.id))}" alt="" decoding="async"> ${esc(ornName)}</span>
+          <span class="seasonal-artifact-chip" style="border-color:${orn.color};color:${orn.accent}">${artifactArt ? `<img class="seasonal-artifact-art" src="${esc(artifactArt)}" alt="" decoding="async">` : `<span class="seasonal-artifact-glyph" aria-hidden="true">${esc(orn.glyph || '')}</span>`} ${esc(ornName)}</span>
         </div>
       </div>
       <div class="seasonal-story-lines">
@@ -2207,8 +2234,9 @@ function renderTreeViewerTab(body, st, ev, dict) {
 
   const info = document.createElement('div');
   info.className = 'tree-viewer-info';
+  const selectedArt = selectedOrn ? ornamentArtUrl(selectedOrn.id) : '';
   const inspectText = selectedOrn
-    ? `<div class="tree-inspect-card"><span class="tree-inspect-glyph" data-region="${selectedOrn.region}"><img class="tree-inspect-art" src="${esc(ornamentArtUrl(selectedOrn.id))}" alt="" decoding="async"></span><div><strong>${esc(dict.ornaments[selectedOrn.id] || selectedOrn.id)}</strong><small>${esc(fmt(dict.treePilotNote, { pilot: selectedOrn.pilot, region: dict.regionNames[selectedOrn.region] }))}</small></div></div>`
+    ? `<div class="tree-inspect-card"><span class="tree-inspect-glyph" data-region="${selectedOrn.region}">${selectedArt ? `<img class="tree-inspect-art" src="${esc(selectedArt)}" alt="" decoding="async">` : esc(selectedOrn.glyph || '')}</span><div><strong>${esc(dict.ornaments[selectedOrn.id] || selectedOrn.id)}</strong><small>${esc(fmt(dict.treePilotNote, { pilot: selectedOrn.pilot, region: dict.regionNames[selectedOrn.region] }))}</small></div></div>`
     : `<p class="tree-hint">${esc(dict.treeTapHint)}</p>`;
 
   const regionsGrid = ['fire', 'air', 'earth', 'water'].map(reg => {
@@ -2218,7 +2246,8 @@ function renderTreeViewerTab(body, st, ev, dict) {
       const has = owned.has(o.id);
       const isSel = selectedOrn && selectedOrn.id === o.id;
       if (has) {
-        return `<button type="button" class="tree-reg-dot is-owned${isSel ? ' is-selected' : ''}" data-pick-orn="${o.id}" data-region="${o.region}" title="${esc(dict.ornaments[o.id])}"><img class="tree-reg-art" src="${esc(ornamentArtUrl(o.id))}" alt="" decoding="async"></button>`;
+        const artUrl = ornamentArtUrl(o.id);
+        return `<button type="button" class="tree-reg-dot is-owned${isSel ? ' is-selected' : ''}" data-pick-orn="${o.id}" data-region="${o.region}" title="${esc(dict.ornaments[o.id])}">${artUrl ? `<img class="tree-reg-art" src="${esc(artUrl)}" alt="" decoding="async">` : esc(o.glyph || '·')}</button>`;
       }
       return `<span class="tree-reg-dot" title="${esc(dict.ornaments[o.id])}">·</span>`;
     }).join('');
@@ -2567,6 +2596,17 @@ function renderFortunesTab(body, st, dict) {
 }
 
 export function initSeasonalEvent() {
+  initTreePackLoader();
+  if (typeof window !== 'undefined' && !window.__RAID_TREE_PACK_UI_BOUND__) {
+    window.__RAID_TREE_PACK_UI_BOUND__ = true;
+    window.addEventListener('raid:tree-pack-status', () => {
+      syncGarageTreeBackgroundVar();
+      applySeasonalTreeToDom();
+      applyFestiveGearToDom();
+      renderSeasonalGarageBanner();
+      if (_seasonalModalOpen) renderSeasonalTreeModal();
+    });
+  }
   const modal = el('seasonal-modal');
   if (modal && !modal.dataset.bound) {
     modal.dataset.bound = '1';
