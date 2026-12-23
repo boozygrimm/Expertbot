@@ -587,8 +587,8 @@ function updateSpringMusicState() {
   button.classList.toggle('is-active', springMusicOn);
   button.setAttribute('aria-pressed', springMusicOn ? 'true' : 'false');
   button.setAttribute('aria-label', springMusicOn
-    ? text('Выключить музыку поляны', 'Turn the clearing music off')
-    : text('Включить музыку поляны', 'Turn the clearing music on'));
+    ? text('Выключить музыку «Апчхи»', 'Turn the “Achoo” music off')
+    : text('Включить музыку «Апчхи»', 'Turn the “Achoo” music on'));
 }
 function stopSpringMusic() {
   if (springMusicAudio) {
@@ -1618,8 +1618,8 @@ export function refreshSpringUi() {
   if (springMusicBtn) {
     springMusicBtn.hidden = !musicReady;
     if (musicReady && springMusicArt) {
-      const artUrl = getSpringAssetUrl('capsule_monster');
-      if (artUrl && springMusicArt.src !== artUrl) springMusicArt.src = artUrl;
+      const artUrl = 'assets/spring_music_achoo.webp';
+      if (springMusicArt.getAttribute('src') !== artUrl) springMusicArt.src = artUrl;
     }
     if (!musicReady && springMusicOn) stopSpringMusic();
     updateSpringMusicState();

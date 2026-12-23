@@ -8097,6 +8097,23 @@ test('Spring dev slider plants exactly the chosen pot count', () => {
     'slider back to 0 clears the pots');
 });
 
+test('Spring garage scene dimmed, modal backdrop solid, tabs roomy, music art is the Achoo cover', () => {
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  const scene = css.match(/\.garage-spring-scene \{([^}]*)\}/)?.[1] || '';
+  assert.match(scene, /opacity:\s*0?\.\d+/, 'garage scene is dimmed by opacity');
+  assert.match(scene, /brightness\(/, 'garage scene is darkened');
+  const modal = css.match(/\.spring-modal \{([^}]*)\}/)?.[1] || '';
+  const alpha = Number(modal.match(/rgba\(4, 10, 6, ([\d.]+)\)/)?.[1] || 0);
+  assert.ok(alpha >= 0.95, `modal backdrop hides the garage behind it (alpha=${alpha})`);
+  const tab = css.match(/#spring-modal \.spring-tab \{([^}]*)\}/)?.[1] || '';
+  const minH = Number(tab.match(/min-height:(\d+)px/)?.[1] || 0);
+  assert.ok(minH >= 40, `modal tabs keep headroom for large system fonts (min-height=${minH}px)`);
+  const js = readFileSync(new URL('./src/spring_event.js', import.meta.url), 'utf8');
+  assert.ok(js.includes('assets/spring_music_achoo.webp'), 'music button uses the generated Achoo cover');
+  assert.ok(!js.includes("getSpringAssetUrl('capsule_monster')"), 'music button no longer shows the capsule');
+  assert.ok(js.includes('музыку «Апчхи»'), 'the track is named «Апчхи»');
+});
+
 test('Spring souvenir pick is wired into Appearance and gated on choices', () => {
   const cosmetics = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
   const onboarding = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');
