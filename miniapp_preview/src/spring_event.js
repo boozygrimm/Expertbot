@@ -1788,6 +1788,9 @@ export function initSpringEvent() {
 // collection is an active display) and refreshes the window.
 export function applyDevSpringProgress({ pots = 0 } = {}) {
   if (!isDevToolsEnabled()) return { ok: false, reason: 'dev_disabled' };
+  // Off-season the panel slider is disabled too; seeding December would plant
+  // pots whose growth clock then runs for months before the event opens.
+  if (!isSpringPackWindow()) return { ok: false, reason: 'not_in_window' };
   const result = applyDevSpringProgressToStorage(profileStorage, { pots });
   if (!result.ok) return result;
   const want = result.pots;
@@ -1807,7 +1810,7 @@ export function applyDevSpringProgress({ pots = 0 } = {}) {
 export function readDevSpringProgress() {
   const pack = getSpringPackStatus();
   const base = readDevSpringProgressFromStorage(profileStorage);
-  return { pack: pack.state, pots: base.pots };
+  return { pack: pack.state, pots: base.pots, inWindow: isSpringPackWindow() };
 }
 
 export { PROGRESS_KEY as SPRING_PROGRESS_STORAGE_KEY };

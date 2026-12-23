@@ -8953,6 +8953,12 @@ test('debug panel generator carries the event slider blocks', () => {
   assert.match(css, /\.dev-range::-webkit-slider-thumb \{ -webkit-appearance: none; width: 30px;/, 'the thumb is thumb-sized, not the native stub');
   assert.match(css, /\.dev-slider-controls \{ display: grid; grid-template-columns: 42px minmax\(0, 1fr\) 42px;/, 'the slider row is a grid: the phone WebView collapses a flex range to its thumb, a grid cell cannot shrink');
   assert.match(css, /\.dev-range \{[^}]*width: 100%;/, 'the range fills its grid cell between the steppers');
+  assert.match(src, /enabled: state => state\.inWindow && state\.pack === 'ready'/, 'the spring slider only moves inside its pack window, like the February one');
+  const springSrc = readFileSync(new URL('./src/spring_event.js', import.meta.url), 'utf8');
+  assert.match(springSrc, /if \(!isSpringPackWindow\(\)\) return \{ ok: false, reason: 'not_in_window' \};/, 'spring dev seeding refuses off-season writes instead of planting December pots');
+  assert.match(springSrc, /inWindow: isSpringPackWindow\(\)/, 'the spring dev reader reports its calendar window to the panel');
+  const localeSrc = readFileSync(new URL('./src/locale_en.js', import.meta.url), 'utf8');
+  assert.match(localeSrc, /devSpringOutOfSeason: 'Out of season'/, 'the off-season spring state has an English label');
 });
 
 test('tree dev sliders seed ornaments and light garland zones by threshold', () => {
