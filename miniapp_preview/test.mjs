@@ -8116,6 +8116,9 @@ test('Spring garage scene dimmed, modal backdrop solid, tabs roomy, music art is
   assert.ok(js.includes('музыку «Апчхи»'), 'the track is named «Апчхи»');
   const rewardsFn = js.slice(js.indexOf('function appendSpringTrailRewards'), js.indexOf('function armSpringTrailMotion'));
   assert.ok(!rewardsFn.includes('t-note') && !rewardsFn.includes('ts-intro'), 'trail rows carry no description sentences');
+  const valentineJs = readFileSync(new URL('./src/valentine_event.js', import.meta.url), 'utf8');
+  const valentineRewardsFn = valentineJs.slice(valentineJs.indexOf('function appendValentineTrailRewards'), valentineJs.indexOf('function armValentineTrailMotion'));
+  assert.ok(!valentineRewardsFn.includes('valentine-trail-intro'), 'valentine trail rows carry no intro sentence');
 });
 
 test('Wardrobe lists only cosmetics usable right now and hides empty tabs/sections', () => {
