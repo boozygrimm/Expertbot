@@ -8065,6 +8065,38 @@ test('Spring garage row leaves at the cutoff', () => {
   assert.equal(h.elements.get('spring-garage-progress').textContent, '');
 });
 
+test('Spring showcase pots own their layers and no Ded bubble covers the scene', () => {
+  const h = loadSpringRuntime({ nowMs: Date.UTC(2027, 2, 10, 12),
+    saved: new Map([['raid:magitech:spring:v1', JSON.stringify({ version: 1, years: { '2027': {
+      stage: 'active', startedAt: Date.UTC(2027, 2, 6, 12),
+      planted: { spr_fire_pyromaniac: Date.UTC(2027, 2, 7, 12) } } } })]]) });
+  h.api.openSpringEventModal();
+  const walk = node => (node ? [node, ...(node.children || []).flatMap(walk)] : []);
+  const all = walk(h.elements.get('garage-spring-banner'));
+  assert.equal(all.some(node => node.className === 'ded-bubble'), false, 'no Ded bubble over the showcase');
+  const pot = all.find(node => (node.className || '').split(' ').includes('pot'));
+  assert.ok(pot, 'showcase pot exists');
+  const childClasses = (pot.children || []).map(c => c.className);
+  assert.ok(childClasses.includes('flower'), 'flower layer lives inside the pot element');
+  assert.ok(childClasses.some(c => (c || '').startsWith('seedimg')), 'seed layer lives inside the pot element');
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.match(css, /#spring-garage-row \{ order:2/, 'garage row sits in the picker flow order');
+});
+
+test('Spring dev slider plants exactly the chosen pot count', () => {
+  const h = loadSpringRuntime({ nowMs: Date.UTC(2027, 2, 10, 12) });
+  assert.equal(h.api.applyDevSpringProgress({ pots: 1 }).ok, true);
+  const planted1 = springFindStored(h.storedEntries, 'planted')?.planted;
+  assert.equal(Object.keys(planted1).length, 1, 'slider at 1 plants exactly one pot');
+  assert.equal(h.elements.get('spring-garage-progress').textContent,
+    'Горшочки: 1/20 · Икебаны: 0/41', 'counter matches the slider after returning it to 1');
+  assert.equal(h.api.applyDevSpringProgress({ pots: 3 }).ok, true);
+  assert.equal(Object.keys(springFindStored(h.storedEntries, 'planted')?.planted).length, 3);
+  assert.equal(h.api.applyDevSpringProgress({ pots: 0 }).ok, true);
+  assert.equal(Object.keys(springFindStored(h.storedEntries, 'planted')?.planted).length, 0,
+    'slider back to 0 clears the pots');
+});
+
 test('Spring souvenir pick is wired into Appearance and gated on choices', () => {
   const cosmetics = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
   const onboarding = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');

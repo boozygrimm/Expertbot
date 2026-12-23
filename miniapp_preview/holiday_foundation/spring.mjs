@@ -371,8 +371,6 @@ export function applyDevSpringProgress(storage, { pots = 0 } = {}) {
   const planted = {};
   SPRING_POTS.forEach((pot, idx) => {
     if (idx < want) planted[pot.id] = now - 3 * DAY_MS;
-    else if (idx === want) planted[pot.id] = now;
-    else if (idx === want + 1) planted[pot.id] = now - DAY_MS;
   });
   bucket.planted = planted;
   delete bucket.collected;

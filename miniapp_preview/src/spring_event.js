@@ -687,11 +687,11 @@ function buildSpringPot(host, pot) {
   seedImg.src = getSpringAssetUrl(`seed_${pot.region}`);
   seedImg.alt = ''; seedImg.decoding = 'async';
   const glow = document.createElement('span'); glow.className = 'glow';
-  host.append(ledbeam, led, halo, flower, seedImg, glow);
+  el.append(ledbeam, led, halo, flower, seedImg, glow);
   for (const kind of ['s1', 's2', 's3']) {
     const spark = document.createElement('span');
     spark.className = `spark ${kind}`;
-    host.appendChild(spark);
+    el.appendChild(spark);
   }
   return { root: el, flowerImg };
 }
@@ -827,27 +827,6 @@ export function applySpringGarageScene() {
 }
 
 // --- Showcase tab ----------------------------------------------------------
-function dedBubbleLine(flowering) {
-  if (flowering <= 0) return text(
-    'Ну вот: шкафы почистили, пыль смахнули — прошлогодние витрины пригодились. Теперь главное — семена.',
-    'There: cabinets cleaned, dust wiped — last year\'s cases came in handy. Now the main thing is seeds.');
-  if (flowering <= 5) return text(
-    'Первый росток пошёл. Вижу-вижу, не прячь — сажай по одному, по полке.',
-    'The first sprout is up. I see it, I see it — don\'t hide it, plant them one by one, shelf by shelf.');
-  if (flowering <= 10) return text(
-    'Два шкафа уже зеленеют. Апчхи!.. Пыль, конечно, но красота того стоит.',
-    'Two cabinets are already turning green. Achoo!.. Dusty, sure, but the beauty is worth it.');
-  if (flowering <= 15) return text(
-    'Половина поляны цветёт. Скоро ангар не узнать — икебаны монстров сами себя сложат.',
-    'Half the clearing is in bloom. Soon you won\'t recognize the hangar — monster ikebanas will assemble themselves.');
-  if (flowering < 20) return text(
-    'Почти всё в цвету. Ещё чуть-чуть — и Дед разрешит гордиться вслух.',
-    'Nearly everything is in bloom. Just a little more — and Grandpa will allow being proud out loud.');
-  return text(
-    'Ну вот: починили, украсили — теперь вся поляна готова к весеннему рейсу. И чихать от пыли я закончу. Наверное.',
-    'There: fixed, decorated — now the whole clearing is ready for the spring raid. And I\'ll stop sneezing from the dust. Probably.');
-}
-
 function appendSpringTrailRewards(host) {
   const metrics = springMetrics();
   const section = document.createElement('section');
@@ -987,16 +966,6 @@ function renderSpringShowcaseTab(host, { complete, nowMs }) {
   viewer.className = 'spring-viewer';
   const refs = buildSpringScene(viewer, 'window');
   updateSpringScene(refs, metrics.planted, nowMs);
-  const bubble = document.createElement('div');
-  bubble.className = 'ded-bubble';
-  bubble.setAttribute('role', 'status');
-  bubble.setAttribute('aria-live', 'polite');
-  const speaker = document.createElement('strong');
-  speaker.textContent = text('Дед', 'The Old Man');
-  const line = document.createElement('p');
-  line.textContent = dedBubbleLine(metrics.floweringCount);
-  bubble.append(speaker, line);
-  viewer.appendChild(bubble);
   host.appendChild(viewer);
 
   const counter = document.createElement('p');
