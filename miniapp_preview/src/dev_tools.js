@@ -155,6 +155,9 @@ function devDrumsHtml() {
     + drum('dev-drum-year', 'devYear', 'Год')
     + '</div>';
 }
+// Custom div slider, not a native range: the phone WebView collapses
+// input[type=range] to its thumb width under flex and grid alike, leaving
+// nothing to drag. Pointer/keyboard handling lives in bindDevField.
 function devSliderRowHtml(field) {
   const presets = field.main
     ? '<div class="dev-presets">' + [field.min, Math.round((field.min + field.max) / 2), field.max]
@@ -165,7 +168,7 @@ function devSliderRowHtml(field) {
     + `<small id="${field.valueId}">—/${field.max}</small></span></div>`
     + '<div class="dev-slider-controls">'
     + `<button type="button" class="dev-step-btn" data-dev-step="-1" aria-label="${tx('Меньше', 'devStepDown')}">−</button>`
-    + `<input type="range" class="dev-range" id="${field.id}" min="${field.min}" max="${field.max}" step="1" value="${field.min}" aria-label="${field.label}">`
+    + `<div class="dev-range" id="${field.id}" role="slider" tabindex="0" aria-label="${field.label}" aria-valuemin="${field.min}" aria-valuemax="${field.max}" aria-valuenow="${field.min}" aria-valuetext="${field.min}"><div class="dev-range-track"></div><div class="dev-range-thumb"></div></div>`
     + `<button type="button" class="dev-step-btn" data-dev-step="1" aria-label="${tx('Больше', 'devStepUp')}">+</button>`
     + `</div>${presets}</div>`;
 }
@@ -323,8 +326,16 @@ export function initDevTools() {
     const enabled = field.enabled ? field.enabled(state) : true;
     if (slider) {
       // A below-min sentinel (mixed mech levels) leaves the thumb where it was.
-      if (value >= field.min) slider.value = String(value);
-      slider.disabled = !enabled;
+      if (value >= field.min) {
+        slider.dataset.value = String(value);
+        slider.setAttribute('aria-valuenow', String(value));
+        slider.setAttribute('aria-valuetext', String(value));
+        const pct = field.max > field.min ? ((value - field.min) / (field.max - field.min)) * 100 : 0;
+        slider.style.setProperty('--dev-pct', pct + '%');
+      }
+      slider.classList.toggle('is-disabled', !enabled);
+      slider.setAttribute('aria-disabled', String(!enabled));
+      slider.tabIndex = enabled ? 0 : -1;
     }
     if (valueEl) valueEl.textContent = field.getText(state);
     document.querySelector(`[data-dev-field="${field.id}"]`)
@@ -341,15 +352,47 @@ export function initDevTools() {
   };
   const bindDevField = (field, refresh) => {
     const slider = el(field.id);
-    slider?.addEventListener('input', () => { field.apply(Number(slider.value) || 0); refresh(); });
+    const clamp = v => Math.max(field.min, Math.min(field.max, Math.trunc(v)));
+    const currentValue = () => {
+      const v = Number(slider?.dataset.value);
+      return Number.isFinite(v) ? v : field.min;
+    };
+    const applyValue = v => { field.apply(clamp(v)); refresh(); };
+    const applyFromPointer = clientX => {
+      const rect = slider?.getBoundingClientRect();
+      if (!rect?.width) return;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      applyValue(field.min + Math.round(ratio * (field.max - field.min)));
+    };
+    slider?.addEventListener('pointerdown', event => {
+      if (slider.classList.contains('is-disabled')) return;
+      slider.focus?.();
+      try { slider.setPointerCapture(event.pointerId); } catch (ignored) { /* capture is best-effort */ }
+      applyFromPointer(event.clientX);
+      const move = e => applyFromPointer(e.clientX);
+      const up = () => {
+        slider.removeEventListener('pointermove', move);
+        slider.removeEventListener('pointerup', up);
+        slider.removeEventListener('pointercancel', up);
+      };
+      slider.addEventListener('pointermove', move);
+      slider.addEventListener('pointerup', up);
+      slider.addEventListener('pointercancel', up);
+    });
+    slider?.addEventListener('keydown', event => {
+      if (slider.classList.contains('is-disabled')) return;
+      const page = Math.max(1, Math.round((field.max - field.min) / 10));
+      const steps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -page, PageUp: page };
+      if (event.key === 'Home') { event.preventDefault(); applyValue(field.min); }
+      else if (event.key === 'End') { event.preventDefault(); applyValue(field.max); }
+      else if (steps[event.key] !== undefined) { event.preventDefault(); applyValue(currentValue() + steps[event.key]); }
+    });
     document.querySelector(`[data-dev-field="${field.id}"]`)
       ?.querySelectorAll('[data-dev-step], [data-dev-preset]').forEach(btn => {
         btn.addEventListener('click', () => {
           const preset = btn.dataset.devPreset !== undefined ? Number(btn.dataset.devPreset) : null;
-          const current = Number(slider?.value) || field.min;
-          const next = preset !== null ? preset : current + (Number(btn.dataset.devStep) || 0);
-          field.apply(Math.max(field.min, Math.min(field.max, next)));
-          refresh();
+          const next = preset !== null ? preset : currentValue() + (Number(btn.dataset.devStep) || 0);
+          applyValue(next);
         });
       });
   };
