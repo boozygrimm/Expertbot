@@ -419,9 +419,6 @@ function appendValentineTrailRewards(host) {
   const heading = document.createElement('h4'); heading.textContent = text('Награды · следы пальца', 'Rewards · combat trails');
   const complete = isPlayerValentineComplete() || februaryCalendar(VALENTINE_CYCLE_YEAR, raidNowMs()).period === 'after_event';
   const rewards = getValentineTrailRewardProgress();
-  const intro = document.createElement('p'); intro.className = 'valentine-trail-intro';
-  intro.textContent = text('Три следа доступны с первого открытия вкладки; прогресс копится за подарки и подобранные валентинки.',
-    'All three trails are visible from the first visit; progress comes from collected gifts and picked-up letters.');
   const list = document.createElement('div'); list.className = 'valentine-trail-list';
   for (const reward of rewards) {
     const current = Math.min(reward.current, reward.threshold);
@@ -465,7 +462,7 @@ function appendValentineTrailRewards(host) {
     card.append(sample, content);
     list.appendChild(card);
   }
-  section.append(heading, intro, list);
+  section.append(heading, list);
   host.appendChild(section);
   armValentineTrailMotion(list);
 }
