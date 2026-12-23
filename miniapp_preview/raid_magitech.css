@@ -11238,10 +11238,10 @@ html[data-raid-vivid="off"] .raid-orb:is([data-type="sword"],[data-type="arrow"]
 .dev-tools-block-title { margin: 10px 0 2px; color: #d8c98f; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .dev-slider-block { padding: 3px 0 2px; }
 .dev-slider-controls { display: flex; align-items: center; gap: 8px; margin-top: 1px; }
-.dev-range { flex: 1; min-width: 0; -webkit-appearance: none; appearance: none; height: 38px; background: transparent; cursor: pointer; }
-.dev-range::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: #6b5c33; }
-.dev-range::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -11px; border-radius: 50%; background: #e8cf8a; border: 2px solid #6b5c33; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
-.dev-range::-moz-range-track { height: 8px; border-radius: 4px; background: #6b5c33; }
+.dev-range { flex: 1 1 0%; width: 100%; min-width: 0; padding: 0; -webkit-appearance: none; appearance: none; height: 38px; background: transparent; cursor: pointer; }
+.dev-range::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, #9a8652, #6b5c33); border: 1px solid rgba(216, 201, 143, .4); }
+.dev-range::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -12px; border-radius: 50%; background: #e8cf8a; border: 2px solid #6b5c33; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+.dev-range::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(90deg, #9a8652, #6b5c33); border: 1px solid rgba(216, 201, 143, .4); }
 .dev-range::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #e8cf8a; border: 2px solid #6b5c33; }
 .dev-range:disabled { opacity: .35; cursor: default; }
 .dev-step-btn { flex: none; width: 42px; height: 42px; border-radius: 10px; border: 1px solid rgba(197, 186, 134, .25); background: rgba(216, 201, 143, .12); color: #e8cf8a; font-size: 20px; line-height: 1; }
