@@ -11,7 +11,7 @@ import { isDevToolsEnabled, raidNowMs } from '../src/dev_clock.js';
 
 export const SPRING_PROGRESS_KEY = 'raid:spring:v1';
 // The next agreed event cycle, not an assumption that it repeats every year.
-export const SPRING_CYCLE_YEAR = 2027;
+export const SPRING_CYCLE_YEAR = 2027; // legacy default only; runtime resolves the cycle by date
 export const SPRING_POT_COUNT = 20;
 export const SPRING_REGIONS = Object.freeze(['fire', 'air', 'earth', 'water']);
 
@@ -151,6 +151,13 @@ function validYear(year) {
 
 // Dates are UTC and windows are half-open. The event stays open until May 1;
 // after the voluntary-completion date the collection can be finished early.
+// Annual cycles: the spring window (download Feb 26 .. end May 1) lives
+// inside one UTC year, so the current cycle is the current UTC year in ANY
+// year — the event launches by season forever, no code change per year.
+export function springCycleYearAt(nowMs = raidNowMs()) {
+  return new Date(nowMs).getUTCFullYear();
+}
+
 export function springDates(year) {
   if (!validYear(year)) throw new RangeError('Invalid spring event year');
   return {
@@ -257,7 +264,7 @@ function collectionSnapshot(data, year) {
   };
 }
 
-export function readSpringCollection(storage, { year = SPRING_CYCLE_YEAR } = {}) {
+export function readSpringCollection(storage, { year = springCycleYearAt() } = {}) {
   if (!validYear(year)) return { ok: false, reason: 'invalid_year' };
   const progress = readSpringProgress(storage);
   if (!progress.ok) return progress;
@@ -274,7 +281,7 @@ export function readSpringCollection(storage, { year = SPRING_CYCLE_YEAR } = {})
   };
 }
 
-export function readSpringCollectedIds(storage, { year = SPRING_CYCLE_YEAR } = {}) {
+export function readSpringCollectedIds(storage, { year = springCycleYearAt() } = {}) {
   const result = readSpringCollection(storage, { year });
   if (!result.ok) return result;
   return { ok: true, ids: result.collectedIds };
@@ -282,7 +289,7 @@ export function readSpringCollectedIds(storage, { year = SPRING_CYCLE_YEAR } = {
 
 // Records a seed only AFTER the game confirms that its board cell was picked
 // up. The first planting wins: duplicate seeds never reset the growth clock.
-export function recordSpringSeed(storage, { year = SPRING_CYCLE_YEAR, potId, nowMs = raidNowMs() } = {}) {
+export function recordSpringSeed(storage, { year = springCycleYearAt(), potId, nowMs = raidNowMs() } = {}) {
   if (!validYear(year)) return { ok: false, reason: 'invalid_year' };
   if (typeof potId !== 'string' || !SPRING_POT_ID_SET.has(potId)) return { ok: false, reason: 'unknown_pot' };
   if (!Number.isFinite(nowMs)) return { ok: false, reason: 'invalid_time' };
@@ -301,7 +308,7 @@ export function recordSpringSeed(storage, { year = SPRING_CYCLE_YEAR, potId, now
   return { ok: true, added: true, count, complete: count === SPRING_POT_COUNT, plantedAt: nowMs };
 }
 
-export function readSpringIkebanaIds(storage, { year = SPRING_CYCLE_YEAR } = {}) {
+export function readSpringIkebanaIds(storage, { year = springCycleYearAt() } = {}) {
   if (!validYear(year)) return { ok: false, reason: 'invalid_year' };
   const progress = readSpringProgress(storage);
   if (!progress.ok) return progress;
@@ -312,7 +319,7 @@ export function readSpringIkebanaIds(storage, { year = SPRING_CYCLE_YEAR } = {})
 
 // Records a found ikebana (capsule opening is the only legit source; the
 // runtime layer decides when a capsule may be opened).
-export function recordSpringIkebana(storage, { year = SPRING_CYCLE_YEAR, ikebanaId } = {}) {
+export function recordSpringIkebana(storage, { year = springCycleYearAt(), ikebanaId } = {}) {
   if (!validYear(year)) return { ok: false, reason: 'invalid_year' };
   if (typeof ikebanaId !== 'string' || !SPRING_IKEBANA_ID_SET.has(ikebanaId)) return { ok: false, reason: 'unknown_ikebana' };
   const progress = readSpringProgress(storage);
@@ -331,7 +338,7 @@ export function recordSpringIkebana(storage, { year = SPRING_CYCLE_YEAR, ikebana
 
 // Closing the event early is allowed from the voluntary date, or any time the
 // collection is already complete. Records completedAt exactly once.
-export function completeSpringEvent(storage, { year = SPRING_CYCLE_YEAR, nowMs = raidNowMs() } = {}) {
+export function completeSpringEvent(storage, { year = springCycleYearAt(), nowMs = raidNowMs() } = {}) {
   if (!validYear(year)) return { ok: false, reason: 'invalid_year' };
   if (!Number.isFinite(nowMs)) return { ok: false, reason: 'invalid_time' };
   const progress = readSpringProgress(storage);
@@ -353,7 +360,7 @@ export function completeSpringEvent(storage, { year = SPRING_CYCLE_YEAR, nowMs =
 
 // The dev slider mirrors the mockup sim number: flowering pots.
 export function readDevSpringProgress(storage) {
-  const result = readSpringCollection(storage, { year: SPRING_CYCLE_YEAR });
+  const result = readSpringCollection(storage, { year: springCycleYearAt() });
   if (!result.ok) return { pots: 0 };
   return { pots: floweringCount(result.planted, raidNowMs()) };
 }
@@ -367,7 +374,7 @@ export function applyDevSpringProgress(storage, { pots = 0 } = {}) {
   const progress = readSpringProgress(storage);
   if (!progress.ok) return progress;
   const now = raidNowMs();
-  const bucket = { ...(isRecord(progress.data.years[String(SPRING_CYCLE_YEAR)]) ? progress.data.years[String(SPRING_CYCLE_YEAR)] : {}) };
+  const bucket = { ...(isRecord(progress.data.years[String(springCycleYearAt())]) ? progress.data.years[String(springCycleYearAt())] : {}) };
   const planted = {};
   SPRING_POTS.forEach((pot, idx) => {
     if (idx < want) planted[pot.id] = now - 3 * DAY_MS;
@@ -376,7 +383,7 @@ export function applyDevSpringProgress(storage, { pots = 0 } = {}) {
   delete bucket.collected;
   delete bucket.bouquetsShown;
   delete bucket.completedAt;
-  progress.data.years[String(SPRING_CYCLE_YEAR)] = bucket;
+  progress.data.years[String(springCycleYearAt())] = bucket;
   const written = writeSpringProgress(storage, progress.data);
   if (!written.ok) return written;
   return { ok: true, pots: want };

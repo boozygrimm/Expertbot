@@ -14,7 +14,30 @@ import { raidNowMs } from './dev_clock.js';
 // импортов — функции принимают данные (и хранилище) параметрами, поэтому его
 // можно тестировать в node без браузера.
 
-export const TREE_RETIRE_AVAILABLE_AT = Date.UTC(2027, 0, 15); // 2027-01-15T00:00:00Z
+// Annual cycles: the New Year season runs Nov 24 (pack preload) .. Feb 1 of
+// the next year, named by its December-start year. The current season is
+// resolved from the date, so the tree launches every December in ANY year
+// (2256 included) with no code change. Season Y dates:
+//   download Nov 24 Y · start Dec 1 Y · retire Jan 15 Y+1 · end Feb 1 Y+1 ·
+//   archive back Dec 1 Y+1.
+export function treeSeasonYearAt(nowMs) {
+  const year = new Date(nowMs).getUTCFullYear();
+  return nowMs >= Date.UTC(year, 10, 24) ? year : year - 1;
+}
+export function treeSeasonDates(seasonYear) {
+  return {
+    downloadAt: Date.UTC(seasonYear, 10, 24),
+    startAt: Date.UTC(seasonYear, 11, 1),
+    retireAt: Date.UTC(seasonYear + 1, 0, 15),
+    endAt: Date.UTC(seasonYear + 1, 1, 1),
+    archiveReturnAt: Date.UTC(seasonYear + 1, 11, 1),
+  };
+}
+export function activeTreeSeasonId(nowMs = raidNowMs()) {
+  return `${treeSeasonYearAt(nowMs)}_new_year`;
+}
+
+export const TREE_RETIRE_AVAILABLE_AT = Date.UTC(2027, 0, 15); // 2027-01-15T00:00:00Z (legacy 2026-season value)
 // Новогоднее празднование кончается 1 февраля 2027 (решение владельца
 // 2026-12-11): с этого дня ёлка, её огни и колокольчики в «Облике» убираются
 // сами, даже если кнопку «Убрать ёлочку» никто не нажимал. Сувенир при этом
@@ -22,9 +45,9 @@ export const TREE_RETIRE_AVAILABLE_AT = Date.UTC(2027, 0, 15); // 2027-01-15T00:
 // Новогодний сезон открывается 1 декабря 2026: до этого дня ёлка спит —
 // нет баннера, гирлянды в гараже, окна и дропа игрушек, даже если в сейве
 // уже active (например, при переводе игровых часов назад в дебаге).
-export const TREE_EVENT_START_AT = Date.UTC(2026, 11, 1);      // 2026-12-01T00:00:00Z
-export const TREE_EVENT_END_AT = Date.UTC(2027, 1, 1);         // 2027-02-01T00:00:00Z
-export const TREE_ARCHIVE_RETURN_AT = Date.UTC(2027, 11, 1);   // следующая ёлка (декабрь 2027)
+export const TREE_EVENT_START_AT = Date.UTC(2026, 11, 1);      // 2026-12-01T00:00:00Z (legacy 2026-season value)
+export const TREE_EVENT_END_AT = Date.UTC(2027, 1, 1);         // 2027-02-01T00:00:00Z (legacy 2026-season value)
+export const TREE_ARCHIVE_RETURN_AT = Date.UTC(2027, 11, 1);   // следующая ёлка (legacy 2026-season value)
 export const TREE_SEASONAL_KEY = 'raid:seasonal';
 
 // Шесть «ёлочных» следов пальца — только они уходят в архив.
@@ -40,25 +63,31 @@ export const TREE_TOP_BADGE_ID = 'badge_pine'; // «Значок Топа 🎄 �
 
 const TRAIL_SET = new Set(TREE_TRAIL_IDS);
 const MIN_VALID_TS = Date.UTC(2026, 0, 1);
-const MAX_VALID_TS = Date.UTC(2100, 0, 1);
+const MAX_VALID_TS = Date.UTC(9999, 11, 31); // annual cycles: any year the season resolves to stays valid
 
 export function isTreeRetireOpen(nowMs = raidNowMs()) {
-  return Number.isFinite(nowMs) && nowMs >= TREE_RETIRE_AVAILABLE_AT;
+  return Number.isFinite(nowMs) && nowMs >= treeSeasonDates(treeSeasonYearAt(nowMs)).retireAt;
 }
 
 // Ивент закончился: ёлочные следы и колокольчики больше не показываются.
 export function isTreeEventOver(nowMs = raidNowMs()) {
-  return Number.isFinite(nowMs) && nowMs >= TREE_EVENT_END_AT;
+  return Number.isFinite(nowMs) && nowMs >= treeSeasonDates(treeSeasonYearAt(nowMs)).endAt;
 }
 
 // Сезон ещё не начался: ёлочные меха не показываются и не падают.
 export function isTreeEventNotStarted(nowMs = raidNowMs()) {
-  return Number.isFinite(nowMs) && nowMs < TREE_EVENT_START_AT;
+  return Number.isFinite(nowMs) && nowMs < treeSeasonDates(treeSeasonYearAt(nowMs)).startAt;
 }
 
-// Архив «до следующего года» снимается автоматически 2027-12-01.
-export function isTreeArchiveExpired(nowMs = raidNowMs()) {
-  return Number.isFinite(nowMs) && nowMs >= TREE_ARCHIVE_RETURN_AT;
+// Архив «до следующего года» снимается автоматически с приходом следующего
+// декабря сезона: для записи, убранной в сезоне S, — 1 декабря года S+1.
+// Без retiredAt: ближайший прошедший Dec 1 текущего UTC-года.
+export function isTreeArchiveExpired(nowMs = raidNowMs(), retiredAt) {
+  if (!Number.isFinite(nowMs)) return false;
+  if (Number.isFinite(retiredAt)) {
+    return nowMs >= Date.UTC(treeSeasonYearAt(retiredAt) + 1, 11, 1);
+  }
+  return nowMs >= Date.UTC(new Date(nowMs).getUTCFullYear(), 11, 1);
 }
 
 export function isTreeRetireRecord(raw) {
@@ -132,9 +161,10 @@ export function isTreeRetired(state) {
 
 export function isTreeTrailArchived(id, retire, nowMs = raidNowMs()) {
   if (typeof id !== 'string' || !TRAIL_SET.has(id)) return false;
-  if (isTreeArchiveExpired(nowMs)) return false;
   const rec = retire === undefined ? null : sanitizeTreeRetire(retire);
-  return Boolean(rec && rec.archivedTrails.includes(id));
+  if (!rec) return false;
+  if (isTreeArchiveExpired(nowMs, rec.retiredAt)) return false;
+  return rec.archivedTrails.includes(id);
 }
 
 export function treeSouvenirId(retire) {

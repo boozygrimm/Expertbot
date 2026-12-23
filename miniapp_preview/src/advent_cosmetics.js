@@ -473,7 +473,7 @@ export const ADVENT_RU = Object.freeze({
   dailyTopRulesPrevious: 'Этот Топ для других условий; текущий контракт может отличаться.',
   wardrobeIntro: 'Награды Адвента сохраняются навсегда: носи их в свой сезон, начиная с месяца награды. В переходную неделю можно оставить одну вещь сувениром навсегда.',
   wardrobeArchived: 'Архив · вернётся с {month}',
-  wardrobeTreeArchiveNote: 'Архив · вернётся с декабря 2027',
+  wardrobeTreeArchiveNote: 'Архив · вернётся со следующим декабрём',
   wardrobeSouvenirTag: 'Сувенир',
   wardrobeTreeSouvenirTitle: 'Ёлка · сувенир события',
   wardrobeTreeSouvenirEntryHint: 'Ёлка ушла в архив 1 февраля: её следы в «Облике» теперь только для просмотра. Выбери один сувенир — он останется навсегда.',

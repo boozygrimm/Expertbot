@@ -29,6 +29,13 @@ function validYear(year) {
 
 // Dates are UTC and windows are half-open. The event stays open after the
 // voluntary-completion date; only the global end closes drops and pickup.
+// Annual cycles: the February window (download Feb 1 .. end Mar 2) lives
+// inside one UTC year, so the current cycle is the current UTC year in ANY
+// year — the event launches by season forever, no code change per year.
+export function februaryCycleYearAt(nowMs = raidNowMs()) {
+  return new Date(nowMs).getUTCFullYear();
+}
+
 export function februaryDates(year) {
   if (!validYear(year)) throw new RangeError('Invalid February event year');
   return {
