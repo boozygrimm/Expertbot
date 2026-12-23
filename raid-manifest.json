@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "7ed082cf0517",
+  "build_id": "24e2627e8b3f",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "23712c1f2d26fa309018ae1b035712d52120ce9469455251bf1336dd84170405",
-    "size": 2322611
+    "sha256": "59b2ac9d1bd045d69cb46ec26aad56996d8a03f857ad6192109329ff79bc9f90",
+    "size": 2323691
   },
   "files": [
     {
@@ -1460,8 +1460,8 @@
     },
     {
       "path": "miniapp_preview/assets/spring_music_achoo.webp",
-      "sha256": "42e24202c02261ea122e344271f7fc9ade5fb0f74c6cc4a89ea8e220272e57ec",
-      "size": 40648
+      "sha256": "e38c619afa133e0f913affd48f3c6fe592ff3b7a23a92e913b53deadc56c16c2",
+      "size": 47412
     },
     {
       "path": "miniapp_preview/assets/swordblade.mp3",
