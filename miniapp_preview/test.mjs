@@ -8031,6 +8031,19 @@ test('Spring capsules roll only after all 20 pots and reveal an unowned ikebana 
   assert.equal(api.collectSpringBoardLoot(drop.loot).keepOnBoard, true, 'a second capsule waits for the first');
 });
 
+test('Spring capsules cannot be collected before all 20 pots are planted', () => {
+  const { api } = loadSpringRuntime({ nowMs: Date.UTC(2027, 2, 10, 12) });
+  assert.equal(api.applyDevSpringProgress({ pots: 3 }).ok, true);
+  const runState = { seasonalOrnamentsDroppedThisRun: 0, seasonalOrnamentKillsSinceDrop: 8 };
+  const drop = api.rollSpringBoardDrop({ region: 'earth', isBoss: true, boardLoot: [], canSpawn: true, runState, rng: () => 0 });
+  assert.equal(drop?.loot?.kind, 'seed', 'capsules do not roll before all pots are planted');
+  const blocked = api.collectSpringBoardLoot({ kind: 'capsule', capsuleKind: 'pilot', year: 2027 });
+  assert.equal(blocked.keepOnBoard, true, 'a stale capsule cell cannot be collected early');
+  assert.match(blocked.text, /все семечки/, 'the refusal names the remaining condition');
+  const src = readFileSync(new URL('./src/spring_event.js', import.meta.url), 'utf8');
+  assert.match(src, /function takeSpringCapsule\(\) \{[\s\S]*?springPlantedCount/, 'claiming a pending capsule also waits for all pots');
+});
+
 test('Spring day-2 quest needs two regions and a second day, then grants the pollen trail once', () => {
   const startMs = Date.UTC(2027, 2, 5, 12);
   const first = loadSpringRuntime({ nowMs: startMs });
