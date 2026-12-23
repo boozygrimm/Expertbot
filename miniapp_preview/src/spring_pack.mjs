@@ -106,6 +106,16 @@ function createContentStore() {
         tx.onabort = () => reject(tx.error || new Error('Cache write aborted'));
       });
     },
+    async delete() {
+      const db = await open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).delete(PACK_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error('Cache delete failed'));
+        tx.onabort = () => reject(tx.error || new Error('Cache delete aborted'));
+      });
+    },
   };
 }
 
@@ -228,7 +238,15 @@ export function createSpringPackLoader({
     if (!Number.isFinite(time)) return Promise.resolve(setStatus({ state: 'unavailable' }));
     const dates = springDates(SPRING_CYCLE_YEAR);
     // Load only from the agreed UTC preload date through the global event end.
-    if (time < dates.downloadAt || time >= dates.eventEndsAt) return Promise.resolve(setStatus({ state: 'not_due' }));
+    if (time >= dates.eventEndsAt) {
+      // Season over: drop the cached pack. Post-event souvenir picks and the
+      // wardrobe run without pack art, so nothing needs it kept on device.
+      if (store && typeof store.delete === 'function') {
+        try { void Promise.resolve(store.delete()).catch(() => {}); } catch (ignored) { /* best-effort eviction */ }
+      }
+      return Promise.resolve(setStatus({ state: 'not_due' }));
+    }
+    if (time < dates.downloadAt) return Promise.resolve(setStatus({ state: 'not_due' }));
     if (!root) return Promise.resolve(setStatus({ state: 'disabled' }));
     if (current) return Promise.resolve(setStatus({ state: 'ready', source: status.source || 'memory' }));
     if (inflight) return inflight;

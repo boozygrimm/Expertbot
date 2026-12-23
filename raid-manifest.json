@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "a9583a7c7c13",
+  "build_id": "9d7a48538c69",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "703b8c5d89337943bee2148c398e1cb60ceb0d27cba23be0435abe7b52663359",
-    "size": 2323392
+    "sha256": "b3e24a112b4d421d4a4ce0bdde9768ce60778c1d8499b0e796617540c14aa4c4",
+    "size": 2333588
   },
   "files": [
     {
@@ -117,16 +117,6 @@
       "path": "miniapp_preview/assets/equipment/helmet_4.webp",
       "sha256": "c2dab9aec71f4afd24921d01e8d14416e2a63f62e30736a3de4c461d0d0efbbe",
       "size": 20456
-    },
-    {
-      "path": "miniapp_preview/assets/festive/mech_garland.webp",
-      "sha256": "0d6654f0b5c570542ba57571268144cf6d78d2093f6031caf12e0e4cffb32e26",
-      "size": 247018
-    },
-    {
-      "path": "miniapp_preview/assets/festive/pilot_santa_hat.webp",
-      "sha256": "6af4b6df4879e6d8db884ff52d409b2cc074a6a56efe16d3f8c6d58463c46cbb",
-      "size": 172094
     },
     {
       "path": "miniapp_preview/assets/firstshield.mp3",
@@ -262,11 +252,6 @@
       "path": "miniapp_preview/assets/mech_garage_bg.webp",
       "sha256": "58d4cefacfbe6c3c0309bb4e0010886e7c351151dcf18aacd937eba2332daa37",
       "size": 88124
-    },
-    {
-      "path": "miniapp_preview/assets/mech_garage_tree_bg.webp",
-      "sha256": "73e246f387b3a1e4303553ee221579d8e5fc80690a6c1a36a5d60deba7203cb2",
-      "size": 168912
     },
     {
       "path": "miniapp_preview/assets/mech_head_adventurer.webp",
@@ -1064,106 +1049,6 @@
       "size": 11180
     },
     {
-      "path": "miniapp_preview/assets/ornaments/air_chime.webp",
-      "sha256": "8131eec232e0adab1ce2933c7c8b92c66d32f4aa5a503c38775d2cbaabbf8f9a",
-      "size": 8718
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/air_crystal.webp",
-      "sha256": "cb3b317fc5bd061e4ab2c6c1654b59f4e7dbc1bbfc1d78a4acfe981e69217da4",
-      "size": 8404
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/air_feather.webp",
-      "sha256": "482279ab4b6afbe515192be492d52c521a4ef5e11be1d674f43e3073b5aae783",
-      "size": 9748
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/air_icicle.webp",
-      "sha256": "e2e19a6af3a4257a7cac860ffacf5bb78efbd6abf9d08fd397df9e3a94308fe4",
-      "size": 5318
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/air_spark.webp",
-      "sha256": "60159a8d68736702b53dcae7c2e0feecb9f69ae279b0bb2f9c6d61c20c28903e",
-      "size": 9788
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/earth_acorn.webp",
-      "sha256": "e50b218fc80b3f6fc72d4330d1108713c10a591b9774b9985971a954ec3697f0",
-      "size": 8012
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/earth_cone.webp",
-      "sha256": "72d4783ab9c30ce805589bff242acac2f2fb37b9daffb54d3d89ca3046fbb9d9",
-      "size": 8540
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/earth_lantern.webp",
-      "sha256": "80779d624151649df7e44861e5d603fa143b37a41aa65fb66e0fe6eb4ec834af",
-      "size": 5640
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/earth_leaf.webp",
-      "sha256": "58679d09a90ddb69b791494a362d943f60bbdfa6be4b66d821a4cc1e50645ae5",
-      "size": 7612
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/earth_owl.webp",
-      "sha256": "6af1e4fbc923aadd57fe35efe92802608897449ac81b323b4870882385c13f5f",
-      "size": 10490
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/fire_anvil.webp",
-      "sha256": "afad6acaed43a33e0ddbd2e1306d6f3ea18ef21e8f3d4372ac5581142b94dd90",
-      "size": 11842
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/fire_ember.webp",
-      "sha256": "a983f4c71400ec2ab3eaa03826645013240d2165344fd5645b555ea90fd2ed0b",
-      "size": 9802
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/fire_heart.webp",
-      "sha256": "cfa76857775c0da01f1f41e2828547a6b1d72e18c87c2e7329997aaca96e1313",
-      "size": 10670
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/fire_lantern.webp",
-      "sha256": "c2197265f0c7a3c750a8a7444fc6b10ef7cd975d1480b1f9851c90668ad3f92a",
-      "size": 6178
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/fire_orb.webp",
-      "sha256": "a04cc89e7c8476b4fbc6651622a453cec954fd0517f6409003e16714af77b767",
-      "size": 10282
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/water_angler.webp",
-      "sha256": "ba6f3bfaaa83181d89de41de63ca3b9e6370fad6700ba898f0accd626d2cf836",
-      "size": 11262
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/water_coral.webp",
-      "sha256": "d2efe1a239990ed9d3b97e622e367c7b9396a808e9e2bf971f855d30d86208f8",
-      "size": 9866
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/water_pearl.webp",
-      "sha256": "40cbbb6ca11f23c3a93e736214dd4831ad52d59b1cc117d06d9e14eef659347a",
-      "size": 9668
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/water_shell.webp",
-      "sha256": "10da26f482e9bc937f562f6ec6c6645c941c3d8d93714adbfab8162cc6e4585b",
-      "size": 9882
-    },
-    {
-      "path": "miniapp_preview/assets/ornaments/water_star.webp",
-      "sha256": "9ee1f2ea9617b116b426c0d013bc13eb8817351be1ce18729b5510237513533c",
-      "size": 10464
-    },
-    {
       "path": "miniapp_preview/assets/pilot_accept_button.webp",
       "sha256": "10a819e0f46e6e2ffcc8ecaf86bb18a6e061734d8470cb8456198d84e145357a",
       "size": 21054
@@ -1172,11 +1057,6 @@
       "path": "miniapp_preview/assets/pilot_arrow_button.webp",
       "sha256": "8afd0b8e19f361850ba3beab6cc3a75a7c816ac4af99d42114c2c94ce26c2400",
       "size": 18850
-    },
-    {
-      "path": "miniapp_preview/assets/pilots/armorer_festive.webp",
-      "sha256": "9978fbf6c7515eb3af856c6ef7786c6d457aab4637611485ddf5814424a21463",
-      "size": 205798
     },
     {
       "path": "miniapp_preview/assets/pilots/armorer_portrait.webp",
@@ -1189,11 +1069,6 @@
       "size": 26886
     },
     {
-      "path": "miniapp_preview/assets/pilots/assault_festive.webp",
-      "sha256": "e2dd6ae4448c38f25b770dbd71ee0f7bad8cb79e9632e33ea47124f93016fb0c",
-      "size": 158660
-    },
-    {
       "path": "miniapp_preview/assets/pilots/assault_portrait.webp",
       "sha256": "4db9f91355db53b88761c7544dd0cc6add316c8fb10e90208ca405b6cc386d53",
       "size": 30648
@@ -1202,11 +1077,6 @@
       "path": "miniapp_preview/assets/pilots/assault_seated.webp",
       "sha256": "755aeb4ca1e0c01e061ec324492844d0dd91225d1e7936fa9c9df3f12ee8c795",
       "size": 26422
-    },
-    {
-      "path": "miniapp_preview/assets/pilots/biochemist_festive.webp",
-      "sha256": "d9a0bd4416f0483313d63d633bc3893ecc7491fa3494b2f774d163314b4021bf",
-      "size": 211316
     },
     {
       "path": "miniapp_preview/assets/pilots/biochemist_portrait.webp",
@@ -1219,11 +1089,6 @@
       "size": 27972
     },
     {
-      "path": "miniapp_preview/assets/pilots/breacher_festive.webp",
-      "sha256": "83b7fedf749876d8354cb2eadecf1407c825f74ce040a2e121c5941220656bfd",
-      "size": 166608
-    },
-    {
       "path": "miniapp_preview/assets/pilots/breacher_portrait.webp",
       "sha256": "e84dd0cdcb9e3e136dccfd9d830c19e5d7e83ce328019973865b5fdc5e4dc243",
       "size": 30760
@@ -1232,11 +1097,6 @@
       "path": "miniapp_preview/assets/pilots/breacher_seated.webp",
       "sha256": "e9cadccb673d0228581c91019c2204ac166204ca4e57fbd1545c4d9e35b73a8a",
       "size": 27346
-    },
-    {
-      "path": "miniapp_preview/assets/pilots/interceptor_festive.webp",
-      "sha256": "fc3b8f12b50ba6f270a60ec27114a7f29b9cfb9f008db0aaea478664cc4a77ab",
-      "size": 237816
     },
     {
       "path": "miniapp_preview/assets/pilots/interceptor_portrait.webp",
@@ -1249,11 +1109,6 @@
       "size": 26900
     },
     {
-      "path": "miniapp_preview/assets/pilots/mercenary_festive.webp",
-      "sha256": "65e6befa26e56b5436de5f04897244e48a5998afb4406468cf3e4ac31242468f",
-      "size": 206716
-    },
-    {
       "path": "miniapp_preview/assets/pilots/mercenary_portrait.webp",
       "sha256": "0c2b2f4edbe39d831b4a012416017b6f1348dc70357802ad7c99f0f0f4f28498",
       "size": 45178
@@ -1262,11 +1117,6 @@
       "path": "miniapp_preview/assets/pilots/mercenary_seated.webp",
       "sha256": "ca6b451593b993f4d41033be3cd05a4880459c18356f0dded37c61a8b0327397",
       "size": 37938
-    },
-    {
-      "path": "miniapp_preview/assets/pilots/quartermaster_festive.webp",
-      "sha256": "ad55a648e0718c4becbede93a3f3d49e55848f12f53c4bcc7b64b1f909feb264",
-      "size": 158794
     },
     {
       "path": "miniapp_preview/assets/pilots/quartermaster_portrait.webp",
@@ -1279,11 +1129,6 @@
       "size": 26404
     },
     {
-      "path": "miniapp_preview/assets/pilots/survivalist_festive.webp",
-      "sha256": "905d25493e9312f7326d7d4fbb14e7bdaffdc585e02fd4547126146e2d179445",
-      "size": 214290
-    },
-    {
       "path": "miniapp_preview/assets/pilots/survivalist_portrait.webp",
       "sha256": "bfa121c94e1aff9baa5712d4f36b1efb3867f8181c128d76276b4e1db6ab6c12",
       "size": 43628
@@ -1294,11 +1139,6 @@
       "size": 29242
     },
     {
-      "path": "miniapp_preview/assets/pilots/tactician_festive.webp",
-      "sha256": "e8697dd5b7563f42533455312788b60588a5b864b5b0329f7d81a07f16e342a0",
-      "size": 210634
-    },
-    {
       "path": "miniapp_preview/assets/pilots/tactician_portrait.webp",
       "sha256": "5936b279abfb61aac963a9f39fe85d6681fb2575bd662014f86bb3e5bab0ce1b",
       "size": 40348
@@ -1307,11 +1147,6 @@
       "path": "miniapp_preview/assets/pilots/tactician_seated.webp",
       "sha256": "e4640fdcbd48ed2ee40f4018262158875c5943c2f09db86fb14e778e2828b458",
       "size": 26006
-    },
-    {
-      "path": "miniapp_preview/assets/pilots/thermite_festive.webp",
-      "sha256": "d7377e0bb759048f32799859d583794088fdd999b40269a3ffc373094aa997db",
-      "size": 150494
     },
     {
       "path": "miniapp_preview/assets/pilots/thermite_portrait.webp",
