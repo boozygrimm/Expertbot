@@ -249,6 +249,13 @@ function pendingCapsuleFromBucket() {
   return { ikebanaId: entry.id, capsuleKind: pending.capsuleKind === 'pilot' ? 'pilot' : 'monster' };
 }
 
+// Ikebanas unlock only after every seed is planted (owner decision
+// 2026-12-23, mirroring Valentine letters after 20/20 gifts): the roll
+// already gates capsule spawning; collect/claim gate legacy cells too.
+function springPlantedCount(planted = {}) {
+  return SPRING_POT_IDS.filter(id => Object.hasOwn(planted, id)).length;
+}
+
 // A board cell is consumed only after the matching record function succeeds.
 // Capsule cells open the capsule modal instead of recording immediately.
 export function collectSpringBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
@@ -261,6 +268,9 @@ export function collectSpringBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
   if (loot.kind === 'capsule') {
     if (stage !== 'active') return { keepOnBoard: true, text: unavailable };
     const metrics = springMetrics(nowMs);
+    if (springPlantedCount(metrics.planted) < SPRING_POT_IDS.length) {
+      return { keepOnBoard: true, text: text('Сначала посади все семечки — капсулы икебан появятся после.', 'Plant all the seeds first — ikebana capsules come after.') };
+    }
     const owned = new Set(metrics.ikebanaIds);
     const pendingCapsule = pendingCapsuleFromBucket();
     if (pendingCapsule) {
@@ -401,6 +411,7 @@ function closeSpringCapsuleModal() {
 function takeSpringCapsule() {
   const pending = pendingCapsuleFromBucket();
   if (!pending) { closeSpringCapsuleModal(); return; }
+  if (springPlantedCount(springMetrics(raidNowMs()).planted) < SPRING_POT_IDS.length) { closeSpringCapsuleModal(); return; }
   const saved = recordSpringIkebana(profileStorage, { year: SPRING_CYCLE_YEAR, ikebanaId: pending.ikebanaId });
   writeBucket({ pendingCapsule: null });
   capsuleRevealed = false;
