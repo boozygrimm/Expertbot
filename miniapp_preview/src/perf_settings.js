@@ -14,14 +14,22 @@ let LOW_END = false;
 // accepted frame. The default (untracked) loop keeps its own entry.
 let LAST_STATE = null;
 let storage = null;
+let legacyStorage = null;
 
 export function setPerfClockForTests(nowFn) { NOW = typeof nowFn === 'function' ? nowFn : () => Date.now(); }
 export function resetPerfFrameClock() { LAST_STATE = null; LAST_BY_LOOP.clear(); }
 export function setAutoBattleLowEnd(lowEnd) { LOW_END = !!lowEnd; }
 // Storage is injected: importing profile_visuals.js here would duplicate most
 // of the client inside the bundle.
-export function registerPerfStorage(store) {
+// The primary store is device-wide raw localStorage: the frame-rate cap is
+// a device preference, and the profile prefix changes mid-session (account
+// link, session expiry, bridge timing at launch), which used to strand the
+// saved choice under a prefix the next launch never read. The legacy
+// profile-prefixed store is only a migration source, read once when the
+// device key is absent.
+export function registerPerfStorage(store, legacyStore = null) {
   storage = store && typeof store.getItem === 'function' ? store : null;
+  legacyStorage = legacyStore && typeof legacyStore.getItem === 'function' ? legacyStore : null;
 }
 
 // Jank probes ask what the device must sustain at most, so an explicit 30 fps
@@ -128,15 +136,27 @@ function applyCalmEffectsProfile() {
   try { CALM_HOOKS.setLiteProfile?.(PERF_SETTINGS.calmEffects || undefined); } catch (ignored) {}
 }
 
-export function loadPerfSettings() {
-  let stored = null;
+function readStoredPrefs(store) {
   try {
-    const raw = storage?.getItem(PERF_SETTINGS_KEY);
-    if (raw && raw.length <= 512) stored = JSON.parse(raw);
-    if (!stored || typeof stored !== 'object' || stored.version !== 1) stored = null;
-  } catch (ignored) { stored = null; }
+    const raw = store?.getItem(PERF_SETTINGS_KEY);
+    if (!raw || raw.length > 512) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && parsed.version === 1 ? parsed : null;
+  } catch (ignored) { return null; }
+}
+
+export function loadPerfSettings() {
+  let stored = readStoredPrefs(storage);
+  let migrated = false;
+  if (!stored) {
+    stored = readStoredPrefs(legacyStorage);
+    migrated = stored !== null;
+  }
   PERF_SETTINGS.frameRate = FRAME_RATE_MODES.includes(stored?.frameRate) ? stored.frameRate : 'auto';
   PERF_SETTINGS.calmEffects = stored?.calmEffects === true;
+  // First launch on the device key: carry the adopted choice over so the
+  // profile-prefixed copy is never consulted again.
+  if (migrated) savePrefs();
   return PERF_SETTINGS;
 }
 

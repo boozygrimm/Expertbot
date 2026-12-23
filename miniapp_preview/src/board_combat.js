@@ -732,7 +732,14 @@ function applyCalmProfile(on) {
   setAutoBattleLowEnd(RAID_LOW_END);
 }
 registerCalmEffectHooks({ setLiteProfile: applyCalmProfile });
-registerPerfStorage(profileStorage);
+// Device-wide store for the frame-rate cap (see perf_settings.js): raw
+// localStorage without the profile prefix, with the profile store kept as
+// the read-once migration source for choices saved before the move.
+registerPerfStorage({
+  getItem: key => { try { return localStorage.getItem(key); } catch (ignored) { return null; } },
+  setItem: (key, value) => { try { localStorage.setItem(key, value); } catch (ignored) {} },
+  key: key => key,
+}, profileStorage);
 let ORB_GUARD_TIMER = 0;
 function scheduleOrbGuard(waitMs) {
   if (typeof setTimeout !== 'function') return;
