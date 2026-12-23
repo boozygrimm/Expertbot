@@ -82,17 +82,21 @@ const DEV_EVENT_BLOCKS = [
     fields: [
       { id: 'dev-gifts-slider', valueId: 'dev-gifts-value', label: 'Февральские подарки', labelKey: 'devGifts', min: 0, max: 20, main: true,
         get: state => state.gifts,
-        getText: state => state.pack === 'ready'
-          ? tx('Собрано: {n}/20', 'devGiftsValue', { n: String(state.gifts) })
-          : tx('Пак не загружен', 'devValentinePackMissing'),
-        enabled: state => state.pack === 'ready',
+        getText: state => !state.inWindow
+          ? tx('Вне сезона', 'devOutOfSeason')
+          : state.pack === 'ready'
+            ? tx('Собрано: {n}/20', 'devGiftsValue', { n: String(state.gifts) })
+            : tx('Пак не загружен', 'devValentinePackMissing'),
+        enabled: state => state.inWindow && state.pack === 'ready',
         apply: value => applyDevValentineProgress({ gifts: value, cards: readDevValentineProgress().cards }) },
       { id: 'dev-cards-slider', valueId: 'dev-cards-value', label: 'Валентинки', labelKey: 'devCards', min: 0, max: 29,
         get: state => (state.gifts < 20 ? 0 : state.cards),
-        getText: state => state.pack === 'ready'
-          ? tx('Писем: {n}/29', 'devCardsValue', { n: String(state.cards) })
-          : tx('Пак не загружен', 'devValentinePackMissing'),
-        enabled: state => state.pack === 'ready' && state.gifts >= 20,
+        getText: state => !state.inWindow
+          ? tx('Вне сезона', 'devOutOfSeason')
+          : state.pack === 'ready'
+            ? tx('Писем: {n}/29', 'devCardsValue', { n: String(state.cards) })
+            : tx('Пак не загружен', 'devValentinePackMissing'),
+        enabled: state => state.inWindow && state.pack === 'ready' && state.gifts >= 20,
         apply: value => applyDevValentineProgress({ gifts: readDevValentineProgress().gifts, cards: value }) },
     ],
   },
@@ -106,7 +110,7 @@ const DEV_EVENT_BLOCKS = [
       { id: 'dev-spring-slider', valueId: 'dev-spring-value', label: 'Весенние горшочки', labelKey: 'devSpringPots', min: 0, max: SPRING_POT_COUNT, main: true,
         get: state => state.pots,
         getText: state => !state.inWindow
-          ? tx('Вне сезона', 'devSpringOutOfSeason')
+          ? tx('Вне сезона', 'devOutOfSeason')
           : state.pack === 'ready'
             ? tx('Горшочков: {n}/{max}', 'devSpringValue', { n: String(state.pots), max: String(SPRING_POT_COUNT) })
             : tx('Пак не загружен', 'devSpringPackMissing'),
@@ -123,11 +127,21 @@ const DEV_EVENT_BLOCKS = [
     fields: [
       { id: 'dev-tree-ornaments-slider', valueId: 'dev-tree-ornaments-value', label: 'Ёлочные игрушки', labelKey: 'devTreeOrnaments', min: 0, max: 20, main: true,
         get: state => state.ornaments,
-        getText: state => tx('Игрушек: {n}/20', 'devTreeOrnamentsValue', { n: String(state.ornaments) }),
+        getText: state => !state.inWindow
+          ? tx('Вне сезона', 'devOutOfSeason')
+          : state.pack === 'ready'
+            ? tx('Игрушек: {n}/20', 'devTreeOrnamentsValue', { n: String(state.ornaments) })
+            : tx('Пак не загружен', 'devTreePackMissing'),
+        enabled: state => state.inWindow && state.pack === 'ready',
         apply: value => applyDevTreeProgress({ ornaments: value }) },
       { id: 'dev-tree-garlands-slider', valueId: 'dev-tree-garlands-value', label: 'Гирлянды ангара', labelKey: 'devTreeGarlands', min: 0, max: 6,
         get: state => state.garlands,
-        getText: state => tx('Гирлянд: {n}/6', 'devTreeGarlandsValue', { n: String(state.garlands) }),
+        getText: state => !state.inWindow
+          ? tx('Вне сезона', 'devOutOfSeason')
+          : state.pack === 'ready'
+            ? tx('Гирлянд: {n}/6', 'devTreeGarlandsValue', { n: String(state.garlands) })
+            : tx('Пак не загружен', 'devTreePackMissing'),
+        enabled: state => state.inWindow && state.pack === 'ready',
         apply: value => applyDevTreeProgress({ garlands: value }) },
     ],
   },

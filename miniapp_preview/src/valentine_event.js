@@ -1333,6 +1333,7 @@ export function initValentineEvent() {
 // fresh state, not a finished event.
 export function applyDevValentineProgress({ gifts = 0, cards = 0 } = {}) {
   if (!isDevToolsEnabled()) return { ok: false, reason: 'dev_disabled' };
+  if (!isValentinePackWindow()) return { ok: false, reason: 'not_in_window' };
   const giftIds = valentineGiftIds(getValentinePackCatalog());
   const cardIds = valentineCardIds(getValentineCardCatalog());
   if (!giftIds || !cardIds) return { ok: false, reason: 'pack_unavailable' };
@@ -1365,7 +1366,7 @@ export function readDevValentineProgress() {
   const pack = getValentinePackStatus();
   const { result } = collection();
   const cards = readValentineCardIds(profileStorage, { year: VALENTINE_CYCLE_YEAR, cardCatalog: cardCatalog() });
-  return { pack: pack.state, gifts: result.ok ? result.ids.length : 0, cards: cards.ok ? cards.ids.length : 0 };
+  return { pack: pack.state, gifts: result.ok ? result.ids.length : 0, cards: cards.ok ? cards.ids.length : 0, inWindow: isValentinePackWindow() };
 }
 
 export function valentineTrailSouvenirArchive({ nowMs = raidNowMs(), trailIds = [] } = {}) {
