@@ -36,7 +36,7 @@ const RAID_BUNDLED_JS = buildSync({
 }).outputFiles[0].text;
 const VALENTINE_TEST_PACK_STUB = `
   export const VALENTINE_CYCLE_YEAR = 2027;
-  export function getValentinePackStatus() { return { state: 'ready', source: 'test-fixture' }; }
+  export function getValentinePackStatus() { return { state: globalThis.localStorage?.getItem('test:pack-state') || 'ready', source: 'test-fixture' }; }
   export function getValentinePackCatalog() { return JSON.parse(${JSON.stringify(readFileSync(new URL('./content/holidays/valentine/v1/catalog.json', import.meta.url), 'utf8'))}); }
   export function getValentineCardCatalog() { return JSON.parse(${JSON.stringify(readFileSync(new URL('./content/holidays/valentine/v1/cards.json', import.meta.url), 'utf8'))}); }
   export function getValentineAssetUrl(id) { return 'test-pack/' + id; }
@@ -7851,7 +7851,7 @@ const SPRING_TEST_PACK_STUB = `
   export const SPRING_CYCLE_YEAR = 2027;
   export const SPRING_PACK_MANIFEST_SHA = 'test-fixture';
   export const SPRING_PACK_ROOT = 'https://preview.e2b.app/miniapp_preview/content/holidays/spring/v1/';
-  export function getSpringPackStatus() { return { state: 'ready', source: 'test-fixture' }; }
+  export function getSpringPackStatus() { return { state: globalThis.localStorage?.getItem('test:pack-state') || 'ready', source: 'test-fixture' }; }
   export function getSpringAssetUrl(id) { return 'test-pack/' + id; }
   export function ensureSpringPack() { return Promise.resolve({ state: 'ready' }); }
   export function initSpringPackLoader() {}
@@ -8038,6 +8038,18 @@ test('Spring souvenir pick follows claimed trails and never opens empty', () => 
   h.api.openSpringSouvenirModal();
   assert.equal(h.elements.get('spring-souvenir-modal').hidden, true,
     'with nothing to pick the souvenir window does not appear');
+
+  // Pack not loaded: the pick still records (bucket + cosmetics writes only).
+  h = loadSpringRuntime({ nowMs: afterSpring,
+    saved: springBucket({ stage: 'active', claimedTrails: ['spr_trail_pollen'] }) });
+  h.storedEntries.set('test:pack-state', 'missing');
+  h.api.openSpringSouvenirModal();
+  assert.equal(h.elements.get('spring-souvenir-modal').hidden, false);
+  const packlessPick = walk(h.elements.get('spring-souvenir-body'))
+    .find(node => (node.textContent || '').includes('Выбрать: Пыльца'));
+  packlessPick.click();
+  assert.equal(springFindStored(h.storedEntries, 'selectedTrailId')?.selectedTrailId, 'spr_trail_pollen',
+    'the pick records even when the pack was never loaded');
 });
 
 test('Spring garage row leaves at the cutoff', () => {
@@ -8475,6 +8487,19 @@ test('February souvenir pick follows the recorded trails and never opens empty',
   h.api.openValentineSouvenirModal();
   assert.equal(h.elements.get('valentine-souvenir-modal').hidden, true,
     'with nothing to pick the souvenir window does not appear');
+
+  // Pack not loaded (debug jumped past the event): the pick still records.
+  h = valentineGarageHarness({ nowMs: afterEvent,
+    saved: valentineBucket({ stage: 'active', completedAt: Date.UTC(2027, 1, 25, 12),
+      collected: ['val_water_shell_box'], cards: [], trailSouvenirs: recorded }) });
+  h.storedEntries.set('test:pack-state', 'missing');
+  h.api.openValentineSouvenirModal();
+  assert.equal(h.elements.get('valentine-souvenir-modal').hidden, false);
+  const packlessPick = walkValentineNodes(h.elements.get('valentine-souvenir-body'))
+    .find(node => (node.textContent || '').includes('Выбрать: Доставлено с чувством'));
+  packlessPick.click();
+  assert.equal(JSON.parse(h.storedEntries.get('raid:magitech:valentine:v1')).years['2027'].selectedTrailId,
+    'trail_valentine_delivery', 'the pick records even when the pack was never loaded');
 });
 
 test('February souvenir pick is wired into Appearance and gated on choices', () => {
