@@ -505,6 +505,10 @@ export function valentineSouvenirChoices() {
   const recorded = new Set(Array.isArray(bucket?.trailSouvenirs) ? bucket.trailSouvenirs : []);
   return getValentineTrailRewardProgress().filter(reward => reward.ready || recorded.has(reward.id));
 }
+export function isValentineSouvenirPending() {
+  const settled = getValentineTrailRewardProgress().some(reward => reward.selected);
+  return !settled && valentineSouvenirChoices().length > 0;
+}
 
 function renderValentineFinal() {
   const title = valentineEl('valentine-final-title');

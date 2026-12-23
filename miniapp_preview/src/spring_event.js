@@ -502,6 +502,10 @@ export function springSouvenirChoices() {
   const recorded = new Set(Array.isArray(bucket.trailSouvenirs) ? bucket.trailSouvenirs : []);
   return getSpringTrailRewardProgress().filter(reward => reward.ready || recorded.has(reward.id));
 }
+export function isSpringSouvenirPending() {
+  const settled = getSpringTrailRewardProgress().some(reward => reward.selected);
+  return !settled && springSouvenirChoices().length > 0;
+}
 export function chooseSpringTrailReward(id) {
   const afterGlobalEnd = springCalendar(SPRING_CYCLE_YEAR, raidNowMs()).period === 'after_event';
   // The pick only writes the bucket and the cosmetics unlock and renders no

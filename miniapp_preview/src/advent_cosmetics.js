@@ -887,9 +887,9 @@ const HOOKS = {
   isValentineReward: null,
   isValentineTrailArchived: null,
   chooseTreeSouvenir: null,
-  valentineSouvenirChoices: null,
+  valentineSouvenirPending: null,
   openValentineSouvenir: null,
-  springSouvenirChoices: null,
+  springSouvenirPending: null,
   openSpringSouvenir: null,
 };
 
@@ -3329,9 +3329,8 @@ function renderTreeSouvenirEntry(body, cos, dict) {
 // Запись появляется только когда есть что выбирать; само окно выбора гейтится
 // внутри valentine_event (пустое окно не открывается ниоткуда).
 function valentineSouvenirPickable() {
-  if (!HOOKS.valentineSouvenirChoices || !HOOKS.openValentineSouvenir) return null;
-  const choices = HOOKS.valentineSouvenirChoices();
-  return Array.isArray(choices) && choices.length ? choices : null;
+  if (!HOOKS.valentineSouvenirPending || !HOOKS.openValentineSouvenir) return null;
+  return HOOKS.valentineSouvenirPending() ? true : null;
 }
 
 function renderValentineSouvenirEntry(body, dict) {
@@ -3356,9 +3355,8 @@ function renderValentineSouvenirEntry(body, dict) {
 // Запись появляется только когда есть что выбирать; само окно выбора гейтится
 // внутри spring_event (пустое окно не открывается ниоткуда).
 function springSouvenirPickable() {
-  if (!HOOKS.springSouvenirChoices || !HOOKS.openSpringSouvenir) return null;
-  const choices = HOOKS.springSouvenirChoices();
-  return Array.isArray(choices) && choices.length ? choices : null;
+  if (!HOOKS.springSouvenirPending || !HOOKS.openSpringSouvenir) return null;
+  return HOOKS.springSouvenirPending() ? true : null;
 }
 
 function renderSpringSouvenirEntry(body, dict) {
