@@ -8950,9 +8950,13 @@ test('debug panel generator carries the event slider blocks', () => {
   assert.match(src, /helpId: 'dev-valentine-help'/, 'the panel explains that seeding overwrites February progress');
   assert.match(src, /helpId: 'dev-tree-help'/, 'the tree block explains its seeding too');
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
-  assert.match(css, /\.dev-range::-webkit-slider-thumb \{ -webkit-appearance: none; width: 30px;/, 'the thumb is thumb-sized, not the native stub');
+  assert.match(css, /\.dev-range-thumb \{[^}]*width: 30px;/, 'the custom thumb is thumb-sized');
+  assert.match(css, /\.dev-range-track \{[^}]*background: linear-gradient/, 'the track is a painted div: the phone WebView collapses native ranges to thumb width under flex and grid');
+  assert.match(src, /role="slider"/, 'debug sliders are custom slider widgets, not native range inputs');
+  assert.match(src, /addEventListener\('pointerdown'/, 'debug sliders drag via pointer capture');
+  assert.match(src, /--dev-pct/, 'thumb position follows the field value');
   assert.match(css, /\.dev-slider-controls \{ display: grid; grid-template-columns: 42px minmax\(0, 1fr\) 42px;/, 'the slider row is a grid: the phone WebView collapses a flex range to its thumb, a grid cell cannot shrink');
-  assert.match(css, /\.dev-range \{[^}]*width: 100%;/, 'the range fills its grid cell between the steppers');
+  assert.match(css, /\.dev-range \{[^}]*touch-action: none;/, 'the custom slider owns touch dragging without scrolling the panel');
   assert.match(src, /enabled: state => state\.inWindow && state\.pack === 'ready'/, 'seasonal sliders only move inside their pack window');
   assert.equal(src.split("enabled: state => state.inWindow && state.pack === 'ready'").length - 1, 5,
     'all five seasonal fields (gifts, cards, spring, ornaments, garlands) share the window+pack enabled contract');
