@@ -46,29 +46,29 @@ const TALE_BY_ID = new Map(DACHA_TALES.map(entry => [entry.id, entry]));
 // mangal anchors the plot center-front; props fill around it as collected.
 // The full plot matches the approved scene mockup composition.
 const PLOT_SLOTS = Object.freeze({
-  dac_earth_wood: { x: 9, bottom: 7, w: 13 },
-  dac_water_barrel: { x: 88, bottom: 8, w: 11 },
-  dac_water_icebox: { x: 24, bottom: 7, w: 12 },
-  dac_water_kvass: { x: 43, bottom: 9, w: 10 },
-  dac_water_cucumbers: { x: 57, bottom: 15, w: 11 },
-  dac_water_washer: { x: 69, bottom: 8, w: 12 },
-  dac_air_pipe: { x: 35, bottom: 13, w: 11 },
-  dac_fire_moss: { x: 23, bottom: 19, w: 11 },
-  dac_fire_kettle: { x: 71, bottom: 17, w: 11 },
-  dac_earth_beds: { x: 13, bottom: 16, w: 15 },
-  dac_air_hammock: { x: 83, bottom: 19, w: 16 },
-  dac_fire_embers: { x: 33, bottom: 27, w: 12 },
-  dac_fire_skewers: { x: 64, bottom: 25, w: 12 },
-  dac_earth_hearth: { x: 79, bottom: 29, w: 12 },
-  dac_air_bellows: { x: 15, bottom: 31, w: 12 },
-  dac_air_fan: { x: 86, bottom: 33, w: 12 },
-  dac_earth_table: { x: 34, bottom: 37, w: 16 },
-  dac_earth_chairs: { x: 63, bottom: 39, w: 15 },
-  dac_fire_grate: { x: 50, bottom: 33, w: 14 },
-  dac_air_sail: { x: 50, bottom: 44, w: 32 },
+  dac_earth_wood: { x: 7, bottom: 7, w: 14 },
+  dac_water_barrel: { x: 15, bottom: 2, w: 12 },
+  dac_fire_moss: { x: 28, bottom: 5, w: 10 },
+  dac_water_kvass: { x: 27, bottom: 14, w: 9 },
+  dac_earth_beds: { x: 86, bottom: 1, w: 25 },
+  dac_fire_embers: { x: 47, bottom: 2, w: 12 },
+  dac_fire_skewers: { x: 36, bottom: 10, w: 10 },
+  dac_earth_chairs: { x: 19, bottom: 11, w: 16 },
+  dac_earth_table: { x: 33, bottom: 11, w: 21 },
+  dac_water_icebox: { x: 66, bottom: 12, w: 15 },
+  dac_fire_grate: { x: 58, bottom: 9, w: 12 },
+  dac_fire_kettle: { x: 61, bottom: 16, w: 10 },
+  dac_water_cucumbers: { x: 72, bottom: 17, w: 10 },
+  dac_air_bellows: { x: 31, bottom: 17, w: 10 },
+  dac_earth_hearth: { x: 37, bottom: 21, w: 11 },
+  dac_air_hammock: { x: 84, bottom: 23, w: 23 },
+  dac_water_washer: { x: 90, bottom: 28, w: 10 },
+  dac_air_fan: { x: 76, bottom: 33, w: 12 },
+  dac_air_pipe: { x: 93, bottom: 42, w: 8 },
+  dac_air_sail: { x: 50, bottom: 54, w: 34 },
 });
-const MANGAL_SLOT = Object.freeze({ x: 50, bottom: 5, w: 19 });
-const LOUNGERS_SLOT = Object.freeze({ x: 50, bottom: 40, w: 46 });
+const MANGAL_SLOT = Object.freeze({ x: 47, bottom: 8, w: 16 });
+const LOUNGERS_SLOT = Object.freeze({ x: 50, bottom: 18, w: 46 });
 
 export const DACHA_TRAIL_REWARDS = Object.freeze([
   { id: 'dac_trail_smoke', titleRu: 'Дымок', titleEn: 'Smokelet', metric: 'items', threshold: 5,
@@ -617,7 +617,7 @@ function buildDachaScene(host, variant) {
   zone.appendChild(mangal);
   refs.mangalRef = mangal;
 
-  const sun = plotImg('sun', { x: 50, bottom: 82, w: 17 }, 'dacha-prop dacha-sun');
+  const sun = plotImg('sun', { x: 50, bottom: 78, w: 13 }, 'dacha-prop dacha-sun');
   zone.appendChild(sun);
   refs.sunRef = sun;
 
