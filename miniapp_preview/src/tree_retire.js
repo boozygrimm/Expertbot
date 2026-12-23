@@ -19,6 +19,10 @@ export const TREE_RETIRE_AVAILABLE_AT = Date.UTC(2027, 0, 15); // 2027-01-15T00:
 // 2026-12-11): с этого дня ёлка, её огни и колокольчики в «Облике» убираются
 // сами, даже если кнопку «Убрать ёлочку» никто не нажимал. Сувенир при этом
 // не теряется — он выбирается позже в «Облике», без срока.
+// Новогодний сезон открывается 1 декабря 2026: до этого дня ёлка спит —
+// нет баннера, гирлянды в гараже, окна и дропа игрушек, даже если в сейве
+// уже active (например, при переводе игровых часов назад в дебаге).
+export const TREE_EVENT_START_AT = Date.UTC(2026, 11, 1);      // 2026-12-01T00:00:00Z
 export const TREE_EVENT_END_AT = Date.UTC(2027, 1, 1);         // 2027-02-01T00:00:00Z
 export const TREE_ARCHIVE_RETURN_AT = Date.UTC(2027, 11, 1);   // следующая ёлка (декабрь 2027)
 export const TREE_SEASONAL_KEY = 'raid:seasonal';
@@ -45,6 +49,11 @@ export function isTreeRetireOpen(nowMs = raidNowMs()) {
 // Ивент закончился: ёлочные следы и колокольчики больше не показываются.
 export function isTreeEventOver(nowMs = raidNowMs()) {
   return Number.isFinite(nowMs) && nowMs >= TREE_EVENT_END_AT;
+}
+
+// Сезон ещё не начался: ёлочные меха не показываются и не падают.
+export function isTreeEventNotStarted(nowMs = raidNowMs()) {
+  return Number.isFinite(nowMs) && nowMs < TREE_EVENT_START_AT;
 }
 
 // Архив «до следующего года» снимается автоматически 2027-12-01.

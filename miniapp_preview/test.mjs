@@ -8156,6 +8156,22 @@ test('Tree ornaments stop after Feb 1 and the ask-Ded artifact path closes with 
   assert.ok(js.slice(askStart, askStart + 200).includes('isTreeEventOver()'), 'ask-Ded dialog cannot open after the season ends');
 });
 
+test('tree event sleeps before December: no banner, garland, modal or drops', async () => {
+  const retire = await import('./src/tree_retire.js');
+  assert.equal(retire.TREE_EVENT_START_AT, Date.UTC(2026, 11, 1), 'tree season starts 2026-12-01');
+  assert.equal(retire.isTreeEventNotStarted(Date.UTC(2026, 10, 30, 23, 59)), true);
+  assert.equal(retire.isTreeEventNotStarted(Date.UTC(2026, 11, 1)), false);
+  const js = readFileSync(new URL('./src/seasonal_event.js', import.meta.url), 'utf8');
+  const rollAt = js.indexOf('export function rollSeasonalBoardOrnamentDrop');
+  assert.ok(rollAt > 0 && js.slice(rollAt, rollAt + 4000).includes('isTreeEventNotStarted()'), 'ornament drops wait for the season start');
+  const showAt = js.indexOf('const showTree =');
+  assert.ok(showAt > 0 && js.slice(showAt, showAt + 220).includes('!isTreeEventNotStarted()'), 'garage tree and garland stay hidden before December');
+  const bannerAt = js.indexOf('export function renderSeasonalGarageBanner');
+  assert.ok(bannerAt > 0 && js.slice(bannerAt, bannerAt + 1800).includes('isTreeEventNotStarted()'), 'garage banner hides before December');
+  const modalAt = js.indexOf('export function openSeasonalTreeModal');
+  assert.ok(modalAt > 0 && js.slice(modalAt, modalAt + 450).includes('isTreeEventNotStarted()'), 'tree modal refuses to open before December');
+});
+
 test('Spring souvenir pick is wired into Appearance and gated on choices', () => {
   const cosmetics = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
   const onboarding = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');

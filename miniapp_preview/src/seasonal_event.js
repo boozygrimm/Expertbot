@@ -4,7 +4,7 @@ import { profileStorage } from './profile_visuals.js';
 import { isEn } from './i18n.js';
 import { el } from './state_storage.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId, writeCosmeticsState } from './advent_cosmetics.js';
-import { TREE_TRAIL_IDS, TREE_TOP_BADGE_ID, TREE_EVENT_END_AT, sanitizeTreeRetire, mergeTreeRetireRecords, isTreeRetired, isTreeRetireOpen, isTreeEventOver } from './tree_retire.js';
+import { TREE_TRAIL_IDS, TREE_TOP_BADGE_ID, TREE_EVENT_END_AT, sanitizeTreeRetire, mergeTreeRetireRecords, isTreeRetired, isTreeRetireOpen, isTreeEventOver, isTreeEventNotStarted } from './tree_retire.js';
 import { CLASSES, CLASS_BY_ID, isClassUnlocked, pilotArtPath, pilotArtSlug } from './config_data.js';
 import { raidNowMs } from './dev_clock.js';
 import { getTreeAssetUrl, initTreePackLoader, TREE_PACK_PILOT_IDS } from './tree_pack.mjs';
@@ -1350,10 +1350,10 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
     runState.seasonalOrnamentKillsSinceDrop = 0;
   };
 
-  // «Убрал ёлочку» или сезон закрылся по календарю (с 1 февраля) — игрушки
-  // и гирлянды больше не падают. Печеньки судьбы продолжают падать в том же
-  // тайминге, что и подарки.
-  if (isTreeRetired(st) || isTreeEventOver()) {
+  // «Убрал ёлочку», сезон ещё не начался (до 1 декабря) или уже закрылся
+  // по календарю (с 1 февраля) — игрушки и гирлянды не падают. Печеньки
+  // судьбы продолжают падать в том же тайминге, что и подарки.
+  if (isTreeRetired(st) || isTreeEventOver() || isTreeEventNotStarted()) {
     if (canDropCookie && rng() < (isBoss ? 1.0 : 0.25)) {
       spendCookieDrop();
       return { kind: 'fortune', cookie: true, item: null, toast: dict.toastFortuneTile };
@@ -1830,8 +1830,8 @@ export function applySeasonalTreeToDom(state = null) {
   if (typeof document === 'undefined') return;
   const st = state || readSeasonalState();
   const ev = getActiveTreeEvent(st);
-  const showTree = ev.stage === 'active' && ev.keepInGarage !== false && !isTreeRetired(st);
-  if (ev.stage === 'active') preloadGarageTreeArt();
+  const showTree = ev.stage === 'active' && ev.keepInGarage !== false && !isTreeRetired(st) && !isTreeEventNotStarted();
+  if (showTree) preloadGarageTreeArt();
   syncGarageTreeBackgroundVar();
   document.documentElement?.setAttribute('data-raid-tree', showTree ? 'active' : 'off');
   const overlay = el('garage-tree-overlay');
@@ -1862,6 +1862,12 @@ export function renderSeasonalGarageBanner() {
         </button>
       </div>`;
     host.querySelector('#gsb-open-fortunes-btn')?.addEventListener('click', () => openSeasonalTreeModal('fortunes'));
+    return;
+  }
+
+  if (isTreeEventNotStarted()) {
+    host.hidden = true;
+    host.innerHTML = '';
     return;
   }
 
@@ -2177,6 +2183,7 @@ export function openSeasonalTreeModal(tab = 'tree') {
     renderSeasonalTreeModal();
     return;
   }
+  if (isTreeEventNotStarted()) return;
   const fortunesOpen = areFortunesAvailable(st);
   const allowed = fortunesOpen ? ['tree', 'quests', 'fortunes'] : ['tree', 'quests'];
   _seasonalTab = allowed.includes(tab) ? tab : 'tree';
