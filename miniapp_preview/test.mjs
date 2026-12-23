@@ -8142,6 +8142,18 @@ test('Wardrobe lists only cosmetics usable right now and hides empty tabs/sectio
   assert.ok(advSrc.includes('if (snowUnlocked) {'), 'locked snowfall row is not rendered');
 });
 
+test('Tree ornaments stop after Feb 1 and the ask-Ded artifact path closes with the season', () => {
+  const js = readFileSync(new URL('./src/seasonal_event.js', import.meta.url), 'utf8');
+  const roll = js.slice(js.indexOf('export function rollSeasonalBoardOrnamentDrop'), js.indexOf("if (ev.stage === 'none')"));
+  assert.ok(roll.includes('isTreeRetired(st) || isTreeEventOver()'),
+    'ornament/gear drops are gated by the calendar season end, fortune cookies keep their cadence');
+  const artifactAt = js.indexOf('garage-seasonal-banner is-artifact');
+  assert.ok(artifactAt > 0 && js.slice(artifactAt - 220, artifactAt).includes('isTreeEventOver()'),
+    'ask-Ded garage banner hides after the season ends');
+  const askStart = js.indexOf('export function openAskDedArtifactModal');
+  assert.ok(js.slice(askStart, askStart + 200).includes('isTreeEventOver()'), 'ask-Ded dialog cannot open after the season ends');
+});
+
 test('Spring souvenir pick is wired into Appearance and gated on choices', () => {
   const cosmetics = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
   const onboarding = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');

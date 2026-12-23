@@ -1326,9 +1326,10 @@ export function rollSeasonalBoardOrnamentDrop({ region = 'earth', isBoss = false
     runState.seasonalOrnamentKillsSinceDrop = 0;
   };
 
-  // «Убрал ёлочку» — событие закрыто. Печеньки судьбы продолжают падать —
-  // но с тем же таймингом, что и подарки.
-  if (isTreeRetired(st)) {
+  // «Убрал ёлочку» или сезон закрылся по календарю (с 1 февраля) — игрушки
+  // и гирлянды больше не падают. Печеньки судьбы продолжают падать в том же
+  // тайминге, что и подарки.
+  if (isTreeRetired(st) || isTreeEventOver()) {
     if (canDropCookie && rng() < (isBoss ? 1.0 : 0.25)) {
       spendCookieDrop();
       return { kind: 'fortune', cookie: true, item: null, toast: dict.toastFortuneTile };
@@ -1846,6 +1847,7 @@ export function renderSeasonalGarageBanner() {
 
   host.hidden = false;
   if (ev.stage === 'artifact_found') {
+    if (isTreeEventOver()) { host.hidden = true; host.innerHTML = ''; return; }
     host.className = 'garage-seasonal-banner is-artifact';
     host.innerHTML = `
       <button type="button" class="gsb-btn" id="gsb-ask-ded-btn">
@@ -1958,6 +1960,7 @@ function showSeasonalModalContent(titleText, bodyBuilder, { showTabs = false } =
 }
 
 export function openAskDedArtifactModal() {
+  if (isTreeEventOver()) return;
   const dict = sDict();
   const st = readSeasonalState();
   const ev = getActiveTreeEvent(st);
