@@ -8935,14 +8935,35 @@ test('February dialog mirrors the ёлка shell: tabs, region grid, letter list
     'every found letter belongs to exactly one pilot');
 });
 
-test('debug panel generator carries the February sliders', () => {
+test('debug panel generator carries the event slider blocks', () => {
   // The panel is debug-only, so it renders from code instead of shipping in
-  // every player's page. Check the generator's ranges and help text.
+  // every player's page. One registry drives every holiday block: main
+  // counter (with presets) + additional fields, identical rows.
   const src = readFileSync(new URL('./src/dev_tools.js', import.meta.url), 'utf8');
-  assert.match(src, /'dev-gifts-slider'[^\]]*?, 0, 20, 0,/, 'gift slider covers 0..20');
-  assert.match(src, /'dev-cards-slider'[^\]]*?, 0, 29, 0,/, 'letter slider covers 0..29');
-  assert.match(src, /id="\$\{id\}" min="\$\{min\}" max="\$\{max\}"/, 'the sliders get their range from the table');
-  assert.match(src, /id="dev-valentine-help"/, 'the panel explains that seeding overwrites February progress');
+  assert.match(src, /id: 'dev-gifts-slider', valueId: 'dev-gifts-value', label: 'Февральские подарки', labelKey: 'devGifts', min: 0, max: 20, main: true/, 'gift slider covers 0..20 as the February main');
+  assert.match(src, /id: 'dev-cards-slider', valueId: 'dev-cards-value', label: 'Валентинки', labelKey: 'devCards', min: 0, max: 29/, 'letter slider covers 0..29 as the February additional');
+  assert.match(src, /id: 'dev-spring-slider', valueId: 'dev-spring-value', label: 'Весенние горшочки', labelKey: 'devSpringPots', min: 0, max: SPRING_POT_COUNT, main: true/, 'spring slider is the spring main');
+  assert.match(src, /id: 'dev-tree-ornaments-slider', valueId: 'dev-tree-ornaments-value', label: 'Ёлочные игрушки', labelKey: 'devTreeOrnaments', min: 0, max: 20, main: true/, 'tree ornaments slider covers 0..20 as the tree main');
+  assert.match(src, /id: 'dev-tree-garlands-slider', valueId: 'dev-tree-garlands-value', label: 'Гирлянды ангара', labelKey: 'devTreeGarlands', min: 0, max: 6/, 'garland slider covers the six hangar zones');
+  assert.match(src, /data-dev-preset=/, 'main fields render preset buttons');
+  assert.match(src, /data-dev-step=/, 'every field renders −/+ steppers');
+  assert.match(src, /helpId: 'dev-valentine-help'/, 'the panel explains that seeding overwrites February progress');
+  assert.match(src, /helpId: 'dev-tree-help'/, 'the tree block explains its seeding too');
+  const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.match(css, /\.dev-range::-webkit-slider-thumb \{ -webkit-appearance: none; width: 30px;/, 'the thumb is thumb-sized, not the native stub');
+});
+
+test('tree dev sliders seed ornaments and light garland zones by threshold', () => {
+  const js = readFileSync(new URL('./src/seasonal_event.js', import.meta.url), 'utf8');
+  assert.match(js, /export function applyDevTreeProgress\(/, 'seasonal module exposes the dev apply');
+  assert.match(js, /export function readDevTreeProgress\(/, 'seasonal module exposes the dev read');
+  assert.match(js, /const DEV_TREE_GARLAND_MAX_CHAIN = \[0, 6, 8, 8, 8, 10, 12\];/, 'garland presets step maxChain through the zone thresholds');
+  // The preset chain must stay in sync with the actual zone checks.
+  for (const check of ['(ev?.stats?.maxChain || 0) >= 6', '(ev?.stats?.maxChain || 0) >= 8', '(ev?.stats?.chains5Plus || 0) >= 10', '(ev?.stats?.tilesCleared || 0) >= 120', '(ev?.stats?.maxChain || 0) >= 10', '(ev?.stats?.maxChain || 0) >= 12']) {
+    assert.ok(js.includes(check), `zone check present: ${check}`);
+  }
+  assert.ok(js.includes('ev.stats.chains5Plus = wantZones >= 3 ? 10 : 0'), 'the third zone needs chains5Plus');
+  assert.ok(js.includes('ev.stats.tilesCleared = wantZones >= 4 ? 120 : 0'), 'the fourth zone needs tilesCleared');
 });
 
 test('February post-event archive exposes trail souvenirs only after the UTC cutoff', () => {

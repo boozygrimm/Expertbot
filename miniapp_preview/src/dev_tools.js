@@ -11,6 +11,7 @@ import { applyDevValentineProgress, readDevValentineProgress } from './valentine
 import { profileStorage } from './profile_visuals.js';
 import { readDevSpringProgress, SPRING_POT_COUNT } from '../holiday_foundation/spring.mjs';
 import { applyDevSpringProgress } from './spring_event.js';
+import { applyDevTreeProgress, readDevTreeProgress } from './seasonal_event.js';
 import { ensureValentinePack } from './valentine_pack.mjs';
 
 const LEVEL_MIN = 0;
@@ -57,12 +58,77 @@ function formatGameDate() {
 // The panel markup lives here because it is debug-only: it never renders for a
 // player, so it does not belong in the shipped page. Labels are translated on
 // render, which also keeps `LOCALE_EN.HTML` free of 30 selectors.
-const DEV_FIELDS = {
-  level: ['dev-level-slider', 'Общий уровень мехов', 'devMechLevels', 'dev-level-value', '—', 0, 10, 1, 'Общий уровень мехов, кроме Авантюриста: ноль закрывает всех'],
-  gifts: ['dev-gifts-slider', 'Февральские подарки', 'devGifts', 'dev-gifts-value', '—/20', 0, 20, 0, 'Собрано февральских подарков: от 0 до 20'],
-  cards: ['dev-cards-slider', 'Валентинки', 'devCards', 'dev-cards-value', '—/29', 0, 29, 0, 'Собрано валентинок-писем: от 0 до 29, только после всех подарков'],
-  spring: ['dev-spring-slider', 'Весенние горшочки', 'devSpringPots', 'dev-spring-value', `—/${SPRING_POT_COUNT}`, 0, SPRING_POT_COUNT, 0, `Горшочки «Первой поляны»: от 0 до ${SPRING_POT_COUNT}`],
+// Uniform per-event slider blocks: each holiday module declares its fields
+// (main counter + additional ones) and the panel renders them identically —
+// big thumb, −/+ steppers, preset buttons on the main field. A new event
+// registers one block here instead of bespoke panel code. Pack-gated events
+// disable their fields until the pack is ready (value text says so).
+const DEV_LEVEL_FIELD = {
+  id: 'dev-level-slider', valueId: 'dev-level-value',
+  label: 'Общий уровень мехов', labelKey: 'devMechLevels', min: 0, max: 10,
+  get: state => state.uniform,
+  getText: state => state.uniform === LEVEL_MIXED
+    ? tx('Уровни не равны', 'devLevelMixed')
+    : tx('Все, кроме Авантюриста · ур. {lv}', 'devLevelValue', { lv: String(state.uniform) }),
+  apply: value => applyDevMechLevel(value),
 };
+
+const DEV_EVENT_BLOCKS = [
+  {
+    id: 'valentine', title: 'Февральский ивент', titleKey: 'devBlockValentine',
+    help: 'Ползунки перезаписывают февральский прогресс профиля: 0 подарков прячет витрину, письма открываются после всех 20 подарков.',
+    helpKey: 'devValentineHelp', helpId: 'dev-valentine-help',
+    statusEvent: 'raid:valentine-pack-status',
+    read: () => readDevValentineProgress(),
+    fields: [
+      { id: 'dev-gifts-slider', valueId: 'dev-gifts-value', label: 'Февральские подарки', labelKey: 'devGifts', min: 0, max: 20, main: true,
+        get: state => state.gifts,
+        getText: state => state.pack === 'ready'
+          ? tx('Собрано: {n}/20', 'devGiftsValue', { n: String(state.gifts) })
+          : tx('Пак не загружен', 'devValentinePackMissing'),
+        enabled: state => state.pack === 'ready',
+        apply: value => applyDevValentineProgress({ gifts: value, cards: readDevValentineProgress().cards }) },
+      { id: 'dev-cards-slider', valueId: 'dev-cards-value', label: 'Валентинки', labelKey: 'devCards', min: 0, max: 29,
+        get: state => (state.gifts < 20 ? 0 : state.cards),
+        getText: state => state.pack === 'ready'
+          ? tx('Писем: {n}/29', 'devCardsValue', { n: String(state.cards) })
+          : tx('Пак не загружен', 'devValentinePackMissing'),
+        enabled: state => state.pack === 'ready' && state.gifts >= 20,
+        apply: value => applyDevValentineProgress({ gifts: readDevValentineProgress().gifts, cards: value }) },
+    ],
+  },
+  {
+    id: 'spring', title: 'Весенний ивент', titleKey: 'devBlockSpring',
+    help: 'Ползунок перезаписывает весенний прогресс: горшочки сажаются слева направо по полкам.',
+    helpKey: 'devSpringHelp', helpId: 'dev-spring-help',
+    statusEvent: 'raid:spring-pack-status',
+    read: () => readDevSpringProgress(profileStorage),
+    fields: [
+      { id: 'dev-spring-slider', valueId: 'dev-spring-value', label: 'Весенние горшочки', labelKey: 'devSpringPots', min: 0, max: SPRING_POT_COUNT, main: true,
+        get: state => state.pots,
+        getText: state => tx('Горшочков: {n}/{max}', 'devSpringValue', { n: String(state.pots), max: String(SPRING_POT_COUNT) }),
+        apply: value => applyDevSpringProgress({ pots: value }) },
+    ],
+  },
+  {
+    id: 'tree', title: 'Ёлка', titleKey: 'devBlockTree',
+    help: 'Ползунки перезаписывают ёлочный прогресс: игрушки надеваются по порядку каталога, гирлянды — по зональным порогам.',
+    helpKey: 'devTreeHelp', helpId: 'dev-tree-help',
+    statusEvent: 'raid:tree-pack-status',
+    read: () => readDevTreeProgress(),
+    fields: [
+      { id: 'dev-tree-ornaments-slider', valueId: 'dev-tree-ornaments-value', label: 'Ёлочные игрушки', labelKey: 'devTreeOrnaments', min: 0, max: 20, main: true,
+        get: state => state.ornaments,
+        getText: state => tx('Игрушек: {n}/20', 'devTreeOrnamentsValue', { n: String(state.ornaments) }),
+        apply: value => applyDevTreeProgress({ ornaments: value }) },
+      { id: 'dev-tree-garlands-slider', valueId: 'dev-tree-garlands-value', label: 'Гирлянды ангара', labelKey: 'devTreeGarlands', min: 0, max: 6,
+        get: state => state.garlands,
+        getText: state => tx('Гирлянд: {n}/6', 'devTreeGarlandsValue', { n: String(state.garlands) }),
+        apply: value => applyDevTreeProgress({ garlands: value }) },
+    ],
+  },
+];
+
 function devDrumsHtml() {
   const drum = (id, labelKey, labelDefault) => `<div class="dev-drum" id="${id}" tabindex="0" role="listbox" aria-label="${tx(labelDefault, labelKey)}"><div class="dev-drum-track"></div></div>`;
   return '<div class="dev-drums" role="group" aria-label="' + tx('Дата игры', 'devDateDrums') + '">'
@@ -71,24 +137,38 @@ function devDrumsHtml() {
     + drum('dev-drum-year', 'devYear', 'Год')
     + '</div>';
 }
+function devSliderRowHtml(field) {
+  const presets = field.main
+    ? '<div class="dev-presets">' + [field.min, Math.round((field.min + field.max) / 2), field.max]
+      .map(v => `<button type="button" data-dev-preset="${v}" aria-label="${v}">${v}</button>`).join('') + '</div>'
+    : '';
+  return `<div class="dev-slider-block" data-dev-field="${field.id}">`
+    + `<div class="dev-tool-row"><span class="dev-tool-label"><span>${tx(field.label, field.labelKey)}</span>`
+    + `<small id="${field.valueId}">—/${field.max}</small></span></div>`
+    + '<div class="dev-slider-controls">'
+    + `<button type="button" class="dev-step-btn" data-dev-step="-1" aria-label="${tx('Меньше', 'devStepDown')}">−</button>`
+    + `<input type="range" class="dev-range" id="${field.id}" min="${field.min}" max="${field.max}" step="1" value="${field.min}" aria-label="${field.label}">`
+    + `<button type="button" class="dev-step-btn" data-dev-step="1" aria-label="${tx('Больше', 'devStepUp')}">+</button>`
+    + `</div>${presets}</div>`;
+}
+
+function devEventBlockHtml(block) {
+  return `<p class="dev-tools-block-title">${tx(block.title, block.titleKey)}</p>`
+    + block.fields.map(devSliderRowHtml).join('')
+    + (block.helpId ? `<p class="dev-tools-note" id="${block.helpId}">${tx(block.help, block.helpKey)}</p>` : '');
+}
+
 function devToolsHtml() {
-  const row = ([id, label, key, valueId, value, min, max, start, aria]) =>
-    `<label class="dev-tool-row" for="${id}"><span class="dev-tool-label"><span>${tx(label, key)}</span>`
-    + `<small id="${valueId}">${value}</small></span>`
-    + `<input type="range" id="${id}" min="${min}" max="${max}" step="1" value="${start}" aria-label="${aria}"></label>`;
   return '<fieldset class="dev-tools-fieldset" id="picker-dev-tools" hidden>'
     + `<legend>${tx('Инструменты разработчика', 'devToolsLegend')}</legend>`
     + `<p class="dev-tools-note">${tx('Только для тестовой (debug) сборки · в релизе скрыт. Сюда попадают календарь, уровни мехов и прогресс ивентов.', 'devToolsNote')}</p>`
     + `<div class="dev-tool-row"><span class="dev-tool-label"><span>${tx('Игровая дата', 'devDateLabel')}</span><small id="dev-clock-value">—</small></span></div>`
     + devDrumsHtml()
     + `<div class="dev-tool-actions"><button type="button" class="btn secondary small" id="dev-clock-reset">${tx('Сбросить дату', 'devResetDate')}</button></div>`
-    + row(DEV_FIELDS.level)
+    + devSliderRowHtml(DEV_LEVEL_FIELD)
     + `<p class="dev-tools-note" id="dev-level-help">${tx('0 закрывает всех мехов, кроме Авантюриста.', 'devLevelHelp')}</p>`
-    + row(DEV_FIELDS.gifts)
-    + row(DEV_FIELDS.cards)
-    + `<p class="dev-tools-note" id="dev-valentine-help">${tx('Ползунки перезаписывают февральский прогресс профиля: 0 подарков прячет витрину, письма открываются после всех 20 подарков.', 'devValentineHelp')}</p>`
-    + row(DEV_FIELDS.spring)
-    + `<p class="dev-tools-note" id="dev-spring-help">${tx('Ползунок перезаписывает весенний прогресс: горшочки сажаются слева направо по полкам.', 'devSpringHelp')}</p></fieldset>`;
+    + DEV_EVENT_BLOCKS.map(devEventBlockHtml).join('')
+    + '</fieldset>';
 }
 
 // Language switch: the panel text is generated, so re-render its labels.
@@ -114,14 +194,6 @@ export function initDevTools() {
 
   const clockValue = el('dev-clock-value');
   const clockReset = el('dev-clock-reset');
-  const levelSlider = el('dev-level-slider');
-  const levelValue = el('dev-level-value');
-  const giftsSlider = el('dev-gifts-slider');
-  const giftsValue = el('dev-gifts-value');
-  const cardsSlider = el('dev-cards-slider');
-  const cardsValue = el('dev-cards-value');
-  const springSlider = el('dev-spring-slider');
-  const springValue = el('dev-spring-value');
 
   // Date drums: three scroll-snapping wheels (day/month/year). The chosen
   // calendar date becomes an offset from real now, keeping the exact storage
@@ -179,7 +251,7 @@ export function initDevTools() {
     refreshClock();
     // Moving the calendar into an event window is what unlocks its pack, so
     // reload packs and repaint showcases without a restart.
-    if (isDevToolsEnabled()) void ensureValentinePack().then(() => { refreshValentine(); });
+    if (isDevToolsEnabled()) void ensureValentinePack().then(() => { refreshAllDevSliders(); });
   };
   const settleDrum = kind => {
     const idx = drumIndexFromScroll(kind);
@@ -226,72 +298,58 @@ export function initDevTools() {
     if (clockValue) clockValue.textContent = tx('В игре: {date}', 'devClockValue', { date: formatGameDate() });
     syncDrumsToGameDate();
   };
-  const refreshLevel = () => {
-    const uniform = uniformDevMechLevel();
-    if (levelSlider && uniform !== LEVEL_MIXED) levelSlider.value = String(uniform);
-    if (levelValue) {
-      levelValue.textContent = uniform === LEVEL_MIXED
-        ? tx('Уровни не равны', 'devLevelMixed')
-        : tx('Все, кроме Авантюриста · ур. {lv}', 'devLevelValue', { lv: String(uniform) });
+  const refreshDevField = (field, state) => {
+    const slider = el(field.id);
+    const valueEl = el(field.valueId);
+    const value = field.get(state);
+    const enabled = field.enabled ? field.enabled(state) : true;
+    if (slider) {
+      // A below-min sentinel (mixed mech levels) leaves the thumb where it was.
+      if (value >= field.min) slider.value = String(value);
+      slider.disabled = !enabled;
     }
+    if (valueEl) valueEl.textContent = field.getText(state);
+    document.querySelector(`[data-dev-field="${field.id}"]`)
+      ?.querySelectorAll('button').forEach(btn => { btn.disabled = !enabled; });
   };
-
-  const refreshValentine = () => {
-    const state = readDevValentineProgress();
-    const ready = state.pack === 'ready';
-    const unavailable = tx('Пак не загружен', 'devValentinePackMissing');
-    if (giftsSlider) {
-      giftsSlider.disabled = !ready;
-      giftsSlider.value = String(state.gifts);
-    }
-    if (cardsSlider) {
-      cardsSlider.disabled = !ready || state.gifts < 20;
-      cardsSlider.value = String(state.gifts < 20 ? 0 : state.cards);
-    }
-    if (giftsValue) {
-      giftsValue.textContent = ready
-        ? tx('Собрано: {n}/20', 'devGiftsValue', { n: String(state.gifts) })
-        : unavailable;
-    }
-    if (cardsValue) {
-      cardsValue.textContent = ready
-        ? tx('Писем: {n}/29', 'devCardsValue', { n: String(state.cards) })
-        : unavailable;
-    }
+  const refreshDevBlock = block => {
+    const state = block.read();
+    for (const field of block.fields) refreshDevField(field, state);
+  };
+  const refreshLevelField = () => refreshDevField(DEV_LEVEL_FIELD, { uniform: uniformDevMechLevel() });
+  const refreshAllDevSliders = () => {
+    refreshLevelField();
+    for (const block of DEV_EVENT_BLOCKS) refreshDevBlock(block);
+  };
+  const bindDevField = (field, refresh) => {
+    const slider = el(field.id);
+    slider?.addEventListener('input', () => { field.apply(Number(slider.value) || 0); refresh(); });
+    document.querySelector(`[data-dev-field="${field.id}"]`)
+      ?.querySelectorAll('[data-dev-step], [data-dev-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const preset = btn.dataset.devPreset !== undefined ? Number(btn.dataset.devPreset) : null;
+          const current = Number(slider?.value) || field.min;
+          const next = preset !== null ? preset : current + (Number(btn.dataset.devStep) || 0);
+          field.apply(Math.max(field.min, Math.min(field.max, next)));
+          refresh();
+        });
+      });
   };
 
   clockReset?.addEventListener('click', () => {
     setDevClockOffsetMs(0);
     refreshClock();
-    refreshValentine();
+    refreshAllDevSliders();
   });
-  levelSlider?.addEventListener('input', () => {
-    applyDevMechLevel(levelSlider.value);
-    refreshLevel();
-  });
-  const seedValentine = () => {
-    applyDevValentineProgress({
-      gifts: Number(giftsSlider?.value) || 0,
-      cards: Number(cardsSlider?.value) || 0,
-    });
-    refreshValentine();
-  };
-  giftsSlider?.addEventListener('input', seedValentine);
-  cardsSlider?.addEventListener('input', seedValentine);
-  const refreshSpring = () => {
-    const state = readDevSpringProgress(profileStorage);
-    if (springSlider) springSlider.value = String(state.pots);
-    if (springValue) springValue.textContent = tx('Горшочков: {n}/{max}', 'devSpringValue', { n: String(state.pots), max: String(SPRING_POT_COUNT) });
-  };
-  springSlider?.addEventListener('input', () => {
-    applyDevSpringProgress({ pots: Number(springSlider.value) || 0 });
-    refreshSpring();
-  });
-  if (typeof window !== 'undefined') window.addEventListener('raid:valentine-pack-status', refreshValentine);
+  bindDevField(DEV_LEVEL_FIELD, refreshLevelField);
+  for (const block of DEV_EVENT_BLOCKS) {
+    for (const field of block.fields) bindDevField(field, () => refreshDevBlock(block));
+    if (block.statusEvent && typeof window !== 'undefined') {
+      window.addEventListener(block.statusEvent, () => refreshDevBlock(block));
+    }
+  }
 
   refreshClock();
-  refreshLevel();
-  refreshValentine();
-  refreshSpring();
+  refreshAllDevSliders();
   return true;
 }

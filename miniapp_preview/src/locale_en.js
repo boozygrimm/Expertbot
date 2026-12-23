@@ -1037,6 +1037,10 @@ export const LOCALE_EN = {
     devLevelHelp: 'Zero locks every mech except the Adventurer.',
     devValentineHelp: 'The sliders overwrite this profile’s February progress: zero gifts hides the showcase, letters unlock after all 20 gifts.',
     devMechLevels: 'Mech levels', devGifts: 'Gifts', devCards: 'Valentines',
+    devBlockValentine: 'February event', devBlockSpring: 'Spring event', devBlockTree: 'Tree',
+    devTreeOrnaments: 'Tree ornaments', devTreeGarlands: 'Hangar garlands',
+    devTreeHelp: 'The sliders overwrite tree progress: ornaments go on in catalog order, garlands follow their zone thresholds.',
+    devStepDown: 'Less', devStepUp: 'More',
 
     // Music toggle
     musicDisableMenu: 'Mute menu music',
@@ -1096,6 +1100,8 @@ export const LOCALE_EN = {
     devGiftsValue: 'Collected: {n}/20',
     devCardsValue: 'Letters: {n}/29',
     devSpringValue: 'Pots: {n}/{max}',
+    devTreeOrnamentsValue: 'Ornaments: {n}/20',
+    devTreeGarlandsValue: 'Garlands: {n}/6',
     devValentinePackMissing: 'Pack not loaded',
     histTurnMeta: 'Turn {turn} · {date}{diff}',
     finishTurnFirst: 'Finish your turn and reward picks first',

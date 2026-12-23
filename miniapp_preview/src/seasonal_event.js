@@ -6,8 +6,8 @@ import { el } from './state_storage.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId, writeCosmeticsState } from './advent_cosmetics.js';
 import { TREE_TRAIL_IDS, TREE_TOP_BADGE_ID, TREE_EVENT_END_AT, sanitizeTreeRetire, mergeTreeRetireRecords, isTreeRetired, isTreeRetireOpen, isTreeEventOver, isTreeEventNotStarted } from './tree_retire.js';
 import { CLASSES, CLASS_BY_ID, isClassUnlocked, pilotArtPath, pilotArtSlug } from './config_data.js';
-import { raidNowMs } from './dev_clock.js';
-import { getTreeAssetUrl, initTreePackLoader, TREE_PACK_PILOT_IDS } from './tree_pack.mjs';
+import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
+import { getTreeAssetUrl, getTreePackStatus, initTreePackLoader, TREE_PACK_PILOT_IDS } from './tree_pack.mjs';
 
 export const SEASONAL_STORAGE_KEY = 'raid:seasonal';
 export const ACTIVE_SEASON_ID = '2026_new_year';
@@ -2600,6 +2600,54 @@ function renderFortunesTab(body, st, dict) {
     }
   }
   body.appendChild(wrap);
+}
+
+// Debug-only seeding for the panel sliders (mirrors the Valentine/spring
+// contract): ornaments truncates the owned list to a catalog prefix,
+// garlands sets the stats that light the first N hangar zones. Partial
+// patches leave the other half untouched; the treeRetire record (the
+// souvenir pick) is never rewritten by seeding.
+const DEV_TREE_GARLAND_MAX_CHAIN = [0, 6, 8, 8, 8, 10, 12];
+
+function treeLitGarlandZones(ev) {
+  return HANGAR_GARLAND_ZONES.filter(zone => zone.check(ev)).length;
+}
+
+export function applyDevTreeProgress({ ornaments, garlands } = {}) {
+  if (!isDevToolsEnabled()) return { ok: false, reason: 'dev_disabled' };
+  const st = readSeasonalState();
+  const ev = getActiveTreeEvent(st);
+  if (ornaments !== undefined) {
+    const want = Math.max(0, Math.min(TREE_ORNAMENTS.length, Math.trunc(Number(ornaments) || 0)));
+    ev.items = TREE_ORNAMENTS.slice(0, want).map(o => o.id);
+    ev.stage = want > 0 ? 'active' : 'none';
+    if (want > 0 && !Number.isFinite(Number(ev.startedAt))) ev.startedAt = raidNowMs();
+    if (want === 0) ev.startedAt = 0;
+  }
+  if (garlands !== undefined) {
+    const wantZones = Math.max(0, Math.min(HANGAR_GARLAND_ZONES.length, Math.trunc(Number(garlands) || 0)));
+    if (!ev.stats || typeof ev.stats !== 'object') {
+      ev.stats = { specialsKilled: 0, maxChain: 0, chains5Plus: 0, tilesCleared: 0, regionsVisited: [] };
+    }
+    ev.stats.maxChain = DEV_TREE_GARLAND_MAX_CHAIN[wantZones];
+    ev.stats.chains5Plus = wantZones >= 3 ? 10 : 0;
+    ev.stats.tilesCleared = wantZones >= 4 ? 120 : 0;
+  }
+  writeSeasonalState(st);
+  applySeasonalTreeToDom(st);
+  applyFestiveGearToDom(st);
+  renderSeasonalGarageBanner();
+  if (_seasonalModalOpen) renderSeasonalTreeModal();
+  return { ok: true, ornaments: ev.items.length, garlands: treeLitGarlandZones(ev) };
+}
+
+export function readDevTreeProgress() {
+  const ev = getActiveTreeEvent(readSeasonalState());
+  return {
+    pack: getTreePackStatus().state,
+    ornaments: ev.items.length,
+    garlands: treeLitGarlandZones(ev),
+  };
 }
 
 export function initSeasonalEvent() {
