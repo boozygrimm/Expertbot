@@ -2054,6 +2054,8 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .class-picker:not(.region-mode-open) .picker-main > #valentine-garage-row { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > #spring-garage-row { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > #spring-garage-pending { order:2; margin:0; }
+.class-picker:not(.region-mode-open) .picker-main > #dacha-garage-row { order:2; margin:0; }
+.class-picker:not(.region-mode-open) .picker-main > #dacha-garage-pending { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > .telegram-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-profile-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status:not([data-save-alert="1"]) { display:none !important; }
