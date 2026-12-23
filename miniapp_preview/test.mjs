@@ -130,7 +130,8 @@ function valentineGarageHarness({ saved = new Map(), nowMs = Date.UTC(2027, 1, 1
   };
   const elements = new Map(['garage-valentine-banner', 'valentine-garage-button', 'valentine-garage-label',
     'valentine-garage-progress', 'valentine-garage-pending', 'valentine-garage-pending-label',
-    'garage-valentine-scene', 'valentine-modal', 'valentine-close'].map(id => [id, makeEl(id)]));
+    'garage-valentine-scene', 'valentine-modal', 'valentine-close',
+    'valentine-souvenir-modal', 'valentine-souvenir-title', 'valentine-souvenir-body'].map(id => [id, makeEl(id)]));
   const storedEntries = new Map(saved);
   storedEntries.set('raid:dev:clockOffsetMs', String(nowMs - Date.now()));
   const localStorage = {
@@ -7986,7 +7987,9 @@ test('Spring day-2 quest needs two regions and a second day, then grants the pol
   const first = loadSpringRuntime({ nowMs: startMs });
   assert.equal(first.api.applyDevSpringProgress({ pots: 6 }).ok, true);
   assert.equal(first.api.claimSpringQuest(2), false, 'day 2 is still locked on day 1');
-  const nextDay = loadSpringRuntime({ saved: first.storedEntries, nowMs: startMs + 86_400_000 });
+  // +60s buffer: startedAt is seeded a few real milliseconds after startMs,
+  // so exactly +24h sits on the day-boundary floor and flips with machine speed.
+  const nextDay = loadSpringRuntime({ saved: first.storedEntries, nowMs: startMs + 86_400_000 + 60_000 });
   const progress = nextDay.api.getSpringQuestProgress().find(quest => quest.day === 2);
   assert.equal(progress.done, true);
   assert.equal(progress.locked, false);
@@ -8000,6 +8003,60 @@ test('Spring drops stay inert outside the event window', () => {
   assert.equal(api.rollSpringBoardDrop({
     region: 'fire', isBoss: true, boardLoot: [], canSpawn: true, runState: {}, rng: () => 0,
   }), null);
+});
+
+test('Spring souvenir pick follows claimed trails and never opens empty', () => {
+  const afterSpring = Date.UTC(2027, 4, 5, 12);
+  const springBucket = years => new Map([['raid:magitech:spring:v1',
+    JSON.stringify({ version: 1, years: { '2027': years } })]]);
+  // Claimed trails are recorded in the bucket; metrics stay at zero here, so
+  // the pick list must come from the recorded claims, not live counters.
+  let h = loadSpringRuntime({ nowMs: afterSpring,
+    saved: springBucket({ stage: 'active', claimedTrails: ['spr_trail_pollen', 'spr_trail_vine'] }) });
+  assert.equal(JSON.stringify(h.api.springSouvenirChoices().map(reward => reward.id)),
+    JSON.stringify(['spr_trail_pollen', 'spr_trail_vine']));
+  const modal = h.elements.get('spring-souvenir-modal');
+  const body = h.elements.get('spring-souvenir-body');
+  h.api.openSpringSouvenirModal();
+  assert.equal(modal.hidden, false, 'claimed trails open the pick window');
+  const walk = node => (node ? [node, ...(node.children || []).flatMap(walk)] : []);
+  const texts = walk(body).map(node => node.textContent || '');
+  assert.ok(texts.some(t => t.includes('Выбрать: Пыльца')), 'each claimed trail is offered');
+  assert.ok(!texts.some(t => t.includes('Открытых следов нет')), 'no empty-state copy while trails exist');
+  const pick = walk(body).find(node => (node.textContent || '').includes('Выбрать: Пыльца'));
+  pick.click();
+  assert.equal(springFindStored(h.storedEntries, 'selectedTrailId')?.selectedTrailId, 'spr_trail_pollen',
+    'the pick is recorded as the one-time souvenir');
+  modal.hidden = true;
+  h.api.openSpringSouvenirModal();
+  assert.equal(modal.hidden, true, 'after the pick there is nothing to choose: the window stays shut');
+
+  // Nothing claimed or earned: no choices, and the window never appears at all.
+  h = loadSpringRuntime({ nowMs: afterSpring,
+    saved: springBucket({ stage: 'active', claimedTrails: [] }) });
+  assert.equal(JSON.stringify(h.api.springSouvenirChoices()), '[]');
+  h.api.openSpringSouvenirModal();
+  assert.equal(h.elements.get('spring-souvenir-modal').hidden, true,
+    'with nothing to pick the souvenir window does not appear');
+});
+
+test('Spring garage row leaves at the cutoff', () => {
+  const h = loadSpringRuntime({ nowMs: Date.UTC(2027, 4, 5, 12),
+    saved: new Map([['raid:magitech:spring:v1',
+      JSON.stringify({ version: 1, years: { '2027': { stage: 'active', claimedTrails: [] } } })]]) });
+  h.api.refreshSpringUi();
+  assert.equal(h.elements.get('spring-garage-button').hidden, true,
+    'no archive row hangs in the garage after the event');
+  assert.equal(h.elements.get('spring-garage-progress').textContent, '');
+});
+
+test('Spring souvenir pick is wired into Appearance and gated on choices', () => {
+  const cosmetics = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  const onboarding = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');
+  assert.match(cosmetics, /wardrobe-spring-souvenir-open/);
+  assert.match(cosmetics, /springSouvenirPickable/);
+  assert.match(onboarding, /springSouvenirChoices:/);
+  assert.match(onboarding, /openSpringSouvenir:/);
 });
 
 test('Spring pack loader validates the pinned real v1 pack served from disk', async () => {
@@ -8375,14 +8432,58 @@ test('February garage surfaces follow the ёлка rule: silent until the music 
   assert.equal(h.elements.get('valentine-garage-pending').hidden, true);
   assert.equal(h.elements.get('valentine-garage-progress').textContent, '');
 
-  // 5) …while box-finders keep the archive, carrying the full event name.
+  // 5) …and box-finders lose the garage row too: after the cutoff the event
+  //    leaves the garage entirely (the souvenir pick lives in «Облик»).
   h = valentineGarageHarness({ nowMs: afterEvent,
     saved: valentineBucket({ stage: 'active', collected: ['val_water_shell_box'] }) });
   h.api.refreshValentineUi();
-  assert.equal(h.elements.get('valentine-garage-button').hidden, false);
-  assert.equal(h.elements.get('valentine-garage-label').textContent, 'Любовь, почта и монстры');
-  assert.equal(h.elements.get('valentine-garage-progress').textContent, 'Архив');
+  assert.equal(h.elements.get('valentine-garage-button').hidden, true,
+    'no archive row hangs in the garage after the event');
+  assert.equal(h.elements.get('valentine-garage-progress').textContent, '');
   assert.equal(h.elements.get('garage-valentine-scene').hidden, true, 'the archive keeps no showcase');
+});
+
+test('February souvenir pick follows the recorded trails and never opens empty', () => {
+  const afterEvent = Date.UTC(2027, 2, 5, 12);
+  const recorded = ['trail_valentine_address', 'trail_valentine_delivery', 'trail_valentine_sonnet'];
+  // Counters below every threshold (1 gift, no letters): the recorded trails
+  // from claim time are the archive list, so they must stay pickable.
+  let h = valentineGarageHarness({ nowMs: afterEvent,
+    saved: valentineBucket({ stage: 'active', completedAt: Date.UTC(2027, 1, 25, 12),
+      collected: ['val_water_shell_box'], cards: [], trailSouvenirs: recorded }) });
+  assert.equal(JSON.stringify(h.api.valentineSouvenirChoices().map(reward => reward.id)), JSON.stringify(recorded));
+  const modal = h.elements.get('valentine-souvenir-modal');
+  const body = h.elements.get('valentine-souvenir-body');
+  h.api.openValentineSouvenirModal();
+  assert.equal(modal.hidden, false, 'recorded trails open the pick window');
+  const texts = walkValentineNodes(body).map(node => node.textContent || '');
+  assert.ok(texts.some(t => t.includes('Выбрать: Сердце по адресу')), 'each recorded trail is offered');
+  assert.ok(!texts.some(t => t.includes('Открытых следов нет')), 'no empty-state copy while trails exist');
+  const pick = walkValentineNodes(body).find(node => (node.textContent || '').includes('Выбрать: Сердце по адресу'));
+  pick.click();
+  assert.equal(JSON.parse(h.storedEntries.get('raid:magitech:valentine:v1')).years['2027'].selectedTrailId,
+    'trail_valentine_address', 'the pick is recorded as the one-time souvenir');
+  modal.hidden = true;
+  h.api.openValentineSouvenirModal();
+  assert.equal(modal.hidden, true, 'after the pick there is nothing to choose: the window stays shut');
+
+  // Nothing earned: no choices, and the window never appears at all.
+  h = valentineGarageHarness({ nowMs: afterEvent,
+    saved: valentineBucket({ stage: 'active', completedAt: Date.UTC(2027, 1, 25, 12),
+      collected: ['val_water_shell_box'], cards: [], trailSouvenirs: [] }) });
+  assert.equal(JSON.stringify(h.api.valentineSouvenirChoices()), '[]');
+  h.api.openValentineSouvenirModal();
+  assert.equal(h.elements.get('valentine-souvenir-modal').hidden, true,
+    'with nothing to pick the souvenir window does not appear');
+});
+
+test('February souvenir pick is wired into Appearance and gated on choices', () => {
+  const cosmetics = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  const onboarding = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');
+  assert.match(cosmetics, /wardrobe-valentine-souvenir-open/);
+  assert.match(cosmetics, /valentineSouvenirPickable/);
+  assert.match(onboarding, /valentineSouvenirChoices:/);
+  assert.match(onboarding, /openValentineSouvenir:/);
 });
 
 test('February garage scene places the mockup gifts and advances the truck frames', () => {

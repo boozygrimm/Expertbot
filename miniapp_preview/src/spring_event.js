@@ -496,15 +496,17 @@ function dropArchivedSpringTrail() {
   equipCosmetic('trail', '');
 }
 export function springSouvenirChoices() {
-  return getSpringTrailRewardProgress().filter(reward => reward.ready);
+  // Recorded souvenirs stay pickable even if live counters read low; claimed
+  // and quest trails already count as ready in the progress map.
+  const { bucket } = readBucket();
+  const recorded = new Set(Array.isArray(bucket.trailSouvenirs) ? bucket.trailSouvenirs : []);
+  return getSpringTrailRewardProgress().filter(reward => reward.ready || recorded.has(reward.id));
 }
 export function chooseSpringTrailReward(id) {
   const afterGlobalEnd = springCalendar(SPRING_CYCLE_YEAR, raidNowMs()).period === 'after_event';
   if ((!isPlayerSpringComplete() && !afterGlobalEnd) || getSpringPackStatus().state !== 'ready') return false;
-  const rewards = getSpringTrailRewardProgress();
-  const reward = rewards.find(item => item.id === id);
-  const availableTrailIds = rewards.filter(item => item.ready).map(item => item.id);
-  if (!reward?.ready || !COSMETIC_TRAILS[id] || !availableTrailIds.length) return false;
+  const availableTrailIds = springSouvenirChoices().map(item => item.id);
+  if (!availableTrailIds.includes(id) || !COSMETIC_TRAILS[id]) return false;
   const saved = writeBucket({ selectedTrailId: id, trailSouvenirs: availableTrailIds });
   if (!saved.ok) return false;
   grantSpringTrail(id);
@@ -931,13 +933,16 @@ function appendSpringFinishStep(host, { complete, nowMs }) {
   const hint = document.createElement('p');
   hint.className = 'finish-hint';
   if (complete) {
-    const pick = document.createElement('button');
-    pick.type = 'button';
-    pick.className = 'spring-primary-btn';
-    pick.textContent = text('Облик · выбор сувенира', 'Appearance · souvenir pick');
-    pick.addEventListener('click', () => { closeSpringEventModal(); openSpringSouvenirModal(); });
-    section.appendChild(pick);
-    host.appendChild(section);
+    const settled = getSpringTrailRewardProgress().some(reward => reward.selected);
+    if (springSouvenirChoices().length && !settled) {
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = 'spring-primary-btn';
+      pick.textContent = text('Облик · выбор сувенира', 'Appearance · souvenir pick');
+      pick.addEventListener('click', () => { closeSpringEventModal(); openSpringSouvenirModal(); });
+      section.appendChild(pick);
+      host.appendChild(section);
+    }
     return;
   }
   if (calendar.canVoluntarilyComplete) {
@@ -1388,7 +1393,7 @@ function renderSpringFinal() {
   choose.textContent = text('Выбрать след через «Облик»', 'Pick a trail through Appearance');
   const eligible = springSouvenirChoices();
   const settled = getSpringTrailRewardProgress().some(reward => reward.selected);
-  choose.hidden = !eligible.length && !settled;
+  choose.hidden = settled || !eligible.length;
   choose.addEventListener('click', () => { closeSpringModal('spring-final-modal'); openSpringSouvenirModal(); });
   const done = document.createElement('button');
   done.type = 'button';
@@ -1450,6 +1455,10 @@ function renderSpringSouvenir() {
 export function openSpringSouvenirModal() {
   const modal = springEl('spring-souvenir-modal');
   if (!modal) return;
+  // Nothing to pick (no earned trails, or the one-time pick is already made):
+  // the pick window does not appear at all, from any entry point.
+  const settled = getSpringTrailRewardProgress().some(reward => reward.selected);
+  if (settled || !springSouvenirChoices().length) return;
   renderSpringSouvenir();
   modal.hidden = false;
 }
@@ -1641,33 +1650,12 @@ export function refreshSpringUi() {
     updateSpringMusicState();
   }
   if (afterEvent) {
+    // The spring event leaves the garage for good at the cutoff: no archive
+    // row hangs there. The one-time souvenir pick lives in «Облик» instead.
     if (springMusicBtn) springMusicBtn.hidden = true;
-    if (!visible) { if (progress) progress.textContent = ''; return; }
-    if (progress) progress.textContent = text('Архив', 'Archive');
-    const addArchiveText = (value, tag = 'p') => {
-      const node = document.createElement(tag); node.textContent = value; host.appendChild(node); return node;
-    };
-    addArchiveText(text('Архив весеннего события', 'Spring event archive'), 'strong');
-    const { bucket } = readBucket();
-    const trails = springTrailSouvenirArchive({ nowMs, trailIds: bucket.trailSouvenirs });
-    const selectedTrailId = bucket.selectedTrailId;
-    if (bucket.completedAt) {
-      addArchiveText(springCompleteLines()[1]);
-      addArchiveText(springCompleteLines()[2]);
-    }
-    const souvenir = document.createElement('button');
-    souvenir.type = 'button'; souvenir.className = 'spring-primary-btn';
-    souvenir.textContent = text('Облик · выбор сувенира', 'Appearance · souvenir pick');
-    souvenir.addEventListener('click', () => { closeSpringEventModal(); openSpringSouvenirModal(); });
-    host.appendChild(souvenir);
-    if (trails?.length) {
-      const titles = trails.map(id => {
-        const reward = SPRING_TRAIL_REWARDS.find(item => item.id === id);
-        const trailLabel = reward ? text(reward.titleRu, reward.titleEn) : id;
-        return id === selectedTrailId ? `${trailLabel} · ${text('выбрано', 'selected')}` : trailLabel;
-      });
-      addArchiveText(titles.join(' · '));
-    } else addArchiveText(text('Следов-сувениров пока нет.', 'No trail souvenirs recorded.'));
+    if (button) button.hidden = true;
+    if (springGarageRow) springGarageRow.hidden = true;
+    if (progress) progress.textContent = '';
     return;
   }
   if (quietWindow || !visible) { if (progress) progress.textContent = ''; return; }
