@@ -2052,6 +2052,8 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .class-picker:not(.region-mode-open) .picker-main > #garage-seasonal-banner { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > #valentine-garage-button { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > #valentine-garage-row { order:2; margin:0; }
+.class-picker:not(.region-mode-open) .picker-main > #spring-garage-row { order:2; margin:0; }
+.class-picker:not(.region-mode-open) .picker-main > #spring-garage-pending { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > .telegram-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-profile-status,
 .class-picker:not(.region-mode-open) .picker-main > #picker-save-status:not([data-save-alert="1"]) { display:none !important; }
@@ -11481,7 +11483,6 @@ button.tab {font:inherit; cursor:pointer}
 .spring-body {padding-top:10px}
 .spring-body .counter {text-align:left;font-size:16px;margin:12px 2px 0;color:#eaffea}
 .spring-count {text-align:left;font-size:16px;margin:12px 2px 8px}
-.ded-bubble {position:absolute;left:4%;top:11%;width:60%;z-index:8;background:rgba(8,16,12,.86);border:1px solid rgba(216,179,114,.65);border-radius:12px;padding:8px 11px;pointer-events:none}
 .trail-section {border:1px solid rgba(216,179,114,.35);border-radius:16px;padding:12px 14px;margin-top:14px;background:rgba(13,26,20,.45)}
 .ts-title {font-size:18px;color:#ffe9c8;margin:2px 0 6px}
 .ts-intro {font-size:13.5px;color:#b7cbb4;margin:0 0 10px;line-height:1.45}
@@ -11568,7 +11569,6 @@ button.tab {font:inherit; cursor:pointer}
 .spring-tabs {gap:6px;padding:8px 10px 0;background:transparent;border-bottom:1px solid rgba(255,255,255,.09)}
 .spring-tab {display:flex;align-items:center;justify-content:center;gap:3px;min-height:40px;padding:7px 3px;border-radius:12px 12px 0 0;border-bottom:none;font-size:clamp(10.5px,3vw,13px);white-space:nowrap}
 .spring-tab.is-active {margin-bottom:-1px}
-.ded-bubble {left:5%;top:8%;width:78%;background:rgba(8,16,12,.92)}
 .row-zone {margin-top:4px}
 .spring-body {padding-top:6px}
 .ss-head {display:flex;align-items:center;gap:10px;margin:10px 0 6px}
