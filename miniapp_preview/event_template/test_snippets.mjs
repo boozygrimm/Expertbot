@@ -70,4 +70,11 @@ test('debug panel carries the your-event slider block', () => {
   const src = readFileSync(new URL('./src/dev_tools.js', import.meta.url), 'utf8');
   assert.match(src, /id: 'dev-your-event-main-slider'/, 'main slider registered');
   assert.match(src, /main: true/, 'main field carries presets');
+  // Unified seasonal contract: enabled only in-window with a ready pack;
+  // the shared off-season label; seeding refuses off-window writes.
+  assert.match(src, /enabled: state => state\.inWindow && state\.pack === 'ready'/, 'slider follows the window+pack contract');
+  assert.match(src, /devOutOfSeason/, 'off-season label is the shared key');
+  const modSrc = readFileSync(new URL('./src/your_event.js', import.meta.url), 'utf8');
+  assert.match(modSrc, /if \(!isYourEventPackWindow\(\)\) return \{ ok: false, reason: 'not_in_window' \};/, 'dev seeding refuses off-season writes');
+  assert.match(modSrc, /inWindow: isYourEventPackWindow\(\)/, 'dev reader reports the pack window');
 });
