@@ -365,6 +365,9 @@ export const COSMETIC_TRAILS = Object.freeze({
   spr_trail_pollen: { id: 'spr_trail_pollen', glyph: '🌼', particleStyle: 'stardust', colors: [[255,243,176],[214,232,138],[255,214,102],[240,255,210]], swatch: 'linear-gradient(90deg,#fff3b0,#d6e88a,#ffd662)', sample: '<svg class="spring-trail-sample" viewBox="0 0 180 56" role="img" aria-label="Жёлто-зелёная пыльца"><path d="M8 40 C35 40 39 15 66 19 S97 47 122 30 149 12 172 17" class="trail-path-glow" stroke="#d6e88a"/><path d="M8 40 C35 40 39 15 66 19 S97 47 122 30 149 12 172 17" class="trail-path-main trail-orbit" stroke="#e8f0a0"/><path d="M8 40 C35 40 39 15 66 19 S97 47 122 30 149 12 172 17" class="trail-path-core trail-path-dash"/><circle cx="172" cy="17" r="4.3" fill="#fffbe0" class="trail-tip"/><circle cx="172" cy="17" r="8" fill="#ffe27a" opacity=".3"/><circle cx="49" cy="22" r="2" fill="#fffff0"/><circle cx="104" cy="38" r="1.7" fill="#f4ffb8"/><circle cx="139" cy="21" r="1.5" fill="#ffeeb0"/></svg>' },
   spr_trail_petals: { id: 'spr_trail_petals', glyph: '🌸', particleStyle: 'stardust', colors: [[255,183,213],[255,240,245],[244,143,177],[255,205,226]], swatch: 'linear-gradient(90deg,#ffb7d5,#fff0f5,#f48fb1)', sample: '<svg class="spring-trail-sample" viewBox="0 0 180 56" role="img" aria-label="Розовые лепестки"><path d="M8 34 C32 18 44 44 68 36 S98 14 124 26 150 44 172 30" class="trail-path-glow" stroke="#f48fb1"/><path d="M8 34 C32 18 44 44 68 36 S98 14 124 26 150 44 172 30" class="trail-path-main trail-orbit" stroke="#ffb7d5"/><path d="M8 34 C32 18 44 44 68 36 S98 14 124 26 150 44 172 30" class="trail-path-core trail-path-dash"/><circle cx="172" cy="30" r="4.3" fill="#fff5f9" class="trail-tip"/><circle cx="172" cy="30" r="8" fill="#ffabc9" opacity=".3"/><circle cx="49" cy="27" r="2" fill="#fff0f5"/><circle cx="104" cy="23" r="1.7" fill="#ffd9e8"/><circle cx="139" cy="36" r="1.5" fill="#ffe3ee"/></svg>' },
   spr_trail_vine: { id: 'spr_trail_vine', glyph: '🌺', particleStyle: 'stardust', colors: [[255,120,150],[235,90,140],[255,170,140],[190,222,150]], swatch: 'linear-gradient(90deg,#ff7896,#eb5a8c,#ffaa8c)', sample: '<svg class="spring-trail-sample" viewBox="0 0 180 56" role="img" aria-label="Малиновая икебанная лоза"><path d="M8 30 C30 12 42 48 64 34 S92 10 118 24 148 46 172 28" class="trail-path-glow" stroke="#eb5a8c"/><path d="M8 30 C30 12 42 48 64 34 S92 10 118 24 148 46 172 28" class="trail-path-main trail-orbit" stroke="#ff7896"/><path d="M8 30 C30 12 42 48 64 34 S92 10 118 24 148 46 172 28" class="trail-path-core trail-path-dash"/><path d="M8 40 C30 26 46 52 68 44 S100 24 126 36 152 52 172 42" fill="none" stroke="#ffaa8c" stroke-width="2.2" stroke-linecap="round" opacity=".9"/><circle cx="172" cy="28" r="4.5" fill="#fff2f4" class="trail-tip"/><circle cx="172" cy="28" r="9" fill="#ff6f91" opacity=".28"/><circle cx="52" cy="24" r="2" fill="#ffeef2"/><circle cx="106" cy="21" r="1.7" fill="#ffd9de"/><circle cx="143" cy="38" r="1.5" fill="#ffe0d6"/></svg>' },
+  dac_trail_smoke: { id: 'dac_trail_smoke', glyph: '💨', particleStyle: 'stardust', colors: [[200,205,210],[150,158,168],[230,233,236],[170,178,190]], swatch: 'linear-gradient(90deg,#c8cdd2,#969ea8,#e6e9ec)', sample: '<svg class="dacha-trail-sample" viewBox="0 0 180 56" role="img" aria-label="Серый дымок с мангала"><path d="M8 44 C30 44 28 30 48 32 S72 44 92 30 S124 12 148 20 166 30 172 24" class="trail-path-glow" stroke="#aab4c0"/><path d="M8 44 C30 44 28 30 48 32 S72 44 92 30 S124 12 148 20 166 30 172 24" class="trail-path-main trail-orbit" stroke="#aab4c0"/><path d="M8 44 C30 44 28 30 48 32 S72 44 92 30 S124 12 148 20 166 30 172 24" class="trail-path-core trail-path-dash"/><circle cx="172" cy="24" r="4.3" fill="#f4f6f8" class="trail-tip"/><circle cx="172" cy="24" r="8" fill="#aab4c0" opacity=".3"/><circle cx="49" cy="27" r="2" fill="#ffffff"/><circle cx="105" cy="34" r="1.7" fill="#eef1f4"/><circle cx="139" cy="21" r="1.5" fill="#dde3e9"/></svg>' },
+  dac_trail_hangar: { id: 'dac_trail_hangar', glyph: '🏕️', particleStyle: 'stardust', colors: [[240,214,170],[200,160,110],[250,235,200],[220,180,130]], swatch: 'linear-gradient(90deg,#f0d6aa,#c8a06e,#faebc8)', sample: '<svg class="dacha-trail-sample" viewBox="0 0 180 56" role="img" aria-label="Тёплая ангарная пыль и дымок"><path d="M8 38 C34 38 38 16 64 20 S96 46 120 30 148 12 172 18" class="trail-path-glow" stroke="#d8a860"/><path d="M8 38 C34 38 38 16 64 20 S96 46 120 30 148 12 172 18" class="trail-path-main trail-orbit" stroke="#d8a860"/><path d="M8 38 C34 38 38 16 64 20 S96 46 120 30 148 12 172 18" class="trail-path-core trail-path-dash"/><path d="M8 44 C30 44 36 26 60 29 S92 50 116 39 146 22 172 26" fill="none" stroke="#f0d6a0" stroke-width="2.2" stroke-linecap="round" opacity=".9"/><circle cx="172" cy="18" r="4.3" fill="#fff4dc" class="trail-tip"/><circle cx="172" cy="18" r="8" fill="#e8c88a" opacity=".3"/><circle cx="52" cy="24" r="2" fill="#fff8e6"/><circle cx="104" cy="37" r="1.7" fill="#ffecc4"/><circle cx="139" cy="21" r="1.5" fill="#fff2d4"/></svg>' },
+  dac_trail_sun: { id: 'dac_trail_sun', glyph: '☀️', particleStyle: 'stardust', colors: [[255,232,150],[255,190,80],[255,245,200],[255,210,110]], swatch: 'linear-gradient(90deg,#ffe896,#ffbe50,#fff5c8)', sample: '<svg class="dacha-trail-sample" viewBox="0 0 180 56" role="img" aria-label="Солнечные зайчики искусственного солнца"><path d="M8 40 C33 38 39 14 65 16 S92 47 116 39 143 12 172 14" class="trail-path-glow" stroke="#ffbe50"/><path d="M8 40 C33 38 39 14 65 16 S92 47 116 39 143 12 172 14" class="trail-path-main trail-orbit" stroke="#ffbe50"/><path d="M8 40 C33 38 39 14 65 16 S92 47 116 39 143 12 172 14" class="trail-path-core trail-path-dash"/><path d="M8 46 C30 42 38 24 62 25 S94 48 118 44 146 22 172 22" fill="none" stroke="#ffe08a" stroke-width="2" stroke-linecap="round" opacity=".92"/><circle cx="172" cy="14" r="4.5" fill="#fff7d8" class="trail-tip"/><circle cx="172" cy="14" r="9" fill="#ffd94d" opacity=".3"/><path d="M50 11v8m-4-4h8M120 29v7m-3.5-3.5h7" stroke="#ffdf8a" stroke-width="1.4" stroke-linecap="round" opacity=".9"/><circle cx="89" cy="20" r="1.7" fill="#fffbe8"/><circle cx="140" cy="34" r="1.5" fill="#fff3c0"/></svg>' },
   // Legacy IDs remain usable for anyone who already received them. They are
   // not granted by Advent or advertised as upcoming event rewards.
   trail_ice_cyclone: { id: 'trail_ice_cyclone', glyph: '☄️', particleStyle: 'frost', colors: [[188,232,255],[120,180,255],[236,250,255],[150,206,255]], swatch: 'linear-gradient(90deg,#bce8ff,#78b4ff,#96ceff)' },
@@ -489,6 +492,9 @@ export const ADVENT_RU = Object.freeze({
   wardrobeSpringSouvenirTitle: 'Вирус икебаны · сувенир события',
   wardrobeSpringSouvenirEntryHint: 'Заработанные следы весеннего ивента ведут себя так же: выбор одного сувенира — сейчас или позже, без срока.',
   wardrobeSpringSouvenirOpen: 'Выбрать сувенир',
+  wardrobeDachaSouvenirTitle: 'Дачный сезон · сувенир события',
+  wardrobeDachaSouvenirEntryHint: 'Заработанные следы дачного ивента ведут себя так же: выбор одного сувенира — сейчас или позже, без срока.',
+  wardrobeDachaSouvenirOpen: 'Выбрать сувенир',
   wardrobeSnowWinterHint: 'Зимой снегопад в Гараже открыт всем: включай и выключай в любой момент.',
   wardrobeSouvenirTitle: 'Сувенир сезона',
   wardrobeSouvenirOff: 'В переходную неделю можно выбрать одну заработанную вещь уходящего сезона — она останется доступной всегда.',
@@ -788,6 +794,9 @@ export const ADVENT_RU = Object.freeze({
     spr_trail_pollen: 'Пыльца',
     spr_trail_petals: 'Лепестки по ветру',
     spr_trail_vine: 'Икебанная лоза',
+    dac_trail_smoke: 'Дымок',
+    dac_trail_hangar: 'Дача в ангаре',
+    dac_trail_sun: 'У искусственного солнца',
   },
   days: {
     1: { title: 'Снегопад в Гараже', note: '«Опять климат-контроль в ангаре чудит — пошёл мелкий снег прямо под потолком. Зато красиво! Если надоест — выключишь тумблером в Облике.»' },
@@ -891,6 +900,10 @@ const HOOKS = {
   openValentineSouvenir: null,
   springSouvenirPending: null,
   openSpringSouvenir: null,
+  isDachaReward: null,
+  isDachaTrailArchived: null,
+  dachaSouvenirPending: null,
+  openDachaSouvenir: null,
 };
 
 export function registerAdventHooks(hooks) {
@@ -3413,6 +3426,32 @@ function renderSpringSouvenirEntry(body, dict) {
   body.appendChild(panel);
 }
 
+// --- Дача после ивента: выбор сувенира живёт в «Облике» -------------------
+// Запись появляется только когда есть что выбирать; само окно выбора гейтится
+// внутри dacha_event (пустое окно не открывается ниоткуда).
+function dachaSouvenirPickable() {
+  if (!HOOKS.dachaSouvenirPending || !HOOKS.openDachaSouvenir) return null;
+  return HOOKS.dachaSouvenirPending() ? true : null;
+}
+
+function renderDachaSouvenirEntry(body, dict) {
+  if (!dachaSouvenirPickable()) return;
+  const panel = document.createElement('section');
+  panel.className = 'wardrobe-souvenir';
+  const heading = document.createElement('h4');
+  heading.textContent = `🔥 ${dict.wardrobeDachaSouvenirTitle}`;
+  const text = document.createElement('p');
+  text.textContent = dict.wardrobeDachaSouvenirEntryHint;
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'btn';
+  open.id = 'wardrobe-dacha-souvenir-open';
+  open.textContent = dict.wardrobeDachaSouvenirOpen;
+  open.addEventListener('click', () => { closeAdventModal(); HOOKS.openDachaSouvenir(); });
+  panel.append(heading, text, open);
+  body.appendChild(panel);
+}
+
 function renderTreeSouvenirView(body, dict) {
   const cos = readCosmeticsState();
   const retire = treeRetireRecord();
@@ -3488,6 +3527,7 @@ function renderWardrobeTab(body) {
   renderTreeSouvenirEntry(body, cos, dict);
   renderValentineSouvenirEntry(body, dict);
   renderSpringSouvenirEntry(body, dict);
+  renderDachaSouvenirEntry(body, dict);
   const visibleTabs = wardrobeVisibleTabs(ctx);
   if (!visibleTabs.has(WARDROBE_TAB)) {
     WARDROBE_TAB = WARDROBE_TAB_DEFS.find(tab => visibleTabs.has(tab.id))?.id || 'frames';

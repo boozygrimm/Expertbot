@@ -11714,3 +11714,71 @@ button {touch-action:manipulation}
 .spring-trail-sample { width: 96px; height: 54px; display: block; overflow: visible; }
 .trail-card .spring-trail-sample { width: 100%; height: auto; max-width: 110px; }
 .style-chip .spring-trail-sample { width: 44px; height: 26px; flex: 0 0 auto; }
+
+/* Hangar Dacha «Дачный сезон»: garage plot scene, window, tabs, souvenir. */
+.dacha-modal, #garage-dacha-scene { --brass:#d8b372; --brass-soft:rgba(216,179,114,.55); --cream:#ffe9c8; --fire:#ff8a5c; --air:#7fd0e8; --earth:#8fce74; --water:#5cb8e8; --sun:#ffd94d }
+.garage-dacha-scene { position:absolute; left:0; right:0; top:0; height:100dvh; z-index:-1; overflow:hidden; pointer-events:none; opacity:.52; filter:brightness(.68) saturate(.85); }
+.garage-dacha-scene[hidden] { display:none !important; }
+.dacha-garage-zone { position:absolute; inset:0; }
+.dacha-scene-bg { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; object-position:50% 0; }
+.dacha-window-zone { position:relative; }
+.dacha-window-zone .dacha-scene-bg { position:relative; width:100%; height:auto; border-radius:14px; box-shadow:0 18px 50px rgba(0,0,0,.55); }
+.dacha-sun-glow { position:absolute; left:50%; top:0; width:72%; aspect-ratio:1; transform:translate(-50%,-42%); border-radius:50%; background:radial-gradient(circle, rgba(255,217,77,.85), rgba(255,180,60,.35) 45%, transparent 70%); pointer-events:none; z-index:1; opacity:0; }
+.dacha-prop { position:absolute; transform:translateX(-50%); pointer-events:none; filter:drop-shadow(0 4px 8px rgba(0,0,0,.55)); z-index:3; }
+.dacha-sun { z-index:2; }
+.dacha-loungers { z-index:2; }
+.dacha-mangal { z-index:4; }
+.dacha-viewer { position:relative; width:100%; }
+.dacha-garage-row { display:flex; align-items:stretch; gap:6px; margin:0 0 8px; }
+.dacha-garage-row[hidden] { display:none !important; }
+.dacha-garage-button { display:flex; align-items:center; gap:10px; flex:1 1 auto; min-width:0; margin:0 0 8px; padding:9px 12px; border:1px solid rgba(255,138,92,.46); border-radius:12px; background:linear-gradient(135deg, rgba(66,44,30,.94), rgba(35,22,22,.96)); color:#f7ead2; font:600 12px/1.4 system-ui, sans-serif; text-align:left; cursor:pointer; }
+.dacha-garage-row .dacha-garage-button { margin:0; }
+.dacha-music-btn { flex:none; width:48px; min-height:44px; padding:4px; display:grid; place-items:center; border:1px solid rgba(216,179,114,.42); border-radius:12px; background:linear-gradient(135deg, rgba(52,36,24,.92), rgba(26,18,14,.94)); cursor:pointer; }
+.dacha-music-btn[hidden] { display:none !important; }
+.dacha-music-btn img { display:block; width:100%; max-height:40px; object-fit:contain; pointer-events:none; -webkit-user-drag:none; }
+.dacha-music-btn.is-active { border-color:rgba(255,216,102,.9); background:linear-gradient(135deg, rgba(94,62,18,.95), rgba(52,32,12,.96)); box-shadow:0 0 12px rgba(255,206,94,.28); }
+.dacha-music-btn:focus-visible { outline:2px solid #ffd94d; outline-offset:2px; }
+.dacha-garage-button[hidden] { display:none !important; }
+.dacha-garage-static { cursor:default; }
+.dacha-garage-static .dacha-garage-label { text-transform:none; letter-spacing:normal; }
+.dacha-garage-icon { font-size:17px; line-height:1; flex:0 0 auto; }
+.dacha-garage-text { display:flex; flex-direction:column; align-items:flex-start; gap:1px; flex:1 1 auto; min-width:0; text-align:left; }
+.dacha-garage-label { font-size:13px; font-weight:700; letter-spacing:.02em; line-height:1.25; color:#f3e2c8; white-space:normal; }
+.dacha-garage-meta { font-size:11px; line-height:1.3; color:#d8a878; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.dacha-garage-caret { font-size:16px; line-height:1; color:#ff8a5c; }
+.dacha-modal { position:fixed; inset:0; z-index:98; display:flex; align-items:center; justify-content:center; padding:12px; background:rgba(10,6,4,.965); }
+.dacha-modal[hidden] { display:none !important; }
+.dacha-card { width:min(440px,100%); max-height:calc(100dvh - 24px); display:flex; flex-direction:column; border-radius:18px; border:1px solid rgba(216,179,114,.45); background:linear-gradient(180deg,#2a2019,#191310); color:#f2e7d6; overflow:hidden; }
+.dacha-header { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid rgba(255,255,255,.08); }
+.dacha-header h3 { margin:0; font-size:16px; color:#ffe9c8; }
+.dacha-tabs { display:flex; gap:6px; padding:8px 10px 0; background:transparent; border-bottom:1px solid rgba(255,255,255,.09); overflow-x:auto; scrollbar-width:none; }
+.dacha-tabs::-webkit-scrollbar { display:none; }
+.dacha-tabs[hidden] { display:none !important; }
+.dacha-tab { flex:1 1 0; display:flex; align-items:center; justify-content:center; gap:3px; min-width:0; min-height:40px; padding:7px 3px; border:1px solid rgba(255,255,255,.12); border-radius:12px 12px 0 0; border-bottom:none; background:rgba(36,26,20,.72); color:#ead9bd; font:600 clamp(10.5px,3vw,13px)/1.15 system-ui, sans-serif; white-space:nowrap; cursor:pointer; }
+.dacha-tab.is-active { margin-bottom:-1px; border-color:rgba(216,179,114,.72); background:linear-gradient(180deg, rgba(122,84,40,.95), rgba(70,48,28,.95)); color:#fff6dd; }
+.dacha-tab:focus-visible { outline:2px solid var(--brass); outline-offset:2px; }
+.dacha-body { padding:6px 12px 14px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+.dacha-body h2 { margin:16px 0 8px; }
+.dacha-count { text-align:center; font-size:13px; color:#e8d5b5; margin:8px 0 0; }
+.dacha-sun-line { text-align:center; font-size:12.5px; color:#ffd94d; margin:2px 0 0; }
+.dacha-primary-btn { min-height:36px; width:100%; margin-top:6px; padding:8px 12px; border:1px solid rgba(255,213,140,.72); border-radius:10px; background:linear-gradient(135deg,#8a5a35,#5f3d22); color:#fff7e9; font:700 12px/1.2 system-ui, sans-serif; cursor:pointer; }
+.dacha-secondary-btn { min-height:34px; width:100%; margin-top:8px; padding:7px 12px; border:1px solid rgba(255,255,255,.16); border-radius:10px; background:rgba(255,255,255,.05); color:#ecdfc8; font:600 12px/1.2 system-ui, sans-serif; cursor:pointer; }
+.dacha-primary-btn[hidden], .dacha-secondary-btn[hidden] { display:none !important; }
+.dacha-final-head { display:flex; align-items:center; gap:9px; margin-bottom:8px; }
+.dacha-final-head img { width:46px; height:46px; border-radius:50%; object-fit:cover; border:1px solid rgba(216,179,114,.6); }
+.dacha-final-head strong { color:#ffe2a6; font:700 13px/1.3 system-ui, sans-serif; }
+.dacha-body > .dacha-final-head + p, #dacha-final-body p { margin:0 0 8px; color:#ecdcc0; font:500 12px/1.5 system-ui, sans-serif; }
+.dacha-souvenir-hint { margin:0 0 9px; color:#e8d5b5; font:500 12px/1.5 system-ui, sans-serif; }
+.dacha-souvenir-options { display:grid; gap:7px; margin:0 0 4px; }
+.dacha-souvenir-options button { min-height:38px; padding:8px 10px; border:1px solid rgba(216,179,114,.4); border-radius:9px; background:#2e2119; color:#f5ead7; text-align:left; font:600 12px/1.2 system-ui, sans-serif; cursor:pointer; }
+.dacha-souvenir-options button:disabled { opacity:.72; cursor:default; }
+.dacha-complete-note { margin-top:8px; padding:8px 9px; border:1px solid rgba(255,138,92,.3); border-radius:10px; background:rgba(44,26,26,.5); }
+.dacha-complete-note strong { display:block; margin-bottom:2px; }
+.dacha-dialog-speaker { display:block; color:#ffe2a6; font:700 12px/1.3 system-ui, sans-serif; margin-bottom:2px; }
+.dacha-secondary-empty { margin:10px 2px; color:#e0cdb0; font-size:12px; line-height:1.5; }
+.dacha-secondary-heading { color:#ffe9c8; font-size:13px; }
+.dacha-trail-sample { width:96px; height:54px; display:block; overflow:visible; }
+.trail-card .dacha-trail-sample { width:100%; height:auto; max-width:110px; }
+.style-chip .dacha-trail-sample { width:44px; height:26px; flex:0 0 auto; }
+.cell.type-ornament .dacha-loot-art { filter:drop-shadow(0 0 5px rgba(255,138,92,.5)); }
+.cell.type-ornament .dacha-loot-expired { color:#c9a58f; font:700 1.5rem/1 system-ui, sans-serif; opacity:.62; }

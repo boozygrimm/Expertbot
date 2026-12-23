@@ -9,6 +9,7 @@ import { applyChainEffects, audioCoinChain, audioEnemy, audioPotionChain, audioS
 import { applySpecialAbilities, claimOrnament, claimTrophy, enemyGetAttack, fadeScrollLeechLabel, frozenSkull, gameOver, oldSkull, openModal } from './modals_garage.js';
 import { UPDATES_OPEN } from './init_onboarding.js';
 import { onSeasonalChainResolved } from './seasonal_event.js';
+import { onDachaChainResolved } from './dacha_event.js';
 
 // Pretzel mode: every diagonal step whose (min x, min y) key repeats in the
 // chain counts as a crossing; 5/10/15 crossings rate 1/2/3, and 15+ is a
@@ -71,6 +72,7 @@ export function resolveChain() {
   else if (committed && S.chainType === 'shield') audioShieldChain();
   if (!committed || !skulls.length) fadeScrollLeechLabel();
   if (committed) onSeasonalChainResolved(chain.length);
+  if (committed) onDachaChainResolved(chain.length);
   S.resolving = true;
   S.actionCommitted = committed;
   if (committed) {

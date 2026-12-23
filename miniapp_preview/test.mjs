@@ -9,6 +9,7 @@ import { build, buildSync } from 'esbuild';
 import { activateValentineDisplay, completeValentineEvent, completeValentineIntroduction, februaryCalendar, februaryDates, markValentineCardCommsShown, mergeValentineProgress, readPendingValentineCardComms, readValentineStory, readValentineTrailArchive, recordValentineArtifact, recordValentineCard, recordValentineGift, recordValentineTrailGrants, recordValentineTrailSouvenir, valentineCardIds, valentineGiftIds } from './holiday_foundation/valentine.mjs';
 import { createValentinePackLoader, VALENTINE_PACK_MANIFEST_SHA } from './src/valentine_pack.mjs';
 import { applyDevSpringProgress, completeSpringEvent, readDevSpringProgress, readSpringCollection, recordSpringSeed, SPRING_POT_IDS, SPRING_POTS, SPRING_IKEBANAS, SPRING_TRAILS, springIkebanasUnlocked, springStageForPot, springTrailsUnlocked, recordSpringIkebana, readSpringIkebanaIds, springCalendar, springDates } from './holiday_foundation/spring.mjs';
+import { DACHA_ITEMS, DACHA_ITEM_IDS, DACHA_RECIPES, DACHA_TALES, applyDevDachaProgress, completeDachaEvent, completeDachaIntroduction, dachaCalendar, dachaCycleYearAt, dachaDates, dachaRecipeForMonster, dachaSunState, dachaTrailsUnlocked, readDachaCollection, readDevDachaProgress, recordDachaArtifact, recordDachaChain, recordDachaItem, recordDachaRecipe, recordDachaSpecialKill, recordDachaTale } from './holiday_foundation/dacha.mjs';
 
 const require = createRequire(import.meta.url);
 const _shardMatch = String(process.env.RAID_SHARD || '').match(/^(\d+)\/(\d+)$/);
@@ -6625,7 +6626,7 @@ test('Advent capsules: a repeat of an owned item pays out, a story day never tur
 
 test('modular ES source tree: every module exists under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
-    'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'app_update.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'dev_clock.js', 'dev_tools.js', 'i18n.js',
+    'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'app_update.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'dacha_event.js', 'dev_clock.js', 'dev_tools.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
     'perf_settings.js', 'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'spring_event.js', 'state_storage.js', 'story_lore.js', 'tree_retire.js', 'turn_resolution.js', 'valentine_event.js',
   ];
@@ -8994,6 +8995,10 @@ test('debug panel generator carries the event slider blocks', () => {
   assert.match(src, /id: 'dev-gifts-slider', valueId: 'dev-gifts-value', label: 'Февральские подарки', labelKey: 'devGifts', min: 0, max: 20, main: true/, 'gift slider covers 0..20 as the February main');
   assert.match(src, /id: 'dev-cards-slider', valueId: 'dev-cards-value', label: 'Валентинки', labelKey: 'devCards', min: 0, max: 29/, 'letter slider covers 0..29 as the February additional');
   assert.match(src, /id: 'dev-spring-slider', valueId: 'dev-spring-value', label: 'Весенние горшочки', labelKey: 'devSpringPots', min: 0, max: SPRING_POT_COUNT, main: true/, 'spring slider is the spring main');
+  assert.match(src, /id: 'dev-dacha-items-slider', valueId: 'dev-dacha-items-value', label: 'Дачные предметы', labelKey: 'devDachaItems', min: 0, max: DACHA_ITEM_COUNT, main: true/, 'dacha items slider is the dacha main');
+  assert.match(src, /id: 'dev-dacha-recipes-slider', valueId: 'dev-dacha-recipes-value', label: 'Рецепты маринадов', labelKey: 'devDachaRecipes', min: 0, max: DACHA_RECIPES\.length/, 'dacha recipe slider covers all 31 marinades');
+  assert.match(src, /id: 'dev-dacha-tales-slider', valueId: 'dev-dacha-tales-value', label: 'Байки у мангала', labelKey: 'devDachaTales', min: 0, max: DACHA_TALES\.length/, 'dacha tale slider covers all 10 campfire tales');
+  assert.match(src, /id: 'dev-dacha-sun-slider', valueId: 'dev-dacha-sun-value', label: 'Искусственное солнце', labelKey: 'devDachaSun', min: 0, max: 6, main: true/, 'dacha sun slider steps through the seven presets');
   assert.match(src, /id: 'dev-tree-ornaments-slider', valueId: 'dev-tree-ornaments-value', label: 'Ёлочные игрушки', labelKey: 'devTreeOrnaments', min: 0, max: 20, main: true/, 'tree ornaments slider covers 0..20 as the tree main');
   assert.match(src, /id: 'dev-tree-garlands-slider', valueId: 'dev-tree-garlands-value', label: 'Гирлянды ангара', labelKey: 'devTreeGarlands', min: 0, max: 6/, 'garland slider covers the six hangar zones');
   assert.match(src, /data-dev-preset=/, 'main fields render preset buttons');
@@ -9009,8 +9014,12 @@ test('debug panel generator carries the event slider blocks', () => {
   assert.match(css, /\.dev-slider-controls \{ display: grid; grid-template-columns: 42px minmax\(0, 1fr\) 42px;/, 'the slider row is a grid: the phone WebView collapses a flex range to its thumb, a grid cell cannot shrink');
   assert.match(css, /\.dev-range \{[^}]*touch-action: none;/, 'the custom slider owns touch dragging without scrolling the panel');
   assert.match(src, /enabled: state => state\.inWindow && state\.pack === 'ready'/, 'seasonal sliders only move inside their pack window');
-  assert.equal(src.split("enabled: state => state.inWindow && state.pack === 'ready'").length - 1, 5,
-    'all five seasonal fields (gifts, cards, spring, ornaments, garlands) share the window+pack enabled contract');
+  assert.equal(src.split("enabled: state => state.inWindow && state.pack === 'ready'").length - 1, 9,
+    'all nine seasonal fields (gifts, cards, spring, ornaments, garlands, dacha items, recipes, tales, sun) share the window+pack enabled contract');
+  assert.match(src, /helpId: 'dev-dacha-help'/, 'the dacha block explains its seeding too');
+  const dachaSrc = readFileSync(new URL('./src/dacha_event.js', import.meta.url), 'utf8');
+  assert.match(dachaSrc, /if \(!isDachaPackWindow\(\)\) return \{ ok: false, reason: 'not_in_window' \};/, 'dacha dev seeding refuses off-season writes');
+  assert.match(dachaSrc, /inWindow: isDachaPackWindow\(\)/, 'the dacha dev reader reports its pack window');
   const springSrc = readFileSync(new URL('./src/spring_event.js', import.meta.url), 'utf8');
   assert.match(springSrc, /if \(!isSpringPackWindow\(\)\) return \{ ok: false, reason: 'not_in_window' \};/, 'spring dev seeding refuses off-season writes instead of planting December pots');
   assert.match(springSrc, /inWindow: isSpringPackWindow\(\)/, 'the spring dev reader reports its calendar window to the panel');
@@ -9022,6 +9031,125 @@ test('debug panel generator carries the event slider blocks', () => {
   assert.match(seasonalSrc, /inWindow: isTreePackWindow\(\)/, 'the tree dev reader reports its pack window');
   const localeSrc = readFileSync(new URL('./src/locale_en.js', import.meta.url), 'utf8');
   assert.match(localeSrc, /devOutOfSeason: 'Out of season'/, 'the off-season state has one shared English label');
+});
+
+test('dacha calendar is annual by date: download, event, retire from Jun 10, end Jul 1', () => {
+  for (const year of [2027, 2256]) {
+    const dates = dachaDates(year);
+    assert.equal(dates.downloadAt, Date.UTC(year, 3, 24));
+    assert.equal(dates.eventAt, Date.UTC(year, 4, 1));
+    assert.equal(dates.voluntaryCompletionAt, Date.UTC(year, 5, 10));
+    assert.equal(dates.eventEndsAt, Date.UTC(year, 6, 1));
+    assert.equal(dachaCycleYearAt(Date.UTC(year, 4, 15)), year);
+    assert.equal(dachaCalendar(year, dates.downloadAt - 1).period, 'before_download');
+    assert.equal(dachaCalendar(year, dates.downloadAt).period, 'download_only');
+    assert.equal(dachaCalendar(year, dates.downloadAt).mayRequestPack, true);
+    assert.equal(dachaCalendar(year, dates.eventAt).canDropOrCollectLoot, true);
+    assert.equal(dachaCalendar(year, dates.voluntaryCompletionAt).canVoluntarilyComplete, true);
+    assert.equal(dachaCalendar(year, dates.eventEndsAt).period, 'after_event');
+    assert.equal(dachaCalendar(year, dates.eventEndsAt).ignorePendingLoot, true);
+  }
+});
+
+test('dacha catalog holds 20 elemental items, 31 monster recipes and 10 pilot tales', () => {
+  assert.equal(DACHA_ITEMS.length, 20);
+  assert.equal(new Set(DACHA_ITEM_IDS).size, 20);
+  for (const region of ['fire', 'air', 'earth', 'water']) {
+    assert.equal(DACHA_ITEMS.filter(item => item.region === region).length, 5, `${region} contributes five portal finds`);
+  }
+  assert.equal(DACHA_RECIPES.length, 31);
+  assert.deepEqual(DACHA_RECIPES.map(entry => entry.monsterType).sort((a, b) => a - b),
+    Array.from({ length: 31 }, (_, index) => index + 2), 'one marinade per special monster type 2..32');
+  assert.equal(DACHA_TALES.length, 10);
+  assert.deepEqual(new Set(DACHA_TALES.map(entry => entry.pilotId)),
+    new Set(['adventurer', 'barbarian', 'mage', 'ranger', 'rogue', 'paladin', 'priest', 'raider', 'warrior', 'assassin']));
+  assert.equal(dachaRecipeForMonster(2).monsterType, 2);
+  assert.equal(dachaRecipeForMonster(99), null);
+});
+
+test('dacha story records the mangal and intro, then the catalog, then secondary loot after 20/20', () => {
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  const year = 2027, nowMs = Date.UTC(year, 4, 10);
+  assert.equal(recordDachaRecipe(storage, { year, recipeId: DACHA_RECIPES[0].id }).reason, 'collection_incomplete');
+  assert.equal(recordDachaTale(storage, { year, taleId: DACHA_TALES[0].id }).reason, 'collection_incomplete');
+  assert.equal(completeDachaIntroduction(storage, { year, nowMs }).reason, 'no_artifact');
+  assert.deepEqual(recordDachaArtifact(storage, { year, nowMs }), { ok: true, added: true, stage: 'artifact_found' });
+  assert.equal(recordDachaArtifact(storage, { year, nowMs }).added, false);
+  assert.equal(completeDachaIntroduction(storage, { year, nowMs }).ok, true);
+  assert.deepEqual(recordDachaItem(storage, { year, itemId: DACHA_ITEMS[0].id }), { ok: true, added: true, count: 1, complete: false });
+  assert.equal(recordDachaItem(storage, { year, itemId: DACHA_ITEMS[0].id }).added, false);
+  assert.equal(recordDachaItem(storage, { year, itemId: 'dac_unknown' }).reason, 'unknown_item');
+  for (const item of DACHA_ITEMS.slice(1)) recordDachaItem(storage, { year, itemId: item.id });
+  const full = readDachaCollection(storage, { year });
+  assert.equal(full.complete, true);
+  assert.equal(full.count, 20);
+  assert.equal(recordDachaRecipe(storage, { year, recipeId: DACHA_RECIPES[0].id }).added, true);
+  assert.equal(recordDachaRecipe(storage, { year, recipeId: DACHA_RECIPES[0].id }).added, false);
+  assert.equal(recordDachaRecipe(storage, { year, recipeId: 'dac_recipe_unknown' }).reason, 'unknown_entry');
+  assert.equal(recordDachaTale(storage, { year, taleId: DACHA_TALES[0].id }).added, true);
+  assert.equal(readDachaCollection(storage, { year }).secondaryCount, 2);
+});
+
+test('dacha voluntary completion waits for Jun 10 unless the catalog is complete', () => {
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  const year = 2027;
+  recordDachaItem(storage, { year, itemId: DACHA_ITEMS[0].id });
+  assert.equal(completeDachaEvent(storage, { year, nowMs: Date.UTC(year, 4, 20) }).reason, 'too_early');
+  const done = completeDachaEvent(storage, { year, nowMs: Date.UTC(year, 5, 10) });
+  assert.equal(done.ok, true);
+  assert.equal(done.alreadyCompleted, false);
+  assert.equal(completeDachaEvent(storage, { year, nowMs: Date.UTC(year, 5, 11) }).alreadyCompleted, true);
+});
+
+test('dacha sun ignites from battle stats in garland-like steps with partial brightness', () => {
+  assert.equal(dachaSunState({}).brightness, 0);
+  assert.equal(dachaSunState({ maxChain: 3 }).litSteps, 0);
+  assert.ok(dachaSunState({ maxChain: 3 }).brightness > 0, 'partial progress already glows');
+  assert.equal(dachaSunState({ maxChain: 6 }).spark, true);
+  assert.equal(dachaSunState({ maxChain: 8, chains5Plus: 10 }).litSteps, 3);
+  assert.equal(dachaSunState({ maxChain: 10, chains5Plus: 10, tilesCleared: 120 }).litSteps, 5);
+  assert.equal(dachaSunState({ maxChain: 12 }).full, true);
+  assert.equal(dachaSunState({ specialsKilled: 8 }).full, true);
+  assert.equal(dachaSunState({ maxChain: 12 }).brightness, 1);
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  recordDachaChain(storage, { year: 2027, chainLen: 7 });
+  recordDachaChain(storage, { year: 2027, chainLen: 5 });
+  recordDachaSpecialKill(storage, { year: 2027 });
+  assert.deepEqual(readDachaCollection(storage, { year: 2027 }).stats,
+    { maxChain: 7, chains5Plus: 2, tilesCleared: 12, specialsKilled: 1 });
+});
+
+test('dacha trail thresholds: smoke at 5 items, hangar at 15, sun at 5 secondary finds', () => {
+  assert.deepEqual(dachaTrailsUnlocked([], 0), []);
+  assert.deepEqual(dachaTrailsUnlocked(DACHA_ITEM_IDS.slice(0, 5), 0).map(trail => trail.id), ['dac_trail_smoke']);
+  assert.deepEqual(dachaTrailsUnlocked(DACHA_ITEM_IDS.slice(0, 15), 0).map(trail => trail.id), ['dac_trail_smoke', 'dac_trail_hangar']);
+  assert.deepEqual(dachaTrailsUnlocked(DACHA_ITEM_IDS, 5).map(trail => trail.id), ['dac_trail_smoke', 'dac_trail_hangar', 'dac_trail_sun']);
+});
+
+test('dacha dev seeding plants catalog prefixes and gates secondary behind 20/20', () => {
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  // The foundation refuses seeding unless dev tools are enabled; the Node
+  // harness has no window, so lend one for this test and restore after.
+  const hadWindow = Object.hasOwn(globalThis, 'window');
+  const prevWindow = globalThis.window;
+  globalThis.window = { RaidDebug: { toolsEnabled: () => true } };
+  try {
+    const early = applyDevDachaProgress(storage, { items: 3, recipes: 10, tales: 4 });
+    assert.equal(early.ok, true);
+    assert.deepEqual(readDevDachaProgress(storage), { items: 3, recipes: 0, tales: 0 });
+    applyDevDachaProgress(storage, { items: 20, recipes: 10, tales: 4 });
+    assert.deepEqual(readDevDachaProgress(storage), { items: 20, recipes: 10, tales: 4 });
+    const snapshot = readDachaCollection(storage, { year: dachaCycleYearAt() });
+    assert.deepEqual(snapshot.recipeIds, DACHA_RECIPES.slice(0, 10).map(entry => entry.id));
+    assert.deepEqual(snapshot.taleIds, DACHA_TALES.slice(0, 4).map(entry => entry.id));
+  } finally {
+    if (hadWindow) globalThis.window = prevWindow;
+    else delete globalThis.window;
+  }
 });
 
 test('tree dev sliders seed ornaments and light garland zones by threshold', () => {

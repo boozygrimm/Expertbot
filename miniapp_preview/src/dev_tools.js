@@ -10,6 +10,8 @@ import { pickerOpen, renderClassPicker } from './modals_garage.js';
 import { applyDevValentineProgress, readDevValentineProgress } from './valentine_event.js';
 import { SPRING_POT_COUNT } from '../holiday_foundation/spring.mjs';
 import { applyDevSpringProgress, readDevSpringProgress } from './spring_event.js';
+import { DACHA_ITEM_COUNT, DACHA_RECIPES, DACHA_TALES } from '../holiday_foundation/dacha.mjs';
+import { applyDevDachaProgress, readDevDachaProgress } from './dacha_event.js';
 import { applyDevTreeProgress, readDevTreeProgress } from './seasonal_event.js';
 import { ensureValentinePack } from './valentine_pack.mjs';
 
@@ -116,6 +118,55 @@ const DEV_EVENT_BLOCKS = [
             : tx('Пак не загружен', 'devSpringPackMissing'),
         enabled: state => state.inWindow && state.pack === 'ready',
         apply: value => applyDevSpringProgress({ pots: value }) },
+    ],
+  },
+  {
+    id: 'dacha', title: 'Дачный сезон', titleKey: 'devBlockDacha',
+    help: 'Ползунки перезаписывают дачный прогресс: предметы встают на участок по порядку каталога, рецепты и байки доступны после 20/20, солнце — пресеты боевых статов.',
+    helpKey: 'devDachaHelp', helpId: 'dev-dacha-help',
+    statusEvent: 'raid:dacha-pack-status',
+    read: () => readDevDachaProgress(),
+    fields: [
+      { id: 'dev-dacha-items-slider', valueId: 'dev-dacha-items-value', label: 'Дачные предметы', labelKey: 'devDachaItems', min: 0, max: DACHA_ITEM_COUNT, main: true,
+        get: state => state.items,
+        getText: state => !state.inWindow
+          ? tx('Вне сезона', 'devOutOfSeason')
+          : state.pack === 'ready'
+            ? tx('Предметов: {n}/{max}', 'devDachaItemsValue', { n: String(state.items), max: String(DACHA_ITEM_COUNT) })
+            : tx('Пак не загружен', 'devDachaPackMissing'),
+        enabled: state => state.inWindow && state.pack === 'ready',
+        apply: value => { const s = readDevDachaProgress(); return applyDevDachaProgress({ items: value, recipes: s.recipes, tales: s.tales }); } },
+      { id: 'dev-dacha-recipes-slider', valueId: 'dev-dacha-recipes-value', label: 'Рецепты маринадов', labelKey: 'devDachaRecipes', min: 0, max: DACHA_RECIPES.length,
+        get: state => state.recipes,
+        getText: state => !state.inWindow
+          ? tx('Вне сезона', 'devOutOfSeason')
+          : state.pack !== 'ready'
+            ? tx('Пак не загружен', 'devDachaPackMissing')
+            : state.items < DACHA_ITEM_COUNT
+              ? tx('Сначала собери 20/20', 'devDachaSecondaryLocked')
+              : tx('Рецептов: {n}/{max}', 'devDachaRecipesValue', { n: String(state.recipes), max: String(DACHA_RECIPES.length) }),
+        enabled: state => state.inWindow && state.pack === 'ready' && state.items >= DACHA_ITEM_COUNT,
+        apply: value => { const s = readDevDachaProgress(); return applyDevDachaProgress({ items: s.items, recipes: value, tales: s.tales }); } },
+      { id: 'dev-dacha-tales-slider', valueId: 'dev-dacha-tales-value', label: 'Байки у мангала', labelKey: 'devDachaTales', min: 0, max: DACHA_TALES.length,
+        get: state => state.tales,
+        getText: state => !state.inWindow
+          ? tx('Вне сезона', 'devOutOfSeason')
+          : state.pack !== 'ready'
+            ? tx('Пак не загружен', 'devDachaPackMissing')
+            : state.items < DACHA_ITEM_COUNT
+              ? tx('Сначала собери 20/20', 'devDachaSecondaryLocked')
+              : tx('Баек: {n}/{max}', 'devDachaTalesValue', { n: String(state.tales), max: String(DACHA_TALES.length) }),
+        enabled: state => state.inWindow && state.pack === 'ready' && state.items >= DACHA_ITEM_COUNT,
+        apply: value => { const s = readDevDachaProgress(); return applyDevDachaProgress({ items: s.items, recipes: s.recipes, tales: value }); } },
+      { id: 'dev-dacha-sun-slider', valueId: 'dev-dacha-sun-value', label: 'Искусственное солнце', labelKey: 'devDachaSun', min: 0, max: 6, main: true,
+        get: state => state.sun,
+        getText: state => !state.inWindow
+          ? tx('Вне сезона', 'devOutOfSeason')
+          : state.pack === 'ready'
+            ? tx('Солнце: {n}/6', 'devDachaSunValue', { n: String(state.sun) })
+            : tx('Пак не загружен', 'devDachaPackMissing'),
+        enabled: state => state.inWindow && state.pack === 'ready' && state.items >= 1,
+        apply: value => { const s = readDevDachaProgress(); return applyDevDachaProgress({ items: s.items, recipes: s.recipes, tales: s.tales, sun: value }); } },
     ],
   },
   {

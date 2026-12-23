@@ -14,6 +14,7 @@ import { getCombatTrailCosmetics, getEquippedRibbonPalette } from './advent_cosm
 import { festiveGearArtUrl, getFestivePilotNameFor, ornamentArtUrl } from './seasonal_event.js';
 import { isValentineLootCollectible, valentineBoardArtUrl, valentineBoardLabel } from './valentine_event.js';
 import { isSpringLootCollectible, springBoardArtUrl, springBoardLabel } from './spring_event.js';
+import { isDachaLootCollectible, dachaBoardArtUrl, dachaBoardLabel } from './dacha_event.js';
 // Original TileType order is POTION(0), SKULL(1), COIN(2), SHIELD(3), SWORD(4),
 // so a refill tile is a skull 1 time in 5 — the "20% of new tiles" rule.
 export function rollTileType() {
@@ -610,6 +611,11 @@ export function tileSymbol(cell, cellIdx = 0) {
       const art = springBoardArtUrl(cell.springLoot);
       return art ? `<img class="ornament-art spring-loot-art" src="${art}" alt="" decoding="async">`
         : '<span class="spring-loot-expired" aria-hidden="true">🌱</span>';
+    }
+    if (cell.dachaLoot) {
+      const art = dachaBoardArtUrl(cell.dachaLoot);
+      return art ? `<img class="ornament-art dacha-loot-art" src="${art}" alt="" decoding="async">`
+        : '<span class="dacha-loot-expired" aria-hidden="true">🔥</span>';
     }
     if (cell.valentineLoot) {
       const art = valentineBoardArtUrl(cell.valentineLoot);
@@ -2326,7 +2332,7 @@ export function renderCell(cell, idx, view) {
     orb.style.setProperty('--orb-mid', look.mid); orb.style.setProperty('--orb-dark', look.dark);
     view.lookKey = lookKey;
   }
-  const key = `${cell.type}:${!!cell.acid}:${!!cell.mana}:${!!cell.explosive}:${!!cell.magicSword}:${isSkull ? s.uid : ''}:${cell.ornamentId || ''}:${cell.festiveGear?.kind || ''}:${cell.festiveGear?.classId || ''}:${cell.fortune ? 'fortune' : ''}:${cell.valentineLoot?.kind || ''}:${cell.valentineLoot?.id || ''}:${cell.valentineLoot?.year || ''}:${cell.valentineLoot ? valentineBoardLabel(cell.valentineLoot) : ''}:${cell.springLoot?.kind || ''}:${cell.springLoot?.id || ''}:${cell.springLoot?.capsuleKind || ''}:${cell.springLoot?.year || ''}:${cell.springLoot ? springBoardLabel(cell.springLoot) : ''}`;
+  const key = `${cell.type}:${!!cell.acid}:${!!cell.mana}:${!!cell.explosive}:${!!cell.magicSword}:${isSkull ? s.uid : ''}:${cell.ornamentId || ''}:${cell.festiveGear?.kind || ''}:${cell.festiveGear?.classId || ''}:${cell.fortune ? 'fortune' : ''}:${cell.valentineLoot?.kind || ''}:${cell.valentineLoot?.id || ''}:${cell.valentineLoot?.year || ''}:${cell.valentineLoot ? valentineBoardLabel(cell.valentineLoot) : ''}:${cell.springLoot?.kind || ''}:${cell.springLoot?.id || ''}:${cell.springLoot?.capsuleKind || ''}:${cell.springLoot?.year || ''}:${cell.springLoot ? springBoardLabel(cell.springLoot) : ''}:${cell.dachaLoot?.kind || ''}:${cell.dachaLoot?.id || ''}:${cell.dachaLoot?.year || ''}:${cell.dachaLoot ? dachaBoardLabel(cell.dachaLoot) : ''}`;
   if (view.key !== key) {
     const weapon = ['sword', 'arrow'].includes(cell.type);
     // Parse each new orb and its resource art together, instead of reparsing an
@@ -2397,6 +2403,9 @@ export function renderCell(cell, idx, view) {
             ? tx('Печенька судьбы: тапни, чтобы забрать без хода врагов', 'tileFortuneCookie')
             : cell.springLoot
             ? springBoardLabel(cell.springLoot) + (isSpringLootCollectible(cell.springLoot)
+              ? tx(': тапни, чтобы забрать без хода врагов', 'tileEventLootPickup') : '')
+            : cell.dachaLoot
+            ? dachaBoardLabel(cell.dachaLoot) + (isDachaLootCollectible(cell.dachaLoot)
               ? tx(': тапни, чтобы забрать без хода врагов', 'tileEventLootPickup') : '')
             : cell.valentineLoot
             ? valentineBoardLabel(cell.valentineLoot) + (isValentineLootCollectible(cell.valentineLoot)

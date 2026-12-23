@@ -15,6 +15,7 @@ import { closeAdventModal, stopGarageSnow } from './advent_cosmetics.js';
 import { closeSeasonalModal, rollSeasonalBoardOrnamentDrop, showSeasonalCombatToast } from './seasonal_event.js';
 import { isValentineEventWindow, rollValentineBoardDrop } from './valentine_event.js';
 import { isSpringEventWindow, rollSpringBoardDrop } from './spring_event.js';
+import { isDachaEventWindow, rollDachaBoardDrop } from './dacha_event.js';
 // --- HUD ------------------------------------------------------------------
 export function fmt(n) { return String(Math.max(0, Math.round(n))); }
 
@@ -1349,6 +1350,19 @@ export function registerSkullEnd(s, slot) {
       S.board[slot] = { type: 'ornament', springLoot: { ...springDrop.loot } };
       queueCombatHaptic('trophySpawn');
       if (springDrop.toast) showSeasonalCombatToast(springDrop.toast);
+    }
+  }
+  if (hasSeasonalModal && isDachaEventWindow() && (!S.board[slot] || S.board[slot].type === 'empty')) {
+    const dachaBoardLoot = S.board.filter(cell => cell?.type === 'ornament' && cell.dachaLoot).map(cell => cell.dachaLoot);
+    const dachaDrop = rollDachaBoardDrop({
+      region: RUN_REGION || RAID_REGION || 'earth', isBoss: !!s.boss,
+      boardLoot: dachaBoardLoot, canSpawn: canSpawnOrnament, runState: S,
+      monsterType: Number.isInteger(s.type) ? s.type : null,
+    });
+    if (canSpawnOrnament && dachaDrop?.loot && (!S.board[slot] || S.board[slot].type === 'empty')) {
+      S.board[slot] = { type: 'ornament', dachaLoot: { ...dachaDrop.loot } };
+      queueCombatHaptic('trophySpawn');
+      if (dachaDrop.toast) showSeasonalCombatToast(dachaDrop.toast);
     }
   }
   // Seasonal physical loot gets first use of the killed enemy's cell. If a

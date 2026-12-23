@@ -133,6 +133,7 @@
     <div class="garage-tree-overlay" id="garage-tree-overlay" aria-hidden="true" hidden></div>
     <div class="garage-valentine-scene" id="garage-valentine-scene" aria-hidden="true" hidden></div>
     <div class="garage-spring-scene" id="garage-spring-scene" aria-hidden="true" hidden></div>
+    <div class="garage-dacha-scene" id="garage-dacha-scene" aria-hidden="true" hidden></div>
     <div class="raid-section-kicker"><span>01 / ПОДГОТОВКА</span><span>ОТКРЫТАЯ БЕТА · ОБЛАКО</span></div>
     <h3 class="picker-title" id="picker-title" tabindex="-1"><em>Гараж</em></h3>
     <p class="build-label">Сборка __RAID_BUILD__</p>
@@ -189,6 +190,11 @@
     <button type="button" class="spring-music-btn" id="spring-music-btn" hidden aria-pressed="false" aria-label="Музыка «Апчхи»" title="Музыка «Апчхи»"><img id="spring-music-art" alt="" draggable="false"></button>
     </div>
     <div class="spring-garage-button spring-garage-static" id="spring-garage-pending" hidden><span class="spring-garage-icon" aria-hidden="true">🌱</span><span class="spring-garage-text"><span class="spring-garage-label" id="spring-garage-pending-label">Дед и пилоты готовят сюрприз в ангаре…</span></span></div>
+    <div class="dacha-garage-row" id="dacha-garage-row" hidden>
+    <button type="button" class="dacha-garage-button" id="dacha-garage-button" hidden aria-controls="dacha-modal" aria-label="Открыть событие «Дачный сезон»"><span class="dacha-garage-icon" aria-hidden="true">🔥</span><span class="dacha-garage-text"><span class="dacha-garage-label" id="dacha-garage-label">Дачный сезон</span><span class="dacha-garage-meta" id="dacha-garage-progress"></span></span><span class="dacha-garage-caret" aria-hidden="true">›</span></button>
+    <button type="button" class="dacha-music-btn" id="dacha-music-btn" hidden aria-pressed="false" aria-label="Включить музыку дачи" title="Музыка дачи"><img id="dacha-music-art" alt="" draggable="false"></button>
+    </div>
+    <div class="dacha-garage-button dacha-garage-static" id="dacha-garage-pending" hidden><span class="dacha-garage-icon" aria-hidden="true">🔥</span><span class="dacha-garage-text"><span class="dacha-garage-label" id="dacha-garage-pending-label">Дед и пилоты готовят сюрприз в ангаре…</span></span></div>
     <div class="picker-grid" id="picker-grid"></div>
     <p class="picker-foot">Мех «Авантюрист» доступен сразу, остальные открываются за трофеи. Игра в открытой бете — весь твой прогресс, достижения и рекорды сохраняются в облаке.</p>
     </div>
@@ -1216,6 +1222,42 @@
       <button type="button" class="menu-x-close spring-close-btn" id="spring-souvenir-close" aria-label="Закрыть окно выбора сувенира"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
     </header>
     <div class="spring-body" id="spring-souvenir-body"></div>
+  </div>
+</div>
+<!-- Hangar Dacha «Дачный сезон»: event window, finale and souvenir -->
+<div class="dacha-modal" id="dacha-modal" role="dialog" aria-modal="true" aria-labelledby="dacha-modal-title" hidden>
+  <div class="dacha-card">
+    <header class="dacha-header">
+      <h3 id="dacha-modal-title">🔥 Дачный сезон</h3>
+      <button type="button" class="menu-x-close dacha-close-btn" id="dacha-close" aria-label="Закрыть окно события"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
+    </header>
+        <div class="dacha-tabs" id="dacha-tabs" role="tablist" aria-label="Дачный сезон" hidden>
+      <button type="button" class="dacha-tab is-active" role="tab" id="dacha-tab-showcase" aria-selected="true" aria-controls="garage-dacha-banner" data-dacha-tab="showcase">🔥 Витрина</button>
+      <button type="button" class="dacha-tab" role="tab" id="dacha-tab-items" aria-selected="false" aria-controls="garage-dacha-banner" data-dacha-tab="items">🧺 Предметы</button>
+      <button type="button" class="dacha-tab" role="tab" id="dacha-tab-recipes" aria-selected="false" aria-controls="garage-dacha-banner" data-dacha-tab="recipes">📜 Рецепты</button>
+      <button type="button" class="dacha-tab" role="tab" id="dacha-tab-tales" aria-selected="false" aria-controls="garage-dacha-banner" data-dacha-tab="tales">📖 Байки</button>
+    </div>
+    <div class="dacha-body" id="garage-dacha-banner"></div>
+  </div>
+</div>
+
+<div class="dacha-modal" id="dacha-final-modal" role="dialog" aria-modal="true" aria-labelledby="dacha-final-title" hidden>
+  <div class="dacha-card">
+    <header class="dacha-header">
+      <h3 id="dacha-final-title"></h3>
+      <button type="button" class="menu-x-close dacha-close-btn" id="dacha-final-close" aria-label="Закрыть окно финала"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="dacha-body" id="dacha-final-body"></div>
+  </div>
+</div>
+
+<div class="dacha-modal" id="dacha-souvenir-modal" role="dialog" aria-modal="true" aria-labelledby="dacha-souvenir-title" hidden>
+  <div class="dacha-card">
+    <header class="dacha-header">
+      <h3 id="dacha-souvenir-title"></h3>
+      <button type="button" class="menu-x-close dacha-close-btn" id="dacha-souvenir-close" aria-label="Закрыть окно выбора сувенира"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="dacha-body" id="dacha-souvenir-body"></div>
   </div>
 </div>
 <div class="spring-pot-zoom" id="spring-pot-zoom" hidden><img id="spring-pot-zoom-img" alt=""></div>
