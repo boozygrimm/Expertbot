@@ -4,6 +4,12 @@
 >
 > Документация приведена к состоянию после PR #585 (аудит сезонности) и PR #586 (освежение шаблона ивента): живые документы (`AGENTS.md`, `README.md`, `COMMANDS.md`, `RAID_PLAN.md`, `SEASONAL_EVENT_PLAYBOOK.md`, `android/README.md`, `tests/README.md`, шаблон ивента) сверены с кодом; исторические планы, мокапы и аудиты по датам не переписывались, для них добавлены статусные пометки.
 
+## 0. Текущая сессия: маршрутизация CI для чисто документационных правок (2026-12-24)
+
+После doc-refresh PR #587 пользователь обратил внимание, что CI гонял игровые тесты на PR и повторно — на push в main, хотя AGENTS.md для doc-only требует только diff-check и проверку ссылок. Диагноз: у `tests/_ci_filter.sh` не было глобального doc-only выхода; `design/**/*.md` не попадал в regex пропуска `python_core`, а `miniapp_preview/event_template/*.md` матчился под RAID. Исправление: при «все файлы — `.md`» фильтр ставит `documentation=true` и гасит все остальные outputs (включая `miniapp_mode=fast` на push); `_suite_split.studio_mode_for_changes` возвращает `none` для md-only наборов; в `checks.yml` добавлен job `documentation`. Покрыто тестом `test_actual_ci_filter_doc_only_runs_only_documentation` (PR и push) и unit-проверкой studio-mode; локально `test_documentation.py` + `test_suite_split.py` — 31 passed.
+
+Ниже — предыдущая сессия (doc-refresh, PR #587, смержен `04ea9f5`):
+
 ## 0. Сессия 2026-12-24 — документация приведена к актуальному состоянию
 
 - **Живые документы сверены с checkout на 2026-12-24:** `AGENTS.md` (smoke — 596 unit-тестов, исходники `src/*.{js,mjs}` + `holiday_foundation`), `README.md` (годовые сезонные ивенты и пути паков, ссылки на плейбук/шаблон в оглавлении документации), `COMMANDS.md` (сезонные события в описании RAID), `RAID_PLAN.md` (снимок вместо среза после #409/#116, Android по умолчанию `1.2.5`/125, вехи до #151, годовые системы), `android/README.md` (дефолты 1.2.5/125), `tests/README.md` (без фиксированных счётчиков — как и раньше).
