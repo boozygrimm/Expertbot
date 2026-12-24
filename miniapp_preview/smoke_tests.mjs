@@ -23,7 +23,7 @@ export const SMOKE_INTEGRATION_TESTS = [
   // Облик, следы, ёлка, Адвент
   'magitech release #98: live finger trail toggle sync',
   'magitech long chain: combat cosmetics follow UTC',
-  'magitech wardrobe reward sources honor normalized unlock lists',
+  'magitech wardrobe hides unowned rewards, honoring normalized unlock lists',
   'magitech Advent frame & weekly beer frame actually paint',
   'magitech advent claim: pauses garage snow while open',
   'seasonal Advent rules: a player chooses once, archives without loss',

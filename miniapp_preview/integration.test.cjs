@@ -7942,20 +7942,6 @@ function wardrobeClock(win, iso) {
   };
 }
 
-function wardrobeAdventHint(lang, monthId, day) {
-  const name = new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'en-US', { month: 'short', timeZone: 'UTC' })
-    .format(new Date(`${monthId}-01T00:00:00Z`));
-  const prefix = lang === 'ru' ? 'Адвент' : 'Advent';
-  const dayLabel = lang === 'ru' ? 'день' : 'day';
-  return `${prefix} · ${name} ${monthId.slice(0, 4)} · ${dayLabel} ${day}`;
-}
-
-function wardrobeRewardName(label) {
-  const quoted = /[«"]([^»"]+)[»"]/.exec(label || '');
-  if (quoted) return quoted[1];
-  return String(label || '').replace(/^(?:Значок Топа|Leaderboard Badge)\s+\S+\s+/, '');
-}
-
 function wardrobeChips(doc, id) {
   const selector = id.startsWith('frame_')
     ? `.frame-chip[data-frame-id="${id}"]`
@@ -7965,17 +7951,23 @@ function wardrobeChips(doc, id) {
   return chips;
 }
 
-function assertWardrobeHint(doc, id, expected, name) {
-  for (const chip of wardrobeChips(doc, id)) {
-    assert.equal(chip.disabled, true, `${id} stays locked`);
-    assert.equal(chip.querySelector('.style-chip-unlock, .frame-chip-unlock')?.textContent, expected, `${id} source`);
-    assert.ok(chip.title.includes(expected), `${id} tooltip matches its visible hint`);
-    assert.ok(!chip.textContent.includes(id), `${id} must not be shown as its name`);
-    if (name) assert.ok(chip.textContent.includes(name), `${id} should be named ${name}, got ${chip.textContent}`);
-  }
+// The wardrobe renders a tab only when it holds a cosmetic usable right now,
+// so tests must find tabs by label, never by a fixed index.
+function wardrobeTabByLabel(doc, re) {
+  const tab = [...doc.querySelectorAll('.wardrobe-tab')].find(t => re.test(t.textContent));
+  assert.ok(tab, `wardrobe tab matching ${re} exists`);
+  tab.click();
+  return tab;
 }
 
-for (const lang of ['ru', 'en']) test(`magitech wardrobe reward names and real sources follow every loaded schedule in ${lang}`, async () => {
+function assertNoWardrobeChip(doc, id) {
+  const selector = id.startsWith('frame_')
+    ? `.frame-chip[data-frame-id="${id}"]`
+    : `[data-cosmetic-id="${id}"]`;
+  assert.equal(doc.querySelector(selector), null, `no chip rendered for ${id}`);
+}
+
+for (const lang of ['ru', 'en']) test(`magitech wardrobe hides every unowned reward from loaded schedules in ${lang}`, async () => {
   const { manifest, packs } = wardrobeRewardFixtures();
   const now = '2027-02-10T12:00:00Z';
   const b = await openMagitech({
@@ -7988,53 +7980,49 @@ for (const lang of ['ru', 'en']) test(`magitech wardrobe reward names and real s
     r.setLanguage(lang);
     const before = JSON.stringify([r.readCosmeticsState(), r.readAdventState()]);
     r.openAdventModal('wardrobe');
-    const tabs = [
-      { index: 0, prefixes: ['frame_'] },
-      { index: 1, prefixes: ['ribbon_', 'trail_'] },
-      { index: 2, prefixes: ['badge_', 'title_'] },
-    ];
+    // The January/February schedules really are loaded — and a fresh player
+    // owns nothing usable, so the wardrobe renders no tabs and no chips.
+    for (const id of ['2027-01', '2027-02']) {
+      assert.equal(r.getAdventMonths().find(month => month.id === id)?.rewards.length, 25,
+        `the ${id} schedule is loaded`);
+    }
+    assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 0, 'no usable cosmetics, no tabs');
+    assert.equal(doc.querySelectorAll('.frame-chip[data-frame-id], .style-chip[data-cosmetic-id]').length, 0,
+      'no cosmetic chips are rendered');
     let checked = 0;
-    for (const tab of tabs) {
-      doc.querySelectorAll('.wardrobe-tab')[tab.index].click();
-      for (const month of r.getAdventMonths()) {
-        for (const reward of month.rewards) {
-          const ids = Array.isArray(reward.unlocks) ? reward.unlocks
-            : ['trophy', 'lore'].includes(reward.kind) ? [] : [reward.id];
-          for (const id of ids.filter(id => tab.prefixes.some(prefix => id.startsWith(prefix)))) {
-            const name = packs[month.id] ? wardrobeRewardName(packs[month.id].strings[lang].rewards[id]) : '';
-            assertWardrobeHint(doc, id, wardrobeAdventHint(lang, month.id, reward.day), name);
-            checked++;
-          }
+    for (const month of r.getAdventMonths()) {
+      for (const reward of month.rewards) {
+        const ids = Array.isArray(reward.unlocks) ? reward.unlocks
+          : ['trophy', 'lore'].includes(reward.kind) ? [] : [reward.id];
+        for (const id of ids) {
+          assertNoWardrobeChip(doc, id);
+          checked++;
         }
-      }
-      assert.doesNotMatch(doc.querySelector('#advent-body').textContent, /\b(?:ribbon|trail|frame|badge|title)_[a-z_]+\b/);
-      if (tab.index === 1) {
-        const tree = lang === 'ru' ? 'Ивент: Ёлка' : 'Hangar Tree Event';
-        const treeIds = Array.from(r.SEASONAL_WEEK_DAYS, day => day.rewardTrail).filter(Boolean);
-        assert.equal(treeIds.length, 6);
-        for (const id of treeIds) assertWardrobeHint(doc, id, tree);
-        assertWardrobeHint(doc, 'ribbon_frost', wardrobeAdventHint(lang, '2026-12', 3));
-        assertWardrobeHint(doc, 'ribbon_snap_star', wardrobeAdventHint(lang, '2026-12', 25));
-        assertWardrobeHint(doc, 'ribbon_blizzard_drift', wardrobeAdventHint(lang, '2027-01', 2), lang === 'ru' ? 'Пурга' : 'Blizzard');
-        assertWardrobeHint(doc, 'ribbon_magnetic_field', wardrobeAdventHint(lang, '2027-01', 8), lang === 'ru' ? 'Магнитное поле' : 'Magnetic Field');
       }
     }
     assert.ok(checked >= 50, `all categories and monthly rewards are checked, got ${checked}`);
+    assert.doesNotMatch(doc.querySelector('#advent-body').textContent, /\b(?:ribbon|trail|frame|badge|title)_[a-z_]+\b/);
+    assert.doesNotMatch(doc.querySelector('#advent-body').textContent, /День 0|Day 0/);
+    const treeIds = Array.from(r.SEASONAL_WEEK_DAYS, day => day.rewardTrail).filter(Boolean);
+    assert.equal(treeIds.length, 6);
+    for (const id of treeIds) assertNoWardrobeChip(doc, id);
     assert.equal(JSON.stringify([r.readCosmeticsState(), r.readAdventState()]), before, 'viewing the wardrobe does not change progress');
 
-    // Labels are informational: an unlocked reward can still be equipped.
+    // Once unlocked, the reward appears as a usable chip and can be equipped.
     assert.equal(r.unlockCosmeticId('ribbon_frost', { sync: false }), true);
-    doc.querySelectorAll('.wardrobe-tab')[1].click();
+    r.openAdventModal('wardrobe');
+    wardrobeTabByLabel(doc, /Дуга и след|Arc & trail/);
     const [unlocked] = wardrobeChips(doc, 'ribbon_frost');
     assert.equal(unlocked.disabled, false);
     assert.equal(unlocked.querySelector('.style-chip-unlock'), null);
+    assert.ok(unlocked.querySelector('.style-chip-label')?.textContent.trim(), 'the usable chip shows its name');
     unlocked.click();
     assert.equal(r.readCosmeticsState().equipped.ribbon, 'ribbon_frost');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
 
-for (const lang of ['ru', 'en']) test(`magitech wardrobe reward sources remain honest without a manifest or packs in ${lang}`, async () => {
+for (const lang of ['ru', 'en']) test(`magitech wardrobe shows nothing without a manifest or packs in ${lang}`, async () => {
   const now = '2027-02-10T12:00:00Z', requests = [];
   const b = await openMagitech({
     start: false, url: 'https://raid.test/?adventBase=off',
@@ -8047,25 +8035,20 @@ for (const lang of ['ru', 'en']) test(`magitech wardrobe reward sources remain h
   try {
     r.setLanguage(lang);
     r.openAdventModal('wardrobe');
-    const unknown = lang === 'ru' ? 'Источник пока недоступен' : 'Source unavailable';
-    const tree = lang === 'ru' ? 'Ивент: Ёлка' : 'Hangar Tree Event';
-    assertWardrobeHint(doc, 'frame_frost', wardrobeAdventHint(lang, '2026-12', 5));
-    assertWardrobeHint(doc, 'frame_polaris', unknown, lang === 'ru' ? 'Полярис' : 'Polaris');
-    doc.querySelectorAll('.wardrobe-tab')[1].click();
-    assertWardrobeHint(doc, 'ribbon_frost', wardrobeAdventHint(lang, '2026-12', 3));
-    assertWardrobeHint(doc, 'ribbon_blizzard_drift', unknown, lang === 'ru' ? 'Пурга' : 'Blizzard');
+    // No manifest and no packs: a fresh player still sees no tabs and no
+    // chips — missing schedules never invent greyed-out placeholders.
+    assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 0, 'no usable cosmetics, no tabs');
+    for (const id of ['frame_frost', 'frame_polaris', 'ribbon_frost', 'ribbon_blizzard_drift',
+      'badge_polar_flare', 'title_polar_light']) assertNoWardrobeChip(doc, id);
     assert.equal(doc.querySelector('[data-cosmetic-id="trail_ice_cyclone"]'), null, 'retired trails are hidden unless already owned');
-    for (const day of r.SEASONAL_WEEK_DAYS) if (day.rewardTrail) assertWardrobeHint(doc, day.rewardTrail, tree);
-    doc.querySelectorAll('.wardrobe-tab')[2].click();
-    assertWardrobeHint(doc, 'badge_polar_flare', unknown, lang === 'ru' ? 'Полюс' : 'The Pole');
-    assertWardrobeHint(doc, 'title_polar_light', unknown, lang === 'ru' ? 'Полярное сияние' : 'Polar Light');
+    for (const day of r.SEASONAL_WEEK_DAYS) if (day.rewardTrail) assertNoWardrobeChip(doc, day.rewardTrail);
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.ok(!requests.some(url => url.includes('/content/advent/')), 'offline mode does not request monthly data');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
 
-test('magitech wardrobe reward sources load lazily, update in place, deduplicate startup, and retry offline packs', async () => {
+test('magitech wardrobe packs load lazily, deduplicate startup, and retry offline packs', async () => {
   const { manifest, packs } = wardrobeRewardFixtures();
   // An unloaded earlier month must never inherit December's fallback schedule.
   manifest.months.unshift({ id: '2026-11', from: '2026-11-01', to: '2026-11-30', pack: '2026-11.json' });
@@ -8095,24 +8078,25 @@ test('magitech wardrobe reward sources load lazily, update in place, deduplicate
     clock = Date.parse('2027-02-10T12:00:00Z');
     const before = JSON.stringify([r.readCosmeticsState(), r.readAdventState()]);
     r.openAdventModal('wardrobe');
-    doc.querySelectorAll('.wardrobe-tab')[1].click();
     await until(() => calls.some(url => url.endsWith('/2027-02.json')) && calls.some(url => url.endsWith('/2026-11.json')));
     assert.equal(calls.filter(url => url.endsWith('/2027-01.json')).length, 1, 'startup and wardrobe share the in-flight January fetch');
-    assertWardrobeHint(doc, 'ribbon_frost', wardrobeAdventHint('ru', '2026-12', 3));
-    assertWardrobeHint(doc, 'ribbon_blizzard_drift', 'Источник пока недоступен', 'Пурга');
-    assertWardrobeHint(doc, 'ribbon_glacier_blue', 'Источник пока недоступен', 'Ледниковая синь');
-    assertWardrobeHint(doc, 'trail_sparkler', 'Ивент: Ёлка');
-    const [janChip] = wardrobeChips(doc, 'ribbon_blizzard_drift');
-    const row = janChip.parentElement;
-    row.scrollTop = 37;
+    // A fresh player owns nothing usable: tabs/chips stay absent while the
+    // schedule requests run, before and after each pack arrives.
+    assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 0, 'no usable cosmetics, no tabs');
+    for (const id of ['ribbon_frost', 'ribbon_blizzard_drift', 'ribbon_glacier_blue', 'trail_sparkler']) {
+      assertNoWardrobeChip(doc, id);
+    }
+    const body = doc.querySelector('#advent-body');
+    const intro = body.firstElementChild;
+    body.scrollTop = 37;
 
     resolveJanuary({ ok: true, json: async () => packs['2027-01'] });
-    await until(() => janChip.querySelector('.style-chip-unlock').textContent === wardrobeAdventHint('ru', '2027-01', 2));
-    assert.equal(wardrobeChips(doc, 'ribbon_blizzard_drift')[0], janChip, 'arrival does not rebuild the visible tab');
-    assert.equal(row.scrollTop, 37, 'arrival preserves scroll position');
-    assertWardrobeHint(doc, 'ribbon_blizzard_drift', wardrobeAdventHint('ru', '2027-01', 2));
-    assertWardrobeHint(doc, 'ribbon_glacier_blue', 'Источник пока недоступен');
-    assert.equal(JSON.stringify([r.readCosmeticsState(), r.readAdventState()]), before, 'fetching labels does not change player progress');
+    await until(() => r.getAdventMonths().some(month => month.id === '2027-01' && month.rewards.length === 25));
+    assert.equal(body.firstElementChild, intro, 'pack arrival does not rebuild the visible wardrobe');
+    assert.equal(body.scrollTop, 37, 'pack arrival preserves scroll position');
+    assertNoWardrobeChip(doc, 'ribbon_blizzard_drift');
+    assertNoWardrobeChip(doc, 'ribbon_glacier_blue');
+    assert.equal(JSON.stringify([r.readCosmeticsState(), r.readAdventState()]), before, 'fetching packs does not change player progress');
 
     // Startup and the wardrobe may each try an immediately-failed request.
     // The next visit must still retry once, without refetching January.
@@ -8122,15 +8106,15 @@ test('magitech wardrobe reward sources load lazily, update in place, deduplicate
     februaryOnline = true;
     r.closeAdventModal();
     r.openAdventModal('wardrobe');
-    await until(() => wardrobeChips(doc, 'ribbon_glacier_blue')[0].querySelector('.style-chip-unlock').textContent === wardrobeAdventHint('ru', '2027-02', 3));
+    await until(() => r.getAdventMonths().some(month => month.id === '2027-02' && month.rewards.length === 25));
     assert.equal(calls.filter(url => url.endsWith('/2027-02.json')).length, failedFebruaryRequests + 1);
     assert.equal(calls.filter(url => url.endsWith('/2027-01.json')).length, 1);
-    assertWardrobeHint(doc, 'ribbon_glacier_blue', wardrobeAdventHint('ru', '2027-02', 3));
+    assertNoWardrobeChip(doc, 'ribbon_glacier_blue');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
 
-test('magitech wardrobe reward sources discover a manifest that arrives after the wardrobe opens', async () => {
+test('magitech wardrobe discovers a manifest that arrives after it opens', async () => {
   const { manifest, packs } = wardrobeRewardFixtures();
   const now = '2027-01-10T12:00:00Z', calls = [];
   let resolveManifest, resolveJanuary;
@@ -8151,22 +8135,22 @@ test('magitech wardrobe reward sources discover a manifest that arrives after th
   try {
     await until(() => Boolean(resolveManifest) && Boolean(resolveJanuary));
     r.openAdventModal('wardrobe');
-    doc.querySelectorAll('.wardrobe-tab')[1].click();
-    const [chip] = wardrobeChips(doc, 'ribbon_magnetic_field');
-    assertWardrobeHint(doc, 'ribbon_magnetic_field', 'Источник пока недоступен', 'Магнитное поле');
+    assertNoWardrobeChip(doc, 'ribbon_magnetic_field');
+    const intro = doc.querySelector('#advent-body').firstElementChild;
     resolveManifest({ ok: true, json: async () => manifest });
     resolveJanuary({ ok: true, json: async () => packs['2027-01'] });
-    await until(() => chip.querySelector('.style-chip-unlock').textContent === wardrobeAdventHint('ru', '2027-01', 8));
-    assert.equal(wardrobeChips(doc, 'ribbon_magnetic_field')[0], chip);
+    await until(() => r.getAdventMonths().some(month => month.id === '2027-01' && month.rewards.length === 25));
+    assert.equal(doc.querySelector('#advent-body').firstElementChild, intro, 'manifest arrival does not rebuild the wardrobe');
+    assertNoWardrobeChip(doc, 'ribbon_magnetic_field');
     assert.equal(doc.querySelector('[data-cosmetic-id="ribbon_glacier_blue"]'), null, 'February remains hidden');
-    assertWardrobeHint(doc, 'trail_sparkler', 'Ивент: Ёлка');
+    assertNoWardrobeChip(doc, 'trail_sparkler');
     assert.equal(calls.filter(url => url.endsWith('/manifest-v3.json')).length, 1, 'startup and wardrobe share the manifest request');
     assert.equal(calls.filter(url => /\/2027-01(?:-v2)?\.json$/.test(url)).length, 1, 'the built-in index fetches the known pack without waiting');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
 
-test('magitech wardrobe reward sources catch a startup pack that arrives while the manifest is refreshing', async () => {
+test('magitech wardrobe catches a startup pack that arrives while the manifest is refreshing', async () => {
   const { manifest, packs } = wardrobeRewardFixtures();
   const now = '2027-01-10T12:00:00Z';
   let clock = Date.parse(now), resolveJanuary, resolveManifest;
@@ -8193,22 +8177,27 @@ test('magitech wardrobe reward sources catch a startup pack that arrives while t
     // wardrobe now waits for a manifest refresh while that pack is in flight.
     clock += 2 * 86_400_000;
     r.openAdventModal('wardrobe');
-    doc.querySelectorAll('.wardrobe-tab')[1].click();
-    const [chip] = wardrobeChips(doc, 'ribbon_blizzard_drift');
-    assertWardrobeHint(doc, 'ribbon_blizzard_drift', 'Источник пока недоступен');
+    assertNoWardrobeChip(doc, 'ribbon_blizzard_drift');
     await until(() => Boolean(resolveManifest));
     resolveJanuary({ ok: true, json: async () => packs['2027-01'] });
     await until(() => r.getAdventMonths().some(month => month.id === '2027-01' && month.rewards.length === 25));
-    assert.equal(chip.querySelector('.style-chip-unlock').textContent, 'Источник пока недоступен', 'startup has no wardrobe callback');
+    assert.equal(calls.filter(url => url.endsWith('/2027-02.json')).length, 0,
+      'the wardrobe is still waiting for the manifest refresh');
     resolveManifest({ ok: true, json: async () => manifest });
-    await until(() => chip.querySelector('.style-chip-unlock').textContent === wardrobeAdventHint('ru', '2027-01', 2));
-    assert.equal(wardrobeChips(doc, 'ribbon_blizzard_drift')[0], chip);
+    // The refreshed manifest is published (revision 3 in the v4 cache); the
+    // wardrobe then finds January already loaded and February not due yet.
+    await until(() => {
+      try { return JSON.parse(b.dom.window.localStorage.getItem('raid:adventPack:v4') || 'null')?.revision === 3; }
+      catch { return false; }
+    });
+    assert.equal(calls.filter(url => url.endsWith('/2027-02.json')).length, 0, 'February is not due in January');
+    assertNoWardrobeChip(doc, 'ribbon_blizzard_drift');
     assert.equal(calls.filter(url => url.endsWith('/2027-01.json')).length, 1, 'already-arrived pack is not fetched again');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
 
-test('magitech wardrobe reward sources honor normalized unlock lists, including legendary bundles', async () => {
+test('magitech wardrobe hides unowned rewards, honoring normalized unlock lists, including legendary bundles', async () => {
   const { manifest, packs } = wardrobeRewardFixtures();
   const january = JSON.parse(JSON.stringify(packs['2027-01']));
   // Explicit unlocks override id, exactly as the actual claim path does.
@@ -8223,18 +8212,22 @@ test('magitech wardrobe reward sources honor normalized unlock lists, including 
   const doc = b.dom.window.document;
   try {
     b.raid.openAdventModal('wardrobe');
-    assertWardrobeHint(doc, 'frame_polaris', wardrobeAdventHint('ru', '2027-01', 25));
-    doc.querySelectorAll('.wardrobe-tab')[1].click();
-    assertWardrobeHint(doc, 'ribbon_blizzard_drift', 'Источник пока недоступен');
-    assertWardrobeHint(doc, 'ribbon_glacier_blue', wardrobeAdventHint('ru', '2027-01', 25));
-    assertWardrobeHint(doc, 'ribbon_snap_star', wardrobeAdventHint('ru', '2026-12', 25));
-    doc.querySelectorAll('.wardrobe-tab')[2].click();
-    assertWardrobeHint(doc, 'title_snap_lord', wardrobeAdventHint('ru', '2026-12', 25));
+    // Nothing is owned, so nothing is rendered — whatever the schedules say.
+    assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 0, 'no usable cosmetics, no tabs');
+    for (const id of ['frame_polaris', 'ribbon_blizzard_drift', 'ribbon_glacier_blue',
+      'ribbon_snap_star', 'title_snap_lord']) assertNoWardrobeChip(doc, id);
+    // The normalized lists themselves are honored exactly as the claim path
+    // reads them: day 2 grants nothing, day 25 grants the whole bundle.
+    const jan = b.raid.getAdventMonths().find(month => month.id === '2027-01');
+    assert.equal(jan.rewards.length, 25, 'the January schedule is loaded');
+    assert.deepEqual([...b.raid.getAdventDayConfig(2, jan).unlocks], [], 'an explicit empty list overrides the day id');
+    assert.deepEqual([...b.raid.getAdventDayConfig(25, jan).unlocks], ['frame_polaris', 'ribbon_glacier_blue'],
+      'the legendary bundle keeps both items');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
 
-test('magitech wardrobe reward sources do not trust an invalid cached month schedule', async () => {
+test('magitech wardrobe does not trust an invalid cached month schedule', async () => {
   const { manifest, packs } = wardrobeRewardFixtures();
   const january = JSON.parse(JSON.stringify(packs['2027-01']));
   january.rewards[1].day = 3; // 25 entries alone do not make a valid schedule.
@@ -8247,12 +8240,17 @@ test('magitech wardrobe reward sources do not trust an invalid cached month sche
   const doc = b.dom.window.document;
   try {
     b.raid.openAdventModal('wardrobe');
-    assertWardrobeHint(doc, 'frame_polaris', 'Источник пока недоступен');
-    assertWardrobeHint(doc, 'frame_frost', wardrobeAdventHint('ru', '2026-12', 5));
-    doc.querySelectorAll('.wardrobe-tab')[1].click();
-    assertWardrobeHint(doc, 'ribbon_blizzard_drift', 'Источник пока недоступен');
-    assertWardrobeHint(doc, 'ribbon_frost', wardrobeAdventHint('ru', '2026-12', 3));
-    assertWardrobeHint(doc, 'trail_sparkler', 'Ивент: Ёлка');
+    for (const id of ['frame_polaris', 'frame_frost', 'ribbon_blizzard_drift', 'ribbon_frost', 'trail_sparkler']) {
+      assertNoWardrobeChip(doc, id);
+    }
+    // The invalid January pack (day numbers out of order) is rejected
+    // outright: January stays an unloaded manifest promise, while the
+    // built-in December schedule remains available.
+    const months = b.raid.getAdventMonths();
+    assert.equal(months.find(month => month.id === '2027-01').rewards.length, 0,
+      'the invalid cached January schedule is not published');
+    assert.equal(months.find(month => month.id === '2026-12').rewards.length, 25,
+      'the built-in December schedule is intact');
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
 });
@@ -9069,19 +9067,28 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     assert.equal(root.dataset.beerFrame, undefined, 'unknown legacy/server values never create a false award');
 
     // 6. The Wardrobe is compact: tabs and chip rows, no long column of sections.
+    // It lists only cosmetics usable right now (owned, arrived, in season):
+    // this fixture owns two February-available frames, so Frames is the only
+    // tab — the style/profile tabs have nothing usable to show.
     b.raid.openAdventModal('wardrobe');
-    assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 3, 'three Wardrobe tabs');
+    assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 1, 'only the Frames tab has usable cosmetics');
     assert.equal(doc.querySelectorAll('.wardrobe-surface').length, 2, 'one frame block per surface');
     assert.equal(doc.querySelectorAll('.wardrobe-surface .wardrobe-toggle-row input').length, 2, 'one switch per surface');
-    // Every frame in the catalogue plus a "none" chip, on each of the two
-    // surfaces. The catalogue grows with each monthly Advent pack, so count
-    // against the registry instead of a number frozen in December.
+    // Both owned frames plus a "none" chip, on each of the two surfaces.
     const frameChipCount = doc.querySelectorAll('.wardrobe-surface .frame-chip').length;
-    assert.equal(frameChipCount % 2, 0, 'both surfaces get the same chips');
-    assert.ok(frameChipCount >= 10, 'four December frames plus "none" on each surface, at least');
-    // The three monthly-pack frames must be there and paintable, not just listed.
+    assert.equal(frameChipCount, 6, 'two owned frames plus "none" on each surface');
+    for (const id of ['frame_frost', 'frame_bronze_pine']) {
+      for (const chip of wardrobeChips(doc, id)) {
+        assert.equal(chip.disabled, false, `${id} is usable`);
+        assert.equal(chip.classList.contains('is-locked'), false, `${id} is not locked`);
+        assert.equal(chip.querySelector('.frame-chip-unlock'), null, `${id} needs no unlock hint`);
+        assert.ok(chip.querySelector('.frame-chip-name')?.textContent.trim(), `${id} shows its name`);
+      }
+    }
+    // Unowned monthly frames are absent entirely, but their paintable CSS art
+    // variables must still ship in the built stylesheet.
     for (const id of ['frame_polaris', 'frame_ice_facet', 'frame_aurora_veil']) {
-      assert.ok(doc.querySelector(`.frame-chip[data-frame-id="${id}"]`), `${id} has a chip in the Wardrobe`);
+      assertNoWardrobeChip(doc, id);
       assert.ok(BUILT_HTML.includes(`--frame-art-${id.replace(/^frame_/, '').replace(/_/g, '-')}`),
         `${id} has its CSS art variable in the built stylesheet`);
     }
@@ -9089,24 +9096,17 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
     const clickTab = re => [...doc.querySelectorAll('.wardrobe-tab')]
       .find(t => re.test(t.textContent))?.click();
     clickTab(/Рамки/);
-    // Frames carry their name and, when restricted, why they are not available.
-    // A dimmed picture with no words was the exact complaint.
     const frameChips = [...doc.querySelectorAll('.frame-chip')];
     assert.equal(frameChips.filter(c => c.dataset.frameId).every(c => c.querySelector('.frame-chip-name')?.textContent.trim()),
       true, 'every frame chip shows its name');
-    const lockedFrameChips = frameChips.filter(c => c.classList.contains('is-locked'));
-    assert.ok(lockedFrameChips.length > 0, 'unowned frames are locked');
-    assert.equal(lockedFrameChips.every(c => c.querySelector('.frame-chip-unlock')?.textContent.trim()),
-      true, 'locked frames explain how to unlock them');
+    assert.equal(frameChips.some(c => c.classList.contains('is-locked')), false,
+      'unavailable frames are not rendered locked');
     assert.doesNotMatch(doc.querySelector('#advent-body').textContent, /День 0/);
 
-    // Atmosphere is not hidden behind a gear: it sits under the chips on every tab.
+    // Atmosphere is not hidden behind a gear: it sits under the chips.
     assert.equal(doc.querySelectorAll('.wardrobe-gear').length, 0, 'no gear button');
-    for (const tabRe of [/Рамки/, /Дуга и след/, /Значки/]) {
-      clickTab(tabRe);
-      assert.equal(doc.querySelectorAll('.wardrobe-atmosphere .wardrobe-toggle-row').length >= 1, true,
-        `atmosphere switches are visible on ${tabRe}`);
-    }
+    assert.ok(doc.querySelectorAll('.wardrobe-atmosphere .wardrobe-toggle-row').length >= 1,
+      'atmosphere switches are visible under the frames');
 
     // Tab labels must survive a 320px phone button (≈86px of text after padding).
     const tabLabelWidth = label => [...label].reduce((px, ch) => px + (/[А-Яа-яЁё]/.test(ch) ? 5.9 : 5.4), 0);
@@ -9114,10 +9114,12 @@ test('magitech Advent frame & weekly beer frame actually paint on elements that 
       assert.ok(tabLabelWidth(label) <= 86, `tab label "${label}" fits the button`);
     }
 
-    clickTab(/Дуга и след/);
+    // The style tab is gone with nothing usable in it: no locked trail hints.
+    assert.equal([...doc.querySelectorAll('.wardrobe-tab')].some(t => /Дуга|Значки/.test(t.textContent)), false,
+      'empty tabs are not rendered');
+    assertNoWardrobeChip(doc, 'trail_sparkler');
     const styleText = doc.querySelector('#advent-body')?.textContent || '';
-    assert.match(styleText, /Ивент: Ёлка|День \d+/, 'locked cosmetics explain how to unlock');
-    assert.doesNotMatch(styleText, /День 0/);
+    assert.doesNotMatch(styleText, /Ивент: Ёлка|День 0/);
 
     // 7. Real clicks must work, not just the API: a chip click that does not
     // paint the frame was the exact bug this test exists for.
@@ -9537,7 +9539,9 @@ test('magitech long chain: combat cosmetics follow UTC, edits and Telegram accou
 });
 
 test('magitech release #98: live finger trail toggle sync, event-ready trail cosmetics wardrobe & canvas trail state', async () => {
-  const b = await openMagitech();
+  // Pin the real calendar to the tree season: wardrobe visibility follows the
+  // in-game date, so an unpinned run would flip with the day it happens on.
+  const b = await openMagitech({ setup(w) { wardrobeClock(w, '2026-12-06T12:00:00Z'); } });
   try {
     const doc = b.dom.window.document;
     const toggles = [...doc.querySelectorAll('[data-raid-trail-toggle]')];
@@ -9572,22 +9576,13 @@ test('magitech release #98: live finger trail toggle sync, event-ready trail cos
     b.raid.endCursorTrail();
     assert.equal(fx.trailActive, false);
 
-    // The Wardrobe opens on the Frames tab; trails live behind the second tab.
+    // A fresh player owns nothing usable, so the Wardrobe shows no tabs and
+    // no chips at all — unavailable cosmetics are absent, not greyed hints.
     b.raid.openAdventModal('wardrobe');
-    assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 3, 'Wardrobe has three tabs');
-    const framesTabText = doc.querySelector('#advent-body')?.textContent || '';
-    assert.match(framesTabText, /Рамки/, 'frames tab is the default');
-    assert.doesNotMatch(framesTabText, /След от пальца в бою/, 'frames tab does not render every slot');
-    [...doc.querySelectorAll('.wardrobe-tab')]
-      .find(t => /Дуга и след/.test(t.textContent))
-      ?.dispatchEvent(new b.dom.window.Event('click', { bubbles: true }));
-
-    // Wardrobe renders "След от пальца в бою" with event-locked label (never "День 0")
-    const bodyTextLocked = doc.querySelector('#advent-body')?.textContent || '';
-    assert.match(bodyTextLocked, /След от пальца в бою/);
-    assert.match(bodyTextLocked, /Бенгальский огонёк/);
-    assert.match(bodyTextLocked, /Ивент: Ёлка/);
-    assert.doesNotMatch(bodyTextLocked, /День 0/);
+    assert.equal(doc.querySelectorAll('.wardrobe-tab').length, 0, 'no usable cosmetics, no tabs');
+    const emptyBodyText = doc.querySelector('#advent-body')?.textContent || '';
+    assert.doesNotMatch(emptyBodyText, /След от пальца в бою|День 0/, 'no locked trail section is rendered');
+    assertNoWardrobeChip(doc, 'trail_sparkler');
 
     // Unlocking & equipping trail_sparkler switches active trail style to sparkler
     assert.equal(b.raid.unlockCosmeticId('trail_sparkler', { equip: true, sync: false }), true);
@@ -9596,6 +9591,16 @@ test('magitech release #98: live finger trail toggle sync, event-ready trail cos
     assert.equal(b.raid.readCosmeticsState().equipped.trail, 'trail_sparkler');
     b.raid.pushCursorTrailPoint(180, 190, rect, { burst: true });
     assert.equal(b.raid.getBoardFxState().trailStyle, 'sparkler');
+
+    // Once owned, the trail appears in the Wardrobe as a usable chip: the
+    // style tab exists only now, and the chip carries no unlock hint.
+    b.raid.openAdventModal('wardrobe');
+    wardrobeTabByLabel(doc, /Дуга и след/);
+    const [sparklerChip] = wardrobeChips(doc, 'trail_sparkler');
+    assert.equal(sparklerChip.disabled, false, 'owned trail is selectable');
+    assert.equal(sparklerChip.querySelector('.style-chip-unlock'), null, 'no unlock hint on a usable chip');
+    assert.match(sparklerChip.textContent, /Бенгальский огонёк/, 'untouched trail keeps its player name');
+    assert.doesNotMatch(doc.querySelector('#advent-body')?.textContent || '', /День 0/);
 
     assert.deepEqual(b.errors, []);
   } finally { b.dom.window.close(); }
@@ -9930,20 +9935,22 @@ test('magitech #100: «Можно и убрать ёлочку» retires the tre
     assert.equal(r.readSeasonalState().fortunes.unopened, 4, 'claimed cookie lands in the jar');
     assert.equal(r.state.turn, turnBefore, 'claiming the cookie does not advance the enemy turn');
 
-    // Wardrobe: unchosen tree trails are locked as «Архив», the souvenir stays usable.
+    // Wardrobe: unchosen tree trails are archived and not shown at all; the
+    // one souvenir trail stays visible and usable.
     r.openAdventModal('wardrobe');
-    doc.querySelectorAll('.wardrobe-tab')[1].click(); // «Дуга и след»
+    wardrobeTabByLabel(doc, /Дуга и след/);
     for (const id of trails) {
-      const chip = doc.querySelector(`.style-chip[data-cosmetic-id="${id}"]`);
-      assert.ok(chip, `chip rendered for ${id}`);
       if (id === 'trail_stardust') {
+        const chip = doc.querySelector(`.style-chip[data-cosmetic-id="${id}"]`);
+        assert.ok(chip, 'chip rendered for the souvenir trail');
         assert.equal(chip.disabled, false, 'the chosen souvenir is never archived');
         assert.match(chip.textContent, /Сувенир/i);
       } else {
-        assert.equal(chip.disabled, true, `${id} is locked after retirement`);
-        assert.match(chip.textContent, /Архив · вернётся с декабря 2027/i);
+        assertNoWardrobeChip(doc, id);
       }
     }
+    assert.doesNotMatch(doc.querySelector('#advent-body')?.textContent || '', /Архив · вернётся/,
+      'archived trails leave no labelled placeholder behind');
     assert.equal(r.equipCosmetic('trail', 'trail_firework'), false, 'archived trail cannot be equipped');
     assert.equal(r.equipCosmetic('trail', 'trail_stardust'), true, 'souvenir stays equippable');
     assert.deepEqual(b.errors, []);
@@ -10891,7 +10898,10 @@ for (const lang of ['ru', 'en']) test(`seasonal Advent rules: future cached rewa
   const { manifest, packs } = wardrobeRewardFixtures();
   let setNow;
   const before = {
-    unlocked: ['frame_polaris', 'ribbon_glacier_blue'],
+    // December items are genuinely usable in December, so every tab exists
+    // only because of them; the future January/February picks stay hidden
+    // (and inactive) until their month arrives.
+    unlocked: ['frame_polaris', 'ribbon_glacier_blue', 'ribbon_blizzard_drift', 'frame_frost', 'ribbon_frost', 'trail_sparkler', 'title_polar_tactician'],
     equipped: { frame: 'frame_polaris', ribbon: 'ribbon_glacier_blue' },
   };
   const b = await openMagitech({
@@ -10907,18 +10917,19 @@ for (const lang of ['ru', 'en']) test(`seasonal Advent rules: future cached rewa
     r.setLanguage(lang);
     assert.equal(r.getAdventMonths().length, 3, 'the future packs really are cached');
     r.openAdventModal('wardrobe');
-    assert.ok(doc.querySelector('[data-frame-id="frame_frost"]'));
+    assert.ok(doc.querySelector('[data-frame-id="frame_frost"]'), 'a December frame is usable in December');
     assert.equal(doc.querySelector('[data-frame-id="frame_polaris"]'), null);
     assert.equal(doc.querySelector('[data-frame-id="frame_ice_facet"]'), null);
     assert.equal(r.getActiveCosmeticsState().equipped.frame, '', 'even pre-existing future picks are inactive');
     assert.equal(r.equipCosmetic('frame', 'frame_polaris'), false);
-    doc.querySelectorAll('.wardrobe-tab')[1].click();
+    wardrobeTabByLabel(doc, /Дуга и след|Arc & trail/);
     assert.equal(doc.querySelector('[data-cosmetic-id="ribbon_blizzard_drift"]'), null);
     assert.equal(doc.querySelector('[data-cosmetic-id="ribbon_glacier_blue"]'), null);
     assert.ok(doc.querySelector('[data-cosmetic-id="trail_sparkler"]'), 'independent tree rewards are unaffected');
-    doc.querySelectorAll('.wardrobe-tab')[2].click();
+    wardrobeTabByLabel(doc, /Значки|Badges/);
     assert.equal(doc.querySelector('[data-cosmetic-id="title_polar_light"]'), null);
     assert.equal(doc.querySelector('[data-cosmetic-id="title_facet_cutter"]'), null);
+    assert.ok(doc.querySelector('[data-cosmetic-id="title_polar_tactician"]'), 'a December title is usable in December');
     r.closeAdventModal();
     r.openAdventModal('contract');
     assert.equal(doc.querySelector('#advent-month-next').disabled, true, 'calendar does not leak a future pack either');
@@ -10926,17 +10937,17 @@ for (const lang of ['ru', 'en']) test(`seasonal Advent rules: future cached rewa
 
     setNow('2027-01-01T00:00:00Z');
     r.openAdventModal('wardrobe');
-    doc.querySelectorAll('.wardrobe-tab')[0].click();
+    wardrobeTabByLabel(doc, /Рамки|Frames/);
     assert.ok(doc.querySelector('[data-frame-id="frame_polaris"]'));
     assert.equal(doc.querySelector('[data-frame-id="frame_ice_facet"]'), null);
     assert.equal(r.getActiveCosmeticsState().equipped.frame, 'frame_polaris');
-    doc.querySelectorAll('.wardrobe-tab')[1].click();
+    wardrobeTabByLabel(doc, /Дуга и след|Arc & trail/);
     assert.ok(doc.querySelector('[data-cosmetic-id="ribbon_blizzard_drift"]'));
     assert.equal(doc.querySelector('[data-cosmetic-id="ribbon_glacier_blue"]'), null);
     assert.equal(r.getActiveCosmeticsState().equipped.ribbon, '');
 
     setNow('2027-02-01T00:00:00Z');
-    doc.querySelectorAll('.wardrobe-tab')[1].click();
+    wardrobeTabByLabel(doc, /Дуга и след|Arc & trail/);
     assert.ok(doc.querySelector('[data-cosmetic-id="ribbon_glacier_blue"]'));
     assert.equal(r.getActiveCosmeticsState().equipped.ribbon, 'ribbon_glacier_blue');
     assert.ok(r.readCosmeticsState().unlocked.includes('frame_polaris'), 'hiding never deletes the item');
@@ -11008,15 +11019,18 @@ test('seasonal Advent rules: a player chooses once, archives without loss and re
     assert.equal(r.chooseAdventSouvenir('frame_polaris').reason, 'outside_transition');
     assert.equal(r.readCosmeticsState().equipped.frames.hud.id, 'frame_ice_facet', 'stored equipment is not erased');
     assert.equal(r.readCosmeticsState().unlocked.length, cos.unlocked.length, 'none of the rewards was taken away');
-    doc.querySelectorAll('.wardrobe-tab')[0].click();
-    const [frameChip] = wardrobeChips(doc, 'frame_polaris');
-    assert.ok(frameChip.disabled && frameChip.classList.contains('is-archived'));
-    assert.match(frameChip.textContent, /Архив.*с 1 января/i);
+    // Past the transition the winter frames are archived and leave the
+    // Wardrobe entirely (in both languages); only the souvenir stays.
+    assert.equal([...doc.querySelectorAll('.wardrobe-tab')].some(t => /Рамки|Frames/.test(t.textContent)), false,
+      'no frames tab while every owned frame is archived');
+    assertNoWardrobeChip(doc, 'frame_polaris');
+    assertNoWardrobeChip(doc, 'frame_ice_facet');
     r.setLanguage('en');
-    assert.match(wardrobeChips(doc, 'frame_polaris')[0].textContent, /Archived.*January 1/i);
+    assertNoWardrobeChip(doc, 'frame_polaris');
     r.setLanguage('ru');
-    doc.querySelectorAll('.wardrobe-tab')[1].click();
+    wardrobeTabByLabel(doc, /Дуга и след/);
     assert.match(doc.querySelector('[data-cosmetic-id="ribbon_frost"]').textContent, /Сувенир/);
+    assertNoWardrobeChip(doc, 'ribbon_blizzard_drift');
     // Сувенир ёлки: окно без срока, выбор пишется в запись уборки и делает след носимым.
     doc.querySelector('#wardrobe-tree-souvenir-open').click();
     assert.match(doc.querySelector('#advent-modal-title').textContent, /Ёлка · сувенир события/);
@@ -12557,7 +12571,7 @@ test('annual Advent: a year-exclusive finale badge is separate from a repeated p
     assert.equal(r.readCosmeticsState().stamps.ribbon_snap_star, 2026);
     assert.equal(r.equipCosmetic('badge', 'badge_advent_2027'), true);
     r.openAdventModal('wardrobe');
-    doc.querySelectorAll('.wardrobe-tab')[2].click();
+    wardrobeTabByLabel(doc, /Значки|Badges/);
     assert.match(doc.querySelector('[data-cosmetic-id="badge_advent_2027"]').textContent, /2027.*с 2027/i);
     setNow('2028-01-01T00:00:00Z');
     assert.equal(r.claimAdventDay(25, '2027-12').reason, 'closed');
@@ -13380,20 +13394,47 @@ test('dev tools (debug gate): hidden in release, date shift and mech-level seedi
     assert.deepEqual(b1.errors, []);
   } finally { b1.dom.window.close(); }
 
-  // 2) Debug build: bridge present → fieldset visible, sliders rewire calendar + mech levels
+  // 2) Debug build: bridge present → fieldset visible, sliders rewire calendar + mech levels.
+  // The sliders are custom divs now: a field is disabled via `.is-disabled` /
+  // `aria-disabled` and its step/preset buttons are disabled with it. Pack
+  // loaders must not chase the real network in jsdom, so fetch is stubbed
+  // offline (as in neighbouring tests) and readiness is awaited through the
+  // pack-status events instead of sleeping: the drum handler re-checks the
+  // Valentine pack in a promise whose refresh would otherwise land after
+  // this window closes.
+  const packStatuses = [];
   const b2 = await openMagitech({
     start: false,
-    setup: window => { window.RaidDebug = { toolsEnabled: () => true }; },
+    setup: window => {
+      window.RaidDebug = { toolsEnabled: () => true };
+      window.fetch = () => Promise.reject(new Error('offline'));
+      for (const name of ['raid:valentine-pack-status', 'raid:spring-pack-status', 'raid:tree-pack-status']) {
+        window.addEventListener(name, () => packStatuses.push(name));
+      }
+    },
   });
   try {
     const doc = b2.dom.window.document;
     const panel = doc.querySelector('#picker-dev-tools');
     assert.equal(panel.hidden, false, 'dev fieldset visible in debug builds');
-    const giftsSlider = doc.querySelector('#dev-gifts-slider');
-    const cardsSlider = doc.querySelector('#dev-cards-slider');
-    assert.ok(giftsSlider && cardsSlider, 'February gift and letter sliders live in the debug panel');
-    assert.equal(giftsSlider.disabled, true, 'gift slider waits for the event pack');
-    assert.equal(cardsSlider.disabled, true, 'letter slider waits for the event pack');
+    const devField = id => {
+      const slider = doc.querySelector(`#${id}`);
+      assert.ok(slider, `${id} lives in the debug panel`);
+      const wrap = doc.querySelector(`[data-dev-field="${id}"]`);
+      return {
+        slider,
+        disabled: slider.classList.contains('is-disabled') && slider.getAttribute('aria-disabled') === 'true',
+        buttonsDisabled: [...(wrap?.querySelectorAll('button') || [])].every(btn => btn.disabled),
+      };
+    };
+    const seasonalFields = ['dev-gifts-slider', 'dev-cards-slider', 'dev-spring-slider',
+      'dev-tree-ornaments-slider', 'dev-tree-garlands-slider'];
+    for (const id of seasonalFields) {
+      const field = devField(id);
+      assert.equal(field.disabled, true, `${id} is disabled while its pack is not ready`);
+      assert.equal(field.buttonsDisabled, true, `${id} steppers are disabled with the field`);
+    }
+    assert.equal(devField('dev-level-slider').disabled, false, 'mech level slider needs no pack');
     assert.equal(doc.querySelector('#dev-clock-slider'), null, 'clock slider replaced by date drums');
     const yearDrum = doc.querySelector('#dev-drum-year');
     const monthDrum = doc.querySelector('#dev-drum-month');
@@ -13405,45 +13446,57 @@ test('dev tools (debug gate): hidden in release, date shift and mech-level seedi
       drum.scrollTop = idx * 36;
       drum.dispatchEvent(new b2.dom.window.Event('scrollend'));
     };
+    const valentineStatusesBefore = packStatuses.filter(name => name === 'raid:valentine-pack-status').length;
     settleDrumTo(yearDrum, 2027);
     settleDrumTo(monthDrum, new Date().getMonth() === 2 ? 4 : 3);
     const storedOffset = Number(b2.dom.window.localStorage.getItem('raid:dev:clockOffsetMs'));
     assert.ok(Number.isFinite(storedOffset) && storedOffset !== 0, 'drum date persists as a clock offset');
     assert.match(doc.querySelector('#dev-clock-value').textContent, /2027/, 'in-game date reflects the drums');
+    // The drum handler's pack re-check settles through this event; waiting for
+    // the next dispatch proves its promise chain (and slider refresh) is done.
+    await until(() => packStatuses.filter(name => name === 'raid:valentine-pack-status').length > valentineStatusesBefore);
+
+    // In the April window: Valentine and the tree are off-season, spring is
+    // in-window but its pack never loaded here, so every field stays off and
+    // the spring stepper writes nothing. Actual spring seeding against a
+    // ready pack is covered by the unit tests (applyDevSpringProgress).
+    assert.equal(devField('dev-gifts-slider').disabled, true, 'gifts stay off outside the February window');
+    assert.match(doc.querySelector('#dev-gifts-value').textContent, /Вне сезона/, 'gifts report the closed season');
+    assert.equal(devField('dev-spring-slider').disabled, true, 'spring waits for its pack');
+    assert.match(doc.querySelector('#dev-spring-value').textContent, /Пак не загружен/, 'spring reports the missing pack');
+    assert.match(doc.querySelector('#dev-tree-ornaments-value').textContent, /Вне сезона/, 'tree reports the closed season');
+    const springKey = magitechKey('raid:spring:v1');
+    assert.equal(b2.dom.window.localStorage.getItem(springKey), null, 'no spring progress seeded yet');
+    const springPlus = doc.querySelector('[data-dev-field="dev-spring-slider"] [data-dev-step="1"]');
+    assert.ok(springPlus, 'spring stepper exists');
+    springPlus.click();
+    assert.equal(b2.dom.window.localStorage.getItem(springKey), null, 'a disabled spring field writes nothing');
+    assert.match(doc.querySelector('#dev-spring-value').textContent, /Пак не загружен/, 'spring label unchanged after the dead click');
+
     doc.querySelector('#dev-clock-reset').click();
     assert.equal(b2.dom.window.localStorage.getItem('raid:dev:clockOffsetMs'), null, 'reset clears the shift');
-    const springSlider = doc.querySelector('#dev-spring-slider');
-    assert.ok(springSlider, 'spring pot slider lives in the debug panel');
-    assert.equal(springSlider.disabled, false, 'spring seeding needs no pack (bundled foundation catalog)');
-    springSlider.value = '5';
-    springSlider.dispatchEvent(new b2.dom.window.Event('input', { bubbles: true }));
-    assert.match(doc.querySelector('#dev-spring-value').textContent, /5\/21/, 'spring slider label reflects seeded pots');
-    let springCollected = null;
-    for (let i = 0; i < b2.dom.window.localStorage.length; i += 1) {
-      const key = b2.dom.window.localStorage.key(i);
-      try {
-        const parsed = JSON.parse(b2.dom.window.localStorage.getItem(key));
-        const bucket = parsed?.years && Object.values(parsed.years).find(y => Array.isArray(y?.collected));
-        if (bucket) { springCollected = bucket.collected; break; }
-      } catch (ignored) { /* not JSON progress */ }
-    }
-    assert.ok(Array.isArray(springCollected), 'spring slider writes progress storage');
-    assert.equal(springCollected.length, 5, 'five spring pots seeded by the slider');
 
     const levelsKey = magitechKey('raid:classLevels');
-    const levelSlider = doc.querySelector('#dev-level-slider');
-    levelSlider.value = '7';
-    levelSlider.dispatchEvent(new b2.dom.window.Event('input', { bubbles: true }));
+    const levelWrap = doc.querySelector('[data-dev-field="dev-level-slider"]');
+    const levelPlus = levelWrap.querySelector('[data-dev-step="1"]');
+    assert.ok(levelPlus && !levelPlus.disabled, 'level stepper is live');
+    for (let i = 0; i < 7; i += 1) levelPlus.click();
     const seeded = JSON.parse(b2.dom.window.localStorage.getItem(levelsKey) || '{}');
     assert.equal(seeded.adventurer, 1, 'Adventurer untouched by the general slider');
     for (const id of ['barbarian', 'mage', 'ranger', 'rogue', 'priest', 'paladin', 'raider', 'warrior', 'assassin']) {
       assert.equal(seeded[id], 7, `mech ${id} seeded to level 7`);
     }
-    levelSlider.value = '0';
-    levelSlider.dispatchEvent(new b2.dom.window.Event('input', { bubbles: true }));
+    const levelMinus = levelWrap.querySelector('[data-dev-step="-1"]');
+    assert.ok(levelMinus && !levelMinus.disabled, 'level stepper goes back down too');
+    for (let i = 0; i < 7; i += 1) levelMinus.click();
     const cleared = JSON.parse(b2.dom.window.localStorage.getItem(levelsKey) || '{}');
     assert.equal(cleared.adventurer, 1, 'Adventurer remains unlocked at zero');
     assert.equal(Object.keys(cleared).length, 1, 'zero locks every other mech');
+
+    // Let every pack loader settle before closing, so no refresh lands on a
+    // closed window afterwards.
+    await until(() => ['raid:valentine-pack-status', 'raid:spring-pack-status', 'raid:tree-pack-status']
+      .every(name => packStatuses.includes(name)));
     assert.deepEqual(b2.errors, []);
   } finally { b2.dom.window.close(); }
 });
