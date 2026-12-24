@@ -372,6 +372,11 @@ def studio_mode_for_changes(
         return "none"
     if cleaned == ["ALL"]:
         return "full"
+    # Чисто документационные изменения (только .md на любых путях, включая
+    # design/ и miniapp_preview/event_template/) студию не трогают: иначе
+    # design/*.md попадал под STUDIO_TRIGGER_RE и гонял студийный набор.
+    if all(rel.lower().endswith(".md") for rel in cleaned):
+        return "none"
 
     studio_touched = False
     video_touched = False

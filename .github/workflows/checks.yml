@@ -24,6 +24,7 @@ jobs:
       miniapp: ${{ steps.filter.outputs.miniapp }}
       miniapp_mode: ${{ steps.filter.outputs.miniapp_mode }}
       snowball_miniapp: ${{ steps.filter.outputs.snowball_miniapp }}
+      documentation: ${{ steps.filter.outputs.documentation }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -36,6 +37,46 @@ jobs:
           CI_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           CI_BEFORE: ${{ github.event.before }}
         run: bash tests/_ci_filter.sh
+
+  documentation:
+    name: Документация (ссылки и команды)
+    needs: changes
+    if: needs.changes.outputs.documentation == 'true'
+    runs-on: ubuntu-latest
+    # Чисто markdown-правки по AGENTS.md проверяются точечно: ссылки,
+    # покрытие команд и сам фильтр CI, без игровых наборов.
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand(\"ping\")'"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-test.txt
+
+      - name: Установить зависимости
+        run: python -m pip install --upgrade pip -r requirements.txt -r requirements-test.txt
+
+      - name: Проверить документацию и маршрутизацию CI
+        env:
+          MONGO_URI: mongodb://localhost:27017
+          TELEGRAM_TOKEN: 123456:TESTTOKEN
+          PYTHON_DOTENV_DISABLED: '1'
+          PYTHONPATH: .
+          TEST_MONGO_URI: mongodb://localhost:27017
+        run: python -m pytest -W error::RuntimeWarning -W error::pytest.PytestUnraisableExceptionWarning -n auto tests/test_documentation.py tests/test_suite_split.py -q
 
   pytest-core:
     name: Python-тесты (бот и RAID)

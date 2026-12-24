@@ -41,10 +41,28 @@ if [ "$FILES" = "ALL" ]; then
   echo "miniapp=true" >> "$GITHUB_OUTPUT"
   echo "miniapp_mode=full" >> "$GITHUB_OUTPUT"
   echo "snowball_miniapp=true" >> "$GITHUB_OUTPUT"
+  echo "documentation=false" >> "$GITHUB_OUTPUT"
   exit 0
 fi
 
-if grep -qE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|\.gitattributes$|\.github/workflows/checks\.yml$|tests/_ci_filter\.sh$|tests/_suite_split\.py$)' <<< "$FILES"; then
+# Чисто документационная правка: все изменённые файлы — .md на любых путях
+# (включая design/ и miniapp_preview/event_template/). По AGENTS.md такие
+# правки проверяются diff-check, ссылками и test_documentation, а не
+# игровыми наборами. Без этого перехвата design/*.md запускал core+studio,
+# а любой файл под miniapp_preview/ (включая .md шаблона) — RAID-тесты.
+DOC_ONLY=false
+if [ -n "$FILES" ] && ! grep -qvE '\.md$' <<< "$FILES"; then
+  DOC_ONLY=true
+fi
+if [ "$DOC_ONLY" = "true" ]; then
+  echo "documentation=true" >> "$GITHUB_OUTPUT"
+else
+  echo "documentation=false" >> "$GITHUB_OUTPUT"
+fi
+
+if [ "$DOC_ONLY" = "true" ]; then
+  echo "miniapp=false" >> "$GITHUB_OUTPUT"
+elif grep -qE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|\.gitattributes$|\.github/workflows/checks\.yml$|tests/_ci_filter\.sh$|tests/_suite_split\.py$)' <<< "$FILES"; then
   echo "miniapp=true" >> "$GITHUB_OUTPUT"
 else
   echo "miniapp=false" >> "$GITHUB_OUTPUT"
@@ -53,7 +71,9 @@ fi
 # Снежная Mini App («Снежки», snowball_miniapp/ → snowball.html): своя сборка и
 # свои node-тесты без зависимостей. Отдельный выход, чтобы правки RAID не
 # запускали снежную сборку, а снежные — RAID.
-if grep -qE '^(snowball_miniapp/|snowball_art/|snowball\.html$|\.gitattributes$|\.github/workflows/checks\.yml$|tests/_ci_filter\.sh$|tests/_suite_split\.py$)' <<< "$FILES"; then
+if [ "$DOC_ONLY" = "true" ]; then
+  echo "snowball_miniapp=false" >> "$GITHUB_OUTPUT"
+elif grep -qE '^(snowball_miniapp/|snowball_art/|snowball\.html$|\.gitattributes$|\.github/workflows/checks\.yml$|tests/_ci_filter\.sh$|tests/_suite_split\.py$)' <<< "$FILES"; then
   echo "snowball_miniapp=true" >> "$GITHUB_OUTPUT"
 else
   echo "snowball_miniapp=false" >> "$GITHUB_OUTPUT"
@@ -93,14 +113,19 @@ fi
 if [ "$RELEASE_NOTE_TEXT_ONLY" = "true" ]; then
   echo "release note: only entry text changed -> fast run"
 fi
-if [ "$CI_EVENT_NAME" != "pull_request" ] || { [ "$HAS_RELEASE_NOTE" = "true" ] && [ "$RELEASE_NOTE_TEXT_ONLY" != "true" ]; } || grep -qE '^(miniapp_preview/(src/(board_combat|skills_flow|turn_resolution|config_data|state_storage|cloud_api)\.js|integration\.test\.cjs)|\.gitattributes|\.github/workflows/checks\.yml|tests/_ci_filter\.sh|tests/_suite_split\.py)$' <<< "$FILES"; then
+if [ "$DOC_ONLY" = "true" ]; then
+  echo "miniapp_mode=fast" >> "$GITHUB_OUTPUT"
+elif [ "$CI_EVENT_NAME" != "pull_request" ] || { [ "$HAS_RELEASE_NOTE" = "true" ] && [ "$RELEASE_NOTE_TEXT_ONLY" != "true" ]; } || grep -qE '^(miniapp_preview/(src/(board_combat|skills_flow|turn_resolution|config_data|state_storage|cloud_api)\.js|integration\.test\.cjs)|\.gitattributes|\.github/workflows/checks\.yml|tests/_ci_filter\.sh|tests/_suite_split\.py)$' <<< "$FILES"; then
   echo "miniapp_mode=full" >> "$GITHUB_OUTPUT"
 else
   echo "miniapp_mode=fast" >> "$GITHUB_OUTPUT"
 fi
 
 # Быстрые Python-тесты ядра бота и RAID (~30с): пропускаем на чисто фронтовых/Android/doc-only изменениях.
-if [ -n "$FILES" ] && grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/android-apk\.yml$|[^/]+\.md$|docs/|tests/README\.md$)' <<< "$FILES"; then
+# DOC_ONLY выше шире этого паттерна (любой .md на любом пути) и имеет приоритет.
+if [ "$DOC_ONLY" = "true" ]; then
+  echo "python_core=false" >> "$GITHUB_OUTPUT"
+elif [ -n "$FILES" ] && grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/android-apk\.yml$|[^/]+\.md$|docs/|tests/README\.md$)' <<< "$FILES"; then
   echo "python_core=true" >> "$GITHUB_OUTPUT"
 else
   echo "python_core=false" >> "$GITHUB_OUTPUT"

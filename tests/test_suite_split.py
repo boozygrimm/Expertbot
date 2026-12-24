@@ -115,6 +115,10 @@ class SuiteSplitTests(unittest.TestCase):
             split.studio_mode_for_changes(['miniapp_preview/app.js', 'README.md'], is_pull_request=True),
             'none',
         )
+        # Только .md на любых путях (design/, шаблон ивента, docs/) — не студия:
+        md_only = ['design/mockups/february/HANDOFF.md', 'miniapp_preview/event_template/README.md', 'docs/SPRING_EVENT_PLAN.md']
+        self.assertEqual(split.studio_mode_for_changes(md_only, is_pull_request=True), 'none')
+        self.assertEqual(split.studio_mode_for_changes(md_only, is_pull_request=False), 'none')
         self.assertEqual(
             split.studio_mode_for_changes(['handlers/social_rp/__init__.py'], is_pull_request=True),
             'none',
@@ -403,6 +407,31 @@ class GitRoutingTests(unittest.TestCase):
                 self.assertEqual(outputs['python_scheduler_smoke'], 'true')
                 self.assertEqual(outputs['miniapp'], 'false')
 
+    def test_actual_ci_filter_doc_only_runs_only_documentation(self):
+        self.put('design/mockups/february/HANDOFF.md', '# handoff\n')
+        self.put('miniapp_preview/event_template/README.md', '# template\n')
+        self.put('docs/SPRING_EVENT_PLAN.md', '# plan\n')
+        self.put('video_prototype/README.md', '# studio docs\n')
+        head = self.commit(self.raid_head)
+        for event, kwargs in (('pull_request', {'base': self.raid_head}), ('push', {'before': self.raid_head})):
+            with self.subTest(event=event):
+                outputs, log = self.run_filter(head, event=event, **kwargs)
+                self.assertIn('design/mockups/february/HANDOFF.md', log)
+                self.assertEqual(outputs['documentation'], 'true')
+                self.assertEqual(outputs['python_core'], 'false')
+                self.assertEqual(outputs['python_studio'], 'false')
+                self.assertEqual(outputs['python_studio_mode'], 'none')
+                self.assertEqual(outputs['python_scheduler_smoke'], 'false')
+                self.assertEqual(outputs['miniapp'], 'false')
+                self.assertEqual(outputs['miniapp_mode'], 'fast')
+                self.assertEqual(outputs['snowball_miniapp'], 'false')
+        # Смешанная правка (.md + код) doc-only не является.
+        self.put('handlers/social_rp/__init__.py', '# code\n')
+        mixed = self.commit(head)
+        outputs, _ = self.run_filter(mixed, event='pull_request', base=head)
+        self.assertEqual(outputs['documentation'], 'false')
+        self.assertEqual(outputs['python_core'], 'true')
+
     def test_actual_ci_filter_covers_push_range_and_unknown_history(self):
         self.put('news_prototype/story_editor.py', 'import os\n')
         news_head = self.commit(self.raid_head)
@@ -420,7 +449,7 @@ class GitRoutingTests(unittest.TestCase):
                 outputs, _ = self.run_filter(head, event=event, **kwargs)
                 self.assertEqual(outputs, {'python_core': 'true', 'python_studio': 'true', 'python_studio_mode': 'full',
                                            'python_scheduler_smoke': 'false', 'miniapp': 'true', 'miniapp_mode': 'full',
-                                           'snowball_miniapp': 'true'})
+                                           'snowball_miniapp': 'true', 'documentation': 'false'})
 
     def test_actual_ci_filter_runs_full_when_routing_commands_fail(self):
         original = (split.ROOT / 'tests/_suite_split.py').read_text(encoding='utf-8')
@@ -433,7 +462,7 @@ class GitRoutingTests(unittest.TestCase):
                 outputs, _ = self.run_filter(head, event='pull_request', base=self.raid_head)
                 self.assertEqual(outputs, {'python_core': 'true', 'python_studio': 'true', 'python_studio_mode': 'full',
                                            'python_scheduler_smoke': 'false', 'miniapp': 'true', 'miniapp_mode': 'full',
-                                           'snowball_miniapp': 'true'})
+                                           'snowball_miniapp': 'true', 'documentation': 'false'})
 
     def test_actual_ci_filter_uses_pr_merge_base_and_ignores_base_branch_changes(self):
         self.git('read-tree', '--reset', '-u', self.base)
@@ -479,7 +508,7 @@ class GitRoutingTests(unittest.TestCase):
         outputs, _ = self.run_filter(head, event='pull_request', base='f' * 40, root=shallow)
         self.assertEqual(outputs, {'python_core': 'true', 'python_studio': 'true', 'python_studio_mode': 'full',
                                    'python_scheduler_smoke': 'false', 'miniapp': 'true', 'miniapp_mode': 'full',
-                                   'snowball_miniapp': 'true'})
+                                   'snowball_miniapp': 'true', 'documentation': 'false'})
 
     def test_actual_ci_filter_routes_snowball_miniapp_separately(self):
         self.put('snowball_miniapp/app.js', 'export const x = 1;\n')
