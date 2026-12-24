@@ -8390,6 +8390,88 @@ test('Holiday packs evict their cache once the season ends', async () => {
   assert.equal(earlyDeleted, 0, 'pre-season ensure does not touch the cache');
 });
 
+test('Holiday packs evict a previous cycle pack instead of reusing it after a skipped year', async () => {
+  const { createSpringPackLoader } = await import('./src/spring_pack.mjs');
+  const { createValentinePackLoader } = await import('./src/valentine_pack.mjs');
+
+  // Spring: same loader instance jumps from the 2027 cycle straight into the
+  // 2028 download window, skipping every post-season ensure in between.
+  let springFetches = 0;
+  const springFetch = async url => {
+    springFetches += 1;
+    const relative = decodeURIComponent(new URL(url).pathname.split('/v1/')[1]);
+    const bytes = readFileSync(new URL(`./content/holidays/spring/v1/${relative}`, import.meta.url));
+    return {
+      ok: true,
+      headers: { get: () => String(bytes.length) },
+      body: null,
+      arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    };
+  };
+  let springRecord = null, springDeletes = 0;
+  const springStore = {
+    get: async () => springRecord,
+    put: async record => { springRecord = record; },
+    delete: async () => { springDeletes += 1; springRecord = null; },
+  };
+  let springNow = Date.UTC(2027, 2, 10, 12); // spring cycle 2027
+  const springOptions = () => ({
+    root: 'https://boozygrimm.github.io/Expertbot/miniapp_preview/content/holidays/spring/v1/',
+    fetchImpl: springFetch,
+    subtle: globalThis.crypto.subtle,
+    store: springStore,
+    now: () => springNow,
+    createUrl: () => 'blob:spring-test',
+    revokeUrl: () => {},
+  });
+  const spring = createSpringPackLoader(springOptions());
+  assert.deepEqual(await spring.ensure(), { state: 'ready', source: 'network' });
+  assert.equal(springRecord.cycleYear, 2027);
+  const springFetchesBeforeJump = springFetches;
+  const springAgainSameCycle = await spring.ensure();
+  assert.equal(springAgainSameCycle.state, 'ready');
+  assert.equal(springFetches, springFetchesBeforeJump, 'same cycle reuses the loaded pack');
+  springNow = Date.UTC(2028, 2, 10, 12); // spring cycle 2028, post-season skipped
+  assert.deepEqual(await spring.ensure(), { state: 'ready', source: 'network' });
+  assert.ok(springFetches > springFetchesBeforeJump, 'next cycle re-downloads instead of reusing the previous cycle pack');
+  assert.ok(springDeletes >= 1, 'previous cycle cache is evicted');
+  assert.equal(springRecord.cycleYear, 2028);
+  // A fresh loader in the same cycle may still use the stamped cache.
+  const springFresh = createSpringPackLoader(springOptions());
+  assert.deepEqual(await springFresh.ensure(), { state: 'ready', source: 'cache' });
+
+  // Valentine: only the stamped store record survives into the next cycle.
+  let valentineFetches = 0, valentineRecord = null, valentineDeletes = 0;
+  const valentineDir = new URL('./content/holidays/valentine/v1/', import.meta.url);
+  const valentineFetch = async url => {
+    valentineFetches += 1;
+    const path = new URL(url).pathname.slice(1);
+    const bytes = readFileSync(new URL(path, valentineDir));
+    return new Response(bytes, { status: 200, headers: { 'content-length': String(bytes.length) } });
+  };
+  const valentineStore = {
+    get: async () => valentineRecord,
+    put: async record => { valentineRecord = record; },
+    delete: async () => { valentineDeletes += 1; valentineRecord = null; },
+  };
+  const valentineOptions = now => ({
+    root: 'https://valentine-pack.test/',
+    fetchImpl: valentineFetch,
+    subtle: globalThis.crypto.subtle,
+    store: valentineStore,
+    now,
+  });
+  const val2027 = createValentinePackLoader(valentineOptions(() => Date.UTC(2027, 1, 10, 12)));
+  assert.deepEqual(await val2027.ensure(), { state: 'ready', source: 'network' });
+  assert.equal(valentineRecord.cycleYear, 2027);
+  const valentineFetchesBeforeJump = valentineFetches;
+  const val2028 = createValentinePackLoader(valentineOptions(() => Date.UTC(2028, 1, 10, 12)));
+  assert.deepEqual(await val2028.ensure(), { state: 'ready', source: 'network' });
+  assert.ok(valentineFetches > valentineFetchesBeforeJump, 'valentine next cycle re-downloads instead of reusing the cache');
+  assert.ok(valentineDeletes >= 1, 'valentine previous cycle cache is evicted');
+  assert.equal(valentineRecord.cycleYear, 2028);
+});
+
 test('Tree pack is pinned, lazy-loaded and evicted after the season', async () => {
   const { createTreePackLoader, TREE_PACK_MANIFEST_SHA, TREE_PACK_DOWNLOAD_AT, TREE_PACK_ORNAMENT_IDS, TREE_PACK_PILOT_IDS } = await import('./src/tree_pack.mjs');
   const { TREE_EVENT_END_AT } = await import('./src/tree_retire.js');

@@ -51,7 +51,7 @@ fi
 # игровыми наборами. Без этого перехвата design/*.md запускал core+studio,
 # а любой файл под miniapp_preview/ (включая .md шаблона) — RAID-тесты.
 DOC_ONLY=false
-if [ -n "$FILES" ] && ! grep -qvE '\.md$' <<< "$FILES"; then
+if [ -n "$FILES" ] && ! grep -qvE '\.[mM][dD]$' <<< "$FILES"; then
   DOC_ONLY=true
 fi
 if [ "$DOC_ONLY" = "true" ]; then
@@ -125,7 +125,7 @@ fi
 # DOC_ONLY выше шире этого паттерна (любой .md на любом пути) и имеет приоритет.
 if [ "$DOC_ONLY" = "true" ]; then
   echo "python_core=false" >> "$GITHUB_OUTPUT"
-elif [ -n "$FILES" ] && grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/android-apk\.yml$|[^/]+\.md$|docs/|tests/README\.md$)' <<< "$FILES"; then
+elif [ -n "$FILES" ] && grep -qvE '^(miniapp_preview/|lunapark-raid-magitech\.html$|raid-manifest\.json$|android/|\.github/workflows/android-apk\.yml$|[^/]+\.[mM][dD]$|docs/|tests/README\.[mM][dD]$)' <<< "$FILES"; then
   echo "python_core=true" >> "$GITHUB_OUTPUT"
 else
   echo "python_core=false" >> "$GITHUB_OUTPUT"

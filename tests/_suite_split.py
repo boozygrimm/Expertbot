@@ -342,6 +342,62 @@ def _is_snowball_only_owner_tools_change(path: str, base: str | None, head: str 
     return before is not None and after is not None and before == after and before[1] > 0
 
 
+# Задачи app_setup вне студии: снежковая очистка/сезоны и общая cron-проверка
+# чатов. RAID-задачи сюда не входят — у них свой строгий фингерпринт-путь выше.
+NON_STUDIO_SETUP_JOBS = frozenset({
+    "purge_snowball_old_seasons",
+    "cleanup_snowball_messages",
+    "check_cron_time",
+})
+
+
+def _setup_without_non_studio_jobs(source: str) -> tuple[str, int] | None:
+    try:
+        tree = ast.parse(source.encode("utf-8"))
+    except (SyntaxError, ValueError, RecursionError):
+        return None
+    removed = {node.name for node in tree.body
+               if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+               and node.name in NON_STUDIO_SETUP_JOBS}
+    if not removed:
+        return ast.dump(tree, include_attributes=False), 0
+
+    class _DropNonStudio(ast.NodeTransformer):
+        def visit_FunctionDef(self, node):
+            return None if node.name in removed else self.generic_visit(node)
+
+        visit_AsyncFunctionDef = visit_FunctionDef
+
+        def visit_Expr(self, node):
+            value = node.value
+            if (isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute)
+                    and value.func.attr == "add_job" and value.args
+                    and isinstance(value.args[0], ast.Name) and value.args[0].id in removed):
+                return None
+            return self.generic_visit(node)
+
+    tree = _DropNonStudio().visit(tree)
+    # Остальные ссылки на удалённые задачи — не изолированная правка.
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in removed:
+            return None
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) \
+                and any(name in node.value for name in removed):
+            return None
+    return ast.dump(tree, include_attributes=False), len(removed)
+
+
+def _is_non_studio_setup_change(path: str, base: str | None, head: str | None, root: Path) -> bool:
+    if path != "app_setup.py":
+        return False
+    old_file, new_file = _file_at_revision(root, base, path), _file_at_revision(root, head, path)
+    if old_file is None or new_file is None or old_file[0] != new_file[0]:
+        return False
+    before = _setup_without_non_studio_jobs(old_file[1])
+    after = _setup_without_non_studio_jobs(new_file[1])
+    return before is not None and after is not None and before[0] == after[0]
+
+
 def _direct_top_imports(path: Path) -> set[str]:
     try:
         tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
@@ -419,7 +475,8 @@ def studio_mode_for_changes(
 ) -> str:
     """Определить режим запуска `pytest-studio`: `'none'`, `'fast'` или `'full'`.
 
-    RAID-only and snowball-only exemptions require both commit snapshots.
+    RAID-only, snowball-only and non-studio-setup exemptions require both
+    commit snapshots.
     Missing/invalid inputs keep the existing conservative rules rather than
     skipping tests.
     """
@@ -438,7 +495,9 @@ def studio_mode_for_changes(
     video_touched = False
 
     for rel in cleaned:
-        if _is_raid_only_change(rel, base, head, root) or _is_snowball_only_owner_tools_change(rel, base, head, root):
+        if (_is_raid_only_change(rel, base, head, root)
+                or _is_snowball_only_owner_tools_change(rel, base, head, root)
+                or _is_non_studio_setup_change(rel, base, head, root)):
             continue
         if FULL_VIDEO_TRIGGER_RE.search(rel):
             studio_touched = True
