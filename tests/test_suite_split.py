@@ -42,6 +42,18 @@ DAILY_REGISTRATION = "    scheduler.add_job(update_raid_daily_leaderboard, 'inte
 SCHEDULER_AFTER = SCHEDULER_BEFORE.replace('def create_scheduler():', DAILY_JOB + '\ndef create_scheduler():').replace(
     '    return scheduler', DAILY_REGISTRATION + '    return scheduler',
 )
+OWNER_TOOLS_BEFORE = '''async def receive_input(action):
+    if action == 'news_edit':
+        return 'news'
+    elif action == 'snowball_clean_interval':
+        from snowball.cleanup import parse_interval_hours
+        return parse_interval_hours('1')
+    elif action == 'snowball_grant':
+        return 'grant'
+    elif action in ('snowball_chat_on', 'snowball_chat_off'):
+        return 'chat'
+    return None
+'''
 
 
 def _quickjs_imports(tree):
@@ -315,6 +327,7 @@ class GitRoutingTests(unittest.TestCase):
         _put(root, 'tests/_ci_filter.sh', (split.ROOT / 'tests/_ci_filter.sh').read_text(encoding='utf-8'))
         _put(root, 'app_setup.py', SCHEDULER_BEFORE)
         _put(root, 'requirements.txt', 'motor>=3.6,<4\naiohttp>=3.10,<4\n')
+        _put(root, 'handlers/owner_tools_panel.py', OWNER_TOOLS_BEFORE)
         base = _commit(root)
         _put(root, 'app_setup.py', SCHEDULER_AFTER)
         _put(root, 'requirements.txt', 'motor>=3.6,<4\naiohttp>=3.10,<4\nquickjs-ng==0.18.0.2\n')
@@ -431,6 +444,43 @@ class GitRoutingTests(unittest.TestCase):
         outputs, _ = self.run_filter(mixed, event='pull_request', base=head)
         self.assertEqual(outputs['documentation'], 'false')
         self.assertEqual(outputs['python_core'], 'true')
+
+    def test_actual_ci_filter_skips_studio_for_snowball_only_owner_tools_change(self):
+        before = OWNER_TOOLS_BEFORE
+        # Правка только внутри снежковой ветки диспетчера: студия не при чём,
+        # хотя сам файл целиком числится в STUDIO_TRIGGER_RE.
+        snowball_only = before.replace(
+            "from snowball.cleanup import parse_interval_hours",
+            "from snowball.cleanup import parse_interval").replace(
+            "return parse_interval_hours('1')", "return parse_interval('30м')")
+        self.assertNotEqual(snowball_only, before)
+        self.put('handlers/owner_tools_panel.py', snowball_only)
+        head = self.commit(self.raid_head)
+        files = self.files(head, base=self.raid_head)
+        self.assertEqual(files, ['handlers/owner_tools_panel.py'])
+        self.assertEqual(self.mode(files, head, pr=True, base=self.raid_head), 'none')
+        self.assertEqual(self.mode(files, head, pr=False, base=self.raid_head), 'none')
+        # Без снапшотов — консервативно по-старому.
+        self.assertEqual(
+            split.studio_mode_for_changes(files, is_pull_request=True, root=self.root), 'fast')
+        for event, kwargs in (('pull_request', {}), ('push', {'before': self.raid_head})):
+            with self.subTest(event=event):
+                outputs, _ = self.run_filter(head, event=event, base=self.raid_head, **kwargs)
+                self.assertEqual(outputs['python_studio'], 'false')
+                self.assertEqual(outputs['python_studio_mode'], 'none')
+                self.assertEqual(outputs['python_core'], 'true')
+        # Правка новостной ветки того же файла студию включает.
+        news_only = snowball_only.replace("return 'news'", "return 'news v2'")
+        self.put('handlers/owner_tools_panel.py', news_only)
+        news_head = self.commit(head)
+        self.assertEqual(self.mode(self.files(news_head, base=head), news_head, pr=True, base=head), 'fast')
+        # Переименование снежковой ветки в новостную — тоже студия.
+        renamed = news_only.replace("action == 'snowball_grant'", "action == 'news_grant'")
+        self.put('handlers/owner_tools_panel.py', renamed)
+        renamed_head = self.commit(news_head)
+        self.assertEqual(
+            self.mode(self.files(renamed_head, base=news_head), renamed_head, pr=True, base=news_head),
+            'fast')
 
     def test_actual_ci_filter_covers_push_range_and_unknown_history(self):
         self.put('news_prototype/story_editor.py', 'import os\n')
