@@ -8520,6 +8520,47 @@ test('Tree pack is pinned, lazy-loaded and evicted after the season', async () =
   assert.deepEqual(await failing.ensure(), { state: 'unavailable' }, 'in-window fetch failure degrades without crashing');
 });
 
+test('Tree pack evicts a previous season pack instead of reusing it after a skipped year', async () => {
+  const { createTreePackLoader } = await import('./src/tree_pack.mjs');
+  let fetches = 0, record = null, deletes = 0;
+  const packDir = new URL('./content/holidays/tree/v1/', import.meta.url);
+  const fetchImpl = async url => {
+    fetches += 1;
+    const path = new URL(url).pathname.slice(1);
+    const bytes = readFileSync(new URL(path, packDir));
+    return new Response(bytes, { status: 200, headers: { 'content-length': String(bytes.length) } });
+  };
+  const store = {
+    get: async () => record,
+    put: async next => { record = next; },
+    delete: async () => { deletes += 1; record = null; },
+  };
+  let nowMs = Date.UTC(2026, 11, 10, 12); // tree season 2026
+  const makeLoader = () => createTreePackLoader({
+    root: 'https://tree-pack.test/',
+    fetchImpl,
+    subtle: globalThis.crypto.subtle,
+    store,
+    now: () => nowMs,
+    createUrl: () => 'blob:tree-test',
+    revokeUrl: () => {},
+  });
+  const loader = makeLoader();
+  assert.deepEqual(await loader.ensure(), { state: 'ready', source: 'network' });
+  assert.equal(record.cycleYear, 2026);
+  const fetchesBeforeJump = fetches;
+  assert.equal((await loader.ensure()).state, 'ready');
+  assert.equal(fetches, fetchesBeforeJump, 'same season reuses the loaded pack');
+  nowMs = Date.UTC(2027, 11, 10, 12); // tree season 2027, post-season gap skipped
+  assert.deepEqual(await loader.ensure(), { state: 'ready', source: 'network' });
+  assert.ok(fetches > fetchesBeforeJump, 'next season re-downloads instead of reusing the previous season pack');
+  assert.ok(deletes >= 1, 'previous season cache is evicted');
+  assert.equal(record.cycleYear, 2027);
+  // A fresh loader in the same season may still use the stamped cache.
+  const fresh = makeLoader();
+  assert.deepEqual(await fresh.ensure(), { state: 'ready', source: 'cache' });
+});
+
 test('Tree pack ornament ids mirror TREE_ORNAMENTS and art left the OTA sources', async () => {
   const { TREE_PACK_ORNAMENT_IDS } = await import('./src/tree_pack.mjs');
   const js = readFileSync(new URL('./src/seasonal_event.js', import.meta.url), 'utf8');
