@@ -1,6 +1,6 @@
 # February / Valentine event — current implementation plan
 
-**Current branch:** `arena/3cfd28da-expertbot`. Keep working only here. Production release remains disabled. This checklist is the working status; `SEASONAL_EVENT_2027_INTEGRATION_PLAN.md` contains the authoritative event calendar, lifecycle, and approved narrative constraints recovered from the repository's Git history.
+**Status update (2026-12-24):** historical checklist from branch `arena/3cfd28da-expertbot`; "production release remains disabled" below is superseded — the source flag is on (`VALENTINE_RELEASE_ENABLED = true`, 2026-12-11) and the UTC calendar keeps the event inert outside its annual window. `SEASONAL_EVENT_2027_INTEGRATION_PLAN.md` remains the calendar/lifecycle record for the first cycle; current postseason rules are in `SEASONAL_EVENT_PLAYBOOK.md` §§19.13–19.15 and §23.
 
 ## Confirmed event rules
 
