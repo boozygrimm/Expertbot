@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from datetime import datetime, timezone
 from typing import Any
@@ -72,16 +73,37 @@ async def set_interval(database: Any, minutes: int) -> int:
     return value
 
 
-def parse_interval_hours(text: Any) -> int:
-    """Ввод из пульта: одно целое число часов (0 — выключить) → минуты."""
-    tokens = str(text or '').split()
-    if len(tokens) != 1 or not tokens[0].isdigit():
-        raise ValueError(
-            'Нужно одно целое число часов: 0 — выключить, 1 — час, 24 — сутки.')
-    hours = int(tokens[0])
-    if hours * 60 > MAX_INTERVAL_MINUTES:
+_INTERVAL_RE = re.compile(
+    r'(?:(\d+)\s*(?:часов|часа|час|ч|hours?|hrs?|h))?'
+    r'(?:(\d+)\s*(?:минут|минуты|минута|мин|м|minutes?|mins?|m))?'
+)
+
+
+def parse_interval(text: Any) -> int:
+    """Ввод из пульта: длительность → минуты (0 — выключить).
+
+    Голое число по-прежнему означает часы (`1` → 60 минут), а явные
+    единицы задают минуты и комбинации: `30м`, `30мин`, `2ч`, `1ч30м`.
+    """
+    raw = str(text or '').strip().lower()
+    if raw.isdigit():
+        minutes = int(raw) * 60
+    else:
+        match = _INTERVAL_RE.fullmatch(re.sub(r'\s+', '', raw))
+        if match is None or match.groups() == (None, None):
+            raise ValueError(
+                'Нужна длительность вида «30м», «1ч30м» или одно целое число '
+                'часов: 0 — выключить, 1 — час, 24 — сутки.')
+        hours_text, minutes_text = match.groups()
+        minutes = int(hours_text or 0) * 60 + int(minutes_text or 0)
+    if minutes > MAX_INTERVAL_MINUTES:
         raise ValueError('Не больше 47 часов: Telegram ограничивает удаление 48 часами.')
-    return hours * 60
+    return minutes
+
+
+def parse_interval_hours(text: Any) -> int:
+    """Совместимость со старым именем: теперь принимает и минуты."""
+    return parse_interval(text)
 
 
 async def schedule_auto_delete(database: Any, chat_id: Any,

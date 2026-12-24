@@ -22,6 +22,7 @@ from snowball.cleanup import (
     MAX_ATTEMPTS,
     get_interval,
     interval_label,
+    parse_interval,
     parse_interval_hours,
     run_due,
     schedule_auto_delete,
@@ -87,6 +88,19 @@ class CleanupIntervalTests(unittest.IsolatedAsyncioTestCase):
         for bad in ('', 'abc', '1 2', '-1', '1.5', '48', '169', 'час'):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 parse_interval_hours(bad)
+
+    def test_parse_interval_accepts_minutes_from_panel(self):
+        self.assertEqual(parse_interval('30м'), 30)
+        self.assertEqual(parse_interval('30мин'), 30)
+        self.assertEqual(parse_interval('90m'), 90)
+        self.assertEqual(parse_interval('2ч'), 120)
+        self.assertEqual(parse_interval('1ч30м'), 90)
+        self.assertEqual(parse_interval('1 ч 30 мин'), 90)
+        self.assertEqual(parse_interval('1h30m'), 90)
+        self.assertEqual(parse_interval('0м'), 0)
+        for bad in ('1ч30', 'м30', '30x', '1м2ч', '48ч', '47ч1м'):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                parse_interval(bad)
 
 
 @unittest.skipIf(not AVAILABLE, 'нужна тестовая MongoDB (TEST_MONGO_URI)')
