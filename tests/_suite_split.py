@@ -287,6 +287,61 @@ def _is_raid_only_change(path: str, base: str | None, head: str | None, root: Pa
     return old_view is not None and old_view == new_view
 
 
+def _snowball_string_values(node: ast.expr) -> list[str] | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, (ast.Tuple, ast.List)) and node.elts and all(
+            isinstance(item, ast.Constant) and isinstance(item.value, str) for item in node.elts):
+        return [item.value for item in node.elts]
+    return None
+
+
+def _is_snowball_action_test(test: ast.expr) -> bool:
+    """True только для `action == 'snowball_*'` и `name in ('snowball_*', ...)`."""
+    if not isinstance(test, ast.Compare) or len(test.ops) != 1 or len(test.comparators) != 1:
+        return False
+    if isinstance(test.ops[0], ast.Eq):
+        values = _snowball_string_values(test.left)
+        subject = test.comparators[0]
+        if values is None:
+            values, subject = _snowball_string_values(test.comparators[0]), test.left
+        return (values is not None and all(value.startswith('snowball') for value in values)
+                and isinstance(subject, (ast.Name, ast.Attribute)))
+    if isinstance(test.ops[0], ast.In):
+        values = _snowball_string_values(test.comparators[0])
+        return (values is not None and all(value.startswith('snowball') for value in values)
+                and isinstance(test.left, (ast.Name, ast.Attribute)))
+    return False
+
+
+def _owner_tools_without_snowball_branches(source: str) -> tuple[str, int] | None:
+    try:
+        tree = ast.parse(source.encode("utf-8"))
+    except (SyntaxError, ValueError, RecursionError):
+        return None
+    found = 0
+    for node in ast.walk(tree):
+        if isinstance(node, ast.If) and _is_snowball_action_test(node.test):
+            node.body = [ast.Pass()]
+            found += 1
+    return ast.dump(tree, include_attributes=False), found
+
+
+def _is_snowball_only_owner_tools_change(path: str, base: str | None, head: str | None, root: Path) -> bool:
+    # handlers/owner_tools_panel.py целиком под STUDIO_TRIGGER_RE (новостные
+    # ветки), но студийные тесты снежковые ветки не покрывают — их гоняет
+    # core. Изоляцию доказываем по снапшотам: вне снежковых веток AST обязан
+    # совпасть байт-в-байт (как в RAID-only исключении выше).
+    if path != "handlers/owner_tools_panel.py":
+        return False
+    old_file, new_file = _file_at_revision(root, base, path), _file_at_revision(root, head, path)
+    if old_file is None or new_file is None or old_file[0] != new_file[0]:
+        return False
+    before = _owner_tools_without_snowball_branches(old_file[1])
+    after = _owner_tools_without_snowball_branches(new_file[1])
+    return before is not None and after is not None and before == after and before[1] > 0
+
+
 def _direct_top_imports(path: Path) -> set[str]:
     try:
         tree = ast.parse(path.read_text(encoding="utf-8", errors="ignore"))
@@ -364,8 +419,9 @@ def studio_mode_for_changes(
 ) -> str:
     """Определить режим запуска `pytest-studio`: `'none'`, `'fast'` или `'full'`.
 
-    RAID-only exemptions require both commit snapshots. Missing/invalid inputs
-    keep the existing conservative rules rather than skipping tests.
+    RAID-only and snowball-only exemptions require both commit snapshots.
+    Missing/invalid inputs keep the existing conservative rules rather than
+    skipping tests.
     """
     cleaned = [line.strip().replace("\\", "/") for line in changed_files if line.strip()]
     if not cleaned:
@@ -382,7 +438,7 @@ def studio_mode_for_changes(
     video_touched = False
 
     for rel in cleaned:
-        if _is_raid_only_change(rel, base, head, root):
+        if _is_raid_only_change(rel, base, head, root) or _is_snowball_only_owner_tools_change(rel, base, head, root):
             continue
         if FULL_VIDEO_TRIGGER_RE.search(rel):
             studio_touched = True
