@@ -1,13 +1,18 @@
 // Skeleton: src/your_event_pack.mjs — lazy pinned pack loader.
-// Copy from here (the tree_pack.mjs pattern), rename, pin the manifest.
-// Lifecycle (playbook §23):
-//   before DOWNLOAD_AT   -> not_due, cache untouched, no network
-//   DOWNLOAD_AT..END_AT  -> cached pack validated, otherwise downloaded
-//   at/after END_AT      -> cache deleted (best-effort), not_due
-// Gameplay/souvenirs must never depend on this loader (§19.7).
+// Copy from here (the spring_pack.mjs pattern), rename, pin the manifest.
+// Lifecycle with ANNUAL cycles (playbook §23, updated 2026-12-24): the
+// window is resolved per cycle from the date, so the same immutable v1
+// pack preloads every year and is dropped after each season end:
+//   inside downloadAt..endAt of the current cycle -> load/validate
+//   at/after that cycle's endAt                   -> cache deleted
+//     (best-effort), not_due
+//   before the current cycle's downloadAt         -> not_due, no network
+//     (the resolver makes this defensive-only today; keep the branch)
+// Gameplay/souvenirs must never depend on this loader (§19.7): every
+// consumer survives state 'unsupported'/'not_due' with empty art URLs.
 import { raidNowMs } from './dev_clock.js';
 import {
-  YOUR_EVENT_DOWNLOAD_AT, YOUR_EVENT_END_AT,
+  yourEventCalendar, yourEventCycleYearAt, yourEventDates,
 } from '../holiday_foundation/your_event.mjs';
 
 // TODO: paste the manifest sha256 printed by tools/build_your_event_pack.py.
@@ -225,15 +230,19 @@ export function createYourEventPackLoader({
   const ensure = () => {
     const time = now();
     if (!Number.isFinite(time)) return Promise.resolve(setStatus({ state: 'unavailable' }));
-    // Load only inside the season window; afterwards the cache is dropped
-    // so only the souvenir remains on the device (playbook §23).
-    if (time >= YOUR_EVENT_END_AT) {
+    // Load only inside THIS cycle's season window; afterwards the cache is
+    // dropped so only the souvenir remains on the device (playbook §23).
+    // Next cycle's download week preloads the same pinned pack again.
+    const dates = yourEventDates(yourEventCycleYearAt(time));
+    if (time >= dates.endAt) {
       if (store && typeof store.delete === 'function') {
         try { void Promise.resolve(store.delete()).catch(() => {}); } catch (ignored) { /* best-effort eviction */ }
       }
       return Promise.resolve(setStatus({ state: 'not_due' }));
     }
-    if (time < YOUR_EVENT_DOWNLOAD_AT) return Promise.resolve(setStatus({ state: 'not_due' }));
+    if (!yourEventCalendar(dates.year, time).mayRequestPack) {
+      return Promise.resolve(setStatus({ state: 'not_due' }));
+    }
     if (!root) return Promise.resolve(setStatus({ state: 'disabled' }));
     if (current) return Promise.resolve(setStatus({ state: 'ready', source: status.source || 'memory' }));
     if (inflight) return inflight;
