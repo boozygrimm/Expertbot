@@ -5277,7 +5277,7 @@ for (const [host, cores] of [['Android APK', 8], ['mobile WebView', 4]]) test(`m
 });
 
 test('magitech transition #133: refill art and tile labels keep every variant in both languages', async () => {
-  const b = await orbFixture();
+  const b = await orbFixture({ setup(w) { treeArtFixture(w); } });
   try {
     const r = b.raid, d = b.dom.window.document;
     const phylactery = Object.assign(r.makeSkull(false, true, 32), { phylactery: true });
@@ -8697,6 +8697,8 @@ test('magitech beer challenges (#91): seed & roster replay, rented mech, save is
     start: false,
     url: 'https://raid.test/lunapark-raid-magitech.html?api=https://api.example.test',
     setup(win) {
+      wardrobeClock(win, '2026-12-20T12:00:00Z');
+      treeArtFixture(win);
       win.Telegram = { WebApp: { initData: 'user=%7B%22id%22%3A9001%7D&hash=ok', ready() {}, expand() {} } };
       win.fetch = mockFetch;
     },
@@ -9607,7 +9609,7 @@ test('magitech release #98: live finger trail toggle sync, event-ready trail cos
 });
 
 test('magitech releases #99/#102: seasonal artifact & paced ornaments drop through real combat without overwriting due trophies', async () => {
-  const b = await openMagitech();
+  const b = await openMagitech({ setup(w) { wardrobeClock(w, '2026-12-20T12:00:00Z'); treeArtFixture(w); } });
   try {
     const doc = b.dom.window.document;
     // 1. Initially no tree and no banner
@@ -9957,6 +9959,36 @@ test('magitech #100: «Можно и убрать ёлочку» retires the tre
   } finally { b.dom.window.close(); }
 });
 
+// The tree pack loads art over the network into IndexedDB, which jsdom does
+// not have, so in tests the pack can never become ready and every packed URL
+// is empty. These scenarios therefore supply the same artwork through the
+// bundled-build globals the game itself falls back to (ornaments, festive
+// portraits, gear), with versioned paths derived from the real pack manifest.
+// Pack downloading/validation itself is covered by the unit tests with a
+// fake store. Pair with wardrobeClock pinned inside the tree season so the
+// tests do not depend on the real calendar date either.
+function treeArtFixture(win) {
+  const fs = require('node:fs'), path = require('node:path');
+  const manifest = JSON.parse(fs.readFileSync(
+    path.join(root, 'miniapp_preview/content/holidays/tree/v1/manifest.json'), 'utf8'));
+  const byId = Object.fromEntries(manifest.assets.map(asset => [asset.id, asset]));
+  const versioned = (file, id) => `miniapp_preview/assets/${file}?v=${byId[id].sha256.slice(0, 12)}`;
+  win.RAID_ORNAMENT_ART = Object.fromEntries(Object.keys(byId)
+    .filter(id => /^(?:fire|air|earth|water)_/.test(id))
+    .map(id => [id, versioned(`ornaments/${id}.webp`, id)]));
+  win.RAID_FESTIVE_PILOT_ART = Object.fromEntries(Object.keys(byId)
+    .filter(id => id.startsWith('pilot_festive_'))
+    .map(id => {
+      const slug = id.slice('pilot_festive_'.length);
+      return [slug, versioned(`pilots/${slug}_festive.webp`, id)];
+    }));
+  win.RAID_FESTIVE_GEAR_ART = {
+    hat: versioned('pilot_santa_hat.webp', 'hat'),
+    garland: versioned('mech_garland.webp', 'garland'),
+  };
+  win.RAID_GARAGE_TREE_ART = versioned('tree_bg.webp', 'tree_bg');
+}
+
 // Helpers below seed collection progress, but every spawned tile in the #115
 // scenarios comes from the real combat registration path.
 function seedFestiveEvent(b, { ornaments = 20, hats = [], garlands = [], key = 'raid:magitech:seasonal' } = {}) {
@@ -9986,7 +10018,7 @@ function findFestiveGear(b, kind = null) {
 }
 
 test('magitech #116: earned festive portraits follow every pilot and live UI changes', async () => {
-  const b = await openMagitech({ start: false });
+  const b = await openMagitech({ start: false, setup(w) { wardrobeClock(w, '2026-12-20T12:00:00Z'); treeArtFixture(w); } });
   const r = b.raid, doc = b.dom.window.document;
   const pilots = [
     ['adventurer', 'Human', 'mercenary'], ['ranger', 'Elf', 'biochemist'],
@@ -10169,7 +10201,7 @@ test('magitech #115: every hat drop, pickup and board label uses the right RU an
 });
 
 test('magitech #115: real chain drops a hat, saves it across restart, and tap claims gear without a turn or stealing the trophy', async () => {
-  const setup = w => { orbAnimationHarness(w, { reduced: true, webAnimations: false }); w.Math.random = () => 0; };
+  const setup = w => { wardrobeClock(w, '2026-12-20T12:00:00Z'); treeArtFixture(w); orbAnimationHarness(w, { reduced: true, webAnimations: false }); w.Math.random = () => 0; };
   let b = await openMagitech({ setup });
   try {
     let r = b.raid, doc = b.dom.window.document;
