@@ -42,6 +42,15 @@ DAILY_REGISTRATION = "    scheduler.add_job(update_raid_daily_leaderboard, 'inte
 SCHEDULER_AFTER = SCHEDULER_BEFORE.replace('def create_scheduler():', DAILY_JOB + '\ndef create_scheduler():').replace(
     '    return scheduler', DAILY_REGISTRATION + '    return scheduler',
 )
+SETUP_WITH_SNOWBALL_JOB = '''async def deliver_owner_news_trial():
+    return 'news'
+async def cleanup_snowball_messages():
+    return 'old'
+def create_scheduler():
+    scheduler.add_job(deliver_owner_news_trial, 'interval', minutes=1)
+    scheduler.add_job(cleanup_snowball_messages, 'interval', minutes=1)
+    return scheduler
+'''
 OWNER_TOOLS_BEFORE = '''async def receive_input(action):
     if action == 'news_edit':
         return 'news'
@@ -425,11 +434,13 @@ class GitRoutingTests(unittest.TestCase):
         self.put('miniapp_preview/event_template/README.md', '# template\n')
         self.put('docs/SPRING_EVENT_PLAN.md', '# plan\n')
         self.put('video_prototype/README.md', '# studio docs\n')
+        self.put('docs/RELEASE_NOTES.MD', '# uppercase extension\n')
         head = self.commit(self.raid_head)
         for event, kwargs in (('pull_request', {'base': self.raid_head}), ('push', {'before': self.raid_head})):
             with self.subTest(event=event):
                 outputs, log = self.run_filter(head, event=event, **kwargs)
                 self.assertIn('design/mockups/february/HANDOFF.md', log)
+                self.assertIn('docs/RELEASE_NOTES.MD', log)
                 self.assertEqual(outputs['documentation'], 'true')
                 self.assertEqual(outputs['python_core'], 'false')
                 self.assertEqual(outputs['python_studio'], 'false')
@@ -481,6 +492,35 @@ class GitRoutingTests(unittest.TestCase):
         self.assertEqual(
             self.mode(self.files(renamed_head, base=news_head), renamed_head, pr=True, base=news_head),
             'fast')
+
+    def test_actual_ci_filter_skips_studio_for_non_studio_setup_jobs(self):
+        self.put('app_setup.py', SETUP_WITH_SNOWBALL_JOB)
+        parent = self.commit(self.raid_head)
+        # Правка только снежковой задачи и её регистрации: студия не при чём.
+        changed = SETUP_WITH_SNOWBALL_JOB.replace("return 'old'", "return 'new'").replace(
+            "cleanup_snowball_messages, 'interval', minutes=1",
+            "cleanup_snowball_messages, 'interval', minutes=2")
+        self.assertNotEqual(changed, SETUP_WITH_SNOWBALL_JOB)
+        self.put('app_setup.py', changed)
+        head = self.commit(parent)
+        files = self.files(head, base=parent)
+        self.assertEqual(files, ['app_setup.py'])
+        self.assertEqual(self.mode(files, head, pr=True, base=parent), 'none')
+        self.assertEqual(self.mode(files, head, pr=False, base=parent), 'none')
+        self.assertEqual(
+            split.studio_mode_for_changes(files, is_pull_request=True, root=self.root), 'fast')
+        for event, kwargs in (('pull_request', {}), ('push', {'before': parent})):
+            with self.subTest(event=event):
+                outputs, _ = self.run_filter(head, event=event, base=parent, **kwargs)
+                self.assertEqual(outputs['python_studio'], 'false')
+                self.assertEqual(outputs['python_studio_mode'], 'none')
+                self.assertEqual(outputs['python_core'], 'true')
+        # Правка студийной задачи того же файла студию включает.
+        news_changed = changed.replace("return 'news'", "return 'news v2'")
+        self.put('app_setup.py', news_changed)
+        news_head = self.commit(head)
+        self.assertEqual(
+            self.mode(self.files(news_head, base=head), news_head, pr=True, base=head), 'fast')
 
     def test_actual_ci_filter_covers_push_range_and_unknown_history(self):
         self.put('news_prototype/story_editor.py', 'import os\n')
