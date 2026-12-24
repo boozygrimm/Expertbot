@@ -7289,6 +7289,15 @@ test('tree retirement «Можно и убрать ёлочку» (#100): gate, 
   assert.equal(retire.isTreeArchiveExpired(Date.UTC(2257, 10, 30), Date.UTC(2257, 0, 20)), false);
   assert.equal(retire.isTreeArchiveExpired(Date.UTC(2257, 11, 1), Date.UTC(2257, 0, 20)), true, 'archive lifts with the next December');
   assert.ok(retire.sanitizeTreeRetire({ retiredAt: Date.UTC(2257, 0, 20) }), 'far-future retire records stay valid');
+  // A retire record closes only its own season: last year's record must not
+  // block the next December (drop/modal gates read isTreeRetired).
+  const rec2026 = { retiredAt: Date.UTC(2027, 0, 20), souvenirKind: 'trail', souvenirId: 'trail_stardust', archivedTrails: ['trail_frost_mist'] };
+  assert.equal(retire.isTreeRetired({ treeRetire: rec2026 }, Date.UTC(2027, 1, 10)), true, 'retired inside its own season');
+  assert.equal(retire.isTreeRetired({ treeRetire: rec2026 }, Date.UTC(2027, 11, 10)), false, 'last season record does not close the new tree');
+  assert.equal(retire.isTreeRetired({ treeRetire: rec2026 }, NaN), false);
+  const rec2027 = { retiredAt: Date.UTC(2028, 0, 18), souvenirKind: '', souvenirId: '', archivedTrails: ['trail_frost_mist'] };
+  assert.equal(retire.mergeTreeRetireRecords(rec2026, rec2027).retiredAt, rec2027.retiredAt, 'later season record supersedes');
+  assert.equal(retire.mergeTreeRetireRecords(rec2027, rec2026).retiredAt, rec2027.retiredAt);
   // Sanitizer: valid record kept, souvenir excluded from archive, junk dropped
   const clean = retire.sanitizeTreeRetire({
     retiredAt: Date.UTC(2027, 0, 20), souvenirKind: 'trail', souvenirId: 'trail_firework',
@@ -8084,11 +8093,49 @@ test('Spring day-2 quest needs two regions and a second day, then grants the pol
   assert.ok([...nextDay.storedEntries.values()].some(value => value.includes('spr_trail_pollen')));
 });
 
+test('Spring trail archive is enforced in the wardrobe like Valentine', () => {
+  const src = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  assert.match(src, /isSpringTrailArchived: null,/, 'the wardrobe hook slot exists');
+  assert.match(src, /function trailUsableNow[\s\S]*?HOOKS\.isSpringTrailArchived/, 'archived spring trails leave the usable list');
+  assert.match(src, /const springArchived = owned && HOOKS\.isSpringTrailArchived/, 'the style tab treats spring like Valentine');
+  assert.match(src, /HOOKS\.isSpringTrailArchived\?\.\(id\) === true/, 'equip refuses an archived spring trail');
+  const init = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');
+  assert.match(init, /isSpringTrailArchived,\n    chooseTreeSouvenir/, 'the spring archive hook is registered');
+});
+
 test('Spring drops stay inert outside the event window', () => {
   const { api } = loadSpringRuntime({ nowMs: Date.UTC(2027, 5, 1, 12) });
   assert.equal(api.rollSpringBoardDrop({
     region: 'fire', isBoss: true, boardLoot: [], canSpawn: true, runState: {}, rng: () => 0,
   }), null);
+});
+
+test('Spring finished-cycle souvenir stays pickable until the next event starts', () => {
+  const bucket2027 = years => new Map([['raid:magitech:spring:v1',
+    JSON.stringify({ version: 1, years: { '2027': years } })]]);
+  const saved2027 = { stage: 'active', claimedTrails: ['spr_trail_pollen', 'spr_trail_vine'] };
+  // January of the next year: the finished cycle is 2027, not the new year.
+  const january = Date.UTC(2028, 0, 15, 12);
+  let h = loadSpringRuntime({ nowMs: january, saved: bucket2027(saved2027) });
+  assert.equal(h.api.isSpringSouvenirPending(january), true, 'last spring souvenir still pending in January');
+  assert.equal(h.api.isSpringTrailArchived('spr_trail_vine', january), true, 'non-souvenir trails stay archived after New Year');
+  assert.equal(h.api.chooseSpringTrailReward('spr_trail_pollen', january), true, 'the pick still records in January');
+  assert.equal(springFindStored(h.storedEntries, 'selectedTrailId')?.selectedTrailId, 'spr_trail_pollen');
+  assert.equal(h.api.isSpringTrailArchived('spr_trail_pollen', january), false, 'the souvenir itself is not archived');
+  assert.equal(h.api.isSpringTrailArchived('spr_trail_vine', january), true);
+  assert.equal(h.api.isSpringSouvenirPending(january), false);
+
+  // During the first event itself nothing is archived yet.
+  const march27 = Date.UTC(2027, 2, 20, 12);
+  h = loadSpringRuntime({ nowMs: march27, saved: bucket2027(saved2027) });
+  assert.equal(h.api.isSpringTrailArchived('spr_trail_pollen', march27), false, 'in-event trails are wearable');
+
+  // Once the next event starts (Mar 5 2028) the old pick window closes.
+  const march28 = Date.UTC(2028, 2, 10, 12);
+  h = loadSpringRuntime({ nowMs: march28, saved: bucket2027(saved2027) });
+  assert.equal(h.api.isSpringSouvenirPending(march28), false, 'window closed when the next spring starts');
+  assert.equal(h.api.chooseSpringTrailReward('spr_trail_pollen', march28), false);
+  assert.equal(h.api.isSpringTrailArchived('spr_trail_vine', march28), false, 'next event applies its own rules');
 });
 
 test('Spring souvenir pick follows claimed trails and never opens empty', () => {
@@ -8753,6 +8800,34 @@ test('February garage surfaces follow the ёлка rule: silent until the music 
     'no archive row hangs in the garage after the event');
   assert.equal(h.elements.get('valentine-garage-progress').textContent, '');
   assert.equal(h.elements.get('garage-valentine-scene').hidden, true, 'the archive keeps no showcase');
+});
+
+test('February finished-cycle souvenir stays pickable until the next event starts', () => {
+  const recorded = ['trail_valentine_address', 'trail_valentine_delivery'];
+  const saved2027 = { stage: 'active', completedAt: Date.UTC(2027, 1, 25, 12),
+    collected: ['val_water_shell_box'], cards: [], trailSouvenirs: recorded };
+  // January of the next year: the finished cycle is February 2027.
+  const january = Date.UTC(2028, 0, 15, 12);
+  let h = valentineGarageHarness({ nowMs: january, saved: valentineBucket(saved2027) });
+  assert.equal(h.api.isValentineSouvenirPending(january), true, 'last February souvenir still pending in January');
+  assert.equal(h.api.isValentineTrailArchived('trail_valentine_delivery', january), true, 'non-souvenir trails stay archived after New Year');
+  assert.equal(h.api.chooseValentineTrailReward('trail_valentine_address', january), true, 'the pick still records in January');
+  assert.equal(JSON.parse(h.storedEntries.get('raid:magitech:valentine:v1')).years['2027'].selectedTrailId,
+    'trail_valentine_address', 'the pick lands in the finished cycle bucket');
+  assert.equal(h.api.isValentineTrailArchived('trail_valentine_address', january), false, 'the souvenir itself is not archived');
+  assert.equal(h.api.isValentineSouvenirPending(january), false);
+
+  // During the first event itself nothing is archived yet.
+  const feb27 = Date.UTC(2027, 1, 20, 12);
+  h = valentineGarageHarness({ nowMs: feb27, saved: valentineBucket(saved2027) });
+  assert.equal(h.api.isValentineTrailArchived('trail_valentine_address', feb27), false, 'in-event trails are wearable');
+
+  // Once the next event starts (Feb 7 2028) the old pick window closes.
+  const feb28 = Date.UTC(2028, 1, 10, 12);
+  h = valentineGarageHarness({ nowMs: feb28, saved: valentineBucket(saved2027) });
+  assert.equal(h.api.isValentineSouvenirPending(feb28), false, 'window closed when the next February starts');
+  assert.equal(h.api.chooseValentineTrailReward('trail_valentine_address', feb28), false);
+  assert.equal(h.api.isValentineTrailArchived('trail_valentine_delivery', feb28), false, 'next event applies its own rules');
 });
 
 test('February souvenir pick follows the recorded trails and never opens empty', () => {

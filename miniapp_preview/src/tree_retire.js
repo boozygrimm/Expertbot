@@ -119,11 +119,16 @@ export function sanitizeTreeRetire(raw) {
 // Два устройства могли убрать ёлку независимо: побеждает более ранняя запись,
 // при совпадении времени — лексикографически меньший id сувенира (как в Адвенте).
 // Архив объединяется; итоговый сувенир из объединения исключается.
+// Записи разных сезонов не мерджатся: актуальна запись более позднего сезона
+// (старая уборка прошлого года не должна закрывать текущий сезон).
 export function mergeTreeRetireRecords(leftRaw, rightRaw) {
   const l = sanitizeTreeRetire(leftRaw);
   const r = sanitizeTreeRetire(rightRaw);
   if (!l) return r;
   if (!r) return l;
+  const lSeason = treeSeasonYearAt(l.retiredAt);
+  const rSeason = treeSeasonYearAt(r.retiredAt);
+  if (lSeason !== rSeason) return lSeason > rSeason ? l : r;
   const rWins = r.retiredAt < l.retiredAt
     || (r.retiredAt === l.retiredAt && String(r.souvenirId) < String(l.souvenirId));
   const keep = rWins ? r : l;
@@ -155,8 +160,12 @@ export function treeRetireOf(state) {
   return sanitizeTreeRetire(state?.treeRetire);
 }
 
-export function isTreeRetired(state) {
-  return treeRetireOf(state) !== null;
+// Уборка действует только в своём сезоне: запись прошлого года не закрывает
+// ёлку текущего сезона (иначе со второго года игрушки перестали бы падать).
+export function isTreeRetired(state, nowMs = raidNowMs()) {
+  const rec = treeRetireOf(state);
+  return rec !== null && Number.isFinite(nowMs)
+    && treeSeasonYearAt(rec.retiredAt) === treeSeasonYearAt(nowMs);
 }
 
 export function isTreeTrailArchived(id, retire, nowMs = raidNowMs()) {
