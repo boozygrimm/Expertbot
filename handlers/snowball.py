@@ -242,8 +242,8 @@ LAUNCHER_TEXTS: dict[str, dict[str, str]] = {
     'de': {
         'private': (
             '❄️ <b>Schneebälle · Festung</b>\n\n'
-            'Hier wird die Festung echt verwaltet: Schneebälle-Lager und '
-            'Warehouse, Handwerk, Frost und lustiger Effekt, saisonale XP '
+            'Hier wird die Festung echt verwaltet: Schneebälle-Vorrat und '
+            'Lager, Handwerk, Frost und lustiger Effekt, saisonale XP '
             'und Energie, Saison-Journal und die Top deines letzten Chats.\n\n'
             'Wirf Schneebälle in Chats mit <code>снежок</code> (als Antwort '
             'auf eine Nachricht oder mit <code>@username</code>). '
