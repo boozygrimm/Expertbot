@@ -469,6 +469,16 @@ def list_test_files(bucket: str, root: Path = ROOT) -> list[Path]:
     raise ValueError(f"Unknown test bucket: {bucket}")
 
 
+def _is_doc_or_design_asset(rel: str) -> bool:
+    """Документация или бинарный ассет под design/ (арт-превью ивентов)."""
+    lowered = rel.lower()
+    if lowered.endswith(".md"):
+        return True
+    return lowered.startswith("design/") and lowered.endswith(
+        (".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg")
+    )
+
+
 def studio_mode_for_changes(
     changed_files: list[str], *, is_pull_request: bool, root: Path = ROOT,
     base: str | None = None, head: str | None = None,
@@ -488,7 +498,10 @@ def studio_mode_for_changes(
     # Чисто документационные изменения (только .md на любых путях, включая
     # design/ и miniapp_preview/event_template/) студию не трогают: иначе
     # design/*.md попадал под STUDIO_TRIGGER_RE и гонял студийный набор.
-    if all(rel.lower().endswith(".md") for rel in cleaned):
+    # Картинки под design/ (арт-ассеты и превью спрайтов ивентов) — тоже не
+    # студия: бинарные ассеты не меняют поведение, а их присутствие ломало
+    # проверку «только .md», и любой арт-PR гонял полный студийный набор.
+    if all(_is_doc_or_design_asset(rel) for rel in cleaned):
         return "none"
 
     studio_touched = False
