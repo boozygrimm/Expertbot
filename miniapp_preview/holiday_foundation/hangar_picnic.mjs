@@ -59,16 +59,16 @@ export const HANGAR_PICNIC_ITEMS = Object.freeze([
   { id: 'pic_air_sail_canopy', region: 'air', nameRu: 'Парус-навес', nameEn: 'Sail Canopy' },
   { id: 'pic_air_cloudfluff_hammock', region: 'air', nameRu: 'Гамак из облачного пуха', nameEn: 'Cloudfluff Hammock' },
   { id: 'pic_air_draft_pipe', region: 'air', nameRu: 'Труба-тяга', nameEn: 'Draft Pipe' },
-  { id: 'pic_earth_crate_beds', region: 'earth', nameRu: 'Грядки в ящиках', nameEn: 'Crate Garden Beds' },
+  { id: 'pic_earth_snack_crate', region: 'earth', nameRu: 'Ящик для снеди', nameEn: 'Snack Crate' },
   { id: 'pic_earth_slab_table', region: 'earth', nameRu: 'Стол из спила дерева', nameEn: 'Tree-Slab Table' },
   { id: 'pic_earth_root_chairs', region: 'earth', nameRu: 'Стулья из корней', nameEn: 'Root Chairs' },
-  { id: 'pic_earth_boulder_hearth', region: 'earth', nameRu: 'Очаг-кольцо из булыжника', nameEn: 'Boulder Ring Hearth' },
+  { id: 'pic_earth_boulder_seats', region: 'earth', nameRu: 'Сидушки из булыжника', nameEn: 'Boulder Seats' },
   { id: 'pic_earth_firewood_stack', region: 'earth', nameRu: 'Дрова (поленница у мангала)', nameEn: 'Firewood Stack' },
-  { id: 'pic_water_meltwater_barrel', region: 'water', nameRu: 'Бочка талой воды', nameEn: 'Meltwater Barrel' },
+  { id: 'pic_water_springwater_can', region: 'water', nameRu: 'Бидон родниковой воды', nameEn: 'Springwater Can' },
   { id: 'pic_water_ice_box', region: 'water', nameRu: 'Ледяной ящик', nameEn: 'Ice Box' },
   { id: 'pic_water_magitech_washbasin', region: 'water', nameRu: 'Рукомойник магитех', nameEn: 'Magitech Washbasin' },
   { id: 'pic_water_kvass_supply', region: 'water', nameRu: 'Запас кваса', nameEn: 'Kvass Supply' },
-  { id: 'pic_water_cucumber_tub', region: 'water', nameRu: 'Кадушка огурцов', nameEn: 'Cucumber Tub' },
+  { id: 'pic_water_cornichon_jar', region: 'water', nameRu: 'Банка корнишонов', nameEn: 'Jar of Cornichons' },
 ]);
 export const HANGAR_PICNIC_ITEM_IDS = Object.freeze(HANGAR_PICNIC_ITEMS.map(item => item.id));
 
