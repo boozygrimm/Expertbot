@@ -147,7 +147,7 @@
     "snow_in_boot": "Neve no sapato",
     "hiccups": "Soluços",
     "goosebumps": "Arrepios",
-    "snot_icicle": "Icicle de catarro",
+    "snot_icicle": "Sinelo de catarro",
     "numb_ears": "Orelhas dormentes",
     "snowman": "Boneco de neve",
     "snow_mustache": "Bigode de neve",
@@ -160,7 +160,7 @@
     "frosty_breath": "Sopro gélido",
     "polar_bear": "Urso polar",
     "ice_brows": "Sobrancelhas de gelo",
-    "nose_icicle": "Nariz icicle",
+    "nose_icicle": "Nariz de sinelo",
     "snow_beard": "Barba de neve",
     "icy_sneakers": "Ténis gelados",
     "snowflake_tongue": "Língua com flocos",
@@ -224,7 +224,7 @@
     },
     "seen_all_effects": {
       "title": "Vendaval na cabeça",
-      "desc": "Os 34 efeitos — de Nariz-ICicle ao Vendaval na cabeça."
+      "desc": "Os 34 efeitos — de Nariz de sinelo ao Vendaval na cabeça."
     },
     "effect_dupe": {
       "title": "Déjà vu",

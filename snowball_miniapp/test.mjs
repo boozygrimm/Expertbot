@@ -1853,6 +1853,25 @@ test('draft packs are complete and versioned without automatic loading', async (
   }
 });
 
+// Ревизия 2026-12-24 нашла в черновиках голые английские слова вместо
+// перевода (de «Warehouse», fr/pt «icicle(s)»): визуальная проверка без
+// знания языка их не ловит, поэтому стережём регуляркой по значениям пакетов.
+test('draft packs contain no bare English warehouse/icicle leftovers', () => {
+  const leftover = /\b(?:warehouse|icicles?)\b/i;
+  for (const code of ['uk', 'fa', 'it', 'es', 'pt', 'fr', 'de']) {
+    const pack = JSON.parse(readFileSync(join(HERE, 'locales', code + '.json'), 'utf8'));
+    const values = [
+      ...Object.values(pack.strings),
+      ...pack.tips,
+      ...Object.values(pack.effects),
+      ...Object.values(pack.achievements).flatMap((entry) => [entry.title, entry.desc]),
+    ];
+    for (const value of values) {
+      assert.doesNotMatch(value, leftover, `${code}: ${value}`);
+    }
+  }
+});
+
 test('Persian draft declares RTL without changing the Russian and English defaults', () => {
   const pack = JSON.parse(readFileSync(join(HERE, 'locales', 'fa.json'), 'utf8'));
   assert.equal(localeDirection('fa'), 'ltr');

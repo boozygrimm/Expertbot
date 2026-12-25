@@ -24,6 +24,18 @@ export const SPRING_RELEASE_ENABLED = true;
 // Annual cycle by current date (see springCycleYearAt): every spring the
 // event launches by season without a code change.
 const cycleYear = (nowMs = raidNowMs()) => springCycleYearAt(nowMs);
+// Post-season machinery (trail archive, souvenir pick) belongs to the last
+// FINISHED cycle, not the current calendar year: in January the finished
+// cycle is last year's, whose souvenir stays pickable until the next event
+// starts (owner decision 2026-12-24).
+const finishedCycleYearAt = nowMs => {
+  const year = cycleYear(nowMs);
+  return nowMs >= springDates(year).eventEndsAt ? year : year - 1;
+};
+const souvenirCycleYearAt = (nowMs = raidNowMs()) => {
+  const current = cycleYear(nowMs);
+  return nowMs < springDates(current).eventAt ? finishedCycleYearAt(nowMs) : current;
+};
 const PROGRESS_KEY = SPRING_PROGRESS_KEY;
 const DAY_MS = 86_400_000;
 
@@ -110,24 +122,24 @@ export function isSpringPackWindow(nowMs = raidNowMs()) {
 }
 
 function text(ru, en) { return isEn() ? en : ru; }
-function readBucket() {
+function readBucket(year = cycleYear()) {
   const progress = readSpringProgress(profileStorage);
   if (!progress.ok) return { ok: false, progress, bucket: {} };
-  const bucket = progress.data.years[String(cycleYear())];
+  const bucket = progress.data.years[String(year)];
   return { ok: true, progress, bucket: bucket && typeof bucket === 'object' ? bucket : {} };
 }
-function writeBucket(patch) {
-  const state = readBucket();
+function writeBucket(patch, year = cycleYear()) {
+  const state = readBucket(year);
   if (!state.ok) return { ok: false };
   const data = state.progress.data;
   const bucket = { ...state.bucket, ...(patch || {}) };
-  data.years[String(cycleYear())] = bucket;
+  data.years[String(year)] = bucket;
   try { profileStorage.setItem(PROGRESS_KEY, JSON.stringify(data)); }
   catch (ignored) { return { ok: false }; }
   return { ok: true, bucket };
 }
-function collection() {
-  return readSpringCollection(profileStorage, { year: cycleYear() });
+function collection(year = cycleYear()) {
+  return readSpringCollection(profileStorage, { year });
 }
 // The story stage lives in the profile bucket next to the foundation fields
 // (the foundation preserves unknown bucket fields verbatim). A seeded or
@@ -144,12 +156,12 @@ function springStoryStage() {
   const result = collection();
   return result.ok && result.count > 0 ? 'active' : 'none';
 }
-function isPlayerSpringComplete() {
-  const { bucket } = readBucket();
+function isPlayerSpringComplete(year = cycleYear()) {
+  const { bucket } = readBucket(year);
   return bucket.completedAt !== null && bucket.completedAt !== undefined;
 }
-function springMetrics(nowMs = raidNowMs()) {
-  const result = collection();
+function springMetrics(nowMs = raidNowMs(), year = cycleYear(nowMs)) {
+  const result = collection(year);
   const planted = result.ok ? result.planted : {};
   let flowering = 0;
   const regions = new Set();
@@ -454,9 +466,9 @@ function questTrailIds(bucket) {
   const claimedDays = Array.isArray(bucket.claimedQuestDays) ? bucket.claimedQuestDays : [];
   return SPRING_QUESTS.filter(q => q.trailId && claimedDays.includes(q.day)).map(q => q.trailId);
 }
-export function getSpringTrailRewardProgress() {
-  const metrics = springMetrics();
-  const { bucket } = readBucket();
+export function getSpringTrailRewardProgress(year = cycleYear()) {
+  const metrics = springMetrics(raidNowMs(), year);
+  const { bucket } = readBucket(year);
   const claimedTrails = new Set(Array.isArray(bucket.claimedTrails) ? bucket.claimedTrails : []);
   const questTrails = new Set(questTrailIds(bucket));
   const selectedTrailId = typeof bucket.selectedTrailId === 'string' ? bucket.selectedTrailId : '';
@@ -476,15 +488,15 @@ export function getSpringTrailRewardProgress() {
     };
   });
 }
-function grantSpringTrail(trailId) {
-  const { bucket } = readBucket();
+function grantSpringTrail(trailId, year = cycleYear()) {
+  const { bucket } = readBucket(year);
   const claimed = new Set(Array.isArray(bucket.claimedTrails) ? bucket.claimedTrails : []);
   let dirty = false;
   if (!claimed.has(trailId)) { claimed.add(trailId); dirty = true; }
   if (!readCosmeticsState().unlocked.includes(trailId)) {
     if (unlockCosmeticId(trailId, { sync: true })) dirty = true;
   }
-  if (dirty) writeBucket({ claimedTrails: [...claimed] });
+  if (dirty) writeBucket({ claimedTrails: [...claimed] }, year);
   return dirty;
 }
 // The mockup claims a trail from its card («Забрать след»): the threshold is
@@ -497,10 +509,14 @@ export function claimSpringTrailReward(id) {
   progressChanged();
   return true;
 }
-export function isSpringTrailArchived(id) {
+export function isSpringTrailArchived(id, nowMs = raidNowMs()) {
   if (!SPRING_TRAIL_REWARDS.some(reward => reward.id === id)) return false;
-  if (springCalendar(cycleYear(), raidNowMs()).period !== 'after_event') return false;
-  const { bucket } = readBucket();
+  if (!Number.isFinite(nowMs)) return false;
+  const finished = finishedCycleYearAt(nowMs);
+  // The finished cycle archives its trails until the next event starts;
+  // during the next event the current cycle's own rules apply again.
+  if (nowMs >= springDates(finished + 1).eventAt) return false;
+  const { bucket } = readBucket(finished);
   const chosen = typeof bucket.selectedTrailId === 'string' ? bucket.selectedTrailId : '';
   return id !== chosen;
 }
@@ -509,32 +525,37 @@ function dropArchivedSpringTrail() {
   if (!worn || !isSpringTrailArchived(worn)) return;
   equipCosmetic('trail', '');
 }
-export function springSouvenirChoices() {
+export function springSouvenirChoices(year = cycleYear()) {
   // Recorded souvenirs stay pickable even if live counters read low; claimed
   // and quest trails already count as ready in the progress map.
-  const { bucket } = readBucket();
+  const { bucket } = readBucket(year);
   const recorded = new Set(Array.isArray(bucket.trailSouvenirs) ? bucket.trailSouvenirs : []);
-  return getSpringTrailRewardProgress().filter(reward => reward.ready || recorded.has(reward.id));
+  return getSpringTrailRewardProgress(year).filter(reward => reward.ready || recorded.has(reward.id));
 }
-export function isSpringSouvenirPending() {
-  const settled = getSpringTrailRewardProgress().some(reward => reward.selected);
-  return !settled && springSouvenirChoices().length > 0;
+export function isSpringSouvenirPending(nowMs = raidNowMs()) {
+  const year = souvenirCycleYearAt(nowMs);
+  const settled = getSpringTrailRewardProgress(year).some(reward => reward.selected);
+  return !settled && springSouvenirChoices(year).length > 0;
 }
-export function chooseSpringTrailReward(id) {
-  const afterGlobalEnd = springCalendar(cycleYear(), raidNowMs()).period === 'after_event';
+export function chooseSpringTrailReward(id, nowMs = raidNowMs()) {
+  const current = cycleYear(nowMs);
+  const year = souvenirCycleYearAt(nowMs);
+  const afterGlobalEnd = nowMs >= springDates(year).eventEndsAt;
   // The pick only writes the bucket and the cosmetics unlock and renders no
   // pack art, so an unloaded pack must not make the button dead.
-  if (!isPlayerSpringComplete() && !afterGlobalEnd) return false;
-  const availableTrailIds = springSouvenirChoices().map(item => item.id);
+  if (year === current && !isPlayerSpringComplete(current) && !afterGlobalEnd) return false;
+  const availableTrailIds = springSouvenirChoices(year).map(item => item.id);
   if (!availableTrailIds.includes(id) || !COSMETIC_TRAILS[id]) return false;
-  const saved = writeBucket({ selectedTrailId: id, trailSouvenirs: availableTrailIds });
+  const saved = writeBucket({ selectedTrailId: id, trailSouvenirs: availableTrailIds }, year);
   if (!saved.ok) return false;
-  grantSpringTrail(id);
+  grantSpringTrail(id, year);
   progressChanged();
   return true;
 }
 export function springTrailSouvenirArchive({ nowMs = raidNowMs(), trailIds = [] } = {}) {
-  if (!Number.isFinite(nowMs) || nowMs < springDates(cycleYear(nowMs)).eventEndsAt) return null;
+  if (!Number.isFinite(nowMs)) return null;
+  const finished = finishedCycleYearAt(nowMs);
+  if (nowMs >= springDates(finished + 1).eventAt) return null;
   if (!Array.isArray(trailIds)) return [];
   const valid = new Set(SPRING_TRAIL_REWARDS.map(reward => reward.id));
   return [...new Set(trailIds.filter(id => valid.has(id)))];

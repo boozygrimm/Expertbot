@@ -56,7 +56,7 @@ def unique_db_name(prefix: str = "testdb") -> str:
 def make_test_client() -> AsyncMongoClient:
     """Новый клиент на тест; без доступной базы — SkipTest вместо таймаута."""
     _require()
-    return AsyncMongoClient(TEST_MONGO_URI, serverSelectionTimeoutMS=3000)
+    return AsyncMongoClient(TEST_MONGO_URI, serverSelectionTimeoutMS=10000)
 
 
 def make_test_db(db_name: str | None = None):

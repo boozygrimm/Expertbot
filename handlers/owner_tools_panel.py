@@ -467,10 +467,10 @@ async def receive_input(message: types.Message, state: FSMContext):
         elif action == 'snowball_clean_interval':
             # Автоочистка ответов в чатах: настройка обратима — применяется
             # сразу, без подтверждения (как и тумблеры «Снежков»).
-            from snowball.cleanup import (interval_label, parse_interval_hours,
+            from snowball.cleanup import (interval_label, parse_interval,
                                          set_interval)
             try:
-                minutes = parse_interval_hours(text)
+                minutes = parse_interval(text)
                 await set_interval(db, minutes)
             except ValueError as exc:
                 # Остаёмся в состоянии ввода: владелец может исправить сообщение.

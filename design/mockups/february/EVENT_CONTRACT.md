@@ -1,5 +1,13 @@
 # February / Valentine event contract
 
+> **Status update (2026-12-24):** historical mockup contract. The
+> "production flag remains false" lines below are superseded —
+> `VALENTINE_RELEASE_ENABLED = true` in `miniapp_preview/src/valentine_event.js`
+> since 2026-12-11; the 2027 dates are the first cycle and repeat annually
+> by `februaryDates(year)`. Current rules: `SEASONAL_EVENT_PLAYBOOK.md`
+> §§19.13–19.15 and §23 (postseason souvenir window, strict trail archive).
+
+
 ## Confirmed requirements
 
 - Gift acquisition and pickup must follow the existing Tree event's mechanics (user-confirmed).

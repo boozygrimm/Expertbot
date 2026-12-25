@@ -7289,6 +7289,15 @@ test('tree retirement «Можно и убрать ёлочку» (#100): gate, 
   assert.equal(retire.isTreeArchiveExpired(Date.UTC(2257, 10, 30), Date.UTC(2257, 0, 20)), false);
   assert.equal(retire.isTreeArchiveExpired(Date.UTC(2257, 11, 1), Date.UTC(2257, 0, 20)), true, 'archive lifts with the next December');
   assert.ok(retire.sanitizeTreeRetire({ retiredAt: Date.UTC(2257, 0, 20) }), 'far-future retire records stay valid');
+  // A retire record closes only its own season: last year's record must not
+  // block the next December (drop/modal gates read isTreeRetired).
+  const rec2026 = { retiredAt: Date.UTC(2027, 0, 20), souvenirKind: 'trail', souvenirId: 'trail_stardust', archivedTrails: ['trail_frost_mist'] };
+  assert.equal(retire.isTreeRetired({ treeRetire: rec2026 }, Date.UTC(2027, 1, 10)), true, 'retired inside its own season');
+  assert.equal(retire.isTreeRetired({ treeRetire: rec2026 }, Date.UTC(2027, 11, 10)), false, 'last season record does not close the new tree');
+  assert.equal(retire.isTreeRetired({ treeRetire: rec2026 }, NaN), false);
+  const rec2027 = { retiredAt: Date.UTC(2028, 0, 18), souvenirKind: '', souvenirId: '', archivedTrails: ['trail_frost_mist'] };
+  assert.equal(retire.mergeTreeRetireRecords(rec2026, rec2027).retiredAt, rec2027.retiredAt, 'later season record supersedes');
+  assert.equal(retire.mergeTreeRetireRecords(rec2027, rec2026).retiredAt, rec2027.retiredAt);
   // Sanitizer: valid record kept, souvenir excluded from archive, junk dropped
   const clean = retire.sanitizeTreeRetire({
     retiredAt: Date.UTC(2027, 0, 20), souvenirKind: 'trail', souvenirId: 'trail_firework',
@@ -8084,11 +8093,49 @@ test('Spring day-2 quest needs two regions and a second day, then grants the pol
   assert.ok([...nextDay.storedEntries.values()].some(value => value.includes('spr_trail_pollen')));
 });
 
+test('Spring trail archive is enforced in the wardrobe like Valentine', () => {
+  const src = readFileSync(new URL('./src/advent_cosmetics.js', import.meta.url), 'utf8');
+  assert.match(src, /isSpringTrailArchived: null,/, 'the wardrobe hook slot exists');
+  assert.match(src, /function trailUsableNow[\s\S]*?HOOKS\.isSpringTrailArchived/, 'archived spring trails leave the usable list');
+  assert.match(src, /const springArchived = owned && HOOKS\.isSpringTrailArchived/, 'the style tab treats spring like Valentine');
+  assert.match(src, /HOOKS\.isSpringTrailArchived\?\.\(id\) === true/, 'equip refuses an archived spring trail');
+  const init = readFileSync(new URL('./src/init_onboarding.js', import.meta.url), 'utf8');
+  assert.match(init, /isSpringTrailArchived,\n    chooseTreeSouvenir/, 'the spring archive hook is registered');
+});
+
 test('Spring drops stay inert outside the event window', () => {
   const { api } = loadSpringRuntime({ nowMs: Date.UTC(2027, 5, 1, 12) });
   assert.equal(api.rollSpringBoardDrop({
     region: 'fire', isBoss: true, boardLoot: [], canSpawn: true, runState: {}, rng: () => 0,
   }), null);
+});
+
+test('Spring finished-cycle souvenir stays pickable until the next event starts', () => {
+  const bucket2027 = years => new Map([['raid:magitech:spring:v1',
+    JSON.stringify({ version: 1, years: { '2027': years } })]]);
+  const saved2027 = { stage: 'active', claimedTrails: ['spr_trail_pollen', 'spr_trail_vine'] };
+  // January of the next year: the finished cycle is 2027, not the new year.
+  const january = Date.UTC(2028, 0, 15, 12);
+  let h = loadSpringRuntime({ nowMs: january, saved: bucket2027(saved2027) });
+  assert.equal(h.api.isSpringSouvenirPending(january), true, 'last spring souvenir still pending in January');
+  assert.equal(h.api.isSpringTrailArchived('spr_trail_vine', january), true, 'non-souvenir trails stay archived after New Year');
+  assert.equal(h.api.chooseSpringTrailReward('spr_trail_pollen', january), true, 'the pick still records in January');
+  assert.equal(springFindStored(h.storedEntries, 'selectedTrailId')?.selectedTrailId, 'spr_trail_pollen');
+  assert.equal(h.api.isSpringTrailArchived('spr_trail_pollen', january), false, 'the souvenir itself is not archived');
+  assert.equal(h.api.isSpringTrailArchived('spr_trail_vine', january), true);
+  assert.equal(h.api.isSpringSouvenirPending(january), false);
+
+  // During the first event itself nothing is archived yet.
+  const march27 = Date.UTC(2027, 2, 20, 12);
+  h = loadSpringRuntime({ nowMs: march27, saved: bucket2027(saved2027) });
+  assert.equal(h.api.isSpringTrailArchived('spr_trail_pollen', march27), false, 'in-event trails are wearable');
+
+  // Once the next event starts (Mar 5 2028) the old pick window closes.
+  const march28 = Date.UTC(2028, 2, 10, 12);
+  h = loadSpringRuntime({ nowMs: march28, saved: bucket2027(saved2027) });
+  assert.equal(h.api.isSpringSouvenirPending(march28), false, 'window closed when the next spring starts');
+  assert.equal(h.api.chooseSpringTrailReward('spr_trail_pollen', march28), false);
+  assert.equal(h.api.isSpringTrailArchived('spr_trail_vine', march28), false, 'next event applies its own rules');
 });
 
 test('Spring souvenir pick follows claimed trails and never opens empty', () => {
@@ -8343,6 +8390,88 @@ test('Holiday packs evict their cache once the season ends', async () => {
   assert.equal(earlyDeleted, 0, 'pre-season ensure does not touch the cache');
 });
 
+test('Holiday packs evict a previous cycle pack instead of reusing it after a skipped year', async () => {
+  const { createSpringPackLoader } = await import('./src/spring_pack.mjs');
+  const { createValentinePackLoader } = await import('./src/valentine_pack.mjs');
+
+  // Spring: same loader instance jumps from the 2027 cycle straight into the
+  // 2028 download window, skipping every post-season ensure in between.
+  let springFetches = 0;
+  const springFetch = async url => {
+    springFetches += 1;
+    const relative = decodeURIComponent(new URL(url).pathname.split('/v1/')[1]);
+    const bytes = readFileSync(new URL(`./content/holidays/spring/v1/${relative}`, import.meta.url));
+    return {
+      ok: true,
+      headers: { get: () => String(bytes.length) },
+      body: null,
+      arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    };
+  };
+  let springRecord = null, springDeletes = 0;
+  const springStore = {
+    get: async () => springRecord,
+    put: async record => { springRecord = record; },
+    delete: async () => { springDeletes += 1; springRecord = null; },
+  };
+  let springNow = Date.UTC(2027, 2, 10, 12); // spring cycle 2027
+  const springOptions = () => ({
+    root: 'https://boozygrimm.github.io/Expertbot/miniapp_preview/content/holidays/spring/v1/',
+    fetchImpl: springFetch,
+    subtle: globalThis.crypto.subtle,
+    store: springStore,
+    now: () => springNow,
+    createUrl: () => 'blob:spring-test',
+    revokeUrl: () => {},
+  });
+  const spring = createSpringPackLoader(springOptions());
+  assert.deepEqual(await spring.ensure(), { state: 'ready', source: 'network' });
+  assert.equal(springRecord.cycleYear, 2027);
+  const springFetchesBeforeJump = springFetches;
+  const springAgainSameCycle = await spring.ensure();
+  assert.equal(springAgainSameCycle.state, 'ready');
+  assert.equal(springFetches, springFetchesBeforeJump, 'same cycle reuses the loaded pack');
+  springNow = Date.UTC(2028, 2, 10, 12); // spring cycle 2028, post-season skipped
+  assert.deepEqual(await spring.ensure(), { state: 'ready', source: 'network' });
+  assert.ok(springFetches > springFetchesBeforeJump, 'next cycle re-downloads instead of reusing the previous cycle pack');
+  assert.ok(springDeletes >= 1, 'previous cycle cache is evicted');
+  assert.equal(springRecord.cycleYear, 2028);
+  // A fresh loader in the same cycle may still use the stamped cache.
+  const springFresh = createSpringPackLoader(springOptions());
+  assert.deepEqual(await springFresh.ensure(), { state: 'ready', source: 'cache' });
+
+  // Valentine: only the stamped store record survives into the next cycle.
+  let valentineFetches = 0, valentineRecord = null, valentineDeletes = 0;
+  const valentineDir = new URL('./content/holidays/valentine/v1/', import.meta.url);
+  const valentineFetch = async url => {
+    valentineFetches += 1;
+    const path = new URL(url).pathname.slice(1);
+    const bytes = readFileSync(new URL(path, valentineDir));
+    return new Response(bytes, { status: 200, headers: { 'content-length': String(bytes.length) } });
+  };
+  const valentineStore = {
+    get: async () => valentineRecord,
+    put: async record => { valentineRecord = record; },
+    delete: async () => { valentineDeletes += 1; valentineRecord = null; },
+  };
+  const valentineOptions = now => ({
+    root: 'https://valentine-pack.test/',
+    fetchImpl: valentineFetch,
+    subtle: globalThis.crypto.subtle,
+    store: valentineStore,
+    now,
+  });
+  const val2027 = createValentinePackLoader(valentineOptions(() => Date.UTC(2027, 1, 10, 12)));
+  assert.deepEqual(await val2027.ensure(), { state: 'ready', source: 'network' });
+  assert.equal(valentineRecord.cycleYear, 2027);
+  const valentineFetchesBeforeJump = valentineFetches;
+  const val2028 = createValentinePackLoader(valentineOptions(() => Date.UTC(2028, 1, 10, 12)));
+  assert.deepEqual(await val2028.ensure(), { state: 'ready', source: 'network' });
+  assert.ok(valentineFetches > valentineFetchesBeforeJump, 'valentine next cycle re-downloads instead of reusing the cache');
+  assert.ok(valentineDeletes >= 1, 'valentine previous cycle cache is evicted');
+  assert.equal(valentineRecord.cycleYear, 2028);
+});
+
 test('Tree pack is pinned, lazy-loaded and evicted after the season', async () => {
   const { createTreePackLoader, TREE_PACK_MANIFEST_SHA, TREE_PACK_DOWNLOAD_AT, TREE_PACK_ORNAMENT_IDS, TREE_PACK_PILOT_IDS } = await import('./src/tree_pack.mjs');
   const { TREE_EVENT_END_AT } = await import('./src/tree_retire.js');
@@ -8389,6 +8518,47 @@ test('Tree pack is pinned, lazy-loaded and evicted after the season', async () =
     createUrl: () => 'blob:x', revokeUrl: () => {},
   });
   assert.deepEqual(await failing.ensure(), { state: 'unavailable' }, 'in-window fetch failure degrades without crashing');
+});
+
+test('Tree pack evicts a previous season pack instead of reusing it after a skipped year', async () => {
+  const { createTreePackLoader } = await import('./src/tree_pack.mjs');
+  let fetches = 0, record = null, deletes = 0;
+  const packDir = new URL('./content/holidays/tree/v1/', import.meta.url);
+  const fetchImpl = async url => {
+    fetches += 1;
+    const path = new URL(url).pathname.slice(1);
+    const bytes = readFileSync(new URL(path, packDir));
+    return new Response(bytes, { status: 200, headers: { 'content-length': String(bytes.length) } });
+  };
+  const store = {
+    get: async () => record,
+    put: async next => { record = next; },
+    delete: async () => { deletes += 1; record = null; },
+  };
+  let nowMs = Date.UTC(2026, 11, 10, 12); // tree season 2026
+  const makeLoader = () => createTreePackLoader({
+    root: 'https://tree-pack.test/',
+    fetchImpl,
+    subtle: globalThis.crypto.subtle,
+    store,
+    now: () => nowMs,
+    createUrl: () => 'blob:tree-test',
+    revokeUrl: () => {},
+  });
+  const loader = makeLoader();
+  assert.deepEqual(await loader.ensure(), { state: 'ready', source: 'network' });
+  assert.equal(record.cycleYear, 2026);
+  const fetchesBeforeJump = fetches;
+  assert.equal((await loader.ensure()).state, 'ready');
+  assert.equal(fetches, fetchesBeforeJump, 'same season reuses the loaded pack');
+  nowMs = Date.UTC(2027, 11, 10, 12); // tree season 2027, post-season gap skipped
+  assert.deepEqual(await loader.ensure(), { state: 'ready', source: 'network' });
+  assert.ok(fetches > fetchesBeforeJump, 'next season re-downloads instead of reusing the previous season pack');
+  assert.ok(deletes >= 1, 'previous season cache is evicted');
+  assert.equal(record.cycleYear, 2027);
+  // A fresh loader in the same season may still use the stamped cache.
+  const fresh = makeLoader();
+  assert.deepEqual(await fresh.ensure(), { state: 'ready', source: 'cache' });
 });
 
 test('Tree pack ornament ids mirror TREE_ORNAMENTS and art left the OTA sources', async () => {
@@ -8753,6 +8923,34 @@ test('February garage surfaces follow the ёлка rule: silent until the music 
     'no archive row hangs in the garage after the event');
   assert.equal(h.elements.get('valentine-garage-progress').textContent, '');
   assert.equal(h.elements.get('garage-valentine-scene').hidden, true, 'the archive keeps no showcase');
+});
+
+test('February finished-cycle souvenir stays pickable until the next event starts', () => {
+  const recorded = ['trail_valentine_address', 'trail_valentine_delivery'];
+  const saved2027 = { stage: 'active', completedAt: Date.UTC(2027, 1, 25, 12),
+    collected: ['val_water_shell_box'], cards: [], trailSouvenirs: recorded };
+  // January of the next year: the finished cycle is February 2027.
+  const january = Date.UTC(2028, 0, 15, 12);
+  let h = valentineGarageHarness({ nowMs: january, saved: valentineBucket(saved2027) });
+  assert.equal(h.api.isValentineSouvenirPending(january), true, 'last February souvenir still pending in January');
+  assert.equal(h.api.isValentineTrailArchived('trail_valentine_delivery', january), true, 'non-souvenir trails stay archived after New Year');
+  assert.equal(h.api.chooseValentineTrailReward('trail_valentine_address', january), true, 'the pick still records in January');
+  assert.equal(JSON.parse(h.storedEntries.get('raid:magitech:valentine:v1')).years['2027'].selectedTrailId,
+    'trail_valentine_address', 'the pick lands in the finished cycle bucket');
+  assert.equal(h.api.isValentineTrailArchived('trail_valentine_address', january), false, 'the souvenir itself is not archived');
+  assert.equal(h.api.isValentineSouvenirPending(january), false);
+
+  // During the first event itself nothing is archived yet.
+  const feb27 = Date.UTC(2027, 1, 20, 12);
+  h = valentineGarageHarness({ nowMs: feb27, saved: valentineBucket(saved2027) });
+  assert.equal(h.api.isValentineTrailArchived('trail_valentine_address', feb27), false, 'in-event trails are wearable');
+
+  // Once the next event starts (Feb 7 2028) the old pick window closes.
+  const feb28 = Date.UTC(2028, 1, 10, 12);
+  h = valentineGarageHarness({ nowMs: feb28, saved: valentineBucket(saved2027) });
+  assert.equal(h.api.isValentineSouvenirPending(feb28), false, 'window closed when the next February starts');
+  assert.equal(h.api.chooseValentineTrailReward('trail_valentine_address', feb28), false);
+  assert.equal(h.api.isValentineTrailArchived('trail_valentine_delivery', feb28), false, 'next event applies its own rules');
 });
 
 test('February souvenir pick follows the recorded trails and never opens empty', () => {
