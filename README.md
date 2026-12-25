@@ -64,6 +64,17 @@ Telegram-бот на `aiogram` с несколькими режимами раб
 забеге и не открывают печеньки; для переноса через облако обновите игру на
 обоих устройствах.
 
+Все сезонные ивенты — новогодний, февральский и весенний — запускаются
+ежегодно по UTC-дате: год цикла резолвится автоматически, прогресс хранится
+в бакетах по годам, а запиненный арт-пакет с GitHub Pages подгружается
+только в предсезонное окно. После
+сезона архив следов и выбор сувенира привязаны к последнему завершённому
+циклу и живут до старта следующего такого ивента; запись уборки ёлки
+действует только в сезоне, когда её поставили. Месячный Адвент — отдельная
+система со своим календарём и сувенирами сезона. Правила и грабли —
+в [`SEASONAL_EVENT_PLAYBOOK.md`](SEASONAL_EVENT_PLAYBOOK.md), заготовка
+нового ивента — в [`miniapp_preview/event_template/`](miniapp_preview/event_template/README.md).
+
 *(Историческая справка: алхимия, «Луна-парк», `/raid_test` и старая классическая
 копия `lunapark-raid.html` / `raid.js` полностью удалены из репозитория.)*
 
@@ -101,10 +112,12 @@ ID с сохранёнными результатами за последние 
 
 `lunapark-raid-magitech.html` и `raid-manifest.json` в корне — **собранные**
 артефакты, а не источники. Игровые ES-модули находятся в
-`miniapp_preview/src/*.js` (бандлятся через `esbuild`),
-`miniapp_preview/raid_magitech.{html,css}`, каталог монстров и оптимизированные
-WebP/MP3 ассеты в `miniapp_preview/assets/`. Месячные паки Адвента и их
-отдельный манифест лежат в `miniapp_preview/content/advent/`.
+`miniapp_preview/src/*.{js,mjs}` (бандлятся через `esbuild`),
+`miniapp_preview/holiday_foundation/*.mjs`, `miniapp_preview/raid_magitech.{html,css}`,
+каталог монстров и оптимизированные WebP/MP3 ассеты в `miniapp_preview/assets/`.
+Месячные паки Адвента и их отдельный манифест лежат в
+`miniapp_preview/content/advent/`; сезонные ивентные пакеты — в
+`miniapp_preview/content/holidays/<event>/v1/` (в OTA не входят).
 
 ```bash
 npm install --prefix miniapp_preview      # один раз, нужен Node.js 20+ (ставит jsdom и esbuild)
@@ -157,8 +170,9 @@ node --test snowball_miniapp/test.mjs        # тесты клиента (Node.j
 
 Модуль по умолчанию выключен: `SNOWBALL_ENABLED=0`, плюс модуль «Снежки» в
 панели чата. Автоочистка в группах (ответы бота **и команды игроков** —
-правка владельца 2026-12-20) настраивается в пульте от 0 (выключена) до
-47 часов: это оставляет запас до ограничения Telegram в 48 часов. Чужие
+правка владельца 2026-12-20) настраивается в пульте в минутах и часах
+(`30м`, `1ч30м`) от 0 (выключена) до 47 часов: это оставляет запас до
+ограничения Telegram в 48 часов. Чужие
 сообщения бот удалит только будучи админом с правом удаления сообщений.
 При длительном простое бота удаление не гарантировано. Готовые этапы:
 
@@ -669,7 +683,7 @@ raid_api.py                Облачное HTTP API RAID (профиль, си�
 raid_daily_rivals.py       Планирование и воспроизведение партий Контракта дня
 feedback_store.py          Хранение и аналитика обратной связи (/feedback и форма внутри APK)
 handlers/                  Telegram-обработчики, меню, RAID, фидбек, голосовой контекст и мини-игры
-miniapp_preview/           Исходники RAID: ES-модули (src/*.js), HTML/CSS, паки Адвента, ассеты, сборщик и JS-тесты
+miniapp_preview/           Исходники RAID: ES-модули (src/*.{js,mjs}, holiday_foundation/*.mjs), HTML/CSS, паки Адвента и сезонных ивентов, ассеты, сборщик и JS-тесты
 lunapark-raid-magitech.html  Собранная standalone-страница RAID для GitHub Pages и Android APK
 raid-manifest.json         SHA-256 манифест сборки RAID для Web-OTA обновлений Android
 android/                   Нативная Android-оболочка (Kotlin + WebViewAssetLoader, flavors direct/store)
@@ -786,6 +800,10 @@ python -m unittest discover -s tests -v
 - [Текущий контекст и история последних релизов](SESSION_NOTES.md)
 - [Дорожная карта RAID: Магия стали](RAID_PLAN.md)
 - [Android APK для RAID: сборка и выпуск](android/README.md)
+- [Сезонные ивенты: плейбук, грабли и жизненный цикл пака](SEASONAL_EVENT_PLAYBOOK.md)
+- [Шаблон нового ивента](miniapp_preview/event_template/README.md) · [вопросник](miniapp_preview/event_template/QUESTIONNAIRE.md) · [утверждённый план «Дачного сезона»](miniapp_preview/event_template/NEXT_EVENT_PLAN.md)
+- [Весенний ивент «Вирус икебаны»: план](docs/SPRING_EVENT_PLAN.md) · [февральский ивент 2027: интеграция](SEASONAL_EVENT_2027_INTEGRATION_PLAN.md)
+- [Запуск январского и февральского Адвента](ADVENT_LAUNCH_JAN_FEB.md) · [месячный Адвент: концепт](ADVENT_MONTHLY_CONCEPT.md)
 - [Студия кружков и голосовых: архитектура и эксплуатация](video_prototype/README.md)
 - [Тесты](tests/README.md)
 - [Архив исторических документов](docs/archive/README.md)

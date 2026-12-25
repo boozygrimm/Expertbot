@@ -333,9 +333,9 @@ const LOCALE_PACKS = Object.freeze({
   fa: Object.freeze({ path: 'snowball_miniapp/locales/fa.json', version: '8247f2bb9aa8' }),
   it: Object.freeze({ path: 'snowball_miniapp/locales/it.json', version: '7de6e962b6f1' }),
   es: Object.freeze({ path: 'snowball_miniapp/locales/es.json', version: 'af8dfd08ec06' }),
-  pt: Object.freeze({ path: 'snowball_miniapp/locales/pt.json', version: '806e22878ffe' }),
-  fr: Object.freeze({ path: 'snowball_miniapp/locales/fr.json', version: '31a5b1bc9d81' }),
-  de: Object.freeze({ path: 'snowball_miniapp/locales/de.json', version: '6c7b66d06c36' }),
+  pt: Object.freeze({ path: 'snowball_miniapp/locales/pt.json', version: '7ef54d9303a9' }),
+  fr: Object.freeze({ path: 'snowball_miniapp/locales/fr.json', version: '5faafd7aec70' }),
+  de: Object.freeze({ path: 'snowball_miniapp/locales/de.json', version: '4bba442065df' }),
 });
 const PLANNED_LOCALES = Object.freeze(['uk', 'fa', 'it', 'es', 'pt', 'fr', 'de']);
 // Сверяется с серверным реестром эффектов отдельным тестом.
