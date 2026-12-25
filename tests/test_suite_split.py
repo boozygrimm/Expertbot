@@ -140,6 +140,15 @@ class SuiteSplitTests(unittest.TestCase):
         md_only = ['design/mockups/february/HANDOFF.md', 'miniapp_preview/event_template/README.md', 'docs/SPRING_EVENT_PLAN.md']
         self.assertEqual(split.studio_mode_for_changes(md_only, is_pull_request=True), 'none')
         self.assertEqual(split.studio_mode_for_changes(md_only, is_pull_request=False), 'none')
+        # .md + картинки под design/ (арт-ассеты) — тоже не студия:
+        docs_and_assets = ['design/mockups/picnic/README.md', 'design/mockups/picnic/items_trial/picnic_kvass_jug_v1.jpg', 'design/mockups/picnic/items_trial/picnic_cornichon_jar_v1.PNG']
+        self.assertEqual(split.studio_mode_for_changes(docs_and_assets, is_pull_request=True), 'none')
+        self.assertEqual(split.studio_mode_for_changes(docs_and_assets, is_pull_request=False), 'none')
+        # Те же картинки вместе с кодом студии иммунитет не дают:
+        self.assertEqual(
+            split.studio_mode_for_changes(docs_and_assets + ['news_prototype/story_editor.py'], is_pull_request=True),
+            'full',
+        )
         self.assertEqual(
             split.studio_mode_for_changes(['handlers/social_rp/__init__.py'], is_pull_request=True),
             'none',
@@ -172,7 +181,6 @@ class SuiteSplitTests(unittest.TestCase):
             ['news_prototype/owner_program.py'],
             ['news_prototype/news_image_codec.py'],
             ['video_prototype/worker.py'],
-            ['design/studio.png'],
             ['requirements-test.txt'],
             ['pyproject.toml'],
             ['.gitattributes'],
@@ -450,6 +458,31 @@ class GitRoutingTests(unittest.TestCase):
                 self.assertEqual(outputs['miniapp_mode'], 'fast')
                 self.assertEqual(outputs['snowball_miniapp'], 'false')
         # Смешанная правка (.md + код) doc-only не является.
+        self.put('handlers/social_rp/__init__.py', '# code\n')
+        mixed = self.commit(head)
+        outputs, _ = self.run_filter(mixed, event='pull_request', base=head)
+        self.assertEqual(outputs['documentation'], 'false')
+        self.assertEqual(outputs['python_core'], 'true')
+
+    def test_actual_ci_filter_design_assets_run_only_documentation(self):
+        # Арт-PR: README + картинки под design/ — только документация,
+        # без core/studio (раньше .jpg ломало doc-only и гоняло оба набора).
+        self.put('design/mockups/picnic/README.md', '# picnic\n')
+        self.put('design/mockups/picnic/items_trial/picnic_kvass_jug_v1.jpg', 'fake-jpeg\n')
+        self.put('design/mockups/picnic/items_trial/picnic_cornichon_jar_v1.PNG', 'fake-png\n')
+        head = self.commit(self.raid_head)
+        for event, kwargs in (('pull_request', {'base': self.raid_head}), ('push', {'before': self.raid_head})):
+            with self.subTest(event=event):
+                outputs, log = self.run_filter(head, event=event, **kwargs)
+                self.assertIn('picnic_kvass_jug_v1.jpg', log)
+                self.assertIn('picnic_cornichon_jar_v1.PNG', log)
+                self.assertEqual(outputs['documentation'], 'true')
+                self.assertEqual(outputs['python_core'], 'false')
+                self.assertEqual(outputs['python_studio'], 'false')
+                self.assertEqual(outputs['python_studio_mode'], 'none')
+                self.assertEqual(outputs['miniapp'], 'false')
+                self.assertEqual(outputs['snowball_miniapp'], 'false')
+        # Картинка вместе с кодом doc-only не является.
         self.put('handlers/social_rp/__init__.py', '# code\n')
         mixed = self.commit(head)
         outputs, _ = self.run_filter(mixed, event='pull_request', base=head)
