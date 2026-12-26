@@ -90,6 +90,58 @@ if (saveState && /стартовая/.test(saveState.textContent)) {
   fail('на чистом адресе индикатор врёт о сейве: «' + (saveState && saveState.textContent) + '»');
 }
 
+// Анимация рукомойника: отдельный слой поверх спрайта, галочка его снимает и возвращает
+const animLayer = doc.querySelector('#items .item[data-id="washbasin"] .wa-layer');
+const animParts = animLayer ? animLayer.children.length : 0;
+if (animLayer && animParts === 8) {
+  ok('слой анимации рукомойника собран (8 элементов: капли, рябь, руны, блик)');
+} else {
+  fail(`слоя анимации нет или он неполный: элементов ${animParts}`);
+}
+const spriteVar = animLayer && animLayer.style.getPropertyValue('--wa-sprite');
+if (spriteVar && spriteVar.includes('washbasin.webp?v=29')) {
+  ok('анимация берёт свечение из того же спрайта с версией кэша');
+} else {
+  fail(`в анимации неверный спрайт: «${spriteVar}»`);
+}
+const chkAnim = doc.getElementById('chkAnim');
+chkAnim.checked = false;
+chkAnim.dispatchEvent(new window.Event('change', { bubbles: true }));
+await tick(60);
+if (!doc.querySelector('.wa-layer') && doc.documentElement.dataset.picnicAnim === 'off') {
+  ok('галочка «Анимации» снимает слой и запоминает выбор');
+} else {
+  fail('галочка «Анимации» не отключила слой');
+}
+chkAnim.checked = true;
+chkAnim.dispatchEvent(new window.Event('change', { bubbles: true }));
+await tick(60);
+if (doc.querySelector('#items .item[data-id="washbasin"] .wa-layer')) ok('галочка возвращает слой обратно');
+else fail('слой не вернулся после включения галочки');
+
+// «Крупно» (F): предмет в центре кадра на 300 % — чтобы разглядывать анимацию
+const listWash = [...doc.querySelectorAll('#list li')].find(li => li.textContent.includes('Рукомойник'));
+listWash.click();
+await tick(60);
+doc.getElementById('btnFocus').click();
+await tick(120);
+const stageSize = { w: 360, h: 640 };        // размеры сцены заданы фейково, как выше
+const m = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([-\d.]+)\)/.exec(doc.getElementById('world').style.transform);
+const washEl = doc.querySelector('#items .item[data-id="washbasin"]');
+const wRect = { x: parseFloat(washEl.style.left), y: parseFloat(washEl.style.top), w: parseFloat(washEl.style.width) };
+const ash = 1;                                // у фейковых картинок пропорция 1:1
+const centerX = parseFloat(m[1]) + (wRect.x + wRect.w / 2) * parseFloat(m[3]);
+const centerY = parseFloat(m[2]) + (wRect.y + (wRect.w * ash) / 2) * parseFloat(m[3]);
+const label = doc.getElementById('zoomLabel').textContent;
+const zoomValue = parseInt(label, 10);
+if (zoomValue >= 300 && Math.abs(centerX - stageSize.w / 2) < 1 && Math.abs(centerY - stageSize.h / 2) < 1) {
+  ok(`«Крупно» ставит предмет в центр кадра (${label}, центр ${centerX.toFixed(0)}×${centerY.toFixed(0)})`);
+} else {
+  fail(`«Крупно» не сработало: ${label}, центр ${centerX.toFixed(0)}×${centerY.toFixed(0)}`);
+}
+doc.getElementById('btnZoomFit').click();
+await tick(60);
+
 // Переворот и отмена
 const flipBtn = doc.getElementById('btnFlip');
 const undoBtn = doc.getElementById('btnUndo');
@@ -227,6 +279,39 @@ if (state2 && /сохранено в браузере/.test(state2.textContent))
   ok('индикатор подтверждает: сейв из браузера (' + state2.textContent + ')');
 } else {
   fail('после перезагрузки индикатор не увидел сейв');
+}
+
+// Копия расстановки: главное — текст, а не файл (в превью скачивание блокируется)
+const panel = doc.getElementById('jsonPanel');
+doc.getElementById('btnJson').click();
+await tick(80);
+const shown = doc.getElementById('jsonOut').value;
+let parsedOut = null;
+try { parsedOut = JSON.parse(shown); } catch (e) { parsedOut = null; }
+if (!panel.hidden && Array.isArray(parsedOut) && parsedOut.length === 23) {
+  ok(`«⬇ JSON» открывает панель с расстановкой текстом (${shown.length} символов, 23 предмета)`);
+} else {
+  fail(`панель копии не открылась или текст пустой: hidden=${panel.hidden}, предметов=${parsedOut && parsedOut.length}`);
+}
+doc.getElementById('btnCopyJson').click();
+await tick(120);
+const copyToast = doc.getElementById('toast').textContent;
+if (/буфер|Ctrl\+C/.test(copyToast)) ok(`копирование честно отвечает: ${copyToast.slice(0, 60)}…`);
+else fail(`копирование соврало или промолчало: «${copyToast}»`);
+
+// Вставка текстом возвращает расстановку (это путь, когда файл скачать не дают)
+const pasted = JSON.parse(shown);
+const moved = pasted.find(it => it.id === 'washbasin');
+moved.x = Math.round(moved.x) + 9;
+doc.getElementById('jsonIn').value = JSON.stringify(pasted);
+doc.getElementById('btnApplyJson').click();
+await tick(300);
+const movedSel = doc.querySelector('#items .item[data-id="washbasin"]');
+const movedLeft = movedSel ? parseFloat(movedSel.style.left) : NaN;
+if (panel.hidden && Math.abs(movedLeft - (Math.round(pasted.find(it => it.id === 'washbasin').x))) < 0.01) {
+  ok(`вставленный текст применяется: рукомойник встал на x=${movedLeft}, панель закрылась`);
+} else {
+  fail(`вставка не применилась: hidden=${panel.hidden}, x=${movedLeft}`);
 }
 
 if (!process.exitCode) console.log('\nДымовой прогон пройден.');

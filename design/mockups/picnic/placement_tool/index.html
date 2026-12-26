@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Расстановка пикника — редактор предметов</title>
-<link rel="stylesheet" href="style.css?v=30">
+<link rel="stylesheet" href="style.css?v=35">
+<link rel="stylesheet" href="washbasin_anim.css?v=1">
 </head>
 <body>
 <header>
@@ -20,11 +21,12 @@
     <button id="btnUndo" type="button" title="Отменить (Ctrl+Z)" disabled>↶</button>
     <button id="btnRedo" type="button" title="Повторить (Ctrl+Shift+Z)" disabled>↷</button>
     <button id="btnPng" type="button" title="Скачать собранную картинку 768×1376">⬇ PNG</button>
-    <button id="btnJson" type="button" title="Скачать расстановку JSON">⬇ JSON</button>
+    <button id="btnJson" type="button" title="Копия расстановки: текст для копирования и файл">⬇ JSON</button>
     <button id="btnDefaults" type="button" title="Скачать placements_default.js: замени им файл в assets/, и эта расстановка станет стартовой">⬇ Стартовая</button>
     <label class="btnlike" title="Загрузить расстановку JSON">⬆ JSON<input id="fileJson" type="file" accept="application/json,.json" hidden></label>
     <button id="btnReset" type="button" title="Вернуть исходную расстановку">↺ Сброс</button>
     <label class="chk"><input id="chkGrid" type="checkbox"> Сетка</label>
+    <label class="chk" title="Капли из крана, рябь и мерцание рун у рукомойника"><input id="chkAnim" type="checkbox" checked> Анимации</label>
     <label class="chk"><input id="chkSnap" type="checkbox"> Шаг 10px</label>
   </div>
 </header>
@@ -54,18 +56,37 @@
     </label>
     <div class="row btns">
       <button id="btnFlip" type="button" title="Отразить горизонтально">⇋ Отразить</button>
+      <button id="btnFocus" type="button" title="Показать предмет крупно (F) — удобно разглядывать анимацию">🔍 Крупно</button>
       <button id="btnUp" type="button" title="Слой выше">Слой ▲</button>
       <button id="btnDown" type="button" title="Слой ниже">Слой ▼</button>
       <button id="btnHide" type="button" title="Показать / спрятать">👁</button>
     </div>
-    <p class="note" id="saveNote">Расстановка сама ложится в <b>этот</b> браузер по <b>этому</b> адресу: обновление страницы переживает, смену адреса, браузера или телефона — нет. Надёжная копия — «⬇ JSON» (файл можно прислать и сделать стартовой расстановкой), вернуть — «⬆ JSON».</p>
+    <p class="note" id="saveNote">Расстановка сама ложится в <b>этот</b> браузер по <b>этому</b> адресу: обновление страницы переживает, смену адреса, браузера или телефона — нет. Надёжная копия — «⬇ JSON»: там кнопка «📋 Скопировать» забирает расстановку текстом (в превью скачивание файла часто блокируется), вернуть её можно вставкой в том же окне.</p>
     <h2>Предметы (сверху — верхний слой)</h2>
     <ol id="list"></ol>
     <p class="note">Клик по строке или по предмету на сцене выбирает его. «Слой ▲/▼» меняет порядок наложения. Экспорт PNG собирает картинку как на сцене; JSON — только расстановку (её можно загрузить обратно).</p>
   </aside>
 </main>
+<div id="jsonPanel" class="sheet" hidden>
+  <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="jsonTitle">
+    <h2 id="jsonTitle">Копия расстановки</h2>
+    <p class="sheet-note">Вся расстановка текстом. Главное — кнопка «Скопировать»: текст можно вставить в заметки или в чат. Скачивание файла в превью часто блокируется браузером, поэтому на него не рассчитывай.</p>
+    <textarea id="jsonOut" class="sheet-text" readonly spellcheck="false"></textarea>
+    <div class="sheet-row">
+      <button id="btnCopyJson" type="button">📋 Скопировать</button>
+      <button id="btnDownloadJson" type="button" title="Может быть заблокировано в превью">⤓ Файлом</button>
+      <button id="btnCloseJson" type="button">✕ Закрыть</button>
+    </div>
+    <h2>Вернуть расстановку из текста</h2>
+    <textarea id="jsonIn" class="sheet-text" spellcheck="false" placeholder="Вставь сюда JSON расстановки и нажми «Применить»"></textarea>
+    <div class="sheet-row">
+      <button id="btnApplyJson" type="button">Применить</button>
+      <label class="btnlike">Выбрать файл<input id="fileJson2" type="file" accept="application/json,.json" hidden></label>
+    </div>
+  </div>
+</div>
 <div id="toast" class="toast" role="status"></div>
 <script src="assets/placements_default.js?v=26"></script>
-<script src="app.js?v=30"></script>
+<script src="app.js?v=39"></script>
 </body>
 </html>

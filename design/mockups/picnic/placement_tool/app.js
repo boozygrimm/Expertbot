@@ -15,7 +15,8 @@
   const ASSET_VERSION = 26;
   const ASSET_V = {
     // 'pile.webp': 27,
-    'washbasin.webp': 27,   // спрайт осветлён (гамма 0.73, gain 1.25) по замечанию владельца
+    'washbasin.webp': 29,   // осветлён (гамма 0.73, gain 1.25) + убраны нарисованные капли в воздухе
+    'canopy.webp': 28,      // навес перегенерирован: три опоры, как в концепте (v6)
   };
   const LS_KEY = 'picnicPlacementV10';       // ключ не меняем: сейв владельца переживает версии
   const HISTORY_LIMIT = 80;
@@ -138,6 +139,26 @@
     if (label) label.textContent = Math.round(view.zoom * 100) + '%';
   }
 
+  // Показать предмет крупно: зум к нему и центрирование в кадре.
+  // Нужно, чтобы разглядывать анимацию (капли, рябь, мерцание рун) без ловли колесом.
+  function focusOn(id, zoom = 3) {
+    const it = byId(id);
+    if (!it) return;
+    const r = rectOf(it);
+    const cxw = it.x + r.w / 2, cyw = it.y + r.h / 2;
+    const { w, h } = viewport();
+    // Предмет у края сцены не встанет в центр при малом зуме: панораму не пускаем
+    // за края картинки. Поднимаем зум ровно настолько, насколько нужно.
+    const needX = w / Math.max(1e-6, WORLD_W - 2 * Math.abs(WORLD_W / 2 - cxw));
+    const needY = h / Math.max(1e-6, WORLD_H - 2 * Math.abs(WORLD_H / 2 - cyw));
+    const need = Math.max(needX, needY) / view.base;
+    view.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.max(zoom, Math.ceil(need * 100) / 100)));
+    const s = view.base * view.zoom;
+    view.panX = w / 2 - cxw * s - (w - WORLD_W * s) / 2;
+    view.panY = h / 2 - cyw * s - (h - WORLD_H * s) / 2;
+    applyView();
+  }
+
   function fit() {
     const { w, h } = viewport();
     view.base = Math.max(0.05, Math.min(w / WORLD_W, h / WORLD_H));
@@ -204,6 +225,46 @@
     render();
   }
 
+  /* ---------- анимация рукомойника (washbasin_anim.css) ---------- */
+  // Правило владельца: капли, рябь и руны — отдельным слоем поверх статичного спрайта,
+  // сам спрайт не перекраиваем. Слой живёт внутри рамки предмета, поэтому едет и
+  // масштабируется вместе с ним.
+  const ANIM_KEY = 'picnicAnimOn';
+  const ANIM_SRC = 'washbasin.webp';
+  let animOn = (() => {
+    try { return localStorage.getItem(ANIM_KEY) !== '0'; } catch (e) { return true; }
+  })();
+
+  function buildAnimLayer() {
+    const layer = document.createElement('div');
+    layer.className = 'wa-layer';
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl(ANIM_SRC)}")`);
+    // задержки разнесены, чтобы капли и круги не били в такт
+    layer.innerHTML = [
+      '<div class="wa-thread"></div>',
+      '<div class="wa-drop" style="--wa-delay:0s"></div>',
+      '<div class="wa-drop" style="--wa-delay:1.1s"></div>',
+      '<div class="wa-ripple" style="--wa-delay:.15s"></div>',
+      '<div class="wa-ripple" style="--wa-delay:1.05s"></div>',
+      '<div class="wa-ripple" style="--wa-delay:1.95s"></div>',
+      '<div class="wa-shimmer"></div>',
+      '<div class="wa-runes"></div>',
+    ].join('');
+    return layer;
+  }
+
+  function syncAnim(it, rec) {
+    const want = animOn && it.src === ANIM_SRC;
+    const have = rec.wrap.querySelector('.wa-layer');
+    if (want && !have) rec.wrap.appendChild(buildAnimLayer());
+    else if (!want && have) have.remove();
+  }
+
+  function syncAnimPause() {
+    const paused = document.visibilityState === 'hidden';
+    document.querySelectorAll('.wa-layer').forEach(el => el.classList.toggle('wa-paused', paused));
+  }
+
   /* ---------- отрисовка сцены (DOM переиспользуем) ---------- */
   const els = new Map();
 
@@ -252,6 +313,7 @@
       rec.wrap.classList.toggle('selected', it.id === state.selectedId);
       rec.wrap.classList.toggle('hidden-item', !!it.hidden);
       rec.wrap.hidden = !!it.hidden;
+      syncAnim(it, rec);
       itemsBox.appendChild(rec.wrap);  // порядок в DOM = порядок наложения
       ensureImage(it.src);
     });
@@ -341,6 +403,64 @@
     catch (e) { return false; }
   })();
 
+  // Копия в проекте: страница кладёт расстановку на сервер (serve.py), чтобы она
+  // переживала смену адреса превью и перезапуск песочницы, а не жила только в браузере.
+  const SERVER_URL = 'api/placement';
+  let serverTimer = null;
+  let serverAt = null;         // когда легла копия в проект
+  let serverOk = null;         // null — ещё не проверяли; false — сервер статики без сохранения
+  let serverTold = false;      // уже сказали, что копия легла в файл проекта
+
+  function scheduleServer() {
+    clearTimeout(serverTimer);
+    serverTimer = setTimeout(saveServer, 400);
+  }
+
+  async function saveServer() {
+    serverTimer = null;
+    if (!state.items.length) return;
+    // На старте render() тоже просит сохранение — не надо затирать копию в проекте
+    // нетронутой стартовой расстановкой, пока человек ничего не сделал.
+    if (!edited && !startedFromSave) return;
+    try {
+      const res = await fetch(SERVER_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ v: 2, t: Date.now(), items: state.items }),
+      });
+      const wasOk = serverOk;
+      serverOk = res.ok;
+      if (res.ok) {
+        const body = await res.json().catch(() => null);
+        serverAt = (body && typeof body.t === 'number' && body.t) || Date.now();
+        // Один раз за страницу: человек видит, что копия уже не только в браузере.
+        if (!serverTold) {
+          serverTold = true;
+          toast('Расстановка записана в файл проекта — её больше не унесёт ни перезагрузка, ни другой браузер.');
+        }
+      }
+      if (wasOk !== serverOk) paintSaveState();
+    } catch (e) {
+      if (serverOk !== false) { serverOk = false; paintSaveState(); }
+    }
+  }
+
+  async function readServerSave() {
+    try {
+      const res = await fetch(SERVER_URL, { cache: 'no-store' });
+      if (!res.ok) { serverOk = false; return null; }
+      const data = await res.json();
+      serverOk = true;
+      const items = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : null);
+      if (!items || !items.length) return null;
+      const t = !Array.isArray(data) && typeof data.t === 'number' ? data.t : null;
+      return { items, t, fromServer: true };
+    } catch (e) {
+      serverOk = false;
+      return null;
+    }
+  }
+
   let saveTimer = null;
   let savedAt = null;          // когда расстановка последний раз легла в браузер
   let saveWarned = false;
@@ -354,6 +474,7 @@
 
   function save() {
     saveTimer = null;
+    scheduleServer();            // копия в проект идёт параллельно и не зависит от браузера
     if (!storageOk) { paintSaveState(); return; }
     const t = Date.now();
     try {
@@ -379,7 +500,14 @@
   function paintSaveState() {
     const el = $('saveState');
     if (!el) return;
-    if (!storageOk) {
+    if (serverOk === true && (serverAt || edited || startedFromSave)) {
+      el.textContent = '💾 сохранено в проекте' + (serverAt ? ', ' + fmtStamp(serverAt) : '');
+      el.className = 'save-state ok';
+      el.title = 'Расстановка лежит файлом рядом с инструментом (saved_placement.json): переживает смену адреса превью, ' +
+        'перезапуск и другой браузер. Плюс копия в этом браузере. Надёжная выгрузка — «⬇ JSON» → «📋 Скопировать».';
+      return;
+    }
+    if (!storageOk && serverOk !== true) {
       el.textContent = '💾 автосохранения нет — «⬇ JSON»';
       el.className = 'save-state bad';
       el.title = 'Браузер не даёт этой странице писать в локальное хранилище (файл вместо адреса, приватный режим, выключенные данные сайтов). Без автосохранения единственная копия — скачанный JSON.';
@@ -398,11 +526,20 @@
       el.className = 'save-state';
     }
     el.title = 'Автосохранение живёт в этом браузере и только по этому адресу (' + location.origin + '): '
-      + 'обновление страницы переживает, смену адреса, браузера или телефона — нет. Надёжная копия — «⬇ JSON».';
+      + 'обновление страницы переживает, смену адреса, браузера или телефона — нет. Надёжная копия — «⬇ JSON».'
+      + (serverOk === false ? ' Копия в проект недоступна: страница открыта не через serve.py (обычная статика).' : '');
   }
 
   // Не терять последнюю правку, если вкладку закрыли в те 200 мс до сохранения.
-  addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); save(); } });
+  addEventListener('pagehide', () => {
+    if (saveTimer) { clearTimeout(saveTimer); save(); }
+    if (serverTimer && state.items.length && navigator.sendBeacon) {
+      clearTimeout(serverTimer);
+      serverTimer = null;
+      const body = JSON.stringify({ v: 2, t: Date.now(), items: state.items });
+      try { navigator.sendBeacon(SERVER_URL, new Blob([body], { type: 'application/json' })); } catch (e) { /* уже неважно */ }
+    }
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && saveTimer) { clearTimeout(saveTimer); save(); }
   });
@@ -625,6 +762,7 @@
     if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(ZOOM_STEP); return; }
     if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(1 / ZOOM_STEP); return; }
     if (e.key === '0') { e.preventDefault(); resetView(); return; }
+    if (e.key.toLowerCase() === 'f' && state.selectedId) { e.preventDefault(); focusOn(state.selectedId); return; }
     const it = byId(state.selectedId);
     if (!it) return;
     const step = e.shiftKey ? 10 : 1;
@@ -686,9 +824,19 @@
     render();
   }));
 
+  $('btnFocus').addEventListener('click', () => { if (state.selectedId) focusOn(state.selectedId); });
   $('btnUp').addEventListener('click', () => { if (state.selectedId) moveLayer(state.selectedId, 1); });
   $('btnDown').addEventListener('click', () => { if (state.selectedId) moveLayer(state.selectedId, -1); });
   $('chkGrid').addEventListener('change', e => { $('grid').style.display = e.target.checked ? 'block' : 'none'; });
+  $('chkAnim').checked = animOn;
+  document.documentElement.dataset.picnicAnim = animOn ? 'on' : 'off';
+  $('chkAnim').addEventListener('change', e => {
+    animOn = e.target.checked;
+    document.documentElement.dataset.picnicAnim = animOn ? 'on' : 'off';
+    try { localStorage.setItem(ANIM_KEY, animOn ? '1' : '0'); } catch (err) { /* режим без хранилища */ }
+    render();
+  });
+  document.addEventListener('visibilitychange', syncAnimPause);
   $('btnUndo').addEventListener('click', undo);
   $('btnRedo').addEventListener('click', redo);
 
@@ -703,17 +851,61 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
 
-  $('btnJson').addEventListener('click', () => {
+  // Скачивание может быть заблокировано (превью в iframe, «не спрашивать про загрузки»):
+  // поэтому копия расстановки — это в первую очередь ТЕКСТ, который человек копирует сам,
+  // а файл — необязательный бонус. Молчаливое «скачал» больше не врём.
+  function jsonName() {
     // Дата в имени: несколько копий не затирают друг друга, видно, какая свежее.
     const d = new Date();
     const pad = n => String(n).padStart(2, '0');
-    const name = `picnic_placement_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+    return `picnic_placement_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
       `_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+  }
+
+  function openJsonPanel() {
+    $('jsonOut').value = JSON.stringify(state.items, null, 1);
+    $('jsonPanel').hidden = false;
+    $('jsonOut').scrollTop = 0;
+    $('btnCopyJson').focus();
+  }
+
+  function closeJsonPanel() { $('jsonPanel').hidden = true; }
+
+  $('btnJson').addEventListener('click', openJsonPanel);
+  $('btnCloseJson').addEventListener('click', closeJsonPanel);
+  $('jsonPanel').addEventListener('click', e => { if (e.target === $('jsonPanel')) closeJsonPanel(); });
+
+  $('btnCopyJson').addEventListener('click', async () => {
+    const out = $('jsonOut');
+    out.value = JSON.stringify(state.items, null, 1);
+    let copied = false;
     try {
-      download(new Blob([JSON.stringify(state.items, null, 1)], { type: 'application/json' }), name);
-      toast('Скачал ' + name + ' — это независимая копия расстановки; вернуть её можно кнопкой «⬆ JSON».');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(out.value);
+        copied = true;
+      }
+    } catch (e) { copied = false; }
+    if (!copied) {
+      out.focus();
+      out.select();
+      try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
+    }
+    if (copied) {
+      out.blur();            // снимаем выделение, чтобы случайный клик его не сбил
+      toast('Скопировал в буфер — вставляй в заметки или в чат (Ctrl+V).');
+    } else {
+      out.focus();
+      out.select();
+      toast('Браузер не дал скопировать сам — текст выделен, нажми Ctrl+C (⌘C), чтобы забрать его.', true);
+    }
+  });
+
+  $('btnDownloadJson').addEventListener('click', () => {
+    try {
+      download(new Blob([JSON.stringify(state.items, null, 1)], { type: 'application/json' }), jsonName());
+      toast('Файл отдан браузеру. Если в загрузках пусто — превью блокирует скачивание: копируй текст кнопкой «📋 Скопировать».');
     } catch (e) {
-      toast('Не удалось скачать файл: ' + e.message, true);
+      toast('Не удалось отдать файл: ' + e.message + ' — копируй текст кнопкой «📋 Скопировать».', true);
     }
   });
 
@@ -727,32 +919,50 @@
     const body = state.items.map(it => '  ' + JSON.stringify(it)).join(',\n');
     try {
       download(new Blob([head + body + '\n];\n'], { type: 'text/javascript' }), 'placements_default.js');
-      toast('Скачал placements_default.js — замени им файл в assets/, и эта расстановка станет стартовой для всех.');
+      toast('placements_default.js отдан браузеру. Если файл не появился — превью блокирует скачивание: скажи агенту, он выгрузит сам.');
     } catch (e) {
       toast('Не удалось скачать файл: ' + e.message, true);
     }
   });
 
-  $('fileJson').addEventListener('change', e => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-    file.text().then(async text => {
-      let data;
-      try { data = JSON.parse(text); }
-      catch (err) { toast('Это не JSON: ' + err.message, true); return; }
-      if (!validate(data)) { toast('JSON не похож на расстановку пикника', true); return; }
-      const items = migrate(data);
-      pushHistory();
-      state.items = items;
-      state.selectedId = null;
-      const bad = await preload(items.map(i => i.src));
-      render();
-      fit();
-      if (bad.length) banner('Не загрузились спрайты: ' + bad.join(', '));
-      else hideBanner();
-    }).catch(err => toast('Не удалось прочитать файл: ' + err.message, true));
+  async function applyJsonText(text) {
+    let data;
+    try { data = JSON.parse(text); }
+    catch (err) { toast('Это не JSON: ' + err.message, true); return; }
+    if (!validate(data)) { toast('JSON не похож на расстановку пикника', true); return; }
+    const items = migrate(data);
+    pushHistory();
+    state.items = items;
+    state.selectedId = null;
+    const bad = await preload(items.map(i => i.src));
+    render();
+    fit();
+    if (bad.length) banner('Не загрузились спрайты: ' + bad.join(', '));
+    else hideBanner();
+    $('jsonIn').value = '';
+    closeJsonPanel();
+    toast('Расстановка загружена: ' + items.length + ' предметов.');
+  }
+
+  function wireJsonFile(input) {
+    $(input).addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      file.text()
+        .then(applyJsonText)
+        .catch(err => toast('Не удалось прочитать файл: ' + err.message, true));
+    });
+  }
+
+  // Вставка текстом — главный путь, когда скачивание/выбор файла в превью недоступны
+  $('btnApplyJson').addEventListener('click', () => {
+    const text = $('jsonIn').value.trim();
+    if (!text) { toast('Сначала вставь JSON в поле выше.', true); return; }
+    applyJsonText(text);
   });
+  wireJsonFile('fileJson');
+  wireJsonFile('fileJson2');
 
   $('btnReset').addEventListener('click', async () => {
     if (!confirm('Вернуть исходную расстановку? Текущую можно сначала сохранить кнопкой «⬇ JSON».')) return;
@@ -815,7 +1025,7 @@
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('браузер не отдал PNG (canvas.toBlob вернул пусто)');
       download(blob, 'picnic_mockup.png');
-      toast('PNG 768×1376 готов');
+      toast('PNG 768×1376 отдан браузеру. Если в загрузках пусто — превью блокирует скачивание: открой страницу по прямой ссылке.');
     } catch (err) {
       toast('PNG не собрался: ' + err.message, true);
     } finally {
@@ -834,7 +1044,17 @@
   }
 
   async function main() {
-    const saved = readSave();
+    // Сначала спрашиваем проект: копия в браузере живёт по одному адресу, копия в проекте — всегда.
+    const project = await readServerSave();
+    let saved = readSave();
+    let fromProject = false;
+    if (saved && project && project.t && saved.t && project.t > saved.t) {
+      saved = project;                       // в проекте копия свежее — берём её
+      fromProject = true;
+    } else if (!saved && project) {
+      saved = project;                       // браузер пуст (другой адрес, другой браузер)
+      fromProject = true;
+    }
     let data = saved ? saved.items : null;
     if (!data) {
       try {
@@ -861,16 +1081,22 @@
     render();
     syncUndo();
 
-    if (!storageOk) {
+    if (!storageOk && serverOk !== true) {
       banner('Автосохранения нет: браузер не даёт этой странице писать в локальное хранилище ' +
         '(файл вместо адреса, приватный режим, выключенные данные сайтов). Расстановка проживёт ' +
         'только до закрытия вкладки — скачивай её кнопкой «⬇ JSON» и возвращай кнопкой «⬆ JSON».');
     }
     startedFromSave = !!saved;
+    // Расстановка пришла из браузера — сразу кладём её в проект, не дожидаясь правки:
+    // иначе смена адреса превью снова всё унесёт. Если сервер только раздаёт файлы, POST молча
+    // провалится, и подпись честно скажет, что копия одна — в браузере.
+    if (saved && !fromProject) saveServer();
     if (saved) {
-      savedAt = saved.t;
+      if (fromProject) { serverAt = saved.t; } else { savedAt = saved.t; }
       paintSaveState();
-      toast('Загрузил твою расстановку из браузера' + (saved.t ? ' (сохранена ' + fmtStamp(saved.t) + ')' : ''));
+      toast(fromProject
+        ? 'Загрузил твою расстановку из проекта' + (saved.t ? ' (сохранена ' + fmtStamp(saved.t) + ')' : '')
+        : 'Загрузил твою расстановку из браузера' + (saved.t ? ' (сохранена ' + fmtStamp(saved.t) + ')' : ''));
     } else {
       paintSaveState();
     }

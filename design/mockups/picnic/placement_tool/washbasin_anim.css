@@ -1,0 +1,144 @@
+/* Анимация рукомойника поверх статичного спрайта.
+   Правило владельца (README пикника §Рукомойник): капли из крана, рябь на воде и мерцание
+   рун — отдельный анимируемый слой поверх статичной чаши; сам спрайт не перекраивать.
+
+   Все координаты — проценты от рамки спрайта (636×1012 у исходника), поэтому слой
+   масштабируется вместе с предметом в любом инструменте и сцене.
+   Полотно: кран — устье 46.1% / 15.2%, вода — центр 47.2% / 36.8%, полоса рун — 39–47% высоты.
+
+   Этот блок задуман как переносимая вставка: в макете приложения он становится
+   `.garage-hangar-picnic-scene .hp-washbasin` (см. README пикника), имена классов менять
+   не нужно — только селектор-обёртку. */
+
+.wa-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;            /* слой не мешает тянуть предмет */
+  overflow: hidden;
+  border-radius: inherit;
+  --wa-sprite: none;               /* ставится из JS: url(спрайт + ?v=) */
+}
+
+/* пауза: вкладка скрыта, владелец выключил анимации, слабое устройство */
+.wa-layer.wa-paused *,
+html[data-picnic-anim='off'] .wa-layer * {
+  animation-play-state: paused !important;
+}
+
+/* 1. Капли из крана */
+.wa-drop {
+  position: absolute;
+  left: 46.1%;
+  top: 15.6%;
+  width: 1.5%;
+  height: 2.6%;
+  margin-left: -0.75%;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: radial-gradient(ellipse at 40% 30%, rgba(235, 253, 255, .95), rgba(120, 215, 250, .75) 45%, rgba(60, 150, 205, .45) 75%, rgba(30, 90, 130, 0) 100%);
+  box-shadow: 0 0 5px rgba(130, 225, 255, .55);
+  opacity: 0;
+  animation: wa-fall 2.2s linear infinite;
+  animation-delay: var(--wa-delay, 0s);
+  will-change: transform, opacity;
+}
+
+@keyframes wa-fall {
+  0%   { transform: translateY(0) scale(.75, 1.15); opacity: 0; }
+  10%  { opacity: .95; }
+  70%  { opacity: .85; }
+  88%  { transform: translateY(720%) scale(.9, 1.35); opacity: .55; }
+  100% { transform: translateY(820%) scale(1.35, .45); opacity: 0; }
+}
+
+/* тонкая струйка между каплями — едва видна, только чтобы не было «прыжков» */
+.wa-thread {
+  position: absolute;
+  left: 46.1%;
+  top: 15.4%;
+  width: .55%;
+  height: 19%;
+  margin-left: -.275%;
+  background: linear-gradient(to bottom, rgba(170, 240, 255, .30), rgba(150, 230, 255, .12) 55%, rgba(150, 230, 255, 0));
+  filter: blur(.8px);
+  opacity: .35;
+  animation: wa-thread 2.2s ease-in-out infinite;
+}
+
+@keyframes wa-thread {
+  0%, 100% { opacity: .18; }
+  50%      { opacity: .40; }
+}
+
+/* 2. Рябь по воде от попадания капли */
+.wa-ripple {
+  position: absolute;
+  left: 47.2%;
+  top: 36.6%;
+  width: 54%;
+  height: 7.4%;
+  transform: translate(-50%, -50%) scale(.12);
+  border: 1px solid rgba(160, 235, 255, .6);
+  border-radius: 50%;
+  opacity: 0;
+  animation: wa-ripple 3.3s ease-out infinite;
+  animation-delay: var(--wa-delay, 0s);
+  will-change: transform, opacity;
+}
+
+@keyframes wa-ripple {
+  0%   { transform: translate(-50%, -50%) scale(.10); opacity: 0; }
+  14%  { opacity: .50; }
+  55%  { opacity: .26; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+
+/* 3. Мерцание рун на ободе: свечение берём из самого спрайта, обрезая его полосой обода */
+.wa-runes {
+  position: absolute;
+  inset: 0;
+  background-image: var(--wa-sprite);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  mix-blend-mode: screen;
+  opacity: 0;
+  clip-path: inset(39.3% 2.5% 52.2% 2.5%);
+  animation: wa-runes 5.4s ease-in-out infinite;
+  filter: brightness(1.40) saturate(1.65);
+}
+
+/* Неровный ритм: ровный пульс читается как «мигает лампочка», а руны должны жить */
+@keyframes wa-runes {
+  0%, 100% { opacity: .04; filter: brightness(1.22) saturate(1.50); }
+  31%      { opacity: .30; filter: brightness(1.60) saturate(1.80); }
+  44%      { opacity: .12; }
+  61%      { opacity: .26; filter: brightness(1.52) saturate(1.75); }
+  78%      { opacity: .07; }
+}
+
+/* 4. Блик на воде — медленная «дыхательная» волна, чтобы чаша не выглядела мёртвой */
+.wa-shimmer {
+  position: absolute;
+  left: 47%;
+  top: 36.5%;
+  width: 50%;
+  height: 6%;
+  margin-left: -25%;
+  margin-top: -3%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%, rgba(170, 245, 255, .28), rgba(120, 220, 255, .10) 45%, transparent 72%);
+  filter: blur(2.5px);
+  animation: wa-shimmer 5.4s ease-in-out infinite;
+}
+
+@keyframes wa-shimmer {
+  0%, 100% { opacity: .30; transform: scale(.94, 1); }
+  50%      { opacity: .62; transform: scale(1.04, .92); }
+}
+
+/* Доступность и слабые устройства: движение выключается целиком, спрайт остаётся
+   со своей нарисованной рябью — картинка не ломается. */
+@media (prefers-reduced-motion: reduce) {
+  .wa-layer * { animation: none !important; }
+  .wa-runes { opacity: .18; }
+  .wa-shimmer { opacity: .35; }
+}
