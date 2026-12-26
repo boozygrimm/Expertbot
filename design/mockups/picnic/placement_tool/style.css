@@ -41,3 +41,20 @@ main{display:flex;height:calc(100vh - 53px)}
 #list button{padding:2px 8px;font-size:12px}
 .note{font-size:12px;color:#8b93a0;line-height:1.5}
 @media (max-width:900px){main{flex-direction:column;height:auto}#stageWrap{min-height:70vh}#panel{width:100%;border-left:none;border-top:1px solid #333}}
+
+/* --- служебные слои (загрузка, баннер ошибки, тост) --- */
+button:disabled{opacity:.45;cursor:default}
+#stageWrap{position:relative}
+#boot{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,12,15,.82);z-index:20;font-size:15px;color:#ffd23f}
+#boot.show{display:flex}
+.banner{display:none;margin:0;padding:9px 14px;background:#4a1f22;color:#ffd9d9;font-size:13.5px;line-height:1.45;border-bottom:1px solid #7a3034}
+.banner.show{display:block}
+.toast{position:fixed;left:50%;bottom:18px;transform:translate(-50%,20px);background:#2b6b3c;color:#eafff0;padding:10px 16px;border-radius:8px;font-size:13.5px;box-shadow:0 6px 24px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .18s, transform .18s;max-width:min(90vw,520px);z-index:40}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.error{background:#7a2b2f;color:#ffe9e9}
+/* Палец толще мыши: уголок размера и ручки крупнее */
+@media (pointer:coarse){
+  .handle{right:-24px;bottom:-24px;width:52px;height:52px}
+  #list li{padding:9px 8px}
+  #list button{padding:6px 11px;font-size:13px}
+}

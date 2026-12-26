@@ -25,3 +25,8 @@ Thumbs.db
 # только обработанный набор snowball_art/ (WebP + manifest.json).
 design/**/*.png
 design/**/*.webp
+
+# Исключение: страница инструмента расстановки пикника грузит эти спрайты
+# напрямую (assets/*.webp) и пересобирает их из assets/*.png — им нужно быть в git.
+!design/mockups/picnic/placement_tool/assets/*.png
+!design/mockups/picnic/placement_tool/assets/*.webp

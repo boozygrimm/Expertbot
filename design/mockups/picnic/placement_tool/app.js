@@ -1,206 +1,637 @@
-const WORLD_W = 768, WORLD_H = 1376, LS_KEY = 'picnicPlacementV10';
-const ASSET_Q = '?v=25';
-const $ = id => document.getElementById(id);
-const wrap = $('stageWrap'), scaler = $('scaler'), world = $('world'), itemsBox = $('items');
-let items = [], selectedId = null, scale = 1;
-const byId = id => items.find(i => i.id === id);
-const imgCache = {};
-function loadImg(src) {
-  if (!imgCache[src]) { const im = new Image(); im.src = 'assets/' + src + ASSET_Q; imgCache[src] = im; }
-  return imgCache[src];
-}
-function fit() {
-  const r = wrap.getBoundingClientRect();
-  scale = Math.min((r.width - 24) / WORLD_W, (r.height - 56) / WORLD_H);
-  scaler.style.width = WORLD_W * scale + 'px';
-  scaler.style.height = WORLD_H * scale + 'px';
-  world.style.transform = `scale(${scale})`;
-}
-addEventListener('resize', fit);
+/* Инструмент расстановки «Пикник в ангаре» — сцена 768×1376.
+   Мир рисуется в мировых пикселях, на экран масштабируется transform'ом.
+   Правила геометрии: точка (x, y) — верхний левый угол ПРЯМОУГОЛЬНИКА предмета;
+   высота выводится из пропорций спрайта и процента высоты (sy), "низ" предмета —
+   это y + высота картинки. Так же считается экспорт PNG, поэтому картинка
+   совпадает со сценой. */
+(() => {
+  'use strict';
 
-function snap(v) { return $('chkSnap').checked ? Math.round(v / 10) * 10 : Math.round(v); }
+  const WORLD_W = 768, WORLD_H = 1376;
+  // Единственная версия ассетов и скрипта. Поднимать её нужно только когда
+  // меняются сами файлы в assets/; точечные переопределения — в ASSET_V.
+  const VERSION = 26;
+  const ASSET_V = {
+    // 'pile.webp': 27,
+  };
+  const LS_KEY = 'picnicPlacementV10';       // ключ не меняем: сейв владельца переживает версии
+  const HISTORY_LIMIT = 80;
 
-/* --- привязка к мангалу: привязанные предметы едут за стойкой --- */
-const aspects = {};
-function trackAspect(src) {
-  const im = loadImg(src);
-  const f = () => { if (im.naturalWidth) aspects[src] = im.naturalHeight / im.naturalWidth; };
-  im.addEventListener('load', f); if (im.complete && im.naturalWidth) f();
-}
-function rectOf(it) { const a = aspects[it.src] || 1; return { x: it.x, y: it.y, w: it.w, h: it.w * a * (it.sy || 1) }; }
-function childrenOf(pid) { return items.filter(i => i.bind === pid); }
-function snapshot(parent) {
-  const r = rectOf(parent);
-  return { kids: childrenOf(parent.id).map(k => ({ id: k.id, relX: (k.x - r.x) / r.w, relY: (k.y - r.y) / r.h, relW: k.w / r.w })) };
-}
-function applyKids(snap, parent) {
-  const nr = rectOf(parent);
-  snap.kids.forEach(s2 => {
-    const k = byId(s2.id); if (!k) return;
-    k.x = nr.x + s2.relX * nr.w; k.y = nr.y + s2.relY * nr.h; k.w = Math.max(5, s2.relW * nr.w);
-  });
-}
-function paintItem(it) {
-  const el = itemsBox.querySelector(`.item[data-id="${it.id}"]`);
-  if (el) { el.style.left = it.x + 'px'; el.style.top = it.y + 'px'; el.style.width = it.w + 'px'; }
-}
-function withKids(it, fn) {
-  const snap = childrenOf(it.id).length ? snapshot(it) : null;
-  fn(); if (snap) applyKids(snap, it); render();
-}
+  const assetUrl = src => 'assets/' + src + '?v=' + (ASSET_V[src] || VERSION);
 
-function render() {
-  itemsBox.innerHTML = '';
-  items.forEach(it => {
-    if (it.hidden) return;
-    const el = document.createElement('div');
-    el.className = 'item' + (it.id === selectedId ? ' selected' : '');
-    el.dataset.id = it.id;
-    el.style.left = it.x + 'px'; el.style.top = it.y + 'px'; el.style.width = it.w + 'px';
-    el.style.zIndex = items.indexOf(it) + 1;
-    const img = loadImg(it.src);
-    img.dataset.id = it.id;
-    const im = document.createElement('img');
-    im.src = 'assets/' + it.src + ASSET_Q; im.alt = it.label; im.draggable = false;
-    im.style.transformOrigin = 'bottom center'; im.style.transform = `scaleX(${it.flip ? -1 : 1}) scaleY(${it.sy || 1})`;
-    el.appendChild(im);
-    const h = document.createElement('div');
-    h.className = 'handle'; h.dataset.id = it.id; h.title = 'Тяни для размера';
-    el.appendChild(h);
-    itemsBox.appendChild(el);
-  });
-  renderList(); syncPanel(); save();
-}
-function renderList() {
-  const ol = $('list'); ol.innerHTML = '';
-  [...items].reverse().forEach(it => {
-    const li = document.createElement('li');
-    if (it.id === selectedId) li.className = 'sel';
-    if (it.hidden) li.classList.add('hidden');
-    li.innerHTML = `<span class="nm">${it.label}</span>`;
-    const up = document.createElement('button'); up.textContent = '▲'; up.title = 'Слой выше';
-    up.onclick = e => { e.stopPropagation(); moveLayer(it.id, 1); };
-    const dn = document.createElement('button'); dn.textContent = '▼'; dn.title = 'Слой ниже';
-    dn.onclick = e => { e.stopPropagation(); moveLayer(it.id, -1); };
-    const eye = document.createElement('button'); eye.textContent = it.hidden ? '—' : '👁'; eye.title = 'Показать/спрятать';
-    eye.onclick = e => { e.stopPropagation(); it.hidden = !it.hidden; render(); };
-    li.append(up, dn, eye);
-    li.onclick = () => { select(it.id); };
-    ol.appendChild(li);
-  });
-}
-function syncPanel() {
-  const it = byId(selectedId);
-  $('selName').textContent = it ? it.label : '— ничего не выбрано';
-  $('inW').value = it ? it.w : 100; $('numW').value = it ? Math.round(it.w) : '';
-  $('numX').value = it ? Math.round(it.x) : ''; $('numY').value = it ? Math.round(it.y) : '';
-  $('inSY').value = it ? Math.round((it.sy || 1) * 100) : 100;
-  const bn = $('bindNote');
-  if (bn) bn.textContent = !it ? '' : it.bind ? `Привязан к мангалу: едет и растёт вместе с ним автоматически.` : childrenOf(it.id).length ? `Мангал привязывает: ${childrenOf(it.id).map(c => c.label).join(', ')} — едут за ним автоматически.` : '';
-}
-function select(id) { selectedId = id; render(); }
-function moveLayer(id, d) {
-  const i = items.findIndex(x => x.id === id), j = i + d;
-  if (i < 0 || j < 0 || j >= items.length) return;
-  [items[i], items[j]] = [items[j], items[i]]; render();
-}
-function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(items)); } catch (e) {} }
+  const $ = id => document.getElementById(id);
+  const stageWrap = $('stageWrap'), scaler = $('scaler'), world = $('world'), itemsBox = $('items');
 
-/* --- перетаскивание и resize --- */
-let drag = null;
-itemsBox.addEventListener('pointerdown', e => {
-  const handle = e.target.classList.contains('handle');
-  const el = e.target.closest('.item'); if (!el) return;
-  const it = byId(el.dataset.id); if (!it) return;
-  select(it.id);
-  drag = { id: it.id, mode: handle ? 'resize' : 'move', x0: e.clientX, y0: e.clientY, ix: it.x, iy: it.y, iw: it.w, snap: childrenOf(it.id).length ? snapshot(it) : null };
-  e.preventDefault();
-});
-addEventListener('pointermove', e => {
-  if (!drag) return;
-  const it = byId(drag.id); if (!it) return;
-  const dx = (e.clientX - drag.x0) / scale, dy = (e.clientY - drag.y0) / scale;
-  if (drag.mode === 'move') { it.x = snap(drag.ix + dx); it.y = snap(drag.iy + dy); }
-  else { it.w = Math.max(8, snap(drag.iw + dx)); }
-  if (drag.snap) applyKids(drag.snap, it);
-  paintItem(it); childrenOf(it.id).forEach(paintItem);
-  syncPanel();
-});
-addEventListener('pointerup', () => { if (drag) { drag = null; save(); } });
-addEventListener('keydown', e => {
-  if (e.target.matches('input,textarea')) return;
-  const it = byId(selectedId); if (!it) return;
-  const snapK = childrenOf(it.id).length ? snapshot(it) : null;
-  const step = e.shiftKey ? 10 : 1; let used = true;
-  if (e.key === 'ArrowLeft') it.x -= step;
-  else if (e.key === 'ArrowRight') it.x += step;
-  else if (e.key === 'ArrowUp') it.y -= step;
-  else if (e.key === 'ArrowDown') it.y += step;
-  else used = false;
-  if (used) { if (snapK) applyKids(snapK, it); e.preventDefault(); render(); }
-});
+  const state = { items: [], selectedId: null, scale: 1 };
+  const byId = id => state.items.find(i => i.id === id);
+  const childrenOf = pid => state.items.filter(i => i.bind === pid);
 
-/* --- панель --- */
-$('inW').oninput = e => { const it = byId(selectedId); if (it) withKids(it, () => { it.w = +e.target.value; }); };
-$('numW').onchange = e => { const it = byId(selectedId); if (it) withKids(it, () => { it.w = Math.max(8, +e.target.value || it.w); }); };
-$('numX').onchange = e => { const it = byId(selectedId); if (it) withKids(it, () => { it.x = +e.target.value || 0; }); };
-$('numY').onchange = e => { const it = byId(selectedId); if (it) withKids(it, () => { it.y = +e.target.value || 0; }); };
-$('inSY').oninput = e => { const it = byId(selectedId); if (it) withKids(it, () => { it.sy = +e.target.value / 100; }); };
-$('btnFlip').onclick = () => { const it = byId(selectedId); if (it) { it.flip = !it.flip; render(); } };
-$('btnUp').onclick = () => selectedId && moveLayer(selectedId, 1);
-$('btnDown').onclick = () => selectedId && moveLayer(selectedId, -1);
-$('btnHide').onclick = () => { const it = byId(selectedId); if (it) { it.hidden = !it.hidden; render(); } };
-$('chkGrid').onchange = e => { $('grid').style.display = e.target.checked ? 'block' : 'none'; };
+  /* ---------- картинки: одна загрузка на файл, ошибки не глотаем ---------- */
+  const images = new Map();
+  const aspects = {};
+  const failed = [];
 
-/* --- экспорт/импорт/сброс --- */
-function download(blob, name) {
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-$('btnJson').onclick = () => download(new Blob([JSON.stringify(items, null, 1)], { type: 'application/json' }), 'picnic_placement.json');
-$('fileJson').onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  f.text().then(t => {
-    const data = JSON.parse(t);
-    if (!Array.isArray(data) || !data.every(i => i.src && isFinite(i.x) && isFinite(i.y) && isFinite(i.w))) { alert('JSON не похож на расстановку пикника'); return; }
-    items = data; selectedId = null; render();
-  }).catch(() => alert('Не удалось прочитать JSON'));
-  e.target.value = '';
-};
-$('btnReset').onclick = async () => {
-  if (!confirm('Вернуть исходную расстановку? Ваша текущая потеряется в браузере (сначала можно скачать JSON).')) return;
-  localStorage.removeItem(LS_KEY);
-  items = await (await fetch('assets/placements_default.json?v=21', { cache: 'no-store' })).json();
-  selectedId = null; render();
-};
-$('btnPng').onclick = async () => {
-  const cv = document.createElement('canvas'); cv.width = WORLD_W; cv.height = WORLD_H;
-  const ctx = cv.getContext('2d');
-  const bg = await loadImgAsync('assets/bg.jpg'); ctx.drawImage(bg, 0, 0, WORLD_W, WORLD_H);
-  for (const it of items) {
-    if (it.hidden) continue;
-    const im = await loadImgAsync('assets/' + it.src + ASSET_Q);
-    const fullH = it.w * im.naturalHeight / im.naturalWidth;
-    const h = fullH * (it.sy || 1), dy = it.y + (fullH - h);
-    ctx.save();
-    if (it.flip) { ctx.translate(it.x + it.w, dy); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0, it.w, h); }
-    else ctx.drawImage(im, it.x, dy, it.w, h);
-    ctx.restore();
+  function ensureImage(src) {
+    if (!src) return null;
+    let rec = images.get(src);
+    if (rec) return rec;
+    const im = new Image();
+    im.decoding = 'async';
+    im.alt = '';
+    const ready = new Promise((resolve, reject) => {
+      im.onload = () => {
+        if (im.naturalWidth) aspects[src] = im.naturalHeight / im.naturalWidth;
+        resolve(im);
+      };
+      im.onerror = () => reject(new Error(src));
+    });
+    im.src = assetUrl(src);
+    rec = { im, ready };
+    images.set(src, rec);
+    return rec;
   }
-  cv.toBlob(b => download(b, 'picnic_mockup.png'), 'image/png');
-};
-function loadImgAsync(src) {
-  return new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(im); im.src = src; });
-}
 
-/* --- старт --- */
-(async function init() {
-  let data = null;
-  try { data = JSON.parse(localStorage.getItem(LS_KEY)); } catch (e) {}
-  if (!Array.isArray(data) || !data.length) {
-    data = await (await fetch('assets/placements_default.json?v=21', { cache: 'no-store' })).json();
+  const aspectOf = src => aspects[src] || 1;
+  const rectOf = it => {
+    const h = it.w * aspectOf(it.src) * (it.sy || 1);
+    return { x: it.x, y: it.y, w: it.w, h };
+  };
+
+  async function preload(sources, onProgress) {
+    const list = [...new Set(sources.filter(Boolean))];
+    let done = 0;
+    await Promise.all(list.map(src => ensureImage(src).ready
+      .catch(() => { if (!failed.includes(src)) failed.push(src); })
+      .then(() => { done += 1; if (onProgress) onProgress(done, list.length, src); })));
+    return failed;
   }
-  // миграция старого сейва: угли в чаше заменены ведром угля на полу рядом с мангалом (решение владельца 2026-12-26)
-  if (Array.isArray(data)) data.forEach(it => { if (it.src === 'shards.png') { it.id = 'bucket'; it.label = 'Ведро угля'; it.src = 'bucket.png'; delete it.bind; delete it.sy; } });
-  items = data; items.forEach(it => trackAspect(it.src)); fit(); render();
+
+  /* ---------- история действий (отмена/повтор) ---------- */
+  const past = [], future = [];
+  const snapshot = () => JSON.stringify(state.items);
+
+  function pushHistory() {
+    const snap = snapshot();
+    if (past.length && past[past.length - 1] === snap) return;
+    past.push(snap);
+    if (past.length > HISTORY_LIMIT) past.shift();
+    future.length = 0;
+    syncUndo();
+  }
+
+  function applySnapshot(snap) {
+    state.items = JSON.parse(snap);
+    if (!byId(state.selectedId)) state.selectedId = null;
+    state.items.forEach(it => ensureImage(it.src));
+    render();
+  }
+
+  function undo() {
+    if (!past.length) return;
+    future.push(snapshot());
+    applySnapshot(past.pop());
+    syncUndo();
+  }
+
+  function redo() {
+    if (!future.length) return;
+    past.push(snapshot());
+    applySnapshot(future.pop());
+    syncUndo();
+  }
+
+  function syncUndo() {
+    const u = $('btnUndo'), r = $('btnRedo');
+    if (u) u.disabled = !past.length;
+    if (r) r.disabled = !future.length;
+  }
+
+  /* ---------- масштаб сцены под окно ---------- */
+  function fit() {
+    const r = stageWrap.getBoundingClientRect();
+    const sx = (r.width - 24) / WORLD_W;
+    const sy = (r.height - 56) / WORLD_H;
+    state.scale = Math.max(0.05, Math.min(sx, sy));
+    scaler.style.width = WORLD_W * state.scale + 'px';
+    scaler.style.height = WORLD_H * state.scale + 'px';
+    world.style.transform = `scale(${state.scale})`;
+  }
+  addEventListener('resize', fit);
+
+  /* ---------- привязка к мангалу ---------- */
+  function snapshotKids(parent) {
+    const r = rectOf(parent);
+    return {
+      kids: childrenOf(parent.id).map(k => ({
+        id: k.id,
+        relX: (k.x - r.x) / r.w,
+        relY: (k.y - r.y) / r.h,
+        relW: k.w / r.w,
+      })),
+    };
+  }
+
+  function applyKids(snap, parent) {
+    const nr = rectOf(parent);
+    snap.kids.forEach(k => {
+      const child = byId(k.id);
+      if (!child) return;
+      child.x = nr.x + k.relX * nr.w;
+      child.y = nr.y + k.relY * nr.h;
+      child.w = Math.max(5, k.relW * nr.w);
+    });
+  }
+
+  function withKids(parent, mutate) {
+    const snap = childrenOf(parent.id).length ? snapshotKids(parent) : null;
+    mutate();
+    if (snap) applyKids(snap, parent);
+    render();
+  }
+
+  /* ---------- отрисовка сцены (DOM переиспользуем) ---------- */
+  const els = new Map();
+
+  function elementFor(it) {
+    let rec = els.get(it.id);
+    if (rec) return rec;
+    const wrap = document.createElement('div');
+    wrap.className = 'item';
+    wrap.dataset.id = it.id;
+    const img = document.createElement('img');
+    img.draggable = false;
+    img.decoding = 'async';
+    wrap.appendChild(img);
+    const handle = document.createElement('div');
+    handle.className = 'handle';
+    handle.dataset.id = it.id;
+    handle.title = 'Тяни для размера';
+    wrap.appendChild(handle);
+    rec = { wrap, img, handle };
+    els.set(it.id, rec);
+    return rec;
+  }
+
+  function paintItem(it) {
+    const rec = els.get(it.id);
+    if (!rec) return;
+    rec.wrap.style.left = it.x + 'px';
+    rec.wrap.style.top = it.y + 'px';
+    rec.wrap.style.width = it.w + 'px';
+  }
+
+  function render() {
+    const seen = new Set();
+    state.items.forEach((it, index) => {
+      seen.add(it.id);
+      const rec = elementFor(it);
+      const src = assetUrl(it.src);
+      if (rec.img.getAttribute('src') !== src) rec.img.src = src;
+      rec.img.alt = it.label;
+      rec.img.style.transformOrigin = 'bottom center';
+      rec.img.style.transform = `scaleX(${it.flip ? -1 : 1}) scaleY(${it.sy || 1})`;
+      rec.wrap.style.left = it.x + 'px';
+      rec.wrap.style.top = it.y + 'px';
+      rec.wrap.style.width = it.w + 'px';
+      rec.wrap.style.zIndex = String(index + 1);
+      rec.wrap.classList.toggle('selected', it.id === state.selectedId);
+      rec.wrap.classList.toggle('hidden-item', !!it.hidden);
+      rec.wrap.hidden = !!it.hidden;
+      itemsBox.appendChild(rec.wrap);  // порядок в DOM = порядок наложения
+      ensureImage(it.src);
+    });
+    for (const [id, rec] of els) {
+      if (seen.has(id)) continue;
+      rec.wrap.remove();
+      els.delete(id);
+    }
+    renderList();
+    syncPanel();
+    scheduleSave();
+  }
+
+  function renderList() {
+    const ol = $('list');
+    ol.innerHTML = '';
+    [...state.items].reverse().forEach(it => {
+      const li = document.createElement('li');
+      if (it.id === state.selectedId) li.className = 'sel';
+      if (it.hidden) li.classList.add('hidden');
+      const nm = document.createElement('span');
+      nm.className = 'nm';
+      nm.textContent = it.label;
+      const up = document.createElement('button');
+      up.type = 'button';
+      up.textContent = '▲';
+      up.title = 'Слой выше';
+      up.onclick = e => { e.stopPropagation(); moveLayer(it.id, 1); };
+      const dn = document.createElement('button');
+      dn.type = 'button';
+      dn.textContent = '▼';
+      dn.title = 'Слой ниже';
+      dn.onclick = e => { e.stopPropagation(); moveLayer(it.id, -1); };
+      const eye = document.createElement('button');
+      eye.type = 'button';
+      eye.textContent = it.hidden ? '—' : '👁';
+      eye.title = 'Показать/спрятать';
+      eye.onclick = e => {
+        e.stopPropagation();
+        pushHistory();
+        it.hidden = !it.hidden;
+        render();
+      };
+      li.append(nm, up, dn, eye);
+      li.onclick = () => select(it.id);
+      ol.appendChild(li);
+    });
+  }
+
+  function syncPanel() {
+    const it = byId(state.selectedId);
+    $('selName').textContent = it ? it.label : '— ничего не выбрано';
+    $('inW').value = it ? it.w : 100;
+    $('numW').value = it ? Math.round(it.w) : '';
+    $('numX').value = it ? Math.round(it.x) : '';
+    $('numY').value = it ? Math.round(it.y) : '';
+    $('inSY').value = it ? Math.round((it.sy || 1) * 100) : 100;
+    const note = $('bindNote');
+    if (!note) return;
+    if (!it) note.textContent = '';
+    else if (it.bind) note.textContent = 'Привязан к мангалу: едет и растёт вместе с ним.';
+    else if (childrenOf(it.id).length) {
+      note.textContent = `Мангал держит: ${childrenOf(it.id).map(c => c.label).join(', ')} — едут за ним.`;
+    } else note.textContent = '';
+  }
+
+  function select(id) {
+    state.selectedId = id;
+    render();
+  }
+
+  function moveLayer(id, delta) {
+    const i = state.items.findIndex(x => x.id === id);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= state.items.length) return;
+    pushHistory();
+    [state.items[i], state.items[j]] = [state.items[j], state.items[i]];
+    render();
+  }
+
+  /* ---------- сохранение ---------- */
+  let saveTimer = null;
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 200);
+  }
+  function save() {
+    try { localStorage.setItem(LS_KEY, snapshot()); }
+    catch (e) { toast('Браузер не даёт сохранить расстановку: ' + e.message, true); }
+  }
+  // Не терять последнюю правку, если вкладку закрыли в те 200 мс до сохранения.
+  addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); save(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && saveTimer) { clearTimeout(saveTimer); save(); }
+  });
+
+  function readSave() {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      return Array.isArray(data) && data.length ? data : null;
+    } catch (e) { return null; }
+  }
+
+  /* ---------- миграции старых сейвов ---------- */
+  function migrate(data) {
+    if (!Array.isArray(data)) return [];
+    const seen = new Set();
+    return data.map(it => {
+      const item = { ...it };
+      // 2026-12-26: россыпь углей в чаше заменена ведром угля на полу.
+      if (item.src === 'shards.png' || item.src === 'shards.webp') {
+        item.id = 'bucket';
+        item.label = 'Ведро угля';
+        item.src = 'bucket.webp';
+        delete item.bind;
+        delete item.sy;
+      }
+      // Спрайты переехали в WebP (лёгкие копии), старые сейвы помнят .png.
+      if (typeof item.src === 'string' && item.src.endsWith('.png')) {
+        item.src = item.src.replace(/\.png$/, '.webp');
+      }
+      return item;
+    }).filter(item => {                      // страховка от дублей после замены углей ведром
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return true;
+    });
+  }
+
+  /* ---------- стартовые данные ---------- */
+  function validate(data) {
+    return Array.isArray(data) && data.length && data.every(it =>
+      it && typeof it.src === 'string' && it.src &&
+      Number.isFinite(it.x) && Number.isFinite(it.y) && Number.isFinite(it.w) &&
+      typeof it.id === 'string');
+  }
+
+  async function readDefaults() {
+    // Стартовая расстановка — обычный <script> с window.PICNIC_DEFAULTS:
+    // так инструмент работает и по http, и двойным щелчком по index.html
+    // (fetch из file:// браузер блокирует).
+    const data = window.PICNIC_DEFAULTS;
+    if (!validate(data)) throw new Error('не загрузился assets/placements_default.js');
+    return data.map(it => ({ ...it }));
+  }
+
+  /* ---------- уведомления ---------- */
+  let toastTimer = null;
+  function toast(text, isError) {
+    const box = $('toast');
+    box.textContent = text;
+    box.classList.toggle('error', !!isError);
+    box.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => box.classList.remove('show'), isError ? 9000 : 4000);
+  }
+
+  function banner(text) {
+    const box = $('banner');
+    box.textContent = text;
+    box.classList.add('show');
+  }
+
+  function hideBanner() {
+    $('banner').classList.remove('show');
+  }
+
+  /* ---------- перетаскивание и размер ---------- */
+  const snapValue = v => ($('chkSnap').checked ? Math.round(v / 10) * 10 : Math.round(v));
+
+  let drag = null;
+
+  itemsBox.addEventListener('pointerdown', e => {
+    const target = e.target;
+    const wrap = target.closest('.item');
+    if (!wrap) return;
+    const it = byId(wrap.dataset.id);
+    if (!it) return;
+    select(it.id);
+    pushHistory();
+    const isHandle = target.classList.contains('handle');
+    drag = {
+      id: it.id,
+      mode: isHandle ? 'resize' : 'move',
+      x0: e.clientX,
+      y0: e.clientY,
+      ix: it.x,
+      iy: it.y,
+      iw: it.w,
+      before: snapshot(),
+      kids: childrenOf(it.id).length ? snapshotKids(it) : null,
+    };
+    if (e.pointerId !== undefined && itemsBox.setPointerCapture) {
+      try { itemsBox.setPointerCapture(e.pointerId); } catch (_) { /* не критично */ }
+    }
+    e.preventDefault();
+  });
+
+  addEventListener('pointermove', e => {
+    if (!drag) return;
+    const it = byId(drag.id);
+    if (!it) return;
+    const dx = (e.clientX - drag.x0) / state.scale;
+    const dy = (e.clientY - drag.y0) / state.scale;
+    if (drag.mode === 'move') {
+      it.x = snapValue(drag.ix + dx);
+      it.y = snapValue(drag.iy + dy);
+    } else {
+      it.w = Math.max(8, snapValue(drag.iw + dx));
+    }
+    if (drag.kids) applyKids(drag.kids, it);
+    paintItem(it);
+    childrenOf(it.id).forEach(paintItem);
+    syncPanel();
+  });
+
+  function endDrag() {
+    if (!drag) return;
+    const same = drag.before === snapshot();
+    if (same && past.length && past[past.length - 1] === drag.before) past.pop();
+    drag = null;
+    syncUndo();
+    scheduleSave();
+  }
+  addEventListener('pointerup', endDrag);
+  addEventListener('pointercancel', endDrag);
+
+  addEventListener('keydown', e => {
+    const target = e.target;
+    const typing = target && target.matches && target.matches('input, textarea, select');
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+      return;
+    }
+    if (typing) return;
+    const it = byId(state.selectedId);
+    if (!it) return;
+    const step = e.shiftKey ? 10 : 1;
+    let used = true;
+    if (e.key === 'ArrowLeft') it.x -= step;
+    else if (e.key === 'ArrowRight') it.x += step;
+    else if (e.key === 'ArrowUp') it.y -= step;
+    else if (e.key === 'ArrowDown') it.y += step;
+    else used = false;
+    if (!used) return;
+    e.preventDefault();
+    const kids = childrenOf(it.id).length ? snapshotKids(it) : null;
+    if (kids) applyKids(kids, it);
+    render();
+  });
+
+  /* ---------- панель ---------- */
+  const panel = $('panel');
+  const isUndoButton = e => e.target.closest && e.target.closest('#btnUndo, #btnRedo');
+  panel.addEventListener('pointerdown', e => { if (!isUndoButton(e)) pushHistory(); });
+  panel.addEventListener('focusin', e => { if (!isUndoButton(e)) pushHistory(); });
+
+  const withSelected = fn => {
+    const it = byId(state.selectedId);
+    if (it) fn(it);
+  };
+
+  $('inW').addEventListener('input', e => withSelected(it => withKids(it, () => { it.w = +e.target.value; })));
+  $('numW').addEventListener('change', e => withSelected(it => withKids(it, () => { it.w = Math.max(8, +e.target.value || it.w); })));
+  $('numX').addEventListener('change', e => withSelected(it => withKids(it, () => { it.x = +e.target.value || 0; })));
+  $('numY').addEventListener('change', e => withSelected(it => withKids(it, () => { it.y = +e.target.value || 0; })));
+  $('inSY').addEventListener('input', e => withSelected(it => withKids(it, () => { it.sy = +e.target.value / 100; })));
+
+  $('btnFlip').addEventListener('click', () => withSelected(it => {
+    pushHistory();
+    it.flip = !it.flip;
+    render();
+  }));
+
+  $('btnHide').addEventListener('click', () => withSelected(it => {
+    pushHistory();
+    it.hidden = !it.hidden;
+    render();
+  }));
+
+  $('btnUp').addEventListener('click', () => { if (state.selectedId) moveLayer(state.selectedId, 1); });
+  $('btnDown').addEventListener('click', () => { if (state.selectedId) moveLayer(state.selectedId, -1); });
+  $('chkGrid').addEventListener('change', e => { $('grid').style.display = e.target.checked ? 'block' : 'none'; });
+  $('btnUndo').addEventListener('click', undo);
+  $('btnRedo').addEventListener('click', redo);
+
+  /* ---------- файлы: скачать / загрузить / сбросить / PNG ---------- */
+  function download(blob, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
+  $('btnJson').addEventListener('click', () => {
+    download(new Blob([JSON.stringify(state.items, null, 1)], { type: 'application/json' }), 'picnic_placement.json');
+  });
+
+  $('fileJson').addEventListener('change', e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    file.text().then(async text => {
+      let data;
+      try { data = JSON.parse(text); }
+      catch (err) { toast('Это не JSON: ' + err.message, true); return; }
+      if (!validate(data)) { toast('JSON не похож на расстановку пикника', true); return; }
+      const items = migrate(data);
+      pushHistory();
+      state.items = items;
+      state.selectedId = null;
+      const bad = await preload(items.map(i => i.src));
+      render();
+      fit();
+      if (bad.length) banner('Не загрузились спрайты: ' + bad.join(', '));
+      else hideBanner();
+    }).catch(err => toast('Не удалось прочитать файл: ' + err.message, true));
+  });
+
+  $('btnReset').addEventListener('click', async () => {
+    if (!confirm('Вернуть исходную расстановку? Текущую можно сначала сохранить кнопкой «⬇ JSON».')) return;
+    try {
+      const data = await readDefaults();
+      const items = migrate(data);
+      pushHistory();
+      state.items = items;
+      state.selectedId = null;
+      const bad = await preload(items.map(i => i.src));
+      localStorage.removeItem(LS_KEY);
+      render();
+      fit();
+      if (bad.length) banner('Сброс неполный, не хватает спрайтов: ' + bad.join(', '));
+      else hideBanner();
+      toast('Вернул исходную расстановку');
+    } catch (err) {
+      toast('Не удалось вернуть исходную расстановку: ' + err.message, true);
+    }
+  });
+
+  async function drawToCanvas() {
+    const canvas = document.createElement('canvas');
+    canvas.width = WORLD_W;
+    canvas.height = WORLD_H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas недоступен в этом браузере');
+    const bg = await ensureImage('bg.jpg').ready;
+    ctx.drawImage(bg, 0, 0, WORLD_W, WORLD_H);
+    for (const it of state.items) {
+      if (it.hidden) continue;
+      let im;
+      try { im = await ensureImage(it.src).ready; }
+      catch (err) { throw new Error(`спрайт «${it.label}» (${it.src}) не загрузился`); }
+      if (!im.naturalWidth) throw new Error(`спрайт «${it.label}» пустой`);
+      const fullH = it.w * im.naturalHeight / im.naturalWidth;
+      const h = fullH * (it.sy || 1);
+      const dy = it.y + (fullH - h);
+      ctx.save();
+      if (it.flip) {
+        ctx.translate(it.x + it.w, dy);
+        ctx.scale(-1, 1);
+        ctx.drawImage(im, 0, 0, it.w, h);
+      } else {
+        ctx.drawImage(im, it.x, dy, it.w, h);
+      }
+      ctx.restore();
+    }
+    return canvas;
+  }
+
+  $('btnPng').addEventListener('click', async () => {
+    const btn = $('btnPng');
+    btn.disabled = true;
+    btn.textContent = '… собираю';
+    try {
+      const canvas = await drawToCanvas();
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('браузер не отдал PNG (canvas.toBlob вернул пусто)');
+      download(blob, 'picnic_mockup.png');
+      toast('PNG 768×1376 готов');
+    } catch (err) {
+      toast('PNG не собрался: ' + err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '⬇ PNG';
+    }
+  });
+
+  /* ---------- старт ---------- */
+  function setBoot(text) {
+    const box = $('boot');
+    if (!box) return;
+    if (text === null) { box.classList.remove('show'); return; }
+    $('bootText').textContent = text;
+    box.classList.add('show');
+  }
+
+  async function main() {
+    const saved = readSave();
+    let data = saved;
+    if (!data) {
+      try {
+        data = await readDefaults();
+      } catch (err) {
+        data = [];
+        banner('Стартовая расстановка не загрузилась (' + err.message + '). ' +
+          'Проверь, что рядом лежит assets/placements_default.js.');
+      }
+    }
+    state.items = migrate(data);
+
+    const srcs = ['bg.jpg', ...state.items.map(i => i.src)];
+    setBoot(`Загружаю спрайты 0/${new Set(srcs).size}…`);
+    const bad = await preload(srcs, (done, total) => setBoot(`Загружаю спрайты ${done}/${total}…`));
+    setBoot(null);
+
+    if (bad.length) {
+      banner('Не загрузились файлы: ' + bad.join(', ') +
+        ' — этих предметов не будет видно, и PNG соберётся без них. Перезагрузи страницу после починки assets/.');
+    }
+
+    fit();
+    render();
+    syncUndo();
+    if (saved) toast('Загрузил твою расстановку из браузера');
+  }
+
+  main().catch(err => {
+    setBoot(null);
+    banner('Инструмент не запустился: ' + err.message);
+    console.error(err);
+  });
 })();
