@@ -1,11 +1,12 @@
-const WORLD_W = 768, WORLD_H = 1376, LS_KEY = 'picnicPlacementV8';
+const WORLD_W = 768, WORLD_H = 1376, LS_KEY = 'picnicPlacementV9';
+const ASSET_Q = '?v=9';
 const $ = id => document.getElementById(id);
 const wrap = $('stageWrap'), scaler = $('scaler'), world = $('world'), itemsBox = $('items');
 let items = [], selectedId = null, scale = 1;
 const byId = id => items.find(i => i.id === id);
 const imgCache = {};
 function loadImg(src) {
-  if (!imgCache[src]) { const im = new Image(); im.src = 'assets/' + src; imgCache[src] = im; }
+  if (!imgCache[src]) { const im = new Image(); im.src = 'assets/' + src + ASSET_Q; imgCache[src] = im; }
   return imgCache[src];
 }
 function fit() {
@@ -60,7 +61,7 @@ function render() {
     const img = loadImg(it.src);
     img.dataset.id = it.id;
     const im = document.createElement('img');
-    im.src = 'assets/' + it.src; im.alt = it.label; im.draggable = false;
+    im.src = 'assets/' + it.src + ASSET_Q; im.alt = it.label; im.draggable = false;
     if (it.flip) im.style.transform = 'scaleX(-1)';
     el.appendChild(im);
     const h = document.createElement('div');
@@ -167,7 +168,7 @@ $('fileJson').onchange = e => {
 $('btnReset').onclick = async () => {
   if (!confirm('Вернуть исходную расстановку? Ваша текущая потеряется в браузере (сначала можно скачать JSON).')) return;
   localStorage.removeItem(LS_KEY);
-  items = await (await fetch('assets/placements_default.json?v=8', { cache: 'no-store' })).json();
+  items = await (await fetch('assets/placements_default.json?v=9', { cache: 'no-store' })).json();
   selectedId = null; render();
 };
 $('btnPng').onclick = async () => {
@@ -176,7 +177,7 @@ $('btnPng').onclick = async () => {
   const bg = await loadImgAsync('assets/bg.jpg'); ctx.drawImage(bg, 0, 0, WORLD_W, WORLD_H);
   for (const it of items) {
     if (it.hidden) continue;
-    const im = await loadImgAsync('assets/' + it.src);
+    const im = await loadImgAsync('assets/' + it.src + ASSET_Q);
     const h = it.w * im.naturalHeight / im.naturalWidth;
     ctx.save();
     if (it.flip) { ctx.translate(it.x + it.w, it.y); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0, it.w, h); }
