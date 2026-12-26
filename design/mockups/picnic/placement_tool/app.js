@@ -139,6 +139,26 @@
     if (label) label.textContent = Math.round(view.zoom * 100) + '%';
   }
 
+  // Показать предмет крупно: зум к нему и центрирование в кадре.
+  // Нужно, чтобы разглядывать анимацию (капли, рябь, мерцание рун) без ловли колесом.
+  function focusOn(id, zoom = 3) {
+    const it = byId(id);
+    if (!it) return;
+    const r = rectOf(it);
+    const cxw = it.x + r.w / 2, cyw = it.y + r.h / 2;
+    const { w, h } = viewport();
+    // Предмет у края сцены не встанет в центр при малом зуме: панораму не пускаем
+    // за края картинки. Поднимаем зум ровно настолько, насколько нужно.
+    const needX = w / Math.max(1e-6, WORLD_W - 2 * Math.abs(WORLD_W / 2 - cxw));
+    const needY = h / Math.max(1e-6, WORLD_H - 2 * Math.abs(WORLD_H / 2 - cyw));
+    const need = Math.max(needX, needY) / view.base;
+    view.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.max(zoom, Math.ceil(need * 100) / 100)));
+    const s = view.base * view.zoom;
+    view.panX = w / 2 - cxw * s - (w - WORLD_W * s) / 2;
+    view.panY = h / 2 - cyw * s - (h - WORLD_H * s) / 2;
+    applyView();
+  }
+
   function fit() {
     const { w, h } = viewport();
     view.base = Math.max(0.05, Math.min(w / WORLD_W, h / WORLD_H));
@@ -667,6 +687,7 @@
     if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(ZOOM_STEP); return; }
     if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(1 / ZOOM_STEP); return; }
     if (e.key === '0') { e.preventDefault(); resetView(); return; }
+    if (e.key.toLowerCase() === 'f' && state.selectedId) { e.preventDefault(); focusOn(state.selectedId); return; }
     const it = byId(state.selectedId);
     if (!it) return;
     const step = e.shiftKey ? 10 : 1;
@@ -728,6 +749,7 @@
     render();
   }));
 
+  $('btnFocus').addEventListener('click', () => { if (state.selectedId) focusOn(state.selectedId); });
   $('btnUp').addEventListener('click', () => { if (state.selectedId) moveLayer(state.selectedId, 1); });
   $('btnDown').addEventListener('click', () => { if (state.selectedId) moveLayer(state.selectedId, -1); });
   $('chkGrid').addEventListener('change', e => { $('grid').style.display = e.target.checked ? 'block' : 'none'; });

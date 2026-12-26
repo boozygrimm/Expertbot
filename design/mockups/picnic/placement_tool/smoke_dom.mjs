@@ -119,6 +119,29 @@ await tick(60);
 if (doc.querySelector('#items .item[data-id="washbasin"] .wa-layer')) ok('галочка возвращает слой обратно');
 else fail('слой не вернулся после включения галочки');
 
+// «Крупно» (F): предмет в центре кадра на 300 % — чтобы разглядывать анимацию
+const listWash = [...doc.querySelectorAll('#list li')].find(li => li.textContent.includes('Рукомойник'));
+listWash.click();
+await tick(60);
+doc.getElementById('btnFocus').click();
+await tick(120);
+const stageSize = { w: 360, h: 640 };        // размеры сцены заданы фейково, как выше
+const m = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([-\d.]+)\)/.exec(doc.getElementById('world').style.transform);
+const washEl = doc.querySelector('#items .item[data-id="washbasin"]');
+const wRect = { x: parseFloat(washEl.style.left), y: parseFloat(washEl.style.top), w: parseFloat(washEl.style.width) };
+const ash = 1;                                // у фейковых картинок пропорция 1:1
+const centerX = parseFloat(m[1]) + (wRect.x + wRect.w / 2) * parseFloat(m[3]);
+const centerY = parseFloat(m[2]) + (wRect.y + (wRect.w * ash) / 2) * parseFloat(m[3]);
+const label = doc.getElementById('zoomLabel').textContent;
+const zoomValue = parseInt(label, 10);
+if (zoomValue >= 300 && Math.abs(centerX - stageSize.w / 2) < 1 && Math.abs(centerY - stageSize.h / 2) < 1) {
+  ok(`«Крупно» ставит предмет в центр кадра (${label}, центр ${centerX.toFixed(0)}×${centerY.toFixed(0)})`);
+} else {
+  fail(`«Крупно» не сработало: ${label}, центр ${centerX.toFixed(0)}×${centerY.toFixed(0)}`);
+}
+doc.getElementById('btnZoomFit').click();
+await tick(60);
+
 // Переворот и отмена
 const flipBtn = doc.getElementById('btnFlip');
 const undoBtn = doc.getElementById('btnUndo');
