@@ -776,17 +776,61 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
 
-  $('btnJson').addEventListener('click', () => {
+  // Скачивание может быть заблокировано (превью в iframe, «не спрашивать про загрузки»):
+  // поэтому копия расстановки — это в первую очередь ТЕКСТ, который человек копирует сам,
+  // а файл — необязательный бонус. Молчаливое «скачал» больше не врём.
+  function jsonName() {
     // Дата в имени: несколько копий не затирают друг друга, видно, какая свежее.
     const d = new Date();
     const pad = n => String(n).padStart(2, '0');
-    const name = `picnic_placement_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+    return `picnic_placement_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
       `_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+  }
+
+  function openJsonPanel() {
+    $('jsonOut').value = JSON.stringify(state.items, null, 1);
+    $('jsonPanel').hidden = false;
+    $('jsonOut').scrollTop = 0;
+    $('btnCopyJson').focus();
+  }
+
+  function closeJsonPanel() { $('jsonPanel').hidden = true; }
+
+  $('btnJson').addEventListener('click', openJsonPanel);
+  $('btnCloseJson').addEventListener('click', closeJsonPanel);
+  $('jsonPanel').addEventListener('click', e => { if (e.target === $('jsonPanel')) closeJsonPanel(); });
+
+  $('btnCopyJson').addEventListener('click', async () => {
+    const out = $('jsonOut');
+    out.value = JSON.stringify(state.items, null, 1);
+    let copied = false;
     try {
-      download(new Blob([JSON.stringify(state.items, null, 1)], { type: 'application/json' }), name);
-      toast('Скачал ' + name + ' — это независимая копия расстановки; вернуть её можно кнопкой «⬆ JSON».');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(out.value);
+        copied = true;
+      }
+    } catch (e) { copied = false; }
+    if (!copied) {
+      out.focus();
+      out.select();
+      try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
+    }
+    if (copied) {
+      out.blur();            // снимаем выделение, чтобы случайный клик его не сбил
+      toast('Скопировал в буфер — вставляй в заметки или в чат (Ctrl+V).');
+    } else {
+      out.focus();
+      out.select();
+      toast('Браузер не дал скопировать сам — текст выделен, нажми Ctrl+C (⌘C), чтобы забрать его.', true);
+    }
+  });
+
+  $('btnDownloadJson').addEventListener('click', () => {
+    try {
+      download(new Blob([JSON.stringify(state.items, null, 1)], { type: 'application/json' }), jsonName());
+      toast('Файл отдан браузеру. Если в загрузках пусто — превью блокирует скачивание: копируй текст кнопкой «📋 Скопировать».');
     } catch (e) {
-      toast('Не удалось скачать файл: ' + e.message, true);
+      toast('Не удалось отдать файл: ' + e.message + ' — копируй текст кнопкой «📋 Скопировать».', true);
     }
   });
 
@@ -800,32 +844,50 @@
     const body = state.items.map(it => '  ' + JSON.stringify(it)).join(',\n');
     try {
       download(new Blob([head + body + '\n];\n'], { type: 'text/javascript' }), 'placements_default.js');
-      toast('Скачал placements_default.js — замени им файл в assets/, и эта расстановка станет стартовой для всех.');
+      toast('placements_default.js отдан браузеру. Если файл не появился — превью блокирует скачивание: скажи агенту, он выгрузит сам.');
     } catch (e) {
       toast('Не удалось скачать файл: ' + e.message, true);
     }
   });
 
-  $('fileJson').addEventListener('change', e => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-    file.text().then(async text => {
-      let data;
-      try { data = JSON.parse(text); }
-      catch (err) { toast('Это не JSON: ' + err.message, true); return; }
-      if (!validate(data)) { toast('JSON не похож на расстановку пикника', true); return; }
-      const items = migrate(data);
-      pushHistory();
-      state.items = items;
-      state.selectedId = null;
-      const bad = await preload(items.map(i => i.src));
-      render();
-      fit();
-      if (bad.length) banner('Не загрузились спрайты: ' + bad.join(', '));
-      else hideBanner();
-    }).catch(err => toast('Не удалось прочитать файл: ' + err.message, true));
+  async function applyJsonText(text) {
+    let data;
+    try { data = JSON.parse(text); }
+    catch (err) { toast('Это не JSON: ' + err.message, true); return; }
+    if (!validate(data)) { toast('JSON не похож на расстановку пикника', true); return; }
+    const items = migrate(data);
+    pushHistory();
+    state.items = items;
+    state.selectedId = null;
+    const bad = await preload(items.map(i => i.src));
+    render();
+    fit();
+    if (bad.length) banner('Не загрузились спрайты: ' + bad.join(', '));
+    else hideBanner();
+    $('jsonIn').value = '';
+    closeJsonPanel();
+    toast('Расстановка загружена: ' + items.length + ' предметов.');
+  }
+
+  function wireJsonFile(input) {
+    $(input).addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      file.text()
+        .then(applyJsonText)
+        .catch(err => toast('Не удалось прочитать файл: ' + err.message, true));
+    });
+  }
+
+  // Вставка текстом — главный путь, когда скачивание/выбор файла в превью недоступны
+  $('btnApplyJson').addEventListener('click', () => {
+    const text = $('jsonIn').value.trim();
+    if (!text) { toast('Сначала вставь JSON в поле выше.', true); return; }
+    applyJsonText(text);
   });
+  wireJsonFile('fileJson');
+  wireJsonFile('fileJson2');
 
   $('btnReset').addEventListener('click', async () => {
     if (!confirm('Вернуть исходную расстановку? Текущую можно сначала сохранить кнопкой «⬇ JSON».')) return;
@@ -888,7 +950,7 @@
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('браузер не отдал PNG (canvas.toBlob вернул пусто)');
       download(blob, 'picnic_mockup.png');
-      toast('PNG 768×1376 готов');
+      toast('PNG 768×1376 отдан браузеру. Если в загрузках пусто — превью блокирует скачивание: открой страницу по прямой ссылке.');
     } catch (err) {
       toast('PNG не собрался: ' + err.message, true);
     } finally {

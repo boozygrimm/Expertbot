@@ -281,4 +281,37 @@ if (state2 && /сохранено в браузере/.test(state2.textContent))
   fail('после перезагрузки индикатор не увидел сейв');
 }
 
+// Копия расстановки: главное — текст, а не файл (в превью скачивание блокируется)
+const panel = doc.getElementById('jsonPanel');
+doc.getElementById('btnJson').click();
+await tick(80);
+const shown = doc.getElementById('jsonOut').value;
+let parsedOut = null;
+try { parsedOut = JSON.parse(shown); } catch (e) { parsedOut = null; }
+if (!panel.hidden && Array.isArray(parsedOut) && parsedOut.length === 23) {
+  ok(`«⬇ JSON» открывает панель с расстановкой текстом (${shown.length} символов, 23 предмета)`);
+} else {
+  fail(`панель копии не открылась или текст пустой: hidden=${panel.hidden}, предметов=${parsedOut && parsedOut.length}`);
+}
+doc.getElementById('btnCopyJson').click();
+await tick(120);
+const copyToast = doc.getElementById('toast').textContent;
+if (/буфер|Ctrl\+C/.test(copyToast)) ok(`копирование честно отвечает: ${copyToast.slice(0, 60)}…`);
+else fail(`копирование соврало или промолчало: «${copyToast}»`);
+
+// Вставка текстом возвращает расстановку (это путь, когда файл скачать не дают)
+const pasted = JSON.parse(shown);
+const moved = pasted.find(it => it.id === 'washbasin');
+moved.x = Math.round(moved.x) + 9;
+doc.getElementById('jsonIn').value = JSON.stringify(pasted);
+doc.getElementById('btnApplyJson').click();
+await tick(300);
+const movedSel = doc.querySelector('#items .item[data-id="washbasin"]');
+const movedLeft = movedSel ? parseFloat(movedSel.style.left) : NaN;
+if (panel.hidden && Math.abs(movedLeft - (Math.round(pasted.find(it => it.id === 'washbasin').x))) < 0.01) {
+  ok(`вставленный текст применяется: рукомойник встал на x=${movedLeft}, панель закрылась`);
+} else {
+  fail(`вставка не применилась: hidden=${panel.hidden}, x=${movedLeft}`);
+}
+
 if (!process.exitCode) console.log('\nДымовой прогон пройден.');

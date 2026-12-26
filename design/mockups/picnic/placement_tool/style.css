@@ -65,3 +65,14 @@ button:disabled{opacity:.45;cursor:default}
   #list li{padding:9px 8px}
   #list button{padding:6px 11px;font-size:13px}
 }
+
+/* Панель «копия расстановки»: скачивание в превью блокируется, поэтому главный путь — текст */
+.sheet{position:fixed;inset:0;background:rgba(8,10,13,.72);display:flex;align-items:center;justify-content:center;padding:16px;z-index:60}
+.sheet[hidden]{display:none}
+.sheet-box{background:#1b1f25;border:1px solid #3a414c;border-radius:10px;padding:16px;width:min(720px,100%);max-height:92vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.sheet-box h2{margin:0 0 6px;font-size:15.5px}
+.sheet-box h2 + .sheet-note{margin-top:0}
+.sheet-note{font-size:12.5px;color:#a8b0ba;line-height:1.45;margin:0 0 10px}
+.sheet-text{width:100%;height:150px;resize:vertical;background:#12151a;color:#dfe7ef;border:1px solid #3a414c;border-radius:6px;padding:8px;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;overflow:auto}
+.sheet-row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.sheet-row:last-child{margin-bottom:0}
