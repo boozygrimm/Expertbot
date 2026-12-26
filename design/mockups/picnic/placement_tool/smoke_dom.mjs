@@ -63,27 +63,49 @@ const listRows = doc.querySelectorAll('#list li').length;
 if (listRows === 23) ok('список предметов заполнен');
 else fail(`в списке ${listRows} строк вместо 23`);
 
+// Сейв в формате v2: { v, t, items } — массив предметов плюс отметка времени.
+const readItems = (win = window) => {
+  const raw = win.localStorage.getItem('picnicPlacementV10');
+  if (!raw) return null;
+  const data = JSON.parse(raw);
+  const items = Array.isArray(data) ? data : data && data.items;
+  return Array.isArray(items) ? items : null;
+};
+
 const saved = window.localStorage.getItem('picnicPlacementV10');
-if (saved && JSON.parse(saved).length === 23) ok('расстановка сохранена в localStorage');
+const savedItems = readItems();
+const savedObj = saved ? JSON.parse(saved) : null;
+if (savedItems && savedItems.length === 23) ok('расстановка сохранена в localStorage');
 else fail('расстановка не сохранилась в localStorage');
+if (savedObj && savedObj.v === 2 && typeof savedObj.t === 'number' && savedObj.t > 0) {
+  ok('в сейве есть версия формата и отметка времени');
+} else {
+  fail('сейв без отметки времени — непонятно, какая копия свежее');
+}
+const saveState = doc.getElementById('saveState');
+if (saveState && /сохранено в браузере/.test(saveState.textContent) && saveState.classList.contains('ok')) {
+  ok('индикатор сохранения показывает «' + saveState.textContent + '»');
+} else {
+  fail('индикатор сохранения молчит: «' + (saveState && saveState.textContent) + '»');
+}
 
 // Переворот и отмена
 const flipBtn = doc.getElementById('btnFlip');
 const undoBtn = doc.getElementById('btnUndo');
-const selectedId = window.localStorage.getItem('picnicPlacementV10') && JSON.parse(saved)[0].id;
+const selectedId = savedItems[0].id;
 cards[0].dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
 window.dispatchEvent(new window.MouseEvent('pointerup', { bubbles: true }));
 await tick();
 flipBtn.click();
 await tick(300);
-const flipped = JSON.parse(window.localStorage.getItem('picnicPlacementV10')).find(i => i.id === selectedId);
+const flipped = readItems().find(i => i.id === selectedId);
 if (flipped && flipped.flip === !window.PICNIC_DEFAULTS[0].flip) ok('переворот применился');
 else fail('переворот не применился');
 if (!undoBtn.disabled) ok('кнопка отмены активна');
 else fail('кнопка отмены осталась заблокированной');
 undoBtn.click();
 await tick(300);
-const back = JSON.parse(window.localStorage.getItem('picnicPlacementV10')).find(i => i.id === selectedId);
+const back = readItems().find(i => i.id === selectedId);
 if (back && back.flip === window.PICNIC_DEFAULTS[0].flip) ok('отмена вернула прежний вид');
 else fail('отмена не сработала');
 
@@ -141,13 +163,13 @@ doc.getElementById('btnZoomIn').click();
 await tick();
 const dragId = window.PICNIC_DEFAULTS[0].id;
 const card = doc.querySelector(`#items .item[data-id="${dragId}"]`);
-const posBefore = JSON.parse(window.localStorage.getItem('picnicPlacementV10')).find(i => i.id === dragId).x;
+const posBefore = readItems().find(i => i.id === dragId).x;
 const transformBeforeDrag = transformOf();
 card.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, clientX: 20, clientY: 20 }));
 window.dispatchEvent(new window.MouseEvent('pointermove', { bubbles: true, clientX: 44, clientY: 20 }));
 window.dispatchEvent(new window.MouseEvent('pointerup', { bubbles: true }));
 await tick(300);
-const posAfter = JSON.parse(window.localStorage.getItem('picnicPlacementV10')).find(i => i.id === dragId).x;
+const posAfter = readItems().find(i => i.id === dragId).x;
 if (posAfter !== posBefore) ok(`предмет тянется при зуме (x ${posBefore} → ${Math.round(posAfter)})`);
 else fail('при зуме предмет не сдвинулся');
 if (transformOf() === transformBeforeDrag) ok('перетаскивание предмета не сдвигает камеру');
@@ -161,5 +183,44 @@ await tick();
 const hiddenCard = doc.querySelector(`#items .item[data-id="${selectedId}"]`);
 if (hiddenCard && hiddenCard.hidden) ok('«спрятать» убирает предмет со сцены');
 else fail('«спрятать» не сработал');
+
+// «⬇ Стартовая»: кнопка обязана либо скачать файл, либо честно сказать об ошибке,
+// но не падать молча (в JSDOM файлы не качаются — значит ждём тост).
+doc.getElementById('btnDefaults').click();
+await tick(60);
+const defaultsToast = doc.getElementById('toast');
+if (defaultsToast.classList.contains('show') && defaultsToast.textContent) {
+  ok('выгрузка стартовой расстановки отвечает: ' + defaultsToast.textContent.slice(0, 60) + '…');
+} else {
+  fail('кнопка «⬇ Стартовая» промолчала');
+}
+
+// Перезагрузка страницы: сейв (в том числе старый формат — простой массив)
+// обязан подхватиться, а не замениться стартовой расстановкой.
+const dom2 = new JSDOM(html, { url: 'http://localhost:8000/', pretendToBeVisual: true, runScripts: 'outside-only' });
+const w2 = dom2.window;
+w2.Image = window.Image;
+w2.HTMLCanvasElement.prototype.getContext = () => null;
+for (const id of ['scaler']) {
+  Object.defineProperty(w2.document.getElementById(id), 'clientWidth', { value: 360 });
+  Object.defineProperty(w2.document.getElementById(id), 'clientHeight', { value: 640 });
+}
+const legacy = window.PICNIC_DEFAULTS.map(it => ({ ...it }));
+const probe = legacy.find(it => it.id === 'washbasin');
+probe.x = 222;                                   // метка «правка владельца»
+w2.localStorage.setItem('picnicPlacementV10', JSON.stringify(legacy));  // формат до v2
+w2.eval(defaults);
+w2.eval(app);
+await tick(300);
+const reopened = w2.localStorage.getItem('picnicPlacementV10');
+const reopenedX = JSON.parse(reopened).items.find(it => it.id === 'washbasin').x;
+if (reopenedX === 222) ok('после перезагрузки подхватилась сохранённая расстановка (старый формат)');
+else fail(`после перезагрузки x рукомойника ${reopenedX} вместо 222 — сейв потерялся`);
+const state2 = w2.document.getElementById('saveState');
+if (state2 && /сохранено в браузере/.test(state2.textContent)) {
+  ok('индикатор подтверждает: сейв из браузера (' + state2.textContent + ')');
+} else {
+  fail('после перезагрузки индикатор не увидел сейв');
+}
 
 if (!process.exitCode) console.log('\nДымовой прогон пройден.');

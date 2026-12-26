@@ -332,27 +332,83 @@
   }
 
   /* ---------- сохранение ---------- */
+  // Браузер может запретить localStorage целиком: страница открыта как файл (Safari),
+  // приватный режим, выключенные данные сайтов. Тогда автосохранения нет вообще —
+  // человек должен видеть это сразу, а не после «обновил, и всё сбилось».
+  const storageOk = (() => {
+    try { localStorage.setItem('picnicSaveProbe', '1'); localStorage.removeItem('picnicSaveProbe'); return true; }
+    catch (e) { return false; }
+  })();
+
   let saveTimer = null;
+  let savedAt = null;          // когда расстановка последний раз легла в браузер
+  let saveWarned = false;
+
   function scheduleSave() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 200);
   }
+
   function save() {
-    try { localStorage.setItem(LS_KEY, snapshot()); }
-    catch (e) { toast('Браузер не даёт сохранить расстановку: ' + e.message, true); }
+    saveTimer = null;
+    if (!storageOk) { paintSaveState(); return; }
+    const t = Date.now();
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify({ v: 2, t, items: state.items }));
+      savedAt = t;
+    } catch (e) {
+      if (!saveWarned) {
+        saveWarned = true;
+        toast('Браузер не даёт сохранить расстановку: ' + e.message + ' — сохрани копию кнопкой «⬇ JSON».', true);
+      }
+    }
+    paintSaveState();
   }
+
+  function fmtStamp(t) {
+    const d = new Date(t), now = new Date();
+    const hm = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+    return d.toDateString() === now.toDateString()
+      ? hm
+      : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) + ' ' + hm;
+  }
+
+  function paintSaveState() {
+    const el = $('saveState');
+    if (!el) return;
+    if (!storageOk) {
+      el.textContent = '💾 автосохранения нет — «⬇ JSON»';
+      el.className = 'save-state bad';
+      el.title = 'Браузер не даёт этой странице писать в локальное хранилище (файл вместо адреса, приватный режим, выключенные данные сайтов). Без автосохранения единственная копия — скачанный JSON.';
+      return;
+    }
+    if (savedAt) {
+      el.textContent = '💾 сохранено в браузере, ' + fmtStamp(savedAt);
+      el.className = 'save-state ok';
+    } else {
+      el.textContent = '💾 ещё не сохранено';
+      el.className = 'save-state';
+    }
+    el.title = 'Автосохранение живёт в этом браузере и только по этому адресу (' + location.origin + '): '
+      + 'обновление страницы переживает, смену адреса, браузера или телефона — нет. Надёжная копия — «⬇ JSON».';
+  }
+
   // Не терять последнюю правку, если вкладку закрыли в те 200 мс до сохранения.
   addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); save(); } });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && saveTimer) { clearTimeout(saveTimer); save(); }
   });
 
+  // Понимает и новый формат { v, t, items }, и старый — просто массив предметов.
   function readSave() {
     try {
       const raw = localStorage.getItem(LS_KEY);
       if (!raw) return null;
       const data = JSON.parse(raw);
-      return Array.isArray(data) && data.length ? data : null;
+      const items = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : null);
+      if (!items || !items.length) return null;
+      const t = !Array.isArray(data) && typeof data.t === 'number' ? data.t : null;
+      return { items, t };
     } catch (e) { return null; }
   }
 
@@ -640,7 +696,33 @@
   }
 
   $('btnJson').addEventListener('click', () => {
-    download(new Blob([JSON.stringify(state.items, null, 1)], { type: 'application/json' }), 'picnic_placement.json');
+    // Дата в имени: несколько копий не затирают друг друга, видно, какая свежее.
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const name = `picnic_placement_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+      `_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+    try {
+      download(new Blob([JSON.stringify(state.items, null, 1)], { type: 'application/json' }), name);
+      toast('Скачал ' + name + ' — это независимая копия расстановки; вернуть её можно кнопкой «⬆ JSON».');
+    } catch (e) {
+      toast('Не удалось скачать файл: ' + e.message, true);
+    }
+  });
+
+  // Своими руками сделать текущую расстановку стартовой: скачать готовый
+  // assets/placements_default.js и положить его на место — без агента и без правок руками.
+  $('btnDefaults').addEventListener('click', () => {
+    const head = '// Стартовая расстановка «Пикника в ангаре» — исходник для кнопки «↺ Сброс».\n' +
+      '// Выгружено из инструмента ' + new Date().toLocaleString('ru-RU') + '.\n' +
+      '// Чтобы эта расстановка стала стартовой, замени этим файлом assets/placements_default.js.\n' +
+      'window.PICNIC_DEFAULTS = [\n';
+    const body = state.items.map(it => '  ' + JSON.stringify(it)).join(',\n');
+    try {
+      download(new Blob([head + body + '\n];\n'], { type: 'text/javascript' }), 'placements_default.js');
+      toast('Скачал placements_default.js — замени им файл в assets/, и эта расстановка станет стартовой для всех.');
+    } catch (e) {
+      toast('Не удалось скачать файл: ' + e.message, true);
+    }
   });
 
   $('fileJson').addEventListener('change', e => {
@@ -743,7 +825,7 @@
 
   async function main() {
     const saved = readSave();
-    let data = saved;
+    let data = saved ? saved.items : null;
     if (!data) {
       try {
         data = await readDefaults();
@@ -768,7 +850,19 @@
     fit();
     render();
     syncUndo();
-    if (saved) toast('Загрузил твою расстановку из браузера');
+
+    if (!storageOk) {
+      banner('Автосохранения нет: браузер не даёт этой странице писать в локальное хранилище ' +
+        '(файл вместо адреса, приватный режим, выключенные данные сайтов). Расстановка проживёт ' +
+        'только до закрытия вкладки — скачивай её кнопкой «⬇ JSON» и возвращай кнопкой «⬆ JSON».');
+    }
+    if (saved) {
+      savedAt = saved.t;
+      paintSaveState();
+      toast('Загрузил твою расстановку из браузера' + (saved.t ? ' (сохранена ' + fmtStamp(saved.t) + ')' : ''));
+    } else {
+      paintSaveState();
+    }
   }
 
   main().catch(err => {

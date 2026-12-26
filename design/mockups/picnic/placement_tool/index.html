@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Расстановка пикника — редактор предметов</title>
-<link rel="stylesheet" href="style.css?v=28">
+<link rel="stylesheet" href="style.css?v=29">
 </head>
 <body>
 <header>
   <div class="title">🧺 Расстановка пикника <span>фон 768×1376 · тяни предметы, жёлтый уголок — размер</span></div>
   <div class="actions">
+    <span id="saveState" class="save-state" title="Где лежит расстановка">💾 …</span>
     <span class="zoom">
       <button id="btnZoomOut" type="button" title="Уменьшить (−)">−</button>
       <span id="zoomLabel" title="Масштаб картинки">100%</span>
@@ -20,6 +21,7 @@
     <button id="btnRedo" type="button" title="Повторить (Ctrl+Shift+Z)" disabled>↷</button>
     <button id="btnPng" type="button" title="Скачать собранную картинку 768×1376">⬇ PNG</button>
     <button id="btnJson" type="button" title="Скачать расстановку JSON">⬇ JSON</button>
+    <button id="btnDefaults" type="button" title="Скачать placements_default.js: замени им файл в assets/, и эта расстановка станет стартовой">⬇ Стартовая</button>
     <label class="btnlike" title="Загрузить расстановку JSON">⬆ JSON<input id="fileJson" type="file" accept="application/json,.json" hidden></label>
     <button id="btnReset" type="button" title="Вернуть исходную расстановку">↺ Сброс</button>
     <label class="chk"><input id="chkGrid" type="checkbox"> Сетка</label>
@@ -56,6 +58,7 @@
       <button id="btnDown" type="button" title="Слой ниже">Слой ▼</button>
       <button id="btnHide" type="button" title="Показать / спрятать">👁</button>
     </div>
+    <p class="note" id="saveNote">Расстановка сама ложится в <b>этот</b> браузер по <b>этому</b> адресу: обновление страницы переживает, смену адреса, браузера или телефона — нет. Надёжная копия — «⬇ JSON» (файл можно прислать и сделать стартовой расстановкой), вернуть — «⬆ JSON».</p>
     <h2>Предметы (сверху — верхний слой)</h2>
     <ol id="list"></ol>
     <p class="note">Клик по строке или по предмету на сцене выбирает его. «Слой ▲/▼» меняет порядок наложения. Экспорт PNG собирает картинку как на сцене; JSON — только расстановку (её можно загрузить обратно).</p>
@@ -63,6 +66,6 @@
 </main>
 <div id="toast" class="toast" role="status"></div>
 <script src="assets/placements_default.js?v=26"></script>
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>
