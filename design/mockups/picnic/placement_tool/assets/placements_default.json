@@ -199,7 +199,7 @@
   "x": 667,
   "y": 1227,
   "w": 94,
-  "flip": false
+  "flip": true
  },
  {
   "id": "stones",
