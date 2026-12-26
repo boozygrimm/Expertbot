@@ -7,10 +7,14 @@ header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-conte
 button,.btnlike{background:#2c313a;color:#e8e6df;border:1px solid #454c59;border-radius:6px;padding:6px 12px;font-size:13.5px;cursor:pointer}
 button:hover,.btnlike:hover{background:#39404d}
 .chk{font-size:13px;color:#c8cdd5;display:flex;gap:4px;align-items:center;cursor:pointer}
+.zoom{display:flex;align-items:center;gap:4px;background:#20242a;border:1px solid #3a414c;border-radius:6px;padding:2px 4px}
+.zoom button{padding:3px 9px;font-size:14px;line-height:1.1;border-radius:4px}
+#zoomLabel{min-width:46px;text-align:center;font-size:12.5px;color:#c8cdd5;font-variant-numeric:tabular-nums}
 main{display:flex;height:calc(100vh - 53px)}
-#stageWrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;min-width:0;overflow:hidden}
-#scaler{position:relative;flex:1;min-height:0}
-#world{position:absolute;left:0;top:0;width:768px;height:1376px;transform-origin:top left;background:#000;box-shadow:0 0 24px #000;overflow:hidden}
+#stageWrap{flex:1;display:flex;flex-direction:column;padding:12px;min-width:0;overflow:hidden;position:relative}
+#scaler{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+#scaler.panning{cursor:grabbing}
+#world{position:absolute;left:0;top:0;width:768px;height:1376px;transform-origin:0 0;background:#000;box-shadow:0 0 24px #000;overflow:hidden;will-change:transform}
 #bg{position:absolute;inset:0;width:768px;height:1376px;user-select:none}
 #grid{position:absolute;inset:0;pointer-events:none;display:none;background:
   repeating-linear-gradient(to right, rgba(255,60,60,.55) 0 1px, transparent 1px 100px),
@@ -44,7 +48,6 @@ main{display:flex;height:calc(100vh - 53px)}
 
 /* --- служебные слои (загрузка, баннер ошибки, тост) --- */
 button:disabled{opacity:.45;cursor:default}
-#stageWrap{position:relative}
 #boot{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,12,15,.82);z-index:20;font-size:15px;color:#ffd23f}
 #boot.show{display:flex}
 .banner{display:none;margin:0;padding:9px 14px;background:#4a1f22;color:#ffd9d9;font-size:13.5px;line-height:1.45;border-bottom:1px solid #7a3034}

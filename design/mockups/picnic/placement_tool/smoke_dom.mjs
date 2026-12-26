@@ -32,6 +32,11 @@ window.Image = class FakeImage {
 };
 window.HTMLCanvasElement.prototype.getContext = () => null;  // как в JSDOM без canvas-пакета
 
+// JSDOM не считает layout: задаём размер окна сцены руками, иначе «вписать» = 0 px.
+const sceneBox = window.document.getElementById('scaler');
+Object.defineProperty(sceneBox, 'clientWidth', { value: 360 });
+Object.defineProperty(sceneBox, 'clientHeight', { value: 640 });
+
 const fail = message => { console.error('✗ ' + message); process.exitCode = 1; };
 const ok = message => console.log('✓ ' + message);
 const tick = (ms = 30) => new Promise(resolve => setTimeout(resolve, ms));
@@ -91,6 +96,62 @@ if (toast.classList.contains('show') && toast.classList.contains('error')) {
 } else {
   fail('экспорт PNG промолчал при недоступном canvas');
 }
+
+// Зум и панорама общей картинки
+const zoomLabel = doc.getElementById('zoomLabel');
+const scene = doc.getElementById('scaler');
+const transformOf = () => doc.getElementById('world').style.transform;
+
+if (zoomLabel.textContent === '100%') ok('масштаб стартует с 100 %');
+else fail(`стартовый масштаб «${zoomLabel.textContent}»`);
+
+const beforeZoom = transformOf();
+doc.getElementById('btnZoomIn').click();
+await tick();
+if (zoomLabel.textContent === '130%') ok('кнопка «+» увеличивает картинку до 130 %');
+else fail(`после «+» масштаб «${zoomLabel.textContent}»`);
+if (transformOf() !== beforeZoom && /scale/.test(transformOf())) ok('сцена получила transform с масштабом');
+else fail('transform сцены не изменился при зуме');
+
+doc.getElementById('btnZoomOut').click();
+await tick();
+if (zoomLabel.textContent === '100%') ok('кнопка «−» возвращает 100 %');
+else fail(`после «−» масштаб «${zoomLabel.textContent}»`);
+
+scene.dispatchEvent(new window.WheelEvent('wheel', { deltaY: -100, clientX: 40, clientY: 60, bubbles: true, cancelable: true }));
+await tick();
+if (zoomLabel.textContent === '130%') ok('колесо увеличивает картинку');
+else fail(`после колеса масштаб «${zoomLabel.textContent}»`);
+
+doc.getElementById('btnZoomFit').click();
+await tick();
+if (zoomLabel.textContent === '100%' && transformOf() === beforeZoom) ok('«⤢» возвращает исходный кадр');
+else fail('«⤢» не вернул исходный кадр');
+
+// При зуме 100 % панорамировать нечего: пустое место не сдвигает картинку
+scene.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
+window.dispatchEvent(new window.MouseEvent('pointermove', { bubbles: true, clientX: 120, clientY: 90 }));
+window.dispatchEvent(new window.MouseEvent('pointerup', { bubbles: true }));
+await tick();
+if (transformOf() === beforeZoom) ok('на 100 % панорама не уводит картинку из кадра');
+else fail('панорама сдвинула картинку на 100 %');
+
+// Предмет тянется и при зуме (вид при этом не едет)
+doc.getElementById('btnZoomIn').click();
+await tick();
+const dragId = window.PICNIC_DEFAULTS[0].id;
+const card = doc.querySelector(`#items .item[data-id="${dragId}"]`);
+const posBefore = JSON.parse(window.localStorage.getItem('picnicPlacementV10')).find(i => i.id === dragId).x;
+const transformBeforeDrag = transformOf();
+card.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, clientX: 20, clientY: 20 }));
+window.dispatchEvent(new window.MouseEvent('pointermove', { bubbles: true, clientX: 44, clientY: 20 }));
+window.dispatchEvent(new window.MouseEvent('pointerup', { bubbles: true }));
+await tick(300);
+const posAfter = JSON.parse(window.localStorage.getItem('picnicPlacementV10')).find(i => i.id === dragId).x;
+if (posAfter !== posBefore) ok(`предмет тянется при зуме (x ${posBefore} → ${Math.round(posAfter)})`);
+else fail('при зуме предмет не сдвинулся');
+if (transformOf() === transformBeforeDrag) ok('перетаскивание предмета не сдвигает камеру');
+else fail('перетаскивание предмета задело панораму');
 
 // Скрытый предмет исчезает из сцены, но остаётся в списке
 cards[0].dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));

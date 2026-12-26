@@ -8,16 +8,18 @@
   'use strict';
 
   const WORLD_W = 768, WORLD_H = 1376;
-  // Единственная версия ассетов и скрипта. Поднимать её нужно только когда
-  // меняются сами файлы в assets/; точечные переопределения — в ASSET_V.
-  const VERSION = 26;
+  // Версия СПРАЙТОВ. Поднимать только когда менялись файлы в assets/;
+  // один изменённый файл можно пометить точечно в ASSET_V, чтобы телефон
+  // не перекачивал все 22 картинки. Версия самой страницы (?v= у app.js и
+  // style.css в index.html) живёт отдельно и поднимается при правке кода.
+  const ASSET_VERSION = 26;
   const ASSET_V = {
     // 'pile.webp': 27,
   };
   const LS_KEY = 'picnicPlacementV10';       // ключ не меняем: сейв владельца переживает версии
   const HISTORY_LIMIT = 80;
 
-  const assetUrl = src => 'assets/' + src + '?v=' + (ASSET_V[src] || VERSION);
+  const assetUrl = src => 'assets/' + src + '?v=' + (ASSET_V[src] || ASSET_VERSION);
 
   const $ = id => document.getElementById(id);
   const stageWrap = $('stageWrap'), scaler = $('scaler'), world = $('world'), itemsBox = $('items');
@@ -106,17 +108,68 @@
     if (r) r.disabled = !future.length;
   }
 
-  /* ---------- масштаб сцены под окно ---------- */
-  function fit() {
-    const r = stageWrap.getBoundingClientRect();
-    const sx = (r.width - 24) / WORLD_W;
-    const sy = (r.height - 56) / WORLD_H;
-    state.scale = Math.max(0.05, Math.min(sx, sy));
-    scaler.style.width = WORLD_W * state.scale + 'px';
-    scaler.style.height = WORLD_H * state.scale + 'px';
-    world.style.transform = `scale(${state.scale})`;
+  /* ---------- вид: вписать в окно, зум и панорама картинки ---------- */
+  const MIN_ZOOM = 1, MAX_ZOOM = 6, ZOOM_STEP = 1.3;
+  const view = { base: 0.5, zoom: 1, panX: 0, panY: 0 };
+
+  const viewport = () => ({ w: scaler.clientWidth, h: scaler.clientHeight });
+
+  // Панораму не пускаем дальше краёв картинки: при зуме 100 % её нет совсем.
+  function clampPan() {
+    const { w, h } = viewport();
+    const s = view.base * view.zoom;
+    const maxX = Math.max(0, (WORLD_W * s - w) / 2);
+    const maxY = Math.max(0, (WORLD_H * s - h) / 2);
+    view.panX = Math.min(maxX, Math.max(-maxX, view.panX));
+    view.panY = Math.min(maxY, Math.max(-maxY, view.panY));
   }
-  addEventListener('resize', fit);
+
+  function applyView() {
+    const { w, h } = viewport();
+    clampPan();
+    const s = view.base * view.zoom;
+    const x = (w - WORLD_W * s) / 2 + view.panX;
+    const y = (h - WORLD_H * s) / 2 + view.panY;
+    world.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+    state.scale = s;                       // им пользуется перетаскивание предметов
+    const label = $('zoomLabel');
+    if (label) label.textContent = Math.round(view.zoom * 100) + '%';
+  }
+
+  function fit() {
+    const { w, h } = viewport();
+    view.base = Math.max(0.05, Math.min(w / WORLD_W, h / WORLD_H));
+    applyView();
+  }
+
+  // Зум к точке: точка мира под якорем остаётся на месте (курсор, центр, середина щипка).
+  function setZoom(next, anchorX, anchorY) {
+    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
+    const { w, h } = viewport();
+    const s1 = view.base * view.zoom;
+    const x1 = (w - WORLD_W * s1) / 2 + view.panX;
+    const y1 = (h - WORLD_H * s1) / 2 + view.panY;
+    const ax = typeof anchorX === 'number' ? anchorX : w / 2;
+    const ay = typeof anchorY === 'number' ? anchorY : h / 2;
+    const u = (ax - x1) / s1;
+    const v = (ay - y1) / s1;
+    view.zoom = zoom;
+    const s2 = view.base * zoom;
+    view.panX = ax - u * s2 - (w - WORLD_W * s2) / 2;
+    view.panY = ay - v * s2 - (h - WORLD_H * s2) / 2;
+    applyView();
+  }
+
+  const zoomBy = (factor, anchorX, anchorY) => setZoom(view.zoom * factor, anchorX, anchorY);
+
+  function resetView() {
+    view.zoom = 1;
+    view.panX = 0;
+    view.panY = 0;
+    fit();
+  }
+
+  addEventListener('resize', () => fit());
 
   /* ---------- привязка к мангалу ---------- */
   function snapshotKids(parent) {
@@ -397,7 +450,66 @@
     e.preventDefault();
   });
 
+  /* ---------- панорама фона и щипок двумя пальцами ---------- */
+  const active = new Map();          // pointerId -> точка относительно окна сцены
+  let pan = null, pinch = null;
+  const pid = e => (e.pointerId === undefined ? 'mouse' : e.pointerId);
+  const localPoint = e => {
+    const r = scaler.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const midOf = pts => ({ x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 });
+  const distOf = pts => Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+
+  function startPinch() {
+    drag = null;                     // двумя пальцами двигаем картинку, а не предмет
+    pan = null;
+    scaler.classList.remove('panning');
+    const pts = [...active.values()];
+    const s1 = view.base * view.zoom;
+    const { w, h } = viewport();
+    const x1 = (w - WORLD_W * s1) / 2 + view.panX;
+    const y1 = (h - WORLD_H * s1) / 2 + view.panY;
+    const mid = midOf(pts);
+    pinch = {
+      dist: distOf(pts),
+      zoom: view.zoom,
+      world: { x: (mid.x - x1) / s1, y: (mid.y - y1) / s1 },
+    };
+  }
+
+  function updatePinch() {
+    const pts = [...active.values()];
+    if (!pinch || pts.length < 2) return;
+    const mid = midOf(pts);
+    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, pinch.zoom * (distOf(pts) / pinch.dist)));
+    const { w, h } = viewport();
+    const s2 = view.base * zoom;
+    view.zoom = zoom;
+    view.panX = mid.x - pinch.world.x * s2 - (w - WORLD_W * s2) / 2;
+    view.panY = mid.y - pinch.world.y * s2 - (h - WORLD_H * s2) / 2;
+    applyView();
+  }
+
+  scaler.addEventListener('pointerdown', e => {
+    active.set(pid(e), localPoint(e));
+    if (active.size === 2) { startPinch(); return; }
+    if (e.target.closest('.item')) return;   // по предмету работает своё перетаскивание
+    pan = { x: e.clientX, y: e.clientY, panX: view.panX, panY: view.panY };
+    scaler.classList.add('panning');
+    e.preventDefault();
+  });
+
   addEventListener('pointermove', e => {
+    const id = pid(e);
+    if (active.has(id)) active.set(id, localPoint(e));
+    if (pinch && active.size >= 2) { updatePinch(); return; }
+    if (pan) {
+      view.panX = pan.panX + (e.clientX - pan.x);
+      view.panY = pan.panY + (e.clientY - pan.y);
+      applyView();
+      return;
+    }
     if (!drag) return;
     const it = byId(drag.id);
     if (!it) return;
@@ -423,8 +535,18 @@
     syncUndo();
     scheduleSave();
   }
-  addEventListener('pointerup', endDrag);
-  addEventListener('pointercancel', endDrag);
+
+  function releasePointer(e) {
+    active.delete(pid(e));
+    if (active.size < 2) pinch = null;
+    if (active.size === 0) {
+      pan = null;
+      scaler.classList.remove('panning');
+    }
+    endDrag();
+  }
+  addEventListener('pointerup', releasePointer);
+  addEventListener('pointercancel', releasePointer);
 
   addEventListener('keydown', e => {
     const target = e.target;
@@ -435,6 +557,9 @@
       return;
     }
     if (typing) return;
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(ZOOM_STEP); return; }
+    if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(1 / ZOOM_STEP); return; }
+    if (e.key === '0') { e.preventDefault(); resetView(); return; }
     const it = byId(state.selectedId);
     if (!it) return;
     const step = e.shiftKey ? 10 : 1;
@@ -449,6 +574,22 @@
     const kids = childrenOf(it.id).length ? snapshotKids(it) : null;
     if (kids) applyKids(kids, it);
     render();
+  });
+
+  /* ---------- зум: кнопки, колесо, двойной клик ---------- */
+  $('btnZoomIn').addEventListener('click', () => zoomBy(ZOOM_STEP));
+  $('btnZoomOut').addEventListener('click', () => zoomBy(1 / ZOOM_STEP));
+  $('btnZoomFit').addEventListener('click', resetView);
+
+  scaler.addEventListener('wheel', e => {
+    e.preventDefault();
+    const p = localPoint(e);
+    zoomBy(e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP, p.x, p.y);
+  }, { passive: false });
+
+  scaler.addEventListener('dblclick', e => {
+    const p = localPoint(e);
+    zoomBy(e.shiftKey ? 1 / ZOOM_STEP : ZOOM_STEP, p.x, p.y);
   });
 
   /* ---------- панель ---------- */
