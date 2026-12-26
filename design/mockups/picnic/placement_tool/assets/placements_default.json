@@ -120,9 +120,9 @@
   "id": "shards",
   "label": "Угли-осколки магмы",
   "src": "shards.png",
-  "x": 301,
-  "y": 1076,
-  "w": 150,
+  "x": 320,
+  "y": 1091,
+  "w": 112,
   "flip": false,
   "bind": "stand"
  },

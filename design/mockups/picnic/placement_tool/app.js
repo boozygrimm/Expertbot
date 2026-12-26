@@ -1,5 +1,5 @@
-const WORLD_W = 768, WORLD_H = 1376, LS_KEY = 'picnicPlacementV9';
-const ASSET_Q = '?v=9';
+const WORLD_W = 768, WORLD_H = 1376, LS_KEY = 'picnicPlacementV10';
+const ASSET_Q = '?v=10';
 const $ = id => document.getElementById(id);
 const wrap = $('stageWrap'), scaler = $('scaler'), world = $('world'), itemsBox = $('items');
 let items = [], selectedId = null, scale = 1;
@@ -168,7 +168,7 @@ $('fileJson').onchange = e => {
 $('btnReset').onclick = async () => {
   if (!confirm('Вернуть исходную расстановку? Ваша текущая потеряется в браузере (сначала можно скачать JSON).')) return;
   localStorage.removeItem(LS_KEY);
-  items = await (await fetch('assets/placements_default.json?v=9', { cache: 'no-store' })).json();
+  items = await (await fetch('assets/placements_default.json?v=10', { cache: 'no-store' })).json();
   selectedId = null; render();
 };
 $('btnPng').onclick = async () => {
