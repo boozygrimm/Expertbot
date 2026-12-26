@@ -62,7 +62,7 @@ function render() {
     img.dataset.id = it.id;
     const im = document.createElement('img');
     im.src = 'assets/' + it.src + ASSET_Q; im.alt = it.label; im.draggable = false;
-    if (it.flip) im.style.transform = 'scaleX(-1)';
+    im.style.transformOrigin = 'bottom center'; im.style.transform = `scaleX(${it.flip ? -1 : 1}) scaleY(${it.sy || 1})`;
     el.appendChild(im);
     const h = document.createElement('div');
     h.className = 'handle'; h.dataset.id = it.id; h.title = 'Тяни для размера';
@@ -168,7 +168,7 @@ $('fileJson').onchange = e => {
 $('btnReset').onclick = async () => {
   if (!confirm('Вернуть исходную расстановку? Ваша текущая потеряется в браузере (сначала можно скачать JSON).')) return;
   localStorage.removeItem(LS_KEY);
-  items = await (await fetch('assets/placements_default.json?v=10', { cache: 'no-store' })).json();
+  items = await (await fetch('assets/placements_default.json?v=11', { cache: 'no-store' })).json();
   selectedId = null; render();
 };
 $('btnPng').onclick = async () => {
