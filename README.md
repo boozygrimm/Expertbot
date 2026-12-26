@@ -802,6 +802,7 @@ python -m unittest discover -s tests -v
 - [Android APK для RAID: сборка и выпуск](android/README.md)
 - [Сезонные ивенты: плейбук, грабли и жизненный цикл пака](SEASONAL_EVENT_PLAYBOOK.md)
 - [Шаблон нового ивента](miniapp_preview/event_template/README.md) · [вопросник](miniapp_preview/event_template/QUESTIONNAIRE.md) · [утверждённый план «Дачного сезона»](miniapp_preview/event_template/NEXT_EVENT_PLAN.md)
+- [Мокап сцены и инструмент расстановки «Пикника в ангаре»](design/mockups/picnic/README.md) · [аудит последних правок (2026-12-26)](docs/AUDIT_2026-12-26_PICNIC.md)
 - [Весенний ивент «Вирус икебаны»: план](docs/SPRING_EVENT_PLAN.md) · [февральский ивент 2027: интеграция](SEASONAL_EVENT_2027_INTEGRATION_PLAN.md)
 - [Запуск январского и февральского Адвента](ADVENT_LAUNCH_JAN_FEB.md) · [месячный Адвент: концепт](ADVENT_MONTHLY_CONCEPT.md)
 - [Студия кружков и голосовых: архитектура и эксплуатация](video_prototype/README.md)
