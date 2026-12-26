@@ -117,15 +117,13 @@
   "flip": false
  },
  {
-  "id": "shards",
-  "label": "Угли-осколки магмы",
-  "src": "shards.png",
-  "x": 320,
-  "y": 1091,
-  "w": 112,
-  "flip": false,
-  "bind": "stand",
-  "sy": 0.62
+  "id": "bucket",
+  "label": "Ведро угля",
+  "src": "bucket.png",
+  "x": 200,
+  "y": 1082,
+  "w": 92,
+  "flip": false
  },
  {
   "id": "grate",

@@ -49,7 +49,7 @@ export const HANGAR_PICNIC_REGIONS = Object.freeze(['fire', 'air', 'earth', 'wat
 // Main catalog: 20 items, 4 elements x 5, prefix order by element
 // (approved list, plan §3). Each item appears as a prop around the brazier.
 export const HANGAR_PICNIC_ITEMS = Object.freeze([
-  { id: 'pic_fire_magma_shards', region: 'fire', nameRu: 'Угли-осколки магмы', nameEn: 'Magma Shards' },
+  { id: 'pic_fire_coal_bucket', region: 'fire', nameRu: 'Ведро угля', nameEn: 'Coal Bucket' },
   { id: 'pic_fire_basalt_grate', region: 'fire', nameRu: 'Решётка из базальта', nameEn: 'Basalt Grill Grate' },
   { id: 'pic_fire_obsidian_skewers', region: 'fire', nameRu: 'Шампуры из обсидиана', nameEn: 'Obsidian Skewers' },
   { id: 'pic_fire_kindling_moss', region: 'fire', nameRu: 'Огненный мох для розжига', nameEn: 'Kindling Fire Moss' },
