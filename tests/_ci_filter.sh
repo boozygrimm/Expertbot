@@ -48,8 +48,9 @@ fi
 # Чисто документационная правка: все изменённые файлы — .md на любых путях
 # (включая design/ и miniapp_preview/event_template/), либо картинки-ассеты
 # под design/ (арт-превью ивентов: бинарь не меняет поведение). По AGENTS.md
-# такие правки проверяются diff-check, ссылками и test_documentation, а не
-# игровыми наборами. Без этого перехвата design/*.md запускал core+studio,
+# такие правки проверяются только diff-check в job documentation: код не
+# тронут, а test_documentation/test_suite_split уже в core-наборе и гоняются
+# на кодовых изменениях. Без этого перехвата design/*.md запускал core+studio,
 # а любой файл под miniapp_preview/ (включая .md шаблона) — RAID-тесты.
 # Картинки раньше ломали «только .md» проверку, и арт-PR гонял core+studio.
 DOC_ONLY=false

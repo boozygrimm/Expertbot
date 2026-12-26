@@ -43,30 +43,30 @@ jobs:
     needs: changes
     if: needs.changes.outputs.documentation == 'true'
     runs-on: ubuntu-latest
-    # Чисто markdown-правки по AGENTS.md проверяются точечно: ссылки,
-    # покрытие команд и сам фильтр CI, без игровых наборов.
-    # MongoDB здесь не нужна: тесты только читают код и .md, к базе
-    # не подключаются (контейнер стоил ~23 с на каждой проверке).
+    # Чисто документационные правки по AGENTS.md: код не тронут,
+    # проверять нечего. test_documentation/test_suite_split уже в
+    # core-наборе и гоняются на кодовых PR и пушах с кодом; здесь
+    # только целостность диффа (пробелы, конфликт-маркеры).
     steps:
       - uses: actions/checkout@v5
-
-      - uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
-          cache: pip
-          cache-dependency-path: |
-            requirements.txt
-            requirements-test.txt
+          fetch-depth: 25
 
-      - name: Установить зависимости
-        run: python -m pip install --upgrade pip -r requirements.txt -r requirements-test.txt
-
-      - name: Проверить документацию и маршрутизацию CI
+      - name: Проверить дифф (пробелы, конфликт-маркеры)
         env:
-          TELEGRAM_TOKEN: 123456:TESTTOKEN
-          PYTHON_DOTENV_DISABLED: '1'
-          PYTHONPATH: .
-        run: python -m pytest -W error::RuntimeWarning -W error::pytest.PytestUnraisableExceptionWarning -n auto tests/test_documentation.py tests/test_suite_split.py -q
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$CI_EVENT_NAME" = "pull_request" ]; then
+            base="$CI_PR_BASE_SHA"
+          else
+            base="$CI_BEFORE"
+          fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base="HEAD^1"
+          fi
+          git diff --check "$base...HEAD"
 
   pytest-core:
     name: Python-тесты (бот и RAID)
