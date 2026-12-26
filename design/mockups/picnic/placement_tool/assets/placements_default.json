@@ -197,9 +197,9 @@
   "label": "Ящик для снеди",
   "src": "crate.png",
   "x": 667,
-  "y": 1227,
+  "y": 1213,
   "w": 94,
-  "flip": true
+  "flip": false
  },
  {
   "id": "stones",
