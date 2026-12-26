@@ -139,9 +139,9 @@
   "id": "skewers",
   "label": "Шампуры",
   "src": "skewers.png",
-  "x": 290,
-  "y": 1062,
-  "w": 190,
+  "x": 275,
+  "y": 1063,
+  "w": 205,
   "flip": false,
   "bind": "stand"
  },
