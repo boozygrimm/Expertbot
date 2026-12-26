@@ -27,7 +27,7 @@ function trackAspect(src) {
   const f = () => { if (im.naturalWidth) aspects[src] = im.naturalHeight / im.naturalWidth; };
   im.addEventListener('load', f); if (im.complete && im.naturalWidth) f();
 }
-function rectOf(it) { const a = aspects[it.src] || 1; return { x: it.x, y: it.y, w: it.w, h: it.w * a }; }
+function rectOf(it) { const a = aspects[it.src] || 1; return { x: it.x, y: it.y, w: it.w, h: it.w * a * (it.sy || 1) }; }
 function childrenOf(pid) { return items.filter(i => i.bind === pid); }
 function snapshot(parent) {
   const r = rectOf(parent);
@@ -94,6 +94,7 @@ function syncPanel() {
   $('selName').textContent = it ? it.label : '— ничего не выбрано';
   $('inW').value = it ? it.w : 100; $('numW').value = it ? Math.round(it.w) : '';
   $('numX').value = it ? Math.round(it.x) : ''; $('numY').value = it ? Math.round(it.y) : '';
+  $('inSY').value = it ? Math.round((it.sy || 1) * 100) : 100;
   const bn = $('bindNote');
   if (bn) bn.textContent = !it ? '' : it.bind ? `Привязан к мангалу: едет и растёт вместе с ним автоматически.` : childrenOf(it.id).length ? `Мангал привязывает: ${childrenOf(it.id).map(c => c.label).join(', ')} — едут за ним автоматически.` : '';
 }
@@ -144,6 +145,7 @@ $('inW').oninput = e => { const it = byId(selectedId); if (it) withKids(it, () =
 $('numW').onchange = e => { const it = byId(selectedId); if (it) withKids(it, () => { it.w = Math.max(8, +e.target.value || it.w); }); };
 $('numX').onchange = e => { const it = byId(selectedId); if (it) withKids(it, () => { it.x = +e.target.value || 0; }); };
 $('numY').onchange = e => { const it = byId(selectedId); if (it) withKids(it, () => { it.y = +e.target.value || 0; }); };
+$('inSY').oninput = e => { const it = byId(selectedId); if (it) withKids(it, () => { it.sy = +e.target.value / 100; }); };
 $('btnFlip').onclick = () => { const it = byId(selectedId); if (it) { it.flip = !it.flip; render(); } };
 $('btnUp').onclick = () => selectedId && moveLayer(selectedId, 1);
 $('btnDown').onclick = () => selectedId && moveLayer(selectedId, -1);
@@ -178,10 +180,11 @@ $('btnPng').onclick = async () => {
   for (const it of items) {
     if (it.hidden) continue;
     const im = await loadImgAsync('assets/' + it.src + ASSET_Q);
-    const h = it.w * im.naturalHeight / im.naturalWidth;
+    const fullH = it.w * im.naturalHeight / im.naturalWidth;
+    const h = fullH * (it.sy || 1), dy = it.y + (fullH - h);
     ctx.save();
-    if (it.flip) { ctx.translate(it.x + it.w, it.y); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0, it.w, h); }
-    else ctx.drawImage(im, it.x, it.y, it.w, h);
+    if (it.flip) { ctx.translate(it.x + it.w, dy); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0, it.w, h); }
+    else ctx.drawImage(im, it.x, dy, it.w, h);
     ctx.restore();
   }
   cv.toBlob(b => download(b, 'picnic_mockup.png'), 'image/png');
@@ -195,7 +198,7 @@ function loadImgAsync(src) {
   let data = null;
   try { data = JSON.parse(localStorage.getItem(LS_KEY)); } catch (e) {}
   if (!Array.isArray(data) || !data.length) {
-    data = await (await fetch('assets/placements_default.json?v=8', { cache: 'no-store' })).json();
+    data = await (await fetch('assets/placements_default.json?v=11', { cache: 'no-store' })).json();
   }
   items = data; items.forEach(it => trackAspect(it.src)); fit(); render();
 })();
