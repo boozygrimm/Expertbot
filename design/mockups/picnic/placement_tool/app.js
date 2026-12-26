@@ -74,6 +74,7 @@
   const snapshot = () => JSON.stringify(state.items);
 
   function pushHistory() {
+    edited = true;
     const snap = snapshot();
     if (past.length && past[past.length - 1] === snap) return;
     past.push(snap);
@@ -343,6 +344,8 @@
   let saveTimer = null;
   let savedAt = null;          // когда расстановка последний раз легла в браузер
   let saveWarned = false;
+  let startedFromSave = false; // при открытии подхватили сейв, а не стартовую расстановку
+  let edited = false;          // человек уже что-то делал (правка, отмена, загрузка JSON)
 
   function scheduleSave() {
     clearTimeout(saveTimer);
@@ -382,7 +385,12 @@
       el.title = 'Браузер не даёт этой странице писать в локальное хранилище (файл вместо адреса, приватный режим, выключенные данные сайтов). Без автосохранения единственная копия — скачанный JSON.';
       return;
     }
-    if (savedAt) {
+    // Свежий адрес: только что записанная стартовая расстановка — это ещё не «сейв владельца»,
+    // иначе индикатор бодро врёт «сохранено» там, где ничего не расставляли.
+    if (!startedFromSave && !edited) {
+      el.textContent = '💾 стартовая, правки сохранятся здесь';
+      el.className = 'save-state';
+    } else if (savedAt) {
       el.textContent = '💾 сохранено в браузере, ' + fmtStamp(savedAt);
       el.className = 'save-state ok';
     } else {
@@ -756,6 +764,8 @@
       state.selectedId = null;
       const bad = await preload(items.map(i => i.src));
       localStorage.removeItem(LS_KEY);
+      savedAt = null;
+      startedFromSave = false;
       render();
       fit();
       if (bad.length) banner('Сброс неполный, не хватает спрайтов: ' + bad.join(', '));
@@ -856,6 +866,7 @@
         '(файл вместо адреса, приватный режим, выключенные данные сайтов). Расстановка проживёт ' +
         'только до закрытия вкладки — скачивай её кнопкой «⬇ JSON» и возвращай кнопкой «⬆ JSON».');
     }
+    startedFromSave = !!saved;
     if (saved) {
       savedAt = saved.t;
       paintSaveState();
