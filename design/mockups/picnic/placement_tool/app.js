@@ -1,5 +1,5 @@
 const WORLD_W = 768, WORLD_H = 1376, LS_KEY = 'picnicPlacementV10';
-const ASSET_Q = '?v=19';
+const ASSET_Q = '?v=20';
 const $ = id => document.getElementById(id);
 const wrap = $('stageWrap'), scaler = $('scaler'), world = $('world'), itemsBox = $('items');
 let items = [], selectedId = null, scale = 1;
@@ -170,7 +170,7 @@ $('fileJson').onchange = e => {
 $('btnReset').onclick = async () => {
   if (!confirm('Вернуть исходную расстановку? Ваша текущая потеряется в браузере (сначала можно скачать JSON).')) return;
   localStorage.removeItem(LS_KEY);
-  items = await (await fetch('assets/placements_default.json?v=15', { cache: 'no-store' })).json();
+  items = await (await fetch('assets/placements_default.json?v=16', { cache: 'no-store' })).json();
   selectedId = null; render();
 };
 $('btnPng').onclick = async () => {
@@ -198,7 +198,7 @@ function loadImgAsync(src) {
   let data = null;
   try { data = JSON.parse(localStorage.getItem(LS_KEY)); } catch (e) {}
   if (!Array.isArray(data) || !data.length) {
-    data = await (await fetch('assets/placements_default.json?v=15', { cache: 'no-store' })).json();
+    data = await (await fetch('assets/placements_default.json?v=16', { cache: 'no-store' })).json();
   }
   // миграция старого сейва: угли в чаше заменены ведром угля на полу рядом с мангалом (решение владельца 2026-12-26)
   if (Array.isArray(data)) data.forEach(it => { if (it.src === 'shards.png') { it.id = 'bucket'; it.label = 'Ведро угля'; it.src = 'bucket.png'; delete it.bind; delete it.sy; } });
