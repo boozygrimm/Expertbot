@@ -403,6 +403,58 @@
     catch (e) { return false; }
   })();
 
+  // Копия в проекте: страница кладёт расстановку на сервер (serve.py), чтобы она
+  // переживала смену адреса превью и перезапуск песочницы, а не жила только в браузере.
+  const SERVER_URL = 'api/placement';
+  let serverTimer = null;
+  let serverAt = null;         // когда легла копия в проект
+  let serverOk = null;         // null — ещё не проверяли; false — сервер статики без сохранения
+
+  function scheduleServer() {
+    clearTimeout(serverTimer);
+    serverTimer = setTimeout(saveServer, 400);
+  }
+
+  async function saveServer() {
+    serverTimer = null;
+    if (!state.items.length) return;
+    // На старте render() тоже просит сохранение — не надо затирать копию в проекте
+    // нетронутой стартовой расстановкой, пока человек ничего не сделал.
+    if (!edited && !startedFromSave) return;
+    try {
+      const res = await fetch(SERVER_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ v: 2, t: Date.now(), items: state.items }),
+      });
+      const wasOk = serverOk;
+      serverOk = res.ok;
+      if (res.ok) {
+        const body = await res.json().catch(() => null);
+        serverAt = (body && typeof body.t === 'number' && body.t) || Date.now();
+      }
+      if (wasOk !== serverOk) paintSaveState();
+    } catch (e) {
+      if (serverOk !== false) { serverOk = false; paintSaveState(); }
+    }
+  }
+
+  async function readServerSave() {
+    try {
+      const res = await fetch(SERVER_URL, { cache: 'no-store' });
+      if (!res.ok) { serverOk = false; return null; }
+      const data = await res.json();
+      serverOk = true;
+      const items = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : null);
+      if (!items || !items.length) return null;
+      const t = !Array.isArray(data) && typeof data.t === 'number' ? data.t : null;
+      return { items, t, fromServer: true };
+    } catch (e) {
+      serverOk = false;
+      return null;
+    }
+  }
+
   let saveTimer = null;
   let savedAt = null;          // когда расстановка последний раз легла в браузер
   let saveWarned = false;
@@ -416,6 +468,7 @@
 
   function save() {
     saveTimer = null;
+    scheduleServer();            // копия в проект идёт параллельно и не зависит от браузера
     if (!storageOk) { paintSaveState(); return; }
     const t = Date.now();
     try {
@@ -441,7 +494,14 @@
   function paintSaveState() {
     const el = $('saveState');
     if (!el) return;
-    if (!storageOk) {
+    if (serverOk === true && (serverAt || edited || startedFromSave)) {
+      el.textContent = '💾 сохранено в проекте' + (serverAt ? ', ' + fmtStamp(serverAt) : '');
+      el.className = 'save-state ok';
+      el.title = 'Расстановка лежит файлом рядом с инструментом (saved_placement.json): переживает смену адреса превью, ' +
+        'перезапуск и другой браузер. Плюс копия в этом браузере. Надёжная выгрузка — «⬇ JSON» → «📋 Скопировать».';
+      return;
+    }
+    if (!storageOk && serverOk !== true) {
       el.textContent = '💾 автосохранения нет — «⬇ JSON»';
       el.className = 'save-state bad';
       el.title = 'Браузер не даёт этой странице писать в локальное хранилище (файл вместо адреса, приватный режим, выключенные данные сайтов). Без автосохранения единственная копия — скачанный JSON.';
@@ -460,11 +520,20 @@
       el.className = 'save-state';
     }
     el.title = 'Автосохранение живёт в этом браузере и только по этому адресу (' + location.origin + '): '
-      + 'обновление страницы переживает, смену адреса, браузера или телефона — нет. Надёжная копия — «⬇ JSON».';
+      + 'обновление страницы переживает, смену адреса, браузера или телефона — нет. Надёжная копия — «⬇ JSON».'
+      + (serverOk === false ? ' Копия в проект недоступна: страница открыта не через serve.py (обычная статика).' : '');
   }
 
   // Не терять последнюю правку, если вкладку закрыли в те 200 мс до сохранения.
-  addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); save(); } });
+  addEventListener('pagehide', () => {
+    if (saveTimer) { clearTimeout(saveTimer); save(); }
+    if (serverTimer && state.items.length && navigator.sendBeacon) {
+      clearTimeout(serverTimer);
+      serverTimer = null;
+      const body = JSON.stringify({ v: 2, t: Date.now(), items: state.items });
+      try { navigator.sendBeacon(SERVER_URL, new Blob([body], { type: 'application/json' })); } catch (e) { /* уже неважно */ }
+    }
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && saveTimer) { clearTimeout(saveTimer); save(); }
   });
@@ -969,7 +1038,17 @@
   }
 
   async function main() {
-    const saved = readSave();
+    // Сначала спрашиваем проект: копия в браузере живёт по одному адресу, копия в проекте — всегда.
+    const project = await readServerSave();
+    let saved = readSave();
+    let fromProject = false;
+    if (saved && project && project.t && saved.t && project.t > saved.t) {
+      saved = project;                       // в проекте копия свежее — берём её
+      fromProject = true;
+    } else if (!saved && project) {
+      saved = project;                       // браузер пуст (другой адрес, другой браузер)
+      fromProject = true;
+    }
     let data = saved ? saved.items : null;
     if (!data) {
       try {
@@ -996,16 +1075,22 @@
     render();
     syncUndo();
 
-    if (!storageOk) {
+    if (!storageOk && serverOk !== true) {
       banner('Автосохранения нет: браузер не даёт этой странице писать в локальное хранилище ' +
         '(файл вместо адреса, приватный режим, выключенные данные сайтов). Расстановка проживёт ' +
         'только до закрытия вкладки — скачивай её кнопкой «⬇ JSON» и возвращай кнопкой «⬆ JSON».');
     }
     startedFromSave = !!saved;
+    // Расстановка пришла из браузера — сразу кладём её в проект, не дожидаясь правки:
+    // иначе смена адреса превью снова всё унесёт. Если сервер только раздаёт файлы, POST молча
+    // провалится, и подпись честно скажет, что копия одна — в браузере.
+    if (saved && !fromProject) saveServer();
     if (saved) {
-      savedAt = saved.t;
+      if (fromProject) { serverAt = saved.t; } else { savedAt = saved.t; }
       paintSaveState();
-      toast('Загрузил твою расстановку из браузера' + (saved.t ? ' (сохранена ' + fmtStamp(saved.t) + ')' : ''));
+      toast(fromProject
+        ? 'Загрузил твою расстановку из проекта' + (saved.t ? ' (сохранена ' + fmtStamp(saved.t) + ')' : '')
+        : 'Загрузил твою расстановку из браузера' + (saved.t ? ' (сохранена ' + fmtStamp(saved.t) + ')' : ''));
     } else {
       paintSaveState();
     }
