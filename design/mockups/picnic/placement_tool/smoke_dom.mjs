@@ -82,11 +82,12 @@ if (savedObj && savedObj.v === 2 && typeof savedObj.t === 'number' && savedObj.t
 } else {
   fail('сейв без отметки времени — непонятно, какая копия свежее');
 }
+// Свежий адрес не должен выглядеть как «сейв владельца»: стартовая расстановка — не её сейв.
 const saveState = doc.getElementById('saveState');
-if (saveState && /сохранено в браузере/.test(saveState.textContent) && saveState.classList.contains('ok')) {
-  ok('индикатор сохранения показывает «' + saveState.textContent + '»');
+if (saveState && /стартовая/.test(saveState.textContent)) {
+  ok('на чистом адресе индикатор честно пишет «' + saveState.textContent + '»');
 } else {
-  fail('индикатор сохранения молчит: «' + (saveState && saveState.textContent) + '»');
+  fail('на чистом адресе индикатор врёт о сейве: «' + (saveState && saveState.textContent) + '»');
 }
 
 // Переворот и отмена
@@ -101,6 +102,11 @@ await tick(300);
 const flipped = readItems().find(i => i.id === selectedId);
 if (flipped && flipped.flip === !window.PICNIC_DEFAULTS[0].flip) ok('переворот применился');
 else fail('переворот не применился');
+if (/сохранено в браузере/.test(doc.getElementById('saveState').textContent)) {
+  ok('после правки индикатор перешёл на «' + doc.getElementById('saveState').textContent + '»');
+} else {
+  fail('после правки индикатор не показал сохранение');
+}
 if (!undoBtn.disabled) ok('кнопка отмены активна');
 else fail('кнопка отмены осталась заблокированной');
 undoBtn.click();
