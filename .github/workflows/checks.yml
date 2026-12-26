@@ -45,16 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     # Чисто markdown-правки по AGENTS.md проверяются точечно: ссылки,
     # покрытие команд и сам фильтр CI, без игровых наборов.
-    services:
-      mongo:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --eval 'db.adminCommand(\"ping\")'"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
+    # MongoDB здесь не нужна: тесты только читают код и .md, к базе
+    # не подключаются (контейнер стоил ~23 с на каждой проверке).
     steps:
       - uses: actions/checkout@v5
 
@@ -71,11 +63,9 @@ jobs:
 
       - name: Проверить документацию и маршрутизацию CI
         env:
-          MONGO_URI: mongodb://localhost:27017
           TELEGRAM_TOKEN: 123456:TESTTOKEN
           PYTHON_DOTENV_DISABLED: '1'
           PYTHONPATH: .
-          TEST_MONGO_URI: mongodb://localhost:27017
         run: python -m pytest -W error::RuntimeWarning -W error::pytest.PytestUnraisableExceptionWarning -n auto tests/test_documentation.py tests/test_suite_split.py -q
 
   pytest-core:
