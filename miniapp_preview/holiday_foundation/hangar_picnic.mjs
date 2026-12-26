@@ -58,7 +58,7 @@ export const HANGAR_PICNIC_ITEMS = Object.freeze([
   { id: 'pic_air_windmill_fan', region: 'air', nameRu: 'Вентилятор-ветряк', nameEn: 'Windmill Fan' },
   { id: 'pic_air_sail_canopy', region: 'air', nameRu: 'Парус-навес', nameEn: 'Sail Canopy' },
   { id: 'pic_air_cloudfluff_hammock', region: 'air', nameRu: 'Гамак из облачного пуха', nameEn: 'Cloudfluff Hammock' },
-  { id: 'pic_air_draft_pipe', region: 'air', nameRu: 'Труба-тяга', nameEn: 'Draft Pipe' },
+  { id: 'pic_air_smoke_cap', region: 'air', nameRu: 'Дымник', nameEn: 'Smoke Cap' },
   { id: 'pic_earth_snack_crate', region: 'earth', nameRu: 'Ящик для снеди', nameEn: 'Snack Crate' },
   { id: 'pic_earth_slab_table', region: 'earth', nameRu: 'Стол из спила дерева', nameEn: 'Tree-Slab Table' },
   { id: 'pic_earth_root_chairs', region: 'earth', nameRu: 'Стулья из корней', nameEn: 'Root Chairs' },

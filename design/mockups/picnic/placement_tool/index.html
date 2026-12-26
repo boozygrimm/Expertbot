@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Расстановка пикника — редактор предметов</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="title">🧺 Расстановка пикника <span>фон 768×1376 · перетаскивай предметы, тяни жёлтый уголок — размер</span></div>
+  <div class="actions">
+    <button id="btnPng" title="Скачать собранную картинку 768×1376">⬇ PNG</button>
+    <button id="btnJson" title="Скачать расстановку JSON">⬇ JSON</button>
+    <label class="btnlike" title="Загрузить расстановку JSON">⬆ JSON<input id="fileJson" type="file" accept="application/json,.json" hidden></label>
+    <button id="btnReset" title="Вернуть исходную расстановку">↺ Сброс</button>
+    <label class="chk"><input id="chkGrid" type="checkbox"> Сетка</label>
+    <label class="chk"><input id="chkSnap" type="checkbox"> Шаг 10px</label>
+  </div>
+</header>
+<main>
+  <section id="stageWrap">
+    <div id="scaler">
+      <div id="world">
+        <img id="bg" src="assets/bg.jpg" alt="" draggable="false">
+        <div id="grid"></div>
+        <div id="items"></div>
+      </div>
+    </div>
+    <p class="hint">Перетаскивай предмет по сцене. Жёлтый уголок внизу справа — размер. Стрелки ←→↑↓ двигают выбранный на 1px (Shift — на 10px). Расстановка сама сохраняется в браузере.</p>
+  </section>
+  <aside id="panel">
+    <h2>Выбранный предмет</h2>
+    <div id="selName" class="selname">—</div>
+    <div id="bindNote" class="note"></div>
+    <label class="row">Размер (ширина), px
+      <span><input id="inW" type="range" min="10" max="900" value="100"> <input id="numW" type="number" min="5" max="2000" step="1"></span>
+    </label>
+    <label class="row">Позиция X / Y, px
+      <span><input id="numX" type="number" step="1"> <input id="numY" type="number" step="1"></span>
+    </label>
+    <div class="row btns">
+      <button id="btnFlip" title="Отразить горизонтально">⇋ Отразить</button>
+      <button id="btnUp" title="Слой выше">Слой ▲</button>
+      <button id="btnDown" title="Слой ниже">Слой ▼</button>
+      <button id="btnHide" title="Показать / спрятать">👁</button>
+    </div>
+    <h2>Предметы (сверху — верхний слой)</h2>
+    <ol id="list"></ol>
+    <p class="note">Клик по строке или по предмету на сцене выбирает его. «Слой ▲/▼» меняет порядок наложения. Экспорт PNG собирает картинку как на сцене; JSON — только расстановку (её можно загрузить обратно).</p>
+  </aside>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
