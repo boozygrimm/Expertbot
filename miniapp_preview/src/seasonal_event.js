@@ -1297,9 +1297,13 @@ export function getGarlandZoneStatus(ev) {
 // explicit gear payload is validated in run saves; older builds reject a save
 // with an unknown payload instead of mistaking a hat for a tree ornament.
 export function festiveGearArtUrl(kind) {
-  if (kind === 'hat') return getTreeAssetUrl('hat');
-  if (kind === 'garland') return getTreeAssetUrl('garland');
-  return '';
+  if (kind !== 'hat' && kind !== 'garland') return '';
+  const packed = getTreeAssetUrl(kind);
+  if (packed) return packed;
+  // Same bundled-build seam as the ornament and festive-portrait art above:
+  // a build that ships the artwork inline supplies it without the pack.
+  const versioned = typeof window !== 'undefined' ? window.RAID_FESTIVE_GEAR_ART?.[kind] : null;
+  return typeof versioned === 'string' && versioned ? versioned : '';
 }
 
 function awardFestiveGear(ev, pick) {

@@ -180,10 +180,25 @@ class ScheduleAndChallengeTests(IsolatedAsyncioTestCase):
             'region': 'air', 'created_at': MONDAY_MS, 'finished_at': MONDAY_MS,
         }
         await self.db.raid_runs.insert_one(human.copy())
+
+        async def materialize(at_ms):
+            # fetch_leaderboard_data глотает ошибки материализации (ради
+            # живых счетов), поэтому в тесте материализуем явно и с ретраем:
+            # иначе транзиентный сбой Mongo выглядит как «не тот» состав
+            # доски, а не как ошибка окружения.
+            for attempt in range(3):
+                try:
+                    await rivals.ensure_category_runs(self.db, category, now_ms=at_ms)
+                    return
+                except Exception:
+                    if attempt == 2:
+                        raise
+
         for now in (MONDAY_MS, planned[0]['finished_at'] - 1, planned[0]['finished_at'],
                     MONDAY_MS + DAY // 2, MONDAY_MS + DAY - 1):
             due = [row for row in planned if row['finished_at'] <= now]
             expected = sorted([human, *due], key=lambda row: (-row['score'], row['created_at']))
+            await materialize(now)
             boards = [await raid_api.fetch_leaderboard_data(self.db, category, period=period, tg_id=41, now_ms=now)
                       for period in ('day', 'week', 'all')]
             for board in boards:
@@ -201,6 +216,7 @@ class ScheduleAndChallengeTests(IsolatedAsyncioTestCase):
 
         # Midnight clears only the day. Prior records stay in the same week/all-time tables.
         at_midnight = MONDAY_MS + DAY
+        await materialize(at_midnight)
         day_board = await raid_api.fetch_leaderboard_data(self.db, category, period='day', tg_id=41, now_ms=at_midnight)
         self.assertEqual(day_board['entries'], [])
         self.assertIsNone(day_board['me'])

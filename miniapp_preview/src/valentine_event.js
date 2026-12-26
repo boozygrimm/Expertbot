@@ -21,6 +21,18 @@ const PROGRESS_KEY = 'raid:valentine:v1';
 // Annual cycle by current date (see februaryCycleYearAt): every February
 // the event launches by season without a code change.
 const cycleYear = (nowMs = raidNowMs()) => februaryCycleYearAt(nowMs);
+// Post-season machinery (trail archive, souvenir pick) belongs to the last
+// FINISHED cycle, not the current calendar year: in January the finished
+// cycle is last year's, whose souvenir stays pickable until the next event
+// starts (owner decision 2026-12-24).
+const finishedCycleYearAt = nowMs => {
+  const year = cycleYear(nowMs);
+  return nowMs >= februaryDates(year).eventEndsAt ? year : year - 1;
+};
+const souvenirCycleYearAt = (nowMs = raidNowMs()) => {
+  const current = cycleYear(nowMs);
+  return nowMs < februaryDates(current).eventAt ? finishedCycleYearAt(nowMs) : current;
+};
 const TRUCK_STOPS = [
   { gifts: 1, stage: 0, ru: 'Нашли шкатулку — и тут же обнаружили этот грузовик. Я только взгляну, что с ним… Потом не говорите, что я сам вызвался.', en: 'We found the music box — and this truck right after it. I will only take a look… Do not say I volunteered.' },
   { gifts: 4, stage: 1, ru: 'Стёкла целы, печать на месте. Кто поставил сердечко? Ладно. Выглядит лучше, чем дыра.', en: 'The glass is intact, the seal is in place. Who put a little heart there? Fine. It looks better than a hole.' },
@@ -83,11 +95,11 @@ export function valentineTruckStage(giftCount) {
   return stage;
 }
 
-export function getValentineTrailRewardProgress() {
-  const { result } = collection();
-  const cards = readValentineCardIds(profileStorage, { year: cycleYear(), cardCatalog: cardCatalog() });
+export function getValentineTrailRewardProgress(year = cycleYear()) {
+  const { result } = collection(year);
+  const cards = readValentineCardIds(profileStorage, { year, cardCatalog: cardCatalog() });
   const progress = readValentineProgress(profileStorage);
-  const bucket = progress.ok ? progress.data.years[String(cycleYear())] || {} : {};
+  const bucket = progress.ok ? progress.data.years[String(year)] || {} : {};
   const selectedTrailId = typeof bucket.selectedTrailId === 'string' ? bucket.selectedTrailId : '';
   const cosmetics = readCosmeticsState();
   return VALENTINE_TRAIL_REWARDS.map(reward => {
@@ -116,11 +128,15 @@ export function claimValentineTrailReward(id) {
 
 // After the event a valentine trail stays usable only if it was picked as the
 // souvenir; everything else is view-only in the wardrobe archive.
-export function isValentineTrailArchived(id) {
+export function isValentineTrailArchived(id, nowMs = raidNowMs()) {
   if (!VALENTINE_TRAIL_REWARDS.some(reward => reward.id === id)) return false;
-  if (februaryCalendar(cycleYear(), raidNowMs()).period !== 'after_event') return false;
+  if (!Number.isFinite(nowMs)) return false;
+  const finished = finishedCycleYearAt(nowMs);
+  // The finished cycle archives its trails until the next event starts;
+  // during the next event the current cycle's own rules apply again.
+  if (nowMs >= februaryDates(finished + 1).eventAt) return false;
   const progress = readValentineProgress(profileStorage);
-  const bucket = progress.ok ? progress.data.years[String(cycleYear())] : null;
+  const bucket = progress.ok ? progress.data.years[String(finished)] : null;
   const chosen = typeof bucket?.selectedTrailId === 'string' ? bucket.selectedTrailId : '';
   return id !== chosen;
 }
@@ -131,17 +147,19 @@ function dropArchivedValentineTrail() {
   equipCosmetic('trail', '');
 }
 
-export function chooseValentineTrailReward(id) {
-  const afterGlobalEnd = februaryCalendar(cycleYear(), raidNowMs()).period === 'after_event';
+export function chooseValentineTrailReward(id, nowMs = raidNowMs()) {
+  const current = cycleYear(nowMs);
+  const year = souvenirCycleYearAt(nowMs);
+  const afterGlobalEnd = nowMs >= februaryDates(year).eventEndsAt;
   // The souvenir pick belongs to the finish: the «Завершить событие» button or
   // the archive week. Trails are already wearable before that. The pick only
   // writes the progress bucket and the cosmetics unlock and renders no pack
   // art, so an unloaded pack must not make the button dead.
-  if (!isPlayerValentineComplete() && !afterGlobalEnd) return false;
-  const availableTrailIds = valentineSouvenirChoices().map(item => item.id);
+  if (year === current && !isPlayerValentineComplete() && !afterGlobalEnd) return false;
+  const availableTrailIds = valentineSouvenirChoices(year).map(item => item.id);
   if (!availableTrailIds.includes(id) || !COSMETIC_TRAILS[id]) return false;
   const saved = recordValentineTrailSouvenir(profileStorage, {
-    year: cycleYear(), selectedTrailId: id, availableTrailIds,
+    year, selectedTrailId: id, availableTrailIds,
   });
   if (!saved.ok) return false;
   if (!readCosmeticsState().unlocked.includes(id) && !unlockCosmeticId(id, { sync: true })) return false;
@@ -166,13 +184,13 @@ export function isValentinePackWindow(nowMs = raidNowMs()) {
 }
 
 function story() { return readValentineStory(profileStorage, { year: cycleYear() }); }
-function isPlayerValentineComplete() {
+function isPlayerValentineComplete(year = cycleYear()) {
   const progress = readValentineProgress(profileStorage);
-  return !!(progress.ok && progress.data.years[String(cycleYear())]?.completedAt);
+  return !!(progress.ok && progress.data.years[String(year)]?.completedAt);
 }
-function collection() {
+function collection(year = cycleYear()) {
   const catalog = getValentinePackCatalog();
-  return { catalog, result: readValentineCollectedIds(profileStorage, { year: cycleYear(), catalog }) };
+  return { catalog, result: readValentineCollectedIds(profileStorage, { year, catalog }) };
 }
 function cardCatalog() { return getValentineCardCatalog(); }
 function giftRecord(catalog, id) {
@@ -496,18 +514,19 @@ function armValentineTrailMotion(list) {
 // «Облик · сувенир события» window with a one-time choice.
 function valentineEl(id) { return typeof document === 'undefined' ? null : document.getElementById(id); }
 
-export function valentineSouvenirChoices() {
+export function valentineSouvenirChoices(year = cycleYear()) {
   // Earned trails are recorded at claim time (trailSouvenirs) — the same list
   // the archive shows. A trail recorded then stays pickable even if the live
   // gift/letter counters read below the threshold afterwards.
   const progress = readValentineProgress(profileStorage);
-  const bucket = progress.ok ? progress.data.years[String(cycleYear())] : null;
+  const bucket = progress.ok ? progress.data.years[String(year)] : null;
   const recorded = new Set(Array.isArray(bucket?.trailSouvenirs) ? bucket.trailSouvenirs : []);
-  return getValentineTrailRewardProgress().filter(reward => reward.ready || recorded.has(reward.id));
+  return getValentineTrailRewardProgress(year).filter(reward => reward.ready || recorded.has(reward.id));
 }
-export function isValentineSouvenirPending() {
-  const settled = getValentineTrailRewardProgress().some(reward => reward.selected);
-  return !settled && valentineSouvenirChoices().length > 0;
+export function isValentineSouvenirPending(nowMs = raidNowMs()) {
+  const year = souvenirCycleYearAt(nowMs);
+  const settled = getValentineTrailRewardProgress(year).some(reward => reward.selected);
+  return !settled && valentineSouvenirChoices(year).length > 0;
 }
 
 function renderValentineFinal() {
@@ -1373,7 +1392,10 @@ export function readDevValentineProgress() {
 }
 
 export function valentineTrailSouvenirArchive({ nowMs = raidNowMs(), trailIds = [] } = {}) {
-  return readValentineTrailArchive(cycleYear(nowMs), nowMs, trailIds);
+  if (!Number.isFinite(nowMs)) return null;
+  const finished = finishedCycleYearAt(nowMs);
+  if (nowMs >= februaryDates(finished + 1).eventAt) return null;
+  return readValentineTrailArchive(finished, nowMs, trailIds);
 }
 
 export { PROGRESS_KEY as VALENTINE_PROGRESS_STORAGE_KEY };

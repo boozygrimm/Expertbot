@@ -4,6 +4,7 @@ Mounted on the existing aiohttp healthcheck server in app_setup.py.
 Completely isolated from Telegram bot handlers: any failure returns JSON
 errors without affecting the bot process.
 """
+import asyncio
 import calendar
 from collections import defaultdict, deque
 from collections.abc import Awaitable, Callable
@@ -2825,8 +2826,15 @@ async def fetch_leaderboard_data(
     try:
         await raid_leaderboard_rivals.ensure_category_runs(db_inst, cat, now_ms=ts)
     except Exception:
-        # An unavailable fixture/scheduler must not hide actual player scores.
-        logger.exception('Could not update RAID leaderboard entries')
+        # Материализация идемпотентна (записи по _id, прогресс по $setOnInsert/
+        # $max): один повтор страхует от транзиентного сбоя Mongo под
+        # параллельной нагрузкой. Дальше — как раньше: недоступный
+        # планировщик не должен прятать живые счета игроков.
+        logger.exception('Could not update RAID leaderboard entries; retrying once')
+        try:
+            await raid_leaderboard_rivals.ensure_category_runs(db_inst, cat, now_ms=ts)
+        except Exception:
+            logger.exception('Could not update RAID leaderboard entries')
 
     # Only synthetic entries are bounded above: a real client may have a clock
     # a little ahead, and its existing ranking semantics must remain unchanged.

@@ -886,6 +886,7 @@ const HOOKS = {
   isTreeReward: null,
   isValentineReward: null,
   isValentineTrailArchived: null,
+  isSpringTrailArchived: null,
   chooseTreeSouvenir: null,
   valentineSouvenirPending: null,
   openValentineSouvenir: null,
@@ -1459,7 +1460,9 @@ export function getActiveCosmeticsState(state = readCosmeticsState(), now = raid
   const retire = treeRetireRecord();
   const nowMs = now instanceof Date ? now.getTime() : Number(now) || raidNowMs();
   const available = id => !id
-    || (isAdventCosmeticAvailable(id, active.souvenirs, now) && !isTreeTrailArchived(id, retire, nowMs));
+    || (isAdventCosmeticAvailable(id, active.souvenirs, now) && !isTreeTrailArchived(id, retire, nowMs)
+      && HOOKS.isSpringTrailArchived?.(id) !== true
+      && HOOKS.isValentineTrailArchived?.(id) !== true);
   for (const slot of ['ribbon', 'badge', 'title', 'trail']) {
     if (!available(active.equipped[slot])) active.equipped[slot] = '';
   }
@@ -1788,6 +1791,8 @@ export function chooseAdventSouvenir(id, now = raidNow()) {
 function activeCombatCosmetic(state, slot, catalog) {
   const id = state?.equipped[slot];
   return id && isAdventCosmeticAvailable(id, state.souvenirs) && !isTreeTrailArchived(id, treeRetireRecord())
+    && HOOKS.isSpringTrailArchived?.(id) !== true
+    && HOOKS.isValentineTrailArchived?.(id) !== true
     ? catalog[id] || null : null;
 }
 export function getEquippedRibbonPalette() {
@@ -1964,7 +1969,9 @@ export function equipCosmetic(slot, id) {
   }
   if (!['ribbon', 'frame', 'badge', 'title', 'trail'].includes(slot)) return false;
   if (id && (!cos.unlocked.includes(id) || !isAdventCosmeticAvailable(id, cos.souvenirs)
-      || (COSMETIC_TRAILS[id] && isTreeTrailArchived(id, treeRetireRecord())))) return false;
+      || (COSMETIC_TRAILS[id] && isTreeTrailArchived(id, treeRetireRecord()))
+      || (COSMETIC_TRAILS[id] && HOOKS.isSpringTrailArchived?.(id) === true)
+      || (COSMETIC_TRAILS[id] && HOOKS.isValentineTrailArchived?.(id) === true))) return false;
   cos.equipped[slot] = id || '';
   // Picking a frame in the generic slot applies it to every surface that has no
   // explicit choice yet, which keeps the old one-click behaviour for pilots who
@@ -2876,7 +2883,8 @@ function adventUsableNow(id, cos, unlockedSet) {
 function trailUsableNow(tr, cos, unlockedSet, retire) {
   return adventUsableNow(tr.id, cos, unlockedSet)
     && !isTreeTrailArchived(tr.id, retire)
-    && HOOKS.isValentineTrailArchived?.(tr.id) !== true;
+    && HOOKS.isValentineTrailArchived?.(tr.id) !== true
+    && HOOKS.isSpringTrailArchived?.(tr.id) !== true;
 }
 
 function isSouvenir(id, cos) {
@@ -3045,7 +3053,8 @@ function renderStyleTab(body, ctx) {
     const adventArchived = owned && !isAdventCosmeticAvailable(tr.id, cos.souvenirs);
     const treeArchived = owned && isTreeTrailArchived(tr.id, retire);
     const valentineArchived = owned && HOOKS.isValentineTrailArchived?.(tr.id) === true;
-    const archived = adventArchived || treeArchived || valentineArchived;
+    const springArchived = owned && HOOKS.isSpringTrailArchived?.(tr.id) === true;
+    const archived = adventArchived || treeArchived || valentineArchived || springArchived;
     const locked = !owned || archived;
     if (locked) continue;
     const btn = styleChip({

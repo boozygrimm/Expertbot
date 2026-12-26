@@ -105,13 +105,17 @@ print(json.dumps(sorted(names), ensure_ascii=False))
         self.assertEqual(sorted(used - documented), [], 'переменные без строки в .env.example')
 
     def test_local_documentation_links_exist(self):
-        for filename in ('README.md', 'COMMANDS.md', 'docs/archive/VIDEO_NOTES_PLAN.md',
-                         'tests/README.md', 'video_prototype/README.md'):
-            path = ROOT / filename
+        # Все markdown-документы репозитория, включая архив и мокапы: битые
+        # относительные ссылки ловим при появлении, а не когда-нибудь потом.
+        ignored_parts = {'.git', 'node_modules', '__pycache__'}
+        for path in sorted(ROOT.rglob('*.md')):
+            rel = path.relative_to(ROOT)
+            if ignored_parts & set(rel.parts) or any(part.startswith('.venv') for part in rel.parts):
+                continue
             for target in re.findall(r'\]\(([^ )]+)', path.read_text(encoding='utf-8')):
                 if target.startswith(('https:', 'http:', 'mailto:', '#')):
                     continue
-                with self.subTest(document=filename, target=target):
+                with self.subTest(document=rel.as_posix(), target=target):
                     self.assertTrue((path.parent / target.split('#')[0]).exists())
 
     def test_documented_manual_pipeline_examples_parse_without_side_effects(self):

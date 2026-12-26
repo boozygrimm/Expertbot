@@ -236,27 +236,43 @@ async function fetchRecord(fetchImpl, root, subtle) {
 export function createTreePackLoader({
   root, fetchImpl, subtle, store, now = () => Date.now(), createUrl, revokeUrl,
 } = {}) {
-  let current = null, inflight = null;
+  let current = null, inflight = null, loadedCycle = null;
   let status = { state: 'idle' };
   const urls = new Map();
   const setStatus = value => { status = value; return { ...value }; };
+  const dropPack = () => {
+    current = null;
+    loadedCycle = null;
+    if (typeof revokeUrl === 'function') for (const url of urls.values()) revokeUrl(url);
+    urls.clear();
+  };
+  const evictStore = () => {
+    if (store && typeof store.delete === 'function') {
+      try { void Promise.resolve(store.delete()).catch(() => {}); } catch (ignored) { /* best-effort eviction */ }
+    }
+  };
   const ensure = () => {
     const time = now();
     if (!Number.isFinite(time)) return Promise.resolve(setStatus({ state: 'unavailable' }));
     // Load only from the late-November preload through the season end.
-    const seasonDates = treeSeasonDates(treeSeasonYearAt(time));
+    const cycleYear = treeSeasonYearAt(time);
+    const seasonDates = treeSeasonDates(cycleYear);
     if (time >= seasonDates.endAt) {
-      // Season over: drop the cached pack. Post-event souvenir picks and the
-      // wardrobe run without pack art, so nothing needs it kept on device.
-      if (store && typeof store.delete === 'function') {
-        try { void Promise.resolve(store.delete()).catch(() => {}); } catch (ignored) { /* best-effort eviction */ }
-      }
+      // Season over: drop the cached pack (store and memory). Post-event
+      // souvenir picks and the wardrobe run without pack art, so nothing
+      // needs it kept on device.
+      dropPack();
+      evictStore();
       return Promise.resolve(setStatus({ state: 'not_due' }));
     }
     if (time < seasonDates.downloadAt) return Promise.resolve(setStatus({ state: 'not_due' }));
     if (!root) return Promise.resolve(setStatus({ state: 'disabled' }));
-    if (current) return Promise.resolve(setStatus({ state: 'ready', source: status.source || 'memory' }));
     if (inflight) return inflight;
+    // Per-cycle eviction: a pack loaded for a previous season must not be
+    // served as this season's (the player may have skipped the whole
+    // post-season window in which the branch above would have evicted it).
+    if (current && loadedCycle !== cycleYear) { dropPack(); evictStore(); }
+    if (current) return Promise.resolve(setStatus({ state: 'ready', source: status.source || 'memory' }));
     if (!store || !subtle || typeof subtle.digest !== 'function') return Promise.resolve(setStatus({ state: 'unsupported' }));
     setStatus({ state: 'loading' });
     inflight = (async () => {
@@ -265,18 +281,27 @@ export function createTreePackLoader({
         // that cannot survive a restart. The ordinary game remains usable.
         let cached = null;
         try { cached = await store.get(); } catch (ignored) { return setStatus({ state: 'unsupported' }); }
+        if (cached && cached.cycleYear !== cycleYear) {
+          // Cached pack belongs to another season (or is an unstamped legacy
+          // record): evict it and load this season's pack fresh below.
+          cached = null;
+          if (store && typeof store.delete === 'function') {
+            try { await store.delete(); } catch (ignored) { /* best-effort eviction */ }
+          }
+        }
         if (cached) {
           try {
-            await validateRecord(cached, subtle); current = cached;
+            await validateRecord(cached, subtle); current = cached; loadedCycle = cycleYear;
             return setStatus({ state: 'ready', source: 'cache' });
           } catch (ignored) { /* keep old bytes until an intact replacement is ready */ }
         }
         if (typeof fetchImpl !== 'function') return setStatus({ state: 'unavailable' });
         const downloaded = await fetchRecord(fetchImpl, root, subtle);
         await validateRecord(downloaded, subtle);
+        downloaded.cycleYear = cycleYear;
         let source = 'network';
         try { await store.put(downloaded); } catch (ignored) { source = 'memory'; }
-        current = downloaded;
+        current = downloaded; loadedCycle = cycleYear;
         return setStatus({ state: 'ready', source });
       } catch (ignored) {
         return setStatus({ state: 'unavailable' });
@@ -295,7 +320,7 @@ export function createTreePackLoader({
     },
     dispose() {
       if (typeof revokeUrl === 'function') for (const url of urls.values()) revokeUrl(url);
-      urls.clear(); current = null;
+      urls.clear(); current = null; loadedCycle = null;
     },
   };
 }

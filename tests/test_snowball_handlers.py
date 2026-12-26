@@ -989,6 +989,11 @@ class SnowballHandlerTests(unittest.IsolatedAsyncioTestCase):
         for lang in codes:
             self.assertEqual(set(snowball_handlers.LAUNCHER_BUTTON_TEXTS[lang]),
                              {'rules', 'back', 'close'})
+        # Ревизия 2026-12-24: в немецкой карточке остался английский
+        # «Warehouse» — дополнительные языки не должны содержать голые en-слова.
+        for lang in codes - {'ru', 'en'}:
+            joined = ' '.join(snowball_handlers.LAUNCHER_TEXTS[lang].values())
+            self.assertNotRegex(joined, r'(?i)\b(?:warehouse|icicles?)\b', lang)
 
 
 class SnowballSchedulerTests(unittest.TestCase):
