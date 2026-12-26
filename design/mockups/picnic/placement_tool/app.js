@@ -16,6 +16,7 @@
   const ASSET_V = {
     // 'pile.webp': 27,
     'washbasin.webp': 27,   // спрайт осветлён (гамма 0.73, gain 1.25) по замечанию владельца
+    'canopy.webp': 27,      // у навеса убрана передняя стойка (по просьбе владельца)
   };
   const LS_KEY = 'picnicPlacementV10';       // ключ не меняем: сейв владельца переживает версии
   const HISTORY_LIMIT = 80;
