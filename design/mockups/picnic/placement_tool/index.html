@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Расстановка пикника — редактор предметов</title>
-<link rel="stylesheet" href="style.css?v=32">
+<link rel="stylesheet" href="style.css?v=33">
+<link rel="stylesheet" href="washbasin_anim.css?v=1">
 </head>
 <body>
 <header>
@@ -25,6 +26,7 @@
     <label class="btnlike" title="Загрузить расстановку JSON">⬆ JSON<input id="fileJson" type="file" accept="application/json,.json" hidden></label>
     <button id="btnReset" type="button" title="Вернуть исходную расстановку">↺ Сброс</button>
     <label class="chk"><input id="chkGrid" type="checkbox"> Сетка</label>
+    <label class="chk" title="Капли из крана, рябь и мерцание рун у рукомойника"><input id="chkAnim" type="checkbox" checked> Анимации</label>
     <label class="chk"><input id="chkSnap" type="checkbox"> Шаг 10px</label>
   </div>
 </header>
@@ -66,6 +68,6 @@
 </main>
 <div id="toast" class="toast" role="status"></div>
 <script src="assets/placements_default.js?v=26"></script>
-<script src="app.js?v=32"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>

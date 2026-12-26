@@ -90,6 +90,35 @@ if (saveState && /стартовая/.test(saveState.textContent)) {
   fail('на чистом адресе индикатор врёт о сейве: «' + (saveState && saveState.textContent) + '»');
 }
 
+// Анимация рукомойника: отдельный слой поверх спрайта, галочка его снимает и возвращает
+const animLayer = doc.querySelector('#items .item[data-id="washbasin"] .wa-layer');
+const animParts = animLayer ? animLayer.children.length : 0;
+if (animLayer && animParts === 8) {
+  ok('слой анимации рукомойника собран (8 элементов: капли, рябь, руны, блик)');
+} else {
+  fail(`слоя анимации нет или он неполный: элементов ${animParts}`);
+}
+const spriteVar = animLayer && animLayer.style.getPropertyValue('--wa-sprite');
+if (spriteVar && spriteVar.includes('washbasin.webp?v=27')) {
+  ok('анимация берёт свечение из того же спрайта с версией кэша');
+} else {
+  fail(`в анимации неверный спрайт: «${spriteVar}»`);
+}
+const chkAnim = doc.getElementById('chkAnim');
+chkAnim.checked = false;
+chkAnim.dispatchEvent(new window.Event('change', { bubbles: true }));
+await tick(60);
+if (!doc.querySelector('.wa-layer') && doc.documentElement.dataset.picnicAnim === 'off') {
+  ok('галочка «Анимации» снимает слой и запоминает выбор');
+} else {
+  fail('галочка «Анимации» не отключила слой');
+}
+chkAnim.checked = true;
+chkAnim.dispatchEvent(new window.Event('change', { bubbles: true }));
+await tick(60);
+if (doc.querySelector('#items .item[data-id="washbasin"] .wa-layer')) ok('галочка возвращает слой обратно');
+else fail('слой не вернулся после включения галочки');
+
 // Переворот и отмена
 const flipBtn = doc.getElementById('btnFlip');
 const undoBtn = doc.getElementById('btnUndo');

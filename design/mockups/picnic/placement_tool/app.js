@@ -205,6 +205,46 @@
     render();
   }
 
+  /* ---------- анимация рукомойника (washbasin_anim.css) ---------- */
+  // Правило владельца: капли, рябь и руны — отдельным слоем поверх статичного спрайта,
+  // сам спрайт не перекраиваем. Слой живёт внутри рамки предмета, поэтому едет и
+  // масштабируется вместе с ним.
+  const ANIM_KEY = 'picnicAnimOn';
+  const ANIM_SRC = 'washbasin.webp';
+  let animOn = (() => {
+    try { return localStorage.getItem(ANIM_KEY) !== '0'; } catch (e) { return true; }
+  })();
+
+  function buildAnimLayer() {
+    const layer = document.createElement('div');
+    layer.className = 'wa-layer';
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl(ANIM_SRC)}")`);
+    // задержки разнесены, чтобы капли и круги не били в такт
+    layer.innerHTML = [
+      '<div class="wa-thread"></div>',
+      '<div class="wa-drop" style="--wa-delay:0s"></div>',
+      '<div class="wa-drop" style="--wa-delay:1.1s"></div>',
+      '<div class="wa-ripple" style="--wa-delay:.15s"></div>',
+      '<div class="wa-ripple" style="--wa-delay:1.05s"></div>',
+      '<div class="wa-ripple" style="--wa-delay:1.95s"></div>',
+      '<div class="wa-shimmer"></div>',
+      '<div class="wa-runes"></div>',
+    ].join('');
+    return layer;
+  }
+
+  function syncAnim(it, rec) {
+    const want = animOn && it.src === ANIM_SRC;
+    const have = rec.wrap.querySelector('.wa-layer');
+    if (want && !have) rec.wrap.appendChild(buildAnimLayer());
+    else if (!want && have) have.remove();
+  }
+
+  function syncAnimPause() {
+    const paused = document.visibilityState === 'hidden';
+    document.querySelectorAll('.wa-layer').forEach(el => el.classList.toggle('wa-paused', paused));
+  }
+
   /* ---------- отрисовка сцены (DOM переиспользуем) ---------- */
   const els = new Map();
 
@@ -253,6 +293,7 @@
       rec.wrap.classList.toggle('selected', it.id === state.selectedId);
       rec.wrap.classList.toggle('hidden-item', !!it.hidden);
       rec.wrap.hidden = !!it.hidden;
+      syncAnim(it, rec);
       itemsBox.appendChild(rec.wrap);  // порядок в DOM = порядок наложения
       ensureImage(it.src);
     });
@@ -690,6 +731,15 @@
   $('btnUp').addEventListener('click', () => { if (state.selectedId) moveLayer(state.selectedId, 1); });
   $('btnDown').addEventListener('click', () => { if (state.selectedId) moveLayer(state.selectedId, -1); });
   $('chkGrid').addEventListener('change', e => { $('grid').style.display = e.target.checked ? 'block' : 'none'; });
+  $('chkAnim').checked = animOn;
+  document.documentElement.dataset.picnicAnim = animOn ? 'on' : 'off';
+  $('chkAnim').addEventListener('change', e => {
+    animOn = e.target.checked;
+    document.documentElement.dataset.picnicAnim = animOn ? 'on' : 'off';
+    try { localStorage.setItem(ANIM_KEY, animOn ? '1' : '0'); } catch (err) { /* режим без хранилища */ }
+    render();
+  });
+  document.addEventListener('visibilitychange', syncAnimPause);
   $('btnUndo').addEventListener('click', undo);
   $('btnRedo').addEventListener('click', redo);
 
