@@ -1,4 +1,4 @@
-const WORLD_W = 768, WORLD_H = 1376, LS_KEY = 'picnicPlacementV7';
+const WORLD_W = 768, WORLD_H = 1376, LS_KEY = 'picnicPlacementV8';
 const $ = id => document.getElementById(id);
 const wrap = $('stageWrap'), scaler = $('scaler'), world = $('world'), itemsBox = $('items');
 let items = [], selectedId = null, scale = 1;
@@ -167,7 +167,7 @@ $('fileJson').onchange = e => {
 $('btnReset').onclick = async () => {
   if (!confirm('Вернуть исходную расстановку? Ваша текущая потеряется в браузере (сначала можно скачать JSON).')) return;
   localStorage.removeItem(LS_KEY);
-  items = await (await fetch('assets/placements_default.json?v=7', { cache: 'no-store' })).json();
+  items = await (await fetch('assets/placements_default.json?v=8', { cache: 'no-store' })).json();
   selectedId = null; render();
 };
 $('btnPng').onclick = async () => {
@@ -194,7 +194,7 @@ function loadImgAsync(src) {
   let data = null;
   try { data = JSON.parse(localStorage.getItem(LS_KEY)); } catch (e) {}
   if (!Array.isArray(data) || !data.length) {
-    data = await (await fetch('assets/placements_default.json?v=7', { cache: 'no-store' })).json();
+    data = await (await fetch('assets/placements_default.json?v=8', { cache: 'no-store' })).json();
   }
   items = data; items.forEach(it => trackAspect(it.src)); fit(); render();
 })();
