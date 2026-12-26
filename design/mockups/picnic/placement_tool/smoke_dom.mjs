@@ -99,7 +99,7 @@ if (animLayer && animParts === 8) {
   fail(`слоя анимации нет или он неполный: элементов ${animParts}`);
 }
 const spriteVar = animLayer && animLayer.style.getPropertyValue('--wa-sprite');
-if (spriteVar && spriteVar.includes('washbasin.webp?v=27')) {
+if (spriteVar && spriteVar.includes('washbasin.webp?v=29')) {
   ok('анимация берёт свечение из того же спрайта с версией кэша');
 } else {
   fail(`в анимации неверный спрайт: «${spriteVar}»`);
