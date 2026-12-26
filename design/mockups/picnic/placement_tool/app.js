@@ -409,6 +409,7 @@
   let serverTimer = null;
   let serverAt = null;         // когда легла копия в проект
   let serverOk = null;         // null — ещё не проверяли; false — сервер статики без сохранения
+  let serverTold = false;      // уже сказали, что копия легла в файл проекта
 
   function scheduleServer() {
     clearTimeout(serverTimer);
@@ -432,6 +433,11 @@
       if (res.ok) {
         const body = await res.json().catch(() => null);
         serverAt = (body && typeof body.t === 'number' && body.t) || Date.now();
+        // Один раз за страницу: человек видит, что копия уже не только в браузере.
+        if (!serverTold) {
+          serverTold = true;
+          toast('Расстановка записана в файл проекта — её больше не унесёт ни перезагрузка, ни другой браузер.');
+        }
       }
       if (wasOk !== serverOk) paintSaveState();
     } catch (e) {
