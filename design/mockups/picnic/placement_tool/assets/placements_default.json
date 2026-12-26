@@ -124,7 +124,8 @@
   "y": 1091,
   "w": 112,
   "flip": false,
-  "bind": "stand"
+  "bind": "stand",
+  "sy": 0.62
  },
  {
   "id": "grate",
