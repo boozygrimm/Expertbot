@@ -1,5 +1,5 @@
 const WORLD_W = 768, WORLD_H = 1376, LS_KEY = 'picnicPlacementV10';
-const ASSET_Q = '?v=13';
+const ASSET_Q = '?v=14';
 const $ = id => document.getElementById(id);
 const wrap = $('stageWrap'), scaler = $('scaler'), world = $('world'), itemsBox = $('items');
 let items = [], selectedId = null, scale = 1;
