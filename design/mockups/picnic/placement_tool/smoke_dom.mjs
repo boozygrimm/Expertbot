@@ -314,4 +314,44 @@ if (panel.hidden && Math.abs(movedLeft - (Math.round(pasted.find(it => it.id ===
   fail(`вставка не применилась: hidden=${panel.hidden}, x=${movedLeft}`);
 }
 
+// Щелчок по заднику снимает жёлтое выделение
+const rowsForDeselect = [...doc.querySelectorAll('#list li')];
+rowsForDeselect[2].click();
+await tick(60);
+const selectedBefore = doc.getElementById('selName').textContent;
+const stage = doc.getElementById('world');
+stage.dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 5 }));
+window.dispatchEvent(new window.MouseEvent('pointerup', { bubbles: true, clientX: 5, clientY: 5 }));
+await tick(80);
+const selectedAfter = doc.getElementById('selName').textContent;
+if (selectedBefore !== '— ничего не выбрано' && selectedAfter === '— ничего не выбрано') {
+  ok('щелчок по заднику снимает выделение (' + selectedBefore + ' -> ничего)');
+} else {
+  fail(`щелчок по заднику не снял выделение: было «${selectedBefore}», стало «${selectedAfter}»`);
+}
+
+// Перетаскивание строки списка меняет порядок слоёв
+const rows = [...doc.querySelectorAll('#list li')];
+const draggedId = rows[1].dataset.id;
+const draggedName = rows[1].querySelector('.nm').textContent;
+const orderBefore = [...doc.querySelectorAll('#list li')].map(li => li.dataset.id);
+rows[1].dispatchEvent(new window.MouseEvent('pointerdown', { bubbles: true, clientX: 20, clientY: 40 }));
+window.dispatchEvent(new window.MouseEvent('pointermove', { bubbles: true, clientX: 20, clientY: 90 }));
+window.dispatchEvent(new window.MouseEvent('pointerup', { bubbles: true, clientX: 20, clientY: 90 }));
+await tick(120);
+const orderAfter = [...doc.querySelectorAll('#list li')].map(li => li.dataset.id);
+const sceneOrder = [...doc.querySelectorAll('#items .item')].map(el => el.dataset.id);
+if (orderBefore.join() !== orderAfter.join() && orderAfter[orderAfter.length - 1] === draggedId
+    && sceneOrder[0] === draggedId) {
+  ok(`перетаскивание в списке меняет слои: «${draggedName}» ушёл вниз списка и в самый низ сцены`);
+} else {
+  fail(`перетаскивание не переставило слои: было ${orderBefore.slice(0, 3).join('/')}…, стало ${orderAfter.slice(0, 3).join('/')}…, сцена ${sceneOrder.slice(0, 3).join('/')}`);
+}
+// И обратно: отмена возвращает прежний порядок
+doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+await tick(120);
+const orderUndo = [...doc.querySelectorAll('#list li')].map(li => li.dataset.id);
+if (orderUndo.join() === orderBefore.join()) ok('отмена возвращает порядок слоёв после перетаскивания');
+else fail('отмена не вернула порядок слоёв');
+
 if (!process.exitCode) console.log('\nДымовой прогон пройден.');

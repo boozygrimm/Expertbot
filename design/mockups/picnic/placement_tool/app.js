@@ -397,8 +397,13 @@
         it.hidden = !it.hidden;
         render();
       };
+      li.dataset.id = it.id;
+      li.title = 'Тяни строку, чтобы поменять слои';
       li.append(nm, up, dn, eye);
-      li.onclick = () => select(it.id);
+      li.onclick = () => {
+        if (Date.now() - listDragTouchedAt < 300) return;   // это было перетаскивание, не выбор
+        select(it.id);
+      };
       ol.appendChild(li);
     });
   }
@@ -418,6 +423,56 @@
     else if (childrenOf(it.id).length) {
       note.textContent = `Мангал держит: ${childrenOf(it.id).map(c => c.label).join(', ')} — едут за ним.`;
     } else note.textContent = '';
+  }
+
+  // Перетаскивание в списке: список показан сверху вниз (верхний слой первым),
+  // state.items — снизу вверх, поэтому после перестановки разворачиваем.
+  let listDrag = null;
+  let listDragTouchedAt = 0;
+
+  function listPointerDown(e) {
+    const li = e.target.closest && e.target.closest('#list li');
+    if (!li) return;
+    if (e.target.closest('button')) return;      // стрелки слоёв и «глаз» работают как раньше
+    listDrag = { li, y0: e.clientY, started: false };
+  }
+
+  function listPointerMove(e) {
+    if (!listDrag) return;
+    if (!listDrag.started) {
+      if (Math.abs(e.clientY - listDrag.y0) < 6) return;
+      listDrag.started = true;
+      pushHistory();
+      listDrag.li.classList.add('dragging');
+      $('list').classList.add('reordering');
+    }
+    const ol = $('list');
+    const rows = [...ol.children].filter(el => el !== listDrag.li);
+    let before = null;
+    for (const row of rows) {
+      const r = row.getBoundingClientRect();
+      if (e.clientY < r.top + r.height / 2) { before = row; break; }
+    }
+    if (before) ol.insertBefore(listDrag.li, before);
+    else ol.appendChild(listDrag.li);
+    if (e.cancelable) e.preventDefault();
+  }
+
+  function listPointerUp() {
+    if (!listDrag) return;
+    const { li, started } = listDrag;
+    listDrag = null;
+    li.classList.remove('dragging');
+    $('list').classList.remove('reordering');
+    if (!started) return;
+    listDragTouchedAt = Date.now();
+    const order = [...$('list').children].map(el => el.dataset.id).filter(Boolean);
+    const byIdMap = new Map(state.items.map(it => [it.id, it]));
+    const next = order.map(id => byIdMap.get(id)).filter(Boolean);
+    if (next.length === state.items.length) {
+      state.items = next.reverse();            // список сверху вниз -> массив снизу вверх
+      render();
+    }
   }
 
   function select(id) {
@@ -740,7 +795,7 @@
     active.set(pid(e), localPoint(e));
     if (active.size === 2) { startPinch(); return; }
     if (e.target.closest('.item')) return;   // по предмету работает своё перетаскивание
-    pan = { x: e.clientX, y: e.clientY, panX: view.panX, panY: view.panY };
+    pan = { x: e.clientX, y: e.clientY, panX: view.panX, panY: view.panY, moved: false };
     scaler.classList.add('panning');
     e.preventDefault();
   });
@@ -750,6 +805,7 @@
     if (active.has(id)) active.set(id, localPoint(e));
     if (pinch && active.size >= 2) { updatePinch(); return; }
     if (pan) {
+      if (!pan.moved && Math.abs(e.clientX - pan.x) + Math.abs(e.clientY - pan.y) > 3) pan.moved = true;
       view.panX = pan.panX + (e.clientX - pan.x);
       view.panY = pan.panY + (e.clientY - pan.y);
       applyView();
@@ -785,6 +841,8 @@
     active.delete(pid(e));
     if (active.size < 2) pinch = null;
     if (active.size === 0) {
+      // Щёлкнули по заднику, не сдвинув сцену — снимаем выделение.
+      if (pan && !pan.moved && state.selectedId) select(null);
       pan = null;
       scaler.classList.remove('panning');
     }
@@ -878,6 +936,13 @@
     document.documentElement.dataset.picnicAnim = animOn ? 'on' : 'off';
     try { localStorage.setItem(ANIM_KEY, animOn ? '1' : '0'); } catch (err) { /* режим без хранилища */ }
     render();
+  });
+  addEventListener('pointerdown', listPointerDown);
+  addEventListener('pointermove', listPointerMove, { passive: false });
+  addEventListener('pointerup', listPointerUp);
+  addEventListener('pointercancel', listPointerUp);
+  addEventListener('keydown', e => {
+    if (e.key === 'Escape' && state.selectedId) { e.preventDefault(); select(null); }
   });
   document.addEventListener('visibilitychange', syncAnimPause);
   $('btnUndo').addEventListener('click', undo);

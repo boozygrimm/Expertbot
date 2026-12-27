@@ -45,6 +45,10 @@ main{display:flex;height:calc(100vh - 53px)}
 #list li:hover{background:#262b33}
 #list li.sel{background:#39404d;border-color:#ffd23f}
 #list li .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#list li{cursor:grab}
+#list li.dragging{background:#33404f;border-color:#6a7f96;opacity:.96;cursor:grabbing;box-shadow:0 8px 22px rgba(0,0,0,.5);position:relative;z-index:2}
+#list.reordering li{transition:none}
+#list.reordering{user-select:none}
 #list li.hidden .nm{opacity:.4;text-decoration:line-through}
 #list button{padding:2px 8px;font-size:12px}
 .note{font-size:12px;color:#8b93a0;line-height:1.5}
