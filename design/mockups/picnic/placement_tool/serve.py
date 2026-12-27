@@ -97,6 +97,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
+        if path == '/api/build':
+            self._json(200, {'stamp': self.build_stamp()})
+            return
         if path == '/app.html':
             self.send_page('app.html')
             return

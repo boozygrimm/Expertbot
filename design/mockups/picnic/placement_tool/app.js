@@ -36,6 +36,33 @@
     if (badge) badge.textContent = label;
   })();
 
+  // Следим за сборкой: как только на сервере появился новый хеш (я поправил файлы),
+  // метка сама превращается в кнопку «⟳ обновить». Иначе легко просидеть в старой
+  // странице и не понимать, почему правки не видны.
+  (function watchBuild() {
+    const badge = document.getElementById('buildBadge');
+    if (!badge || !window.__BUILD__) return;
+    let pending = false;
+    const check = async () => {
+      try {
+        const res = await fetch('api/build', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.stamp && data.stamp !== BUILD && !pending) {
+          pending = true;
+          badge.textContent = '⟳ есть обновление — обновить';
+          badge.classList.add('stale');
+          badge.style.pointerEvents = 'auto';
+          badge.style.cursor = 'pointer';
+          badge.addEventListener('click', () => location.reload());
+          toast('Правки на сервере новее этой страницы: нажми «⟳ есть обновление» в углу.', true);
+        }
+      } catch (e) { /* сервер без /api/build — молчим */ }
+    };
+    setInterval(check, 15000);
+    setTimeout(check, 4000);
+  })();
+
   const $ = id => document.getElementById(id);
   const stageWrap = $('stageWrap'), scaler = $('scaler'), world = $('world'), itemsBox = $('items');
 

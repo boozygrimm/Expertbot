@@ -1,6 +1,6 @@
 {
  "v": 2,
- "t": 1798350907590,
+ "t": 1798351009177,
  "items": [
   {
    "id": "sun",
@@ -39,17 +39,6 @@
    "flip": true
   },
   {
-   "id": "icebox",
-   "label": "Ледяной ящик",
-   "src": "icebox.webp",
-   "x": 134,
-   "y": 1247,
-   "w": 85,
-   "flip": false,
-   "sy": 1.1,
-   "hidden": false
-  },
-  {
    "id": "frontchair",
    "label": "Стул передний",
    "src": "chair.webp",
@@ -69,6 +58,27 @@
    "sy": 0.82
   },
   {
+   "id": "washbasin",
+   "label": "Рукомойник",
+   "src": "washbasin.webp",
+   "x": 101,
+   "y": 1144,
+   "w": 65,
+   "flip": false,
+   "hidden": false
+  },
+  {
+   "id": "icebox",
+   "label": "Ледяной ящик",
+   "src": "icebox.webp",
+   "x": 134,
+   "y": 1247,
+   "w": 85,
+   "flip": false,
+   "sy": 1.1,
+   "hidden": false
+  },
+  {
    "id": "jar",
    "label": "Банка корнишонов",
    "src": "jar.webp",
@@ -86,16 +96,6 @@
    "y": 1218,
    "w": 23,
    "flip": false
-  },
-  {
-   "id": "washbasin",
-   "label": "Рукомойник",
-   "src": "washbasin.webp",
-   "x": 99,
-   "y": 1136,
-   "w": 65,
-   "flip": false,
-   "hidden": true
   },
   {
    "id": "canopy",
