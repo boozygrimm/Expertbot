@@ -585,6 +585,7 @@
   // Банка корнишонов: ползущий блик по стеклу + редкие вспышки
   function buildJarLayer() {
     const layer = itLayer([
+      itSpan('it-ember', '--it-rgb:120, 220, 90;--it-ember-k:.5;--ex:50%;--ey:45%;--ew:100%;--eh:100%;--du:5.5s'),
       itSpan('it-flash', '--x:22%;--y:6%;--sw:8%;--sh:5%;--dl:0s;--du:3.6s'),
       itSpan('it-flash', '--x:74%;--y:7%;--sw:8%;--sh:5%;--dl:1.1s;--du:4.4s'),
       itSpan('it-flash', '--x:30%;--y:20%;--sw:7%;--sh:4.5%;--dl:2s;--du:3.2s'),
@@ -598,11 +599,18 @@
   }
   // Кувшин кваса: ползущий блик + редкие вспышки
   function buildJugLayer() {
-    return itLayer([
-      itSpan('it-gleam', '--x:50%;--y:50%;--sw:55%;--sh:20%;--dx:7px;--dl:0s;--du:10s'),
-      itSpan('it-flash', '--x:42%;--y:32%;--dl:2s;--du:6.2s'),
-      itSpan('it-flash', '--x:61%;--y:64%;--dl:4s;--du:7.4s'),
+    const layer = itLayer([
+      itSpan('it-ember', '--it-rgb:255, 200, 60;--it-ember-k:.5;--ex:50%;--ey:45%;--ew:100%;--eh:100%;--du:6.5s;--dl:1s'),
+      itSpan('it-flash', '--x:48%;--y:4%;--sw:8%;--sh:4%;--dl:0s;--du:4s'),
+      itSpan('it-flash', '--x:30%;--y:11%;--sw:7%;--sh:3.5%;--dl:1.3s;--du:3.4s'),
+      itSpan('it-flash', '--x:42%;--y:22%;--sw:7%;--sh:3.5%;--dl:2.1s;--du:4.6s'),
+      itSpan('it-flash', '--x:18%;--y:55%;--sw:8%;--sh:4%;--dl:.7s;--du:5.2s'),
+      itSpan('it-flash', '--x:45%;--y:68%;--sw:8%;--sh:4%;--dl:1.8s;--du:3.8s'),
+      itSpan('it-flash', '--x:78%;--y:30%;--sw:7%;--sh:3.5%;--dl:2.8s;--du:5s'),
+      itSpan('it-flash', '--x:65%;--y:85%;--sw:8%;--sh:4%;--dl:.4s;--du:5.6s'),
     ]);
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('jug.webp')}")`);
+    return layer;
   }
   // Бидон: блики ползут по металлу корпуса
   function buildBidonLayer() {
