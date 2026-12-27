@@ -332,6 +332,34 @@ if (mgLayer) {
 } else {
   fail('мангал: анимационный слой не создан (анимации включены)');
 }
+// Ткань: навес и гамак получают фильтр ветра, столбы и рукомойник — нет
+const clothOk = ['canopy', 'hammock'].every(id => {
+  const img = doc.querySelector(`#items .item[data-id="${id}"] img`);
+  return img && /^url\(["']?#cloth-fx-\d+["']?\)$/.test(img.style.filter) && img.classList.contains('cloth-img');
+});
+if (clothOk) ok('навес и гамак: наложен фильтр ветра и кивок предмета');
+else fail('ткань: фильтр ветра не наложен на навес или гамак');
+const standImg = doc.querySelector('#items .item[data-id="stand"] img');
+const stonesImg = doc.querySelector('#items .item[data-id="stones"] img');
+if (!standImg.style.filter && !stonesImg.style.filter && !standImg.classList.contains('cloth-img')) {
+  ok('остальные предметы без фильтра — ветер только у ткани');
+} else {
+  fail('фильтр ветра протёк на предметы без ткани');
+}
+// выключили анимации — фильтр и кивок снимаются
+{
+  const t = doc.getElementById('chkAnim');
+  t.checked = false; t.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await tick(80);
+  const img = doc.querySelector('#items .item[data-id="canopy"] img');
+  const cleared = !img.style.filter && !img.classList.contains('cloth-img');
+  t.checked = true; t.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await tick(80);
+  const back = doc.querySelector('#items .item[data-id="canopy"] img');
+  if (cleared && back.style.filter && back.classList.contains('cloth-img')) ok('ткань: тумблер «анимации» снимает и возвращает ветер');
+  else fail(`ткань: тумблер не сработал (снято: ${cleared}, вернулось: ${!!back.style.filter})`);
+}
+
 // Дымник: своя анимация — дым из верхней трубы, жар и блики (старый дым из-под кромки снят)
 const hoodNow = doc.querySelector('#items .item[data-id="smoke_cap"] .hd-layer');
 if (!hoodNow) fail('дымник: слой анимации не создан');
