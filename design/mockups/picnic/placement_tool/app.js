@@ -15,53 +15,12 @@
   const ASSET_VERSION = 26;
   const ASSET_V = {
     // 'pile.webp': 27,
-    'washbasin.webp': 29,   // осветлён (гамма 0.73, gain 1.25) + убраны нарисованные капли в воздухе
-    'hammock_poles.webp': 31, // гамак с двумя столбами «как у навеса» (имя файла новое — так кэш не спорит)
-    'canopy.webp': 28,      // навес перегенерирован: три опоры, как в концепте (v6)
+    'washbasin.webp': 27,   // спрайт осветлён (гамма 0.73, gain 1.25) по замечанию владельца
   };
   const LS_KEY = 'picnicPlacementV10';       // ключ не меняем: сейв владельца переживает версии
   const HISTORY_LIMIT = 80;
 
-  // Метку сборки подставляет serve.py в app.html (?v=__BUILD__) и кладёт в window.__BUILD__:
-  // она меняется при любой правке любого файла, поэтому спрайты не залипают в кэше и
-  // переименовывать их больше не нужно. ASSET_V остаётся для точечных пометок.
-  const BUILD = (typeof window !== 'undefined' && window.__BUILD__) || ASSET_VERSION;
-  const assetUrl = src => 'assets/' + src + '?v=' + (ASSET_V[src] && !window.__BUILD__ ? ASSET_V[src] : BUILD);
-  // Метка в шапке показывает ту сборку, которую реально открыл человек.
-  (function paintBuild() {
-    const label = 'сборка ' + BUILD;
-    const stamp = document.getElementById('buildStamp');
-    if (stamp) stamp.textContent = label;
-    const badge = document.getElementById('buildBadge');
-    if (badge) badge.textContent = label;
-  })();
-
-  // Следим за сборкой: как только на сервере появился новый хеш (я поправил файлы),
-  // метка сама превращается в кнопку «⟳ обновить». Иначе легко просидеть в старой
-  // странице и не понимать, почему правки не видны.
-  (function watchBuild() {
-    const badge = document.getElementById('buildBadge');
-    if (!badge || !window.__BUILD__) return;
-    let pending = false;
-    const check = async () => {
-      try {
-        const res = await fetch('api/build', { cache: 'no-store' });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data && data.stamp && data.stamp !== BUILD && !pending) {
-          pending = true;
-          badge.textContent = '⟳ есть обновление — обновить';
-          badge.classList.add('stale');
-          badge.style.pointerEvents = 'auto';
-          badge.style.cursor = 'pointer';
-          badge.addEventListener('click', () => location.reload());
-          toast('Правки на сервере новее этой страницы: нажми «⟳ есть обновление» в углу.', true);
-        }
-      } catch (e) { /* сервер без /api/build — молчим */ }
-    };
-    setInterval(check, 15000);
-    setTimeout(check, 4000);
-  })();
+  const assetUrl = src => 'assets/' + src + '?v=' + (ASSET_V[src] || ASSET_VERSION);
 
   const $ = id => document.getElementById(id);
   const stageWrap = $('stageWrap'), scaler = $('scaler'), world = $('world'), itemsBox = $('items');
@@ -179,26 +138,6 @@
     if (label) label.textContent = Math.round(view.zoom * 100) + '%';
   }
 
-  // Показать предмет крупно: зум к нему и центрирование в кадре.
-  // Нужно, чтобы разглядывать анимацию (капли, рябь, мерцание рун) без ловли колесом.
-  function focusOn(id, zoom = 3) {
-    const it = byId(id);
-    if (!it) return;
-    const r = rectOf(it);
-    const cxw = it.x + r.w / 2, cyw = it.y + r.h / 2;
-    const { w, h } = viewport();
-    // Предмет у края сцены не встанет в центр при малом зуме: панораму не пускаем
-    // за края картинки. Поднимаем зум ровно настолько, насколько нужно.
-    const needX = w / Math.max(1e-6, WORLD_W - 2 * Math.abs(WORLD_W / 2 - cxw));
-    const needY = h / Math.max(1e-6, WORLD_H - 2 * Math.abs(WORLD_H / 2 - cyw));
-    const need = Math.max(needX, needY) / view.base;
-    view.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.max(zoom, Math.ceil(need * 100) / 100)));
-    const s = view.base * view.zoom;
-    view.panX = w / 2 - cxw * s - (w - WORLD_W * s) / 2;
-    view.panY = h / 2 - cyw * s - (h - WORLD_H * s) / 2;
-    applyView();
-  }
-
   function fit() {
     const { w, h } = viewport();
     view.base = Math.max(0.05, Math.min(w / WORLD_W, h / WORLD_H));
@@ -265,145 +204,6 @@
     render();
   }
 
-  /* ---------- анимация рукомойника (washbasin_anim.css) ---------- */
-  // Правило владельца: капли, рябь и руны — отдельным слоем поверх статичного спрайта,
-  // сам спрайт не перекраиваем. Слой живёт внутри рамки предмета, поэтому едет и
-  // масштабируется вместе с ним.
-  const ANIM_KEY = 'picnicAnimOn';
-  const ANIM_SRC = 'washbasin.webp';
-  let animOn = (() => {
-    try { return localStorage.getItem(ANIM_KEY) !== '0'; } catch (e) { return true; }
-  })();
-
-  function buildWashbasinLayer() {
-    const layer = document.createElement('div');
-    layer.className = 'wa-layer';
-    layer.style.setProperty('--wa-sprite', `url("${assetUrl(ANIM_SRC)}")`);
-    // задержки разнесены, чтобы капли и круги не били в такт
-    layer.innerHTML = [
-      '<div class="wa-thread"></div>',
-      '<div class="wa-drop" style="--wa-delay:0s"></div>',
-      '<div class="wa-drop" style="--wa-delay:1.1s"></div>',
-      '<div class="wa-ripple" style="--wa-delay:.15s"></div>',
-      '<div class="wa-ripple" style="--wa-delay:1.05s"></div>',
-      '<div class="wa-ripple" style="--wa-delay:1.95s"></div>',
-      '<div class="wa-shimmer"></div>',
-      '<div class="wa-runes"></div>',
-    ].join('');
-    return layer;
-  }
-
-  /* ---------- анимация мангала (mangal_anim.css) ---------- */
-  // Огонь, угли, искры и дым — тоже отдельным слоем поверх спрайта stand.webp.
-  // Позиции считаются в процентах от рамки спрайта, поэтому слой едет вместе с предметом.
-  function buildMangalLayer() {
-    const layer = document.createElement('div');
-    layer.className = 'wa-layer mg-layer';
-    const parts = ['<span class="mg-halo"></span>', '<span class="mg-bed"></span>'];
-    // угли: 12 точек по полосе 12–88% ширины, 56–66% высоты, ритм у каждой свой
-    for (let i = 0; i < 12; i++) {
-      const x = 12 + (i * 76) / 11 + (i % 3) * 1.2;
-      const y = 56 + (i % 4) * 3.1;
-      parts.push(`<span class="mg-ember" style="--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;` +
-                 `--dl:${(i * 0.37).toFixed(2)}s;--du:${(2.4 + (i % 5) * 0.42).toFixed(2)}s"></span>`);
-    }
-    // пламя: четыре языка со сдвигом по фазе
-    [46.5, 50, 53.5, 57].forEach((x, i) => {
-      parts.push(`<span class="mg-flame" style="--x:${x}%;--dl:${(i * 0.23).toFixed(2)}s;` +
-                 `--du:${(1.15 + i * 0.19).toFixed(2)}s;--hh:${26 + (i % 2) * 7}%"></span>`);
-    });
-    // искры: 10 штук, разлетаются в разные стороны
-    for (let i = 0; i < 10; i++) {
-      const x = 18 + (i * 64) / 9;
-      const dx = (i % 2 ? -1 : 1) * (6 + (i % 4) * 5);
-      parts.push(`<span class="mg-spark" style="--x:${x.toFixed(1)}%;--dx:${dx}px;` +
-                 `--dl:${(i * 0.53).toFixed(2)}s;--du:${(2.6 + (i % 3) * 0.9).toFixed(2)}s"></span>`);
-    }
-    layer.innerHTML = parts.join('');
-    return layer;
-  }
-
-  /* ---------- анимация дымника (hood_anim.css) ---------- */
-  // Задание владельца: «немного дыма из верхней трубы и блики и жар небольшой».
-  // Труба у спрайта сверху (устье 43–58% ширины на 4–8% высоты), поэтому дым уходит
-  // выше рамки спрайта — слой с классом hd-layer не обрезается.
-  function buildHoodLayer() {
-    const layer = document.createElement('div');
-    layer.className = 'wa-layer hd-layer';
-    layer.innerHTML = [
-      // пять струек дыма из трубы, разнесённых по фазе — вместе дают сплошной столбик
-      '<span class="hd-smoke" style="--x:48%;--dx:-14px;--dl:0s;--du:6.6s"></span>',
-      '<span class="hd-smoke" style="--x:50%;--dx:2px;--dl:1.3s;--du:7.2s"></span>',
-      '<span class="hd-smoke" style="--x:52%;--dx:12px;--dl:2.6s;--du:6.9s"></span>',
-      '<span class="hd-smoke" style="--x:49%;--dx:-6px;--dl:3.9s;--du:7.6s"></span>',
-      '<span class="hd-smoke" style="--x:51%;--dx:8px;--dl:5.2s;--du:6.3s"></span>',
-      // жар снизу и два блика на куполе
-      '<span class="hd-heat"></span>',
-      '<span class="hd-gleam" style="--x:33%;--y:38%;--sw:30%;--sh:17%;--dx:10px;--du:8.6s;--dl:.4s"></span>',
-      '<span class="hd-gleam" style="--x:63%;--y:56%;--sw:24%;--sh:13%;--dx:-12px;--du:9.4s;--dl:3.1s"></span>',
-      // редкий блик на кромке трубы
-      '<span class="hd-spark"></span>',
-    ].join('');
-    return layer;
-  }
-
-  /* ---------- свет от мангала на тенте (canopy_light.css) ---------- */
-  // Задание владельца: «тент — свет и тени от мангала». Форма тента не двигается:
-  // тёплый отсвет справа-снизу (мангал стоит справа от тента), быстрое мерцание у угла,
-  // медленно ползущие тени по левой части полотна и тёплая кромка снизу.
-  function buildCanopyLightLayer() {
-    const layer = document.createElement('div');
-    layer.className = 'wa-layer';
-    // спрайт как маска: иначе свет ложится и на фон вокруг тента
-    layer.style.setProperty('--wa-sprite', `url("${assetUrl('canopy.webp')}")`);
-    layer.innerHTML = [
-      '<span class="cn-fire"></span>',
-      '<span class="cn-flicker"></span>',
-      '<span class="cn-shade" style="--x:30%;--y:18%;--rw:11%;--rh:5%;--du:15s;--dl:0s"></span>',
-      '<span class="cn-shade" style="--x:52%;--y:22%;--rw:8%;--rh:4%;--du:19s;--dl:4.5s"></span>',
-      '<span class="cn-rim"></span>',
-    ].join('');
-    return layer;
-  }
-
-  // какой спрайт какую анимацию получает; слой пересобирается только при смене спрайта
-  const ANIM_LAYERS = {
-    [ANIM_SRC]: buildWashbasinLayer,
-    'stand.webp': buildMangalLayer,
-    'smoke.webp': buildHoodLayer,
-    'canopy.webp': buildCanopyLightLayer,
-  };
-
-  // гамак: не слой, а мягкое покачивание самой картинки (hammock_sway.css)
-  const SWAY_IMGS = { 'hammock_poles.webp': 'hm-sway' };
-
-  function syncSway(it, rec) {
-    const cls = SWAY_IMGS[it.src];
-    if (!cls) return;
-    rec.img.classList.toggle(cls, animOn);
-  }
-
-  function syncAnim(it, rec) {
-    const build = ANIM_LAYERS[it.src];
-    const want = animOn && !!build;
-    const have = rec.wrap.querySelector('.wa-layer');
-    if (want && have && have.dataset.for !== it.src) { have.remove(); rec.wrap.appendChild(build()); }
-    else if (want && !have) { const layer = build(); layer.dataset.for = it.src; rec.wrap.appendChild(layer); }
-    else if (!want && have) have.remove();
-    // Картинка живёт со своим transform (flip и sy), а рамка предмета — без него.
-    // Слой обязан повторять трансформацию, иначе маска-спрайт и координаты света съезжают.
-    const layer = want ? rec.wrap.querySelector('.wa-layer') : null;
-    if (layer) {
-      layer.style.transformOrigin = 'bottom center';
-      layer.style.transform = rec.img.style.transform;
-    }
-  }
-
-  function syncAnimPause() {
-    const paused = document.visibilityState === 'hidden';
-    document.querySelectorAll('.wa-layer').forEach(el => el.classList.toggle('wa-paused', paused));
-  }
-
   /* ---------- отрисовка сцены (DOM переиспользуем) ---------- */
   const els = new Map();
 
@@ -452,8 +252,6 @@
       rec.wrap.classList.toggle('selected', it.id === state.selectedId);
       rec.wrap.classList.toggle('hidden-item', !!it.hidden);
       rec.wrap.hidden = !!it.hidden;
-      syncAnim(it, rec);
-      syncSway(it, rec);
       itemsBox.appendChild(rec.wrap);  // порядок в DOM = порядок наложения
       ensureImage(it.src);
     });
@@ -497,13 +295,8 @@
         it.hidden = !it.hidden;
         render();
       };
-      li.dataset.id = it.id;
-      li.title = 'Тяни строку, чтобы поменять слои';
       li.append(nm, up, dn, eye);
-      li.onclick = () => {
-        if (Date.now() - listDragTouchedAt < 300) return;   // это было перетаскивание, не выбор
-        select(it.id);
-      };
+      li.onclick = () => select(it.id);
       ol.appendChild(li);
     });
   }
@@ -523,56 +316,6 @@
     else if (childrenOf(it.id).length) {
       note.textContent = `Мангал держит: ${childrenOf(it.id).map(c => c.label).join(', ')} — едут за ним.`;
     } else note.textContent = '';
-  }
-
-  // Перетаскивание в списке: список показан сверху вниз (верхний слой первым),
-  // state.items — снизу вверх, поэтому после перестановки разворачиваем.
-  let listDrag = null;
-  let listDragTouchedAt = 0;
-
-  function listPointerDown(e) {
-    const li = e.target.closest && e.target.closest('#list li');
-    if (!li) return;
-    if (e.target.closest('button')) return;      // стрелки слоёв и «глаз» работают как раньше
-    listDrag = { li, y0: e.clientY, started: false };
-  }
-
-  function listPointerMove(e) {
-    if (!listDrag) return;
-    if (!listDrag.started) {
-      if (Math.abs(e.clientY - listDrag.y0) < 6) return;
-      listDrag.started = true;
-      pushHistory();
-      listDrag.li.classList.add('dragging');
-      $('list').classList.add('reordering');
-    }
-    const ol = $('list');
-    const rows = [...ol.children].filter(el => el !== listDrag.li);
-    let before = null;
-    for (const row of rows) {
-      const r = row.getBoundingClientRect();
-      if (e.clientY < r.top + r.height / 2) { before = row; break; }
-    }
-    if (before) ol.insertBefore(listDrag.li, before);
-    else ol.appendChild(listDrag.li);
-    if (e.cancelable) e.preventDefault();
-  }
-
-  function listPointerUp() {
-    if (!listDrag) return;
-    const { li, started } = listDrag;
-    listDrag = null;
-    li.classList.remove('dragging');
-    $('list').classList.remove('reordering');
-    if (!started) return;
-    listDragTouchedAt = Date.now();
-    const order = [...$('list').children].map(el => el.dataset.id).filter(Boolean);
-    const byIdMap = new Map(state.items.map(it => [it.id, it]));
-    const next = order.map(id => byIdMap.get(id)).filter(Boolean);
-    if (next.length === state.items.length) {
-      state.items = next.reverse();            // список сверху вниз -> массив снизу вверх
-      render();
-    }
   }
 
   function select(id) {
@@ -598,64 +341,6 @@
     catch (e) { return false; }
   })();
 
-  // Копия в проекте: страница кладёт расстановку на сервер (serve.py), чтобы она
-  // переживала смену адреса превью и перезапуск песочницы, а не жила только в браузере.
-  const SERVER_URL = 'api/placement';
-  let serverTimer = null;
-  let serverAt = null;         // когда легла копия в проект
-  let serverOk = null;         // null — ещё не проверяли; false — сервер статики без сохранения
-  let serverTold = false;      // уже сказали, что копия легла в файл проекта
-
-  function scheduleServer() {
-    clearTimeout(serverTimer);
-    serverTimer = setTimeout(saveServer, 400);
-  }
-
-  async function saveServer() {
-    serverTimer = null;
-    if (!state.items.length) return;
-    // На старте render() тоже просит сохранение — не надо затирать копию в проекте
-    // нетронутой стартовой расстановкой, пока человек ничего не сделал.
-    if (!edited && !startedFromSave) return;
-    try {
-      const res = await fetch(SERVER_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ v: 2, t: Date.now(), items: state.items }),
-      });
-      const wasOk = serverOk;
-      serverOk = res.ok;
-      if (res.ok) {
-        const body = await res.json().catch(() => null);
-        serverAt = (body && typeof body.t === 'number' && body.t) || Date.now();
-        // Один раз за страницу: человек видит, что копия уже не только в браузере.
-        if (!serverTold) {
-          serverTold = true;
-          toast('Расстановка записана в файл проекта — её больше не унесёт ни перезагрузка, ни другой браузер.');
-        }
-      }
-      if (wasOk !== serverOk) paintSaveState();
-    } catch (e) {
-      if (serverOk !== false) { serverOk = false; paintSaveState(); }
-    }
-  }
-
-  async function readServerSave() {
-    try {
-      const res = await fetch(SERVER_URL, { cache: 'no-store' });
-      if (!res.ok) { serverOk = false; return null; }
-      const data = await res.json();
-      serverOk = true;
-      const items = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : null);
-      if (!items || !items.length) return null;
-      const t = !Array.isArray(data) && typeof data.t === 'number' ? data.t : null;
-      return { items, t, fromServer: true };
-    } catch (e) {
-      serverOk = false;
-      return null;
-    }
-  }
-
   let saveTimer = null;
   let savedAt = null;          // когда расстановка последний раз легла в браузер
   let saveWarned = false;
@@ -669,7 +354,6 @@
 
   function save() {
     saveTimer = null;
-    scheduleServer();            // копия в проект идёт параллельно и не зависит от браузера
     if (!storageOk) { paintSaveState(); return; }
     const t = Date.now();
     try {
@@ -695,14 +379,7 @@
   function paintSaveState() {
     const el = $('saveState');
     if (!el) return;
-    if (serverOk === true && (serverAt || edited || startedFromSave)) {
-      el.textContent = '💾 сохранено в проекте' + (serverAt ? ', ' + fmtStamp(serverAt) : '');
-      el.className = 'save-state ok';
-      el.title = 'Расстановка лежит файлом рядом с инструментом (saved_placement.json): переживает смену адреса превью, ' +
-        'перезапуск и другой браузер. Плюс копия в этом браузере. Надёжная выгрузка — «⬇ JSON» → «📋 Скопировать».';
-      return;
-    }
-    if (!storageOk && serverOk !== true) {
+    if (!storageOk) {
       el.textContent = '💾 автосохранения нет — «⬇ JSON»';
       el.className = 'save-state bad';
       el.title = 'Браузер не даёт этой странице писать в локальное хранилище (файл вместо адреса, приватный режим, выключенные данные сайтов). Без автосохранения единственная копия — скачанный JSON.';
@@ -721,20 +398,11 @@
       el.className = 'save-state';
     }
     el.title = 'Автосохранение живёт в этом браузере и только по этому адресу (' + location.origin + '): '
-      + 'обновление страницы переживает, смену адреса, браузера или телефона — нет. Надёжная копия — «⬇ JSON».'
-      + (serverOk === false ? ' Копия в проект недоступна: страница открыта не через serve.py (обычная статика).' : '');
+      + 'обновление страницы переживает, смену адреса, браузера или телефона — нет. Надёжная копия — «⬇ JSON».';
   }
 
   // Не терять последнюю правку, если вкладку закрыли в те 200 мс до сохранения.
-  addEventListener('pagehide', () => {
-    if (saveTimer) { clearTimeout(saveTimer); save(); }
-    if (serverTimer && state.items.length && navigator.sendBeacon) {
-      clearTimeout(serverTimer);
-      serverTimer = null;
-      const body = JSON.stringify({ v: 2, t: Date.now(), items: state.items });
-      try { navigator.sendBeacon(SERVER_URL, new Blob([body], { type: 'application/json' })); } catch (e) { /* уже неважно */ }
-    }
-  });
+  addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); save(); } });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && saveTimer) { clearTimeout(saveTimer); save(); }
   });
@@ -766,9 +434,6 @@
         delete item.bind;
         delete item.sy;
       }
-      // 2026-12-27: гамак перерисован со столбами и лежит под новым именем —
-      // старые расстановки и дефолты помнят прежний путь.
-      if (item.src === 'hammock.webp' || item.src === 'hammock.png') item.src = 'hammock_poles.webp';
       // Спрайты переехали в WebP (лёгкие копии), старые сейвы помнят .png.
       if (typeof item.src === 'string' && item.src.endsWith('.png')) {
         item.src = item.src.replace(/\.png$/, '.webp');
@@ -895,7 +560,7 @@
     active.set(pid(e), localPoint(e));
     if (active.size === 2) { startPinch(); return; }
     if (e.target.closest('.item')) return;   // по предмету работает своё перетаскивание
-    pan = { x: e.clientX, y: e.clientY, panX: view.panX, panY: view.panY, moved: false };
+    pan = { x: e.clientX, y: e.clientY, panX: view.panX, panY: view.panY };
     scaler.classList.add('panning');
     e.preventDefault();
   });
@@ -905,7 +570,6 @@
     if (active.has(id)) active.set(id, localPoint(e));
     if (pinch && active.size >= 2) { updatePinch(); return; }
     if (pan) {
-      if (!pan.moved && Math.abs(e.clientX - pan.x) + Math.abs(e.clientY - pan.y) > 3) pan.moved = true;
       view.panX = pan.panX + (e.clientX - pan.x);
       view.panY = pan.panY + (e.clientY - pan.y);
       applyView();
@@ -941,8 +605,6 @@
     active.delete(pid(e));
     if (active.size < 2) pinch = null;
     if (active.size === 0) {
-      // Щёлкнули по заднику, не сдвинув сцену — снимаем выделение.
-      if (pan && !pan.moved && state.selectedId) select(null);
       pan = null;
       scaler.classList.remove('panning');
     }
@@ -963,7 +625,6 @@
     if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomBy(ZOOM_STEP); return; }
     if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomBy(1 / ZOOM_STEP); return; }
     if (e.key === '0') { e.preventDefault(); resetView(); return; }
-    if (e.key.toLowerCase() === 'f' && state.selectedId) { e.preventDefault(); focusOn(state.selectedId); return; }
     const it = byId(state.selectedId);
     if (!it) return;
     const step = e.shiftKey ? 10 : 1;
@@ -1025,26 +686,9 @@
     render();
   }));
 
-  $('btnFocus').addEventListener('click', () => { if (state.selectedId) focusOn(state.selectedId); });
   $('btnUp').addEventListener('click', () => { if (state.selectedId) moveLayer(state.selectedId, 1); });
   $('btnDown').addEventListener('click', () => { if (state.selectedId) moveLayer(state.selectedId, -1); });
   $('chkGrid').addEventListener('change', e => { $('grid').style.display = e.target.checked ? 'block' : 'none'; });
-  $('chkAnim').checked = animOn;
-  document.documentElement.dataset.picnicAnim = animOn ? 'on' : 'off';
-  $('chkAnim').addEventListener('change', e => {
-    animOn = e.target.checked;
-    document.documentElement.dataset.picnicAnim = animOn ? 'on' : 'off';
-    try { localStorage.setItem(ANIM_KEY, animOn ? '1' : '0'); } catch (err) { /* режим без хранилища */ }
-    render();
-  });
-  addEventListener('pointerdown', listPointerDown);
-  addEventListener('pointermove', listPointerMove, { passive: false });
-  addEventListener('pointerup', listPointerUp);
-  addEventListener('pointercancel', listPointerUp);
-  addEventListener('keydown', e => {
-    if (e.key === 'Escape' && state.selectedId) { e.preventDefault(); select(null); }
-  });
-  document.addEventListener('visibilitychange', syncAnimPause);
   $('btnUndo').addEventListener('click', undo);
   $('btnRedo').addEventListener('click', redo);
 
@@ -1059,61 +703,17 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
 
-  // Скачивание может быть заблокировано (превью в iframe, «не спрашивать про загрузки»):
-  // поэтому копия расстановки — это в первую очередь ТЕКСТ, который человек копирует сам,
-  // а файл — необязательный бонус. Молчаливое «скачал» больше не врём.
-  function jsonName() {
+  $('btnJson').addEventListener('click', () => {
     // Дата в имени: несколько копий не затирают друг друга, видно, какая свежее.
     const d = new Date();
     const pad = n => String(n).padStart(2, '0');
-    return `picnic_placement_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+    const name = `picnic_placement_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
       `_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
-  }
-
-  function openJsonPanel() {
-    $('jsonOut').value = JSON.stringify(state.items, null, 1);
-    $('jsonPanel').hidden = false;
-    $('jsonOut').scrollTop = 0;
-    $('btnCopyJson').focus();
-  }
-
-  function closeJsonPanel() { $('jsonPanel').hidden = true; }
-
-  $('btnJson').addEventListener('click', openJsonPanel);
-  $('btnCloseJson').addEventListener('click', closeJsonPanel);
-  $('jsonPanel').addEventListener('click', e => { if (e.target === $('jsonPanel')) closeJsonPanel(); });
-
-  $('btnCopyJson').addEventListener('click', async () => {
-    const out = $('jsonOut');
-    out.value = JSON.stringify(state.items, null, 1);
-    let copied = false;
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(out.value);
-        copied = true;
-      }
-    } catch (e) { copied = false; }
-    if (!copied) {
-      out.focus();
-      out.select();
-      try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
-    }
-    if (copied) {
-      out.blur();            // снимаем выделение, чтобы случайный клик его не сбил
-      toast('Скопировал в буфер — вставляй в заметки или в чат (Ctrl+V).');
-    } else {
-      out.focus();
-      out.select();
-      toast('Браузер не дал скопировать сам — текст выделен, нажми Ctrl+C (⌘C), чтобы забрать его.', true);
-    }
-  });
-
-  $('btnDownloadJson').addEventListener('click', () => {
-    try {
-      download(new Blob([JSON.stringify(state.items, null, 1)], { type: 'application/json' }), jsonName());
-      toast('Файл отдан браузеру. Если в загрузках пусто — превью блокирует скачивание: копируй текст кнопкой «📋 Скопировать».');
+      download(new Blob([JSON.stringify(state.items, null, 1)], { type: 'application/json' }), name);
+      toast('Скачал ' + name + ' — это независимая копия расстановки; вернуть её можно кнопкой «⬆ JSON».');
     } catch (e) {
-      toast('Не удалось отдать файл: ' + e.message + ' — копируй текст кнопкой «📋 Скопировать».', true);
+      toast('Не удалось скачать файл: ' + e.message, true);
     }
   });
 
@@ -1127,50 +727,32 @@
     const body = state.items.map(it => '  ' + JSON.stringify(it)).join(',\n');
     try {
       download(new Blob([head + body + '\n];\n'], { type: 'text/javascript' }), 'placements_default.js');
-      toast('placements_default.js отдан браузеру. Если файл не появился — превью блокирует скачивание: скажи агенту, он выгрузит сам.');
+      toast('Скачал placements_default.js — замени им файл в assets/, и эта расстановка станет стартовой для всех.');
     } catch (e) {
       toast('Не удалось скачать файл: ' + e.message, true);
     }
   });
 
-  async function applyJsonText(text) {
-    let data;
-    try { data = JSON.parse(text); }
-    catch (err) { toast('Это не JSON: ' + err.message, true); return; }
-    if (!validate(data)) { toast('JSON не похож на расстановку пикника', true); return; }
-    const items = migrate(data);
-    pushHistory();
-    state.items = items;
-    state.selectedId = null;
-    const bad = await preload(items.map(i => i.src));
-    render();
-    fit();
-    if (bad.length) banner('Не загрузились спрайты: ' + bad.join(', '));
-    else hideBanner();
-    $('jsonIn').value = '';
-    closeJsonPanel();
-    toast('Расстановка загружена: ' + items.length + ' предметов.');
-  }
-
-  function wireJsonFile(input) {
-    $(input).addEventListener('change', e => {
-      const file = e.target.files && e.target.files[0];
-      e.target.value = '';
-      if (!file) return;
-      file.text()
-        .then(applyJsonText)
-        .catch(err => toast('Не удалось прочитать файл: ' + err.message, true));
-    });
-  }
-
-  // Вставка текстом — главный путь, когда скачивание/выбор файла в превью недоступны
-  $('btnApplyJson').addEventListener('click', () => {
-    const text = $('jsonIn').value.trim();
-    if (!text) { toast('Сначала вставь JSON в поле выше.', true); return; }
-    applyJsonText(text);
+  $('fileJson').addEventListener('change', e => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    file.text().then(async text => {
+      let data;
+      try { data = JSON.parse(text); }
+      catch (err) { toast('Это не JSON: ' + err.message, true); return; }
+      if (!validate(data)) { toast('JSON не похож на расстановку пикника', true); return; }
+      const items = migrate(data);
+      pushHistory();
+      state.items = items;
+      state.selectedId = null;
+      const bad = await preload(items.map(i => i.src));
+      render();
+      fit();
+      if (bad.length) banner('Не загрузились спрайты: ' + bad.join(', '));
+      else hideBanner();
+    }).catch(err => toast('Не удалось прочитать файл: ' + err.message, true));
   });
-  wireJsonFile('fileJson');
-  wireJsonFile('fileJson2');
 
   $('btnReset').addEventListener('click', async () => {
     if (!confirm('Вернуть исходную расстановку? Текущую можно сначала сохранить кнопкой «⬇ JSON».')) return;
@@ -1233,7 +815,7 @@
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('браузер не отдал PNG (canvas.toBlob вернул пусто)');
       download(blob, 'picnic_mockup.png');
-      toast('PNG 768×1376 отдан браузеру. Если в загрузках пусто — превью блокирует скачивание: открой страницу по прямой ссылке.');
+      toast('PNG 768×1376 готов');
     } catch (err) {
       toast('PNG не собрался: ' + err.message, true);
     } finally {
@@ -1252,17 +834,7 @@
   }
 
   async function main() {
-    // Сначала спрашиваем проект: копия в браузере живёт по одному адресу, копия в проекте — всегда.
-    const project = await readServerSave();
-    let saved = readSave();
-    let fromProject = false;
-    if (saved && project && project.t && saved.t && project.t > saved.t) {
-      saved = project;                       // в проекте копия свежее — берём её
-      fromProject = true;
-    } else if (!saved && project) {
-      saved = project;                       // браузер пуст (другой адрес, другой браузер)
-      fromProject = true;
-    }
+    const saved = readSave();
     let data = saved ? saved.items : null;
     if (!data) {
       try {
@@ -1289,22 +861,16 @@
     render();
     syncUndo();
 
-    if (!storageOk && serverOk !== true) {
+    if (!storageOk) {
       banner('Автосохранения нет: браузер не даёт этой странице писать в локальное хранилище ' +
         '(файл вместо адреса, приватный режим, выключенные данные сайтов). Расстановка проживёт ' +
         'только до закрытия вкладки — скачивай её кнопкой «⬇ JSON» и возвращай кнопкой «⬆ JSON».');
     }
     startedFromSave = !!saved;
-    // Расстановка пришла из браузера — сразу кладём её в проект, не дожидаясь правки:
-    // иначе смена адреса превью снова всё унесёт. Если сервер только раздаёт файлы, POST молча
-    // провалится, и подпись честно скажет, что копия одна — в браузере.
-    if (saved && !fromProject) saveServer();
     if (saved) {
-      if (fromProject) { serverAt = saved.t; } else { savedAt = saved.t; }
+      savedAt = saved.t;
       paintSaveState();
-      toast(fromProject
-        ? 'Загрузил твою расстановку из проекта' + (saved.t ? ' (сохранена ' + fmtStamp(saved.t) + ')' : '')
-        : 'Загрузил твою расстановку из браузера' + (saved.t ? ' (сохранена ' + fmtStamp(saved.t) + ')' : ''));
+      toast('Загрузил твою расстановку из браузера' + (saved.t ? ' (сохранена ' + fmtStamp(saved.t) + ')' : ''));
     } else {
       paintSaveState();
     }
