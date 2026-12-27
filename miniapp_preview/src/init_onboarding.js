@@ -20,6 +20,7 @@ import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEE
 import { initDevTools, rerenderDevTools } from './dev_tools.js';
 import { VALENTINE_TRAIL_REWARDS, isValentineTrailArchived, initValentineEvent, registerValentineHooks, isValentineEventWindow, rollValentineBoardDrop, collectValentineBoardLoot, completeValentineVoluntarily, refreshValentineUi, valentineTrailSouvenirArchive, isValentineSouvenirPending, openValentineSouvenirModal } from './valentine_event.js';
 import { SPRING_TRAIL_REWARDS, initSpringEvent, isSpringEventWindow, isSpringTrailArchived, registerSpringHooks, rollSpringBoardDrop, collectSpringBoardLoot, completeSpringVoluntarily, springTrailSouvenirArchive, isSpringSouvenirPending, openSpringSouvenirModal } from './spring_event.js';
+import { HANGAR_PICNIC_TRAIL_REWARDS, initHangarPicnic as initHangarPicnicEvent, isHangarPicnicEventWindow, isHangarPicnicTrailArchived, registerHangarPicnicHooks, rollHangarPicnicBoardDrop, collectHangarPicnicBoardLoot, completeHangarPicnic, hangarPicnicTrailSouvenirArchive, isHangarPicnicSouvenirPending, openHangarPicnicSouvenirModal } from './hangar_picnic_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
 export function positionGameSettings() {
@@ -1054,6 +1055,10 @@ export function init() {
     openValentineSouvenir: () => openValentineSouvenirModal(),
     springSouvenirPending: () => isSpringSouvenirPending(),
     openSpringSouvenir: () => openSpringSouvenirModal(),
+    isHangarPicnicReward: id => HANGAR_PICNIC_TRAIL_REWARDS.some(reward => reward.id === id),
+    isHangarPicnicTrailArchived,
+    hangarPicnicSouvenirPending: () => isHangarPicnicSouvenirPending(),
+    openHangarPicnicSouvenir: () => openHangarPicnicSouvenirModal(),
   });
   // Monthly packs: cached months go in before the first paint, then the pack
   // fetch is fire-and-forget so a slow GitHub Pages never delays the frame.
@@ -1081,6 +1086,11 @@ export function init() {
     onCalendarChanged: () => { if (Array.isArray(S?.board) && S.board.some(cell => cell?.springLoot)) renderBoard(); },
   });
   initSpringEvent();
+  registerHangarPicnicHooks({
+    onProgressChanged: scheduleCloudProfileSync,
+    onCalendarChanged: () => { if (Array.isArray(S?.board) && S.board.some(cell => cell?.picnicLoot)) renderBoard(); },
+  });
+  initHangarPicnicEvent();
   showClassPicker();
   initUpdateNotice();
   initStoryLore();
@@ -1560,6 +1570,11 @@ const _RAID_PUBLIC_API = {
   collectSpringBoardLoot,
   completeSpringVoluntarily,
   springTrailSouvenirArchive,
+  isHangarPicnicEventWindow,
+  rollHangarPicnicBoardDrop,
+  collectHangarPicnicBoardLoot,
+  completeHangarPicnic,
+  hangarPicnicTrailSouvenirArchive,
   getUnlockedSeasonalClassIds,
   getMissingFestiveGear,
   hasPilotSantaHat,

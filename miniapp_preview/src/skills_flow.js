@@ -15,6 +15,7 @@ import { closeAdventModal, stopGarageSnow } from './advent_cosmetics.js';
 import { closeSeasonalModal, rollSeasonalBoardOrnamentDrop, showSeasonalCombatToast } from './seasonal_event.js';
 import { isValentineEventWindow, rollValentineBoardDrop } from './valentine_event.js';
 import { isSpringEventWindow, rollSpringBoardDrop } from './spring_event.js';
+import { isHangarPicnicEventWindow, recordHangarPicnicSpecialKill, rollHangarPicnicBoardDrop } from './hangar_picnic_event.js';
 // --- HUD ------------------------------------------------------------------
 export function fmt(n) { return String(Math.max(0, Math.round(n))); }
 
@@ -1349,6 +1350,19 @@ export function registerSkullEnd(s, slot) {
       S.board[slot] = { type: 'ornament', springLoot: { ...springDrop.loot } };
       queueCombatHaptic('trophySpawn');
       if (springDrop.toast) showSeasonalCombatToast(springDrop.toast);
+    }
+  }
+  if (hasSeasonalModal && isHangarPicnicEventWindow() && (!S.board[slot] || S.board[slot].type === 'empty')) {
+    if (s.boss || s.promotedByBigGame) recordHangarPicnicSpecialKill();
+    const picnicBoardLoot = S.board.filter(cell => cell?.type === 'ornament' && cell.picnicLoot).map(cell => cell.picnicLoot);
+    const picnicDrop = rollHangarPicnicBoardDrop({
+      region: RUN_REGION || RAID_REGION || 'earth', isBoss: !!s.boss,
+      boardLoot: picnicBoardLoot, canSpawn: canSpawnOrnament, runState: S,
+    });
+    if (canSpawnOrnament && picnicDrop?.loot && (!S.board[slot] || S.board[slot].type === 'empty')) {
+      S.board[slot] = { type: 'ornament', picnicLoot: { ...picnicDrop.loot } };
+      queueCombatHaptic('trophySpawn');
+      if (picnicDrop.toast) showSeasonalCombatToast(picnicDrop.toast);
     }
   }
   // Seasonal physical loot gets first use of the killed enemy's cell. If a

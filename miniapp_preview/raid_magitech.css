@@ -11714,3 +11714,921 @@ button {touch-action:manipulation}
 .spring-trail-sample { width: 96px; height: 54px; display: block; overflow: visible; }
 .trail-card .spring-trail-sample { width: 100%; height: auto; max-width: 110px; }
 .style-chip .spring-trail-sample { width: 44px; height: 26px; flex: 0 0 auto; }
+
+/* ===== Hangar Picnic scene animation (ported 2026-12-27 from
+   design/mockups/picnic/placement_tool/*.css; selectors scoped to
+   .garage-hangar-picnic-scene, placement pause html[data-picnic-anim]
+   mapped to the app-wide html[data-raid-motion="off"] guard) ===== */
+
+.picnic-trail-sample { width: 96px; height: 54px; display: block; overflow: visible; }
+.trail-card .picnic-trail-sample { width: 100%; height: auto; max-width: 110px; }
+.style-chip .picnic-trail-sample { width: 44px; height: 26px; display: block; overflow: visible; flex: 0 0 auto; }
+
+/* --- Hangar Picnic: washbasin_anim.css (source: design/mockups/picnic/placement_tool/washbasin_anim.css) --- */
+
+.garage-hangar-picnic-scene .wa-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;            
+  overflow: hidden;
+  border-radius: inherit;
+  --wa-sprite: none;               
+}
+.garage-hangar-picnic-scene .wa-layer.wa-paused *, html[data-raid-motion="off"] .garage-hangar-picnic-scene .wa-layer * {
+  animation-play-state: paused !important;
+}
+.garage-hangar-picnic-scene .wa-drop {
+  position: absolute;
+  left: 46.1%;
+  top: 15.6%;
+  width: 1.5%;
+  height: 2.6%;
+  margin-left: -0.75%;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: radial-gradient(ellipse at 40% 30%, rgba(235, 253, 255, .95), rgba(120, 215, 250, .75) 45%, rgba(60, 150, 205, .45) 75%, rgba(30, 90, 130, 0) 100%);
+  box-shadow: 0 0 5px rgba(130, 225, 255, .55);
+  opacity: 0;
+  animation: wa-fall 2.2s linear infinite;
+  animation-delay: var(--wa-delay, 0s);
+  will-change: transform, opacity;
+}
+@keyframes wa-fall {
+  0%   { transform: translateY(0) scale(.75, 1.15); opacity: 0; }
+  10%  { opacity: .95; }
+  70%  { opacity: .85; }
+  88%  { transform: translateY(720%) scale(.9, 1.35); opacity: .55; }
+  100% { transform: translateY(820%) scale(1.35, .45); opacity: 0; }
+}
+.garage-hangar-picnic-scene .wa-thread {
+  position: absolute;
+  left: 46.1%;
+  top: 15.4%;
+  width: .55%;
+  height: 19%;
+  margin-left: -.275%;
+  background: linear-gradient(to bottom, rgba(170, 240, 255, .30), rgba(150, 230, 255, .12) 55%, rgba(150, 230, 255, 0));
+  filter: blur(.8px);
+  opacity: .35;
+  animation: wa-thread 2.2s ease-in-out infinite;
+}
+@keyframes wa-thread {
+  0%, 100% { opacity: .18; }
+  50%      { opacity: .40; }
+}
+.garage-hangar-picnic-scene .wa-ripple {
+  position: absolute;
+  left: 47.2%;
+  top: 36.6%;
+  width: 54%;
+  height: 7.4%;
+  transform: translate(-50%, -50%) scale(.12);
+  border: 1px solid rgba(160, 235, 255, .6);
+  border-radius: 50%;
+  opacity: 0;
+  animation: wa-ripple 3.3s ease-out infinite;
+  animation-delay: var(--wa-delay, 0s);
+  will-change: transform, opacity;
+}
+@keyframes wa-ripple {
+  0%   { transform: translate(-50%, -50%) scale(.10); opacity: 0; }
+  14%  { opacity: .50; }
+  55%  { opacity: .26; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+.garage-hangar-picnic-scene .wa-runes {
+  position: absolute;
+  inset: 0;
+  background-image: var(--wa-sprite);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  mix-blend-mode: screen;
+  opacity: 0;
+  clip-path: inset(39.3% 2.5% 52.2% 2.5%);
+  animation: wa-runes 5.4s ease-in-out infinite;
+  filter: brightness(1.40) saturate(1.65);
+}
+@keyframes wa-runes {
+  0%, 100% { opacity: .04; filter: brightness(1.22) saturate(1.50); }
+  31%      { opacity: .30; filter: brightness(1.60) saturate(1.80); }
+  44%      { opacity: .12; }
+  61%      { opacity: .26; filter: brightness(1.52) saturate(1.75); }
+  78%      { opacity: .07; }
+}
+.garage-hangar-picnic-scene .wa-shimmer {
+  position: absolute;
+  left: 47%;
+  top: 36.5%;
+  width: 50%;
+  height: 6%;
+  margin-left: -25%;
+  margin-top: -3%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%, rgba(170, 245, 255, .28), rgba(120, 220, 255, .10) 45%, transparent 72%);
+  filter: blur(2.5px);
+  animation: wa-shimmer 5.4s ease-in-out infinite;
+}
+@keyframes wa-shimmer {
+  0%, 100% { opacity: .30; transform: scale(.94, 1); }
+  50%      { opacity: .62; transform: scale(1.04, .92); }
+}
+@media (prefers-reduced-motion: reduce) {
+.garage-hangar-picnic-scene .wa-layer * { animation: none !important; }
+.garage-hangar-picnic-scene .wa-runes { opacity: .18; }
+.garage-hangar-picnic-scene .wa-shimmer { opacity: .35; }
+}
+
+/* --- Hangar Picnic: mangal_anim.css (source: design/mockups/picnic/placement_tool/mangal_anim.css) --- */
+
+.garage-hangar-picnic-scene .mg-layer {
+  overflow: visible;
+}
+.garage-hangar-picnic-scene .mg-halo {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  top: 40%;
+  height: 38%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 66%,
+    rgba(255, 152, 52, .40), rgba(255, 112, 22, .16) 46%, rgba(255, 90, 0, 0) 78%);
+  mix-blend-mode: screen;
+  animation: mg-halo 2.9s ease-in-out infinite;
+}
+@keyframes mg-halo {
+  0%, 100% { opacity: .5;  transform: scale(.99, .98); }
+  30%      { opacity: 1;   transform: scale(1.03, 1.02); }
+  56%      { opacity: .62; transform: scale(1, .99); }
+  78%      { opacity: .96; transform: scale(1.02, 1.01); }
+}
+.garage-hangar-picnic-scene .mg-bed {
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  top: 52%;
+  height: 15%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(255, 142, 42, .34), rgba(255, 84, 12, .12) 55%, rgba(255, 70, 0, 0) 80%);
+  mix-blend-mode: screen;
+  animation: mg-bed 1.7s ease-in-out infinite;
+}
+@keyframes mg-bed {
+  0%, 100% { opacity: .5;  transform: scale(1, 1); }
+  50%      { opacity: .88; transform: scale(1.03, .97); }
+}
+.garage-hangar-picnic-scene .mg-ember {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 2.6%;
+  height: 2.6%;
+  margin: -1.3% 0 0 -1.3%;
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    rgba(255, 228, 156, .95), rgba(255, 142, 32, .72) 44%, rgba(255, 90, 0, 0) 72%);
+  mix-blend-mode: screen;
+  animation: mg-ember var(--du, 3s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes mg-ember {
+  0%, 100% { opacity: .34; transform: scale(.8); }
+  44%      { opacity: 1;   transform: scale(1.16); }
+  71%      { opacity: .58; transform: scale(.94); }
+}
+.garage-hangar-picnic-scene .mg-flame {
+  position: absolute;
+  left: var(--x);
+  bottom: 34%;
+  width: 12%;
+  height: var(--hh, 34%);
+  margin-left: -6%;
+  transform-origin: 50% 100%;
+  border-radius: 50% 50% 46% 46% / 68% 68% 32% 32%;
+  background: radial-gradient(ellipse 50% 62% at 50% 78%,
+    rgba(255, 214, 126, .9), rgba(255, 166, 52, .82) 38%,
+    rgba(252, 104, 16, .5) 68%, rgba(255, 74, 0, 0) 86%);
+  filter: blur(.6px);
+  mix-blend-mode: screen;
+  animation: mg-flame var(--du, 1.4s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes mg-flame {
+  0%, 100% { transform: scale(.9, 1) skewX(0deg);        opacity: .8; }
+  18%      { transform: scale(1.12, .82) skewX(-7deg);   opacity: 1; }
+  42%      { transform: scale(.82, 1.24) skewX(5deg);    opacity: .62; }
+  66%      { transform: scale(1.08, .9) skewX(-4deg);    opacity: .98; }
+  86%      { transform: scale(.94, 1.1) skewX(3deg);     opacity: .74; }
+}
+.garage-hangar-picnic-scene .mg-spark {
+  position: absolute;
+  left: var(--x);
+  top: 63%;
+  width: 2.2%;
+  height: 2.2%;
+  margin-left: -1.1%;
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    #fff8dd, rgba(255, 198, 92, .95) 42%, rgba(255, 120, 20, 0) 72%);
+  box-shadow: 0 0 6px 2px rgba(255, 176, 66, .55);
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: mg-spark var(--du, 3s) linear var(--dl, 0s) infinite;
+}
+@keyframes mg-spark {
+  0%   { top: 63%; transform: translateX(0) scale(1);               opacity: 0; }
+  10%  {                                                             opacity: 1; }
+  55%  {                                                             opacity: .85; }
+  100% { top: 26%; transform: translateX(var(--dx, 8px)) scale(.3);  opacity: 0; }
+}
+
+/* --- Hangar Picnic: canopy_light.css (source: design/mockups/picnic/placement_tool/canopy_light.css) --- */
+
+@property --cn-fire-a { syntax: '<number>';     inherits: false; initial-value: .75; }
+@property --cn-flick-a { syntax: '<number>';     inherits: false; initial-value: .45; }
+@property --cn-rim-a { syntax: '<number>';     inherits: false; initial-value: .5; }
+@property --cn-shade-a { syntax: '<number>';     inherits: false; initial-value: .75; }
+@property --cn-shade-x { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+.garage-hangar-picnic-scene .cn-fire, .garage-hangar-picnic-scene .cn-flicker, .garage-hangar-picnic-scene .cn-rim, .garage-hangar-picnic-scene .cn-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.garage-hangar-picnic-scene .cn-fire {
+  --cn-fire-a: .75;
+  background:
+    radial-gradient(ellipse 34% 16% at 72% 14%,
+      rgba(255, 156, 58, calc(.26 * var(--cn-fire-a))),
+      rgba(255, 126, 30, calc(.12 * var(--cn-fire-a))) 50%,
+      rgba(255, 98, 0, 0) 100%),
+    radial-gradient(ellipse 54% 22% at 60% 16%,
+      rgba(255, 140, 44, calc(.08 * var(--cn-fire-a))),
+      rgba(255, 120, 26, calc(.03 * var(--cn-fire-a))) 55%,
+      rgba(255, 98, 0, 0) 100%);
+  mix-blend-mode: screen;
+  animation: cn-fire 2.35s ease-in-out infinite;
+}
+@keyframes cn-fire {
+  0%, 100% { --cn-fire-a: .55; }
+  24%      { --cn-fire-a: 1; }
+  52%      { --cn-fire-a: .66; }
+  76%      { --cn-fire-a: .92; }
+}
+.garage-hangar-picnic-scene .cn-flicker {
+  --cn-flick-a: .45;
+  background: radial-gradient(ellipse 20% 10% at 80% 13%,
+    rgba(255, 200, 124, calc(.24 * var(--cn-flick-a))),
+    rgba(255, 138, 40, calc(.1 * var(--cn-flick-a))) 50%,
+    rgba(255, 110, 10, 0) 100%);
+  mix-blend-mode: screen;
+  animation: cn-flicker 1.45s ease-in-out infinite;
+}
+@keyframes cn-flicker {
+  0%, 100% { --cn-flick-a: .3; }
+  31%      { --cn-flick-a: .95; }
+  58%      { --cn-flick-a: .42; }
+  83%      { --cn-flick-a: .78; }
+}
+.garage-hangar-picnic-scene .cn-shade {
+  --cn-shade-a: .75;
+  --cn-shade-x: 0%;
+  background: radial-gradient(ellipse var(--rw, 11%) var(--rh, 5%) at
+      calc(var(--x, 30%) + var(--cn-shade-x)) var(--y, 18%),
+    rgba(12, 10, 8, calc(.24 * var(--cn-shade-a))),
+    rgba(12, 10, 8, calc(.1 * var(--cn-shade-a))) 52%,
+    rgba(12, 10, 8, 0) 100%);
+  mix-blend-mode: multiply;
+  animation: cn-shade var(--du, 15s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes cn-shade {
+  0%, 100% { --cn-shade-a: .55; --cn-shade-x: 0%; }
+  40%      { --cn-shade-a: 1;   --cn-shade-x: 2.2%; }
+  70%      { --cn-shade-a: .45; --cn-shade-x: -1.1%; }
+}
+.garage-hangar-picnic-scene .cn-rim {
+  --cn-rim-a: .5;
+  background: radial-gradient(ellipse 24% 3% at 70% 25%,
+    rgba(255, 192, 106, calc(.34 * var(--cn-rim-a))),
+    rgba(255, 146, 50, calc(.13 * var(--cn-rim-a))) 50%,
+    rgba(255, 120, 20, 0) 100%);
+  mix-blend-mode: screen;
+  animation: cn-rim 3.1s ease-in-out infinite;
+}
+@keyframes cn-rim {
+  0%, 100% { --cn-rim-a: .35; }
+  37%      { --cn-rim-a: 1; }
+  64%      { --cn-rim-a: .42; }
+  86%      { --cn-rim-a: .85; }
+}
+
+/* --- Hangar Picnic: hammock_light.css (source: design/mockups/picnic/placement_tool/hammock_light.css) --- */
+
+@property --hm-light-a { syntax: '<number>';    inherits: false; initial-value: .7; }
+@property --hm-shade-a { syntax: '<number>';    inherits: false; initial-value: .7; }
+@property --hm-shade-x { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@property --hm-rim-a { syntax: '<number>';    inherits: false; initial-value: .5; }
+.garage-hangar-picnic-scene .hm-light, .garage-hangar-picnic-scene .hm-shade, .garage-hangar-picnic-scene .hm-rim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.garage-hangar-picnic-scene .hm-light {
+  background:
+    radial-gradient(ellipse 32% 16% at 38% 52%,
+      rgba(255, 196, 112, calc(.24 * var(--hm-light-a))),
+      rgba(255, 150, 60, calc(.08 * var(--hm-light-a))) 55%,
+      rgba(255, 120, 30, 0) 100%),
+    radial-gradient(ellipse 24% 12% at 62% 58%,
+      rgba(255, 174, 82, calc(.16 * var(--hm-light-a))),
+      rgba(255, 120, 30, 0) 100%);
+  mix-blend-mode: screen;
+  animation: hm-light 5.8s ease-in-out infinite;
+}
+@keyframes hm-light {
+  0%, 100% { --hm-light-a: .45; }
+  38%      { --hm-light-a: 1; }
+  67%      { --hm-light-a: .62; }
+  84%      { --hm-light-a: .88; }
+}
+.garage-hangar-picnic-scene .hm-shade {
+  background: radial-gradient(ellipse var(--rx, 22%) var(--ry, 11%) at
+      calc(var(--x, 35%) + var(--hm-shade-x)) var(--y, 55%),
+    rgba(8, 7, 6, calc(.30 * var(--hm-shade-a))),
+    rgba(8, 7, 6, calc(.12 * var(--hm-shade-a))) 52%,
+    rgba(8, 7, 6, 0) 100%);
+  mix-blend-mode: multiply;
+  animation: hm-shade var(--du, 8.6s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes hm-shade {
+  0%, 100% { --hm-shade-a: .45; --hm-shade-x: 0%; }
+  42%      { --hm-shade-a: 1; --hm-shade-x: 2.4%; }
+  72%      { --hm-shade-a: .55; --hm-shade-x: -1.2%; }
+}
+.garage-hangar-picnic-scene .hm-rim {
+  background: radial-gradient(ellipse 28% 4% at 48% 69%,
+    rgba(255, 190, 105, calc(.20 * var(--hm-rim-a))),
+    rgba(255, 146, 50, calc(.07 * var(--hm-rim-a))) 55%,
+    rgba(255, 120, 20, 0) 100%);
+  mix-blend-mode: screen;
+  animation: hm-rim 7.4s ease-in-out infinite;
+}
+@keyframes hm-rim {
+  0%, 100% { --hm-rim-a: .35; }
+  44%      { --hm-rim-a: 1; }
+  76%      { --hm-rim-a: .48; }
+}
+html[data-raid-motion="off"] .garage-hangar-picnic-scene .hm-layer * {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+.garage-hangar-picnic-scene .hm-layer * { animation: none !important; }
+}
+
+/* --- Hangar Picnic: hood_anim.css (source: design/mockups/picnic/placement_tool/hood_anim.css) --- */
+
+.garage-hangar-picnic-scene .hd-layer {
+  overflow: visible;
+}
+.garage-hangar-picnic-scene .hd-smoke {
+  position: absolute;
+  left: var(--x, 50%);
+  top: 2%;
+  width: 11%;
+  height: 15%;
+  margin-left: -5.5%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(206, 216, 228, .26), rgba(186, 198, 214, .13) 44%, rgba(176, 188, 202, 0) 72%);
+  filter: blur(3.5px);
+  opacity: 0;
+  animation: hd-smoke-rise var(--du, 7s) ease-out var(--dl, 0s) infinite;
+}
+@keyframes hd-smoke-rise {
+  0%   { top: 2%;    transform: translateX(0) scale(.45, .5);                   opacity: 0; }
+  12%  {                                                                        opacity: .42; }
+  34%  {                                                                        opacity: .34; }
+  62%  {                                                                        opacity: .22; }
+  100% { top: -26%; transform: translateX(var(--dx, -10px)) scale(1.7, 2.9);    opacity: 0; }
+}
+.garage-hangar-picnic-scene .hd-heat {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 62%;
+  height: 34%;
+  border-radius: 50% 50% 46% 46% / 70% 70% 30% 30%;
+  background: radial-gradient(ellipse at 50% 92%,
+    rgba(255, 158, 66, .30), rgba(255, 122, 30, .13) 44%, rgba(255, 96, 0, 0) 76%);
+  mix-blend-mode: screen;
+  animation: hd-heat 4.6s ease-in-out infinite;
+}
+@keyframes hd-heat {
+  0%, 100% { opacity: .45; transform: scale(1, 1); }
+  28%      { opacity: .78; transform: scale(1.02, 1.04); }
+  61%      { opacity: .52; transform: scale(.99, .98); }
+  83%      { opacity: .72; transform: scale(1.01, 1.02); }
+}
+.garage-hangar-picnic-scene .hd-gleam {
+  position: absolute;
+  left: var(--x, 35%);
+  top: var(--y, 40%);
+  width: var(--sw, 30%);
+  height: var(--sh, 18%);
+  margin-left: calc(var(--sw, 30%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(255, 224, 178, .26), rgba(255, 198, 128, .12) 45%, rgba(255, 180, 90, 0) 74%);
+  mix-blend-mode: screen;
+  animation: hd-gleam var(--du, 8s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes hd-gleam {
+  0%, 100% { opacity: .18; transform: translateX(0) scale(1, 1); }
+  35%      { opacity: .42; transform: translateX(var(--dx, 8px)) scale(1.06, 1.1); }
+  68%      { opacity: .24; transform: translateX(calc(var(--dx, 8px) * -.6)) scale(.97, .95); }
+}
+.garage-hangar-picnic-scene .hd-spark {
+  position: absolute;
+  left: 50%;
+  top: 3.4%;
+  width: 2.4%;
+  height: 1.9%;
+  margin-left: -1.2%;
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    rgba(255, 240, 205, .9), rgba(255, 190, 110, .5) 46%, rgba(255, 160, 70, 0) 74%);
+  opacity: 0;
+  animation: hd-spark 5.4s ease-in-out 1.6s infinite;
+}
+@keyframes hd-spark {
+  0%, 76%, 100% { opacity: 0; }
+  82%           { opacity: .75; }
+  92%           { opacity: .15; }
+}
+
+/* --- Hangar Picnic: moss_anim.css (source: design/mockups/picnic/placement_tool/moss_anim.css) --- */
+
+.garage-hangar-picnic-scene .ms-layer {
+  overflow: visible;
+}
+.garage-hangar-picnic-scene .ms-glow {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 28%;
+  height: 58%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 62%,
+    rgba(255, 150, 58, .13), rgba(255, 96, 20, .05) 52%, rgba(255, 90, 0, 0) 78%);
+  mix-blend-mode: screen;
+  animation: ms-glow 4.7s ease-in-out infinite;
+}
+@keyframes ms-glow {
+  0%, 100% { opacity: .38; transform: scale(.99, .98); }
+  34%      { opacity: .66; transform: scale(1.02, 1.01); }
+  62%      { opacity: .48; transform: scale(1, .99); }
+  82%      { opacity: .6;  transform: scale(1.01, 1); }
+}
+.garage-hangar-picnic-scene .ms-spark {
+  position: absolute;
+  left: var(--x);
+  top: var(--y0);
+  width: 2.6%;
+  height: 2.6%;
+  margin-left: -1.3%;
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    #fff8dd, rgba(255, 198, 92, .95) 42%, rgba(255, 120, 20, 0) 72%);
+  box-shadow: 0 0 6px 2px rgba(255, 176, 66, .55);
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: ms-spark var(--du, 14s) linear var(--dl, 0s) infinite;
+}
+@keyframes ms-spark {
+  0%   { top: var(--y0); transform: translateX(0) scale(1);                      opacity: 0; }
+  10%  {                                                                        opacity: 1; }
+  30%  {                                                                        opacity: .8; }
+  45%  { top: var(--y1); transform: translateX(var(--dx, 3px)) scale(.3);       opacity: 0; }
+  100% { top: var(--y1); transform: translateX(var(--dx, 3px)) scale(.3);       opacity: 0; }
+}
+
+/* --- Hangar Picnic: fan_anim.css (source: design/mockups/picnic/placement_tool/fan_anim.css) --- */
+
+.garage-hangar-picnic-scene .fan-layer {
+  overflow: visible;
+}
+.garage-hangar-picnic-scene .fan-stage {
+  position: absolute;
+  
+  left: -29.411765%;   
+  top: 1.079870%;      
+  width: 142.857143%;  
+  height: 73.434082%;  
+  perspective: var(--fan-perspective, 1800px);
+  perspective-origin: 50% 50%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+.garage-hangar-picnic-scene .fan-tilt {
+  position: absolute;
+  inset: 0;
+  
+  transform: rotateY(-45deg);
+  transform-origin: 50% 50%;
+  transform-style: preserve-3d;
+  backface-visibility: visible;
+}
+.garage-hangar-picnic-scene .fan-rotor, .garage-hangar-picnic-scene .fan-hub {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  transform-origin: 50% 50%;
+  transform-style: preserve-3d;
+  backface-visibility: visible;
+}
+.garage-hangar-picnic-scene .fan-rotor {
+  transform: rotateZ(0deg);
+  animation: fan-rotor-spin 7s linear infinite;
+  will-change: transform;
+}
+.garage-hangar-picnic-scene .fan-hub {
+  z-index: 2;
+}
+@keyframes fan-rotor-spin {
+  from { transform: rotateZ(0deg); }
+  to   { transform: rotateZ(360deg); }
+}
+.garage-hangar-picnic-scene .fan-layer.wa-paused .fan-rotor, html[data-raid-motion="off"] .garage-hangar-picnic-scene .fan-rotor {
+  animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+.garage-hangar-picnic-scene .fan-rotor { animation: none !important; }
+}
+
+/* --- Hangar Picnic: sun_anim.css (source: design/mockups/picnic/placement_tool/sun_anim.css) --- */
+
+@property --sun-glow-a { syntax: '<number>'; inherits: false; initial-value: .7; }
+@property --sun-halo-a { syntax: '<number>'; inherits: false; initial-value: .5; }
+.garage-hangar-picnic-scene .sun-motion {
+  position: relative;
+  width: 100%;
+  transform-origin: 50% 4%;
+}
+.garage-hangar-picnic-scene .sun-motion.sun-animated {
+  animation: sun-sway 8s ease-in-out infinite;
+}
+@keyframes sun-sway {
+  0%, 100% { transform: rotate(0deg); }
+  25%      { transform: rotate(1.1deg); }
+  50%      { transform: rotate(0deg); }
+  75%      { transform: rotate(-1.1deg); }
+}
+.garage-hangar-picnic-scene .sun-layer {
+  overflow: visible;
+}
+.garage-hangar-picnic-scene .sun-glow, .garage-hangar-picnic-scene .sun-halo {
+  position: absolute;
+  pointer-events: none;
+}
+.garage-hangar-picnic-scene .sun-glow {
+  --sun-glow-a: .7;
+  inset: 0;
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  background: radial-gradient(ellipse 36% 21.5% at 50% 70.5%,
+    rgba(255, 244, 178, calc(.42 * var(--sun-glow-a))),
+    rgba(255, 184, 65, calc(.20 * var(--sun-glow-a))) 58%,
+    rgba(255, 140, 30, 0) 100%);
+  mix-blend-mode: screen;
+  animation: sun-glow-pulse 4.8s ease-in-out infinite;
+}
+@keyframes sun-glow-pulse {
+  0%, 100% { --sun-glow-a: .42; }
+  38%      { --sun-glow-a: 1; }
+  68%      { --sun-glow-a: .58; }
+  84%      { --sun-glow-a: .86; }
+}
+.garage-hangar-picnic-scene .sun-halo {
+  --sun-halo-a: .5;
+  left: 50%;
+  top: 70.5%;
+  width: 88%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    rgba(255, 196, 82, calc(.20 * var(--sun-halo-a))),
+    rgba(255, 150, 45, calc(.08 * var(--sun-halo-a))) 48%,
+    rgba(255, 120, 20, 0) 72%);
+  mix-blend-mode: screen;
+  transform: translate(-50%, -50%);
+  animation: sun-halo-pulse 4.8s ease-in-out infinite;
+}
+@keyframes sun-halo-pulse {
+  0%, 100% { --sun-halo-a: .35; }
+  42%      { --sun-halo-a: 1; }
+  72%      { --sun-halo-a: .52; }
+}
+.garage-hangar-picnic-scene .sun-motion.wa-paused {
+  animation-play-state: paused !important;
+}
+.garage-hangar-picnic-scene .sun-layer.wa-paused *, html[data-raid-motion="off"] .garage-hangar-picnic-scene .sun-layer * {
+  animation-play-state: paused !important;
+}
+html[data-raid-motion="off"] .garage-hangar-picnic-scene .sun-motion {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+.garage-hangar-picnic-scene .sun-motion.sun-animated { animation: none !important; }
+.garage-hangar-picnic-scene .sun-layer * { animation: none !important; }
+}
+
+/* --- Hangar Picnic: items_anim.css (source: design/mockups/picnic/placement_tool/items_anim.css) --- */
+
+.garage-hangar-picnic-scene .it-layer {
+  overflow: visible;
+}
+.garage-hangar-picnic-scene .it-steam {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y0, 10%);
+  width: var(--sw, 11%);
+  height: var(--sh, 15%);
+  margin-left: calc(var(--sw, 11%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(var(--it-rgb, 215, 228, 240), .9), rgba(var(--it-rgb, 215, 228, 240), .55) 44%,
+    rgba(var(--it-rgb, 215, 228, 240), 0) 72%);
+  
+  filter: blur(.5px);
+  opacity: 0;
+  animation: it-steam var(--du, 7s) ease-out var(--dl, 0s) infinite;
+}
+@keyframes it-steam {
+  0%   { top: var(--y0, 10%); transform: translateX(0) scale(.45, .5);                 opacity: 0; }
+  12%  {                                                                                opacity: 1; }
+  34%  {                                                                                opacity: .92; }
+  62%  {                                                                                opacity: .72; }
+  100% { top: calc(var(--y0, 10%) - var(--rise, 26%));
+         transform: translateX(var(--dx, -8px)) scale(1.7, 2.9);                        opacity: 0; }
+}
+.garage-hangar-picnic-scene .it-gleam {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 45%);
+  width: var(--sw, 30%);
+  height: var(--sh, 16%);
+  margin-left: calc(var(--sw, 30%) / -2);
+  margin-top: calc(var(--sh, 16%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(var(--it-rgb, 255, 224, 178), .75), rgba(var(--it-rgb, 255, 224, 178), .4) 45%,
+    rgba(var(--it-rgb, 255, 224, 178), 0) 74%);
+  mix-blend-mode: screen;
+  animation: it-gleam var(--du, 8.5s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes it-gleam {
+  0%, 100% { opacity: .5; transform: translateX(0) scale(1, 1); }
+  35%      { opacity: 1; transform: translateX(var(--dx, 8px)) scale(1.06, 1.1); }
+  68%      { opacity: .7; transform: translateX(calc(var(--dx, 8px) * -.6)) scale(.97, .95); }
+}
+.garage-hangar-picnic-scene .it-flash {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 20%);
+  width: var(--sw, 2.6%);
+  height: var(--sh, 2%);
+  margin-left: calc(var(--sw, 2.6%) / -2);
+  margin-top: calc(var(--sh, 2%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    rgba(255, 242, 210, .95), rgba(var(--it-rgb, 255, 198, 120), .8) 46%,
+    rgba(var(--it-rgb, 255, 198, 120), 0) 74%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: it-flash var(--du, 5.4s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes it-flash {
+  0%, 55%, 100% { opacity: 0; }
+  66%           { opacity: 1; }
+  78%           { opacity: .55; }
+  90%           { opacity: .15; }
+}
+.garage-hangar-picnic-scene .it-flicker {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 50%);
+  width: var(--sw, 80%);
+  height: var(--sh, 40%);
+  margin-left: calc(var(--sw, 80%) / -2);
+  margin-top: calc(var(--sh, 40%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(var(--it-rgb, 255, 150, 58), calc(.75 * var(--it-a, 1))),
+    rgba(var(--it-rgb, 255, 150, 58), calc(.38 * var(--it-a, 1))) 55%,
+    rgba(var(--it-rgb, 255, 150, 58), 0) 80%);
+  mix-blend-mode: screen;
+  animation: it-flicker var(--du, 2.35s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes it-flicker {
+  0%, 100% { opacity: .5;  transform: scale(1, 1); }
+  30%      { opacity: .95; transform: scale(1.03, .97); }
+  58%      { opacity: .68; transform: scale(1.01, 1); }
+  80%      { opacity: .88; transform: scale(1.02, .99); }
+}
+.garage-hangar-picnic-scene .it-glow {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 50%);
+  width: var(--sw, 60%);
+  height: var(--sh, 30%);
+  margin-left: calc(var(--sw, 60%) / -2);
+  margin-top: calc(var(--sh, 30%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(var(--it-rgb, 255, 150, 58), calc(.5 * var(--it-a, 1))),
+    rgba(var(--it-rgb, 255, 150, 58), calc(.22 * var(--it-a, 1))) 52%,
+    rgba(var(--it-rgb, 255, 150, 58), 0) 78%);
+  mix-blend-mode: screen;
+  animation: it-glow var(--du, 4.7s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes it-glow {
+  0%, 100% { opacity: .5; transform: scale(.99, .98); }
+  34%      { opacity: .85; transform: scale(1.02, 1.01); }
+  62%      { opacity: .65; transform: scale(1, .99); }
+  82%      { opacity: .8;  transform: scale(1.01, 1); }
+}
+@property --it-wave-a { syntax: '<number>';     inherits: false; initial-value: .7; }
+@property --it-wave-x { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+.garage-hangar-picnic-scene .it-wave {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  background: radial-gradient(ellipse 42% 34% at calc(34% + var(--it-wave-x)) 42%,
+    rgba(255, 214, 150, calc(.55 * var(--it-wave-a))),
+    rgba(255, 180, 100, calc(.28 * var(--it-wave-a))) 55%,
+    rgba(255, 160, 80, 0) 100%);
+  mix-blend-mode: screen;
+  animation: it-wave var(--du, 11s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes it-wave {
+  0%, 100% { --it-wave-a: .5;  --it-wave-x: 0%; }
+  42%      { --it-wave-a: 1;   --it-wave-x: 20%; }
+  72%      { --it-wave-a: .62; --it-wave-x: 7%; }
+}
+@property --it-frost-a { syntax: '<number>'; inherits: false; initial-value: .55; }
+.garage-hangar-picnic-scene .it-frost {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  background: radial-gradient(ellipse 95% 75% at 50% 40%,
+    rgba(190, 230, 255, calc(.55 * var(--it-frost-a))),
+    rgba(150, 205, 250, calc(.22 * var(--it-frost-a))) 62%,
+    rgba(150, 205, 250, 0) 100%);
+  animation: it-frost var(--du, 3.6s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes it-frost {
+  0%, 100% { --it-frost-a: .3; }
+  45%      { --it-frost-a: 1; }
+  72%      { --it-frost-a: .5; }
+}
+@property --it-ember-a { syntax: '<number>'; inherits: false; initial-value: .55; }
+.garage-hangar-picnic-scene .it-ember {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  background: radial-gradient(ellipse var(--ew, 88%) var(--eh, 34%) at var(--ex, 50%) var(--ey, 38%),
+    rgba(var(--it-rgb, 255, 110, 30), calc(.85 * var(--it-ember-a) * var(--it-ember-k, 1))),
+    rgba(var(--it-rgb, 255, 110, 30), calc(.35 * var(--it-ember-a) * var(--it-ember-k, 1))) 55%,
+    rgba(var(--it-rgb, 255, 110, 30), 0) 100%);
+  animation: it-ember var(--du, 4.7s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes it-ember {
+  0%, 100% { --it-ember-a: .35; }
+  38%      { --it-ember-a: 1; }
+  68%      { --it-ember-a: .55; }
+}
+@property --swp-x { syntax: '<percentage>'; inherits: false; initial-value: -10%; }
+.garage-hangar-picnic-scene .it-sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  background: linear-gradient(var(--swp-ang, 115deg),
+    rgba(255, 190, 110, 0) calc(var(--swp-x) - var(--swp-w, 30%)),
+    rgba(255, 205, 140, .5) var(--swp-x),
+    rgba(255, 170, 90, 0) calc(var(--swp-x) + var(--swp-w, 30%)));
+  animation: it-sweep var(--du, 6s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes it-sweep {
+  0%   { --swp-x: var(--swp-from, -12%); }
+  42%  { --swp-x: var(--swp-to, 112%); }
+  100% { --swp-x: var(--swp-to, 112%); }
+}
+.garage-hangar-picnic-scene .it-runner {
+  position: absolute;
+  width: var(--sw, 7%);
+  height: var(--sh, 13%);
+  margin-left: calc(var(--sw, 7%) / -2);
+  margin-top: calc(var(--sh, 13%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center,
+    rgba(255, 244, 220, .95), rgba(var(--it-rgb, 255, 198, 120), .55) 45%,
+    rgba(var(--it-rgb, 255, 198, 120), 0) 72%);
+  opacity: 0;
+  animation: it-runner var(--du, 6s) ease-in-out var(--dl, 0s) infinite;
+}
+@keyframes it-runner {
+  0%   { left: var(--x0); top: var(--y0); opacity: 0; }
+  10%  { opacity: 1; }
+  34%  { left: var(--x1); top: var(--y1); opacity: 1; }
+  42%  { left: var(--x1); top: var(--y1); opacity: 0; }
+  100% { left: var(--x0); top: var(--y0); opacity: 0; }
+}
+.garage-hangar-picnic-scene .it-halo {
+  position: absolute;
+  inset: 0;
+  background-image: var(--wa-sprite);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, .95));
+  opacity: 0;
+  animation: it-halo var(--du, 5.5s) ease-in-out infinite;
+}
+@keyframes it-halo {
+  0%   { opacity: .15; }
+  28%  { opacity: .6; }
+  52%  { opacity: .22; }
+  76%  { opacity: .5; }
+  100% { opacity: .15; }
+}
+
+/* --- Hangar Picnic scene layout + window content (2026-12-27) --- */
+.garage-hangar-picnic-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.garage-hangar-picnic-scene[hidden] { display: none !important; }
+.hp-stage { position: absolute; top: 0; left: 50%; height: 100%; aspect-ratio: 768 / 1376; transform: translateX(-50%); }
+.hp-item { position: absolute; }
+.hp-item .hp-art { display: block; width: 100%; height: auto; }
+.hp-showcase { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.hp-hero-art { max-width: 240px; max-height: 240px; object-fit: contain; }
+.hp-hero-glyph { font-size: 72px; line-height: 1; }
+.hp-showcase-title { font-size: 20px; font-weight: 700; }
+.hp-progress { width: min(420px, 90%); height: 8px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; }
+.hp-progress > div { height: 100%; background: #ffb35c; transition: width .3s; }
+.hp-sun-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.hp-sun-lamps { display: inline-flex; gap: 6px; }
+.hp-sun-lamp { width: 16px; height: 16px; border-radius: 50%; background: rgba(255,255,255,.15); }
+.hp-sun-lamp.is-lit { background: #ffd35e; box-shadow: 0 0 8px #ffcf6e; }
+.hp-trail-cards { display: flex; flex-direction: column; gap: 8px; width: min(480px, 100%); }
+.hp-trail-card { display: flex; align-items: center; gap: 10px; text-align: left; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 8px 10px; }
+.hp-trail-glyph { font-size: 26px; }
+.hp-trail-main { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hp-trail-main .hp-progress { width: 100%; }
+.hp-items-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.hp-item-card { border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 8px; text-align: center; opacity: .55; }
+.hp-item-card.is-owned { opacity: 1; }
+.hp-item-card img { max-width: 100%; max-height: 84px; object-fit: contain; }
+.hp-item-glyph { font-size: 34px; line-height: 84px; display: block; }
+.hp-secondary-empty { text-align: center; display: flex; flex-direction: column; gap: 8px; padding: 18px 0; }
+.hp-souvenir-btn { display: block; width: 100%; margin: 6px 0; }

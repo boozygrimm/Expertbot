@@ -10,6 +10,8 @@ import { pickerOpen, renderClassPicker } from './modals_garage.js';
 import { applyDevValentineProgress, readDevValentineProgress } from './valentine_event.js';
 import { SPRING_POT_COUNT } from '../holiday_foundation/spring.mjs';
 import { applyDevSpringProgress, readDevSpringProgress } from './spring_event.js';
+import { HANGAR_PICNIC_ITEM_IDS } from '../holiday_foundation/hangar_picnic.mjs';
+import { applyDevHangarPicnicProgress, readDevHangarPicnicProgress } from './hangar_picnic_event.js';
 import { applyDevTreeProgress, readDevTreeProgress } from './seasonal_event.js';
 import { ensureValentinePack } from './valentine_pack.mjs';
 
@@ -116,6 +118,24 @@ const DEV_EVENT_BLOCKS = [
             : tx('Пак не загружен', 'devSpringPackMissing'),
         enabled: state => state.inWindow && state.pack === 'ready',
         apply: value => applyDevSpringProgress({ pots: value }) },
+    ],
+  },
+  {
+    id: 'hangar_picnic', title: 'Пикник в ангаре', titleKey: 'devBlockHangarPicnic',
+    help: 'Ползунок перезаписывает прогресс пикника: мангал и предметы по порядку каталога; солнце — от боевой статистики.',
+    helpKey: 'devHangarPicnicHelp', helpId: 'dev-hangar-picnic-help',
+    statusEvent: 'raid:hangar-picnic-pack-status',
+    read: () => readDevHangarPicnicProgress(),
+    fields: [
+      { id: 'dev-hangar-picnic-slider', valueId: 'dev-hangar-picnic-value', label: 'Предметы пикника', labelKey: 'devHangarPicnicItems', min: 0, max: HANGAR_PICNIC_ITEM_IDS.length, main: true,
+        get: state => state.items,
+        getText: state => !state.inWindow
+          ? tx('Вне сезона', 'devOutOfSeason')
+          : state.pack === 'ready'
+            ? tx('Предметов: {n}/{max} · солнце {sun}%', 'devHangarPicnicValue', { n: String(state.items), max: String(HANGAR_PICNIC_ITEM_IDS.length), sun: String(state.sunLit || 0) })
+            : tx('Пак не загружен', 'devSpringPackMissing'),
+        enabled: state => state.inWindow && state.pack === 'ready',
+        apply: value => applyDevHangarPicnicProgress({ items: value }) },
     ],
   },
   {
