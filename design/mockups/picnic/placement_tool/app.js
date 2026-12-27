@@ -16,7 +16,7 @@
   const ASSET_V = {
     // 'pile.webp': 27,
     'washbasin.webp': 29,   // осветлён (гамма 0.73, gain 1.25) + убраны нарисованные капли в воздухе
-    'hammock.webp': 30,     // гамак с двумя столбами «как у навеса» вместо навесного полотна
+    'hammock_poles.webp': 31, // гамак с двумя столбами «как у навеса» (имя файла новое — так кэш не спорит)
     'canopy.webp': 28,      // навес перегенерирован: три опоры, как в концепте (v6)
   };
   const LS_KEY = 'picnicPlacementV10';       // ключ не меняем: сейв владельца переживает версии
@@ -572,6 +572,9 @@
         delete item.bind;
         delete item.sy;
       }
+      // 2026-12-27: гамак перерисован со столбами и лежит под новым именем —
+      // старые расстановки и дефолты помнят прежний путь.
+      if (item.src === 'hammock.webp' || item.src === 'hammock.png') item.src = 'hammock_poles.webp';
       // Спрайты переехали в WebP (лёгкие копии), старые сейвы помнят .png.
       if (typeof item.src === 'string' && item.src.endsWith('.png')) {
         item.src = item.src.replace(/\.png$/, '.webp');

@@ -4,7 +4,7 @@
 window.PICNIC_DEFAULTS = [
   {"id": "sun", "label": "Солнечный диск", "src": "sun.webp", "x": 296, "y": 16, "w": 175, "flip": false},
   {"id": "fan", "label": "Вентилятор", "src": "fan.webp", "x": 537, "y": 225, "w": 104, "flip": false},
-  {"id": "hammock", "label": "Гамак", "src": "hammock.webp", "x": 532, "y": 986, "w": 195, "flip": false},
+  {"id": "hammock", "label": "Гамак", "src": "hammock_poles.webp", "x": 532, "y": 986, "w": 195, "flip": false},
   {"id": "washbasin", "label": "Рукомойник", "src": "washbasin.webp", "x": 64, "y": 1123, "w": 65, "flip": false},
   {"id": "backchair", "label": "Стул задний", "src": "chair.webp", "x": 254, "y": 1098, "w": 85, "flip": true},
   {"id": "icebox", "label": "Ледяной ящик", "src": "icebox.webp", "x": 112, "y": 1184, "w": 80, "flip": false},

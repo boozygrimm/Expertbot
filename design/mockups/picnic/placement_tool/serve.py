@@ -47,8 +47,21 @@ class Handler(SimpleHTTPRequestHandler):
         if body:
             self.wfile.write(body)
 
+    # Старое имя спрайта гамака: у кого-то в браузере ещё живёт старый app.js,
+    # а прокси превью умеет кэшировать адрес вместе с ?v=. Переадресуем на новый файл.
+    MOVED = {'/assets/hammock.webp': '/assets/hammock_poles.webp',
+             '/assets/hammock.png': '/assets/hammock_poles.png'}
+
     def do_GET(self):  # noqa: N802 — имя задано http.server
-        if self.path.split('?')[0] == API:
+        path = self.path.split('?')[0]
+        if path in self.MOVED:
+            self.send_response(302)
+            self.send_header('Location', self.MOVED[path])
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
+        if path == API:
             if not SAVE.exists():
                 self._json(404, {'error': 'ещё не сохраняли'})
                 return
@@ -60,6 +73,17 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(200, data)
             return
         super().do_GET()
+
+    def do_HEAD(self):  # noqa: N802 — браузеры иногда проверяют наличие до GET
+        path = self.path.split('?')[0]
+        if path in self.MOVED:
+            self.send_response(302)
+            self.send_header('Location', self.MOVED[path])
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
+        super().do_HEAD()
 
     def do_POST(self):  # noqa: N802
         if self.path.split('?')[0] != API:
