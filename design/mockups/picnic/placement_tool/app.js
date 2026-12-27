@@ -543,14 +543,13 @@
   }
   // Шампуры: пар от мяса тремя струйками + редкие взблески на металле прутьев
   function buildSkewersLayer() {
-    return itLayer([
-      itSpan('it-steam', '--it-rgb:240, 232, 220;--x:28%;--y0:5%;--dx:4px;--dl:0s;--du:8s;--rise:30%;--sw:20.4%;--sh:24%'),
-      itSpan('it-steam', '--it-rgb:240, 232, 220;--x:40%;--y0:11%;--dx:-5px;--dl:2.8s;--du:9s;--rise:32%;--sw:18.7%;--sh:22.5%'),
-      itSpan('it-steam', '--it-rgb:240, 232, 220;--x:34%;--y0:8%;--dx:2px;--dl:5.1s;--du:7.4s;--rise:28%;--sw:17%;--sh:21%'),
-      itSpan('it-flash', '--x:74%;--y:38%;--dl:1.2s;--du:6s'),
-      itSpan('it-flash', '--x:88%;--y:46%;--dl:3.9s;--du:7.5s'),
-      itSpan('it-flash', '--x:62%;--y:30%;--dl:5.5s;--du:5.6s'),
+    /* Белый мерцающий ореол по всему силуэту объекта (заказ владельца
+       2026-12-27): копия спрайта с drop-shadow, мигает непрозрачностью. */
+    const layer = itLayer([
+      itSpan('it-halo', '--du:5.5s'),
     ]);
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('skewers.webp')}")`);
+    return layer;
   }
   // Поленница: тёплые блики в случайном порядке по брёвнам (ритмы разнесены нерегулярно)
   function buildPileLayer() {
