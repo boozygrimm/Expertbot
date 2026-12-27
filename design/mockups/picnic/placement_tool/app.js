@@ -553,13 +553,18 @@
   }
   // Поленница: тёплые блики в случайном порядке по брёвнам (ритмы разнесены нерегулярно)
   function buildPileLayer() {
-    return itLayer([
-      itSpan('it-gleam', '--x:25%;--y:45%;--sw:36.4%;--sh:14%;--dx:9px;--dl:0s;--du:9.7s'),
-      itSpan('it-gleam', '--x:45%;--y:62%;--sw:42%;--sh:16%;--dx:-7px;--dl:2.1s;--du:12.3s'),
-      itSpan('it-gleam', '--x:61%;--y:42%;--sw:33.6%;--sh:13%;--dx:6px;--dl:4.6s;--du:8.4s'),
-      itSpan('it-gleam', '--x:79%;--y:56%;--sw:37.8%;--sh:15%;--dx:-9px;--dl:1.3s;--du:11.1s'),
-      itSpan('it-gleam', '--x:36%;--y:76%;--sw:35%;--sh:14%;--dx:8px;--dl:6.2s;--du:10.2s'),
+    /* Тёплые блики на спилах брёвен вразнобой: каждый спил по маске
+       спрайта мягко вспыхивает и гаснет в своём ритме (решение владельца:
+       порядок случайный, к мху не привязано). */
+    const layer = itLayer([
+      itSpan('it-ember', '--it-rgb:255, 180, 90;--ex:13%;--ey:44%;--ew:20%;--eh:30%;--it-ember-k:.45;--du:4.2s;--dl:.3s'),
+      itSpan('it-ember', '--it-rgb:255, 170, 80;--ex:30%;--ey:44%;--ew:20%;--eh:30%;--it-ember-k:.45;--du:5.5s;--dl:1.8s'),
+      itSpan('it-ember', '--it-rgb:255, 185, 95;--ex:41%;--ey:58%;--ew:21%;--eh:31%;--it-ember-k:.45;--du:6.8s;--dl:3.4s'),
+      itSpan('it-ember', '--it-rgb:255, 170, 80;--ex:52%;--ey:72%;--ew:20%;--eh:30%;--it-ember-k:.45;--du:7.5s;--dl:.9s'),
+      itSpan('it-ember', '--it-rgb:255, 180, 90;--ex:37%;--ey:82%;--ew:21%;--eh:30%;--it-ember-k:.45;--du:5s;--dl:2.6s'),
     ]);
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('pile.webp')}")`);
+    return layer;
   }
   // Стол: слабый тёплый свет по столешнице в такте мангала
   function buildTableLayer() {
@@ -1532,11 +1537,12 @@
     const project = await readServerSave();
     let saved = readSave();
     let fromProject = false;
-    if (saved && project && project.t && saved.t && project.t > saved.t) {
-      saved = project;                       // в проекте копия свежее — берём её
-      fromProject = true;
-    } else if (!saved && project) {
-      saved = project;                       // браузер пуст (другой адрес, другой браузер)
+    if (project) {
+      // Проект — главный источник: видимостью предметов и расстановкой рулят
+      // через серверный файл (агент ставит «принятые + текущий» набор), а копия
+      // в браузере — лишь запасной вариант без сервера. Раньше побеждала более
+      // свежая метка, и браузерная копия вечно перебивала серверную.
+      saved = project;
       fromProject = true;
     }
     let data = saved ? saved.items : null;
