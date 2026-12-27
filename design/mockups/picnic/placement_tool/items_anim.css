@@ -1,0 +1,167 @@
+/* Анимации остальных предметов сцены поверх статичных спрайтов.
+   Решения владельца (2026-12-27, опрос по предметам): каждый предмет — своим
+   приёмом по природе, форма предметов неподвижна (мехи — «только проблеск и
+   отсвет, они просто лежат»). Все приёмы — обобщения уже принятых анимаций:
+   пар — как дым дымника (hood_anim.css), блик — как .hd-gleam, вспышка — как
+   .hd-spark на кромке трубы, мерцание — как жар/угли мангала, свечение — как
+   мох, волна света — как гамак (маска из спрайта + @property, без анимации
+   opacity/transform у замаскированных элементов).
+   Координаты — проценты от рамки спрайта каждого предмета (замерены по альфе),
+   слой едет и масштабируется вместе с предметом. Базовые правила (.wa-layer)
+   и пауза — из washbasin_anim.css. */
+
+.it-layer {
+  overflow: visible;
+}
+
+/* --- пар: струйка поднимается из точки --y0, растягивается и гаснет --- */
+.it-steam {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y0, 10%);
+  width: var(--sw, 11%);
+  height: var(--sh, 15%);
+  margin-left: calc(var(--sw, 11%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(var(--it-rgb, 215 228 240), .26), rgba(var(--it-rgb, 215 228 240), .13) 44%,
+    rgba(var(--it-rgb, 215 228 240), 0) 72%);
+  filter: blur(3.5px);
+  opacity: 0;
+  animation: it-steam var(--du, 7s) ease-out var(--dl, 0s) infinite;
+}
+
+@keyframes it-steam {
+  0%   { top: var(--y0, 10%); transform: translateX(0) scale(.45, .5);                 opacity: 0; }
+  12%  {                                                                                opacity: .42; }
+  34%  {                                                                                opacity: .34; }
+  62%  {                                                                                opacity: .22; }
+  100% { top: calc(var(--y0, 10%) - var(--rise, 26%));
+         transform: translateX(var(--dx, -8px)) scale(1.7, 2.9);                        opacity: 0; }
+}
+
+/* --- блик: слабое пятно медленно ползёт по металлу/стеклу --- */
+.it-gleam {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 45%);
+  width: var(--sw, 30%);
+  height: var(--sh, 16%);
+  margin-left: calc(var(--sw, 30%) / -2);
+  margin-top: calc(var(--sh, 16%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(var(--it-rgb, 255 224 178), .26), rgba(var(--it-rgb, 255 224 178), .12) 45%,
+    rgba(var(--it-rgb, 255 224 178), 0) 74%);
+  mix-blend-mode: screen;
+  animation: it-gleam var(--du, 8.5s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes it-gleam {
+  0%, 100% { opacity: .18; transform: translateX(0) scale(1, 1); }
+  35%      { opacity: .42; transform: translateX(var(--dx, 8px)) scale(1.06, 1.1); }
+  68%      { opacity: .24; transform: translateX(calc(var(--dx, 8px) * -.6)) scale(.97, .95); }
+}
+
+/* --- вспышка: короткая точка-блик раз в несколько секунд --- */
+.it-flash {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 20%);
+  width: var(--sw, 2.6%);
+  height: var(--sh, 2%);
+  margin-left: calc(var(--sw, 2.6%) / -2);
+  margin-top: calc(var(--sh, 2%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    rgba(255, 242, 210, .95), rgba(var(--it-rgb, 255 198 120), .55) 46%,
+    rgba(var(--it-rgb, 255 198 120), 0) 74%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: it-flash var(--du, 5.4s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes it-flash {
+  0%, 76%, 100% { opacity: 0; }
+  82%           { opacity: .8; }
+  92%           { opacity: .15; }
+}
+
+/* --- мерцание/отсвет: мягкое пятно дышит в такте огня (по умолчанию 2,35 с) --- */
+.it-flicker {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 50%);
+  width: var(--sw, 80%);
+  height: var(--sh, 40%);
+  margin-left: calc(var(--sw, 80%) / -2);
+  margin-top: calc(var(--sh, 40%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(var(--it-rgb, 255 150 58), calc(.30 * var(--it-a, 1))),
+    rgba(var(--it-rgb, 255 150 58), calc(.12 * var(--it-a, 1))) 55%,
+    rgba(var(--it-rgb, 255 150 58), 0) 80%);
+  mix-blend-mode: screen;
+  animation: it-flicker var(--du, 2.35s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes it-flicker {
+  0%, 100% { opacity: .5;  transform: scale(1, 1); }
+  30%      { opacity: .95; transform: scale(1.03, .97); }
+  58%      { opacity: .68; transform: scale(1.01, 1); }
+  80%      { opacity: .88; transform: scale(1.02, .99); }
+}
+
+/* --- свечение подложки: очень слабое дыхание (мох, угли в ведре, отсвет мехов) --- */
+.it-glow {
+  position: absolute;
+  left: var(--x, 50%);
+  top: var(--y, 50%);
+  width: var(--sw, 60%);
+  height: var(--sh, 30%);
+  margin-left: calc(var(--sw, 60%) / -2);
+  margin-top: calc(var(--sh, 30%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(var(--it-rgb, 255 150 58), calc(.16 * var(--it-a, 1))),
+    rgba(var(--it-rgb, 255 150 58), calc(.06 * var(--it-a, 1))) 52%,
+    rgba(var(--it-rgb, 255 150 58), 0) 78%);
+  mix-blend-mode: screen;
+  animation: it-glow var(--du, 4.7s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes it-glow {
+  0%, 100% { opacity: .38; transform: scale(.99, .98); }
+  34%      { opacity: .66; transform: scale(1.02, 1.01); }
+  62%      { opacity: .48; transform: scale(1, .99); }
+  82%      { opacity: .6;  transform: scale(1.01, 1); }
+}
+
+/* --- волна света по спрайту (стулья): маска из самого спрайта, яркость и
+   сдвиг центра — @property-числами внутри градиента, как у гамака --- */
+@property --it-wave-a { syntax: '<number>';     inherits: false; initial-value: .7; }
+@property --it-wave-x { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+
+.it-wave {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  background: radial-gradient(ellipse 42% 34% at calc(34% + var(--it-wave-x)) 42%,
+    rgba(255, 214, 150, calc(.20 * var(--it-wave-a))),
+    rgba(255, 180, 100, calc(.07 * var(--it-wave-a))) 55%,
+    rgba(255, 160, 80, 0) 100%);
+  mix-blend-mode: screen;
+  animation: it-wave var(--du, 11s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes it-wave {
+  0%, 100% { --it-wave-a: .5;  --it-wave-x: 0%; }
+  42%      { --it-wave-a: 1;   --it-wave-x: 9%; }
+  72%      { --it-wave-a: .62; --it-wave-x: 3%; }
+}

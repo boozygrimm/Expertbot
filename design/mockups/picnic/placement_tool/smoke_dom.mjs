@@ -513,6 +513,51 @@ if (/\.ms-layer\s*\{[^}]*overflow:\s*visible/.test(mossCss)
   else fail(`мох: тумблер не сработал (выкл: ${!mossOff}, вкл: ${mossOn})`);
 }
 
+// Остальные предметы сцены: у каждого свой слой по решению владельца
+{
+  const specs = [
+    ['kettle', '.it-steam', 2],
+    ['icebox', '.it-steam', 2], ['icebox', '.it-gleam', 2],
+    ['bucket', '.it-glow', 1],
+    ['bellows', '.it-flash', 2], ['bellows', '.it-glow', 1],
+    ['grate', '.it-flicker', 1],
+    ['skewers', '.it-steam', 3], ['skewers', '.it-flash', 3],
+    ['pile', '.it-gleam', 5],
+    ['table', '.it-flicker', 1],
+    ['backchair', '.it-wave', 1], ['frontchair', '.it-wave', 1],
+    ['jar', '.it-gleam', 1], ['jar', '.it-flash', 2],
+    ['jug', '.it-gleam', 1], ['jug', '.it-flash', 2],
+    ['bidon', '.it-gleam', 2],
+    ['crate', '.it-gleam', 3],
+    ['stones', '.it-flicker', 1],
+  ];
+  const bad = [];
+  for (const [id, sel, n] of specs) {
+    const c = doc.querySelectorAll(`#items .item[data-id="${id}"] ${sel}`).length;
+    if (c !== n) bad.push(`${id} ${sel}: ${c}/${n}`);
+  }
+  if (!bad.length) ok('остальные предметы: слои анимаций собраны у всех 15 (пар, блики, вспышки, отсветы, волна стульев)');
+  else fail(`остальные предметы: не тот состав — ${bad.join('; ')}`);
+  const itemsCss = read('./items_anim.css');
+  if (/\.it-steam\s*\{/.test(itemsCss) && /@keyframes\s+it-wave/.test(itemsCss)
+      && /\.it-wave\s*\{[^}]*mask-image/.test(itemsCss)) {
+    ok('остальные предметы: приёмы items_anim.css подключены (пар, блики, мерцание, волна с маской)');
+  } else {
+    fail('остальные предметы: в items_anim.css нет ключевых правил');
+  }
+  const t = doc.getElementById('chkAnim');
+  t.checked = false; t.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await tick(80);
+  const layersOff = !doc.querySelector('#items .item[data-id="kettle"] .it-layer')
+    && !doc.querySelector('#items .item[data-id="stones"] .it-layer');
+  t.checked = true; t.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await tick(80);
+  const layersOn = !!doc.querySelector('#items .item[data-id="kettle"] .it-layer')
+    && !!doc.querySelector('#items .item[data-id="stones"] .it-layer');
+  if (layersOff && layersOn) ok('остальные предметы: тумблер «анимации» снимает и возвращает слои');
+  else fail(`остальные предметы: тумблер не сработал (выкл: ${!layersOff}, вкл: ${layersOn})`);
+}
+
 // выключили анимации — слой уходит, включили — возвращается
 const mgAnimToggle = doc.getElementById('chkAnim');
 mgAnimToggle.checked = false;
