@@ -190,6 +190,10 @@
     <button type="button" class="spring-music-btn" id="spring-music-btn" hidden aria-pressed="false" aria-label="Музыка «Апчхи»" title="Музыка «Апчхи»"><img id="spring-music-art" alt="" draggable="false"></button>
     </div>
     <div class="spring-garage-button spring-garage-static" id="spring-garage-pending" hidden><span class="spring-garage-icon" aria-hidden="true">🌱</span><span class="spring-garage-text"><span class="spring-garage-label" id="spring-garage-pending-label">Дед и пилоты готовят сюрприз в ангаре…</span></span></div>
+    <div class="spring-garage-row" id="hangar-picnic-garage-row" hidden>
+    <button type="button" class="spring-garage-button" id="hangar-picnic-garage-button" hidden aria-controls="hangar-picnic-modal" aria-label="Открыть событие «Пикник в ангаре»"><span class="spring-garage-icon" aria-hidden="true">🍖</span><span class="spring-garage-text"><span class="spring-garage-label" id="hangar-picnic-garage-label">Пикник в ангаре</span><span class="spring-garage-meta" id="hangar-picnic-garage-progress"></span></span><span class="spring-garage-caret" aria-hidden="true">›</span></button>
+    </div>
+    <button type="button" class="spring-garage-button spring-garage-static" id="hangar-picnic-garage-pending" hidden><span class="spring-garage-icon" aria-hidden="true">🍖</span><span class="spring-garage-text"><span class="spring-garage-label" id="hangar-picnic-garage-pending-label">Мангал найден — разожги пикник в ангаре!</span></span></button>
     <div class="picker-grid" id="picker-grid"></div>
     <p class="picker-foot">Мех «Авантюрист» доступен сразу, остальные открываются за трофеи. Игра в открытой бете — весь твой прогресс, достижения и рекорды сохраняются в облаке.</p>
     </div>
@@ -1219,6 +1223,42 @@
     <div class="spring-body" id="spring-souvenir-body"></div>
   </div>
 </div>
+<div class="spring-modal" id="hangar-picnic-modal" role="dialog" aria-modal="true" aria-labelledby="hangar-picnic-modal-title" hidden>
+  <div class="spring-card">
+    <header class="spring-header">
+      <h3 id="hangar-picnic-modal-title">🍖 Пикник в ангаре</h3>
+      <button type="button" class="menu-x-close spring-close-btn" id="hangar-picnic-close" aria-label="Закрыть окно события"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
+    </header>
+        <div class="spring-tabs" id="hangar-picnic-tabs" role="tablist" aria-label="Пикник в ангаре" hidden>
+      <button type="button" class="spring-tab is-active" role="tab" id="hangar-picnic-tab-showcase" aria-selected="true" aria-controls="garage-hangar-picnic-banner" data-hangar-picnic-tab="showcase">🔥 Витрина</button>
+      <button type="button" class="spring-tab" role="tab" id="hangar-picnic-tab-items" aria-selected="false" aria-controls="garage-hangar-picnic-banner" data-hangar-picnic-tab="items">🧺 Предметы</button>
+      <button type="button" class="spring-tab" role="tab" id="hangar-picnic-tab-recipes" aria-selected="false" aria-controls="garage-hangar-picnic-banner" data-hangar-picnic-tab="recipes">🍖 Рецепты</button>
+      <button type="button" class="spring-tab" role="tab" id="hangar-picnic-tab-tales" aria-selected="false" aria-controls="garage-hangar-picnic-banner" data-hangar-picnic-tab="tales">📜 Байки</button>
+    </div>
+    <div class="spring-body" id="garage-hangar-picnic-banner"></div>
+  </div>
+</div>
+
+<div class="spring-modal" id="hangar-picnic-final-modal" role="dialog" aria-modal="true" aria-labelledby="hangar-picnic-final-title" hidden>
+  <div class="spring-card">
+    <header class="spring-header">
+      <h3 id="hangar-picnic-final-title"></h3>
+      <button type="button" class="menu-x-close spring-close-btn" id="hangar-picnic-final-close" aria-label="Закрыть окно"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="spring-body" id="hangar-picnic-final-body"></div>
+  </div>
+</div>
+
+<div class="spring-modal" id="hangar-picnic-souvenir-modal" role="dialog" aria-modal="true" aria-labelledby="hangar-picnic-souvenir-title" hidden>
+  <div class="spring-card">
+    <header class="spring-header">
+      <h3 id="hangar-picnic-souvenir-title"></h3>
+      <button type="button" class="menu-x-close spring-close-btn" id="hangar-picnic-souvenir-close" aria-label="Закрыть окно выбора сувенира"><svg viewBox="0 0 24 24" class="ui-glyph" aria-hidden="true"><path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="spring-body" id="hangar-picnic-souvenir-body"></div>
+  </div>
+</div>
+
 <div class="spring-pot-zoom" id="spring-pot-zoom" hidden><img id="spring-pot-zoom-img" alt=""></div>
 
 <script>

@@ -1702,8 +1702,8 @@ test('magitech build: standalone contains modular ES bundle, cache-busted assets
   const html = BUILT_HTML;
   const buildId = html.match(/<meta name="raid-build" content="([a-f0-9]+)">/)?.[1] || '';
   assert.ok(buildId.length === 12, 'built page declares a 12-char build fingerprint');
-  // 2.25 MiB: headroom that survives a feature, not a limit we hit exactly.
-  assert.ok(Buffer.byteLength(html, 'utf8') < 2.25 * 1024 * 1024, 'externalized standalone bundle stays under 2.25 MiB');
+  // 2.5 MiB: headroom that survives a feature, not a limit we hit exactly (Hangar Picnic module + scene CSS).
+  assert.ok(Buffer.byteLength(html, 'utf8') < 2.5 * 1024 * 1024, 'externalized standalone bundle stays under 2.5 MiB');
   // The raw size guards the repository; this guards what a player actually
   // downloads. Pages and most hosts serve the page gzipped, so a page that is
   // comfortably under the raw cap can still become a slow first load.
@@ -5736,7 +5736,7 @@ test('magitech mobile performance #48: externalized cache-busted assets, zero ba
   const fs = require('node:fs'), path = require('node:path');
   const html = fs.readFileSync(path.join(root, 'lunapark-raid-magitech.html'), 'utf8');
   const css = fs.readFileSync(path.join(root, 'miniapp_preview/raid_magitech.css'), 'utf8');
-  assert.ok(Buffer.byteLength(html, 'utf8') < 2.25 * 1024 * 1024, 'bundle stays under 2.25 MiB');
+  assert.ok(Buffer.byteLength(html, 'utf8') < 2.5 * 1024 * 1024, 'bundle stays under 2.5 MiB');
   assert.doesNotMatch(html, /data:audio\/mpeg;base64,/);
   assert.doesNotMatch(html, /data:image\/webp;base64,UklGR/, 'all WebP sprites and masks are externalized');
   assert.doesNotMatch(css, /backdrop-filter:/);

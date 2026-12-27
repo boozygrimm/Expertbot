@@ -12603,3 +12603,32 @@ html[data-raid-motion="off"] .garage-hangar-picnic-scene .sun-motion {
   76%  { opacity: .5; }
   100% { opacity: .15; }
 }
+
+/* --- Hangar Picnic scene layout + window content (2026-12-27) --- */
+.garage-hangar-picnic-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.garage-hangar-picnic-scene[hidden] { display: none !important; }
+.hp-stage { position: absolute; top: 0; left: 50%; height: 100%; aspect-ratio: 768 / 1376; transform: translateX(-50%); }
+.hp-item { position: absolute; }
+.hp-item .hp-art { display: block; width: 100%; height: auto; }
+.hp-showcase { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.hp-hero-art { max-width: 240px; max-height: 240px; object-fit: contain; }
+.hp-hero-glyph { font-size: 72px; line-height: 1; }
+.hp-showcase-title { font-size: 20px; font-weight: 700; }
+.hp-progress { width: min(420px, 90%); height: 8px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; }
+.hp-progress > div { height: 100%; background: #ffb35c; transition: width .3s; }
+.hp-sun-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.hp-sun-lamps { display: inline-flex; gap: 6px; }
+.hp-sun-lamp { width: 16px; height: 16px; border-radius: 50%; background: rgba(255,255,255,.15); }
+.hp-sun-lamp.is-lit { background: #ffd35e; box-shadow: 0 0 8px #ffcf6e; }
+.hp-trail-cards { display: flex; flex-direction: column; gap: 8px; width: min(480px, 100%); }
+.hp-trail-card { display: flex; align-items: center; gap: 10px; text-align: left; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 8px 10px; }
+.hp-trail-glyph { font-size: 26px; }
+.hp-trail-main { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hp-trail-main .hp-progress { width: 100%; }
+.hp-items-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.hp-item-card { border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 8px; text-align: center; opacity: .55; }
+.hp-item-card.is-owned { opacity: 1; }
+.hp-item-card img { max-width: 100%; max-height: 84px; object-fit: contain; }
+.hp-item-glyph { font-size: 34px; line-height: 84px; display: block; }
+.hp-secondary-empty { text-align: center; display: flex; flex-direction: column; gap: 8px; padding: 18px 0; }
+.hp-souvenir-btn { display: block; width: 100%; margin: 6px 0; }

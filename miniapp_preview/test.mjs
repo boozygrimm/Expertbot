@@ -6625,7 +6625,7 @@ test('Advent capsules: a repeat of an owned item pays out, a story day never tur
 
 test('modular ES source tree: every module exists under miniapp_preview/src and bundle cleanly via esbuild', () => {
   const expected = [
-    'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'app_update.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'dev_clock.js', 'dev_tools.js', 'i18n.js',
+    'advent_cosmetics.js', 'advent_cycle.js', 'advent_packs.js', 'advent_seasons.js', 'app_update.js', 'board_combat.js', 'cloud_api.js', 'config_data.js', 'dev_clock.js', 'dev_tools.js', 'hangar_picnic_event.js', 'i18n.js',
     'init_onboarding.js', 'locale_en.js', 'main.js', 'media_haptics.js', 'modals_garage.js',
     'perf_settings.js', 'pilot_callsigns.js', 'profile_visuals.js', 'seasonal_event.js', 'skills_flow.js', 'spring_event.js', 'state_storage.js', 'story_lore.js', 'tree_retire.js', 'turn_resolution.js', 'valentine_event.js',
   ];
@@ -9207,8 +9207,8 @@ test('debug panel generator carries the event slider blocks', () => {
   assert.match(css, /\.dev-slider-controls \{ display: grid; grid-template-columns: 42px minmax\(0, 1fr\) 42px;/, 'the slider row is a grid: the phone WebView collapses a flex range to its thumb, a grid cell cannot shrink');
   assert.match(css, /\.dev-range \{[^}]*touch-action: none;/, 'the custom slider owns touch dragging without scrolling the panel');
   assert.match(src, /enabled: state => state\.inWindow && state\.pack === 'ready'/, 'seasonal sliders only move inside their pack window');
-  assert.equal(src.split("enabled: state => state.inWindow && state.pack === 'ready'").length - 1, 5,
-    'all five seasonal fields (gifts, cards, spring, ornaments, garlands) share the window+pack enabled contract');
+  assert.equal(src.split("enabled: state => state.inWindow && state.pack === 'ready'").length - 1, 6,
+    'all six seasonal fields (gifts, cards, spring, ornaments, garlands, picnic items) share the window+pack enabled contract');
   const springSrc = readFileSync(new URL('./src/spring_event.js', import.meta.url), 'utf8');
   assert.match(springSrc, /if \(!isSpringPackWindow\(\)\) return \{ ok: false, reason: 'not_in_window' \};/, 'spring dev seeding refuses off-season writes instead of planting December pots');
   assert.match(springSrc, /inWindow: isSpringPackWindow\(\)/, 'the spring dev reader reports its calendar window to the panel');
