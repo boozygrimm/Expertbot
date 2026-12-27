@@ -532,9 +532,14 @@
   }
   // Решётка: прутья мерцают от жара в такте мангала (2,35 с)
   function buildGrateLayer() {
-    return itLayer([
-      itSpan('it-flicker', '--it-a:.85;--x:50%;--y:55%;--sw:95%;--sh:48%;--du:2.35s'),
+    /* Жар под прутьями: тёплое мерцание по маске решётки в такте мангала
+       (2,35 с) + горячее ядро в центре чуть быстрее (решение владельца). */
+    const layer = itLayer([
+      itSpan('it-ember', '--it-rgb:255, 120, 40;--ex:50%;--ey:55%;--ew:85%;--eh:70%;--du:2.35s;--dl:0s'),
+      itSpan('it-ember', '--it-rgb:255, 175, 75;--ex:50%;--ey:50%;--ew:50%;--eh:45%;--du:1.9s;--dl:.7s'),
     ]);
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('grate.webp')}")`);
+    return layer;
   }
   // Шампуры: пар от мяса тремя струйками + редкие взблески на металле прутьев
   function buildSkewersLayer() {
