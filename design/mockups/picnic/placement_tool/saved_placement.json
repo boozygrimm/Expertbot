@@ -1,0 +1,222 @@
+{
+ "v": 2,
+ "t": 1798349249402,
+ "items": [
+  {
+   "id": "sun",
+   "label": "Солнечный диск",
+   "src": "sun.webp",
+   "x": 296,
+   "y": 16,
+   "w": 175,
+   "flip": false
+  },
+  {
+   "id": "fan",
+   "label": "Вентилятор",
+   "src": "fan.webp",
+   "x": 507,
+   "y": 225,
+   "w": 104,
+   "flip": false
+  },
+  {
+   "id": "hammock",
+   "label": "Гамак",
+   "src": "hammock.webp",
+   "x": 604,
+   "y": 962,
+   "w": 195,
+   "flip": false
+  },
+  {
+   "id": "backchair",
+   "label": "Стул задний",
+   "src": "chair.webp",
+   "x": 253,
+   "y": 1101,
+   "w": 80,
+   "flip": true
+  },
+  {
+   "id": "icebox",
+   "label": "Ледяной ящик",
+   "src": "icebox.webp",
+   "x": 117,
+   "y": 1219,
+   "w": 85,
+   "flip": false,
+   "sy": 1.1,
+   "hidden": true
+  },
+  {
+   "id": "jug",
+   "label": "Кувшин кваса",
+   "src": "jug.webp",
+   "x": 193,
+   "y": 1076,
+   "w": 28,
+   "flip": false
+  },
+  {
+   "id": "jar",
+   "label": "Банка корнишонов",
+   "src": "jar.webp",
+   "x": 258,
+   "y": 1082,
+   "w": 21,
+   "flip": false
+  },
+  {
+   "id": "frontchair",
+   "label": "Стул передний",
+   "src": "chair.webp",
+   "x": 139,
+   "y": 1099,
+   "w": 93,
+   "flip": false
+  },
+  {
+   "id": "table",
+   "label": "Стол",
+   "src": "table.webp",
+   "x": 182,
+   "y": 1105,
+   "w": 121,
+   "flip": false,
+   "sy": 0.82
+  },
+  {
+   "id": "washbasin",
+   "label": "Рукомойник",
+   "src": "washbasin.webp",
+   "x": 99,
+   "y": 1136,
+   "w": 65,
+   "flip": false
+  },
+  {
+   "id": "canopy",
+   "label": "Навес",
+   "src": "canopy.webp",
+   "x": 98,
+   "y": 970,
+   "w": 300,
+   "flip": false,
+   "hidden": true
+  },
+  {
+   "id": "pile",
+   "label": "Поленница",
+   "src": "pile.webp",
+   "x": 502,
+   "y": 1136,
+   "w": 175,
+   "flip": false
+  },
+  {
+   "id": "moss",
+   "label": "Огненный мох",
+   "src": "moss.webp",
+   "x": 524,
+   "y": 1111,
+   "w": 115,
+   "flip": false
+  },
+  {
+   "id": "stand",
+   "label": "Мангал (стойка с углями)",
+   "src": "stand.webp",
+   "x": 316,
+   "y": 775,
+   "w": 150,
+   "flip": false,
+   "hidden": false
+  },
+  {
+   "id": "bucket",
+   "label": "Ведро угля",
+   "src": "bucket.webp",
+   "x": 516,
+   "y": 1208,
+   "w": 52,
+   "flip": false
+  },
+  {
+   "id": "grate",
+   "label": "Решётка",
+   "src": "grate.webp",
+   "x": 322,
+   "y": 782,
+   "w": 142,
+   "flip": false,
+   "bind": "stand"
+  },
+  {
+   "id": "skewers",
+   "label": "Шампуры",
+   "src": "skewers.webp",
+   "x": 290,
+   "y": 765,
+   "w": 205,
+   "flip": false,
+   "bind": "stand"
+  },
+  {
+   "id": "kettle",
+   "label": "Чайник",
+   "src": "kettle.webp",
+   "x": 445,
+   "y": 749,
+   "w": 44,
+   "flip": false,
+   "bind": "stand"
+  },
+  {
+   "id": "smoke_cap",
+   "label": "Дымник",
+   "src": "smoke.webp",
+   "x": 311,
+   "y": 603,
+   "w": 160,
+   "flip": false,
+   "bind": "stand"
+  },
+  {
+   "id": "bellows",
+   "label": "Мехи",
+   "src": "bellows.webp",
+   "x": 420,
+   "y": 1129,
+   "w": 136,
+   "flip": false
+  },
+  {
+   "id": "bidon",
+   "label": "Бидон",
+   "src": "bidon.webp",
+   "x": 54,
+   "y": 1203,
+   "w": 33,
+   "flip": false
+  },
+  {
+   "id": "crate",
+   "label": "Ящик для снеди",
+   "src": "crate.webp",
+   "x": 667,
+   "y": 1227,
+   "w": 94,
+   "flip": true
+  },
+  {
+   "id": "stones",
+   "label": "Камни-валуны",
+   "src": "stones.webp",
+   "x": 64,
+   "y": 1286,
+   "w": 640,
+   "flip": false
+  }
+ ]
+}
