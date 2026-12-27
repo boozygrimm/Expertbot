@@ -29,8 +29,11 @@
   const assetUrl = src => 'assets/' + src + '?v=' + (ASSET_V[src] && !window.__BUILD__ ? ASSET_V[src] : BUILD);
   // Метка в шапке показывает ту сборку, которую реально открыл человек.
   (function paintBuild() {
-    const el = document.getElementById('buildStamp');
-    if (el) el.textContent = 'сборка ' + BUILD;
+    const label = 'сборка ' + BUILD;
+    const stamp = document.getElementById('buildStamp');
+    if (stamp) stamp.textContent = label;
+    const badge = document.getElementById('buildBadge');
+    if (badge) badge.textContent = label;
   })();
 
   const $ = id => document.getElementById(id);
