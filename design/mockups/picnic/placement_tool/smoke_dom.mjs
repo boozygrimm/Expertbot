@@ -314,6 +314,47 @@ if (panel.hidden && Math.abs(movedLeft - (Math.round(pasted.find(it => it.id ===
   fail(`вставка не применилась: hidden=${panel.hidden}, x=${movedLeft}`);
 }
 
+// Мангал получает свой анимационный слой (огонь, угли, искры, дым)
+const standWrap = doc.querySelector('#items .item[data-id="stand"]');
+const mgLayer = standWrap && standWrap.querySelector('.mg-layer');
+if (mgLayer) {
+  const counts = {
+    embers: mgLayer.querySelectorAll('.mg-ember').length,
+    flames: mgLayer.querySelectorAll('.mg-flame').length,
+    sparks: mgLayer.querySelectorAll('.mg-spark').length,
+    sparkGlow: mgLayer.querySelectorAll('.mg-spark').length,
+  };
+  if (counts.embers === 12 && counts.flames === 4 && counts.sparks === 10) {
+    ok(`мангал: слой огня собран (${counts.embers} углей, ${counts.flames} языка, ${counts.sparks} искр)`);
+  } else {
+    fail(`мангал: в слое не тот состав — ${JSON.stringify(counts)}`);
+  }
+} else {
+  fail('мангал: анимационный слой не создан (анимации включены)');
+}
+// Дым — на дымнике (купол закрывает чашу, из неё дым не был бы виден)
+const hoodLayer = doc.querySelector('#items .item[data-id="smoke_cap"] .hs-layer');
+const hoodWisps = hoodLayer ? hoodLayer.querySelectorAll('.mg-smoke').length : 0;
+if (hoodWisps === 2) ok(`дымник: ${hoodWisps} струйки дыма из-под кромки купола`);
+else fail(`дымник: струйки дыма не созданы (${hoodWisps})`);
+
+// выключили анимации — слой уходит, включили — возвращается
+const mgAnimToggle = doc.getElementById('chkAnim');
+mgAnimToggle.checked = false;
+mgAnimToggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+await tick(80);
+const mLayerOff = doc.querySelector('#items .item[data-id="stand"] .mg-layer');
+mgAnimToggle.checked = true;
+mgAnimToggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+await tick(80);
+const mLayerOn = doc.querySelector('#items .item[data-id="stand"] .mg-layer');
+if (!mLayerOff && mLayerOn) ok('мангал: тумблер «анимации» снимает и возвращает слой огня');
+else fail(`мангал: тумблер не сработал (выкл: ${!!mLayerOff}, вкл: ${!!mLayerOn})`);
+// рукомойник при этом не потерял свою анимацию
+const waLayer = doc.querySelector('#items .item[data-id="washbasin"] .wa-layer');
+if (waLayer && !waLayer.classList.contains('mg-layer')) ok('рукомойник: своя анимация на месте и не смешалась с мангалом');
+else fail('рукомойник: слой анимации пропал после появления мангала');
+
 // Щелчок по заднику снимает жёлтое выделение
 const rowsForDeselect = [...doc.querySelectorAll('#list li')];
 rowsForDeselect[2].click();

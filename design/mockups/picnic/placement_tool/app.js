@@ -275,7 +275,7 @@
     try { return localStorage.getItem(ANIM_KEY) !== '0'; } catch (e) { return true; }
   })();
 
-  function buildAnimLayer() {
+  function buildWashbasinLayer() {
     const layer = document.createElement('div');
     layer.className = 'wa-layer';
     layer.style.setProperty('--wa-sprite', `url("${assetUrl(ANIM_SRC)}")`);
@@ -293,10 +293,62 @@
     return layer;
   }
 
+  /* ---------- анимация мангала (mangal_anim.css) ---------- */
+  // Огонь, угли, искры и дым — тоже отдельным слоем поверх спрайта stand.webp.
+  // Позиции считаются в процентах от рамки спрайта, поэтому слой едет вместе с предметом.
+  function buildMangalLayer() {
+    const layer = document.createElement('div');
+    layer.className = 'wa-layer mg-layer';
+    const parts = ['<span class="mg-halo"></span>', '<span class="mg-bed"></span>'];
+    // угли: 12 точек по полосе 12–88% ширины, 56–66% высоты, ритм у каждой свой
+    for (let i = 0; i < 12; i++) {
+      const x = 12 + (i * 76) / 11 + (i % 3) * 1.2;
+      const y = 56 + (i % 4) * 3.1;
+      parts.push(`<span class="mg-ember" style="--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;` +
+                 `--dl:${(i * 0.37).toFixed(2)}s;--du:${(2.4 + (i % 5) * 0.42).toFixed(2)}s"></span>`);
+    }
+    // пламя: четыре языка со сдвигом по фазе
+    [46.5, 50, 53.5, 57].forEach((x, i) => {
+      parts.push(`<span class="mg-flame" style="--x:${x}%;--dl:${(i * 0.23).toFixed(2)}s;` +
+                 `--du:${(1.15 + i * 0.19).toFixed(2)}s;--hh:${26 + (i % 2) * 7}%"></span>`);
+    });
+    // искры: 10 штук, разлетаются в разные стороны
+    for (let i = 0; i < 10; i++) {
+      const x = 18 + (i * 64) / 9;
+      const dx = (i % 2 ? -1 : 1) * (6 + (i % 4) * 5);
+      parts.push(`<span class="mg-spark" style="--x:${x.toFixed(1)}%;--dx:${dx}px;` +
+                 `--dl:${(i * 0.53).toFixed(2)}s;--du:${(2.6 + (i % 3) * 0.9).toFixed(2)}s"></span>`);
+    }
+    layer.innerHTML = parts.join('');
+    return layer;
+  }
+
+  // Дым живёт на дымнике: чаша мангала закрыта куполом, и струйки из неё были бы не видны.
+  // Купол шире всего у нижней кромки (9–90% ширины), поэтому дым выползает из-под кромки
+  // в стороны и вверх — слой выходит за рамку спрайта, обрезка снята классом hs-layer.
+  function buildHoodSmokeLayer() {
+    const layer = document.createElement('div');
+    layer.className = 'wa-layer hs-layer';
+    layer.innerHTML = [
+      '<span class="mg-smoke" style="--x:9%;--y:84%;--dx:-54px;--dy:-180%;--dl:0s;--du:6.2s"></span>',
+      '<span class="mg-smoke" style="--x:91%;--y:84%;--dx:58px;--dy:-190%;--dl:2.9s;--du:7.1s"></span>',
+    ].join('');
+    return layer;
+  }
+
+  // какой спрайт какую анимацию получает; слой пересобирается только при смене спрайта
+  const ANIM_LAYERS = {
+    [ANIM_SRC]: buildWashbasinLayer,
+    'stand.webp': buildMangalLayer,
+    'smoke.webp': buildHoodSmokeLayer,
+  };
+
   function syncAnim(it, rec) {
-    const want = animOn && it.src === ANIM_SRC;
+    const build = ANIM_LAYERS[it.src];
+    const want = animOn && !!build;
     const have = rec.wrap.querySelector('.wa-layer');
-    if (want && !have) rec.wrap.appendChild(buildAnimLayer());
+    if (want && have && have.dataset.for !== it.src) { have.remove(); rec.wrap.appendChild(build()); }
+    else if (want && !have) { const layer = build(); layer.dataset.for = it.src; rec.wrap.appendChild(layer); }
     else if (!want && have) have.remove();
   }
 
