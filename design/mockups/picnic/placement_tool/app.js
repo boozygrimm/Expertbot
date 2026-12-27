@@ -640,9 +640,11 @@
   }
   // Камни-валуны: слабый тёплый отсвет от мангала в такте огня
   function buildStonesLayer() {
-    return itLayer([
-      itSpan('it-flicker', '--it-a:.45;--x:50%;--y:38%;--sw:72%;--sh:34%;--du:2.35s'),
+    const layer = itLayer([
+      itSpan('it-ember', '--it-rgb:255, 155, 75;--it-ember-k:.5;--ex:50%;--ey:42%;--ew:88%;--eh:72%;--du:4.8s'),
     ]);
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('stones.webp')}")`);
+    return layer;
   }
 
   // какой спрайт какую анимацию получает; слой пересобирается только при смене спрайта
