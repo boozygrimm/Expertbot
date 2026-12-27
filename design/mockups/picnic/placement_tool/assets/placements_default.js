@@ -1,6 +1,6 @@
 // Стартовая расстановка «Пикника в ангаре» — исходник для кнопки «↺ Сброс».
-// Выгружено из инструмента 27.12.2026 владельцем: вторая версия — он подвинул мангал,
-// ведро угля, решётку, чайник, шампуры и дымник, и подтянул их масштаб.
+// Выгружено из инструмента 27.12.2026 владельцем: третья версия — он положил мехи на пол
+// рядом с мангалом (463,1244) и сделал их видимыми.
 // Чтобы эта расстановка стала стартовой, замени этим файлом assets/placements_default.js.
 window.PICNIC_DEFAULTS = [
   {"id": "sun", "label": "Солнечный диск", "src": "sun.webp", "x": 296, "y": 16, "w": 175, "flip": false},
@@ -22,7 +22,7 @@ window.PICNIC_DEFAULTS = [
   {"id": "kettle", "label": "Чайник", "src": "kettle.webp", "x": 413, "y": 1136, "w": 33.14666666666667, "flip": false, "bind": "stand"},
   {"id": "skewers", "label": "Шампуры", "src": "skewers.webp", "x": 347, "y": 1160, "w": 112, "flip": false, "bind": "stand", "sy": 0.9},
   {"id": "smoke_cap", "label": "Дымник", "src": "smoke.webp", "x": 339, "y": 1025, "w": 120.53333333333333, "flip": false, "bind": "stand", "sy": 0.97, "hidden": false},
-  {"id": "bellows", "label": "Мехи", "src": "bellows.webp", "x": 333, "y": 717, "w": 69, "flip": false, "hidden": false},
+  {"id": "bellows", "label": "Мехи", "src": "bellows.webp", "x": 463, "y": 1244, "w": 69, "flip": false, "hidden": false},
   {"id": "bidon", "label": "Бидон", "src": "bidon.webp", "x": 54, "y": 1203, "w": 33, "flip": false},
   {"id": "crate", "label": "Ящик для снеди", "src": "crate.webp", "x": 667, "y": 1227, "w": 94, "flip": true},
   {"id": "stones", "label": "Камни-валуны", "src": "stones.webp", "x": 64, "y": 1286, "w": 640, "flip": false}
