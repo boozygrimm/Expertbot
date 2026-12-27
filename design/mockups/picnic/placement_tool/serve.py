@@ -72,7 +72,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def send_page(self, name: str) -> None:
         try:
-            body = (HERE / name).read_text(encoding='utf-8').replace('@@BUILD@@', self.build_stamp()).encode('utf-8')
+            body = (HERE / name).read_text(encoding='utf-8') \
+                .replace('@@BUILD@@', self.build_stamp()) \
+                .replace('@@TS@@', str(int(time.time() * 1000))).encode('utf-8')
         except OSError:
             self.send_error(404, 'нет такой страницы')
             return

@@ -487,24 +487,29 @@
 
   // Чайник: пар из носика двумя струйками (носик — правый выступ спрайта, ~87–92% ширины сверху)
   function buildKettleLayer() {
+    /* Носик — слева на спрайте (кончик ~3%/47%): пар рождается у его среза
+       и уходит вверх; слой едет и зеркалится вместе с картинкой. Размеры
+       намеренно крупные: на масштабе всей сцены чайник ~30px, и струя
+       обязана читаться сразу и без зума (требование владельца 2026-12-27). */
     return itLayer([
-      itSpan('it-steam', '--x:89%;--y0:6%;--dx:7px;--dl:0s;--du:6.8s;--rise:30%;--sw:13%;--sh:17%'),
-      itSpan('it-steam', '--x:86%;--y0:9%;--dx:-4px;--dl:2.4s;--du:7.6s;--rise:34%;--sw:11%;--sh:15%'),
+      itSpan('it-steam', '--x:7%;--y0:28%;--dx:-10px;--dl:0s;--du:5.2s;--rise:56%;--sw:56%;--sh:36%'),
+      itSpan('it-steam', '--x:10%;--y0:31%;--dx:9px;--dl:1.8s;--du:5.9s;--rise:62%;--sw:48%;--sh:32%'),
+      itSpan('it-steam', '--x:5%;--y0:33%;--dx:-3px;--dl:3.4s;--du:6.5s;--rise:50%;--sw:42%;--sh:30%'),
     ]);
   }
   // Ледяной ящик: редкий холодный пар над крышкой + морозный блик по металлу
   function buildIceboxLayer() {
     return itLayer([
-      itSpan('it-steam', '--it-rgb:200 228 245;--x:34%;--y0:4%;--dx:-6px;--dl:0s;--du:11s;--rise:24%;--sw:14%;--sh:18%'),
-      itSpan('it-steam', '--it-rgb:200 228 245;--x:63%;--y0:4%;--dx:5px;--dl:5s;--du:12.5s;--rise:22%;--sw:13%;--sh:17%'),
-      itSpan('it-gleam', '--it-rgb:185 225 255;--x:35%;--y:48%;--sw:34%;--sh:18%;--dx:7px;--dl:0s;--du:9s'),
-      itSpan('it-gleam', '--it-rgb:185 225 255;--x:66%;--y:62%;--sw:30%;--sh:16%;--dx:-8px;--dl:3s;--du:10.5s'),
+      itSpan('it-steam', '--it-rgb:200, 228, 245;--x:34%;--y0:4%;--dx:-6px;--dl:0s;--du:11s;--rise:24%;--sw:34%;--sh:33%'),
+      itSpan('it-steam', '--it-rgb:200, 228, 245;--x:63%;--y0:4%;--dx:5px;--dl:5s;--du:12.5s;--rise:22%;--sw:32.3%;--sh:31.5%'),
+      itSpan('it-gleam', '--it-rgb:185, 225, 255;--x:35%;--y:48%;--sw:47.6%;--sh:18%;--dx:7px;--dl:0s;--du:9s'),
+      itSpan('it-gleam', '--it-rgb:185, 225, 255;--x:66%;--y:62%;--sw:42%;--sh:16%;--dx:-8px;--dl:3s;--du:10.5s'),
     ]);
   }
   // Ведро угля: угли в ведре тлеют — красное дыхание кучи у верхнего обода, без искр
   function buildBucketLayer() {
     return itLayer([
-      itSpan('it-glow', '--it-rgb:255 92 30;--it-a:.95;--x:50%;--y:9%;--sw:62%;--sh:20%;--du:3.9s'),
+      itSpan('it-glow', '--it-rgb:255, 92, 30;--it-a:.95;--x:50%;--y:9%;--sw:62%;--sh:20%;--du:3.9s'),
     ]);
   }
   // Мехи: без движения — только проблеск на металле и слабый отсвет (лежат неподвижно)
@@ -524,9 +529,9 @@
   // Шампуры: пар от мяса тремя струйками + редкие взблески на металле прутьев
   function buildSkewersLayer() {
     return itLayer([
-      itSpan('it-steam', '--it-rgb:240 232 220;--x:28%;--y0:5%;--dx:4px;--dl:0s;--du:8s;--rise:30%;--sw:12%;--sh:16%'),
-      itSpan('it-steam', '--it-rgb:240 232 220;--x:40%;--y0:11%;--dx:-5px;--dl:2.8s;--du:9s;--rise:32%;--sw:11%;--sh:15%'),
-      itSpan('it-steam', '--it-rgb:240 232 220;--x:34%;--y0:8%;--dx:2px;--dl:5.1s;--du:7.4s;--rise:28%;--sw:10%;--sh:14%'),
+      itSpan('it-steam', '--it-rgb:240, 232, 220;--x:28%;--y0:5%;--dx:4px;--dl:0s;--du:8s;--rise:30%;--sw:20.4%;--sh:24%'),
+      itSpan('it-steam', '--it-rgb:240, 232, 220;--x:40%;--y0:11%;--dx:-5px;--dl:2.8s;--du:9s;--rise:32%;--sw:18.7%;--sh:22.5%'),
+      itSpan('it-steam', '--it-rgb:240, 232, 220;--x:34%;--y0:8%;--dx:2px;--dl:5.1s;--du:7.4s;--rise:28%;--sw:17%;--sh:21%'),
       itSpan('it-flash', '--x:74%;--y:38%;--dl:1.2s;--du:6s'),
       itSpan('it-flash', '--x:88%;--y:46%;--dl:3.9s;--du:7.5s'),
       itSpan('it-flash', '--x:62%;--y:30%;--dl:5.5s;--du:5.6s'),
@@ -535,11 +540,11 @@
   // Поленница: тёплые блики в случайном порядке по брёвнам (ритмы разнесены нерегулярно)
   function buildPileLayer() {
     return itLayer([
-      itSpan('it-gleam', '--x:25%;--y:45%;--sw:26%;--sh:14%;--dx:9px;--dl:0s;--du:9.7s'),
-      itSpan('it-gleam', '--x:45%;--y:62%;--sw:30%;--sh:16%;--dx:-7px;--dl:2.1s;--du:12.3s'),
-      itSpan('it-gleam', '--x:61%;--y:42%;--sw:24%;--sh:13%;--dx:6px;--dl:4.6s;--du:8.4s'),
-      itSpan('it-gleam', '--x:79%;--y:56%;--sw:27%;--sh:15%;--dx:-9px;--dl:1.3s;--du:11.1s'),
-      itSpan('it-gleam', '--x:36%;--y:76%;--sw:25%;--sh:14%;--dx:8px;--dl:6.2s;--du:10.2s'),
+      itSpan('it-gleam', '--x:25%;--y:45%;--sw:36.4%;--sh:14%;--dx:9px;--dl:0s;--du:9.7s'),
+      itSpan('it-gleam', '--x:45%;--y:62%;--sw:42%;--sh:16%;--dx:-7px;--dl:2.1s;--du:12.3s'),
+      itSpan('it-gleam', '--x:61%;--y:42%;--sw:33.6%;--sh:13%;--dx:6px;--dl:4.6s;--du:8.4s'),
+      itSpan('it-gleam', '--x:79%;--y:56%;--sw:37.8%;--sh:15%;--dx:-9px;--dl:1.3s;--du:11.1s'),
+      itSpan('it-gleam', '--x:36%;--y:76%;--sw:35%;--sh:14%;--dx:8px;--dl:6.2s;--du:10.2s'),
     ]);
   }
   // Стол: слабый тёплый свет по столешнице в такте мангала
@@ -557,7 +562,7 @@
   // Банка корнишонов: ползущий блик по стеклу + редкие вспышки
   function buildJarLayer() {
     return itLayer([
-      itSpan('it-gleam', '--x:50%;--y:46%;--sw:38%;--sh:20%;--dx:6px;--dl:0s;--du:9.5s'),
+      itSpan('it-gleam', '--x:50%;--y:46%;--sw:53.2%;--sh:20%;--dx:6px;--dl:0s;--du:9.5s'),
       itSpan('it-flash', '--x:38%;--y:26%;--dl:1s;--du:5.8s'),
       itSpan('it-flash', '--x:64%;--y:58%;--dl:3.2s;--du:7s'),
     ]);
@@ -565,7 +570,7 @@
   // Кувшин кваса: ползущий блик + редкие вспышки
   function buildJugLayer() {
     return itLayer([
-      itSpan('it-gleam', '--x:50%;--y:50%;--sw:40%;--sh:20%;--dx:7px;--dl:0s;--du:10s'),
+      itSpan('it-gleam', '--x:50%;--y:50%;--sw:55%;--sh:20%;--dx:7px;--dl:0s;--du:10s'),
       itSpan('it-flash', '--x:42%;--y:32%;--dl:2s;--du:6.2s'),
       itSpan('it-flash', '--x:61%;--y:64%;--dl:4s;--du:7.4s'),
     ]);
@@ -573,16 +578,16 @@
   // Бидон: блики ползут по металлу корпуса
   function buildBidonLayer() {
     return itLayer([
-      itSpan('it-gleam', '--x:50%;--y:42%;--sw:48%;--sh:15%;--dx:8px;--dl:0s;--du:9s'),
-      itSpan('it-gleam', '--x:48%;--y:70%;--sw:42%;--sh:13%;--dx:-7px;--dl:2.6s;--du:10.6s'),
+      itSpan('it-gleam', '--x:50%;--y:42%;--sw:55%;--sh:15%;--dx:8px;--dl:0s;--du:9s'),
+      itSpan('it-gleam', '--x:48%;--y:70%;--sw:55%;--sh:13%;--dx:-7px;--dl:2.6s;--du:10.6s'),
     ]);
   }
   // Ящик для снеди: отблески в нескольких местах — три пятна света в разных точках
   function buildCrateLayer() {
     return itLayer([
-      itSpan('it-gleam', '--x:26%;--y:32%;--sw:26%;--sh:15%;--dx:7px;--dl:0s;--du:8.8s'),
-      itSpan('it-gleam', '--x:55%;--y:48%;--sw:30%;--sh:17%;--dx:-8px;--dl:2.2s;--du:11s'),
-      itSpan('it-gleam', '--x:79%;--y:36%;--sw:24%;--sh:14%;--dx:6px;--dl:4.1s;--du:9.6s'),
+      itSpan('it-gleam', '--x:26%;--y:32%;--sw:36.4%;--sh:15%;--dx:7px;--dl:0s;--du:8.8s'),
+      itSpan('it-gleam', '--x:55%;--y:48%;--sw:42%;--sh:17%;--dx:-8px;--dl:2.2s;--du:11s'),
+      itSpan('it-gleam', '--x:79%;--y:36%;--sw:33.6%;--sh:14%;--dx:6px;--dl:4.1s;--du:9.6s'),
     ]);
   }
   // Камни-валуны: слабый тёплый отсвет от мангала в такте огня
