@@ -220,3 +220,30 @@
   38%      { --it-ember-a: 1; }
   68%      { --it-ember-a: .55; }
 }
+
+/* --- бегущая световая полоса (мехи): отблеск идёт по корпусу от носика
+   к ручкам и гаснет; большую часть цикла полосы нет --- */
+@property --swp-x { syntax: '<percentage>'; inherits: false; initial-value: -10%; }
+
+.it-sweep {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  background: linear-gradient(115deg,
+    rgba(255, 190, 110, 0) calc(var(--swp-x) - 30%),
+    rgba(255, 205, 140, .5) var(--swp-x),
+    rgba(255, 170, 90, 0) calc(var(--swp-x) + 30%));
+  animation: it-sweep var(--du, 6s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes it-sweep {
+  0%   { --swp-x: -12%; }
+  42%  { --swp-x: 112%; }
+  100% { --swp-x: 112%; }
+}

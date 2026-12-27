@@ -522,11 +522,13 @@
   }
   // Мехи: без движения — только проблеск на металле и слабый отсвет (лежат неподвижно)
   function buildBellowsLayer() {
-    return itLayer([
-      itSpan('it-glow', '--it-a:.5;--x:68%;--y:38%;--sw:46%;--sh:30%;--du:4.6s'),
-      itSpan('it-flash', '--x:84%;--y:7%;--dl:1s;--du:5.4s'),
-      itSpan('it-flash', '--x:60%;--y:22%;--dl:3.4s;--du:7.2s'),
+    /* Мехи лежат неподвижно: одна бегущая световая полоса-отблеск проходит
+       по корпусу от кончика носика к ручкам и гаснет (2026-12-27). */
+    const layer = itLayer([
+      itSpan('it-sweep', '--du:6s'),
     ]);
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('bellows.webp')}")`);
+    return layer;
   }
   // Решётка: прутья мерцают от жара в такте мангала (2,35 с)
   function buildGrateLayer() {
