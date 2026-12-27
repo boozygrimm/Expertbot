@@ -347,71 +347,6 @@
     return layer;
   }
 
-  /* ---------- ветер для ткани: навес и гамак (SVG-фильтр смещения) ---------- */
-  // Спрайт не перерисовываем: на картинку накладывается фильтр со шумом-смещением,
-  // поэтому ткань полощется, а не поворачивается целиком. Амплитуда в пикселях,
-  // частота шума и темп — свои у навеса (ветер сильнее) и у гамака (качается плавнее).
-  const CLOTH_FX = {
-    'canopy.webp': { fq: [0.013, 0.021], amp: 3.2, dur: 7.5, seed: 5, cls: 'cloth-breeze' },
-    'hammock_poles.webp': { fq: [0.009, 0.016], amp: 2.6, dur: 9.5, seed: 11, cls: 'cloth-idle' },
-  };
-  let clothSvgReady = false;
-
-  function ensureClothSvg() {
-    if (clothSvgReady) return;
-    const ns = 'http://www.w3.org/2000/svg';
-    const mk = (tag, attrs, text) => {
-      const el = document.createElementNS(ns, tag);
-      Object.entries(attrs || {}).forEach(([k, v]) => el.setAttribute(k, String(v)));
-      return el;
-    };
-    const svg = mk('svg', { width: 0, height: 0, 'aria-hidden': 'true' });
-    svg.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;pointer-events:none';
-    const defs = mk('defs');
-    Object.values(CLOTH_FX).forEach((cfg, i) => {
-      cfg.id = 'cloth-fx-' + i;
-      const f = mk('filter', {
-        id: cfg.id, x: '-12%', y: '-12%', width: '124%', height: '124%',
-        'color-interpolation-filters': 'sRGB',
-      });
-      const turb = mk('feTurbulence', {
-        type: 'fractalNoise', baseFrequency: cfg.fq.join(' '), numOctaves: 2,
-        seed: cfg.seed, result: 'wind',
-      });
-      const [a, b] = cfg.fq;
-      turb.appendChild(mk('animate', {
-        attributeName: 'baseFrequency', dur: cfg.dur + 's', repeatCount: 'indefinite',
-        values: `${a} ${b};${(a * 1.24).toFixed(4)} ${(b * 1.2).toFixed(4)};${a} ${b}`,
-      }));
-      const disp = mk('feDisplacementMap', {
-        in: 'SourceGraphic', in2: 'wind', scale: cfg.amp,
-        xChannelSelector: 'R', yChannelSelector: 'G',
-      });
-      const amp = cfg.amp;
-      disp.appendChild(mk('animate', {
-        attributeName: 'scale', dur: (cfg.dur * 0.62).toFixed(2) + 's', repeatCount: 'indefinite',
-        values: [amp * 0.45, amp, amp * 0.6, amp * 0.95, amp * 0.45].map(v => v.toFixed(2)).join(';'),
-      }));
-      f.append(turb, disp);
-      defs.appendChild(f);
-    });
-    svg.appendChild(defs);
-    document.body.appendChild(svg);
-    clothSvgReady = true;
-  }
-
-  function syncClothFx(it, rec) {
-    const cfg = CLOTH_FX[it.src];
-    if (animOn && cfg) {
-      ensureClothSvg();
-      rec.img.style.filter = `url(#${cfg.id})`;
-      rec.img.classList.add('cloth-img', cfg.cls);
-    } else {
-      if (rec.img.style.filter) rec.img.style.filter = '';
-      rec.img.classList.remove('cloth-img', cfg ? cfg.cls : 'cloth-breeze');
-    }
-  }
-
   // какой спрайт какую анимацию получает; слой пересобирается только при смене спрайта
   const ANIM_LAYERS = {
     [ANIM_SRC]: buildWashbasinLayer,
@@ -482,7 +417,6 @@
       rec.wrap.classList.toggle('hidden-item', !!it.hidden);
       rec.wrap.hidden = !!it.hidden;
       syncAnim(it, rec);
-      syncClothFx(it, rec);
       itemsBox.appendChild(rec.wrap);  // порядок в DOM = порядок наложения
       ensureImage(it.src);
     });
