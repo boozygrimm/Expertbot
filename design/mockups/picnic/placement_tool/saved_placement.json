@@ -1,6 +1,6 @@
 {
  "v": 2,
- "t": 1798351859856,
+ "t": 1798352340687,
  "items": [
   {
    "id": "sun",
@@ -133,7 +133,7 @@
    "id": "stand",
    "label": "Мангал (стойка с углями)",
    "src": "stand.webp",
-   "x": 352,
+   "x": 344,
    "y": 1160,
    "w": 113,
    "flip": false,
@@ -143,8 +143,8 @@
    "id": "bucket",
    "label": "Ведро угля",
    "src": "bucket.webp",
-   "x": 470,
-   "y": 1227,
+   "x": 474,
+   "y": 1199,
    "w": 33,
    "flip": false
   },
@@ -152,19 +152,9 @@
    "id": "grate",
    "label": "Решётка",
    "src": "grate.webp",
-   "x": 356.52,
+   "x": 348.52,
    "y": 1165.2733333333335,
    "w": 106.97333333333334,
-   "flip": false,
-   "bind": "stand"
-  },
-  {
-   "id": "skewers",
-   "label": "Шампуры",
-   "src": "skewers.webp",
-   "x": 332.4133333333333,
-   "y": 1152.4666666666667,
-   "w": 154.43333333333334,
    "flip": false,
    "bind": "stand"
   },
@@ -172,32 +162,44 @@
    "id": "kettle",
    "label": "Чайник",
    "src": "kettle.webp",
-   "x": 449.18,
-   "y": 1140.4133333333334,
+   "x": 413,
+   "y": 1136,
    "w": 33.14666666666667,
    "flip": false,
    "bind": "stand"
   },
   {
+   "id": "skewers",
+   "label": "Шампуры",
+   "src": "skewers.webp",
+   "x": 347,
+   "y": 1160,
+   "w": 112,
+   "flip": false,
+   "bind": "stand",
+   "sy": 0.9
+  },
+  {
    "id": "smoke_cap",
    "label": "Дымник",
    "src": "smoke.webp",
-   "x": 348.23333333333335,
-   "y": 1030.4266666666665,
+   "x": 339,
+   "y": 1025,
    "w": 120.53333333333333,
    "flip": false,
    "bind": "stand",
-   "sy": 0.67
+   "sy": 0.97,
+   "hidden": false
   },
   {
    "id": "bellows",
    "label": "Мехи",
    "src": "bellows.webp",
-   "x": 420,
-   "y": 1129,
-   "w": 136,
+   "x": 463,
+   "y": 1244,
+   "w": 69,
    "flip": false,
-   "hidden": true
+   "hidden": false
   },
   {
    "id": "bidon",
