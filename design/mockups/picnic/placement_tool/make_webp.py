@@ -20,6 +20,10 @@ SRC = HERE / 'assets'
 OUT = HERE / 'assets'
 MAX_SIDE = 900
 QUALITY = 88
+# Derived fan layers must keep their source coordinates: fan_blades.png and
+# fan_hub.png are 1200×1200 padded canvases, and fan_tower.png shares the original
+# 476×926 frame. Resizing them independently would misalign rotor, hub and tower.
+PRESERVE_SIZE = {'fan_tower.png', 'fan_blades.png', 'fan_hub.png'}
 
 
 def main() -> None:
@@ -30,7 +34,7 @@ def main() -> None:
     for path in sources:
         with Image.open(path) as raw:
             image = raw.convert('RGBA')
-            scale = min(1.0, MAX_SIDE / max(image.size))
+            scale = 1.0 if path.name in PRESERVE_SIZE else min(1.0, MAX_SIDE / max(image.size))
             if scale < 1:
                 image = image.resize(
                     (max(1, round(image.width * scale)), max(1, round(image.height * scale))),

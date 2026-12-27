@@ -51,6 +51,21 @@ const cards = [...doc.querySelectorAll('#items .item')];
 if (cards.length === 23) ok('сцена построила 23 слоя');
 else fail(`ожидалось 23 слоя, получилось ${cards.length}`);
 
+// Анимация не должна переписывать владельческую расстановку: порядок, координаты,
+// размеры и sy сверяются с исходником до любых последующих действий в тесте.
+const layoutSignature = items => items.map(it => [it.id, it.x, it.y, it.w, it.sy || 1, !!it.flip]);
+const initialLayout = layoutSignature(window.PICNIC_DEFAULTS);
+const domLayout = cards.map(card => {
+  const it = window.PICNIC_DEFAULTS.find(item => item.id === card.dataset.id);
+  return it ? [it.id, parseFloat(card.style.left), parseFloat(card.style.top), parseFloat(card.style.width),
+    parseFloat(/scaleY\(([-\d.]+)\)/.exec(card.querySelector('img').style.transform)?.[1]) || 1, /scaleX\(-1\)/.test(card.querySelector('img').style.transform)] : null;
+});
+if (JSON.stringify(domLayout) === JSON.stringify(initialLayout)) {
+  ok('анимационные слои не изменили порядок и геометрию 23 предметов');
+} else {
+  fail('порядок или геометрия предметов отличается от placements_default.js');
+}
+
 const first = window.PICNIC_DEFAULTS[0];
 const firstCard = cards[0];
 if (firstCard && firstCard.style.left === first.x + 'px' && firstCard.style.top === first.y + 'px') {
@@ -358,18 +373,90 @@ if (!doc.querySelector('#items .item[data-id="canopy"] .hm-layer')) {
 } else {
   fail('свет гамака протёк на тент');
 }
+
+// Ветряк: опора, неподвижная ступица и вращающиеся лопасти — разные слои.
+const fanWrap = doc.querySelector('#items .item[data-id="fan"]');
+const fanImg = fanWrap && fanWrap.querySelector('img');
+const fanLayer = fanWrap && fanWrap.querySelector('.fan-layer');
+const fanRotor = fanLayer && fanLayer.querySelector('.fan-rotor');
+const fanHub = fanLayer && fanLayer.querySelector('.fan-hub');
+const fanStage = fanLayer && fanLayer.querySelector('.fan-stage');
+const fanTilt = fanLayer && fanLayer.querySelector('.fan-tilt');
+if (fanLayer && fanRotor && fanHub && fanImg && /fan_tower\.webp/.test(fanImg.getAttribute('src'))
+    && /fan_blades\.webp/.test(fanLayer.style.getPropertyValue('--wa-sprite'))
+    && /fan_hub\.webp/.test(fanHub.getAttribute('src'))
+    && fanHub.parentElement === fanRotor.parentElement
+    && fanHub.parentElement === fanTilt
+    && fanLayer.style.transform === fanImg.style.transform) {
+  ok('ветряк: опора и ступица статичны, лопасти в отдельном слое с тем же flip/sy');
+} else {
+  fail('ветряк: неверные базовый спрайт, ступица или слои лопастей');
+}
+
+// JSDOM не считает CSS layout, но inline-метрики stage должны пересчитываться
+// от ширины предмета: иначе перспектива останется привязанной к старому размеру.
+const fanDefault = window.PICNIC_DEFAULTS.find(it => it.id === 'fan');
+const fanScale = fanDefault.w / 476;
+const expectedStageSize = 680 * fanScale;
+const expectedStageLeft = 200 * fanScale - expectedStageSize / 2;
+const expectedStageTop = 350 * fanScale - expectedStageSize / 2;
+const metric = (actual, expected) => Math.abs(parseFloat(actual) - expected) < 0.02;
+if (fanStage && metric(fanStage.style.width, expectedStageSize)
+    && metric(fanStage.style.height, expectedStageSize)
+    && metric(fanStage.style.left, expectedStageLeft)
+    && metric(fanStage.style.top, expectedStageTop)
+    && metric(fanLayer.style.getPropertyValue('--fan-perspective'), 1800 * fanScale)) {
+  ok('ветряк: stage и перспектива пересчитаны от ширины предмета');
+} else {
+  fail('ветряк: stage или перспектива не совпадают с масштабом предмета');
+}
+
+// CSS не загружается в JSDOM, поэтому отдельно проверяем наличие 3D-правил;
+// их фактический визуальный результат проверяется в Chromium.
+const fanCss = read('./fan_anim.css');
+if (/transform:\s*rotateY\(/.test(fanCss) && /@keyframes\s+fan-rotor-spin/.test(fanCss)
+    && /rotateZ\(360deg\)/.test(fanCss) && /\.fan-hub\s*\{/.test(fanCss)) {
+  ok('ветряк: подключены наклон плоскости, rotateZ и отдельный слой ступицы');
+} else {
+  fail('ветряк: отсутствуют 3D-правила или отдельный слой ступицы');
+}
+
+// Солнце: качание на отдельной обёртке, не затирающей transform картинки;
+// свечение и ореол живут в общем анимационном слое.
+const sunWrap = doc.querySelector('#items .item[data-id="sun"]');
+const sunImg = sunWrap && sunWrap.querySelector('img');
+const sunMotion = sunWrap && sunWrap.querySelector('.sun-motion');
+const sunLayer = sunWrap && sunWrap.querySelector('.sun-layer');
+if (sunMotion && sunLayer && sunImg && sunMotion.classList.contains('sun-animated')
+    && sunImg.parentElement === sunMotion && sunLayer.querySelectorAll('.sun-glow').length === 1
+    && sunLayer.querySelectorAll('.sun-halo').length === 1
+    && sunLayer.style.transform === sunImg.style.transform) {
+  ok('солнце: качание на обёртке, пульсация и ореол не перезаписывают flip/sy');
+} else {
+  fail('солнце: не создана обёртка качания или слой свечения');
+}
+
 {
   const t = doc.getElementById('chkAnim');
   t.checked = false; t.dispatchEvent(new window.Event('change', { bubbles: true }));
   await tick(80);
   const off = !doc.querySelector('#items .item[data-id="canopy"] .wa-layer')
-    && !doc.querySelector('#items .item[data-id="hammock"] .hm-layer');
+    && !doc.querySelector('#items .item[data-id="hammock"] .hm-layer')
+    && !doc.querySelector('#items .item[data-id="fan"] .fan-layer')
+    && !doc.querySelector('#items .item[data-id="fan"] .fan-hub')
+    && !doc.querySelector('#items .item[data-id="sun"] .sun-layer')
+    && /fan\.webp/.test(doc.querySelector('#items .item[data-id="fan"] img').getAttribute('src'))
+    && !doc.querySelector('#items .item[data-id="sun"] .sun-motion').classList.contains('sun-animated');
   t.checked = true; t.dispatchEvent(new window.Event('change', { bubbles: true }));
   await tick(80);
   const on = !!doc.querySelector('#items .item[data-id="canopy"] .wa-layer')
-    && !!doc.querySelector('#items .item[data-id="hammock"] .hm-layer');
-  if (off && on) ok('тент и гамак: тумблер «анимации» снимает и возвращает свет и тени');
-  else fail(`тент/гамак: тумблер не сработал (снято ${off}, вернулось ${on})`);
+    && !!doc.querySelector('#items .item[data-id="hammock"] .hm-layer')
+    && !!doc.querySelector('#items .item[data-id="fan"] .fan-layer')
+    && !!doc.querySelector('#items .item[data-id="fan"] .fan-hub')
+    && !!doc.querySelector('#items .item[data-id="sun"] .sun-layer')
+    && doc.querySelector('#items .item[data-id="sun"] .sun-motion').classList.contains('sun-animated');
+  if (off && on) ok('тумблер «анимации» снимает и возвращает свет, тени, лопасти и солнце');
+  else fail(`тумблер анимаций не сработал для всех предметов (снято ${off}, вернулось ${on})`);
 }
 
 // Дымник: своя анимация — дым из верхней трубы, жар и блики (старый дым из-под кромки снят)
