@@ -478,6 +478,41 @@ else {
   }
 }
 
+// Огненный мох: тлеющие искры и слабое свечение подложки по выбору владельца
+const mossWrap = doc.querySelector('#items .item[data-id="moss"]');
+const mossImg = mossWrap && mossWrap.querySelector('img');
+const mossLayer = mossWrap && mossWrap.querySelector('.ms-layer');
+if (!mossLayer) fail('мох: слой анимации не создан');
+else {
+  const mossSparks = mossLayer.querySelectorAll('.ms-spark').length;
+  const mossGlow = mossLayer.querySelectorAll('.ms-glow').length;
+  if (mossSparks === 4 && mossGlow === 1 && mossImg
+      && mossLayer.style.transform === mossImg.style.transform) {
+    ok(`мох: тлеющие искры собраны (${mossSparks} искры, ${mossGlow} свечение подложки, transform как у спрайта)`);
+  } else {
+    fail(`мох: не тот состав слоя (${mossSparks}/${mossGlow}) или transform не повторяет спрайт`);
+  }
+}
+// CSS не загружается в JSDOM, поэтому отдельно проверяем наличие правил искр
+const mossCss = read('./moss_anim.css');
+if (/\.ms-layer\s*\{[^}]*overflow:\s*visible/.test(mossCss)
+    && /@keyframes\s+ms-spark/.test(mossCss) && /\.ms-glow\s*\{/.test(mossCss)) {
+  ok('мох: искры уходят выше рамки спрайта, свечение подложки подключено');
+} else {
+  fail('мох: в moss_anim.css нет overflow visible / keyframes искр / свечения');
+}
+{
+  const t = doc.getElementById('chkAnim');
+  t.checked = false; t.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await tick(80);
+  const mossOff = !doc.querySelector('#items .item[data-id="moss"] .ms-layer');
+  t.checked = true; t.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await tick(80);
+  const mossOn = !!doc.querySelector('#items .item[data-id="moss"] .ms-layer');
+  if (mossOff && mossOn) ok('мох: тумблер «анимации» снимает и возвращает слой тления');
+  else fail(`мох: тумблер не сработал (выкл: ${!mossOff}, вкл: ${mossOn})`);
+}
+
 // выключили анимации — слой уходит, включили — возвращается
 const mgAnimToggle = doc.getElementById('chkAnim');
 mgAnimToggle.checked = false;

@@ -1,0 +1,67 @@
+/* Анимация огненного мха поверх статичного спрайта (moss.webp).
+   Выбор владельца (2026-12-27, вариант «Тлеющие искры»): мох для розжига тлеет —
+   редко вспыхивают мелкие искры, всплывают вверх и гаснут; плюс очень слабое
+   свечение подложки. Сам спрайт не перерисовываем, форма кучи неподвижна.
+
+   Координаты — проценты от рамки спрайта (700×366 у moss.png), поэтому слой едет и
+   масштабируется вместе с предметом. Купол мха замерен по альфе спрайта: пик в
+   середине (40–60% ширины, верх на 1–4% высоты), к краям верх спускается до
+   ~20% (27% ширины) и ~19% (66% ширины). Искры рождаются на поверхности купола
+   в этих точках и поднимаются примерно на 48 процентных пунктов высоты кадра,
+   уходя выше рамки, — поэтому слой не обрезается (overflow: visible, как у мангала).
+
+   Блок задуман как переносимая вставка: в макете приложения он становится
+   `.garage-hangar-picnic-scene .hp-moss`, имена классов менять не нужно — только
+   селектор-обёртку. Базовые правила (.wa-layer) лежат в washbasin_anim.css. */
+
+.ms-layer {
+  overflow: visible;
+}
+
+/* 1. Слабое свечение подложки: заметно тише жара мангала (там .40 у пика, здесь .13) */
+.ms-glow {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 28%;
+  height: 58%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 62%,
+    rgba(255, 150, 58, .13), rgba(255, 96, 20, .05) 52%, rgba(255, 90, 0, 0) 78%);
+  mix-blend-mode: screen;
+  animation: ms-glow 4.7s ease-in-out infinite;
+}
+
+@keyframes ms-glow {
+  0%, 100% { opacity: .38; transform: scale(.99, .98); }
+  34%      { opacity: .66; transform: scale(1.02, 1.01); }
+  62%      { opacity: .48; transform: scale(1, .99); }
+  82%      { opacity: .6;  transform: scale(1.01, 1); }
+}
+
+/* 2. Тлеющие искры: вспыхивают у поверхности мха, всплывают и гаснут.
+   Видима только первая часть цикла (~45%): дальше искра невидима и «отдыхает»
+   до следующего круга, поэтому одновременно видна обычно одна — мох тлеет, не горит. */
+.ms-spark {
+  position: absolute;
+  left: var(--x);
+  top: var(--y0);
+  width: 2.6%;
+  height: 2.6%;
+  margin-left: -1.3%;
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    #fff8dd, rgba(255, 198, 92, .95) 42%, rgba(255, 120, 20, 0) 72%);
+  box-shadow: 0 0 6px 2px rgba(255, 176, 66, .55);
+  mix-blend-mode: screen;
+  opacity: 0;
+  animation: ms-spark var(--du, 14s) linear var(--dl, 0s) infinite;
+}
+
+@keyframes ms-spark {
+  0%   { top: var(--y0); transform: translateX(0) scale(1);                      opacity: 0; }
+  10%  {                                                                        opacity: 1; }
+  30%  {                                                                        opacity: .8; }
+  45%  { top: var(--y1); transform: translateX(var(--dx, 3px)) scale(.3);       opacity: 0; }
+  100% { top: var(--y1); transform: translateX(var(--dx, 3px)) scale(.3);       opacity: 0; }
+}

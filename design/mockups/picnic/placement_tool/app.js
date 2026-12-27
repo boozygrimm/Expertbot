@@ -351,6 +351,25 @@
     return layer;
   }
 
+  /* ---------- огненный мох: тлеющие искры (moss_anim.css) ---------- */
+  // Выбор владельца (2026-12-27): «Тлеющие искры» — мох для розжига тлеет, а не горит:
+  // четыре искры редко вспыхивают на поверхности купола, всплывают вверх и гаснут
+  // (циклы 12–16 с, видима первая часть цикла), плюс слабое свечение подложки.
+  // Точки рождения — по замеренному профилю купола спрайта moss (700×366):
+  // пик в середине, к краям поверхность спускается.
+  function buildMossLayer() {
+    const layer = document.createElement('div');
+    layer.className = 'wa-layer ms-layer';
+    layer.innerHTML = [
+      '<span class="ms-glow"></span>',
+      '<span class="ms-spark" style="--x:27%;--y0:20%;--y1:-28%;--dx:-3px;--dl:0s;--du:13.5s"></span>',
+      '<span class="ms-spark" style="--x:38%;--y0:13%;--y1:-35%;--dx:2px;--dl:3.8s;--du:16s"></span>',
+      '<span class="ms-spark" style="--x:52%;--y0:6%;--y1:-42%;--dx:4px;--dl:7.5s;--du:12s"></span>',
+      '<span class="ms-spark" style="--x:66%;--y0:18%;--y1:-30%;--dx:-2px;--dl:10.2s;--du:15s"></span>',
+    ].join('');
+    return layer;
+  }
+
   /* ---------- свет от мангала на тенте (canopy_light.css) ---------- */
   // Задание владельца: «тент — свет и тени от мангала». Форма тента не двигается:
   // тёплый отсвет справа-снизу (мангал стоит справа от тента), быстрое мерцание у угла,
@@ -459,6 +478,7 @@
     [ANIM_SRC]: buildWashbasinLayer,
     'stand.webp': buildMangalLayer,
     'smoke.webp': buildHoodLayer,
+    'moss.webp': buildMossLayer,
     'canopy.webp': buildCanopyLightLayer,
     'hammock_poles.webp': buildHammockLightLayer,
     'fan.webp': buildFanLayer,
