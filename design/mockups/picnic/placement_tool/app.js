@@ -499,12 +499,14 @@
   }
   // Ледяной ящик: редкий холодный пар над крышкой + морозный блик по металлу
   function buildIceboxLayer() {
-    return itLayer([
-      itSpan('it-steam', '--it-rgb:200, 228, 245;--x:34%;--y0:4%;--dx:-6px;--dl:0s;--du:11s;--rise:24%;--sw:34%;--sh:33%'),
-      itSpan('it-steam', '--it-rgb:200, 228, 245;--x:63%;--y0:4%;--dx:5px;--dl:5s;--du:12.5s;--rise:22%;--sw:32.3%;--sh:31.5%'),
-      itSpan('it-gleam', '--it-rgb:185, 225, 255;--x:35%;--y:48%;--sw:47.6%;--sh:18%;--dx:7px;--dl:0s;--du:9s'),
-      itSpan('it-gleam', '--it-rgb:185, 225, 255;--x:66%;--y:62%;--sw:42%;--sh:16%;--dx:-8px;--dl:3s;--du:10.5s'),
+    /* Морозное сияние: весь ящик медленно дышит ледяным светом по маске
+       спрайта. Пар сверху, ползущие пятна и искры по светлой крышке
+       владелец отклонил (2026-12-27). */
+    const layer = itLayer([
+      itSpan('it-frost', '--du:3.6s'),
     ]);
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('icebox.webp')}")`);
+    return layer;
   }
   // Ведро угля: угли в ведре тлеют — красное дыхание кучи у верхнего обода, без искр
   function buildBucketLayer() {

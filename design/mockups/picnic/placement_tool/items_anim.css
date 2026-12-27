@@ -168,3 +168,29 @@
   42%      { --it-wave-a: 1;   --it-wave-x: 9%; }
   72%      { --it-wave-a: .62; --it-wave-x: 3%; }
 }
+
+/* --- морозное сияние (ледяной ящик): пульс яркости по всему спрайту --- */
+@property --it-frost-a { syntax: '<number>'; inherits: false; initial-value: .55; }
+
+.it-frost {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  background: radial-gradient(ellipse 95% 75% at 50% 40%,
+    rgba(190, 230, 255, calc(.55 * var(--it-frost-a))),
+    rgba(150, 205, 250, calc(.22 * var(--it-frost-a))) 62%,
+    rgba(150, 205, 250, 0) 100%);
+  animation: it-frost var(--du, 3.6s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes it-frost {
+  0%, 100% { --it-frost-a: .3; }
+  45%      { --it-frost-a: 1; }
+  72%      { --it-frost-a: .5; }
+}
