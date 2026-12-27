@@ -332,6 +332,38 @@ if (mgLayer) {
 } else {
   fail('мангал: анимационный слой не создан (анимации включены)');
 }
+// Тент: свет и тени от мангала; гамак: мягкое покачивание картинки
+const cnLayer = doc.querySelector('#items .item[data-id="canopy"] .wa-layer');
+if (cnLayer && cnLayer.querySelectorAll('.cn-fire').length === 1
+    && cnLayer.querySelectorAll('.cn-flicker').length === 1
+    && cnLayer.querySelectorAll('.cn-shade').length === 2
+    && cnLayer.querySelectorAll('.cn-rim').length === 1) {
+  ok('тент: свет от мангала собран (отсвет, мерцание, 2 тени, кромка)');
+} else {
+  fail('тент: слой света от мангала не создан или не тот состав');
+}
+const hamImg = doc.querySelector('#items .item[data-id="hammock"] img');
+if (hamImg.classList.contains('hm-sway')) ok('гамак: покачивание ткани наложено');
+else fail('гамак: покачивание не наложено');
+if (!doc.querySelector('#items .item[data-id="canopy"] img').classList.contains('hm-sway')) {
+  ok('покачивание не протекло на тент');
+} else {
+  fail('покачивание протекло на тент');
+}
+{
+  const t = doc.getElementById('chkAnim');
+  t.checked = false; t.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await tick(80);
+  const off = !doc.querySelector('#items .item[data-id="canopy"] .wa-layer')
+    && !doc.querySelector('#items .item[data-id="hammock"] img').classList.contains('hm-sway');
+  t.checked = true; t.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await tick(80);
+  const on = !!doc.querySelector('#items .item[data-id="canopy"] .wa-layer')
+    && doc.querySelector('#items .item[data-id="hammock"] img').classList.contains('hm-sway');
+  if (off && on) ok('тент и гамак: тумблер «анимации» снимает и возвращает их движение');
+  else fail(`тент/гамак: тумблер не сработал (снято ${off}, вернулось ${on})`);
+}
+
 // Дымник: своя анимация — дым из верхней трубы, жар и блики (старый дым из-под кромки снят)
 const hoodNow = doc.querySelector('#items .item[data-id="smoke_cap"] .hd-layer');
 if (!hoodNow) fail('дымник: слой анимации не создан');

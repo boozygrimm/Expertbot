@@ -347,12 +347,41 @@
     return layer;
   }
 
+  /* ---------- свет от мангала на тенте (canopy_light.css) ---------- */
+  // Задание владельца: «тент — свет и тени от мангала». Форма тента не двигается:
+  // тёплый отсвет справа-снизу (мангал стоит справа от тента), быстрое мерцание у угла,
+  // медленно ползущие тени по левой части полотна и тёплая кромка снизу.
+  function buildCanopyLightLayer() {
+    const layer = document.createElement('div');
+    layer.className = 'wa-layer';
+    // спрайт как маска: иначе свет ложится и на фон вокруг тента
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('canopy.webp')}")`);
+    layer.innerHTML = [
+      '<span class="cn-fire"></span>',
+      '<span class="cn-flicker"></span>',
+      '<span class="cn-shade" style="--x:30%;--y:18%;--rw:11%;--rh:5%;--du:15s;--dl:0s"></span>',
+      '<span class="cn-shade" style="--x:52%;--y:22%;--rw:8%;--rh:4%;--du:19s;--dl:4.5s"></span>',
+      '<span class="cn-rim"></span>',
+    ].join('');
+    return layer;
+  }
+
   // какой спрайт какую анимацию получает; слой пересобирается только при смене спрайта
   const ANIM_LAYERS = {
     [ANIM_SRC]: buildWashbasinLayer,
     'stand.webp': buildMangalLayer,
     'smoke.webp': buildHoodLayer,
+    'canopy.webp': buildCanopyLightLayer,
   };
+
+  // гамак: не слой, а мягкое покачивание самой картинки (hammock_sway.css)
+  const SWAY_IMGS = { 'hammock_poles.webp': 'hm-sway' };
+
+  function syncSway(it, rec) {
+    const cls = SWAY_IMGS[it.src];
+    if (!cls) return;
+    rec.img.classList.toggle(cls, animOn);
+  }
 
   function syncAnim(it, rec) {
     const build = ANIM_LAYERS[it.src];
@@ -361,6 +390,13 @@
     if (want && have && have.dataset.for !== it.src) { have.remove(); rec.wrap.appendChild(build()); }
     else if (want && !have) { const layer = build(); layer.dataset.for = it.src; rec.wrap.appendChild(layer); }
     else if (!want && have) have.remove();
+    // Картинка живёт со своим transform (flip и sy), а рамка предмета — без него.
+    // Слой обязан повторять трансформацию, иначе маска-спрайт и координаты света съезжают.
+    const layer = want ? rec.wrap.querySelector('.wa-layer') : null;
+    if (layer) {
+      layer.style.transformOrigin = 'bottom center';
+      layer.style.transform = rec.img.style.transform;
+    }
   }
 
   function syncAnimPause() {
@@ -417,6 +453,7 @@
       rec.wrap.classList.toggle('hidden-item', !!it.hidden);
       rec.wrap.hidden = !!it.hidden;
       syncAnim(it, rec);
+      syncSway(it, rec);
       itemsBox.appendChild(rec.wrap);  // порядок в DOM = порядок наложения
       ensureImage(it.src);
     });
