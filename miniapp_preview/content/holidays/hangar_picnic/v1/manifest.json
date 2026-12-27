@@ -1,0 +1,182 @@
+{
+  "schema": 1,
+  "event": "hangar_picnic",
+  "pack": "v1",
+  "assets": [
+    {
+      "id": "stand",
+      "path": "stand.webp",
+      "mime": "image/webp",
+      "size": 48426,
+      "sha256": "c3525a29be401a48671f7c629e4e1155b6b9b9dda89e7ef77ab10f6357ce0875"
+    },
+    {
+      "id": "sun",
+      "path": "sun.webp",
+      "mime": "image/webp",
+      "size": 51664,
+      "sha256": "265db0241011fd3c8ef20932a3f74fd641c6754eefbb1a21c18a8be90afa7f26"
+    },
+    {
+      "id": "bucket",
+      "path": "bucket.webp",
+      "mime": "image/webp",
+      "size": 43828,
+      "sha256": "dbca01a72a46178abea43de27091f5a89c96d470b0ebb3d56c52aa77f2f604fe"
+    },
+    {
+      "id": "grate",
+      "path": "grate.webp",
+      "mime": "image/webp",
+      "size": 38738,
+      "sha256": "c19b4578e3e92e127fc9e8cddb95893b599940b281f6d364862792d92253dbed"
+    },
+    {
+      "id": "skewers",
+      "path": "skewers.webp",
+      "mime": "image/webp",
+      "size": 50494,
+      "sha256": "2022b6336684ecede417ae291b3243f53cad9fabf6c690a889311c4cc1cec4e3"
+    },
+    {
+      "id": "moss",
+      "path": "moss.webp",
+      "mime": "image/webp",
+      "size": 65412,
+      "sha256": "5ff7f0d3cfa09e396fb6ca4ec367546ab9642489f68bc19dafd0dbb4c03e08db"
+    },
+    {
+      "id": "kettle",
+      "path": "kettle.webp",
+      "mime": "image/webp",
+      "size": 25618,
+      "sha256": "5e63a16abb0dd890b58beee6c68249c730a7f68f1b1211a62153e4e42e001506"
+    },
+    {
+      "id": "bellows",
+      "path": "bellows.webp",
+      "mime": "image/webp",
+      "size": 15172,
+      "sha256": "49acdafbdbd00ecb17668832efcf10f4effc6e88fdf61956d4b35861cf72a65b"
+    },
+    {
+      "id": "fan_tower",
+      "path": "fan_tower.webp",
+      "mime": "image/webp",
+      "size": 50430,
+      "sha256": "36c8c9a75a33a42848924d67695bdb2245b090c3c451c4290ce939d7e033ae16"
+    },
+    {
+      "id": "fan_blades",
+      "path": "fan_blades.webp",
+      "mime": "image/webp",
+      "size": 268052,
+      "sha256": "041402f594d80f7a49011686dead703db35fb6a4b4fe485ce7217ea5b54da33c"
+    },
+    {
+      "id": "fan_hub",
+      "path": "fan_hub.webp",
+      "mime": "image/webp",
+      "size": 19954,
+      "sha256": "f3656fc4f329f6b8873ded5f0477dea8018988ae1fb84ce27773ccfd656a88e6"
+    },
+    {
+      "id": "fan",
+      "path": "fan.webp",
+      "mime": "image/webp",
+      "size": 127288,
+      "sha256": "6514f09ebab7171e6719f35d5856281b7ca432aab436b760509b1d962d7385ab"
+    },
+    {
+      "id": "canopy",
+      "path": "canopy.webp",
+      "mime": "image/webp",
+      "size": 39998,
+      "sha256": "11cc18461ee5bfdfc442b199b2e23333df16a848cc6b8a65268a988c14835ea1"
+    },
+    {
+      "id": "hammock_poles",
+      "path": "hammock_poles.webp",
+      "mime": "image/webp",
+      "size": 105758,
+      "sha256": "e1d65f39470701533990593ae938d5e643249595c7f2d1a73863ea98d3ffc0db"
+    },
+    {
+      "id": "smoke",
+      "path": "smoke.webp",
+      "mime": "image/webp",
+      "size": 36382,
+      "sha256": "015f5f33569189c124bf1a684b50a005dc44d59e787df18e49fb974d9b15a5a6"
+    },
+    {
+      "id": "crate",
+      "path": "crate.webp",
+      "mime": "image/webp",
+      "size": 44388,
+      "sha256": "24f6efa44db293de1c2ee7181c57de0afd25d82a1f8cea6e297bfc4070538f28"
+    },
+    {
+      "id": "table",
+      "path": "table.webp",
+      "mime": "image/webp",
+      "size": 88150,
+      "sha256": "d77dcf4d44f6842f8a0feb514014fc8e77c94b9dda7d8ce10aafcf11385acc02"
+    },
+    {
+      "id": "chair",
+      "path": "chair.webp",
+      "mime": "image/webp",
+      "size": 92124,
+      "sha256": "87a71725db991f2190588f1b027a9e4e0c418cc9aaf1613bb817a288619e0721"
+    },
+    {
+      "id": "stones",
+      "path": "stones.webp",
+      "mime": "image/webp",
+      "size": 28014,
+      "sha256": "ea292a600652ca6a349c511622a0dd5a79554c1042b2af3311c9a38ffdbdf15f"
+    },
+    {
+      "id": "pile",
+      "path": "pile.webp",
+      "mime": "image/webp",
+      "size": 103724,
+      "sha256": "970448cb6871598f54215961972851fe309fba9513846fd7812ea8c5884f6e63"
+    },
+    {
+      "id": "bidon",
+      "path": "bidon.webp",
+      "mime": "image/webp",
+      "size": 102366,
+      "sha256": "bd97af61b048d62f7b76e314807ff3283fb17f0ae19f664264e9d217ac1cb544"
+    },
+    {
+      "id": "icebox",
+      "path": "icebox.webp",
+      "mime": "image/webp",
+      "size": 104556,
+      "sha256": "c8d95a46ac2a4e3319398a57bddd3c982629444781858445f4a304b27d25f160"
+    },
+    {
+      "id": "washbasin",
+      "path": "washbasin.webp",
+      "mime": "image/webp",
+      "size": 98660,
+      "sha256": "3f9f9cf0bb5483a9209fc0114696ff259f407be8681c9d4bf4bcfd717b8b1b5d"
+    },
+    {
+      "id": "jug",
+      "path": "jug.webp",
+      "mime": "image/webp",
+      "size": 87458,
+      "sha256": "72e37b903debac9143d35acb9021b07905e8abd55bdbc6b7e4d8cd9e942be2b5"
+    },
+    {
+      "id": "jar",
+      "path": "jar.webp",
+      "mime": "image/webp",
+      "size": 123976,
+      "sha256": "305e7ae5f33e1ece2112ee496ce31065be464e50accc3b4339a478b095e9b972"
+    }
+  ]
+}
