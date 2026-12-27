@@ -584,11 +584,17 @@
   }
   // Банка корнишонов: ползущий блик по стеклу + редкие вспышки
   function buildJarLayer() {
-    return itLayer([
-      itSpan('it-gleam', '--x:50%;--y:46%;--sw:53.2%;--sh:20%;--dx:6px;--dl:0s;--du:9.5s'),
-      itSpan('it-flash', '--x:38%;--y:26%;--dl:1s;--du:5.8s'),
-      itSpan('it-flash', '--x:64%;--y:58%;--dl:3.2s;--du:7s'),
+    const layer = itLayer([
+      itSpan('it-flash', '--x:22%;--y:6%;--sw:8%;--sh:5%;--dl:0s;--du:3.6s'),
+      itSpan('it-flash', '--x:74%;--y:7%;--sw:8%;--sh:5%;--dl:1.1s;--du:4.4s'),
+      itSpan('it-flash', '--x:30%;--y:20%;--sw:7%;--sh:4.5%;--dl:2s;--du:3.2s'),
+      itSpan('it-flash', '--x:16%;--y:48%;--sw:7%;--sh:4.5%;--dl:.6s;--du:5s'),
+      itSpan('it-flash', '--x:52%;--y:38%;--sw:8%;--sh:5%;--dl:1.7s;--du:4s'),
+      itSpan('it-flash', '--x:80%;--y:55%;--sw:7%;--sh:4.5%;--dl:2.6s;--du:4.8s'),
+      itSpan('it-flash', '--x:45%;--y:78%;--sw:8%;--sh:5%;--dl:.3s;--du:5.4s'),
     ]);
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('jar.webp')}")`);
+    return layer;
   }
   // Кувшин кваса: ползущий блик + редкие вспышки
   function buildJugLayer() {
