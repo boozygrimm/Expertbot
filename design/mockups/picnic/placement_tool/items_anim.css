@@ -194,3 +194,29 @@
   45%      { --it-frost-a: 1; }
   72%      { --it-frost-a: .5; }
 }
+
+/* --- тлеющие угли (ведро): жар по маске спрайта, эллипс выровнен по ободу --- */
+@property --it-ember-a { syntax: '<number>'; inherits: false; initial-value: .55; }
+
+.it-ember {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  background: radial-gradient(ellipse var(--ew, 88%) var(--eh, 34%) at var(--ex, 50%) var(--ey, 38%),
+    rgba(var(--it-rgb, 255, 110, 30), calc(.85 * var(--it-ember-a))),
+    rgba(var(--it-rgb, 255, 110, 30), calc(.35 * var(--it-ember-a))) 55%,
+    rgba(var(--it-rgb, 255, 110, 30), 0) 100%);
+  animation: it-ember var(--du, 4.7s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes it-ember {
+  0%, 100% { --it-ember-a: .35; }
+  38%      { --it-ember-a: 1; }
+  68%      { --it-ember-a: .55; }
+}
