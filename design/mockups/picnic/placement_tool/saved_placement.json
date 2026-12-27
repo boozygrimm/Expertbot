@@ -1,6 +1,6 @@
 {
  "v": 2,
- "t": 1798349249402,
+ "t": 1798349400312,
  "items": [
   {
    "id": "sun",
@@ -24,8 +24,8 @@
    "id": "hammock",
    "label": "Гамак",
    "src": "hammock.webp",
-   "x": 604,
-   "y": 962,
+   "x": 498,
+   "y": 890,
    "w": 195,
    "flip": false
   },
@@ -42,30 +42,12 @@
    "id": "icebox",
    "label": "Ледяной ящик",
    "src": "icebox.webp",
-   "x": 117,
-   "y": 1219,
+   "x": 134,
+   "y": 1247,
    "w": 85,
    "flip": false,
    "sy": 1.1,
-   "hidden": true
-  },
-  {
-   "id": "jug",
-   "label": "Кувшин кваса",
-   "src": "jug.webp",
-   "x": 193,
-   "y": 1076,
-   "w": 28,
-   "flip": false
-  },
-  {
-   "id": "jar",
-   "label": "Банка корнишонов",
-   "src": "jar.webp",
-   "x": 258,
-   "y": 1082,
-   "w": 21,
-   "flip": false
+   "hidden": false
   },
   {
    "id": "frontchair",
@@ -87,13 +69,33 @@
    "sy": 0.82
   },
   {
+   "id": "jar",
+   "label": "Банка корнишонов",
+   "src": "jar.webp",
+   "x": 179,
+   "y": 1214,
+   "w": 21,
+   "flip": false,
+   "sy": 1.17
+  },
+  {
+   "id": "jug",
+   "label": "Кувшин кваса",
+   "src": "jug.webp",
+   "x": 147,
+   "y": 1218,
+   "w": 23,
+   "flip": false
+  },
+  {
    "id": "washbasin",
    "label": "Рукомойник",
    "src": "washbasin.webp",
    "x": 99,
    "y": 1136,
    "w": 65,
-   "flip": false
+   "flip": false,
+   "hidden": true
   },
   {
    "id": "canopy",

@@ -96,6 +96,25 @@ class Handler(SimpleHTTPRequestHandler):
             return
         self._json(200, {'t': payload['t'], 'items': len(items), 'file': SAVE.name})
 
+    def end_headers(self):
+        """Кэш: страница и скрипты не должны залипать, спрайты с ?v= — можно навсегда.
+
+        Владелец уже видел старый спрайт после правки: браузер держал старый index.html,
+        тот просил app.js старой версии, а в нём был старый ?v= у картинки. Теперь HTML,
+        JS и CSS переспрашиваются каждый раз, а /assets/ с версией в адресе — immutable.
+        """
+        path = (self.path or '').split('?')[0]
+        if path != API:
+            if path.startswith('/assets/'):
+                if '?' in (self.path or ''):
+                    self.send_header('Cache-Control', 'public, max-age=31536000, immutable')
+                else:
+                    self.send_header('Cache-Control', 'no-cache')
+            else:
+                self.send_header('Cache-Control', 'no-store, must-revalidate')
+                self.send_header('Pragma', 'no-cache')
+        super().end_headers()
+
     def log_message(self, fmt, *args):  # без шума на каждый спрайт
         if API in (self.path or ''):
             super().log_message(fmt, *args)
