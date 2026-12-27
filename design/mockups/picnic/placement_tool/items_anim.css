@@ -235,7 +235,7 @@
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
-  background: linear-gradient(115deg,
+  background: linear-gradient(var(--swp-ang, 115deg),
     rgba(255, 190, 110, 0) calc(var(--swp-x) - var(--swp-w, 30%)),
     rgba(255, 205, 140, .5) var(--swp-x),
     rgba(255, 170, 90, 0) calc(var(--swp-x) + var(--swp-w, 30%)));

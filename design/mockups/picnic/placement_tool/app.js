@@ -614,10 +614,11 @@
   }
   // Бидон: блики ползут по металлу корпуса
   function buildBidonLayer() {
-    return itLayer([
-      itSpan('it-gleam', '--x:50%;--y:42%;--sw:55%;--sh:15%;--dx:8px;--dl:0s;--du:9s'),
-      itSpan('it-gleam', '--x:48%;--y:70%;--sw:55%;--sh:13%;--dx:-7px;--dl:2.6s;--du:10.6s'),
+    const layer = itLayer([
+      itSpan('it-sweep', '--swp-ang:90deg;--swp-from:112%;--swp-to:-12%;--du:6s'),
     ]);
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('bidon.webp')}")`);
+    return layer;
   }
   // Ящик для снеди: отблески в нескольких местах — три пятна света в разных точках
   function buildCrateLayer() {
