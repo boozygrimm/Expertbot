@@ -21,9 +21,11 @@ assets/placements_default.js.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import tempfile
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -47,6 +49,40 @@ class Handler(SimpleHTTPRequestHandler):
         if body:
             self.wfile.write(body)
 
+    # Метка сборки: хеш от (имя, время, размер) всех файлов инструмента. Меняется от любой
+    # правки, поэтому спрайты и скрипты никогда не залипают в кэше — без переименований.
+    _stamp = ('', 0.0)
+
+    @classmethod
+    def build_stamp(cls) -> str:
+        now = time.time()
+        if now - cls._stamp[1] < 1.5 and cls._stamp[0]:
+            return cls._stamp[0]
+        h = hashlib.sha1()
+        for p in sorted(HERE.rglob('*')):
+            if p.is_dir() or p.name.startswith('.') or p.suffix == '.pyc':
+                continue
+            if p.name == 'saved_placement.json':      # расстановка меняется постоянно
+                continue
+            st = p.stat()
+            h.update(f'{p.relative_to(HERE)}:{int(st.st_mtime)}:{st.st_size}'.encode())
+        stamp = h.hexdigest()[:10]
+        cls._stamp = (stamp, now)
+        return stamp
+
+    def send_page(self, name: str) -> None:
+        try:
+            body = (HERE / name).read_text(encoding='utf-8').replace('@@BUILD@@', self.build_stamp()).encode('utf-8')
+        except OSError:
+            self.send_error(404, 'нет такой страницы')
+            return
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store, must-revalidate')
+        self.end_headers()
+        self.wfile.write(body)
+
     # Старое имя спрайта гамака: у кого-то в браузере ещё живёт старый app.js,
     # а прокси превью умеет кэшировать адрес вместе с ?v=. Переадресуем на новый файл.
     MOVED = {'/assets/hammock.webp': '/assets/hammock_poles.webp',
@@ -60,6 +96,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Content-Length', '0')
             self.end_headers()
+            return
+        if path == '/app.html':
+            self.send_page('app.html')
             return
         if path == API:
             if not SAVE.exists():

@@ -12,7 +12,7 @@ const require = createRequire(new URL('../../../../miniapp_preview/package.json'
 const { JSDOM } = require('jsdom');
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
-const html = read('./index.html');
+const html = read('./app.html').replace(/__BUILD__/g, '999');
 const defaults = read('./assets/placements_default.js');
 const app = read('./app.js');
 

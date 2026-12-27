@@ -22,7 +22,16 @@
   const LS_KEY = 'picnicPlacementV10';       // ключ не меняем: сейв владельца переживает версии
   const HISTORY_LIMIT = 80;
 
-  const assetUrl = src => 'assets/' + src + '?v=' + (ASSET_V[src] || ASSET_VERSION);
+  // Метку сборки подставляет serve.py в app.html (?v=__BUILD__) и кладёт в window.__BUILD__:
+  // она меняется при любой правке любого файла, поэтому спрайты не залипают в кэше и
+  // переименовывать их больше не нужно. ASSET_V остаётся для точечных пометок.
+  const BUILD = (typeof window !== 'undefined' && window.__BUILD__) || ASSET_VERSION;
+  const assetUrl = src => 'assets/' + src + '?v=' + (ASSET_V[src] && !window.__BUILD__ ? ASSET_V[src] : BUILD);
+  // Метка в шапке показывает ту сборку, которую реально открыл человек.
+  (function paintBuild() {
+    const el = document.getElementById('buildStamp');
+    if (el) el.textContent = 'сборка ' + BUILD;
+  })();
 
   const $ = id => document.getElementById(id);
   const stageWrap = $('stageWrap'), scaler = $('scaler'), world = $('world'), itemsBox = $('items');
