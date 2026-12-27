@@ -1,0 +1,104 @@
+/* Анимация дымника (smoke.webp) поверх статичного спрайта.
+   Задание владельца (2026-12-27): «немного дыма из верхней трубы и блики и жар небольшой».
+   Прежний заход — две струйки из-под кромки купола — забракован, не возвращать.
+
+   Координаты — проценты от рамки спрайта (700×891 у исходника). Опора на спрайт:
+   труба сверху — устье 43–58% ширины на 4–8% высоты (центр 50% / 5%), купол занимает
+   10–90% ширины и 25–92% высоты, кромка купола снизу — 85–92% высоты.
+
+   Блок переносимый: в макете приложения становится `.garage-hangar-picnic-scene .hp-dymnik`;
+   базовые правила (.wa-layer) лежат в washbasin_anim.css, пауза — те же классы. */
+
+/* дым уходит выше рамки спрайта — обрезку снимаем */
+.hd-layer {
+  overflow: visible;
+}
+
+/* 1. Дым из верхней трубы: три струйки, у каждой своя скорость и занос в сторону */
+.hd-smoke {
+  position: absolute;
+  left: var(--x, 50%);
+  top: 2%;
+  width: 11%;
+  height: 15%;
+  margin-left: -5.5%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(206, 216, 228, .26), rgba(186, 198, 214, .13) 44%, rgba(176, 188, 202, 0) 72%);
+  filter: blur(3.5px);
+  opacity: 0;
+  animation: hd-smoke-rise var(--du, 7s) ease-out var(--dl, 0s) infinite;
+}
+
+/* струйка начинается в устье трубы, растягивается по ходу и гаснет — столбик дыма
+   получается сплошным, потому что струек пять и они разнесены по фазе */
+@keyframes hd-smoke-rise {
+  0%   { top: 2%;    transform: translateX(0) scale(.45, .5);                   opacity: 0; }
+  12%  {                                                                        opacity: .42; }
+  34%  {                                                                        opacity: .34; }
+  62%  {                                                                        opacity: .22; }
+  100% { top: -26%; transform: translateX(var(--dx, -10px)) scale(1.7, 2.9);    opacity: 0; }
+}
+
+/* 2. Жар снизу: тёплый отсвет по нижней части купола, дышит медленно и неровно */
+.hd-heat {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 62%;
+  height: 34%;
+  border-radius: 50% 50% 46% 46% / 70% 70% 30% 30%;
+  background: radial-gradient(ellipse at 50% 92%,
+    rgba(255, 158, 66, .30), rgba(255, 122, 30, .13) 44%, rgba(255, 96, 0, 0) 76%);
+  mix-blend-mode: screen;
+  animation: hd-heat 4.6s ease-in-out infinite;
+}
+
+@keyframes hd-heat {
+  0%, 100% { opacity: .45; transform: scale(1, 1); }
+  28%      { opacity: .78; transform: scale(1.02, 1.04); }
+  61%      { opacity: .52; transform: scale(.99, .98); }
+  83%      { opacity: .72; transform: scale(1.01, 1.02); }
+}
+
+/* 3. Блики на металле: два слабых тёплых пятна медленно ползут по куполу */
+.hd-gleam {
+  position: absolute;
+  left: var(--x, 35%);
+  top: var(--y, 40%);
+  width: var(--sw, 30%);
+  height: var(--sh, 18%);
+  margin-left: calc(var(--sw, 30%) / -2);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%,
+    rgba(255, 224, 178, .26), rgba(255, 198, 128, .12) 45%, rgba(255, 180, 90, 0) 74%);
+  mix-blend-mode: screen;
+  animation: hd-gleam var(--du, 8s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes hd-gleam {
+  0%, 100% { opacity: .18; transform: translateX(0) scale(1, 1); }
+  35%      { opacity: .42; transform: translateX(var(--dx, 8px)) scale(1.06, 1.1); }
+  68%      { opacity: .24; transform: translateX(calc(var(--dx, 8px) * -.6)) scale(.97, .95); }
+}
+
+/* 4. Тонкая искра-блик на кромке трубы — редкая, чтобы не мигало в такт */
+.hd-spark {
+  position: absolute;
+  left: 50%;
+  top: 3.4%;
+  width: 2.4%;
+  height: 1.9%;
+  margin-left: -1.2%;
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    rgba(255, 240, 205, .9), rgba(255, 190, 110, .5) 46%, rgba(255, 160, 70, 0) 74%);
+  opacity: 0;
+  animation: hd-spark 5.4s ease-in-out 1.6s infinite;
+}
+
+@keyframes hd-spark {
+  0%, 76%, 100% { opacity: 0; }
+  82%           { opacity: .75; }
+  92%           { opacity: .15; }
+}

@@ -332,10 +332,24 @@ if (mgLayer) {
 } else {
   fail('мангал: анимационный слой не создан (анимации включены)');
 }
-// Дымник пока без анимации — слой снят по слову владельца, вернуть его «мимоходом» нельзя
-const hoodNow = doc.querySelector('#items .item[data-id="smoke_cap"] > .wa-layer');
-if (!hoodNow) ok('дымник: анимационного слоя нет (будет отдельная анимация)');
-else fail('дымник: остался слой анимации, который владелец забраковал');
+// Дымник: своя анимация — дым из верхней трубы, жар и блики (старый дым из-под кромки снят)
+const hoodNow = doc.querySelector('#items .item[data-id="smoke_cap"] .hd-layer');
+if (!hoodNow) fail('дымник: слой анимации не создан');
+else {
+  const smokeN = hoodNow.querySelectorAll('.hd-smoke').length;
+  const heatN = hoodNow.querySelectorAll('.hd-heat').length;
+  const gleamN = hoodNow.querySelectorAll('.hd-gleam').length;
+  if (smokeN === 5 && heatN === 1 && gleamN === 2) {
+    ok(`дымник: дым из трубы и блики собраны (${smokeN} струйки, ${heatN} жар, ${gleamN} блика)`);
+  } else {
+    fail(`дымник: не тот состав слоя (${smokeN}/${heatN}/${gleamN})`);
+  }
+  if (!hoodNow.querySelector('.mg-smoke') && !hoodNow.classList.contains('hs-layer')) {
+    ok('дымник: забракованный дым из-под кромки не вернулся');
+  } else {
+    fail('дымник: снова появился дым из-под кромки');
+  }
+}
 
 // выключили анимации — слой уходит, включили — возвращается
 const mgAnimToggle = doc.getElementById('chkAnim');

@@ -323,10 +323,35 @@
     return layer;
   }
 
+  /* ---------- анимация дымника (hood_anim.css) ---------- */
+  // Задание владельца: «немного дыма из верхней трубы и блики и жар небольшой».
+  // Труба у спрайта сверху (устье 43–58% ширины на 4–8% высоты), поэтому дым уходит
+  // выше рамки спрайта — слой с классом hd-layer не обрезается.
+  function buildHoodLayer() {
+    const layer = document.createElement('div');
+    layer.className = 'wa-layer hd-layer';
+    layer.innerHTML = [
+      // пять струек дыма из трубы, разнесённых по фазе — вместе дают сплошной столбик
+      '<span class="hd-smoke" style="--x:48%;--dx:-14px;--dl:0s;--du:6.6s"></span>',
+      '<span class="hd-smoke" style="--x:50%;--dx:2px;--dl:1.3s;--du:7.2s"></span>',
+      '<span class="hd-smoke" style="--x:52%;--dx:12px;--dl:2.6s;--du:6.9s"></span>',
+      '<span class="hd-smoke" style="--x:49%;--dx:-6px;--dl:3.9s;--du:7.6s"></span>',
+      '<span class="hd-smoke" style="--x:51%;--dx:8px;--dl:5.2s;--du:6.3s"></span>',
+      // жар снизу и два блика на куполе
+      '<span class="hd-heat"></span>',
+      '<span class="hd-gleam" style="--x:33%;--y:38%;--sw:30%;--sh:17%;--dx:10px;--du:8.6s;--dl:.4s"></span>',
+      '<span class="hd-gleam" style="--x:63%;--y:56%;--sw:24%;--sh:13%;--dx:-12px;--du:9.4s;--dl:3.1s"></span>',
+      // редкий блик на кромке трубы
+      '<span class="hd-spark"></span>',
+    ].join('');
+    return layer;
+  }
+
   // какой спрайт какую анимацию получает; слой пересобирается только при смене спрайта
   const ANIM_LAYERS = {
     [ANIM_SRC]: buildWashbasinLayer,
     'stand.webp': buildMangalLayer,
+    'smoke.webp': buildHoodLayer,
   };
 
   function syncAnim(it, rec) {
