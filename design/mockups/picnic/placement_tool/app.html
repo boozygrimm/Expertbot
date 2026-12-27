@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Расстановка пикника — редактор предметов</title>
+<link rel="stylesheet" href="style.css?v=@@BUILD@@">
+<link rel="stylesheet" href="washbasin_anim.css?v=@@BUILD@@">
+<link rel="stylesheet" href="mangal_anim.css?v=@@BUILD@@">
+<link rel="stylesheet" href="hood_anim.css?v=@@BUILD@@">
+<link rel="stylesheet" href="canopy_light.css?v=@@BUILD@@">
+<link rel="stylesheet" href="hammock_sway.css?v=@@BUILD@@">
+</head>
+<body>
+<header>
+  <div class="title">🧺 Расстановка пикника <span>фон 768×1376 · тяни предметы, жёлтый уголок — размер</span> <span class="build" id="buildStamp" title="Версия страницы: если она старая, значит открыт кэш">сборка 27.12 · 05:45</span></div>
+  <div class="actions">
+    <span id="saveState" class="save-state" title="Где лежит расстановка">💾 …</span>
+    <span class="zoom">
+      <button id="btnZoomOut" type="button" title="Уменьшить (−)">−</button>
+      <span id="zoomLabel" title="Масштаб картинки">100%</span>
+      <button id="btnZoomIn" type="button" title="Увеличить (+)">+</button>
+      <button id="btnZoomFit" type="button" title="Вписать сцену целиком (0)">⤢</button>
+    </span>
+    <button id="btnUndo" type="button" title="Отменить (Ctrl+Z)" disabled>↶</button>
+    <button id="btnRedo" type="button" title="Повторить (Ctrl+Shift+Z)" disabled>↷</button>
+    <button id="btnPng" type="button" title="Скачать собранную картинку 768×1376">⬇ PNG</button>
+    <button id="btnJson" type="button" title="Копия расстановки: текст для копирования и файл">⬇ JSON</button>
+    <button id="btnDefaults" type="button" title="Скачать placements_default.js: замени им файл в assets/, и эта расстановка станет стартовой">⬇ Стартовая</button>
+    <label class="btnlike" title="Загрузить расстановку JSON">⬆ JSON<input id="fileJson" type="file" accept="application/json,.json" hidden></label>
+    <button id="btnReset" type="button" title="Вернуть исходную расстановку">↺ Сброс</button>
+    <label class="chk"><input id="chkGrid" type="checkbox"> Сетка</label>
+    <label class="chk" title="Капли из крана, рябь и мерцание рун у рукомойника"><input id="chkAnim" type="checkbox" checked> Анимации</label>
+    <label class="chk"><input id="chkSnap" type="checkbox"> Шаг 10px</label>
+  </div>
+</header>
+<p id="banner" class="banner" role="alert"></p>
+<main>
+  <section id="stageWrap">
+    <div id="scaler">
+      <div id="world">
+        <img id="bg" src="assets/bg.jpg" alt="" draggable="false">
+        <div id="grid"></div>
+        <div id="items"></div>
+      </div>
+    </div>
+    <div id="boot"><span id="bootText">Загружаю спрайты…</span></div>
+    <p class="hint">Перетаскивай предмет по сцене. Жёлтый уголок внизу справа — размер. Стрелки ←→↑↓ двигают выбранный на 1px (Shift — на 10px), Ctrl+Z отменяет. Картинка увеличивается кнопками «−/+», колесом, двойным кликом или щипком двумя пальцами; пустое место можно тащить — это панорама, «⤢» возвращает всё в кадр.</p>
+  </section>
+  <aside id="panel">
+    <h2>Выбранный предмет</h2>
+    <div id="selName" class="selname">—</div>
+    <div id="bindNote" class="note"></div>
+    <label class="row">Размер (ширина), px
+      <span><input id="inW" type="range" min="10" max="900" value="100"> <input id="numW" type="number" min="5" max="2000" step="1"></span>
+    </label>
+    <label class="row">Высота, % <span><input id="inSY" type="range" min="25" max="175" value="100"></span></label>
+    <label class="row">Позиция X / Y, px
+      <span><input id="numX" type="number" step="1"> <input id="numY" type="number" step="1"></span>
+    </label>
+    <div class="row btns">
+      <button id="btnFlip" type="button" title="Отразить горизонтально">⇋ Отразить</button>
+      <button id="btnFocus" type="button" title="Показать предмет крупно (F) — удобно разглядывать анимацию">🔍 Крупно</button>
+      <button id="btnUp" type="button" title="Слой выше">Слой ▲</button>
+      <button id="btnDown" type="button" title="Слой ниже">Слой ▼</button>
+      <button id="btnHide" type="button" title="Показать / спрятать">👁</button>
+    </div>
+    <p class="note" id="saveNote">Расстановка сама ложится в <b>этот</b> браузер по <b>этому</b> адресу: обновление страницы переживает, смену адреса, браузера или телефона — нет. Надёжная копия — «⬇ JSON»: там кнопка «📋 Скопировать» забирает расстановку текстом (в превью скачивание файла часто блокируется), вернуть её можно вставкой в том же окне.</p>
+    <h2>Предметы (сверху — верхний слой)</h2>
+    <ol id="list"></ol>
+    <p class="note">Клик по строке или по предмету на сцене выбирает его. «Слой ▲/▼» меняет порядок наложения. Экспорт PNG собирает картинку как на сцене; JSON — только расстановку (её можно загрузить обратно).</p>
+  </aside>
+</main>
+<div id="jsonPanel" class="sheet" hidden>
+  <div class="sheet-box" role="dialog" aria-modal="true" aria-labelledby="jsonTitle">
+    <h2 id="jsonTitle">Копия расстановки</h2>
+    <p class="sheet-note">Вся расстановка текстом. Главное — кнопка «Скопировать»: текст можно вставить в заметки или в чат. Скачивание файла в превью часто блокируется браузером, поэтому на него не рассчитывай.</p>
+    <textarea id="jsonOut" class="sheet-text" readonly spellcheck="false"></textarea>
+    <div class="sheet-row">
+      <button id="btnCopyJson" type="button">📋 Скопировать</button>
+      <button id="btnDownloadJson" type="button" title="Может быть заблокировано в превью">⤓ Файлом</button>
+      <button id="btnCloseJson" type="button">✕ Закрыть</button>
+    </div>
+    <h2>Вернуть расстановку из текста</h2>
+    <textarea id="jsonIn" class="sheet-text" spellcheck="false" placeholder="Вставь сюда JSON расстановки и нажми «Применить»"></textarea>
+    <div class="sheet-row">
+      <button id="btnApplyJson" type="button">Применить</button>
+      <label class="btnlike">Выбрать файл<input id="fileJson2" type="file" accept="application/json,.json" hidden></label>
+    </div>
+  </div>
+</div>
+<div id="buildBadge" class="build-badge" title="Версия страницы. Если метки нет — открыт кэш, обнови страницу.">сборка …</div>
+<div id="toast" class="toast" role="status"></div>
+<script src="assets/placements_default.js?v=@@BUILD@@"></script>
+<script>window.__BUILD__ = '@@BUILD@@';</script>
+<script src="app.js?v=@@BUILD@@"></script>
+</body>
+</html>
