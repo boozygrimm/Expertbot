@@ -568,9 +568,13 @@
   }
   // Стол: слабый тёплый свет по столешнице в такте мангала
   function buildTableLayer() {
-    return itLayer([
-      itSpan('it-flicker', '--it-a:.5;--x:50%;--y:42%;--sw:88%;--sh:42%;--du:2.35s'),
+    /* Свет огня по столешнице в такте мангала: тёплый пульс по маске
+       спрайта на всю поверхность спила, кольца фактуры сквозь него. */
+    const layer = itLayer([
+      itSpan('it-ember', '--it-rgb:255, 165, 75;--it-ember-k:.65;--ex:50%;--ey:22%;--ew:78%;--eh:36%;--du:2.35s;--dl:0s'),
     ]);
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('table.webp')}")`);
+    return layer;
   }
   // Стулья: медленная волна света по спинкам (маска — сам спрайт chair.webp, общий для обоих)
   function buildChairWaveLayer() {
