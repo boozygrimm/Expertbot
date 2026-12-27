@@ -1,6 +1,6 @@
 {
  "v": 2,
- "t": 1798357575831,
+ "t": 1798377400486,
  "items": [
   {
    "id": "sun",
@@ -9,7 +9,8 @@
    "x": 296,
    "y": 16,
    "w": 175,
-   "flip": false
+   "flip": false,
+   "hidden": true
   },
   {
    "id": "fan",
@@ -18,7 +19,8 @@
    "x": 507,
    "y": 225,
    "w": 104,
-   "flip": false
+   "flip": false,
+   "hidden": true
   },
   {
    "id": "hammock",
@@ -27,7 +29,8 @@
    "x": 433,
    "y": 1021,
    "w": 184,
-   "flip": false
+   "flip": false,
+   "hidden": true
   },
   {
    "id": "backchair",
@@ -36,7 +39,8 @@
    "x": 249,
    "y": 1110,
    "w": 80,
-   "flip": true
+   "flip": true,
+   "hidden": true
   },
   {
    "id": "frontchair",
@@ -45,7 +49,8 @@
    "x": 140,
    "y": 1103,
    "w": 93,
-   "flip": false
+   "flip": false,
+   "hidden": true
   },
   {
    "id": "table",
@@ -55,7 +60,8 @@
    "y": 1114,
    "w": 121,
    "flip": false,
-   "sy": 0.82
+   "sy": 0.82,
+   "hidden": true
   },
   {
    "id": "canopy",
@@ -65,7 +71,7 @@
    "y": 985,
    "w": 251,
    "flip": false,
-   "hidden": false,
+   "hidden": true,
    "sy": 1.12
   },
   {
@@ -76,7 +82,7 @@
    "y": 1144,
    "w": 65,
    "flip": false,
-   "hidden": false
+   "hidden": true
   },
   {
    "id": "icebox",
@@ -87,7 +93,7 @@
    "w": 85,
    "flip": false,
    "sy": 1.1,
-   "hidden": false
+   "hidden": true
   },
   {
    "id": "jar",
@@ -97,7 +103,8 @@
    "y": 1214,
    "w": 21,
    "flip": false,
-   "sy": 1.17
+   "sy": 1.17,
+   "hidden": true
   },
   {
    "id": "jug",
@@ -106,7 +113,8 @@
    "x": 147,
    "y": 1218,
    "w": 23,
-   "flip": false
+   "flip": false,
+   "hidden": true
   },
   {
    "id": "pile",
@@ -116,7 +124,7 @@
    "y": 1200,
    "w": 113,
    "flip": false,
-   "hidden": false,
+   "hidden": true,
    "sy": 1.44
   },
   {
@@ -127,7 +135,7 @@
    "y": 1165,
    "w": 73,
    "flip": false,
-   "hidden": false
+   "hidden": true
   },
   {
    "id": "stand",
@@ -137,7 +145,7 @@
    "y": 1160,
    "w": 113,
    "flip": false,
-   "hidden": false
+   "hidden": true
   },
   {
    "id": "bucket",
@@ -146,7 +154,8 @@
    "x": 474,
    "y": 1199,
    "w": 33,
-   "flip": false
+   "flip": false,
+   "hidden": true
   },
   {
    "id": "grate",
@@ -156,7 +165,8 @@
    "y": 1165.2733333333335,
    "w": 106.97333333333334,
    "flip": false,
-   "bind": "stand"
+   "bind": "stand",
+   "hidden": true
   },
   {
    "id": "kettle",
@@ -166,7 +176,8 @@
    "y": 1136,
    "w": 33.14666666666667,
    "flip": false,
-   "bind": "stand"
+   "bind": "stand",
+   "hidden": true
   },
   {
    "id": "skewers",
@@ -177,7 +188,8 @@
    "w": 112,
    "flip": false,
    "bind": "stand",
-   "sy": 0.9
+   "sy": 0.9,
+   "hidden": true
   },
   {
    "id": "smoke_cap",
@@ -189,7 +201,7 @@
    "flip": false,
    "bind": "stand",
    "sy": 0.97,
-   "hidden": false
+   "hidden": true
   },
   {
    "id": "bellows",
@@ -208,7 +220,8 @@
    "x": 54,
    "y": 1203,
    "w": 33,
-   "flip": false
+   "flip": false,
+   "hidden": false
   },
   {
    "id": "crate",
@@ -217,7 +230,8 @@
    "x": 667,
    "y": 1227,
    "w": 94,
-   "flip": true
+   "flip": true,
+   "hidden": false
   },
   {
    "id": "stones",
@@ -226,7 +240,8 @@
    "x": 64,
    "y": 1286,
    "w": 640,
-   "flip": false
+   "flip": false,
+   "hidden": false
   }
  ]
 }

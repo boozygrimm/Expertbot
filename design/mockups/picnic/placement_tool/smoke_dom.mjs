@@ -516,27 +516,27 @@ if (/\.ms-layer\s*\{[^}]*overflow:\s*visible/.test(mossCss)
 // Остальные предметы сцены: у каждого свой слой по решению владельца
 {
   const specs = [
-    ['kettle', '.it-steam', 2],
-    ['icebox', '.it-steam', 2], ['icebox', '.it-gleam', 2],
-    ['bucket', '.it-glow', 1],
-    ['bellows', '.it-flash', 2], ['bellows', '.it-glow', 1],
-    ['grate', '.it-flicker', 1],
-    ['skewers', '.it-steam', 3], ['skewers', '.it-flash', 3],
-    ['pile', '.it-gleam', 5],
-    ['table', '.it-flicker', 1],
+    ['kettle', '.it-steam', 3],
+    ['icebox', '.it-frost', 1],
+    ['bucket', '.it-ember', 2],
+    ['bellows', '.it-sweep', 1],
+    ['grate', '.it-ember', 2],
+    ['skewers', '.it-halo', 1],
+    ['pile', '.it-ember', 5],
+    ['table', '.it-ember', 1],
     ['backchair', '.it-wave', 1], ['frontchair', '.it-wave', 1],
-    ['jar', '.it-gleam', 1], ['jar', '.it-flash', 2],
-    ['jug', '.it-gleam', 1], ['jug', '.it-flash', 2],
-    ['bidon', '.it-gleam', 2],
-    ['crate', '.it-gleam', 3],
-    ['stones', '.it-flicker', 1],
+    ['jar', '.it-ember', 1], ['jar', '.it-flash', 7],
+    ['jug', '.it-ember', 1], ['jug', '.it-flash', 7],
+    ['bidon', '.it-sweep', 1],
+    ['crate', '.it-ember', 3], ['crate', '.it-flash', 6],
+    ['stones', '.it-ember', 1],
   ];
   const bad = [];
   for (const [id, sel, n] of specs) {
     const c = doc.querySelectorAll(`#items .item[data-id="${id}"] ${sel}`).length;
     if (c !== n) bad.push(`${id} ${sel}: ${c}/${n}`);
   }
-  if (!bad.length) ok('остальные предметы: слои анимаций собраны у всех 15 (пар, блики, вспышки, отсветы, волна стульев)');
+  if (!bad.length) ok('остальные предметы: слои анимаций собраны у всех по финальным составам (принято владельцем)');
   else fail(`остальные предметы: не тот состав — ${bad.join('; ')}`);
   const itemsCss = read('./items_anim.css');
   if (/\.it-steam\s*\{/.test(itemsCss) && /@keyframes\s+it-wave/.test(itemsCss)
