@@ -1,0 +1,91 @@
+/* Свет и тени на ткани гамака (hammock_poles.webp).
+   Форма спрайта, стойки и крепления не движутся: анимированы только свет
+   и мягкие тени на полотне. Маска берётся из самого спрайта, поэтому слой
+   повторяет flip и sy вместе с картинкой и не заливает фон вокруг гамака.
+
+   Как и у тента, не анимируем opacity/transform у замаскированных элементов:
+   Chromium может потерять маску. Интенсивность и смещение тени меняются
+   зарегистрированными @property-числами внутри градиентов. */
+
+@property --hm-light-a  { syntax: '<number>';    inherits: false; initial-value: .7; }
+@property --hm-shade-a  { syntax: '<number>';    inherits: false; initial-value: .7; }
+@property --hm-shade-x  { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@property --hm-rim-a    { syntax: '<number>';    inherits: false; initial-value: .5; }
+
+.hm-light,
+.hm-shade,
+.hm-rim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* Тёплый отсвет на левой и центральной части полотна. */
+.hm-light {
+  background:
+    radial-gradient(ellipse 32% 16% at 38% 52%,
+      rgba(255, 196, 112, calc(.24 * var(--hm-light-a))),
+      rgba(255, 150, 60, calc(.08 * var(--hm-light-a))) 55%,
+      rgba(255, 120, 30, 0) 100%),
+    radial-gradient(ellipse 24% 12% at 62% 58%,
+      rgba(255, 174, 82, calc(.16 * var(--hm-light-a))),
+      rgba(255, 120, 30, 0) 100%);
+  mix-blend-mode: screen;
+  animation: hm-light 5.8s ease-in-out infinite;
+}
+
+@keyframes hm-light {
+  0%, 100% { --hm-light-a: .45; }
+  38%      { --hm-light-a: 1; }
+  67%      { --hm-light-a: .62; }
+  84%      { --hm-light-a: .88; }
+}
+
+/* Две мягкие тени на ткани; смещаются только координаты градиента. */
+.hm-shade {
+  background: radial-gradient(ellipse var(--rx, 22%) var(--ry, 11%) at
+      calc(var(--x, 35%) + var(--hm-shade-x)) var(--y, 55%),
+    rgba(8, 7, 6, calc(.30 * var(--hm-shade-a))),
+    rgba(8, 7, 6, calc(.12 * var(--hm-shade-a))) 52%,
+    rgba(8, 7, 6, 0) 100%);
+  mix-blend-mode: multiply;
+  animation: hm-shade var(--du, 8.6s) ease-in-out var(--dl, 0s) infinite;
+}
+
+@keyframes hm-shade {
+  0%, 100% { --hm-shade-a: .45; --hm-shade-x: 0%; }
+  42%      { --hm-shade-a: 1; --hm-shade-x: 2.4%; }
+  72%      { --hm-shade-a: .55; --hm-shade-x: -1.2%; }
+}
+
+/* Небольшой тёплый блик по нижней кромке ткани. */
+.hm-rim {
+  background: radial-gradient(ellipse 28% 4% at 48% 69%,
+    rgba(255, 190, 105, calc(.20 * var(--hm-rim-a))),
+    rgba(255, 146, 50, calc(.07 * var(--hm-rim-a))) 55%,
+    rgba(255, 120, 20, 0) 100%);
+  mix-blend-mode: screen;
+  animation: hm-rim 7.4s ease-in-out infinite;
+}
+
+@keyframes hm-rim {
+  0%, 100% { --hm-rim-a: .35; }
+  44%      { --hm-rim-a: 1; }
+  76%      { --hm-rim-a: .48; }
+}
+
+/* Выключенные анимации и reduced-motion оставляют статичный свет и тени,
+   но не трогают transform самого спрайта. */
+html[data-picnic-anim='off'] .hm-layer * {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hm-layer * { animation: none !important; }
+}

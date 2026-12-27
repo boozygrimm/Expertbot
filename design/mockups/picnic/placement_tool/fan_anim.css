@@ -1,0 +1,73 @@
+/* Черновик ветряка: опора и ступица неподвижны, лопасти вращаются в наклонённой
+   плоскости. fan_tower.webp сохраняет рамку 476×926; fan_blades.webp и fan_hub.webp
+   используют один padded-кадр 1200×1200 с центром (600,600). JS пересчитывает
+   размеры stage и перспективу при изменении ширины предмета. */
+
+.fan-layer {
+  overflow: visible;
+}
+
+.fan-stage {
+  position: absolute;
+  /* Запасной вариант до первого paintFanMetrics: центр (200,350), сторона 680. */
+  left: -29.411765%;   /* (200 - 340) / 476 */
+  top: 1.079870%;      /* (350 - 340) / 926 */
+  width: 142.857143%;  /* 680 / 476 */
+  height: 73.434082%;  /* 680 / 926 */
+  perspective: var(--fan-perspective, 1800px);
+  perspective-origin: 50% 50%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.fan-tilt {
+  position: absolute;
+  inset: 0;
+  /* Приблизительный черновик, не утверждённый замер: правая сторона ближе к зрителю. */
+  transform: rotateY(-45deg);
+  transform-origin: 50% 50%;
+  transform-style: preserve-3d;
+  backface-visibility: visible;
+}
+
+.fan-rotor,
+.fan-hub {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  transform-origin: 50% 50%;
+  transform-style: preserve-3d;
+  backface-visibility: visible;
+}
+
+.fan-rotor {
+  transform: rotateZ(0deg);
+  animation: fan-rotor-spin 7s linear infinite;
+  will-change: transform;
+}
+
+/* Ступица не участвует в rotateZ: только постоянный наклон родительской плоскости. */
+.fan-hub {
+  z-index: 2;
+}
+
+@keyframes fan-rotor-spin {
+  from { transform: rotateZ(0deg); }
+  to   { transform: rotateZ(360deg); }
+}
+
+/* Общий тумблер и пауза скрытой вкладки работают через базовый .wa-layer. */
+.fan-layer.wa-paused .fan-rotor,
+html[data-picnic-anim='off'] .fan-rotor {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fan-rotor { animation: none !important; }
+}

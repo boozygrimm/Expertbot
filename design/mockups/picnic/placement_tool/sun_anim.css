@@ -1,0 +1,100 @@
+/* Искусственное солнце: пульсация свечения диска и лёгкое качание на цепях.
+   Качание — на .sun-motion, а не на <img>: его inline transform с flip/sy
+   остаётся нетронутым. Свет диска ограничен маской исходного спрайта. */
+
+@property --sun-glow-a { syntax: '<number>'; inherits: false; initial-value: .7; }
+@property --sun-halo-a { syntax: '<number>'; inherits: false; initial-value: .5; }
+
+.sun-motion {
+  position: relative;
+  width: 100%;
+  transform-origin: 50% 4%;
+}
+
+.sun-motion.sun-animated {
+  animation: sun-sway 8s ease-in-out infinite;
+}
+
+@keyframes sun-sway {
+  0%, 100% { transform: rotate(0deg); }
+  25%      { transform: rotate(1.1deg); }
+  50%      { transform: rotate(0deg); }
+  75%      { transform: rotate(-1.1deg); }
+}
+
+.sun-layer {
+  overflow: visible;
+}
+
+.sun-glow,
+.sun-halo {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* Внутреннее свечение: маска повторяет диск, цепи и кольцо не подсвечиваются. */
+.sun-glow {
+  --sun-glow-a: .7;
+  inset: 0;
+  -webkit-mask-image: var(--wa-sprite);
+  mask-image: var(--wa-sprite);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  background: radial-gradient(ellipse 36% 21.5% at 50% 70.5%,
+    rgba(255, 244, 178, calc(.42 * var(--sun-glow-a))),
+    rgba(255, 184, 65, calc(.20 * var(--sun-glow-a))) 58%,
+    rgba(255, 140, 30, 0) 100%);
+  mix-blend-mode: screen;
+  animation: sun-glow-pulse 4.8s ease-in-out infinite;
+}
+
+@keyframes sun-glow-pulse {
+  0%, 100% { --sun-glow-a: .42; }
+  38%      { --sun-glow-a: 1; }
+  68%      { --sun-glow-a: .58; }
+  84%      { --sun-glow-a: .86; }
+}
+
+/* Мягкий внешний ореол вокруг диска; он не меняет форму спрайта. */
+.sun-halo {
+  --sun-halo-a: .5;
+  left: 50%;
+  top: 70.5%;
+  width: 88%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle,
+    rgba(255, 196, 82, calc(.20 * var(--sun-halo-a))),
+    rgba(255, 150, 45, calc(.08 * var(--sun-halo-a))) 48%,
+    rgba(255, 120, 20, 0) 72%);
+  mix-blend-mode: screen;
+  transform: translate(-50%, -50%);
+  animation: sun-halo-pulse 4.8s ease-in-out infinite;
+}
+
+@keyframes sun-halo-pulse {
+  0%, 100% { --sun-halo-a: .35; }
+  42%      { --sun-halo-a: 1; }
+  72%      { --sun-halo-a: .52; }
+}
+
+/* Пауза скрытой вкладки: обёртка и слой останавливаются вместе. */
+.sun-motion.wa-paused {
+  animation-play-state: paused !important;
+}
+
+.sun-layer.wa-paused *,
+html[data-picnic-anim='off'] .sun-layer * {
+  animation-play-state: paused !important;
+}
+
+html[data-picnic-anim='off'] .sun-motion {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sun-motion.sun-animated { animation: none !important; }
+  .sun-layer * { animation: none !important; }
+}

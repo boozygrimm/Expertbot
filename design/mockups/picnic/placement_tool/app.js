@@ -18,6 +18,10 @@
     'washbasin.webp': 29,   // осветлён (гамма 0.73, gain 1.25) + убраны нарисованные капли в воздухе
     'hammock_poles.webp': 31, // гамак с двумя столбами «как у навеса» (имя файла новое — так кэш не спорит)
     'canopy.webp': 28,      // навес перегенерирован: три опоры, как в концепте (v6)
+    'fan.webp': 28,         // статичный черновик с тем же artwork, что в живой сцене
+    'fan_tower.webp': 28,   // неподвижная опора ветряка в исходной рамке
+    'fan_blades.webp': 28,  // вращающиеся лопасти без обрезки при полном обороте
+    'fan_hub.webp': 28,     // отдельная неподвижная ступица
   };
   const LS_KEY = 'picnicPlacementV10';       // ключ не меняем: сейв владельца переживает версии
   const HISTORY_LIMIT = 80;
@@ -366,42 +370,132 @@
     return layer;
   }
 
+  /* ---------- свет и тени на гамаке (hammock_light.css) ---------- */
+  // Форма спрайта не движется: только свет и мягкие тени на ткани.
+  // Маска повторяет сам спрайт, поэтому слой следует за flip и sy вместе с картинкой.
+  function buildHammockLightLayer() {
+    const layer = document.createElement('div');
+    layer.className = 'wa-layer hm-layer';
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('hammock_poles.webp')}")`);
+    layer.innerHTML = [
+      '<span class="hm-light"></span>',
+      '<span class="hm-shade" style="--x:30%;--y:57%;--rx:22%;--ry:11%;--du:8.6s;--dl:0s"></span>',
+      '<span class="hm-shade" style="--x:66%;--y:61%;--rx:18%;--ry:9%;--du:10.4s;--dl:3.2s"></span>',
+      '<span class="hm-rim"></span>',
+    ].join('');
+    return layer;
+  }
+
+  /* ---------- ветряк: неподвижная стойка, ступица и отдельные лопасти ---------- */
+  // Черновик geometry: исходная рамка 476×926 сохранена, центр черновика — (200,350).
+  // fan_blades.webp и fan_hub.webp — один padded-кадр 1200×1200 с центром (600,600).
+  // Ступица живёт в той же наклонённой плоскости, но не получает animation rotateZ.
+  const FAN_FRAME = Object.freeze({
+    width: 476, height: 926, hubX: 200, hubY: 350,
+    stageSize: 680, perspective: 1800,
+  });
+
+  function buildFanLayer() {
+    const layer = document.createElement('div');
+    layer.className = 'wa-layer fan-layer';
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('fan_blades.webp')}")`);
+    const stage = document.createElement('div');
+    stage.className = 'fan-stage';
+    const tilt = document.createElement('div');
+    tilt.className = 'fan-tilt';
+    const rotor = document.createElement('img');
+    rotor.className = 'fan-rotor';
+    rotor.src = assetUrl('fan_blades.webp');
+    rotor.alt = '';
+    rotor.draggable = false;
+    rotor.decoding = 'async';
+    rotor.setAttribute('aria-hidden', 'true');
+    const hub = document.createElement('img');
+    hub.className = 'fan-hub';
+    hub.src = assetUrl('fan_hub.webp');
+    hub.alt = '';
+    hub.draggable = false;
+    hub.decoding = 'async';
+    hub.setAttribute('aria-hidden', 'true');
+    tilt.append(rotor, hub);
+    stage.appendChild(tilt);
+    layer.appendChild(stage);
+    // Загружаем производные слои вместе с основным спрайтом; иначе при первом
+    // включении анимации может промелькнуть исходная картинка.
+    ensureImage('fan_tower.webp');
+    ensureImage('fan_blades.webp');
+    ensureImage('fan_hub.webp');
+    return layer;
+  }
+
+  function paintFanMetrics(it) {
+    const rec = els.get(it.id);
+    const stage = rec && rec.wrap.querySelector('.fan-stage');
+    if (!stage) return;
+    // Стage квадратный в координатах исходного кадра. При resize он масштабируется
+    // вместе с предметом, поэтому перспектива не остаётся фиксированной 1800px.
+    const scale = it.w / FAN_FRAME.width;
+    const size = FAN_FRAME.stageSize * scale;
+    stage.style.left = `${FAN_FRAME.hubX * scale - size / 2}px`;
+    stage.style.top = `${FAN_FRAME.hubY * scale - size / 2}px`;
+    stage.style.width = `${size}px`;
+    stage.style.height = `${size}px`;
+    stage.parentElement.style.setProperty('--fan-perspective', `${FAN_FRAME.perspective * scale}px`);
+  }
+
+  /* ---------- солнце: свечение диска и качание на цепях ---------- */
+  // Качание живёт на отдельной обёртке .sun-motion, поэтому inline transform
+  // картинки scaleX(flip) scaleY(sy) не перезаписывается анимацией.
+  function buildSunLayer() {
+    const layer = document.createElement('div');
+    layer.className = 'wa-layer sun-layer';
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('sun.webp')}")`);
+    layer.innerHTML = '<span class="sun-halo"></span><span class="sun-glow"></span>';
+    return layer;
+  }
+
   // какой спрайт какую анимацию получает; слой пересобирается только при смене спрайта
   const ANIM_LAYERS = {
     [ANIM_SRC]: buildWashbasinLayer,
     'stand.webp': buildMangalLayer,
     'smoke.webp': buildHoodLayer,
     'canopy.webp': buildCanopyLightLayer,
+    'hammock_poles.webp': buildHammockLightLayer,
+    'fan.webp': buildFanLayer,
+    'sun.webp': buildSunLayer,
   };
-
-  // гамак: не слой, а мягкое покачивание самой картинки (hammock_sway.css)
-  const SWAY_IMGS = { 'hammock_poles.webp': 'hm-sway' };
-
-  function syncSway(it, rec) {
-    const cls = SWAY_IMGS[it.src];
-    if (!cls) return;
-    rec.img.classList.toggle(cls, animOn);
-  }
 
   function syncAnim(it, rec) {
     const build = ANIM_LAYERS[it.src];
     const want = animOn && !!build;
-    const have = rec.wrap.querySelector('.wa-layer');
-    if (want && have && have.dataset.for !== it.src) { have.remove(); rec.wrap.appendChild(build()); }
-    else if (want && !have) { const layer = build(); layer.dataset.for = it.src; rec.wrap.appendChild(layer); }
-    else if (!want && have) have.remove();
+    // При выключенной анимации вентилятор снова показывает исходный спрайт целиком.
+    const baseSrc = want && it.src === 'fan.webp' ? 'fan_tower.webp' : it.src;
+    const src = assetUrl(baseSrc);
+    if (rec.img.getAttribute('src') !== src) rec.img.src = src;
+
+    const motion = rec.motion && it.src === 'sun.webp' ? rec.motion : null;
+    if (rec.motion) rec.motion.classList.toggle('sun-animated', !!motion && want);
+    const parent = motion || rec.wrap;
+    let have = rec.wrap.querySelector('.wa-layer');
+    if (want && have && have.dataset.for !== it.src) { have.remove(); have = null; }
+    if (want && !have) {
+      const layer = build();
+      layer.dataset.for = it.src;
+      parent.appendChild(layer);
+    } else if (!want && have) have.remove();
     // Картинка живёт со своим transform (flip и sy), а рамка предмета — без него.
     // Слой обязан повторять трансформацию, иначе маска-спрайт и координаты света съезжают.
     const layer = want ? rec.wrap.querySelector('.wa-layer') : null;
     if (layer) {
       layer.style.transformOrigin = 'bottom center';
       layer.style.transform = rec.img.style.transform;
+      paintFanMetrics(it);
     }
   }
 
   function syncAnimPause() {
     const paused = document.visibilityState === 'hidden';
-    document.querySelectorAll('.wa-layer').forEach(el => el.classList.toggle('wa-paused', paused));
+    document.querySelectorAll('.wa-layer, .sun-motion').forEach(el => el.classList.toggle('wa-paused', paused));
   }
 
   /* ---------- отрисовка сцены (DOM переиспользуем) ---------- */
@@ -416,13 +510,23 @@
     const img = document.createElement('img');
     img.draggable = false;
     img.decoding = 'async';
-    wrap.appendChild(img);
+    let motion = null;
+    if (it.src === 'sun.webp') {
+      // Отдельный родитель для лёгкого качания: сам <img> продолжает получать
+      // только scaleX/scaleY из расстановки, без конфликта с CSS-animations.
+      motion = document.createElement('div');
+      motion.className = 'sun-motion';
+      motion.appendChild(img);
+      wrap.appendChild(motion);
+    } else {
+      wrap.appendChild(img);
+    }
     const handle = document.createElement('div');
     handle.className = 'handle';
     handle.dataset.id = it.id;
     handle.title = 'Тяни для размера';
     wrap.appendChild(handle);
-    rec = { wrap, img, handle };
+    rec = { wrap, img, handle, motion };
     els.set(it.id, rec);
     return rec;
   }
@@ -433,6 +537,7 @@
     rec.wrap.style.left = it.x + 'px';
     rec.wrap.style.top = it.y + 'px';
     rec.wrap.style.width = it.w + 'px';
+    paintFanMetrics(it);
   }
 
   function render() {
@@ -440,8 +545,8 @@
     state.items.forEach((it, index) => {
       seen.add(it.id);
       const rec = elementFor(it);
-      const src = assetUrl(it.src);
-      if (rec.img.getAttribute('src') !== src) rec.img.src = src;
+      // Адрес базового спрайта устанавливает syncAnim: для вентилятора при
+      // включённых анимациях это fan_tower.webp, иначе исходный it.src.
       rec.img.alt = it.label;
       rec.img.style.transformOrigin = 'bottom center';
       rec.img.style.transform = `scaleX(${it.flip ? -1 : 1}) scaleY(${it.sy || 1})`;
@@ -453,7 +558,6 @@
       rec.wrap.classList.toggle('hidden-item', !!it.hidden);
       rec.wrap.hidden = !!it.hidden;
       syncAnim(it, rec);
-      syncSway(it, rec);
       itemsBox.appendChild(rec.wrap);  // порядок в DOM = порядок наложения
       ensureImage(it.src);
     });
@@ -1276,6 +1380,9 @@
     state.items = migrate(data);
 
     const srcs = ['bg.jpg', ...state.items.map(i => i.src)];
+    if (animOn && state.items.some(i => i.src === 'fan.webp')) {
+      srcs.push('fan_tower.webp', 'fan_blades.webp', 'fan_hub.webp');
+    }
     setBoot(`Загружаю спрайты 0/${new Set(srcs).size}…`);
     const bad = await preload(srcs, (done, total) => setBoot(`Загружаю спрайты ${done}/${total}…`));
     setBoot(null);
