@@ -323,24 +323,10 @@
     return layer;
   }
 
-  // Дым живёт на дымнике: чаша мангала закрыта куполом, и струйки из неё были бы не видны.
-  // Купол шире всего у нижней кромки (9–90% ширины), поэтому дым выползает из-под кромки
-  // в стороны и вверх — слой выходит за рамку спрайта, обрезка снята классом hs-layer.
-  function buildHoodSmokeLayer() {
-    const layer = document.createElement('div');
-    layer.className = 'wa-layer hs-layer';
-    layer.innerHTML = [
-      '<span class="mg-smoke" style="--x:9%;--y:84%;--dx:-54px;--dy:-180%;--dl:0s;--du:6.2s"></span>',
-      '<span class="mg-smoke" style="--x:91%;--y:84%;--dx:58px;--dy:-190%;--dl:2.9s;--du:7.1s"></span>',
-    ].join('');
-    return layer;
-  }
-
   // какой спрайт какую анимацию получает; слой пересобирается только при смене спрайта
   const ANIM_LAYERS = {
     [ANIM_SRC]: buildWashbasinLayer,
     'stand.webp': buildMangalLayer,
-    'smoke.webp': buildHoodSmokeLayer,
   };
 
   function syncAnim(it, rec) {

@@ -332,11 +332,10 @@ if (mgLayer) {
 } else {
   fail('мангал: анимационный слой не создан (анимации включены)');
 }
-// Дым — на дымнике (купол закрывает чашу, из неё дым не был бы виден)
-const hoodLayer = doc.querySelector('#items .item[data-id="smoke_cap"] .hs-layer');
-const hoodWisps = hoodLayer ? hoodLayer.querySelectorAll('.mg-smoke').length : 0;
-if (hoodWisps === 2) ok(`дымник: ${hoodWisps} струйки дыма из-под кромки купола`);
-else fail(`дымник: струйки дыма не созданы (${hoodWisps})`);
+// Дымник пока без анимации — слой снят по слову владельца, вернуть его «мимоходом» нельзя
+const hoodNow = doc.querySelector('#items .item[data-id="smoke_cap"] > .wa-layer');
+if (!hoodNow) ok('дымник: анимационного слоя нет (будет отдельная анимация)');
+else fail('дымник: остался слой анимации, который владелец забраковал');
 
 // выключили анимации — слой уходит, включили — возвращается
 const mgAnimToggle = doc.getElementById('chkAnim');

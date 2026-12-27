@@ -1,6 +1,6 @@
 {
  "v": 2,
- "t": 1798352427827,
+ "t": 1798353015113,
  "items": [
   {
    "id": "sun",
@@ -156,7 +156,8 @@
    "y": 1165.2733333333335,
    "w": 106.97333333333334,
    "flip": false,
-   "bind": "stand"
+   "bind": "stand",
+   "hidden": false
   },
   {
    "id": "kettle",
@@ -166,7 +167,8 @@
    "y": 1136,
    "w": 33.14666666666667,
    "flip": false,
-   "bind": "stand"
+   "bind": "stand",
+   "hidden": false
   },
   {
    "id": "skewers",
@@ -177,7 +179,8 @@
    "w": 112,
    "flip": false,
    "bind": "stand",
-   "sy": 0.9
+   "sy": 0.9,
+   "hidden": false
   },
   {
    "id": "smoke_cap",
