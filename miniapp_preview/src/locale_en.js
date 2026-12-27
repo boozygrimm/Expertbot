@@ -2557,6 +2557,12 @@ export const LOCALE_EN = {
       spr_trail_pollen: 'Pollen',
       spr_trail_petals: 'Petals on the Wind',
       spr_trail_vine: 'Ikebana Vine',
+      trail_picnic_smoke: 'Smoke Wisp',
+      trail_picnic_hangar: 'Picnic in the Hangar',
+      trail_picnic_sun: 'By the Artificial Sun',
+      trail_picnic_smoke: 'Smoke Wisp',
+      trail_picnic_hangar: 'Picnic in the Hangar',
+      trail_picnic_sun: 'By the Artificial Sun',
     },
     days: {
       1: { title: 'Garage Snowfall', note: '"Hangar climate control is acting up again — light snow right under the rafters. Looks cozy though! Toggle it off anytime in Wardrobe."' },
