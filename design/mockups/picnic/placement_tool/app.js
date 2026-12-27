@@ -622,11 +622,21 @@
   }
   // Ящик для снеди: отблески в нескольких местах — три пятна света в разных точках
   function buildCrateLayer() {
-    return itLayer([
-      itSpan('it-gleam', '--x:26%;--y:32%;--sw:36.4%;--sh:15%;--dx:7px;--dl:0s;--du:8.8s'),
-      itSpan('it-gleam', '--x:55%;--y:48%;--sw:42%;--sh:17%;--dx:-8px;--dl:2.2s;--du:11s'),
-      itSpan('it-gleam', '--x:79%;--y:36%;--sw:33.6%;--sh:14%;--dx:6px;--dl:4.1s;--du:9.6s'),
+    /* Тёплый свет по снеди (хлеб, яблоки, колбаса) в такте мангала +
+       искорки блеска по металлу ящика — всё по маске спрайта. */
+    const layer = itLayer([
+      itSpan('it-ember', '--it-rgb:255, 170, 80;--it-ember-k:.5;--ex:35%;--ey:22%;--ew:30%;--eh:20%;--du:2.35s'),
+      itSpan('it-ember', '--it-rgb:255, 170, 80;--it-ember-k:.5;--ex:52%;--ey:31%;--ew:22%;--eh:16%;--du:2.35s;--dl:.12s'),
+      itSpan('it-ember', '--it-rgb:255, 170, 80;--it-ember-k:.45;--ex:64%;--ey:15%;--ew:15%;--eh:20%;--du:2.35s;--dl:.24s'),
+      itSpan('it-flash', '--x:8%;--y:42%;--sw:7%;--sh:6%;--dl:0s;--du:4.6s'),
+      itSpan('it-flash', '--x:29%;--y:50%;--sw:7%;--sh:6%;--dl:1.4s;--du:5.4s'),
+      itSpan('it-flash', '--x:30%;--y:68%;--sw:8%;--sh:6%;--dl:2.3s;--du:4s'),
+      itSpan('it-flash', '--x:12%;--y:88%;--sw:7%;--sh:6%;--dl:.7s;--du:5s'),
+      itSpan('it-flash', '--x:52%;--y:90%;--sw:7%;--sh:6%;--dl:3s;--du:6s'),
+      itSpan('it-flash', '--x:82%;--y:32%;--sw:7%;--sh:6%;--dl:1.9s;--du:4.4s'),
     ]);
+    layer.style.setProperty('--wa-sprite', `url("${assetUrl('crate.webp')}")`);
+    return layer;
   }
   // Камни-валуны: слабый тёплый отсвет от мангала в такте огня
   function buildStonesLayer() {
