@@ -139,8 +139,10 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_header('Pragma', 'no-cache')
         super().end_headers()
 
+    log_all = False               # --log-all: писать все запросы (диагностика кэша)
+
     def log_message(self, fmt, *args):  # без шума на каждый спрайт
-        if API in (self.path or ''):
+        if self.log_all or API in (self.path or ''):
             super().log_message(fmt, *args)
 
 
@@ -148,7 +150,9 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--port', type=int, default=8000)
     ap.add_argument('--host', default='0.0.0.0')  # превью приходит извне песочницы
+    ap.add_argument('--log-all', action='store_true', help='писать в лог все запросы (диагностика кэша)')
     args = ap.parse_args()
+    Handler.log_all = args.log_all
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f'Инструмент расстановки: http://{args.host}:{args.port}/  (сохранение — {SAVE.name})')
     try:

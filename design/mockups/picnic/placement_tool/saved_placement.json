@@ -1,6 +1,6 @@
 {
  "v": 2,
- "t": 1798349672272,
+ "t": 1798349775577,
  "items": [
   {
    "id": "sun",
@@ -111,19 +111,20 @@
    "id": "pile",
    "label": "Поленница",
    "src": "pile.webp",
-   "x": 502,
-   "y": 1136,
-   "w": 175,
+   "x": 518,
+   "y": 1149,
+   "w": 124,
    "flip": false
   },
   {
    "id": "moss",
    "label": "Огненный мох",
    "src": "moss.webp",
-   "x": 496,
-   "y": 1164,
+   "x": 475,
+   "y": 1176,
    "w": 145,
-   "flip": false
+   "flip": false,
+   "hidden": true
   },
   {
    "id": "stand",
@@ -139,8 +140,8 @@
    "id": "bucket",
    "label": "Ведро угля",
    "src": "bucket.webp",
-   "x": 516,
-   "y": 1208,
+   "x": 542,
+   "y": 1226,
    "w": 52,
    "flip": false
   },
