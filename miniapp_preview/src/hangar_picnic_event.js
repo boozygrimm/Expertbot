@@ -595,28 +595,80 @@ function renderHangarPicnicShowcaseTab(body) {
   }
 }
 
+// Same region rows, selection and zoom as Spring's Flowers panel.
 function renderHangarPicnicItemsTab(body) {
   const owned = new Set(collection().ids);
-  const regionGlyph = { fire: '🔥', air: '💨', earth: '🌿', water: '💧' };
-  const regionLabel = {
-    fire: text('Огонь', 'Fire'), air: text('Воздух', 'Air'),
-    earth: text('Земля', 'Earth'), water: text('Вода', 'Water'),
-  };
-  let cards = '';
-  for (const item of HANGAR_PICNIC_ITEMS) {
-    const isOwned = owned.has(item.id);
-    const asset = HANGAR_PICNIC_ITEM_ASSETS[item.id];
-    const url = asset ? getHangarPicnicAssetUrl(asset) : '';
-    const art = url
-      ? `<img src="${url}" alt="" loading="lazy">`
-      : `<span class="hp-item-glyph" aria-hidden="true">${regionGlyph[item.region] || '✨'}</span>`;
-    cards += `<div class="hp-item-card${isOwned ? ' is-owned' : ''}">${art}`
-      + `<div class="hp-item-name">${text(item.nameRu, item.nameEn)}</div>`
-      + `<div class="hp-item-meta">${regionGlyph[item.region] || ''} ${regionLabel[item.region] || ''} · ${isOwned ? text('Найден', 'Found') : text('Не найден', 'Not found')}</div></div>`;
+  const regions = [
+    ['fire', text('Огонь', 'Fire'), '#ff8a5c'],
+    ['air', text('Воздух', 'Air'), '#7fd0e8'],
+    ['earth', text('Земля', 'Earth'), '#8fce74'],
+    ['water', text('Вода', 'Water'), '#5cb8e8'],
+  ];
+  const rows = document.createElement('div');
+  rows.className = 'spring-panel-flowers potlist';
+  const detail = document.createElement('section');
+  detail.className = 'pot-detail';
+  detail.setAttribute('aria-live', 'polite');
+  const zoom = document.createElement('div');
+  zoom.className = 'spring-pot-zoom';
+  zoom.hidden = true;
+  zoom.addEventListener('click', () => { zoom.hidden = true; });
+  let selected;
+  for (const [region, label, color] of regions) {
+    const items = HANGAR_PICNIC_ITEMS.filter(item => item.region === region);
+    const section = document.createElement('section');
+    section.className = 'pot-region';
+    section.innerHTML = `<div class="pr-head"><span><span class="pr-dot" style="background:${color}"></span>${label}</span>`
+      + `<span class="pr-count">${items.filter(item => owned.has(item.id)).length}/${items.length}</span></div>`;
+    const tiles = document.createElement('div');
+    tiles.className = 'pr-tiles';
+    for (const item of items) {
+      const found = owned.has(item.id);
+      const name = text(item.nameRu, item.nameEn);
+      const status = found ? text('Найден', 'Found') : text('Не найден', 'Not found');
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = `pr-tile ${found ? 'is-owned' : 'is-empty'}`;
+      tile.setAttribute('aria-label', `${name} · ${status}`);
+      tile.setAttribute('aria-pressed', 'false');
+      const url = getHangarPicnicAssetUrl(HANGAR_PICNIC_ITEM_ASSETS[item.id]);
+      const art = document.createElement(url ? 'img' : 'span');
+      if (url) {
+        art.src = url;
+        art.alt = '';
+        if (!found) art.style.filter = 'grayscale(1)';
+      } else art.textContent = found ? '✓' : '—';
+      art.className = 'pr-img';
+      tile.appendChild(art);
+      const select = () => {
+        selected?.classList.remove('is-selected');
+        selected?.setAttribute('aria-pressed', 'false');
+        selected = tile;
+        tile.classList.add('is-selected');
+        tile.setAttribute('aria-pressed', 'true');
+        const preview = art.cloneNode(true);
+        preview.className = 'pd-img';
+        const caption = document.createElement('div');
+        caption.innerHTML = `<strong class="pd-name">${name}</strong><p class="pd-meta">${label} · ${status}</p>`;
+        detail.replaceChildren(preview, caption);
+      };
+      tile.addEventListener('click', () => {
+        select();
+        if (!url) return;
+        const image = art.cloneNode(true);
+        image.className = '';
+        image.alt = name;
+        zoom.replaceChildren(image);
+        zoom.hidden = false;
+      });
+      if (!selected) select();
+      tiles.appendChild(tile);
+    }
+    section.appendChild(tiles);
+    rows.appendChild(section);
   }
-  body.innerHTML = `<div class="hp-items-grid">${cards}</div>`;
+  body.replaceChildren(rows, detail, zoom);
 }
-
 
 function renderHangarPicnicTalesTab(body) {
   const owned = picnicOwnedPages(readBucket().bucket);
@@ -1298,6 +1350,8 @@ export function initHangarPicnic() {
     }
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape') return;
+      const zoom = garageEl(HANGAR_PICNIC_DOM.body)?.querySelector('.spring-pot-zoom:not([hidden])');
+      if (zoom) { zoom.hidden = true; return; }
       for (const [id] of dialogs) {
         const dialog = garageEl(id);
         if (dialog && !dialog.hidden) { dialog.hidden = true; return; }

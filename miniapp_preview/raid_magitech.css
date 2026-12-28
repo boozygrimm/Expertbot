@@ -12643,11 +12643,9 @@ body:has(#hangar-picnic-modal:not([hidden])) #garage-hangar-picnic-scene { --hp-
 .hp-trail-glyph { font-size: 26px; }
 .hp-trail-main { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .hp-trail-main .hp-progress { width: 100%; }
-.hp-items-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
-.hp-item-card { border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 8px; text-align: center; opacity: .55; }
-.hp-item-card.is-owned { opacity: 1; }
-.hp-item-card img { max-width: 100%; max-height: 84px; object-fit: contain; }
-.hp-item-glyph { font-size: 34px; line-height: 84px; display: block; }
+#garage-hangar-picnic-banner .potlist { width: 100%; margin: 0; }
+#garage-hangar-picnic-banner .pr-tile { min-width: 0; }
+#garage-hangar-picnic-banner .pd-meta { margin-bottom: 0; }
 .hp-secondary-empty { text-align: center; display: flex; flex-direction: column; gap: 8px; padding: 18px 0; }
 .hp-souvenir-btn { display: block; width: 100%; margin: 6px 0; }
 .hp-loot { font-size: clamp(20px, 6vw, 36px); }
