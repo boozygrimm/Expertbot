@@ -13692,6 +13692,21 @@ test('Hangar Picnic debug: local v1 pack, boss drop, garage activation, presets 
       doc.querySelector('#hangar-picnic-garage-button').click();
       const ids = selector => Array.from(doc.querySelectorAll(`${selector} [data-picnic-id]`), el => el.dataset.picnicId);
       const shown = ids('.hp-viewer');
+      doc.querySelector('#hangar-picnic-tab-items').click();
+      const panel = doc.querySelector('#garage-hangar-picnic-banner');
+      const rows = [...panel.querySelectorAll('.pot-region')];
+      assert.equal(rows.length, 4);
+      for (const row of rows) {
+        assert.equal(row.querySelectorAll('.pr-tile').length, 5);
+        assert.equal(row.querySelector('.pr-count').textContent, shown.length === 1 ? '0/5' : '5/5');
+      }
+      rows[1].querySelectorAll('.pr-tile')[1].click();
+      assert.match(panel.querySelector('.pd-name').textContent, /Вентилятор|Fan/i);
+      const zoom = panel.querySelector('.spring-pot-zoom');
+      assert.equal(zoom.hidden, false);
+      zoom.click();
+      assert.equal(zoom.hidden, true);
+      doc.querySelector('#hangar-picnic-tab-showcase').click();
       assert.deepEqual(shown, ids('#garage-hangar-picnic-scene'));
       doc.querySelector('#hangar-picnic-close').click();
       return shown;
