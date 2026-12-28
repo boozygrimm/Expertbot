@@ -26,7 +26,7 @@ import { isEn } from './i18n.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
 import {
   HANGAR_PICNIC_ARTIFACT_ID, HANGAR_PICNIC_ITEMS as PICNIC_CATALOG,
-  HANGAR_PICNIC_PROGRESS_KEY, HANGAR_PICNIC_SUN_ID, HANGAR_PICNIC_TRAIL_IDS,
+  HANGAR_PICNIC_START_AT, HANGAR_PICNIC_PROGRESS_KEY, HANGAR_PICNIC_SUN_ID, HANGAR_PICNIC_TRAIL_IDS,
   isHangarPicnicNotStarted, isHangarPicnicOver, mergeHangarPicnicProgress,
   mayRequestHangarPicnicPack, readHangarPicnicProgress, recordHangarPicnicTrailSouvenir,
   hangarPicnicBucket, hangarPicnicCalendar,
@@ -39,7 +39,6 @@ import {
 } from './hangar_picnic_pack.mjs';
 import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
 
-export const HANGAR_PICNIC_RELEASE_ENABLED = false; // Enable only on explicit release approval.
 const cycleYear = (nowMs = raidNowMs()) => hangarPicnicCycleYearAt(nowMs);
 const finishedCycleYearAt = nowMs => hangarPicnicFinishedCycleYearAt(nowMs);
 const souvenirCycleYearAt = (nowMs = raidNowMs()) => hangarPicnicSouvenirCycleYearAt(nowMs);
@@ -197,12 +196,16 @@ function progressChanged() {
   refreshHangarPicnicUi();
 }
 
-function enabled() { return HANGAR_PICNIC_RELEASE_ENABLED || isDevToolsEnabled() || isHangarPicnicDevelopmentPreview(); }
+// The first public start is automatic. Annual windows gate play separately
+// so the wardrobe remains available between seasons.
+function enabled(nowMs = raidNowMs()) {
+  return nowMs >= HANGAR_PICNIC_START_AT || isDevToolsEnabled() || isHangarPicnicDevelopmentPreview();
+}
 export function isHangarPicnicEventWindow(nowMs = raidNowMs()) {
-  return enabled() && hangarPicnicCalendar(cycleYear(nowMs), nowMs).canDropOrCollectLoot;
+  return enabled(nowMs) && hangarPicnicCalendar(cycleYear(nowMs), nowMs).canDropOrCollectLoot;
 }
 export function isHangarPicnicPackWindow(nowMs = raidNowMs()) {
-  return enabled() && mayRequestHangarPicnicPack(nowMs);
+  return enabled(nowMs) && mayRequestHangarPicnicPack(nowMs);
 }
 
 // A downward slider edit must survive the next monotonic server echo.
@@ -298,7 +301,7 @@ export function hangarPicnicSouvenirChoices(year = cycleYear()) {
 
 export function isHangarPicnicSouvenirPending(nowMs = raidNowMs()) {
   const year = souvenirCycleYearAt(nowMs);
-  if (!enabled() || (nowMs < hangarPicnicDates(year).endAt && !isPlayerHangarPicnicComplete(year))) return false;
+  if (!enabled(nowMs) || (nowMs < hangarPicnicDates(year).endAt && !isPlayerHangarPicnicComplete(year))) return false;
   const settled = getHangarPicnicTrailRewardProgress(year).some(reward => reward.selected);
   return !settled && hangarPicnicSouvenirChoices(year).length > 0;
 }
@@ -339,7 +342,7 @@ export function completeHangarPicnic(nowMs = raidNowMs()) {
   if (!Number.isFinite(nowMs) || nowMs < opensAt || nowMs >= dates.endAt) {
     return { ok: false, reason: 'outside_completion_window' };
   }
-  if (!enabled() || readBucket(year).bucket.stage !== 'active') return { ok: false, reason: 'inactive' };
+  if (!enabled(nowMs) || readBucket(year).bucket.stage !== 'active') return { ok: false, reason: 'inactive' };
   if (isPlayerHangarPicnicComplete(year)) return { ok: true, changed: false };
   const saved = writeBucket({ completedAt: Math.floor(nowMs) }, year);
   if (!saved.ok) return { ok: false, reason: 'storage_unavailable' };
@@ -547,7 +550,7 @@ export function refreshHangarPicnicUi() {
   const nowMs = raidNowMs();
   const { bucket } = readBucket();
   const retired = isPlayerHangarPicnicComplete();
-  const live = !retired && enabled() && bucket.stage === 'active' && !isHangarPicnicNotStarted(nowMs) && !isHangarPicnicOver(nowMs);
+  const live = !retired && enabled(nowMs) && bucket.stage === 'active' && !isHangarPicnicNotStarted(nowMs) && !isHangarPicnicOver(nowMs);
   const scene = garageEl(HANGAR_PICNIC_DOM.scene);
   if (scene) scene.hidden = !live;
   if (live) renderHangarPicnicScene();
