@@ -521,7 +521,7 @@ export function refreshHangarPicnicUi() {
   const found = bucket.stage === 'artifact_found';
   const story = garageEl(HANGAR_PICNIC_DOM.finalModal);
   if (story && (!inSeason || !found)) story.hidden = true;
-  const talk = text('Поговорить с Дедом о находке', 'Talk to the Old Man about the find');
+  const talk = text('Поговорить с Дедом о находке', 'Talk to Grandpa about the find');
   const labelEl = garageEl(HANGAR_PICNIC_DOM.label);
   if (labelEl) labelEl.textContent = found ? talk : text('Пикник в ангаре', 'Picnic in the Hangar');
   const modalTitle = garageEl(HANGAR_PICNIC_DOM.modalTitle);
@@ -1204,7 +1204,7 @@ export function openHangarPicnicArtifactModal() {
     const ded = i % 2 === 0;
     const p = document.createElement('p');
     const speaker = document.createElement('strong');
-    speaker.textContent = ded ? text('Дед', 'Old Man') : text('Координатор', 'Coordinator');
+    speaker.textContent = ded ? text('Дед', 'Grandpa') : text('Координатор', 'Coordinator');
     p.append(speaker, text(...line));
     body.appendChild(p);
   }
@@ -1281,10 +1281,25 @@ export function initHangarPicnic() {
       if (tab) openHangarPicnicModal(tab);
     });
     garageEl(HANGAR_PICNIC_DOM.button)?.addEventListener?.('click', () => openHangarPicnicModal());
-    garageEl(HANGAR_PICNIC_DOM.modalClose)?.addEventListener?.('click', closeHangarPicnicModal);
-    garageEl(HANGAR_PICNIC_DOM.souvenirClose)?.addEventListener?.('click', () => {
-      const modal = garageEl(HANGAR_PICNIC_DOM.souvenirModal);
-      if (modal) modal.hidden = true;
+    const dialogs = [
+      [HANGAR_PICNIC_DOM.souvenirModal, HANGAR_PICNIC_DOM.souvenirClose],
+      [HANGAR_PICNIC_DOM.finalModal, HANGAR_PICNIC_DOM.finalClose],
+      [HANGAR_PICNIC_DOM.modal, HANGAR_PICNIC_DOM.modalClose],
+    ];
+    for (const [id, closeId] of dialogs) {
+      const dialog = garageEl(id);
+      if (!dialog) continue;
+      garageEl(closeId)?.addEventListener('click', () => { dialog.hidden = true; });
+      dialog.addEventListener('click', event => {
+        if (event.target === dialog) dialog.hidden = true;
+      });
+    }
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      for (const [id] of dialogs) {
+        const dialog = garageEl(id);
+        if (dialog && !dialog.hidden) { dialog.hidden = true; return; }
+      }
     });
     window.addEventListener('raid:hangar-picnic-pack-status', () => {
       refreshHangarPicnicUi();
@@ -1292,10 +1307,6 @@ export function initHangarPicnic() {
       hooks.onCalendarChanged?.();
       const modal = garageEl(HANGAR_PICNIC_DOM.souvenirModal);
       if (modal && !modal.hidden && !isHangarPicnicSouvenirPending()) modal.hidden = true;
-    });
-    garageEl(HANGAR_PICNIC_DOM.finalClose)?.addEventListener?.('click', () => {
-      const modal = garageEl(HANGAR_PICNIC_DOM.finalModal);
-      if (modal) modal.hidden = true;
     });
     document.addEventListener('raid:profile-switched', () => {
       closeHangarPicnicModal();

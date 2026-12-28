@@ -13671,6 +13671,16 @@ test('Hangar Picnic debug: local v1 pack, boss drop, garage activation, presets 
     assert.equal(r.claimOrnament(slot), true);
     assert.equal(doc.querySelector('#hangar-picnic-final-modal').hidden, true);
     doc.querySelector('#hangar-picnic-garage-button').click();
+    const story = doc.querySelector('#hangar-picnic-final-modal');
+    story.querySelector('p').click();
+    assert.equal(story.hidden, false);
+    story.click();
+    assert.equal(story.hidden, true);
+    doc.querySelector('#hangar-picnic-garage-button').click();
+    assert.equal(story.hidden, false);
+    doc.dispatchEvent(new b.dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
+    assert.equal(story.hidden, true);
+    doc.querySelector('#hangar-picnic-garage-button').click();
     doc.querySelector('.hp-artifact-btn').click();
     assert.equal(doc.querySelector('#garage-hangar-picnic-scene').hidden, false);
     doc.querySelector('[data-dev-field="dev-hangar-picnic-slider"] [data-dev-preset="20"]').click();
