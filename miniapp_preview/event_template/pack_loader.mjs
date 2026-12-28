@@ -10,9 +10,9 @@
 //     (the resolver makes this defensive-only today; keep the branch)
 // Gameplay/souvenirs must never depend on this loader (§19.7): every
 // consumer survives state 'unsupported'/'not_due' with empty art URLs.
-import { raidNowMs } from './dev_clock.js';
+import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
 import {
-  yourEventCalendar, yourEventCycleYearAt, yourEventDates,
+  YOUR_EVENT_FIRST_CYCLE_YEAR, yourEventCycleYearAt, yourEventDates,
 } from '../holiday_foundation/your_event.mjs';
 
 // TODO: paste the manifest sha256 printed by tools/build_your_event_pack.py.
@@ -223,59 +223,114 @@ async function fetchRecord(fetchImpl, root, subtle) {
 export function createYourEventPackLoader({
   root, fetchImpl, subtle, store, now = () => Date.now(), createUrl, revokeUrl,
 } = {}) {
-  let current = null, inflight = null;
+  let current = null, inflight = null, loadedCycle = null;
   let status = { state: 'idle' };
   const urls = new Map();
   const setStatus = value => { status = value; return { ...value }; };
+  const dropPack = () => {
+    current = null;
+    loadedCycle = null;
+    if (typeof revokeUrl === 'function') for (const url of urls.values()) revokeUrl(url);
+    urls.clear();
+  };
+  // Serialize cache operations so an old put cannot overtake eviction or
+  // overwrite a later season. Network requests need not wait for each other.
+  let storageTail = Promise.resolve();
+  const access = operation => {
+    const result = storageTail.then(operation);
+    storageTail = result.catch(() => {});
+    return result;
+  };
+  const evictStore = () => access(() => store?.delete?.()).catch(() => {});
+  let generation = 0, loadingYear = null;
+  const invalidate = () => {
+    generation++;
+    inflight = null;
+    dropPack();
+  };
   const ensure = () => {
     const time = now();
     if (!Number.isFinite(time)) return Promise.resolve(setStatus({ state: 'unavailable' }));
-    // Load only inside THIS cycle's season window; afterwards the cache is
-    // dropped so only the souvenir remains on the device (playbook §23).
-    // Next cycle's download week preloads the same pinned pack again.
-    const dates = yourEventDates(yourEventCycleYearAt(time));
-    if (time >= dates.endAt) {
-      if (store && typeof store.delete === 'function') {
-        try { void Promise.resolve(store.delete()).catch(() => {}); } catch (ignored) { /* best-effort eviction */ }
-      }
+    const cycleYear = yourEventCycleYearAt(time);
+    const dates = yourEventDates(cycleYear);
+    // Load only from the agreed UTC preload date through the global event end.
+    if (time >= dates.endAt || (cycleYear < YOUR_EVENT_FIRST_CYCLE_YEAR
+        && !isDevToolsEnabled() && !isYourEventDevelopmentPreview())) {
+      // Season over: drop the cached pack (store and memory). Post-event
+      // souvenir picks and the wardrobe run without pack art, so nothing
+      // needs it kept on device.
+      invalidate();
+      evictStore();
       return Promise.resolve(setStatus({ state: 'not_due' }));
     }
-    if (!yourEventCalendar(dates.year, time).mayRequestPack) {
-      return Promise.resolve(setStatus({ state: 'not_due' }));
-    }
+    if (time < dates.downloadAt) return Promise.resolve(setStatus({ state: 'not_due' }));
     if (!root) return Promise.resolve(setStatus({ state: 'disabled' }));
+    if (inflight && loadingYear === cycleYear) return inflight;
+    if (inflight) { invalidate(); evictStore(); }
+    // Per-cycle eviction: a pack loaded for a previous cycle must not be
+    // served as this cycle's (the player may have skipped the whole
+    // post-season window in which the branch above would have evicted it).
+    if (current && loadedCycle !== cycleYear) { dropPack(); evictStore(); }
     if (current) return Promise.resolve(setStatus({ state: 'ready', source: status.source || 'memory' }));
-    if (inflight) return inflight;
     if (!store || !subtle || typeof subtle.digest !== 'function') return Promise.resolve(setStatus({ state: 'unsupported' }));
     setStatus({ state: 'loading' });
+    loadingYear = cycleYear;
+    const token = ++generation;
+    const stale = () => {
+      if (token !== generation) return true;
+      const clock = now();
+      if (clock >= dates.downloadAt && clock < dates.endAt) return false;
+      invalidate();
+      evictStore();
+      setStatus({ state: 'not_due' });
+      return true;
+    };
     inflight = (async () => {
       try {
         // If storage is unavailable, do not repeatedly download a large pack
         // that cannot survive a restart. The ordinary game remains usable.
         let cached = null;
-        try { cached = await store.get(); } catch (ignored) { return setStatus({ state: 'unsupported' }); }
+        try { cached = await access(() => store.get()); }
+        catch (ignored) { return stale() ? { ...status } : setStatus({ state: 'unsupported' }); }
+        if (stale()) return { ...status };
+        if (cached && cached.cycleYear !== cycleYear) {
+          // Cached pack belongs to another cycle (or is an unstamped legacy
+          // record): evict it and load this cycle's pack fresh below.
+          cached = null;
+          await evictStore();
+        }
         if (cached) {
           try {
-            await validateRecord(cached, subtle); current = cached;
+            await validateRecord(cached, subtle);
+            if (stale()) return { ...status };
+            current = cached; loadedCycle = cycleYear;
             return setStatus({ state: 'ready', source: 'cache' });
           } catch (ignored) { /* keep old bytes until an intact replacement is ready */ }
         }
+        if (stale()) return { ...status };
         if (typeof fetchImpl !== 'function') return setStatus({ state: 'unavailable' });
         const downloaded = await fetchRecord(fetchImpl, root, subtle);
         await validateRecord(downloaded, subtle);
+        if (stale()) return { ...status };
+        downloaded.cycleYear = cycleYear;
         let source = 'network';
-        try { await store.put(downloaded); } catch (ignored) { source = 'memory'; }
-        current = downloaded;
+        try { await access(() => store.put(downloaded)); } catch (ignored) { source = 'memory'; }
+        if (stale()) return { ...status };
+        current = downloaded; loadedCycle = cycleYear;
         return setStatus({ state: 'ready', source });
       } catch (ignored) {
-        return setStatus({ state: 'unavailable' });
-      } finally { inflight = null; }
+        return stale() ? { ...status } : setStatus({ state: 'unavailable' });
+      } finally { if (token === generation) inflight = null; }
     })();
     return inflight;
   };
   return {
     ensure,
     getStatus: () => ({ ...status }),
+    async getAssetText(id) {
+      const blob = current?.assets?.[id];
+      return blob instanceof Blob ? blob.text() : '';
+    },
     getAssetUrl(id) {
       const blob = current?.assets?.[id];
       if (!(blob instanceof Blob) || typeof createUrl !== 'function') return '';
@@ -283,8 +338,8 @@ export function createYourEventPackLoader({
       return urls.get(id);
     },
     dispose() {
-      if (typeof revokeUrl === 'function') for (const url of urls.values()) revokeUrl(url);
-      urls.clear(); current = null;
+      invalidate();
+      setStatus({ state: 'idle' });
     },
   };
 }
