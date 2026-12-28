@@ -669,8 +669,11 @@ export function openHangarPicnicModal(tab = 'showcase') {
     });
   }
   const body = garageEl(HANGAR_PICNIC_DOM.body);
-  if (body) body.replaceChildren();
-  if (body) renderHangarPicnicTabBody(body, activeTab);
+  if (body) {
+    body.replaceChildren();
+    renderHangarPicnicTabBody(body, activeTab);
+    body.scrollTop = 0;
+  }
   modal.hidden = false;
   return true;
 }
@@ -692,7 +695,7 @@ export function openHangarPicnicSouvenirModal() {
   for (const choice of hangarPicnicSouvenirChoices(souvenirCycleYearAt())) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'spring-tab hp-souvenir-btn';
+    btn.className = 'spring-primary-btn hp-souvenir-btn';
     const meta = COSMETIC_TRAILS[choice.id] || {};
     btn.textContent = `${meta.glyph || '✨'} ${text(choice.titleRu, choice.titleEn)}`;
     btn.addEventListener('click', () => {
@@ -1073,7 +1076,7 @@ const PICNIC_LAYER_BUILDERS = {
 };
 
 function setHangarPicnicScenePaused(paused) {
-  document.querySelectorAll('.garage-hangar-picnic-scene .wa-layer').forEach(layer => {
+  document.querySelectorAll('.garage-hangar-picnic-scene :is(.wa-layer, .sun-motion)').forEach(layer => {
     layer.classList.toggle('wa-paused', !!paused);
   });
 }
@@ -1134,7 +1137,7 @@ function renderHangarPicnicScene(host = garageEl(HANGAR_PICNIC_DOM.scene)) {
     if (transform) img.style.transform = transform;
     if (p.sun) {
       const motion = document.createElement('div');
-      motion.className = 'sun-motion';
+      motion.className = motionOff ? 'sun-motion' : 'sun-motion sun-animated';
       motion.appendChild(img);
       item.appendChild(motion);
     } else {
@@ -1145,7 +1148,7 @@ function renderHangarPicnicScene(host = garageEl(HANGAR_PICNIC_DOM.scene)) {
       try {
         const layer = build();
         if (transform) layer.style.transform = transform;
-        item.appendChild(layer);
+        img.parentElement.appendChild(layer);
       } catch (ignored) { /* a broken layer must not blank the scene */ }
     }
     stageEl.appendChild(item);
