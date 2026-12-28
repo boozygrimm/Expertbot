@@ -551,22 +551,18 @@ let activeTab = 'showcase';
 function renderHangarPicnicShowcaseTab(body) {
   const { count } = collection();
   const sun = hangarPicnicSunProgress(hangarPicnicStats());
-  const standUrl = getHangarPicnicAssetUrl('stand');
-  const hero = standUrl
-    ? `<img class="hp-hero-art" src="${standUrl}" alt="">`
-    : '<div class="hp-hero-glyph" aria-hidden="true">🔥</div>';
   let trailCards = '';
   for (const reward of getHangarPicnicTrailRewardProgress()) {
     const meta = COSMETIC_TRAILS[reward.id] || {};
     const action = reward.owned
       ? `<span class="hp-trail-owned">${reward.equipped ? text('Надет', 'Worn') : text('Получен', 'Claimed')}</span>`
       : reward.ready
-        ? `<button type="button" class="spring-tab hp-trail-claim" data-picnic-claim="${reward.id}">${text('Забрать', 'Claim')}</button>`
+        ? `<button type="button" class="spring-primary-btn hp-trail-claim" data-picnic-claim="${reward.id}">${text('Забрать', 'Claim')}</button>`
         : '';
     trailCards += `<div class="hp-trail-card"><span class="hp-trail-glyph" aria-hidden="true">${meta.glyph || '✨'}</span>`
       + `<div class="hp-trail-main"><div class="hp-trail-title">${text(reward.titleRu, reward.titleEn)}</div>`
       + `<div class="hp-progress"><div style="width:${reward.percent}%"></div></div>`
-      + `<div class="hp-trail-meta">${reward.current}/${reward.threshold}</div></div>${action}</div>`;
+      + `<div class="hp-trail-meta">${reward.metric === 'secondary' ? text('Байки', 'Tales') : text('Предметы', 'Items')}: ${reward.current}/${reward.threshold}</div></div>${action}</div>`;
   }
   const lamps = HANGAR_PICNIC_SUN_STAGES.map((stage, i) =>
     `<span class="hp-sun-lamp${i < sun.litStages ? ' is-lit' : ''}" title="${text(stage.labelRu, stage.labelEn)}"></span>`).join('');
@@ -574,18 +570,18 @@ function renderHangarPicnicShowcaseTab(body) {
   const dates = hangarPicnicDates(cycleYear());
   const nowMs = raidNowMs();
   const canComplete = !complete && nowMs >= (dates.retireAt ?? dates.startAt) && nowMs < dates.endAt;
-  body.innerHTML = `<div class="hp-showcase">${hero}`
-    + `<div class="hp-showcase-title">${text('Пикник в ангаре', 'Picnic in the Hangar')}</div>`
-    + `<div class="hp-counter">${text('Собрано предметов', 'Items collected')}: ${count}/${HANGAR_PICNIC_ITEM_IDS.length}</div>`
-    + `<div class="hp-progress hp-counter-bar"><div style="width:${Math.round(count / HANGAR_PICNIC_ITEM_IDS.length * 100)}%"></div></div>`
+  body.innerHTML = `<div class="hp-showcase">`
+    + `<div class="garage-hangar-picnic-scene hp-viewer" aria-hidden="true"></div>`
+    + `<p class="spring-count">${text('Предметы', 'Items')}: ${count}/${HANGAR_PICNIC_ITEM_IDS.length} · ${text('Байки', 'Tales')}: ${hangarPicnicSecondaryCount()}/${picnicPageById.size}</p>`
     + `<div class="hp-sun-row"><span class="hp-sun-label">${text('Искусственное солнце', 'Artificial sun')}: ${Math.round(sun.fraction * 100)}%</span><span class="hp-sun-lamps">${lamps}</span></div>`
     + `<div class="hp-trail-cards">${trailCards}</div>`
     + (complete
       ? `<div class="hp-done">${text('Пикник завершён. Следы ждут тебя в «Облике».', 'Picnic complete. Trails await in Wardrobe.')}</div>`
       : canComplete
-        ? `<button type="button" class="spring-tab hp-complete-btn">${text('Завершить пикник', 'Finish the picnic')}</button>`
+        ? `<button type="button" class="spring-primary-btn hp-complete-btn">${text('Завершить пикник', 'Finish the picnic')}</button>`
         : '')
     + `</div>`;
+  renderHangarPicnicScene(body.querySelector('.hp-viewer'));
   body.querySelectorAll('[data-picnic-claim]').forEach(btn => {
     btn.addEventListener('click', () => {
       if (claimHangarPicnicTrailReward(btn.dataset.picnicClaim)) renderHangarPicnicTabBody(body, 'showcase');
@@ -890,8 +886,10 @@ function buildHangarPicnicFanLayer() {
 }
 
 function paintHangarPicnicFanMetrics() {
-  const host = garageEl(HANGAR_PICNIC_DOM.scene);
-  const item = host?.querySelector?.('.hp-item[data-picnic-id="fan"]');
+  document.querySelectorAll('.garage-hangar-picnic-scene .hp-item[data-picnic-id="fan"]').forEach(sizePicnicFan);
+}
+
+function sizePicnicFan(item) {
   const stage = item?.querySelector?.('.fan-stage');
   if (!item || !stage || !item.offsetWidth) return;
   const scale = item.offsetWidth / HANGAR_PICNIC_FAN_FRAME.width;
@@ -1075,14 +1073,12 @@ const PICNIC_LAYER_BUILDERS = {
 };
 
 function setHangarPicnicScenePaused(paused) {
-  const host = garageEl(HANGAR_PICNIC_DOM.scene);
-  host?.querySelectorAll?.('.wa-layer').forEach(layer => {
+  document.querySelectorAll('.garage-hangar-picnic-scene .wa-layer').forEach(layer => {
     layer.classList.toggle('wa-paused', !!paused);
   });
 }
 
-function renderHangarPicnicScene() {
-  const host = garageEl(HANGAR_PICNIC_DOM.scene);
+function renderHangarPicnicScene(host = garageEl(HANGAR_PICNIC_DOM.scene)) {
   if (!host || typeof document === 'undefined') return;
   const { bucket } = readBucket();
   const stage = bucket.stage || 'none';

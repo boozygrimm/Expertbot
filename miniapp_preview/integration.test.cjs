@@ -13688,6 +13688,15 @@ test('Hangar Picnic debug: local v1 pack, boss drop, garage activation, presets 
     assert.equal(doc.querySelector('#garage-hangar-picnic-scene').hidden, true);
     doc.querySelector('.hp-artifact-btn').click();
     assert.equal(doc.querySelector('#garage-hangar-picnic-scene').hidden, false);
+    const inspectScene = () => {
+      doc.querySelector('#hangar-picnic-garage-button').click();
+      const ids = selector => Array.from(doc.querySelectorAll(`${selector} [data-picnic-id]`), el => el.dataset.picnicId);
+      const shown = ids('.hp-viewer');
+      assert.deepEqual(shown, ids('#garage-hangar-picnic-scene'));
+      doc.querySelector('#hangar-picnic-close').click();
+      return shown;
+    };
+    assert.deepEqual(inspectScene(), ['stand']);
     doc.querySelector('[data-dev-field="dev-hangar-picnic-slider"] [data-dev-preset="20"]').click();
     doc.querySelector('[data-dev-field="dev-picnic-sun"] [data-dev-preset="6"]').click();
     assert.match(doc.querySelector('#dev-picnic-sun-value').textContent, /100%/);
@@ -13698,6 +13707,9 @@ test('Hangar Picnic debug: local v1 pack, boss drop, garage activation, presets 
       assert.equal(doc.getElementById(`dev-hangar-picnic-${key}`).getAttribute("aria-valuemax"), String(n));
       for (let i = 0; i < n; i++) plus.click();
     }
+    const fullScene = inspectScene();
+    assert.ok(fullScene.includes('sun') && fullScene.includes('fan') && fullScene.length >= 22);
+    assert.match(doc.querySelector('.hp-showcase .spring-count').textContent, /20\/20.*41\/41/);
     assert.equal(bucket().secondary.length, 41);
     r.state.seasonalOrnamentKillsSinceDrop = 8;
     assert.equal(r.state.board[killFestiveBoss(b)].fortune, true);
