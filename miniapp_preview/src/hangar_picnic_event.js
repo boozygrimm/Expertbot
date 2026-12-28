@@ -545,12 +545,13 @@ export function refreshHangarPicnicUi() {
 // Modal tabs: showcase first, then the event's own surfaces. Tab buttons
 // carry data-hangar-picnic-tab; the tabs bar stays hidden until the event is
 // live (the modal still opens for the retired/archive read-only view).
-export const HANGAR_PICNIC_TABS = Object.freeze(['showcase', 'items', 'tales']);
+export const HANGAR_PICNIC_TABS = Object.freeze(['showcase', 'items', 'quests', 'tales']);
 let activeTab = 'showcase';
 
 function renderHangarPicnicShowcaseTab(body) {
   const { count } = collection();
-  const sun = hangarPicnicSunProgress(hangarPicnicStats());
+  const stats = hangarPicnicStats();
+  const sun = hangarPicnicSunProgress(stats);
   let trailCards = '';
   for (const reward of getHangarPicnicTrailRewardProgress()) {
     const meta = COSMETIC_TRAILS[reward.id] || {};
@@ -565,7 +566,7 @@ function renderHangarPicnicShowcaseTab(body) {
       + `<div class="hp-trail-meta">${reward.metric === 'secondary' ? text('Байки', 'Tales') : text('Предметы', 'Items')}: ${reward.current}/${reward.threshold}</div></div>${action}</div>`;
   }
   const lamps = HANGAR_PICNIC_SUN_STAGES.map((stage, i) =>
-    `<span class="hp-sun-lamp${i < sun.litStages ? ' is-lit' : ''}" title="${text(stage.labelRu, stage.labelEn)}"></span>`).join('');
+    `<span class="hp-sun-lamp${sun.full || sunStageFraction(stage, stats) === 1 ? ' is-lit' : ''}" title="${text(stage.labelRu, stage.labelEn)}"></span>`).join('');
   const complete = isPlayerHangarPicnicComplete();
   const dates = hangarPicnicDates(cycleYear());
   const nowMs = raidNowMs();
@@ -623,12 +624,18 @@ function renderHangarPicnicItemsTab(body) {
     const tiles = document.createElement('div');
     tiles.className = 'pr-tiles';
     for (const item of items) {
-      const found = owned.has(item.id);
+      if (!owned.has(item.id)) {
+        const empty = document.createElement('span');
+        empty.className = 'pr-tile is-empty';
+        empty.setAttribute('aria-hidden', 'true');
+        tiles.appendChild(empty);
+        continue;
+      }
       const name = text(item.nameRu, item.nameEn);
-      const status = found ? text('Найден', 'Found') : text('Не найден', 'Not found');
+      const status = text('Найден', 'Found');
       const tile = document.createElement('button');
       tile.type = 'button';
-      tile.className = `pr-tile ${found ? 'is-owned' : 'is-empty'}`;
+      tile.className = 'pr-tile is-owned';
       tile.setAttribute('aria-label', `${name} · ${status}`);
       tile.setAttribute('aria-pressed', 'false');
       const url = getHangarPicnicAssetUrl(HANGAR_PICNIC_ITEM_ASSETS[item.id]);
@@ -636,8 +643,7 @@ function renderHangarPicnicItemsTab(body) {
       if (url) {
         art.src = url;
         art.alt = '';
-        if (!found) art.style.filter = 'grayscale(1)';
-      } else art.textContent = found ? '✓' : '—';
+      } else art.textContent = '✓';
       art.className = 'pr-img';
       tile.appendChild(art);
       const select = () => {
@@ -667,6 +673,10 @@ function renderHangarPicnicItemsTab(body) {
     section.appendChild(tiles);
     rows.appendChild(section);
   }
+  if (!selected) {
+    detail.className = 'spring-count';
+    detail.textContent = text('Предметов пока нет. Ищи находки в рейдах.', 'No items yet. Look for finds in raids.');
+  }
   body.replaceChildren(rows, detail, zoom);
 }
 
@@ -686,7 +696,34 @@ function renderHangarPicnicTalesTab(body) {
   }
 }
 
+function renderHangarPicnicQuestsTab(body) {
+  const stats = hangarPicnicStats();
+  const sun = hangarPicnicSunProgress(stats);
+  const list = document.createElement('div');
+  list.className = 'spring-panel-quests quest-list hp-quests';
+  list.innerHTML = `<strong>${text('Искусственное солнце', 'Artificial sun')} · ${Math.round(sun.fraction * 100)}%</strong>`;
+  for (const stage of HANGAR_PICNIC_SUN_STAGES) {
+    const n = stage.threshold;
+    const final = stage.metric === 'full';
+    const goal = final ? text('Собери цепь из 12 плиток или победи 8 особых монстров.', 'Make a chain of 12 tiles or defeat 8 special monsters.')
+      : stage.metric === 'chains5Plus' ? text(`Собери ${n} цепей из 5 и более плиток.`, `Make ${n} chains of at least 5 tiles.`)
+      : stage.metric === 'tilesCleared' ? text(`Убери ${n} плиток в цепях.`, `Clear ${n} tiles in chains.`)
+      : text(`Собери цепь из ${n} плиток.`, `Make a chain of ${n} tiles.`);
+    const progress = final ? `${Math.min(stats.maxChain, 12)}/12 ${text('или', 'or')} ${Math.min(stats.specialsKilled, 8)}/8`
+      : `${Math.min(stats[stage.metric], n)}/${n}`;
+    const fraction = sunStageFraction(stage, stats);
+    const card = document.createElement('article');
+    card.className = 'quest-card' + (fraction === 1 ? ' is-claimed' : '');
+    card.innerHTML = `<div class="q-top"><strong class="q-title">${text(stage.labelRu, stage.labelEn)}</strong>`
+      + `<span class="q-prog">${progress}${fraction === 1 ? ' ✓' : ''}</span></div>`
+      + `<p class="q-desc">${goal}</p><div class="q-bar" role="progressbar" aria-label="${goal}" aria-valuenow="${Math.floor(fraction * 100)}"><span style="width:${fraction * 100}%"></span></div>`;
+    list.appendChild(card);
+  }
+  body.replaceChildren(list);
+}
+
 function renderHangarPicnicTabBody(body, tab) {
+  if (tab === 'quests') return renderHangarPicnicQuestsTab(body);
   if (tab === 'items') return renderHangarPicnicItemsTab(body);
   if (tab === 'tales') return renderHangarPicnicTalesTab(body);
   return renderHangarPicnicShowcaseTab(body);
@@ -713,8 +750,8 @@ export function openHangarPicnicModal(tab = 'showcase') {
     tabsEl.hidden = bucket.stage !== 'active' || retired;
     tabsEl.querySelectorAll('[data-hangar-picnic-tab]').forEach(btn => {
       const index = HANGAR_PICNIC_TABS.indexOf(btn.dataset.hangarPicnicTab);
-      btn.textContent = (isEn() ? ['🔥 Showcase', '🧺 Items', '📜 Tales']
-        : ['🔥 Витрина', '🧺 Предметы', '📜 Байки'])[index];
+      btn.textContent = (isEn() ? ['🔥 Showcase', '🧺 Items', '📋 Quests', '📜 Tales']
+        : ['🔥 Витрина', '🧺 Предметы', '📋 Задания', '📜 Байки'])[index].replace(' ', '\n');
       const on = btn.dataset.hangarPicnicTab === activeTab;
       btn.classList.toggle('is-active', on);
       btn.setAttribute('aria-selected', String(on));
@@ -850,19 +887,20 @@ function hangarPicnicStats(year = cycleYear()) {
   };
 }
 
+function sunStageFraction(stage, stats) {
+  const fraction = stage.metric === 'full'
+    ? Math.max((stats.maxChain || 0) / 12, (stats.specialsKilled || 0) / 8)
+    : (stats[stage.metric] || 0) / stage.threshold;
+  return Math.max(0, Math.min(1, fraction));
+}
+
 export function hangarPicnicSunProgress(stats = hangarPicnicStats()) {
   let litStages = 0;
   let sum = 0;
   let full = false;
   for (const stage of HANGAR_PICNIC_SUN_STAGES) {
-    let p;
-    if (stage.metric === 'full') {
-      p = Math.max((stats.maxChain || 0) / 12, (stats.specialsKilled || 0) / 8);
-      if (p >= 1) full = true;
-    } else {
-      p = (stats[stage.metric] || 0) / stage.threshold;
-    }
-    p = Math.max(0, Math.min(1, p));
+    const p = sunStageFraction(stage, stats);
+    if (stage.metric === 'full' && p === 1) full = true;
     sum += p;
     if (p >= 1) litStages += 1;
   }

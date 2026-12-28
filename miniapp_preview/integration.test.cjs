@@ -13700,12 +13700,21 @@ test('Hangar Picnic debug: local v1 pack, boss drop, garage activation, presets 
         assert.equal(row.querySelectorAll('.pr-tile').length, 5);
         assert.equal(row.querySelector('.pr-count').textContent, shown.length === 1 ? '0/5' : '5/5');
       }
-      rows[1].querySelectorAll('.pr-tile')[1].click();
-      assert.match(panel.querySelector('.pd-name').textContent, /Вентилятор|Fan/i);
-      const zoom = panel.querySelector('.spring-pot-zoom');
-      assert.equal(zoom.hidden, false);
-      zoom.click();
-      assert.equal(zoom.hidden, true);
+      if (shown.length === 1) {
+        assert.equal(panel.querySelector('img, button, .pd-name'), null);
+        assert.equal(panel.querySelectorAll('.is-empty').length, 20);
+      } else {
+        rows[1].querySelectorAll('.pr-tile')[1].click();
+        assert.match(panel.querySelector('.pd-name').textContent, /Вентилятор|Fan/i);
+        const zoom = panel.querySelector('.spring-pot-zoom');
+        assert.equal(zoom.hidden, false);
+        zoom.click();
+        assert.equal(zoom.hidden, true);
+      }
+      doc.querySelector('#hangar-picnic-tab-quests').click();
+      assert.equal(panel.querySelectorAll('.quest-card').length, 6);
+      assert.equal(panel.querySelectorAll('.quest-card.is-claimed').length, shown.length === 1 ? 0 : 6);
+      assert.match(panel.textContent, /12 плиток или победи 8 особых/);
       doc.querySelector('#hangar-picnic-tab-showcase').click();
       assert.deepEqual(shown, ids('#garage-hangar-picnic-scene'));
       doc.querySelector('#hangar-picnic-close').click();
