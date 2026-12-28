@@ -9333,7 +9333,7 @@ test('Hangar Picnic: 20th item opens bilingual pages, shared limits and pilot ga
     './profile_visuals.js': { profileStorage: window.localStorage },
     './dev_clock.js': { raidNowMs: () => now, isDevToolsEnabled: () => true },
     './i18n.js': { isEn: () => english },
-    './config_data.js': { isClassUnlocked: id => id === 'adventurer' },
+    './config_data.js': { isClassUnlocked: id => id === 'adventurer', CLASS_BY_ID: { adventurer: { race: 'mercenary' } }, pilotArtPath: () => 'pilot.webp', raidPortrait: () => 'monster.webp' },
     './advent_cosmetics.js': { readCosmeticsState: () => ({ unlocked: [], equipped: {} }) },
     './hangar_picnic_pack.mjs': { isHangarPicnicDevelopmentPreview: () => false,
       getHangarPicnicPackStatus: () => ({ state: 'ready' }), initHangarPicnicPackLoader() {} },
@@ -9395,13 +9395,20 @@ test('Hangar Picnic: 20th item opens bilingual pages, shared limits and pilot ga
   assert.equal(hp.hangarPicnicSecondaryCount(), 2);
   assert.equal(hp.hangarPicnicOwnsDropSlot(), true);
   window.document.querySelector('[data-hangar-picnic-tab]').click();
-  assert.match(window.document.querySelector('details').textContent, /Колючка/);
+  assert.match(window.document.querySelector('.hp-page').textContent, /Колючка/);
   assert.match(window.document.querySelector(".hp-secondary-empty").textContent, /Байки · 2\/41/);
   assert.equal(window.document.querySelectorAll(".hp-page").length, 2);
   assert.match(window.document.querySelector("#garage-hangar-picnic-banner").textContent, /Последний нормальный день/);
+  window.document.querySelector('.hp-page').click();
+  assert.equal(window.document.querySelectorAll('.hp-sheet').length, 1);
+  assert.match(window.document.querySelector('.hp-sheet p').textContent, /накалывал/);
+  window.document.querySelector('.hp-reader-nav button:last-child').click();
+  assert.match(window.document.querySelector('.hp-sheet h4').textContent, /Последний нормальный день/);
+  window.document.querySelector('.hp-reader-nav button:first-child').click();
+  assert.equal(window.document.querySelectorAll('.hp-page').length, 2);
   english = true;
   hp.refreshHangarPicnicLanguage();
-  assert.match(window.document.querySelector('details').textContent, /Spiky/);
+  assert.match(window.document.querySelector('.hp-page').textContent, /Spiky/);
   hp.applyDevHangarPicnicProgress({ recipes: 4 });
   assert.equal(hp.getHangarPicnicTrailRewardProgress()[2].ready, true);
   runState.seasonalOrnamentKillsSinceDrop = 8;
