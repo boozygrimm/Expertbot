@@ -9366,7 +9366,15 @@ test('Hangar Picnic: 20th item opens bilingual pages, shared limits and pilot ga
   talk.click();
   assert.equal(story.hidden, false);
   assert.match(story.textContent, /Да будет свет!/);
-  assert.equal(story.querySelectorAll('p').length, 12);
+  for (const reply of ['Состояние объекта', 'Настоятельно', 'Восстановление', 'Для запуска', 'Вношу', 'Теперь это место']) {
+    assert.equal(story.querySelectorAll('p').length, 1);
+    assert.equal(story.querySelector('strong').textContent, 'Дед');
+    assert.equal(story.querySelector('.hp-artifact-btn'), null);
+    const button = story.querySelector('.hp-reply');
+    assert.ok(button.textContent.startsWith(reply));
+    button.click();
+  }
+  assert.equal(story.querySelector('.hp-artifact-btn').textContent, '🔥 Разжечь мангал');
   assert.equal(roll(), null);
   story.querySelector('button').click();
   assert.equal(story.hidden, true);

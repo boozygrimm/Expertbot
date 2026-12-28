@@ -1199,25 +1199,27 @@ export function openHangarPicnicArtifactModal() {
   const title = garageEl(HANGAR_PICNIC_DOM.finalTitle);
   if (!modal || !body || !title) return false;
   title.textContent = text('Да будет свет!', 'Let There Be Light!');
-  body.replaceChildren();
-  for (const [i, line] of picnicIgnition.entries()) {
-    const ded = i % 2 === 0;
-    const p = document.createElement('p');
+  const showTurn = index => {
+    const finished = index === picnicIgnition.length;
+    const line = document.createElement('p');
     const speaker = document.createElement('strong');
-    speaker.textContent = ded ? text('Дед', 'Grandpa') : text('Координатор', 'Coordinator');
-    p.append(speaker, text(...line));
-    body.appendChild(p);
-  }
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'spring-tab hp-artifact-btn';
-  btn.textContent = text('🔥 Разжечь мангал', '🔥 Light the brazier');
-  btn.addEventListener('click', () => {
-    if (year !== cycleYear() || !activateHangarPicnic()) return;
-    modal.hidden = true;
-  });
-  body.appendChild(btn);
-  body.scrollTop = 0;
+    speaker.textContent = finished ? text('Координатор', 'Coordinator') : text('Дед', 'Grandpa');
+    line.append(speaker, text(...picnicIgnition[finished ? index - 1 : index]));
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.className = finished ? 'spring-primary-btn hp-artifact-btn' : 'spring-primary-btn hp-reply';
+    action.textContent = finished ? text('🔥 Разжечь мангал', '🔥 Light the brazier')
+      : text(...picnicIgnition[index + 1]);
+    action.addEventListener('click', () => {
+      if (modal.hidden || year !== cycleYear() || !body.contains(action)) return;
+      if (!finished) showTurn(index + 2);
+      else if (activateHangarPicnic()) modal.hidden = true;
+    });
+    body.replaceChildren(line, action);
+    if (index) action.focus({ preventScroll: true });
+  };
+  body.setAttribute('aria-live', 'polite');
+  showTurn(0);
   modal.hidden = false;
   return true;
 }

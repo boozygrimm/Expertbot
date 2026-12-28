@@ -12650,4 +12650,11 @@ details.hp-page { background: #ffbc5420; color: #ffe4aa; }
 .hp-page p { white-space: pre-line; line-height: 1.5; margin: 10px 0 0; color: #fff6e6; }
 #hangar-picnic-final-body p { margin: 0; line-height: 1.45; }
 #hangar-picnic-final-body strong { display: block; color: #ffd38b; }
-#hangar-picnic-final-body > * { flex-shrink: 0; }
+#hangar-picnic-final-body { padding: 14px; gap: 16px; overflow: visible; font: 500 16px/1.4 system-ui,sans-serif; overflow-wrap: anywhere; }
+#hangar-picnic-final-body button { flex: none; min-height: 48px; margin: 0; padding: 12px; white-space: normal; font-size: 15px; line-height: 1.35; }
+#hangar-picnic-final-body .hp-reply { text-align: left; font-weight: 600; }
+@media (max-height: 480px) {
+  #hangar-picnic-final-body { padding: 8px 12px; gap: 8px; font-size: 13px; }
+  #hangar-picnic-final-body button { padding: 8px; font-size: 13px; }
+  #hangar-picnic-final-modal .spring-header { padding: 4px 12px; }
+}
