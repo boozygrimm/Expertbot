@@ -4,16 +4,17 @@
 import { hangarPicnicCycleYearAt, hangarPicnicDates } from '../holiday_foundation/hangar_picnic.mjs';
 import { raidNowMs } from './dev_clock.js';
 
-// Pinned to the immutable v1 manifest (content/holidays/hangar_picnic/v1,
+// Pinned to the immutable v2 manifest (content/holidays/hangar_picnic/v2,
 // built by tools/build_hangar_picnic_pack.py). A changed pack requires a
 // new version.
-export const HANGAR_PICNIC_PACK_MANIFEST_SHA = 'd272a671a15ae2b5bd792e47026e9cec4dffa5d61d895f0a5c4fb07b7c2d30f7';
-export const HANGAR_PICNIC_PACK_ROOT = 'https://boozygrimm.github.io/Expertbot/miniapp_preview/content/holidays/hangar_picnic/v1/';
+export const HANGAR_PICNIC_PACK_MANIFEST_SHA = 'f25037708fe28e8daace57ab7b083e04e4a8cb370a1ceb3f07888bb53dcafcb7';
+export const HANGAR_PICNIC_PACK_ROOT = 'https://boozygrimm.github.io/Expertbot/miniapp_preview/content/holidays/hangar_picnic/v2/';
 // The next agreed event, not an assumption that it repeats every year.
 export const HANGAR_PICNIC_CYCLE_YEAR = 2027; // legacy default only; runtime resolves the cycle by date
-const PACK_RELATIVE = 'miniapp_preview/content/holidays/hangar_picnic/v1/';
+const PACK_RELATIVE = 'miniapp_preview/content/holidays/hangar_picnic/v2/';
 const DB_NAME = 'raid:holiday-content:v1';
 const DB_STORE = 'packs';
+// Reuse the existing cache slot: the manifest pin rejects old bytes before replacing them.
 const PACK_KEY = 'hangar_picnic-v1';
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_ASSET_BYTES = 3 * 1024 * 1024;
@@ -23,12 +24,13 @@ export const HANGAR_PICNIC_PACK_IDS = Object.freeze([
   'stand', 'sun', 'bucket', 'grate', 'skewers', 'moss', 'kettle', 'bellows',
   'fan_tower', 'fan_blades', 'fan_hub', 'fan', 'canopy', 'hammock_poles',
   'smoke', 'crate', 'table', 'chair', 'stones', 'pile', 'bidon', 'icebox',
-  'washbasin', 'jug', 'jar',
+  'washbasin', 'jug', 'jar', 'music',
 ]);
 const REQUIRED_IDS = HANGAR_PICNIC_PACK_IDS;
 const REQUIRED_SET = new Set(REQUIRED_IDS);
 
 function assetMime(id) {
+  if (id === 'music') return 'audio/ogg';
   return REQUIRED_SET.has(id) ? 'image/webp' : null;
 }
 // The unfinished event can be viewed only on a separate local/sandbox preview
@@ -155,7 +157,7 @@ async function parseManifest(bytes, subtle) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength > MAX_MANIFEST_BYTES
       || await sha256(bytes, subtle) !== HANGAR_PICNIC_PACK_MANIFEST_SHA) throw new Error('Manifest mismatch');
   const manifest = JSON.parse(new TextDecoder().decode(bytes));
-  if (manifest?.schema !== 1 || manifest.event !== 'hangar_picnic' || manifest.pack !== 'v1'
+  if (manifest?.schema !== 1 || manifest.event !== 'hangar_picnic' || manifest.pack !== 'v2'
       || !Array.isArray(manifest.assets) || manifest.assets.length !== REQUIRED_IDS.length) throw new Error('Invalid manifest');
   const ids = new Set(); const paths = new Set(); let total = 0;
   for (const asset of manifest.assets) {
@@ -173,6 +175,7 @@ async function parseManifest(bytes, subtle) {
 
 function checkMagic(asset, bytes) {
   const ascii = (from, to) => String.fromCharCode(...bytes.subarray(from, to));
+  if (asset.id === 'music' && (ascii(0, 4) !== 'OggS' || ascii(28, 36) !== 'OpusHead')) throw new Error('Invalid audio');
   if (asset.mime === 'image/webp' && (ascii(0, 4) !== 'RIFF' || ascii(8, 12) !== 'WEBP')) throw new Error('Invalid image');
 }
 

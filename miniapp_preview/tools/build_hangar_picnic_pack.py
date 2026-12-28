@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE_DIR = ROOT / 'design' / 'mockups' / 'picnic' / 'placement_tool' / 'assets'
 FOUNDATION = ROOT / 'miniapp_preview' / 'holiday_foundation' / 'hangar_picnic.mjs'
-PACK = ROOT / 'miniapp_preview' / 'content' / 'holidays' / 'hangar_picnic' / 'v1'
+PACK = ROOT / 'miniapp_preview' / 'content' / 'holidays' / 'hangar_picnic' / 'v2'
 IMAGE = 'image/webp'
 
 # (catalog/foundation id, [pack asset ids]) — every foundation item, the
@@ -85,6 +85,10 @@ def source_assets() -> list[tuple[str, str, str, bytes]]:
             specs.append((asset_id, f'{asset_id}.webp', IMAGE, source.read_bytes()))
     if len(specs) != 25 or len({asset_id for asset_id, *_ in specs}) != 25:
         raise ValueError('The hangar picnic pack must contain exactly 25 unique assets')
+    music = (ROOT / 'miniapp_preview/assets/dachamusic.opus').read_bytes()
+    if not music.startswith(b'OggS') or music[28:36] != b'OpusHead':
+        raise ValueError('Expected the approved Ogg Opus recording')
+    specs.append(('music', 'dachamusic.opus', 'audio/ogg', music))
     return specs
 
 
@@ -100,7 +104,7 @@ def make() -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(raw)
         assets.append({'id': asset_id, 'path': relative, 'mime': mime, 'size': len(raw), 'sha256': sha_bytes(raw)})
-    manifest = {'schema': 1, 'event': 'hangar_picnic', 'pack': 'v1', 'assets': assets}
+    manifest = {'schema': 1, 'event': 'hangar_picnic', 'pack': 'v2', 'assets': assets}
     (PACK / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     check()
 
@@ -110,7 +114,7 @@ def check() -> None:
     manifest_path = PACK / 'manifest.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     assets = manifest.get('assets')
-    if manifest.get('schema') != 1 or manifest.get('event') != 'hangar_picnic' or manifest.get('pack') != 'v1':
+    if manifest.get('schema') != 1 or manifest.get('event') != 'hangar_picnic' or manifest.get('pack') != 'v2':
         raise ValueError('Unexpected pack metadata')
     if not isinstance(assets, list) or [(a.get('id'), a.get('path'), a.get('mime')) for a in assets] != [(i, p, m) for i, p, m, _ in expected]:
         raise ValueError('Pack does not list the expected artwork')

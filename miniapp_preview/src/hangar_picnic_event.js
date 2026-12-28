@@ -56,7 +56,7 @@ export const HANGAR_PICNIC_DOM = Object.freeze({
   button: 'hangar-picnic-garage-button',        // opens the main modal
   label: 'hangar-picnic-garage-label',
   progress: 'hangar-picnic-garage-progress',    // "n/max" meta line inside the button
-  musicButton: 'hangar-picnic-music-btn',       // optional; delete if no music
+  musicButton: 'hangar-picnic-music-btn',
   musicArt: 'hangar-picnic-music-art',
   modal: 'hangar-picnic-modal',                 // main event window
   modalTitle: 'hangar-picnic-modal-title',
@@ -78,7 +78,7 @@ export const HANGAR_PICNIC_DOM = Object.freeze({
 function text(ru, en) { return isEn() ? en : ru; }
 function el(id) { return typeof document === 'undefined' ? null : document.getElementById(id); }
 
-// --- catalog (TODO: your items, thresholds, trail rewards) ------------------
+// --- catalog ------------------
 export const HANGAR_PICNIC_ITEMS = PICNIC_CATALOG;
 export const HANGAR_PICNIC_ITEM_IDS = Object.freeze(HANGAR_PICNIC_ITEMS.map(item => item.id));
 
@@ -508,6 +508,41 @@ export function hangarPicnicBoardLabel(loot, nowMs = raidNowMs()) {
 //              window is a separate modal and stays reachable).
 function garageEl(id) { return el(id); }
 
+// Music belongs to the current pack and profile, never to the saved run.
+let picnicAudio = null;
+function paintPicnicMusic() {
+  const button = garageEl(HANGAR_PICNIC_DOM.musicButton);
+  if (!button) return;
+  const playing = !!picnicAudio;
+  button.classList.toggle('is-active', playing);
+  button.setAttribute('aria-pressed', String(playing));
+  button.setAttribute('aria-label', playing
+    ? text('Выключить музыку пикника', 'Turn picnic music off')
+    : text('Включить музыку пикника', 'Turn picnic music on'));
+}
+function stopPicnicMusic() {
+  const audio = picnicAudio;
+  picnicAudio = null;
+  if (audio) {
+    audio.pause();
+    audio.removeAttribute('src');
+  }
+  paintPicnicMusic();
+}
+async function togglePicnicMusic() {
+  if (picnicAudio) return stopPicnicMusic();
+  if (!isHangarPicnicEventWindow() || isPlayerHangarPicnicComplete() || readBucket().bucket.stage !== 'active') return;
+  const src = getHangarPicnicAssetUrl('music');
+  if (!src) return;
+  const audio = new Audio(src);
+  picnicAudio = audio;
+  audio.loop = true;
+  audio.volume = 0.6;
+  audio.addEventListener('error', () => { if (picnicAudio === audio) stopPicnicMusic(); });
+  paintPicnicMusic();
+  try { await audio.play(); } catch { if (picnicAudio === audio) stopPicnicMusic(); }
+}
+
 export function refreshHangarPicnicUi() {
   const nowMs = raidNowMs();
   const { bucket } = readBucket();
@@ -539,7 +574,13 @@ export function refreshHangarPicnicUi() {
   if (progress) {
     progress.textContent = showRow && live ? `${collection().count}/${HANGAR_PICNIC_ITEM_IDS.length}` : '';
   }
-  // TODO: music button/art visibility (pack-gated, like spring/valentine).
+  const music = garageEl(HANGAR_PICNIC_DOM.musicButton);
+  if (music) {
+    const src = live && getHangarPicnicPackStatus().state === 'ready' && getHangarPicnicAssetUrl('music');
+    music.hidden = !src;
+    if (picnicAudio && picnicAudio.src !== src) stopPicnicMusic();
+    else paintPicnicMusic();
+  }
 }
 
 // Modal tabs: showcase first, then the event's own surfaces. Tab buttons
@@ -936,7 +977,7 @@ export function recordHangarPicnicChain(chainLen, { nowMs = raidNowMs() } = {}) 
   }, nowMs);
 }
 
-// Special-kill hook (skills_flow kill handling, boss/promoted kills).
+// Special-kill hook (skills_flow kill handling, all special kills).
 export function recordHangarPicnicSpecialKill({ nowMs = raidNowMs() } = {}) {
   return hangarPicnicRecordStats(stats => { stats.specialsKilled += 1; }, nowMs);
 }
@@ -1179,6 +1220,7 @@ function renderHangarPicnicScene(host = garageEl(HANGAR_PICNIC_DOM.scene)) {
   if (stage === 'none') return;
   const owned = new Set(collection().ids);
   const sun = hangarPicnicSunProgress(hangarPicnicStats());
+  host.style.setProperty('--hp-light', String(sun.litStages / HANGAR_PICNIC_SUN_STAGES.length));
   const motionOff = typeof document.documentElement?.dataset?.raidMotion === 'string'
     && document.documentElement.dataset.raidMotion === 'off';
   const stageEl = document.createElement('div');
@@ -1368,6 +1410,8 @@ export function initHangarPicnic() {
   initHangarPicnicPackLoader();
   if (typeof window !== 'undefined' && !window.__RAID_HANGAR_PICNIC_UI_BOUND__) {
     window.__RAID_HANGAR_PICNIC_UI_BOUND__ = true;
+    garageEl(HANGAR_PICNIC_DOM.musicButton)?.addEventListener('click', togglePicnicMusic);
+    window.addEventListener('pagehide', stopPicnicMusic);
     garageEl(HANGAR_PICNIC_DOM.tabs)?.addEventListener('click', event => {
       const tab = event.target.closest('[data-hangar-picnic-tab]')?.dataset.hangarPicnicTab;
       if (tab) openHangarPicnicModal(tab);
@@ -1403,6 +1447,7 @@ export function initHangarPicnic() {
       if (modal && !modal.hidden && !isHangarPicnicSouvenirPending()) modal.hidden = true;
     });
     document.addEventListener('raid:profile-switched', () => {
+      stopPicnicMusic();
       closeHangarPicnicModal();
       for (const id of [HANGAR_PICNIC_DOM.finalModal, HANGAR_PICNIC_DOM.souvenirModal]) {
         const modal = garageEl(id);

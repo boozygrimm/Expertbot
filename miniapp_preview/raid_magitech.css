@@ -12618,6 +12618,12 @@ html[data-raid-motion="off"] .garage-hangar-picnic-scene .sun-motion {
 /* --- Hangar Picnic scene layout + window content (2026-12-27) --- */
 .garage-hangar-picnic-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .garage-hangar-picnic-scene[hidden] { display: none !important; }
+#hangar-picnic-music-art { color: #ffe2a6; font: bold 25px/1 system-ui; }
+.garage-hangar-picnic-scene::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 12%, rgba(255,225,153,.33), rgba(255,215,146,.09) 75%, transparent);
+  opacity: var(--hp-light, 0);
+}
 .hp-stage { position: absolute; top: 0; left: 50%; height: 100%; aspect-ratio: 768 / 1376; transform: translateX(-50%); }
 #hangar-picnic-modal .spring-header, #hangar-picnic-tabs { flex: none; }
 #garage-hangar-picnic-banner { flex: 1 1 auto; min-height: 0; }

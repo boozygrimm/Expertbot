@@ -13632,10 +13632,12 @@ test('Hangar Picnic cloud: two clients exchange collections through profile sync
   } finally { b.dom.window.close(); }
 });
 
-test('Hangar Picnic debug: local v1 pack, boss drop, garage activation, presets and fortune handoff', async () => {
+test('Hangar Picnic debug: local v2 pack, boss drop, garage activation, presets and fortune handoff', async () => {
   let status;
   const b = await openMagitech({ setup(w) {
     wardrobeClock(w, '2027-05-15T12:00:00Z');
+    w.HTMLMediaElement.prototype.play = function () { w.playing = this; return Promise.resolve(); };
+    w.HTMLMediaElement.prototype.pause = function () { if (w.playing === this) w.playing = null; };
     w.RaidDebug = { toolsEnabled: () => true };
     w.addEventListener('raid:hangar-picnic-pack-status', e => { status = e.detail.state; });
     w.Blob = Blob;
@@ -13656,9 +13658,9 @@ test('Hangar Picnic debug: local v1 pack, boss drop, garage activation, presets 
       return request;
     } };
     w.fetch = async url => {
-      const match = String(url).match(/\/hangar_picnic\/v1\/([a-z0-9_]+\.(?:json|webp))$/);
+      const match = String(url).match(/\/hangar_picnic\/v2\/([a-z0-9_]+\.(?:json|webp|opus))$/);
       if (!match) return { ok: false, status: 404 };
-      const data = require('node:fs').readFileSync(`${root}/miniapp_preview/content/holidays/hangar_picnic/v1/${match[1]}`);
+      const data = require('node:fs').readFileSync(`${root}/miniapp_preview/content/holidays/hangar_picnic/v2/${match[1]}`);
       return { ok: true, arrayBuffer: async () => Uint8Array.from(data).buffer };
     };
   } });
@@ -13688,6 +13690,13 @@ test('Hangar Picnic debug: local v1 pack, boss drop, garage activation, presets 
     assert.equal(doc.querySelector('#garage-hangar-picnic-scene').hidden, true);
     doc.querySelector('.hp-artifact-btn').click();
     assert.equal(doc.querySelector('#garage-hangar-picnic-scene').hidden, false);
+    const music = doc.querySelector('#hangar-picnic-music-btn');
+    assert.equal(music.hidden, false);
+    music.click();
+    assert.equal(b.dom.window.playing.loop, true);
+    music.click();
+    assert.equal(b.dom.window.playing, null);
+    music.click();
     const inspectScene = () => {
       doc.querySelector('#hangar-picnic-garage-button').click();
       const ids = selector => Array.from(doc.querySelectorAll(`${selector} [data-picnic-id]`), el => el.dataset.picnicId);
@@ -13749,6 +13758,8 @@ test('Hangar Picnic debug: local v1 pack, boss drop, garage activation, presets 
     doc.querySelector('#hangar-picnic-garage-button').click();
     doc.querySelector('.hp-complete-btn').click();
     assert.equal(bucket().completedAt, w.Date.now());
+    assert.equal(music.hidden, true);
+    assert.equal(w.playing, null);
     assert.equal(doc.querySelector('#garage-hangar-picnic-scene').hidden, true);
     await advance('2028-05-15T12:00:00Z');
     r.state.seasonalOrnamentKillsSinceDrop = 8;
