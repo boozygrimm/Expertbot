@@ -13579,7 +13579,6 @@ test('Hangar Picnic wardrobe: choose once without a pack, archive all other trai
       [magitechKey('raid:cosmetics:v1')]: JSON.stringify({ version: 1, unlocked: trails, equipped: { trail: trails[1] } }) },
     setup(w) {
       wardrobeClock(w, '2027-07-01T12:00:00Z');
-      w.RaidDebug = { toolsEnabled: () => true };
       w.fetch = () => Promise.reject(new Error('offline'));
     },
   });
@@ -13632,6 +13631,76 @@ test('Hangar Picnic cloud: two clients exchange collections through profile sync
   } finally { b.dom.window.close(); }
 });
 
+function installPicnicPackFixture(w) {
+  w.Blob = Blob;
+  w.TextDecoder = TextDecoder;
+  w.URL.createObjectURL = () => 'blob:picnic';
+  Object.defineProperty(w.crypto, 'subtle', { value: require('node:crypto').webcrypto.subtle });
+  w.indexedDB = { open() {
+    const request = { result: { transaction() {
+      const tx = { objectStore: () => ({ get() {
+        const read = {};
+        queueMicrotask(() => read.onsuccess());
+        return read;
+      }, put() {}, delete() {} }) };
+      queueMicrotask(() => tx.oncomplete?.());
+      return tx;
+    } } };
+    queueMicrotask(() => request.onsuccess());
+    return request;
+  } };
+  w.fetch = async url => {
+    const match = String(url).match(/\/hangar_picnic\/v2\/([a-z0-9_]+\.(?:json|webp|opus))$/);
+    if (!match) return { ok: false, status: 404 };
+    const data = require('node:fs').readFileSync(`${root}/miniapp_preview/content/holidays/hangar_picnic/v2/${match[1]}`);
+    return { ok: true, arrayBuffer: async () => Uint8Array.from(data).buffer };
+  };
+}
+
+test('Hangar Picnic release: automatic May start, June cutoff and next season without Debug', async () => {
+  let status;
+  const b = await openMagitech({ setup(w) {
+    wardrobeClock(w, '2027-04-30T23:59:59Z');
+    installPicnicPackFixture(w);
+    w.addEventListener('raid:hangar-picnic-pack-status', e => { status = e.detail.state; });
+  } });
+  try {
+    const w = b.dom.window, r = b.raid, doc = w.document;
+    await until(() => status === 'ready');
+    assert.equal(r.isHangarPicnicEventWindow(), false);
+    assert.equal(r.isHangarPicnicEventWindow(Date.UTC(2026, 4, 1)), false);
+    const advance = async iso => {
+      wardrobeClock(w, iso);
+      status = null;
+      w.dispatchEvent(new w.Event('online'));
+      await until(() => !!status);
+    };
+    await advance('2027-05-01T00:00:00Z');
+    assert.equal(r.isHangarPicnicEventWindow(), true);
+    const slot = killFestiveBoss(b);
+    assert.equal(r.state.board[slot].picnicLoot.kind, 'artifact');
+    assert.equal(r.claimOrnament(slot), true);
+    const button = doc.querySelector('#hangar-picnic-garage-button');
+    button.click();
+    for (let i = 0; i < 6; i++) doc.querySelector('.hp-reply').click();
+    doc.querySelector('.hp-artifact-btn').click();
+    const scene = doc.querySelector('#garage-hangar-picnic-scene');
+    assert.equal(scene.hidden, false);
+    await advance('2027-06-30T00:00:00Z');
+    assert.equal(status, 'not_due');
+    assert.equal(scene.hidden, true);
+    assert.equal(button.hidden, true);
+    assert.equal(r.isHangarPicnicEventWindow(), false);
+    await advance('2027-07-01T00:00:00Z');
+    r.state.seasonalOrnamentKillsSinceDrop = 8;
+    assert.equal(r.state.board[killFestiveBoss(b)].fortune, true);
+    await advance('2028-05-01T00:00:00Z');
+    assert.equal(r.isHangarPicnicEventWindow(), true);
+    assert.equal(scene.hidden, true);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('Hangar Picnic debug: local v2 pack, boss drop, garage activation, presets and fortune handoff', async () => {
   let status;
   const b = await openMagitech({ setup(w) {
@@ -13640,29 +13709,7 @@ test('Hangar Picnic debug: local v2 pack, boss drop, garage activation, presets 
     w.HTMLMediaElement.prototype.pause = function () { if (w.playing === this) w.playing = null; };
     w.RaidDebug = { toolsEnabled: () => true };
     w.addEventListener('raid:hangar-picnic-pack-status', e => { status = e.detail.state; });
-    w.Blob = Blob;
-    w.TextDecoder = TextDecoder;
-    w.URL.createObjectURL = () => 'blob:picnic';
-    Object.defineProperty(w.crypto, 'subtle', { value: require('node:crypto').webcrypto.subtle });
-    w.indexedDB = { open() {
-      const request = { result: { transaction() {
-        const tx = { objectStore: () => ({ get() {
-          const read = {};
-          queueMicrotask(() => read.onsuccess());
-          return read;
-        }, put() {}, delete() {} }) };
-        queueMicrotask(() => tx.oncomplete?.());
-        return tx;
-      } } };
-      queueMicrotask(() => request.onsuccess());
-      return request;
-    } };
-    w.fetch = async url => {
-      const match = String(url).match(/\/hangar_picnic\/v2\/([a-z0-9_]+\.(?:json|webp|opus))$/);
-      if (!match) return { ok: false, status: 404 };
-      const data = require('node:fs').readFileSync(`${root}/miniapp_preview/content/holidays/hangar_picnic/v2/${match[1]}`);
-      return { ok: true, arrayBuffer: async () => Uint8Array.from(data).buffer };
-    };
+    installPicnicPackFixture(w);
   } });
   try {
     await until(() => !!status);
