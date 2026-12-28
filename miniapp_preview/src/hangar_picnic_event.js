@@ -26,7 +26,7 @@ import { isEn } from './i18n.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
 import {
   HANGAR_PICNIC_ARTIFACT_ID, HANGAR_PICNIC_ITEMS as PICNIC_CATALOG,
-  HANGAR_PICNIC_START_AT, HANGAR_PICNIC_PROGRESS_KEY, HANGAR_PICNIC_SUN_ID, HANGAR_PICNIC_TRAIL_IDS,
+  HANGAR_PICNIC_DOWNLOAD_AT, HANGAR_PICNIC_START_AT, HANGAR_PICNIC_PROGRESS_KEY, HANGAR_PICNIC_SUN_ID, HANGAR_PICNIC_TRAIL_IDS,
   isHangarPicnicNotStarted, isHangarPicnicOver, mergeHangarPicnicProgress,
   mayRequestHangarPicnicPack, readHangarPicnicProgress, recordHangarPicnicTrailSouvenir,
   hangarPicnicBucket, hangarPicnicCalendar,
@@ -165,16 +165,20 @@ function hangarPicnicMetricCount(reward, year) {
 //   trailSouvenirs: [ids recorded at claim time]  (souvenir shortlist)
 //   selectedTrailId: '' | id                      (the settled souvenir)
 function readBucket(year = cycleYear()) {
-  const progress = readHangarPicnicProgress(profileStorage);
+  const progress = readHangarPicnicProgress(picnicStorage());
   if (!progress.ok) return { ok: false, progress, bucket: {} };
   return { ok: true, progress, bucket: hangarPicnicBucket(progress.data, year) };
 }
-function writeBucket(patch, year = cycleYear()) {
+function writeBucket(patch, year = cycleYear(), preview = false) {
   const state = readBucket(year);
   if (!state.ok) return { ok: false };
   const data = state.progress.data;
   data.years[String(year)] = { ...state.bucket, ...(patch || {}) };
-  try { profileStorage.setItem(HANGAR_PICNIC_PROGRESS_KEY, JSON.stringify(data)); }
+  try {
+    const raw = JSON.stringify(data);
+    if (preview) previewProgress.set(PROFILE_PREFIX, raw);
+    else picnicStorage().setItem(HANGAR_PICNIC_PROGRESS_KEY, raw);
+  }
   catch (ignored) { return { ok: false }; }
   return { ok: true, bucket: data.years[String(year)] };
 }
@@ -205,13 +209,22 @@ export function isHangarPicnicEventWindow(nowMs = raidNowMs()) {
   return enabled(nowMs) && hangarPicnicCalendar(cycleYear(nowMs), nowMs).canDropOrCollectLoot;
 }
 export function isHangarPicnicPackWindow(nowMs = raidNowMs()) {
-  return enabled(nowMs) && mayRequestHangarPicnicPack(nowMs);
+  return (nowMs >= HANGAR_PICNIC_DOWNLOAD_AT || isDevToolsEnabled() || isHangarPicnicDevelopmentPreview())
+    && mayRequestHangarPicnicPack(nowMs);
 }
 
-// A downward slider edit must survive the next monotonic server echo.
-// Keep seeded profiles local for this session, without disabling other sync.
-const seededProfiles = new Set();
-export function picnicSyncPaused() { return seededProfiles.has(PROFILE_PREFIX); }
+// A slider starts a per-profile sandbox. Never overwrite the real save:
+// the cloud uploader and profile migration read persistent storage directly.
+const previewProgress = new Map();
+export function picnicSyncPaused() { return previewProgress.has(PROFILE_PREFIX); }
+function picnicStorage() {
+  if (!picnicSyncPaused()) return profileStorage;
+  const profile = PROFILE_PREFIX;
+  return {
+    getItem: () => previewProgress.get(profile),
+    setItem: (_, raw) => previewProgress.set(profile, raw),
+  };
+}
 
 // Preserve the last good local profile on malformed input or write failure.
 export function mergeCloudPicnic(remote) {
@@ -252,7 +265,7 @@ function grantHangarPicnicTrail(trailId, year = cycleYear()) {
   const claimed = new Set(Array.isArray(bucket.claimedTrails) ? bucket.claimedTrails : []);
   let dirty = false;
   if (!claimed.has(trailId)) { claimed.add(trailId); dirty = true; }
-  if (!readCosmeticsState().unlocked.includes(trailId)) {
+  if (!picnicSyncPaused() && !readCosmeticsState().unlocked.includes(trailId)) {
     if (unlockCosmeticId(trailId, { sync: true })) dirty = true;
   }
   if (dirty) {
@@ -287,6 +300,7 @@ export function isHangarPicnicTrailArchived(id, nowMs = raidNowMs()) {
 }
 
 function dropArchivedHangarPicnicTrail() {
+  if (picnicSyncPaused()) return;
   const worn = readCosmeticsState().equipped.trail;
   if (!worn || !isHangarPicnicTrailArchived(worn)) return;
   equipCosmetic('trail', '');
@@ -313,11 +327,11 @@ export function chooseHangarPicnicSouvenir(id, nowMs = raidNowMs()) {
   // pack art — an unloaded pack must not make the button dead (§19.7).
   const availableTrailIds = hangarPicnicSouvenirChoices(year).map(item => item.id);
   if (!availableTrailIds.includes(id) || !COSMETIC_TRAILS[id]) return false;
-  const saved = recordHangarPicnicTrailSouvenir(profileStorage, {
+  const saved = recordHangarPicnicTrailSouvenir(picnicStorage(), {
     year, selectedTrailId: id, availableTrailIds, chosenAt: nowMs,
   });
   if (!saved.ok) return false;
-  if (!readCosmeticsState().unlocked.includes(id) && !unlockCosmeticId(id, { sync: true })) return false;
+  if (!picnicSyncPaused() && !readCosmeticsState().unlocked.includes(id) && !unlockCosmeticId(id, { sync: true })) return false;
   grantHangarPicnicTrail(id, year);
   progressChanged();
   return true;
@@ -347,6 +361,7 @@ export function completeHangarPicnic(nowMs = raidNowMs()) {
   const saved = writeBucket({ completedAt: Math.floor(nowMs) }, year);
   if (!saved.ok) return { ok: false, reason: 'storage_unavailable' };
   progressChanged();
+  hooks.onCalendarChanged?.();
   return { ok: true, changed: true };
 }
 
@@ -478,6 +493,10 @@ export function collectHangarPicnicBoardLoot(loot, { nowMs = raidNowMs() } = {})
   };
 }
 
+export function isExpiredPicnicLoot(loot, nowMs = raidNowMs()) {
+  return nowMs >= hangarPicnicDates(loot.year).endAt || isPlayerHangarPicnicComplete(loot.year);
+}
+
 export function isHangarPicnicLootCollectible(loot, nowMs = raidNowMs()) {
   return isHangarPicnicEventWindow(nowMs) && getHangarPicnicPackStatus().state === 'ready'
     && loot?.year === cycleYear(nowMs) && !isPlayerHangarPicnicComplete(loot.year)
@@ -592,6 +611,23 @@ export function refreshHangarPicnicUi() {
 export const HANGAR_PICNIC_TABS = Object.freeze(['showcase', 'items', 'quests', 'tales']);
 let activeTab = 'showcase';
 
+let picnicMotionObserver = null;
+function armPicnicTrailMotion(list) {
+  if (document.documentElement.dataset.raidMotion === 'off' || !list || typeof IntersectionObserver !== 'function') return;
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const nav = typeof navigator === 'undefined' ? {} : navigator;
+  if ((nav.deviceMemory > 0 && nav.deviceMemory <= 2) || (nav.hardwareConcurrency > 0 && nav.hardwareConcurrency <= 2)) return;
+  picnicMotionObserver?.disconnect();
+  picnicMotionObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      entry.target.classList.toggle('is-motion-visible',
+        entry.isIntersecting && document.visibilityState !== 'hidden');
+    }
+  }, { threshold: 0.2 });
+  for (const card of [...(list.children || [])]) picnicMotionObserver.observe(card);
+}
+
 function renderHangarPicnicShowcaseTab(body) {
   const { count } = collection();
   const stats = hangarPicnicStats();
@@ -626,6 +662,7 @@ function renderHangarPicnicShowcaseTab(body) {
         ? `<button type="button" class="spring-primary-btn hp-complete-btn">${text('Завершить пикник', 'Finish the picnic')}</button>`
         : '')
     + `</div>`;
+  armPicnicTrailMotion(body.querySelector('.hp-trail-cards'));
   renderHangarPicnicScene(body.querySelector('.hp-viewer'));
   body.querySelectorAll('[data-picnic-claim]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -828,6 +865,7 @@ function renderHangarPicnicQuestsTab(body) {
 }
 
 function renderHangarPicnicTabBody(body, tab) {
+  picnicMotionObserver?.disconnect();
   if (tab === 'quests') return renderHangarPicnicQuestsTab(body);
   if (tab === 'items') return renderHangarPicnicItemsTab(body);
   if (tab === 'tales') return renderHangarPicnicTalesTab(body);
@@ -873,6 +911,7 @@ export function openHangarPicnicModal(tab = 'showcase') {
 }
 
 export function closeHangarPicnicModal() {
+  picnicMotionObserver?.disconnect();
   const modal = garageEl(HANGAR_PICNIC_DOM.modal);
   if (modal) modal.hidden = true;
 }
@@ -1431,8 +1470,7 @@ export function applyDevHangarPicnicProgress({ items, recipes, tales, sun } = {}
     if (!collection().count || !Number.isInteger(sun) || sun < 0 || sun > 6) return { ok: false, reason: 'invalid_sun' };
     const stats = { maxChain: [0, 6, 8, 8, 8, 10, 12][sun], chains5Plus: sun >= 3 ? 10 : 0,
       tilesCleared: sun >= 4 ? 120 : 0, specialsKilled: 0 };
-    if (!writeBucket({ stats }).ok) return { ok: false, reason: 'storage_unavailable' };
-    seededProfiles.add(PROFILE_PREFIX);
+    if (!writeBucket({ stats }, cycleYear(), true).ok) return { ok: false, reason: 'storage_unavailable' };
     progressChanged();
     return { ok: true, sun };
   }
@@ -1450,9 +1488,8 @@ export function applyDevHangarPicnicProgress({ items, recipes, tales, sun } = {}
     secondary: want === max ? [...select(picnicRecipes, recipes), ...select(picnicTales, tales)].map(page => page.id) : [],
   };
   if (!want) patch.stats = {};
-  const saved = writeBucket(patch);
+  const saved = writeBucket(patch, cycleYear(), true);
   if (!saved.ok) return { ok: false, reason: 'storage_unavailable' };
-  seededProfiles.add(PROFILE_PREFIX);
   progressChanged();
   return { ok: true, items: want };
 }
@@ -1521,7 +1558,10 @@ export function initHangarPicnic() {
       refreshHangarPicnicUi();
       dropArchivedHangarPicnicTrail();
     });
-    document.addEventListener('visibilitychange', () => setHangarPicnicScenePaused(document.hidden));
+    document.addEventListener('visibilitychange', () => {
+      setHangarPicnicScenePaused(document.hidden);
+      if (!document.hidden) armPicnicTrailMotion(document.querySelector('.hp-trail-cards'));
+    });
     window.addEventListener('resize', () => paintHangarPicnicFanMetrics());
   }
   try { dropArchivedHangarPicnicTrail(); } catch (ignored) { /* cosmetic cleanup is best-effort */ }

@@ -13686,7 +13686,12 @@ test('Hangar Picnic release: automatic May start, June cutoff and next season wi
     doc.querySelector('.hp-artifact-btn').click();
     const scene = doc.querySelector('#garage-hangar-picnic-scene');
     assert.equal(scene.hidden, false);
+    r.state.seasonalOrnamentKillsSinceDrop = 8;
+    const pending = killFestiveBoss(b);
+    assert.ok(r.state.board[pending].picnicLoot);
     await advance('2027-06-30T00:00:00Z');
+    assert.equal(r.state.board[pending].type, 'shield');
+    assert.equal(r.state.board[pending].picnicLoot, undefined);
     assert.equal(status, 'not_due');
     assert.equal(scene.hidden, true);
     assert.equal(button.hidden, true);
@@ -13778,11 +13783,13 @@ test('Hangar Picnic debug: local v2 pack, boss drop, garage activation, presets 
       return shown;
     };
     assert.deepEqual(inspectScene(), ['stand']);
+    const persisted = () => b.dom.window.localStorage.getItem(magitechKey('raid:hangar_picnic:v1'));
+    const realSave = persisted();
+    assert.ok(realSave);
     doc.querySelector('[data-dev-field="dev-hangar-picnic-slider"] [data-dev-preset="20"]').click();
     doc.querySelector('[data-dev-field="dev-picnic-sun"] [data-dev-preset="6"]').click();
     assert.match(doc.querySelector('#dev-picnic-sun-value').textContent, /100%/);
-    const bucket = () => JSON.parse(b.dom.window.localStorage.getItem(magitechKey('raid:hangar_picnic:v1'))).years['2027'];
-    assert.equal(bucket().items.length, 20);
+    assert.equal(persisted(), realSave);
     for (const [key, n] of [['recipes', 31], ['tales', 10]]) {
       const plus = doc.querySelector(`[data-dev-field="dev-hangar-picnic-${key}"] [data-dev-step="1"]`);
       assert.equal(doc.getElementById(`dev-hangar-picnic-${key}`).getAttribute("aria-valuemax"), String(n));
@@ -13792,7 +13799,7 @@ test('Hangar Picnic debug: local v2 pack, boss drop, garage activation, presets 
     assert.ok(doc.querySelector('.hp-viewer .sun-motion.sun-animated > .sun-layer'));
     assert.ok(fullScene.includes('sun') && fullScene.includes('fan') && fullScene.length >= 22);
     assert.match(doc.querySelector('.hp-showcase .spring-count').textContent, /20\/20.*41\/41/);
-    assert.equal(bucket().secondary.length, 41);
+    assert.equal(persisted(), realSave);
     r.state.seasonalOrnamentKillsSinceDrop = 8;
     assert.equal(r.state.board[killFestiveBoss(b)].fortune, true);
     const w = b.dom.window;
@@ -13805,14 +13812,54 @@ test('Hangar Picnic debug: local v2 pack, boss drop, garage activation, presets 
     await advance('2027-06-10T12:00:00Z');
     doc.querySelector('#hangar-picnic-garage-button').click();
     doc.querySelector('.hp-complete-btn').click();
-    assert.equal(bucket().completedAt, w.Date.now());
+    assert.equal(persisted(), realSave);
     assert.equal(music.hidden, true);
     assert.equal(w.playing, null);
     assert.equal(doc.querySelector('#garage-hangar-picnic-scene').hidden, true);
     await advance('2028-05-15T12:00:00Z');
     r.state.seasonalOrnamentKillsSinceDrop = 8;
     assert.equal(r.state.board[killFestiveBoss(b)].picnicLoot.year, 2028);
-    assert.equal(bucket().secondary.length, 41);
+    assert.equal(persisted(), realSave);
     assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('Hangar Picnic Debug: restart uploads real progress, not the slider preview', async () => {
+  const key = magitechAccountKey(88042, 'raid:hangar_picnic:v1');
+  const real = JSON.stringify({ version: 1, years: { 2027: { stage: 'active', items: ['pic_fire_coal_bucket'] } } });
+  let status, sent;
+  const options = { start: false, url: 'https://raid.test/?telegram=1&api=https://cloud.example', setup(w) {
+    wardrobeClock(w, '2027-05-15T12:00:00Z');
+    w.RaidDebug = { toolsEnabled: () => true };
+    w.Telegram = { WebApp: { initData: 'user=%7B%22id%22%3A88042%7D&auth_date=1700000000&hash=ok',
+      initDataUnsafe: { user: { id: 88042, first_name: 'Pilot' } } } };
+    installPicnicPackFixture(w);
+    const pack = w.fetch;
+    w.addEventListener('raid:hangar-picnic-pack-status', e => { status = e.detail.state; });
+    w.fetch = async (url, init) => {
+      if (!String(url).endsWith('/api/raid/profile/sync')) return pack(url);
+      sent = JSON.parse(init.body).picnic;
+      return { ok: true, status: 200, async json() { return { ok: true, profile: {} }; } };
+    };
+  } };
+  const a = await openMagitech({ ...options, saved: { [key]: real } });
+  let saved;
+  try {
+    await until(() => status === 'ready');
+    const w = a.dom.window;
+    w.document.querySelector('[data-dev-field="dev-hangar-picnic-slider"] [data-dev-preset="20"]').click();
+    w.document.querySelector('#hangar-picnic-garage-button').click();
+    assert.match(w.document.querySelector('.hp-showcase .spring-count').textContent, /20\/20/);
+    w.document.querySelector('[data-picnic-claim]').click();
+    await a.raid.syncCloudProfileNow();
+    assert.equal(sent, undefined);
+    saved = w.localStorage.getItem(key);
+    assert.equal(saved, real);
+  } finally { a.dom.window.close(); }
+  const b = await openMagitech({ ...options, saved: { [key]: saved } });
+  try {
+    await b.raid.syncCloudProfileNow();
+    await until(() => !!sent);
+    assert.deepEqual(sent.years[2027].items, ['pic_fire_coal_bucket']);
   } finally { b.dom.window.close(); }
 });

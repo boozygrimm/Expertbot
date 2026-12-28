@@ -1,8 +1,8 @@
 // Hangar Picnic content is hosted separately on GitHub Pages. The game only
 // contains this loader; the scene artwork is not in Android OTA.
 // No gameplay is activated by downloading the pack.
-import { hangarPicnicCycleYearAt, hangarPicnicDates } from '../holiday_foundation/hangar_picnic.mjs';
-import { raidNowMs } from './dev_clock.js';
+import { HANGAR_PICNIC_FIRST_CYCLE_YEAR, hangarPicnicCycleYearAt, hangarPicnicDates } from '../holiday_foundation/hangar_picnic.mjs';
+import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
 
 // Pinned to the immutable v2 manifest (content/holidays/hangar_picnic/v2,
 // built by tools/build_hangar_picnic_pack.py). A changed pack requires a
@@ -231,10 +231,20 @@ export function createHangarPicnicPackLoader({
     if (typeof revokeUrl === 'function') for (const url of urls.values()) revokeUrl(url);
     urls.clear();
   };
-  const evictStore = () => {
-    if (store && typeof store.delete === 'function') {
-      try { void Promise.resolve(store.delete()).catch(() => {}); } catch (ignored) { /* best-effort eviction */ }
-    }
+  // Serialize cache operations so an old put cannot overtake eviction or
+  // overwrite a later season. Network requests need not wait for each other.
+  let storageTail = Promise.resolve();
+  const access = operation => {
+    const result = storageTail.then(operation);
+    storageTail = result.catch(() => {});
+    return result;
+  };
+  const evictStore = () => access(() => store?.delete?.()).catch(() => {});
+  let generation = 0, loadingYear = null;
+  const invalidate = () => {
+    generation++;
+    inflight = null;
+    dropPack();
   };
   const ensure = () => {
     const time = now();
@@ -242,17 +252,19 @@ export function createHangarPicnicPackLoader({
     const cycleYear = hangarPicnicCycleYearAt(time);
     const dates = hangarPicnicDates(cycleYear);
     // Load only from the agreed UTC preload date through the global event end.
-    if (time >= dates.endAt) {
+    if (time >= dates.endAt || (cycleYear < HANGAR_PICNIC_FIRST_CYCLE_YEAR
+        && !isDevToolsEnabled() && !isHangarPicnicDevelopmentPreview())) {
       // Season over: drop the cached pack (store and memory). Post-event
       // souvenir picks and the wardrobe run without pack art, so nothing
       // needs it kept on device.
-      dropPack();
+      invalidate();
       evictStore();
       return Promise.resolve(setStatus({ state: 'not_due' }));
     }
     if (time < dates.downloadAt) return Promise.resolve(setStatus({ state: 'not_due' }));
     if (!root) return Promise.resolve(setStatus({ state: 'disabled' }));
-    if (inflight) return inflight;
+    if (inflight && loadingYear === cycleYear) return inflight;
+    if (inflight) { invalidate(); evictStore(); }
     // Per-cycle eviction: a pack loaded for a previous cycle must not be
     // served as this cycle's (the player may have skipped the whole
     // post-season window in which the branch above would have evicted it).
@@ -260,37 +272,53 @@ export function createHangarPicnicPackLoader({
     if (current) return Promise.resolve(setStatus({ state: 'ready', source: status.source || 'memory' }));
     if (!store || !subtle || typeof subtle.digest !== 'function') return Promise.resolve(setStatus({ state: 'unsupported' }));
     setStatus({ state: 'loading' });
+    loadingYear = cycleYear;
+    const token = ++generation;
+    const stale = () => {
+      if (token !== generation) return true;
+      const clock = now();
+      if (clock >= dates.downloadAt && clock < dates.endAt) return false;
+      invalidate();
+      evictStore();
+      setStatus({ state: 'not_due' });
+      return true;
+    };
     inflight = (async () => {
       try {
         // If storage is unavailable, do not repeatedly download a large pack
         // that cannot survive a restart. The ordinary game remains usable.
         let cached = null;
-        try { cached = await store.get(); } catch (ignored) { return setStatus({ state: 'unsupported' }); }
+        try { cached = await access(() => store.get()); }
+        catch (ignored) { return stale() ? { ...status } : setStatus({ state: 'unsupported' }); }
+        if (stale()) return { ...status };
         if (cached && cached.cycleYear !== cycleYear) {
           // Cached pack belongs to another cycle (or is an unstamped legacy
           // record): evict it and load this cycle's pack fresh below.
           cached = null;
-          if (store && typeof store.delete === 'function') {
-            try { await store.delete(); } catch (ignored) { /* best-effort eviction */ }
-          }
+          await evictStore();
         }
         if (cached) {
           try {
-            await validateRecord(cached, subtle); current = cached; loadedCycle = cycleYear;
+            await validateRecord(cached, subtle);
+            if (stale()) return { ...status };
+            current = cached; loadedCycle = cycleYear;
             return setStatus({ state: 'ready', source: 'cache' });
           } catch (ignored) { /* keep old bytes until an intact replacement is ready */ }
         }
+        if (stale()) return { ...status };
         if (typeof fetchImpl !== 'function') return setStatus({ state: 'unavailable' });
         const downloaded = await fetchRecord(fetchImpl, root, subtle);
         await validateRecord(downloaded, subtle);
+        if (stale()) return { ...status };
         downloaded.cycleYear = cycleYear;
         let source = 'network';
-        try { await store.put(downloaded); } catch (ignored) { source = 'memory'; }
+        try { await access(() => store.put(downloaded)); } catch (ignored) { source = 'memory'; }
+        if (stale()) return { ...status };
         current = downloaded; loadedCycle = cycleYear;
         return setStatus({ state: 'ready', source });
       } catch (ignored) {
-        return setStatus({ state: 'unavailable' });
-      } finally { inflight = null; }
+        return stale() ? { ...status } : setStatus({ state: 'unavailable' });
+      } finally { if (token === generation) inflight = null; }
     })();
     return inflight;
   };
@@ -308,8 +336,8 @@ export function createHangarPicnicPackLoader({
       return urls.get(id);
     },
     dispose() {
-      if (typeof revokeUrl === 'function') for (const url of urls.values()) revokeUrl(url);
-      urls.clear(); current = null; loadedCycle = null;
+      invalidate();
+      setStatus({ state: 'idle' });
     },
   };
 }
