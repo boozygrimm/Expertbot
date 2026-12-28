@@ -13681,6 +13681,11 @@ test('Hangar Picnic debug: local v1 pack, boss drop, garage activation, presets 
     doc.dispatchEvent(new b.dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
     assert.equal(story.hidden, true);
     doc.querySelector('#hangar-picnic-garage-button').click();
+    for (let i = 0; i < 6; i++) {
+      assert.equal(story.querySelector('.hp-artifact-btn'), null);
+      story.querySelector('.hp-reply').click();
+    }
+    assert.equal(doc.querySelector('#garage-hangar-picnic-scene').hidden, true);
     doc.querySelector('.hp-artifact-btn').click();
     assert.equal(doc.querySelector('#garage-hangar-picnic-scene').hidden, false);
     doc.querySelector('[data-dev-field="dev-hangar-picnic-slider"] [data-dev-preset="20"]').click();
