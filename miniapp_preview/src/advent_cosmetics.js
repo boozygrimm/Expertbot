@@ -892,6 +892,9 @@ const HOOKS = {
   isTreeReward: null,
   isValentineReward: null,
   isValentineTrailArchived: null,
+  isHangarPicnicTrailArchived: null,
+  hangarPicnicSouvenirPending: null,
+  openHangarPicnicSouvenir: null,
   isSpringTrailArchived: null,
   chooseTreeSouvenir: null,
   valentineSouvenirPending: null,
@@ -1467,6 +1470,7 @@ export function getActiveCosmeticsState(state = readCosmeticsState(), now = raid
   const nowMs = now instanceof Date ? now.getTime() : Number(now) || raidNowMs();
   const available = id => !id
     || (isAdventCosmeticAvailable(id, active.souvenirs, now) && !isTreeTrailArchived(id, retire, nowMs)
+      && HOOKS.isHangarPicnicTrailArchived?.(id, nowMs) !== true
       && HOOKS.isSpringTrailArchived?.(id) !== true
       && HOOKS.isValentineTrailArchived?.(id) !== true);
   for (const slot of ['ribbon', 'badge', 'title', 'trail']) {
@@ -1797,6 +1801,7 @@ export function chooseAdventSouvenir(id, now = raidNow()) {
 function activeCombatCosmetic(state, slot, catalog) {
   const id = state?.equipped[slot];
   return id && isAdventCosmeticAvailable(id, state.souvenirs) && !isTreeTrailArchived(id, treeRetireRecord())
+    && HOOKS.isHangarPicnicTrailArchived?.(id) !== true
     && HOOKS.isSpringTrailArchived?.(id) !== true
     && HOOKS.isValentineTrailArchived?.(id) !== true
     ? catalog[id] || null : null;
@@ -1976,6 +1981,7 @@ export function equipCosmetic(slot, id) {
   if (!['ribbon', 'frame', 'badge', 'title', 'trail'].includes(slot)) return false;
   if (id && (!cos.unlocked.includes(id) || !isAdventCosmeticAvailable(id, cos.souvenirs)
       || (COSMETIC_TRAILS[id] && isTreeTrailArchived(id, treeRetireRecord()))
+      || (COSMETIC_TRAILS[id] && HOOKS.isHangarPicnicTrailArchived?.(id) === true)
       || (COSMETIC_TRAILS[id] && HOOKS.isSpringTrailArchived?.(id) === true)
       || (COSMETIC_TRAILS[id] && HOOKS.isValentineTrailArchived?.(id) === true))) return false;
   cos.equipped[slot] = id || '';
@@ -2890,6 +2896,7 @@ function trailUsableNow(tr, cos, unlockedSet, retire) {
   return adventUsableNow(tr.id, cos, unlockedSet)
     && !isTreeTrailArchived(tr.id, retire)
     && HOOKS.isValentineTrailArchived?.(tr.id) !== true
+    && HOOKS.isHangarPicnicTrailArchived?.(tr.id) !== true
     && HOOKS.isSpringTrailArchived?.(tr.id) !== true;
 }
 
@@ -3060,7 +3067,8 @@ function renderStyleTab(body, ctx) {
     const treeArchived = owned && isTreeTrailArchived(tr.id, retire);
     const valentineArchived = owned && HOOKS.isValentineTrailArchived?.(tr.id) === true;
     const springArchived = owned && HOOKS.isSpringTrailArchived?.(tr.id) === true;
-    const archived = adventArchived || treeArchived || valentineArchived || springArchived;
+    const archived = adventArchived || treeArchived || valentineArchived || springArchived
+      || (owned && HOOKS.isHangarPicnicTrailArchived?.(tr.id) === true);
     const locked = !owned || archived;
     if (locked) continue;
     const btn = styleChip({
@@ -3503,6 +3511,20 @@ function renderWardrobeTab(body) {
   renderTreeSouvenirEntry(body, cos, dict);
   renderValentineSouvenirEntry(body, dict);
   renderSpringSouvenirEntry(body, dict);
+  if (HOOKS.hangarPicnicSouvenirPending?.() && HOOKS.openHangarPicnicSouvenir) {
+    const panel = document.createElement('section');
+    panel.className = 'wardrobe-souvenir';
+    const heading = document.createElement('h4');
+    heading.textContent = isEnglish() ? '🍖 Picnic in the Hangar' : '🍖 Пикник в ангаре';
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'btn';
+    open.id = 'wardrobe-picnic-souvenir-open';
+    open.textContent = dict.wardrobeSpringSouvenirOpen;
+    open.addEventListener('click', () => { closeAdventModal(); HOOKS.openHangarPicnicSouvenir(); });
+    panel.append(heading, open);
+    body.appendChild(panel);
+  }
   const visibleTabs = wardrobeVisibleTabs(ctx);
   if (!visibleTabs.has(WARDROBE_TAB)) {
     WARDROBE_TAB = WARDROBE_TAB_DEFS.find(tab => visibleTabs.has(tab.id))?.id || 'frames';

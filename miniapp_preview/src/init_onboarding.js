@@ -20,7 +20,7 @@ import { FESTIVE_GEAR_QUOTES, FORTUNE_QUOTES, HANGAR_GARLAND_ZONES, SEASONAL_WEE
 import { initDevTools, rerenderDevTools } from './dev_tools.js';
 import { VALENTINE_TRAIL_REWARDS, isValentineTrailArchived, initValentineEvent, registerValentineHooks, isValentineEventWindow, rollValentineBoardDrop, collectValentineBoardLoot, completeValentineVoluntarily, refreshValentineUi, valentineTrailSouvenirArchive, isValentineSouvenirPending, openValentineSouvenirModal } from './valentine_event.js';
 import { SPRING_TRAIL_REWARDS, initSpringEvent, isSpringEventWindow, isSpringTrailArchived, registerSpringHooks, rollSpringBoardDrop, collectSpringBoardLoot, completeSpringVoluntarily, springTrailSouvenirArchive, isSpringSouvenirPending, openSpringSouvenirModal } from './spring_event.js';
-import { HANGAR_PICNIC_TRAIL_REWARDS, initHangarPicnic as initHangarPicnicEvent, isHangarPicnicEventWindow, isHangarPicnicTrailArchived, registerHangarPicnicHooks, rollHangarPicnicBoardDrop, collectHangarPicnicBoardLoot, completeHangarPicnic, hangarPicnicTrailSouvenirArchive, isHangarPicnicSouvenirPending, openHangarPicnicSouvenirModal } from './hangar_picnic_event.js';
+import { refreshHangarPicnicLanguage, HANGAR_PICNIC_TRAIL_REWARDS, initHangarPicnic as initHangarPicnicEvent, isHangarPicnicEventWindow, isHangarPicnicTrailArchived, registerHangarPicnicHooks, rollHangarPicnicBoardDrop, collectHangarPicnicBoardLoot, completeHangarPicnic, hangarPicnicTrailSouvenirArchive, isHangarPicnicSouvenirPending, openHangarPicnicSouvenirModal } from './hangar_picnic_event.js';
 // --- direct board settings (transient UI, NOT a pause/checkpoint) ----------
 export let GAME_SETTINGS = null, SETTINGS_OUTSIDE = null;
 export function positionGameSettings() {
@@ -524,6 +524,7 @@ export function initUpdateNotice() {
 
 // --- live UI refresh on language switch -----------------------------------
 export function refreshUiForLanguage() {
+  refreshHangarPicnicLanguage();
   updateIntroMusicToggle();
   applyVisualPreferences();
   applyPerfSettings(); // status line and radios are generated, not snapshotted

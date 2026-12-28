@@ -9207,8 +9207,8 @@ test('debug panel generator carries the event slider blocks', () => {
   assert.match(css, /\.dev-slider-controls \{ display: grid; grid-template-columns: 42px minmax\(0, 1fr\) 42px;/, 'the slider row is a grid: the phone WebView collapses a flex range to its thumb, a grid cell cannot shrink');
   assert.match(css, /\.dev-range \{[^}]*touch-action: none;/, 'the custom slider owns touch dragging without scrolling the panel');
   assert.match(src, /enabled: state => state\.inWindow && state\.pack === 'ready'/, 'seasonal sliders only move inside their pack window');
-  assert.equal(src.split("enabled: state => state.inWindow && state.pack === 'ready'").length - 1, 6,
-    'all six seasonal fields (gifts, cards, spring, ornaments, garlands, picnic items) share the window+pack enabled contract');
+  assert.equal(src.split("enabled: state => state.inWindow && state.pack === 'ready'").length - 1, 8,
+    'seasonal field definitions including the shared recipes and tales controls share the window+pack enabled contract');
   const springSrc = readFileSync(new URL('./src/spring_event.js', import.meta.url), 'utf8');
   assert.match(springSrc, /if \(!isSpringPackWindow\(\)\) return \{ ok: false, reason: 'not_in_window' \};/, 'spring dev seeding refuses off-season writes instead of planting December pots');
   assert.match(springSrc, /inWindow: isSpringPackWindow\(\)/, 'the spring dev reader reports its calendar window to the panel');
@@ -9316,4 +9316,125 @@ test('February cloud progress merge is monotonic for older client snapshots', ()
     'a stale/older client that omits this field does not clear progress');
   assert.equal(mergeValentineProgress(merged.data, { version: 2, years: {} }).ok, false,
     'unsupported future data is not guessed or overwritten');
+});
+
+test('Hangar Picnic: 20th item opens bilingual pages, shared limits and pilot gates', () => {
+  const { JSDOM } = require('jsdom');
+  const { window } = new JSDOM(`<div id="hangar-picnic-modal" hidden></div>
+    <div id="class-picker" class="show"></div>
+    <button id="hangar-picnic-garage-button" hidden><span id="hangar-picnic-garage-label"></span></button>
+    <div id="hangar-picnic-final-modal" hidden><h3 id="hangar-picnic-final-title"></h3><div id="hangar-picnic-final-body"></div></div>
+    <div id="hangar-picnic-tabs"><button data-hangar-picnic-tab="tales"></button></div>
+    <div id="garage-hangar-picnic-banner"></div>`, { url: 'https://localhost/' });
+  let english = false;
+  let now = Date.UTC(2027, 4, 15);
+  const mocks = {
+    './profile_visuals.js': { profileStorage: window.localStorage },
+    './dev_clock.js': { raidNowMs: () => now, isDevToolsEnabled: () => true },
+    './i18n.js': { isEn: () => english },
+    './config_data.js': { isClassUnlocked: id => id === 'adventurer' },
+    './advent_cosmetics.js': { readCosmeticsState: () => ({ unlocked: [], equipped: {} }) },
+    './hangar_picnic_pack.mjs': { isHangarPicnicDevelopmentPreview: () => false,
+      getHangarPicnicPackStatus: () => ({ state: 'ready' }), initHangarPicnicPackLoader() {} },
+  };
+  const { outputFiles } = buildSync({ entryPoints: [fileURLToPath(new URL('./src/hangar_picnic_event.js', import.meta.url))],
+    bundle: true, format: 'cjs', external: Object.keys(mocks), write: false });
+  const module = {};
+  vm.runInNewContext(outputFiles[0].text, { module, window, document: window.document, require: id => mocks[id] });
+  const hp = module.exports;
+  hp.initHangarPicnic();
+  const collect = loot => hp.collectHangarPicnicBoardLoot(loot);
+  const page = id => ({ kind: 'page', year: 2027, id });
+  const runState = { seasonalOrnamentKillsSinceDrop: 8 };
+  const roll = () => hp.rollHangarPicnicBoardDrop({ runState, rng: () => 0, isBoss: true });
+  const story = window.document.querySelector('#hangar-picnic-final-modal');
+  assert.equal(story.hidden, true);
+  assert.equal(hp.openHangarPicnicArtifactModal(), false);
+  hp.refreshHangarPicnicUi();
+  assert.equal(story.hidden, true);
+  const brazier = roll().loot;
+  assert.equal(brazier.kind, 'artifact');
+  const talk = window.document.querySelector('#hangar-picnic-garage-button');
+  assert.equal(talk.hidden, true);
+  assert.match(collect(brazier).text, /Загляни в ангар/);
+  assert.equal(story.hidden, true, 'pickup never interrupts combat');
+  hp.refreshHangarPicnicUi();
+  assert.equal(story.hidden, true);
+  assert.equal(talk.hidden, false);
+  assert.match(talk.textContent, /Поговорить с Дедом/);
+  talk.click();
+  assert.equal(story.hidden, false);
+  assert.match(story.textContent, /Да будет свет!/);
+  assert.equal(story.querySelectorAll('p').length, 12);
+  assert.equal(roll(), null);
+  story.querySelector('button').click();
+  assert.equal(story.hidden, true);
+  assert.equal(hp.rollHangarPicnicBoardDrop({ rng: () => 0 }).loot.kind, 'item');
+  hp.applyDevHangarPicnicProgress({ items: 19 });
+  assert.equal(collect(page('recipe_2')).keepOnBoard, true);
+  assert.equal(hp.applyDevHangarPicnicProgress({ recipes: 1 }).ok, false);
+  assert.equal(collect(roll().loot).kind, 'hangar_picnic_item');
+  for (let i = 0; i < 7; i++) assert.equal(roll(), null);
+  const first = roll().loot;
+  assert.equal(first.id, 'recipe_2');
+  assert.equal(collect({ ...first, year: 2026 }).keepOnBoard, true);
+  assert.equal(collect(first).kind, 'hangar_picnic_page');
+  assert.equal(collect(first).kind, 'duplicate');
+  assert.equal(collect(page('tale_mage')).keepOnBoard, true);
+  assert.equal(collect(page('tale_adventurer')).kind, 'hangar_picnic_page');
+  assert.equal(hp.hangarPicnicSecondaryCount(), 2);
+  assert.equal(hp.hangarPicnicOwnsDropSlot(), true);
+  window.document.querySelector('[data-hangar-picnic-tab]').click();
+  assert.match(window.document.querySelector('details').textContent, /Колючка/);
+  assert.match(window.document.querySelector(".hp-secondary-empty").textContent, /Байки · 2\/41/);
+  assert.equal(window.document.querySelectorAll(".hp-page").length, 2);
+  assert.match(window.document.querySelector("#garage-hangar-picnic-banner").textContent, /Последний нормальный день/);
+  english = true;
+  hp.refreshHangarPicnicLanguage();
+  assert.match(window.document.querySelector('details').textContent, /Spiky/);
+  hp.applyDevHangarPicnicProgress({ recipes: 4 });
+  assert.equal(hp.getHangarPicnicTrailRewardProgress()[2].ready, true);
+  runState.seasonalOrnamentKillsSinceDrop = 8;
+  assert.equal(roll().loot.kind, 'page');
+  runState.seasonalOrnamentKillsSinceDrop = 8;
+  assert.equal(roll(), null);
+  hp.applyDevHangarPicnicProgress({ recipes: 31 });
+  assert.equal(hp.rollHangarPicnicBoardDrop({ rng: () => 0 }), null);
+  assert.equal(hp.hangarPicnicOwnsDropSlot(), true);
+  hp.applyDevHangarPicnicProgress({ tales: 10 });
+  assert.equal(hp.hangarPicnicOwnsDropSlot(), false);
+  assert.equal(hp.hangarPicnicSecondaryCount(), 41);
+  assert.equal(hp.isHangarPicnicSouvenirPending(), false);
+  for (let sun = 0; sun <= 6; sun++) {
+    assert.equal(hp.applyDevHangarPicnicProgress({ sun }).ok, true);
+    assert.equal(hp.readDevHangarPicnicProgress().sun, sun);
+  }
+  assert.equal(hp.hangarPicnicSunProgress({ maxChain: 12 }).fraction, 1);
+  assert.equal(hp.hangarPicnicSunProgress({ specialsKilled: 8 }).fraction, 1);
+  assert.equal(hp.completeHangarPicnic().ok, false);
+  now = Date.UTC(2027, 5, 10);
+  assert.equal(hp.completeHangarPicnic().ok, true);
+  assert.equal(hp.isHangarPicnicSouvenirPending(), true);
+  assert.equal(hp.recordHangarPicnicSpecialKill(), false);
+  assert.equal(talk.hidden, true);
+  assert.equal(hp.hangarPicnicOwnsDropSlot(), false);
+  hp.applyDevHangarPicnicProgress({ items: 0 });
+  assert.equal(hp.readDevHangarPicnicProgress().sun, 0);
+  assert.equal(hp.hangarPicnicSecondaryCount(), 0);
+  window.close();
+});
+
+test('Hangar Picnic merge: earlier offline choice, tie by id, distinct years and no rollback', async () => {
+  const { mergeHangarPicnicProgress: merge } = await import('./holiday_foundation/hangar_picnic.mjs');
+  const make = (id, chosenAt) => ({ version: 1, years: { 2027: { stage: 'active', chosenAt, selectedTrailId: id, trailSouvenirs: [id] } } });
+  const first = make('trail_picnic_sun', 100), second = make('trail_picnic_smoke', 120);
+  second.years[2028] = { stage: 'artifact_found' };
+  for (const [a, b] of [[first, second], [second, first]]) {
+    const result = merge(a, b);
+    assert.equal(result.years[2027].selectedTrailId, 'trail_picnic_sun');
+    assert.equal(result.years[2028].stage, 'artifact_found');
+    assert.deepEqual(merge(result, b), result);
+  }
+  second.years[2027].chosenAt = 100;
+  assert.equal(merge(first, second).years[2027].selectedTrailId, 'trail_picnic_smoke');
 });

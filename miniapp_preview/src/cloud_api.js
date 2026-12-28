@@ -1,3 +1,5 @@
+import { readHangarPicnicProgress } from '../holiday_foundation/hangar_picnic.mjs';
+import { mergeCloudPicnic, picnicSyncPaused } from './hangar_picnic_event.js';
 // miniapp_preview/src/cloud_api.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { TELEGRAM_PROFILE, androidAuthUser, isAndroidApp, profileStorage, resetLocalProfileStorage, switchAndroidAccount } from './profile_visuals.js';
@@ -346,6 +348,8 @@ export function buildCloudProfileSnapshot(includeBackfill, { activeRunsOnlyMode 
     seasonal: readSeasonalState(),
     client_updated_at: Date.now(),
   };
+  const picnic = readHangarPicnicProgress(profileStorage);
+  if (!picnicSyncPaused() && picnic.ok && Object.keys(picnic.data.years).length) payload.picnic = { version: 1, years: picnic.data.years };
   const valentine = readValentineProgress(profileStorage);
   if (valentine.ok && Object.keys(valentine.data.years).length) payload.valentine = valentine.data;
   if (backfillRuns.length) payload.backfill_runs = backfillRuns.slice(0, 60);
@@ -505,6 +509,7 @@ export function mergeCloudProfileIntoLocal(profile) {
     renderSeasonalGarageBanner();
     changed = true;
   }
+  if (profile.picnic && mergeCloudPicnic(profile.picnic)) changed = true;
   if (profile.valentine && typeof profile.valentine === 'object' && !Array.isArray(profile.valentine)) {
     const local = readValentineProgress(profileStorage);
     if (local.ok) {

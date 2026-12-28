@@ -12632,3 +12632,11 @@ html[data-raid-motion="off"] .garage-hangar-picnic-scene .sun-motion {
 .hp-item-glyph { font-size: 34px; line-height: 84px; display: block; }
 .hp-secondary-empty { text-align: center; display: flex; flex-direction: column; gap: 8px; padding: 18px 0; }
 .hp-souvenir-btn { display: block; width: 100%; margin: 6px 0; }
+.hp-loot { font-size: clamp(20px, 6vw, 36px); }
+.hp-page { padding: 12px; margin: 6px 0; border-radius: 12px; background: #ffffff0a; color: #bfc9cf; font-size: 14px; }
+details.hp-page { background: #ffbc5420; color: #ffe4aa; }
+.hp-page summary { cursor: pointer; font-weight: bold; }
+.hp-page p { white-space: pre-line; line-height: 1.5; margin: 10px 0 0; color: #fff6e6; }
+#hangar-picnic-final-body p { margin: 0; line-height: 1.45; }
+#hangar-picnic-final-body strong { display: block; color: #ffd38b; }
+#hangar-picnic-final-body > * { flex-shrink: 0; }

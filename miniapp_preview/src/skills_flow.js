@@ -15,7 +15,7 @@ import { closeAdventModal, stopGarageSnow } from './advent_cosmetics.js';
 import { closeSeasonalModal, rollSeasonalBoardOrnamentDrop, showSeasonalCombatToast } from './seasonal_event.js';
 import { isValentineEventWindow, rollValentineBoardDrop } from './valentine_event.js';
 import { isSpringEventWindow, rollSpringBoardDrop } from './spring_event.js';
-import { isHangarPicnicEventWindow, recordHangarPicnicSpecialKill, rollHangarPicnicBoardDrop } from './hangar_picnic_event.js';
+import { hangarPicnicOwnsDropSlot, isHangarPicnicEventWindow, recordHangarPicnicSpecialKill, rollHangarPicnicBoardDrop } from './hangar_picnic_event.js';
 // --- HUD ------------------------------------------------------------------
 export function fmt(n) { return String(Math.max(0, Math.round(n))); }
 
@@ -1299,6 +1299,7 @@ export function registerSkullEnd(s, slot) {
   // to normal raids only.
   const canSpawnOrnament = hasSeasonalModal && !S.dailyContract && !S.beerChallenge
     && Number.isInteger(slot) && (!S.board[slot] || S.board[slot].type === 'empty');
+  const picnicSlot = hasSeasonalModal && hangarPicnicOwnsDropSlot();
   if (hasSeasonalModal && isValentineEventWindow()) {
     const boardLoot = S.board.filter(cell => cell?.type === 'ornament' && cell.valentineLoot).map(cell => cell.valentineLoot);
     const drop = rollValentineBoardDrop({
@@ -1310,7 +1311,7 @@ export function registerSkullEnd(s, slot) {
       queueCombatHaptic('trophySpawn');
       if (drop.toast) showSeasonalCombatToast(drop.toast);
     }
-  } else if (hasSeasonalModal) {
+  } else if (hasSeasonalModal && !picnicSlot) {
     const boardOrnamentIds = [];
     const boardFestiveGear = [];
     let boardHasArtifact = false;
@@ -1340,7 +1341,7 @@ export function registerSkullEnd(s, slot) {
       if (drop.toast) showSeasonalCombatToast(drop.toast);
     }
   }
-  if (hasSeasonalModal && isSpringEventWindow() && (!S.board[slot] || S.board[slot].type === 'empty')) {
+  if (hasSeasonalModal && !picnicSlot && isSpringEventWindow() && (!S.board[slot] || S.board[slot].type === 'empty')) {
     const springBoardLoot = S.board.filter(cell => cell?.type === 'ornament' && cell.springLoot).map(cell => cell.springLoot);
     const springDrop = rollSpringBoardDrop({
       region: RUN_REGION || RAID_REGION || 'earth', isBoss: !!s.boss,
@@ -1352,8 +1353,8 @@ export function registerSkullEnd(s, slot) {
       if (springDrop.toast) showSeasonalCombatToast(springDrop.toast);
     }
   }
-  if (hasSeasonalModal && isHangarPicnicEventWindow() && (!S.board[slot] || S.board[slot].type === 'empty')) {
-    if (s.boss || s.promotedByBigGame) recordHangarPicnicSpecialKill();
+  if (hasSeasonalModal && isHangarPicnicEventWindow()) recordHangarPicnicSpecialKill();
+  if (picnicSlot) {
     const picnicBoardLoot = S.board.filter(cell => cell?.type === 'ornament' && cell.picnicLoot).map(cell => cell.picnicLoot);
     const picnicDrop = rollHangarPicnicBoardDrop({
       region: RUN_REGION || RAID_REGION || 'earth', isBoss: !!s.boss,

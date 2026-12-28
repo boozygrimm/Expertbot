@@ -1,3 +1,4 @@
+import { isClassUnlocked } from './config_data.js';
 // Hangar Picnic event module (annual cycles), built from the
 // event_template skeleton (spring/valentine precedent). Scene art comes
 // from the lazy hangar_picnic pack; the module never blocks on it (§19.7).
@@ -20,19 +21,17 @@
 //  - retire record is season-scoped: last year's record never closes
 //    this year's event (fix of 2026-12-24, tree precedent);
 //  - dev seeding sets EXACTLY N and only inside the pack window (§19.11).
-import { profileStorage } from './profile_visuals.js';
+import { PROFILE_PREFIX, profileStorage } from './profile_visuals.js';
 import { isEn } from './i18n.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
 import {
   HANGAR_PICNIC_ARTIFACT_ID, HANGAR_PICNIC_ITEMS as PICNIC_CATALOG,
   HANGAR_PICNIC_PROGRESS_KEY, HANGAR_PICNIC_SUN_ID, HANGAR_PICNIC_TRAIL_IDS,
-  isHangarPicnicNotStarted, isHangarPicnicOver, isHangarPicnicRetireOpen,
+  isHangarPicnicNotStarted, isHangarPicnicOver, mergeHangarPicnicProgress,
   mayRequestHangarPicnicPack, readHangarPicnicProgress, recordHangarPicnicTrailSouvenir,
-  sanitizeHangarPicnicRetire, hangarPicnicBucket, hangarPicnicCalendar,
+  hangarPicnicBucket, hangarPicnicCalendar,
   hangarPicnicCycleYearAt, hangarPicnicDates, hangarPicnicFinishedCycleYearAt,
   hangarPicnicSouvenirCycleYearAt,
-  readHangarPicnicRetire, writeHangarPicnicRetire, isHangarPicnicRetired,
-  isHangarPicnicTrailArchivedByRetire,
 } from '../holiday_foundation/hangar_picnic.mjs';
 import {
   ensureHangarPicnicPack, getHangarPicnicAssetUrl, getHangarPicnicPackStatus,
@@ -40,7 +39,7 @@ import {
 } from './hangar_picnic_pack.mjs';
 import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
 
-export const HANGAR_PICNIC_RELEASE_ENABLED = false; // flip before 2027-04-24 (plan §9); dev preview works regardless
+export const HANGAR_PICNIC_RELEASE_ENABLED = false; // Enable only on explicit release approval.
 const cycleYear = (nowMs = raidNowMs()) => hangarPicnicCycleYearAt(nowMs);
 const finishedCycleYearAt = nowMs => hangarPicnicFinishedCycleYearAt(nowMs);
 const souvenirCycleYearAt = (nowMs = raidNowMs()) => hangarPicnicSouvenirCycleYearAt(nowMs);
@@ -57,8 +56,6 @@ export const HANGAR_PICNIC_DOM = Object.freeze({
   button: 'hangar-picnic-garage-button',        // opens the main modal
   label: 'hangar-picnic-garage-label',
   progress: 'hangar-picnic-garage-progress',    // "n/max" meta line inside the button
-  pending: 'hangar-picnic-garage-pending',      // static "cooking" row before activation
-  pendingLabel: 'hangar-picnic-garage-pending-label',
   musicButton: 'hangar-picnic-music-btn',       // optional; delete if no music
   musicArt: 'hangar-picnic-music-art',
   modal: 'hangar-picnic-modal',                 // main event window
@@ -93,11 +90,67 @@ export const HANGAR_PICNIC_TRAIL_REWARDS = Object.freeze([
   { id: 'trail_picnic_sun', metric: 'secondary', threshold: 5, titleRu: 'У искусственного солнца', titleEn: 'By the Artificial Sun' },
 ]);
 
-// Secondary collection (recipes/tales, 41 total) lands in a follow-up step;
-// the bucket field is reserved now so the sun-trail metric reads 0 until then.
+// Stable keys follow monster type and pilot class, independent of language.
+const picnicPages = [
+  {"id": "recipe_2", "icon": "🌵", "ru": ["Колючка", "Колючий шашлык", "Раньше я накалывал мясо на шампуры. Потом подумал: а на кой чёрт мне посредники? Теперь нанизываю мясо прямо на себя. Гости довольны, только переворачивают меня вилкой, скоты."], "en": ["Spiky", "Prickly Kebabs", "I used to put the meat on skewers. Then I thought, why the hell do I need a middleman? Now I stick it straight onto my spikes. The guests love it. They turn me over with a fork, though. Bastards."]},
+  {"id": "recipe_3", "icon": "🪙", "ru": ["Золотой", "Шашлык с молотка", "Однажды друзья скинулись мне на шашлык и попросили купить всё необходимое для хорошего отдыха. Купил билет на море. Отдохнул великолепно."], "en": ["Golden", "All-Inclusive", "My friends pooled their barbecue money and told me to get everything I’d need for a nice, relaxing weekend. Bought a ticket to the coast. Had a lovely time."]},
+  {"id": "recipe_4", "icon": "💊", "ru": ["Знахарь", "Лечебный шашлык", "Каждый раз, когда вижу, как из мяса на угли капает сок, инстинктивно оказываю первую помощь. Уже четвёртый час жарю один и тот же кусок. Состояние стабильное."], "en": ["Healer", "Kebab Clinic", "Every time I see the juices dripping onto the coals, my first instinct is to administer first aid. I’ve been grilling the same piece of pork for nearly four hours now. Condition stable."]},
+  {"id": "recipe_5", "icon": "👀", "ru": ["Невидимый", "Долгожданный гость", "Вчера впервые позвали на шашлыки. Два часа жарил мясо, нарезал овощи, накрывал на стол. А потом услышал, как кто-то сказал: «Хорошо, что этот мудак не пришёл»."], "en": ["Invisible", "Guest of Honor", "Got invited to my first barbecue yesterday. Spent two hours grilling meat, chopping vegetables, setting the table. Then I heard somebody say, “Thank God that asshole didn’t show up.”"]},
+  {"id": "recipe_6", "icon": "🧴", "ru": ["Кислотный", "Кислый шашлык", "Делаю шашлык настолько нежным, что он буквально растворяется во рту. Вместе с зубами. Знахарь потом полвечера восстанавливает гостям челюсти и матерится на латыни."], "en": ["Acidic", "Melt-in-Your-Mouth Pork", "I get the meat so tender it literally dissolves in your mouth. Along with your teeth. Healer spends half the evening rebuilding everyone’s jaws and swearing in Latin."]},
+  {"id": "recipe_7", "icon": "🌋", "ru": ["Огненный", "Всеобщая прожарка", "Всегда перед жаркой спрашиваю гостей, кто какую прожарку предпочитает. Все старательно объясняют, спорят, показывают фотографии. Обожаю эту часть вечера, когда у них ещё есть брови."], "en": ["Flaming", "Everybody Gets Roasted", "Before I light the grill, I always ask everyone how they like their meat done. They go into detail, argue, show me pictures. I love this part of the evening, while they’ve still got eyebrows."]},
+  {"id": "recipe_8", "icon": "❄️", "ru": ["Стужа", "Замороженный шашлык", "На каждом пикнике меня просят подержать пиво. Ни разу за десять лет никто не поинтересовался, умею ли я вообще готовить шашлык. А я, между прочим, не умею."], "en": ["Freezing", "On Ice", "Every picnic, somebody asks me to hold the beer. In ten years, not one of them has ever thought to ask if I can grill. Which, for the record, I can’t."]},
+  {"id": "recipe_9", "icon": "☠️", "ru": ["Отравленный", "Шашлык с ядом вместо соли", "Знахарь посоветовал мне перед подачей попробовать собственный шашлык. Попробовал. Вкусно. Вот уже третий день лежим с ним в одной палате и выясняем, кто из нас больший идиот."], "en": ["Poisonous", "Season to Taste", "Healer suggested I try my own cooking before serving it. So I did. Delicious. It’s our third day sharing a hospital room and we still can’t agree which of us is the bigger idiot."]},
+  {"id": "recipe_10", "icon": "💣", "ru": ["Подрывник", "Шашлык с одним шансом", "Купил книжку «Сто способов приготовления шашлыка». Дочитал до фразы «Для начала необходимо развести небольшой огонь». Закрыл. Не люблю, когда творчество начинается с ограничений."], "en": ["Bomber", "One Shot", "Bought a book called A Hundred Ways to Grill. Got as far as “First, build a small fire.” Closed it. I hate it when the creative process starts with restrictions."]},
+  {"id": "recipe_11", "icon": "👁️", "ru": ["Наблюдатель", "Шашлык под надзором", "За вечер Невидимый стащил с мангала четырнадцать кусков свинины, три куриных крылышка и половину лаваша. Я ничего не сказал. Мне интересно, когда он сам догадается, что я его вижу."], "en": ["Overseer", "Under Supervision", "Over the course of the evening, Invisible swiped fourteen pieces of pork, three chicken wings and half a flatbread. I kept quiet. I want to see how long it takes him to figure out I can see him."]},
+  {"id": "recipe_12", "icon": "🧪", "ru": ["Едкий", "Конструктивная критика", "Для маринада беру лук, соль, перец и немного конструктивной критики. Через полчаса мясо становится мягче, лук пускает сок, а повар уходит в лес подумать о своей жизни."], "en": ["Corrosive", "Constructive Criticism", "For the marinade, I use onions, salt, pepper and a little constructive criticism. Give it half an hour. The meat softens, the onions release their juices and the cook goes off into the woods to think about his life."]},
+  {"id": "recipe_13", "icon": "🧾", "ru": ["Вор", "Краденый шашлык", "Для приготовления шашлыка нам понадобятся: два килограмма свинины, репчатый лук, соль, перец и компания, которая всё это принесла. На прошлом пикнике Наблюдатель так увлёкся подсчётом украденных Невидимым крылышек, что я даже складные стулья забрал."], "en": ["Thief", "Hot Goods", "You’ll need two kilos of pork, an onion, salt, pepper and a group of friends who brought all of the above. Last picnic, Overseer got so caught up counting the wings Invisible stole, I even made off with the folding chairs."]},
+  {"id": "recipe_14", "icon": "🎲", "ru": ["Хаотический", "Кавардак", "Взял свиную шею, нарезал крупными кубиками, добавил лук, соль, перец, немного кориандра. Оставил мариноваться на ночь. Утром получился торт «Наполеон». Второй раз за неделю."], "en": ["Chaotic", "Mixed Grill", "Cubed a pork neck, added onions, salt, pepper and a pinch of coriander. Left it to marinate overnight. Woke up to a twelve-layer Napoleon cake. Second time this week."]},
+  {"id": "recipe_15", "icon": "🚫✨", "ru": ["Антимаг", "Шашлык без магии", "Купил приправу «Волшебная смесь для шашлыка». В моих руках пакет оказался пустым, в руках Хаотического — полным. Решили готовить вместе. Впервые у него получился нормальный шашлык. Расстроился ужасно. Гости уже купили свечки для «Наполеона»."], "en": ["Antimage", "No Magic Required", "Bought some Magic BBQ Seasoning. In my hands the packet was empty. In Chaotic’s, it was full. We decided to cook together. For the first time in his life, he got perfectly normal kebabs. Poor guy was devastated. His guests had already bought candles for the Napoleon cake."]},
+  {"id": "recipe_16", "icon": "🗡️", "ru": ["Ассасин", "Шашлык без свидетелей", "Никогда не оставляю после себя следов. Тщательно собираю угли, вытираю шампуры, уничтожаю отпечатки пальцев, закапываю остатки еды. Экологи уже третий год подряд признают меня туристом года."], "en": ["Assassin", "No Witnesses", "I never leave a trace. I collect every last coal, wipe down the skewers, remove all fingerprints and bury the scraps. The local conservation society just named me Camper of the Year for the third year running."]},
+  {"id": "recipe_17", "icon": "🪞", "ru": ["Двойник", "Один в один", "В детстве мама всегда говорила, что у каждого повара должен быть свой неповторимый фирменный рецепт. До сих пор считаю, что это было довольно жестоко с её стороны."], "en": ["Doppelganger", "One of a Kind", "When I was little, Mum used to say every good cook should have a signature dish that absolutely nobody else could copy. I still think that was pretty cruel of her."]},
+  {"id": "recipe_18", "icon": "⚗️", "ru": ["Алхимик", "Из свинца в золото", "Наконец-то нашёл философский камень. Согласно древним трактатам, он способен превращать неблагородные металлы в золото и даровать вечную жизнь. Пока придавил им мясо в маринаде."], "en": ["Alchemist", "Lead into Gold", "Finally found the philosopher’s stone. According to the ancient texts, it can turn base metals into gold and grant eternal life. For now I’m using it to keep the pork submerged in the marinade."]},
+  {"id": "recipe_19", "icon": "🫰", "ru": ["Нестабильный", "Пять секунд", "Друзья попросили меня щёлкнуть их на память возле мангала. Я переспросил, уверены ли они. Переспросил ещё раз. Ну а что я должен был подумать? Фотоаппарата у меня нет."], "en": ["Unstable", "Five Seconds", "My friends lined up by the grill and asked me for a quick snap. I asked if they were sure. Then I asked again. Look, what was I supposed to think? I don’t own a camera."]},
+  {"id": "recipe_20", "icon": "🧛", "ru": ["Вампир", "Почти кровь", "Каждый год одно и то же. В общем чате пишут: «Завтра в полдень собираемся на шашлыки, маринуем в чесночном соусе, берите с собой осиновые шампуры». Ребят, можно же просто сказать, что я вам не нравлюсь."], "en": ["Vampire", "Almost Blood", "Same thing in the group chat every year. “Barbecue tomorrow at high noon! We’re doing garlic marinade. Bring your own sharpened wooden stakes.” Guys, you could just say you don’t like me."]},
+  {"id": "recipe_21", "icon": "😤", "ru": ["Мстительный", "Шашлык «Месть»", "В прошлом году на шашлыках Вор украл у меня складной стул. В этом году я подарил ему новый. Красивый, дорогой, с подлокотниками и подстаканником. Одну гайку ношу с собой."], "en": ["Vengeful", "Revenge, Served Seated", "Last year Thief stole my folding chair at the barbecue. This year I gave him a new one. Beautiful thing. Expensive, too. Armrests, cup holder, the works. I keep one of the nuts in my pocket."]},
+  {"id": "recipe_22", "icon": "💥", "ru": ["Хруст", "Без задних ног", "На прошлом пикнике случайно наступил на складной стул Вора. Мстительный молча смотрел на обломки, потом достал из кармана какую-то гайку, швырнул её в кусты и ушёл в лес."], "en": ["Trampler", "Not a Leg to Stand On", "Accidentally stepped on Thief’s folding chair at the last picnic. Vengeful stared at the wreckage in silence, pulled a little metal nut out of his pocket, flung it into the bushes and walked off into the woods."]},
+  {"id": "recipe_23", "icon": "🧼", "ru": ["Скользкий", "Фигурное катание", "Нанизывать мясо на шампуры мне помогает вся компания. Двое держат мясо, один держит шампур, четверо держат меня. Рекорд — восемь кусков за вечер и всего одна госпитализация."], "en": ["Slithering", "Figure Skating", "The whole gang helps me thread the kebabs. Two hold the meat, one holds the skewer, four hold me. Our record is eight chunks in one evening with just one trip to the hospital."]},
+  {"id": "recipe_24", "icon": "🐺", "ru": ["Альфа", "Арт-директор", "Сказала Огненному разжечь угли, Стуже охладить напитки, а Ассасину нарезать мясо. Все трое послали меня нахрен. Переставила двух рядовых местами. Немного полегчало."], "en": ["Alpha", "Art Director", "Told Flaming to light the coals, Freezing to chill the drinks and Assassin to cut the meat. All three told me to piss off. Swapped two grunts around. Felt a bit better."]},
+  {"id": "recipe_25", "icon": "🧲", "ru": ["Магнитный", "Групповой переворот", "Меня попросили отойти от мангала на безопасное расстояние. Я отошёл. За мной последовали мангал, двенадцать шампуров и Мстительный, который обеими руками держался за какую-то гайку и орал, что он целый год этого ждал."], "en": ["Magnetic", "Group Hug", "They asked me to move a safe distance away from the grill. I did. Following close behind were the grill, twelve skewers and Vengeful, clinging to a little metal nut with both hands and screaming that he’d waited a whole year for this."]},
+  {"id": "recipe_26", "icon": "💪", "ru": ["Брутал", "В лоб", "На пикнике попросили подбросить дров. Я подбросил. Потом попросили подбросить углей. Я подбросил. А вот когда один из рядовых попросил подбросить его до дома, остальные почему-то начали отговаривать."], "en": ["Brute", "Up and Away", "At the picnic they asked me to toss some wood on the fire. I did. Then they asked me to toss on some charcoal. I did. But when one of the grunts asked me to give him a lift home, everyone started trying to talk him out of it."]},
+  {"id": "recipe_27", "icon": "🛡️", "ru": ["Панцирник", "С головы до ног в броне", "В детстве мама заставляла меня надевать фартук, когда я помогал ей готовить. Сорок килограммов закалённой стали, усиленные наплечники, двойная нагрудная пластина. И фартук с клубничками, чтобы не заляпался."], "en": ["Shellback", "Armored Head to Toe", "When I was little, Mum always made me wear an apron to help her cook. Forty kilos of hardened steel, reinforced shoulder guards, double chest plate. And a little strawberry-print apron so I wouldn’t get anything on it."]},
+  {"id": "recipe_28", "icon": "👄", "ru": ["Пожиратель", "Ровно в секунду", "У каждого в компании есть тот самый «пожиратель шашлыка». Он не маринует мясо, не разжигает угли и не машет картонкой, но обладает магическим даром материализоваться ровно в ту секунду, когда первый шампур снимают с мангала."], "en": ["Devourer", "Right on Cue", "Every group has a Devourer. Never marinates the meat, never lights the coals, never fans the flames with a scrap of cardboard. Yet somehow he can materialize the very instant the first skewer comes off the grill."]},
+  {"id": "recipe_29", "icon": "⚒️", "ru": ["Бронелом", "Обычный рецепт", "— Рецепт секретный?\n— Нет, обычный: шея, лук, соль и немного обеднённого урана, чтобы точно броню брал."], "en": ["Armorbreaker", "Nothing Fancy", "“Secret recipe?”\n“Nah, just pork neck, onions, salt and a pinch of depleted uranium. Gets through the armor every time.”"]},
+  {"id": "recipe_30", "icon": "🎈", "ru": ["Бурдюк", "Бригада", "Предлагаю выпить за нашу бригаду! Мы с первого класса вместе, и за всё, что мы делаем, отвечаем тоже вместе. Хотя, если верить боевой статистике, пока отвечаю только я."], "en": ["Meat Shield", "The Crew", "Here’s to the crew! We’ve been together since first grade. Whatever we do, we take the hit together. Although, going by the combat stats, so far I’m the only one taking any hits."]},
+  {"id": "recipe_31", "icon": "👟", "ru": ["Бегун", "Скорость 12, уклон 6", "Установил на беговой дорожке скорость 12, уклон 6. Вместо подстаканника приварил мангал. Врач категорически запретил мне есть после тренировки. Четвёртые сутки не заканчиваю тренировку."], "en": ["Fleeing", "Speed 12, Incline 6", "Set the treadmill to speed 12, incline 6. Welded a grill where the cup holder used to be. Doctor’s orders: absolutely no eating after a workout. I’m on day four of this one."]},
+  {"id": "recipe_32", "icon": "⚰️", "ru": ["Лич", "Кислое воскресение", "Сбрызгивал угли разведённым уксусом и случайно залил открытый филактерий. Шашлык получился с приятной кислинкой. Я тоже. Вот уже триста лет воскресаю с изжогой."], "en": ["Lich", "Acid Reflux, Eternal", "I was sprinkling diluted vinegar over the coals and splashed some into my open phylactery. The pork came back with a nice tang. So did I. Three hundred years now, and every time I rise from the dead I get heartburn."]},
+  {"id": "tale_adventurer", "icon": "🫖", "ru": ["Наёмник (Дед)", "Последний нормальный день", "Знаете, что самое обидное в конце света? Накануне я замариновал пять кило отличной свиной шеи. Лук кольцами, перчик, минералочка — всё как положено. А утром этот ваш Щелчок.\n— И что, мясо пропало?\n— Мясо-то я пожарил. А вот те, кто обещал скинуться, до сих пор по мирам разбросаны."], "en": ["Mercenary (Old Man)", "The Last Normal Day", "You know what really gets me about the end of the world? The night before, I’d put five kilos of prime pork neck in to marinate. Onion rings, cracked pepper, sparkling water. Did it all proper. Next morning, along comes your bloody Snap.\n“What, did the meat go bad?”\n“Oh, I grilled it all right. But the guys who said they’d chip in are still scattered across half a dozen worlds.”"]},
+  {"id": "tale_barbarian", "icon": "🪓", "ru": ["Штурмовик", "Нашёл применение", "Все говорят, что я щиты не люблю. Враньё. Вот у меня на одном плов прекрасно получается, на втором я мясо отбиваю, третьим угли раздуваю. А тот, что с усиленными краями, вообще незаменим.\n— Для чего?\n— С горки кататься."], "en": ["Assault", "Put to Good Use", "Everybody says I hate shields. Rubbish. One makes a lovely pilaf, I pound meat on another and I fan the coals with a third. And the one with the reinforced rim? Couldn’t live without it.\n“What do you use it for?”\n“Sledding.”"]},
+  {"id": "tale_mage", "icon": "🔮", "ru": ["Тактик", "Случайность", "Вероятность встретить подходящего мужчину после Щелчка я оцениваю в 0,0037 процента. Вероятность того, что он окажется свободен, умеет готовить и согласится жить в ангаре, ещё ниже.\n— А чего тогда накрасилась?\n— Дед, низкая вероятность не означает нулевую."], "en": ["Tactician", "Against the Odds", "I put the odds of meeting a suitable man after the Snap at 0.0037 percent. The odds of him being single, knowing how to cook and agreeing to live in a hangar are lower still.\n“So why’d you put makeup on?”\n“Old Man, a low probability is not the same as zero.”"]},
+  {"id": "tale_ranger", "icon": "🏹", "ru": ["Биохимик", "Вегетарианцы", "Однажды за шашлыками у нас зашёл спор, имеют ли растения чувства. Я объяснила, что растения реагируют на повреждения, передают друг другу сигналы об опасности и способны распознавать угрозу.\nШтурмовик минут пять молча смотрел на свою тарелку.\nПотом вытащил из салата последний помидор и сказал: «Беги. Расскажи остальным»."], "en": ["Biochemist", "Vegetarians", "We got into a debate over dinner about whether plants have feelings. I explained that plants respond to injury, warn each other of danger and can recognize threats.\nAssault sat staring at his plate for a good five minutes.\nThen he picked the last cherry tomato out of his salad and said, “Run. Tell the others.”"]},
+  {"id": "tale_rogue", "icon": "🗡️", "ru": ["Снабженец", "Скидка", "Однажды купила на пикник сорок килограммов мяса по цене тридцати. Дед целый вечер объяснял мне, что нас всего десять человек и столько мы не съедим.\nНа следующий день продала ему оставшиеся двадцать по рыночной цене.\nТеперь он тоже считает, что покупка была выгодной. Просто не сразу понял, для кого."], "en": ["Quartermaster", "Bulk Discount", "Once I got forty kilos of meat for the price of thirty. Old Man spent the whole evening explaining that there were only ten of us and we’d never eat it all.\nNext day I sold him the leftover twenty at full price.\nNow he agrees it was a great deal. Just took him a while to work out who got the deal."]},
+  {"id": "tale_paladin", "icon": "🛡️", "ru": ["Термит", "Чистая работа", "Дед попросил меня после пикника убрать за собой так, чтобы никто не догадался, что мы здесь были.\nЧерез неделю вернулись на то же место.\n— Термит, а где озеро?\n— Дед, ты сейчас хвалишь или претензии предъявляешь?"], "en": ["Thermite", "Clean Sweep", "After a picnic, Old Man asked me to clean up so well nobody would ever know we’d been there.\nA week later we went back to the same spot.\n“Thermite, where’s the lake?”\n“Old Man, is that a compliment or a complaint?”"]},
+  {"id": "tale_priest", "icon": "✨", "ru": ["Выживальщик", "Аптечка", "Однажды я забыл взять на шашлыки аптечку. Честно признаюсь, запаниковал. Сердце заколотилось, руки затряслись, в глазах потемнело.\nХорошо, что во второй аптечке было успокоительное."], "en": ["Survivalist", "First Aid", "Once I went to a barbecue and forgot my first aid kit. I’ll admit it, I panicked. Heart pounding, hands shaking, vision going dark.\nThank goodness I had something for anxiety in my second first aid kit."]},
+  {"id": "tale_raider", "icon": "🏴", "ru": ["Бронник", "Женская логика", "Снабженец как-то спросила, зачем мне десять комплектов брони, если одновременно я могу носить только один.\nЯ спросила, зачем ей двенадцать одинаковых чёрных сумочек.\nОказалось, они совершенно разные.\nВот и у меня тоже."], "en": ["Armorer", "A Woman’s Logic", "Quartermaster once asked why I needed ten suits of armor when I could only wear one at a time.\nI asked why she needed twelve identical black handbags.\nTurns out they’re all completely different.\nSo are mine."]},
+  {"id": "tale_warrior", "icon": "⚔️", "ru": ["Проломщик", "Безопасное место", "Однажды во время пикника на нас обрушилась крыша старого навеса. Я даже не заметил. Сижу, ем шашлык, разговариваю, рассказываю анекдоты.\nМинут через двадцать решил встать за добавкой.\nНикогда ещё столько людей одновременно не просили меня остаться за столом."], "en": ["Breacher", "Safe as Houses", "We were having a picnic once when the roof of the old shelter came down on us. I didn’t even notice. Just sat there eating kebabs, chatting, cracking jokes.\nAbout twenty minutes later I went to get up for seconds.\nNever had so many people beg me to stay right where I was."]},
+  {"id": "tale_assassin", "icon": "🗡️", "ru": ["Перехватчик", "Последний кусочек", "Есть у меня одна дурная привычка — вечно оставлять совсем чуть-чуть. Один глоток в бутылке, одну ложку салата, последний кусочек шашлыка.\nДед как-то спросил, не связано ли это с моей боевой подготовкой.\nНет, конечно. Просто кто доел, тот и моет."], "en": ["Interceptor", "One Last Bite", "I’ve got this bad habit of always leaving just a little bit. One sip in the bottle, one spoonful of salad, one last piece of pork.\nOld Man once asked if it had anything to do with my combat training.\nNah. Whoever finishes it has to wash up."]},
+];
+const picnicPageById = new Map(picnicPages.map(page => [page.id, page]));
+const picnicRecipes = picnicPages.filter(page => page.id.startsWith('recipe_'));
+const picnicTales = picnicPages.filter(page => page.id.startsWith('tale_'));
+export function isHangarPicnicPageId(id) { return picnicPageById.has(id); }
+function picnicPageUnlocked(page) {
+  return page.id.startsWith('recipe_') || isClassUnlocked(page.id.slice(5));
+}
+function picnicOwnedPages(bucket) {
+  return new Set((Array.isArray(bucket.secondary) ? bucket.secondary : []).filter(id => picnicPageById.has(id)));
+}
+function picnicPageLabel(page) {
+  const [author, title] = isEn() ? page.en : page.ru;
+  return `${page.icon} ${author} · ${title}`;
+}
 export function hangarPicnicSecondaryCount(year = cycleYear()) {
   const { bucket } = readBucket(year);
-  return Array.isArray(bucket.secondary) ? bucket.secondary.length : 0;
+  return picnicOwnedPages(bucket).size;
 }
 function hangarPicnicMetricCount(reward, year) {
   return reward.metric === 'secondary' ? hangarPicnicSecondaryCount(year) : collection(year).count;
@@ -105,8 +158,9 @@ function hangarPicnicMetricCount(reward, year) {
 
 // --- per-year bucket storage -------------------------------------------------
 // Bucket fields (unknown fields preserved on write):
-//   stage: 'none' | 'artifact_found' | 'active'   (story machine, TODO-tune)
+//   stage: 'none' | 'artifact_found' | 'active'
 //   items: [collected ids]                        (the main collection)
+//   secondary: [recipe and tale ids]             (shared drop pool)
 //   startedAt, completedAt                        (timestamps, 0/absent = unset)
 //   claimedTrails: [trail ids claimed from cards]
 //   trailSouvenirs: [ids recorded at claim time]  (souvenir shortlist)
@@ -132,7 +186,7 @@ function collection(year = cycleYear()) {
 }
 function isPlayerHangarPicnicComplete(year = cycleYear()) {
   const { bucket } = readBucket(year);
-  return bucket.completedAt !== null && bucket.completedAt !== undefined;
+  return Number.isSafeInteger(bucket.completedAt) && bucket.completedAt > 0;
 }
 
 // --- hooks (cloud sync / garage repaint live in init_onboarding) ----------
@@ -143,7 +197,7 @@ function progressChanged() {
   refreshHangarPicnicUi();
 }
 
-function enabled() { return HANGAR_PICNIC_RELEASE_ENABLED || isHangarPicnicDevelopmentPreview(); }
+function enabled() { return HANGAR_PICNIC_RELEASE_ENABLED || isDevToolsEnabled() || isHangarPicnicDevelopmentPreview(); }
 export function isHangarPicnicEventWindow(nowMs = raidNowMs()) {
   return enabled() && hangarPicnicCalendar(cycleYear(nowMs), nowMs).canDropOrCollectLoot;
 }
@@ -151,42 +205,21 @@ export function isHangarPicnicPackWindow(nowMs = raidNowMs()) {
   return enabled() && mayRequestHangarPicnicPack(nowMs);
 }
 
-// --- retire record (season-scoped; stored in the progress blob) -------------
-function readRetire() { return readHangarPicnicRetire(profileStorage); }
+// A downward slider edit must survive the next monotonic server echo.
+// Keep seeded profiles local for this session, without disabling other sync.
+const seededProfiles = new Set();
+export function picnicSyncPaused() { return seededProfiles.has(PROFILE_PREFIX); }
 
-export function maybeAutoRetireHangarPicnic(nowMs = raidNowMs()) {
-  if (!Number.isFinite(nowMs) || !isHangarPicnicOver(nowMs)) return false;
-  const record = readRetire();
-  if (isHangarPicnicRetired(record, nowMs)) return false;
-  const { bucket } = readBucket(cycleYear(nowMs));
-  const owned = new Set(readCosmeticsState().unlocked || []);
-  const ownedTrails = HANGAR_PICNIC_TRAIL_IDS.filter(id => owned.has(id));
-  if (bucket.stage !== 'active' && !ownedTrails.length) return false;
-  // A pre-existing record from an earlier season with NO souvenir picked
-  // yet is replaced here: the pick window of that cycle closed when this
-  // event started. A record WITH a souvenir is likewise superseded — the
-  // cosmetic unlock itself stays in the wardrobe forever.
-  const saved = writeHangarPicnicRetire(profileStorage, sanitizeHangarPicnicRetire({
-    retiredAt: nowMs, souvenirKind: '', souvenirId: '', archivedTrails: ownedTrails,
-  }));
-  if (!saved.ok) return false;
-  dropArchivedHangarPicnicTrail();
-  return true;
-}
-
-// One-time souvenir pick from the retire record (tree precedent). The
-// retire-souvenir and the finished-cycle trail souvenir are the same pick
-// in spirit; shipped events use ONE of the two mechanisms — pick yours in
-// the questionnaire and delete the other. (Spring/valentine use the
-// per-cycle trail souvenir below; the tree uses this retire record pick.)
-export function chooseHangarPicnicRetireSouvenir(kind, id) {
-  const rec = sanitizeHangarPicnicRetire(readRetire());
-  if (!rec || rec.souvenirKind) return false;
-  const owned = new Set(readCosmeticsState().unlocked || []);
-  if (kind !== 'trail' || !HANGAR_PICNIC_TRAIL_IDS.includes(id) || !owned.has(id)) return false;
-  const saved = writeHangarPicnicRetire(profileStorage, { ...rec, souvenirKind: 'trail', souvenirId: id });
-  if (!saved.ok) return false;
-  progressChanged();
+// Preserve the last good local profile on malformed input or write failure.
+export function mergeCloudPicnic(remote) {
+  if (picnicSyncPaused()) return false;
+  const local = readHangarPicnicProgress(profileStorage);
+  if (!local.ok) return false;
+  const merged = mergeHangarPicnicProgress(local.data, remote);
+  if (!merged || JSON.stringify(merged.years) === JSON.stringify(local.data.years)) return false;
+  try { profileStorage.setItem(HANGAR_PICNIC_PROGRESS_KEY, JSON.stringify(merged)); }
+  catch { return false; }
+  refreshHangarPicnicUi();
   return true;
 }
 
@@ -219,7 +252,10 @@ function grantHangarPicnicTrail(trailId, year = cycleYear()) {
   if (!readCosmeticsState().unlocked.includes(trailId)) {
     if (unlockCosmeticId(trailId, { sync: true })) dirty = true;
   }
-  if (dirty) writeBucket({ claimedTrails: [...claimed] }, year);
+  if (dirty) {
+    const trailSouvenirs = [...new Set([...(bucket.trailSouvenirs || []), trailId])];
+    if (!writeBucket({ claimedTrails: [...claimed], trailSouvenirs }, year).ok) return false;
+  }
   return dirty;
 }
 
@@ -227,7 +263,7 @@ function grantHangarPicnicTrail(trailId, year = cycleYear()) {
 // tap records the trail into the souvenir shortlist (trailSouvenirs) even
 // if live counters later read low.
 export function claimHangarPicnicTrailReward(id) {
-  if (getHangarPicnicPackStatus().state !== 'ready') return false;
+  if (!isHangarPicnicEventWindow() || isPlayerHangarPicnicComplete() || getHangarPicnicPackStatus().state !== 'ready') return false;
   const reward = getHangarPicnicTrailRewardProgress().find(item => item.id === id);
   if (!reward?.ready || reward.owned || !COSMETIC_TRAILS[id]) return false;
   if (!grantHangarPicnicTrail(id)) return false;
@@ -238,17 +274,13 @@ export function claimHangarPicnicTrailReward(id) {
 // After the finished cycle ends, a trail stays usable only if it was picked
 // as that cycle's souvenir; everything else is archived — until the NEXT
 // event starts, when the new cycle's own rules take over (during the event
-// itself nothing is archived). The retire record archives additionally
-// until the next cycle start (tree rules).
+// itself only voluntary completion archives trails).
 export function isHangarPicnicTrailArchived(id, nowMs = raidNowMs()) {
   if (!HANGAR_PICNIC_TRAIL_IDS.includes(id)) return false;
   if (!Number.isFinite(nowMs)) return false;
-  if (isHangarPicnicTrailArchivedByRetire(id, readRetire(), nowMs)) return true;
-  const finished = finishedCycleYearAt(nowMs);
-  if (nowMs >= hangarPicnicDates(finished + 1).startAt) return false;
-  const { bucket } = readBucket(finished);
-  const chosen = typeof bucket.selectedTrailId === 'string' ? bucket.selectedTrailId : '';
-  return id !== chosen;
+  const year = souvenirCycleYearAt(nowMs);
+  if (readBucket(year).bucket.selectedTrailId === id) return false;
+  return isPlayerHangarPicnicComplete(year) || nowMs >= hangarPicnicDates(year).endAt;
 }
 
 function dropArchivedHangarPicnicTrail() {
@@ -266,21 +298,20 @@ export function hangarPicnicSouvenirChoices(year = cycleYear()) {
 
 export function isHangarPicnicSouvenirPending(nowMs = raidNowMs()) {
   const year = souvenirCycleYearAt(nowMs);
+  if (!enabled() || (nowMs < hangarPicnicDates(year).endAt && !isPlayerHangarPicnicComplete(year))) return false;
   const settled = getHangarPicnicTrailRewardProgress(year).some(reward => reward.selected);
   return !settled && hangarPicnicSouvenirChoices(year).length > 0;
 }
 
 export function chooseHangarPicnicSouvenir(id, nowMs = raidNowMs()) {
-  const current = cycleYear(nowMs);
+  if (!isHangarPicnicSouvenirPending(nowMs)) return false;
   const year = souvenirCycleYearAt(nowMs);
-  const afterGlobalEnd = nowMs >= hangarPicnicDates(year).endAt;
   // The pick only writes the bucket and the cosmetics unlock, renders no
   // pack art — an unloaded pack must not make the button dead (§19.7).
-  if (year === current && !isPlayerHangarPicnicComplete(current) && !afterGlobalEnd) return false;
   const availableTrailIds = hangarPicnicSouvenirChoices(year).map(item => item.id);
   if (!availableTrailIds.includes(id) || !COSMETIC_TRAILS[id]) return false;
   const saved = recordHangarPicnicTrailSouvenir(profileStorage, {
-    year, selectedTrailId: id, availableTrailIds,
+    year, selectedTrailId: id, availableTrailIds, chosenAt: nowMs,
   });
   if (!saved.ok) return false;
   if (!readCosmeticsState().unlocked.includes(id) && !unlockCosmeticId(id, { sync: true })) return false;
@@ -308,6 +339,7 @@ export function completeHangarPicnic(nowMs = raidNowMs()) {
   if (!Number.isFinite(nowMs) || nowMs < opensAt || nowMs >= dates.endAt) {
     return { ok: false, reason: 'outside_completion_window' };
   }
+  if (!enabled() || readBucket(year).bucket.stage !== 'active') return { ok: false, reason: 'inactive' };
   if (isPlayerHangarPicnicComplete(year)) return { ok: true, changed: false };
   const saved = writeBucket({ completedAt: Math.floor(nowMs) }, year);
   if (!saved.ok) return { ok: false, reason: 'storage_unavailable' };
@@ -317,7 +349,7 @@ export function completeHangarPicnic(nowMs = raidNowMs()) {
 
 // --- board drops: brazier first, then catalog finds -------------------------
 // The brazier (picnic_mangal) is the guaranteed first drop (plan §3/D6):
-// stage none -> artifact_found (teaser + activation modal) -> active.
+// stage none -> artifact_found (garage conversation) -> active.
 // Item drops then roll like spring seeds (regional preference, boss 100%,
 // pity counters on the run state). Loot from a previous cycle is refused
 // by the collector (year check), same as spring/valentine.
@@ -325,11 +357,20 @@ function hangarPicnicCatalogRecord(id) {
   return HANGAR_PICNIC_ITEMS.find(item => item.id === id) || null;
 }
 
+// Use the ordinary fortune-cookie roll only after the last page is collected.
+// A pending page or a locked pilot does not count as completion.
+export function hangarPicnicOwnsDropSlot(nowMs = raidNowMs()) {
+  if (!isHangarPicnicEventWindow(nowMs) || getHangarPicnicPackStatus().state !== 'ready') return false;
+  const year = cycleYear(nowMs);
+  return !isPlayerHangarPicnicComplete(year) && (collection(year).count < HANGAR_PICNIC_ITEM_IDS.length
+    || hangarPicnicSecondaryCount(year) < picnicPages.length);
+}
+
 export function rollHangarPicnicBoardDrop({
   region = 'earth', isBoss = false, boardLoot = [], canSpawn = true,
   runState = null, rng = Math.random, nowMs = raidNowMs(),
 } = {}) {
-  if (!isHangarPicnicEventWindow(nowMs) || isPlayerHangarPicnicComplete()
+  if (!isHangarPicnicEventWindow(nowMs) || isPlayerHangarPicnicComplete(cycleYear(nowMs))
       || getHangarPicnicPackStatus().state !== 'ready') return null;
   const year = cycleYear(nowMs);
   const { bucket } = readBucket(year);
@@ -340,12 +381,16 @@ export function rollHangarPicnicBoardDrop({
     if (!canSpawn || pending.has('artifact')) return null;
     return {
       loot: { kind: 'artifact', id: HANGAR_PICNIC_ARTIFACT_ID, year },
-      toast: text('Мангал найден! Загляни в ангар.', 'Brazier found! Visit the Garage.'),
+      toast: text('Мангал на поле! Нажми, чтобы забрать.', 'Brazier on the board! Tap to collect.'),
     };
   }
   if (stage !== 'active') return null;
   const owned = new Set(collection(year).ids);
-  const pool = HANGAR_PICNIC_ITEM_IDS.filter(id => !owned.has(id));
+  const secondary = owned.size === HANGAR_PICNIC_ITEM_IDS.length;
+  const pages = picnicOwnedPages(bucket);
+  const pool = secondary
+    ? picnicPages.filter(page => !pages.has(page.id) && !pending.has(page.id) && picnicPageUnlocked(page)).map(page => page.id)
+    : HANGAR_PICNIC_ITEM_IDS.filter(id => !owned.has(id) && !pending.has(id));
   if (!pool.length) return null;
   let count = 0, since = 8;
   if (runState) {
@@ -360,11 +405,12 @@ export function rollHangarPicnicBoardDrop({
   if (rng() >= chance) return null;
   const options = regional.length ? regional : pool;
   const pick = options[Math.max(0, Math.min(options.length - 1, Math.floor(rng() * options.length)))];
-  if (pending.has(pick)) return null;
+
   if (runState) {
     runState.seasonalOrnamentsDroppedThisRun = count + 1;
     runState.seasonalOrnamentKillsSinceDrop = 0;
   }
+  if (secondary) return { loot: { kind: 'page', id: pick, year }, toast: picnicPageLabel(picnicPageById.get(pick)) };
   return {
     loot: { kind: 'item', id: pick, year },
     toast: text(`Находка · ${hangarPicnicCatalogRecord(pick)?.nameRu || ''}`,
@@ -376,7 +422,7 @@ export function rollHangarPicnicBoardDrop({
 export function collectHangarPicnicBoardLoot(loot, { nowMs = raidNowMs() } = {}) {
   const unavailable = text('Находку нельзя забрать сейчас.', 'This find cannot be collected now.');
   if (!isHangarPicnicEventWindow(nowMs) || getHangarPicnicPackStatus().state !== 'ready'
-      || !loot || !['artifact', 'item'].includes(loot.kind) || loot.year !== cycleYear(nowMs)) {
+      || !loot || !['artifact', 'item', 'page'].includes(loot.kind) || loot.year !== cycleYear(nowMs)) {
     return { keepOnBoard: true, text: unavailable };
   }
   const year = cycleYear(nowMs);
@@ -392,11 +438,23 @@ export function collectHangarPicnicBoardLoot(loot, { nowMs = raidNowMs() } = {})
     }, year);
     if (!saved.ok) return { keepOnBoard: true, text: unavailable };
     progressChanged();
-    openHangarPicnicArtifactModal();
     return {
       kind: 'hangar_picnic_artifact',
-      text: text('Мангал найден! Разожги пикник в ангаре.', 'Brazier found! Light the picnic in the Garage.'),
+      text: text('Мангал найден! Загляни в ангар.', 'Brazier found! Visit the Garage.'),
     };
+  }
+  if (isPlayerHangarPicnicComplete(year)) return { keepOnBoard: true, text: unavailable };
+  if (loot.kind === 'page') {
+    const page = picnicPageById.get(loot.id);
+    if (!page || stage !== 'active' || collection(year).count !== HANGAR_PICNIC_ITEM_IDS.length || !picnicPageUnlocked(page)) {
+      return { keepOnBoard: true, text: unavailable };
+    }
+    const pages = picnicOwnedPages(bucket);
+    if (pages.has(page.id)) return { kind: 'duplicate', text: text('Уже в коллекции.', 'Already collected.') };
+    pages.add(page.id);
+    if (!writeBucket({ secondary: [...pages] }, year).ok) return { keepOnBoard: true, text: unavailable };
+    progressChanged();
+    return { kind: 'hangar_picnic_page', text: `${picnicPageLabel(page)} · ${pages.size}/${picnicPages.length}` };
   }
   const record = hangarPicnicCatalogRecord(loot.id);
   if (!record || stage !== 'active') return { keepOnBoard: true, text: unavailable };
@@ -406,7 +464,7 @@ export function collectHangarPicnicBoardLoot(loot, { nowMs = raidNowMs() } = {})
   }
   owned.add(record.id);
   const patch = { items: [...owned] };
-  if (owned.size >= HANGAR_PICNIC_ITEM_IDS.length) patch.completedAt = Math.floor(nowMs);
+  // 20/20 unlocks pages; only voluntary retirement ends drops.
   const saved = writeBucket(patch, year);
   if (!saved.ok) return { keepOnBoard: true, text: unavailable };
   progressChanged();
@@ -419,7 +477,9 @@ export function collectHangarPicnicBoardLoot(loot, { nowMs = raidNowMs() } = {})
 
 export function isHangarPicnicLootCollectible(loot, nowMs = raidNowMs()) {
   return isHangarPicnicEventWindow(nowMs) && getHangarPicnicPackStatus().state === 'ready'
-    && loot?.year === cycleYear(nowMs) && ['artifact', 'item'].includes(loot?.kind);
+    && loot?.year === cycleYear(nowMs) && !isPlayerHangarPicnicComplete(loot.year)
+    && (['artifact', 'item'].includes(loot.kind) || (loot.kind === 'page' && picnicPageById.has(loot.id)
+      && collection(loot.year).count === HANGAR_PICNIC_ITEM_IDS.length && picnicPageUnlocked(picnicPageById.get(loot.id))));
 }
 
 export function hangarPicnicBoardArtUrl(loot) {
@@ -431,6 +491,7 @@ export function hangarPicnicBoardArtUrl(loot) {
 
 export function hangarPicnicBoardLabel(loot, nowMs = raidNowMs()) {
   if (!loot || loot.year !== cycleYear(nowMs)) return '';
+  if (loot.kind === 'page' && picnicPageById.has(loot.id)) return picnicPageLabel(picnicPageById.get(loot.id));
   if (loot.kind === 'artifact') return text('Мангал', 'Brazier');
   const record = hangarPicnicCatalogRecord(loot.id);
   return record ? text(record.nameRu, record.nameEn) : '';
@@ -450,33 +511,33 @@ function garageEl(id) { return el(id); }
 export function refreshHangarPicnicUi() {
   const nowMs = raidNowMs();
   const { bucket } = readBucket();
-  const retired = isHangarPicnicRetired(readRetire(), nowMs);
-  const live = bucket.stage === 'active' && !isHangarPicnicNotStarted(nowMs) && !isHangarPicnicOver(nowMs);
+  const retired = isPlayerHangarPicnicComplete();
+  const live = !retired && enabled() && bucket.stage === 'active' && !isHangarPicnicNotStarted(nowMs) && !isHangarPicnicOver(nowMs);
   const scene = garageEl(HANGAR_PICNIC_DOM.scene);
   if (scene) scene.hidden = !live;
   if (live) renderHangarPicnicScene();
-  if (bucket.stage === 'artifact_found' && !hangarPicnicArtifactModalShown) {
-    openHangarPicnicArtifactModal();
-  }
+  const inSeason = isHangarPicnicEventWindow(nowMs) && !retired;
+  if (!inSeason) closeHangarPicnicModal();
+  const found = bucket.stage === 'artifact_found';
+  const story = garageEl(HANGAR_PICNIC_DOM.finalModal);
+  if (story && (!inSeason || !found)) story.hidden = true;
+  const talk = text('Поговорить с Дедом о находке', 'Talk to the Old Man about the find');
   const labelEl = garageEl(HANGAR_PICNIC_DOM.label);
-  if (labelEl) labelEl.textContent = text('Пикник в ангаре', 'Picnic in the Hangar');
-  const pendingLabel = garageEl(HANGAR_PICNIC_DOM.pendingLabel);
-  if (pendingLabel) pendingLabel.textContent = text('Мангал найден — разожги пикник в ангаре!', 'Brazier found — light the picnic in the Garage!');
+  if (labelEl) labelEl.textContent = found ? talk : text('Пикник в ангаре', 'Picnic in the Hangar');
   const modalTitle = garageEl(HANGAR_PICNIC_DOM.modalTitle);
   if (modalTitle) modalTitle.textContent = `🍖 ${text('Пикник в ангаре', 'Picnic in the Hangar')}`;
-  const pending = garageEl(HANGAR_PICNIC_DOM.pending);
-  if (pending) pending.hidden = bucket.stage !== 'artifact_found' || isHangarPicnicNotStarted(nowMs);
   const row = garageEl(HANGAR_PICNIC_DOM.row);
   const button = garageEl(HANGAR_PICNIC_DOM.button);
-  const showRow = live && !retired;
+  const showRow = inSeason && (found || live);
   if (row) row.hidden = !showRow;
   if (button) {
     button.hidden = !showRow;
-    button.setAttribute('aria-label', text('Открыть событие «Пикник в ангаре»', 'Open the Picnic in the Hangar event'));
+    button.setAttribute('aria-controls', found ? HANGAR_PICNIC_DOM.finalModal : HANGAR_PICNIC_DOM.modal);
+    button.setAttribute('aria-label', found ? talk : text('Открыть событие «Пикник в ангаре»', 'Open the Picnic in the Hangar event'));
   }
   const progress = garageEl(HANGAR_PICNIC_DOM.progress);
   if (progress) {
-    progress.textContent = showRow ? `${collection().count}/${HANGAR_PICNIC_ITEM_IDS.length}` : '';
+    progress.textContent = showRow && live ? `${collection().count}/${HANGAR_PICNIC_ITEM_IDS.length}` : '';
   }
   // TODO: music button/art visibility (pack-gated, like spring/valentine).
 }
@@ -484,7 +545,7 @@ export function refreshHangarPicnicUi() {
 // Modal tabs: showcase first, then the event's own surfaces. Tab buttons
 // carry data-hangar-picnic-tab; the tabs bar stays hidden until the event is
 // live (the modal still opens for the retired/archive read-only view).
-export const HANGAR_PICNIC_TABS = Object.freeze(['showcase', 'items', 'recipes', 'tales']);
+export const HANGAR_PICNIC_TABS = Object.freeze(['showcase', 'items', 'tales']);
 let activeTab = 'showcase';
 
 function renderHangarPicnicShowcaseTab(body) {
@@ -533,7 +594,7 @@ function renderHangarPicnicShowcaseTab(body) {
   const finishBtn = body.querySelector('.hp-complete-btn');
   if (finishBtn) {
     finishBtn.addEventListener('click', () => {
-      if (completeHangarPicnic().ok) renderHangarPicnicTabBody(body, 'showcase');
+      if (completeHangarPicnic().ok) dropArchivedHangarPicnicTrail();
     });
   }
 }
@@ -560,39 +621,52 @@ function renderHangarPicnicItemsTab(body) {
   body.innerHTML = `<div class="hp-items-grid">${cards}</div>`;
 }
 
-// Secondary collection (31 monster recipes + 10 pilot tales, plan D8) is a
-// follow-up step: the tab shells and gating exist now, catalogs land later.
-export const HANGAR_PICNIC_RECIPES_TOTAL = 31;
-export const HANGAR_PICNIC_TALES_TOTAL = 10;
 
-function renderHangarPicnicSecondaryTab(body, tab) {
-  const isRecipes = tab === 'recipes';
-  const total = isRecipes ? HANGAR_PICNIC_RECIPES_TOTAL : HANGAR_PICNIC_TALES_TOTAL;
-  const { count } = collection();
-  body.innerHTML = `<div class="hp-secondary-empty">`
-    + `<div class="hp-secondary-title">${isRecipes ? text('Рецепты от монстров', 'Monster recipes') : text('Байки пилотов', 'Pilot tales')}</div>`
-    + `<div class="hp-secondary-meta">${hangarPicnicSecondaryCount()}/${total} · ${text('Сначала собери весь главный набор', 'Collect the full main set first')} (${count}/${HANGAR_PICNIC_ITEM_IDS.length})</div>`
-    + `<div class="hp-secondary-note">${text('Вторичная коллекция появится в следующем обновлении сезона.', 'The secondary collection arrives in a later season update.')}</div>`
-    + `</div>`;
+function renderHangarPicnicTalesTab(body) {
+  const owned = picnicOwnedPages(readBucket().bucket);
+  body.innerHTML = `<div class="hp-secondary-empty"><strong>${text('Байки', 'Tales')} · ${owned.size}/${picnicPages.length}</strong></div>`;
+  for (const page of picnicPages) {
+    if (!owned.has(page.id)) continue;
+    const card = document.createElement('details');
+    card.className = 'hp-page';
+    const summary = document.createElement('summary');
+    summary.textContent = picnicPageLabel(page);
+    const content = document.createElement('p');
+    content.textContent = (isEn() ? page.en : page.ru)[2];
+    card.append(summary, content);
+    body.appendChild(card);
+  }
 }
 
 function renderHangarPicnicTabBody(body, tab) {
   if (tab === 'items') return renderHangarPicnicItemsTab(body);
-  if (tab === 'recipes' || tab === 'tales') return renderHangarPicnicSecondaryTab(body, tab);
+  if (tab === 'tales') return renderHangarPicnicTalesTab(body);
   return renderHangarPicnicShowcaseTab(body);
 }
 
+export function refreshHangarPicnicLanguage() {
+  if (!enabled()) return;
+  refreshHangarPicnicUi();
+  if (garageEl(HANGAR_PICNIC_DOM.modal)?.hidden === false) openHangarPicnicModal(activeTab);
+}
+
 export function openHangarPicnicModal(tab = 'showcase') {
-  if (isHangarPicnicNotStarted()) return false;
+  if (!enabled() || isHangarPicnicNotStarted(raidNowMs()) || isHangarPicnicOver(raidNowMs())) return false;
   const modal = garageEl(HANGAR_PICNIC_DOM.modal);
   if (!modal) return false;
   activeTab = HANGAR_PICNIC_TABS.includes(tab) ? tab : 'showcase';
   const { bucket } = readBucket();
-  const retired = isHangarPicnicRetired(readRetire());
+  const retired = isPlayerHangarPicnicComplete();
+  if (retired) return false;
+  if (bucket.stage === 'artifact_found') return openHangarPicnicArtifactModal();
+  if (bucket.stage !== 'active') return false;
   const tabsEl = garageEl(HANGAR_PICNIC_DOM.tabs);
   if (tabsEl) {
     tabsEl.hidden = bucket.stage !== 'active' || retired;
     tabsEl.querySelectorAll('[data-hangar-picnic-tab]').forEach(btn => {
+      const index = HANGAR_PICNIC_TABS.indexOf(btn.dataset.hangarPicnicTab);
+      btn.textContent = (isEn() ? ['🔥 Showcase', '🧺 Items', '📜 Tales']
+        : ['🔥 Витрина', '🧺 Предметы', '📜 Байки'])[index];
       const on = btn.dataset.hangarPicnicTab === activeTab;
       btn.classList.toggle('is-active', on);
       btn.setAttribute('aria-selected', String(on));
@@ -702,7 +776,6 @@ const HANGAR_PICNIC_STAND_ASPECT_H = 524 / 628; // stand.webp 628x524
 const HANGAR_PICNIC_FAN_FRAME = Object.freeze({
   width: 476, height: 926, hubX: 200, hubY: 350, stageSize: 680, perspective: 1800,
 });
-let hangarPicnicArtifactModalShown = false;
 
 // --- artificial sun: battle-stat stages (plan §5, tree garland precedent) ---
 export const HANGAR_PICNIC_SUN_STAGES = Object.freeze([
@@ -742,6 +815,7 @@ export function hangarPicnicSunProgress(stats = hangarPicnicStats()) {
     sum += p;
     if (p >= 1) litStages += 1;
   }
+  if (full) return { litStages: HANGAR_PICNIC_SUN_STAGES.length, full, fraction: 1 };
   return { litStages, full, fraction: sum / HANGAR_PICNIC_SUN_STAGES.length };
 }
 
@@ -749,7 +823,7 @@ function hangarPicnicRecordStats(mutate, nowMs) {
   if (!Number.isFinite(nowMs) || !isHangarPicnicEventWindow(nowMs)) return false;
   const year = cycleYear(nowMs);
   const { bucket } = readBucket(year);
-  if ((bucket.stage || 'none') !== 'active') return false;
+  if (bucket.stage !== 'active' || isPlayerHangarPicnicComplete(year)) return false;
   const before = hangarPicnicSunProgress(hangarPicnicStats(year));
   const stats = hangarPicnicStats(year);
   mutate(stats);
@@ -758,6 +832,7 @@ function hangarPicnicRecordStats(mutate, nowMs) {
   const after = hangarPicnicSunProgress(stats);
   // Milestone-only repaint (tree precedent): plain counter writes stay local.
   if (after.litStages > before.litStages || after.full !== before.full) progressChanged();
+  else hooks.onProgressChanged?.();
   return true;
 }
 
@@ -1026,7 +1101,7 @@ function renderHangarPicnicScene() {
     if (p.sun) {
       if (!(sun.fraction > 0)) continue;
     } else if (p.artifact) {
-      // brazier renders from artifact_found on (it is already found then)
+      if (stage !== 'active') continue;
     } else if (!owned.has(p.catalogId)) {
       continue;
     }
@@ -1090,6 +1165,7 @@ function renderHangarPicnicScene() {
 
 // --- brazier found: activation modal (final-modal shell) ---------------------
 export function activateHangarPicnic(nowMs = raidNowMs()) {
+  if (!isHangarPicnicEventWindow(nowMs)) return false;
   const year = cycleYear(nowMs);
   const { bucket } = readBucket(year);
   if ((bucket.stage || 'none') !== 'artifact_found') return false;
@@ -1099,27 +1175,49 @@ export function activateHangarPicnic(nowMs = raidNowMs()) {
   return true;
 }
 
+const picnicIgnition = [
+  ['Родненький... Я тебя по этой вмятине сразу узнал. Это мы ещё до Щелчка с мужиками картошку запекали.', 'There you are, old friend... I’d know that dent anywhere. That’s from when the lads and I baked potatoes before the Snap.'],
+  ['Состояние объекта удовлетворительное. Коррозия незначительная. Внутри обнаружены остатки древесного угля и один неопознанный органический объект.', 'Condition satisfactory. Minor corrosion. Contents: traces of charcoal and one unidentified organic object.'],
+  ['Картошка, значит, не вся пропала.', 'So we didn’t lose all the potatoes.'],
+  ['Настоятельно рекомендую её утилизировать.', 'I strongly recommend disposing of that one.'],
+  ['Ладно, не ворчи. Мангал есть, теперь бы столик, навес, чего-нибудь холодненького… И солнышка не хватает.', 'All right, quit fussing. We’ve got a grill. Now we need a little table, a canopy, something cold to drink… Could use a bit of sunshine, too.'],
+  ['Восстановление естественного освещения в ангаре невозможно. Однако в резервном отсеке сохранился экспериментальный модуль искусственного солнца.', 'Natural light cannot be restored in the hangar. However, an experimental artificial sun module survived in the reserve bay.'],
+  ['И ты всё это время молчал?!', 'And you’re only telling me this now?!'],
+  ['Для запуска потребуется энергия, получаемая в ходе боевых операций.', 'Powering it up will require energy generated during combat operations.'],
+  ['Ну, значит, ты занимайся солнцем, а я займусь остальным. Ребята вернутся — устроим такой пикник, что ещё сто лет вспоминать будут.', 'Right, you take care of the sun. I’ll handle the rest. When the crew gets back, we’ll have a picnic they’ll still be talking about in a hundred years.'],
+  ['Вношу изменения в назначение ангара.', 'Updating the hangar’s designated purpose.'],
+  ['Какие ещё изменения?', 'What’s changed?'],
+  ['Теперь это место не только для ремонта машин. Но и для отдыха людей.', 'This is no longer just a place for machines to be repaired. It’s a place for people to rest, too.'],
+];
+
 export function openHangarPicnicArtifactModal() {
+  const year = cycleYear();
+  const { bucket } = readBucket(year);
+  if (!isHangarPicnicEventWindow() || bucket.stage !== 'artifact_found') return false;
   const modal = garageEl(HANGAR_PICNIC_DOM.finalModal);
   const body = garageEl(HANGAR_PICNIC_DOM.finalBody);
-  const titleEl = garageEl(HANGAR_PICNIC_DOM.finalTitle);
-  if (!modal || !body || typeof document === 'undefined') return false;
-  hangarPicnicArtifactModalShown = true;
-  if (titleEl) titleEl.textContent = text('Мангал найден!', 'Brazier found!');
+  const title = garageEl(HANGAR_PICNIC_DOM.finalTitle);
+  if (!modal || !body || !title) return false;
+  title.textContent = text('Да будет свет!', 'Let There Be Light!');
   body.replaceChildren();
-  const p = document.createElement('p');
-  p.textContent = text(
-    'Первый огонь уже горит. Дальше — находить предметы пикника в боях и собирать всю сцену в ангаре.',
-    'The first fire is lit. Now find picnic items in battles and complete the scene in the Garage.');
+  for (const [i, line] of picnicIgnition.entries()) {
+    const ded = i % 2 === 0;
+    const p = document.createElement('p');
+    const speaker = document.createElement('strong');
+    speaker.textContent = ded ? text('Дед', 'Old Man') : text('Координатор', 'Coordinator');
+    p.append(speaker, text(...line));
+    body.appendChild(p);
+  }
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'spring-tab hp-artifact-btn';
-  btn.textContent = text('Разжечь пикник', 'Light the picnic');
+  btn.textContent = text('🔥 Разжечь мангал', '🔥 Light the brazier');
   btn.addEventListener('click', () => {
-    activateHangarPicnic();
+    if (year !== cycleYear() || !activateHangarPicnic()) return;
     modal.hidden = true;
   });
-  body.append(p, btn);
+  body.appendChild(btn);
+  body.scrollTop = 0;
   modal.hidden = false;
   return true;
 }
@@ -1127,30 +1225,48 @@ export function openHangarPicnicArtifactModal() {
 // --- dev seeding (panel registry in dev_tools.js DEV_EVENT_BLOCKS) ----------
 // Uniform contract: reader reports { pack, inWindow, ... }; apply refuses
 // outside the pack window; the exact-N seeding writes the CURRENT cycle.
-export function applyDevHangarPicnicProgress({ items } = {}) {
+export function applyDevHangarPicnicProgress({ items, recipes, tales, sun } = {}) {
   if (!isDevToolsEnabled()) return { ok: false, reason: 'dev_disabled' };
-  if (!isHangarPicnicPackWindow()) return { ok: false, reason: 'not_in_window' };
-  const want = Math.max(0, Math.min(HANGAR_PICNIC_ITEM_IDS.length, Math.trunc(Number(items) || 0)));
-  const { bucket } = readBucket();
-  const patch = { items: HANGAR_PICNIC_ITEM_IDS.slice(0, want) }; // exactly N, never N+2
-  if (want > 0 && bucket.stage === 'none') {
-    patch.stage = 'active';
-    patch.startedAt = raidNowMs();
+  if (!isHangarPicnicPackWindow() || getHangarPicnicPackStatus().state !== 'ready') return { ok: false, reason: 'not_in_window' };
+  if (sun !== undefined) {
+    if (!collection().count || !Number.isInteger(sun) || sun < 0 || sun > 6) return { ok: false, reason: 'invalid_sun' };
+    const stats = { maxChain: [0, 6, 8, 8, 8, 10, 12][sun], chains5Plus: sun >= 3 ? 10 : 0,
+      tilesCleared: sun >= 4 ? 120 : 0, specialsKilled: 0 };
+    if (!writeBucket({ stats }).ok) return { ok: false, reason: 'storage_unavailable' };
+    seededProfiles.add(PROFILE_PREFIX);
+    progressChanged();
+    return { ok: true, sun };
   }
-  if (want === 0) { patch.stage = 'none'; patch.startedAt = 0; }
+  const clamp = (value, max) => Math.max(0, Math.min(max, Math.trunc(Number(value) || 0)));
+  const max = HANGAR_PICNIC_ITEM_IDS.length;
+  const want = items === undefined ? collection().count : clamp(items, max);
+  if (want < max && (recipes !== undefined || tales !== undefined)) return { ok: false, reason: 'main_incomplete' };
+  const { bucket } = readBucket();
+  const owned = picnicOwnedPages(bucket);
+  const select = (catalog, value) => value === undefined ? catalog.filter(page => owned.has(page.id))
+    : catalog.slice(0, clamp(value, catalog.length));
+  const patch = {
+    items: HANGAR_PICNIC_ITEM_IDS.slice(0, want), completedAt: null,
+    stage: want ? 'active' : 'none', startedAt: want ? bucket.startedAt || raidNowMs() : 0,
+    secondary: want === max ? [...select(picnicRecipes, recipes), ...select(picnicTales, tales)].map(page => page.id) : [],
+  };
+  if (!want) patch.stats = {};
   const saved = writeBucket(patch);
   if (!saved.ok) return { ok: false, reason: 'storage_unavailable' };
+  seededProfiles.add(PROFILE_PREFIX);
   progressChanged();
   return { ok: true, items: want };
 }
 
 export function readDevHangarPicnicProgress() {
+  const owned = picnicOwnedPages(readBucket().bucket);
   return {
     pack: getHangarPicnicPackStatus().state,
     inWindow: isHangarPicnicPackWindow(),
     items: collection().count,
-    recipes: hangarPicnicSecondaryCount(),
-    tales: 0,
+    recipes: picnicRecipes.filter(page => owned.has(page.id)).length,
+    tales: picnicTales.filter(page => owned.has(page.id)).length,
+    sun: hangarPicnicSunProgress().litStages,
     sunLit: Math.round(hangarPicnicSunProgress(hangarPicnicStats()).fraction * 100),
   };
 }
@@ -1160,24 +1276,39 @@ export function initHangarPicnic() {
   initHangarPicnicPackLoader();
   if (typeof window !== 'undefined' && !window.__RAID_HANGAR_PICNIC_UI_BOUND__) {
     window.__RAID_HANGAR_PICNIC_UI_BOUND__ = true;
+    garageEl(HANGAR_PICNIC_DOM.tabs)?.addEventListener('click', event => {
+      const tab = event.target.closest('[data-hangar-picnic-tab]')?.dataset.hangarPicnicTab;
+      if (tab) openHangarPicnicModal(tab);
+    });
     garageEl(HANGAR_PICNIC_DOM.button)?.addEventListener?.('click', () => openHangarPicnicModal());
     garageEl(HANGAR_PICNIC_DOM.modalClose)?.addEventListener?.('click', closeHangarPicnicModal);
     garageEl(HANGAR_PICNIC_DOM.souvenirClose)?.addEventListener?.('click', () => {
       const modal = garageEl(HANGAR_PICNIC_DOM.souvenirModal);
       if (modal) modal.hidden = true;
     });
-    window.addEventListener('raid:hangar-picnic-pack-status', () => refreshHangarPicnicUi());
+    window.addEventListener('raid:hangar-picnic-pack-status', () => {
+      refreshHangarPicnicUi();
+      dropArchivedHangarPicnicTrail();
+      hooks.onCalendarChanged?.();
+      const modal = garageEl(HANGAR_PICNIC_DOM.souvenirModal);
+      if (modal && !modal.hidden && !isHangarPicnicSouvenirPending()) modal.hidden = true;
+    });
     garageEl(HANGAR_PICNIC_DOM.finalClose)?.addEventListener?.('click', () => {
       const modal = garageEl(HANGAR_PICNIC_DOM.finalModal);
       if (modal) modal.hidden = true;
     });
-    garageEl(HANGAR_PICNIC_DOM.pending)?.addEventListener?.('click', () => {
-      if (readBucket().bucket.stage === 'artifact_found') openHangarPicnicArtifactModal();
+    document.addEventListener('raid:profile-switched', () => {
+      closeHangarPicnicModal();
+      for (const id of [HANGAR_PICNIC_DOM.finalModal, HANGAR_PICNIC_DOM.souvenirModal]) {
+        const modal = garageEl(id);
+        if (modal) modal.hidden = true;
+      }
+      refreshHangarPicnicUi();
+      dropArchivedHangarPicnicTrail();
     });
     document.addEventListener('visibilitychange', () => setHangarPicnicScenePaused(document.hidden));
     window.addEventListener('resize', () => paintHangarPicnicFanMetrics());
   }
   try { dropArchivedHangarPicnicTrail(); } catch (ignored) { /* cosmetic cleanup is best-effort */ }
-  try { maybeAutoRetireHangarPicnic(); } catch (ignored) { /* cosmetic cleanup is best-effort */ }
   refreshHangarPicnicUi();
 }

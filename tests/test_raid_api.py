@@ -977,6 +977,19 @@ class RaidHttpApiTests(AioHTTPTestCase):
         self.assertEqual(opt.status, 204)
         self.assertEqual(opt.headers.get('Access-Control-Allow-Origin'), 'https://boozygrimm.github.io')
 
+    async def test_picnic_profile_survives_two_devices_and_an_old_client(self):
+        headers = {'Authorization': f'tma {build_init_data(801)}'}
+        for item in ('pic_fire_coal_bucket', 'pic_air_smoke_cap', None):
+            data = {'picnic': {'version': 1, 'years': {'2027': {
+                'stage': 'active', 'items': [item],
+            }}}} if item else {}
+            response = await self.client.post('/api/raid/profile/sync', headers=headers, json=data)
+            self.assertEqual(response.status, 200)
+        response = await self.client.get('/api/raid/profile', headers=headers)
+        profile = (await response.json())['profile']
+        self.assertEqual(profile['picnic']['years']['2027']['items'],
+                         ['pic_air_smoke_cap', 'pic_fire_coal_bucket'])
+
     async def test_profile_sync_backfill_runs_and_leaderboard_end_to_end(self):
         # Unauthorized requests fail cleanly
         unauth = await self.client.get('/api/raid/profile')

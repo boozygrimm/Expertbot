@@ -1862,6 +1862,96 @@ async def merge_and_store_raid_profile(
     raise ProfileWriteConflict()
 
 
+# Keep the wire IDs in sync with holiday_foundation/hangar_picnic.mjs.
+_PICNIC_ITEMS = frozenset('''
+pic_fire_coal_bucket pic_fire_basalt_grate pic_fire_obsidian_skewers
+pic_fire_kindling_moss pic_fire_kipyatilo_kettle pic_air_hand_bellows
+pic_air_windmill_fan pic_air_sail_canopy pic_air_cloudfluff_hammock
+pic_air_smoke_cap pic_earth_snack_crate pic_earth_slab_table
+pic_earth_root_chairs pic_earth_boulder_seats pic_earth_firewood_stack
+pic_water_springwater_can pic_water_ice_box pic_water_magitech_washbasin
+pic_water_kvass_supply pic_water_cornichon_jar
+'''.split())
+_PICNIC_PAGES = {f'recipe_{n}' for n in range(2, 33)} | {f'tale_{pilot}' for pilot in VALID_CLASS_IDS}
+_PICNIC_TRAILS = {'trail_picnic_smoke', 'trail_picnic_hangar', 'trail_picnic_sun'}
+_PICNIC_STAGES = ('none', 'artifact_found', 'active')
+_PICNIC_STATS = ('maxChain', 'chains5Plus', 'tilesCleared', 'specialsKilled')
+
+
+def _picnic_bucket(raw: Any, year: int) -> dict[str, Any] | None:
+    if not isinstance(raw, dict) or raw.get('stage') not in _PICNIC_STAGES:
+        return None
+    out: dict[str, Any] = {'stage': raw['stage']}
+    for key, catalog in (('items', _PICNIC_ITEMS), ('secondary', _PICNIC_PAGES),
+                         ('claimedTrails', _PICNIC_TRAILS), ('trailSouvenirs', _PICNIC_TRAILS)):
+        ids = raw.get(key, [])
+        if not isinstance(ids, list) or len(ids) > len(catalog) or any(
+                not isinstance(i, str) or i not in catalog for i in ids):
+            return None
+        out[key] = sorted(set(ids))
+    if out['items'] and out['stage'] != 'active':
+        return None
+    if out['secondary'] and len(out['items']) != len(_PICNIC_ITEMS):
+        return None
+    stats = raw.get('stats', {})
+    if not isinstance(stats, dict):
+        return None
+    out['stats'] = {}
+    for key in _PICNIC_STATS:
+        n = stats.get(key, 0)
+        if type(n) is not int or not 0 <= n <= 10**12:
+            return None
+        out['stats'][key] = n
+    for key in ('startedAt', 'completedAt', 'chosenAt'):
+        stamp = raw.get(key)
+        if stamp is None or (type(stamp) is int and stamp == 0):
+            continue
+        if type(stamp) is not int or not 0 < stamp <= 253402300799999:
+            return None
+        if key == 'completedAt':
+            start = calendar.timegm((year, 6, 10, 0, 0, 0)) * 1000
+            if out['stage'] != 'active' or not start <= stamp < start + 20 * 86400000:
+                return None
+        out[key] = stamp
+    choice = raw.get('selectedTrailId', '')
+    if choice != '' and choice not in out['trailSouvenirs']:
+        return None
+    out['selectedTrailId'] = choice
+    return out
+
+
+def merge_picnic(previous: Any, incoming: Any) -> dict[str, Any] | None:
+    """Per-cycle monotone progress. Earliest choice wins, then smallest ID."""
+    years: dict[str, Any] = {}
+    for data in (previous, incoming):
+        if not isinstance(data, dict) or type(data.get('version')) is not int or data['version'] != 1:
+            continue
+        buckets = data.get('years')
+        if not isinstance(buckets, dict):
+            continue
+        for year, raw in buckets.items():
+            if not isinstance(year, str) or not re.fullmatch('[0-9]{4}', year) or year < '2027':
+                continue
+            new = _picnic_bucket(raw, int(year))
+            if not new:
+                continue
+            old = years.get(year)
+            if old:
+                new['stage'] = max(old['stage'], new['stage'], key=_PICNIC_STAGES.index)
+                for key in ('items', 'secondary', 'claimedTrails', 'trailSouvenirs'):
+                    new[key] = sorted(set(old[key]) | set(new[key]))
+                for key in _PICNIC_STATS:
+                    new['stats'][key] = max(old['stats'][key], new['stats'][key])
+                for key in ('startedAt', 'completedAt'):
+                    if key in old:
+                        new[key] = min(old[key], new.get(key, old[key]))
+                choices = [(b.get('chosenAt', 0), b['selectedTrailId']) for b in (old, new) if b['selectedTrailId']]
+                if choices:
+                    new['chosenAt'], new['selectedTrailId'] = min(choices)
+            years[year] = new
+    return {'version': 1, 'years': years} if years else None
+
+
 def merge_raid_profile(
     existing: dict[str, Any] | None,
     incoming: dict[str, Any],
@@ -2033,6 +2123,9 @@ def merge_raid_profile(
     valentine = merge_valentine(prev.get('valentine'), incoming.get('valentine'))
     if valentine is not None:
         doc_out['valentine'] = valentine
+    picnic = merge_picnic(prev.get('picnic'), incoming.get('picnic'))
+    if picnic:
+        doc_out['picnic'] = picnic
     return doc_out
 
 
@@ -2056,6 +2149,9 @@ def _public_profile_view(doc: dict[str, Any] | None) -> dict[str, Any] | None:
         'client_updated_at': _clamp_int(doc.get('client_updated_at', 0), 0, 9_999_999_999_999, 0),
         'updated_at': _clamp_int(doc.get('updated_at', 0), 0, 9_999_999_999_999, 0),
     }
+    picnic = merge_picnic(doc.get('picnic'), None)
+    if picnic:
+        result['picnic'] = picnic
     raw_valentine = doc.get('valentine')
     if isinstance(raw_valentine, dict) and _safe_valentine_json(raw_valentine):
         result['valentine'] = sanitize_valentine(raw_valentine) or raw_valentine
