@@ -1203,8 +1203,8 @@ export function openHangarPicnicArtifactModal() {
     const finished = index === picnicIgnition.length;
     const line = document.createElement('p');
     const speaker = document.createElement('strong');
-    speaker.textContent = finished ? text('Координатор', 'Coordinator') : text('Дед', 'Grandpa');
-    line.append(speaker, text(...picnicIgnition[finished ? index - 1 : index]));
+    speaker.textContent = text('Дед', 'Grandpa');
+    if (!finished) line.append(speaker, text(...picnicIgnition[index]));
     const action = document.createElement('button');
     action.type = 'button';
     action.className = finished ? 'spring-primary-btn hp-artifact-btn' : 'spring-primary-btn hp-reply';
@@ -1215,7 +1215,8 @@ export function openHangarPicnicArtifactModal() {
       if (!finished) showTurn(index + 2);
       else if (activateHangarPicnic()) modal.hidden = true;
     });
-    body.replaceChildren(line, action);
+    if (finished) body.replaceChildren(action);
+    else body.replaceChildren(line, action);
     if (index) action.focus({ preventScroll: true });
   };
   body.setAttribute('aria-live', 'polite');
