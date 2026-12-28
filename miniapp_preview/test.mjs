@@ -8213,6 +8213,7 @@ test('Spring showcase pots own their layers and no Ded bubble covers the scene',
   assert.ok(childClasses.includes('flower'), 'flower layer lives inside the pot element');
   assert.ok(childClasses.some(c => (c || '').startsWith('seedimg')), 'seed layer lives inside the pot element');
   const css = readFileSync(new URL('./raid_magitech.css', import.meta.url), 'utf8');
+  assert.match(css, /#hangar-picnic-garage-row,\s*[^{}]+#spring-garage-row \{ order:2/, "Picnic uses the Spring row below the garage header");
   assert.match(css, /#spring-garage-row \{ order:2/, 'garage row sits in the picker flow order');
 });
 

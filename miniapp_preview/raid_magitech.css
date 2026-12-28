@@ -2052,6 +2052,7 @@ html.android-app .class-picker:not(.region-mode-open) .picker-main { padding-top
 .class-picker:not(.region-mode-open) .picker-main > #garage-seasonal-banner { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > #valentine-garage-button { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > #valentine-garage-row { order:2; margin:0; }
+.class-picker:not(.region-mode-open) .picker-main > #hangar-picnic-garage-row,
 .class-picker:not(.region-mode-open) .picker-main > #spring-garage-row { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > #spring-garage-pending { order:2; margin:0; }
 .class-picker:not(.region-mode-open) .picker-main > .telegram-status,
