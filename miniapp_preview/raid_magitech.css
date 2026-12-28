@@ -11214,6 +11214,7 @@ html[data-raid-vivid="off"] .raid-orb:is([data-type="sword"],[data-type="arrow"]
 .trail-path-dash { stroke-width: 2; stroke-dasharray: 1 9; animation: trail-spark-flow 1.7s linear infinite; animation-play-state: paused; }
 .trail-orbit { stroke-width: 1.5; stroke-dasharray: 2 11; animation: trail-spark-flow 2.4s linear infinite; animation-play-state: paused; }
 .trail-tip { animation: trail-tip-pulse 1.4s ease-in-out infinite alternate; animation-play-state: paused; transform-box: fill-box; transform-origin: center; }
+.hp-trail-card.is-motion-visible :is(.trail-path-dash, .trail-orbit, .trail-tip),
 .valentine-trail-card.is-motion-visible .trail-path-dash,
 .valentine-trail-card.is-motion-visible .trail-orbit,
 .valentine-trail-card.is-motion-visible .trail-tip { animation-play-state: running; }

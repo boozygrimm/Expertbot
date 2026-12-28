@@ -9455,3 +9455,33 @@ test('Hangar Picnic merge: earlier offline choice, tie by id, distinct years and
   second.years[2027].chosenAt = 100;
   assert.equal(merge(first, second).years[2027].selectedTrailId, 'trail_picnic_smoke');
 });
+
+test('Hangar Picnic pack: late network response cannot restore a closed season', async () => {
+  const { createHangarPicnicPackLoader } = await import('./src/hangar_picnic_pack.mjs');
+  let clock = Date.UTC(2026, 4, 1), cached, release, started;
+  const gate = new Promise(resolve => { release = resolve; });
+  const fetching = new Promise(resolve => { started = resolve; });
+  const loader = createHangarPicnicPackLoader({
+    root: new URL('./content/holidays/hangar_picnic/v2/', import.meta.url).href,
+    now: () => clock, subtle: globalThis.crypto.subtle,
+    store: { get: () => cached, put: value => { cached = value; }, delete: () => { cached = null; } },
+    fetchImpl: async url => {
+      started();
+      await gate;
+      return new Response(readFileSync(new URL(url)));
+    },
+  });
+  assert.equal((await loader.ensure()).state, 'not_due');
+  clock = Date.UTC(2027, 3, 24);
+  const pending = loader.ensure();
+  await fetching;
+  clock = Date.UTC(2027, 5, 30);
+  assert.equal((await loader.ensure()).state, 'not_due');
+  release();
+  assert.equal((await pending).state, 'not_due');
+  assert.equal(loader.getStatus().state, 'not_due');
+  assert.equal(cached, null);
+  clock = Date.UTC(2028, 4, 1);
+  assert.equal((await loader.ensure()).state, 'ready');
+  assert.equal(cached.cycleYear, 2028);
+});

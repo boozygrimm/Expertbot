@@ -1,4 +1,4 @@
-import { isHangarPicnicLootCollectible, hangarPicnicBoardArtUrl, hangarPicnicBoardLabel } from './hangar_picnic_event.js';
+import { isExpiredPicnicLoot, isHangarPicnicLootCollectible, hangarPicnicBoardArtUrl, hangarPicnicBoardLabel } from './hangar_picnic_event.js';
 // miniapp_preview/src/board_combat.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { VISUAL_PREFERENCES, getCursorTrailEnabled, isAndroidApp, isMobileWebView, profileStorage, systemReducedMotion } from './profile_visuals.js';
@@ -2451,6 +2451,13 @@ export function renderCell(cell, idx, view) {
 }
 
 export function renderBoard(chainOrder = []) {
+  // Also covers a checkpoint reopened after the season. A missing pack alone
+  // must never consume a pickup. Use a plain tile without advancing combat RNG.
+  S.board?.forEach((cell, index) => {
+    if (cell?.type === 'ornament' && cell.picnicLoot && isExpiredPicnicLoot(cell.picnicLoot)) {
+      S.board[index] = { type: 'shield' };
+    }
+  });
   const board = qs('#board');
   if (!board) return;
   clearChainGestureGeometry();
