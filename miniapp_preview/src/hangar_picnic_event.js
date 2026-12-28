@@ -1,4 +1,4 @@
-import { isClassUnlocked } from './config_data.js';
+import { isClassUnlocked, CLASS_BY_ID, pilotArtPath, raidPortrait } from './config_data.js';
 // Hangar Picnic event module (annual cycles), built from the
 // event_template skeleton (spring/valentine precedent). Scene art comes
 // from the lazy hangar_picnic pack; the module never blocks on it (§19.7).
@@ -736,18 +736,66 @@ function renderHangarPicnicItemsTab(body) {
 
 function renderHangarPicnicTalesTab(body) {
   const owned = picnicOwnedPages(readBucket().bucket);
-  body.innerHTML = `<div class="hp-secondary-empty"><strong>${text('Байки', 'Tales')} · ${owned.size}/${picnicPages.length}</strong></div>`;
-  for (const page of picnicPages) {
-    if (!owned.has(page.id)) continue;
-    const card = document.createElement('details');
-    card.className = 'hp-page';
-    const summary = document.createElement('summary');
-    summary.textContent = picnicPageLabel(page);
-    const content = document.createElement('p');
-    content.textContent = (isEn() ? page.en : page.ru)[2];
-    card.append(summary, content);
-    body.appendChild(card);
+  const pages = picnicPages.filter(page => owned.has(page.id));
+  const copy = page => isEn() ? page.en : page.ru;
+  const portrait = page => {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.className = 'hp-author';
+    img.src = page.id.startsWith('recipe_')
+      ? raidPortrait({ special: true, type: Number(page.id.slice(7)) })
+      : pilotArtPath(CLASS_BY_ID[page.id.slice(5)].race, 'portrait');
+    return img;
+  };
+  const index = document.createElement('div');
+  index.className = 'hp-index';
+  index.innerHTML = `<div class="hp-secondary-empty"><strong>${text('Байки', 'Tales')} · ${pages.length}/${picnicPages.length}</strong></div>`;
+  let scroll = 0;
+  function read(i) {
+    const page = pages[i];
+    const [author, title, story] = copy(page);
+    const nav = document.createElement('nav');
+    nav.className = 'valentine-letter-nav hp-reader-nav';
+    nav.innerHTML = `<button type="button">‹ ${text('Все байки', 'All tales')}</button>`
+      + `<button type="button" aria-label="${text('Предыдущая', 'Previous')}">‹</button>`
+      + `<span aria-live="polite">${i + 1} / ${pages.length}</span>`
+      + `<button type="button" aria-label="${text('Следующая', 'Next')}">›</button>`;
+    const [back, prev, next] = nav.querySelectorAll('button');
+    back.onclick = () => {
+      body.replaceChildren(index);
+      body.scrollTop = scroll;
+      index.querySelectorAll('.hp-page')[i].focus({ preventScroll: true });
+    };
+    prev.disabled = i === 0;
+    next.disabled = i === pages.length - 1;
+    prev.onclick = () => read(i - 1);
+    next.onclick = () => read(i + 1);
+    const sheet = document.createElement('article');
+    sheet.className = 'valentine-letter-page hp-sheet';
+    sheet.tabIndex = -1;
+    sheet.innerHTML = '<strong></strong><h4></h4><p></p>';
+    sheet.prepend(portrait(page));
+    sheet.querySelector('strong').textContent = author;
+    sheet.querySelector('h4').textContent = title;
+    sheet.querySelector('p').textContent = story;
+    body.replaceChildren(nav, sheet);
+    body.scrollTop = 0;
+    sheet.focus({ preventScroll: true });
   }
+  pages.forEach((page, i) => {
+    const [author, title] = copy(page);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'hp-page';
+    const label = document.createElement('span');
+    const byline = document.createElement('small');
+    byline.textContent = author;
+    label.append(byline, title);
+    button.append(portrait(page), label);
+    button.onclick = () => { scroll = body.scrollTop; read(i); };
+    index.appendChild(button);
+  });
+  body.replaceChildren(index);
 }
 
 function renderHangarPicnicQuestsTab(body) {
