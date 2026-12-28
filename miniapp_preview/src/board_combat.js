@@ -1,3 +1,4 @@
+import { isHangarPicnicLootCollectible, hangarPicnicBoardArtUrl, hangarPicnicBoardLabel } from './hangar_picnic_event.js';
 // miniapp_preview/src/board_combat.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { VISUAL_PREFERENCES, getCursorTrailEnabled, isAndroidApp, isMobileWebView, profileStorage, systemReducedMotion } from './profile_visuals.js';
@@ -606,6 +607,12 @@ export function tileSymbol(cell, cellIdx = 0) {
   if (cell.type === 'trophy') return `<img class="trophy-art" src="${TROPHY_IMAGE}" alt="" decoding="async">`;
   if (cell.type === 'ornament') {
     if (cell.fortune) return '<img class="cookie-art" src="__RAID_FORTUNE_COOKIE__" alt="" decoding="async">';
+    if (cell.picnicLoot) {
+      const art = hangarPicnicBoardArtUrl(cell.picnicLoot);
+      const glyph = cell.picnicLoot.id?.startsWith('tale_') ? '📜' : '🍖';
+      return art ? `<img class="ornament-art spring-loot-art" src="${art}" alt="" decoding="async">`
+        : `<span class="hp-loot" aria-hidden="true">${glyph}</span>`;
+    }
     if (cell.springLoot) {
       const art = springBoardArtUrl(cell.springLoot);
       return art ? `<img class="ornament-art spring-loot-art" src="${art}" alt="" decoding="async">`
@@ -2326,7 +2333,7 @@ export function renderCell(cell, idx, view) {
     orb.style.setProperty('--orb-mid', look.mid); orb.style.setProperty('--orb-dark', look.dark);
     view.lookKey = lookKey;
   }
-  const key = `${cell.type}:${!!cell.acid}:${!!cell.mana}:${!!cell.explosive}:${!!cell.magicSword}:${isSkull ? s.uid : ''}:${cell.ornamentId || ''}:${cell.festiveGear?.kind || ''}:${cell.festiveGear?.classId || ''}:${cell.fortune ? 'fortune' : ''}:${cell.valentineLoot?.kind || ''}:${cell.valentineLoot?.id || ''}:${cell.valentineLoot?.year || ''}:${cell.valentineLoot ? valentineBoardLabel(cell.valentineLoot) : ''}:${cell.springLoot?.kind || ''}:${cell.springLoot?.id || ''}:${cell.springLoot?.capsuleKind || ''}:${cell.springLoot?.year || ''}:${cell.springLoot ? springBoardLabel(cell.springLoot) : ''}`;
+  const key = `${cell.type}:${!!cell.acid}:${!!cell.mana}:${!!cell.explosive}:${!!cell.magicSword}:${isSkull ? s.uid : ''}:${cell.ornamentId || ''}:${cell.festiveGear?.kind || ''}:${cell.festiveGear?.classId || ''}:${cell.fortune ? 'fortune' : ''}:${cell.valentineLoot?.kind || ''}:${cell.valentineLoot?.id || ''}:${cell.valentineLoot?.year || ''}:${cell.valentineLoot ? valentineBoardLabel(cell.valentineLoot) : ''}:${cell.picnicLoot?.id || ''}:${cell.picnicLoot?.year || ''}:${cell.picnicLoot ? hangarPicnicBoardLabel(cell.picnicLoot) : ''}:${cell.springLoot?.kind || ''}:${cell.springLoot?.id || ''}:${cell.springLoot?.capsuleKind || ''}:${cell.springLoot?.year || ''}:${cell.springLoot ? springBoardLabel(cell.springLoot) : ''}`;
   if (view.key !== key) {
     const weapon = ['sword', 'arrow'].includes(cell.type);
     // Parse each new orb and its resource art together, instead of reparsing an
@@ -2395,6 +2402,9 @@ export function renderCell(cell, idx, view) {
         case 'ornament':
           label = cell.fortune
             ? tx('Печенька судьбы: тапни, чтобы забрать без хода врагов', 'tileFortuneCookie')
+            : cell.picnicLoot
+            ? hangarPicnicBoardLabel(cell.picnicLoot) + (isHangarPicnicLootCollectible(cell.picnicLoot)
+              ? tx(': тапни, чтобы забрать без хода врагов', 'tileEventLootPickup') : '')
             : cell.springLoot
             ? springBoardLabel(cell.springLoot) + (isSpringLootCollectible(cell.springLoot)
               ? tx(': тапни, чтобы забрать без хода врагов', 'tileEventLootPickup') : '')

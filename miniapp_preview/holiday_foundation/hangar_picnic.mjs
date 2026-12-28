@@ -261,7 +261,7 @@ export function hangarPicnicBucket(data, year) {
 // One-time souvenir pick, written into ONE cycle's bucket. A settled pick
 // never changes and never reopens (already_chosen); recording the same id
 // again is a no-op success (sync retry safety).
-export function recordHangarPicnicTrailSouvenir(storage, { year, selectedTrailId, availableTrailIds = [] } = {}) {
+export function recordHangarPicnicTrailSouvenir(storage, { year, selectedTrailId, availableTrailIds = [], chosenAt = raidNowMs() } = {}) {
   if (!validYear(year)) return { ok: false, reason: 'invalid_year' };
   if (!TRAIL_SET.has(selectedTrailId) || !Array.isArray(availableTrailIds)
       || availableTrailIds.some(id => !TRAIL_SET.has(id))) {
@@ -284,7 +284,7 @@ export function recordHangarPicnicTrailSouvenir(storage, { year, selectedTrailId
       ? { ok: true, added: false, selectedTrailId: oldChoice, ids: bucket.trailSouvenirs }
       : { ok: false, reason: 'already_chosen', selectedTrailId: oldChoice };
   }
-  progress.data.years[String(year)] = { ...bucket, trailSouvenirs: ids, selectedTrailId };
+  progress.data.years[String(year)] = { ...bucket, trailSouvenirs: ids, selectedTrailId, chosenAt };
   try { storage.setItem(HANGAR_PICNIC_PROGRESS_KEY, JSON.stringify(progress.data)); }
   catch (ignored) { return { ok: false, reason: 'storage_unavailable' }; }
   return { ok: true, added: true, selectedTrailId, ids };
@@ -346,4 +346,66 @@ export function writeHangarPicnicRetire(storage, rawRecord) {
   try { storage.setItem(HANGAR_PICNIC_PROGRESS_KEY, JSON.stringify(progress.data)); }
   catch (ignored) { return { ok: false }; }
   return { ok: true, retire: rec };
+}
+
+// Guest linking and cloud sync use the same per-year merge. IDs are stable
+// across locales; an expired season can still be restored from a backup.
+export const HANGAR_PICNIC_RECIPES_TOTAL = 31;
+export const HANGAR_PICNIC_TALES_TOTAL = 10;
+export const HANGAR_PICNIC_PAGE_IDS = Object.freeze([
+  ...Array.from({ length: HANGAR_PICNIC_RECIPES_TOTAL }, (_, i) => `recipe_${i + 2}`),
+  ...['adventurer', 'barbarian', 'mage', 'ranger', 'rogue', 'paladin', 'priest', 'raider', 'warrior', 'assassin'].map(id => `tale_${id}`),
+]);
+const picnicCatalogs = { items: HANGAR_PICNIC_ITEM_IDS, secondary: HANGAR_PICNIC_PAGE_IDS,
+  claimedTrails: HANGAR_PICNIC_TRAIL_IDS, trailSouvenirs: HANGAR_PICNIC_TRAIL_IDS };
+const picnicStages = ['none', 'artifact_found', 'active'];
+const picnicStats = ['maxChain', 'chains5Plus', 'tilesCleared', 'specialsKilled'];
+
+function validPicnicBucket(bucket, year) {
+  if (!isRecord(bucket) || !picnicStages.includes(bucket.stage)) return false;
+  for (const [key, ids] of Object.entries(picnicCatalogs)) {
+    const values = bucket[key];
+    if (values !== undefined && (!Array.isArray(values) || values.length > ids.length || values.some(id => !ids.includes(id)))) return false;
+  }
+  if (bucket.items?.length && bucket.stage !== 'active') return false;
+  if (bucket.secondary?.length && new Set(bucket.items).size !== HANGAR_PICNIC_ITEM_IDS.length) return false;
+  if (bucket.selectedTrailId !== undefined && bucket.selectedTrailId !== '' && !bucket.trailSouvenirs?.includes(bucket.selectedTrailId)) return false;
+  if (bucket.stats !== undefined && !isRecord(bucket.stats)) return false;
+  for (const key of picnicStats) {
+    const n = bucket.stats?.[key];
+    if (n !== undefined && (!Number.isSafeInteger(n) || n < 0 || n > 1e12)) return false;
+  }
+  for (const key of ['startedAt', 'completedAt', 'chosenAt']) {
+    const n = bucket[key];
+    if (n != null && (!Number.isSafeInteger(n) || n < 0 || n > 253402300799999)) return false;
+  }
+  const dates = hangarPicnicDates(year);
+  return !bucket.completedAt || (bucket.stage === 'active' && bucket.completedAt >= dates.retireAt && bucket.completedAt < dates.endAt);
+}
+
+export function mergeHangarPicnicProgress(local, incoming) {
+  if (local?.version !== 1 || incoming?.version !== 1 || !isRecord(local.years) || !isRecord(incoming.years)) return null;
+  const years = { ...local.years };
+  for (const [year, other] of Object.entries(incoming.years)) {
+    if (!/^\d{4}$/.test(year) || Number(year) < HANGAR_PICNIC_FIRST_CYCLE_YEAR || !validPicnicBucket(other, Number(year))) continue;
+    const current = years[year] ?? { stage: 'none' };
+    if (!validPicnicBucket(current, Number(year))) continue;
+    const next = { ...current };
+    next.stage = picnicStages[Math.max(picnicStages.indexOf(current.stage), picnicStages.indexOf(other.stage))];
+    for (const key of Object.keys(picnicCatalogs)) next[key] = [...new Set([...(current[key] || []), ...(other[key] || [])])].sort();
+    next.stats = { ...current.stats };
+    for (const key of picnicStats) next.stats[key] = Math.max(current.stats?.[key] || 0, other.stats?.[key] || 0);
+    for (const key of ['startedAt', 'completedAt']) {
+      if (other[key]) next[key] = Math.min(current[key] || other[key], other[key]);
+    }
+    // Legacy choices without a timestamp predate timestamped ones.
+    const choice = [current, other].filter(b => b.selectedTrailId).sort((a, b) =>
+      (a.chosenAt || 0) - (b.chosenAt || 0) || (a.selectedTrailId === b.selectedTrailId ? 0 : a.selectedTrailId < b.selectedTrailId ? -1 : 1))[0];
+    if (choice) {
+      next.selectedTrailId = choice.selectedTrailId;
+      next.chosenAt = choice.chosenAt || 0;
+    }
+    years[year] = next;
+  }
+  return { ...local, years };
 }

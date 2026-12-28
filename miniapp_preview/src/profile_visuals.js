@@ -1,3 +1,4 @@
+import { HANGAR_PICNIC_PROGRESS_KEY, mergeHangarPicnicProgress } from '../holiday_foundation/hangar_picnic.mjs';
 // miniapp_preview/src/profile_visuals.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
 import { CLASSES, CLASS_CONFIG_KEY, CLASS_LEVELS_KEY, loadClassConfigs, loadClassLevels, loadRaidAppearance, loadStoredClassId, normaliseClassConfig, set_classConfigs, set_classLevels, set_selectedClassId } from './config_data.js';
@@ -349,6 +350,14 @@ function mergeGuestStorageIntoTarget(guestPrefix, targetPrefix) {
       if (mergedRaw !== tRaw) writeRaw(targetPrefix, key, mergedRaw);
     } catch (e) {}
   };
+  try {
+    const guest = readRaw(guestPrefix, HANGAR_PICNIC_PROGRESS_KEY);
+    if (guest) {
+      const target = readRaw(targetPrefix, HANGAR_PICNIC_PROGRESS_KEY);
+      const merged = mergeHangarPicnicProgress(target ? JSON.parse(target) : { version: 1, years: {} }, JSON.parse(guest));
+      if (merged && Object.keys(merged.years).length) writeRaw(targetPrefix, HANGAR_PICNIC_PROGRESS_KEY, JSON.stringify(merged));
+    }
+  } catch { /* Leave unreadable profile data intact. */ }
   for (const key of ['raid:cosmetics:v1', 'raid:advent:v2', 'raid:advent:v1', 'raid:dailyTopRuleHistory:v1', 'raid:seasonal', 'raid:beer:v1']) {
     mergeJsonBlob(key);
   }

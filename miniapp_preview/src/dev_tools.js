@@ -1,3 +1,4 @@
+import { ensureHangarPicnicPack } from './hangar_picnic_pack.mjs';
 // Dev tools wiring (debug builds only — gate lives in dev_clock.js).
 // Release and browser builds never see the fieldset: it stays hidden and the
 // offset is ignored. Debug-only, guest-only testing; never sync a seeded
@@ -10,7 +11,7 @@ import { pickerOpen, renderClassPicker } from './modals_garage.js';
 import { applyDevValentineProgress, readDevValentineProgress } from './valentine_event.js';
 import { SPRING_POT_COUNT } from '../holiday_foundation/spring.mjs';
 import { applyDevSpringProgress, readDevSpringProgress } from './spring_event.js';
-import { HANGAR_PICNIC_ITEM_IDS } from '../holiday_foundation/hangar_picnic.mjs';
+import { HANGAR_PICNIC_ITEM_IDS, HANGAR_PICNIC_RECIPES_TOTAL, HANGAR_PICNIC_TALES_TOTAL } from '../holiday_foundation/hangar_picnic.mjs';
 import { applyDevHangarPicnicProgress, readDevHangarPicnicProgress } from './hangar_picnic_event.js';
 import { applyDevTreeProgress, readDevTreeProgress } from './seasonal_event.js';
 import { ensureValentinePack } from './valentine_pack.mjs';
@@ -122,7 +123,7 @@ const DEV_EVENT_BLOCKS = [
   },
   {
     id: 'hangar_picnic', title: 'Пикник в ангаре', titleKey: 'devBlockHangarPicnic',
-    help: 'Ползунок перезаписывает прогресс пикника: мангал и предметы по порядку каталога; солнце — от боевой статистики.',
+    help: 'Рецепты и байки доступны при 20/20. Уменьшение числа предметов сбросит обе коллекции.',
     helpKey: 'devHangarPicnicHelp', helpId: 'dev-hangar-picnic-help',
     statusEvent: 'raid:hangar-picnic-pack-status',
     read: () => readDevHangarPicnicProgress(),
@@ -136,6 +137,19 @@ const DEV_EVENT_BLOCKS = [
             : tx('Пак не загружен', 'devSpringPackMissing'),
         enabled: state => state.inWindow && state.pack === 'ready',
         apply: value => applyDevHangarPicnicProgress({ items: value }) },
+      { id: 'dev-picnic-sun', valueId: 'dev-picnic-sun-value', label: 'Искусственное солнце', labelKey: 'devPicnicSun',
+        min: 0, max: 6, main: true, get: state => state.sun, getText: state => `${state.sun}/6 · ${state.sunLit}%`,
+        enabled: state => state.inWindow && state.pack === 'ready' && state.items > 0,
+        apply: value => applyDevHangarPicnicProgress({ sun: value }) },
+      ...['recipes', 'tales'].map(key => ({
+        id: `dev-hangar-picnic-${key}`, valueId: `dev-hangar-picnic-${key}-value`,
+        label: key === 'recipes' ? 'Рецепты монстров' : 'Байки пилотов',
+        labelKey: key === 'recipes' ? 'devPicnicRecipes' : 'devPicnicTales',
+        min: 0, max: key === 'recipes' ? HANGAR_PICNIC_RECIPES_TOTAL : HANGAR_PICNIC_TALES_TOTAL,
+        get: state => state[key], getText: state => `${state[key]}/${key === 'recipes' ? HANGAR_PICNIC_RECIPES_TOTAL : HANGAR_PICNIC_TALES_TOTAL}`,
+        enabled: state => state.inWindow && state.pack === 'ready' && state.items === HANGAR_PICNIC_ITEM_IDS.length,
+        apply: value => applyDevHangarPicnicProgress({ [key]: value }),
+      })),
     ],
   },
   {
@@ -292,6 +306,7 @@ export function initDevTools() {
     refreshClock();
     // Moving the calendar into an event window is what unlocks its pack, so
     // reload packs and repaint showcases without a restart.
+    void ensureHangarPicnicPack();
     if (isDevToolsEnabled()) void ensureValentinePack().then(() => { refreshAllDevSliders(); });
   };
   const settleDrum = kind => {
@@ -419,6 +434,7 @@ export function initDevTools() {
 
   clockReset?.addEventListener('click', () => {
     setDevClockOffsetMs(0);
+    void ensureHangarPicnicPack();
     refreshClock();
     refreshAllDevSliders();
   });

@@ -1,5 +1,8 @@
 // miniapp_preview/src/state_storage.js
 // Modular ES source for RAID: Магия стали (bundled via esbuild).
+import { HANGAR_PICNIC_ARTIFACT_ID, HANGAR_PICNIC_ITEM_IDS } from '../holiday_foundation/hangar_picnic.mjs';
+import { SPRING_POT_IDS } from '../holiday_foundation/spring.mjs';
+import { isHangarPicnicPageId } from './hangar_picnic_event.js';
 import { profileStorage } from './profile_visuals.js';
 import { reservedPilotCallsign } from './pilot_callsigns.js';
 import { langLocale, tData, tx } from './i18n.js';
@@ -308,7 +311,7 @@ export function readSavedItem(value, offer = false) {
   return value;
 }
 export function readSavedCell(cell, elemental) {
-  saveObject(cell, ['type', 'skull', 'broken', 'mana', 'acid', 'explosive', 'magicSword', 'arrow', 'frozen', 'burn', 'fireDamage', 'fireSafe', 'stunned', 'frozenTurn', 'matched', 'appearance', 'ornamentId', 'isArtifact', 'festiveGear', 'valentineLoot', 'fortune', ...(elemental ? ['element'] : [])], ['type']);
+  saveObject(cell, ['type', 'skull', 'broken', 'mana', 'acid', 'explosive', 'magicSword', 'arrow', 'frozen', 'burn', 'fireDamage', 'fireSafe', 'stunned', 'frozenTurn', 'matched', 'appearance', 'ornamentId', 'isArtifact', 'festiveGear', 'valentineLoot', 'springLoot', 'picnicLoot', 'fortune', ...(elemental ? ['element'] : [])], ['type']);
   const weapon = ['sword', 'arrow'].includes(cell.type);
   if (elemental && weapon) saveCheck(typeof cell.element === 'string' && RAID_ELEMENTS.includes(cell.element));
   else saveCheck(!Object.hasOwn(cell, 'element'));
@@ -321,6 +324,24 @@ export function readSavedCell(cell, elemental) {
       saveCheck(cell.type === 'ornament');
       saveObject(value, ['kind', 'classId']);
       saveCheck(['hat', 'garland'].includes(value.kind) && !!classDefinition(value.classId));
+      continue;
+    }
+    // A checkpoint may outlive the season. Validate identity here, not the
+    // current date, pack state or pilot unlocks; those gate pickup instead.
+    if (key === 'picnicLoot' || key === 'springLoot') {
+      saveCheck(cell.type === 'ornament');
+      const capsule = key === 'springLoot' && value?.kind === 'capsule';
+      saveObject(value, ['kind', capsule ? 'capsuleKind' : 'id', 'year']);
+      saveNumber(value.year, 2000, 9999, true);
+      if (key === 'picnicLoot') {
+        saveCheck((value.kind === 'artifact' && value.id === HANGAR_PICNIC_ARTIFACT_ID)
+          || (value.kind === 'item' && HANGAR_PICNIC_ITEM_IDS.includes(value.id))
+          || (value.kind === 'page' && isHangarPicnicPageId(value.id)));
+      } else if (capsule) {
+        saveCheck(['pilot', 'monster'].includes(value.capsuleKind));
+      } else {
+        saveCheck(value.kind === 'seed' && SPRING_POT_IDS.includes(value.id));
+      }
       continue;
     }
     if (key === 'valentineLoot') {
@@ -344,7 +365,7 @@ export function readSavedCell(cell, elemental) {
     // Old ornament/artifact saves remain unchanged; event tiles (festive gear,
     // valentine loot, fortune cookies) carry exactly one strictly validated
     // payload, never two kinds and never the artifact marker.
-    const payloads = ['ornamentId', 'festiveGear', 'valentineLoot', 'fortune'].filter(k => Object.hasOwn(cell, k));
+    const payloads = ['ornamentId', 'festiveGear', 'valentineLoot', 'springLoot', 'picnicLoot', 'fortune'].filter(k => Object.hasOwn(cell, k));
     saveCheck(payloads.length === 1);
     saveCheck(!Object.hasOwn(cell, 'isArtifact') || payloads[0] === 'ornamentId');
   }

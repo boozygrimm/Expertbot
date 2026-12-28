@@ -750,6 +750,40 @@ test('built raid run save: event ornament cells (festive gear, valentine loot, f
   } finally { b.dom.window.close(); }
 });
 
+test('built raid run save: picnic and spring loot survive reload, invalid cells preserve the last checkpoint', async () => {
+  let b = await openRaid();
+  try {
+    const cells = [
+      { picnicLoot: { kind: 'artifact', id: 'picnic_mangal', year: 2027 } },
+      { picnicLoot: { kind: 'item', id: 'pic_fire_coal_bucket', year: 2027 } },
+      { picnicLoot: { kind: 'page', id: 'recipe_2', year: 2027 } },
+      { picnicLoot: { kind: 'page', id: 'tale_adventurer', year: 2027 } },
+      { springLoot: { kind: 'seed', id: 'spr_fire_pyromaniac', year: 2027 } },
+      ...['pilot', 'monster'].map(capsuleKind => ({ springLoot: { kind: 'capsule', capsuleKind, year: 2027 } })),
+    ].map(payload => ({ type: 'ornament', ...payload }));
+    const board = b.raid.state.board;
+    cells.forEach((cell, i) => { board[i] = cell; });
+    assert.equal(b.raid.saveRun(), true);
+    const page = cells[2].picnicLoot;
+    for (const cell of [
+      { ...cells[0], type: 'coin' }, { ...cells[0], fortune: true },
+      { ...cells[0], ...cells[4] }, { ...cells[1], isArtifact: true },
+      ...[{ kind: 'item' }, { id: 'recipe_33' }, { id: 'tale_missing' }, { year: '2027' },
+        { year: 2027.5 }, { extra: true }].map(patch => ({ type: 'ornament', picnicLoot: { ...page, ...patch } })),
+      { type: 'ornament', springLoot: { kind: 'capsule', capsuleKind: 'other', year: 2027 } },
+    ]) {
+      board[0] = cell;
+      assert.equal(b.raid.saveRun(), false, JSON.stringify(cell));
+    }
+    const saved = raidStorageSnapshot(b.dom);
+    b.dom.window.close();
+    b = await openRaid({ saved, start: false });
+    b.dom.window.document.querySelector('#picker-resume').click();
+    assert.deepEqual(JSON.parse(JSON.stringify(b.raid.state.board.slice(0, cells.length))), cells);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
 test('built raid achievements: actual XP milestone notifies without stealing focus; a partial level draft cannot be bypassed by the reader', async () => {
   const b = await openRaid(), { raid, dom } = b, doc = dom.window.document;
   try {
@@ -7331,6 +7365,8 @@ for (const legacyTarget of [false, true]) test(`magitech Android bridge: guest m
     start: false,
     url: 'https://appassets.androidplatform.net/lunapark-raid-magitech.html?android=1&api=https://cloud.example',
     saved: {
+      [magitechKey('raid:hangar_picnic:v1')]: JSON.stringify({ version: 1, years: { 2027: { stage: 'active', items: ['pic_fire_coal_bucket'] } } }),
+      [magitechAccountKey(777, 'raid:hangar_picnic:v1')]: JSON.stringify({ version: 1, years: { 2027: { stage: 'active', items: ['pic_air_smoke_cap'] } } }),
       'raid:magitech:classLevels': JSON.stringify({ mage: 3 }),
       [magitechKey('raid:cosmetics:v1')]: JSON.stringify({
         unlocked: ['ribbon_frost'], equipped: {}, stamps: { ribbon_frost: 2027 },
@@ -7540,6 +7576,7 @@ for (const legacyTarget of [false, true]) test(`magitech Android bridge: guest m
     assert.equal(mergeCall.body.guest_token, 'raid_app_guest_token_1234567890abcdef');
     const syncCall = fetchCalls.find(c => c.path === '/api/raid/profile/sync' && c.auth === 'Bearer raid_app_test_token_1234567890abcdefghij');
     assert.ok(syncCall, 'auto-sync triggered after Android Telegram login');
+    assert.deepEqual(syncCall.body.picnic.years[2027].items, ['pic_air_smoke_cap', 'pic_fire_coal_bucket']);
     assert.equal(syncCall.body.class_levels.mage, 3, 'guest mage level merged and uploaded to Telegram cloud');
     assert.equal(syncCall.body.cosmetics.souvenirs['2027-winter'].id, 'ribbon_frost', 'guest and account choices converge on the earlier pick');
     assert.equal(syncCall.body.cosmetics.souvenirs['2028-winter'].id, 'frame_polaris', 'invalid guest data cannot displace a valid account choice');
@@ -13459,7 +13496,8 @@ test('dev tools (debug gate): hidden in release, date shift and mech-level seedi
         buttonsDisabled: [...(wrap?.querySelectorAll('button') || [])].every(btn => btn.disabled),
       };
     };
-    const seasonalFields = ['dev-gifts-slider', 'dev-cards-slider', 'dev-spring-slider',
+    const seasonalFields = ['dev-picnic-sun', 'dev-hangar-picnic-slider', 'dev-hangar-picnic-recipes', 'dev-hangar-picnic-tales',
+      'dev-gifts-slider', 'dev-cards-slider', 'dev-spring-slider',
       'dev-tree-ornaments-slider', 'dev-tree-garlands-slider'];
     for (const id of seasonalFields) {
       const field = devField(id);
@@ -13531,4 +13569,139 @@ test('dev tools (debug gate): hidden in release, date shift and mech-level seedi
       .every(name => packStatuses.includes(name)));
     assert.deepEqual(b2.errors, []);
   } finally { b2.dom.window.close(); }
+});
+
+test('Hangar Picnic wardrobe: choose once without a pack, archive all other trails', async () => {
+  const key = magitechKey('raid:hangar_picnic:v1');
+  const trails = ['trail_picnic_smoke', 'trail_picnic_hangar'];
+  const b = await openMagitech({ start: false,
+    saved: { [key]: JSON.stringify({ version: 1, years: { 2027: { stage: 'active', claimedTrails: trails } } }),
+      [magitechKey('raid:cosmetics:v1')]: JSON.stringify({ version: 1, unlocked: trails, equipped: { trail: trails[1] } }) },
+    setup(w) {
+      wardrobeClock(w, '2027-07-01T12:00:00Z');
+      w.RaidDebug = { toolsEnabled: () => true };
+      w.fetch = () => Promise.reject(new Error('offline'));
+    },
+  });
+  try {
+    const doc = b.dom.window.document;
+    b.raid.openAdventModal('wardrobe');
+    assert.equal(b.raid.equipCosmetic('trail', trails[1]), false);
+    doc.querySelector('#wardrobe-picnic-souvenir-open').click();
+    const choices = doc.querySelectorAll('.hp-souvenir-btn');
+    assert.equal(choices.length, 2);
+    choices[0].click();
+    choices[1].click();
+    assert.equal(JSON.parse(b.dom.window.localStorage.getItem(key)).years['2027'].selectedTrailId, trails[0]);
+    assert.equal(b.raid.equipCosmetic('trail', trails[0]), true);
+    assert.equal(b.raid.equipCosmetic('trail', trails[1]), false);
+    b.raid.openAdventModal('wardrobe');
+    assert.equal(doc.querySelector('#wardrobe-picnic-souvenir-open'), null);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('Hangar Picnic cloud: two clients exchange collections through profile sync', async () => {
+  const id = 88042, key = magitechAccountKey(id, 'raid:hangar_picnic:v1');
+  const profile = {};
+  const options = { start: false, url: 'https://raid.test/?telegram=1&api=https://cloud.example', setup(w) {
+    w.Telegram = { WebApp: { initData: 'user=%7B%22id%22%3A88042%7D&auth_date=1700000000&hash=ok',
+      initDataUnsafe: { user: { id, first_name: 'Pilot' } } } };
+    w.fetch = async (url, init = {}) => {
+      if (!String(url).endsWith('/api/raid/profile/sync')) return { ok: false, status: 404 };
+      const { picnic } = JSON.parse(init.body);
+      if (picnic) profile.picnic = picnic;
+      return { ok: true, status: 200, async json() { return { ok: true, profile }; } };
+    };
+  } };
+  const a = await openMagitech({ ...options, saved: { [key]: JSON.stringify({ version: 1,
+    years: { 2027: { stage: 'active', items: ['pic_fire_coal_bucket'], stats: { maxChain: 8 } } } }) } });
+  try {
+    await a.raid.syncCloudProfileNow();
+    await until(() => !!profile.picnic);
+  } finally { a.dom.window.close(); }
+  const b = await openMagitech(options);
+  try {
+    await b.raid.syncCloudProfileNow();
+    const store = b.dom.window.localStorage;
+    await until(() => !!store.getItem(key));
+    const bucket = JSON.parse(store.getItem(key)).years['2027'];
+    assert.deepEqual(bucket.items, ['pic_fire_coal_bucket']);
+    assert.equal(bucket.stats.maxChain, 8);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
+});
+
+test('Hangar Picnic debug: local v1 pack, boss drop, garage activation, presets and fortune handoff', async () => {
+  let status;
+  const b = await openMagitech({ setup(w) {
+    wardrobeClock(w, '2027-05-15T12:00:00Z');
+    w.RaidDebug = { toolsEnabled: () => true };
+    w.addEventListener('raid:hangar-picnic-pack-status', e => { status = e.detail.state; });
+    w.Blob = Blob;
+    w.TextDecoder = TextDecoder;
+    w.URL.createObjectURL = () => 'blob:picnic';
+    Object.defineProperty(w.crypto, 'subtle', { value: require('node:crypto').webcrypto.subtle });
+    w.indexedDB = { open() {
+      const request = { result: { transaction() {
+        const tx = { objectStore: () => ({ get() {
+          const read = {};
+          queueMicrotask(() => read.onsuccess());
+          return read;
+        }, put() {}, delete() {} }) };
+        queueMicrotask(() => tx.oncomplete?.());
+        return tx;
+      } } };
+      queueMicrotask(() => request.onsuccess());
+      return request;
+    } };
+    w.fetch = async url => {
+      const match = String(url).match(/\/hangar_picnic\/v1\/([a-z0-9_]+\.(?:json|webp))$/);
+      if (!match) return { ok: false, status: 404 };
+      const data = require('node:fs').readFileSync(`${root}/miniapp_preview/content/holidays/hangar_picnic/v1/${match[1]}`);
+      return { ok: true, arrayBuffer: async () => Uint8Array.from(data).buffer };
+    };
+  } });
+  try {
+    await until(() => !!status);
+    assert.equal(status, 'ready');
+    const doc = b.dom.window.document, r = b.raid;
+    const slot = killFestiveBoss(b);
+    assert.equal(r.state.board[slot].picnicLoot.kind, 'artifact');
+    assert.equal(r.claimOrnament(slot), true);
+    assert.equal(doc.querySelector('#hangar-picnic-final-modal').hidden, true);
+    doc.querySelector('#hangar-picnic-garage-button').click();
+    doc.querySelector('.hp-artifact-btn').click();
+    assert.equal(doc.querySelector('#garage-hangar-picnic-scene').hidden, false);
+    doc.querySelector('[data-dev-field="dev-hangar-picnic-slider"] [data-dev-preset="20"]').click();
+    doc.querySelector('[data-dev-field="dev-picnic-sun"] [data-dev-preset="6"]').click();
+    assert.match(doc.querySelector('#dev-picnic-sun-value').textContent, /100%/);
+    const bucket = () => JSON.parse(b.dom.window.localStorage.getItem(magitechKey('raid:hangar_picnic:v1'))).years['2027'];
+    assert.equal(bucket().items.length, 20);
+    for (const [key, n] of [['recipes', 31], ['tales', 10]]) {
+      const plus = doc.querySelector(`[data-dev-field="dev-hangar-picnic-${key}"] [data-dev-step="1"]`);
+      assert.equal(doc.getElementById(`dev-hangar-picnic-${key}`).getAttribute("aria-valuemax"), String(n));
+      for (let i = 0; i < n; i++) plus.click();
+    }
+    assert.equal(bucket().secondary.length, 41);
+    r.state.seasonalOrnamentKillsSinceDrop = 8;
+    assert.equal(r.state.board[killFestiveBoss(b)].fortune, true);
+    const w = b.dom.window;
+    const advance = async iso => {
+      wardrobeClock(w, iso);
+      status = null;
+      w.dispatchEvent(new w.Event('online'));
+      await until(() => !!status);
+    };
+    await advance('2027-06-10T12:00:00Z');
+    doc.querySelector('#hangar-picnic-garage-button').click();
+    doc.querySelector('.hp-complete-btn').click();
+    assert.equal(bucket().completedAt, w.Date.now());
+    assert.equal(doc.querySelector('#garage-hangar-picnic-scene').hidden, true);
+    await advance('2028-05-15T12:00:00Z');
+    r.state.seasonalOrnamentKillsSinceDrop = 8;
+    assert.equal(r.state.board[killFestiveBoss(b)].picnicLoot.year, 2028);
+    assert.equal(bucket().secondary.length, 41);
+    assert.deepEqual(b.errors, []);
+  } finally { b.dom.window.close(); }
 });
