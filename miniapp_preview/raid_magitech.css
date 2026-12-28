@@ -12625,6 +12625,15 @@ html[data-raid-motion="off"] .garage-hangar-picnic-scene .sun-motion {
   opacity: var(--hp-light, 0);
 }
 .hp-stage { position: absolute; top: 0; left: 50%; height: 100%; aspect-ratio: 768 / 1376; transform: translateX(-50%); }
+/* The garage background covers the picker, not the Android safe-area inset.
+   Keep the inset on the controls only. Match cover at 50% 44% on both axes. */
+html.android-app .class-picker:not(.region-mode-open):has(#garage-hangar-picnic-scene:not([hidden])) { padding-top: 0; }
+html.android-app .class-picker:not(.region-mode-open) .picker-main:has(> #garage-hangar-picnic-scene:not([hidden])) { padding-top: 28px; }
+#garage-hangar-picnic-scene { container-type: size; }
+#garage-hangar-picnic-scene .hp-stage {
+  top: 44%; width: max(100cqw, calc(100cqh * 768 / 1376)); height: auto;
+  transform: translate(-50%, -44%);
+}
 #hangar-picnic-modal .spring-header, #hangar-picnic-tabs { flex: none; }
 #garage-hangar-picnic-banner { flex: 1 1 auto; min-height: 0; }
 #garage-hangar-picnic-banner > * { flex: none; }

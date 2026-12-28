@@ -1038,8 +1038,9 @@ function paintHangarPicnicFanMetrics() {
 
 function sizePicnicFan(item) {
   const stage = item?.querySelector?.('.fan-stage');
-  if (!item || !stage || !item.offsetWidth) return;
-  const scale = item.offsetWidth / HANGAR_PICNIC_FAN_FRAME.width;
+  if (!item || !stage) return;
+  const scale = item.getBoundingClientRect().width / HANGAR_PICNIC_FAN_FRAME.width;
+  if (!scale) return;
   const size = HANGAR_PICNIC_FAN_FRAME.stageSize * scale;
   stage.style.left = `${HANGAR_PICNIC_FAN_FRAME.hubX * scale - size / 2}px`;
   stage.style.top = `${HANGAR_PICNIC_FAN_FRAME.hubY * scale - size / 2}px`;
