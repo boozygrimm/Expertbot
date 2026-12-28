@@ -12618,10 +12618,10 @@ html[data-raid-motion="off"] .garage-hangar-picnic-scene .sun-motion {
 /* --- Hangar Picnic scene layout + window content (2026-12-27) --- */
 .garage-hangar-picnic-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .garage-hangar-picnic-scene[hidden] { display: none !important; }
-#hangar-picnic-music-art { color: #ffe2a6; font: bold 25px/1 system-ui; }
+
 .garage-hangar-picnic-scene::before {
   content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(ellipse at 50% 12%, rgba(255,225,153,.33), rgba(255,215,146,.09) 75%, transparent);
+  background: radial-gradient(ellipse at 50% 12%, rgba(255,225,153,.12), rgba(255,215,146,.025) 60%, transparent);
   opacity: var(--hp-light, 0);
 }
 .hp-stage { position: absolute; top: 0; left: 50%; height: 100%; aspect-ratio: 768 / 1376; transform: translateX(-50%); }
@@ -12646,7 +12646,8 @@ body:has(#hangar-picnic-modal:not([hidden])) #garage-hangar-picnic-scene { --hp-
 .hp-sun-lamp.is-lit { background: #ffd35e; box-shadow: 0 0 8px #ffcf6e; }
 .hp-trail-cards { display: flex; flex-direction: column; gap: 8px; width: min(480px, 100%); }
 .hp-trail-card { display: flex; align-items: center; gap: 10px; text-align: left; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 8px 10px; }
-.hp-trail-glyph { font-size: 26px; }
+.hp-trail-glyph .picnic-trail-sample { width: 46px; height: 30px; }
+.hp-souvenir-btn .picnic-trail-sample { margin: auto; height: 32px; }
 .hp-trail-main { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .hp-trail-main .hp-progress { width: 100%; }
 #garage-hangar-picnic-banner .potlist { width: 100%; margin: 0; }
@@ -12674,3 +12675,20 @@ details.hp-page { background: #ffbc5420; color: #ffe4aa; }
   #hangar-picnic-final-body button { padding: 8px; font-size: 13px; }
   #hangar-picnic-final-modal .spring-header { padding: 4px 12px; }
 }
+
+#hangar-picnic-garage-button .spring-garage-icon, #hangar-picnic-music-art,
+#hangar-picnic-tabs button::before, #hangar-picnic-modal-title::before, .hp-artifact-btn::before {
+  content: ''; display: inline-block; flex: none; width: 28px; height: 28px; vertical-align: middle;
+  background: url('__RAID_PICNIC_CONTROLS__') 0 50% / 500% 100% no-repeat;
+}
+#hangar-picnic-tabs button { flex-direction: column; gap: 2px; line-height: 1.15; }
+#hangar-picnic-tabs button::before { width: 25px; height: 25px; }
+#hangar-picnic-tabs [data-hangar-picnic-tab="items"]::before { background-position-x: 25%; }
+#hangar-picnic-tabs [data-hangar-picnic-tab="quests"]::before { background-position-x: 50%; }
+#hangar-picnic-tabs [data-hangar-picnic-tab="tales"]::before { background-position-x: 75%; }
+#hangar-picnic-music-art { width: 37px; height: 37px; background-position-x: 100%; }
+#hangar-picnic-modal-title::before, .hp-artifact-btn::before { margin-right: 7px; }
+.hp-zoom.garage-hangar-picnic-scene { position: fixed; z-index: 120; pointer-events: auto; }
+.hp-zoom .hp-item { position: relative; }
+.hp-zoom img { filter: none; }
+.hp-zoom .hp-art { width: auto; height: auto; max-width: 86vw; max-height: 78dvh; }

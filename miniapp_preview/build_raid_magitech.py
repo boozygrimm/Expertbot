@@ -15,6 +15,7 @@ LAUNCH_TEXTURE = 'assets/raid_launch_texture.webp'
 ROUND_BUTTON_TEXTURE = 'assets/raid_round_button_texture.webp'
 CONTINUE_TEXTURE = 'assets/raid_continue_texture.webp'
 VALENTINE_LETTER_ICON = 'assets/valentine_letter_icon.webp'
+PICNIC_CONTROLS = 'assets/picnic_controls.webp'
 SPRING_MUSIC_ART = 'assets/spring_music_achoo.webp'
 INTRO_MUSIC = 'intro_music.mp3'
 WINTER_MUSIC = 'assets/Christmas_theme.mp3'
@@ -126,7 +127,7 @@ SOURCES = ('build_raid_magitech.py', 'raid_magitech.html', 'raid_magitech.css',
            ROUND_BUTTON_TEXTURE, CONTINUE_TEXTURE, INTRO_MUSIC, WINTER_MUSIC, NEWYEAR_MUSIC, SWORD_TAKEN, SWORD_BLADE,
            COIN_TAKEN, COIN_DROP, BOTTLE_CLINK, BOTTLE_OPEN, SHIELD_FIRST, SHIELD_COLLECT,
            CHECK_SFX, SHOP_OPEN_SFX, LEVEL_UP_SFX, UPGRADE_SFX,
-           PHYLACTERY_ART, TROPHY_ART, FORTUNE_COOKIE_ART, VALENTINE_LETTER_ICON, SPRING_MUSIC_ART,
+           PHYLACTERY_ART, TROPHY_ART, FORTUNE_COOKIE_ART, VALENTINE_LETTER_ICON, SPRING_MUSIC_ART, PICNIC_CONTROLS,
            *COSMETIC_FRAME_ART.values(), *CHALLENGE_FRAME_ART.values(),
            'assets/raid_emblem.webp', 'assets/back_button_ornament.webp',
            'assets/pilot_arrow_button.webp', 'assets/pilot_accept_button.webp',
@@ -301,6 +302,7 @@ def main():
         print(f'WORK IN PROGRESS: unique special portraits {len(ready)}/31 per element; not a complete catalogue')
     for element, name in SCENES.items():
         css = css.replace(f'__RAID_SCENE_{element.upper()}__', _asset_url(name, build_id))
+    css = css.replace('__RAID_PICNIC_CONTROLS__', _asset_url(PICNIC_CONTROLS, build_id))
     css = css.replace('__RAID_GARAGE_BACKGROUND__', _asset_url(GARAGE_BACKGROUND, build_id))
     css = css.replace('__RAID_LAUNCH_TEXTURE__', _asset_url(LAUNCH_TEXTURE, build_id))
     css = css.replace('__RAID_ROUND_BUTTON_TEXTURE__', _asset_url(ROUND_BUTTON_TEXTURE, build_id))

@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "build_id": "ea594ea9c5b5",
+  "build_id": "2a36e62784a9",
   "min_apk_version_code": 1,
   "entry": {
     "path": "lunapark-raid-magitech.html",
-    "sha256": "0713442a7f9ab3f78b4c1068dae175f78db0ae69574909262a54225fe1d4a0ef",
-    "size": 2494773
+    "sha256": "251f778e96d44e51ce10bd2514fcca569cb1750de686fcb998d016b1a77be61e",
+    "size": 2496275
   },
   "files": [
     {
@@ -1047,6 +1047,11 @@
       "path": "miniapp_preview/assets/orb_fog_mask.webp",
       "sha256": "328aa9bafa02db9b066314e87da368d1c616719d908090dde8a26e12fa9f773d",
       "size": 11180
+    },
+    {
+      "path": "miniapp_preview/assets/picnic_controls.webp",
+      "sha256": "25fd85129a340102551f64aeb70a9c2b03bbe3574c39550f305398abda9c4fa3",
+      "size": 40514
     },
     {
       "path": "miniapp_preview/assets/pilot_accept_button.webp",

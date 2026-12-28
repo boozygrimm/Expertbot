@@ -13717,6 +13717,7 @@ test('Hangar Picnic debug: local v2 pack, boss drop, garage activation, presets 
         assert.match(panel.querySelector('.pd-name').textContent, /Вентилятор|Fan/i);
         const zoom = panel.querySelector('.spring-pot-zoom');
         assert.equal(zoom.hidden, false);
+        assert.ok(zoom.querySelector('.fan-rotor'));
         zoom.click();
         assert.equal(zoom.hidden, true);
       }
