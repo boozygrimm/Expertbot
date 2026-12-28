@@ -18,12 +18,12 @@
 //  - retire record is season-scoped: last year's record never closes
 //    this year's event (fix of 2026-12-24, tree precedent);
 //  - dev seeding sets EXACTLY N and only inside the pack window (§19.11).
-import { profileStorage } from './profile_visuals.js';
+import { PROFILE_PREFIX, profileStorage } from './profile_visuals.js';
 import { isEn } from './i18n.js';
 import { COSMETIC_TRAILS, equipCosmetic, readCosmeticsState, unlockCosmeticId } from './advent_cosmetics.js';
 import {
-  YOUR_EVENT_PROGRESS_KEY, YOUR_EVENT_TRAIL_IDS,
-  isYourEventNotStarted, isYourEventOver, isYourEventRetireOpen,
+  YOUR_EVENT_DOWNLOAD_AT, YOUR_EVENT_START_AT, YOUR_EVENT_PROGRESS_KEY, YOUR_EVENT_TRAIL_IDS,
+  isYourEventOver,
   mayRequestYourEventPack, readYourEventProgress, recordYourEventTrailSouvenir,
   sanitizeYourEventRetire, yourEventBucket, yourEventCalendar,
   yourEventCycleYearAt, yourEventDates, yourEventFinishedCycleYearAt,
@@ -32,12 +32,11 @@ import {
   isYourEventTrailArchivedByRetire,
 } from '../holiday_foundation/your_event.mjs';
 import {
-  ensureYourEventPack, getYourEventAssetUrl, getYourEventPackStatus,
+  getYourEventAssetUrl, getYourEventPackStatus,
   initYourEventPackLoader, isYourEventDevelopmentPreview,
 } from './your_event_pack.mjs';
 import { isDevToolsEnabled, raidNowMs } from './dev_clock.js';
 
-export const YOUR_EVENT_RELEASE_ENABLED = true; // TODO: flip with the release window decision
 const cycleYear = (nowMs = raidNowMs()) => yourEventCycleYearAt(nowMs);
 const finishedCycleYearAt = nowMs => yourEventFinishedCycleYearAt(nowMs);
 const souvenirCycleYearAt = (nowMs = raidNowMs()) => yourEventSouvenirCycleYearAt(nowMs);
@@ -98,17 +97,33 @@ export const YOUR_EVENT_TRAIL_REWARDS = Object.freeze([
 //   claimedTrails: [trail ids claimed from cards]
 //   trailSouvenirs: [ids recorded at claim time]  (souvenir shortlist)
 //   selectedTrailId: '' | id                      (the settled souvenir)
+// One isolated copy per profile; neither the uploader nor profile migration
+// should ever see a preset. The foundation keeps retire and years in one key.
+const previews = new Map();
+export function yourEventSyncPaused() { return previews.has(PROFILE_PREFIX); }
+function eventStorage() {
+  const profile = PROFILE_PREFIX;
+  if (!previews.has(profile)) return profileStorage;
+  return {
+    getItem: () => previews.get(profile),
+    setItem: (_, raw) => previews.set(profile, raw),
+  };
+}
 function readBucket(year = cycleYear()) {
-  const progress = readYourEventProgress(profileStorage);
+  const progress = readYourEventProgress(eventStorage());
   if (!progress.ok) return { ok: false, progress, bucket: {} };
   return { ok: true, progress, bucket: yourEventBucket(progress.data, year) };
 }
-function writeBucket(patch, year = cycleYear()) {
+function writeBucket(patch, year = cycleYear(), preview = false) {
   const state = readBucket(year);
   if (!state.ok) return { ok: false };
   const data = state.progress.data;
   data.years[String(year)] = { ...state.bucket, ...(patch || {}) };
-  try { profileStorage.setItem(YOUR_EVENT_PROGRESS_KEY, JSON.stringify(data)); }
+  try {
+    const raw = JSON.stringify(data);
+    if (preview) previews.set(PROFILE_PREFIX, raw);
+    else eventStorage().setItem(YOUR_EVENT_PROGRESS_KEY, raw);
+  }
   catch (ignored) { return { ok: false }; }
   return { ok: true, bucket: data.years[String(year)] };
 }
@@ -119,30 +134,30 @@ function collection(year = cycleYear()) {
 }
 function isPlayerYourEventComplete(year = cycleYear()) {
   const { bucket } = readBucket(year);
-  return bucket.completedAt !== null && bucket.completedAt !== undefined;
+  return Number.isSafeInteger(bucket.completedAt) && bucket.completedAt > 0;
 }
 
 // --- hooks (cloud sync / garage repaint live in init_onboarding) ----------
 let hooks = {};
 export function registerYourEventHooks(next) { hooks = { ...hooks, ...(next || {}) }; }
 function progressChanged() {
-  try { hooks.onProgressChanged?.(); } catch (ignored) { /* storage/sync failure must not block the garage UI */ }
+  try { if (!yourEventSyncPaused()) hooks.onProgressChanged?.(); } catch (ignored) { /* storage/sync failure must not block the garage UI */ }
   refreshYourEventUi();
 }
 
-function enabled() { return YOUR_EVENT_RELEASE_ENABLED || isYourEventDevelopmentPreview(); }
+function previewEnabled() { return isDevToolsEnabled() || isYourEventDevelopmentPreview(); }
 export function isYourEventEventWindow(nowMs = raidNowMs()) {
-  return enabled() && yourEventCalendar(cycleYear(nowMs), nowMs).canDropOrCollectLoot;
+  return (nowMs >= YOUR_EVENT_START_AT || previewEnabled()) && yourEventCalendar(cycleYear(nowMs), nowMs).canDropOrCollectLoot;
 }
 export function isYourEventPackWindow(nowMs = raidNowMs()) {
-  return enabled() && mayRequestYourEventPack(nowMs);
+  return (nowMs >= YOUR_EVENT_DOWNLOAD_AT || previewEnabled()) && mayRequestYourEventPack(nowMs);
 }
 
 // --- retire record (season-scoped; stored in the progress blob) -------------
-function readRetire() { return readYourEventRetire(profileStorage); }
+function readRetire() { return readYourEventRetire(eventStorage()); }
 
 export function maybeAutoRetireYourEvent(nowMs = raidNowMs()) {
-  if (!Number.isFinite(nowMs) || !isYourEventOver(nowMs)) return false;
+  if (!Number.isFinite(nowMs) || (nowMs < YOUR_EVENT_START_AT && !previewEnabled()) || !isYourEventOver(nowMs)) return false;
   const record = readRetire();
   if (isYourEventRetired(record, nowMs)) return false;
   const { bucket } = readBucket(cycleYear(nowMs));
@@ -153,7 +168,7 @@ export function maybeAutoRetireYourEvent(nowMs = raidNowMs()) {
   // yet is replaced here: the pick window of that cycle closed when this
   // event started. A record WITH a souvenir is likewise superseded — the
   // cosmetic unlock itself stays in the wardrobe forever.
-  const saved = writeYourEventRetire(profileStorage, sanitizeYourEventRetire({
+  const saved = writeYourEventRetire(eventStorage(), sanitizeYourEventRetire({
     retiredAt: nowMs, souvenirKind: '', souvenirId: '', archivedTrails: ownedTrails,
   }));
   if (!saved.ok) return false;
@@ -171,7 +186,7 @@ export function chooseYourEventRetireSouvenir(kind, id) {
   if (!rec || rec.souvenirKind) return false;
   const owned = new Set(readCosmeticsState().unlocked || []);
   if (kind !== 'trail' || !YOUR_EVENT_TRAIL_IDS.includes(id) || !owned.has(id)) return false;
-  const saved = writeYourEventRetire(profileStorage, { ...rec, souvenirKind: 'trail', souvenirId: id });
+  const saved = writeYourEventRetire(eventStorage(), { ...rec, souvenirKind: 'trail', souvenirId: id });
   if (!saved.ok) return false;
   progressChanged();
   return true;
@@ -200,10 +215,13 @@ function grantYourEventTrail(trailId, year = cycleYear()) {
   const claimed = new Set(Array.isArray(bucket.claimedTrails) ? bucket.claimedTrails : []);
   let dirty = false;
   if (!claimed.has(trailId)) { claimed.add(trailId); dirty = true; }
-  if (!readCosmeticsState().unlocked.includes(trailId)) {
+  if (!yourEventSyncPaused() && !readCosmeticsState().unlocked.includes(trailId)) {
     if (unlockCosmeticId(trailId, { sync: true })) dirty = true;
   }
-  if (dirty) writeBucket({ claimedTrails: [...claimed] }, year);
+  if (dirty) {
+    const trailSouvenirs = [...new Set([...(bucket.trailSouvenirs || []), trailId])];
+    if (!writeBucket({ claimedTrails: [...claimed], trailSouvenirs }, year).ok) return false;
+  }
   return dirty;
 }
 
@@ -211,7 +229,7 @@ function grantYourEventTrail(trailId, year = cycleYear()) {
 // tap records the trail into the souvenir shortlist (trailSouvenirs) even
 // if live counters later read low.
 export function claimYourEventTrailReward(id) {
-  if (getYourEventPackStatus().state !== 'ready') return false;
+  if (!canPlay() || readBucket().bucket.stage !== 'active') return false;
   const reward = getYourEventTrailRewardProgress().find(item => item.id === id);
   if (!reward?.ready || reward.owned || !COSMETIC_TRAILS[id]) return false;
   if (!grantYourEventTrail(id)) return false;
@@ -236,6 +254,7 @@ export function isYourEventTrailArchived(id, nowMs = raidNowMs()) {
 }
 
 function dropArchivedYourEventTrail() {
+  if (yourEventSyncPaused()) return;
   const worn = readCosmeticsState().equipped.trail;
   if (!worn || !isYourEventTrailArchived(worn)) return;
   equipCosmetic('trail', '');
@@ -250,11 +269,13 @@ export function yourEventSouvenirChoices(year = cycleYear()) {
 
 export function isYourEventSouvenirPending(nowMs = raidNowMs()) {
   const year = souvenirCycleYearAt(nowMs);
+  if (nowMs < yourEventDates(year).endAt && !isPlayerYourEventComplete(year)) return false;
   const settled = getYourEventTrailRewardProgress(year).some(reward => reward.selected);
   return !settled && yourEventSouvenirChoices(year).length > 0;
 }
 
 export function chooseYourEventSouvenir(id, nowMs = raidNowMs()) {
+  if (!isYourEventSouvenirPending(nowMs)) return false;
   const current = cycleYear(nowMs);
   const year = souvenirCycleYearAt(nowMs);
   const afterGlobalEnd = nowMs >= yourEventDates(year).endAt;
@@ -263,11 +284,11 @@ export function chooseYourEventSouvenir(id, nowMs = raidNowMs()) {
   if (year === current && !isPlayerYourEventComplete(current) && !afterGlobalEnd) return false;
   const availableTrailIds = yourEventSouvenirChoices(year).map(item => item.id);
   if (!availableTrailIds.includes(id) || !COSMETIC_TRAILS[id]) return false;
-  const saved = recordYourEventTrailSouvenir(profileStorage, {
+  const saved = recordYourEventTrailSouvenir(eventStorage(), {
     year, selectedTrailId: id, availableTrailIds,
   });
   if (!saved.ok) return false;
-  if (!readCosmeticsState().unlocked.includes(id) && !unlockCosmeticId(id, { sync: true })) return false;
+  if (!yourEventSyncPaused() && !readCosmeticsState().unlocked.includes(id) && !unlockCosmeticId(id, { sync: true })) return false;
   grantYourEventTrail(id, year);
   progressChanged();
   return true;
@@ -289,19 +310,29 @@ export function completeYourEvent(nowMs = raidNowMs()) {
   const year = cycleYear(nowMs);
   const dates = yourEventDates(year);
   const opensAt = dates.retireAt ?? dates.startAt;
-  if (!Number.isFinite(nowMs) || nowMs < opensAt || nowMs >= dates.endAt) {
+  if (!isYourEventEventWindow(nowMs) || readBucket(year).bucket.stage !== 'active' || nowMs < opensAt || nowMs >= dates.endAt) {
     return { ok: false, reason: 'outside_completion_window' };
   }
   if (isPlayerYourEventComplete(year)) return { ok: true, changed: false };
   const saved = writeBucket({ completedAt: Math.floor(nowMs) }, year);
   if (!saved.ok) return { ok: false, reason: 'storage_unavailable' };
   progressChanged();
+  hooks.onCalendarChanged?.();
   return { ok: true, changed: true };
 }
 
 // --- board drops (TODO: your drop table) -------------------------------------
+// Wire this into board refresh AND checkpoint restore. Missing art, offline
+// mode or a slow pack are not reasons to consume a pending drop.
+export function isExpiredYourEventLoot(loot, nowMs = raidNowMs()) {
+  return nowMs >= yourEventDates(loot.year).endAt || isPlayerYourEventComplete(loot.year);
+}
+function canPlay(nowMs = raidNowMs()) {
+  return isYourEventEventWindow(nowMs) && !isPlayerYourEventComplete(cycleYear(nowMs))
+    && !isYourEventRetired(readRetire(), nowMs) && getYourEventPackStatus().state === 'ready';
+}
 export function rollYourEventBoardDrop() {
-  if (!isYourEventEventWindow()) return null;
+  if (!canPlay()) return null;
   const { bucket } = readBucket();
   if (bucket.stage !== 'active') return null;
   // TODO: roll your loot cells ({ kind, id, year: cycleYear() }); loot from
@@ -323,15 +354,16 @@ function garageEl(id) { return el(id); }
 export function refreshYourEventUi() {
   const nowMs = raidNowMs();
   const { bucket } = readBucket();
-  const retired = isYourEventRetired(readRetire(), nowMs);
-  const live = bucket.stage === 'active' && !isYourEventNotStarted(nowMs) && !isYourEventOver(nowMs);
+  const available = canPlay(nowMs);
+  const live = available && bucket.stage === 'active';
+  if (!live) closeYourEventModal();
   const scene = garageEl(YOUR_EVENT_DOM.scene);
   if (scene) scene.hidden = !live;
   const pending = garageEl(YOUR_EVENT_DOM.pending);
-  if (pending) pending.hidden = bucket.stage !== 'artifact_found' || isYourEventNotStarted(nowMs);
+  if (pending) pending.hidden = bucket.stage !== 'artifact_found' || !available;
   const row = garageEl(YOUR_EVENT_DOM.row);
   const button = garageEl(YOUR_EVENT_DOM.button);
-  const showRow = live && !retired;
+  const showRow = live;
   if (row) row.hidden = !showRow;
   if (button) button.hidden = !showRow;
   const progress = garageEl(YOUR_EVENT_DOM.progress);
@@ -343,9 +375,29 @@ export function refreshYourEventUi() {
 
 // Modal tabs: showcase first, then the event's own surfaces. Tab buttons
 // carry data-your-event-tab; the tabs bar stays hidden until the event is
-// live (the modal still opens for the retired/archive read-only view).
+// live. Archived souvenirs use the separate wardrobe modal.
 export const YOUR_EVENT_TABS = Object.freeze(['showcase', 'items', 'quests']); // TODO: your tabs
 let activeTab = 'showcase';
+
+// Pair with the scoped CSS in README. The renderer marks every sample card
+// with data-your-event-trail; tab changes and visibility reset the observer.
+let trailObserver;
+function observeTrailCards(body) {
+  trailObserver?.disconnect();
+  const cards = body?.querySelectorAll?.('[data-your-event-trail]') || [];
+  for (const card of cards) card.classList.remove('is-motion-visible');
+  if (!cards.length || typeof IntersectionObserver !== 'function' || document.hidden
+      || document.documentElement.dataset.raidMotion === 'off'
+      || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const { deviceMemory, hardwareConcurrency } = window.navigator;
+  if ((deviceMemory > 0 && deviceMemory <= 2) || (hardwareConcurrency > 0 && hardwareConcurrency <= 2)) return;
+  trailObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      entry.target.classList.toggle('is-motion-visible', entry.isIntersecting && !document.hidden);
+    }
+  }, { threshold: 0.2 });
+  for (const card of cards) trailObserver.observe(card);
+}
 
 function renderYourEventTabBody(body, tab) {
   // TODO: one renderer per tab. Bodies are plain innerHTML/element builds
@@ -357,7 +409,7 @@ function renderYourEventTabBody(body, tab) {
 }
 
 export function openYourEventModal(tab = 'showcase') {
-  if (isYourEventNotStarted()) return false;
+  if (!canPlay() || readBucket().bucket.stage !== 'active') return false;
   const modal = garageEl(YOUR_EVENT_DOM.modal);
   if (!modal) return false;
   activeTab = YOUR_EVENT_TABS.includes(tab) ? tab : 'showcase';
@@ -376,10 +428,12 @@ export function openYourEventModal(tab = 'showcase') {
   if (body) body.replaceChildren();
   if (body) renderYourEventTabBody(body, activeTab);
   modal.hidden = false;
+  observeTrailCards(body);
   return true;
 }
 
 export function closeYourEventModal() {
+  trailObserver?.disconnect();
   const modal = garageEl(YOUR_EVENT_DOM.modal);
   if (modal) modal.hidden = true;
 }
@@ -407,15 +461,16 @@ export function yourEventArtUrl(id) {
 export function applyDevYourEventProgress({ items } = {}) {
   if (!isDevToolsEnabled()) return { ok: false, reason: 'dev_disabled' };
   if (!isYourEventPackWindow()) return { ok: false, reason: 'not_in_window' };
+  if (getYourEventPackStatus().state !== 'ready') return { ok: false, reason: 'pack_missing' };
   const want = Math.max(0, Math.min(YOUR_EVENT_ITEM_IDS.length, Math.trunc(Number(items) || 0)));
   const { bucket } = readBucket();
-  const patch = { items: YOUR_EVENT_ITEM_IDS.slice(0, want) }; // exactly N, never N+2
-  if (want > 0 && bucket.stage === 'none') {
+  const patch = { completedAt: null, items: YOUR_EVENT_ITEM_IDS.slice(0, want) }; // exactly N, never N+2
+  if (want > 0 && bucket.stage !== 'active') {
     patch.stage = 'active';
     patch.startedAt = raidNowMs();
   }
   if (want === 0) { patch.stage = 'none'; patch.startedAt = 0; }
-  const saved = writeBucket(patch);
+  const saved = writeBucket(patch, cycleYear(), true);
   if (!saved.ok) return { ok: false, reason: 'storage_unavailable' };
   progressChanged();
   return { ok: true, items: want };
@@ -435,12 +490,23 @@ export function initYourEvent() {
   if (typeof window !== 'undefined' && !window.__RAID_YOUR_EVENT_UI_BOUND__) {
     window.__RAID_YOUR_EVENT_UI_BOUND__ = true;
     garageEl(YOUR_EVENT_DOM.button)?.addEventListener?.('click', () => openYourEventModal());
+    garageEl(YOUR_EVENT_DOM.tabs)?.querySelectorAll('[data-your-event-tab]').forEach(btn => {
+      btn.addEventListener('click', () => openYourEventModal(btn.dataset.yourEventTab));
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (garageEl(YOUR_EVENT_DOM.modal)?.hidden === false) observeTrailCards(garageEl(YOUR_EVENT_DOM.body));
+    });
     garageEl(YOUR_EVENT_DOM.modalClose)?.addEventListener?.('click', closeYourEventModal);
     garageEl(YOUR_EVENT_DOM.souvenirClose)?.addEventListener?.('click', () => {
       const modal = garageEl(YOUR_EVENT_DOM.souvenirModal);
       if (modal) modal.hidden = true;
     });
-    window.addEventListener('raid:your-event-pack-status', () => refreshYourEventUi());
+    window.addEventListener('raid:your-event-pack-status', () => {
+      maybeAutoRetireYourEvent();
+      refreshYourEventUi();
+      dropArchivedYourEventTrail();
+      hooks.onCalendarChanged?.();
+    });
   }
   try { dropArchivedYourEventTrail(); } catch (ignored) { /* cosmetic cleanup is best-effort */ }
   try { maybeAutoRetireYourEvent(); } catch (ignored) { /* cosmetic cleanup is best-effort */ }
