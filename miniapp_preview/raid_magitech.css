@@ -12622,9 +12622,10 @@ html[data-raid-motion="off"] .garage-hangar-picnic-scene .sun-motion {
 .hp-item { position: absolute; }
 .hp-item .hp-art { display: block; width: 100%; height: auto; }
 .hp-showcase { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
-.hp-hero-art { max-width: 240px; max-height: 240px; object-fit: contain; }
-.hp-hero-glyph { font-size: 72px; line-height: 1; }
-.hp-showcase-title { font-size: 20px; font-weight: 700; }
+.hp-viewer.garage-hangar-picnic-scene { position: relative; inset: auto; z-index: 0; width: min(100%, 36dvh); aspect-ratio: 768 / 1376; flex: none; background: var(--raid-garage-background) center / cover; border-radius: 12px; }
+.hp-showcase .spring-count { margin: 0; font-size: 14px; }
+.hp-trail-card .hp-trail-claim { width: auto; margin: 0; }
+.hp-trail-meta, .hp-sun-row { font-size: 13px; color: #cfe0c8; }
 .hp-progress { width: min(420px, 90%); height: 8px; background: rgba(255,255,255,.12); border-radius: 4px; overflow: hidden; }
 .hp-progress > div { height: 100%; background: #ffb35c; transition: width .3s; }
 .hp-sun-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
