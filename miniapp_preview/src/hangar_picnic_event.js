@@ -560,7 +560,7 @@ export function refreshHangarPicnicUi() {
   const labelEl = garageEl(HANGAR_PICNIC_DOM.label);
   if (labelEl) labelEl.textContent = found ? talk : text('Пикник в ангаре', 'Picnic in the Hangar');
   const modalTitle = garageEl(HANGAR_PICNIC_DOM.modalTitle);
-  if (modalTitle) modalTitle.textContent = `🍖 ${text('Пикник в ангаре', 'Picnic in the Hangar')}`;
+  if (modalTitle) modalTitle.textContent = text('Пикник в ангаре', 'Picnic in the Hangar');
   const row = garageEl(HANGAR_PICNIC_DOM.row);
   const button = garageEl(HANGAR_PICNIC_DOM.button);
   const showRow = inSeason && (found || live);
@@ -601,7 +601,7 @@ function renderHangarPicnicShowcaseTab(body) {
       : reward.ready
         ? `<button type="button" class="spring-primary-btn hp-trail-claim" data-picnic-claim="${reward.id}">${text('Забрать', 'Claim')}</button>`
         : '';
-    trailCards += `<div class="hp-trail-card"><span class="hp-trail-glyph" aria-hidden="true">${meta.glyph || '✨'}</span>`
+    trailCards += `<div class="hp-trail-card"><span class="hp-trail-glyph" aria-hidden="true">${meta.sample || ''}</span>`
       + `<div class="hp-trail-main"><div class="hp-trail-title">${text(reward.titleRu, reward.titleEn)}</div>`
       + `<div class="hp-progress"><div style="width:${reward.percent}%"></div></div>`
       + `<div class="hp-trail-meta">${reward.metric === 'secondary' ? text('Байки', 'Tales') : text('Предметы', 'Items')}: ${reward.current}/${reward.threshold}</div></div>${action}</div>`;
@@ -652,7 +652,7 @@ function renderHangarPicnicItemsTab(body) {
   detail.className = 'pot-detail';
   detail.setAttribute('aria-live', 'polite');
   const zoom = document.createElement('div');
-  zoom.className = 'spring-pot-zoom';
+  zoom.className = 'spring-pot-zoom hp-zoom garage-hangar-picnic-scene';
   zoom.hidden = true;
   zoom.addEventListener('click', () => { zoom.hidden = true; });
   let selected;
@@ -703,9 +703,22 @@ function renderHangarPicnicItemsTab(body) {
         select();
         if (!url) return;
         const image = art.cloneNode(true);
-        image.className = '';
         image.alt = name;
-        zoom.replaceChildren(image);
+        const asset = HANGAR_PICNIC_ITEM_ASSETS[item.id];
+        const frame = document.createElement('div');
+        frame.className = 'hp-item';
+        frame.dataset.picnicId = asset;
+        image.className = 'hp-art';
+        frame.appendChild(image);
+        if (document.documentElement.dataset.raidMotion !== 'off') {
+          if (asset === 'fan') {
+            image.src = getHangarPicnicAssetUrl('fan_tower');
+            image.addEventListener('load', () => sizePicnicFan(frame));
+          }
+          const build = PICNIC_LAYER_BUILDERS[asset];
+          if (build) frame.appendChild(build());
+        }
+        zoom.replaceChildren(frame);
         zoom.hidden = false;
       });
       if (!selected) select();
@@ -791,8 +804,8 @@ export function openHangarPicnicModal(tab = 'showcase') {
     tabsEl.hidden = bucket.stage !== 'active' || retired;
     tabsEl.querySelectorAll('[data-hangar-picnic-tab]').forEach(btn => {
       const index = HANGAR_PICNIC_TABS.indexOf(btn.dataset.hangarPicnicTab);
-      btn.textContent = (isEn() ? ['🔥 Showcase', '🧺 Items', '📋 Quests', '📜 Tales']
-        : ['🔥 Витрина', '🧺 Предметы', '📋 Задания', '📜 Байки'])[index].replace(' ', '\n');
+      btn.textContent = (isEn() ? ['Showcase', 'Items', 'Quests', 'Tales']
+        : ['Витрина', 'Предметы', 'Задания', 'Байки'])[index];
       const on = btn.dataset.hangarPicnicTab === activeTab;
       btn.classList.toggle('is-active', on);
       btn.setAttribute('aria-selected', String(on));
@@ -827,7 +840,7 @@ export function openHangarPicnicSouvenirModal() {
     btn.type = 'button';
     btn.className = 'spring-primary-btn hp-souvenir-btn';
     const meta = COSMETIC_TRAILS[choice.id] || {};
-    btn.textContent = `${meta.glyph || '✨'} ${text(choice.titleRu, choice.titleEn)}`;
+    btn.innerHTML = `<span aria-hidden="true">${meta.sample || ''}</span>${text(choice.titleRu, choice.titleEn)}`;
     btn.addEventListener('click', () => {
       if (chooseHangarPicnicSouvenir(choice.id)) modal.hidden = true;
     });
@@ -1339,7 +1352,7 @@ export function openHangarPicnicArtifactModal() {
     const action = document.createElement('button');
     action.type = 'button';
     action.className = finished ? 'spring-primary-btn hp-artifact-btn' : 'spring-primary-btn hp-reply';
-    action.textContent = finished ? text('🔥 Разжечь мангал', '🔥 Light the brazier')
+    action.textContent = finished ? text('Разжечь мангал', 'Light the brazier')
       : text(...picnicIgnition[index + 1]);
     action.addEventListener('click', () => {
       if (modal.hidden || year !== cycleYear() || !body.contains(action)) return;

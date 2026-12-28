@@ -9374,8 +9374,8 @@ test('Hangar Picnic: 20th item opens bilingual pages, shared limits and pilot ga
     assert.ok(button.textContent.startsWith(reply));
     button.click();
   }
-  assert.equal(story.querySelector('#hangar-picnic-final-body').textContent, '🔥 Разжечь мангал');
-  assert.equal(story.querySelector('.hp-artifact-btn').textContent, '🔥 Разжечь мангал');
+  assert.equal(story.querySelector('#hangar-picnic-final-body').textContent, 'Разжечь мангал');
+  assert.equal(story.querySelector('.hp-artifact-btn').textContent, 'Разжечь мангал');
   assert.equal(roll(), null);
   story.querySelector('button').click();
   assert.equal(story.hidden, true);
