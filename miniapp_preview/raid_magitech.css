@@ -12619,7 +12619,13 @@ html[data-raid-motion="off"] .garage-hangar-picnic-scene .sun-motion {
 .garage-hangar-picnic-scene { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .garage-hangar-picnic-scene[hidden] { display: none !important; }
 .hp-stage { position: absolute; top: 0; left: 50%; height: 100%; aspect-ratio: 768 / 1376; transform: translateX(-50%); }
+#hangar-picnic-modal .spring-header, #hangar-picnic-tabs { flex: none; }
+#garage-hangar-picnic-banner { flex: 1 1 auto; min-height: 0; }
+#garage-hangar-picnic-banner > * { flex: none; }
 .hp-item { position: absolute; }
+.hp-item .hp-art, .hp-item .wa-layer { transform-origin: bottom center; }
+#garage-hangar-picnic-scene .wa-layer *, #garage-hangar-picnic-scene .sun-motion { animation-play-state: var(--hp-play, running); }
+body:has(#hangar-picnic-modal:not([hidden])) #garage-hangar-picnic-scene { --hp-play: paused; }
 .hp-item .hp-art { display: block; width: 100%; height: auto; }
 .hp-showcase { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 .hp-viewer.garage-hangar-picnic-scene { position: relative; inset: auto; z-index: 0; width: min(100%, 36dvh); aspect-ratio: 768 / 1376; flex: none; background: var(--raid-garage-background) center / cover; border-radius: 12px; }

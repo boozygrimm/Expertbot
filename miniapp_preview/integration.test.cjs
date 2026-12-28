@@ -13708,6 +13708,7 @@ test('Hangar Picnic debug: local v1 pack, boss drop, garage activation, presets 
       for (let i = 0; i < n; i++) plus.click();
     }
     const fullScene = inspectScene();
+    assert.ok(doc.querySelector('.hp-viewer .sun-motion.sun-animated > .sun-layer'));
     assert.ok(fullScene.includes('sun') && fullScene.includes('fan') && fullScene.length >= 22);
     assert.match(doc.querySelector('.hp-showcase .spring-count').textContent, /20\/20.*41\/41/);
     assert.equal(bucket().secondary.length, 41);
