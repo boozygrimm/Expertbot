@@ -141,20 +141,46 @@ async def prepare_sources(db, refs, *, fetch=None, busy=lambda: False):
     return result
 
 
+def _project_name(url):
+    name = url.removeprefix('https://github.com/')
+    if url.startswith('https://github.com/') and general_sources.valid_repository(name):
+        return name.lower()
+    return None
+
+
+def _matches_project(url, text):
+    """A namesake alone is insufficient. This filter does not establish independence."""
+    repo = _project_name(url)
+    if not repo:
+        return True
+    return all(re.search(r'(?<![\w-])' + re.escape(part) + r'(?![\w-])', text, re.I)
+               for part in repo.split('/'))
+
+
 def search_plan(db, groups, pages, count):
     """Use only public stored headlines, never keys, private prompts or full texts."""
     if type(count) is not int or not 0 <= count <= 10:
         raise ValueError('Нужен предел от 0 до 10')
-    plan = {}
+    # Spend a small budget across sections before searching a second story in one.
+    plan, counts, ranked = {}, {}, []
     for group in groups:
-        if len(plan) >= count:
-            break
+        topic = group.get('topic')
         refs = [r['revision'] for r in group['reports']]
-        if not refs or not all(r in pages for r in refs):
+        if not refs or not all(r in pages and 'error' not in pages[r] for r in refs):
             continue
-        title = db.execute('SELECT title FROM publications WHERE revision=?', (refs[0],)).fetchone()
-        if title and '://' not in title[0]:
-            plan.setdefault(title[0], []).extend(refs)
+        row = db.execute('SELECT title, url FROM publications WHERE revision=?', (refs[0],)).fetchone()
+        if not row or '://' in row['title']:
+            continue
+        query = row['title']
+        repo = _project_name(row['url'])
+        if repo:
+            owner, project = repo.split('/')
+            query = f'"{owner}" "{project}" GitHub'
+        ranked.append((counts.get(topic, 0), query, refs))
+        counts[topic] = counts.get(topic, 0) + 1
+    for _, query, refs in sorted(ranked, key=lambda entry: entry[0]):
+        if query in plan or len(plan) < count:
+            plan.setdefault(query, []).extend(refs)
     return plan
 
 
@@ -164,7 +190,9 @@ def linked_dossiers(groups, pages, documents):
         refs = {r['revision'] for r in group['reports']}
         if not refs or not refs.issubset(documents):
             continue
-        extra = {r for r in documents if refs.intersection(pages[r].get('related', []))}
+        extra = {r for r in documents if any(
+            _matches_project(pages[ref].get('url', ''), pages[r]['text'])
+            for ref in refs.intersection(pages[r].get('related', [])))}
         if extra:
             for ref in refs:
                 result[ref] = {r: documents[r] for r in refs | extra}
@@ -187,6 +215,9 @@ async def supplement(db, pages, queries, limits, now, busy, *, plan=None, search
         for hit in hits:
             if len(pages) >= 40:
                 break
+            related = (plan or {}).get(query, [])
+            if related and not any(_matches_project(pages[ref].get('url', ''), hit['text']) for ref in related):
+                continue
             meta = hit['metadata']
             url = hit['resolved_url']
             published = news_sources.parse_date(meta.get('published_at') or '')
@@ -688,12 +719,18 @@ def audit_candidates(root):
     for group in groups:
         best = group['reports'][0]
         refs = {row['revision'] for row in group['reports']}
-        hosts = sorted({urlsplit(p['url']).hostname for p in pages.values()
-                        if refs.intersection(p.get('related', ())) and p.get('url')})
+        hosts, mismatches = set(), set()
+        for page in pages.values():
+            if refs.intersection(page.get('related', ())) and page.get('url'):
+                bucket = hosts if _matches_project(best['url'], page.get('text', '')) else mismatches
+                bucket.add(urlsplit(page['url']).hostname)
+        searched = bool(hosts or mismatches)
+        search_state = 'found_unverified' if searched else 'no_saved_hits'
         result.append(dict(section=editorial_preview.SECTIONS[group['topic']], score=group['score'],
                            summary=best['summary'], reason=best['reason'],
                            readable=editorial_selection.readable_summary(best['summary']),
-                           source=urlsplit(best['url']).hostname, extra_hosts=hosts,
+                           source=urlsplit(best['url']).hostname, search=search_state,
+                           extra_hosts=sorted(hosts), project_mismatch=sorted(mismatches),
                            checks=[pages.get(ref, {}).get('flags', ['unavailable']) for ref in sorted(refs)]))
     return {'unverified': result}
 
