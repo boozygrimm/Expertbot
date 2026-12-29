@@ -4,7 +4,9 @@ A canonical URL identifies a publication, not an event. Multiple feeds can
 report the same revision. Content referenced by revision ID never changes;
 only the set of reporting sources and observation times can grow.
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
 import hashlib
 import json
 import sqlite3
@@ -14,11 +16,18 @@ from news_prototype import article_fetch, news_sources, owner_discovery
 
 
 @contextmanager
-def open_store(path):
+def open_store(path, *, max_bytes: int | None = None):
     """Open a local database for one synchronous worker, never across threads."""
     with closing(sqlite3.connect(path, isolation_level='IMMEDIATE')) as db:
         db.row_factory = sqlite3.Row
         db.execute('PRAGMA foreign_keys = ON')
+        if max_bytes is not None:
+            page = db.execute('PRAGMA page_size').fetchone()[0]
+            if type(max_bytes) is not int or max_bytes < page:
+                raise ValueError('Неверный лимит SQLite')
+            pages = max_bytes // page
+            if db.execute(f'PRAGMA max_page_count={pages}').fetchone()[0] > pages:
+                raise ValueError('Файл уже превышает лимит SQLite')
         db.executescript("""
             BEGIN IMMEDIATE;
             CREATE TABLE IF NOT EXISTS publications (
@@ -33,6 +42,7 @@ def open_store(path):
             );
             CREATE INDEX IF NOT EXISTS publication_history ON publications(url, first_seen_at DESC, revision);
             CREATE INDEX IF NOT EXISTS publication_dates ON publications(published_at DESC, revision);
+            CREATE INDEX IF NOT EXISTS publication_retention ON publications(last_seen_at, revision);
             CREATE TABLE IF NOT EXISTS publication_sources (
                 revision TEXT NOT NULL REFERENCES publications(revision) ON DELETE CASCADE,
                 source_id TEXT NOT NULL,
@@ -72,6 +82,52 @@ def open_store(path):
                 FOREIGN KEY (event_id, version, claim_no) REFERENCES event_claims(event_id, version, claim_no),
                 FOREIGN KEY (event_id, version, revision) REFERENCES event_publications(event_id, version, revision)
             ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS editions (
+                id INTEGER PRIMARY KEY,
+                owner INTEGER NOT NULL,
+                day TEXT NOT NULL,
+                slot TEXT NOT NULL CHECK(slot IN ('morning','evening')),
+                scheduled_at TEXT NOT NULL,
+                UNIQUE(owner, day, slot)
+            );
+            CREATE INDEX IF NOT EXISTS archive_dates ON editions(owner, scheduled_at DESC);
+            CREATE TABLE IF NOT EXISTS edition_parts (
+                id INTEGER PRIMARY KEY,
+                edition INTEGER NOT NULL REFERENCES editions(id),
+                position INTEGER NOT NULL,
+                body TEXT NOT NULL,
+                UNIQUE(edition, position),
+                UNIQUE(edition, id)
+            );
+            CREATE TABLE IF NOT EXISTS edition_items (
+                edition INTEGER NOT NULL,
+                part INTEGER NOT NULL,
+                position INTEGER NOT NULL,
+                event_id TEXT NOT NULL,
+                version INTEGER NOT NULL,
+                PRIMARY KEY (edition, event_id),
+                UNIQUE(part, position),
+                FOREIGN KEY (edition, part) REFERENCES edition_parts(edition, id),
+                FOREIGN KEY (event_id, version) REFERENCES event_versions(event_id, version)
+            );
+            CREATE INDEX IF NOT EXISTS event_history ON edition_items(event_id, version);
+            CREATE VIRTUAL TABLE IF NOT EXISTS archive_search USING fts5(
+                body, content='edition_parts', content_rowid='id', tokenize='unicode61'
+            );
+            CREATE TRIGGER IF NOT EXISTS index_part AFTER INSERT ON edition_parts BEGIN
+                INSERT INTO archive_search(rowid, body) VALUES (new.id, new.body);
+            END;
+            CREATE TABLE IF NOT EXISTS delivery_attempts (
+                id INTEGER PRIMARY KEY,
+                part INTEGER NOT NULL REFERENCES edition_parts(id),
+                state TEXT NOT NULL CHECK(state IN ('sending','uncertain','rejected','sent')),
+                started_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                message_id INTEGER,
+                CHECK ((state='sent') = (message_id IS NOT NULL))
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS active_delivery ON delivery_attempts(part) WHERE state!='rejected';
+            CREATE INDEX IF NOT EXISTS part_history ON delivery_attempts(part, id);
             COMMIT;
         """)
         yield db
@@ -212,3 +268,165 @@ def record_event(db: sqlite3.Connection, event_id: str, *, expected_version: int
                 INSERT INTO claim_evidence (event_id, version, claim_no, revision, stance) VALUES (?, ?, ?, ?, ?)
             ''', [(event_id, version, number, ref, stance) for ref, stance in evidence.items()])
     return version
+
+
+def read_edition(db, owner: int, edition: int) -> list[dict] | None:
+    """Return frozen message bodies and ordered (event_id, version) pairs."""
+    rows = db.execute('''
+        SELECT p.id, p.body, i.event_id, i.version
+        FROM editions e JOIN edition_parts p ON p.edition=e.id JOIN edition_items i ON i.part=p.id
+        WHERE e.owner=? AND e.id=? ORDER BY p.position, i.position
+    ''', (owner, edition))
+    parts = {}
+    for part, body, event, version in rows:
+        parts.setdefault(part, {'body': body, 'events': []})['events'].append((event, version))
+    return list(parts.values()) or None
+
+
+def save_edition(db, owner: int, day: date, slot: str, parts: list[dict]) -> int:
+    """Freeze already composed plain-text messages. Never replace a published slot."""
+    if type(owner) is not int or owner <= 0 or type(day) is not date or slot not in ('morning', 'evening'):
+        raise ValueError('Неверный ключ выпуска')
+    if not parts:
+        raise ValueError('Пустой выпуск')
+    normalized = []
+    for part in parts:
+        body = part['body']
+        if not isinstance(body, str) or not body.strip() or len(body.encode('utf-16-le')) > 8192:
+            raise ValueError('Неверный размер сообщения')
+        events = [(key, version) for key, version in part['events']]
+        if not events or any(not isinstance(k, str) or type(v) is not int for k, v in events):
+            raise ValueError('Нужны версии событий')
+        normalized.append({'body': body, 'events': events})
+    hour = 6 if slot == 'morning' else 18
+    local = datetime(day.year, day.month, day.day, hour, tzinfo=ZoneInfo('Asia/Novosibirsk'))
+    key = (owner, day.isoformat(), slot)
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        existing = db.execute('SELECT id FROM editions WHERE owner=? AND day=? AND slot=?', key).fetchone()
+        if existing:
+            if read_edition(db, owner, existing[0]) != normalized:
+                raise ValueError('Выпуск уже зафиксирован с другим содержимым')
+            return existing[0]
+        edition = db.execute('INSERT INTO editions(owner, day, slot, scheduled_at) VALUES (?,?,?,?)',
+                             (*key, local.astimezone(timezone.utc).isoformat())).lastrowid
+        for pos, part in enumerate(normalized):
+            part_id = db.execute('INSERT INTO edition_parts(edition, position, body) VALUES (?,?,?)',
+                                 (edition, pos, part['body'])).lastrowid
+            db.executemany('INSERT INTO edition_items(edition, part, position, event_id, version) VALUES (?,?,?,?,?)',
+                           [(edition, part_id, i, k, v) for i, (k, v) in enumerate(part['events'])])
+    return edition
+
+
+def archive(db, owner: int, query: str = '', *, before: str | None = None, limit: int = 20) -> list[dict]:
+    """Newest first. Use the last scheduled_at as the next page cursor."""
+    if not 1 <= limit <= 100 or len(query) > 200:
+        raise ValueError('Неверные параметры поиска')
+    sql = 'SELECT * FROM editions WHERE owner=?'
+    args = [owner]
+    if before:
+        sql += ' AND scheduled_at < ?'
+        args.append(before)
+    if query.strip():
+        sql += ''' AND id IN (SELECT p.edition FROM archive_search f
+                  JOIN edition_parts p ON p.id=f.rowid WHERE archive_search MATCH ?)'''
+        args.append('"' + query.replace('"', '""') + '"')
+    return [dict(r) for r in db.execute(sql + ' ORDER BY scheduled_at DESC LIMIT ?', (*args, limit))]
+
+
+def claim_part(db, owner: int, edition: int) -> dict | None:
+    """Claim strictly in order. A crash leaves sending blocked for reconciliation."""
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute('''
+            SELECT p.id, p.body, a.state FROM edition_parts p JOIN editions e ON p.edition=e.id
+            LEFT JOIN delivery_attempts a ON a.part=p.id AND a.state!='rejected'
+            WHERE e.owner=? AND e.id=? AND (a.state IS NULL OR a.state!='sent')
+            ORDER BY p.position LIMIT 1
+        ''', (owner, edition)).fetchone()
+        if not row or row['state']:
+            return None
+        now = datetime.now(timezone.utc).isoformat()
+        attempt = db.execute('''INSERT INTO delivery_attempts(part, state, started_at, updated_at)
+                                VALUES (?, 'sending', ?, ?)''', (row['id'], now, now)).lastrowid
+        return {'attempt': attempt, 'body': row['body']}
+
+
+def finish_part(db, owner: int, attempt: int, state: str, message_id: int | None = None):
+    """Use rejected only for confirmed non-delivery, never for a timeout."""
+    if state not in ('sent', 'rejected', 'uncertain') or (state == 'sent') != (message_id is not None):
+        raise ValueError('Неверный результат доставки')
+    if message_id is not None and (type(message_id) is not int or message_id <= 0):
+        raise ValueError('Неверный номер сообщения')
+    with db:
+        result = db.execute('''
+            UPDATE delivery_attempts SET state=?, message_id=?, updated_at=?
+            WHERE id=? AND state IN ('sending','uncertain') AND part IN
+            (SELECT p.id FROM edition_parts p JOIN editions e ON p.edition=e.id WHERE e.owner=?)
+        ''', (state, message_id, datetime.now(timezone.utc).isoformat(), attempt, owner))
+        if not result.rowcount:
+            raise ValueError('Недоступная или завершённая попытка')
+
+
+def delivery_history(db, owner: int, edition: int) -> list[dict]:
+    return [dict(r) for r in db.execute('''
+        SELECT p.position, a.* FROM delivery_attempts a JOIN edition_parts p ON p.id=a.part
+        JOIN editions e ON p.edition=e.id WHERE e.owner=? AND e.id=? ORDER BY a.id
+    ''', (owner, edition))]
+
+
+def last_delivered(db, owner: int, event_id: str) -> dict | None:
+    """Compare against the message actually sent, even in a partial edition."""
+    row = db.execute('''
+        SELECT i.version, e.scheduled_at, a.message_id FROM edition_items i
+        JOIN editions e ON e.id=i.edition JOIN delivery_attempts a ON a.part=i.part
+        WHERE i.event_id=? AND e.owner=? AND a.state='sent'
+        ORDER BY e.scheduled_at DESC LIMIT 1
+    ''', (event_id, owner)).fetchone()
+    return dict(row) if row else None
+
+
+def storage_bytes(db) -> dict:
+    page = db.execute('PRAGMA page_size').fetchone()[0]
+    return {key: page * db.execute(sql).fetchone()[0] for key, sql in
+            [('allocated', 'PRAGMA page_count'), ('reusable', 'PRAGMA freelist_count')]}
+
+
+def prune_unlinked(db, *, before: datetime, limit: int = 500, dry_run: bool = True) -> int:
+    """Only unreferenced feed revisions. No implicit retention period or VACUUM."""
+    if before.utcoffset() is None or not 1 <= limit <= 500:
+        raise ValueError('Неверные параметры очистки')
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        rows = db.execute('''SELECT revision FROM publications p WHERE last_seen_at < ?
+            AND NOT EXISTS (SELECT 1 FROM event_publications i WHERE i.revision=p.revision)
+            ORDER BY last_seen_at, revision LIMIT ?''',
+            (before.astimezone(timezone.utc).isoformat(timespec='microseconds'), limit)).fetchall()
+        if not dry_run:
+            db.executemany('DELETE FROM publications WHERE revision=?', rows)
+        return len(rows)
+
+
+def backup(db, destination):
+    """Write a checked snapshot to a new file only. Never overwrite a working DB."""
+    if db.in_transaction:
+        raise ValueError('Сначала завершите транзакцию')
+    path = Path(destination)
+    path.touch(mode=0o600, exist_ok=False)
+    try:
+        with closing(sqlite3.connect(path)) as target:
+            db.backup(target)
+            if target.execute('PRAGMA integrity_check').fetchall() != [('ok',)] or target.execute(
+                    'PRAGMA foreign_key_check').fetchone():
+                raise ValueError('Повреждённая копия')
+            target.execute("INSERT INTO archive_search(archive_search, rank) VALUES('integrity-check', 1)")
+            target.commit()
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
+def restore(snapshot, destination):
+    """Restore offline into a separate file, not on top of an open database."""
+    with closing(sqlite3.connect(Path(snapshot).resolve().as_uri() + '?mode=ro', uri=True)) as source:
+        backup(source, destination)
