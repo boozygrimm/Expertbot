@@ -880,3 +880,26 @@ def test_404_free_routes_stop_remaining_batches(desk, monkeypatch, reason, count
     _, stats = preview.select_groups(desk, now=NOW, model=preview.FreeRoutes(*models), assessments=4, batch_size=5)
     assert stats['attempts'] == stats['failed'] == 1 and stats['deferred'] == 5
     assert len(meter) == post.call_count == count and 'private' not in str(meter)
+
+
+def test_openrouter_429_persists_across_new_clients(tmp_path, monkeypatch):
+    from news_prototype import editorial_store, editorial_preview as preview
+    from unittest.mock import Mock
+    import requests
+    response = Mock(status_code=429, headers={'Retry-After': '90'})
+    response.json.return_value = {'error': {'message': 'model temporarily rate-limited upstream',
+        'metadata': {'raw': 'private', 'headers': {'X-RateLimit-Reset': '1800000123001'}}}}
+    post = Mock(return_value=response)
+    monkeypatch.setattr(requests.Session, 'post', post)
+    monkeypatch.setattr(preview.time, 'time', lambda: 1800000000)
+    meter = []
+    for i in range(2):
+        with editorial_store.open_store(tmp_path / 'desk.db') as db:
+            adapter = preview.FreeModel(db, key='test', model=f'test/{i}:free', limits={86400: (10, 100000)})
+            adapter.meter = meter
+            with pytest.raises(ValueError):
+                adapter('batch', '', {})
+            assert db.execute('SELECT count(*) FROM quota_reservations').fetchone()[0] == 1
+    assert post.call_count == len(meter) == 1
+    assert meter[0]['resume_at'] == 1800000124 and meter[0]['reason'] == 'upstream_limit'
+    assert 'private' not in str(meter)
