@@ -119,4 +119,31 @@ class NewsQueueTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.job())['stage'],'queued')
 
 
-if __name__ == '__main__': unittest.main()
+
+
+class BenderPriorityTests(unittest.IsolatedAsyncioTestCase):
+    """Exercise both priority checks without a network or MongoDB service."""
+
+    async def test_pending_clip_prevents_news_work(self):
+        queue, jobs, client = AsyncMock(), AsyncMock(), AsyncMock()
+        queue.head.return_value = {'id': 'clip'}
+        await news_queue.run_idle_once(queue, jobs, client)
+        jobs.find_one.assert_not_awaited()
+        self.assertEqual(client.mock_calls, [])
+
+    async def test_clip_arriving_during_claim_returns_news_to_queue(self):
+        queue, jobs, client = AsyncMock(), AsyncMock(), AsyncMock()
+        queue.head.side_effect = [None, None, {'id': 'clip'}]
+        jobs.find_one.side_effect = [None, {'_id': 'story', 'stage': 'queued', 'script': {}}]
+        jobs.update_one.return_value.modified_count = 1
+        client.supports_story_studio.return_value = True
+        await news_queue.run_idle_once(queue, jobs, client)
+        self.assertEqual(jobs.update_one.await_count, 2)
+        query, update = jobs.update_one.await_args.args
+        self.assertEqual(query, {'_id': 'story', 'stage': 'submitting'})
+        self.assertEqual(update['$set']['stage'], 'queued')
+        client.submit_studio.assert_not_awaited()
+
+
+if __name__ == "__main__":
+    unittest.main()
