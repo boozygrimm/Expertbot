@@ -184,7 +184,7 @@ class ArticleParser(HTMLParser):
             (self.ticker_buffer if self.in_ticker_link else self.buffer).append(data)
 
 
-def extract_article_info(data: bytes, charset: str | None = None) -> tuple[str, str, str | None]:
+def extract_article_info(data: bytes, charset: str | None = None, *, for_review=False) -> tuple[str, str, str | None]:
     if len(data) > MAX_BYTES:
         raise ArticleError('Страница слишком большая')
     try:
@@ -201,7 +201,13 @@ def extract_article_info(data: bytes, charset: str | None = None) -> tuple[str, 
     title = re.sub(r'\s+', ' ', parser.meta.get('og:title') or ''.join(parser.title)).strip()[:300]
     paragraphs = parser.article_paragraphs or parser.paragraphs
     unique = list(dict.fromkeys(paragraphs))
-    body = '\n'.join(unique)[:MAX_TEXT]
+    body = '\n'.join(unique)
+    if for_review:
+        # Keep the end (often corrections or qualifications); do not certify completeness.
+        if len(body) > 100_000:
+            raise ArticleError('Текст слишком длинный для проверки')
+    else:
+        body = body[:MAX_TEXT]
     if len(body.strip()) < 80:
         raise ArticleError('Не найден достаточно полный текст страницы')
     image = next((parser.meta.get(key) for key in ('og:image:secure_url', 'og:image',
@@ -214,7 +220,7 @@ def extract_article(data: bytes, charset: str | None = None) -> tuple[str, str]:
     return title, body
 
 
-async def fetch_article(url: str) -> dict:
+async def fetch_article(url: str, *, for_review=False) -> dict:
     current = validate_url(url)
     # Telegram's landing page is not the post itself. Only a validated public
     # post link is rewritten to the official HTML widget, then matched by ID.
@@ -286,13 +292,15 @@ async def fetch_article(url: str) -> dict:
                         except telegram_public_source.SourceError:
                             pass
                     else:
-                        title, body, image = extract_article_info(bytes(data), response.charset)
+                        title, body, image = extract_article_info(bytes(data), response.charset, for_review=for_review)
                         media = None
                         if image:
                             try:
                                 media = {'url': validate_url(urljoin(current, image)), 'kind': 'article_image'}
                             except (ArticleError, ValueError):
                                 pass
+                    if for_review and telegram and len(body) >= MAX_TEXT:
+                        raise ArticleError('Возможен обрыв текста Telegram')
                     result = {'title': title, 'summary': body, 'resolved_url': current}
                     if media:
                         result['media'] = media

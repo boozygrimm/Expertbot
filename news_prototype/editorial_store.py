@@ -145,6 +145,12 @@ def open_store(path, *, max_bytes: int | None = None):
                 result TEXT NOT NULL,
                 PRIMARY KEY (revision, profile, model)
             ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS quota_reservations (
+                scope TEXT NOT NULL,
+                at INTEGER NOT NULL,
+                units INTEGER NOT NULL CHECK(units > 0)
+            );
+            CREATE INDEX IF NOT EXISTS quota_window ON quota_reservations(scope, at);
             COMMIT;
         """)
         yield db
@@ -480,3 +486,34 @@ def save_collection(path, sources, items, errors, now, *, max_bytes=None):
             ''', (key, source['name'], source['location'], source['topic_hint'], checked_at,
                   counts['error_type'], counts['received'], counts['rejected']))
     return {'sources': stats, 'unique_revisions': len(revisions)}
+
+
+def reserve_usage(db, scope: str, *, units: int, limits: dict[int, tuple[int, int]], now=None) -> bool:
+    """Charge one physical attempt before I/O; windows map seconds to (calls, units).
+
+    A scope identifies a shared provider quota, not an individual key. No refunds
+    on ambiguous failures. This ledger only sees editorial calls using this file.
+    """
+    if not limits:
+        return False
+    if not isinstance(scope, str) or not scope.strip() or type(units) is not int or units <= 0:
+        raise ValueError('Неверный счётчик расхода')
+    now = now or datetime.now(timezone.utc)
+    if now.utcoffset() is None:
+        raise ValueError('Нужно время с часовым поясом')
+    second = int(now.timestamp())
+    retention = 31 * 86400
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        for window, (calls, ceiling) in limits.items():
+            if (type(window) is not int or not 0 < window <= retention or
+                    any(type(n) is not int or n < 0 for n in (calls, ceiling))):
+                raise ValueError('Неверное окно или предел расхода')
+            # Include the boundary second conservatively and count future rows on clock rollback.
+            used, total = db.execute('''SELECT count(*), coalesce(sum(units), 0) FROM quota_reservations
+                                        WHERE scope=? AND at>=?''', (scope, second-window)).fetchone()
+            if used >= calls or total + units > ceiling:
+                return False
+        db.execute('DELETE FROM quota_reservations WHERE scope=? AND at<?', (scope, second-retention))
+        db.execute('INSERT INTO quota_reservations(scope, at, units) VALUES (?,?,?)', (scope, second, units))
+    return True

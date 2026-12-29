@@ -58,7 +58,7 @@ def _assessment(data):
                 reason=_text(data.get('reason'), 500))
 
 
-def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, limit=20):
+def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, limit=20, reserve=None):
     """Evaluate at most budget cache misses, including errors. Return review candidates only."""
     if now.utcoffset() is None or type(budget) is not int or budget < 0 or not 0 <= threshold <= 10:
         raise ValueError('Неверное окно, бюджет или порог')
@@ -93,6 +93,9 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
         else:
             if stats['attempts'] >= budget:
                 stats['deferred'] += 1
+                continue
+            if reserve is not None and not reserve():
+                stats["quota_blocked"] += 1
                 continue
             stats['attempts'] += 1
             try:

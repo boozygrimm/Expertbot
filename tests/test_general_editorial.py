@@ -217,3 +217,34 @@ def test_humor_needs_original_context_not_a_second_reprint(desk):
     assert not review()['problems']
     doc['primary'] = False
     assert review()['problems'] == ['missing_primary']
+
+
+def test_quota_across_restarts_and_windows(tmp_path):
+    from datetime import timedelta
+    from news_prototype.editorial_store import open_store, reserve_usage
+    path = tmp_path / 'quota.db'
+    limits = {60: (2, 100), 86400: (2, 160)}
+    with open_store(path) as db:
+        assert not reserve_usage(db, 'org', limits={}, units=1, now=NOW)
+        assert reserve_usage(db, 'org', limits=limits, units=80, now=NOW)
+        assert not reserve_usage(db, 'org', limits=limits, units=21, now=NOW)
+    with open_store(path) as db:
+        assert reserve_usage(db, 'org', limits=limits, units=70, now=NOW+timedelta(seconds=61))
+        assert not reserve_usage(db, 'org', limits=limits, units=1, now=NOW+timedelta(hours=1))
+        assert reserve_usage(db, 'org', limits=limits, units=70, now=NOW+timedelta(days=1, seconds=62))
+
+
+def test_quota_charges_failed_requests_not_hits(desk):
+    from news_prototype.editorial_store import reserve_usage
+    from news_prototype.editorial_selection import shortlist
+    publish(desk, 'one', 'Мем недели')
+    def reserve():
+        return reserve_usage(desk, 'org', limits={86400: (2, 200)}, units=100, now=NOW)
+    def timeout(*args):
+        raise TimeoutError
+    options = dict(now=NOW, model='fixture', budget=3, reserve=reserve)
+    assert shortlist(desk, evaluate=timeout, **options)[1]['failed'] == 1
+    assert shortlist(desk, evaluate=rate, **options)[1]['attempts'] == 1
+    publish(desk, 'two', 'Мем дня')
+    _, stats = shortlist(desk, evaluate=timeout, **options)
+    assert stats['cached'] == stats['quota_blocked'] == 1 and not stats['attempts']
