@@ -1081,6 +1081,8 @@ def main():
         import warnings
         if not args.network:
             parser.error('Диагностика требует явного --network')
+        if args.multi and not args.key_dir:
+            parser.error('Для multi нужен каталог сохранённых ключей')
         os.nice(10)
         key = ''
         if args.key_dir:
@@ -1093,14 +1095,8 @@ def main():
                 key = getpass.getpass('Ключ OpenRouter :free (Enter — только сбор): ').strip()
         confirmed = {}
         if args.multi:
-            if not args.key_dir or not sys.stdin.isatty():
-                parser.error('Нужны сохранённые ключи и интерактивное подтверждение')
-            print('Укажите через пробел только сервисы, где ВСЕ сохранённые ключи на Free, без биллинга и PAYG.')
-            names = input('groq gemini tavily (Enter — только OpenRouter): ').lower().split()
             fields = dict(groq='GROQ_KEYS', gemini='GEMINI_KEYS', tavily='TAVILY_API_KEY')
-            if any(n not in fields or not settings.get(fields[n]) for n in names):
-                parser.error('Неизвестный сервис или нет ключей')
-            confirmed = {n: settings[fields[n]] for n in names}
+            confirmed = {name: settings[field] for name, field in fields.items() if settings.get(field)}
         result = trial(root, key=key, confirmed=confirmed)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if result['result'] == 'failed':

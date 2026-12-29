@@ -1319,3 +1319,25 @@ def test_local_snapshot_retention_replays_without_original_db(tmp_path, monkeypa
     assert not path.exists()
     with pytest.raises(ValueError):
         worker.audit_publishers(tmp_path, snapshot='../')
+
+
+@pytest.mark.parametrize('multi,fields', [(True, ['GROQ_KEYS', 'GEMINI_KEYS', 'TAVILY_API_KEY']),
+                                         (True, ['GEMINI_KEYS']), (True, []), (False, ['GROQ_KEYS'])])
+def test_saved_trial_without_prompt(tmp_path, monkeypatch, capsys, multi, fields):
+    import sys
+    from unittest.mock import Mock
+    from news_prototype import editorial_worker as worker
+    tmp_path.chmod(0o700)
+    keys = {field: ['private'] for field in fields}
+    monkeypatch.setattr(worker, 'key_settings', lambda path: keys)
+    monkeypatch.setattr(os, 'nice', lambda value: None)
+    monkeypatch.setattr(os, 'umask', lambda value: None)
+    monkeypatch.setattr('builtins.input', lambda *a: pytest.fail('Unexpected prompt'))
+    monkeypatch.setattr(sys, 'argv', ['worker', 'trial', '--network', '--root', str(tmp_path),
+                                     '--key-dir', str(tmp_path)] + (['--multi'] if multi else []))
+    run = Mock(return_value={'result': 'collection_only'})
+    monkeypatch.setattr(worker, 'trial', run)
+    worker.main()
+    expected = {field.split('_')[0].lower(): ['private'] for field in fields} if multi else {}
+    run.assert_called_once_with(tmp_path.resolve(), key='', confirmed=expected)
+    assert 'private' not in capsys.readouterr().out
