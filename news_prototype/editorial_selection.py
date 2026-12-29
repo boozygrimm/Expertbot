@@ -14,9 +14,9 @@ from news_prototype import editorial_store, general_editorial
 
 PROFILES = {
     'github': 'Назови owner/repo, назначение, аудиторию, лицензию и зрелость, если они подтверждены. '
-              'Различай новый проект и релиз. Оцени практическую пользу, а не звёзды. Не запускай код.',
-    'science': 'Оцени метод, выборку и ограничения. Не путай корреляцию с причиной, животных с людьми.',
-    'technology': 'Оцени новизну, доступность и измеримую пользу. Отличай анонс и демонстрацию от релиза.',
+              'Различай новый проект и релиз. Укажи задачу и кому полезен. Узкие утилиты без ясной пользы ниже 7. Не запускай код.',
+    'science': 'Объясни результат без жаргона. Оцени метод, выборку и ограничения. Не путай корреляцию с причиной, животных с людьми.',
+    'technology': 'Криминальная хроника без технологических последствий ниже 7. Оцени новизну и пользу. Отличай анонс и демонстрацию от релиза.',
     'games': 'Проверь версию, платформы, дату выхода и изменения для игроков. Отличай слухи от патчноута.',
     'humor': 'Оцени оригинальность, авторство и контекст. Не выдавай сатиру за реальное происшествие.',
 }
@@ -68,6 +68,11 @@ def _field(value, maximum, name):
         return _text(value, maximum)
     except ValueError as exc:
         raise BatchError(name) from exc
+
+
+def readable_summary(text):
+    return (bool(re.search('[а-яё]{2}', text, re.I)) and not re.search(
+        r'\b(проверк|проверя|позволя|предоставля)\w*\b(?:\W+\w+){0,2}\W+\1\w*\b', text, re.I))
 
 
 def _assessment(data):
@@ -168,6 +173,9 @@ def shortlist(db, *, now, model, evaluate, budget=0, threshold=7, per_topic=5, l
                 assessed.append((row, topic, result))
     for row, topic, result in assessed:
         ref = row['revision']
+        if not readable_summary(result['summary']):
+            stats['language_or_repetition'] += 1
+            continue
         identity = result['identity'] if result['confidence'] >= 0.8 else None
         group = [topic, _event_identity(identity, row['title']) or ref]
         if topic == 'github':

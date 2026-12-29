@@ -2,7 +2,7 @@
 # Run from a pinned checkout; never install into the video worker's environment.
 set -euo pipefail
 umask 077
-cd "$(dirname "$0")/.."
+cd "$(dirname "$(readlink -f "$0")")/.."
 root=/data/expertbot-news-trial
 if [[ ! -d /data || ! -w /data || -L $root ]]; then
     echo 'Нужен доступный для записи диск /data.' >&2
@@ -13,6 +13,11 @@ mkdir -p "$root"
 exec 9>"$root/bootstrap.lock"
 flock -n 9 || { echo 'Диагностика уже запущена.'; exit 1; }
 mkdir -p "$root/state"
+unset PYTHONPATH PYTHONHOME
+py="$root/venv/bin/python"
+if [[ ${1:-} == audit ]]; then
+    exec "$py" -m news_prototype.editorial_worker audit --root "$root/state"
+fi
 python3 - <<'PY'
 import os, shutil, sys
 from pathlib import Path
@@ -23,10 +28,38 @@ if os.getloadavg()[0] >= 2 or Path('/data/expertbot-news-trial/state/PAUSE').exi
 if shutil.disk_usage('/data').free < 5 * 1024**3:
     sys.exit('Для установки нужно минимум 5 ГиБ свободного места.')
 PY
-unset PYTHONPATH PYTHONHOME
-python3 -m venv "$root/venv"
-py="$root/venv/bin/python"
+if [[ ! -x $py ]]; then python3 -m venv "$root/venv"; fi
 "$py" -m pip --isolated install --disable-pip-version-check -q --only-binary=:all: 'aiohttp>=3.10,<4' 'requests>=2.31,<3'
+# Installation is explicit. Updating never starts the collector or opens the key file.
+if [[ ${1:-} == update ]]; then
+    [[ ${2:-} =~ ^[0-9a-f]{40}$ ]] || { echo 'Укажите полный SHA проверенного коммита.'; exit 2; }
+    work=$(mktemp -d)
+    trap 'rm -rf -- "$work"' EXIT
+    curl -fsSL --max-time 180 "https://codeload.github.com/boozygrimm/Expertbot/tar.gz/$2" |
+        tar -xz -C "$work" --strip-components=1 --wildcards '*/key_rotation.py' '*/news_prototype/*.py' \
+        '*/news_prototype/trial.sh' '*/handlers/__init__.py' '*/handlers/search_api.py'
+    cd "$work"
+    set -- install
+fi
+if [[ ${1:-} == install ]]; then
+    release=$(mktemp -d "$root/release.XXXXXXXX")
+    mkdir "$release/handlers" "$release/news_prototype"
+    cp key_rotation.py "$release/"
+    cp handlers/{__init__,search_api}.py "$release/handlers/"
+    cp news_prototype/{*.py,trial.sh} "$release/news_prototype/"
+    chmod 700 "$release/news_prototype/trial.sh"
+    (cd "$release" && "$py" -m news_prototype.editorial_worker check)
+    if [[ -L $root/news ]]; then
+        ln -s "$(readlink "$root/news")" "$release/previous"
+        mv -Tf "$release/previous" "$root/previous"
+    elif [[ -e $root/news ]]; then
+        echo 'Путь news занят.' >&2; exit 1
+    fi
+    ln -s "$release/news_prototype/trial.sh" "$release/current"
+    mv -Tf "$release/current" "$root/news"
+    echo "Готово: $root/news audit (без сети) или $root/news multi (пробный выпуск)"
+    exit 0
+fi
 case "${1:-}" in
     keys|setup)
         "$py" -m news_prototype.editorial_worker keys --key-dir "$root/config"
