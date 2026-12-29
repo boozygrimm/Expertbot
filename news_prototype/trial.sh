@@ -15,6 +15,10 @@ flock -n 9 || { echo 'Диагностика уже запущена.'; exit 1; 
 mkdir -p "$root/state"
 unset PYTHONPATH PYTHONHOME
 py="$root/venv/bin/python"
+if [[ ${1:-} == art-test ]]; then
+    [[ $# == 1 ]] || exit 2
+    exec "$py" -m news_prototype.editorial_art_test "$root/illustrations/flux-test"
+fi
 if [[ ${1:-} == publish || ${1:-} == channel-check ]]; then
     [[ $# == 1 ]] || exit 2
     exec "$py" -m news_prototype.editorial_publish "$root/state" "$1"
@@ -46,7 +50,7 @@ if [[ ${1:-} == update ]]; then
     trap 'rm -rf -- "$work"' EXIT
     curl -fsSL --max-time 180 "https://codeload.github.com/boozygrimm/Expertbot/tar.gz/$2" |
         tar -xz -C "$work" --strip-components=1 --wildcards '*/key_rotation.py' '*/news_prototype/*.py' \
-        '*/news_prototype/trial.sh' '*/news_prototype/alkokula.jpg' '*/handlers/__init__.py' '*/handlers/search_api.py'
+        '*/news_prototype/trial.sh' '*/news_prototype/alkokula.jpg' '*/handlers/__init__.py' '*/handlers/search_api.py' '*/handlers/image_providers.py'
     cd "$work"
     set -- install
 fi
@@ -54,7 +58,7 @@ if [[ ${1:-} == install ]]; then
     release=$(mktemp -d "$root/release.XXXXXXXX")
     mkdir "$release/handlers" "$release/news_prototype"
     cp key_rotation.py "$release/"
-    cp handlers/{__init__,search_api}.py "$release/handlers/"
+    cp handlers/{__init__,search_api,image_providers}.py "$release/handlers/"
     cp news_prototype/{*.py,trial.sh,alkokula.jpg} "$release/news_prototype/"
     chmod 700 "$release/news_prototype/trial.sh"
     (cd "$release" && "$py" -m news_prototype.editorial_worker check)
