@@ -810,3 +810,18 @@ class GitRoutingTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_only_controller_sweeps_shared_test_databases(monkeypatch):
+    from types import SimpleNamespace
+    from tests import conftest
+    calls = []
+    monkeypatch.setattr(conftest, '_sweep_test_dbs', lambda: calls.append('sweep'))
+    controller = SimpleNamespace(config=SimpleNamespace())
+    worker = SimpleNamespace(config=SimpleNamespace(workerinput={}))
+    conftest.pytest_sessionstart(controller)
+    conftest.pytest_sessionstart(worker)
+    conftest.pytest_sessionfinish(worker, 0)
+    assert calls == ['sweep']
+    conftest.pytest_sessionfinish(controller, 0)
+    assert calls == ['sweep', 'sweep']

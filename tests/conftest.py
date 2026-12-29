@@ -52,9 +52,12 @@ def _sweep_test_dbs() -> None:
         pass
 
 
+# Только контроллер: ранний выход одного xdist-воркера не должен стирать БД остальных.
 def pytest_sessionstart(session) -> None:
-    _sweep_test_dbs()
+    if not hasattr(session.config, "workerinput"):
+        _sweep_test_dbs()
 
 
 def pytest_sessionfinish(session, exitstatus) -> None:
-    _sweep_test_dbs()
+    if not hasattr(session.config, "workerinput"):
+        _sweep_test_dbs()
