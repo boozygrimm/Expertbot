@@ -130,7 +130,9 @@ def summary(data):
     if preview:
         lines.extend([f"Документов допущено: {preview['approved_documents']}",
                       f"Заметок в выпуске: {preview['stats'].get('included', 0)}"])
-    labels = {'missing_documents': 'Не хватает документов', 'missing_primary': 'Нет первоисточника',
+    labels = {'medical_evidence': 'Недостаточно медицинских доказательств',
+              'insufficient_facts': 'Недостаточно фактов', 'unsupported_claim': 'Нет опоры для утверждения',
+              'missing_documents': 'Не хватает документов', 'missing_primary': 'Нет первоисточника',
               'insufficient_corroboration': 'Нет независимого подтверждения', 'contradiction': 'Противоречия',
               'no_material_change': 'Без изменений', 'review_budget': 'Лимит проверки', 'review_failed': 'Сбой проверки'}
     for name, count in data.get('skipped', {}).items():

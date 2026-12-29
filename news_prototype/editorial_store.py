@@ -454,6 +454,21 @@ def archive(db, owner: int, query: str = '', *, before: str | None = None, limit
     return [dict(r) for r in db.execute(sql + ' ORDER BY scheduled_at DESC LIMIT ?', (*args, limit))]
 
 
+def history_context(db, owner, topic, subject, before, event):
+    """One scoped FTS query. Only sent event headlines, never the whole matching part."""
+    if len(subject) < 4 or len(subject) > 60:
+        return []
+    match = '"' + subject.replace('"', '""') + '"'
+    rows = db.execute("""SELECT e.day, v.headline FROM archive_search f
+        JOIN edition_parts p ON p.id=f.rowid JOIN editions e ON e.id=p.edition
+        JOIN delivery_attempts a ON a.part=p.id AND a.state='sent'
+        JOIN edition_items i ON i.part=p.id JOIN event_versions v USING(event_id,version)
+        WHERE archive_search MATCH ? AND e.owner=? AND v.topic=? AND v.event_id<>?
+        AND e.scheduled_at < ? ORDER BY e.scheduled_at DESC LIMIT 30""",
+        (match, owner, topic, event, before.astimezone(timezone.utc).isoformat()))
+    return [dict(row) for row in rows if subject.casefold() in row['headline'].casefold()][:2]
+
+
 def claim_part(db, owner: int, edition: int) -> dict | None:
     """Claim strictly in order. A crash leaves sending blocked for reconciliation."""
     with db:

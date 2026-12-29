@@ -183,9 +183,9 @@ def test_review_reprints_contradiction_bad_quotes_and_evening(desk):
     def check(statement='Игра вышла', stance='supports', quote='Релиз игры', update=False):
         return review_candidate(desk, 123, group, documents=docs, background='Анонс', impact='Доступна игрокам',
             claims={statement: {a: ('supports', 'Вышла игра'), b: (stance, quote)}}, material_update=update)
-    assert check()['problems'] == ['insufficient_corroboration']
+    assert check()['caveats'] == ['single_account'] and not check()['problems']
     docs[b]['origin'] = docs[b]['url']
-    assert 'contradiction' in check(stance='contradicts')['problems']
+    assert check(stance='contradicts')['disputed'] == ['Игра вышла']
     with pytest.raises(ValueError):
         check(quote='Выдуманная цитата')
     docs[b]['full_text'] = False
@@ -204,7 +204,7 @@ def test_review_reprints_contradiction_bad_quotes_and_evening(desk):
     assert not check('Игра доступна', update=True)['problems']
 
 
-def test_humor_needs_original_context_not_a_second_reprint(desk):
+def test_humor_distinguishes_original_and_attributed_report(desk):
     from news_prototype.editorial_selection import shortlist, review_candidate
     ref = publish(desk, 'joke', 'Мем дня')
     groups, _ = shortlist(desk, now=NOW, model='fixture', evaluate=rate, budget=1)
@@ -216,7 +216,7 @@ def test_humor_needs_original_context_not_a_second_reprint(desk):
             background='Контекст шутки', impact='Реакция читателей')
     assert not review()['problems']
     doc['primary'] = False
-    assert review()['problems'] == ['missing_primary']
+    assert 'reported' in review()['caveats'] and not review()['problems']
 
 
 def test_quota_across_restarts_and_windows(tmp_path):
@@ -504,15 +504,15 @@ def test_bad_batch_never_caches_partial_or_misattributed_scores(desk):
     assert model.call_count == 1
 
 
-def test_reprints_with_extra_byline_do_not_spend_review_budget(desk):
+def test_reprints_with_extra_byline_are_not_independent(desk):
     from news_prototype.editorial_preview import preview
     docs = demo_sources(desk)
     for doc in next(iter(docs.values())).values():
         doc['text'] = ' '.join(f'слово{i}' for i in range(70)) + ' два игрока ' + doc['url']
     result = preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=FixtureEditor(),
                      dossiers=docs, assessments=2, reviews=1)
-    assert list(result['skipped'].values()) == [['insufficient_corroboration']]
-    assert 'reviews' not in result['stats']
+    assert 'Независимого подтверждения пока нет' in result['messages'][0]
+    assert result['stats']['reviews'] == 1
 
 
 def test_batch_budget_charges_once_and_rejects_duplicate_numbers(desk):
@@ -656,7 +656,7 @@ def test_worker_staged_preview_local_only(tmp_path, monkeypatch, automatic):
     class OfflineModel(FixtureEditor):
         def __call__(self, stage, prompt, data):
             if stage == 'batch':
-                return {i: rate(entry, 'games', prompt) for i, entry in data['entries'].items()}
+                return {i: rate(entry, 'games', prompt) | {'tags': ['web:release']} for i, entry in data['entries'].items()}
             return super().__call__(stage, prompt, data)
     monkeypatch.setattr(editorial_preview, 'FreeModel', lambda *a, **kw: OfflineModel())
     async def fetch(url, *, for_review):
@@ -691,6 +691,9 @@ def test_worker_staged_preview_local_only(tmp_path, monkeypatch, automatic):
     assert run('preview')['parts'] == 1
     assert 'Маяк' in (tmp_path / 'preview.json').read_text()
     cfg['publishers'] = {}
+    if automatic:
+        assert run('preview')['parts'] == 1
+    worker.write_json(tmp_path / 'sources.json', {})
     worker.write_json(tmp_path / 'decisions.json', {})
     assert run('preview')['parts'] == 0 and not (tmp_path / 'preview.json').exists()
 
@@ -1051,7 +1054,7 @@ def test_http_success_batch_contract_and_early_stop(desk, monkeypatch, bad):
 
 
 @pytest.mark.asyncio
-async def test_github_readme_binds_project_and_still_needs_external_source(desk, monkeypatch):
+async def test_github_readme_binds_project_with_single_source_caveat(desk, monkeypatch):
     import base64
     from unittest.mock import AsyncMock
     from news_prototype import editorial_worker as worker, editorial_store, editorial_selection
@@ -1070,13 +1073,13 @@ async def test_github_readme_binds_project_and_still_needs_external_source(desk,
     report = editorial_selection.review_candidate(desk, 1, dict(event_id='demo', topic='github',
         reports=[dict(revision=ref)]), documents=docs, claims={'Программа': {ref: ('supports', 'Tool')}},
         background='Описание', impact='Результат')
-    assert 'insufficient_corroboration' in report['problems']
+    assert not report['problems'] and 'single_account' in report['caveats']
     for _ in range(2):
         assert (await worker.prepare_sources(desk, [ref]))[ref]['error'] == 'unavailable'
 
 
 @pytest.mark.asyncio
-async def test_exact_telegram_widget_requires_channel_policy(desk):
+async def test_exact_telegram_widget_defaults_to_secondary(desk):
     from unittest.mock import AsyncMock
     from news_prototype import editorial_worker as worker, editorial_store
     url = 'https://t.me/Studio/45'
@@ -1086,7 +1089,7 @@ async def test_exact_telegram_widget_requires_channel_policy(desk):
         metadata=dict(kind='telegram', author='Studio', canonical=url, article_markup=True,
                       published_at=NOW.isoformat())))
     pages = await worker.prepare_sources(desk, [ref], fetch=fetch)
-    assert not worker.automatic_decisions(desk, pages, {})
+    assert not worker.automatic_decisions(desk, pages, {})[ref]['primary']
     rule = dict(channel='Studio', author='Studio', primary=True)
     assert worker.automatic_decisions(desk, pages, {'studio': rule})[ref]['primary']
     assert not worker.automatic_decisions(desk, pages, {'studio': rule | {'channel': 'Other'}})
@@ -1227,19 +1230,20 @@ async def test_publisher_replay_and_search_budget(tmp_path):
         press = dict(host='press.example', primary=False, allow_search=True, authors=['Desk'])
         studio = dict(host='studio.example', primary=True, authors=['Alice', 'Bob'])
         counts = Counter()
-        assert not worker.needs_search(db, groups, pages, {'press': press}, counts)
-        assert not worker.needs_search(db, groups, pages, {'studio': studio}, counts)
-        assert counts == {'missing_documents': 1, 'no_search_publisher': 1}
+        assert worker.needs_search(db, groups, pages, {}, counts) == groups
         assert worker.needs_search(db, groups, pages, {'studio': studio, 'press': press}, counts) == groups
+        groups[0]['topic'] = 'games'
+        assert not worker.needs_search(db, groups, pages, {}, counts)
+        assert counts == {'source_sufficient': 1}
     worker.write_json(tmp_path / 'sources.json', pages)
     worker.write_json(tmp_path / 'selection.json', groups)
-    assert worker.audit_publishers(tmp_path)['documents'][0]['status'] == 'missing_policy'
+    assert worker.audit_publishers(tmp_path)['documents'][0]['status'] == 'secondary'
     for names in (['*'], 'Alice', ['Bob'], ['Alice', None]):
         worker.write_json(tmp_path / 'publishers.json', dict(studio=studio | dict(authors=names)))
         assert worker.audit_publishers(tmp_path)['documents'][0]['status'] == 'author_mismatch'
     worker.write_json(tmp_path / 'publishers.json', dict(studio=studio))
     result = worker.audit_publishers(tmp_path)
-    assert result['events'] == {'insufficient_corroboration': 1}
+    assert result['events'] == {'ready_for_review': 1}
     assert result['documents'][0]['status'] == 'primary'
     assert text.strip() not in str(result) and not (tmp_path / 'preview.json').exists()
 
@@ -1357,8 +1361,7 @@ async def test_trial_channel_is_not_primary(desk, tmp_path, source, author):
     pages = await worker.prepare_sources(desk, [ref], fetch=fetch)
     rules = worker.trial_publishers(tmp_path)
     assert worker.automatic_decisions(desk, pages, rules)[ref]['primary'] is False
-    assert 'techcrunch.com' in worker.search_hosts(rules)
-    assert 'variety.com' not in worker.search_hosts(rules)
+    assert not worker.search_hosts(rules)
     worker.write_json(tmp_path / 'publishers.json', {})
     assert worker.trial_publishers(tmp_path) == {}
 
@@ -1371,7 +1374,7 @@ async def test_trial_byline_requires_matching_full_article_and_can_find_original
     url = 'https://variety.com/2026/story'
     body = 'Статья о проекте team/example и его применении. ' * 8
     ref = editorial_store.record_publication(desk, dict(source_id='variety_film', title='Новость',
-        summary=body, url=url, published_at=NOW.isoformat()), observed_at=NOW)
+        summary='Отдельная аннотация ленты', url=url, published_at=NOW.isoformat()), observed_at=NOW)
     meta = dict(author='Автор', canonical=url, article_markup=True, published_at=NOW.isoformat())
     fetch = AsyncMock(return_value=dict(resolved_url=url, summary=body, metadata=meta))
     pages = await worker.prepare_sources(desk, [ref], fetch=fetch)
@@ -1390,7 +1393,7 @@ async def test_trial_byline_requires_matching_full_article_and_can_find_original
     assert len(pending) == 1 and list(pending.values()) == [[ref]]
 
 
-def test_shadow_comparison_does_not_promote_author_claims(tmp_path):
+def test_snapshot_single_github_ready_for_review_not_published(tmp_path):
     from news_prototype import editorial_store, editorial_worker as worker, editorial_diagnostics as diag
     url = 'https://github.com/team/example'
     item = dict(source_id='github_new', title='Team/Example', summary='Ускоряет сборку втрое',
@@ -1405,14 +1408,133 @@ def test_shadow_comparison_does_not_promote_author_claims(tmp_path):
     worker.write_json(tmp_path / 'sources.json', {ref: page})
     number = diag.retain(tmp_path)
     baseline = worker.audit_publishers(tmp_path, snapshot=number)
-    result = worker.compare_snapshot(tmp_path, number)
-    assert 'Описание автора, без независимой проверки: «Ускоряет сборку втрое»' in result
-    assert 'secret' not in result and 'код не проверяли' in result
-    assert worker.audit_publishers(tmp_path, snapshot=number) == baseline
-    assert baseline['events'] == {'insufficient_corroboration': 1}
+    assert baseline['events'] == {'ready_for_review': 1}
     assert not (tmp_path / 'preview.json').exists()
     page['text'] += 'изменение'
     worker.write_json(tmp_path / 'snapshots' / number / 'sources.json', {ref: page})
-    assert 'Дополнительно: 0' in worker.compare_snapshot(tmp_path, number)
-    with pytest.raises(ValueError):
-        worker.compare_snapshot(tmp_path, '../')
+    assert worker.audit_publishers(tmp_path, snapshot=number)['events'] == {'missing_documents': 1}
+
+
+def test_history_only_sent_matching_headlines_and_scoped_to_owner(desk):
+    from news_prototype import editorial_store as store, editorial_preview as paper
+    old = publish(desk, 'earlier', 'Видеоигра «Маяк» получила демоверсию')
+    store.record_event(desk, 'old', expected_version=0, headline='Вышла демоверсия «Маяка»',
+                       topic='games', revisions=[old], recorded_at=NOW)
+    issue = store.save_edition(desk, 123, NOW.date(), 'morning', [dict(body='Демоверсия Маяк', events=[('old', 1)])])
+    def history(owner):
+        return store.history_context(desk, owner, 'games', 'Маяк', NOW, 'new')
+    assert not history(123)
+    store.finish_part(desk, 123, store.claim_part(desk, 123, issue)['attempt'], 'sent', 1)
+    assert history(123) == [dict(day=NOW.date().isoformat(), headline='Вышла демоверсия «Маяка»')]
+    assert not history(124) and not store.history_context(desk, 123, 'games', 'Маяк', NOW, 'old')
+    dossiers = demo_sources(desk)
+    class Historical(FixtureEditor):
+        def __call__(self, stage, prompt, data):
+            if stage == 'assess':
+                return rate(data, 'games', prompt) | dict(tags=['history:Маяк'], identity=['game', 'play', 'new'])
+            assert data['history'] == history(123)
+            return super().__call__(stage, prompt, data)
+    result = paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='evening', model=Historical(),
+                           dossiers=dossiers, assessments=3, reviews=1)
+    assert result['stats']['history_hits'] == 1 and result['messages']
+
+
+def test_editorial_conflict_and_sensitive_claims(desk):
+    from news_prototype import editorial_preview as paper
+    docs = demo_sources(desk)
+    pair = list(next(iter(docs.values())).values())
+    for i, doc in enumerate(pair):
+        doc['text'] = ['Кооператив доступен уже сейчас.', 'Кооператив отложен до осени.'][i]
+    class Reporter(FixtureEditor):
+        statement = 'Кооператив уже доступен.'
+        def __call__(self, stage, prompt, data):
+            if stage == 'assess':
+                return rate(data, 'games', prompt)
+            return dict(headline='Когда можно будет сыграть вдвоём?', claims={self.statement: {
+                i: ['contradicts' if 'отложен' in d['text'] else 'supports', d['text']]
+                for i, d in data['documents'].items()}})
+    model = Reporter()
+    def run():
+        return paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=model,
+                             dossiers=docs, assessments=2, reviews=1)
+    msg, = run()['messages']
+    assert 'Источники расходятся' in msg and 'отложен до осени' in msg and 'Контекст:' not in msg
+    model.statement = 'Препарат лечит бессонницу.'
+    pair[0]['text'] = model.statement
+    assert list(run()['skipped'].values()) == [['medical_evidence']]
+
+
+def test_five_single_source_stories_end_to_end(desk):
+    from news_prototype import editorial_store as store, editorial_preview as paper, editorial_worker as worker
+    pages, stories = {}, {}
+    items = [
+        ('ras', 'science', 'https://t.me/rasofficial/42', 'Физики измерили остывание керамики',
+         'Чай остыл. На этот раз по плану', 'В лаборатории сравнили, как быстро остывают образцы керамики.'),
+        ('igromania', 'games', 'https://t.me/igromania/13', 'Видеоигра «Маяк» получила кооператив',
+         'Теперь есть на кого свалить кораблекрушение', 'В «Маяке» теперь можно управлять кораблём вдвоём.'),
+        ('github_new', 'github', 'https://github.com/demo/desk', 'demo/desk',
+         'Порядок на столе. Пока только в README', 'По словам автора, Desk раскладывает файлы по папкам.'),
+        ('github_new', 'github', 'https://github.com/demo/tea', 'demo/tea',
+         'Чайник обзавёлся секретарём', 'Автор Tea обещает напоминание о заварке.'),
+        ('variety_film', 'humor', 'https://variety.com/example', 'Юмор: комикс недели',
+         'Совещание наконец отменили', 'В комиксе герои созвали встречу для отмены всех встреч.'),
+    ]
+    for source, topic, url, title, headline, claim in items:
+        summary = 'Отдельная аннотация' if topic == 'humor' else ''
+        ref = store.record_publication(desk, dict(source_id=source, url=url, title=title, summary=summary,
+                                      published_at=NOW.isoformat()), observed_at=NOW)
+        with desk:
+            desk.execute('INSERT OR IGNORE INTO source_status VALUES (?,?,?,?,?,NULL,1,0)',
+                         (source, source, url, topic, NOW.isoformat()))
+        meta = dict(article_markup=True, canonical=url, published_at=NOW.isoformat())
+        if topic == 'github':
+            meta.update(kind='github', author='demo', readme_sha='b'*40)
+        elif topic == 'humor':
+            meta.update(author='Reporter', matched_article=dict(author='Reporter', title=title,
+                                                                date=NOW.isoformat(), url=url))
+        else:
+            meta.update(kind='telegram', author=url.split('/')[3])
+        page = dict(url=url, declared=url, resolved=url, text=title+' '+claim*6, metadata=meta,
+                    flags=[], published_at=NOW.isoformat(timespec='microseconds'))
+        page['digest'] = worker._digest(page)
+        pages[ref] = page
+        stories[url] = (headline, claim)
+    documents = worker.reviewed_documents(pages, worker.automatic_decisions(desk, pages, {}))
+    assert len(documents) == 5
+    class Sample:
+        model = 'fixture'
+        def __call__(self, stage, prompt, data):
+            if stage == 'batch':
+                return {k: rate(row, row['topic'], prompt) for k, row in data['entries'].items()}
+            headline, claim = stories[data['documents']['1']['url']]
+            return dict(headline=headline, claims={claim: {'1': ['supports', claim]}})
+    result = paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Sample(),
+                           documents=documents, assessments=1, batch_size=5, reviews=5)
+    assert result['stats']['included'] == 5 and result['stats']['reviews'] == 5
+    text = '\n'.join(result['messages'])
+    assert 'Сообщает: Игромания.' in text and text.count('проект не тестировала') == 2
+    assert 'Независимого подтверждения пока нет' in text
+    class Partial(Sample):
+        def __call__(self, stage, prompt, data):
+            if stage == 'review' and data['documents']['1']['url'].endswith('/desk'):
+                raise TimeoutError
+            return super().__call__(stage, prompt, data)
+    partial = paper.preview(desk, 123, now=NOW, day=NOW.date(), slot='morning', model=Partial(),
+                            documents=documents, batch_size=5, reviews=5)
+    assert partial['stats']['included'] == 4 and list(partial['skipped'].values()) == [['review_failed']]
+
+
+@pytest.mark.asyncio
+async def test_optional_lookup_failure_keeps_original_and_rejects_unknown_tool(desk, monkeypatch):
+    from unittest.mock import AsyncMock
+    from news_prototype import editorial_worker as worker, editorial_preview as paper
+    ref = publish(desk, 'game', 'Новая видеоигра «Маяк»')
+    group = dict(topic='games', reports=[dict(revision=ref, tags=['web:release'])])
+    pages = {ref: dict(url='https://example.org/game')}
+    plan = worker.search_plan(desk, [group], pages, 1)
+    assert list(plan) == ['Новая видеоигра «Маяк» release notes']
+    monkeypatch.setattr(paper, 'discover_evidence', AsyncMock(side_effect=TimeoutError()))
+    await worker.supplement(desk, pages, list(plan), {}, NOW, lambda: False, plan=plan)
+    assert list(pages) == [ref]
+    group['reports'][0]['tags'] = ['web:private']
+    assert 'private' not in str(worker.search_plan(desk, [group], pages, 1))
