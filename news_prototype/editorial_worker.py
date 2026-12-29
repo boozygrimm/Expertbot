@@ -157,6 +157,71 @@ def _matches_project(url, text):
                for part in repo.split('/'))
 
 
+def local_evidence(db, groups, pages, now, policies, previous):
+    """Plan secondary reads, never trust a headline. Reuse intact same-event search hits."""
+    from datetime import timedelta
+    from collections import Counter
+    counts = Counter()
+    cutoff = now - timedelta(hours=24)
+    rows = db.execute('''SELECT p.revision, p.url, p.title, p.summary, ps.source_id
+        FROM publications p JOIN publication_sources ps USING(revision)
+        WHERE p.published_at BETWEEN ? AND ? AND ps.source_id != 'extra_search'
+        ORDER BY p.published_at DESC, p.revision LIMIT 2000''',
+        (cutoff.isoformat(timespec='microseconds'), now.isoformat(timespec='microseconds'))).fetchall()
+    pending = {}
+    for group in groups:
+        refs = {r['revision'] for r in group['reports']}
+        if not refs or not refs.issubset(pages) or any('error' in pages[r] for r in refs):
+            continue
+        for ref, page in previous.items():
+            if len(pages) >= 40 or ref in pages or page.get('flags') != ['verify_search_hit']:
+                continue
+            if not refs.intersection(page.get('related', [])) or page.get('digest') != _digest(page):
+                continue
+            published = news_sources.parse_date(page.get('published_at', ''))
+            if not published or not cutoff <= published <= now:
+                continue
+            if not all(_matches_project(pages[r]['url'], page['text']) for r in refs):
+                continue
+            if not db.execute('SELECT 1 FROM publications WHERE revision=? AND url=? AND published_at=?',
+                              (ref, page['url'], page['published_at'])).fetchone():
+                continue
+            pages[ref] = page
+            counts['reused'] += 1
+        # Exact repository or long headline only. Require a configured publisher on another host.
+        hosts = {urlsplit(pages[r]['url']).hostname for r in refs}
+        for row in rows:
+            ref = row['revision']
+            if ref in pages or ref in pending or row['source_id'] not in policies:
+                continue
+            if urlsplit(row['url']).hostname in hosts or len(pending) >= min(8, 40 - len(pages)):
+                continue
+            text = (row['title'] + ' ' + row['summary']).casefold()
+            for r in sorted(refs):
+                src = pages[r]
+                if _project_name(src['url']):
+                    matches = _matches_project(src['url'], text)
+                else:
+                    matches = len(src['title']) >= 30 and src['title'].casefold() == row['title'].casefold()
+                if matches:
+                    pending[ref] = sorted(refs)
+                    break
+    return dict(list(pending.items())[:40 - len(pages)]), counts
+
+
+def needs_search(db, groups, pages, policies):
+    """Only skip external search for dossiers already meeting the source gate."""
+    docs = reviewed_documents(pages, automatic_decisions(db, pages, policies))
+    extras = linked_dossiers(groups, pages, docs)
+    remaining = []
+    for group in groups:
+        refs = [r['revision'] for r in group['reports']]
+        subset = extras.get(refs[0], {r: docs[r] for r in refs if r in docs})
+        if editorial_preview.source_problem(db, group, subset):
+            remaining.append(group)
+    return remaining
+
+
 def search_plan(db, groups, pages, count):
     """Use only public stored headlines, never keys, private prompts or full texts."""
     if type(count) is not int or not 0 <= count <= 10:
@@ -498,6 +563,7 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                                                                    fetch=guarded_fetch, **settings))
         if action == 'preview':
             (root / 'preview.json').unlink(missing_ok=True)
+            (root / 'evidence.json').unlink(missing_ok=True)
         if not path.is_file():
             raise FileNotFoundError('Нет базы редакции')
         with editorial_store.open_store(path, max_bytes=cap) as db:
@@ -513,15 +579,29 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
                     refs = list(dict.fromkeys(r['revision'] for group in _load(root / 'selection.json')
                                                for r in group['reports']))
                 pages = asyncio.run(prepare_sources(db, refs, busy=paused))
-                plan = {}
+                plan, local = {}, {}
                 if config.get('search_events'):
-                    plan = search_plan(db, _load(root / 'selection.json'), pages, config['search_events'])
+                    groups = _load(root / 'selection.json')
+                    if config.get('automatic_review') is True:
+                        previous = root / 'previous-sources.json'
+                        pending, local = local_evidence(db, groups, pages, now, config['publishers'],
+                                                       _load(previous) if previous.is_file() else {})
+                        if pending:
+                            additions = asyncio.run(prepare_sources(db, list(pending), busy=paused))
+                            for ref, page in additions.items():
+                                if 'error' not in page:
+                                    page['related'] = pending[ref]
+                                    page['digest'] = _digest(page)
+                                    pages[ref] = page
+                                    local['from_registry'] += 1
+                        groups = needs_search(db, groups, pages, config['publishers'])
+                    plan = search_plan(db, groups, pages, config['search_events'])
                 queries = list(dict.fromkeys([*plan, *config.get('queries', [])]))
                 if queries:
                     limits = {int(k): v for k, v in config.get('search_limits', {}).items()}
                     asyncio.run(supplement(db, pages, queries, limits, now, paused, plan=plan, search=search))
                 write_json(root / 'sources.json', pages)
-                return {'total': len(pages), 'errors': sum('error' in page for page in pages.values())}
+                return {'total': len(pages), 'local': dict(local), 'errors': sum('error' in page for page in pages.values())}
             if action not in ('shortlist', 'preview') or (model_key is None and not trial_key and not direct) or not network:
                 raise ValueError('Модель не подключена')
             limits = {int(k): v for k, v in config['limits'].items()}
@@ -564,8 +644,12 @@ def run_job(action, root, config, *, network=False, model_key=None, trial_key=No
             if config.get('search_events'):
                 extras = linked_dossiers(_load(root / 'selection.json'), pages, docs)
             extras.update({ref: {key: docs[key] for key in keys} for ref, keys in config.get('dossiers', {}).items()})
+            cache_path = root / 'review-cache.json'
+            cache = _load(cache_path) if cache_path.is_file() else {}
             result = editorial_preview.preview(db, owner, day=day, slot=slot, now=now, model=model,
-                batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras)
+                batch_size=5, reviews=config['reviews'], documents=docs, dossiers=extras, review_cache=cache)
+            write_json(root / 'evidence.json', result['evidence'])
+            write_json(cache_path, dict(list(cache.items())[-40:]))
             if result['messages']:
                 write_json(root / 'preview.json', packet(owner, day, slot, result['messages']))
             return {'coverage': result['coverage'], 'approved_documents': len(docs), 'stats': result['stats'], 'skipped': result['skipped'], 'parts': len(result['messages'])}
@@ -595,7 +679,7 @@ def trial(root, *, key='', model=None, confirmed=None):
             raise ValueError('Нужен отдельный пустой каталог диагностики')
         write_json(marker, report)
         # Preserve earlier diagnostic outputs but never mistake one for this run.
-        previous = ['preview.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
+        previous = ['preview.json', 'evidence.json', 'selection.json', 'candidates.json', 'sources.json', 'collection.json']
         for name in previous:
             if (root / name).is_file():
                 (root / name).replace(root / ('previous-' + name))
@@ -711,6 +795,31 @@ def trial(root, *, key='', model=None, confirmed=None):
     return report
 
 
+def read_paper(root):
+    """Read the current preview alone; never substitute a draft or previous edition."""
+    path = root / 'preview.json'
+    if not path.exists():
+        lines = ['Выпуск не сформирован: нет проверенных заметок.']
+        reasons = {'missing_documents': 'Не хватает проверенных материалов',
+                   'insufficient_corroboration': 'Нет независимого подтверждения',
+                   'missing_primary': 'Не найден первоисточник',
+                   'contradiction': 'Источники противоречат друг другу',
+                   'no_material_change': 'Уже было в выпуске', 'review_budget': 'Исчерпан бюджет проверки',
+                   'unsupported_number': 'В заметке появились числа без источника',
+                   'review_failed': 'Не удалось проверить текст'}
+        marker = root / 'trial.json'
+        if marker.is_file():
+            for reason, count in _load(marker).get('skipped', {}).items():
+                if reason in reasons and type(count) is int:
+                    lines.append(f'{reasons[reason]}: {count}')
+        lines.append('Кандидаты доступны отдельно: news audit.')
+        return '\n'.join(lines)
+    data = _load(path)
+    packet_data = _validate_packet(data, data['owner'], date.fromisoformat(data['day']), data['slot'])
+    text = ('\n\n' + '─' * 36 + '\n\n').join(packet_data['messages'])
+    return ''.join(c for c in text if c == '\n' or c.isprintable())
+
+
 def audit_candidates(root):
     """Explain existing files without re-assessing, mutating state, or opening secrets."""
     groups = _load(root / 'selection.json')
@@ -737,7 +846,7 @@ def audit_candidates(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
+    parser.add_argument('action', choices=('read', 'audit', 'keys', 'trial', 'check', 'registry', 'status', 'collect', 'shortlist', 'prepare', 'preview', 'serve'))
     parser.add_argument('--key-dir', type=Path)
     parser.add_argument('--root', type=Path)
     parser.add_argument('--multi', action='store_true')
@@ -759,6 +868,9 @@ def main():
     root = args.root.resolve()
     if root.stat().st_mode & 0o077:
         parser.error('Закройте каталог редакции от других пользователей (0700)')
+    if args.action == 'read':
+        print(read_paper(root))
+        return
     if args.action == 'audit':
         print(json.dumps(audit_candidates(root), ensure_ascii=False, indent=2))
         return
